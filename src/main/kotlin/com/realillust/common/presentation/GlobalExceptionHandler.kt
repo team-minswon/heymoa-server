@@ -1,6 +1,6 @@
-package com.minswon.backend.common.presentation
+package com.realillust.common.presentation
 
-import com.minswon.backend.common.domain.BaseException
+import com.realillust.common.domain.BaseException
 import org.slf4j.LoggerFactory
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice

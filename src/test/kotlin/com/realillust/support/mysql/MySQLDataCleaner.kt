@@ -1,4 +1,4 @@
-package com.minswon.backend.support.mysql
+package com.realillust.support.mysql
 
 import org.springframework.jdbc.core.ConnectionCallback
 import org.springframework.jdbc.core.JdbcTemplate

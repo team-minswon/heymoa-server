@@ -1,4 +1,4 @@
-package com.minswon.backend.member.domain
+package com.realillust.member.domain
 
 import jakarta.persistence.Entity
 import jakarta.persistence.GeneratedValue

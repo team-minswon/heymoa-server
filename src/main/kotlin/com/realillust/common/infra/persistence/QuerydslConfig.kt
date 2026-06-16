@@ -1,4 +1,4 @@
-package com.minswon.backend.common.infra.persistence
+package com.realillust.common.infra.persistence
 
 import com.querydsl.jpa.JPQLTemplates
 import com.querydsl.jpa.impl.JPAQueryFactory

@@ -9,9 +9,9 @@ plugins {
     id("com.google.devtools.ksp") version "2.3.9"
 }
 
-group = "com.minswon"
+group = "com.realillust"
 version = "0.0.1-SNAPSHOT"
-description = "backend"
+description = "realillust"
 
 java {
     toolchain {

@@ -1,7 +1,7 @@
-package com.minswon.backend.support
+package com.realillust.support
 
-import com.minswon.backend.support.mysql.MySQLContainerInitializer
-import com.minswon.backend.support.mysql.MySQLDataCleanupExtension
+import com.realillust.support.mysql.MySQLContainerInitializer
+import com.realillust.support.mysql.MySQLDataCleanupExtension
 import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.ActiveProfiles

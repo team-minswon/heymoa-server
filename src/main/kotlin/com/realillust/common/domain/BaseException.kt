@@ -1,4 +1,4 @@
-package com.minswon.backend.common.domain
+package com.realillust.common.domain
 
 abstract class BaseException(
     message: String? = null,

@@ -1,4 +1,4 @@
-package com.minswon.backend.common.presentation.response
+package com.realillust.common.presentation.response
 
 import org.springframework.http.HttpStatus
 

@@ -1,7 +1,7 @@
-package com.minswon.backend.support
+package com.realillust.support
 
-import com.minswon.backend.support.mysql.MySQLContainerInitializer
-import com.minswon.backend.support.mysql.MySQLDataCleanupExtension
+import com.realillust.support.mysql.MySQLContainerInitializer
+import com.realillust.support.mysql.MySQLDataCleanupExtension
 import io.restassured.RestAssured
 import io.restassured.builder.RequestSpecBuilder
 import io.restassured.builder.ResponseSpecBuilder

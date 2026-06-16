@@ -1,4 +1,4 @@
-package com.minswon.backend.common.presentation.response
+package com.realillust.common.presentation.response
 
 data class AppErrorBody(
     val code: String,
