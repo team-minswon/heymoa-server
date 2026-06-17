@@ -4,5 +4,6 @@ import org.springframework.stereotype.Service
 
 @Service
 class CheckService(
-    private val imageCheckRepository: ImageCheckRepository
+    private val imageCheckRepository: ImageCheckRepository,
+    private val imageCheckDao: ImageCheckDao
 )
