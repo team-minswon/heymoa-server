@@ -133,6 +133,48 @@ credentials: "include"
 
 Spring CORS must allow the web origin and credentials.
 
+## Configuration Properties
+
+Use `@ConfigurationProperties` instead of scattered `@Value` fields. Token and cookie TTL values should be typed as `java.time.Duration` so the configuration stays explicit and readable.
+
+Example:
+
+```yaml
+realillust:
+  auth:
+    access-token:
+      secret: ${REALILLUST_AUTH_ACCESS_TOKEN_SECRET}
+      ttl: 30m
+    refresh-token:
+      ttl: 30d
+      cookie-name: refresh_token
+      cookie-path: /api/v1/auth
+      same-site: Lax
+      secure: true
+    google:
+      client-id: ${REALILLUST_AUTH_GOOGLE_CLIENT_ID}
+    cors:
+      allowed-origins:
+        - https://realillust.com
+```
+
+Recommended property classes:
+
+```text
+AuthProperties
+AuthProperties.AccessTokenProperties
+AuthProperties.RefreshTokenProperties
+AuthProperties.GoogleProperties
+AuthProperties.CorsProperties
+```
+
+Recommended Kotlin field types:
+
+```text
+accessToken.ttl: Duration
+refreshToken.ttl: Duration
+```
+
 ## Data Model
 
 ### users
