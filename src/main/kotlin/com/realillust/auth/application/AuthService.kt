@@ -27,7 +27,11 @@ class AuthService(
 ) {
 
     @Transactional
-    fun handleOAuth2Login(oauth2User: OAuth2User): LoginResult {
+    fun handleOAuth2Login(
+        oauth2User: OAuth2User,
+        ipAddress: String?,
+        userAgent: String?,
+    ): LoginResult {
         val attributes = oauth2User.attributes
         val providerAccountId = attributes["sub"] as String
         val email = attributes["email"] as String? ?: throw IllegalArgumentException("Email is required for authentication")
@@ -76,6 +80,8 @@ class AuthService(
             userId = user.id,
             token = refreshTokenGenerator.hash(refreshToken),
             expiresAt = Instant.now().plus(authProperties.refreshToken.ttl),
+            ipAddress = ipAddress,
+            userAgent = userAgent,
         )
         sessionRepository.save(session)
 
@@ -103,6 +109,8 @@ class AuthService(
         val nextRefreshToken = refreshTokenGenerator.generate()
         session.token = refreshTokenGenerator.hash(nextRefreshToken)
         session.expiresAt = now.plus(authProperties.refreshToken.ttl)
+        session.ipAddress = command.ipAddress
+        session.userAgent = command.userAgent
         sessionRepository.save(session)
 
         val issuedAccessToken = tokenProvider.issueAccessToken(session.userId)

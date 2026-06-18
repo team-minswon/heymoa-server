@@ -6,11 +6,13 @@ import com.realillust.auth.application.dto.RefreshCommand
 import com.realillust.auth.presentation.dto.AuthTokenResponse
 import com.realillust.auth.presentation.dto.toResponse
 import com.realillust.common.presentation.response.AppResponse
+import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.HttpHeaders
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.CookieValue
 import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 
@@ -23,10 +25,17 @@ class AuthV1Controller(
 
     @PostMapping("/refresh")
     fun refresh(
+        request: HttpServletRequest,
         response: HttpServletResponse,
+        @RequestHeader(HttpHeaders.USER_AGENT, required = false) userAgent: String?,
         @CookieValue(name = "\${realillust.auth.refresh-token.cookie-name}", required = false) refreshToken: String?,
     ): ResponseEntity<AppResponse<AuthTokenResponse>> {
-        val command = RefreshCommand(refreshToken = refreshToken)
+        val ipAddress = getClientIp(request)
+        val command = RefreshCommand(
+            refreshToken = refreshToken,
+            ipAddress = ipAddress,
+            userAgent = userAgent,
+        )
         val result = authService.refresh(command)
 
         val cookie = authCookieWriter.createRefreshTokenCookie(result.refreshToken)
@@ -47,5 +56,13 @@ class AuthV1Controller(
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString())
 
         return ResponseEntity.ok(AppResponse.success(Unit))
+    }
+
+    private fun getClientIp(request: HttpServletRequest): String {
+        val xff = request.getHeader("X-Forwarded-For")
+        if (!xff.isNullOrBlank()) {
+            return xff.split(",")[0].trim()
+        }
+        return request.remoteAddr
     }
 }
