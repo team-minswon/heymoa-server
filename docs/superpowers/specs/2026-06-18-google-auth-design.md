@@ -71,11 +71,12 @@ Claims should stay small:
 
 ```text
 sub: user id
-role: USER or ADMIN
 typ: access
 iat
 exp
 ```
+
+`role` is optional for the first implementation. Add it when endpoint authorization needs role-level decisions such as `USER` and `ADMIN`. If `role` is included, keep the access token short-lived because role changes are not reflected until the token expires.
 
 Email, display name, and profile image should not be required in the access token. The client can get user profile data from login response or `GET /api/v1/users/me`.
 
@@ -145,11 +146,13 @@ id
 name
 email
 email_verified_at
-image_url
+profile_image_url
 role
 created_at
 updated_at
 ```
+
+`profile_image_url` is the OAuth provider profile image URL, such as the Google profile picture URL. It is not an uploaded inspection image managed by Realillust storage.
 
 ### accounts
 
@@ -190,9 +193,7 @@ refresh_token_hash
 expires_at
 revoked_at
 rotated_at
-replaced_by_session_id
 user_agent
-ip_address
 created_at
 updated_at
 ```
@@ -207,6 +208,8 @@ index(expires_at)
 ```
 
 `session_family_id` groups refresh token rotations that belong to the same logical login device/session. Active device count is unlimited for now, but this field keeps future device management and reuse detection straightforward.
+
+`user_agent` is stored to help identify browser/device sessions in logs and future account security screens. `ip_address` and `replaced_by_session_id` are intentionally left out of the MVP schema. Rotation can still be understood through `session_family_id` and `rotated_at`.
 
 ## Login Flow
 
@@ -442,6 +445,7 @@ com.realillust.auth.presentation
 
 com.realillust.auth.application
   AuthService
+  TokenProvider
   TokenService
   SessionService
   GoogleTokenVerifier
@@ -469,13 +473,15 @@ com.realillust.auth.infra.persistence
 com.realillust.common.presentation.security
   SecurityConfig
   JwtAuthenticationFilter
-  RealillustPrincipal
+  UserPrincipal
 
 com.realillust.user.domain
   User
 ```
 
 `User` should remain outside `auth.domain` because it will be used by image checks, future billing, API keys, and account-level features.
+
+`TokenProvider` is an application-layer port. `JjwtTokenProvider` is the infrastructure implementation that uses JJWT. Application services should depend on `TokenProvider`, not on the concrete JWT implementation.
 
 ## Session Cleanup
 
