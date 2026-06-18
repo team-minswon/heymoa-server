@@ -1,0 +1,37 @@
+realillust:
+  auth:
+    access-token:
+      secret: ${REALILLUST_AUTH_ACCESS_TOKEN_SECRET:dev-secret-dev-secret-dev-secret-dev-secret}
+      ttl: 30m
+    refresh-token:
+      ttl: 30d
+      cookie-name: refresh_token
+      cookie-path: /
+      same-site: Lax
+      secure: ${REALILLUST_AUTH_REFRESH_TOKEN_SECURE:true}
+    google:
+      client-id: ${REALILLUST_AUTH_GOOGLE_CLIENT_ID}
+      client-secret: ${REALILLUST_AUTH_GOOGLE_CLIENT_SECRET}
+      redirect-uri: ${REALILLUST_AUTH_GOOGLE_REDIRECT_URI:http://localhost:8080/api/v1/auth/google/callback}
+      authorization-uri: https://accounts.google.com/o/oauth2/v2/auth
+      token-uri: https://oauth2.googleapis.com/token
+      scopes:
+        - openid
+        - email
+        - profile
+      success-redirect-uri: ${REALILLUST_AUTH_GOOGLE_SUCCESS_REDIRECT_URI:http://localhost:3000/auth/callback}
+      failure-redirect-uri: ${REALILLUST_AUTH_GOOGLE_FAILURE_REDIRECT_URI:http://localhost:3000/auth/error}
+    cors:
+      allowed-origins:
+        - http://localhost:3000
+      allowed-methods:
+        - GET
+        - POST
+        - PUT
+        - PATCH
+        - DELETE
+        - OPTIONS
+      allowed-headers:
+        - "*"
+      allow-credentials: true
+      path-pattern: /**

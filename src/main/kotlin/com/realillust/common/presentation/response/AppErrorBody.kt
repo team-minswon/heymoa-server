@@ -17,8 +17,3 @@ data class AppErrorBody(
         details = details,
     )
 }
-
-data class AppErrorDetail(
-    val field: String,
-    val message: String,
-)

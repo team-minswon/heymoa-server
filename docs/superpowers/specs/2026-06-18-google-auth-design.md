@@ -76,8 +76,6 @@ iat
 exp
 ```
 
-`role` is optional for the first implementation. Add it when endpoint authorization needs role-level decisions such as `USER` and `ADMIN`. If `role` is included, keep the access token short-lived because role changes are not reflected until the token expires.
-
 Email, display name, and profile image should not be required in the access token. The client can get user profile data from login response or `GET /api/v1/users/me`.
 
 ### Refresh Token
@@ -189,7 +187,6 @@ name
 email
 email_verified_at
 profile_image_url
-role
 created_at
 updated_at
 ```
@@ -504,7 +501,7 @@ com.realillust.auth.infra.google
   GoogleTokenVerifierImpl
 
 com.realillust.auth.infra.jwt
-  JjwtTokenProvider
+  JwtTokenProvider
 
 com.realillust.auth.infra.persistence
   AccountJpaRepository
@@ -523,7 +520,7 @@ com.realillust.user.domain
 
 `User` should remain outside `auth.domain` because it will be used by image checks, future billing, API keys, and account-level features.
 
-`TokenProvider` is an application-layer port. `JjwtTokenProvider` is the infrastructure implementation that uses JJWT. Application services should depend on `TokenProvider`, not on the concrete JWT implementation.
+`TokenProvider` is an application-layer port. `JwtTokenProvider` is the infrastructure implementation that uses JJWT. Application services should depend on `TokenProvider`, not on the concrete JWT implementation.
 
 ## Session Cleanup
 

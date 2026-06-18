@@ -45,7 +45,7 @@ class MySQLDataCleaner(
               AND TABLE_TYPE = 'BASE TABLE'
             """.trimIndent(),
             String::class.java
-        )
+        ).filterNotNull()
     }
 
     private fun quote(identifier: String): String {

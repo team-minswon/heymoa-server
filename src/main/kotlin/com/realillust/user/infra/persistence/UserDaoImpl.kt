@@ -7,4 +7,4 @@ import org.springframework.stereotype.Repository
 @Repository
 class UserDaoImpl(
     private val queryFactory: JPAQueryFactory,
-): UserDao
+) : UserDao
