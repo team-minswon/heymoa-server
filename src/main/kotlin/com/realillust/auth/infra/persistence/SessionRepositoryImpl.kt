@@ -13,12 +13,12 @@ class SessionRepositoryImpl(
         return sessionJpaRepository.save(session)
     }
 
-    override fun findByRefreshTokenHash(refreshTokenHash: String): Session? {
-        return sessionJpaRepository.findByRefreshTokenHash(refreshTokenHash)
+    override fun findByToken(token: String): Session? {
+        return sessionJpaRepository.findByToken(token)
     }
 
-    override fun findByRefreshTokenHashForUpdate(refreshTokenHash: String): Session? {
-        return sessionJpaRepository.findByRefreshTokenHashForUpdate(refreshTokenHash)
+    override fun findByTokenForUpdate(token: String): Session? {
+        return sessionJpaRepository.findByTokenForUpdate(token)
     }
 
     override fun delete(session: Session) {

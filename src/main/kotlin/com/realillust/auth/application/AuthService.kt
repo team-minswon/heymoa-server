@@ -5,7 +5,6 @@ import com.realillust.auth.application.dto.LogoutCommand
 import com.realillust.auth.application.dto.RefreshCommand
 import com.realillust.auth.application.dto.RefreshResult
 import com.realillust.auth.domain.Account
-import com.realillust.auth.domain.AccountProvider
 import com.realillust.auth.domain.Session
 import com.realillust.auth.domain.exception.RefreshTokenExpiredException
 import com.realillust.auth.domain.exception.RefreshTokenMissingException
@@ -31,14 +30,14 @@ class AuthService(
     fun handleOAuth2Login(oauth2User: OAuth2User): LoginResult {
         val attributes = oauth2User.attributes
         val providerAccountId = attributes["sub"] as String
-        val email = attributes["email"] as String?
-        val name = attributes["name"] as String
+        val email = attributes["email"] as String? ?: throw IllegalArgumentException("Email is required for authentication")
+        val name = attributes["name"] as String? ?: "Google User"
         val image = attributes["picture"] as String?
         val emailVerified = attributes["email_verified"] as Boolean? ?: false
 
-        val account = accountRepository.findByProviderAndProviderAccountId(
-            provider = AccountProvider.GOOGLE,
-            providerAccountId = providerAccountId,
+        val account = accountRepository.findByProviderIdAndAccountId(
+            providerId = "google",
+            accountId = providerAccountId,
         )
 
         val user = if (account == null) {
@@ -46,15 +45,15 @@ class AuthService(
                 User(
                     name = name,
                     email = email,
-                    emailVerified = email != null && emailVerified,
+                    emailVerified = emailVerified,
                     image = image,
                 ),
             )
             accountRepository.save(
                 Account(
                     userId = user.id,
-                    provider = AccountProvider.GOOGLE,
-                    providerAccountId = providerAccountId,
+                    providerId = "google",
+                    accountId = providerAccountId,
                 ),
             )
             user
@@ -64,7 +63,7 @@ class AuthService(
                     updateProfile(
                         name = name,
                         email = email,
-                        emailVerified = email != null && emailVerified,
+                        emailVerified = emailVerified,
                         image = image,
                     )
                 }
@@ -75,7 +74,7 @@ class AuthService(
         val refreshToken = refreshTokenGenerator.generate()
         val session = Session(
             userId = user.id,
-            refreshTokenHash = refreshTokenGenerator.hash(refreshToken),
+            token = refreshTokenGenerator.hash(refreshToken),
             expiresAt = Instant.now().plus(authProperties.refreshToken.ttl),
         )
         sessionRepository.save(session)
@@ -94,7 +93,7 @@ class AuthService(
         val rawRefreshToken = command.refreshToken
             ?: throw RefreshTokenMissingException()
         val now = Instant.now()
-        val session = sessionRepository.findByRefreshTokenHashForUpdate(refreshTokenGenerator.hash(rawRefreshToken))
+        val session = sessionRepository.findByTokenForUpdate(refreshTokenGenerator.hash(rawRefreshToken))
             ?: throw RefreshTokenMissingException()
 
         if (!session.isActive(now)) {
@@ -102,7 +101,7 @@ class AuthService(
         }
 
         val nextRefreshToken = refreshTokenGenerator.generate()
-        session.refreshTokenHash = refreshTokenGenerator.hash(nextRefreshToken)
+        session.token = refreshTokenGenerator.hash(nextRefreshToken)
         session.expiresAt = now.plus(authProperties.refreshToken.ttl)
         sessionRepository.save(session)
 
@@ -118,7 +117,7 @@ class AuthService(
     @Transactional
     fun logout(command: LogoutCommand) {
         val rawRefreshToken = command.refreshToken ?: return
-        val session = sessionRepository.findByRefreshTokenHash(refreshTokenGenerator.hash(rawRefreshToken))
+        val session = sessionRepository.findByToken(refreshTokenGenerator.hash(rawRefreshToken))
             ?: return
 
         sessionRepository.delete(session)

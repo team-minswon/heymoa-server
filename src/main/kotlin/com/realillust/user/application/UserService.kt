@@ -10,7 +10,7 @@ class UserService(
     private val userDao: UserDao
 ) {
 
-    fun getMe(userId: Long): UserMeResult {
+    fun getMe(userId: String): UserMeResult {
         val user = userRepository.findById(userId)
             ?: throw UserNotFoundException()
 

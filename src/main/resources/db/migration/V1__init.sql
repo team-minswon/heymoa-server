@@ -1,7 +1,7 @@
 CREATE TABLE users (
-    id BIGINT NOT NULL AUTO_INCREMENT,
-    name VARCHAR(100),
-    email VARCHAR(320),
+    id VARCHAR(36) NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    email VARCHAR(320) NOT NULL,
     email_verified BOOLEAN NOT NULL DEFAULT FALSE,
     image VARCHAR(1000),
     created_at TIMESTAMP(6) NOT NULL,
@@ -11,25 +11,27 @@ CREATE TABLE users (
 );
 
 CREATE TABLE accounts (
-    id BIGINT NOT NULL AUTO_INCREMENT,
-    user_id BIGINT NOT NULL,
-    provider VARCHAR(30) NOT NULL,
-    provider_account_id VARCHAR(255) NOT NULL,
+    id VARCHAR(36) NOT NULL,
+    user_id VARCHAR(36) NOT NULL,
+    provider_id VARCHAR(100) NOT NULL,
+    account_id VARCHAR(255) NOT NULL,
     created_at TIMESTAMP(6) NOT NULL,
     updated_at TIMESTAMP(6) NOT NULL,
     PRIMARY KEY (id),
-    CONSTRAINT uk_accounts_provider_provider_account_id UNIQUE (provider, provider_account_id),
+    CONSTRAINT uk_accounts_provider_id_account_id UNIQUE (provider_id, account_id),
     CONSTRAINT fk_accounts_user_id FOREIGN KEY (user_id) REFERENCES users (id)
 );
 
 CREATE TABLE sessions (
-    id BIGINT NOT NULL AUTO_INCREMENT,
-    user_id BIGINT NOT NULL,
-    refresh_token_hash VARCHAR(64) NOT NULL,
+    id VARCHAR(36) NOT NULL,
+    user_id VARCHAR(36) NOT NULL,
+    token VARCHAR(255) NOT NULL,
     expires_at TIMESTAMP(6) NOT NULL,
+    ip_address VARCHAR(45),
+    user_agent VARCHAR(1000),
     created_at TIMESTAMP(6) NOT NULL,
     updated_at TIMESTAMP(6) NOT NULL,
     PRIMARY KEY (id),
-    UNIQUE KEY uk_sessions_refresh_token_hash (refresh_token_hash),
+    UNIQUE KEY uk_sessions_token (token),
     CONSTRAINT fk_sessions_user_id FOREIGN KEY (user_id) REFERENCES users (id)
 );

@@ -5,9 +5,9 @@ import com.realillust.auth.domain.Session
 interface SessionRepository {
     fun save(session: Session): Session
 
-    fun findByRefreshTokenHash(refreshTokenHash: String): Session?
+    fun findByToken(token: String): Session?
 
-    fun findByRefreshTokenHashForUpdate(refreshTokenHash: String): Session?
+    fun findByTokenForUpdate(token: String): Session?
 
     fun delete(session: Session)
 }

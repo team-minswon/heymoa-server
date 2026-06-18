@@ -14,7 +14,7 @@ class UserRepositoryImpl(
         return userJpaRepository.save(user)
     }
 
-    override fun findById(id: Long): User? {
+    override fun findById(id: String): User? {
         return userJpaRepository.findById(id).getOrNull()
     }
 }

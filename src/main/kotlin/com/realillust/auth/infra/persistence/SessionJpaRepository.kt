@@ -7,18 +7,18 @@ import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 
-interface SessionJpaRepository : JpaRepository<Session, Long> {
-    fun findByRefreshTokenHash(refreshTokenHash: String): Session?
+interface SessionJpaRepository : JpaRepository<Session, String> {
+    fun findByToken(token: String): Session?
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query(
         """
         select s
         from Session s
-        where s.refreshTokenHash = :refreshTokenHash
+        where s.token = :token
         """,
     )
-    fun findByRefreshTokenHashForUpdate(
-        @Param("refreshTokenHash") refreshTokenHash: String,
+    fun findByTokenForUpdate(
+        @Param("token") token: String,
     ): Session?
 }

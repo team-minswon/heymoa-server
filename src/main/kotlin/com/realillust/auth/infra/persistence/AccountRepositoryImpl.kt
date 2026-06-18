@@ -2,7 +2,6 @@ package com.realillust.auth.infra.persistence
 
 import com.realillust.auth.application.AccountRepository
 import com.realillust.auth.domain.Account
-import com.realillust.auth.domain.AccountProvider
 import org.springframework.stereotype.Repository
 
 @Repository
@@ -14,10 +13,10 @@ class AccountRepositoryImpl(
         return accountJpaRepository.save(account)
     }
 
-    override fun findByProviderAndProviderAccountId(
-        provider: AccountProvider,
-        providerAccountId: String,
+    override fun findByProviderIdAndAccountId(
+        providerId: String,
+        accountId: String,
     ): Account? {
-        return accountJpaRepository.findByProviderAndProviderAccountId(provider, providerAccountId)
+        return accountJpaRepository.findByProviderIdAndAccountId(providerId, accountId)
     }
 }

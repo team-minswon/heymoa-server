@@ -21,12 +21,12 @@ class UserAuthenticationToken private constructor(
     }
 
     override fun getName(): String {
-        return userPrincipal.userId.toString()
+        return userPrincipal.userId
     }
 
     companion object {
         fun authenticated(
-            userId: Long,
+            userId: String,
             authorities: Collection<GrantedAuthority> = emptyList(),
         ): UserAuthenticationToken {
             return UserAuthenticationToken(
