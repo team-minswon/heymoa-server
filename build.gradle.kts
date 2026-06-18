@@ -26,8 +26,6 @@ repositories {
 val querydslVersion = "7.3.0"
 val testcontainersVersion = "2.0.5"
 val restassuredVersion = "6.0.0"
-val jjwtVersion = "0.13.0"
-val googleApiClientVersion = "2.9.0"
 
 dependencies {
     // spring
@@ -46,13 +44,8 @@ dependencies {
 
     // security
     implementation("org.springframework.boot:spring-boot-starter-security")
-    implementation("io.jsonwebtoken:jjwt-api:$jjwtVersion")
-    runtimeOnly("io.jsonwebtoken:jjwt-impl:$jjwtVersion")
-    runtimeOnly("io.jsonwebtoken:jjwt-jackson:$jjwtVersion")
-
-    // oauth google
-    implementation("com.google.api-client:google-api-client:$googleApiClientVersion")
-    implementation("com.google.api-client:google-api-client-gson:$googleApiClientVersion")
+    implementation("org.springframework.boot:spring-boot-starter-oauth2-client")
+    implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")
 
     // flyway
     implementation("org.springframework.boot:spring-boot-starter-flyway")

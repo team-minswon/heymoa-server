@@ -23,5 +23,4 @@ enum class AppErrorType(
     REFRESH_TOKEN_EXPIRED(HttpStatus.UNAUTHORIZED, "Refresh token has expired."),
     REFRESH_TOKEN_REVOKED(HttpStatus.UNAUTHORIZED, "Refresh token has been revoked."),
     REFRESH_TOKEN_REUSED(HttpStatus.UNAUTHORIZED, "Refresh token has already been used."),
-    INVALID_GOOGLE_TOKEN(HttpStatus.UNAUTHORIZED, "Invalid Google token."),
 }

@@ -24,12 +24,6 @@ data class AuthProperties(
     )
 
     data class GoogleProperties(
-        val clientId: String,
-        val clientSecret: String,
-        val redirectUri: String,
-        val authorizationUri: String,
-        val tokenUri: String,
-        val scopes: List<String>,
         val successRedirectUri: String,
         val failureRedirectUri: String,
     )

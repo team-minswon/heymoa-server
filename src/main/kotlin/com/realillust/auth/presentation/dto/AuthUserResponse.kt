@@ -6,7 +6,7 @@ data class AuthUserResponse(
     val id: Long,
     val email: String?,
     val name: String?,
-    val profileImageUrl: String?,
+    val image: String?,
 )
 
 fun AuthenticatedUserResult.toResponse(): AuthUserResponse {
@@ -14,6 +14,6 @@ fun AuthenticatedUserResult.toResponse(): AuthUserResponse {
         id = id,
         email = email,
         name = name,
-        profileImageUrl = profileImageUrl,
+        image = image,
     )
 }

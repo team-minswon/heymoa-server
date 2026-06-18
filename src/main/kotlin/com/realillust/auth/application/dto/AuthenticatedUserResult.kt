@@ -6,7 +6,7 @@ data class AuthenticatedUserResult(
     val id: Long,
     val email: String?,
     val name: String?,
-    val profileImageUrl: String?,
+    val image: String?,
 ) {
     companion object {
         fun from(user: User): AuthenticatedUserResult {
@@ -14,7 +14,7 @@ data class AuthenticatedUserResult(
                 id = user.id,
                 email = user.email,
                 name = user.name,
-                profileImageUrl = user.profileImageUrl,
+                image = user.image,
             )
         }
     }

@@ -1,15 +1,19 @@
 package com.realillust.common.presentation.security
 
 import com.realillust.auth.application.AuthProperties
-import com.realillust.auth.application.TokenProvider
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.core.convert.converter.Converter
 import org.springframework.http.HttpMethod
+import org.springframework.security.authentication.AbstractAuthenticationToken
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
+import org.springframework.security.config.annotation.web.invoke
 import org.springframework.security.config.http.SessionCreationPolicy
+import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.security.web.SecurityFilterChain
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter
+import org.springframework.security.web.savedrequest.NullRequestCache
 import org.springframework.web.cors.CorsConfiguration
 import org.springframework.web.cors.CorsConfigurationSource
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource
@@ -17,41 +21,53 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource
 @Configuration
 @EnableWebSecurity
 class SecurityConfig(
-    private val tokenProvider: TokenProvider,
+    private val authProperties: AuthProperties,
     private val authenticationEntryPoint: RestAuthenticationEntryPoint,
     private val accessDeniedHandler: RestAccessDeniedHandler,
-    private val authProperties: AuthProperties,
+    private val oauth2AuthenticationSuccessHandler: OAuth2AuthenticationSuccessHandler,
+    private val oauth2AuthenticationFailureHandler: OAuth2AuthenticationFailureHandler,
 ) {
 
     @Bean
     fun securityFilterChain(http: HttpSecurity): SecurityFilterChain {
-        return http
-            .securityMatcher("/**")
-            .httpBasic { it.disable() }
-            .formLogin { it.disable() }
-            .logout { it.disable() }
-            .requestCache { it.disable() }
-            .csrf { it.disable() }
-            .cors { it.configurationSource(corsConfigurationSource()) }
-            .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
-            .exceptionHandling {
-                it.authenticationEntryPoint(authenticationEntryPoint)
-                it.accessDeniedHandler(accessDeniedHandler)
+        http {
+            httpBasic { disable() }
+            formLogin { disable() }
+            logout { disable() }
+            requestCache { NullRequestCache() }
+            csrf { disable() }
+            cors { configurationSource = corsConfigurationSource() }
+            sessionManagement { sessionCreationPolicy = SessionCreationPolicy.IF_REQUIRED }
+            oauth2Login {
+                authorizationEndpoint { baseUri = "/api/v1/auth/oauth2/authorize" }
+                redirectionEndpoint { baseUri = "/api/v1/auth/oauth2/callback/*" }
+                authenticationSuccessHandler = oauth2AuthenticationSuccessHandler
+                authenticationFailureHandler = oauth2AuthenticationFailureHandler
             }
-            .authorizeHttpRequests {
-                it.requestMatchers(HttpMethod.GET, "/api/v1/auth/google/authorize").permitAll()
-                it.requestMatchers(HttpMethod.GET, "/api/v1/auth/google/callback").permitAll()
-                it.requestMatchers(HttpMethod.POST, "/api/v1/auth/refresh").permitAll()
-                it.requestMatchers(HttpMethod.POST, "/api/v1/auth/logout").permitAll()
-                it.requestMatchers(HttpMethod.POST, "/api/v1/checks/sync").permitAll()
-                it.requestMatchers(HttpMethod.GET, "/api/v1/users/me").authenticated()
-                it.anyRequest().authenticated()
+            oauth2ResourceServer {
+                jwt {
+                    jwtAuthenticationConverter = jwtAuthenticationConverter()
+                }
+                authenticationEntryPoint = this@SecurityConfig.authenticationEntryPoint
+                accessDeniedHandler = this@SecurityConfig.accessDeniedHandler
             }
-            .addFilterBefore(
-                JwtAuthenticationFilter(tokenProvider, authenticationEntryPoint),
-                UsernamePasswordAuthenticationFilter::class.java,
-            )
-            .build()
+            authorizeHttpRequests {
+                authorize(HttpMethod.POST, "/api/v1/auth/refresh", permitAll)
+                authorize(HttpMethod.POST, "/api/v1/auth/logout", permitAll)
+                authorize(HttpMethod.POST, "/api/v1/checks/sync", permitAll)
+                authorize("/api/v1/auth/oauth2/**", permitAll)
+                authorize(anyRequest, authenticated)
+            }
+        }
+        return http.build()
+    }
+
+    private fun jwtAuthenticationConverter(): Converter<Jwt, AbstractAuthenticationToken> {
+        return Converter { jwt ->
+            val userId = jwt.subject?.toLongOrNull()
+                ?: throw IllegalArgumentException("Invalid subject in JWT")
+            UsernamePasswordAuthenticationToken(UserPrincipal(userId), jwt, emptyList())
+        }
     }
 
     @Bean

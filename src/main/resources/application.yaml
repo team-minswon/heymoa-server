@@ -10,28 +10,25 @@ realillust:
       same-site: Lax
       secure: ${REALILLUST_AUTH_REFRESH_TOKEN_SECURE:true}
     google:
-      client-id: ${REALILLUST_AUTH_GOOGLE_CLIENT_ID}
-      client-secret: ${REALILLUST_AUTH_GOOGLE_CLIENT_SECRET}
-      redirect-uri: ${REALILLUST_AUTH_GOOGLE_REDIRECT_URI:http://localhost:8080/api/v1/auth/google/callback}
-      authorization-uri: https://accounts.google.com/o/oauth2/v2/auth
-      token-uri: https://oauth2.googleapis.com/token
-      scopes:
-        - openid
-        - email
-        - profile
       success-redirect-uri: ${REALILLUST_AUTH_GOOGLE_SUCCESS_REDIRECT_URI:http://localhost:3000/auth/callback}
       failure-redirect-uri: ${REALILLUST_AUTH_GOOGLE_FAILURE_REDIRECT_URI:http://localhost:3000/auth/error}
     cors:
-      allowed-origins:
-        - http://localhost:3000
-      allowed-methods:
-        - GET
-        - POST
-        - PUT
-        - PATCH
-        - DELETE
-        - OPTIONS
-      allowed-headers:
-        - "*"
+      allowed-origins: http://localhost:3000
+      allowed-methods: GET, POST, PUT, PATCH, DELETE, OPTIONS
+      allowed-headers: "*"
       allow-credentials: true
       path-pattern: /**
+
+spring:
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: ${REALILLUST_AUTH_GOOGLE_CLIENT_ID}
+            client-secret: ${REALILLUST_AUTH_GOOGLE_CLIENT_SECRET}
+            redirect-uri: "{baseUrl}/api/v1/auth/oauth2/callback/{registrationId}"
+            scope:
+              - openid
+              - profile
+              - email

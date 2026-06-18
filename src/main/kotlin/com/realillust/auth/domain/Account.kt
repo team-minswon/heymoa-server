@@ -22,9 +22,6 @@ class Account(
 
     @Column(nullable = false)
     var providerAccountId: String,
-
-    @Column
-    var email: String?,
 ) : AuditableEntity() {
 
     @Id

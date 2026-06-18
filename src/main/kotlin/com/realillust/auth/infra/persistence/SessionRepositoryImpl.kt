@@ -3,7 +3,6 @@ package com.realillust.auth.infra.persistence
 import com.realillust.auth.application.SessionRepository
 import com.realillust.auth.domain.Session
 import org.springframework.stereotype.Repository
-import java.time.Instant
 
 @Repository
 class SessionRepositoryImpl(
@@ -22,7 +21,7 @@ class SessionRepositoryImpl(
         return sessionJpaRepository.findByRefreshTokenHashForUpdate(refreshTokenHash)
     }
 
-    override fun findActiveBySessionFamilyId(sessionFamilyId: String, now: Instant): List<Session> {
-        return sessionJpaRepository.findActiveBySessionFamilyId(sessionFamilyId, now)
+    override fun delete(session: Session) {
+        sessionJpaRepository.delete(session)
     }
 }

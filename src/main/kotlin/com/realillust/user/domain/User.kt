@@ -7,7 +7,6 @@ import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
 import jakarta.persistence.Table
-import java.time.Instant
 
 @Entity
 @Table(name = "users")
@@ -18,11 +17,11 @@ class User(
     @Column(unique = true)
     var email: String?,
 
-    @Column
-    var emailVerifiedAt: Instant?,
+    @Column(nullable = false)
+    var emailVerified: Boolean = false,
 
     @Column
-    var profileImageUrl: String?,
+    var image: String?,
 ) : AuditableEntity() {
 
     @Id
@@ -32,12 +31,12 @@ class User(
     fun updateProfile(
         name: String?,
         email: String?,
-        emailVerifiedAt: Instant?,
-        profileImageUrl: String?,
+        emailVerified: Boolean,
+        image: String?,
     ) {
         this.name = name
         this.email = email
-        this.emailVerifiedAt = emailVerifiedAt
-        this.profileImageUrl = profileImageUrl
+        this.emailVerified = emailVerified
+        this.image = image
     }
 }

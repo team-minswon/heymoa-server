@@ -6,7 +6,7 @@ data class UserMeResponse(
     val id: Long,
     val email: String?,
     val name: String?,
-    val profileImageUrl: String?,
+    val image: String?,
 )
 
 fun UserMeResult.toResponse(): UserMeResponse {
@@ -14,6 +14,6 @@ fun UserMeResult.toResponse(): UserMeResponse {
         id = id,
         email = email,
         name = name,
-        profileImageUrl = profileImageUrl,
+        image = image,
     )
 }
