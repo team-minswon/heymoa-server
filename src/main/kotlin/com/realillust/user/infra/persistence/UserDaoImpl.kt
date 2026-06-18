@@ -1,10 +1,10 @@
-package com.realillust.member.infra.persistence
+package com.realillust.user.infra.persistence
 
 import com.querydsl.jpa.impl.JPAQueryFactory
-import com.realillust.member.application.MemberDao
+import com.realillust.user.application.UserDao
 import org.springframework.stereotype.Repository
 
 @Repository
-class MemberDaoImpl(
+class UserDaoImpl(
     private val queryFactory: JPAQueryFactory,
-): MemberDao
+): UserDao

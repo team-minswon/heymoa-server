@@ -1,4 +1,4 @@
-package com.realillust.member.domain
+package com.realillust.user.domain
 
 import jakarta.persistence.Entity
 import jakarta.persistence.GeneratedValue
@@ -6,7 +6,7 @@ import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
 
 @Entity
-class Member {
+class User {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
