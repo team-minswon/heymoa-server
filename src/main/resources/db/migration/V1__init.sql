@@ -7,7 +7,7 @@ CREATE TABLE users (
     created_at TIMESTAMP(6) NOT NULL,
     updated_at TIMESTAMP(6) NOT NULL,
     PRIMARY KEY (id),
-    UNIQUE KEY uk_users_email (email)
+    CONSTRAINT uk_users_email UNIQUE (email)
 );
 
 CREATE TABLE accounts (
@@ -32,6 +32,6 @@ CREATE TABLE sessions (
     created_at TIMESTAMP(6) NOT NULL,
     updated_at TIMESTAMP(6) NOT NULL,
     PRIMARY KEY (id),
-    UNIQUE KEY uk_sessions_token (token),
+    CONSTRAINT uk_sessions_token UNIQUE (token),
     CONSTRAINT fk_sessions_user_id FOREIGN KEY (user_id) REFERENCES users (id)
 );

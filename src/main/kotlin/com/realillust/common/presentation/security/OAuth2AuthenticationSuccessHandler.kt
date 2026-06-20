@@ -29,7 +29,7 @@ class OAuth2AuthenticationSuccessHandler(
 
         val result = authService.handleOAuth2Login(oauth2User, ipAddress, userAgent)
         val cookie = authCookieWriter.createRefreshTokenCookie(result.refreshToken)
-        
+
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString())
         redirectStrategy.sendRedirect(request, response, authProperties.google.successRedirectUri)
     }

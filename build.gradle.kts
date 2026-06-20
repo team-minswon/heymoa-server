@@ -36,7 +36,7 @@ dependencies {
     // db
     runtimeOnly("com.h2database:h2")
     implementation("org.springframework.boot:spring-boot-h2console")
-    runtimeOnly("com.mysql:mysql-connector-j")
+    runtimeOnly("org.postgresql:postgresql")
 
     // querydsl
     implementation("io.github.openfeign.querydsl:querydsl-jpa:$querydslVersion")
@@ -49,10 +49,10 @@ dependencies {
 
     // flyway
     implementation("org.springframework.boot:spring-boot-starter-flyway")
-    implementation("org.flywaydb:flyway-mysql")
+    implementation("org.flywaydb:flyway-database-postgresql")
 
     // testcontainers
-    testImplementation("org.testcontainers:testcontainers-mysql:$testcontainersVersion")
+    testImplementation("org.testcontainers:testcontainers-postgresql:$testcontainersVersion")
 
     // restassured
     testImplementation("io.rest-assured:rest-assured:$restassuredVersion")

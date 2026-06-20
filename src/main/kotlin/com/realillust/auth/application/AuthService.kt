@@ -34,7 +34,8 @@ class AuthService(
     ): LoginResult {
         val attributes = oauth2User.attributes
         val providerAccountId = attributes["sub"] as String
-        val email = attributes["email"] as String? ?: throw IllegalArgumentException("Email is required for authentication")
+        val email =
+            attributes["email"] as String? ?: throw IllegalArgumentException("Email is required for authentication")
         val name = attributes["name"] as String? ?: "Google User"
         val image = attributes["picture"] as String?
         val emailVerified = attributes["email_verified"] as Boolean? ?: false

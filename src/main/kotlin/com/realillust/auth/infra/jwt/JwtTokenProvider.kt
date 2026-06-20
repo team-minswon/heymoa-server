@@ -22,14 +22,14 @@ class JwtTokenProvider(
     override fun issueAccessToken(userId: String): IssuedAccessToken {
         val now = Instant.now()
         val expiresAt = now.plus(tokenTtl)
-        
+
         val claims = JwtClaimsSet.builder()
             .subject(userId)
             .claim(TOKEN_TYPE_CLAIM_NAME, ACCESS_TOKEN_TYPE)
             .issuedAt(now)
             .expiresAt(expiresAt)
             .build()
-            
+
         val jwsHeader = JwsHeader.with(MacAlgorithm.HS256).build()
         val token = jwtEncoder.encode(JwtEncoderParameters.from(jwsHeader, claims)).tokenValue
 

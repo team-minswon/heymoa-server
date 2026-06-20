@@ -1,7 +1,7 @@
 package com.realillust.support
 
-import com.realillust.support.mysql.MySQLContainerInitializer
-import com.realillust.support.mysql.MySQLDataCleanupExtension
+import com.realillust.support.postgresql.PostgreSQLContainerInitializer
+import com.realillust.support.postgresql.PostgreSQLDataCleanupExtension
 import io.restassured.RestAssured
 import io.restassured.builder.RequestSpecBuilder
 import io.restassured.builder.ResponseSpecBuilder
@@ -17,8 +17,8 @@ import org.springframework.test.context.TestConstructor
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-@ContextConfiguration(initializers = [MySQLContainerInitializer::class])
-@ExtendWith(MySQLDataCleanupExtension::class)
+@ContextConfiguration(initializers = [PostgreSQLContainerInitializer::class])
+@ExtendWith(PostgreSQLDataCleanupExtension::class)
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 abstract class AbstractE2eTest {
 

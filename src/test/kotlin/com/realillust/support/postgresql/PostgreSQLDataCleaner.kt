@@ -1,12 +1,11 @@
-package com.realillust.support.mysql
+package com.realillust.support.postgresql
 
 import org.springframework.jdbc.core.ConnectionCallback
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component
 
-
 @Component
-class MySQLDataCleaner(
+class PostgreSQLDataCleaner(
     private val jdbcTemplate: JdbcTemplate,
 ) {
 
@@ -23,15 +22,8 @@ class MySQLDataCleaner(
 
         jdbcTemplate.execute(ConnectionCallback<Unit> { connection ->
             connection.createStatement().use { statement ->
-                statement.execute("SET FOREIGN_KEY_CHECKS = 0")
-
-                try {
-                    tableNames.forEach { tableName ->
-                        statement.execute("TRUNCATE TABLE ${quote(tableName)}")
-                    }
-                } finally {
-                    statement.execute("SET FOREIGN_KEY_CHECKS = 1")
-                }
+                val tables = tableNames.joinToString(", ") { tableName -> quote(tableName) }
+                statement.execute("TRUNCATE TABLE $tables RESTART IDENTITY CASCADE")
             }
         })
     }
@@ -39,16 +31,16 @@ class MySQLDataCleaner(
     private fun getTableNames(): List<String> {
         return jdbcTemplate.queryForList(
             """
-            SELECT TABLE_NAME
-            FROM INFORMATION_SCHEMA.TABLES
-            WHERE TABLE_SCHEMA = DATABASE()
-              AND TABLE_TYPE = 'BASE TABLE'
+            SELECT table_name
+            FROM information_schema.tables
+            WHERE table_schema = current_schema()
+              AND table_type = 'BASE TABLE'
             """.trimIndent(),
-            String::class.java
+            String::class.java,
         ).filterNotNull()
     }
 
     private fun quote(identifier: String): String {
-        return "`" + identifier.replace("`", "``") + "`"
+        return "\"" + identifier.replace("\"", "\"\"") + "\""
     }
 }
