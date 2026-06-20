@@ -1,11 +1,11 @@
-package com.realillust.support.postgresql
+package com.realillust.support.postgres
 
 import org.springframework.jdbc.core.ConnectionCallback
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component
 
 @Component
-class PostgreSQLDataCleaner(
+class PostgresDataCleaner(
     private val jdbcTemplate: JdbcTemplate,
 ) {
 
