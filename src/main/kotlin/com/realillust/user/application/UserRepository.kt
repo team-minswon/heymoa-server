@@ -5,5 +5,5 @@ import com.realillust.user.domain.User
 interface UserRepository {
     fun save(user: User): User
 
-    fun findById(id: String): User?
+    fun findById(id: Long): User?
 }

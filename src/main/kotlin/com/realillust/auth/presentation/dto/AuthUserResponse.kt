@@ -3,7 +3,7 @@ package com.realillust.auth.presentation.dto
 import com.realillust.auth.application.dto.AuthenticatedUserResult
 
 data class AuthUserResponse(
-    val id: String,
+    val id: Long,
     val email: String?,
     val name: String?,
     val image: String?,

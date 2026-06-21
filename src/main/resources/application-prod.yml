@@ -1,0 +1,25 @@
+app:
+  web:
+    base-url: https://realillust.com
+  api:
+    base-url: https://api.realillust.com
+
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    properties:
+      hibernate:
+        format_sql: false
+        highlight_sql: false
+
+auth:
+  access-token:
+    secret: ${ACCESS_TOKEN_SECRET}
+  refresh-token:
+    secure: true
+    cookie-domain: .realillust.com
+    hash-secret: ${REFRESH_TOKEN_HASH_SECRET}

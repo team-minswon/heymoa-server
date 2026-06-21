@@ -13,25 +13,44 @@ import java.time.Instant
 @Table(name = "sessions")
 class Session(
     @Column(nullable = false)
-    val userId: String,
+    val userId: Long,
 
     @Column(nullable = false, unique = true)
-    val token: String,
+    var token: String,
 
     @Column(nullable = false)
-    val expiresAt: Instant,
+    var expiresAt: Instant,
 
     @Column
-    val ipAddress: String? = null,
+    var revokedAt: Instant? = null,
 
-    @Column
-    val userAgent: String? = null,
+    @Column(length = 45)
+    var ipAddress: String? = null,
+
+    @Column(length = 512)
+    var userAgent: String? = null,
 ) : AuditableEntity() {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     val id: Long = 0L
 
+    fun rotate(
+        token: String,
+        expiresAt: Instant,
+        ipAddress: String?,
+        userAgent: String?,
+    ) {
+        this.token = token
+        this.expiresAt = expiresAt
+        this.ipAddress = ipAddress
+        this.userAgent = userAgent
+    }
+
+    fun revoke(now: Instant) {
+        revokedAt = now
+    }
+
     fun isActive(now: Instant): Boolean {
-        return expiresAt.isAfter(now)
+        return revokedAt == null && expiresAt.isAfter(now)
     }
 }

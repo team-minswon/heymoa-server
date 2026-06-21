@@ -1,6 +1,8 @@
 package com.realillust.common.presentation
 
-import com.realillust.auth.presentation.AuthCookieWriter
+import com.realillust.auth.application.exception.RefreshTokenExpiredException
+import com.realillust.auth.application.exception.RefreshTokenMissingException
+import com.realillust.auth.application.exception.RefreshTokenRevokedException
 import com.realillust.common.domain.BaseException
 import com.realillust.common.presentation.response.AppErrorType
 import com.realillust.common.presentation.response.AppResponse
@@ -11,9 +13,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 
 @RestControllerAdvice
-class GlobalExceptionHandler(
-    private val authCookieWriter: AuthCookieWriter,
-) {
+class GlobalExceptionHandler {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @ExceptionHandler(BaseException::class)
@@ -23,6 +23,12 @@ class GlobalExceptionHandler(
         val errorType = when (e) {
             // user
             is UserNotFoundException -> AppErrorType.USER_NOT_FOUND
+
+            // auth
+            is RefreshTokenMissingException -> AppErrorType.REFRESH_TOKEN_MISSING
+            is RefreshTokenExpiredException -> AppErrorType.REFRESH_TOKEN_EXPIRED
+            is RefreshTokenRevokedException -> AppErrorType.REFRESH_TOKEN_REVOKED
+
             else -> AppErrorType.BAD_REQUEST
         }
         val response = AppResponse.error(errorType)

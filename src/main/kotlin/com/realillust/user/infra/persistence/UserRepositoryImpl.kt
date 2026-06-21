@@ -7,13 +7,13 @@ import kotlin.jvm.optionals.getOrNull
 
 @Repository
 class UserRepositoryImpl(
-    private val userJpaRepository: UserJpaRepository
+    private val userJpaRepository: UserJpaRepository,
 ) : UserRepository {
     override fun save(user: User): User {
         return userJpaRepository.save(user)
     }
 
-    override fun findById(id: String): User? {
+    override fun findById(id: Long): User? {
         return userJpaRepository.findById(id).getOrNull()
     }
 }

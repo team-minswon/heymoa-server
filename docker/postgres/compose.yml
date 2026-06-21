@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:18.4
+    container_name: postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: realillust
+      POSTGRES_USER: realillust
+      POSTGRES_PASSWORD: realillust
+      TZ: Asia/Seoul
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U realillust -d realillust" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10

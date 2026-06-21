@@ -3,7 +3,7 @@ package com.realillust.auth.application
 import org.springframework.boot.context.properties.ConfigurationProperties
 import java.time.Duration
 
-@ConfigurationProperties(prefix = "realillust.auth")
+@ConfigurationProperties(prefix = "auth")
 data class AuthProperties(
     val accessToken: AccessTokenProperties,
     val refreshToken: RefreshTokenProperties,
@@ -19,8 +19,10 @@ data class AuthProperties(
         val ttl: Duration,
         val cookieName: String,
         val cookiePath: String,
+        val cookieDomain: String?,
         val sameSite: String,
         val secure: Boolean,
+        val hashSecret: String,
     )
 
     data class GoogleProperties(

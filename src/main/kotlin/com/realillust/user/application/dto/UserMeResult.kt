@@ -3,7 +3,7 @@ package com.realillust.user.application.dto
 import com.realillust.user.domain.User
 
 data class UserMeResult(
-    val id: String,
+    val id: Long,
     val email: String?,
     val name: String?,
     val image: String?,

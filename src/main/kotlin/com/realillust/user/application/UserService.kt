@@ -7,9 +7,9 @@ import org.springframework.stereotype.Service
 @Service
 class UserService(
     private val userRepository: UserRepository,
-    private val userDao: UserDao
+    private val userDao: UserDao,
 ) {
-    fun getMe(userId: String): UserMeResult {
+    fun getMe(userId: Long): UserMeResult {
         val user = userRepository.findById(userId)
             ?: throw UserNotFoundException()
 

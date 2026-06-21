@@ -7,7 +7,7 @@ import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 
-interface SessionJpaRepository : JpaRepository<Session, String> {
+interface SessionJpaRepository : JpaRepository<Session, Long> {
     fun findByToken(token: String): Session?
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

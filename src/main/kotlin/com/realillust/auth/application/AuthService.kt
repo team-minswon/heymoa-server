@@ -8,6 +8,7 @@ import com.realillust.auth.domain.Account
 import com.realillust.auth.domain.Session
 import com.realillust.auth.application.exception.RefreshTokenExpiredException
 import com.realillust.auth.application.exception.RefreshTokenMissingException
+import com.realillust.auth.application.exception.RefreshTokenRevokedException
 import com.realillust.user.application.UserRepository
 import com.realillust.user.domain.User
 import com.realillust.user.application.exception.UserNotFoundException
@@ -103,15 +104,20 @@ class AuthService(
         val session = sessionRepository.findByTokenForUpdate(refreshTokenGenerator.hash(rawRefreshToken))
             ?: throw RefreshTokenMissingException()
 
-        if (!session.isActive(now)) {
+        if (session.revokedAt != null) {
+            throw RefreshTokenRevokedException()
+        }
+        if (session.expiresAt <= now) {
             throw RefreshTokenExpiredException()
         }
 
         val nextRefreshToken = refreshTokenGenerator.generate()
-        session.token = refreshTokenGenerator.hash(nextRefreshToken)
-        session.expiresAt = now.plus(authProperties.refreshToken.ttl)
-        session.ipAddress = command.ipAddress
-        session.userAgent = command.userAgent
+        session.rotate(
+            token = refreshTokenGenerator.hash(nextRefreshToken),
+            expiresAt = now.plus(authProperties.refreshToken.ttl),
+            ipAddress = command.ipAddress,
+            userAgent = command.userAgent,
+        )
         sessionRepository.save(session)
 
         val issuedAccessToken = tokenProvider.issueAccessToken(session.userId)
@@ -126,9 +132,10 @@ class AuthService(
     @Transactional
     fun logout(command: LogoutCommand) {
         val rawRefreshToken = command.refreshToken ?: return
-        val session = sessionRepository.findByToken(refreshTokenGenerator.hash(rawRefreshToken))
+        val session = sessionRepository.findByTokenForUpdate(refreshTokenGenerator.hash(rawRefreshToken))
             ?: return
 
-        sessionRepository.delete(session)
+        session.revoke(Instant.now())
+        sessionRepository.save(session)
     }
 }

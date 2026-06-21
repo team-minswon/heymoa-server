@@ -19,12 +19,12 @@ class JwtTokenProvider(
 
     private val tokenTtl = authProperties.accessToken.ttl
 
-    override fun issueAccessToken(userId: String): IssuedAccessToken {
+    override fun issueAccessToken(userId: Long): IssuedAccessToken {
         val now = Instant.now()
         val expiresAt = now.plus(tokenTtl)
 
         val claims = JwtClaimsSet.builder()
-            .subject(userId)
+            .subject(userId.toString())
             .claim(TOKEN_TYPE_CLAIM_NAME, ACCESS_TOKEN_TYPE)
             .issuedAt(now)
             .expiresAt(expiresAt)

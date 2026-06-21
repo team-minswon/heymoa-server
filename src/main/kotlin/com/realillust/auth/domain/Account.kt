@@ -12,7 +12,7 @@ import jakarta.persistence.Table
 @Table(name = "accounts")
 class Account(
     @Column(nullable = false)
-    val userId: String,
+    val userId: Long,
 
     @Column(nullable = false)
     val accountId: String,
