@@ -3,6 +3,7 @@ package com.realillust.common.presentation.security
 import com.realillust.auth.application.AuthProperties
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
+import org.slf4j.LoggerFactory
 import org.springframework.security.core.AuthenticationException
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler
 import org.springframework.stereotype.Component
@@ -17,6 +18,16 @@ class OAuth2AuthenticationFailureHandler(
         response: HttpServletResponse,
         exception: AuthenticationException,
     ) {
+        log.warn(
+            "OAuth2 authentication failed. uri={}, error={}",
+            request.requestURI,
+            exception.message,
+            exception,
+        )
         redirectStrategy.sendRedirect(request, response, authProperties.google.failureRedirectUri)
+    }
+
+    companion object {
+        private val log = LoggerFactory.getLogger(OAuth2AuthenticationFailureHandler::class.java)
     }
 }

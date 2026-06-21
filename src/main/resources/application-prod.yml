@@ -17,9 +17,6 @@ spring:
         highlight_sql: false
 
 auth:
-  access-token:
-    secret: ${ACCESS_TOKEN_SECRET}
   refresh-token:
-    secure: true
-    cookie-domain: .realillust.com
-    hash-secret: ${REFRESH_TOKEN_HASH_SECRET}
+    cookie:
+      domain: .realillust.com

@@ -11,31 +11,23 @@ class AuthCookieWriter(
 ) {
 
     fun createRefreshTokenCookie(refreshToken: String): ResponseCookie {
-        return refreshTokenCookieBuilder(refreshToken)
-            .httpOnly(true)
-            .secure(authProperties.refreshToken.secure)
-            .sameSite(authProperties.refreshToken.sameSite)
-            .path(authProperties.refreshToken.cookiePath)
+        return ResponseCookie.from(authProperties.refreshToken.cookie.name, refreshToken)
+            .httpOnly(authProperties.refreshToken.cookie.httpOnly)
+            .secure(authProperties.refreshToken.cookie.secure)
+            .sameSite(authProperties.refreshToken.cookie.sameSite)
+            .domain(authProperties.refreshToken.cookie.domain)
+            .path(authProperties.refreshToken.cookie.path)
             .maxAge(authProperties.refreshToken.ttl)
             .build()
     }
 
     fun createExpiredRefreshTokenCookie(): ResponseCookie {
-        return refreshTokenCookieBuilder("")
-            .httpOnly(true)
-            .secure(authProperties.refreshToken.secure)
-            .sameSite(authProperties.refreshToken.sameSite)
-            .path(authProperties.refreshToken.cookiePath)
+        return ResponseCookie.from(authProperties.refreshToken.cookie.name, "")
+            .httpOnly(authProperties.refreshToken.cookie.httpOnly)
+            .secure(authProperties.refreshToken.cookie.secure)
+            .sameSite(authProperties.refreshToken.cookie.sameSite)
+            .path(authProperties.refreshToken.cookie.path)
             .maxAge(Duration.ZERO)
             .build()
-    }
-
-    private fun refreshTokenCookieBuilder(value: String): ResponseCookie.ResponseCookieBuilder {
-        val builder = ResponseCookie.from(authProperties.refreshToken.cookieName, value)
-        val domain = authProperties.refreshToken.cookieDomain?.takeIf {
-            it.isNotBlank() && !it.equals("localhost", ignoreCase = true)
-        }
-
-        return if (domain == null) builder else builder.domain(domain)
     }
 }

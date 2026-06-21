@@ -6,7 +6,7 @@ app:
 
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5432/realillust_local
+    url: jdbc:postgresql://localhost:5432/realillust
     username: realillust
     password: realillust
     driver-class-name: org.postgresql.Driver
@@ -15,6 +15,6 @@ auth:
   access-token:
     secret: access-token-jwt-secret-12345678901234567890-!@#$%^&*()
   refresh-token:
-    secure: true
-    cookie-domain: localhost
     hash-secret: refresh-token-hash-secret-12345678901234567890-!@#$%^&*()
+    cookie:
+      domain: localhost

@@ -28,7 +28,7 @@ class AuthV1Controller(
         request: HttpServletRequest,
         response: HttpServletResponse,
         @RequestHeader(HttpHeaders.USER_AGENT, required = false) userAgent: String?,
-        @CookieValue(name = "\${realillust.auth.refresh-token.cookie-name}", required = false) refreshToken: String?,
+        @CookieValue(name = "\${auth.refresh-token.cookie.name}", required = false) refreshToken: String?,
     ): ResponseEntity<AppResponse<AuthTokenResponse>> {
         val ipAddress = getClientIp(request)
         val command = RefreshCommand(
@@ -46,7 +46,7 @@ class AuthV1Controller(
 
     @PostMapping("/logout")
     fun logout(
-        @CookieValue(name = "\${realillust.auth.refresh-token.cookie-name}", required = false) refreshToken: String?,
+        @CookieValue(name = "\${auth.refresh-token.cookie.name}", required = false) refreshToken: String?,
         response: HttpServletResponse,
     ): ResponseEntity<AppResponse<Unit>> {
         val command = LogoutCommand(refreshToken)
