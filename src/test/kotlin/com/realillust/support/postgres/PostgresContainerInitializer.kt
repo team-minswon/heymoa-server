@@ -8,7 +8,6 @@ import org.testcontainers.postgresql.PostgreSQLContainer
 
 @Component
 class PostgresContainerInitializer : ApplicationContextInitializer<ConfigurableApplicationContext> {
-
     override fun initialize(context: ConfigurableApplicationContext) {
         val properties = mapOf<String, String>(
             "spring.datasource.url" to POSTGRES_CONTAINER.jdbcUrl,

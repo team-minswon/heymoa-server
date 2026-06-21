@@ -8,7 +8,6 @@ import org.springframework.stereotype.Component
 class PostgresDataCleaner(
     private val jdbcTemplate: JdbcTemplate,
 ) {
-
     fun clear() {
         val tableNames = getTableNames()
             .filterNot { tableName ->

@@ -9,7 +9,6 @@ import kotlin.jvm.optionals.getOrNull
 class UserRepositoryImpl(
     private val userJpaRepository: UserJpaRepository
 ) : UserRepository {
-
     override fun save(user: User): User {
         return userJpaRepository.save(user)
     }

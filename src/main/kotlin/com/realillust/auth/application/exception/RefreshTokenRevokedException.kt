@@ -1,6 +1,6 @@
-package com.realillust.auth.domain.exception
+package com.realillust.auth.application.exception
 
-class RefreshTokenExpiredException(
+class RefreshTokenRevokedException(
     message: String? = null,
     cause: Throwable? = null,
 ) : AuthException(message, cause)

@@ -3,22 +3,24 @@ package com.realillust.auth.domain
 import com.realillust.common.infra.persistence.AuditableEntity
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
+import jakarta.persistence.GeneratedValue
+import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 
 @Entity
 @Table(name = "accounts")
 class Account(
+    @Column(nullable = false)
+    val userId: String,
+
+    @Column(nullable = false)
+    val accountId: String,
+
+    @Column(nullable = false)
+    val providerId: String,
+) : AuditableEntity() {
     @Id
-    @Column(length = 36)
-    val id: String = java.util.UUID.randomUUID().toString(),
-
-    @Column(nullable = false, length = 36)
-    var userId: String,
-
-    @Column(nullable = false)
-    var providerId: String,
-
-    @Column(nullable = false)
-    var accountId: String,
-) : AuditableEntity()
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    val id: Long = 0L
+}

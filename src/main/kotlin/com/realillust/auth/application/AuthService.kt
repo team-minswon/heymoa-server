@@ -6,11 +6,11 @@ import com.realillust.auth.application.dto.RefreshCommand
 import com.realillust.auth.application.dto.RefreshResult
 import com.realillust.auth.domain.Account
 import com.realillust.auth.domain.Session
-import com.realillust.auth.domain.exception.RefreshTokenExpiredException
-import com.realillust.auth.domain.exception.RefreshTokenMissingException
+import com.realillust.auth.application.exception.RefreshTokenExpiredException
+import com.realillust.auth.application.exception.RefreshTokenMissingException
 import com.realillust.user.application.UserRepository
 import com.realillust.user.domain.User
-import com.realillust.user.domain.exception.UserNotFoundException
+import com.realillust.user.application.exception.UserNotFoundException
 import org.springframework.security.oauth2.core.user.OAuth2User
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional

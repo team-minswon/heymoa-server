@@ -3,8 +3,8 @@ package com.realillust.user.presentation
 import com.realillust.common.presentation.response.AppResponse
 import com.realillust.common.presentation.security.UserPrincipal
 import com.realillust.user.application.UserService
-import com.realillust.user.presentation.dto.UserMeResponse
-import com.realillust.user.presentation.dto.toResponse
+import com.realillust.user.application.dto.UserMeResult
+import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestMapping
@@ -19,7 +19,9 @@ class UserV1Controller(
     @GetMapping("/me")
     fun me(
         @AuthenticationPrincipal principal: UserPrincipal,
-    ): AppResponse<UserMeResponse> {
-        return AppResponse.success(userService.getMe(principal.userId).toResponse())
+    ): ResponseEntity<AppResponse<UserMeResult>> {
+        val result = userService.getMe(principal.userId)
+
+        return ResponseEntity.ok(AppResponse.success(result))
     }
 }

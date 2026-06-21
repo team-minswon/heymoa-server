@@ -54,7 +54,6 @@ class SecurityConfig(
             authorizeHttpRequests {
                 authorize(HttpMethod.POST, "/api/v1/auth/refresh", permitAll)
                 authorize(HttpMethod.POST, "/api/v1/auth/logout", permitAll)
-                authorize(HttpMethod.POST, "/api/v1/checks/sync", permitAll)
                 authorize("/api/v1/auth/oauth2/**", permitAll)
                 authorize(anyRequest, authenticated)
             }

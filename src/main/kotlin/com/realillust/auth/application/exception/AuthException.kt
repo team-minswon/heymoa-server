@@ -1,4 +1,4 @@
-package com.realillust.auth.domain.exception
+package com.realillust.auth.application.exception
 
 import com.realillust.common.domain.BaseException
 
