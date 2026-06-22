@@ -4,14 +4,14 @@ import com.realillust.auth.application.dto.LoginResult
 import com.realillust.auth.application.dto.LogoutCommand
 import com.realillust.auth.application.dto.RefreshCommand
 import com.realillust.auth.application.dto.RefreshResult
-import com.realillust.auth.domain.Account
-import com.realillust.auth.domain.Session
 import com.realillust.auth.application.exception.RefreshTokenExpiredException
 import com.realillust.auth.application.exception.RefreshTokenMissingException
 import com.realillust.auth.application.exception.RefreshTokenRevokedException
+import com.realillust.auth.domain.Account
+import com.realillust.auth.domain.Session
 import com.realillust.user.application.UserRepository
-import com.realillust.user.domain.User
 import com.realillust.user.application.exception.UserNotFoundException
+import com.realillust.user.domain.User
 import org.springframework.security.oauth2.core.user.OAuth2User
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -35,8 +35,8 @@ class AuthService(
     ): LoginResult {
         val attributes = oauth2User.attributes
         val providerAccountId = attributes["sub"] as String
-        val email =
-            attributes["email"] as String? ?: throw IllegalArgumentException("Email is required for authentication")
+        val email = attributes["email"] as String?
+            ?: throw IllegalArgumentException("Email is required for authentication")
         val name = attributes["name"] as String? ?: "Google User"
         val image = attributes["picture"] as String?
         val emailVerified = attributes["email_verified"] as Boolean? ?: false

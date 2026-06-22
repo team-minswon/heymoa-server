@@ -49,8 +49,4 @@ class Session(
     fun revoke(now: Instant) {
         revokedAt = now
     }
-
-    fun isActive(now: Instant): Boolean {
-        return revokedAt == null && expiresAt.isAfter(now)
-    }
 }

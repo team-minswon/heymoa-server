@@ -7,7 +7,7 @@ import org.springframework.security.oauth2.client.web.AuthorizationRequestReposi
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest
 import org.springframework.stereotype.Component
 import tools.jackson.databind.ObjectMapper
-import java.util.Base64
+import java.util.*
 
 @Component
 class HttpCookieOAuth2AuthorizationRequestRepository(
@@ -39,12 +39,13 @@ class HttpCookieOAuth2AuthorizationRequestRepository(
         }
         response.addCookie(cookie)
 
-        val returnToCookie = Cookie(OAUTH2_RETURN_TO_COOKIE_NAME, normalizeReturnTo(request.getParameter("returnTo"))).apply {
-            path = "/"
-            isHttpOnly = true
-            maxAge = COOKIE_EXPIRE_SECONDS
-            secure = request.isSecure
-        }
+        val returnToCookie =
+            Cookie(OAUTH2_RETURN_TO_COOKIE_NAME, normalizeReturnTo(request.getParameter("returnTo"))).apply {
+                path = "/"
+                isHttpOnly = true
+                maxAge = COOKIE_EXPIRE_SECONDS
+                secure = request.isSecure
+            }
         response.addCookie(returnToCookie)
     }
 
