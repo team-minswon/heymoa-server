@@ -57,4 +57,31 @@ class AuthCookieE2eTest(
         setCookieHeaders.any { it.contains("HttpOnly") } shouldBe true
         setCookieHeaders.any { it.contains("SameSite=Lax") } shouldBe true
     }
+
+    @Test
+    fun `access token 쿠키가 유효하면 현재 사용자를 조회한다`() {
+        val user = userRepository.save(
+            User(
+                name = "Cookie User",
+                email = "cookie-user@example.com",
+                emailVerified = true,
+                image = "https://example.com/me.png",
+            ),
+        )
+        val accessToken = tokenProvider.issueAccessToken(user.id).token
+
+        given()
+            .cookie(authProperties.accessToken.cookie.name, accessToken)
+            .get("/api/v1/users/me")
+            .then()
+            .statusCode(HttpStatus.OK.value())
+    }
+
+    @Test
+    fun `access token 쿠키가 없으면 인증 실패를 반환한다`() {
+        given()
+            .get("/api/v1/users/me")
+            .then()
+            .statusCode(HttpStatus.UNAUTHORIZED.value())
+    }
 }

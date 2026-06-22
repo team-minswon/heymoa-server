@@ -27,6 +27,7 @@ class SecurityConfig(
     private val oauth2AuthenticationSuccessHandler: OAuth2AuthenticationSuccessHandler,
     private val oauth2AuthenticationFailureHandler: OAuth2AuthenticationFailureHandler,
     private val cookieAuthorizationRequestRepository: HttpCookieOAuth2AuthorizationRequestRepository,
+    private val cookieBearerTokenResolver: CookieBearerTokenResolver,
 ) {
 
     @Bean
@@ -49,6 +50,7 @@ class SecurityConfig(
                 authenticationFailureHandler = oauth2AuthenticationFailureHandler
             }
             oauth2ResourceServer {
+                bearerTokenResolver = cookieBearerTokenResolver
                 jwt {
                     jwtAuthenticationConverter = jwtAuthenticationConverter()
                 }
