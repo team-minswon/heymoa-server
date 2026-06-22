@@ -58,6 +58,12 @@ dependencies {
     testImplementation("io.rest-assured:rest-assured:$restassuredVersion")
     testImplementation("io.rest-assured:kotlin-extensions:$restassuredVersion")
 
+    // kotest, mockk, springMockk
+    testImplementation("io.kotest:kotest-runner-junit5")
+    testImplementation("io.kotest:kotest-assertions-core")
+    testImplementation("io.mockk:mockk")
+    testImplementation("com.ninja-squad:springmockk")
+
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("tools.jackson.module:jackson-module-kotlin")
 

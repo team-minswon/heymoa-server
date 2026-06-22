@@ -26,6 +26,7 @@ class SecurityConfig(
     private val accessDeniedHandler: RestAccessDeniedHandler,
     private val oauth2AuthenticationSuccessHandler: OAuth2AuthenticationSuccessHandler,
     private val oauth2AuthenticationFailureHandler: OAuth2AuthenticationFailureHandler,
+    private val cookieAuthorizationRequestRepository: HttpCookieOAuth2AuthorizationRequestRepository,
 ) {
 
     @Bean
@@ -37,9 +38,12 @@ class SecurityConfig(
             requestCache { NullRequestCache() }
             csrf { disable() }
             cors { configurationSource = corsConfigurationSource() }
-            sessionManagement { sessionCreationPolicy = SessionCreationPolicy.IF_REQUIRED }
+            sessionManagement { sessionCreationPolicy = SessionCreationPolicy.STATELESS }
             oauth2Login {
-                authorizationEndpoint { baseUri = "/api/v1/auth/oauth2/authorize" }
+                authorizationEndpoint {
+                    baseUri = "/api/v1/auth/oauth2/authorize"
+                    authorizationRequestRepository = cookieAuthorizationRequestRepository
+                }
                 redirectionEndpoint { baseUri = "/api/v1/auth/oauth2/callback/*" }
                 authenticationSuccessHandler = oauth2AuthenticationSuccessHandler
                 authenticationFailureHandler = oauth2AuthenticationFailureHandler
