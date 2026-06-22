@@ -84,4 +84,49 @@ class AuthCookieE2eTest(
             .then()
             .statusCode(HttpStatus.UNAUTHORIZED.value())
     }
+
+    @Test
+    fun `logout은 session을 폐기하고 access token과 refresh token 쿠키를 만료한다`() {
+        val user = userRepository.save(
+            User(
+                name = "Logout User",
+                email = "logout@example.com",
+                emailVerified = true,
+                image = null,
+            ),
+        )
+        val rawRefreshToken = refreshTokenGenerator.generate()
+        sessionRepository.save(
+            Session(
+                userId = user.id,
+                token = refreshTokenGenerator.hash(rawRefreshToken),
+                expiresAt = Instant.now().plus(authProperties.refreshToken.ttl),
+                ipAddress = "127.0.0.1",
+                userAgent = "test",
+            ),
+        )
+
+        val response = given()
+            .cookie(authProperties.refreshToken.cookie.name, rawRefreshToken)
+            .post("/api/v1/auth/logout")
+            .then()
+            .statusCode(HttpStatus.OK.value())
+            .extract()
+
+        val setCookieHeaders = response.headers().getValues(HttpHeaders.SET_COOKIE)
+        setCookieHeaders.any {
+            it.startsWith("access_token=") && (it.contains("Max-Age=0") || it.contains("max-age=0"))
+        } shouldBe true
+        setCookieHeaders.any {
+            it.startsWith("refresh_token=") && (it.contains("Max-Age=0") || it.contains("max-age=0"))
+        } shouldBe true
+    }
+
+    @Test
+    fun `refresh token이 없으면 인증 실패를 반환한다`() {
+        given()
+            .post("/api/v1/auth/refresh")
+            .then()
+            .statusCode(HttpStatus.UNAUTHORIZED.value())
+    }
 }

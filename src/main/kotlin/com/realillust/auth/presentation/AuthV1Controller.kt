@@ -58,8 +58,14 @@ class AuthV1Controller(
         val command = LogoutCommand(refreshToken)
         authService.logout(command)
 
-        val cookie = authCookieWriter.createExpiredRefreshTokenCookie()
-        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString())
+        response.addHeader(
+            HttpHeaders.SET_COOKIE,
+            authCookieWriter.createExpiredAccessTokenCookie().toString(),
+        )
+        response.addHeader(
+            HttpHeaders.SET_COOKIE,
+            authCookieWriter.createExpiredRefreshTokenCookie().toString(),
+        )
 
         return ResponseEntity.ok(AppResponse.success(Unit))
     }
