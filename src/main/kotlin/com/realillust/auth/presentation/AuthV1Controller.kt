@@ -38,8 +38,14 @@ class AuthV1Controller(
         )
         val result = authService.refresh(command)
 
-        val cookie = authCookieWriter.createRefreshTokenCookie(result.refreshToken)
-        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString())
+        response.addHeader(
+            HttpHeaders.SET_COOKIE,
+            authCookieWriter.createAccessTokenCookie(result.accessToken).toString(),
+        )
+        response.addHeader(
+            HttpHeaders.SET_COOKIE,
+            authCookieWriter.createRefreshTokenCookie(result.refreshToken).toString(),
+        )
 
         return ResponseEntity.ok(AppResponse.success(result.toResponse()))
     }

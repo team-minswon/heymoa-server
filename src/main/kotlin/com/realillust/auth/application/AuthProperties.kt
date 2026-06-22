@@ -13,22 +13,23 @@ data class AuthProperties(
     data class AccessTokenProperties(
         val secret: String,
         val ttl: Duration,
+        val cookie: CookieProperties,
     )
 
     data class RefreshTokenProperties(
         val ttl: Duration,
         val hashSecret: String,
         val cookie: CookieProperties,
-    ) {
-        data class CookieProperties(
-            val name: String,
-            val path: String,
-            val domain: String?,
-            val sameSite: String,
-            val secure: Boolean,
-            val httpOnly: Boolean,
-        )
-    }
+    )
+
+    data class CookieProperties(
+        val name: String,
+        val path: String,
+        val domain: String?,
+        val sameSite: String,
+        val secure: Boolean,
+        val httpOnly: Boolean,
+    )
 
     data class GoogleProperties(
         val successRedirectUri: String,

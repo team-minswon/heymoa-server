@@ -26,6 +26,9 @@ repositories {
 val querydslVersion = "7.3.0"
 val testcontainersVersion = "2.0.5"
 val restassuredVersion = "6.0.0"
+val kotestVersion = "6.1.3"
+val mockkVersion = "1.14.9"
+val springMockkVersion = "5.0.1"
 
 dependencies {
     // spring
@@ -59,10 +62,10 @@ dependencies {
     testImplementation("io.rest-assured:kotlin-extensions:$restassuredVersion")
 
     // kotest, mockk, springMockk
-    testImplementation("io.kotest:kotest-runner-junit5")
-    testImplementation("io.kotest:kotest-assertions-core")
-    testImplementation("io.mockk:mockk")
-    testImplementation("com.ninja-squad:springmockk")
+    testImplementation("io.kotest:kotest-runner-junit5:$kotestVersion")
+    testImplementation("io.kotest:kotest-assertions-core:$kotestVersion")
+    testImplementation("io.mockk:mockk:$mockkVersion")
+    testImplementation("com.ninja-squad:springmockk:$springMockkVersion")
 
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("tools.jackson.module:jackson-module-kotlin")

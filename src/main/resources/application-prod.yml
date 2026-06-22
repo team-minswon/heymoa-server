@@ -17,6 +17,9 @@ spring:
         highlight_sql: false
 
 auth:
+  access-token:
+    cookie:
+      domain: .realillust.com
   refresh-token:
     cookie:
       domain: .realillust.com

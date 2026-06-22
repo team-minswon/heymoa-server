@@ -29,6 +29,13 @@ auth:
   access-token:
     ttl: 30m
     secret: ${ACCESS_TOKEN_SECRET}
+    cookie:
+      name: access_token
+      path: /
+      domain:
+      same-site: Lax
+      secure: true
+      http-only: true
   refresh-token:
     ttl: 30d
     hash-secret: ${REFRESH_TOKEN_HASH_SECRET}

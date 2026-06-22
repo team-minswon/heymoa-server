@@ -10,24 +10,50 @@ class AuthCookieWriter(
     private val authProperties: AuthProperties,
 ) {
 
+    fun createAccessTokenCookie(accessToken: String): ResponseCookie {
+        return createCookie(
+            cookie = authProperties.accessToken.cookie,
+            value = accessToken,
+            maxAge = authProperties.accessToken.ttl,
+        )
+    }
+
     fun createRefreshTokenCookie(refreshToken: String): ResponseCookie {
-        return ResponseCookie.from(authProperties.refreshToken.cookie.name, refreshToken)
-            .httpOnly(authProperties.refreshToken.cookie.httpOnly)
-            .secure(authProperties.refreshToken.cookie.secure)
-            .sameSite(authProperties.refreshToken.cookie.sameSite)
-            .domain(authProperties.refreshToken.cookie.domain)
-            .path(authProperties.refreshToken.cookie.path)
-            .maxAge(authProperties.refreshToken.ttl)
-            .build()
+        return createCookie(
+            cookie = authProperties.refreshToken.cookie,
+            value = refreshToken,
+            maxAge = authProperties.refreshToken.ttl,
+        )
+    }
+
+    fun createExpiredAccessTokenCookie(): ResponseCookie {
+        return createCookie(
+            cookie = authProperties.accessToken.cookie,
+            value = "",
+            maxAge = Duration.ZERO,
+        )
     }
 
     fun createExpiredRefreshTokenCookie(): ResponseCookie {
-        return ResponseCookie.from(authProperties.refreshToken.cookie.name, "")
-            .httpOnly(authProperties.refreshToken.cookie.httpOnly)
-            .secure(authProperties.refreshToken.cookie.secure)
-            .sameSite(authProperties.refreshToken.cookie.sameSite)
-            .path(authProperties.refreshToken.cookie.path)
-            .maxAge(Duration.ZERO)
+        return createCookie(
+            cookie = authProperties.refreshToken.cookie,
+            value = "",
+            maxAge = Duration.ZERO,
+        )
+    }
+
+    private fun createCookie(
+        cookie: AuthProperties.CookieProperties,
+        value: String,
+        maxAge: Duration,
+    ): ResponseCookie {
+        return ResponseCookie.from(cookie.name, value)
+            .httpOnly(cookie.httpOnly)
+            .secure(cookie.secure)
+            .sameSite(cookie.sameSite)
+            .domain(cookie.domain)
+            .path(cookie.path)
+            .maxAge(maxAge)
             .build()
     }
 }
