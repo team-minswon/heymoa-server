@@ -11,11 +11,12 @@ import java.util.Base64
 
 @Component
 class HttpCookieOAuth2AuthorizationRequestRepository(
-    private val objectMapper: ObjectMapper
+    private val objectMapper: ObjectMapper,
 ) : AuthorizationRequestRepository<OAuth2AuthorizationRequest> {
 
     companion object {
         const val OAUTH2_AUTHORIZATION_REQUEST_COOKIE_NAME = "oauth2_auth_request"
+        const val OAUTH2_RETURN_TO_COOKIE_NAME = "oauth2_return_to"
         private const val COOKIE_EXPIRE_SECONDS = 180
     }
 
@@ -37,17 +38,41 @@ class HttpCookieOAuth2AuthorizationRequestRepository(
             secure = request.isSecure
         }
         response.addCookie(cookie)
+
+        val returnToCookie = Cookie(OAUTH2_RETURN_TO_COOKIE_NAME, normalizeReturnTo(request.getParameter("returnTo"))).apply {
+            path = "/"
+            isHttpOnly = true
+            maxAge = COOKIE_EXPIRE_SECONDS
+            secure = request.isSecure
+        }
+        response.addCookie(returnToCookie)
     }
 
     override fun removeAuthorizationRequest(
         request: HttpServletRequest,
-        response: HttpServletResponse
+        response: HttpServletResponse,
     ): OAuth2AuthorizationRequest? {
         val authorizationRequest = this.loadAuthorizationRequest(request)
         if (authorizationRequest != null) {
             deleteCookie(request, response, OAUTH2_AUTHORIZATION_REQUEST_COOKIE_NAME)
+            deleteCookie(request, response, OAUTH2_RETURN_TO_COOKIE_NAME)
         }
         return authorizationRequest
+    }
+
+    fun loadReturnTo(request: HttpServletRequest): String {
+        val rawReturnTo = request.cookies
+            ?.firstOrNull { it.name == OAUTH2_RETURN_TO_COOKIE_NAME }
+            ?.value
+        return normalizeReturnTo(rawReturnTo)
+    }
+
+    fun normalizeReturnTo(rawReturnTo: String?): String {
+        if (rawReturnTo.isNullOrBlank()) return "/"
+        if (!rawReturnTo.startsWith("/")) return "/"
+        if (rawReturnTo.startsWith("//")) return "/"
+        if (rawReturnTo.contains("\\") || rawReturnTo.contains("\u0000")) return "/"
+        return rawReturnTo
     }
 
     private fun serialize(authorizationRequest: OAuth2AuthorizationRequest): String {

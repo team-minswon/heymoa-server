@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component
 @Component
 class OAuth2AuthenticationFailureHandler(
     private val authProperties: AuthProperties,
+    private val cookieAuthorizationRequestRepository: HttpCookieOAuth2AuthorizationRequestRepository,
 ) : SimpleUrlAuthenticationFailureHandler() {
 
     override fun onAuthenticationFailure(
@@ -24,6 +25,7 @@ class OAuth2AuthenticationFailureHandler(
             exception.message,
             exception,
         )
+        cookieAuthorizationRequestRepository.removeAuthorizationRequest(request, response)
         redirectStrategy.sendRedirect(request, response, authProperties.google.failureRedirectUri)
     }
 

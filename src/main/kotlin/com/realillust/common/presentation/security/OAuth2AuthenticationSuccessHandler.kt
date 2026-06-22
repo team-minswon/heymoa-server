@@ -10,12 +10,14 @@ import org.springframework.security.core.Authentication
 import org.springframework.security.oauth2.core.user.OAuth2User
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler
 import org.springframework.stereotype.Component
+import org.springframework.web.util.UriComponentsBuilder
 
 @Component
 class OAuth2AuthenticationSuccessHandler(
     private val authService: AuthService,
     private val authCookieWriter: AuthCookieWriter,
     private val authProperties: AuthProperties,
+    private val cookieAuthorizationRequestRepository: HttpCookieOAuth2AuthorizationRequestRepository,
 ) : SimpleUrlAuthenticationSuccessHandler() {
 
     override fun onAuthenticationSuccess(
@@ -28,10 +30,23 @@ class OAuth2AuthenticationSuccessHandler(
         val ipAddress = getClientIp(request)
 
         val result = authService.handleOAuth2Login(oauth2User, ipAddress, userAgent)
-        val cookie = authCookieWriter.createRefreshTokenCookie(result.refreshToken)
+        val returnTo = cookieAuthorizationRequestRepository.loadReturnTo(request)
+        val redirectUri = UriComponentsBuilder
+            .fromUriString(authProperties.google.successRedirectUri)
+            .path("/auth/callback")
+            .queryParam("returnTo", returnTo)
+            .build()
+            .toUriString()
 
-        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString())
-        redirectStrategy.sendRedirect(request, response, authProperties.google.successRedirectUri)
+        response.addHeader(
+            HttpHeaders.SET_COOKIE,
+            authCookieWriter.createAccessTokenCookie(result.accessToken).toString(),
+        )
+        response.addHeader(
+            HttpHeaders.SET_COOKIE,
+            authCookieWriter.createRefreshTokenCookie(result.refreshToken).toString(),
+        )
+        redirectStrategy.sendRedirect(request, response, redirectUri)
     }
 
     private fun getClientIp(request: HttpServletRequest): String {
