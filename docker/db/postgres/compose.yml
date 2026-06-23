@@ -4,15 +4,10 @@ services:
     image: postgres:18.4
     restart: unless-stopped
     ports:
-      - "${POSTGRES_BIND_ADDRESS:?required}:5432:5432"
+      - "${POSTGRES_BIND_ADDRESS}:5432:5432"
     env_file:
       - path: ../../../.env.prod
         required: false
-    environment:
-      POSTGRES_DB: ${POSTGRES_DB:?required}
-      POSTGRES_USER: ${POSTGRES_USER:?required}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
-      TZ: Asia/Seoul
     volumes:
       - postgres_data:/var/lib/postgresql
     healthcheck:
@@ -36,9 +31,9 @@ services:
       - path: ../../../.env.prod
         required: false
     environment:
-      DATA_SOURCE_NAME: ${POSTGRES_EXPORTER_DATA_SOURCE_NAME:?required}
+      DATA_SOURCE_NAME: ${POSTGRES_EXPORTER_DATA_SOURCE_NAME}
     ports:
-      - "${POSTGRES_EXPORTER_BIND_ADDRESS:?required}:9187:9187"
+      - "${POSTGRES_EXPORTER_BIND_ADDRESS}:9187:9187"
     depends_on:
       postgres:
         condition: service_healthy

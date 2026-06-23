@@ -5,24 +5,14 @@ services:
       context: ../..
       dockerfile: docker/app/Dockerfile
       args:
-        OTEL_JAVA_AGENT_VERSION: ${OTEL_JAVA_AGENT_VERSION:?required}
+        OTEL_JAVA_AGENT_VERSION: ${OTEL_JAVA_AGENT_VERSION}
     image: realillust-server:local
     restart: unless-stopped
     env_file:
       - path: ../../.env.prod
         required: false
-    environment:
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:?required}
-      SERVER_PORT: ${SERVER_PORT:?required}
-      JAVA_OPTS: ${JAVA_OPTS:?required}
-      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:?required}
-      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:?required}
-      OTEL_EXPORTER_OTLP_PROTOCOL: ${OTEL_EXPORTER_OTLP_PROTOCOL:?required}
-      OTEL_TRACES_EXPORTER: ${OTEL_TRACES_EXPORTER:?required}
-      OTEL_METRICS_EXPORTER: ${OTEL_METRICS_EXPORTER:?required}
-      OTEL_LOGS_EXPORTER: ${OTEL_LOGS_EXPORTER:?required}
     ports:
-      - "${SPRING_BIND_ADDRESS:?required}:${SERVER_PORT:?required}:${SERVER_PORT:?required}"
+      - "${SPRING_BIND_ADDRESS}:${SERVER_PORT}:${SERVER_PORT}"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
@@ -47,9 +37,9 @@ services:
       - /etc/alloy/config.alloy
       - --server.http.listen-addr=0.0.0.0:12345
     ports:
-      - "${ALLOY_BIND_ADDRESS:?required}:12345:12345"
-      - "${ALLOY_OTLP_BIND_ADDRESS:?required}:4317:4317"
-      - "${ALLOY_OTLP_BIND_ADDRESS:?required}:4318:4318"
+      - "${ALLOY_BIND_ADDRESS}:12345:12345"
+      - "${ALLOY_OTLP_BIND_ADDRESS}:4317:4317"
+      - "${ALLOY_OTLP_BIND_ADDRESS}:4318:4318"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:

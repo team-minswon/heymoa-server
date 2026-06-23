@@ -282,12 +282,9 @@ services:
   spring:
     env_file:
       - ../../.env.prod
-    environment:
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:?required}
-      JAVA_OPTS: ${JAVA_OPTS:?required}
 ```
 
-Use `environment` in compose only for values that must be visible to infrastructure services or interpolated into compose fields. Use `${VAR:?required}` for those values so missing `.env.prod` entries fail during `docker compose config`.
+Use `environment` in compose only when a service expects a different variable name than the one stored in `.env.prod`. Otherwise, rely on `env_file` and plain `${VAR}` interpolation for compose fields.
 
 Because this is an early-stage single-server deployment, every compose file reads `.env.prod`. Infrastructure services should still expose only the specific values they consume through explicit `environment` entries where possible.
 
