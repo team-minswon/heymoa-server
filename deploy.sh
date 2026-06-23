@@ -1,47 +1,34 @@
 #!/usr/bin/env bash
-set -e
+set -euo pipefail
 
-JAR_NAME="realillust-0.0.1-SNAPSHOT.jar"
-JAR_PATH="./$JAR_NAME"
-ENV_FILE="./.env.prod"
-LOG_FILE="./nohup.out"
-JAVA_OPTS="-Xms512m -Xmx512m"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+APP_ENV_FILE="${APP_ENV_FILE:-${ROOT_DIR}/.env.prod}"
+MONITORING_ENV_FILE="${MONITORING_ENV_FILE:-${ROOT_DIR}/.env.monitoring}"
+COMPOSE_FILE="${ROOT_DIR}/docker/app/compose.yml"
 
-if [ ! -f "$JAR_PATH" ]; then
-  echo "Jar file not found: $JAR_PATH"
+if [ ! -f "$APP_ENV_FILE" ]; then
+  echo "App env file not found: $APP_ENV_FILE"
   exit 1
 fi
 
-if [ ! -f "$ENV_FILE" ]; then
-  echo "Env file not found: $ENV_FILE"
+if [ ! -f "$MONITORING_ENV_FILE" ]; then
+  echo "Monitoring env file not found: $MONITORING_ENV_FILE"
   exit 1
 fi
 
-PID=$(pgrep -f "java .*${JAR_NAME}" || true)
+cd "$ROOT_DIR"
 
-if [ -n "$PID" ]; then
-  echo "Stopping running process: $PID"
-  kill -15 $PID
-  sleep 5
-fi
+echo "Pulling latest repository changes"
+git pull --ff-only
 
-PID=$(pgrep -f "java .*${JAR_NAME}" || true)
+echo "Building Spring Boot jar"
+./gradlew bootJar
 
-if [ -n "$PID" ]; then
-  echo "Force stopping process: $PID"
-  kill -9 $PID
-fi
+echo "Building Spring Docker image"
+docker compose --env-file "$APP_ENV_FILE" --env-file "$MONITORING_ENV_FILE" -f "$COMPOSE_FILE" build spring
 
-echo "Starting $JAR_NAME with prod profile"
+echo "Starting app compose"
+docker compose --env-file "$APP_ENV_FILE" --env-file "$MONITORING_ENV_FILE" -f "$COMPOSE_FILE" up -d
 
-set -a
-. "$ENV_FILE"
-set +a
-
-nohup java $JAVA_OPTS \
-  -Dspring.profiles.active=prod \
-  -jar "$JAR_PATH" \
-  > "$LOG_FILE" 2>&1 &
-
-echo "Started. pid=$!"
-echo "Log: tail -f $LOG_FILE"
+echo "App deployment complete"
+docker compose --env-file "$APP_ENV_FILE" --env-file "$MONITORING_ENV_FILE" -f "$COMPOSE_FILE" ps
