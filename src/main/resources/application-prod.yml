@@ -16,6 +16,13 @@ spring:
         format_sql: false
         highlight_sql: false
 
+logging:
+  level:
+    root: INFO
+    com.realillust: INFO
+    org.hibernate.SQL: INFO
+    org.hibernate.orm.jdbc.bind: INFO
+
 auth:
   access-token:
     cookie:
