@@ -10,7 +10,7 @@ services:
       POSTGRES_PASSWORD: realillust
       TZ: Asia/Seoul
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U realillust -d realillust -h localhost"]
       interval: 5s
