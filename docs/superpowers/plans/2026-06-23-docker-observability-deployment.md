@@ -237,7 +237,7 @@ FROM eclipse-temurin:25-jdk AS app-stage
 
 WORKDIR /app
 
-ARG JAR_FILE=build/libs/realillust-0.0.1-SNAPSHOT.jar
+ARG JAR_FILE=build/libs/realillust-server-0.0.1-SNAPSHOT.jar
 
 COPY ${JAR_FILE} app.jar
 COPY --from=agent-stage /otelagent /otelagent
@@ -255,7 +255,7 @@ Run:
 rtk ./gradlew bootJar
 ```
 
-Expected: command exits 0 and creates `build/libs/realillust-0.0.1-SNAPSHOT.jar`.
+Expected: command exits 0 and creates `build/libs/realillust-server-0.0.1-SNAPSHOT.jar`.
 
 - [ ] **Step 3: Build the Docker image**
 
@@ -938,7 +938,7 @@ Run:
 rtk ./gradlew bootJar
 ```
 
-Expected: command exits 0 and `build/libs/realillust-0.0.1-SNAPSHOT.jar` exists.
+Expected: command exits 0 and `build/libs/realillust-server-0.0.1-SNAPSHOT.jar` exists.
 
 - [ ] **Step 3: Validate all compose files**
 
