@@ -201,10 +201,10 @@ GRAFANA_ADMIN_PASSWORD=admin
 Run:
 
 ```bash
-rtk git check-ignore .env.prod .env.db .env.monitoring
+rtk git check-ignore .env.prod
 ```
 
-Expected: command exits 0 and prints all three paths.
+Expected: command exits 0 and prints `.env.prod`.
 
 - [ ] **Step 3: Commit**
 
@@ -416,7 +416,7 @@ services:
     image: grafana/alloy:v1.11.0
     restart: unless-stopped
     env_file:
-      - path: ../../.env.monitoring
+      - path: ../../.env.prod
         required: false
     command:
       - run
@@ -477,7 +477,7 @@ services:
     ports:
       - "${POSTGRES_BIND_ADDRESS:-127.0.0.1}:5432:5432"
     env_file:
-      - path: ../../../.env.db
+      - path: ../../../.env.prod
         required: false
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-realillust}
@@ -504,7 +504,7 @@ services:
     image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
     restart: unless-stopped
     env_file:
-      - path: ../../../.env.db
+      - path: ../../../.env.prod
         required: false
     environment:
       DATA_SOURCE_NAME: ${POSTGRES_EXPORTER_DATA_SOURCE_NAME:-postgresql://realillust:realillust@postgres:5432/realillust?sslmode=disable}
@@ -786,7 +786,7 @@ services:
     image: grafana/grafana:13.0
     restart: unless-stopped
     env_file:
-      - path: ../../.env.monitoring
+      - path: ../../.env.prod
         required: false
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
@@ -854,17 +854,11 @@ Replace `deploy.sh` with:
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-APP_ENV_FILE="${APP_ENV_FILE:-${ROOT_DIR}/.env.prod}"
-MONITORING_ENV_FILE="${MONITORING_ENV_FILE:-${ROOT_DIR}/.env.monitoring}"
+ENV_FILE="${ENV_FILE:-${ROOT_DIR}/.env.prod}"
 COMPOSE_FILE="${ROOT_DIR}/docker/app/compose.yml"
 
-if [ ! -f "$APP_ENV_FILE" ]; then
-  echo "App env file not found: $APP_ENV_FILE"
-  exit 1
-fi
-
-if [ ! -f "$MONITORING_ENV_FILE" ]; then
-  echo "Monitoring env file not found: $MONITORING_ENV_FILE"
+if [ ! -f "$ENV_FILE" ]; then
+  echo "Env file not found: $ENV_FILE"
   exit 1
 fi
 
@@ -877,13 +871,13 @@ echo "Building Spring Boot jar"
 ./gradlew bootJar
 
 echo "Building Spring Docker image"
-docker compose --env-file "$APP_ENV_FILE" --env-file "$MONITORING_ENV_FILE" -f "$COMPOSE_FILE" build spring
+docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" build spring
 
 echo "Starting app compose"
-docker compose --env-file "$APP_ENV_FILE" --env-file "$MONITORING_ENV_FILE" -f "$COMPOSE_FILE" up -d
+docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d
 
 echo "App deployment complete"
-docker compose --env-file "$APP_ENV_FILE" --env-file "$MONITORING_ENV_FILE" -f "$COMPOSE_FILE" ps
+docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps
 ```
 
 - [ ] **Step 2: Ensure script is executable**
@@ -979,25 +973,23 @@ Expected: no uncommitted changes.
 **Files:**
 - Runtime only.
 
-- [ ] **Step 1: Create local env files from the sample**
+- [ ] **Step 1: Create the local env file from the sample**
 
 Run:
 
 ```bash
 cp .env.example .env.prod
-cp .env.example .env.db
-cp .env.example .env.monitoring
 ```
 
-Expected: three uncommitted env files exist and remain ignored by git.
+Expected: `.env.prod` exists and remains ignored by git.
 
 - [ ] **Step 2: Start DB and monitoring**
 
 Run:
 
 ```bash
-rtk docker compose --env-file .env.db -f docker/db/postgres/compose.yml up -d
-rtk docker compose --env-file .env.monitoring -f docker/monitoring/compose.yml up -d
+rtk docker compose --env-file .env.prod -f docker/db/postgres/compose.yml up -d
+rtk docker compose --env-file .env.prod -f docker/monitoring/compose.yml up -d
 ```
 
 Expected: database and monitoring containers are running.
@@ -1042,8 +1034,8 @@ Run:
 
 ```bash
 rtk docker compose --env-file .env.prod -f docker/app/compose.yml down
-rtk docker compose --env-file .env.monitoring -f docker/monitoring/compose.yml down
-rtk docker compose --env-file .env.db -f docker/db/postgres/compose.yml down
+rtk docker compose --env-file .env.prod -f docker/monitoring/compose.yml down
+rtk docker compose --env-file .env.prod -f docker/db/postgres/compose.yml down
 ```
 
 Expected: containers stop; named volumes remain.

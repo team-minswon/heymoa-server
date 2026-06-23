@@ -6,7 +6,7 @@ services:
     ports:
       - "${POSTGRES_BIND_ADDRESS:-127.0.0.1}:5432:5432"
     env_file:
-      - path: ../../../.env.db
+      - path: ../../../.env.prod
         required: false
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-realillust}
@@ -33,7 +33,7 @@ services:
     image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
     restart: unless-stopped
     env_file:
-      - path: ../../../.env.db
+      - path: ../../../.env.prod
         required: false
     environment:
       DATA_SOURCE_NAME: ${POSTGRES_EXPORTER_DATA_SOURCE_NAME:-postgresql://realillust:realillust@postgres:5432/realillust?sslmode=disable}
