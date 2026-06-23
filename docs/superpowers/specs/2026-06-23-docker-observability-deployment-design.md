@@ -283,11 +283,11 @@ services:
     env_file:
       - ../../.env.prod
     environment:
-      SPRING_PROFILES_ACTIVE: prod
-      JAVA_OPTS: ${JAVA_OPTS:-"-Xms512m -Xmx1536m"}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:?required}
+      JAVA_OPTS: ${JAVA_OPTS:?required}
 ```
 
-Use `environment` in compose only for values that are fixed by the compose service, need a compose-level default, or must be interpolated into compose fields. Do not list every Spring application property in `environment`.
+Use `environment` in compose only for values that must be visible to infrastructure services or interpolated into compose fields. Use `${VAR:?required}` for those values so missing `.env.prod` entries fail during `docker compose config`.
 
 Because this is an early-stage single-server deployment, every compose file reads `.env.prod`. Infrastructure services should still expose only the specific values they consume through explicit `environment` entries where possible.
 
@@ -328,5 +328,5 @@ If Docker is available locally, also verify:
 ## Implementation Decisions
 
 - The exact public/private hostnames for Spring, PostgreSQL, Loki, and Tempo are environment-specific and will be configured through environment variables.
-- The OTel Java Agent version will be pinned through a Docker build argument named `OTEL_JAVA_AGENT_VERSION`, with `2.29.0` as the initial default.
+- The OTel Java Agent version will be pinned through a required Docker build argument named `OTEL_JAVA_AGENT_VERSION`.
 - The Java runtime image must match the repository's Java toolchain. The project currently uses Java 25, so the Docker image must use a Java 25 compatible runtime.

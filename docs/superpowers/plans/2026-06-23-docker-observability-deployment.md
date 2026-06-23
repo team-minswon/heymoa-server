@@ -151,8 +151,10 @@ Replace `.env.example` with:
 
 ```env
 # Spring app
+OTEL_JAVA_AGENT_VERSION=2.29.0
 SPRING_PROFILES_ACTIVE=prod
 SERVER_PORT=8080
+SPRING_BIND_ADDRESS=127.0.0.1
 JAVA_OPTS=-Xms512m -Xmx1536m
 
 APP_WEB_BASE_URL=https://realillust.com
@@ -167,15 +169,19 @@ REFRESH_TOKEN_HASH_SECRET=
 IMAGE_ANALYSIS_WORKER_BASE_URL=http://localhost:8000
 
 # Database
+POSTGRES_BIND_ADDRESS=127.0.0.1
 POSTGRES_DB=realillust
 POSTGRES_USER=realillust
 POSTGRES_PASSWORD=realillust
+POSTGRES_EXPORTER_BIND_ADDRESS=127.0.0.1
 DB_URL=jdbc:postgresql://host.docker.internal:5432/realillust
 DB_USERNAME=realillust
 DB_PASSWORD=realillust
 POSTGRES_EXPORTER_DATA_SOURCE_NAME=postgresql://realillust:realillust@postgres:5432/realillust?sslmode=disable
 
 # OpenTelemetry
+ALLOY_BIND_ADDRESS=127.0.0.1
+ALLOY_OTLP_BIND_ADDRESS=127.0.0.1
 OTEL_SERVICE_NAME=realillust-server
 OTEL_EXPORTER_OTLP_ENDPOINT=http://alloy:4317
 OTEL_EXPORTER_OTLP_PROTOCOL=grpc
@@ -188,10 +194,15 @@ LOKI_URL=http://host.docker.internal:3100/loki/api/v1/push
 TEMPO_OTLP_ENDPOINT=host.docker.internal:4317
 
 # Prometheus scrape targets
+PROMETHEUS_BIND_ADDRESS=127.0.0.1
 SPRING_METRICS_TARGET=host.docker.internal:8080
 POSTGRES_EXPORTER_TARGET=host.docker.internal:9187
 
 # Grafana
+LOKI_BIND_ADDRESS=127.0.0.1
+TEMPO_HTTP_BIND_ADDRESS=127.0.0.1
+TEMPO_OTLP_BIND_ADDRESS=127.0.0.1
+GRAFANA_BIND_ADDRESS=127.0.0.1
 GRAFANA_ADMIN_USER=admin
 GRAFANA_ADMIN_PASSWORD=admin
 ```
@@ -227,7 +238,7 @@ Create `docker/app/Dockerfile`:
 ```dockerfile
 FROM eclipse-temurin:25-jdk AS agent-stage
 
-ARG OTEL_JAVA_AGENT_VERSION=2.29.0
+ARG OTEL_JAVA_AGENT_VERSION
 
 WORKDIR /otelagent
 
@@ -241,8 +252,6 @@ ARG JAR_FILE=build/libs/realillust-server-0.0.1-SNAPSHOT.jar
 
 COPY ${JAR_FILE} app.jar
 COPY --from=agent-stage /otelagent /otelagent
-
-ENV JAVA_OPTS="-Xms512m -Xmx1536m"
 
 ENTRYPOINT ["sh", "-c", "exec java ${JAVA_OPTS} -javaagent:/otelagent/opentelemetry-javaagent.jar -jar /app/app.jar"]
 ```
@@ -381,24 +390,24 @@ services:
       context: ../..
       dockerfile: docker/app/Dockerfile
       args:
-        OTEL_JAVA_AGENT_VERSION: ${OTEL_JAVA_AGENT_VERSION:-2.29.0}
+        OTEL_JAVA_AGENT_VERSION: ${OTEL_JAVA_AGENT_VERSION:?required}
     image: realillust-server:local
     restart: unless-stopped
     env_file:
       - path: ../../.env.prod
         required: false
     environment:
-      SPRING_PROFILES_ACTIVE: prod
-      SERVER_PORT: ${SERVER_PORT:-8080}
-      JAVA_OPTS: ${JAVA_OPTS:-"-Xms512m -Xmx1536m"}
-      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-realillust-server}
-      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://alloy:4317}
-      OTEL_EXPORTER_OTLP_PROTOCOL: ${OTEL_EXPORTER_OTLP_PROTOCOL:-grpc}
-      OTEL_TRACES_EXPORTER: ${OTEL_TRACES_EXPORTER:-otlp}
-      OTEL_METRICS_EXPORTER: ${OTEL_METRICS_EXPORTER:-none}
-      OTEL_LOGS_EXPORTER: ${OTEL_LOGS_EXPORTER:-none}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:?required}
+      SERVER_PORT: ${SERVER_PORT:?required}
+      JAVA_OPTS: ${JAVA_OPTS:?required}
+      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:?required}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:?required}
+      OTEL_EXPORTER_OTLP_PROTOCOL: ${OTEL_EXPORTER_OTLP_PROTOCOL:?required}
+      OTEL_TRACES_EXPORTER: ${OTEL_TRACES_EXPORTER:?required}
+      OTEL_METRICS_EXPORTER: ${OTEL_METRICS_EXPORTER:?required}
+      OTEL_LOGS_EXPORTER: ${OTEL_LOGS_EXPORTER:?required}
     ports:
-      - "${SPRING_BIND_ADDRESS:-127.0.0.1}:${SERVER_PORT:-8080}:${SERVER_PORT:-8080}"
+      - "${SPRING_BIND_ADDRESS:?required}:${SERVER_PORT:?required}:${SERVER_PORT:?required}"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
@@ -423,9 +432,9 @@ services:
       - /etc/alloy/config.alloy
       - --server.http.listen-addr=0.0.0.0:12345
     ports:
-      - "${ALLOY_BIND_ADDRESS:-127.0.0.1}:12345:12345"
-      - "${ALLOY_OTLP_BIND_ADDRESS:-127.0.0.1}:4317:4317"
-      - "${ALLOY_OTLP_BIND_ADDRESS:-127.0.0.1}:4318:4318"
+      - "${ALLOY_BIND_ADDRESS:?required}:12345:12345"
+      - "${ALLOY_OTLP_BIND_ADDRESS:?required}:4317:4317"
+      - "${ALLOY_OTLP_BIND_ADDRESS:?required}:4318:4318"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
@@ -475,19 +484,19 @@ services:
     image: postgres:18.4
     restart: unless-stopped
     ports:
-      - "${POSTGRES_BIND_ADDRESS:-127.0.0.1}:5432:5432"
+      - "${POSTGRES_BIND_ADDRESS:?required}:5432:5432"
     env_file:
       - path: ../../../.env.prod
         required: false
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-realillust}
-      POSTGRES_USER: ${POSTGRES_USER:-realillust}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-realillust}
+      POSTGRES_DB: ${POSTGRES_DB:?required}
+      POSTGRES_USER: ${POSTGRES_USER:?required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
       TZ: Asia/Seoul
     volumes:
       - postgres_data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-realillust} -d $${POSTGRES_DB:-realillust} -h localhost"]
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\" -h localhost"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -507,9 +516,9 @@ services:
       - path: ../../../.env.prod
         required: false
     environment:
-      DATA_SOURCE_NAME: ${POSTGRES_EXPORTER_DATA_SOURCE_NAME:-postgresql://realillust:realillust@postgres:5432/realillust?sslmode=disable}
+      DATA_SOURCE_NAME: ${POSTGRES_EXPORTER_DATA_SOURCE_NAME:?required}
     ports:
-      - "${POSTGRES_EXPORTER_BIND_ADDRESS:-127.0.0.1}:9187:9187"
+      - "${POSTGRES_EXPORTER_BIND_ADDRESS:?required}:9187:9187"
     depends_on:
       postgres:
         condition: service_healthy
@@ -763,9 +772,9 @@ services:
     image: grafana/tempo:2.10.7
     restart: unless-stopped
     ports:
-      - "${TEMPO_HTTP_BIND_ADDRESS:-127.0.0.1}:3200:3200"
-      - "${TEMPO_OTLP_BIND_ADDRESS:-127.0.0.1}:4317:4317"
-      - "${TEMPO_OTLP_BIND_ADDRESS:-127.0.0.1}:4318:4318"
+      - "${TEMPO_HTTP_BIND_ADDRESS:?required}:3200:3200"
+      - "${TEMPO_OTLP_BIND_ADDRESS:?required}:4317:4317"
+      - "${TEMPO_OTLP_BIND_ADDRESS:?required}:4318:4318"
     volumes:
       - ./tempo/tempo.yml:/etc/tempo/tempo.yml:ro
       - tempo-data:/var/tempo
@@ -789,14 +798,14 @@ services:
       - path: ../../.env.prod
         required: false
     environment:
-      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?required}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?required}
     depends_on:
       - prometheus
       - loki
       - tempo
     ports:
-      - "${GRAFANA_BIND_ADDRESS:-127.0.0.1}:3000:3000"
+      - "${GRAFANA_BIND_ADDRESS:?required}:3000:3000"
     volumes:
       - grafana-data:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning:ro

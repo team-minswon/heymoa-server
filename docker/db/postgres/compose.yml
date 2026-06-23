@@ -4,19 +4,19 @@ services:
     image: postgres:18.4
     restart: unless-stopped
     ports:
-      - "${POSTGRES_BIND_ADDRESS:-127.0.0.1}:5432:5432"
+      - "${POSTGRES_BIND_ADDRESS:?required}:5432:5432"
     env_file:
       - path: ../../../.env.prod
         required: false
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-realillust}
-      POSTGRES_USER: ${POSTGRES_USER:-realillust}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-realillust}
+      POSTGRES_DB: ${POSTGRES_DB:?required}
+      POSTGRES_USER: ${POSTGRES_USER:?required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
       TZ: Asia/Seoul
     volumes:
       - postgres_data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-realillust} -d $${POSTGRES_DB:-realillust} -h localhost"]
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\" -h localhost"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -36,9 +36,9 @@ services:
       - path: ../../../.env.prod
         required: false
     environment:
-      DATA_SOURCE_NAME: ${POSTGRES_EXPORTER_DATA_SOURCE_NAME:-postgresql://realillust:realillust@postgres:5432/realillust?sslmode=disable}
+      DATA_SOURCE_NAME: ${POSTGRES_EXPORTER_DATA_SOURCE_NAME:?required}
     ports:
-      - "${POSTGRES_EXPORTER_BIND_ADDRESS:-127.0.0.1}:9187:9187"
+      - "${POSTGRES_EXPORTER_BIND_ADDRESS:?required}:9187:9187"
     depends_on:
       postgres:
         condition: service_healthy

@@ -1,6 +1,6 @@
 FROM eclipse-temurin:25-jdk AS agent-stage
 
-ARG OTEL_JAVA_AGENT_VERSION=2.29.0
+ARG OTEL_JAVA_AGENT_VERSION
 
 WORKDIR /otelagent
 
@@ -14,7 +14,5 @@ ARG JAR_FILE=build/libs/realillust-server-0.0.1-SNAPSHOT.jar
 
 COPY ${JAR_FILE} app.jar
 COPY --from=agent-stage /otelagent /otelagent
-
-ENV JAVA_OPTS="-Xms512m -Xmx1536m"
 
 ENTRYPOINT ["sh", "-c", "exec java ${JAVA_OPTS} -javaagent:/otelagent/opentelemetry-javaagent.jar -jar /app/app.jar"]
