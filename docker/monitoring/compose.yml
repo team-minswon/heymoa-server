@@ -3,9 +3,9 @@ services:
     container_name: realillust-prometheus
     image: prom/prometheus:v3.12.0
     restart: unless-stopped
-    env_file:
-      - path: ../../.env.prod
-        required: false
+    environment:
+      SPRING_METRICS_TARGET: ${SPRING_METRICS_TARGET}
+      POSTGRES_EXPORTER_TARGET: ${POSTGRES_EXPORTER_TARGET}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
@@ -86,9 +86,9 @@ services:
     container_name: realillust-grafana
     image: grafana/grafana:13.0
     restart: unless-stopped
-    env_file:
-      - path: ../../.env.prod
-        required: false
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GF_SECURITY_ADMIN_USER}
+      GF_SECURITY_ADMIN_PASSWORD: ${GF_SECURITY_ADMIN_PASSWORD}
     depends_on:
       - prometheus
       - loki

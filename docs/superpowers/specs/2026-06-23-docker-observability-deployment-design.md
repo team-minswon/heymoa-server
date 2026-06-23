@@ -105,7 +105,7 @@ The Alloy container will:
 - `postgres`: the PostgreSQL database.
 - `postgres_exporter`: a Prometheus exporter for PostgreSQL metrics.
 
-The app connects through `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD`.
+The app compose derives Spring datasource variables from `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD`.
 
 The exporter connects to PostgreSQL with a read-only monitoring connection string and exposes metrics on port `9187`. Prometheus scrapes the exporter instead of querying PostgreSQL directly.
 
@@ -135,7 +135,7 @@ The preferred early-stage implementation is host/private-interface endpoints thr
 
 Required cross-domain endpoints:
 
-- Spring to PostgreSQL: `DB_URL`.
+- Spring to PostgreSQL: `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD` are composed from the PostgreSQL env values.
 - Spring to Alloy: local app compose service name, because Spring and Alloy are in the same compose project.
 - Alloy to Loki and Tempo: `LOKI_URL` and `TEMPO_OTLP_ENDPOINT`.
 - Prometheus to Spring and PostgreSQL exporter: static scrape targets configured through Prometheus configuration or templated environment values.
@@ -263,7 +263,6 @@ The `.env.example` file should be expanded with deployment variables for:
 - Tempo endpoint used by Alloy.
 - Prometheus scrape target if needed.
 - Grafana admin credentials for local early-stage use.
-- JVM memory options such as `JAVA_OPTS=-Xms512m -Xmx1536m`.
 
 Production secrets should live in uncommitted env files or host-level secret management and must not be committed.
 
@@ -272,20 +271,9 @@ Recommended env file layout:
 - `.env.example`: committed sample with all supported keys and empty or safe placeholder values.
 - `.env.prod`: the single uncommitted production env file used by app, db, and monitoring compose files.
 
-Spring should receive app environment variables through `env_file` so adding a new Spring property usually requires only `application-*.yml` and `.env.prod` to change, not `docker/app/compose.yml`.
+Compose files should be run with `--env-file .env.prod`. Services should receive only the variables they actually need through explicit `environment` entries, so infrastructure containers do not inherit unrelated Spring secrets.
 
-```yaml
-services:
-  spring:
-    env_file:
-      - ../../.env.prod
-```
-
-Use `environment` in compose only when a service expects a different variable name than the one stored in `.env.prod`. Otherwise, rely on `env_file` and plain `${VAR}` interpolation for compose fields.
-
-Because this is an early-stage single-server deployment, every compose file reads `.env.prod`. Infrastructure services should still expose only the specific values they consume through explicit `environment` entries where possible.
-
-Keep stable local deployment details directly in compose instead of `.env.prod`: loopback bind addresses, container ports, Spring profile, Spring server port, OTel exporter settings from Spring to local Alloy, and the pinned OTel Java Agent version.
+Keep stable local deployment details directly in compose instead of `.env.prod`: loopback bind addresses, container ports, Spring profile, Spring server port, OTel exporter settings from Spring to local Alloy, JVM memory options, and the pinned OTel Java Agent version.
 
 ## Error Handling and Operations
 

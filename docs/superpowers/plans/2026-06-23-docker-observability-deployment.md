@@ -150,9 +150,6 @@ rtk git commit -m "chore: use console logging in prod"
 Replace `.env.example` with:
 
 ```env
-# Spring app
-JAVA_OPTS=-Xms512m -Xmx1536m
-
 APP_WEB_BASE_URL=https://realillust.com
 APP_API_BASE_URL=https://api.realillust.com
 
@@ -169,9 +166,6 @@ TZ=Asia/Seoul
 POSTGRES_DB=realillust
 POSTGRES_USER=realillust
 POSTGRES_PASSWORD=realillust
-DB_URL=jdbc:postgresql://host.docker.internal:5432/realillust
-DB_USERNAME=realillust
-DB_PASSWORD=realillust
 
 # Alloy outbound endpoints from app EC2 to monitoring EC2
 LOKI_URL=http://host.docker.internal:3100/loki/api/v1/push
@@ -372,9 +366,6 @@ services:
         OTEL_JAVA_AGENT_VERSION: 2.29.0
     image: realillust-server:local
     restart: unless-stopped
-    env_file:
-      - path: ../../.env.prod
-        required: false
     environment:
       SPRING_PROFILES_ACTIVE: prod
       SERVER_PORT: 8080
@@ -384,6 +375,10 @@ services:
       OTEL_TRACES_EXPORTER: otlp
       OTEL_METRICS_EXPORTER: none
       OTEL_LOGS_EXPORTER: none
+      JAVA_OPTS: -Xms512m -Xmx1536m
+      SPRING_DATASOURCE_URL: jdbc:postgresql://host.docker.internal:5432/${POSTGRES_DB}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
     ports:
       - "127.0.0.1:8080:8080"
     extra_hosts:
@@ -402,9 +397,6 @@ services:
     container_name: realillust-alloy
     image: grafana/alloy:v1.11.0
     restart: unless-stopped
-    env_file:
-      - path: ../../.env.prod
-        required: false
     command:
       - run
       - /etc/alloy/config.alloy
@@ -463,9 +455,6 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:5432:5432"
-    env_file:
-      - path: ../../../.env.prod
-        required: false
     volumes:
       - postgres_data:/var/lib/postgresql
     healthcheck:
@@ -485,9 +474,6 @@ services:
     container_name: realillust-postgres-exporter
     image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
     restart: unless-stopped
-    env_file:
-      - path: ../../../.env.prod
-        required: false
     environment:
       DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable"
     ports:
@@ -767,9 +753,6 @@ services:
     container_name: realillust-grafana
     image: grafana/grafana:13.0
     restart: unless-stopped
-    env_file:
-      - path: ../../.env.prod
-        required: false
     depends_on:
       - prometheus
       - loki

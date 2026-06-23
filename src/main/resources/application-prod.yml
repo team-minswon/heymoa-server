@@ -1,14 +1,11 @@
 app:
   web:
-    base-url: https://realillust.com
+    base-url: ${APP_WEB_BASE_URL}
   api:
-    base-url: https://api.realillust.com
+    base-url: ${APP_API_BASE_URL}
 
 spring:
   datasource:
-    url: ${DB_URL}
-    username: ${DB_USERNAME}
-    password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
   jpa:
     properties:

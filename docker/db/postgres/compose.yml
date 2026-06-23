@@ -5,9 +5,11 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:5432:5432"
-    env_file:
-      - path: ../../../.env.prod
-        required: false
+    environment:
+      TZ: ${TZ}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - postgres_data:/var/lib/postgresql
     healthcheck:
@@ -27,9 +29,6 @@ services:
     container_name: realillust-postgres-exporter
     image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
     restart: unless-stopped
-    env_file:
-      - path: ../../../.env.prod
-        required: false
     environment:
       DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable"
     ports:

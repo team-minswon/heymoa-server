@@ -8,12 +8,20 @@ services:
         OTEL_JAVA_AGENT_VERSION: 2.29.0
     image: realillust-server:local
     restart: unless-stopped
-    env_file:
-      - path: ../../.env.prod
-        required: false
     environment:
       SPRING_PROFILES_ACTIVE: prod
       SERVER_PORT: 8080
+      JAVA_OPTS: -Xms512m -Xmx1536m
+      APP_WEB_BASE_URL: ${APP_WEB_BASE_URL}
+      APP_API_BASE_URL: ${APP_API_BASE_URL}
+      OAUTH2_GOOGLE_CLIENT_ID: ${OAUTH2_GOOGLE_CLIENT_ID}
+      OAUTH2_GOOGLE_CLIENT_SECRET: ${OAUTH2_GOOGLE_CLIENT_SECRET}
+      ACCESS_TOKEN_SECRET: ${ACCESS_TOKEN_SECRET}
+      REFRESH_TOKEN_HASH_SECRET: ${REFRESH_TOKEN_HASH_SECRET}
+      IMAGE_ANALYSIS_WORKER_BASE_URL: ${IMAGE_ANALYSIS_WORKER_BASE_URL}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://host.docker.internal:5432/${POSTGRES_DB}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
       OTEL_SERVICE_NAME: realillust-server
       OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
       OTEL_EXPORTER_OTLP_PROTOCOL: grpc
@@ -38,9 +46,9 @@ services:
     container_name: realillust-alloy
     image: grafana/alloy:v1.11.0
     restart: unless-stopped
-    env_file:
-      - path: ../../.env.prod
-        required: false
+    environment:
+      LOKI_URL: ${LOKI_URL}
+      TEMPO_OTLP_ENDPOINT: ${TEMPO_OTLP_ENDPOINT}
     command:
       - run
       - /etc/alloy/config.alloy
