@@ -47,9 +47,11 @@ class LoggingResourceConfigurationTest {
     }
 
     @Test
-    fun `logback xml is well formed`() {
+    fun `logback xml files are well formed`() {
         shouldNotThrowAny {
             loadLogbackXml()
+            loadLogbackInclude("logback/logback-local.xml")
+            loadLogbackInclude("logback/logback-prod.xml")
         }
     }
 
@@ -65,8 +67,21 @@ class LoggingResourceConfigurationTest {
     }
 
     @Test
+    fun `logback entrypoint includes profile specific files`() {
+        val includesByProfile = loadLogbackXml()
+            .childElements("springProfile")
+            .associate { profile ->
+                profile.getAttribute("name") to profile.childElements("include")
+                    .map { it.getAttribute("resource") }
+            }
+
+        includesByProfile["local"] shouldBe listOf("logback/logback-local.xml")
+        includesByProfile["prod"] shouldBe listOf("logback/logback-prod.xml")
+    }
+
+    @Test
     fun `local profile only attaches console appender`() {
-        val localProfile = loadLogbackProfile("local")
+        val localProfile = loadLogbackInclude("logback/logback-local.xml")
 
         localProfile.appenderNames() shouldContain "CONSOLE"
         localProfile.appenderNames() shouldNotContain "APPLICATION_FILE"
@@ -76,7 +91,7 @@ class LoggingResourceConfigurationTest {
 
     @Test
     fun `prod profile attaches console application file and error file appenders`() {
-        val prodProfile = loadLogbackProfile("prod")
+        val prodProfile = loadLogbackInclude("logback/logback-prod.xml")
 
         prodProfile.appenderNames() shouldContainAll listOf("CONSOLE", "APPLICATION_FILE", "ERROR_FILE")
         prodProfile.rootAppenderRefs() shouldBe listOf("CONSOLE", "APPLICATION_FILE", "ERROR_FILE")
@@ -84,7 +99,7 @@ class LoggingResourceConfigurationTest {
 
     @Test
     fun `prod file appenders use expected paths and error filter`() {
-        val prodProfile = loadLogbackProfile("prod")
+        val prodProfile = loadLogbackInclude("logback/logback-prod.xml")
         val applicationFile = prodProfile.appender("APPLICATION_FILE")
         val errorFile = prodProfile.appender("ERROR_FILE")
 
@@ -97,8 +112,8 @@ class LoggingResourceConfigurationTest {
 
     @Test
     fun `prod log pattern includes future correlation mdc fields`() {
-        val prodProfile = loadLogbackProfile("prod")
-        val patterns = prodProfile.descendantTexts("pattern") + loadLogbackXml()
+        val prodProfile = loadLogbackInclude("logback/logback-prod.xml")
+        val patterns = prodProfile.descendantTexts("pattern") + prodProfile
             .childElements("property")
             .map { it.getAttribute("value") }
 
@@ -119,20 +134,22 @@ class LoggingResourceConfigurationTest {
     }
 
     private fun loadLogbackXml(): Element {
+        return loadXml("logback-spring.xml")
+    }
+
+    private fun loadLogbackInclude(resourceName: String): Element {
+        return loadXml(resourceName)
+    }
+
+    private fun loadXml(resourceName: String): Element {
         val factory = DocumentBuilderFactory.newInstance()
         factory.isIgnoringComments = true
         factory.isNamespaceAware = false
-        val document = ClassPathResource("logback-spring.xml").inputStream.use { inputStream ->
+        val document = ClassPathResource(resourceName).inputStream.use { inputStream ->
             factory.newDocumentBuilder().parse(inputStream)
         }
         return document.documentElement
     }
-
-    private fun loadLogbackProfile(name: String): Element =
-        loadLogbackXml()
-            .getElementsByTagName("springProfile")
-            .asElements()
-            .single { it.getAttribute("name") == name }
 
     private fun Element.appenderNames(): List<String> =
         childElements("appender").map { it.getAttribute("name") }
