@@ -1,21 +1,54 @@
 services:
   postgres:
+    container_name: realillust-postgres
     image: postgres:18.4
     restart: unless-stopped
     ports:
-      - "5432:5432"
+      - "${POSTGRES_BIND_ADDRESS:-127.0.0.1}:5432:5432"
+    env_file:
+      - path: ../../../.env.db
+        required: false
     environment:
-      POSTGRES_DB: realillust
-      POSTGRES_USER: realillust
-      POSTGRES_PASSWORD: realillust
+      POSTGRES_DB: ${POSTGRES_DB:-realillust}
+      POSTGRES_USER: ${POSTGRES_USER:-realillust}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-realillust}
       TZ: Asia/Seoul
     volumes:
       - postgres_data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U realillust -d realillust -h localhost"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-realillust} -d $${POSTGRES_DB:-realillust} -h localhost"]
       interval: 5s
       timeout: 5s
       retries: 10
+    mem_limit: 3g
+    cpus: 1.0
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  postgres_exporter:
+    container_name: realillust-postgres-exporter
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
+    restart: unless-stopped
+    env_file:
+      - path: ../../../.env.db
+        required: false
+    environment:
+      DATA_SOURCE_NAME: ${POSTGRES_EXPORTER_DATA_SOURCE_NAME:-postgresql://realillust:realillust@postgres:5432/realillust?sslmode=disable}
+    ports:
+      - "${POSTGRES_EXPORTER_BIND_ADDRESS:-127.0.0.1}:9187:9187"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 128m
+    cpus: 0.1
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   postgres_data:
