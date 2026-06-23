@@ -109,7 +109,7 @@ The app connects through `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD`.
 
 The exporter connects to PostgreSQL with a read-only monitoring connection string and exposes metrics on port `9187`. Prometheus scrapes the exporter instead of querying PostgreSQL directly.
 
-When PostgreSQL moves to a separate EC2, only the application environment values need to change.
+When PostgreSQL moves to a separate EC2, update the application database environment values and the Prometheus scrape target for `postgres_exporter`.
 
 ### Monitoring Compose
 
@@ -121,6 +121,24 @@ When PostgreSQL moves to a separate EC2, only the application environment values
 - `grafana`
 
 Alloy is intentionally not placed in the monitoring compose for the primary design. Alloy belongs beside the workloads it observes because Docker logs are local to the host.
+
+### Network Model
+
+Because app, database, and monitoring are separate compose projects, services must not assume that Docker service names from another compose file are automatically resolvable.
+
+Initial single-host deployment should use one of these explicit connection models:
+
+- Publish the required ports on `127.0.0.1` or the host private interface and configure cross-compose endpoints through environment variables.
+- Or attach compose projects to a shared external Docker network when container-name DNS between projects is desired.
+
+The preferred early-stage implementation is host/private-interface endpoints through environment variables. This keeps the same configuration shape when app, database, and monitoring move to separate EC2 instances.
+
+Required cross-domain endpoints:
+
+- Spring to PostgreSQL: `DB_URL`.
+- Spring to Alloy: local app compose service name, because Spring and Alloy are in the same compose project.
+- Alloy to Loki and Tempo: `LOKI_URL` and `TEMPO_OTLP_ENDPOINT`.
+- Prometheus to Spring and PostgreSQL exporter: static scrape targets configured through Prometheus configuration or templated environment values.
 
 ## Metrics Design
 
@@ -203,6 +221,8 @@ Initial container resource targets:
 | `grafana` | 512 MB | 0.25 | UI and datasource querying. |
 
 The total configured memory limit is intentionally below 12 GB so the host OS, Docker daemon, filesystem cache, and short-lived build processes have headroom. CPU limits can sum above 2 vCPU because they are throttling ceilings, but latency-sensitive services should stay conservative until real load is measured.
+
+Implementation should use Docker Compose options that are enforced by local Docker Compose, such as `mem_limit` and `cpus`. Avoid relying only on Swarm-oriented `deploy.resources` unless local `docker compose config` and runtime inspection confirm the limits are applied.
 
 Initial storage policy:
 
