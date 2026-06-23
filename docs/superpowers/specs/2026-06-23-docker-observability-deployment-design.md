@@ -268,7 +268,30 @@ The `.env.example` file should be expanded with deployment variables for:
 - Grafana admin credentials for local early-stage use.
 - JVM memory options such as `JAVA_OPTS=-Xms512m -Xmx1536m`.
 
-Production secrets should live in `.env.prod` or host-level secret management and must not be committed.
+Production secrets should live in uncommitted env files or host-level secret management and must not be committed.
+
+Recommended env file layout:
+
+- `.env.example`: committed sample with all supported keys and empty or safe placeholder values.
+- `.env.prod`: uncommitted Spring application environment values.
+- `.env.db`: uncommitted PostgreSQL and PostgreSQL exporter values.
+- `.env.monitoring`: uncommitted Grafana, Loki, Tempo, Prometheus, and Alloy endpoint values.
+
+Spring should receive app environment variables through `env_file` so adding a new Spring property usually requires only `application-*.yml` and the server env file to change, not `docker/app/compose.yml`.
+
+```yaml
+services:
+  spring:
+    env_file:
+      - ../../.env.prod
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      JAVA_OPTS: ${JAVA_OPTS:-"-Xms512m -Xmx1536m"}
+```
+
+Use `environment` in compose only for values that are fixed by the compose service, need a compose-level default, or must be interpolated into compose fields. Do not list every Spring application property in `environment`.
+
+Do not pass the full Spring `.env.prod` file to infrastructure services. PostgreSQL, PostgreSQL exporter, Alloy, Prometheus, Loki, Tempo, and Grafana should receive only the values they need through their own `env_file` or explicit `environment` entries.
 
 ## Error Handling and Operations
 
