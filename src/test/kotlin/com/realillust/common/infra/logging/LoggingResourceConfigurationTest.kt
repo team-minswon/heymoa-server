@@ -98,7 +98,9 @@ class LoggingResourceConfigurationTest {
     @Test
     fun `prod log pattern includes future correlation mdc fields`() {
         val prodProfile = loadLogbackProfile("prod")
-        val patterns = prodProfile.descendantTexts("pattern")
+        val patterns = prodProfile.descendantTexts("pattern") + loadLogbackXml()
+            .childElements("property")
+            .map { it.getAttribute("value") }
 
         patterns.any { "%X{traceId:-}" in it } shouldBe true
         patterns.any { "%X{spanId:-}" in it } shouldBe true

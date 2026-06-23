@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration scan="false">
+  <conversionRule conversionWord="clr" converterClass="org.springframework.boot.logging.logback.ColorConverter"/>
+  <conversionRule conversionWord="wex" converterClass="org.springframework.boot.logging.logback.WhitespaceThrowableProxyConverter"/>
+
+  <property name="LOCAL_LOG_PATTERN"
+            value="[%d{yyyy-MM-dd HH:mm:ss.SSS}] [%thread] %clr(%-5level) %cyan(%logger{36}) [traceId=%X{traceId:-} spanId=%X{spanId:-} requestId=%X{requestId:-}] - %msg%n%wex"/>
+
+  <property name="PROD_LOG_PATTERN"
+            value="[%d{yyyy-MM-dd HH:mm:ss.SSS}] [%thread] %-5level %logger{36} [traceId=%X{traceId:-} spanId=%X{spanId:-} requestId=%X{requestId:-}] - %msg%n%wex"/>
+
+  <springProfile name="local">
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+      <encoder>
+        <pattern>${LOCAL_LOG_PATTERN}</pattern>
+      </encoder>
+    </appender>
+
+    <root level="INFO">
+      <appender-ref ref="CONSOLE"/>
+    </root>
+  </springProfile>
+
+  <springProfile name="prod">
+    <property name="LOG_PATH" value="${LOG_PATH:-./logs/current}"/>
+    <property name="LOG_ARCHIVE_PATH" value="${LOG_ARCHIVE_PATH:-./logs/archive}"/>
+    <property name="MAX_FILE_SIZE" value="${LOG_MAX_FILE_SIZE:-100MB}"/>
+    <property name="MAX_HISTORY" value="${LOG_MAX_HISTORY:-30}"/>
+    <property name="TOTAL_SIZE_CAP" value="${LOG_TOTAL_SIZE_CAP:-2GB}"/>
+    <property name="FILE_NAME_PATTERN" value="%d{yyyy-MM-dd}.%i.log.gz"/>
+
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+      <encoder>
+        <pattern>${PROD_LOG_PATTERN}</pattern>
+      </encoder>
+    </appender>
+
+    <appender name="APPLICATION_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+      <file>${LOG_PATH}/application.log</file>
+      <encoder>
+        <pattern>${PROD_LOG_PATTERN}</pattern>
+      </encoder>
+      <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+        <fileNamePattern>${LOG_ARCHIVE_PATH}/application/application.${FILE_NAME_PATTERN}</fileNamePattern>
+        <maxFileSize>${MAX_FILE_SIZE}</maxFileSize>
+        <maxHistory>${MAX_HISTORY}</maxHistory>
+        <totalSizeCap>${TOTAL_SIZE_CAP}</totalSizeCap>
+      </rollingPolicy>
+    </appender>
+
+    <appender name="ERROR_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+      <file>${LOG_PATH}/error.log</file>
+      <filter class="ch.qos.logback.classic.filter.LevelFilter">
+        <level>ERROR</level>
+        <onMatch>ACCEPT</onMatch>
+        <onMismatch>DENY</onMismatch>
+      </filter>
+      <encoder>
+        <pattern>${PROD_LOG_PATTERN}</pattern>
+      </encoder>
+      <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+        <fileNamePattern>${LOG_ARCHIVE_PATH}/error/error.${FILE_NAME_PATTERN}</fileNamePattern>
+        <maxFileSize>${MAX_FILE_SIZE}</maxFileSize>
+        <maxHistory>${MAX_HISTORY}</maxHistory>
+        <totalSizeCap>${TOTAL_SIZE_CAP}</totalSizeCap>
+      </rollingPolicy>
+    </appender>
+
+    <root level="INFO">
+      <appender-ref ref="CONSOLE"/>
+      <appender-ref ref="APPLICATION_FILE"/>
+      <appender-ref ref="ERROR_FILE"/>
+    </root>
+  </springProfile>
+</configuration>
