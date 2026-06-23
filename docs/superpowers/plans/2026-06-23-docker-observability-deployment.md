@@ -107,7 +107,7 @@ Replace the full contents of `src/main/resources/logback/logback-prod.xml` with:
   <conversionRule conversionWord="wex" class="org.springframework.boot.logging.logback.WhitespaceThrowableProxyConverter"/>
 
   <property name="PROD_LOG_PATTERN"
-            value="[%d{yyyy-MM-dd HH:mm:ss.SSS}] [%thread] %-5level %logger{36} [traceId=%X{traceId:-} spanId=%X{spanId:-} requestId=%X{requestId:-}] - %msg%n%wex"/>
+            value="[%d{yyyy-MM-dd HH:mm:ss.SSS}] [%thread] %-5level %logger{36} [trace_id=%X{trace_id:-} span_id=%X{span_id:-} requestId=%X{requestId:-}] - %msg%n%wex"/>
 
   <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
     <encoder>
@@ -188,8 +188,8 @@ LOKI_URL=http://host.docker.internal:3100/loki/api/v1/push
 TEMPO_OTLP_ENDPOINT=host.docker.internal:4317
 
 # Prometheus scrape targets
-SPRING_METRICS_TARGET=127.0.0.1:8080
-POSTGRES_EXPORTER_TARGET=127.0.0.1:9187
+SPRING_METRICS_TARGET=host.docker.internal:8080
+POSTGRES_EXPORTER_TARGET=host.docker.internal:9187
 
 # Grafana
 GRAFANA_ADMIN_USER=admin

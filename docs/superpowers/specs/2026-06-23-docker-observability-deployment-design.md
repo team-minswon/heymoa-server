@@ -179,7 +179,7 @@ Production logging will use console output as the source of truth.
 Spring Logback prod configuration will:
 
 - Keep the console appender.
-- Keep the log pattern with `traceId`, `spanId`, and `requestId`.
+- Keep the log pattern with OTel Java Agent MDC keys `trace_id` and `span_id`, plus `requestId`.
 - Remove production file appenders for `application.log` and `error.log`.
 - Avoid a Loki Logback appender.
 

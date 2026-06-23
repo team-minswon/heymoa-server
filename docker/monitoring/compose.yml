@@ -3,19 +3,34 @@ services:
     container_name: realillust-prometheus
     image: prom/prometheus:v3.12.0
     restart: unless-stopped
+    env_file:
+      - path: ../../.env.monitoring
+        required: false
+    environment:
+      SPRING_METRICS_TARGET: ${SPRING_METRICS_TARGET:-host.docker.internal:8080}
+      POSTGRES_EXPORTER_TARGET: ${POSTGRES_EXPORTER_TARGET:-host.docker.internal:9187}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
       - "${PROMETHEUS_BIND_ADDRESS:-127.0.0.1}:9090:9090"
     volumes:
-      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml.template:ro
       - prometheus-data:/prometheus
+    entrypoint:
+      - /bin/sh
+      - -c
     command:
-      - "--config.file=/etc/prometheus/prometheus.yml"
-      - "--storage.tsdb.path=/prometheus"
-      - "--storage.tsdb.retention.time=15d"
-      - "--storage.tsdb.retention.size=10GB"
-      - "--web.enable-lifecycle"
+      - |
+        sed \
+          -e "s|__SPRING_METRICS_TARGET__|$${SPRING_METRICS_TARGET:-host.docker.internal:8080}|g" \
+          -e "s|__POSTGRES_EXPORTER_TARGET__|$${POSTGRES_EXPORTER_TARGET:-host.docker.internal:9187}|g" \
+          /etc/prometheus/prometheus.yml.template > /tmp/prometheus.yml
+        exec /bin/prometheus \
+          --config.file=/tmp/prometheus.yml \
+          --storage.tsdb.path=/prometheus \
+          --storage.tsdb.retention.time=15d \
+          --storage.tsdb.retention.size=10GB \
+          --web.enable-lifecycle
     networks:
       - observability
     mem_limit: 2g
