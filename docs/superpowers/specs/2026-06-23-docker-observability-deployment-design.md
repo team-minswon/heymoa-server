@@ -1,0 +1,237 @@
+# Docker Observability Deployment Design
+
+## Context
+
+Realillust server is an early-stage Spring Boot service. Deployment will start with a simple Ubuntu server workflow: clone or pull the repository, build the Spring application, build Docker images, and run Docker Compose.
+
+The deployment is intentionally split into three Compose domains so each domain can move to a separate EC2 instance later:
+
+- `docker/app`: Spring application and local Alloy collector.
+- `docker/db/postgres`: PostgreSQL.
+- `docker/monitoring`: Prometheus, Loki, Tempo, and Grafana.
+
+The existing repository already has the compose directories and a skeleton monitoring stack. Several monitoring configuration files are empty and need concrete configuration.
+
+## Goals
+
+- Run Spring through Docker instead of the current jar/nohup deployment script.
+- Keep app, database, and monitoring deployment units separated.
+- Use OpenTelemetry Java Agent for automatic trace instrumentation.
+- Use Prometheus pull-based metrics collection through Spring Actuator.
+- Use Grafana Alloy as a local collector on the Spring EC2.
+- Send logs to Loki through Alloy, not through a Logback Loki appender.
+- Send traces to Tempo through Alloy.
+- Provision Grafana datasources for Prometheus, Loki, and Tempo.
+- Remove production file logging from Spring and use console logs as the source for Docker/Alloy/Loki.
+
+## Non-Goals
+
+- No Kubernetes setup.
+- No CI/CD pipeline yet.
+- No direct application dependency on OpenTelemetry SDK or OpenTelemetry Spring Boot starter for initial tracing.
+- No direct Logback appender that pushes to Loki.
+- No Pushgateway for the Spring API server.
+- No multi-node service discovery beyond static targets and environment variables.
+
+## Architecture
+
+```mermaid
+flowchart TB
+  subgraph AppEC2["App EC2 / docker/app/compose.yml"]
+    Spring["spring container<br/>app.jar + otel javaagent"]
+    Alloy["alloy container<br/>local collector"]
+    DockerLogs["Docker stdout/stderr logs"]
+
+    Spring -->|"console log"| DockerLogs
+    DockerLogs -->|"read local docker logs"| Alloy
+    Spring -->|"OTLP traces"| Alloy
+  end
+
+  subgraph DbEC2["DB EC2 / docker/db/postgres/compose.yml"]
+    Postgres["postgres"]
+  end
+
+  subgraph MonitoringEC2["Monitoring EC2 / docker/monitoring/compose.yml"]
+    Prometheus["prometheus"]
+    Loki["loki"]
+    Tempo["tempo"]
+    Grafana["grafana"]
+  end
+
+  Spring -->|"JDBC"| Postgres
+  Prometheus -->|"pull metrics<br/>/actuator/prometheus"| Spring
+  Alloy -->|"push logs"| Loki
+  Alloy -->|"export traces"| Tempo
+  Grafana --> Prometheus
+  Grafana --> Loki
+  Grafana --> Tempo
+```
+
+## Compose Boundaries
+
+### App Compose
+
+`docker/app/compose.yml` will contain:
+
+- `spring`: the Spring Boot server image.
+- `alloy`: a local Grafana Alloy collector.
+
+The Spring container will:
+
+- Run the built Spring Boot jar.
+- Include `opentelemetry-javaagent.jar`.
+- Enable the `prod` Spring profile.
+- Export traces to Alloy over OTLP.
+- Expose the application port and Actuator metrics endpoint.
+- Write logs to stdout/stderr only.
+
+The Alloy container will:
+
+- Run on the same EC2 host as Spring.
+- Receive OTLP traces from Spring.
+- Read local Docker container logs for the Spring container.
+- Push logs to Loki.
+- Export traces to Tempo.
+
+### Database Compose
+
+`docker/db/postgres/compose.yml` remains the database deployment unit. The app connects through `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD`.
+
+When PostgreSQL moves to a separate EC2, only the application environment values need to change.
+
+### Monitoring Compose
+
+`docker/monitoring/compose.yml` will contain:
+
+- `prometheus`
+- `loki`
+- `tempo`
+- `grafana`
+
+Alloy is intentionally not placed in the monitoring compose for the primary design. Alloy belongs beside the workloads it observes because Docker logs are local to the host.
+
+## Metrics Design
+
+Prometheus will use pull-based scraping.
+
+Spring will expose metrics through:
+
+- `spring-boot-starter-actuator`
+- `micrometer-registry-prometheus`
+- `/actuator/prometheus`
+
+Prometheus will scrape Spring through a static target. In a single-host deployment the target can point at the app container or host address. After EC2 separation, the target should point at the Spring EC2 private DNS name or private IP.
+
+Pushgateway is not used for the Spring API server. Pushgateway is intended for short-lived jobs that may exit before Prometheus can scrape them. A long-running Spring API server is a natural Prometheus scrape target.
+
+## Trace Design
+
+Tracing will use OpenTelemetry Java Agent.
+
+The Spring Docker image will include the agent jar and start the app with either:
+
+```text
+-javaagent:/otelagent/opentelemetry-javaagent.jar
+```
+
+or the equivalent `JAVA_TOOL_OPTIONS`.
+
+Spring will export OTLP traces to the local Alloy container. Alloy will forward those traces to Tempo.
+
+The initial design does not add OpenTelemetry SDK or OpenTelemetry Spring Boot starter dependencies to the application. The Java Agent provides automatic instrumentation for the initial scope. If manual spans are needed later, add OTel API/starter dependencies in a separate change.
+
+## Log Design
+
+Production logging will use console output as the source of truth.
+
+Spring Logback prod configuration will:
+
+- Keep the console appender.
+- Keep the log pattern with `traceId`, `spanId`, and `requestId`.
+- Remove production file appenders for `application.log` and `error.log`.
+- Avoid a Loki Logback appender.
+
+Docker captures Spring stdout/stderr as container logs. Alloy reads those local container logs and pushes them to Loki.
+
+This keeps the Spring app independent from Loki and avoids app-level coupling to the log storage backend.
+
+## Grafana Design
+
+Grafana will provision datasources from `docker/monitoring/grafana/provisioning/datasources/datasources.yml`:
+
+- Prometheus
+- Loki
+- Tempo
+
+Tempo should be configured so Grafana can navigate from traces to related logs where labels and trace IDs permit it.
+
+## Deployment Flow
+
+The initial Ubuntu deployment flow is:
+
+```text
+git pull
+./gradlew bootJar
+docker compose -f docker/app/compose.yml build
+docker compose -f docker/app/compose.yml up -d
+```
+
+Database and monitoring are controlled separately:
+
+```text
+docker compose -f docker/db/postgres/compose.yml up -d
+docker compose -f docker/monitoring/compose.yml up -d
+```
+
+The current `deploy.sh` should be replaced or adapted to run the app compose workflow instead of jar/nohup.
+
+## Configuration
+
+The `.env.example` file should be expanded with deployment variables for:
+
+- Spring profile and server port.
+- Database connection.
+- OAuth and token secrets.
+- OTel service name and exporter endpoint.
+- Loki endpoint used by Alloy.
+- Tempo endpoint used by Alloy.
+- Prometheus scrape target if needed.
+- Grafana admin credentials for local early-stage use.
+
+Production secrets should live in `.env.prod` or host-level secret management and must not be committed.
+
+## Error Handling and Operations
+
+- Spring container health should use Actuator health when possible.
+- PostgreSQL already has a healthcheck and should keep it.
+- Monitoring containers should use persistent Docker volumes.
+- Alloy should be restartable independently from Spring.
+- If Loki or Tempo is temporarily unavailable, Spring should continue serving traffic because it only talks to local Alloy.
+- Prometheus scrape failures should be visible in Prometheus targets and Grafana.
+
+## Testing and Verification
+
+Implementation should be verified with:
+
+- `./gradlew test`
+- `./gradlew bootJar`
+- `docker compose -f docker/monitoring/compose.yml config`
+- `docker compose -f docker/db/postgres/compose.yml config`
+- `docker compose -f docker/app/compose.yml config`
+
+If Docker is available locally, also verify:
+
+- Monitoring stack starts.
+- App stack starts.
+- `/actuator/health` returns healthy.
+- `/actuator/prometheus` returns Prometheus text format.
+- Prometheus target for Spring is up.
+- Grafana datasources are provisioned.
+- A Spring request creates logs in Loki.
+- A Spring request creates traces in Tempo.
+
+## Implementation Decisions
+
+- The exact public/private hostnames for Spring, PostgreSQL, Loki, and Tempo are environment-specific and will be configured through environment variables.
+- The OTel Java Agent version will be pinned through a Docker build argument named `OTEL_JAVA_AGENT_VERSION`, with `2.18.1` as the initial default because it matches the previous known Dockerfile.
+- The Java runtime image must match the repository's Java toolchain. The project currently uses Java 25, so the Docker image must use a Java 25 compatible runtime.
