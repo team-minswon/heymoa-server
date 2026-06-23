@@ -1,0 +1,5 @@
+services:
+  grafana:
+  loki:
+  prometheus:
+  tempo:
