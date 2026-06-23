@@ -179,6 +179,40 @@ Grafana will provision datasources from `docker/monitoring/grafana/provisioning/
 
 Tempo should be configured so Grafana can navigate from traces to related logs where labels and trace IDs permit it.
 
+## Resource Budget
+
+The initial deployment target is a single Ubuntu server with:
+
+- 12 GB RAM
+- 2 vCPU
+- 100 GB volume
+
+Compose files should define conservative resource limits so observability storage cannot starve the Spring application or PostgreSQL. These limits are initial guardrails and should be adjusted after observing real traffic.
+
+Initial container resource targets:
+
+| Service | Memory limit | CPU limit | Notes |
+| --- | ---: | ---: | --- |
+| `spring` | 2 GB | 1.00 | Configure JVM max heap below the container limit, initially `-Xmx1536m`. |
+| `alloy` | 512 MB | 0.25 | Local log and trace collection only. |
+| `postgres` | 3 GB | 1.00 | Leave room for OS page cache; tune PostgreSQL memory separately. |
+| `postgres_exporter` | 128 MB | 0.10 | Lightweight scrape endpoint. |
+| `prometheus` | 2 GB | 0.50 | Keep retention bounded. |
+| `loki` | 1.5 GB | 0.50 | Keep log retention and volume limits bounded. |
+| `tempo` | 1 GB | 0.35 | Local block storage only for early-stage tracing. |
+| `grafana` | 512 MB | 0.25 | UI and datasource querying. |
+
+The total configured memory limit is intentionally below 12 GB so the host OS, Docker daemon, filesystem cache, and short-lived build processes have headroom. CPU limits can sum above 2 vCPU because they are throttling ceilings, but latency-sensitive services should stay conservative until real load is measured.
+
+Initial storage policy:
+
+- Reserve most of the 100 GB volume for PostgreSQL and Docker image layers.
+- Prometheus retention should start at `15d` and `10GB`.
+- Loki retention should start at `7d` and use filesystem storage with compactor retention enabled.
+- Tempo retention should start at `24h` to `72h`, depending on trace volume.
+- Docker log files should use the `json-file` driver with `max-size` and `max-file` options for the Spring container so local logs cannot fill the disk before Alloy ships them.
+- Production Spring file logs are disabled, so application log retention is controlled by Docker log rotation and Loki retention.
+
 ## Deployment Flow
 
 The initial Ubuntu deployment flow is:
@@ -212,6 +246,7 @@ The `.env.example` file should be expanded with deployment variables for:
 - Prometheus scrape target if needed.
 - PostgreSQL exporter `DATA_SOURCE_NAME` connection string.
 - Grafana admin credentials for local early-stage use.
+- JVM memory options such as `JAVA_OPTS=-Xms512m -Xmx1536m`.
 
 Production secrets should live in `.env.prod` or host-level secret management and must not be committed.
 
@@ -222,6 +257,8 @@ Production secrets should live in `.env.prod` or host-level secret management an
 - PostgreSQL exporter should depend on PostgreSQL health and restart unless stopped.
 - Monitoring containers should use persistent Docker volumes.
 - Alloy should be restartable independently from Spring.
+- Resource limits should be applied consistently in compose files for every long-running service.
+- Docker log rotation should be configured for Spring and any noisy infrastructure containers.
 - If Loki or Tempo is temporarily unavailable, Spring should continue serving traffic because it only talks to local Alloy.
 - Prometheus scrape failures should be visible in Prometheus targets and Grafana.
 
