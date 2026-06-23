@@ -151,10 +151,6 @@ Replace `.env.example` with:
 
 ```env
 # Spring app
-OTEL_JAVA_AGENT_VERSION=2.29.0
-SPRING_PROFILES_ACTIVE=prod
-SERVER_PORT=8080
-SPRING_BIND_ADDRESS=127.0.0.1
 JAVA_OPTS=-Xms512m -Xmx1536m
 
 APP_WEB_BASE_URL=https://realillust.com
@@ -170,42 +166,24 @@ IMAGE_ANALYSIS_WORKER_BASE_URL=http://localhost:8000
 
 # Database
 TZ=Asia/Seoul
-POSTGRES_BIND_ADDRESS=127.0.0.1
 POSTGRES_DB=realillust
 POSTGRES_USER=realillust
 POSTGRES_PASSWORD=realillust
-POSTGRES_EXPORTER_BIND_ADDRESS=127.0.0.1
 DB_URL=jdbc:postgresql://host.docker.internal:5432/realillust
 DB_USERNAME=realillust
 DB_PASSWORD=realillust
-POSTGRES_EXPORTER_DATA_SOURCE_NAME=postgresql://realillust:realillust@postgres:5432/realillust?sslmode=disable
 
-# OpenTelemetry
-ALLOY_BIND_ADDRESS=127.0.0.1
-ALLOY_OTLP_BIND_ADDRESS=127.0.0.1
-OTEL_SERVICE_NAME=realillust-server
-OTEL_EXPORTER_OTLP_ENDPOINT=http://alloy:4317
-OTEL_EXPORTER_OTLP_PROTOCOL=grpc
-OTEL_TRACES_EXPORTER=otlp
-OTEL_METRICS_EXPORTER=none
-OTEL_LOGS_EXPORTER=none
-
-# Alloy outbound endpoints
+# Alloy outbound endpoints from app EC2 to monitoring EC2
 LOKI_URL=http://host.docker.internal:3100/loki/api/v1/push
 TEMPO_OTLP_ENDPOINT=host.docker.internal:4317
 
 # Prometheus scrape targets
-PROMETHEUS_BIND_ADDRESS=127.0.0.1
 SPRING_METRICS_TARGET=host.docker.internal:8080
 POSTGRES_EXPORTER_TARGET=host.docker.internal:9187
 
 # Grafana
-LOKI_BIND_ADDRESS=127.0.0.1
-TEMPO_HTTP_BIND_ADDRESS=127.0.0.1
-TEMPO_OTLP_BIND_ADDRESS=127.0.0.1
-GRAFANA_BIND_ADDRESS=127.0.0.1
-GRAFANA_ADMIN_USER=admin
-GRAFANA_ADMIN_PASSWORD=admin
+GF_SECURITY_ADMIN_USER=admin
+GF_SECURITY_ADMIN_PASSWORD=admin
 ```
 
 - [ ] **Step 2: Verify secret files remain ignored**
@@ -391,14 +369,23 @@ services:
       context: ../..
       dockerfile: docker/app/Dockerfile
       args:
-        OTEL_JAVA_AGENT_VERSION: ${OTEL_JAVA_AGENT_VERSION}
+        OTEL_JAVA_AGENT_VERSION: 2.29.0
     image: realillust-server:local
     restart: unless-stopped
     env_file:
       - path: ../../.env.prod
         required: false
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_PORT: 8080
+      OTEL_SERVICE_NAME: realillust-server
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+      OTEL_EXPORTER_OTLP_PROTOCOL: grpc
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
     ports:
-      - "${SPRING_BIND_ADDRESS}:${SERVER_PORT}:${SERVER_PORT}"
+      - "127.0.0.1:8080:8080"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
@@ -423,9 +410,9 @@ services:
       - /etc/alloy/config.alloy
       - --server.http.listen-addr=0.0.0.0:12345
     ports:
-      - "${ALLOY_BIND_ADDRESS}:12345:12345"
-      - "${ALLOY_OTLP_BIND_ADDRESS}:4317:4317"
-      - "${ALLOY_OTLP_BIND_ADDRESS}:4318:4318"
+      - "127.0.0.1:12345:12345"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
@@ -475,7 +462,7 @@ services:
     image: postgres:18.4
     restart: unless-stopped
     ports:
-      - "${POSTGRES_BIND_ADDRESS}:5432:5432"
+      - "127.0.0.1:5432:5432"
     env_file:
       - path: ../../../.env.prod
         required: false
@@ -502,9 +489,9 @@ services:
       - path: ../../../.env.prod
         required: false
     environment:
-      DATA_SOURCE_NAME: ${POSTGRES_EXPORTER_DATA_SOURCE_NAME}
+      DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable"
     ports:
-      - "${POSTGRES_EXPORTER_BIND_ADDRESS}:9187:9187"
+      - "127.0.0.1:9187:9187"
     depends_on:
       postgres:
         condition: service_healthy
@@ -712,7 +699,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
-      - "${PROMETHEUS_BIND_ADDRESS:-127.0.0.1}:9090:9090"
+      - "127.0.0.1:9090:9090"
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
@@ -737,7 +724,7 @@ services:
     image: grafana/loki:3.7
     restart: unless-stopped
     ports:
-      - "${LOKI_BIND_ADDRESS:-127.0.0.1}:3100:3100"
+      - "127.0.0.1:3100:3100"
     volumes:
       - ./loki/loki.yml:/etc/loki/loki.yml:ro
       - loki-data:/loki
@@ -758,9 +745,9 @@ services:
     image: grafana/tempo:2.10.7
     restart: unless-stopped
     ports:
-      - "${TEMPO_HTTP_BIND_ADDRESS}:3200:3200"
-      - "${TEMPO_OTLP_BIND_ADDRESS}:4317:4317"
-      - "${TEMPO_OTLP_BIND_ADDRESS}:4318:4318"
+      - "127.0.0.1:3200:3200"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
     volumes:
       - ./tempo/tempo.yml:/etc/tempo/tempo.yml:ro
       - tempo-data:/var/tempo
@@ -783,15 +770,12 @@ services:
     env_file:
       - path: ../../.env.prod
         required: false
-    environment:
-      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
     depends_on:
       - prometheus
       - loki
       - tempo
     ports:
-      - "${GRAFANA_BIND_ADDRESS}:3000:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - grafana-data:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
@@ -868,8 +852,8 @@ echo "Building Spring Boot jar"
 echo "Building Spring Docker image"
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" build spring
 
-echo "Starting app compose"
-docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d
+echo "Starting Spring service only; DB and monitoring compose files are not touched"
+docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d spring
 
 echo "App deployment complete"
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps

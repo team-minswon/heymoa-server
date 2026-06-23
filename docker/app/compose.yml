@@ -5,14 +5,23 @@ services:
       context: ../..
       dockerfile: docker/app/Dockerfile
       args:
-        OTEL_JAVA_AGENT_VERSION: ${OTEL_JAVA_AGENT_VERSION}
+        OTEL_JAVA_AGENT_VERSION: 2.29.0
     image: realillust-server:local
     restart: unless-stopped
     env_file:
       - path: ../../.env.prod
         required: false
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_PORT: 8080
+      OTEL_SERVICE_NAME: realillust-server
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+      OTEL_EXPORTER_OTLP_PROTOCOL: grpc
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
     ports:
-      - "${SPRING_BIND_ADDRESS}:${SERVER_PORT}:${SERVER_PORT}"
+      - "127.0.0.1:8080:8080"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
@@ -37,9 +46,9 @@ services:
       - /etc/alloy/config.alloy
       - --server.http.listen-addr=0.0.0.0:12345
     ports:
-      - "${ALLOY_BIND_ADDRESS}:12345:12345"
-      - "${ALLOY_OTLP_BIND_ADDRESS}:4317:4317"
-      - "${ALLOY_OTLP_BIND_ADDRESS}:4318:4318"
+      - "127.0.0.1:12345:12345"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:

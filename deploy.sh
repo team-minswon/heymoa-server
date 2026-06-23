@@ -21,8 +21,8 @@ echo "Building Spring Boot jar"
 echo "Building Spring Docker image"
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" build spring
 
-echo "Starting app compose"
-docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d
+echo "Starting Spring service only; DB and monitoring compose files are not touched"
+docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d spring
 
 echo "App deployment complete"
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps

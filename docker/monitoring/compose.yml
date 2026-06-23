@@ -9,7 +9,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
-      - "${PROMETHEUS_BIND_ADDRESS}:9090:9090"
+      - "127.0.0.1:9090:9090"
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml.template:ro
       - prometheus-data:/prometheus
@@ -43,7 +43,7 @@ services:
     image: grafana/loki:3.7
     restart: unless-stopped
     ports:
-      - "${LOKI_BIND_ADDRESS}:3100:3100"
+      - "127.0.0.1:3100:3100"
     volumes:
       - ./loki/loki.yml:/etc/loki/loki.yml:ro
       - loki-data:/loki
@@ -64,9 +64,9 @@ services:
     image: grafana/tempo:2.10.7
     restart: unless-stopped
     ports:
-      - "${TEMPO_HTTP_BIND_ADDRESS}:3200:3200"
-      - "${TEMPO_OTLP_BIND_ADDRESS}:4317:4317"
-      - "${TEMPO_OTLP_BIND_ADDRESS}:4318:4318"
+      - "127.0.0.1:3200:3200"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
     volumes:
       - ./tempo/tempo.yml:/etc/tempo/tempo.yml:ro
       - tempo-data:/var/tempo
@@ -89,15 +89,12 @@ services:
     env_file:
       - path: ../../.env.prod
         required: false
-    environment:
-      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
     depends_on:
       - prometheus
       - loki
       - tempo
     ports:
-      - "${GRAFANA_BIND_ADDRESS}:3000:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - grafana-data:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning:ro

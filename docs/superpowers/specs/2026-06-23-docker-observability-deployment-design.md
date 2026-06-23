@@ -241,14 +241,14 @@ The initial Ubuntu deployment flow is:
 git pull
 ./gradlew bootJar
 docker compose -f docker/app/compose.yml build
-docker compose -f docker/app/compose.yml up -d
+docker compose --env-file .env.prod -f docker/app/compose.yml up -d spring
 ```
 
 Database and monitoring are controlled separately:
 
 ```text
-docker compose -f docker/db/postgres/compose.yml up -d
-docker compose -f docker/monitoring/compose.yml up -d
+docker compose --env-file .env.prod -f docker/db/postgres/compose.yml up -d
+docker compose --env-file .env.prod -f docker/monitoring/compose.yml up -d
 ```
 
 The current `deploy.sh` should be replaced or adapted to run the app compose workflow instead of jar/nohup.
@@ -257,14 +257,11 @@ The current `deploy.sh` should be replaced or adapted to run the app compose wor
 
 The `.env.example` file should be expanded with deployment variables for:
 
-- Spring profile and server port.
 - Database connection.
 - OAuth and token secrets.
-- OTel service name and exporter endpoint.
 - Loki endpoint used by Alloy.
 - Tempo endpoint used by Alloy.
 - Prometheus scrape target if needed.
-- PostgreSQL exporter `DATA_SOURCE_NAME` connection string.
 - Grafana admin credentials for local early-stage use.
 - JVM memory options such as `JAVA_OPTS=-Xms512m -Xmx1536m`.
 
@@ -287,6 +284,8 @@ services:
 Use `environment` in compose only when a service expects a different variable name than the one stored in `.env.prod`. Otherwise, rely on `env_file` and plain `${VAR}` interpolation for compose fields.
 
 Because this is an early-stage single-server deployment, every compose file reads `.env.prod`. Infrastructure services should still expose only the specific values they consume through explicit `environment` entries where possible.
+
+Keep stable local deployment details directly in compose instead of `.env.prod`: loopback bind addresses, container ports, Spring profile, Spring server port, OTel exporter settings from Spring to local Alloy, and the pinned OTel Java Agent version.
 
 ## Error Handling and Operations
 
@@ -324,6 +323,6 @@ If Docker is available locally, also verify:
 
 ## Implementation Decisions
 
-- The exact public/private hostnames for Spring, PostgreSQL, Loki, and Tempo are environment-specific and will be configured through environment variables.
-- The OTel Java Agent version will be pinned through a required Docker build argument named `OTEL_JAVA_AGENT_VERSION`.
+- The monitoring endpoint hostnames that cross compose or future EC2 boundaries are environment-specific and remain in `.env.prod`.
+- The OTel Java Agent version is pinned directly in `docker/app/compose.yml`.
 - The Java runtime image must match the repository's Java toolchain. The project currently uses Java 25, so the Docker image must use a Java 25 compatible runtime.
