@@ -1,6 +1,6 @@
 FROM eclipse-temurin:25-jdk AS agent-stage
 
-ARG OTEL_JAVA_AGENT_VERSION=2.18.1
+ARG OTEL_JAVA_AGENT_VERSION=2.29.0
 
 WORKDIR /otelagent
 

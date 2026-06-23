@@ -330,5 +330,5 @@ If Docker is available locally, also verify:
 ## Implementation Decisions
 
 - The exact public/private hostnames for Spring, PostgreSQL, Loki, and Tempo are environment-specific and will be configured through environment variables.
-- The OTel Java Agent version will be pinned through a Docker build argument named `OTEL_JAVA_AGENT_VERSION`, with `2.18.1` as the initial default because it matches the previous known Dockerfile.
+- The OTel Java Agent version will be pinned through a Docker build argument named `OTEL_JAVA_AGENT_VERSION`, with `2.29.0` as the initial default.
 - The Java runtime image must match the repository's Java toolchain. The project currently uses Java 25, so the Docker image must use a Java 25 compatible runtime.

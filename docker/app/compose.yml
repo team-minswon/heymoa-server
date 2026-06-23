@@ -5,7 +5,7 @@ services:
       context: ../..
       dockerfile: docker/app/Dockerfile
       args:
-        OTEL_JAVA_AGENT_VERSION: ${OTEL_JAVA_AGENT_VERSION:-2.18.1}
+        OTEL_JAVA_AGENT_VERSION: ${OTEL_JAVA_AGENT_VERSION:-2.29.0}
     image: realillust-server:local
     restart: unless-stopped
     env_file:

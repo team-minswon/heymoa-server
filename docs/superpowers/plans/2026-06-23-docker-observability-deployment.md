@@ -227,7 +227,7 @@ Create `docker/app/Dockerfile`:
 ```dockerfile
 FROM eclipse-temurin:25-jdk AS agent-stage
 
-ARG OTEL_JAVA_AGENT_VERSION=2.18.1
+ARG OTEL_JAVA_AGENT_VERSION=2.29.0
 
 WORKDIR /otelagent
 
@@ -381,7 +381,7 @@ services:
       context: ../..
       dockerfile: docker/app/Dockerfile
       args:
-        OTEL_JAVA_AGENT_VERSION: ${OTEL_JAVA_AGENT_VERSION:-2.18.1}
+        OTEL_JAVA_AGENT_VERSION: ${OTEL_JAVA_AGENT_VERSION:-2.29.0}
     image: realillust-server:local
     restart: unless-stopped
     env_file:
