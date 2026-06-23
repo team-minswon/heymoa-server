@@ -7,7 +7,7 @@ Realillust server is an early-stage Spring Boot service. Deployment will start w
 The deployment is intentionally split into three Compose domains so each domain can move to a separate EC2 instance later:
 
 - `docker/app`: Spring application and local Alloy collector.
-- `docker/db/postgres`: PostgreSQL.
+- `docker/db/postgres`: PostgreSQL and PostgreSQL exporter.
 - `docker/monitoring`: Prometheus, Loki, Tempo, and Grafana.
 
 The existing repository already has the compose directories and a skeleton monitoring stack. Several monitoring configuration files are empty and need concrete configuration.
@@ -19,6 +19,7 @@ The existing repository already has the compose directories and a skeleton monit
 - Use OpenTelemetry Java Agent for automatic trace instrumentation.
 - Use Prometheus pull-based metrics collection through Spring Actuator.
 - Use Grafana Alloy as a local collector on the Spring EC2.
+- Use PostgreSQL exporter so Prometheus can collect database metrics.
 - Send logs to Loki through Alloy, not through a Logback Loki appender.
 - Send traces to Tempo through Alloy.
 - Provision Grafana datasources for Prometheus, Loki, and Tempo.
@@ -49,6 +50,9 @@ flowchart TB
 
   subgraph DbEC2["DB EC2 / docker/db/postgres/compose.yml"]
     Postgres["postgres"]
+    PostgresExporter["postgres_exporter"]
+
+    PostgresExporter -->|"SQL metrics queries"| Postgres
   end
 
   subgraph MonitoringEC2["Monitoring EC2 / docker/monitoring/compose.yml"]
@@ -60,6 +64,7 @@ flowchart TB
 
   Spring -->|"JDBC"| Postgres
   Prometheus -->|"pull metrics<br/>/actuator/prometheus"| Spring
+  Prometheus -->|"pull metrics<br/>:9187/metrics"| PostgresExporter
   Alloy -->|"push logs"| Loki
   Alloy -->|"export traces"| Tempo
   Grafana --> Prometheus
@@ -95,7 +100,14 @@ The Alloy container will:
 
 ### Database Compose
 
-`docker/db/postgres/compose.yml` remains the database deployment unit. The app connects through `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD`.
+`docker/db/postgres/compose.yml` remains the database deployment unit. It will contain:
+
+- `postgres`: the PostgreSQL database.
+- `postgres_exporter`: a Prometheus exporter for PostgreSQL metrics.
+
+The app connects through `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD`.
+
+The exporter connects to PostgreSQL with a read-only monitoring connection string and exposes metrics on port `9187`. Prometheus scrapes the exporter instead of querying PostgreSQL directly.
 
 When PostgreSQL moves to a separate EC2, only the application environment values need to change.
 
@@ -121,6 +133,8 @@ Spring will expose metrics through:
 - `/actuator/prometheus`
 
 Prometheus will scrape Spring through a static target. In a single-host deployment the target can point at the app container or host address. After EC2 separation, the target should point at the Spring EC2 private DNS name or private IP.
+
+Prometheus will also scrape PostgreSQL metrics through `postgres_exporter`. The exporter belongs in the DB compose because it observes the local PostgreSQL service and should move with the DB EC2 later.
 
 Pushgateway is not used for the Spring API server. Pushgateway is intended for short-lived jobs that may exit before Prometheus can scrape them. A long-running Spring API server is a natural Prometheus scrape target.
 
@@ -196,6 +210,7 @@ The `.env.example` file should be expanded with deployment variables for:
 - Loki endpoint used by Alloy.
 - Tempo endpoint used by Alloy.
 - Prometheus scrape target if needed.
+- PostgreSQL exporter `DATA_SOURCE_NAME` connection string.
 - Grafana admin credentials for local early-stage use.
 
 Production secrets should live in `.env.prod` or host-level secret management and must not be committed.
@@ -204,6 +219,7 @@ Production secrets should live in `.env.prod` or host-level secret management an
 
 - Spring container health should use Actuator health when possible.
 - PostgreSQL already has a healthcheck and should keep it.
+- PostgreSQL exporter should depend on PostgreSQL health and restart unless stopped.
 - Monitoring containers should use persistent Docker volumes.
 - Alloy should be restartable independently from Spring.
 - If Loki or Tempo is temporarily unavailable, Spring should continue serving traffic because it only talks to local Alloy.
@@ -226,6 +242,7 @@ If Docker is available locally, also verify:
 - `/actuator/health` returns healthy.
 - `/actuator/prometheus` returns Prometheus text format.
 - Prometheus target for Spring is up.
+- Prometheus target for PostgreSQL exporter is up.
 - Grafana datasources are provisioned.
 - A Spring request creates logs in Loki.
 - A Spring request creates traces in Tempo.
