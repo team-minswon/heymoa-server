@@ -125,6 +125,36 @@ docker compose --env-file .env.prod -f deploy/app/compose.yml ps
 
 API의 actuator는 `8081`에서 뜨고 Prometheus가 Docker 네트워크 내부에서만 접근한다. PostgreSQL, postgres-exporter, Prometheus, Loki, Tempo, Alloy도 Docker 네트워크 내부에서만 사용한다.
 
+## Grafana 대시보드
+
+Grafana는 datasource와 dashboard를 provisioning으로 관리한다.
+
+- datasource: `deploy/monitoring/grafana/provisioning/datasources/datasources.yml`
+- dashboard provider: `deploy/monitoring/grafana/provisioning/dashboards/dashboards.yml`
+- dashboard JSON: `deploy/monitoring/grafana/dashboards/realillust`
+
+기본 대시보드는 `Realillust` 폴더에 생성된다.
+
+- `Realillust API Overview`: API 상태, 요청 처리량, 5xx 비율, 오류 처리량, 응답 시간 p95, JVM 메모리, CPU, JVM GC pause, JVM thread, HikariCP 연결/사용률, 로그 레벨별 건수, 최근 WARN/ERROR 로그
+- `Realillust PostgreSQL Overview`: postgres-exporter 상태, PostgreSQL 상태, 연결 수, 최대 연결 사용률, DB 크기, 캐시 hit 비율, 트랜잭션 처리량, 튜플 처리량, deadlock 발생률, lock 수
+
+API golden signals는 다음 패널로 본다.
+
+- Traffic: 요청 처리량, HTTP 요청 처리량
+- Latency: 응답 시간 p95, HTTP 응답 시간 p95
+- Errors: 5xx 비율, HTTP 오류 처리량, 최근 WARN/ERROR 로그
+- Saturation: CPU 사용률, JVM 메모리, JVM GC pause, JVM 스레드, HikariCP 사용률
+
+DB는 연결 포화도, 캐시 hit, 트랜잭션/튜플 처리량, deadlock, lock 수를 중심으로 본다. 단, slow query는 현재 PostgreSQL exporter 기본 지표만으로는 직접 보기 어렵다.
+
+현재 Tempo metrics-generator는 사용하지 않으므로 trace 기반 service graph나 span metrics 대시보드는 기본 대시보드에 넣지 않는다. trace는 Grafana의 Tempo Explore에서 본다.
+
+대시보드나 Grafana provisioning을 바꾼 경우에는 monitoring compose를 다시 올린다.
+
+```bash
+docker compose --env-file .env.prod -f deploy/monitoring/compose.yml up -d grafana
+```
+
 ## 로그
 
 운영 로그는 파일로 남기지 않고 API 컨테이너의 stdout/stderr로 JSON 한 줄씩 출력한다. Docker가 이 로그를 `json-file`로 보관하고, Alloy가 Docker socket으로 읽어서 Loki로 push한다. 현재 방식은 OTel Logs를 OTLP로 직접 보내는 방식이 아니다.
