@@ -1,67 +1,64 @@
-# Realillust API Service MVP Design
+# Realillust API 서비스 MVP 설계
 
-Date: 2026-06-24
+작성일: 2026-06-24
 
-## Purpose
+## 목적
 
-Realillust will start with a personal API service MVP, but it should not be modeled as a throwaway single-user feature. The later product direction includes contest administrators, institutions, review teams, and organization-owned workflows. The first version should therefore expose a simple personal developer experience while using an organization-centered ownership model internally.
+Realillust는 먼저 개인 사용자/API 개발자용 MVP로 시작한다. 하지만 이후 제품 방향에는 공모전 관리자, 기관, 심사팀, 운영 리포트, 조직 단위 워크스페이스가 포함될 가능성이 높다. 따라서 첫 버전은 단순한 개인 콘솔처럼 보이더라도, 내부 데이터 소유권은 처음부터 `organization_id` 중심으로 잡는다.
 
-The MVP should let an authenticated individual use Realillust as an API product:
+이 문서의 목표는 다음을 정리하는 것이다.
 
-- Get a default personal organization on signup.
-- Create and revoke API keys.
-- Register webhook endpoints.
-- Use a monthly free inspection quota.
-- Submit AI image inspection requests through a public API.
-- See core dashboard usage and integration status.
+- API 서비스에 필요한 주요 구성 요소
+- 현재 MVP에서 구현할 범위
+- 나중에 공모전 관리자/팀 기능으로 확장할 수 있는 구조
+- 도메인 의존 관계와 구현 우선순위
+- Kotlin Spring 코드베이스에서 도메인 영역을 나누는 방식
 
-The MVP will not implement billing, team invitations, contest management, or enterprise administration yet.
+## 참고 자료
 
-## References
+- Copyleaks API Overview: https://docs.copyleaks.com/using-the-apis/overview
+- Copyleaks Authentication: https://docs.copyleaks.com/using-the-apis/authentication
+- Copyleaks Rate Limits: https://docs.copyleaks.com/using-the-apis/rate-limits
+- Copyleaks Webhooks: https://docs.copyleaks.com/using-the-apis/webhooks
+- Copyleaks API Errors: https://docs.copyleaks.com/using-the-apis/api-errors
+- 현재 Realillust 인증 설계: `docs/superpowers/specs/2026-06-22-auth-cookie-oauth-design.md`
+- 현재 inspection 기획 기록: `docs/superpowers/specs/2026-06-23-inspection-module-planning-notes.md`
+- 현재 guest rate limit 기획: `docs/superpowers/specs/2026-06-23-guest-ai-rate-limit-planning.md`
 
-- Copyleaks API overview: https://docs.copyleaks.com/using-the-apis/overview
-- Copyleaks authentication: https://docs.copyleaks.com/using-the-apis/authentication
-- Copyleaks rate limits: https://docs.copyleaks.com/using-the-apis/rate-limits
-- Copyleaks webhooks: https://docs.copyleaks.com/using-the-apis/webhooks
-- Copyleaks API errors: https://docs.copyleaks.com/using-the-apis/api-errors
-- Current Realillust auth design: `docs/superpowers/specs/2026-06-22-auth-cookie-oauth-design.md`
-- Current inspection planning notes: `docs/superpowers/specs/2026-06-23-inspection-module-planning-notes.md`
-- Current guest rate-limit planning: `docs/superpowers/specs/2026-06-23-guest-ai-rate-limit-planning.md`
+대화 중 참고한 외부 제품은 Copyleaks, Hive, Reality Defender다. 공통적으로 API key, webhook, plan/limit, usage, settings는 개인 계정 자체보다 account/workspace/organization 같은 상위 컨텍스트에 묶인다. Hive는 `personal organization`을 명시적으로 보여주고, Reality Defender도 `Organization details`, API keys/webhooks, plan, seat 개념을 제공한다.
 
-The external product examples reviewed in discussion included Copyleaks, Hive, and Reality Defender. The common pattern is that API keys, webhooks, plan limits, usage, and settings are attached to an account-level workspace or organization, even when the first user experience looks personal.
-
-## Product Stages
+## 제품 단계
 
 ```mermaid
 flowchart TD
-    S0["Current base\nAuth / User / OAuth session"] --> S1["Stage 1\nPersonal API Console MVP"]
-    S1 --> S2["Stage 2\nContest Admin Workspace"]
-    S2 --> S3["Stage 3\nTeam / Enterprise"]
+    S0["현재 기반\nAuth / User / OAuth session"] --> S1["1단계\n개인 API 콘솔 MVP"]
+    S1 --> S2["2단계\n공모전 관리자 워크스페이스"]
+    S2 --> S3["3단계\n팀 / 엔터프라이즈"]
 
-    S1 --> A["Personal organization\nAPI keys\nWebhooks\nMonthly free quota\nDashboard"]
-    S2 --> B["Contest projects\nAdmin/reviewer roles\nSubmission inspection history\nOperational reports"]
-    S3 --> C["Member invites\nGranular roles\nBilling or contract plans\nSSO\nAudit logs"]
+    S1 --> A["Personal organization\nAPI key\nWebhook\n월간 무료 검사량\nDashboard"]
+    S2 --> B["공모전 프로젝트\n관리자/심사자 역할\n응모작 검사 이력\n운영 리포트"]
+    S3 --> C["멤버 초대\n권한 세분화\n결제 또는 계약 플랜\nSSO\n감사 로그"]
 ```
 
-Stage 1 is the implementation target for this design. Stages 2 and 3 are included only to protect the core ownership model from a migration-heavy redesign later.
+이 문서의 구현 대상은 1단계다. 2단계와 3단계는 지금 구현하지 않지만, 1단계의 소유권 모델이 나중에 크게 깨지지 않도록 고려한다.
 
-## Confirmed Decisions
+## 확정된 방향
 
-- A personal organization is created automatically for each new authenticated user.
-- The first user is added to that organization as `OWNER`.
-- API keys, webhook endpoints, usage, quotas, and inspections are owned by `organization_id`.
-- The first UI can still feel like a personal account console. It does not need to expose full organization management.
-- Billing is out of scope.
-- The MVP uses a free entitlement with configurable limits.
-- The default monthly scan limit can start at 50, but the exact number is a policy value and should not be hard-coded into application logic.
-- API key authentication starts with direct bearer API key usage.
-- Copyleaks-style API key to short-lived access-token exchange is a later option, not MVP scope.
-- Webhooks are included in the MVP, but only with a small event set and simple endpoint management.
-- Team invites, multiple organization switching, contest projects, and role management are future scope.
+- 가입 또는 최초 OAuth 로그인 시 개인 organization을 자동 생성한다.
+- 최초 사용자는 해당 organization의 `OWNER`가 된다.
+- API key, webhook endpoint, usage, quota, inspection은 `organization_id`에 귀속한다.
+- 첫 UI는 개인 계정 콘솔처럼 보여도 된다. organization 관리 UI를 크게 노출할 필요는 없다.
+- 결제는 MVP 범위에서 제외한다.
+- 결제는 없지만 `FREE` entitlement는 둔다.
+- 월간 무료 검사량은 정책값이다. 초기값은 50회로 둘 수 있지만, 애플리케이션 코드에 하드코딩하지 않는다.
+- API 인증은 우선 `Authorization: Bearer ri_live_xxx` 형태의 직접 API key 인증으로 시작한다.
+- Copyleaks처럼 API key를 short-lived access token으로 교환하는 방식은 후순위다.
+- Webhook은 MVP에 포함한다. 단, 이벤트 종류와 delivery 기능은 작게 시작한다.
+- 팀 초대, 여러 organization 전환, 공모전 생성, 역할 세분화는 후순위다.
 
-## MVP Scope
+## MVP 범위
 
-### Included
+### 포함
 
 - `organizations`
 - `organization_members`
@@ -71,29 +68,29 @@ Stage 1 is the implementation target for this design. Stages 2 and 3 are include
 - `webhook_deliveries`
 - `monthly_usage_counters`
 - `inspections`
-- Public API key authentication
-- Monthly quota check
-- Basic rate limiting
-- Public API error response shape
-- Dashboard summary API
+- public API key 인증
+- 월간 quota 확인
+- 기본 rate limit
+- public API error format
+- dashboard summary API
 
-### Excluded
+### 제외
 
-- Payment and subscriptions
-- Email member invitations
-- Multiple organization switcher
-- Granular roles beyond the owner relationship needed for the personal organization
-- Contest creation and submission management
-- API key scopes
+- 결제와 구독
+- 이메일 멤버 초대
+- 여러 organization switcher
+- owner 외 세부 권한 관리
+- 공모전 생성/응모작 관리
+- API key scope
 - IP allowlist
-- Service accounts
+- service account
 - SSO
-- Enterprise contract management
-- Project/environment separation
-- Redis-backed rate limiting
-- Advanced webhook delivery UI
+- enterprise 계약 관리
+- project/environment 분리
+- Redis 기반 rate limit
+- 고급 webhook delivery UI
 
-## Domain Model
+## 전체 도메인 모델
 
 ```mermaid
 erDiagram
@@ -204,13 +201,13 @@ erDiagram
     }
 ```
 
-The future `CONTESTS` and `CONTEST_SUBMISSIONS` nodes are not part of the MVP schema. They show where contest administrator workflows can attach later without moving API keys, webhooks, usage, or inspections away from the organization boundary.
+`CONTESTS`와 `CONTEST_SUBMISSIONS`는 MVP 스키마가 아니다. 나중에 공모전 관리자 기능을 붙일 위치를 보여주기 위한 미래 모델이다. 핵심은 공모전 기능이 추가되어도 API key, webhook, usage, inspection의 소유권을 `user_id`에서 `organization_id`로 옮기는 대형 마이그레이션을 피하는 것이다.
 
-## Ownership Model
+## 소유권 모델
 
-`organization_id` is the ownership boundary for API resources.
+API 서비스의 리소스 소유 경계는 `organization_id`다.
 
-This is intentionally different from storing API resources directly under `user_id`. The personal user experience is still simple, but the data model can support later contest teams and administrator workspaces.
+개인 사용자 MVP라고 해서 API key나 inspection을 곧바로 `user_id`에 붙이면 나중에 공모전 관리자, 팀, 기관 계정으로 확장할 때 소유권 이전이 필요해진다. 따라서 첫 단계부터 personal organization을 내부적으로 만들고, 모든 API 리소스는 organization에 귀속한다.
 
 ```mermaid
 flowchart TD
@@ -226,9 +223,9 @@ flowchart TD
     FutureContest --> FutureReports["Contest Reports"]
 ```
 
-## Signup and Login Flow
+## 로그인 시 personal organization 생성
 
-The OAuth login flow should continue to create or update `User`, `Account`, and `Session`. It should additionally ensure that a personal organization exists.
+현재 OAuth 로그인 플로우는 `User`, `Account`, `Session`을 만들거나 갱신한다. 여기에 personal organization 보장 단계를 추가한다.
 
 ```mermaid
 sequenceDiagram
@@ -253,45 +250,45 @@ sequenceDiagram
     Auth-->>Browser: set access/refresh cookies
 ```
 
-The organization creation should be idempotent. A repeated login must not create multiple personal organizations for the same user.
+`ensurePersonalOrganization(userId)`는 멱등적이어야 한다. 사용자가 여러 번 로그인해도 personal organization이 중복 생성되면 안 된다.
 
-## API Authentication
+## API 인증
 
-The MVP uses direct API key bearer authentication:
+MVP에서는 직접 API key bearer 인증을 사용한다.
 
 ```text
 Authorization: Bearer ri_live_xxx
 ```
 
-Storage rules:
+저장 규칙:
 
-- Show the raw key only once at creation time.
-- Store only a hash of the key.
-- Store a non-secret prefix for display and lookup hints.
-- Store `last_used_at`.
-- Store `revoked_at` instead of deleting keys immediately.
+- 원문 API key는 생성 시 한 번만 보여준다.
+- DB에는 원문이 아니라 hash만 저장한다.
+- 화면 표시와 조회 힌트를 위해 secret이 아닌 `key_prefix`를 저장한다.
+- 마지막 사용 시각 `last_used_at`을 저장한다.
+- 삭제 대신 `revoked_at`으로 폐기 상태를 표현한다.
 
-Copyleaks uses a two-step flow where the long-lived API key is exchanged for a temporary access token. That is useful later, but the direct bearer key model is simpler for the first Realillust API version.
+Copyleaks는 장기 API key를 임시 access token으로 교환한 뒤 bearer token으로 요청하는 구조를 사용한다. 그 방식은 보안상 장점이 있지만, MVP에서는 SDK와 서버 구현이 더 단순한 직접 bearer API key 방식으로 시작한다.
 
-## API Key Limits
+## API key 제한
 
-API key limits are not a core product monetization feature for the MVP. They are a security and operability guardrail.
+API key 개수 제한은 MVP의 핵심 과금 기능이 아니다. 보안과 운영 편의성을 위한 가드레일이다.
 
-Recommended default:
+추천 기본값:
 
 ```text
 api_key_limit = 5
 ```
 
-The limit should live in `organization_entitlements`, not in code. A personal developer can use keys for local, development, production, test, and rotation workflows without creating an unbounded number of credentials.
+이 값은 코드가 아니라 `organization_entitlements`에 둔다. 개인 개발자가 local, development, production, test, rotation 용도로 나누어 쓰기에는 5개 정도가 충분하고, 무제한 생성으로 인한 추적 어려움도 줄일 수 있다.
 
-## Quota and Rate Limits
+## Quota와 Rate Limit
 
-Quota and rate limits solve different problems.
+Quota와 rate limit은 역할이 다르다.
 
 ```text
-Monthly quota: how many inspections this organization can use this month.
-Rate limit: how quickly this organization or API key can send requests.
+Monthly quota: 이번 달에 총 몇 번 검사할 수 있는가.
+Rate limit: 짧은 시간에 얼마나 빠르게 요청할 수 있는가.
 ```
 
 MVP quota:
@@ -301,21 +298,21 @@ plan_code = FREE
 monthly_scan_limit = 50
 ```
 
-The number is an initial policy value and can change. The application should read it from entitlements or configuration-backed seed data.
+50이라는 숫자는 초기 정책값이다. 나중에 바뀔 수 있으므로 코드에 박지 않고 entitlement 또는 seed/config 기반으로 읽는다.
 
 MVP rate limit:
 
-- Apply a small default protection limit to public API requests.
-- Track by organization and/or API key.
-- Return `429 Too Many Requests` when exceeded.
-- PostgreSQL is acceptable for the initial implementation because Redis is not currently operated.
-- Keep the rate-limit storage behind a port so Redis can replace PostgreSQL later.
+- public API 요청에 기본 보호용 limit을 둔다.
+- organization 또는 API key 기준으로 추적한다.
+- 초과 시 `429 Too Many Requests`를 반환한다.
+- 현재 Redis를 운영하지 않으므로 초기에는 PostgreSQL 기반으로 시작할 수 있다.
+- rate-limit 저장소는 port로 추상화해서 나중에 Redis로 교체할 수 있게 한다.
 
-Copyleaks documents account-level and endpoint-specific rate limits, stricter login limits, and recommends exponential backoff for `429` responses. Realillust should expose similarly predictable behavior in API docs.
+Copyleaks는 account 기준 기본 rate limit, endpoint별 더 엄격한 제한, login endpoint의 별도 제한, `429` 발생 시 exponential backoff를 문서화한다. Realillust도 public API 문서에서 비슷하게 예측 가능한 정책을 제공해야 한다.
 
 ## Public Inspection API
 
-The public inspection API should authenticate through API key and resolve the owning organization. It should then validate quota, validate the file, call the worker, persist metadata, update usage, and optionally trigger webhook delivery.
+public inspection API는 API key로 organization을 식별한다. 이후 quota 확인, 파일 검증, worker 호출, metadata 저장, usage 증가, webhook delivery 생성을 수행한다.
 
 ```mermaid
 sequenceDiagram
@@ -347,27 +344,27 @@ sequenceDiagram
     end
 ```
 
-The existing inspection planning says original images should not be stored long-term. This design keeps that policy. The `inspections` table stores metadata, status, timing, error code, and ownership information.
+기존 inspection 기획처럼 원본 이미지는 장기 저장하지 않는다. `inspections`에는 소유권, status, 파일 metadata, 처리 시간, 오류 코드, 완료 시각 같은 운영 metadata만 저장한다.
 
-## Webhooks
+## Webhook
 
-MVP webhook events:
+MVP webhook 이벤트:
 
 ```text
 inspection.completed
 inspection.failed
 ```
 
-Webhook endpoint rules:
+Webhook endpoint 규칙:
 
-- Endpoint belongs to an organization.
-- Endpoint must be HTTPS in production.
-- Endpoint has a generated secret.
-- Delivery should include an event id and inspection id.
-- Delivery should be idempotent from the receiver's perspective.
-- Delivery failures should be retried with a bounded retry policy.
+- endpoint는 organization에 귀속한다.
+- 운영 환경에서는 HTTPS URL만 허용한다.
+- endpoint별 secret을 생성한다.
+- delivery payload에는 event id와 inspection id를 포함한다.
+- 수신자는 중복 delivery를 받을 수 있으므로 idempotent하게 처리해야 한다.
+- timeout 또는 5xx 실패는 제한된 횟수로 재시도한다.
 
-Copyleaks emphasizes public HTTPS endpoints, shared-secret or certificate validation, at-least-once delivery, retry behavior, and idempotency. Realillust should adopt the same reliability model, even if the first retry implementation is modest.
+Copyleaks 문서는 public HTTPS endpoint, shared secret 또는 certificate 검증, at-least-once delivery, retry, idempotency를 강조한다. Realillust도 같은 신뢰 모델을 따른다. 단, 첫 구현은 작게 시작한다.
 
 ```mermaid
 stateDiagram-v2
@@ -383,9 +380,9 @@ stateDiagram-v2
 
 ## Public API Error Format
 
-Realillust should use a stable error shape for public API clients. It can be separate from internal browser-oriented responses if needed.
+브라우저 앱 내부 응답과 별개로, public API 클라이언트에는 안정적인 오류 형식이 필요하다.
 
-Recommended shape:
+권장 형식:
 
 ```json
 {
@@ -403,7 +400,7 @@ Recommended shape:
 }
 ```
 
-Initial error types:
+초기 error type:
 
 - `invalid_request_error`
 - `authentication_error`
@@ -411,11 +408,11 @@ Initial error types:
 - `rate_limit_error`
 - `api_error`
 
-Copyleaks uses structured error responses with type, code/id, message, optional documentation URL, and optional parameter details. Realillust should follow the same general pattern.
+Copyleaks도 type, code/id, message, optional details를 포함하는 구조화된 error response를 사용한다. Realillust도 이 패턴을 따른다.
 
 ## Dashboard MVP
 
-The dashboard should show integration and usage status, not a full admin suite.
+대시보드는 전체 관리자 도구가 아니라, 개인 API 사용자가 현재 통합 상태와 사용량을 빠르게 보는 화면이다.
 
 ```mermaid
 flowchart LR
@@ -427,18 +424,18 @@ flowchart LR
     Dashboard --> F["Recent errors"]
 ```
 
-Recommended dashboard cards:
+추천 카드:
 
-- Monthly scans left.
-- Monthly scans used.
-- Recent inspection history.
-- API key count and recent usage.
-- Webhook enabled status and recent failures.
-- Recent API errors.
+- 이번 달 남은 검사 수
+- 이번 달 사용 검사 수
+- 최근 inspection 이력
+- API key 개수와 최근 사용 시각
+- Webhook 활성 상태와 최근 실패
+- 최근 API 오류
 
-Contest-specific reporting is future scope.
+공모전별 리포트는 후순위다.
 
-## Dependency Graph
+## 의존 관계
 
 ```mermaid
 flowchart TD
@@ -462,7 +459,7 @@ flowchart TD
     FutureContest --> FutureReports["Contest Reports"]
 ```
 
-## Implementation Priority
+## 구현 우선순위
 
 ```mermaid
 flowchart TD
@@ -482,24 +479,200 @@ flowchart TD
     P7 --> P12["12. Future Contest Model"]
 ```
 
-Recommended implementation order:
+추천 구현 순서:
 
-1. Add organization and organization member domain.
-2. Ensure personal organization on OAuth login.
-3. Add free entitlement domain.
-4. Add API key creation, listing, and revocation.
-5. Add monthly usage counter and quota check.
-6. Connect public API key authentication to inspection requests.
-7. Persist inspection metadata.
-8. Add dashboard summary endpoints.
-9. Add webhook endpoint management.
-10. Add webhook delivery and retry.
-11. Add basic public API rate limiting.
-12. Normalize public API error responses.
+1. organization과 organization member 도메인을 추가한다.
+2. OAuth 로그인 시 personal organization을 보장한다.
+3. free entitlement 도메인을 추가한다.
+4. API key 생성, 목록, 폐기를 추가한다.
+5. monthly usage counter와 quota check를 추가한다.
+6. public API key 인증을 inspection 요청에 연결한다.
+7. inspection metadata를 저장한다.
+8. dashboard summary endpoint를 추가한다.
+9. webhook endpoint 관리 기능을 추가한다.
+10. webhook delivery와 retry를 추가한다.
+11. public API 기본 rate limit을 추가한다.
+12. public API error response를 정리한다.
 
-## Future Contest Administrator Expansion
+## Kotlin Spring 도메인 분리
 
-Contest administrator workflows should attach under organizations later:
+현재 코드베이스는 `auth`, `user`, `inspection`, `common` 패키지로 나뉘어 있고, 각 기능은 대체로 `domain`, `application`, `infra`, `presentation` 계층을 가진다. 새 기능도 이 패턴을 유지한다.
+
+추천 상위 모듈:
+
+```text
+com.realillust.organization
+com.realillust.apikey
+com.realillust.entitlement
+com.realillust.usage
+com.realillust.webhook
+com.realillust.inspection
+com.realillust.dashboard
+com.realillust.common
+```
+
+각 모듈의 책임:
+
+- `organization`: organization, member, role, personal organization 생성
+- `apikey`: API key 생성/검증/폐기, API key 인증 principal
+- `entitlement`: free plan 정책, 월간 한도, 기능 가능 여부
+- `usage`: 월간 사용량 counter, quota consume/restore
+- `inspection`: 이미지 검사 요청, worker 호출, inspection metadata
+- `webhook`: endpoint 관리, delivery 생성/재시도
+- `dashboard`: 여러 도메인의 read model을 조합하는 조회 전용 API
+- `common`: 공통 예외, 응답, 보안, JPA audit, clock/hash 등 공통 유틸리티
+
+## 패키지 구조 예시
+
+```text
+com.realillust.organization
+  domain
+    Organization.kt
+    OrganizationMember.kt
+    OrganizationRole.kt
+    OrganizationType.kt
+  application
+    OrganizationService.kt
+    OrganizationRepository.kt
+    OrganizationMemberRepository.kt
+  infra.persistence
+    OrganizationJpaRepository.kt
+    OrganizationRepositoryImpl.kt
+  presentation
+    OrganizationV1Controller.kt
+
+com.realillust.entitlement
+  domain
+    OrganizationEntitlement.kt
+    PlanCode.kt
+  application
+    EntitlementService.kt
+    EntitlementRepository.kt
+  infra.persistence
+    EntitlementJpaRepository.kt
+
+com.realillust.apikey
+  domain
+    ApiKey.kt
+  application
+    ApiKeyService.kt
+    ApiKeyRepository.kt
+    ApiKeyGenerator.kt
+    ApiKeyHasher.kt
+    ApiKeyAuthenticator.kt
+  infra.persistence
+    ApiKeyJpaRepository.kt
+    ApiKeyRepositoryImpl.kt
+  presentation
+    ApiKeyV1Controller.kt
+
+com.realillust.usage
+  domain
+    MonthlyUsageCounter.kt
+    UsagePeriod.kt
+  application
+    UsageService.kt
+    QuotaService.kt
+    MonthlyUsageRepository.kt
+  infra.persistence
+    MonthlyUsageJpaRepository.kt
+
+com.realillust.webhook
+  domain
+    WebhookEndpoint.kt
+    WebhookDelivery.kt
+    WebhookEventType.kt
+    WebhookDeliveryStatus.kt
+  application
+    WebhookEndpointService.kt
+    WebhookDeliveryService.kt
+    WebhookEndpointRepository.kt
+    WebhookDeliveryRepository.kt
+  infra.client
+    WebhookHttpClient.kt
+  infra.persistence
+    WebhookEndpointJpaRepository.kt
+    WebhookDeliveryJpaRepository.kt
+  presentation
+    WebhookV1Controller.kt
+
+com.realillust.dashboard
+  application
+    DashboardQueryService.kt
+  presentation
+    DashboardV1Controller.kt
+```
+
+## 모듈 간 의존 방향
+
+도메인 간 직접 JPA 관계를 많이 만들기보다, 현재 코드처럼 id 기반 참조를 우선 사용한다. 예를 들어 `ApiKey`는 `organizationId: Long`을 가진다. `Inspection`도 `organizationId`, `apiKeyId`, `requestedByUserId`를 가진다.
+
+```mermaid
+flowchart TD
+    Presentation["presentation"] --> Application["application"]
+    Application --> Domain["domain"]
+    Application --> Ports["repository/client ports"]
+    Infra["infra.persistence / infra.client"] --> Ports
+    Infra --> Domain
+
+    Auth["auth"] --> Organization["organization"]
+    ApiKey["apikey"] --> Organization
+    ApiKey --> Entitlement["entitlement"]
+    Inspection["inspection"] --> ApiKey
+    Inspection --> Entitlement
+    Inspection --> Usage["usage"]
+    Inspection --> Webhook["webhook"]
+    Dashboard["dashboard"] --> Organization
+    Dashboard --> ApiKey
+    Dashboard --> Usage
+    Dashboard --> Inspection
+    Dashboard --> Webhook
+```
+
+방향성 원칙:
+
+- `organization`은 core ownership 모듈이다.
+- `apikey`, `webhook`, `usage`, `inspection`은 organization id를 참조한다.
+- `dashboard`는 조회 조합 모듈이므로 여러 모듈을 읽을 수 있지만, 비즈니스 상태 변경은 하지 않는다.
+- `inspection`은 quota와 usage를 사용하지만, billing이나 contest를 알면 안 된다.
+- future `contest`는 inspection에 강하게 침투하지 않고 `contest_submission_id` 또는 별도 join으로 연결한다.
+
+## Application Service 경계
+
+주요 application service는 다음 경계를 가진다.
+
+```mermaid
+flowchart TD
+    OAuth["AuthService.handleOAuth2Login"] --> EnsureOrg["OrganizationService.ensurePersonalOrganization"]
+
+    CreateKey["ApiKeyService.createKey"] --> EntitlementCheck["EntitlementService.checkApiKeyLimit"]
+    CreateKey --> KeyHash["ApiKeyGenerator / Hasher"]
+
+    Inspect["InspectionService.inspect"] --> AuthenticateKey["ApiKeyAuthenticator.authenticate"]
+    Inspect --> QuotaCheck["QuotaService.reserveOrConsume"]
+    Inspect --> Worker["ImageAnalysisWorkerClient"]
+    Inspect --> SaveInspection["InspectionRepository.save"]
+    Inspect --> Usage["UsageService.increment"]
+    Inspect --> WebhookDelivery["WebhookDeliveryService.enqueue"]
+
+    Dashboard["DashboardQueryService.getOverview"] --> UsageRead["Usage read"]
+    Dashboard --> KeyRead["API key read"]
+    Dashboard --> WebhookRead["Webhook read"]
+    Dashboard --> InspectionRead["Inspection read"]
+```
+
+`InspectionService`가 너무 커지지 않도록 다음 책임을 분리한다.
+
+- API key 인증: `ApiKeyAuthenticator`
+- quota 판단: `QuotaService`
+- usage 증가/복구: `UsageService`
+- worker 호출: `ImageAnalysisWorkerClient`
+- webhook delivery 생성: `WebhookDeliveryService`
+- inspection metadata 저장: `InspectionRepository`
+
+## Future Contest 확장
+
+나중에 공모전 관리자 기능이 추가되면 organization 아래에 contest/project를 붙인다.
 
 ```mermaid
 flowchart TD
@@ -511,19 +684,19 @@ flowchart TD
     Inspection --> Evidence["Detection Evidence / Metadata"]
 ```
 
-The MVP does not create contests yet. It only keeps the ownership boundary compatible with them. Later, `inspections` can gain `contest_submission_id` or a related join table without changing API keys, webhook endpoints, usage counters, or organization ownership.
+MVP에서는 contest를 만들지 않는다. 다만 `inspections.source`를 `WEB`, `API`, `FUTURE_CONTEST`처럼 열어두면 나중에 contest submission과 연결하기 쉽다. 실제 구현 시에는 enum 이름을 더 일반적인 `WEB`, `API`, `CONTEST`로 둘 수 있다.
 
-## Open Questions for Later
+## 나중에 결정할 질문
 
-- Should web uploads and API uploads share exactly the same monthly quota?
-- Should quota be consumed only on successful worker responses, or reserved before worker calls and restored on system failures?
-- Should webhook retry run synchronously in the API process first, or through a background worker?
-- Should rate limit be enforced before or after quota checks?
-- Should `WEB` inspections require the same organization context as API inspections?
-- When contest mode is added, should contests have their own quota pool or consume organization quota?
+- 웹 업로드와 API 업로드가 같은 월간 quota를 공유할 것인가?
+- quota는 worker 성공 시 차감할 것인가, worker 호출 전에 예약하고 시스템 실패 시 복구할 것인가?
+- webhook retry는 API 프로세스 내부 스케줄러로 시작할 것인가, 별도 worker로 분리할 것인가?
+- rate limit은 quota 확인 전과 후 중 어디에서 적용할 것인가?
+- `WEB` inspection도 항상 organization context를 요구할 것인가?
+- 공모전 기능이 추가되면 contest별 quota를 둘 것인가, organization quota를 공유할 것인가?
 
-## Design Summary
+## 설계 요약
 
-Realillust should use an organization-centered API service model from the MVP. The first organization is personal and mostly invisible, but it gives a stable owner for API keys, webhooks, monthly quota, usage, dashboard data, and future contest workspaces.
+Realillust는 MVP부터 organization 중심 API 서비스 모델을 사용한다. 첫 organization은 개인용이고 UI에서 크게 드러나지 않아도 된다. 하지만 API key, webhook, 월간 quota, usage, dashboard, future contest workspace의 안정적인 소유 단위가 된다.
 
-This avoids a later migration from `user_id` ownership to `organization_id` ownership while keeping the initial user experience simple.
+이 구조는 초기 개인 API 콘솔을 빠르게 만들면서도, 나중에 공모전 관리자와 팀 단위 운영으로 확장할 때 `user_id` 소유권을 `organization_id`로 옮기는 큰 마이그레이션을 피하게 해준다.
