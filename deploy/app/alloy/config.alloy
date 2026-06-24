@@ -31,6 +31,29 @@ loki.source.docker "api_server" {
 loki.process "api_server" {
 	stage.docker { }
 
+	stage.json {
+		expressions = {
+			level     = "level",
+			trace_id  = "trace_id",
+			span_id   = "span_id",
+			requestId = "requestId",
+		}
+	}
+
+	stage.labels {
+		values = {
+			level = "level",
+		}
+	}
+
+	stage.structured_metadata {
+		values = {
+			trace_id  = "trace_id",
+			span_id   = "span_id",
+			requestId = "requestId",
+		}
+	}
+
 	forward_to = [loki.write.default.receiver]
 }
 

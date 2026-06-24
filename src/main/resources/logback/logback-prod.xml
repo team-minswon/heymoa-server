@@ -1,13 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <included>
-  <conversionRule conversionWord="wex" class="org.springframework.boot.logging.logback.WhitespaceThrowableProxyConverter"/>
-
-  <property name="PROD_LOG_PATTERN"
-            value="[%d{yyyy-MM-dd HH:mm:ss.SSS}] [%thread] %-5level %logger{36} [trace_id=%X{trace_id:-} span_id=%X{span_id:-} requestId=%X{requestId:-}] - %msg%n%wex"/>
-
   <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
-    <encoder>
-      <pattern>${PROD_LOG_PATTERN}</pattern>
+    <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+      <customFields>{"service_name":"${OTEL_SERVICE_NAME:-realillust-server}"}</customFields>
+      <includeMdcKeyName>trace_id</includeMdcKeyName>
+      <includeMdcKeyName>span_id</includeMdcKeyName>
+      <includeMdcKeyName>requestId</includeMdcKeyName>
     </encoder>
   </appender>
 

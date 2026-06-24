@@ -22,7 +22,7 @@ flowchart LR
     subgraph docker["Docker network: realillust"]
       subgraph app_compose["deploy/app/compose.yml"]
         api["api-server\nSpring Boot\napp :8080\nactuator :8081"]
-        alloy["alloy\nOTLP receiver :4317\nDocker log reader"]
+        alloy["alloy\nOTLP receiver :4317\nDocker log reader\nJSON log parser"]
       end
 
       subgraph db_compose["deploy/db/postgres/compose.yml"]
@@ -54,8 +54,8 @@ flowchart LR
   api -->|"push traces\nOTLP gRPC alloy:4317"| alloy
   alloy -->|"push traces\nOTLP gRPC tempo:4317"| tempo
 
-  alloy -->|"pull Docker stdout/stderr\n/var/run/docker.sock"| api
-  alloy -->|"push logs\nHTTP loki:3100"| loki
+  alloy -->|"pull Docker stdout/stderr JSON logs\n/var/run/docker.sock"| api
+  alloy -->|"push parsed logs\nHTTP loki:3100"| loki
 
   grafana -->|"query\nprometheus:9090"| prometheus
   grafana -->|"query\nloki:3100"| loki
@@ -124,3 +124,81 @@ docker compose --env-file .env.prod -f deploy/app/compose.yml ps
 - Grafana: `127.0.0.1:3000`
 
 API의 actuator는 `8081`에서 뜨고 Prometheus가 Docker 네트워크 내부에서만 접근한다. PostgreSQL, postgres-exporter, Prometheus, Loki, Tempo, Alloy도 Docker 네트워크 내부에서만 사용한다.
+
+## 로그
+
+운영 로그는 파일로 남기지 않고 API 컨테이너의 stdout/stderr로 JSON 한 줄씩 출력한다. Docker가 이 로그를 `json-file`로 보관하고, Alloy가 Docker socket으로 읽어서 Loki로 push한다. 현재 방식은 OTel Logs를 OTLP로 직접 보내는 방식이 아니다.
+
+- Spring Logback: JSON stdout 로그 생성
+- Docker: 컨테이너 stdout/stderr 보관
+- Alloy: Docker 로그를 읽고 `level`, `trace_id`, `span_id`, `requestId`를 파싱
+- Loki: Alloy가 push한 로그 저장
+- Grafana: Loki 조회
+
+`trace_id`, `span_id`, `requestId`는 Loki label로 올리지 않고 structured metadata로 둔다. 요청마다 값이 달라지는 필드를 label로 만들면 Loki label 수가 과하게 늘어난다.
+
+```mermaid
+flowchart LR
+  spring["Spring Boot\nLogback JSON ConsoleAppender"]
+  docker["Docker\njson-file log driver"]
+  alloy["Alloy\nloki.source.docker\nstage.docker + stage.json"]
+  loki["Loki\n:3100"]
+  grafana["Grafana\nLogs UI"]
+
+  spring -->|"stdout/stderr\nJSON log line"| docker
+  alloy -->|"read/pull\n/var/run/docker.sock"| docker
+  alloy -->|"push\n/loki/api/v1/push"| loki
+  grafana -->|"query"| loki
+```
+
+로그와 trace는 전송 경로가 다르다.
+
+- Trace: Spring OTel Java Agent -> Alloy OTLP receiver -> Tempo
+- Log: Spring Logback JSON stdout -> Docker log -> Alloy Docker reader -> Loki
+
+`OTEL_LOGS_EXPORTER`는 `none`으로 둔다. 로그를 OTel Java Agent가 직접 OTLP로 보내는 구조가 아니기 때문이다.
+
+운영에서 확인할 때는 다음 순서로 본다.
+
+```bash
+docker logs --tail 20 realillust-api-server
+docker logs --tail 50 realillust-alloy
+docker compose --env-file .env.prod -f deploy/app/compose.yml ps
+```
+
+Grafana Loki에서는 `{service_name="realillust-server"}` 또는 `{service_name="realillust-server", level="WARN"}`처럼 조회한다.
+
+## 변경 검토 요청
+
+다른 모델이나 사람에게 다시 검토를 맡길 때는 아래 파일을 함께 보여준다.
+
+- `deploy/app/compose.yml`
+- `deploy/app/alloy/config.alloy`
+- `deploy/monitoring/compose.yml`
+- `deploy/monitoring/loki/loki.yml`
+- `src/main/resources/logback/logback-prod.xml`
+- `src/main/resources/application-prod.yml`
+- `deploy/README.md`
+
+검토 요청 예시:
+
+```text
+Spring Boot + Docker Compose + Grafana Alloy/Loki/Tempo/Prometheus 운영 설정을 검토해줘.
+
+현재 의도:
+- Trace는 OTel Java Agent가 Alloy OTLP receiver로 push하고, Alloy가 Tempo로 전달한다.
+- Metrics는 Prometheus가 Spring actuator와 postgres-exporter를 pull한다.
+- Logs는 OTel Logs가 아니라 Spring Logback JSON stdout -> Docker json-file -> Alloy loki.source.docker -> Loki 방식이다.
+- trace_id, span_id, requestId는 Loki label이 아니라 structured metadata로 처리한다.
+- 단일 EC2에서 시작하지만 나중에 EC2를 분리할 수 있어야 한다.
+
+중점 검토:
+- 로그 수집 경로가 실무적으로 적절한지
+- Loki label cardinality 문제가 없는지
+- Alloy 설정 문법과 파이프라인이 맞는지
+- Spring JSON 로그와 Docker log driver 조합이 적절한지
+- 단일 EC2 운영에서 보안/포트 노출/리소스 제한 문제가 없는지
+- 나중에 EC2 분리 시 바꿔야 할 지점이 명확한지
+
+바로 수정안을 적용하지 말고, 심각도별 문제점과 근거, 권장 수정안을 분리해서 알려줘.
+```
