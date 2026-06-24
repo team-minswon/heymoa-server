@@ -10,10 +10,12 @@ class ObservabilityLoggingConfigTest :
     StringSpec({
         val projectRoot = Path.of("").toAbsolutePath()
 
-        "prod logback outputs JSON logs with trace correlation fields" {
+        "prod logback outputs JSON logs with service environment and trace correlation fields" {
             val logbackProd = Files.readString(projectRoot.resolve("src/main/resources/logback/logback-prod.xml"))
 
             logbackProd shouldContain "net.logstash.logback.encoder.LogstashEncoder"
+            logbackProd shouldContain "service_name"
+            logbackProd shouldContain "deployment_environment"
             logbackProd shouldContain "<includeMdcKeyName>trace_id</includeMdcKeyName>"
             logbackProd shouldContain "<includeMdcKeyName>span_id</includeMdcKeyName>"
             logbackProd shouldContain "<includeMdcKeyName>requestId</includeMdcKeyName>"
@@ -25,6 +27,10 @@ class ObservabilityLoggingConfigTest :
             alloyConfig shouldContain "stage.docker"
             alloyConfig shouldContain "stage.json"
             alloyConfig shouldContain "level"
+            alloyConfig shouldContain "service_name"
+            alloyConfig shouldContain "deployment_environment"
+            alloyConfig shouldContain "logger_name"
+            alloyConfig shouldContain "thread_name"
             alloyConfig shouldContain "trace_id"
             alloyConfig shouldContain "span_id"
             alloyConfig shouldContain "requestId"

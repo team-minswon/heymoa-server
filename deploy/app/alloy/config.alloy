@@ -33,10 +33,14 @@ loki.process "api_server" {
 
 	stage.json {
 		expressions = {
-			level     = "level",
-			trace_id  = "trace_id",
-			span_id   = "span_id",
-			requestId = "requestId",
+			level                  = "level",
+			service_name           = "service_name",
+			deployment_environment = "deployment_environment",
+			logger_name            = "logger_name",
+			thread_name            = "thread_name",
+			trace_id               = "trace_id",
+			span_id                = "span_id",
+			requestId              = "requestId",
 		}
 	}
 
@@ -48,9 +52,13 @@ loki.process "api_server" {
 
 	stage.structured_metadata {
 		values = {
-			trace_id  = "trace_id",
-			span_id   = "span_id",
-			requestId = "requestId",
+			service_name           = "service_name",
+			deployment_environment = "deployment_environment",
+			logger_name            = "logger_name",
+			thread_name            = "thread_name",
+			trace_id               = "trace_id",
+			span_id                = "span_id",
+			requestId              = "requestId",
 		}
 	}
 
