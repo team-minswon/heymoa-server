@@ -236,7 +236,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "100 * sum(rate(http_server_requests_seconds_count{job=\"realillust-api-server\",status=~\"5..\"}[5m])) / clamp_min(sum(rate(http_server_requests_seconds_count{job=\"realillust-api-server\"}[5m])), 0.001)",
+          "expr": "(100 * sum(rate(http_server_requests_seconds_count{job=\"realillust-api-server\",status=~\"5..\"}[5m])) / clamp_min(sum(rate(http_server_requests_seconds_count{job=\"realillust-api-server\"}[5m])), 0.001)) or vector(0)",
           "legendFormat": "5xx",
           "range": true,
           "refId": "A"
@@ -300,7 +300,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({service_name=\"realillust-server\", level=~\"ERROR|WARN\"}[5m]))",
+          "expr": "sum(count_over_time({service_name=\"realillust-server\", level=~\"ERROR|WARN\"}[5m])) or vector(0)",
           "queryType": "range",
           "refId": "A"
         }
@@ -359,7 +359,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "1000 * histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"realillust-api-server\"}[5m])))",
+          "expr": "(1000 * histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"realillust-api-server\"}[5m])))) or vector(0)",
           "legendFormat": "p95",
           "range": true,
           "refId": "A"

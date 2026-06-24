@@ -21,6 +21,10 @@ logging:
 management:
   server:
     port: 8081
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
   endpoints:
     web:
       exposure:

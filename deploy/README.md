@@ -149,6 +149,8 @@ DB는 연결 포화도, 캐시 hit, 트랜잭션/튜플 처리량, deadlock, loc
 
 현재 Tempo metrics-generator는 사용하지 않으므로 trace 기반 service graph나 span metrics 대시보드는 기본 대시보드에 넣지 않는다. trace는 Grafana의 Tempo Explore에서 본다.
 
+응답 시간 p95는 Spring actuator의 `http_server_requests_seconds_bucket` 지표를 사용한다. 이 지표는 운영 profile에서 HTTP server request histogram을 켜야 나온다. WARN/ERROR 로그 패널은 해당 시간 구간에 WARN/ERROR 로그가 없으면 비어 보일 수 있다.
+
 대시보드나 Grafana provisioning을 바꾼 경우에는 monitoring compose를 다시 올린다.
 
 ```bash
