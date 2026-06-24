@@ -36,6 +36,18 @@ class ObservabilityLoggingConfigTest :
             alloyConfig shouldContain "requestId"
         }
 
+        "prod exposes prometheus metrics with application tag and bounded http request histogram" {
+            val applicationProd = Files.readString(projectRoot.resolve("src/main/resources/application-prod.yml"))
+
+            applicationProd shouldContain "include: health,prometheus"
+            applicationProd shouldContain "application: realillust-server"
+            applicationProd shouldContain "http.server.requests: true"
+            applicationProd shouldContain "minimum-expected-value:"
+            applicationProd shouldContain "http.server.requests: 5ms"
+            applicationProd shouldContain "maximum-expected-value:"
+            applicationProd shouldContain "http.server.requests: 1s"
+        }
+
         "grafana provisions realillust dashboards with existing datasource uids" {
             val compose = Files.readString(projectRoot.resolve("deploy/monitoring/compose.yml"))
             val provider =
