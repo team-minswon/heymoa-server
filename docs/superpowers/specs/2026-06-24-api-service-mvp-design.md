@@ -74,6 +74,8 @@ flowchart TD
 - public API error format
 - dashboard summary API
 
+논리 모델에는 `entitlement`, `usage`, `webhook`을 별도 개념으로 둔다. 다만 코드 패키지까지 처음부터 모두 최상위 모듈로 분리할 필요는 없다. MVP에서는 경계가 선명한 것부터 분리하고, 단순 정책값이나 얇은 CRUD는 가까운 모듈 안에 둘 수 있다.
+
 ### 제외
 
 - 결제와 구독
@@ -181,7 +183,7 @@ erDiagram
         bigint organization_id FK
         bigint requested_by_user_id
         bigint api_key_id
-        varchar source "WEB, API, FUTURE_CONTEST"
+        varchar source "WEB, API, CONTEST"
         varchar status
         bigint file_size
         varchar content_type
@@ -208,6 +210,14 @@ erDiagram
 API 서비스의 리소스 소유 경계는 `organization_id`다.
 
 개인 사용자 MVP라고 해서 API key나 inspection을 곧바로 `user_id`에 붙이면 나중에 공모전 관리자, 팀, 기관 계정으로 확장할 때 소유권 이전이 필요해진다. 따라서 첫 단계부터 personal organization을 내부적으로 만들고, 모든 API 리소스는 organization에 귀속한다.
+
+여기서 중요한 구분은 "소유권"과 "도메인 책임"이 다르다는 점이다.
+
+- `Organization`은 소유권과 멤버십의 기준이다.
+- `ApiKey`는 organization에 속하지만, organization의 단순 필드가 아니다.
+- `WebhookEndpoint`, `MonthlyUsageCounter`, `Inspection`도 organization에 속하지만 각자 생명주기와 규칙이 다르다.
+
+따라서 API key는 `Organization` aggregate 내부 컬렉션으로 넣기보다, `organizationId`를 owner로 참조하는 별도 credential aggregate로 다루는 편이 낫다. API key에는 생성, 원문 1회 노출, hash 저장, prefix 표시, 폐기, 마지막 사용 시각 갱신, 인증 principal 생성 같은 보안 규칙이 붙기 때문이다.
 
 ```mermaid
 flowchart TD
@@ -269,6 +279,18 @@ Authorization: Bearer ri_live_xxx
 - 삭제 대신 `revoked_at`으로 폐기 상태를 표현한다.
 
 Copyleaks는 장기 API key를 임시 access token으로 교환한 뒤 bearer token으로 요청하는 구조를 사용한다. 그 방식은 보안상 장점이 있지만, MVP에서는 SDK와 서버 구현이 더 단순한 직접 bearer API key 방식으로 시작한다.
+
+API key의 도메인 위치:
+
+```mermaid
+flowchart LR
+    Org["Organization\n소유권/멤버십"] --> Key["ApiKey\nCredential aggregate"]
+    Key --> Authn["Public API Authentication"]
+    Key --> Audit["last_used_at / revoked_at"]
+    Key --> Future["future: scope / expiry / rotation / IP allowlist"]
+```
+
+`ApiKey`를 `Organization` 패키지 안에 넣으면 처음에는 단순해 보이지만, 인증 필터, key hash, rate-limit subject, key rotation 같은 보안 책임이 커질수록 organization 모듈이 비대해진다. 반대로 `credential` 또는 `apikey` 모듈로 두면 organization은 "누가 무엇을 소유하는가"에 집중하고, API 인증은 독립적으로 테스트할 수 있다.
 
 ## API key 제한
 
@@ -483,7 +505,7 @@ flowchart TD
 
 1. organization과 organization member 도메인을 추가한다.
 2. OAuth 로그인 시 personal organization을 보장한다.
-3. free entitlement 도메인을 추가한다.
+3. free entitlement 모델과 기본 정책 생성을 추가한다.
 4. API key 생성, 목록, 폐기를 추가한다.
 5. monthly usage counter와 quota check를 추가한다.
 6. public API key 인증을 inspection 요청에 연결한다.
@@ -498,29 +520,74 @@ flowchart TD
 
 현재 코드베이스는 `auth`, `user`, `inspection`, `common` 패키지로 나뉘어 있고, 각 기능은 대체로 `domain`, `application`, `infra`, `presentation` 계층을 가진다. 새 기능도 이 패턴을 유지한다.
 
-추천 상위 모듈:
+다만 문서의 논리 도메인과 실제 패키지 수를 1:1로 맞출 필요는 없다. MVP에서는 패키지 수를 줄이고, 분리 기준이 생겼을 때 자연스럽게 빼내는 방식이 더 현실적이다.
+
+### 분리 판단 기준
+
+도메인 또는 패키지를 분리할 만한 신호:
+
+- 고유한 생명주기가 있다.
+- 고유한 불변식이 있다.
+- 별도 인증/권한/보안 규칙이 있다.
+- 다른 모듈에서 재사용되는 application service가 된다.
+- 저장소, 외부 client, background job 같은 infra가 독립적으로 붙는다.
+- 변경 이유가 organization/member 관리와 다르다.
+
+반대로 다음에 해당하면 처음에는 합쳐도 된다.
+
+- 단순 정책값 조회에 가깝다.
+- CRUD가 얇고 독립 규칙이 거의 없다.
+- 하나의 use case 안에서만 쓰인다.
+- 분리했을 때 interface와 repository만 늘고 테스트 이득이 작다.
+
+### 추천 MVP 상위 패키지
 
 ```text
 com.realillust.organization
-com.realillust.apikey
-com.realillust.entitlement
-com.realillust.usage
-com.realillust.webhook
+com.realillust.credential
 com.realillust.inspection
 com.realillust.dashboard
 com.realillust.common
 ```
 
-각 모듈의 책임:
+각 패키지의 책임:
 
 - `organization`: organization, member, role, personal organization 생성
-- `apikey`: API key 생성/검증/폐기, API key 인증 principal
-- `entitlement`: free plan 정책, 월간 한도, 기능 가능 여부
-- `usage`: 월간 사용량 counter, quota consume/restore
-- `inspection`: 이미지 검사 요청, worker 호출, inspection metadata
-- `webhook`: endpoint 관리, delivery 생성/재시도
+- `credential`: API key 생성/검증/폐기, API key 인증 principal
+- `inspection`: 이미지 검사 요청, worker 호출, inspection metadata, usage counter, quota check
+- `inspection.webhook`: endpoint 관리, delivery 생성/재시도
 - `dashboard`: 여러 도메인의 read model을 조합하는 조회 전용 API
 - `common`: 공통 예외, 응답, 보안, JPA audit, clock/hash 등 공통 유틸리티
+
+`entitlement`, `usage`, `webhook`은 논리적으로는 분리된 개념이지만, 첫 구현에서는 독립 최상위 패키지로 만들지 않는 것을 추천한다. 아래 기준에 도달하면 분리한다.
+
+| 개념 | MVP 위치 | 나중에 분리하는 시점 |
+| --- | --- | --- |
+| `entitlement` | `organization.domain` 또는 `organization.application` | 결제, 계약 플랜, 기능별 권한, seat 제한이 들어올 때 |
+| `usage` | `inspection.application` | 웹/API/공모전 사용량을 공통 차감하거나 집계 쿼리가 커질 때 |
+| `webhook` | `inspection.webhook` | 이벤트 종류가 늘고 retry worker, 서명 검증, delivery 조회 UI가 커질 때 |
+| `rateLimit` | `credential.application` 또는 `common.security` port | Redis/분산 rate limit, endpoint별 정책, customer tier별 정책이 필요할 때 |
+
+### Aggregate 기준
+
+```mermaid
+flowchart TD
+    Organization["Organization aggregate\nname/type/owner/member"] --> OrgEnt["OrganizationEntitlement\nMVP에서는 organization 근처"]
+    Organization --> Credential["ApiKey aggregate\ncredential package"]
+    Organization --> Inspection["Inspection aggregate\ninspection package"]
+    Organization --> Webhook["WebhookEndpoint aggregate\nMVP에서는 inspection 하위 가능"]
+    Inspection --> Usage["MonthlyUsageCounter\nMVP에서는 inspection 근처"]
+    Inspection --> Delivery["WebhookDelivery\nwebhook 하위"]
+```
+
+권장 aggregate 경계:
+
+- `Organization`: organization 이름, type, member, role, personal organization 생성 규칙을 가진다.
+- `OrganizationEntitlement`: 지금은 `FREE` 정책 row에 가깝다. 결제가 없으므로 독립 도메인으로 과하게 키우지 않는다.
+- `ApiKey`: organization을 owner로 참조하는 credential aggregate다. security/authentication 책임 때문에 분리 가치가 높다.
+- `Inspection`: 실제 검사 요청과 결과 metadata의 중심 aggregate다.
+- `MonthlyUsageCounter`: usage 자체가 제품의 핵심이라기보다 inspection을 수행하기 위한 quota 보조 모델이다.
+- `WebhookEndpoint`/`WebhookDelivery`: inspection 결과 이벤트 발행을 위한 integration 모델이다.
 
 ## 패키지 구조 예시
 
@@ -541,17 +608,7 @@ com.realillust.organization
   presentation
     OrganizationV1Controller.kt
 
-com.realillust.entitlement
-  domain
-    OrganizationEntitlement.kt
-    PlanCode.kt
-  application
-    EntitlementService.kt
-    EntitlementRepository.kt
-  infra.persistence
-    EntitlementJpaRepository.kt
-
-com.realillust.apikey
+com.realillust.credential
   domain
     ApiKey.kt
   application
@@ -566,18 +623,28 @@ com.realillust.apikey
   presentation
     ApiKeyV1Controller.kt
 
-com.realillust.usage
+com.realillust.inspection
   domain
+    Inspection.kt
+    InspectionSource.kt
+    InspectionStatus.kt
     MonthlyUsageCounter.kt
     UsagePeriod.kt
   application
-    UsageService.kt
+    InspectionService.kt
     QuotaService.kt
+    UsageService.kt
+    InspectionRepository.kt
     MonthlyUsageRepository.kt
+  infra.client
+    ImageAnalysisWorkerClient.kt
   infra.persistence
+    InspectionJpaRepository.kt
     MonthlyUsageJpaRepository.kt
+  presentation
+    InspectionV1Controller.kt
 
-com.realillust.webhook
+com.realillust.inspection.webhook
   domain
     WebhookEndpoint.kt
     WebhookDelivery.kt
@@ -616,15 +683,14 @@ flowchart TD
     Infra --> Domain
 
     Auth["auth"] --> Organization["organization"]
-    ApiKey["apikey"] --> Organization
-    ApiKey --> Entitlement["entitlement"]
-    Inspection["inspection"] --> ApiKey
-    Inspection --> Entitlement
-    Inspection --> Usage["usage"]
-    Inspection --> Webhook["webhook"]
+    Credential["credential"] --> Organization
+    Credential --> Entitlement["organization entitlement"]
+    Inspection["inspection"] --> Credential
+    Inspection --> Organization
+    Inspection --> Quota["quota/usage inside inspection"]
+    Inspection --> Webhook["inspection.webhook"]
     Dashboard["dashboard"] --> Organization
-    Dashboard --> ApiKey
-    Dashboard --> Usage
+    Dashboard --> Credential
     Dashboard --> Inspection
     Dashboard --> Webhook
 ```
@@ -632,10 +698,12 @@ flowchart TD
 방향성 원칙:
 
 - `organization`은 core ownership 모듈이다.
-- `apikey`, `webhook`, `usage`, `inspection`은 organization id를 참조한다.
+- `credential`, `inspection`, `webhook`, `usage`는 organization id를 참조한다.
 - `dashboard`는 조회 조합 모듈이므로 여러 모듈을 읽을 수 있지만, 비즈니스 상태 변경은 하지 않는다.
 - `inspection`은 quota와 usage를 사용하지만, billing이나 contest를 알면 안 된다.
 - future `contest`는 inspection에 강하게 침투하지 않고 `contest_submission_id` 또는 별도 join으로 연결한다.
+- `auth`는 로그인 직후 personal organization 보장만 호출한다. API key 인증까지 `auth`에 넣지 않는다.
+- public API key 인증은 `credential`의 책임이고, 브라우저 JWT/cookie 인증은 기존 `auth`의 책임이다.
 
 ## Application Service 경계
 
@@ -645,7 +713,7 @@ flowchart TD
 flowchart TD
     OAuth["AuthService.handleOAuth2Login"] --> EnsureOrg["OrganizationService.ensurePersonalOrganization"]
 
-    CreateKey["ApiKeyService.createKey"] --> EntitlementCheck["EntitlementService.checkApiKeyLimit"]
+    CreateKey["ApiKeyService.createKey"] --> EntitlementCheck["OrganizationEntitlement check"]
     CreateKey --> KeyHash["ApiKeyGenerator / Hasher"]
 
     Inspect["InspectionService.inspect"] --> AuthenticateKey["ApiKeyAuthenticator.authenticate"]
@@ -670,6 +738,31 @@ flowchart TD
 - webhook delivery 생성: `WebhookDeliveryService`
 - inspection metadata 저장: `InspectionRepository`
 
+초기에는 `QuotaService`, `UsageService`, `WebhookDeliveryService`가 `inspection` 패키지 안에 있어도 된다. 중요한 것은 class 책임을 나누는 것이고, 최상위 패키지 분리는 두 번째 문제다.
+
+## 합칠 것과 분리할 것
+
+MVP에서 합치는 편이 나은 것:
+
+- `entitlement`는 `organization` 근처에 둔다. 지금은 plan row와 limit 값 관리가 전부다.
+- `usage`는 `inspection` 근처에 둔다. 사용량 증가는 inspection 성공/예약과 강하게 묶인다.
+- `webhook`은 `inspection.webhook` 하위로 시작한다. 첫 이벤트가 inspection 결과뿐이기 때문이다.
+- `rateLimit`은 public API 보호 장치로 시작한다. 별도 도메인보다는 port/interface와 구현체로 둔다.
+
+MVP부터 분리하는 편이 나은 것:
+
+- `organization`은 분리한다. 모든 리소스의 소유권 기준이며 future contest/team 확장의 중심이다.
+- `credential`은 분리한다. API key는 보안 규칙과 인증 흐름이 별도로 커질 가능성이 높다.
+- `inspection`은 분리한다. 제품의 핵심 행위이며 worker 연동, 결과 metadata, quota/usage와 연결된다.
+- `dashboard`는 조회 조합 전용으로 분리한다. 여러 도메인을 읽지만 상태 변경은 하지 않는다는 경계를 명확히 한다.
+
+나중에 독립 최상위 도메인으로 승격할 후보:
+
+- `billing`: 결제, subscription, invoice, plan 변경이 실제로 들어올 때
+- `webhook`: inspection 외 이벤트가 생기고 delivery/retry 운영 화면이 커질 때
+- `usage`: 공모전, 웹 업로드, API 사용량을 공통 meter로 집계할 때
+- `contest`: 공모전 관리자, 응모작, 심사자, 리포트가 MVP 이후 핵심 기능이 될 때
+
 ## Future Contest 확장
 
 나중에 공모전 관리자 기능이 추가되면 organization 아래에 contest/project를 붙인다.
@@ -684,7 +777,7 @@ flowchart TD
     Inspection --> Evidence["Detection Evidence / Metadata"]
 ```
 
-MVP에서는 contest를 만들지 않는다. 다만 `inspections.source`를 `WEB`, `API`, `FUTURE_CONTEST`처럼 열어두면 나중에 contest submission과 연결하기 쉽다. 실제 구현 시에는 enum 이름을 더 일반적인 `WEB`, `API`, `CONTEST`로 둘 수 있다.
+MVP에서는 contest를 만들지 않는다. 다만 `inspections.source`를 `WEB`, `API`, `CONTEST`처럼 열어두면 나중에 contest submission과 연결하기 쉽다. 초기 구현에서 공모전 기능이 없더라도 enum 값 자체는 미리 둘 수 있고, 실제 사용은 후순위로 남긴다.
 
 ## 나중에 결정할 질문
 
