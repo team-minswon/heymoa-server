@@ -1,8 +1,10 @@
 package com.realillust.common.presentation.security
 
 import com.realillust.auth.application.AuthProperties
+import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.core.annotation.Order
 import org.springframework.core.convert.converter.Converter
 import org.springframework.http.HttpMethod
 import org.springframework.security.authentication.AbstractAuthenticationToken
@@ -31,6 +33,24 @@ class SecurityConfig(
 ) {
 
     @Bean
+    @Order(0)
+    fun actuatorSecurityFilterChain(http: HttpSecurity): SecurityFilterChain {
+        http {
+            securityMatcher(EndpointRequest.to("health", "prometheus"))
+            httpBasic { disable() }
+            formLogin { disable() }
+            logout { disable() }
+            requestCache { NullRequestCache() }
+            csrf { disable() }
+            authorizeHttpRequests {
+                authorize(anyRequest, permitAll)
+            }
+        }
+        return http.build()
+    }
+
+    @Bean
+    @Order(1)
     fun securityFilterChain(http: HttpSecurity): SecurityFilterChain {
         http {
             httpBasic { disable() }

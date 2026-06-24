@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> Current implementation note: this original implementation plan has been superseded for cross-compose networking and deployment layout. The live deployment files now live under `deploy/`, use the external Docker network `realillust`, service-name endpoints such as `postgres:5432`, `loki:3100`, `tempo:4317`, `api-server:8080`, and `postgres-exporter:9187`, and only publish nginx-facing host ports for the API server (`127.0.0.1:8080`) and Grafana (`127.0.0.1:3000`). `deploy.sh` has been removed; use `deploy/README.md` and explicit `docker compose` commands as the source of truth.
+
 **Goal:** Build a Docker Compose based deployment with Spring + local Alloy, PostgreSQL + postgres_exporter, and a Grafana observability stack.
 
 **Architecture:** The app compose runs the Spring container beside a local Alloy collector. Prometheus pulls metrics from Spring Actuator and postgres_exporter, while Alloy pushes Spring Docker logs to Loki and forwards OTLP traces to Tempo. Database and monitoring remain separate compose projects so they can move to separate EC2 instances later.
@@ -16,16 +18,16 @@
 - Modify `src/main/resources/application-prod.yml`: expose prod Actuator health and Prometheus endpoints.
 - Modify `src/main/resources/logback/logback-prod.xml`: keep console logging and remove file appenders.
 - Modify `.env.example`: document app, DB, monitoring, OTel, and resource environment variables.
-- Create `docker/app/Dockerfile`: package the built Spring jar with the OpenTelemetry Java Agent.
-- Replace `docker/app/compose.yml`: define `spring` and `alloy` services with resource limits and log rotation.
-- Create `docker/app/alloy/config.alloy`: collect Spring Docker logs and receive OTLP traces.
-- Modify `docker/db/postgres/compose.yml`: add resource limits and `postgres_exporter`.
-- Replace `docker/monitoring/prometheus/prometheus.yml`: scrape Spring and postgres_exporter.
-- Replace `docker/monitoring/loki/loki.yml`: configure single-node filesystem Loki with retention.
-- Replace `docker/monitoring/tempo/tempo.yml`: configure single-node Tempo with OTLP receivers.
-- Replace `docker/monitoring/grafana/provisioning/datasources/datasources.yml`: provision Prometheus, Loki, and Tempo.
-- Modify `docker/monitoring/compose.yml`: add resource limits, retention flags, env handling, and health-oriented startup.
-- Modify `deploy.sh`: replace jar/nohup deployment with Gradle build and app compose deployment.
+- Create `deploy/app/Dockerfile`: package the built Spring jar with the OpenTelemetry Java Agent.
+- Replace `deploy/app/compose.yml`: define `api-server` and `alloy` services with resource limits and log rotation.
+- Create `deploy/app/alloy/config.alloy`: collect Spring Docker logs and receive OTLP traces.
+- Modify `deploy/db/postgres/compose.yml`: add resource limits and `postgres_exporter`.
+- Replace `deploy/monitoring/prometheus/prometheus.yml`: scrape Spring and postgres_exporter.
+- Replace `deploy/monitoring/loki/loki.yml`: configure single-node filesystem Loki with retention.
+- Replace `deploy/monitoring/tempo/tempo.yml`: configure single-node Tempo with OTLP receivers.
+- Replace `deploy/monitoring/grafana/provisioning/datasources/datasources.yml`: provision Prometheus, Loki, and Tempo.
+- Modify `deploy/monitoring/compose.yml`: add resource limits, retention flags, env handling, and health-oriented startup.
+- Create `deploy/README.md`: document network creation and explicit DB, monitoring, and API server operations.
 
 ---
 
@@ -163,9 +165,11 @@ IMAGE_ANALYSIS_WORKER_BASE_URL=http://localhost:8000
 
 # Database
 TZ=Asia/Seoul
-POSTGRES_DB=realillust
-POSTGRES_USER=realillust
-POSTGRES_PASSWORD=realillust
+DB_HOST=postgres
+DB_PORT=5432
+DB_NAME=realillust
+DB_USERNAME=realillust
+DB_PASSWORD=realillust
 
 # Alloy outbound endpoints from app EC2 to monitoring EC2
 LOKI_URL=http://host.docker.internal:3100/loki/api/v1/push
@@ -202,11 +206,11 @@ rtk git commit -m "docs: expand deployment env example"
 ### Task 4: Add Spring Docker Image With OpenTelemetry Java Agent
 
 **Files:**
-- Create: `docker/app/Dockerfile`
+- Create: `deploy/app/Dockerfile`
 
 - [ ] **Step 1: Create Dockerfile**
 
-Create `docker/app/Dockerfile`:
+Create `deploy/app/Dockerfile`:
 
 ```dockerfile
 FROM eclipse-temurin:25-jdk AS agent-stage
@@ -244,7 +248,7 @@ Expected: command exits 0 and creates `build/libs/realillust-server-0.0.1-SNAPSH
 Run:
 
 ```bash
-rtk docker build -f docker/app/Dockerfile -t realillust-server:local .
+rtk docker build -f deploy/app/Dockerfile -t realillust-server:local .
 ```
 
 Expected: command exits 0 and creates local image `realillust-server:local`.
@@ -252,7 +256,7 @@ Expected: command exits 0 and creates local image `realillust-server:local`.
 - [ ] **Step 4: Commit**
 
 ```bash
-rtk git add docker/app/Dockerfile
+rtk git add deploy/app/Dockerfile
 rtk git commit -m "feat: add spring docker image"
 ```
 
@@ -261,22 +265,22 @@ rtk git commit -m "feat: add spring docker image"
 ### Task 5: Create App Compose With Spring And Local Alloy
 
 **Files:**
-- Replace: `docker/app/compose.yml`
-- Create: `docker/app/alloy/config.alloy`
+- Replace: `deploy/app/compose.yml`
+- Create: `deploy/app/alloy/config.alloy`
 
 - [ ] **Step 1: Create Alloy config directory**
 
 Run:
 
 ```bash
-mkdir -p docker/app/alloy
+mkdir -p deploy/app/alloy
 ```
 
 Expected: directory exists.
 
 - [ ] **Step 2: Create Alloy config**
 
-Create `docker/app/alloy/config.alloy`:
+Create `deploy/app/alloy/config.alloy`:
 
 ```alloy
 discovery.docker "containers" {
@@ -288,7 +292,7 @@ discovery.relabel "spring_logs" {
 
   rule {
     source_labels = ["__meta_docker_container_name"]
-    regex         = "/realillust-spring"
+    regex         = "/realillust-api-server"
     action        = "keep"
   }
 
@@ -353,15 +357,15 @@ otelcol.exporter.otlp "tempo" {
 
 - [ ] **Step 3: Replace app compose**
 
-Replace `docker/app/compose.yml` with:
+Replace `deploy/app/compose.yml` with:
 
 ```yaml
 services:
   spring:
-    container_name: realillust-spring
+    container_name: realillust-api-server
     build:
       context: ../..
-      dockerfile: docker/app/Dockerfile
+      dockerfile: deploy/app/Dockerfile
       args:
         OTEL_JAVA_AGENT_VERSION: 2.29.0
     image: realillust-server:local
@@ -376,9 +380,11 @@ services:
       OTEL_METRICS_EXPORTER: none
       OTEL_LOGS_EXPORTER: none
       JAVA_OPTS: -Xms512m -Xmx1536m
-      SPRING_DATASOURCE_URL: jdbc:postgresql://host.docker.internal:5432/${POSTGRES_DB}
-      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_HOST: ${DB_HOST}
+      DB_PORT: ${DB_PORT}
+      DB_NAME: ${DB_NAME}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
     ports:
       - "127.0.0.1:8080:8080"
     extra_hosts:
@@ -424,15 +430,15 @@ services:
 Run:
 
 ```bash
-rtk docker compose --env-file .env.example -f docker/app/compose.yml config
+rtk docker compose --env-file .env.example -f deploy/app/compose.yml config
 ```
 
-Expected: command exits 0 and output contains services `spring` and `alloy`.
+Expected: command exits 0 and output contains services `api-server` and `alloy`.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-rtk git add docker/app/compose.yml docker/app/alloy/config.alloy
+rtk git add deploy/app/compose.yml deploy/app/alloy/config.alloy
 rtk git commit -m "feat: add app compose with alloy"
 ```
 
@@ -441,11 +447,11 @@ rtk git commit -m "feat: add app compose with alloy"
 ### Task 6: Add PostgreSQL Exporter And DB Resource Limits
 
 **Files:**
-- Modify: `docker/db/postgres/compose.yml`
+- Modify: `deploy/db/postgres/compose.yml`
 
 - [ ] **Step 1: Replace DB compose**
 
-Replace `docker/db/postgres/compose.yml` with:
+Replace `deploy/db/postgres/compose.yml` with:
 
 ```yaml
 services:
@@ -475,7 +481,7 @@ services:
     image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
     restart: unless-stopped
     environment:
-      DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable"
+      DATA_SOURCE_NAME: "postgresql://${DB_USERNAME}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT}/${DB_NAME}?sslmode=disable"
     ports:
       - "127.0.0.1:9187:9187"
     depends_on:
@@ -498,7 +504,7 @@ volumes:
 Run:
 
 ```bash
-rtk docker compose --env-file .env.example -f docker/db/postgres/compose.yml config
+rtk docker compose --env-file .env.example -f deploy/db/postgres/compose.yml config
 ```
 
 Expected: command exits 0 and output contains services `postgres` and `postgres_exporter`.
@@ -506,7 +512,7 @@ Expected: command exits 0 and output contains services `postgres` and `postgres_
 - [ ] **Step 3: Commit**
 
 ```bash
-rtk git add docker/db/postgres/compose.yml
+rtk git add deploy/db/postgres/compose.yml
 rtk git commit -m "feat: add postgres exporter compose service"
 ```
 
@@ -515,15 +521,15 @@ rtk git commit -m "feat: add postgres exporter compose service"
 ### Task 7: Configure Monitoring Stack
 
 **Files:**
-- Modify: `docker/monitoring/compose.yml`
-- Replace: `docker/monitoring/prometheus/prometheus.yml`
-- Replace: `docker/monitoring/loki/loki.yml`
-- Replace: `docker/monitoring/tempo/tempo.yml`
-- Replace: `docker/monitoring/grafana/provisioning/datasources/datasources.yml`
+- Modify: `deploy/monitoring/compose.yml`
+- Replace: `deploy/monitoring/prometheus/prometheus.yml`
+- Replace: `deploy/monitoring/loki/loki.yml`
+- Replace: `deploy/monitoring/tempo/tempo.yml`
+- Replace: `deploy/monitoring/grafana/provisioning/datasources/datasources.yml`
 
 - [ ] **Step 1: Replace Prometheus config**
 
-Replace `docker/monitoring/prometheus/prometheus.yml` with:
+Replace `deploy/monitoring/prometheus/prometheus.yml` with:
 
 ```yaml
 global:
@@ -536,7 +542,7 @@ scrape_configs:
       - targets:
           - localhost:9090
 
-  - job_name: realillust-spring
+  - job_name: realillust-api-server
     metrics_path: /actuator/prometheus
     static_configs:
       - targets:
@@ -550,7 +556,7 @@ scrape_configs:
 
 - [ ] **Step 2: Replace Loki config**
 
-Replace `docker/monitoring/loki/loki.yml` with:
+Replace `deploy/monitoring/loki/loki.yml` with:
 
 ```yaml
 auth_enabled: false
@@ -599,7 +605,7 @@ ruler:
 
 - [ ] **Step 3: Replace Tempo config**
 
-Replace `docker/monitoring/tempo/tempo.yml` with:
+Replace `deploy/monitoring/tempo/tempo.yml` with:
 
 ```yaml
 server:
@@ -633,7 +639,7 @@ storage:
 
 - [ ] **Step 4: Replace Grafana datasource provisioning**
 
-Replace `docker/monitoring/grafana/provisioning/datasources/datasources.yml` with:
+Replace `deploy/monitoring/grafana/provisioning/datasources/datasources.yml` with:
 
 ```yaml
 apiVersion: 1
@@ -674,7 +680,7 @@ datasources:
 
 - [ ] **Step 5: Replace monitoring compose**
 
-Replace `docker/monitoring/compose.yml` with:
+Replace `deploy/monitoring/compose.yml` with:
 
 ```yaml
 services:
@@ -788,7 +794,7 @@ volumes:
 Run:
 
 ```bash
-rtk docker compose --env-file .env.example -f docker/monitoring/compose.yml config
+rtk docker compose --env-file .env.example -f deploy/monitoring/compose.yml config
 ```
 
 Expected: command exits 0 and output contains services `prometheus`, `loki`, `tempo`, and `grafana`.
@@ -796,77 +802,31 @@ Expected: command exits 0 and output contains services `prometheus`, `loki`, `te
 - [ ] **Step 7: Commit**
 
 ```bash
-rtk git add docker/monitoring/compose.yml docker/monitoring/prometheus/prometheus.yml docker/monitoring/loki/loki.yml docker/monitoring/tempo/tempo.yml docker/monitoring/grafana/provisioning/datasources/datasources.yml
+rtk git add deploy/monitoring/compose.yml deploy/monitoring/prometheus/prometheus.yml deploy/monitoring/loki/loki.yml deploy/monitoring/tempo/tempo.yml deploy/monitoring/grafana/provisioning/datasources/datasources.yml
 rtk git commit -m "feat: configure monitoring stack"
 ```
 
 ---
 
-### Task 8: Update Deployment Script For Docker Compose
+### Task 8: Document Explicit Docker Compose Operations
 
 **Files:**
-- Modify: `deploy.sh`
+- Create: `deploy/README.md`
 
-- [ ] **Step 1: Replace deployment script**
+- [ ] **Step 1: Document deployment operations**
 
-Replace `deploy.sh` with:
+Create `deploy/README.md` with the production Docker deployment commands:
 
-```bash
-#!/usr/bin/env bash
-set -euo pipefail
+- Create `.env.prod` from `.env.example`.
+- Create the shared external Docker network with `docker network create realillust`.
+- Start DB and monitoring with their compose files.
+- Deploy the API server explicitly with `git pull --ff-only`, `./gradlew bootJar`, `docker compose build api-server`, and `docker compose up -d api-server`.
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ENV_FILE="${ENV_FILE:-${ROOT_DIR}/.env.prod}"
-COMPOSE_FILE="${ROOT_DIR}/docker/app/compose.yml"
-
-if [ ! -f "$ENV_FILE" ]; then
-  echo "Env file not found: $ENV_FILE"
-  exit 1
-fi
-
-cd "$ROOT_DIR"
-
-echo "Pulling latest repository changes"
-git pull --ff-only
-
-echo "Building Spring Boot jar"
-./gradlew bootJar
-
-echo "Building Spring Docker image"
-docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" build spring
-
-echo "Starting Spring service only; DB and monitoring compose files are not touched"
-docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d spring
-
-echo "App deployment complete"
-docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps
-```
-
-- [ ] **Step 2: Ensure script is executable**
-
-Run:
+- [ ] **Step 2: Commit**
 
 ```bash
-chmod +x deploy.sh
-```
-
-Expected: `deploy.sh` is executable.
-
-- [ ] **Step 3: Validate shell syntax**
-
-Run:
-
-```bash
-rtk bash -n deploy.sh
-```
-
-Expected: command exits 0.
-
-- [ ] **Step 4: Commit**
-
-```bash
-rtk git add deploy.sh
-rtk git commit -m "chore: deploy app with docker compose"
+rtk git add deploy/README.md
+rtk git commit -m "docs: document docker deployment operations"
 ```
 
 ---
@@ -901,9 +861,9 @@ Expected: command exits 0 and `build/libs/realillust-server-0.0.1-SNAPSHOT.jar` 
 Run:
 
 ```bash
-rtk docker compose --env-file .env.example -f docker/db/postgres/compose.yml config
-rtk docker compose --env-file .env.example -f docker/monitoring/compose.yml config
-rtk docker compose --env-file .env.example -f docker/app/compose.yml config
+rtk docker compose --env-file .env.example -f deploy/db/postgres/compose.yml config
+rtk docker compose --env-file .env.example -f deploy/monitoring/compose.yml config
+rtk docker compose --env-file .env.example -f deploy/app/compose.yml config
 ```
 
 Expected: all commands exit 0.
@@ -913,7 +873,7 @@ Expected: all commands exit 0.
 Run:
 
 ```bash
-rtk docker compose --env-file .env.example -f docker/app/compose.yml build spring
+rtk docker compose --env-file .env.example -f deploy/app/compose.yml build api-server
 ```
 
 Expected: command exits 0.
@@ -950,8 +910,8 @@ Expected: `.env.prod` exists and remains ignored by git.
 Run:
 
 ```bash
-rtk docker compose --env-file .env.prod -f docker/db/postgres/compose.yml up -d
-rtk docker compose --env-file .env.prod -f docker/monitoring/compose.yml up -d
+rtk docker compose --env-file .env.prod -f deploy/db/postgres/compose.yml up -d
+rtk docker compose --env-file .env.prod -f deploy/monitoring/compose.yml up -d
 ```
 
 Expected: database and monitoring containers are running.
@@ -962,10 +922,10 @@ Run:
 
 ```bash
 rtk ./gradlew bootJar
-rtk docker compose --env-file .env.prod -f docker/app/compose.yml up -d --build
+rtk docker compose --env-file .env.prod -f deploy/app/compose.yml up -d --build
 ```
 
-Expected: `realillust-spring` and `realillust-alloy` are running.
+Expected: `realillust-api-server` and `realillust-alloy` are running.
 
 - [ ] **Step 4: Verify Spring health and metrics**
 
@@ -982,7 +942,7 @@ Expected: health endpoint returns JSON with status information; Prometheus endpo
 
 Open `http://127.0.0.1:9090/targets`.
 
-Expected: `realillust-spring` and `realillust-postgres` targets are up.
+Expected: `realillust-api-server` and `realillust-postgres` targets are up.
 
 - [ ] **Step 6: Verify Grafana datasources manually**
 
@@ -995,9 +955,9 @@ Expected: Prometheus, Loki, and Tempo datasources are present.
 Run:
 
 ```bash
-rtk docker compose --env-file .env.prod -f docker/app/compose.yml down
-rtk docker compose --env-file .env.prod -f docker/monitoring/compose.yml down
-rtk docker compose --env-file .env.prod -f docker/db/postgres/compose.yml down
+rtk docker compose --env-file .env.prod -f deploy/app/compose.yml down
+rtk docker compose --env-file .env.prod -f deploy/monitoring/compose.yml down
+rtk docker compose --env-file .env.prod -f deploy/db/postgres/compose.yml down
 ```
 
 Expected: containers stop; named volumes remain.

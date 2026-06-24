@@ -527,7 +527,7 @@ Run:
 rtk git status --short
 ```
 
-Expected: only intentional source changes are present. Existing unrelated changes such as `docker/postgres/compose.yml` may still appear and must not be included in logging commits.
+Expected: only intentional source changes are present. Existing unrelated changes such as `deploy/db/postgres/compose.yml` may still appear and must not be included in logging commits.
 
 ## Self-Review
 

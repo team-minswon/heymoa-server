@@ -6,9 +6,9 @@ Realillust server is an early-stage Spring Boot service. Deployment will start w
 
 The deployment is intentionally split into three Compose domains so each domain can move to a separate EC2 instance later:
 
-- `docker/app`: Spring application and local Alloy collector.
-- `docker/db/postgres`: PostgreSQL and PostgreSQL exporter.
-- `docker/monitoring`: Prometheus, Loki, Tempo, and Grafana.
+- `deploy/app`: Spring application and local Alloy collector.
+- `deploy/db/postgres`: PostgreSQL and PostgreSQL exporter.
+- `deploy/monitoring`: Prometheus, Loki, Tempo, and Grafana.
 
 The existing repository already has the compose directories and a skeleton monitoring stack. Several monitoring configuration files are empty and need concrete configuration.
 
@@ -38,32 +38,32 @@ The existing repository already has the compose directories and a skeleton monit
 
 ```mermaid
 flowchart TB
-  subgraph AppEC2["App EC2 / docker/app/compose.yml"]
-    Spring["spring container<br/>app.jar + otel javaagent"]
+  subgraph AppEC2["App EC2 / deploy/app/compose.yml"]
+    ApiServer["api-server container<br/>app.jar + otel javaagent"]
     Alloy["alloy container<br/>local collector"]
     DockerLogs["Docker stdout/stderr logs"]
 
-    Spring -->|"console log"| DockerLogs
+    ApiServer -->|"console log"| DockerLogs
     DockerLogs -->|"read local docker logs"| Alloy
-    Spring -->|"OTLP traces"| Alloy
+    ApiServer -->|"OTLP traces"| Alloy
   end
 
-  subgraph DbEC2["DB EC2 / docker/db/postgres/compose.yml"]
+  subgraph DbEC2["DB EC2 / deploy/db/postgres/compose.yml"]
     Postgres["postgres"]
-    PostgresExporter["postgres_exporter"]
+    PostgresExporter["postgres-exporter"]
 
     PostgresExporter -->|"SQL metrics queries"| Postgres
   end
 
-  subgraph MonitoringEC2["Monitoring EC2 / docker/monitoring/compose.yml"]
+  subgraph MonitoringEC2["Monitoring EC2 / deploy/monitoring/compose.yml"]
     Prometheus["prometheus"]
     Loki["loki"]
     Tempo["tempo"]
     Grafana["grafana"]
   end
 
-  Spring -->|"JDBC"| Postgres
-  Prometheus -->|"pull metrics<br/>/actuator/prometheus"| Spring
+  ApiServer -->|"JDBC"| Postgres
+  Prometheus -->|"pull metrics<br/>/actuator/prometheus"| ApiServer
   Prometheus -->|"pull metrics<br/>:9187/metrics"| PostgresExporter
   Alloy -->|"push logs"| Loki
   Alloy -->|"export traces"| Tempo
@@ -76,9 +76,9 @@ flowchart TB
 
 ### App Compose
 
-`docker/app/compose.yml` will contain:
+`deploy/app/compose.yml` will contain:
 
-- `spring`: the Spring Boot server image.
+- `api-server`: the Spring Boot server image.
 - `alloy`: a local Grafana Alloy collector.
 
 The Spring container will:
@@ -100,20 +100,20 @@ The Alloy container will:
 
 ### Database Compose
 
-`docker/db/postgres/compose.yml` remains the database deployment unit. It will contain:
+`deploy/db/postgres/compose.yml` remains the database deployment unit. It will contain:
 
 - `postgres`: the PostgreSQL database.
-- `postgres_exporter`: a Prometheus exporter for PostgreSQL metrics.
+- `postgres-exporter`: a Prometheus exporter for PostgreSQL metrics.
 
-The app compose derives Spring datasource variables from `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD`.
+Production database configuration uses one shared `DB_*` environment model. `application-prod.yml` explicitly declares the datasource with `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, and `DB_PASSWORD`. The PostgreSQL compose maps those same values to the official `POSTGRES_*` variables required by the image.
 
-The exporter connects to PostgreSQL with a read-only monitoring connection string and exposes metrics on port `9187`. Prometheus scrapes the exporter instead of querying PostgreSQL directly.
+The exporter connects to PostgreSQL with a monitoring connection string and exposes metrics on port `9187` inside the shared Docker network. Prometheus scrapes the exporter instead of querying PostgreSQL directly.
 
-When PostgreSQL moves to a separate EC2, update the application database environment values and the Prometheus scrape target for `postgres_exporter`.
+When PostgreSQL moves to a separate EC2, update the application database endpoint and the Prometheus scrape target for `postgres-exporter`.
 
 ### Monitoring Compose
 
-`docker/monitoring/compose.yml` will contain:
+`deploy/monitoring/compose.yml` will contain:
 
 - `prometheus`
 - `loki`
@@ -124,21 +124,24 @@ Alloy is intentionally not placed in the monitoring compose for the primary desi
 
 ### Network Model
 
-Because app, database, and monitoring are separate compose projects, services must not assume that Docker service names from another compose file are automatically resolvable.
+Because app, database, and monitoring are separate compose projects, services must not assume that Docker service names from another compose file are automatically resolvable unless the projects are attached to the same external Docker network.
 
-Initial single-host deployment should use one of these explicit connection models:
+Initial single-host deployment uses one external Docker network:
 
-- Publish the required ports on `127.0.0.1` or the host private interface and configure cross-compose endpoints through environment variables.
-- Or attach compose projects to a shared external Docker network when container-name DNS between projects is desired.
+- Network name: `realillust`.
+- Each compose file declares `realillust` as an external network.
+- Create `realillust` with `docker network create realillust` before running compose files directly.
+- Internal services communicate by Docker service name across compose projects.
+- Only nginx-facing services publish host ports: the API server on `127.0.0.1:8080` and Grafana on `127.0.0.1:3000`.
 
-The preferred early-stage implementation is host/private-interface endpoints through environment variables. This keeps the same configuration shape when app, database, and monitoring move to separate EC2 instances.
+This is the preferred early-stage implementation because it avoids publishing PostgreSQL, Prometheus, Loki, Tempo, Alloy, and PostgreSQL exporter ports on the host. When app, database, and monitoring move to separate EC2 instances, remove the shared Docker network and update the relevant endpoints to private DNS names or private IP addresses.
 
 Required cross-domain endpoints:
 
-- Spring to PostgreSQL: `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD` are composed from the PostgreSQL env values.
-- Spring to Alloy: local app compose service name, because Spring and Alloy are in the same compose project.
-- Alloy to Loki and Tempo: `LOKI_URL` and `TEMPO_OTLP_ENDPOINT`.
-- Prometheus to Spring and PostgreSQL exporter: static scrape targets configured through Prometheus configuration or templated environment values.
+- Spring to PostgreSQL: `jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}` with credentials from `DB_USERNAME` and `DB_PASSWORD`.
+- Spring to Alloy: `http://alloy:4317`.
+- Alloy to Loki and Tempo: `LOKI_URL=http://loki:3100/loki/api/v1/push` and `TEMPO_OTLP_ENDPOINT=tempo:4317`.
+- Prometheus to Spring and PostgreSQL exporter: `SPRING_METRICS_TARGET=api-server:8080` and `POSTGRES_EXPORTER_TARGET=postgres-exporter:9187`.
 
 ## Metrics Design
 
@@ -150,9 +153,9 @@ Spring will expose metrics through:
 - `micrometer-registry-prometheus`
 - `/actuator/prometheus`
 
-Prometheus will scrape Spring through a static target. In a single-host deployment the target can point at the app container or host address. After EC2 separation, the target should point at the Spring EC2 private DNS name or private IP.
+Prometheus will scrape Spring through a static target. In the initial single-host deployment the target points at `api-server:8080` on the shared Docker network. After EC2 separation, the target should point at the Spring EC2 private DNS name or private IP.
 
-Prometheus will also scrape PostgreSQL metrics through `postgres_exporter`. The exporter belongs in the DB compose because it observes the local PostgreSQL service and should move with the DB EC2 later.
+Prometheus will also scrape PostgreSQL metrics through `postgres-exporter`. The exporter belongs in the DB compose because it observes the local PostgreSQL service and should move with the DB EC2 later.
 
 Pushgateway is not used for the Spring API server. Pushgateway is intended for short-lived jobs that may exit before Prometheus can scrape them. A long-running Spring API server is a natural Prometheus scrape target.
 
@@ -189,7 +192,7 @@ This keeps the Spring app independent from Loki and avoids app-level coupling to
 
 ## Grafana Design
 
-Grafana will provision datasources from `docker/monitoring/grafana/provisioning/datasources/datasources.yml`:
+Grafana will provision datasources from `deploy/monitoring/grafana/provisioning/datasources/datasources.yml`:
 
 - Prometheus
 - Loki
@@ -211,10 +214,10 @@ Initial container resource targets:
 
 | Service | Memory limit | CPU limit | Notes |
 | --- | ---: | ---: | --- |
-| `spring` | 2 GB | 1.00 | Configure JVM max heap below the container limit, initially `-Xmx1536m`. |
+| `api-server` | 2 GB | 1.00 | Configure JVM max heap below the container limit, initially `-Xmx1536m`. |
 | `alloy` | 512 MB | 0.25 | Local log and trace collection only. |
 | `postgres` | 3 GB | 1.00 | Leave room for OS page cache; tune PostgreSQL memory separately. |
-| `postgres_exporter` | 128 MB | 0.10 | Lightweight scrape endpoint. |
+| `postgres-exporter` | 128 MB | 0.10 | Lightweight scrape endpoint. |
 | `prometheus` | 2 GB | 0.50 | Keep retention bounded. |
 | `loki` | 1.5 GB | 0.50 | Keep log retention and volume limits bounded. |
 | `tempo` | 1 GB | 0.35 | Local block storage only for early-stage tracing. |
@@ -238,20 +241,22 @@ Initial storage policy:
 The initial Ubuntu deployment flow is:
 
 ```text
-git pull
+docker network inspect realillust >/dev/null 2>&1 || docker network create realillust
+git pull --ff-only
 ./gradlew bootJar
-docker compose -f docker/app/compose.yml build
-docker compose --env-file .env.prod -f docker/app/compose.yml up -d spring
+docker compose --env-file .env.prod -f deploy/app/compose.yml build api-server
+docker compose --env-file .env.prod -f deploy/app/compose.yml up -d api-server
+docker compose --env-file .env.prod -f deploy/app/compose.yml ps
 ```
 
 Database and monitoring are controlled separately:
 
 ```text
-docker compose --env-file .env.prod -f docker/db/postgres/compose.yml up -d
-docker compose --env-file .env.prod -f docker/monitoring/compose.yml up -d
+docker compose --env-file .env.prod -f deploy/db/postgres/compose.yml up -d
+docker compose --env-file .env.prod -f deploy/monitoring/compose.yml up -d
 ```
 
-The current `deploy.sh` should be replaced or adapted to run the app compose workflow instead of jar/nohup.
+
 
 ## Configuration
 
@@ -293,9 +298,9 @@ Implementation should be verified with:
 
 - `./gradlew test`
 - `./gradlew bootJar`
-- `docker compose -f docker/monitoring/compose.yml config`
-- `docker compose -f docker/db/postgres/compose.yml config`
-- `docker compose -f docker/app/compose.yml config`
+- `docker compose -f deploy/monitoring/compose.yml config`
+- `docker compose -f deploy/db/postgres/compose.yml config`
+- `docker compose -f deploy/app/compose.yml config`
 
 If Docker is available locally, also verify:
 
@@ -312,5 +317,5 @@ If Docker is available locally, also verify:
 ## Implementation Decisions
 
 - The monitoring endpoint hostnames that cross compose or future EC2 boundaries are environment-specific and remain in `.env.prod`.
-- The OTel Java Agent version is pinned directly in `docker/app/compose.yml`.
+- The OTel Java Agent version is pinned directly in `deploy/app/compose.yml`.
 - The Java runtime image must match the repository's Java toolchain. The project currently uses Java 25, so the Docker image must use a Java 25 compatible runtime.

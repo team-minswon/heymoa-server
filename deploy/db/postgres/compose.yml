@@ -3,13 +3,11 @@ services:
     container_name: realillust-postgres
     image: postgres:18.4
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:5432:5432"
     environment:
       TZ: ${TZ}
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
     volumes:
       - postgres_data:/var/lib/postgresql
     healthcheck:
@@ -17,6 +15,8 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    networks:
+      - realillust
     mem_limit: 3g
     cpus: 1.0
     logging:
@@ -25,17 +25,17 @@ services:
         max-size: "20m"
         max-file: "5"
 
-  postgres_exporter:
+  postgres-exporter:
     container_name: realillust-postgres-exporter
     image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
     restart: unless-stopped
     environment:
-      DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable"
-    ports:
-      - "127.0.0.1:9187:9187"
+      DATA_SOURCE_NAME: "postgresql://${DB_USERNAME}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT}/${DB_NAME}?sslmode=disable"
     depends_on:
       postgres:
         condition: service_healthy
+    networks:
+      - realillust
     mem_limit: 128m
     cpus: 0.1
     logging:
@@ -46,3 +46,8 @@ services:
 
 volumes:
   postgres_data:
+
+networks:
+  realillust:
+    name: realillust
+    external: true
