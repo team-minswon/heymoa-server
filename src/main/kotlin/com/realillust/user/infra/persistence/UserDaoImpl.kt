@@ -5,6 +5,4 @@ import com.realillust.user.application.UserDao
 import org.springframework.stereotype.Repository
 
 @Repository
-class UserDaoImpl(
-    private val queryFactory: JPAQueryFactory,
-) : UserDao
+class UserDaoImpl(private val queryFactory: JPAQueryFactory) : UserDao

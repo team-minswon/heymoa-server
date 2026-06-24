@@ -12,10 +12,8 @@ import org.springframework.stereotype.Component
 import java.time.Instant
 
 @Component
-class JwtTokenProvider(
-    private val jwtEncoder: JwtEncoder,
-    private val authProperties: AuthProperties,
-) : TokenProvider {
+class JwtTokenProvider(private val jwtEncoder: JwtEncoder, private val authProperties: AuthProperties) :
+    TokenProvider {
 
     private val tokenTtl = authProperties.accessToken.ttl
 

@@ -10,17 +10,13 @@ data class AuthTokenResponse(
     val user: AuthUserResponse? = null,
 )
 
-fun LoginResult.toResponse(): AuthTokenResponse {
-    return AuthTokenResponse(
-        accessToken = accessToken,
-        expiresIn = accessTokenExpiresInSeconds,
-        user = user.toResponse(),
-    )
-}
+fun LoginResult.toResponse(): AuthTokenResponse = AuthTokenResponse(
+    accessToken = accessToken,
+    expiresIn = accessTokenExpiresInSeconds,
+    user = user.toResponse(),
+)
 
-fun RefreshResult.toResponse(): AuthTokenResponse {
-    return AuthTokenResponse(
-        accessToken = accessToken,
-        expiresIn = accessTokenExpiresInSeconds,
-    )
-}
+fun RefreshResult.toResponse(): AuthTokenResponse = AuthTokenResponse(
+    accessToken = accessToken,
+    expiresIn = accessTokenExpiresInSeconds,
+)

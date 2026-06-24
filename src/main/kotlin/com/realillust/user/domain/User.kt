@@ -27,12 +27,7 @@ class User(
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     val id: Long = 0L
 
-    fun updateProfile(
-        name: String,
-        email: String,
-        emailVerified: Boolean,
-        image: String?,
-    ) {
+    fun updateProfile(name: String, email: String, emailVerified: Boolean, image: String?) {
         this.name = name
         this.email = email
         this.emailVerified = emailVerified

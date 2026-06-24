@@ -5,9 +5,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component
 
 @Component
-class PostgresDataCleaner(
-    private val jdbcTemplate: JdbcTemplate,
-) {
+class PostgresDataCleaner(private val jdbcTemplate: JdbcTemplate) {
     fun clear() {
         val tableNames = getTableNames()
             .filterNot { tableName ->
@@ -19,27 +17,25 @@ class PostgresDataCleaner(
             return
         }
 
-        jdbcTemplate.execute(ConnectionCallback<Unit> { connection ->
-            connection.createStatement().use { statement ->
-                val tables = tableNames.joinToString(", ") { tableName -> quote(tableName) }
-                statement.execute("TRUNCATE TABLE $tables RESTART IDENTITY CASCADE")
-            }
-        })
+        jdbcTemplate.execute(
+            ConnectionCallback<Unit> { connection ->
+                connection.createStatement().use { statement ->
+                    val tables = tableNames.joinToString(", ") { tableName -> quote(tableName) }
+                    statement.execute("TRUNCATE TABLE $tables RESTART IDENTITY CASCADE")
+                }
+            },
+        )
     }
 
-    private fun getTableNames(): List<String> {
-        return jdbcTemplate.queryForList(
-            """
+    private fun getTableNames(): List<String> = jdbcTemplate.queryForList(
+        """
             SELECT table_name
             FROM information_schema.tables
             WHERE table_schema = current_schema()
               AND table_type = 'BASE TABLE'
-            """.trimIndent(),
-            String::class.java,
-        ).filterNotNull()
-    }
+        """.trimIndent(),
+        String::class.java,
+    ).filterNotNull()
 
-    private fun quote(identifier: String): String {
-        return "\"" + identifier.replace("\"", "\"\"") + "\""
-    }
+    private fun quote(identifier: String): String = "\"" + identifier.replace("\"", "\"\"") + "\""
 }

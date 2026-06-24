@@ -12,14 +12,10 @@ import org.springframework.web.bind.annotation.RestController
 
 @RestController
 @RequestMapping("/api/v1/users")
-class UserV1Controller(
-    private val userService: UserService
-) {
+class UserV1Controller(private val userService: UserService) {
 
     @GetMapping("/me")
-    fun me(
-        @AuthenticationPrincipal principal: UserPrincipal,
-    ): ResponseEntity<AppResponse<UserMeResult>> {
+    fun me(@AuthenticationPrincipal principal: UserPrincipal): ResponseEntity<AppResponse<UserMeResult>> {
         val result = userService.getMe(principal.userId)
 
         return ResponseEntity.ok(AppResponse.success(result))

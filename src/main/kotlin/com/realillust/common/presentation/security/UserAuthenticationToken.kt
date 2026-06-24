@@ -12,27 +12,19 @@ class UserAuthenticationToken private constructor(
         isAuthenticated = true
     }
 
-    override fun getPrincipal(): UserPrincipal {
-        return userPrincipal
-    }
+    override fun getPrincipal(): UserPrincipal = userPrincipal
 
-    override fun getCredentials(): Any? {
-        return null
-    }
+    override fun getCredentials(): Any? = null
 
-    override fun getName(): String {
-        return userPrincipal.userId.toString()
-    }
+    override fun getName(): String = userPrincipal.userId.toString()
 
     companion object {
         fun authenticated(
             userId: Long,
             authorities: Collection<GrantedAuthority> = emptyList(),
-        ): UserAuthenticationToken {
-            return UserAuthenticationToken(
-                userPrincipal = UserPrincipal(userId),
-                userAuthorities = authorities,
-            )
-        }
+        ): UserAuthenticationToken = UserAuthenticationToken(
+            userPrincipal = UserPrincipal(userId),
+            userAuthorities = authorities,
+        )
     }
 }

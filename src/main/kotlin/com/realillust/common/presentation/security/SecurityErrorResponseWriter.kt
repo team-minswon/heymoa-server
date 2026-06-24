@@ -8,14 +8,9 @@ import org.springframework.stereotype.Component
 import tools.jackson.databind.ObjectMapper
 
 @Component
-class SecurityErrorResponseWriter(
-    private val objectMapper: ObjectMapper,
-) {
+class SecurityErrorResponseWriter(private val objectMapper: ObjectMapper) {
 
-    fun write(
-        response: HttpServletResponse,
-        errorType: AppErrorType,
-    ) {
+    fun write(response: HttpServletResponse, errorType: AppErrorType) {
         response.status = errorType.status.value()
         response.contentType = MediaType.APPLICATION_JSON_VALUE
         response.characterEncoding = Charsets.UTF_8.name()

@@ -10,17 +10,9 @@ data class AuthProperties(
     val google: GoogleProperties,
     val cors: CorsProperties,
 ) {
-    data class AccessTokenProperties(
-        val secret: String,
-        val ttl: Duration,
-        val cookie: CookieProperties,
-    )
+    data class AccessTokenProperties(val secret: String, val ttl: Duration, val cookie: CookieProperties)
 
-    data class RefreshTokenProperties(
-        val ttl: Duration,
-        val hashSecret: String,
-        val cookie: CookieProperties,
-    )
+    data class RefreshTokenProperties(val ttl: Duration, val hashSecret: String, val cookie: CookieProperties)
 
     data class CookieProperties(
         val name: String,
@@ -31,10 +23,7 @@ data class AuthProperties(
         val httpOnly: Boolean,
     )
 
-    data class GoogleProperties(
-        val successRedirectUri: String,
-        val failureRedirectUri: String,
-    )
+    data class GoogleProperties(val successRedirectUri: String, val failureRedirectUri: String)
 
     data class CorsProperties(
         val allowedOrigins: List<String>,

@@ -1,5 +1,3 @@
 package com.realillust.auth.presentation.dto
 
-data class GoogleLoginRequest(
-    val idToken: String,
-)
+data class GoogleLoginRequest(val idToken: String)

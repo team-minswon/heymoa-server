@@ -8,9 +8,8 @@ import org.springframework.security.web.access.AccessDeniedHandler
 import org.springframework.stereotype.Component
 
 @Component
-class RestAccessDeniedHandler(
-    private val securityErrorResponseWriter: SecurityErrorResponseWriter,
-) : AccessDeniedHandler {
+class RestAccessDeniedHandler(private val securityErrorResponseWriter: SecurityErrorResponseWriter) :
+    AccessDeniedHandler {
 
     override fun handle(
         request: HttpServletRequest,

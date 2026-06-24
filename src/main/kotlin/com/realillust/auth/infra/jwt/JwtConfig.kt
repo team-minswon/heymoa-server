@@ -13,9 +13,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder
 import javax.crypto.spec.SecretKeySpec
 
 @Configuration
-class JwtConfig(
-    private val authProperties: AuthProperties,
-) {
+class JwtConfig(private val authProperties: AuthProperties) {
 
     @Bean
     fun jwtDecoder(): JwtDecoder {

@@ -14,7 +14,5 @@ class QuerydslConfig(
 ) {
 
     @Bean
-    fun queryFactory(): JPAQueryFactory {
-        return JPAQueryFactory(JPQLTemplates.DEFAULT, em)
-    }
+    fun queryFactory(): JPAQueryFactory = JPAQueryFactory(JPQLTemplates.DEFAULT, em)
 }

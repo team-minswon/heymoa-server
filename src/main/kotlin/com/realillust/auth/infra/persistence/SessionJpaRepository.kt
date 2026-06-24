@@ -18,7 +18,5 @@ interface SessionJpaRepository : JpaRepository<Session, Long> {
         where s.token = :token
         """,
     )
-    fun findByTokenForUpdate(
-        @Param("token") token: String,
-    ): Session?
+    fun findByTokenForUpdate(@Param("token") token: String): Session?
 }

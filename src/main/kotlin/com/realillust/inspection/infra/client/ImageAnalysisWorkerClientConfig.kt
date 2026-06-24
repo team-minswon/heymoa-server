@@ -14,9 +14,7 @@ import org.springframework.web.service.invoker.HttpServiceProxyFactory
 import org.springframework.web.service.invoker.createClient
 
 @Configuration
-class ImageAnalysisWorkerClientConfig(
-    private val properties: ImageAnalysisWorkerProperties,
-) {
+class ImageAnalysisWorkerClientConfig(private val properties: ImageAnalysisWorkerProperties) {
 
     @Bean
     fun imageAnalysisWorkerHttpClient(): ImageAnalysisWorkerHttpClient {
@@ -46,10 +44,14 @@ class ImageAnalysisWorkerClientConfig(
                 throw RetryableImageAnalysisWorkerClientException("Image analysis worker rate limited request: $url")
 
             statusCode.is4xxClientError ->
-                throw NonRetryableImageAnalysisWorkerClientException("Image analysis worker client error: $statusCode - $url")
+                throw NonRetryableImageAnalysisWorkerClientException(
+                    "Image analysis worker client error: $statusCode - $url",
+                )
 
             statusCode.is5xxServerError ->
-                throw RetryableImageAnalysisWorkerClientException("Image analysis worker server error: $statusCode - $url")
+                throw RetryableImageAnalysisWorkerClientException(
+                    "Image analysis worker server error: $statusCode - $url",
+                )
         }
     }
 }

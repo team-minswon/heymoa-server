@@ -1,10 +1,6 @@
 package com.realillust.common.presentation.response
 
-data class AppErrorBody(
-    val code: String,
-    val message: String,
-    val details: List<AppErrorDetail>? = null,
-) {
+data class AppErrorBody(val code: String, val message: String, val details: List<AppErrorDetail>? = null) {
 
     constructor(type: AppErrorType) : this(
         code = type.name,

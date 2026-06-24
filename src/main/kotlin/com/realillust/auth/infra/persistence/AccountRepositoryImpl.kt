@@ -5,18 +5,10 @@ import com.realillust.auth.domain.Account
 import org.springframework.stereotype.Repository
 
 @Repository
-class AccountRepositoryImpl(
-    private val accountJpaRepository: AccountJpaRepository,
-) : AccountRepository {
+class AccountRepositoryImpl(private val accountJpaRepository: AccountJpaRepository) : AccountRepository {
 
-    override fun save(account: Account): Account {
-        return accountJpaRepository.save(account)
-    }
+    override fun save(account: Account): Account = accountJpaRepository.save(account)
 
-    override fun findByProviderIdAndAccountId(
-        providerId: String,
-        accountId: String,
-    ): Account? {
-        return accountJpaRepository.findByProviderIdAndAccountId(providerId, accountId)
-    }
+    override fun findByProviderIdAndAccountId(providerId: String, accountId: String): Account? =
+        accountJpaRepository.findByProviderIdAndAccountId(providerId, accountId)
 }

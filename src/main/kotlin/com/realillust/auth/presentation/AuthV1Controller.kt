@@ -18,10 +18,7 @@ import org.springframework.web.bind.annotation.RestController
 
 @RestController
 @RequestMapping("/api/v1/auth")
-class AuthV1Controller(
-    private val authService: AuthService,
-    private val authCookieWriter: AuthCookieWriter,
-) {
+class AuthV1Controller(private val authService: AuthService, private val authCookieWriter: AuthCookieWriter) {
 
     @PostMapping("/refresh")
     fun refresh(

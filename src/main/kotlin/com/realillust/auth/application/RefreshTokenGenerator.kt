@@ -7,9 +7,7 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 @Component
-class RefreshTokenGenerator(
-    private val authProperties: AuthProperties,
-) {
+class RefreshTokenGenerator(private val authProperties: AuthProperties) {
 
     private val secureRandom = SecureRandom()
     private val encoder = Base64.getUrlEncoder().withoutPadding()

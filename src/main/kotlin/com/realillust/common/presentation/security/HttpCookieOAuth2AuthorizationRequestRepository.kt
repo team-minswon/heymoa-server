@@ -11,9 +11,8 @@ import tools.jackson.module.kotlin.readValue
 import java.util.*
 
 @Component
-class HttpCookieOAuth2AuthorizationRequestRepository(
-    private val objectMapper: ObjectMapper,
-) : AuthorizationRequestRepository<OAuth2AuthorizationRequest> {
+class HttpCookieOAuth2AuthorizationRequestRepository(private val objectMapper: ObjectMapper) :
+    AuthorizationRequestRepository<OAuth2AuthorizationRequest> {
 
     companion object {
         const val OAUTH2_AUTHORIZATION_REQUEST_COOKIE_NAME = "oauth2_auth_request"
@@ -29,7 +28,7 @@ class HttpCookieOAuth2AuthorizationRequestRepository(
     override fun saveAuthorizationRequest(
         authorizationRequest: OAuth2AuthorizationRequest,
         request: HttpServletRequest,
-        response: HttpServletResponse
+        response: HttpServletResponse,
     ) {
         val cookieValue = serialize(authorizationRequest)
         val cookie = Cookie(OAUTH2_AUTHORIZATION_REQUEST_COOKIE_NAME, cookieValue).apply {
@@ -77,23 +76,19 @@ class HttpCookieOAuth2AuthorizationRequestRepository(
         return rawReturnTo
     }
 
-    private fun serialize(authorizationRequest: OAuth2AuthorizationRequest): String {
-        return try {
-            val json = objectMapper.writeValueAsString(SerializableAuthorizationRequest.from(authorizationRequest))
-            Base64.getUrlEncoder().encodeToString(json.toByteArray(Charsets.UTF_8))
-        } catch (e: Exception) {
-            throw IllegalArgumentException("Failed to serialize OAuth2AuthorizationRequest", e)
-        }
+    private fun serialize(authorizationRequest: OAuth2AuthorizationRequest): String = try {
+        val json = objectMapper.writeValueAsString(SerializableAuthorizationRequest.from(authorizationRequest))
+        Base64.getUrlEncoder().encodeToString(json.toByteArray(Charsets.UTF_8))
+    } catch (e: Exception) {
+        throw IllegalArgumentException("Failed to serialize OAuth2AuthorizationRequest", e)
     }
 
-    private fun deserialize(cookie: Cookie): OAuth2AuthorizationRequest? {
-        return try {
-            val jsonBytes = Base64.getUrlDecoder().decode(cookie.value)
-            val json = String(jsonBytes, Charsets.UTF_8)
-            objectMapper.readValue<SerializableAuthorizationRequest>(json).toOAuth2AuthorizationRequest()
-        } catch (e: Exception) {
-            null
-        }
+    private fun deserialize(cookie: Cookie): OAuth2AuthorizationRequest? = try {
+        val jsonBytes = Base64.getUrlDecoder().decode(cookie.value)
+        val json = String(jsonBytes, Charsets.UTF_8)
+        objectMapper.readValue<SerializableAuthorizationRequest>(json).toOAuth2AuthorizationRequest()
+    } catch (e: Exception) {
+        null
     }
 
     private fun deleteCookie(request: HttpServletRequest, response: HttpServletResponse, name: String) {
@@ -117,26 +112,24 @@ class HttpCookieOAuth2AuthorizationRequestRepository(
         val additionalParameters: Map<String, Any?>,
         val attributes: Map<String, Any?>,
     ) {
-        fun toOAuth2AuthorizationRequest(): OAuth2AuthorizationRequest {
-            return OAuth2AuthorizationRequest.authorizationCode()
-                .authorizationUri(authorizationUri)
-                .authorizationRequestUri(authorizationRequestUri)
-                .clientId(clientId)
-                .redirectUri(redirectUri)
-                .scopes(scopes)
-                .state(state)
-                .additionalParameters { parameters ->
-                    parameters.putAll(additionalParameters.withoutNullValues())
-                }
-                .attributes { requestAttributes ->
-                    requestAttributes.putAll(attributes.withoutNullValues())
-                }
-                .build()
-        }
+        fun toOAuth2AuthorizationRequest(): OAuth2AuthorizationRequest = OAuth2AuthorizationRequest.authorizationCode()
+            .authorizationUri(authorizationUri)
+            .authorizationRequestUri(authorizationRequestUri)
+            .clientId(clientId)
+            .redirectUri(redirectUri)
+            .scopes(scopes)
+            .state(state)
+            .additionalParameters { parameters ->
+                parameters.putAll(additionalParameters.withoutNullValues())
+            }
+            .attributes { requestAttributes ->
+                requestAttributes.putAll(attributes.withoutNullValues())
+            }
+            .build()
 
         companion object {
-            fun from(authorizationRequest: OAuth2AuthorizationRequest): SerializableAuthorizationRequest {
-                return SerializableAuthorizationRequest(
+            fun from(authorizationRequest: OAuth2AuthorizationRequest): SerializableAuthorizationRequest =
+                SerializableAuthorizationRequest(
                     authorizationUri = authorizationRequest.authorizationUri,
                     authorizationRequestUri = authorizationRequest.authorizationRequestUri,
                     clientId = authorizationRequest.clientId,
@@ -146,13 +139,10 @@ class HttpCookieOAuth2AuthorizationRequestRepository(
                     additionalParameters = authorizationRequest.additionalParameters,
                     attributes = authorizationRequest.attributes,
                 )
-            }
 
-            private fun Map<String, Any?>.withoutNullValues(): Map<String, Any> {
-                return entries
-                    .mapNotNull { (key, value) -> value?.let { key to it } }
-                    .toMap()
-            }
+            private fun Map<String, Any?>.withoutNullValues(): Map<String, Any> = entries
+                .mapNotNull { (key, value) -> value?.let { key to it } }
+                .toMap()
         }
     }
 }

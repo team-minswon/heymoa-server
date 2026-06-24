@@ -7,6 +7,7 @@ plugins {
     id("io.spring.dependency-management") version "1.1.7"
 
     id("com.google.devtools.ksp") version "2.3.9"
+    id("com.diffplug.spotless") version "8.7.0"
 }
 
 group = "com.realillust"
@@ -29,6 +30,7 @@ val restassuredVersion = "6.0.0"
 val kotestVersion = "6.1.3"
 val mockkVersion = "1.14.9"
 val springMockkVersion = "5.0.1"
+val ktlintVersion = "1.8.0"
 
 dependencies {
     // spring
@@ -94,6 +96,18 @@ allOpen {
     annotation("jakarta.persistence.Entity")
     annotation("jakarta.persistence.MappedSuperclass")
     annotation("jakarta.persistence.Embeddable")
+}
+
+spotless {
+    kotlin {
+        target("src/**/*.kt")
+        ktlint(ktlintVersion)
+    }
+
+    kotlinGradle {
+        target("*.gradle.kts")
+        ktlint(ktlintVersion)
+    }
 }
 
 tasks.withType<Test> {

@@ -34,12 +34,7 @@ class Session(
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     val id: Long = 0L
 
-    fun rotate(
-        token: String,
-        expiresAt: Instant,
-        ipAddress: String?,
-        userAgent: String?,
-    ) {
+    fun rotate(token: String, expiresAt: Instant, ipAddress: String?, userAgent: String?) {
         this.token = token
         this.expiresAt = expiresAt
         this.ipAddress = ipAddress

@@ -26,7 +26,9 @@ class GlobalExceptionHandler {
 
             // auth
             is RefreshTokenMissingException -> AppErrorType.REFRESH_TOKEN_MISSING
+
             is RefreshTokenExpiredException -> AppErrorType.REFRESH_TOKEN_EXPIRED
+
             is RefreshTokenRevokedException -> AppErrorType.REFRESH_TOKEN_REVOKED
 
             else -> AppErrorType.BAD_REQUEST

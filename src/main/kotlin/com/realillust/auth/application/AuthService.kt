@@ -28,11 +28,7 @@ class AuthService(
 ) {
 
     @Transactional
-    fun handleOAuth2Login(
-        oauth2User: OAuth2User,
-        ipAddress: String?,
-        userAgent: String?,
-    ): LoginResult {
+    fun handleOAuth2Login(oauth2User: OAuth2User, ipAddress: String?, userAgent: String?): LoginResult {
         val attributes = oauth2User.attributes
         val providerAccountId = attributes["sub"] as String
         val email = attributes["email"] as String?

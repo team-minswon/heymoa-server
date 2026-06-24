@@ -20,7 +20,7 @@ class AuthE2eTest(
     private val sessionRepository: SessionRepository,
     private val refreshTokenGenerator: RefreshTokenGenerator,
     private val tokenProvider: TokenProvider,
-    private val authProperties: AuthProperties
+    private val authProperties: AuthProperties,
 ) : AbstractE2eTest() {
 
     @Test
