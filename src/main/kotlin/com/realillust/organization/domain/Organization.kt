@@ -15,7 +15,7 @@ class Organization(
     val publicId: String,
 
     @Column(nullable = false)
-    val name: String,
+    var name: String,
 ) : AuditableEntity() {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

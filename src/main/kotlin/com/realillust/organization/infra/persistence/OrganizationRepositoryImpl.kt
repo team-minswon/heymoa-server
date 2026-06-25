@@ -11,5 +11,7 @@ class OrganizationRepositoryImpl(private val organizationJpaRepository: Organiza
 
     override fun findById(id: Long): Organization? = organizationJpaRepository.findById(id).orElse(null)
 
+    override fun findByPublicId(publicId: String): Organization? = organizationJpaRepository.findByPublicId(publicId)
+
     override fun count(): Long = organizationJpaRepository.count()
 }
