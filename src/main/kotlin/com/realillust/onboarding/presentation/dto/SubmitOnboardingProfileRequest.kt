@@ -17,11 +17,10 @@ data class SubmitOnboardingProfileRequest(
     @field:Size(max = 80)
     val primaryUseCase: String,
 ) {
-    fun toCommand(userId: Long): SubmitOnboardingProfileCommand =
-        SubmitOnboardingProfileCommand(
-            userId = userId,
-            acquisitionSource = acquisitionSource,
-            userType = userType,
-            primaryUseCase = primaryUseCase,
-        )
+    fun toCommand(userId: Long): SubmitOnboardingProfileCommand = SubmitOnboardingProfileCommand(
+        userId = userId,
+        acquisitionSource = acquisitionSource,
+        userType = userType,
+        primaryUseCase = primaryUseCase,
+    )
 }

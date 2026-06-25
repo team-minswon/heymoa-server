@@ -75,7 +75,12 @@ class OnboardingE2eTest(
     @Test
     fun `이미 완료한 사용자의 재제출은 거절한다`() {
         val user = userRepository.save(
-            User(name = "Duplicate User", email = "duplicate-onboarding@example.com", emailVerified = true, image = null),
+            User(
+                name = "Duplicate User",
+                email = "duplicate-onboarding@example.com",
+                emailVerified = true,
+                image = null,
+            ),
         )
         val accessToken = tokenProvider.issueAccessToken(user.id).token
         val body = """

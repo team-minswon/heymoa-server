@@ -58,7 +58,7 @@ private fun oauth2AuthRequestCookie(response: MockHttpServletResponse): jakarta.
 private fun oauth2AuthorizationRequest(): OAuth2AuthorizationRequest = OAuth2AuthorizationRequest.authorizationCode()
     .authorizationUri("https://accounts.google.com/o/oauth2/v2/auth")
     .clientId("client-id")
-            .redirectUri("http://localhost:8080/v1/auth/oauth2/callback/google")
+    .redirectUri("http://localhost:8080/v1/auth/oauth2/callback/google")
     .scopes(setOf("openid", "profile", "email"))
     .state("state")
     .attributes(
