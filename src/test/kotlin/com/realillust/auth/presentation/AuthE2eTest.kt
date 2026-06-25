@@ -46,7 +46,7 @@ class AuthE2eTest(
 
         val response = RestAssured.given()
             .cookie(authProperties.refreshToken.cookie.name, rawRefreshToken)
-            .post("/api/v1/auth/refresh")
+            .post("/v1/auth/refresh")
             .then()
             .statusCode(HttpStatus.OK.value())
             .extract()
@@ -73,7 +73,7 @@ class AuthE2eTest(
 
         RestAssured.given()
             .cookie(authProperties.accessToken.cookie.name, accessToken)
-            .get("/api/v1/users/me")
+            .get("/v1/users/me")
             .then()
             .statusCode(HttpStatus.OK.value())
     }
@@ -101,7 +101,7 @@ class AuthE2eTest(
 
         val response = RestAssured.given()
             .cookie(authProperties.refreshToken.cookie.name, rawRefreshToken)
-            .post("/api/v1/auth/logout")
+            .post("/v1/auth/logout")
             .then()
             .statusCode(HttpStatus.OK.value())
             .extract()

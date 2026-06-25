@@ -62,10 +62,10 @@ class SecurityConfig(
             sessionManagement { sessionCreationPolicy = SessionCreationPolicy.STATELESS }
             oauth2Login {
                 authorizationEndpoint {
-                    baseUri = "/api/v1/auth/oauth2/authorize"
+                    baseUri = "/v1/auth/oauth2/authorize"
                     authorizationRequestRepository = cookieAuthorizationRequestRepository
                 }
-                redirectionEndpoint { baseUri = "/api/v1/auth/oauth2/callback/*" }
+                redirectionEndpoint { baseUri = "/v1/auth/oauth2/callback/*" }
                 authenticationSuccessHandler = oauth2AuthenticationSuccessHandler
                 authenticationFailureHandler = oauth2AuthenticationFailureHandler
             }
@@ -78,9 +78,9 @@ class SecurityConfig(
                 accessDeniedHandler = this@SecurityConfig.accessDeniedHandler
             }
             authorizeHttpRequests {
-                authorize(HttpMethod.POST, "/api/v1/auth/refresh", permitAll)
-                authorize(HttpMethod.POST, "/api/v1/auth/logout", permitAll)
-                authorize("/api/v1/auth/oauth2/**", permitAll)
+                authorize(HttpMethod.POST, "/v1/auth/refresh", permitAll)
+                authorize(HttpMethod.POST, "/v1/auth/logout", permitAll)
+                authorize("/v1/auth/oauth2/**", permitAll)
                 authorize(anyRequest, authenticated)
             }
         }
