@@ -10,6 +10,7 @@ import com.realillust.user.application.UserRepository
 import com.realillust.user.domain.User
 import io.restassured.RestAssured
 import org.assertj.core.api.Assertions
+import org.hamcrest.Matchers.equalTo
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
@@ -76,6 +77,9 @@ class AuthE2eTest(
             .get("/v1/users/me")
             .then()
             .statusCode(HttpStatus.OK.value())
+            .body("success", equalTo(true))
+            .body("data.email", equalTo("cookie-user@example.com"))
+            .body("data.onboardingCompleted", equalTo(false))
     }
 
     @Test
