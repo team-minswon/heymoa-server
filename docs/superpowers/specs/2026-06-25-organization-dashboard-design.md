@@ -70,6 +70,8 @@ public_id varchar(32) not null unique
 
 API path는 기존 버전 규칙에 맞춰 `/v1` 아래에 둔다.
 
+모든 성공/실패 응답은 기존 서버 규칙대로 `AppResponse<T>` envelope을 사용한다. 아래 예시는 `data` 필드 안에 들어가는 payload를 보여준다.
+
 ### GET /v1/organizations
 
 현재 로그인 사용자가 member인 organization 목록을 반환한다.
@@ -169,6 +171,8 @@ organization 이름을 변경한다.
 
 공개 사이트의 기존 navbar는 유지한다. `/dashboard` 아래에는 별도 dashboard layout을 적용한다.
 
+dashboard route가 별도 app route group으로 분리되더라도 기존 onboarding gate는 유지한다. dashboard layout은 서버 사이드에서 현재 사용자를 확인하고, 로그인 사용자가 onboarding을 완료하지 않았으면 `/onboarding`으로 redirect한다. 로그인하지 않은 사용자는 redirect하지 않고 Google 로그인 버튼이 있는 인증 필요 상태를 보여준다.
+
 Dashboard layout 구성:
 
 - topbar: Realillust Dashboard label, 현재 organization 이름, user menu
@@ -181,6 +185,25 @@ Dashboard layout 구성:
   - Settings
 
 화면 톤은 현재 `realillust-web`의 cream canvas와 shadcn 기반 컴포넌트를 따른다. 공개 랜딩처럼 큰 hero를 만들지 않고, 반복 사용을 위한 콘솔형 밀도와 읽기 쉬운 카드/테이블 구성을 사용한다.
+
+Dashboard layout은 `{organizationPublicId}`가 있는 하위 route에서 organization 상세를 서버 사이드로 조회해 topbar organization name을 렌더링한다. 404가 오면 dashboard용 not found 상태를 보여준다. 하위 페이지에서도 같은 organization 상세가 필요하면 React `cache()` 기반 server helper로 fetch를 공유해 중복 호출을 줄인다.
+
+## 프론트 API 경계
+
+`realillust-web`은 이미 서버 컴포넌트에서 cookie header를 직렬화해 `/v1/users/me`를 호출한다. organization dashboard도 같은 패턴을 사용한다.
+
+- 서버 컴포넌트/레이아웃용 helper:
+  - `GET /v1/organizations`
+  - `GET /v1/organizations/{publicId}`
+  - `GET /v1/organizations/{publicId}/members`
+  - `cookies()`에서 받은 cookie를 `Cookie` header로 전달한다.
+  - `cache: "no-store"`를 사용해 조직명 수정 후 stale 화면을 피한다.
+- 클라이언트 mutation용 helper:
+  - `PATCH /v1/organizations/{publicId}`
+  - 기존 `apiFetch`를 사용해 `credentials: "include"`와 401 refresh 흐름을 유지한다.
+  - 성공 후 `router.refresh()`를 호출해 서버 렌더링된 topbar와 settings 본문을 같은 이름으로 갱신한다.
+
+프론트 타입은 `AppResponse<T>` envelope과 실제 `data` 타입을 분리한다. 화면 컴포넌트는 envelope이 아니라 파싱된 data 타입만 받도록 한다.
 
 ## 프론트 페이지
 
@@ -246,7 +269,7 @@ Overview 페이지다. `GET /v1/organizations/{publicId}`를 호출한다.
 수정 동작:
 
 - 이름 입력 후 `PATCH /v1/organizations/{publicId}` 호출
-- 성공하면 topbar와 settings 본문을 새 이름으로 갱신
+- 성공하면 `router.refresh()`로 topbar와 settings 본문을 새 이름으로 갱신
 - 실패하면 기존 app error 표시 패턴을 사용
 
 ## API 오류 처리
@@ -259,6 +282,14 @@ Overview 페이지다. `GET /v1/organizations/{publicId}`를 호출한다.
 - 400: organization name validation 실패
 
 서버는 기존 `AppResponse`와 `GlobalExceptionHandler` 패턴을 따른다.
+
+이번 구현에서 organization 전용 예외와 `AppErrorType` mapping을 추가한다.
+
+- `OrganizationNotFoundException` 또는 접근 불가를 숨기는 예외: `NOT_FOUND`
+- `OrganizationForbiddenException`: `FORBIDDEN`
+- organization name validation 실패: `BAD_REQUEST`
+
+프론트는 404를 "존재하지 않거나 접근 권한이 없는 organization"으로 문구화한다. 멤버가 아닌 사용자에게 조직 존재 여부를 드러내는 메시지는 사용하지 않는다.
 
 ## 테스트 범위
 
