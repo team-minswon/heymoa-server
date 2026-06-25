@@ -22,7 +22,7 @@ class OrganizationRepositoryTest(
 ) : AbstractIntegrationTest() {
 
     @Test
-    fun `organization member and entitlement are persisted and queried`() {
+    fun `조직 멤버와 entitlement를 저장하고 조회한다`() {
         val user = userRepository.save(
             User(
                 name = "Kim",

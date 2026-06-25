@@ -21,7 +21,7 @@ class AuthServiceOrganizationRollbackTest(
     private lateinit var organizationService: OrganizationService
 
     @Test
-    fun `new signup rolls back when default organization creation fails`() {
+    fun `기본 조직 생성 실패 시 신규 가입을 롤백한다`() {
         every {
             organizationService.createDefaultOrganizationForNewUser(any(), any())
         } throws IllegalStateException("organization creation failed")
