@@ -19,4 +19,8 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     REFRESH_TOKEN_MISSING(HttpStatus.UNAUTHORIZED, "리프레시 토큰이 없습니다."),
     REFRESH_TOKEN_EXPIRED(HttpStatus.UNAUTHORIZED, "리프레시 토큰이 만료되었습니다."),
     REFRESH_TOKEN_REVOKED(HttpStatus.UNAUTHORIZED, "리프레시 토큰이 폐기되었습니다."),
+
+    // onboarding
+    ONBOARDING_ALREADY_COMPLETED(HttpStatus.CONFLICT, "이미 온보딩을 완료했습니다."),
+    ONBOARDING_REQUIRED(HttpStatus.FORBIDDEN, "온보딩을 완료한 뒤 사용할 수 있습니다."),
 }
