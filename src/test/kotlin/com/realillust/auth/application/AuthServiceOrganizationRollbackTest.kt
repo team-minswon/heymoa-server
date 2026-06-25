@@ -42,16 +42,15 @@ class AuthServiceOrganizationRollbackTest(
         assertThat(userJpaRepository.findAll()).isEmpty()
     }
 
-    private fun googleUser(sub: String, email: String, name: String): OAuth2User =
-        DefaultOAuth2User(
-            listOf(SimpleGrantedAuthority("ROLE_USER")),
-            mapOf(
-                "sub" to sub,
-                "email" to email,
-                "email_verified" to true,
-                "name" to name,
-                "picture" to "https://example.com/$sub.png",
-            ),
-            "sub",
-        )
+    private fun googleUser(sub: String, email: String, name: String): OAuth2User = DefaultOAuth2User(
+        listOf(SimpleGrantedAuthority("ROLE_USER")),
+        mapOf(
+            "sub" to sub,
+            "email" to email,
+            "email_verified" to true,
+            "name" to name,
+            "picture" to "https://example.com/$sub.png",
+        ),
+        "sub",
+    )
 }

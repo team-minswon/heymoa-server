@@ -5,11 +5,9 @@ import com.realillust.organization.domain.Organization
 import org.springframework.stereotype.Repository
 
 @Repository
-class OrganizationRepositoryImpl(
-    private val organizationJpaRepository: OrganizationJpaRepository,
-) : OrganizationRepository {
-    override fun save(organization: Organization): Organization =
-        organizationJpaRepository.save(organization)
+class OrganizationRepositoryImpl(private val organizationJpaRepository: OrganizationJpaRepository) :
+    OrganizationRepository {
+    override fun save(organization: Organization): Organization = organizationJpaRepository.save(organization)
 
     override fun count(): Long = organizationJpaRepository.count()
 }
