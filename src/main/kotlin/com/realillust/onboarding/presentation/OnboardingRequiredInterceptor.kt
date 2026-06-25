@@ -11,9 +11,8 @@ import org.springframework.stereotype.Component
 import org.springframework.web.servlet.HandlerInterceptor
 
 @Component
-class OnboardingRequiredInterceptor(
-    private val onboardingProfileRepository: OnboardingProfileRepository,
-) : HandlerInterceptor {
+class OnboardingRequiredInterceptor(private val onboardingProfileRepository: OnboardingProfileRepository) :
+    HandlerInterceptor {
 
     override fun preHandle(request: HttpServletRequest, response: HttpServletResponse, handler: Any): Boolean {
         if (!request.requestURI.startsWith("/v1/")) {
@@ -30,7 +29,9 @@ class OnboardingRequiredInterceptor(
         }
 
         if (!onboardingProfileRepository.existsCompletedByUserId(principal.userId)) {
-            throw OnboardingRequiredException()
+            throw OnboardingRequiredException(
+                "온보딩 미완료 사용자가 보호된 API에 접근했습니다. userId=${principal.userId} method=${request.method} uri=${request.requestURI}",
+            )
         }
 
         return true

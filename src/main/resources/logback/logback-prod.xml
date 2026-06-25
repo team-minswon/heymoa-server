@@ -5,7 +5,6 @@
       <customFields>{"service_name":"${OTEL_SERVICE_NAME:-realillust-server}","deployment_environment":"${DEPLOYMENT_ENVIRONMENT:-prod}"}</customFields>
       <includeMdcKeyName>trace_id</includeMdcKeyName>
       <includeMdcKeyName>span_id</includeMdcKeyName>
-      <includeMdcKeyName>requestId</includeMdcKeyName>
     </encoder>
   </appender>
 

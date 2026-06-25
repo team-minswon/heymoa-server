@@ -23,7 +23,7 @@
   - Keep Hibernate formatting/highlighting disabled.
 - Create: `src/main/resources/logback-spring.xml`
   - Add local console appender and prod console/file appenders under `springProfile`.
-  - Include MDC fields for `traceId`, `spanId`, and `requestId`.
+  - Include MDC fields for `traceId` and `spanId`.
   - Add environment-overridable production log path and rolling properties.
 - Create: `src/test/kotlin/com/realillust/common/infra/logging/LoggingResourceConfigurationTest.kt`
   - Parse YAML resources with Spring Boot's `YamlPropertySourceLoader`.
@@ -143,7 +143,6 @@ class LoggingResourceConfigurationTest {
 
         patterns.any { "%X{traceId:-}" in it } shouldBe true
         patterns.any { "%X{spanId:-}" in it } shouldBe true
-        patterns.any { "%X{requestId:-}" in it } shouldBe true
     }
 
     private fun loadYamlProperties(resourceName: String): Map<String, Any?> {
@@ -370,10 +369,10 @@ Create `src/main/resources/logback-spring.xml` with this content:
   <conversionRule conversionWord="wex" converterClass="org.springframework.boot.logging.logback.WhitespaceThrowableProxyConverter"/>
 
   <property name="LOCAL_LOG_PATTERN"
-            value="[%d{yyyy-MM-dd HH:mm:ss.SSS}] [%thread] %clr(%-5level) %cyan(%logger{36}) [traceId=%X{traceId:-} spanId=%X{spanId:-} requestId=%X{requestId:-}] - %msg%n%wex"/>
+            value="[%d{yyyy-MM-dd HH:mm:ss.SSS}] [%thread] %clr(%-5level) %cyan(%logger{36}) [traceId=%X{traceId:-} spanId=%X{spanId:-}] - %msg%n%wex"/>
 
   <property name="PROD_LOG_PATTERN"
-            value="[%d{yyyy-MM-dd HH:mm:ss.SSS}] [%thread] %-5level %logger{36} [traceId=%X{traceId:-} spanId=%X{spanId:-} requestId=%X{requestId:-}] - %msg%n%wex"/>
+            value="[%d{yyyy-MM-dd HH:mm:ss.SSS}] [%thread] %-5level %logger{36} [traceId=%X{traceId:-} spanId=%X{spanId:-}] - %msg%n%wex"/>
 
   <springProfile name="local">
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
@@ -517,7 +516,7 @@ rtk sed -n '1,20p' build/tmp/logback-check/current/application.log
 rtk sed -n '1,20p' build/tmp/logback-check/current/error.log
 ```
 
-Expected: log lines use the production pattern and include `traceId=`, `spanId=`, and `requestId=` fields. `error.log` should contain only ERROR lines if startup produced errors; it may be empty if no ERROR was emitted.
+Expected: log lines use the production pattern and include `traceId=` and `spanId=` fields. `error.log` should contain only ERROR lines if startup produced errors; it may be empty if no ERROR was emitted.
 
 - [ ] **Step 5: Check final git status**
 

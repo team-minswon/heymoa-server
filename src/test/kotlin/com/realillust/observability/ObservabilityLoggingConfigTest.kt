@@ -3,6 +3,7 @@ package com.realillust.observability
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -18,7 +19,7 @@ class ObservabilityLoggingConfigTest :
             logbackProd shouldContain "deployment_environment"
             logbackProd shouldContain "<includeMdcKeyName>trace_id</includeMdcKeyName>"
             logbackProd shouldContain "<includeMdcKeyName>span_id</includeMdcKeyName>"
-            logbackProd shouldContain "<includeMdcKeyName>requestId</includeMdcKeyName>"
+            logbackProd shouldNotContain "requestId"
         }
 
         "alloy parses Docker JSON log lines and extracts application JSON fields" {
@@ -33,7 +34,7 @@ class ObservabilityLoggingConfigTest :
             alloyConfig shouldContain "thread_name"
             alloyConfig shouldContain "trace_id"
             alloyConfig shouldContain "span_id"
-            alloyConfig shouldContain "requestId"
+            alloyConfig shouldNotContain "requestId"
         }
 
         "prod exposes prometheus metrics with application tag and bounded http request histogram" {

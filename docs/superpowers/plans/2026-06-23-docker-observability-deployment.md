@@ -109,7 +109,7 @@ Replace the full contents of `src/main/resources/logback/logback-prod.xml` with:
   <conversionRule conversionWord="wex" class="org.springframework.boot.logging.logback.WhitespaceThrowableProxyConverter"/>
 
   <property name="PROD_LOG_PATTERN"
-            value="[%d{yyyy-MM-dd HH:mm:ss.SSS}] [%thread] %-5level %logger{36} [trace_id=%X{trace_id:-} span_id=%X{span_id:-} requestId=%X{requestId:-}] - %msg%n%wex"/>
+            value="[%d{yyyy-MM-dd HH:mm:ss.SSS}] [%thread] %-5level %logger{36} [trace_id=%X{trace_id:-} span_id=%X{span_id:-}] - %msg%n%wex"/>
 
   <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
     <encoder>

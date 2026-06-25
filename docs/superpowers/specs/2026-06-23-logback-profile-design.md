@@ -17,7 +17,7 @@ The deployment path is:
 - Add a profile-aware Logback design that works for direct EC2 jar execution now.
 - Keep the design easy to migrate to container stdout logging later.
 - Avoid noisy production logs and avoid exposing SQL bind values in production by default.
-- Prepare log lines for future request, trace, and span correlation.
+- Prepare log lines for future trace and span correlation.
 - Keep local development logs readable and useful without making them permanently verbose.
 
 ## Non-Goals
@@ -138,8 +138,6 @@ Required fields:
 - Exception stack trace
 - `traceId` from MDC if present
 - `spanId` from MDC if present
-- `requestId` from MDC if present
-
 When MDC values are absent, the fields can render as empty placeholders. This keeps the pattern stable now and makes later Tempo integration less disruptive.
 
 ## Future Observability Path

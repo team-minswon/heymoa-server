@@ -163,11 +163,11 @@ docker compose --env-file .env.prod -f deploy/monitoring/compose.yml up -d grafa
 
 - Spring Logback: JSON stdout 로그 생성
 - Docker: 컨테이너 stdout/stderr 보관
-- Alloy: Docker 로그를 읽고 `level`, `trace_id`, `span_id`, `requestId`를 파싱
+- Alloy: Docker 로그를 읽고 `level`, `trace_id`, `span_id`를 파싱
 - Loki: Alloy가 push한 로그 저장
 - Grafana: Loki 조회
 
-`trace_id`, `span_id`, `requestId`는 Loki label로 올리지 않고 structured metadata로 둔다. 요청마다 값이 달라지는 필드를 label로 만들면 Loki label 수가 과하게 늘어난다.
+`trace_id`, `span_id`는 Loki label로 올리지 않고 structured metadata로 둔다. 요청마다 값이 달라지는 필드를 label로 만들면 Loki label 수가 과하게 늘어난다.
 
 ```mermaid
 flowchart LR
@@ -221,7 +221,7 @@ Spring Boot + Docker Compose + Grafana Alloy/Loki/Tempo/Prometheus 운영 설정
 - Trace는 OTel Java Agent가 Alloy OTLP receiver로 push하고, Alloy가 Tempo로 전달한다.
 - Metrics는 Prometheus가 Spring actuator와 postgres-exporter를 pull한다.
 - Logs는 OTel Logs가 아니라 Spring Logback JSON stdout -> Docker json-file -> Alloy loki.source.docker -> Loki 방식이다.
-- trace_id, span_id, requestId는 Loki label이 아니라 structured metadata로 처리한다.
+- trace_id, span_id는 Loki label이 아니라 structured metadata로 처리한다.
 - 단일 EC2에서 시작하지만 나중에 EC2를 분리할 수 있어야 한다.
 
 중점 검토:
