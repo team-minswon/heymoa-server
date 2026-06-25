@@ -9,6 +9,7 @@ import com.realillust.auth.application.exception.RefreshTokenMissingException
 import com.realillust.auth.application.exception.RefreshTokenRevokedException
 import com.realillust.auth.domain.Account
 import com.realillust.auth.domain.Session
+import com.realillust.organization.application.OrganizationService
 import com.realillust.user.application.UserRepository
 import com.realillust.user.application.exception.UserNotFoundException
 import com.realillust.user.domain.User
@@ -26,6 +27,7 @@ class AuthService(
     private val tokenProvider: TokenProvider,
     private val refreshTokenGenerator: RefreshTokenGenerator,
     private val authProperties: AuthProperties,
+    private val organizationService: OrganizationService,
 ) {
 
     @Transactional
@@ -59,6 +61,10 @@ class AuthService(
                     providerId = "google",
                     accountId = providerAccountId,
                 ),
+            )
+            organizationService.createDefaultOrganizationForNewUser(
+                userId = user.id,
+                userName = user.name,
             )
             user
         } else {
