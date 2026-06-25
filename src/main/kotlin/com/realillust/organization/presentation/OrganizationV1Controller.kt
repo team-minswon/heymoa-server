@@ -22,7 +22,9 @@ import org.springframework.web.bind.annotation.RestController
 class OrganizationV1Controller(private val organizationService: OrganizationService) {
 
     @GetMapping
-    fun list(@AuthenticationPrincipal principal: UserPrincipal): ResponseEntity<AppResponse<List<OrganizationResponse>>> {
+    fun list(
+        @AuthenticationPrincipal principal: UserPrincipal,
+    ): ResponseEntity<AppResponse<List<OrganizationResponse>>> {
         val result = organizationService.getMyOrganizations(principal.userId).map { it.toResponse() }
         return ResponseEntity.ok(AppResponse.success(result))
     }

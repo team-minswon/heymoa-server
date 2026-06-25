@@ -13,19 +13,17 @@ data class OrganizationResponse(
     val memberCount: Long? = null,
 )
 
-fun OrganizationSummaryResult.toResponse(): OrganizationResponse =
-    OrganizationResponse(
-        publicId = publicId,
-        name = name,
-        role = role,
-        planCode = planCode,
-    )
+fun OrganizationSummaryResult.toResponse(): OrganizationResponse = OrganizationResponse(
+    publicId = publicId,
+    name = name,
+    role = role,
+    planCode = planCode,
+)
 
-fun OrganizationDetailResult.toResponse(): OrganizationResponse =
-    OrganizationResponse(
-        publicId = publicId,
-        name = name,
-        role = role,
-        planCode = planCode,
-        memberCount = memberCount,
-    )
+fun OrganizationDetailResult.toResponse(): OrganizationResponse = OrganizationResponse(
+    publicId = publicId,
+    name = name,
+    role = role,
+    planCode = planCode,
+    memberCount = memberCount,
+)

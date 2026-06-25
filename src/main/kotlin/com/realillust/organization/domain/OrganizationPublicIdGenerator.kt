@@ -1,7 +1,7 @@
 package com.realillust.organization.domain
 
-import java.security.SecureRandom
 import org.springframework.stereotype.Component
+import java.security.SecureRandom
 
 @Component
 class OrganizationPublicIdGenerator {

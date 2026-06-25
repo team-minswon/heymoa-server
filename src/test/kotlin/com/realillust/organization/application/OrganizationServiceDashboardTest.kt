@@ -103,15 +103,14 @@ class OrganizationServiceDashboardTest(
         }.isInstanceOf(OrganizationForbiddenException::class.java)
     }
 
-    private fun createUser(email: String, name: String = "김민수"): User =
-        userRepository.save(
-            User(
-                name = name,
-                email = email,
-                emailVerified = true,
-                image = "https://example.com/$email.png",
-            ),
-        )
+    private fun createUser(email: String, name: String = "김민수"): User = userRepository.save(
+        User(
+            name = name,
+            email = email,
+            emailVerified = true,
+            image = "https://example.com/$email.png",
+        ),
+    )
 
     private fun createOrganizationFixture(
         user: User,

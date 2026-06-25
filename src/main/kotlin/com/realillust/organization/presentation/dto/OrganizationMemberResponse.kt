@@ -13,12 +13,11 @@ data class OrganizationMemberResponse(
     val joinedAt: Instant,
 )
 
-fun OrganizationMemberResult.toResponse(): OrganizationMemberResponse =
-    OrganizationMemberResponse(
-        userId = userId,
-        name = name,
-        email = email,
-        image = image,
-        role = role,
-        joinedAt = joinedAt,
-    )
+fun OrganizationMemberResult.toResponse(): OrganizationMemberResponse = OrganizationMemberResponse(
+    userId = userId,
+    name = name,
+    email = email,
+    image = image,
+    role = role,
+    joinedAt = joinedAt,
+)
