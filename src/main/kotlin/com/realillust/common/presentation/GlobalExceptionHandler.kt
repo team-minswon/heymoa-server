@@ -7,6 +7,7 @@ import com.realillust.common.domain.BaseException
 import com.realillust.common.presentation.response.AppErrorType
 import com.realillust.common.presentation.response.AppResponse
 import com.realillust.onboarding.application.exception.OnboardingAlreadyCompletedException
+import com.realillust.onboarding.application.exception.OnboardingRequiredException
 import com.realillust.user.application.exception.UserNotFoundException
 import org.slf4j.LoggerFactory
 import org.springframework.http.ResponseEntity
@@ -35,6 +36,8 @@ class GlobalExceptionHandler {
 
             // onboarding
             is OnboardingAlreadyCompletedException -> AppErrorType.ONBOARDING_ALREADY_COMPLETED
+
+            is OnboardingRequiredException -> AppErrorType.ONBOARDING_REQUIRED
 
             else -> AppErrorType.BAD_REQUEST
         }
