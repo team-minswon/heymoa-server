@@ -35,6 +35,8 @@ class OrganizationServiceTest(
         val entitlement = organizationEntitlementRepository.findByOrganizationId(organization.id)
 
         assertThat(organization.name).isEqualTo("Signup User's personal organization")
+        assertThat(organization.publicId).startsWith("org_")
+        assertThat(organization.publicId).hasSize(14)
         assertThat(memberships).hasSize(1)
         assertThat(memberships.single().organizationId).isEqualTo(organization.id)
         assertThat(memberships.single().role).isEqualTo(OrganizationRole.OWNER)

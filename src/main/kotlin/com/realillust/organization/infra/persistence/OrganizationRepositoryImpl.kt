@@ -9,5 +9,7 @@ class OrganizationRepositoryImpl(private val organizationJpaRepository: Organiza
     OrganizationRepository {
     override fun save(organization: Organization): Organization = organizationJpaRepository.save(organization)
 
+    override fun findById(id: Long): Organization? = organizationJpaRepository.findById(id).orElse(null)
+
     override fun count(): Long = organizationJpaRepository.count()
 }

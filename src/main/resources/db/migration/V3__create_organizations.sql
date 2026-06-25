@@ -1,5 +1,6 @@
 create table organizations (
     id bigserial primary key,
+    public_id varchar(32) not null unique,
     name varchar(255) not null,
     created_at timestamp with time zone not null,
     updated_at timestamp with time zone not null

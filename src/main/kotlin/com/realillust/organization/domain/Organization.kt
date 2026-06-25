@@ -11,6 +11,9 @@ import jakarta.persistence.Table
 @Entity
 @Table(name = "organizations")
 class Organization(
+    @Column(name = "public_id", nullable = false, unique = true, length = 32)
+    val publicId: String,
+
     @Column(nullable = false)
     val name: String,
 ) : AuditableEntity() {
