@@ -1,5 +1,6 @@
 .env.*
 !.env.example
+.DS_Store
 
 HELP.md
 .gradle
