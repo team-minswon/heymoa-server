@@ -11,6 +11,7 @@ import com.realillust.apikey.domain.ApiSecretGenerator
 import com.realillust.apikey.domain.ApiSecretHasher
 import com.realillust.organization.application.OrganizationService
 import com.realillust.user.application.UserRepository
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -39,6 +40,13 @@ class ApiKeyService(
                 secretSuffix = secret.suffix,
                 createdByUserId = userId,
             ),
+        )
+        log.info(
+            "api_key_created userId={} organizationId={} organizationPublicId={} keyId={}",
+            userId,
+            organization.id,
+            organizationPublicId,
+            saved.keyId,
         )
 
         return ApiKeyCreateResult(
@@ -74,7 +82,15 @@ class ApiKeyService(
             ?: throw ApiKeyNotFoundException()
 
         apiKey.name = normalizeName(name)
-        return apiKeyRepository.save(apiKey).toListItem()
+        val saved = apiKeyRepository.save(apiKey)
+        log.info(
+            "api_key_name_updated userId={} organizationId={} organizationPublicId={} keyId={}",
+            userId,
+            organization.id,
+            organizationPublicId,
+            saved.keyId,
+        )
+        return saved.toListItem()
     }
 
     @Transactional
@@ -84,8 +100,18 @@ class ApiKeyService(
             ?.takeIf { it.organizationId == organization.id }
             ?: throw ApiKeyNotFoundException()
 
+        val wasAlreadyRevoked = apiKey.revokedAt != null
         apiKey.revoke()
-        return apiKeyRepository.save(apiKey).toListItem()
+        val saved = apiKeyRepository.save(apiKey)
+        log.info(
+            "api_key_revoked userId={} organizationId={} organizationPublicId={} keyId={} alreadyRevoked={}",
+            userId,
+            organization.id,
+            organizationPublicId,
+            saved.keyId,
+            wasAlreadyRevoked,
+        )
+        return saved.toListItem()
     }
 
     fun normalizeName(name: String?): String {
@@ -115,4 +141,8 @@ class ApiKeyService(
     private fun ApiKey.maskedKey(): String = "sk_live_...$secretSuffix"
 
     private fun ApiKey.status(): String = if (revokedAt == null) "ACTIVE" else "REVOKED"
+
+    companion object {
+        private val log = LoggerFactory.getLogger(ApiKeyService::class.java)
+    }
 }
