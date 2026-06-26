@@ -90,6 +90,15 @@ class OrganizationService(
         }
     }
 
+    @Transactional(readOnly = true)
+    fun requireOwner(userId: Long, publicId: String): Organization {
+        val (organization, member) = findOrganizationAndMembership(userId, publicId)
+        if (member.role != OrganizationRole.OWNER) {
+            throw OrganizationForbiddenException()
+        }
+        return organization
+    }
+
     @Transactional
     fun updateOrganizationName(userId: Long, publicId: String, name: String): OrganizationDetailResult {
         if (name.isBlank() || name.length > 255) {
