@@ -19,6 +19,7 @@ class ApiKeyService(
     private val organizationService: OrganizationService,
     private val userRepository: UserRepository,
     private val apiKeyRepository: ApiKeyRepository,
+    private val apiKeyQueryDao: ApiKeyQueryDao,
     private val apiKeyIdGenerator: ApiKeyIdGenerator,
     private val apiSecretGenerator: ApiSecretGenerator,
     private val apiSecretHasher: ApiSecretHasher,
@@ -47,6 +48,21 @@ class ApiKeyService(
             maskedKey = saved.maskedKey(),
             status = saved.status(),
             createdAt = saved.createdAt,
+        )
+    }
+
+    @Transactional(readOnly = true)
+    fun list(
+        userId: Long,
+        organizationPublicId: String,
+        status: ApiKeyStatusFilter,
+        limit: Int,
+    ): List<ApiKeyListItem> {
+        val organization = organizationService.requireOwner(userId, organizationPublicId)
+        return apiKeyQueryDao.findItemsByOrganizationId(
+            organizationId = organization.id,
+            status = status,
+            limit = limit.coerceIn(1, 100),
         )
     }
 
