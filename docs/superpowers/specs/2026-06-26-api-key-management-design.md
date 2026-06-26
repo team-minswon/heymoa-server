@@ -194,6 +194,7 @@ flowchart TD
     Revoked --> ListRevoked["List with status=revoked or all"]
 ```
 
+
 생성:
 
 1. organization membership과 owner 권한을 확인한다.
@@ -328,7 +329,6 @@ sequenceDiagram
         Service-->>API: not found
     end
 ```
-
 ## API Endpoints
 
 API key 콘솔 endpoint는 organization 하위에 둔다.
