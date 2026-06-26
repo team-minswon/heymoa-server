@@ -93,7 +93,9 @@ class ApiKeyQueryDaoTest(
     )
 
     private fun createOrganization(user: User, publicId: String): Organization {
-        val organization = organizationRepository.save(Organization(publicId = publicId, name = "$publicId organization"))
+        val organization = organizationRepository.save(
+            Organization(publicId = publicId, name = "$publicId organization"),
+        )
         organizationMemberRepository.save(
             OrganizationMember(organizationId = organization.id, userId = user.id, role = OrganizationRole.OWNER),
         )

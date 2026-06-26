@@ -124,7 +124,9 @@ class ApiKeyServiceTest(
         publicId: String,
         role: OrganizationRole = OrganizationRole.OWNER,
     ): Organization {
-        val organization = organizationRepository.save(Organization(publicId = publicId, name = "$publicId organization"))
+        val organization = organizationRepository.save(
+            Organization(publicId = publicId, name = "$publicId organization"),
+        )
         organizationMemberRepository.save(
             OrganizationMember(organizationId = organization.id, userId = user.id, role = role),
         )

@@ -9,9 +9,5 @@ enum class ApiKeyStatusFilter {
 }
 
 interface ApiKeyQueryDao {
-    fun findItemsByOrganizationId(
-        organizationId: Long,
-        status: ApiKeyStatusFilter,
-        limit: Int,
-    ): List<ApiKeyListItem>
+    fun findItemsByOrganizationId(organizationId: Long, status: ApiKeyStatusFilter, limit: Int): List<ApiKeyListItem>
 }

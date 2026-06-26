@@ -7,9 +7,7 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 @Component
-class ApiSecretHasher(
-    @Value("\${realillust.api-key.hash-pepper:test-api-key-pepper}") private val pepper: String,
-) {
+class ApiSecretHasher(@Value("\${realillust.api-key.hash-pepper:test-api-key-pepper}") private val pepper: String) {
     private val encoder = Base64.getUrlEncoder().withoutPadding()
 
     fun hash(secret: String): String {
