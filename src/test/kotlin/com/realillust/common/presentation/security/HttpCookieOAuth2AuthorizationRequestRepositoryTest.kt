@@ -14,7 +14,7 @@ class HttpCookieOAuth2AuthorizationRequestRepositoryTest :
 
         val repository = HttpCookieOAuth2AuthorizationRequestRepository(jacksonObjectMapper())
 
-        describe("return path 정규화") {
+        describe("반환 경로 정규화") {
             it("내부 경로는 유지한다") {
                 repository.normalizeReturnTo("/editor/123?tab=a") shouldBe "/editor/123?tab=a"
             }
@@ -28,7 +28,7 @@ class HttpCookieOAuth2AuthorizationRequestRepositoryTest :
         }
 
         describe("OAuth2 임시 쿠키") {
-            it("저장한 authorization request를 callback 요청에서 복원한다") {
+            it("저장한 인증 요청을 콜백 요청에서 복원한다") {
                 val authorizationRequest = oauth2AuthorizationRequest()
                 val saveRequest = MockHttpServletRequest().apply {
                     setParameter("returnTo", "/terms")

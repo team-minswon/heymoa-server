@@ -32,6 +32,26 @@ class OrganizationE2eTest(
 ) : AbstractE2eTest() {
 
     @Test
+    fun `온보딩 미완료 사용자는 조직 API를 사용할 수 없다`() {
+        val user = userRepository.save(
+            User(
+                name = "Locked Organization User",
+                email = "locked-organization@example.com",
+                emailVerified = true,
+                image = null,
+            ),
+        )
+
+        RestAssured.given()
+            .cookie(authProperties.accessToken.cookie.name, accessTokenFor(user))
+            .get("/v1/organizations")
+            .then()
+            .statusCode(HttpStatus.FORBIDDEN.value())
+            .body("success", equalTo(false))
+            .body("error.code", equalTo("ONBOARDING_REQUIRED"))
+    }
+
+    @Test
     fun `내 조직 목록을 조회한다`() {
         val owner = createUser("owner-e2e-list@example.com")
         createOrganizationFixture(owner, "org_e2elist1", "E2E list organization")
@@ -91,7 +111,7 @@ class OrganizationE2eTest(
     }
 
     @Test
-    fun `owner는 조직 이름을 수정한다`() {
+    fun `소유자는 조직 이름을 수정한다`() {
         val owner = createUser("owner-e2e-rename@example.com")
         createOrganizationFixture(owner, "org_e2erename", "E2E old organization")
 
@@ -106,7 +126,7 @@ class OrganizationE2eTest(
     }
 
     @Test
-    fun `owner가 아닌 사용자의 조직 이름 수정은 거부된다`() {
+    fun `소유자가 아닌 사용자의 조직 이름 수정은 거부된다`() {
         val member = createUser("member-e2e-rename@example.com")
         createOrganizationFixture(member, "org_e2eforbid", "E2E forbidden organization", OrganizationRole.MEMBER)
 
