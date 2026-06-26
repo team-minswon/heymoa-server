@@ -149,11 +149,49 @@ sk_live_...r4A9
 
 ## Lifecycle
 
+### 상태 전이
+
 ```mermaid
 stateDiagram-v2
     [*] --> ACTIVE: create
+    ACTIVE --> ACTIVE: rename
+    ACTIVE --> ACTIVE: authenticate and update last_used_at
     ACTIVE --> REVOKED: revoke
+    REVOKED --> REVOKED: rename
+    REVOKED --> REVOKED: revoke again
     REVOKED --> [*]
+```
+
+`ACTIVE`와 `REVOKED`만 사용한다. 별도 `DELETED` 상태는 없다. `REVOKED` row는 인증에는 실패하지만 콘솔 조회, usage/log 연결, 감사 목적을 위해 유지한다.
+
+### 전체 흐름
+
+```mermaid
+flowchart TD
+    Start["Owner opens organization API keys"] --> Create["Create API key"]
+    Create --> Normalize["Normalize blank name to Untitled key"]
+    Normalize --> Generate["Generate key_id and sk_live secret"]
+    Generate --> Store["Store key_id, secret_key_hash, secret_suffix"]
+    Store --> ShowOnce["Return secretKey once"]
+    ShowOnce --> Active["ACTIVE key"]
+
+    Active --> List["List keys"]
+    List --> Masked["Show key_id and maskedKey only"]
+    Masked --> Active
+
+    Active --> PublicCall["Public API request with Bearer secret"]
+    PublicCall --> Hash["Hash incoming secret"]
+    Hash --> Match{"Active hash match?"}
+    Match -->|yes| Authenticated["Authenticated API principal"]
+    Match -->|no| AuthError["authentication_error"]
+    Authenticated --> LastUsed["Update last_used_at"]
+    LastUsed --> Active
+
+    Active --> Revoke["Revoke key"]
+    Revoke --> Revoked["REVOKED key"]
+    Revoked --> PublicCallAfterRevoke["Public API request with old secret"]
+    PublicCallAfterRevoke --> RevokedError["authentication_error"]
+    Revoked --> ListRevoked["List with status=revoked or all"]
 ```
 
 생성:
@@ -178,6 +216,118 @@ stateDiagram-v2
 - `PATCH`는 name 변경만 지원한다.
 - blank name은 `Untitled key`로 정규화한다.
 - revoked key도 이름 수정은 허용할 수 있다. 목록 정리와 운영 메모 목적이며 인증 상태를 바꾸지 않는다.
+
+### 생성 Sequence
+
+```mermaid
+sequenceDiagram
+    actor Owner as Organization Owner
+    participant API as ApiKeyV1Controller
+    participant Service as ApiKeyService
+    participant Org as OrganizationService
+    participant KeyGen as ApiSecretGenerator
+    participant Hash as ApiSecretHasher
+    participant DB as PostgreSQL
+
+    Owner->>API: POST /v1/organizations/{orgPublicId}/api-keys
+    API->>Service: create(userId, orgPublicId, name)
+    Service->>Org: requireOwner(userId, orgPublicId)
+    Org-->>Service: organizationId
+    Service->>Service: normalize name
+    Service->>KeyGen: generate key_id and sk_live secret
+    KeyGen-->>Service: key_id, secretKey
+    Service->>Hash: HMAC-SHA-256(secretKey)
+    Hash-->>Service: secret_key_hash
+    Service->>Service: secret_suffix = last 4 chars
+    Service->>DB: insert api_keys
+    DB-->>Service: saved ApiKey
+    Service-->>API: result with secretKey
+    API-->>Owner: 201 Created with secretKey shown once
+```
+
+### 목록 조회 Sequence
+
+```mermaid
+sequenceDiagram
+    actor Owner as Organization Owner
+    participant API as ApiKeyV1Controller
+    participant Service as ApiKeyService
+    participant Org as OrganizationService
+    participant Dao as ApiKeyQueryDao
+    participant DB as PostgreSQL
+
+    Owner->>API: GET /v1/organizations/{orgPublicId}/api-keys?status=active
+    API->>Service: list(userId, orgPublicId, status, limit)
+    Service->>Org: requireOwner(userId, orgPublicId)
+    Org-->>Service: organizationId
+    Service->>Dao: findItemsByOrganizationId(organizationId, status, limit)
+    Dao->>DB: select api_keys join users
+    DB-->>Dao: rows without secretKey
+    Dao-->>Service: ApiKeyListItem rows
+    Service->>Service: maskedKey = sk_live_... + secret_suffix
+    Service-->>API: list response
+    API-->>Owner: items with key_id and maskedKey
+```
+
+### Public API 인증 Sequence
+
+```mermaid
+sequenceDiagram
+    actor Client as API Client
+    participant Filter as PublicApiKeyAuthenticationFilter
+    participant Hasher as ApiSecretHasher
+    participant Repo as ApiKeyRepository
+    participant DB as PostgreSQL
+    participant Endpoint as Public Inspection API
+
+    Client->>Filter: Authorization: Bearer sk_live_xxx
+    Filter->>Filter: validate sk_live_ prefix
+    Filter->>Hasher: HMAC-SHA-256(secret)
+    Hasher-->>Filter: secret_key_hash
+    Filter->>Repo: findActiveBySecretKeyHash(secret_key_hash)
+    Repo->>DB: select where hash matches and revoked_at is null
+    DB-->>Repo: ApiKey or none
+    alt active key found
+        Repo-->>Filter: ApiKey
+        Filter->>DB: update last_used_at
+        Filter->>Endpoint: principal organizationId, apiKeyId, keyId
+        Endpoint-->>Client: API response
+    else missing or revoked
+        Repo-->>Filter: none
+        Filter-->>Client: authentication_error
+    end
+```
+
+### Revoke Sequence
+
+```mermaid
+sequenceDiagram
+    actor Owner as Organization Owner
+    participant API as ApiKeyV1Controller
+    participant Service as ApiKeyService
+    participant Org as OrganizationService
+    participant Repo as ApiKeyRepository
+    participant DB as PostgreSQL
+
+    Owner->>API: POST /v1/organizations/{orgPublicId}/api-keys/{keyId}/revoke
+    API->>Service: revoke(userId, orgPublicId, keyId)
+    Service->>Org: requireOwner(userId, orgPublicId)
+    Org-->>Service: organizationId
+    Service->>Repo: findByKeyId(keyId)
+    Repo->>DB: select api_keys by key_id
+    DB-->>Repo: ApiKey or none
+    alt key belongs to organization
+        Repo-->>Service: ApiKey
+        Service->>Service: set revoked_at if absent
+        Service->>Repo: save(ApiKey)
+        Repo->>DB: update api_keys
+        Service-->>API: revoked item
+        API-->>Owner: 200 OK
+    else missing or other organization
+        Repo-->>Service: none
+        Service-->>API: not found
+    end
+```
 
 ## API Endpoints
 
