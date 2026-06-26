@@ -23,4 +23,9 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     // onboarding
     ONBOARDING_ALREADY_COMPLETED(HttpStatus.CONFLICT, "이미 온보딩을 완료했습니다."),
     ONBOARDING_REQUIRED(HttpStatus.FORBIDDEN, "온보딩을 완료한 뒤 사용할 수 있습니다."),
+
+    // api key
+    API_KEY_NOT_FOUND(HttpStatus.NOT_FOUND, "존재하지 않는 API key입니다."),
+    API_KEY_INVALID_NAME(HttpStatus.BAD_REQUEST, "API key 이름이 올바르지 않습니다."),
+    API_KEY_AUTHENTICATION_FAILED(HttpStatus.UNAUTHORIZED, "유효하지 않은 API key입니다."),
 }

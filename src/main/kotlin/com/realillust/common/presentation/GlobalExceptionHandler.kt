@@ -1,5 +1,7 @@
 package com.realillust.common.presentation
 
+import com.realillust.apikey.application.exception.ApiKeyAuthenticationException
+import com.realillust.apikey.application.exception.ApiKeyInvalidNameException
 import com.realillust.apikey.application.exception.ApiKeyNotFoundException
 import com.realillust.auth.application.exception.RefreshTokenExpiredException
 import com.realillust.auth.application.exception.RefreshTokenMissingException
@@ -48,7 +50,11 @@ class GlobalExceptionHandler {
             is OrganizationForbiddenException -> AppErrorType.FORBIDDEN
 
             // api key
-            is ApiKeyNotFoundException -> AppErrorType.NOT_FOUND
+            is ApiKeyNotFoundException -> AppErrorType.API_KEY_NOT_FOUND
+
+            is ApiKeyInvalidNameException -> AppErrorType.API_KEY_INVALID_NAME
+
+            is ApiKeyAuthenticationException -> AppErrorType.API_KEY_AUTHENTICATION_FAILED
 
             else -> AppErrorType.BAD_REQUEST
         }
