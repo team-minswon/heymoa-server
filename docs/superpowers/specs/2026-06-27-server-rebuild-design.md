@@ -66,17 +66,17 @@ type/issue/slug
 Examples:
 
 ```text
-chore/34/server-initial-baseline
-chore/35/restore-server-foundation
-feat/36/restore-common-support
-feat/37/restore-auth-users
-feat/38/restore-organization-signup
-feat/39/restore-profile-onboarding
-feat/40/restore-organization-dashboard
-feat/41/restore-inspection-client
-feat/42/restore-api-keys
-chore/43/restore-server-ops-parity
-release/44/server-rebuild-release
+chore/1/server-initial-baseline
+chore/2/restore-server-foundation
+feat/3/restore-common-support
+feat/4/restore-auth-users
+feat/5/restore-organization-signup
+feat/6/restore-profile-onboarding
+feat/7/restore-organization-dashboard
+feat/8/restore-inspection-client
+feat/9/restore-api-keys
+chore/10/restore-server-ops-parity
+release/11/server-rebuild-release
 ```
 
 ## Baseline Reset Scope
@@ -118,13 +118,13 @@ Purpose:
 Expected branch:
 
 ```text
-chore/34/server-initial-baseline
+chore/1/server-initial-baseline
 ```
 
 Expected PR title:
 
 ```text
-chore: reset server to initial baseline (#34)
+chore: reset server to initial baseline (#1)
 ```
 
 Verification:
@@ -146,7 +146,7 @@ Purpose:
 Expected branch:
 
 ```text
-chore/35/restore-server-foundation
+chore/2/restore-server-foundation
 ```
 
 Acceptance criteria:
@@ -168,7 +168,7 @@ Purpose:
 Expected branch:
 
 ```text
-feat/36/restore-common-support
+feat/3/restore-common-support
 ```
 
 Acceptance criteria:
@@ -187,7 +187,7 @@ Purpose:
 Expected branch:
 
 ```text
-feat/37/restore-auth-users
+feat/4/restore-auth-users
 ```
 
 Current API scope:
@@ -215,7 +215,7 @@ Purpose:
 Expected branch:
 
 ```text
-feat/38/restore-organization-signup
+feat/5/restore-organization-signup
 ```
 
 Acceptance criteria:
@@ -234,7 +234,7 @@ Purpose:
 Expected branch:
 
 ```text
-feat/39/restore-profile-onboarding
+feat/6/restore-profile-onboarding
 ```
 
 Current API scope:
@@ -259,7 +259,7 @@ Purpose:
 Expected branch:
 
 ```text
-feat/40/restore-organization-dashboard
+feat/7/restore-organization-dashboard
 ```
 
 Current API scope:
@@ -288,7 +288,7 @@ Purpose:
 Expected branch:
 
 ```text
-feat/41/restore-inspection-client
+feat/8/restore-inspection-client
 ```
 
 Current API scope:
@@ -313,7 +313,7 @@ Purpose:
 Expected branch:
 
 ```text
-feat/42/restore-api-keys
+feat/9/restore-api-keys
 ```
 
 Current API scope:
@@ -353,7 +353,7 @@ Purpose:
 Expected branch:
 
 ```text
-chore/43/restore-server-ops-parity
+chore/10/restore-server-ops-parity
 ```
 
 Acceptance criteria:
@@ -396,7 +396,7 @@ flowchart TD
 
 Each PR should use `.github/pull_request_template.md` and include:
 
-- `Closes #34` style issue closing syntax in the related issue section, using the actual issue number created for that PR.
+- `Closes #1` style issue closing syntax in the related issue section, using the actual issue number created for that PR.
 - A concise Korean summary.
 - Mermaid diagrams when the PR changes lifecycle, dependency, request flow, or release flow.
 - Verification commands actually run.
