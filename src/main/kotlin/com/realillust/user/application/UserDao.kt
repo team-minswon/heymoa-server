@@ -1,3 +1,7 @@
 package com.realillust.user.application
 
-interface UserDao
+import com.realillust.user.application.dto.UserMeResult
+
+interface UserDao {
+    fun findMeById(userId: Long): UserMeResult?
+}

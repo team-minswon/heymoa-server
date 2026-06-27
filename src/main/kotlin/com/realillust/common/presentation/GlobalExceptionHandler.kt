@@ -1,8 +1,14 @@
 package com.realillust.common.presentation
 
+import com.realillust.auth.application.exception.RefreshTokenExpiredException
+import com.realillust.auth.application.exception.RefreshTokenMissingException
+import com.realillust.auth.application.exception.RefreshTokenRevokedException
 import com.realillust.common.domain.BaseException
 import com.realillust.common.presentation.response.AppErrorType
 import com.realillust.common.presentation.response.AppResponse
+import com.realillust.onboarding.application.exception.OnboardingAlreadyCompletedException
+import com.realillust.onboarding.application.exception.OnboardingRequiredException
+import com.realillust.user.application.exception.UserNotFoundException
 import org.slf4j.LoggerFactory
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.MethodArgumentNotValidException
@@ -16,7 +22,16 @@ class GlobalExceptionHandler {
     @ExceptionHandler(BaseException::class)
     fun handleBaseException(e: BaseException): ResponseEntity<AppResponse<Unit>> {
         log.warn("BaseException: {}", e.message, e)
-        val errorType = AppErrorType.BAD_REQUEST
+
+        val errorType = when (e) {
+            is UserNotFoundException -> AppErrorType.USER_NOT_FOUND
+            is RefreshTokenMissingException -> AppErrorType.REFRESH_TOKEN_MISSING
+            is RefreshTokenExpiredException -> AppErrorType.REFRESH_TOKEN_EXPIRED
+            is RefreshTokenRevokedException -> AppErrorType.REFRESH_TOKEN_REVOKED
+            is OnboardingAlreadyCompletedException -> AppErrorType.ONBOARDING_ALREADY_COMPLETED
+            is OnboardingRequiredException -> AppErrorType.ONBOARDING_REQUIRED
+            else -> AppErrorType.BAD_REQUEST
+        }
         val response = AppResponse.error(errorType)
         return ResponseEntity(response, errorType.status)
     }
