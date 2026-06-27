@@ -25,7 +25,7 @@ class AuthServiceOrganizationIntegrationTest(
 ) : AbstractIntegrationTest() {
 
     @Test
-    fun `new oauth signup creates default organization in signup transaction`() {
+    fun `신규 OAuth 가입 시 가입 트랜잭션에서 기본 조직을 생성한다`() {
         val result = authService.handleOAuth2Login(
             oauth2User = googleUser(
                 sub = "google-new-org-user",
@@ -48,7 +48,7 @@ class AuthServiceOrganizationIntegrationTest(
     }
 
     @Test
-    fun `existing oauth login does not create another organization`() {
+    fun `기존 OAuth 로그인 시 추가 조직을 생성하지 않는다`() {
         val user = userRepository.save(
             User(
                 name = "Existing Org User",

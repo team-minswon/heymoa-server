@@ -25,7 +25,17 @@ class AuthE2eTest(
 ) : AbstractE2eTest() {
 
     @Test
-    fun `refresh token을 회전하고 access token과 refresh token 쿠키를 설정한다`() {
+    fun `액세스 토큰 쿠키가 없으면 보호 API를 사용할 수 없다`() {
+        RestAssured.given()
+            .get("/v1/users/me")
+            .then()
+            .statusCode(HttpStatus.UNAUTHORIZED.value())
+            .body("success", equalTo(false))
+            .body("error.code", equalTo("UNAUTHORIZED"))
+    }
+
+    @Test
+    fun `리프레시 토큰을 회전하고 액세스 토큰과 리프레시 토큰 쿠키를 설정한다`() {
         val user = userRepository.save(
             User(
                 name = "Kim",
@@ -61,7 +71,7 @@ class AuthE2eTest(
     }
 
     @Test
-    fun `access token 쿠키가 유효하면 현재 사용자를 조회한다`() {
+    fun `액세스 토큰 쿠키가 유효하면 현재 사용자를 조회한다`() {
         val user = userRepository.save(
             User(
                 name = "Cookie User",
@@ -83,7 +93,7 @@ class AuthE2eTest(
     }
 
     @Test
-    fun `logout은 session을 폐기하고 access token과 refresh token 쿠키를 만료한다`() {
+    fun `로그아웃은 세션을 폐기하고 액세스 토큰과 리프레시 토큰 쿠키를 만료한다`() {
         val user = userRepository.save(
             User(
                 name = "Logout User",

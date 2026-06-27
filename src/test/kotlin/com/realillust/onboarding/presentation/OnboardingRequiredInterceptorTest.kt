@@ -1,82 +1,124 @@
 package com.realillust.onboarding.presentation
 
-import com.realillust.auth.application.AuthProperties
-import com.realillust.auth.application.TokenProvider
-import com.realillust.common.presentation.response.AppResponse
+import com.realillust.common.presentation.security.UserPrincipal
 import com.realillust.onboarding.application.OnboardingProfileRepository
-import com.realillust.onboarding.domain.OnboardingProfile
-import com.realillust.support.AbstractE2eTest
-import com.realillust.user.application.UserRepository
-import com.realillust.user.domain.User
-import io.restassured.RestAssured
-import org.hamcrest.Matchers.equalTo
-import org.junit.jupiter.api.Test
-import org.springframework.boot.test.context.TestConfiguration
-import org.springframework.context.annotation.Bean
-import org.springframework.context.annotation.Import
-import org.springframework.http.HttpStatus
-import org.springframework.web.bind.annotation.GetMapping
-import org.springframework.web.bind.annotation.RequestMapping
-import org.springframework.web.bind.annotation.RestController
-import java.time.Instant
+import com.realillust.onboarding.application.exception.OnboardingRequiredException
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.booleans.shouldBeTrue
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import org.springframework.mock.web.MockHttpServletRequest
+import org.springframework.mock.web.MockHttpServletResponse
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
+import org.springframework.security.core.context.SecurityContextHolder
 
-@Import(OnboardingRequiredInterceptorTest.TestControllerConfiguration::class)
-class OnboardingRequiredInterceptorTest(
-    private val userRepository: UserRepository,
-    private val onboardingProfileRepository: OnboardingProfileRepository,
-    private val tokenProvider: TokenProvider,
-    private val authProperties: AuthProperties,
-) : AbstractE2eTest() {
+class OnboardingRequiredInterceptorTest :
+    DescribeSpec({
+        afterTest {
+            SecurityContextHolder.clearContext()
+        }
 
-    @Test
-    fun `온보딩 미완료 사용자는 앱 기능 API를 사용할 수 없다`() {
-        val user = userRepository.save(
-            User(name = "Locked User", email = "locked@example.com", emailVerified = true, image = null),
-        )
-        val accessToken = tokenProvider.issueAccessToken(user.id).token
+        describe("온보딩 필수 인터셉터") {
+            it("버전 1 API 밖의 요청은 온보딩 여부를 조회하지 않는다") {
+                val fixture = interceptorFixture()
 
-        RestAssured.given()
-            .cookie(authProperties.accessToken.cookie.name, accessToken)
-            .get("/v1/test-app-feature")
-            .then()
-            .statusCode(HttpStatus.FORBIDDEN.value())
-            .body("error.code", equalTo("ONBOARDING_REQUIRED"))
-    }
+                val allowed = fixture.interceptor.preHandle(
+                    request(method = "GET", uri = "/actuator/health"),
+                    MockHttpServletResponse(),
+                    handler(),
+                )
 
-    @Test
-    fun `온보딩 완료 사용자는 앱 기능 API를 사용할 수 있다`() {
-        val user = userRepository.save(
-            User(name = "Unlocked User", email = "unlocked@example.com", emailVerified = true, image = null),
-        )
-        onboardingProfileRepository.save(
-            OnboardingProfile(
-                userId = user.id,
-                acquisitionSource = "검색",
-                userType = "개발자",
-                primaryUseCase = "API 연동",
-                completedAt = Instant.now(),
-            ),
-        )
-        val accessToken = tokenProvider.issueAccessToken(user.id).token
+                allowed.shouldBeTrue()
+                verify(exactly = 0) {
+                    fixture.onboardingProfileRepository.existsCompletedByUserId(any())
+                }
+            }
 
-        RestAssured.given()
-            .cookie(authProperties.accessToken.cookie.name, accessToken)
-            .get("/v1/test-app-feature")
-            .then()
-            .statusCode(HttpStatus.OK.value())
-            .body("data", equalTo("ok"))
-    }
+            it("온보딩 전 허용 API는 온보딩 여부를 조회하지 않는다") {
+                val fixture = interceptorFixture()
+                authenticate(userId = 10L)
+                val requests = listOf(
+                    request(method = "POST", uri = "/v1/auth/logout"),
+                    request(method = "GET", uri = "/v1/users/me"),
+                    request(method = "POST", uri = "/v1/onboarding/profile"),
+                )
 
-    @TestConfiguration
-    class TestControllerConfiguration {
-        @Bean
-        fun testAppFeatureController(): TestAppFeatureController = TestAppFeatureController()
-    }
+                requests.forEach { request ->
+                    fixture.interceptor.preHandle(request, MockHttpServletResponse(), handler()).shouldBeTrue()
+                }
+                verify(exactly = 0) {
+                    fixture.onboardingProfileRepository.existsCompletedByUserId(any())
+                }
+            }
 
-    @RestController
-    @RequestMapping("/v1/test-app-feature")
-    class TestAppFeatureController {
-        @GetMapping
-        fun get(): AppResponse<String> = AppResponse.success("ok")
-    }
+            it("인증 principal이 없으면 security filter가 처리하도록 통과시킨다") {
+                val fixture = interceptorFixture()
+
+                val allowed = fixture.interceptor.preHandle(
+                    request(method = "GET", uri = "/v1/organizations"),
+                    MockHttpServletResponse(),
+                    handler(),
+                )
+
+                allowed.shouldBeTrue()
+                verify(exactly = 0) {
+                    fixture.onboardingProfileRepository.existsCompletedByUserId(any())
+                }
+            }
+
+            it("온보딩 미완료 사용자가 보호된 API에 접근하면 예외를 던진다") {
+                val fixture = interceptorFixture()
+                authenticate(userId = 10L)
+                every { fixture.onboardingProfileRepository.existsCompletedByUserId(10L) } returns false
+
+                shouldThrow<OnboardingRequiredException> {
+                    fixture.interceptor.preHandle(
+                        request(method = "GET", uri = "/v1/organizations"),
+                        MockHttpServletResponse(),
+                        handler(),
+                    )
+                }
+            }
+
+            it("온보딩 완료 사용자는 보호된 API를 통과한다") {
+                val fixture = interceptorFixture()
+                authenticate(userId = 10L)
+                every { fixture.onboardingProfileRepository.existsCompletedByUserId(10L) } returns true
+
+                val allowed = fixture.interceptor.preHandle(
+                    request(method = "GET", uri = "/v1/organizations"),
+                    MockHttpServletResponse(),
+                    handler(),
+                )
+
+                allowed.shouldBeTrue()
+            }
+        }
+    })
+
+private data class OnboardingRequiredInterceptorFixture(
+    val onboardingProfileRepository: OnboardingProfileRepository,
+    val interceptor: OnboardingRequiredInterceptor,
+)
+
+private fun interceptorFixture(): OnboardingRequiredInterceptorFixture {
+    val repository = mockk<OnboardingProfileRepository>()
+    return OnboardingRequiredInterceptorFixture(
+        onboardingProfileRepository = repository,
+        interceptor = OnboardingRequiredInterceptor(repository),
+    )
 }
+
+private fun authenticate(userId: Long) {
+    SecurityContextHolder.getContext().authentication = UsernamePasswordAuthenticationToken(
+        UserPrincipal(userId),
+        null,
+        emptyList(),
+    )
+}
+
+private fun request(method: String, uri: String): MockHttpServletRequest = MockHttpServletRequest(method, uri)
+
+private fun handler(): Any = Any()

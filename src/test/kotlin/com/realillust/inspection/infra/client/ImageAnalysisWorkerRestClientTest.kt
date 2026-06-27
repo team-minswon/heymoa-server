@@ -11,9 +11,8 @@ import org.springframework.core.io.ByteArrayResource
 
 class ImageAnalysisWorkerRestClientTest :
     DescribeSpec({
-
-        describe("analyze") {
-            it("delegates image and temporary field to the HTTP client") {
+        describe("이미지 분석 요청") {
+            it("이미지와 임시 필드를 HTTP client에 위임한다") {
                 val httpClient = mockk<ImageAnalysisWorkerHttpClient>()
                 val client = ImageAnalysisWorkerRestClient(httpClient)
                 val image = object : ByteArrayResource("image".toByteArray()) {

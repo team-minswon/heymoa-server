@@ -79,7 +79,7 @@ class OrganizationServiceDashboardTest(
     }
 
     @Test
-    fun `owner는 조직 이름을 수정한다`() {
+    fun `소유자는 조직 이름을 수정한다`() {
         val owner = createUser("owner-rename@example.com")
         createOrganizationFixture(owner, "org_rename11", "Old organization")
 
@@ -94,7 +94,7 @@ class OrganizationServiceDashboardTest(
     }
 
     @Test
-    fun `owner가 아니면 조직 이름 수정이 거부된다`() {
+    fun `소유자가 아니면 조직 이름 수정이 거부된다`() {
         val member = createUser("member-rename@example.com")
         createOrganizationFixture(member, "org_forbid11", "Forbidden organization", OrganizationRole.MEMBER)
 

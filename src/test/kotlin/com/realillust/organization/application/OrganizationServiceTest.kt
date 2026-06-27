@@ -16,7 +16,7 @@ class OrganizationServiceTest(
 ) : AbstractIntegrationTest() {
 
     @Test
-    fun `기본 조직과 owner 멤버십 및 free entitlement를 생성한다`() {
+    fun `기본 조직과 소유자 멤버십 및 무료 사용 권한을 생성한다`() {
         val user = userRepository.save(
             User(
                 name = "Signup User",
