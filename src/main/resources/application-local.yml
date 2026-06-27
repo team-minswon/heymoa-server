@@ -4,30 +4,7 @@ app:
   api:
     base-url: http://localhost:8080
 
-spring:
-  datasource:
-    url: jdbc:postgresql://localhost:5432/realillust
-    username: realillust
-    password: realillust
-    driver-class-name: org.postgresql.Driver
-  jpa:
-    properties:
-      hibernate:
-        format_sql: true
-        highlight_sql: true
-
 logging:
   level:
+    root: DEBUG
     com.realillust: DEBUG
-    org.hibernate.SQL: DEBUG
-    org.hibernate.orm.jdbc.bind: TRACE
-
-auth:
-  access-token:
-    secret: access-token-jwt-secret-12345678901234567890-!@#$%^&*()
-    cookie:
-      domain: localhost
-  refresh-token:
-    hash-secret: refresh-token-hash-secret-12345678901234567890-!@#$%^&*()
-    cookie:
-      domain: localhost
