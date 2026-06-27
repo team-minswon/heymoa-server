@@ -10,5 +10,14 @@ class OrganizationMemberRepositoryImpl(private val organizationMemberJpaReposito
     override fun save(member: OrganizationMember): OrganizationMember = organizationMemberJpaRepository.save(member)
 
     override fun findAllByUserId(userId: Long): List<OrganizationMember> =
-        organizationMemberJpaRepository.findAllByUserId(userId)
+        organizationMemberJpaRepository.findAllByUserIdOrderByCreatedAtAsc(userId)
+
+    override fun findAllByOrganizationId(organizationId: Long): List<OrganizationMember> =
+        organizationMemberJpaRepository.findAllByOrganizationIdOrderByJoinedAtAsc(organizationId)
+
+    override fun findByOrganizationIdAndUserId(organizationId: Long, userId: Long): OrganizationMember? =
+        organizationMemberJpaRepository.findByOrganizationIdAndUserId(organizationId, userId)
+
+    override fun countByOrganizationId(organizationId: Long): Long =
+        organizationMemberJpaRepository.countByOrganizationId(organizationId)
 }

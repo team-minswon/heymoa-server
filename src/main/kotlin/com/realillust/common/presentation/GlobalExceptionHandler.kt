@@ -8,6 +8,9 @@ import com.realillust.common.presentation.response.AppErrorType
 import com.realillust.common.presentation.response.AppResponse
 import com.realillust.onboarding.application.exception.OnboardingAlreadyCompletedException
 import com.realillust.onboarding.application.exception.OnboardingRequiredException
+import com.realillust.organization.application.exception.OrganizationForbiddenException
+import com.realillust.organization.application.exception.OrganizationInvalidNameException
+import com.realillust.organization.application.exception.OrganizationNotFoundException
 import com.realillust.user.application.exception.UserNotFoundException
 import org.slf4j.LoggerFactory
 import org.springframework.http.ResponseEntity
@@ -25,6 +28,9 @@ class GlobalExceptionHandler {
 
         val errorType = when (e) {
             is UserNotFoundException -> AppErrorType.USER_NOT_FOUND
+            is OrganizationNotFoundException -> AppErrorType.NOT_FOUND
+            is OrganizationForbiddenException -> AppErrorType.FORBIDDEN
+            is OrganizationInvalidNameException -> AppErrorType.BAD_REQUEST
             is RefreshTokenMissingException -> AppErrorType.REFRESH_TOKEN_MISSING
             is RefreshTokenExpiredException -> AppErrorType.REFRESH_TOKEN_EXPIRED
             is RefreshTokenRevokedException -> AppErrorType.REFRESH_TOKEN_REVOKED
