@@ -1,4 +1,4 @@
-# Realillust Server Rebuild Design
+# Realillust Server Initial Implementation Design
 
 ## 목적
 
@@ -13,7 +13,7 @@
 - 모든 기능 복구 작업은 `dev`에서 feature branch를 만들고 PR로 `dev`에 squash merge한다.
 - 최종 검증이 끝난 `dev`는 release PR 또는 merge commit으로 `main`에 반영한다.
 - 중간 feature PR이 항상 완전한 서비스 동작을 보장할 필요는 없다.
-- 최종 `main`은 rebuild 시작 전 `main`과 동일한 API, DB migration, 설정, 테스트 결과를 제공해야 한다.
+- 최종 `main`은 시작 시점의 `main`과 동일한 API, DB migration, 설정, 테스트 결과를 제공해야 한다.
 
 ## 기준 커밋
 
@@ -76,7 +76,7 @@ feat/7/restore-organization-dashboard
 feat/8/restore-inspection-client
 feat/9/restore-api-keys
 chore/10/restore-server-ops-parity
-release/11/server-rebuild-release
+release/11/server-release
 ```
 
 ## Baseline Reset Scope
@@ -111,7 +111,7 @@ The baseline commit may be intentionally incomplete from a product perspective. 
 
 Purpose:
 
-- Create the explicit rebuild starting point.
+- Create the explicit initial implementation starting point.
 - Reduce the server to a minimal Spring application.
 - Keep docs and templates so later PRs can use the same workflow.
 
@@ -348,7 +348,7 @@ Purpose:
 
 - Restore Docker, compose, logging profile, actuator, metrics, and observability configuration.
 - Restore environment documentation.
-- Run final parity verification against the rebuild start point.
+- Run final parity verification against the initial implementation start point.
 
 Expected branch:
 
@@ -407,14 +407,14 @@ Each PR should use `.github/pull_request_template.md` and include:
 
 Each issue should use `.github/ISSUE_TEMPLATE/feature_request.yml` or `bug_report.yml`.
 
-For rebuild issues, use:
+For initial implementation issues, use:
 
 - Reporter: `Human with AI assistance` or `AI agent`.
 - Area: closest affected area.
-- Problem: current server history is difficult to review and needs a clean rebuild record.
+- Problem: current server history is difficult to review and needs a clean initial implementation record.
 - Proposal: restore one bounded part of the current server behavior.
 - Acceptance criteria: specific API, DB, test, and parity requirements for that part.
-- Non-goals: later rebuild steps and unrelated cleanup.
+- Non-goals: later implementation steps and unrelated cleanup.
 - Evidence / references: this design doc and the relevant existing spec/plan.
 
 ## Final Parity Checklist
@@ -433,7 +433,7 @@ Before releasing `dev` to `main`, verify:
 
 ## Open Decisions
 
-The following details can be decided during execution without changing the rebuild strategy:
+The following details can be decided during execution without changing the implementation strategy:
 
 - Whether the baseline commit keeps Docker/deploy files or restores them later in the ops parity PR.
 - Whether dependency cleanup is allowed when behavior remains identical.
@@ -442,4 +442,4 @@ The following details can be decided during execution without changing the rebui
 The following details should be decided before the first code reset PR:
 
 - Exact issue numbers, because branch names include issue numbers.
-- Whether old non-main branches such as `api-key-management` and `default-organization-signup` should be left untouched or deleted after rebuild completion.
+- Whether old non-main branches such as `api-key-management` and `default-organization-signup` should be left untouched or deleted after the initial implementation work is complete.
