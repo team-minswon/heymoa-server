@@ -1,8 +1,10 @@
 package com.realillust.common.presentation.security
 
 import com.realillust.auth.application.AuthProperties
+import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.core.annotation.Order
 import org.springframework.core.convert.converter.Converter
 import org.springframework.http.HttpMethod
 import org.springframework.security.authentication.AbstractAuthenticationToken
@@ -31,6 +33,24 @@ class SecurityConfig(
 ) {
 
     @Bean
+    @Order(0)
+    fun actuatorSecurityFilterChain(http: HttpSecurity): SecurityFilterChain {
+        http {
+            securityMatcher(EndpointRequest.to("health", "prometheus"))
+            httpBasic { disable() }
+            formLogin { disable() }
+            logout { disable() }
+            requestCache { NullRequestCache() }
+            csrf { disable() }
+            authorizeHttpRequests {
+                authorize(anyRequest, permitAll)
+            }
+        }
+        return http.build()
+    }
+
+    @Bean
+    @Order(1)
     fun securityFilterChain(http: HttpSecurity): SecurityFilterChain {
         http {
             httpBasic { disable() }
@@ -42,10 +62,10 @@ class SecurityConfig(
             sessionManagement { sessionCreationPolicy = SessionCreationPolicy.STATELESS }
             oauth2Login {
                 authorizationEndpoint {
-                    baseUri = "/api/v1/auth/oauth2/authorize"
+                    baseUri = "/v1/auth/oauth2/authorize"
                     authorizationRequestRepository = cookieAuthorizationRequestRepository
                 }
-                redirectionEndpoint { baseUri = "/api/v1/auth/oauth2/callback/*" }
+                redirectionEndpoint { baseUri = "/v1/auth/oauth2/callback/*" }
                 authenticationSuccessHandler = oauth2AuthenticationSuccessHandler
                 authenticationFailureHandler = oauth2AuthenticationFailureHandler
             }
@@ -58,9 +78,9 @@ class SecurityConfig(
                 accessDeniedHandler = this@SecurityConfig.accessDeniedHandler
             }
             authorizeHttpRequests {
-                authorize(HttpMethod.POST, "/api/v1/auth/refresh", permitAll)
-                authorize(HttpMethod.POST, "/api/v1/auth/logout", permitAll)
-                authorize("/api/v1/auth/oauth2/**", permitAll)
+                authorize(HttpMethod.POST, "/v1/auth/refresh", permitAll)
+                authorize(HttpMethod.POST, "/v1/auth/logout", permitAll)
+                authorize("/v1/auth/oauth2/**", permitAll)
                 authorize(anyRequest, authenticated)
             }
         }

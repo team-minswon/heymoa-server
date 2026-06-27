@@ -10,6 +10,7 @@ import com.realillust.user.application.UserRepository
 import com.realillust.user.domain.User
 import io.restassured.RestAssured
 import org.assertj.core.api.Assertions
+import org.hamcrest.Matchers.equalTo
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
@@ -46,7 +47,7 @@ class AuthE2eTest(
 
         val response = RestAssured.given()
             .cookie(authProperties.refreshToken.cookie.name, rawRefreshToken)
-            .post("/api/v1/auth/refresh")
+            .post("/v1/auth/refresh")
             .then()
             .statusCode(HttpStatus.OK.value())
             .extract()
@@ -73,9 +74,12 @@ class AuthE2eTest(
 
         RestAssured.given()
             .cookie(authProperties.accessToken.cookie.name, accessToken)
-            .get("/api/v1/users/me")
+            .get("/v1/users/me")
             .then()
             .statusCode(HttpStatus.OK.value())
+            .body("success", equalTo(true))
+            .body("data.email", equalTo("cookie-user@example.com"))
+            .body("data.onboardingCompleted", equalTo(false))
     }
 
     @Test
@@ -101,7 +105,7 @@ class AuthE2eTest(
 
         val response = RestAssured.given()
             .cookie(authProperties.refreshToken.cookie.name, rawRefreshToken)
-            .post("/api/v1/auth/logout")
+            .post("/v1/auth/logout")
             .then()
             .statusCode(HttpStatus.OK.value())
             .extract()
