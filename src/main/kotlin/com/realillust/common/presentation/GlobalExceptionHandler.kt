@@ -1,5 +1,8 @@
 package com.realillust.common.presentation
 
+import com.realillust.apikey.application.exception.ApiKeyAuthenticationException
+import com.realillust.apikey.application.exception.ApiKeyInvalidNameException
+import com.realillust.apikey.application.exception.ApiKeyNotFoundException
 import com.realillust.auth.application.exception.RefreshTokenExpiredException
 import com.realillust.auth.application.exception.RefreshTokenMissingException
 import com.realillust.auth.application.exception.RefreshTokenRevokedException
@@ -9,7 +12,6 @@ import com.realillust.common.presentation.response.AppResponse
 import com.realillust.onboarding.application.exception.OnboardingAlreadyCompletedException
 import com.realillust.onboarding.application.exception.OnboardingRequiredException
 import com.realillust.organization.application.exception.OrganizationForbiddenException
-import com.realillust.organization.application.exception.OrganizationInvalidNameException
 import com.realillust.organization.application.exception.OrganizationNotFoundException
 import com.realillust.user.application.exception.UserNotFoundException
 import org.slf4j.LoggerFactory
@@ -27,15 +29,33 @@ class GlobalExceptionHandler {
         log.warn("BaseException: {}", e.message, e)
 
         val errorType = when (e) {
+            // user
             is UserNotFoundException -> AppErrorType.USER_NOT_FOUND
-            is OrganizationNotFoundException -> AppErrorType.NOT_FOUND
-            is OrganizationForbiddenException -> AppErrorType.FORBIDDEN
-            is OrganizationInvalidNameException -> AppErrorType.BAD_REQUEST
+
+            // auth
             is RefreshTokenMissingException -> AppErrorType.REFRESH_TOKEN_MISSING
+
             is RefreshTokenExpiredException -> AppErrorType.REFRESH_TOKEN_EXPIRED
+
             is RefreshTokenRevokedException -> AppErrorType.REFRESH_TOKEN_REVOKED
+
+            // onboarding
             is OnboardingAlreadyCompletedException -> AppErrorType.ONBOARDING_ALREADY_COMPLETED
+
             is OnboardingRequiredException -> AppErrorType.ONBOARDING_REQUIRED
+
+            // organization
+            is OrganizationNotFoundException -> AppErrorType.NOT_FOUND
+
+            is OrganizationForbiddenException -> AppErrorType.FORBIDDEN
+
+            // api key
+            is ApiKeyNotFoundException -> AppErrorType.API_KEY_NOT_FOUND
+
+            is ApiKeyInvalidNameException -> AppErrorType.API_KEY_INVALID_NAME
+
+            is ApiKeyAuthenticationException -> AppErrorType.API_KEY_AUTHENTICATION_FAILED
+
             else -> AppErrorType.BAD_REQUEST
         }
         val response = AppResponse.error(errorType)
@@ -45,6 +65,7 @@ class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentNotValidException::class)
     fun handleMethodArgumentNotValidException(e: MethodArgumentNotValidException): ResponseEntity<AppResponse<Unit>> {
         log.warn("ValidationException: {}", e.message, e)
+
         val errorType = AppErrorType.BAD_REQUEST
         val response = AppResponse.error(errorType)
         return ResponseEntity(response, errorType.status)
@@ -53,6 +74,7 @@ class GlobalExceptionHandler {
     @ExceptionHandler(Exception::class)
     fun handleException(e: Exception): ResponseEntity<AppResponse<Unit>> {
         log.error("Exception: {}", e.message, e)
+
         val errorType = AppErrorType.INTERNAL_SERVER_ERROR
         val response = AppResponse.error(errorType)
         return ResponseEntity(response, errorType.status)

@@ -29,7 +29,9 @@ class OnboardingRequiredInterceptor(private val onboardingProfileRepository: Onb
         }
 
         if (!onboardingProfileRepository.existsCompletedByUserId(principal.userId)) {
-            throw OnboardingRequiredException()
+            throw OnboardingRequiredException(
+                "온보딩 미완료 사용자가 보호된 API에 접근했습니다. userId=${principal.userId} method=${request.method} uri=${request.requestURI}",
+            )
         }
 
         return true
