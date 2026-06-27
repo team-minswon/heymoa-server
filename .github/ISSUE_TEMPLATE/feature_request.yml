@@ -1,5 +1,5 @@
 name: Work item
-description: Track setup, rebuild, documentation, feature, or product-behavior work.
+description: Track setup, documentation, feature, or product-behavior work.
 title: "task: "
 body:
   - type: markdown
