@@ -3,6 +3,8 @@ package com.realillust.common.presentation
 import com.realillust.analysis.application.exception.AnalysisNotFoundException
 import com.realillust.analysis.application.exception.QuotaExceededException
 import com.realillust.analysis.application.exception.RateLimitExceededException
+import com.realillust.analysis.application.exception.IdempotencyConflictException
+import com.realillust.analysis.application.exception.IdempotencyInProgressException
 import com.realillust.apikey.application.exception.ApiKeyAuthenticationException
 import com.realillust.apikey.application.exception.ApiKeyInvalidNameException
 import com.realillust.apikey.application.exception.ApiKeyNotFoundException
@@ -67,6 +69,10 @@ class GlobalExceptionHandler {
             is QuotaExceededException -> AppErrorType.QUOTA_EXCEEDED
 
             is AnalysisNotFoundException -> AppErrorType.ANALYSIS_NOT_FOUND
+
+            is IdempotencyConflictException -> AppErrorType.IDEMPOTENCY_CONFLICT
+
+            is IdempotencyInProgressException -> AppErrorType.IDEMPOTENCY_IN_PROGRESS
 
             // webhook
             is WebhookEndpointNotFoundException -> AppErrorType.WEBHOOK_NOT_FOUND

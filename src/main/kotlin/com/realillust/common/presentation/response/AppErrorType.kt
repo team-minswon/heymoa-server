@@ -33,6 +33,8 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     RATE_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "요청 한도를 초과했습니다."),
     QUOTA_EXCEEDED(HttpStatus.PAYMENT_REQUIRED, "월간 사용량 한도를 초과했습니다."),
     ANALYSIS_NOT_FOUND(HttpStatus.NOT_FOUND, "존재하지 않는 analysis입니다."),
+    IDEMPOTENCY_CONFLICT(HttpStatus.CONFLICT, "동일한 멱등성 키로 다른 요청이 이미 처리되었습니다."),
+    IDEMPOTENCY_IN_PROGRESS(HttpStatus.CONFLICT, "동일한 멱등성 키의 요청이 현재 처리 중입니다."),
 
     // webhook
     WEBHOOK_NOT_FOUND(HttpStatus.NOT_FOUND, "존재하지 않는 webhook입니다."),
