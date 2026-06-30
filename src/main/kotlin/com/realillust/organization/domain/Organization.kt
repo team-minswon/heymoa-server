@@ -1,6 +1,7 @@
 package com.realillust.organization.domain
 
 import com.realillust.common.infra.persistence.AuditableEntity
+import com.realillust.organization.application.exception.OrganizationInvalidNameException
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.GeneratedValue
@@ -20,4 +21,11 @@ class Organization(
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     val id: Long = 0L
+
+    fun rename(newName: String) {
+        if (newName.isBlank() || newName.length > 255) {
+            throw OrganizationInvalidNameException()
+        }
+        this.name = newName
+    }
 }
