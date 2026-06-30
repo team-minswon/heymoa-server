@@ -103,6 +103,8 @@ interface WebhookHttpClient {
 }
 ```
 
+구현체는 Spring 6의 `RestClient`를 활용해 타임아웃 및 요청을 관리하도록 `RestClientWebhookHttpClient`로 전환한다.
+
 ### 3.3 WebhookDeliveryService (MODIFY)
 - 발송 시점에 `X-RealIllust-*` 헤더 맵을 동적으로 구성한다.
 - HTTP 호출 후 결과 및 Latency 측정값을 기반으로 `WebhookAttempt` 엔티티를 생성하고, `WebhookDelivery`의 상태 업데이트 트랜잭션과 함께 저장한다.
