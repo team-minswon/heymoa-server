@@ -51,7 +51,7 @@ After this plan, fresh jobs should call `ImageAnalysisWorkerClient.analyze(...)`
 **Files:**
 - Modify: `src/test/kotlin/com/realillust/analysis/application/AnalysisJobServiceTest.kt`
 
-- [ ] **Step 1: Replace the test fixture with a worker-aware fixture**
+- [x] **Step 1: Replace the test fixture with a worker-aware fixture**
 
 Replace the current service fixture fields with this version. This adds `workerClient` and retry backoff properties.
 
@@ -84,7 +84,7 @@ private val service = AnalysisJobService(
 )
 ```
 
-- [ ] **Step 2: Replace the fresh processing scaffold test with a success test**
+- [x] **Step 2: Replace the fresh processing scaffold test with a success test**
 
 Remove `fresh due job is marked processing without real worker dispatch` and add:
 
@@ -121,7 +121,7 @@ fun `fresh due job dispatches worker succeeds commits usage and creates succeede
 }
 ```
 
-- [ ] **Step 3: Add retryable failure with attempts remaining test**
+- [x] **Step 3: Add retryable failure with attempts remaining test**
 
 Add:
 
@@ -148,7 +148,7 @@ fun `retryable worker failure reschedules job and keeps usage reserved`() {
 }
 ```
 
-- [ ] **Step 4: Add exhausted retryable failure test**
+- [x] **Step 4: Add exhausted retryable failure test**
 
 Add:
 
@@ -175,7 +175,7 @@ fun `exhausted retryable worker failure fails analysis releases usage and create
 }
 ```
 
-- [ ] **Step 5: Add non-retryable failure test**
+- [x] **Step 5: Add non-retryable failure test**
 
 Add:
 
@@ -201,7 +201,7 @@ fun `non retryable worker failure fails analysis commits usage and creates faile
 }
 ```
 
-- [ ] **Step 6: Add unknown failure test**
+- [x] **Step 6: Add unknown failure test**
 
 Add:
 
@@ -225,7 +225,7 @@ fun `unknown worker failure is treated as retryable system failure`() {
 }
 ```
 
-- [ ] **Step 7: Update existing stale and missing analysis tests for worker mock**
+- [x] **Step 7: Update existing stale and missing analysis tests for worker mock**
 
 In `stale due job expires analysis usage and creates expired webhook delivery`, add:
 
@@ -239,7 +239,7 @@ In `missing analysis expires job`, add:
 verify(exactly = 0) { workerClient.analyze(any()) }
 ```
 
-- [ ] **Step 8: Replace the helper method**
+- [x] **Step 8: Replace the helper method**
 
 Replace the `job` helper with:
 
@@ -255,7 +255,7 @@ private fun job(
 )
 ```
 
-- [ ] **Step 9: Add imports**
+- [x] **Step 9: Add imports**
 
 Ensure the test imports include:
 
@@ -265,7 +265,7 @@ import com.realillust.analysis.infra.client.NonRetryableImageAnalysisWorkerClien
 import com.realillust.analysis.infra.client.RetryableImageAnalysisWorkerClientException
 ```
 
-- [ ] **Step 10: Run the focused test and verify it fails**
+- [x] **Step 10: Run the focused test and verify it fails**
 
 Run:
 
@@ -283,7 +283,7 @@ Expected: compilation fails because `AnalysisJobProperties` does not have `maxAt
 - Modify: `src/main/kotlin/com/realillust/analysis/application/AnalysisJobProperties.kt`
 - Modify: `src/main/resources/application.yml`
 
-- [ ] **Step 1: Add terminal methods to `Analysis`**
+- [x] **Step 1: Add terminal methods to `Analysis`**
 
 In `Analysis.kt`, add these methods below `markProcessing()`:
 
@@ -299,7 +299,7 @@ fun markFailed() {
 
 Keep the existing `markExpired()` method below them.
 
-- [ ] **Step 2: Add transition methods to `AnalysisJob`**
+- [x] **Step 2: Add transition methods to `AnalysisJob`**
 
 In `AnalysisJob.kt`, add these methods below `markProcessing(...)`:
 
@@ -327,7 +327,7 @@ fun markFailed(errorCode: String) {
 }
 ```
 
-- [ ] **Step 3: Clear locks in `markExpired`**
+- [x] **Step 3: Clear locks in `markExpired`**
 
 Update `markExpired` to clear lock fields:
 
@@ -340,7 +340,7 @@ fun markExpired(errorCode: String = "ANALYSIS_JOB_EXPIRED") {
 }
 ```
 
-- [ ] **Step 4: Extend `AnalysisJobProperties`**
+- [x] **Step 4: Extend `AnalysisJobProperties`**
 
 Replace `AnalysisJobProperties.kt` with:
 
@@ -370,7 +370,7 @@ data class AnalysisJobProperties(
 }
 ```
 
-- [ ] **Step 5: Add retry config defaults**
+- [x] **Step 5: Add retry config defaults**
 
 In `application.yml`, update `analysis.job`:
 
@@ -386,7 +386,7 @@ In `application.yml`, update `analysis.job`:
       - 45s
 ```
 
-- [ ] **Step 6: Run focused test and verify remaining failures**
+- [x] **Step 6: Run focused test and verify remaining failures**
 
 Run:
 
@@ -404,7 +404,7 @@ Expected: failures now point to worker DTO/service behavior, not missing `Analys
 - Modify: `src/main/kotlin/com/realillust/analysis/infra/client/ImageAnalysisWorkerHttpClient.kt`
 - Modify: `src/main/kotlin/com/realillust/analysis/infra/client/ImageAnalysisWorkerRestClient.kt`
 
-- [ ] **Step 1: Replace worker request DTO**
+- [x] **Step 1: Replace worker request DTO**
 
 Replace `ImageAnalysisWorkerRequest.kt` with:
 
@@ -420,7 +420,7 @@ data class ImageAnalysisWorkerRequest(
 )
 ```
 
-- [ ] **Step 2: Replace worker response DTO**
+- [x] **Step 2: Replace worker response DTO**
 
 Replace `ImageAnalysisWorkerResponse.kt` with:
 
@@ -430,7 +430,7 @@ package com.realillust.analysis.application.dto
 data class ImageAnalysisWorkerResponse(val accepted: Boolean = true)
 ```
 
-- [ ] **Step 3: Change HTTP interface to JSON POST**
+- [x] **Step 3: Change HTTP interface to JSON POST**
 
 Replace `ImageAnalysisWorkerHttpClient.kt` with:
 
@@ -456,7 +456,7 @@ interface ImageAnalysisWorkerHttpClient {
 }
 ```
 
-- [ ] **Step 4: Update REST client adapter**
+- [x] **Step 4: Update REST client adapter**
 
 Replace the body of `ImageAnalysisWorkerRestClient.analyze` with:
 
@@ -470,7 +470,7 @@ override fun analyze(request: ImageAnalysisWorkerRequest): ImageAnalysisWorkerRe
 }
 ```
 
-- [ ] **Step 5: Run compile**
+- [x] **Step 5: Run compile**
 
 Run:
 
@@ -485,7 +485,7 @@ Expected: compile still fails until `AnalysisJobService` constructor and worker 
 **Files:**
 - Modify: `src/main/kotlin/com/realillust/analysis/application/AnalysisJobService.kt`
 
-- [ ] **Step 1: Add imports**
+- [x] **Step 1: Add imports**
 
 Add:
 
@@ -495,7 +495,7 @@ import com.realillust.analysis.infra.client.NonRetryableImageAnalysisWorkerClien
 import com.realillust.analysis.infra.client.RetryableImageAnalysisWorkerClientException
 ```
 
-- [ ] **Step 2: Inject worker client**
+- [x] **Step 2: Inject worker client**
 
 Update the constructor:
 
@@ -511,7 +511,7 @@ class AnalysisJobService(
 )
 ```
 
-- [ ] **Step 3: Replace `processDueJobs` implementation**
+- [x] **Step 3: Replace `processDueJobs` implementation**
 
 Remove `@Transactional` from `processDueJobs`. Replace the method with:
 
@@ -522,7 +522,7 @@ fun processDueJobs(limit: Int): Int {
 }
 ```
 
-- [ ] **Step 4: Add `processJob`**
+- [x] **Step 4: Add `processJob`**
 
 Add this private method below `processDueJobs`:
 
@@ -565,7 +565,7 @@ private fun processJob(job: AnalysisJob, now: Instant) {
 }
 ```
 
-- [ ] **Step 5: Add lifecycle helper methods**
+- [x] **Step 5: Add lifecycle helper methods**
 
 Add these private methods below `processJob`:
 
@@ -619,7 +619,7 @@ private fun expireJob(job: AnalysisJob, analysis: Analysis) {
 }
 ```
 
-- [ ] **Step 6: Save processing and missing-analysis state**
+- [x] **Step 6: Save processing and missing-analysis state**
 
 In `processJob`, after marking a missing-analysis job expired, save it:
 
@@ -636,7 +636,7 @@ analysisRepository.save(analysis)
 analysisJobRepository.save(job)
 ```
 
-- [ ] **Step 7: Remove broad transaction and stale cutoff local from old code**
+- [x] **Step 7: Remove broad transaction and stale cutoff local from old code**
 
 The old `val staleCutoff = now.minus(properties.staleTimeout)` inside `processDueJobs` should no longer exist.
 
@@ -646,7 +646,7 @@ The import below should also be removed because `processDueJobs` no longer holds
 import org.springframework.transaction.annotation.Transactional
 ```
 
-- [ ] **Step 8: Run focused test**
+- [x] **Step 8: Run focused test**
 
 Run:
 
@@ -661,7 +661,7 @@ Expected: all `AnalysisJobServiceTest` tests pass.
 **Files:**
 - Modify test files that manually construct `AnalysisJobProperties` or `AnalysisJobService`.
 
-- [ ] **Step 1: Search for constructor call sites**
+- [x] **Step 1: Search for constructor call sites**
 
 Run:
 
@@ -671,7 +671,7 @@ rtk rg -n "AnalysisJobProperties\\(|AnalysisJobService\\(" src/test src/main
 
 Expected: at least `AnalysisJobServiceTest` and Spring-managed constructor locations.
 
-- [ ] **Step 2: Update any remaining test `AnalysisJobProperties` constructors**
+- [x] **Step 2: Update any remaining test `AnalysisJobProperties` constructors**
 
 Any manual test constructor must use:
 
@@ -685,12 +685,12 @@ AnalysisJobProperties(
 )
 ```
 
-- [ ] **Step 3: Run compile**
+- [x] **Step 3: Run compile**
 
 Run:
 
 ```bash
-rtk ./gradlew compileKotlin testCompileKotlin
+rtk ./gradlew compileKotlin compileTestKotlin
 ```
 
 Expected: compilation succeeds. If a test fixture lacks `ImageAnalysisWorkerClient`, add a MockK `workerClient` and pass it before `properties`.
@@ -700,7 +700,7 @@ Expected: compilation succeeds. If a test fixture lacks `ImageAnalysisWorkerClie
 **Files:**
 - No planned source changes. Fix only failures caused by this feature.
 
-- [ ] **Step 1: Run analysis and webhook tests**
+- [x] **Step 1: Run analysis and webhook tests**
 
 Run:
 
@@ -710,7 +710,7 @@ rtk ./gradlew test --tests 'com.realillust.analysis.*' --tests 'com.realillust.w
 
 Expected: all selected tests pass.
 
-- [ ] **Step 2: Fix any behavior mismatches**
+- [x] **Step 2: Fix any behavior mismatches**
 
 If `AnalysisE2eTest` fails because config binding needs retry properties, confirm `application.yml` has:
 
@@ -732,7 +732,7 @@ ANALYSIS_FAILED("analysis.failed"),
 ANALYSIS_EXPIRED("analysis.expired"),
 ```
 
-- [ ] **Step 3: Commit implementation**
+- [x] **Step 3: Commit implementation**
 
 Run:
 
@@ -748,7 +748,7 @@ Expected: commit succeeds.
 **Files:**
 - Modify: `docs/superpowers/plans/2026-06-30-analysis-worker-dispatch-lifecycle.md`
 
-- [ ] **Step 1: Mark completed plan checkboxes**
+- [x] **Step 1: Mark completed plan checkboxes**
 
 As tasks finish, change completed checkboxes from:
 
@@ -762,7 +762,7 @@ to:
 - [x] **Step N: ...
 ```
 
-- [ ] **Step 2: Run Spotless**
+- [x] **Step 2: Run Spotless**
 
 Run:
 
@@ -772,7 +772,7 @@ rtk ./gradlew spotlessCheck
 
 Expected: pass.
 
-- [ ] **Step 3: Run full build**
+- [x] **Step 3: Run full build**
 
 Run:
 
@@ -782,7 +782,7 @@ rtk ./gradlew build
 
 Expected: pass.
 
-- [ ] **Step 4: Commit plan checkbox updates if needed**
+- [x] **Step 4: Commit plan checkbox updates if needed**
 
 Run:
 
@@ -793,7 +793,7 @@ rtk git commit -m "docs: complete analysis worker dispatch plan"
 
 Expected: commit succeeds if the plan file changed.
 
-- [ ] **Step 5: Push branch**
+- [x] **Step 5: Push branch**
 
 Run:
 
@@ -803,7 +803,7 @@ rtk git push -u origin feat/28/analysis-worker-dispatch-lifecycle
 
 Expected: branch is pushed.
 
-- [ ] **Step 6: Open PR to `dev`**
+- [x] **Step 6: Open PR to `dev`**
 
 Use this PR title:
 
@@ -853,7 +853,7 @@ flowchart LR
 Closes #28
 ````
 
-- [ ] **Step 7: Merge after review**
+- [x] **Step 7: Merge after review**
 
 After PR checks pass and the user approves:
 
