@@ -1,7 +1,11 @@
 package com.realillust.analysis.application
 
+import com.realillust.analysis.application.dto.ImageAnalysisWorkerRequest
+import com.realillust.analysis.domain.Analysis
 import com.realillust.analysis.domain.AnalysisJob
 import com.realillust.analysis.domain.AnalysisJobStatus
+import com.realillust.analysis.infra.client.NonRetryableImageAnalysisWorkerClientException
+import com.realillust.analysis.infra.client.RetryableImageAnalysisWorkerClientException
 import com.realillust.webhook.application.WebhookDeliveryService
 import com.realillust.webhook.domain.WebhookEventType
 import org.springframework.stereotype.Service
@@ -15,6 +19,7 @@ class AnalysisJobService(
     private val analysisRepository: AnalysisRepository,
     private val analysisUsageService: AnalysisUsageService,
     private val webhookDeliveryService: WebhookDeliveryService,
+    private val workerClient: ImageAnalysisWorkerClient,
     private val properties: AnalysisJobProperties,
     private val clock: Clock,
 ) {
@@ -28,25 +33,94 @@ class AnalysisJobService(
         ),
     )
 
-    @Transactional
     fun processDueJobs(limit: Int): Int {
         val now = Instant.now(clock)
+        return analysisJobRepository.findDue(limit, now).onEach { processJob(it, now) }.size
+    }
+
+    private fun processJob(job: AnalysisJob, now: Instant) {
+        val analysis = analysisRepository.findById(job.analysisId)
+        if (analysis == null) {
+            job.markExpired("ANALYSIS_NOT_FOUND")
+            analysisJobRepository.save(job)
+            return
+        }
+
+        if (isStale(job, now)) {
+            expireJob(job, analysis)
+            return
+        }
+
+        analysis.markQueued()
+        analysis.markProcessing()
+        job.markProcessing(now, WORKER_ID)
+        analysisRepository.save(analysis)
+        analysisJobRepository.save(job)
+
+        val request = ImageAnalysisWorkerRequest(
+            analysisId = analysis.publicId.toString(),
+            organizationId = analysis.organizationId,
+            requestPayload = analysis.requestPayload,
+        )
+
+        try {
+            workerClient.analyze(request)
+            completeSuccess(job, analysis)
+        } catch (exception: NonRetryableImageAnalysisWorkerClientException) {
+            completeNonRetryableFailure(job, analysis)
+        } catch (exception: RetryableImageAnalysisWorkerClientException) {
+            handleRetryableFailure(job, analysis, "WORKER_RETRYABLE_FAILURE")
+        } catch (exception: RuntimeException) {
+            handleRetryableFailure(job, analysis, "WORKER_UNKNOWN_FAILURE")
+        }
+    }
+
+    private fun isStale(job: AnalysisJob, now: Instant): Boolean {
         val staleCutoff = now.minus(properties.staleTimeout)
-        return analysisJobRepository.findDue(limit, now).onEach {
-            val analysis = analysisRepository.findById(it.analysisId)
-            if (analysis == null) {
-                it.markExpired("ANALYSIS_NOT_FOUND")
-            } else if (!it.availableAt.isAfter(staleCutoff)) {
-                analysis.markExpired()
-                it.markExpired()
-                analysisUsageService.expire(analysis.id)
-                webhookDeliveryService.createForAnalysis(analysis, WebhookEventType.ANALYSIS_EXPIRED)
-            } else {
-                analysis.markQueued()
-                analysis.markProcessing()
-                it.markProcessing(now, WORKER_ID)
-            }
-        }.size
+        return !job.availableAt.isAfter(staleCutoff)
+    }
+
+    private fun completeSuccess(job: AnalysisJob, analysis: Analysis) {
+        analysis.markSucceeded()
+        job.markSucceeded()
+        analysisRepository.save(analysis)
+        analysisJobRepository.save(job)
+        analysisUsageService.commit(analysis.id)
+        webhookDeliveryService.createForAnalysis(analysis, WebhookEventType.ANALYSIS_SUCCEEDED)
+    }
+
+    private fun completeNonRetryableFailure(job: AnalysisJob, analysis: Analysis) {
+        analysis.markFailed()
+        job.markFailed("WORKER_NON_RETRYABLE_FAILURE")
+        analysisRepository.save(analysis)
+        analysisJobRepository.save(job)
+        analysisUsageService.commit(analysis.id)
+        webhookDeliveryService.createForAnalysis(analysis, WebhookEventType.ANALYSIS_FAILED)
+    }
+
+    private fun handleRetryableFailure(job: AnalysisJob, analysis: Analysis, errorCode: String) {
+        if (job.attempts >= properties.maxAttempts) {
+            analysis.markFailed()
+            job.markFailed(errorCode)
+            analysisRepository.save(analysis)
+            analysisJobRepository.save(job)
+            analysisUsageService.release(analysis.id)
+            webhookDeliveryService.createForAnalysis(analysis, WebhookEventType.ANALYSIS_FAILED)
+            return
+        }
+
+        val nextAvailableAt = Instant.now(clock).plus(properties.backoffForAttempt(job.attempts))
+        job.markAvailableForRetry(nextAvailableAt, errorCode)
+        analysisJobRepository.save(job)
+    }
+
+    private fun expireJob(job: AnalysisJob, analysis: Analysis) {
+        analysis.markExpired()
+        job.markExpired()
+        analysisRepository.save(analysis)
+        analysisJobRepository.save(job)
+        analysisUsageService.expire(analysis.id)
+        webhookDeliveryService.createForAnalysis(analysis, WebhookEventType.ANALYSIS_EXPIRED)
     }
 
     companion object {

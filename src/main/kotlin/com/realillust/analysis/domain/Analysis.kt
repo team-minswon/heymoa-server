@@ -50,6 +50,14 @@ class Analysis(
         status = AnalysisStatus.PROCESSING
     }
 
+    fun markSucceeded() {
+        status = AnalysisStatus.SUCCEEDED
+    }
+
+    fun markFailed() {
+        status = AnalysisStatus.FAILED
+    }
+
     fun markExpired() {
         status = AnalysisStatus.EXPIRED
     }

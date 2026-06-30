@@ -70,6 +70,11 @@ analysis:
     fixed-delay: 10s
     stale-timeout: 10m
     batch-size: 20
+    max-attempts: 3
+    retry-backoffs:
+      - 5s
+      - 15s
+      - 45s
   usage-cleanup:
     fixed-delay: 5m
     batch-size: 100

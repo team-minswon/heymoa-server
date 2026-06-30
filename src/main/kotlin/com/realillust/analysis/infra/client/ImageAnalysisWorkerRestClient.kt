@@ -14,12 +14,9 @@ class ImageAnalysisWorkerRestClient(private val httpClient: ImageAnalysisWorkerH
 
     override fun analyze(request: ImageAnalysisWorkerRequest): ImageAnalysisWorkerResponse {
         val startedAt = System.nanoTime()
-        val response = httpClient.analyze(
-            image = request.image,
-            temporaryField = request.temporaryField,
-        )
+        val response = httpClient.analyze(request)
         val durationMs = (System.nanoTime() - startedAt).toDuration(DurationUnit.NANOSECONDS).inWholeMilliseconds
-        log.info("image_analysis_worker_completed durationMs={}", durationMs)
+        log.info("image_analysis_worker_completed analysisId={} durationMs={}", request.analysisId, durationMs)
         return response
     }
 

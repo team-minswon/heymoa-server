@@ -47,8 +47,32 @@ class AnalysisJob(
         lockedBy = workerId
     }
 
+    fun markSucceeded() {
+        status = AnalysisJobStatus.SUCCEEDED
+        lockedAt = null
+        lockedBy = null
+        lastErrorCode = null
+    }
+
+    fun markAvailableForRetry(availableAt: Instant, errorCode: String) {
+        status = AnalysisJobStatus.AVAILABLE
+        this.availableAt = availableAt
+        lockedAt = null
+        lockedBy = null
+        lastErrorCode = errorCode
+    }
+
+    fun markFailed(errorCode: String) {
+        status = AnalysisJobStatus.FAILED
+        lockedAt = null
+        lockedBy = null
+        lastErrorCode = errorCode
+    }
+
     fun markExpired(errorCode: String = "ANALYSIS_JOB_EXPIRED") {
         status = AnalysisJobStatus.EXPIRED
+        lockedAt = null
+        lockedBy = null
         lastErrorCode = errorCode
     }
 }

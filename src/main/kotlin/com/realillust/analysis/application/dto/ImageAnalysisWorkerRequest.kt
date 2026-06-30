@@ -1,5 +1,5 @@
 package com.realillust.analysis.application.dto
 
-import org.springframework.core.io.Resource
+import tools.jackson.databind.JsonNode
 
-data class ImageAnalysisWorkerRequest(val image: Resource, val temporaryField: String)
+data class ImageAnalysisWorkerRequest(val analysisId: String, val organizationId: Long, val requestPayload: JsonNode)
