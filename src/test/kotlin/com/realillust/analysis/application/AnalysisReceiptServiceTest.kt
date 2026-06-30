@@ -84,7 +84,9 @@ class AnalysisReceiptServiceTest(
         assertThat(result.status).isEqualTo("RECEIVED")
 
         val idempotencyRecord = idempotencyKeyRepository.findByOrganizationIdAndApiKeyIdAndIdempotencyKey(
-            organization.id, apiKey.id, "key-first"
+            organization.id,
+            apiKey.id,
+            "key-first",
         )
         assertThat(idempotencyRecord).isNotNull
         assertThat(idempotencyRecord?.status).isEqualTo(AnalysisIdempotencyKeyStatus.COMPLETED)
@@ -181,8 +183,8 @@ class AnalysisReceiptServiceTest(
                 apiKeyId = apiKey.id,
                 idempotencyKey = key,
                 requestHash = IdempotencyHasher.hash(payload),
-                status = AnalysisIdempotencyKeyStatus.PROCESSING
-            )
+                status = AnalysisIdempotencyKeyStatus.PROCESSING,
+            ),
         )
 
         assertThatThrownBy {

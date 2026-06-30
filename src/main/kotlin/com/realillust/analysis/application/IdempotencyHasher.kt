@@ -13,20 +13,20 @@ object IdempotencyHasher {
         return hashBytes.joinToString("") { "%02x".format(it) }
     }
 
-    private fun canonicalize(node: JsonNode): String {
-        return when (node) {
-            is ObjectNode -> {
-                node.properties().asSequence()
-                    .sortedBy { it.key }
-                    .map { "\"${it.key}\":${canonicalize(it.value)}" }
-                    .joinToString(separator = ",", prefix = "{", postfix = "}")
-            }
-            is ArrayNode -> {
-                node.asSequence()
-                    .map { canonicalize(it) }
-                    .joinToString(separator = ",", prefix = "[", postfix = "]")
-            }
-            else -> node.toString()
+    private fun canonicalize(node: JsonNode): String = when (node) {
+        is ObjectNode -> {
+            node.properties().asSequence()
+                .sortedBy { it.key }
+                .map { "\"${it.key}\":${canonicalize(it.value)}" }
+                .joinToString(separator = ",", prefix = "{", postfix = "}")
         }
+
+        is ArrayNode -> {
+            node.asSequence()
+                .map { canonicalize(it) }
+                .joinToString(separator = ",", prefix = "[", postfix = "]")
+        }
+
+        else -> node.toString()
     }
 }

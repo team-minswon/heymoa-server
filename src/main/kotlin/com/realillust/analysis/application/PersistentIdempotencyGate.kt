@@ -12,14 +12,16 @@ import tools.jackson.databind.ObjectMapper
 @Component
 class PersistentIdempotencyGate(
     private val repository: AnalysisIdempotencyKeyRepository,
-    private val objectMapper: ObjectMapper
+    private val objectMapper: ObjectMapper,
 ) : IdempotencyGate {
 
     override fun checkOrClaim(context: AnalysisAdmissionContext, requestHash: String): IdempotencyResult {
         val key = context.idempotencyKey ?: return IdempotencyResult.Proceed
 
         val existing = repository.findByOrganizationIdAndApiKeyIdAndIdempotencyKey(
-            context.organizationId, context.apiKeyId, key
+            context.organizationId,
+            context.apiKeyId,
+            key,
         )
 
         if (existing != null) {
@@ -28,8 +30,10 @@ class PersistentIdempotencyGate(
             }
             return when (existing.status) {
                 AnalysisIdempotencyKeyStatus.PROCESSING -> throw IdempotencyInProgressException()
+
                 AnalysisIdempotencyKeyStatus.COMPLETED -> {
-                    val payload = requireNotNull(existing.responsePayload) { "Completed record must have response payload" }
+                    val payload =
+                        requireNotNull(existing.responsePayload) { "Completed record must have response payload" }
                     val result = objectMapper.readValue(payload, AnalysisReceiptResult::class.java)
                     IdempotencyResult.Replay(result)
                 }
@@ -43,8 +47,8 @@ class PersistentIdempotencyGate(
                 apiKeyId = context.apiKeyId,
                 idempotencyKey = key,
                 requestHash = requestHash,
-                status = AnalysisIdempotencyKeyStatus.PROCESSING
-            )
+                status = AnalysisIdempotencyKeyStatus.PROCESSING,
+            ),
         )
         return IdempotencyResult.Proceed
     }
@@ -53,14 +57,16 @@ class PersistentIdempotencyGate(
         context: AnalysisAdmissionContext,
         requestHash: String,
         analysisId: Long,
-        result: AnalysisReceiptResult
+        result: AnalysisReceiptResult,
     ) {
         val key = context.idempotencyKey ?: return
 
         val existing = requireNotNull(
             repository.findByOrganizationIdAndApiKeyIdAndIdempotencyKey(
-                context.organizationId, context.apiKeyId, key
-            )
+                context.organizationId,
+                context.apiKeyId,
+                key,
+            ),
         ) { "Idempotency key record not found on complete" }
 
         val payload = objectMapper.writeValueAsString(result)

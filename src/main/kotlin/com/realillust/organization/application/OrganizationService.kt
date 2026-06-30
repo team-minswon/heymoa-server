@@ -51,8 +51,7 @@ class OrganizationService(
     }
 
     @Transactional(readOnly = true)
-    fun getMyOrganizations(userId: Long): List<OrganizationSummaryResult> =
-        organizationDao.findMyOrganizations(userId)
+    fun getMyOrganizations(userId: Long): List<OrganizationSummaryResult> = organizationDao.findMyOrganizations(userId)
 
     @Transactional(readOnly = true)
     fun getOrganizationDetail(userId: Long, publicId: String): OrganizationDetailResult {

@@ -10,15 +10,13 @@ import java.time.Instant
 
 @Repository
 class WebhookDeliveryDaoImpl(private val queryFactory: JPAQueryFactory) : WebhookDeliveryDao {
-    override fun findDue(limit: Int, now: Instant): List<WebhookDelivery> {
-        return queryFactory
-            .selectFrom(webhookDelivery)
-            .where(
-                webhookDelivery.status.eq(WebhookDeliveryStatus.PENDING)
-                    .and(webhookDelivery.nextAttemptAt.loe(now))
-            )
-            .orderBy(webhookDelivery.nextAttemptAt.asc())
-            .limit(limit.toLong())
-            .fetch()
-    }
+    override fun findDue(limit: Int, now: Instant): List<WebhookDelivery> = queryFactory
+        .selectFrom(webhookDelivery)
+        .where(
+            webhookDelivery.status.eq(WebhookDeliveryStatus.PENDING)
+                .and(webhookDelivery.nextAttemptAt.loe(now)),
+        )
+        .orderBy(webhookDelivery.nextAttemptAt.asc())
+        .limit(limit.toLong())
+        .fetch()
 }

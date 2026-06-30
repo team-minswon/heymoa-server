@@ -1,8 +1,8 @@
 package com.realillust.analysis.application
 
-import tools.jackson.databind.ObjectMapper
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import tools.jackson.databind.ObjectMapper
 
 class IdempotencyHasherTest {
     private val objectMapper = ObjectMapper()

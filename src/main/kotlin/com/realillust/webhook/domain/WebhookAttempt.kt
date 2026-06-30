@@ -30,7 +30,7 @@ class WebhookAttempt(
     val latencyMs: Int,
 
     @Column(name = "created_at", nullable = false)
-    val createdAt: Instant
+    val createdAt: Instant,
 ) {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

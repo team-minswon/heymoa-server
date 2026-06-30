@@ -7,6 +7,6 @@ interface AnalysisIdempotencyKeyRepository {
     fun findByOrganizationIdAndApiKeyIdAndIdempotencyKey(
         organizationId: Long,
         apiKeyId: Long,
-        idempotencyKey: String
+        idempotencyKey: String,
     ): AnalysisIdempotencyKey?
 }

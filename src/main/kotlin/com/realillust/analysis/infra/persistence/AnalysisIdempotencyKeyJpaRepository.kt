@@ -7,6 +7,6 @@ interface AnalysisIdempotencyKeyJpaRepository : JpaRepository<AnalysisIdempotenc
     fun findByOrganizationIdAndApiKeyIdAndIdempotencyKey(
         organizationId: Long,
         apiKeyId: Long,
-        idempotencyKey: String
+        idempotencyKey: String,
     ): AnalysisIdempotencyKey?
 }

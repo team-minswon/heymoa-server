@@ -1,10 +1,10 @@
 package com.realillust.common.presentation
 
 import com.realillust.analysis.application.exception.AnalysisNotFoundException
-import com.realillust.analysis.application.exception.QuotaExceededException
-import com.realillust.analysis.application.exception.RateLimitExceededException
 import com.realillust.analysis.application.exception.IdempotencyConflictException
 import com.realillust.analysis.application.exception.IdempotencyInProgressException
+import com.realillust.analysis.application.exception.QuotaExceededException
+import com.realillust.analysis.application.exception.RateLimitExceededException
 import com.realillust.apikey.application.exception.ApiKeyAuthenticationException
 import com.realillust.apikey.application.exception.ApiKeyInvalidNameException
 import com.realillust.apikey.application.exception.ApiKeyNotFoundException

@@ -6,5 +6,5 @@ data class AnalysisAdmissionContext(
     val organizationId: Long,
     val apiKeyId: Long,
     val requestPayload: JsonNode,
-    val idempotencyKey: String? = null
+    val idempotencyKey: String? = null,
 )

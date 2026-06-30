@@ -5,16 +5,17 @@ import com.realillust.analysis.domain.AnalysisIdempotencyKey
 import org.springframework.stereotype.Repository
 
 @Repository
-class AnalysisIdempotencyKeyRepositoryImpl(
-    private val jpaRepository: AnalysisIdempotencyKeyJpaRepository
-) : AnalysisIdempotencyKeyRepository {
+class AnalysisIdempotencyKeyRepositoryImpl(private val jpaRepository: AnalysisIdempotencyKeyJpaRepository) :
+    AnalysisIdempotencyKeyRepository {
     override fun save(key: AnalysisIdempotencyKey): AnalysisIdempotencyKey = jpaRepository.save(key)
 
     override fun findByOrganizationIdAndApiKeyIdAndIdempotencyKey(
         organizationId: Long,
         apiKeyId: Long,
-        idempotencyKey: String
+        idempotencyKey: String,
     ): AnalysisIdempotencyKey? = jpaRepository.findByOrganizationIdAndApiKeyIdAndIdempotencyKey(
-        organizationId, apiKeyId, idempotencyKey
+        organizationId,
+        apiKeyId,
+        idempotencyKey,
     )
 }

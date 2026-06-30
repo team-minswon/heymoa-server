@@ -1,7 +1,7 @@
 package com.realillust.apikey.domain
 
-import com.realillust.common.infra.persistence.AuditableEntity
 import com.realillust.apikey.application.exception.ApiKeyInvalidNameException
+import com.realillust.common.infra.persistence.AuditableEntity
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.GeneratedValue
@@ -66,17 +66,15 @@ class ApiKey(
             name: String?,
             secretKeyHash: String,
             secretSuffix: String,
-            createdByUserId: Long
-        ): ApiKey {
-            return ApiKey(
-                keyId = keyId,
-                organizationId = organizationId,
-                name = normalizeName(name),
-                secretKeyHash = secretKeyHash,
-                secretSuffix = secretSuffix,
-                createdByUserId = createdByUserId
-            )
-        }
+            createdByUserId: Long,
+        ): ApiKey = ApiKey(
+            keyId = keyId,
+            organizationId = organizationId,
+            name = normalizeName(name),
+            secretKeyHash = secretKeyHash,
+            secretSuffix = secretSuffix,
+            createdByUserId = createdByUserId,
+        )
 
         private fun normalizeName(name: String?): String {
             val normalized = name?.trim().takeUnless { it.isNullOrBlank() } ?: "Untitled key"

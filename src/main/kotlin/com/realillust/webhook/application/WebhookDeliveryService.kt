@@ -97,7 +97,9 @@ class WebhookDeliveryService(
             val cause = e.cause
             if (cause is org.springframework.web.client.ResourceAccessException) {
                 val rootCause = cause.cause
-                if (rootCause is java.net.SocketTimeoutException || rootCause?.javaClass?.simpleName?.contains("Timeout") == true) {
+                if (rootCause is java.net.SocketTimeoutException ||
+                    rootCause?.javaClass?.simpleName?.contains("Timeout") == true
+                ) {
                     errorType = "TIMEOUT"
                 } else {
                     errorType = "CONNECTION_FAILED"
@@ -122,8 +124,8 @@ class WebhookDeliveryService(
                     errorType = errorType,
                     responseBodyExcerpt = (responseBody ?: errorMessage)?.take(1024),
                     latencyMs = latencyMs,
-                    createdAt = Instant.now(clock)
-                )
+                    createdAt = Instant.now(clock),
+                ),
             )
         }
     }

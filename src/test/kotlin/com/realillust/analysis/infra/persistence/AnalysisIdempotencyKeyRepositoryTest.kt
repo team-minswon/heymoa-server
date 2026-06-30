@@ -3,8 +3,8 @@ package com.realillust.analysis.infra.persistence
 import com.realillust.analysis.application.AnalysisIdempotencyKeyRepository
 import com.realillust.analysis.domain.AnalysisIdempotencyKey
 import com.realillust.analysis.domain.AnalysisIdempotencyKeyStatus
-import com.realillust.apikey.application.ApiKeyService
 import com.realillust.apikey.application.ApiKeyRepository
+import com.realillust.apikey.application.ApiKeyService
 import com.realillust.organization.application.OrganizationEntitlementRepository
 import com.realillust.organization.application.OrganizationMemberRepository
 import com.realillust.organization.application.OrganizationRepository
@@ -41,12 +41,14 @@ class AnalysisIdempotencyKeyRepositoryTest(
             apiKeyId = apiKey.id,
             idempotencyKey = "test-key-123",
             requestHash = "hash-12345",
-            status = AnalysisIdempotencyKeyStatus.PROCESSING
+            status = AnalysisIdempotencyKeyStatus.PROCESSING,
         )
-        
+
         val saved = idempotencyKeyRepository.save(key)
         val found = idempotencyKeyRepository.findByOrganizationIdAndApiKeyIdAndIdempotencyKey(
-            organization.id, apiKey.id, "test-key-123"
+            organization.id,
+            apiKey.id,
+            "test-key-123",
         )
 
         assertThat(found).isNotNull
