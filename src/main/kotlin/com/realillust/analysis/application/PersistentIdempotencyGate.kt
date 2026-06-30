@@ -6,7 +6,10 @@ import com.realillust.analysis.application.exception.IdempotencyConflictExceptio
 import com.realillust.analysis.application.exception.IdempotencyInProgressException
 import com.realillust.analysis.domain.AnalysisIdempotencyKey
 import com.realillust.analysis.domain.AnalysisIdempotencyKeyStatus
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
 import tools.jackson.databind.ObjectMapper
 
 @Component
@@ -15,6 +18,7 @@ class PersistentIdempotencyGate(
     private val objectMapper: ObjectMapper,
 ) : IdempotencyGate {
 
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     override fun checkOrClaim(context: AnalysisAdmissionContext, requestHash: String): IdempotencyResult {
         val key = context.idempotencyKey ?: return IdempotencyResult.Proceed
 
@@ -40,19 +44,24 @@ class PersistentIdempotencyGate(
             }
         }
 
-        // Claim the key
-        repository.save(
-            AnalysisIdempotencyKey(
-                organizationId = context.organizationId,
-                apiKeyId = context.apiKeyId,
-                idempotencyKey = key,
-                requestHash = requestHash,
-                status = AnalysisIdempotencyKeyStatus.PROCESSING,
-            ),
-        )
+        try {
+            repository.save(
+                AnalysisIdempotencyKey(
+                    organizationId = context.organizationId,
+                    apiKeyId = context.apiKeyId,
+                    idempotencyKey = key,
+                    requestHash = requestHash,
+                    status = AnalysisIdempotencyKeyStatus.PROCESSING,
+                ),
+            )
+        } catch (e: DataIntegrityViolationException) {
+            // 동시 요청이 같은 키로 INSERT를 시도한 경우 → 이미 처리 중인 요청이 있음
+            throw IdempotencyInProgressException()
+        }
         return IdempotencyResult.Proceed
     }
 
+    @Transactional
     override fun complete(
         context: AnalysisAdmissionContext,
         requestHash: String,
