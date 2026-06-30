@@ -964,41 +964,34 @@ git commit -m "feat: add api key authentication chain"
 ## Task 5: Inspection Controller
 
 **Files:**
-- Create: `src/main/kotlin/com/realillust/inspection/application/exception/InspectionInvalidRequestException.kt`
 - Modify: `src/main/kotlin/com/realillust/common/presentation/GlobalExceptionHandler.kt`
 - Modify: `src/main/kotlin/com/realillust/inspection/presentation/InspectionV1Controller.kt`
 - Create: `src/main/kotlin/com/realillust/inspection/presentation/dto/InspectionReceiptResponse.kt`
 
-- [ ] **Step 1: Add invalid request exception**
-
-Create `src/main/kotlin/com/realillust/inspection/application/exception/InspectionInvalidRequestException.kt`:
-
-```kotlin
-package com.realillust.inspection.application.exception
-
-import com.realillust.common.domain.BaseException
-
-class InspectionInvalidRequestException : BaseException("Inspection request body must be a JSON object.")
-```
-
-- [ ] **Step 2: Map invalid inspection requests to BAD_REQUEST**
+- [ ] **Step 1: Map unreadable request bodies to BAD_REQUEST**
 
 Modify `src/main/kotlin/com/realillust/common/presentation/GlobalExceptionHandler.kt`.
 
 Add the import:
 
 ```kotlin
-import com.realillust.inspection.application.exception.InspectionInvalidRequestException
+import org.springframework.http.converter.HttpMessageNotReadableException
 ```
 
-Add this branch in the `when (e)` expression before `else -> AppErrorType.BAD_REQUEST`:
+Add this exception handler before the generic `Exception` handler:
 
 ```kotlin
-// inspection
-is InspectionInvalidRequestException -> AppErrorType.BAD_REQUEST
+@ExceptionHandler(HttpMessageNotReadableException::class)
+fun handleHttpMessageNotReadableException(e: HttpMessageNotReadableException): ResponseEntity<AppResponse<Unit>> {
+    log.warn("HttpMessageNotReadableException: {}", e.message, e)
+
+    val errorType = AppErrorType.BAD_REQUEST
+    val response = AppResponse.error(errorType)
+    return ResponseEntity(response, errorType.status)
+}
 ```
 
-- [ ] **Step 3: Add response DTO**
+- [ ] **Step 2: Add response DTO**
 
 Create `src/main/kotlin/com/realillust/inspection/presentation/dto/InspectionReceiptResponse.kt`:
 
@@ -1018,7 +1011,7 @@ fun InspectionReceiptResult.toResponse(): InspectionReceiptResponse = Inspection
 )
 ```
 
-- [ ] **Step 4: Replace the empty controller**
+- [ ] **Step 3: Replace the empty controller**
 
 Modify `src/main/kotlin/com/realillust/inspection/presentation/InspectionV1Controller.kt`:
 
@@ -1029,7 +1022,6 @@ import com.realillust.common.presentation.response.AppResponse
 import com.realillust.common.presentation.security.ApiKeyPrincipal
 import com.realillust.inspection.application.InspectionReceiptService
 import com.realillust.inspection.application.dto.CreateInspectionReceiptCommand
-import com.realillust.inspection.application.exception.InspectionInvalidRequestException
 import com.realillust.inspection.presentation.dto.InspectionReceiptResponse
 import com.realillust.inspection.presentation.dto.toResponse
 import org.springframework.http.HttpStatus
@@ -1039,7 +1031,7 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
-import tools.jackson.databind.JsonNode
+import tools.jackson.databind.node.ObjectNode
 
 @RestController
 @RequestMapping("/v1/inspections")
@@ -1048,26 +1040,21 @@ class InspectionV1Controller(private val inspectionReceiptService: InspectionRec
     @PostMapping
     fun create(
         @AuthenticationPrincipal principal: ApiKeyPrincipal,
-        @RequestBody requestPayload: JsonNode,
+        @RequestBody requestPayload: ObjectNode,
     ): ResponseEntity<AppResponse<InspectionReceiptResponse>> {
-        if (!requestPayload.isObject) {
-            throw InspectionInvalidRequestException()
-        }
-
-        val result = inspectionReceiptService.create(
-            CreateInspectionReceiptCommand(
-                organizationId = principal.organizationId,
-                apiKeyId = principal.apiKeyId,
-                requestPayload = requestPayload,
-            ),
+        val command = CreateInspectionReceiptCommand(
+            organizationId = principal.organizationId,
+            apiKeyId = principal.apiKeyId,
+            requestPayload = requestPayload,
         )
+        val result = inspectionReceiptService.create(command)
 
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(AppResponse.success(result.toResponse()))
     }
 }
 ```
 
-- [ ] **Step 5: Compile**
+- [ ] **Step 4: Compile**
 
 Run:
 
@@ -1077,11 +1064,10 @@ Run:
 
 Expected: PASS.
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 5: Commit**
 
 ```bash
-git add src/main/kotlin/com/realillust/inspection/application/exception/InspectionInvalidRequestException.kt \
-  src/main/kotlin/com/realillust/common/presentation/GlobalExceptionHandler.kt \
+git add src/main/kotlin/com/realillust/common/presentation/GlobalExceptionHandler.kt \
   src/main/kotlin/com/realillust/inspection/presentation
 git commit -m "feat: expose inspection receipt endpoint"
 ```

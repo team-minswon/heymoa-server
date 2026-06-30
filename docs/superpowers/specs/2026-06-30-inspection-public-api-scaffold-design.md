@@ -227,7 +227,7 @@ inspection.infra.persistence
 - InspectionRepositoryImpl
 ```
 
-PostgreSQL `jsonb`에는 Jackson `JsonNode`를 저장한다. JPA entity에서는 Hibernate JSON mapping을 사용하고, service boundary도 "JSON object payload"라는 의미를 유지한다. 문자열로 직접 직렬화해 저장하는 방식은 이번 라운드에서 사용하지 않는다.
+PostgreSQL `jsonb`에는 Jackson `JsonNode`를 저장한다. Controller boundary에서는 `ObjectNode`를 받아 request body가 JSON object임을 HTTP message conversion 단계에서 보장하고, application/service boundary는 "JSON object payload"라는 의미를 유지한다. 문자열로 직접 직렬화해 저장하는 방식은 이번 라운드에서 사용하지 않는다.
 
 ## Dependency Direction
 
@@ -272,7 +272,7 @@ idempotency, rate limit, quota는 inspection application port로만 둔다. 다�
 
 API key authentication failures use the existing `ApiKeyAuthenticationException` and `API_KEY_AUTHENTICATION_FAILED` error type.
 
-Invalid request body uses existing `BAD_REQUEST`. If implementation needs clearer validation details later, add a dedicated `INSPECTION_INVALID_REQUEST` error type in a later PR.
+Invalid request body uses existing `BAD_REQUEST`. JSON object가 아닌 body는 controller의 수동 `isObject` 검사 대신 `ObjectNode` binding과 `HttpMessageNotReadableException` mapping으로 처리한다. If implementation needs clearer validation details later, add a dedicated `INSPECTION_INVALID_REQUEST` error type in a later PR.
 
 No-op gates should still define domain exceptions in their port contract only when needed. This round should avoid adding unused exception types for rate limit and quota because they cannot be produced yet.
 
