@@ -1,8 +1,10 @@
 package com.realillust.analysis.presentation
 
+import com.realillust.analysis.application.AnalysisRepository
+import com.realillust.analysis.application.UsagePeriodRepository
+import com.realillust.analysis.domain.UsagePeriod
 import com.realillust.apikey.application.ApiKeyRepository
 import com.realillust.apikey.application.ApiKeyService
-import com.realillust.analysis.application.AnalysisRepository
 import com.realillust.organization.application.OrganizationEntitlementRepository
 import com.realillust.organization.application.OrganizationMemberRepository
 import com.realillust.organization.application.OrganizationRepository
@@ -21,6 +23,10 @@ import org.hamcrest.Matchers.matchesPattern
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
+import java.time.Clock
+import java.time.Instant
+import java.time.YearMonth
+import java.time.ZoneOffset
 
 class AnalysisE2eTest(
     private val userRepository: UserRepository,
@@ -30,6 +36,8 @@ class AnalysisE2eTest(
     private val apiKeyRepository: ApiKeyRepository,
     private val apiKeyService: ApiKeyService,
     private val analysisRepository: AnalysisRepository,
+    private val usagePeriodRepository: UsagePeriodRepository,
+    private val clock: Clock,
 ) : AbstractE2eTest() {
 
     @Test
@@ -113,6 +121,32 @@ class AnalysisE2eTest(
             .body("success", equalTo(false))
     }
 
+    @Test
+    fun `월간 quota를 초과하면 analysis receipt를 생성할 수 없다`() {
+        val owner = createUser("analysis-quota-e2e@example.com")
+        val organization = createOrganization(owner, "org_analysisquotae2e")
+        val createdKey = apiKeyService.create(owner.id, organization.publicId, "Analysis key")
+        usagePeriodRepository.save(
+            UsagePeriod(
+                organizationId = organization.id,
+                periodStart = currentPeriodStart(),
+                periodEnd = currentPeriodEnd(),
+                limitCount = 100,
+                usedCount = 100,
+                reservedCount = 0,
+            ),
+        )
+
+        RestAssured.given()
+            .header(HttpHeaders.AUTHORIZATION, "Bearer ${createdKey.secretKey}")
+            .body("""{"input":{"kind":"untyped"}}""")
+            .post("/v1/analyses")
+            .then()
+            .statusCode(HttpStatus.PAYMENT_REQUIRED.value())
+            .body("success", equalTo(false))
+            .body("error.code", equalTo("QUOTA_EXCEEDED"))
+    }
+
     private fun createUser(email: String): User = userRepository.save(
         User(name = "Analysis E2E User", email = email, emailVerified = true, image = null),
     )
@@ -129,4 +163,9 @@ class AnalysisE2eTest(
         )
         return organization
     }
+
+    private fun currentPeriodStart(): Instant = YearMonth.now(clock).atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC)
+
+    private fun currentPeriodEnd(): Instant =
+        YearMonth.now(clock).plusMonths(1).atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC)
 }

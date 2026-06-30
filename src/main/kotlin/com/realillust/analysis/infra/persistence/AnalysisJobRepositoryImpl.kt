@@ -11,8 +11,7 @@ class AnalysisJobRepositoryImpl(private val analysisJobJpaRepository: AnalysisJo
     AnalysisJobRepository {
     override fun save(job: AnalysisJob): AnalysisJob = analysisJobJpaRepository.save(job)
 
-    override fun findDue(limit: Int, now: Instant): List<AnalysisJob> =
-        analysisJobJpaRepository
-            .findByStatusAndAvailableAtLessThanEqualOrderByAvailableAtAsc(AnalysisJobStatus.AVAILABLE, now)
-            .take(limit)
+    override fun findDue(limit: Int, now: Instant): List<AnalysisJob> = analysisJobJpaRepository
+        .findByStatusAndAvailableAtLessThanEqualOrderByAvailableAtAsc(AnalysisJobStatus.AVAILABLE, now)
+        .take(limit)
 }

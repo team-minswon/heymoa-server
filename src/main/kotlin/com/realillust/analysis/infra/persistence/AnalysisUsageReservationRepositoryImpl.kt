@@ -16,16 +16,6 @@ class AnalysisUsageReservationRepositoryImpl(
     override fun findByAnalysisId(analysisId: Long): AnalysisUsageReservation? =
         analysisUsageReservationJpaRepository.findByAnalysisId(analysisId)
 
-    override fun countActiveUnits(organizationId: Long, period: String): Int =
-        analysisUsageReservationJpaRepository.countUnitsByOrganizationPeriodAndStatuses(
-            organizationId = organizationId,
-            period = period,
-            statuses = listOf(
-                AnalysisUsageReservationStatus.RESERVED,
-                AnalysisUsageReservationStatus.COMMITTED,
-            ),
-        ).toInt()
-
     override fun findExpiredReserved(now: Instant, limit: Int): List<AnalysisUsageReservation> =
         analysisUsageReservationJpaRepository
             .findByStatusAndExpiresAtLessThanEqualOrderByExpiresAtAsc(

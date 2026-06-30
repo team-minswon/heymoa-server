@@ -1,8 +1,8 @@
 package com.realillust.analysis.application
 
-import com.realillust.analysis.application.dto.CreateAnalysisReceiptCommand
 import com.realillust.analysis.application.dto.AnalysisAdmissionContext
 import com.realillust.analysis.application.dto.AnalysisReceiptResult
+import com.realillust.analysis.application.dto.CreateAnalysisReceiptCommand
 import com.realillust.analysis.domain.Analysis
 import com.realillust.analysis.domain.AnalysisPublicIdGenerator
 import com.realillust.analysis.domain.AnalysisSource
@@ -25,7 +25,7 @@ class AnalysisReceiptService(
             apiKeyId = command.apiKeyId,
             requestPayload = command.requestPayload,
         )
-        analysisAdmissionPipeline.admit(context)
+        val usageReservationGrant = analysisAdmissionPipeline.admit(context)
 
         val saved = analysisRepository.save(
             Analysis(
@@ -37,7 +37,7 @@ class AnalysisReceiptService(
                 requestPayload = command.requestPayload,
             ),
         )
-        analysisUsageService.reserve(command.organizationId, saved.id)
+        analysisUsageService.createReservation(usageReservationGrant, saved.id)
         analysisJobService.create(saved.id)
 
         return AnalysisReceiptResult(

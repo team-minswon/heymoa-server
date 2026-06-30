@@ -8,10 +8,7 @@ import java.time.Clock
 import java.time.Instant
 
 @Service
-class AnalysisJobService(
-    private val analysisJobRepository: AnalysisJobRepository,
-    private val clock: Clock,
-) {
+class AnalysisJobService(private val analysisJobRepository: AnalysisJobRepository, private val clock: Clock) {
     @Transactional
     fun create(analysisId: Long): AnalysisJob = analysisJobRepository.save(
         AnalysisJob(

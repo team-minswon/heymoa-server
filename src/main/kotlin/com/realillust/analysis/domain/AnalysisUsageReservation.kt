@@ -17,11 +17,11 @@ class AnalysisUsageReservation(
     @Column(name = "analysis_id", nullable = false, unique = true)
     val analysisId: Long,
 
+    @Column(name = "usage_period_id", nullable = false)
+    val usagePeriodId: Long,
+
     @Column(name = "organization_id", nullable = false)
     val organizationId: Long,
-
-    @Column(nullable = false, length = 7)
-    val period: String,
 
     @Column(nullable = false)
     val units: Int,
@@ -46,18 +46,30 @@ class AnalysisUsageReservation(
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     val id: Long = 0L
 
-    fun commit(now: Instant) {
+    fun commit(now: Instant): Boolean {
+        if (status != AnalysisUsageReservationStatus.RESERVED) {
+            return false
+        }
         status = AnalysisUsageReservationStatus.COMMITTED
         committedAt = now
+        return true
     }
 
-    fun release(now: Instant) {
+    fun release(now: Instant): Boolean {
+        if (status != AnalysisUsageReservationStatus.RESERVED) {
+            return false
+        }
         status = AnalysisUsageReservationStatus.RELEASED
         releasedAt = now
+        return true
     }
 
-    fun expire(now: Instant) {
+    fun expire(now: Instant): Boolean {
+        if (status != AnalysisUsageReservationStatus.RESERVED) {
+            return false
+        }
         status = AnalysisUsageReservationStatus.EXPIRED
         releasedAt = now
+        return true
     }
 }

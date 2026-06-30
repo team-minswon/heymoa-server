@@ -35,11 +35,28 @@ create table analysis_jobs (
 create index idx_analysis_jobs_status_available
     on analysis_jobs (status, available_at);
 
+create table usage_periods (
+    id bigserial primary key,
+    organization_id bigint not null references organizations(id) on delete cascade,
+    period_start timestamp with time zone not null,
+    period_end timestamp with time zone not null,
+    limit_count integer not null,
+    used_count integer not null,
+    reserved_count integer not null,
+    created_at timestamp with time zone not null,
+    updated_at timestamp with time zone not null,
+    constraint uk_usage_periods_organization_period
+        unique (organization_id, period_start, period_end)
+);
+
+create index idx_usage_periods_organization_period_start
+    on usage_periods (organization_id, period_start);
+
 create table analysis_usage_reservations (
     id bigserial primary key,
     analysis_id bigint not null unique references analyses(id) on delete cascade,
+    usage_period_id bigint not null references usage_periods(id),
     organization_id bigint not null references organizations(id) on delete cascade,
-    period varchar(7) not null,
     units integer not null,
     status varchar(32) not null,
     reserved_at timestamp with time zone not null,
@@ -50,8 +67,8 @@ create table analysis_usage_reservations (
     updated_at timestamp with time zone not null
 );
 
-create index idx_analysis_usage_org_period_status
-    on analysis_usage_reservations (organization_id, period, status);
+create index idx_analysis_usage_usage_period_status
+    on analysis_usage_reservations (usage_period_id, status);
 
 create index idx_analysis_usage_status_expires
     on analysis_usage_reservations (status, expires_at);

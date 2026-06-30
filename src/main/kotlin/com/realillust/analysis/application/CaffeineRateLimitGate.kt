@@ -9,17 +9,10 @@ import java.time.Clock
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
 
-data class RateLimitBucketKey(
-    val apiKeyId: Long,
-    val window: String,
-    val bucket: Long,
-)
+data class RateLimitBucketKey(val apiKeyId: Long, val window: String, val bucket: Long)
 
 @Service
-class CaffeineRateLimitGate(
-    properties: AnalysisRateLimitProperties,
-    private val clock: Clock,
-) : RateLimitGate {
+class CaffeineRateLimitGate(properties: AnalysisRateLimitProperties, private val clock: Clock) : RateLimitGate {
     private val cache: Cache<RateLimitBucketKey, AtomicInteger> = Caffeine.newBuilder()
         .expireAfterWrite(properties.cacheTtl)
         .maximumSize(properties.maximumSize)
