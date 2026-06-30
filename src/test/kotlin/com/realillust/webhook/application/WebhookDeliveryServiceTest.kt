@@ -3,6 +3,7 @@ package com.realillust.webhook.application
 import com.realillust.analysis.domain.Analysis
 import com.realillust.analysis.domain.AnalysisSource
 import com.realillust.analysis.domain.AnalysisStatus
+import com.realillust.webhook.domain.WebhookAttempt
 import com.realillust.webhook.domain.WebhookDelivery
 import com.realillust.webhook.domain.WebhookDeliveryPublicIdGenerator
 import com.realillust.webhook.domain.WebhookDeliveryStatus
@@ -10,6 +11,8 @@ import com.realillust.webhook.domain.WebhookEndpoint
 import com.realillust.webhook.domain.WebhookEventType
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
+import io.mockk.verify
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import tools.jackson.databind.ObjectMapper
@@ -23,6 +26,7 @@ class WebhookDeliveryServiceTest {
     private val endpointRepository = mockk<WebhookEndpointRepository>()
     private val deliveryRepository = mockk<WebhookDeliveryRepository>()
     private val httpClient = mockk<WebhookHttpClient>()
+    private val webhookAttemptRepository = mockk<WebhookAttemptRepository>()
     private val objectMapper = ObjectMapper()
     private val clock = Clock.fixed(Instant.parse("2026-06-30T00:00:00Z"), ZoneOffset.UTC)
     private val properties = WebhookDeliveryProperties(
@@ -38,10 +42,16 @@ class WebhookDeliveryServiceTest {
         deliveryRepository = deliveryRepository,
         deliveryPublicIdGenerator = WebhookDeliveryPublicIdGenerator(),
         webhookHttpClient = httpClient,
+        webhookAttemptRepository = webhookAttemptRepository,
         properties = properties,
         objectMapper = objectMapper,
         clock = clock,
     )
+
+    init {
+        every { webhookAttemptRepository.save(any()) } answers { firstArg() }
+        every { deliveryRepository.save(any()) } answers { firstArg() }
+    }
 
     @Test
     fun `2xx marks delivery succeeded`() {
@@ -147,11 +157,64 @@ class WebhookDeliveryServiceTest {
         assertThat(createdCount).isEqualTo(1)
     }
 
-    private fun endpoint(): WebhookEndpoint = WebhookEndpoint(
+    @Test
+    fun `웹훅 발송 시 secret이 존재하면 올바른 서명과 타임스탬프 헤더를 실어 보낸다`() {
+        val delivery = delivery(attempts = 0)
+        every { deliveryRepository.findDue(1, Instant.now(clock)) } returns listOf(delivery)
+        every { endpointRepository.findById(1L) } returns endpoint(secret = "my_secret")
+
+        val headerSlot = slot<Map<String, String>>()
+        every { httpClient.post(any(), capture(headerSlot), any()) } returns WebhookHttpResponse(200)
+
+        service.deliverDue(1)
+
+        val headers = headerSlot.captured
+        assertThat(headers).containsKey("X-RealIllust-Timestamp")
+        assertThat(headers).containsKey("X-RealIllust-Signature")
+        assertThat(headers["X-RealIllust-Signature"]).startsWith("v1=")
+        assertThat(headers["X-RealIllust-Delivery-Id"]).isEqualTo(delivery.publicId.toString())
+    }
+
+    @Test
+    fun `웹훅 발송 시 secret이 없으면 서명과 타임스탬프 헤더를 제외하고 보낸다`() {
+        val delivery = delivery(attempts = 0)
+        every { deliveryRepository.findDue(1, Instant.now(clock)) } returns listOf(delivery)
+        every { endpointRepository.findById(1L) } returns endpoint(secret = null)
+
+        val headerSlot = slot<Map<String, String>>()
+        every { httpClient.post(any(), capture(headerSlot), any()) } returns WebhookHttpResponse(200)
+
+        service.deliverDue(1)
+
+        val headers = headerSlot.captured
+        assertThat(headers).doesNotContainKey("X-RealIllust-Signature")
+    }
+
+    @Test
+    fun `웹훅 발송 시 시도 기록이 정상적으로 webhook_attempts에 로깅 저장된다`() {
+        val delivery = delivery(attempts = 0)
+        every { deliveryRepository.findDue(1, Instant.now(clock)) } returns listOf(delivery)
+        every { endpointRepository.findById(1L) } returns endpoint()
+        every { httpClient.post(any(), any(), any()) } returns WebhookHttpResponse(200, "Success body")
+
+        val attemptSlot = slot<WebhookAttempt>()
+        every { webhookAttemptRepository.save(capture(attemptSlot)) } answers { firstArg() }
+
+        service.deliverDue(1)
+
+        val attempt = attemptSlot.captured
+        assertThat(attempt.webhookDeliveryId).isEqualTo(delivery.id)
+        assertThat(attempt.attemptNumber).isEqualTo(1)
+        assertThat(attempt.responseStatus).isEqualTo(200)
+        assertThat(attempt.responseBodyExcerpt).isEqualTo("Success body")
+        assertThat(attempt.errorType).isNull()
+    }
+
+    private fun endpoint(secret: String? = "secret"): WebhookEndpoint = WebhookEndpoint(
         publicId = UUID.randomUUID(),
         organizationId = 10L,
         url = "https://example.com/webhooks",
-        secret = "secret",
+        secret = secret,
         enabled = true,
     )
 

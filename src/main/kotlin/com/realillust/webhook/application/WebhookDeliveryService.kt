@@ -1,6 +1,7 @@
 package com.realillust.webhook.application
 
 import com.realillust.analysis.domain.Analysis
+import com.realillust.webhook.domain.WebhookAttempt
 import com.realillust.webhook.domain.WebhookDelivery
 import com.realillust.webhook.domain.WebhookDeliveryPublicIdGenerator
 import com.realillust.webhook.domain.WebhookDeliveryStatus
@@ -12,6 +13,7 @@ import tools.jackson.databind.node.ObjectNode
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.util.UUID
 
 @Service
 class WebhookDeliveryService(
@@ -19,6 +21,7 @@ class WebhookDeliveryService(
     private val deliveryRepository: WebhookDeliveryRepository,
     private val deliveryPublicIdGenerator: WebhookDeliveryPublicIdGenerator,
     private val webhookHttpClient: WebhookHttpClient,
+    private val webhookAttemptRepository: WebhookAttemptRepository,
     private val properties: WebhookDeliveryProperties,
     private val objectMapper: ObjectMapper,
     private val clock: Clock,
@@ -58,17 +61,69 @@ class WebhookDeliveryService(
     }
 
     private fun deliver(delivery: WebhookDelivery) {
+        val currentAttemptNumber = delivery.attempts + 1
+        val startedAt = System.nanoTime()
+        var statusCode: Int? = null
+        var responseBody: String? = null
+        var errorType: String? = null
+        var errorMessage: String? = null
+
+        val endpoint = endpointRepository.findById(delivery.endpointId)
+        if (endpoint == null) {
+            delivery.markAbandoned(null, "Webhook endpoint not found.")
+            return
+        }
+
+        val payloadString = objectMapper.writeValueAsString(delivery.payload)
+        val timestamp = Instant.now(clock).epochSecond
+
+        val headers = mutableMapOf<String, String>()
+        headers["X-RealIllust-Event-Id"] = "evt_" + UUID.randomUUID().toString().replace("-", "")
+        headers["X-RealIllust-Delivery-Id"] = delivery.publicId.toString()
+        headers["X-RealIllust-Timestamp"] = timestamp.toString()
+        endpoint.secret?.let { secret ->
+            headers["X-RealIllust-Signature"] = WebhookSigner.sign(secret, timestamp, payloadString)
+        }
+
         try {
-            val endpoint = endpointRepository.findById(delivery.endpointId)
-                ?: return delivery.markAbandoned(null, "Webhook endpoint not found.")
-            val response = webhookHttpClient.post(
-                endpoint.url,
-                endpoint.secret,
-                objectMapper.writeValueAsString(delivery.payload),
-            )
-            handleResult(delivery, response.statusCode, null)
+            val response = webhookHttpClient.post(endpoint.url, headers, payloadString)
+            statusCode = response.statusCode
+            responseBody = response.body
+            handleResult(delivery, statusCode, null)
         } catch (e: WebhookHttpClientException) {
-            handleResult(delivery, e.statusCode, e.message)
+            statusCode = e.statusCode
+            errorMessage = e.message
+            val cause = e.cause
+            if (cause is org.springframework.web.client.ResourceAccessException) {
+                val rootCause = cause.cause
+                if (rootCause is java.net.SocketTimeoutException || rootCause?.javaClass?.simpleName?.contains("Timeout") == true) {
+                    errorType = "TIMEOUT"
+                } else {
+                    errorType = "CONNECTION_FAILED"
+                }
+                errorMessage = cause.message
+            } else if (cause is org.springframework.web.client.RestClientResponseException) {
+                errorType = "HTTP_CLIENT_ERROR"
+                responseBody = cause.responseBodyAsString
+                errorMessage = cause.message
+            } else {
+                errorType = "UNKNOWN"
+                errorMessage = e.message
+            }
+            handleResult(delivery, statusCode, errorMessage)
+        } finally {
+            val latencyMs = ((System.nanoTime() - startedAt) / 1_000_000).toInt()
+            webhookAttemptRepository.save(
+                WebhookAttempt(
+                    webhookDeliveryId = delivery.id,
+                    attemptNumber = currentAttemptNumber,
+                    responseStatus = statusCode,
+                    errorType = errorType,
+                    responseBodyExcerpt = (responseBody ?: errorMessage)?.take(1024),
+                    latencyMs = latencyMs,
+                    createdAt = Instant.now(clock)
+                )
+            )
         }
     }
 
