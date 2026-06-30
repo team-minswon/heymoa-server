@@ -53,8 +53,32 @@ auth:
     allow-credentials: true
     path-pattern: /**
 
-inspection:
+analysis:
   image-analysis-worker:
     base-url: ${IMAGE_ANALYSIS_WORKER_BASE_URL:http://localhost:8000}
     connect-timeout: 2s
     read-timeout: 18s
+  rate-limit:
+    per-second-limit: 10
+    ten-minute-limit: 600
+    cache-ttl: 11m
+    maximum-size: 100000
+  quota:
+    free-monthly-limit: 100
+    reservation-ttl: 10m
+  job:
+    fixed-delay: 10s
+    stale-timeout: 10m
+    batch-size: 20
+  usage-cleanup:
+    fixed-delay: 5m
+    batch-size: 100
+
+webhook:
+  delivery:
+    fixed-delay: 10s
+    connect-timeout: 2s
+    read-timeout: 5s
+    max-attempts: 17
+    max-backoff: 6h
+    batch-size: 20
