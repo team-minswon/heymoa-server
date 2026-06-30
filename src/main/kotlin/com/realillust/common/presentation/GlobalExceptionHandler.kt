@@ -3,6 +3,9 @@ package com.realillust.common.presentation
 import com.realillust.apikey.application.exception.ApiKeyAuthenticationException
 import com.realillust.apikey.application.exception.ApiKeyInvalidNameException
 import com.realillust.apikey.application.exception.ApiKeyNotFoundException
+import com.realillust.analysis.application.exception.AnalysisNotFoundException
+import com.realillust.analysis.application.exception.QuotaExceededException
+import com.realillust.analysis.application.exception.RateLimitExceededException
 import com.realillust.auth.application.exception.RefreshTokenExpiredException
 import com.realillust.auth.application.exception.RefreshTokenMissingException
 import com.realillust.auth.application.exception.RefreshTokenRevokedException
@@ -56,6 +59,13 @@ class GlobalExceptionHandler {
             is ApiKeyInvalidNameException -> AppErrorType.API_KEY_INVALID_NAME
 
             is ApiKeyAuthenticationException -> AppErrorType.API_KEY_AUTHENTICATION_FAILED
+
+            // analysis
+            is RateLimitExceededException -> AppErrorType.RATE_LIMIT_EXCEEDED
+
+            is QuotaExceededException -> AppErrorType.QUOTA_EXCEEDED
+
+            is AnalysisNotFoundException -> AppErrorType.ANALYSIS_NOT_FOUND
 
             else -> AppErrorType.BAD_REQUEST
         }

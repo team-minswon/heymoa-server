@@ -41,4 +41,16 @@ class Analysis(
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     val id: Long = 0L
+
+    fun markQueued() {
+        status = AnalysisStatus.QUEUED
+    }
+
+    fun markProcessing() {
+        status = AnalysisStatus.PROCESSING
+    }
+
+    fun markExpired() {
+        status = AnalysisStatus.EXPIRED
+    }
 }

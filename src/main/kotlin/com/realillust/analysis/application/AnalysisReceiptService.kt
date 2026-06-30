@@ -15,6 +15,8 @@ class AnalysisReceiptService(
     private val analysisRepository: AnalysisRepository,
     private val analysisPublicIdGenerator: AnalysisPublicIdGenerator,
     private val analysisAdmissionPipeline: AnalysisAdmissionPipeline,
+    private val analysisUsageService: AnalysisUsageService,
+    private val analysisJobService: AnalysisJobService,
 ) {
     @Transactional
     fun create(command: CreateAnalysisReceiptCommand): AnalysisReceiptResult {
@@ -35,6 +37,8 @@ class AnalysisReceiptService(
                 requestPayload = command.requestPayload,
             ),
         )
+        analysisUsageService.reserve(command.organizationId, saved.id)
+        analysisJobService.create(saved.id)
 
         return AnalysisReceiptResult(
             analysisId = saved.publicId.toString(),
