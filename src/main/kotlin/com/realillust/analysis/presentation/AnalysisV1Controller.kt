@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 import tools.jackson.databind.node.ObjectNode
@@ -30,16 +31,24 @@ class AnalysisV1Controller(
     @PostMapping
     fun create(
         @AuthenticationPrincipal principal: ApiKeyPrincipal,
+        @RequestHeader("Idempotency-Key", required = false) idempotencyKey: String?,
         @RequestBody requestPayload: ObjectNode,
     ): ResponseEntity<AppResponse<AnalysisReceiptResponse>> {
         val command = CreateAnalysisReceiptCommand(
             organizationId = principal.organizationId,
             apiKeyId = principal.apiKeyId,
             requestPayload = requestPayload,
+            idempotencyKey = idempotencyKey,
         )
-        val result = analysisReceiptService.create(command)
-
-        return ResponseEntity.status(HttpStatus.ACCEPTED).body(AppResponse.success(result.toResponse()))
+        try {
+            val result = analysisReceiptService.create(command)
+            return ResponseEntity.status(HttpStatus.ACCEPTED).body(AppResponse.success(result.toResponse()))
+        } catch (e: org.springframework.dao.DataIntegrityViolationException) {
+            if (idempotencyKey != null) {
+                throw com.realillust.analysis.application.exception.IdempotencyInProgressException()
+            }
+            throw e
+        }
     }
 
     @GetMapping("/{analysisId}")
