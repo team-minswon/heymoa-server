@@ -22,6 +22,7 @@ class WebhookDeliveryService(
     private val deliveryPublicIdGenerator: WebhookDeliveryPublicIdGenerator,
     private val webhookHttpClient: WebhookHttpClient,
     private val webhookAttemptRepository: WebhookAttemptRepository,
+    private val webhookDeliveryDao: WebhookDeliveryDao,
     private val properties: WebhookDeliveryProperties,
     private val objectMapper: ObjectMapper,
     private val clock: Clock,
@@ -48,7 +49,7 @@ class WebhookDeliveryService(
     @Transactional
     fun deliverDue(limit: Int): Int {
         val now = Instant.now(clock)
-        return deliveryRepository.findDue(limit, now).onEach { delivery ->
+        return webhookDeliveryDao.findDue(limit, now).onEach { delivery ->
             delivery.markDelivering(now, WORKER_ID)
             deliver(delivery)
         }.size

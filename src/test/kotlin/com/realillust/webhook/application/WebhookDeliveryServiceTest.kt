@@ -27,6 +27,7 @@ class WebhookDeliveryServiceTest {
     private val deliveryRepository = mockk<WebhookDeliveryRepository>()
     private val httpClient = mockk<WebhookHttpClient>()
     private val webhookAttemptRepository = mockk<WebhookAttemptRepository>()
+    private val webhookDeliveryDao = mockk<WebhookDeliveryDao>()
     private val objectMapper = ObjectMapper()
     private val clock = Clock.fixed(Instant.parse("2026-06-30T00:00:00Z"), ZoneOffset.UTC)
     private val properties = WebhookDeliveryProperties(
@@ -43,6 +44,7 @@ class WebhookDeliveryServiceTest {
         deliveryPublicIdGenerator = WebhookDeliveryPublicIdGenerator(),
         webhookHttpClient = httpClient,
         webhookAttemptRepository = webhookAttemptRepository,
+        webhookDeliveryDao = webhookDeliveryDao,
         properties = properties,
         objectMapper = objectMapper,
         clock = clock,
@@ -56,7 +58,7 @@ class WebhookDeliveryServiceTest {
     @Test
     fun `2xx marks delivery succeeded`() {
         val delivery = delivery(attempts = 0)
-        every { deliveryRepository.findDue(1, Instant.now(clock)) } returns listOf(delivery)
+        every { webhookDeliveryDao.findDue(1, Instant.now(clock)) } returns listOf(delivery)
         every { endpointRepository.findById(1L) } returns endpoint()
         every { httpClient.post(any(), any(), any()) } returns WebhookHttpResponse(200)
 
@@ -69,7 +71,7 @@ class WebhookDeliveryServiceTest {
     @Test
     fun `timeout schedules retry`() {
         val delivery = delivery(attempts = 0)
-        every { deliveryRepository.findDue(1, Instant.now(clock)) } returns listOf(delivery)
+        every { webhookDeliveryDao.findDue(1, Instant.now(clock)) } returns listOf(delivery)
         every { endpointRepository.findById(1L) } returns endpoint()
         every { httpClient.post(any(), any(), any()) } throws WebhookHttpClientException("timeout")
 
@@ -83,7 +85,7 @@ class WebhookDeliveryServiceTest {
     @Test
     fun `408 schedules retry`() {
         val delivery = delivery(attempts = 0)
-        every { deliveryRepository.findDue(1, Instant.now(clock)) } returns listOf(delivery)
+        every { webhookDeliveryDao.findDue(1, Instant.now(clock)) } returns listOf(delivery)
         every { endpointRepository.findById(1L) } returns endpoint()
         every { httpClient.post(any(), any(), any()) } returns WebhookHttpResponse(408)
 
@@ -96,7 +98,7 @@ class WebhookDeliveryServiceTest {
     @Test
     fun `5xx schedules retry`() {
         val delivery = delivery(attempts = 1)
-        every { deliveryRepository.findDue(1, Instant.now(clock)) } returns listOf(delivery)
+        every { webhookDeliveryDao.findDue(1, Instant.now(clock)) } returns listOf(delivery)
         every { endpointRepository.findById(1L) } returns endpoint()
         every { httpClient.post(any(), any(), any()) } returns WebhookHttpResponse(503)
 
@@ -110,7 +112,7 @@ class WebhookDeliveryServiceTest {
     @Test
     fun `non 408 4xx marks abandoned`() {
         val delivery = delivery(attempts = 0)
-        every { deliveryRepository.findDue(1, Instant.now(clock)) } returns listOf(delivery)
+        every { webhookDeliveryDao.findDue(1, Instant.now(clock)) } returns listOf(delivery)
         every { endpointRepository.findById(1L) } returns endpoint()
         every { httpClient.post(any(), any(), any()) } returns WebhookHttpResponse(400)
 
@@ -123,7 +125,7 @@ class WebhookDeliveryServiceTest {
     @Test
     fun `17th failed attempt marks abandoned`() {
         val delivery = delivery(attempts = 16)
-        every { deliveryRepository.findDue(1, Instant.now(clock)) } returns listOf(delivery)
+        every { webhookDeliveryDao.findDue(1, Instant.now(clock)) } returns listOf(delivery)
         every { endpointRepository.findById(1L) } returns endpoint()
         every { httpClient.post(any(), any(), any()) } returns WebhookHttpResponse(500)
 
@@ -160,7 +162,7 @@ class WebhookDeliveryServiceTest {
     @Test
     fun `웹훅 발송 시 secret이 존재하면 올바른 서명과 타임스탬프 헤더를 실어 보낸다`() {
         val delivery = delivery(attempts = 0)
-        every { deliveryRepository.findDue(1, Instant.now(clock)) } returns listOf(delivery)
+        every { webhookDeliveryDao.findDue(1, Instant.now(clock)) } returns listOf(delivery)
         every { endpointRepository.findById(1L) } returns endpoint(secret = "my_secret")
 
         val headerSlot = slot<Map<String, String>>()
@@ -178,7 +180,7 @@ class WebhookDeliveryServiceTest {
     @Test
     fun `웹훅 발송 시 secret이 없으면 서명과 타임스탬프 헤더를 제외하고 보낸다`() {
         val delivery = delivery(attempts = 0)
-        every { deliveryRepository.findDue(1, Instant.now(clock)) } returns listOf(delivery)
+        every { webhookDeliveryDao.findDue(1, Instant.now(clock)) } returns listOf(delivery)
         every { endpointRepository.findById(1L) } returns endpoint(secret = null)
 
         val headerSlot = slot<Map<String, String>>()
@@ -193,7 +195,7 @@ class WebhookDeliveryServiceTest {
     @Test
     fun `웹훅 발송 시 시도 기록이 정상적으로 webhook_attempts에 로깅 저장된다`() {
         val delivery = delivery(attempts = 0)
-        every { deliveryRepository.findDue(1, Instant.now(clock)) } returns listOf(delivery)
+        every { webhookDeliveryDao.findDue(1, Instant.now(clock)) } returns listOf(delivery)
         every { endpointRepository.findById(1L) } returns endpoint()
         every { httpClient.post(any(), any(), any()) } returns WebhookHttpResponse(200, "Success body")
 

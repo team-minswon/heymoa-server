@@ -13,8 +13,4 @@ class WebhookDeliveryRepositoryImpl(private val webhookDeliveryJpaRepository: We
 
     override fun saveAll(deliveries: List<WebhookDelivery>): List<WebhookDelivery> =
         webhookDeliveryJpaRepository.saveAll(deliveries)
-
-    override fun findDue(limit: Int, now: Instant): List<WebhookDelivery> = webhookDeliveryJpaRepository
-        .findByStatusAndNextAttemptAtLessThanEqualOrderByNextAttemptAtAsc(WebhookDeliveryStatus.PENDING, now)
-        .take(limit)
 }
