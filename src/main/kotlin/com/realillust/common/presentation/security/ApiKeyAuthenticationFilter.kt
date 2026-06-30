@@ -19,7 +19,7 @@ class ApiKeyAuthenticationFilter(
 
     override fun shouldNotFilter(request: HttpServletRequest): Boolean {
         val path = request.servletPath
-        return path != INSPECTION_API_PATH_PREFIX && !path.startsWith("$INSPECTION_API_PATH_PREFIX/")
+        return path != ANALYSIS_API_PATH_PREFIX && !path.startsWith("$ANALYSIS_API_PATH_PREFIX/")
     }
 
     override fun doFilterInternal(
@@ -59,6 +59,6 @@ class ApiKeyAuthenticationFilter(
 
     companion object {
         private const val BEARER_PREFIX = "Bearer "
-        private const val INSPECTION_API_PATH_PREFIX = "/v1/inspections"
+        private const val ANALYSIS_API_PATH_PREFIX = "/v1/analyses"
     }
 }

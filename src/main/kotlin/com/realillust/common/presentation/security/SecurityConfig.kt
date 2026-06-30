@@ -55,7 +55,7 @@ class SecurityConfig(
     @Order(1)
     fun apiKeySecurityFilterChain(http: HttpSecurity): SecurityFilterChain {
         http {
-            securityMatcher("/v1/inspections/**")
+            securityMatcher("/v1/analyses/**")
             httpBasic { disable() }
             formLogin { disable() }
             logout { disable() }
