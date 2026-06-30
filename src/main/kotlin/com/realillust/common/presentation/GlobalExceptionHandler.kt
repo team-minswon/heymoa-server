@@ -16,6 +16,7 @@ import com.realillust.organization.application.exception.OrganizationNotFoundExc
 import com.realillust.user.application.exception.UserNotFoundException
 import org.slf4j.LoggerFactory
 import org.springframework.http.ResponseEntity
+import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
@@ -65,6 +66,15 @@ class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentNotValidException::class)
     fun handleMethodArgumentNotValidException(e: MethodArgumentNotValidException): ResponseEntity<AppResponse<Unit>> {
         log.warn("ValidationException: {}", e.message, e)
+
+        val errorType = AppErrorType.BAD_REQUEST
+        val response = AppResponse.error(errorType)
+        return ResponseEntity(response, errorType.status)
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException::class)
+    fun handleHttpMessageNotReadableException(e: HttpMessageNotReadableException): ResponseEntity<AppResponse<Unit>> {
+        log.warn("HttpMessageNotReadableException: {}", e.message, e)
 
         val errorType = AppErrorType.BAD_REQUEST
         val response = AppResponse.error(errorType)
