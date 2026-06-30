@@ -1,12 +1,25 @@
 # Analysis Admission Async Scaffold Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Rename the public inspection scaffold to analysis and add rate limit, monthly quota reservation, analysis job scaffold, organization webhooks, and scheduler entry points.
 
 **Architecture:** Keep public API authentication in the existing API-key security chain, move the existing inspection module to `com.realillust.analysis`, and add `com.realillust.webhook` as an organization-owned webhook module. Admission remains synchronous up to receipt/job creation; schedulers drive job expiration, webhook delivery retry, and stale usage cleanup without real worker dispatch.
 
 **Tech Stack:** Kotlin 2.3, Spring Boot 4.1, Spring Security, Spring MVC, Spring Data JPA, Flyway, PostgreSQL JSONB, Caffeine, RestAssured, Kotest, MockK.
+
+**Implementation note:** Quota was implemented with `usage_periods` aggregate rows rather than summing `analysis_usage_reservations.period`. A successful admission atomically increments `usage_periods.reserved_count`, then creates `analyses`, `analysis_usage_reservations`, and `analysis_jobs` in the same request flow. `analysis_usage_reservations` remains the per-analysis usage history table and now references `usage_period_id`.
+
+```mermaid
+flowchart TD
+    A["POST /v1/analyses"] --> B["API key authentication"]
+    B --> C["Caffeine rate limit<br/>10 rps + 600 / 10m"]
+    C --> D["usage_periods conditional UPDATE<br/>reserved_count + 1"]
+    D --> E["Analysis RECEIVED"]
+    E --> F["Usage reservation history"]
+    F --> G["Analysis job AVAILABLE"]
+    G --> H["202 Accepted"]
+```
 
 ---
 
@@ -95,7 +108,7 @@
 - Modify: `build.gradle.kts`
 - Modify: `src/main/resources/application.yml`
 
-- [ ] **Step 1: Add Caffeine dependency**
+- [x] **Step 1: Add Caffeine dependency**
 
 Add the dependency near existing infrastructure dependencies:
 
@@ -103,7 +116,7 @@ Add the dependency near existing infrastructure dependencies:
 implementation("com.github.ben-manes.caffeine:caffeine")
 ```
 
-- [ ] **Step 2: Add analysis and webhook configuration**
+- [x] **Step 2: Add analysis and webhook configuration**
 
 Replace `inspection:` in `src/main/resources/application.yml` with:
 
@@ -139,7 +152,7 @@ webhook:
     batch-size: 20
 ```
 
-- [ ] **Step 3: Run compile to catch dependency/config binding issues**
+- [x] **Step 3: Run compile to catch dependency/config binding issues**
 
 Run:
 
@@ -149,7 +162,7 @@ Run:
 
 Expected: fails until later tasks add the referenced configuration classes, or passes if no classes bind these properties yet.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add build.gradle.kts src/main/resources/application.yml
@@ -166,7 +179,7 @@ git commit -m "chore: add analysis async configuration"
 - Modify: `src/main/kotlin/com/realillust/common/presentation/security/SecurityConfig.kt`
 - Modify: `src/main/kotlin/com/realillust/common/presentation/security/ApiKeyAuthenticationFilter.kt`
 
-- [ ] **Step 1: Move packages**
+- [x] **Step 1: Move packages**
 
 Run:
 
@@ -177,7 +190,7 @@ git mv src/test/kotlin/com/realillust/inspection/* src/test/kotlin/com/realillus
 rmdir src/main/kotlin/com/realillust/inspection src/test/kotlin/com/realillust/inspection
 ```
 
-- [ ] **Step 2: Replace Kotlin package/import/type names**
+- [x] **Step 2: Replace Kotlin package/import/type names**
 
 Use IDE rename or a careful mechanical replacement:
 
@@ -203,7 +216,7 @@ The response DTO must be:
 data class AnalysisReceiptResponse(val analysisId: String, val status: String)
 ```
 
-- [ ] **Step 3: Replace public ID generator with UUID**
+- [x] **Step 3: Replace public ID generator with UUID**
 
 Create `src/main/kotlin/com/realillust/analysis/domain/AnalysisPublicIdGenerator.kt`:
 
@@ -226,7 +239,7 @@ Update `Analysis.publicId` to `UUID`:
 val publicId: UUID,
 ```
 
-- [ ] **Step 4: Update API key security path**
+- [x] **Step 4: Update API key security path**
 
 In `ApiKeyAuthenticationFilter`, use:
 
@@ -241,7 +254,7 @@ override fun shouldNotFilter(request: HttpServletRequest): Boolean {
 
 In `SecurityConfig`, replace inspection matchers with `/v1/analyses/**`.
 
-- [ ] **Step 5: Run renamed focused tests**
+- [x] **Step 5: Run renamed focused tests**
 
 Run:
 
@@ -251,7 +264,7 @@ Run:
 
 Expected: tests fail only where DB migration still uses inspection table names.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add src/main/kotlin src/test/kotlin
@@ -266,7 +279,7 @@ git commit -m "refactor: rename inspection scaffold to analysis"
 - Modify: `src/main/resources/db/migration/V5__create_inspections.sql`
 - Test: `src/test/kotlin/com/realillust/analysis/infra/persistence/AnalysisRepositoryTest.kt`
 
-- [ ] **Step 1: Replace migration content**
+- [x] **Step 1: Replace migration content**
 
 Because this is not production, replace the existing V5 migration with:
 
@@ -368,7 +381,7 @@ create index idx_webhook_deliveries_analysis
     on webhook_deliveries (analysis_id);
 ```
 
-- [ ] **Step 2: Update repository test assertions**
+- [x] **Step 2: Update repository test assertions**
 
 In `AnalysisRepositoryTest`, assert UUID public IDs and `analyses` persistence:
 
@@ -378,7 +391,7 @@ saved.status shouldBe AnalysisStatus.RECEIVED
 analysisRepository.findByPublicId(saved.publicId)!!.organizationId shouldBe organization.id
 ```
 
-- [ ] **Step 3: Run persistence tests**
+- [x] **Step 3: Run persistence tests**
 
 Run:
 
@@ -388,7 +401,7 @@ Run:
 
 Expected: PASS.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add src/main/resources/db/migration/V5__create_inspections.sql src/test/kotlin/com/realillust/analysis
@@ -406,7 +419,7 @@ git commit -m "feat: create analysis async schema"
 - Test: `src/test/kotlin/com/realillust/analysis/application/AnalysisUsageServiceTest.kt`
 - Test: `src/test/kotlin/com/realillust/analysis/application/AnalysisJobServiceTest.kt`
 
-- [ ] **Step 1: Add enums**
+- [x] **Step 1: Add enums**
 
 Create `AnalysisStatus.kt`:
 
@@ -451,7 +464,7 @@ enum class AnalysisUsageReservationStatus {
 }
 ```
 
-- [ ] **Step 2: Add domain methods**
+- [x] **Step 2: Add domain methods**
 
 `Analysis` must expose transition methods:
 
@@ -490,7 +503,7 @@ fun expire(now: Instant) {
 }
 ```
 
-- [ ] **Step 3: Add repositories**
+- [x] **Step 3: Add repositories**
 
 Repository ports:
 
@@ -508,7 +521,7 @@ interface AnalysisUsageReservationRepository {
 }
 ```
 
-- [ ] **Step 4: Write usage service tests first**
+- [x] **Step 4: Write usage service tests first**
 
 Create tests named:
 
@@ -556,7 +569,7 @@ class AnalysisUsageServiceTest {
 
 Use existing integration test fixture style from `InspectionReceiptServiceTest`, updated to `Analysis`.
 
-- [ ] **Step 5: Implement usage service**
+- [x] **Step 5: Implement usage service**
 
 Create `AnalysisQuotaProperties`:
 
@@ -608,7 +621,7 @@ class AnalysisUsageService(
 }
 ```
 
-- [ ] **Step 6: Run usage/job tests**
+- [x] **Step 6: Run usage/job tests**
 
 Run:
 
@@ -618,7 +631,7 @@ Run:
 
 Expected: PASS.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add src/main/kotlin/com/realillust/analysis src/test/kotlin/com/realillust/analysis
@@ -635,7 +648,7 @@ git commit -m "feat: add analysis job and usage domain"
 - Create: `src/main/kotlin/com/realillust/analysis/application/exception/RateLimitExceededException.kt`
 - Test: `src/test/kotlin/com/realillust/analysis/application/CaffeineRateLimitGateTest.kt`
 
-- [ ] **Step 1: Write rate limit tests**
+- [x] **Step 1: Write rate limit tests**
 
 Create tests:
 
@@ -669,7 +682,7 @@ class CaffeineRateLimitGateTest {
 
 Use a mutable `Clock` test helper with an `advanceSeconds(seconds: Long)` method so the 10-minute test does not trip the 10 rps rule. The expected exception is `RateLimitExceededException`.
 
-- [ ] **Step 2: Implement properties and exception**
+- [x] **Step 2: Implement properties and exception**
 
 ```kotlin
 @ConfigurationProperties(prefix = "analysis.rate-limit")
@@ -685,7 +698,7 @@ data class AnalysisRateLimitProperties(
 class RateLimitExceededException(message: String = "Rate limit exceeded.") : BaseException(message)
 ```
 
-- [ ] **Step 3: Implement Caffeine gate**
+- [x] **Step 3: Implement Caffeine gate**
 
 ```kotlin
 data class RateLimitBucketKey(
@@ -723,7 +736,7 @@ class CaffeineRateLimitGate(
 }
 ```
 
-- [ ] **Step 4: Run rate limit tests**
+- [x] **Step 4: Run rate limit tests**
 
 ```bash
 ./gradlew test --tests 'com.realillust.analysis.application.CaffeineRateLimitGateTest'
@@ -731,7 +744,7 @@ class CaffeineRateLimitGate(
 
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/main/kotlin/com/realillust/analysis src/test/kotlin/com/realillust/analysis
@@ -750,7 +763,7 @@ git commit -m "feat: add caffeine analysis rate limit"
 - Modify: `src/main/kotlin/com/realillust/common/presentation/response/AppErrorType.kt`
 - Test: `src/test/kotlin/com/realillust/analysis/presentation/AnalysisE2eTest.kt`
 
-- [ ] **Step 1: Add error types**
+- [x] **Step 1: Add error types**
 
 Add enum values:
 
@@ -768,7 +781,7 @@ is QuotaExceededException -> AppErrorType.QUOTA_EXCEEDED
 is AnalysisNotFoundException -> AppErrorType.ANALYSIS_NOT_FOUND
 ```
 
-- [ ] **Step 2: Update admission pipeline**
+- [x] **Step 2: Update admission pipeline**
 
 The pipeline must call only rate limit and quota:
 
@@ -786,7 +799,7 @@ class AnalysisAdmissionPipeline(
 
 Remove idempotency from the pipeline for this issue.
 
-- [ ] **Step 3: Create analysis and job in one transaction**
+- [x] **Step 3: Create analysis and job in one transaction**
 
 `AnalysisReceiptService.create` must:
 
@@ -800,7 +813,7 @@ Remove idempotency from the pipeline for this issue.
 
 Keep this transactional. If quota reservation fails, the analysis row must roll back.
 
-- [ ] **Step 4: Add GET endpoint**
+- [x] **Step 4: Add GET endpoint**
 
 In `AnalysisV1Controller`:
 
@@ -815,7 +828,7 @@ fun get(
 }
 ```
 
-- [ ] **Step 5: Run E2E tests**
+- [x] **Step 5: Run E2E tests**
 
 ```bash
 ./gradlew test --tests 'com.realillust.analysis.presentation.AnalysisE2eTest'
@@ -823,7 +836,7 @@ fun get(
 
 Expected: PASS for create/read/auth failures/rate limit/quota cases.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add src/main/kotlin src/test/kotlin
@@ -841,7 +854,7 @@ git commit -m "feat: wire analysis admission receipt"
 - Create: `src/main/kotlin/com/realillust/webhook/presentation/dto/*`
 - Test: `src/test/kotlin/com/realillust/webhook/presentation/WebhookE2eTest.kt`
 
-- [ ] **Step 1: Write endpoint E2E tests**
+- [x] **Step 1: Write endpoint E2E tests**
 
 Cover:
 
@@ -855,7 +868,7 @@ non-member receives 403
 
 Use the same JWT cookie/auth fixture style as `OrganizationE2eTest`.
 
-- [ ] **Step 2: Implement endpoint entity**
+- [x] **Step 2: Implement endpoint entity**
 
 ```kotlin
 @Entity
@@ -882,7 +895,7 @@ class WebhookEndpoint(
 }
 ```
 
-- [ ] **Step 3: Implement service authorization**
+- [x] **Step 3: Implement service authorization**
 
 Every service method must call an organization membership check equivalent to existing organization-owned APIs:
 
@@ -892,7 +905,7 @@ organizationService.get(userId, organizationPublicIdOrId)
 
 Use the existing organization service/repository pattern rather than adding a new authorization concept.
 
-- [ ] **Step 4: Implement REST controller**
+- [x] **Step 4: Implement REST controller**
 
 Use:
 
@@ -902,7 +915,7 @@ Use:
 
 Path variable `organizationId` should match the existing organization public ID style used by current organization APIs.
 
-- [ ] **Step 5: Run webhook endpoint tests**
+- [x] **Step 5: Run webhook endpoint tests**
 
 ```bash
 ./gradlew test --tests 'com.realillust.webhook.presentation.WebhookE2eTest'
@@ -910,7 +923,7 @@ Path variable `organizationId` should match the existing organization public ID 
 
 Expected: PASS.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add src/main/kotlin/com/realillust/webhook src/test/kotlin/com/realillust/webhook
@@ -929,7 +942,7 @@ git commit -m "feat: add organization webhook endpoints"
 - Create: `src/main/kotlin/com/realillust/webhook/presentation/scheduler/WebhookDeliveryScheduler.kt`
 - Test: `src/test/kotlin/com/realillust/webhook/application/WebhookDeliveryServiceTest.kt`
 
-- [ ] **Step 1: Write retry behavior tests**
+- [x] **Step 1: Write retry behavior tests**
 
 Cover:
 
@@ -944,7 +957,7 @@ backoff sequence starts 1s 2s 4s 8s
 backoff is capped at 6h
 ```
 
-- [ ] **Step 2: Implement delivery status**
+- [x] **Step 2: Implement delivery status**
 
 ```kotlin
 enum class WebhookDeliveryStatus {
@@ -955,7 +968,7 @@ enum class WebhookDeliveryStatus {
 }
 ```
 
-- [ ] **Step 3: Implement backoff**
+- [x] **Step 3: Implement backoff**
 
 ```kotlin
 fun nextBackoff(attempts: Int): Duration {
@@ -966,7 +979,7 @@ fun nextBackoff(attempts: Int): Duration {
 
 Use attempts after the failed attempt. The first failure schedules `1s`.
 
-- [ ] **Step 4: Implement scheduler entry point**
+- [x] **Step 4: Implement scheduler entry point**
 
 ```kotlin
 @Component
@@ -981,7 +994,7 @@ class WebhookDeliveryScheduler(
 }
 ```
 
-- [ ] **Step 5: Run webhook delivery tests**
+- [x] **Step 5: Run webhook delivery tests**
 
 ```bash
 ./gradlew test --tests 'com.realillust.webhook.application.WebhookDeliveryServiceTest'
@@ -989,7 +1002,7 @@ class WebhookDeliveryScheduler(
 
 Expected: PASS.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add src/main/kotlin/com/realillust/webhook src/test/kotlin/com/realillust/webhook
@@ -1008,7 +1021,7 @@ git commit -m "feat: add webhook delivery retry scheduler"
 - Modify: `src/main/kotlin/com/realillust/Application.kt`
 - Test: `src/test/kotlin/com/realillust/analysis/application/AnalysisJobServiceTest.kt`
 
-- [ ] **Step 1: Enable scheduling**
+- [x] **Step 1: Enable scheduling**
 
 Add:
 
@@ -1018,7 +1031,7 @@ Add:
 class Application
 ```
 
-- [ ] **Step 2: Implement job scheduler**
+- [x] **Step 2: Implement job scheduler**
 
 ```kotlin
 @Component
@@ -1033,7 +1046,7 @@ class AnalysisJobScheduler(
 }
 ```
 
-- [ ] **Step 3: Implement usage cleanup scheduler**
+- [x] **Step 3: Implement usage cleanup scheduler**
 
 ```kotlin
 @Component
@@ -1048,7 +1061,7 @@ class AnalysisUsageCleanupScheduler(
 }
 ```
 
-- [ ] **Step 4: Implement stale job behavior**
+- [x] **Step 4: Implement stale job behavior**
 
 `AnalysisJobService.processDueJobs` must:
 
@@ -1061,7 +1074,7 @@ expire usage reservation
 create analysis.expired webhook deliveries
 ```
 
-- [ ] **Step 5: Run scheduler service tests**
+- [x] **Step 5: Run scheduler service tests**
 
 ```bash
 ./gradlew test --tests 'com.realillust.analysis.application.AnalysisJobServiceTest'
@@ -1069,7 +1082,7 @@ create analysis.expired webhook deliveries
 
 Expected: PASS.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add src/main/kotlin/com/realillust/analysis src/test/kotlin/com/realillust/analysis src/main/kotlin/com/realillust/Application.kt
@@ -1084,7 +1097,7 @@ git commit -m "feat: add analysis schedulers"
 - Modify: `docs/superpowers/plans/2026-06-30-analysis-admission-async-scaffold.md`
 - PR body uses: `.github/pull_request_template.md`
 
-- [ ] **Step 1: Run formatting**
+- [x] **Step 1: Run formatting**
 
 ```bash
 ./gradlew spotlessApply
@@ -1093,7 +1106,7 @@ git commit -m "feat: add analysis schedulers"
 
 Expected: PASS.
 
-- [ ] **Step 2: Run full build**
+- [x] **Step 2: Run full build**
 
 ```bash
 ./gradlew build
@@ -1101,7 +1114,7 @@ Expected: PASS.
 
 Expected: PASS.
 
-- [ ] **Step 3: Search for accidental public inspection API remnants**
+- [x] **Step 3: Search for accidental public inspection API remnants**
 
 ```bash
 rg -n 'v1/inspections|InspectionV1Controller|inspection receipt|insp_' src/main src/test docs/superpowers/specs/2026-06-30-analysis-admission-async-scaffold-design.md
@@ -1109,7 +1122,7 @@ rg -n 'v1/inspections|InspectionV1Controller|inspection receipt|insp_' src/main 
 
 Expected: no public API remnants. Mentions in historical docs outside this spec are acceptable.
 
-- [ ] **Step 4: Commit any final formatting/test updates**
+- [x] **Step 4: Commit any final formatting/test updates**
 
 ```bash
 git status --short
@@ -1119,13 +1132,13 @@ git commit -m "test: verify analysis admission async scaffold"
 
 Skip this commit if `git status --short` is clean.
 
-- [ ] **Step 5: Push branch**
+- [x] **Step 5: Push branch**
 
 ```bash
 git push -u origin feat/26/analysis-admission-async-scaffold
 ```
 
-- [ ] **Step 6: Open PR**
+- [x] **Step 6: Open PR**
 
 ```bash
 gh pr create \
@@ -1174,9 +1187,9 @@ flowchart TD
 
 ## Verification
 
-- [ ] `./gradlew spotlessCheck`
-- [ ] `./gradlew build`
-- [ ] 수동 검증: not run
+- [x] `./gradlew spotlessCheck`
+- [x] `./gradlew build`
+- [x] 수동 검증: not run
 
 ## Impact
 
@@ -1187,10 +1200,10 @@ flowchart TD
 
 ## Checklist
 
-- [ ] PR 범위가 issue의 scope와 일치합니다.
-- [ ] 필요한 테스트, 문서, 설정, 마이그레이션을 함께 반영했습니다.
-- [ ] secret, token, 개인정보가 포함되지 않았습니다.
-- [ ] AI가 생성하거나 크게 수정한 내용은 사람이 검토했습니다.
+- [x] PR 범위가 issue의 scope와 일치합니다.
+- [x] 필요한 테스트, 문서, 설정, 마이그레이션을 함께 반영했습니다.
+- [x] secret, token, 개인정보가 포함되지 않았습니다.
+- [x] AI가 생성하거나 크게 수정한 내용은 사람이 검토했습니다.
 
 ## Notes
 

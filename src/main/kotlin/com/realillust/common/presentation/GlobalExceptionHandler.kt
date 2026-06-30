@@ -17,6 +17,7 @@ import com.realillust.onboarding.application.exception.OnboardingRequiredExcepti
 import com.realillust.organization.application.exception.OrganizationForbiddenException
 import com.realillust.organization.application.exception.OrganizationNotFoundException
 import com.realillust.user.application.exception.UserNotFoundException
+import com.realillust.webhook.application.exception.WebhookEndpointNotFoundException
 import org.slf4j.LoggerFactory
 import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
@@ -66,6 +67,9 @@ class GlobalExceptionHandler {
             is QuotaExceededException -> AppErrorType.QUOTA_EXCEEDED
 
             is AnalysisNotFoundException -> AppErrorType.ANALYSIS_NOT_FOUND
+
+            // webhook
+            is WebhookEndpointNotFoundException -> AppErrorType.WEBHOOK_NOT_FOUND
 
             else -> AppErrorType.BAD_REQUEST
         }
