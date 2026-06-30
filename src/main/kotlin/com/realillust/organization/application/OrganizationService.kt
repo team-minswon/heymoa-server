@@ -4,7 +4,6 @@ import com.realillust.organization.application.dto.OrganizationDetailResult
 import com.realillust.organization.application.dto.OrganizationMemberResult
 import com.realillust.organization.application.dto.OrganizationSummaryResult
 import com.realillust.organization.application.exception.OrganizationForbiddenException
-import com.realillust.organization.application.exception.OrganizationInvalidNameException
 import com.realillust.organization.application.exception.OrganizationNotFoundException
 import com.realillust.organization.domain.Organization
 import com.realillust.organization.domain.OrganizationEntitlement
@@ -22,7 +21,7 @@ class OrganizationService(
     private val organizationMemberRepository: OrganizationMemberRepository,
     private val organizationEntitlementRepository: OrganizationEntitlementRepository,
     private val organizationPublicIdGenerator: OrganizationPublicIdGenerator,
-    private val userRepository: UserRepository,
+    private val organizationDao: OrganizationDao,
 ) {
 
     @Transactional
@@ -53,41 +52,18 @@ class OrganizationService(
 
     @Transactional(readOnly = true)
     fun getMyOrganizations(userId: Long): List<OrganizationSummaryResult> =
-        organizationMemberRepository.findAllByUserId(userId).map { member ->
-            val organization = organizationRepository.findById(member.organizationId)
-                ?: throw OrganizationNotFoundException()
-            val entitlement = organizationEntitlementRepository.findByOrganizationId(organization.id)
-                ?: throw OrganizationNotFoundException()
-
-            OrganizationSummaryResult(
-                publicId = organization.publicId,
-                name = organization.name,
-                role = member.role,
-                planCode = entitlement.planCode,
-            )
-        }
+        organizationDao.findMyOrganizations(userId)
 
     @Transactional(readOnly = true)
     fun getOrganizationDetail(userId: Long, publicId: String): OrganizationDetailResult {
         val (organization, member) = findOrganizationAndMembership(userId, publicId)
-        return organization.toDetailResult(member.role)
+        return toDetailResult(organization, member.role)
     }
 
     @Transactional(readOnly = true)
     fun getOrganizationMembers(userId: Long, publicId: String): List<OrganizationMemberResult> {
-        val (organization) = findOrganizationAndMembership(userId, publicId)
-
-        return organizationMemberRepository.findAllByOrganizationId(organization.id).map { member ->
-            val user = userRepository.findById(member.userId)
-            OrganizationMemberResult(
-                userId = member.userId,
-                name = user?.name,
-                email = user?.email,
-                image = user?.image,
-                role = member.role,
-                joinedAt = member.joinedAt,
-            )
-        }
+        findOrganizationAndMembership(userId, publicId)
+        return organizationDao.findMembersByOrganizationPublicId(publicId)
     }
 
     @Transactional(readOnly = true)
@@ -107,18 +83,14 @@ class OrganizationService(
 
     @Transactional
     fun updateOrganizationName(userId: Long, publicId: String, name: String): OrganizationDetailResult {
-        if (name.isBlank() || name.length > 255) {
-            throw OrganizationInvalidNameException()
-        }
-
         val (organization, member) = findOrganizationAndMembership(userId, publicId)
         if (member.role != OrganizationRole.OWNER) {
             throw OrganizationForbiddenException()
         }
 
-        organization.name = name
+        organization.rename(name)
         val saved = organizationRepository.save(organization)
-        return saved.toDetailResult(member.role)
+        return toDetailResult(saved, member.role)
     }
 
     private fun findOrganizationAndMembership(userId: Long, publicId: String): Pair<Organization, OrganizationMember> {
@@ -129,16 +101,16 @@ class OrganizationService(
         return organization to member
     }
 
-    private fun Organization.toDetailResult(role: OrganizationRole): OrganizationDetailResult {
-        val entitlement = organizationEntitlementRepository.findByOrganizationId(id)
+    private fun toDetailResult(organization: Organization, role: OrganizationRole): OrganizationDetailResult {
+        val entitlement = organizationEntitlementRepository.findByOrganizationId(organization.id)
             ?: throw OrganizationNotFoundException()
 
         return OrganizationDetailResult(
-            publicId = publicId,
-            name = name,
+            publicId = organization.publicId,
+            name = organization.name,
             role = role,
             planCode = entitlement.planCode,
-            memberCount = organizationMemberRepository.countByOrganizationId(id),
+            memberCount = organizationMemberRepository.countByOrganizationId(organization.id),
         )
     }
 }
