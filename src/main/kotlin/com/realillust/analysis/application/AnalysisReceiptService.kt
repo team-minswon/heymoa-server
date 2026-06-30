@@ -17,6 +17,7 @@ class AnalysisReceiptService(
     private val analysisAdmissionPipeline: AnalysisAdmissionPipeline,
     private val analysisUsageService: AnalysisUsageService,
     private val analysisJobService: AnalysisJobService,
+    private val idempotencyGate: IdempotencyGate,
 ) {
     @Transactional
     fun create(command: CreateAnalysisReceiptCommand): AnalysisReceiptResult {
@@ -24,7 +25,17 @@ class AnalysisReceiptService(
             organizationId = command.organizationId,
             apiKeyId = command.apiKeyId,
             requestPayload = command.requestPayload,
+            idempotencyKey = command.idempotencyKey,
         )
+
+        if (context.idempotencyKey != null) {
+            val requestHash = IdempotencyHasher.hash(context.requestPayload)
+            when (val gateResult = idempotencyGate.checkOrClaim(context, requestHash)) {
+                is IdempotencyResult.Replay -> return gateResult.result
+                is IdempotencyResult.Proceed -> {}
+            }
+        }
+
         val usageReservationGrant = analysisAdmissionPipeline.admit(context)
 
         val saved = analysisRepository.save(
@@ -40,9 +51,16 @@ class AnalysisReceiptService(
         analysisUsageService.createReservation(usageReservationGrant, saved.id)
         analysisJobService.create(saved.id)
 
-        return AnalysisReceiptResult(
+        val result = AnalysisReceiptResult(
             analysisId = saved.publicId.toString(),
             status = saved.status.name,
         )
+
+        if (context.idempotencyKey != null) {
+            val requestHash = IdempotencyHasher.hash(context.requestPayload)
+            idempotencyGate.complete(context, requestHash, saved.id, result)
+        }
+
+        return result
     }
 }
