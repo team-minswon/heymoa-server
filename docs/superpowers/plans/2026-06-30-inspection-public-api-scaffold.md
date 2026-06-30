@@ -10,6 +10,23 @@
 
 ---
 
+## Issue and PR Flow
+
+```mermaid
+flowchart TD
+    Dev["dev<br/>integration branch"] --> Branch["feat/24/inspection-public-api-scaffold<br/>feature branch"]
+    Issue["GitHub Issue #24<br/>feat: scaffold inspection public API"] --> Branch
+    Branch --> Spec["Spec commits<br/>design + naming refinements"]
+    Spec --> Plan["Plan commits<br/>implementation plan + request handling refinements"]
+    Plan --> Impl["Implementation commits<br/>Tasks 1-6"]
+    Impl --> Verify["Verification<br/>spotlessCheck + build"]
+    Verify --> PR["Draft PR<br/>feat: scaffold inspection public API (#24)"]
+    PR --> Review["Review + CI"]
+    Review --> Merge["Squash merge to dev<br/>Closes #24"]
+```
+
+PR target must be `dev`. The PR body must include `Closes #24`.
+
 ## File Structure
 
 Create or modify these files.

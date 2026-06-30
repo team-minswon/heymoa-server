@@ -317,6 +317,20 @@ feat/<issue-number>/inspection-public-api-scaffold
 
 If no issue exists yet, create the issue first using the project feature template. The issue should describe this as a scaffold for API key authenticated inspection receipt creation, not as full inspection processing.
 
+Issue #24 has been created for this work. The expected issue, branch, and PR flow is:
+
+```mermaid
+flowchart TD
+    Dev["dev<br/>integration branch"] --> Branch["feat/24/inspection-public-api-scaffold<br/>feature branch"]
+    Issue["GitHub Issue #24<br/>feat: scaffold inspection public API"] --> Branch
+    Branch --> Spec["Spec commit<br/>inspection public API scaffold design"]
+    Spec --> Plan["Plan commit<br/>implementation plan"]
+    Plan --> Impl["Implementation commits<br/>API key auth + inspection receipt"]
+    Impl --> PR["Draft PR<br/>feat: scaffold inspection public API (#24)"]
+    PR --> Review["Review + CI"]
+    Review --> Merge["Squash merge to dev<br/>Closes #24"]
+```
+
 ## Follow-up Work
 
 Recommended follow-up sequence:
