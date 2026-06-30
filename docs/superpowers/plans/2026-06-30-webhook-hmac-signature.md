@@ -7,9 +7,10 @@
 **Architecture:** 
 1. `V7` 마이그레이션을 통해 `webhook_attempts` 감사 이력 테이블을 신설합니다.
 2. `WebhookSigner` 유틸리티를 작성하여 `timestamp` + `.` + `rawPayload` 포맷의 서명을 HMAC-SHA256 알고리즘으로 암호화합니다.
-3. `WebhookHttpClient`가 헤더 맵을 파라미터로 직접 수신하게 변경하고, `WebhookDeliveryService`에서 헤더 구성 및 웹훅 호출 성공/실패 시점의 `WebhookAttempt` 데이터를 적재하도록 통합합니다.
+3. `WebhookHttpClient`가 헤더 맵을 파라미터로 직접 수신하게 변경하고, Spring 6 `RestClient` 기반의 `RestClientWebhookHttpClient` 구현체로 교체합니다.
+4. `WebhookDeliveryService`에서 헤더 구성 및 웹훅 호출 성공/실패 시점의 `WebhookAttempt` 데이터를 적재하도록 통합합니다.
 
-**Tech Stack:** Kotlin, Spring Boot, Spring Data JPA, H2/PostgreSQL, Flyway, RestTemplate
+**Tech Stack:** Kotlin, Spring Boot, Spring Data JPA, H2/PostgreSQL, Flyway, RestClient
 
 ## Global Constraints
 - 테이블 고유 제약 조건 및 외래 키 무결성을 철저히 지킵니다.
@@ -344,13 +345,14 @@
 
 ---
 
-### Task 4: Update WebhookHttpClient to Accept Custom Headers
+### Task 4: Update WebhookHttpClient to Accept Custom Headers (Use RestClient)
 
 **Files:**
 - Modify: [WebhookHttpClient.kt](file:///Users/kms/Desktop/realillust/realillust-server/src/main/kotlin/com/realillust/webhook/application/WebhookHttpClient.kt)
-- Modify: [RestTemplateWebhookHttpClient.kt](file:///Users/kms/Desktop/realillust/realillust-server/src/main/kotlin/com/realillust/webhook/infra/client/RestTemplateWebhookHttpClient.kt)
+- Delete: [RestTemplateWebhookHttpClient.kt](file:///Users/kms/Desktop/realillust/realillust-server/src/main/kotlin/com/realillust/webhook/infra/client/RestTemplateWebhookHttpClient.kt)
+- Create: [RestClientWebhookHttpClient.kt](file:///Users/kms/Desktop/realillust/realillust-server/src/main/kotlin/com/realillust/webhook/infra/client/RestClientWebhookHttpClient.kt)
 
-- [ ] **Step 1: Modify WebhookHttpClient interface to accept headers**
+- [ ] **Step 1: Modify WebhookHttpClient interface to accept headers and response body**
   Open `src/main/kotlin/com/realillust/webhook/application/WebhookHttpClient.kt` and replace its contents:
   ```kotlin
   package com.realillust.webhook.application
@@ -358,50 +360,72 @@
   interface WebhookHttpClient {
       fun post(url: String, headers: Map<String, String>, payload: String): WebhookHttpResponse
   }
+
+  data class WebhookHttpResponse(val statusCode: Int, val body: String? = null) {
+      val isSuccess: Boolean
+          get() = statusCode in 200..299
+  }
   ```
 
-- [ ] **Step 2: Modify RestTemplateWebhookHttpClient implementation**
-  Open `src/main/kotlin/com/realillust/webhook/infra/client/RestTemplateWebhookHttpClient.kt` and replace its contents:
+- [ ] **Step 2: Remove old RestTemplateWebhookHttpClient**
+  Run: `rm src/main/kotlin/com/realillust/webhook/infra/client/RestTemplateWebhookHttpClient.kt`
+
+- [ ] **Step 3: Create new RestClientWebhookHttpClient implementation**
+  Create file `src/main/kotlin/com/realillust/webhook/infra/client/RestClientWebhookHttpClient.kt`:
   ```kotlin
   package com.realillust.webhook.infra.client
 
   import com.realillust.webhook.application.WebhookHttpClient
+  import com.realillust.webhook.application.WebhookHttpClientException
   import com.realillust.webhook.application.WebhookHttpResponse
+  import com.realillust.webhook.application.WebhookDeliveryProperties
   import org.springframework.http.HttpEntity
-  import org.springframework.http.HttpHeaders
   import org.springframework.http.MediaType
+  import org.springframework.http.client.SimpleClientHttpRequestFactory
   import org.springframework.stereotype.Component
+  import org.springframework.web.client.RestClient
   import org.springframework.web.client.RestClientResponseException
-  import org.springframework.web.client.RestTemplate
 
   @Component
-  class RestTemplateWebhookHttpClient(private val restTemplate: RestTemplate) : WebhookHttpClient {
+  class RestClientWebhookHttpClient(
+      properties: WebhookDeliveryProperties,
+      restClientBuilder: RestClient.Builder
+  ) : WebhookHttpClient {
+      private val restClient = restClientBuilder
+          .requestFactory(SimpleClientHttpRequestFactory().apply {
+              setConnectTimeout(properties.connectTimeout.toMillis().toInt())
+              setReadTimeout(properties.readTimeout.toMillis().toInt())
+          })
+          .build()
+
       override fun post(url: String, headers: Map<String, String>, payload: String): WebhookHttpResponse {
-          val httpHeaders = HttpHeaders().apply {
-              contentType = MediaType.APPLICATION_JSON
-              headers.forEach { (k, v) -> set(k, v) }
-          }
-          val entity = HttpEntity(payload, httpHeaders)
           return try {
-              val response = restTemplate.postForEntity(url, entity, String::class.java)
+              val response = restClient.post()
+                  .uri(url)
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .apply {
+                      headers.forEach { (k, v) -> header(k, v) }
+                  }
+                  .body(payload)
+                  .toEntity(String::class.java)
               WebhookHttpResponse(response.statusCode.value(), response.body)
-          } catch (exception: RestClientResponseException) {
-              WebhookHttpResponse(exception.statusCode.value(), exception.responseBodyAsString)
-          } catch (exception: RuntimeException) {
-              throw exception
+          } catch (e: RestClientResponseException) {
+              throw WebhookHttpClientException("Webhook response error.", e.statusCode.value(), e)
+          } catch (e: RuntimeException) {
+              throw WebhookHttpClientException("Webhook request failed.", null, e)
           }
       }
   }
   ```
 
-- [ ] **Step 3: Compile project to check for errors**
+- [ ] **Step 4: Compile project to check for errors**
   Run: `./gradlew compileKotlin`
-  Expected: BUILD SUCCESSFUL (If any existing mock tests are broken, we will fix them in Task 5).
+  Expected: BUILD SUCCESSFUL (Or compilation error in WebhookDeliveryServiceTest due to mock signature, which is fine since we fix it next).
 
-- [ ] **Step 4: Commit HTTP Client changes**
+- [ ] **Step 5: Commit HTTP Client changes**
   ```bash
-  git add src/main/kotlin/com/realillust/webhook/application/WebhookHttpClient.kt src/main/kotlin/com/realillust/webhook/infra/client/RestTemplateWebhookHttpClient.kt
-  git commit -m "refactor: update WebhookHttpClient to accept map of headers"
+  git add src/main/kotlin/com/realillust/webhook/application/WebhookHttpClient.kt src/main/kotlin/com/realillust/webhook/infra/client/RestClientWebhookHttpClient.kt
+  git commit -m "refactor: replace WebhookHttpClient implementation with Spring 6 RestClient"
   ```
 
 ---
@@ -412,26 +436,13 @@
 - Modify: [WebhookDeliveryService.kt](file:///Users/kms/Desktop/realillust/realillust-server/src/main/kotlin/com/realillust/webhook/application/WebhookDeliveryService.kt)
 - Modify: [WebhookDeliveryServiceTest.kt](file:///Users/kms/Desktop/realillust/realillust-server/src/test/kotlin/com/realillust/webhook/application/WebhookDeliveryServiceTest.kt)
 
-- [ ] **Step 1: Check existing WebhookDeliveryServiceTest structure**
-  Open or check existing `WebhookDeliveryServiceTest.kt`. If there are any compiler failures due to Mock of WebhookHttpClient, update mock settings.
-
-- [ ] **Step 2: Update WebhookDeliveryService delivery logic**
+- [ ] **Step 1: Update WebhookDeliveryService delivery logic**
   Open `src/main/kotlin/com/realillust/webhook/application/WebhookDeliveryService.kt`.
   Inject `webhookAttemptRepository` into the constructor.
-  In `deliverDue` / `deliverOne`, rewrite the post operation to:
-  1. Measure start time (`System.nanoTime()`).
-  2. Compute timestamp: `val timestamp = Instant.now(clock).epochSecond`.
-  3. Create header Map:
-     ```kotlin
-     val headers = mutableMapOf<String, String>()
-     headers["X-RealIllust-Event-Id"] = "evt_" + UUID.randomUUID().toString().replace("-", "")
-     headers["X-RealIllust-Delivery-Id"] = delivery.publicId.toString()
-     headers["X-RealIllust-Timestamp"] = timestamp.toString()
-     endpoint.secret?.let { secret ->
-         headers["X-RealIllust-Signature"] = WebhookSigner.sign(secret, timestamp, payloadString)
-     }
-     ```
-  4. Perform request inside `try-catch` to handle success and socket/connection failures, logging all attempts into `webhook_attempts`.
+  Rewrite `deliver(delivery)` method to compute headers (timestamp, signature) and save `WebhookAttempt` inside a try-catch block catching `WebhookHttpClientException` and mapping the HTTP status code, latency, and response excerpt to the attempt log.
+
+- [ ] **Step 2: Update WebhookDeliveryServiceTest constructor and Mock settings**
+  Modify `src/test/kotlin/com/realillust/webhook/application/WebhookDeliveryServiceTest.kt` to inject `webhookAttemptRepository = mockk<WebhookAttemptRepository>()` and add `every { webhookAttemptRepository.save(any()) } answers { firstArg() }` mock rules.
 
 - [ ] **Step 3: Run all tests to verify they pass**
   Run: `./gradlew test`
@@ -439,7 +450,7 @@
 
 - [ ] **Step 4: Commit Service integration changes**
   ```bash
-  git add src/main/kotlin/com/realillust/webhook/application/WebhookDeliveryService.kt
+  git add src/main/kotlin/com/realillust/webhook/application/WebhookDeliveryService.kt src/test/kotlin/com/realillust/webhook/application/WebhookDeliveryServiceTest.kt
   git commit -m "feat: sign webhook payloads and record attempts in WebhookDeliveryService"
   ```
 
@@ -448,7 +459,7 @@
 ### Task 6: E2E Verification and full test suite run
 
 **Files:**
-- Modify/Run: `src/test/kotlin/com/realillust/webhook/presentation/WebhookDeliveryIntegrationTest.kt` (if any) or verify via existing E2E/integration tests.
+- Run: `./gradlew test`
 
 - [ ] **Step 1: Run complete test suite**
   Run: `./gradlew test`
