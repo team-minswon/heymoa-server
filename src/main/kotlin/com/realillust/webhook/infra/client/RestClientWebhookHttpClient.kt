@@ -12,10 +12,9 @@ import org.springframework.web.client.RestClientResponseException
 
 @Component
 class RestClientWebhookHttpClient(
-    properties: WebhookDeliveryProperties,
-    restClientBuilder: RestClient.Builder
+    properties: WebhookDeliveryProperties
 ) : WebhookHttpClient {
-    private val restClient = restClientBuilder
+    private val restClient = RestClient.builder()
         .requestFactory(SimpleClientHttpRequestFactory().apply {
             setConnectTimeout(properties.connectTimeout.toMillis().toInt())
             setReadTimeout(properties.readTimeout.toMillis().toInt())
