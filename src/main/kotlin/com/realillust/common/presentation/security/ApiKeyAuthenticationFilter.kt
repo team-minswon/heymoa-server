@@ -17,8 +17,10 @@ class ApiKeyAuthenticationFilter(
     private val securityErrorResponseWriter: SecurityErrorResponseWriter,
 ) : OncePerRequestFilter() {
 
-    override fun shouldNotFilter(request: HttpServletRequest): Boolean =
-        !request.servletPath.startsWith(INSPECTION_API_PATH_PREFIX)
+    override fun shouldNotFilter(request: HttpServletRequest): Boolean {
+        val path = request.servletPath
+        return path != INSPECTION_API_PATH_PREFIX && !path.startsWith("$INSPECTION_API_PATH_PREFIX/")
+    }
 
     override fun doFilterInternal(
         request: HttpServletRequest,
