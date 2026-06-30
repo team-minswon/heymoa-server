@@ -49,7 +49,7 @@ API key authentication
 
 - `POST /v1/inspections` public developer API 골격
 - `Authorization: Bearer sk_live_...` API key 인증 연결
-- developer API principal 또는 request context
+- API key principal 또는 request context
 - admission gate 인터페이스
 - no-op idempotency gate
 - no-op rate limit gate
@@ -162,12 +162,12 @@ status = RECEIVED
 
 ```text
 common.presentation.security
-- DeveloperApiAuthenticationFilter
-- DeveloperApiPrincipal
-- DeveloperApiAuthenticationToken
+- ApiKeyAuthenticationFilter
+- ApiKeyPrincipal
+- ApiKeyAuthenticationToken
 ```
 
-필터는 `POST /v1/inspections` 요청에서 `Authorization: Bearer ...`를 읽고 `ApiKeyAuthenticator`를 호출한다. 성공하면 organization id, api key id, key id를 가진 principal을 SecurityContext에 넣는다.
+필터는 `POST /v1/inspections` 요청에서 `Authorization: Bearer ...`를 읽고 `ApiKeyAuthenticator`를 호출한다. 성공하면 organization id, api key id, key id를 가진 `ApiKeyPrincipal`을 SecurityContext에 넣는다.
 
 현재 `ApiKeyAuthenticator`가 `sk_live_` prefix를 요구하므로 이번 라운드는 이 prefix를 그대로 따른다.
 
@@ -258,8 +258,8 @@ idempotency, rate limit, quota는 inspection application port로만 둔다. 다�
 
 ```text
 1. Client calls POST /v1/inspections with Bearer API key.
-2. Developer API auth filter authenticates secret key.
-3. Filter stores DeveloperApiPrincipal in SecurityContext.
+2. API key auth filter authenticates secret key.
+3. Filter stores ApiKeyPrincipal in SecurityContext.
 4. Controller receives JSON object body.
 5. Controller passes principal and payload to InspectionReceiptService.
 6. Service calls InspectionAdmissionPipeline.
@@ -283,7 +283,7 @@ Unit and integration coverage should focus on the scaffold behavior.
 Recommended tests:
 
 - `ApiKeyAuthenticator` existing tests remain passing.
-- Developer API security test:
+- API key security test:
   - missing Bearer token returns 401
   - invalid key returns 401
   - revoked key returns 401
