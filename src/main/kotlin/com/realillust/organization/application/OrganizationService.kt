@@ -99,6 +99,12 @@ class OrganizationService(
         return organization
     }
 
+    @Transactional(readOnly = true)
+    fun requireMember(userId: Long, publicId: String): Organization {
+        val (organization) = findOrganizationAndMembership(userId, publicId)
+        return organization
+    }
+
     @Transactional
     fun updateOrganizationName(userId: Long, publicId: String, name: String): OrganizationDetailResult {
         if (name.isBlank() || name.length > 255) {

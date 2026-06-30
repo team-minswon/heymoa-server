@@ -1,5 +1,8 @@
 package com.realillust.common.presentation
 
+import com.realillust.analysis.application.exception.AnalysisNotFoundException
+import com.realillust.analysis.application.exception.QuotaExceededException
+import com.realillust.analysis.application.exception.RateLimitExceededException
 import com.realillust.apikey.application.exception.ApiKeyAuthenticationException
 import com.realillust.apikey.application.exception.ApiKeyInvalidNameException
 import com.realillust.apikey.application.exception.ApiKeyNotFoundException
@@ -14,6 +17,7 @@ import com.realillust.onboarding.application.exception.OnboardingRequiredExcepti
 import com.realillust.organization.application.exception.OrganizationForbiddenException
 import com.realillust.organization.application.exception.OrganizationNotFoundException
 import com.realillust.user.application.exception.UserNotFoundException
+import com.realillust.webhook.application.exception.WebhookEndpointNotFoundException
 import org.slf4j.LoggerFactory
 import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
@@ -56,6 +60,16 @@ class GlobalExceptionHandler {
             is ApiKeyInvalidNameException -> AppErrorType.API_KEY_INVALID_NAME
 
             is ApiKeyAuthenticationException -> AppErrorType.API_KEY_AUTHENTICATION_FAILED
+
+            // analysis
+            is RateLimitExceededException -> AppErrorType.RATE_LIMIT_EXCEEDED
+
+            is QuotaExceededException -> AppErrorType.QUOTA_EXCEEDED
+
+            is AnalysisNotFoundException -> AppErrorType.ANALYSIS_NOT_FOUND
+
+            // webhook
+            is WebhookEndpointNotFoundException -> AppErrorType.WEBHOOK_NOT_FOUND
 
             else -> AppErrorType.BAD_REQUEST
         }

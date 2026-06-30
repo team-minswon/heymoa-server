@@ -47,6 +47,9 @@ dependencies {
     // metrics
     runtimeOnly("io.micrometer:micrometer-registry-prometheus")
 
+    // cache
+    implementation("com.github.ben-manes.caffeine:caffeine")
+
     // querydsl
     implementation("io.github.openfeign.querydsl:querydsl-jpa:$querydslVersion")
     ksp("io.github.openfeign.querydsl:querydsl-ksp-codegen:$querydslVersion")

@@ -1,0 +1,23 @@
+package com.realillust.analysis.application
+
+import com.realillust.analysis.application.dto.AnalysisResult
+import com.realillust.analysis.application.exception.AnalysisNotFoundException
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.util.UUID
+
+@Service
+class AnalysisQueryService(private val analysisRepository: AnalysisRepository) {
+    @Transactional(readOnly = true)
+    fun get(organizationId: Long, analysisId: UUID): AnalysisResult {
+        val analysis = analysisRepository.findByPublicId(analysisId)
+            ?: throw AnalysisNotFoundException()
+        if (analysis.organizationId != organizationId) {
+            throw AnalysisNotFoundException()
+        }
+        return AnalysisResult(
+            analysisId = analysis.publicId.toString(),
+            status = analysis.status.name,
+        )
+    }
+}
