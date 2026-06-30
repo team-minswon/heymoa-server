@@ -3,7 +3,6 @@ package com.realillust.apikey.application
 import com.realillust.apikey.application.dto.ApiKeyCreateResult
 import com.realillust.apikey.application.dto.ApiKeyCreatedByResult
 import com.realillust.apikey.application.dto.ApiKeyListItem
-import com.realillust.apikey.application.exception.ApiKeyInvalidNameException
 import com.realillust.apikey.application.exception.ApiKeyNotFoundException
 import com.realillust.apikey.domain.ApiKey
 import com.realillust.apikey.domain.ApiKeyIdGenerator
@@ -29,13 +28,12 @@ class ApiKeyService(
     @Transactional
     fun create(userId: Long, organizationPublicId: String, name: String?): ApiKeyCreateResult {
         val organization = organizationService.requireOwner(userId, organizationPublicId)
-        val normalizedName = normalizeName(name)
         val secret = apiSecretGenerator.generate()
         val saved = apiKeyRepository.save(
-            ApiKey(
+            ApiKey.create(
                 keyId = apiKeyIdGenerator.generate(),
                 organizationId = organization.id,
-                name = normalizedName,
+                name = name,
                 secretKeyHash = apiSecretHasher.hash(secret.value),
                 secretSuffix = secret.suffix,
                 createdByUserId = userId,
@@ -53,8 +51,8 @@ class ApiKeyService(
             id = saved.keyId,
             name = saved.name,
             secretKey = secret.value,
-            maskedKey = saved.maskedKey(),
-            status = saved.status(),
+            maskedKey = saved.maskedKey,
+            status = saved.status,
             createdAt = saved.createdAt,
         )
     }
@@ -81,7 +79,7 @@ class ApiKeyService(
             ?.takeIf { it.organizationId == organization.id }
             ?: throw ApiKeyNotFoundException()
 
-        apiKey.name = normalizeName(name)
+        apiKey.rename(name)
         val saved = apiKeyRepository.save(apiKey)
         log.info(
             "api_key_name_updated userId={} organizationId={} organizationPublicId={} keyId={}",
@@ -114,21 +112,13 @@ class ApiKeyService(
         return saved.toListItem()
     }
 
-    fun normalizeName(name: String?): String {
-        val normalized = name?.trim().takeUnless { it.isNullOrBlank() } ?: "Untitled key"
-        if (normalized.length > 255) {
-            throw ApiKeyInvalidNameException()
-        }
-        return normalized
-    }
-
     private fun ApiKey.toListItem(): ApiKeyListItem {
         val createdByUser = userRepository.findById(createdByUserId)
         return ApiKeyListItem(
             id = keyId,
             name = name,
-            maskedKey = maskedKey(),
-            status = status(),
+            maskedKey = maskedKey,
+            status = status,
             createdAt = createdAt,
             lastUsedAt = lastUsedAt,
             createdBy = ApiKeyCreatedByResult(
@@ -137,10 +127,6 @@ class ApiKeyService(
             ),
         )
     }
-
-    private fun ApiKey.maskedKey(): String = "sk_live_...$secretSuffix"
-
-    private fun ApiKey.status(): String = if (revokedAt == null) "ACTIVE" else "REVOKED"
 
     companion object {
         private val log = LoggerFactory.getLogger(ApiKeyService::class.java)
