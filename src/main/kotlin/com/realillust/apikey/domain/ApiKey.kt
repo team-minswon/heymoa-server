@@ -1,6 +1,7 @@
 package com.realillust.apikey.domain
 
 import com.realillust.common.infra.persistence.AuditableEntity
+import com.realillust.apikey.application.exception.ApiKeyInvalidNameException
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.GeneratedValue
@@ -40,6 +41,10 @@ class ApiKey(
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     val id: Long = 0L
 
+    val maskedKey: String get() = "sk_live_...$secretSuffix"
+
+    val status: String get() = if (revokedAt == null) "ACTIVE" else "REVOKED"
+
     fun revoke(now: Instant = Instant.now()) {
         if (revokedAt == null) {
             revokedAt = now
@@ -48,5 +53,37 @@ class ApiKey(
 
     fun updateLastUsedAt(now: Instant = Instant.now()) {
         lastUsedAt = now
+    }
+
+    fun rename(newName: String?) {
+        this.name = normalizeName(newName)
+    }
+
+    companion object {
+        fun create(
+            keyId: String,
+            organizationId: Long,
+            name: String?,
+            secretKeyHash: String,
+            secretSuffix: String,
+            createdByUserId: Long
+        ): ApiKey {
+            return ApiKey(
+                keyId = keyId,
+                organizationId = organizationId,
+                name = normalizeName(name),
+                secretKeyHash = secretKeyHash,
+                secretSuffix = secretSuffix,
+                createdByUserId = createdByUserId
+            )
+        }
+
+        private fun normalizeName(name: String?): String {
+            val normalized = name?.trim().takeUnless { it.isNullOrBlank() } ?: "Untitled key"
+            if (normalized.length > 255) {
+                throw ApiKeyInvalidNameException()
+            }
+            return normalized
+        }
     }
 }
