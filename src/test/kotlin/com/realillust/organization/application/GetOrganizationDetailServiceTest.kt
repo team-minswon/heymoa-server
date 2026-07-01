@@ -1,6 +1,5 @@
 package com.realillust.organization.application
 
-import com.realillust.organization.application.dto.OrganizationDetailResult
 import com.realillust.organization.application.exception.OrganizationNotFoundException
 import com.realillust.organization.domain.Organization
 import com.realillust.organization.domain.OrganizationEntitlement

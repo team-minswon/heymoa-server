@@ -2,7 +2,6 @@ package com.realillust.analysis.presentation.api
 
 import com.realillust.analysis.application.CaffeineRateLimiter
 import com.realillust.analysis.application.exception.RateLimitExceededException
-import com.realillust.common.presentation.api.response.AppErrorType
 import com.realillust.common.presentation.api.security.apikey.ApiKeyAuthenticationToken
 import com.realillust.common.presentation.api.security.apikey.ApiKeyPrincipal
 import io.kotest.core.spec.style.DescribeSpec

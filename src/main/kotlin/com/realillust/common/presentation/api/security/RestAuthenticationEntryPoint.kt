@@ -21,7 +21,7 @@ class RestAuthenticationEntryPoint(private val securityErrorResponseWriter: Secu
 
             is BlankAccessTokenAuthenticationException,
             is InvalidAccessTokenAuthenticationException,
-            -> AppErrorType.INVALID_ACCESS_TOKEN
+                -> AppErrorType.INVALID_ACCESS_TOKEN
 
             else -> AppErrorType.UNAUTHORIZED
         }

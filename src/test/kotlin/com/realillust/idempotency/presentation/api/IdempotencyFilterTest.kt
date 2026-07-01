@@ -57,11 +57,11 @@ class IdempotencyFilterTest :
                 val writer = PrintWriter(StringWriter())
                 every { routePolicy.resolveOperationId(request) } returns "analysis.create"
                 every { request.getHeader("Idempotency-Key") } returns "x".repeat(256)
-                every { response.getWriter() } returns writer
+                every { response.writer } returns writer
 
                 filter.doFilter(request, response, filterChain)
 
-                verify { response.setStatus(400) }
+                verify { response.status = 400 }
                 verify(exactly = 0) { filterChain.doFilter(any(), any()) }
             }
 
@@ -94,7 +94,7 @@ class IdempotencyFilterTest :
 
                 it("멱등성 검사 결과가 Replay인 경우 저장된 응답을 그대로 재생하고 요청을 종료한다") {
                     val writer = PrintWriter(StringWriter())
-                    every { response.getWriter() } returns writer
+                    every { response.writer } returns writer
                     every { coordinator.claim(any()) } returns IdempotencyClaimResult.Replay(
                         statusCode = 202,
                         contentType = "application/json",
@@ -103,36 +103,36 @@ class IdempotencyFilterTest :
 
                     filter.doFilter(request, response, filterChain)
 
-                    verify { response.setStatus(202) }
-                    verify { response.setContentType("application/json") }
+                    verify { response.status = 202 }
+                    verify { response.contentType = "application/json" }
                     verify(exactly = 0) { filterChain.doFilter(any(), any()) }
                 }
 
                 it("멱등성 검사 결과가 Conflict인 경우 409 에러를 반환하고 요청을 중단한다") {
                     val writer = PrintWriter(StringWriter())
-                    every { response.getWriter() } returns writer
+                    every { response.writer } returns writer
                     every { coordinator.claim(any()) } returns IdempotencyClaimResult.Conflict
 
                     filter.doFilter(request, response, filterChain)
 
-                    verify { response.setStatus(409) }
+                    verify { response.status = 409 }
                     verify(exactly = 0) { filterChain.doFilter(any(), any()) }
                 }
 
                 it("멱등성 검사 결과가 InProgress인 경우 진행 중 에러(409)를 반환하고 요청을 중단한다") {
                     val writer = PrintWriter(StringWriter())
-                    every { response.getWriter() } returns writer
+                    every { response.writer } returns writer
                     every { coordinator.claim(any()) } returns IdempotencyClaimResult.InProgress
 
                     filter.doFilter(request, response, filterChain)
 
-                    verify { response.setStatus(409) }
+                    verify { response.status = 409 }
                     verify(exactly = 0) { filterChain.doFilter(any(), any()) }
                 }
 
                 it("멱등성 검사 결과가 Claimed인 경우 요청을 실행하고 완료 후 결과를 저장한다") {
                     every { coordinator.claim(any()) } returns IdempotencyClaimResult.Claimed
-                    every { response.getStatus() } returns 202
+                    every { response.status } returns 202
                     every { response.characterEncoding } returns "UTF-8"
                     every { response.contentType } returns "application/json"
                     every { coordinator.complete(any(), 202, any(), "application/json") } just Runs

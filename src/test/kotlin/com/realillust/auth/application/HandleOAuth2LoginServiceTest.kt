@@ -1,6 +1,5 @@
 package com.realillust.auth.application
 
-import com.realillust.auth.application.dto.IssuedAccessToken
 import com.realillust.auth.domain.Account
 import com.realillust.organization.application.OrganizationProvisioningHandler
 import com.realillust.support.fixture.testAuthProperties

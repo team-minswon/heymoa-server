@@ -33,7 +33,7 @@ class CaffeineRateLimiterTest :
             )
             val initialInstant = Instant.parse("2026-07-01T10:00:00Z")
             val mutableClock = MutableClock(initialInstant)
-            val rateLimiter = CaffeineRateLimiter(properties, mutableClock)
+            CaffeineRateLimiter(properties, mutableClock)
 
             val context = AnalysisAdmissionContext(
                 organizationId = 1L,

@@ -26,7 +26,7 @@ class GetApiKeysServiceTest(
     @Test
     fun `조직에 생성된 API 키 목록을 조회한다`() {
         val owner = createUser("apikey-list@example.com")
-        val org = createOrganization(owner, "org_apikeygetlist")
+        createOrganization(owner, "org_apikeygetlist")
 
         createApiKeyService(owner.id, "org_apikeygetlist", "Key1")
         createApiKeyService(owner.id, "org_apikeygetlist", "Key2")
