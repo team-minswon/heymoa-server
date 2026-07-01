@@ -1,6 +1,8 @@
 package com.realillust.user.application.dto
 
-data class UserMeResult(
+import com.querydsl.core.annotations.QueryProjection
+
+data class UserMeResult @QueryProjection constructor(
     val id: Long,
     val email: String?,
     val name: String?,

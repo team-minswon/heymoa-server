@@ -1,10 +1,11 @@
 package com.realillust.organization.infra.persistence
 
-import com.querydsl.core.types.Projections
 import com.querydsl.jpa.impl.JPAQueryFactory
 import com.realillust.organization.application.OrganizationDao
 import com.realillust.organization.application.dto.OrganizationMemberResult
 import com.realillust.organization.application.dto.OrganizationSummaryResult
+import com.realillust.organization.application.dto.QOrganizationMemberResult
+import com.realillust.organization.application.dto.QOrganizationSummaryResult
 import com.realillust.organization.domain.QOrganization.Companion.organization
 import com.realillust.organization.domain.QOrganizationEntitlement.Companion.organizationEntitlement
 import com.realillust.organization.domain.QOrganizationMember.Companion.organizationMember
@@ -15,8 +16,7 @@ import org.springframework.stereotype.Repository
 class OrganizationDaoImpl(private val queryFactory: JPAQueryFactory) : OrganizationDao {
     override fun findMyOrganizations(userId: Long): List<OrganizationSummaryResult> = queryFactory
         .select(
-            Projections.constructor(
-                OrganizationSummaryResult::class.java,
+            QOrganizationSummaryResult(
                 organization.publicId,
                 organization.name,
                 organizationMember.role,
@@ -31,8 +31,7 @@ class OrganizationDaoImpl(private val queryFactory: JPAQueryFactory) : Organizat
 
     override fun findMembersByOrganizationPublicId(publicId: String): List<OrganizationMemberResult> = queryFactory
         .select(
-            Projections.constructor(
-                OrganizationMemberResult::class.java,
+            QOrganizationMemberResult(
                 organizationMember.userId,
                 user.name,
                 user.email,
