@@ -14,7 +14,6 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
-import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 import tools.jackson.databind.node.ObjectNode
@@ -30,14 +29,12 @@ class AnalysisV1Controller(
     @PostMapping
     fun createAnalysis(
         @AuthenticationPrincipal principal: ApiKeyPrincipal,
-        @RequestHeader("Idempotency-Key", required = false) idempotencyKey: String?,
         @RequestBody requestPayload: ObjectNode,
     ): ResponseEntity<AppResponse<AnalysisReceiptResult>> {
         val command = CreateAnalysisReceiptCommand(
             organizationId = principal.organizationId,
             apiKeyId = principal.apiKeyId,
             requestPayload = requestPayload,
-            idempotencyKey = idempotencyKey,
         )
         val result = analysisReceiptService.createAnalysisReceipt(command = command)
 
