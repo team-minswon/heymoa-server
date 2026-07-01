@@ -1,8 +1,6 @@
 package com.realillust.common.presentation.api
 
 import com.realillust.analysis.application.exception.AnalysisNotFoundException
-import com.realillust.analysis.application.exception.IdempotencyConflictException
-import com.realillust.analysis.application.exception.IdempotencyInProgressException
 import com.realillust.analysis.application.exception.QuotaExceededException
 import com.realillust.analysis.application.exception.RateLimitExceededException
 import com.realillust.apikey.application.exception.ApiKeyAuthenticationException
@@ -14,12 +12,17 @@ import com.realillust.auth.application.exception.RefreshTokenRevokedException
 import com.realillust.common.domain.BaseException
 import com.realillust.common.presentation.api.response.AppErrorType
 import com.realillust.common.presentation.api.response.AppResponse
+import com.realillust.idempotency.application.exception.IdempotencyConflictException
+import com.realillust.idempotency.application.exception.IdempotencyInProgressException
+import com.realillust.idempotency.application.exception.IdempotencyInvalidKeyException
+import com.realillust.idempotency.presentation.IdempotencyRequestAttributes
 import com.realillust.onboarding.application.exception.OnboardingAlreadyCompletedException
 import com.realillust.onboarding.application.exception.OnboardingRequiredException
 import com.realillust.organization.application.exception.OrganizationForbiddenException
 import com.realillust.organization.application.exception.OrganizationNotFoundException
 import com.realillust.user.application.exception.UserNotFoundException
 import com.realillust.webhook.application.exception.WebhookEndpointNotFoundException
+import jakarta.servlet.http.HttpServletRequest
 import org.slf4j.LoggerFactory
 import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
@@ -74,6 +77,8 @@ class GlobalExceptionHandler {
 
             is IdempotencyInProgressException -> AppErrorType.IDEMPOTENCY_IN_PROGRESS
 
+            is IdempotencyInvalidKeyException -> AppErrorType.IDEMPOTENCY_INVALID_KEY
+
             // webhook
             is WebhookEndpointNotFoundException -> AppErrorType.WEBHOOK_NOT_FOUND
 
@@ -84,7 +89,11 @@ class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(MethodArgumentNotValidException::class)
-    fun handleMethodArgumentNotValidException(e: MethodArgumentNotValidException): ResponseEntity<AppResponse<Unit>> {
+    fun handleMethodArgumentNotValidException(
+        e: MethodArgumentNotValidException,
+        request: HttpServletRequest,
+    ): ResponseEntity<AppResponse<Unit>> {
+        request.setAttribute(IdempotencyRequestAttributes.SKIP_PERSIST, true)
         log.warn("ValidationException: {}", e.message, e)
 
         val errorType = AppErrorType.BAD_REQUEST
@@ -93,7 +102,11 @@ class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(HttpMessageNotReadableException::class)
-    fun handleHttpMessageNotReadableException(e: HttpMessageNotReadableException): ResponseEntity<AppResponse<Unit>> {
+    fun handleHttpMessageNotReadableException(
+        e: HttpMessageNotReadableException,
+        request: HttpServletRequest,
+    ): ResponseEntity<AppResponse<Unit>> {
+        request.setAttribute(IdempotencyRequestAttributes.SKIP_PERSIST, true)
         log.warn("HttpMessageNotReadableException: {}", e.message, e)
 
         val errorType = AppErrorType.BAD_REQUEST

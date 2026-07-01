@@ -1,6 +1,7 @@
 package com.realillust.common.presentation.api.security
 
 import com.realillust.auth.application.AuthProperties
+import com.realillust.idempotency.presentation.IdempotencyFilter
 import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -32,6 +33,7 @@ class SecurityConfig(
     private val cookieAuthorizationRequestRepository: HttpCookieOAuth2AuthorizationRequestRepository,
     private val cookieBearerTokenResolver: CookieBearerTokenResolver,
     private val apiKeyAuthenticationFilter: ApiKeyAuthenticationFilter,
+    private val idempotencyFilter: IdempotencyFilter,
 ) {
 
     @Bean
@@ -72,6 +74,7 @@ class SecurityConfig(
             }
         }
         http.addFilterBefore(apiKeyAuthenticationFilter, UsernamePasswordAuthenticationFilter::class.java)
+        http.addFilterAfter(idempotencyFilter, ApiKeyAuthenticationFilter::class.java)
         return http.build()
     }
 
