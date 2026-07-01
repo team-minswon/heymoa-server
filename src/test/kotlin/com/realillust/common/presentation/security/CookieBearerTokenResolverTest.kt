@@ -1,5 +1,6 @@
 package com.realillust.common.presentation.security
 
+import com.realillust.common.presentation.api.security.CookieBearerTokenResolver
 import com.realillust.support.fixture.testAuthProperties
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.nulls.shouldBeNull

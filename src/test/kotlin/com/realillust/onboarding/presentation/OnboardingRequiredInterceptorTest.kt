@@ -1,8 +1,9 @@
 package com.realillust.onboarding.presentation
 
-import com.realillust.common.presentation.security.UserPrincipal
+import com.realillust.common.presentation.api.security.UserPrincipal
 import com.realillust.onboarding.application.OnboardingProfileRepository
 import com.realillust.onboarding.application.exception.OnboardingRequiredException
+import com.realillust.onboarding.presentation.api.OnboardingRequiredInterceptor
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.booleans.shouldBeTrue
