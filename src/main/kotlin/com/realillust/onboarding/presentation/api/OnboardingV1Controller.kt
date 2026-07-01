@@ -3,9 +3,8 @@ package com.realillust.onboarding.presentation.api
 import com.realillust.common.presentation.api.response.AppResponse
 import com.realillust.common.presentation.api.security.UserPrincipal
 import com.realillust.onboarding.application.OnboardingService
-import com.realillust.onboarding.presentation.api.dto.OnboardingCompletionResponse
+import com.realillust.onboarding.application.dto.OnboardingCompletionResult
 import com.realillust.onboarding.presentation.api.dto.SubmitOnboardingProfileRequest
-import com.realillust.onboarding.presentation.api.dto.toResponse
 import jakarta.validation.Valid
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -22,8 +21,8 @@ class OnboardingV1Controller(private val onboardingService: OnboardingService) {
     fun submitProfile(
         @AuthenticationPrincipal principal: UserPrincipal,
         @Valid @RequestBody request: SubmitOnboardingProfileRequest,
-    ): ResponseEntity<AppResponse<OnboardingCompletionResponse>> {
+    ): ResponseEntity<AppResponse<OnboardingCompletionResult>> {
         val result = onboardingService.submitProfile(request.toCommand(principal.userId))
-        return ResponseEntity.ok(AppResponse.success(result.toResponse()))
+        return ResponseEntity.ok(AppResponse.success(result))
     }
 }

@@ -3,7 +3,7 @@ package com.realillust.organization.presentation.api
 import com.realillust.common.presentation.api.response.AppResponse
 import com.realillust.common.presentation.api.security.UserPrincipal
 import com.realillust.organization.application.OrganizationService
-import com.realillust.organization.presentation.api.dto.OrganizationMemberResponse
+import com.realillust.organization.application.dto.OrganizationMemberResult
 import com.realillust.organization.presentation.api.dto.OrganizationResponse
 import com.realillust.organization.presentation.api.dto.UpdateOrganizationRequest
 import com.realillust.organization.presentation.api.dto.toResponse
@@ -42,8 +42,8 @@ class OrganizationV1Controller(private val organizationService: OrganizationServ
     fun members(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable publicId: String,
-    ): ResponseEntity<AppResponse<List<OrganizationMemberResponse>>> {
-        val result = organizationService.getOrganizationMembers(principal.userId, publicId).map { it.toResponse() }
+    ): ResponseEntity<AppResponse<List<OrganizationMemberResult>>> {
+        val result = organizationService.getOrganizationMembers(principal.userId, publicId)
         return ResponseEntity.ok(AppResponse.success(result))
     }
 

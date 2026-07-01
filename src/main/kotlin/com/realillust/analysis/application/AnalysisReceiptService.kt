@@ -3,10 +3,12 @@ package com.realillust.analysis.application
 import com.realillust.analysis.application.dto.AnalysisAdmissionContext
 import com.realillust.analysis.application.dto.AnalysisReceiptResult
 import com.realillust.analysis.application.dto.CreateAnalysisReceiptCommand
+import com.realillust.analysis.application.exception.IdempotencyInProgressException
 import com.realillust.analysis.domain.Analysis
 import com.realillust.analysis.domain.AnalysisPublicIdGenerator
 import com.realillust.analysis.domain.AnalysisSource
 import com.realillust.analysis.domain.AnalysisStatus
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -21,6 +23,17 @@ class AnalysisReceiptService(
 ) {
     @Transactional
     fun create(command: CreateAnalysisReceiptCommand): AnalysisReceiptResult {
+        try {
+            return doCreate(command)
+        } catch (e: DataIntegrityViolationException) {
+            if (command.idempotencyKey != null) {
+                throw IdempotencyInProgressException()
+            }
+            throw e
+        }
+    }
+
+    private fun doCreate(command: CreateAnalysisReceiptCommand): AnalysisReceiptResult {
         val context = AnalysisAdmissionContext(
             organizationId = command.organizationId,
             apiKeyId = command.apiKeyId,

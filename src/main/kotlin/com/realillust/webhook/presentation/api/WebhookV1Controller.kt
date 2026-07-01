@@ -5,9 +5,8 @@ import com.realillust.common.presentation.api.security.UserPrincipal
 import com.realillust.webhook.application.WebhookEndpointService
 import com.realillust.webhook.application.dto.CreateWebhookEndpointCommand
 import com.realillust.webhook.application.dto.UpdateWebhookEndpointCommand
+import com.realillust.webhook.application.dto.WebhookEndpointResult
 import com.realillust.webhook.presentation.api.dto.WebhookEndpointRequest
-import com.realillust.webhook.presentation.api.dto.WebhookEndpointResponse
-import com.realillust.webhook.presentation.api.dto.toResponse
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -30,7 +29,7 @@ class WebhookV1Controller(private val webhookEndpointService: WebhookEndpointSer
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable organizationId: String,
         @Valid @RequestBody request: WebhookEndpointRequest,
-    ): ResponseEntity<AppResponse<WebhookEndpointResponse>> {
+    ): ResponseEntity<AppResponse<WebhookEndpointResult>> {
         val command = CreateWebhookEndpointCommand(
             userId = principal.userId,
             organizationPublicId = organizationId,
@@ -39,15 +38,15 @@ class WebhookV1Controller(private val webhookEndpointService: WebhookEndpointSer
             secret = request.secret,
         )
         val result = webhookEndpointService.create(command)
-        return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(result.toResponse()))
+        return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(result))
     }
 
     @GetMapping
     fun list(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable organizationId: String,
-    ): ResponseEntity<AppResponse<List<WebhookEndpointResponse>>> {
-        val result = webhookEndpointService.list(principal.userId, organizationId).map { it.toResponse() }
+    ): ResponseEntity<AppResponse<List<WebhookEndpointResult>>> {
+        val result = webhookEndpointService.list(principal.userId, organizationId)
         return ResponseEntity.ok(AppResponse.success(result))
     }
 
@@ -57,7 +56,7 @@ class WebhookV1Controller(private val webhookEndpointService: WebhookEndpointSer
         @PathVariable organizationId: String,
         @PathVariable webhookId: UUID,
         @Valid @RequestBody request: WebhookEndpointRequest,
-    ): ResponseEntity<AppResponse<WebhookEndpointResponse>> {
+    ): ResponseEntity<AppResponse<WebhookEndpointResult>> {
         val command = UpdateWebhookEndpointCommand(
             userId = principal.userId,
             organizationPublicId = organizationId,
@@ -67,7 +66,7 @@ class WebhookV1Controller(private val webhookEndpointService: WebhookEndpointSer
             secret = request.secret,
         )
         val result = webhookEndpointService.update(command)
-        return ResponseEntity.ok(AppResponse.success(result.toResponse()))
+        return ResponseEntity.ok(AppResponse.success(result))
     }
 
     @DeleteMapping("/{webhookId}")
