@@ -2,7 +2,10 @@ package com.realillust.organization.presentation.api
 
 import com.realillust.common.presentation.api.response.AppResponse
 import com.realillust.common.presentation.api.security.UserPrincipal
-import com.realillust.organization.application.OrganizationService
+import com.realillust.organization.application.GetOrganizationDetailService
+import com.realillust.organization.application.GetOrganizationMembersService
+import com.realillust.organization.application.GetOrganizationsForUserService
+import com.realillust.organization.application.UpdateOrganizationNameService
 import com.realillust.organization.application.dto.OrganizationMemberResult
 import com.realillust.organization.presentation.api.dto.OrganizationResponse
 import com.realillust.organization.presentation.api.dto.UpdateOrganizationRequest
@@ -19,13 +22,18 @@ import org.springframework.web.bind.annotation.RestController
 
 @RestController
 @RequestMapping("/v1/organizations")
-class OrganizationV1Controller(private val organizationService: OrganizationService) {
+class OrganizationV1Controller(
+    private val getOrganizationsForUserService: GetOrganizationsForUserService,
+    private val getOrganizationDetailService: GetOrganizationDetailService,
+    private val getOrganizationMembersService: GetOrganizationMembersService,
+    private val updateOrganizationNameService: UpdateOrganizationNameService,
+) {
 
     @GetMapping
     fun getOrganizations(
         @AuthenticationPrincipal principal: UserPrincipal,
     ): ResponseEntity<AppResponse<List<OrganizationResponse>>> {
-        val result = organizationService.getOrganizationsForUser(userId = principal.userId)
+        val result = getOrganizationsForUserService(userId = principal.userId)
         val response = result.map { it.toResponse() }
         return ResponseEntity.ok(AppResponse.success(response))
     }
@@ -35,7 +43,7 @@ class OrganizationV1Controller(private val organizationService: OrganizationServ
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable publicId: String,
     ): ResponseEntity<AppResponse<OrganizationResponse>> {
-        val result = organizationService.getOrganizationDetail(
+        val result = getOrganizationDetailService(
             userId = principal.userId,
             publicId = publicId,
         )
@@ -48,7 +56,7 @@ class OrganizationV1Controller(private val organizationService: OrganizationServ
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable publicId: String,
     ): ResponseEntity<AppResponse<List<OrganizationMemberResult>>> {
-        val result = organizationService.getOrganizationMembers(
+        val result = getOrganizationMembersService(
             userId = principal.userId,
             publicId = publicId,
         )
@@ -61,7 +69,7 @@ class OrganizationV1Controller(private val organizationService: OrganizationServ
         @PathVariable publicId: String,
         @Valid @RequestBody request: UpdateOrganizationRequest,
     ): ResponseEntity<AppResponse<OrganizationResponse>> {
-        val result = organizationService.updateOrganizationName(
+        val result = updateOrganizationNameService(
             userId = principal.userId,
             organizationPublicId = publicId,
             name = request.name,

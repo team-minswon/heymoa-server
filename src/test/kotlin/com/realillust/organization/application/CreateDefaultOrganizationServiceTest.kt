@@ -8,9 +8,9 @@ import com.realillust.user.domain.User
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
-class OrganizationServiceTest(
+class CreateDefaultOrganizationServiceTest(
     private val userRepository: UserRepository,
-    private val organizationService: OrganizationService,
+    private val createDefaultOrganizationService: CreateDefaultOrganizationService,
     private val organizationMemberRepository: OrganizationMemberRepository,
     private val organizationEntitlementRepository: OrganizationEntitlementRepository,
 ) : AbstractIntegrationTest() {
@@ -26,7 +26,7 @@ class OrganizationServiceTest(
             ),
         )
 
-        val organization = organizationService.createDefaultOrganizationForNewUser(
+        val organization = createDefaultOrganizationService(
             userId = user.id,
             userName = user.name,
         )

@@ -19,7 +19,10 @@ class OrganizationServiceDashboardTest(
     private val organizationRepository: OrganizationRepository,
     private val organizationMemberRepository: OrganizationMemberRepository,
     private val organizationEntitlementRepository: OrganizationEntitlementRepository,
-    private val organizationService: OrganizationService,
+    private val getOrganizationsForUserService: GetOrganizationsForUserService,
+    private val getOrganizationDetailService: GetOrganizationDetailService,
+    private val getOrganizationMembersService: GetOrganizationMembersService,
+    private val updateOrganizationNameService: UpdateOrganizationNameService,
 ) : AbstractIntegrationTest() {
 
     @Test
@@ -28,7 +31,7 @@ class OrganizationServiceDashboardTest(
         createOrganizationFixture(user, "org_first111", "First organization")
         createOrganizationFixture(user, "org_second22", "Second organization")
 
-        val organizations = organizationService.getOrganizationsForUser(user.id)
+        val organizations = getOrganizationsForUserService(user.id)
 
         assertThat(organizations).hasSize(2)
         assertThat(organizations.first().publicId).isEqualTo("org_first111")
@@ -41,7 +44,7 @@ class OrganizationServiceDashboardTest(
         val user = createUser("owner-detail@example.com")
         createOrganizationFixture(user, "org_detail11", "Detail organization")
 
-        val organization = organizationService.getOrganizationDetail(user.id, "org_detail11")
+        val organization = getOrganizationDetailService(user.id, "org_detail11")
 
         assertThat(organization.publicId).isEqualTo("org_detail11")
         assertThat(organization.name).isEqualTo("Detail organization")
@@ -57,7 +60,7 @@ class OrganizationServiceDashboardTest(
         createOrganizationFixture(owner, "org_hidden11", "Hidden organization")
 
         assertThatThrownBy {
-            organizationService.getOrganizationDetail(otherUser.id, "org_hidden11")
+            getOrganizationDetailService(otherUser.id, "org_hidden11")
         }.isInstanceOf(OrganizationNotFoundException::class.java)
     }
 
@@ -66,7 +69,7 @@ class OrganizationServiceDashboardTest(
         val owner = createUser("owner-members@example.com", "멤버장")
         createOrganizationFixture(owner, "org_members1", "Members organization")
 
-        val members = organizationService.getOrganizationMembers(owner.id, "org_members1")
+        val members = getOrganizationMembersService(owner.id, "org_members1")
 
         assertThat(members).hasSize(1)
         val member = members.single()
@@ -83,7 +86,7 @@ class OrganizationServiceDashboardTest(
         val owner = createUser("owner-rename@example.com")
         createOrganizationFixture(owner, "org_rename11", "Old organization")
 
-        val organization = organizationService.updateOrganizationName(
+        val organization = updateOrganizationNameService(
             owner.id,
             "org_rename11",
             "Realillust API Lab",
@@ -99,7 +102,7 @@ class OrganizationServiceDashboardTest(
         createOrganizationFixture(member, "org_forbid11", "Forbidden organization", OrganizationRole.MEMBER)
 
         assertThatThrownBy {
-            organizationService.updateOrganizationName(member.id, "org_forbid11", "Nope")
+            updateOrganizationNameService(member.id, "org_forbid11", "Nope")
         }.isInstanceOf(OrganizationForbiddenException::class.java)
     }
 
