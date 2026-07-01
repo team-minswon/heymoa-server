@@ -23,7 +23,7 @@ class OnboardingV1Controller(private val submitOnboardingProfileService: SubmitO
         @Valid @RequestBody request: SubmitOnboardingProfileRequest,
     ): ResponseEntity<AppResponse<OnboardingCompletionResult>> {
         val command = request.toCommand(principal.userId)
-        val result = submitOnboardingProfileService.submitOnboardingProfile(command = command)
+        val result = submitOnboardingProfileService(command)
         return ResponseEntity.ok(AppResponse.success(result))
     }
 }

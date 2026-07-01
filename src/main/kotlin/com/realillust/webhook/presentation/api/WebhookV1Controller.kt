@@ -45,7 +45,7 @@ class WebhookV1Controller(
             enabled = request.enabled,
             secret = request.secret,
         )
-        val result = createWebhookEndpointService.createWebhookEndpoint(command = command)
+        val result = createWebhookEndpointService(command)
         return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(result))
     }
 
@@ -54,7 +54,7 @@ class WebhookV1Controller(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable organizationId: String,
     ): ResponseEntity<AppResponse<List<WebhookEndpointResult>>> {
-        val result = getWebhookEndpointsService.getWebhookEndpoints(
+        val result = getWebhookEndpointsService(
             userId = principal.userId,
             organizationPublicId = organizationId,
         )
@@ -76,7 +76,7 @@ class WebhookV1Controller(
             enabled = request.enabled,
             secret = request.secret,
         )
-        val result = updateWebhookEndpointService.updateWebhookEndpoint(command = command)
+        val result = updateWebhookEndpointService(command)
         return ResponseEntity.ok(AppResponse.success(result))
     }
 
@@ -86,7 +86,7 @@ class WebhookV1Controller(
         @PathVariable organizationId: String,
         @PathVariable webhookId: UUID,
     ): ResponseEntity<AppResponse<Unit>> {
-        deleteWebhookEndpointService.deleteWebhookEndpoint(
+        deleteWebhookEndpointService(
             userId = principal.userId,
             organizationPublicId = organizationId,
             endpointPublicId = webhookId,

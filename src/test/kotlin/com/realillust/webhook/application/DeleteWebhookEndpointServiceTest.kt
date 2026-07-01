@@ -34,7 +34,7 @@ class DeleteWebhookEndpointServiceTest :
                 every { repository.findByOrganizationIdAndPublicId(10L, webhookUuid) } returns existingWebhook
                 every { repository.delete(existingWebhook) } returns Unit
 
-                service.deleteWebhookEndpoint(1L, "org-id", webhookUuid)
+                service(1L, "org-id", webhookUuid)
 
                 verify(exactly = 1) {
                     repository.delete(existingWebhook)
@@ -54,7 +54,7 @@ class DeleteWebhookEndpointServiceTest :
                 every { repository.findByOrganizationIdAndPublicId(10L, webhookUuid) } returns null
 
                 shouldThrow<WebhookEndpointNotFoundException> {
-                    service.deleteWebhookEndpoint(1L, "org-id", webhookUuid)
+                    service(1L, "org-id", webhookUuid)
                 }
 
                 verify(exactly = 0) {

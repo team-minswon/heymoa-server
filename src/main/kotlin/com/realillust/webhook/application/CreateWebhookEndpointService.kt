@@ -15,7 +15,7 @@ class CreateWebhookEndpointService(
     private val publicIdGenerator: WebhookEndpointPublicIdGenerator,
 ) {
     @Transactional
-    fun createWebhookEndpoint(command: CreateWebhookEndpointCommand): WebhookEndpointResult {
+    operator fun invoke(command: CreateWebhookEndpointCommand): WebhookEndpointResult {
         val organization = organizationAccessHandler.requireMember(
             userId = command.userId,
             organizationPublicId = command.organizationPublicId,

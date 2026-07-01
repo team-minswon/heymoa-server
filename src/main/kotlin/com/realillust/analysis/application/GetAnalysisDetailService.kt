@@ -9,7 +9,7 @@ import java.util.*
 @Service
 class GetAnalysisDetailService(private val analysisRepository: AnalysisRepository) {
     @Transactional(readOnly = true)
-    fun getAnalysis(organizationId: Long, analysisId: UUID): AnalysisResult {
+    operator fun invoke(organizationId: Long, analysisId: UUID): AnalysisResult {
         val analysis = analysisRepository.findByPublicId(analysisId)
             ?: throw AnalysisNotFoundException()
 

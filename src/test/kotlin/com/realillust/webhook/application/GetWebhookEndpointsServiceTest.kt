@@ -37,7 +37,7 @@ class GetWebhookEndpointsServiceTest :
                 )
                 every { repository.findAllByOrganizationId(10L) } returns listOf(webhook1, webhook2)
 
-                val result = service.getWebhookEndpoints(1L, "org-id")
+                val result = service(1L, "org-id")
 
                 result.size shouldBe 2
                 result[0].url shouldBe "https://example.com/w1"

@@ -14,7 +14,7 @@ class UpdateWebhookEndpointService(
     private val webhookEndpointRepository: WebhookEndpointRepository,
 ) {
     @Transactional
-    fun updateWebhookEndpoint(command: UpdateWebhookEndpointCommand): WebhookEndpointResult {
+    operator fun invoke(command: UpdateWebhookEndpointCommand): WebhookEndpointResult {
         val organization = organizationAccessHandler.requireMember(
             userId = command.userId,
             organizationPublicId = command.organizationPublicId,

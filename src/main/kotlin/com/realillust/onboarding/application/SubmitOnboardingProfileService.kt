@@ -13,7 +13,7 @@ import java.time.Instant
 class SubmitOnboardingProfileService(private val onboardingProfileRepository: OnboardingProfileRepository) {
 
     @Transactional
-    fun submitOnboardingProfile(command: SubmitOnboardingProfileCommand): OnboardingCompletionResult {
+    operator fun invoke(command: SubmitOnboardingProfileCommand): OnboardingCompletionResult {
         if (onboardingProfileRepository.existsByUserId(command.userId)) {
             throw OnboardingAlreadyCompletedException("이미 온보딩 프로필이 존재합니다. userId=${command.userId}")
         }

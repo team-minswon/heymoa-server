@@ -4,14 +4,14 @@ import com.github.benmanes.caffeine.cache.Cache
 import com.github.benmanes.caffeine.cache.Caffeine
 import com.realillust.analysis.application.dto.AnalysisAdmissionContext
 import com.realillust.analysis.application.exception.RateLimitExceededException
-import org.springframework.stereotype.Service
+import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
 
 data class RateLimitBucketKey(val organizationId: Long, val window: String, val bucket: Long)
 
-@Service
+@Component
 class CaffeineRateLimitGate(properties: AnalysisRateLimitProperties, private val clock: Clock) : RateLimitGate {
     private val cache: Cache<RateLimitBucketKey, AtomicInteger> = Caffeine.newBuilder()
         .expireAfterWrite(properties.cacheTtl)

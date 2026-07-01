@@ -19,7 +19,7 @@ class AnalysisReceiptService(
     private val analysisJobHandler: AnalysisJobHandler,
 ) {
     @Transactional
-    fun createAnalysisReceipt(command: CreateAnalysisReceiptCommand): AnalysisReceiptResult {
+    operator fun invoke(command: CreateAnalysisReceiptCommand): AnalysisReceiptResult {
         val context = AnalysisAdmissionContext(
             organizationId = command.organizationId,
             apiKeyId = command.apiKeyId,

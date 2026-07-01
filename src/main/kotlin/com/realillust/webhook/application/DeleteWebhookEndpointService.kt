@@ -12,7 +12,7 @@ class DeleteWebhookEndpointService(
     private val webhookEndpointRepository: WebhookEndpointRepository,
 ) {
     @Transactional
-    fun deleteWebhookEndpoint(userId: Long, organizationPublicId: String, endpointPublicId: UUID) {
+    operator fun invoke(userId: Long, organizationPublicId: String, endpointPublicId: UUID) {
         val organization = organizationAccessHandler.requireMember(
             userId = userId,
             organizationPublicId = organizationPublicId,

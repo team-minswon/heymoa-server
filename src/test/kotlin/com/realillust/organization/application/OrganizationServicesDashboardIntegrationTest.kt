@@ -14,7 +14,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 
-class OrganizationServiceDashboardTest(
+class OrganizationServicesDashboardIntegrationTest(
     private val userRepository: UserRepository,
     private val organizationRepository: OrganizationRepository,
     private val organizationMemberRepository: OrganizationMemberRepository,

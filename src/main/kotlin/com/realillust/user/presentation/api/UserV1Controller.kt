@@ -16,7 +16,7 @@ class UserV1Controller(private val getCurrentUserService: GetCurrentUserService)
 
     @GetMapping("/me")
     fun getCurrentUser(@AuthenticationPrincipal principal: UserPrincipal): ResponseEntity<AppResponse<UserMeResult>> {
-        val result = getCurrentUserService.getCurrentUser(userId = principal.userId)
+        val result = getCurrentUserService(userId = principal.userId)
 
         return ResponseEntity.ok(AppResponse.success(result))
     }

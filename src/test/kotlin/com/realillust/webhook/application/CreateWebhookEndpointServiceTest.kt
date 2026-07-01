@@ -41,7 +41,7 @@ class CreateWebhookEndpointServiceTest :
                     enabled = true,
                 )
 
-                val result = service.createWebhookEndpoint(command)
+                val result = service(command)
 
                 result.url shouldBe "https://example.com/webhook"
                 result.enabled shouldBe true

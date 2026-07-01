@@ -29,7 +29,7 @@ class GetAnalysisDetailServiceTest :
                 )
                 every { repository.findByPublicId(analysisId) } returns targetAnalysis
 
-                val result = service.getAnalysis(organizationId = 100L, analysisId = analysisId)
+                val result = service(organizationId = 100L, analysisId = analysisId)
 
                 result.analysisId shouldBe analysisId.toString()
                 result.status shouldBe "RECEIVED"
@@ -42,7 +42,7 @@ class GetAnalysisDetailServiceTest :
                 every { repository.findByPublicId(analysisId) } returns null
 
                 shouldThrow<AnalysisNotFoundException> {
-                    service.getAnalysis(organizationId = 100L, analysisId = analysisId)
+                    service(organizationId = 100L, analysisId = analysisId)
                 }
             }
 
@@ -61,7 +61,7 @@ class GetAnalysisDetailServiceTest :
                 every { repository.findByPublicId(analysisId) } returns targetAnalysis
 
                 shouldThrow<AnalysisNotFoundException> {
-                    service.getAnalysis(organizationId = 999L, analysisId = analysisId)
+                    service(organizationId = 999L, analysisId = analysisId)
                 }
             }
         }

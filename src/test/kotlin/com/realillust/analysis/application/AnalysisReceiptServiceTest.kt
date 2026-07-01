@@ -40,7 +40,7 @@ class AnalysisReceiptServiceTest(
         val apiKey = requireNotNull(apiKeyRepository.findByKeyId(createdKey.id))
         val payload = objectMapper.readTree("""{"input":{"kind":"untyped"}}""")
 
-        val result = analysisReceiptService.createAnalysisReceipt(
+        val result = analysisReceiptService(
             CreateAnalysisReceiptCommand(
                 organizationId = organization.id,
                 apiKeyId = apiKey.id,

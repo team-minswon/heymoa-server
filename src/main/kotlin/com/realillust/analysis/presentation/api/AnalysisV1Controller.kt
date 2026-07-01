@@ -36,7 +36,7 @@ class AnalysisV1Controller(
             apiKeyId = principal.apiKeyId,
             requestPayload = requestPayload,
         )
-        val result = analysisReceiptService.createAnalysisReceipt(command = command)
+        val result = analysisReceiptService(command)
 
         return ResponseEntity
             .status(HttpStatus.ACCEPTED)
@@ -48,7 +48,7 @@ class AnalysisV1Controller(
         @AuthenticationPrincipal principal: ApiKeyPrincipal,
         @PathVariable analysisId: UUID,
     ): ResponseEntity<AppResponse<AnalysisResult>> {
-        val result = getAnalysisDetailService.getAnalysis(
+        val result = getAnalysisDetailService(
             organizationId = principal.organizationId,
             analysisId = analysisId,
         )

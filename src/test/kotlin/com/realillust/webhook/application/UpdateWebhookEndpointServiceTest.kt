@@ -47,7 +47,7 @@ class UpdateWebhookEndpointServiceTest :
                     secret = "new-sec",
                 )
 
-                val result = service.updateWebhookEndpoint(command)
+                val result = service(command)
 
                 result.url shouldBe "https://example.com/w1-new"
                 result.enabled shouldBe false
@@ -77,7 +77,7 @@ class UpdateWebhookEndpointServiceTest :
                 )
 
                 shouldThrow<WebhookEndpointNotFoundException> {
-                    service.updateWebhookEndpoint(command)
+                    service(command)
                 }
             }
         }

@@ -3,10 +3,10 @@ package com.realillust.apikey.application
 import com.realillust.apikey.application.dto.ApiKeyAuthenticationResult
 import com.realillust.apikey.application.exception.ApiKeyAuthenticationException
 import com.realillust.apikey.domain.ApiSecretHasher
-import org.springframework.stereotype.Service
+import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 
-@Service
+@Component
 class ApiKeyAuthenticator(
     private val apiKeyRepository: ApiKeyRepository,
     private val apiSecretHasher: ApiSecretHasher,
