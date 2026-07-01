@@ -31,7 +31,7 @@ class IdempotencyCoordinatorTest(
 ) : AbstractIntegrationTest() {
 
     @Test
-    fun `new key is claimed as processing`() {
+    fun `새 키는 처리 중 상태로 선점된다`() {
         val fixture = createFixture("claim-new@example.com", "org_claim_new")
         val context = fixture.context("claim-key", "f".repeat(64))
 
@@ -47,7 +47,7 @@ class IdempotencyCoordinatorTest(
     }
 
     @Test
-    fun `completed same fingerprint returns replay`() {
+    fun `완료된 같은 지문은 저장된 응답을 재생한다`() {
         val fixture = createFixture("replay@example.com", "org_replay")
         val context = fixture.context("replay-key", "a".repeat(64))
         idempotencyCoordinator.claim(context)
@@ -70,7 +70,7 @@ class IdempotencyCoordinatorTest(
     }
 
     @Test
-    fun `same key with different fingerprint returns conflict`() {
+    fun `같은 키와 다른 지문은 충돌을 반환한다`() {
         val fixture = createFixture("conflict@example.com", "org_conflict")
         idempotencyCoordinator.claim(fixture.context("conflict-key", "a".repeat(64)))
 
@@ -80,7 +80,7 @@ class IdempotencyCoordinatorTest(
     }
 
     @Test
-    fun `active processing same fingerprint returns in progress`() {
+    fun `처리 중인 같은 지문은 진행 중을 반환한다`() {
         val fixture = createFixture("progress@example.com", "org_progress")
         val context = fixture.context("progress-key", "c".repeat(64))
         idempotencyCoordinator.claim(context)
@@ -91,7 +91,7 @@ class IdempotencyCoordinatorTest(
     }
 
     @Test
-    fun `stale processing same fingerprint can be reclaimed`() {
+    fun `오래된 처리 중 상태의 같은 지문은 다시 선점할 수 있다`() {
         val fixture = createFixture("stale@example.com", "org_stale")
         val past = OffsetDateTime.now().minusMinutes(1)
         idempotencyKeyRepository.save(

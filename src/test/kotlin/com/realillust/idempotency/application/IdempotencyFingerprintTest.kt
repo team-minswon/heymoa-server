@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test
 class IdempotencyFingerprintTest {
 
     @Test
-    fun `same method route and body produce same fingerprint`() {
+    fun `같은 메서드 operation body는 같은 지문을 생성한다`() {
         val first = IdempotencyFingerprint.create(
             method = "POST",
             operationId = "analysis.create",
@@ -23,7 +23,7 @@ class IdempotencyFingerprintTest {
     }
 
     @Test
-    fun `different raw body produces different fingerprint`() {
+    fun `다른 원문 body는 다른 지문을 생성한다`() {
         val first = IdempotencyFingerprint.create(
             method = "POST",
             operationId = "analysis.create",

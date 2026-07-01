@@ -49,7 +49,7 @@ class AnalysisUsageHandlerTest(
 ) : AbstractIntegrationTest() {
 
     @Test
-    fun `quota가 99 used reserved 상태이면 1개 reserve는 성공한다`() {
+    fun `사용량 한도가 99 사용 예약 상태이면 1개 예약은 성공한다`() {
         val fixture = createFixture("usage-99@example.com", "org_usage99")
         val usagePeriod = saveUsagePeriod(fixture.organization.id, usedCount = 99, reservedCount = 0)
 
@@ -62,7 +62,7 @@ class AnalysisUsageHandlerTest(
     }
 
     @Test
-    fun `quota가 100에 도달하면 다음 reserve는 402 quota exceeded로 실패한다`() {
+    fun `사용량 한도가 100에 도달하면 다음 예약은 402 사용량 초과로 실패한다`() {
         val fixture = createFixture("usage-full@example.com", "org_usagefull")
         saveUsagePeriod(fixture.organization.id, usedCount = 100, reservedCount = 0)
 
@@ -72,7 +72,7 @@ class AnalysisUsageHandlerTest(
     }
 
     @Test
-    fun `동시에 여러 reserve가 들어와도 limit count를 초과하지 않는다`() {
+    fun `동시에 여러 예약이 들어와도 한도 수량을 초과하지 않는다`() {
         val fixture = createFixture("usage-concurrent@example.com", "org_usageconcurrent")
         val successCount = AtomicInteger(0)
         val failureCount = AtomicInteger(0)
@@ -100,7 +100,7 @@ class AnalysisUsageHandlerTest(
     }
 
     @Test
-    fun `reserve 성공 후 reservation 생성 시 reserved count가 유지된다`() {
+    fun `예약 성공 후 예약 기록 생성 시 예약 수량이 유지된다`() {
         val fixture = createFixture("usage-reserve@example.com", "org_usagereserve")
         val analysis = saveAnalysis(fixture)
 
@@ -115,7 +115,7 @@ class AnalysisUsageHandlerTest(
     }
 
     @Test
-    fun `commit은 reserved count를 감소시키고 used count를 증가시킨다`() {
+    fun `확정은 예약 수량을 감소시키고 사용 수량을 증가시킨다`() {
         val fixture = createFixture("usage-commit@example.com", "org_usagecommit")
         val reservation = saveReservedReservation(fixture)
 
@@ -130,7 +130,7 @@ class AnalysisUsageHandlerTest(
     }
 
     @Test
-    fun `release는 reserved count만 감소시킨다`() {
+    fun `해제는 예약 수량만 감소시킨다`() {
         val fixture = createFixture("usage-release@example.com", "org_usagerelease")
         val reservation = saveReservedReservation(fixture)
 
@@ -145,7 +145,7 @@ class AnalysisUsageHandlerTest(
     }
 
     @Test
-    fun `expire는 reserved count만 감소시킨다`() {
+    fun `만료는 예약 수량만 감소시킨다`() {
         val fixture = createFixture("usage-expire@example.com", "org_usageexpire")
         val reservation = saveReservedReservation(fixture)
 
@@ -160,7 +160,7 @@ class AnalysisUsageHandlerTest(
     }
 
     @Test
-    fun `terminal reservation을 중복 처리해도 counter가 다시 감소하지 않는다`() {
+    fun `종료 상태 예약 기록을 중복 처리해도 카운터가 다시 감소하지 않는다`() {
         val fixture = createFixture("usage-idempotent@example.com", "org_usageidempotent")
         val committed = saveReservedReservation(fixture)
         val released = saveReservedReservation(fixture)
@@ -180,7 +180,7 @@ class AnalysisUsageHandlerTest(
     }
 
     @Test
-    fun `cleanup은 stale reserved reservation을 expired로 변경하고 counter를 보정한다`() {
+    fun `정리는 오래된 예약 상태 기록을 만료로 변경하고 카운터를 보정한다`() {
         val fixture = createFixture("usage-cleanup@example.com", "org_usagecleanup")
         val reservation = saveReservedReservation(fixture, expiresAt = Instant.now(clock).minusSeconds(1))
 

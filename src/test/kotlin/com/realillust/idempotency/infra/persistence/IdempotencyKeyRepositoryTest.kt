@@ -31,7 +31,7 @@ class IdempotencyKeyRepositoryTest(
 ) : AbstractIntegrationTest() {
 
     @Test
-    fun `idempotency key can be saved and found by scoped key`() {
+    fun `멱등성 키를 저장하고 범위 키로 조회할 수 있다`() {
         val owner = createUser("idempotency-repo@example.com")
         val organization = createOrganization(owner, "org_common_idempotency")
         val apiKey = apiKeyService.createApiKey(owner.id, organization.publicId, "Idempotency key")

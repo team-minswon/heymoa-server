@@ -20,7 +20,7 @@ class OAuth2AuthenticationFailureHandler(
         exception: AuthenticationException,
     ) {
         log.warn(
-            "OAuth2 authentication failed. uri={}, error={}",
+            "OAuth2 인증 실패 uri={}, error={}",
             request.requestURI,
             exception.message,
             exception,

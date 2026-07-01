@@ -45,7 +45,7 @@ class WebhookAttemptRepositoryTest(
 ) : AbstractIntegrationTest() {
 
     @Test
-    fun `webhook attempt를 정상 저장하고 조회한다`() {
+    fun `웹훅 시도 기록을 정상 저장하고 조회한다`() {
         val owner = createUser("webhook-attempt@example.com")
         val organization = createOrganization(owner, "org_webhookattempt")
         val createdKey = apiKeyService.createApiKey(owner.id, organization.publicId, "Analysis key")

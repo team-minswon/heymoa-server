@@ -41,16 +41,16 @@ class ImageAnalysisWorkerClientConfig(private val properties: ImageAnalysisWorke
 
         when {
             statusCode == HttpStatus.TOO_MANY_REQUESTS ->
-                throw RetryableImageAnalysisWorkerClientException("Image analysis worker rate limited request: $url")
+                throw RetryableImageAnalysisWorkerClientException("이미지 분석 worker 요청 한도 초과: $url")
 
             statusCode.is4xxClientError ->
                 throw NonRetryableImageAnalysisWorkerClientException(
-                    "Image analysis worker client error: $statusCode - $url",
+                    "이미지 분석 worker 클라이언트 오류: $statusCode - $url",
                 )
 
             statusCode.is5xxServerError ->
                 throw RetryableImageAnalysisWorkerClientException(
-                    "Image analysis worker server error: $statusCode - $url",
+                    "이미지 분석 worker 서버 오류: $statusCode - $url",
                 )
         }
     }

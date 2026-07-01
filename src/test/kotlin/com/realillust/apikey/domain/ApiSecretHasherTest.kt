@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test
 class ApiSecretHasherTest {
 
     @Test
-    fun `API secret은 sk live prefix와 4자리 suffix를 가진다`() {
+    fun `API 비밀 키는 sk_live 접두사와 4자리 suffix를 가진다`() {
         val generator = ApiSecretGenerator()
 
         val secret = generator.generate()
@@ -17,7 +17,7 @@ class ApiSecretHasherTest {
     }
 
     @Test
-    fun `같은 secret과 pepper는 같은 hash를 만든다`() {
+    fun `같은 비밀 키와 pepper는 같은 해시를 만든다`() {
         val hasher = ApiSecretHasher("test-pepper")
 
         val first = hasher.hash("sk_live_test_secret")
@@ -28,7 +28,7 @@ class ApiSecretHasherTest {
     }
 
     @Test
-    fun `다른 pepper는 다른 hash를 만든다`() {
+    fun `다른 pepper는 다른 해시를 만든다`() {
         val first = ApiSecretHasher("first-pepper").hash("sk_live_test_secret")
         val second = ApiSecretHasher("second-pepper").hash("sk_live_test_secret")
 
@@ -36,7 +36,7 @@ class ApiSecretHasherTest {
     }
 
     @Test
-    fun `key id는 key prefix를 가진다`() {
+    fun `key id는 key 접두사를 가진다`() {
         val generator = ApiKeyIdGenerator()
 
         val keyId = generator.generate()

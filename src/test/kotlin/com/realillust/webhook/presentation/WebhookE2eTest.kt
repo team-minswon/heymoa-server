@@ -37,7 +37,7 @@ class WebhookE2eTest(
 ) : AbstractE2eTest() {
 
     @Test
-    fun `organization member can create webhook`() {
+    fun `조직 멤버는 웹훅을 생성할 수 있다`() {
         val owner = createUser("webhook-create@example.com")
         createOrganizationFixture(owner, "org_webhookcreate")
 
@@ -54,7 +54,7 @@ class WebhookE2eTest(
     }
 
     @Test
-    fun `organization member can list webhooks`() {
+    fun `조직 멤버는 웹훅 목록을 조회할 수 있다`() {
         val owner = createUser("webhook-list@example.com")
         val organization = createOrganizationFixture(owner, "org_webhooklist")
         saveEndpoint(organization.id, "https://example.com/a")
@@ -70,7 +70,7 @@ class WebhookE2eTest(
     }
 
     @Test
-    fun `organization member can update url enabled secret`() {
+    fun `조직 멤버는 웹훅 URL 활성 여부와 비밀 키를 수정할 수 있다`() {
         val owner = createUser("webhook-update@example.com")
         val organization = createOrganizationFixture(owner, "org_webhookupdate")
         val endpoint = saveEndpoint(organization.id, "https://example.com/old")
@@ -88,7 +88,7 @@ class WebhookE2eTest(
     }
 
     @Test
-    fun `organization member can delete webhook`() {
+    fun `조직 멤버는 웹훅을 삭제할 수 있다`() {
         val owner = createUser("webhook-delete@example.com")
         val organization = createOrganizationFixture(owner, "org_webhookdelete")
         val endpoint = saveEndpoint(organization.id, "https://example.com/delete")
@@ -109,7 +109,7 @@ class WebhookE2eTest(
     }
 
     @Test
-    fun `non member receives 404 for organization webhook`() {
+    fun `조직 멤버가 아니면 조직 웹훅 조회에서 404를 받는다`() {
         val owner = createUser("webhook-owner-hidden@example.com")
         val other = createUser("webhook-other-hidden@example.com")
         createOrganizationFixture(owner, "org_webhookhidden")

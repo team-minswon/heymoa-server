@@ -33,7 +33,7 @@ class OnboardingService(private val onboardingProfileRepository: OnboardingProfi
         )
 
         log.info(
-            "onboarding_profile_completed userId={} acquisitionSource={} userType={} primaryUseCase={}",
+            "온보딩 프로필 완료 userId={} acquisitionSource={} userType={} primaryUseCase={}",
             command.userId,
             acquisitionSource,
             userType,

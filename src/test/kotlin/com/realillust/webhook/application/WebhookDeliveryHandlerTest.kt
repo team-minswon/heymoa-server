@@ -55,7 +55,7 @@ class WebhookDeliveryHandlerTest {
     }
 
     @Test
-    fun `2xx marks delivery succeeded`() {
+    fun `2xx 응답은 발송을 성공으로 표시한다`() {
         val delivery = delivery(attempts = 0)
         every { webhookDeliveryDao.findDue(1, Instant.now(clock)) } returns listOf(delivery)
         every { endpointRepository.findById(1L) } returns endpoint()
@@ -68,11 +68,11 @@ class WebhookDeliveryHandlerTest {
     }
 
     @Test
-    fun `timeout schedules retry`() {
+    fun `타임아웃은 재시도를 예약한다`() {
         val delivery = delivery(attempts = 0)
         every { webhookDeliveryDao.findDue(1, Instant.now(clock)) } returns listOf(delivery)
         every { endpointRepository.findById(1L) } returns endpoint()
-        every { httpClient.post(any(), any(), any()) } throws WebhookHttpClientException("timeout")
+        every { httpClient.post(any(), any(), any()) } throws WebhookHttpClientException("타임아웃")
 
         service.deliverDue(1)
 
@@ -82,7 +82,7 @@ class WebhookDeliveryHandlerTest {
     }
 
     @Test
-    fun `408 schedules retry`() {
+    fun `408 응답은 재시도를 예약한다`() {
         val delivery = delivery(attempts = 0)
         every { webhookDeliveryDao.findDue(1, Instant.now(clock)) } returns listOf(delivery)
         every { endpointRepository.findById(1L) } returns endpoint()
@@ -95,7 +95,7 @@ class WebhookDeliveryHandlerTest {
     }
 
     @Test
-    fun `5xx schedules retry`() {
+    fun `5xx 응답은 재시도를 예약한다`() {
         val delivery = delivery(attempts = 1)
         every { webhookDeliveryDao.findDue(1, Instant.now(clock)) } returns listOf(delivery)
         every { endpointRepository.findById(1L) } returns endpoint()
@@ -109,7 +109,7 @@ class WebhookDeliveryHandlerTest {
     }
 
     @Test
-    fun `non 408 4xx marks abandoned`() {
+    fun `408이 아닌 4xx 응답은 포기 상태로 표시한다`() {
         val delivery = delivery(attempts = 0)
         every { webhookDeliveryDao.findDue(1, Instant.now(clock)) } returns listOf(delivery)
         every { endpointRepository.findById(1L) } returns endpoint()
@@ -122,7 +122,7 @@ class WebhookDeliveryHandlerTest {
     }
 
     @Test
-    fun `17th failed attempt marks abandoned`() {
+    fun `17번째 실패 시도는 포기 상태로 표시한다`() {
         val delivery = delivery(attempts = 16)
         every { webhookDeliveryDao.findDue(1, Instant.now(clock)) } returns listOf(delivery)
         every { endpointRepository.findById(1L) } returns endpoint()
@@ -135,7 +135,7 @@ class WebhookDeliveryHandlerTest {
     }
 
     @Test
-    fun `backoff sequence starts 1s 2s 4s 8s`() {
+    fun `재시도 간격은 1초 2초 4초 8초로 시작한다`() {
         assertThat(service.nextBackoff(1)).isEqualTo(Duration.ofSeconds(1))
         assertThat(service.nextBackoff(2)).isEqualTo(Duration.ofSeconds(2))
         assertThat(service.nextBackoff(3)).isEqualTo(Duration.ofSeconds(4))
@@ -143,12 +143,12 @@ class WebhookDeliveryHandlerTest {
     }
 
     @Test
-    fun `backoff is capped at 6h`() {
+    fun `재시도 간격은 6시간으로 제한된다`() {
         assertThat(service.nextBackoff(30)).isEqualTo(Duration.ofHours(6))
     }
 
     @Test
-    fun `enabled endpoints create deliveries for analysis event`() {
+    fun `활성 엔드포인트는 분석 이벤트에 대한 발송을 생성한다`() {
         val analysis = analysis()
         every { endpointRepository.findEnabledByOrganizationId(10L) } returns listOf(endpoint())
         every { deliveryRepository.saveAll(any()) } answers { firstArg() }
@@ -159,7 +159,7 @@ class WebhookDeliveryHandlerTest {
     }
 
     @Test
-    fun `웹훅 발송 시 secret이 존재하면 올바른 서명과 타임스탬프 헤더를 실어 보낸다`() {
+    fun `웹훅 발송 시 비밀 키가 존재하면 올바른 서명과 타임스탬프 헤더를 실어 보낸다`() {
         val delivery = delivery(attempts = 0)
         every { webhookDeliveryDao.findDue(1, Instant.now(clock)) } returns listOf(delivery)
         every { endpointRepository.findById(1L) } returns endpoint(secret = "my_secret")
@@ -177,7 +177,7 @@ class WebhookDeliveryHandlerTest {
     }
 
     @Test
-    fun `웹훅 발송 시 secret이 없으면 서명과 타임스탬프 헤더를 제외하고 보낸다`() {
+    fun `웹훅 발송 시 비밀 키가 없으면 서명과 타임스탬프 헤더를 제외하고 보낸다`() {
         val delivery = delivery(attempts = 0)
         every { webhookDeliveryDao.findDue(1, Instant.now(clock)) } returns listOf(delivery)
         every { endpointRepository.findById(1L) } returns endpoint(secret = null)
@@ -192,7 +192,7 @@ class WebhookDeliveryHandlerTest {
     }
 
     @Test
-    fun `웹훅 발송 시 시도 기록이 정상적으로 webhook_attempts에 로깅 저장된다`() {
+    fun `웹훅 발송 시 시도 기록이 정상적으로 webhook_attempts에 저장된다`() {
         val delivery = delivery(attempts = 0)
         every { webhookDeliveryDao.findDue(1, Instant.now(clock)) } returns listOf(delivery)
         every { endpointRepository.findById(1L) } returns endpoint()

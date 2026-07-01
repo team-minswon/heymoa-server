@@ -21,7 +21,7 @@ class RefreshTokenGeneratorTest :
         }
 
         describe("리프레시 토큰 해시") {
-            it("같은 원문과 secret에 대해 안정적인 HMAC hex를 반환한다") {
+            it("같은 원문과 비밀값에 대해 안정적인 HMAC hex를 반환한다") {
                 val generator = RefreshTokenGenerator(testAuthProperties(refreshTokenHashSecret = "hash-secret"))
 
                 val first = generator.hash("raw-refresh-token")

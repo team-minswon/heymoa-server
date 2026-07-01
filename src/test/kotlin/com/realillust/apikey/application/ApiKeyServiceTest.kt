@@ -29,7 +29,7 @@ class ApiKeyServiceTest(
 ) : AbstractIntegrationTest() {
 
     @Test
-    fun `owner가 API key를 생성하면 secret은 한 번 반환되고 hash만 저장된다`() {
+    fun `소유자가 API 키를 생성하면 비밀 키는 한 번 반환되고 해시만 저장된다`() {
         val owner = createUser("apikey-service-create@example.com")
         createOrganization(owner, "org_apikeyservice")
 
@@ -67,17 +67,17 @@ class ApiKeyServiceTest(
     }
 
     @Test
-    fun `소유자가 아닌 멤버는 API key를 생성할 수 없다`() {
+    fun `소유자가 아닌 멤버는 API 키를 생성할 수 없다`() {
         val member = createUser("apikey-service-member@example.com")
         createOrganization(member, "org_apikeymember", OrganizationRole.MEMBER)
 
         assertThatThrownBy {
             apiKeyService.createApiKey(member.id, "org_apikeymember", "Member key")
-        }.hasMessageContaining("Organization permission denied")
+        }.hasMessageContaining("조직 권한이 없습니다")
     }
 
     @Test
-    fun `API key 이름을 변경한다`() {
+    fun `API 키 이름을 변경한다`() {
         val owner = createUser("apikey-service-rename@example.com")
         createOrganization(owner, "org_apikeyrename")
         val created = apiKeyService.createApiKey(owner.id, "org_apikeyrename", "Old")
@@ -89,7 +89,7 @@ class ApiKeyServiceTest(
     }
 
     @Test
-    fun `API key를 폐기하고 같은 key를 다시 폐기해도 성공한다`() {
+    fun `API 키를 폐기하고 같은 키를 다시 폐기해도 성공한다`() {
         val owner = createUser("apikey-service-revoke@example.com")
         createOrganization(owner, "org_apikeyrevoke")
         val created = apiKeyService.createApiKey(owner.id, "org_apikeyrevoke", "Revoke")

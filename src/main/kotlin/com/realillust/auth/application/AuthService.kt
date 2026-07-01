@@ -35,7 +35,7 @@ class AuthService(
         val attributes = oauth2User.attributes
         val providerAccountId = attributes["sub"] as String
         val email = attributes["email"] as String?
-            ?: throw IllegalArgumentException("Email is required for authentication")
+            ?: throw IllegalArgumentException("인증에 필요한 이메일이 없습니다.")
         val name = attributes["name"] as String? ?: "Google User"
         val image = attributes["picture"] as String?
         val emailVerified = attributes["email_verified"] as Boolean? ?: false
@@ -94,7 +94,7 @@ class AuthService(
         val savedSession = sessionRepository.save(session)
 
         log.info(
-            "oauth2_login_succeeded userId={} provider={} newUser={} sessionId={}",
+            "OAuth2 로그인 성공 userId={} provider={} newUser={} sessionId={}",
             user.id,
             "google",
             isNewUser,
@@ -139,7 +139,7 @@ class AuthService(
         sessionRepository.save(session)
 
         val issuedAccessToken = tokenProvider.issueAccessToken(session.userId)
-        log.info("refresh_token_rotated userId={} sessionId={}", session.userId, session.id)
+        log.info("리프레시 토큰 회전 완료 userId={} sessionId={}", session.userId, session.id)
         return RefreshResult(
             accessToken = issuedAccessToken.token,
             accessTokenExpiresInSeconds = issuedAccessToken.expiresInSeconds,
@@ -156,7 +156,7 @@ class AuthService(
 
         session.revoke(Instant.now())
         sessionRepository.save(session)
-        log.info("logout_succeeded userId={} sessionId={}", session.userId, session.id)
+        log.info("로그아웃 완료 userId={} sessionId={}", session.userId, session.id)
     }
 
     companion object {

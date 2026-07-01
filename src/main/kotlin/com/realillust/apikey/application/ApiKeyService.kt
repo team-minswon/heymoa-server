@@ -43,7 +43,7 @@ class ApiKeyService(
             ),
         )
         log.info(
-            "api_key_created userId={} organizationId={} organizationPublicId={} keyId={}",
+            "API 키 생성 완료 userId={} organizationId={} organizationPublicId={} keyId={}",
             userId,
             organization.id,
             organizationPublicId,
@@ -91,7 +91,7 @@ class ApiKeyService(
         apiKey.rename(name)
         val saved = apiKeyRepository.save(apiKey)
         log.info(
-            "api_key_name_updated userId={} organizationId={} organizationPublicId={} keyId={}",
+            "API 키 이름 변경 완료 userId={} organizationId={} organizationPublicId={} keyId={}",
             userId,
             organization.id,
             organizationPublicId,
@@ -114,7 +114,7 @@ class ApiKeyService(
         apiKey.revoke()
         val saved = apiKeyRepository.save(apiKey)
         log.info(
-            "api_key_revoked userId={} organizationId={} organizationPublicId={} keyId={} alreadyRevoked={}",
+            "API 키 폐기 완료 userId={} organizationId={} organizationPublicId={} keyId={} alreadyRevoked={}",
             userId,
             organization.id,
             organizationPublicId,

@@ -34,7 +34,7 @@ class AnalysisRepositoryTest(
 ) : AbstractIntegrationTest() {
 
     @Test
-    fun `analysis receipt를 저장하고 public id로 조회한다`() {
+    fun `분석 접수 기록을 저장하고 public id로 조회한다`() {
         val owner = createUser("analysis-repo@example.com")
         val organization = createOrganization(owner, "org_analysisrepo")
         val createdKey = apiKeyService.createApiKey(owner.id, organization.publicId, "Analysis key")

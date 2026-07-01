@@ -16,7 +16,7 @@ class ImageAnalysisWorkerRestClient(private val httpClient: ImageAnalysisWorkerH
         val startedAt = System.nanoTime()
         val response = httpClient.analyze(request)
         val durationMs = (System.nanoTime() - startedAt).toDuration(DurationUnit.NANOSECONDS).inWholeMilliseconds
-        log.info("image_analysis_worker_completed analysisId={} durationMs={}", request.analysisId, durationMs)
+        log.info("이미지 분석 worker 호출 완료 analysisId={} durationMs={}", request.analysisId, durationMs)
         return response
     }
 

@@ -37,7 +37,7 @@ class ApiKeyE2eTest(
 ) : AbstractE2eTest() {
 
     @Test
-    fun `owner는 API key를 생성하고 목록에서 masked key를 조회한다`() {
+    fun `소유자는 API 키를 생성하고 목록에서 마스킹된 키를 조회한다`() {
         val owner = createUser("apikey-e2e-owner@example.com")
         createOrganization(owner, "org_apikeye2e")
 
@@ -69,7 +69,7 @@ class ApiKeyE2eTest(
     }
 
     @Test
-    fun `blank name은 Untitled key로 생성된다`() {
+    fun `빈 이름은 기본 API 키 이름으로 생성된다`() {
         val owner = createUser("apikey-e2e-blank@example.com")
         createOrganization(owner, "org_apikeyblanke2e")
 
@@ -83,7 +83,7 @@ class ApiKeyE2eTest(
     }
 
     @Test
-    fun `owner는 API key 이름을 수정하고 폐기한다`() {
+    fun `소유자는 API 키 이름을 수정하고 폐기한다`() {
         val owner = createUser("apikey-e2e-update@example.com")
         createOrganization(owner, "org_apikeyupdatee2e")
         val keyId = RestAssured.given()
@@ -120,7 +120,7 @@ class ApiKeyE2eTest(
     }
 
     @Test
-    fun `소유자가 아닌 멤버는 API key를 생성할 수 없다`() {
+    fun `소유자가 아닌 멤버는 API 키를 생성할 수 없다`() {
         val member = createUser("apikey-e2e-member@example.com")
         createOrganization(member, "org_apikeymembere2e", OrganizationRole.MEMBER)
 
@@ -134,7 +134,7 @@ class ApiKeyE2eTest(
     }
 
     @Test
-    fun `API key 원문은 DB에 저장되지 않는다`() {
+    fun `API 키 원문은 DB에 저장되지 않는다`() {
         val owner = createUser("apikey-e2e-secret@example.com")
         createOrganization(owner, "org_apikeysecrete2e")
 

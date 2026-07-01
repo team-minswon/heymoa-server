@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test
 class AnalysisPublicIdGeneratorTest {
 
     @Test
-    fun `analysis public id는 UUID를 사용한다`() {
+    fun `분석 public id는 UUID를 사용한다`() {
         val generator = AnalysisPublicIdGenerator()
 
         val publicId = generator.generate()

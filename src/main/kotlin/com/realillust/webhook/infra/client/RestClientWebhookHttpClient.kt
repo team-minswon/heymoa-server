@@ -33,8 +33,8 @@ class RestClientWebhookHttpClient(properties: WebhookDeliveryProperties) : Webho
             .toEntity(String::class.java)
         WebhookHttpResponse(response.statusCode.value(), response.body)
     } catch (e: RestClientResponseException) {
-        throw WebhookHttpClientException("Webhook response error.", e.statusCode.value(), e)
+        throw WebhookHttpClientException("웹훅 응답 오류가 발생했습니다.", e.statusCode.value(), e)
     } catch (e: RuntimeException) {
-        throw WebhookHttpClientException("Webhook request failed.", null, e)
+        throw WebhookHttpClientException("웹훅 요청에 실패했습니다.", null, e)
     }
 }

@@ -55,7 +55,7 @@ class IdempotencyFilterE2eTest(
     }
 
     @Test
-    fun `without Idempotency-Key each request creates a new analysis`() {
+    fun `멱등성 키가 없으면 요청마다 새 분석을 생성한다`() {
         val payload = """{"input":{"kind":"no_key"}}"""
 
         val firstId = postAnalysis(payload = payload, idempotencyKey = null)
@@ -73,7 +73,7 @@ class IdempotencyFilterE2eTest(
     }
 
     @Test
-    fun `same key and same body replays stored response without creating duplicate side effects`() {
+    fun `같은 키와 같은 본문이면 부수효과를 중복 생성하지 않고 저장된 응답을 재생한다`() {
         val payload = """{"input":{"kind":"replay"}}"""
         val key = "idem-replay-key"
 
@@ -104,7 +104,7 @@ class IdempotencyFilterE2eTest(
     }
 
     @Test
-    fun `same key and different body returns conflict`() {
+    fun `같은 키와 다른 본문이면 충돌을 반환한다`() {
         val key = "idem-conflict-key"
 
         postAnalysis(payload = """{"input":{"kind":"first"}}""", idempotencyKey = key)
@@ -119,7 +119,7 @@ class IdempotencyFilterE2eTest(
     }
 
     @Test
-    fun `active processing same key returns in progress`() {
+    fun `처리 중인 같은 키는 진행 중 응답을 반환한다`() {
         val payload = """{"input":{"kind":"processing"}}"""
         val key = "idem-processing-key"
         val now = OffsetDateTime.now()
@@ -146,7 +146,7 @@ class IdempotencyFilterE2eTest(
     }
 
     @Test
-    fun `invalid key length returns bad request without storing a row`() {
+    fun `잘못된 키 길이는 행을 저장하지 않고 잘못된 요청을 반환한다`() {
         val key = "x".repeat(256)
 
         postAnalysis(payload = """{"input":{"kind":"invalid_key"}}""", idempotencyKey = key)
@@ -156,7 +156,7 @@ class IdempotencyFilterE2eTest(
     }
 
     @Test
-    fun `authentication failure does not create idempotency row`() {
+    fun `인증 실패는 멱등성 행을 생성하지 않는다`() {
         RestAssured.given()
             .header(HttpHeaders.AUTHORIZATION, "Bearer invalid")
             .header("Idempotency-Key", "auth-failure-key")

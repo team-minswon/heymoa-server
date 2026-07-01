@@ -80,7 +80,7 @@ class HttpCookieOAuth2AuthorizationRequestRepository(private val objectMapper: O
         val json = objectMapper.writeValueAsString(SerializableAuthorizationRequest.from(authorizationRequest))
         Base64.getUrlEncoder().encodeToString(json.toByteArray(Charsets.UTF_8))
     } catch (e: Exception) {
-        throw IllegalArgumentException("Failed to serialize OAuth2AuthorizationRequest", e)
+        throw IllegalArgumentException("OAuth2AuthorizationRequest 직렬화에 실패했습니다.", e)
     }
 
     private fun deserialize(cookie: Cookie): OAuth2AuthorizationRequest? = try {

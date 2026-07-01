@@ -122,7 +122,7 @@ class SecurityConfig(
 
     private fun jwtAuthenticationConverter(): Converter<Jwt, AbstractAuthenticationToken> = Converter { jwt ->
         val userId = jwt.subject?.toLongOrNull()
-            ?: throw IllegalArgumentException("Invalid subject in JWT")
+            ?: throw IllegalArgumentException("JWT subject가 올바르지 않습니다.")
         UsernamePasswordAuthenticationToken(UserPrincipal(userId), jwt, emptyList())
     }
 

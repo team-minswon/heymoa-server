@@ -33,7 +33,7 @@ class AnalysisReceiptServiceTest(
 ) : AbstractIntegrationTest() {
 
     @Test
-    fun `API key context와 JSON payload로 analysis receipt를 생성한다`() {
+    fun `API 키 context와 JSON payload로 분석 접수 기록을 생성한다`() {
         val owner = createUser("analysis-service@example.com")
         val organization = createOrganization(owner, "org_analysisservice")
         val createdKey = apiKeyService.createApiKey(owner.id, organization.publicId, "Analysis key")

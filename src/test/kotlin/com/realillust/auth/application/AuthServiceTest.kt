@@ -40,7 +40,7 @@ class AuthServiceTest :
                 }
             }
 
-            it("저장된 세션이 없으면 missing 예외를 던진다") {
+            it("저장된 세션이 없으면 누락 예외를 던진다") {
                 val fixture = authServiceFixture()
                 every { fixture.refreshTokenGenerator.hash("raw-refresh") } returns "hashed-refresh"
                 every { fixture.sessionRepository.findByTokenForUpdate("hashed-refresh") } returns null
@@ -56,7 +56,7 @@ class AuthServiceTest :
                 }
             }
 
-            it("폐기된 세션이면 revoked 예외를 던지고 토큰을 회전하지 않는다") {
+            it("폐기된 세션이면 폐기 예외를 던지고 토큰을 회전하지 않는다") {
                 val fixture = authServiceFixture()
                 val session = Session(
                     userId = 1L,
@@ -79,7 +79,7 @@ class AuthServiceTest :
                 }
             }
 
-            it("만료된 세션이면 expired 예외를 던지고 토큰을 회전하지 않는다") {
+            it("만료된 세션이면 만료 예외를 던지고 토큰을 회전하지 않는다") {
                 val fixture = authServiceFixture()
                 val session = Session(
                     userId = 1L,
@@ -101,7 +101,7 @@ class AuthServiceTest :
                 }
             }
 
-            it("유효한 refresh token은 세션 토큰과 요청 메타데이터를 회전한다") {
+            it("유효한 리프레시 토큰은 세션 토큰과 요청 메타데이터를 회전한다") {
                 val fixture = authServiceFixture()
                 val session = Session(
                     userId = 7L,
@@ -151,7 +151,7 @@ class AuthServiceTest :
                 every { fixture.accountRepository.save(any()) } answers { firstArg<Account>() }
                 every {
                     fixture.organizationProvisioningHandler.createDefaultOrganizationForNewUser(user.id, user.name)
-                } throws IllegalStateException("organization creation failed")
+                } throws IllegalStateException("조직 생성 실패")
 
                 val exception = shouldThrow<IllegalStateException> {
                     fixture.authService.handleOAuth2Login(
@@ -164,7 +164,7 @@ class AuthServiceTest :
                         userAgent = "test",
                     )
                 }
-                exception.message shouldBe "organization creation failed"
+                exception.message shouldBe "조직 생성 실패"
 
                 verify(exactly = 0) {
                     fixture.refreshTokenGenerator.generate()

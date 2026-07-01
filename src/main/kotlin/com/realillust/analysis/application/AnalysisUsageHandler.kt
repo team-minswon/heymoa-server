@@ -95,7 +95,7 @@ class AnalysisUsageHandler(
 
     private fun requireReservation(analysisId: Long): AnalysisUsageReservation =
         reservationRepository.findByAnalysisId(analysisId)
-            ?: throw QuotaExceededException("Analysis usage reservation is missing.")
+            ?: throw QuotaExceededException("분석 사용량 예약을 찾을 수 없습니다.")
 
     private fun findOrCreateCurrentUsagePeriod(organizationId: Long): UsagePeriod {
         val yearMonth = YearMonth.now(clock)
@@ -119,7 +119,7 @@ class AnalysisUsageHandler(
 
     private fun monthlyLimit(organizationId: Long): Int {
         val entitlement = entitlementRepository.findByOrganizationId(organizationId)
-            ?: throw QuotaExceededException("Organization entitlement is missing.")
+            ?: throw QuotaExceededException("조직 entitlement를 찾을 수 없습니다.")
         return when (entitlement.planCode) {
             PlanCode.FREE -> properties.freeMonthlyLimit
         }

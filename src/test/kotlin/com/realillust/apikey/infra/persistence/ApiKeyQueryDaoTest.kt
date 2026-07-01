@@ -28,7 +28,7 @@ class ApiKeyQueryDaoTest(
 ) : AbstractIntegrationTest() {
 
     @Test
-    fun `API key 목록은 creator 정보와 masked key를 포함한다`() {
+    fun `API 키 목록은 생성자 정보와 마스킹된 키를 포함한다`() {
         val owner = createUser("apikey-query-owner@example.com", "Query Owner")
         val organization = createOrganization(owner, "org_apikeyquery")
         apiKeyRepository.save(

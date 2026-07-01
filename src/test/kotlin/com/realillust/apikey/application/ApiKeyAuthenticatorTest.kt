@@ -27,7 +27,7 @@ class ApiKeyAuthenticatorTest(
 ) : AbstractIntegrationTest() {
 
     @Test
-    fun `active secret으로 인증하면 organization과 key 정보를 반환하고 last_used_at을 갱신한다`() {
+    fun `활성 비밀 키로 인증하면 조직과 키 정보를 반환하고 마지막 사용 시각을 갱신한다`() {
         val owner = createUser("apikey-auth@example.com")
         val organization = createOrganization(owner, "org_apikeyauth")
         val created = apiKeyService.createApiKey(owner.id, "org_apikeyauth", "Auth key")
@@ -41,14 +41,14 @@ class ApiKeyAuthenticatorTest(
     }
 
     @Test
-    fun `sk_live prefix가 아니면 인증 실패한다`() {
+    fun `sk_live 접두사가 아니면 인증에 실패한다`() {
         assertThatThrownBy {
             apiKeyAuthenticator.authenticate("bad_prefix_secret")
         }.isInstanceOf(ApiKeyAuthenticationException::class.java)
     }
 
     @Test
-    fun `revoked key는 인증 실패한다`() {
+    fun `폐기된 키는 인증에 실패한다`() {
         val owner = createUser("apikey-auth-revoked@example.com")
         createOrganization(owner, "org_apikeyauthrevoked")
         val created = apiKeyService.createApiKey(owner.id, "org_apikeyauthrevoked", "Revoked auth key")
