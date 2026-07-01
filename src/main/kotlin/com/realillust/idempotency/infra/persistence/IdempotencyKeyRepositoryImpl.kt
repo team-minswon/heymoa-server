@@ -8,7 +8,7 @@ import org.springframework.stereotype.Repository
 class IdempotencyKeyRepositoryImpl(
     private val jpaRepository: IdempotencyKeyJpaRepository,
 ) : IdempotencyKeyRepository {
-    override fun save(key: IdempotencyKey): IdempotencyKey = jpaRepository.save(key)
+    override fun save(key: IdempotencyKey): IdempotencyKey = jpaRepository.saveAndFlush(key)
 
     override fun findByScopedKey(
         organizationId: Long,
