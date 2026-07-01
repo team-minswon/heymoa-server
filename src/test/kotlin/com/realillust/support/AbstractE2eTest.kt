@@ -19,8 +19,8 @@ import org.springframework.test.context.TestConstructor
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = [
         "analysis.rate-limit.per-second-limit=100000",
-        "analysis.rate-limit.ten-minute-limit=100000"
-    ]
+        "analysis.rate-limit.ten-minute-limit=100000",
+    ],
 )
 @ActiveProfiles("test")
 @ContextConfiguration(initializers = [PostgresContainerInitializer::class])
