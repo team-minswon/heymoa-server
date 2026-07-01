@@ -18,7 +18,7 @@ import com.realillust.user.domain.User
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import tools.jackson.databind.ObjectMapper
-import java.util.UUID
+import java.util.*
 
 class AnalysisReceiptServiceTest(
     private val userRepository: UserRepository,

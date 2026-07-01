@@ -20,7 +20,7 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
-import java.util.UUID
+import java.util.*
 
 class AnalysisJobHandlerTest {
     private val analysisJobRepository = mockk<AnalysisJobRepository>()

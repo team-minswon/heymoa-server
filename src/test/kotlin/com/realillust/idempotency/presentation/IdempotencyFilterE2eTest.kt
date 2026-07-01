@@ -27,7 +27,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import java.time.OffsetDateTime
-import java.util.UUID
+import java.util.*
 
 class IdempotencyFilterE2eTest(
     private val userRepository: UserRepository,

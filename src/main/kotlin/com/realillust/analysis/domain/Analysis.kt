@@ -12,7 +12,7 @@ import jakarta.persistence.Table
 import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
 import tools.jackson.databind.JsonNode
-import java.util.UUID
+import java.util.*
 
 @Entity
 @Table(name = "analyses")

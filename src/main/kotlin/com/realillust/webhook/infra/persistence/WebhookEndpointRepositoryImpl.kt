@@ -3,7 +3,7 @@ package com.realillust.webhook.infra.persistence
 import com.realillust.webhook.application.WebhookEndpointRepository
 import com.realillust.webhook.domain.WebhookEndpoint
 import org.springframework.stereotype.Repository
-import java.util.UUID
+import java.util.*
 
 @Repository
 class WebhookEndpointRepositoryImpl(private val webhookEndpointJpaRepository: WebhookEndpointJpaRepository) :

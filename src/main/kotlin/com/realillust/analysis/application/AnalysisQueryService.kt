@@ -4,7 +4,7 @@ import com.realillust.analysis.application.dto.AnalysisResult
 import com.realillust.analysis.application.exception.AnalysisNotFoundException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.util.UUID
+import java.util.*
 
 @Service
 class AnalysisQueryService(private val analysisRepository: AnalysisRepository) {

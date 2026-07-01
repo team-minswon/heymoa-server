@@ -3,7 +3,7 @@ package com.realillust.analysis.infra.persistence
 import com.realillust.analysis.application.AnalysisRepository
 import com.realillust.analysis.domain.Analysis
 import org.springframework.stereotype.Repository
-import java.util.UUID
+import java.util.*
 
 @Repository
 class AnalysisRepositoryImpl(private val analysisJpaRepository: AnalysisJpaRepository) : AnalysisRepository {

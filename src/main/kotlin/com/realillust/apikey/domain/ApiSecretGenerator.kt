@@ -2,7 +2,7 @@ package com.realillust.apikey.domain
 
 import org.springframework.stereotype.Component
 import java.security.SecureRandom
-import java.util.Base64
+import java.util.*
 
 data class GeneratedApiSecret(val value: String, val suffix: String)
 

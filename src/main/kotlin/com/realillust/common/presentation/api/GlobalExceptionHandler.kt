@@ -84,7 +84,7 @@ class GlobalExceptionHandler {
 
             else -> AppErrorType.BAD_REQUEST
         }
-        val response = AppResponse.Companion.error(errorType)
+        val response = AppResponse.error(errorType)
         return ResponseEntity(response, errorType.status)
     }
 
@@ -97,7 +97,7 @@ class GlobalExceptionHandler {
         log.warn("ValidationException: {}", e.message, e)
 
         val errorType = AppErrorType.BAD_REQUEST
-        val response = AppResponse.Companion.error(errorType)
+        val response = AppResponse.error(errorType)
         return ResponseEntity(response, errorType.status)
     }
 
@@ -110,7 +110,7 @@ class GlobalExceptionHandler {
         log.warn("HttpMessageNotReadableException: {}", e.message, e)
 
         val errorType = AppErrorType.BAD_REQUEST
-        val response = AppResponse.Companion.error(errorType)
+        val response = AppResponse.error(errorType)
         return ResponseEntity(response, errorType.status)
     }
 
@@ -119,7 +119,7 @@ class GlobalExceptionHandler {
         log.error("Exception: {}", e.message, e)
 
         val errorType = AppErrorType.INTERNAL_SERVER_ERROR
-        val response = AppResponse.Companion.error(errorType)
+        val response = AppResponse.error(errorType)
         return ResponseEntity(response, errorType.status)
     }
 }

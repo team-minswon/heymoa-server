@@ -12,7 +12,6 @@ import com.realillust.webhook.domain.WebhookEventType
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
-import io.mockk.verify
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import tools.jackson.databind.ObjectMapper
@@ -20,7 +19,7 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
-import java.util.UUID
+import java.util.*
 
 class WebhookDeliveryHandlerTest {
     private val endpointRepository = mockk<WebhookEndpointRepository>()

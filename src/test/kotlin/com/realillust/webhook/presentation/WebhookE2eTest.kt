@@ -23,7 +23,7 @@ import org.hamcrest.Matchers.hasSize
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpStatus
 import java.time.Instant
-import java.util.UUID
+import java.util.*
 
 class WebhookE2eTest(
     private val userRepository: UserRepository,
