@@ -1,7 +1,7 @@
 package com.realillust.analysis.presentation.api
 
-import com.realillust.analysis.application.AnalysisQueryService
 import com.realillust.analysis.application.AnalysisReceiptService
+import com.realillust.analysis.application.GetAnalysisDetailService
 import com.realillust.analysis.application.dto.AnalysisReceiptResult
 import com.realillust.analysis.application.dto.AnalysisResult
 import com.realillust.analysis.application.dto.CreateAnalysisReceiptCommand
@@ -23,7 +23,7 @@ import java.util.*
 @RequestMapping("/v1/analyses")
 class AnalysisV1Controller(
     private val analysisReceiptService: AnalysisReceiptService,
-    private val analysisQueryService: AnalysisQueryService,
+    private val getAnalysisDetailService: GetAnalysisDetailService,
 ) {
 
     @PostMapping
@@ -48,7 +48,7 @@ class AnalysisV1Controller(
         @AuthenticationPrincipal principal: ApiKeyPrincipal,
         @PathVariable analysisId: UUID,
     ): ResponseEntity<AppResponse<AnalysisResult>> {
-        val result = analysisQueryService.getAnalysis(
+        val result = getAnalysisDetailService.getAnalysis(
             organizationId = principal.organizationId,
             analysisId = analysisId,
         )

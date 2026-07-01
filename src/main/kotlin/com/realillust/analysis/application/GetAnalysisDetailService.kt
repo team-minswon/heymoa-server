@@ -7,7 +7,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.util.*
 
 @Service
-class AnalysisQueryService(private val analysisRepository: AnalysisRepository) {
+class GetAnalysisDetailService(private val analysisRepository: AnalysisRepository) {
     @Transactional(readOnly = true)
     fun getAnalysis(organizationId: Long, analysisId: UUID): AnalysisResult {
         val analysis = analysisRepository.findByPublicId(analysisId)

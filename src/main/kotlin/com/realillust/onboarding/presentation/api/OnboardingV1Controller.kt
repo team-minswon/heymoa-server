@@ -2,7 +2,7 @@ package com.realillust.onboarding.presentation.api
 
 import com.realillust.common.presentation.api.response.AppResponse
 import com.realillust.common.presentation.api.security.UserPrincipal
-import com.realillust.onboarding.application.OnboardingService
+import com.realillust.onboarding.application.SubmitOnboardingProfileService
 import com.realillust.onboarding.application.dto.OnboardingCompletionResult
 import com.realillust.onboarding.presentation.api.dto.SubmitOnboardingProfileRequest
 import jakarta.validation.Valid
@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController
 
 @RestController
 @RequestMapping("/v1/onboarding")
-class OnboardingV1Controller(private val onboardingService: OnboardingService) {
+class OnboardingV1Controller(private val submitOnboardingProfileService: SubmitOnboardingProfileService) {
 
     @PostMapping("/profile")
     fun submitOnboardingProfile(
@@ -23,7 +23,7 @@ class OnboardingV1Controller(private val onboardingService: OnboardingService) {
         @Valid @RequestBody request: SubmitOnboardingProfileRequest,
     ): ResponseEntity<AppResponse<OnboardingCompletionResult>> {
         val command = request.toCommand(principal.userId)
-        val result = onboardingService.submitOnboardingProfile(command = command)
+        val result = submitOnboardingProfileService.submitOnboardingProfile(command = command)
         return ResponseEntity.ok(AppResponse.success(result))
     }
 }

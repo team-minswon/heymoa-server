@@ -15,7 +15,13 @@ import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.ContextConfiguration
 import org.springframework.test.context.TestConstructor
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    properties = [
+        "analysis.rate-limit.per-second-limit=100000",
+        "analysis.rate-limit.ten-minute-limit=100000"
+    ]
+)
 @ActiveProfiles("test")
 @ContextConfiguration(initializers = [PostgresContainerInitializer::class])
 @ExtendWith(PostgresDataCleanupExtension::class)

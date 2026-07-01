@@ -13,12 +13,12 @@ import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
 
-class OnboardingServiceTest :
+class SubmitOnboardingProfileServiceTest :
     DescribeSpec({
         describe("온보딩 프로필 제출") {
             it("답변의 앞뒤 공백을 제거해서 저장한다") {
                 val repository = mockk<OnboardingProfileRepository>()
-                val service = OnboardingService(repository)
+                val service = SubmitOnboardingProfileService(repository)
                 val savedProfile = slot<OnboardingProfile>()
                 every { repository.existsByUserId(1L) } returns false
                 every { repository.save(capture(savedProfile)) } answers { savedProfile.captured }
@@ -42,7 +42,7 @@ class OnboardingServiceTest :
 
             it("이미 프로필이 있으면 저장하지 않고 중복 완료 예외를 던진다") {
                 val repository = mockk<OnboardingProfileRepository>()
-                val service = OnboardingService(repository)
+                val service = SubmitOnboardingProfileService(repository)
                 every { repository.existsByUserId(1L) } returns true
 
                 shouldThrow<OnboardingAlreadyCompletedException> {

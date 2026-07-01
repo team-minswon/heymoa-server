@@ -10,7 +10,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 
 @Service
-class OnboardingService(private val onboardingProfileRepository: OnboardingProfileRepository) {
+class SubmitOnboardingProfileService(private val onboardingProfileRepository: OnboardingProfileRepository) {
 
     @Transactional
     fun submitOnboardingProfile(command: SubmitOnboardingProfileCommand): OnboardingCompletionResult {
@@ -44,6 +44,6 @@ class OnboardingService(private val onboardingProfileRepository: OnboardingProfi
     }
 
     companion object {
-        private val log = LoggerFactory.getLogger(OnboardingService::class.java)
+        private val log = LoggerFactory.getLogger(SubmitOnboardingProfileService::class.java)
     }
 }
