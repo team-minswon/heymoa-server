@@ -4,7 +4,8 @@ import com.realillust.analysis.application.AnalysisRepository
 import com.realillust.analysis.application.UsagePeriodRepository
 import com.realillust.analysis.domain.UsagePeriod
 import com.realillust.apikey.application.ApiKeyRepository
-import com.realillust.apikey.application.ApiKeyService
+import com.realillust.apikey.application.CreateApiKeyService
+import com.realillust.apikey.application.RevokeApiKeyService
 import com.realillust.organization.application.OrganizationEntitlementRepository
 import com.realillust.organization.application.OrganizationMemberRepository
 import com.realillust.organization.application.OrganizationRepository
@@ -34,7 +35,8 @@ class AnalysisE2eTest(
     private val organizationMemberRepository: OrganizationMemberRepository,
     private val organizationEntitlementRepository: OrganizationEntitlementRepository,
     private val apiKeyRepository: ApiKeyRepository,
-    private val apiKeyService: ApiKeyService,
+    private val createApiKeyService: CreateApiKeyService,
+    private val revokeApiKeyService: RevokeApiKeyService,
     private val analysisRepository: AnalysisRepository,
     private val usagePeriodRepository: UsagePeriodRepository,
     private val clock: Clock,
@@ -44,7 +46,7 @@ class AnalysisE2eTest(
     fun `활성 API 키로 분석 접수 기록을 생성한다`() {
         val owner = createUser("analysis-e2e@example.com")
         val organization = createOrganization(owner, "org_analysise2e")
-        val createdKey = apiKeyService.createApiKey(owner.id, organization.publicId, "Analysis key")
+        val createdKey = createApiKeyService(owner.id, organization.publicId, "Analysis key")
         val apiKey = requireNotNull(apiKeyRepository.findByKeyId(createdKey.id))
 
         val analysisId = RestAssured.given()
@@ -93,8 +95,8 @@ class AnalysisE2eTest(
     fun `폐기된 API 키는 분석 접수 기록을 생성할 수 없다`() {
         val owner = createUser("analysis-revoked-e2e@example.com")
         val organization = createOrganization(owner, "org_analysisrevokede2e")
-        val createdKey = apiKeyService.createApiKey(owner.id, organization.publicId, "Revoked analysis key")
-        apiKeyService.revokeApiKey(owner.id, organization.publicId, createdKey.id)
+        val createdKey = createApiKeyService(owner.id, organization.publicId, "Revoked analysis key")
+        revokeApiKeyService(owner.id, organization.publicId, createdKey.id)
 
         RestAssured.given()
             .header(HttpHeaders.AUTHORIZATION, "Bearer ${createdKey.secretKey}")
@@ -110,7 +112,7 @@ class AnalysisE2eTest(
     fun `JSON 객체가 아니면 분석 접수 기록을 생성할 수 없다`() {
         val owner = createUser("analysis-invalid-e2e@example.com")
         val organization = createOrganization(owner, "org_analysisinvalide2e")
-        val createdKey = apiKeyService.createApiKey(owner.id, organization.publicId, "Analysis key")
+        val createdKey = createApiKeyService(owner.id, organization.publicId, "Analysis key")
 
         RestAssured.given()
             .header(HttpHeaders.AUTHORIZATION, "Bearer ${createdKey.secretKey}")
@@ -125,7 +127,7 @@ class AnalysisE2eTest(
     fun `월간 사용량 한도를 초과하면 분석 접수 기록을 생성할 수 없다`() {
         val owner = createUser("analysis-quota-e2e@example.com")
         val organization = createOrganization(owner, "org_analysisquotae2e")
-        val createdKey = apiKeyService.createApiKey(owner.id, organization.publicId, "Analysis key")
+        val createdKey = createApiKeyService(owner.id, organization.publicId, "Analysis key")
         usagePeriodRepository.save(
             UsagePeriod(
                 organizationId = organization.id,

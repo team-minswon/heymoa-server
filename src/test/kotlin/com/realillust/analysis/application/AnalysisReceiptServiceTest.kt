@@ -3,7 +3,7 @@ package com.realillust.analysis.application
 import com.realillust.analysis.application.dto.CreateAnalysisReceiptCommand
 import com.realillust.analysis.domain.AnalysisStatus
 import com.realillust.apikey.application.ApiKeyRepository
-import com.realillust.apikey.application.ApiKeyService
+import com.realillust.apikey.application.CreateApiKeyService
 import com.realillust.organization.application.OrganizationEntitlementRepository
 import com.realillust.organization.application.OrganizationMemberRepository
 import com.realillust.organization.application.OrganizationRepository
@@ -26,7 +26,7 @@ class AnalysisReceiptServiceTest(
     private val organizationMemberRepository: OrganizationMemberRepository,
     private val organizationEntitlementRepository: OrganizationEntitlementRepository,
     private val apiKeyRepository: ApiKeyRepository,
-    private val apiKeyService: ApiKeyService,
+    private val createApiKeyService: CreateApiKeyService,
     private val analysisRepository: AnalysisRepository,
     private val analysisReceiptService: AnalysisReceiptService,
     private val objectMapper: ObjectMapper,
@@ -36,7 +36,7 @@ class AnalysisReceiptServiceTest(
     fun `API 키 context와 JSON payload로 분석 접수 기록을 생성한다`() {
         val owner = createUser("analysis-service@example.com")
         val organization = createOrganization(owner, "org_analysisservice")
-        val createdKey = apiKeyService.createApiKey(owner.id, organization.publicId, "Analysis key")
+        val createdKey = createApiKeyService(owner.id, organization.publicId, "Analysis key")
         val apiKey = requireNotNull(apiKeyRepository.findByKeyId(createdKey.id))
         val payload = objectMapper.readTree("""{"input":{"kind":"untyped"}}""")
 

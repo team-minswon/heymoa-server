@@ -1,6 +1,9 @@
 package com.realillust.apikey.presentation.api
 
-import com.realillust.apikey.application.ApiKeyService
+import com.realillust.apikey.application.CreateApiKeyService
+import com.realillust.apikey.application.GetApiKeysService
+import com.realillust.apikey.application.RevokeApiKeyService
+import com.realillust.apikey.application.UpdateApiKeyNameService
 import com.realillust.apikey.application.dto.ApiKeyCreateResult
 import com.realillust.apikey.application.dto.ApiKeyListItem
 import com.realillust.apikey.presentation.api.dto.ApiKeyListResponse
@@ -24,7 +27,12 @@ import org.springframework.web.bind.annotation.RestController
 
 @RestController
 @RequestMapping("/v1/organizations/{organizationPublicId}/api-keys")
-class ApiKeyV1Controller(private val apiKeyService: ApiKeyService) {
+class ApiKeyV1Controller(
+    private val getApiKeysService: GetApiKeysService,
+    private val createApiKeyService: CreateApiKeyService,
+    private val updateApiKeyNameService: UpdateApiKeyNameService,
+    private val revokeApiKeyService: RevokeApiKeyService,
+) {
 
     @GetMapping
     fun getApiKeys(
@@ -32,7 +40,7 @@ class ApiKeyV1Controller(private val apiKeyService: ApiKeyService) {
         @PathVariable organizationPublicId: String,
         @ModelAttribute params: GetApiKeysParams,
     ): ResponseEntity<AppResponse<ApiKeyListResponse>> {
-        val result = apiKeyService.getApiKeys(
+        val result = getApiKeysService(
             userId = principal.userId,
             organizationPublicId = organizationPublicId,
             status = params.toStatusFilter(),
@@ -49,7 +57,7 @@ class ApiKeyV1Controller(private val apiKeyService: ApiKeyService) {
         @PathVariable organizationPublicId: String,
         @Valid @RequestBody request: CreateApiKeyRequest,
     ): ResponseEntity<AppResponse<ApiKeyCreateResult>> {
-        val result = apiKeyService.createApiKey(
+        val result = createApiKeyService(
             userId = principal.userId,
             organizationPublicId = organizationPublicId,
             name = request.name,
@@ -66,7 +74,7 @@ class ApiKeyV1Controller(private val apiKeyService: ApiKeyService) {
         @PathVariable keyId: String,
         @Valid @RequestBody request: UpdateApiKeyRequest,
     ): ResponseEntity<AppResponse<ApiKeyListItem>> {
-        val result = apiKeyService.updateApiKeyName(
+        val result = updateApiKeyNameService(
             userId = principal.userId,
             organizationPublicId = organizationPublicId,
             keyId = keyId,
@@ -81,7 +89,7 @@ class ApiKeyV1Controller(private val apiKeyService: ApiKeyService) {
         @PathVariable organizationPublicId: String,
         @PathVariable keyId: String,
     ): ResponseEntity<AppResponse<ApiKeyListItem>> {
-        val result = apiKeyService.revokeApiKey(
+        val result = revokeApiKeyService(
             userId = principal.userId,
             organizationPublicId = organizationPublicId,
             keyId = keyId,

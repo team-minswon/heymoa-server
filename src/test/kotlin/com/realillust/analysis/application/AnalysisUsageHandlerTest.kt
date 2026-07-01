@@ -8,7 +8,7 @@ import com.realillust.analysis.domain.AnalysisUsageReservation
 import com.realillust.analysis.domain.AnalysisUsageReservationStatus
 import com.realillust.analysis.domain.UsagePeriod
 import com.realillust.apikey.application.ApiKeyRepository
-import com.realillust.apikey.application.ApiKeyService
+import com.realillust.apikey.application.CreateApiKeyService
 import com.realillust.organization.application.OrganizationEntitlementRepository
 import com.realillust.organization.application.OrganizationMemberRepository
 import com.realillust.organization.application.OrganizationRepository
@@ -39,7 +39,7 @@ class AnalysisUsageHandlerTest(
     private val organizationMemberRepository: OrganizationMemberRepository,
     private val organizationEntitlementRepository: OrganizationEntitlementRepository,
     private val apiKeyRepository: ApiKeyRepository,
-    private val apiKeyService: ApiKeyService,
+    private val createApiKeyService: CreateApiKeyService,
     private val analysisRepository: AnalysisRepository,
     private val usagePeriodRepository: UsagePeriodRepository,
     private val reservationRepository: AnalysisUsageReservationRepository,
@@ -264,7 +264,7 @@ class AnalysisUsageHandlerTest(
         organizationEntitlementRepository.save(
             OrganizationEntitlement(organizationId = organization.id, planCode = PlanCode.FREE),
         )
-        val createdKey = apiKeyService.createApiKey(user.id, organization.publicId, "Usage key")
+        val createdKey = createApiKeyService(user.id, organization.publicId, "Usage key")
         val apiKey = requireNotNull(apiKeyRepository.findByKeyId(createdKey.id))
         return Fixture(organization = organization, apiKeyId = apiKey.id)
     }

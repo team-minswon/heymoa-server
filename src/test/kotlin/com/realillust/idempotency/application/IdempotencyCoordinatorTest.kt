@@ -1,7 +1,7 @@
 package com.realillust.idempotency.application
 
 import com.realillust.apikey.application.ApiKeyRepository
-import com.realillust.apikey.application.ApiKeyService
+import com.realillust.apikey.application.CreateApiKeyService
 import com.realillust.idempotency.domain.IdempotencyKey
 import com.realillust.idempotency.domain.IdempotencyKeyStatus
 import com.realillust.organization.application.OrganizationEntitlementRepository
@@ -25,7 +25,7 @@ class IdempotencyCoordinatorTest(
     private val organizationMemberRepository: OrganizationMemberRepository,
     private val organizationEntitlementRepository: OrganizationEntitlementRepository,
     private val apiKeyRepository: ApiKeyRepository,
-    private val apiKeyService: ApiKeyService,
+    private val createApiKeyService: CreateApiKeyService,
     private val idempotencyKeyRepository: IdempotencyKeyRepository,
     private val idempotencyCoordinator: IdempotencyCoordinator,
 ) : AbstractIntegrationTest() {
@@ -124,7 +124,7 @@ class IdempotencyCoordinatorTest(
         organizationEntitlementRepository.save(
             OrganizationEntitlement(organizationId = organization.id, planCode = PlanCode.FREE),
         )
-        val createdKey = apiKeyService.createApiKey(owner.id, organization.publicId, "idempotency")
+        val createdKey = createApiKeyService(owner.id, organization.publicId, "idempotency")
         val apiKey = requireNotNull(apiKeyRepository.findByKeyId(createdKey.id))
         return Fixture(organization = organization, apiKeyId = apiKey.id)
     }

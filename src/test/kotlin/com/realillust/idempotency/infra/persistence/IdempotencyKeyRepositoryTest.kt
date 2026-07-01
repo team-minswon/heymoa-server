@@ -1,7 +1,7 @@
 package com.realillust.idempotency.infra.persistence
 
 import com.realillust.apikey.application.ApiKeyRepository
-import com.realillust.apikey.application.ApiKeyService
+import com.realillust.apikey.application.CreateApiKeyService
 import com.realillust.idempotency.application.IdempotencyKeyRepository
 import com.realillust.idempotency.domain.IdempotencyKey
 import com.realillust.idempotency.domain.IdempotencyKeyStatus
@@ -26,7 +26,7 @@ class IdempotencyKeyRepositoryTest(
     private val organizationMemberRepository: OrganizationMemberRepository,
     private val organizationEntitlementRepository: OrganizationEntitlementRepository,
     private val apiKeyRepository: ApiKeyRepository,
-    private val apiKeyService: ApiKeyService,
+    private val createApiKeyService: CreateApiKeyService,
     private val idempotencyKeyRepository: IdempotencyKeyRepository,
 ) : AbstractIntegrationTest() {
 
@@ -34,7 +34,7 @@ class IdempotencyKeyRepositoryTest(
     fun `멱등성 키를 저장하고 범위 키로 조회할 수 있다`() {
         val owner = createUser("idempotency-repo@example.com")
         val organization = createOrganization(owner, "org_common_idempotency")
-        val apiKey = apiKeyService.createApiKey(owner.id, organization.publicId, "Idempotency key")
+        val apiKey = createApiKeyService(owner.id, organization.publicId, "Idempotency key")
         val apiKeyEntity = requireNotNull(apiKeyRepository.findByKeyId(apiKey.id))
         val now = OffsetDateTime.now()
 

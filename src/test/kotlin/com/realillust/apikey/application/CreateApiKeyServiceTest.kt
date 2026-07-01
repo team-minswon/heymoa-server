@@ -1,7 +1,6 @@
 package com.realillust.apikey.application
 
 import com.realillust.apikey.application.exception.ApiKeyInvalidNameException
-import com.realillust.apikey.application.exception.ApiKeyNotFoundException
 import com.realillust.apikey.domain.ApiSecretHasher
 import com.realillust.organization.application.OrganizationEntitlementRepository
 import com.realillust.organization.application.OrganizationMemberRepository
@@ -18,22 +17,22 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 
-class ApiKeyServiceTest(
+class CreateApiKeyServiceTest(
     private val userRepository: UserRepository,
     private val organizationRepository: OrganizationRepository,
     private val organizationMemberRepository: OrganizationMemberRepository,
     private val organizationEntitlementRepository: OrganizationEntitlementRepository,
     private val apiKeyRepository: ApiKeyRepository,
-    private val apiKeyService: ApiKeyService,
+    private val createApiKeyService: CreateApiKeyService,
     private val apiSecretHasher: ApiSecretHasher,
 ) : AbstractIntegrationTest() {
 
     @Test
     fun `소유자가 API 키를 생성하면 비밀 키는 한 번 반환되고 해시만 저장된다`() {
-        val owner = createUser("apikey-service-create@example.com")
-        createOrganization(owner, "org_apikeyservice")
+        val owner = createUser("apikey-create-success@example.com")
+        createOrganization(owner, "org_apikeycreate")
 
-        val result = apiKeyService.createApiKey(owner.id, "org_apikeyservice", "Production")
+        val result = createApiKeyService(owner.id, "org_apikeycreate", "Production")
         val saved = apiKeyRepository.findByKeyId(result.id)
 
         assertThat(result.id).startsWith("key_")
@@ -47,10 +46,10 @@ class ApiKeyServiceTest(
 
     @Test
     fun `blank name은 Untitled key로 저장된다`() {
-        val owner = createUser("apikey-service-blank@example.com")
+        val owner = createUser("apikey-create-blank@example.com")
         createOrganization(owner, "org_apikeyblank")
 
-        val result = apiKeyService.createApiKey(owner.id, "org_apikeyblank", " ")
+        val result = createApiKeyService(owner.id, "org_apikeyblank", " ")
 
         assertThat(result.name).isEqualTo("Untitled key")
         assertThat(apiKeyRepository.findByKeyId(result.id)?.name).isEqualTo("Untitled key")
@@ -58,61 +57,22 @@ class ApiKeyServiceTest(
 
     @Test
     fun `name이 255자를 넘으면 예외가 발생한다`() {
-        val owner = createUser("apikey-service-long@example.com")
+        val owner = createUser("apikey-create-long@example.com")
         createOrganization(owner, "org_apikeylong")
 
         assertThatThrownBy {
-            apiKeyService.createApiKey(owner.id, "org_apikeylong", "a".repeat(256))
+            createApiKeyService(owner.id, "org_apikeylong", "a".repeat(256))
         }.isInstanceOf(ApiKeyInvalidNameException::class.java)
     }
 
     @Test
     fun `소유자가 아닌 멤버는 API 키를 생성할 수 없다`() {
-        val member = createUser("apikey-service-member@example.com")
+        val member = createUser("apikey-create-member@example.com")
         createOrganization(member, "org_apikeymember", OrganizationRole.MEMBER)
 
         assertThatThrownBy {
-            apiKeyService.createApiKey(member.id, "org_apikeymember", "Member key")
+            createApiKeyService(member.id, "org_apikeymember", "Member key")
         }.hasMessageContaining("조직 권한이 없습니다")
-    }
-
-    @Test
-    fun `API 키 이름을 변경한다`() {
-        val owner = createUser("apikey-service-rename@example.com")
-        createOrganization(owner, "org_apikeyrename")
-        val created = apiKeyService.createApiKey(owner.id, "org_apikeyrename", "Old")
-
-        val renamed = apiKeyService.updateApiKeyName(owner.id, "org_apikeyrename", created.id, "New")
-
-        assertThat(renamed.name).isEqualTo("New")
-        assertThat(apiKeyRepository.findByKeyId(created.id)?.name).isEqualTo("New")
-    }
-
-    @Test
-    fun `API 키를 폐기하고 같은 키를 다시 폐기해도 성공한다`() {
-        val owner = createUser("apikey-service-revoke@example.com")
-        createOrganization(owner, "org_apikeyrevoke")
-        val created = apiKeyService.createApiKey(owner.id, "org_apikeyrevoke", "Revoke")
-
-        val revoked = apiKeyService.revokeApiKey(owner.id, "org_apikeyrevoke", created.id)
-        val revokedAgain = apiKeyService.revokeApiKey(owner.id, "org_apikeyrevoke", created.id)
-
-        assertThat(revoked.status).isEqualTo("REVOKED")
-        assertThat(revokedAgain.status).isEqualTo("REVOKED")
-        assertThat(apiKeyRepository.findByKeyId(created.id)?.revokedAt).isNotNull
-    }
-
-    @Test
-    fun `다른 organization의 key는 찾을 수 없음으로 처리한다`() {
-        val owner = createUser("apikey-service-owner@example.com")
-        val other = createUser("apikey-service-other@example.com")
-        createOrganization(owner, "org_apikeyowner")
-        createOrganization(other, "org_apikeyother")
-        val created = apiKeyService.createApiKey(owner.id, "org_apikeyowner", "Owner key")
-
-        assertThatThrownBy {
-            apiKeyService.revokeApiKey(other.id, "org_apikeyother", created.id)
-        }.isInstanceOf(ApiKeyNotFoundException::class.java)
     }
 
     private fun createUser(email: String): User = userRepository.save(

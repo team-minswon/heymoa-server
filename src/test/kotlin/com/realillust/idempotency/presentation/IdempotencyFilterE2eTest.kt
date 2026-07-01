@@ -2,7 +2,7 @@ package com.realillust.idempotency.presentation
 
 import com.realillust.analysis.application.AnalysisRepository
 import com.realillust.apikey.application.ApiKeyRepository
-import com.realillust.apikey.application.ApiKeyService
+import com.realillust.apikey.application.CreateApiKeyService
 import com.realillust.idempotency.application.IdempotencyFingerprint
 import com.realillust.idempotency.application.IdempotencyKeyRepository
 import com.realillust.idempotency.domain.IdempotencyKey
@@ -35,7 +35,7 @@ class IdempotencyFilterE2eTest(
     private val organizationMemberRepository: OrganizationMemberRepository,
     private val organizationEntitlementRepository: OrganizationEntitlementRepository,
     private val apiKeyRepository: ApiKeyRepository,
-    private val apiKeyService: ApiKeyService,
+    private val createApiKeyService: CreateApiKeyService,
     private val idempotencyKeyRepository: IdempotencyKeyRepository,
     private val analysisRepository: AnalysisRepository,
 ) : AbstractE2eTest() {
@@ -48,7 +48,7 @@ class IdempotencyFilterE2eTest(
     fun setUpFixture() {
         val owner = createUser("common-idempotency@example.com")
         organization = createOrganization(owner, "org_common_idempotency_e2e")
-        val createdKey = apiKeyService.createApiKey(owner.id, organization.publicId, "test-key")
+        val createdKey = createApiKeyService(owner.id, organization.publicId, "test-key")
         val apiKey = requireNotNull(apiKeyRepository.findByKeyId(createdKey.id))
         secretKey = createdKey.secretKey
         apiKeyId = apiKey.id

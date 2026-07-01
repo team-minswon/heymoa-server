@@ -12,9 +12,11 @@ class GetAnalysisDetailService(private val analysisRepository: AnalysisRepositor
     fun getAnalysis(organizationId: Long, analysisId: UUID): AnalysisResult {
         val analysis = analysisRepository.findByPublicId(analysisId)
             ?: throw AnalysisNotFoundException()
+
         if (analysis.organizationId != organizationId) {
             throw AnalysisNotFoundException()
         }
+
         return AnalysisResult(
             analysisId = analysis.publicId.toString(),
             status = analysis.status.name,

@@ -22,7 +22,8 @@ class ApiKeyAuthenticatorTest(
     private val organizationMemberRepository: OrganizationMemberRepository,
     private val organizationEntitlementRepository: OrganizationEntitlementRepository,
     private val apiKeyRepository: ApiKeyRepository,
-    private val apiKeyService: ApiKeyService,
+    private val createApiKeyService: CreateApiKeyService,
+    private val revokeApiKeyService: RevokeApiKeyService,
     private val apiKeyAuthenticator: ApiKeyAuthenticator,
 ) : AbstractIntegrationTest() {
 
@@ -30,7 +31,7 @@ class ApiKeyAuthenticatorTest(
     fun `활성 비밀 키로 인증하면 조직과 키 정보를 반환하고 마지막 사용 시각을 갱신한다`() {
         val owner = createUser("apikey-auth@example.com")
         val organization = createOrganization(owner, "org_apikeyauth")
-        val created = apiKeyService.createApiKey(owner.id, "org_apikeyauth", "Auth key")
+        val created = createApiKeyService(owner.id, "org_apikeyauth", "Auth key")
 
         val result = apiKeyAuthenticator.authenticate(created.secretKey)
 
@@ -51,8 +52,8 @@ class ApiKeyAuthenticatorTest(
     fun `폐기된 키는 인증에 실패한다`() {
         val owner = createUser("apikey-auth-revoked@example.com")
         createOrganization(owner, "org_apikeyauthrevoked")
-        val created = apiKeyService.createApiKey(owner.id, "org_apikeyauthrevoked", "Revoked auth key")
-        apiKeyService.revokeApiKey(owner.id, "org_apikeyauthrevoked", created.id)
+        val created = createApiKeyService(owner.id, "org_apikeyauthrevoked", "Revoked auth key")
+        revokeApiKeyService(owner.id, "org_apikeyauthrevoked", created.id)
 
         assertThatThrownBy {
             apiKeyAuthenticator.authenticate(created.secretKey)

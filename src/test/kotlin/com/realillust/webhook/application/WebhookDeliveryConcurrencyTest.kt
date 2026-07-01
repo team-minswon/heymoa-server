@@ -6,7 +6,7 @@ import com.realillust.analysis.domain.Analysis
 import com.realillust.analysis.domain.AnalysisSource
 import com.realillust.analysis.domain.AnalysisStatus
 import com.realillust.apikey.application.ApiKeyRepository
-import com.realillust.apikey.application.ApiKeyService
+import com.realillust.apikey.application.CreateApiKeyService
 import com.realillust.organization.application.OrganizationEntitlementRepository
 import com.realillust.organization.application.OrganizationMemberRepository
 import com.realillust.organization.application.OrganizationRepository
@@ -40,7 +40,7 @@ class WebhookDeliveryConcurrencyTest(
     private val organizationMemberRepository: OrganizationMemberRepository,
     private val organizationEntitlementRepository: OrganizationEntitlementRepository,
     private val apiKeyRepository: ApiKeyRepository,
-    private val apiKeyService: ApiKeyService,
+    private val createApiKeyService: CreateApiKeyService,
     private val analysisRepository: AnalysisRepository,
     private val endpointRepository: WebhookEndpointRepository,
     private val deliveryJpaRepository: WebhookDeliveryJpaRepository,
@@ -68,7 +68,7 @@ class WebhookDeliveryConcurrencyTest(
         organizationEntitlementRepository.save(
             OrganizationEntitlement(organizationId = organization.id, planCode = PlanCode.FREE),
         )
-        val createdKey = apiKeyService.createApiKey(user.id, organization.publicId, "Webhook key")
+        val createdKey = createApiKeyService(user.id, organization.publicId, "Webhook key")
         val apiKey = requireNotNull(apiKeyRepository.findByKeyId(createdKey.id))
 
         val analysis = analysisRepository.save(

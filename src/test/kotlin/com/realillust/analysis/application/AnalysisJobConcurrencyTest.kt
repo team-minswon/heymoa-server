@@ -11,7 +11,7 @@ import com.realillust.analysis.domain.AnalysisUsageReservation
 import com.realillust.analysis.domain.AnalysisUsageReservationStatus
 import com.realillust.analysis.domain.UsagePeriod
 import com.realillust.apikey.application.ApiKeyRepository
-import com.realillust.apikey.application.ApiKeyService
+import com.realillust.apikey.application.CreateApiKeyService
 import com.realillust.organization.application.OrganizationEntitlementRepository
 import com.realillust.organization.application.OrganizationMemberRepository
 import com.realillust.organization.application.OrganizationRepository
@@ -41,7 +41,7 @@ class AnalysisJobConcurrencyTest(
     private val organizationMemberRepository: OrganizationMemberRepository,
     private val organizationEntitlementRepository: OrganizationEntitlementRepository,
     private val apiKeyRepository: ApiKeyRepository,
-    private val apiKeyService: ApiKeyService,
+    private val createApiKeyService: CreateApiKeyService,
     private val analysisRepository: AnalysisRepository,
     private val analysisJobRepository: AnalysisJobRepository,
     private val usagePeriodRepository: UsagePeriodRepository,
@@ -70,7 +70,7 @@ class AnalysisJobConcurrencyTest(
         organizationEntitlementRepository.save(
             OrganizationEntitlement(organizationId = organization.id, planCode = PlanCode.FREE),
         )
-        val createdKey = apiKeyService.createApiKey(user.id, organization.publicId, "Concurrency key")
+        val createdKey = createApiKeyService(user.id, organization.publicId, "Concurrency key")
         val apiKey = requireNotNull(apiKeyRepository.findByKeyId(createdKey.id))
 
         val usagePeriod = usagePeriodRepository.save(
