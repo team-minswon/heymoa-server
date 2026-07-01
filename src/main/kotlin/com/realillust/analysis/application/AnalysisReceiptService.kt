@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional
 class AnalysisReceiptService(
     private val analysisRepository: AnalysisRepository,
     private val analysisPublicIdGenerator: AnalysisPublicIdGenerator,
-    private val analysisAdmissionPipeline: AnalysisAdmissionPipeline,
+    private val quotaGate: QuotaGate,
     private val analysisUsageHandler: AnalysisUsageHandler,
     private val analysisJobHandler: AnalysisJobHandler,
 ) {
@@ -26,7 +26,7 @@ class AnalysisReceiptService(
             requestPayload = command.requestPayload,
         )
 
-        val usageReservationGrant = analysisAdmissionPipeline.admit(context)
+        val usageReservationGrant = quotaGate.reserve(context)
 
         val saved = analysisRepository.save(
             Analysis(
