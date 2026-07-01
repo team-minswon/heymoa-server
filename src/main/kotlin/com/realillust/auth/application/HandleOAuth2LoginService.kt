@@ -1,12 +1,6 @@
 package com.realillust.auth.application
 
 import com.realillust.auth.application.dto.LoginResult
-import com.realillust.auth.application.dto.LogoutCommand
-import com.realillust.auth.application.dto.RefreshCommand
-import com.realillust.auth.application.dto.RefreshResult
-import com.realillust.auth.application.exception.RefreshTokenExpiredException
-import com.realillust.auth.application.exception.RefreshTokenMissingException
-import com.realillust.auth.application.exception.RefreshTokenRevokedException
 import com.realillust.auth.domain.Account
 import com.realillust.auth.domain.Session
 import com.realillust.organization.application.OrganizationProvisioningHandler
@@ -20,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 
 @Service
-class AuthService(
+class HandleOAuth2LoginService(
     private val userRepository: UserRepository,
     private val accountRepository: AccountRepository,
     private val sessionRepository: SessionRepository,
@@ -29,9 +23,8 @@ class AuthService(
     private val authProperties: AuthProperties,
     private val organizationProvisioningHandler: OrganizationProvisioningHandler,
 ) {
-
     @Transactional
-    fun handleOAuth2Login(oauth2User: OAuth2User, ipAddress: String?, userAgent: String?): LoginResult {
+    operator fun invoke(oauth2User: OAuth2User, ipAddress: String?, userAgent: String?): LoginResult {
         val attributes = oauth2User.attributes
         val providerAccountId = attributes["sub"] as String
         val email = attributes["email"] as String?
@@ -110,56 +103,7 @@ class AuthService(
         )
     }
 
-    @Transactional
-    fun refreshSessionTokens(command: RefreshCommand): RefreshResult {
-        val rawRefreshToken = command.refreshToken
-            ?: throw RefreshTokenMissingException("리프레시 요청 쿠키에 리프레시 토큰이 없습니다.")
-        val now = Instant.now()
-        val session = sessionRepository.findByTokenForUpdate(refreshTokenGenerator.hash(rawRefreshToken))
-            ?: throw RefreshTokenMissingException("리프레시 토큰에 해당하는 세션을 찾을 수 없습니다.")
-
-        if (session.revokedAt != null) {
-            throw RefreshTokenRevokedException(
-                "폐기된 리프레시 토큰으로 재발급을 시도했습니다. userId=${session.userId} sessionId=${session.id} revokedAt=${session.revokedAt}",
-            )
-        }
-        if (session.expiresAt <= now) {
-            throw RefreshTokenExpiredException(
-                "만료된 리프레시 토큰으로 재발급을 시도했습니다. userId=${session.userId} sessionId=${session.id} expiresAt=${session.expiresAt}",
-            )
-        }
-
-        val nextRefreshToken = refreshTokenGenerator.generate()
-        session.rotate(
-            token = refreshTokenGenerator.hash(nextRefreshToken),
-            expiresAt = now.plus(authProperties.refreshToken.ttl),
-            ipAddress = command.ipAddress,
-            userAgent = command.userAgent,
-        )
-        sessionRepository.save(session)
-
-        val issuedAccessToken = tokenProvider.issueAccessToken(session.userId)
-        log.info("리프레시 토큰 회전 완료 userId={} sessionId={}", session.userId, session.id)
-        return RefreshResult(
-            accessToken = issuedAccessToken.token,
-            accessTokenExpiresInSeconds = issuedAccessToken.expiresInSeconds,
-            refreshToken = nextRefreshToken,
-            refreshTokenMaxAgeSeconds = authProperties.refreshToken.ttl.seconds,
-        )
-    }
-
-    @Transactional
-    fun logoutSession(command: LogoutCommand) {
-        val rawRefreshToken = command.refreshToken ?: return
-        val session = sessionRepository.findByTokenForUpdate(refreshTokenGenerator.hash(rawRefreshToken))
-            ?: return
-
-        session.revoke(Instant.now())
-        sessionRepository.save(session)
-        log.info("로그아웃 완료 userId={} sessionId={}", session.userId, session.id)
-    }
-
     companion object {
-        private val log = LoggerFactory.getLogger(AuthService::class.java)
+        private val log = LoggerFactory.getLogger(HandleOAuth2LoginService::class.java)
     }
 }

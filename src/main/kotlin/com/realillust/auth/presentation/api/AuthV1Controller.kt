@@ -1,6 +1,7 @@
 package com.realillust.auth.presentation.api
 
-import com.realillust.auth.application.AuthService
+import com.realillust.auth.application.LogoutSessionService
+import com.realillust.auth.application.RefreshSessionTokensService
 import com.realillust.auth.application.dto.LogoutCommand
 import com.realillust.auth.application.dto.RefreshCommand
 import com.realillust.auth.presentation.api.dto.AuthTokenResponse
@@ -18,7 +19,11 @@ import org.springframework.web.bind.annotation.RestController
 
 @RestController
 @RequestMapping("/v1/auth")
-class AuthV1Controller(private val authService: AuthService, private val authCookieWriter: AuthCookieWriter) {
+class AuthV1Controller(
+    private val refreshSessionTokensService: RefreshSessionTokensService,
+    private val logoutSessionService: LogoutSessionService,
+    private val authCookieWriter: AuthCookieWriter,
+) {
 
     @PostMapping("/refresh")
     fun refreshSessionTokens(
@@ -33,7 +38,7 @@ class AuthV1Controller(private val authService: AuthService, private val authCoo
             ipAddress = ipAddress,
             userAgent = userAgent,
         )
-        val result = authService.refreshSessionTokens(command = command)
+        val result = refreshSessionTokensService(command = command)
 
         httpResponse.addHeader(
             HttpHeaders.SET_COOKIE,
@@ -54,7 +59,7 @@ class AuthV1Controller(private val authService: AuthService, private val authCoo
         httpResponse: HttpServletResponse,
     ): ResponseEntity<AppResponse<Unit>> {
         val command = LogoutCommand(refreshToken)
-        authService.logoutSession(command = command)
+        logoutSessionService(command = command)
 
         httpResponse.addHeader(
             HttpHeaders.SET_COOKIE,

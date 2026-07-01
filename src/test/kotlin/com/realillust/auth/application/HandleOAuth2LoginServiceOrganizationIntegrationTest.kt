@@ -15,8 +15,8 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User
 import org.springframework.security.oauth2.core.user.OAuth2User
 
-class AuthServiceOrganizationIntegrationTest(
-    private val authService: AuthService,
+class HandleOAuth2LoginServiceOrganizationIntegrationTest(
+    private val handleOAuth2LoginService: HandleOAuth2LoginService,
     private val userRepository: UserRepository,
     private val accountRepository: AccountRepository,
     private val organizationRepository: OrganizationRepository,
@@ -26,7 +26,7 @@ class AuthServiceOrganizationIntegrationTest(
 
     @Test
     fun `신규 OAuth 가입 시 가입 트랜잭션에서 기본 조직을 생성한다`() {
-        val result = authService.handleOAuth2Login(
+        val result = handleOAuth2LoginService(
             oauth2User = googleUser(
                 sub = "google-new-org-user",
                 email = "new-org-user@example.com",
@@ -65,7 +65,7 @@ class AuthServiceOrganizationIntegrationTest(
             ),
         )
 
-        authService.handleOAuth2Login(
+        handleOAuth2LoginService(
             oauth2User = googleUser(
                 sub = "google-existing-org-user",
                 email = "existing-org-user@example.com",
