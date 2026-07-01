@@ -41,6 +41,29 @@ class CaffeineRateLimitGateTest :
                 requestPayload = objectMapper.readTree("{}"),
             )
 
+            it("다른 API Key를 사용하더라도 같은 조직 ID를 공유하면 Rate Limit에 공동으로 적용받는다") {
+                val freshClock = MutableClock(initialInstant)
+                val freshGate = CaffeineRateLimitGate(properties, freshClock)
+
+                val key1Context = AnalysisAdmissionContext(
+                    organizationId = 1L,
+                    apiKeyId = 999L,
+                    requestPayload = objectMapper.readTree("{}"),
+                )
+                val key2Context = AnalysisAdmissionContext(
+                    organizationId = 1L,
+                    apiKeyId = 888L,
+                    requestPayload = objectMapper.readTree("{}"),
+                )
+
+                freshGate.check(key1Context)
+                freshGate.check(key2Context)
+
+                shouldThrow<RateLimitExceededException> {
+                    freshGate.check(key1Context)
+                }
+            }
+
             it("제한 범위 내의 요청은 예외 없이 허용된다") {
                 val freshClock = MutableClock(initialInstant)
                 val freshGate = CaffeineRateLimitGate(properties, freshClock)

@@ -1,5 +1,6 @@
 package com.realillust.common.presentation.api.security
 
+import com.realillust.analysis.presentation.api.RateLimitingFilter
 import com.realillust.auth.application.AuthProperties
 import com.realillust.common.presentation.api.security.apikey.ApiKeyAuthenticationFilter
 import com.realillust.common.presentation.api.security.oauth2.HttpCookieOAuth2AuthorizationRequestRepository
@@ -37,6 +38,7 @@ class SecurityConfig(
     private val cookieAuthorizationRequestRepository: HttpCookieOAuth2AuthorizationRequestRepository,
     private val cookieBearerTokenResolver: CookieBearerTokenResolver,
     private val apiKeyAuthenticationFilter: ApiKeyAuthenticationFilter,
+    private val rateLimitingFilter: RateLimitingFilter,
     private val idempotencyFilter: IdempotencyFilter,
 ) {
 
@@ -78,7 +80,8 @@ class SecurityConfig(
             }
         }
         http.addFilterBefore(apiKeyAuthenticationFilter, UsernamePasswordAuthenticationFilter::class.java)
-        http.addFilterAfter(idempotencyFilter, ApiKeyAuthenticationFilter::class.java)
+        http.addFilterAfter(rateLimitingFilter, ApiKeyAuthenticationFilter::class.java)
+        http.addFilterAfter(idempotencyFilter, RateLimitingFilter::class.java)
         return http.build()
     }
 

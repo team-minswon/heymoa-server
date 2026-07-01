@@ -9,7 +9,7 @@ import java.time.Clock
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
 
-data class RateLimitBucketKey(val apiKeyId: Long, val window: String, val bucket: Long)
+data class RateLimitBucketKey(val organizationId: Long, val window: String, val bucket: Long)
 
 @Service
 class CaffeineRateLimitGate(properties: AnalysisRateLimitProperties, private val clock: Clock) : RateLimitGate {
@@ -23,12 +23,12 @@ class CaffeineRateLimitGate(properties: AnalysisRateLimitProperties, private val
 
     override fun check(context: AnalysisAdmissionContext) {
         val epochSecond = Instant.now(clock).epochSecond
-        checkWindow(context.apiKeyId, "1s", epochSecond, perSecondLimit)
-        checkWindow(context.apiKeyId, "10m", epochSecond / TEN_MINUTE_SECONDS, tenMinuteLimit)
+        checkWindow(context.organizationId, "1s", epochSecond, perSecondLimit)
+        checkWindow(context.organizationId, "10m", epochSecond / TEN_MINUTE_SECONDS, tenMinuteLimit)
     }
 
-    private fun checkWindow(apiKeyId: Long, window: String, bucket: Long, limit: Int) {
-        val key = RateLimitBucketKey(apiKeyId, window, bucket)
+    private fun checkWindow(organizationId: Long, window: String, bucket: Long, limit: Int) {
+        val key = RateLimitBucketKey(organizationId, window, bucket)
         val count = cache.get(key) { AtomicInteger(0) }.incrementAndGet()
         if (count > limit) {
             throw RateLimitExceededException()
