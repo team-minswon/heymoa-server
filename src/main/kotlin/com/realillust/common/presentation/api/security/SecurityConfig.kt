@@ -1,7 +1,7 @@
 package com.realillust.common.presentation.api.security
 
 import com.realillust.auth.application.AuthProperties
-import com.realillust.idempotency.presentation.IdempotencyFilter
+import com.realillust.idempotency.presentation.api.IdempotencyFilter
 import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration

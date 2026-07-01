@@ -1,4 +1,4 @@
-package com.realillust.idempotency.presentation
+package com.realillust.idempotency.presentation.api
 
 import com.realillust.common.presentation.api.response.AppErrorType
 import com.realillust.common.presentation.api.response.AppResponse

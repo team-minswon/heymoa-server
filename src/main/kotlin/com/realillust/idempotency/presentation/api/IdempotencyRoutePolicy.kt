@@ -1,4 +1,4 @@
-package com.realillust.idempotency.presentation
+package com.realillust.idempotency.presentation.api
 
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpMethod

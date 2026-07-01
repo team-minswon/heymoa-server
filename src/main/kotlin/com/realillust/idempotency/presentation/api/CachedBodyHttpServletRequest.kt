@@ -1,4 +1,4 @@
-package com.realillust.idempotency.presentation
+package com.realillust.idempotency.presentation.api
 
 import jakarta.servlet.ReadListener
 import jakarta.servlet.ServletInputStream

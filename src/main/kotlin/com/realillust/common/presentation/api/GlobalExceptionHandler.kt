@@ -15,7 +15,7 @@ import com.realillust.common.presentation.api.response.AppResponse
 import com.realillust.idempotency.application.exception.IdempotencyConflictException
 import com.realillust.idempotency.application.exception.IdempotencyInProgressException
 import com.realillust.idempotency.application.exception.IdempotencyInvalidKeyException
-import com.realillust.idempotency.presentation.IdempotencyRequestAttributes
+import com.realillust.idempotency.presentation.api.IdempotencyRequestAttributes
 import com.realillust.onboarding.application.exception.OnboardingAlreadyCompletedException
 import com.realillust.onboarding.application.exception.OnboardingRequiredException
 import com.realillust.organization.application.exception.OrganizationForbiddenException
