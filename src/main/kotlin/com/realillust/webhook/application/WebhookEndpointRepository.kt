@@ -1,7 +1,7 @@
 package com.realillust.webhook.application
 
 import com.realillust.webhook.domain.WebhookEndpoint
-import java.util.UUID
+import java.util.*
 
 interface WebhookEndpointRepository {
     fun save(endpoint: WebhookEndpoint): WebhookEndpoint

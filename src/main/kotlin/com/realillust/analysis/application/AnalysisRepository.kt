@@ -1,7 +1,7 @@
 package com.realillust.analysis.application
 
 import com.realillust.analysis.domain.Analysis
-import java.util.UUID
+import java.util.*
 
 interface AnalysisRepository {
     fun save(analysis: Analysis): Analysis

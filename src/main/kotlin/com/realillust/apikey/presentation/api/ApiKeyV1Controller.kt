@@ -1,13 +1,15 @@
 package com.realillust.apikey.presentation.api
 
-import com.realillust.apikey.application.ApiKeyService
-import com.realillust.apikey.application.ApiKeyStatusFilter
+import com.realillust.apikey.application.CreateApiKeyService
+import com.realillust.apikey.application.GetApiKeysService
+import com.realillust.apikey.application.RevokeApiKeyService
+import com.realillust.apikey.application.UpdateApiKeyNameService
+import com.realillust.apikey.application.dto.ApiKeyCreateResult
+import com.realillust.apikey.application.dto.ApiKeyListItem
 import com.realillust.apikey.presentation.api.dto.ApiKeyListResponse
-import com.realillust.apikey.presentation.api.dto.ApiKeyResponse
 import com.realillust.apikey.presentation.api.dto.CreateApiKeyRequest
-import com.realillust.apikey.presentation.api.dto.CreateApiKeyResponse
+import com.realillust.apikey.presentation.api.dto.GetApiKeysParams
 import com.realillust.apikey.presentation.api.dto.UpdateApiKeyRequest
-import com.realillust.apikey.presentation.api.dto.toResponse
 import com.realillust.common.presentation.api.response.AppResponse
 import com.realillust.common.presentation.api.security.UserPrincipal
 import jakarta.validation.Valid
@@ -15,69 +17,83 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.ModelAttribute
 import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
-import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
 @RequestMapping("/v1/organizations/{organizationPublicId}/api-keys")
-class ApiKeyV1Controller(private val apiKeyService: ApiKeyService) {
+class ApiKeyV1Controller(
+    private val getApiKeysService: GetApiKeysService,
+    private val createApiKeyService: CreateApiKeyService,
+    private val updateApiKeyNameService: UpdateApiKeyNameService,
+    private val revokeApiKeyService: RevokeApiKeyService,
+) {
 
     @GetMapping
-    fun list(
+    fun getApiKeys(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable organizationPublicId: String,
-        @RequestParam(defaultValue = "active") status: String,
-        @RequestParam(defaultValue = "50") limit: Int,
+        @ModelAttribute params: GetApiKeysParams,
     ): ResponseEntity<AppResponse<ApiKeyListResponse>> {
-        val statusFilter = when (status.lowercase()) {
-            "active" -> ApiKeyStatusFilter.ACTIVE
-            "revoked" -> ApiKeyStatusFilter.REVOKED
-            "all" -> ApiKeyStatusFilter.ALL
-            else -> ApiKeyStatusFilter.ACTIVE
-        }
-        val items = apiKeyService.list(
+        val result = getApiKeysService(
             userId = principal.userId,
             organizationPublicId = organizationPublicId,
-            status = statusFilter,
-            limit = limit,
-        ).map { it.toResponse() }
+            status = params.toStatusFilter(),
+            limit = params.limit,
+        )
+        val response = ApiKeyListResponse(result)
 
-        return ResponseEntity.ok(AppResponse.success(ApiKeyListResponse(items)))
+        return ResponseEntity.ok(AppResponse.success(response))
     }
 
     @PostMapping
-    fun create(
+    fun createApiKey(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable organizationPublicId: String,
         @Valid @RequestBody request: CreateApiKeyRequest,
-    ): ResponseEntity<AppResponse<CreateApiKeyResponse>> {
-        val result = apiKeyService.create(principal.userId, organizationPublicId, request.name)
-        return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(result.toResponse()))
+    ): ResponseEntity<AppResponse<ApiKeyCreateResult>> {
+        val result = createApiKeyService(
+            userId = principal.userId,
+            organizationPublicId = organizationPublicId,
+            name = request.name,
+        )
+        return ResponseEntity
+            .status(HttpStatus.CREATED)
+            .body(AppResponse.success(result))
     }
 
     @PatchMapping("/{keyId}")
-    fun update(
+    fun updateApiKeyName(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable organizationPublicId: String,
         @PathVariable keyId: String,
         @Valid @RequestBody request: UpdateApiKeyRequest,
-    ): ResponseEntity<AppResponse<ApiKeyResponse>> {
-        val result = apiKeyService.updateName(principal.userId, organizationPublicId, keyId, request.name)
-        return ResponseEntity.ok(AppResponse.success(result.toResponse()))
+    ): ResponseEntity<AppResponse<ApiKeyListItem>> {
+        val result = updateApiKeyNameService(
+            userId = principal.userId,
+            organizationPublicId = organizationPublicId,
+            keyId = keyId,
+            name = request.name,
+        )
+        return ResponseEntity.ok(AppResponse.success(result))
     }
 
     @PostMapping("/{keyId}/revoke")
-    fun revoke(
+    fun revokeApiKey(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable organizationPublicId: String,
         @PathVariable keyId: String,
-    ): ResponseEntity<AppResponse<ApiKeyResponse>> {
-        val result = apiKeyService.revoke(principal.userId, organizationPublicId, keyId)
-        return ResponseEntity.ok(AppResponse.success(result.toResponse()))
+    ): ResponseEntity<AppResponse<ApiKeyListItem>> {
+        val result = revokeApiKeyService(
+            userId = principal.userId,
+            organizationPublicId = organizationPublicId,
+            keyId = keyId,
+        )
+        return ResponseEntity.ok(AppResponse.success(result))
     }
 }

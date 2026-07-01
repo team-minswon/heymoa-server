@@ -5,7 +5,7 @@ import com.realillust.analysis.domain.Analysis
 import com.realillust.analysis.domain.AnalysisSource
 import com.realillust.analysis.domain.AnalysisStatus
 import com.realillust.apikey.application.ApiKeyRepository
-import com.realillust.apikey.application.ApiKeyService
+import com.realillust.apikey.application.CreateApiKeyService
 import com.realillust.organization.application.OrganizationEntitlementRepository
 import com.realillust.organization.application.OrganizationMemberRepository
 import com.realillust.organization.application.OrganizationRepository
@@ -28,7 +28,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import tools.jackson.databind.ObjectMapper
 import java.time.Instant
-import java.util.UUID
+import java.util.*
 
 class WebhookAttemptRepositoryTest(
     private val repository: WebhookAttemptRepository,
@@ -40,15 +40,15 @@ class WebhookAttemptRepositoryTest(
     private val organizationMemberRepository: OrganizationMemberRepository,
     private val organizationEntitlementRepository: OrganizationEntitlementRepository,
     private val apiKeyRepository: ApiKeyRepository,
-    private val apiKeyService: ApiKeyService,
+    private val createApiKeyService: CreateApiKeyService,
     private val objectMapper: ObjectMapper,
 ) : AbstractIntegrationTest() {
 
     @Test
-    fun `webhook attempt를 정상 저장하고 조회한다`() {
+    fun `웹훅 시도 기록을 정상 저장하고 조회한다`() {
         val owner = createUser("webhook-attempt@example.com")
         val organization = createOrganization(owner, "org_webhookattempt")
-        val createdKey = apiKeyService.create(owner.id, organization.publicId, "Analysis key")
+        val createdKey = createApiKeyService(owner.id, organization.publicId, "Analysis key")
         val apiKey = requireNotNull(apiKeyRepository.findByKeyId(createdKey.id))
 
         val endpoint = endpointRepository.save(

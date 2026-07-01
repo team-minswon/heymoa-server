@@ -5,7 +5,7 @@ import com.realillust.analysis.domain.Analysis
 import com.realillust.analysis.domain.AnalysisSource
 import com.realillust.analysis.domain.AnalysisStatus
 import com.realillust.apikey.application.ApiKeyRepository
-import com.realillust.apikey.application.ApiKeyService
+import com.realillust.apikey.application.CreateApiKeyService
 import com.realillust.organization.application.OrganizationEntitlementRepository
 import com.realillust.organization.application.OrganizationMemberRepository
 import com.realillust.organization.application.OrganizationRepository
@@ -20,7 +20,7 @@ import com.realillust.user.domain.User
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import tools.jackson.databind.ObjectMapper
-import java.util.UUID
+import java.util.*
 
 class AnalysisRepositoryTest(
     private val userRepository: UserRepository,
@@ -28,16 +28,16 @@ class AnalysisRepositoryTest(
     private val organizationMemberRepository: OrganizationMemberRepository,
     private val organizationEntitlementRepository: OrganizationEntitlementRepository,
     private val apiKeyRepository: ApiKeyRepository,
-    private val apiKeyService: ApiKeyService,
+    private val createApiKeyService: CreateApiKeyService,
     private val analysisRepository: AnalysisRepository,
     private val objectMapper: ObjectMapper,
 ) : AbstractIntegrationTest() {
 
     @Test
-    fun `analysis receipt를 저장하고 public id로 조회한다`() {
+    fun `분석 접수 기록을 저장하고 public id로 조회한다`() {
         val owner = createUser("analysis-repo@example.com")
         val organization = createOrganization(owner, "org_analysisrepo")
-        val createdKey = apiKeyService.create(owner.id, organization.publicId, "Analysis key")
+        val createdKey = createApiKeyService(owner.id, organization.publicId, "Analysis key")
         val apiKey = requireNotNull(apiKeyRepository.findByKeyId(createdKey.id))
         val payload = objectMapper.readTree("""{"probe":"value"}""")
 

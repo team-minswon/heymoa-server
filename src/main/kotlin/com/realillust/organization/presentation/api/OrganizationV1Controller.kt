@@ -2,8 +2,11 @@ package com.realillust.organization.presentation.api
 
 import com.realillust.common.presentation.api.response.AppResponse
 import com.realillust.common.presentation.api.security.UserPrincipal
-import com.realillust.organization.application.OrganizationService
-import com.realillust.organization.presentation.api.dto.OrganizationMemberResponse
+import com.realillust.organization.application.GetOrganizationDetailService
+import com.realillust.organization.application.GetOrganizationMembersService
+import com.realillust.organization.application.GetOrganizationsForUserService
+import com.realillust.organization.application.UpdateOrganizationNameService
+import com.realillust.organization.application.dto.OrganizationMemberResult
 import com.realillust.organization.presentation.api.dto.OrganizationResponse
 import com.realillust.organization.presentation.api.dto.UpdateOrganizationRequest
 import com.realillust.organization.presentation.api.dto.toResponse
@@ -19,41 +22,59 @@ import org.springframework.web.bind.annotation.RestController
 
 @RestController
 @RequestMapping("/v1/organizations")
-class OrganizationV1Controller(private val organizationService: OrganizationService) {
+class OrganizationV1Controller(
+    private val getOrganizationsForUserService: GetOrganizationsForUserService,
+    private val getOrganizationDetailService: GetOrganizationDetailService,
+    private val getOrganizationMembersService: GetOrganizationMembersService,
+    private val updateOrganizationNameService: UpdateOrganizationNameService,
+) {
 
     @GetMapping
-    fun list(
+    fun getOrganizations(
         @AuthenticationPrincipal principal: UserPrincipal,
     ): ResponseEntity<AppResponse<List<OrganizationResponse>>> {
-        val result = organizationService.getMyOrganizations(principal.userId).map { it.toResponse() }
-        return ResponseEntity.ok(AppResponse.success(result))
+        val result = getOrganizationsForUserService(userId = principal.userId)
+        val response = result.map { it.toResponse() }
+        return ResponseEntity.ok(AppResponse.success(response))
     }
 
     @GetMapping("/{publicId}")
-    fun detail(
+    fun getOrganization(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable publicId: String,
     ): ResponseEntity<AppResponse<OrganizationResponse>> {
-        val result = organizationService.getOrganizationDetail(principal.userId, publicId)
-        return ResponseEntity.ok(AppResponse.success(result.toResponse()))
+        val result = getOrganizationDetailService(
+            userId = principal.userId,
+            publicId = publicId,
+        )
+        val response = result.toResponse()
+        return ResponseEntity.ok(AppResponse.success(response))
     }
 
     @GetMapping("/{publicId}/members")
-    fun members(
+    fun getOrganizationMembers(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable publicId: String,
-    ): ResponseEntity<AppResponse<List<OrganizationMemberResponse>>> {
-        val result = organizationService.getOrganizationMembers(principal.userId, publicId).map { it.toResponse() }
+    ): ResponseEntity<AppResponse<List<OrganizationMemberResult>>> {
+        val result = getOrganizationMembersService(
+            userId = principal.userId,
+            publicId = publicId,
+        )
         return ResponseEntity.ok(AppResponse.success(result))
     }
 
     @PatchMapping("/{publicId}")
-    fun update(
+    fun updateOrganizationName(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable publicId: String,
         @Valid @RequestBody request: UpdateOrganizationRequest,
     ): ResponseEntity<AppResponse<OrganizationResponse>> {
-        val result = organizationService.updateOrganizationName(principal.userId, publicId, request.name)
-        return ResponseEntity.ok(AppResponse.success(result.toResponse()))
+        val result = updateOrganizationNameService(
+            userId = principal.userId,
+            organizationPublicId = publicId,
+            name = request.name,
+        )
+        val response = result.toResponse()
+        return ResponseEntity.ok(AppResponse.success(response))
     }
 }

@@ -1,6 +1,12 @@
 package com.realillust.common.presentation.api.security
 
+import com.realillust.analysis.presentation.api.RateLimitingFilter
 import com.realillust.auth.application.AuthProperties
+import com.realillust.common.presentation.api.security.apikey.ApiKeyAuthenticationFilter
+import com.realillust.common.presentation.api.security.oauth2.HttpCookieOAuth2AuthorizationRequestRepository
+import com.realillust.common.presentation.api.security.oauth2.OAuth2AuthenticationFailureHandler
+import com.realillust.common.presentation.api.security.oauth2.OAuth2AuthenticationSuccessHandler
+import com.realillust.idempotency.presentation.api.IdempotencyFilter
 import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -32,6 +38,8 @@ class SecurityConfig(
     private val cookieAuthorizationRequestRepository: HttpCookieOAuth2AuthorizationRequestRepository,
     private val cookieBearerTokenResolver: CookieBearerTokenResolver,
     private val apiKeyAuthenticationFilter: ApiKeyAuthenticationFilter,
+    private val rateLimitingFilter: RateLimitingFilter,
+    private val idempotencyFilter: IdempotencyFilter,
 ) {
 
     @Bean
@@ -72,6 +80,8 @@ class SecurityConfig(
             }
         }
         http.addFilterBefore(apiKeyAuthenticationFilter, UsernamePasswordAuthenticationFilter::class.java)
+        http.addFilterAfter(rateLimitingFilter, ApiKeyAuthenticationFilter::class.java)
+        http.addFilterAfter(idempotencyFilter, RateLimitingFilter::class.java)
         return http.build()
     }
 
@@ -115,7 +125,7 @@ class SecurityConfig(
 
     private fun jwtAuthenticationConverter(): Converter<Jwt, AbstractAuthenticationToken> = Converter { jwt ->
         val userId = jwt.subject?.toLongOrNull()
-            ?: throw IllegalArgumentException("Invalid subject in JWT")
+            ?: throw IllegalArgumentException("JWT subject가 올바르지 않습니다.")
         UsernamePasswordAuthenticationToken(UserPrincipal(userId), jwt, emptyList())
     }
 

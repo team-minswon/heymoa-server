@@ -1,6 +1,6 @@
 package com.realillust.webhook.application.dto
 
-import java.util.UUID
+import java.util.*
 
 data class UpdateWebhookEndpointCommand(
     val userId: Long,

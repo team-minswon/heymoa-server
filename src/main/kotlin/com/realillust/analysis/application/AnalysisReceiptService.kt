@@ -14,29 +14,19 @@ import org.springframework.transaction.annotation.Transactional
 class AnalysisReceiptService(
     private val analysisRepository: AnalysisRepository,
     private val analysisPublicIdGenerator: AnalysisPublicIdGenerator,
-    private val analysisAdmissionPipeline: AnalysisAdmissionPipeline,
-    private val analysisUsageService: AnalysisUsageService,
-    private val analysisJobService: AnalysisJobService,
-    private val idempotencyGate: IdempotencyGate,
+    private val quotaReserver: QuotaReserver,
+    private val analysisUsageHandler: AnalysisUsageHandler,
+    private val analysisJobHandler: AnalysisJobHandler,
 ) {
     @Transactional
-    fun create(command: CreateAnalysisReceiptCommand): AnalysisReceiptResult {
+    operator fun invoke(command: CreateAnalysisReceiptCommand): AnalysisReceiptResult {
         val context = AnalysisAdmissionContext(
             organizationId = command.organizationId,
             apiKeyId = command.apiKeyId,
             requestPayload = command.requestPayload,
-            idempotencyKey = command.idempotencyKey,
         )
 
-        if (context.idempotencyKey != null) {
-            val requestHash = IdempotencyHasher.hash(context.requestPayload)
-            when (val gateResult = idempotencyGate.checkOrClaim(context, requestHash)) {
-                is IdempotencyResult.Replay -> return gateResult.result
-                is IdempotencyResult.Proceed -> {}
-            }
-        }
-
-        val usageReservationGrant = analysisAdmissionPipeline.admit(context)
+        val usageReservationGrant = quotaReserver.reserve(context)
 
         val saved = analysisRepository.save(
             Analysis(
@@ -48,19 +38,12 @@ class AnalysisReceiptService(
                 requestPayload = command.requestPayload,
             ),
         )
-        analysisUsageService.createReservation(usageReservationGrant, saved.id)
-        analysisJobService.create(saved.id)
+        analysisUsageHandler.createReservation(usageReservationGrant, saved.id)
+        analysisJobHandler.create(saved.id)
 
-        val result = AnalysisReceiptResult(
+        return AnalysisReceiptResult(
             analysisId = saved.publicId.toString(),
             status = saved.status.name,
         )
-
-        if (context.idempotencyKey != null) {
-            val requestHash = IdempotencyHasher.hash(context.requestPayload)
-            idempotencyGate.complete(context, requestHash, saved.id, result)
-        }
-
-        return result
     }
 }

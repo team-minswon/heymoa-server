@@ -25,7 +25,7 @@ class ApiKeyRepositoryTest(
 ) : AbstractIntegrationTest() {
 
     @Test
-    fun `API key를 저장하고 key id와 active hash로 조회한다`() {
+    fun `API 키를 저장하고 key id와 활성 해시로 조회한다`() {
         val user = createUser("apikey-repository@example.com")
         val organization = createOrganization(user, "org_apikeyrepo")
         val apiKey = apiKeyRepository.save(
@@ -49,7 +49,7 @@ class ApiKeyRepositoryTest(
     }
 
     @Test
-    fun `revoked API key는 active hash 조회에서 제외된다`() {
+    fun `폐기된 API 키는 활성 해시 조회에서 제외된다`() {
         val user = createUser("apikey-revoked-repository@example.com")
         val organization = createOrganization(user, "org_apikeyrevoked")
         val apiKey = apiKeyRepository.save(

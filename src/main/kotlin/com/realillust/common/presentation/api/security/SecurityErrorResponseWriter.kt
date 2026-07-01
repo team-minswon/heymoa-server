@@ -14,6 +14,6 @@ class SecurityErrorResponseWriter(private val objectMapper: ObjectMapper) {
         response.status = errorType.status.value()
         response.contentType = MediaType.APPLICATION_JSON_VALUE
         response.characterEncoding = Charsets.UTF_8.name()
-        objectMapper.writeValue(response.writer, AppResponse.Companion.error(errorType))
+        objectMapper.writeValue(response.writer, AppResponse.error(errorType))
     }
 }

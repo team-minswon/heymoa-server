@@ -2,9 +2,7 @@ package com.realillust.webhook.infra.persistence
 
 import com.realillust.webhook.application.WebhookDeliveryRepository
 import com.realillust.webhook.domain.WebhookDelivery
-import com.realillust.webhook.domain.WebhookDeliveryStatus
 import org.springframework.stereotype.Repository
-import java.time.Instant
 
 @Repository
 class WebhookDeliveryRepositoryImpl(private val webhookDeliveryJpaRepository: WebhookDeliveryJpaRepository) :

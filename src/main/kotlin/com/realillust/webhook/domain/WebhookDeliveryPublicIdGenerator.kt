@@ -1,7 +1,7 @@
 package com.realillust.webhook.domain
 
 import org.springframework.stereotype.Component
-import java.util.UUID
+import java.util.*
 
 @Component
 class WebhookDeliveryPublicIdGenerator {

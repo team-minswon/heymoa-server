@@ -1,0 +1,34 @@
+# Realillust Server Custom Rules & Guidelines
+
+이 문서는 `realillust-server` 프로젝트 내에서 개발을 수행할 때 에이전트가 반드시 준수해야 하는 공통 아키텍처 규칙 및 테스트 가이드라인입니다. (이 규칙은 오직 서버 프로젝트 내에서만 적용되며, realillust-web 등 다른 서브 프로젝트에는 적용되지 않습니다.)
+
+---
+
+## 1. 아키텍처 규칙 (Architecture Rules)
+
+### ① 단일 기능 서비스 패턴 (Single-purpose Service Pattern)
+- 각 서비스 클래스는 오직 **하나의 유스케이스(책임)**만 담당합니다.
+- 스프링 빈 (`@Service`)으로 직접 선언하며, 접미사는 **`Service`**로 하고 동사형 접두어를 붙여 명명합니다.
+  - 예: `CreateAnalysisReceiptService`, `GetAnalysisReceiptService`
+- 불필요한 보일러플레이트 방지를 위해 `UseCase` 인터페이스는 별도로 두지 않고, 서비스 클래스 구현체를 직접 작성하여 주입받아 사용합니다 (YAGNI).
+
+### ② 의존성 격리 규칙 (Dependency Rules)
+- **`Service ➔ Service` 간의 직접 호출은 절대 금지**합니다. (순환 참조 방지 및 결합도 최소화)
+- 여러 유스케이스 서비스가 공유해야 하는 공통 로직이나 컨트롤러에 직접 노출되지 않는 부가적/재사용 로직은 반드시 **`Handler` (Application 계층 내 재사용/조율 컴포넌트)** 계층으로 위임합니다.
+- 이에 따라 **`Service ➔ Handler ➔ Repository/Infra`** 의 단방향 의존성 흐름을 엄격히 준수합니다.
+
+---
+
+## 2. 테스트 가이드라인 (Test Guidelines)
+
+### ① 테스트 기술 스택
+- **단위 테스트 (Unit Test)**: Kotest (`DescribeSpec`) 및 MockK 라이브러리를 사용합니다.
+- **통합/E2E 테스트 (Integration & E2E Test)**: JUnit 5를 활용하되, 리포지토리에 선언된 공통 추상 클래스인 `AbstractIntegrationTest` 또는 `AbstractE2eTest`를 확장하여 작성합니다.
+
+### ② 테스트 중요도 우선순위 (Focus Points)
+- 사소한 Getter/Setter 또는 보일러플레이트 코드에 대한 의미 없는 테스트는 전면 배제합니다 (YAGNI).
+- 아래의 **핵심 영역에 집중하여 테스트**를 추가하고 보강합니다:
+  - **동시성(Concurrency) 제어**: 비관적 락(Lock) 획득 및 데이터 누수 방지 테스트
+  - **분기 흐름**: 멱등성 및 레이트 리밋의 엣지 케이스 분기 흐름 테스트
+  - **핵심 흐름 (End-to-End)**: API 진입부터 백그라운드 Worker 접수까지의 핵심 워크플로우 테스트
+- 모든 테스트 메서드(또는 Kotest 스펙 명칭)는 **한글 명명 규칙**을 준수하여 작성합니다.
