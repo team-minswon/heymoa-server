@@ -22,38 +22,51 @@ import org.springframework.web.bind.annotation.RestController
 class OrganizationV1Controller(private val organizationService: OrganizationService) {
 
     @GetMapping
-    fun list(
+    fun getOrganizations(
         @AuthenticationPrincipal principal: UserPrincipal,
     ): ResponseEntity<AppResponse<List<OrganizationResponse>>> {
-        val result = organizationService.getMyOrganizations(principal.userId).map { it.toResponse() }
-        return ResponseEntity.ok(AppResponse.success(result))
+        val result = organizationService.getOrganizationsForUser(userId = principal.userId)
+        val response = result.map { it.toResponse() }
+        return ResponseEntity.ok(AppResponse.success(response))
     }
 
     @GetMapping("/{publicId}")
-    fun detail(
+    fun getOrganization(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable publicId: String,
     ): ResponseEntity<AppResponse<OrganizationResponse>> {
-        val result = organizationService.getOrganizationDetail(principal.userId, publicId)
-        return ResponseEntity.ok(AppResponse.success(result.toResponse()))
+        val result = organizationService.getOrganizationDetail(
+            userId = principal.userId,
+            publicId = publicId,
+        )
+        val response = result.toResponse()
+        return ResponseEntity.ok(AppResponse.success(response))
     }
 
     @GetMapping("/{publicId}/members")
-    fun members(
+    fun getOrganizationMembers(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable publicId: String,
     ): ResponseEntity<AppResponse<List<OrganizationMemberResult>>> {
-        val result = organizationService.getOrganizationMembers(principal.userId, publicId)
+        val result = organizationService.getOrganizationMembers(
+            userId = principal.userId,
+            publicId = publicId,
+        )
         return ResponseEntity.ok(AppResponse.success(result))
     }
 
     @PatchMapping("/{publicId}")
-    fun update(
+    fun updateOrganizationName(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable publicId: String,
         @Valid @RequestBody request: UpdateOrganizationRequest,
     ): ResponseEntity<AppResponse<OrganizationResponse>> {
-        val result = organizationService.updateOrganizationName(principal.userId, publicId, request.name)
-        return ResponseEntity.ok(AppResponse.success(result.toResponse()))
+        val result = organizationService.updateOrganizationName(
+            userId = principal.userId,
+            organizationPublicId = publicId,
+            name = request.name,
+        )
+        val response = result.toResponse()
+        return ResponseEntity.ok(AppResponse.success(response))
     }
 }

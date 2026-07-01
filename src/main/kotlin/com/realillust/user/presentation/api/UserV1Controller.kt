@@ -15,8 +15,8 @@ import org.springframework.web.bind.annotation.RestController
 class UserV1Controller(private val userService: UserService) {
 
     @GetMapping("/me")
-    fun me(@AuthenticationPrincipal principal: UserPrincipal): ResponseEntity<AppResponse<UserMeResult>> {
-        val result = userService.getMe(principal.userId)
+    fun getCurrentUser(@AuthenticationPrincipal principal: UserPrincipal): ResponseEntity<AppResponse<UserMeResult>> {
+        val result = userService.getCurrentUser(userId = principal.userId)
 
         return ResponseEntity.ok(AppResponse.success(result))
     }

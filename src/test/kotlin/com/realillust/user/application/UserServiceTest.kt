@@ -23,7 +23,7 @@ class UserServiceTest :
                     onboardingCompleted = true,
                 )
 
-                val result = userService.getMe(1L)
+                val result = userService.getCurrentUser(1L)
 
                 result.email shouldBe "me@example.com"
                 result.onboardingCompleted.shouldBeTrue()
@@ -35,7 +35,7 @@ class UserServiceTest :
                 every { userDao.findMeById(1L) } returns null
 
                 shouldThrow<UserNotFoundException> {
-                    userService.getMe(1L)
+                    userService.getCurrentUser(1L)
                 }
             }
         }

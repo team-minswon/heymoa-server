@@ -6,19 +6,19 @@ import com.realillust.analysis.domain.AnalysisJob
 import com.realillust.analysis.domain.AnalysisJobStatus
 import com.realillust.analysis.infra.client.NonRetryableImageAnalysisWorkerClientException
 import com.realillust.analysis.infra.client.RetryableImageAnalysisWorkerClientException
-import com.realillust.webhook.application.WebhookDeliveryService
+import com.realillust.webhook.application.WebhookDeliveryHandler
 import com.realillust.webhook.domain.WebhookEventType
-import org.springframework.stereotype.Service
+import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.Instant
 
-@Service
-class AnalysisJobService(
+@Component
+class AnalysisJobHandler(
     private val analysisJobRepository: AnalysisJobRepository,
     private val analysisRepository: AnalysisRepository,
-    private val analysisUsageService: AnalysisUsageService,
-    private val webhookDeliveryService: WebhookDeliveryService,
+    private val analysisUsageHandler: AnalysisUsageHandler,
+    private val webhookDeliveryHandler: WebhookDeliveryHandler,
     private val workerClient: ImageAnalysisWorkerClient,
     private val properties: AnalysisJobProperties,
     private val clock: Clock,
@@ -85,8 +85,8 @@ class AnalysisJobService(
         job.markSucceeded()
         analysisRepository.save(analysis)
         analysisJobRepository.save(job)
-        analysisUsageService.commit(analysis.id)
-        webhookDeliveryService.createForAnalysis(analysis, WebhookEventType.ANALYSIS_SUCCEEDED)
+        analysisUsageHandler.commit(analysis.id)
+        webhookDeliveryHandler.createForAnalysis(analysis, WebhookEventType.ANALYSIS_SUCCEEDED)
     }
 
     private fun completeNonRetryableFailure(job: AnalysisJob, analysis: Analysis) {
@@ -94,8 +94,8 @@ class AnalysisJobService(
         job.markFailed("WORKER_NON_RETRYABLE_FAILURE")
         analysisRepository.save(analysis)
         analysisJobRepository.save(job)
-        analysisUsageService.commit(analysis.id)
-        webhookDeliveryService.createForAnalysis(analysis, WebhookEventType.ANALYSIS_FAILED)
+        analysisUsageHandler.commit(analysis.id)
+        webhookDeliveryHandler.createForAnalysis(analysis, WebhookEventType.ANALYSIS_FAILED)
     }
 
     private fun handleRetryableFailure(job: AnalysisJob, analysis: Analysis, errorCode: String) {
@@ -104,8 +104,8 @@ class AnalysisJobService(
             job.markFailed(errorCode)
             analysisRepository.save(analysis)
             analysisJobRepository.save(job)
-            analysisUsageService.release(analysis.id)
-            webhookDeliveryService.createForAnalysis(analysis, WebhookEventType.ANALYSIS_FAILED)
+            analysisUsageHandler.release(analysis.id)
+            webhookDeliveryHandler.createForAnalysis(analysis, WebhookEventType.ANALYSIS_FAILED)
             return
         }
 
@@ -119,8 +119,8 @@ class AnalysisJobService(
         job.markExpired()
         analysisRepository.save(analysis)
         analysisJobRepository.save(job)
-        analysisUsageService.expire(analysis.id)
-        webhookDeliveryService.createForAnalysis(analysis, WebhookEventType.ANALYSIS_EXPIRED)
+        analysisUsageHandler.expire(analysis.id)
+        webhookDeliveryHandler.createForAnalysis(analysis, WebhookEventType.ANALYSIS_EXPIRED)
     }
 
     companion object {

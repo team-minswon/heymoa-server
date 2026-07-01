@@ -23,7 +23,7 @@ class OnboardingServiceTest :
                 every { repository.existsByUserId(1L) } returns false
                 every { repository.save(capture(savedProfile)) } answers { savedProfile.captured }
 
-                val result = service.submitProfile(
+                val result = service.submitOnboardingProfile(
                     SubmitOnboardingProfileCommand(
                         userId = 1L,
                         acquisitionSource = " search ",
@@ -46,7 +46,7 @@ class OnboardingServiceTest :
                 every { repository.existsByUserId(1L) } returns true
 
                 shouldThrow<OnboardingAlreadyCompletedException> {
-                    service.submitProfile(
+                    service.submitOnboardingProfile(
                         SubmitOnboardingProfileCommand(
                             userId = 1L,
                             acquisitionSource = "search",

@@ -30,7 +30,7 @@ class ApiKeyAuthenticatorTest(
     fun `active secret으로 인증하면 organization과 key 정보를 반환하고 last_used_at을 갱신한다`() {
         val owner = createUser("apikey-auth@example.com")
         val organization = createOrganization(owner, "org_apikeyauth")
-        val created = apiKeyService.create(owner.id, "org_apikeyauth", "Auth key")
+        val created = apiKeyService.createApiKey(owner.id, "org_apikeyauth", "Auth key")
 
         val result = apiKeyAuthenticator.authenticate(created.secretKey)
 
@@ -51,8 +51,8 @@ class ApiKeyAuthenticatorTest(
     fun `revoked key는 인증 실패한다`() {
         val owner = createUser("apikey-auth-revoked@example.com")
         createOrganization(owner, "org_apikeyauthrevoked")
-        val created = apiKeyService.create(owner.id, "org_apikeyauthrevoked", "Revoked auth key")
-        apiKeyService.revoke(owner.id, "org_apikeyauthrevoked", created.id)
+        val created = apiKeyService.createApiKey(owner.id, "org_apikeyauthrevoked", "Revoked auth key")
+        apiKeyService.revokeApiKey(owner.id, "org_apikeyauthrevoked", created.id)
 
         assertThatThrownBy {
             apiKeyAuthenticator.authenticate(created.secretKey)

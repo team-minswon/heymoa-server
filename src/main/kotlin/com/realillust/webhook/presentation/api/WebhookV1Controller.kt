@@ -25,7 +25,7 @@ import java.util.UUID
 @RequestMapping("/v1/organizations/{organizationId}/webhooks")
 class WebhookV1Controller(private val webhookEndpointService: WebhookEndpointService) {
     @PostMapping
-    fun create(
+    fun createWebhookEndpoint(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable organizationId: String,
         @Valid @RequestBody request: WebhookEndpointRequest,
@@ -37,21 +37,24 @@ class WebhookV1Controller(private val webhookEndpointService: WebhookEndpointSer
             enabled = request.enabled,
             secret = request.secret,
         )
-        val result = webhookEndpointService.create(command)
+        val result = webhookEndpointService.createWebhookEndpoint(command = command)
         return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(result))
     }
 
     @GetMapping
-    fun list(
+    fun getWebhookEndpoints(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable organizationId: String,
     ): ResponseEntity<AppResponse<List<WebhookEndpointResult>>> {
-        val result = webhookEndpointService.list(principal.userId, organizationId)
+        val result = webhookEndpointService.getWebhookEndpoints(
+            userId = principal.userId,
+            organizationPublicId = organizationId,
+        )
         return ResponseEntity.ok(AppResponse.success(result))
     }
 
     @PatchMapping("/{webhookId}")
-    fun update(
+    fun updateWebhookEndpoint(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable organizationId: String,
         @PathVariable webhookId: UUID,
@@ -65,17 +68,22 @@ class WebhookV1Controller(private val webhookEndpointService: WebhookEndpointSer
             enabled = request.enabled,
             secret = request.secret,
         )
-        val result = webhookEndpointService.update(command)
+        val result = webhookEndpointService.updateWebhookEndpoint(command = command)
         return ResponseEntity.ok(AppResponse.success(result))
     }
 
     @DeleteMapping("/{webhookId}")
-    fun delete(
+    fun deleteWebhookEndpoint(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable organizationId: String,
         @PathVariable webhookId: UUID,
     ): ResponseEntity<AppResponse<Unit>> {
-        webhookEndpointService.delete(principal.userId, organizationId, webhookId)
-        return ResponseEntity.ok(AppResponse.success(Unit))
+        webhookEndpointService.deleteWebhookEndpoint(
+            userId = principal.userId,
+            organizationPublicId = organizationId,
+            endpointPublicId = webhookId,
+        )
+        val response = Unit
+        return ResponseEntity.ok(AppResponse.success(response))
     }
 }

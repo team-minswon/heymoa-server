@@ -8,7 +8,7 @@ import com.realillust.apikey.domain.ApiKey
 import com.realillust.apikey.domain.ApiKeyIdGenerator
 import com.realillust.apikey.domain.ApiSecretGenerator
 import com.realillust.apikey.domain.ApiSecretHasher
-import com.realillust.organization.application.OrganizationService
+import com.realillust.organization.application.OrganizationAccessHandler
 import com.realillust.user.application.UserRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional
 
 @Service
 class ApiKeyService(
-    private val organizationService: OrganizationService,
+    private val organizationAccessHandler: OrganizationAccessHandler,
     private val userRepository: UserRepository,
     private val apiKeyRepository: ApiKeyRepository,
     private val apiKeyQueryDao: ApiKeyQueryDao,
@@ -26,8 +26,11 @@ class ApiKeyService(
 ) {
 
     @Transactional
-    fun create(userId: Long, organizationPublicId: String, name: String?): ApiKeyCreateResult {
-        val organization = organizationService.requireOwner(userId, organizationPublicId)
+    fun createApiKey(userId: Long, organizationPublicId: String, name: String?): ApiKeyCreateResult {
+        val organization = organizationAccessHandler.requireOwner(
+            userId = userId,
+            organizationPublicId = organizationPublicId,
+        )
         val secret = apiSecretGenerator.generate()
         val saved = apiKeyRepository.save(
             ApiKey.create(
@@ -58,13 +61,16 @@ class ApiKeyService(
     }
 
     @Transactional(readOnly = true)
-    fun list(
+    fun getApiKeys(
         userId: Long,
         organizationPublicId: String,
         status: ApiKeyStatusFilter,
         limit: Int,
     ): List<ApiKeyListItem> {
-        val organization = organizationService.requireOwner(userId, organizationPublicId)
+        val organization = organizationAccessHandler.requireOwner(
+            userId = userId,
+            organizationPublicId = organizationPublicId,
+        )
         return apiKeyQueryDao.findItemsByOrganizationId(
             organizationId = organization.id,
             status = status,
@@ -73,8 +79,11 @@ class ApiKeyService(
     }
 
     @Transactional
-    fun updateName(userId: Long, organizationPublicId: String, keyId: String, name: String?): ApiKeyListItem {
-        val organization = organizationService.requireOwner(userId, organizationPublicId)
+    fun updateApiKeyName(userId: Long, organizationPublicId: String, keyId: String, name: String?): ApiKeyListItem {
+        val organization = organizationAccessHandler.requireOwner(
+            userId = userId,
+            organizationPublicId = organizationPublicId,
+        )
         val apiKey = apiKeyRepository.findByKeyId(keyId)
             ?.takeIf { it.organizationId == organization.id }
             ?: throw ApiKeyNotFoundException()
@@ -92,8 +101,11 @@ class ApiKeyService(
     }
 
     @Transactional
-    fun revoke(userId: Long, organizationPublicId: String, keyId: String): ApiKeyListItem {
-        val organization = organizationService.requireOwner(userId, organizationPublicId)
+    fun revokeApiKey(userId: Long, organizationPublicId: String, keyId: String): ApiKeyListItem {
+        val organization = organizationAccessHandler.requireOwner(
+            userId = userId,
+            organizationPublicId = organizationPublicId,
+        )
         val apiKey = apiKeyRepository.findByKeyId(keyId)
             ?.takeIf { it.organizationId == organization.id }
             ?: throw ApiKeyNotFoundException()

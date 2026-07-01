@@ -6,7 +6,7 @@ import com.realillust.webhook.domain.WebhookDelivery
 import com.realillust.webhook.domain.WebhookDeliveryPublicIdGenerator
 import com.realillust.webhook.domain.WebhookDeliveryStatus
 import com.realillust.webhook.domain.WebhookEventType
-import org.springframework.stereotype.Service
+import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import tools.jackson.databind.ObjectMapper
 import tools.jackson.databind.node.ObjectNode
@@ -15,8 +15,8 @@ import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 
-@Service
-class WebhookDeliveryService(
+@Component
+class WebhookDeliveryHandler(
     private val endpointRepository: WebhookEndpointRepository,
     private val deliveryRepository: WebhookDeliveryRepository,
     private val deliveryPublicIdGenerator: WebhookDeliveryPublicIdGenerator,

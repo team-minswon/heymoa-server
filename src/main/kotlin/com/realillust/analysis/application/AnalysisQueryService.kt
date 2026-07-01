@@ -9,7 +9,7 @@ import java.util.UUID
 @Service
 class AnalysisQueryService(private val analysisRepository: AnalysisRepository) {
     @Transactional(readOnly = true)
-    fun get(organizationId: Long, analysisId: UUID): AnalysisResult {
+    fun getAnalysis(organizationId: Long, analysisId: UUID): AnalysisResult {
         val analysis = analysisRepository.findByPublicId(analysisId)
             ?: throw AnalysisNotFoundException()
         if (analysis.organizationId != organizationId) {

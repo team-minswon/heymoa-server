@@ -28,7 +28,7 @@ class OrganizationServiceDashboardTest(
         createOrganizationFixture(user, "org_first111", "First organization")
         createOrganizationFixture(user, "org_second22", "Second organization")
 
-        val organizations = organizationService.getMyOrganizations(user.id)
+        val organizations = organizationService.getOrganizationsForUser(user.id)
 
         assertThat(organizations).hasSize(2)
         assertThat(organizations.first().publicId).isEqualTo("org_first111")

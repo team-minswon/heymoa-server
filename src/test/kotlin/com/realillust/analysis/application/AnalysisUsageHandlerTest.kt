@@ -34,7 +34,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-class AnalysisUsageServiceTest(
+class AnalysisUsageHandlerTest(
     private val userRepository: UserRepository,
     private val organizationRepository: OrganizationRepository,
     private val organizationMemberRepository: OrganizationMemberRepository,
@@ -44,7 +44,7 @@ class AnalysisUsageServiceTest(
     private val analysisRepository: AnalysisRepository,
     private val usagePeriodRepository: UsagePeriodRepository,
     private val reservationRepository: AnalysisUsageReservationRepository,
-    private val analysisUsageService: AnalysisUsageService,
+    private val analysisUsageHandler: AnalysisUsageHandler,
     private val objectMapper: ObjectMapper,
     private val clock: Clock,
 ) : AbstractIntegrationTest() {
@@ -54,7 +54,7 @@ class AnalysisUsageServiceTest(
         val fixture = createFixture("usage-99@example.com", "org_usage99")
         val usagePeriod = saveUsagePeriod(fixture.organization.id, usedCount = 99, reservedCount = 0)
 
-        val grant = analysisUsageService.reserveCapacity(fixture.organization.id)
+        val grant = analysisUsageHandler.reserveCapacity(fixture.organization.id)
 
         val updated = currentUsagePeriod(fixture.organization.id)
         assertThat(grant.usagePeriodId).isEqualTo(usagePeriod.id)
@@ -68,7 +68,7 @@ class AnalysisUsageServiceTest(
         saveUsagePeriod(fixture.organization.id, usedCount = 100, reservedCount = 0)
 
         assertThrows<QuotaExceededException> {
-            analysisUsageService.reserveCapacity(fixture.organization.id)
+            analysisUsageHandler.reserveCapacity(fixture.organization.id)
         }
     }
 
@@ -82,7 +82,7 @@ class AnalysisUsageServiceTest(
         repeat(150) {
             executor.submit {
                 try {
-                    analysisUsageService.reserveCapacity(fixture.organization.id)
+                    analysisUsageHandler.reserveCapacity(fixture.organization.id)
                     successCount.incrementAndGet()
                 } catch (e: QuotaExceededException) {
                     failureCount.incrementAndGet()
@@ -105,8 +105,8 @@ class AnalysisUsageServiceTest(
         val fixture = createFixture("usage-reserve@example.com", "org_usagereserve")
         val analysis = saveAnalysis(fixture)
 
-        val grant = analysisUsageService.reserveCapacity(fixture.organization.id)
-        val reservation = analysisUsageService.createReservation(grant, analysis.id)
+        val grant = analysisUsageHandler.reserveCapacity(fixture.organization.id)
+        val reservation = analysisUsageHandler.createReservation(grant, analysis.id)
 
         val usagePeriod = currentUsagePeriod(fixture.organization.id)
         assertThat(reservation.status).isEqualTo(AnalysisUsageReservationStatus.RESERVED)
@@ -120,7 +120,7 @@ class AnalysisUsageServiceTest(
         val fixture = createFixture("usage-commit@example.com", "org_usagecommit")
         val reservation = saveReservedReservation(fixture)
 
-        val changed = analysisUsageService.commit(reservation.analysisId)
+        val changed = analysisUsageHandler.commit(reservation.analysisId)
 
         val usagePeriod = currentUsagePeriod(fixture.organization.id)
         val updatedReservation = reservationRepository.findByAnalysisId(reservation.analysisId)
@@ -135,7 +135,7 @@ class AnalysisUsageServiceTest(
         val fixture = createFixture("usage-release@example.com", "org_usagerelease")
         val reservation = saveReservedReservation(fixture)
 
-        val changed = analysisUsageService.release(reservation.analysisId)
+        val changed = analysisUsageHandler.release(reservation.analysisId)
 
         val usagePeriod = currentUsagePeriod(fixture.organization.id)
         val updatedReservation = reservationRepository.findByAnalysisId(reservation.analysisId)
@@ -150,7 +150,7 @@ class AnalysisUsageServiceTest(
         val fixture = createFixture("usage-expire@example.com", "org_usageexpire")
         val reservation = saveReservedReservation(fixture)
 
-        val changed = analysisUsageService.expire(reservation.analysisId)
+        val changed = analysisUsageHandler.expire(reservation.analysisId)
 
         val usagePeriod = currentUsagePeriod(fixture.organization.id)
         val updatedReservation = reservationRepository.findByAnalysisId(reservation.analysisId)
@@ -167,13 +167,13 @@ class AnalysisUsageServiceTest(
         val released = saveReservedReservation(fixture)
         val expired = saveReservedReservation(fixture)
 
-        analysisUsageService.commit(committed.analysisId)
-        analysisUsageService.release(released.analysisId)
-        analysisUsageService.expire(expired.analysisId)
+        analysisUsageHandler.commit(committed.analysisId)
+        analysisUsageHandler.release(released.analysisId)
+        analysisUsageHandler.expire(expired.analysisId)
 
-        assertThat(analysisUsageService.commit(committed.analysisId)).isFalse()
-        assertThat(analysisUsageService.release(released.analysisId)).isFalse()
-        assertThat(analysisUsageService.expire(expired.analysisId)).isFalse()
+        assertThat(analysisUsageHandler.commit(committed.analysisId)).isFalse()
+        assertThat(analysisUsageHandler.release(released.analysisId)).isFalse()
+        assertThat(analysisUsageHandler.expire(expired.analysisId)).isFalse()
 
         val usagePeriod = currentUsagePeriod(fixture.organization.id)
         assertThat(usagePeriod?.reservedCount).isEqualTo(0)
@@ -185,7 +185,7 @@ class AnalysisUsageServiceTest(
         val fixture = createFixture("usage-cleanup@example.com", "org_usagecleanup")
         val reservation = saveReservedReservation(fixture, expiresAt = Instant.now(clock).minusSeconds(1))
 
-        val expiredCount = analysisUsageService.expireStaleReservations(100)
+        val expiredCount = analysisUsageHandler.expireStaleReservations(100)
 
         val usagePeriod = currentUsagePeriod(fixture.organization.id)
         val updatedReservation = reservationRepository.findByAnalysisId(reservation.analysisId)
@@ -265,7 +265,7 @@ class AnalysisUsageServiceTest(
         organizationEntitlementRepository.save(
             OrganizationEntitlement(organizationId = organization.id, planCode = PlanCode.FREE),
         )
-        val createdKey = apiKeyService.create(user.id, organization.publicId, "Usage key")
+        val createdKey = apiKeyService.createApiKey(user.id, organization.publicId, "Usage key")
         val apiKey = requireNotNull(apiKeyRepository.findByKeyId(createdKey.id))
         return Fixture(organization = organization, apiKeyId = apiKey.id)
     }

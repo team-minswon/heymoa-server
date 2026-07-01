@@ -6,6 +6,6 @@ import org.springframework.stereotype.Service
 
 @Service
 class UserService(private val userDao: UserDao) {
-    fun getMe(userId: Long): UserMeResult =
+    fun getCurrentUser(userId: Long): UserMeResult =
         userDao.findMeById(userId) ?: throw UserNotFoundException("내 정보 조회 대상 사용자를 찾을 수 없습니다. userId=$userId")
 }

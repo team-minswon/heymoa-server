@@ -22,7 +22,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.util.UUID
 
-class WebhookDeliveryServiceTest {
+class WebhookDeliveryHandlerTest {
     private val endpointRepository = mockk<WebhookEndpointRepository>()
     private val deliveryRepository = mockk<WebhookDeliveryRepository>()
     private val httpClient = mockk<WebhookHttpClient>()
@@ -38,7 +38,7 @@ class WebhookDeliveryServiceTest {
         maxBackoff = Duration.ofHours(6),
         batchSize = 20,
     )
-    private val service = WebhookDeliveryService(
+    private val service = WebhookDeliveryHandler(
         endpointRepository = endpointRepository,
         deliveryRepository = deliveryRepository,
         deliveryPublicIdGenerator = WebhookDeliveryPublicIdGenerator(),

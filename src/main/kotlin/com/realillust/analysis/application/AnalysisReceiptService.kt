@@ -17,12 +17,12 @@ class AnalysisReceiptService(
     private val analysisRepository: AnalysisRepository,
     private val analysisPublicIdGenerator: AnalysisPublicIdGenerator,
     private val analysisAdmissionPipeline: AnalysisAdmissionPipeline,
-    private val analysisUsageService: AnalysisUsageService,
-    private val analysisJobService: AnalysisJobService,
+    private val analysisUsageHandler: AnalysisUsageHandler,
+    private val analysisJobHandler: AnalysisJobHandler,
     private val idempotencyGate: IdempotencyGate,
 ) {
     @Transactional
-    fun create(command: CreateAnalysisReceiptCommand): AnalysisReceiptResult {
+    fun createAnalysisReceipt(command: CreateAnalysisReceiptCommand): AnalysisReceiptResult {
         try {
             return doCreate(command)
         } catch (e: DataIntegrityViolationException) {
@@ -61,8 +61,8 @@ class AnalysisReceiptService(
                 requestPayload = command.requestPayload,
             ),
         )
-        analysisUsageService.createReservation(usageReservationGrant, saved.id)
-        analysisJobService.create(saved.id)
+        analysisUsageHandler.createReservation(usageReservationGrant, saved.id)
+        analysisJobHandler.create(saved.id)
 
         val result = AnalysisReceiptResult(
             analysisId = saved.publicId.toString(),

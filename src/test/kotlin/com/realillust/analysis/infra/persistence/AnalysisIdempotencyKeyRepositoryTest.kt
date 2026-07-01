@@ -33,7 +33,7 @@ class AnalysisIdempotencyKeyRepositoryTest(
     fun `멱등성 키를 저장하고 조회한다`() {
         val owner = createUser("idempotency-repo@example.com")
         val organization = createOrganization(owner, "org_idempotency")
-        val createdKey = apiKeyService.create(owner.id, organization.publicId, "Idempotency key")
+        val createdKey = apiKeyService.createApiKey(owner.id, organization.publicId, "Idempotency key")
         val apiKey = requireNotNull(apiKeyRepository.findByKeyId(createdKey.id))
 
         val key = AnalysisIdempotencyKey(

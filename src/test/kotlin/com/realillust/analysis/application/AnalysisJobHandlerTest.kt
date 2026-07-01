@@ -8,7 +8,7 @@ import com.realillust.analysis.domain.AnalysisSource
 import com.realillust.analysis.domain.AnalysisStatus
 import com.realillust.analysis.infra.client.NonRetryableImageAnalysisWorkerClientException
 import com.realillust.analysis.infra.client.RetryableImageAnalysisWorkerClientException
-import com.realillust.webhook.application.WebhookDeliveryService
+import com.realillust.webhook.application.WebhookDeliveryHandler
 import com.realillust.webhook.domain.WebhookEventType
 import io.mockk.every
 import io.mockk.mockk
@@ -22,11 +22,11 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.util.UUID
 
-class AnalysisJobServiceTest {
+class AnalysisJobHandlerTest {
     private val analysisJobRepository = mockk<AnalysisJobRepository>()
     private val analysisRepository = mockk<AnalysisRepository>()
-    private val analysisUsageService = mockk<AnalysisUsageService>()
-    private val webhookDeliveryService = mockk<WebhookDeliveryService>()
+    private val analysisUsageHandler = mockk<AnalysisUsageHandler>()
+    private val webhookDeliveryHandler = mockk<WebhookDeliveryHandler>()
     private val workerClient = mockk<ImageAnalysisWorkerClient>()
     private val properties = AnalysisJobProperties(
         fixedDelay = Duration.ofSeconds(10),
@@ -42,11 +42,11 @@ class AnalysisJobServiceTest {
         every { analysisRepository.save(any()) } answers { firstArg() }
     }
 
-    private val service = AnalysisJobService(
+    private val service = AnalysisJobHandler(
         analysisJobRepository = analysisJobRepository,
         analysisRepository = analysisRepository,
-        analysisUsageService = analysisUsageService,
-        webhookDeliveryService = webhookDeliveryService,
+        analysisUsageHandler = analysisUsageHandler,
+        webhookDeliveryHandler = webhookDeliveryHandler,
         workerClient = workerClient,
         properties = properties,
         clock = clock,
@@ -59,9 +59,9 @@ class AnalysisJobServiceTest {
         every { analysisJobRepository.findDue(1, Instant.now(clock)) } returns listOf(job)
         every { analysisRepository.findById(0L) } returns analysis
         every { workerClient.analyze(any()) } returns ImageAnalysisWorkerResponse()
-        every { analysisUsageService.commit(0L) } returns true
+        every { analysisUsageHandler.commit(0L) } returns true
         every {
-            webhookDeliveryService.createForAnalysis(analysis, WebhookEventType.ANALYSIS_SUCCEEDED)
+            webhookDeliveryHandler.createForAnalysis(analysis, WebhookEventType.ANALYSIS_SUCCEEDED)
         } returns 1
 
         val processedCount = service.processDueJobs(1)
@@ -79,8 +79,8 @@ class AnalysisJobServiceTest {
                 },
             )
         }
-        verify { analysisUsageService.commit(0L) }
-        verify { webhookDeliveryService.createForAnalysis(analysis, WebhookEventType.ANALYSIS_SUCCEEDED) }
+        verify { analysisUsageHandler.commit(0L) }
+        verify { webhookDeliveryHandler.createForAnalysis(analysis, WebhookEventType.ANALYSIS_SUCCEEDED) }
     }
 
     @Test
@@ -99,9 +99,9 @@ class AnalysisJobServiceTest {
         assertThat(job.availableAt).isEqualTo(Instant.parse("2026-06-30T00:20:05Z"))
         assertThat(job.lastErrorCode).isEqualTo("WORKER_RETRYABLE_FAILURE")
         assertThat(analysis.status).isEqualTo(AnalysisStatus.PROCESSING)
-        verify(exactly = 0) { analysisUsageService.commit(any()) }
-        verify(exactly = 0) { analysisUsageService.release(any()) }
-        verify(exactly = 0) { webhookDeliveryService.createForAnalysis(any(), WebhookEventType.ANALYSIS_FAILED) }
+        verify(exactly = 0) { analysisUsageHandler.commit(any()) }
+        verify(exactly = 0) { analysisUsageHandler.release(any()) }
+        verify(exactly = 0) { webhookDeliveryHandler.createForAnalysis(any(), WebhookEventType.ANALYSIS_FAILED) }
     }
 
     @Test
@@ -111,8 +111,8 @@ class AnalysisJobServiceTest {
         every { analysisJobRepository.findDue(1, Instant.now(clock)) } returns listOf(job)
         every { analysisRepository.findById(0L) } returns analysis
         every { workerClient.analyze(any()) } throws RetryableImageAnalysisWorkerClientException("worker unavailable")
-        every { analysisUsageService.release(0L) } returns true
-        every { webhookDeliveryService.createForAnalysis(analysis, WebhookEventType.ANALYSIS_FAILED) } returns 1
+        every { analysisUsageHandler.release(0L) } returns true
+        every { webhookDeliveryHandler.createForAnalysis(analysis, WebhookEventType.ANALYSIS_FAILED) } returns 1
 
         val processedCount = service.processDueJobs(1)
 
@@ -121,8 +121,8 @@ class AnalysisJobServiceTest {
         assertThat(job.attempts).isEqualTo(3)
         assertThat(job.lastErrorCode).isEqualTo("WORKER_RETRYABLE_FAILURE")
         assertThat(analysis.status).isEqualTo(AnalysisStatus.FAILED)
-        verify { analysisUsageService.release(0L) }
-        verify { webhookDeliveryService.createForAnalysis(analysis, WebhookEventType.ANALYSIS_FAILED) }
+        verify { analysisUsageHandler.release(0L) }
+        verify { webhookDeliveryHandler.createForAnalysis(analysis, WebhookEventType.ANALYSIS_FAILED) }
     }
 
     @Test
@@ -132,8 +132,8 @@ class AnalysisJobServiceTest {
         every { analysisJobRepository.findDue(1, Instant.now(clock)) } returns listOf(job)
         every { analysisRepository.findById(0L) } returns analysis
         every { workerClient.analyze(any()) } throws NonRetryableImageAnalysisWorkerClientException("invalid image")
-        every { analysisUsageService.commit(0L) } returns true
-        every { webhookDeliveryService.createForAnalysis(analysis, WebhookEventType.ANALYSIS_FAILED) } returns 1
+        every { analysisUsageHandler.commit(0L) } returns true
+        every { webhookDeliveryHandler.createForAnalysis(analysis, WebhookEventType.ANALYSIS_FAILED) } returns 1
 
         val processedCount = service.processDueJobs(1)
 
@@ -141,8 +141,8 @@ class AnalysisJobServiceTest {
         assertThat(job.status).isEqualTo(AnalysisJobStatus.FAILED)
         assertThat(job.lastErrorCode).isEqualTo("WORKER_NON_RETRYABLE_FAILURE")
         assertThat(analysis.status).isEqualTo(AnalysisStatus.FAILED)
-        verify { analysisUsageService.commit(0L) }
-        verify { webhookDeliveryService.createForAnalysis(analysis, WebhookEventType.ANALYSIS_FAILED) }
+        verify { analysisUsageHandler.commit(0L) }
+        verify { webhookDeliveryHandler.createForAnalysis(analysis, WebhookEventType.ANALYSIS_FAILED) }
     }
 
     @Test
@@ -159,8 +159,8 @@ class AnalysisJobServiceTest {
         assertThat(job.status).isEqualTo(AnalysisJobStatus.AVAILABLE)
         assertThat(job.availableAt).isEqualTo(Instant.parse("2026-06-30T00:20:05Z"))
         assertThat(job.lastErrorCode).isEqualTo("WORKER_UNKNOWN_FAILURE")
-        verify(exactly = 0) { analysisUsageService.commit(any()) }
-        verify(exactly = 0) { analysisUsageService.release(any()) }
+        verify(exactly = 0) { analysisUsageHandler.commit(any()) }
+        verify(exactly = 0) { analysisUsageHandler.release(any()) }
     }
 
     @Test
@@ -169,16 +169,16 @@ class AnalysisJobServiceTest {
         val analysis = analysis()
         every { analysisJobRepository.findDue(1, Instant.now(clock)) } returns listOf(job)
         every { analysisRepository.findById(0L) } returns analysis
-        every { analysisUsageService.expire(0L) } returns true
-        every { webhookDeliveryService.createForAnalysis(analysis, WebhookEventType.ANALYSIS_EXPIRED) } returns 1
+        every { analysisUsageHandler.expire(0L) } returns true
+        every { webhookDeliveryHandler.createForAnalysis(analysis, WebhookEventType.ANALYSIS_EXPIRED) } returns 1
 
         val processedCount = service.processDueJobs(1)
 
         assertThat(processedCount).isEqualTo(1)
         assertThat(job.status).isEqualTo(AnalysisJobStatus.EXPIRED)
         assertThat(analysis.status).isEqualTo(AnalysisStatus.EXPIRED)
-        verify { analysisUsageService.expire(0L) }
-        verify { webhookDeliveryService.createForAnalysis(analysis, WebhookEventType.ANALYSIS_EXPIRED) }
+        verify { analysisUsageHandler.expire(0L) }
+        verify { webhookDeliveryHandler.createForAnalysis(analysis, WebhookEventType.ANALYSIS_EXPIRED) }
         verify(exactly = 0) { workerClient.analyze(any()) }
     }
 

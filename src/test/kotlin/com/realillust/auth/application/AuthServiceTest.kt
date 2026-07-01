@@ -7,7 +7,7 @@ import com.realillust.auth.application.exception.RefreshTokenMissingException
 import com.realillust.auth.application.exception.RefreshTokenRevokedException
 import com.realillust.auth.domain.Account
 import com.realillust.auth.domain.Session
-import com.realillust.organization.application.OrganizationService
+import com.realillust.organization.application.OrganizationProvisioningHandler
 import com.realillust.support.fixture.testAuthProperties
 import com.realillust.user.application.UserRepository
 import com.realillust.user.domain.User
@@ -29,7 +29,7 @@ class AuthServiceTest :
                 val fixture = authServiceFixture()
 
                 shouldThrow<RefreshTokenMissingException> {
-                    fixture.authService.refresh(
+                    fixture.authService.refreshSessionTokens(
                         RefreshCommand(refreshToken = null, ipAddress = "127.0.0.1", userAgent = "test"),
                     )
                 }
@@ -46,7 +46,7 @@ class AuthServiceTest :
                 every { fixture.sessionRepository.findByTokenForUpdate("hashed-refresh") } returns null
 
                 shouldThrow<RefreshTokenMissingException> {
-                    fixture.authService.refresh(
+                    fixture.authService.refreshSessionTokens(
                         RefreshCommand(refreshToken = "raw-refresh", ipAddress = "127.0.0.1", userAgent = "test"),
                     )
                 }
@@ -68,7 +68,7 @@ class AuthServiceTest :
                 every { fixture.sessionRepository.findByTokenForUpdate("hashed-refresh") } returns session
 
                 shouldThrow<RefreshTokenRevokedException> {
-                    fixture.authService.refresh(
+                    fixture.authService.refreshSessionTokens(
                         RefreshCommand(refreshToken = "raw-refresh", ipAddress = "127.0.0.1", userAgent = "test"),
                     )
                 }
@@ -90,7 +90,7 @@ class AuthServiceTest :
                 every { fixture.sessionRepository.findByTokenForUpdate("hashed-refresh") } returns session
 
                 shouldThrow<RefreshTokenExpiredException> {
-                    fixture.authService.refresh(
+                    fixture.authService.refreshSessionTokens(
                         RefreshCommand(refreshToken = "raw-refresh", ipAddress = "127.0.0.1", userAgent = "test"),
                     )
                 }
@@ -120,7 +120,7 @@ class AuthServiceTest :
                     expiresInSeconds = 1800,
                 )
 
-                val result = fixture.authService.refresh(
+                val result = fixture.authService.refreshSessionTokens(
                     RefreshCommand(refreshToken = "raw-refresh", ipAddress = "203.0.113.10", userAgent = "new-agent"),
                 )
 
@@ -150,7 +150,7 @@ class AuthServiceTest :
                 every { fixture.userRepository.save(any()) } returns user
                 every { fixture.accountRepository.save(any()) } answers { firstArg<Account>() }
                 every {
-                    fixture.organizationService.createDefaultOrganizationForNewUser(user.id, user.name)
+                    fixture.organizationProvisioningHandler.createDefaultOrganizationForNewUser(user.id, user.name)
                 } throws IllegalStateException("organization creation failed")
 
                 val exception = shouldThrow<IllegalStateException> {
@@ -181,7 +181,7 @@ private data class AuthServiceFixture(
     val sessionRepository: SessionRepository,
     val tokenProvider: TokenProvider,
     val refreshTokenGenerator: RefreshTokenGenerator,
-    val organizationService: OrganizationService,
+    val organizationProvisioningHandler: OrganizationProvisioningHandler,
     val authService: AuthService,
 )
 
@@ -191,7 +191,7 @@ private fun authServiceFixture(): AuthServiceFixture {
     val sessionRepository = mockk<SessionRepository>()
     val tokenProvider = mockk<TokenProvider>()
     val refreshTokenGenerator = mockk<RefreshTokenGenerator>()
-    val organizationService = mockk<OrganizationService>()
+    val organizationProvisioningHandler = mockk<OrganizationProvisioningHandler>()
     val authService = AuthService(
         userRepository = userRepository,
         accountRepository = accountRepository,
@@ -199,7 +199,7 @@ private fun authServiceFixture(): AuthServiceFixture {
         tokenProvider = tokenProvider,
         refreshTokenGenerator = refreshTokenGenerator,
         authProperties = testAuthProperties(),
-        organizationService = organizationService,
+        organizationProvisioningHandler = organizationProvisioningHandler,
     )
 
     return AuthServiceFixture(
@@ -208,7 +208,7 @@ private fun authServiceFixture(): AuthServiceFixture {
         sessionRepository = sessionRepository,
         tokenProvider = tokenProvider,
         refreshTokenGenerator = refreshTokenGenerator,
-        organizationService = organizationService,
+        organizationProvisioningHandler = organizationProvisioningHandler,
         authService = authService,
     )
 }

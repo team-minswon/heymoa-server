@@ -21,9 +21,9 @@ import org.springframework.web.bind.annotation.RestController
 class AuthV1Controller(private val authService: AuthService, private val authCookieWriter: AuthCookieWriter) {
 
     @PostMapping("/refresh")
-    fun refresh(
+    fun refreshSessionTokens(
         request: HttpServletRequest,
-        response: HttpServletResponse,
+        httpResponse: HttpServletResponse,
         @RequestHeader(HttpHeaders.USER_AGENT, required = false) userAgent: String?,
         @CookieValue(name = "\${auth.refresh-token.cookie.name}", required = false) refreshToken: String?,
     ): ResponseEntity<AppResponse<AuthTokenResponse>> {
@@ -33,38 +33,40 @@ class AuthV1Controller(private val authService: AuthService, private val authCoo
             ipAddress = ipAddress,
             userAgent = userAgent,
         )
-        val result = authService.refresh(command)
+        val result = authService.refreshSessionTokens(command = command)
 
-        response.addHeader(
+        httpResponse.addHeader(
             HttpHeaders.SET_COOKIE,
             authCookieWriter.createAccessTokenCookie(result.accessToken).toString(),
         )
-        response.addHeader(
+        httpResponse.addHeader(
             HttpHeaders.SET_COOKIE,
             authCookieWriter.createRefreshTokenCookie(result.refreshToken).toString(),
         )
 
-        return ResponseEntity.ok(AppResponse.success(result.toResponse()))
+        val response = result.toResponse()
+        return ResponseEntity.ok(AppResponse.success(response))
     }
 
     @PostMapping("/logout")
-    fun logout(
+    fun logoutSession(
         @CookieValue(name = "\${auth.refresh-token.cookie.name}", required = false) refreshToken: String?,
-        response: HttpServletResponse,
+        httpResponse: HttpServletResponse,
     ): ResponseEntity<AppResponse<Unit>> {
         val command = LogoutCommand(refreshToken)
-        authService.logout(command)
+        authService.logoutSession(command = command)
 
-        response.addHeader(
+        httpResponse.addHeader(
             HttpHeaders.SET_COOKIE,
             authCookieWriter.createExpiredAccessTokenCookie().toString(),
         )
-        response.addHeader(
+        httpResponse.addHeader(
             HttpHeaders.SET_COOKIE,
             authCookieWriter.createExpiredRefreshTokenCookie().toString(),
         )
 
-        return ResponseEntity.ok(AppResponse.success(Unit))
+        val response = Unit
+        return ResponseEntity.ok(AppResponse.success(response))
     }
 
     private fun getClientIp(request: HttpServletRequest): String {

@@ -44,7 +44,7 @@ class AnalysisE2eTest(
     fun `active API key로 analysis receipt를 생성한다`() {
         val owner = createUser("analysis-e2e@example.com")
         val organization = createOrganization(owner, "org_analysise2e")
-        val createdKey = apiKeyService.create(owner.id, organization.publicId, "Analysis key")
+        val createdKey = apiKeyService.createApiKey(owner.id, organization.publicId, "Analysis key")
         val apiKey = requireNotNull(apiKeyRepository.findByKeyId(createdKey.id))
 
         val analysisId = RestAssured.given()
@@ -93,8 +93,8 @@ class AnalysisE2eTest(
     fun `폐기된 API key는 analysis receipt를 생성할 수 없다`() {
         val owner = createUser("analysis-revoked-e2e@example.com")
         val organization = createOrganization(owner, "org_analysisrevokede2e")
-        val createdKey = apiKeyService.create(owner.id, organization.publicId, "Revoked analysis key")
-        apiKeyService.revoke(owner.id, organization.publicId, createdKey.id)
+        val createdKey = apiKeyService.createApiKey(owner.id, organization.publicId, "Revoked analysis key")
+        apiKeyService.revokeApiKey(owner.id, organization.publicId, createdKey.id)
 
         RestAssured.given()
             .header(HttpHeaders.AUTHORIZATION, "Bearer ${createdKey.secretKey}")
@@ -110,7 +110,7 @@ class AnalysisE2eTest(
     fun `JSON object가 아니면 analysis receipt를 생성할 수 없다`() {
         val owner = createUser("analysis-invalid-e2e@example.com")
         val organization = createOrganization(owner, "org_analysisinvalide2e")
-        val createdKey = apiKeyService.create(owner.id, organization.publicId, "Analysis key")
+        val createdKey = apiKeyService.createApiKey(owner.id, organization.publicId, "Analysis key")
 
         RestAssured.given()
             .header(HttpHeaders.AUTHORIZATION, "Bearer ${createdKey.secretKey}")
@@ -125,7 +125,7 @@ class AnalysisE2eTest(
     fun `월간 quota를 초과하면 analysis receipt를 생성할 수 없다`() {
         val owner = createUser("analysis-quota-e2e@example.com")
         val organization = createOrganization(owner, "org_analysisquotae2e")
-        val createdKey = apiKeyService.create(owner.id, organization.publicId, "Analysis key")
+        val createdKey = apiKeyService.createApiKey(owner.id, organization.publicId, "Analysis key")
         usagePeriodRepository.save(
             UsagePeriod(
                 organizationId = organization.id,

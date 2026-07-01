@@ -48,7 +48,7 @@ class WebhookAttemptRepositoryTest(
     fun `webhook attempt를 정상 저장하고 조회한다`() {
         val owner = createUser("webhook-attempt@example.com")
         val organization = createOrganization(owner, "org_webhookattempt")
-        val createdKey = apiKeyService.create(owner.id, organization.publicId, "Analysis key")
+        val createdKey = apiKeyService.createApiKey(owner.id, organization.publicId, "Analysis key")
         val apiKey = requireNotNull(apiKeyRepository.findByKeyId(createdKey.id))
 
         val endpoint = endpointRepository.save(

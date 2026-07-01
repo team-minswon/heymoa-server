@@ -28,7 +28,7 @@ class AnalysisV1Controller(
 ) {
 
     @PostMapping
-    fun create(
+    fun createAnalysis(
         @AuthenticationPrincipal principal: ApiKeyPrincipal,
         @RequestHeader("Idempotency-Key", required = false) idempotencyKey: String?,
         @RequestBody requestPayload: ObjectNode,
@@ -39,7 +39,7 @@ class AnalysisV1Controller(
             requestPayload = requestPayload,
             idempotencyKey = idempotencyKey,
         )
-        val result = analysisReceiptService.create(command)
+        val result = analysisReceiptService.createAnalysisReceipt(command = command)
 
         return ResponseEntity
             .status(HttpStatus.ACCEPTED)
@@ -47,11 +47,14 @@ class AnalysisV1Controller(
     }
 
     @GetMapping("/{analysisId}")
-    fun get(
+    fun getAnalysis(
         @AuthenticationPrincipal principal: ApiKeyPrincipal,
         @PathVariable analysisId: UUID,
     ): ResponseEntity<AppResponse<AnalysisResult>> {
-        val result = analysisQueryService.get(principal.organizationId, analysisId)
+        val result = analysisQueryService.getAnalysis(
+            organizationId = principal.organizationId,
+            analysisId = analysisId,
+        )
         return ResponseEntity.ok(AppResponse.success(result))
     }
 }

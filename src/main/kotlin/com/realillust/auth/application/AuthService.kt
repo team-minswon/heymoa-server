@@ -9,7 +9,7 @@ import com.realillust.auth.application.exception.RefreshTokenMissingException
 import com.realillust.auth.application.exception.RefreshTokenRevokedException
 import com.realillust.auth.domain.Account
 import com.realillust.auth.domain.Session
-import com.realillust.organization.application.OrganizationService
+import com.realillust.organization.application.OrganizationProvisioningHandler
 import com.realillust.user.application.UserRepository
 import com.realillust.user.application.exception.UserNotFoundException
 import com.realillust.user.domain.User
@@ -27,7 +27,7 @@ class AuthService(
     private val tokenProvider: TokenProvider,
     private val refreshTokenGenerator: RefreshTokenGenerator,
     private val authProperties: AuthProperties,
-    private val organizationService: OrganizationService,
+    private val organizationProvisioningHandler: OrganizationProvisioningHandler,
 ) {
 
     @Transactional
@@ -62,7 +62,7 @@ class AuthService(
                     accountId = providerAccountId,
                 ),
             )
-            organizationService.createDefaultOrganizationForNewUser(
+            organizationProvisioningHandler.createDefaultOrganizationForNewUser(
                 userId = user.id,
                 userName = user.name,
             )
@@ -111,7 +111,7 @@ class AuthService(
     }
 
     @Transactional
-    fun refresh(command: RefreshCommand): RefreshResult {
+    fun refreshSessionTokens(command: RefreshCommand): RefreshResult {
         val rawRefreshToken = command.refreshToken
             ?: throw RefreshTokenMissingException("리프레시 요청 쿠키에 리프레시 토큰이 없습니다.")
         val now = Instant.now()
@@ -149,7 +149,7 @@ class AuthService(
     }
 
     @Transactional
-    fun logout(command: LogoutCommand) {
+    fun logoutSession(command: LogoutCommand) {
         val rawRefreshToken = command.refreshToken ?: return
         val session = sessionRepository.findByTokenForUpdate(refreshTokenGenerator.hash(rawRefreshToken))
             ?: return

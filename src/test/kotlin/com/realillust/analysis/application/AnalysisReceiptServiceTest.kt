@@ -42,11 +42,11 @@ class AnalysisReceiptServiceTest(
     fun `API key context와 JSON payload로 analysis receipt를 생성한다`() {
         val owner = createUser("analysis-service@example.com")
         val organization = createOrganization(owner, "org_analysisservice")
-        val createdKey = apiKeyService.create(owner.id, organization.publicId, "Analysis key")
+        val createdKey = apiKeyService.createApiKey(owner.id, organization.publicId, "Analysis key")
         val apiKey = requireNotNull(apiKeyRepository.findByKeyId(createdKey.id))
         val payload = objectMapper.readTree("""{"input":{"kind":"untyped"}}""")
 
-        val result = analysisReceiptService.create(
+        val result = analysisReceiptService.createAnalysisReceipt(
             CreateAnalysisReceiptCommand(
                 organizationId = organization.id,
                 apiKeyId = apiKey.id,
@@ -68,11 +68,11 @@ class AnalysisReceiptServiceTest(
     fun `멱등성 키가 지정된 최초 요청 시 RECEIVED 응답을 반환하고 완료 시 COMPLETED 상태로 저장한다`() {
         val owner = createUser("first-request@example.com")
         val organization = createOrganization(owner, "org_first")
-        val createdKey = apiKeyService.create(owner.id, organization.publicId, "Analysis key")
+        val createdKey = apiKeyService.createApiKey(owner.id, organization.publicId, "Analysis key")
         val apiKey = requireNotNull(apiKeyRepository.findByKeyId(createdKey.id))
         val payload = objectMapper.readTree("""{"input":{"kind":"idemp"}}""")
 
-        val result = analysisReceiptService.create(
+        val result = analysisReceiptService.createAnalysisReceipt(
             CreateAnalysisReceiptCommand(
                 organizationId = organization.id,
                 apiKeyId = apiKey.id,
@@ -98,13 +98,13 @@ class AnalysisReceiptServiceTest(
     fun `멱등성 키가 지정된 두 번째 요청(이미 완료됨)인 경우 기존 분석 결과를 재현하고 새로운 분석을 생성하지 않는다`() {
         val owner = createUser("second-request@example.com")
         val organization = createOrganization(owner, "org_second")
-        val createdKey = apiKeyService.create(owner.id, organization.publicId, "Analysis key")
+        val createdKey = apiKeyService.createApiKey(owner.id, organization.publicId, "Analysis key")
         val apiKey = requireNotNull(apiKeyRepository.findByKeyId(createdKey.id))
         val payload = objectMapper.readTree("""{"input":{"kind":"idemp"}}""")
         val key = "key-second"
 
         // First Request
-        val result1 = analysisReceiptService.create(
+        val result1 = analysisReceiptService.createAnalysisReceipt(
             CreateAnalysisReceiptCommand(
                 organizationId = organization.id,
                 apiKeyId = apiKey.id,
@@ -119,7 +119,7 @@ class AnalysisReceiptServiceTest(
         val firstDbId = saved!!.id
 
         // Replay Request
-        val result2 = analysisReceiptService.create(
+        val result2 = analysisReceiptService.createAnalysisReceipt(
             CreateAnalysisReceiptCommand(
                 organizationId = organization.id,
                 apiKeyId = apiKey.id,
@@ -140,13 +140,13 @@ class AnalysisReceiptServiceTest(
     fun `동일한 Idempotency-Key지만 다른 바디로 요청을 보내면 IdempotencyConflictException 에러를 던진다`() {
         val owner = createUser("conflict-request@example.com")
         val organization = createOrganization(owner, "org_conflict")
-        val createdKey = apiKeyService.create(owner.id, organization.publicId, "Analysis key")
+        val createdKey = apiKeyService.createApiKey(owner.id, organization.publicId, "Analysis key")
         val apiKey = requireNotNull(apiKeyRepository.findByKeyId(createdKey.id))
         val payload1 = objectMapper.readTree("""{"input":{"kind":"body1"}}""")
         val payload2 = objectMapper.readTree("""{"input":{"kind":"body2"}}""")
         val key = "key-conflict"
 
-        analysisReceiptService.create(
+        analysisReceiptService.createAnalysisReceipt(
             CreateAnalysisReceiptCommand(
                 organizationId = organization.id,
                 apiKeyId = apiKey.id,
@@ -156,7 +156,7 @@ class AnalysisReceiptServiceTest(
         )
 
         assertThatThrownBy {
-            analysisReceiptService.create(
+            analysisReceiptService.createAnalysisReceipt(
                 CreateAnalysisReceiptCommand(
                     organizationId = organization.id,
                     apiKeyId = apiKey.id,
@@ -171,7 +171,7 @@ class AnalysisReceiptServiceTest(
     fun `처리 중인 동일 멱등키 요청인 경우 IdempotencyInProgressException 에러를 던진다`() {
         val owner = createUser("inprogress-request@example.com")
         val organization = createOrganization(owner, "org_inprogress")
-        val createdKey = apiKeyService.create(owner.id, organization.publicId, "Analysis key")
+        val createdKey = apiKeyService.createApiKey(owner.id, organization.publicId, "Analysis key")
         val apiKey = requireNotNull(apiKeyRepository.findByKeyId(createdKey.id))
         val payload = objectMapper.readTree("""{"input":{"kind":"idemp"}}""")
         val key = "key-inprogress"
@@ -188,7 +188,7 @@ class AnalysisReceiptServiceTest(
         )
 
         assertThatThrownBy {
-            analysisReceiptService.create(
+            analysisReceiptService.createAnalysisReceipt(
                 CreateAnalysisReceiptCommand(
                     organizationId = organization.id,
                     apiKeyId = apiKey.id,

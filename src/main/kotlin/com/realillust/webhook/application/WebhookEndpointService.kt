@@ -1,6 +1,6 @@
 package com.realillust.webhook.application
 
-import com.realillust.organization.application.OrganizationService
+import com.realillust.organization.application.OrganizationAccessHandler
 import com.realillust.webhook.application.dto.CreateWebhookEndpointCommand
 import com.realillust.webhook.application.dto.UpdateWebhookEndpointCommand
 import com.realillust.webhook.application.dto.WebhookEndpointResult
@@ -13,13 +13,16 @@ import java.util.UUID
 
 @Service
 class WebhookEndpointService(
-    private val organizationService: OrganizationService,
+    private val organizationAccessHandler: OrganizationAccessHandler,
     private val webhookEndpointRepository: WebhookEndpointRepository,
     private val publicIdGenerator: WebhookEndpointPublicIdGenerator,
 ) {
     @Transactional
-    fun create(command: CreateWebhookEndpointCommand): WebhookEndpointResult {
-        val organization = organizationService.requireMember(command.userId, command.organizationPublicId)
+    fun createWebhookEndpoint(command: CreateWebhookEndpointCommand): WebhookEndpointResult {
+        val organization = organizationAccessHandler.requireMember(
+            userId = command.userId,
+            organizationPublicId = command.organizationPublicId,
+        )
         return webhookEndpointRepository.save(
             WebhookEndpoint(
                 publicId = publicIdGenerator.generate(),
@@ -32,14 +35,20 @@ class WebhookEndpointService(
     }
 
     @Transactional(readOnly = true)
-    fun list(userId: Long, organizationPublicId: String): List<WebhookEndpointResult> {
-        val organization = organizationService.requireMember(userId, organizationPublicId)
+    fun getWebhookEndpoints(userId: Long, organizationPublicId: String): List<WebhookEndpointResult> {
+        val organization = organizationAccessHandler.requireMember(
+            userId = userId,
+            organizationPublicId = organizationPublicId,
+        )
         return webhookEndpointRepository.findAllByOrganizationId(organization.id).map { it.toResult() }
     }
 
     @Transactional
-    fun update(command: UpdateWebhookEndpointCommand): WebhookEndpointResult {
-        val organization = organizationService.requireMember(command.userId, command.organizationPublicId)
+    fun updateWebhookEndpoint(command: UpdateWebhookEndpointCommand): WebhookEndpointResult {
+        val organization = organizationAccessHandler.requireMember(
+            userId = command.userId,
+            organizationPublicId = command.organizationPublicId,
+        )
         val endpoint = webhookEndpointRepository
             .findByOrganizationIdAndPublicId(organization.id, command.endpointPublicId)
             ?: throw WebhookEndpointNotFoundException()
@@ -49,8 +58,11 @@ class WebhookEndpointService(
     }
 
     @Transactional
-    fun delete(userId: Long, organizationPublicId: String, endpointPublicId: UUID) {
-        val organization = organizationService.requireMember(userId, organizationPublicId)
+    fun deleteWebhookEndpoint(userId: Long, organizationPublicId: String, endpointPublicId: UUID) {
+        val organization = organizationAccessHandler.requireMember(
+            userId = userId,
+            organizationPublicId = organizationPublicId,
+        )
         val endpoint = webhookEndpointRepository.findByOrganizationIdAndPublicId(organization.id, endpointPublicId)
             ?: throw WebhookEndpointNotFoundException()
         webhookEndpointRepository.delete(endpoint)

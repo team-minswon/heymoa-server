@@ -16,15 +16,15 @@ object IdempotencyHasher {
     private fun canonicalize(node: JsonNode): String = when (node) {
         is ObjectNode -> {
             node.properties().asSequence()
-                .sortedBy { it.key }
-                .map { "\"${it.key}\":${canonicalize(it.value)}" }
-                .joinToString(separator = ",", prefix = "{", postfix = "}")
+                .sortedBy { it.key }.joinToString(
+                    separator = ",",
+                    prefix = "{",
+                    postfix = "}",
+                ) { "\"${it.key}\":${canonicalize(it.value)}" }
         }
 
         is ArrayNode -> {
-            node.asSequence()
-                .map { canonicalize(it) }
-                .joinToString(separator = ",", prefix = "[", postfix = "]")
+            node.joinToString(separator = ",", prefix = "[", postfix = "]") { canonicalize(it) }
         }
 
         else -> node.toString()

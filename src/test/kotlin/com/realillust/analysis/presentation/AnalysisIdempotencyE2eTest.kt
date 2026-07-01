@@ -39,7 +39,7 @@ class AnalysisIdempotencyE2eTest(
     fun setUp() {
         val owner = createUser("controller-idemp@example.com")
         val org = createOrganization(owner, "org_controller_idemp")
-        val createdKey = apiKeyService.create(owner.id, org.publicId, "test-key")
+        val createdKey = apiKeyService.createApiKey(owner.id, org.publicId, "test-key")
         secretKey = createdKey.secretKey
     }
 

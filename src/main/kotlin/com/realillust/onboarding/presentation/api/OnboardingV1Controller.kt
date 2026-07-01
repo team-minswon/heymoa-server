@@ -18,11 +18,12 @@ import org.springframework.web.bind.annotation.RestController
 class OnboardingV1Controller(private val onboardingService: OnboardingService) {
 
     @PostMapping("/profile")
-    fun submitProfile(
+    fun submitOnboardingProfile(
         @AuthenticationPrincipal principal: UserPrincipal,
         @Valid @RequestBody request: SubmitOnboardingProfileRequest,
     ): ResponseEntity<AppResponse<OnboardingCompletionResult>> {
-        val result = onboardingService.submitProfile(request.toCommand(principal.userId))
+        val command = request.toCommand(principal.userId)
+        val result = onboardingService.submitOnboardingProfile(command = command)
         return ResponseEntity.ok(AppResponse.success(result))
     }
 }

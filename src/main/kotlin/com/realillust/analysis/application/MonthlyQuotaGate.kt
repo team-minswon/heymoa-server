@@ -5,7 +5,7 @@ import com.realillust.analysis.application.dto.UsageReservationGrant
 import org.springframework.stereotype.Service
 
 @Service
-class MonthlyQuotaGate(private val analysisUsageService: AnalysisUsageService) : QuotaGate {
+class MonthlyQuotaGate(private val analysisUsageHandler: AnalysisUsageHandler) : QuotaGate {
     override fun reserve(context: AnalysisAdmissionContext): UsageReservationGrant =
-        analysisUsageService.reserveCapacity(context.organizationId)
+        analysisUsageHandler.reserveCapacity(context.organizationId)
 }

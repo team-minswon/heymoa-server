@@ -7,15 +7,15 @@ import com.realillust.analysis.domain.AnalysisUsageReservationStatus
 import com.realillust.analysis.domain.UsagePeriod
 import com.realillust.organization.application.OrganizationEntitlementRepository
 import com.realillust.organization.domain.PlanCode
-import org.springframework.stereotype.Service
+import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneOffset
 
-@Service
-class AnalysisUsageService(
+@Component
+class AnalysisUsageHandler(
     private val reservationRepository: AnalysisUsageReservationRepository,
     private val usagePeriodRepository: UsagePeriodRepository,
     private val entitlementRepository: OrganizationEntitlementRepository,
