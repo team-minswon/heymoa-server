@@ -13,7 +13,7 @@ class IdempotencyRoutePolicy {
 
         val path = request.servletPath
         return if (path == ANALYSES_PATH) {
-            "POST $ANALYSES_PATH"
+            ANALYSES_PATH
         } else {
             null
         }
