@@ -1,6 +1,6 @@
 package com.realillust.common.presentation.security
 
-import com.realillust.common.presentation.api.security.HttpCookieOAuth2AuthorizationRequestRepository
+import com.realillust.common.presentation.api.security.oauth2.HttpCookieOAuth2AuthorizationRequestRepository
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import org.springframework.mock.web.MockHttpServletRequest

@@ -1,4 +1,4 @@
-package com.realillust.common.presentation.api.security
+package com.realillust.common.presentation.api.security.oauth2
 
 import jakarta.servlet.http.Cookie
 import jakarta.servlet.http.HttpServletRequest

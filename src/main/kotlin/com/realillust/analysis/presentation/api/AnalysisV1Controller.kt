@@ -6,7 +6,7 @@ import com.realillust.analysis.application.dto.AnalysisReceiptResult
 import com.realillust.analysis.application.dto.AnalysisResult
 import com.realillust.analysis.application.dto.CreateAnalysisReceiptCommand
 import com.realillust.common.presentation.api.response.AppResponse
-import com.realillust.common.presentation.api.security.ApiKeyPrincipal
+import com.realillust.common.presentation.api.security.apikey.ApiKeyPrincipal
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal

@@ -2,7 +2,7 @@ package com.realillust.idempotency.presentation.api
 
 import com.realillust.common.presentation.api.response.AppErrorType
 import com.realillust.common.presentation.api.response.AppResponse
-import com.realillust.common.presentation.api.security.ApiKeyPrincipal
+import com.realillust.common.presentation.api.security.apikey.ApiKeyPrincipal
 import com.realillust.idempotency.application.IdempotencyClaimResult
 import com.realillust.idempotency.application.IdempotencyCoordinator
 import com.realillust.idempotency.application.IdempotencyFingerprint
@@ -30,10 +30,10 @@ class IdempotencyFilter(
         response: HttpServletResponse,
         filterChain: FilterChain,
     ) {
-        val routeId = routePolicy.resolveRouteId(request)
+        val operationId = routePolicy.resolveOperationId(request)
         val key = request.getHeader(IDEMPOTENCY_KEY_HEADER)?.trim()
 
-        if (routeId == null || key.isNullOrBlank()) {
+        if (operationId == null || key.isNullOrBlank()) {
             filterChain.doFilter(request, response)
             return
         }
@@ -52,7 +52,7 @@ class IdempotencyFilter(
         val cachedRequest = CachedBodyHttpServletRequest(request)
         val requestFingerprint = IdempotencyFingerprint.create(
             method = cachedRequest.method,
-            routeId = routeId,
+            operationId = operationId,
             body = cachedRequest.cachedBody,
         )
         val context = IdempotencyRequestContext(

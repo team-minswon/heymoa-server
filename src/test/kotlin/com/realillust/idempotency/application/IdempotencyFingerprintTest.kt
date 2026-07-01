@@ -9,12 +9,12 @@ class IdempotencyFingerprintTest {
     fun `same method route and body produce same fingerprint`() {
         val first = IdempotencyFingerprint.create(
             method = "POST",
-            routeId = "POST /v1/analyses",
+            operationId = "analysis.create",
             body = """{"input":{"kind":"test"}}""".toByteArray(),
         )
         val second = IdempotencyFingerprint.create(
             method = "post",
-            routeId = "POST /v1/analyses",
+            operationId = "analysis.create",
             body = """{"input":{"kind":"test"}}""".toByteArray(),
         )
 
@@ -26,12 +26,12 @@ class IdempotencyFingerprintTest {
     fun `different raw body produces different fingerprint`() {
         val first = IdempotencyFingerprint.create(
             method = "POST",
-            routeId = "POST /v1/analyses",
+            operationId = "analysis.create",
             body = """{"input":{"kind":"a"}}""".toByteArray(),
         )
         val second = IdempotencyFingerprint.create(
             method = "POST",
-            routeId = "POST /v1/analyses",
+            operationId = "analysis.create",
             body = """{"input":{"kind":"b"}}""".toByteArray(),
         )
 

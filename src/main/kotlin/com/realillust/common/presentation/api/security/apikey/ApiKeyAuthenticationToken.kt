@@ -1,4 +1,4 @@
-package com.realillust.common.presentation.api.security
+package com.realillust.common.presentation.api.security.apikey
 
 import org.springframework.security.authentication.AbstractAuthenticationToken
 import org.springframework.security.core.GrantedAuthority

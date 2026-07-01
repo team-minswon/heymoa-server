@@ -130,7 +130,7 @@ class IdempotencyFilterE2eTest(
                 idempotencyKey = key,
                 requestFingerprint = IdempotencyFingerprint.create(
                     method = "POST",
-                    routeId = "POST /v1/analyses",
+                    operationId = "analysis.create",
                     body = payload.toByteArray(),
                 ),
                 status = IdempotencyKeyStatus.PROCESSING,

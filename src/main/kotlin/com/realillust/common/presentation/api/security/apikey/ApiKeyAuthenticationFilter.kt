@@ -1,8 +1,9 @@
-package com.realillust.common.presentation.api.security
+package com.realillust.common.presentation.api.security.apikey
 
 import com.realillust.apikey.application.ApiKeyAuthenticator
 import com.realillust.apikey.application.exception.ApiKeyAuthenticationException
 import com.realillust.common.presentation.api.response.AppErrorType
+import com.realillust.common.presentation.api.security.SecurityErrorResponseWriter
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
