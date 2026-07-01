@@ -2,6 +2,6 @@ package com.realillust.analysis.application
 
 import com.realillust.analysis.application.dto.AnalysisAdmissionContext
 
-interface RateLimitGate {
+interface AnalysisRateLimiter {
     fun check(context: AnalysisAdmissionContext)
 }

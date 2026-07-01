@@ -11,7 +11,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 
-class CaffeineRateLimitGateTest :
+class CaffeineRateLimiterTest :
     DescribeSpec({
         class MutableClock(private var instant: Instant) : Clock() {
             override fun getZone(): ZoneId = ZoneOffset.UTC
@@ -24,7 +24,7 @@ class CaffeineRateLimitGateTest :
 
         val objectMapper = ObjectMapper()
 
-        describe("CaffeineRateLimitGate") {
+        describe("CaffeineRateLimiter") {
             val properties = AnalysisRateLimitProperties(
                 perSecondLimit = 2,
                 tenMinuteLimit = 5,
@@ -33,7 +33,7 @@ class CaffeineRateLimitGateTest :
             )
             val initialInstant = Instant.parse("2026-07-01T10:00:00Z")
             val mutableClock = MutableClock(initialInstant)
-            val gate = CaffeineRateLimitGate(properties, mutableClock)
+            val rateLimiter = CaffeineRateLimiter(properties, mutableClock)
 
             val context = AnalysisAdmissionContext(
                 organizationId = 1L,
@@ -43,7 +43,7 @@ class CaffeineRateLimitGateTest :
 
             it("다른 API Key를 사용하더라도 같은 조직 ID를 공유하면 Rate Limit에 공동으로 적용받는다") {
                 val freshClock = MutableClock(initialInstant)
-                val freshGate = CaffeineRateLimitGate(properties, freshClock)
+                val freshRateLimiter = CaffeineRateLimiter(properties, freshClock)
 
                 val key1Context = AnalysisAdmissionContext(
                     organizationId = 1L,
@@ -56,92 +56,92 @@ class CaffeineRateLimitGateTest :
                     requestPayload = objectMapper.readTree("{}"),
                 )
 
-                freshGate.check(key1Context)
-                freshGate.check(key2Context)
+                freshRateLimiter.check(key1Context)
+                freshRateLimiter.check(key2Context)
 
                 shouldThrow<RateLimitExceededException> {
-                    freshGate.check(key1Context)
+                    freshRateLimiter.check(key1Context)
                 }
             }
 
             it("제한 범위 내의 요청은 예외 없이 허용된다") {
                 val freshClock = MutableClock(initialInstant)
-                val freshGate = CaffeineRateLimitGate(properties, freshClock)
+                val freshRateLimiter = CaffeineRateLimiter(properties, freshClock)
 
-                freshGate.check(context) // 1회
-                freshGate.check(context) // 2회 (1초에 2회 허용)
+                freshRateLimiter.check(context) // 1회
+                freshRateLimiter.check(context) // 2회 (1초에 2회 허용)
             }
 
             it("1초에 허용 한도를 초과하면 RateLimitExceededException 예외를 발생시킨다") {
                 val freshClock = MutableClock(initialInstant)
-                val freshGate = CaffeineRateLimitGate(properties, freshClock)
+                val freshRateLimiter = CaffeineRateLimiter(properties, freshClock)
 
-                freshGate.check(context)
-                freshGate.check(context)
+                freshRateLimiter.check(context)
+                freshRateLimiter.check(context)
                 shouldThrow<RateLimitExceededException> {
-                    freshGate.check(context)
+                    freshRateLimiter.check(context)
                 }
             }
 
             it("1초가 경과하면 1초 버킷이 초기화되어 다시 요청을 보낼 수 있다") {
                 val freshClock = MutableClock(initialInstant)
-                val freshGate = CaffeineRateLimitGate(properties, freshClock)
+                val freshRateLimiter = CaffeineRateLimiter(properties, freshClock)
 
-                freshGate.check(context)
-                freshGate.check(context)
+                freshRateLimiter.check(context)
+                freshRateLimiter.check(context)
                 shouldThrow<RateLimitExceededException> {
-                    freshGate.check(context)
+                    freshRateLimiter.check(context)
                 }
 
                 freshClock.advance(Duration.ofSeconds(1))
 
-                freshGate.check(context)
-                freshGate.check(context)
+                freshRateLimiter.check(context)
+                freshRateLimiter.check(context)
             }
 
             it("10분 한도를 초과하면 1초 한도가 남아있어도 RateLimitExceededException 예외를 발생시킨다") {
                 val freshClock = MutableClock(initialInstant)
-                val freshGate = CaffeineRateLimitGate(properties, freshClock)
+                val freshRateLimiter = CaffeineRateLimiter(properties, freshClock)
 
                 // 1초째: 2회
-                freshGate.check(context)
-                freshGate.check(context)
+                freshRateLimiter.check(context)
+                freshRateLimiter.check(context)
                 freshClock.advance(Duration.ofSeconds(1))
 
                 // 2초째: 2회 (누적 4회)
-                freshGate.check(context)
-                freshGate.check(context)
+                freshRateLimiter.check(context)
+                freshRateLimiter.check(context)
                 freshClock.advance(Duration.ofSeconds(1))
 
                 // 3초째: 1회 (누적 5회)
-                freshGate.check(context)
+                freshRateLimiter.check(context)
 
                 // 누적 6회째 시도 (10분 한도인 5회 초과)
                 shouldThrow<RateLimitExceededException> {
-                    freshGate.check(context)
+                    freshRateLimiter.check(context)
                 }
             }
 
             it("10분이 경과하면 10분 버킷이 초기화되어 다시 요청할 수 있다") {
                 val freshClock = MutableClock(initialInstant)
-                val freshGate = CaffeineRateLimitGate(properties, freshClock)
+                val freshRateLimiter = CaffeineRateLimiter(properties, freshClock)
 
                 // 5회 요청
                 repeat(5) {
-                    freshGate.check(context)
+                    freshRateLimiter.check(context)
                     freshClock.advance(Duration.ofSeconds(1))
                 }
 
                 // 6회째 실패
                 shouldThrow<RateLimitExceededException> {
-                    freshGate.check(context)
+                    freshRateLimiter.check(context)
                 }
 
                 // 10분 진행
                 freshClock.advance(Duration.ofMinutes(10))
 
                 // 다시 정상 통과
-                freshGate.check(context)
+                freshRateLimiter.check(context)
             }
         }
     })

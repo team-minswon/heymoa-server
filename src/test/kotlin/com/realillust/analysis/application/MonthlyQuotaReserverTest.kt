@@ -8,12 +8,12 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 
-class MonthlyQuotaGateTest :
+class MonthlyQuotaReserverTest :
     DescribeSpec({
         describe("월별 쿼터 예약") {
             it("analysisUsageHandler에 조직 ID를 전달하고 UsageReservationGrant를 반환한다") {
                 val analysisUsageHandler = mockk<AnalysisUsageHandler>()
-                val gate = MonthlyQuotaGate(analysisUsageHandler)
+                val reserver = MonthlyQuotaReserver(analysisUsageHandler)
 
                 val grant = UsageReservationGrant(organizationId = 42L, usagePeriodId = 1L, units = 1)
                 val context = AnalysisAdmissionContext(
@@ -23,7 +23,7 @@ class MonthlyQuotaGateTest :
                 )
                 every { analysisUsageHandler.reserveCapacity(42L) } returns grant
 
-                val result = gate.reserve(context)
+                val result = reserver.reserve(context)
 
                 result shouldBe grant
                 verify(exactly = 1) { analysisUsageHandler.reserveCapacity(42L) }

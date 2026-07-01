@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicInteger
 data class RateLimitBucketKey(val organizationId: Long, val window: String, val bucket: Long)
 
 @Component
-class CaffeineRateLimitGate(properties: AnalysisRateLimitProperties, private val clock: Clock) : RateLimitGate {
+class CaffeineRateLimiter(properties: AnalysisRateLimitProperties, private val clock: Clock) : AnalysisRateLimiter {
     private val cache: Cache<RateLimitBucketKey, AtomicInteger> = Caffeine.newBuilder()
         .expireAfterWrite(properties.cacheTtl)
         .maximumSize(properties.maximumSize)

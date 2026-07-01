@@ -1,6 +1,6 @@
 package com.realillust.analysis.presentation.api
 
-import com.realillust.analysis.application.CaffeineRateLimitGate
+import com.realillust.analysis.application.CaffeineRateLimiter
 import com.realillust.analysis.application.exception.RateLimitExceededException
 import com.realillust.common.presentation.api.response.AppErrorType
 import com.realillust.common.presentation.api.security.apikey.ApiKeyAuthenticationToken
@@ -18,9 +18,9 @@ import tools.jackson.databind.ObjectMapper
 
 class RateLimitingFilterTest :
     DescribeSpec({
-        val rateLimitGate = mockk<CaffeineRateLimitGate>()
+        val rateLimiter = mockk<CaffeineRateLimiter>()
         val objectMapper = ObjectMapper()
-        val filter = RateLimitingFilter(rateLimitGate, objectMapper)
+        val filter = RateLimitingFilter(rateLimiter, objectMapper)
 
         beforeEach {
             SecurityContextHolder.clearContext()
@@ -49,7 +49,7 @@ class RateLimitingFilterTest :
                 val response = MockHttpServletResponse()
                 val filterChain = MockFilterChain()
 
-                every { rateLimitGate.check(any()) } throws RateLimitExceededException()
+                every { rateLimiter.check(any()) } throws RateLimitExceededException()
 
                 filter.doFilter(request, response, filterChain)
 

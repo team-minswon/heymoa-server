@@ -1,6 +1,6 @@
 package com.realillust.analysis.presentation.api
 
-import com.realillust.analysis.application.CaffeineRateLimitGate
+import com.realillust.analysis.application.CaffeineRateLimiter
 import com.realillust.analysis.application.dto.AnalysisAdmissionContext
 import com.realillust.analysis.application.exception.RateLimitExceededException
 import com.realillust.common.presentation.api.response.AppErrorType
@@ -17,7 +17,7 @@ import tools.jackson.databind.ObjectMapper
 import tools.jackson.databind.node.NullNode
 
 @Component
-class RateLimitingFilter(private val rateLimitGate: CaffeineRateLimitGate, private val objectMapper: ObjectMapper) :
+class RateLimitingFilter(private val rateLimiter: CaffeineRateLimiter, private val objectMapper: ObjectMapper) :
     OncePerRequestFilter() {
 
     override fun shouldNotFilter(request: HttpServletRequest): Boolean {
@@ -43,7 +43,7 @@ class RateLimitingFilter(private val rateLimitGate: CaffeineRateLimitGate, priva
         )
 
         try {
-            rateLimitGate.check(context)
+            rateLimiter.check(context)
             filterChain.doFilter(request, response)
         } catch (e: RateLimitExceededException) {
             writeError(response, AppErrorType.RATE_LIMIT_EXCEEDED)
