@@ -83,7 +83,10 @@ class IdempotencyFilter(
             coordinator.complete(
                 context = context,
                 statusCode = wrappedResponse.status,
-                responseBody = String(wrappedResponse.contentAsByteArray, resolveCharset(wrappedResponse.characterEncoding)),
+                responseBody = String(
+                    wrappedResponse.contentAsByteArray,
+                    resolveCharset(wrappedResponse.characterEncoding),
+                ),
                 contentType = wrappedResponse.contentType,
             )
         }

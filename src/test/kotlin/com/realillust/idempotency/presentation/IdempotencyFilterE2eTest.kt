@@ -173,16 +173,15 @@ class IdempotencyFilterE2eTest(
         assertThat(stored).isNull()
     }
 
-    private fun postAnalysis(payload: String, idempotencyKey: String?): Response =
-        RestAssured.given()
-            .header(HttpHeaders.AUTHORIZATION, "Bearer $secretKey")
-            .apply {
-                if (idempotencyKey != null) {
-                    header("Idempotency-Key", idempotencyKey)
-                }
+    private fun postAnalysis(payload: String, idempotencyKey: String?): Response = RestAssured.given()
+        .header(HttpHeaders.AUTHORIZATION, "Bearer $secretKey")
+        .apply {
+            if (idempotencyKey != null) {
+                header("Idempotency-Key", idempotencyKey)
             }
-            .body(payload)
-            .post("/v1/analyses")
+        }
+        .body(payload)
+        .post("/v1/analyses")
 
     private fun createUser(email: String): User = userRepository.save(
         User(name = "Idempotency E2E User", email = email, emailVerified = true, image = null),

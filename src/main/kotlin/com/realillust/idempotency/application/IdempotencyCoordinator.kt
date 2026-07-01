@@ -9,9 +9,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.OffsetDateTime
 
 @Component
-class IdempotencyCoordinator(
-    private val repository: IdempotencyKeyRepository,
-) {
+class IdempotencyCoordinator(private val repository: IdempotencyKeyRepository) {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     fun claim(context: IdempotencyRequestContext): IdempotencyClaimResult {
         val now = OffsetDateTime.now()
@@ -44,12 +42,7 @@ class IdempotencyCoordinator(
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    fun complete(
-        context: IdempotencyRequestContext,
-        statusCode: Int,
-        responseBody: String,
-        contentType: String?,
-    ) {
+    fun complete(context: IdempotencyRequestContext, statusCode: Int, responseBody: String, contentType: String?) {
         val key = repository.findByScopedKey(
             organizationId = context.organizationId,
             apiKeyId = context.apiKeyId,

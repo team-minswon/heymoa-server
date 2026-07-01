@@ -112,8 +112,12 @@ class IdempotencyCoordinatorTest(
     }
 
     private fun createFixture(email: String, organizationPublicId: String): Fixture {
-        val owner = userRepository.save(User(name = "Idempotency User", email = email, emailVerified = true, image = null))
-        val organization = organizationRepository.save(Organization(publicId = organizationPublicId, name = organizationPublicId))
+        val owner = userRepository.save(
+            User(name = "Idempotency User", email = email, emailVerified = true, image = null),
+        )
+        val organization = organizationRepository.save(
+            Organization(publicId = organizationPublicId, name = organizationPublicId),
+        )
         organizationMemberRepository.save(
             OrganizationMember(organizationId = organization.id, userId = owner.id, role = OrganizationRole.OWNER),
         )
@@ -126,12 +130,11 @@ class IdempotencyCoordinatorTest(
     }
 
     private data class Fixture(val organization: Organization, val apiKeyId: Long) {
-        fun context(idempotencyKey: String, fingerprint: String): IdempotencyRequestContext =
-            IdempotencyRequestContext(
-                organizationId = organization.id,
-                apiKeyId = apiKeyId,
-                idempotencyKey = idempotencyKey,
-                requestFingerprint = fingerprint,
-            )
+        fun context(idempotencyKey: String, fingerprint: String): IdempotencyRequestContext = IdempotencyRequestContext(
+            organizationId = organization.id,
+            apiKeyId = apiKeyId,
+            idempotencyKey = idempotencyKey,
+            requestFingerprint = fingerprint,
+        )
     }
 }
