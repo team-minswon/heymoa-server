@@ -56,7 +56,7 @@ class AnalysisJobHandlerTest {
     fun `처리 가능한 신규 job은 worker 성공 후 사용량을 확정하고 성공 웹훅을 생성한다`() {
         val job = job(availableAt = Instant.now(clock).minusSeconds(60))
         val analysis = analysis()
-        every { analysisJobRepository.findDue(1, Instant.now(clock)) } returns listOf(job)
+        every { analysisJobRepository.findDueWithLock(1, Instant.now(clock)) } returns listOf(job)
         every { analysisRepository.findById(0L) } returns analysis
         every { workerClient.analyze(any()) } returns ImageAnalysisWorkerResponse()
         every { analysisUsageHandler.commit(0L) } returns true
@@ -87,7 +87,7 @@ class AnalysisJobHandlerTest {
     fun `재시도 가능한 worker 실패는 job을 재예약하고 사용량 예약을 유지한다`() {
         val job = job(availableAt = Instant.now(clock).minusSeconds(60))
         val analysis = analysis()
-        every { analysisJobRepository.findDue(1, Instant.now(clock)) } returns listOf(job)
+        every { analysisJobRepository.findDueWithLock(1, Instant.now(clock)) } returns listOf(job)
         every { analysisRepository.findById(0L) } returns analysis
         every { workerClient.analyze(any()) } throws RetryableImageAnalysisWorkerClientException("작업자 사용 불가")
 
@@ -108,7 +108,7 @@ class AnalysisJobHandlerTest {
     fun `재시도를 모두 소진한 worker 실패는 분석 실패 처리 후 사용량을 해제하고 실패 웹훅을 생성한다`() {
         val job = job(availableAt = Instant.now(clock).minusSeconds(60), attempts = 2)
         val analysis = analysis()
-        every { analysisJobRepository.findDue(1, Instant.now(clock)) } returns listOf(job)
+        every { analysisJobRepository.findDueWithLock(1, Instant.now(clock)) } returns listOf(job)
         every { analysisRepository.findById(0L) } returns analysis
         every { workerClient.analyze(any()) } throws RetryableImageAnalysisWorkerClientException("작업자 사용 불가")
         every { analysisUsageHandler.release(0L) } returns true
@@ -129,7 +129,7 @@ class AnalysisJobHandlerTest {
     fun `재시도 불가 worker 실패는 분석 실패 처리 후 사용량을 확정하고 실패 웹훅을 생성한다`() {
         val job = job(availableAt = Instant.now(clock).minusSeconds(60))
         val analysis = analysis()
-        every { analysisJobRepository.findDue(1, Instant.now(clock)) } returns listOf(job)
+        every { analysisJobRepository.findDueWithLock(1, Instant.now(clock)) } returns listOf(job)
         every { analysisRepository.findById(0L) } returns analysis
         every { workerClient.analyze(any()) } throws NonRetryableImageAnalysisWorkerClientException("올바르지 않은 이미지")
         every { analysisUsageHandler.commit(0L) } returns true
@@ -149,7 +149,7 @@ class AnalysisJobHandlerTest {
     fun `알 수 없는 worker 실패는 재시도 가능한 시스템 실패로 처리한다`() {
         val job = job(availableAt = Instant.now(clock).minusSeconds(60))
         val analysis = analysis()
-        every { analysisJobRepository.findDue(1, Instant.now(clock)) } returns listOf(job)
+        every { analysisJobRepository.findDueWithLock(1, Instant.now(clock)) } returns listOf(job)
         every { analysisRepository.findById(0L) } returns analysis
         every { workerClient.analyze(any()) } throws IllegalStateException("예상하지 못한 오류")
 
@@ -167,7 +167,7 @@ class AnalysisJobHandlerTest {
     fun `오래된 job은 분석 사용량을 만료 처리하고 만료 웹훅 delivery를 생성한다`() {
         val job = job(availableAt = Instant.now(clock).minusSeconds(601))
         val analysis = analysis()
-        every { analysisJobRepository.findDue(1, Instant.now(clock)) } returns listOf(job)
+        every { analysisJobRepository.findDueWithLock(1, Instant.now(clock)) } returns listOf(job)
         every { analysisRepository.findById(0L) } returns analysis
         every { analysisUsageHandler.expire(0L) } returns true
         every { webhookDeliveryHandler.createForAnalysis(analysis, WebhookEventType.ANALYSIS_EXPIRED) } returns 1
@@ -185,7 +185,7 @@ class AnalysisJobHandlerTest {
     @Test
     fun `분석이 없으면 job을 만료 처리한다`() {
         val job = job(availableAt = Instant.now(clock).minusSeconds(60))
-        every { analysisJobRepository.findDue(1, Instant.now(clock)) } returns listOf(job)
+        every { analysisJobRepository.findDueWithLock(1, Instant.now(clock)) } returns listOf(job)
         every { analysisRepository.findById(0L) } returns null
 
         val processedCount = service.processDueJobs(1)

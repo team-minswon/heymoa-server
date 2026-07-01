@@ -5,6 +5,7 @@ import com.realillust.webhook.application.WebhookDeliveryDao
 import com.realillust.webhook.domain.QWebhookDelivery.Companion.webhookDelivery
 import com.realillust.webhook.domain.WebhookDelivery
 import com.realillust.webhook.domain.WebhookDeliveryStatus
+import jakarta.persistence.LockModeType
 import org.springframework.stereotype.Repository
 import java.time.Instant
 
@@ -18,5 +19,7 @@ class WebhookDeliveryDaoImpl(private val queryFactory: JPAQueryFactory) : Webhoo
         )
         .orderBy(webhookDelivery.nextAttemptAt.asc())
         .limit(limit.toLong())
+        .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+        .setHint("jakarta.persistence.lock.timeout", -2)
         .fetch()
 }

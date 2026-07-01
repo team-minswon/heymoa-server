@@ -33,9 +33,10 @@ class AnalysisJobHandler(
         ),
     )
 
+    @Transactional
     fun processDueJobs(limit: Int): Int {
         val now = Instant.now(clock)
-        return analysisJobRepository.findDue(limit, now).onEach { processJob(it, now) }.size
+        return analysisJobRepository.findDueWithLock(limit, now).onEach { processJob(it, now) }.size
     }
 
     private fun processJob(job: AnalysisJob, now: Instant) {
