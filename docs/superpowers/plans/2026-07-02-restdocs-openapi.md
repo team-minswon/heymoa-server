@@ -29,7 +29,7 @@
   - Field descriptor helpers and `AppResponse`/`AppErrorType` response helpers.
 - Create `src/test/kotlin/com/realillust/docs/analysis/AnalysisV1DocsTest.kt`
   - Documents `POST /v1/analyses` success and `QUOTA_EXCEEDED` failure.
-  - Uses private request fixture data classes because `AnalysisV1Controller` currently accepts `ObjectNode` instead of a production request DTO.
+  - Uses `ObjectNode` request fixtures because `AnalysisV1Controller` currently accepts raw JSON instead of a production request DTO.
 
 ---
 
@@ -410,7 +410,11 @@ rtk git commit -m "test: add reusable restdocs field helpers"
 
 - [ ] **Step 1: Write docs test for success and quota failure**
 
-Create `src/test/kotlin/com/realillust/docs/analysis/AnalysisV1DocsTest.kt`:
+Create `src/test/kotlin/com/realillust/docs/analysis/AnalysisV1DocsTest.kt`.
+
+Implementation note: the initial plan considered private request fixture DTOs, but the current production controller accepts `ObjectNode`. The implemented docs test therefore builds an `ObjectNode` request payload with the shared test `ObjectMapper` so the test stays aligned with the current controller contract. When a production request DTO is introduced later, this docs test should switch to that DTO.
+
+Reference shape:
 
 ```kotlin
 package com.realillust.docs.analysis

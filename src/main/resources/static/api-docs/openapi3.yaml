@@ -1,0 +1,85 @@
+openapi: 3.0.1
+info:
+  title: RealIllust API
+  description: RealIllust API Documentation
+  version: 0.0.1-SNAPSHOT
+servers:
+- url: http://localhost:8080
+tags: []
+paths:
+  /v1/analyses:
+    post:
+      tags:
+      - Analysis
+      summary: analysis 생성
+      description: analysis 생성 요청을 접수하고 비동기 처리 대기 상태로 전환합니다.
+      operationId: analysis-create-
+      requestBody:
+        content:
+          application/json;charset=UTF-8:
+            schema:
+              $ref: "#/components/schemas/AnalysisCreateRequest"
+            examples:
+              analysis-create-success:
+                value: |-
+                  {
+                    "input" : {
+                      "kind" : "image_url",
+                      "value" : "https://example.com/image.png"
+                    }
+                  }
+              analysis-create-quota-exceeded:
+                value: |-
+                  {
+                    "input" : {
+                      "kind" : "image_url",
+                      "value" : "https://example.com/image.png"
+                    }
+                  }
+      responses:
+        "202":
+          description: "202"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalysisReceiptResponse"
+              examples:
+                analysis-create-success:
+                  value: |-
+                    {
+                      "success" : true,
+                      "data" : {
+                        "analysisId" : "0197be67-89ab-7cde-b012-3456789abcde",
+                        "status" : "QUEUED"
+                      },
+                      "error" : null
+                    }
+        "402":
+          description: "402"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppErrorResponse"
+              examples:
+                analysis-create-quota-exceeded:
+                  value: |-
+                    {
+                      "success" : false,
+                      "data" : null,
+                      "error" : {
+                        "code" : "QUOTA_EXCEEDED",
+                        "message" : "월간 사용량 한도를 초과했습니다.",
+                        "details" : null
+                      }
+                    }
+components:
+  schemas:
+    AppErrorResponse:
+      title: AppErrorResponse
+      type: object
+    AnalysisCreateRequest:
+      title: AnalysisCreateRequest
+      type: object
+    AnalysisReceiptResponse:
+      title: AnalysisReceiptResponse
+      type: object
