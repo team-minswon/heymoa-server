@@ -30,7 +30,7 @@ import com.realillust.webhook.domain.WebhookEndpoint
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Instant
-import java.util.UUID
+import java.util.*
 
 class WebhookQueryDaoTest(
     private val userRepository: UserRepository,

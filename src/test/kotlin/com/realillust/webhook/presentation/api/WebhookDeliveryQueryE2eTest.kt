@@ -36,7 +36,7 @@ import org.hamcrest.Matchers.notNullValue
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpStatus
 import java.time.Instant
-import java.util.UUID
+import java.util.*
 
 class WebhookDeliveryQueryE2eTest(
     private val userRepository: UserRepository,

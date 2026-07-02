@@ -22,7 +22,7 @@ import com.realillust.user.application.UserRepository
 import com.realillust.user.domain.User
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import java.util.UUID
+import java.util.*
 
 class AnalysisQueryDaoTest(
     private val userRepository: UserRepository,

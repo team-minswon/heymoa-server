@@ -134,91 +134,60 @@ val copyOpenApiSpecToBuildResources by tasks.registering(Copy::class) {
         if (line.contains("operationId:")) {
             val indent = line.takeWhile { it.isWhitespace() }
             val originalId = line.substringAfter("operationId:").trim()
-            val resolvedId = when {
-                originalId.contains("analysis-create") || originalId.contains("create-analysis") -> "create-analysis"
-
-                originalId.contains("analysis-get") || originalId.contains("get-analysis") -> "get-analysis"
-
-                originalId.contains("user-me") || originalId.contains("get-current-user") -> "get-current-user"
-
-                originalId.contains("auth-refresh") || originalId.contains("refresh-session") -> "refresh-session"
-
-                originalId.contains("auth-logout") || originalId.contains("logout-session") -> "logout-session"
-
-                originalId.contains(
-                    "organization-list",
-                ) || originalId.contains("get-organizations") -> "get-organizations"
-
-                originalId.contains("organization-detail") || originalId.contains("organization-forbidden") ||
-                    originalId.contains("get-organization") -> "get-organization"
-
-                originalId.contains(
-                    "organization-update",
-                ) || originalId.contains("update-organization-name") -> "update-organization-name"
-
-                originalId.contains(
-                    "organization-members",
-                ) || originalId.contains("get-organization-members") -> "get-organization-members"
-
-                originalId.contains(
-                    "onboarding-profile-submit",
-                ) || originalId.contains("submit-onboarding-profile") -> "submit-onboarding-profile"
-
-                originalId.contains("api-key-list") || originalId.contains("get-api-keys") -> "get-api-keys"
-
-                originalId.contains("api-key-create") || originalId.contains("create-api-key") -> "create-api-key"
-
-                originalId.contains(
-                    "api-key-update",
-                ) || originalId.contains("update-api-key-name") -> "update-api-key-name"
-
-                originalId.contains("api-key-revoke") || originalId.contains("revoke-api-key") -> "revoke-api-key"
-
-                originalId.contains(
-                    "webhook-endpoint-create",
-                ) || originalId.contains("create-webhook-endpoint") -> "create-webhook-endpoint"
-
-                originalId.contains(
-                    "webhook-endpoint-list",
-                ) || originalId.contains("get-webhook-endpoints") -> "get-webhook-endpoints"
-
-                originalId.contains(
-                    "webhook-endpoint-update",
-                ) || originalId.contains("update-webhook-endpoint") -> "update-webhook-endpoint"
-
-                originalId.contains(
-                    "webhook-endpoint-delete",
-                ) || originalId.contains("delete-webhook-endpoint") -> "delete-webhook-endpoint"
-
-                originalId.contains(
-                    "webhook-delivery-list",
-                ) || originalId.contains("get-webhook-deliveries") -> "get-webhook-deliveries"
-
-                originalId.contains(
-                    "webhook-attempt-list",
-                ) || originalId.contains("get-webhook-attempts") -> "get-webhook-attempts"
-
-                originalId.contains(
-                    "organization-analysis-list",
-                ) || originalId.contains("get-organization-analyses") -> "get-organization-analyses"
-
-                originalId.contains(
-                    "organization-usage-current",
-                ) || originalId.contains("get-usage-summary") -> "get-usage-summary"
-
-                originalId.contains(
-                    "security-google-oauth-authorize",
-                ) || originalId.contains("google-oauth-authorize") -> "google-oauth-authorize"
-
-                originalId.contains(
-                    "security-google-oauth-callback",
-                ) || originalId.contains("google-oauth-callback") -> "google-oauth-callback"
-
-                else -> originalId
-            }
+            val resolvedId = originalId.substringBefore("--")
             "${indent}operationId: $resolvedId"
         } else {
             line
+        }
+    }
+    doLast {
+        val specFile = layout.buildDirectory.file("resources/main/static/api-docs/openapi3.yaml").get().asFile
+        if (specFile.exists()) {
+            val content = specFile.readText()
+            var updated = content.replace(
+                "components:",
+                """
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      name: Authorization
+      in: header
+    CookieAuth:
+      type: apiKey
+      name: access_token
+      in: cookie
+                """.trimIndent(),
+            )
+
+            val lines = updated.split("\n")
+            val newLines = mutableListOf<String>()
+            var currentPath = ""
+
+            for (line in lines) {
+                newLines.add(line)
+                val trimmed = line.trim()
+                if (trimmed.startsWith("/") && trimmed.endsWith(":")) {
+                    currentPath = trimmed.substringBefore(":")
+                }
+
+                if ((trimmed == "get:" || trimmed == "post:" || trimmed == "patch:" || trimmed == "delete:") &&
+                    currentPath.isNotEmpty()
+                ) {
+                    val indent = line.takeWhile { it.isWhitespace() }
+                    val methodIndent = indent + "  "
+
+                    if (!currentPath.contains("/v1/auth/oauth2")) {
+                        newLines.add("$methodIndent" + "security:")
+                        if (currentPath.contains("/v1/analyses")) {
+                            newLines.add("$methodIndent" + "- ApiKeyAuth: []")
+                        } else {
+                            newLines.add("$methodIndent" + "- CookieAuth: []")
+                        }
+                    }
+                }
+            }
+            specFile.writeText(newLines.joinToString("\n"))
         }
     }
 }

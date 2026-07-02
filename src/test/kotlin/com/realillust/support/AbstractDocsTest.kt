@@ -1,7 +1,6 @@
 package com.realillust.support
 
 import com.realillust.common.presentation.api.security.UserPrincipal
-import com.realillust.common.presentation.api.security.apikey.ApiKeyAuthenticationToken
 import com.realillust.common.presentation.api.security.apikey.ApiKeyPrincipal
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
