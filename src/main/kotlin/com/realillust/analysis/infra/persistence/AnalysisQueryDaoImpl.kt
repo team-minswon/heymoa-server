@@ -5,9 +5,13 @@ import com.querydsl.jpa.impl.JPAQueryFactory
 import com.realillust.analysis.application.AnalysisQueryDao
 import com.realillust.analysis.application.dto.AnalysisListFilter
 import com.realillust.analysis.application.dto.AnalysisListItemResult
+import com.realillust.analysis.application.dto.QUsageSummaryResult
 import com.realillust.analysis.application.dto.QAnalysisListItemResult
+import com.realillust.analysis.application.dto.UsageSummaryResult
 import com.realillust.analysis.domain.QAnalysis.Companion.analysis
+import com.realillust.analysis.domain.QUsagePeriod.Companion.usagePeriod
 import org.springframework.stereotype.Repository
+import java.time.Instant
 
 @Repository
 class AnalysisQueryDaoImpl(private val queryFactory: JPAQueryFactory) : AnalysisQueryDao {
@@ -44,4 +48,26 @@ class AnalysisQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Analysis
             .limit(limitPlusOne.toLong())
             .fetch()
     }
+
+    override fun findUsageSummary(
+        organizationId: Long,
+        periodStart: Instant,
+        periodEnd: Instant,
+    ): UsageSummaryResult? = queryFactory
+        .select(
+            QUsageSummaryResult(
+                usagePeriod.periodStart,
+                usagePeriod.periodEnd,
+                usagePeriod.limitCount,
+                usagePeriod.usedCount,
+                usagePeriod.reservedCount,
+            ),
+        )
+        .from(usagePeriod)
+        .where(
+            usagePeriod.organizationId.eq(organizationId),
+            usagePeriod.periodStart.eq(periodStart),
+            usagePeriod.periodEnd.eq(periodEnd),
+        )
+        .fetchOne()
 }
