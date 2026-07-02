@@ -5,8 +5,8 @@ import com.querydsl.jpa.impl.JPAQueryFactory
 import com.realillust.analysis.application.AnalysisQueryDao
 import com.realillust.analysis.application.dto.AnalysisListFilter
 import com.realillust.analysis.application.dto.AnalysisListItemResult
-import com.realillust.analysis.application.dto.QUsageSummaryResult
 import com.realillust.analysis.application.dto.QAnalysisListItemResult
+import com.realillust.analysis.application.dto.QUsageSummaryResult
 import com.realillust.analysis.application.dto.UsageSummaryResult
 import com.realillust.analysis.domain.QAnalysis.Companion.analysis
 import com.realillust.analysis.domain.QUsagePeriod.Companion.usagePeriod

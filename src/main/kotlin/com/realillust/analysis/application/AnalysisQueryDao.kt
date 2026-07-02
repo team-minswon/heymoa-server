@@ -13,9 +13,5 @@ interface AnalysisQueryDao {
         limitPlusOne: Int,
     ): List<AnalysisListItemResult>
 
-    fun findUsageSummary(
-        organizationId: Long,
-        periodStart: Instant,
-        periodEnd: Instant,
-    ): UsageSummaryResult?
+    fun findUsageSummary(organizationId: Long, periodStart: Instant, periodEnd: Instant): UsageSummaryResult?
 }

@@ -139,18 +139,15 @@ class OrganizationAnalysisE2eTest(
     private fun createApiKey(user: User, organization: Organization, name: String = "Analysis key") =
         requireNotNull(apiKeyRepository.findByKeyId(createApiKeyService(user.id, organization.publicId, name).id))
 
-    private fun saveAnalysis(
-        organizationId: Long,
-        apiKeyId: Long,
-        status: AnalysisStatus,
-    ): Analysis = analysisRepository.save(
-        Analysis(
-            publicId = UUID.randomUUID(),
-            organizationId = organizationId,
-            apiKeyId = apiKeyId,
-            source = AnalysisSource.API,
-            status = status,
-            requestPayload = objectMapper.readTree("""{"input":{"kind":"untyped"}}"""),
-        ),
-    )
+    private fun saveAnalysis(organizationId: Long, apiKeyId: Long, status: AnalysisStatus): Analysis =
+        analysisRepository.save(
+            Analysis(
+                publicId = UUID.randomUUID(),
+                organizationId = organizationId,
+                apiKeyId = apiKeyId,
+                source = AnalysisSource.API,
+                status = status,
+                requestPayload = objectMapper.readTree("""{"input":{"kind":"untyped"}}"""),
+            ),
+        )
 }

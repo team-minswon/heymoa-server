@@ -12,14 +12,13 @@ data class WebhookAttemptListItemResponse(
     val createdAt: Instant,
 ) {
     companion object {
-        fun from(result: WebhookAttemptListItemResult): WebhookAttemptListItemResponse =
-            WebhookAttemptListItemResponse(
-                attemptNumber = result.attemptNumber,
-                responseStatus = result.responseStatus,
-                errorType = result.errorType,
-                responseBodyExcerpt = result.responseBodyExcerpt,
-                latencyMs = result.latencyMs,
-                createdAt = result.createdAt,
-            )
+        fun from(result: WebhookAttemptListItemResult): WebhookAttemptListItemResponse = WebhookAttemptListItemResponse(
+            attemptNumber = result.attemptNumber,
+            responseStatus = result.responseStatus,
+            errorType = result.errorType,
+            responseBodyExcerpt = result.responseBodyExcerpt,
+            latencyMs = result.latencyMs,
+            createdAt = result.createdAt,
+        )
     }
 }

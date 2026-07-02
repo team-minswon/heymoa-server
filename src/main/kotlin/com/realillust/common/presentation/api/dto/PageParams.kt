@@ -3,10 +3,7 @@ package com.realillust.common.presentation.api.dto
 import com.realillust.common.application.pagination.InvalidCursorException
 import com.realillust.common.application.pagination.InvalidCursorLimitException
 
-data class PageParams(
-    val limit: Int = DEFAULT_LIMIT,
-    val cursor: Long? = null,
-) {
+data class PageParams(val limit: Int = DEFAULT_LIMIT, val cursor: Long? = null) {
     fun validatedLimit(): Int {
         if (limit !in MIN_LIMIT..MAX_LIMIT) {
             throw InvalidCursorLimitException()

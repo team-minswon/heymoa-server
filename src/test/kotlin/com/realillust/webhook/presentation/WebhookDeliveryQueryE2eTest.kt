@@ -130,11 +130,7 @@ class WebhookDeliveryQueryE2eTest(
         return organization
     }
 
-    private fun saveDelivery(
-        user: User,
-        organization: Organization,
-        status: WebhookDeliveryStatus,
-    ): WebhookDelivery {
+    private fun saveDelivery(user: User, organization: Organization, status: WebhookDeliveryStatus): WebhookDelivery {
         val createdKey = createApiKeyService(user.id, organization.publicId, "Webhook delivery key")
         val apiKey = requireNotNull(apiKeyRepository.findByKeyId(createdKey.id))
         val analysis = analysisRepository.save(
