@@ -14,11 +14,11 @@
 
 Shared pagination:
 
-- Create `src/main/kotlin/com/realillust/common/application/pagination/CursorPage.kt`
+- Create `src/main/kotlin/com/realillust/common/application/pagination/PageResult.kt`
 - Create `src/main/kotlin/com/realillust/common/application/pagination/CursorPaginationException.kt`
-- Create `src/main/kotlin/com/realillust/common/presentation/api/dto/CursorPageParams.kt`
-- Create `src/main/kotlin/com/realillust/common/presentation/api/dto/CursorPageResponse.kt`
-- Create `src/test/kotlin/com/realillust/common/application/pagination/CursorPageTest.kt`
+- Create `src/main/kotlin/com/realillust/common/presentation/api/dto/PageParams.kt`
+- Create `src/main/kotlin/com/realillust/common/presentation/api/dto/PageResponse.kt`
+- Create `src/test/kotlin/com/realillust/common/application/pagination/PageResultTest.kt`
 
 Analysis and usage queries:
 
@@ -73,15 +73,15 @@ Tests:
 
 **Files:**
 
-- Create: `src/main/kotlin/com/realillust/common/application/pagination/CursorPage.kt`
+- Create: `src/main/kotlin/com/realillust/common/application/pagination/PageResult.kt`
 - Create: `src/main/kotlin/com/realillust/common/application/pagination/CursorPaginationException.kt`
-- Create: `src/main/kotlin/com/realillust/common/presentation/api/dto/CursorPageParams.kt`
-- Create: `src/main/kotlin/com/realillust/common/presentation/api/dto/CursorPageResponse.kt`
-- Test: `src/test/kotlin/com/realillust/common/application/pagination/CursorPageTest.kt`
+- Create: `src/main/kotlin/com/realillust/common/presentation/api/dto/PageParams.kt`
+- Create: `src/main/kotlin/com/realillust/common/presentation/api/dto/PageResponse.kt`
+- Test: `src/test/kotlin/com/realillust/common/application/pagination/PageResultTest.kt`
 
-- [ ] **Step 1: Write the failing CursorPage test**
+- [ ] **Step 1: Write the failing PageResult test**
 
-Create `src/test/kotlin/com/realillust/common/application/pagination/CursorPageTest.kt`:
+Create `src/test/kotlin/com/realillust/common/application/pagination/PageResultTest.kt`:
 
 ```kotlin
 package com.realillust.common.application.pagination
@@ -89,12 +89,12 @@ package com.realillust.common.application.pagination
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
-class CursorPageTest : DescribeSpec({
-    describe("CursorPage") {
+class PageResultTest : DescribeSpec({
+    describe("PageResult") {
         data class Item(val cursorId: Long, val name: String)
 
         it("limit보다 하나 더 조회한 결과로 hasNext와 lastCursor를 계산한다") {
-            val page = CursorPage.from(
+            val page = PageResult.from(
                 fetchedItems = listOf(Item(10, "a"), Item(9, "b"), Item(8, "c")),
                 limit = 2,
                 cursorIdOf = { it.cursorId },
@@ -107,7 +107,7 @@ class CursorPageTest : DescribeSpec({
         }
 
         it("다음 페이지가 없으면 lastCursor는 null이다") {
-            val page = CursorPage.from(
+            val page = PageResult.from(
                 fetchedItems = listOf(Item(10, "a")),
                 limit = 2,
                 cursorIdOf = { it.cursorId },
@@ -126,19 +126,19 @@ class CursorPageTest : DescribeSpec({
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.common.application.pagination.CursorPageTest
+rtk ./gradlew test --tests com.realillust.common.application.pagination.PageResultTest
 ```
 
-Expected: FAIL because `CursorPage` does not exist.
+Expected: FAIL because `PageResult` does not exist.
 
 - [ ] **Step 3: Add shared pagination types**
 
-Create `src/main/kotlin/com/realillust/common/application/pagination/CursorPage.kt`:
+Create `src/main/kotlin/com/realillust/common/application/pagination/PageResult.kt`:
 
 ```kotlin
 package com.realillust.common.application.pagination
 
-data class CursorPage<T>(
+data class PageResult<T>(
     val items: List<T>,
     val hasNext: Boolean,
     val lastCursor: Long?,
@@ -150,12 +150,12 @@ data class CursorPage<T>(
             fetchedItems: List<T>,
             limit: Int,
             cursorIdOf: (T) -> Long,
-        ): CursorPage<T> {
+        ): PageResult<T> {
             val hasNext = fetchedItems.size > limit
             val pageItems = if (hasNext) fetchedItems.take(limit) else fetchedItems
             val lastCursor = if (hasNext && pageItems.isNotEmpty()) cursorIdOf(pageItems.last()) else null
 
-            return CursorPage(
+            return PageResult(
                 items = pageItems,
                 hasNext = hasNext,
                 lastCursor = lastCursor,
@@ -177,7 +177,7 @@ class InvalidCursorLimitException(message: String = "조회 limit이 올바르�
 class InvalidCursorException(message: String = "조회 cursor가 올바르지 않습니다.") : BaseException(message)
 ```
 
-Create `src/main/kotlin/com/realillust/common/presentation/api/dto/CursorPageParams.kt`:
+Create `src/main/kotlin/com/realillust/common/presentation/api/dto/PageParams.kt`:
 
 ```kotlin
 package com.realillust.common.presentation.api.dto
@@ -185,7 +185,7 @@ package com.realillust.common.presentation.api.dto
 import com.realillust.common.application.pagination.InvalidCursorException
 import com.realillust.common.application.pagination.InvalidCursorLimitException
 
-data class CursorPageParams(
+data class PageParams(
     val limit: Int = DEFAULT_LIMIT,
     val cursor: Long? = null,
 ) {
@@ -211,21 +211,21 @@ data class CursorPageParams(
 }
 ```
 
-Create `src/main/kotlin/com/realillust/common/presentation/api/dto/CursorPageResponse.kt`:
+Create `src/main/kotlin/com/realillust/common/presentation/api/dto/PageResponse.kt`:
 
 ```kotlin
 package com.realillust.common.presentation.api.dto
 
-import com.realillust.common.application.pagination.CursorPage
+import com.realillust.common.application.pagination.PageResult
 
-data class CursorPageResponse<T>(
+data class PageResponse<T>(
     val items: List<T>,
     val hasNext: Boolean,
     val size: Int,
     val lastCursor: Long?,
 ) {
     companion object {
-        fun <T> from(page: CursorPage<T>): CursorPageResponse<T> = CursorPageResponse(
+        fun <T> from(page: PageResult<T>): PageResponse<T> = PageResponse(
             items = page.items,
             hasNext = page.hasNext,
             size = page.size,
@@ -240,7 +240,7 @@ data class CursorPageResponse<T>(
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.common.application.pagination.CursorPageTest
+rtk ./gradlew test --tests com.realillust.common.application.pagination.PageResultTest
 ```
 
 Expected: PASS.
@@ -248,7 +248,7 @@ Expected: PASS.
 Commit:
 
 ```bash
-rtk git add src/main/kotlin/com/realillust/common/application/pagination src/main/kotlin/com/realillust/common/presentation/api/dto src/test/kotlin/com/realillust/common/application/pagination/CursorPageTest.kt
+rtk git add src/main/kotlin/com/realillust/common/application/pagination src/main/kotlin/com/realillust/common/presentation/api/dto src/test/kotlin/com/realillust/common/application/pagination/PageResultTest.kt
 rtk git commit -m "feat: add long cursor pagination contract"
 ```
 
@@ -381,14 +381,14 @@ val items = analysisQueryDao.findAnalysisListItems(
     cursor = cursor,
     limitPlusOne = limit + 1,
 )
-return CursorPage.from(items, limit) { it.cursorId }
+return PageResult.from(items, limit) { it.cursorId }
 ```
 
 Params:
 
 ```kotlin
 data class GetAnalysesParams(
-    val limit: Int = CursorPageParams.DEFAULT_LIMIT,
+    val limit: Int = PageParams.DEFAULT_LIMIT,
     val cursor: Long? = null,
     val status: String? = null,
     val apiKeyId: Long? = null,
@@ -599,7 +599,7 @@ GET /v1/organizations/{organizationPublicId}/webhook-deliveries/{deliveryId}/att
 Both services return:
 
 ```kotlin
-CursorPage.from(items, limit) { it.cursorId }
+PageResult.from(items, limit) { it.cursorId }
 ```
 
 Responses expose:

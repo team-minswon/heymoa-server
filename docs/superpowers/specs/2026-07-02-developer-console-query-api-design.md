@@ -183,7 +183,7 @@ Query parameters:
 
 | Name | Description |
 | --- | --- |
-| `limit` | cursor page size |
+| `limit` | page size |
 | `cursor` | 이전 응답의 `lastCursor` |
 | `status` | analysis 상태 필터 |
 | `apiKeyId` | 특정 API key로 생성된 요청 필터 |
@@ -249,7 +249,7 @@ Query parameters:
 
 | Name | Description |
 | --- | --- |
-| `limit` | cursor page size |
+| `limit` | page size |
 | `cursor` | 이전 응답의 `lastCursor` |
 | `status` | delivery 상태 필터 |
 | `endpointId` | webhook endpoint 필터 |
@@ -287,7 +287,7 @@ Query parameters:
 
 | Name | Description |
 | --- | --- |
-| `limit` | cursor page size |
+| `limit` | page size |
 | `cursor` | 이전 응답의 `lastCursor` |
 
 Response item:
