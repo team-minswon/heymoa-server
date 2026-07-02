@@ -38,7 +38,7 @@ class OrganizationV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 document(
-                    "get-organizations",
+                    "organization-list-success",
                     ResourceSnippetParameters.builder()
                         .tag("Organization")
                         .summary("조직 목록 조회")
@@ -68,7 +68,7 @@ class OrganizationV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 document(
-                    "get-organization",
+                    "organization-detail-success",
                     ResourceSnippetParameters.builder()
                         .tag("Organization")
                         .summary("조직 상세 조회")
@@ -97,7 +97,7 @@ class OrganizationV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 document(
-                    "get-organization-members",
+                    "organization-members-success",
                     ResourceSnippetParameters.builder()
                         .tag("Organization")
                         .summary("조직 멤버 목록 조회")
@@ -137,7 +137,7 @@ class OrganizationV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 document(
-                    "update-organization-name",
+                    "organization-update-success",
                     ResourceSnippetParameters.builder()
                         .tag("Organization")
                         .summary("조직 이름 수정")
@@ -159,7 +159,7 @@ class OrganizationV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isForbidden)
             .andDo(
                 document(
-                    "get-organization",
+                    "organization-forbidden",
                     ResourceSnippetParameters.builder()
                         .tag("Organization")
                         .summary("조직 상세 조회")

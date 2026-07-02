@@ -44,7 +44,7 @@ class AnalysisV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isAccepted)
             .andDo(
                 document(
-                    "create-analysis",
+                    "analysis-create-success",
                     ResourceSnippetParameters.builder()
                         .tag("Analysis")
                         .summary("API 분석 요청")
@@ -89,7 +89,7 @@ class AnalysisV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isPaymentRequired)
             .andDo(
                 document(
-                    "create-analysis",
+                    "analysis-create-quota-exceeded",
                     ResourceSnippetParameters.builder()
                         .tag("Analysis")
                         .summary("API 분석 요청")
@@ -126,7 +126,7 @@ class AnalysisV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 document(
-                    "get-analysis",
+                    "analysis-get-success",
                     ResourceSnippetParameters.builder()
                         .tag("Analysis")
                         .summary("분석 결과 조회")
@@ -160,7 +160,7 @@ class AnalysisV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isTooManyRequests)
             .andDo(
                 document(
-                    "create-analysis",
+                    "analysis-create-rate-limit-exceeded",
                     ResourceSnippetParameters.builder()
                         .tag("Analysis")
                         .summary("API 분석 요청")
@@ -191,7 +191,7 @@ class AnalysisV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isConflict)
             .andDo(
                 document(
-                    "create-analysis",
+                    "analysis-create-idempotency-conflict",
                     ResourceSnippetParameters.builder()
                         .tag("Analysis")
                         .summary("API 분석 요청")

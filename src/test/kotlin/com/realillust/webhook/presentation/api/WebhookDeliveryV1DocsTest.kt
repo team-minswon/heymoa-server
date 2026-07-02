@@ -42,7 +42,7 @@ class WebhookDeliveryV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 documentResource(
-                    "get-webhook-deliveries",
+                    "webhook-delivery-list-success",
                     ResourceSnippetParameters.builder()
                         .tag("Webhook Delivery")
                         .summary("웹훅 delivery 목록 조회")
@@ -98,7 +98,7 @@ class WebhookDeliveryV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 documentResource(
-                    "get-webhook-attempts",
+                    "webhook-attempt-list-success",
                     ResourceSnippetParameters.builder()
                         .tag("Webhook Delivery")
                         .summary("웹훅 attempt 목록 조회")

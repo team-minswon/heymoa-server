@@ -40,7 +40,7 @@ class WebhookV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isCreated)
             .andDo(
                 document(
-                    "create-webhook-endpoint",
+                    "webhook-endpoint-create-success",
                     ResourceSnippetParameters.builder()
                         .tag("Webhook")
                         .summary("웹훅 endpoint 생성")
@@ -63,7 +63,7 @@ class WebhookV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 document(
-                    "get-webhook-endpoints",
+                    "webhook-endpoint-list-success",
                     ResourceSnippetParameters.builder()
                         .tag("Webhook")
                         .summary("웹훅 endpoint 목록 조회")
@@ -94,7 +94,7 @@ class WebhookV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 document(
-                    "update-webhook-endpoint",
+                    "webhook-endpoint-update-success",
                     ResourceSnippetParameters.builder()
                         .tag("Webhook")
                         .summary("웹훅 endpoint 수정")
@@ -123,7 +123,7 @@ class WebhookV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 document(
-                    "delete-webhook-endpoint",
+                    "webhook-endpoint-delete-success",
                     ResourceSnippetParameters.builder()
                         .tag("Webhook")
                         .summary("웹훅 endpoint 삭제")

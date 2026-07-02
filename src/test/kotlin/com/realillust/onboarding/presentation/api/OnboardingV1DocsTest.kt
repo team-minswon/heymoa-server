@@ -28,7 +28,7 @@ class OnboardingV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 document(
-                    "submit-onboarding-profile",
+                    "onboarding-profile-submit-success",
                     ResourceSnippetParameters.builder()
                         .tag("Onboarding")
                         .summary("온보딩 프로필 제출")

@@ -42,7 +42,7 @@ class OrganizationAnalysisV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 documentResource(
-                    "get-organization-analyses",
+                    "organization-analysis-list-success",
                     ResourceSnippetParameters.builder()
                         .tag("Organization Analysis")
                         .summary("조직 분석 목록 조회")
@@ -86,7 +86,7 @@ class OrganizationAnalysisV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 documentResource(
-                    "get-usage-summary",
+                    "organization-usage-current-success",
                     ResourceSnippetParameters.builder()
                         .tag("Organization Analysis")
                         .summary("조직 사용량 요약 조회")

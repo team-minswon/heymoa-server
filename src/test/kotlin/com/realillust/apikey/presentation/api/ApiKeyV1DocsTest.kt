@@ -40,7 +40,7 @@ class ApiKeyV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 documentResource(
-                    "get-api-keys",
+                    "api-key-list-success",
                     ResourceSnippetParameters.builder()
                         .tag("API Key")
                         .summary("API key 목록 조회")
@@ -85,7 +85,7 @@ class ApiKeyV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isCreated)
             .andDo(
                 document(
-                    "create-api-key",
+                    "api-key-create-success",
                     ResourceSnippetParameters.builder()
                         .tag("API Key")
                         .summary("API key 생성")
@@ -127,7 +127,7 @@ class ApiKeyV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 document(
-                    "update-api-key-name",
+                    "api-key-update-success",
                     ResourceSnippetParameters.builder()
                         .tag("API Key")
                         .summary("API key 이름 수정")
@@ -160,7 +160,7 @@ class ApiKeyV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 document(
-                    "revoke-api-key",
+                    "api-key-revoke-success",
                     ResourceSnippetParameters.builder()
                         .tag("API Key")
                         .summary("API key 만료")
@@ -191,7 +191,7 @@ class ApiKeyV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isBadRequest)
             .andDo(
                 document(
-                    "create-api-key",
+                    "api-key-create-validation-failed",
                     ResourceSnippetParameters.builder()
                         .tag("API Key")
                         .summary("API key 생성")

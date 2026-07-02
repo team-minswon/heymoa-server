@@ -68,7 +68,7 @@ class SecurityErrorDocsTest {
             .andExpect(status().isUnauthorized)
             .andDo(
                 document(
-                    "create-analysis",
+                    "security-api-key-authentication-failed",
                     ResourceSnippetParameters.builder()
                         .tag("Analysis")
                         .summary("API 분석 요청")
@@ -86,7 +86,7 @@ class SecurityErrorDocsTest {
             .andExpect(status().isUnauthorized)
             .andDo(
                 document(
-                    "get-current-user",
+                    "security-user-authentication-required",
                     ResourceSnippetParameters.builder()
                         .tag("User")
                         .summary("내 프로필 조회")
@@ -103,7 +103,7 @@ class SecurityErrorDocsTest {
             .andExpect(status().isUnauthorized)
             .andDo(
                 document(
-                    "get-current-user",
+                    "security-invalid-access-token",
                     ResourceSnippetParameters.builder()
                         .tag("User")
                         .summary("내 프로필 조회")
@@ -120,7 +120,7 @@ class SecurityErrorDocsTest {
             .andExpect(status().isUnauthorized)
             .andDo(
                 document(
-                    "get-current-user",
+                    "security-expired-access-token",
                     ResourceSnippetParameters.builder()
                         .tag("User")
                         .summary("내 프로필 조회")
@@ -137,7 +137,7 @@ class SecurityErrorDocsTest {
             .andExpect(status().isForbidden)
             .andDo(
                 document(
-                    "get-organization",
+                    "security-user-access-denied",
                     ResourceSnippetParameters.builder()
                         .tag("Organization")
                         .summary("조직 상세 조회")
@@ -157,7 +157,7 @@ class SecurityErrorDocsTest {
             )
             .andDo(
                 document(
-                    "google-oauth-authorize",
+                    "security-google-oauth-authorize",
                     ResourceSnippetParameters.builder()
                         .tag("Security")
                         .summary("Google OAuth 인증 시작")
@@ -187,7 +187,7 @@ class SecurityErrorDocsTest {
             )
             .andDo(
                 document(
-                    "google-oauth-callback",
+                    "security-google-oauth-callback-success",
                     ResourceSnippetParameters.builder()
                         .tag("Security")
                         .summary("Google OAuth 인증 성공 콜백")

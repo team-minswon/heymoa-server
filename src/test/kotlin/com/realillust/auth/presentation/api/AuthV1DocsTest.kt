@@ -46,7 +46,7 @@ class AuthV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 document(
-                    "refresh-session",
+                    "auth-refresh-success",
                     ResourceSnippetParameters.builder()
                         .tag("Auth")
                         .summary("세션 토큰 갱신")
@@ -82,7 +82,7 @@ class AuthV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isUnauthorized)
             .andDo(
                 document(
-                    "refresh-session",
+                    "auth-refresh-missing-token",
                     ResourceSnippetParameters.builder()
                         .tag("Auth")
                         .summary("세션 토큰 갱신")
@@ -107,7 +107,7 @@ class AuthV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 document(
-                    "logout-session",
+                    "auth-logout-success",
                     ResourceSnippetParameters.builder()
                         .tag("Auth")
                         .summary("로그아웃")

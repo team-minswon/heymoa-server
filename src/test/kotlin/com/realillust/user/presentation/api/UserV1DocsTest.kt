@@ -30,7 +30,7 @@ class UserV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 document(
-                    "get-current-user",
+                    "user-me-success",
                     ResourceSnippetParameters.builder()
                         .tag("User")
                         .summary("내 프로필 조회")

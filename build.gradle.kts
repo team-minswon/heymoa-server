@@ -126,12 +126,113 @@ openapi3 {
     outputFileNamePrefix = "openapi3"
 }
 
-tasks.bootJar {
+val copyOpenApiSpecToBuildResources by tasks.registering(Copy::class) {
     dependsOn(tasks.named("openapi3"))
-    from(layout.buildDirectory.dir("api-spec")) {
-        include("openapi3.yaml")
-        into("BOOT-INF/classes/static/api-docs")
+    from(layout.buildDirectory.file("api-spec/openapi3.yaml"))
+    into(layout.buildDirectory.dir("resources/main/static/api-docs"))
+    filter { line ->
+        if (line.contains("operationId:")) {
+            val indent = line.takeWhile { it.isWhitespace() }
+            val originalId = line.substringAfter("operationId:").trim()
+            val resolvedId = when {
+                originalId.contains("analysis-create") || originalId.contains("create-analysis") -> "create-analysis"
+
+                originalId.contains("analysis-get") || originalId.contains("get-analysis") -> "get-analysis"
+
+                originalId.contains("user-me") || originalId.contains("get-current-user") -> "get-current-user"
+
+                originalId.contains("auth-refresh") || originalId.contains("refresh-session") -> "refresh-session"
+
+                originalId.contains("auth-logout") || originalId.contains("logout-session") -> "logout-session"
+
+                originalId.contains(
+                    "organization-list",
+                ) || originalId.contains("get-organizations") -> "get-organizations"
+
+                originalId.contains("organization-detail") || originalId.contains("organization-forbidden") ||
+                    originalId.contains("get-organization") -> "get-organization"
+
+                originalId.contains(
+                    "organization-update",
+                ) || originalId.contains("update-organization-name") -> "update-organization-name"
+
+                originalId.contains(
+                    "organization-members",
+                ) || originalId.contains("get-organization-members") -> "get-organization-members"
+
+                originalId.contains(
+                    "onboarding-profile-submit",
+                ) || originalId.contains("submit-onboarding-profile") -> "submit-onboarding-profile"
+
+                originalId.contains("api-key-list") || originalId.contains("get-api-keys") -> "get-api-keys"
+
+                originalId.contains("api-key-create") || originalId.contains("create-api-key") -> "create-api-key"
+
+                originalId.contains(
+                    "api-key-update",
+                ) || originalId.contains("update-api-key-name") -> "update-api-key-name"
+
+                originalId.contains("api-key-revoke") || originalId.contains("revoke-api-key") -> "revoke-api-key"
+
+                originalId.contains(
+                    "webhook-endpoint-create",
+                ) || originalId.contains("create-webhook-endpoint") -> "create-webhook-endpoint"
+
+                originalId.contains(
+                    "webhook-endpoint-list",
+                ) || originalId.contains("get-webhook-endpoints") -> "get-webhook-endpoints"
+
+                originalId.contains(
+                    "webhook-endpoint-update",
+                ) || originalId.contains("update-webhook-endpoint") -> "update-webhook-endpoint"
+
+                originalId.contains(
+                    "webhook-endpoint-delete",
+                ) || originalId.contains("delete-webhook-endpoint") -> "delete-webhook-endpoint"
+
+                originalId.contains(
+                    "webhook-delivery-list",
+                ) || originalId.contains("get-webhook-deliveries") -> "get-webhook-deliveries"
+
+                originalId.contains(
+                    "webhook-attempt-list",
+                ) || originalId.contains("get-webhook-attempts") -> "get-webhook-attempts"
+
+                originalId.contains(
+                    "organization-analysis-list",
+                ) || originalId.contains("get-organization-analyses") -> "get-organization-analyses"
+
+                originalId.contains(
+                    "organization-usage-current",
+                ) || originalId.contains("get-usage-summary") -> "get-usage-summary"
+
+                originalId.contains(
+                    "security-google-oauth-authorize",
+                ) || originalId.contains("google-oauth-authorize") -> "google-oauth-authorize"
+
+                originalId.contains(
+                    "security-google-oauth-callback",
+                ) || originalId.contains("google-oauth-callback") -> "google-oauth-callback"
+
+                else -> originalId
+            }
+            "${indent}operationId: $resolvedId"
+        } else {
+            line
+        }
     }
+}
+
+tasks.bootJar {
+    dependsOn(copyOpenApiSpecToBuildResources)
+}
+
+tasks.named("bootRun") {
+    dependsOn(copyOpenApiSpecToBuildResources)
+}
+
+tasks.named("resolveMainClassName") {
+    dependsOn(copyOpenApiSpecToBuildResources)
 }
 
 tasks.withType<Test> {
