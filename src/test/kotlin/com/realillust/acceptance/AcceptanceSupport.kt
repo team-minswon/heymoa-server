@@ -12,6 +12,8 @@ import com.realillust.analysis.infra.persistence.AnalysisUsageReservationJpaRepo
 import com.realillust.apikey.application.ApiKeyRepository
 import com.realillust.auth.application.AuthProperties
 import com.realillust.auth.application.TokenProvider
+import com.realillust.idempotency.application.IdempotencyKeyRepository
+import com.realillust.idempotency.domain.IdempotencyKey
 import com.realillust.onboarding.application.OnboardingProfileRepository
 import com.realillust.onboarding.domain.OnboardingProfile
 import com.realillust.organization.application.OrganizationEntitlementRepository
@@ -25,6 +27,9 @@ import com.realillust.organization.domain.PlanCode
 import com.realillust.support.AbstractE2eTest
 import com.realillust.user.application.UserRepository
 import com.realillust.user.domain.User
+import com.realillust.webhook.domain.WebhookDelivery
+import com.realillust.webhook.domain.WebhookDeliveryStatus
+import com.realillust.webhook.infra.persistence.WebhookAttemptJpaRepository
 import com.realillust.webhook.infra.persistence.WebhookDeliveryJpaRepository
 import io.restassured.RestAssured
 import io.restassured.response.Response
@@ -37,6 +42,8 @@ import org.hamcrest.Matchers.startsWith
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
+import org.springframework.jdbc.core.JdbcTemplate
+import java.sql.Timestamp
 import java.time.Clock
 import java.time.Instant
 import java.time.YearMonth
@@ -85,13 +92,25 @@ abstract class AcceptanceSupport : AbstractE2eTest() {
     protected lateinit var webhookDeliveryJpaRepository: WebhookDeliveryJpaRepository
 
     @Autowired
+    protected lateinit var webhookAttemptJpaRepository: WebhookAttemptJpaRepository
+
+    @Autowired
+    protected lateinit var idempotencyKeyRepository: IdempotencyKeyRepository
+
+    @Autowired
+    protected lateinit var jdbcTemplate: JdbcTemplate
+
+    @Autowired
     protected lateinit var clock: Clock
 
     protected data class DashboardUserFixture(val user: User, val accessToken: String, val organization: Organization)
 
     protected data class CreatedApiKey(val id: String, val secretKey: String, val databaseId: Long)
 
-    protected fun 온보딩이_필요한_대시보드_사용자를_준비한다(email: String, organizationPublicId: String): DashboardUserFixture {
+    protected fun prepareOnboardingRequiredDashboardUser(
+        email: String,
+        organizationPublicId: String,
+    ): DashboardUserFixture {
         val user = userRepository.save(
             User(
                 name = "Acceptance User",
@@ -100,21 +119,24 @@ abstract class AcceptanceSupport : AbstractE2eTest() {
                 image = null,
             ),
         )
-        val organization = 조직을_생성한다(user, organizationPublicId)
+        val organization = createOrganization(user, organizationPublicId)
         return DashboardUserFixture(
             user = user,
-            accessToken = 액세스_토큰을_발급한다(user),
+            accessToken = issueAccessToken(user),
             organization = organization,
         )
     }
 
-    protected fun 온보딩이_완료된_대시보드_사용자를_준비한다(email: String, organizationPublicId: String): DashboardUserFixture {
-        val fixture = 온보딩이_필요한_대시보드_사용자를_준비한다(email, organizationPublicId)
-        온보딩_프로필을_DB에_저장한다(fixture.user)
+    protected fun prepareOnboardingCompletedDashboardUser(
+        email: String,
+        organizationPublicId: String,
+    ): DashboardUserFixture {
+        val fixture = prepareOnboardingRequiredDashboardUser(email, organizationPublicId)
+        saveOnboardingProfile(fixture.user)
         return fixture
     }
 
-    protected fun 액세스_토큰을_발급한다(user: User): String = tokenProvider.issueAccessToken(user.id).token
+    protected fun issueAccessToken(user: User): String = tokenProvider.issueAccessToken(user.id).token
 
     protected fun 온보딩_프로필을_제출한다(accessToken: String) {
         RestAssured.given()
@@ -247,7 +269,8 @@ abstract class AcceptanceSupport : AbstractE2eTest() {
     protected fun 분석을_접수한다(
         secretKey: String,
         payload: String = """{"input":{"kind":"untyped","value":"sample"}}""",
-    ): String = 분석_접수_요청을_보낸다(secretKey, payload)
+        idempotencyKey: String? = null,
+    ): String = 분석_접수_요청을_보낸다(secretKey, payload, idempotencyKey)
         .then()
         .statusCode(HttpStatus.ACCEPTED.value())
         .body("success", equalTo(true))
@@ -256,10 +279,16 @@ abstract class AcceptanceSupport : AbstractE2eTest() {
         .extract()
         .path<String>("data.analysisId")
 
-    protected fun 분석_접수_요청을_보낸다(secretKey: String, payload: String): Response = RestAssured.given()
-        .header(HttpHeaders.AUTHORIZATION, "Bearer $secretKey")
-        .body(payload)
-        .post("/v1/analyses")
+    protected fun 분석_접수_요청을_보낸다(secretKey: String, payload: String, idempotencyKey: String? = null): Response =
+        RestAssured.given()
+            .header(HttpHeaders.AUTHORIZATION, "Bearer $secretKey")
+            .apply {
+                if (idempotencyKey != null) {
+                    header("Idempotency-Key", idempotencyKey)
+                }
+            }
+            .body(payload)
+            .post("/v1/analyses")
 
     protected fun 분석_상세에서_상태를_확인한다(secretKey: String, analysisId: String, status: AnalysisStatus) {
         RestAssured.given()
@@ -289,38 +318,117 @@ abstract class AcceptanceSupport : AbstractE2eTest() {
             .body("data.items[0].status", equalTo(status.name))
     }
 
-    protected fun 저장된_분석을_조회한다(analysisId: String): Analysis =
+    protected fun 웹훅_delivery_목록에서_상태를_확인한다(
+        accessToken: String,
+        organizationPublicId: String,
+        status: WebhookDeliveryStatus,
+    ): String = RestAssured.given()
+        .cookie(authProperties.accessToken.cookie.name, accessToken)
+        .get("/v1/organizations/$organizationPublicId/webhook-deliveries")
+        .then()
+        .statusCode(HttpStatus.OK.value())
+        .body("success", equalTo(true))
+        .body("data.items", hasSize<Int>(greaterThanOrEqualTo(1)))
+        .body("data.items[0].status", equalTo(status.name))
+        .extract()
+        .path<String>("data.items[0].deliveryId")
+
+    protected fun 웹훅_attempt_목록에서_시도를_확인한다(
+        accessToken: String,
+        organizationPublicId: String,
+        deliveryId: String,
+        responseStatus: Int,
+    ) {
+        RestAssured.given()
+            .cookie(authProperties.accessToken.cookie.name, accessToken)
+            .get("/v1/organizations/$organizationPublicId/webhook-deliveries/$deliveryId/attempts")
+            .then()
+            .statusCode(HttpStatus.OK.value())
+            .body("success", equalTo(true))
+            .body("data.items", hasSize<Int>(1))
+            .body("data.items[0].attemptNumber", equalTo(1))
+            .body("data.items[0].responseStatus", equalTo(responseStatus))
+    }
+
+    protected fun findSavedAnalysis(analysisId: String): Analysis =
         requireNotNull(analysisRepository.findByPublicId(UUID.fromString(analysisId)))
 
-    protected fun 사용량_기간을_조회한다(organizationId: Long): UsagePeriod = requireNotNull(
+    protected fun findCurrentUsagePeriod(organizationId: Long): UsagePeriod = requireNotNull(
         usagePeriodRepository.findByOrganizationIdAndPeriod(
             organizationId = organizationId,
-            periodStart = 현재_월_시작일(),
-            periodEnd = 현재_월_종료일(),
+            periodStart = currentPeriodStart(),
+            periodEnd = currentPeriodEnd(),
         ),
     )
 
-    protected fun 분석_예약_사용량을_확인한다(analysis: Analysis, status: String) {
+    protected fun assertUsageReservationStatus(analysis: Analysis, status: String) {
         val reservation = requireNotNull(analysisUsageReservationJpaRepository.findByAnalysisId(analysis.id))
         assertThat(reservation.status.name).isEqualTo(status)
     }
 
-    protected fun 분석_잡이_생성되었는지_확인한다(analysis: Analysis) {
+    protected fun assertAnalysisJobCreated(analysis: Analysis) {
         val jobs = analysisJobJpaRepository.findAll().filter { it.analysisId == analysis.id }
         assertThat(jobs).hasSize(1)
     }
 
-    protected fun 웹훅_발송이_생성되었는지_확인한다(analysis: Analysis) {
+    protected fun assertWebhookDeliveryCreated(analysis: Analysis) {
         val deliveries = webhookDeliveryJpaRepository.findAll().filter { it.analysisId == analysis.id }
         assertThat(deliveries).hasSize(1)
     }
 
-    protected fun 현재_월_시작일(): Instant = YearMonth.now(clock).atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC)
+    protected fun findSavedWebhookDelivery(analysis: Analysis): WebhookDelivery =
+        requireNotNull(webhookDeliveryJpaRepository.findAll().singleOrNull { it.analysisId == analysis.id })
 
-    protected fun 현재_월_종료일(): Instant =
+    protected fun findSavedIdempotencyKey(
+        organizationId: Long,
+        apiKeyId: Long,
+        idempotencyKey: String,
+    ): IdempotencyKey? = idempotencyKeyRepository.findByScopedKey(
+        organizationId = organizationId,
+        apiKeyId = apiKeyId,
+        idempotencyKey = idempotencyKey,
+    )
+
+    protected fun markUsageReservationExpired(analysis: Analysis) {
+        jdbcTemplate.update(
+            "UPDATE analysis_usage_reservations SET expires_at = ? WHERE analysis_id = ?",
+            Timestamp.from(Instant.now(clock).minusSeconds(1)),
+            analysis.id,
+        )
+    }
+
+    protected fun setCurrentUsagePeriodCounts(
+        organizationId: Long,
+        usedCount: Int,
+        reservedCount: Int,
+        limitCount: Int = 100,
+    ): UsagePeriod {
+        val usagePeriod = findCurrentUsagePeriodOrCreate(organizationId, limitCount)
+        usagePeriod.usedCount = usedCount
+        usagePeriod.reservedCount = reservedCount
+        return usagePeriodRepository.save(usagePeriod)
+    }
+
+    private fun findCurrentUsagePeriodOrCreate(organizationId: Long, limitCount: Int): UsagePeriod =
+        usagePeriodRepository.findByOrganizationIdAndPeriod(
+            organizationId = organizationId,
+            periodStart = currentPeriodStart(),
+            periodEnd = currentPeriodEnd(),
+        ) ?: usagePeriodRepository.save(
+            UsagePeriod(
+                organizationId = organizationId,
+                periodStart = currentPeriodStart(),
+                periodEnd = currentPeriodEnd(),
+                limitCount = limitCount,
+            ),
+        )
+
+    protected fun currentPeriodStart(): Instant = YearMonth.now(clock).atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC)
+
+    protected fun currentPeriodEnd(): Instant =
         YearMonth.now(clock).plusMonths(1).atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC)
 
-    private fun 온보딩_프로필을_DB에_저장한다(user: User) {
+    private fun saveOnboardingProfile(user: User) {
         onboardingProfileRepository.save(
             OnboardingProfile(
                 userId = user.id,
@@ -332,7 +440,7 @@ abstract class AcceptanceSupport : AbstractE2eTest() {
         )
     }
 
-    private fun 조직을_생성한다(user: User, publicId: String): Organization {
+    private fun createOrganization(user: User, publicId: String): Organization {
         val organization = organizationRepository.save(
             Organization(publicId = publicId, name = "$publicId organization"),
         )

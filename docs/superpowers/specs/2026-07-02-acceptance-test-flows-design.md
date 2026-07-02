@@ -19,10 +19,11 @@ Acceptance test는 `src/test/kotlin/com/realillust/acceptance`에 둔다.
 - `DeveloperApiIdempotencyAcceptanceTest`
 - `AnalysisJobLifecycleAcceptanceTest`
 - `WebhookDeliveryAcceptanceTest`
-- `DeveloperApiQuotaRateLimitAcceptanceTest`
+- `DeveloperApiQuotaAcceptanceTest`
+- `DeveloperApiRateLimitAcceptanceTest`
 - `UsageReservationCleanupAcceptanceTest`
 
-이번 라운드는 첫 구조를 고정하기 위해 `UserDashboardAcceptanceTest`, `DeveloperApiAnalysisAcceptanceTest`, `AnalysisJobLifecycleAcceptanceTest`를 우선 구현한다.
+이번 라운드는 첫 구조를 고정하기 위해 `UserDashboardAcceptanceTest`, `DeveloperApiAnalysisAcceptanceTest`, `AnalysisJobLifecycleAcceptanceTest`를 우선 구현한다. 이후 멱등성, quota, rate limit, webhook delivery, usage cleanup 흐름을 같은 패키지에 추가한다.
 
 ## Scheduler 처리 방식
 
@@ -36,20 +37,19 @@ Acceptance test는 `src/test/kotlin/com/realillust/acceptance`에 둔다.
 
 ## 테스트 코드 스타일
 
-테스트 메서드명과 API 호출 helper 메서드명은 한글로 작성한다. 테스트 본문은 호출 순서만 읽어도 흐름을 이해할 수 있어야 한다.
+테스트 메서드명과 실제 API를 호출하는 helper 메서드명은 한글로 작성한다. fixture 생성, DB 보조 조회, 내부 상태 assertion 같은 비 API helper와 지역 변수는 영어로 작성한다. 테스트 본문은 호출 순서만 읽어도 흐름을 이해할 수 있어야 한다.
 
 예시:
 
 ```kotlin
-val 사용자 = 온보딩이_필요한_사용자를_생성한다("dashboard@example.com")
-val 액세스_토큰 = 액세스_토큰을_발급한다(사용자)
+val dashboardUser = prepareOnboardingRequiredDashboardUser("dashboard@example.com", "org_dashboard")
 
-온보딩_프로필을_제출한다(액세스_토큰)
-내_정보에서_온보딩_완료를_확인한다(액세스_토큰)
-val 조직_ID = 내_조직_목록을_조회한다(액세스_토큰)
-API_키를_생성한다(액세스_토큰, 조직_ID)
-웹훅_엔드포인트를_등록한다(액세스_토큰, 조직_ID)
-현재_사용량을_조회한다(액세스_토큰, 조직_ID)
+온보딩_프로필을_제출한다(dashboardUser.accessToken)
+내_정보에서_온보딩_완료를_확인한다(dashboardUser.accessToken)
+내_조직_목록을_조회해서_확인한다(dashboardUser.accessToken, dashboardUser.organization.publicId)
+val apiKey = api_키를_생성한다(dashboardUser.accessToken, dashboardUser.organization.publicId, "Dashboard key")
+웹훅_엔드포인트를_등록한다(dashboardUser.accessToken, dashboardUser.organization.publicId)
+현재_사용량을_조회해서_확인한다(dashboardUser.accessToken, dashboardUser.organization.publicId, 0, 0)
 ```
 
 ## 외부 의존성
@@ -103,6 +103,70 @@ flowchart TD
     D --> E["Analysis SUCCEEDED"]
     E --> F["Usage reserved 감소 / used 증가"]
     F --> G["Webhook delivery 생성"]
+```
+
+### DeveloperApiIdempotencyAcceptanceTest
+
+같은 멱등성 키와 같은 본문은 저장된 응답을 재생하고, 같은 키와 다른 본문은 충돌로 처리되는 흐름을 검증한다.
+
+```mermaid
+flowchart TD
+    A["POST /v1/analyses + Idempotency-Key"] --> B["Analysis + Job + Reservation 생성"]
+    B --> C["같은 키 + 같은 본문 재시도"]
+    C --> D["같은 analysisId 응답 재생"]
+    B --> E["같은 키 + 다른 본문 요청"]
+    E --> F["409 IDEMPOTENCY_CONFLICT"]
+```
+
+### DeveloperApiQuotaAcceptanceTest
+
+월간 사용량 한도에 도달한 조직의 analysis 접수가 quota 단계에서 차단되는 흐름을 검증한다.
+
+```mermaid
+flowchart TD
+    A["현재 월 usage_periods used_count = 100"] --> B["POST /v1/analyses"]
+    B --> C["API key 인증"]
+    C --> D["Rate limit 통과"]
+    D --> E["Quota reserve 실패"]
+    E --> F["402 QUOTA_EXCEEDED"]
+```
+
+### DeveloperApiRateLimitAcceptanceTest
+
+짧은 테스트용 한도를 적용해 analysis API가 rate limit filter에서 차단되는 흐름을 검증한다.
+
+```mermaid
+flowchart TD
+    A["같은 조직에서 연속 요청"] --> B["1번째 요청 ACCEPTED"]
+    B --> C["2번째 요청 ACCEPTED"]
+    C --> D["3번째 요청"]
+    D --> E["429 RATE_LIMIT_EXCEEDED"]
+```
+
+### WebhookDeliveryAcceptanceTest
+
+analysis job 성공으로 생성된 webhook delivery를 handler tick으로 고객 endpoint에 전송하고 attempt 기록을 조회하는 흐름을 검증한다.
+
+```mermaid
+flowchart TD
+    A["AnalysisJobHandler 성공"] --> B["Webhook delivery PENDING"]
+    B --> C["WebhookDeliveryHandler.deliverDue"]
+    C --> D["Fake customer endpoint 200"]
+    D --> E["Delivery SUCCEEDED"]
+    E --> F["Webhook attempt 조회"]
+```
+
+### UsageReservationCleanupAcceptanceTest
+
+오래된 RESERVED reservation을 cleanup handler가 EXPIRED로 바꾸고 usage counter를 보정하는 흐름을 검증한다.
+
+```mermaid
+flowchart TD
+    A["POST /v1/analyses"] --> B["Reservation RESERVED"]
+    B --> C["expires_at 과거 fixture"]
+    C --> D["AnalysisUsageHandler.expireStaleReservations"]
+    D --> E["Reservation EXPIRED"]
+    E --> F["reserved_count 감소"]
 ```
 
 ## 제외 범위
