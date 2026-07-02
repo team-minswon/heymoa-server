@@ -2,6 +2,7 @@ package com.realillust.common.presentation.api.security
 
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.ResourceDocumentation.headerWithName
+import com.epages.restdocs.apispec.ResourceDocumentation.parameterWithName
 import com.epages.restdocs.apispec.ResourceSnippetParameters
 import com.epages.restdocs.apispec.Schema
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
@@ -170,6 +171,40 @@ class SecurityErrorDocsTest {
             )
     }
 
+    @Test
+    fun `Google OAuth callback 성공 redirect를 문서화한다`() {
+        mockMvc.perform(
+            get("/v1/auth/oauth2/callback/google")
+                .param("code", "mock_auth_code")
+                .param("state", "mock_state_value"),
+        )
+            .andExpect(status().isFound)
+            .andExpect(
+                header().string(
+                    HttpHeaders.LOCATION,
+                    org.hamcrest.Matchers.containsString("/auth/callback"),
+                ),
+            )
+            .andDo(
+                document(
+                    "security-google-oauth-callback-success",
+                    ResourceSnippetParameters.builder()
+                        .tag("Security")
+                        .summary("Google OAuth 인증 성공 콜백")
+                        .description("OAuth 인증에 성공하면 access_token 및 refresh_token 쿠키를 설정하고 지정된 URL로 리다이렉트합니다.")
+                        .queryParameters(
+                            parameterWithName("code").description("OAuth authorization code"),
+                            parameterWithName("state").description("CSRF 방지용 state 값"),
+                        )
+                        .responseHeaders(
+                            headerWithName(HttpHeaders.LOCATION).description("로그인 완료 후 리다이렉트할 프론트엔드 Callback URL"),
+                            headerWithName(HttpHeaders.SET_COOKIE).description("설정되는 access_token / refresh_token 쿠키들"),
+                        )
+                        .responseSchema(Schema("OAuth2CallbackSuccessRedirect")),
+                ),
+            )
+    }
+
     @RestController
     private class SecurityExampleController {
         @PostMapping("/v1/analyses")
@@ -183,6 +218,9 @@ class SecurityErrorDocsTest {
 
         @GetMapping("/v1/auth/oauth2/authorize/google")
         fun authorizeGoogle(): Unit = Unit
+
+        @GetMapping("/v1/auth/oauth2/callback/google")
+        fun oauth2Callback(): Unit = Unit
     }
 
     private class SecurityExampleFilter(
@@ -219,6 +257,19 @@ class SecurityErrorDocsTest {
                     response.addHeader(
                         HttpHeaders.SET_COOKIE,
                         "oauth2_return_to=/console; Path=/; HttpOnly; SameSite=Lax",
+                    )
+                }
+
+                "/v1/auth/oauth2/callback/google" -> {
+                    response.status = HttpStatus.FOUND.value()
+                    response.addHeader(HttpHeaders.LOCATION, "https://console.realillust.com/auth/callback?returnTo=/editor")
+                    response.addHeader(
+                        HttpHeaders.SET_COOKIE,
+                        "access_token=mock_jwt_token; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=3600",
+                    )
+                    response.addHeader(
+                        HttpHeaders.SET_COOKIE,
+                        "refresh_token=mock_refresh_token; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=604800",
                     )
                 }
 
