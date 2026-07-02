@@ -152,6 +152,16 @@ src/test/kotlin/com/realillust/docs
 
 문서 테스트에서 보안 필터의 모든 동작을 검증하지 않는다. API key 인증 실패, revoked key, quota 저장, idempotency 저장 같은 동작은 기존 E2E와 application 테스트가 담당한다.
 
+## Request Body Fixture Policy
+
+문서 테스트의 request body는 다음 우선순위로 만든다.
+
+1. production request DTO가 이미 있으면 해당 DTO를 그대로 사용한다.
+2. production controller가 아직 `ObjectNode` 또는 `JsonNode`처럼 raw payload를 받는 경우에는 docs test 내부에 `private data class` fixture를 둔다.
+3. production contract와 문서 예시의 형식이 다를 때만 docs 전용 DTO를 둔다.
+
+`mapOf`는 중첩 구조와 필드명이 문자열로 흩어져 계약 표현력이 약하므로 사용하지 않는다. `AnalysisV1Controller`의 `POST /v1/analyses`는 현재 production request DTO가 없고 `ObjectNode`를 받으므로, 이번 phase에서는 `AnalysisV1DocsTest` 내부의 private fixture DTO와 `objectMapper`를 사용한다.
+
 ## Common Response Reuse
 
 공통 응답 문서화 DSL은 production의 중앙 정의를 재사용한다.

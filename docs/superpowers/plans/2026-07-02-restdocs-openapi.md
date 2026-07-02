@@ -29,6 +29,7 @@
   - Field descriptor helpers and `AppResponse`/`AppErrorType` response helpers.
 - Create `src/test/kotlin/com/realillust/docs/analysis/AnalysisV1DocsTest.kt`
   - Documents `POST /v1/analyses` success and `QUOTA_EXCEEDED` failure.
+  - Uses private request fixture data classes because `AnalysisV1Controller` currently accepts `ObjectNode` instead of a production request DTO.
 
 ---
 
@@ -442,6 +443,15 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
 class AnalysisV1DocsTest : AbstractDocsTest() {
 
+    private data class AnalysisCreateDocsRequest(
+        val input: AnalysisCreateDocsInput,
+    )
+
+    private data class AnalysisCreateDocsInput(
+        val kind: String,
+        val value: String,
+    )
+
     @Test
     fun `analysis 생성 성공 응답을 문서화한다`() {
         every { analysisReceiptService(any()) } returns AnalysisReceiptResult(
@@ -452,7 +462,12 @@ class AnalysisV1DocsTest : AbstractDocsTest() {
         mockMvc.perform(
             postJson(
                 path = "/v1/analyses",
-                body = mapOf("input" to mapOf("kind" to "untyped", "value" to "sample")),
+                body = AnalysisCreateDocsRequest(
+                    input = AnalysisCreateDocsInput(
+                        kind = "untyped",
+                        value = "sample",
+                    ),
+                ),
             )
                 .header(HttpHeaders.AUTHORIZATION, authorizationHeader())
                 .header("Idempotency-Key", idempotencyKeyHeader())
@@ -472,7 +487,12 @@ class AnalysisV1DocsTest : AbstractDocsTest() {
         mockMvc.perform(
             postJson(
                 path = "/v1/analyses",
-                body = mapOf("input" to mapOf("kind" to "untyped", "value" to "sample")),
+                body = AnalysisCreateDocsRequest(
+                    input = AnalysisCreateDocsInput(
+                        kind = "untyped",
+                        value = "sample",
+                    ),
+                ),
             )
                 .header(HttpHeaders.AUTHORIZATION, authorizationHeader())
                 .with(apiKeyAuthentication()),
