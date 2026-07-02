@@ -6,7 +6,9 @@
 
 **Architecture:** Documentation tests use `@WebMvcTest + MockMvc` and mock application services. `AbstractWebTest` owns WebMvc slice wiring, while `AbstractDocsTest` rebuilds MockMvc with Spring REST Docs configuration. Existing RestAssured E2E tests remain responsible for real security/filter/database behavior. OpenAPI is generated under `build/api-spec/openapi3.yaml` and copied to `src/main/resources/static/api-docs/openapi3.yaml` for Swagger UI.
 
-**Tech Stack:** Kotlin, Spring Boot 4.1.0, Spring REST Docs MockMvc, epages restdocs-api-spec `0.20.1`, MockMvc, springmockk, Swagger UI `5.32.8`.
+**Tech Stack:** Kotlin, Spring Boot 3.5.16, Spring REST Docs MockMvc, epages restdocs-api-spec `0.19.4`, MockMvc, springmockk, Swagger UI `5.32.8`.
+
+**Version Note:** The first draft assumed Spring Boot 4.1.0, Java 25, Jackson 3, RestAssured 6, springmockk 5, and restdocs-api-spec 0.20.x. The implementation was adjusted to Spring Boot 3.5.16 and Java 21 for a more stable Spring Security, MockMvc, REST Docs, and ePages combination. Boot 3.5 uses Jackson 2 packages, RestAssured 5.5.7, springmockk 4.0.2, and restdocs-api-spec 0.19.4.
 
 ---
 
@@ -23,6 +25,7 @@
   - Copied from `build/api-spec/openapi3.yaml`.
 - Create `src/test/kotlin/com/realillust/docs/support/AbstractWebTest.kt`
   - WebMvc slice base, MockMvc/ObjectMapper access, minimal controller dependency mocks.
+  - Keep it analysis-only for this first docs target. Do not keep adding unrelated controllers to one global base.
 - Create `src/test/kotlin/com/realillust/docs/support/AbstractDocsTest.kt`
   - REST Docs extension, MockMvc documentation configuration, endpoint documentation helpers.
 - Create `src/test/kotlin/com/realillust/docs/support/dsl/RestDocsFields.kt`
@@ -49,9 +52,9 @@ plugins {
     kotlin("plugin.spring") version "2.3.21"
     kotlin("plugin.jpa") version "2.3.21"
 
-    id("org.springframework.boot") version "4.1.0"
+    id("org.springframework.boot") version "3.5.16"
     id("io.spring.dependency-management") version "1.1.7"
-    id("com.epages.restdocs-api-spec") version "0.20.1"
+    id("com.epages.restdocs-api-spec") version "0.19.4"
 
     id("com.google.devtools.ksp") version "2.3.9"
     id("com.diffplug.spotless") version "8.7.0"
@@ -61,7 +64,7 @@ plugins {
 Add a version constant near the other versions:
 
 ```kotlin
-val restdocsApiSpecVersion = "0.20.1"
+val restdocsApiSpecVersion = "0.19.4"
 ```
 
 Add these test dependencies near the other test dependencies:
@@ -93,7 +96,7 @@ val copyOpenApiSpec by tasks.registering(Copy::class) {
 }
 ```
 
-If `outputDirectory` or `outputFileNamePrefix` does not compile with epages `0.20.1`, inspect the plugin extension in Gradle error output and use the equivalent supported property. Keep the final generated file path as `build/api-spec/openapi3.yaml`.
+If `outputDirectory` or `outputFileNamePrefix` does not compile with epages `0.19.4`, inspect the plugin extension in Gradle error output and use the equivalent supported property. Keep the final generated file path as `build/api-spec/openapi3.yaml`.
 
 - [ ] **Step 3: Add Swagger UI static page**
 
@@ -169,6 +172,25 @@ rtk git commit -m "build: add restdocs openapi generation"
 - [ ] **Step 1: Create WebMvc slice base**
 
 Create `src/test/kotlin/com/realillust/docs/support/AbstractWebTest.kt`:
+
+This base is acceptable while the only documented controller is `AnalysisV1Controller`. When adding a second documented controller, split the structure before adding more controller mocks:
+
+```text
+AbstractDocsTest
+  - REST Docs setup
+  - JSON helpers
+  - authentication principal helpers
+
+AnalysisDocsTestSupport
+  - @WebMvcTest(AnalysisV1Controller)
+  - analysis controller mocks only
+
+WebhookDocsTestSupport
+  - @WebMvcTest(WebhookV1Controller)
+  - webhook controller mocks only
+```
+
+This avoids one global `@WebMvcTest` loading every documented controller and every collaborator mock.
 
 ```kotlin
 package com.realillust.docs.support

@@ -24,9 +24,9 @@ RealIllust 서버에 테스트 기반 API 문서화 체계를 도입한다.
 
 현재 서버는 단일 모듈 Kotlin Spring Boot 프로젝트다.
 
-- Spring Boot `4.1.0`
+- Spring Boot `3.5.16`
 - Kotlin `2.3.21`
-- Java `25`
+- Java `21`
 - 테스트는 `@SpringBootTest + RestAssured + Testcontainers` E2E 중심
 - WebMvc slice 문서 테스트는 아직 없음
 - 공통 응답은 `AppResponse<T>`를 사용
@@ -80,13 +80,28 @@ flowchart TD
 
 ## Dependency Strategy
 
-Spring Boot 4 기준으로 다음 라인을 우선 사용한다.
+Spring Boot 3.5 기준으로 다음 라인을 우선 사용한다.
 
 - `org.springframework.restdocs:spring-restdocs-mockmvc`
-- `com.epages:restdocs-api-spec-mockmvc:0.20.1`
-- Gradle plugin `com.epages.restdocs-api-spec:0.20.1`
+- `com.epages:restdocs-api-spec-mockmvc:0.19.4`
+- Gradle plugin `com.epages.restdocs-api-spec:0.19.4`
 
-`0.20.x`는 Spring Boot 4 대응 라인이다. 다만 실제 도입 시 Gradle task와 MockMvc 문서 테스트를 최소 API 하나로 먼저 검증한다. 호환성 문제가 있으면 plugin version을 고정 변경하거나 REST Docs snippets까지만 먼저 도입한다.
+`0.19.x`는 Spring Boot 3.x 대응 라인이다. 다만 실제 도입 시 Gradle task와 MockMvc 문서 테스트를 최소 API 하나로 먼저 검증한다. 호환성 문제가 있으면 plugin version을 고정 변경하거나 REST Docs snippets까지만 먼저 도입한다.
+
+### Version Migration Note
+
+초기 구현은 Spring Boot 4.1.0, Java 25, Jackson 3, `restdocs-api-spec` 0.20.1 기준으로 시작했지만, 문서화 테스트와 Spring Security 주변 생태계의 안정성을 우선해 Spring Boot 3.5.x와 Java 21로 조정했다.
+
+현재 확정한 버전은 다음과 같다.
+
+- Spring Boot: `3.5.16`
+- Java toolchain: `21`
+- RestAssured: `5.5.7`
+- `restdocs-api-spec`: `0.19.4`
+- `springmockk`: `4.0.2`
+- Jackson Kotlin module: `com.fasterxml.jackson.module:jackson-module-kotlin`
+
+이 변경으로 Boot 4 전용 starter와 테스트 패키지를 사용하지 않는다. Web starter는 `spring-boot-starter-web`, 테스트 starter는 `spring-boot-starter-test`, Flyway는 `org.flywaydb:flyway-core`와 `flyway-database-postgresql` 조합을 사용한다.
 
 ## Gradle Tasks
 
@@ -138,7 +153,15 @@ src/test/kotlin/com/realillust/docs
 - `AbstractWebTest`: `@WebMvcTest`, `MockMvc`, `ObjectMapper`, controller dependency mock, active profile을 담당한다.
 - `AbstractDocsTest`: `RestDocumentationExtension`, REST Docs MockMvc configuration, endpoint documentation helper를 담당한다.
 
-이번 phase에서는 `AnalysisV1Controller` 중심으로 최소 mock만 둔다. 모든 controller를 한 번에 올리는 방식은 문서화 대상이 늘어날 때 확장한다.
+이번 phase에서는 `AnalysisV1Controller` 중심으로 최소 mock만 둔다. 모든 controller를 하나의 `AbstractWebTest`에 계속 추가하는 방식은 피한다. controller가 늘어나면 공용 base가 불필요한 controller와 mock을 모두 끌어안게 되고, unrelated controller 변경으로 문서 테스트가 깨질 수 있다.
+
+권장 분리 기준은 다음과 같다.
+
+- `AbstractDocsTest`: REST Docs 설정, JSON request helper, principal helper처럼 controller와 무관한 기능만 둔다.
+- controller별 base: `AnalysisDocsTestSupport`, `WebhookDocsTestSupport`처럼 `@WebMvcTest(controllers = [...])`와 해당 controller mock만 둔다.
+- concrete docs test: 실제 operation별 문서화와 request/response field 정의만 둔다.
+
+현재는 문서화 대상이 `AnalysisV1Controller` 하나뿐이므로 기존 `AbstractWebTest`를 analysis-only base로 유지한다. 두 번째 controller 문서 테스트를 추가하는 시점에 controller별 base로 분리한다.
 
 ## WebMvc Slice Policy
 
@@ -160,7 +183,7 @@ src/test/kotlin/com/realillust/docs
 2. production controller가 아직 `ObjectNode` 또는 `JsonNode`처럼 raw payload를 받는 경우에는 docs test 내부에 `private data class` fixture를 둔다.
 3. production contract와 문서 예시의 형식이 다를 때만 docs 전용 DTO를 둔다.
 
-`mapOf`는 중첩 구조와 필드명이 문자열로 흩어져 계약 표현력이 약하므로 사용하지 않는다. `AnalysisV1Controller`의 `POST /v1/analyses`는 현재 production request DTO가 없고 `ObjectNode`를 받으므로, 이번 phase에서는 `AnalysisV1DocsTest` 내부의 private fixture DTO와 `objectMapper`를 사용한다.
+`mapOf`는 중첩 구조와 필드명이 문자열로 흩어져 계약 표현력이 약하므로 사용하지 않는다. `AnalysisV1Controller`의 `POST /v1/analyses`는 현재 production request DTO가 없고 `ObjectNode`를 받으므로, 이번 phase에서는 `objectMapper.createObjectNode()`로 production controller의 raw JSON 계약을 그대로 표현한다.
 
 ## Common Response Reuse
 
@@ -295,9 +318,9 @@ PR 검증에서 `test`가 실패하면 REST Docs snippets가 생성되지 않으
 
 ## Risks
 
-### epages and Spring Boot 4 Compatibility
+### epages and Spring Boot 3.5 Compatibility
 
-`restdocs-api-spec` `0.20.x`는 Spring Boot 4 대응 라인이지만, 실제 Gradle plugin과 MockMvc 조합은 프로젝트에서 검증해야 한다. 첫 API 하나만 도입해 검증하는 이유가 여기에 있다.
+`restdocs-api-spec` `0.19.x`는 Spring Boot 3.x 대응 라인이고, 실제 Gradle plugin과 MockMvc 조합은 프로젝트에서 검증해야 한다. 첫 API 하나만 도입해 검증하는 이유가 여기에 있다.
 
 ### Security Slice Complexity
 
