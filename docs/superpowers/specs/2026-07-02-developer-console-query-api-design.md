@@ -28,22 +28,25 @@ RealIllust Phase 1 developer console에서 사람이 API 사용 상태를 확인
 
 ## Current State
 
-현재 서버에는 다음 API가 있다.
+현재 서버에는 다음 조회 API가 있다.
 
 - `GET /v1/organizations`
 - `GET /v1/organizations/{publicId}`
 - `GET /v1/organizations/{publicId}/members`
-- `PATCH /v1/organizations/{publicId}`
 - `GET /v1/organizations/{organizationPublicId}/api-keys`
+- `GET /v1/organizations/{organizationId}/webhooks`
+- `GET /v1/analyses/{analysisId}`
+
+현재 서버에는 다음 상태 변경 API도 있다. 이 API들은 이번 설계에서 새로 추가하는 조회 API 범위가 아니라 현재 존재하는 기능을 기록한 것이다.
+
+- `PATCH /v1/organizations/{publicId}`
 - `POST /v1/organizations/{organizationPublicId}/api-keys`
 - `PATCH /v1/organizations/{organizationPublicId}/api-keys/{keyId}`
 - `POST /v1/organizations/{organizationPublicId}/api-keys/{keyId}/revoke`
 - `POST /v1/organizations/{organizationId}/webhooks`
-- `GET /v1/organizations/{organizationId}/webhooks`
 - `PATCH /v1/organizations/{organizationId}/webhooks/{webhookId}`
 - `DELETE /v1/organizations/{organizationId}/webhooks/{webhookId}`
 - `POST /v1/analyses`
-- `GET /v1/analyses/{analysisId}`
 
 부족한 부분은 누적 데이터 조회 API다. 특히 analysis 목록, usage/quota summary, webhook delivery/attempt 조회가 빠져 있어서 프론트엔드가 운영 상태를 설명하기 어렵다.
 
@@ -86,6 +89,17 @@ RealIllust Phase 1 developer console에서 사람이 API 사용 상태를 확인
 - rate limit policy summary
 
 이 조회에는 pagination을 사용하지 않는다.
+
+Summary 조회도 side effect를 만들지 않는다. 예를 들어 current usage period row가 아직 없다면 조회 중에 row를 생성하지 않고, `limitCount`는 plan 기준 기본값을 사용하며 `usedCount=0`, `reservedCount=0`으로 계산해 응답한다.
+
+## Implementation Principles
+
+- 조회성 코드는 application 계층에 `Dao` 또는 `QueryDao` 인터페이스를 두고, infra persistence 계층에서 Querydsl `JPAQueryFactory`로 구현한다.
+- 목록 및 summary 응답 DTO는 `@QueryProjection`을 사용한다.
+- Querydsl DTO projection에는 `Projections.constructor(...)`를 사용하지 않는다.
+- 조회 DAO는 DB 상태를 변경하지 않는다.
+- 조회 API는 외부 HTTP 요청을 보내지 않는다.
+- 조회 API는 scheduler의 보정 로직을 대신 실행하지 않는다.
 
 ## Cursor Pagination Contract
 
