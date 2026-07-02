@@ -1,6 +1,5 @@
 package com.realillust.docs.analysis
 
-import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.ResourceDocumentation.parameterWithName
 import com.epages.restdocs.apispec.ResourceSnippetParameters
 import com.epages.restdocs.apispec.Schema
@@ -13,6 +12,7 @@ import com.realillust.docs.support.AbstractDocsTest
 import com.realillust.docs.support.dsl.appSuccessFields
 import com.realillust.docs.support.dsl.arrayField
 import com.realillust.docs.support.dsl.booleanField
+import com.realillust.docs.support.dsl.documentResource
 import com.realillust.docs.support.dsl.numberField
 import com.realillust.docs.support.dsl.objectField
 import com.realillust.docs.support.dsl.stringField
@@ -34,14 +34,14 @@ class OrganizationAnalysisV1DocsTest : AbstractDocsTest() {
                 null,
                 50,
             )
-        } returns PageResult(items = listOf(analysisItem()), hasNext = false, lastCursor = null)
+        } returns PageResult(items = listOf(analysisItem()), hasNext = true, lastCursor = 10L)
 
         mockMvc.perform(
             getJson("/v1/organizations/{organizationPublicId}/analyses", "org_abc").with(userAuthentication()),
         )
             .andExpect(status().isOk)
             .andDo(
-                document(
+                documentResource(
                     "organization-analysis-list-success",
                     ResourceSnippetParameters.builder()
                         .tag("Organization Analysis")
@@ -84,7 +84,7 @@ class OrganizationAnalysisV1DocsTest : AbstractDocsTest() {
         )
             .andExpect(status().isOk)
             .andDo(
-                document(
+                documentResource(
                     "organization-usage-current-success",
                     ResourceSnippetParameters.builder()
                         .tag("Organization Usage")
@@ -110,9 +110,7 @@ class OrganizationAnalysisV1DocsTest : AbstractDocsTest() {
         objectField(prefix, "페이지 응답"),
         booleanField("$prefix.hasNext", "다음 페이지 존재 여부"),
         numberField("$prefix.size", "현재 페이지 item 수"),
-        org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath("$prefix.lastCursor")
-            .type(org.springframework.restdocs.payload.JsonFieldType.NULL)
-            .description("다음 페이지 cursor. 다음 페이지가 없으면 null"),
+        numberField("$prefix.lastCursor", "다음 페이지 조회에 사용할 cursor. 다음 페이지가 없으면 null"),
     )
 
     private fun analysisItem(): AnalysisListItemResult = AnalysisListItemResult(

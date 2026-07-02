@@ -12,6 +12,7 @@ import com.realillust.docs.support.AbstractDocsTest
 import com.realillust.docs.support.dsl.appErrorFields
 import com.realillust.docs.support.dsl.appSuccessFields
 import com.realillust.docs.support.dsl.arrayField
+import com.realillust.docs.support.dsl.documentResource
 import com.realillust.docs.support.dsl.numberField
 import com.realillust.docs.support.dsl.objectField
 import com.realillust.docs.support.dsl.stringField
@@ -38,7 +39,7 @@ class ApiKeyV1DocsTest : AbstractDocsTest() {
         )
             .andExpect(status().isOk)
             .andDo(
-                document(
+                documentResource(
                     "api-key-list-success",
                     ResourceSnippetParameters.builder()
                         .tag("API Key")

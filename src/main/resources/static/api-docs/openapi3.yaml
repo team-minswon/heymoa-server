@@ -590,8 +590,32 @@ paths:
       parameters:
       - name: organizationPublicId
         in: path
-        description: ""
+        description: 조직 public ID
         required: true
+        schema:
+          type: string
+      - name: limit
+        in: query
+        description: 조회 개수
+        required: false
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        description: 다음 페이지 cursor
+        required: false
+        schema:
+          type: string
+      - name: status
+        in: query
+        description: analysis 상태 필터
+        required: false
+        schema:
+          type: string
+      - name: source
+        in: query
+        description: analysis source 필터
+        required: false
         schema:
           type: string
       responses:
@@ -615,9 +639,9 @@ paths:
                           "createdAt" : "2026-07-02T00:00:00Z",
                           "updatedAt" : "2026-07-02T00:01:00Z"
                         } ],
-                        "hasNext" : false,
+                        "hasNext" : true,
                         "size" : 1,
-                        "lastCursor" : null
+                        "lastCursor" : 10
                       },
                       "error" : null
                     }
@@ -631,8 +655,20 @@ paths:
       parameters:
       - name: organizationPublicId
         in: path
-        description: ""
+        description: 조직 public ID
         required: true
+        schema:
+          type: string
+      - name: status
+        in: query
+        description: "조회 상태: active, revoked, all"
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        description: 조회 개수
+        required: false
         schema:
           type: string
       responses:
@@ -742,8 +778,38 @@ paths:
       parameters:
       - name: organizationPublicId
         in: path
-        description: ""
+        description: 조직 public ID
         required: true
+        schema:
+          type: string
+      - name: limit
+        in: query
+        description: 조회 개수
+        required: false
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        description: 다음 페이지 cursor
+        required: false
+        schema:
+          type: string
+      - name: status
+        in: query
+        description: delivery 상태 필터
+        required: false
+        schema:
+          type: string
+      - name: eventType
+        in: query
+        description: 이벤트 타입 필터
+        required: false
+        schema:
+          type: string
+      - name: endpointId
+        in: query
+        description: endpoint ID 필터
+        required: false
         schema:
           type: string
       responses:
@@ -771,9 +837,9 @@ paths:
                           "lastErrorMessage" : "OK",
                           "createdAt" : "2026-07-02T00:00:00Z"
                         } ],
-                        "hasNext" : false,
+                        "hasNext" : true,
                         "size" : 1,
-                        "lastCursor" : null
+                        "lastCursor" : 10
                       },
                       "error" : null
                     }
@@ -978,7 +1044,7 @@ paths:
       parameters:
       - name: organizationPublicId
         in: path
-        description: ""
+        description: 조직 public ID
         required: true
         schema:
           type: string
@@ -1060,14 +1126,26 @@ paths:
       parameters:
       - name: organizationPublicId
         in: path
-        description: ""
+        description: 조직 public ID
         required: true
         schema:
           type: string
       - name: deliveryId
         in: path
-        description: ""
+        description: delivery ID
         required: true
+        schema:
+          type: string
+      - name: limit
+        in: query
+        description: 조회 개수
+        required: false
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        description: 다음 페이지 cursor
+        required: false
         schema:
           type: string
       responses:
@@ -1091,9 +1169,9 @@ paths:
                           "latencyMs" : 120,
                           "createdAt" : "2026-07-02T00:00:10Z"
                         } ],
-                        "hasNext" : false,
+                        "hasNext" : true,
                         "size" : 1,
-                        "lastCursor" : null
+                        "lastCursor" : 10
                       },
                       "error" : null
                     }
@@ -1101,9 +1179,6 @@ components:
   schemas:
     OrganizationListResponse:
       title: OrganizationListResponse
-      type: object
-    WebhookDeliveryPageResponse:
-      title: WebhookDeliveryPageResponse
       type: object
     CreateApiKeyRequest:
       title: CreateApiKeyRequest
@@ -1123,9 +1198,201 @@ components:
     OnboardingCompletionResponse:
       title: OnboardingCompletionResponse
       type: object
+    WebhookAttemptPageResponse:
+      title: WebhookAttemptPageResponse
+      required:
+      - data
+      - error
+      - success
+      type: object
+      properties:
+        data:
+          required:
+          - hasNext
+          - items
+          - lastCursor
+          - size
+          type: object
+          properties:
+            lastCursor:
+              type: number
+              description: 다음 페이지 조회에 사용할 cursor. 다음 페이지가 없으면 null
+            size:
+              type: number
+              description: 현재 페이지 item 수
+            hasNext:
+              type: boolean
+              description: 다음 페이지 존재 여부
+            items:
+              type: array
+              description: attempt 목록
+              items:
+                required:
+                - attemptNumber
+                - createdAt
+                - errorType
+                - latencyMs
+                - responseBodyExcerpt
+                - responseStatus
+                type: object
+                properties:
+                  attemptNumber:
+                    type: number
+                    description: attempt 번호
+                  createdAt:
+                    type: string
+                    description: 생성 시각
+                  responseBodyExcerpt:
+                    type: string
+                    description: 응답 본문 일부
+                  errorType:
+                    type: string
+                    description: 오류 유형
+                  responseStatus:
+                    type: number
+                    description: 응답 HTTP status
+                  latencyMs:
+                    type: number
+                    description: 응답 지연 시간(ms)
+          description: 페이지 응답
+        success:
+          type: boolean
+          description: 요청 성공 여부
     ApiKeyListResponse:
       title: ApiKeyListResponse
+      required:
+      - data
+      - error
+      - success
       type: object
+      properties:
+        data:
+          required:
+          - items
+          type: object
+          properties:
+            items:
+              type: array
+              description: API key 목록
+              items:
+                required:
+                - createdAt
+                - createdBy
+                - id
+                - lastUsedAt
+                - maskedKey
+                - name
+                - status
+                type: object
+                properties:
+                  createdAt:
+                    type: string
+                    description: 생성 시각
+                  maskedKey:
+                    type: string
+                    description: 마스킹된 key
+                  createdBy:
+                    required:
+                    - id
+                    - name
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                        description: 생성자 이름
+                      id:
+                        type: number
+                        description: 생성자 ID
+                    description: 생성자
+                  name:
+                    type: string
+                    description: API key 이름
+                  id:
+                    type: string
+                    description: API key ID
+                  status:
+                    type: string
+                    description: API key 상태
+          description: API key 목록 응답
+        success:
+          type: boolean
+          description: 요청 성공 여부
+    WebhookDeliveryPageResponse:
+      title: WebhookDeliveryPageResponse
+      required:
+      - data
+      - error
+      - success
+      type: object
+      properties:
+        data:
+          required:
+          - hasNext
+          - items
+          - lastCursor
+          - size
+          type: object
+          properties:
+            lastCursor:
+              type: number
+              description: 다음 페이지 조회에 사용할 cursor. 다음 페이지가 없으면 null
+            size:
+              type: number
+              description: 현재 페이지 item 수
+            hasNext:
+              type: boolean
+              description: 다음 페이지 존재 여부
+            items:
+              type: array
+              description: delivery 목록
+              items:
+                required:
+                - analysisId
+                - attempts
+                - createdAt
+                - deliveryId
+                - endpointId
+                - eventType
+                - lastErrorMessage
+                - lastStatusCode
+                - nextAttemptAt
+                - status
+                type: object
+                properties:
+                  createdAt:
+                    type: string
+                    description: 생성 시각
+                  lastStatusCode:
+                    type: number
+                    description: 마지막 HTTP status code
+                  deliveryId:
+                    type: string
+                    description: delivery ID
+                  lastErrorMessage:
+                    type: string
+                    description: 마지막 오류 메시지
+                  endpointId:
+                    type: number
+                    description: endpoint 내부 ID
+                  analysisId:
+                    type: number
+                    description: analysis 내부 ID
+                  nextAttemptAt:
+                    type: string
+                    description: 다음 시도 예정 시각
+                  eventType:
+                    type: string
+                    description: 이벤트 타입
+                  attempts:
+                    type: number
+                    description: 시도 횟수
+                  status:
+                    type: string
+                    description: delivery 상태
+          description: 페이지 응답
+        success:
+          type: boolean
+          description: 요청 성공 여부
     AppErrorResponse:
       title: AppErrorResponse
       type: object
@@ -1153,24 +1420,115 @@ components:
     SubmitOnboardingProfileRequest:
       title: SubmitOnboardingProfileRequest
       type: object
+    AnalysisPageResponse:
+      title: AnalysisPageResponse
+      required:
+      - data
+      - error
+      - success
+      type: object
+      properties:
+        data:
+          required:
+          - hasNext
+          - items
+          - lastCursor
+          - size
+          type: object
+          properties:
+            lastCursor:
+              type: number
+              description: 다음 페이지 조회에 사용할 cursor. 다음 페이지가 없으면 null
+            size:
+              type: number
+              description: 현재 페이지 item 수
+            hasNext:
+              type: boolean
+              description: 다음 페이지 존재 여부
+            items:
+              type: array
+              description: analysis 목록
+              items:
+                required:
+                - analysisId
+                - apiKeyId
+                - createdAt
+                - source
+                - status
+                - updatedAt
+                type: object
+                properties:
+                  createdAt:
+                    type: string
+                    description: 생성 시각
+                  apiKeyId:
+                    type: number
+                    description: 요청에 사용된 API key ID
+                  analysisId:
+                    type: string
+                    description: analysis ID
+                  source:
+                    type: string
+                    description: analysis source
+                  updatedAt:
+                    type: string
+                    description: 수정 시각
+                  status:
+                    type: string
+                    description: analysis 상태
+          description: 페이지 응답
+        success:
+          type: boolean
+          description: 요청 성공 여부
     AnalysisResponse:
       title: AnalysisResponse
       type: object
     AppUnitResponse:
       title: AppUnitResponse
       type: object
-    AnalysisPageResponse:
-      title: AnalysisPageResponse
+    UsageSummaryResponse:
+      title: UsageSummaryResponse
+      required:
+      - data
+      - error
+      - success
       type: object
+      properties:
+        data:
+          required:
+          - limitCount
+          - periodEnd
+          - periodStart
+          - remainingCount
+          - reservedCount
+          - usedCount
+          type: object
+          properties:
+            reservedCount:
+              type: number
+              description: 예약 사용량
+            limitCount:
+              type: number
+              description: 월간 한도
+            periodStart:
+              type: string
+              description: 사용량 기간 시작
+            remainingCount:
+              type: number
+              description: 남은 사용량
+            usedCount:
+              type: number
+              description: 확정 사용량
+            periodEnd:
+              type: string
+              description: 사용량 기간 종료
+          description: 현재 월간 사용량
+        success:
+          type: boolean
+          description: 요청 성공 여부
     ApiKeyCreateResponse:
       title: ApiKeyCreateResponse
       type: object
-    UsageSummaryResponse:
-      title: UsageSummaryResponse
-      type: object
     AnalysisReceiptResponse:
       title: AnalysisReceiptResponse
-      type: object
-    WebhookAttemptPageResponse:
-      title: WebhookAttemptPageResponse
       type: object
