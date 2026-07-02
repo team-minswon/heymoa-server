@@ -12,7 +12,7 @@ import com.realillust.webhook.domain.QWebhookAttempt.Companion.webhookAttempt
 import com.realillust.webhook.domain.QWebhookDelivery.Companion.webhookDelivery
 import com.realillust.webhook.domain.QWebhookEndpoint.Companion.webhookEndpoint
 import org.springframework.stereotype.Repository
-import java.util.UUID
+import java.util.*
 
 @Repository
 class WebhookQueryDaoImpl(private val queryFactory: JPAQueryFactory) : WebhookQueryDao {

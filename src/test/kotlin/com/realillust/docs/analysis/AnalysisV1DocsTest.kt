@@ -4,6 +4,7 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.ResourceDocumentation.headerWithName
 import com.epages.restdocs.apispec.ResourceSnippetParameters
 import com.epages.restdocs.apispec.Schema
+import com.fasterxml.jackson.databind.node.ObjectNode
 import com.realillust.analysis.application.dto.AnalysisReceiptResult
 import com.realillust.analysis.application.exception.QuotaExceededException
 import com.realillust.common.presentation.api.response.AppErrorType
@@ -16,7 +17,6 @@ import io.mockk.every
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpHeaders
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
-import tools.jackson.databind.node.ObjectNode
 
 class AnalysisV1DocsTest : AbstractDocsTest() {
 

@@ -1,5 +1,6 @@
 package com.realillust.analysis.presentation.api
 
+import com.fasterxml.jackson.databind.node.ObjectNode
 import com.realillust.analysis.application.AnalysisReceiptService
 import com.realillust.analysis.application.GetAnalysisDetailService
 import com.realillust.analysis.application.dto.AnalysisReceiptResult
@@ -16,7 +17,6 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
-import tools.jackson.databind.node.ObjectNode
 import java.util.*
 
 @RestController

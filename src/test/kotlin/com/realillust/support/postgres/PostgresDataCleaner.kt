@@ -18,7 +18,7 @@ class PostgresDataCleaner(private val jdbcTemplate: JdbcTemplate) {
         }
 
         jdbcTemplate.execute(
-            ConnectionCallback<Unit> { connection ->
+            ConnectionCallback { connection ->
                 connection.createStatement().use { statement ->
                     val tables = tableNames.joinToString(", ") { tableName -> quote(tableName) }
                     statement.execute("TRUNCATE TABLE $tables RESTART IDENTITY CASCADE")

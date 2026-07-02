@@ -1,5 +1,6 @@
 package com.realillust.common.presentation.security
 
+import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.realillust.common.presentation.api.security.oauth2.HttpCookieOAuth2AuthorizationRequestRepository
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -8,7 +9,6 @@ import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest
 import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames
 import org.springframework.security.oauth2.core.endpoint.PkceParameterNames
-import tools.jackson.module.kotlin.jacksonObjectMapper
 
 class HttpCookieOAuth2AuthorizationRequestRepositoryTest :
     DescribeSpec({

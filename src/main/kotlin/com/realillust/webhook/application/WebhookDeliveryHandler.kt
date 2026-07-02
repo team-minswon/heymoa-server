@@ -1,5 +1,7 @@
 package com.realillust.webhook.application
 
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.node.ObjectNode
 import com.realillust.analysis.domain.Analysis
 import com.realillust.webhook.domain.WebhookAttempt
 import com.realillust.webhook.domain.WebhookDelivery
@@ -8,8 +10,6 @@ import com.realillust.webhook.domain.WebhookDeliveryStatus
 import com.realillust.webhook.domain.WebhookEventType
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
-import tools.jackson.databind.ObjectMapper
-import tools.jackson.databind.node.ObjectNode
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant

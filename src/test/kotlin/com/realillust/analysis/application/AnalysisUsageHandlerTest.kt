@@ -1,5 +1,6 @@
 package com.realillust.analysis.application
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.realillust.analysis.application.exception.QuotaExceededException
 import com.realillust.analysis.domain.Analysis
 import com.realillust.analysis.domain.AnalysisSource
@@ -23,7 +24,6 @@ import com.realillust.user.domain.User
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import tools.jackson.databind.ObjectMapper
 import java.time.Clock
 import java.time.Instant
 import java.time.YearMonth

@@ -1,5 +1,6 @@
 package com.realillust.webhook.infra.persistence
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.realillust.analysis.application.AnalysisRepository
 import com.realillust.analysis.domain.Analysis
 import com.realillust.analysis.domain.AnalysisSource
@@ -26,7 +27,6 @@ import com.realillust.webhook.domain.WebhookDeliveryStatus
 import com.realillust.webhook.domain.WebhookEndpoint
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import tools.jackson.databind.ObjectMapper
 import java.time.Instant
 import java.util.*
 

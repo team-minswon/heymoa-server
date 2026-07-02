@@ -1,5 +1,6 @@
 package com.realillust.docs.support
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.ninjasquad.springmockk.MockkBean
 import com.realillust.analysis.application.AnalysisReceiptService
 import com.realillust.analysis.application.CaffeineRateLimiter
@@ -12,16 +13,15 @@ import com.realillust.idempotency.application.IdempotencyCoordinator
 import com.realillust.idempotency.presentation.api.IdempotencyRoutePolicy
 import com.realillust.onboarding.application.OnboardingProfileRepository
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.security.oauth2.client.autoconfigure.servlet.OAuth2ClientWebSecurityAutoConfiguration
-import org.springframework.boot.security.oauth2.server.resource.autoconfigure.web.OAuth2ResourceServerWebSecurityAutoConfiguration
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.boot.autoconfigure.security.oauth2.client.servlet.OAuth2ClientWebSecurityAutoConfiguration
+import org.springframework.boot.autoconfigure.security.oauth2.resource.servlet.OAuth2ResourceServerAutoConfiguration
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.TestConstructor
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.web.context.WebApplicationContext
-import tools.jackson.databind.ObjectMapper
 
 /**
  * WebMvc slice base for controller contract and documentation tests.
@@ -35,7 +35,7 @@ import tools.jackson.databind.ObjectMapper
     ],
     excludeAutoConfiguration = [
         OAuth2ClientWebSecurityAutoConfiguration::class,
-        OAuth2ResourceServerWebSecurityAutoConfiguration::class,
+        OAuth2ResourceServerAutoConfiguration::class,
     ],
 )
 @AutoConfigureMockMvc(addFilters = false)

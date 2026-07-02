@@ -1,5 +1,6 @@
 package com.realillust.webhook.application
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.ninjasquad.springmockk.MockkBean
 import com.realillust.analysis.application.AnalysisRepository
 import com.realillust.analysis.domain.Analysis
@@ -27,7 +28,6 @@ import io.kotest.matchers.shouldBe
 import io.mockk.every
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import tools.jackson.databind.ObjectMapper
 import java.time.Instant
 import java.util.*
 import java.util.concurrent.Executors

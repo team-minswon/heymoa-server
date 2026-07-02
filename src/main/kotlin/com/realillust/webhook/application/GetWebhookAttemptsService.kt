@@ -5,7 +5,7 @@ import com.realillust.organization.application.OrganizationAccessHandler
 import com.realillust.webhook.application.dto.WebhookAttemptListItemResult
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.util.UUID
+import java.util.*
 
 @Service
 class GetWebhookAttemptsService(

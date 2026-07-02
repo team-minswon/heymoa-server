@@ -1,5 +1,6 @@
 package com.realillust.analysis.presentation.api
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.realillust.analysis.application.CaffeineRateLimiter
 import com.realillust.analysis.application.exception.RateLimitExceededException
 import com.realillust.common.presentation.api.security.apikey.ApiKeyAuthenticationToken
@@ -13,7 +14,6 @@ import org.springframework.mock.web.MockFilterChain
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.security.core.context.SecurityContextHolder
-import tools.jackson.databind.ObjectMapper
 
 class RateLimitingFilterTest :
     DescribeSpec({

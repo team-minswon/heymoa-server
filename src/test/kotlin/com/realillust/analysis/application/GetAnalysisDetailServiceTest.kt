@@ -1,5 +1,6 @@
 package com.realillust.analysis.application
 
+import com.fasterxml.jackson.databind.node.JsonNodeFactory
 import com.realillust.analysis.application.exception.AnalysisNotFoundException
 import com.realillust.analysis.domain.Analysis
 import com.realillust.analysis.domain.AnalysisSource
@@ -9,7 +10,6 @@ import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
-import tools.jackson.databind.node.JsonNodeFactory
 import java.util.*
 
 class GetAnalysisDetailServiceTest :

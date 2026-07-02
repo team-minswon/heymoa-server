@@ -65,7 +65,7 @@ class AnalysisE2eTest(
         assertThat(saved).isNotNull
         assertThat(saved?.organizationId).isEqualTo(organization.id)
         assertThat(saved?.apiKeyId).isEqualTo(apiKey.id)
-        assertThat(saved?.requestPayload?.get("input")?.get("value")?.asString()).isEqualTo("sample")
+        assertThat(saved?.requestPayload?.get("input")?.get("value")?.asText()).isEqualTo("sample")
     }
 
     @Test

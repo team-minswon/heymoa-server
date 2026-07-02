@@ -318,4 +318,4 @@ If Docker is available locally, also verify:
 
 - The monitoring endpoint hostnames that cross compose or future EC2 boundaries are environment-specific and remain in `.env.prod`.
 - The OTel Java Agent version is pinned directly in `deploy/app/compose.yml`.
-- The Java runtime image must match the repository's Java toolchain. The project currently uses Java 25, so the Docker image must use a Java 25 compatible runtime.
+- The Java runtime image must match the repository's Java toolchain. The project currently uses Java 21, so the Docker image must use a Java 21 compatible runtime.
