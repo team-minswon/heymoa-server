@@ -6,6 +6,11 @@ import java.util.*
 
 interface WebhookEndpointJpaRepository : JpaRepository<WebhookEndpoint, Long> {
     fun findAllByOrganizationIdOrderByCreatedAtDesc(organizationId: Long): List<WebhookEndpoint>
+    fun findAllByOrganizationIdAndEnabledOrderByCreatedAtDesc(
+        organizationId: Long,
+        enabled: Boolean,
+    ): List<WebhookEndpoint>
+
     fun findAllByOrganizationIdAndEnabledTrue(organizationId: Long): List<WebhookEndpoint>
     fun findByOrganizationIdAndPublicId(organizationId: Long, publicId: UUID): WebhookEndpoint?
 }

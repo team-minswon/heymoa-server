@@ -17,6 +17,12 @@
 - 여러 유스케이스 서비스가 공유해야 하는 공통 로직이나 컨트롤러에 직접 노출되지 않는 부가적/재사용 로직은 반드시 **`Handler` (Application 계층 내 재사용/조율 컴포넌트)** 계층으로 위임합니다.
 - 이에 따라 **`Service ➔ Handler ➔ Repository/Infra`** 의 단방향 의존성 흐름을 엄격히 준수합니다.
 
+### ③ 조회 DAO 규칙 (Query DAO Rules)
+- 목록, 상세 조합, 통계 요약처럼 화면 조회에 최적화된 코드는 **Repository가 아니라 `Dao`/`QueryDao`** 로 분리합니다.
+- 조회 DAO 구현은 기본적으로 **Querydsl `JPAQueryFactory`** 를 사용합니다.
+- Querydsl DTO projection은 문자열/생성자 매칭 오류를 줄이기 위해 **`Projections.constructor(...)`를 사용하지 않고 `@QueryProjection` 기반 Q DTO** 를 사용합니다.
+- 조회 DAO는 상태 변경, aggregate row 생성, 외부 HTTP 호출 같은 side effect를 만들지 않습니다.
+
 ---
 
 ## 2. 테스트 가이드라인 (Test Guidelines)

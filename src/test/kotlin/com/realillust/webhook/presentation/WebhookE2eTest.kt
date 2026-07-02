@@ -70,6 +70,31 @@ class WebhookE2eTest(
     }
 
     @Test
+    fun `조직 멤버는 활성화된 웹훅만 필터링해서 조회할 수 있다`() {
+        val owner = createUser("webhook-enabled-filter@example.com")
+        val organization = createOrganizationFixture(owner, "org_webhookenabledfilter")
+        saveEndpoint(organization.id, "https://example.com/enabled")
+        webhookEndpointRepository.save(
+            WebhookEndpoint(
+                publicId = UUID.randomUUID(),
+                organizationId = organization.id,
+                url = "https://example.com/disabled",
+                secret = null,
+                enabled = false,
+            ),
+        )
+
+        RestAssured.given()
+            .cookie(authProperties.accessToken.cookie.name, accessTokenFor(owner))
+            .queryParam("enabled", true)
+            .get("/v1/organizations/org_webhookenabledfilter/webhooks")
+            .then()
+            .statusCode(HttpStatus.OK.value())
+            .body("data", hasSize<Int>(1))
+            .body("data[0].url", equalTo("https://example.com/enabled"))
+    }
+
+    @Test
     fun `조직 멤버는 웹훅 URL 활성 여부와 비밀 키를 수정할 수 있다`() {
         val owner = createUser("webhook-update@example.com")
         val organization = createOrganizationFixture(owner, "org_webhookupdate")
