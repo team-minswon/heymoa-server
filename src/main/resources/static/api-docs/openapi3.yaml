@@ -11,15 +11,32 @@ paths:
     post:
       tags:
       - Analysis
-      summary: analysis 생성
-      description: analysis 생성 요청을 접수하고 비동기 처리 대기 상태로 전환합니다.
-      operationId: analysis-create-
+      - Security
+      summary: analysis 생성 멱등성 충돌
+      description: analysis 생성 멱등성 충돌
+      operationId: analysis-create-idempotency-conflictanalysis-create-quota-exceededanalysis-create-rate-limit-exceededanalysis-create-successsecurity-api-key-authentication-failed
       requestBody:
         content:
           application/json;charset=UTF-8:
             schema:
               $ref: "#/components/schemas/AnalysisCreateRequest"
             examples:
+              analysis-create-idempotency-conflict:
+                value: |-
+                  {
+                    "input" : {
+                      "kind" : "image_url",
+                      "value" : "https://example.com/image.png"
+                    }
+                  }
+              analysis-create-rate-limit-exceeded:
+                value: |-
+                  {
+                    "input" : {
+                      "kind" : "image_url",
+                      "value" : "https://example.com/image.png"
+                    }
+                  }
               analysis-create-success:
                 value: |-
                   {
@@ -37,6 +54,60 @@ paths:
                     }
                   }
       responses:
+        "409":
+          description: "409"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppErrorResponse"
+              examples:
+                analysis-create-idempotency-conflict:
+                  value: |-
+                    {
+                      "success" : false,
+                      "data" : null,
+                      "error" : {
+                        "code" : "IDEMPOTENCY_CONFLICT",
+                        "message" : "동일한 멱등성 키로 다른 요청이 이미 처리되었습니다.",
+                        "details" : null
+                      }
+                    }
+        "401":
+          description: "401"
+          content:
+            application/json;charset=UTF-8:
+              schema:
+                $ref: "#/components/schemas/AppErrorResponse"
+              examples:
+                security-api-key-authentication-failed:
+                  value: |-
+                    {
+                      "success" : false,
+                      "data" : null,
+                      "error" : {
+                        "code" : "API_KEY_AUTHENTICATION_FAILED",
+                        "message" : "유효하지 않은 API key입니다.",
+                        "details" : null
+                      }
+                    }
+        "429":
+          description: "429"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppErrorResponse"
+              examples:
+                analysis-create-rate-limit-exceeded:
+                  value: |-
+                    {
+                      "success" : false,
+                      "data" : null,
+                      "error" : {
+                        "code" : "RATE_LIMIT_EXCEEDED",
+                        "message" : "요청 한도를 초과했습니다.",
+                        "details" : null
+                      }
+                    }
         "202":
           description: "202"
           content:
@@ -72,14 +143,1001 @@ paths:
                         "details" : null
                       }
                     }
+  /v1/organizations:
+    get:
+      tags:
+      - Organization
+      summary: 조직 목록 조회
+      description: 현재 사용자가 속한 조직 목록을 조회합니다.
+      operationId: organization-list-success
+      responses:
+        "200":
+          description: "200"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationListResponse"
+              examples:
+                organization-list-success:
+                  value: |-
+                    {
+                      "success" : true,
+                      "data" : [ {
+                        "publicId" : "org_abc",
+                        "name" : "RealIllust",
+                        "role" : "OWNER",
+                        "planCode" : "FREE",
+                        "memberCount" : null
+                      } ],
+                      "error" : null
+                    }
+  /v1/analyses/{analysisId}:
+    get:
+      tags:
+      - Analysis
+      summary: analysis 조회
+      description: analysis ID로 처리 상태를 조회합니다.
+      operationId: analysis-get-success
+      parameters:
+      - name: analysisId
+        in: path
+        description: ""
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "200"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalysisResponse"
+              examples:
+                analysis-get-success:
+                  value: |-
+                    {
+                      "success" : true,
+                      "data" : {
+                        "analysisId" : "0197be67-89ab-7cde-b012-3456789abcde",
+                        "status" : "SUCCEEDED"
+                      },
+                      "error" : null
+                    }
+  /v1/auth/logout:
+    post:
+      tags:
+      - Auth
+      summary: 로그아웃
+      description: 현재 refresh session을 폐기하고 인증 cookie를 만료합니다.
+      operationId: auth-logout-success
+      responses:
+        "200":
+          description: "200"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppUnitResponse"
+              examples:
+                auth-logout-success:
+                  value: |-
+                    {
+                      "success" : true,
+                      "data" : { },
+                      "error" : null
+                    }
+  /v1/auth/refresh:
+    post:
+      tags:
+      - Auth
+      summary: 세션 토큰 갱신
+      description: refresh token cookie를 사용해 access token과 refresh token을 회전합니다.
+      operationId: auth-refresh-
+      responses:
+        "200":
+          description: "200"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthTokenResponse"
+              examples:
+                auth-refresh-success:
+                  value: |-
+                    {
+                      "success" : true,
+                      "data" : {
+                        "accessToken" : "access.jwt.token",
+                        "tokenType" : "Bearer",
+                        "expiresIn" : 1800,
+                        "user" : null
+                      },
+                      "error" : null
+                    }
+        "401":
+          description: "401"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppErrorResponse"
+              examples:
+                auth-refresh-missing-token:
+                  value: |-
+                    {
+                      "success" : false,
+                      "data" : null,
+                      "error" : {
+                        "code" : "REFRESH_TOKEN_MISSING",
+                        "message" : "리프레시 토큰이 없습니다.",
+                        "details" : null
+                      }
+                    }
+  /v1/onboarding/profile:
+    post:
+      tags:
+      - Onboarding
+      summary: 온보딩 프로필 제출
+      description: 사용자 온보딩 프로필을 제출하고 온보딩 완료 상태로 전환합니다.
+      operationId: onboarding-profile-submit-success
+      requestBody:
+        content:
+          application/json;charset=UTF-8:
+            schema:
+              $ref: "#/components/schemas/SubmitOnboardingProfileRequest"
+            examples:
+              onboarding-profile-submit-success:
+                value: |-
+                  {
+                    "acquisitionSource" : "search",
+                    "userType" : "developer",
+                    "primaryUseCase" : "ai-image-detection"
+                  }
+      responses:
+        "200":
+          description: "200"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OnboardingCompletionResponse"
+              examples:
+                onboarding-profile-submit-success:
+                  value: |-
+                    {
+                      "success" : true,
+                      "data" : {
+                        "onboardingCompleted" : true
+                      },
+                      "error" : null
+                    }
+  /v1/organizations/org_other:
+    get:
+      tags:
+      - Security
+      summary: 사용자 API 권한 없음
+      description: 사용자 API에서 인증은 되었지만 접근 권한이 없으면 공통 에러 응답을 반환합니다.
+      operationId: security-user-access-denied
+      responses:
+        "403":
+          description: "403"
+          content:
+            application/json;charset=UTF-8:
+              schema:
+                $ref: "#/components/schemas/AppErrorResponse"
+              examples:
+                security-user-access-denied:
+                  value: |-
+                    {
+                      "success" : false,
+                      "data" : null,
+                      "error" : {
+                        "code" : "FORBIDDEN",
+                        "message" : "권한이 없습니다.",
+                        "details" : null
+                      }
+                    }
+  /v1/organizations/{publicId}:
+    get:
+      tags:
+      - Organization
+      summary: 조직 상세 조회
+      description: 조직 상세 조회
+      operationId: organization-
+      parameters:
+      - name: publicId
+        in: path
+        description: ""
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "200"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationResponse"
+              examples:
+                organization-detail-success:
+                  value: |-
+                    {
+                      "success" : true,
+                      "data" : {
+                        "publicId" : "org_abc",
+                        "name" : "RealIllust",
+                        "role" : "OWNER",
+                        "planCode" : "FREE",
+                        "memberCount" : 1
+                      },
+                      "error" : null
+                    }
+        "403":
+          description: "403"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppErrorResponse"
+              examples:
+                organization-forbidden:
+                  value: |-
+                    {
+                      "success" : false,
+                      "data" : null,
+                      "error" : {
+                        "code" : "FORBIDDEN",
+                        "message" : "권한이 없습니다.",
+                        "details" : null
+                      }
+                    }
+    patch:
+      tags:
+      - Organization
+      summary: 조직 이름 수정
+      description: 조직 이름 수정
+      operationId: organization-update-success
+      parameters:
+      - name: publicId
+        in: path
+        description: ""
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateOrganizationRequest"
+            examples:
+              organization-update-success:
+                value: |-
+                  {
+                    "name" : "RealIllust"
+                  }
+      responses:
+        "200":
+          description: "200"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationResponse"
+              examples:
+                organization-update-success:
+                  value: |-
+                    {
+                      "success" : true,
+                      "data" : {
+                        "publicId" : "org_abc",
+                        "name" : "RealIllust",
+                        "role" : "OWNER",
+                        "planCode" : "FREE",
+                        "memberCount" : 1
+                      },
+                      "error" : null
+                    }
+  /v1/users/me:
+    get:
+      tags:
+      - Security
+      - User
+      summary: 사용자 인증 필요
+      description: 사용자 API에서 인증 정보가 없으면 공통 에러 응답을 반환합니다.
+      operationId: security-user-authentication-requireduser-me-success
+      responses:
+        "401":
+          description: "401"
+          content:
+            application/json;charset=UTF-8:
+              schema:
+                $ref: "#/components/schemas/AppErrorResponse"
+              examples:
+                security-user-authentication-required:
+                  value: |-
+                    {
+                      "success" : false,
+                      "data" : null,
+                      "error" : {
+                        "code" : "UNAUTHORIZED",
+                        "message" : "인증이 필요합니다.",
+                        "details" : null
+                      }
+                    }
+        "200":
+          description: "200"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserMeResponse"
+              examples:
+                user-me-success:
+                  value: |-
+                    {
+                      "success" : true,
+                      "data" : {
+                        "id" : 1,
+                        "email" : "kim@example.com",
+                        "name" : "Kim",
+                        "image" : "https://example.com/me.png",
+                        "onboardingCompleted" : true
+                      },
+                      "error" : null
+                    }
+  /v1/organizations/{organizationId}/webhooks:
+    get:
+      tags:
+      - Webhook
+      summary: 웹훅 endpoint 목록 조회
+      description: 웹훅 endpoint 목록 조회
+      operationId: webhook-endpoint-list-success
+      parameters:
+      - name: organizationId
+        in: path
+        description: ""
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "200"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookEndpointListResponse"
+              examples:
+                webhook-endpoint-list-success:
+                  value: |-
+                    {
+                      "success" : true,
+                      "data" : [ {
+                        "id" : "0197be67-89ab-7cde-b012-3456789abcde",
+                        "url" : "https://customer.example.com/webhooks/realillust",
+                        "enabled" : true,
+                        "hasSecret" : true
+                      } ],
+                      "error" : null
+                    }
+    post:
+      tags:
+      - Webhook
+      summary: 웹훅 endpoint 생성
+      description: 웹훅 endpoint 생성
+      operationId: webhook-endpoint-create-success
+      parameters:
+      - name: organizationId
+        in: path
+        description: ""
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookEndpointRequest"
+            examples:
+              webhook-endpoint-create-success:
+                value: |-
+                  {
+                    "url" : "https://customer.example.com/webhooks/realillust",
+                    "enabled" : true,
+                    "secret" : "whsec_test"
+                  }
+      responses:
+        "201":
+          description: "201"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookEndpointResponse"
+              examples:
+                webhook-endpoint-create-success:
+                  value: |-
+                    {
+                      "success" : true,
+                      "data" : {
+                        "id" : "0197be67-89ab-7cde-b012-3456789abcde",
+                        "url" : "https://customer.example.com/webhooks/realillust",
+                        "enabled" : true,
+                        "hasSecret" : true
+                      },
+                      "error" : null
+                    }
+  /v1/organizations/{organizationPublicId}/analyses:
+    get:
+      tags:
+      - Organization Analysis
+      summary: 조직 analysis 목록 조회
+      description: 조직 analysis 목록 조회
+      operationId: organization-analysis-list-success
+      parameters:
+      - name: organizationPublicId
+        in: path
+        description: ""
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "200"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalysisPageResponse"
+              examples:
+                organization-analysis-list-success:
+                  value: |-
+                    {
+                      "success" : true,
+                      "data" : {
+                        "items" : [ {
+                          "analysisId" : "0197be67-89ab-7cde-b012-3456789abcde",
+                          "status" : "SUCCEEDED",
+                          "source" : "API",
+                          "apiKeyId" : 1,
+                          "createdAt" : "2026-07-02T00:00:00Z",
+                          "updatedAt" : "2026-07-02T00:01:00Z"
+                        } ],
+                        "hasNext" : false,
+                        "size" : 1,
+                        "lastCursor" : null
+                      },
+                      "error" : null
+                    }
+  /v1/organizations/{organizationPublicId}/api-keys:
+    get:
+      tags:
+      - API Key
+      summary: API key 목록 조회
+      description: API key 목록 조회
+      operationId: api-key-list-success
+      parameters:
+      - name: organizationPublicId
+        in: path
+        description: ""
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "200"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiKeyListResponse"
+              examples:
+                api-key-list-success:
+                  value: |-
+                    {
+                      "success" : true,
+                      "data" : {
+                        "items" : [ {
+                          "id" : "ak_123",
+                          "name" : "Production",
+                          "maskedKey" : "ria_live_****1234",
+                          "status" : "ACTIVE",
+                          "createdAt" : "2026-07-02T00:00:00Z",
+                          "lastUsedAt" : null,
+                          "createdBy" : {
+                            "id" : 1,
+                            "name" : "Kim"
+                          }
+                        } ]
+                      },
+                      "error" : null
+                    }
+    post:
+      tags:
+      - API Key
+      summary: API key 생성 validation 실패
+      description: API key 생성 validation 실패
+      operationId: api-key-create-
+      parameters:
+      - name: organizationPublicId
+        in: path
+        description: ""
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateApiKeyRequest"
+            examples:
+              api-key-create-validation-failed:
+                value: |-
+                  {
+                    "name" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                  }
+              api-key-create-success:
+                value: |-
+                  {
+                    "name" : "Production"
+                  }
+      responses:
+        "400":
+          description: "400"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppErrorResponse"
+              examples:
+                api-key-create-validation-failed:
+                  value: |-
+                    {
+                      "success" : false,
+                      "data" : null,
+                      "error" : {
+                        "code" : "BAD_REQUEST",
+                        "message" : "잘못된 요청입니다.",
+                        "details" : null
+                      }
+                    }
+        "201":
+          description: "201"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiKeyCreateResponse"
+              examples:
+                api-key-create-success:
+                  value: |-
+                    {
+                      "success" : true,
+                      "data" : {
+                        "id" : "ak_123",
+                        "name" : "Production",
+                        "secretKey" : "ria_live_secret",
+                        "maskedKey" : "ria_live_****1234",
+                        "status" : "ACTIVE",
+                        "createdAt" : "2026-07-02T00:00:00Z"
+                      },
+                      "error" : null
+                    }
+  /v1/organizations/{organizationPublicId}/webhook-deliveries:
+    get:
+      tags:
+      - Webhook Delivery
+      summary: 웹훅 delivery 목록 조회
+      description: 웹훅 delivery 목록 조회
+      operationId: webhook-delivery-list-success
+      parameters:
+      - name: organizationPublicId
+        in: path
+        description: ""
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "200"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookDeliveryPageResponse"
+              examples:
+                webhook-delivery-list-success:
+                  value: |-
+                    {
+                      "success" : true,
+                      "data" : {
+                        "items" : [ {
+                          "deliveryId" : "0197be67-89ab-7cde-b012-3456789abcde",
+                          "endpointId" : 1,
+                          "analysisId" : 100,
+                          "eventType" : "analysis.succeeded",
+                          "status" : "SUCCEEDED",
+                          "attempts" : 1,
+                          "nextAttemptAt" : "2026-07-02T00:05:00Z",
+                          "lastStatusCode" : 200,
+                          "lastErrorMessage" : "OK",
+                          "createdAt" : "2026-07-02T00:00:00Z"
+                        } ],
+                        "hasNext" : false,
+                        "size" : 1,
+                        "lastCursor" : null
+                      },
+                      "error" : null
+                    }
+  /v1/organizations/{publicId}/members:
+    get:
+      tags:
+      - Organization
+      summary: 조직 멤버 목록 조회
+      description: 조직 멤버 목록 조회
+      operationId: organization-members-success
+      parameters:
+      - name: publicId
+        in: path
+        description: ""
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "200"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationMemberListResponse"
+              examples:
+                organization-members-success:
+                  value: |-
+                    {
+                      "success" : true,
+                      "data" : [ {
+                        "userId" : 1,
+                        "name" : "Kim",
+                        "email" : "kim@example.com",
+                        "image" : null,
+                        "role" : "OWNER",
+                        "joinedAt" : "2026-07-02T00:00:00Z"
+                      } ],
+                      "error" : null
+                    }
+  /v1/organizations/{organizationId}/webhooks/{webhookId}:
+    delete:
+      tags:
+      - Webhook
+      summary: 웹훅 endpoint 삭제
+      description: 웹훅 endpoint 삭제
+      operationId: webhook-endpoint-delete-success
+      parameters:
+      - name: organizationId
+        in: path
+        description: ""
+        required: true
+        schema:
+          type: string
+      - name: webhookId
+        in: path
+        description: ""
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "200"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppUnitResponse"
+              examples:
+                webhook-endpoint-delete-success:
+                  value: |-
+                    {
+                      "success" : true,
+                      "data" : { },
+                      "error" : null
+                    }
+    patch:
+      tags:
+      - Webhook
+      summary: 웹훅 endpoint 수정
+      description: 웹훅 endpoint 수정
+      operationId: webhook-endpoint-update-success
+      parameters:
+      - name: organizationId
+        in: path
+        description: ""
+        required: true
+        schema:
+          type: string
+      - name: webhookId
+        in: path
+        description: ""
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookEndpointRequest"
+            examples:
+              webhook-endpoint-update-success:
+                value: |-
+                  {
+                    "url" : "https://customer.example.com/webhooks/realillust",
+                    "enabled" : false,
+                    "secret" : "whsec_test"
+                  }
+      responses:
+        "200":
+          description: "200"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookEndpointResponse"
+              examples:
+                webhook-endpoint-update-success:
+                  value: |-
+                    {
+                      "success" : true,
+                      "data" : {
+                        "id" : "0197be67-89ab-7cde-b012-3456789abcde",
+                        "url" : "https://customer.example.com/webhooks/realillust",
+                        "enabled" : false,
+                        "hasSecret" : true
+                      },
+                      "error" : null
+                    }
+  /v1/organizations/{organizationPublicId}/api-keys/{keyId}:
+    patch:
+      tags:
+      - API Key
+      summary: API key 이름 수정
+      description: API key 이름 수정
+      operationId: api-key-update-success
+      parameters:
+      - name: organizationPublicId
+        in: path
+        description: ""
+        required: true
+        schema:
+          type: string
+      - name: keyId
+        in: path
+        description: ""
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateApiKeyRequest"
+            examples:
+              api-key-update-success:
+                value: |-
+                  {
+                    "name" : "Renamed"
+                  }
+      responses:
+        "200":
+          description: "200"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiKeyResponse"
+              examples:
+                api-key-update-success:
+                  value: |-
+                    {
+                      "success" : true,
+                      "data" : {
+                        "id" : "ak_123",
+                        "name" : "Renamed",
+                        "maskedKey" : "ria_live_****1234",
+                        "status" : "ACTIVE",
+                        "createdAt" : "2026-07-02T00:00:00Z",
+                        "lastUsedAt" : null,
+                        "createdBy" : {
+                          "id" : 1,
+                          "name" : "Kim"
+                        }
+                      },
+                      "error" : null
+                    }
+  /v1/organizations/{organizationPublicId}/usage/current:
+    get:
+      tags:
+      - Organization Usage
+      summary: 조직 현재 사용량 조회
+      description: 조직 현재 사용량 조회
+      operationId: organization-usage-current-success
+      parameters:
+      - name: organizationPublicId
+        in: path
+        description: ""
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "200"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UsageSummaryResponse"
+              examples:
+                organization-usage-current-success:
+                  value: |-
+                    {
+                      "success" : true,
+                      "data" : {
+                        "periodStart" : "2026-07-01T00:00:00Z",
+                        "periodEnd" : "2026-08-01T00:00:00Z",
+                        "limitCount" : 100,
+                        "usedCount" : 12,
+                        "reservedCount" : 3,
+                        "remainingCount" : 85
+                      },
+                      "error" : null
+                    }
+  /v1/organizations/{organizationPublicId}/api-keys/{keyId}/revoke:
+    post:
+      tags:
+      - API Key
+      summary: API key 폐기
+      description: API key 폐기
+      operationId: api-key-revoke-success
+      parameters:
+      - name: organizationPublicId
+        in: path
+        description: ""
+        required: true
+        schema:
+          type: string
+      - name: keyId
+        in: path
+        description: ""
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "200"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiKeyResponse"
+              examples:
+                api-key-revoke-success:
+                  value: |-
+                    {
+                      "success" : true,
+                      "data" : {
+                        "id" : "ak_123",
+                        "name" : "Production",
+                        "maskedKey" : "ria_live_****1234",
+                        "status" : "REVOKED",
+                        "createdAt" : "2026-07-02T00:00:00Z",
+                        "lastUsedAt" : null,
+                        "createdBy" : {
+                          "id" : 1,
+                          "name" : "Kim"
+                        }
+                      },
+                      "error" : null
+                    }
+  /v1/organizations/{organizationPublicId}/webhook-deliveries/{deliveryId}/attempts:
+    get:
+      tags:
+      - Webhook Delivery
+      summary: 웹훅 delivery attempt 목록 조회
+      description: 웹훅 delivery attempt 목록 조회
+      operationId: webhook-attempt-list-success
+      parameters:
+      - name: organizationPublicId
+        in: path
+        description: ""
+        required: true
+        schema:
+          type: string
+      - name: deliveryId
+        in: path
+        description: ""
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "200"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookAttemptPageResponse"
+              examples:
+                webhook-attempt-list-success:
+                  value: |-
+                    {
+                      "success" : true,
+                      "data" : {
+                        "items" : [ {
+                          "attemptNumber" : 1,
+                          "responseStatus" : 200,
+                          "errorType" : "NONE",
+                          "responseBodyExcerpt" : "ok",
+                          "latencyMs" : 120,
+                          "createdAt" : "2026-07-02T00:00:10Z"
+                        } ],
+                        "hasNext" : false,
+                        "size" : 1,
+                        "lastCursor" : null
+                      },
+                      "error" : null
+                    }
 components:
   schemas:
-    AppErrorResponse:
-      title: AppErrorResponse
+    OrganizationListResponse:
+      title: OrganizationListResponse
+      type: object
+    WebhookDeliveryPageResponse:
+      title: WebhookDeliveryPageResponse
+      type: object
+    CreateApiKeyRequest:
+      title: CreateApiKeyRequest
+      type: object
+    UserMeResponse:
+      title: UserMeResponse
       type: object
     AnalysisCreateRequest:
       title: AnalysisCreateRequest
       type: object
+    OrganizationResponse:
+      title: OrganizationResponse
+      type: object
+    WebhookEndpointRequest:
+      title: WebhookEndpointRequest
+      type: object
+    OnboardingCompletionResponse:
+      title: OnboardingCompletionResponse
+      type: object
+    ApiKeyListResponse:
+      title: ApiKeyListResponse
+      type: object
+    AppErrorResponse:
+      title: AppErrorResponse
+      type: object
+    UpdateApiKeyRequest:
+      title: UpdateApiKeyRequest
+      type: object
+    AuthTokenResponse:
+      title: AuthTokenResponse
+      type: object
+    WebhookEndpointResponse:
+      title: WebhookEndpointResponse
+      type: object
+    UpdateOrganizationRequest:
+      title: UpdateOrganizationRequest
+      type: object
+    OrganizationMemberListResponse:
+      title: OrganizationMemberListResponse
+      type: object
+    ApiKeyResponse:
+      title: ApiKeyResponse
+      type: object
+    WebhookEndpointListResponse:
+      title: WebhookEndpointListResponse
+      type: object
+    SubmitOnboardingProfileRequest:
+      title: SubmitOnboardingProfileRequest
+      type: object
+    AnalysisResponse:
+      title: AnalysisResponse
+      type: object
+    AppUnitResponse:
+      title: AppUnitResponse
+      type: object
+    AnalysisPageResponse:
+      title: AnalysisPageResponse
+      type: object
+    ApiKeyCreateResponse:
+      title: ApiKeyCreateResponse
+      type: object
+    UsageSummaryResponse:
+      title: UsageSummaryResponse
+      type: object
     AnalysisReceiptResponse:
       title: AnalysisReceiptResponse
+      type: object
+    WebhookAttemptPageResponse:
+      title: WebhookAttemptPageResponse
       type: object

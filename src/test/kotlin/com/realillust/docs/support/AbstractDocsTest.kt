@@ -1,5 +1,6 @@
 package com.realillust.docs.support
 
+import com.realillust.common.presentation.api.security.UserPrincipal
 import com.realillust.common.presentation.api.security.apikey.ApiKeyAuthenticationToken
 import com.realillust.common.presentation.api.security.apikey.ApiKeyPrincipal
 import org.junit.jupiter.api.AfterEach
@@ -47,14 +48,24 @@ abstract class AbstractDocsTest : AbstractWebTest() {
     protected fun getJson(path: String): MockHttpServletRequestBuilder = get(path)
         .accept(MediaType.APPLICATION_JSON)
 
+    protected fun getJson(path: String, vararg uriVariables: Any): MockHttpServletRequestBuilder =
+        get(path, *uriVariables)
+            .accept(MediaType.APPLICATION_JSON)
+
     protected fun apiKeyAuthentication(): RequestPostProcessor = RequestPostProcessor { request ->
-        SecurityContextHolder.getContext().authentication = ApiKeyAuthenticationToken.authenticated(
+        request.setAttribute(
+            DocsWebMvcTestConfig.DOCS_PRINCIPAL_ATTRIBUTE,
             ApiKeyPrincipal(
                 organizationId = 1L,
                 apiKeyId = 1L,
                 keyId = "api_key_test",
             ),
         )
+        request
+    }
+
+    protected fun userAuthentication(userId: Long = 1L): RequestPostProcessor = RequestPostProcessor { request ->
+        request.setAttribute(DocsWebMvcTestConfig.DOCS_PRINCIPAL_ATTRIBUTE, UserPrincipal(userId = userId))
         request
     }
 }

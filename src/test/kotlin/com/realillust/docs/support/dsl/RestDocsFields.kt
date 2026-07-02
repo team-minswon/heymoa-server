@@ -28,6 +28,12 @@ fun arrayField(path: String, description: String): FieldDescriptor = fieldWithPa
 fun optionalStringField(path: String, description: String): FieldDescriptor = stringField(path, description)
     .optional()
 
+fun optionalNumberField(path: String, description: String): FieldDescriptor = numberField(path, description)
+    .optional()
+
+fun optionalBooleanField(path: String, description: String): FieldDescriptor = booleanField(path, description)
+    .optional()
+
 fun nullField(path: String, description: String): FieldDescriptor = fieldWithPath(path)
     .type(JsonFieldType.NULL)
     .description(description)

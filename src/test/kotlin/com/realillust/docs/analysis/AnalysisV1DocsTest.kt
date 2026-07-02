@@ -2,21 +2,26 @@ package com.realillust.docs.analysis
 
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.ResourceDocumentation.headerWithName
+import com.epages.restdocs.apispec.ResourceDocumentation.parameterWithName
 import com.epages.restdocs.apispec.ResourceSnippetParameters
 import com.epages.restdocs.apispec.Schema
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.realillust.analysis.application.dto.AnalysisReceiptResult
+import com.realillust.analysis.application.dto.AnalysisResult
 import com.realillust.analysis.application.exception.QuotaExceededException
+import com.realillust.analysis.application.exception.RateLimitExceededException
 import com.realillust.common.presentation.api.response.AppErrorType
 import com.realillust.docs.support.AbstractDocsTest
 import com.realillust.docs.support.dsl.appErrorFields
 import com.realillust.docs.support.dsl.appSuccessFields
 import com.realillust.docs.support.dsl.objectField
 import com.realillust.docs.support.dsl.stringField
+import com.realillust.idempotency.application.exception.IdempotencyConflictException
 import io.mockk.every
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpHeaders
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.util.*
 
 class AnalysisV1DocsTest : AbstractDocsTest() {
 
@@ -101,6 +106,106 @@ class AnalysisV1DocsTest : AbstractDocsTest() {
                             stringField("input.value", "입력 값"),
                         )
                         .responseFields(appErrorFields(AppErrorType.QUOTA_EXCEEDED)),
+                ),
+            )
+    }
+
+    @Test
+    fun `analysis 조회 성공 응답을 문서화한다`() {
+        val analysisId = UUID.fromString("0197be67-89ab-7cde-b012-3456789abcde")
+        every { getAnalysisDetailService(any(), analysisId) } returns AnalysisResult(
+            analysisId = analysisId.toString(),
+            status = "SUCCEEDED",
+        )
+
+        mockMvc.perform(
+            getJson("/v1/analyses/{analysisId}", analysisId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer ria_test_key")
+                .with(apiKeyAuthentication()),
+        )
+            .andExpect(status().isOk)
+            .andDo(
+                document(
+                    "analysis-get-success",
+                    ResourceSnippetParameters.builder()
+                        .tag("Analysis")
+                        .summary("analysis 조회")
+                        .description("analysis ID로 처리 상태를 조회합니다.")
+                        .pathParameters(parameterWithName("analysisId").description("analysis ID"))
+                        .requestHeaders(
+                            headerWithName(HttpHeaders.AUTHORIZATION)
+                                .description("API key bearer 인증 헤더"),
+                        )
+                        .responseSchema(Schema("AnalysisResponse"))
+                        .responseFields(
+                            appSuccessFields() + listOf(
+                                objectField("data", "analysis"),
+                                stringField("data.analysisId", "analysis ID"),
+                                stringField("data.status", "analysis 상태"),
+                            ),
+                        ),
+                ),
+            )
+    }
+
+    @Test
+    fun `analysis 생성 rate limit 초과 응답을 문서화한다`() {
+        every { analysisReceiptService(any()) } throws RateLimitExceededException()
+
+        mockMvc.perform(
+            postJson(path = "/v1/analyses", body = analysisCreateRequestPayload())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer ria_test_key")
+                .with(apiKeyAuthentication()),
+        )
+            .andExpect(status().isTooManyRequests)
+            .andDo(
+                document(
+                    "analysis-create-rate-limit-exceeded",
+                    ResourceSnippetParameters.builder()
+                        .tag("Analysis")
+                        .summary("analysis 생성 rate limit 초과")
+                        .requestSchema(Schema("AnalysisCreateRequest"))
+                        .responseSchema(Schema("AppErrorResponse"))
+                        .requestHeaders(headerWithName(HttpHeaders.AUTHORIZATION).description("API key bearer 인증 헤더"))
+                        .requestFields(
+                            objectField("input", "analysis 입력"),
+                            stringField("input.kind", "입력 종류"),
+                            stringField("input.value", "입력 값"),
+                        )
+                        .responseFields(appErrorFields(AppErrorType.RATE_LIMIT_EXCEEDED)),
+                ),
+            )
+    }
+
+    @Test
+    fun `analysis 생성 멱등성 충돌 응답을 문서화한다`() {
+        every { analysisReceiptService(any()) } throws IdempotencyConflictException()
+
+        mockMvc.perform(
+            postJson(path = "/v1/analyses", body = analysisCreateRequestPayload())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer ria_test_key")
+                .header("Idempotency-Key", "550e8400-e29b-41d4-a716-446655440000")
+                .with(apiKeyAuthentication()),
+        )
+            .andExpect(status().isConflict)
+            .andDo(
+                document(
+                    "analysis-create-idempotency-conflict",
+                    ResourceSnippetParameters.builder()
+                        .tag("Analysis")
+                        .summary("analysis 생성 멱등성 충돌")
+                        .requestSchema(Schema("AnalysisCreateRequest"))
+                        .responseSchema(Schema("AppErrorResponse"))
+                        .requestHeaders(
+                            headerWithName(HttpHeaders.AUTHORIZATION).description("API key bearer 인증 헤더"),
+                            headerWithName("Idempotency-Key").description("선택 멱등성 키"),
+                        )
+                        .requestFields(
+                            objectField("input", "analysis 입력"),
+                            stringField("input.kind", "입력 종류"),
+                            stringField("input.value", "입력 값"),
+                        )
+                        .responseFields(appErrorFields(AppErrorType.IDEMPOTENCY_CONFLICT)),
                 ),
             )
     }
