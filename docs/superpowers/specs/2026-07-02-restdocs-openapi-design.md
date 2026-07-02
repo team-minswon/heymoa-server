@@ -133,7 +133,12 @@ src/test/kotlin/com/realillust/docs
     └── AnalysisV1DocsTest.kt
 ```
 
-초기에는 `AbstractWebTest`와 `AbstractDocsTest`를 나누지 않는다. 첫 도입 범위에서는 `AbstractDocsTest` 하나로 충분하다. 여러 controller 문서화가 늘어나면서 공통 WebMvc slice 설정과 문서 DSL 책임이 커지면 그때 분리한다.
+초기부터 `AbstractWebTest`와 `AbstractDocsTest`를 분리한다. 이전 프로젝트의 구조처럼 WebMvc slice 공통 설정과 REST Docs 전용 MockMvc 재구성을 분리해야, 일반 web slice 테스트와 문서화 테스트가 같은 기반을 공유할 수 있다.
+
+- `AbstractWebTest`: `@WebMvcTest`, `MockMvc`, `ObjectMapper`, controller dependency mock, active profile을 담당한다.
+- `AbstractDocsTest`: `RestDocumentationExtension`, REST Docs MockMvc configuration, endpoint documentation helper를 담당한다.
+
+이번 phase에서는 `AnalysisV1Controller` 중심으로 최소 mock만 둔다. 모든 controller를 한 번에 올리는 방식은 문서화 대상이 늘어날 때 확장한다.
 
 ## WebMvc Slice Policy
 
@@ -181,7 +186,7 @@ responseBody {
 
 ## Field DSL Scope
 
-초기 DSL은 작게 시작한다.
+초기 DSL은 작게 시작한다. DSL 자체를 별도 unit test로 검증하지 않는다. `FieldDescriptor` helper의 내부 속성을 확인하는 테스트는 실제 문서 품질을 보장하지 못하므로, support 코드는 실제 `AnalysisV1DocsTest`와 `openapi3` 생성으로 검증한다.
 
 필수 helper:
 
