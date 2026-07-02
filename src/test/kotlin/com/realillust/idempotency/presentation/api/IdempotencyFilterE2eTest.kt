@@ -26,7 +26,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
-import java.time.OffsetDateTime
+import java.time.Duration
+import java.time.Instant
 import java.util.*
 
 class IdempotencyFilterE2eTest(
@@ -122,7 +123,7 @@ class IdempotencyFilterE2eTest(
     fun `처리 중인 같은 키는 진행 중 응답을 반환한다`() {
         val payload = """{"input":{"kind":"processing"}}"""
         val key = "idem-processing-key"
-        val now = OffsetDateTime.now()
+        val now = Instant.now()
         idempotencyKeyRepository.save(
             IdempotencyKey(
                 organizationId = organization.id,
@@ -134,8 +135,8 @@ class IdempotencyFilterE2eTest(
                     body = payload.toByteArray(),
                 ),
                 status = IdempotencyKeyStatus.PROCESSING,
-                lockedUntil = now.plusMinutes(5),
-                expiresAt = now.plusHours(24),
+                lockedUntil = now.plus(Duration.ofMinutes(5)),
+                expiresAt = now.plus(Duration.ofHours(24)),
             ),
         )
 

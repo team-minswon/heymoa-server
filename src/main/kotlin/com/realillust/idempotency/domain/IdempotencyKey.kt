@@ -9,7 +9,7 @@ import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
 import jakarta.persistence.Table
-import java.time.OffsetDateTime
+import java.time.Instant
 
 @Entity
 @Table(name = "idempotency_keys")
@@ -40,31 +40,31 @@ class IdempotencyKey(
     var responseContentType: String? = null,
 
     @Column(name = "locked_until")
-    var lockedUntil: OffsetDateTime? = null,
+    var lockedUntil: Instant? = null,
 
     @Column(name = "completed_at")
-    var completedAt: OffsetDateTime? = null,
+    var completedAt: Instant? = null,
 
     @Column(name = "expires_at", nullable = false)
-    var expiresAt: OffsetDateTime,
+    var expiresAt: Instant,
 ) : AuditableEntity() {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     val id: Long = 0L
 
-    fun isProcessing(now: OffsetDateTime): Boolean =
+    fun isProcessing(now: Instant): Boolean =
         status == IdempotencyKeyStatus.PROCESSING && lockedUntil?.isAfter(now) == true
 
-    fun isStaleProcessing(now: OffsetDateTime): Boolean =
+    fun isStaleProcessing(now: Instant): Boolean =
         status == IdempotencyKeyStatus.PROCESSING && lockedUntil?.isAfter(now) != true
 
-    fun reclaim(lockedUntil: OffsetDateTime, expiresAt: OffsetDateTime) {
+    fun reclaim(lockedUntil: Instant, expiresAt: Instant) {
         this.status = IdempotencyKeyStatus.PROCESSING
         this.lockedUntil = lockedUntil
         this.expiresAt = expiresAt
     }
 
-    fun complete(statusCode: Int, body: String, contentType: String?, completedAt: OffsetDateTime) {
+    fun complete(statusCode: Int, body: String, contentType: String?, completedAt: Instant) {
         this.status = IdempotencyKeyStatus.COMPLETED
         this.responseStatusCode = statusCode
         this.responseBody = body

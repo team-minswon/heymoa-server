@@ -6,13 +6,15 @@ import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
-import java.time.OffsetDateTime
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
 
 @Component
-class IdempotencyCoordinator(private val repository: IdempotencyKeyRepository) {
+class IdempotencyCoordinator(private val repository: IdempotencyKeyRepository, private val clock: Clock) {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     fun claim(context: IdempotencyRequestContext): IdempotencyClaimResult {
-        val now = OffsetDateTime.now()
+        val now = Instant.now(clock)
         val existing = repository.findByScopedKey(
             organizationId = context.organizationId,
             apiKeyId = context.apiKeyId,
@@ -31,8 +33,8 @@ class IdempotencyCoordinator(private val repository: IdempotencyKeyRepository) {
                     idempotencyKey = context.idempotencyKey,
                     requestFingerprint = context.requestFingerprint,
                     status = IdempotencyKeyStatus.PROCESSING,
-                    lockedUntil = now.plusMinutes(PROCESSING_LOCK_MINUTES),
-                    expiresAt = now.plusHours(RETENTION_HOURS),
+                    lockedUntil = now.plus(PROCESSING_LOCK_TTL),
+                    expiresAt = now.plus(RETENTION_TTL),
                 ),
             )
             IdempotencyClaimResult.Claimed
@@ -57,7 +59,7 @@ class IdempotencyCoordinator(private val repository: IdempotencyKeyRepository) {
             statusCode = statusCode,
             body = responseBody,
             contentType = contentType,
-            completedAt = OffsetDateTime.now(),
+            completedAt = Instant.now(clock),
         )
         repository.save(key)
     }
@@ -65,7 +67,7 @@ class IdempotencyCoordinator(private val repository: IdempotencyKeyRepository) {
     private fun resolveExisting(
         existing: IdempotencyKey,
         context: IdempotencyRequestContext,
-        now: OffsetDateTime,
+        now: Instant,
     ): IdempotencyClaimResult {
         if (existing.requestFingerprint != context.requestFingerprint) {
             return IdempotencyClaimResult.Conflict
@@ -83,8 +85,8 @@ class IdempotencyCoordinator(private val repository: IdempotencyKeyRepository) {
                     IdempotencyClaimResult.InProgress
                 } else {
                     existing.reclaim(
-                        lockedUntil = now.plusMinutes(PROCESSING_LOCK_MINUTES),
-                        expiresAt = now.plusHours(RETENTION_HOURS),
+                        lockedUntil = now.plus(PROCESSING_LOCK_TTL),
+                        expiresAt = now.plus(RETENTION_TTL),
                     )
                     repository.save(existing)
                     IdempotencyClaimResult.Claimed
@@ -94,7 +96,7 @@ class IdempotencyCoordinator(private val repository: IdempotencyKeyRepository) {
     }
 
     companion object {
-        private const val PROCESSING_LOCK_MINUTES = 5L
-        private const val RETENTION_HOURS = 24L
+        private val PROCESSING_LOCK_TTL: Duration = Duration.ofMinutes(5)
+        private val RETENTION_TTL: Duration = Duration.ofHours(24)
     }
 }

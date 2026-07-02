@@ -17,7 +17,8 @@ import com.realillust.user.application.UserRepository
 import com.realillust.user.domain.User
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import java.time.OffsetDateTime
+import java.time.Duration
+import java.time.Instant
 
 class IdempotencyCoordinatorTest(
     private val userRepository: UserRepository,
@@ -93,7 +94,7 @@ class IdempotencyCoordinatorTest(
     @Test
     fun `오래된 처리 중 상태의 같은 지문은 다시 선점할 수 있다`() {
         val fixture = createFixture("stale@example.com", "org_stale")
-        val past = OffsetDateTime.now().minusMinutes(1)
+        val past = Instant.now().minusSeconds(60)
         idempotencyKeyRepository.save(
             IdempotencyKey(
                 organizationId = fixture.organization.id,
@@ -102,7 +103,7 @@ class IdempotencyCoordinatorTest(
                 requestFingerprint = "d".repeat(64),
                 status = IdempotencyKeyStatus.PROCESSING,
                 lockedUntil = past,
-                expiresAt = past.plusHours(24),
+                expiresAt = past.plus(Duration.ofHours(24)),
             ),
         )
 

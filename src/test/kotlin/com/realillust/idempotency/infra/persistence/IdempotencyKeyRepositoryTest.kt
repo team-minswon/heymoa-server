@@ -18,7 +18,8 @@ import com.realillust.user.application.UserRepository
 import com.realillust.user.domain.User
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import java.time.OffsetDateTime
+import java.time.Duration
+import java.time.Instant
 
 class IdempotencyKeyRepositoryTest(
     private val userRepository: UserRepository,
@@ -36,7 +37,7 @@ class IdempotencyKeyRepositoryTest(
         val organization = createOrganization(owner, "org_common_idempotency")
         val apiKey = createApiKeyService(owner.id, organization.publicId, "Idempotency key")
         val apiKeyEntity = requireNotNull(apiKeyRepository.findByKeyId(apiKey.id))
-        val now = OffsetDateTime.now()
+        val now = Instant.now()
 
         val saved = idempotencyKeyRepository.save(
             IdempotencyKey(
@@ -45,8 +46,8 @@ class IdempotencyKeyRepositoryTest(
                 idempotencyKey = "test-key-123",
                 requestFingerprint = "a".repeat(64),
                 status = IdempotencyKeyStatus.PROCESSING,
-                lockedUntil = now.plusMinutes(5),
-                expiresAt = now.plusHours(24),
+                lockedUntil = now.plus(Duration.ofMinutes(5)),
+                expiresAt = now.plus(Duration.ofHours(24)),
             ),
         )
 
