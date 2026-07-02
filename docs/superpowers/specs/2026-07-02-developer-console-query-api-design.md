@@ -103,12 +103,12 @@ Summary 조회도 side effect를 만들지 않는다. 예를 들어 current usag
 
 ## Cursor Pagination Contract
 
-Toss Payments의 `limit + startingAfter` 목록 조회 스타일을 참고하되, RealIllust의 `AppResponse` 포맷 안에 넣는다.
+Toss Payments 현금영수증 조회의 `limit + cursor`, `hasNext + lastCursor` 목록 조회 스타일을 참고하되, RealIllust의 `AppResponse` 포맷 안에 넣는다.
 
 ### Request
 
 ```http
-GET /v1/organizations/{organizationId}/analyses?limit=50&startingAfter=...
+GET /v1/organizations/{organizationId}/analyses?limit=50&cursor=12345
 ```
 
 공통 query parameter는 다음과 같다.
@@ -116,12 +116,12 @@ GET /v1/organizations/{organizationId}/analyses?limit=50&startingAfter=...
 | Name | Type | Required | Description |
 | --- | --- | --- | --- |
 | `limit` | integer | no | 한 번에 조회할 항목 수. 기본값은 50, 최대값은 100으로 시작한다. |
-| `startingAfter` | string | no | 이전 응답의 `nextCursor` 값. 이 cursor 다음 항목부터 조회한다. |
+| `cursor` | long | no | 이전 응답의 `lastCursor` 값. 이 id보다 이전 항목부터 조회한다. |
 
-정렬은 최신순이다.
+정렬은 id 역순이다.
 
 ```text
-createdAt desc, id desc
+id desc
 ```
 
 ### Response
@@ -131,9 +131,9 @@ createdAt desc, id desc
   "success": true,
   "data": {
     "items": [],
-    "hasMore": true,
+    "hasNext": true,
     "size": 50,
-    "nextCursor": "opaque-cursor"
+    "lastCursor": 12345
   }
 }
 ```
@@ -143,41 +143,31 @@ createdAt desc, id desc
 | Name | Type | Description |
 | --- | --- | --- |
 | `items` | array | 조회된 항목 목록 |
-| `hasMore` | boolean | 다음 조회 가능한 데이터가 있는지 |
+| `hasNext` | boolean | 다음 조회 가능한 데이터가 있는지 |
 | `size` | integer | 이번 응답의 `items` 개수 |
-| `nextCursor` | string nullable | 다음 요청의 `startingAfter`로 사용할 값. `hasMore=false`이면 `null` |
+| `lastCursor` | long nullable | 이번 응답 마지막 항목의 내부 id. 다음 요청의 `cursor`로 사용할 값. `hasNext=false`이거나 `items`가 비어 있으면 `null` |
 
 ### Cursor Format
 
-cursor는 opaque string이다. 클라이언트는 cursor 내부 구조를 해석하지 않는다.
+cursor는 DB row의 내부 `id`를 그대로 사용하는 long 값이다.
 
-서버 내부 payload는 다음 값을 포함한다.
+현재 API는 운영 전 developer console 조회용이다. 구현 단순성, Querydsl 조건 단순성, `webhook_attempts`처럼 public id가 없는 테이블과의 일관성을 우선해서 내부 `id` 기반 cursor를 사용한다.
 
-```json
-{
-  "createdAt": "2026-07-02T12:30:45.123456Z",
-  "id": 12345
-}
-```
-
-인코딩은 URL-safe Base64 JSON으로 시작한다.
-
-운영 환경이 아니므로 cursor 서명은 이번 구현 범위에서 필수로 두지 않는다. 다만 cursor 파싱 실패는 `400 BAD_REQUEST`로 처리한다. 추후 외부 공개 API로 확장할 때 HMAC 서명을 추가할 수 있다.
+모든 조회 API는 organization boundary를 반드시 적용해야 한다. cursor id가 내부적으로 노출되더라도, cursor만으로 다른 organization의 데이터를 조회할 수 있으면 안 된다.
 
 ### Query Rule
 
-`startingAfter`가 없으면 최신 항목부터 조회한다.
+`cursor`가 없으면 최신 항목부터 조회한다.
 
-`startingAfter`가 있으면 다음 조건을 적용한다.
+`cursor`가 있으면 다음 조건을 적용한다.
 
 ```sql
-where created_at < :cursorCreatedAt
-   or (created_at = :cursorCreatedAt and id < :cursorId)
-order by created_at desc, id desc
+where id < :cursor
+order by id desc
 limit :limit + 1
 ```
 
-`limit + 1`개를 조회해서 `hasMore`를 계산한다.
+`limit + 1`개를 조회해서 `hasNext`를 계산한다.
 
 ## API Surface
 
@@ -194,7 +184,7 @@ Query parameters:
 | Name | Description |
 | --- | --- |
 | `limit` | cursor page size |
-| `startingAfter` | cursor |
+| `cursor` | 이전 응답의 `lastCursor` |
 | `status` | analysis 상태 필터 |
 | `apiKeyId` | 특정 API key로 생성된 요청 필터 |
 | `createdFrom` | 생성 시각 시작 |
@@ -260,7 +250,7 @@ Query parameters:
 | Name | Description |
 | --- | --- |
 | `limit` | cursor page size |
-| `startingAfter` | cursor |
+| `cursor` | 이전 응답의 `lastCursor` |
 | `status` | delivery 상태 필터 |
 | `endpointId` | webhook endpoint 필터 |
 | `analysisId` | analysis 필터 |
@@ -298,7 +288,7 @@ Query parameters:
 | Name | Description |
 | --- | --- |
 | `limit` | cursor page size |
-| `startingAfter` | cursor |
+| `cursor` | 이전 응답의 `lastCursor` |
 
 Response item:
 
@@ -317,23 +307,23 @@ Response item:
 
 - `limit`이 없으면 50을 사용한다.
 - `limit`이 1보다 작거나 100보다 크면 `400 BAD_REQUEST`를 반환한다.
-- `startingAfter`가 파싱되지 않으면 `400 BAD_REQUEST`를 반환한다.
+- `cursor`가 1보다 작으면 `400 BAD_REQUEST`를 반환한다.
 - 존재하지 않는 organization 또는 접근 권한이 없는 organization은 기존 정책처럼 `404` 또는 `403`을 따른다.
 - 조회 API는 side effect를 만들지 않는다.
 
 ## Concurrency Notes
 
-Cursor pagination은 offset pagination보다 동시 삽입에 안정적이다.
+id cursor pagination은 offset pagination보다 동시 삽입에 안정적이다.
 
-- 새 analysis가 목록 첫 페이지 앞에 추가되어도, 이미 받은 `nextCursor` 이후 조회 결과는 흔들리지 않는다.
-- 같은 `createdAt` 값을 가진 row가 있어도 `id desc` tie-breaker로 순서가 안정적이다.
+- 새 analysis가 목록 첫 페이지 앞에 추가되어도, 이미 받은 `lastCursor` 이후 조회 결과는 흔들리지 않는다.
+- 정렬 기준이 `id desc` 하나라 같은 timestamp tie-breaker 문제가 없다.
 - 삭제나 hard delete가 있으면 항목 수가 줄 수 있지만, 다음 cursor 조회 자체는 유지된다.
 
 Webhook endpoint 삭제는 이미 delivery와 연결되어 있으므로 별도 설계가 필요하다. 이번 범위에서는 기존 schema의 `endpoint_id` 연결을 기준으로 조회하고, 삭제된 endpoint의 delivery 보존 정책 변경은 다루지 않는다.
 
 ## Implementation Order
 
-1. 공통 cursor request/response DTO와 cursor codec을 만든다.
+1. 공통 cursor request/response DTO를 만든다.
 2. `analyses` 목록 조회 API를 먼저 구현한다.
 3. usage summary 조회 API를 구현한다.
 4. webhook delivery 목록 조회 API를 구현한다.
@@ -346,8 +336,8 @@ Webhook endpoint 삭제는 이미 delivery와 연결되어 있으므로 별도 �
 
 - `limit` 기본값과 최대값 검증
 - 잘못된 cursor의 `400 BAD_REQUEST`
-- `createdAt desc, id desc` 정렬 검증
-- 같은 timestamp를 가진 row에서 중복/누락 없이 다음 페이지 조회
+- `id desc` 정렬 검증
+- cursor 다음 페이지에서 중복/누락이 없는지 검증
 - status/date/apiKey 필터 조합 검증
 - 조직 멤버가 아닌 사용자의 조회 차단
 - usage summary의 `remainingCount` 계산 검증
