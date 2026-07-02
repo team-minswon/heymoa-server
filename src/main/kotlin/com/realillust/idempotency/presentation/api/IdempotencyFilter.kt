@@ -1,5 +1,6 @@
 package com.realillust.idempotency.presentation.api
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.realillust.common.presentation.api.response.AppErrorType
 import com.realillust.common.presentation.api.response.AppResponse
 import com.realillust.common.presentation.api.security.apikey.ApiKeyPrincipal
@@ -15,7 +16,6 @@ import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Component
 import org.springframework.web.filter.OncePerRequestFilter
 import org.springframework.web.util.ContentCachingResponseWrapper
-import tools.jackson.databind.ObjectMapper
 import java.nio.charset.Charset
 
 @Component

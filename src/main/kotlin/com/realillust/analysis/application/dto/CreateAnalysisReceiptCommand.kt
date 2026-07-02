@@ -1,5 +1,5 @@
 package com.realillust.analysis.application.dto
 
-import tools.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.JsonNode
 
 data class CreateAnalysisReceiptCommand(val organizationId: Long, val apiKeyId: Long, val requestPayload: JsonNode)

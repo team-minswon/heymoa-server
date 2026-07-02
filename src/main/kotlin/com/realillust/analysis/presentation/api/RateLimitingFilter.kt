@@ -1,5 +1,7 @@
 package com.realillust.analysis.presentation.api
 
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.node.NullNode
 import com.realillust.analysis.application.CaffeineRateLimiter
 import com.realillust.analysis.application.dto.AnalysisAdmissionContext
 import com.realillust.analysis.application.exception.RateLimitExceededException
@@ -13,8 +15,6 @@ import org.springframework.http.MediaType
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Component
 import org.springframework.web.filter.OncePerRequestFilter
-import tools.jackson.databind.ObjectMapper
-import tools.jackson.databind.node.NullNode
 
 @Component
 class RateLimitingFilter(private val rateLimiter: CaffeineRateLimiter, private val objectMapper: ObjectMapper) :

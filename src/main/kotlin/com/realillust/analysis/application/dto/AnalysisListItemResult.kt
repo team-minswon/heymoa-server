@@ -4,7 +4,7 @@ import com.querydsl.core.annotations.QueryProjection
 import com.realillust.analysis.domain.AnalysisSource
 import com.realillust.analysis.domain.AnalysisStatus
 import java.time.Instant
-import java.util.UUID
+import java.util.*
 
 data class AnalysisListItemResult @QueryProjection constructor(
     val cursorId: Long,

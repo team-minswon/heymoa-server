@@ -3,7 +3,7 @@ package com.realillust.webhook.application
 import com.realillust.webhook.application.dto.WebhookAttemptListItemResult
 import com.realillust.webhook.application.dto.WebhookDeliveryFilter
 import com.realillust.webhook.application.dto.WebhookDeliveryListItemResult
-import java.util.UUID
+import java.util.*
 
 interface WebhookQueryDao {
     fun findDeliveryListItems(

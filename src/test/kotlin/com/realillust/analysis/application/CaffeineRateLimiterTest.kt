@@ -1,10 +1,10 @@
 package com.realillust.analysis.application
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.realillust.analysis.application.dto.AnalysisAdmissionContext
 import com.realillust.analysis.application.exception.RateLimitExceededException
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
-import tools.jackson.databind.ObjectMapper
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant

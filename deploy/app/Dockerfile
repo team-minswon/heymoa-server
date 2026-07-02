@@ -1,4 +1,4 @@
-FROM eclipse-temurin:25-jdk AS agent-stage
+FROM eclipse-temurin:21-jdk AS agent-stage
 
 ARG OTEL_JAVA_AGENT_VERSION
 
@@ -6,7 +6,7 @@ WORKDIR /otelagent
 
 ADD https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/v${OTEL_JAVA_AGENT_VERSION}/opentelemetry-javaagent.jar ./opentelemetry-javaagent.jar
 
-FROM eclipse-temurin:25-jdk AS app-stage
+FROM eclipse-temurin:21-jdk AS app-stage
 
 WORKDIR /app
 

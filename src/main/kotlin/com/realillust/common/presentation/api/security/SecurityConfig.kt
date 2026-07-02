@@ -7,7 +7,7 @@ import com.realillust.common.presentation.api.security.oauth2.HttpCookieOAuth2Au
 import com.realillust.common.presentation.api.security.oauth2.OAuth2AuthenticationFailureHandler
 import com.realillust.common.presentation.api.security.oauth2.OAuth2AuthenticationSuccessHandler
 import com.realillust.idempotency.presentation.api.IdempotencyFilter
-import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest
+import org.springframework.boot.actuate.autoconfigure.security.servlet.EndpointRequest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.annotation.Order

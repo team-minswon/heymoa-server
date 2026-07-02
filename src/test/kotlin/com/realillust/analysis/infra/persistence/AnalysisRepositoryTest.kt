@@ -1,5 +1,6 @@
 package com.realillust.analysis.infra.persistence
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.realillust.analysis.application.AnalysisRepository
 import com.realillust.analysis.domain.Analysis
 import com.realillust.analysis.domain.AnalysisSource
@@ -19,7 +20,6 @@ import com.realillust.user.application.UserRepository
 import com.realillust.user.domain.User
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import tools.jackson.databind.ObjectMapper
 import java.util.*
 
 class AnalysisRepositoryTest(
@@ -60,7 +60,7 @@ class AnalysisRepositoryTest(
         assertThat(found?.apiKeyId).isEqualTo(apiKey.id)
         assertThat(found?.source).isEqualTo(AnalysisSource.API)
         assertThat(found?.status).isEqualTo(AnalysisStatus.RECEIVED)
-        assertThat(found?.requestPayload?.get("probe")?.asString()).isEqualTo("value")
+        assertThat(found?.requestPayload?.get("probe")?.asText()).isEqualTo("value")
     }
 
     private fun createUser(email: String): User = userRepository.save(

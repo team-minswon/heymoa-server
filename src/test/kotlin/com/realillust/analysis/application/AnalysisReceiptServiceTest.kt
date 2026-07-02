@@ -1,5 +1,6 @@
 package com.realillust.analysis.application
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.realillust.analysis.application.dto.CreateAnalysisReceiptCommand
 import com.realillust.analysis.domain.AnalysisStatus
 import com.realillust.apikey.application.ApiKeyRepository
@@ -17,7 +18,6 @@ import com.realillust.user.application.UserRepository
 import com.realillust.user.domain.User
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import tools.jackson.databind.ObjectMapper
 import java.util.*
 
 class AnalysisReceiptServiceTest(
@@ -55,7 +55,7 @@ class AnalysisReceiptServiceTest(
         assertThat(saved?.organizationId).isEqualTo(organization.id)
         assertThat(saved?.apiKeyId).isEqualTo(apiKey.id)
         assertThat(saved?.status).isEqualTo(AnalysisStatus.RECEIVED)
-        assertThat(saved?.requestPayload?.get("input")?.get("kind")?.asString()).isEqualTo("untyped")
+        assertThat(saved?.requestPayload?.get("input")?.get("kind")?.asText()).isEqualTo("untyped")
     }
 
     private fun createUser(email: String): User = userRepository.save(

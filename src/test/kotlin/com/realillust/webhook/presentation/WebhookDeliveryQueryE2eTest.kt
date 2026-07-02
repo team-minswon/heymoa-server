@@ -1,5 +1,6 @@
 package com.realillust.webhook.presentation
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.realillust.analysis.application.AnalysisRepository
 import com.realillust.analysis.domain.Analysis
 import com.realillust.analysis.domain.AnalysisSource
@@ -34,7 +35,6 @@ import org.hamcrest.Matchers.hasSize
 import org.hamcrest.Matchers.notNullValue
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpStatus
-import tools.jackson.databind.ObjectMapper
 import java.time.Instant
 import java.util.UUID
 

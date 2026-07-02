@@ -1,11 +1,11 @@
 package com.realillust.common.presentation.api.security
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.realillust.common.presentation.api.response.AppErrorType
 import com.realillust.common.presentation.api.response.AppResponse
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.MediaType
 import org.springframework.stereotype.Component
-import tools.jackson.databind.ObjectMapper
 
 @Component
 class SecurityErrorResponseWriter(private val objectMapper: ObjectMapper) {

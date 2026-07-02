@@ -3,7 +3,7 @@ package com.realillust.webhook.application.dto
 import com.querydsl.core.annotations.QueryProjection
 import com.realillust.webhook.domain.WebhookDeliveryStatus
 import java.time.Instant
-import java.util.UUID
+import java.util.*
 
 data class WebhookDeliveryListItemResult @QueryProjection constructor(
     val cursorId: Long,

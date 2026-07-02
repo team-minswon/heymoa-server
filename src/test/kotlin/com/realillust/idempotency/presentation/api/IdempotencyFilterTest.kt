@@ -1,5 +1,6 @@
 package com.realillust.idempotency.presentation.api
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.realillust.common.presentation.api.security.apikey.ApiKeyPrincipal
 import com.realillust.idempotency.application.IdempotencyClaimResult
 import com.realillust.idempotency.application.IdempotencyCoordinator
@@ -16,7 +17,6 @@ import jakarta.servlet.http.HttpServletResponse
 import org.springframework.security.core.Authentication
 import org.springframework.security.core.context.SecurityContext
 import org.springframework.security.core.context.SecurityContextHolder
-import tools.jackson.databind.ObjectMapper
 import java.io.PrintWriter
 import java.io.StringWriter
 
