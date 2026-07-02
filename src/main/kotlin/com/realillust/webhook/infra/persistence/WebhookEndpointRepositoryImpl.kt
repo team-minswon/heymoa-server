@@ -15,6 +15,12 @@ class WebhookEndpointRepositoryImpl(private val webhookEndpointJpaRepository: We
     override fun findAllByOrganizationId(organizationId: Long): List<WebhookEndpoint> =
         webhookEndpointJpaRepository.findAllByOrganizationIdOrderByCreatedAtDesc(organizationId)
 
+    override fun findAllByOrganizationIdAndEnabled(organizationId: Long, enabled: Boolean): List<WebhookEndpoint> =
+        webhookEndpointJpaRepository.findAllByOrganizationIdAndEnabledOrderByCreatedAtDesc(
+            organizationId = organizationId,
+            enabled = enabled,
+        )
+
     override fun findEnabledByOrganizationId(organizationId: Long): List<WebhookEndpoint> =
         webhookEndpointJpaRepository.findAllByOrganizationIdAndEnabledTrue(organizationId)
 

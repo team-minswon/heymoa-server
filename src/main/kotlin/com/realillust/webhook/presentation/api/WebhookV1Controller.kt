@@ -9,6 +9,7 @@ import com.realillust.webhook.application.UpdateWebhookEndpointService
 import com.realillust.webhook.application.dto.CreateWebhookEndpointCommand
 import com.realillust.webhook.application.dto.UpdateWebhookEndpointCommand
 import com.realillust.webhook.application.dto.WebhookEndpointResult
+import com.realillust.webhook.presentation.api.dto.GetWebhookEndpointsParams
 import com.realillust.webhook.presentation.api.dto.WebhookEndpointRequest
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
@@ -16,6 +17,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.ModelAttribute
 import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
@@ -53,12 +55,16 @@ class WebhookV1Controller(
     fun getWebhookEndpoints(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable organizationId: String,
+        @ModelAttribute params: GetWebhookEndpointsParams,
     ): ResponseEntity<AppResponse<List<WebhookEndpointResult>>> {
         val result = getWebhookEndpointsService(
             userId = principal.userId,
             organizationPublicId = organizationId,
+            enabled = params.enabled,
         )
-        return ResponseEntity.ok(AppResponse.success(result))
+        val response = result
+
+        return ResponseEntity.ok(AppResponse.success(response))
     }
 
     @PatchMapping("/{webhookId}")

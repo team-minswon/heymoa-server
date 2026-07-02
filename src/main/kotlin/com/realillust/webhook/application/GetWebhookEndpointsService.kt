@@ -12,12 +12,22 @@ class GetWebhookEndpointsService(
     private val webhookEndpointRepository: WebhookEndpointRepository,
 ) {
     @Transactional(readOnly = true)
-    operator fun invoke(userId: Long, organizationPublicId: String): List<WebhookEndpointResult> {
+    operator fun invoke(
+        userId: Long,
+        organizationPublicId: String,
+        enabled: Boolean? = null,
+    ): List<WebhookEndpointResult> {
         val organization = organizationAccessHandler.requireMember(
             userId = userId,
             organizationPublicId = organizationPublicId,
         )
-        return webhookEndpointRepository.findAllByOrganizationId(organization.id).map { it.toResult() }
+        val endpoints = if (enabled == null) {
+            webhookEndpointRepository.findAllByOrganizationId(organization.id)
+        } else {
+            webhookEndpointRepository.findAllByOrganizationIdAndEnabled(organization.id, enabled)
+        }
+
+        return endpoints.map { it.toResult() }
     }
 
     private fun WebhookEndpoint.toResult(): WebhookEndpointResult = WebhookEndpointResult(
