@@ -5,6 +5,7 @@ plugins {
 
     id("org.springframework.boot") version "4.1.0"
     id("io.spring.dependency-management") version "1.1.7"
+    id("com.epages.restdocs-api-spec") version "0.20.1"
 
     id("com.google.devtools.ksp") version "2.3.9"
     id("com.diffplug.spotless") version "8.7.0"
@@ -27,6 +28,7 @@ repositories {
 val querydslVersion = "7.3.0"
 val testcontainersVersion = "2.0.5"
 val restassuredVersion = "6.0.0"
+val restdocsApiSpecVersion = "0.20.1"
 val kotestVersion = "6.1.3"
 val mockkVersion = "1.14.9"
 val springMockkVersion = "5.0.1"
@@ -70,6 +72,10 @@ dependencies {
     testImplementation("io.rest-assured:rest-assured:$restassuredVersion")
     testImplementation("io.rest-assured:kotlin-extensions:$restassuredVersion")
 
+    // restdocs
+    testImplementation("org.springframework.restdocs:spring-restdocs-mockmvc")
+    testImplementation("com.epages:restdocs-api-spec-mockmvc:$restdocsApiSpecVersion")
+
     // kotest, mockk, springMockk
     testImplementation("io.kotest:kotest-runner-junit5:$kotestVersion")
     testImplementation("io.kotest:kotest-assertions-core:$kotestVersion")
@@ -111,6 +117,22 @@ spotless {
         target("*.gradle.kts")
         ktlint(ktlintVersion)
     }
+}
+
+openapi3 {
+    setServer("http://localhost:8080")
+    title = "RealIllust API"
+    description = "RealIllust API Documentation"
+    version = project.version.toString()
+    format = "yaml"
+    outputDirectory = "build/api-spec"
+    outputFileNamePrefix = "openapi3"
+}
+
+val copyOpenApiSpec by tasks.registering(Copy::class) {
+    dependsOn(tasks.named("openapi3"))
+    from(layout.buildDirectory.file("api-spec/openapi3.yaml"))
+    into(layout.projectDirectory.dir("src/main/resources/static/api-docs"))
 }
 
 tasks.withType<Test> {
