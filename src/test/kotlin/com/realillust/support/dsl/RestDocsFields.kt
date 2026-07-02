@@ -5,9 +5,28 @@ import org.springframework.restdocs.payload.FieldDescriptor
 import org.springframework.restdocs.payload.JsonFieldType
 import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
 
-fun stringField(path: String, description: String): FieldDescriptor = fieldWithPath(path)
-    .type(JsonFieldType.STRING)
-    .description(description)
+fun stringField(path: String, description: String, maxLength: Int? = null, required: Boolean = true): FieldDescriptor {
+    val descriptor = fieldWithPath(path).type(JsonFieldType.STRING)
+    val suffix = StringBuilder()
+    if (maxLength != null) {
+        suffix.append(" (최대 ${maxLength}자)")
+    }
+    descriptor.description(description + suffix.toString())
+
+    val constraints = mutableListOf<Map<String, Any>>()
+    if (required) {
+        constraints.add(mapOf("name" to "NotBlank", "configuration" to emptyMap<String, Any>()))
+    }
+    if (maxLength != null) {
+        constraints.add(mapOf("name" to "Size", "configuration" to mapOf("max" to maxLength)))
+    }
+    if (constraints.isNotEmpty()) {
+        descriptor.attributes(
+            org.springframework.restdocs.snippet.Attributes.key("validationConstraints").value(constraints),
+        )
+    }
+    return descriptor
+}
 
 fun numberField(path: String, description: String): FieldDescriptor = fieldWithPath(path)
     .type(JsonFieldType.NUMBER)

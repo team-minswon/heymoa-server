@@ -68,11 +68,11 @@ class SecurityErrorDocsTest {
             .andExpect(status().isUnauthorized)
             .andDo(
                 document(
-                    "security-api-key-authentication-failed",
+                    "create-analysis",
                     ResourceSnippetParameters.builder()
-                        .tag("Security")
-                        .summary("API key 인증 실패")
-                        .description("개발자 API에서 API key 인증에 실패하면 공통 에러 응답을 반환합니다.")
+                        .tag("Analysis")
+                        .summary("API 분석 요청")
+                        .description("이미지 분석을 요청합니다. 멱등성 키를 사용하여 중복 처리를 방지할 수 있습니다.")
                         .requestHeaders(headerWithName(HttpHeaders.AUTHORIZATION).description("API key bearer 인증 헤더"))
                         .responseSchema(Schema("AppErrorResponse"))
                         .responseFields(appErrorFields(AppErrorType.API_KEY_AUTHENTICATION_FAILED)),
@@ -86,11 +86,11 @@ class SecurityErrorDocsTest {
             .andExpect(status().isUnauthorized)
             .andDo(
                 document(
-                    "security-user-authentication-required",
+                    "get-current-user",
                     ResourceSnippetParameters.builder()
-                        .tag("Security")
-                        .summary("사용자 인증 필요")
-                        .description("사용자 API에서 인증 정보가 없으면 공통 에러 응답을 반환합니다.")
+                        .tag("User")
+                        .summary("내 프로필 조회")
+                        .description("현재 로그인한 사용자의 정보를 조회합니다.")
                         .responseSchema(Schema("AppErrorResponse"))
                         .responseFields(appErrorFields(AppErrorType.UNAUTHORIZED)),
                 ),
@@ -103,11 +103,11 @@ class SecurityErrorDocsTest {
             .andExpect(status().isUnauthorized)
             .andDo(
                 document(
-                    "security-invalid-access-token",
+                    "get-current-user",
                     ResourceSnippetParameters.builder()
-                        .tag("Security")
-                        .summary("잘못된 access token")
-                        .description("access token이 유효하지 않으면 공통 에러 응답을 반환합니다.")
+                        .tag("User")
+                        .summary("내 프로필 조회")
+                        .description("현재 로그인한 사용자의 정보를 조회합니다.")
                         .responseSchema(Schema("AppErrorResponse"))
                         .responseFields(appErrorFields(AppErrorType.INVALID_ACCESS_TOKEN)),
                 ),
@@ -120,11 +120,11 @@ class SecurityErrorDocsTest {
             .andExpect(status().isUnauthorized)
             .andDo(
                 document(
-                    "security-expired-access-token",
+                    "get-current-user",
                     ResourceSnippetParameters.builder()
-                        .tag("Security")
-                        .summary("만료된 access token")
-                        .description("access token이 만료되면 공통 에러 응답을 반환합니다.")
+                        .tag("User")
+                        .summary("내 프로필 조회")
+                        .description("현재 로그인한 사용자의 정보를 조회합니다.")
                         .responseSchema(Schema("AppErrorResponse"))
                         .responseFields(appErrorFields(AppErrorType.ACCESS_TOKEN_EXPIRED)),
                 ),
@@ -137,11 +137,11 @@ class SecurityErrorDocsTest {
             .andExpect(status().isForbidden)
             .andDo(
                 document(
-                    "security-user-access-denied",
+                    "get-organization",
                     ResourceSnippetParameters.builder()
-                        .tag("Security")
-                        .summary("사용자 API 권한 없음")
-                        .description("사용자 API에서 인증은 되었지만 접근 권한이 없으면 공통 에러 응답을 반환합니다.")
+                        .tag("Organization")
+                        .summary("조직 상세 조회")
+                        .description("조직의 상세 프로필 및 가입 플랜 등의 정보를 조회합니다.")
                         .responseSchema(Schema("AppErrorResponse"))
                         .responseFields(appErrorFields(AppErrorType.FORBIDDEN)),
                 ),
@@ -157,7 +157,7 @@ class SecurityErrorDocsTest {
             )
             .andDo(
                 document(
-                    "security-google-oauth-authorize",
+                    "google-oauth-authorize",
                     ResourceSnippetParameters.builder()
                         .tag("Security")
                         .summary("Google OAuth 인증 시작")
@@ -187,7 +187,7 @@ class SecurityErrorDocsTest {
             )
             .andDo(
                 document(
-                    "security-google-oauth-callback-success",
+                    "google-oauth-callback",
                     ResourceSnippetParameters.builder()
                         .tag("Security")
                         .summary("Google OAuth 인증 성공 콜백")
@@ -262,7 +262,10 @@ class SecurityErrorDocsTest {
 
                 "/v1/auth/oauth2/callback/google" -> {
                     response.status = HttpStatus.FOUND.value()
-                    response.addHeader(HttpHeaders.LOCATION, "https://console.realillust.com/auth/callback?returnTo=/editor")
+                    response.addHeader(
+                        HttpHeaders.LOCATION,
+                        "https://console.realillust.com/auth/callback?returnTo=/editor",
+                    )
                     response.addHeader(
                         HttpHeaders.SET_COOKIE,
                         "access_token=mock_jwt_token; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=3600",

@@ -40,10 +40,11 @@ class ApiKeyV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 documentResource(
-                    "api-key-list-success",
+                    "get-api-keys",
                     ResourceSnippetParameters.builder()
                         .tag("API Key")
                         .summary("API key 목록 조회")
+                        .description("조직에 발급된 API key들의 목록을 조회합니다.")
                         .pathParameters(parameterWithName("organizationPublicId").description("조직 public ID"))
                         .queryParameters(
                             parameterWithName("status").description("조회 상태: active, revoked, all").optional(),
@@ -84,15 +85,15 @@ class ApiKeyV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isCreated)
             .andDo(
                 document(
-                    "api-key-create-success",
+                    "create-api-key",
                     ResourceSnippetParameters.builder()
                         .tag("API Key")
                         .summary("API key 생성")
-                        .description("조직에 API key를 생성합니다. secret key는 생성 응답에서만 반환됩니다.")
+                        .description("조직의 새로운 API key를 발급합니다. 보안 키는 생성 직후 1회만 제공됩니다.")
                         .pathParameters(parameterWithName("organizationPublicId").description("조직 public ID"))
                         .requestSchema(Schema("CreateApiKeyRequest"))
                         .responseSchema(Schema("ApiKeyCreateResponse"))
-                        .requestFields(stringField("name", "API key 이름"))
+                        .requestFields(stringField("name", "API key 이름", maxLength = 255, required = false))
                         .responseFields(
                             appSuccessFields() + listOf(
                                 objectField("data", "생성된 API key"),
@@ -126,17 +127,18 @@ class ApiKeyV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 document(
-                    "api-key-update-success",
+                    "update-api-key-name",
                     ResourceSnippetParameters.builder()
                         .tag("API Key")
                         .summary("API key 이름 수정")
+                        .description("발급된 API key의 표시 이름을 수정합니다.")
                         .pathParameters(
                             parameterWithName("organizationPublicId").description("조직 public ID"),
                             parameterWithName("keyId").description("API key ID"),
                         )
                         .requestSchema(Schema("UpdateApiKeyRequest"))
                         .responseSchema(Schema("ApiKeyResponse"))
-                        .requestFields(stringField("name", "변경할 API key 이름"))
+                        .requestFields(stringField("name", "변경할 API key 이름", maxLength = 255, required = false))
                         .responseFields(
                             appSuccessFields() + listOf(objectField("data", "API key")) + apiKeyItemFields("data"),
                         ),
@@ -158,10 +160,11 @@ class ApiKeyV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 document(
-                    "api-key-revoke-success",
+                    "revoke-api-key",
                     ResourceSnippetParameters.builder()
                         .tag("API Key")
-                        .summary("API key 폐기")
+                        .summary("API key 만료")
+                        .description("발급된 API key를 만료 처리하여 즉시 비활성화합니다.")
                         .pathParameters(
                             parameterWithName("organizationPublicId").description("조직 public ID"),
                             parameterWithName("keyId").description("API key ID"),
@@ -188,14 +191,15 @@ class ApiKeyV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isBadRequest)
             .andDo(
                 document(
-                    "api-key-create-validation-failed",
+                    "create-api-key",
                     ResourceSnippetParameters.builder()
                         .tag("API Key")
-                        .summary("API key 생성 validation 실패")
+                        .summary("API key 생성")
+                        .description("조직의 새로운 API key를 발급합니다. 보안 키는 생성 직후 1회만 제공됩니다.")
                         .pathParameters(parameterWithName("organizationPublicId").description("조직 public ID"))
                         .requestSchema(Schema("CreateApiKeyRequest"))
                         .responseSchema(Schema("AppErrorResponse"))
-                        .requestFields(stringField("name", "API key 이름"))
+                        .requestFields(stringField("name", "API key 이름", maxLength = 255, required = false))
                         .responseFields(appErrorFields(AppErrorType.BAD_REQUEST)),
                 ),
             )

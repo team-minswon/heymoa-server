@@ -46,11 +46,11 @@ class AuthV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 document(
-                    "auth-refresh-success",
+                    "refresh-session",
                     ResourceSnippetParameters.builder()
                         .tag("Auth")
                         .summary("세션 토큰 갱신")
-                        .description("refresh token cookie를 사용해 access token과 refresh token을 회전합니다.")
+                        .description("리프레시 토큰을 사용해 액세스 토큰 및 리프레시 토큰 세션을 재발급(회전)합니다.")
                         .requestHeaders(
                             headerWithName(HttpHeaders.USER_AGENT).description("클라이언트 User-Agent").optional(),
                         )
@@ -82,11 +82,11 @@ class AuthV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isUnauthorized)
             .andDo(
                 document(
-                    "auth-refresh-missing-token",
+                    "refresh-session",
                     ResourceSnippetParameters.builder()
                         .tag("Auth")
-                        .summary("세션 토큰 갱신 실패")
-                        .description("refresh token cookie가 없거나 세션을 찾을 수 없으면 실패합니다.")
+                        .summary("세션 토큰 갱신")
+                        .description("리프레시 토큰을 사용해 액세스 토큰 및 리프레시 토큰 세션을 재발급(회전)합니다.")
                         .responseSchema(Schema("AppErrorResponse"))
                         .responseFields(appErrorFields(AppErrorType.REFRESH_TOKEN_MISSING)),
                 ),
@@ -107,11 +107,11 @@ class AuthV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 document(
-                    "auth-logout-success",
+                    "logout-session",
                     ResourceSnippetParameters.builder()
                         .tag("Auth")
                         .summary("로그아웃")
-                        .description("현재 refresh session을 폐기하고 인증 cookie를 만료합니다.")
+                        .description("현재 리프레시 세션을 무효화하고 관련 인증 쿠키를 만료 처리합니다.")
                         .responseHeaders(headerWithName(HttpHeaders.SET_COOKIE).description("만료된 인증 cookie"))
                         .responseSchema(Schema("AppUnitResponse"))
                         .responseFields(

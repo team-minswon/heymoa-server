@@ -30,11 +30,11 @@ class UserV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 document(
-                    "user-me-success",
+                    "get-current-user",
                     ResourceSnippetParameters.builder()
                         .tag("User")
-                        .summary("현재 사용자 조회")
-                        .description("현재 인증된 사용자의 프로필과 온보딩 상태를 조회합니다.")
+                        .summary("내 프로필 조회")
+                        .description("현재 로그인한 사용자의 정보를 조회합니다.")
                         .responseSchema(Schema("UserMeResponse"))
                         .responseFields(
                             appSuccessFields() + listOf(

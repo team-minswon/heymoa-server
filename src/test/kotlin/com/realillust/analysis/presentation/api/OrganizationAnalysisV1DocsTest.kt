@@ -42,10 +42,11 @@ class OrganizationAnalysisV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 documentResource(
-                    "organization-analysis-list-success",
+                    "get-organization-analyses",
                     ResourceSnippetParameters.builder()
                         .tag("Organization Analysis")
-                        .summary("조직 analysis 목록 조회")
+                        .summary("조직 분석 목록 조회")
+                        .description("조직 내에서 발생한 분석 요청 이력들을 페이징으로 조회합니다.")
                         .pathParameters(parameterWithName("organizationPublicId").description("조직 public ID"))
                         .queryParameters(
                             parameterWithName("limit").description("조회 개수").optional(),
@@ -85,10 +86,11 @@ class OrganizationAnalysisV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 documentResource(
-                    "organization-usage-current-success",
+                    "get-usage-summary",
                     ResourceSnippetParameters.builder()
-                        .tag("Organization Usage")
-                        .summary("조직 현재 사용량 조회")
+                        .tag("Organization Analysis")
+                        .summary("조직 사용량 요약 조회")
+                        .description("조직의 당월 사용량 및 한도 정보를 조회합니다.")
                         .pathParameters(parameterWithName("organizationPublicId").description("조직 public ID"))
                         .responseSchema(Schema("UsageSummaryResponse"))
                         .responseFields(

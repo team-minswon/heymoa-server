@@ -44,11 +44,11 @@ class AnalysisV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isAccepted)
             .andDo(
                 document(
-                    "analysis-create-success",
+                    "create-analysis",
                     ResourceSnippetParameters.builder()
                         .tag("Analysis")
-                        .summary("analysis 생성")
-                        .description("analysis 생성 요청을 접수하고 비동기 처리 대기 상태로 전환합니다.")
+                        .summary("API 분석 요청")
+                        .description("이미지 분석을 요청합니다. 멱등성 키를 사용하여 중복 처리를 방지할 수 있습니다.")
                         .requestSchema(Schema("AnalysisCreateRequest"))
                         .responseSchema(Schema("AnalysisReceiptResponse"))
                         .requestHeaders(
@@ -89,11 +89,11 @@ class AnalysisV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isPaymentRequired)
             .andDo(
                 document(
-                    "analysis-create-quota-exceeded",
+                    "create-analysis",
                     ResourceSnippetParameters.builder()
                         .tag("Analysis")
-                        .summary("analysis 생성 quota 초과")
-                        .description("월간 quota를 초과한 analysis 생성 요청은 실패합니다.")
+                        .summary("API 분석 요청")
+                        .description("이미지 분석을 요청합니다. 멱등성 키를 사용하여 중복 처리를 방지할 수 있습니다.")
                         .requestSchema(Schema("AnalysisCreateRequest"))
                         .responseSchema(Schema("AppErrorResponse"))
                         .requestHeaders(
@@ -126,11 +126,11 @@ class AnalysisV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 document(
-                    "analysis-get-success",
+                    "get-analysis",
                     ResourceSnippetParameters.builder()
                         .tag("Analysis")
-                        .summary("analysis 조회")
-                        .description("analysis ID로 처리 상태를 조회합니다.")
+                        .summary("분석 결과 조회")
+                        .description("분석 ID로 분석의 현재 처리 상태 및 분석 결과 데이터를 조회합니다.")
                         .pathParameters(parameterWithName("analysisId").description("analysis ID"))
                         .requestHeaders(
                             headerWithName(HttpHeaders.AUTHORIZATION)
@@ -160,10 +160,11 @@ class AnalysisV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isTooManyRequests)
             .andDo(
                 document(
-                    "analysis-create-rate-limit-exceeded",
+                    "create-analysis",
                     ResourceSnippetParameters.builder()
                         .tag("Analysis")
-                        .summary("analysis 생성 rate limit 초과")
+                        .summary("API 분석 요청")
+                        .description("이미지 분석을 요청합니다. 멱등성 키를 사용하여 중복 처리를 방지할 수 있습니다.")
                         .requestSchema(Schema("AnalysisCreateRequest"))
                         .responseSchema(Schema("AppErrorResponse"))
                         .requestHeaders(headerWithName(HttpHeaders.AUTHORIZATION).description("API key bearer 인증 헤더"))
@@ -190,10 +191,11 @@ class AnalysisV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isConflict)
             .andDo(
                 document(
-                    "analysis-create-idempotency-conflict",
+                    "create-analysis",
                     ResourceSnippetParameters.builder()
                         .tag("Analysis")
-                        .summary("analysis 생성 멱등성 충돌")
+                        .summary("API 분석 요청")
+                        .description("이미지 분석을 요청합니다. 멱등성 키를 사용하여 중복 처리를 방지할 수 있습니다.")
                         .requestSchema(Schema("AnalysisCreateRequest"))
                         .responseSchema(Schema("AppErrorResponse"))
                         .requestHeaders(

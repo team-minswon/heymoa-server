@@ -40,10 +40,11 @@ class WebhookV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isCreated)
             .andDo(
                 document(
-                    "webhook-endpoint-create-success",
+                    "create-webhook-endpoint",
                     ResourceSnippetParameters.builder()
                         .tag("Webhook")
                         .summary("웹훅 endpoint 생성")
+                        .description("조직의 수신 웹훅 엔드포인트를 등록합니다.")
                         .pathParameters(parameterWithName("organizationId").description("조직 public ID"))
                         .requestSchema(Schema("WebhookEndpointRequest"))
                         .responseSchema(Schema("WebhookEndpointResponse"))
@@ -62,10 +63,11 @@ class WebhookV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 document(
-                    "webhook-endpoint-list-success",
+                    "get-webhook-endpoints",
                     ResourceSnippetParameters.builder()
                         .tag("Webhook")
                         .summary("웹훅 endpoint 목록 조회")
+                        .description("조직에 등록된 웹훅 엔드포인트들의 목록을 조회합니다.")
                         .pathParameters(parameterWithName("organizationId").description("조직 public ID"))
                         .queryParameters(parameterWithName("enabled").description("활성화 여부 필터").optional())
                         .responseSchema(Schema("WebhookEndpointListResponse"))
@@ -92,10 +94,11 @@ class WebhookV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 document(
-                    "webhook-endpoint-update-success",
+                    "update-webhook-endpoint",
                     ResourceSnippetParameters.builder()
                         .tag("Webhook")
                         .summary("웹훅 endpoint 수정")
+                        .description("웹훅 엔드포인트의 활성화 상태나 URL 등을 수정합니다.")
                         .pathParameters(
                             parameterWithName("organizationId").description("조직 public ID"),
                             parameterWithName("webhookId").description("웹훅 endpoint ID"),
@@ -120,10 +123,11 @@ class WebhookV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 document(
-                    "webhook-endpoint-delete-success",
+                    "delete-webhook-endpoint",
                     ResourceSnippetParameters.builder()
                         .tag("Webhook")
                         .summary("웹훅 endpoint 삭제")
+                        .description("등록된 웹훅 엔드포인트를 제거합니다.")
                         .pathParameters(
                             parameterWithName("organizationId").description("조직 public ID"),
                             parameterWithName("webhookId").description("웹훅 endpoint ID"),
@@ -144,9 +148,9 @@ class WebhookV1DocsTest : AbstractDocsTest() {
         .put("secret", "whsec_test")
 
     private fun webhookRequestFields() = listOf(
-        stringField("url", "웹훅 endpoint URL"),
+        stringField("url", "웹훅 endpoint URL", maxLength = 2048, required = true),
         booleanField("enabled", "활성화 여부"),
-        stringField("secret", "웹훅 서명 secret"),
+        stringField("secret", "웹훅 서명 secret", maxLength = 255, required = false),
     )
 
     private fun webhookEndpointResponseFields() = appSuccessFields() + listOf(

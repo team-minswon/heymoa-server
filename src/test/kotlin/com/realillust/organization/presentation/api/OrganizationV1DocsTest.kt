@@ -38,7 +38,7 @@ class OrganizationV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 document(
-                    "organization-list-success",
+                    "get-organizations",
                     ResourceSnippetParameters.builder()
                         .tag("Organization")
                         .summary("조직 목록 조회")
@@ -68,10 +68,11 @@ class OrganizationV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 document(
-                    "organization-detail-success",
+                    "get-organization",
                     ResourceSnippetParameters.builder()
                         .tag("Organization")
                         .summary("조직 상세 조회")
+                        .description("조직의 상세 프로필 및 가입 플랜 등의 정보를 조회합니다.")
                         .pathParameters(parameterWithName("publicId").description("조직 public ID"))
                         .responseSchema(Schema("OrganizationResponse"))
                         .responseFields(organizationResponseFields()),
@@ -96,10 +97,11 @@ class OrganizationV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 document(
-                    "organization-members-success",
+                    "get-organization-members",
                     ResourceSnippetParameters.builder()
                         .tag("Organization")
                         .summary("조직 멤버 목록 조회")
+                        .description("조직에 소속된 멤버들의 목록과 각각의 역할을 조회합니다.")
                         .pathParameters(parameterWithName("publicId").description("조직 public ID"))
                         .responseSchema(Schema("OrganizationMemberListResponse"))
                         .responseFields(
@@ -135,14 +137,15 @@ class OrganizationV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 document(
-                    "organization-update-success",
+                    "update-organization-name",
                     ResourceSnippetParameters.builder()
                         .tag("Organization")
                         .summary("조직 이름 수정")
+                        .description("조직의 이름을 새로운 값으로 변경합니다.")
                         .pathParameters(parameterWithName("publicId").description("조직 public ID"))
                         .requestSchema(Schema("UpdateOrganizationRequest"))
                         .responseSchema(Schema("OrganizationResponse"))
-                        .requestFields(stringField("name", "변경할 조직 이름"))
+                        .requestFields(stringField("name", "변경할 조직 이름", maxLength = 255, required = true))
                         .responseFields(organizationResponseFields()),
                 ),
             )
@@ -156,10 +159,11 @@ class OrganizationV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isForbidden)
             .andDo(
                 document(
-                    "organization-forbidden",
+                    "get-organization",
                     ResourceSnippetParameters.builder()
                         .tag("Organization")
-                        .summary("조직 권한 없음")
+                        .summary("조직 상세 조회")
+                        .description("조직의 상세 프로필 및 가입 플랜 등의 정보를 조회합니다.")
                         .pathParameters(parameterWithName("publicId").description("조직 public ID"))
                         .responseSchema(Schema("AppErrorResponse"))
                         .responseFields(appErrorFields(AppErrorType.FORBIDDEN)),

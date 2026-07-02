@@ -28,7 +28,7 @@ class OnboardingV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 document(
-                    "onboarding-profile-submit-success",
+                    "submit-onboarding-profile",
                     ResourceSnippetParameters.builder()
                         .tag("Onboarding")
                         .summary("온보딩 프로필 제출")
@@ -36,9 +36,9 @@ class OnboardingV1DocsTest : AbstractDocsTest() {
                         .requestSchema(Schema("SubmitOnboardingProfileRequest"))
                         .responseSchema(Schema("OnboardingCompletionResponse"))
                         .requestFields(
-                            stringField("acquisitionSource", "유입 경로"),
-                            stringField("userType", "사용자 유형"),
-                            stringField("primaryUseCase", "주요 사용 목적"),
+                            stringField("acquisitionSource", "유입 경로", maxLength = 80, required = true),
+                            stringField("userType", "사용자 유형", maxLength = 80, required = true),
+                            stringField("primaryUseCase", "주요 사용 목적", maxLength = 80, required = true),
                         )
                         .responseFields(
                             appSuccessFields() + listOf(

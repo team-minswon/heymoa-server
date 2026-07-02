@@ -42,10 +42,11 @@ class WebhookDeliveryV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 documentResource(
-                    "webhook-delivery-list-success",
+                    "get-webhook-deliveries",
                     ResourceSnippetParameters.builder()
                         .tag("Webhook Delivery")
                         .summary("웹훅 delivery 목록 조회")
+                        .description("조직에 발생한 웹훅 전송(Delivery) 이력을 페이징으로 조회합니다.")
                         .pathParameters(parameterWithName("organizationPublicId").description("조직 public ID"))
                         .queryParameters(
                             parameterWithName("limit").description("조회 개수").optional(),
@@ -97,10 +98,11 @@ class WebhookDeliveryV1DocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andDo(
                 documentResource(
-                    "webhook-attempt-list-success",
+                    "get-webhook-attempts",
                     ResourceSnippetParameters.builder()
                         .tag("Webhook Delivery")
-                        .summary("웹훅 delivery attempt 목록 조회")
+                        .summary("웹훅 attempt 목록 조회")
+                        .description("특정 웹훅 전송 건에 대한 재시도(Attempt) 이력 목록을 상세 조회합니다.")
                         .pathParameters(
                             parameterWithName("organizationPublicId").description("조직 public ID"),
                             parameterWithName("deliveryId").description("delivery ID"),
