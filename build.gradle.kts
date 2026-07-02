@@ -126,10 +126,12 @@ openapi3 {
     outputFileNamePrefix = "openapi3"
 }
 
-val copyOpenApiSpec by tasks.registering(Copy::class) {
+tasks.bootJar {
     dependsOn(tasks.named("openapi3"))
-    from(layout.buildDirectory.file("api-spec/openapi3.yaml"))
-    into(layout.projectDirectory.dir("src/main/resources/static/api-docs"))
+    from(layout.buildDirectory.dir("api-spec")) {
+        include("openapi3.yaml")
+        into("BOOT-INF/classes/static/api-docs")
+    }
 }
 
 tasks.withType<Test> {
