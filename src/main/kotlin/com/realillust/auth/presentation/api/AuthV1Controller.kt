@@ -57,7 +57,7 @@ class AuthV1Controller(
     fun logoutSession(
         @CookieValue(name = "\${auth.refresh-token.cookie.name}", required = false) refreshToken: String?,
         httpResponse: HttpServletResponse,
-    ): ResponseEntity<AppResponse<Unit>> {
+    ): ResponseEntity<AppResponse<String>> {
         val command = LogoutCommand(refreshToken)
         logoutSessionService(command = command)
 
@@ -70,8 +70,7 @@ class AuthV1Controller(
             authCookieWriter.createExpiredRefreshTokenCookie().toString(),
         )
 
-        val response = Unit
-        return ResponseEntity.ok(AppResponse.success(response))
+        return ResponseEntity.ok(AppResponse.success("성공적으로 로그아웃 했습니다."))
     }
 
     private fun getClientIp(request: HttpServletRequest): String {
