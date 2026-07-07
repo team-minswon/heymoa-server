@@ -2,6 +2,7 @@ package com.realillust.support.postgres
 
 import org.springframework.jdbc.core.ConnectionCallback
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.jdbc.core.queryForList
 import org.springframework.stereotype.Component
 
 @Component
@@ -27,14 +28,13 @@ class PostgresDataCleaner(private val jdbcTemplate: JdbcTemplate) {
         )
     }
 
-    private fun getTableNames(): List<String> = jdbcTemplate.queryForList(
+    private fun getTableNames(): List<String> = jdbcTemplate.queryForList<String>(
         """
             SELECT table_name
             FROM information_schema.tables
             WHERE table_schema = current_schema()
               AND table_type = 'BASE TABLE'
         """.trimIndent(),
-        String::class.java,
     ).filterNotNull()
 
     private fun quote(identifier: String): String = "\"" + identifier.replace("\"", "\"\"") + "\""

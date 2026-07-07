@@ -25,7 +25,7 @@ spring:
 auth:
   access-token:
     ttl: 30m
-    secret: ${ACCESS_TOKEN_SECRET}
+    secret: ${ACCESS_TOKEN_SECRET:test-access-token-secret-12345678901234567890}
     cookie:
       name: access_token
       path: /
@@ -35,7 +35,7 @@ auth:
       http-only: true
   refresh-token:
     ttl: 30d
-    hash-secret: ${REFRESH_TOKEN_HASH_SECRET}
+    hash-secret: ${REFRESH_TOKEN_HASH_SECRET:test-refresh-token-secret-12345678901234567890}
     cookie:
       name: refresh_token
       path: /

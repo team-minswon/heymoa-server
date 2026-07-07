@@ -5,7 +5,6 @@ plugins {
 
     id("org.springframework.boot") version "3.5.16"
     id("io.spring.dependency-management") version "1.1.7"
-    id("com.epages.restdocs-api-spec") version "0.19.4"
 
     id("com.google.devtools.ksp") version "2.3.9"
     id("com.diffplug.spotless") version "8.7.0"
@@ -28,7 +27,6 @@ repositories {
 val querydslVersion = "7.3.0"
 val testcontainersVersion = "2.0.5"
 val restassuredVersion = "5.5.7"
-val restdocsApiSpecVersion = "0.19.4"
 val kotestVersion = "6.1.3"
 val mockkVersion = "1.14.9"
 val springMockkVersion = "4.0.2"
@@ -71,10 +69,6 @@ dependencies {
     testImplementation("io.rest-assured:rest-assured:$restassuredVersion")
     testImplementation("io.rest-assured:kotlin-extensions:$restassuredVersion")
 
-    // restdocs
-    testImplementation("org.springframework.restdocs:spring-restdocs-mockmvc")
-    testImplementation("com.epages:restdocs-api-spec-mockmvc:$restdocsApiSpecVersion")
-
     // kotest, mockk, springMockk
     testImplementation("io.kotest:kotest-runner-junit5:$kotestVersion")
     testImplementation("io.kotest:kotest-assertions-core:$kotestVersion")
@@ -114,94 +108,6 @@ spotless {
         target("*.gradle.kts")
         ktlint(ktlintVersion)
     }
-}
-
-openapi3 {
-    setServer("http://localhost:8080")
-    title = "RealIllust API"
-    description = "RealIllust API Documentation"
-    version = project.version.toString()
-    format = "yaml"
-    outputDirectory = "build/api-spec"
-    outputFileNamePrefix = "openapi3"
-}
-
-val copyOpenApiSpecToBuildResources by tasks.registering(Copy::class) {
-    dependsOn(tasks.named("openapi3"))
-    from(layout.buildDirectory.file("api-spec/openapi3.yaml"))
-    into(layout.buildDirectory.dir("resources/main/static/api-docs"))
-    filter { line ->
-        if (line.contains("operationId:")) {
-            val indent = line.takeWhile { it.isWhitespace() }
-            val originalId = line.substringAfter("operationId:").trim()
-            val resolvedId = originalId.substringBefore("--")
-            "${indent}operationId: $resolvedId"
-        } else {
-            line
-        }
-    }
-    doLast {
-        val specFile = layout.buildDirectory.file("resources/main/static/api-docs/openapi3.yaml").get().asFile
-        if (specFile.exists()) {
-            val content = specFile.readText()
-            var updated = content.replace(
-                "components:",
-                """
-components:
-  securitySchemes:
-    ApiKeyAuth:
-      type: apiKey
-      name: Authorization
-      in: header
-    CookieAuth:
-      type: apiKey
-      name: access_token
-      in: cookie
-                """.trimIndent(),
-            )
-
-            val lines = updated.split("\n")
-            val newLines = mutableListOf<String>()
-            var currentPath = ""
-
-            for (line in lines) {
-                newLines.add(line)
-                val trimmed = line.trim()
-                if (trimmed.startsWith("/") && trimmed.endsWith(":")) {
-                    currentPath = trimmed.substringBefore(":")
-                }
-
-                if ((trimmed == "get:" || trimmed == "post:" || trimmed == "patch:" || trimmed == "delete:") &&
-                    currentPath.isNotEmpty()
-                ) {
-                    val indent = line.takeWhile { it.isWhitespace() }
-                    val methodIndent = indent + "  "
-
-                    if (!currentPath.contains("/v1/auth/oauth2")) {
-                        newLines.add("$methodIndent" + "security:")
-                        if (currentPath.contains("/v1/analyses")) {
-                            newLines.add("$methodIndent" + "- ApiKeyAuth: []")
-                        } else {
-                            newLines.add("$methodIndent" + "- CookieAuth: []")
-                        }
-                    }
-                }
-            }
-            specFile.writeText(newLines.joinToString("\n"))
-        }
-    }
-}
-
-tasks.bootJar {
-    dependsOn(copyOpenApiSpecToBuildResources)
-}
-
-tasks.named("bootRun") {
-    dependsOn(copyOpenApiSpecToBuildResources)
-}
-
-tasks.named("resolveMainClassName") {
-    dependsOn(copyOpenApiSpecToBuildResources)
 }
 
 tasks.withType<Test> {
