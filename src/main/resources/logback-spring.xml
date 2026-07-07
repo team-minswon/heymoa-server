@@ -1,10 +1,27 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <configuration scan="false">
   <springProfile name="local">
-    <include resource="logback/logback-local.xml"/>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+
+    <root level="INFO">
+      <appender-ref ref="CONSOLE"/>
+    </root>
   </springProfile>
 
   <springProfile name="prod">
-    <include resource="logback/logback-prod.xml"/>
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+      <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+        <customFields>
+          {"service_name":"${OTEL_SERVICE_NAME:-realillust-server}","deployment_environment":"${DEPLOYMENT_ENVIRONMENT:-prod}"}
+        </customFields>
+        <includeMdcKeyName>trace_id</includeMdcKeyName>
+        <includeMdcKeyName>span_id</includeMdcKeyName>
+      </encoder>
+    </appender>
+
+    <root level="INFO">
+      <appender-ref ref="CONSOLE"/>
+    </root>
   </springProfile>
 </configuration>
