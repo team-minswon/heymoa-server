@@ -1,0 +1,24 @@
+app:
+  web:
+    base-url: http://localhost:3000
+  api:
+    base-url: http://localhost:8080
+
+spring:
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: test-google-client-id
+            client-secret: test-google-client-secret
+
+auth:
+  access-token:
+    secret: test-access-token-secret-12345678901234567890
+  refresh-token:
+    hash-secret: test-refresh-token-secret-12345678901234567890
+
+analysis:
+  image-analysis-worker:
+    base-url: http://localhost:8000

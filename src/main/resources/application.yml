@@ -25,7 +25,7 @@ spring:
 auth:
   access-token:
     ttl: 30m
-    secret: ${ACCESS_TOKEN_SECRET:test-access-token-secret-12345678901234567890}
+    secret: ${ACCESS_TOKEN_SECRET}
     cookie:
       name: access_token
       path: /
@@ -35,7 +35,7 @@ auth:
       http-only: true
   refresh-token:
     ttl: 30d
-    hash-secret: ${REFRESH_TOKEN_HASH_SECRET:test-refresh-token-secret-12345678901234567890}
+    hash-secret: ${REFRESH_TOKEN_HASH_SECRET}
     cookie:
       name: refresh_token
       path: /
@@ -55,7 +55,7 @@ auth:
 
 analysis:
   image-analysis-worker:
-    base-url: ${IMAGE_ANALYSIS_WORKER_BASE_URL:http://localhost:8000}
+    base-url: ${IMAGE_ANALYSIS_WORKER_BASE_URL}
     connect-timeout: 2s
     read-timeout: 18s
   rate-limit:
