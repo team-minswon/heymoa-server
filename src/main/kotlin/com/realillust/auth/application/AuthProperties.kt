@@ -30,6 +30,5 @@ data class AuthProperties(
         val allowedMethods: List<String>,
         val allowedHeaders: List<String>,
         val allowCredentials: Boolean,
-        val pathPattern: String,
     )
 }

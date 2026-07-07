@@ -1,5 +1,6 @@
 package com.realillust.auth.application
 
+import com.realillust.auth.application.dto.OAuth2LoginCommand
 import com.realillust.auth.domain.Account
 import com.realillust.organization.application.OrganizationProvisioningHandler
 import com.realillust.support.fixture.testAuthProperties
@@ -11,9 +12,6 @@ import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import org.springframework.security.core.authority.SimpleGrantedAuthority
-import org.springframework.security.oauth2.core.user.DefaultOAuth2User
-import org.springframework.security.oauth2.core.user.OAuth2User
 
 class HandleOAuth2LoginServiceTest :
     DescribeSpec({
@@ -25,7 +23,7 @@ class HandleOAuth2LoginServiceTest :
                 val tokenProvider = mockk<TokenProvider>()
                 val refreshTokenGenerator = mockk<RefreshTokenGenerator>()
                 val organizationProvisioningHandler = mockk<OrganizationProvisioningHandler>()
-                val service = HandleOAuth2LoginService(
+                val service = OAuth2LoginService(
                     userRepository = userRepository,
                     accountRepository = accountRepository,
                     sessionRepository = sessionRepository,
@@ -52,13 +50,15 @@ class HandleOAuth2LoginServiceTest :
 
                 val exception = shouldThrow<IllegalStateException> {
                     service(
-                        oauth2User = googleUser(
-                            sub = "google-rollback-user",
+                        command = OAuth2LoginCommand(
+                            providerAccountId = "google-rollback-user",
                             email = "rollback-user@example.com",
                             name = "Rollback User",
+                            image = "https://example.com/google-rollback-user.png",
+                            emailVerified = true,
+                            ipAddress = "127.0.0.1",
+                            userAgent = "test",
                         ),
-                        ipAddress = "127.0.0.1",
-                        userAgent = "test",
                     )
                 }
                 exception.message shouldBe "조직 생성 실패"
@@ -71,15 +71,3 @@ class HandleOAuth2LoginServiceTest :
             }
         }
     })
-
-private fun googleUser(sub: String, email: String, name: String): OAuth2User = DefaultOAuth2User(
-    listOf(SimpleGrantedAuthority("ROLE_USER")),
-    mapOf(
-        "sub" to sub,
-        "email" to email,
-        "email_verified" to true,
-        "name" to name,
-        "picture" to "https://example.com/$sub.png",
-    ),
-    "sub",
-)

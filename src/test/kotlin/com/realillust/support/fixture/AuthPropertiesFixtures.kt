@@ -28,7 +28,6 @@ fun testAuthProperties(
         allowedMethods = listOf("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"),
         allowedHeaders = listOf("*"),
         allowCredentials = true,
-        pathPattern = "/**",
     ),
 )
 

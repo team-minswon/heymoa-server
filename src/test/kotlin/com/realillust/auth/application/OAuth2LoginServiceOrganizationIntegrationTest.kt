@@ -1,5 +1,6 @@
 package com.realillust.auth.application
 
+import com.realillust.auth.application.dto.OAuth2LoginCommand
 import com.realillust.auth.domain.Account
 import com.realillust.organization.application.OrganizationEntitlementRepository
 import com.realillust.organization.application.OrganizationMemberRepository
@@ -11,12 +12,9 @@ import com.realillust.user.application.UserRepository
 import com.realillust.user.domain.User
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import org.springframework.security.core.authority.SimpleGrantedAuthority
-import org.springframework.security.oauth2.core.user.DefaultOAuth2User
-import org.springframework.security.oauth2.core.user.OAuth2User
 
-class HandleOAuth2LoginServiceOrganizationIntegrationTest(
-    private val handleOAuth2LoginService: HandleOAuth2LoginService,
+class OAuth2LoginServiceOrganizationIntegrationTest(
+    private val oauth2LoginService: OAuth2LoginService,
     private val userRepository: UserRepository,
     private val accountRepository: AccountRepository,
     private val organizationRepository: OrganizationRepository,
@@ -26,14 +24,12 @@ class HandleOAuth2LoginServiceOrganizationIntegrationTest(
 
     @Test
     fun `신규 OAuth 가입 시 가입 트랜잭션에서 기본 조직을 생성한다`() {
-        val result = handleOAuth2LoginService(
-            oauth2User = googleUser(
-                sub = "google-new-org-user",
+        val result = oauth2LoginService(
+            command = googleLoginCommand(
+                providerAccountId = "google-new-org-user",
                 email = "new-org-user@example.com",
                 name = "New Org User",
             ),
-            ipAddress = "127.0.0.1",
-            userAgent = "test",
         )
 
         val memberships = organizationMemberRepository.findAllByUserId(result.user.id)
@@ -65,29 +61,26 @@ class HandleOAuth2LoginServiceOrganizationIntegrationTest(
             ),
         )
 
-        handleOAuth2LoginService(
-            oauth2User = googleUser(
-                sub = "google-existing-org-user",
+        oauth2LoginService(
+            command = googleLoginCommand(
+                providerAccountId = "google-existing-org-user",
                 email = "existing-org-user@example.com",
                 name = "Existing Org User Updated",
             ),
-            ipAddress = "127.0.0.1",
-            userAgent = "test",
         )
 
         assertThat(organizationRepository.count()).isZero()
         assertThat(organizationMemberRepository.findAllByUserId(user.id)).isEmpty()
     }
 
-    private fun googleUser(sub: String, email: String, name: String): OAuth2User = DefaultOAuth2User(
-        listOf(SimpleGrantedAuthority("ROLE_USER")),
-        mapOf(
-            "sub" to sub,
-            "email" to email,
-            "email_verified" to true,
-            "name" to name,
-            "picture" to "https://example.com/$sub.png",
-        ),
-        "sub",
-    )
+    private fun googleLoginCommand(providerAccountId: String, email: String, name: String): OAuth2LoginCommand =
+        OAuth2LoginCommand(
+            providerAccountId = providerAccountId,
+            email = email,
+            name = name,
+            image = "https://example.com/$providerAccountId.png",
+            emailVerified = true,
+            ipAddress = "127.0.0.1",
+            userAgent = "test",
+        )
 }

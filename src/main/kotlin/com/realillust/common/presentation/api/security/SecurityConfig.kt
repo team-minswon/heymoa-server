@@ -14,7 +14,6 @@ import org.springframework.core.annotation.Order
 import org.springframework.core.convert.converter.Converter
 import org.springframework.http.HttpMethod
 import org.springframework.security.authentication.AbstractAuthenticationToken
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
 import org.springframework.security.config.annotation.web.invoke
@@ -94,7 +93,7 @@ class SecurityConfig(
             logout { disable() }
             requestCache { NullRequestCache() }
             csrf { disable() }
-            cors { configurationSource = corsConfigurationSource() }
+            cors { corsConfigurationSource() }
             sessionManagement { sessionCreationPolicy = SessionCreationPolicy.STATELESS }
             oauth2Login {
                 authorizationEndpoint {
@@ -126,7 +125,7 @@ class SecurityConfig(
     private fun jwtAuthenticationConverter(): Converter<Jwt, AbstractAuthenticationToken> = Converter { jwt ->
         val userId = jwt.subject?.toLongOrNull()
             ?: throw IllegalArgumentException("JWT subject가 올바르지 않습니다.")
-        UsernamePasswordAuthenticationToken(UserPrincipal(userId), jwt, emptyList())
+        UserAuthenticationToken.authenticated(userId)
     }
 
     @Bean
@@ -140,7 +139,7 @@ class SecurityConfig(
         }
 
         return UrlBasedCorsConfigurationSource().apply {
-            registerCorsConfiguration(corsProperties.pathPattern, configuration)
+            registerCorsConfiguration("/**", configuration)
         }
     }
 }

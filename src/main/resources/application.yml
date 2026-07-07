@@ -51,7 +51,6 @@ auth:
     allowed-methods: GET, POST, PUT, PATCH, DELETE, OPTIONS
     allowed-headers: "*"
     allow-credentials: true
-    path-pattern: /**
 
 analysis:
   image-analysis-worker:
