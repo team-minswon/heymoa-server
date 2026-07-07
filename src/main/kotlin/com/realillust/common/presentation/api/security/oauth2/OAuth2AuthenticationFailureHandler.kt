@@ -14,6 +14,8 @@ class OAuth2AuthenticationFailureHandler(
     private val cookieAuthorizationRequestRepository: HttpCookieOAuth2AuthorizationRequestRepository,
 ) : SimpleUrlAuthenticationFailureHandler() {
 
+    private val log = LoggerFactory.getLogger(javaClass)
+
     override fun onAuthenticationFailure(
         request: HttpServletRequest,
         response: HttpServletResponse,
@@ -27,9 +29,5 @@ class OAuth2AuthenticationFailureHandler(
         )
         cookieAuthorizationRequestRepository.removeAuthorizationRequest(request, response)
         redirectStrategy.sendRedirect(request, response, authProperties.google.failureRedirectUri)
-    }
-
-    companion object {
-        private val log = LoggerFactory.getLogger(OAuth2AuthenticationFailureHandler::class.java)
     }
 }

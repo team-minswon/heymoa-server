@@ -30,7 +30,7 @@ management:
       minimum-expected-value:
         http.server.requests: 5ms
       maximum-expected-value:
-        http.server.requests: 1s
+        http.server.requests: 5s
   endpoints:
     web:
       exposure:

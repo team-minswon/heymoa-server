@@ -13,13 +13,6 @@ import java.util.*
 @Component
 class HttpCookieOAuth2AuthorizationRequestRepository(private val objectMapper: ObjectMapper) :
     AuthorizationRequestRepository<OAuth2AuthorizationRequest> {
-
-    companion object {
-        const val OAUTH2_AUTHORIZATION_REQUEST_COOKIE_NAME = "oauth2_auth_request"
-        const val OAUTH2_RETURN_TO_COOKIE_NAME = "oauth2_return_to"
-        private const val COOKIE_EXPIRE_SECONDS = 180
-    }
-
     override fun loadAuthorizationRequest(request: HttpServletRequest): OAuth2AuthorizationRequest? {
         val cookie = request.cookies?.firstOrNull { it.name == OAUTH2_AUTHORIZATION_REQUEST_COOKIE_NAME }
         return cookie?.let { deserialize(it) }
@@ -34,18 +27,18 @@ class HttpCookieOAuth2AuthorizationRequestRepository(private val objectMapper: O
         val cookie = Cookie(OAUTH2_AUTHORIZATION_REQUEST_COOKIE_NAME, cookieValue).apply {
             path = "/"
             isHttpOnly = true
-            maxAge = COOKIE_EXPIRE_SECONDS
+            maxAge = OAUTH2_COOKIE_EXPIRE_SECONDS
             secure = request.isSecure
         }
         response.addCookie(cookie)
 
-        val returnToCookie =
-            Cookie(OAUTH2_RETURN_TO_COOKIE_NAME, normalizeReturnTo(request.getParameter("returnTo"))).apply {
-                path = "/"
-                isHttpOnly = true
-                maxAge = COOKIE_EXPIRE_SECONDS
-                secure = request.isSecure
-            }
+        val normalizedReturnTo = normalizeReturnTo(request.getParameter(RETURN_TO))
+        val returnToCookie = Cookie(OAUTH2_RETURN_TO_COOKIE_NAME, normalizedReturnTo).apply {
+            path = "/"
+            isHttpOnly = true
+            maxAge = OAUTH2_COOKIE_EXPIRE_SECONDS
+            secure = request.isSecure
+        }
         response.addCookie(returnToCookie)
     }
 
@@ -59,6 +52,17 @@ class HttpCookieOAuth2AuthorizationRequestRepository(private val objectMapper: O
             deleteCookie(request, response, OAUTH2_RETURN_TO_COOKIE_NAME)
         }
         return authorizationRequest
+    }
+
+    private fun deleteCookie(request: HttpServletRequest, response: HttpServletResponse, name: String) {
+        request.cookies?.forEach { cookie ->
+            if (cookie.name == name) {
+                cookie.value = ""
+                cookie.path = "/"
+                cookie.maxAge = 0
+                response.addCookie(cookie)
+            }
+        }
     }
 
     fun loadReturnTo(request: HttpServletRequest): String {
@@ -77,7 +81,9 @@ class HttpCookieOAuth2AuthorizationRequestRepository(private val objectMapper: O
     }
 
     private fun serialize(authorizationRequest: OAuth2AuthorizationRequest): String = try {
-        val json = objectMapper.writeValueAsString(SerializableAuthorizationRequest.from(authorizationRequest))
+        val json = objectMapper.writeValueAsString(
+            SerializableAuthorizationRequest.from(authorizationRequest),
+        )
         Base64.getUrlEncoder().encodeToString(json.toByteArray(Charsets.UTF_8))
     } catch (e: Exception) {
         throw IllegalArgumentException("OAuth2AuthorizationRequest 직렬화에 실패했습니다.", e)
@@ -86,20 +92,10 @@ class HttpCookieOAuth2AuthorizationRequestRepository(private val objectMapper: O
     private fun deserialize(cookie: Cookie): OAuth2AuthorizationRequest? = try {
         val jsonBytes = Base64.getUrlDecoder().decode(cookie.value)
         val json = String(jsonBytes, Charsets.UTF_8)
-        objectMapper.readValue<SerializableAuthorizationRequest>(json).toOAuth2AuthorizationRequest()
+        objectMapper.readValue<SerializableAuthorizationRequest>(json)
+            .toOAuth2AuthorizationRequest()
     } catch (e: Exception) {
         null
-    }
-
-    private fun deleteCookie(request: HttpServletRequest, response: HttpServletResponse, name: String) {
-        request.cookies?.forEach { cookie ->
-            if (cookie.name == name) {
-                cookie.value = ""
-                cookie.path = "/"
-                cookie.maxAge = 0
-                response.addCookie(cookie)
-            }
-        }
     }
 
     private data class SerializableAuthorizationRequest(
@@ -119,11 +115,11 @@ class HttpCookieOAuth2AuthorizationRequestRepository(private val objectMapper: O
             .redirectUri(redirectUri)
             .scopes(scopes)
             .state(state)
-            .additionalParameters { parameters ->
-                parameters.putAll(additionalParameters.withoutNullValues())
+            .additionalParameters {
+                it.putAll(additionalParameters.withoutNullValues())
             }
-            .attributes { requestAttributes ->
-                requestAttributes.putAll(attributes.withoutNullValues())
+            .attributes {
+                it.putAll(attributes.withoutNullValues())
             }
             .build()
 
@@ -144,5 +140,12 @@ class HttpCookieOAuth2AuthorizationRequestRepository(private val objectMapper: O
                 .mapNotNull { (key, value) -> value?.let { key to it } }
                 .toMap()
         }
+    }
+
+    companion object {
+        const val OAUTH2_AUTHORIZATION_REQUEST_COOKIE_NAME = "oauth2_auth_request"
+        const val OAUTH2_RETURN_TO_COOKIE_NAME = "oauth2_return_to"
+        private const val OAUTH2_COOKIE_EXPIRE_SECONDS = 180
+        private const val RETURN_TO = "returnTo"
     }
 }
