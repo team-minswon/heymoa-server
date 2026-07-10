@@ -10,9 +10,9 @@ plugins {
     id("com.diffplug.spotless") version "8.7.0"
 }
 
-group = "com.realillust"
+group = "com.heymoa"
 version = "0.0.1-SNAPSHOT"
-description = "realillust"
+description = "heymoa"
 
 java {
     toolchain {

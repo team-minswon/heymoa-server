@@ -138,7 +138,7 @@ Swagger UI는 CDN의 `swagger-ui-dist@5.32.8`을 사용하고, 같은 디렉터�
 문서 테스트는 다음 구조를 사용한다.
 
 ```text
-src/test/kotlin/com/realillust/docs
+src/test/kotlin/com/heymoa/docs
 ├── support
 │   ├── AbstractDocsTest.kt
 │   └── dsl

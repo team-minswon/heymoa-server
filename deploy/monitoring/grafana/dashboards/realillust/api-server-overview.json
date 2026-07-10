@@ -28,7 +28,7 @@
       "targetBlank": false,
       "title": "Explore Logs",
       "type": "link",
-      "url": "/explore?schemaVersion=1&panes=%7B%22logs%22:%7B%22datasource%22:%22loki%22,%22queries%22:%5B%7B%22refId%22:%22A%22,%22expr%22:%22%7Bservice_name%3D%5C%22realillust-server%5C%22%7D%22%7D%5D,%22range%22:%7B%22from%22:%22now-1h%22,%22to%22:%22now%22%7D%7D%7D&orgId=1"
+      "url": "/explore?schemaVersion=1&panes=%7B%22logs%22:%7B%22datasource%22:%22loki%22,%22queries%22:%5B%7B%22refId%22:%22A%22,%22expr%22:%22%7Bservice_name%3D%5C%22heymoa-server%5C%22%7D%22%7D%5D,%22range%22:%7B%22from%22:%22now-1h%22,%22to%22:%22now%22%7D%7D%7D&orgId=1"
     },
     {
       "icon": "external link",
@@ -38,7 +38,7 @@
       "targetBlank": false,
       "title": "Explore Traces",
       "type": "link",
-      "url": "/explore?left=%7B%22datasource%22:%22tempo%22,%22queries%22:%5B%7B%22refId%22:%22A%22,%22query%22:%22%7Bresource.service.name%3D%5C%22realillust-server%5C%22%7D%22,%22queryType%22:%22traceql%22%7D%5D,%22range%22:%7B%22from%22:%22now-1h%22,%22to%22:%22now%22%7D%7D"
+      "url": "/explore?left=%7B%22datasource%22:%22tempo%22,%22queries%22:%5B%7B%22refId%22:%22A%22,%22query%22:%22%7Bresource.service.name%3D%5C%22heymoa-server%5C%22%7D%22,%22queryType%22:%22traceql%22%7D%5D,%22range%22:%7B%22from%22:%22now-1h%22,%22to%22:%22now%22%7D%7D"
     }
   ],
   "panels": [
@@ -112,7 +112,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "up{job=\"realillust-api-server\"}",
+          "expr": "up{job=\"heymoa-api-server\"}",
           "legendFormat": "api-server",
           "range": true,
           "refId": "A"
@@ -172,7 +172,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(rate(http_server_requests_seconds_count{job=\"realillust-api-server\"}[5m]))",
+          "expr": "sum(rate(http_server_requests_seconds_count{job=\"heymoa-api-server\"}[5m]))",
           "legendFormat": "requests",
           "range": true,
           "refId": "A"
@@ -236,7 +236,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "(100 * sum(rate(http_server_requests_seconds_count{job=\"realillust-api-server\",status=~\"5..\"}[5m])) / clamp_min(sum(rate(http_server_requests_seconds_count{job=\"realillust-api-server\"}[5m])), 0.001)) or vector(0)",
+          "expr": "(100 * sum(rate(http_server_requests_seconds_count{job=\"heymoa-api-server\",status=~\"5..\"}[5m])) / clamp_min(sum(rate(http_server_requests_seconds_count{job=\"heymoa-api-server\"}[5m])), 0.001)) or vector(0)",
           "legendFormat": "5xx",
           "range": true,
           "refId": "A"
@@ -300,7 +300,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({service_name=\"realillust-server\", level=~\"ERROR|WARN\"}[5m])) or vector(0)",
+          "expr": "sum(count_over_time({service_name=\"heymoa-server\", level=~\"ERROR|WARN\"}[5m])) or vector(0)",
           "queryType": "range",
           "refId": "A"
         }
@@ -359,7 +359,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "(1000 * histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"realillust-api-server\"}[5m])))) or vector(0)",
+          "expr": "(1000 * histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"heymoa-api-server\"}[5m])))) or vector(0)",
           "legendFormat": "p95",
           "range": true,
           "refId": "A"
@@ -427,7 +427,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (method, uri, status) (rate(http_server_requests_seconds_count{job=\"realillust-api-server\"}[5m]))",
+          "expr": "sum by (method, uri, status) (rate(http_server_requests_seconds_count{job=\"heymoa-api-server\"}[5m]))",
           "legendFormat": "{{method}} {{uri}} {{status}}",
           "range": true,
           "refId": "A"
@@ -495,7 +495,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "1000 * histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_bucket{job=\"realillust-api-server\"}[5m])))",
+          "expr": "1000 * histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_bucket{job=\"heymoa-api-server\"}[5m])))",
           "legendFormat": "p95 {{uri}}",
           "range": true,
           "refId": "A"
@@ -562,7 +562,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (area) (jvm_memory_used_bytes{job=\"realillust-api-server\"})",
+          "expr": "sum by (area) (jvm_memory_used_bytes{job=\"heymoa-api-server\"})",
           "legendFormat": "{{area}} used",
           "range": true,
           "refId": "A"
@@ -573,7 +573,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (area) (jvm_memory_max_bytes{job=\"realillust-api-server\",area=\"heap\"})",
+          "expr": "sum by (area) (jvm_memory_max_bytes{job=\"heymoa-api-server\",area=\"heap\"})",
           "hide": true,
           "legendFormat": "{{area}} max",
           "range": true,
@@ -644,7 +644,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "process_cpu_usage{job=\"realillust-api-server\"}",
+          "expr": "process_cpu_usage{job=\"heymoa-api-server\"}",
           "legendFormat": "process",
           "range": true,
           "refId": "A"
@@ -655,7 +655,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "system_cpu_usage{job=\"realillust-api-server\"}",
+          "expr": "system_cpu_usage{job=\"heymoa-api-server\"}",
           "legendFormat": "system",
           "range": true,
           "refId": "B"
@@ -722,7 +722,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "hikaricp_connections_active{job=\"realillust-api-server\"}",
+          "expr": "hikaricp_connections_active{job=\"heymoa-api-server\"}",
           "legendFormat": "active",
           "range": true,
           "refId": "A"
@@ -733,7 +733,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "hikaricp_connections_idle{job=\"realillust-api-server\"}",
+          "expr": "hikaricp_connections_idle{job=\"heymoa-api-server\"}",
           "legendFormat": "idle",
           "range": true,
           "refId": "B"
@@ -744,7 +744,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "hikaricp_connections_pending{job=\"realillust-api-server\"}",
+          "expr": "hikaricp_connections_pending{job=\"heymoa-api-server\"}",
           "legendFormat": "pending",
           "range": true,
           "refId": "C"
@@ -812,7 +812,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum by (level) (count_over_time({service_name=\"realillust-server\"}[5m]))",
+          "expr": "sum by (level) (count_over_time({service_name=\"heymoa-server\"}[5m]))",
           "queryType": "range",
           "refId": "A"
         }
@@ -849,7 +849,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "{service_name=\"realillust-server\", level=~\"ERROR|WARN\"}",
+          "expr": "{service_name=\"heymoa-server\", level=~\"ERROR|WARN\"}",
           "queryType": "range",
           "refId": "A"
         }
@@ -917,7 +917,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (status) (rate(http_server_requests_seconds_count{job=\"realillust-api-server\",status!~\"2..|3..\"}[5m]))",
+          "expr": "sum by (status) (rate(http_server_requests_seconds_count{job=\"heymoa-api-server\",status!~\"2..|3..\"}[5m]))",
           "legendFormat": "{{status}}",
           "range": true,
           "refId": "A"
@@ -985,7 +985,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "100 * sum(hikaricp_connections_active{job=\"realillust-api-server\"}) / clamp_min(sum(hikaricp_connections_max{job=\"realillust-api-server\"}), 1)",
+          "expr": "100 * sum(hikaricp_connections_active{job=\"heymoa-api-server\"}) / clamp_min(sum(hikaricp_connections_max{job=\"heymoa-api-server\"}), 1)",
           "legendFormat": "usage",
           "range": true,
           "refId": "A"
@@ -1054,7 +1054,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "1000 * jvm_gc_pause_seconds_max{job=\"realillust-api-server\"}",
+          "expr": "1000 * jvm_gc_pause_seconds_max{job=\"heymoa-api-server\"}",
           "legendFormat": "max",
           "range": true,
           "refId": "A"
@@ -1123,7 +1123,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "jvm_threads_live_threads{job=\"realillust-api-server\"}",
+          "expr": "jvm_threads_live_threads{job=\"heymoa-api-server\"}",
           "legendFormat": "live",
           "range": true,
           "refId": "A"
@@ -1134,7 +1134,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "jvm_threads_daemon_threads{job=\"realillust-api-server\"}",
+          "expr": "jvm_threads_daemon_threads{job=\"heymoa-api-server\"}",
           "legendFormat": "daemon",
           "range": true,
           "refId": "B"
@@ -1148,7 +1148,7 @@
   "refresh": "30s",
   "schemaVersion": 42,
   "tags": [
-    "realillust",
+    "heymoa",
     "api",
     "logs"
   ],
@@ -1161,7 +1161,7 @@
   },
   "timepicker": {},
   "timezone": "browser",
-  "title": "Realillust API Overview",
-  "uid": "realillust-api-overview",
+  "title": "Heymoa API Overview",
+  "uid": "heymoa-api-overview",
   "version": 2
 }

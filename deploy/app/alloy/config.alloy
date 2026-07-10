@@ -7,7 +7,7 @@ discovery.relabel "api_server_logs" {
 
 	rule {
 		source_labels = ["__meta_docker_container_name"]
-		regex         = "/realillust-api-server"
+		regex         = "/heymoa-api-server"
 		action        = "keep"
 	}
 
@@ -18,7 +18,7 @@ discovery.relabel "api_server_logs" {
 
 	rule {
 		target_label = "service_name"
-		replacement  = "realillust-server"
+		replacement  = "heymoa-server"
 	}
 }
 

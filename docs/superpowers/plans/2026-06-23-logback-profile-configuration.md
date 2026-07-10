@@ -17,7 +17,7 @@
   - Make common Hibernate formatting/highlighting production-safe by default.
 - Modify: `src/main/resources/application-local.yml`
   - Re-enable local-only Hibernate formatting/highlighting.
-  - Add local logger levels for `com.realillust`, `org.hibernate.SQL`, and `org.hibernate.orm.jdbc.bind`.
+  - Add local logger levels for `com.heymoa`, `org.hibernate.SQL`, and `org.hibernate.orm.jdbc.bind`.
 - Modify: `src/main/resources/application-prod.yml`
   - Add explicit production logger levels.
   - Keep Hibernate formatting/highlighting disabled.
@@ -25,7 +25,7 @@
   - Add local console appender and prod console/file appenders under `springProfile`.
   - Include MDC fields for `traceId` and `spanId`.
   - Add environment-overridable production log path and rolling properties.
-- Create: `src/test/kotlin/com/realillust/common/infra/logging/LoggingResourceConfigurationTest.kt`
+- Create: `src/test/kotlin/com/heymoa/common/infra/logging/LoggingResourceConfigurationTest.kt`
   - Parse YAML resources with Spring Boot's `YamlPropertySourceLoader`.
   - Parse `logback-spring.xml` with DOM APIs.
   - Assert the intended profile split, appenders, filters, file paths, and logging levels.
@@ -33,14 +33,14 @@
 ## Task 1: Add Resource Configuration Tests
 
 **Files:**
-- Create: `src/test/kotlin/com/realillust/common/infra/logging/LoggingResourceConfigurationTest.kt`
+- Create: `src/test/kotlin/com/heymoa/common/infra/logging/LoggingResourceConfigurationTest.kt`
 
 - [ ] **Step 1: Write the failing test file**
 
-Create `src/test/kotlin/com/realillust/common/infra/logging/LoggingResourceConfigurationTest.kt` with this content:
+Create `src/test/kotlin/com/heymoa/common/infra/logging/LoggingResourceConfigurationTest.kt` with this content:
 
 ```kotlin
-package com.realillust.common.infra.logging
+package com.heymoa.common.infra.logging
 
 import io.kotest.assertions.throwables.shouldNotThrowAny
 import io.kotest.matchers.collections.shouldContain
@@ -70,7 +70,7 @@ class LoggingResourceConfigurationTest {
 
         properties["spring.jpa.properties.hibernate.format_sql"] shouldBe true
         properties["spring.jpa.properties.hibernate.highlight_sql"] shouldBe true
-        properties["logging.level.com.realillust"] shouldBe "DEBUG"
+        properties["logging.level.com.heymoa"] shouldBe "DEBUG"
         properties["logging.level.org.hibernate.SQL"] shouldBe "DEBUG"
         properties["logging.level.org.hibernate.orm.jdbc.bind"] shouldBe "TRACE"
     }
@@ -82,7 +82,7 @@ class LoggingResourceConfigurationTest {
         properties["spring.jpa.properties.hibernate.format_sql"] shouldBe false
         properties["spring.jpa.properties.hibernate.highlight_sql"] shouldBe false
         properties["logging.level.root"] shouldBe "INFO"
-        properties["logging.level.com.realillust"] shouldBe "INFO"
+        properties["logging.level.com.heymoa"] shouldBe "INFO"
         properties["logging.level.org.hibernate.SQL"] shouldBe "INFO"
         properties["logging.level.org.hibernate.orm.jdbc.bind"] shouldBe "INFO"
     }
@@ -205,7 +205,7 @@ class LoggingResourceConfigurationTest {
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.common.infra.logging.LoggingResourceConfigurationTest
+rtk ./gradlew test --tests com.heymoa.common.infra.logging.LoggingResourceConfigurationTest
 ```
 
 Expected: FAIL. The failure should mention missing `logback-spring.xml` and/or current YAML values such as `spring.jpa.show-sql` still being `true`.
@@ -213,7 +213,7 @@ Expected: FAIL. The failure should mention missing `logback-spring.xml` and/or c
 - [ ] **Step 3: Commit the failing test**
 
 ```bash
-rtk git add src/test/kotlin/com/realillust/common/infra/logging/LoggingResourceConfigurationTest.kt
+rtk git add src/test/kotlin/com/heymoa/common/infra/logging/LoggingResourceConfigurationTest.kt
 rtk git commit -m "test: cover logging resource configuration"
 ```
 
@@ -223,7 +223,7 @@ rtk git commit -m "test: cover logging resource configuration"
 - Modify: `src/main/resources/application.yml`
 - Modify: `src/main/resources/application-local.yml`
 - Modify: `src/main/resources/application-prod.yml`
-- Test: `src/test/kotlin/com/realillust/common/infra/logging/LoggingResourceConfigurationTest.kt`
+- Test: `src/test/kotlin/com/heymoa/common/infra/logging/LoggingResourceConfigurationTest.kt`
 
 - [ ] **Step 1: Update common JPA logging defaults**
 
@@ -260,9 +260,9 @@ In `src/main/resources/application-local.yml`, replace the current `spring.datas
 ```yaml
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5432/realillust
-    username: realillust
-    password: realillust
+    url: jdbc:postgresql://localhost:5432/heymoa
+    username: heymoa
+    password: heymoa
     driver-class-name: org.postgresql.Driver
 ```
 
@@ -271,9 +271,9 @@ with:
 ```yaml
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5432/realillust
-    username: realillust
-    password: realillust
+    url: jdbc:postgresql://localhost:5432/heymoa
+    username: heymoa
+    password: heymoa
     driver-class-name: org.postgresql.Driver
   jpa:
     properties:
@@ -283,7 +283,7 @@ spring:
 
 logging:
   level:
-    com.realillust: DEBUG
+    com.heymoa: DEBUG
     org.hibernate.SQL: DEBUG
     org.hibernate.orm.jdbc.bind: TRACE
 ```
@@ -296,7 +296,7 @@ In `src/main/resources/application-prod.yml`, add this block after the existing 
 logging:
   level:
     root: INFO
-    com.realillust: INFO
+    com.heymoa: INFO
     org.hibernate.SQL: INFO
     org.hibernate.orm.jdbc.bind: INFO
 ```
@@ -306,9 +306,9 @@ The relevant top of `application-prod.yml` should become:
 ```yaml
 app:
   web:
-    base-url: https://realillust.com
+    base-url: https://heymoa.com
   api:
-    base-url: https://api.realillust.com
+    base-url: https://api.heymoa.com
 
 spring:
   datasource:
@@ -325,14 +325,14 @@ spring:
 logging:
   level:
     root: INFO
-    com.realillust: INFO
+    com.heymoa: INFO
     org.hibernate.SQL: INFO
     org.hibernate.orm.jdbc.bind: INFO
 
 auth:
   access-token:
     cookie:
-      domain: .realillust.com
+      domain: .heymoa.com
 ```
 
 - [ ] **Step 4: Run the focused test**
@@ -340,7 +340,7 @@ auth:
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.common.infra.logging.LoggingResourceConfigurationTest
+rtk ./gradlew test --tests com.heymoa.common.infra.logging.LoggingResourceConfigurationTest
 ```
 
 Expected: still FAIL because `logback-spring.xml` has not been created yet. YAML-related assertions should pass.
@@ -356,7 +356,7 @@ rtk git commit -m "config: move sql logging to logger levels"
 
 **Files:**
 - Create: `src/main/resources/logback-spring.xml`
-- Test: `src/test/kotlin/com/realillust/common/infra/logging/LoggingResourceConfigurationTest.kt`
+- Test: `src/test/kotlin/com/heymoa/common/infra/logging/LoggingResourceConfigurationTest.kt`
 
 - [ ] **Step 1: Create `logback-spring.xml`**
 
@@ -445,7 +445,7 @@ Create `src/main/resources/logback-spring.xml` with this content:
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.common.infra.logging.LoggingResourceConfigurationTest
+rtk ./gradlew test --tests com.heymoa.common.infra.logging.LoggingResourceConfigurationTest
 ```
 
 Expected: PASS.
@@ -489,9 +489,9 @@ Run this command to load Logback through the JVM and then exit after Spring star
 ```bash
 LOG_PATH="$(pwd)/build/tmp/logback-check/current" \
 LOG_ARCHIVE_PATH="$(pwd)/build/tmp/logback-check/archive" \
-DB_URL="jdbc:postgresql://localhost:5432/realillust" \
-DB_USERNAME="realillust" \
-DB_PASSWORD="realillust" \
+DB_URL="jdbc:postgresql://localhost:5432/heymoa" \
+DB_USERNAME="heymoa" \
+DB_PASSWORD="heymoa" \
 OAUTH2_GOOGLE_CLIENT_ID="logback-check" \
 OAUTH2_GOOGLE_CLIENT_SECRET="logback-check" \
 ACCESS_TOKEN_SECRET="access-token-jwt-secret-12345678901234567890-!@#$%^&*()" \

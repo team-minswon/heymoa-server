@@ -14,7 +14,7 @@
 
 Included:
 
-- 새 패키지 `com.realillust.idempotency` 추가.
+- 새 패키지 `com.heymoa.idempotency` 추가.
 - PostgreSQL 기반 `idempotency_keys` 테이블 추가.
 - `Idempotency-Key` optional header 지원.
 - `POST /v1/analyses`에만 우선 적용.
@@ -69,7 +69,7 @@ Stripe와 같은 방향으로, endpoint 실행이 시작된 뒤 나온 response�
 ## Package Boundary
 
 ```text
-com.realillust.idempotency
+com.heymoa.idempotency
 ├── application
 │   ├── IdempotencyCoordinator
 │   ├── IdempotencyRequestContext
@@ -281,7 +281,7 @@ Known limitation:
 
 ## Error Mapping
 
-Add or move idempotency exceptions under `com.realillust.idempotency.application.exception`.
+Add or move idempotency exceptions under `com.heymoa.idempotency.application.exception`.
 
 - `IdempotencyConflictException` -> `409 IDEMPOTENCY_CONFLICT`.
 - `IdempotencyInProgressException` -> `409 IDEMPOTENCY_IN_PROGRESS`.

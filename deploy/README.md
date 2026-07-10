@@ -1,4 +1,4 @@
-# Realillust 배포
+# Heymoa 배포
 
 운영 배포는 세 개의 Compose로 나눈다.
 
@@ -19,7 +19,7 @@ flowchart LR
   subgraph ec2["단일 EC2"]
     nginx["nginx\nhost process\n:80 / :443"]
 
-    subgraph docker["Docker network: realillust"]
+    subgraph docker["Docker network: heymoa"]
       subgraph app_compose["deploy/app/compose.yml"]
         api["api-server\nSpring Boot\napp :8080\nactuator :8081"]
         alloy["alloy\nOTLP receiver :4317\nDocker log reader\nJSON log parser"]
@@ -39,8 +39,8 @@ flowchart LR
     end
   end
 
-  user -->|"HTTPS request\napi.realillust.com:443"| nginx
-  user -->|"HTTPS request\nmonitoring.realillust.com:443"| nginx
+  user -->|"HTTPS request\napi.heymoa.com:443"| nginx
+  user -->|"HTTPS request\nmonitoring.heymoa.com:443"| nginx
 
   nginx -->|"proxy\n127.0.0.1:8080"| api
   nginx -->|"proxy\n127.0.0.1:3000"| grafana
@@ -75,9 +75,9 @@ DB 관련 값은 `DB_*`로 통일한다.
 ```env
 DB_HOST=postgres
 DB_PORT=5432
-DB_NAME=realillust
-DB_USERNAME=realillust
-DB_PASSWORD=realillust
+DB_NAME=heymoa
+DB_USERNAME=heymoa
+DB_PASSWORD=heymoa
 ```
 
 Spring datasource는 `src/main/resources/application-prod.yml`에서 위 값을 사용한다. PostgreSQL 컨테이너는 Compose에서 같은 값을 `POSTGRES_*`로 매핑한다.
@@ -87,7 +87,7 @@ Spring datasource는 `src/main/resources/application-prod.yml`에서 위 값을 
 외부 Docker 네트워크를 한 번 만든다.
 
 ```bash
-docker network create realillust
+docker network create heymoa
 ```
 
 각 Compose 파일이 이 네트워크를 공유하므로 먼저 생성되어 있어야 한다.
@@ -131,12 +131,12 @@ Grafana는 datasource와 dashboard를 provisioning으로 관리한다.
 
 - datasource: `deploy/monitoring/grafana/provisioning/datasources/datasources.yml`
 - dashboard provider: `deploy/monitoring/grafana/provisioning/dashboards/dashboards.yml`
-- dashboard JSON: `deploy/monitoring/grafana/dashboards/realillust`
+- dashboard JSON: `deploy/monitoring/grafana/dashboards/heymoa`
 
-기본 대시보드는 `Realillust` 폴더에 생성된다.
+기본 대시보드는 `Heymoa` 폴더에 생성된다.
 
-- `Realillust API Overview`: API 상태, 요청 처리량, 5xx 비율, 오류 처리량, 응답 시간 p95, JVM 메모리, CPU, JVM GC pause, JVM thread, HikariCP 연결/사용률, 로그 레벨별 건수, 최근 WARN/ERROR 로그
-- `Realillust PostgreSQL Overview`: postgres-exporter 상태, PostgreSQL 상태, 연결 수, 최대 연결 사용률, DB 크기, 캐시 hit 비율, 트랜잭션 처리량, 튜플 처리량, deadlock 발생률, lock 수
+- `Heymoa API Overview`: API 상태, 요청 처리량, 5xx 비율, 오류 처리량, 응답 시간 p95, JVM 메모리, CPU, JVM GC pause, JVM thread, HikariCP 연결/사용률, 로그 레벨별 건수, 최근 WARN/ERROR 로그
+- `Heymoa PostgreSQL Overview`: postgres-exporter 상태, PostgreSQL 상태, 연결 수, 최대 연결 사용률, DB 크기, 캐시 hit 비율, 트랜잭션 처리량, 튜플 처리량, deadlock 발생률, lock 수
 
 API golden signals는 다음 패널로 본다.
 
@@ -193,12 +193,12 @@ flowchart LR
 운영에서 확인할 때는 다음 순서로 본다.
 
 ```bash
-docker logs --tail 20 realillust-api-server
-docker logs --tail 50 realillust-alloy
+docker logs --tail 20 heymoa-api-server
+docker logs --tail 50 heymoa-alloy
 docker compose --env-file .env.prod -f deploy/app/compose.yml ps
 ```
 
-Grafana Loki에서는 `{service_name="realillust-server"}` 또는 `{service_name="realillust-server", level="WARN"}`처럼 조회한다.
+Grafana Loki에서는 `{service_name="heymoa-server"}` 또는 `{service_name="heymoa-server", level="WARN"}`처럼 조회한다.
 
 ## 변경 검토 요청
 

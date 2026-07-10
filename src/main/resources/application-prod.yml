@@ -14,7 +14,7 @@ spring:
 logging:
   level:
     root: INFO
-    com.realillust: INFO
+    com.heymoa: INFO
     org.hibernate.SQL: INFO
     org.hibernate.orm.jdbc.bind: INFO
 
@@ -23,7 +23,7 @@ management:
     port: 8081
   metrics:
     tags:
-      application: realillust-server
+      application: heymoa-server
     distribution:
       percentiles-histogram:
         http.server.requests: true
@@ -44,7 +44,7 @@ management:
 auth:
   access-token:
     cookie:
-      domain: .realillust.com
+      domain: .heymoa.com
   refresh-token:
     cookie:
-      domain: .realillust.com
+      domain: .heymoa.com

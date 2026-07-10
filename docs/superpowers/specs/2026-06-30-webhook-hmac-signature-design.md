@@ -71,7 +71,7 @@ CREATE INDEX idx_webhook_attempts_delivery
 HMAC-SHA256 해시 연산을 은닉하는 전용 컴포넌트를 설계한다.
 
 ```kotlin
-package com.realillust.webhook.application
+package com.heymoa.webhook.application
 
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec

@@ -90,10 +90,10 @@ enum class PlanCode {
 }
 ```
 
-권장 패키지는 `com.realillust.organization`이다.
+권장 패키지는 `com.heymoa.organization`이다.
 
 ```text
-com.realillust.organization
+com.heymoa.organization
   domain
     Organization.kt
     OrganizationMember.kt

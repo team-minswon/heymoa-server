@@ -45,7 +45,7 @@ The application package should default to `DEBUG` locally:
 ```yaml
 logging:
   level:
-    com.realillust: DEBUG
+    com.heymoa: DEBUG
 ```
 
 Hibernate SQL logging should be controlled through logger levels instead of `spring.jpa.show-sql`. Local can enable SQL when useful:
@@ -107,7 +107,7 @@ Production log level defaults:
 logging:
   level:
     root: INFO
-    com.realillust: INFO
+    com.heymoa: INFO
     org.hibernate.SQL: INFO
     org.hibernate.orm.jdbc.bind: INFO
 ```

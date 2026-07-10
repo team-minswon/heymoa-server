@@ -1,0 +1,26 @@
+package com.heymoa.analysis.infra.client
+
+import com.heymoa.analysis.application.ImageAnalysisWorkerClient
+import com.heymoa.analysis.application.dto.ImageAnalysisWorkerRequest
+import com.heymoa.analysis.application.dto.ImageAnalysisWorkerResponse
+import org.slf4j.LoggerFactory
+import org.springframework.stereotype.Component
+import kotlin.time.DurationUnit
+import kotlin.time.toDuration
+
+@Component
+class ImageAnalysisWorkerRestClient(private val httpClient: ImageAnalysisWorkerHttpClient) :
+    ImageAnalysisWorkerClient {
+
+    override fun analyze(request: ImageAnalysisWorkerRequest): ImageAnalysisWorkerResponse {
+        val startedAt = System.nanoTime()
+        val response = httpClient.analyze(request)
+        val durationMs = (System.nanoTime() - startedAt).toDuration(DurationUnit.NANOSECONDS).inWholeMilliseconds
+        log.info("이미지 분석 worker 호출 완료 analysisId={} durationMs={}", request.analysisId, durationMs)
+        return response
+    }
+
+    companion object {
+        private val log = LoggerFactory.getLogger(ImageAnalysisWorkerRestClient::class.java)
+    }
+}

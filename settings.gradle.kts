@@ -1,1 +1,1 @@
-rootProject.name = "realillust-server"
+rootProject.name = "heymoa-server"

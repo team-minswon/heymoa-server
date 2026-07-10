@@ -30,15 +30,15 @@ Spring Framework 7 / Spring Boot 4의 HTTP Interface 방식을 사용한다.
 ## 패키지 구조
 
 ```text
-com.realillust.inspection.application
+com.heymoa.inspection.application
   ImageAnalysisWorkerClient.kt
   ImageAnalysisWorkerProperties.kt
 
-com.realillust.inspection.application.dto
+com.heymoa.inspection.application.dto
   ImageAnalysisWorkerRequest.kt
   ImageAnalysisWorkerResponse.kt
 
-com.realillust.inspection.infra.client
+com.heymoa.inspection.infra.client
   ImageAnalysisWorkerClientConfig.kt
   ImageAnalysisWorkerHttpClient.kt
   ImageAnalysisWorkerRestClient.kt

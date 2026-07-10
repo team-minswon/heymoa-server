@@ -248,7 +248,7 @@ Minimum verification:
 
 ```bash
 ./gradlew spotlessCheck
-./gradlew test --tests 'com.realillust.analysis.*' --tests 'com.realillust.webhook.*'
+./gradlew test --tests 'com.heymoa.analysis.*' --tests 'com.heymoa.webhook.*'
 ./gradlew build
 ```
 

@@ -4,7 +4,7 @@
 
 **Goal:** 파트너사 웹훅 전송 시 HMAC-SHA256 및 타임스탬프 기반 헤더 서명을 생성해 전송하고, 매 발송 시도마다 `webhook_attempts` 테이블에 상세 이력을 로깅 기록합니다.
 
-**Architecture:** 
+**Architecture:**
 1. `V7` 마이그레이션을 통해 `webhook_attempts` 감사 이력 테이블을 신설합니다.
 2. `WebhookSigner` 유틸리티를 작성하여 `timestamp` + `.` + `rawPayload` 포맷의 서명을 HMAC-SHA256 알고리즘으로 암호화합니다.
 3. `WebhookHttpClient`가 헤더 맵을 파라미터로 직접 수신하게 변경하고, Spring 6 `RestClient` 기반의 `RestClientWebhookHttpClient` 구현체로 교체합니다.
@@ -22,7 +22,7 @@
 ### Task 1: Flyway Migration for webhook_attempts
 
 **Files:**
-- Create: [V7__create_webhook_attempts.sql](file:///Users/kms/Desktop/realillust/realillust-server/src/main/resources/db/migration/V7__create_webhook_attempts.sql)
+- Create: [V7__create_webhook_attempts.sql](file:///Users/kms/Desktop/heymoa/heymoa-server/src/main/resources/db/migration/V7__create_webhook_attempts.sql)
 
 - [ ] **Step 1: Create V7 Migration file**
   Create file `src/main/resources/db/migration/V7__create_webhook_attempts.sql` with the following content:
@@ -61,20 +61,20 @@
 ### Task 2: WebhookAttempt Domain and Repository
 
 **Files:**
-- Create: [WebhookAttempt.kt](file:///Users/kms/Desktop/realillust/realillust-server/src/main/kotlin/com/realillust/webhook/domain/WebhookAttempt.kt)
-- Create: [WebhookAttemptRepository.kt](file:///Users/kms/Desktop/realillust/realillust-server/src/main/kotlin/com/realillust/webhook/application/WebhookAttemptRepository.kt)
-- Create: [WebhookAttemptJpaRepository.kt](file:///Users/kms/Desktop/realillust/realillust-server/src/main/kotlin/com/realillust/webhook/infra/persistence/WebhookAttemptJpaRepository.kt)
-- Create: [WebhookAttemptRepositoryImpl.kt](file:///Users/kms/Desktop/realillust/realillust-server/src/main/kotlin/com/realillust/webhook/infra/persistence/WebhookAttemptRepositoryImpl.kt)
-- Create: [WebhookAttemptRepositoryTest.kt](file:///Users/kms/Desktop/realillust/realillust-server/src/test/kotlin/com/realillust/webhook/infra/persistence/WebhookAttemptRepositoryTest.kt)
+- Create: [WebhookAttempt.kt](file:///Users/kms/Desktop/heymoa/heymoa-server/src/main/kotlin/com/heymoa/webhook/domain/WebhookAttempt.kt)
+- Create: [WebhookAttemptRepository.kt](file:///Users/kms/Desktop/heymoa/heymoa-server/src/main/kotlin/com/heymoa/webhook/application/WebhookAttemptRepository.kt)
+- Create: [WebhookAttemptJpaRepository.kt](file:///Users/kms/Desktop/heymoa/heymoa-server/src/main/kotlin/com/heymoa/webhook/infra/persistence/WebhookAttemptJpaRepository.kt)
+- Create: [WebhookAttemptRepositoryImpl.kt](file:///Users/kms/Desktop/heymoa/heymoa-server/src/main/kotlin/com/heymoa/webhook/infra/persistence/WebhookAttemptRepositoryImpl.kt)
+- Create: [WebhookAttemptRepositoryTest.kt](file:///Users/kms/Desktop/heymoa/heymoa-server/src/test/kotlin/com/heymoa/webhook/infra/persistence/WebhookAttemptRepositoryTest.kt)
 
 - [ ] **Step 1: Write Repository integration test first (TDD)**
-  Create file `src/test/kotlin/com/realillust/webhook/infra/persistence/WebhookAttemptRepositoryTest.kt`:
+  Create file `src/test/kotlin/com/heymoa/webhook/infra/persistence/WebhookAttemptRepositoryTest.kt`:
   ```kotlin
-  package com.realillust.webhook.infra.persistence
+  package com.heymoa.webhook.infra.persistence
 
-  import com.realillust.support.AbstractIntegrationTest
-  import com.realillust.webhook.application.WebhookAttemptRepository
-  import com.realillust.webhook.domain.WebhookAttempt
+  import com.heymoa.support.AbstractIntegrationTest
+  import com.heymoa.webhook.application.WebhookAttemptRepository
+  import com.heymoa.webhook.domain.WebhookAttempt
   import org.assertj.core.api.Assertions.assertThat
   import org.junit.jupiter.api.Test
   import java.time.Instant
@@ -105,9 +105,9 @@
   Expected: FAIL with compilation errors (Unresolved references)
 
 - [ ] **Step 3: Implement WebhookAttempt Entity**
-  Create file `src/main/kotlin/com/realillust/webhook/domain/WebhookAttempt.kt`:
+  Create file `src/main/kotlin/com/heymoa/webhook/domain/WebhookAttempt.kt`:
   ```kotlin
-  package com.realillust.webhook.domain
+  package com.heymoa.webhook.domain
 
   import jakarta.persistence.Column
   import jakarta.persistence.Entity
@@ -148,11 +148,11 @@
   ```
 
 - [ ] **Step 4: Implement WebhookAttemptRepository interface**
-  Create file `src/main/kotlin/com/realillust/webhook/application/WebhookAttemptRepository.kt`:
+  Create file `src/main/kotlin/com/heymoa/webhook/application/WebhookAttemptRepository.kt`:
   ```kotlin
-  package com.realillust.webhook.application
+  package com.heymoa.webhook.application
 
-  import com.realillust.webhook.domain.WebhookAttempt
+  import com.heymoa.webhook.domain.WebhookAttempt
 
   interface WebhookAttemptRepository {
       fun save(attempt: WebhookAttempt): WebhookAttempt
@@ -160,21 +160,21 @@
   ```
 
 - [ ] **Step 5: Implement JpaRepository and Implementation class**
-  Create file `src/main/kotlin/com/realillust/webhook/infra/persistence/WebhookAttemptJpaRepository.kt`:
+  Create file `src/main/kotlin/com/heymoa/webhook/infra/persistence/WebhookAttemptJpaRepository.kt`:
   ```kotlin
-  package com.realillust.webhook.infra.persistence
+  package com.heymoa.webhook.infra.persistence
 
-  import com.realillust.webhook.domain.WebhookAttempt
+  import com.heymoa.webhook.domain.WebhookAttempt
   import org.springframework.data.jpa.repository.JpaRepository
 
   interface WebhookAttemptJpaRepository : JpaRepository<WebhookAttempt, Long>
   ```
-  Create file `src/main/kotlin/com/realillust/webhook/infra/persistence/WebhookAttemptRepositoryImpl.kt`:
+  Create file `src/main/kotlin/com/heymoa/webhook/infra/persistence/WebhookAttemptRepositoryImpl.kt`:
   ```kotlin
-  package com.realillust.webhook.infra.persistence
+  package com.heymoa.webhook.infra.persistence
 
-  import com.realillust.webhook.application.WebhookAttemptRepository
-  import com.realillust.webhook.domain.WebhookAttempt
+  import com.heymoa.webhook.application.WebhookAttemptRepository
+  import com.heymoa.webhook.domain.WebhookAttempt
   import org.springframework.stereotype.Repository
 
   @Repository
@@ -188,22 +188,22 @@
   ```
 
 - [ ] **Step 6: Update Repository test to avoid foreign key violation**
-  Modify `src/test/kotlin/com/realillust/webhook/infra/persistence/WebhookAttemptRepositoryTest.kt` to save a `WebhookDelivery` first before inserting the attempt (or disable foreign key constraint check inside the integration test or mock it by utilizing database setup). Since `webhook_deliveries` requires `webhook_endpoints` and `analyses`, let's create them in the test:
+  Modify `src/test/kotlin/com/heymoa/webhook/infra/persistence/WebhookAttemptRepositoryTest.kt` to save a `WebhookDelivery` first before inserting the attempt (or disable foreign key constraint check inside the integration test or mock it by utilizing database setup). Since `webhook_deliveries` requires `webhook_endpoints` and `analyses`, let's create them in the test:
   ```kotlin
-  package com.realillust.webhook.infra.persistence
+  package com.heymoa.webhook.infra.persistence
 
-  import com.realillust.support.AbstractIntegrationTest
-  import com.realillust.webhook.application.WebhookAttemptRepository
-  import com.realillust.webhook.application.WebhookEndpointRepository
-  import com.realillust.webhook.application.WebhookDeliveryRepository
-  import com.realillust.webhook.domain.WebhookAttempt
-  import com.realillust.webhook.domain.WebhookEndpoint
-  import com.realillust.webhook.domain.WebhookDelivery
-  import com.realillust.webhook.domain.WebhookDeliveryStatus
-  import com.realillust.analysis.application.AnalysisRepository
-  import com.realillust.analysis.domain.Analysis
-  import com.realillust.analysis.domain.AnalysisStatus
-  import com.realillust.analysis.domain.AnalysisSource
+  import com.heymoa.support.AbstractIntegrationTest
+  import com.heymoa.webhook.application.WebhookAttemptRepository
+  import com.heymoa.webhook.application.WebhookEndpointRepository
+  import com.heymoa.webhook.application.WebhookDeliveryRepository
+  import com.heymoa.webhook.domain.WebhookAttempt
+  import com.heymoa.webhook.domain.WebhookEndpoint
+  import com.heymoa.webhook.domain.WebhookDelivery
+  import com.heymoa.webhook.domain.WebhookDeliveryStatus
+  import com.heymoa.analysis.application.AnalysisRepository
+  import com.heymoa.analysis.domain.Analysis
+  import com.heymoa.analysis.domain.AnalysisStatus
+  import com.heymoa.analysis.domain.AnalysisSource
   import org.assertj.core.api.Assertions.assertThat
   import org.junit.jupiter.api.Test
   import tools.jackson.databind.ObjectMapper
@@ -273,7 +273,7 @@
 
 - [ ] **Step 8: Commit domain and repository code**
   ```bash
-  git add src/main/kotlin/com/realillust/webhook/domain/WebhookAttempt.kt src/main/kotlin/com/realillust/webhook/application/WebhookAttemptRepository.kt src/main/kotlin/com/realillust/webhook/infra/persistence/WebhookAttemptJpaRepository.kt src/main/kotlin/com/realillust/webhook/infra/persistence/WebhookAttemptRepositoryImpl.kt src/test/kotlin/com/realillust/webhook/infra/persistence/WebhookAttemptRepositoryTest.kt
+  git add src/main/kotlin/com/heymoa/webhook/domain/WebhookAttempt.kt src/main/kotlin/com/heymoa/webhook/application/WebhookAttemptRepository.kt src/main/kotlin/com/heymoa/webhook/infra/persistence/WebhookAttemptJpaRepository.kt src/main/kotlin/com/heymoa/webhook/infra/persistence/WebhookAttemptRepositoryImpl.kt src/test/kotlin/com/heymoa/webhook/infra/persistence/WebhookAttemptRepositoryTest.kt
   git commit -m "feat: add WebhookAttempt entity and repository with tests"
   ```
 
@@ -282,13 +282,13 @@
 ### Task 3: WebhookSigner Utility
 
 **Files:**
-- Create: [WebhookSigner.kt](file:///Users/kms/Desktop/realillust/realillust-server/src/main/kotlin/com/realillust/webhook/application/WebhookSigner.kt)
-- Create: [WebhookSignerTest.kt](file:///Users/kms/Desktop/realillust/realillust-server/src/test/kotlin/com/realillust/webhook/application/WebhookSignerTest.kt)
+- Create: [WebhookSigner.kt](file:///Users/kms/Desktop/heymoa/heymoa-server/src/main/kotlin/com/heymoa/webhook/application/WebhookSigner.kt)
+- Create: [WebhookSignerTest.kt](file:///Users/kms/Desktop/heymoa/heymoa-server/src/test/kotlin/com/heymoa/webhook/application/WebhookSignerTest.kt)
 
 - [ ] **Step 1: Write WebhookSigner unit test**
-  Create file `src/test/kotlin/com/realillust/webhook/application/WebhookSignerTest.kt`:
+  Create file `src/test/kotlin/com/heymoa/webhook/application/WebhookSignerTest.kt`:
   ```kotlin
-  package com.realillust.webhook.application
+  package com.heymoa.webhook.application
 
   import org.assertj.core.api.Assertions.assertThat
   import org.junit.jupiter.api.Test
@@ -313,9 +313,9 @@
   Expected: FAIL with compilation errors
 
 - [ ] **Step 3: Implement WebhookSigner**
-  Create file `src/main/kotlin/com/realillust/webhook/application/WebhookSigner.kt`:
+  Create file `src/main/kotlin/com/heymoa/webhook/application/WebhookSigner.kt`:
   ```kotlin
-  package com.realillust.webhook.application
+  package com.heymoa.webhook.application
 
   import javax.crypto.Mac
   import javax.crypto.spec.SecretKeySpec
@@ -339,7 +339,7 @@
 
 - [ ] **Step 5: Commit utility**
   ```bash
-  git add src/main/kotlin/com/realillust/webhook/application/WebhookSigner.kt src/test/kotlin/com/realillust/webhook/application/WebhookSignerTest.kt
+  git add src/main/kotlin/com/heymoa/webhook/application/WebhookSigner.kt src/test/kotlin/com/heymoa/webhook/application/WebhookSignerTest.kt
   git commit -m "feat: add WebhookSigner utility and test"
   ```
 
@@ -348,14 +348,14 @@
 ### Task 4: Update WebhookHttpClient to Accept Custom Headers (Use RestClient)
 
 **Files:**
-- Modify: [WebhookHttpClient.kt](file:///Users/kms/Desktop/realillust/realillust-server/src/main/kotlin/com/realillust/webhook/application/WebhookHttpClient.kt)
-- Delete: [RestTemplateWebhookHttpClient.kt](file:///Users/kms/Desktop/realillust/realillust-server/src/main/kotlin/com/realillust/webhook/infra/client/RestTemplateWebhookHttpClient.kt)
-- Create: [RestClientWebhookHttpClient.kt](file:///Users/kms/Desktop/realillust/realillust-server/src/main/kotlin/com/realillust/webhook/infra/client/RestClientWebhookHttpClient.kt)
+- Modify: [WebhookHttpClient.kt](file:///Users/kms/Desktop/heymoa/heymoa-server/src/main/kotlin/com/heymoa/webhook/application/WebhookHttpClient.kt)
+- Delete: [RestTemplateWebhookHttpClient.kt](file:///Users/kms/Desktop/heymoa/heymoa-server/src/main/kotlin/com/heymoa/webhook/infra/client/RestTemplateWebhookHttpClient.kt)
+- Create: [RestClientWebhookHttpClient.kt](file:///Users/kms/Desktop/heymoa/heymoa-server/src/main/kotlin/com/heymoa/webhook/infra/client/RestClientWebhookHttpClient.kt)
 
 - [ ] **Step 1: Modify WebhookHttpClient interface to accept headers and response body**
-  Open `src/main/kotlin/com/realillust/webhook/application/WebhookHttpClient.kt` and replace its contents:
+  Open `src/main/kotlin/com/heymoa/webhook/application/WebhookHttpClient.kt` and replace its contents:
   ```kotlin
-  package com.realillust.webhook.application
+  package com.heymoa.webhook.application
 
   interface WebhookHttpClient {
       fun post(url: String, headers: Map<String, String>, payload: String): WebhookHttpResponse
@@ -368,17 +368,17 @@
   ```
 
 - [ ] **Step 2: Remove old RestTemplateWebhookHttpClient**
-  Run: `rm src/main/kotlin/com/realillust/webhook/infra/client/RestTemplateWebhookHttpClient.kt`
+  Run: `rm src/main/kotlin/com/heymoa/webhook/infra/client/RestTemplateWebhookHttpClient.kt`
 
 - [ ] **Step 3: Create new RestClientWebhookHttpClient implementation**
-  Create file `src/main/kotlin/com/realillust/webhook/infra/client/RestClientWebhookHttpClient.kt`:
+  Create file `src/main/kotlin/com/heymoa/webhook/infra/client/RestClientWebhookHttpClient.kt`:
   ```kotlin
-  package com.realillust.webhook.infra.client
+  package com.heymoa.webhook.infra.client
 
-  import com.realillust.webhook.application.WebhookHttpClient
-  import com.realillust.webhook.application.WebhookHttpClientException
-  import com.realillust.webhook.application.WebhookHttpResponse
-  import com.realillust.webhook.application.WebhookDeliveryProperties
+  import com.heymoa.webhook.application.WebhookHttpClient
+  import com.heymoa.webhook.application.WebhookHttpClientException
+  import com.heymoa.webhook.application.WebhookHttpResponse
+  import com.heymoa.webhook.application.WebhookDeliveryProperties
   import org.springframework.http.HttpEntity
   import org.springframework.http.MediaType
   import org.springframework.http.client.SimpleClientHttpRequestFactory
@@ -424,7 +424,7 @@
 
 - [ ] **Step 5: Commit HTTP Client changes**
   ```bash
-  git add src/main/kotlin/com/realillust/webhook/application/WebhookHttpClient.kt src/main/kotlin/com/realillust/webhook/infra/client/RestClientWebhookHttpClient.kt
+  git add src/main/kotlin/com/heymoa/webhook/application/WebhookHttpClient.kt src/main/kotlin/com/heymoa/webhook/infra/client/RestClientWebhookHttpClient.kt
   git commit -m "refactor: replace WebhookHttpClient implementation with Spring 6 RestClient"
   ```
 
@@ -433,16 +433,16 @@
 ### Task 5: Integrate HMAC Headers and Logging in WebhookDeliveryService
 
 **Files:**
-- Modify: [WebhookDeliveryService.kt](file:///Users/kms/Desktop/realillust/realillust-server/src/main/kotlin/com/realillust/webhook/application/WebhookDeliveryService.kt)
-- Modify: [WebhookDeliveryServiceTest.kt](file:///Users/kms/Desktop/realillust/realillust-server/src/test/kotlin/com/realillust/webhook/application/WebhookDeliveryServiceTest.kt)
+- Modify: [WebhookDeliveryService.kt](file:///Users/kms/Desktop/heymoa/heymoa-server/src/main/kotlin/com/heymoa/webhook/application/WebhookDeliveryService.kt)
+- Modify: [WebhookDeliveryServiceTest.kt](file:///Users/kms/Desktop/heymoa/heymoa-server/src/test/kotlin/com/heymoa/webhook/application/WebhookDeliveryServiceTest.kt)
 
 - [ ] **Step 1: Update WebhookDeliveryService delivery logic**
-  Open `src/main/kotlin/com/realillust/webhook/application/WebhookDeliveryService.kt`.
+  Open `src/main/kotlin/com/heymoa/webhook/application/WebhookDeliveryService.kt`.
   Inject `webhookAttemptRepository` into the constructor.
   Rewrite `deliver(delivery)` method to compute headers (timestamp, signature) and save `WebhookAttempt` inside a try-catch block catching `WebhookHttpClientException` and mapping the HTTP status code, latency, and response excerpt to the attempt log.
 
 - [ ] **Step 2: Update WebhookDeliveryServiceTest constructor and Mock settings**
-  Modify `src/test/kotlin/com/realillust/webhook/application/WebhookDeliveryServiceTest.kt` to inject `webhookAttemptRepository = mockk<WebhookAttemptRepository>()` and add `every { webhookAttemptRepository.save(any()) } answers { firstArg() }` mock rules.
+  Modify `src/test/kotlin/com/heymoa/webhook/application/WebhookDeliveryServiceTest.kt` to inject `webhookAttemptRepository = mockk<WebhookAttemptRepository>()` and add `every { webhookAttemptRepository.save(any()) } answers { firstArg() }` mock rules.
 
 - [ ] **Step 3: Run all tests to verify they pass**
   Run: `./gradlew test`
@@ -450,7 +450,7 @@
 
 - [ ] **Step 4: Commit Service integration changes**
   ```bash
-  git add src/main/kotlin/com/realillust/webhook/application/WebhookDeliveryService.kt src/test/kotlin/com/realillust/webhook/application/WebhookDeliveryServiceTest.kt
+  git add src/main/kotlin/com/heymoa/webhook/application/WebhookDeliveryService.kt src/test/kotlin/com/heymoa/webhook/application/WebhookDeliveryServiceTest.kt
   git commit -m "feat: sign webhook payloads and record attempts in WebhookDeliveryService"
   ```
 

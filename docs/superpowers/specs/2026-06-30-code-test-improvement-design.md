@@ -6,7 +6,7 @@
 
 ## 1. 개요 및 배경
 
-현재 `realillust-server`는 다음과 같은 설계/성능 개선 영역이 존재합니다.
+현재 `heymoa-server`는 다음과 같은 설계/성능 개선 영역이 존재합니다.
 1. **도메인 모델의 빈약함(Anemic Domain Model)**:
    - `ApiKey`에 종속된 비즈니스 규칙(이름 정규화/검증, `maskedKey`, `status` 등)이 `ApiKeyService`에 private extension 함수 등으로 분산되어 있습니다.
    - `Organization` 객체의 이름 변경 유효성 검증이 `OrganizationService`에 위치해 도메인의 캡슐화가 부족합니다.
@@ -23,7 +23,7 @@
 
 ### 2.1 도메인 모델 고도화 (Rich Domain Model)
 
-#### `ApiKey` ([com.realillust.apikey.domain.ApiKey](file:///Users/kms/Desktop/realillust/realillust-server/src/main/kotlin/com/realillust/apikey/domain/ApiKey.kt))
+#### `ApiKey` ([com.heymoa.apikey.domain.ApiKey](file:///Users/kms/Desktop/heymoa/heymoa-server/src/main/kotlin/com/heymoa/apikey/domain/ApiKey.kt))
 - **역할 및 책임**:
   - API Key의 유효성, 복제 방지 해시, 마스킹 및 상태 값을 직접 관리합니다.
 - **변경 사항**:
@@ -32,7 +32,7 @@
   - 생성 팩터리 메서드 추가 (`companion object`): `create(...)` 호출 시 `normalizeName` 및 255자 검증 수행.
   - `rename(...)` 메서드 추가: 이름 수정 시 정규화 및 검증 로직 자체 수행.
 
-#### `Organization` ([com.realillust.organization.domain.Organization](file:///Users/kms/Desktop/realillust/realillust-server/src/main/kotlin/com/realillust/organization/domain/Organization.kt))
+#### `Organization` ([com.heymoa.organization.domain.Organization](file:///Users/kms/Desktop/heymoa/heymoa-server/src/main/kotlin/com/heymoa/organization/domain/Organization.kt))
 - **변경 사항**:
   - `rename(newName: String)` 메서드 추가: 공백 검증 및 255자 초과 유효성 검사 적용.
 
@@ -43,8 +43,8 @@
 단순 CUD와 단건 Id 조회는 JPA Repository를 그대로 유지하고, 조인/목록 조회성 기능은 Querydsl `Dao`로 이관하여 기존 `UserDao` 패턴을 따릅니다.
 
 #### `OrganizationDao` 신설
-- **위치**: `com.realillust.organization.application.OrganizationDao`
-- **구현체**: `com.realillust.organization.infra.persistence.OrganizationDaoImpl` (Querydsl `JPAQueryFactory` 사용)
+- **위치**: `com.heymoa.organization.application.OrganizationDao`
+- **구현체**: `com.heymoa.organization.infra.persistence.OrganizationDaoImpl` (Querydsl `JPAQueryFactory` 사용)
 - **제공 메서드**:
   1. `findMyOrganizations(userId: Long): List<OrganizationSummaryResult>`
      - `OrganizationMember`, `Organization`, `OrganizationEntitlement`를 단일 쿼리로 Inner Join하여 N+1 쿼리 해소.
@@ -52,8 +52,8 @@
      - `OrganizationMember`와 `User`를 조인하여 한 번에 상세 회원 프로필을 프로젝션(Projection)하여 N+1 쿼리 해소.
 
 #### `WebhookDeliveryDao` 신설
-- **위치**: `com.realillust.webhook.application.WebhookDeliveryDao`
-- **구현체**: `com.realillust.webhook.infra.persistence.WebhookDeliveryDaoImpl` (Querydsl 사용)
+- **위치**: `com.heymoa.webhook.application.WebhookDeliveryDao`
+- **구현체**: `com.heymoa.webhook.infra.persistence.WebhookDeliveryDaoImpl` (Querydsl 사용)
 - **제공 메서드**:
   1. `findDue(limit: Int, now: Instant): List<WebhookDelivery>`
      - DB 조회 시점에 `.limit(limit.toLong())` 및 정렬 조건을 주어 필요한 데이터만 부분 조회하도록 최적화.

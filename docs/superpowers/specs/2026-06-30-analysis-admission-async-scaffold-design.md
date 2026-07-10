@@ -41,8 +41,8 @@ AnalysisStatus
 Package naming:
 
 ```text
-com.realillust.analysis
-com.realillust.webhook
+com.heymoa.analysis
+com.heymoa.webhook
 ```
 
 Public ID:
@@ -260,7 +260,7 @@ MVP fields:
 
 ```json
 {
-  "url": "https://example.com/webhooks/realillust",
+  "url": "https://example.com/webhooks/heymoa",
   "enabled": true,
   "secret": "optional-shared-secret"
 }

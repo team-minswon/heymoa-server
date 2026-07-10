@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add `com.realillust.acceptance` tests for user dashboard, developer API, and scheduler/handler-backed asynchronous flows.
+**Goal:** Add `com.heymoa.acceptance` tests for user dashboard, developer API, and scheduler/handler-backed asynchronous flows.
 
 **Architecture:** Reuse `AbstractE2eTest` for real HTTP, Security filters, and PostgreSQL. Keep scheduler behavior deterministic by calling application handlers directly instead of waiting for `@Scheduled`.
 
@@ -13,15 +13,15 @@
 ### Task 1: Acceptance Spec And Package Scaffold
 
 **Files:**
-- Create: `src/test/kotlin/com/realillust/acceptance/AcceptanceSupport.kt`
-- Create: `src/test/kotlin/com/realillust/acceptance/UserDashboardAcceptanceTest.kt`
-- Create: `src/test/kotlin/com/realillust/acceptance/DeveloperApiAnalysisAcceptanceTest.kt`
-- Create: `src/test/kotlin/com/realillust/acceptance/AnalysisJobLifecycleAcceptanceTest.kt`
-- Create: `src/test/kotlin/com/realillust/acceptance/DeveloperApiIdempotencyAcceptanceTest.kt`
-- Create: `src/test/kotlin/com/realillust/acceptance/DeveloperApiQuotaAcceptanceTest.kt`
-- Create: `src/test/kotlin/com/realillust/acceptance/DeveloperApiRateLimitAcceptanceTest.kt`
-- Create: `src/test/kotlin/com/realillust/acceptance/WebhookDeliveryAcceptanceTest.kt`
-- Create: `src/test/kotlin/com/realillust/acceptance/UsageReservationCleanupAcceptanceTest.kt`
+- Create: `src/test/kotlin/com/heymoa/acceptance/AcceptanceSupport.kt`
+- Create: `src/test/kotlin/com/heymoa/acceptance/UserDashboardAcceptanceTest.kt`
+- Create: `src/test/kotlin/com/heymoa/acceptance/DeveloperApiAnalysisAcceptanceTest.kt`
+- Create: `src/test/kotlin/com/heymoa/acceptance/AnalysisJobLifecycleAcceptanceTest.kt`
+- Create: `src/test/kotlin/com/heymoa/acceptance/DeveloperApiIdempotencyAcceptanceTest.kt`
+- Create: `src/test/kotlin/com/heymoa/acceptance/DeveloperApiQuotaAcceptanceTest.kt`
+- Create: `src/test/kotlin/com/heymoa/acceptance/DeveloperApiRateLimitAcceptanceTest.kt`
+- Create: `src/test/kotlin/com/heymoa/acceptance/WebhookDeliveryAcceptanceTest.kt`
+- Create: `src/test/kotlin/com/heymoa/acceptance/UsageReservationCleanupAcceptanceTest.kt`
 
 - [x] **Step 1: Create `AcceptanceSupport`**
 
@@ -131,7 +131,7 @@ reservation EXPIRED와 reserved_count 감소 확인
 ### Task 2: Verification
 
 **Files:**
-- Test: `src/test/kotlin/com/realillust/acceptance/*AcceptanceTest.kt`
+- Test: `src/test/kotlin/com/heymoa/acceptance/*AcceptanceTest.kt`
 
 - [x] **Step 1: Format tests**
 
@@ -171,7 +171,7 @@ Run:
 
 ```bash
 git diff --stat
-git diff -- docs/superpowers src/test/kotlin/com/realillust/acceptance
+git diff -- docs/superpowers src/test/kotlin/com/heymoa/acceptance
 ```
 
 - [ ] **Step 2: Commit**
@@ -181,6 +181,6 @@ Run:
 ```bash
 git add docs/superpowers/specs/2026-07-02-acceptance-test-flows-design.md \
   docs/superpowers/plans/2026-07-02-acceptance-test-flows.md \
-  src/test/kotlin/com/realillust/acceptance
+  src/test/kotlin/com/heymoa/acceptance
 git commit -m "test: add acceptance flow tests"
 ```

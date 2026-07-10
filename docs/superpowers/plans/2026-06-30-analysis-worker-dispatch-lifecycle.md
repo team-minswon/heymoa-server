@@ -12,26 +12,26 @@
 
 ## File Map
 
-- Modify `src/main/kotlin/com/realillust/analysis/domain/Analysis.kt`
+- Modify `src/main/kotlin/com/heymoa/analysis/domain/Analysis.kt`
   - Add explicit terminal transition methods.
-- Modify `src/main/kotlin/com/realillust/analysis/domain/AnalysisJob.kt`
+- Modify `src/main/kotlin/com/heymoa/analysis/domain/AnalysisJob.kt`
   - Add success, failure, and retry transition methods.
-- Modify `src/main/kotlin/com/realillust/analysis/application/AnalysisJobProperties.kt`
+- Modify `src/main/kotlin/com/heymoa/analysis/application/AnalysisJobProperties.kt`
   - Add `maxAttempts` and `retryBackoffs`.
 - Modify `src/main/resources/application.yml`
   - Add development retry defaults under `analysis.job`.
-- Modify `src/main/kotlin/com/realillust/analysis/application/dto/ImageAnalysisWorkerRequest.kt`
+- Modify `src/main/kotlin/com/heymoa/analysis/application/dto/ImageAnalysisWorkerRequest.kt`
   - Replace multipart temporary DTO with raw JSON temporary DTO.
-- Modify `src/main/kotlin/com/realillust/analysis/application/dto/ImageAnalysisWorkerResponse.kt`
+- Modify `src/main/kotlin/com/heymoa/analysis/application/dto/ImageAnalysisWorkerResponse.kt`
   - Keep a minimal empty success DTO.
-- Modify `src/main/kotlin/com/realillust/analysis/infra/client/ImageAnalysisWorkerHttpClient.kt`
+- Modify `src/main/kotlin/com/heymoa/analysis/infra/client/ImageAnalysisWorkerHttpClient.kt`
   - Change worker call to JSON POST.
-- Modify `src/main/kotlin/com/realillust/analysis/infra/client/ImageAnalysisWorkerRestClient.kt`
+- Modify `src/main/kotlin/com/heymoa/analysis/infra/client/ImageAnalysisWorkerRestClient.kt`
   - Pass the raw JSON worker request to the HTTP interface.
-- Modify `src/main/kotlin/com/realillust/analysis/application/AnalysisJobService.kt`
+- Modify `src/main/kotlin/com/heymoa/analysis/application/AnalysisJobService.kt`
   - Inject `ImageAnalysisWorkerClient`.
   - Lock jobs, call worker, and apply lifecycle outcomes.
-- Modify `src/test/kotlin/com/realillust/analysis/application/AnalysisJobServiceTest.kt`
+- Modify `src/test/kotlin/com/heymoa/analysis/application/AnalysisJobServiceTest.kt`
   - Replace scaffold tests with lifecycle tests.
 
 ## Current Starting Point
@@ -49,7 +49,7 @@ After this plan, fresh jobs should call `ImageAnalysisWorkerClient.analyze(...)`
 ### Task 1: Add Failing Lifecycle Tests
 
 **Files:**
-- Modify: `src/test/kotlin/com/realillust/analysis/application/AnalysisJobServiceTest.kt`
+- Modify: `src/test/kotlin/com/heymoa/analysis/application/AnalysisJobServiceTest.kt`
 
 - [x] **Step 1: Replace the test fixture with a worker-aware fixture**
 
@@ -260,9 +260,9 @@ private fun job(
 Ensure the test imports include:
 
 ```kotlin
-import com.realillust.analysis.application.dto.ImageAnalysisWorkerResponse
-import com.realillust.analysis.infra.client.NonRetryableImageAnalysisWorkerClientException
-import com.realillust.analysis.infra.client.RetryableImageAnalysisWorkerClientException
+import com.heymoa.analysis.application.dto.ImageAnalysisWorkerResponse
+import com.heymoa.analysis.infra.client.NonRetryableImageAnalysisWorkerClientException
+import com.heymoa.analysis.infra.client.RetryableImageAnalysisWorkerClientException
 ```
 
 - [x] **Step 10: Run the focused test and verify it fails**
@@ -270,7 +270,7 @@ import com.realillust.analysis.infra.client.RetryableImageAnalysisWorkerClientEx
 Run:
 
 ```bash
-rtk ./gradlew test --tests 'com.realillust.analysis.application.AnalysisJobServiceTest'
+rtk ./gradlew test --tests 'com.heymoa.analysis.application.AnalysisJobServiceTest'
 ```
 
 Expected: compilation fails because `AnalysisJobProperties` does not have `maxAttempts`/`retryBackoffs`, `AnalysisJobService` does not accept `workerClient`, `ImageAnalysisWorkerRequest` does not expose `analysisId`/`organizationId`/`requestPayload`, and `ImageAnalysisWorkerResponse()` has no empty constructor.
@@ -278,9 +278,9 @@ Expected: compilation fails because `AnalysisJobProperties` does not have `maxAt
 ### Task 2: Add Domain Transitions And Retry Properties
 
 **Files:**
-- Modify: `src/main/kotlin/com/realillust/analysis/domain/Analysis.kt`
-- Modify: `src/main/kotlin/com/realillust/analysis/domain/AnalysisJob.kt`
-- Modify: `src/main/kotlin/com/realillust/analysis/application/AnalysisJobProperties.kt`
+- Modify: `src/main/kotlin/com/heymoa/analysis/domain/Analysis.kt`
+- Modify: `src/main/kotlin/com/heymoa/analysis/domain/AnalysisJob.kt`
+- Modify: `src/main/kotlin/com/heymoa/analysis/application/AnalysisJobProperties.kt`
 - Modify: `src/main/resources/application.yml`
 
 - [x] **Step 1: Add terminal methods to `Analysis`**
@@ -345,7 +345,7 @@ fun markExpired(errorCode: String = "ANALYSIS_JOB_EXPIRED") {
 Replace `AnalysisJobProperties.kt` with:
 
 ```kotlin
-package com.realillust.analysis.application
+package com.heymoa.analysis.application
 
 import org.springframework.boot.context.properties.ConfigurationProperties
 import java.time.Duration
@@ -391,7 +391,7 @@ In `application.yml`, update `analysis.job`:
 Run:
 
 ```bash
-rtk ./gradlew test --tests 'com.realillust.analysis.application.AnalysisJobServiceTest'
+rtk ./gradlew test --tests 'com.heymoa.analysis.application.AnalysisJobServiceTest'
 ```
 
 Expected: failures now point to worker DTO/service behavior, not missing `AnalysisJobProperties`.
@@ -399,17 +399,17 @@ Expected: failures now point to worker DTO/service behavior, not missing `Analys
 ### Task 3: Replace Temporary Worker DTO With Raw JSON Contract
 
 **Files:**
-- Modify: `src/main/kotlin/com/realillust/analysis/application/dto/ImageAnalysisWorkerRequest.kt`
-- Modify: `src/main/kotlin/com/realillust/analysis/application/dto/ImageAnalysisWorkerResponse.kt`
-- Modify: `src/main/kotlin/com/realillust/analysis/infra/client/ImageAnalysisWorkerHttpClient.kt`
-- Modify: `src/main/kotlin/com/realillust/analysis/infra/client/ImageAnalysisWorkerRestClient.kt`
+- Modify: `src/main/kotlin/com/heymoa/analysis/application/dto/ImageAnalysisWorkerRequest.kt`
+- Modify: `src/main/kotlin/com/heymoa/analysis/application/dto/ImageAnalysisWorkerResponse.kt`
+- Modify: `src/main/kotlin/com/heymoa/analysis/infra/client/ImageAnalysisWorkerHttpClient.kt`
+- Modify: `src/main/kotlin/com/heymoa/analysis/infra/client/ImageAnalysisWorkerRestClient.kt`
 
 - [x] **Step 1: Replace worker request DTO**
 
 Replace `ImageAnalysisWorkerRequest.kt` with:
 
 ```kotlin
-package com.realillust.analysis.application.dto
+package com.heymoa.analysis.application.dto
 
 import tools.jackson.databind.JsonNode
 
@@ -425,7 +425,7 @@ data class ImageAnalysisWorkerRequest(
 Replace `ImageAnalysisWorkerResponse.kt` with:
 
 ```kotlin
-package com.realillust.analysis.application.dto
+package com.heymoa.analysis.application.dto
 
 data class ImageAnalysisWorkerResponse(val accepted: Boolean = true)
 ```
@@ -435,10 +435,10 @@ data class ImageAnalysisWorkerResponse(val accepted: Boolean = true)
 Replace `ImageAnalysisWorkerHttpClient.kt` with:
 
 ```kotlin
-package com.realillust.analysis.infra.client
+package com.heymoa.analysis.infra.client
 
-import com.realillust.analysis.application.dto.ImageAnalysisWorkerRequest
-import com.realillust.analysis.application.dto.ImageAnalysisWorkerResponse
+import com.heymoa.analysis.application.dto.ImageAnalysisWorkerRequest
+import com.heymoa.analysis.application.dto.ImageAnalysisWorkerResponse
 import org.springframework.http.MediaType
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.service.annotation.HttpExchange
@@ -483,16 +483,16 @@ Expected: compile still fails until `AnalysisJobService` constructor and worker 
 ### Task 4: Implement Analysis Job Dispatch Lifecycle
 
 **Files:**
-- Modify: `src/main/kotlin/com/realillust/analysis/application/AnalysisJobService.kt`
+- Modify: `src/main/kotlin/com/heymoa/analysis/application/AnalysisJobService.kt`
 
 - [x] **Step 1: Add imports**
 
 Add:
 
 ```kotlin
-import com.realillust.analysis.application.dto.ImageAnalysisWorkerRequest
-import com.realillust.analysis.infra.client.NonRetryableImageAnalysisWorkerClientException
-import com.realillust.analysis.infra.client.RetryableImageAnalysisWorkerClientException
+import com.heymoa.analysis.application.dto.ImageAnalysisWorkerRequest
+import com.heymoa.analysis.infra.client.NonRetryableImageAnalysisWorkerClientException
+import com.heymoa.analysis.infra.client.RetryableImageAnalysisWorkerClientException
 ```
 
 - [x] **Step 2: Inject worker client**
@@ -651,7 +651,7 @@ import org.springframework.transaction.annotation.Transactional
 Run:
 
 ```bash
-rtk ./gradlew test --tests 'com.realillust.analysis.application.AnalysisJobServiceTest'
+rtk ./gradlew test --tests 'com.heymoa.analysis.application.AnalysisJobServiceTest'
 ```
 
 Expected: all `AnalysisJobServiceTest` tests pass.
@@ -705,7 +705,7 @@ Expected: compilation succeeds. If a test fixture lacks `ImageAnalysisWorkerClie
 Run:
 
 ```bash
-rtk ./gradlew test --tests 'com.realillust.analysis.*' --tests 'com.realillust.webhook.*'
+rtk ./gradlew test --tests 'com.heymoa.analysis.*' --tests 'com.heymoa.webhook.*'
 ```
 
 Expected: all selected tests pass.
@@ -847,7 +847,7 @@ flowchart LR
 
 ## Verification
 - [ ] `rtk ./gradlew spotlessCheck`
-- [ ] `rtk ./gradlew test --tests 'com.realillust.analysis.*' --tests 'com.realillust.webhook.*'`
+- [ ] `rtk ./gradlew test --tests 'com.heymoa.analysis.*' --tests 'com.heymoa.webhook.*'`
 - [ ] `rtk ./gradlew build`
 
 Closes #28

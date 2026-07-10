@@ -19,8 +19,8 @@
 ### Task 1: `RateLimitingFilter` 신설 및 단위 테스트 (TDD)
 
 **Files:**
-- Create: `src/main/kotlin/com/realillust/analysis/presentation/api/RateLimitingFilter.kt`
-- Create: `src/test/kotlin/com/realillust/analysis/presentation/api/RateLimitingFilterTest.kt`
+- Create: `src/main/kotlin/com/heymoa/analysis/presentation/api/RateLimitingFilter.kt`
+- Create: `src/test/kotlin/com/heymoa/analysis/presentation/api/RateLimitingFilterTest.kt`
 
 **Interfaces:**
 - Consumes: `CaffeineRateLimitGate`
@@ -37,8 +37,8 @@
 ### Task 2: `SecurityConfig` 필터 등록 순서 조정 및 비즈니스 파이프라인 정돈
 
 **Files:**
-- Modify: `src/main/kotlin/com/realillust/common/presentation/api/security/SecurityConfig.kt`
-- Modify: `src/main/kotlin/com/realillust/analysis/application/AnalysisAdmissionPipeline.kt`
+- Modify: `src/main/kotlin/com/heymoa/common/presentation/api/security/SecurityConfig.kt`
+- Modify: `src/main/kotlin/com/heymoa/analysis/application/AnalysisAdmissionPipeline.kt`
 
 **Steps:**
 - [x] **Step 1: `SecurityConfig.kt` 에 `RateLimitingFilter` 연동**

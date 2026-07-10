@@ -8,13 +8,13 @@ scrape_configs:
       - targets:
           - localhost:9090
 
-  - job_name: realillust-api-server
+  - job_name: heymoa-api-server
     metrics_path: /actuator/prometheus
     static_configs:
       - targets:
           - __SPRING_METRICS_TARGET__
 
-  - job_name: realillust-postgres
+  - job_name: heymoa-postgres
     static_configs:
       - targets:
           - __POSTGRES_EXPORTER_TARGET__

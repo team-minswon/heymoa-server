@@ -14,42 +14,42 @@
 
 Create:
 
-- `src/main/kotlin/com/realillust/common/presentation/security/CookieBearerTokenResolver.kt`  
+- `src/main/kotlin/com/heymoa/common/presentation/security/CookieBearerTokenResolver.kt`
   Reads `access_token` from request cookies and returns it to Spring Security Resource Server.
 
-- `src/test/kotlin/com/realillust/auth/AuthCookieE2eTest.kt`  
+- `src/test/kotlin/com/heymoa/auth/AuthCookieE2eTest.kt`
   Focused E2E coverage for cookie-authenticated `/api/v1/users/me`, refresh rotation, and logout cookie expiry.
 
 Modify:
 
-- `src/main/kotlin/com/realillust/auth/application/AuthProperties.kt`  
+- `src/main/kotlin/com/heymoa/auth/application/AuthProperties.kt`
   Add access-token cookie configuration alongside refresh-token cookie configuration.
 
-- `src/main/resources/application.yml`  
+- `src/main/resources/application.yml`
   Add `auth.access-token.cookie` defaults.
 
-- `src/main/resources/application-local.yml`  
+- `src/main/resources/application-local.yml`
   Add local access-token cookie domain.
 
-- `src/main/resources/application-prod.yml`  
-  Add production access-token cookie domain and keep refresh-token cookie domain as `.realillust.com`.
+- `src/main/resources/application-prod.yml`
+  Add production access-token cookie domain and keep refresh-token cookie domain as `.heymoa.com`.
 
-- `src/main/kotlin/com/realillust/auth/presentation/AuthCookieWriter.kt`  
+- `src/main/kotlin/com/heymoa/auth/presentation/AuthCookieWriter.kt`
   Add create/expire methods for access-token cookies and make cookie deletion include the configured domain.
 
-- `src/main/kotlin/com/realillust/common/presentation/security/SecurityConfig.kt`  
+- `src/main/kotlin/com/heymoa/common/presentation/security/SecurityConfig.kt`
   Register the cookie `BearerTokenResolver` with Resource Server.
 
-- `src/main/kotlin/com/realillust/common/presentation/security/OAuth2AuthenticationSuccessHandler.kt`  
+- `src/main/kotlin/com/heymoa/common/presentation/security/OAuth2AuthenticationSuccessHandler.kt`
   Set both access and refresh cookies, then redirect to frontend callback with safe return path.
 
-- `src/main/kotlin/com/realillust/common/presentation/security/OAuth2AuthenticationFailureHandler.kt`  
+- `src/main/kotlin/com/heymoa/common/presentation/security/OAuth2AuthenticationFailureHandler.kt`
   Clear OAuth2 temporary cookies before redirecting to the configured failure URL.
 
-- `src/main/kotlin/com/realillust/common/presentation/security/HttpCookieOAuth2AuthorizationRequestRepository.kt`  
+- `src/main/kotlin/com/heymoa/common/presentation/security/HttpCookieOAuth2AuthorizationRequestRepository.kt`
   Preserve and validate `returnTo` through the OAuth2 round trip. If serializing `OAuth2AuthorizationRequest` is brittle, replace the storage shape with a smaller cookie payload in this same task.
 
-- `src/main/kotlin/com/realillust/auth/presentation/AuthV1Controller.kt`  
+- `src/main/kotlin/com/heymoa/auth/presentation/AuthV1Controller.kt`
   On refresh, set both cookies. On logout, expire both cookies.
 
 Do not modify:
@@ -65,28 +65,28 @@ Do not modify:
 
 **Files:**
 
-- Modify: `src/main/kotlin/com/realillust/auth/application/AuthProperties.kt`
+- Modify: `src/main/kotlin/com/heymoa/auth/application/AuthProperties.kt`
 - Modify: `src/main/resources/application.yml`
 - Modify: `src/main/resources/application-local.yml`
 - Modify: `src/main/resources/application-prod.yml`
-- Modify: `src/main/kotlin/com/realillust/auth/presentation/AuthCookieWriter.kt`
-- Test: `src/test/kotlin/com/realillust/auth/AuthCookieE2eTest.kt`
+- Modify: `src/main/kotlin/com/heymoa/auth/presentation/AuthCookieWriter.kt`
+- Test: `src/test/kotlin/com/heymoa/auth/AuthCookieE2eTest.kt`
 
 - [ ] **Step 1: Write the failing E2E test for refresh setting both cookies**
 
-Create `src/test/kotlin/com/realillust/auth/AuthCookieE2eTest.kt` with this initial test class. This intentionally calls existing application services to create a valid session, then verifies the HTTP refresh endpoint returns both cookies.
+Create `src/test/kotlin/com/heymoa/auth/AuthCookieE2eTest.kt` with this initial test class. This intentionally calls existing application services to create a valid session, then verifies the HTTP refresh endpoint returns both cookies.
 
 ```kotlin
-package com.realillust.auth
+package com.heymoa.auth
 
-import com.realillust.auth.application.AuthProperties
-import com.realillust.auth.application.RefreshTokenGenerator
-import com.realillust.auth.application.TokenProvider
-import com.realillust.auth.domain.Session
-import com.realillust.auth.application.SessionRepository
-import com.realillust.support.AbstractE2eTest
-import com.realillust.user.application.UserRepository
-import com.realillust.user.domain.User
+import com.heymoa.auth.application.AuthProperties
+import com.heymoa.auth.application.RefreshTokenGenerator
+import com.heymoa.auth.application.TokenProvider
+import com.heymoa.auth.domain.Session
+import com.heymoa.auth.application.SessionRepository
+import com.heymoa.support.AbstractE2eTest
+import com.heymoa.user.application.UserRepository
+import com.heymoa.user.domain.User
 import io.kotest.matchers.shouldBe
 import io.restassured.RestAssured.given
 import org.junit.jupiter.api.Test
@@ -144,14 +144,14 @@ class AuthCookieE2eTest(
 Run:
 
 ```bash
-./gradlew test --tests com.realillust.auth.AuthCookieE2eTest
+./gradlew test --tests com.heymoa.auth.AuthCookieE2eTest
 ```
 
 Expected: FAIL because refresh currently sets only `refresh_token`, and `AuthProperties` has no access-token cookie properties.
 
 - [ ] **Step 3: Add access-token cookie properties**
 
-Update `src/main/kotlin/com/realillust/auth/application/AuthProperties.kt` so `AccessTokenProperties` includes a cookie config. Reuse the same shape as refresh-token cookies to keep cookie construction simple.
+Update `src/main/kotlin/com/heymoa/auth/application/AuthProperties.kt` so `AccessTokenProperties` includes a cookie config. Reuse the same shape as refresh-token cookies to keep cookie construction simple.
 
 ```kotlin
 data class AccessTokenProperties(
@@ -254,10 +254,10 @@ In `src/main/resources/application-prod.yml`, make the production cookie domains
 auth:
   access-token:
     cookie:
-      domain: .realillust.com
+      domain: .heymoa.com
   refresh-token:
     cookie:
-      domain: .realillust.com
+      domain: .heymoa.com
 ```
 
 - [ ] **Step 5: Extend AuthCookieWriter**
@@ -265,9 +265,9 @@ auth:
 Replace `AuthCookieWriter` with methods for both token cookies. Keep refresh behavior the same except cookie expiry must include the configured domain.
 
 ```kotlin
-package com.realillust.auth.presentation
+package com.heymoa.auth.presentation
 
-import com.realillust.auth.application.AuthProperties
+import com.heymoa.auth.application.AuthProperties
 import org.springframework.http.ResponseCookie
 import org.springframework.stereotype.Component
 import java.time.Duration
@@ -348,7 +348,7 @@ Remove the old single-cookie local variable.
 Run:
 
 ```bash
-./gradlew test --tests com.realillust.auth.AuthCookieE2eTest
+./gradlew test --tests com.heymoa.auth.AuthCookieE2eTest
 ```
 
 Expected: PASS for `refresh token을 회전하고 access token과 refresh token 쿠키를 설정한다`.
@@ -356,13 +356,13 @@ Expected: PASS for `refresh token을 회전하고 access token과 refresh token 
 - [ ] **Step 8: Commit Task 1**
 
 ```bash
-git add src/main/kotlin/com/realillust/auth/application/AuthProperties.kt \
+git add src/main/kotlin/com/heymoa/auth/application/AuthProperties.kt \
   src/main/resources/application.yml \
   src/main/resources/application-local.yml \
   src/main/resources/application-prod.yml \
-  src/main/kotlin/com/realillust/auth/presentation/AuthCookieWriter.kt \
-  src/main/kotlin/com/realillust/auth/presentation/AuthV1Controller.kt \
-  src/test/kotlin/com/realillust/auth/AuthCookieE2eTest.kt
+  src/main/kotlin/com/heymoa/auth/presentation/AuthCookieWriter.kt \
+  src/main/kotlin/com/heymoa/auth/presentation/AuthV1Controller.kt \
+  src/test/kotlin/com/heymoa/auth/AuthCookieE2eTest.kt
 git commit -m "feat: issue access token cookie on refresh"
 ```
 
@@ -372,9 +372,9 @@ git commit -m "feat: issue access token cookie on refresh"
 
 **Files:**
 
-- Create: `src/main/kotlin/com/realillust/common/presentation/security/CookieBearerTokenResolver.kt`
-- Modify: `src/main/kotlin/com/realillust/common/presentation/security/SecurityConfig.kt`
-- Test: `src/test/kotlin/com/realillust/common/presentation/security/HttpCookieOAuth2AuthorizationRequestRepositoryTest.kt`
+- Create: `src/main/kotlin/com/heymoa/common/presentation/security/CookieBearerTokenResolver.kt`
+- Modify: `src/main/kotlin/com/heymoa/common/presentation/security/SecurityConfig.kt`
+- Test: `src/test/kotlin/com/heymoa/common/presentation/security/HttpCookieOAuth2AuthorizationRequestRepositoryTest.kt`
 
 - [ ] **Step 1: Add failing E2E tests for `/api/v1/users/me`**
 
@@ -414,19 +414,19 @@ fun `access token 쿠키가 없으면 인증 실패를 반환한다`() {
 Run:
 
 ```bash
-./gradlew test --tests com.realillust.auth.AuthCookieE2eTest
+./gradlew test --tests com.heymoa.auth.AuthCookieE2eTest
 ```
 
 Expected: `access token 쿠키가 유효하면 현재 사용자를 조회한다` FAILS with 401 because Resource Server is not reading cookies yet. The missing-cookie test should pass.
 
 - [ ] **Step 3: Create CookieBearerTokenResolver**
 
-Create `src/main/kotlin/com/realillust/common/presentation/security/CookieBearerTokenResolver.kt`:
+Create `src/main/kotlin/com/heymoa/common/presentation/security/CookieBearerTokenResolver.kt`:
 
 ```kotlin
-package com.realillust.common.presentation.security
+package com.heymoa.common.presentation.security
 
-import com.realillust.auth.application.AuthProperties
+import com.heymoa.auth.application.AuthProperties
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver
 import org.springframework.stereotype.Component
@@ -473,7 +473,7 @@ Keep CSRF disabled.
 Run:
 
 ```bash
-./gradlew test --tests com.realillust.auth.AuthCookieE2eTest
+./gradlew test --tests com.heymoa.auth.AuthCookieE2eTest
 ```
 
 Expected: PASS for refresh and `/api/v1/users/me` cookie-auth tests.
@@ -481,9 +481,9 @@ Expected: PASS for refresh and `/api/v1/users/me` cookie-auth tests.
 - [ ] **Step 6: Commit Task 2**
 
 ```bash
-git add src/main/kotlin/com/realillust/common/presentation/security/CookieBearerTokenResolver.kt \
-  src/main/kotlin/com/realillust/common/presentation/security/SecurityConfig.kt \
-  src/test/kotlin/com/realillust/auth/AuthCookieE2eTest.kt
+git add src/main/kotlin/com/heymoa/common/presentation/security/CookieBearerTokenResolver.kt \
+  src/main/kotlin/com/heymoa/common/presentation/security/SecurityConfig.kt \
+  src/test/kotlin/com/heymoa/auth/AuthCookieE2eTest.kt
 git commit -m "feat: authenticate access token cookie"
 ```
 
@@ -493,14 +493,14 @@ git commit -m "feat: authenticate access token cookie"
 
 **Files:**
 
-- Modify: `src/main/kotlin/com/realillust/common/presentation/security/OAuth2AuthenticationSuccessHandler.kt`
-- Modify: `src/main/kotlin/com/realillust/common/presentation/security/OAuth2AuthenticationFailureHandler.kt`
-- Modify: `src/main/kotlin/com/realillust/common/presentation/security/HttpCookieOAuth2AuthorizationRequestRepository.kt`
-- Test: `src/test/kotlin/com/realillust/common/presentation/security/HttpCookieOAuth2AuthorizationRequestRepositoryTest.kt`
+- Modify: `src/main/kotlin/com/heymoa/common/presentation/security/OAuth2AuthenticationSuccessHandler.kt`
+- Modify: `src/main/kotlin/com/heymoa/common/presentation/security/OAuth2AuthenticationFailureHandler.kt`
+- Modify: `src/main/kotlin/com/heymoa/common/presentation/security/HttpCookieOAuth2AuthorizationRequestRepository.kt`
+- Test: `src/test/kotlin/com/heymoa/common/presentation/security/HttpCookieOAuth2AuthorizationRequestRepositoryTest.kt`
 
 - [ ] **Step 1: Add a focused failing test for safe return path validation**
 
-Create `src/test/kotlin/com/realillust/common/presentation/security/HttpCookieOAuth2AuthorizationRequestRepositoryTest.kt`. This is a narrow unit test because return path validation is pure string behavior and does not need a full OAuth browser round trip.
+Create `src/test/kotlin/com/heymoa/common/presentation/security/HttpCookieOAuth2AuthorizationRequestRepositoryTest.kt`. This is a narrow unit test because return path validation is pure string behavior and does not need a full OAuth browser round trip.
 
 The implementation step will add this public method to the repository:
 
@@ -517,7 +517,7 @@ fun normalizeReturnTo(rawReturnTo: String?): String {
 Use this test:
 
 ```kotlin
-package com.realillust.common.presentation.security
+package com.heymoa.common.presentation.security
 
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -544,7 +544,7 @@ class HttpCookieOAuth2AuthorizationRequestRepositoryTest {
 Run:
 
 ```bash
-./gradlew test --tests com.realillust.common.presentation.security.HttpCookieOAuth2AuthorizationRequestRepositoryTest
+./gradlew test --tests com.heymoa.common.presentation.security.HttpCookieOAuth2AuthorizationRequestRepositoryTest
 ```
 
 Expected: FAIL because `normalizeReturnTo` does not exist.
@@ -635,7 +635,7 @@ Add imports:
 import org.springframework.web.util.UriComponentsBuilder
 ```
 
-The current `authProperties.google.successRedirectUri` should represent the frontend base URL, for example `http://localhost:3000` or `https://realillust.com`.
+The current `authProperties.google.successRedirectUri` should represent the frontend base URL, for example `http://localhost:3000` or `https://heymoa.com`.
 
 - [ ] **Step 5: Update failure handler to clear temporary cookies**
 
@@ -671,8 +671,8 @@ redirectStrategy.sendRedirect(request, response, authProperties.google.failureRe
 Run:
 
 ```bash
-./gradlew test --tests com.realillust.common.presentation.security.HttpCookieOAuth2AuthorizationRequestRepositoryTest \
-  --tests com.realillust.auth.AuthCookieE2eTest
+./gradlew test --tests com.heymoa.common.presentation.security.HttpCookieOAuth2AuthorizationRequestRepositoryTest \
+  --tests com.heymoa.auth.AuthCookieE2eTest
 ```
 
 Expected: PASS.
@@ -680,11 +680,11 @@ Expected: PASS.
 - [ ] **Step 7: Commit Task 3**
 
 ```bash
-git add src/main/kotlin/com/realillust/common/presentation/security/OAuth2AuthenticationSuccessHandler.kt \
-  src/main/kotlin/com/realillust/common/presentation/security/OAuth2AuthenticationFailureHandler.kt \
-  src/main/kotlin/com/realillust/common/presentation/security/HttpCookieOAuth2AuthorizationRequestRepository.kt \
-  src/test/kotlin/com/realillust/common/presentation/security/HttpCookieOAuth2AuthorizationRequestRepositoryTest.kt \
-  src/test/kotlin/com/realillust/auth/AuthCookieE2eTest.kt
+git add src/main/kotlin/com/heymoa/common/presentation/security/OAuth2AuthenticationSuccessHandler.kt \
+  src/main/kotlin/com/heymoa/common/presentation/security/OAuth2AuthenticationFailureHandler.kt \
+  src/main/kotlin/com/heymoa/common/presentation/security/HttpCookieOAuth2AuthorizationRequestRepository.kt \
+  src/test/kotlin/com/heymoa/common/presentation/security/HttpCookieOAuth2AuthorizationRequestRepositoryTest.kt \
+  src/test/kotlin/com/heymoa/auth/AuthCookieE2eTest.kt
 git commit -m "feat: preserve oauth return path"
 ```
 
@@ -694,8 +694,8 @@ git commit -m "feat: preserve oauth return path"
 
 **Files:**
 
-- Modify: `src/main/kotlin/com/realillust/auth/presentation/AuthV1Controller.kt`
-- Test: `src/test/kotlin/com/realillust/auth/AuthCookieE2eTest.kt`
+- Modify: `src/main/kotlin/com/heymoa/auth/presentation/AuthV1Controller.kt`
+- Test: `src/test/kotlin/com/heymoa/auth/AuthCookieE2eTest.kt`
 
 - [ ] **Step 1: Add failing E2E tests for logout and missing refresh**
 
@@ -749,7 +749,7 @@ fun `refresh token이 없으면 인증 실패를 반환한다`() {
 Run:
 
 ```bash
-./gradlew test --tests com.realillust.auth.AuthCookieE2eTest
+./gradlew test --tests com.heymoa.auth.AuthCookieE2eTest
 ```
 
 Expected: logout test FAILS because logout currently expires only `refresh_token`.
@@ -776,7 +776,7 @@ Keep `authService.logout(command)` before cookie deletion.
 Run:
 
 ```bash
-./gradlew test --tests com.realillust.auth.AuthCookieE2eTest
+./gradlew test --tests com.heymoa.auth.AuthCookieE2eTest
 ```
 
 Expected: PASS.
@@ -784,8 +784,8 @@ Expected: PASS.
 - [ ] **Step 5: Commit Task 4**
 
 ```bash
-git add src/main/kotlin/com/realillust/auth/presentation/AuthV1Controller.kt \
-  src/test/kotlin/com/realillust/auth/AuthCookieE2eTest.kt
+git add src/main/kotlin/com/heymoa/auth/presentation/AuthV1Controller.kt \
+  src/test/kotlin/com/heymoa/auth/AuthCookieE2eTest.kt
 git commit -m "feat: clear auth cookies on logout"
 ```
 

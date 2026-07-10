@@ -4,7 +4,7 @@
 
 **Goal:** Replace the analysis-specific idempotency gate with a shared PostgreSQL-backed HTTP idempotency layer that stores and replays the first request's status, body, and content type.
 
-**Architecture:** Add `com.realillust.idempotency` as an independent package with domain, application, persistence, and presentation layers. `IdempotencyFilter` runs after API key authentication for `POST /v1/analyses`, claims a scoped idempotency key, captures the downstream HTTP response, stores it as `COMPLETED`, and replays it for later same-fingerprint requests. `analysis` no longer depends on idempotency classes.
+**Architecture:** Add `com.heymoa.idempotency` as an independent package with domain, application, persistence, and presentation layers. `IdempotencyFilter` runs after API key authentication for `POST /v1/analyses`, claims a scoped idempotency key, captures the downstream HTTP response, stores it as `COMPLETED`, and replays it for later same-fingerprint requests. `analysis` no longer depends on idempotency classes.
 
 **Tech Stack:** Kotlin, Spring Boot Web MVC/Security, Spring Data JPA, PostgreSQL/Flyway, RestAssured, JUnit 5, AssertJ.
 
@@ -16,70 +16,70 @@ Create:
 
 - `src/main/resources/db/migration/V8__create_idempotency_keys.sql`
   - Creates the common `idempotency_keys` table.
-- `src/main/kotlin/com/realillust/idempotency/domain/IdempotencyKey.kt`
+- `src/main/kotlin/com/heymoa/idempotency/domain/IdempotencyKey.kt`
   - JPA entity for claimed/completed idempotency records.
-- `src/main/kotlin/com/realillust/idempotency/domain/IdempotencyKeyStatus.kt`
+- `src/main/kotlin/com/heymoa/idempotency/domain/IdempotencyKeyStatus.kt`
   - `PROCESSING`, `COMPLETED`.
-- `src/main/kotlin/com/realillust/idempotency/application/IdempotencyClaimResult.kt`
+- `src/main/kotlin/com/heymoa/idempotency/application/IdempotencyClaimResult.kt`
   - Sealed result for `Claimed`, `Replay`, `Conflict`, `InProgress`.
-- `src/main/kotlin/com/realillust/idempotency/application/IdempotencyRequestContext.kt`
+- `src/main/kotlin/com/heymoa/idempotency/application/IdempotencyRequestContext.kt`
   - Application input for key claim.
-- `src/main/kotlin/com/realillust/idempotency/application/IdempotencyKeyRepository.kt`
+- `src/main/kotlin/com/heymoa/idempotency/application/IdempotencyKeyRepository.kt`
   - Repository port.
-- `src/main/kotlin/com/realillust/idempotency/application/IdempotencyCoordinator.kt`
+- `src/main/kotlin/com/heymoa/idempotency/application/IdempotencyCoordinator.kt`
   - Transactional claim/complete logic.
-- `src/main/kotlin/com/realillust/idempotency/application/IdempotencyFingerprint.kt`
+- `src/main/kotlin/com/heymoa/idempotency/application/IdempotencyFingerprint.kt`
   - SHA-256 fingerprint builder.
-- `src/main/kotlin/com/realillust/idempotency/application/exception/IdempotencyConflictException.kt`
-- `src/main/kotlin/com/realillust/idempotency/application/exception/IdempotencyInProgressException.kt`
-- `src/main/kotlin/com/realillust/idempotency/application/exception/IdempotencyInvalidKeyException.kt`
-- `src/main/kotlin/com/realillust/idempotency/infra/persistence/IdempotencyKeyJpaRepository.kt`
-- `src/main/kotlin/com/realillust/idempotency/infra/persistence/IdempotencyKeyRepositoryImpl.kt`
-- `src/main/kotlin/com/realillust/idempotency/presentation/CachedBodyHttpServletRequest.kt`
-- `src/main/kotlin/com/realillust/idempotency/presentation/IdempotencyFilter.kt`
-- `src/main/kotlin/com/realillust/idempotency/presentation/IdempotencyRoutePolicy.kt`
-- `src/main/kotlin/com/realillust/idempotency/presentation/IdempotencyRequestAttributes.kt`
-- `src/test/kotlin/com/realillust/idempotency/application/IdempotencyCoordinatorTest.kt`
-- `src/test/kotlin/com/realillust/idempotency/application/IdempotencyFingerprintTest.kt`
-- `src/test/kotlin/com/realillust/idempotency/presentation/IdempotencyFilterE2eTest.kt`
+- `src/main/kotlin/com/heymoa/idempotency/application/exception/IdempotencyConflictException.kt`
+- `src/main/kotlin/com/heymoa/idempotency/application/exception/IdempotencyInProgressException.kt`
+- `src/main/kotlin/com/heymoa/idempotency/application/exception/IdempotencyInvalidKeyException.kt`
+- `src/main/kotlin/com/heymoa/idempotency/infra/persistence/IdempotencyKeyJpaRepository.kt`
+- `src/main/kotlin/com/heymoa/idempotency/infra/persistence/IdempotencyKeyRepositoryImpl.kt`
+- `src/main/kotlin/com/heymoa/idempotency/presentation/CachedBodyHttpServletRequest.kt`
+- `src/main/kotlin/com/heymoa/idempotency/presentation/IdempotencyFilter.kt`
+- `src/main/kotlin/com/heymoa/idempotency/presentation/IdempotencyRoutePolicy.kt`
+- `src/main/kotlin/com/heymoa/idempotency/presentation/IdempotencyRequestAttributes.kt`
+- `src/test/kotlin/com/heymoa/idempotency/application/IdempotencyCoordinatorTest.kt`
+- `src/test/kotlin/com/heymoa/idempotency/application/IdempotencyFingerprintTest.kt`
+- `src/test/kotlin/com/heymoa/idempotency/presentation/IdempotencyFilterE2eTest.kt`
 
 Modify:
 
-- `src/main/kotlin/com/realillust/common/presentation/api/security/SecurityConfig.kt`
+- `src/main/kotlin/com/heymoa/common/presentation/api/security/SecurityConfig.kt`
   - Add `IdempotencyFilter` after `ApiKeyAuthenticationFilter`.
-- `src/main/kotlin/com/realillust/common/presentation/api/GlobalExceptionHandler.kt`
+- `src/main/kotlin/com/heymoa/common/presentation/api/GlobalExceptionHandler.kt`
   - Move idempotency exception imports to common package, map invalid key, and mark binding/body parsing errors as skip-persist.
-- `src/main/kotlin/com/realillust/common/presentation/api/response/AppErrorType.kt`
+- `src/main/kotlin/com/heymoa/common/presentation/api/response/AppErrorType.kt`
   - Add `IDEMPOTENCY_INVALID_KEY`.
-- `src/main/kotlin/com/realillust/analysis/presentation/api/AnalysisV1Controller.kt`
+- `src/main/kotlin/com/heymoa/analysis/presentation/api/AnalysisV1Controller.kt`
   - Remove `Idempotency-Key` header parameter.
-- `src/main/kotlin/com/realillust/analysis/application/dto/CreateAnalysisReceiptCommand.kt`
+- `src/main/kotlin/com/heymoa/analysis/application/dto/CreateAnalysisReceiptCommand.kt`
   - Remove `idempotencyKey`.
-- `src/main/kotlin/com/realillust/analysis/application/dto/AnalysisAdmissionContext.kt`
+- `src/main/kotlin/com/heymoa/analysis/application/dto/AnalysisAdmissionContext.kt`
   - Remove `idempotencyKey`.
-- `src/main/kotlin/com/realillust/analysis/application/AnalysisReceiptService.kt`
+- `src/main/kotlin/com/heymoa/analysis/application/AnalysisReceiptService.kt`
   - Remove `IdempotencyGate` dependency and idempotency branches.
 - Delete analysis-specific idempotency classes and tests after common tests cover the behavior.
 
 Delete:
 
-- `src/main/kotlin/com/realillust/analysis/application/IdempotencyGate.kt`
-- `src/main/kotlin/com/realillust/analysis/application/IdempotencyResult.kt`
-- `src/main/kotlin/com/realillust/analysis/application/PersistentIdempotencyGate.kt`
-- `src/main/kotlin/com/realillust/analysis/application/IdempotencyHasher.kt`
-- `src/main/kotlin/com/realillust/analysis/application/AnalysisIdempotencyKeyRepository.kt`
-- `src/main/kotlin/com/realillust/analysis/application/exception/IdempotencyConflictException.kt`
-- `src/main/kotlin/com/realillust/analysis/application/exception/IdempotencyInProgressException.kt`
-- `src/main/kotlin/com/realillust/analysis/domain/AnalysisIdempotencyKey.kt`
-- `src/main/kotlin/com/realillust/analysis/domain/AnalysisIdempotencyKeyStatus.kt`
-- `src/main/kotlin/com/realillust/analysis/infra/persistence/AnalysisIdempotencyKeyJpaRepository.kt`
-- `src/main/kotlin/com/realillust/analysis/infra/persistence/AnalysisIdempotencyKeyRepositoryImpl.kt`
-- `src/test/kotlin/com/realillust/analysis/application/IdempotencyHasherTest.kt`
-- `src/test/kotlin/com/realillust/analysis/infra/persistence/AnalysisIdempotencyKeyRepositoryTest.kt`
+- `src/main/kotlin/com/heymoa/analysis/application/IdempotencyGate.kt`
+- `src/main/kotlin/com/heymoa/analysis/application/IdempotencyResult.kt`
+- `src/main/kotlin/com/heymoa/analysis/application/PersistentIdempotencyGate.kt`
+- `src/main/kotlin/com/heymoa/analysis/application/IdempotencyHasher.kt`
+- `src/main/kotlin/com/heymoa/analysis/application/AnalysisIdempotencyKeyRepository.kt`
+- `src/main/kotlin/com/heymoa/analysis/application/exception/IdempotencyConflictException.kt`
+- `src/main/kotlin/com/heymoa/analysis/application/exception/IdempotencyInProgressException.kt`
+- `src/main/kotlin/com/heymoa/analysis/domain/AnalysisIdempotencyKey.kt`
+- `src/main/kotlin/com/heymoa/analysis/domain/AnalysisIdempotencyKeyStatus.kt`
+- `src/main/kotlin/com/heymoa/analysis/infra/persistence/AnalysisIdempotencyKeyJpaRepository.kt`
+- `src/main/kotlin/com/heymoa/analysis/infra/persistence/AnalysisIdempotencyKeyRepositoryImpl.kt`
+- `src/test/kotlin/com/heymoa/analysis/application/IdempotencyHasherTest.kt`
+- `src/test/kotlin/com/heymoa/analysis/infra/persistence/AnalysisIdempotencyKeyRepositoryTest.kt`
 
 Keep or rewrite:
 
-- `src/test/kotlin/com/realillust/analysis/presentation/AnalysisIdempotencyE2eTest.kt`
+- `src/test/kotlin/com/heymoa/analysis/presentation/AnalysisIdempotencyE2eTest.kt`
   - Prefer replacing with `idempotency/presentation/IdempotencyFilterE2eTest.kt` so the test ownership follows the new package.
 
 ---
@@ -89,36 +89,36 @@ Keep or rewrite:
 **Files:**
 
 - Create: `src/main/resources/db/migration/V8__create_idempotency_keys.sql`
-- Create: `src/main/kotlin/com/realillust/idempotency/domain/IdempotencyKey.kt`
-- Create: `src/main/kotlin/com/realillust/idempotency/domain/IdempotencyKeyStatus.kt`
-- Create: `src/main/kotlin/com/realillust/idempotency/application/IdempotencyKeyRepository.kt`
-- Create: `src/main/kotlin/com/realillust/idempotency/infra/persistence/IdempotencyKeyJpaRepository.kt`
-- Create: `src/main/kotlin/com/realillust/idempotency/infra/persistence/IdempotencyKeyRepositoryImpl.kt`
-- Test: `src/test/kotlin/com/realillust/idempotency/infra/persistence/IdempotencyKeyRepositoryTest.kt`
+- Create: `src/main/kotlin/com/heymoa/idempotency/domain/IdempotencyKey.kt`
+- Create: `src/main/kotlin/com/heymoa/idempotency/domain/IdempotencyKeyStatus.kt`
+- Create: `src/main/kotlin/com/heymoa/idempotency/application/IdempotencyKeyRepository.kt`
+- Create: `src/main/kotlin/com/heymoa/idempotency/infra/persistence/IdempotencyKeyJpaRepository.kt`
+- Create: `src/main/kotlin/com/heymoa/idempotency/infra/persistence/IdempotencyKeyRepositoryImpl.kt`
+- Test: `src/test/kotlin/com/heymoa/idempotency/infra/persistence/IdempotencyKeyRepositoryTest.kt`
 
 - [ ] **Step 1: Write the failing repository test**
 
-Create `src/test/kotlin/com/realillust/idempotency/infra/persistence/IdempotencyKeyRepositoryTest.kt`:
+Create `src/test/kotlin/com/heymoa/idempotency/infra/persistence/IdempotencyKeyRepositoryTest.kt`:
 
 ```kotlin
-package com.realillust.idempotency.infra.persistence
+package com.heymoa.idempotency.infra.persistence
 
-import com.realillust.apikey.application.ApiKeyRepository
-import com.realillust.apikey.application.ApiKeyService
-import com.realillust.idempotency.application.IdempotencyKeyRepository
-import com.realillust.idempotency.domain.IdempotencyKey
-import com.realillust.idempotency.domain.IdempotencyKeyStatus
-import com.realillust.organization.application.OrganizationEntitlementRepository
-import com.realillust.organization.application.OrganizationMemberRepository
-import com.realillust.organization.application.OrganizationRepository
-import com.realillust.organization.domain.Organization
-import com.realillust.organization.domain.OrganizationEntitlement
-import com.realillust.organization.domain.OrganizationMember
-import com.realillust.organization.domain.OrganizationRole
-import com.realillust.organization.domain.PlanCode
-import com.realillust.support.AbstractIntegrationTest
-import com.realillust.user.application.UserRepository
-import com.realillust.user.domain.User
+import com.heymoa.apikey.application.ApiKeyRepository
+import com.heymoa.apikey.application.ApiKeyService
+import com.heymoa.idempotency.application.IdempotencyKeyRepository
+import com.heymoa.idempotency.domain.IdempotencyKey
+import com.heymoa.idempotency.domain.IdempotencyKeyStatus
+import com.heymoa.organization.application.OrganizationEntitlementRepository
+import com.heymoa.organization.application.OrganizationMemberRepository
+import com.heymoa.organization.application.OrganizationRepository
+import com.heymoa.organization.domain.Organization
+import com.heymoa.organization.domain.OrganizationEntitlement
+import com.heymoa.organization.domain.OrganizationMember
+import com.heymoa.organization.domain.OrganizationRole
+import com.heymoa.organization.domain.PlanCode
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.user.application.UserRepository
+import com.heymoa.user.domain.User
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.OffsetDateTime
@@ -189,7 +189,7 @@ class IdempotencyKeyRepositoryTest(
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.idempotency.infra.persistence.IdempotencyKeyRepositoryTest
+rtk ./gradlew test --tests com.heymoa.idempotency.infra.persistence.IdempotencyKeyRepositoryTest
 ```
 
 Expected: FAIL because `IdempotencyKeyRepository` and related classes do not exist.
@@ -227,10 +227,10 @@ create index idx_idempotency_keys_expires_at
 
 - [ ] **Step 4: Add domain status**
 
-Create `src/main/kotlin/com/realillust/idempotency/domain/IdempotencyKeyStatus.kt`:
+Create `src/main/kotlin/com/heymoa/idempotency/domain/IdempotencyKeyStatus.kt`:
 
 ```kotlin
-package com.realillust.idempotency.domain
+package com.heymoa.idempotency.domain
 
 enum class IdempotencyKeyStatus {
     PROCESSING,
@@ -240,12 +240,12 @@ enum class IdempotencyKeyStatus {
 
 - [ ] **Step 5: Add domain entity**
 
-Create `src/main/kotlin/com/realillust/idempotency/domain/IdempotencyKey.kt`:
+Create `src/main/kotlin/com/heymoa/idempotency/domain/IdempotencyKey.kt`:
 
 ```kotlin
-package com.realillust.idempotency.domain
+package com.heymoa.idempotency.domain
 
-import com.realillust.common.infra.persistence.AuditableEntity
+import com.heymoa.common.infra.persistence.AuditableEntity
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
@@ -322,12 +322,12 @@ class IdempotencyKey(
 
 - [ ] **Step 6: Add repository port and adapter**
 
-Create `src/main/kotlin/com/realillust/idempotency/application/IdempotencyKeyRepository.kt`:
+Create `src/main/kotlin/com/heymoa/idempotency/application/IdempotencyKeyRepository.kt`:
 
 ```kotlin
-package com.realillust.idempotency.application
+package com.heymoa.idempotency.application
 
-import com.realillust.idempotency.domain.IdempotencyKey
+import com.heymoa.idempotency.domain.IdempotencyKey
 
 interface IdempotencyKeyRepository {
     fun save(key: IdempotencyKey): IdempotencyKey
@@ -340,12 +340,12 @@ interface IdempotencyKeyRepository {
 }
 ```
 
-Create `src/main/kotlin/com/realillust/idempotency/infra/persistence/IdempotencyKeyJpaRepository.kt`:
+Create `src/main/kotlin/com/heymoa/idempotency/infra/persistence/IdempotencyKeyJpaRepository.kt`:
 
 ```kotlin
-package com.realillust.idempotency.infra.persistence
+package com.heymoa.idempotency.infra.persistence
 
-import com.realillust.idempotency.domain.IdempotencyKey
+import com.heymoa.idempotency.domain.IdempotencyKey
 import org.springframework.data.jpa.repository.JpaRepository
 
 interface IdempotencyKeyJpaRepository : JpaRepository<IdempotencyKey, Long> {
@@ -357,13 +357,13 @@ interface IdempotencyKeyJpaRepository : JpaRepository<IdempotencyKey, Long> {
 }
 ```
 
-Create `src/main/kotlin/com/realillust/idempotency/infra/persistence/IdempotencyKeyRepositoryImpl.kt`:
+Create `src/main/kotlin/com/heymoa/idempotency/infra/persistence/IdempotencyKeyRepositoryImpl.kt`:
 
 ```kotlin
-package com.realillust.idempotency.infra.persistence
+package com.heymoa.idempotency.infra.persistence
 
-import com.realillust.idempotency.application.IdempotencyKeyRepository
-import com.realillust.idempotency.domain.IdempotencyKey
+import com.heymoa.idempotency.application.IdempotencyKeyRepository
+import com.heymoa.idempotency.domain.IdempotencyKey
 import org.springframework.stereotype.Repository
 
 @Repository
@@ -389,7 +389,7 @@ class IdempotencyKeyRepositoryImpl(
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.idempotency.infra.persistence.IdempotencyKeyRepositoryTest
+rtk ./gradlew test --tests com.heymoa.idempotency.infra.persistence.IdempotencyKeyRepositoryTest
 ```
 
 Expected: PASS.
@@ -399,7 +399,7 @@ Expected: PASS.
 Run:
 
 ```bash
-rtk git add src/main/resources/db/migration/V8__create_idempotency_keys.sql src/main/kotlin/com/realillust/idempotency src/test/kotlin/com/realillust/idempotency
+rtk git add src/main/resources/db/migration/V8__create_idempotency_keys.sql src/main/kotlin/com/heymoa/idempotency src/test/kotlin/com/heymoa/idempotency
 rtk git commit -m "feat: add common idempotency persistence"
 ```
 
@@ -409,22 +409,22 @@ rtk git commit -m "feat: add common idempotency persistence"
 
 **Files:**
 
-- Create: `src/main/kotlin/com/realillust/idempotency/application/IdempotencyFingerprint.kt`
-- Create: `src/main/kotlin/com/realillust/idempotency/application/IdempotencyRequestContext.kt`
-- Create: `src/main/kotlin/com/realillust/idempotency/application/IdempotencyClaimResult.kt`
-- Create: `src/main/kotlin/com/realillust/idempotency/application/IdempotencyCoordinator.kt`
-- Create: `src/main/kotlin/com/realillust/idempotency/application/exception/IdempotencyConflictException.kt`
-- Create: `src/main/kotlin/com/realillust/idempotency/application/exception/IdempotencyInProgressException.kt`
-- Create: `src/main/kotlin/com/realillust/idempotency/application/exception/IdempotencyInvalidKeyException.kt`
-- Test: `src/test/kotlin/com/realillust/idempotency/application/IdempotencyFingerprintTest.kt`
-- Test: `src/test/kotlin/com/realillust/idempotency/application/IdempotencyCoordinatorTest.kt`
+- Create: `src/main/kotlin/com/heymoa/idempotency/application/IdempotencyFingerprint.kt`
+- Create: `src/main/kotlin/com/heymoa/idempotency/application/IdempotencyRequestContext.kt`
+- Create: `src/main/kotlin/com/heymoa/idempotency/application/IdempotencyClaimResult.kt`
+- Create: `src/main/kotlin/com/heymoa/idempotency/application/IdempotencyCoordinator.kt`
+- Create: `src/main/kotlin/com/heymoa/idempotency/application/exception/IdempotencyConflictException.kt`
+- Create: `src/main/kotlin/com/heymoa/idempotency/application/exception/IdempotencyInProgressException.kt`
+- Create: `src/main/kotlin/com/heymoa/idempotency/application/exception/IdempotencyInvalidKeyException.kt`
+- Test: `src/test/kotlin/com/heymoa/idempotency/application/IdempotencyFingerprintTest.kt`
+- Test: `src/test/kotlin/com/heymoa/idempotency/application/IdempotencyCoordinatorTest.kt`
 
 - [ ] **Step 1: Write fingerprint tests**
 
-Create `src/test/kotlin/com/realillust/idempotency/application/IdempotencyFingerprintTest.kt`:
+Create `src/test/kotlin/com/heymoa/idempotency/application/IdempotencyFingerprintTest.kt`:
 
 ```kotlin
-package com.realillust.idempotency.application
+package com.heymoa.idempotency.application
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -468,26 +468,26 @@ class IdempotencyFingerprintTest {
 
 - [ ] **Step 2: Write coordinator tests**
 
-Create `src/test/kotlin/com/realillust/idempotency/application/IdempotencyCoordinatorTest.kt`:
+Create `src/test/kotlin/com/heymoa/idempotency/application/IdempotencyCoordinatorTest.kt`:
 
 ```kotlin
-package com.realillust.idempotency.application
+package com.heymoa.idempotency.application
 
-import com.realillust.apikey.application.ApiKeyRepository
-import com.realillust.apikey.application.ApiKeyService
-import com.realillust.idempotency.domain.IdempotencyKey
-import com.realillust.idempotency.domain.IdempotencyKeyStatus
-import com.realillust.organization.application.OrganizationEntitlementRepository
-import com.realillust.organization.application.OrganizationMemberRepository
-import com.realillust.organization.application.OrganizationRepository
-import com.realillust.organization.domain.Organization
-import com.realillust.organization.domain.OrganizationEntitlement
-import com.realillust.organization.domain.OrganizationMember
-import com.realillust.organization.domain.OrganizationRole
-import com.realillust.organization.domain.PlanCode
-import com.realillust.support.AbstractIntegrationTest
-import com.realillust.user.application.UserRepository
-import com.realillust.user.domain.User
+import com.heymoa.apikey.application.ApiKeyRepository
+import com.heymoa.apikey.application.ApiKeyService
+import com.heymoa.idempotency.domain.IdempotencyKey
+import com.heymoa.idempotency.domain.IdempotencyKeyStatus
+import com.heymoa.organization.application.OrganizationEntitlementRepository
+import com.heymoa.organization.application.OrganizationMemberRepository
+import com.heymoa.organization.application.OrganizationRepository
+import com.heymoa.organization.domain.Organization
+import com.heymoa.organization.domain.OrganizationEntitlement
+import com.heymoa.organization.domain.OrganizationMember
+import com.heymoa.organization.domain.OrganizationRole
+import com.heymoa.organization.domain.PlanCode
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.user.application.UserRepository
+import com.heymoa.user.domain.User
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.OffsetDateTime
@@ -615,17 +615,17 @@ class IdempotencyCoordinatorTest(
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.idempotency.application.IdempotencyFingerprintTest --tests com.realillust.idempotency.application.IdempotencyCoordinatorTest
+rtk ./gradlew test --tests com.heymoa.idempotency.application.IdempotencyFingerprintTest --tests com.heymoa.idempotency.application.IdempotencyCoordinatorTest
 ```
 
 Expected: FAIL because application classes do not exist.
 
 - [ ] **Step 4: Add fingerprint builder**
 
-Create `src/main/kotlin/com/realillust/idempotency/application/IdempotencyFingerprint.kt`:
+Create `src/main/kotlin/com/heymoa/idempotency/application/IdempotencyFingerprint.kt`:
 
 ```kotlin
-package com.realillust.idempotency.application
+package com.heymoa.idempotency.application
 
 import java.security.MessageDigest
 
@@ -645,10 +645,10 @@ object IdempotencyFingerprint {
 
 - [ ] **Step 5: Add claim result and request context**
 
-Create `src/main/kotlin/com/realillust/idempotency/application/IdempotencyRequestContext.kt`:
+Create `src/main/kotlin/com/heymoa/idempotency/application/IdempotencyRequestContext.kt`:
 
 ```kotlin
-package com.realillust.idempotency.application
+package com.heymoa.idempotency.application
 
 data class IdempotencyRequestContext(
     val organizationId: Long,
@@ -658,10 +658,10 @@ data class IdempotencyRequestContext(
 )
 ```
 
-Create `src/main/kotlin/com/realillust/idempotency/application/IdempotencyClaimResult.kt`:
+Create `src/main/kotlin/com/heymoa/idempotency/application/IdempotencyClaimResult.kt`:
 
 ```kotlin
-package com.realillust.idempotency.application
+package com.heymoa.idempotency.application
 
 sealed interface IdempotencyClaimResult {
     data object Claimed : IdempotencyClaimResult
@@ -678,46 +678,46 @@ sealed interface IdempotencyClaimResult {
 
 - [ ] **Step 6: Add idempotency exceptions**
 
-Create `src/main/kotlin/com/realillust/idempotency/application/exception/IdempotencyConflictException.kt`:
+Create `src/main/kotlin/com/heymoa/idempotency/application/exception/IdempotencyConflictException.kt`:
 
 ```kotlin
-package com.realillust.idempotency.application.exception
+package com.heymoa.idempotency.application.exception
 
-import com.realillust.common.domain.BaseException
+import com.heymoa.common.domain.BaseException
 
 class IdempotencyConflictException(message: String = "Idempotency key conflict") : BaseException(message)
 ```
 
-Create `src/main/kotlin/com/realillust/idempotency/application/exception/IdempotencyInProgressException.kt`:
+Create `src/main/kotlin/com/heymoa/idempotency/application/exception/IdempotencyInProgressException.kt`:
 
 ```kotlin
-package com.realillust.idempotency.application.exception
+package com.heymoa.idempotency.application.exception
 
-import com.realillust.common.domain.BaseException
+import com.heymoa.common.domain.BaseException
 
 class IdempotencyInProgressException(message: String = "Idempotency request is already in progress") :
     BaseException(message)
 ```
 
-Create `src/main/kotlin/com/realillust/idempotency/application/exception/IdempotencyInvalidKeyException.kt`:
+Create `src/main/kotlin/com/heymoa/idempotency/application/exception/IdempotencyInvalidKeyException.kt`:
 
 ```kotlin
-package com.realillust.idempotency.application.exception
+package com.heymoa.idempotency.application.exception
 
-import com.realillust.common.domain.BaseException
+import com.heymoa.common.domain.BaseException
 
 class IdempotencyInvalidKeyException(message: String = "Idempotency key is invalid") : BaseException(message)
 ```
 
 - [ ] **Step 7: Add coordinator**
 
-Create `src/main/kotlin/com/realillust/idempotency/application/IdempotencyCoordinator.kt`:
+Create `src/main/kotlin/com/heymoa/idempotency/application/IdempotencyCoordinator.kt`:
 
 ```kotlin
-package com.realillust.idempotency.application
+package com.heymoa.idempotency.application
 
-import com.realillust.idempotency.domain.IdempotencyKey
-import com.realillust.idempotency.domain.IdempotencyKeyStatus
+import com.heymoa.idempotency.domain.IdempotencyKey
+import com.heymoa.idempotency.domain.IdempotencyKeyStatus
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
@@ -828,7 +828,7 @@ class IdempotencyCoordinator(
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.idempotency.application.IdempotencyFingerprintTest --tests com.realillust.idempotency.application.IdempotencyCoordinatorTest
+rtk ./gradlew test --tests com.heymoa.idempotency.application.IdempotencyFingerprintTest --tests com.heymoa.idempotency.application.IdempotencyCoordinatorTest
 ```
 
 Expected: PASS.
@@ -838,7 +838,7 @@ Expected: PASS.
 Run:
 
 ```bash
-rtk git add src/main/kotlin/com/realillust/idempotency src/test/kotlin/com/realillust/idempotency
+rtk git add src/main/kotlin/com/heymoa/idempotency src/test/kotlin/com/heymoa/idempotency
 rtk git commit -m "feat: add idempotency coordinator"
 ```
 
@@ -848,13 +848,13 @@ rtk git commit -m "feat: add idempotency coordinator"
 
 **Files:**
 
-- Create: `src/main/kotlin/com/realillust/idempotency/presentation/CachedBodyHttpServletRequest.kt`
-- Create: `src/main/kotlin/com/realillust/idempotency/presentation/IdempotencyFilter.kt`
-- Create: `src/main/kotlin/com/realillust/idempotency/presentation/IdempotencyRoutePolicy.kt`
-- Create: `src/main/kotlin/com/realillust/idempotency/presentation/IdempotencyRequestAttributes.kt`
-- Modify: `src/main/kotlin/com/realillust/common/presentation/api/GlobalExceptionHandler.kt`
-- Modify: `src/main/kotlin/com/realillust/common/presentation/api/response/AppErrorType.kt`
-- Modify: `src/main/kotlin/com/realillust/common/presentation/api/security/SecurityConfig.kt`
+- Create: `src/main/kotlin/com/heymoa/idempotency/presentation/CachedBodyHttpServletRequest.kt`
+- Create: `src/main/kotlin/com/heymoa/idempotency/presentation/IdempotencyFilter.kt`
+- Create: `src/main/kotlin/com/heymoa/idempotency/presentation/IdempotencyRoutePolicy.kt`
+- Create: `src/main/kotlin/com/heymoa/idempotency/presentation/IdempotencyRequestAttributes.kt`
+- Modify: `src/main/kotlin/com/heymoa/common/presentation/api/GlobalExceptionHandler.kt`
+- Modify: `src/main/kotlin/com/heymoa/common/presentation/api/response/AppErrorType.kt`
+- Modify: `src/main/kotlin/com/heymoa/common/presentation/api/security/SecurityConfig.kt`
 
 - [ ] **Step 1: Add invalid key error type**
 
@@ -871,10 +871,10 @@ IDEMPOTENCY_INVALID_KEY(HttpStatus.BAD_REQUEST, "멱등성 키가 올바르지 �
 Modify `GlobalExceptionHandler.kt` imports:
 
 ```kotlin
-import com.realillust.idempotency.application.exception.IdempotencyConflictException
-import com.realillust.idempotency.application.exception.IdempotencyInProgressException
-import com.realillust.idempotency.application.exception.IdempotencyInvalidKeyException
-import com.realillust.idempotency.presentation.IdempotencyRequestAttributes
+import com.heymoa.idempotency.application.exception.IdempotencyConflictException
+import com.heymoa.idempotency.application.exception.IdempotencyInProgressException
+import com.heymoa.idempotency.application.exception.IdempotencyInvalidKeyException
+import com.heymoa.idempotency.presentation.IdempotencyRequestAttributes
 import jakarta.servlet.http.HttpServletRequest
 ```
 
@@ -920,10 +920,10 @@ fun handleHttpMessageNotReadableException(
 
 - [ ] **Step 3: Add request attribute constants**
 
-Create `src/main/kotlin/com/realillust/idempotency/presentation/IdempotencyRequestAttributes.kt`:
+Create `src/main/kotlin/com/heymoa/idempotency/presentation/IdempotencyRequestAttributes.kt`:
 
 ```kotlin
-package com.realillust.idempotency.presentation
+package com.heymoa.idempotency.presentation
 
 object IdempotencyRequestAttributes {
     const val SKIP_PERSIST = "idempotency.skipPersist"
@@ -932,10 +932,10 @@ object IdempotencyRequestAttributes {
 
 - [ ] **Step 4: Add route policy**
 
-Create `src/main/kotlin/com/realillust/idempotency/presentation/IdempotencyRoutePolicy.kt`:
+Create `src/main/kotlin/com/heymoa/idempotency/presentation/IdempotencyRoutePolicy.kt`:
 
 ```kotlin
-package com.realillust.idempotency.presentation
+package com.heymoa.idempotency.presentation
 
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpMethod
@@ -964,10 +964,10 @@ class IdempotencyRoutePolicy {
 
 - [ ] **Step 5: Add cached request wrapper**
 
-Create `src/main/kotlin/com/realillust/idempotency/presentation/CachedBodyHttpServletRequest.kt`:
+Create `src/main/kotlin/com/heymoa/idempotency/presentation/CachedBodyHttpServletRequest.kt`:
 
 ```kotlin
-package com.realillust.idempotency.presentation
+package com.heymoa.idempotency.presentation
 
 import jakarta.servlet.ReadListener
 import jakarta.servlet.ServletInputStream
@@ -997,19 +997,19 @@ class CachedBodyHttpServletRequest(request: HttpServletRequest) : HttpServletReq
 
 - [ ] **Step 6: Add idempotency filter**
 
-Create `src/main/kotlin/com/realillust/idempotency/presentation/IdempotencyFilter.kt`:
+Create `src/main/kotlin/com/heymoa/idempotency/presentation/IdempotencyFilter.kt`:
 
 ```kotlin
-package com.realillust.idempotency.presentation
+package com.heymoa.idempotency.presentation
 
-import com.realillust.common.presentation.api.response.AppErrorType
-import com.realillust.common.presentation.api.response.AppResponse
-import com.realillust.common.presentation.api.security.ApiKeyPrincipal
-import com.realillust.idempotency.application.IdempotencyClaimResult
-import com.realillust.idempotency.application.IdempotencyCoordinator
-import com.realillust.idempotency.application.IdempotencyFingerprint
-import com.realillust.idempotency.application.IdempotencyRequestContext
-import com.realillust.idempotency.application.exception.IdempotencyInvalidKeyException
+import com.heymoa.common.presentation.api.response.AppErrorType
+import com.heymoa.common.presentation.api.response.AppResponse
+import com.heymoa.common.presentation.api.security.ApiKeyPrincipal
+import com.heymoa.idempotency.application.IdempotencyClaimResult
+import com.heymoa.idempotency.application.IdempotencyCoordinator
+import com.heymoa.idempotency.application.IdempotencyFingerprint
+import com.heymoa.idempotency.application.IdempotencyRequestContext
+import com.heymoa.idempotency.application.exception.IdempotencyInvalidKeyException
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -1123,7 +1123,7 @@ private val idempotencyFilter: IdempotencyFilter,
 Add import:
 
 ```kotlin
-import com.realillust.idempotency.presentation.IdempotencyFilter
+import com.heymoa.idempotency.presentation.IdempotencyFilter
 ```
 
 Modify `apiKeySecurityFilterChain`:
@@ -1139,7 +1139,7 @@ return http.build()
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.idempotency.application.IdempotencyCoordinatorTest
+rtk ./gradlew test --tests com.heymoa.idempotency.application.IdempotencyCoordinatorTest
 ```
 
 Expected: PASS.
@@ -1149,7 +1149,7 @@ Expected: PASS.
 Run:
 
 ```bash
-rtk git add src/main/kotlin/com/realillust/idempotency src/main/kotlin/com/realillust/common/presentation/api src/main/kotlin/com/realillust/common/presentation/api/security/SecurityConfig.kt
+rtk git add src/main/kotlin/com/heymoa/idempotency src/main/kotlin/com/heymoa/common/presentation/api src/main/kotlin/com/heymoa/common/presentation/api/security/SecurityConfig.kt
 rtk git commit -m "feat: add idempotency http filter"
 ```
 
@@ -1159,10 +1159,10 @@ rtk git commit -m "feat: add idempotency http filter"
 
 **Files:**
 
-- Modify: `src/main/kotlin/com/realillust/analysis/presentation/api/AnalysisV1Controller.kt`
-- Modify: `src/main/kotlin/com/realillust/analysis/application/dto/CreateAnalysisReceiptCommand.kt`
-- Modify: `src/main/kotlin/com/realillust/analysis/application/dto/AnalysisAdmissionContext.kt`
-- Modify: `src/main/kotlin/com/realillust/analysis/application/AnalysisReceiptService.kt`
+- Modify: `src/main/kotlin/com/heymoa/analysis/presentation/api/AnalysisV1Controller.kt`
+- Modify: `src/main/kotlin/com/heymoa/analysis/application/dto/CreateAnalysisReceiptCommand.kt`
+- Modify: `src/main/kotlin/com/heymoa/analysis/application/dto/AnalysisAdmissionContext.kt`
+- Modify: `src/main/kotlin/com/heymoa/analysis/application/AnalysisReceiptService.kt`
 - Delete analysis idempotency classes listed in file structure.
 
 - [ ] **Step 1: Remove idempotency header from controller**
@@ -1195,7 +1195,7 @@ Remove the unused `RequestHeader` import.
 Modify `CreateAnalysisReceiptCommand.kt`:
 
 ```kotlin
-package com.realillust.analysis.application.dto
+package com.heymoa.analysis.application.dto
 
 import tools.jackson.databind.node.ObjectNode
 
@@ -1211,7 +1211,7 @@ data class CreateAnalysisReceiptCommand(
 Modify `AnalysisAdmissionContext.kt`:
 
 ```kotlin
-package com.realillust.analysis.application.dto
+package com.heymoa.analysis.application.dto
 
 import tools.jackson.databind.node.ObjectNode
 
@@ -1269,7 +1269,7 @@ class AnalysisReceiptService(
 Remove imports:
 
 ```kotlin
-import com.realillust.analysis.application.exception.IdempotencyInProgressException
+import com.heymoa.analysis.application.exception.IdempotencyInProgressException
 import org.springframework.dao.DataIntegrityViolationException
 ```
 
@@ -1278,19 +1278,19 @@ import org.springframework.dao.DataIntegrityViolationException
 Run:
 
 ```bash
-rtk rm src/main/kotlin/com/realillust/analysis/application/IdempotencyGate.kt
-rtk rm src/main/kotlin/com/realillust/analysis/application/IdempotencyResult.kt
-rtk rm src/main/kotlin/com/realillust/analysis/application/PersistentIdempotencyGate.kt
-rtk rm src/main/kotlin/com/realillust/analysis/application/IdempotencyHasher.kt
-rtk rm src/main/kotlin/com/realillust/analysis/application/AnalysisIdempotencyKeyRepository.kt
-rtk rm src/main/kotlin/com/realillust/analysis/application/exception/IdempotencyConflictException.kt
-rtk rm src/main/kotlin/com/realillust/analysis/application/exception/IdempotencyInProgressException.kt
-rtk rm src/main/kotlin/com/realillust/analysis/domain/AnalysisIdempotencyKey.kt
-rtk rm src/main/kotlin/com/realillust/analysis/domain/AnalysisIdempotencyKeyStatus.kt
-rtk rm src/main/kotlin/com/realillust/analysis/infra/persistence/AnalysisIdempotencyKeyJpaRepository.kt
-rtk rm src/main/kotlin/com/realillust/analysis/infra/persistence/AnalysisIdempotencyKeyRepositoryImpl.kt
-rtk rm src/test/kotlin/com/realillust/analysis/application/IdempotencyHasherTest.kt
-rtk rm src/test/kotlin/com/realillust/analysis/infra/persistence/AnalysisIdempotencyKeyRepositoryTest.kt
+rtk rm src/main/kotlin/com/heymoa/analysis/application/IdempotencyGate.kt
+rtk rm src/main/kotlin/com/heymoa/analysis/application/IdempotencyResult.kt
+rtk rm src/main/kotlin/com/heymoa/analysis/application/PersistentIdempotencyGate.kt
+rtk rm src/main/kotlin/com/heymoa/analysis/application/IdempotencyHasher.kt
+rtk rm src/main/kotlin/com/heymoa/analysis/application/AnalysisIdempotencyKeyRepository.kt
+rtk rm src/main/kotlin/com/heymoa/analysis/application/exception/IdempotencyConflictException.kt
+rtk rm src/main/kotlin/com/heymoa/analysis/application/exception/IdempotencyInProgressException.kt
+rtk rm src/main/kotlin/com/heymoa/analysis/domain/AnalysisIdempotencyKey.kt
+rtk rm src/main/kotlin/com/heymoa/analysis/domain/AnalysisIdempotencyKeyStatus.kt
+rtk rm src/main/kotlin/com/heymoa/analysis/infra/persistence/AnalysisIdempotencyKeyJpaRepository.kt
+rtk rm src/main/kotlin/com/heymoa/analysis/infra/persistence/AnalysisIdempotencyKeyRepositoryImpl.kt
+rtk rm src/test/kotlin/com/heymoa/analysis/application/IdempotencyHasherTest.kt
+rtk rm src/test/kotlin/com/heymoa/analysis/infra/persistence/AnalysisIdempotencyKeyRepositoryTest.kt
 ```
 
 - [ ] **Step 6: Find and fix stale references**
@@ -1301,7 +1301,7 @@ Run:
 rtk rg -n "AnalysisIdempotency|IdempotencyGate|IdempotencyResult|PersistentIdempotencyGate|IdempotencyHasher|analysis\\.application\\.exception\\.Idempotency|idempotencyKey" src/main/kotlin src/test/kotlin
 ```
 
-Expected: no output from `src/main/kotlin/com/realillust/analysis` or `src/test/kotlin/com/realillust/analysis`.
+Expected: no output from `src/main/kotlin/com/heymoa/analysis` or `src/test/kotlin/com/heymoa/analysis`.
 
 - [ ] **Step 7: Remove obsolete analysis service idempotency tests**
 
@@ -1310,10 +1310,10 @@ Modify `AnalysisReceiptServiceTest.kt`:
 - Remove imports:
 
 ```kotlin
-import com.realillust.analysis.application.exception.IdempotencyConflictException
-import com.realillust.analysis.application.exception.IdempotencyInProgressException
-import com.realillust.analysis.domain.AnalysisIdempotencyKey
-import com.realillust.analysis.domain.AnalysisIdempotencyKeyStatus
+import com.heymoa.analysis.application.exception.IdempotencyConflictException
+import com.heymoa.analysis.application.exception.IdempotencyInProgressException
+import com.heymoa.analysis.domain.AnalysisIdempotencyKey
+import com.heymoa.analysis.domain.AnalysisIdempotencyKeyStatus
 import org.assertj.core.api.Assertions.assertThatThrownBy
 ```
 
@@ -1343,7 +1343,7 @@ API key context와 JSON payload로 analysis receipt를 생성한다
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.analysis.application.AnalysisReceiptServiceTest
+rtk ./gradlew test --tests com.heymoa.analysis.application.AnalysisReceiptServiceTest
 ```
 
 Expected: PASS.
@@ -1353,7 +1353,7 @@ Expected: PASS.
 Run:
 
 ```bash
-rtk git add src/main/kotlin/com/realillust/analysis src/test/kotlin/com/realillust/analysis
+rtk git add src/main/kotlin/com/heymoa/analysis src/test/kotlin/com/heymoa/analysis
 rtk git commit -m "refactor: remove analysis idempotency coupling"
 ```
 
@@ -1363,33 +1363,33 @@ rtk git commit -m "refactor: remove analysis idempotency coupling"
 
 **Files:**
 
-- Create: `src/test/kotlin/com/realillust/idempotency/presentation/IdempotencyFilterE2eTest.kt`
-- Modify/Delete: `src/test/kotlin/com/realillust/analysis/presentation/AnalysisIdempotencyE2eTest.kt`
+- Create: `src/test/kotlin/com/heymoa/idempotency/presentation/IdempotencyFilterE2eTest.kt`
+- Modify/Delete: `src/test/kotlin/com/heymoa/analysis/presentation/AnalysisIdempotencyE2eTest.kt`
 
 - [ ] **Step 1: Replace analysis-owned E2E with common E2E**
 
-Delete `src/test/kotlin/com/realillust/analysis/presentation/AnalysisIdempotencyE2eTest.kt`.
+Delete `src/test/kotlin/com/heymoa/analysis/presentation/AnalysisIdempotencyE2eTest.kt`.
 
-Create `src/test/kotlin/com/realillust/idempotency/presentation/IdempotencyFilterE2eTest.kt`:
+Create `src/test/kotlin/com/heymoa/idempotency/presentation/IdempotencyFilterE2eTest.kt`:
 
 ```kotlin
-package com.realillust.idempotency.presentation
+package com.heymoa.idempotency.presentation
 
-import com.realillust.analysis.application.AnalysisRepository
-import com.realillust.apikey.application.ApiKeyRepository
-import com.realillust.apikey.application.ApiKeyService
-import com.realillust.idempotency.application.IdempotencyKeyRepository
-import com.realillust.organization.application.OrganizationEntitlementRepository
-import com.realillust.organization.application.OrganizationMemberRepository
-import com.realillust.organization.application.OrganizationRepository
-import com.realillust.organization.domain.Organization
-import com.realillust.organization.domain.OrganizationEntitlement
-import com.realillust.organization.domain.OrganizationMember
-import com.realillust.organization.domain.OrganizationRole
-import com.realillust.organization.domain.PlanCode
-import com.realillust.support.AbstractE2eTest
-import com.realillust.user.application.UserRepository
-import com.realillust.user.domain.User
+import com.heymoa.analysis.application.AnalysisRepository
+import com.heymoa.apikey.application.ApiKeyRepository
+import com.heymoa.apikey.application.ApiKeyService
+import com.heymoa.idempotency.application.IdempotencyKeyRepository
+import com.heymoa.organization.application.OrganizationEntitlementRepository
+import com.heymoa.organization.application.OrganizationMemberRepository
+import com.heymoa.organization.application.OrganizationRepository
+import com.heymoa.organization.domain.Organization
+import com.heymoa.organization.domain.OrganizationEntitlement
+import com.heymoa.organization.domain.OrganizationMember
+import com.heymoa.organization.domain.OrganizationRole
+import com.heymoa.organization.domain.PlanCode
+import com.heymoa.support.AbstractE2eTest
+import com.heymoa.user.application.UserRepository
+import com.heymoa.user.domain.User
 import io.restassured.RestAssured
 import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.equalTo
@@ -1573,7 +1573,7 @@ class IdempotencyFilterE2eTest(
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.idempotency.presentation.IdempotencyFilterE2eTest
+rtk ./gradlew test --tests com.heymoa.idempotency.presentation.IdempotencyFilterE2eTest
 ```
 
 Expected: PASS.
@@ -1593,7 +1593,7 @@ Expected: only `src/main/resources/db/migration/V6__create_analysis_idempotency_
 Run:
 
 ```bash
-rtk git add src/test/kotlin/com/realillust/idempotency src/test/kotlin/com/realillust/analysis
+rtk git add src/test/kotlin/com/heymoa/idempotency src/test/kotlin/com/heymoa/analysis
 rtk git commit -m "test: cover common idempotency filter"
 ```
 
@@ -1620,7 +1620,7 @@ Expected: formatting completes successfully.
 Run:
 
 ```bash
-rtk ./gradlew test --tests 'com.realillust.idempotency.*'
+rtk ./gradlew test --tests 'com.heymoa.idempotency.*'
 ```
 
 Expected: PASS.
@@ -1640,7 +1640,7 @@ Expected: PASS.
 Run:
 
 ```bash
-rtk rg -n "IdempotencyGate|PersistentIdempotencyGate|AnalysisIdempotency|analysis\\.application\\.exception\\.Idempotency|idempotencyKey" src/main/kotlin/com/realillust/analysis src/test/kotlin/com/realillust/analysis
+rtk rg -n "IdempotencyGate|PersistentIdempotencyGate|AnalysisIdempotency|analysis\\.application\\.exception\\.Idempotency|idempotencyKey" src/main/kotlin/com/heymoa/analysis src/test/kotlin/com/heymoa/analysis
 ```
 
 Expected: no output.
@@ -1650,7 +1650,7 @@ Expected: no output.
 Run:
 
 ```bash
-rtk find src/main/kotlin/com/realillust/idempotency -type f | sort
+rtk find src/main/kotlin/com/heymoa/idempotency -type f | sort
 ```
 
 Expected: files exist under `application`, `domain`, `infra/persistence`, and `presentation`.
@@ -1669,7 +1669,7 @@ rtk git diff --cached --quiet || rtk git commit -m "chore: verify common idempot
 ## Self-Review Checklist
 
 - Spec coverage:
-  - Common `com.realillust.idempotency` package: Tasks 1-3.
+  - Common `com.heymoa.idempotency` package: Tasks 1-3.
   - PostgreSQL `idempotency_keys`: Task 1.
   - HTTP response replay: Task 3 and Task 5.
   - API key authentication before idempotency: Task 3.

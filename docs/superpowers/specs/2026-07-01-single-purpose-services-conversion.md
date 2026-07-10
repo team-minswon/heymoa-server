@@ -1,7 +1,7 @@
 # Single-Purpose Services Conversion Design Spec
 
 ## 1. 개요
-`realillust-server` 프로젝트 전반의 비즈니스 레이어 서비스를 유스케이스 단위의 **단일 기능 서비스(Single-Purpose Service) 패턴**으로 일괄 리팩토링합니다. 이 리팩토링은 서버 프로젝트 내에 국한하여 진행되며, 의존성 관계를 단순화하고 결합도를 제거하는 데 목적이 있습니다.
+`heymoa-server` 프로젝트 전반의 비즈니스 레이어 서비스를 유스케이스 단위의 **단일 기능 서비스(Single-Purpose Service) 패턴**으로 일괄 리팩토링합니다. 이 리팩토링은 서버 프로젝트 내에 국한하여 진행되며, 의존성 관계를 단순화하고 결합도를 제거하는 데 목적이 있습니다.
 
 ---
 

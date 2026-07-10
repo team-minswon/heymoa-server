@@ -1,10 +1,10 @@
-# Realillust API 서비스 MVP 설계
+# Heymoa API 서비스 MVP 설계
 
 작성일: 2026-06-24
 
 ## 목적
 
-Realillust는 먼저 개인 사용자/API 개발자용 MVP로 시작한다. 하지만 이후 제품 방향에는 공모전 관리자, 기관, 심사팀, 운영 리포트, 조직 단위 워크스페이스가 포함될 가능성이 높다. 따라서 첫 버전은 단순한 개인 콘솔처럼 보이더라도, 내부 데이터 소유권은 처음부터 `organization_id` 중심으로 잡는다.
+Heymoa는 먼저 개인 사용자/API 개발자용 MVP로 시작한다. 하지만 이후 제품 방향에는 공모전 관리자, 기관, 심사팀, 운영 리포트, 조직 단위 워크스페이스가 포함될 가능성이 높다. 따라서 첫 버전은 단순한 개인 콘솔처럼 보이더라도, 내부 데이터 소유권은 처음부터 `organization_id` 중심으로 잡는다.
 
 이 문서의 목표는 다음을 정리하는 것이다.
 
@@ -24,7 +24,7 @@ Realillust는 먼저 개인 사용자/API 개발자용 MVP로 시작한다. 하�
 - Appcues Product-led Onboarding: https://www.appcues.com/blog/product-led-onboarding
 - Userflow Product-led Onboarding Best Practices: https://www.userflow.com/best-practices/product-led-onboarding
 - Stonly SaaS Onboarding Best Practices: https://stonly.com/blog/saas-onboarding-best-practices/
-- 현재 Realillust 인증 설계: `docs/superpowers/specs/2026-06-22-auth-cookie-oauth-design.md`
+- 현재 Heymoa 인증 설계: `docs/superpowers/specs/2026-06-22-auth-cookie-oauth-design.md`
 - 현재 inspection 기획 기록: `docs/superpowers/specs/2026-06-23-inspection-module-planning-notes.md`
 - 현재 guest rate limit 기획: `docs/superpowers/specs/2026-06-23-guest-ai-rate-limit-planning.md`
 
@@ -295,7 +295,7 @@ Profile onboarding은 가입 후 사용자를 이해하기 위한 짧은 설문 
 
 실무적으로는 가입 단계의 마찰을 줄이고, 가입 직후 2-3개 질문으로 role/use case를 수집한 뒤, 그 답변을 첫 화면이나 가이드에 반영하는 방식이 흔하다. Appcues는 onboarding 질문을 2-3개로 제한하고, 인구통계보다 목표나 use case를 물으며, 답변이 실제 제품 경험에 반영되어야 한다고 설명한다. Userflow도 onboarding을 단순 제품 투어가 아니라 activation과 retention을 위한 시스템으로 본다. Stonly 역시 새 사용자가 제품에서 무엇을 얻으려는지 직접 선택하게 해 onboarding path를 나누는 접근을 권장한다.
 
-Realillust MVP에서는 추천인 코드를 제외하고 다음 세 가지만 수집한다.
+Heymoa MVP에서는 추천인 코드를 제외하고 다음 세 가지만 수집한다.
 
 ```text
 acquisitionSource: 어디서 알게 됐는가
@@ -480,7 +480,7 @@ MVP rate limit:
 - 현재 Redis를 운영하지 않으므로 초기에는 PostgreSQL 기반으로 시작할 수 있다.
 - rate-limit 저장소는 port로 추상화해서 나중에 Redis로 교체할 수 있게 한다.
 
-Copyleaks는 account 기준 기본 rate limit, endpoint별 더 엄격한 제한, login endpoint의 별도 제한, `429` 발생 시 exponential backoff를 문서화한다. Realillust도 public API 문서에서 비슷하게 예측 가능한 정책을 제공해야 한다.
+Copyleaks는 account 기준 기본 rate limit, endpoint별 더 엄격한 제한, login endpoint의 별도 제한, `429` 발생 시 exponential backoff를 문서화한다. Heymoa도 public API 문서에서 비슷하게 예측 가능한 정책을 제공해야 한다.
 
 ## Public Inspection API
 
@@ -489,7 +489,7 @@ public inspection API는 API key로 organization을 식별한다. 이후 quota �
 ```mermaid
 sequenceDiagram
     actor Client as API Client
-    participant API as Realillust API
+    participant API as Heymoa API
     participant DB as PostgreSQL
     participant Worker as Image Worker
     participant Hook as Webhook URL
@@ -536,7 +536,7 @@ Webhook endpoint 규칙:
 - 수신자는 중복 delivery를 받을 수 있으므로 idempotent하게 처리해야 한다.
 - timeout 또는 5xx 실패는 제한된 횟수로 재시도한다.
 
-Copyleaks 문서는 public HTTPS endpoint, shared secret 또는 certificate 검증, at-least-once delivery, retry, idempotency를 강조한다. Realillust도 같은 신뢰 모델을 따른다. 단, 첫 구현은 작게 시작한다.
+Copyleaks 문서는 public HTTPS endpoint, shared secret 또는 certificate 검증, at-least-once delivery, retry, idempotency를 강조한다. Heymoa도 같은 신뢰 모델을 따른다. 단, 첫 구현은 작게 시작한다.
 
 ```mermaid
 stateDiagram-v2
@@ -581,7 +581,7 @@ stateDiagram-v2
 - `rate_limit_error`
 - `api_error`
 
-Copyleaks도 type, code/id, message, optional details를 포함하는 구조화된 error response를 사용한다. Realillust도 이 패턴을 따른다.
+Copyleaks도 type, code/id, message, optional details를 포함하는 구조화된 error response를 사용한다. Heymoa도 이 패턴을 따른다.
 
 ## Dashboard MVP
 
@@ -698,12 +698,12 @@ flowchart TD
 ### 추천 MVP 상위 패키지
 
 ```text
-com.realillust.organization
-com.realillust.credential
-com.realillust.inspection
-com.realillust.onboarding
-com.realillust.dashboard
-com.realillust.common
+com.heymoa.organization
+com.heymoa.credential
+com.heymoa.inspection
+com.heymoa.onboarding
+com.heymoa.dashboard
+com.heymoa.common
 ```
 
 각 패키지의 책임:
@@ -751,7 +751,7 @@ flowchart TD
 ## 패키지 구조 예시
 
 ```text
-com.realillust.organization
+com.heymoa.organization
   domain
     Organization.kt
     OrganizationMember.kt
@@ -767,7 +767,7 @@ com.realillust.organization
   presentation
     OrganizationV1Controller.kt
 
-com.realillust.credential
+com.heymoa.credential
   domain
     ApiKey.kt
   application
@@ -782,7 +782,7 @@ com.realillust.credential
   presentation
     ApiKeyV1Controller.kt
 
-com.realillust.inspection
+com.heymoa.inspection
   domain
     Inspection.kt
     InspectionSource.kt
@@ -803,7 +803,7 @@ com.realillust.inspection
   presentation
     InspectionV1Controller.kt
 
-com.realillust.onboarding
+com.heymoa.onboarding
   domain
     OnboardingProfile.kt
     AcquisitionSource.kt
@@ -818,7 +818,7 @@ com.realillust.onboarding
   presentation
     OnboardingV1Controller.kt
 
-com.realillust.inspection.webhook
+com.heymoa.inspection.webhook
   domain
     WebhookEndpoint.kt
     WebhookDelivery.kt
@@ -837,7 +837,7 @@ com.realillust.inspection.webhook
   presentation
     WebhookV1Controller.kt
 
-com.realillust.dashboard
+com.heymoa.dashboard
   application
     DashboardQueryService.kt
   presentation
@@ -975,7 +975,7 @@ MVP에서는 contest를 만들지 않는다. 다만 `inspections.source`를 `WEB
 
 ## 설계 요약
 
-Realillust는 MVP부터 organization 중심 API 서비스 모델을 사용한다. 첫 organization은 개인용이고 UI에서 크게 드러나지 않아도 된다. 하지만 API key, webhook, 월간 quota, usage, dashboard, future contest workspace의 안정적인 소유 단위가 된다.
+Heymoa는 MVP부터 organization 중심 API 서비스 모델을 사용한다. 첫 organization은 개인용이고 UI에서 크게 드러나지 않아도 된다. 하지만 API key, webhook, 월간 quota, usage, dashboard, future contest workspace의 안정적인 소유 단위가 된다.
 
 가입 이후에는 별도 profile onboarding으로 유입 경로, 사용자 유형, 사용 목적을 수집한다. 이 정보는 가입 불변식이 아니므로 가입 트랜잭션과 분리하고, 미완료 사용자는 프론트 라우팅에서 onboarding 페이지로 보낸다.
 

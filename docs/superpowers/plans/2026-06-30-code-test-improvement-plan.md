@@ -19,7 +19,7 @@
 ### Task 1: 불필요한 환경 설정 검증용 테스트 정리
 
 **Files:**
-- Delete: `realillust-server/src/test/kotlin/com/realillust/analysis/infra/client/ImageAnalysisWorkerRestClientTest.kt`
+- Delete: `heymoa-server/src/test/kotlin/com/heymoa/analysis/infra/client/ImageAnalysisWorkerRestClientTest.kt`
 
 **Interfaces:**
 - Consumes: None
@@ -27,11 +27,11 @@
 
 - [ ] **Step 1: 단순 Http 위임만 검증하는 rest client test 삭제**
 
-  물리적 파일 `realillust-server/src/test/kotlin/com/realillust/analysis/infra/client/ImageAnalysisWorkerRestClientTest.kt`을 삭제합니다.
+  물리적 파일 `heymoa-server/src/test/kotlin/com/heymoa/analysis/infra/client/ImageAnalysisWorkerRestClientTest.kt`을 삭제합니다.
 
 - [ ] **Step 2: 전체 테스트 수행으로 정상 구동 확인**
 
-  Run: `./gradlew test` (in `realillust-server` directory)
+  Run: `./gradlew test` (in `heymoa-server` directory)
   Expected: 빌드 및 131개(기존 132개 중 1개 삭제됨)의 전체 테스트 통과 확인.
 
 - [ ] **Step 3: Commit**
@@ -46,8 +46,8 @@
 ### Task 2: ApiKey 도메인 모델 고도화 및 Kotest 단위 테스트 작성
 
 **Files:**
-- Modify: `realillust-server/src/main/kotlin/com/realillust/apikey/domain/ApiKey.kt`
-- Create: `realillust-server/src/test/kotlin/com/realillust/apikey/domain/ApiKeyTest.kt`
+- Modify: `heymoa-server/src/main/kotlin/com/heymoa/apikey/domain/ApiKey.kt`
+- Create: `heymoa-server/src/test/kotlin/com/heymoa/apikey/domain/ApiKeyTest.kt`
 
 **Interfaces:**
 - Consumes: None
@@ -59,9 +59,9 @@
 
 - [ ] **Step 1: ApiKey 도메인 Kotest 단위 테스트 작성 (failing test)**
 
-  `realillust-server/src/test/kotlin/com/realillust/apikey/domain/ApiKeyTest.kt`에 다음 내용 작성:
+  `heymoa-server/src/test/kotlin/com/heymoa/apikey/domain/ApiKeyTest.kt`에 다음 내용 작성:
   ```kotlin
-  package com.realillust.apikey.domain
+  package com.heymoa.apikey.domain
 
   import io.kotest.core.spec.style.DescribeSpec
   import io.kotest.matchers.shouldBe
@@ -110,17 +110,17 @@
 
 - [ ] **Step 2: 테스트를 실행하여 컴파일 에러/실패 여부 확인**
 
-  Run: `./gradlew test --tests "com.realillust.apikey.domain.ApiKeyTest"`
+  Run: `./gradlew test --tests "com.heymoa.apikey.domain.ApiKeyTest"`
   Expected: 컴파일 에러 발생 (create 팩터리 메서드 및 maskedKey, status 프로퍼티 부재)
 
 - [ ] **Step 3: ApiKey.kt 도메인 모델에 로직 적용**
 
-  `realillust-server/src/main/kotlin/com/realillust/apikey/domain/ApiKey.kt` 수정:
+  `heymoa-server/src/main/kotlin/com/heymoa/apikey/domain/ApiKey.kt` 수정:
   ```kotlin
-  package com.realillust.apikey.domain
+  package com.heymoa.apikey.domain
 
-  import com.realillust.common.infra.persistence.AuditableEntity
-  import com.realillust.apikey.application.exception.ApiKeyInvalidNameException
+  import com.heymoa.common.infra.persistence.AuditableEntity
+  import com.heymoa.apikey.application.exception.ApiKeyInvalidNameException
   import jakarta.persistence.Column
   import jakarta.persistence.Entity
   import jakarta.persistence.GeneratedValue
@@ -210,13 +210,13 @@
 
 - [ ] **Step 4: 테스트를 재실행하여 통과 확인**
 
-  Run: `./gradlew test --tests "com.realillust.apikey.domain.ApiKeyTest"`
+  Run: `./gradlew test --tests "com.heymoa.apikey.domain.ApiKeyTest"`
   Expected: PASS
 
 - [ ] **Step 5: Commit**
 
   ```bash
-  git add src/main/kotlin/com/realillust/apikey/domain/ApiKey.kt src/test/kotlin/com/realillust/apikey/domain/ApiKeyTest.kt
+  git add src/main/kotlin/com/heymoa/apikey/domain/ApiKey.kt src/test/kotlin/com/heymoa/apikey/domain/ApiKeyTest.kt
   git commit -m "refactor: encapsulate validation and computed properties into ApiKey entity"
   ```
 
@@ -225,8 +225,8 @@
 ### Task 3: Organization 도메인 모델 고도화 및 Kotest 단위 테스트 작성
 
 **Files:**
-- Modify: `realillust-server/src/main/kotlin/com/realillust/organization/domain/Organization.kt`
-- Create: `realillust-server/src/test/kotlin/com/realillust/organization/domain/OrganizationTest.kt`
+- Modify: `heymoa-server/src/main/kotlin/com/heymoa/organization/domain/Organization.kt`
+- Create: `heymoa-server/src/test/kotlin/com/heymoa/organization/domain/OrganizationTest.kt`
 
 **Interfaces:**
 - Consumes: None
@@ -235,11 +235,11 @@
 
 - [ ] **Step 1: Organization 단위 테스트 작성 (failing test)**
 
-  `realillust-server/src/test/kotlin/com/realillust/organization/domain/OrganizationTest.kt` 작성:
+  `heymoa-server/src/test/kotlin/com/heymoa/organization/domain/OrganizationTest.kt` 작성:
   ```kotlin
-  package com.realillust.organization.domain
+  package com.heymoa.organization.domain
 
-  import com.realillust.organization.application.exception.OrganizationInvalidNameException
+  import com.heymoa.organization.application.exception.OrganizationInvalidNameException
   import io.kotest.core.spec.style.DescribeSpec
   import io.kotest.assertions.throwables.shouldThrow
   import io.kotest.matchers.shouldBe
@@ -266,17 +266,17 @@
 
 - [ ] **Step 2: 테스트를 실행하여 컴파일 실패 확인**
 
-  Run: `./gradlew test --tests "com.realillust.organization.domain.OrganizationTest"`
+  Run: `./gradlew test --tests "com.heymoa.organization.domain.OrganizationTest"`
   Expected: 컴파일 에러 (rename 메서드 부재)
 
 - [ ] **Step 3: Organization.kt에 rename 기능 구현**
 
-  `realillust-server/src/main/kotlin/com/realillust/organization/domain/Organization.kt` 수정:
+  `heymoa-server/src/main/kotlin/com/heymoa/organization/domain/Organization.kt` 수정:
   ```kotlin
-  package com.realillust.organization.domain
+  package com.heymoa.organization.domain
 
-  import com.realillust.common.infra.persistence.AuditableEntity
-  import com.realillust.organization.application.exception.OrganizationInvalidNameException
+  import com.heymoa.common.infra.persistence.AuditableEntity
+  import com.heymoa.organization.application.exception.OrganizationInvalidNameException
   import jakarta.persistence.Column
   import jakarta.persistence.Entity
   import jakarta.persistence.GeneratedValue
@@ -308,13 +308,13 @@
 
 - [ ] **Step 4: 테스트를 재실행하여 통과 확인**
 
-  Run: `./gradlew test --tests "com.realillust.organization.domain.OrganizationTest"`
+  Run: `./gradlew test --tests "com.heymoa.organization.domain.OrganizationTest"`
   Expected: PASS
 
 - [ ] **Step 5: Commit**
 
   ```bash
-  git add src/main/kotlin/com/realillust/organization/domain/Organization.kt src/test/kotlin/com/realillust/organization/domain/OrganizationTest.kt
+  git add src/main/kotlin/com/heymoa/organization/domain/Organization.kt src/test/kotlin/com/heymoa/organization/domain/OrganizationTest.kt
   git commit -m "refactor: encapsulate rename validation inside Organization entity"
   ```
 
@@ -323,8 +323,8 @@
 ### Task 4: OrganizationDao 생성 및 Querydsl 구현체 이관
 
 **Files:**
-- Create: `realillust-server/src/main/kotlin/com/realillust/organization/application/OrganizationDao.kt`
-- Create: `realillust-server/src/main/kotlin/com/realillust/organization/infra/persistence/OrganizationDaoImpl.kt`
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/organization/application/OrganizationDao.kt`
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/organization/infra/persistence/OrganizationDaoImpl.kt`
 
 **Interfaces:**
 - Consumes: None
@@ -334,12 +334,12 @@
 
 - [ ] **Step 1: OrganizationDao 인터페이스 작성**
 
-  `realillust-server/src/main/kotlin/com/realillust/organization/application/OrganizationDao.kt` 작성:
+  `heymoa-server/src/main/kotlin/com/heymoa/organization/application/OrganizationDao.kt` 작성:
   ```kotlin
-  package com.realillust.organization.application
+  package com.heymoa.organization.application
 
-  import com.realillust.organization.application.dto.OrganizationMemberResult
-  import com.realillust.organization.application.dto.OrganizationSummaryResult
+  import com.heymoa.organization.application.dto.OrganizationMemberResult
+  import com.heymoa.organization.application.dto.OrganizationSummaryResult
 
   interface OrganizationDao {
       fun findMyOrganizations(userId: Long): List<OrganizationSummaryResult>
@@ -349,19 +349,19 @@
 
 - [ ] **Step 2: OrganizationDaoImpl 구현체 작성**
 
-  `realillust-server/src/main/kotlin/com/realillust/organization/infra/persistence/OrganizationDaoImpl.kt` 작성:
+  `heymoa-server/src/main/kotlin/com/heymoa/organization/infra/persistence/OrganizationDaoImpl.kt` 작성:
   ```kotlin
-  package com.realillust.organization.infra.persistence
+  package com.heymoa.organization.infra.persistence
 
   import com.querydsl.core.types.Projections
   import com.querydsl.jpa.impl.JPAQueryFactory
-  import com.realillust.organization.application.OrganizationDao
-  import com.realillust.organization.application.dto.OrganizationMemberResult
-  import com.realillust.organization.application.dto.OrganizationSummaryResult
-  import com.realillust.organization.domain.QOrganization.Companion.organization
-  import com.realillust.organization.domain.QOrganizationEntitlement.Companion.organizationEntitlement
-  import com.realillust.organization.domain.QOrganizationMember.Companion.organizationMember
-  import com.realillust.user.domain.QUser.Companion.user
+  import com.heymoa.organization.application.OrganizationDao
+  import com.heymoa.organization.application.dto.OrganizationMemberResult
+  import com.heymoa.organization.application.dto.OrganizationSummaryResult
+  import com.heymoa.organization.domain.QOrganization.Companion.organization
+  import com.heymoa.organization.domain.QOrganizationEntitlement.Companion.organizationEntitlement
+  import com.heymoa.organization.domain.QOrganizationMember.Companion.organizationMember
+  import com.heymoa.user.domain.QUser.Companion.user
   import org.springframework.stereotype.Repository
 
   @Repository
@@ -414,7 +414,7 @@
 - [ ] **Step 4: Commit**
 
   ```bash
-  git add src/main/kotlin/com/realillust/organization/application/OrganizationDao.kt src/main/kotlin/com/realillust/organization/infra/persistence/OrganizationDaoImpl.kt
+  git add src/main/kotlin/com/heymoa/organization/application/OrganizationDao.kt src/main/kotlin/com/heymoa/organization/infra/persistence/OrganizationDaoImpl.kt
   git commit -m "feat: implement OrganizationDao with Querydsl to solve N+1 query loop"
   ```
 
@@ -423,8 +423,8 @@
 ### Task 5: OrganizationService 및 관련 테스트 리팩토링
 
 **Files:**
-- Modify: `realillust-server/src/main/kotlin/com/realillust/organization/application/OrganizationService.kt`
-- Modify: `realillust-server/src/test/kotlin/com/realillust/organization/application/OrganizationServiceTest.kt`
+- Modify: `heymoa-server/src/main/kotlin/com/heymoa/organization/application/OrganizationService.kt`
+- Modify: `heymoa-server/src/test/kotlin/com/heymoa/organization/application/OrganizationServiceTest.kt`
 
 **Interfaces:**
 - Consumes:
@@ -435,7 +435,7 @@
 
 - [ ] **Step 1: OrganizationService 리팩토링**
 
-  `realillust-server/src/main/kotlin/com/realillust/organization/application/OrganizationService.kt` 수정:
+  `heymoa-server/src/main/kotlin/com/heymoa/organization/application/OrganizationService.kt` 수정:
   - `OrganizationDao` 주입 추가.
   - `getMyOrganizations` 및 `getOrganizationMembers` 메서드를 `OrganizationDao` 호출로 전면 단순화.
   - `updateOrganizationName` 메서드에서 검증 부분을 `organization.rename(name)` 호출로 단순화.
@@ -443,20 +443,20 @@
 
   상세 변경 코드블록:
   ```kotlin
-  package com.realillust.organization.application
+  package com.heymoa.organization.application
 
-  import com.realillust.organization.application.dto.OrganizationDetailResult
-  import com.realillust.organization.application.dto.OrganizationMemberResult
-  import com.realillust.organization.application.dto.OrganizationSummaryResult
-  import com.realillust.organization.application.exception.OrganizationForbiddenException
-  import com.realillust.organization.application.exception.OrganizationNotFoundException
-  import com.realillust.organization.domain.Organization
-  import com.realillust.organization.domain.OrganizationEntitlement
-  import com.realillust.organization.domain.OrganizationMember
-  import com.realillust.organization.domain.OrganizationPublicIdGenerator
-  import com.realillust.organization.domain.OrganizationRole
-  import com.realillust.organization.domain.PlanCode
-  import com.realillust.user.application.UserRepository
+  import com.heymoa.organization.application.dto.OrganizationDetailResult
+  import com.heymoa.organization.application.dto.OrganizationMemberResult
+  import com.heymoa.organization.application.dto.OrganizationSummaryResult
+  import com.heymoa.organization.application.exception.OrganizationForbiddenException
+  import com.heymoa.organization.application.exception.OrganizationNotFoundException
+  import com.heymoa.organization.domain.Organization
+  import com.heymoa.organization.domain.OrganizationEntitlement
+  import com.heymoa.organization.domain.OrganizationMember
+  import com.heymoa.organization.domain.OrganizationPublicIdGenerator
+  import com.heymoa.organization.domain.OrganizationRole
+  import com.heymoa.organization.domain.PlanCode
+  import com.heymoa.user.application.UserRepository
   import org.springframework.stereotype.Service
   import org.springframework.transaction.annotation.Transactional
 
@@ -564,17 +564,17 @@
 
 - [ ] **Step 2: OrganizationServiceTest.kt 수정 및 검증**
 
-  `realillust-server/src/test/kotlin/com/realillust/organization/application/OrganizationServiceTest.kt`에서 컴파일 에러를 수정하고(Mockk 주입이나 Mock 설정 등 확인), 정상 작동 여부를 확인합니다.
+  `heymoa-server/src/test/kotlin/com/heymoa/organization/application/OrganizationServiceTest.kt`에서 컴파일 에러를 수정하고(Mockk 주입이나 Mock 설정 등 확인), 정상 작동 여부를 확인합니다.
 
 - [ ] **Step 3: 테스트 실행**
 
-  Run: `./gradlew test --tests "com.realillust.organization.application.OrganizationServiceTest"`
+  Run: `./gradlew test --tests "com.heymoa.organization.application.OrganizationServiceTest"`
   Expected: PASS
 
 - [ ] **Step 4: Commit**
 
   ```bash
-  git add src/main/kotlin/com/realillust/organization/application/OrganizationService.kt src/test/kotlin/com/realillust/organization/application/OrganizationServiceTest.kt
+  git add src/main/kotlin/com/heymoa/organization/application/OrganizationService.kt src/test/kotlin/com/heymoa/organization/application/OrganizationServiceTest.kt
   git commit -m "refactor: integrate OrganizationDao into OrganizationService and adapt tests"
   ```
 
@@ -583,8 +583,8 @@
 ### Task 6: ApiKeyService 리팩토링 및 관련 테스트 수정
 
 **Files:**
-- Modify: `realillust-server/src/main/kotlin/com/realillust/apikey/application/ApiKeyService.kt`
-- Modify: `realillust-server/src/test/kotlin/com/realillust/apikey/application/ApiKeyServiceTest.kt`
+- Modify: `heymoa-server/src/main/kotlin/com/heymoa/apikey/application/ApiKeyService.kt`
+- Modify: `heymoa-server/src/test/kotlin/com/heymoa/apikey/application/ApiKeyServiceTest.kt`
 
 **Interfaces:**
 - Consumes:
@@ -596,24 +596,24 @@
 
 - [ ] **Step 1: ApiKeyService 리팩토링**
 
-  `realillust-server/src/main/kotlin/com/realillust/apikey/application/ApiKeyService.kt` 수정:
+  `heymoa-server/src/main/kotlin/com/heymoa/apikey/application/ApiKeyService.kt` 수정:
   - `create` 호출 시 `ApiKey.create(...)` 빌더 메서드를 사용하도록 변경.
   - `updateName` 호출 시 `apiKey.rename(name)` 메서드를 사용하여 이름 정규화 및 검증 위임.
   - 서비스 계층의 중복 private 확장 속성 `ApiKey.maskedKey()` 및 `ApiKey.status()` 삭제.
 
 - [ ] **Step 2: ApiKeyServiceTest.kt 수정 및 검증**
 
-  `realillust-server/src/test/kotlin/com/realillust/apikey/application/ApiKeyServiceTest.kt`에서 변경점에 맞추어 컴파일 및 테스트 정상화를 처리합니다.
+  `heymoa-server/src/test/kotlin/com/heymoa/apikey/application/ApiKeyServiceTest.kt`에서 변경점에 맞추어 컴파일 및 테스트 정상화를 처리합니다.
 
 - [ ] **Step 3: 테스트 실행**
 
-  Run: `./gradlew test --tests "com.realillust.apikey.application.ApiKeyServiceTest"`
+  Run: `./gradlew test --tests "com.heymoa.apikey.application.ApiKeyServiceTest"`
   Expected: PASS
 
 - [ ] **Step 4: Commit**
 
   ```bash
-  git add src/main/kotlin/com/realillust/apikey/application/ApiKeyService.kt src/test/kotlin/com/realillust/apikey/application/ApiKeyServiceTest.kt
+  git add src/main/kotlin/com/heymoa/apikey/application/ApiKeyService.kt src/test/kotlin/com/heymoa/apikey/application/ApiKeyServiceTest.kt
   git commit -m "refactor: clean up ApiKeyService using ApiKey's rich domain methods"
   ```
 
@@ -622,10 +622,10 @@
 ### Task 7: WebhookDeliveryDao 구현 및 WebhookDeliveryService 최적화
 
 **Files:**
-- Create: `realillust-server/src/main/kotlin/com/realillust/webhook/application/WebhookDeliveryDao.kt`
-- Create: `realillust-server/src/main/kotlin/com/realillust/webhook/infra/persistence/WebhookDeliveryDaoImpl.kt`
-- Modify: `realillust-server/src/main/kotlin/com/realillust/webhook/application/WebhookDeliveryService.kt`
-- Modify: `realillust-server/src/test/kotlin/com/realillust/webhook/application/WebhookDeliveryServiceTest.kt`
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/webhook/application/WebhookDeliveryDao.kt`
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/webhook/infra/persistence/WebhookDeliveryDaoImpl.kt`
+- Modify: `heymoa-server/src/main/kotlin/com/heymoa/webhook/application/WebhookDeliveryService.kt`
+- Modify: `heymoa-server/src/test/kotlin/com/heymoa/webhook/application/WebhookDeliveryServiceTest.kt`
 
 **Interfaces:**
 - Consumes: None
@@ -634,11 +634,11 @@
 
 - [ ] **Step 1: WebhookDeliveryDao 인터페이스 정의**
 
-  `realillust-server/src/main/kotlin/com/realillust/webhook/application/WebhookDeliveryDao.kt` 작성:
+  `heymoa-server/src/main/kotlin/com/heymoa/webhook/application/WebhookDeliveryDao.kt` 작성:
   ```kotlin
-  package com.realillust.webhook.application
+  package com.heymoa.webhook.application
 
-  import com.realillust.webhook.domain.WebhookDelivery
+  import com.heymoa.webhook.domain.WebhookDelivery
   import java.time.Instant
 
   interface WebhookDeliveryDao {
@@ -648,15 +648,15 @@
 
 - [ ] **Step 2: WebhookDeliveryDaoImpl 구현체 작성**
 
-  `realillust-server/src/main/kotlin/com/realillust/webhook/infra/persistence/WebhookDeliveryDaoImpl.kt` 작성:
+  `heymoa-server/src/main/kotlin/com/heymoa/webhook/infra/persistence/WebhookDeliveryDaoImpl.kt` 작성:
   ```kotlin
-  package com.realillust.webhook.infra.persistence
+  package com.heymoa.webhook.infra.persistence
 
   import com.querydsl.jpa.impl.JPAQueryFactory
-  import com.realillust.webhook.application.WebhookDeliveryDao
-  import com.realillust.webhook.domain.QWebhookDelivery.Companion.webhookDelivery
-  import com.realillust.webhook.domain.WebhookDelivery
-  import com.realillust.webhook.domain.WebhookDeliveryStatus
+  import com.heymoa.webhook.application.WebhookDeliveryDao
+  import com.heymoa.webhook.domain.QWebhookDelivery.Companion.webhookDelivery
+  import com.heymoa.webhook.domain.WebhookDelivery
+  import com.heymoa.webhook.domain.WebhookDeliveryStatus
   import org.springframework.stereotype.Repository
   import java.time.Instant
 
@@ -678,23 +678,23 @@
 
 - [ ] **Step 3: WebhookDeliveryService에 WebhookDeliveryDao 연결**
 
-  `realillust-server/src/main/kotlin/com/realillust/webhook/application/WebhookDeliveryService.kt` 수정:
+  `heymoa-server/src/main/kotlin/com/heymoa/webhook/application/WebhookDeliveryService.kt` 수정:
   - `WebhookDeliveryDao` 주입 추가.
   - `deliverDue` 호출 시 `deliveryRepository.findDue(limit, now)` 대신 `webhookDeliveryDao.findDue(limit, now)`를 호출하도록 변경.
 
 - [ ] **Step 4: WebhookDeliveryServiceTest.kt 수정 및 검증**
 
-  `realillust-server/src/test/kotlin/com/realillust/webhook/application/WebhookDeliveryServiceTest.kt`에서 `WebhookDeliveryDao`를 mockk하여 테스트 검증이 가능하도록 주입 설정을 조정합니다.
+  `heymoa-server/src/test/kotlin/com/heymoa/webhook/application/WebhookDeliveryServiceTest.kt`에서 `WebhookDeliveryDao`를 mockk하여 테스트 검증이 가능하도록 주입 설정을 조정합니다.
 
 - [ ] **Step 5: 테스트 실행**
 
-  Run: `./gradlew test --tests "com.realillust.webhook.application.WebhookDeliveryServiceTest"`
+  Run: `./gradlew test --tests "com.heymoa.webhook.application.WebhookDeliveryServiceTest"`
   Expected: PASS
 
 - [ ] **Step 6: Commit**
 
   ```bash
-  git add src/main/kotlin/com/realillust/webhook/application/WebhookDeliveryDao.kt src/main/kotlin/com/realillust/webhook/infra/persistence/WebhookDeliveryDaoImpl.kt src/main/kotlin/com/realillust/webhook/application/WebhookDeliveryService.kt src/test/kotlin/com/realillust/webhook/application/WebhookDeliveryServiceTest.kt
+  git add src/main/kotlin/com/heymoa/webhook/application/WebhookDeliveryDao.kt src/main/kotlin/com/heymoa/webhook/infra/persistence/WebhookDeliveryDaoImpl.kt src/main/kotlin/com/heymoa/webhook/application/WebhookDeliveryService.kt src/test/kotlin/com/heymoa/webhook/application/WebhookDeliveryServiceTest.kt
   git commit -m "refactor: migrate webhook due lookups to WebhookDeliveryDao with limit"
   ```
 

@@ -4,7 +4,7 @@
 
 **Goal:** Build the first organization-aware `/dashboard` experience by exposing organization lookup/update APIs and connecting the web dashboard pages to generated organization data.
 
-**Architecture:** Continue from the existing `default-organization-signup` server worktree branch because it already contains the organization foundation. Add `organizations.public_id`, application-level membership/owner authorization, and `/v1/organizations` APIs on the server. In `realillust-web`, add a separate dashboard route group that uses server-side cookie-forwarding fetch helpers for reads and client mutation helpers for organization name updates.
+**Architecture:** Continue from the existing `default-organization-signup` server worktree branch because it already contains the organization foundation. Add `organizations.public_id`, application-level membership/owner authorization, and `/v1/organizations` APIs on the server. In `heymoa-web`, add a separate dashboard route group that uses server-side cookie-forwarding fetch helpers for reads and client mutation helpers for organization name updates.
 
 **Tech Stack:** Kotlin Spring Boot, Spring Security principal injection, JPA repositories, Flyway SQL migration, PostgreSQL/Testcontainers, Next.js App Router, React Server Components, TanStack Query provider, shadcn/ui, TypeScript.
 
@@ -12,29 +12,29 @@
 
 ## File Structure
 
-Server work should happen in `/Users/kms/Desktop/realillust/realillust-server/.worktrees/default-organization-signup` unless the branch has already been merged into `main`.
+Server work should happen in `/Users/kms/Desktop/heymoa/heymoa-server/.worktrees/default-organization-signup` unless the branch has already been merged into `main`.
 
 Server files:
 
 - Modify `src/main/resources/db/migration/V3__create_organizations.sql`: add `public_id varchar(32) not null unique` to `organizations`.
-- Modify `src/main/kotlin/com/realillust/organization/domain/Organization.kt`: add `publicId`.
-- Create `src/main/kotlin/com/realillust/organization/domain/OrganizationPublicIdGenerator.kt`: generate `org_` public ids.
-- Modify `src/main/kotlin/com/realillust/organization/application/OrganizationRepository.kt`: add lookup/list/update contract methods.
-- Modify `src/main/kotlin/com/realillust/organization/application/OrganizationMemberRepository.kt`: add member lookup and count contract methods.
-- Modify `src/main/kotlin/com/realillust/organization/application/OrganizationEntitlementRepository.kt`: add entitlement lookup contract method.
-- Create `src/main/kotlin/com/realillust/organization/application/dto/OrganizationSummaryResult.kt`.
-- Create `src/main/kotlin/com/realillust/organization/application/dto/OrganizationDetailResult.kt`.
-- Create `src/main/kotlin/com/realillust/organization/application/dto/OrganizationMemberResult.kt`.
-- Create `src/main/kotlin/com/realillust/organization/application/exception/OrganizationNotFoundException.kt`.
-- Create `src/main/kotlin/com/realillust/organization/application/exception/OrganizationForbiddenException.kt`.
-- Modify `src/main/kotlin/com/realillust/organization/application/OrganizationService.kt`: add list/detail/members/update methods and authorization checks.
-- Modify persistence adapter files under `src/main/kotlin/com/realillust/organization/infra/persistence/`: implement new repository methods.
-- Modify `src/main/kotlin/com/realillust/common/presentation/GlobalExceptionHandler.kt`: map organization exceptions.
-- Create `src/main/kotlin/com/realillust/organization/presentation/OrganizationV1Controller.kt`.
-- Create presentation DTO files under `src/main/kotlin/com/realillust/organization/presentation/dto/`.
+- Modify `src/main/kotlin/com/heymoa/organization/domain/Organization.kt`: add `publicId`.
+- Create `src/main/kotlin/com/heymoa/organization/domain/OrganizationPublicIdGenerator.kt`: generate `org_` public ids.
+- Modify `src/main/kotlin/com/heymoa/organization/application/OrganizationRepository.kt`: add lookup/list/update contract methods.
+- Modify `src/main/kotlin/com/heymoa/organization/application/OrganizationMemberRepository.kt`: add member lookup and count contract methods.
+- Modify `src/main/kotlin/com/heymoa/organization/application/OrganizationEntitlementRepository.kt`: add entitlement lookup contract method.
+- Create `src/main/kotlin/com/heymoa/organization/application/dto/OrganizationSummaryResult.kt`.
+- Create `src/main/kotlin/com/heymoa/organization/application/dto/OrganizationDetailResult.kt`.
+- Create `src/main/kotlin/com/heymoa/organization/application/dto/OrganizationMemberResult.kt`.
+- Create `src/main/kotlin/com/heymoa/organization/application/exception/OrganizationNotFoundException.kt`.
+- Create `src/main/kotlin/com/heymoa/organization/application/exception/OrganizationForbiddenException.kt`.
+- Modify `src/main/kotlin/com/heymoa/organization/application/OrganizationService.kt`: add list/detail/members/update methods and authorization checks.
+- Modify persistence adapter files under `src/main/kotlin/com/heymoa/organization/infra/persistence/`: implement new repository methods.
+- Modify `src/main/kotlin/com/heymoa/common/presentation/GlobalExceptionHandler.kt`: map organization exceptions.
+- Create `src/main/kotlin/com/heymoa/organization/presentation/OrganizationV1Controller.kt`.
+- Create presentation DTO files under `src/main/kotlin/com/heymoa/organization/presentation/dto/`.
 - Modify existing organization/auth tests and add controller/application tests with Korean test names.
 
-Web work should happen in `/Users/kms/Desktop/realillust/realillust-web`.
+Web work should happen in `/Users/kms/Desktop/heymoa/heymoa-web`.
 
 Web files:
 
@@ -55,12 +55,12 @@ Web files:
 ## Task 1: Server Public ID Foundation
 
 **Files:**
-- Modify: `/Users/kms/Desktop/realillust/realillust-server/.worktrees/default-organization-signup/src/main/resources/db/migration/V3__create_organizations.sql`
-- Modify: `/Users/kms/Desktop/realillust/realillust-server/.worktrees/default-organization-signup/src/main/kotlin/com/realillust/organization/domain/Organization.kt`
-- Create: `/Users/kms/Desktop/realillust/realillust-server/.worktrees/default-organization-signup/src/main/kotlin/com/realillust/organization/domain/OrganizationPublicIdGenerator.kt`
-- Modify: `/Users/kms/Desktop/realillust/realillust-server/.worktrees/default-organization-signup/src/main/kotlin/com/realillust/organization/application/OrganizationService.kt`
-- Test: `/Users/kms/Desktop/realillust/realillust-server/.worktrees/default-organization-signup/src/test/kotlin/com/realillust/organization/application/OrganizationServiceTest.kt`
-- Test: `/Users/kms/Desktop/realillust/realillust-server/.worktrees/default-organization-signup/src/test/kotlin/com/realillust/organization/infra/persistence/OrganizationRepositoryTest.kt`
+- Modify: `/Users/kms/Desktop/heymoa/heymoa-server/.worktrees/default-organization-signup/src/main/resources/db/migration/V3__create_organizations.sql`
+- Modify: `/Users/kms/Desktop/heymoa/heymoa-server/.worktrees/default-organization-signup/src/main/kotlin/com/heymoa/organization/domain/Organization.kt`
+- Create: `/Users/kms/Desktop/heymoa/heymoa-server/.worktrees/default-organization-signup/src/main/kotlin/com/heymoa/organization/domain/OrganizationPublicIdGenerator.kt`
+- Modify: `/Users/kms/Desktop/heymoa/heymoa-server/.worktrees/default-organization-signup/src/main/kotlin/com/heymoa/organization/application/OrganizationService.kt`
+- Test: `/Users/kms/Desktop/heymoa/heymoa-server/.worktrees/default-organization-signup/src/test/kotlin/com/heymoa/organization/application/OrganizationServiceTest.kt`
+- Test: `/Users/kms/Desktop/heymoa/heymoa-server/.worktrees/default-organization-signup/src/test/kotlin/com/heymoa/organization/infra/persistence/OrganizationRepositoryTest.kt`
 
 - [ ] **Step 1: Write failing tests for public id generation and persistence**
 
@@ -130,7 +130,7 @@ fun `조직 멤버와 entitlement를 저장하고 조회한다`() {
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.organization.application.OrganizationServiceTest --tests com.realillust.organization.infra.persistence.OrganizationRepositoryTest
+rtk ./gradlew test --tests com.heymoa.organization.application.OrganizationServiceTest --tests com.heymoa.organization.infra.persistence.OrganizationRepositoryTest
 ```
 
 Expected: FAIL because `Organization.publicId`, repository persistence, or generator does not exist yet.
@@ -166,7 +166,7 @@ data class Organization(
 Create `OrganizationPublicIdGenerator.kt`:
 
 ```kotlin
-package com.realillust.organization.domain
+package com.heymoa.organization.domain
 
 import java.security.SecureRandom
 import org.springframework.stereotype.Component
@@ -226,7 +226,7 @@ Ensure `toDomain()` returns `Organization(publicId = publicId, ...)` and `fromDo
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.organization.application.OrganizationServiceTest --tests com.realillust.organization.infra.persistence.OrganizationRepositoryTest
+rtk ./gradlew test --tests com.heymoa.organization.application.OrganizationServiceTest --tests com.heymoa.organization.infra.persistence.OrganizationRepositoryTest
 ```
 
 Expected: PASS.
@@ -234,20 +234,20 @@ Expected: PASS.
 - [ ] **Step 8: Commit**
 
 ```bash
-rtk git add src/main/resources/db/migration/V3__create_organizations.sql src/main/kotlin/com/realillust/organization src/test/kotlin/com/realillust/organization
+rtk git add src/main/resources/db/migration/V3__create_organizations.sql src/main/kotlin/com/heymoa/organization src/test/kotlin/com/heymoa/organization
 rtk git commit -m "feat: add organization public ids"
 ```
 
 ## Task 2: Server Organization Query and Authorization Service
 
 **Files:**
-- Modify: `/Users/kms/Desktop/realillust/realillust-server/.worktrees/default-organization-signup/src/main/kotlin/com/realillust/organization/application/OrganizationService.kt`
-- Modify: `/Users/kms/Desktop/realillust/realillust-server/.worktrees/default-organization-signup/src/main/kotlin/com/realillust/organization/application/OrganizationRepository.kt`
-- Modify: `/Users/kms/Desktop/realillust/realillust-server/.worktrees/default-organization-signup/src/main/kotlin/com/realillust/organization/application/OrganizationMemberRepository.kt`
-- Modify: `/Users/kms/Desktop/realillust/realillust-server/.worktrees/default-organization-signup/src/main/kotlin/com/realillust/organization/application/OrganizationEntitlementRepository.kt`
+- Modify: `/Users/kms/Desktop/heymoa/heymoa-server/.worktrees/default-organization-signup/src/main/kotlin/com/heymoa/organization/application/OrganizationService.kt`
+- Modify: `/Users/kms/Desktop/heymoa/heymoa-server/.worktrees/default-organization-signup/src/main/kotlin/com/heymoa/organization/application/OrganizationRepository.kt`
+- Modify: `/Users/kms/Desktop/heymoa/heymoa-server/.worktrees/default-organization-signup/src/main/kotlin/com/heymoa/organization/application/OrganizationMemberRepository.kt`
+- Modify: `/Users/kms/Desktop/heymoa/heymoa-server/.worktrees/default-organization-signup/src/main/kotlin/com/heymoa/organization/application/OrganizationEntitlementRepository.kt`
 - Create: application DTO and exception files listed in File Structure
 - Modify: persistence implementations
-- Test: `/Users/kms/Desktop/realillust/realillust-server/.worktrees/default-organization-signup/src/test/kotlin/com/realillust/organization/application/OrganizationServiceDashboardTest.kt`
+- Test: `/Users/kms/Desktop/heymoa/heymoa-server/.worktrees/default-organization-signup/src/test/kotlin/com/heymoa/organization/application/OrganizationServiceDashboardTest.kt`
 
 - [ ] **Step 1: Write failing service tests with Korean names**
 
@@ -299,7 +299,7 @@ Write these test methods:
 - `멤버는 조직 상세를 조회한다`: create one user and one organization; call `getOrganizationDetail(user.id, "org_detail11")`; assert `publicId`, `name`, `role`, `planCode`, and `memberCount == 1L`.
 - `멤버가 아니면 조직 상세 조회에서 찾을 수 없음으로 처리한다`: create owner and another user; call `getOrganizationDetail(otherUser.id, publicId)`; assert `OrganizationNotFoundException`.
 - `조직 멤버 목록을 조회한다`: create owner and organization; call `getOrganizationMembers(owner.id, publicId)`; assert one member with owner `userId`, `name`, `email`, `image`, `role`, and non-null `joinedAt`.
-- `owner는 조직 이름을 수정한다`: call `updateOrganizationName(owner.id, publicId, "Realillust API Lab")`; assert returned name changed and returned `publicId` unchanged.
+- `owner는 조직 이름을 수정한다`: call `updateOrganizationName(owner.id, publicId, "Heymoa API Lab")`; assert returned name changed and returned `publicId` unchanged.
 - `owner가 아니면 조직 이름 수정이 거부된다`: if `OrganizationRole` only has `OWNER`, add `MEMBER` to the enum for authorization fixture support; create fixture with role `MEMBER`; call `updateOrganizationName(memberUser.id, publicId, "Nope")`; assert `OrganizationForbiddenException`.
 
 - [ ] **Step 2: Run tests to verify they fail**
@@ -307,7 +307,7 @@ Write these test methods:
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.organization.application.OrganizationServiceDashboardTest
+rtk ./gradlew test --tests com.heymoa.organization.application.OrganizationServiceDashboardTest
 ```
 
 Expected: FAIL because DTOs, exceptions, repository methods, and service methods do not exist.
@@ -426,7 +426,7 @@ Implementation rules:
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.organization.application.OrganizationServiceDashboardTest
+rtk ./gradlew test --tests com.heymoa.organization.application.OrganizationServiceDashboardTest
 ```
 
 Expected: PASS.
@@ -434,17 +434,17 @@ Expected: PASS.
 - [ ] **Step 8: Commit**
 
 ```bash
-rtk git add src/main/kotlin/com/realillust/organization src/test/kotlin/com/realillust/organization
+rtk git add src/main/kotlin/com/heymoa/organization src/test/kotlin/com/heymoa/organization
 rtk git commit -m "feat: add organization dashboard service"
 ```
 
 ## Task 3: Server Organization REST API
 
 **Files:**
-- Create: `/Users/kms/Desktop/realillust/realillust-server/.worktrees/default-organization-signup/src/main/kotlin/com/realillust/organization/presentation/OrganizationV1Controller.kt`
-- Create: presentation DTO files under `/Users/kms/Desktop/realillust/realillust-server/.worktrees/default-organization-signup/src/main/kotlin/com/realillust/organization/presentation/dto/`
-- Modify: `/Users/kms/Desktop/realillust/realillust-server/.worktrees/default-organization-signup/src/main/kotlin/com/realillust/common/presentation/GlobalExceptionHandler.kt`
-- Test: `/Users/kms/Desktop/realillust/realillust-server/.worktrees/default-organization-signup/src/test/kotlin/com/realillust/organization/presentation/OrganizationE2eTest.kt`
+- Create: `/Users/kms/Desktop/heymoa/heymoa-server/.worktrees/default-organization-signup/src/main/kotlin/com/heymoa/organization/presentation/OrganizationV1Controller.kt`
+- Create: presentation DTO files under `/Users/kms/Desktop/heymoa/heymoa-server/.worktrees/default-organization-signup/src/main/kotlin/com/heymoa/organization/presentation/dto/`
+- Modify: `/Users/kms/Desktop/heymoa/heymoa-server/.worktrees/default-organization-signup/src/main/kotlin/com/heymoa/common/presentation/GlobalExceptionHandler.kt`
+- Test: `/Users/kms/Desktop/heymoa/heymoa-server/.worktrees/default-organization-signup/src/test/kotlin/com/heymoa/organization/presentation/OrganizationE2eTest.kt`
 
 - [ ] **Step 1: Write failing E2E tests with Korean names**
 
@@ -460,7 +460,7 @@ Use local fixture helpers equivalent to the service test helpers. Write these E2
 - `조직 상세를 조회한다`: authenticated owner calls `GET /v1/organizations/org_e2edetail`; expect HTTP 200 and `data.memberCount == 1`.
 - `권한 없는 조직 상세 조회는 찾을 수 없음으로 응답한다`: another authenticated user calls owner organization detail; expect HTTP 404 and `success == false`.
 - `조직 멤버 목록을 조회한다`: authenticated owner calls `GET /v1/organizations/{publicId}/members`; expect HTTP 200 and first member email equals seeded email.
-- `owner는 조직 이름을 수정한다`: authenticated owner sends `PATCH /v1/organizations/{publicId}` with JSON `{ "name": "Realillust API Lab" }`; expect HTTP 200 and response data name changed.
+- `owner는 조직 이름을 수정한다`: authenticated owner sends `PATCH /v1/organizations/{publicId}` with JSON `{ "name": "Heymoa API Lab" }`; expect HTTP 200 and response data name changed.
 - `owner가 아닌 사용자의 조직 이름 수정은 거부된다`: authenticated user with `OrganizationRole.MEMBER` sends patch; expect HTTP 403.
 
 - [ ] **Step 2: Run E2E tests to verify they fail**
@@ -468,7 +468,7 @@ Use local fixture helpers equivalent to the service test helpers. Write these E2
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.organization.presentation.OrganizationE2eTest
+rtk ./gradlew test --tests com.heymoa.organization.presentation.OrganizationE2eTest
 ```
 
 Expected: FAIL because controller and exception mapping do not exist.
@@ -579,7 +579,7 @@ is OrganizationForbiddenException -> AppErrorType.FORBIDDEN
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.organization.presentation.OrganizationE2eTest
+rtk ./gradlew test --tests com.heymoa.organization.presentation.OrganizationE2eTest
 ```
 
 Expected: PASS.
@@ -587,16 +587,16 @@ Expected: PASS.
 - [ ] **Step 7: Commit**
 
 ```bash
-rtk git add src/main/kotlin/com/realillust/organization src/main/kotlin/com/realillust/common/presentation/GlobalExceptionHandler.kt src/test/kotlin/com/realillust/organization
+rtk git add src/main/kotlin/com/heymoa/organization src/main/kotlin/com/heymoa/common/presentation/GlobalExceptionHandler.kt src/test/kotlin/com/heymoa/organization
 rtk git commit -m "feat: expose organization dashboard api"
 ```
 
 ## Task 4: Web Organization API Helpers
 
 **Files:**
-- Create: `/Users/kms/Desktop/realillust/realillust-web/lib/organization/types.ts`
-- Create: `/Users/kms/Desktop/realillust/realillust-web/lib/organization/server.ts`
-- Create: `/Users/kms/Desktop/realillust/realillust-web/lib/organization/api.ts`
+- Create: `/Users/kms/Desktop/heymoa/heymoa-web/lib/organization/types.ts`
+- Create: `/Users/kms/Desktop/heymoa/heymoa-web/lib/organization/server.ts`
+- Create: `/Users/kms/Desktop/heymoa/heymoa-web/lib/organization/api.ts`
 
 - [ ] **Step 1: Add organization types**
 
@@ -761,11 +761,11 @@ rtk git commit -m "feat: add organization api helpers"
 ## Task 5: Web Dashboard Layout and Routing
 
 **Files:**
-- Create: `/Users/kms/Desktop/realillust/realillust-web/app/dashboard/page.tsx`
-- Create: `/Users/kms/Desktop/realillust/realillust-web/app/dashboard/[organizationPublicId]/layout.tsx`
-- Create: `/Users/kms/Desktop/realillust/realillust-web/components/dashboard/dashboard-shell.tsx`
-- Create: `/Users/kms/Desktop/realillust/realillust-web/components/dashboard/dashboard-sidebar.tsx`
-- Create: `/Users/kms/Desktop/realillust/realillust-web/components/dashboard/dashboard-auth-required.tsx`
+- Create: `/Users/kms/Desktop/heymoa/heymoa-web/app/dashboard/page.tsx`
+- Create: `/Users/kms/Desktop/heymoa/heymoa-web/app/dashboard/[organizationPublicId]/layout.tsx`
+- Create: `/Users/kms/Desktop/heymoa/heymoa-web/components/dashboard/dashboard-shell.tsx`
+- Create: `/Users/kms/Desktop/heymoa/heymoa-web/components/dashboard/dashboard-sidebar.tsx`
+- Create: `/Users/kms/Desktop/heymoa/heymoa-web/components/dashboard/dashboard-auth-required.tsx`
 
 - [ ] **Step 1: Create `/dashboard` redirect page**
 
@@ -884,7 +884,7 @@ export function DashboardShell({
       <header className="sticky top-0 z-30 border-b border-[var(--clay-hairline)] bg-[var(--clay-canvas)]/90 backdrop-blur">
         <div className="flex h-16 items-center justify-between px-4 md:px-6">
           <Link href={`/dashboard/${organization.publicId}`} className="text-sm font-semibold">
-            Realillust Dashboard
+            Heymoa Dashboard
           </Link>
           <div className="max-w-[52vw] truncate rounded-full border border-[var(--clay-hairline)] bg-[var(--clay-surface-card)] px-3 py-1.5 text-xs font-semibold">
             {organization.name}
@@ -976,15 +976,15 @@ rtk git commit -m "feat: add dashboard shell"
 ## Task 6: Web Dashboard Pages
 
 **Files:**
-- Create: `/Users/kms/Desktop/realillust/realillust-web/app/dashboard/[organizationPublicId]/page.tsx`
-- Create: `/Users/kms/Desktop/realillust/realillust-web/app/dashboard/[organizationPublicId]/api-keys/page.tsx`
-- Create: `/Users/kms/Desktop/realillust/realillust-web/app/dashboard/[organizationPublicId]/webhooks/page.tsx`
-- Create: `/Users/kms/Desktop/realillust/realillust-web/app/dashboard/[organizationPublicId]/usage/page.tsx`
-- Create: `/Users/kms/Desktop/realillust/realillust-web/app/dashboard/[organizationPublicId]/members/page.tsx`
-- Create: `/Users/kms/Desktop/realillust/realillust-web/app/dashboard/[organizationPublicId]/settings/page.tsx`
-- Create: `/Users/kms/Desktop/realillust/realillust-web/app/dashboard/[organizationPublicId]/settings/organization-settings-form.tsx`
-- Create: `/Users/kms/Desktop/realillust/realillust-web/components/dashboard/status-card.tsx`
-- Create: `/Users/kms/Desktop/realillust/realillust-web/components/dashboard/coming-soon-panel.tsx`
+- Create: `/Users/kms/Desktop/heymoa/heymoa-web/app/dashboard/[organizationPublicId]/page.tsx`
+- Create: `/Users/kms/Desktop/heymoa/heymoa-web/app/dashboard/[organizationPublicId]/api-keys/page.tsx`
+- Create: `/Users/kms/Desktop/heymoa/heymoa-web/app/dashboard/[organizationPublicId]/webhooks/page.tsx`
+- Create: `/Users/kms/Desktop/heymoa/heymoa-web/app/dashboard/[organizationPublicId]/usage/page.tsx`
+- Create: `/Users/kms/Desktop/heymoa/heymoa-web/app/dashboard/[organizationPublicId]/members/page.tsx`
+- Create: `/Users/kms/Desktop/heymoa/heymoa-web/app/dashboard/[organizationPublicId]/settings/page.tsx`
+- Create: `/Users/kms/Desktop/heymoa/heymoa-web/app/dashboard/[organizationPublicId]/settings/organization-settings-form.tsx`
+- Create: `/Users/kms/Desktop/heymoa/heymoa-web/components/dashboard/status-card.tsx`
+- Create: `/Users/kms/Desktop/heymoa/heymoa-web/components/dashboard/coming-soon-panel.tsx`
 
 - [ ] **Step 1: Add shared UI components**
 
@@ -1234,7 +1234,7 @@ rtk git commit -m "feat: add organization dashboard pages"
 
 - [ ] **Step 1: Run full server tests**
 
-From `/Users/kms/Desktop/realillust/realillust-server/.worktrees/default-organization-signup`:
+From `/Users/kms/Desktop/heymoa/heymoa-server/.worktrees/default-organization-signup`:
 
 ```bash
 rtk ./gradlew test
@@ -1252,7 +1252,7 @@ Expected: Existing unrelated common/onboarding formatting failures may still app
 
 - [ ] **Step 3: Run web checks**
 
-From `/Users/kms/Desktop/realillust/realillust-web`:
+From `/Users/kms/Desktop/heymoa/heymoa-web`:
 
 ```bash
 rtk pnpm exec tsc --noEmit

@@ -12,7 +12,7 @@
 
 ## 패키지와 이름
 
-Acceptance test는 `src/test/kotlin/com/realillust/acceptance`에 둔다.
+Acceptance test는 `src/test/kotlin/com/heymoa/acceptance`에 둔다.
 
 - `UserDashboardAcceptanceTest`
 - `DeveloperApiAnalysisAcceptanceTest`

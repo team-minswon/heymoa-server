@@ -4,7 +4,7 @@
 
 ## 목적
 
-Realillust API 서비스 MVP에서 organization 단위 API key 생성, 조회, 수정, 폐기, public API 인증의 기준을 정한다.
+Heymoa API 서비스 MVP에서 organization 단위 API key 생성, 조회, 수정, 폐기, public API 인증의 기준을 정한다.
 
 기존 API 서비스 MVP 설계는 API key가 `organization_id`에 귀속되고 `Authorization: Bearer ...` 직접 인증을 사용한다고 정했다. 이번 설계는 그 방향을 유지하면서 key 식별자, secret 저장 방식, 콘솔 API, 조회 DAO, JPA 연관관계 사용 원칙을 구체화한다.
 
@@ -18,7 +18,7 @@ Realillust API 서비스 MVP에서 organization 단위 API key 생성, 조회, �
   - user-owned key와 service account key 구분
   - All, Restricted, Read Only 권한
 
-Realillust MVP는 OpenAI의 추적성과 masked key UX는 참고하되, project, service account, key permission matrix는 구현하지 않는다.
+Heymoa MVP는 OpenAI의 추적성과 masked key UX는 참고하되, project, service account, key permission matrix는 구현하지 않는다.
 
 ## 결정 사항
 
@@ -462,7 +462,7 @@ keyId
 ## 패키지 구조
 
 ```text
-com.realillust.apikey
+com.heymoa.apikey
   domain
     ApiKey.kt
     ApiKeyIdGenerator.kt
@@ -559,6 +559,6 @@ public API error format은 API 서비스 MVP 문서의 구조를 따른다.
 제외 이유:
 
 - OpenAI식 API key UX에서도 개수 제한은 핵심 메시지가 아니다.
-- Realillust의 남용 방어는 key 개수 제한보다 organization quota와 rate limit이 맡는 편이 낫다.
+- Heymoa의 남용 방어는 key 개수 제한보다 organization quota와 rate limit이 맡는 편이 낫다.
 - key가 많아져도 `key_id`, `created_by_user_id`, `last_used_at`, usage/log 연결로 추적 가능하다.
 - 제한 정책이 필요해지면 나중에 plan policy 또는 organization entitlement 확장으로 추가할 수 있다.

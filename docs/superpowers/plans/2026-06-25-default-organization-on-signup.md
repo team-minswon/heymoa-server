@@ -4,7 +4,7 @@
 
 **Goal:** Create a default organization, owner membership, and FREE entitlement for each new Google OAuth signup inside the signup transaction.
 
-**Architecture:** Add a focused `com.realillust.organization` package with JPA entities, repository ports, repository adapters, and an application service. `AuthService` will call `OrganizationService.createDefaultOrganizationForNewUser(...)` only in the new OAuth account branch, keeping the flow explicit and transactional.
+**Architecture:** Add a focused `com.heymoa.organization` package with JPA entities, repository ports, repository adapters, and an application service. `AuthService` will call `OrganizationService.createDefaultOrganizationForNewUser(...)` only in the new OAuth account branch, keeping the flow explicit and transactional.
 
 **Tech Stack:** Kotlin 2.3, Spring Boot 4.1, Spring Data JPA, Flyway, PostgreSQL/Testcontainers, JUnit 5, AssertJ, MockK.
 
@@ -14,83 +14,83 @@
 
 - Create `src/main/resources/db/migration/V3__create_organizations.sql`
   - Defines `organizations`, `organization_members`, and `organization_entitlements`.
-- Create `src/main/kotlin/com/realillust/organization/domain/Organization.kt`
+- Create `src/main/kotlin/com/heymoa/organization/domain/Organization.kt`
   - JPA entity for organization name and audit fields.
-- Create `src/main/kotlin/com/realillust/organization/domain/OrganizationMember.kt`
+- Create `src/main/kotlin/com/heymoa/organization/domain/OrganizationMember.kt`
   - JPA entity linking user and organization with a role.
-- Create `src/main/kotlin/com/realillust/organization/domain/OrganizationRole.kt`
+- Create `src/main/kotlin/com/heymoa/organization/domain/OrganizationRole.kt`
   - Enum with `OWNER`.
-- Create `src/main/kotlin/com/realillust/organization/domain/OrganizationEntitlement.kt`
+- Create `src/main/kotlin/com/heymoa/organization/domain/OrganizationEntitlement.kt`
   - JPA entity linking organization and plan code.
-- Create `src/main/kotlin/com/realillust/organization/domain/PlanCode.kt`
+- Create `src/main/kotlin/com/heymoa/organization/domain/PlanCode.kt`
   - Enum with `FREE`.
-- Create `src/main/kotlin/com/realillust/organization/application/OrganizationRepository.kt`
+- Create `src/main/kotlin/com/heymoa/organization/application/OrganizationRepository.kt`
   - Port for saving and basic counting organizations in tests/service support.
-- Create `src/main/kotlin/com/realillust/organization/application/OrganizationMemberRepository.kt`
+- Create `src/main/kotlin/com/heymoa/organization/application/OrganizationMemberRepository.kt`
   - Port for saving and querying memberships by user.
-- Create `src/main/kotlin/com/realillust/organization/application/OrganizationEntitlementRepository.kt`
+- Create `src/main/kotlin/com/heymoa/organization/application/OrganizationEntitlementRepository.kt`
   - Port for saving and querying entitlement by organization.
-- Create `src/main/kotlin/com/realillust/organization/application/OrganizationService.kt`
+- Create `src/main/kotlin/com/heymoa/organization/application/OrganizationService.kt`
   - Creates the default organization, owner membership, and FREE entitlement.
-- Create `src/main/kotlin/com/realillust/organization/infra/persistence/OrganizationJpaRepository.kt`
+- Create `src/main/kotlin/com/heymoa/organization/infra/persistence/OrganizationJpaRepository.kt`
   - Spring Data repository for `Organization`.
-- Create `src/main/kotlin/com/realillust/organization/infra/persistence/OrganizationMemberJpaRepository.kt`
+- Create `src/main/kotlin/com/heymoa/organization/infra/persistence/OrganizationMemberJpaRepository.kt`
   - Spring Data repository for `OrganizationMember`.
-- Create `src/main/kotlin/com/realillust/organization/infra/persistence/OrganizationEntitlementJpaRepository.kt`
+- Create `src/main/kotlin/com/heymoa/organization/infra/persistence/OrganizationEntitlementJpaRepository.kt`
   - Spring Data repository for `OrganizationEntitlement`.
-- Create `src/main/kotlin/com/realillust/organization/infra/persistence/OrganizationRepositoryImpl.kt`
+- Create `src/main/kotlin/com/heymoa/organization/infra/persistence/OrganizationRepositoryImpl.kt`
   - Adapter for `OrganizationRepository`.
-- Create `src/main/kotlin/com/realillust/organization/infra/persistence/OrganizationMemberRepositoryImpl.kt`
+- Create `src/main/kotlin/com/heymoa/organization/infra/persistence/OrganizationMemberRepositoryImpl.kt`
   - Adapter for `OrganizationMemberRepository`.
-- Create `src/main/kotlin/com/realillust/organization/infra/persistence/OrganizationEntitlementRepositoryImpl.kt`
+- Create `src/main/kotlin/com/heymoa/organization/infra/persistence/OrganizationEntitlementRepositoryImpl.kt`
   - Adapter for `OrganizationEntitlementRepository`.
-- Modify `src/main/kotlin/com/realillust/auth/application/AuthService.kt`
+- Modify `src/main/kotlin/com/heymoa/auth/application/AuthService.kt`
   - Inject `OrganizationService` and call it only when a new OAuth user/account is created.
-- Create `src/test/kotlin/com/realillust/organization/infra/persistence/OrganizationRepositoryTest.kt`
+- Create `src/test/kotlin/com/heymoa/organization/infra/persistence/OrganizationRepositoryTest.kt`
   - Integration test for save/query behavior across organization, member, entitlement.
-- Create `src/test/kotlin/com/realillust/organization/application/OrganizationServiceTest.kt`
+- Create `src/test/kotlin/com/heymoa/organization/application/OrganizationServiceTest.kt`
   - Integration test for default organization creation.
-- Create `src/test/kotlin/com/realillust/auth/application/AuthServiceOrganizationIntegrationTest.kt`
+- Create `src/test/kotlin/com/heymoa/auth/application/AuthServiceOrganizationIntegrationTest.kt`
   - Integration tests for new signup creation, existing login no-op, and transaction rollback.
 
 ### Task 1: Add Organization Schema and Persistence Model
 
 **Files:**
 - Create: `src/main/resources/db/migration/V3__create_organizations.sql`
-- Create: `src/main/kotlin/com/realillust/organization/domain/Organization.kt`
-- Create: `src/main/kotlin/com/realillust/organization/domain/OrganizationMember.kt`
-- Create: `src/main/kotlin/com/realillust/organization/domain/OrganizationRole.kt`
-- Create: `src/main/kotlin/com/realillust/organization/domain/OrganizationEntitlement.kt`
-- Create: `src/main/kotlin/com/realillust/organization/domain/PlanCode.kt`
-- Create: `src/main/kotlin/com/realillust/organization/application/OrganizationRepository.kt`
-- Create: `src/main/kotlin/com/realillust/organization/application/OrganizationMemberRepository.kt`
-- Create: `src/main/kotlin/com/realillust/organization/application/OrganizationEntitlementRepository.kt`
-- Create: `src/main/kotlin/com/realillust/organization/infra/persistence/OrganizationJpaRepository.kt`
-- Create: `src/main/kotlin/com/realillust/organization/infra/persistence/OrganizationMemberJpaRepository.kt`
-- Create: `src/main/kotlin/com/realillust/organization/infra/persistence/OrganizationEntitlementJpaRepository.kt`
-- Create: `src/main/kotlin/com/realillust/organization/infra/persistence/OrganizationRepositoryImpl.kt`
-- Create: `src/main/kotlin/com/realillust/organization/infra/persistence/OrganizationMemberRepositoryImpl.kt`
-- Create: `src/main/kotlin/com/realillust/organization/infra/persistence/OrganizationEntitlementRepositoryImpl.kt`
-- Test: `src/test/kotlin/com/realillust/organization/infra/persistence/OrganizationRepositoryTest.kt`
+- Create: `src/main/kotlin/com/heymoa/organization/domain/Organization.kt`
+- Create: `src/main/kotlin/com/heymoa/organization/domain/OrganizationMember.kt`
+- Create: `src/main/kotlin/com/heymoa/organization/domain/OrganizationRole.kt`
+- Create: `src/main/kotlin/com/heymoa/organization/domain/OrganizationEntitlement.kt`
+- Create: `src/main/kotlin/com/heymoa/organization/domain/PlanCode.kt`
+- Create: `src/main/kotlin/com/heymoa/organization/application/OrganizationRepository.kt`
+- Create: `src/main/kotlin/com/heymoa/organization/application/OrganizationMemberRepository.kt`
+- Create: `src/main/kotlin/com/heymoa/organization/application/OrganizationEntitlementRepository.kt`
+- Create: `src/main/kotlin/com/heymoa/organization/infra/persistence/OrganizationJpaRepository.kt`
+- Create: `src/main/kotlin/com/heymoa/organization/infra/persistence/OrganizationMemberJpaRepository.kt`
+- Create: `src/main/kotlin/com/heymoa/organization/infra/persistence/OrganizationEntitlementJpaRepository.kt`
+- Create: `src/main/kotlin/com/heymoa/organization/infra/persistence/OrganizationRepositoryImpl.kt`
+- Create: `src/main/kotlin/com/heymoa/organization/infra/persistence/OrganizationMemberRepositoryImpl.kt`
+- Create: `src/main/kotlin/com/heymoa/organization/infra/persistence/OrganizationEntitlementRepositoryImpl.kt`
+- Test: `src/test/kotlin/com/heymoa/organization/infra/persistence/OrganizationRepositoryTest.kt`
 
 - [ ] **Step 1: Write the failing persistence test**
 
-Create `src/test/kotlin/com/realillust/organization/infra/persistence/OrganizationRepositoryTest.kt`:
+Create `src/test/kotlin/com/heymoa/organization/infra/persistence/OrganizationRepositoryTest.kt`:
 
 ```kotlin
-package com.realillust.organization.infra.persistence
+package com.heymoa.organization.infra.persistence
 
-import com.realillust.organization.application.OrganizationEntitlementRepository
-import com.realillust.organization.application.OrganizationMemberRepository
-import com.realillust.organization.application.OrganizationRepository
-import com.realillust.organization.domain.Organization
-import com.realillust.organization.domain.OrganizationEntitlement
-import com.realillust.organization.domain.OrganizationMember
-import com.realillust.organization.domain.OrganizationRole
-import com.realillust.organization.domain.PlanCode
-import com.realillust.support.AbstractIntegrationTest
-import com.realillust.user.application.UserRepository
-import com.realillust.user.domain.User
+import com.heymoa.organization.application.OrganizationEntitlementRepository
+import com.heymoa.organization.application.OrganizationMemberRepository
+import com.heymoa.organization.application.OrganizationRepository
+import com.heymoa.organization.domain.Organization
+import com.heymoa.organization.domain.OrganizationEntitlement
+import com.heymoa.organization.domain.OrganizationMember
+import com.heymoa.organization.domain.OrganizationRole
+import com.heymoa.organization.domain.PlanCode
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.user.application.UserRepository
+import com.heymoa.user.domain.User
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
@@ -145,10 +145,10 @@ class OrganizationRepositoryTest(
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.organization.infra.persistence.OrganizationRepositoryTest
+rtk ./gradlew test --tests com.heymoa.organization.infra.persistence.OrganizationRepositoryTest
 ```
 
-Expected: FAIL because the `com.realillust.organization` classes and repositories do not exist.
+Expected: FAIL because the `com.heymoa.organization` classes and repositories do not exist.
 
 - [ ] **Step 3: Add the Flyway migration**
 
@@ -185,32 +185,32 @@ create table organization_entitlements (
 
 - [ ] **Step 4: Add organization domain entities and enums**
 
-Create `src/main/kotlin/com/realillust/organization/domain/OrganizationRole.kt`:
+Create `src/main/kotlin/com/heymoa/organization/domain/OrganizationRole.kt`:
 
 ```kotlin
-package com.realillust.organization.domain
+package com.heymoa.organization.domain
 
 enum class OrganizationRole {
     OWNER
 }
 ```
 
-Create `src/main/kotlin/com/realillust/organization/domain/PlanCode.kt`:
+Create `src/main/kotlin/com/heymoa/organization/domain/PlanCode.kt`:
 
 ```kotlin
-package com.realillust.organization.domain
+package com.heymoa.organization.domain
 
 enum class PlanCode {
     FREE
 }
 ```
 
-Create `src/main/kotlin/com/realillust/organization/domain/Organization.kt`:
+Create `src/main/kotlin/com/heymoa/organization/domain/Organization.kt`:
 
 ```kotlin
-package com.realillust.organization.domain
+package com.heymoa.organization.domain
 
-import com.realillust.common.infra.persistence.AuditableEntity
+import com.heymoa.common.infra.persistence.AuditableEntity
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.GeneratedValue
@@ -230,12 +230,12 @@ class Organization(
 }
 ```
 
-Create `src/main/kotlin/com/realillust/organization/domain/OrganizationMember.kt`:
+Create `src/main/kotlin/com/heymoa/organization/domain/OrganizationMember.kt`:
 
 ```kotlin
-package com.realillust.organization.domain
+package com.heymoa.organization.domain
 
-import com.realillust.common.infra.persistence.AuditableEntity
+import com.heymoa.common.infra.persistence.AuditableEntity
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
@@ -268,12 +268,12 @@ class OrganizationMember(
 }
 ```
 
-Create `src/main/kotlin/com/realillust/organization/domain/OrganizationEntitlement.kt`:
+Create `src/main/kotlin/com/heymoa/organization/domain/OrganizationEntitlement.kt`:
 
 ```kotlin
-package com.realillust.organization.domain
+package com.heymoa.organization.domain
 
-import com.realillust.common.infra.persistence.AuditableEntity
+import com.heymoa.common.infra.persistence.AuditableEntity
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
@@ -301,12 +301,12 @@ class OrganizationEntitlement(
 
 - [ ] **Step 5: Add repository ports**
 
-Create `src/main/kotlin/com/realillust/organization/application/OrganizationRepository.kt`:
+Create `src/main/kotlin/com/heymoa/organization/application/OrganizationRepository.kt`:
 
 ```kotlin
-package com.realillust.organization.application
+package com.heymoa.organization.application
 
-import com.realillust.organization.domain.Organization
+import com.heymoa.organization.domain.Organization
 
 interface OrganizationRepository {
     fun save(organization: Organization): Organization
@@ -314,12 +314,12 @@ interface OrganizationRepository {
 }
 ```
 
-Create `src/main/kotlin/com/realillust/organization/application/OrganizationMemberRepository.kt`:
+Create `src/main/kotlin/com/heymoa/organization/application/OrganizationMemberRepository.kt`:
 
 ```kotlin
-package com.realillust.organization.application
+package com.heymoa.organization.application
 
-import com.realillust.organization.domain.OrganizationMember
+import com.heymoa.organization.domain.OrganizationMember
 
 interface OrganizationMemberRepository {
     fun save(member: OrganizationMember): OrganizationMember
@@ -327,12 +327,12 @@ interface OrganizationMemberRepository {
 }
 ```
 
-Create `src/main/kotlin/com/realillust/organization/application/OrganizationEntitlementRepository.kt`:
+Create `src/main/kotlin/com/heymoa/organization/application/OrganizationEntitlementRepository.kt`:
 
 ```kotlin
-package com.realillust.organization.application
+package com.heymoa.organization.application
 
-import com.realillust.organization.domain.OrganizationEntitlement
+import com.heymoa.organization.domain.OrganizationEntitlement
 
 interface OrganizationEntitlementRepository {
     fun save(entitlement: OrganizationEntitlement): OrganizationEntitlement
@@ -342,23 +342,23 @@ interface OrganizationEntitlementRepository {
 
 - [ ] **Step 6: Add Spring Data repositories and adapters**
 
-Create `src/main/kotlin/com/realillust/organization/infra/persistence/OrganizationJpaRepository.kt`:
+Create `src/main/kotlin/com/heymoa/organization/infra/persistence/OrganizationJpaRepository.kt`:
 
 ```kotlin
-package com.realillust.organization.infra.persistence
+package com.heymoa.organization.infra.persistence
 
-import com.realillust.organization.domain.Organization
+import com.heymoa.organization.domain.Organization
 import org.springframework.data.jpa.repository.JpaRepository
 
 interface OrganizationJpaRepository : JpaRepository<Organization, Long>
 ```
 
-Create `src/main/kotlin/com/realillust/organization/infra/persistence/OrganizationMemberJpaRepository.kt`:
+Create `src/main/kotlin/com/heymoa/organization/infra/persistence/OrganizationMemberJpaRepository.kt`:
 
 ```kotlin
-package com.realillust.organization.infra.persistence
+package com.heymoa.organization.infra.persistence
 
-import com.realillust.organization.domain.OrganizationMember
+import com.heymoa.organization.domain.OrganizationMember
 import org.springframework.data.jpa.repository.JpaRepository
 
 interface OrganizationMemberJpaRepository : JpaRepository<OrganizationMember, Long> {
@@ -366,12 +366,12 @@ interface OrganizationMemberJpaRepository : JpaRepository<OrganizationMember, Lo
 }
 ```
 
-Create `src/main/kotlin/com/realillust/organization/infra/persistence/OrganizationEntitlementJpaRepository.kt`:
+Create `src/main/kotlin/com/heymoa/organization/infra/persistence/OrganizationEntitlementJpaRepository.kt`:
 
 ```kotlin
-package com.realillust.organization.infra.persistence
+package com.heymoa.organization.infra.persistence
 
-import com.realillust.organization.domain.OrganizationEntitlement
+import com.heymoa.organization.domain.OrganizationEntitlement
 import org.springframework.data.jpa.repository.JpaRepository
 
 interface OrganizationEntitlementJpaRepository : JpaRepository<OrganizationEntitlement, Long> {
@@ -379,13 +379,13 @@ interface OrganizationEntitlementJpaRepository : JpaRepository<OrganizationEntit
 }
 ```
 
-Create `src/main/kotlin/com/realillust/organization/infra/persistence/OrganizationRepositoryImpl.kt`:
+Create `src/main/kotlin/com/heymoa/organization/infra/persistence/OrganizationRepositoryImpl.kt`:
 
 ```kotlin
-package com.realillust.organization.infra.persistence
+package com.heymoa.organization.infra.persistence
 
-import com.realillust.organization.application.OrganizationRepository
-import com.realillust.organization.domain.Organization
+import com.heymoa.organization.application.OrganizationRepository
+import com.heymoa.organization.domain.Organization
 import org.springframework.stereotype.Repository
 
 @Repository
@@ -399,13 +399,13 @@ class OrganizationRepositoryImpl(
 }
 ```
 
-Create `src/main/kotlin/com/realillust/organization/infra/persistence/OrganizationMemberRepositoryImpl.kt`:
+Create `src/main/kotlin/com/heymoa/organization/infra/persistence/OrganizationMemberRepositoryImpl.kt`:
 
 ```kotlin
-package com.realillust.organization.infra.persistence
+package com.heymoa.organization.infra.persistence
 
-import com.realillust.organization.application.OrganizationMemberRepository
-import com.realillust.organization.domain.OrganizationMember
+import com.heymoa.organization.application.OrganizationMemberRepository
+import com.heymoa.organization.domain.OrganizationMember
 import org.springframework.stereotype.Repository
 
 @Repository
@@ -420,13 +420,13 @@ class OrganizationMemberRepositoryImpl(
 }
 ```
 
-Create `src/main/kotlin/com/realillust/organization/infra/persistence/OrganizationEntitlementRepositoryImpl.kt`:
+Create `src/main/kotlin/com/heymoa/organization/infra/persistence/OrganizationEntitlementRepositoryImpl.kt`:
 
 ```kotlin
-package com.realillust.organization.infra.persistence
+package com.heymoa.organization.infra.persistence
 
-import com.realillust.organization.application.OrganizationEntitlementRepository
-import com.realillust.organization.domain.OrganizationEntitlement
+import com.heymoa.organization.application.OrganizationEntitlementRepository
+import com.heymoa.organization.domain.OrganizationEntitlement
 import org.springframework.stereotype.Repository
 
 @Repository
@@ -446,7 +446,7 @@ class OrganizationEntitlementRepositoryImpl(
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.organization.infra.persistence.OrganizationRepositoryTest
+rtk ./gradlew test --tests com.heymoa.organization.infra.persistence.OrganizationRepositoryTest
 ```
 
 Expected: PASS.
@@ -454,28 +454,28 @@ Expected: PASS.
 - [ ] **Step 8: Commit Task 1**
 
 ```bash
-rtk git add src/main/resources/db/migration/V3__create_organizations.sql src/main/kotlin/com/realillust/organization src/test/kotlin/com/realillust/organization/infra/persistence/OrganizationRepositoryTest.kt
+rtk git add src/main/resources/db/migration/V3__create_organizations.sql src/main/kotlin/com/heymoa/organization src/test/kotlin/com/heymoa/organization/infra/persistence/OrganizationRepositoryTest.kt
 rtk git commit -m "feat: add organization persistence"
 ```
 
 ### Task 2: Add Organization Service
 
 **Files:**
-- Create: `src/main/kotlin/com/realillust/organization/application/OrganizationService.kt`
-- Test: `src/test/kotlin/com/realillust/organization/application/OrganizationServiceTest.kt`
+- Create: `src/main/kotlin/com/heymoa/organization/application/OrganizationService.kt`
+- Test: `src/test/kotlin/com/heymoa/organization/application/OrganizationServiceTest.kt`
 
 - [ ] **Step 1: Write the failing service integration test**
 
-Create `src/test/kotlin/com/realillust/organization/application/OrganizationServiceTest.kt`:
+Create `src/test/kotlin/com/heymoa/organization/application/OrganizationServiceTest.kt`:
 
 ```kotlin
-package com.realillust.organization.application
+package com.heymoa.organization.application
 
-import com.realillust.organization.domain.OrganizationRole
-import com.realillust.organization.domain.PlanCode
-import com.realillust.support.AbstractIntegrationTest
-import com.realillust.user.application.UserRepository
-import com.realillust.user.domain.User
+import com.heymoa.organization.domain.OrganizationRole
+import com.heymoa.organization.domain.PlanCode
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.user.application.UserRepository
+import com.heymoa.user.domain.User
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
@@ -520,23 +520,23 @@ class OrganizationServiceTest(
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.organization.application.OrganizationServiceTest
+rtk ./gradlew test --tests com.heymoa.organization.application.OrganizationServiceTest
 ```
 
 Expected: FAIL because `OrganizationService` does not exist.
 
 - [ ] **Step 3: Implement OrganizationService**
 
-Create `src/main/kotlin/com/realillust/organization/application/OrganizationService.kt`:
+Create `src/main/kotlin/com/heymoa/organization/application/OrganizationService.kt`:
 
 ```kotlin
-package com.realillust.organization.application
+package com.heymoa.organization.application
 
-import com.realillust.organization.domain.Organization
-import com.realillust.organization.domain.OrganizationEntitlement
-import com.realillust.organization.domain.OrganizationMember
-import com.realillust.organization.domain.OrganizationRole
-import com.realillust.organization.domain.PlanCode
+import com.heymoa.organization.domain.Organization
+import com.heymoa.organization.domain.OrganizationEntitlement
+import com.heymoa.organization.domain.OrganizationMember
+import com.heymoa.organization.domain.OrganizationRole
+import com.heymoa.organization.domain.PlanCode
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -577,7 +577,7 @@ class OrganizationService(
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.organization.application.OrganizationServiceTest
+rtk ./gradlew test --tests com.heymoa.organization.application.OrganizationServiceTest
 ```
 
 Expected: PASS.
@@ -585,32 +585,32 @@ Expected: PASS.
 - [ ] **Step 5: Commit Task 2**
 
 ```bash
-rtk git add src/main/kotlin/com/realillust/organization/application/OrganizationService.kt src/test/kotlin/com/realillust/organization/application/OrganizationServiceTest.kt
+rtk git add src/main/kotlin/com/heymoa/organization/application/OrganizationService.kt src/test/kotlin/com/heymoa/organization/application/OrganizationServiceTest.kt
 rtk git commit -m "feat: add default organization service"
 ```
 
 ### Task 3: Wire Organization Creation into OAuth Signup
 
 **Files:**
-- Modify: `src/main/kotlin/com/realillust/auth/application/AuthService.kt`
-- Test: `src/test/kotlin/com/realillust/auth/application/AuthServiceOrganizationIntegrationTest.kt`
+- Modify: `src/main/kotlin/com/heymoa/auth/application/AuthService.kt`
+- Test: `src/test/kotlin/com/heymoa/auth/application/AuthServiceOrganizationIntegrationTest.kt`
 
 - [ ] **Step 1: Write the failing AuthService integration tests**
 
-Create `src/test/kotlin/com/realillust/auth/application/AuthServiceOrganizationIntegrationTest.kt`:
+Create `src/test/kotlin/com/heymoa/auth/application/AuthServiceOrganizationIntegrationTest.kt`:
 
 ```kotlin
-package com.realillust.auth.application
+package com.heymoa.auth.application
 
-import com.realillust.auth.domain.Account
-import com.realillust.organization.application.OrganizationEntitlementRepository
-import com.realillust.organization.application.OrganizationMemberRepository
-import com.realillust.organization.application.OrganizationRepository
-import com.realillust.organization.domain.OrganizationRole
-import com.realillust.organization.domain.PlanCode
-import com.realillust.support.AbstractIntegrationTest
-import com.realillust.user.application.UserRepository
-import com.realillust.user.domain.User
+import com.heymoa.auth.domain.Account
+import com.heymoa.organization.application.OrganizationEntitlementRepository
+import com.heymoa.organization.application.OrganizationMemberRepository
+import com.heymoa.organization.application.OrganizationRepository
+import com.heymoa.organization.domain.OrganizationRole
+import com.heymoa.organization.domain.PlanCode
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.user.application.UserRepository
+import com.heymoa.user.domain.User
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User
@@ -701,17 +701,17 @@ class AuthServiceOrganizationIntegrationTest(
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.auth.application.AuthServiceOrganizationIntegrationTest
+rtk ./gradlew test --tests com.heymoa.auth.application.AuthServiceOrganizationIntegrationTest
 ```
 
 Expected: FAIL because `AuthService` does not create an organization yet.
 
 - [ ] **Step 3: Modify AuthService constructor and new-user branch**
 
-Edit `src/main/kotlin/com/realillust/auth/application/AuthService.kt` to add the import:
+Edit `src/main/kotlin/com/heymoa/auth/application/AuthService.kt` to add the import:
 
 ```kotlin
-import com.realillust.organization.application.OrganizationService
+import com.heymoa.organization.application.OrganizationService
 ```
 
 Change the constructor to include `OrganizationService`:
@@ -760,7 +760,7 @@ In the `isNewUser` branch, call the service after `Account` is saved and before 
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.auth.application.AuthServiceOrganizationIntegrationTest
+rtk ./gradlew test --tests com.heymoa.auth.application.AuthServiceOrganizationIntegrationTest
 ```
 
 Expected: PASS.
@@ -770,7 +770,7 @@ Expected: PASS.
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.auth.presentation.AuthE2eTest --tests com.realillust.onboarding.presentation.OnboardingE2eTest
+rtk ./gradlew test --tests com.heymoa.auth.presentation.AuthE2eTest --tests com.heymoa.onboarding.presentation.OnboardingE2eTest
 ```
 
 Expected: PASS. This verifies constructor wiring did not break app context startup for existing flows.
@@ -778,26 +778,26 @@ Expected: PASS. This verifies constructor wiring did not break app context start
 - [ ] **Step 6: Commit Task 3**
 
 ```bash
-rtk git add src/main/kotlin/com/realillust/auth/application/AuthService.kt src/test/kotlin/com/realillust/auth/application/AuthServiceOrganizationIntegrationTest.kt
+rtk git add src/main/kotlin/com/heymoa/auth/application/AuthService.kt src/test/kotlin/com/heymoa/auth/application/AuthServiceOrganizationIntegrationTest.kt
 rtk git commit -m "feat: create organization during oauth signup"
 ```
 
 ### Task 4: Verify Signup Rollback on Organization Failure
 
 **Files:**
-- Create: `src/test/kotlin/com/realillust/auth/application/AuthServiceOrganizationRollbackTest.kt`
+- Create: `src/test/kotlin/com/heymoa/auth/application/AuthServiceOrganizationRollbackTest.kt`
 
 - [ ] **Step 1: Add a focused rollback test using a mocked OrganizationService**
 
-Create `src/test/kotlin/com/realillust/auth/application/AuthServiceOrganizationRollbackTest.kt`:
+Create `src/test/kotlin/com/heymoa/auth/application/AuthServiceOrganizationRollbackTest.kt`:
 
 ```kotlin
-package com.realillust.auth.application
+package com.heymoa.auth.application
 
 import com.ninjasquad.springmockk.MockkBean
-import com.realillust.organization.application.OrganizationService
-import com.realillust.support.AbstractIntegrationTest
-import com.realillust.user.infra.persistence.UserJpaRepository
+import com.heymoa.organization.application.OrganizationService
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.user.infra.persistence.UserJpaRepository
 import io.mockk.every
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -856,7 +856,7 @@ class AuthServiceOrganizationRollbackTest(
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.auth.application.AuthServiceOrganizationRollbackTest
+rtk ./gradlew test --tests com.heymoa.auth.application.AuthServiceOrganizationRollbackTest
 ```
 
 Expected: PASS. The test proves that an exception from default organization creation propagates through `AuthService.handleOAuth2Login(...)` and rolls back the newly inserted user row.
@@ -866,7 +866,7 @@ Expected: PASS. The test proves that an exception from default organization crea
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.auth.application.AuthServiceOrganizationIntegrationTest --tests com.realillust.auth.application.AuthServiceOrganizationRollbackTest
+rtk ./gradlew test --tests com.heymoa.auth.application.AuthServiceOrganizationIntegrationTest --tests com.heymoa.auth.application.AuthServiceOrganizationRollbackTest
 ```
 
 Expected: PASS. Keep the `googleUser` helper local to each test class; two copies are acceptable and clearer than introducing a shared fixture for two call sites.
@@ -874,7 +874,7 @@ Expected: PASS. Keep the `googleUser` helper local to each test class; two copie
 - [ ] **Step 4: Commit Task 4**
 
 ```bash
-rtk git add src/test/kotlin/com/realillust/auth/application/AuthServiceOrganizationRollbackTest.kt
+rtk git add src/test/kotlin/com/heymoa/auth/application/AuthServiceOrganizationRollbackTest.kt
 rtk git commit -m "test: cover organization signup rollback"
 ```
 

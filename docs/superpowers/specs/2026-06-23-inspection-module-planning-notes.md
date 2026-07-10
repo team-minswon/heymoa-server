@@ -4,7 +4,7 @@
 
 ## 목적
 
-이 문서는 realillust의 `inspection` 모듈 기획 중 현재까지 합의한 내용을 기록한다. 아직 구현 계획이 아니며, Python worker 응답 스키마와 검사 결과 저장 정책은 의도적으로 확정하지 않는다.
+이 문서는 heymoa의 `inspection` 모듈 기획 중 현재까지 합의한 내용을 기록한다. 아직 구현 계획이 아니며, Python worker 응답 스키마와 검사 결과 저장 정책은 의도적으로 확정하지 않는다.
 
 초기 MVP의 큰 방향은 다음과 같다.
 
@@ -26,7 +26,7 @@
 
 예상 네이밍:
 
-- Package: `com.realillust.inspection`
+- Package: `com.heymoa.inspection`
 - API: `POST /api/v1/inspections`
 - Controller: `InspectionV1Controller`
 - Service: `InspectionService`

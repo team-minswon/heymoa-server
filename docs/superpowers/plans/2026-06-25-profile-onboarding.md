@@ -14,87 +14,87 @@
 
 Server files:
 
-- Modify: `realillust-server/src/main/kotlin/com/realillust/auth/presentation/AuthV1Controller.kt`  
+- Modify: `heymoa-server/src/main/kotlin/com/heymoa/auth/presentation/AuthV1Controller.kt`
   Change auth base path to `/v1/auth`.
-- Modify: `realillust-server/src/main/kotlin/com/realillust/user/presentation/UserV1Controller.kt`  
+- Modify: `heymoa-server/src/main/kotlin/com/heymoa/user/presentation/UserV1Controller.kt`
   Change user base path to `/v1/users`; return `onboardingCompleted`.
-- Modify: `realillust-server/src/main/kotlin/com/realillust/inspection/presentation/InspectionV1Controller.kt`  
+- Modify: `heymoa-server/src/main/kotlin/com/heymoa/inspection/presentation/InspectionV1Controller.kt`
   Change inspection base path to `/v1/inspections`.
-- Modify: `realillust-server/src/main/kotlin/com/realillust/common/presentation/security/SecurityConfig.kt`  
+- Modify: `heymoa-server/src/main/kotlin/com/heymoa/common/presentation/security/SecurityConfig.kt`
   Change OAuth2 custom paths and permit matchers to `/v1`.
-- Modify: `realillust-server/src/main/resources/application.yml`  
+- Modify: `heymoa-server/src/main/resources/application.yml`
   Change Google OAuth redirect URI to `/v1/auth/oauth2/callback/{registrationId}`.
-- Create: `realillust-server/src/main/resources/db/migration/V2__create_onboarding_profiles.sql`  
+- Create: `heymoa-server/src/main/resources/db/migration/V2__create_onboarding_profiles.sql`
   Add onboarding table.
-- Create: `realillust-server/src/main/kotlin/com/realillust/onboarding/domain/OnboardingProfile.kt`  
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/onboarding/domain/OnboardingProfile.kt`
   JPA entity with scalar `userId`; no JPA relationship annotations.
-- Create: `realillust-server/src/main/kotlin/com/realillust/onboarding/application/OnboardingProfileRepository.kt`  
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/onboarding/application/OnboardingProfileRepository.kt`
   Persistence port.
-- Create: `realillust-server/src/main/kotlin/com/realillust/onboarding/infra/persistence/OnboardingProfileJpaRepository.kt`  
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/onboarding/infra/persistence/OnboardingProfileJpaRepository.kt`
   Spring Data repository.
-- Create: `realillust-server/src/main/kotlin/com/realillust/onboarding/infra/persistence/OnboardingProfileRepositoryImpl.kt`  
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/onboarding/infra/persistence/OnboardingProfileRepositoryImpl.kt`
   Repository adapter.
-- Create: `realillust-server/src/main/kotlin/com/realillust/onboarding/application/OnboardingService.kt`  
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/onboarding/application/OnboardingService.kt`
   Submit use case.
-- Create: `realillust-server/src/main/kotlin/com/realillust/onboarding/application/dto/SubmitOnboardingProfileCommand.kt`  
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/onboarding/application/dto/SubmitOnboardingProfileCommand.kt`
   Application command.
-- Create: `realillust-server/src/main/kotlin/com/realillust/onboarding/application/dto/OnboardingCompletionResult.kt`  
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/onboarding/application/dto/OnboardingCompletionResult.kt`
   Application result.
-- Create: `realillust-server/src/main/kotlin/com/realillust/onboarding/application/exception/OnboardingAlreadyCompletedException.kt`  
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/onboarding/application/exception/OnboardingAlreadyCompletedException.kt`
   `409 Conflict`.
-- Create: `realillust-server/src/main/kotlin/com/realillust/onboarding/application/exception/OnboardingRequiredException.kt`  
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/onboarding/application/exception/OnboardingRequiredException.kt`
   `403 Forbidden`.
-- Create: `realillust-server/src/main/kotlin/com/realillust/onboarding/presentation/OnboardingV1Controller.kt`  
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/onboarding/presentation/OnboardingV1Controller.kt`
   Submit endpoint.
-- Create: `realillust-server/src/main/kotlin/com/realillust/onboarding/presentation/dto/SubmitOnboardingProfileRequest.kt`  
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/onboarding/presentation/dto/SubmitOnboardingProfileRequest.kt`
   Request validation.
-- Create: `realillust-server/src/main/kotlin/com/realillust/onboarding/presentation/dto/OnboardingCompletionResponse.kt`  
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/onboarding/presentation/dto/OnboardingCompletionResponse.kt`
   Response DTO.
-- Create: `realillust-server/src/main/kotlin/com/realillust/onboarding/presentation/OnboardingRequiredInterceptor.kt`  
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/onboarding/presentation/OnboardingRequiredInterceptor.kt`
   Blocks app APIs until onboarding completion.
-- Create: `realillust-server/src/main/kotlin/com/realillust/common/presentation/WebMvcConfig.kt`  
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/common/presentation/WebMvcConfig.kt`
   Registers the interceptor.
-- Modify: `realillust-server/src/main/kotlin/com/realillust/user/application/UserDao.kt`  
+- Modify: `heymoa-server/src/main/kotlin/com/heymoa/user/application/UserDao.kt`
   Add `findMeById`.
-- Modify: `realillust-server/src/main/kotlin/com/realillust/user/infra/persistence/UserDaoImpl.kt`  
+- Modify: `heymoa-server/src/main/kotlin/com/heymoa/user/infra/persistence/UserDaoImpl.kt`
   Querydsl left join to onboarding profiles.
-- Modify: `realillust-server/src/main/kotlin/com/realillust/user/application/UserService.kt`  
+- Modify: `heymoa-server/src/main/kotlin/com/heymoa/user/application/UserService.kt`
   Use DAO projection.
-- Modify: `realillust-server/src/main/kotlin/com/realillust/user/application/dto/UserMeResult.kt`  
+- Modify: `heymoa-server/src/main/kotlin/com/heymoa/user/application/dto/UserMeResult.kt`
   Add `onboardingCompleted`.
-- Modify: `realillust-server/src/main/kotlin/com/realillust/common/presentation/response/AppErrorType.kt`  
+- Modify: `heymoa-server/src/main/kotlin/com/heymoa/common/presentation/response/AppErrorType.kt`
   Add onboarding error codes.
-- Modify: `realillust-server/src/main/kotlin/com/realillust/common/presentation/GlobalExceptionHandler.kt`  
+- Modify: `heymoa-server/src/main/kotlin/com/heymoa/common/presentation/GlobalExceptionHandler.kt`
   Map onboarding exceptions and validation errors.
-- Modify tests under `realillust-server/src/test/kotlin/com/realillust`.
+- Modify tests under `heymoa-server/src/test/kotlin/com/heymoa`.
 
 Web files:
 
-- Modify: `realillust-web/lib/auth/types.ts`  
+- Modify: `heymoa-web/lib/auth/types.ts`
   Add `onboardingCompleted`.
-- Modify: `realillust-web/lib/auth/server.ts`  
+- Modify: `heymoa-web/lib/auth/server.ts`
   Use `/v1/users/me`.
-- Modify: `realillust-web/lib/auth/api.ts`  
+- Modify: `heymoa-web/lib/auth/api.ts`
   Use `/v1` paths.
-- Modify: `realillust-web/lib/auth/paths.ts`  
+- Modify: `heymoa-web/lib/auth/paths.ts`
   Use `/v1/auth/oauth2/authorize/google`.
-- Modify: `realillust-web/lib/api/fetcher.ts`  
+- Modify: `heymoa-web/lib/api/fetcher.ts`
   Use `/v1` paths and redirect on `ONBOARDING_REQUIRED`.
-- Modify: `realillust-web/proxy.ts`  
+- Modify: `heymoa-web/proxy.ts`
   Refresh through `/v1/auth/refresh`.
-- Modify: `realillust-web/components/NavbarGate.tsx`, `realillust-web/components/FooterGate.tsx`  
+- Modify: `heymoa-web/components/NavbarGate.tsx`, `heymoa-web/components/FooterGate.tsx`
   Hide chrome on `/onboarding`.
-- Modify: `realillust-web/app/(main)/layout.tsx`  
+- Modify: `heymoa-web/app/(main)/layout.tsx`
   Server-side onboarding redirect.
-- Create: `realillust-web/app/onboarding/page.tsx`  
+- Create: `heymoa-web/app/onboarding/page.tsx`
   Server gate for onboarding route.
-- Create: `realillust-web/app/onboarding/onboarding-wizard.tsx`  
+- Create: `heymoa-web/app/onboarding/onboarding-wizard.tsx`
   Client wizard UI.
-- Create: `realillust-web/lib/onboarding/api.ts`  
+- Create: `heymoa-web/lib/onboarding/api.ts`
   Submit helper.
-- Create: `realillust-web/lib/onboarding/options.ts`  
+- Create: `heymoa-web/lib/onboarding/options.ts`
   Korean option labels.
-- Create: `realillust-web/lib/onboarding/types.ts`  
+- Create: `heymoa-web/lib/onboarding/types.ts`
   Request/result types.
 
 ---
@@ -102,17 +102,17 @@ Web files:
 ### Task 1: Move Existing API Paths To `/v1`
 
 **Files:**
-- Modify: `realillust-server/src/main/kotlin/com/realillust/auth/presentation/AuthV1Controller.kt`
-- Modify: `realillust-server/src/main/kotlin/com/realillust/user/presentation/UserV1Controller.kt`
-- Modify: `realillust-server/src/main/kotlin/com/realillust/inspection/presentation/InspectionV1Controller.kt`
-- Modify: `realillust-server/src/main/kotlin/com/realillust/common/presentation/security/SecurityConfig.kt`
-- Modify: `realillust-server/src/main/resources/application.yml`
-- Modify: `realillust-server/src/test/kotlin/com/realillust/auth/presentation/AuthE2eTest.kt`
-- Modify: `realillust-server/src/test/kotlin/com/realillust/common/presentation/security/HttpCookieOAuth2AuthorizationRequestRepositoryTest.kt`
+- Modify: `heymoa-server/src/main/kotlin/com/heymoa/auth/presentation/AuthV1Controller.kt`
+- Modify: `heymoa-server/src/main/kotlin/com/heymoa/user/presentation/UserV1Controller.kt`
+- Modify: `heymoa-server/src/main/kotlin/com/heymoa/inspection/presentation/InspectionV1Controller.kt`
+- Modify: `heymoa-server/src/main/kotlin/com/heymoa/common/presentation/security/SecurityConfig.kt`
+- Modify: `heymoa-server/src/main/resources/application.yml`
+- Modify: `heymoa-server/src/test/kotlin/com/heymoa/auth/presentation/AuthE2eTest.kt`
+- Modify: `heymoa-server/src/test/kotlin/com/heymoa/common/presentation/security/HttpCookieOAuth2AuthorizationRequestRepositoryTest.kt`
 
 - [ ] **Step 1: Update the failing server tests to expect `/v1`**
 
-In `realillust-server/src/test/kotlin/com/realillust/auth/presentation/AuthE2eTest.kt`, replace old paths:
+In `heymoa-server/src/test/kotlin/com/heymoa/auth/presentation/AuthE2eTest.kt`, replace old paths:
 
 ```kotlin
 .post("/v1/auth/refresh")
@@ -120,7 +120,7 @@ In `realillust-server/src/test/kotlin/com/realillust/auth/presentation/AuthE2eTe
 .post("/v1/auth/logout")
 ```
 
-In `realillust-server/src/test/kotlin/com/realillust/common/presentation/security/HttpCookieOAuth2AuthorizationRequestRepositoryTest.kt`, replace the redirect URI string:
+In `heymoa-server/src/test/kotlin/com/heymoa/common/presentation/security/HttpCookieOAuth2AuthorizationRequestRepositoryTest.kt`, replace the redirect URI string:
 
 ```kotlin
 "http://localhost:8080/v1/auth/oauth2/callback/google"
@@ -131,7 +131,7 @@ In `realillust-server/src/test/kotlin/com/realillust/common/presentation/securit
 Run:
 
 ```bash
-cd /Users/kms/Desktop/realillust/realillust-server
+cd /Users/kms/Desktop/heymoa/heymoa-server
 rtk ./gradlew test --tests '*AuthE2eTest' --tests '*HttpCookieOAuth2AuthorizationRequestRepositoryTest'
 ```
 
@@ -206,7 +206,7 @@ redirect-uri: "${app.api.base-url}/v1/auth/oauth2/callback/{registrationId}"
 Run:
 
 ```bash
-cd /Users/kms/Desktop/realillust/realillust-server
+cd /Users/kms/Desktop/heymoa/heymoa-server
 rtk ./gradlew test
 ```
 
@@ -215,7 +215,7 @@ Expected: all server tests pass.
 - [ ] **Step 7: Commit**
 
 ```bash
-cd /Users/kms/Desktop/realillust/realillust-server
+cd /Users/kms/Desktop/heymoa/heymoa-server
 rtk git add src/main/kotlin src/main/resources src/test/kotlin
 rtk git commit -m "refactor: move api routes to v1"
 ```
@@ -225,25 +225,25 @@ rtk git commit -m "refactor: move api routes to v1"
 ### Task 2: Add Onboarding Persistence
 
 **Files:**
-- Create: `realillust-server/src/main/resources/db/migration/V2__create_onboarding_profiles.sql`
-- Create: `realillust-server/src/main/kotlin/com/realillust/onboarding/domain/OnboardingProfile.kt`
-- Create: `realillust-server/src/main/kotlin/com/realillust/onboarding/application/OnboardingProfileRepository.kt`
-- Create: `realillust-server/src/main/kotlin/com/realillust/onboarding/infra/persistence/OnboardingProfileJpaRepository.kt`
-- Create: `realillust-server/src/main/kotlin/com/realillust/onboarding/infra/persistence/OnboardingProfileRepositoryImpl.kt`
-- Create: `realillust-server/src/test/kotlin/com/realillust/onboarding/infra/persistence/OnboardingProfileRepositoryTest.kt`
+- Create: `heymoa-server/src/main/resources/db/migration/V2__create_onboarding_profiles.sql`
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/onboarding/domain/OnboardingProfile.kt`
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/onboarding/application/OnboardingProfileRepository.kt`
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/onboarding/infra/persistence/OnboardingProfileJpaRepository.kt`
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/onboarding/infra/persistence/OnboardingProfileRepositoryImpl.kt`
+- Create: `heymoa-server/src/test/kotlin/com/heymoa/onboarding/infra/persistence/OnboardingProfileRepositoryTest.kt`
 
 - [ ] **Step 1: Write the repository test**
 
 Create `OnboardingProfileRepositoryTest.kt`:
 
 ```kotlin
-package com.realillust.onboarding.infra.persistence
+package com.heymoa.onboarding.infra.persistence
 
-import com.realillust.onboarding.application.OnboardingProfileRepository
-import com.realillust.onboarding.domain.OnboardingProfile
-import com.realillust.support.AbstractIntegrationTest
-import com.realillust.user.application.UserRepository
-import com.realillust.user.domain.User
+import com.heymoa.onboarding.application.OnboardingProfileRepository
+import com.heymoa.onboarding.domain.OnboardingProfile
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.user.application.UserRepository
+import com.heymoa.user.domain.User
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Instant
@@ -282,7 +282,7 @@ class OnboardingProfileRepositoryTest(
 Run:
 
 ```bash
-cd /Users/kms/Desktop/realillust/realillust-server
+cd /Users/kms/Desktop/heymoa/heymoa-server
 rtk ./gradlew test --tests '*OnboardingProfileRepositoryTest'
 ```
 
@@ -311,9 +311,9 @@ create table onboarding_profiles (
 Create `OnboardingProfile.kt`:
 
 ```kotlin
-package com.realillust.onboarding.domain
+package com.heymoa.onboarding.domain
 
-import com.realillust.common.infra.persistence.AuditableEntity
+import com.heymoa.common.infra.persistence.AuditableEntity
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.GeneratedValue
@@ -351,9 +351,9 @@ class OnboardingProfile(
 Create `OnboardingProfileRepository.kt`:
 
 ```kotlin
-package com.realillust.onboarding.application
+package com.heymoa.onboarding.application
 
-import com.realillust.onboarding.domain.OnboardingProfile
+import com.heymoa.onboarding.domain.OnboardingProfile
 
 interface OnboardingProfileRepository {
     fun save(profile: OnboardingProfile): OnboardingProfile
@@ -365,9 +365,9 @@ interface OnboardingProfileRepository {
 Create `OnboardingProfileJpaRepository.kt`:
 
 ```kotlin
-package com.realillust.onboarding.infra.persistence
+package com.heymoa.onboarding.infra.persistence
 
-import com.realillust.onboarding.domain.OnboardingProfile
+import com.heymoa.onboarding.domain.OnboardingProfile
 import org.springframework.data.jpa.repository.JpaRepository
 
 interface OnboardingProfileJpaRepository : JpaRepository<OnboardingProfile, Long> {
@@ -379,10 +379,10 @@ interface OnboardingProfileJpaRepository : JpaRepository<OnboardingProfile, Long
 Create `OnboardingProfileRepositoryImpl.kt`:
 
 ```kotlin
-package com.realillust.onboarding.infra.persistence
+package com.heymoa.onboarding.infra.persistence
 
-import com.realillust.onboarding.application.OnboardingProfileRepository
-import com.realillust.onboarding.domain.OnboardingProfile
+import com.heymoa.onboarding.application.OnboardingProfileRepository
+import com.heymoa.onboarding.domain.OnboardingProfile
 import org.springframework.stereotype.Repository
 
 @Repository
@@ -405,7 +405,7 @@ class OnboardingProfileRepositoryImpl(
 Run:
 
 ```bash
-cd /Users/kms/Desktop/realillust/realillust-server
+cd /Users/kms/Desktop/heymoa/heymoa-server
 rtk ./gradlew test --tests '*OnboardingProfileRepositoryTest'
 ```
 
@@ -414,8 +414,8 @@ Expected: test passes.
 - [ ] **Step 7: Commit**
 
 ```bash
-cd /Users/kms/Desktop/realillust/realillust-server
-rtk git add src/main/resources/db/migration src/main/kotlin/com/realillust/onboarding src/test/kotlin/com/realillust/onboarding
+cd /Users/kms/Desktop/heymoa/heymoa-server
+rtk git add src/main/resources/db/migration src/main/kotlin/com/heymoa/onboarding src/test/kotlin/com/heymoa/onboarding
 rtk git commit -m "feat: add onboarding profile persistence"
 ```
 
@@ -424,11 +424,11 @@ rtk git commit -m "feat: add onboarding profile persistence"
 ### Task 3: Add `onboardingCompleted` To Current User Lookup
 
 **Files:**
-- Modify: `realillust-server/src/main/kotlin/com/realillust/user/application/UserDao.kt`
-- Modify: `realillust-server/src/main/kotlin/com/realillust/user/infra/persistence/UserDaoImpl.kt`
-- Modify: `realillust-server/src/main/kotlin/com/realillust/user/application/UserService.kt`
-- Modify: `realillust-server/src/main/kotlin/com/realillust/user/application/dto/UserMeResult.kt`
-- Modify: `realillust-server/src/test/kotlin/com/realillust/auth/presentation/AuthE2eTest.kt`
+- Modify: `heymoa-server/src/main/kotlin/com/heymoa/user/application/UserDao.kt`
+- Modify: `heymoa-server/src/main/kotlin/com/heymoa/user/infra/persistence/UserDaoImpl.kt`
+- Modify: `heymoa-server/src/main/kotlin/com/heymoa/user/application/UserService.kt`
+- Modify: `heymoa-server/src/main/kotlin/com/heymoa/user/application/dto/UserMeResult.kt`
+- Modify: `heymoa-server/src/test/kotlin/com/heymoa/auth/presentation/AuthE2eTest.kt`
 
 - [ ] **Step 1: Extend the current-user E2E test**
 
@@ -450,7 +450,7 @@ RestAssured.given()
 Run:
 
 ```bash
-cd /Users/kms/Desktop/realillust/realillust-server
+cd /Users/kms/Desktop/heymoa/heymoa-server
 rtk ./gradlew test --tests '*AuthE2eTest.access token*'
 ```
 
@@ -461,7 +461,7 @@ Expected: failure because `onboardingCompleted` is absent.
 Replace `UserMeResult.kt` with:
 
 ```kotlin
-package com.realillust.user.application.dto
+package com.heymoa.user.application.dto
 
 data class UserMeResult(
     val id: Long,
@@ -477,9 +477,9 @@ data class UserMeResult(
 Replace `UserDao.kt` with:
 
 ```kotlin
-package com.realillust.user.application
+package com.heymoa.user.application
 
-import com.realillust.user.application.dto.UserMeResult
+import com.heymoa.user.application.dto.UserMeResult
 
 interface UserDao {
     fun findMeById(userId: Long): UserMeResult?
@@ -491,15 +491,15 @@ interface UserDao {
 Replace `UserDaoImpl.kt` with:
 
 ```kotlin
-package com.realillust.user.infra.persistence
+package com.heymoa.user.infra.persistence
 
 import com.querydsl.core.types.Projections
 import com.querydsl.core.types.dsl.CaseBuilder
 import com.querydsl.jpa.impl.JPAQueryFactory
-import com.realillust.onboarding.domain.QOnboardingProfile.onboardingProfile
-import com.realillust.user.application.UserDao
-import com.realillust.user.application.dto.UserMeResult
-import com.realillust.user.domain.QUser.user
+import com.heymoa.onboarding.domain.QOnboardingProfile.onboardingProfile
+import com.heymoa.user.application.UserDao
+import com.heymoa.user.application.dto.UserMeResult
+import com.heymoa.user.domain.QUser.user
 import org.springframework.stereotype.Repository
 
 @Repository
@@ -534,10 +534,10 @@ class UserDaoImpl(private val queryFactory: JPAQueryFactory) : UserDao {
 Replace `UserService.kt` with:
 
 ```kotlin
-package com.realillust.user.application
+package com.heymoa.user.application
 
-import com.realillust.user.application.dto.UserMeResult
-import com.realillust.user.application.exception.UserNotFoundException
+import com.heymoa.user.application.dto.UserMeResult
+import com.heymoa.user.application.exception.UserNotFoundException
 import org.springframework.stereotype.Service
 
 @Service
@@ -552,7 +552,7 @@ class UserService(private val userDao: UserDao) {
 Run:
 
 ```bash
-cd /Users/kms/Desktop/realillust/realillust-server
+cd /Users/kms/Desktop/heymoa/heymoa-server
 rtk ./gradlew test --tests '*AuthE2eTest'
 ```
 
@@ -561,8 +561,8 @@ Expected: focused tests pass.
 - [ ] **Step 8: Commit**
 
 ```bash
-cd /Users/kms/Desktop/realillust/realillust-server
-rtk git add src/main/kotlin/com/realillust/user src/test/kotlin/com/realillust/auth/presentation/AuthE2eTest.kt
+cd /Users/kms/Desktop/heymoa/heymoa-server
+rtk git add src/main/kotlin/com/heymoa/user src/test/kotlin/com/heymoa/auth/presentation/AuthE2eTest.kt
 rtk git commit -m "feat: expose onboarding status on current user"
 ```
 
@@ -571,29 +571,29 @@ rtk git commit -m "feat: expose onboarding status on current user"
 ### Task 4: Add Onboarding Submit API
 
 **Files:**
-- Create: `realillust-server/src/main/kotlin/com/realillust/onboarding/application/dto/SubmitOnboardingProfileCommand.kt`
-- Create: `realillust-server/src/main/kotlin/com/realillust/onboarding/application/dto/OnboardingCompletionResult.kt`
-- Create: `realillust-server/src/main/kotlin/com/realillust/onboarding/application/OnboardingService.kt`
-- Create: `realillust-server/src/main/kotlin/com/realillust/onboarding/application/exception/OnboardingAlreadyCompletedException.kt`
-- Create: `realillust-server/src/main/kotlin/com/realillust/onboarding/presentation/OnboardingV1Controller.kt`
-- Create: `realillust-server/src/main/kotlin/com/realillust/onboarding/presentation/dto/SubmitOnboardingProfileRequest.kt`
-- Create: `realillust-server/src/main/kotlin/com/realillust/onboarding/presentation/dto/OnboardingCompletionResponse.kt`
-- Modify: `realillust-server/src/main/kotlin/com/realillust/common/presentation/response/AppErrorType.kt`
-- Modify: `realillust-server/src/main/kotlin/com/realillust/common/presentation/GlobalExceptionHandler.kt`
-- Create: `realillust-server/src/test/kotlin/com/realillust/onboarding/presentation/OnboardingE2eTest.kt`
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/onboarding/application/dto/SubmitOnboardingProfileCommand.kt`
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/onboarding/application/dto/OnboardingCompletionResult.kt`
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/onboarding/application/OnboardingService.kt`
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/onboarding/application/exception/OnboardingAlreadyCompletedException.kt`
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/onboarding/presentation/OnboardingV1Controller.kt`
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/onboarding/presentation/dto/SubmitOnboardingProfileRequest.kt`
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/onboarding/presentation/dto/OnboardingCompletionResponse.kt`
+- Modify: `heymoa-server/src/main/kotlin/com/heymoa/common/presentation/response/AppErrorType.kt`
+- Modify: `heymoa-server/src/main/kotlin/com/heymoa/common/presentation/GlobalExceptionHandler.kt`
+- Create: `heymoa-server/src/test/kotlin/com/heymoa/onboarding/presentation/OnboardingE2eTest.kt`
 
 - [ ] **Step 1: Write the E2E tests**
 
 Create `OnboardingE2eTest.kt`:
 
 ```kotlin
-package com.realillust.onboarding.presentation
+package com.heymoa.onboarding.presentation
 
-import com.realillust.auth.application.AuthProperties
-import com.realillust.auth.application.TokenProvider
-import com.realillust.support.AbstractE2eTest
-import com.realillust.user.application.UserRepository
-import com.realillust.user.domain.User
+import com.heymoa.auth.application.AuthProperties
+import com.heymoa.auth.application.TokenProvider
+import com.heymoa.support.AbstractE2eTest
+import com.heymoa.user.application.UserRepository
+import com.heymoa.user.domain.User
 import io.restassured.RestAssured
 import org.hamcrest.Matchers.equalTo
 import org.junit.jupiter.api.Test
@@ -700,7 +700,7 @@ class OnboardingE2eTest(
 Run:
 
 ```bash
-cd /Users/kms/Desktop/realillust/realillust-server
+cd /Users/kms/Desktop/heymoa/heymoa-server
 rtk ./gradlew test --tests '*OnboardingE2eTest'
 ```
 
@@ -711,7 +711,7 @@ Expected: compilation fails because the controller and service do not exist.
 Create `SubmitOnboardingProfileCommand.kt`:
 
 ```kotlin
-package com.realillust.onboarding.application.dto
+package com.heymoa.onboarding.application.dto
 
 data class SubmitOnboardingProfileCommand(
     val userId: Long,
@@ -724,7 +724,7 @@ data class SubmitOnboardingProfileCommand(
 Create `OnboardingCompletionResult.kt`:
 
 ```kotlin
-package com.realillust.onboarding.application.dto
+package com.heymoa.onboarding.application.dto
 
 data class OnboardingCompletionResult(val onboardingCompleted: Boolean)
 ```
@@ -732,9 +732,9 @@ data class OnboardingCompletionResult(val onboardingCompleted: Boolean)
 Create `OnboardingAlreadyCompletedException.kt`:
 
 ```kotlin
-package com.realillust.onboarding.application.exception
+package com.heymoa.onboarding.application.exception
 
-import com.realillust.common.domain.BaseException
+import com.heymoa.common.domain.BaseException
 
 class OnboardingAlreadyCompletedException : BaseException("Onboarding already completed.")
 ```
@@ -744,12 +744,12 @@ class OnboardingAlreadyCompletedException : BaseException("Onboarding already co
 Create `OnboardingService.kt`:
 
 ```kotlin
-package com.realillust.onboarding.application
+package com.heymoa.onboarding.application
 
-import com.realillust.onboarding.application.dto.OnboardingCompletionResult
-import com.realillust.onboarding.application.dto.SubmitOnboardingProfileCommand
-import com.realillust.onboarding.application.exception.OnboardingAlreadyCompletedException
-import com.realillust.onboarding.domain.OnboardingProfile
+import com.heymoa.onboarding.application.dto.OnboardingCompletionResult
+import com.heymoa.onboarding.application.dto.SubmitOnboardingProfileCommand
+import com.heymoa.onboarding.application.exception.OnboardingAlreadyCompletedException
+import com.heymoa.onboarding.domain.OnboardingProfile
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
@@ -783,9 +783,9 @@ class OnboardingService(private val onboardingProfileRepository: OnboardingProfi
 Create `SubmitOnboardingProfileRequest.kt`:
 
 ```kotlin
-package com.realillust.onboarding.presentation.dto
+package com.heymoa.onboarding.presentation.dto
 
-import com.realillust.onboarding.application.dto.SubmitOnboardingProfileCommand
+import com.heymoa.onboarding.application.dto.SubmitOnboardingProfileCommand
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
 
@@ -815,9 +815,9 @@ data class SubmitOnboardingProfileRequest(
 Create `OnboardingCompletionResponse.kt`:
 
 ```kotlin
-package com.realillust.onboarding.presentation.dto
+package com.heymoa.onboarding.presentation.dto
 
-import com.realillust.onboarding.application.dto.OnboardingCompletionResult
+import com.heymoa.onboarding.application.dto.OnboardingCompletionResult
 
 data class OnboardingCompletionResponse(val onboardingCompleted: Boolean)
 
@@ -830,14 +830,14 @@ fun OnboardingCompletionResult.toResponse(): OnboardingCompletionResponse =
 Create `OnboardingV1Controller.kt`:
 
 ```kotlin
-package com.realillust.onboarding.presentation
+package com.heymoa.onboarding.presentation
 
-import com.realillust.common.presentation.response.AppResponse
-import com.realillust.common.presentation.security.UserPrincipal
-import com.realillust.onboarding.application.OnboardingService
-import com.realillust.onboarding.presentation.dto.OnboardingCompletionResponse
-import com.realillust.onboarding.presentation.dto.SubmitOnboardingProfileRequest
-import com.realillust.onboarding.presentation.dto.toResponse
+import com.heymoa.common.presentation.response.AppResponse
+import com.heymoa.common.presentation.security.UserPrincipal
+import com.heymoa.onboarding.application.OnboardingService
+import com.heymoa.onboarding.presentation.dto.OnboardingCompletionResponse
+import com.heymoa.onboarding.presentation.dto.SubmitOnboardingProfileRequest
+import com.heymoa.onboarding.presentation.dto.toResponse
 import jakarta.validation.Valid
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -897,7 +897,7 @@ fun handleMethodArgumentNotValidException(
 Run:
 
 ```bash
-cd /Users/kms/Desktop/realillust/realillust-server
+cd /Users/kms/Desktop/heymoa/heymoa-server
 rtk ./gradlew test --tests '*OnboardingE2eTest'
 ```
 
@@ -906,8 +906,8 @@ Expected: onboarding E2E tests pass.
 - [ ] **Step 9: Commit**
 
 ```bash
-cd /Users/kms/Desktop/realillust/realillust-server
-rtk git add src/main/kotlin/com/realillust/onboarding src/main/kotlin/com/realillust/common src/test/kotlin/com/realillust/onboarding
+cd /Users/kms/Desktop/heymoa/heymoa-server
+rtk git add src/main/kotlin/com/heymoa/onboarding src/main/kotlin/com/heymoa/common src/test/kotlin/com/heymoa/onboarding
 rtk git commit -m "feat: add profile onboarding submission"
 ```
 
@@ -916,26 +916,26 @@ rtk git commit -m "feat: add profile onboarding submission"
 ### Task 5: Enforce Onboarding Before App Feature APIs
 
 **Files:**
-- Create: `realillust-server/src/main/kotlin/com/realillust/onboarding/application/exception/OnboardingRequiredException.kt`
-- Create: `realillust-server/src/main/kotlin/com/realillust/onboarding/presentation/OnboardingRequiredInterceptor.kt`
-- Create: `realillust-server/src/main/kotlin/com/realillust/common/presentation/WebMvcConfig.kt`
-- Modify: `realillust-server/src/main/kotlin/com/realillust/common/presentation/GlobalExceptionHandler.kt`
-- Create: `realillust-server/src/test/kotlin/com/realillust/onboarding/presentation/OnboardingRequiredInterceptorTest.kt`
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/onboarding/application/exception/OnboardingRequiredException.kt`
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/onboarding/presentation/OnboardingRequiredInterceptor.kt`
+- Create: `heymoa-server/src/main/kotlin/com/heymoa/common/presentation/WebMvcConfig.kt`
+- Modify: `heymoa-server/src/main/kotlin/com/heymoa/common/presentation/GlobalExceptionHandler.kt`
+- Create: `heymoa-server/src/test/kotlin/com/heymoa/onboarding/presentation/OnboardingRequiredInterceptorTest.kt`
 
 - [ ] **Step 1: Write the interceptor E2E test with a test-only app endpoint**
 
 Create `OnboardingRequiredInterceptorTest.kt`:
 
 ```kotlin
-package com.realillust.onboarding.presentation
+package com.heymoa.onboarding.presentation
 
-import com.realillust.auth.application.AuthProperties
-import com.realillust.auth.application.TokenProvider
-import com.realillust.onboarding.application.OnboardingProfileRepository
-import com.realillust.onboarding.domain.OnboardingProfile
-import com.realillust.support.AbstractE2eTest
-import com.realillust.user.application.UserRepository
-import com.realillust.user.domain.User
+import com.heymoa.auth.application.AuthProperties
+import com.heymoa.auth.application.TokenProvider
+import com.heymoa.onboarding.application.OnboardingProfileRepository
+import com.heymoa.onboarding.domain.OnboardingProfile
+import com.heymoa.support.AbstractE2eTest
+import com.heymoa.user.application.UserRepository
+import com.heymoa.user.domain.User
 import io.restassured.RestAssured
 import org.hamcrest.Matchers.equalTo
 import org.junit.jupiter.api.Test
@@ -948,64 +948,64 @@ import org.springframework.web.bind.annotation.RestController
 import java.time.Instant
 
 class OnboardingRequiredInterceptorTest(
-    private val userRepository: UserRepository,
-    private val onboardingProfileRepository: OnboardingProfileRepository,
-    private val tokenProvider: TokenProvider,
-    private val authProperties: AuthProperties,
+  private val userRepository: UserRepository,
+  private val onboardingProfileRepository: OnboardingProfileRepository,
+  private val tokenProvider: TokenProvider,
+  private val authProperties: AuthProperties,
 ) : AbstractE2eTest() {
 
-    @Test
-    fun `온보딩 미완료 사용자는 앱 기능 API를 사용할 수 없다`() {
-        val user = userRepository.save(
-            User(name = "Locked User", email = "locked@example.com", emailVerified = true, image = null),
-        )
-        val accessToken = tokenProvider.issueAccessToken(user.id).token
+  @Test
+  fun `온보딩 미완료 사용자는 앱 기능 API를 사용할 수 없다`() {
+    val user = userRepository.save(
+      User(name = "Locked User", email = "locked@example.com", emailVerified = true, image = null),
+    )
+    val accessToken = tokenProvider.issueAccessToken(user.id).token
 
-        RestAssured.given()
-            .cookie(authProperties.accessToken.cookie.name, accessToken)
-            .get("/v1/test-app-feature")
-            .then()
-            .statusCode(HttpStatus.FORBIDDEN.value())
-            .body("error.code", equalTo("ONBOARDING_REQUIRED"))
-    }
+    RestAssured.given()
+      .cookie(authProperties.accessToken.cookie.name, accessToken)
+      .get("/v1/test-app-feature")
+      .then()
+      .statusCode(HttpStatus.FORBIDDEN.value())
+      .body("error.code", equalTo("ONBOARDING_REQUIRED"))
+  }
 
-    @Test
-    fun `온보딩 완료 사용자는 앱 기능 API를 사용할 수 있다`() {
-        val user = userRepository.save(
-            User(name = "Unlocked User", email = "unlocked@example.com", emailVerified = true, image = null),
-        )
-        onboardingProfileRepository.save(
-            OnboardingProfile(
-                userId = user.id,
-                acquisitionSource = "검색",
-                userType = "개발자",
-                primaryUseCase = "API 연동",
-                completedAt = Instant.now(),
-            ),
-        )
-        val accessToken = tokenProvider.issueAccessToken(user.id).token
+  @Test
+  fun `온보딩 완료 사용자는 앱 기능 API를 사용할 수 있다`() {
+    val user = userRepository.save(
+      User(name = "Unlocked User", email = "unlocked@example.com", emailVerified = true, image = null),
+    )
+    onboardingProfileRepository.save(
+      OnboardingProfile(
+        userId = user.id,
+        acquisitionSource = "검색",
+        userType = "개발자",
+        primaryUseCase = "API 연동",
+        completedAt = Instant.now(),
+      ),
+    )
+    val accessToken = tokenProvider.issueAccessToken(user.id).token
 
-        RestAssured.given()
-            .cookie(authProperties.accessToken.cookie.name, accessToken)
-            .get("/v1/test-app-feature")
-            .then()
-            .statusCode(HttpStatus.OK.value())
-            .body("data", equalTo("ok"))
-    }
+    RestAssured.given()
+      .cookie(authProperties.accessToken.cookie.name, accessToken)
+      .get("/v1/test-app-feature")
+      .then()
+      .statusCode(HttpStatus.OK.value())
+      .body("data", equalTo("ok"))
+  }
 
-    @TestConfiguration
-    class TestControllerConfiguration {
-        @Bean
-        fun testAppFeatureController(): TestAppFeatureController = TestAppFeatureController()
-    }
+  @TestConfiguration
+  class TestControllerConfiguration {
+    @Bean
+    fun testAppFeatureController(): TestAppFeatureController = TestAppFeatureController()
+  }
 
-    @RestController
-    @RequestMapping("/v1/test-app-feature")
-    class TestAppFeatureController {
-        @GetMapping
-        fun get(): com.realillust.common.presentation.response.AppResponse<String> =
-            com.realillust.common.presentation.response.AppResponse.success("ok")
-    }
+  @RestController
+  @RequestMapping("/v1/test-app-feature")
+  class TestAppFeatureController {
+    @GetMapping
+    fun get(): com.heymoa.common.presentation.response.AppResponse<String> =
+      com.heymoa.common.presentation.response.AppResponse.success("ok")
+  }
 }
 ```
 
@@ -1014,7 +1014,7 @@ class OnboardingRequiredInterceptorTest(
 Run:
 
 ```bash
-cd /Users/kms/Desktop/realillust/realillust-server
+cd /Users/kms/Desktop/heymoa/heymoa-server
 rtk ./gradlew test --tests '*OnboardingRequiredInterceptorTest'
 ```
 
@@ -1025,9 +1025,9 @@ Expected: first test returns 200 because no onboarding gate exists.
 Create `OnboardingRequiredException.kt`:
 
 ```kotlin
-package com.realillust.onboarding.application.exception
+package com.heymoa.onboarding.application.exception
 
-import com.realillust.common.domain.BaseException
+import com.heymoa.common.domain.BaseException
 
 class OnboardingRequiredException : BaseException("Onboarding is required.")
 ```
@@ -1043,11 +1043,11 @@ is OnboardingRequiredException -> AppErrorType.ONBOARDING_REQUIRED
 Create `OnboardingRequiredInterceptor.kt`:
 
 ```kotlin
-package com.realillust.onboarding.presentation
+package com.heymoa.onboarding.presentation
 
-import com.realillust.common.presentation.security.UserPrincipal
-import com.realillust.onboarding.application.OnboardingProfileRepository
-import com.realillust.onboarding.application.exception.OnboardingRequiredException
+import com.heymoa.common.presentation.security.UserPrincipal
+import com.heymoa.onboarding.application.OnboardingProfileRepository
+import com.heymoa.onboarding.application.exception.OnboardingRequiredException
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.HttpMethod
@@ -1097,9 +1097,9 @@ class OnboardingRequiredInterceptor(
 Create `WebMvcConfig.kt`:
 
 ```kotlin
-package com.realillust.common.presentation
+package com.heymoa.common.presentation
 
-import com.realillust.onboarding.presentation.OnboardingRequiredInterceptor
+import com.heymoa.onboarding.presentation.OnboardingRequiredInterceptor
 import org.springframework.context.annotation.Configuration
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer
@@ -1119,7 +1119,7 @@ class WebMvcConfig(
 Run:
 
 ```bash
-cd /Users/kms/Desktop/realillust/realillust-server
+cd /Users/kms/Desktop/heymoa/heymoa-server
 rtk ./gradlew test --tests '*OnboardingRequiredInterceptorTest'
 rtk ./gradlew test
 ```
@@ -1129,8 +1129,8 @@ Expected: all server tests pass.
 - [ ] **Step 7: Commit**
 
 ```bash
-cd /Users/kms/Desktop/realillust/realillust-server
-rtk git add src/main/kotlin/com/realillust src/test/kotlin/com/realillust/onboarding
+cd /Users/kms/Desktop/heymoa/heymoa-server
+rtk git add src/main/kotlin/com/heymoa src/test/kotlin/com/heymoa/onboarding
 rtk git commit -m "feat: require onboarding for app apis"
 ```
 
@@ -1139,12 +1139,12 @@ rtk git commit -m "feat: require onboarding for app apis"
 ### Task 6: Update Frontend API Paths And Auth Types
 
 **Files:**
-- Modify: `realillust-web/lib/auth/types.ts`
-- Modify: `realillust-web/lib/auth/server.ts`
-- Modify: `realillust-web/lib/auth/api.ts`
-- Modify: `realillust-web/lib/auth/paths.ts`
-- Modify: `realillust-web/lib/api/fetcher.ts`
-- Modify: `realillust-web/proxy.ts`
+- Modify: `heymoa-web/lib/auth/types.ts`
+- Modify: `heymoa-web/lib/auth/server.ts`
+- Modify: `heymoa-web/lib/auth/api.ts`
+- Modify: `heymoa-web/lib/auth/paths.ts`
+- Modify: `heymoa-web/lib/api/fetcher.ts`
+- Modify: `heymoa-web/proxy.ts`
 
 - [ ] **Step 1: Update `AuthUser` type**
 
@@ -1247,7 +1247,7 @@ async function parseResponse<T>(response: Response, responseType?: string) {
 Run:
 
 ```bash
-cd /Users/kms/Desktop/realillust/realillust-web
+cd /Users/kms/Desktop/heymoa/heymoa-web
 rtk pnpm lint
 ```
 
@@ -1256,7 +1256,7 @@ Expected: lint passes.
 - [ ] **Step 5: Commit**
 
 ```bash
-cd /Users/kms/Desktop/realillust/realillust-web
+cd /Users/kms/Desktop/heymoa/heymoa-web
 rtk git add lib proxy.ts
 rtk git commit -m "refactor: use v1 api paths on web"
 ```
@@ -1266,10 +1266,10 @@ rtk git commit -m "refactor: use v1 api paths on web"
 ### Task 7: Add Frontend Onboarding Route Gates
 
 **Files:**
-- Modify: `realillust-web/app/(main)/layout.tsx`
-- Create: `realillust-web/app/onboarding/page.tsx`
-- Modify: `realillust-web/components/NavbarGate.tsx`
-- Modify: `realillust-web/components/FooterGate.tsx`
+- Modify: `heymoa-web/app/(main)/layout.tsx`
+- Create: `heymoa-web/app/onboarding/page.tsx`
+- Modify: `heymoa-web/components/NavbarGate.tsx`
+- Modify: `heymoa-web/components/FooterGate.tsx`
 
 - [ ] **Step 1: Add protected layout server redirect**
 
@@ -1340,7 +1340,7 @@ if (pathname === "/auth/callback" || pathname === "/onboarding") return null;
 Run:
 
 ```bash
-cd /Users/kms/Desktop/realillust/realillust-web
+cd /Users/kms/Desktop/heymoa/heymoa-web
 rtk pnpm lint
 ```
 
@@ -1349,7 +1349,7 @@ Expected: lint passes.
 - [ ] **Step 5: Commit**
 
 ```bash
-cd /Users/kms/Desktop/realillust/realillust-web
+cd /Users/kms/Desktop/heymoa/heymoa-web
 rtk git add app components
 rtk git commit -m "feat: gate onboarding routes"
 ```
@@ -1359,10 +1359,10 @@ rtk git commit -m "feat: gate onboarding routes"
 ### Task 8: Build Korean Onboarding Wizard UI
 
 **Files:**
-- Create: `realillust-web/lib/onboarding/types.ts`
-- Create: `realillust-web/lib/onboarding/options.ts`
-- Create: `realillust-web/lib/onboarding/api.ts`
-- Create: `realillust-web/app/onboarding/onboarding-wizard.tsx`
+- Create: `heymoa-web/lib/onboarding/types.ts`
+- Create: `heymoa-web/lib/onboarding/options.ts`
+- Create: `heymoa-web/lib/onboarding/api.ts`
+- Create: `heymoa-web/app/onboarding/onboarding-wizard.tsx`
 
 - [ ] **Step 1: Add onboarding types**
 
@@ -1405,7 +1405,7 @@ export const ONBOARDING_STEPS: OnboardingStep[] = [
     key: "acquisitionSource",
     eyebrow: "1 / 3",
     title: "어디서 알게 되었나요?",
-    description: "Realillust를 처음 접한 경로를 하나 선택해 주세요.",
+    description: "Heymoa를 처음 접한 경로를 하나 선택해 주세요.",
     options: ["검색", "SNS", "커뮤니티", "지인 추천", "뉴스/블로그"],
   },
   {
@@ -1680,7 +1680,7 @@ export function OnboardingWizard() {
 Run:
 
 ```bash
-cd /Users/kms/Desktop/realillust/realillust-web
+cd /Users/kms/Desktop/heymoa/heymoa-web
 rtk pnpm lint
 rtk pnpm build
 ```
@@ -1690,7 +1690,7 @@ Expected: lint and build pass.
 - [ ] **Step 6: Commit**
 
 ```bash
-cd /Users/kms/Desktop/realillust/realillust-web
+cd /Users/kms/Desktop/heymoa/heymoa-web
 rtk git add app/onboarding lib/onboarding
 rtk git commit -m "feat: add onboarding wizard"
 ```
@@ -1707,7 +1707,7 @@ rtk git commit -m "feat: add onboarding wizard"
 Run:
 
 ```bash
-cd /Users/kms/Desktop/realillust/realillust-server
+cd /Users/kms/Desktop/heymoa/heymoa-server
 rtk ./gradlew test
 ```
 
@@ -1718,7 +1718,7 @@ Expected: all tests pass.
 Run:
 
 ```bash
-cd /Users/kms/Desktop/realillust/realillust-web
+cd /Users/kms/Desktop/heymoa/heymoa-web
 rtk pnpm lint
 rtk pnpm build
 ```
@@ -1730,8 +1730,8 @@ Expected: lint and build pass.
 Run:
 
 ```bash
-cd /Users/kms/Desktop/realillust
-rtk rg '/api/v1|api/v1' realillust-server/src realillust-web/app realillust-web/components realillust-web/lib realillust-web/proxy.ts
+cd /Users/kms/Desktop/heymoa
+rtk rg '/api/v1|api/v1' heymoa-server/src heymoa-web/app heymoa-web/components heymoa-web/lib heymoa-web/proxy.ts
 ```
 
 Expected: no matches in active source code.
@@ -1741,9 +1741,9 @@ Expected: no matches in active source code.
 Run:
 
 ```bash
-cd /Users/kms/Desktop/realillust/realillust-server
+cd /Users/kms/Desktop/heymoa/heymoa-server
 rtk git status --short
-cd /Users/kms/Desktop/realillust/realillust-web
+cd /Users/kms/Desktop/heymoa/heymoa-web
 rtk git status --short
 ```
 

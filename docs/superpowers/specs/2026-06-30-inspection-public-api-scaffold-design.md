@@ -4,7 +4,7 @@
 
 ## 목적
 
-이번 라운드의 목적은 `realillust-server`에 외부 개발자용 inspection API의 최소 골격을 만든다.
+이번 라운드의 목적은 `heymoa-server`에 외부 개발자용 inspection API의 최소 골격을 만든다.
 
 아직 inspection 요청/응답 타입, 이미지 전달 방식, worker dispatch, quota 차감 정책이 확정되지 않았으므로 기능 완성을 목표로 하지 않는다. 대신 앞으로 Phase 1의 admission gate를 순서대로 끼워 넣을 수 있는 서버 구조를 먼저 만든다.
 

@@ -150,7 +150,7 @@ Access token cookie:
 - SameSite: `Lax`
 - Path: `/`
 - Domain local: `localhost`
-- Domain production: `.realillust.com`
+- Domain production: `.heymoa.com`
 - Max age: access token TTL, 30 minutes
 
 Refresh token cookie:
@@ -161,7 +161,7 @@ Refresh token cookie:
 - SameSite: `Lax`
 - Path: `/`
 - Domain local: `localhost`
-- Domain production: `.realillust.com`
+- Domain production: `.heymoa.com`
 - Max age: refresh token TTL, 30 days
 
 OAuth2 temporary cookies should also be HttpOnly, Secure, SameSite=Lax, and short-lived.
@@ -261,8 +261,8 @@ Local:
 
 Production:
 
-- Frontend: `https://realillust.com`
-- Backend: `https://api.realillust.com`
+- Frontend: `https://heymoa.com`
+- Backend: `https://api.heymoa.com`
 
 CORS policy:
 
@@ -271,7 +271,7 @@ CORS policy:
 - Allowed methods include `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, and `OPTIONS`.
 - Allowed headers can remain broad for the MVP, but origins must stay strict.
 
-Because production cookies use `.realillust.com`, the browser can send the cookies to both `realillust.com` and `api.realillust.com`. API calls still require `credentials: "include"` on the frontend.
+Because production cookies use `.heymoa.com`, the browser can send the cookies to both `heymoa.com` and `api.heymoa.com`. API calls still require `credentials: "include"` on the frontend.
 
 ## Backend Changes Needed
 

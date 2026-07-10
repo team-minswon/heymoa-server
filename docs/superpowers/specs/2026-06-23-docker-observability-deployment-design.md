@@ -2,7 +2,7 @@
 
 ## Context
 
-Realillust server is an early-stage Spring Boot service. Deployment will start with a simple Ubuntu server workflow: clone or pull the repository, build the Spring application, build Docker images, and run Docker Compose.
+Heymoa server is an early-stage Spring Boot service. Deployment will start with a simple Ubuntu server workflow: clone or pull the repository, build the Spring application, build Docker images, and run Docker Compose.
 
 The deployment is intentionally split into three Compose domains so each domain can move to a separate EC2 instance later:
 
@@ -128,9 +128,9 @@ Because app, database, and monitoring are separate compose projects, services mu
 
 Initial single-host deployment uses one external Docker network:
 
-- Network name: `realillust`.
-- Each compose file declares `realillust` as an external network.
-- Create `realillust` with `docker network create realillust` before running compose files directly.
+- Network name: `heymoa`.
+- Each compose file declares `heymoa` as an external network.
+- Create `heymoa` with `docker network create heymoa` before running compose files directly.
 - Internal services communicate by Docker service name across compose projects.
 - Only nginx-facing services publish host ports: the API server on `127.0.0.1:8080` and Grafana on `127.0.0.1:3000`.
 
@@ -241,7 +241,7 @@ Initial storage policy:
 The initial Ubuntu deployment flow is:
 
 ```text
-docker network inspect realillust >/dev/null 2>&1 || docker network create realillust
+docker network inspect heymoa >/dev/null 2>&1 || docker network create heymoa
 git pull --ff-only
 ./gradlew bootJar
 docker compose --env-file .env.prod -f deploy/app/compose.yml build api-server

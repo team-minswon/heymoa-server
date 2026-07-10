@@ -4,7 +4,7 @@
 
 **Goal:** Build organization-owned API key management with one-time secret display, hashed secret storage, masked key listing, revoke-only lifecycle, and reusable API key authentication.
 
-**Architecture:** API keys live in a new `com.realillust.apikey` module and reference organizations/users by id columns, not JPA entity relationships. Command operations use `ApiKeyRepository`; console list views use `ApiKeyQueryDao` with Querydsl projections. Public API authentication is implemented as an application service (`ApiKeyAuthenticator`) so a later public inspection API can wire it into a filter or controller without redesigning key storage.
+**Architecture:** API keys live in a new `com.heymoa.apikey` module and reference organizations/users by id columns, not JPA entity relationships. Command operations use `ApiKeyRepository`; console list views use `ApiKeyQueryDao` with Querydsl projections. Public API authentication is implemented as an application service (`ApiKeyAuthenticator`) so a later public inspection API can wire it into a filter or controller without redesigning key storage.
 
 **Tech Stack:** Kotlin, Spring Boot, Spring MVC, Spring Security, Spring Data JPA, Querydsl, Flyway, PostgreSQL/Testcontainers, RestAssured, AssertJ.
 
@@ -15,39 +15,39 @@
 Create:
 
 - `src/main/resources/db/migration/V4__create_api_keys.sql` creates the `api_keys` table and indexes.
-- `src/main/kotlin/com/realillust/apikey/domain/ApiKey.kt` stores the JPA entity with id columns only.
-- `src/main/kotlin/com/realillust/apikey/domain/ApiKeyIdGenerator.kt` generates `key_...` ids.
-- `src/main/kotlin/com/realillust/apikey/domain/ApiSecretGenerator.kt` generates `sk_live_...` secrets and suffixes.
-- `src/main/kotlin/com/realillust/apikey/domain/ApiSecretHasher.kt` hashes secrets with HMAC-SHA-256.
-- `src/main/kotlin/com/realillust/apikey/application/ApiKeyRepository.kt` defines command/auth persistence ports.
-- `src/main/kotlin/com/realillust/apikey/application/ApiKeyQueryDao.kt` defines the console list read-model port.
-- `src/main/kotlin/com/realillust/apikey/application/ApiKeyService.kt` implements create/list/rename/revoke.
-- `src/main/kotlin/com/realillust/apikey/application/ApiKeyAuthenticator.kt` authenticates bearer secrets and updates `last_used_at`.
-- `src/main/kotlin/com/realillust/apikey/application/dto/ApiKeyCreateResult.kt` returns create result with the one-time secret.
-- `src/main/kotlin/com/realillust/apikey/application/dto/ApiKeyListItem.kt` returns list/update/revoke read-model rows.
-- `src/main/kotlin/com/realillust/apikey/application/dto/ApiKeyAuthenticationResult.kt` returns authenticated organization/key ids.
-- `src/main/kotlin/com/realillust/apikey/application/exception/ApiKeyNotFoundException.kt`
-- `src/main/kotlin/com/realillust/apikey/application/exception/ApiKeyAuthenticationException.kt`
-- `src/main/kotlin/com/realillust/apikey/application/exception/ApiKeyInvalidNameException.kt`
-- `src/main/kotlin/com/realillust/apikey/infra/persistence/ApiKeyJpaRepository.kt`
-- `src/main/kotlin/com/realillust/apikey/infra/persistence/ApiKeyRepositoryImpl.kt`
-- `src/main/kotlin/com/realillust/apikey/infra/persistence/ApiKeyQueryDaoImpl.kt`
-- `src/main/kotlin/com/realillust/apikey/presentation/ApiKeyV1Controller.kt`
-- `src/main/kotlin/com/realillust/apikey/presentation/dto/ApiKeyResponse.kt`
-- `src/main/kotlin/com/realillust/apikey/presentation/dto/CreateApiKeyRequest.kt`
-- `src/main/kotlin/com/realillust/apikey/presentation/dto/CreateApiKeyResponse.kt`
-- `src/main/kotlin/com/realillust/apikey/presentation/dto/UpdateApiKeyRequest.kt`
-- `src/test/kotlin/com/realillust/apikey/domain/ApiSecretHasherTest.kt`
-- `src/test/kotlin/com/realillust/apikey/infra/persistence/ApiKeyRepositoryTest.kt`
-- `src/test/kotlin/com/realillust/apikey/application/ApiKeyServiceTest.kt`
-- `src/test/kotlin/com/realillust/apikey/application/ApiKeyAuthenticatorTest.kt`
-- `src/test/kotlin/com/realillust/apikey/presentation/ApiKeyE2eTest.kt`
+- `src/main/kotlin/com/heymoa/apikey/domain/ApiKey.kt` stores the JPA entity with id columns only.
+- `src/main/kotlin/com/heymoa/apikey/domain/ApiKeyIdGenerator.kt` generates `key_...` ids.
+- `src/main/kotlin/com/heymoa/apikey/domain/ApiSecretGenerator.kt` generates `sk_live_...` secrets and suffixes.
+- `src/main/kotlin/com/heymoa/apikey/domain/ApiSecretHasher.kt` hashes secrets with HMAC-SHA-256.
+- `src/main/kotlin/com/heymoa/apikey/application/ApiKeyRepository.kt` defines command/auth persistence ports.
+- `src/main/kotlin/com/heymoa/apikey/application/ApiKeyQueryDao.kt` defines the console list read-model port.
+- `src/main/kotlin/com/heymoa/apikey/application/ApiKeyService.kt` implements create/list/rename/revoke.
+- `src/main/kotlin/com/heymoa/apikey/application/ApiKeyAuthenticator.kt` authenticates bearer secrets and updates `last_used_at`.
+- `src/main/kotlin/com/heymoa/apikey/application/dto/ApiKeyCreateResult.kt` returns create result with the one-time secret.
+- `src/main/kotlin/com/heymoa/apikey/application/dto/ApiKeyListItem.kt` returns list/update/revoke read-model rows.
+- `src/main/kotlin/com/heymoa/apikey/application/dto/ApiKeyAuthenticationResult.kt` returns authenticated organization/key ids.
+- `src/main/kotlin/com/heymoa/apikey/application/exception/ApiKeyNotFoundException.kt`
+- `src/main/kotlin/com/heymoa/apikey/application/exception/ApiKeyAuthenticationException.kt`
+- `src/main/kotlin/com/heymoa/apikey/application/exception/ApiKeyInvalidNameException.kt`
+- `src/main/kotlin/com/heymoa/apikey/infra/persistence/ApiKeyJpaRepository.kt`
+- `src/main/kotlin/com/heymoa/apikey/infra/persistence/ApiKeyRepositoryImpl.kt`
+- `src/main/kotlin/com/heymoa/apikey/infra/persistence/ApiKeyQueryDaoImpl.kt`
+- `src/main/kotlin/com/heymoa/apikey/presentation/ApiKeyV1Controller.kt`
+- `src/main/kotlin/com/heymoa/apikey/presentation/dto/ApiKeyResponse.kt`
+- `src/main/kotlin/com/heymoa/apikey/presentation/dto/CreateApiKeyRequest.kt`
+- `src/main/kotlin/com/heymoa/apikey/presentation/dto/CreateApiKeyResponse.kt`
+- `src/main/kotlin/com/heymoa/apikey/presentation/dto/UpdateApiKeyRequest.kt`
+- `src/test/kotlin/com/heymoa/apikey/domain/ApiSecretHasherTest.kt`
+- `src/test/kotlin/com/heymoa/apikey/infra/persistence/ApiKeyRepositoryTest.kt`
+- `src/test/kotlin/com/heymoa/apikey/application/ApiKeyServiceTest.kt`
+- `src/test/kotlin/com/heymoa/apikey/application/ApiKeyAuthenticatorTest.kt`
+- `src/test/kotlin/com/heymoa/apikey/presentation/ApiKeyE2eTest.kt`
 
 Modify:
 
-- `src/main/kotlin/com/realillust/common/presentation/GlobalExceptionHandler.kt` maps API key exceptions.
-- `src/main/kotlin/com/realillust/common/presentation/response/AppErrorType.kt` adds API key errors.
-- `src/main/kotlin/com/realillust/organization/application/OrganizationService.kt` adds an owner-check method for API key services.
+- `src/main/kotlin/com/heymoa/common/presentation/GlobalExceptionHandler.kt` maps API key exceptions.
+- `src/main/kotlin/com/heymoa/common/presentation/response/AppErrorType.kt` adds API key errors.
+- `src/main/kotlin/com/heymoa/organization/application/OrganizationService.kt` adds an owner-check method for API key services.
 
 Generated by build:
 
@@ -59,32 +59,32 @@ Generated by build:
 
 **Files:**
 - Create: `src/main/resources/db/migration/V4__create_api_keys.sql`
-- Create: `src/main/kotlin/com/realillust/apikey/domain/ApiKey.kt`
-- Create: `src/main/kotlin/com/realillust/apikey/application/ApiKeyRepository.kt`
-- Create: `src/main/kotlin/com/realillust/apikey/infra/persistence/ApiKeyJpaRepository.kt`
-- Create: `src/main/kotlin/com/realillust/apikey/infra/persistence/ApiKeyRepositoryImpl.kt`
-- Test: `src/test/kotlin/com/realillust/apikey/infra/persistence/ApiKeyRepositoryTest.kt`
+- Create: `src/main/kotlin/com/heymoa/apikey/domain/ApiKey.kt`
+- Create: `src/main/kotlin/com/heymoa/apikey/application/ApiKeyRepository.kt`
+- Create: `src/main/kotlin/com/heymoa/apikey/infra/persistence/ApiKeyJpaRepository.kt`
+- Create: `src/main/kotlin/com/heymoa/apikey/infra/persistence/ApiKeyRepositoryImpl.kt`
+- Test: `src/test/kotlin/com/heymoa/apikey/infra/persistence/ApiKeyRepositoryTest.kt`
 
 - [ ] **Step 1: Write the failing repository test**
 
-Create `src/test/kotlin/com/realillust/apikey/infra/persistence/ApiKeyRepositoryTest.kt`:
+Create `src/test/kotlin/com/heymoa/apikey/infra/persistence/ApiKeyRepositoryTest.kt`:
 
 ```kotlin
-package com.realillust.apikey.infra.persistence
+package com.heymoa.apikey.infra.persistence
 
-import com.realillust.apikey.application.ApiKeyRepository
-import com.realillust.apikey.domain.ApiKey
-import com.realillust.organization.application.OrganizationEntitlementRepository
-import com.realillust.organization.application.OrganizationMemberRepository
-import com.realillust.organization.application.OrganizationRepository
-import com.realillust.organization.domain.Organization
-import com.realillust.organization.domain.OrganizationEntitlement
-import com.realillust.organization.domain.OrganizationMember
-import com.realillust.organization.domain.OrganizationRole
-import com.realillust.organization.domain.PlanCode
-import com.realillust.support.AbstractIntegrationTest
-import com.realillust.user.application.UserRepository
-import com.realillust.user.domain.User
+import com.heymoa.apikey.application.ApiKeyRepository
+import com.heymoa.apikey.domain.ApiKey
+import com.heymoa.organization.application.OrganizationEntitlementRepository
+import com.heymoa.organization.application.OrganizationMemberRepository
+import com.heymoa.organization.application.OrganizationRepository
+import com.heymoa.organization.domain.Organization
+import com.heymoa.organization.domain.OrganizationEntitlement
+import com.heymoa.organization.domain.OrganizationMember
+import com.heymoa.organization.domain.OrganizationRole
+import com.heymoa.organization.domain.PlanCode
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.user.application.UserRepository
+import com.heymoa.user.domain.User
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
@@ -178,7 +178,7 @@ class ApiKeyRepositoryTest(
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.apikey.infra.persistence.ApiKeyRepositoryTest
+rtk ./gradlew test --tests com.heymoa.apikey.infra.persistence.ApiKeyRepositoryTest
 ```
 
 Expected: FAIL because `ApiKeyRepository` and `ApiKey` do not exist.
@@ -211,12 +211,12 @@ create index idx_api_keys_created_by_user
 
 - [ ] **Step 4: Add ApiKey entity**
 
-Create `src/main/kotlin/com/realillust/apikey/domain/ApiKey.kt`:
+Create `src/main/kotlin/com/heymoa/apikey/domain/ApiKey.kt`:
 
 ```kotlin
-package com.realillust.apikey.domain
+package com.heymoa.apikey.domain
 
-import com.realillust.common.infra.persistence.AuditableEntity
+import com.heymoa.common.infra.persistence.AuditableEntity
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.GeneratedValue
@@ -270,12 +270,12 @@ class ApiKey(
 
 - [ ] **Step 5: Add repository port and adapter**
 
-Create `src/main/kotlin/com/realillust/apikey/application/ApiKeyRepository.kt`:
+Create `src/main/kotlin/com/heymoa/apikey/application/ApiKeyRepository.kt`:
 
 ```kotlin
-package com.realillust.apikey.application
+package com.heymoa.apikey.application
 
-import com.realillust.apikey.domain.ApiKey
+import com.heymoa.apikey.domain.ApiKey
 
 interface ApiKeyRepository {
     fun save(apiKey: ApiKey): ApiKey
@@ -284,12 +284,12 @@ interface ApiKeyRepository {
 }
 ```
 
-Create `src/main/kotlin/com/realillust/apikey/infra/persistence/ApiKeyJpaRepository.kt`:
+Create `src/main/kotlin/com/heymoa/apikey/infra/persistence/ApiKeyJpaRepository.kt`:
 
 ```kotlin
-package com.realillust.apikey.infra.persistence
+package com.heymoa.apikey.infra.persistence
 
-import com.realillust.apikey.domain.ApiKey
+import com.heymoa.apikey.domain.ApiKey
 import org.springframework.data.jpa.repository.JpaRepository
 
 interface ApiKeyJpaRepository : JpaRepository<ApiKey, Long> {
@@ -298,13 +298,13 @@ interface ApiKeyJpaRepository : JpaRepository<ApiKey, Long> {
 }
 ```
 
-Create `src/main/kotlin/com/realillust/apikey/infra/persistence/ApiKeyRepositoryImpl.kt`:
+Create `src/main/kotlin/com/heymoa/apikey/infra/persistence/ApiKeyRepositoryImpl.kt`:
 
 ```kotlin
-package com.realillust.apikey.infra.persistence
+package com.heymoa.apikey.infra.persistence
 
-import com.realillust.apikey.application.ApiKeyRepository
-import com.realillust.apikey.domain.ApiKey
+import com.heymoa.apikey.application.ApiKeyRepository
+import com.heymoa.apikey.domain.ApiKey
 import org.springframework.stereotype.Repository
 
 @Repository
@@ -323,7 +323,7 @@ class ApiKeyRepositoryImpl(private val apiKeyJpaRepository: ApiKeyJpaRepository)
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.apikey.infra.persistence.ApiKeyRepositoryTest
+rtk ./gradlew test --tests com.heymoa.apikey.infra.persistence.ApiKeyRepositoryTest
 ```
 
 Expected: PASS.
@@ -331,7 +331,7 @@ Expected: PASS.
 - [ ] **Step 7: Commit**
 
 ```bash
-rtk git add src/main/resources/db/migration/V4__create_api_keys.sql src/main/kotlin/com/realillust/apikey/domain/ApiKey.kt src/main/kotlin/com/realillust/apikey/application/ApiKeyRepository.kt src/main/kotlin/com/realillust/apikey/infra/persistence/ApiKeyJpaRepository.kt src/main/kotlin/com/realillust/apikey/infra/persistence/ApiKeyRepositoryImpl.kt src/test/kotlin/com/realillust/apikey/infra/persistence/ApiKeyRepositoryTest.kt
+rtk git add src/main/resources/db/migration/V4__create_api_keys.sql src/main/kotlin/com/heymoa/apikey/domain/ApiKey.kt src/main/kotlin/com/heymoa/apikey/application/ApiKeyRepository.kt src/main/kotlin/com/heymoa/apikey/infra/persistence/ApiKeyJpaRepository.kt src/main/kotlin/com/heymoa/apikey/infra/persistence/ApiKeyRepositoryImpl.kt src/test/kotlin/com/heymoa/apikey/infra/persistence/ApiKeyRepositoryTest.kt
 rtk git commit -m "feat: add api key persistence"
 ```
 
@@ -340,17 +340,17 @@ rtk git commit -m "feat: add api key persistence"
 ### Task 2: Add Secret Generation and Hashing
 
 **Files:**
-- Create: `src/main/kotlin/com/realillust/apikey/domain/ApiKeyIdGenerator.kt`
-- Create: `src/main/kotlin/com/realillust/apikey/domain/ApiSecretGenerator.kt`
-- Create: `src/main/kotlin/com/realillust/apikey/domain/ApiSecretHasher.kt`
-- Test: `src/test/kotlin/com/realillust/apikey/domain/ApiSecretHasherTest.kt`
+- Create: `src/main/kotlin/com/heymoa/apikey/domain/ApiKeyIdGenerator.kt`
+- Create: `src/main/kotlin/com/heymoa/apikey/domain/ApiSecretGenerator.kt`
+- Create: `src/main/kotlin/com/heymoa/apikey/domain/ApiSecretHasher.kt`
+- Test: `src/test/kotlin/com/heymoa/apikey/domain/ApiSecretHasherTest.kt`
 
 - [ ] **Step 1: Write failing domain tests**
 
-Create `src/test/kotlin/com/realillust/apikey/domain/ApiSecretHasherTest.kt`:
+Create `src/test/kotlin/com/heymoa/apikey/domain/ApiSecretHasherTest.kt`:
 
 ```kotlin
-package com.realillust.apikey.domain
+package com.heymoa.apikey.domain
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -404,17 +404,17 @@ class ApiSecretHasherTest {
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.apikey.domain.ApiSecretHasherTest
+rtk ./gradlew test --tests com.heymoa.apikey.domain.ApiSecretHasherTest
 ```
 
 Expected: FAIL because generator and hasher classes do not exist.
 
 - [ ] **Step 3: Implement generators and hasher**
 
-Create `src/main/kotlin/com/realillust/apikey/domain/ApiKeyIdGenerator.kt`:
+Create `src/main/kotlin/com/heymoa/apikey/domain/ApiKeyIdGenerator.kt`:
 
 ```kotlin
-package com.realillust.apikey.domain
+package com.heymoa.apikey.domain
 
 import org.springframework.stereotype.Component
 import java.security.SecureRandom
@@ -433,10 +433,10 @@ class ApiKeyIdGenerator {
 }
 ```
 
-Create `src/main/kotlin/com/realillust/apikey/domain/ApiSecretGenerator.kt`:
+Create `src/main/kotlin/com/heymoa/apikey/domain/ApiSecretGenerator.kt`:
 
 ```kotlin
-package com.realillust.apikey.domain
+package com.heymoa.apikey.domain
 
 import org.springframework.stereotype.Component
 import java.security.SecureRandom
@@ -464,10 +464,10 @@ class ApiSecretGenerator {
 }
 ```
 
-Create `src/main/kotlin/com/realillust/apikey/domain/ApiSecretHasher.kt`:
+Create `src/main/kotlin/com/heymoa/apikey/domain/ApiSecretHasher.kt`:
 
 ```kotlin
-package com.realillust.apikey.domain
+package com.heymoa.apikey.domain
 
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
@@ -477,7 +477,7 @@ import javax.crypto.spec.SecretKeySpec
 
 @Component
 class ApiSecretHasher(
-    @Value("\${realillust.api-key.hash-pepper:test-api-key-pepper}") private val pepper: String,
+    @Value("\${heymoa.api-key.hash-pepper:test-api-key-pepper}") private val pepper: String,
 ) {
     private val encoder = Base64.getUrlEncoder().withoutPadding()
 
@@ -494,7 +494,7 @@ class ApiSecretHasher(
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.apikey.domain.ApiSecretHasherTest
+rtk ./gradlew test --tests com.heymoa.apikey.domain.ApiSecretHasherTest
 ```
 
 Expected: PASS.
@@ -502,7 +502,7 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-rtk git add src/main/kotlin/com/realillust/apikey/domain/ApiKeyIdGenerator.kt src/main/kotlin/com/realillust/apikey/domain/ApiSecretGenerator.kt src/main/kotlin/com/realillust/apikey/domain/ApiSecretHasher.kt src/test/kotlin/com/realillust/apikey/domain/ApiSecretHasherTest.kt
+rtk git add src/main/kotlin/com/heymoa/apikey/domain/ApiKeyIdGenerator.kt src/main/kotlin/com/heymoa/apikey/domain/ApiSecretGenerator.kt src/main/kotlin/com/heymoa/apikey/domain/ApiSecretHasher.kt src/test/kotlin/com/heymoa/apikey/domain/ApiSecretHasherTest.kt
 rtk git commit -m "feat: add api key secret utilities"
 ```
 
@@ -511,35 +511,35 @@ rtk git commit -m "feat: add api key secret utilities"
 ### Task 3: Add Service Layer for Create, Rename, and Revoke
 
 **Files:**
-- Modify: `src/main/kotlin/com/realillust/organization/application/OrganizationService.kt`
-- Create: `src/main/kotlin/com/realillust/apikey/application/ApiKeyService.kt`
-- Create: `src/main/kotlin/com/realillust/apikey/application/dto/ApiKeyCreateResult.kt`
-- Create: `src/main/kotlin/com/realillust/apikey/application/dto/ApiKeyListItem.kt`
-- Create: `src/main/kotlin/com/realillust/apikey/application/exception/ApiKeyNotFoundException.kt`
-- Create: `src/main/kotlin/com/realillust/apikey/application/exception/ApiKeyInvalidNameException.kt`
-- Test: `src/test/kotlin/com/realillust/apikey/application/ApiKeyServiceTest.kt`
+- Modify: `src/main/kotlin/com/heymoa/organization/application/OrganizationService.kt`
+- Create: `src/main/kotlin/com/heymoa/apikey/application/ApiKeyService.kt`
+- Create: `src/main/kotlin/com/heymoa/apikey/application/dto/ApiKeyCreateResult.kt`
+- Create: `src/main/kotlin/com/heymoa/apikey/application/dto/ApiKeyListItem.kt`
+- Create: `src/main/kotlin/com/heymoa/apikey/application/exception/ApiKeyNotFoundException.kt`
+- Create: `src/main/kotlin/com/heymoa/apikey/application/exception/ApiKeyInvalidNameException.kt`
+- Test: `src/test/kotlin/com/heymoa/apikey/application/ApiKeyServiceTest.kt`
 
 - [ ] **Step 1: Write failing service tests**
 
-Create `src/test/kotlin/com/realillust/apikey/application/ApiKeyServiceTest.kt`:
+Create `src/test/kotlin/com/heymoa/apikey/application/ApiKeyServiceTest.kt`:
 
 ```kotlin
-package com.realillust.apikey.application
+package com.heymoa.apikey.application
 
-import com.realillust.apikey.application.exception.ApiKeyInvalidNameException
-import com.realillust.apikey.application.exception.ApiKeyNotFoundException
-import com.realillust.apikey.domain.ApiSecretHasher
-import com.realillust.organization.application.OrganizationEntitlementRepository
-import com.realillust.organization.application.OrganizationMemberRepository
-import com.realillust.organization.application.OrganizationRepository
-import com.realillust.organization.domain.Organization
-import com.realillust.organization.domain.OrganizationEntitlement
-import com.realillust.organization.domain.OrganizationMember
-import com.realillust.organization.domain.OrganizationRole
-import com.realillust.organization.domain.PlanCode
-import com.realillust.support.AbstractIntegrationTest
-import com.realillust.user.application.UserRepository
-import com.realillust.user.domain.User
+import com.heymoa.apikey.application.exception.ApiKeyInvalidNameException
+import com.heymoa.apikey.application.exception.ApiKeyNotFoundException
+import com.heymoa.apikey.domain.ApiSecretHasher
+import com.heymoa.organization.application.OrganizationEntitlementRepository
+import com.heymoa.organization.application.OrganizationMemberRepository
+import com.heymoa.organization.application.OrganizationRepository
+import com.heymoa.organization.domain.Organization
+import com.heymoa.organization.domain.OrganizationEntitlement
+import com.heymoa.organization.domain.OrganizationMember
+import com.heymoa.organization.domain.OrganizationRole
+import com.heymoa.organization.domain.PlanCode
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.user.application.UserRepository
+import com.heymoa.user.domain.User
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -667,14 +667,14 @@ class ApiKeyServiceTest(
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.apikey.application.ApiKeyServiceTest
+rtk ./gradlew test --tests com.heymoa.apikey.application.ApiKeyServiceTest
 ```
 
 Expected: FAIL because `ApiKeyService` and DTO/exception classes do not exist.
 
 - [ ] **Step 3: Add organization owner check**
 
-Modify `src/main/kotlin/com/realillust/organization/application/OrganizationService.kt` by adding this method inside `OrganizationService`:
+Modify `src/main/kotlin/com/heymoa/organization/application/OrganizationService.kt` by adding this method inside `OrganizationService`:
 
 ```kotlin
 @Transactional(readOnly = true)
@@ -691,10 +691,10 @@ fun requireOwner(userId: Long, publicId: String): Organization {
 
 - [ ] **Step 4: Add DTOs and exceptions**
 
-Create `src/main/kotlin/com/realillust/apikey/application/dto/ApiKeyCreateResult.kt`:
+Create `src/main/kotlin/com/heymoa/apikey/application/dto/ApiKeyCreateResult.kt`:
 
 ```kotlin
-package com.realillust.apikey.application.dto
+package com.heymoa.apikey.application.dto
 
 import java.time.Instant
 
@@ -708,10 +708,10 @@ data class ApiKeyCreateResult(
 )
 ```
 
-Create `src/main/kotlin/com/realillust/apikey/application/dto/ApiKeyListItem.kt`:
+Create `src/main/kotlin/com/heymoa/apikey/application/dto/ApiKeyListItem.kt`:
 
 ```kotlin
-package com.realillust.apikey.application.dto
+package com.heymoa.apikey.application.dto
 
 import java.time.Instant
 
@@ -731,44 +731,44 @@ data class ApiKeyListItem(
 )
 ```
 
-Create `src/main/kotlin/com/realillust/apikey/application/exception/ApiKeyNotFoundException.kt`:
+Create `src/main/kotlin/com/heymoa/apikey/application/exception/ApiKeyNotFoundException.kt`:
 
 ```kotlin
-package com.realillust.apikey.application.exception
+package com.heymoa.apikey.application.exception
 
-import com.realillust.common.domain.BaseException
+import com.heymoa.common.domain.BaseException
 
 class ApiKeyNotFoundException(message: String = "API key not found.") : BaseException(message)
 ```
 
-Create `src/main/kotlin/com/realillust/apikey/application/exception/ApiKeyInvalidNameException.kt`:
+Create `src/main/kotlin/com/heymoa/apikey/application/exception/ApiKeyInvalidNameException.kt`:
 
 ```kotlin
-package com.realillust.apikey.application.exception
+package com.heymoa.apikey.application.exception
 
-import com.realillust.common.domain.BaseException
+import com.heymoa.common.domain.BaseException
 
 class ApiKeyInvalidNameException(message: String = "API key name is invalid.") : BaseException(message)
 ```
 
 - [ ] **Step 5: Implement ApiKeyService**
 
-Create `src/main/kotlin/com/realillust/apikey/application/ApiKeyService.kt`:
+Create `src/main/kotlin/com/heymoa/apikey/application/ApiKeyService.kt`:
 
 ```kotlin
-package com.realillust.apikey.application
+package com.heymoa.apikey.application
 
-import com.realillust.apikey.application.dto.ApiKeyCreateResult
-import com.realillust.apikey.application.dto.ApiKeyCreatedByResult
-import com.realillust.apikey.application.dto.ApiKeyListItem
-import com.realillust.apikey.application.exception.ApiKeyInvalidNameException
-import com.realillust.apikey.application.exception.ApiKeyNotFoundException
-import com.realillust.apikey.domain.ApiKey
-import com.realillust.apikey.domain.ApiKeyIdGenerator
-import com.realillust.apikey.domain.ApiSecretGenerator
-import com.realillust.apikey.domain.ApiSecretHasher
-import com.realillust.organization.application.OrganizationService
-import com.realillust.user.application.UserRepository
+import com.heymoa.apikey.application.dto.ApiKeyCreateResult
+import com.heymoa.apikey.application.dto.ApiKeyCreatedByResult
+import com.heymoa.apikey.application.dto.ApiKeyListItem
+import com.heymoa.apikey.application.exception.ApiKeyInvalidNameException
+import com.heymoa.apikey.application.exception.ApiKeyNotFoundException
+import com.heymoa.apikey.domain.ApiKey
+import com.heymoa.apikey.domain.ApiKeyIdGenerator
+import com.heymoa.apikey.domain.ApiSecretGenerator
+import com.heymoa.apikey.domain.ApiSecretHasher
+import com.heymoa.organization.application.OrganizationService
+import com.heymoa.user.application.UserRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -868,7 +868,7 @@ class ApiKeyService(
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.apikey.application.ApiKeyServiceTest
+rtk ./gradlew test --tests com.heymoa.apikey.application.ApiKeyServiceTest
 ```
 
 Expected: PASS.
@@ -876,7 +876,7 @@ Expected: PASS.
 - [ ] **Step 7: Commit**
 
 ```bash
-rtk git add src/main/kotlin/com/realillust/organization/application/OrganizationService.kt src/main/kotlin/com/realillust/apikey/application src/test/kotlin/com/realillust/apikey/application/ApiKeyServiceTest.kt
+rtk git add src/main/kotlin/com/heymoa/organization/application/OrganizationService.kt src/main/kotlin/com/heymoa/apikey/application src/test/kotlin/com/heymoa/apikey/application/ApiKeyServiceTest.kt
 rtk git commit -m "feat: add api key service"
 ```
 
@@ -885,33 +885,33 @@ rtk git commit -m "feat: add api key service"
 ### Task 4: Add Query DAO for API Key List
 
 **Files:**
-- Create: `src/main/kotlin/com/realillust/apikey/application/ApiKeyQueryDao.kt`
-- Create: `src/main/kotlin/com/realillust/apikey/infra/persistence/ApiKeyQueryDaoImpl.kt`
-- Modify: `src/main/kotlin/com/realillust/apikey/application/ApiKeyService.kt`
-- Test: `src/test/kotlin/com/realillust/apikey/infra/persistence/ApiKeyQueryDaoTest.kt`
+- Create: `src/main/kotlin/com/heymoa/apikey/application/ApiKeyQueryDao.kt`
+- Create: `src/main/kotlin/com/heymoa/apikey/infra/persistence/ApiKeyQueryDaoImpl.kt`
+- Modify: `src/main/kotlin/com/heymoa/apikey/application/ApiKeyService.kt`
+- Test: `src/test/kotlin/com/heymoa/apikey/infra/persistence/ApiKeyQueryDaoTest.kt`
 
 - [ ] **Step 1: Write failing DAO test**
 
-Create `src/test/kotlin/com/realillust/apikey/infra/persistence/ApiKeyQueryDaoTest.kt`:
+Create `src/test/kotlin/com/heymoa/apikey/infra/persistence/ApiKeyQueryDaoTest.kt`:
 
 ```kotlin
-package com.realillust.apikey.infra.persistence
+package com.heymoa.apikey.infra.persistence
 
-import com.realillust.apikey.application.ApiKeyQueryDao
-import com.realillust.apikey.application.ApiKeyRepository
-import com.realillust.apikey.application.ApiKeyStatusFilter
-import com.realillust.apikey.domain.ApiKey
-import com.realillust.organization.application.OrganizationEntitlementRepository
-import com.realillust.organization.application.OrganizationMemberRepository
-import com.realillust.organization.application.OrganizationRepository
-import com.realillust.organization.domain.Organization
-import com.realillust.organization.domain.OrganizationEntitlement
-import com.realillust.organization.domain.OrganizationMember
-import com.realillust.organization.domain.OrganizationRole
-import com.realillust.organization.domain.PlanCode
-import com.realillust.support.AbstractIntegrationTest
-import com.realillust.user.application.UserRepository
-import com.realillust.user.domain.User
+import com.heymoa.apikey.application.ApiKeyQueryDao
+import com.heymoa.apikey.application.ApiKeyRepository
+import com.heymoa.apikey.application.ApiKeyStatusFilter
+import com.heymoa.apikey.domain.ApiKey
+import com.heymoa.organization.application.OrganizationEntitlementRepository
+import com.heymoa.organization.application.OrganizationMemberRepository
+import com.heymoa.organization.application.OrganizationRepository
+import com.heymoa.organization.domain.Organization
+import com.heymoa.organization.domain.OrganizationEntitlement
+import com.heymoa.organization.domain.OrganizationMember
+import com.heymoa.organization.domain.OrganizationRole
+import com.heymoa.organization.domain.PlanCode
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.user.application.UserRepository
+import com.heymoa.user.domain.User
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
@@ -1007,19 +1007,19 @@ class ApiKeyQueryDaoTest(
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.apikey.infra.persistence.ApiKeyQueryDaoTest
+rtk ./gradlew test --tests com.heymoa.apikey.infra.persistence.ApiKeyQueryDaoTest
 ```
 
 Expected: FAIL because `ApiKeyQueryDao` does not exist.
 
 - [ ] **Step 3: Add query port**
 
-Create `src/main/kotlin/com/realillust/apikey/application/ApiKeyQueryDao.kt`:
+Create `src/main/kotlin/com/heymoa/apikey/application/ApiKeyQueryDao.kt`:
 
 ```kotlin
-package com.realillust.apikey.application
+package com.heymoa.apikey.application
 
-import com.realillust.apikey.application.dto.ApiKeyListItem
+import com.heymoa.apikey.application.dto.ApiKeyListItem
 
 enum class ApiKeyStatusFilter {
     ACTIVE,
@@ -1038,19 +1038,19 @@ interface ApiKeyQueryDao {
 
 - [ ] **Step 4: Add Querydsl DAO implementation**
 
-Create `src/main/kotlin/com/realillust/apikey/infra/persistence/ApiKeyQueryDaoImpl.kt`:
+Create `src/main/kotlin/com/heymoa/apikey/infra/persistence/ApiKeyQueryDaoImpl.kt`:
 
 ```kotlin
-package com.realillust.apikey.infra.persistence
+package com.heymoa.apikey.infra.persistence
 
 import com.querydsl.core.types.dsl.CaseBuilder
 import com.querydsl.jpa.impl.JPAQueryFactory
-import com.realillust.apikey.application.ApiKeyQueryDao
-import com.realillust.apikey.application.ApiKeyStatusFilter
-import com.realillust.apikey.application.dto.ApiKeyCreatedByResult
-import com.realillust.apikey.application.dto.ApiKeyListItem
-import com.realillust.apikey.domain.QApiKey.Companion.apiKey
-import com.realillust.user.domain.QUser.Companion.user
+import com.heymoa.apikey.application.ApiKeyQueryDao
+import com.heymoa.apikey.application.ApiKeyStatusFilter
+import com.heymoa.apikey.application.dto.ApiKeyCreatedByResult
+import com.heymoa.apikey.application.dto.ApiKeyListItem
+import com.heymoa.apikey.domain.QApiKey.Companion.apiKey
+import com.heymoa.user.domain.QUser.Companion.user
 import org.springframework.stereotype.Repository
 
 @Repository
@@ -1107,7 +1107,7 @@ class ApiKeyQueryDaoImpl(private val queryFactory: JPAQueryFactory) : ApiKeyQuer
 
 - [ ] **Step 5: Add list method to service**
 
-Modify `src/main/kotlin/com/realillust/apikey/application/ApiKeyService.kt` constructor to include:
+Modify `src/main/kotlin/com/heymoa/apikey/application/ApiKeyService.kt` constructor to include:
 
 ```kotlin
 private val apiKeyQueryDao: ApiKeyQueryDao,
@@ -1137,7 +1137,7 @@ fun list(
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.apikey.infra.persistence.ApiKeyQueryDaoTest
+rtk ./gradlew test --tests com.heymoa.apikey.infra.persistence.ApiKeyQueryDaoTest
 ```
 
 Expected: PASS. If Querydsl generated sources are stale, run `rtk ./gradlew kspKotlin` once, then rerun the test.
@@ -1147,7 +1147,7 @@ Expected: PASS. If Querydsl generated sources are stale, run `rtk ./gradlew kspK
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.apikey.application.ApiKeyServiceTest
+rtk ./gradlew test --tests com.heymoa.apikey.application.ApiKeyServiceTest
 ```
 
 Expected: PASS.
@@ -1155,7 +1155,7 @@ Expected: PASS.
 - [ ] **Step 8: Commit**
 
 ```bash
-rtk git add src/main/kotlin/com/realillust/apikey/application/ApiKeyQueryDao.kt src/main/kotlin/com/realillust/apikey/infra/persistence/ApiKeyQueryDaoImpl.kt src/main/kotlin/com/realillust/apikey/application/ApiKeyService.kt src/test/kotlin/com/realillust/apikey/infra/persistence/ApiKeyQueryDaoTest.kt
+rtk git add src/main/kotlin/com/heymoa/apikey/application/ApiKeyQueryDao.kt src/main/kotlin/com/heymoa/apikey/infra/persistence/ApiKeyQueryDaoImpl.kt src/main/kotlin/com/heymoa/apikey/application/ApiKeyService.kt src/test/kotlin/com/heymoa/apikey/infra/persistence/ApiKeyQueryDaoTest.kt
 rtk git commit -m "feat: add api key list query dao"
 ```
 
@@ -1164,39 +1164,39 @@ rtk git commit -m "feat: add api key list query dao"
 ### Task 5: Add Console API Controller
 
 **Files:**
-- Create: `src/main/kotlin/com/realillust/apikey/presentation/ApiKeyV1Controller.kt`
-- Create: `src/main/kotlin/com/realillust/apikey/presentation/dto/ApiKeyResponse.kt`
-- Create: `src/main/kotlin/com/realillust/apikey/presentation/dto/CreateApiKeyRequest.kt`
-- Create: `src/main/kotlin/com/realillust/apikey/presentation/dto/CreateApiKeyResponse.kt`
-- Create: `src/main/kotlin/com/realillust/apikey/presentation/dto/UpdateApiKeyRequest.kt`
-- Create: `src/main/kotlin/com/realillust/apikey/application/exception/ApiKeyAuthenticationException.kt`
-- Modify: `src/main/kotlin/com/realillust/common/presentation/GlobalExceptionHandler.kt`
-- Modify: `src/main/kotlin/com/realillust/common/presentation/response/AppErrorType.kt`
-- Test: `src/test/kotlin/com/realillust/apikey/presentation/ApiKeyE2eTest.kt`
+- Create: `src/main/kotlin/com/heymoa/apikey/presentation/ApiKeyV1Controller.kt`
+- Create: `src/main/kotlin/com/heymoa/apikey/presentation/dto/ApiKeyResponse.kt`
+- Create: `src/main/kotlin/com/heymoa/apikey/presentation/dto/CreateApiKeyRequest.kt`
+- Create: `src/main/kotlin/com/heymoa/apikey/presentation/dto/CreateApiKeyResponse.kt`
+- Create: `src/main/kotlin/com/heymoa/apikey/presentation/dto/UpdateApiKeyRequest.kt`
+- Create: `src/main/kotlin/com/heymoa/apikey/application/exception/ApiKeyAuthenticationException.kt`
+- Modify: `src/main/kotlin/com/heymoa/common/presentation/GlobalExceptionHandler.kt`
+- Modify: `src/main/kotlin/com/heymoa/common/presentation/response/AppErrorType.kt`
+- Test: `src/test/kotlin/com/heymoa/apikey/presentation/ApiKeyE2eTest.kt`
 
 - [ ] **Step 1: Write failing E2E tests**
 
-Create `src/test/kotlin/com/realillust/apikey/presentation/ApiKeyE2eTest.kt`:
+Create `src/test/kotlin/com/heymoa/apikey/presentation/ApiKeyE2eTest.kt`:
 
 ```kotlin
-package com.realillust.apikey.presentation
+package com.heymoa.apikey.presentation
 
-import com.realillust.apikey.application.ApiKeyRepository
-import com.realillust.auth.application.AuthProperties
-import com.realillust.auth.application.TokenProvider
-import com.realillust.onboarding.application.OnboardingProfileRepository
-import com.realillust.onboarding.domain.OnboardingProfile
-import com.realillust.organization.application.OrganizationEntitlementRepository
-import com.realillust.organization.application.OrganizationMemberRepository
-import com.realillust.organization.application.OrganizationRepository
-import com.realillust.organization.domain.Organization
-import com.realillust.organization.domain.OrganizationEntitlement
-import com.realillust.organization.domain.OrganizationMember
-import com.realillust.organization.domain.OrganizationRole
-import com.realillust.organization.domain.PlanCode
-import com.realillust.support.AbstractE2eTest
-import com.realillust.user.application.UserRepository
-import com.realillust.user.domain.User
+import com.heymoa.apikey.application.ApiKeyRepository
+import com.heymoa.auth.application.AuthProperties
+import com.heymoa.auth.application.TokenProvider
+import com.heymoa.onboarding.application.OnboardingProfileRepository
+import com.heymoa.onboarding.domain.OnboardingProfile
+import com.heymoa.organization.application.OrganizationEntitlementRepository
+import com.heymoa.organization.application.OrganizationMemberRepository
+import com.heymoa.organization.application.OrganizationRepository
+import com.heymoa.organization.domain.Organization
+import com.heymoa.organization.domain.OrganizationEntitlement
+import com.heymoa.organization.domain.OrganizationMember
+import com.heymoa.organization.domain.OrganizationRole
+import com.heymoa.organization.domain.PlanCode
+import com.heymoa.support.AbstractE2eTest
+import com.heymoa.user.application.UserRepository
+import com.heymoa.user.domain.User
 import io.restassured.RestAssured
 import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.notNullValue
@@ -1380,17 +1380,17 @@ class ApiKeyE2eTest(
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.apikey.presentation.ApiKeyE2eTest
+rtk ./gradlew test --tests com.heymoa.apikey.presentation.ApiKeyE2eTest
 ```
 
 Expected: FAIL because the controller and response DTOs do not exist.
 
 - [ ] **Step 3: Add presentation DTOs**
 
-Create `src/main/kotlin/com/realillust/apikey/presentation/dto/CreateApiKeyRequest.kt`:
+Create `src/main/kotlin/com/heymoa/apikey/presentation/dto/CreateApiKeyRequest.kt`:
 
 ```kotlin
-package com.realillust.apikey.presentation.dto
+package com.heymoa.apikey.presentation.dto
 
 import jakarta.validation.constraints.Size
 
@@ -1400,10 +1400,10 @@ data class CreateApiKeyRequest(
 )
 ```
 
-Create `src/main/kotlin/com/realillust/apikey/presentation/dto/UpdateApiKeyRequest.kt`:
+Create `src/main/kotlin/com/heymoa/apikey/presentation/dto/UpdateApiKeyRequest.kt`:
 
 ```kotlin
-package com.realillust.apikey.presentation.dto
+package com.heymoa.apikey.presentation.dto
 
 import jakarta.validation.constraints.Size
 
@@ -1413,13 +1413,13 @@ data class UpdateApiKeyRequest(
 )
 ```
 
-Create `src/main/kotlin/com/realillust/apikey/presentation/dto/ApiKeyResponse.kt`:
+Create `src/main/kotlin/com/heymoa/apikey/presentation/dto/ApiKeyResponse.kt`:
 
 ```kotlin
-package com.realillust.apikey.presentation.dto
+package com.heymoa.apikey.presentation.dto
 
-import com.realillust.apikey.application.dto.ApiKeyCreatedByResult
-import com.realillust.apikey.application.dto.ApiKeyListItem
+import com.heymoa.apikey.application.dto.ApiKeyCreatedByResult
+import com.heymoa.apikey.application.dto.ApiKeyListItem
 import java.time.Instant
 
 data class ApiKeyListResponse(
@@ -1457,12 +1457,12 @@ private fun ApiKeyCreatedByResult.toResponse(): ApiKeyCreatedByResponse = ApiKey
 )
 ```
 
-Create `src/main/kotlin/com/realillust/apikey/presentation/dto/CreateApiKeyResponse.kt`:
+Create `src/main/kotlin/com/heymoa/apikey/presentation/dto/CreateApiKeyResponse.kt`:
 
 ```kotlin
-package com.realillust.apikey.presentation.dto
+package com.heymoa.apikey.presentation.dto
 
-import com.realillust.apikey.application.dto.ApiKeyCreateResult
+import com.heymoa.apikey.application.dto.ApiKeyCreateResult
 import java.time.Instant
 
 data class CreateApiKeyResponse(
@@ -1486,19 +1486,19 @@ fun ApiKeyCreateResult.toResponse(): CreateApiKeyResponse = CreateApiKeyResponse
 
 - [ ] **Step 4: Add controller**
 
-Create `src/main/kotlin/com/realillust/apikey/presentation/ApiKeyV1Controller.kt`:
+Create `src/main/kotlin/com/heymoa/apikey/presentation/ApiKeyV1Controller.kt`:
 
 ```kotlin
-package com.realillust.apikey.presentation
+package com.heymoa.apikey.presentation
 
-import com.realillust.apikey.application.ApiKeyService
-import com.realillust.apikey.application.ApiKeyStatusFilter
-import com.realillust.apikey.presentation.dto.ApiKeyListResponse
-import com.realillust.apikey.presentation.dto.CreateApiKeyRequest
-import com.realillust.apikey.presentation.dto.UpdateApiKeyRequest
-import com.realillust.apikey.presentation.dto.toResponse
-import com.realillust.common.presentation.response.AppResponse
-import com.realillust.common.presentation.security.UserPrincipal
+import com.heymoa.apikey.application.ApiKeyService
+import com.heymoa.apikey.application.ApiKeyStatusFilter
+import com.heymoa.apikey.presentation.dto.ApiKeyListResponse
+import com.heymoa.apikey.presentation.dto.CreateApiKeyRequest
+import com.heymoa.apikey.presentation.dto.UpdateApiKeyRequest
+import com.heymoa.apikey.presentation.dto.toResponse
+import com.heymoa.common.presentation.response.AppResponse
+import com.heymoa.common.presentation.security.UserPrincipal
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -1574,17 +1574,17 @@ class ApiKeyV1Controller(private val apiKeyService: ApiKeyService) {
 
 - [ ] **Step 5: Add error mapping**
 
-Create `src/main/kotlin/com/realillust/apikey/application/exception/ApiKeyAuthenticationException.kt`:
+Create `src/main/kotlin/com/heymoa/apikey/application/exception/ApiKeyAuthenticationException.kt`:
 
 ```kotlin
-package com.realillust.apikey.application.exception
+package com.heymoa.apikey.application.exception
 
-import com.realillust.common.domain.BaseException
+import com.heymoa.common.domain.BaseException
 
 class ApiKeyAuthenticationException(message: String = "API key authentication failed.") : BaseException(message)
 ```
 
-Modify `src/main/kotlin/com/realillust/common/presentation/response/AppErrorType.kt` by adding:
+Modify `src/main/kotlin/com/heymoa/common/presentation/response/AppErrorType.kt` by adding:
 
 ```kotlin
     API_KEY_NOT_FOUND(HttpStatus.NOT_FOUND, "존재하지 않는 API key입니다."),
@@ -1592,12 +1592,12 @@ Modify `src/main/kotlin/com/realillust/common/presentation/response/AppErrorType
     API_KEY_AUTHENTICATION_FAILED(HttpStatus.UNAUTHORIZED, "유효하지 않은 API key입니다."),
 ```
 
-Modify `src/main/kotlin/com/realillust/common/presentation/GlobalExceptionHandler.kt` imports:
+Modify `src/main/kotlin/com/heymoa/common/presentation/GlobalExceptionHandler.kt` imports:
 
 ```kotlin
-import com.realillust.apikey.application.exception.ApiKeyAuthenticationException
-import com.realillust.apikey.application.exception.ApiKeyInvalidNameException
-import com.realillust.apikey.application.exception.ApiKeyNotFoundException
+import com.heymoa.apikey.application.exception.ApiKeyAuthenticationException
+import com.heymoa.apikey.application.exception.ApiKeyInvalidNameException
+import com.heymoa.apikey.application.exception.ApiKeyNotFoundException
 ```
 
 Add cases in `handleBaseException`:
@@ -1616,7 +1616,7 @@ Add cases in `handleBaseException`:
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.apikey.presentation.ApiKeyE2eTest
+rtk ./gradlew test --tests com.heymoa.apikey.presentation.ApiKeyE2eTest
 ```
 
 Expected: PASS.
@@ -1624,7 +1624,7 @@ Expected: PASS.
 - [ ] **Step 7: Commit**
 
 ```bash
-rtk git add src/main/kotlin/com/realillust/apikey/presentation src/main/kotlin/com/realillust/apikey/application/exception/ApiKeyAuthenticationException.kt src/main/kotlin/com/realillust/common/presentation/GlobalExceptionHandler.kt src/main/kotlin/com/realillust/common/presentation/response/AppErrorType.kt src/test/kotlin/com/realillust/apikey/presentation/ApiKeyE2eTest.kt
+rtk git add src/main/kotlin/com/heymoa/apikey/presentation src/main/kotlin/com/heymoa/apikey/application/exception/ApiKeyAuthenticationException.kt src/main/kotlin/com/heymoa/common/presentation/GlobalExceptionHandler.kt src/main/kotlin/com/heymoa/common/presentation/response/AppErrorType.kt src/test/kotlin/com/heymoa/apikey/presentation/ApiKeyE2eTest.kt
 rtk git commit -m "feat: expose api key console endpoints"
 ```
 
@@ -1633,29 +1633,29 @@ rtk git commit -m "feat: expose api key console endpoints"
 ### Task 6: Add API Key Authenticator
 
 **Files:**
-- Create: `src/main/kotlin/com/realillust/apikey/application/ApiKeyAuthenticator.kt`
-- Create: `src/main/kotlin/com/realillust/apikey/application/dto/ApiKeyAuthenticationResult.kt`
-- Test: `src/test/kotlin/com/realillust/apikey/application/ApiKeyAuthenticatorTest.kt`
+- Create: `src/main/kotlin/com/heymoa/apikey/application/ApiKeyAuthenticator.kt`
+- Create: `src/main/kotlin/com/heymoa/apikey/application/dto/ApiKeyAuthenticationResult.kt`
+- Test: `src/test/kotlin/com/heymoa/apikey/application/ApiKeyAuthenticatorTest.kt`
 
 - [ ] **Step 1: Write failing authenticator tests**
 
-Create `src/test/kotlin/com/realillust/apikey/application/ApiKeyAuthenticatorTest.kt`:
+Create `src/test/kotlin/com/heymoa/apikey/application/ApiKeyAuthenticatorTest.kt`:
 
 ```kotlin
-package com.realillust.apikey.application
+package com.heymoa.apikey.application
 
-import com.realillust.apikey.application.exception.ApiKeyAuthenticationException
-import com.realillust.organization.application.OrganizationEntitlementRepository
-import com.realillust.organization.application.OrganizationMemberRepository
-import com.realillust.organization.application.OrganizationRepository
-import com.realillust.organization.domain.Organization
-import com.realillust.organization.domain.OrganizationEntitlement
-import com.realillust.organization.domain.OrganizationMember
-import com.realillust.organization.domain.OrganizationRole
-import com.realillust.organization.domain.PlanCode
-import com.realillust.support.AbstractIntegrationTest
-import com.realillust.user.application.UserRepository
-import com.realillust.user.domain.User
+import com.heymoa.apikey.application.exception.ApiKeyAuthenticationException
+import com.heymoa.organization.application.OrganizationEntitlementRepository
+import com.heymoa.organization.application.OrganizationMemberRepository
+import com.heymoa.organization.application.OrganizationRepository
+import com.heymoa.organization.domain.Organization
+import com.heymoa.organization.domain.OrganizationEntitlement
+import com.heymoa.organization.domain.OrganizationMember
+import com.heymoa.organization.domain.OrganizationRole
+import com.heymoa.organization.domain.PlanCode
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.user.application.UserRepository
+import com.heymoa.user.domain.User
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -1725,17 +1725,17 @@ class ApiKeyAuthenticatorTest(
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.apikey.application.ApiKeyAuthenticatorTest
+rtk ./gradlew test --tests com.heymoa.apikey.application.ApiKeyAuthenticatorTest
 ```
 
 Expected: FAIL because `ApiKeyAuthenticator` does not exist.
 
 - [ ] **Step 3: Add authenticator DTO**
 
-Create `src/main/kotlin/com/realillust/apikey/application/dto/ApiKeyAuthenticationResult.kt`:
+Create `src/main/kotlin/com/heymoa/apikey/application/dto/ApiKeyAuthenticationResult.kt`:
 
 ```kotlin
-package com.realillust.apikey.application.dto
+package com.heymoa.apikey.application.dto
 
 data class ApiKeyAuthenticationResult(
     val organizationId: Long,
@@ -1746,14 +1746,14 @@ data class ApiKeyAuthenticationResult(
 
 - [ ] **Step 4: Implement authenticator**
 
-Create `src/main/kotlin/com/realillust/apikey/application/ApiKeyAuthenticator.kt`:
+Create `src/main/kotlin/com/heymoa/apikey/application/ApiKeyAuthenticator.kt`:
 
 ```kotlin
-package com.realillust.apikey.application
+package com.heymoa.apikey.application
 
-import com.realillust.apikey.application.dto.ApiKeyAuthenticationResult
-import com.realillust.apikey.application.exception.ApiKeyAuthenticationException
-import com.realillust.apikey.domain.ApiSecretHasher
+import com.heymoa.apikey.application.dto.ApiKeyAuthenticationResult
+import com.heymoa.apikey.application.exception.ApiKeyAuthenticationException
+import com.heymoa.apikey.domain.ApiSecretHasher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -1789,7 +1789,7 @@ class ApiKeyAuthenticator(
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.apikey.application.ApiKeyAuthenticatorTest
+rtk ./gradlew test --tests com.heymoa.apikey.application.ApiKeyAuthenticatorTest
 ```
 
 Expected: PASS.
@@ -1799,7 +1799,7 @@ Expected: PASS.
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.apikey.presentation.ApiKeyE2eTest
+rtk ./gradlew test --tests com.heymoa.apikey.presentation.ApiKeyE2eTest
 ```
 
 Expected: PASS.
@@ -1807,7 +1807,7 @@ Expected: PASS.
 - [ ] **Step 7: Commit**
 
 ```bash
-rtk git add src/main/kotlin/com/realillust/apikey/application/ApiKeyAuthenticator.kt src/main/kotlin/com/realillust/apikey/application/dto/ApiKeyAuthenticationResult.kt src/test/kotlin/com/realillust/apikey/application/ApiKeyAuthenticatorTest.kt
+rtk git add src/main/kotlin/com/heymoa/apikey/application/ApiKeyAuthenticator.kt src/main/kotlin/com/heymoa/apikey/application/dto/ApiKeyAuthenticationResult.kt src/test/kotlin/com/heymoa/apikey/application/ApiKeyAuthenticatorTest.kt
 rtk git commit -m "feat: add api key authenticator"
 ```
 
@@ -1843,7 +1843,7 @@ rtk ./gradlew spotlessCheck
 Run:
 
 ```bash
-rtk ./gradlew test --tests 'com.realillust.apikey.*'
+rtk ./gradlew test --tests 'com.heymoa.apikey.*'
 ```
 
 Expected: PASS.
@@ -1853,7 +1853,7 @@ Expected: PASS.
 Run:
 
 ```bash
-rtk ./gradlew test --tests com.realillust.organization.application.OrganizationServiceTest --tests com.realillust.organization.presentation.OrganizationE2eTest
+rtk ./gradlew test --tests com.heymoa.organization.application.OrganizationServiceTest --tests com.heymoa.organization.presentation.OrganizationE2eTest
 ```
 
 Expected: PASS.

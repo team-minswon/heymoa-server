@@ -1,6 +1,6 @@
-# Realillust Server Custom Rules & Guidelines
+# Heymoa Server Custom Rules & Guidelines
 
-이 문서는 `realillust-server` 프로젝트 내에서 개발을 수행할 때 에이전트가 반드시 준수해야 하는 공통 아키텍처 규칙 및 테스트 가이드라인입니다. (이 규칙은 오직 서버 프로젝트 내에서만 적용되며, realillust-web 등 다른 서브 프로젝트에는 적용되지 않습니다.)
+이 문서는 `heymoa-server` 프로젝트 내에서 개발을 수행할 때 에이전트가 반드시 준수해야 하는 공통 아키텍처 규칙 및 테스트 가이드라인입니다. (이 규칙은 오직 서버 프로젝트 내에서만 적용되며, heymoa-web 등 다른 서브 프로젝트에는 적용되지 않습니다.)
 
 ---
 

@@ -1,0 +1,12 @@
+package com.heymoa.webhook.application.dto
+
+import java.util.*
+
+data class UpdateWebhookEndpointCommand(
+    val userId: Long,
+    val organizationPublicId: String,
+    val endpointPublicId: UUID,
+    val url: String,
+    val enabled: Boolean,
+    val secret: String?,
+)

@@ -1,0 +1,40 @@
+package com.heymoa.webhook.infra.client
+
+import com.heymoa.webhook.application.WebhookDeliveryProperties
+import com.heymoa.webhook.application.WebhookHttpClient
+import com.heymoa.webhook.application.WebhookHttpClientException
+import com.heymoa.webhook.application.WebhookHttpResponse
+import org.springframework.http.MediaType
+import org.springframework.http.client.SimpleClientHttpRequestFactory
+import org.springframework.stereotype.Component
+import org.springframework.web.client.RestClient
+import org.springframework.web.client.RestClientResponseException
+
+@Component
+class RestClientWebhookHttpClient(properties: WebhookDeliveryProperties) : WebhookHttpClient {
+    private val restClient = RestClient.builder()
+        .requestFactory(
+            SimpleClientHttpRequestFactory().apply {
+                setConnectTimeout(properties.connectTimeout.toMillis().toInt())
+                setReadTimeout(properties.readTimeout.toMillis().toInt())
+            },
+        )
+        .build()
+
+    override fun post(url: String, headers: Map<String, String>, payload: String): WebhookHttpResponse = try {
+        val response = restClient.post()
+            .uri(url)
+            .contentType(MediaType.APPLICATION_JSON)
+            .apply {
+                headers.forEach { (k, v) -> header(k, v) }
+            }
+            .body(payload)
+            .retrieve()
+            .toEntity(String::class.java)
+        WebhookHttpResponse(response.statusCode.value(), response.body)
+    } catch (e: RestClientResponseException) {
+        throw WebhookHttpClientException("웹훅 응답 오류가 발생했습니다.", e.statusCode.value(), e)
+    } catch (e: RuntimeException) {
+        throw WebhookHttpClientException("웹훅 요청에 실패했습니다.", null, e)
+    }
+}

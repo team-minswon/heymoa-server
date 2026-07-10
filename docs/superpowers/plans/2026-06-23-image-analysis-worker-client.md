@@ -12,42 +12,42 @@
 
 ## File Structure
 
-- Create `src/main/kotlin/com/realillust/inspection/application/ImageAnalysisWorkerClient.kt`
+- Create `src/main/kotlin/com/heymoa/inspection/application/ImageAnalysisWorkerClient.kt`
   - Application port used by future inspection services.
-- Create `src/main/kotlin/com/realillust/inspection/application/ImageAnalysisWorkerProperties.kt`
+- Create `src/main/kotlin/com/heymoa/inspection/application/ImageAnalysisWorkerProperties.kt`
   - `@ConfigurationProperties(prefix = "inspection.image-analysis-worker")`.
-- Create `src/main/kotlin/com/realillust/inspection/application/dto/ImageAnalysisWorkerRequest.kt`
+- Create `src/main/kotlin/com/heymoa/inspection/application/dto/ImageAnalysisWorkerRequest.kt`
   - Temporary request with an image `Resource` and one temporary string field.
-- Create `src/main/kotlin/com/realillust/inspection/application/dto/ImageAnalysisWorkerResponse.kt`
+- Create `src/main/kotlin/com/heymoa/inspection/application/dto/ImageAnalysisWorkerResponse.kt`
   - Temporary response with one string field.
-- Create `src/main/kotlin/com/realillust/inspection/infra/client/ImageAnalysisWorkerClientException.kt`
+- Create `src/main/kotlin/com/heymoa/inspection/infra/client/ImageAnalysisWorkerClientException.kt`
   - Retryable/non-retryable exception classes for later resilience4j wiring.
-- Create `src/main/kotlin/com/realillust/inspection/infra/client/ImageAnalysisWorkerHttpClient.kt`
+- Create `src/main/kotlin/com/heymoa/inspection/infra/client/ImageAnalysisWorkerHttpClient.kt`
   - Spring HTTP Interface definition for `POST /inspections`.
-- Create `src/main/kotlin/com/realillust/inspection/infra/client/ImageAnalysisWorkerClientConfig.kt`
+- Create `src/main/kotlin/com/heymoa/inspection/infra/client/ImageAnalysisWorkerClientConfig.kt`
   - Builds `RestClient`, configures timeout and error classification, creates HTTP proxy.
-- Create `src/main/kotlin/com/realillust/inspection/infra/client/ImageAnalysisWorkerRestClient.kt`
+- Create `src/main/kotlin/com/heymoa/inspection/infra/client/ImageAnalysisWorkerRestClient.kt`
   - Adapter implementing the application port.
 - Modify `src/main/resources/application.yml`
   - Add default worker URL and timeout settings.
-- Create `src/test/kotlin/com/realillust/inspection/infra/client/ImageAnalysisWorkerRestClientTest.kt`
+- Create `src/test/kotlin/com/heymoa/inspection/infra/client/ImageAnalysisWorkerRestClientTest.kt`
   - Verifies the adapter delegates request/response without changing the application contract.
 
 ### Task 1: Add Application Port And DTOs
 
 **Files:**
-- Create: `/Users/kms/Desktop/realillust/realillust-server/src/main/kotlin/com/realillust/inspection/application/ImageAnalysisWorkerClient.kt`
-- Create: `/Users/kms/Desktop/realillust/realillust-server/src/main/kotlin/com/realillust/inspection/application/ImageAnalysisWorkerProperties.kt`
-- Create: `/Users/kms/Desktop/realillust/realillust-server/src/main/kotlin/com/realillust/inspection/application/dto/ImageAnalysisWorkerRequest.kt`
-- Create: `/Users/kms/Desktop/realillust/realillust-server/src/main/kotlin/com/realillust/inspection/application/dto/ImageAnalysisWorkerResponse.kt`
+- Create: `/Users/kms/Desktop/heymoa/heymoa-server/src/main/kotlin/com/heymoa/inspection/application/ImageAnalysisWorkerClient.kt`
+- Create: `/Users/kms/Desktop/heymoa/heymoa-server/src/main/kotlin/com/heymoa/inspection/application/ImageAnalysisWorkerProperties.kt`
+- Create: `/Users/kms/Desktop/heymoa/heymoa-server/src/main/kotlin/com/heymoa/inspection/application/dto/ImageAnalysisWorkerRequest.kt`
+- Create: `/Users/kms/Desktop/heymoa/heymoa-server/src/main/kotlin/com/heymoa/inspection/application/dto/ImageAnalysisWorkerResponse.kt`
 
 - [ ] **Step 1: Create the application port**
 
 ```kotlin
-package com.realillust.inspection.application
+package com.heymoa.inspection.application
 
-import com.realillust.inspection.application.dto.ImageAnalysisWorkerRequest
-import com.realillust.inspection.application.dto.ImageAnalysisWorkerResponse
+import com.heymoa.inspection.application.dto.ImageAnalysisWorkerRequest
+import com.heymoa.inspection.application.dto.ImageAnalysisWorkerResponse
 
 interface ImageAnalysisWorkerClient {
 
@@ -58,7 +58,7 @@ interface ImageAnalysisWorkerClient {
 - [ ] **Step 2: Create worker properties**
 
 ```kotlin
-package com.realillust.inspection.application
+package com.heymoa.inspection.application
 
 import org.springframework.boot.context.properties.ConfigurationProperties
 import java.time.Duration
@@ -74,7 +74,7 @@ data class ImageAnalysisWorkerProperties(
 - [ ] **Step 3: Create the temporary request DTO**
 
 ```kotlin
-package com.realillust.inspection.application.dto
+package com.heymoa.inspection.application.dto
 
 import org.springframework.core.io.Resource
 
@@ -87,7 +87,7 @@ data class ImageAnalysisWorkerRequest(
 - [ ] **Step 4: Create the temporary response DTO**
 
 ```kotlin
-package com.realillust.inspection.application.dto
+package com.heymoa.inspection.application.dto
 
 data class ImageAnalysisWorkerResponse(
     val temporaryField: String,
@@ -107,15 +107,15 @@ Expected: compile reaches Kotlin compilation. If it fails only because infra fil
 ### Task 2: Add Infra HTTP Interface Client
 
 **Files:**
-- Create: `/Users/kms/Desktop/realillust/realillust-server/src/main/kotlin/com/realillust/inspection/infra/client/ImageAnalysisWorkerClientException.kt`
-- Create: `/Users/kms/Desktop/realillust/realillust-server/src/main/kotlin/com/realillust/inspection/infra/client/ImageAnalysisWorkerHttpClient.kt`
-- Create: `/Users/kms/Desktop/realillust/realillust-server/src/main/kotlin/com/realillust/inspection/infra/client/ImageAnalysisWorkerClientConfig.kt`
-- Create: `/Users/kms/Desktop/realillust/realillust-server/src/main/kotlin/com/realillust/inspection/infra/client/ImageAnalysisWorkerRestClient.kt`
+- Create: `/Users/kms/Desktop/heymoa/heymoa-server/src/main/kotlin/com/heymoa/inspection/infra/client/ImageAnalysisWorkerClientException.kt`
+- Create: `/Users/kms/Desktop/heymoa/heymoa-server/src/main/kotlin/com/heymoa/inspection/infra/client/ImageAnalysisWorkerHttpClient.kt`
+- Create: `/Users/kms/Desktop/heymoa/heymoa-server/src/main/kotlin/com/heymoa/inspection/infra/client/ImageAnalysisWorkerClientConfig.kt`
+- Create: `/Users/kms/Desktop/heymoa/heymoa-server/src/main/kotlin/com/heymoa/inspection/infra/client/ImageAnalysisWorkerRestClient.kt`
 
 - [ ] **Step 1: Create client exception classes**
 
 ```kotlin
-package com.realillust.inspection.infra.client
+package com.heymoa.inspection.infra.client
 
 sealed class ImageAnalysisWorkerClientException(
     message: String,
@@ -136,9 +136,9 @@ class NonRetryableImageAnalysisWorkerClientException(
 - [ ] **Step 2: Create the HTTP Interface**
 
 ```kotlin
-package com.realillust.inspection.infra.client
+package com.heymoa.inspection.infra.client
 
-import com.realillust.inspection.application.dto.ImageAnalysisWorkerResponse
+import com.heymoa.inspection.application.dto.ImageAnalysisWorkerResponse
 import org.springframework.core.io.Resource
 import org.springframework.http.MediaType
 import org.springframework.web.bind.annotation.RequestPart
@@ -163,9 +163,9 @@ interface ImageAnalysisWorkerHttpClient {
 - [ ] **Step 3: Create the RestClient config**
 
 ```kotlin
-package com.realillust.inspection.infra.client
+package com.heymoa.inspection.infra.client
 
-import com.realillust.inspection.application.ImageAnalysisWorkerProperties
+import com.heymoa.inspection.application.ImageAnalysisWorkerProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.http.HttpRequest
@@ -223,11 +223,11 @@ class ImageAnalysisWorkerClientConfig(
 - [ ] **Step 4: Create the application port adapter**
 
 ```kotlin
-package com.realillust.inspection.infra.client
+package com.heymoa.inspection.infra.client
 
-import com.realillust.inspection.application.ImageAnalysisWorkerClient
-import com.realillust.inspection.application.dto.ImageAnalysisWorkerRequest
-import com.realillust.inspection.application.dto.ImageAnalysisWorkerResponse
+import com.heymoa.inspection.application.ImageAnalysisWorkerClient
+import com.heymoa.inspection.application.dto.ImageAnalysisWorkerRequest
+import com.heymoa.inspection.application.dto.ImageAnalysisWorkerResponse
 import org.springframework.stereotype.Component
 
 @Component
@@ -257,7 +257,7 @@ Expected: PASS.
 ### Task 3: Add Configuration
 
 **Files:**
-- Modify: `/Users/kms/Desktop/realillust/realillust-server/src/main/resources/application.yml`
+- Modify: `/Users/kms/Desktop/heymoa/heymoa-server/src/main/resources/application.yml`
 
 - [ ] **Step 1: Add default worker properties**
 
@@ -284,15 +284,15 @@ Expected: PASS.
 ### Task 4: Add Adapter Unit Test
 
 **Files:**
-- Create: `/Users/kms/Desktop/realillust/realillust-server/src/test/kotlin/com/realillust/inspection/infra/client/ImageAnalysisWorkerRestClientTest.kt`
+- Create: `/Users/kms/Desktop/heymoa/heymoa-server/src/test/kotlin/com/heymoa/inspection/infra/client/ImageAnalysisWorkerRestClientTest.kt`
 
 - [ ] **Step 1: Write the adapter delegation test**
 
 ```kotlin
-package com.realillust.inspection.infra.client
+package com.heymoa.inspection.infra.client
 
-import com.realillust.inspection.application.dto.ImageAnalysisWorkerRequest
-import com.realillust.inspection.application.dto.ImageAnalysisWorkerResponse
+import com.heymoa.inspection.application.dto.ImageAnalysisWorkerRequest
+import com.heymoa.inspection.application.dto.ImageAnalysisWorkerResponse
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every
@@ -337,7 +337,7 @@ class ImageAnalysisWorkerRestClientTest : DescribeSpec({
 Run:
 
 ```bash
-rtk ./gradlew test --tests "com.realillust.inspection.infra.client.ImageAnalysisWorkerRestClientTest"
+rtk ./gradlew test --tests "com.heymoa.inspection.infra.client.ImageAnalysisWorkerRestClientTest"
 ```
 
 Expected: PASS.
@@ -375,7 +375,7 @@ Run:
 rtk git status --short
 ```
 
-Expected: new files under `src/main/kotlin/com/realillust/inspection/...`, the new test file, and `application.yml`. The pre-existing untracked `src/main/kotlin/com/realillust/inspection/presentation/InspectionV1Controller.kt` may still appear and must not be removed.
+Expected: new files under `src/main/kotlin/com/heymoa/inspection/...`, the new test file, and `application.yml`. The pre-existing untracked `src/main/kotlin/com/heymoa/inspection/presentation/InspectionV1Controller.kt` may still appear and must not be removed.
 
 ## Self-Review
 

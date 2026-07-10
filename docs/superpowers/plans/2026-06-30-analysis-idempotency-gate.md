@@ -18,27 +18,27 @@
 ## File Map
 
 - **[NEW]** `src/main/resources/db/migration/V6__create_analysis_idempotency_keys.sql`
-- **[NEW]** `src/main/kotlin/com/realillust/analysis/domain/AnalysisIdempotencyKeyStatus.kt`
-- **[NEW]** `src/main/kotlin/com/realillust/analysis/domain/AnalysisIdempotencyKey.kt`
-- **[NEW]** `src/main/kotlin/com/realillust/analysis/application/AnalysisIdempotencyKeyRepository.kt`
-- **[NEW]** `src/main/kotlin/com/realillust/analysis/infra/persistence/AnalysisIdempotencyKeyJpaRepository.kt`
-- **[NEW]** `src/main/kotlin/com/realillust/analysis/infra/persistence/AnalysisIdempotencyKeyRepositoryImpl.kt`
-- **[NEW]** `src/test/kotlin/com/realillust/analysis/infra/persistence/AnalysisIdempotencyKeyRepositoryTest.kt`
-- **[NEW]** `src/main/kotlin/com/realillust/analysis/application/exception/IdempotencyConflictException.kt`
-- **[NEW]** `src/main/kotlin/com/realillust/analysis/application/exception/IdempotencyInProgressException.kt`
-- **[NEW]** `src/main/kotlin/com/realillust/analysis/application/IdempotencyHasher.kt`
-- **[NEW]** `src/test/kotlin/com/realillust/analysis/application/IdempotencyHasherTest.kt`
-- **[NEW]** `src/main/kotlin/com/realillust/analysis/application/IdempotencyResult.kt`
-- **[NEW]** `src/main/kotlin/com/realillust/analysis/application/PersistentIdempotencyGate.kt`
-- **[DELETE]** `src/main/kotlin/com/realillust/analysis/application/NoopIdempotencyGate.kt`
-- **[MODIFY]** `src/main/kotlin/com/realillust/common/presentation/response/AppErrorType.kt`
-- **[MODIFY]** `src/main/kotlin/com/realillust/common/presentation/GlobalExceptionHandler.kt`
-- **[MODIFY]** `src/main/kotlin/com/realillust/analysis/application/dto/CreateAnalysisReceiptCommand.kt`
-- **[MODIFY]** `src/main/kotlin/com/realillust/analysis/application/dto/AnalysisAdmissionContext.kt`
-- **[MODIFY]** `src/main/kotlin/com/realillust/analysis/application/IdempotencyGate.kt`
-- **[MODIFY]** `src/main/kotlin/com/realillust/analysis/application/AnalysisReceiptService.kt`
-- **[MODIFY]** `src/main/kotlin/com/realillust/analysis/presentation/AnalysisV1Controller.kt`
-- **[MODIFY]** `src/test/kotlin/com/realillust/analysis/application/AnalysisReceiptServiceTest.kt`
+- **[NEW]** `src/main/kotlin/com/heymoa/analysis/domain/AnalysisIdempotencyKeyStatus.kt`
+- **[NEW]** `src/main/kotlin/com/heymoa/analysis/domain/AnalysisIdempotencyKey.kt`
+- **[NEW]** `src/main/kotlin/com/heymoa/analysis/application/AnalysisIdempotencyKeyRepository.kt`
+- **[NEW]** `src/main/kotlin/com/heymoa/analysis/infra/persistence/AnalysisIdempotencyKeyJpaRepository.kt`
+- **[NEW]** `src/main/kotlin/com/heymoa/analysis/infra/persistence/AnalysisIdempotencyKeyRepositoryImpl.kt`
+- **[NEW]** `src/test/kotlin/com/heymoa/analysis/infra/persistence/AnalysisIdempotencyKeyRepositoryTest.kt`
+- **[NEW]** `src/main/kotlin/com/heymoa/analysis/application/exception/IdempotencyConflictException.kt`
+- **[NEW]** `src/main/kotlin/com/heymoa/analysis/application/exception/IdempotencyInProgressException.kt`
+- **[NEW]** `src/main/kotlin/com/heymoa/analysis/application/IdempotencyHasher.kt`
+- **[NEW]** `src/test/kotlin/com/heymoa/analysis/application/IdempotencyHasherTest.kt`
+- **[NEW]** `src/main/kotlin/com/heymoa/analysis/application/IdempotencyResult.kt`
+- **[NEW]** `src/main/kotlin/com/heymoa/analysis/application/PersistentIdempotencyGate.kt`
+- **[DELETE]** `src/main/kotlin/com/heymoa/analysis/application/NoopIdempotencyGate.kt`
+- **[MODIFY]** `src/main/kotlin/com/heymoa/common/presentation/response/AppErrorType.kt`
+- **[MODIFY]** `src/main/kotlin/com/heymoa/common/presentation/GlobalExceptionHandler.kt`
+- **[MODIFY]** `src/main/kotlin/com/heymoa/analysis/application/dto/CreateAnalysisReceiptCommand.kt`
+- **[MODIFY]** `src/main/kotlin/com/heymoa/analysis/application/dto/AnalysisAdmissionContext.kt`
+- **[MODIFY]** `src/main/kotlin/com/heymoa/analysis/application/IdempotencyGate.kt`
+- **[MODIFY]** `src/main/kotlin/com/heymoa/analysis/application/AnalysisReceiptService.kt`
+- **[MODIFY]** `src/main/kotlin/com/heymoa/analysis/presentation/AnalysisV1Controller.kt`
+- **[MODIFY]** `src/test/kotlin/com/heymoa/analysis/application/AnalysisReceiptServiceTest.kt`
 
 ---
 
@@ -91,12 +91,12 @@
 ### Task 2: Data Model and Repositories
 
 **Files:**
-- Create: `src/main/kotlin/com/realillust/analysis/domain/AnalysisIdempotencyKeyStatus.kt`
-- Create: `src/main/kotlin/com/realillust/analysis/domain/AnalysisIdempotencyKey.kt`
-- Create: `src/main/kotlin/com/realillust/analysis/application/AnalysisIdempotencyKeyRepository.kt`
-- Create: `src/main/kotlin/com/realillust/analysis/infra/persistence/AnalysisIdempotencyKeyJpaRepository.kt`
-- Create: `src/main/kotlin/com/realillust/analysis/infra/persistence/AnalysisIdempotencyKeyRepositoryImpl.kt`
-- Create: `src/test/kotlin/com/realillust/analysis/infra/persistence/AnalysisIdempotencyKeyRepositoryTest.kt`
+- Create: `src/main/kotlin/com/heymoa/analysis/domain/AnalysisIdempotencyKeyStatus.kt`
+- Create: `src/main/kotlin/com/heymoa/analysis/domain/AnalysisIdempotencyKey.kt`
+- Create: `src/main/kotlin/com/heymoa/analysis/application/AnalysisIdempotencyKeyRepository.kt`
+- Create: `src/main/kotlin/com/heymoa/analysis/infra/persistence/AnalysisIdempotencyKeyJpaRepository.kt`
+- Create: `src/main/kotlin/com/heymoa/analysis/infra/persistence/AnalysisIdempotencyKeyRepositoryImpl.kt`
+- Create: `src/test/kotlin/com/heymoa/analysis/infra/persistence/AnalysisIdempotencyKeyRepositoryTest.kt`
 
 **Interfaces:**
 - Produces: `AnalysisIdempotencyKeyRepository` and its implementation.
@@ -104,26 +104,26 @@
 - [ ] **Step 1: Write the repository test to verify compilation failure**
   Create a test class that tries to use the repository.
 
-  File: `src/test/kotlin/com/realillust/analysis/infra/persistence/AnalysisIdempotencyKeyRepositoryTest.kt`
+  File: `src/test/kotlin/com/heymoa/analysis/infra/persistence/AnalysisIdempotencyKeyRepositoryTest.kt`
   ```kotlin
-  package com.realillust.analysis.infra.persistence
+  package com.heymoa.analysis.infra.persistence
 
-  import com.realillust.analysis.application.AnalysisIdempotencyKeyRepository
-  import com.realillust.analysis.domain.AnalysisIdempotencyKey
-  import com.realillust.analysis.domain.AnalysisIdempotencyKeyStatus
-  import com.realillust.apikey.application.ApiKeyService
-  import com.realillust.apikey.application.ApiKeyRepository
-  import com.realillust.organization.application.OrganizationEntitlementRepository
-  import com.realillust.organization.application.OrganizationMemberRepository
-  import com.realillust.organization.application.OrganizationRepository
-  import com.realillust.organization.domain.Organization
-  import com.realillust.organization.domain.OrganizationEntitlement
-  import com.realillust.organization.domain.OrganizationMember
-  import com.realillust.organization.domain.OrganizationRole
-  import com.realillust.organization.domain.PlanCode
-  import com.realillust.support.AbstractIntegrationTest
-  import com.realillust.user.application.UserRepository
-  import com.realillust.user.domain.User
+  import com.heymoa.analysis.application.AnalysisIdempotencyKeyRepository
+  import com.heymoa.analysis.domain.AnalysisIdempotencyKey
+  import com.heymoa.analysis.domain.AnalysisIdempotencyKeyStatus
+  import com.heymoa.apikey.application.ApiKeyService
+  import com.heymoa.apikey.application.ApiKeyRepository
+  import com.heymoa.organization.application.OrganizationEntitlementRepository
+  import com.heymoa.organization.application.OrganizationMemberRepository
+  import com.heymoa.organization.application.OrganizationRepository
+  import com.heymoa.organization.domain.Organization
+  import com.heymoa.organization.domain.OrganizationEntitlement
+  import com.heymoa.organization.domain.OrganizationMember
+  import com.heymoa.organization.domain.OrganizationRole
+  import com.heymoa.organization.domain.PlanCode
+  import com.heymoa.support.AbstractIntegrationTest
+  import com.heymoa.user.application.UserRepository
+  import com.heymoa.user.domain.User
   import org.assertj.core.api.Assertions.assertThat
   import org.junit.jupiter.api.Test
 
@@ -151,7 +151,7 @@
               requestHash = "hash-12345",
               status = AnalysisIdempotencyKeyStatus.PROCESSING
           )
-          
+
           val saved = idempotencyKeyRepository.save(key)
           val found = idempotencyKeyRepository.findByOrganizationIdAndApiKeyIdAndIdempotencyKey(
               organization.id, apiKey.id, "test-key-123"
@@ -188,9 +188,9 @@
 - [ ] **Step 3: Implement data model and repositories**
   Create the entity, status enum, repository interfaces, and Spring Data JPA implementations.
 
-  File: `src/main/kotlin/com/realillust/analysis/domain/AnalysisIdempotencyKeyStatus.kt`
+  File: `src/main/kotlin/com/heymoa/analysis/domain/AnalysisIdempotencyKeyStatus.kt`
   ```kotlin
-  package com.realillust.analysis.domain
+  package com.heymoa.analysis.domain
 
   enum class AnalysisIdempotencyKeyStatus {
       PROCESSING,
@@ -198,11 +198,11 @@
   }
   ```
 
-  File: `src/main/kotlin/com/realillust/analysis/domain/AnalysisIdempotencyKey.kt`
+  File: `src/main/kotlin/com/heymoa/analysis/domain/AnalysisIdempotencyKey.kt`
   ```kotlin
-  package com.realillust.analysis.domain
+  package com.heymoa.analysis.domain
 
-  import com.realillust.common.infra.persistence.AuditableEntity
+  import com.heymoa.common.infra.persistence.AuditableEntity
   import jakarta.persistence.Column
   import jakarta.persistence.Entity
   import jakarta.persistence.EnumType
@@ -253,11 +253,11 @@
   }
   ```
 
-  File: `src/main/kotlin/com/realillust/analysis/application/AnalysisIdempotencyKeyRepository.kt`
+  File: `src/main/kotlin/com/heymoa/analysis/application/AnalysisIdempotencyKeyRepository.kt`
   ```kotlin
-  package com.realillust.analysis.application
+  package com.heymoa.analysis.application
 
-  import com.realillust.analysis.domain.AnalysisIdempotencyKey
+  import com.heymoa.analysis.domain.AnalysisIdempotencyKey
 
   interface AnalysisIdempotencyKeyRepository {
       fun save(key: AnalysisIdempotencyKey): AnalysisIdempotencyKey
@@ -269,11 +269,11 @@
   }
   ```
 
-  File: `src/main/kotlin/com/realillust/analysis/infra/persistence/AnalysisIdempotencyKeyJpaRepository.kt`
+  File: `src/main/kotlin/com/heymoa/analysis/infra/persistence/AnalysisIdempotencyKeyJpaRepository.kt`
   ```kotlin
-  package com.realillust.analysis.infra.persistence
+  package com.heymoa.analysis.infra.persistence
 
-  import com.realillust.analysis.domain.AnalysisIdempotencyKey
+  import com.heymoa.analysis.domain.AnalysisIdempotencyKey
   import org.springframework.data.jpa.repository.JpaRepository
 
   interface AnalysisIdempotencyKeyJpaRepository : JpaRepository<AnalysisIdempotencyKey, Long> {
@@ -285,12 +285,12 @@
   }
   ```
 
-  File: `src/main/kotlin/com/realillust/analysis/infra/persistence/AnalysisIdempotencyKeyRepositoryImpl.kt`
+  File: `src/main/kotlin/com/heymoa/analysis/infra/persistence/AnalysisIdempotencyKeyRepositoryImpl.kt`
   ```kotlin
-  package com.realillust.analysis.infra.persistence
+  package com.heymoa.analysis.infra.persistence
 
-  import com.realillust.analysis.application.AnalysisIdempotencyKeyRepository
-  import com.realillust.analysis.domain.AnalysisIdempotencyKey
+  import com.heymoa.analysis.application.AnalysisIdempotencyKeyRepository
+  import com.heymoa.analysis.domain.AnalysisIdempotencyKey
   import org.springframework.stereotype.Repository
 
   @Repository
@@ -315,12 +315,12 @@
 
 - [ ] **Step 5: Commit changes**
   ```bash
-  git add src/main/kotlin/com/realillust/analysis/domain/AnalysisIdempotencyKeyStatus.kt \
-          src/main/kotlin/com/realillust/analysis/domain/AnalysisIdempotencyKey.kt \
-          src/main/kotlin/com/realillust/analysis/application/AnalysisIdempotencyKeyRepository.kt \
-          src/main/kotlin/com/realillust/analysis/infra/persistence/AnalysisIdempotencyKeyJpaRepository.kt \
-          src/main/kotlin/com/realillust/analysis/infra/persistence/AnalysisIdempotencyKeyRepositoryImpl.kt \
-          src/test/kotlin/com/realillust/analysis/infra/persistence/AnalysisIdempotencyKeyRepositoryTest.kt
+  git add src/main/kotlin/com/heymoa/analysis/domain/AnalysisIdempotencyKeyStatus.kt \
+          src/main/kotlin/com/heymoa/analysis/domain/AnalysisIdempotencyKey.kt \
+          src/main/kotlin/com/heymoa/analysis/application/AnalysisIdempotencyKeyRepository.kt \
+          src/main/kotlin/com/heymoa/analysis/infra/persistence/AnalysisIdempotencyKeyJpaRepository.kt \
+          src/main/kotlin/com/heymoa/analysis/infra/persistence/AnalysisIdempotencyKeyRepositoryImpl.kt \
+          src/test/kotlin/com/heymoa/analysis/infra/persistence/AnalysisIdempotencyKeyRepositoryTest.kt
   git commit -m "feat: add AnalysisIdempotencyKey data model and repositories"
   ```
 
@@ -329,12 +329,12 @@
 ### Task 3: Error Types, Exception Mapping, and Payload Hasher
 
 **Files:**
-- Create: `src/main/kotlin/com/realillust/analysis/application/exception/IdempotencyConflictException.kt`
-- Create: `src/main/kotlin/com/realillust/analysis/application/exception/IdempotencyInProgressException.kt`
-- Create: `src/main/kotlin/com/realillust/analysis/application/IdempotencyHasher.kt`
-- Create: `src/test/kotlin/com/realillust/analysis/application/IdempotencyHasherTest.kt`
-- Modify: `src/main/kotlin/com/realillust/common/presentation/response/AppErrorType.kt`
-- Modify: `src/main/kotlin/com/realillust/common/presentation/GlobalExceptionHandler.kt`
+- Create: `src/main/kotlin/com/heymoa/analysis/application/exception/IdempotencyConflictException.kt`
+- Create: `src/main/kotlin/com/heymoa/analysis/application/exception/IdempotencyInProgressException.kt`
+- Create: `src/main/kotlin/com/heymoa/analysis/application/IdempotencyHasher.kt`
+- Create: `src/test/kotlin/com/heymoa/analysis/application/IdempotencyHasherTest.kt`
+- Modify: `src/main/kotlin/com/heymoa/common/presentation/response/AppErrorType.kt`
+- Modify: `src/main/kotlin/com/heymoa/common/presentation/GlobalExceptionHandler.kt`
 
 **Interfaces:**
 - Produces: `IdempotencyHasher.hash(JsonNode): String`
@@ -343,9 +343,9 @@
 - [ ] **Step 1: Write a unit test for payload hashing**
   Create a test verifying that JSON keys are recursively sorted and hashed stably.
 
-  File: `src/test/kotlin/com/realillust/analysis/application/IdempotencyHasherTest.kt`
+  File: `src/test/kotlin/com/heymoa/analysis/application/IdempotencyHasherTest.kt`
   ```kotlin
-  package com.realillust.analysis.application
+  package com.heymoa.analysis.application
 
   import tools.jackson.databind.ObjectMapper
   import org.assertj.core.api.Assertions.assertThat
@@ -375,9 +375,9 @@
 - [ ] **Step 3: Implement Hasher, custom exceptions, and error mappings**
   Write the hashing utility, exceptions, and map them in response configs.
 
-  File: `src/main/kotlin/com/realillust/analysis/application/IdempotencyHasher.kt`
+  File: `src/main/kotlin/com/heymoa/analysis/application/IdempotencyHasher.kt`
   ```kotlin
-  package com.realillust.analysis.application
+  package com.heymoa.analysis.application
 
   import tools.jackson.databind.JsonNode
   import tools.jackson.databind.node.ArrayNode
@@ -411,32 +411,32 @@
   }
   ```
 
-  File: `src/main/kotlin/com/realillust/analysis/application/exception/IdempotencyConflictException.kt`
+  File: `src/main/kotlin/com/heymoa/analysis/application/exception/IdempotencyConflictException.kt`
   ```kotlin
-  package com.realillust.analysis.application.exception
+  package com.heymoa.analysis.application.exception
 
-  import com.realillust.common.domain.BaseException
+  import com.heymoa.common.domain.BaseException
 
   class IdempotencyConflictException(message: String = "Idempotency key conflict") : BaseException(message)
   ```
 
-  File: `src/main/kotlin/com/realillust/analysis/application/exception/IdempotencyInProgressException.kt`
+  File: `src/main/kotlin/com/heymoa/analysis/application/exception/IdempotencyInProgressException.kt`
   ```kotlin
-  package com.realillust.analysis.application.exception
+  package com.heymoa.analysis.application.exception
 
-  import com.realillust.common.domain.BaseException
+  import com.heymoa.common.domain.BaseException
 
   class IdempotencyInProgressException(message: String = "Idempotency request is already in progress") : BaseException(message)
   ```
 
-  Modify: `src/main/kotlin/com/realillust/common/presentation/response/AppErrorType.kt`
+  Modify: `src/main/kotlin/com/heymoa/common/presentation/response/AppErrorType.kt`
   Add under analysis errors (around line 35):
   ```kotlin
       IDEMPOTENCY_CONFLICT(HttpStatus.CONFLICT, "동일한 멱등성 키로 다른 요청이 이미 처리되었습니다."),
       IDEMPOTENCY_IN_PROGRESS(HttpStatus.CONFLICT, "동일한 멱등성 키의 요청이 현재 처리 중입니다."),
   ```
 
-  Modify: `src/main/kotlin/com/realillust/common/presentation/GlobalExceptionHandler.kt`
+  Modify: `src/main/kotlin/com/heymoa/common/presentation/GlobalExceptionHandler.kt`
   Add under analysis Exception mapping (around line 70):
   ```kotlin
               is IdempotencyConflictException -> AppErrorType.IDEMPOTENCY_CONFLICT
@@ -449,12 +449,12 @@
 
 - [ ] **Step 5: Commit changes**
   ```bash
-  git add src/main/kotlin/com/realillust/analysis/application/exception/IdempotencyConflictException.kt \
-          src/main/kotlin/com/realillust/analysis/application/exception/IdempotencyInProgressException.kt \
-          src/main/kotlin/com/realillust/analysis/application/IdempotencyHasher.kt \
-          src/test/kotlin/com/realillust/analysis/application/IdempotencyHasherTest.kt \
-          src/main/kotlin/com/realillust/common/presentation/response/AppErrorType.kt \
-          src/main/kotlin/com/realillust/common/presentation/GlobalExceptionHandler.kt
+  git add src/main/kotlin/com/heymoa/analysis/application/exception/IdempotencyConflictException.kt \
+          src/main/kotlin/com/heymoa/analysis/application/exception/IdempotencyInProgressException.kt \
+          src/main/kotlin/com/heymoa/analysis/application/IdempotencyHasher.kt \
+          src/test/kotlin/com/heymoa/analysis/application/IdempotencyHasherTest.kt \
+          src/main/kotlin/com/heymoa/common/presentation/response/AppErrorType.kt \
+          src/main/kotlin/com/heymoa/common/presentation/GlobalExceptionHandler.kt
   git commit -m "feat: add IdempotencyHasher, custom exceptions, and error mappings"
   ```
 
@@ -463,10 +463,10 @@
 ### Task 4: Persistent IdempotencyGate Implementation
 
 **Files:**
-- Modify: `src/main/kotlin/com/realillust/analysis/application/IdempotencyGate.kt`
-- Create: `src/main/kotlin/com/realillust/analysis/application/IdempotencyResult.kt`
-- Create: `src/main/kotlin/com/realillust/analysis/application/PersistentIdempotencyGate.kt`
-- Delete: `src/main/kotlin/com/realillust/analysis/application/NoopIdempotencyGate.kt`
+- Modify: `src/main/kotlin/com/heymoa/analysis/application/IdempotencyGate.kt`
+- Create: `src/main/kotlin/com/heymoa/analysis/application/IdempotencyResult.kt`
+- Create: `src/main/kotlin/com/heymoa/analysis/application/PersistentIdempotencyGate.kt`
+- Delete: `src/main/kotlin/com/heymoa/analysis/application/NoopIdempotencyGate.kt`
 
 **Interfaces:**
 - Consumes: `AnalysisIdempotencyKeyRepository`
@@ -475,12 +475,12 @@
 - [ ] **Step 1: Update IdempotencyGate interface and delete NoopIdempotencyGate**
   We will adjust the interface to support checking, claiming, and completing.
 
-  Modify: `src/main/kotlin/com/realillust/analysis/application/IdempotencyGate.kt`
+  Modify: `src/main/kotlin/com/heymoa/analysis/application/IdempotencyGate.kt`
   ```kotlin
-  package com.realillust.analysis.application
+  package com.heymoa.analysis.application
 
-  import com.realillust.analysis.application.dto.AnalysisAdmissionContext
-  import com.realillust.analysis.application.dto.AnalysisReceiptResult
+  import com.heymoa.analysis.application.dto.AnalysisAdmissionContext
+  import com.heymoa.analysis.application.dto.AnalysisReceiptResult
 
   interface IdempotencyGate {
       fun checkOrClaim(context: AnalysisAdmissionContext, requestHash: String): IdempotencyResult
@@ -488,11 +488,11 @@
   }
   ```
 
-  File: `src/main/kotlin/com/realillust/analysis/application/IdempotencyResult.kt`
+  File: `src/main/kotlin/com/heymoa/analysis/application/IdempotencyResult.kt`
   ```kotlin
-  package com.realillust.analysis.application
+  package com.heymoa.analysis.application
 
-  import com.realillust.analysis.application.dto.AnalysisReceiptResult
+  import com.heymoa.analysis.application.dto.AnalysisReceiptResult
 
   sealed interface IdempotencyResult {
       data object Proceed : IdempotencyResult
@@ -500,7 +500,7 @@
   }
   ```
 
-  Run: `rm src/main/kotlin/com/realillust/analysis/application/NoopIdempotencyGate.kt`
+  Run: `rm src/main/kotlin/com/heymoa/analysis/application/NoopIdempotencyGate.kt`
   Expected: File deleted.
 
 - [ ] **Step 2: Run Gradle build to verify compilation fails**
@@ -510,16 +510,16 @@
 - [ ] **Step 3: Implement PersistentIdempotencyGate**
   Implement checking, claiming (saving `PROCESSING` row), and completing (updating to `COMPLETED`).
 
-  File: `src/main/kotlin/com/realillust/analysis/application/PersistentIdempotencyGate.kt`
+  File: `src/main/kotlin/com/heymoa/analysis/application/PersistentIdempotencyGate.kt`
   ```kotlin
-  package com.realillust.analysis.application
+  package com.heymoa.analysis.application
 
-  import com.realillust.analysis.application.dto.AnalysisAdmissionContext
-  import com.realillust.analysis.application.dto.AnalysisReceiptResult
-  import com.realillust.analysis.application.exception.IdempotencyConflictException
-  import com.realillust.analysis.application.exception.IdempotencyInProgressException
-  import com.realillust.analysis.domain.AnalysisIdempotencyKey
-  import com.realillust.analysis.domain.AnalysisIdempotencyKeyStatus
+  import com.heymoa.analysis.application.dto.AnalysisAdmissionContext
+  import com.heymoa.analysis.application.dto.AnalysisReceiptResult
+  import com.heymoa.analysis.application.exception.IdempotencyConflictException
+  import com.heymoa.analysis.application.exception.IdempotencyInProgressException
+  import com.heymoa.analysis.domain.AnalysisIdempotencyKey
+  import com.heymoa.analysis.domain.AnalysisIdempotencyKeyStatus
   import org.springframework.stereotype.Component
   import tools.jackson.databind.ObjectMapper
 
@@ -586,10 +586,10 @@
 
 - [ ] **Step 4: Commit changes**
   ```bash
-  git rm src/main/kotlin/com/realillust/analysis/application/NoopIdempotencyGate.kt
-  git add src/main/kotlin/com/realillust/analysis/application/IdempotencyGate.kt \
-          src/main/kotlin/com/realillust/analysis/application/IdempotencyResult.kt \
-          src/main/kotlin/com/realillust/analysis/application/PersistentIdempotencyGate.kt
+  git rm src/main/kotlin/com/heymoa/analysis/application/NoopIdempotencyGate.kt
+  git add src/main/kotlin/com/heymoa/analysis/application/IdempotencyGate.kt \
+          src/main/kotlin/com/heymoa/analysis/application/IdempotencyResult.kt \
+          src/main/kotlin/com/heymoa/analysis/application/PersistentIdempotencyGate.kt
   git commit -m "feat: implement PersistentIdempotencyGate replacing NoopIdempotencyGate"
   ```
 
@@ -598,10 +598,10 @@
 ### Task 5: Integration in Admission Context and AnalysisReceiptService
 
 **Files:**
-- Modify: `src/main/kotlin/com/realillust/analysis/application/dto/CreateAnalysisReceiptCommand.kt`
-- Modify: `src/main/kotlin/com/realillust/analysis/application/dto/AnalysisAdmissionContext.kt`
-- Modify: `src/main/kotlin/com/realillust/analysis/application/AnalysisReceiptService.kt`
-- Modify: `src/test/kotlin/com/realillust/analysis/application/AnalysisReceiptServiceTest.kt`
+- Modify: `src/main/kotlin/com/heymoa/analysis/application/dto/CreateAnalysisReceiptCommand.kt`
+- Modify: `src/main/kotlin/com/heymoa/analysis/application/dto/AnalysisAdmissionContext.kt`
+- Modify: `src/main/kotlin/com/heymoa/analysis/application/AnalysisReceiptService.kt`
+- Modify: `src/test/kotlin/com/heymoa/analysis/application/AnalysisReceiptServiceTest.kt`
 
 **Interfaces:**
 - Consumes: Updated `IdempotencyGate`
@@ -610,7 +610,7 @@
 - [ ] **Step 1: Write integration tests for AnalysisReceiptService**
   Add mock-based service tests verifying claim, replay, conflict, and complete flows.
 
-  Modify: `src/test/kotlin/com/realillust/analysis/application/AnalysisReceiptServiceTest.kt`
+  Modify: `src/test/kotlin/com/heymoa/analysis/application/AnalysisReceiptServiceTest.kt`
   Replace/extend class to mock `IdempotencyGate` and verify outcomes. Add these tests:
 
   ```kotlin
@@ -619,7 +619,7 @@
           val command = CreateAnalysisReceiptCommand(1L, 2L, payload, "idemp-key-1")
           val context = AnalysisAdmissionContext(1L, 2L, payload, "idemp-key-1")
           val hash = IdempotencyHasher.hash(payload)
-          
+
           every { idempotencyGate.checkOrClaim(context, hash) } returns IdempotencyResult.Proceed
           every { admissionPipeline.admit(context) } returns usageGrant
           every { publicIdGenerator.generate() } returns UUID.randomUUID()
@@ -627,7 +627,7 @@
           every { analysisRepository.save(any()) } returns savedAnalysis
           every { usageService.createReservation(usageGrant, 100L) } returns Unit
           every { jobService.create(100L) } returns Unit
-          
+
           val expectedResult = AnalysisReceiptResult(savedAnalysis.publicId.toString(), "RECEIVED")
           every { idempotencyGate.complete(context, hash, 100L, expectedResult) } returns Unit
 
@@ -643,7 +643,7 @@
           val command = CreateAnalysisReceiptCommand(1L, 2L, payload, "idemp-key-1")
           val context = AnalysisAdmissionContext(1L, 2L, payload, "idemp-key-1")
           val hash = IdempotencyHasher.hash(payload)
-          
+
           val replayedResult = AnalysisReceiptResult("existing-uuid", "RECEIVED")
           every { idempotencyGate.checkOrClaim(context, hash) } returns IdempotencyResult.Replay(replayedResult)
 
@@ -662,9 +662,9 @@
 - [ ] **Step 3: Implement context updates and service integration**
   Modify DTOs and update `AnalysisReceiptService` to coordinate the gate.
 
-  Modify: `src/main/kotlin/com/realillust/analysis/application/dto/CreateAnalysisReceiptCommand.kt`
+  Modify: `src/main/kotlin/com/heymoa/analysis/application/dto/CreateAnalysisReceiptCommand.kt`
   ```kotlin
-  package com.realillust.analysis.application.dto
+  package com.heymoa.analysis.application.dto
 
   import tools.jackson.databind.JsonNode
 
@@ -676,9 +676,9 @@
   )
   ```
 
-  Modify: `src/main/kotlin/com/realillust/analysis/application/dto/AnalysisAdmissionContext.kt`
+  Modify: `src/main/kotlin/com/heymoa/analysis/application/dto/AnalysisAdmissionContext.kt`
   ```kotlin
-  package com.realillust.analysis.application.dto
+  package com.heymoa.analysis.application.dto
 
   import tools.jackson.databind.JsonNode
 
@@ -690,18 +690,18 @@
   )
   ```
 
-  Modify: `src/main/kotlin/com/realillust/analysis/application/AnalysisReceiptService.kt`
+  Modify: `src/main/kotlin/com/heymoa/analysis/application/AnalysisReceiptService.kt`
   Inject `IdempotencyGate` instead of old dependency and implement the logic.
   ```kotlin
-  package com.realillust.analysis.application
+  package com.heymoa.analysis.application
 
-  import com.realillust.analysis.application.dto.AnalysisAdmissionContext
-  import com.realillust.analysis.application.dto.AnalysisReceiptResult
-  import com.realillust.analysis.application.dto.CreateAnalysisReceiptCommand
-  import com.realillust.analysis.domain.Analysis
-  import com.realillust.analysis.domain.AnalysisPublicIdGenerator
-  import com.realillust.analysis.domain.AnalysisSource
-  import com.realillust.analysis.domain.AnalysisStatus
+  import com.heymoa.analysis.application.dto.AnalysisAdmissionContext
+  import com.heymoa.analysis.application.dto.AnalysisReceiptResult
+  import com.heymoa.analysis.application.dto.CreateAnalysisReceiptCommand
+  import com.heymoa.analysis.domain.Analysis
+  import com.heymoa.analysis.domain.AnalysisPublicIdGenerator
+  import com.heymoa.analysis.domain.AnalysisSource
+  import com.heymoa.analysis.domain.AnalysisStatus
   import org.springframework.stereotype.Service
   import org.springframework.transaction.annotation.Transactional
 
@@ -767,10 +767,10 @@
 
 - [ ] **Step 5: Commit changes**
   ```bash
-  git add src/main/kotlin/com/realillust/analysis/application/dto/CreateAnalysisReceiptCommand.kt \
-          src/main/kotlin/com/realillust/analysis/application/dto/AnalysisAdmissionContext.kt \
-          src/main/kotlin/com/realillust/analysis/application/AnalysisReceiptService.kt \
-          src/test/kotlin/com/realillust/analysis/application/AnalysisReceiptServiceTest.kt
+  git add src/main/kotlin/com/heymoa/analysis/application/dto/CreateAnalysisReceiptCommand.kt \
+          src/main/kotlin/com/heymoa/analysis/application/dto/AnalysisAdmissionContext.kt \
+          src/main/kotlin/com/heymoa/analysis/application/AnalysisReceiptService.kt \
+          src/test/kotlin/com/heymoa/analysis/application/AnalysisReceiptServiceTest.kt
   git commit -m "feat: integrate IdempotencyGate in AnalysisReceiptService"
   ```
 
@@ -779,8 +779,8 @@
 ## Task 6: Controller Header Mapping and Concurrency Handling
 
 **Files:**
-- Modify: `src/main/kotlin/com/realillust/analysis/presentation/AnalysisV1Controller.kt`
-- Create: `src/test/kotlin/com/realillust/analysis/presentation/AnalysisV1ControllerIdempotencyTest.kt`
+- Modify: `src/main/kotlin/com/heymoa/analysis/presentation/AnalysisV1Controller.kt`
+- Create: `src/test/kotlin/com/heymoa/analysis/presentation/AnalysisV1ControllerIdempotencyTest.kt`
 
 **Interfaces:**
 - Consumes: `AnalysisReceiptService`
@@ -789,23 +789,23 @@
 - [ ] **Step 1: Write integration tests for API controller idempotency**
   Create full REST integration tests targeting the endpoint with headers.
 
-  File: `src/test/kotlin/com/realillust/analysis/presentation/AnalysisV1ControllerIdempotencyTest.kt`
+  File: `src/test/kotlin/com/heymoa/analysis/presentation/AnalysisV1ControllerIdempotencyTest.kt`
   ```kotlin
-  package com.realillust.analysis.presentation
+  package com.heymoa.analysis.presentation
 
-  import com.realillust.apikey.application.ApiKeyService
-  import com.realillust.apikey.application.ApiKeyRepository
-  import com.realillust.organization.application.OrganizationEntitlementRepository
-  import com.realillust.organization.application.OrganizationMemberRepository
-  import com.realillust.organization.application.OrganizationRepository
-  import com.realillust.organization.domain.Organization
-  import com.realillust.organization.domain.OrganizationEntitlement
-  import com.realillust.organization.domain.OrganizationMember
-  import com.realillust.organization.domain.OrganizationRole
-  import com.realillust.organization.domain.PlanCode
-  import com.realillust.support.AbstractIntegrationTest
-  import com.realillust.user.application.UserRepository
-  import com.realillust.user.domain.User
+  import com.heymoa.apikey.application.ApiKeyService
+  import com.heymoa.apikey.application.ApiKeyRepository
+  import com.heymoa.organization.application.OrganizationEntitlementRepository
+  import com.heymoa.organization.application.OrganizationMemberRepository
+  import com.heymoa.organization.application.OrganizationRepository
+  import com.heymoa.organization.domain.Organization
+  import com.heymoa.organization.domain.OrganizationEntitlement
+  import com.heymoa.organization.domain.OrganizationMember
+  import com.heymoa.organization.domain.OrganizationRole
+  import com.heymoa.organization.domain.PlanCode
+  import com.heymoa.support.AbstractIntegrationTest
+  import com.heymoa.user.application.UserRepository
+  import com.heymoa.user.domain.User
   import io.restassured.RestAssured
   import io.restassured.http.ContentType
   import org.hamcrest.Matchers.equalTo
@@ -944,19 +944,19 @@
 - [ ] **Step 3: Modify Controller to bind header and catch unique constraint violations**
   Accept header parameter and handle concurrent insertion exceptions.
 
-  Modify: `src/main/kotlin/com/realillust/analysis/presentation/AnalysisV1Controller.kt`
+  Modify: `src/main/kotlin/com/heymoa/analysis/presentation/AnalysisV1Controller.kt`
   ```kotlin
-  package com.realillust.analysis.presentation
+  package com.heymoa.analysis.presentation
 
-  import com.realillust.analysis.application.AnalysisQueryService
-  import com.realillust.analysis.application.AnalysisReceiptService
-  import com.realillust.analysis.application.dto.CreateAnalysisReceiptCommand
-  import com.realillust.analysis.application.exception.IdempotencyInProgressException
-  import com.realillust.analysis.presentation.dto.AnalysisReceiptResponse
-  import com.realillust.analysis.presentation.dto.AnalysisResponse
-  import com.realillust.analysis.presentation.dto.toResponse
-  import com.realillust.common.presentation.response.AppResponse
-  import com.realillust.common.presentation.security.ApiKeyPrincipal
+  import com.heymoa.analysis.application.AnalysisQueryService
+  import com.heymoa.analysis.application.AnalysisReceiptService
+  import com.heymoa.analysis.application.dto.CreateAnalysisReceiptCommand
+  import com.heymoa.analysis.application.exception.IdempotencyInProgressException
+  import com.heymoa.analysis.presentation.dto.AnalysisReceiptResponse
+  import com.heymoa.analysis.presentation.dto.AnalysisResponse
+  import com.heymoa.analysis.presentation.dto.toResponse
+  import com.heymoa.common.presentation.response.AppResponse
+  import com.heymoa.common.presentation.security.ApiKeyPrincipal
   import org.springframework.dao.DataIntegrityViolationException
   import org.springframework.http.HttpStatus
   import org.springframework.http.ResponseEntity
@@ -1019,7 +1019,7 @@
 
 - [ ] **Step 5: Commit changes**
   ```bash
-  git add src/main/kotlin/com/realillust/analysis/presentation/AnalysisV1Controller.kt \
-          src/test/kotlin/com/realillust/analysis/presentation/AnalysisV1ControllerIdempotencyTest.kt
+  git add src/main/kotlin/com/heymoa/analysis/presentation/AnalysisV1Controller.kt \
+          src/test/kotlin/com/heymoa/analysis/presentation/AnalysisV1ControllerIdempotencyTest.kt
   git commit -m "feat: wire Idempotency-Key header and catch constraint violations in Controller"
   ```

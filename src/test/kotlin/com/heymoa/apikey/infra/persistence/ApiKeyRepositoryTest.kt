@@ -1,0 +1,101 @@
+package com.heymoa.apikey.infra.persistence
+
+import com.heymoa.apikey.application.ApiKeyRepository
+import com.heymoa.apikey.domain.ApiKey
+import com.heymoa.organization.application.OrganizationEntitlementRepository
+import com.heymoa.organization.application.OrganizationMemberRepository
+import com.heymoa.organization.application.OrganizationRepository
+import com.heymoa.organization.domain.Organization
+import com.heymoa.organization.domain.OrganizationEntitlement
+import com.heymoa.organization.domain.OrganizationMember
+import com.heymoa.organization.domain.OrganizationRole
+import com.heymoa.organization.domain.PlanCode
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.user.application.UserRepository
+import com.heymoa.user.domain.User
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+
+class ApiKeyRepositoryTest(
+    private val userRepository: UserRepository,
+    private val organizationRepository: OrganizationRepository,
+    private val organizationMemberRepository: OrganizationMemberRepository,
+    private val organizationEntitlementRepository: OrganizationEntitlementRepository,
+    private val apiKeyRepository: ApiKeyRepository,
+) : AbstractIntegrationTest() {
+
+    @Test
+    fun `API 키를 저장하고 key id와 활성 해시로 조회한다`() {
+        val user = createUser("apikey-repository@example.com")
+        val organization = createOrganization(user, "org_apikeyrepo")
+        val apiKey = apiKeyRepository.save(
+            ApiKey(
+                keyId = "key_repository123",
+                organizationId = organization.id,
+                name = "Repository key",
+                secretKeyHash = "repository-hash",
+                secretSuffix = "a1B2",
+                createdByUserId = user.id,
+            ),
+        )
+
+        val byKeyId = apiKeyRepository.findByKeyId("key_repository123")
+        val byHash = apiKeyRepository.findActiveBySecretKeyHash("repository-hash")
+
+        assertThat(apiKey.id).isGreaterThan(0)
+        assertThat(byKeyId?.organizationId).isEqualTo(organization.id)
+        assertThat(byKeyId?.createdByUserId).isEqualTo(user.id)
+        assertThat(byHash?.keyId).isEqualTo("key_repository123")
+    }
+
+    @Test
+    fun `폐기된 API 키는 활성 해시 조회에서 제외된다`() {
+        val user = createUser("apikey-revoked-repository@example.com")
+        val organization = createOrganization(user, "org_apikeyrevoked")
+        val apiKey = apiKeyRepository.save(
+            ApiKey(
+                keyId = "key_revoked123",
+                organizationId = organization.id,
+                name = "Revoked key",
+                secretKeyHash = "revoked-hash",
+                secretSuffix = "z9Y8",
+                createdByUserId = user.id,
+            ),
+        )
+
+        apiKey.revoke()
+        apiKeyRepository.save(apiKey)
+
+        assertThat(apiKeyRepository.findByKeyId("key_revoked123")?.revokedAt).isNotNull
+        assertThat(apiKeyRepository.findActiveBySecretKeyHash("revoked-hash")).isNull()
+    }
+
+    private fun createUser(email: String): User = userRepository.save(
+        User(
+            name = "API Key User",
+            email = email,
+            emailVerified = true,
+            image = null,
+        ),
+    )
+
+    private fun createOrganization(user: User, publicId: String): Organization {
+        val organization = organizationRepository.save(
+            Organization(publicId = publicId, name = "$publicId organization"),
+        )
+        organizationMemberRepository.save(
+            OrganizationMember(
+                organizationId = organization.id,
+                userId = user.id,
+                role = OrganizationRole.OWNER,
+            ),
+        )
+        organizationEntitlementRepository.save(
+            OrganizationEntitlement(
+                organizationId = organization.id,
+                planCode = PlanCode.FREE,
+            ),
+        )
+        return organization
+    }
+}

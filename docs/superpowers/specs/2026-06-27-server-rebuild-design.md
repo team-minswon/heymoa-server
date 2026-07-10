@@ -1,4 +1,4 @@
-# Realillust Server Initial Implementation Design
+# Heymoa Server Initial Implementation Design
 
 ## 목적
 

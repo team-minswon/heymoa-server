@@ -138,7 +138,7 @@ organization 이름을 변경한다.
 
 ```json
 {
-  "name": "Realillust API Lab"
+  "name": "Heymoa API Lab"
 }
 ```
 
@@ -147,7 +147,7 @@ organization 이름을 변경한다.
 ```json
 {
   "publicId": "org_8k3Hq2mN",
-  "name": "Realillust API Lab",
+  "name": "Heymoa API Lab",
   "role": "OWNER",
   "planCode": "FREE",
   "memberCount": 1
@@ -175,7 +175,7 @@ dashboard route가 별도 app route group으로 분리되더라도 기존 onboar
 
 Dashboard layout 구성:
 
-- topbar: Realillust Dashboard label, 현재 organization 이름, user menu
+- topbar: Heymoa Dashboard label, 현재 organization 이름, user menu
 - sidebar:
   - Overview
   - API Keys
@@ -184,13 +184,13 @@ Dashboard layout 구성:
   - Members
   - Settings
 
-화면 톤은 현재 `realillust-web`의 cream canvas와 shadcn 기반 컴포넌트를 따른다. 공개 랜딩처럼 큰 hero를 만들지 않고, 반복 사용을 위한 콘솔형 밀도와 읽기 쉬운 카드/테이블 구성을 사용한다.
+화면 톤은 현재 `heymoa-web`의 cream canvas와 shadcn 기반 컴포넌트를 따른다. 공개 랜딩처럼 큰 hero를 만들지 않고, 반복 사용을 위한 콘솔형 밀도와 읽기 쉬운 카드/테이블 구성을 사용한다.
 
 Dashboard layout은 `{organizationPublicId}`가 있는 하위 route에서 organization 상세를 서버 사이드로 조회해 topbar organization name을 렌더링한다. 404가 오면 dashboard용 not found 상태를 보여준다. 하위 페이지에서도 같은 organization 상세가 필요하면 React `cache()` 기반 server helper로 fetch를 공유해 중복 호출을 줄인다.
 
 ## 프론트 API 경계
 
-`realillust-web`은 이미 서버 컴포넌트에서 cookie header를 직렬화해 `/v1/users/me`를 호출한다. organization dashboard도 같은 패턴을 사용한다.
+`heymoa-web`은 이미 서버 컴포넌트에서 cookie header를 직렬화해 `/v1/users/me`를 호출한다. organization dashboard도 같은 패턴을 사용한다.
 
 - 서버 컴포넌트/레이아웃용 helper:
   - `GET /v1/organizations`

@@ -6,7 +6,7 @@
 
 가입 또는 최초 OAuth 로그인 이후 사용자가 앱 기능을 사용하기 전에 짧은 프로필 온보딩을 완료하게 한다.
 
-이번 온보딩은 기능 튜토리얼이 아니다. Realillust가 사용자의 유입 경로, 사용자 유형, 사용 목적을 이해하기 위한 profile onboarding이다. 추천, 보상, A/B 테스트, 복잡한 개인화는 MVP 범위에서 제외한다.
+이번 온보딩은 기능 튜토리얼이 아니다. Heymoa가 사용자의 유입 경로, 사용자 유형, 사용 목적을 이해하기 위한 profile onboarding이다. 추천, 보상, A/B 테스트, 복잡한 개인화는 MVP 범위에서 제외한다.
 
 ## 결정 사항
 
@@ -217,7 +217,7 @@ protected app route layout은 `GET /v1/users/me`를 SSR에서 호출한다.
 - 유효한 선택 또는 입력이 있어야 다음 버튼이 활성화된다.
 - 기타 입력이 80자를 초과하면 입력창 테두리, 설명 문구, 글자 수 카운터로 즉시 시각 에러를 보여준다.
 
-oh-my-design builder의 느낌은 참고하되, Realillust 온보딩에 필요한 정도로 줄인다.
+oh-my-design builder의 느낌은 참고하되, Heymoa 온보딩에 필요한 정도로 줄인다.
 
 - 상단 얇은 progress bar
 - 질문 제목 entrance animation

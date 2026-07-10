@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-> Current implementation note: this original implementation plan has been superseded for cross-compose networking and deployment layout. The live deployment files now live under `deploy/`, use the external Docker network `realillust`, service-name endpoints such as `postgres:5432`, `loki:3100`, `tempo:4317`, `api-server:8080`, and `postgres-exporter:9187`, and only publish nginx-facing host ports for the API server (`127.0.0.1:8080`) and Grafana (`127.0.0.1:3000`). `deploy.sh` has been removed; use `deploy/README.md` and explicit `docker compose` commands as the source of truth.
+> Current implementation note: this original implementation plan has been superseded for cross-compose networking and deployment layout. The live deployment files now live under `deploy/`, use the external Docker network `heymoa`, service-name endpoints such as `postgres:5432`, `loki:3100`, `tempo:4317`, `api-server:8080`, and `postgres-exporter:9187`, and only publish nginx-facing host ports for the API server (`127.0.0.1:8080`) and Grafana (`127.0.0.1:3000`). `deploy.sh` has been removed; use `deploy/README.md` and explicit `docker compose` commands as the source of truth.
 
 **Goal:** Build a Docker Compose based deployment with Spring + local Alloy, PostgreSQL + postgres_exporter, and a Grafana observability stack.
 
@@ -152,8 +152,8 @@ rtk git commit -m "chore: use console logging in prod"
 Replace `.env.example` with:
 
 ```env
-APP_WEB_BASE_URL=https://realillust.com
-APP_API_BASE_URL=https://api.realillust.com
+APP_WEB_BASE_URL=https://heymoa.com
+APP_API_BASE_URL=https://api.heymoa.com
 
 OAUTH2_GOOGLE_CLIENT_ID=
 OAUTH2_GOOGLE_CLIENT_SECRET=
@@ -167,9 +167,9 @@ IMAGE_ANALYSIS_WORKER_BASE_URL=http://localhost:8000
 TZ=Asia/Seoul
 DB_HOST=postgres
 DB_PORT=5432
-DB_NAME=realillust
-DB_USERNAME=realillust
-DB_PASSWORD=realillust
+DB_NAME=heymoa
+DB_USERNAME=heymoa
+DB_PASSWORD=heymoa
 
 # Alloy outbound endpoints from app EC2 to monitoring EC2
 LOKI_URL=http://host.docker.internal:3100/loki/api/v1/push
@@ -225,7 +225,7 @@ FROM eclipse-temurin:21-jdk AS app-stage
 
 WORKDIR /app
 
-ARG JAR_FILE=build/libs/realillust-server-0.0.1-SNAPSHOT.jar
+ARG JAR_FILE=build/libs/heymoa-server-0.0.1-SNAPSHOT.jar
 
 COPY ${JAR_FILE} app.jar
 COPY --from=agent-stage /otelagent /otelagent
@@ -241,17 +241,17 @@ Run:
 rtk ./gradlew bootJar
 ```
 
-Expected: command exits 0 and creates `build/libs/realillust-server-0.0.1-SNAPSHOT.jar`.
+Expected: command exits 0 and creates `build/libs/heymoa-server-0.0.1-SNAPSHOT.jar`.
 
 - [ ] **Step 3: Build the Docker image**
 
 Run:
 
 ```bash
-rtk docker build -f deploy/app/Dockerfile -t realillust-server:local .
+rtk docker build -f deploy/app/Dockerfile -t heymoa-server:local .
 ```
 
-Expected: command exits 0 and creates local image `realillust-server:local`.
+Expected: command exits 0 and creates local image `heymoa-server:local`.
 
 - [ ] **Step 4: Commit**
 
@@ -292,7 +292,7 @@ discovery.relabel "spring_logs" {
 
   rule {
     source_labels = ["__meta_docker_container_name"]
-    regex         = "/realillust-api-server"
+    regex         = "/heymoa-api-server"
     action        = "keep"
   }
 
@@ -303,7 +303,7 @@ discovery.relabel "spring_logs" {
 
   rule {
     target_label = "service_name"
-    replacement  = "realillust-server"
+    replacement  = "heymoa-server"
   }
 }
 
@@ -362,18 +362,18 @@ Replace `deploy/app/compose.yml` with:
 ```yaml
 services:
   spring:
-    container_name: realillust-api-server
+    container_name: heymoa-api-server
     build:
       context: ../..
       dockerfile: deploy/app/Dockerfile
       args:
         OTEL_JAVA_AGENT_VERSION: 2.29.0
-    image: realillust-server:local
+    image: heymoa-server:local
     restart: unless-stopped
     environment:
       SPRING_PROFILES_ACTIVE: prod
       SERVER_PORT: 8080
-      OTEL_SERVICE_NAME: realillust-server
+      OTEL_SERVICE_NAME: heymoa-server
       OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
       OTEL_EXPORTER_OTLP_PROTOCOL: grpc
       OTEL_TRACES_EXPORTER: otlp
@@ -400,7 +400,7 @@ services:
         max-file: "5"
 
   alloy:
-    container_name: realillust-alloy
+    container_name: heymoa-alloy
     image: grafana/alloy:v1.11.0
     restart: unless-stopped
     command:
@@ -456,7 +456,7 @@ Replace `deploy/db/postgres/compose.yml` with:
 ```yaml
 services:
   postgres:
-    container_name: realillust-postgres
+    container_name: heymoa-postgres
     image: postgres:18.4
     restart: unless-stopped
     ports:
@@ -477,7 +477,7 @@ services:
         max-file: "5"
 
   postgres_exporter:
-    container_name: realillust-postgres-exporter
+    container_name: heymoa-postgres-exporter
     image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
     restart: unless-stopped
     environment:
@@ -542,13 +542,13 @@ scrape_configs:
       - targets:
           - localhost:9090
 
-  - job_name: realillust-api-server
+  - job_name: heymoa-api-server
     metrics_path: /actuator/prometheus
     static_configs:
       - targets:
           - host.docker.internal:8080
 
-  - job_name: realillust-postgres
+  - job_name: heymoa-postgres
     static_configs:
       - targets:
           - host.docker.internal:9187
@@ -685,7 +685,7 @@ Replace `deploy/monitoring/compose.yml` with:
 ```yaml
 services:
   prometheus:
-    container_name: realillust-prometheus
+    container_name: heymoa-prometheus
     image: prom/prometheus:v3.12.0
     restart: unless-stopped
     extra_hosts:
@@ -712,7 +712,7 @@ services:
         max-file: "5"
 
   loki:
-    container_name: realillust-loki
+    container_name: heymoa-loki
     image: grafana/loki:3.7
     restart: unless-stopped
     ports:
@@ -733,7 +733,7 @@ services:
         max-file: "5"
 
   tempo:
-    container_name: realillust-tempo
+    container_name: heymoa-tempo
     image: grafana/tempo:2.10.7
     restart: unless-stopped
     ports:
@@ -756,7 +756,7 @@ services:
         max-file: "5"
 
   grafana:
-    container_name: realillust-grafana
+    container_name: heymoa-grafana
     image: grafana/grafana:13.0
     restart: unless-stopped
     depends_on:
@@ -818,7 +818,7 @@ rtk git commit -m "feat: configure monitoring stack"
 Create `deploy/README.md` with the production Docker deployment commands:
 
 - Create `.env.prod` from `.env.example`.
-- Create the shared external Docker network with `docker network create realillust`.
+- Create the shared external Docker network with `docker network create heymoa`.
 - Start DB and monitoring with their compose files.
 - Deploy the API server explicitly with `git pull --ff-only`, `./gradlew bootJar`, `docker compose build api-server`, and `docker compose up -d api-server`.
 
@@ -854,7 +854,7 @@ Run:
 rtk ./gradlew bootJar
 ```
 
-Expected: command exits 0 and `build/libs/realillust-server-0.0.1-SNAPSHOT.jar` exists.
+Expected: command exits 0 and `build/libs/heymoa-server-0.0.1-SNAPSHOT.jar` exists.
 
 - [ ] **Step 3: Validate all compose files**
 
@@ -925,7 +925,7 @@ rtk ./gradlew bootJar
 rtk docker compose --env-file .env.prod -f deploy/app/compose.yml up -d --build
 ```
 
-Expected: `realillust-api-server` and `realillust-alloy` are running.
+Expected: `heymoa-api-server` and `heymoa-alloy` are running.
 
 - [ ] **Step 4: Verify Spring health and metrics**
 
@@ -942,7 +942,7 @@ Expected: health endpoint returns JSON with status information; Prometheus endpo
 
 Open `http://127.0.0.1:9090/targets`.
 
-Expected: `realillust-api-server` and `realillust-postgres` targets are up.
+Expected: `heymoa-api-server` and `heymoa-postgres` targets are up.
 
 - [ ] **Step 6: Verify Grafana datasources manually**
 
