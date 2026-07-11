@@ -33,6 +33,13 @@
 - 문서 어노테이션 분리만을 위한 API 인터페이스나 커스텀 조합 어노테이션은 반복 필요성이 확인되기 전까지 만들지 않습니다 (YAGNI).
 - Swagger UI와 OpenAPI endpoint는 local 환경에서만 활성화합니다.
 
+### ⑤ 외부 식별자 규칙 (Public Identifier Rules)
+- URL path/query, API 요청·응답, 외부 이벤트 등 **시스템 외부에 노출되는 식별자는 TSID를 사용**합니다.
+- 외부 식별자는 API 계약에서 **13자리 TSID 문자열(`String`)**로 처리하며 숫자 타입으로 직렬화하지 않습니다.
+- Hibernate가 식별자를 생성하는 엔티티는 Hypersistence Utils의 **`@Tsid`** 를 사용하고, DB 컬럼은 **`VARCHAR(13)`** 으로 매핑합니다.
+- auto increment 값이나 순차적인 내부 식별자를 외부 계약에 직접 노출하지 않습니다.
+- 외부 노출 가능성이 없는 내부 전용 식별자까지 TSID로 변경하지 않으며, 공개 여부가 불분명하면 API 계약을 기준으로 먼저 판단합니다 (YAGNI).
+
 ---
 
 ## 2. 테스트 가이드라인 (Test Guidelines)
