@@ -1,8 +1,7 @@
 package com.heymoa.auth.infra.jwt
 
-import com.heymoa.auth.application.AuthProperties
 import com.heymoa.auth.application.TokenProvider
-import com.heymoa.auth.application.dto.IssuedAccessToken
+import com.heymoa.common.presentation.api.security.AuthProperties
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm
 import org.springframework.security.oauth2.jwt.JwsHeader
 import org.springframework.security.oauth2.jwt.JwtClaimsSet
@@ -12,12 +11,10 @@ import org.springframework.stereotype.Component
 import java.time.Instant
 
 @Component
-class JwtTokenProvider(private val jwtEncoder: JwtEncoder, private val authProperties: AuthProperties) :
-    TokenProvider {
-
+class JwtTokenProvider(private val jwtEncoder: JwtEncoder, private val authProperties: AuthProperties) : TokenProvider {
     private val tokenTtl = authProperties.accessToken.ttl
 
-    override fun issueAccessToken(userId: Long): IssuedAccessToken {
+    override fun issueAccessToken(userId: Long): String {
         val now = Instant.now()
         val expiresAt = now.plus(tokenTtl)
 
@@ -27,14 +24,9 @@ class JwtTokenProvider(private val jwtEncoder: JwtEncoder, private val authPrope
             .issuedAt(now)
             .expiresAt(expiresAt)
             .build()
-
         val jwsHeader = JwsHeader.with(MacAlgorithm.HS256).build()
-        val token = jwtEncoder.encode(JwtEncoderParameters.from(jwsHeader, claims)).tokenValue
 
-        return IssuedAccessToken(
-            token = token,
-            expiresInSeconds = tokenTtl.seconds,
-        )
+        return jwtEncoder.encode(JwtEncoderParameters.from(jwsHeader, claims)).tokenValue
     }
 
     companion object {

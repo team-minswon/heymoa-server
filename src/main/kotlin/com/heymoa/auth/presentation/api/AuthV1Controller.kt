@@ -1,11 +1,10 @@
 package com.heymoa.auth.presentation.api
 
-import com.heymoa.auth.application.LogoutSessionService
-import com.heymoa.auth.application.RefreshSessionTokensService
+import com.heymoa.auth.application.LogoutService
+import com.heymoa.auth.application.RefreshTokensService
 import com.heymoa.auth.application.dto.LogoutCommand
-import com.heymoa.auth.application.dto.RefreshCommand
-import com.heymoa.auth.presentation.api.dto.AuthTokenResponse
-import com.heymoa.auth.presentation.api.dto.toResponse
+import com.heymoa.auth.application.dto.RefreshTokensCommand
+import com.heymoa.auth.application.dto.RefreshTokensResult
 import com.heymoa.common.presentation.api.response.AppResponse
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -20,25 +19,25 @@ import org.springframework.web.bind.annotation.RestController
 @RestController
 @RequestMapping("/v1/auth")
 class AuthV1Controller(
-    private val refreshSessionTokensService: RefreshSessionTokensService,
-    private val logoutSessionService: LogoutSessionService,
+    private val refreshTokensService: RefreshTokensService,
+    private val logoutService: LogoutService,
     private val authCookieWriter: AuthCookieWriter,
 ) {
 
     @PostMapping("/refresh")
-    fun refreshSessionTokens(
-        request: HttpServletRequest,
+    fun refreshTokens(
+        httpRequest: HttpServletRequest,
         httpResponse: HttpServletResponse,
         @RequestHeader(HttpHeaders.USER_AGENT, required = false) userAgent: String?,
-        @CookieValue(name = "\${auth.refresh-token.cookie.name}", required = false) refreshToken: String?,
-    ): ResponseEntity<AppResponse<AuthTokenResponse>> {
-        val ipAddress = getClientIp(request)
-        val command = RefreshCommand(
+        @CookieValue(name = "\"{auth.refresh-token.cookie.name}", required = false) refreshToken: String?,
+    ): ResponseEntity<AppResponse<RefreshTokensResult>> {
+        val ipAddress = getClientIp(httpRequest)
+        val command = RefreshTokensCommand(
             refreshToken = refreshToken,
             ipAddress = ipAddress,
             userAgent = userAgent,
         )
-        val result = refreshSessionTokensService(command = command)
+        val result = refreshTokensService(command)
 
         httpResponse.addHeader(
             HttpHeaders.SET_COOKIE,
@@ -49,17 +48,16 @@ class AuthV1Controller(
             authCookieWriter.createRefreshTokenCookie(result.refreshToken).toString(),
         )
 
-        val response = result.toResponse()
-        return ResponseEntity.ok(AppResponse.success(response))
+        return ResponseEntity.ok(AppResponse.success(result))
     }
 
     @PostMapping("/logout")
-    fun logoutSession(
-        @CookieValue(name = "\${auth.refresh-token.cookie.name}", required = false) refreshToken: String?,
+    fun logout(
+        @CookieValue(name = "\"{auth.refresh-token.cookie.name}", required = false) refreshToken: String?,
         httpResponse: HttpServletResponse,
     ): ResponseEntity<AppResponse<String>> {
-        val command = LogoutCommand(refreshToken)
-        logoutSessionService(command = command)
+        val command = LogoutCommand(refreshToken = refreshToken)
+        logoutService(command)
 
         httpResponse.addHeader(
             HttpHeaders.SET_COOKIE,

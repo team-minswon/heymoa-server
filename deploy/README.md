@@ -39,8 +39,8 @@ flowchart LR
     end
   end
 
-  user -->|"HTTPS request\napi.heymoa.com:443"| nginx
-  user -->|"HTTPS request\nmonitoring.heymoa.com:443"| nginx
+  user -->|"HTTPS request\napi.hey-moa.com:443"| nginx
+  user -->|"HTTPS request\nmonitoring.hey-moa.com:443"| nginx
 
   nginx -->|"proxy\n127.0.0.1:8080"| api
   nginx -->|"proxy\n127.0.0.1:3000"| grafana

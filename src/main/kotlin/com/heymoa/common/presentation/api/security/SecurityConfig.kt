@@ -1,12 +1,8 @@
 package com.heymoa.common.presentation.api.security
 
-import com.heymoa.analysis.presentation.api.RateLimitingFilter
-import com.heymoa.auth.application.AuthProperties
-import com.heymoa.common.presentation.api.security.apikey.ApiKeyAuthenticationFilter
 import com.heymoa.common.presentation.api.security.oauth2.HttpCookieOAuth2AuthorizationRequestRepository
 import com.heymoa.common.presentation.api.security.oauth2.OAuth2AuthenticationFailureHandler
 import com.heymoa.common.presentation.api.security.oauth2.OAuth2AuthenticationSuccessHandler
-import com.heymoa.idempotency.presentation.api.IdempotencyFilter
 import org.springframework.boot.actuate.autoconfigure.security.servlet.EndpointRequest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -20,7 +16,6 @@ import org.springframework.security.config.annotation.web.invoke
 import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.security.web.SecurityFilterChain
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter
 import org.springframework.security.web.savedrequest.NullRequestCache
 import org.springframework.web.cors.CorsConfiguration
 import org.springframework.web.cors.CorsConfigurationSource
@@ -36,9 +31,6 @@ class SecurityConfig(
     private val oauth2AuthenticationFailureHandler: OAuth2AuthenticationFailureHandler,
     private val cookieAuthorizationRequestRepository: HttpCookieOAuth2AuthorizationRequestRepository,
     private val cookieBearerTokenResolver: CookieBearerTokenResolver,
-    private val apiKeyAuthenticationFilter: ApiKeyAuthenticationFilter,
-    private val rateLimitingFilter: RateLimitingFilter,
-    private val idempotencyFilter: IdempotencyFilter,
 ) {
 
     @Bean
@@ -60,32 +52,6 @@ class SecurityConfig(
 
     @Bean
     @Order(1)
-    fun apiKeySecurityFilterChain(http: HttpSecurity): SecurityFilterChain {
-        http {
-            securityMatcher("/v1/analyses/**")
-            httpBasic { disable() }
-            formLogin { disable() }
-            logout { disable() }
-            requestCache { NullRequestCache() }
-            csrf { disable() }
-            cors { configurationSource = corsConfigurationSource() }
-            sessionManagement { sessionCreationPolicy = SessionCreationPolicy.STATELESS }
-            authorizeHttpRequests {
-                authorize(anyRequest, authenticated)
-            }
-            exceptionHandling {
-                authenticationEntryPoint = this@SecurityConfig.authenticationEntryPoint
-                accessDeniedHandler = this@SecurityConfig.accessDeniedHandler
-            }
-        }
-        http.addFilterBefore(apiKeyAuthenticationFilter, UsernamePasswordAuthenticationFilter::class.java)
-        http.addFilterAfter(rateLimitingFilter, ApiKeyAuthenticationFilter::class.java)
-        http.addFilterAfter(idempotencyFilter, RateLimitingFilter::class.java)
-        return http.build()
-    }
-
-    @Bean
-    @Order(2)
     fun securityFilterChain(http: HttpSecurity): SecurityFilterChain {
         http {
             httpBasic { disable() }
@@ -122,12 +88,6 @@ class SecurityConfig(
         return http.build()
     }
 
-    private fun jwtAuthenticationConverter(): Converter<Jwt, AbstractAuthenticationToken> = Converter { jwt ->
-        val userId = jwt.subject?.toLongOrNull()
-            ?: throw IllegalArgumentException("JWT subject가 올바르지 않습니다.")
-        UserAuthenticationToken.authenticated(userId)
-    }
-
     @Bean
     fun corsConfigurationSource(): CorsConfigurationSource {
         val corsProperties = authProperties.cors
@@ -141,5 +101,11 @@ class SecurityConfig(
         return UrlBasedCorsConfigurationSource().apply {
             registerCorsConfiguration("/**", configuration)
         }
+    }
+
+    private fun jwtAuthenticationConverter(): Converter<Jwt, AbstractAuthenticationToken> = Converter { jwt ->
+        val userId = jwt.subject.toLongOrNull()
+            ?: throw IllegalArgumentException("JWT subject가 올바르지 않습니다.")
+        UserAuthenticationToken.authenticated(userId)
     }
 }

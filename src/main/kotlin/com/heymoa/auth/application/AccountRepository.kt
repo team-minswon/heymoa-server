@@ -1,9 +1,9 @@
 package com.heymoa.auth.application
 
 import com.heymoa.auth.domain.Account
+import com.heymoa.auth.domain.AccountProvider
 
 interface AccountRepository {
     fun save(account: Account): Account
-
-    fun findByProviderIdAndAccountId(providerId: String, accountId: String): Account?
+    fun findByProviderIdAndAccountId(provider: AccountProvider, accountId: String): Account?
 }

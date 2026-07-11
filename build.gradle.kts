@@ -31,6 +31,7 @@ val kotestVersion = "6.1.3"
 val mockkVersion = "1.14.9"
 val springMockkVersion = "4.0.2"
 val ktlintVersion = "1.8.0"
+val logstashVersion = "9.0"
 
 dependencies {
     // spring
@@ -78,7 +79,7 @@ dependencies {
 
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
-    implementation("net.logstash.logback:logstash-logback-encoder:9.0")
+    implementation("net.logstash.logback:logstash-logback-encoder:$logstashVersion")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.security:spring-security-test")

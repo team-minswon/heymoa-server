@@ -1,7 +1,6 @@
 package com.heymoa.common.presentation.api.response
 
 data class AppResponse<T>(val success: Boolean, val data: T? = null, val error: AppErrorBody? = null) {
-
     companion object {
         fun <T> success(data: T): AppResponse<T> = AppResponse(
             success = true,

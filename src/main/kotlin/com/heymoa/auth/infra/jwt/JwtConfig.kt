@@ -1,6 +1,6 @@
 package com.heymoa.auth.infra.jwt
 
-import com.heymoa.auth.application.AuthProperties
+import com.heymoa.common.presentation.api.security.AuthProperties
 import com.nimbusds.jose.jwk.source.ImmutableSecret
 import com.nimbusds.jose.proc.SecurityContext
 import org.springframework.context.annotation.Bean
@@ -14,7 +14,6 @@ import javax.crypto.spec.SecretKeySpec
 
 @Configuration
 class JwtConfig(private val authProperties: AuthProperties) {
-
     @Bean
     fun jwtDecoder(): JwtDecoder {
         val secretKey = SecretKeySpec(authProperties.accessToken.secret.toByteArray(), "HmacSHA256")

@@ -19,6 +19,3 @@ auth:
   refresh-token:
     hash-secret: test-refresh-token-secret-12345678901234567890
 
-analysis:
-  image-analysis-worker:
-    base-url: http://localhost:8000

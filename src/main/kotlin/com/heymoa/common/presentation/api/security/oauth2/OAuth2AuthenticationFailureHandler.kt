@@ -1,6 +1,6 @@
 package com.heymoa.common.presentation.api.security.oauth2
 
-import com.heymoa.auth.application.AuthProperties
+import com.heymoa.common.presentation.api.security.AuthProperties
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.slf4j.LoggerFactory
@@ -24,9 +24,10 @@ class OAuth2AuthenticationFailureHandler(
         log.warn(
             "OAuth2 인증 실패 uri={}, error={}",
             request.requestURI,
-            exception.message,
+            response.status,
             exception,
         )
+
         cookieAuthorizationRequestRepository.removeAuthorizationRequest(request, response)
         redirectStrategy.sendRedirect(request, response, authProperties.google.failureRedirectUri)
     }

@@ -9,8 +9,7 @@ import org.springframework.security.web.access.AccessDeniedHandler
 import org.springframework.stereotype.Component
 
 @Component
-class RestAccessDeniedHandler(private val securityErrorResponseWriter: SecurityErrorResponseWriter) :
-    AccessDeniedHandler {
+class RestAccessDeniedHandler(private val appResponseWriter: AppResponseWriter) : AccessDeniedHandler {
     private val log = LoggerFactory.getLogger(javaClass)
 
     override fun handle(
@@ -18,12 +17,8 @@ class RestAccessDeniedHandler(private val securityErrorResponseWriter: SecurityE
         response: HttpServletResponse,
         accessDeniedException: AccessDeniedException,
     ) {
-        log.warn(
-            "접근 거부 uri={}, error={}",
-            request.requestURI,
-            accessDeniedException.message,
-            accessDeniedException,
-        )
-        securityErrorResponseWriter.write(response, AppErrorType.FORBIDDEN)
+        log.warn("AccessDeniedException: {}", accessDeniedException.message, accessDeniedException)
+
+        appResponseWriter.writeError(response, AppErrorType.FORBIDDEN)
     }
 }

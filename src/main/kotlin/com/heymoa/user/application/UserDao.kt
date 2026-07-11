@@ -1,7 +1,8 @@
 package com.heymoa.user.application
 
-import com.heymoa.user.application.dto.UserMeResult
+import com.heymoa.user.application.dto.CurrentUserInfoProjection
 
 interface UserDao {
-    fun findMeById(userId: Long): UserMeResult?
+
+    fun findCurrentUserInfo(userId: Long): CurrentUserInfoProjection?
 }

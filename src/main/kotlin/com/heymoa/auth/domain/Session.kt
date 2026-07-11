@@ -14,20 +14,15 @@ import java.time.Instant
 class Session(
     @Column(nullable = false)
     val userId: Long,
-
     @Column(nullable = false, unique = true)
     var token: String,
-
     @Column(nullable = false)
     var expiresAt: Instant,
-
     @Column
     var revokedAt: Instant? = null,
-
-    @Column(length = 45)
+    @Column
     var ipAddress: String? = null,
-
-    @Column(length = 512)
+    @Column
     var userAgent: String? = null,
 ) : AuditableEntity() {
     @Id
@@ -42,6 +37,6 @@ class Session(
     }
 
     fun revoke(now: Instant) {
-        revokedAt = now
+        this.revokedAt = now
     }
 }

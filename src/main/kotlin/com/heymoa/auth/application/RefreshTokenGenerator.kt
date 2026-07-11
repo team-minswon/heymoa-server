@@ -1,5 +1,6 @@
 package com.heymoa.auth.application
 
+import com.heymoa.common.presentation.api.security.AuthProperties
 import org.springframework.stereotype.Component
 import java.security.SecureRandom
 import java.util.*

@@ -1,17 +1,17 @@
 package com.heymoa.auth.application
 
-import com.heymoa.auth.application.dto.AuthenticatedUserResult
-import com.heymoa.auth.application.dto.LoginResult
 import com.heymoa.auth.application.dto.OAuth2LoginCommand
+import com.heymoa.auth.application.dto.OAuth2LoginResult
 import com.heymoa.auth.domain.Account
+import com.heymoa.auth.domain.AccountProvider
 import com.heymoa.auth.domain.Session
-import com.heymoa.organization.application.OrganizationProvisioningHandler
+import com.heymoa.common.presentation.api.security.AuthProperties
 import com.heymoa.user.application.UserRepository
 import com.heymoa.user.application.exception.UserNotFoundException
 import com.heymoa.user.domain.User
+import jakarta.transaction.Transactional
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
-import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 
 @Service
@@ -19,56 +19,45 @@ class OAuth2LoginService(
     private val userRepository: UserRepository,
     private val accountRepository: AccountRepository,
     private val sessionRepository: SessionRepository,
+    private val authProperties: AuthProperties,
     private val tokenProvider: TokenProvider,
     private val refreshTokenGenerator: RefreshTokenGenerator,
-    private val authProperties: AuthProperties,
-    private val organizationProvisioningHandler: OrganizationProvisioningHandler,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     @Transactional
-    operator fun invoke(command: OAuth2LoginCommand): LoginResult {
+    operator fun invoke(command: OAuth2LoginCommand): OAuth2LoginResult {
         val account = accountRepository.findByProviderIdAndAccountId(
-            providerId = "google",
+            provider = command.provider,
             accountId = command.providerAccountId,
         )
 
         val isNewUser = account == null
         val user = if (isNewUser) {
-            val user = userRepository.save(
+            val savedUser = userRepository.save(
                 User(
                     name = command.name,
                     email = command.email,
-                    emailVerified = command.emailVerified,
                     image = command.image,
                 ),
             )
-            accountRepository.save(
-                Account(
-                    userId = user.id,
-                    providerId = "google",
-                    accountId = command.providerAccountId,
-                ),
-            )
-            organizationProvisioningHandler.createDefaultOrganizationForNewUser(
-                userId = user.id,
-                userName = user.name,
-            )
-            user
+            savedUser
         } else {
             userRepository.findById(account.userId)
-                ?.apply {
-                    updateProfile(
-                        name = command.name,
-                        email = command.email,
-                        emailVerified = command.emailVerified,
-                        image = command.image,
-                    )
-                }
                 ?: throw UserNotFoundException(
-                    "OAuth 계정에 연결된 사용자를 찾을 수 없습니다. provider=google accountUserId=${account.userId}",
+                    "OAuth2 계정에 연결된 사용자를 찾을 수 없습니다. " +
+                        "provider=${command.providerAccountId}, providerAccountId=${command.providerAccountId}",
                 )
         }
+        accountRepository.save(
+            Account(
+                userId = user.id,
+                provider = AccountProvider.GOOGLE,
+                accountId = command.providerAccountId,
+            ),
+        )
 
-        val issuedAccessToken = tokenProvider.issueAccessToken(user.id)
+        val accessToken = tokenProvider.issueAccessToken(user.id)
         val refreshToken = refreshTokenGenerator.generate()
         val session = Session(
             userId = user.id,
@@ -79,24 +68,8 @@ class OAuth2LoginService(
         )
         val savedSession = sessionRepository.save(session)
 
-        log.info(
-            "OAuth2 로그인 성공 userId={} provider={} newUser={} sessionId={}",
-            user.id,
-            "google",
-            isNewUser,
-            savedSession.id,
-        )
+        log.info("OAuth2 로그인 성공 userId={} sessionId={} isNewUser={}", user.id, savedSession.id, isNewUser)
 
-        return LoginResult(
-            accessToken = issuedAccessToken.token,
-            accessTokenExpiresInSeconds = issuedAccessToken.expiresInSeconds,
-            refreshToken = refreshToken,
-            refreshTokenMaxAgeSeconds = authProperties.refreshToken.ttl.seconds,
-            user = AuthenticatedUserResult.from(user),
-        )
-    }
-
-    companion object {
-        private val log = LoggerFactory.getLogger(OAuth2LoginService::class.java)
+        return OAuth2LoginResult(accessToken = accessToken, refreshToken = refreshToken)
     }
 }

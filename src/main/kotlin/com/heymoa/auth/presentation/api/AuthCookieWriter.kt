@@ -1,13 +1,12 @@
 package com.heymoa.auth.presentation.api
 
-import com.heymoa.auth.application.AuthProperties
+import com.heymoa.common.presentation.api.security.AuthProperties
 import org.springframework.http.ResponseCookie
 import org.springframework.stereotype.Component
 import java.time.Duration
 
 @Component
 class AuthCookieWriter(private val authProperties: AuthProperties) {
-
     fun createAccessTokenCookie(accessToken: String): ResponseCookie = createCookie(
         cookie = authProperties.accessToken.cookie,
         value = accessToken,
@@ -32,16 +31,13 @@ class AuthCookieWriter(private val authProperties: AuthProperties) {
         maxAge = Duration.ZERO,
     )
 
-    private fun createCookie(
-        cookie: AuthProperties.CookieProperties,
-        value: String,
-        maxAge: Duration,
-    ): ResponseCookie = ResponseCookie.from(cookie.name, value)
-        .httpOnly(cookie.httpOnly)
-        .secure(cookie.secure)
-        .sameSite(cookie.sameSite)
-        .domain(cookie.domain)
-        .path(cookie.path)
-        .maxAge(maxAge)
-        .build()
+    private fun createCookie(cookie: AuthProperties.CookieProperties, value: String, maxAge: Duration): ResponseCookie =
+        ResponseCookie.from(cookie.name, value)
+            .httpOnly(cookie.httpOnly)
+            .secure(cookie.secure)
+            .sameSite(cookie.sameSite)
+            .domain(cookie.domain)
+            .path(cookie.path)
+            .maxAge(maxAge)
+            .build()
 }

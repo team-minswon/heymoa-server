@@ -9,8 +9,7 @@ import org.springframework.security.web.AuthenticationEntryPoint
 import org.springframework.stereotype.Component
 
 @Component
-class RestAuthenticationEntryPoint(private val securityErrorResponseWriter: SecurityErrorResponseWriter) :
-    AuthenticationEntryPoint {
+class RestAuthenticationEntryPoint(private val appResponseWriter: AppResponseWriter) : AuthenticationEntryPoint {
     private val log = LoggerFactory.getLogger(javaClass)
 
     override fun commence(
@@ -18,13 +17,8 @@ class RestAuthenticationEntryPoint(private val securityErrorResponseWriter: Secu
         response: HttpServletResponse,
         authException: AuthenticationException,
     ) {
-        log.warn(
-            "인증 실패 uri={}, error={}",
-            request.requestURI,
-            authException.message,
-            authException,
-        )
+        log.warn("AuthenticationException: {}", authException.message, authException)
 
-        securityErrorResponseWriter.write(response, AppErrorType.UNAUTHORIZED)
+        appResponseWriter.writeError(response, AppErrorType.UNAUTHORIZED)
     }
 }

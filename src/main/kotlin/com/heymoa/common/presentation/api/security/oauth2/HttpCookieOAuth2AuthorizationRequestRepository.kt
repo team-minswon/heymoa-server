@@ -54,6 +54,13 @@ class HttpCookieOAuth2AuthorizationRequestRepository(private val objectMapper: O
         return authorizationRequest
     }
 
+    fun loadReturnTo(request: HttpServletRequest): String {
+        val rawReturnTo = request.cookies
+            ?.firstOrNull { it.name == OAUTH2_RETURN_TO_COOKIE_NAME }
+            ?.value
+        return normalizeReturnTo(rawReturnTo)
+    }
+
     private fun deleteCookie(request: HttpServletRequest, response: HttpServletResponse, name: String) {
         request.cookies?.forEach { cookie ->
             if (cookie.name == name) {
@@ -65,14 +72,7 @@ class HttpCookieOAuth2AuthorizationRequestRepository(private val objectMapper: O
         }
     }
 
-    fun loadReturnTo(request: HttpServletRequest): String {
-        val rawReturnTo = request.cookies
-            ?.firstOrNull { it.name == OAUTH2_RETURN_TO_COOKIE_NAME }
-            ?.value
-        return normalizeReturnTo(rawReturnTo)
-    }
-
-    fun normalizeReturnTo(rawReturnTo: String?): String {
+    private fun normalizeReturnTo(rawReturnTo: String?): String {
         if (rawReturnTo.isNullOrBlank()) return "/"
         if (!rawReturnTo.startsWith("/")) return "/"
         if (rawReturnTo.startsWith("//")) return "/"
@@ -143,8 +143,8 @@ class HttpCookieOAuth2AuthorizationRequestRepository(private val objectMapper: O
     }
 
     companion object {
-        const val OAUTH2_AUTHORIZATION_REQUEST_COOKIE_NAME = "oauth2_auth_request"
-        const val OAUTH2_RETURN_TO_COOKIE_NAME = "oauth2_return_to"
+        private const val OAUTH2_AUTHORIZATION_REQUEST_COOKIE_NAME = "oauth2_auth_request"
+        private const val OAUTH2_RETURN_TO_COOKIE_NAME = "oauth2_return_to"
         private const val OAUTH2_COOKIE_EXPIRE_SECONDS = 180
         private const val RETURN_TO = "returnTo"
     }
