@@ -4,7 +4,8 @@ import com.heymoa.auth.application.LogoutService
 import com.heymoa.auth.application.RefreshTokensService
 import com.heymoa.auth.application.dto.LogoutCommand
 import com.heymoa.auth.application.dto.RefreshTokensCommand
-import com.heymoa.auth.application.dto.RefreshTokensResult
+import com.heymoa.auth.presentation.api.response.LogoutResponse
+import com.heymoa.auth.presentation.api.response.RefreshTokensResponse
 import com.heymoa.common.presentation.api.response.AppResponse
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -29,8 +30,8 @@ class AuthV1Controller(
         httpRequest: HttpServletRequest,
         httpResponse: HttpServletResponse,
         @RequestHeader(HttpHeaders.USER_AGENT, required = false) userAgent: String?,
-        @CookieValue(name = "\"{auth.refresh-token.cookie.name}", required = false) refreshToken: String?,
-    ): ResponseEntity<AppResponse<RefreshTokensResult>> {
+        @CookieValue(name = "\${auth.refresh-token.cookie.name}", required = false) refreshToken: String?,
+    ): ResponseEntity<AppResponse<RefreshTokensResponse>> {
         val ipAddress = getClientIp(httpRequest)
         val command = RefreshTokensCommand(
             refreshToken = refreshToken,
@@ -48,14 +49,16 @@ class AuthV1Controller(
             authCookieWriter.createRefreshTokenCookie(result.refreshToken).toString(),
         )
 
-        return ResponseEntity.ok(AppResponse.success(result))
+        return ResponseEntity.ok(
+            AppResponse.success(RefreshTokensResponse(message = "토큰이 갱신되었습니다.")),
+        )
     }
 
     @PostMapping("/logout")
     fun logout(
-        @CookieValue(name = "\"{auth.refresh-token.cookie.name}", required = false) refreshToken: String?,
+        @CookieValue(name = "\${auth.refresh-token.cookie.name}", required = false) refreshToken: String?,
         httpResponse: HttpServletResponse,
-    ): ResponseEntity<AppResponse<String>> {
+    ): ResponseEntity<AppResponse<LogoutResponse>> {
         val command = LogoutCommand(refreshToken = refreshToken)
         logoutService(command)
 
@@ -68,7 +71,9 @@ class AuthV1Controller(
             authCookieWriter.createExpiredRefreshTokenCookie().toString(),
         )
 
-        return ResponseEntity.ok(AppResponse.success("성공적으로 로그아웃 했습니다."))
+        return ResponseEntity.ok(
+            AppResponse.success(LogoutResponse(message = "성공적으로 로그아웃했습니다.")),
+        )
     }
 
     private fun getClientIp(request: HttpServletRequest): String {
