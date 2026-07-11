@@ -23,6 +23,16 @@
 - Querydsl DTO projection은 문자열/생성자 매칭 오류를 줄이기 위해 **`Projections.constructor(...)`를 사용하지 않고 `@QueryProjection` 기반 Q DTO** 를 사용합니다.
 - 조회 DAO는 상태 변경, aggregate row 생성, 외부 HTTP 호출 같은 side effect를 만들지 않습니다.
 
+### ④ API 계약 및 OpenAPI 문서화 규칙 (API Contract & OpenAPI Rules)
+- API 요청·응답 DTO는 **presentation 계층**에 둡니다.
+- 외부 응답 DTO는 **`Response`** 접미사로 명명합니다.
+- application의 `Result`, `Projection` 및 domain 모델을 API 응답으로 직접 노출하지 않습니다.
+- Controller에서 application 결과를 presentation 응답 DTO로 변환합니다.
+- OpenAPI 어노테이션은 presentation 계층의 Controller와 API DTO에만 사용합니다.
+- application/domain 계층은 springdoc 및 Swagger 어노테이션에 의존하지 않습니다.
+- 문서 어노테이션 분리만을 위한 API 인터페이스나 커스텀 조합 어노테이션은 반복 필요성이 확인되기 전까지 만들지 않습니다 (YAGNI).
+- Swagger UI와 OpenAPI endpoint는 local 환경에서만 활성화합니다.
+
 ---
 
 ## 2. 테스트 가이드라인 (Test Guidelines)

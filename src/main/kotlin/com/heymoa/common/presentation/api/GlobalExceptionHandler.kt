@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
+import org.springframework.web.servlet.resource.NoResourceFoundException
 
 @RestControllerAdvice
 class GlobalExceptionHandler {
@@ -21,6 +22,15 @@ class GlobalExceptionHandler {
             is UserNotFoundException -> AppErrorType.USER_NOT_FOUND
             else -> AppErrorType.BAD_REQUEST
         }
+        val response = AppResponse.error(errorType)
+        return ResponseEntity(response, errorType.status)
+    }
+
+    @ExceptionHandler(NoResourceFoundException::class)
+    fun handleNoResourceFoundException(e: NoResourceFoundException): ResponseEntity<AppResponse<Unit>> {
+        log.warn("NoResourceFoundException: {}", e.message)
+
+        val errorType = AppErrorType.NOT_FOUND
         val response = AppResponse.error(errorType)
         return ResponseEntity(response, errorType.status)
     }

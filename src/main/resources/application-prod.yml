@@ -48,3 +48,9 @@ auth:
   refresh-token:
     cookie:
       domain: .hey-moa.com
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

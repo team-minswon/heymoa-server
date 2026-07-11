@@ -32,6 +32,7 @@ val mockkVersion = "1.14.9"
 val springMockkVersion = "4.0.2"
 val ktlintVersion = "1.8.0"
 val logstashVersion = "9.0"
+val springdocVersion = "2.8.17"
 
 dependencies {
     // spring
@@ -39,6 +40,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
+    implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:$springdocVersion")
 
     // db
     runtimeOnly("com.h2database:h2")
