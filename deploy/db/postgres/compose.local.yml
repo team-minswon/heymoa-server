@@ -1,0 +1,17 @@
+services:
+  postgres:
+    container_name: heymoa-postgres
+    image: postgres:18.4
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Seoul
+      POSTGRES_DB: heymoa
+      POSTGRES_USER: heymoa
+      POSTGRES_PASSWORD: heymoa
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+
+volumes:
+  postgres_data:

@@ -18,11 +18,10 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
-@RequestMapping("/v1/users")
 @Tag(name = "User", description = "사용자 API")
-class UserV1Controller(private val getCurrentUserInfoService: GetCurrentUserInfoService) {
+class UserController(private val getCurrentUserInfoService: GetCurrentUserInfoService) {
 
-    @GetMapping("/me")
+    @GetMapping("/v1/users/me")
     @Operation(
         summary = "현재 사용자 조회",
         description = "access_token 쿠키로 인증된 현재 사용자 정보를 조회합니다.",

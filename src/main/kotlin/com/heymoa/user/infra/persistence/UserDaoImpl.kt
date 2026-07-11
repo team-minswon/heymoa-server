@@ -9,7 +9,7 @@ import org.springframework.stereotype.Repository
 
 @Repository
 class UserDaoImpl(private val queryFactory: JPAQueryFactory) : UserDao {
-    override fun findCurrentUserInfo(userId: Long): CurrentUserInfoProjection? = queryFactory
+    override fun findCurrentUserInfo(userId: String): CurrentUserInfoProjection? = queryFactory
         .select(
             QCurrentUserInfoProjection(
                 user.id,

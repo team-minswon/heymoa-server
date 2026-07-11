@@ -16,11 +16,11 @@ class UserAuthenticationToken private constructor(
 
     override fun getCredentials(): Any? = null
 
-    override fun getName(): String = userPrincipal.userId.toString()
+    override fun getName(): String = userPrincipal.userId
 
     companion object {
         fun authenticated(
-            userId: Long,
+            userId: String,
             authorities: Collection<GrantedAuthority> = emptyList(),
         ): UserAuthenticationToken = UserAuthenticationToken(
             userPrincipal = UserPrincipal(userId),

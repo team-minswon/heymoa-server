@@ -14,12 +14,12 @@ import java.time.Instant
 class JwtTokenProvider(private val jwtEncoder: JwtEncoder, private val authProperties: AuthProperties) : TokenProvider {
     private val tokenTtl = authProperties.accessToken.ttl
 
-    override fun issueAccessToken(userId: Long): String {
+    override fun issueAccessToken(userId: String): String {
         val now = Instant.now()
         val expiresAt = now.plus(tokenTtl)
 
         val claims = JwtClaimsSet.builder()
-            .subject(userId.toString())
+            .subject(userId)
             .claim(TOKEN_TYPE_CLAIM_NAME, ACCESS_TOKEN_TYPE)
             .issuedAt(now)
             .expiresAt(expiresAt)

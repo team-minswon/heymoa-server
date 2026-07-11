@@ -49,18 +49,19 @@ class OAuth2LoginService(
                         "provider=${command.providerAccountId}, providerAccountId=${command.providerAccountId}",
                 )
         }
+        val userId = requireNotNull(user.id) { "저장된 사용자의 ID가 생성되지 않았습니다." }
         accountRepository.save(
             Account(
-                userId = user.id,
+                userId = userId,
                 provider = AccountProvider.GOOGLE,
                 accountId = command.providerAccountId,
             ),
         )
 
-        val accessToken = tokenProvider.issueAccessToken(user.id)
+        val accessToken = tokenProvider.issueAccessToken(userId)
         val refreshToken = refreshTokenGenerator.generate()
         val session = Session(
-            userId = user.id,
+            userId = userId,
             token = refreshTokenGenerator.hash(refreshToken),
             expiresAt = Instant.now().plus(authProperties.refreshToken.ttl),
             ipAddress = command.ipAddress,
@@ -68,7 +69,7 @@ class OAuth2LoginService(
         )
         val savedSession = sessionRepository.save(session)
 
-        log.info("OAuth2 로그인 성공 userId={} sessionId={} isNewUser={}", user.id, savedSession.id, isNewUser)
+        log.info("OAuth2 로그인 성공 userId={} sessionId={} isNewUser={}", userId, savedSession.id, isNewUser)
 
         return OAuth2LoginResult(accessToken = accessToken, refreshToken = refreshToken)
     }

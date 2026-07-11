@@ -1,10 +1,9 @@
 package com.heymoa.user.domain
 
 import com.heymoa.common.infra.persistence.AuditableEntity
+import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
-import jakarta.persistence.GeneratedValue
-import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 
@@ -19,6 +18,7 @@ class User(
     var image: String?,
 ) : AuditableEntity() {
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    val id: Long = 0L
+    @Tsid
+    @Column(length = 13, nullable = false, updatable = false)
+    val id: String? = null
 }

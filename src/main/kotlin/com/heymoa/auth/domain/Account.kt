@@ -1,12 +1,11 @@
 package com.heymoa.auth.domain
 
 import com.heymoa.common.infra.persistence.AuditableEntity
+import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
-import jakarta.persistence.GeneratedValue
-import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 
@@ -14,7 +13,7 @@ import jakarta.persistence.Table
 @Table(name = "accounts")
 class Account(
     @Column(nullable = false)
-    val userId: Long,
+    val userId: String,
     @Column(nullable = false)
     @Enumerated(EnumType.STRING)
     val provider: AccountProvider,
@@ -22,6 +21,7 @@ class Account(
     val accountId: String,
 ) : AuditableEntity() {
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    val id: Long = 0L
+    @Tsid
+    @Column(length = 13, nullable = false, updatable = false)
+    val id: String? = null
 }

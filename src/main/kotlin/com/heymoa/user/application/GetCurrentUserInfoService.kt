@@ -9,6 +9,6 @@ import org.springframework.transaction.annotation.Transactional
 class GetCurrentUserInfoService(private val userDao: UserDao) {
 
     @Transactional(readOnly = true)
-    operator fun invoke(userId: Long): CurrentUserInfoProjection = userDao.findCurrentUserInfo(userId)
+    operator fun invoke(userId: String): CurrentUserInfoProjection = userDao.findCurrentUserInfo(userId)
         ?: throw UserNotFoundException()
 }

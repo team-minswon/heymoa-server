@@ -23,15 +23,14 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
-@RequestMapping("/v1/auth")
 @Tag(name = "Auth", description = "인증 API")
-class AuthV1Controller(
+class AuthController(
     private val refreshTokensService: RefreshTokensService,
     private val logoutService: LogoutService,
     private val authCookieWriter: AuthCookieWriter,
 ) {
 
-    @PostMapping("/refresh")
+    @PostMapping("/v1/auth/refresh")
     @Operation(
         summary = "토큰 갱신",
         description = "refresh_token 쿠키를 검증하고 access_token과 refresh_token 쿠키를 갱신합니다.",
@@ -73,7 +72,7 @@ class AuthV1Controller(
         )
     }
 
-    @PostMapping("/logout")
+    @PostMapping("/v1/auth/logout")
     @Operation(
         summary = "로그아웃",
         description = "서버 세션을 정리하고 인증 쿠키를 만료합니다. refresh_token이 없어도 성공합니다.",

@@ -33,6 +33,7 @@ val springMockkVersion = "4.0.2"
 val ktlintVersion = "1.8.0"
 val logstashVersion = "9.0"
 val springdocVersion = "2.8.17"
+val hypersistenceUtilsVersion = "3.15.4"
 
 dependencies {
     // spring
@@ -40,11 +41,11 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
-    implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:$springdocVersion")
 
     // db
     runtimeOnly("com.h2database:h2")
     runtimeOnly("org.postgresql:postgresql")
+    implementation("io.hypersistence:hypersistence-utils-hibernate-63:$hypersistenceUtilsVersion")
 
     // metrics
     runtimeOnly("io.micrometer:micrometer-registry-prometheus")
@@ -67,6 +68,9 @@ dependencies {
 
     // testcontainers
     testImplementation("org.testcontainers:testcontainers-postgresql:$testcontainersVersion")
+
+    // openapi
+    implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:$springdocVersion")
 
     // restassured
     testImplementation("io.rest-assured:rest-assured:$restassuredVersion")
