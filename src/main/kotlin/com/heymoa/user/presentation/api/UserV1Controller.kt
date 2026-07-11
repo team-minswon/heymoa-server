@@ -4,7 +4,7 @@ import com.heymoa.common.presentation.api.openapi.OpenApiConfig
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
 import com.heymoa.user.application.GetCurrentUserInfoService
-import com.heymoa.user.presentation.api.response.CurrentUserInfoResponse
+import com.heymoa.user.presentation.api.dto.CurrentUserInfoResponse
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.responses.ApiResponse

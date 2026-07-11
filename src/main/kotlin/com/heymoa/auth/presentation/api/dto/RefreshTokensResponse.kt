@@ -1,4 +1,4 @@
-package com.heymoa.auth.presentation.api.response
+package com.heymoa.auth.presentation.api.dto
 
 import io.swagger.v3.oas.annotations.media.Schema
 

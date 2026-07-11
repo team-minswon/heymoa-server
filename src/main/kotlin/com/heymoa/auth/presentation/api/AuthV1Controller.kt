@@ -4,8 +4,8 @@ import com.heymoa.auth.application.LogoutService
 import com.heymoa.auth.application.RefreshTokensService
 import com.heymoa.auth.application.dto.LogoutCommand
 import com.heymoa.auth.application.dto.RefreshTokensCommand
-import com.heymoa.auth.presentation.api.response.LogoutResponse
-import com.heymoa.auth.presentation.api.response.RefreshTokensResponse
+import com.heymoa.auth.presentation.api.dto.LogoutResponse
+import com.heymoa.auth.presentation.api.dto.RefreshTokensResponse
 import com.heymoa.common.presentation.api.response.AppResponse
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter

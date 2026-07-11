@@ -391,7 +391,7 @@ Expected: FAIL. `RefreshTokensResponse`/`LogoutResponse`가 없고 Controller �
 `RefreshTokensResponse.kt`:
 
 ```kotlin
-package com.heymoa.auth.presentation.api.response
+package com.heymoa.auth.presentation.api.dto
 
 import io.swagger.v3.oas.annotations.media.Schema
 
@@ -405,7 +405,7 @@ data class RefreshTokensResponse(
 `LogoutResponse.kt`:
 
 ```kotlin
-package com.heymoa.auth.presentation.api.response
+package com.heymoa.auth.presentation.api.dto
 
 import io.swagger.v3.oas.annotations.media.Schema
 
@@ -540,7 +540,7 @@ Expected: FAIL. Controller가 아직 `CurrentUserInfoProjection`을 직접 반�
 `src/main/kotlin/com/heymoa/user/presentation/api/response/CurrentUserInfoResponse.kt`:
 
 ```kotlin
-package com.heymoa.user.presentation.api.response
+package com.heymoa.user.presentation.api.dto
 
 import com.heymoa.user.application.dto.CurrentUserInfoProjection
 import io.swagger.v3.oas.annotations.media.Schema

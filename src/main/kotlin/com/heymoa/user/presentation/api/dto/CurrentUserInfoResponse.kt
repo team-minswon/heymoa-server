@@ -1,4 +1,4 @@
-package com.heymoa.user.presentation.api.response
+package com.heymoa.user.presentation.api.dto
 
 import com.heymoa.user.application.dto.CurrentUserInfoProjection
 import io.swagger.v3.oas.annotations.media.Schema
