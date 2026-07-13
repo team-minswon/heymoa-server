@@ -16,9 +16,15 @@ class User(
     val email: String,
     @Column
     var image: String?,
+    @Column(length = 13, nullable = false)
+    var defaultWorkspaceId: String,
 ) : AuditableEntity() {
     @Id
     @Tsid
     @Column(length = 13, nullable = false, updatable = false)
     val id: String? = null
+
+    fun changeDefaultWorkspace(workspaceId: String) {
+        defaultWorkspaceId = workspaceId
+    }
 }

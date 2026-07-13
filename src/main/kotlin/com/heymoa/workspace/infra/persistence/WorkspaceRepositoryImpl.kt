@@ -7,5 +7,7 @@ import org.springframework.stereotype.Repository
 
 @Repository
 class WorkspaceRepositoryImpl(private val workspaceJpaRepository: WorkspaceJpaRepository) : WorkspaceRepository {
+    override fun save(workspace: Workspace): Workspace = workspaceJpaRepository.save(workspace)
+
     override fun findById(id: String): Workspace? = workspaceJpaRepository.findByIdOrNull(id)
 }

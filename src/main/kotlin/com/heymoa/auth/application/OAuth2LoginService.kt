@@ -3,12 +3,10 @@ package com.heymoa.auth.application
 import com.heymoa.auth.application.dto.OAuth2LoginCommand
 import com.heymoa.auth.application.dto.OAuth2LoginResult
 import com.heymoa.auth.domain.Account
-import com.heymoa.auth.domain.AccountProvider
 import com.heymoa.auth.domain.Session
 import com.heymoa.common.presentation.api.security.AuthProperties
 import com.heymoa.user.application.UserRepository
 import com.heymoa.user.application.exception.UserNotFoundException
-import com.heymoa.user.domain.User
 import jakarta.transaction.Transactional
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -22,6 +20,7 @@ class OAuth2LoginService(
     private val authProperties: AuthProperties,
     private val tokenProvider: TokenProvider,
     private val refreshTokenGenerator: RefreshTokenGenerator,
+    private val provisionGoogleUserHandler: ProvisionGoogleUserHandler,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -33,15 +32,16 @@ class OAuth2LoginService(
         )
 
         val isNewUser = account == null
-        val user = if (isNewUser) {
-            val savedUser = userRepository.save(
-                User(
-                    name = command.name,
-                    email = command.email,
-                    image = command.image,
-                ),
-            )
-            savedUser
+        val user = if (account == null) {
+            provisionGoogleUserHandler(command).also { newUser ->
+                accountRepository.save(
+                    Account(
+                        userId = requireNotNull(newUser.id) { "저장된 사용자의 ID가 생성되지 않았습니다." },
+                        provider = command.provider,
+                        accountId = command.providerAccountId,
+                    ),
+                )
+            }
         } else {
             userRepository.findById(account.userId)
                 ?: throw UserNotFoundException(
@@ -50,13 +50,6 @@ class OAuth2LoginService(
                 )
         }
         val userId = requireNotNull(user.id) { "저장된 사용자의 ID가 생성되지 않았습니다." }
-        accountRepository.save(
-            Account(
-                userId = userId,
-                provider = AccountProvider.GOOGLE,
-                accountId = command.providerAccountId,
-            ),
-        )
 
         val accessToken = tokenProvider.issueAccessToken(userId)
         val refreshToken = refreshTokenGenerator.generate()

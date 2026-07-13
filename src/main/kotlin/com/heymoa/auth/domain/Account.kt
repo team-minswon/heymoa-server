@@ -8,9 +8,18 @@ import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Table
+import jakarta.persistence.UniqueConstraint
 
 @Entity
-@Table(name = "accounts")
+@Table(
+    name = "accounts",
+    uniqueConstraints = [
+        UniqueConstraint(
+            name = "uk_accounts_provider_account_id",
+            columnNames = ["provider", "account_id"],
+        ),
+    ],
+)
 class Account(
     @Column(nullable = false)
     val userId: String,

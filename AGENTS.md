@@ -28,9 +28,12 @@
 - 외부 응답 DTO는 **`Response`** 접미사로 명명합니다.
 - application의 `Result`, `Projection` 및 domain 모델을 API 응답으로 직접 노출하지 않습니다.
 - Controller에서 application 결과를 presentation 응답 DTO로 변환합니다.
-- OpenAPI 어노테이션은 presentation 계층의 Controller와 API DTO에만 사용합니다.
-- application/domain 계층은 springdoc 및 Swagger 어노테이션에 의존하지 않습니다.
+- OpenAPI 문서 생성과 Swagger UI는 **`org.springdoc:springdoc-openapi-starter-webmvc-ui`** 를 표준으로 사용합니다.
+- `io.swagger.v3.oas.annotations.*` 어노테이션은 presentation 계층의 Controller와 API 요청·응답 DTO에만 사용합니다.
+- application/domain 계층과 Repository/Infra 모델은 springdoc 및 Swagger 어노테이션에 의존하지 않습니다.
+- 전역 문서 정보와 Security Scheme을 구성하는 `OpenApiConfig`는 **`common.presentation.api.openapi`** 패키지에 둡니다.
 - 문서 어노테이션 분리만을 위한 API 인터페이스나 커스텀 조합 어노테이션은 반복 필요성이 확인되기 전까지 만들지 않습니다 (YAGNI).
+- 실제 요구가 생기기 전까지 Springfox 또는 수동 OpenAPI YAML 같은 별도 문서화 방식을 함께 도입하지 않습니다 (YAGNI).
 - Swagger UI와 OpenAPI endpoint는 local 환경에서만 활성화합니다.
 
 ### ⑤ 외부 식별자 규칙 (Public Identifier Rules)
@@ -40,6 +43,14 @@
 - auto increment 값이나 순차적인 내부 식별자를 외부 계약에 직접 노출하지 않습니다.
 - 외부 노출 가능성이 없는 내부 전용 식별자까지 TSID로 변경하지 않으며, 공개 여부가 불분명하면 API 계약을 기준으로 먼저 판단합니다 (YAGNI).
 
+### ⑥ 엔티티 생성 및 상태 캡슐화 규칙 (Entity Construction & Encapsulation Rules)
+- 생성 시 불변식 검증이나 정규화가 필요한 엔티티는 주 생성자를 `private`으로 선언하고 의미 있는 정적 팩토리 메서드로 생성합니다.
+- JPA 영속 프로퍼티는 도메인 의미가 드러나는 이름을 사용하고, 외부에 public/protected setter를 노출하지 않습니다. 변경이 필요하면 `private set`으로 제한합니다.
+- `allOpen`이 `@Entity` 프로퍼티를 open으로 변환하므로 `private set`을 사용하는 JPA 프로퍼티는 **`final var`** 로 선언합니다.
+- private 생성자 내부의 영속 프로퍼티 초기화 시점에 검증과 정규화를 적용해 모든 정적 팩토리 경로가 불변식을 지키도록 합니다.
+- 상태 변경은 검증과 정규화를 수행하는 도메인 메서드를 통해서만 처리합니다.
+- Hibernate용 기본 생성자를 애플리케이션 생성 API로 사용하지 않습니다.
+
 ---
 
 ## 2. 테스트 가이드라인 (Test Guidelines)
@@ -47,6 +58,11 @@
 ### ① 테스트 기술 스택
 - **단위 테스트 (Unit Test)**: Kotest (`DescribeSpec`) 및 MockK 라이브러리를 사용합니다.
 - **통합/E2E 테스트 (Integration & E2E Test)**: JUnit 5를 활용하되, 리포지토리에 선언된 공통 추상 클래스인 `AbstractIntegrationTest` 또는 `AbstractE2eTest`를 확장하여 작성합니다.
+- 통합 테스트 클래스와 파일은 **테스트 대상 클래스의 기존 이름에 `IT`**를 붙여 명명합니다. (`OAuth2LoginService` → `OAuth2LoginServiceIT`, `AccountRepository` → `AccountRepositoryIT`)
+- E2E 테스트 클래스와 파일은 **테스트 대상 클래스의 기존 이름에 `E2eTest`**를 붙여 명명합니다. (`WorkspaceController` → `WorkspaceControllerE2eTest`)
+- `*IntegrationTest` 접미사나 테스트 대상 클래스명을 생략한 축약형은 사용하지 않습니다.
+- JUnit 기반 통합 테스트의 값·예외 검증은 AssertJ의 **`assertThat`**, **`assertThatThrownBy`** 를 사용합니다.
+- JUnit 테스트 메서드에 `@DisplayName`을 사용하지 않고, Kotlin backtick을 사용한 **한글 메서드명**으로 의도를 표현합니다.
 
 ### ② 테스트 중요도 우선순위 (Focus Points)
 - 사소한 Getter/Setter 또는 보일러플레이트 코드에 대한 의미 없는 테스트는 전면 배제합니다 (YAGNI).
