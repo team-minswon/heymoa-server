@@ -9,13 +9,11 @@ import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
 import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
-import org.junit.jupiter.api.Assertions.assertAll
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertThrows
-import org.junit.jupiter.api.DisplayName
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 
-class OAuth2LoginIntegrationTest(
+class OAuth2LoginIT(
     private val oauth2LoginService: OAuth2LoginService,
     private val userJpaRepository: UserJpaRepository,
     private val workspaceJpaRepository: WorkspaceJpaRepository,
@@ -26,8 +24,7 @@ class OAuth2LoginIntegrationTest(
     private lateinit var sessionRepository: SessionRepository
 
     @Test
-    @DisplayName("세션 저장이 실패하면 신규 가입 데이터가 모두 롤백된다")
-    fun rollbackProvisioningWhenSessionSaveFails() {
+    fun `세션 저장이 실패하면 신규 가입 데이터가 모두 롤백된다`() {
         every { sessionRepository.save(any()) } throws IllegalStateException("세션 저장 실패")
 
         val command = OAuth2LoginCommand(
@@ -40,12 +37,11 @@ class OAuth2LoginIntegrationTest(
             userAgent = "test-agent",
         )
 
-        assertThrows(IllegalStateException::class.java) { oauth2LoginService(command) }
-        assertAll(
-            { assertEquals(0, userJpaRepository.count()) },
-            { assertEquals(0, workspaceJpaRepository.count()) },
-            { assertEquals(0, workspaceMemberJpaRepository.count()) },
-            { assertEquals(0, accountJpaRepository.count()) },
-        )
+        assertThatThrownBy { oauth2LoginService(command) }
+            .isInstanceOf(IllegalStateException::class.java)
+        assertThat(userJpaRepository.count()).isZero()
+        assertThat(workspaceJpaRepository.count()).isZero()
+        assertThat(workspaceMemberJpaRepository.count()).isZero()
+        assertThat(accountJpaRepository.count()).isZero()
     }
 }

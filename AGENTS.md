@@ -50,6 +50,9 @@
 ### ① 테스트 기술 스택
 - **단위 테스트 (Unit Test)**: Kotest (`DescribeSpec`) 및 MockK 라이브러리를 사용합니다.
 - **통합/E2E 테스트 (Integration & E2E Test)**: JUnit 5를 활용하되, 리포지토리에 선언된 공통 추상 클래스인 `AbstractIntegrationTest` 또는 `AbstractE2eTest`를 확장하여 작성합니다.
+- 통합 테스트 클래스와 파일은 **`*IT`** 접미사로 명명합니다. (`*IntegrationTest`는 사용하지 않습니다.)
+- JUnit 기반 통합 테스트의 값·예외 검증은 AssertJ의 **`assertThat`**, **`assertThatThrownBy`** 를 사용합니다.
+- JUnit 테스트 메서드에 `@DisplayName`을 사용하지 않고, Kotlin backtick을 사용한 **한글 메서드명**으로 의도를 표현합니다.
 
 ### ② 테스트 중요도 우선순위 (Focus Points)
 - 사소한 Getter/Setter 또는 보일러플레이트 코드에 대한 의미 없는 테스트는 전면 배제합니다 (YAGNI).

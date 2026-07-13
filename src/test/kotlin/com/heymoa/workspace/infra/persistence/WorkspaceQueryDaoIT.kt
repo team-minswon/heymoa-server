@@ -7,19 +7,17 @@ import com.heymoa.workspace.application.WorkspaceQueryDao
 import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.DisplayName
+import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
-class WorkspaceQueryDaoIntegrationTest(
+class WorkspaceQueryDaoIT(
     private val workspaceQueryDao: WorkspaceQueryDao,
     private val workspaceJpaRepository: WorkspaceJpaRepository,
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
     private val userJpaRepository: UserJpaRepository,
 ) : AbstractIntegrationTest() {
     @Test
-    @DisplayName("참여 워크스페이스만 기본값 우선으로 조회한다")
-    fun findParticipatingWorkspacesWithDefaultFirst() {
+    fun `참여 워크스페이스만 기본값 우선으로 조회한다`() {
         val defaultWorkspace = workspaceJpaRepository.saveAndFlush(Workspace("기본 워크스페이스"))
         val otherWorkspace = workspaceJpaRepository.saveAndFlush(Workspace("다른 워크스페이스", "설명"))
         val outsiderWorkspace = workspaceJpaRepository.saveAndFlush(Workspace("외부 워크스페이스"))
@@ -44,8 +42,8 @@ class WorkspaceQueryDaoIntegrationTest(
 
         val result = workspaceQueryDao.findAllByUserId(firstUserId)
 
-        assertEquals(listOf(defaultWorkspaceId, otherWorkspaceId), result.map { it.workspaceId })
-        assertEquals(listOf(true, false), result.map { it.isDefault })
-        assertEquals(listOf(WorkspaceMemberRole.ADMIN, WorkspaceMemberRole.MEMBER), result.map { it.role })
+        assertThat(result.map { it.workspaceId }).containsExactly(defaultWorkspaceId, otherWorkspaceId)
+        assertThat(result.map { it.isDefault }).containsExactly(true, false)
+        assertThat(result.map { it.role }).containsExactly(WorkspaceMemberRole.ADMIN, WorkspaceMemberRole.MEMBER)
     }
 }
