@@ -36,11 +36,10 @@ class Workspace private constructor(
         const val MAX_DESCRIPTION_LENGTH = 1_000
         private const val DEFAULT_NAME_SUFFIX = "'s 워크스페이스"
 
-        fun create(name: String, description: String? = null): Workspace =
-            Workspace(
-                persistedName = normalizeName(name),
-                persistedDescription = normalizeDescription(description),
-            )
+        fun create(name: String, description: String? = null): Workspace = Workspace(
+            persistedName = normalizeName(name),
+            persistedDescription = normalizeDescription(description),
+        )
 
         fun defaultName(userName: String): String =
             userName.trim().take(MAX_NAME_LENGTH - DEFAULT_NAME_SUFFIX.length) + DEFAULT_NAME_SUFFIX
