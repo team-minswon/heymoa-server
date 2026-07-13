@@ -22,6 +22,7 @@ STT 공급자와 원본 오디오 저장소는 아직 결정하지 않는다. ap
 - 중지는 일시 정지가 아니다. 현재 전사 세션을 종료하고, 재시작 시 새 세션을 생성한다.
 - 완료되거나 중단된 전사 세션은 다시 활성화하지 않는다.
 - 동일 Note에는 `READY` 또는 `ACTIVE` 상태인 세션이 최대 하나만 존재한다.
+- 하나의 전사 세션에는 하나의 브라우저 WebSocket만 연결한다. 이 연결이 음성을 보내고 전사 응답도 받는다.
 - 임시 전사는 현재 연결의 화면 표시용이며 저장하지 않는다.
 - 확정 전사는 DB commit이 성공한 후에만 WebSocket으로 전달한다.
 - 여러 세션에서 생성된 확정 전사는 하나의 Note 타임라인으로 조회한다.
@@ -50,6 +51,8 @@ STT 공급자와 원본 오디오 저장소는 아직 결정하지 않는다. ap
 - 실제 S3·GCS 등 원본 오디오 저장소
 - 공급자별 오디오 코덱 선택, 변환, 재표본화
 - 동일 전사 세션 재연결과 이어 보내기
+- 여러 브라우저의 실시간 전사 참관과 broadcast
+- STOMP topic, message broker와 구독 모델
 - pause/resume 프로토콜
 - 요약, 결정 사항, 액션 아이템
 - Note 최종 확정 및 이후 전사 금지
@@ -364,6 +367,8 @@ Project의 Note를 생성 시각 최신순으로 반환한다. MVP에서는 페�
 - 동일 세션에 활성 socket이 없는지 확인
 
 검증 후 `READY → ACTIVE`를 원자적으로 전환하고 STT connection과 archive sink를 연다. 두 외부 경계의 초기화가 끝난 뒤에만 `connected`를 전송한다. 초기화 실패 시 세션을 적절한 사유로 `INTERRUPTED` 처리하고 연결을 종료한다. 클라이언트는 `connected`를 받기 전에 오디오를 보내지 않는다.
+
+MVP에서는 producer와 viewer 역할을 나누지 않는다. 세션을 활성화한 단일 브라우저가 audio producer이자 전사 event consumer다. 서버가 여러 socket에 전사를 broadcast하지 않으므로 STOMP를 도입하지 않고 같은 raw WebSocket의 binary frame과 text frame을 양방향으로 사용한다.
 
 ### Client → Server
 
