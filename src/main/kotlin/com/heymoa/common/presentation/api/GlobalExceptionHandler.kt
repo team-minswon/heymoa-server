@@ -4,8 +4,11 @@ import com.heymoa.common.domain.BaseException
 import com.heymoa.common.presentation.api.response.AppErrorType
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.user.application.exception.UserNotFoundException
+import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
+import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import org.slf4j.LoggerFactory
 import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.servlet.resource.NoResourceFoundException
@@ -20,10 +23,24 @@ class GlobalExceptionHandler {
 
         val errorType = when (e) {
             is UserNotFoundException -> AppErrorType.USER_NOT_FOUND
+            is WorkspaceNotFoundException -> AppErrorType.WORKSPACE_NOT_FOUND
+            is WorkspaceAccessDeniedException -> AppErrorType.WORKSPACE_ACCESS_DENIED
             else -> AppErrorType.BAD_REQUEST
         }
         val response = AppResponse.error(errorType)
         return ResponseEntity(response, errorType.status)
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException::class)
+    fun handleMethodArgumentNotValidException(e: MethodArgumentNotValidException): ResponseEntity<AppResponse<Unit>> {
+        log.warn("MethodArgumentNotValidException: {}", e.message)
+        return ResponseEntity.badRequest().body(AppResponse.error(AppErrorType.BAD_REQUEST))
+    }
+
+    @ExceptionHandler(IllegalArgumentException::class)
+    fun handleIllegalArgumentException(e: IllegalArgumentException): ResponseEntity<AppResponse<Unit>> {
+        log.warn("IllegalArgumentException: {}", e.message)
+        return ResponseEntity.badRequest().body(AppResponse.error(AppErrorType.BAD_REQUEST))
     }
 
     @ExceptionHandler(NoResourceFoundException::class)
