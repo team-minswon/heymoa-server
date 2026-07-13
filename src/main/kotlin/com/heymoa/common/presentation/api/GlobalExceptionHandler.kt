@@ -3,6 +3,7 @@ package com.heymoa.common.presentation.api
 import com.heymoa.common.domain.BaseException
 import com.heymoa.common.presentation.api.response.AppErrorType
 import com.heymoa.common.presentation.api.response.AppResponse
+import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.user.application.exception.UserNotFoundException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
@@ -11,6 +12,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
+import org.springframework.web.method.annotation.HandlerMethodValidationException
 import org.springframework.web.servlet.resource.NoResourceFoundException
 
 @RestControllerAdvice
@@ -25,6 +27,7 @@ class GlobalExceptionHandler {
             is UserNotFoundException -> AppErrorType.USER_NOT_FOUND
             is WorkspaceNotFoundException -> AppErrorType.WORKSPACE_NOT_FOUND
             is WorkspaceAccessDeniedException -> AppErrorType.WORKSPACE_ACCESS_DENIED
+            is ProjectNotFoundException -> AppErrorType.PROJECT_NOT_FOUND
             else -> AppErrorType.BAD_REQUEST
         }
         val response = AppResponse.error(errorType)
@@ -34,6 +37,14 @@ class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentNotValidException::class)
     fun handleMethodArgumentNotValidException(e: MethodArgumentNotValidException): ResponseEntity<AppResponse<Unit>> {
         log.warn("MethodArgumentNotValidException: {}", e.message)
+        return ResponseEntity.badRequest().body(AppResponse.error(AppErrorType.BAD_REQUEST))
+    }
+
+    @ExceptionHandler(HandlerMethodValidationException::class)
+    fun handleHandlerMethodValidationException(
+        e: HandlerMethodValidationException,
+    ): ResponseEntity<AppResponse<Unit>> {
+        log.warn("HandlerMethodValidationException: {}", e.message)
         return ResponseEntity.badRequest().body(AppResponse.error(AppErrorType.BAD_REQUEST))
     }
 
