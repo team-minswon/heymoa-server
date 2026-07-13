@@ -1,0 +1,38 @@
+package com.heymoa.note.application
+
+import com.heymoa.note.application.dto.UpdateNoteCommand
+import com.heymoa.note.domain.Note
+import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.shouldBe
+import io.mockk.Runs
+import io.mockk.every
+import io.mockk.just
+import io.mockk.mockk
+import io.mockk.verify
+import java.time.Instant
+
+class UpdateNoteServiceTest :
+    DescribeSpec({
+        describe("노트 제목을 수정하면") {
+            it("락을 획득해 접근을 확인한 뒤 제목을 변경한다") {
+                val accessHandler = mockk<NoteAccessHandler>()
+                val service = UpdateNoteService(accessHandler)
+                val command = UpdateNoteCommand("0HZX2K7M9Q4AA", "0HZX2K7M9Q4AB", " 변경 ")
+                val now = Instant.parse("2026-07-13T00:00:00Z")
+                val note = mockk<Note> {
+                    every { id } returns command.noteId
+                    every { projectId } returns "0HZX2K7M9Q4AC"
+                    every { title } returns "변경"
+                    every { createdAt } returns now
+                    every { updatedAt } returns now
+                    every { updateTitle(command.title) } just Runs
+                }
+                every { accessHandler.requireNoteMemberForUpdate(command.userId, command.noteId) } returns note
+
+                val result = service(command)
+
+                result.title shouldBe "변경"
+                verify(exactly = 1) { note.updateTitle(command.title) }
+            }
+        }
+    })

@@ -1,0 +1,22 @@
+package com.heymoa.note.application.dto
+
+import com.heymoa.note.domain.Note
+import java.time.Instant
+
+data class NoteResult(
+    val noteId: String,
+    val projectId: String,
+    val title: String,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+) {
+    companion object {
+        fun from(note: Note): NoteResult = NoteResult(
+            noteId = requireNotNull(note.id) { "저장된 노트 ID가 없습니다." },
+            projectId = note.projectId,
+            title = note.title,
+            createdAt = note.createdAt,
+            updatedAt = note.updatedAt,
+        )
+    }
+}

@@ -1,0 +1,12 @@
+package com.heymoa.note.application.dto
+
+import com.querydsl.core.annotations.QueryProjection
+import java.time.Instant
+
+data class NoteProjection @QueryProjection constructor(
+    val noteId: String,
+    val projectId: String,
+    val title: String,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+)
