@@ -1,0 +1,125 @@
+package com.heymoa.transcription.application
+
+import com.heymoa.note.domain.Note
+import com.heymoa.note.infra.persistence.NoteJpaRepository
+import com.heymoa.project.domain.Project
+import com.heymoa.project.infra.persistence.ProjectJpaRepository
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.transcription.application.dto.AudioFormat
+import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
+import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
+import com.heymoa.transcription.domain.TranscriptionSession
+import com.heymoa.transcription.domain.TranscriptionSessionEndReason
+import com.heymoa.transcription.domain.TranscriptionSessionStatus
+import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
+import com.heymoa.user.domain.User
+import com.heymoa.user.infra.persistence.UserJpaRepository
+import com.heymoa.workspace.domain.Workspace
+import com.heymoa.workspace.domain.WorkspaceMember
+import com.heymoa.workspace.domain.WorkspaceMemberRole
+import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
+import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.Test
+import java.time.Clock
+import java.util.UUID
+import java.util.concurrent.Callable
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+
+class StartTranscriptionSessionServiceIT(
+    private val service: StartTranscriptionSessionService,
+    private val sessionJpaRepository: TranscriptionSessionJpaRepository,
+    private val noteJpaRepository: NoteJpaRepository,
+    private val projectJpaRepository: ProjectJpaRepository,
+    private val workspaceJpaRepository: WorkspaceJpaRepository,
+    private val memberJpaRepository: WorkspaceMemberJpaRepository,
+    private val userJpaRepository: UserJpaRepository,
+    private val clock: Clock,
+) : AbstractIntegrationTest() {
+    @Test
+    fun `접근 가능한 노트에 READY 세션을 생성한다`() {
+        val fixture = saveFixture()
+
+        val result = service(command(fixture))
+
+        assertThat(result.status).isEqualTo(TranscriptionSessionStatus.READY)
+        assertThat(result.noteId).isEqualTo(fixture.note.id)
+        assertThat(result.readyExpiresAt).isAfter(clock.instant())
+    }
+
+    @Test
+    fun `활성 가능 세션이 있으면 새 세션을 거부한다`() {
+        val fixture = saveFixture()
+        service(command(fixture))
+
+        assertThatThrownBy { service(command(fixture)) }
+            .isInstanceOf(ActiveTranscriptionSessionException::class.java)
+    }
+
+    @Test
+    fun `만료된 READY 세션을 중단하고 새 세션을 생성한다`() {
+        val fixture = saveFixture()
+        val expired = sessionJpaRepository.saveAndFlush(
+            TranscriptionSession.create(
+                requireNotNull(fixture.note.id),
+                "audio/webm",
+                48_000,
+                1,
+                clock.instant().minusSeconds(1),
+            ),
+        )
+
+        val created = service(command(fixture))
+
+        val interrupted = sessionJpaRepository.findById(requireNotNull(expired.id)).orElseThrow()
+        assertThat(interrupted.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
+        assertThat(interrupted.endReason).isEqualTo(TranscriptionSessionEndReason.READY_TIMEOUT)
+        assertThat(created.sessionId).isNotEqualTo(expired.id)
+    }
+
+    @Test
+    fun `동시 생성 요청은 하나만 성공한다`() {
+        val fixture = saveFixture()
+        val start = CountDownLatch(1)
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val futures = (1..2).map {
+                executor.submit(Callable {
+                    start.await()
+                    runCatching { service(command(fixture)) }
+                })
+            }
+            start.countDown()
+            val results = futures.map { it.get() }
+
+            assertThat(results.count { it.isSuccess }).isEqualTo(1)
+            assertThat(results.count { it.exceptionOrNull() is ActiveTranscriptionSessionException }).isEqualTo(1)
+            assertThat(sessionJpaRepository.findAll().count { it.status == TranscriptionSessionStatus.READY }).isEqualTo(1)
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    private data class Fixture(val user: User, val note: Note)
+
+    private fun saveFixture(): Fixture {
+        val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀"))
+        val user = userJpaRepository.saveAndFlush(
+            User("테스트", "${UUID.randomUUID()}@example.com", null, requireNotNull(workspace.id)),
+        )
+        memberJpaRepository.saveAndFlush(
+            WorkspaceMember(requireNotNull(workspace.id), requireNotNull(user.id), WorkspaceMemberRole.MEMBER),
+        )
+        val project = projectJpaRepository.saveAndFlush(Project.create(requireNotNull(workspace.id), "출시"))
+        val note = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "회의"))
+        return Fixture(user, note)
+    }
+
+    private fun command(fixture: Fixture): StartTranscriptionSessionCommand = StartTranscriptionSessionCommand(
+        requireNotNull(fixture.user.id),
+        requireNotNull(fixture.note.id),
+        AudioFormat("audio/webm", 48_000, 1),
+    )
+}

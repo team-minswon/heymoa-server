@@ -23,4 +23,6 @@ class TranscriptionSessionRepositoryImpl(
             noteId,
             listOf(TranscriptionSessionStatus.READY, TranscriptionSessionStatus.ACTIVE),
         )
+
+    override fun flush() = transcriptionSessionJpaRepository.flush()
 }

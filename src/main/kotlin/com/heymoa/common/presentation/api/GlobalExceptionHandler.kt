@@ -7,6 +7,8 @@ import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.project.application.exception.ProjectHasNotesException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.user.application.exception.UserNotFoundException
+import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
+import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import org.slf4j.LoggerFactory
@@ -32,6 +34,8 @@ class GlobalExceptionHandler {
             is ProjectNotFoundException -> AppErrorType.PROJECT_NOT_FOUND
             is ProjectHasNotesException -> AppErrorType.PROJECT_HAS_NOTES
             is NoteNotFoundException -> AppErrorType.NOTE_NOT_FOUND
+            is TranscriptionSessionNotFoundException -> AppErrorType.TRANSCRIPTION_SESSION_NOT_FOUND
+            is ActiveTranscriptionSessionException -> AppErrorType.ACTIVE_TRANSCRIPTION_SESSION
             else -> AppErrorType.BAD_REQUEST
         }
         val response = AppResponse.error(errorType)
