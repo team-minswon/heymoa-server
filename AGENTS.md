@@ -28,9 +28,12 @@
 - 외부 응답 DTO는 **`Response`** 접미사로 명명합니다.
 - application의 `Result`, `Projection` 및 domain 모델을 API 응답으로 직접 노출하지 않습니다.
 - Controller에서 application 결과를 presentation 응답 DTO로 변환합니다.
-- OpenAPI 어노테이션은 presentation 계층의 Controller와 API DTO에만 사용합니다.
-- application/domain 계층은 springdoc 및 Swagger 어노테이션에 의존하지 않습니다.
+- OpenAPI 문서 생성과 Swagger UI는 **`org.springdoc:springdoc-openapi-starter-webmvc-ui`** 를 표준으로 사용합니다.
+- `io.swagger.v3.oas.annotations.*` 어노테이션은 presentation 계층의 Controller와 API 요청·응답 DTO에만 사용합니다.
+- application/domain 계층과 Repository/Infra 모델은 springdoc 및 Swagger 어노테이션에 의존하지 않습니다.
+- 전역 문서 정보와 Security Scheme을 구성하는 `OpenApiConfig`는 **`common.presentation.api.openapi`** 패키지에 둡니다.
 - 문서 어노테이션 분리만을 위한 API 인터페이스나 커스텀 조합 어노테이션은 반복 필요성이 확인되기 전까지 만들지 않습니다 (YAGNI).
+- 실제 요구가 생기기 전까지 Springfox 또는 수동 OpenAPI YAML 같은 별도 문서화 방식을 함께 도입하지 않습니다 (YAGNI).
 - Swagger UI와 OpenAPI endpoint는 local 환경에서만 활성화합니다.
 
 ### ⑤ 외부 식별자 규칙 (Public Identifier Rules)

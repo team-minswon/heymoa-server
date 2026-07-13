@@ -112,7 +112,7 @@ Service 간 직접 호출은 하지 않는다. 각 쓰기 Service는 필요한 R
 
 ## API 계약
 
-모든 API는 인증이 필요하며 공개 식별자를 13자리 TSID 문자열로 주고받는다. application projection이나 domain 객체를 직접 노출하지 않고 Controller에서 presentation Response DTO로 변환한다. OpenAPI 어노테이션은 Controller와 API DTO에만 둔다.
+모든 API는 인증이 필요하며 공개 식별자를 13자리 TSID 문자열로 주고받는다. application projection이나 domain 객체를 직접 노출하지 않고 Controller에서 presentation Response DTO로 변환한다. OpenAPI 문서와 Swagger UI는 프로젝트 표준인 `org.springdoc:springdoc-openapi-starter-webmvc-ui`를 사용하고, OpenAPI 어노테이션은 presentation 계층의 Controller와 API 요청·응답 DTO에만 둔다.
 
 ### 워크스페이스 목록
 
