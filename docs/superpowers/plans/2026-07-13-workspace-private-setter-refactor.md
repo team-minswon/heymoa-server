@@ -4,7 +4,7 @@
 
 **Goal:** `Workspace`의 별도 `persistedName`/`persistedDescription` 필드와 위임 getter를 제거하고, 도메인 프로퍼티에 `private set`을 적용한다.
 
-**Architecture:** private 주 생성자는 정규화가 끝난 값을 일반 매개변수로 받고, 클래스 본문의 `name`, `description` JPA 프로퍼티가 상태를 직접 보관한다. 외부 변경은 private setter로 차단하고 생성·변경은 기존 `create(...)`와 `update(...)`를 통과한다. Querydsl은 다시 도메인 프로퍼티와 동일한 `workspace.name`, `workspace.description` 경로를 사용한다.
+**Architecture:** private 주 생성자는 입력값을 일반 매개변수로 받고, 클래스 본문의 `name`, `description` JPA 프로퍼티 초기화가 정규화를 강제한다. 외부 변경은 private setter로 차단하고 생성·변경은 `create(...)`, `createDefault(...)`, `update(...)`를 통과한다. Querydsl은 도메인 프로퍼티와 동일한 `workspace.name`, `workspace.description` 경로를 사용한다.
 
 **Tech Stack:** Kotlin, Spring Boot, Hibernate/JPA, Querydsl KSP, Kotest, Gradle
 
@@ -12,8 +12,9 @@
 
 - `Workspace`의 주 생성자는 `private`이다.
 - 이름과 설명은 클래스 본문의 JPA 영속 프로퍼티로 보관한다.
-- `name`, `description` setter는 `private`이다.
-- 생성은 `Workspace.create(name: String, description: String? = null)`로만 수행한다.
+- `name`, `description`은 JPA all-open 변환을 막는 `final var`이며 setter는 `private`이다.
+- 일반 Workspace 생성은 `Workspace.create(name: String, description: String? = null)`로 수행한다.
+- 최초 가입용 기본 Workspace는 `Workspace.createDefault(userName: String)`로 생성한다.
 - 상태 변경은 `Workspace.update(name: String, description: String?)`로만 수행한다.
 - API와 데이터베이스 스키마는 변경하지 않는다.
 - Querydsl 경로는 `workspace.name`, `workspace.description`을 사용한다.
@@ -25,6 +26,7 @@
 - `src/test/kotlin/com/heymoa/workspace/domain/WorkspaceTest.kt`: 이름과 설명의 setter가 private인지 검증한다.
 - `src/main/kotlin/com/heymoa/workspace/domain/Workspace.kt`: 본문 JPA 프로퍼티와 private setter로 상태를 보관한다.
 - `src/main/kotlin/com/heymoa/workspace/infra/persistence/WorkspaceQueryDaoImpl.kt`: 도메인 이름과 동일한 Querydsl 경로를 사용한다.
+- `src/main/kotlin/com/heymoa/auth/application/ProvisionGoogleUserHandler.kt`: 기본 Workspace 팩토리를 사용한다.
 - `AGENTS.md`: 생성자 필드 강제 문구를 제거하고 private setter 기반 캡슐화 규칙을 기록한다.
 
 ### Task 1: Workspace 영속 프로퍼티 단순화
@@ -33,23 +35,43 @@
 - Modify: `src/test/kotlin/com/heymoa/workspace/domain/WorkspaceTest.kt`
 - Modify: `src/main/kotlin/com/heymoa/workspace/domain/Workspace.kt`
 - Modify: `src/main/kotlin/com/heymoa/workspace/infra/persistence/WorkspaceQueryDaoImpl.kt`
+- Modify: `src/main/kotlin/com/heymoa/auth/application/ProvisionGoogleUserHandler.kt`
 
 **Interfaces:**
 - Preserves: `Workspace.create(name: String, description: String? = null): Workspace`
+- Produces: `Workspace.createDefault(userName: String): Workspace`
 - Preserves: `Workspace.update(name: String, description: String?)`
 - Produces: `Workspace.name: String` with private setter
 - Produces: `Workspace.description: String?` with private setter
 
 - [ ] **Step 1: private setter를 요구하는 실패 테스트 작성**
 
-`WorkspaceTest.kt`에 `KVisibility` import와 다음 테스트를 추가한다.
+`WorkspaceTest.kt`에 리플렉션 import와 다음 테스트를 추가한다.
 
 ```kotlin
+import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlin.reflect.KMutableProperty1
 import kotlin.reflect.KVisibility
+import kotlin.reflect.full.memberProperties
 
 it("이름과 설명은 외부에서 직접 변경할 수 없다") {
-    Workspace::name.setter.visibility shouldBe KVisibility.PRIVATE
-    Workspace::description.setter.visibility shouldBe KVisibility.PRIVATE
+    val nameProperty = Workspace::class.memberProperties
+        .single { it.name == "name" }
+        .shouldBeInstanceOf<KMutableProperty1<*, *>>()
+    val descriptionProperty = Workspace::class.memberProperties
+        .single { it.name == "description" }
+        .shouldBeInstanceOf<KMutableProperty1<*, *>>()
+
+    nameProperty.setter.visibility shouldBe KVisibility.PRIVATE
+    descriptionProperty.setter.visibility shouldBe KVisibility.PRIVATE
+}
+
+it("긴 Google 표시 이름으로도 100자 이하 기본 워크스페이스를 만든다") {
+    val workspace = Workspace.createDefault("가".repeat(150))
+
+    workspace.name.length shouldBe 100
+    workspace.name.endsWith("'s 워크스페이스") shouldBe true
+    workspace.description.shouldBeNull()
 }
 ```
 
@@ -57,7 +79,7 @@ it("이름과 설명은 외부에서 직접 변경할 수 없다") {
 
 Run: `rtk ./gradlew test --tests com.heymoa.workspace.domain.WorkspaceTest`
 
-Expected: 현재 `name`, `description`이 읽기 전용 위임 getter이므로 `Unresolved reference: setter` 컴파일 실패가 발생한다.
+Expected: 기존 위임 getter가 `KMutableProperty1`이 아니거나 `createDefault`가 없어 테스트가 실패한다.
 
 - [ ] **Step 3: 본문 JPA 프로퍼티와 private setter 구현**
 
@@ -76,11 +98,11 @@ class Workspace private constructor(
     val id: String? = null
 
     @Column(length = MAX_NAME_LENGTH, nullable = false)
-    var name: String = name
+    final var name: String = normalizeName(name)
         private set
 
     @Column(length = MAX_DESCRIPTION_LENGTH)
-    var description: String? = description
+    final var description: String? = normalizeDescription(description)
         private set
 
     fun update(name: String, description: String?) {
@@ -94,11 +116,16 @@ class Workspace private constructor(
         private const val DEFAULT_NAME_SUFFIX = "'s 워크스페이스"
 
         fun create(name: String, description: String? = null): Workspace = Workspace(
-            name = normalizeName(name),
-            description = normalizeDescription(description),
+            name = name,
+            description = description,
         )
 
-        fun defaultName(userName: String): String =
+        fun createDefault(userName: String): Workspace = Workspace(
+            name = defaultName(userName),
+            description = null,
+        )
+
+        private fun defaultName(userName: String): String =
             userName.trim().take(MAX_NAME_LENGTH - DEFAULT_NAME_SUFFIX.length) + DEFAULT_NAME_SUFFIX
 
         private fun normalizeName(value: String): String = value.trim().also {
@@ -117,6 +144,12 @@ class Workspace private constructor(
             }
     }
 }
+```
+
+`ProvisionGoogleUserHandler`의 기본 Workspace 생성을 다음과 같이 바꾼다.
+
+```kotlin
+val workspace = workspaceRepository.save(Workspace.createDefault(command.name))
 ```
 
 - [ ] **Step 4: Querydsl 모델 재생성 및 경로 확인**
@@ -141,9 +174,9 @@ QWorkspaceSummaryProjection(
 
 - [ ] **Step 6: 도메인과 Querydsl 테스트 GREEN 확인**
 
-Run: `rtk ./gradlew test --tests com.heymoa.workspace.domain.WorkspaceTest --tests com.heymoa.workspace.infra.persistence.WorkspaceQueryDaoIT`
+Run: `rtk ./gradlew test --tests com.heymoa.workspace.domain.WorkspaceTest --tests com.heymoa.auth.application.ProvisionGoogleUserHandlerTest --tests com.heymoa.workspace.infra.persistence.WorkspaceQueryDaoIT`
 
-Expected: 두 테스트 클래스가 모두 통과한다.
+Expected: 세 테스트 클래스가 모두 통과한다.
 
 ### Task 2: 프로젝트 엔티티 규칙 갱신
 
@@ -161,6 +194,8 @@ Expected: 두 테스트 클래스가 모두 통과한다.
 ### ⑥ 엔티티 생성 및 상태 캡슐화 규칙 (Entity Construction & Encapsulation Rules)
 - 생성 시 불변식 검증이나 정규화가 필요한 엔티티는 주 생성자를 `private`으로 선언하고 의미 있는 정적 팩토리 메서드로 생성합니다.
 - JPA 영속 프로퍼티는 도메인 의미가 드러나는 이름을 사용하고, 외부에 public/protected setter를 노출하지 않습니다. 변경이 필요하면 `private set`으로 제한합니다.
+- `allOpen`이 `@Entity` 프로퍼티를 open으로 변환하므로 `private set`을 사용하는 JPA 프로퍼티는 **`final var`** 로 선언합니다.
+- private 생성자 내부의 영속 프로퍼티 초기화 시점에 검증과 정규화를 적용해 모든 정적 팩토리 경로가 불변식을 지키도록 합니다.
 - 상태 변경은 검증과 정규화를 수행하는 도메인 메서드를 통해서만 처리합니다.
 - Hibernate용 기본 생성자를 애플리케이션 생성 API로 사용하지 않습니다.
 ```
@@ -194,11 +229,11 @@ Expected: `BUILD SUCCESSFUL`, Gradle exit code 0.
 
 Run: `rtk proxy git diff --check && rtk proxy git status --short`
 
-Expected: whitespace 오류가 없으며 커밋 전 변경 파일은 `Workspace.kt`, `WorkspaceTest.kt`, `WorkspaceQueryDaoImpl.kt`, `AGENTS.md`, 이 계획 문서뿐이다.
+Expected: whitespace 오류가 없으며 커밋 전 변경 파일은 `Workspace.kt`, `WorkspaceTest.kt`, `WorkspaceQueryDaoImpl.kt`, `ProvisionGoogleUserHandler.kt`, `AGENTS.md`, 설계 및 계획 문서뿐이다.
 
 - [ ] **Step 3: 구현 커밋**
 
 ```bash
-rtk proxy git add AGENTS.md src/main/kotlin/com/heymoa/workspace/domain/Workspace.kt src/main/kotlin/com/heymoa/workspace/infra/persistence/WorkspaceQueryDaoImpl.kt src/test/kotlin/com/heymoa/workspace/domain/WorkspaceTest.kt docs/superpowers/plans/2026-07-13-workspace-private-setter-refactor.md
+rtk proxy git add AGENTS.md src/main/kotlin/com/heymoa/workspace/domain/Workspace.kt src/main/kotlin/com/heymoa/workspace/infra/persistence/WorkspaceQueryDaoImpl.kt src/main/kotlin/com/heymoa/auth/application/ProvisionGoogleUserHandler.kt src/test/kotlin/com/heymoa/workspace/domain/WorkspaceTest.kt docs/superpowers/specs/2026-07-13-workspace-entity-encapsulation-design.md docs/superpowers/plans/2026-07-13-workspace-private-setter-refactor.md
 rtk proxy git commit -m "refactor: Workspace 영속 프로퍼티 단순화"
 ```

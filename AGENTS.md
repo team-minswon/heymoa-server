@@ -45,7 +45,9 @@
 
 ### ⑥ 엔티티 생성 및 상태 캡슐화 규칙 (Entity Construction & Encapsulation Rules)
 - 생성 시 불변식 검증이나 정규화가 필요한 엔티티는 주 생성자를 `private`으로 선언하고 의미 있는 정적 팩토리 메서드로 생성합니다.
-- JPA 영속 필드는 생성자에 명시하되 외부에 public/protected setter를 노출하지 않습니다.
+- JPA 영속 프로퍼티는 도메인 의미가 드러나는 이름을 사용하고, 외부에 public/protected setter를 노출하지 않습니다. 변경이 필요하면 `private set`으로 제한합니다.
+- `allOpen`이 `@Entity` 프로퍼티를 open으로 변환하므로 `private set`을 사용하는 JPA 프로퍼티는 **`final var`** 로 선언합니다.
+- private 생성자 내부의 영속 프로퍼티 초기화 시점에 검증과 정규화를 적용해 모든 정적 팩토리 경로가 불변식을 지키도록 합니다.
 - 상태 변경은 검증과 정규화를 수행하는 도메인 메서드를 통해서만 처리합니다.
 - Hibernate용 기본 생성자를 애플리케이션 생성 API로 사용하지 않습니다.
 

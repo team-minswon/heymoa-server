@@ -9,26 +9,23 @@ import jakarta.persistence.Table
 
 @Entity
 @Table(name = "workspaces")
-class Workspace private constructor(
-    @Column(name = "name", length = MAX_NAME_LENGTH, nullable = false)
-    private var persistedName: String,
-    @Column(name = "description", length = MAX_DESCRIPTION_LENGTH)
-    private var persistedDescription: String?,
-) : AuditableEntity() {
+class Workspace private constructor(name: String, description: String?) : AuditableEntity() {
     @Id
     @Tsid
     @Column(length = 13, nullable = false, updatable = false)
     val id: String? = null
 
-    val name: String
-        get() = persistedName
+    @Column(length = MAX_NAME_LENGTH, nullable = false)
+    final var name: String = normalizeName(name)
+        private set
 
-    val description: String?
-        get() = persistedDescription
+    @Column(length = MAX_DESCRIPTION_LENGTH)
+    final var description: String? = normalizeDescription(description)
+        private set
 
     fun update(name: String, description: String?) {
-        persistedName = normalizeName(name)
-        persistedDescription = normalizeDescription(description)
+        this.name = normalizeName(name)
+        this.description = normalizeDescription(description)
     }
 
     companion object {
@@ -37,11 +34,16 @@ class Workspace private constructor(
         private const val DEFAULT_NAME_SUFFIX = "'s 워크스페이스"
 
         fun create(name: String, description: String? = null): Workspace = Workspace(
-            persistedName = normalizeName(name),
-            persistedDescription = normalizeDescription(description),
+            name = name,
+            description = description,
         )
 
-        fun defaultName(userName: String): String =
+        fun createDefault(userName: String): Workspace = Workspace(
+            name = defaultName(userName),
+            description = null,
+        )
+
+        private fun defaultName(userName: String): String =
             userName.trim().take(MAX_NAME_LENGTH - DEFAULT_NAME_SUFFIX.length) + DEFAULT_NAME_SUFFIX
 
         private fun normalizeName(value: String): String = value.trim().also {

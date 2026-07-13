@@ -17,7 +17,7 @@ class ProvisionGoogleUserHandler(
     private val workspaceMemberRepository: WorkspaceMemberRepository,
 ) {
     operator fun invoke(command: OAuth2LoginCommand): User {
-        val workspace = workspaceRepository.save(Workspace.create(Workspace.defaultName(command.name)))
+        val workspace = workspaceRepository.save(Workspace.createDefault(command.name))
         val workspaceId = requireNotNull(workspace.id) { "저장된 워크스페이스 ID가 생성되지 않았습니다." }
         val user = userRepository.save(
             User(
