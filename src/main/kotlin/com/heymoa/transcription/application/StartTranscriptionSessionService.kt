@@ -7,6 +7,7 @@ import com.heymoa.transcription.application.exception.ActiveTranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
+import com.heymoa.transcription.infra.TranscriptionProperties
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -16,6 +17,7 @@ class StartTranscriptionSessionService(
     private val noteAccessHandler: NoteAccessHandler,
     private val transcriptionSessionRepository: TranscriptionSessionRepository,
     private val clock: Clock,
+    private val transcriptionProperties: TranscriptionProperties,
 ) {
     @Transactional
     operator fun invoke(command: StartTranscriptionSessionCommand): TranscriptionSessionResult {
@@ -35,7 +37,7 @@ class StartTranscriptionSessionService(
             format.mimeType,
             format.sampleRate,
             format.channels,
-            now.plusSeconds(60),
+            now.plus(transcriptionProperties.readyTimeout),
         )
         return TranscriptionSessionResult.from(transcriptionSessionRepository.save(session))
     }
