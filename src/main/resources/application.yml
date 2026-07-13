@@ -51,3 +51,12 @@ auth:
     allowed-methods: GET, POST, PUT, PATCH, DELETE, OPTIONS
     allowed-headers: "*"
     allow-credentials: true
+
+transcription:
+  ready-timeout: 1m
+  websocket:
+    max-binary-message-size: 1MB
+    max-text-message-size: 16KB
+    idle-timeout: 60s
+    send-time-limit: 10s
+    send-buffer-size: 4MB

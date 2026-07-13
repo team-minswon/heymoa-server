@@ -3,7 +3,11 @@ package com.heymoa.common.presentation.api
 import com.heymoa.common.domain.BaseException
 import com.heymoa.common.presentation.api.response.AppErrorType
 import com.heymoa.common.presentation.api.response.AppResponse
+import com.heymoa.note.application.exception.NoteNotFoundException
+import com.heymoa.project.application.exception.ProjectHasNotesException
 import com.heymoa.project.application.exception.ProjectNotFoundException
+import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
+import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
 import com.heymoa.user.application.exception.UserNotFoundException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
@@ -28,6 +32,10 @@ class GlobalExceptionHandler {
             is WorkspaceNotFoundException -> AppErrorType.WORKSPACE_NOT_FOUND
             is WorkspaceAccessDeniedException -> AppErrorType.WORKSPACE_ACCESS_DENIED
             is ProjectNotFoundException -> AppErrorType.PROJECT_NOT_FOUND
+            is ProjectHasNotesException -> AppErrorType.PROJECT_HAS_NOTES
+            is NoteNotFoundException -> AppErrorType.NOTE_NOT_FOUND
+            is TranscriptionSessionNotFoundException -> AppErrorType.TRANSCRIPTION_SESSION_NOT_FOUND
+            is ActiveTranscriptionSessionException -> AppErrorType.ACTIVE_TRANSCRIPTION_SESSION
             else -> AppErrorType.BAD_REQUEST
         }
         val response = AppResponse.error(errorType)

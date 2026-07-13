@@ -1,6 +1,19 @@
 package com.heymoa.transcription.infra.persistence
 
 import com.heymoa.transcription.domain.TranscriptionSession
+import com.heymoa.transcription.domain.TranscriptionSessionStatus
+import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Lock
+import org.springframework.data.jpa.repository.Query
 
-interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession, String>
+interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession, String> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from TranscriptionSession s where s.id = :id")
+    fun findByIdForUpdate(id: String): TranscriptionSession?
+
+    fun findFirstByNoteIdAndStatusIn(
+        noteId: String,
+        statuses: Collection<TranscriptionSessionStatus>,
+    ): TranscriptionSession?
+}

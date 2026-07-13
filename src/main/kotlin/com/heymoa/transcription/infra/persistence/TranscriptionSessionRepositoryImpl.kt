@@ -2,6 +2,7 @@ package com.heymoa.transcription.infra.persistence
 
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptionSession
+import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
 
@@ -9,5 +10,19 @@ import org.springframework.stereotype.Repository
 class TranscriptionSessionRepositoryImpl(
     private val transcriptionSessionJpaRepository: TranscriptionSessionJpaRepository,
 ) : TranscriptionSessionRepository {
+    override fun save(session: TranscriptionSession): TranscriptionSession =
+        transcriptionSessionJpaRepository.save(session)
+
     override fun findById(id: String): TranscriptionSession? = transcriptionSessionJpaRepository.findByIdOrNull(id)
+
+    override fun findByIdForUpdate(id: String): TranscriptionSession? =
+        transcriptionSessionJpaRepository.findByIdForUpdate(id)
+
+    override fun findOpenByNoteId(noteId: String): TranscriptionSession? =
+        transcriptionSessionJpaRepository.findFirstByNoteIdAndStatusIn(
+            noteId,
+            listOf(TranscriptionSessionStatus.READY, TranscriptionSessionStatus.ACTIVE),
+        )
+
+    override fun flush() = transcriptionSessionJpaRepository.flush()
 }

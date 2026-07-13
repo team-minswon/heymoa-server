@@ -1,0 +1,51 @@
+package com.heymoa.transcription.domain
+
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.nulls.shouldBeNull
+import io.kotest.matchers.shouldBe
+import java.time.Instant
+
+class TranscriptionSessionTest :
+    DescribeSpec({
+        val createdAt = Instant.parse("2026-07-13T00:00:00Z")
+        val expiresAt = createdAt.plusSeconds(60)
+
+        fun ready() = TranscriptionSession.create("0HZX2K7M9Q4AB", "audio/webm", 48_000, 1, expiresAt)
+
+        describe("전사 세션 상태를 변경하면") {
+            it("READY를 ACTIVE로 전환한다") {
+                val session = ready()
+                session.activate(createdAt)
+                session.status shouldBe TranscriptionSessionStatus.ACTIVE
+                session.startedAt shouldBe createdAt
+            }
+
+            it("ACTIVE를 COMPLETED로 전환한다") {
+                val session = ready().also { it.activate(createdAt) }
+                val endedAt = createdAt.plusSeconds(10)
+                session.complete(endedAt)
+                session.status shouldBe TranscriptionSessionStatus.COMPLETED
+                session.endedAt shouldBe endedAt
+                session.endReason.shouldBeNull()
+            }
+
+            it("READY를 사유와 함께 INTERRUPTED로 전환한다") {
+                val session = ready()
+                session.interrupt(TranscriptionSessionEndReason.CLIENT_DISCONNECTED, createdAt)
+                session.status shouldBe TranscriptionSessionStatus.INTERRUPTED
+                session.endReason shouldBe TranscriptionSessionEndReason.CLIENT_DISCONNECTED
+            }
+
+            it("종결 상태를 다시 변경할 수 없다") {
+                val session = ready().also {
+                    it.interrupt(TranscriptionSessionEndReason.INTERNAL_ERROR, createdAt)
+                }
+                shouldThrow<IllegalArgumentException> { session.activate(createdAt) }
+            }
+
+            it("만료 시각 이후 READY 활성화를 거부한다") {
+                shouldThrow<IllegalArgumentException> { ready().activate(expiresAt) }
+            }
+        }
+    })
