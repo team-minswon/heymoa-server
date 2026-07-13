@@ -47,7 +47,13 @@ class OAuth2LoginServiceTest :
             )
 
             beforeEach {
-                clearMocks(provisionGoogleUserHandler, accountRepository, answers = false, recordedCalls = true)
+                clearMocks(
+                    provisionGoogleUserHandler,
+                    accountRepository,
+                    sessionRepository,
+                    answers = false,
+                    recordedCalls = true,
+                )
                 every { authProperties.refreshToken } returns refreshTokenProperties
                 every { refreshTokenProperties.ttl } returns Duration.ofDays(14)
                 every { tokenProvider.issueAccessToken(any()) } returns "access-token"
@@ -97,6 +103,16 @@ class OAuth2LoginServiceTest :
                 it("신규 사용자 구성과 계정 저장을 생략한다") {
                     service(command)
 
+                    verify(exactly = 0) { provisionGoogleUserHandler(any()) }
+                    verify(exactly = 0) { accountRepository.save(any()) }
+                }
+
+                it("기존 사용자의 새 세션은 저장한다") {
+                    service(command)
+
+                    verify(exactly = 1) {
+                        sessionRepository.save(match { it.userId == "01USER0000001" })
+                    }
                     verify(exactly = 0) { provisionGoogleUserHandler(any()) }
                     verify(exactly = 0) { accountRepository.save(any()) }
                 }
