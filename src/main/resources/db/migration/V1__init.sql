@@ -83,9 +83,17 @@ CREATE TABLE sessions
 
 CREATE TABLE notes
 (
-    id VARCHAR(13) NOT NULL,
-    CONSTRAINT pk_notes PRIMARY KEY (id)
+    id         VARCHAR(13)                  NOT NULL,
+    project_id VARCHAR(13)                  NOT NULL,
+    title      VARCHAR(200)                 NOT NULL,
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+    updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+    CONSTRAINT pk_notes PRIMARY KEY (id),
+    CONSTRAINT fk_notes_project FOREIGN KEY (project_id) REFERENCES projects (id)
 );
+
+CREATE INDEX idx_notes_project_created
+    ON notes (project_id, created_at DESC, id DESC);
 
 CREATE TABLE folders
 (

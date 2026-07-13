@@ -7,5 +7,11 @@ import org.springframework.stereotype.Repository
 
 @Repository
 class NoteRepositoryImpl(private val noteJpaRepository: NoteJpaRepository) : NoteRepository {
+    override fun save(note: Note): Note = noteJpaRepository.save(note)
+
     override fun findById(id: String): Note? = noteJpaRepository.findByIdOrNull(id)
+
+    override fun findByIdForUpdate(id: String): Note? = noteJpaRepository.findByIdForUpdate(id)
+
+    override fun existsByProjectId(projectId: String): Boolean = noteJpaRepository.existsByProjectId(projectId)
 }
