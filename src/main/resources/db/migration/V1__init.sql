@@ -46,6 +46,7 @@ CREATE TABLE accounts
     created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL,
     updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL,
     CONSTRAINT pk_accounts PRIMARY KEY (id),
+    CONSTRAINT uk_accounts_provider_account_id UNIQUE (provider, account_id),
     CONSTRAINT fk_accounts_user FOREIGN KEY (user_id) REFERENCES users (id)
 );
 

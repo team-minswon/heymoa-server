@@ -134,6 +134,24 @@ class WorkspaceControllerE2eTest(
             .body("error.code", equalTo("BAD_REQUEST"))
     }
 
+    @Test
+    fun `공백 제거 후 길이 제한 이내인 워크스페이스 정보를 허용한다`() {
+        val workspace = saveWorkspace("기존 이름")
+        val admin = saveUser("관리자", "trimmed-boundary@example.com", workspace)
+        saveMember(workspace, admin, WorkspaceMemberRole.ADMIN)
+        val name = "가".repeat(100)
+        val description = "나".repeat(1_000)
+
+        given()
+            .cookie(cookieName(), accessToken(admin))
+            .body(mapOf("name" to " $name ", "description" to " $description "))
+            .put("/v1/workspaces/${workspace.id}")
+            .then()
+            .statusCode(200)
+            .body("data.name", equalTo(name))
+            .body("data.description", equalTo(description))
+    }
+
     private fun saveWorkspace(name: String, description: String? = null): Workspace =
         workspaceJpaRepository.saveAndFlush(Workspace(name, description))
 
