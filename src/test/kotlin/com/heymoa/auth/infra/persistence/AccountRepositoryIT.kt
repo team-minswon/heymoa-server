@@ -18,7 +18,7 @@ class AccountRepositoryIT(
 ) : AbstractIntegrationTest() {
     @Test
     fun `같은 OAuth 제공자와 계정 식별자는 중복 저장할 수 없다`() {
-        val workspace = workspaceJpaRepository.saveAndFlush(Workspace("공용 워크스페이스"))
+        val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("공용 워크스페이스"))
         val workspaceId = requireNotNull(workspace.id)
         val firstUser = userJpaRepository.saveAndFlush(User("첫 사용자", "first-account@example.com", null, workspaceId))
         val secondUser = userJpaRepository.saveAndFlush(User("둘째 사용자", "second-account@example.com", null, workspaceId))

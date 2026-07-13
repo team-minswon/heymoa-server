@@ -153,7 +153,7 @@ class WorkspaceControllerE2eTest(
     }
 
     private fun saveWorkspace(name: String, description: String? = null): Workspace =
-        workspaceJpaRepository.saveAndFlush(Workspace(name, description))
+        workspaceJpaRepository.saveAndFlush(Workspace.create(name, description))
 
     private fun saveUser(name: String, email: String, defaultWorkspace: Workspace): User =
         userJpaRepository.saveAndFlush(

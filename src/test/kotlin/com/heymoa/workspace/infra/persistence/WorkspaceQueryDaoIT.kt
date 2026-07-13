@@ -18,9 +18,9 @@ class WorkspaceQueryDaoIT(
 ) : AbstractIntegrationTest() {
     @Test
     fun `참여 워크스페이스만 기본값 우선으로 조회한다`() {
-        val defaultWorkspace = workspaceJpaRepository.saveAndFlush(Workspace("기본 워크스페이스"))
-        val otherWorkspace = workspaceJpaRepository.saveAndFlush(Workspace("다른 워크스페이스", "설명"))
-        val outsiderWorkspace = workspaceJpaRepository.saveAndFlush(Workspace("외부 워크스페이스"))
+        val defaultWorkspace = workspaceJpaRepository.saveAndFlush(Workspace.create("기본 워크스페이스"))
+        val otherWorkspace = workspaceJpaRepository.saveAndFlush(Workspace.create("다른 워크스페이스", "설명"))
+        val outsiderWorkspace = workspaceJpaRepository.saveAndFlush(Workspace.create("외부 워크스페이스"))
         val defaultWorkspaceId = requireNotNull(defaultWorkspace.id)
         val otherWorkspaceId = requireNotNull(otherWorkspace.id)
         val outsiderWorkspaceId = requireNotNull(outsiderWorkspace.id)

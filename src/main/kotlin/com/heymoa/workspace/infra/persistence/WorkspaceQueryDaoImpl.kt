@@ -20,8 +20,8 @@ class WorkspaceQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Workspa
             .select(
                 QWorkspaceSummaryProjection(
                     workspace.id,
-                    workspace.name,
-                    workspace.description,
+                    workspace.persistedName,
+                    workspace.persistedDescription,
                     workspaceMember.role,
                     isDefault,
                 ),
