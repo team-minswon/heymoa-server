@@ -7,20 +7,20 @@
 ## Workspace 생성과 영속 상태
 
 - `Workspace`의 주 생성자는 `private`으로 선언한다.
-- 이름과 설명은 주 생성자에 선언된 private JPA 영속 필드로 보관한다.
-- 외부에는 setter가 없는 읽기 전용 `name`, `description` 프로퍼티를 제공한다.
+- 주 생성자는 정규화가 끝난 이름과 설명을 일반 매개변수로 전달받는다.
+- 이름과 설명은 클래스 본문에 선언한 JPA 영속 프로퍼티로 보관하고 setter는 `private`으로 제한한다.
 - 새 워크스페이스는 `Workspace.create(name, description)` 정적 팩토리 메서드로만 생성한다.
 - 팩토리 메서드는 기존 정규화 규칙을 적용한 값을 private 생성자에 전달한다.
 - 이름과 설명 변경은 `update(name, description)`을 통해서만 수행하며, 생성과 동일한 정규화 규칙을 적용한다.
 - `defaultName(userName)`은 기본 워크스페이스 이름을 계산하는 함수로 유지하며, 실제 엔티티 생성은 호출자가 `create`를 사용한다.
 
-이 구조는 public/protected setter를 모두 제거하면서 JPA가 사용할 영속 필드와 애플리케이션이 사용할 읽기 모델을 분리한다.
+이 구조는 `persistedName` 같은 별도 영속 필드와 위임 getter 없이 도메인 이름을 그대로 사용한다. `private set`으로 외부 직접 변경은 차단하면서 Hibernate와 Querydsl도 `name`, `description` 프로퍼티를 그대로 사용한다.
 
 ## 호출부 변경
 
 - 프로덕션과 테스트의 모든 `Workspace(...)` 직접 호출을 `Workspace.create(...)`로 변경한다.
 - 조회, 갱신 서비스와 API 응답 계약은 변경하지 않는다.
-- Querydsl 생성 모델이 private 영속 필드명을 노출한다면 인프라 조회 구현만 그 필드명에 맞게 조정하고 외부 계약은 유지한다.
+- Querydsl 조회 구현은 `workspace.name`, `workspace.description` 경로를 사용한다.
 
 ## 테스트 명명 규칙
 
@@ -36,7 +36,7 @@
 ## 테스트 전략
 
 - 도메인 테스트는 `Workspace.create(...)`가 이름과 설명을 정규화하고 잘못된 값을 거부하는지 검증한다.
-- `update(...)` 이후에도 외부 setter 없이 동일한 불변식이 유지되는지 검증한다.
+- `update(...)` 이후에도 private setter를 우회하지 않고 동일한 불변식이 유지되는지 검증한다.
 - 컴파일 및 전체 테스트를 통해 JPA 저장/조회, Querydsl 조회, OAuth 최초 가입, Workspace API 흐름의 회귀가 없는지 확인한다.
 
 ## 범위 제외
