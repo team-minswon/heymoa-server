@@ -3,6 +3,8 @@ package com.heymoa.project.presentation.api
 import com.heymoa.auth.application.TokenProvider
 import com.heymoa.common.presentation.api.security.AuthProperties
 import com.heymoa.project.domain.Project
+import com.heymoa.note.domain.Note
+import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractE2eTest
 import com.heymoa.user.domain.User
@@ -24,6 +26,7 @@ class ProjectControllerE2eTest(
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
     private val userJpaRepository: UserJpaRepository,
     private val projectJpaRepository: ProjectJpaRepository,
+    private val noteJpaRepository: NoteJpaRepository,
     private val tokenProvider: TokenProvider,
     private val authProperties: AuthProperties,
 ) : AbstractE2eTest() {
@@ -63,6 +66,23 @@ class ProjectControllerE2eTest(
             .statusCode(204)
 
         assertThat(projectJpaRepository.existsById(requireNotNull(project.id))).isFalse()
+    }
+
+    @Test
+    fun `노트가 있는 프로젝트는 삭제할 수 없다`() {
+        val fixture = saveFixture(WorkspaceMemberRole.ADMIN)
+        val project = saveProject(fixture.workspace, "삭제 대상")
+        val note = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "회의"))
+
+        given()
+            .cookie(cookieName(), accessToken(fixture.user))
+            .delete("/v1/workspaces/${fixture.workspace.id}/projects/${project.id}")
+            .then()
+            .statusCode(409)
+            .body("error.code", equalTo("PROJECT_HAS_NOTES"))
+
+        assertThat(projectJpaRepository.existsById(requireNotNull(project.id))).isTrue()
+        assertThat(noteJpaRepository.existsById(requireNotNull(note.id))).isTrue()
     }
 
     @Test
