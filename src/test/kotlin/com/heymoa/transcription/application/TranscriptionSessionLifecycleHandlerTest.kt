@@ -1,0 +1,101 @@
+package com.heymoa.transcription.application
+
+import com.heymoa.note.application.NoteAccessHandler
+import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
+import com.heymoa.transcription.domain.TranscriptionSession
+import com.heymoa.transcription.domain.TranscriptionSessionEndReason
+import com.heymoa.transcription.domain.TranscriptionSessionStatus
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.core.spec.style.DescribeSpec
+import io.mockk.Runs
+import io.mockk.every
+import io.mockk.just
+import io.mockk.mockk
+import io.mockk.verify
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+
+class TranscriptionSessionLifecycleHandlerTest :
+    DescribeSpec({
+        val now = Instant.parse("2026-07-13T00:00:00Z")
+        val repository = mockk<TranscriptionSessionRepository>()
+        val noteAccessHandler = mockk<NoteAccessHandler>()
+        val handler = TranscriptionSessionLifecycleHandler(
+            repository,
+            noteAccessHandler,
+            Clock.fixed(now, ZoneOffset.UTC),
+        )
+        val userId = "0HZX2K7M9Q4AA"
+        val sessionId = "0HZX2K7M9Q4AB"
+        val noteId = "0HZX2K7M9Q4AC"
+
+        describe("세션을 활성화하면") {
+            it("노트 접근을 확인한 뒤 READY를 활성화한다") {
+                val session = mockk<TranscriptionSession> {
+                    every { id } returns sessionId
+                    every { this@mockk.noteId } returns noteId
+                    every { status } returns TranscriptionSessionStatus.READY
+                    every { readyExpiresAt } returns now.plusSeconds(1)
+                    every { audioMimeType } returns "audio/webm"
+                    every { audioSampleRate } returns 48_000
+                    every { audioChannels } returns 1
+                    every { activate(now) } just Runs
+                }
+                every { repository.findByIdForUpdate(sessionId) } returns session
+                every { noteAccessHandler.requireNoteMember(userId, noteId) } returns mockk()
+
+                handler.activate(userId, sessionId)
+
+                verify(exactly = 1) { noteAccessHandler.requireNoteMember(userId, noteId) }
+                verify(exactly = 1) { session.activate(now) }
+            }
+
+            it("만료된 READY를 중단하고 활성화 불가로 처리한다") {
+                val session = mockk<TranscriptionSession> {
+                    every { this@mockk.noteId } returns noteId
+                    every { readyExpiresAt } returns now
+                    every { interrupt(TranscriptionSessionEndReason.READY_TIMEOUT, now) } just Runs
+                }
+                every { repository.findByIdForUpdate(sessionId) } returns session
+                every { noteAccessHandler.requireNoteMember(userId, noteId) } returns mockk()
+
+                shouldThrow<TranscriptionSessionNotActiveException> {
+                    handler.activate(userId, sessionId)
+                }
+
+                verify { session.interrupt(TranscriptionSessionEndReason.READY_TIMEOUT, now) }
+            }
+        }
+
+        describe("세션을 완료하거나 중단하면") {
+            it("ACTIVE 세션만 완료한다") {
+                val session = mockk<TranscriptionSession> {
+                    every { status } returns TranscriptionSessionStatus.ACTIVE
+                    every { complete(now) } just Runs
+                    every { id } returns sessionId
+                    every { this@mockk.noteId } returns noteId
+                    every { readyExpiresAt } returns now.plusSeconds(1)
+                    every { startedAt } returns now
+                    every { endedAt } returns now
+                    every { endReason } returns null
+                }
+                every { repository.findByIdForUpdate(sessionId) } returns session
+
+                handler.complete(sessionId)
+
+                verify { session.complete(now) }
+            }
+
+            it("이미 끝난 세션 중단은 멱등 처리한다") {
+                val session = mockk<TranscriptionSession> {
+                    every { status } returns TranscriptionSessionStatus.COMPLETED
+                }
+                every { repository.findByIdForUpdate(sessionId) } returns session
+
+                handler.interrupt(sessionId, TranscriptionSessionEndReason.INTERNAL_ERROR)
+
+                verify(exactly = 0) { session.interrupt(any(), any()) }
+            }
+        }
+    })
