@@ -3,6 +3,7 @@ package com.heymoa.common.presentation.api
 import com.heymoa.common.domain.BaseException
 import com.heymoa.common.presentation.api.response.AppErrorType
 import com.heymoa.common.presentation.api.response.AppResponse
+import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.user.application.exception.UserNotFoundException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
@@ -25,6 +26,7 @@ class GlobalExceptionHandler {
             is UserNotFoundException -> AppErrorType.USER_NOT_FOUND
             is WorkspaceNotFoundException -> AppErrorType.WORKSPACE_NOT_FOUND
             is WorkspaceAccessDeniedException -> AppErrorType.WORKSPACE_ACCESS_DENIED
+            is ProjectNotFoundException -> AppErrorType.PROJECT_NOT_FOUND
             else -> AppErrorType.BAD_REQUEST
         }
         val response = AppResponse.error(errorType)
