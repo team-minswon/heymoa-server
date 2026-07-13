@@ -3,12 +3,12 @@ package com.heymoa.common.presentation.api
 import com.heymoa.common.domain.BaseException
 import com.heymoa.common.presentation.api.response.AppErrorType
 import com.heymoa.common.presentation.api.response.AppResponse
-import com.heymoa.project.application.exception.ProjectNotFoundException
-import com.heymoa.project.application.exception.ProjectHasNotesException
 import com.heymoa.note.application.exception.NoteNotFoundException
-import com.heymoa.user.application.exception.UserNotFoundException
+import com.heymoa.project.application.exception.ProjectHasNotesException
+import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
+import com.heymoa.user.application.exception.UserNotFoundException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import org.slf4j.LoggerFactory

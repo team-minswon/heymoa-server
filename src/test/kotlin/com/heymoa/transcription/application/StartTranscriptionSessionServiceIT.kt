@@ -86,17 +86,23 @@ class StartTranscriptionSessionServiceIT(
         val executor = Executors.newFixedThreadPool(2)
         try {
             val futures = (1..2).map {
-                executor.submit(Callable {
-                    start.await()
-                    runCatching { service(command(fixture)) }
-                })
+                executor.submit(
+                    Callable {
+                        start.await()
+                        runCatching { service(command(fixture)) }
+                    },
+                )
             }
             start.countDown()
             val results = futures.map { it.get() }
 
             assertThat(results.count { it.isSuccess }).isEqualTo(1)
             assertThat(results.count { it.exceptionOrNull() is ActiveTranscriptionSessionException }).isEqualTo(1)
-            assertThat(sessionJpaRepository.findAll().count { it.status == TranscriptionSessionStatus.READY }).isEqualTo(1)
+            assertThat(
+                sessionJpaRepository.findAll().count {
+                    it.status == TranscriptionSessionStatus.READY
+                },
+            ).isEqualTo(1)
         } finally {
             executor.shutdownNow()
         }

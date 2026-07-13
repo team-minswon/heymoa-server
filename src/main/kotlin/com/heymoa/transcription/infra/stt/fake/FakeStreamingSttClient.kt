@@ -27,9 +27,7 @@ class FakeStreamingSttClient : StreamingSttClient {
         checkNotNull(connections[sessionId]) { "Fake STT 연결을 찾을 수 없습니다." }
 }
 
-class FakeStreamingSttConnection(
-    private val onEvent: (StreamingSttEvent) -> Unit,
-) : StreamingSttConnection {
+class FakeStreamingSttConnection(private val onEvent: (StreamingSttEvent) -> Unit) : StreamingSttConnection {
     private var chunkCount = 0
     private var closed = false
 
@@ -63,12 +61,7 @@ class FakeStreamingSttConnection(
         onEvent(StreamingSttEvent.Partial(segmentKey, text))
     }
 
-    fun emitFinal(
-        segmentKey: String,
-        text: String,
-        startedAtMs: Long?,
-        endedAtMs: Long?,
-    ) {
+    fun emitFinal(segmentKey: String, text: String, startedAtMs: Long?, endedAtMs: Long?) {
         onEvent(StreamingSttEvent.Final(segmentKey, text, startedAtMs, endedAtMs))
     }
 

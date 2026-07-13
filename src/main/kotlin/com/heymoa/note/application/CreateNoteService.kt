@@ -7,10 +7,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 @Service
-class CreateNoteService(
-    private val noteAccessHandler: NoteAccessHandler,
-    private val noteRepository: NoteRepository,
-) {
+class CreateNoteService(private val noteAccessHandler: NoteAccessHandler, private val noteRepository: NoteRepository) {
     @Transactional
     operator fun invoke(command: CreateNoteCommand): NoteResult {
         noteAccessHandler.requireProjectMember(command.userId, command.projectId)

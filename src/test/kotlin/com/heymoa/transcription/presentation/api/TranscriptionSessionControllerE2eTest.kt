@@ -55,7 +55,13 @@ class TranscriptionSessionControllerE2eTest(
     fun `세션 상태를 조회하면 종료 상태와 사유를 반환한다`() {
         val fixture = saveFixture()
         val now = Instant.parse("2026-07-13T00:00:00Z")
-        val session = TranscriptionSession.create(requireNotNull(fixture.note.id), "audio/webm", 48_000, 1, now.plusSeconds(60))
+        val session = TranscriptionSession.create(
+            requireNotNull(fixture.note.id),
+            "audio/webm",
+            48_000,
+            1,
+            now.plusSeconds(60),
+        )
         session.activate(now)
         session.interrupt(TranscriptionSessionEndReason.CLIENT_DISCONNECTED, now.plusSeconds(10))
         sessionJpaRepository.saveAndFlush(session)
@@ -71,7 +77,13 @@ class TranscriptionSessionControllerE2eTest(
     fun `노트 전사는 여러 세션의 확정 구간을 반환한다`() {
         val fixture = saveFixture()
         val now = Instant.parse("2026-07-13T00:00:00Z")
-        val session = TranscriptionSession.create(requireNotNull(fixture.note.id), "audio/webm", 48_000, 1, now.plusSeconds(60))
+        val session = TranscriptionSession.create(
+            requireNotNull(fixture.note.id),
+            "audio/webm",
+            48_000,
+            1,
+            now.plusSeconds(60),
+        )
         session.activate(now)
         session.complete(now.plusSeconds(10))
         sessionJpaRepository.saveAndFlush(session)

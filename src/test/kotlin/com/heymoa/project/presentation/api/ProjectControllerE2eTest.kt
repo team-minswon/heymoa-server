@@ -2,9 +2,9 @@ package com.heymoa.project.presentation.api
 
 import com.heymoa.auth.application.TokenProvider
 import com.heymoa.common.presentation.api.security.AuthProperties
-import com.heymoa.project.domain.Project
 import com.heymoa.note.domain.Note
 import com.heymoa.note.infra.persistence.NoteJpaRepository
+import com.heymoa.project.domain.Project
 import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractE2eTest
 import com.heymoa.user.domain.User

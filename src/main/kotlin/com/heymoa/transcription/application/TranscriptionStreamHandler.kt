@@ -19,11 +19,7 @@ class TranscriptionStreamHandler(
 ) {
     private val contexts = ConcurrentHashMap<String, RuntimeContext>()
 
-    fun connect(
-        userId: String,
-        sessionId: String,
-        emit: (TranscriptionStreamEvent) -> Unit,
-    ) {
+    fun connect(userId: String, sessionId: String, emit: (TranscriptionStreamEvent) -> Unit) {
         val context = RuntimeContext(sessionId, emit)
         if (contexts.putIfAbsent(sessionId, context) != null) {
             throw DuplicateTranscriptionConnectionException()
@@ -148,6 +144,7 @@ class TranscriptionStreamHandler(
                 )
 
                 is StreamingSttEvent.Final -> persistAndEmitFinal(context, event)
+
                 is StreamingSttEvent.Failure -> fail(
                     context,
                     TranscriptionSessionEndReason.STT_FAILURE,
@@ -236,10 +233,7 @@ class TranscriptionStreamHandler(
         runCatching { context.archiveSink?.abort() }
     }
 
-    private class RuntimeContext(
-        val sessionId: String,
-        val emit: (TranscriptionStreamEvent) -> Unit,
-    ) {
+    private class RuntimeContext(val sessionId: String, val emit: (TranscriptionStreamEvent) -> Unit) {
         val lock = ReentrantLock()
         var sttConnection: StreamingSttConnection? = null
         var archiveSink: AudioArchiveSink? = null

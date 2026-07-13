@@ -17,15 +17,14 @@ data class TranscriptionSessionResponse(
     val endReason: TranscriptionSessionEndReason?,
 ) {
     companion object {
-        fun from(result: TranscriptionSessionResult): TranscriptionSessionResponse =
-            TranscriptionSessionResponse(
-                result.sessionId,
-                result.noteId,
-                result.status,
-                result.readyExpiresAt,
-                result.startedAt,
-                result.endedAt,
-                result.endReason,
-            )
+        fun from(result: TranscriptionSessionResult): TranscriptionSessionResponse = TranscriptionSessionResponse(
+            result.sessionId,
+            result.noteId,
+            result.status,
+            result.readyExpiresAt,
+            result.startedAt,
+            result.endedAt,
+            result.endReason,
+        )
     }
 }

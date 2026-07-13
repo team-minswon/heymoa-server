@@ -20,12 +20,7 @@ class FakeAudioArchive : AudioArchive {
 
     fun snapshot(sessionId: String): Snapshot? = sinks[sessionId]?.snapshot()
 
-    data class Snapshot(
-        val chunkCount: Int,
-        val byteCount: Long,
-        val completed: Boolean,
-        val aborted: Boolean,
-    )
+    data class Snapshot(val chunkCount: Int, val byteCount: Long, val completed: Boolean, val aborted: Boolean)
 
     private class FakeAudioArchiveSink : AudioArchiveSink {
         private var chunkCount = 0

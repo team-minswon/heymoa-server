@@ -2,10 +2,11 @@ package com.heymoa.transcription.presentation.ws
 
 import com.heymoa.common.presentation.api.security.AuthProperties
 import com.heymoa.transcription.infra.TranscriptionProperties
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean
+import org.springframework.boot.web.servlet.server.ServletWebServerFactory
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.web.socket.config.annotation.EnableWebSocket
-import org.springframework.web.socket.config.annotation.ServletWebSocketHandlerRegistry
 import org.springframework.web.socket.config.annotation.WebSocketConfigurer
 import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry
 import org.springframework.web.socket.server.standard.ServletServerContainerFactoryBean
@@ -22,6 +23,7 @@ class TranscriptionWebSocketConfig(
     }
 
     @Bean
+    @ConditionalOnBean(ServletWebServerFactory::class)
     fun createWebSocketContainer(properties: TranscriptionProperties): ServletServerContainerFactoryBean =
         ServletServerContainerFactoryBean().apply {
             val limits = properties.websocket

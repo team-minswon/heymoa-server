@@ -14,15 +14,14 @@ data class TranscriptResponse(val segments: List<TranscriptSegmentResponse>) {
         val endedAtMs: Long?,
     ) {
         companion object {
-            fun from(projection: TranscriptSegmentProjection): TranscriptSegmentResponse =
-                TranscriptSegmentResponse(
-                    projection.segmentId,
-                    projection.transcriptionSessionId,
-                    projection.sequence,
-                    projection.text,
-                    projection.startedAtMs,
-                    projection.endedAtMs,
-                )
+            fun from(projection: TranscriptSegmentProjection): TranscriptSegmentResponse = TranscriptSegmentResponse(
+                projection.segmentId,
+                projection.transcriptionSessionId,
+                projection.sequence,
+                projection.text,
+                projection.startedAtMs,
+                projection.endedAtMs,
+            )
         }
     }
 }

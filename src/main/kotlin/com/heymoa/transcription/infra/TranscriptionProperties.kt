@@ -5,10 +5,7 @@ import org.springframework.util.unit.DataSize
 import java.time.Duration
 
 @ConfigurationProperties(prefix = "transcription")
-data class TranscriptionProperties(
-    val readyTimeout: Duration,
-    val websocket: WebSocketProperties,
-) {
+data class TranscriptionProperties(val readyTimeout: Duration, val websocket: WebSocketProperties) {
     data class WebSocketProperties(
         val maxBinaryMessageSize: DataSize,
         val maxTextMessageSize: DataSize,

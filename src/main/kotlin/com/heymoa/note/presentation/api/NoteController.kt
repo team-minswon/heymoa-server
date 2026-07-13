@@ -78,7 +78,9 @@ class NoteController(
         @Valid @RequestBody request: NoteRequest,
     ): ResponseEntity<AppResponse<NoteResponse>> = ResponseEntity.ok(
         AppResponse.success(
-            NoteResponse.from(UpdateNoteCommand(principal.userId, noteId, request.title).let(updateNoteService::invoke)),
+            NoteResponse.from(
+                UpdateNoteCommand(principal.userId, noteId, request.title).let(updateNoteService::invoke),
+            ),
         ),
     )
 }

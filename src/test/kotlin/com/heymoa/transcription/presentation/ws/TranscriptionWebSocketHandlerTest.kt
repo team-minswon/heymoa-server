@@ -10,13 +10,13 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.verify
+import org.springframework.util.unit.DataSize
 import org.springframework.web.socket.BinaryMessage
 import org.springframework.web.socket.CloseStatus
 import org.springframework.web.socket.TextMessage
 import org.springframework.web.socket.WebSocketSession
 import java.net.URI
 import java.time.Duration
-import org.springframework.util.unit.DataSize
 
 class TranscriptionWebSocketHandlerTest :
     DescribeSpec({
