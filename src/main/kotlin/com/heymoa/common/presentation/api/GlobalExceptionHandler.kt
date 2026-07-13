@@ -12,6 +12,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
+import org.springframework.web.method.annotation.HandlerMethodValidationException
 import org.springframework.web.servlet.resource.NoResourceFoundException
 
 @RestControllerAdvice
@@ -36,6 +37,14 @@ class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentNotValidException::class)
     fun handleMethodArgumentNotValidException(e: MethodArgumentNotValidException): ResponseEntity<AppResponse<Unit>> {
         log.warn("MethodArgumentNotValidException: {}", e.message)
+        return ResponseEntity.badRequest().body(AppResponse.error(AppErrorType.BAD_REQUEST))
+    }
+
+    @ExceptionHandler(HandlerMethodValidationException::class)
+    fun handleHandlerMethodValidationException(
+        e: HandlerMethodValidationException,
+    ): ResponseEntity<AppResponse<Unit>> {
+        log.warn("HandlerMethodValidationException: {}", e.message)
         return ResponseEntity.badRequest().body(AppResponse.error(AppErrorType.BAD_REQUEST))
     }
 
