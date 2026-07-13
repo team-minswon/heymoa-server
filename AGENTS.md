@@ -43,6 +43,12 @@
 - auto increment 값이나 순차적인 내부 식별자를 외부 계약에 직접 노출하지 않습니다.
 - 외부 노출 가능성이 없는 내부 전용 식별자까지 TSID로 변경하지 않으며, 공개 여부가 불분명하면 API 계약을 기준으로 먼저 판단합니다 (YAGNI).
 
+### ⑥ 엔티티 생성 및 상태 캡슐화 규칙 (Entity Construction & Encapsulation Rules)
+- 생성 시 불변식 검증이나 정규화가 필요한 엔티티는 주 생성자를 `private`으로 선언하고 의미 있는 정적 팩토리 메서드로 생성합니다.
+- JPA 영속 필드는 생성자에 명시하되 외부에 public/protected setter를 노출하지 않습니다.
+- 상태 변경은 검증과 정규화를 수행하는 도메인 메서드를 통해서만 처리합니다.
+- Hibernate용 기본 생성자를 애플리케이션 생성 API로 사용하지 않습니다.
+
 ---
 
 ## 2. 테스트 가이드라인 (Test Guidelines)
@@ -50,7 +56,9 @@
 ### ① 테스트 기술 스택
 - **단위 테스트 (Unit Test)**: Kotest (`DescribeSpec`) 및 MockK 라이브러리를 사용합니다.
 - **통합/E2E 테스트 (Integration & E2E Test)**: JUnit 5를 활용하되, 리포지토리에 선언된 공통 추상 클래스인 `AbstractIntegrationTest` 또는 `AbstractE2eTest`를 확장하여 작성합니다.
-- 통합 테스트 클래스와 파일은 **`*IT`** 접미사로 명명합니다. (`*IntegrationTest`는 사용하지 않습니다.)
+- 통합 테스트 클래스와 파일은 **테스트 대상 클래스의 기존 이름에 `IT`**를 붙여 명명합니다. (`OAuth2LoginService` → `OAuth2LoginServiceIT`, `AccountRepository` → `AccountRepositoryIT`)
+- E2E 테스트 클래스와 파일은 **테스트 대상 클래스의 기존 이름에 `E2eTest`**를 붙여 명명합니다. (`WorkspaceController` → `WorkspaceControllerE2eTest`)
+- `*IntegrationTest` 접미사나 테스트 대상 클래스명을 생략한 축약형은 사용하지 않습니다.
 - JUnit 기반 통합 테스트의 값·예외 검증은 AssertJ의 **`assertThat`**, **`assertThatThrownBy`** 를 사용합니다.
 - JUnit 테스트 메서드에 `@DisplayName`을 사용하지 않고, Kotlin backtick을 사용한 **한글 메서드명**으로 의도를 표현합니다.
 

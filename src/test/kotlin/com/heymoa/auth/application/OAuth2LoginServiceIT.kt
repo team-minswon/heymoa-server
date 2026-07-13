@@ -13,7 +13,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 
-class OAuth2LoginIT(
+class OAuth2LoginServiceIT(
     private val oauth2LoginService: OAuth2LoginService,
     private val userJpaRepository: UserJpaRepository,
     private val workspaceJpaRepository: WorkspaceJpaRepository,
