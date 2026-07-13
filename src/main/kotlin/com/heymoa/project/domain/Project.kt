@@ -1,0 +1,62 @@
+package com.heymoa.project.domain
+
+import com.heymoa.common.infra.persistence.AuditableEntity
+import io.hypersistence.utils.hibernate.id.Tsid
+import jakarta.persistence.Column
+import jakarta.persistence.Entity
+import jakarta.persistence.Id
+import jakarta.persistence.Table
+
+@Entity
+@Table(name = "projects")
+class Project private constructor(
+    @Column(length = 13, nullable = false)
+    val workspaceId: String,
+    name: String,
+    description: String?,
+) : AuditableEntity() {
+    @Id
+    @Tsid
+    @Column(length = 13, nullable = false, updatable = false)
+    val id: String? = null
+
+    @Column(length = MAX_NAME_LENGTH, nullable = false)
+    final var name: String = normalizeName(name)
+        private set
+
+    @Column(length = MAX_DESCRIPTION_LENGTH)
+    final var description: String? = normalizeDescription(description)
+        private set
+
+    init {
+        require(workspaceId.length == 13) { "워크스페이스 ID는 13자리여야 합니다." }
+    }
+
+    fun update(name: String, description: String?) {
+        this.name = normalizeName(name)
+        this.description = normalizeDescription(description)
+    }
+
+    companion object {
+        const val MAX_NAME_LENGTH = 100
+        const val MAX_DESCRIPTION_LENGTH = 1_000
+
+        fun create(workspaceId: String, name: String, description: String? = null): Project =
+            Project(workspaceId, name, description)
+
+        private fun normalizeName(value: String): String = value.trim().also {
+            require(it.isNotEmpty() && it.length <= MAX_NAME_LENGTH) {
+                "프로젝트 이름은 1~100자여야 합니다."
+            }
+        }
+
+        private fun normalizeDescription(value: String?): String? = value
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.also {
+                require(it.length <= MAX_DESCRIPTION_LENGTH) {
+                    "프로젝트 설명은 1,000자 이하여야 합니다."
+                }
+            }
+    }
+}

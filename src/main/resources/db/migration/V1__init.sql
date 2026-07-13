@@ -8,6 +8,21 @@ CREATE TABLE workspaces
     CONSTRAINT pk_workspaces PRIMARY KEY (id)
 );
 
+CREATE TABLE projects
+(
+    id           VARCHAR(13)                  NOT NULL,
+    workspace_id VARCHAR(13)                  NOT NULL,
+    name         VARCHAR(100)                 NOT NULL,
+    description  VARCHAR(1000),
+    created_at   TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+    updated_at   TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+    CONSTRAINT pk_projects PRIMARY KEY (id),
+    CONSTRAINT fk_projects_workspace FOREIGN KEY (workspace_id) REFERENCES workspaces (id)
+);
+
+CREATE INDEX idx_projects_workspace_created
+    ON projects (workspace_id, created_at DESC);
+
 CREATE TABLE users
 (
     id                   VARCHAR(13)                  NOT NULL,
