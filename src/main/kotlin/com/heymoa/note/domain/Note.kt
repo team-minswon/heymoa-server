@@ -20,8 +20,8 @@ class Note private constructor(
     val id: String? = null
 
     @Column(length = MAX_TITLE_LENGTH, nullable = false)
-    final var title: String = normalizeTitle(title)
-        private set
+    var title: String = normalizeTitle(title)
+        protected set
 
     init {
         require(projectId.length == 13) { "프로젝트 ID는 13자리여야 합니다." }

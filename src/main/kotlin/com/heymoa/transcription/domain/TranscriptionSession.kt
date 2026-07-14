@@ -31,21 +31,21 @@ class TranscriptionSession private constructor(
 
     @Enumerated(EnumType.STRING)
     @Column(length = 20, nullable = false)
-    final var status: TranscriptionSessionStatus = TranscriptionSessionStatus.READY
-        private set
+    var status: TranscriptionSessionStatus = TranscriptionSessionStatus.READY
+        protected set
 
     @Column
-    final var startedAt: Instant? = null
-        private set
+    var startedAt: Instant? = null
+        protected set
 
     @Column
-    final var endedAt: Instant? = null
-        private set
+    var endedAt: Instant? = null
+        protected set
 
     @Enumerated(EnumType.STRING)
     @Column(length = 30)
-    final var endReason: TranscriptionSessionEndReason? = null
-        private set
+    var endReason: TranscriptionSessionEndReason? = null
+        protected set
 
     init {
         require(noteId.length == 13) { "노트 ID는 13자리여야 합니다." }

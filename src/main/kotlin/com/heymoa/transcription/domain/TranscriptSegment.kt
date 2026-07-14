@@ -16,9 +16,9 @@ class TranscriptSegment private constructor(
     val sequence: Long,
     text: String,
     @Column
-    final val startedAtMs: Long?,
+    val startedAtMs: Long?,
     @Column
-    final val endedAtMs: Long?,
+    val endedAtMs: Long?,
 ) : AuditableEntity() {
     @Id
     @Tsid
@@ -29,6 +29,9 @@ class TranscriptSegment private constructor(
     val text: String = text.trim()
 
     init {
+        val startedAtMs = this.startedAtMs
+        val endedAtMs = this.endedAtMs
+
         require(transcriptionSessionId.length == 13) { "전사 세션 ID는 13자리여야 합니다." }
         require(sequence > 0) { "전사 순서는 양수여야 합니다." }
         require(this.text.isNotEmpty()) { "확정 전사 본문은 비어 있을 수 없습니다." }
