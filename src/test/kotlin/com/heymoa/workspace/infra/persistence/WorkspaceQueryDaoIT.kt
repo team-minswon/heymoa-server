@@ -46,4 +46,43 @@ class WorkspaceQueryDaoIT(
         assertThat(result.map { it.isDefault }).containsExactly(true, false)
         assertThat(result.map { it.role }).containsExactly(WorkspaceMemberRole.ADMIN, WorkspaceMemberRole.MEMBER)
     }
+
+    @Test
+    fun `멤버만 워크스페이스 상세 정보를 조회한다`() {
+        val defaultWorkspace = workspaceJpaRepository.saveAndFlush(Workspace.create("기본 워크스페이스"))
+        val targetWorkspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀", "회의 기록"))
+        val outsiderWorkspace = workspaceJpaRepository.saveAndFlush(Workspace.create("외부 워크스페이스"))
+        val defaultWorkspaceId = requireNotNull(defaultWorkspace.id)
+        val targetWorkspaceId = requireNotNull(targetWorkspace.id)
+        val outsiderWorkspaceId = requireNotNull(outsiderWorkspace.id)
+        val member = userJpaRepository.saveAndFlush(
+            User("멤버", "detail-member@example.com", null, defaultWorkspaceId),
+        )
+        val outsider = userJpaRepository.saveAndFlush(
+            User("외부 사용자", "detail-outsider@example.com", null, outsiderWorkspaceId),
+        )
+        val memberId = requireNotNull(member.id)
+        val outsiderId = requireNotNull(outsider.id)
+        workspaceMemberJpaRepository.saveAllAndFlush(
+            listOf(
+                WorkspaceMember(defaultWorkspaceId, memberId, WorkspaceMemberRole.ADMIN),
+                WorkspaceMember(targetWorkspaceId, memberId, WorkspaceMemberRole.MEMBER),
+                WorkspaceMember(outsiderWorkspaceId, outsiderId, WorkspaceMemberRole.ADMIN),
+            ),
+        )
+
+        val defaultResult = workspaceQueryDao.findByWorkspaceIdAndUserId(defaultWorkspaceId, memberId)
+        val result = workspaceQueryDao.findByWorkspaceIdAndUserId(targetWorkspaceId, memberId)
+        val outsiderResult = workspaceQueryDao.findByWorkspaceIdAndUserId(targetWorkspaceId, outsiderId)
+
+        assertThat(defaultResult?.role).isEqualTo(WorkspaceMemberRole.ADMIN)
+        assertThat(defaultResult?.isDefault).isTrue()
+        assertThat(result).isNotNull
+        assertThat(result?.workspaceId).isEqualTo(targetWorkspaceId)
+        assertThat(result?.name).isEqualTo("제품팀")
+        assertThat(result?.description).isEqualTo("회의 기록")
+        assertThat(result?.role).isEqualTo(WorkspaceMemberRole.MEMBER)
+        assertThat(result?.isDefault).isFalse()
+        assertThat(outsiderResult).isNull()
+    }
 }
