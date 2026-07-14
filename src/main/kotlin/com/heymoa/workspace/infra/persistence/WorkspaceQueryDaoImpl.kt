@@ -13,19 +13,10 @@ import org.springframework.stereotype.Repository
 @Repository
 class WorkspaceQueryDaoImpl(private val queryFactory: JPAQueryFactory) : WorkspaceQueryDao {
     override fun findAllByUserId(userId: String): List<WorkspaceSummaryProjection> {
-        val isDefault = CaseBuilder().`when`(workspace.id.eq(user.defaultWorkspaceId)).then(true).otherwise(false)
         val defaultOrder = CaseBuilder().`when`(workspace.id.eq(user.defaultWorkspaceId)).then(0).otherwise(1)
 
         return queryFactory
-            .select(
-                QWorkspaceSummaryProjection(
-                    workspace.id,
-                    workspace.name,
-                    workspace.description,
-                    workspaceMember.role,
-                    isDefault,
-                ),
-            )
+            .select(workspaceSummaryProjection())
             .from(workspaceMember)
             .join(workspace).on(workspace.id.eq(workspaceMember.workspaceId))
             .join(user).on(user.id.eq(workspaceMember.userId))
@@ -36,5 +27,28 @@ class WorkspaceQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Workspa
                 workspace.id.asc(),
             )
             .fetch()
+    }
+
+    override fun findByWorkspaceIdAndUserId(workspaceId: String, userId: String): WorkspaceSummaryProjection? =
+        queryFactory
+            .select(workspaceSummaryProjection())
+            .from(workspaceMember)
+            .join(workspace).on(workspace.id.eq(workspaceMember.workspaceId))
+            .join(user).on(user.id.eq(workspaceMember.userId))
+            .where(
+                workspace.id.eq(workspaceId),
+                workspaceMember.userId.eq(userId),
+            )
+            .fetchOne()
+
+    private fun workspaceSummaryProjection(): QWorkspaceSummaryProjection {
+        val isDefault = CaseBuilder().`when`(workspace.id.eq(user.defaultWorkspaceId)).then(true).otherwise(false)
+        return QWorkspaceSummaryProjection(
+            workspace.id,
+            workspace.name,
+            workspace.description,
+            workspaceMember.role,
+            isDefault,
+        )
     }
 }

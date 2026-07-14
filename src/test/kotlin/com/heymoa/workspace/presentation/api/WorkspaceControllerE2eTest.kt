@@ -180,6 +180,79 @@ class WorkspaceControllerE2eTest(
     }
 
     @Test
+    fun `멤버는 워크스페이스 상세 정보를 조회한다`() {
+        val defaultWorkspace = saveWorkspace("기본 워크스페이스")
+        val targetWorkspace = saveWorkspace("제품팀", "회의 기록")
+        val member = saveUser("멤버", "get-detail@example.com", defaultWorkspace)
+        saveMember(defaultWorkspace, member, WorkspaceMemberRole.ADMIN)
+        saveMember(targetWorkspace, member, WorkspaceMemberRole.MEMBER)
+
+        given()
+            .cookie(cookieName(), accessToken(member))
+            .get("/v1/workspaces/${targetWorkspace.id}")
+            .then()
+            .statusCode(200)
+            .body("data.size()", equalTo(5))
+            .body("data.workspaceId", equalTo(targetWorkspace.id))
+            .body("data.name", equalTo("제품팀"))
+            .body("data.description", equalTo("회의 기록"))
+            .body("data.role", equalTo("MEMBER"))
+            .body("data.isDefault", equalTo(false))
+    }
+
+    @Test
+    fun `비멤버에게 상세 조회로 워크스페이스 존재를 숨긴다`() {
+        val workspace = saveWorkspace("제품팀")
+        val outsiderWorkspace = saveWorkspace("외부 사용자 기본")
+        val outsider = saveUser("외부 사용자", "get-detail-outsider@example.com", outsiderWorkspace)
+        saveMember(outsiderWorkspace, outsider, WorkspaceMemberRole.ADMIN)
+
+        given()
+            .cookie(cookieName(), accessToken(outsider))
+            .get("/v1/workspaces/${workspace.id}")
+            .then()
+            .statusCode(404)
+            .body("error.code", equalTo("WORKSPACE_NOT_FOUND"))
+    }
+
+    @Test
+    fun `존재하지 않는 워크스페이스 상세 조회는 찾을 수 없음으로 처리한다`() {
+        val defaultWorkspace = saveWorkspace("기본 워크스페이스")
+        val user = saveUser("홍길동", "get-detail-missing@example.com", defaultWorkspace)
+        saveMember(defaultWorkspace, user, WorkspaceMemberRole.ADMIN)
+
+        given()
+            .cookie(cookieName(), accessToken(user))
+            .get("/v1/workspaces/0HZX2K7M9Q4ZZ")
+            .then()
+            .statusCode(404)
+            .body("error.code", equalTo("WORKSPACE_NOT_FOUND"))
+    }
+
+    @Test
+    fun `잘못된 길이의 워크스페이스 ID를 거부한다`() {
+        val defaultWorkspace = saveWorkspace("기본 워크스페이스")
+        val user = saveUser("홍길동", "get-detail-invalid@example.com", defaultWorkspace)
+        saveMember(defaultWorkspace, user, WorkspaceMemberRole.ADMIN)
+
+        given()
+            .cookie(cookieName(), accessToken(user))
+            .get("/v1/workspaces/short")
+            .then()
+            .statusCode(400)
+            .body("error.code", equalTo("BAD_REQUEST"))
+    }
+
+    @Test
+    fun `인증하지 않은 사용자는 워크스페이스 상세 정보를 조회할 수 없다`() {
+        given()
+            .get("/v1/workspaces/0HZX2K7M9Q4ZZ")
+            .then()
+            .statusCode(401)
+            .body("error.code", equalTo("UNAUTHORIZED"))
+    }
+
+    @Test
     fun `참여 워크스페이스를 기본값으로 변경한다`() {
         val defaultWorkspace = saveWorkspace("기본 워크스페이스")
         val otherWorkspace = saveWorkspace("다른 워크스페이스")
