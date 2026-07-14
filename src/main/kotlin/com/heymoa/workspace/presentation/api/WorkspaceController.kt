@@ -4,11 +4,15 @@ import com.heymoa.common.presentation.api.openapi.OpenApiConfig
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
 import com.heymoa.workspace.application.ChangeDefaultWorkspaceService
+import com.heymoa.workspace.application.CreateWorkspaceService
 import com.heymoa.workspace.application.GetWorkspacesService
 import com.heymoa.workspace.application.UpdateWorkspaceService
+import com.heymoa.workspace.application.dto.CreateWorkspaceCommand
 import com.heymoa.workspace.application.dto.UpdateWorkspaceCommand
 import com.heymoa.workspace.presentation.api.dto.ChangeDefaultWorkspaceRequest
 import com.heymoa.workspace.presentation.api.dto.ChangeDefaultWorkspaceResponse
+import com.heymoa.workspace.presentation.api.dto.CreateWorkspaceRequest
+import com.heymoa.workspace.presentation.api.dto.CreateWorkspaceResponse
 import com.heymoa.workspace.presentation.api.dto.UpdateWorkspaceRequest
 import com.heymoa.workspace.presentation.api.dto.UpdateWorkspaceResponse
 import com.heymoa.workspace.presentation.api.dto.WorkspaceListResponse
@@ -20,10 +24,12 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
+import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
@@ -31,10 +37,39 @@ import org.springframework.web.bind.annotation.RestController
 @RestController
 @Tag(name = "Workspace", description = "워크스페이스 API")
 class WorkspaceController(
+    private val createWorkspaceService: CreateWorkspaceService,
     private val getWorkspacesService: GetWorkspacesService,
     private val changeDefaultWorkspaceService: ChangeDefaultWorkspaceService,
     private val updateWorkspaceService: UpdateWorkspaceService,
 ) {
+    @PostMapping("/v1/workspaces")
+    @Operation(summary = "워크스페이스 생성")
+    @SecurityRequirement(name = OpenApiConfig.ACCESS_COOKIE_SCHEME)
+    @ApiResponses(
+        value = [
+            ApiResponse(responseCode = "201", description = "워크스페이스 생성 성공", useReturnTypeSchema = true),
+            ApiResponse(responseCode = "400", description = "잘못된 이름 또는 설명"),
+            ApiResponse(responseCode = "401", description = "인증 필요"),
+            ApiResponse(responseCode = "500", description = "서버 내부 오류"),
+        ],
+    )
+    fun createWorkspace(
+        @Parameter(hidden = true)
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @Valid @RequestBody request: CreateWorkspaceRequest,
+    ): ResponseEntity<AppResponse<CreateWorkspaceResponse>> {
+        val result =
+            createWorkspaceService(
+                CreateWorkspaceCommand(
+                    userId = principal.userId,
+                    name = request.name,
+                    description = request.description,
+                ),
+            )
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(AppResponse.success(CreateWorkspaceResponse.from(result)))
+    }
+
     @GetMapping("/v1/workspaces")
     @Operation(summary = "워크스페이스 목록 조회")
     @SecurityRequirement(name = OpenApiConfig.ACCESS_COOKIE_SCHEME)
