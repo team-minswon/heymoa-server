@@ -5,6 +5,7 @@ import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
 import com.heymoa.workspace.application.ChangeDefaultWorkspaceService
 import com.heymoa.workspace.application.CreateWorkspaceService
+import com.heymoa.workspace.application.GetWorkspaceService
 import com.heymoa.workspace.application.GetWorkspacesService
 import com.heymoa.workspace.application.UpdateWorkspaceService
 import com.heymoa.workspace.application.dto.CreateWorkspaceCommand
@@ -24,6 +25,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
+import jakarta.validation.constraints.Size
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -39,6 +41,7 @@ import org.springframework.web.bind.annotation.RestController
 class WorkspaceController(
     private val createWorkspaceService: CreateWorkspaceService,
     private val getWorkspacesService: GetWorkspacesService,
+    private val getWorkspaceService: GetWorkspaceService,
     private val changeDefaultWorkspaceService: ChangeDefaultWorkspaceService,
     private val updateWorkspaceService: UpdateWorkspaceService,
 ) {
@@ -86,6 +89,26 @@ class WorkspaceController(
     ): ResponseEntity<AppResponse<WorkspaceListResponse>> {
         val workspaces = getWorkspacesService(principal.userId).map(WorkspaceResponse::from)
         return ResponseEntity.ok(AppResponse.success(WorkspaceListResponse(workspaces)))
+    }
+
+    @GetMapping("/v1/workspaces/{workspaceId}")
+    @Operation(summary = "워크스페이스 상세 조회")
+    @SecurityRequirement(name = OpenApiConfig.ACCESS_COOKIE_SCHEME)
+    @ApiResponses(
+        value = [
+            ApiResponse(responseCode = "200", description = "워크스페이스 상세 조회 성공", useReturnTypeSchema = true),
+            ApiResponse(responseCode = "400", description = "잘못된 워크스페이스 ID"),
+            ApiResponse(responseCode = "401", description = "인증 필요"),
+            ApiResponse(responseCode = "404", description = "참여 워크스페이스를 찾을 수 없음"),
+        ],
+    )
+    fun getWorkspace(
+        @Parameter(hidden = true)
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable @Size(min = 13, max = 13) workspaceId: String,
+    ): ResponseEntity<AppResponse<WorkspaceResponse>> {
+        val workspace = getWorkspaceService(principal.userId, workspaceId)
+        return ResponseEntity.ok(AppResponse.success(WorkspaceResponse.from(workspace)))
     }
 
     @PutMapping("/v1/users/me/default-workspace")

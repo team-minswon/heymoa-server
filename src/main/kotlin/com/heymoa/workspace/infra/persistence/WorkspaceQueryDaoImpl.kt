@@ -29,19 +29,17 @@ class WorkspaceQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Workspa
             .fetch()
     }
 
-    override fun findByWorkspaceIdAndUserId(
-        workspaceId: String,
-        userId: String,
-    ): WorkspaceSummaryProjection? = queryFactory
-        .select(workspaceSummaryProjection())
-        .from(workspaceMember)
-        .join(workspace).on(workspace.id.eq(workspaceMember.workspaceId))
-        .join(user).on(user.id.eq(workspaceMember.userId))
-        .where(
-            workspace.id.eq(workspaceId),
-            workspaceMember.userId.eq(userId),
-        )
-        .fetchOne()
+    override fun findByWorkspaceIdAndUserId(workspaceId: String, userId: String): WorkspaceSummaryProjection? =
+        queryFactory
+            .select(workspaceSummaryProjection())
+            .from(workspaceMember)
+            .join(workspace).on(workspace.id.eq(workspaceMember.workspaceId))
+            .join(user).on(user.id.eq(workspaceMember.userId))
+            .where(
+                workspace.id.eq(workspaceId),
+                workspaceMember.userId.eq(userId),
+            )
+            .fetchOne()
 
     private fun workspaceSummaryProjection(): QWorkspaceSummaryProjection {
         val isDefault = CaseBuilder().`when`(workspace.id.eq(user.defaultWorkspaceId)).then(true).otherwise(false)

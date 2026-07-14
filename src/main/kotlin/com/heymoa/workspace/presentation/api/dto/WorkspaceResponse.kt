@@ -3,7 +3,7 @@ package com.heymoa.workspace.presentation.api.dto
 import com.heymoa.workspace.application.dto.WorkspaceSummaryProjection
 import io.swagger.v3.oas.annotations.media.Schema
 
-@Schema(description = "워크스페이스 목록 항목")
+@Schema(description = "워크스페이스 정보")
 data class WorkspaceResponse(
     @field:Schema(description = "워크스페이스 ID", example = "0HZX2K7M9Q4AB")
     val workspaceId: String,
