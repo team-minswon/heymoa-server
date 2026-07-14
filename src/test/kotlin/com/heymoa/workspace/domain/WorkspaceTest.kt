@@ -46,8 +46,8 @@ class WorkspaceTest :
                     .single { it.name == "description" }
                     .shouldBeInstanceOf<KMutableProperty1<*, *>>()
 
-                nameProperty.setter.visibility shouldBe KVisibility.PRIVATE
-                descriptionProperty.setter.visibility shouldBe KVisibility.PRIVATE
+                nameProperty.setter.visibility shouldBe KVisibility.PROTECTED
+                descriptionProperty.setter.visibility shouldBe KVisibility.PROTECTED
             }
 
             it("긴 Google 표시 이름으로도 100자 이하 기본 워크스페이스를 만든다") {

@@ -21,12 +21,12 @@ class Project private constructor(
     val id: String? = null
 
     @Column(length = MAX_NAME_LENGTH, nullable = false)
-    final var name: String = normalizeName(name)
-        private set
+    var name: String = normalizeName(name)
+        protected set
 
     @Column(length = MAX_DESCRIPTION_LENGTH)
-    final var description: String? = normalizeDescription(description)
-        private set
+    var description: String? = normalizeDescription(description)
+        protected set
 
     init {
         require(workspaceId.length == 13) { "워크스페이스 ID는 13자리여야 합니다." }

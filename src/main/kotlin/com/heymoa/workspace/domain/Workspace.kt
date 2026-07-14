@@ -16,12 +16,12 @@ class Workspace private constructor(name: String, description: String?) : Audita
     val id: String? = null
 
     @Column(length = MAX_NAME_LENGTH, nullable = false)
-    final var name: String = normalizeName(name)
-        private set
+    var name: String = normalizeName(name)
+        protected set
 
     @Column(length = MAX_DESCRIPTION_LENGTH)
-    final var description: String? = normalizeDescription(description)
-        private set
+    var description: String? = normalizeDescription(description)
+        protected set
 
     fun update(name: String, description: String?) {
         this.name = normalizeName(name)
