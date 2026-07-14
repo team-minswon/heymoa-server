@@ -1,0 +1,337 @@
+package com.heymoa.support.docs
+
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
+import java.nio.file.Path
+
+class OpenApi3NormalizerTest {
+    @TempDir
+    lateinit var tempDir: Path
+
+    private val yamlMapper = ObjectMapper(YAMLFactory())
+
+    @Test
+    fun `전체 API 문서 fixture는 서로 다른 13자리 외부 식별자와 고정 시각을 제공한다`() {
+        assertThat(
+            listOf(
+                DocsFixtures.MEMBER_ID,
+                DocsFixtures.WORKSPACE_ID,
+                DocsFixtures.PROJECT_ID,
+                DocsFixtures.NOTE_ID,
+                DocsFixtures.SESSION_ID,
+                DocsFixtures.SEGMENT_ID,
+            ),
+        ).allSatisfy { id ->
+            assertThat(id).hasSize(13).matches(DocsFixtures.TSID_PATTERN)
+        }.doesNotHaveDuplicates()
+        assertThat(DocsFixtures.OCCURRED_AT.toString()).isEqualTo("2026-07-14T01:02:03Z")
+    }
+
+    @Test
+    fun `보호 operation의 식별자 보안 공통 401과 오류 예시를 정규화한다`() {
+        val source = tempDir.resolve("openapi3.yaml")
+        val snippets = tempDir.resolve("snippets")
+        val target = tempDir.resolve("openapi3.yml")
+        Files.createDirectories(snippets.resolve("getCurrentUser_UserNotFoundException"))
+        Files.writeString(
+            source,
+            """
+            openapi: 3.0.1
+            info: {title: API, description: old, version: 0}
+            servers: [{url: http://localhost}]
+            paths:
+              /v1/users/me:
+                get:
+                  operationId: getCurrentUser_
+                  tags: [Users]
+                  responses:
+                    '200': {description: '200'}
+                    '404':
+                      description: '404'
+                      content:
+                        application/json:
+                          schema: {${'$'}ref: '#/components/schemas/AppErrorResponse'}
+                          examples:
+                            getCurrentUser_UserNotFoundException:
+                              value: '{"success":false,"data":null,"error":{"code":"USER_NOT_FOUND","message":"사용자를 찾을 수 없습니다.","details":null}}'
+                    '401':
+                      description: '401'
+                      content:
+                        application/json:
+                          schema: {${'$'}ref: '#/components/schemas/AppErrorResponse'}
+                          examples:
+                            getCurrentUser_Unauthorized:
+                              value: '{"success":false,"data":null,"error":{"code":"UNAUTHORIZED","message":"인증이 필요합니다.","details":null}}'
+            components: {schemas: {}}
+            """.trimIndent(),
+        )
+        writeResource(
+            snippets = snippets,
+            identifier = "getCurrentUser_UserNotFoundException",
+            path = "/v1/users/me",
+            method = "GET",
+            status = 404,
+        )
+
+        OpenApi3Normalizer.normalize(source, snippets, target)
+
+        val root = yamlMapper.readTree(target.toFile())
+        val operation = root.at("/paths/~1v1~1users~1me/get")
+        assertThat(root.at("/info/title").asText()).isEqualTo("Heymoa API")
+        assertThat(root.at("/servers/0/url").asText()).isEqualTo("/")
+        assertThat(operation["operationId"].asText()).isEqualTo("getCurrentUser")
+        assertThat(operation.at("/security/0/accessCookie").isArray).isTrue()
+        assertThat(operation.at("/responses/401/${'$'}ref").asText())
+            .isEqualTo("#/components/responses/Unauthorized")
+        assertThat(operation.at("/responses/404/description").asText()).isEqualTo("사용자를 찾을 수 없음")
+        assertThat(
+            operation.at(
+                "/responses/404/content/application~1json/examples/USER_NOT_FOUND/value/error/code",
+            ).asText(),
+        ).isEqualTo("USER_NOT_FOUND")
+        assertThat(root.at("/components/securitySchemes/accessCookie/in").asText()).isEqualTo("cookie")
+        assertThat(root.at("/components/securitySchemes/accessCookie/name").asText()).isEqualTo("access_token")
+        assertThat(root.at("/components/responses/Unauthorized/description").asText()).isEqualTo("인증 필요")
+        assertThat(
+            root.at(
+                "/components/responses/Unauthorized/content/application~1json/examples/UNAUTHORIZED/value/error/code",
+            ).asText(),
+        ).isEqualTo("UNAUTHORIZED")
+        assertThat(root.at("/components/schemas/AppErrorResponse/properties/error/required").map { it.asText() })
+            .contains("code", "message", "details")
+        assertThat(
+            root.at(
+                "/components/schemas/AppErrorResponse/properties/error/properties/details/items/required",
+            ).map { it.asText() },
+        ).contains("field", "message")
+        assertThat(source).doesNotExist()
+    }
+
+    @Test
+    fun `resource descriptor 속성으로 nullable optional 예시 enum과 제약을 보정한다`() {
+        val source = tempDir.resolve("openapi3.yaml")
+        val snippets = tempDir.resolve("snippets")
+        val target = tempDir.resolve("openapi3.yml")
+        Files.createDirectories(snippets.resolve("getCurrentUser_Success"))
+        Files.writeString(
+            source,
+            """
+            openapi: 3.0.1
+            info: {title: API, version: 0}
+            paths:
+              /v1/users/me:
+                get:
+                  operationId: getCurrentUser_Success
+                  responses:
+                    '200':
+                      description: '200'
+                      content:
+                        application/json:
+                          schema: {${'$'}ref: '#/components/schemas/CurrentUserResponse'}
+            components:
+              schemas:
+                CurrentUserResponse:
+                  type: object
+                  required: [success, data, error]
+                  properties:
+                    success: {type: boolean}
+                    data:
+                      type: object
+                      required: [userId, status]
+                      properties:
+                        userId: {type: string}
+                        status: {type: string}
+            """.trimIndent(),
+        )
+        Files.writeString(
+            snippets.resolve("getCurrentUser_Success/resource.json"),
+            """
+            {
+              "operationId":"getCurrentUser_Success",
+              "request":{"path":"/v1/users/me","method":"GET","pathParameters":[],"queryParameters":[]},
+              "response":{"status":200,"responseFields":[
+                {"path":"error","type":"NULL","optional":false,"attributes":{"docsNullable":true}},
+                {"path":"data.userId","type":"STRING","optional":false,"attributes":{"docsNullable":false,"docsExample":"0HZX2K7M9Q4AC","docsPattern":"^[0-9A-HJKMNP-TV-Z]{13}${'$'}","docsMinLength":13,"docsMaxLength":13}},
+                {"path":"data.status","type":"STRING","optional":true,"attributes":{"docsNullable":false,"docsExample":"ACTIVE","docsEnum":["READY","ACTIVE","COMPLETED","INTERRUPTED"]}}
+              ]}
+            }
+            """.trimIndent(),
+        )
+
+        OpenApi3Normalizer.normalize(source, snippets, target)
+
+        val root = yamlMapper.readTree(target.toFile())
+        val schema = root.at("/components/schemas/CurrentUserResponse")
+        assertThat(schema.at("/properties/error/nullable").asBoolean()).isTrue()
+        assertThat(schema.at("/properties/data/properties/userId/example").asText()).isEqualTo("0HZX2K7M9Q4AC")
+        assertThat(schema.at("/properties/data/properties/userId/minLength").asInt()).isEqualTo(13)
+        assertThat(schema.at("/properties/data/properties/userId/maxLength").asInt()).isEqualTo(13)
+        assertThat(schema.at("/properties/data/properties/userId/pattern").asText())
+            .isEqualTo(DocsFixtures.TSID_PATTERN)
+        assertThat(schema.at("/properties/data/properties/status/enum").map { it.asText() })
+            .containsExactly("READY", "ACTIVE", "COMPLETED", "INTERRUPTED")
+        assertThat(schema.at("/properties/data/required").map { it.asText() }).doesNotContain("status")
+    }
+
+    @Test
+    fun `request field descriptor 속성으로 요청 schema 계약을 보정한다`() {
+        val source = tempDir.resolve("openapi3.yaml")
+        val snippets = tempDir.resolve("snippets")
+        val target = tempDir.resolve("openapi3.yml")
+        Files.createDirectories(snippets.resolve("createWorkspace_Success"))
+        Files.writeString(
+            source,
+            """
+            openapi: 3.0.1
+            info: {title: API, version: 0}
+            paths:
+              /v1/workspaces:
+                post:
+                  operationId: createWorkspace_Success
+                  requestBody:
+                    content:
+                      application/json:
+                        schema: {${'$'}ref: '#/components/schemas/CreateWorkspaceRequest'}
+                        examples:
+                          createWorkspace_Success:
+                            value: '{"name":"제품 팀","description":"제품을 만드는 팀의 워크스페이스"}'
+                  responses:
+                    '201': {description: '201'}
+            components:
+              schemas:
+                CreateWorkspaceRequest:
+                  type: object
+                  required: [name, description, count]
+                  properties:
+                    name: {type: string}
+                    description: {type: string}
+                    count: {type: number}
+            """.trimIndent(),
+        )
+        Files.writeString(
+            snippets.resolve("createWorkspace_Success/resource.json"),
+            """
+            {
+              "operationId":"createWorkspace_Success",
+              "request":{
+                "path":"/v1/workspaces",
+                "method":"POST",
+                "pathParameters":[],
+                "queryParameters":[],
+                "requestFields":[
+                  {"path":"name","type":"STRING","description":"워크스페이스 이름","optional":false,"attributes":{"docsNullable":false,"docsExample":"제품 팀","docsMaxLength":100}},
+                  {"path":"description","type":"STRING","description":"워크스페이스 설명","optional":true,"attributes":{"docsNullable":true,"docsExample":"제품을 만드는 팀의 워크스페이스","docsMaxLength":1000}},
+                  {"path":"count","type":"NUMBER","description":"개수","optional":false,"attributes":{"docsNullable":false,"docsExample":1,"docsFormat":"int32"}}
+                ]
+              },
+              "response":{"status":201,"responseFields":[]}
+            }
+            """.trimIndent(),
+        )
+
+        OpenApi3Normalizer.normalize(source, snippets, target)
+
+        val schema = yamlMapper.readTree(target.toFile()).at("/components/schemas/CreateWorkspaceRequest")
+        assertThat(schema.at("/properties/name/example").asText()).isEqualTo(DocsFixtures.WORKSPACE_NAME)
+        assertThat(schema.at("/properties/name/description").asText()).isEqualTo("워크스페이스 이름")
+        assertThat(schema.at("/properties/name/maxLength").asInt()).isEqualTo(100)
+        assertThat(schema.at("/properties/description/nullable").asBoolean()).isTrue()
+        assertThat(schema.at("/properties/description/maxLength").asInt()).isEqualTo(1_000)
+        assertThat(schema.at("/required").map { it.asText() }).doesNotContain("description")
+        assertThat(schema.at("/properties/count/type").asText()).isEqualTo("integer")
+        assertThat(schema.at("/properties/count/format").asText()).isEqualTo("int32")
+        val requestExample = yamlMapper.readTree(target.toFile()).at(
+            "/paths/~1v1~1workspaces/post/requestBody/content/application~1json/examples/createWorkspace_Success/value",
+        )
+        assertThat(requestExample.isObject).isTrue()
+        assertThat(requestExample.path("name").asText()).isEqualTo(DocsFixtures.WORKSPACE_NAME)
+    }
+
+    @Test
+    fun `공개 operation은 빈 security를 갖고 parameter 계약을 보정한다`() {
+        val source = tempDir.resolve("openapi3.yaml")
+        val snippets = tempDir.resolve("snippets")
+        val target = tempDir.resolve("openapi3.yml")
+        Files.createDirectories(snippets.resolve("refreshToken_Success"))
+        Files.writeString(
+            source,
+            """
+            openapi: 3.0.1
+            info: {title: API, version: 0}
+            paths:
+              /v1/auth/refresh:
+                post:
+                  operationId: refreshToken_Success
+                  parameters:
+                    - name: status
+                      in: query
+                      required: false
+                      schema: {type: string}
+                    - name: Cookie
+                      in: header
+                      required: false
+                      description: 리프레시 토큰 쿠키
+                      schema: {type: string}
+                  responses:
+                    '200': {description: '200'}
+            components: {schemas: {}}
+            """.trimIndent(),
+        )
+        Files.writeString(
+            snippets.resolve("refreshToken_Success/resource.json"),
+            """
+            {
+              "operationId":"refreshToken_Success",
+              "request":{
+                "path":"/v1/auth/refresh",
+                "method":"POST",
+                "pathParameters":[],
+                "queryParameters":[
+                  {"name":"status","optional":true,"attributes":{"docsNullable":false,"docsExample":"ACTIVE","docsEnum":["READY","ACTIVE","COMPLETED","INTERRUPTED"]}}
+                ]
+              },
+              "response":{"status":200,"responseFields":[]}
+            }
+            """.trimIndent(),
+        )
+
+        OpenApi3Normalizer.normalize(source, snippets, target)
+
+        val root = yamlMapper.readTree(target.toFile())
+        val operation = root.at("/paths/~1v1~1auth~1refresh/post")
+        assertThat(operation["security"].isArray).isTrue()
+        assertThat(operation["security"]).isEmpty()
+        assertThat(operation["responses"].has("401")).isFalse()
+        val statusParameter = operation["parameters"].single { it["name"].asText() == "status" }
+        assertThat(statusParameter["required"].asBoolean()).isFalse()
+        assertThat(statusParameter["example"].asText()).isEqualTo("ACTIVE")
+        assertThat(statusParameter.at("/schema/enum").map { it.asText() })
+            .containsExactly("READY", "ACTIVE", "COMPLETED", "INTERRUPTED")
+        val refreshTokenCookie = operation["parameters"].single { it["name"].asText() == "refresh_token" }
+        assertThat(refreshTokenCookie["in"].asText()).isEqualTo("cookie")
+        assertThat(refreshTokenCookie["required"].asBoolean()).isFalse()
+        assertThat(refreshTokenCookie["example"].asText()).isEqualTo(DocsFixtures.REFRESH_TOKEN)
+        assertThat(operation["parameters"].none { it["name"].asText() == "Cookie" }).isTrue()
+    }
+
+    private fun writeResource(snippets: Path, identifier: String, path: String, method: String, status: Int) {
+        Files.writeString(
+            snippets.resolve("$identifier/resource.json"),
+            """
+            {
+              "operationId":"$identifier",
+              "request":{"path":"$path","method":"$method","pathParameters":[],"queryParameters":[]},
+              "response":{"status":$status,"responseFields":[
+                {"path":"error.details","type":"VARIES","optional":false,"attributes":{"docsNullable":true}},
+                {"path":"error.details[].field","type":"STRING","optional":true,"attributes":{"docsNullable":false,"docsContractRequired":true}},
+                {"path":"error.details[].message","type":"STRING","optional":true,"attributes":{"docsNullable":false,"docsContractRequired":true}}
+              ]}
+            }
+            """.trimIndent(),
+        )
+    }
+}

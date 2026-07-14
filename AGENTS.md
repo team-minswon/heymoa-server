@@ -23,18 +23,11 @@
 - Querydsl DTO projection은 문자열/생성자 매칭 오류를 줄이기 위해 **`Projections.constructor(...)`를 사용하지 않고 `@QueryProjection` 기반 Q DTO** 를 사용합니다.
 - 조회 DAO는 상태 변경, aggregate row 생성, 외부 HTTP 호출 같은 side effect를 만들지 않습니다.
 
-### ④ API 계약 및 OpenAPI 문서화 규칙 (API Contract & OpenAPI Rules)
+### ④ API 계약 규칙 (API Contract Rules)
 - API 요청·응답 DTO는 **presentation 계층**에 둡니다.
 - 외부 응답 DTO는 **`Response`** 접미사로 명명합니다.
 - application의 `Result`, `Projection` 및 domain 모델을 API 응답으로 직접 노출하지 않습니다.
 - Controller에서 application 결과를 presentation 응답 DTO로 변환합니다.
-- OpenAPI 문서 생성과 Swagger UI는 **`org.springdoc:springdoc-openapi-starter-webmvc-ui`** 를 표준으로 사용합니다.
-- `io.swagger.v3.oas.annotations.*` 어노테이션은 presentation 계층의 Controller와 API 요청·응답 DTO에만 사용합니다.
-- application/domain 계층과 Repository/Infra 모델은 springdoc 및 Swagger 어노테이션에 의존하지 않습니다.
-- 전역 문서 정보와 Security Scheme을 구성하는 `OpenApiConfig`는 **`common.presentation.api.openapi`** 패키지에 둡니다.
-- 문서 어노테이션 분리만을 위한 API 인터페이스나 커스텀 조합 어노테이션은 반복 필요성이 확인되기 전까지 만들지 않습니다 (YAGNI).
-- 실제 요구가 생기기 전까지 Springfox 또는 수동 OpenAPI YAML 같은 별도 문서화 방식을 함께 도입하지 않습니다 (YAGNI).
-- Swagger UI와 OpenAPI endpoint는 local 환경에서만 활성화합니다.
 
 ### ⑤ 외부 식별자 규칙 (Public Identifier Rules)
 - URL path/query, API 요청·응답, 외부 이벤트 등 **시스템 외부에 노출되는 식별자는 TSID를 사용**합니다.
@@ -64,7 +57,16 @@
 - JUnit 기반 통합 테스트의 값·예외 검증은 AssertJ의 **`assertThat`**, **`assertThatThrownBy`** 를 사용합니다.
 - JUnit 테스트 메서드에 `@DisplayName`을 사용하지 않고, Kotlin backtick을 사용한 **한글 메서드명**으로 의도를 표현합니다.
 
-### ② 테스트 중요도 우선순위 (Focus Points)
+### ② REST Docs 및 OpenAPI 문서화
+- Controller 문서화 테스트를 작성하거나 공통 지원 코드를 수정하기 전에 **`src/test/kotlin/com/heymoa/support/docs/AGENTS.md`** 를 읽고 지원 코드의 역할, 작성 순서, 계약 표현 및 검증 규칙을 준수합니다.
+- REST Docs 기반 Controller 문서화 테스트는 **`XxxControllerDocsTest`** 로 명명하고 대상 Controller 하나만 `@WebMvcTest(XxxController::class)`에 포함합니다.
+- 공통 문서화 지원 코드는 **`src/test/kotlin/com/heymoa/support/docs`** 에 둡니다.
+- API별 성공, 요청 검증 400, 인증 401, 실제 인가 403, 명시적인 핵심 업무 예외만 문서화하며 일반 500과 발생하지 않는 가상 예외는 제외합니다.
+- 문서 식별자는 `{operationId}_Success`, `{operationId}_{ExceptionName}`, `{operationId}_Unauthorized`, `{operationId}_Forbidden`, `{operationId}_BadRequest` 형식을 사용합니다.
+- field와 parameter는 required/optional과 nullable을 구분하고 실제 example, enum, format, pattern, 길이 및 범위 제약을 기록합니다.
+- OpenAPI 최종 산출물은 `./gradlew openapi3`으로 **`build/api-spec/openapi3.yml`** 에 생성하며 build 산출물을 Git에 커밋하지 않습니다.
+
+### ③ 테스트 중요도 우선순위 (Focus Points)
 - 사소한 Getter/Setter 또는 보일러플레이트 코드에 대한 의미 없는 테스트는 전면 배제합니다 (YAGNI).
 - 아래의 **핵심 영역에 집중하여 테스트**를 추가하고 보강합니다:
   - **동시성(Concurrency) 제어**: 비관적 락(Lock) 획득 및 데이터 누수 방지 테스트

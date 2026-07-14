@@ -31,10 +31,3 @@ auth:
     hash-secret: refresh-token-hash-secret-12345678901234567890-!@#$%^&*()
     cookie:
       domain: localhost
-
-springdoc:
-  api-docs:
-    enabled: true
-  swagger-ui:
-    enabled: true
-    path: /swagger-ui.html

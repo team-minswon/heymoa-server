@@ -1,0 +1,378 @@
+package com.heymoa.transcription.presentation.api
+
+import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
+import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
+import com.epages.restdocs.apispec.Schema
+import com.heymoa.note.application.exception.NoteNotFoundException
+import com.heymoa.project.application.exception.ProjectNotFoundException
+import com.heymoa.support.docs.AbstractDocsTest
+import com.heymoa.support.docs.AppResponseDocumentation
+import com.heymoa.support.docs.DocsFixtures
+import com.heymoa.support.docs.WithMockMember
+import com.heymoa.support.docs.docsField
+import com.heymoa.support.docs.instantField
+import com.heymoa.support.docs.tsidField
+import com.heymoa.support.docs.tsidParameter
+import com.heymoa.transcription.application.GetTranscriptionSessionService
+import com.heymoa.transcription.application.StartTranscriptionSessionService
+import com.heymoa.transcription.application.dto.AudioFormat
+import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
+import com.heymoa.transcription.application.dto.TranscriptionSessionResult
+import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
+import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
+import com.heymoa.transcription.domain.TranscriptionSessionEndReason
+import com.heymoa.transcription.domain.TranscriptionSessionStatus
+import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
+import com.ninjasquad.springmockk.MockkBean
+import io.mockk.every
+import io.mockk.verify
+import org.junit.jupiter.api.Test
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
+import org.springframework.http.MediaType
+import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
+import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post
+import org.springframework.restdocs.payload.FieldDescriptor
+import org.springframework.restdocs.payload.JsonFieldType
+import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
+import org.springframework.restdocs.payload.PayloadDocumentation.requestFields
+import org.springframework.restdocs.payload.PayloadDocumentation.responseFields
+import org.springframework.restdocs.request.ParameterDescriptor
+import org.springframework.restdocs.request.RequestDocumentation.pathParameters
+import org.springframework.restdocs.snippet.Snippet
+import org.springframework.test.web.servlet.ResultActions
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+
+@WebMvcTest(TranscriptionSessionController::class)
+class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
+    @MockkBean
+    private lateinit var startService: StartTranscriptionSessionService
+
+    @MockkBean
+    private lateinit var getService: GetTranscriptionSessionService
+
+    @Test
+    @WithMockMember
+    fun `전사 세션을 시작한다`() {
+        every { startService(startCommand()) } returns readySessionResult()
+
+        performStart()
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.data.sessionId").value(DocsFixtures.SESSION_ID))
+            .andExpect(jsonPath("$.data.status").value("READY"))
+            .andExpect(jsonPath("$.data.startedAt").isEmpty)
+            .andDo(
+                document(
+                    identifier = "startTranscriptionSession_Success",
+                    resourceDetails = transcriptionResource(
+                        "전사 세션 시작",
+                        "노트에 실시간 전사 세션을 생성하고 연결 대기 상태로 만든다.",
+                        "StartTranscriptionSessionRequest",
+                        "StartTranscriptionSessionResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(noteIdParameter()),
+                        requestFields(*audioFormatRequestFields().toTypedArray()),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                *sessionResponseFields("data", nullTimestamps = true).toTypedArray(),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+
+        verify(exactly = 1) { startService(startCommand()) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `전사 세션을 조회한다`() {
+        every {
+            getService(DocsFixtures.MEMBER_ID, DocsFixtures.SESSION_ID)
+        } returns completedSessionResult()
+
+        performGet()
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.status").value("COMPLETED"))
+            .andExpect(jsonPath("$.data.endReason").value("CLIENT_DISCONNECTED"))
+            .andDo(
+                document(
+                    identifier = "getTranscriptionSession_Success",
+                    resourceDetails = transcriptionResource(
+                        "전사 세션 조회",
+                        "전사 세션의 현재 상태와 종료 정보를 조회한다.",
+                        responseSchema = "TranscriptionSessionResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(sessionIdParameter()),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                *sessionResponseFields("data", nullTimestamps = false).toTypedArray(),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `전사 세션 요청이 유효하지 않으면 잘못된 요청을 응답한다`() {
+        performStart(
+            """{"audioFormat":{"mimeType":"","sampleRate":0,"channels":0}}""",
+        ).andDocumentError(
+            400,
+            "BAD_REQUEST",
+            "startTranscriptionSession_BadRequest",
+            "전사 세션 시작",
+            "노트에 실시간 전사 세션을 생성하고 연결 대기 상태로 만든다.",
+            "StartTranscriptionSessionRequest",
+            listOf(noteIdParameter()),
+            audioFormatRequestFields(),
+        )
+
+        mockMvc.perform(
+            get("/v1/transcription-sessions/{sessionId}", "short").accept(MediaType.APPLICATION_JSON),
+        ).andDocumentError(
+            400,
+            "BAD_REQUEST",
+            "getTranscriptionSession_BadRequest",
+            "전사 세션 조회",
+            "전사 세션의 현재 상태와 종료 정보를 조회한다.",
+            pathParameters = listOf(sessionIdParameter()),
+        )
+    }
+
+    @Test
+    @WithMockMember
+    fun `전사 세션 시작의 핵심 예외를 구분해 응답한다`() {
+        val cases = listOf(
+            ErrorCase(NoteNotFoundException(), 404, "NOTE_NOT_FOUND", "NoteNotFoundException"),
+            ErrorCase(ProjectNotFoundException(), 404, "PROJECT_NOT_FOUND", "ProjectNotFoundException"),
+            ErrorCase(WorkspaceNotFoundException(), 404, "WORKSPACE_NOT_FOUND", "WorkspaceNotFoundException"),
+            ErrorCase(
+                ActiveTranscriptionSessionException(),
+                409,
+                "ACTIVE_TRANSCRIPTION_SESSION",
+                "ActiveTranscriptionSessionException",
+            ),
+        )
+
+        cases.forEach { case ->
+            every { startService(any()) } throws case.exception
+            performStart().andDocumentError(
+                case.status,
+                case.code,
+                "startTranscriptionSession_${case.suffix}",
+                "전사 세션 시작",
+                "노트에 실시간 전사 세션을 생성하고 연결 대기 상태로 만든다.",
+                "StartTranscriptionSessionRequest",
+                listOf(noteIdParameter()),
+                audioFormatRequestFields(),
+            )
+        }
+    }
+
+    @Test
+    @WithMockMember
+    fun `전사 세션 조회의 찾을 수 없음 예외를 구분해 응답한다`() {
+        val cases = listOf(
+            ErrorCase(
+                TranscriptionSessionNotFoundException(),
+                404,
+                "TRANSCRIPTION_SESSION_NOT_FOUND",
+                "TranscriptionSessionNotFoundException",
+            ),
+            ErrorCase(NoteNotFoundException(), 404, "NOTE_NOT_FOUND", "NoteNotFoundException"),
+            ErrorCase(ProjectNotFoundException(), 404, "PROJECT_NOT_FOUND", "ProjectNotFoundException"),
+            ErrorCase(WorkspaceNotFoundException(), 404, "WORKSPACE_NOT_FOUND", "WorkspaceNotFoundException"),
+        )
+
+        cases.forEach { case ->
+            every { getService(any(), any()) } throws case.exception
+            performGet().andDocumentError(
+                case.status,
+                case.code,
+                "getTranscriptionSession_${case.suffix}",
+                "전사 세션 조회",
+                "전사 세션의 현재 상태와 종료 정보를 조회한다.",
+                pathParameters = listOf(sessionIdParameter()),
+            )
+        }
+    }
+
+    private fun performStart(content: String = validStartRequest()): ResultActions = mockMvc.perform(
+        post("/v1/notes/{noteId}/transcription-sessions", DocsFixtures.NOTE_ID)
+            .contentType(MediaType.APPLICATION_JSON)
+            .accept(MediaType.APPLICATION_JSON)
+            .content(content),
+    )
+
+    private fun performGet(): ResultActions = mockMvc.perform(
+        get("/v1/transcription-sessions/{sessionId}", DocsFixtures.SESSION_ID)
+            .accept(MediaType.APPLICATION_JSON),
+    )
+
+    private fun ResultActions.andDocumentError(
+        status: Int,
+        code: String,
+        identifier: String,
+        summary: String,
+        description: String,
+        requestSchema: String? = null,
+        pathParameters: List<ParameterDescriptor> = emptyList(),
+        requestFields: List<FieldDescriptor> = emptyList(),
+    ): ResultActions = andExpect(status().`is`(status))
+        .andExpect(jsonPath("$.error.code").value(code))
+        .andDo(
+            document(
+                identifier = identifier,
+                resourceDetails = transcriptionResource(
+                    summary,
+                    description,
+                    requestSchema,
+                    "AppErrorResponse",
+                ),
+                snippets = buildList<Snippet> {
+                    if (pathParameters.isNotEmpty()) add(pathParameters(*pathParameters.toTypedArray()))
+                    if (requestFields.isNotEmpty()) add(requestFields(*requestFields.toTypedArray()))
+                    add(responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()))
+                }.toTypedArray(),
+            ),
+        )
+
+    private fun transcriptionResource(
+        summary: String,
+        description: String,
+        requestSchema: String? = null,
+        responseSchema: String? = null,
+    ) = resourceDetails()
+        .tag("Transcription")
+        .summary(summary)
+        .description(description)
+        .apply {
+            requestSchema?.let { requestSchema(Schema(it)) }
+            responseSchema?.let { responseSchema(Schema(it)) }
+        }
+
+    private fun audioFormatRequestFields(): List<FieldDescriptor> = listOf(
+        fieldWithPath("audioFormat").description("입력 오디오 형식").docsField(JsonFieldType.OBJECT),
+        fieldWithPath("audioFormat.mimeType")
+            .description("오디오 MIME 타입")
+            .docsField(
+                JsonFieldType.STRING,
+                example = "audio/webm;codecs=opus",
+                minLength = 1,
+                maxLength = 100,
+            ),
+        fieldWithPath("audioFormat.sampleRate")
+            .description("오디오 샘플 레이트(Hz)")
+            .docsField(JsonFieldType.NUMBER, example = 48_000, format = "int32", minimum = 1),
+        fieldWithPath("audioFormat.channels")
+            .description("오디오 채널 수")
+            .docsField(JsonFieldType.NUMBER, example = 1, format = "int32", minimum = 1),
+    )
+
+    private fun sessionResponseFields(prefix: String, nullTimestamps: Boolean): List<FieldDescriptor> = listOf(
+        tsidField("$prefix.sessionId", "전사 세션의 13자리 TSID", DocsFixtures.SESSION_ID),
+        tsidField("$prefix.noteId", "노트의 13자리 TSID", DocsFixtures.NOTE_ID),
+        fieldWithPath("$prefix.status")
+            .description("전사 세션 상태")
+            .docsField(
+                JsonFieldType.STRING,
+                example = if (nullTimestamps) "READY" else "COMPLETED",
+                enumValues = TranscriptionSessionStatus.entries.map { it.name },
+            ),
+        instantField("$prefix.readyExpiresAt", "전사 연결 대기 만료 시각"),
+        if (nullTimestamps) {
+            nullableNullField("$prefix.startedAt", "전사 시작 시각", format = "date-time")
+        } else {
+            instantField("$prefix.startedAt", "전사 시작 시각", nullable = true)
+        },
+        if (nullTimestamps) {
+            nullableNullField("$prefix.endedAt", "전사 종료 시각", format = "date-time")
+        } else {
+            instantField("$prefix.endedAt", "전사 종료 시각", nullable = true)
+        },
+        if (nullTimestamps) {
+            nullableNullField("$prefix.endReason", "전사 종료 사유", enumValues = endReasonValues())
+        } else {
+            fieldWithPath("$prefix.endReason")
+                .description("전사 종료 사유")
+                .docsField(
+                    JsonFieldType.STRING,
+                    nullable = true,
+                    example = "CLIENT_DISCONNECTED",
+                    enumValues = endReasonValues(),
+                )
+        },
+    )
+
+    private fun nullableNullField(
+        path: String,
+        description: String,
+        format: String? = null,
+        enumValues: List<String> = emptyList(),
+    ): FieldDescriptor = fieldWithPath(path)
+        .description(description)
+        .docsField(
+            JsonFieldType.NULL,
+            nullable = true,
+            format = format,
+            enumValues = enumValues,
+        )
+
+    private fun noteIdParameter() = tsidParameter("noteId", "노트의 13자리 TSID", DocsFixtures.NOTE_ID)
+
+    private fun sessionIdParameter() = tsidParameter(
+        "sessionId",
+        "전사 세션의 13자리 TSID",
+        DocsFixtures.SESSION_ID,
+    )
+
+    private fun endReasonValues() = TranscriptionSessionEndReason.entries.map { it.name }
+
+    private fun validStartRequest(): String = objectMapper.writeValueAsString(
+        mapOf(
+            "audioFormat" to mapOf(
+                "mimeType" to "audio/webm;codecs=opus",
+                "sampleRate" to 48_000,
+                "channels" to 1,
+            ),
+        ),
+    )
+
+    private fun startCommand() = StartTranscriptionSessionCommand(
+        DocsFixtures.MEMBER_ID,
+        DocsFixtures.NOTE_ID,
+        AudioFormat("audio/webm;codecs=opus", 48_000, 1),
+    )
+
+    private fun readySessionResult() = TranscriptionSessionResult(
+        DocsFixtures.SESSION_ID,
+        DocsFixtures.NOTE_ID,
+        TranscriptionSessionStatus.READY,
+        DocsFixtures.OCCURRED_AT,
+        null,
+        null,
+        null,
+    )
+
+    private fun completedSessionResult() = TranscriptionSessionResult(
+        DocsFixtures.SESSION_ID,
+        DocsFixtures.NOTE_ID,
+        TranscriptionSessionStatus.COMPLETED,
+        DocsFixtures.OCCURRED_AT,
+        DocsFixtures.OCCURRED_AT,
+        DocsFixtures.OCCURRED_AT,
+        TranscriptionSessionEndReason.CLIENT_DISCONNECTED,
+    )
+
+    private data class ErrorCase(
+        val exception: RuntimeException,
+        val status: Int,
+        val code: String,
+        val suffix: String,
+    )
+}

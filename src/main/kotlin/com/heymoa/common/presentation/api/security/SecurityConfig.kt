@@ -79,9 +79,6 @@ class SecurityConfig(
                 accessDeniedHandler = this@SecurityConfig.accessDeniedHandler
             }
             authorizeHttpRequests {
-                authorize("/swagger-ui.html", permitAll)
-                authorize("/swagger-ui/**", permitAll)
-                authorize("/v3/api-docs/**", permitAll)
                 authorize(HttpMethod.POST, "/v1/auth/refresh", permitAll)
                 authorize(HttpMethod.POST, "/v1/auth/logout", permitAll)
                 authorize("/v1/auth/oauth2/**", permitAll)

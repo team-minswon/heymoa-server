@@ -3,10 +3,8 @@ package com.heymoa.transcription.presentation.api.dto
 import com.heymoa.transcription.application.dto.TranscriptionSessionResult
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
-import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
 
-@Schema(description = "전사 세션 정보")
 data class TranscriptionSessionResponse(
     val sessionId: String,
     val noteId: String,

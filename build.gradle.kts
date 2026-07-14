@@ -8,6 +8,7 @@ plugins {
 
     id("com.google.devtools.ksp") version "2.3.9"
     id("com.diffplug.spotless") version "8.7.0"
+    id("com.epages.restdocs-api-spec") version "0.19.4"
 }
 
 group = "com.heymoa"
@@ -32,8 +33,8 @@ val mockkVersion = "1.14.9"
 val springMockkVersion = "4.0.2"
 val ktlintVersion = "1.8.0"
 val logstashVersion = "9.0"
-val springdocVersion = "2.8.17"
 val hypersistenceUtilsVersion = "3.15.4"
+val restdocsApiSpecVersion = "0.19.4"
 
 dependencies {
     // spring
@@ -70,9 +71,6 @@ dependencies {
     // testcontainers
     testImplementation("org.testcontainers:testcontainers-postgresql:$testcontainersVersion")
 
-    // openapi
-    implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:$springdocVersion")
-
     // restassured
     testImplementation("io.rest-assured:rest-assured:$restassuredVersion")
     testImplementation("io.rest-assured:kotlin-extensions:$restassuredVersion")
@@ -90,6 +88,9 @@ dependencies {
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.security:spring-security-test")
+    testImplementation("org.springframework.restdocs:spring-restdocs-mockmvc")
+    testImplementation("com.epages:restdocs-api-spec-mockmvc:$restdocsApiSpecVersion")
+    testImplementation("com.fasterxml.jackson.dataformat:jackson-dataformat-yaml")
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
@@ -120,4 +121,32 @@ spotless {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+}
+
+openapi3 {
+    setServer("/")
+    title = "Heymoa API"
+    description = "Heymoa 서버 REST API"
+    version = "1.0.0"
+    format = "yaml"
+    outputDirectory = "build/api-spec"
+    outputFileNamePrefix = "openapi3"
+    snippetsDirectory = "build/generated-snippets"
+}
+
+val normalizeOpenApi3 by tasks.registering(JavaExec::class) {
+    group = "documentation"
+    description = "Normalize generated OpenAPI 3 YAML into the final contract"
+    dependsOn(tasks.named("testClasses"))
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass = "com.heymoa.support.docs.OpenApi3Normalizer"
+    args(
+        layout.buildDirectory.file("api-spec/openapi3.yaml").get().asFile.absolutePath,
+        layout.buildDirectory.dir("generated-snippets").get().asFile.absolutePath,
+        layout.buildDirectory.file("api-spec/openapi3.yml").get().asFile.absolutePath,
+    )
+}
+
+tasks.matching { it.name == "openapi3" }.configureEach {
+    finalizedBy(normalizeOpenApi3)
 }

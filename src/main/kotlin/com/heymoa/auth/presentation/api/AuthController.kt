@@ -7,11 +7,6 @@ import com.heymoa.auth.application.dto.RefreshTokensCommand
 import com.heymoa.auth.presentation.api.dto.LogoutResponse
 import com.heymoa.auth.presentation.api.dto.RefreshTokensResponse
 import com.heymoa.common.presentation.api.response.AppResponse
-import io.swagger.v3.oas.annotations.Operation
-import io.swagger.v3.oas.annotations.Parameter
-import io.swagger.v3.oas.annotations.responses.ApiResponse
-import io.swagger.v3.oas.annotations.responses.ApiResponses
-import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.HttpHeaders
@@ -19,11 +14,9 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.CookieValue
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestHeader
-import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
-@Tag(name = "Auth", description = "인증 API")
 class AuthController(
     private val refreshTokensService: RefreshTokensService,
     private val logoutService: LogoutService,
@@ -31,22 +24,10 @@ class AuthController(
 ) {
 
     @PostMapping("/v1/auth/refresh")
-    @Operation(
-        summary = "토큰 갱신",
-        description = "refresh_token 쿠키를 검증하고 access_token과 refresh_token 쿠키를 갱신합니다.",
-    )
-    @ApiResponses(
-        value = [
-            ApiResponse(responseCode = "200", description = "토큰 갱신 성공", useReturnTypeSchema = true),
-            ApiResponse(responseCode = "400", description = "refresh token이 없거나 유효하지 않음"),
-            ApiResponse(responseCode = "500", description = "서버 내부 오류"),
-        ],
-    )
     fun refreshTokens(
         httpRequest: HttpServletRequest,
         httpResponse: HttpServletResponse,
         @RequestHeader(HttpHeaders.USER_AGENT, required = false) userAgent: String?,
-        @Parameter(description = "갱신에 사용할 refresh token 쿠키", required = false)
         @CookieValue(name = "\${auth.refresh-token.cookie.name}", required = false)
         refreshToken: String?,
     ): ResponseEntity<AppResponse<RefreshTokensResponse>> {
@@ -73,18 +54,7 @@ class AuthController(
     }
 
     @PostMapping("/v1/auth/logout")
-    @Operation(
-        summary = "로그아웃",
-        description = "서버 세션을 정리하고 인증 쿠키를 만료합니다. refresh_token이 없어도 성공합니다.",
-    )
-    @ApiResponses(
-        value = [
-            ApiResponse(responseCode = "200", description = "로그아웃 성공", useReturnTypeSchema = true),
-            ApiResponse(responseCode = "500", description = "서버 내부 오류"),
-        ],
-    )
     fun logout(
-        @Parameter(description = "폐기할 refresh token 쿠키", required = false)
         @CookieValue(name = "\${auth.refresh-token.cookie.name}", required = false)
         refreshToken: String?,
         httpResponse: HttpServletResponse,

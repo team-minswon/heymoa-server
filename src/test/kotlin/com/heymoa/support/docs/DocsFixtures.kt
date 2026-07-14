@@ -1,0 +1,24 @@
+package com.heymoa.support.docs
+
+import java.time.Instant
+
+object DocsFixtures {
+    const val MEMBER_ID = "0HZX2K7M9Q4AC"
+    const val WORKSPACE_ID = "0HZX2K7M9Q4AD"
+    const val PROJECT_ID = "0HZX2K7M9Q4AE"
+    const val NOTE_ID = "0HZX2K7M9Q4AF"
+    const val SESSION_ID = "0HZX2K7M9Q4AG"
+    const val SEGMENT_ID = "0HZX2K7M9Q4AH"
+    const val MEMBER_NAME = "홍길동"
+    const val MEMBER_EMAIL = "hong@example.com"
+    const val WORKSPACE_NAME = "제품 팀"
+    const val WORKSPACE_DESCRIPTION = "제품을 만드는 팀의 워크스페이스"
+    const val PROJECT_NAME = "모바일 앱"
+    const val PROJECT_DESCRIPTION = "Heymoa 모바일 앱 프로젝트"
+    const val NOTE_TITLE = "주간 회의"
+    const val REFRESH_TOKEN = "refresh-token-example"
+    const val ACCESS_TOKEN = "access-token-example"
+    const val TSID_PATTERN = "^[0-9A-HJKMNP-TV-Z]{13}$"
+
+    val OCCURRED_AT: Instant = Instant.parse("2026-07-14T01:02:03Z")
+}

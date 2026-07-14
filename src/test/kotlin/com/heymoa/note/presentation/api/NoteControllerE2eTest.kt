@@ -17,7 +17,7 @@ import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.equalTo
 import org.junit.jupiter.api.Test
-import java.util.UUID
+import java.util.*
 
 class NoteControllerE2eTest(
     private val workspaceJpaRepository: WorkspaceJpaRepository,

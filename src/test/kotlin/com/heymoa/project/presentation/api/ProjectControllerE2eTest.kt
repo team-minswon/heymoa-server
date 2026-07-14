@@ -19,7 +19,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
-import java.util.UUID
+import java.util.*
 
 class ProjectControllerE2eTest(
     private val workspaceJpaRepository: WorkspaceJpaRepository,

@@ -1,0 +1,415 @@
+package com.heymoa.note.presentation.api
+
+import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
+import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
+import com.epages.restdocs.apispec.Schema
+import com.heymoa.note.application.CreateNoteService
+import com.heymoa.note.application.GetNoteService
+import com.heymoa.note.application.GetNotesService
+import com.heymoa.note.application.UpdateNoteService
+import com.heymoa.note.application.dto.CreateNoteCommand
+import com.heymoa.note.application.dto.NoteProjection
+import com.heymoa.note.application.dto.NoteResult
+import com.heymoa.note.application.dto.UpdateNoteCommand
+import com.heymoa.note.application.exception.NoteNotFoundException
+import com.heymoa.project.application.exception.ProjectNotFoundException
+import com.heymoa.support.docs.AbstractDocsTest
+import com.heymoa.support.docs.AppResponseDocumentation
+import com.heymoa.support.docs.DocsFixtures
+import com.heymoa.support.docs.WithMockMember
+import com.heymoa.support.docs.docsField
+import com.heymoa.support.docs.instantField
+import com.heymoa.support.docs.tsidField
+import com.heymoa.support.docs.tsidParameter
+import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
+import com.ninjasquad.springmockk.MockkBean
+import io.mockk.every
+import io.mockk.verify
+import org.junit.jupiter.api.Test
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
+import org.springframework.http.MediaType
+import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
+import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.patch
+import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post
+import org.springframework.restdocs.payload.FieldDescriptor
+import org.springframework.restdocs.payload.JsonFieldType
+import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
+import org.springframework.restdocs.payload.PayloadDocumentation.requestFields
+import org.springframework.restdocs.payload.PayloadDocumentation.responseFields
+import org.springframework.restdocs.request.ParameterDescriptor
+import org.springframework.restdocs.request.RequestDocumentation.pathParameters
+import org.springframework.restdocs.snippet.Snippet
+import org.springframework.test.web.servlet.ResultActions
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+
+@WebMvcTest(NoteController::class)
+class NoteControllerDocsTest : AbstractDocsTest() {
+    @MockkBean
+    private lateinit var createNoteService: CreateNoteService
+
+    @MockkBean
+    private lateinit var getNotesService: GetNotesService
+
+    @MockkBean
+    private lateinit var getNoteService: GetNoteService
+
+    @MockkBean
+    private lateinit var updateNoteService: UpdateNoteService
+
+    @Test
+    @WithMockMember
+    fun `노트를 생성한다`() {
+        every { createNoteService(createCommand()) } returns noteResult()
+
+        performCreateNote()
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.data.noteId").value(DocsFixtures.NOTE_ID))
+            .andDo(
+                document(
+                    identifier = "createNote_Success",
+                    resourceDetails = noteResource(
+                        "노트 생성",
+                        "프로젝트에 새 노트를 생성한다.",
+                        "NoteRequest",
+                        "NoteResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(projectIdParameter()),
+                        requestFields(titleRequestField()),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                *noteResponseFields("data").toTypedArray(),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+
+        verify(exactly = 1) { createNoteService(createCommand()) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `프로젝트의 노트 목록을 조회한다`() {
+        every {
+            getNotesService(DocsFixtures.MEMBER_ID, DocsFixtures.PROJECT_ID)
+        } returns listOf(noteProjection())
+
+        mockMvc.perform(
+            get("/v1/projects/{projectId}/notes", DocsFixtures.PROJECT_ID).accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.notes[0].noteId").value(DocsFixtures.NOTE_ID))
+            .andDo(
+                document(
+                    identifier = "getNotes_Success",
+                    resourceDetails = noteResource(
+                        "노트 목록 조회",
+                        "프로젝트의 노트 목록을 조회한다.",
+                        responseSchema = "NoteListResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(projectIdParameter()),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                fieldWithPath("data.notes").description("노트 목록").docsField(JsonFieldType.ARRAY),
+                                *noteResponseFields("data.notes[]").toTypedArray(),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `노트를 조회한다`() {
+        every { getNoteService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) } returns noteResult()
+
+        performGetNote()
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.noteId").value(DocsFixtures.NOTE_ID))
+            .andDo(
+                document(
+                    identifier = "getNote_Success",
+                    resourceDetails = noteResource(
+                        "노트 조회",
+                        "노트의 기본 정보를 조회한다.",
+                        responseSchema = "NoteResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(noteIdParameter()),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                *noteResponseFields("data").toTypedArray(),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `노트 제목을 수정한다`() {
+        every { updateNoteService(updateCommand()) } returns noteResult()
+
+        performUpdateNote()
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.title").value(DocsFixtures.NOTE_TITLE))
+            .andDo(
+                document(
+                    identifier = "updateNote_Success",
+                    resourceDetails = noteResource(
+                        "노트 수정",
+                        "노트 제목을 수정한다.",
+                        "NoteRequest",
+                        "NoteResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(noteIdParameter()),
+                        requestFields(titleRequestField()),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                *noteResponseFields("data").toTypedArray(),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `노트 본문 요청이 유효하지 않으면 잘못된 요청을 응답한다`() {
+        performCreateNote("""{"title":""}""").andDocumentError(
+            400,
+            "BAD_REQUEST",
+            "createNote_BadRequest",
+            "노트 생성",
+            "프로젝트에 새 노트를 생성한다.",
+            "NoteRequest",
+            listOf(projectIdParameter()),
+            listOf(titleRequestField()),
+        )
+        performUpdateNote("""{"title":""}""").andDocumentError(
+            400,
+            "BAD_REQUEST",
+            "updateNote_BadRequest",
+            "노트 수정",
+            "노트 제목을 수정한다.",
+            "NoteRequest",
+            listOf(noteIdParameter()),
+            listOf(titleRequestField()),
+        )
+    }
+
+    @Test
+    @WithMockMember
+    fun `노트 경로 식별자가 유효하지 않으면 잘못된 요청을 응답한다`() {
+        mockMvc.perform(
+            get("/v1/projects/{projectId}/notes", "short").accept(MediaType.APPLICATION_JSON),
+        ).andDocumentError(
+            400,
+            "BAD_REQUEST",
+            "getNotes_BadRequest",
+            "노트 목록 조회",
+            "프로젝트의 노트 목록을 조회한다.",
+            pathParameters = listOf(projectIdParameter()),
+        )
+        mockMvc.perform(get("/v1/notes/{noteId}", "short").accept(MediaType.APPLICATION_JSON))
+            .andDocumentError(
+                400,
+                "BAD_REQUEST",
+                "getNote_BadRequest",
+                "노트 조회",
+                "노트의 기본 정보를 조회한다.",
+                pathParameters = listOf(noteIdParameter()),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `프로젝트 노트 API의 찾을 수 없음 예외를 구분해 응답한다`() {
+        val cases = listOf(
+            Triple(ProjectNotFoundException(), "PROJECT_NOT_FOUND", "ProjectNotFoundException"),
+            Triple(WorkspaceNotFoundException(), "WORKSPACE_NOT_FOUND", "WorkspaceNotFoundException"),
+        )
+        cases.forEach { (exception, code, suffix) ->
+            every { createNoteService(any()) } throws exception
+            performCreateNote().andDocumentError(
+                404,
+                code,
+                "createNote_$suffix",
+                "노트 생성",
+                "프로젝트에 새 노트를 생성한다.",
+                "NoteRequest",
+                listOf(projectIdParameter()),
+                listOf(titleRequestField()),
+            )
+
+            every { getNotesService(any(), any()) } throws exception
+            mockMvc.perform(
+                get("/v1/projects/{projectId}/notes", DocsFixtures.PROJECT_ID)
+                    .accept(MediaType.APPLICATION_JSON),
+            ).andDocumentError(
+                404,
+                code,
+                "getNotes_$suffix",
+                "노트 목록 조회",
+                "프로젝트의 노트 목록을 조회한다.",
+                pathParameters = listOf(projectIdParameter()),
+            )
+        }
+    }
+
+    @Test
+    @WithMockMember
+    fun `단일 노트 API의 찾을 수 없음 예외를 구분해 응답한다`() {
+        val cases = listOf(
+            Triple(NoteNotFoundException(), "NOTE_NOT_FOUND", "NoteNotFoundException"),
+            Triple(ProjectNotFoundException(), "PROJECT_NOT_FOUND", "ProjectNotFoundException"),
+            Triple(WorkspaceNotFoundException(), "WORKSPACE_NOT_FOUND", "WorkspaceNotFoundException"),
+        )
+        cases.forEach { (exception, code, suffix) ->
+            every { getNoteService(any(), any()) } throws exception
+            performGetNote().andDocumentError(
+                404,
+                code,
+                "getNote_$suffix",
+                "노트 조회",
+                "노트의 기본 정보를 조회한다.",
+                pathParameters = listOf(noteIdParameter()),
+            )
+
+            every { updateNoteService(any()) } throws exception
+            performUpdateNote().andDocumentError(
+                404,
+                code,
+                "updateNote_$suffix",
+                "노트 수정",
+                "노트 제목을 수정한다.",
+                "NoteRequest",
+                listOf(noteIdParameter()),
+                listOf(titleRequestField()),
+            )
+        }
+    }
+
+    private fun performCreateNote(content: String = validNoteRequest()): ResultActions = mockMvc.perform(
+        post("/v1/projects/{projectId}/notes", DocsFixtures.PROJECT_ID)
+            .contentType(MediaType.APPLICATION_JSON)
+            .accept(MediaType.APPLICATION_JSON)
+            .content(content),
+    )
+
+    private fun performGetNote(): ResultActions = mockMvc.perform(
+        get("/v1/notes/{noteId}", DocsFixtures.NOTE_ID).accept(MediaType.APPLICATION_JSON),
+    )
+
+    private fun performUpdateNote(content: String = validNoteRequest()): ResultActions = mockMvc.perform(
+        patch("/v1/notes/{noteId}", DocsFixtures.NOTE_ID)
+            .contentType(MediaType.APPLICATION_JSON)
+            .accept(MediaType.APPLICATION_JSON)
+            .content(content),
+    )
+
+    private fun ResultActions.andDocumentError(
+        status: Int,
+        code: String,
+        identifier: String,
+        summary: String,
+        description: String,
+        requestSchema: String? = null,
+        pathParameters: List<ParameterDescriptor> = emptyList(),
+        requestFields: List<FieldDescriptor> = emptyList(),
+    ): ResultActions = andExpect(status().`is`(status))
+        .andExpect(jsonPath("$.error.code").value(code))
+        .andDo(
+            document(
+                identifier = identifier,
+                resourceDetails = noteResource(summary, description, requestSchema, "AppErrorResponse"),
+                snippets = buildList<Snippet> {
+                    if (pathParameters.isNotEmpty()) add(pathParameters(*pathParameters.toTypedArray()))
+                    if (requestFields.isNotEmpty()) add(requestFields(*requestFields.toTypedArray()))
+                    add(responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()))
+                }.toTypedArray(),
+            ),
+        )
+
+    private fun noteResource(
+        summary: String,
+        description: String,
+        requestSchema: String? = null,
+        responseSchema: String? = null,
+    ) = resourceDetails()
+        .tag("Notes")
+        .summary(summary)
+        .description(description)
+        .apply {
+            requestSchema?.let { requestSchema(Schema(it)) }
+            responseSchema?.let { responseSchema(Schema(it)) }
+        }
+
+    private fun titleRequestField(): FieldDescriptor = fieldWithPath("title")
+        .description("노트 제목")
+        .docsField(
+            JsonFieldType.STRING,
+            example = DocsFixtures.NOTE_TITLE,
+            minLength = 1,
+            maxLength = 200,
+        )
+
+    private fun noteResponseFields(prefix: String): List<FieldDescriptor> = listOf(
+        tsidField("$prefix.noteId", "노트의 13자리 TSID", DocsFixtures.NOTE_ID),
+        tsidField("$prefix.projectId", "프로젝트의 13자리 TSID", DocsFixtures.PROJECT_ID),
+        fieldWithPath("$prefix.title")
+            .description("노트 제목")
+            .docsField(JsonFieldType.STRING, example = DocsFixtures.NOTE_TITLE, maxLength = 200),
+        instantField("$prefix.createdAt", "노트 생성 시각"),
+        instantField("$prefix.updatedAt", "노트 수정 시각"),
+    )
+
+    private fun projectIdParameter() = tsidParameter(
+        "projectId",
+        "프로젝트의 13자리 TSID",
+        DocsFixtures.PROJECT_ID,
+    )
+
+    private fun noteIdParameter() = tsidParameter(
+        "noteId",
+        "노트의 13자리 TSID",
+        DocsFixtures.NOTE_ID,
+    )
+
+    private fun validNoteRequest(): String = objectMapper.writeValueAsString(mapOf("title" to DocsFixtures.NOTE_TITLE))
+
+    private fun createCommand() = CreateNoteCommand(
+        DocsFixtures.MEMBER_ID,
+        DocsFixtures.PROJECT_ID,
+        DocsFixtures.NOTE_TITLE,
+    )
+
+    private fun updateCommand() = UpdateNoteCommand(
+        DocsFixtures.MEMBER_ID,
+        DocsFixtures.NOTE_ID,
+        DocsFixtures.NOTE_TITLE,
+    )
+
+    private fun noteResult() = NoteResult(
+        DocsFixtures.NOTE_ID,
+        DocsFixtures.PROJECT_ID,
+        DocsFixtures.NOTE_TITLE,
+        DocsFixtures.OCCURRED_AT,
+        DocsFixtures.OCCURRED_AT,
+    )
+
+    private fun noteProjection() = NoteProjection(
+        DocsFixtures.NOTE_ID,
+        DocsFixtures.PROJECT_ID,
+        DocsFixtures.NOTE_TITLE,
+        DocsFixtures.OCCURRED_AT,
+        DocsFixtures.OCCURRED_AT,
+    )
+}
