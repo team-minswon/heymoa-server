@@ -4,10 +4,12 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
 import com.heymoa.common.presentation.api.security.UserPrincipal
 import com.heymoa.transcription.application.TranscriptionStreamHandler
+import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.infra.TranscriptionProperties
 import com.heymoa.transcription.presentation.ws.dto.TranscriptionClientMessage
 import com.heymoa.transcription.presentation.ws.dto.TranscriptionClientMessageType
 import com.heymoa.transcription.presentation.ws.dto.TranscriptionServerMessage
+import org.slf4j.LoggerFactory
 import org.springframework.security.core.Authentication
 import org.springframework.stereotype.Component
 import org.springframework.web.socket.BinaryMessage
@@ -30,6 +32,13 @@ class TranscriptionWebSocketHandler(
     override fun afterConnectionEstablished(session: WebSocketSession) {
         val sessionId = extractSessionId(session)
         val userId = extractUserId(session)
+        logger.info(
+            "전사 WebSocket 연결 수립: sessionId={}, socketId={}, userId={}, remoteAddress={}",
+            sessionId,
+            session.id,
+            userId,
+            session.remoteAddress,
+        )
         val limits = properties.websocket
         val outbound = ConcurrentWebSocketSessionDecorator(
             session,
@@ -40,11 +49,39 @@ class TranscriptionWebSocketHandler(
         connections[session.id] = connection
         try {
             streamHandler.connect(userId, sessionId) { event ->
-                val payload = objectMapper.writeValueAsString(TranscriptionServerMessage.from(event))
+                val message = TranscriptionServerMessage.from(event)
+                val payload = objectMapper.writeValueAsString(message)
                 outbound.sendMessage(TextMessage(payload))
+                when (event) {
+                    is TranscriptionStreamEvent.Completed -> {
+                        logger.info("전사 WebSocket completed 전송: sessionId={}, socketId={}", sessionId, session.id)
+                        closeOnce(connection, CloseStatus.NORMAL)
+                    }
+
+                    is TranscriptionStreamEvent.Error -> {
+                        logger.warn(
+                            "전사 WebSocket error 전송: sessionId={}, socketId={}, code={}, message={}",
+                            sessionId,
+                            session.id,
+                            event.code,
+                            event.message,
+                        )
+                        val status = when (event.code) {
+                            TranscriptionStreamEvent.Code.INVALID_CLIENT_MESSAGE,
+                            TranscriptionStreamEvent.Code.INVALID_AUDIO_FRAME,
+                            -> CloseStatus.POLICY_VIOLATION
+
+                            else -> CloseStatus.SERVER_ERROR
+                        }
+                        closeOnce(connection, status)
+                    }
+
+                    else -> Unit
+                }
             }
         } catch (e: Exception) {
             connections.remove(session.id)
+            logger.warn("전사 WebSocket 초기화 실패: sessionId={}, socketId={}", sessionId, session.id, e)
             throw e
         }
     }
@@ -61,32 +98,35 @@ class TranscriptionWebSocketHandler(
         val clientMessage = try {
             objectMapper.readValue<TranscriptionClientMessage>(message.payload)
         } catch (_: Exception) {
-            closeInvalid(session, connection)
+            streamHandler.clientProtocolError(connection.sessionId)
             return
         }
         when (clientMessage.type) {
-            TranscriptionClientMessageType.STOP -> {
-                streamHandler.stop(connection.sessionId)
-                connection.terminal.set(true)
-                session.close(CloseStatus.NORMAL)
-            }
+            TranscriptionClientMessageType.COMMIT -> streamHandler.commit(connection.sessionId)
+            TranscriptionClientMessageType.STOP -> streamHandler.stop(connection.sessionId)
         }
     }
 
     override fun handleTransportError(session: WebSocketSession, exception: Throwable) {
+        logger.warn("전사 WebSocket transport 오류: socketId={}", session.id, exception)
         disconnectOnce(session)
         if (session.isOpen) session.close(CloseStatus.SERVER_ERROR)
     }
 
     override fun afterConnectionClosed(session: WebSocketSession, status: CloseStatus) {
+        logger.info(
+            "전사 WebSocket 종료: socketId={}, code={}, reason={}",
+            session.id,
+            status.code,
+            status.reason,
+        )
         disconnectOnce(session)
     }
 
-    private fun closeInvalid(session: WebSocketSession, connection: Connection) {
+    private fun closeOnce(connection: Connection, status: CloseStatus) {
         if (connection.terminal.compareAndSet(false, true)) {
-            streamHandler.disconnect(connection.sessionId)
+            connection.outbound.close(status)
         }
-        session.close(CloseStatus.BAD_DATA)
     }
 
     private fun disconnectOnce(session: WebSocketSession) {
@@ -119,4 +159,8 @@ class TranscriptionWebSocketHandler(
         val outbound: WebSocketSession,
         val terminal: AtomicBoolean = AtomicBoolean(false),
     )
+
+    companion object {
+        private val logger = LoggerFactory.getLogger(TranscriptionWebSocketHandler::class.java)
+    }
 }

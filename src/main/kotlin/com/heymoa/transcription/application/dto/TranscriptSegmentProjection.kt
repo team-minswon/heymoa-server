@@ -7,6 +7,6 @@ data class TranscriptSegmentProjection @QueryProjection constructor(
     val transcriptionSessionId: String,
     val sequence: Long,
     val text: String,
-    val startedAtMs: Long?,
-    val endedAtMs: Long?,
+    val startedAtMs: Long,
+    val endedAtMs: Long,
 )

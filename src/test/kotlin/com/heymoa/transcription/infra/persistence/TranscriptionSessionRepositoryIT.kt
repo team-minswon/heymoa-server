@@ -49,9 +49,6 @@ class TranscriptionSessionRepositoryIT(
 
     private fun ready(noteId: String): TranscriptionSession = TranscriptionSession.create(
         noteId,
-        "audio/webm",
-        48_000,
-        1,
         Instant.parse("2026-07-13T00:01:00Z"),
     )
 }

@@ -5,7 +5,7 @@ import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.project.domain.Project
 import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
-import com.heymoa.transcription.application.dto.PersistFinalTranscriptCommand
+import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
@@ -18,8 +18,8 @@ import org.junit.jupiter.api.Test
 import org.springframework.dao.DataIntegrityViolationException
 import java.time.Instant
 
-class PersistFinalTranscriptHandlerIT(
-    private val handler: PersistFinalTranscriptHandler,
+class PersistTranscriptSegmentHandlerIT(
+    private val handler: PersistTranscriptSegmentHandler,
     private val sessionJpaRepository: TranscriptionSessionJpaRepository,
     private val segmentJpaRepository: TranscriptSegmentJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
@@ -59,12 +59,12 @@ class PersistFinalTranscriptHandlerIT(
         val project = projectJpaRepository.saveAndFlush(Project.create(requireNotNull(workspace.id), "출시"))
         val note = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "회의"))
         val now = Instant.parse("2026-07-13T00:00:00Z")
-        val session = TranscriptionSession.create(requireNotNull(note.id), "audio/webm", 48_000, 1, now.plusSeconds(60))
+        val session = TranscriptionSession.create(requireNotNull(note.id), now.plusSeconds(60))
         if (active) session.activate(now)
         return sessionJpaRepository.saveAndFlush(session)
     }
 
-    private fun command(sessionId: String, sequence: Long) = PersistFinalTranscriptCommand(
+    private fun command(sessionId: String, sequence: Long) = PersistTranscriptSegmentCommand(
         sessionId,
         sequence,
         " 확정 전사 ",

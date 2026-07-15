@@ -21,8 +21,15 @@ class TranscriptionSessionRepositoryImpl(
     override fun findOpenByNoteId(noteId: String): TranscriptionSession? =
         transcriptionSessionJpaRepository.findFirstByNoteIdAndStatusIn(
             noteId,
-            listOf(TranscriptionSessionStatus.READY, TranscriptionSessionStatus.ACTIVE),
+            OPEN_STATUSES,
         )
 
+    override fun findAllOpenForUpdate(): List<TranscriptionSession> =
+        transcriptionSessionJpaRepository.findAllByStatusInForUpdate(OPEN_STATUSES)
+
     override fun flush() = transcriptionSessionJpaRepository.flush()
+
+    private companion object {
+        val OPEN_STATUSES = listOf(TranscriptionSessionStatus.READY, TranscriptionSessionStatus.ACTIVE)
+    }
 }

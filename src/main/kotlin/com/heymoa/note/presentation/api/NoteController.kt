@@ -8,6 +8,7 @@ import com.heymoa.note.application.GetNotesService
 import com.heymoa.note.application.UpdateNoteService
 import com.heymoa.note.application.dto.CreateNoteCommand
 import com.heymoa.note.application.dto.UpdateNoteCommand
+import com.heymoa.note.presentation.api.dto.NoteListItemResponse
 import com.heymoa.note.presentation.api.dto.NoteListResponse
 import com.heymoa.note.presentation.api.dto.NoteRequest
 import com.heymoa.note.presentation.api.dto.NoteResponse
@@ -45,7 +46,7 @@ class NoteController(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable @Size(min = 13, max = 13) projectId: String,
     ): ResponseEntity<AppResponse<NoteListResponse>> {
-        val notes = getNotesService(principal.userId, projectId).map(NoteResponse::from)
+        val notes = getNotesService(principal.userId, projectId).map(NoteListItemResponse::from)
         return ResponseEntity.ok(AppResponse.success(NoteListResponse(notes)))
     }
 

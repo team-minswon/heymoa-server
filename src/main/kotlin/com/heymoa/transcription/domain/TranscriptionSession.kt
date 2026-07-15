@@ -15,12 +15,6 @@ import java.time.Instant
 class TranscriptionSession private constructor(
     @Column(length = 13, nullable = false)
     val noteId: String,
-    @Column(length = 100, nullable = false)
-    val audioMimeType: String,
-    @Column(nullable = false)
-    val audioSampleRate: Int,
-    @Column(nullable = false)
-    val audioChannels: Int,
     @Column(nullable = false)
     val readyExpiresAt: Instant,
 ) : AuditableEntity() {
@@ -49,11 +43,6 @@ class TranscriptionSession private constructor(
 
     init {
         require(noteId.length == 13) { "노트 ID는 13자리여야 합니다." }
-        require(audioMimeType.isNotBlank() && audioMimeType.length <= 100) {
-            "오디오 MIME 타입은 1~100자여야 합니다."
-        }
-        require(audioSampleRate > 0) { "오디오 샘플 레이트는 양수여야 합니다." }
-        require(audioChannels > 0) { "오디오 채널 수는 양수여야 합니다." }
     }
 
     fun activate(now: Instant) {
@@ -80,18 +69,7 @@ class TranscriptionSession private constructor(
     }
 
     companion object {
-        fun create(
-            noteId: String,
-            audioMimeType: String,
-            audioSampleRate: Int,
-            audioChannels: Int,
-            readyExpiresAt: Instant,
-        ): TranscriptionSession = TranscriptionSession(
-            noteId,
-            audioMimeType.trim(),
-            audioSampleRate,
-            audioChannels,
-            readyExpiresAt,
-        )
+        fun create(noteId: String, readyExpiresAt: Instant): TranscriptionSession =
+            TranscriptionSession(noteId, readyExpiresAt)
     }
 }

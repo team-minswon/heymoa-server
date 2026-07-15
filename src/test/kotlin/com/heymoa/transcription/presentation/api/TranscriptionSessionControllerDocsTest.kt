@@ -15,7 +15,6 @@ import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
 import com.heymoa.transcription.application.GetTranscriptionSessionService
 import com.heymoa.transcription.application.StartTranscriptionSessionService
-import com.heymoa.transcription.application.dto.AudioFormat
 import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
 import com.heymoa.transcription.application.dto.TranscriptionSessionResult
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
@@ -34,7 +33,6 @@ import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.pos
 import org.springframework.restdocs.payload.FieldDescriptor
 import org.springframework.restdocs.payload.JsonFieldType
 import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
-import org.springframework.restdocs.payload.PayloadDocumentation.requestFields
 import org.springframework.restdocs.payload.PayloadDocumentation.responseFields
 import org.springframework.restdocs.request.ParameterDescriptor
 import org.springframework.restdocs.request.RequestDocumentation.pathParameters
@@ -67,12 +65,10 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
                     resourceDetails = transcriptionResource(
                         "전사 세션 시작",
                         "노트에 실시간 전사 세션을 생성하고 연결 대기 상태로 만든다.",
-                        "StartTranscriptionSessionRequest",
-                        "StartTranscriptionSessionResponse",
+                        responseSchema = "StartTranscriptionSessionResponse",
                     ),
                     snippets = arrayOf(
                         pathParameters(noteIdParameter()),
-                        requestFields(*audioFormatRequestFields().toTypedArray()),
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(
                                 *sessionResponseFields("data", nullTimestamps = true).toTypedArray(),
@@ -118,20 +114,7 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
-    fun `전사 세션 요청이 유효하지 않으면 잘못된 요청을 응답한다`() {
-        performStart(
-            """{"audioFormat":{"mimeType":"","sampleRate":0,"channels":0}}""",
-        ).andDocumentError(
-            400,
-            "BAD_REQUEST",
-            "startTranscriptionSession_BadRequest",
-            "전사 세션 시작",
-            "노트에 실시간 전사 세션을 생성하고 연결 대기 상태로 만든다.",
-            "StartTranscriptionSessionRequest",
-            listOf(noteIdParameter()),
-            audioFormatRequestFields(),
-        )
-
+    fun `전사 세션 경로가 유효하지 않으면 잘못된 요청을 응답한다`() {
         mockMvc.perform(
             get("/v1/transcription-sessions/{sessionId}", "short").accept(MediaType.APPLICATION_JSON),
         ).andDocumentError(
@@ -167,9 +150,7 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
                 "startTranscriptionSession_${case.suffix}",
                 "전사 세션 시작",
                 "노트에 실시간 전사 세션을 생성하고 연결 대기 상태로 만든다.",
-                "StartTranscriptionSessionRequest",
-                listOf(noteIdParameter()),
-                audioFormatRequestFields(),
+                pathParameters = listOf(noteIdParameter()),
             )
         }
     }
@@ -202,11 +183,9 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
         }
     }
 
-    private fun performStart(content: String = validStartRequest()): ResultActions = mockMvc.perform(
+    private fun performStart(): ResultActions = mockMvc.perform(
         post("/v1/notes/{noteId}/transcription-sessions", DocsFixtures.NOTE_ID)
-            .contentType(MediaType.APPLICATION_JSON)
-            .accept(MediaType.APPLICATION_JSON)
-            .content(content),
+            .accept(MediaType.APPLICATION_JSON),
     )
 
     private fun performGet(): ResultActions = mockMvc.perform(
@@ -222,7 +201,6 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
         description: String,
         requestSchema: String? = null,
         pathParameters: List<ParameterDescriptor> = emptyList(),
-        requestFields: List<FieldDescriptor> = emptyList(),
     ): ResultActions = andExpect(status().`is`(status))
         .andExpect(jsonPath("$.error.code").value(code))
         .andDo(
@@ -236,7 +214,6 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
                 ),
                 snippets = buildList<Snippet> {
                     if (pathParameters.isNotEmpty()) add(pathParameters(*pathParameters.toTypedArray()))
-                    if (requestFields.isNotEmpty()) add(requestFields(*requestFields.toTypedArray()))
                     add(responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()))
                 }.toTypedArray(),
             ),
@@ -255,24 +232,6 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
             requestSchema?.let { requestSchema(Schema(it)) }
             responseSchema?.let { responseSchema(Schema(it)) }
         }
-
-    private fun audioFormatRequestFields(): List<FieldDescriptor> = listOf(
-        fieldWithPath("audioFormat").description("입력 오디오 형식").docsField(JsonFieldType.OBJECT),
-        fieldWithPath("audioFormat.mimeType")
-            .description("오디오 MIME 타입")
-            .docsField(
-                JsonFieldType.STRING,
-                example = "audio/webm;codecs=opus",
-                minLength = 1,
-                maxLength = 100,
-            ),
-        fieldWithPath("audioFormat.sampleRate")
-            .description("오디오 샘플 레이트(Hz)")
-            .docsField(JsonFieldType.NUMBER, example = 48_000, format = "int32", minimum = 1),
-        fieldWithPath("audioFormat.channels")
-            .description("오디오 채널 수")
-            .docsField(JsonFieldType.NUMBER, example = 1, format = "int32", minimum = 1),
-    )
 
     private fun sessionResponseFields(prefix: String, nullTimestamps: Boolean): List<FieldDescriptor> = listOf(
         tsidField("$prefix.sessionId", "전사 세션의 13자리 TSID", DocsFixtures.SESSION_ID),
@@ -333,20 +292,9 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
 
     private fun endReasonValues() = TranscriptionSessionEndReason.entries.map { it.name }
 
-    private fun validStartRequest(): String = objectMapper.writeValueAsString(
-        mapOf(
-            "audioFormat" to mapOf(
-                "mimeType" to "audio/webm;codecs=opus",
-                "sampleRate" to 48_000,
-                "channels" to 1,
-            ),
-        ),
-    )
-
     private fun startCommand() = StartTranscriptionSessionCommand(
         DocsFixtures.MEMBER_ID,
         DocsFixtures.NOTE_ID,
-        AudioFormat("audio/webm;codecs=opus", 48_000, 1),
     )
 
     private fun readySessionResult() = TranscriptionSessionResult(

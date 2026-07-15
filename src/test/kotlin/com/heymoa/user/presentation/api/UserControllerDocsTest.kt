@@ -37,6 +37,7 @@ class UserControllerDocsTest : AbstractDocsTest() {
             userId = DocsFixtures.MEMBER_ID,
             name = DocsFixtures.MEMBER_NAME,
             email = DocsFixtures.MEMBER_EMAIL,
+            image = "https://cdn.heymoa.com/profiles/member.png",
         )
 
         mockMvc.perform(get("/v1/users/me").accept(MediaType.APPLICATION_JSON))
@@ -46,6 +47,7 @@ class UserControllerDocsTest : AbstractDocsTest() {
             .andExpect(jsonPath("$.data.userId").value(DocsFixtures.MEMBER_ID))
             .andExpect(jsonPath("$.data.name").value(DocsFixtures.MEMBER_NAME))
             .andExpect(jsonPath("$.data.email").value(DocsFixtures.MEMBER_EMAIL))
+            .andExpect(jsonPath("$.data.image").value("https://cdn.heymoa.com/profiles/member.png"))
             .andExpect(jsonPath("$.error").isEmpty)
             .andDo(
                 document(
@@ -76,6 +78,14 @@ class UserControllerDocsTest : AbstractDocsTest() {
                                         JsonFieldType.STRING,
                                         example = DocsFixtures.MEMBER_EMAIL,
                                         format = "email",
+                                    ),
+                                fieldWithPath("data.image")
+                                    .description("사용자 프로필 이미지 URL. 등록되지 않은 경우 null")
+                                    .docsField(
+                                        type = JsonFieldType.STRING,
+                                        nullable = true,
+                                        example = "https://cdn.heymoa.com/profiles/member.png",
+                                        format = "uri",
                                     ),
                             ).toTypedArray(),
                         ),

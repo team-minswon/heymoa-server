@@ -17,6 +17,16 @@ class TranscriptionSessionLifecycleHandler(
     private val noteAccessHandler: NoteAccessHandler,
     private val clock: Clock,
 ) {
+    @Transactional(readOnly = true)
+    fun requireConnectable(userId: String, sessionId: String) {
+        val session = sessionRepository.findById(sessionId)
+            ?: throw TranscriptionSessionNotFoundException()
+        noteAccessHandler.requireNoteMember(userId, session.noteId)
+        if (session.status != TranscriptionSessionStatus.READY) {
+            throw TranscriptionSessionNotActiveException()
+        }
+    }
+
     @Transactional(noRollbackFor = [TranscriptionSessionNotActiveException::class])
     fun activate(userId: String, sessionId: String): ActivatedTranscriptionSession {
         val session = sessionRepository.findByIdForUpdate(sessionId)

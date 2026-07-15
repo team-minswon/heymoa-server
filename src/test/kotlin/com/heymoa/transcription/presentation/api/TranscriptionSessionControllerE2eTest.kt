@@ -42,7 +42,6 @@ class TranscriptionSessionControllerE2eTest(
         val fixture = saveFixture()
 
         given().cookie(cookieName(), token(fixture.user))
-            .body(audioRequest())
             .post("/v1/notes/${fixture.note.id}/transcription-sessions")
             .then().statusCode(201)
             .body("data.sessionId", notNullValue())
@@ -56,9 +55,6 @@ class TranscriptionSessionControllerE2eTest(
         val now = Instant.parse("2026-07-13T00:00:00Z")
         val session = TranscriptionSession.create(
             requireNotNull(fixture.note.id),
-            "audio/webm",
-            48_000,
-            1,
             now.plusSeconds(60),
         )
         session.activate(now)
@@ -78,9 +74,6 @@ class TranscriptionSessionControllerE2eTest(
         val now = Instant.parse("2026-07-13T00:00:00Z")
         val session = TranscriptionSession.create(
             requireNotNull(fixture.note.id),
-            "audio/webm",
-            48_000,
-            1,
             now.plusSeconds(60),
         )
         session.activate(now)
@@ -100,7 +93,6 @@ class TranscriptionSessionControllerE2eTest(
         val owner = saveFixture()
         val outsider = saveFixture()
         val sessionId = given().cookie(cookieName(), token(owner.user))
-            .body(audioRequest())
             .post("/v1/notes/${owner.note.id}/transcription-sessions")
             .then().statusCode(201).extract().path<String>("data.sessionId")
 
@@ -108,17 +100,6 @@ class TranscriptionSessionControllerE2eTest(
             .get("/v1/transcription-sessions/$sessionId")
             .then().statusCode(404)
             .body("error.code", equalTo("WORKSPACE_NOT_FOUND"))
-    }
-
-    @Test
-    fun `잘못된 오디오 메타데이터를 거부한다`() {
-        val fixture = saveFixture()
-
-        given().cookie(cookieName(), token(fixture.user))
-            .body(mapOf("audioFormat" to mapOf("mimeType" to "", "sampleRate" to 0, "channels" to 0)))
-            .post("/v1/notes/${fixture.note.id}/transcription-sessions")
-            .then().statusCode(400)
-            .body("error.code", equalTo("BAD_REQUEST"))
     }
 
     private data class Fixture(val user: User, val note: Note)
@@ -134,10 +115,6 @@ class TranscriptionSessionControllerE2eTest(
         val project = projectJpaRepository.saveAndFlush(Project.create(requireNotNull(workspace.id), "출시"))
         return Fixture(user, noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "회의")))
     }
-
-    private fun audioRequest(): Map<String, Any> = mapOf(
-        "audioFormat" to mapOf("mimeType" to "audio/webm", "sampleRate" to 48_000, "channels" to 1),
-    )
 
     private fun token(user: User): String = tokenProvider.issueAccessToken(requireNotNull(user.id))
 

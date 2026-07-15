@@ -8,7 +8,7 @@ import com.heymoa.note.application.GetNoteService
 import com.heymoa.note.application.GetNotesService
 import com.heymoa.note.application.UpdateNoteService
 import com.heymoa.note.application.dto.CreateNoteCommand
-import com.heymoa.note.application.dto.NoteProjection
+import com.heymoa.note.application.dto.NoteListProjection
 import com.heymoa.note.application.dto.NoteResult
 import com.heymoa.note.application.dto.UpdateNoteCommand
 import com.heymoa.note.application.exception.NoteNotFoundException
@@ -101,6 +101,8 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         )
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.notes[0].noteId").value(DocsFixtures.NOTE_ID))
+            .andExpect(jsonPath("$.data.notes[0].lastRecordedAt").value(DocsFixtures.OCCURRED_AT.toString()))
+            .andExpect(jsonPath("$.data.notes[0].recordedDurationMs").value(6_500))
             .andDo(
                 document(
                     identifier = "getNotes_Success",
@@ -114,7 +116,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(
                                 fieldWithPath("data.notes").description("노트 목록").docsField(JsonFieldType.ARRAY),
-                                *noteResponseFields("data.notes[]").toTypedArray(),
+                                *noteListResponseFields("data.notes[]").toTypedArray(),
                             ).toTypedArray(),
                         ),
                     ),
@@ -371,6 +373,18 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         instantField("$prefix.updatedAt", "노트 수정 시각"),
     )
 
+    private fun noteListResponseFields(prefix: String): List<FieldDescriptor> = noteResponseFields(prefix) + listOf(
+        instantField("$prefix.lastRecordedAt", "가장 최근 녹음 시작 시각", nullable = true),
+        fieldWithPath("$prefix.recordedDurationMs")
+            .description("전사 세션별 마지막 구간을 합산한 누적 녹음 시간(ms)")
+            .docsField(
+                JsonFieldType.NUMBER,
+                example = 6_500,
+                format = "int64",
+                minimum = 0,
+            ),
+    )
+
     private fun projectIdParameter() = tsidParameter(
         "projectId",
         "프로젝트의 13자리 TSID",
@@ -405,11 +419,13 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         DocsFixtures.OCCURRED_AT,
     )
 
-    private fun noteProjection() = NoteProjection(
+    private fun noteProjection() = NoteListProjection(
         DocsFixtures.NOTE_ID,
         DocsFixtures.PROJECT_ID,
         DocsFixtures.NOTE_TITLE,
         DocsFixtures.OCCURRED_AT,
         DocsFixtures.OCCURRED_AT,
+        DocsFixtures.OCCURRED_AT,
+        6_500,
     )
 }

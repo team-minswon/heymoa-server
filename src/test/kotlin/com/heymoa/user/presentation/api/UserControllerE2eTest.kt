@@ -9,6 +9,8 @@ import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
 import io.restassured.RestAssured.given
 import org.hamcrest.Matchers.equalTo
+import org.hamcrest.Matchers.hasKey
+import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 
 class UserControllerE2eTest(
@@ -21,7 +23,12 @@ class UserControllerE2eTest(
     fun `인증 사용자는 자신의 정보를 조회한다`() {
         val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀"))
         val user = userJpaRepository.saveAndFlush(
-            User("홍길동", "me@example.com", null, requireNotNull(workspace.id)),
+            User(
+                "홍길동",
+                "me@example.com",
+                "https://cdn.heymoa.com/profiles/member.png",
+                requireNotNull(workspace.id),
+            ),
         )
 
         given()
@@ -32,6 +39,23 @@ class UserControllerE2eTest(
             .body("data.userId", equalTo(user.id))
             .body("data.name", equalTo("홍길동"))
             .body("data.email", equalTo("me@example.com"))
+            .body("data.image", equalTo("https://cdn.heymoa.com/profiles/member.png"))
+    }
+
+    @Test
+    fun `프로필 이미지가 없으면 null 필드를 반환한다`() {
+        val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀"))
+        val user = userJpaRepository.saveAndFlush(
+            User("홍길동", "without-image@example.com", null, requireNotNull(workspace.id)),
+        )
+
+        given()
+            .cookie(authProperties.accessToken.cookie.name, tokenProvider.issueAccessToken(requireNotNull(user.id)))
+            .get("/v1/users/me")
+            .then()
+            .statusCode(200)
+            .body("data", hasKey("image"))
+            .body("data.image", nullValue())
     }
 
     @Test

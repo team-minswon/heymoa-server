@@ -31,15 +31,15 @@ class TranscriptQueryDaoIT(
         val firstSession = saveCompletedSession(requireNotNull(note.id), Instant.parse("2026-07-13T00:00:00Z"))
         val secondSession = saveCompletedSession(requireNotNull(note.id), Instant.parse("2026-07-13T00:01:00Z"))
         val otherSession = saveCompletedSession(requireNotNull(other.id), Instant.parse("2026-07-13T00:02:00Z"))
-        segmentJpaRepository.saveAndFlush(TranscriptSegment.create(requireNotNull(firstSession.id), 2, "둘", null, null))
+        segmentJpaRepository.saveAndFlush(TranscriptSegment.create(requireNotNull(firstSession.id), 2, "둘", 10, 20))
         segmentJpaRepository.saveAndFlush(
-            TranscriptSegment.create(requireNotNull(firstSession.id), 1, "하나", null, null),
+            TranscriptSegment.create(requireNotNull(firstSession.id), 1, "하나", 0, 10),
         )
         segmentJpaRepository.saveAndFlush(
-            TranscriptSegment.create(requireNotNull(secondSession.id), 1, "셋", null, null),
+            TranscriptSegment.create(requireNotNull(secondSession.id), 1, "셋", 0, 10),
         )
         segmentJpaRepository.saveAndFlush(
-            TranscriptSegment.create(requireNotNull(otherSession.id), 1, "제외", null, null),
+            TranscriptSegment.create(requireNotNull(otherSession.id), 1, "제외", 0, 10),
         )
 
         val transcript = transcriptQueryDao.findAllByNoteId(requireNotNull(note.id))
@@ -48,7 +48,7 @@ class TranscriptQueryDaoIT(
     }
 
     private fun saveCompletedSession(noteId: String, startedAt: Instant): TranscriptionSession {
-        val session = TranscriptionSession.create(noteId, "audio/webm", 48_000, 1, startedAt.plusSeconds(60))
+        val session = TranscriptionSession.create(noteId, startedAt.plusSeconds(60))
         session.activate(startedAt)
         session.complete(startedAt.plusSeconds(10))
         return sessionJpaRepository.saveAndFlush(session)

@@ -35,6 +35,7 @@ val ktlintVersion = "1.8.0"
 val logstashVersion = "9.0"
 val hypersistenceUtilsVersion = "3.15.4"
 val restdocsApiSpecVersion = "0.19.4"
+val mockWebServerVersion = "4.12.0"
 
 dependencies {
     // spring
@@ -91,6 +92,7 @@ dependencies {
     testImplementation("org.springframework.restdocs:spring-restdocs-mockmvc")
     testImplementation("com.epages:restdocs-api-spec-mockmvc:$restdocsApiSpecVersion")
     testImplementation("com.fasterxml.jackson.dataformat:jackson-dataformat-yaml")
+    testImplementation("com.squareup.okhttp3:mockwebserver:$mockWebServerVersion")
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
@@ -119,8 +121,21 @@ spotless {
     }
 }
 
-tasks.withType<Test> {
-    useJUnitPlatform()
+tasks.named<Test>("test") {
+    useJUnitPlatform {
+        excludeTags("openai-smoke")
+    }
+}
+
+tasks.register<Test>("openAiSmokeTest") {
+    group = "verification"
+    description = "Runs the opt-in OpenAI realtime transcription smoke test"
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    useJUnitPlatform {
+        includeTags("openai-smoke")
+    }
+    shouldRunAfter(tasks.test)
 }
 
 openapi3 {

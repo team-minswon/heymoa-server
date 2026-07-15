@@ -1,7 +1,7 @@
 package com.heymoa.note.application
 
-import com.heymoa.note.application.dto.NoteProjection
+import com.heymoa.note.application.dto.NoteListProjection
 
 interface NoteQueryDao {
-    fun findAllByProjectId(projectId: String): List<NoteProjection>
+    fun findAllByProjectId(projectId: String): List<NoteListProjection>
 }

@@ -28,6 +28,9 @@
 - 외부 응답 DTO는 **`Response`** 접미사로 명명합니다.
 - application의 `Result`, `Projection` 및 domain 모델을 API 응답으로 직접 노출하지 않습니다.
 - Controller에서 application 결과를 presentation 응답 DTO로 변환합니다.
+- REST 계약은 Spring REST Docs와 `restdocs-api-spec` 기반 DocsTest로 검증하고, `build/api-spec/openapi3.yml`을 생성합니다.
+- WebSocket 계약은 저장소 루트의 `asyncapi.yml`을 소스로 관리하고 실제 presentation DTO 직렬화와 함께 검증합니다.
+- Swagger/springdoc 어노테이션이나 수동 REST OpenAPI YAML을 병행하지 않습니다.
 
 ### ⑤ 외부 식별자 규칙 (Public Identifier Rules)
 - URL path/query, API 요청·응답, 외부 이벤트 등 **시스템 외부에 노출되는 식별자는 TSID를 사용**합니다.
@@ -66,7 +69,14 @@
 - field와 parameter는 required/optional과 nullable을 구분하고 실제 example, enum, format, pattern, 길이 및 범위 제약을 기록합니다.
 - OpenAPI 최종 산출물은 `./gradlew openapi3`으로 **`build/api-spec/openapi3.yml`** 에 생성하며 build 산출물을 Git에 커밋하지 않습니다.
 
-### ③ 테스트 중요도 우선순위 (Focus Points)
+### ③ WebSocket 및 AsyncAPI 문서화
+- WebSocket 계약이나 DTO를 변경하기 전에 **`src/test/kotlin/com/heymoa/support/docs/asyncapi/AGENTS.md`** 를 읽습니다.
+- AsyncAPI 원본은 저장소 루트의 **`asyncapi.yml`** 하나로 관리하며 실제 DTO를 직렬화하는 `XxxWebSocketDocsTest`로 message schema와 example을 검증합니다.
+- message마다 required/nullable, enum, pattern, 범위, 구체적 example을 기록하고 binary frame의 media type, encoding, 크기 제한도 명시합니다.
+- 인증 cookie와 Origin 요구사항, 메시지 순서, timeout, terminal event 및 WebSocket close code를 실제 구현과 일치시킵니다.
+- `asyncapi.yml`은 `npx --yes @asyncapi/cli validate asyncapi.yml`로 검증합니다.
+
+### ④ 테스트 중요도 우선순위 (Focus Points)
 - 사소한 Getter/Setter 또는 보일러플레이트 코드에 대한 의미 없는 테스트는 전면 배제합니다 (YAGNI).
 - 아래의 **핵심 영역에 집중하여 테스트**를 추가하고 보강합니다:
   - **동시성(Concurrency) 제어**: 비관적 락(Lock) 획득 및 데이터 누수 방지 테스트

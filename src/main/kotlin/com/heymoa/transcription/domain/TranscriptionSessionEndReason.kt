@@ -1,9 +1,9 @@
 package com.heymoa.transcription.domain
 
 enum class TranscriptionSessionEndReason {
-    CLIENT_DISCONNECTED,
     READY_TIMEOUT,
-    STT_FAILURE,
-    AUDIO_ARCHIVE_FAILURE,
+    CLIENT_DISCONNECTED,
+    CLIENT_PROTOCOL_ERROR,
+    OPENAI_ERROR,
     INTERNAL_ERROR,
 }

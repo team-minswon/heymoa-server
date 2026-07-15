@@ -8,8 +8,8 @@ data class TranscriptResponse(val segments: List<TranscriptSegmentResponse>) {
         val transcriptionSessionId: String,
         val sequence: Long,
         val text: String,
-        val startedAtMs: Long?,
-        val endedAtMs: Long?,
+        val startedAtMs: Long,
+        val endedAtMs: Long,
     ) {
         companion object {
             fun from(projection: TranscriptSegmentProjection): TranscriptSegmentResponse = TranscriptSegmentResponse(

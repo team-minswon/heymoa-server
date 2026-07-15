@@ -11,9 +11,15 @@ class TranscriptionSessionTest :
         val createdAt = Instant.parse("2026-07-13T00:00:00Z")
         val expiresAt = createdAt.plusSeconds(60)
 
-        fun ready() = TranscriptionSession.create("0HZX2K7M9Q4AB", "audio/webm", 48_000, 1, expiresAt)
+        fun ready() = TranscriptionSession.create("0HZX2K7M9Q4AB", expiresAt)
 
         describe("전사 세션 상태를 변경하면") {
+            it("오디오 선택값 없이 READY 세션을 생성한다") {
+                val session = ready()
+                session.noteId shouldBe "0HZX2K7M9Q4AB"
+                session.status shouldBe TranscriptionSessionStatus.READY
+            }
+
             it("READY를 ACTIVE로 전환한다") {
                 val session = ready()
                 session.activate(createdAt)

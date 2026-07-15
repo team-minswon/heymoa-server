@@ -1,12 +1,14 @@
 package com.heymoa.transcription.presentation.ws.dto
 
+import com.fasterxml.jackson.annotation.JsonInclude
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 
+@JsonInclude(JsonInclude.Include.NON_NULL)
 data class TranscriptionServerMessage(
     val type: TranscriptionServerMessageType,
     val sessionId: String? = null,
     val segmentId: String? = null,
-    val segmentKey: String? = null,
+    val utteranceId: String? = null,
     val sequence: Long? = null,
     val text: String? = null,
     val startedAtMs: Long? = null,
@@ -23,14 +25,14 @@ data class TranscriptionServerMessage(
 
             is TranscriptionStreamEvent.Partial -> TranscriptionServerMessage(
                 type = TranscriptionServerMessageType.PARTIAL,
-                segmentKey = event.segmentKey,
+                utteranceId = event.utteranceId,
                 text = event.text,
             )
 
             is TranscriptionStreamEvent.Final -> TranscriptionServerMessage(
                 type = TranscriptionServerMessageType.FINAL,
                 segmentId = event.segmentId,
-                segmentKey = event.segmentKey,
+                utteranceId = event.utteranceId,
                 sequence = event.sequence,
                 text = event.text,
                 startedAtMs = event.startedAtMs,

@@ -54,6 +54,13 @@ auth:
 
 transcription:
   ready-timeout: 1m
+  openai:
+    api-key: ${OPENAI_API_KEY:}
+    endpoint: ${OPENAI_REALTIME_ENDPOINT:wss://api.openai.com/v1/realtime?intent=transcription}
+    delay: low
+    connect-timeout: 5s
+    final-drain-timeout: 10s
+    max-commit-audio-duration: 2s
   websocket:
     max-binary-message-size: 1MB
     max-text-message-size: 16KB

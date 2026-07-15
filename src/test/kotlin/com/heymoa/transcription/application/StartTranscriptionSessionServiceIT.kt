@@ -5,7 +5,6 @@ import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.project.domain.Project
 import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
-import com.heymoa.transcription.application.dto.AudioFormat
 import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
 import com.heymoa.transcription.domain.TranscriptionSession
@@ -64,9 +63,6 @@ class StartTranscriptionSessionServiceIT(
         val expired = sessionJpaRepository.saveAndFlush(
             TranscriptionSession.create(
                 requireNotNull(fixture.note.id),
-                "audio/webm",
-                48_000,
-                1,
                 clock.instant().minusSeconds(1),
             ),
         )
@@ -126,6 +122,5 @@ class StartTranscriptionSessionServiceIT(
     private fun command(fixture: Fixture): StartTranscriptionSessionCommand = StartTranscriptionSessionCommand(
         requireNotNull(fixture.user.id),
         requireNotNull(fixture.note.id),
-        AudioFormat("audio/webm", 48_000, 1),
     )
 }

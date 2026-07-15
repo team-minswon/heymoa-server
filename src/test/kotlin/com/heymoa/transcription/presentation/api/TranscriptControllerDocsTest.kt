@@ -77,19 +77,17 @@ class TranscriptControllerDocsTest : AbstractDocsTest() {
                                     .description("확정 전사 텍스트")
                                     .docsField(JsonFieldType.STRING, example = "안녕하세요."),
                                 fieldWithPath("data.segments[].startedAtMs")
-                                    .description("오디오 시작 오프셋(ms)")
+                                    .description("세션 시작 기준 PCM 구간 시작 밀리초")
                                     .docsField(
                                         JsonFieldType.NUMBER,
-                                        nullable = true,
                                         example = 0,
                                         format = "int64",
                                         minimum = 0,
                                     ),
                                 fieldWithPath("data.segments[].endedAtMs")
-                                    .description("오디오 종료 오프셋(ms)")
+                                    .description("세션 시작 기준 PCM 구간 종료 밀리초")
                                     .docsField(
                                         JsonFieldType.NUMBER,
-                                        nullable = true,
                                         example = 1_200,
                                         format = "int64",
                                         minimum = 0,

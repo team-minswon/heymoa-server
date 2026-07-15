@@ -2,31 +2,30 @@ package com.heymoa.transcription.domain
 
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
-import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 
 class TranscriptSegmentTest :
     DescribeSpec({
         describe("확정 전사 구간을 생성하면") {
-            it("본문 공백을 제거하고 nullable 타임스탬프를 보존한다") {
-                val segment = TranscriptSegment.create("0HZX2K7M9Q4AB", 1, " 안녕하세요 ", null, null)
+            it("확정 전사 구간의 시작과 종료 시각을 보존한다") {
+                val segment = TranscriptSegment.create("0HZX2K7M9Q4AB", 1, " 안녕하세요 ", 0, 1_200)
                 segment.text shouldBe "안녕하세요"
-                segment.startedAtMs.shouldBeNull()
-                segment.endedAtMs.shouldBeNull()
+                segment.startedAtMs shouldBe 0
+                segment.endedAtMs shouldBe 1_200
             }
 
             it("빈 본문과 양수가 아닌 순서를 거부한다") {
                 shouldThrow<IllegalArgumentException> {
-                    TranscriptSegment.create("0HZX2K7M9Q4AB", 1, "   ", null, null)
+                    TranscriptSegment.create("0HZX2K7M9Q4AB", 1, "   ", 0, 10)
                 }
                 shouldThrow<IllegalArgumentException> {
-                    TranscriptSegment.create("0HZX2K7M9Q4AB", 0, "회의", null, null)
+                    TranscriptSegment.create("0HZX2K7M9Q4AB", 0, "회의", 0, 10)
                 }
             }
 
-            it("음수 타임스탬프와 역전된 범위를 거부한다") {
+            it("음수이거나 역전된 구간을 거부한다") {
                 shouldThrow<IllegalArgumentException> {
-                    TranscriptSegment.create("0HZX2K7M9Q4AB", 1, "회의", -1, null)
+                    TranscriptSegment.create("0HZX2K7M9Q4AB", 1, "회의", -1, 10)
                 }
                 shouldThrow<IllegalArgumentException> {
                     TranscriptSegment.create("0HZX2K7M9Q4AB", 1, "회의", 20, 10)

@@ -17,7 +17,12 @@ class UserDaoIT(
     fun `사용자 ID로 현재 사용자 정보만 조회한다`() {
         val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀"))
         val target = userJpaRepository.saveAndFlush(
-            User("홍길동", "target@example.com", null, requireNotNull(workspace.id)),
+            User(
+                "홍길동",
+                "target@example.com",
+                "https://cdn.heymoa.com/profiles/member.png",
+                requireNotNull(workspace.id),
+            ),
         )
         userJpaRepository.saveAndFlush(
             User("다른 사용자", "other@example.com", null, requireNotNull(workspace.id)),
@@ -29,6 +34,7 @@ class UserDaoIT(
         assertThat(result?.userId).isEqualTo(target.id)
         assertThat(result?.name).isEqualTo("홍길동")
         assertThat(result?.email).isEqualTo("target@example.com")
+        assertThat(result?.image).isEqualTo("https://cdn.heymoa.com/profiles/member.png")
     }
 
     @Test

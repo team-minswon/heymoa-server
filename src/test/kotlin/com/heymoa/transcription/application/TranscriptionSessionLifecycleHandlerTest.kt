@@ -30,6 +30,38 @@ class TranscriptionSessionLifecycleHandlerTest :
         val sessionId = "0HZX2K7M9Q4AB"
         val noteId = "0HZX2K7M9Q4AC"
 
+        describe("세션 연결 가능성을 확인하면") {
+            val connectUserId = "0HZX2K7M9Q4AD"
+            val connectSessionId = "0HZX2K7M9Q4AE"
+            val connectNoteId = "0HZX2K7M9Q4AF"
+
+            it("노트 접근 권한과 READY 상태를 확인한다") {
+                val session = mockk<TranscriptionSession> {
+                    every { this@mockk.noteId } returns connectNoteId
+                    every { status } returns TranscriptionSessionStatus.READY
+                }
+                every { repository.findById(connectSessionId) } returns session
+                every { noteAccessHandler.requireNoteMember(connectUserId, connectNoteId) } returns mockk()
+
+                handler.requireConnectable(connectUserId, connectSessionId)
+
+                verify { noteAccessHandler.requireNoteMember(connectUserId, connectNoteId) }
+            }
+
+            it("READY가 아니면 연결을 거부한다") {
+                val session = mockk<TranscriptionSession> {
+                    every { this@mockk.noteId } returns connectNoteId
+                    every { status } returns TranscriptionSessionStatus.ACTIVE
+                }
+                every { repository.findById(connectSessionId) } returns session
+                every { noteAccessHandler.requireNoteMember(connectUserId, connectNoteId) } returns mockk()
+
+                shouldThrow<TranscriptionSessionNotActiveException> {
+                    handler.requireConnectable(connectUserId, connectSessionId)
+                }
+            }
+        }
+
         describe("세션을 활성화하면") {
             it("노트 접근을 확인한 뒤 READY를 활성화한다") {
                 val session = mockk<TranscriptionSession> {
@@ -37,9 +69,6 @@ class TranscriptionSessionLifecycleHandlerTest :
                     every { this@mockk.noteId } returns noteId
                     every { status } returns TranscriptionSessionStatus.READY
                     every { readyExpiresAt } returns now.plusSeconds(1)
-                    every { audioMimeType } returns "audio/webm"
-                    every { audioSampleRate } returns 48_000
-                    every { audioChannels } returns 1
                     every { activate(now) } just Runs
                 }
                 every { repository.findByIdForUpdate(sessionId) } returns session

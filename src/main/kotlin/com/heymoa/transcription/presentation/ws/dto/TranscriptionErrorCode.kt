@@ -1,14 +1,13 @@
 package com.heymoa.transcription.presentation.ws.dto
 
-import com.fasterxml.jackson.annotation.JsonValue
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 
-enum class TranscriptionErrorCode(@get:JsonValue val value: String) {
-    INVALID_AUDIO("invalid_audio"),
-    SESSION_NOT_ACTIVE("session_not_active"),
-    STT_STREAM_FAILED("stt_stream_failed"),
-    AUDIO_ARCHIVE_FAILED("audio_archive_failed"),
-    INTERNAL_ERROR("internal_error"),
+enum class TranscriptionErrorCode {
+    INVALID_CLIENT_MESSAGE,
+    INVALID_AUDIO_FRAME,
+    OPENAI_CONNECTION_FAILED,
+    OPENAI_TRANSCRIPTION_FAILED,
+    INTERNAL_ERROR,
     ;
 
     companion object {

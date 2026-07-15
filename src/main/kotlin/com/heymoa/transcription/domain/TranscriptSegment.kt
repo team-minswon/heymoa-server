@@ -15,10 +15,10 @@ class TranscriptSegment private constructor(
     @Column(nullable = false)
     val sequence: Long,
     text: String,
-    @Column
-    val startedAtMs: Long?,
-    @Column
-    val endedAtMs: Long?,
+    @Column(nullable = false)
+    val startedAtMs: Long,
+    @Column(nullable = false)
+    val endedAtMs: Long,
 ) : AuditableEntity() {
     @Id
     @Tsid
@@ -29,15 +29,12 @@ class TranscriptSegment private constructor(
     val text: String = text.trim()
 
     init {
-        val startedAtMs = this.startedAtMs
-        val endedAtMs = this.endedAtMs
-
         require(transcriptionSessionId.length == 13) { "전사 세션 ID는 13자리여야 합니다." }
         require(sequence > 0) { "전사 순서는 양수여야 합니다." }
         require(this.text.isNotEmpty()) { "확정 전사 본문은 비어 있을 수 없습니다." }
-        require(startedAtMs == null || startedAtMs >= 0) { "시작 시각은 음수일 수 없습니다." }
-        require(endedAtMs == null || endedAtMs >= 0) { "종료 시각은 음수일 수 없습니다." }
-        require(startedAtMs == null || endedAtMs == null || endedAtMs >= startedAtMs) {
+        require(startedAtMs >= 0) { "시작 시각은 음수일 수 없습니다." }
+        require(endedAtMs >= 0) { "종료 시각은 음수일 수 없습니다." }
+        require(endedAtMs >= startedAtMs) {
             "종료 시각은 시작 시각보다 빠를 수 없습니다."
         }
     }
@@ -47,8 +44,8 @@ class TranscriptSegment private constructor(
             transcriptionSessionId: String,
             sequence: Long,
             text: String,
-            startedAtMs: Long?,
-            endedAtMs: Long?,
+            startedAtMs: Long,
+            endedAtMs: Long,
         ): TranscriptSegment = TranscriptSegment(
             transcriptionSessionId,
             sequence,

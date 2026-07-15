@@ -1,6 +1,6 @@
 package com.heymoa.transcription.application
 
-import com.heymoa.transcription.application.dto.PersistFinalTranscriptCommand
+import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
 import com.heymoa.transcription.application.dto.TranscriptSegmentResult
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
@@ -10,12 +10,12 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 
 @Component
-class PersistFinalTranscriptHandler(
+class PersistTranscriptSegmentHandler(
     private val sessionRepository: TranscriptionSessionRepository,
     private val segmentRepository: TranscriptSegmentRepository,
 ) {
     @Transactional
-    operator fun invoke(command: PersistFinalTranscriptCommand): TranscriptSegmentResult {
+    operator fun invoke(command: PersistTranscriptSegmentCommand): TranscriptSegmentResult {
         val session = sessionRepository.findByIdForUpdate(command.sessionId)
             ?: throw TranscriptionSessionNotFoundException()
         if (session.status != TranscriptionSessionStatus.ACTIVE) {

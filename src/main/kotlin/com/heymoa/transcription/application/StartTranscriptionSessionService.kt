@@ -31,12 +31,8 @@ class StartTranscriptionSessionService(
                 throw ActiveTranscriptionSessionException()
             }
         }
-        val format = command.audioFormat
         val session = TranscriptionSession.create(
             command.noteId,
-            format.mimeType,
-            format.sampleRate,
-            format.channels,
             now.plus(transcriptionProperties.readyTimeout),
         )
         return TranscriptionSessionResult.from(transcriptionSessionRepository.save(session))

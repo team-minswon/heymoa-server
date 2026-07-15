@@ -15,6 +15,7 @@ class UserDaoImpl(private val queryFactory: JPAQueryFactory) : UserDao {
                 user.id,
                 user.name,
                 user.email,
+                user.image,
             ),
         )
         .from(user)
