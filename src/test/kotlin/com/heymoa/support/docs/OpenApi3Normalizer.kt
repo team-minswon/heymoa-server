@@ -15,10 +15,15 @@ object OpenApi3Normalizer {
     private val yamlMapper = ObjectMapper(YAMLFactory())
     private val jsonMapper = ObjectMapper()
     private val httpMethods = setOf("get", "post", "put", "patch", "delete")
-    private val publicOperations = setOf(
-        OperationKey("/v1/auth/refresh", "post"),
-        OperationKey("/v1/auth/logout", "post"),
+    private val credentialCookies = mapOf(
+        OperationKey("/v1/auth/refresh", "post") to CredentialCookie("refresh_token", DocsFixtures.REFRESH_TOKEN),
+        OperationKey("/v1/auth/logout", "post") to CredentialCookie("refresh_token", DocsFixtures.REFRESH_TOKEN),
+        OperationKey("/v1/auth/signup/context", "get") to
+            CredentialCookie("signup_ticket", "signup-ticket-example"),
+        OperationKey("/v1/auth/signup/confirm", "post") to
+            CredentialCookie("signup_ticket", "signup-ticket-example"),
     )
+    private val publicOperations = credentialCookies.keys
     private val documentSuffix = Regex("_(Success|Unauthorized|Forbidden|BadRequest|[A-Z][A-Za-z0-9]*Exception)$")
 
     @JvmStatic
@@ -192,24 +197,29 @@ object OpenApi3Normalizer {
             applyParameterMetadata(operation, resource)
         }
         normalizeRequestExamples(operation)
-        normalizeRefreshTokenCookie(operation, key)
-        normalizeResponses(operation, key, key !in publicOperations)
+        normalizeCredentialCookie(operation, key)
+        normalizeResponses(
+            operation = operation,
+            key = key,
+            protected = key !in publicOperations,
+            hasExplicitUnauthorized = resources.any { it.status == "401" },
+        )
     }
 
-    private fun normalizeRefreshTokenCookie(operation: ObjectNode, key: OperationKey) {
-        if (key !in publicOperations) return
+    private fun normalizeCredentialCookie(operation: ObjectNode, key: OperationKey) {
+        val credentialCookie = credentialCookies[key] ?: return
         val parameters = operation.path("parameters") as? ArrayNode ?: return
         val cookieHeader = parameters
             .filterIsInstance<ObjectNode>()
             .firstOrNull { it.path("name").asText().equals("Cookie", ignoreCase = true) }
             ?: return
 
-        cookieHeader.put("name", "refresh_token")
+        cookieHeader.put("name", credentialCookie.name)
         cookieHeader.put("in", "cookie")
         val rawExample = cookieHeader.path("example").asText()
         val example = rawExample
-            .substringAfter("refresh_token=", rawExample)
-            .ifBlank { DocsFixtures.REFRESH_TOKEN }
+            .substringAfter("${credentialCookie.name}=", rawExample)
+            .ifBlank { credentialCookie.defaultExample }
         cookieHeader.put("example", example)
     }
 
@@ -249,7 +259,12 @@ object OpenApi3Normalizer {
         }
     }
 
-    private fun normalizeResponses(operation: ObjectNode, key: OperationKey, protected: Boolean) {
+    private fun normalizeResponses(
+        operation: ObjectNode,
+        key: OperationKey,
+        protected: Boolean,
+        hasExplicitUnauthorized: Boolean,
+    ) {
         val responses = operation.objectNode("responses")
         responses.properties().forEach { (status, responseNode) ->
             val response = responseNode as? ObjectNode ?: return@forEach
@@ -259,7 +274,7 @@ object OpenApi3Normalizer {
 
         if (protected) {
             responses.putObject("401").put("${'$'}ref", "#/components/responses/Unauthorized")
-        } else {
+        } else if (!hasExplicitUnauthorized) {
             responses.remove("401")
         }
     }
@@ -412,6 +427,8 @@ object OpenApi3Normalizer {
     private fun ObjectNode.objectNode(name: String): ObjectNode = get(name) as? ObjectNode ?: putObject(name)
 
     private data class OperationKey(val path: String, val method: String)
+
+    private data class CredentialCookie(val name: String, val defaultExample: String)
 
     private data class ResourceMetadata(
         val operationId: String,

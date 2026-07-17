@@ -318,7 +318,79 @@ class OpenApi3NormalizerTest {
         assertThat(operation["parameters"].none { it["name"].asText() == "Cookie" }).isTrue()
     }
 
+    @Test
+    fun `가입 조회와 확정 operation은 공개하고 signup ticket 쿠키로 정규화한다`() {
+        val source = tempDir.resolve("signup-openapi3.yaml")
+        val snippets = tempDir.resolve("signup-snippets")
+        val target = tempDir.resolve("signup-openapi3.yml")
+        Files.createDirectories(snippets)
+        writeResource(
+            snippets = snippets,
+            identifier = "getSignupContext_SignupTicketRequiredException",
+            path = "/v1/auth/signup/context",
+            method = "GET",
+            status = 401,
+        )
+        writeResource(
+            snippets = snippets,
+            identifier = "confirmSignup_SignupTicketRequiredException",
+            path = "/v1/auth/signup/confirm",
+            method = "POST",
+            status = 401,
+        )
+        Files.writeString(
+            source,
+            """
+            openapi: 3.0.1
+            info: {title: API, version: 0}
+            paths:
+              /v1/auth/signup/context:
+                get:
+                  operationId: getSignupContext_Success
+                  parameters:
+                    - name: Cookie
+                      in: header
+                      required: false
+                      description: 가입 티켓 쿠키
+                      example: signup_ticket=signup-ticket-example
+                      schema: {type: string}
+                  responses:
+                    '200': {description: '200'}
+                    '401': {description: '401'}
+              /v1/auth/signup/confirm:
+                post:
+                  operationId: confirmSignup_Success
+                  parameters:
+                    - name: Cookie
+                      in: header
+                      required: false
+                      description: 가입 티켓 쿠키
+                      example: signup_ticket=signup-ticket-example
+                      schema: {type: string}
+                  responses:
+                    '200': {description: '200'}
+                    '401': {description: '401'}
+            components: {schemas: {}}
+            """.trimIndent(),
+        )
+
+        OpenApi3Normalizer.normalize(source, snippets, target)
+
+        val root = yamlMapper.readTree(target.toFile())
+        listOf("get" to "context", "post" to "confirm").forEach { (method, endpoint) ->
+            val operation = root.at("/paths/~1v1~1auth~1signup~1$endpoint/$method")
+            assertThat(operation["security"]).isEmpty()
+            assertThat(operation["responses"].has("401")).isTrue()
+            assertThat(operation.at("/responses/401/${'$'}ref").isMissingNode).isTrue()
+            val cookie = operation["parameters"].single()
+            assertThat(cookie["name"].asText()).isEqualTo("signup_ticket")
+            assertThat(cookie["in"].asText()).isEqualTo("cookie")
+            assertThat(cookie["example"].asText()).isEqualTo("signup-ticket-example")
+        }
+    }
+
     private fun writeResource(snippets: Path, identifier: String, path: String, method: String, status: Int) {
+        Files.createDirectories(snippets.resolve(identifier))
         Files.writeString(
             snippets.resolve("$identifier/resource.json"),
             """
