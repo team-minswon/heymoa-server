@@ -311,6 +311,22 @@ class WorkspaceControllerE2eTest(
     }
 
     @Test
+    fun `OWNER는 워크스페이스 정보를 변경한다`() {
+        val workspace = saveWorkspace("기존 이름")
+        val owner = saveUser("소유자", "owner-update@example.com", workspace)
+        saveMember(workspace, owner, WorkspaceMemberRole.OWNER)
+
+        given()
+            .cookie(cookieName(), accessToken(owner))
+            .body(mapOf("name" to "소유자 제품팀", "description" to "소유자가 변경"))
+            .put("/v1/workspaces/${workspace.id}")
+            .then()
+            .statusCode(200)
+            .body("data.name", equalTo("소유자 제품팀"))
+            .body("data.description", equalTo("소유자가 변경"))
+    }
+
+    @Test
     fun `MEMBER는 워크스페이스 정보를 변경할 수 없다`() {
         val workspace = saveWorkspace("기존 이름")
         val member = saveUser("멤버", "member@example.com", workspace)

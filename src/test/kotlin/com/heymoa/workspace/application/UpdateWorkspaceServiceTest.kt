@@ -4,8 +4,6 @@ import com.heymoa.workspace.application.dto.UpdateWorkspaceCommand
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.heymoa.workspace.domain.Workspace
-import com.heymoa.workspace.domain.WorkspaceMember
-import com.heymoa.workspace.domain.WorkspaceMemberRole
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -22,18 +20,17 @@ class UpdateWorkspaceServiceTest :
         val command = UpdateWorkspaceCommand(userId, workspaceId, " 제품팀 ", " 설명 ")
 
         describe("워크스페이스 정보를 변경할 때") {
-            it("ADMIN이면 정보를 변경한다") {
+            it("관리 권한이 있으면 정보를 변경한다") {
                 val workspaceRepository = mockk<WorkspaceRepository>()
-                val memberRepository = mockk<WorkspaceMemberRepository>()
-                val service = UpdateWorkspaceService(workspaceRepository, memberRepository)
-                val member = WorkspaceMember(workspaceId, userId, WorkspaceMemberRole.ADMIN)
+                val accessHandler = mockk<WorkspaceAccessHandler>()
+                val service = UpdateWorkspaceService(workspaceRepository, accessHandler)
                 val workspace = mockk<Workspace>()
                 val savedWorkspace = mockk<Workspace> {
                     every { id } returns workspaceId
                     every { name } returns "제품팀"
                     every { description } returns "설명"
                 }
-                every { memberRepository.findByWorkspaceIdAndUserId(workspaceId, userId) } returns member
+                every { accessHandler.requireManager(workspaceId, userId) } returns mockk()
                 every { workspaceRepository.findById(workspaceId) } returns workspace
                 every { workspace.update(command.name, command.description) } just Runs
                 every { workspaceRepository.save(workspace) } returns savedWorkspace
@@ -47,19 +44,18 @@ class UpdateWorkspaceServiceTest :
 
             it("MEMBER이면 권한 없음으로 처리한다") {
                 val workspaceRepository = mockk<WorkspaceRepository>()
-                val memberRepository = mockk<WorkspaceMemberRepository>()
-                val service = UpdateWorkspaceService(workspaceRepository, memberRepository)
-                val member = WorkspaceMember(workspaceId, userId, WorkspaceMemberRole.MEMBER)
-                every { memberRepository.findByWorkspaceIdAndUserId(workspaceId, userId) } returns member
+                val accessHandler = mockk<WorkspaceAccessHandler>()
+                val service = UpdateWorkspaceService(workspaceRepository, accessHandler)
+                every { accessHandler.requireManager(workspaceId, userId) } throws WorkspaceAccessDeniedException()
 
                 shouldThrow<WorkspaceAccessDeniedException> { service(command) }
             }
 
             it("멤버십이 없으면 워크스페이스를 찾을 수 없는 것으로 처리한다") {
                 val workspaceRepository = mockk<WorkspaceRepository>()
-                val memberRepository = mockk<WorkspaceMemberRepository>()
-                val service = UpdateWorkspaceService(workspaceRepository, memberRepository)
-                every { memberRepository.findByWorkspaceIdAndUserId(workspaceId, userId) } returns null
+                val accessHandler = mockk<WorkspaceAccessHandler>()
+                val service = UpdateWorkspaceService(workspaceRepository, accessHandler)
+                every { accessHandler.requireManager(workspaceId, userId) } throws WorkspaceNotFoundException()
 
                 shouldThrow<WorkspaceNotFoundException> { service(command) }
             }
