@@ -1,5 +1,6 @@
 package com.heymoa.transcription.presentation.ws
 
+import com.heymoa.common.domain.BaseException
 import com.heymoa.transcription.application.TranscriptionStreamHandler
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.presentation.ws.dto.TranscriptionServerMessage
@@ -23,6 +24,7 @@ class TranscriptionStompController(
     private val streamHandler: TranscriptionStreamHandler,
     private val messagingTemplate: SimpMessagingTemplate,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
     private val connections = ConcurrentHashMap<String, Connection>()
 
     @MessageMapping("/transcription-sessions/{sessionId}/connect")
@@ -36,12 +38,19 @@ class TranscriptionStompController(
         val connection = Connection(sessionId, stompSessionId, normalizedReplyId)
         val existing = connections.putIfAbsent(stompSessionId, connection)
         if (existing != null) {
+            log.warn(
+                "전사 STOMP 중복 connect 거절: userId={}, stompSessionId={}, boundSessionId={}, requestedSessionId={}",
+                principal.name,
+                stompSessionId,
+                existing.transcriptionSessionId,
+                sessionId,
+            )
             streamHandler.clientProtocolError(existing.transcriptionSessionId)
             return
         }
 
-        logger.info(
-            "전사 STOMP 연결 시작: sessionId={}, stompSessionId={}, userId={}",
+        log.debug(
+            "전사 STOMP session 바인딩: sessionId={}, stompSessionId={}, userId={}",
             sessionId,
             stompSessionId,
             principal.name,
@@ -56,12 +65,23 @@ class TranscriptionStompController(
             }
         } catch (exception: Exception) {
             connections.remove(stompSessionId, connection)
-            logger.warn(
-                "전사 STOMP 초기화 실패: sessionId={}, stompSessionId={}",
-                sessionId,
-                stompSessionId,
-                exception,
-            )
+            if (exception is BaseException) {
+                log.warn(
+                    "전사 STOMP 초기화 거절: userId={}, sessionId={}, stompSessionId={}, exception={}",
+                    principal.name,
+                    sessionId,
+                    stompSessionId,
+                    exception.javaClass.simpleName,
+                )
+            } else {
+                log.error(
+                    "전사 STOMP 초기화 실패: userId={}, sessionId={}, stompSessionId={}",
+                    principal.name,
+                    sessionId,
+                    stompSessionId,
+                    exception,
+                )
+            }
             val error = TranscriptionStreamEvent.Error(
                 TranscriptionStreamEvent.Code.STT_CONNECTION_FAILED,
                 "실시간 전사 서버에 연결하지 못했습니다.",
@@ -106,8 +126,8 @@ class TranscriptionStompController(
     fun disconnect(event: SessionDisconnectEvent) {
         val stompSessionId = event.sessionId
         val connection = connections.remove(stompSessionId) ?: return
-        logger.info(
-            "전사 STOMP 연결 종료: sessionId={}, stompSessionId={}",
+        log.debug(
+            "전사 STOMP session 해제: sessionId={}, stompSessionId={}",
             connection.transcriptionSessionId,
             stompSessionId,
         )
@@ -117,6 +137,12 @@ class TranscriptionStompController(
     private fun withBoundConnection(stompSessionId: String, transcriptionSessionId: String, action: () -> Unit) {
         val connection = connections[stompSessionId] ?: return
         if (connection.transcriptionSessionId != transcriptionSessionId) {
+            log.warn(
+                "전사 STOMP session 불일치: stompSessionId={}, boundSessionId={}, requestedSessionId={}",
+                stompSessionId,
+                connection.transcriptionSessionId,
+                transcriptionSessionId,
+            )
             streamHandler.clientProtocolError(connection.transcriptionSessionId)
             return
         }
@@ -141,8 +167,4 @@ class TranscriptionStompController(
     }
 
     private data class Connection(val transcriptionSessionId: String, val stompSessionId: String, val replyId: String)
-
-    companion object {
-        private val logger = LoggerFactory.getLogger(TranscriptionStompController::class.java)
-    }
 }

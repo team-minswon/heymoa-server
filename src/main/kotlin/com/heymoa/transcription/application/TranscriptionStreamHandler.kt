@@ -27,12 +27,17 @@ class TranscriptionStreamHandler(
     private val properties: TranscriptionProperties,
     private val metrics: TranscriptionMetrics,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
     private val contexts = ConcurrentHashMap<String, RuntimeContext>()
 
     fun connect(userId: String, sessionId: String, emit: (TranscriptionStreamEvent) -> Unit) {
-        logger.info("전사 stream 연결 시작: sessionId={}, userId={}", sessionId, userId)
-        val context = RuntimeContext(sessionId, emit)
+        val context = RuntimeContext(sessionId, userId, emit)
         if (contexts.putIfAbsent(sessionId, context) != null) {
+            log.warn(
+                "전사 stream 중복 연결 거절: userId={}, sessionId={}, reason=DUPLICATE_CONNECTION",
+                userId,
+                sessionId,
+            )
             throw DuplicateTranscriptionConnectionException()
         }
         try {
@@ -47,12 +52,12 @@ class TranscriptionStreamHandler(
             elevenLabsClient.connect { event -> handleProviderEvent(context, event) }
         } catch (exception: Exception) {
             metrics.providerConnectFailed()
-            logger.warn("전사 provider 연결 실패: sessionId={}", sessionId, exception)
             fail(
                 context,
                 TranscriptionSessionEndReason.STT_PROVIDER_ERROR,
                 TranscriptionStreamEvent.Code.STT_CONNECTION_FAILED,
                 "실시간 전사 서버에 연결하지 못했습니다.",
+                exception = exception,
             )
             return
         }
@@ -69,12 +74,20 @@ class TranscriptionStreamHandler(
             return
         }
         metrics.providerConnectSucceeded()
-        metrics.providerReady(Duration.ofNanos(System.nanoTime() - providerStartedAt))
+        val providerReadyDuration = Duration.ofNanos(System.nanoTime() - providerStartedAt)
+        metrics.providerReady(providerReadyDuration)
 
         try {
             lifecycleHandler.activate(userId, sessionId)
             context.activatedAtNanos = System.nanoTime()
             emit(context, TranscriptionStreamEvent.Connected(sessionId))
+            if (context.terminal) return
+            log.info(
+                "전사 stream 연결 완료: userId={}, sessionId={}, providerReadyMs={}",
+                userId,
+                sessionId,
+                providerReadyDuration.toMillis(),
+            )
         } catch (exception: Exception) {
             context.lock.withLock {
                 contexts.remove(sessionId, context)
@@ -87,7 +100,7 @@ class TranscriptionStreamHandler(
     }
 
     fun receiveAudio(sessionId: String, audio: ByteArray) {
-        val context = contexts[sessionId] ?: throw TranscriptionSessionNotActiveException()
+        val context = requireContext(sessionId, "RECEIVE_AUDIO")
         context.lock.withLock {
             if (context.closing || context.terminal) return
             val maxAudioFrameBytes = minOf(
@@ -100,6 +113,7 @@ class TranscriptionStreamHandler(
                     TranscriptionSessionEndReason.CLIENT_PROTOCOL_ERROR,
                     TranscriptionStreamEvent.Code.INVALID_AUDIO_FRAME,
                     "PCM 오디오 frame은 비어 있지 않은 짝수 byte이며 허용된 최대 크기 이하여야 합니다.",
+                    detail = "audioBytes=${audio.size}, maxAudioFrameBytes=$maxAudioFrameBytes",
                 )
                 return
             }
@@ -116,20 +130,20 @@ class TranscriptionStreamHandler(
     }
 
     fun commit(sessionId: String) {
-        val context = contexts[sessionId] ?: throw TranscriptionSessionNotActiveException()
+        val context = requireContext(sessionId, "COMMIT")
         context.lock.withLock {
             if (!context.closing && !context.terminal) commitLocked(context, awaitDrain = false)
         }
     }
 
     fun stop(sessionId: String) {
-        val context = contexts[sessionId] ?: throw TranscriptionSessionNotActiveException()
+        val context = requireContext(sessionId, "STOP")
         var remainingNanos = properties.elevenlabs.finalDrainTimeout.toNanos()
         context.lock.withLock {
             if (context.terminal) return
             context.closing = true
-            logger.info(
-                "TRANSCRIPTION_DIAG stop 시작: sessionId={}, totalAudioBytes={}, uncommittedAudioBytes={}, " +
+            log.debug(
+                "전사 stream 종료 요청: sessionId={}, totalAudioBytes={}, uncommittedAudioBytes={}, " +
                     "pendingCommits={}, awaitingStopCommit={}, hasActivePartial={}",
                 sessionId,
                 context.totalAudioBytes,
@@ -138,45 +152,24 @@ class TranscriptionStreamHandler(
                 context.awaitingStopCommit,
                 context.hasActivePartial,
             )
-            val commitRequested = commitLocked(context, awaitDrain = true)
-            logger.info(
-                "TRANSCRIPTION_DIAG stop commit 결과: sessionId={}, commitRequested={}, terminal={}, " +
-                    "pendingCommits={}, awaitingStopCommit={}",
-                sessionId,
-                commitRequested,
-                context.terminal,
-                context.pendingCommits.size,
-                context.awaitingStopCommit,
-            )
+            commitLocked(context, awaitDrain = true)
             while (!context.isDrained() && remainingNanos > 0 && !context.terminal) {
                 remainingNanos = context.drained.awaitNanos(remainingNanos)
             }
             if (context.terminal) {
-                logger.warn(
-                    "TRANSCRIPTION_DIAG stop drain 중 terminal: sessionId={}, pendingCommits={}, awaitingStopCommit={}",
-                    sessionId,
-                    context.pendingCommits.size,
-                    context.awaitingStopCommit,
-                )
                 return
             }
             if (!context.isDrained()) {
-                logger.warn(
-                    "TRANSCRIPTION_DIAG stop drain timeout: sessionId={}, pendingCommits={}, awaitingStopCommit={}",
-                    sessionId,
-                    context.pendingCommits.size,
-                    context.awaitingStopCommit,
-                )
                 metrics.stopDrainTimeout()
                 failLocked(
                     context,
                     TranscriptionSessionEndReason.STT_PROVIDER_ERROR,
                     TranscriptionStreamEvent.Code.STT_TRANSCRIPTION_FAILED,
                     "전사 완료 응답을 기다리는 중 시간이 초과되었습니다.",
+                    detail = "finalDrainTimeoutMs=${properties.elevenlabs.finalDrainTimeout.toMillis()}",
                 )
                 return
             }
-            logger.info("TRANSCRIPTION_DIAG stop drain 완료: sessionId={}", sessionId)
             context.terminal = true
             contexts.remove(sessionId, context)
         }
@@ -185,11 +178,21 @@ class TranscriptionStreamHandler(
         try {
             lifecycleHandler.complete(sessionId)
             metrics.sessionCompleted(context.elapsed())
-            logger.info("TRANSCRIPTION_DIAG 세션 완료: sessionId={}", sessionId)
+            log.info(
+                "전사 stream 완료: userId={}, sessionId={}, durationMs={}, audioBytes={}, segmentCount={}",
+                context.userId,
+                sessionId,
+                context.elapsed().toMillis(),
+                context.totalAudioBytes,
+                context.persistedSegmentCount,
+            )
             emitDirect(context, TranscriptionStreamEvent.Completed(sessionId))
         } catch (exception: Exception) {
-            logger.warn("TRANSCRIPTION_DIAG 세션 완료 저장 실패: sessionId={}", sessionId, exception)
+            log.error("전사 stream 완료 상태 저장 실패: sessionId={}", sessionId, exception)
             runCatching { lifecycleHandler.interrupt(sessionId, TranscriptionSessionEndReason.INTERNAL_ERROR) }
+                .onFailure { interruptFailure ->
+                    log.error("전사 stream 중단 상태 저장 실패: sessionId={}", sessionId, interruptFailure)
+                }
             metrics.sessionInterrupted(TranscriptionSessionEndReason.INTERNAL_ERROR, context.elapsed())
             emitDirect(
                 context,
@@ -209,8 +212,22 @@ class TranscriptionStreamHandler(
             context.closing = true
         }
         runCatching { context.connection?.close() }
-        lifecycleHandler.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_DISCONNECTED)
+        try {
+            lifecycleHandler.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_DISCONNECTED)
+        } catch (exception: Exception) {
+            log.error("전사 stream 연결 종료 상태 저장 실패: sessionId={}", sessionId, exception)
+            throw exception
+        }
         metrics.sessionInterrupted(TranscriptionSessionEndReason.CLIENT_DISCONNECTED, context.elapsed())
+        log.info(
+            "전사 stream 연결 종료: userId={}, sessionId={}, reason={}, durationMs={}, audioBytes={}, segmentCount={}",
+            context.userId,
+            sessionId,
+            TranscriptionSessionEndReason.CLIENT_DISCONNECTED,
+            context.elapsed().toMillis(),
+            context.totalAudioBytes,
+            context.persistedSegmentCount,
+        )
     }
 
     fun clientProtocolError(sessionId: String) {
@@ -220,6 +237,7 @@ class TranscriptionStreamHandler(
             TranscriptionSessionEndReason.CLIENT_PROTOCOL_ERROR,
             TranscriptionStreamEvent.Code.INVALID_CLIENT_MESSAGE,
             "지원하지 않는 STOMP message입니다.",
+            detail = "unsupported STOMP message",
         )
     }
 
@@ -257,40 +275,26 @@ class TranscriptionStreamHandler(
 
                 is ElevenLabsRealtimeTranscriptionEvent.Committed -> completeUtterance(context, event.text)
 
-                is ElevenLabsRealtimeTranscriptionEvent.CommittedWithTimestamps -> logger.debug(
+                is ElevenLabsRealtimeTranscriptionEvent.CommittedWithTimestamps -> log.debug(
                     "요청하지 않은 ElevenLabs timestamp final 무시: sessionId={}",
                     context.sessionId,
                 )
 
                 is ElevenLabsRealtimeTranscriptionEvent.Error -> {
-                    logger.warn(
-                        "TRANSCRIPTION_DIAG ElevenLabs 오류: sessionId={}, code={}, message={}, closing={}, " +
-                            "pendingCommits={}, awaitingStopCommit={}",
-                        context.sessionId,
-                        event.code,
-                        event.message,
-                        context.closing,
-                        context.pendingCommits.size,
-                        context.awaitingStopCommit,
-                    )
                     if (handleEmptyStopCommit(context, event)) return
                     if (context.ignoreProviderTermination) return
-                    failProviderLocked(context)
+                    failProviderLocked(
+                        context,
+                        detail = "providerCode=${event.code}, providerMessage=${event.message}",
+                    )
                 }
 
                 is ElevenLabsRealtimeTranscriptionEvent.Closed -> {
-                    logger.warn(
-                        "TRANSCRIPTION_DIAG ElevenLabs 연결 종료: sessionId={}, statusCode={}, reason={}, closing={}, " +
-                            "pendingCommits={}, awaitingStopCommit={}",
-                        context.sessionId,
-                        event.statusCode,
-                        event.reason,
-                        context.closing,
-                        context.pendingCommits.size,
-                        context.awaitingStopCommit,
-                    )
                     if (context.ignoreProviderTermination) return
-                    failProviderLocked(context)
+                    failProviderLocked(
+                        context,
+                        detail = "providerStatusCode=${event.statusCode}, providerReason=${event.reason}",
+                    )
                 }
             }
         }
@@ -329,8 +333,8 @@ class TranscriptionStreamHandler(
         context.hasActivePartial = false
         if (context.pendingCommits.isEmpty()) context.awaitingStopCommit = false
         if (context.closing) {
-            logger.info(
-                "TRANSCRIPTION_DIAG stop committed 처리: sessionId={}, pendingCommits={}, awaitingStopCommit={}",
+            log.debug(
+                "전사 stream 종료 중 committed 처리: sessionId={}, pendingCommits={}, awaitingStopCommit={}",
                 context.sessionId,
                 context.pendingCommits.size,
                 context.awaitingStopCommit,
@@ -358,9 +362,11 @@ class TranscriptionStreamHandler(
                 TranscriptionSessionEndReason.INTERNAL_ERROR,
                 TranscriptionStreamEvent.Code.INTERNAL_ERROR,
                 "확정 전사를 저장하지 못했습니다.",
+                exception = exception,
             )
             return
         }
+        context.persistedSegmentCount++
         metrics.completedLatency(context.elapsed())
         emit(
             context,
@@ -387,8 +393,8 @@ class TranscriptionStreamHandler(
         ) {
             return false
         }
-        logger.info(
-            "TRANSCRIPTION_DIAG stop commit에 확정할 audio 없음: sessionId={}",
+        log.debug(
+            "전사 stream 종료 commit에 확정할 audio 없음: sessionId={}",
             context.sessionId,
         )
         context.pendingCommits.clear()
@@ -414,21 +420,31 @@ class TranscriptionStreamHandler(
                 TranscriptionSessionEndReason.INTERNAL_ERROR,
                 TranscriptionStreamEvent.Code.INTERNAL_ERROR,
                 "WebSocket event를 전송하지 못했습니다.",
+                exception = exception,
             )
         }
     }
 
     private fun emitDirect(context: RuntimeContext, event: TranscriptionStreamEvent) {
         runCatching { context.emit(event) }
+            .onFailure { exception ->
+                log.error(
+                    "전사 WebSocket terminal event 전송 실패: sessionId={}, eventType={}",
+                    context.sessionId,
+                    event.javaClass.simpleName,
+                    exception,
+                )
+            }
     }
 
-    private fun failProviderLocked(context: RuntimeContext, exception: Exception? = null) {
-        if (exception != null) logger.warn("ElevenLabs realtime 처리 실패: sessionId={}", context.sessionId, exception)
+    private fun failProviderLocked(context: RuntimeContext, exception: Exception? = null, detail: String? = null) {
         failLocked(
             context,
             TranscriptionSessionEndReason.STT_PROVIDER_ERROR,
             TranscriptionStreamEvent.Code.STT_TRANSCRIPTION_FAILED,
             "실시간 전사 처리에 실패했습니다.",
+            exception = exception,
+            detail = detail,
         )
     }
 
@@ -437,8 +453,10 @@ class TranscriptionStreamHandler(
         reason: TranscriptionSessionEndReason,
         code: TranscriptionStreamEvent.Code,
         message: String,
+        exception: Exception? = null,
+        detail: String? = null,
     ) {
-        context.lock.withLock { failLocked(context, reason, code, message) }
+        context.lock.withLock { failLocked(context, reason, code, message, exception, detail) }
     }
 
     private fun failLocked(
@@ -446,23 +464,80 @@ class TranscriptionStreamHandler(
         reason: TranscriptionSessionEndReason,
         code: TranscriptionStreamEvent.Code,
         message: String,
+        exception: Exception? = null,
+        detail: String? = null,
     ) {
         if (context.terminal) return
         context.terminal = true
         context.closing = true
         contexts.remove(context.sessionId, context)
         runCatching { context.connection?.close() }
+        logFailure(context, reason, code, detail, exception)
         runCatching { lifecycleHandler.interrupt(context.sessionId, reason) }
+            .onFailure { interruptFailure ->
+                log.error(
+                    "전사 stream 중단 상태 저장 실패: sessionId={}, reason={}",
+                    context.sessionId,
+                    reason,
+                    interruptFailure,
+                )
+            }
         metrics.sessionInterrupted(reason, context.elapsed())
         emitDirect(context, TranscriptionStreamEvent.Error(code, message))
         context.drained.signalAll()
+    }
+
+    private fun requireContext(sessionId: String, operation: String): RuntimeContext = contexts[sessionId] ?: run {
+        log.warn(
+            "비활성 전사 stream message 거절: sessionId={}, operation={}, reason=SESSION_NOT_ACTIVE",
+            sessionId,
+            operation,
+        )
+        throw TranscriptionSessionNotActiveException()
+    }
+
+    private fun logFailure(
+        context: RuntimeContext,
+        reason: TranscriptionSessionEndReason,
+        code: TranscriptionStreamEvent.Code,
+        detail: String?,
+        exception: Exception?,
+    ) {
+        val message =
+            "전사 stream 중단: userId={}, sessionId={}, reason={}, errorCode={}, detail={}, durationMs={}, " +
+                "audioBytes={}, uncommittedAudioBytes={}, pendingCommits={}, segmentCount={}"
+        val arguments = arrayOf<Any?>(
+            context.userId,
+            context.sessionId,
+            reason,
+            code,
+            detail,
+            context.elapsed().toMillis(),
+            context.totalAudioBytes,
+            context.uncommittedAudioBytes,
+            context.pendingCommits.size,
+            context.persistedSegmentCount,
+        )
+        if (reason == TranscriptionSessionEndReason.INTERNAL_ERROR && exception != null) {
+            log.error(message, *arguments, exception)
+        } else if (reason == TranscriptionSessionEndReason.INTERNAL_ERROR) {
+            log.error(message, *arguments)
+        } else if (exception != null) {
+            log.warn(message, *arguments, exception)
+        } else {
+            log.warn(message, *arguments)
+        }
     }
 
     private data class CommitBoundary(val sequence: Long, val startedAtMs: Long, val endedAtMs: Long)
 
     private data class PendingFinal(val utteranceId: String, val boundary: CommitBoundary)
 
-    private class RuntimeContext(val sessionId: String, val emit: (TranscriptionStreamEvent) -> Unit) {
+    private class RuntimeContext(
+        val sessionId: String,
+        val userId: String,
+        val emit: (TranscriptionStreamEvent) -> Unit,
+    ) {
         val lock = ReentrantLock()
         val drained = lock.newCondition()
         val pendingCommits = ArrayDeque<PendingFinal>()
@@ -472,6 +547,7 @@ class TranscriptionStreamHandler(
         var activatedAtNanos = createdAtNanos
         var totalAudioBytes = 0L
         var uncommittedAudioBytes = 0L
+        var persistedSegmentCount = 0L
         var lastCommitEndedAtMs = 0L
         var nextSequence = 1L
         var awaitingStopCommit = false
@@ -492,6 +568,5 @@ class TranscriptionStreamHandler(
             ElevenLabsRealtimeMessageCodec.SAMPLE_RATE * PCM_SAMPLE_BYTES / 1_000L
         private const val MAX_PROVIDER_AUDIO_CHUNK_BYTES =
             ElevenLabsRealtimeMessageCodec.SAMPLE_RATE * PCM_SAMPLE_BYTES.toLong()
-        private val logger = LoggerFactory.getLogger(TranscriptionStreamHandler::class.java)
     }
 }

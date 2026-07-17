@@ -22,9 +22,9 @@ class OAuth2AuthenticationFailureHandler(
         exception: AuthenticationException,
     ) {
         log.warn(
-            "OAuth2 인증 실패 uri={}, error={}",
+            "OAuth2 인증 실패: uri={}, exception={}",
             request.requestURI,
-            response.status,
+            exception.javaClass.simpleName,
             exception,
         )
 

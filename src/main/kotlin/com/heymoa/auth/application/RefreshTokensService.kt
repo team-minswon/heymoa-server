@@ -48,7 +48,7 @@ class RefreshTokensService(
         )
 
         val accessToken = tokenProvider.issueAccessToken(session.userId)
-        log.info("리프레시 토큰 재발급 완료 userId={} sessionId={}", session.userId, session.id)
+        log.info("리프레시 토큰 재발급 완료: userId={}, sessionId={}", session.userId, session.id)
 
         return RefreshTokensResult(
             accessToken = accessToken,

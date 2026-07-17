@@ -8,6 +8,7 @@ import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.infra.TranscriptionProperties
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -19,6 +20,8 @@ class StartTranscriptionSessionService(
     private val clock: Clock,
     private val transcriptionProperties: TranscriptionProperties,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     @Transactional
     operator fun invoke(command: StartTranscriptionSessionCommand): TranscriptionSessionResult {
         noteAccessHandler.requireNoteMemberForUpdate(command.userId, command.noteId)
@@ -27,6 +30,14 @@ class StartTranscriptionSessionService(
             if (open.status == TranscriptionSessionStatus.READY && !open.readyExpiresAt.isAfter(now)) {
                 open.interrupt(TranscriptionSessionEndReason.READY_TIMEOUT, now)
                 transcriptionSessionRepository.flush()
+                log.info(
+                    "만료된 전사 세션 정리: userId={}, noteId={}, sessionId={}, previousStatus={}, endReason={}",
+                    command.userId,
+                    command.noteId,
+                    open.id,
+                    TranscriptionSessionStatus.READY,
+                    TranscriptionSessionEndReason.READY_TIMEOUT,
+                )
             } else {
                 throw ActiveTranscriptionSessionException()
             }
@@ -35,6 +46,14 @@ class StartTranscriptionSessionService(
             command.noteId,
             now.plus(transcriptionProperties.readyTimeout),
         )
-        return TranscriptionSessionResult.from(transcriptionSessionRepository.save(session))
+        val result = TranscriptionSessionResult.from(transcriptionSessionRepository.save(session))
+        log.info(
+            "전사 세션 생성 완료: userId={}, noteId={}, sessionId={}, readyExpiresAt={}",
+            command.userId,
+            command.noteId,
+            result.sessionId,
+            result.readyExpiresAt,
+        )
+        return result
     }
 }

@@ -21,6 +21,6 @@ class LogoutService(
         val session = sessionRepository.findByTokenForUpdate(hashedRefreshToken) ?: return
         session.revoke(Instant.now())
 
-        log.info("로그아웃 완료 userId={} sessionId={}", session.userId, session.id)
+        log.info("로그아웃 완료: userId={}, sessionId={}", session.userId, session.id)
     }
 }

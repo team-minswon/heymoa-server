@@ -6,6 +6,8 @@ import org.slf4j.LoggerFactory
 import java.util.Base64
 
 class ElevenLabsRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     fun inputAudio(audio: ByteArray): String = inputAudio(Base64.getEncoder().encodeToString(audio), false)
 
     fun commit(): String = inputAudio("", true)
@@ -32,7 +34,7 @@ class ElevenLabsRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
             in ERROR_TYPES -> ElevenLabsRealtimeTranscriptionEvent.Error(messageType, root.requiredText("error"))
 
             else -> {
-                logger.debug("사용하지 않는 ElevenLabs realtime event 무시: messageType={}", messageType)
+                log.debug("사용하지 않는 ElevenLabs realtime event 무시: messageType={}", messageType)
                 null
             }
         }
@@ -116,6 +118,5 @@ class ElevenLabsRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
             "insufficient_audio_activity",
             "transcriber_error",
         )
-        private val logger = LoggerFactory.getLogger(ElevenLabsRealtimeMessageCodec::class.java)
     }
 }

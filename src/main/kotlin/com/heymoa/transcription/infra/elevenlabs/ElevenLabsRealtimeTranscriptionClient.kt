@@ -19,6 +19,7 @@ class ElevenLabsRealtimeTranscriptionClient(
     private val objectMapper: ObjectMapper,
     private val properties: TranscriptionProperties,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
     private val httpClient = HttpClient.newBuilder()
         .connectTimeout(properties.elevenlabs.connectTimeout)
         .build()
@@ -39,9 +40,10 @@ class ElevenLabsRealtimeTranscriptionClient(
         val codec = ElevenLabsRealtimeMessageCodec(objectMapper)
         val ready = CompletableFuture<Unit>()
         val listener = Listener(codec, ready, onEvent)
-        logger.info(
-            "ElevenLabs realtime WebSocket 연결 시작: endpoint={}, connectTimeoutMs={}",
-            endpoint,
+        log.debug(
+            "ElevenLabs realtime WebSocket 연결 시작: endpointHost={}, endpointPath={}, connectTimeoutMs={}",
+            endpoint.host,
+            endpoint.path,
             elevenlabs.connectTimeout.toMillis(),
         )
         val webSocket = try {
@@ -73,7 +75,11 @@ class ElevenLabsRealtimeTranscriptionClient(
                 cause,
             )
         }
-        logger.info("ElevenLabs realtime session 준비 완료: endpoint={}", endpoint)
+        log.debug(
+            "ElevenLabs realtime session 준비 완료: endpointHost={}, endpointPath={}",
+            endpoint.host,
+            endpoint.path,
+        )
         return ElevenLabsRealtimeTranscriptionConnection(webSocket, codec)
     }
 
@@ -214,6 +220,5 @@ class ElevenLabsRealtimeTranscriptionClient(
         private const val MODEL_ID = "scribe_v2_realtime"
         private const val AUDIO_FORMAT = "pcm_24000"
         private const val COMMIT_STRATEGY = "vad"
-        private val logger = LoggerFactory.getLogger(ElevenLabsRealtimeTranscriptionClient::class.java)
     }
 }

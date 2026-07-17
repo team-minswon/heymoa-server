@@ -62,7 +62,7 @@ class OAuth2LoginService(
         )
         val savedSession = sessionRepository.save(session)
 
-        log.info("OAuth2 로그인 성공 userId={} sessionId={} isNewUser={}", userId, savedSession.id, isNewUser)
+        log.info("OAuth2 로그인 성공: userId={}, sessionId={}, isNewUser={}", userId, savedSession.id, isNewUser)
 
         return OAuth2LoginResult(accessToken = accessToken, refreshToken = refreshToken)
     }
