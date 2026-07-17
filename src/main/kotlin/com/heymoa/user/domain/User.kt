@@ -14,7 +14,7 @@ class User(
     val name: String,
     @Column(nullable = false, unique = true)
     val email: String,
-    @Column
+    @Column(length = 2048)
     var image: String?,
     @Column(length = 13)
     var defaultWorkspaceId: String?,

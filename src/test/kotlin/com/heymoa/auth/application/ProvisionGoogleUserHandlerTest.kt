@@ -1,7 +1,6 @@
 package com.heymoa.auth.application
 
-import com.heymoa.auth.application.dto.OAuth2LoginCommand
-import com.heymoa.auth.domain.AccountProvider
+import com.heymoa.auth.application.dto.ProvisionGoogleUserCommand
 import com.heymoa.user.application.UserRepository
 import com.heymoa.user.domain.User
 import com.heymoa.workspace.application.WorkspaceMemberRepository
@@ -23,16 +22,10 @@ class ProvisionGoogleUserHandlerTest :
             val userRepository = mockk<UserRepository>()
             val workspaceMemberRepository = mockk<WorkspaceMemberRepository>()
             val handler = ProvisionGoogleUserHandler(workspaceRepository, userRepository, workspaceMemberRepository)
-            val command = OAuth2LoginCommand(
-                provider = AccountProvider.GOOGLE,
-                providerAccountId = "google-account-id",
+            val command = ProvisionGoogleUserCommand(
                 email = "hong@example.com",
-                emailVerified = true,
                 name = "홍길동",
                 image = null,
-                ipAddress = null,
-                userAgent = null,
-                returnTo = "/",
             )
             val workspaceSlot = slot<Workspace>()
             val userSlot = slot<User>()
@@ -46,7 +39,8 @@ class ProvisionGoogleUserHandlerTest :
             val result = handler(command)
 
             it("기본 워크스페이스와 OWNER 멤버십을 만든다") {
-                result shouldBe savedUser
+                result.user shouldBe savedUser
+                result.defaultWorkspaceId shouldBe "01WORKSPACE01"
                 workspaceSlot.captured.name shouldBe "홍길동's 워크스페이스"
                 workspaceSlot.captured.description.shouldBeNull()
                 userSlot.captured.defaultWorkspaceId shouldBe "01WORKSPACE01"

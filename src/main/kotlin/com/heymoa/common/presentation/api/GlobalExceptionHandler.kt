@@ -5,7 +5,9 @@ import com.heymoa.auth.application.exception.EmailAlreadyRegisteredException
 import com.heymoa.auth.application.exception.ExpiredSignupTicketException
 import com.heymoa.auth.application.exception.GoogleEmailNotVerifiedException
 import com.heymoa.auth.application.exception.InvalidSignupTicketException
+import com.heymoa.auth.application.exception.SignupConflictException
 import com.heymoa.auth.application.exception.SignupTicketRequiredException
+import com.heymoa.auth.presentation.api.exception.InvalidSignupOriginException
 import com.heymoa.common.domain.BaseException
 import com.heymoa.common.presentation.api.response.AppErrorType
 import com.heymoa.common.presentation.api.response.AppResponse
@@ -41,6 +43,8 @@ class GlobalExceptionHandler {
             is InvalidSignupTicketException -> AppErrorType.INVALID_SIGNUP_TICKET
             is ExpiredSignupTicketException -> AppErrorType.SIGNUP_TICKET_EXPIRED
             is ConsumedSignupTicketException -> AppErrorType.SIGNUP_TICKET_ALREADY_CONSUMED
+            is SignupConflictException -> AppErrorType.SIGNUP_CONFLICT
+            is InvalidSignupOriginException -> AppErrorType.FORBIDDEN
             is UserNotFoundException -> AppErrorType.USER_NOT_FOUND
             is WorkspaceNotFoundException -> AppErrorType.WORKSPACE_NOT_FOUND
             is WorkspaceAccessDeniedException -> AppErrorType.WORKSPACE_ACCESS_DENIED

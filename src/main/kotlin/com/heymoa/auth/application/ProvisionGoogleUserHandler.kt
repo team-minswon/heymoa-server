@@ -1,6 +1,7 @@
 package com.heymoa.auth.application
 
-import com.heymoa.auth.application.dto.OAuth2LoginCommand
+import com.heymoa.auth.application.dto.ProvisionGoogleUserCommand
+import com.heymoa.auth.application.dto.ProvisionedGoogleUser
 import com.heymoa.user.application.UserRepository
 import com.heymoa.user.domain.User
 import com.heymoa.workspace.application.WorkspaceMemberRepository
@@ -16,7 +17,7 @@ class ProvisionGoogleUserHandler(
     private val userRepository: UserRepository,
     private val workspaceMemberRepository: WorkspaceMemberRepository,
 ) {
-    operator fun invoke(command: OAuth2LoginCommand): User {
+    operator fun invoke(command: ProvisionGoogleUserCommand): ProvisionedGoogleUser {
         val workspace = workspaceRepository.save(Workspace.createDefault(command.name))
         val workspaceId = requireNotNull(workspace.id) { "저장된 워크스페이스 ID가 생성되지 않았습니다." }
         val user = userRepository.save(
@@ -35,6 +36,6 @@ class ProvisionGoogleUserHandler(
                 role = WorkspaceMemberRole.OWNER,
             ),
         )
-        return user
+        return ProvisionedGoogleUser(user = user, defaultWorkspaceId = workspaceId)
     }
 }
