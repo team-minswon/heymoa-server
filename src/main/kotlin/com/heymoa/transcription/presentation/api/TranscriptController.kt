@@ -19,7 +19,11 @@ class TranscriptController(private val getNoteTranscriptService: GetNoteTranscri
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable @Size(min = 13, max = 13) noteId: String,
     ): ResponseEntity<AppResponse<TranscriptResponse>> {
-        val segments = getNoteTranscriptService(principal.userId, noteId).map(TranscriptSegmentResponse::from)
-        return ResponseEntity.ok(AppResponse.success(TranscriptResponse(segments)))
+        val results = getNoteTranscriptService(principal.userId, noteId)
+        val segments = results.map(TranscriptSegmentResponse::from)
+        val response = TranscriptResponse(segments)
+        val body = AppResponse.success(response)
+
+        return ResponseEntity.ok(body)
     }
 }

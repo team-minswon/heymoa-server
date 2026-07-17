@@ -38,6 +38,10 @@ class AsyncApiContract private constructor(private val root: JsonNode) {
         require(frame.size <= maxBytes) { "PCM frame이 최대 크기를 초과했습니다." }
     }
 
+    fun assertChannelAddress(channelName: String, expected: String) {
+        assertThat(root.at("/channels/$channelName/address").asText()).isEqualTo(expected)
+    }
+
     private fun validateValue(field: String, value: JsonNode, schema: JsonNode) {
         if (value.isNull) {
             assertThat(schema.path("nullable").asBoolean()).describedAs("nullable field %s", field).isTrue()

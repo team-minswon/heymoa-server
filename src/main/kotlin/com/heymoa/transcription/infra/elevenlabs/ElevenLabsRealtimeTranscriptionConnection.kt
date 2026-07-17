@@ -1,14 +1,14 @@
-package com.heymoa.transcription.infra.openai
+package com.heymoa.transcription.infra.elevenlabs
 
 import java.net.http.WebSocket
 import java.util.concurrent.CompletionException
 
-class OpenAiRealtimeTranscriptionConnection internal constructor(
+class ElevenLabsRealtimeTranscriptionConnection internal constructor(
     private val webSocket: WebSocket,
-    private val codec: OpenAiRealtimeMessageCodec,
+    private val codec: ElevenLabsRealtimeMessageCodec,
 ) : AutoCloseable {
-    fun appendAudio(audio: ByteArray) {
-        send(codec.appendAudio(audio))
+    fun sendAudio(audio: ByteArray) {
+        send(codec.inputAudio(audio))
     }
 
     fun commit() {
@@ -23,8 +23,8 @@ class OpenAiRealtimeTranscriptionConnection internal constructor(
         try {
             webSocket.sendText(payload, true).join()
         } catch (exception: CompletionException) {
-            throw OpenAiRealtimeTranscriptionException.Connection(
-                "OpenAI realtime WebSocket message 전송에 실패했습니다.",
+            throw ElevenLabsRealtimeTranscriptionException.Connection(
+                "ElevenLabs realtime WebSocket message 전송에 실패했습니다.",
                 exception.cause ?: exception,
             )
         }

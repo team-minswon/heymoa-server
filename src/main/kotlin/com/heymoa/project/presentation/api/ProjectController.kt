@@ -39,10 +39,12 @@ class ProjectController(
         @PathVariable @Size(min = 13, max = 13) workspaceId: String,
         @Valid @RequestBody request: ProjectRequest,
     ): ResponseEntity<AppResponse<ProjectResponse>> {
-        val result = createProjectService(
-            CreateProjectCommand(principal.userId, workspaceId, request.name, request.description),
-        )
-        return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(ProjectResponse.from(result)))
+        val command = CreateProjectCommand(principal.userId, workspaceId, request.name, request.description)
+        val result = createProjectService(command)
+        val response = ProjectResponse.from(result)
+        val body = AppResponse.success(response)
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(body)
     }
 
     @GetMapping("/v1/workspaces/{workspaceId}/projects")
@@ -50,8 +52,12 @@ class ProjectController(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable @Size(min = 13, max = 13) workspaceId: String,
     ): ResponseEntity<AppResponse<ProjectListResponse>> {
-        val projects = getProjectsService(principal.userId, workspaceId).map(ProjectResponse::from)
-        return ResponseEntity.ok(AppResponse.success(ProjectListResponse(projects)))
+        val results = getProjectsService(principal.userId, workspaceId)
+        val projects = results.map(ProjectResponse::from)
+        val response = ProjectListResponse(projects)
+        val body = AppResponse.success(response)
+
+        return ResponseEntity.ok(body)
     }
 
     @GetMapping("/v1/workspaces/{workspaceId}/projects/{projectId}")
@@ -59,9 +65,13 @@ class ProjectController(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable @Size(min = 13, max = 13) workspaceId: String,
         @PathVariable @Size(min = 13, max = 13) projectId: String,
-    ): ResponseEntity<AppResponse<ProjectResponse>> = ResponseEntity.ok(
-        AppResponse.success(ProjectResponse.from(getProjectService(principal.userId, workspaceId, projectId))),
-    )
+    ): ResponseEntity<AppResponse<ProjectResponse>> {
+        val result = getProjectService(principal.userId, workspaceId, projectId)
+        val response = ProjectResponse.from(result)
+        val body = AppResponse.success(response)
+
+        return ResponseEntity.ok(body)
+    }
 
     @PutMapping("/v1/workspaces/{workspaceId}/projects/{projectId}")
     fun updateProject(
@@ -70,16 +80,18 @@ class ProjectController(
         @PathVariable @Size(min = 13, max = 13) projectId: String,
         @Valid @RequestBody request: ProjectRequest,
     ): ResponseEntity<AppResponse<ProjectResponse>> {
-        val result = updateProjectService(
-            UpdateProjectCommand(
-                principal.userId,
-                workspaceId,
-                projectId,
-                request.name,
-                request.description,
-            ),
+        val command = UpdateProjectCommand(
+            principal.userId,
+            workspaceId,
+            projectId,
+            request.name,
+            request.description,
         )
-        return ResponseEntity.ok(AppResponse.success(ProjectResponse.from(result)))
+        val result = updateProjectService(command)
+        val response = ProjectResponse.from(result)
+        val body = AppResponse.success(response)
+
+        return ResponseEntity.ok(body)
     }
 
     @DeleteMapping("/v1/workspaces/{workspaceId}/projects/{projectId}")

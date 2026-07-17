@@ -9,7 +9,7 @@ import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.project.domain.Project
 import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractE2eTest
-import com.heymoa.support.openai.MockOpenAiRealtimeServer
+import com.heymoa.support.elevenlabs.MockElevenLabsRealtimeServer
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
@@ -26,23 +26,27 @@ import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpHeaders
+import org.springframework.http.MediaType
+import org.springframework.messaging.converter.ByteArrayMessageConverter
+import org.springframework.messaging.converter.CompositeMessageConverter
+import org.springframework.messaging.converter.MappingJackson2MessageConverter
+import org.springframework.messaging.simp.stomp.StompFrameHandler
+import org.springframework.messaging.simp.stomp.StompHeaders
+import org.springframework.messaging.simp.stomp.StompSession
+import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
-import org.springframework.web.socket.BinaryMessage
-import org.springframework.web.socket.CloseStatus
-import org.springframework.web.socket.TextMessage
 import org.springframework.web.socket.WebSocketHttpHeaders
-import org.springframework.web.socket.WebSocketSession
 import org.springframework.web.socket.client.standard.StandardWebSocketClient
-import org.springframework.web.socket.handler.TextWebSocketHandler
-import java.net.URI
+import org.springframework.web.socket.messaging.WebSocketStompClient
+import java.lang.reflect.Type
 import java.util.UUID
 import java.util.concurrent.BlockingQueue
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
-class TranscriptionWebSocketHandlerE2eTest(
+class TranscriptionStompControllerE2eTest(
     private val workspaceJpaRepository: WorkspaceJpaRepository,
     private val memberJpaRepository: WorkspaceMemberJpaRepository,
     private val userJpaRepository: UserJpaRepository,
@@ -53,11 +57,21 @@ class TranscriptionWebSocketHandlerE2eTest(
     private val authProperties: AuthProperties,
     private val objectMapper: ObjectMapper,
 ) : AbstractE2eTest() {
-    private val client = StandardWebSocketClient()
+    private val client = WebSocketStompClient(StandardWebSocketClient()).apply {
+        messageConverter = CompositeMessageConverter(
+            listOf(
+                ByteArrayMessageConverter(),
+                MappingJackson2MessageConverter().apply {
+                    objectMapper =
+                        this@TranscriptionStompControllerE2eTest.objectMapper
+                },
+            ),
+        )
+    }
 
     @AfterEach
-    fun resetOpenAi() {
-        mockOpenAi.reset()
+    fun resetElevenLabs() {
+        mockElevenLabs.reset()
     }
 
     @Test
@@ -65,12 +79,12 @@ class TranscriptionWebSocketHandlerE2eTest(
         val fixture = saveFixture()
         val token = accessToken(fixture.user)
         val sessionId = createSession(fixture.note, token)
-        mockOpenAi.enqueueTranscript("item-1", listOf("오늘 ", "회의"), "오늘 회의")
+        mockElevenLabs.enqueueTranscript(listOf("오늘 ", "오늘 회의"), "오늘 회의")
         val socket = connect(sessionId, token, ALLOWED_ORIGIN)
         try {
             assertThat(awaitType(socket, "connected")["sessionId"].asText()).isEqualTo(sessionId)
-            socket.session.sendMessage(BinaryMessage(byteArrayOf(0, 0, 1, 0)))
-            socket.session.sendMessage(TextMessage("""{"type":"commit"}"""))
+            send(socket, sessionId, "audio", byteArrayOf(0, 0, 1, 0))
+            send(socket, sessionId, "commit")
 
             assertThat(awaitType(socket, "partial")["text"].asText()).isEqualTo("오늘 ")
             assertThat(awaitType(socket, "partial")["text"].asText()).isEqualTo("오늘 회의")
@@ -78,9 +92,8 @@ class TranscriptionWebSocketHandlerE2eTest(
             assertThat(segmentJpaRepository.existsById(final["segmentId"].asText())).isTrue()
             assertThat(final["startedAtMs"].asLong()).isZero()
 
-            socket.session.sendMessage(TextMessage("""{"type":"stop"}"""))
+            send(socket, sessionId, "stop")
             assertThat(awaitType(socket, "completed")["sessionId"].asText()).isEqualTo(sessionId)
-            assertThat(socket.closed.get(3, TimeUnit.SECONDS)).isEqualTo(CloseStatus.NORMAL)
             awaitStatus(sessionId, token, "COMPLETED", null)
 
             given().cookie(cookieName(), token)
@@ -88,15 +101,15 @@ class TranscriptionWebSocketHandlerE2eTest(
                 .then().statusCode(200)
                 .body("data.segments[0].text", equalTo("오늘 회의"))
 
-            assertThat(mockOpenAi.receivedMessages().map { it["type"].asText() })
-                .contains("session.update", "input_audio_buffer.append", "input_audio_buffer.commit")
+            assertThat(mockElevenLabs.receivedMessages().map { it["message_type"].asText() })
+                .containsOnly("input_audio_chunk")
         } finally {
-            if (socket.session.isOpen) socket.session.close()
+            disconnect(socket)
         }
     }
 
     @Test
-    fun `인증 쿠키가 없으면 WebSocket handshake를 거부한다`() {
+    fun `인증 쿠키가 없으면 STOMP handshake를 거부한다`() {
         val fixture = saveFixture()
         val sessionId = createSession(fixture.note, accessToken(fixture.user))
 
@@ -104,7 +117,7 @@ class TranscriptionWebSocketHandlerE2eTest(
     }
 
     @Test
-    fun `허용되지 않은 Origin은 handshake를 거부한다`() {
+    fun `허용되지 않은 Origin은 STOMP handshake를 거부한다`() {
         val fixture = saveFixture()
         val token = accessToken(fixture.user)
         val sessionId = createSession(fixture.note, token)
@@ -117,50 +130,48 @@ class TranscriptionWebSocketHandlerE2eTest(
         val owner = saveFixture()
         val outsider = saveFixture()
         val sessionId = createSession(owner.note, accessToken(owner.user))
-
         val rejected = connect(sessionId, accessToken(outsider.user), ALLOWED_ORIGIN)
-
-        assertThat(rejected.closed.get(3, TimeUnit.SECONDS)).isNotEqualTo(CloseStatus.NORMAL)
-        assertThat(rejected.messages).isEmpty()
+        try {
+            assertThat(awaitType(rejected, "error")["code"].asText()).isEqualTo("STT_CONNECTION_FAILED")
+        } finally {
+            disconnect(rejected)
+        }
     }
 
     @Test
-    fun `같은 세션의 두 번째 socket을 거부한다`() {
+    fun `같은 전사 세션의 두 번째 STOMP 연결만 거부한다`() {
         val fixture = saveFixture()
         val token = accessToken(fixture.user)
         val sessionId = createSession(fixture.note, token)
         val first = connect(sessionId, token, ALLOWED_ORIGIN)
+        awaitType(first, "connected")
+        val rejected = connect(sessionId, token, ALLOWED_ORIGIN)
         try {
-            awaitType(first, "connected")
-
-            val rejected = connect(sessionId, token, ALLOWED_ORIGIN)
-            assertThat(rejected.closed.get(3, TimeUnit.SECONDS)).isNotEqualTo(CloseStatus.NORMAL)
-            assertThat(rejected.messages).isEmpty()
+            assertThat(awaitType(rejected, "error")["code"].asText()).isEqualTo("STT_CONNECTION_FAILED")
+            assertThat(first.messages).isEmpty()
         } finally {
-            if (first.session.isOpen) first.session.close()
+            disconnect(rejected)
+            disconnect(first)
         }
         awaitStatus(sessionId, token, "INTERRUPTED", "CLIENT_DISCONNECTED")
     }
 
     @Test
-    fun `잘못된 frame과 command는 오류 후 1008로 종료한다`() {
-        val cases = listOf<Pair<String, (WebSocketSession) -> Unit>>(
-            "INVALID_AUDIO_FRAME" to { it.sendMessage(BinaryMessage(byteArrayOf(0))) },
-            "INVALID_CLIENT_MESSAGE" to { it.sendMessage(TextMessage("""{"type":"unknown"}""")) },
-        )
-
-        cases.forEach { (errorCode, sendInvalidMessage) ->
+    fun `잘못된 PCM body는 오류 event로 세션을 중단한다`() {
+        listOf(byteArrayOf(0), byteArrayOf()).forEach { invalidAudio ->
             val fixture = saveFixture()
             val token = accessToken(fixture.user)
             val sessionId = createSession(fixture.note, token)
             val socket = connect(sessionId, token, ALLOWED_ORIGIN)
-            awaitType(socket, "connected")
+            try {
+                awaitType(socket, "connected")
+                send(socket, sessionId, "audio", invalidAudio)
 
-            sendInvalidMessage(socket.session)
-
-            assertThat(awaitType(socket, "error")["code"].asText()).isEqualTo(errorCode)
-            assertThat(socket.closed.get(3, TimeUnit.SECONDS)).isEqualTo(CloseStatus.POLICY_VIOLATION)
-            awaitStatus(sessionId, token, "INTERRUPTED", "CLIENT_PROTOCOL_ERROR")
+                assertThat(awaitType(socket, "error")["code"].asText()).isEqualTo("INVALID_AUDIO_FRAME")
+                awaitStatus(sessionId, token, "INTERRUPTED", "CLIENT_PROTOCOL_ERROR")
+            } finally {
+                disconnect(socket)
+            }
         }
     }
 
@@ -169,33 +180,36 @@ class TranscriptionWebSocketHandlerE2eTest(
         val fixture = saveFixture()
         val token = accessToken(fixture.user)
         val sessionId = createSession(fixture.note, token)
-        mockOpenAi.enqueueTranscript("item-disconnect", listOf("저장된 "), "저장된 전사")
+        mockElevenLabs.enqueueTranscript(listOf("저장된 "), "저장된 전사")
         val socket = connect(sessionId, token, ALLOWED_ORIGIN)
         awaitType(socket, "connected")
-        socket.session.sendMessage(BinaryMessage(byteArrayOf(0, 0)))
-        socket.session.sendMessage(TextMessage("""{"type":"commit"}"""))
+        send(socket, sessionId, "audio", byteArrayOf(0, 0))
+        send(socket, sessionId, "commit")
         val final = awaitType(socket, "final")
 
-        socket.session.close()
+        disconnect(socket)
 
         awaitStatus(sessionId, token, "INTERRUPTED", "CLIENT_DISCONNECTED")
         assertThat(segmentJpaRepository.existsById(final["segmentId"].asText())).isTrue()
     }
 
     @Test
-    fun `OpenAI failure는 오류 후 1011로 종료하고 세션을 중단한다`() {
+    fun `ElevenLabs failure는 오류 event로 세션을 중단한다`() {
         val fixture = saveFixture()
         val token = accessToken(fixture.user)
         val sessionId = createSession(fixture.note, token)
-        mockOpenAi.enqueueFailure("item-failed", "audio_error", "upstream failed")
+        mockElevenLabs.enqueueFailure("transcriber_error", "upstream failed")
         val socket = connect(sessionId, token, ALLOWED_ORIGIN)
-        awaitType(socket, "connected")
-        socket.session.sendMessage(BinaryMessage(byteArrayOf(0, 0)))
-        socket.session.sendMessage(TextMessage("""{"type":"commit"}"""))
+        try {
+            awaitType(socket, "connected")
+            send(socket, sessionId, "audio", byteArrayOf(0, 0))
+            send(socket, sessionId, "commit")
 
-        assertThat(awaitType(socket, "error")["code"].asText()).isEqualTo("OPENAI_TRANSCRIPTION_FAILED")
-        assertThat(socket.closed.get(3, TimeUnit.SECONDS)).isEqualTo(CloseStatus.SERVER_ERROR)
-        awaitStatus(sessionId, token, "INTERRUPTED", "OPENAI_ERROR")
+            assertThat(awaitType(socket, "error")["code"].asText()).isEqualTo("STT_TRANSCRIPTION_FAILED")
+            awaitStatus(sessionId, token, "INTERRUPTED", "STT_PROVIDER_ERROR")
+        } finally {
+            disconnect(socket)
+        }
     }
 
     @Test
@@ -205,9 +219,9 @@ class TranscriptionWebSocketHandlerE2eTest(
         val firstId = createSession(fixture.note, token)
         val socket = connect(firstId, token, ALLOWED_ORIGIN)
         awaitType(socket, "connected")
-        socket.session.sendMessage(TextMessage("""{"type":"stop"}"""))
+        send(socket, firstId, "stop")
         awaitType(socket, "completed")
-        assertThat(socket.closed.get(3, TimeUnit.SECONDS)).isEqualTo(CloseStatus.NORMAL)
+        disconnect(socket)
 
         val secondId = createSession(fixture.note, token)
 
@@ -217,9 +231,9 @@ class TranscriptionWebSocketHandlerE2eTest(
     private data class Fixture(val user: User, val note: Note)
 
     private data class TestSocket(
-        val session: WebSocketSession,
-        val messages: BlockingQueue<String>,
-        val closed: CompletableFuture<CloseStatus>,
+        val session: StompSession,
+        val messages: BlockingQueue<JsonNode>,
+        val replyId: String,
     )
 
     private fun saveFixture(): Fixture {
@@ -242,37 +256,63 @@ class TranscriptionWebSocketHandlerE2eTest(
         .extract().path("data.sessionId")
 
     private fun connect(sessionId: String, token: String?, origin: String): TestSocket {
-        val messages = LinkedBlockingQueue<String>()
-        val closed = CompletableFuture<CloseStatus>()
+        val messages = LinkedBlockingQueue<JsonNode>()
+        val ready = CompletableFuture<TestSocket>()
         val headers = WebSocketHttpHeaders().apply {
             this.origin = origin
             if (token != null) add(HttpHeaders.COOKIE, "${cookieName()}=$token")
         }
-        val handler = object : TextWebSocketHandler() {
-            override fun handleTextMessage(session: WebSocketSession, message: TextMessage) {
-                messages.add(message.payload)
+        val handler = object : StompSessionHandlerAdapter() {
+            override fun afterConnected(session: StompSession, connectedHeaders: StompHeaders) {
+                val replyId = UUID.randomUUID().toString()
+                val socket = TestSocket(session, messages, replyId)
+                session.subscribe(
+                    "/user/queue/transcription-sessions/$replyId/events",
+                    object : StompFrameHandler {
+                        override fun getPayloadType(headers: StompHeaders): Type = JsonNode::class.java
+
+                        override fun handleFrame(headers: StompHeaders, payload: Any?) {
+                            messages.add(payload as JsonNode)
+                        }
+                    },
+                )
+                send(socket, sessionId, "connect")
+                ready.complete(socket)
             }
 
-            override fun afterConnectionClosed(session: WebSocketSession, status: CloseStatus) {
-                closed.complete(status)
+            override fun handleTransportError(session: StompSession, exception: Throwable) {
+                ready.completeExceptionally(exception)
             }
         }
-        val session = client.execute(
-            handler,
+        client.connectAsync(
+            "ws://localhost:$port/ws/transcriptions",
             headers,
-            URI("ws://localhost:$port/ws/transcription-sessions/$sessionId"),
+            StompHeaders(),
+            handler,
         ).get(3, TimeUnit.SECONDS)
-        return TestSocket(session, messages, closed)
+        return ready.get(3, TimeUnit.SECONDS)
+    }
+
+    private fun send(socket: TestSocket, sessionId: String, action: String, payload: ByteArray = byteArrayOf()) {
+        val headers = StompHeaders().apply {
+            destination = "/app/transcription-sessions/$sessionId/$action"
+            if (action == "audio") contentType = MediaType.APPLICATION_OCTET_STREAM
+            if (action == "connect") set("reply-id", socket.replyId)
+        }
+        socket.session.send(headers, payload)
+    }
+
+    private fun disconnect(socket: TestSocket) {
+        if (socket.session.isConnected) socket.session.disconnect()
     }
 
     private fun awaitType(socket: TestSocket, type: String): JsonNode {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
         while (System.nanoTime() < deadline) {
-            val payload = socket.messages.poll(100, TimeUnit.MILLISECONDS) ?: continue
-            val message = objectMapper.readTree(payload)
+            val message = socket.messages.poll(100, TimeUnit.MILLISECONDS) ?: continue
             if (message["type"].asText() == type) return message
         }
-        error("WebSocket $type event를 받지 못했습니다.")
+        error("STOMP $type event를 받지 못했습니다.")
     }
 
     private fun awaitStatus(sessionId: String, token: String, status: String, endReason: String?) {
@@ -295,19 +335,19 @@ class TranscriptionWebSocketHandlerE2eTest(
 
     companion object {
         private const val ALLOWED_ORIGIN = "http://localhost:3000"
-        private val mockOpenAi = MockOpenAiRealtimeServer().apply { start() }
+        private val mockElevenLabs = MockElevenLabsRealtimeServer().apply { start() }
 
         @JvmStatic
         @DynamicPropertySource
-        fun openAiProperties(registry: DynamicPropertyRegistry) {
-            registry.add("transcription.openai.api-key") { "test-openai-key" }
-            registry.add("transcription.openai.endpoint") { mockOpenAi.endpoint().toString() }
+        fun elevenLabsProperties(registry: DynamicPropertyRegistry) {
+            registry.add("transcription.elevenlabs.api-key") { "test-elevenlabs-key" }
+            registry.add("transcription.elevenlabs.endpoint") { mockElevenLabs.endpoint().toString() }
         }
 
         @JvmStatic
         @AfterAll
-        fun closeOpenAi() {
-            mockOpenAi.close()
+        fun closeElevenLabs() {
+            mockElevenLabs.close()
         }
     }
 }

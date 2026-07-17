@@ -26,7 +26,7 @@ class AuthController(
     @PostMapping("/v1/auth/refresh")
     fun refreshTokens(
         httpRequest: HttpServletRequest,
-        httpResponse: HttpServletResponse,
+        servletResponse: HttpServletResponse,
         @RequestHeader(HttpHeaders.USER_AGENT, required = false) userAgent: String?,
         @CookieValue(name = "\${auth.refresh-token.cookie.name}", required = false)
         refreshToken: String?,
@@ -38,42 +38,48 @@ class AuthController(
             userAgent = userAgent,
         )
         val result = refreshTokensService(command)
+        val accessTokenCookie = authCookieWriter.createAccessTokenCookie(result.accessToken).toString()
+        val refreshTokenCookie = authCookieWriter.createRefreshTokenCookie(result.refreshToken).toString()
 
-        httpResponse.addHeader(
+        servletResponse.addHeader(
             HttpHeaders.SET_COOKIE,
-            authCookieWriter.createAccessTokenCookie(result.accessToken).toString(),
+            accessTokenCookie,
         )
-        httpResponse.addHeader(
+        servletResponse.addHeader(
             HttpHeaders.SET_COOKIE,
-            authCookieWriter.createRefreshTokenCookie(result.refreshToken).toString(),
+            refreshTokenCookie,
         )
 
-        return ResponseEntity.ok(
-            AppResponse.success(RefreshTokensResponse(message = "토큰이 갱신되었습니다.")),
-        )
+        val response = RefreshTokensResponse(message = "토큰이 갱신되었습니다.")
+        val body = AppResponse.success(response)
+
+        return ResponseEntity.ok(body)
     }
 
     @PostMapping("/v1/auth/logout")
     fun logout(
         @CookieValue(name = "\${auth.refresh-token.cookie.name}", required = false)
         refreshToken: String?,
-        httpResponse: HttpServletResponse,
+        servletResponse: HttpServletResponse,
     ): ResponseEntity<AppResponse<LogoutResponse>> {
         val command = LogoutCommand(refreshToken = refreshToken)
         logoutService(command)
+        val accessTokenCookie = authCookieWriter.createExpiredAccessTokenCookie().toString()
+        val refreshTokenCookie = authCookieWriter.createExpiredRefreshTokenCookie().toString()
 
-        httpResponse.addHeader(
+        servletResponse.addHeader(
             HttpHeaders.SET_COOKIE,
-            authCookieWriter.createExpiredAccessTokenCookie().toString(),
+            accessTokenCookie,
         )
-        httpResponse.addHeader(
+        servletResponse.addHeader(
             HttpHeaders.SET_COOKIE,
-            authCookieWriter.createExpiredRefreshTokenCookie().toString(),
+            refreshTokenCookie,
         )
 
-        return ResponseEntity.ok(
-            AppResponse.success(LogoutResponse(message = "성공적으로 로그아웃했습니다.")),
-        )
+        val response = LogoutResponse(message = "성공적으로 로그아웃했습니다.")
+        val body = AppResponse.success(response)
+
+        return ResponseEntity.ok(body)
     }
 
     private fun getClientIp(request: HttpServletRequest): String {

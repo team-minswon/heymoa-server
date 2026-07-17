@@ -7,9 +7,9 @@ import java.time.Duration
 
 @Component
 class TranscriptionMetrics(private val registry: MeterRegistry) {
-    fun openAiConnectSucceeded() = registry.counter("transcription.openai.connect.success").increment()
+    fun providerConnectSucceeded() = registry.counter("transcription.provider.connect.success").increment()
 
-    fun openAiConnectFailed() = registry.counter("transcription.openai.connect.failure").increment()
+    fun providerConnectFailed() = registry.counter("transcription.provider.connect.failure").increment()
 
     fun sessionCompleted(duration: Duration) {
         registry.counter("transcription.session.completed").increment()
@@ -32,10 +32,10 @@ class TranscriptionMetrics(private val registry: MeterRegistry) {
     fun audioReceived(bytes: Int) {
         registry.counter("transcription.audio.bytes").increment(bytes.toDouble())
         registry.counter("transcription.audio.estimated_cost_usd")
-            .increment(bytes / BYTES_PER_MINUTE.toDouble() * OPENAI_AUDIO_USD_PER_MINUTE)
+            .increment(bytes / BYTES_PER_MINUTE.toDouble() * ELEVENLABS_AUDIO_USD_PER_MINUTE)
     }
 
-    fun openAiReady(duration: Duration) = registry.timer("transcription.openai.ready").record(duration)
+    fun providerReady(duration: Duration) = registry.timer("transcription.provider.ready").record(duration)
 
     fun firstPartial(duration: Duration) = registry.timer("transcription.partial.first").record(duration)
 
@@ -44,6 +44,6 @@ class TranscriptionMetrics(private val registry: MeterRegistry) {
     companion object {
         private const val PCM_BYTES_PER_SECOND = 48_000L
         private const val BYTES_PER_MINUTE = PCM_BYTES_PER_SECOND * 60
-        private const val OPENAI_AUDIO_USD_PER_MINUTE = 0.017
+        private const val ELEVENLABS_AUDIO_USD_PER_MINUTE = 0.0065
     }
 }

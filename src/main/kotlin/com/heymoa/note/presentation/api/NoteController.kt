@@ -37,8 +37,12 @@ class NoteController(
         @PathVariable @Size(min = 13, max = 13) projectId: String,
         @Valid @RequestBody request: NoteRequest,
     ): ResponseEntity<AppResponse<NoteResponse>> {
-        val result = createNoteService(CreateNoteCommand(principal.userId, projectId, request.title))
-        return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(NoteResponse.from(result)))
+        val command = CreateNoteCommand(principal.userId, projectId, request.title)
+        val result = createNoteService(command)
+        val response = NoteResponse.from(result)
+        val body = AppResponse.success(response)
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(body)
     }
 
     @GetMapping("/v1/projects/{projectId}/notes")
@@ -46,28 +50,37 @@ class NoteController(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable @Size(min = 13, max = 13) projectId: String,
     ): ResponseEntity<AppResponse<NoteListResponse>> {
-        val notes = getNotesService(principal.userId, projectId).map(NoteListItemResponse::from)
-        return ResponseEntity.ok(AppResponse.success(NoteListResponse(notes)))
+        val results = getNotesService(principal.userId, projectId)
+        val notes = results.map(NoteListItemResponse::from)
+        val response = NoteListResponse(notes)
+        val body = AppResponse.success(response)
+
+        return ResponseEntity.ok(body)
     }
 
     @GetMapping("/v1/notes/{noteId}")
     fun getNote(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable @Size(min = 13, max = 13) noteId: String,
-    ): ResponseEntity<AppResponse<NoteResponse>> = ResponseEntity.ok(
-        AppResponse.success(NoteResponse.from(getNoteService(principal.userId, noteId))),
-    )
+    ): ResponseEntity<AppResponse<NoteResponse>> {
+        val result = getNoteService(principal.userId, noteId)
+        val response = NoteResponse.from(result)
+        val body = AppResponse.success(response)
+
+        return ResponseEntity.ok(body)
+    }
 
     @PatchMapping("/v1/notes/{noteId}")
     fun updateNote(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable @Size(min = 13, max = 13) noteId: String,
         @Valid @RequestBody request: NoteRequest,
-    ): ResponseEntity<AppResponse<NoteResponse>> = ResponseEntity.ok(
-        AppResponse.success(
-            NoteResponse.from(
-                UpdateNoteCommand(principal.userId, noteId, request.title).let(updateNoteService::invoke),
-            ),
-        ),
-    )
+    ): ResponseEntity<AppResponse<NoteResponse>> {
+        val command = UpdateNoteCommand(principal.userId, noteId, request.title)
+        val result = updateNoteService(command)
+        val response = NoteResponse.from(result)
+        val body = AppResponse.success(response)
+
+        return ResponseEntity.ok(body)
+    }
 }

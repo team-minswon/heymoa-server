@@ -42,24 +42,28 @@ class WorkspaceController(
         @AuthenticationPrincipal principal: UserPrincipal,
         @Valid @RequestBody request: CreateWorkspaceRequest,
     ): ResponseEntity<AppResponse<CreateWorkspaceResponse>> {
-        val result =
-            createWorkspaceService(
-                CreateWorkspaceCommand(
-                    userId = principal.userId,
-                    name = request.name,
-                    description = request.description,
-                ),
-            )
-        return ResponseEntity.status(HttpStatus.CREATED)
-            .body(AppResponse.success(CreateWorkspaceResponse.from(result)))
+        val command = CreateWorkspaceCommand(
+            userId = principal.userId,
+            name = request.name,
+            description = request.description,
+        )
+        val result = createWorkspaceService(command)
+        val response = CreateWorkspaceResponse.from(result)
+        val body = AppResponse.success(response)
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(body)
     }
 
     @GetMapping("/v1/workspaces")
     fun getWorkspaces(
         @AuthenticationPrincipal principal: UserPrincipal,
     ): ResponseEntity<AppResponse<WorkspaceListResponse>> {
-        val workspaces = getWorkspacesService(principal.userId).map(WorkspaceResponse::from)
-        return ResponseEntity.ok(AppResponse.success(WorkspaceListResponse(workspaces)))
+        val results = getWorkspacesService(principal.userId)
+        val workspaces = results.map(WorkspaceResponse::from)
+        val response = WorkspaceListResponse(workspaces)
+        val body = AppResponse.success(response)
+
+        return ResponseEntity.ok(body)
     }
 
     @GetMapping("/v1/workspaces/{workspaceId}")
@@ -67,8 +71,11 @@ class WorkspaceController(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable @Size(min = 13, max = 13) workspaceId: String,
     ): ResponseEntity<AppResponse<WorkspaceResponse>> {
-        val workspace = getWorkspaceService(principal.userId, workspaceId)
-        return ResponseEntity.ok(AppResponse.success(WorkspaceResponse.from(workspace)))
+        val result = getWorkspaceService(principal.userId, workspaceId)
+        val response = WorkspaceResponse.from(result)
+        val body = AppResponse.success(response)
+
+        return ResponseEntity.ok(body)
     }
 
     @PutMapping("/v1/users/me/default-workspace")
@@ -77,7 +84,10 @@ class WorkspaceController(
         @Valid @RequestBody request: ChangeDefaultWorkspaceRequest,
     ): ResponseEntity<AppResponse<ChangeDefaultWorkspaceResponse>> {
         val result = changeDefaultWorkspaceService(principal.userId, request.workspaceId)
-        return ResponseEntity.ok(AppResponse.success(ChangeDefaultWorkspaceResponse(result.workspaceId)))
+        val response = ChangeDefaultWorkspaceResponse(result.workspaceId)
+        val body = AppResponse.success(response)
+
+        return ResponseEntity.ok(body)
     }
 
     @PutMapping("/v1/workspaces/{workspaceId}")
@@ -86,14 +96,16 @@ class WorkspaceController(
         @PathVariable workspaceId: String,
         @Valid @RequestBody request: UpdateWorkspaceRequest,
     ): ResponseEntity<AppResponse<UpdateWorkspaceResponse>> {
-        val result = updateWorkspaceService(
-            UpdateWorkspaceCommand(
-                userId = principal.userId,
-                workspaceId = workspaceId,
-                name = request.name,
-                description = request.description,
-            ),
+        val command = UpdateWorkspaceCommand(
+            userId = principal.userId,
+            workspaceId = workspaceId,
+            name = request.name,
+            description = request.description,
         )
-        return ResponseEntity.ok(AppResponse.success(UpdateWorkspaceResponse.from(result)))
+        val result = updateWorkspaceService(command)
+        val response = UpdateWorkspaceResponse.from(result)
+        val body = AppResponse.success(response)
+
+        return ResponseEntity.ok(body)
     }
 }

@@ -46,13 +46,17 @@ class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentNotValidException::class)
     fun handleMethodArgumentNotValidException(e: MethodArgumentNotValidException): ResponseEntity<AppResponse<Unit>> {
         log.warn("MethodArgumentNotValidException: {}", e.message)
-        return ResponseEntity.badRequest().body(AppResponse.error(AppErrorType.BAD_REQUEST))
+        val response = AppResponse.error(AppErrorType.BAD_REQUEST)
+
+        return ResponseEntity.badRequest().body(response)
     }
 
     @ExceptionHandler(HttpMessageNotReadableException::class)
     fun handleHttpMessageNotReadableException(e: HttpMessageNotReadableException): ResponseEntity<AppResponse<Unit>> {
         log.warn("HttpMessageNotReadableException: {}", e.message)
-        return ResponseEntity.badRequest().body(AppResponse.error(AppErrorType.BAD_REQUEST))
+        val response = AppResponse.error(AppErrorType.BAD_REQUEST)
+
+        return ResponseEntity.badRequest().body(response)
     }
 
     @ExceptionHandler(HandlerMethodValidationException::class)
@@ -60,13 +64,17 @@ class GlobalExceptionHandler {
         e: HandlerMethodValidationException,
     ): ResponseEntity<AppResponse<Unit>> {
         log.warn("HandlerMethodValidationException: {}", e.message)
-        return ResponseEntity.badRequest().body(AppResponse.error(AppErrorType.BAD_REQUEST))
+        val response = AppResponse.error(AppErrorType.BAD_REQUEST)
+
+        return ResponseEntity.badRequest().body(response)
     }
 
     @ExceptionHandler(IllegalArgumentException::class)
     fun handleIllegalArgumentException(e: IllegalArgumentException): ResponseEntity<AppResponse<Unit>> {
         log.warn("IllegalArgumentException: {}", e.message)
-        return ResponseEntity.badRequest().body(AppResponse.error(AppErrorType.BAD_REQUEST))
+        val response = AppResponse.error(AppErrorType.BAD_REQUEST)
+
+        return ResponseEntity.badRequest().body(response)
     }
 
     @ExceptionHandler(NoResourceFoundException::class)

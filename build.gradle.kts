@@ -123,17 +123,17 @@ spotless {
 
 tasks.named<Test>("test") {
     useJUnitPlatform {
-        excludeTags("openai-smoke")
+        excludeTags("elevenlabs-smoke")
     }
 }
 
-tasks.register<Test>("openAiSmokeTest") {
+tasks.register<Test>("elevenLabsSmokeTest") {
     group = "verification"
-    description = "Runs the opt-in OpenAI realtime transcription smoke test"
+    description = "Runs the opt-in ElevenLabs realtime transcription smoke test"
     testClassesDirs = sourceSets["test"].output.classesDirs
     classpath = sourceSets["test"].runtimeClasspath
     useJUnitPlatform {
-        includeTags("openai-smoke")
+        includeTags("elevenlabs-smoke")
     }
     shouldRunAfter(tasks.test)
 }

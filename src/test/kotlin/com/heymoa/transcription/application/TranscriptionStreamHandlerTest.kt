@@ -8,10 +8,9 @@ import com.heymoa.transcription.application.exception.DuplicateTranscriptionConn
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.infra.TranscriptionMetrics
 import com.heymoa.transcription.infra.TranscriptionProperties
-import com.heymoa.transcription.infra.openai.OpenAiRealtimeTranscriptionClient
-import com.heymoa.transcription.infra.openai.OpenAiRealtimeTranscriptionConnection
-import com.heymoa.transcription.infra.openai.OpenAiRealtimeTranscriptionEvent
-import com.heymoa.transcription.infra.openai.OpenAiTranscriptionDelay
+import com.heymoa.transcription.infra.elevenlabs.ElevenLabsRealtimeTranscriptionClient
+import com.heymoa.transcription.infra.elevenlabs.ElevenLabsRealtimeTranscriptionConnection
+import com.heymoa.transcription.infra.elevenlabs.ElevenLabsRealtimeTranscriptionEvent
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldContainExactly
@@ -37,10 +36,10 @@ class TranscriptionStreamHandlerTest :
         ): Fixture {
             val lifecycle = mockk<TranscriptionSessionLifecycleHandler>()
             val persistence = mockk<PersistTranscriptSegmentHandler>()
-            val client = mockk<OpenAiRealtimeTranscriptionClient>()
-            val connection = mockk<OpenAiRealtimeTranscriptionConnection>()
+            val client = mockk<ElevenLabsRealtimeTranscriptionClient>()
+            val connection = mockk<ElevenLabsRealtimeTranscriptionConnection>()
             val metrics = mockk<TranscriptionMetrics>(relaxed = true)
-            val callback = slot<(OpenAiRealtimeTranscriptionEvent) -> Unit>()
+            val callback = slot<(ElevenLabsRealtimeTranscriptionEvent) -> Unit>()
             every { lifecycle.requireConnectable(userId, sessionId) } answers { order += "authorize" }
             every { lifecycle.activate(userId, sessionId) } answers {
                 order += "activate"
@@ -52,10 +51,10 @@ class TranscriptionStreamHandlerTest :
             }
             every { lifecycle.interrupt(any(), any()) } just Runs
             every { client.connect(capture(callback)) } answers {
-                order += "openai"
+                order += "elevenlabs"
                 connection
             }
-            every { connection.appendAudio(any()) } just Runs
+            every { connection.sendAudio(any()) } just Runs
             every { connection.commit() } just Runs
             every { connection.close() } just Runs
             every { persistence(any()) } answers {
@@ -77,7 +76,7 @@ class TranscriptionStreamHandlerTest :
                 properties(drainTimeout),
                 metrics,
             )
-            return Fixture(handler, lifecycle, persistence, connection, callback, order)
+            return Fixture(handler, lifecycle, persistence, client, connection, callback, order)
         }
 
         fun Fixture.connect(
@@ -90,80 +89,111 @@ class TranscriptionStreamHandlerTest :
             return events
         }
 
-        fun Fixture.commitItem(itemId: String, audio: ByteArray = byteArrayOf(0, 0)) {
-            handler.receiveAudio(sessionId, audio)
-            handler.commit(sessionId)
-            callback.captured(OpenAiRealtimeTranscriptionEvent.AudioCommitted(itemId))
+        fun Fixture.providerFinal(text: String) {
+            callback.captured(ElevenLabsRealtimeTranscriptionEvent.Committed(text))
+            callback.captured(ElevenLabsRealtimeTranscriptionEvent.CommittedWithTimestamps(text))
         }
 
-        describe("OpenAI 전사 stream은") {
-            it("OpenAI 준비와 DB 활성화 뒤 connected를 보낸다") {
+        describe("ElevenLabs 전사 stream은") {
+            it("provider 준비와 DB 활성화 뒤 connected를 보낸다") {
                 val fixture = fixture()
 
                 fixture.connect()
 
-                fixture.order.shouldContainExactly("authorize", "openai", "activate", "Connected")
+                fixture.order.shouldContainExactly("authorize", "elevenlabs", "activate", "Connected")
             }
 
-            it("delta를 utterance별 누적 snapshot partial로 보낸다") {
+            it("provider 연결 실패를 STT connection error로 중단한다") {
+                val fixture = fixture()
+                every { fixture.client.connect(any()) } throws IllegalStateException("connect")
+                val events = mutableListOf<TranscriptionStreamEvent>()
+
+                fixture.handler.connect(userId, sessionId, events::add)
+
+                verify { fixture.lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.STT_PROVIDER_ERROR) }
+                events.last() shouldBe TranscriptionStreamEvent.Error(
+                    TranscriptionStreamEvent.Code.STT_CONNECTION_FAILED,
+                    "실시간 전사 서버에 연결하지 못했습니다.",
+                )
+            }
+
+            it("provider가 연결 반환 직전에 실패하면 제거된 session을 활성화하지 않는다") {
+                val fixture = fixture()
+                val events = mutableListOf<TranscriptionStreamEvent>()
+                every { fixture.client.connect(capture(fixture.callback)) } answers {
+                    fixture.callback.captured(
+                        ElevenLabsRealtimeTranscriptionEvent.Error("transcriber_error", "failed"),
+                    )
+                    fixture.connection
+                }
+
+                fixture.handler.connect(userId, sessionId, events::add)
+
+                verify(exactly = 0) { fixture.lifecycle.activate(userId, sessionId) }
+                verify { fixture.connection.close() }
+                events.last() shouldBe TranscriptionStreamEvent.Error(
+                    TranscriptionStreamEvent.Code.STT_TRANSCRIPTION_FAILED,
+                    "실시간 전사 처리에 실패했습니다.",
+                )
+            }
+
+            it("commit 전에 provider partial snapshot을 그대로 보낸다") {
                 val fixture = fixture()
                 val events = fixture.connect()
-                fixture.commitItem("item-1")
+                fixture.handler.receiveAudio(sessionId, byteArrayOf(0, 0))
 
-                fixture.callback.captured(OpenAiRealtimeTranscriptionEvent.Delta("item-1", "안녕"))
-                fixture.callback.captured(OpenAiRealtimeTranscriptionEvent.Delta("item-1", "하세요"))
+                fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.Partial("안녕"))
+                fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.Partial("안녕하세요"))
 
                 events.filterIsInstance<TranscriptionStreamEvent.Partial>().map { it.text }
                     .shouldContainExactly("안녕", "안녕하세요")
+                events.filterIsInstance<TranscriptionStreamEvent.Partial>().map {
+                    it.utteranceId
+                }.distinct().size shouldBe
+                    1
             }
 
-            it("final은 DB 저장 반환 뒤에만 보낸다") {
+            it("timestamp final은 DB 저장 반환 뒤에만 보낸다") {
                 val fixture = fixture()
                 fixture.connect()
-                fixture.commitItem("item-1")
+                fixture.handler.receiveAudio(sessionId, byteArrayOf(0, 0))
+                fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.Committed("확정"))
 
-                fixture.callback.captured(OpenAiRealtimeTranscriptionEvent.Completed("item-1", "확정"))
+                fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.CommittedWithTimestamps("확정"))
 
                 fixture.order.takeLast(2).shouldContainExactly("persist-1", "Final")
             }
 
-            it("서로 다른 item의 completed 역순을 sequence 순으로 보낸다") {
+            it("VAD commit마다 새 utterance와 증가하는 sequence를 사용한다") {
                 val fixture = fixture()
                 val events = fixture.connect()
-                fixture.commitItem("item-1")
-                fixture.commitItem("item-2")
-
-                fixture.callback.captured(OpenAiRealtimeTranscriptionEvent.Completed("item-2", "둘"))
-                fixture.callback.captured(OpenAiRealtimeTranscriptionEvent.Completed("item-1", "하나"))
+                fixture.handler.receiveAudio(sessionId, byteArrayOf(0, 0))
+                fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.Partial("하나"))
+                fixture.providerFinal("하나")
+                fixture.handler.receiveAudio(sessionId, byteArrayOf(0, 0))
+                fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.Partial("둘"))
+                fixture.providerFinal("둘")
 
                 events.filterIsInstance<TranscriptionStreamEvent.Final>().map { it.sequence }
                     .shouldContainExactly(1, 2)
+                events.filterIsInstance<TranscriptionStreamEvent.Final>().map {
+                    it.utteranceId
+                }.distinct().size shouldBe
+                    2
             }
 
-            it("동일 item의 중복 completed를 무시한다") {
+            it("빈 final은 저장하거나 전송하지 않는다") {
                 val fixture = fixture()
                 val events = fixture.connect()
-                fixture.commitItem("item-1")
+                fixture.handler.receiveAudio(sessionId, byteArrayOf(0, 0))
 
-                fixture.callback.captured(OpenAiRealtimeTranscriptionEvent.Completed("item-1", "확정"))
-                fixture.callback.captured(OpenAiRealtimeTranscriptionEvent.Completed("item-1", "확정"))
-
-                verify(exactly = 1) { fixture.persistence(any()) }
-                events.filterIsInstance<TranscriptionStreamEvent.Final>().size shouldBe 1
-            }
-
-            it("빈 completed는 저장하거나 final로 보내지 않는다") {
-                val fixture = fixture()
-                val events = fixture.connect()
-                fixture.commitItem("item-1")
-
-                fixture.callback.captured(OpenAiRealtimeTranscriptionEvent.Completed("item-1", "   "))
+                fixture.providerFinal("   ")
 
                 verify(exactly = 0) { fixture.persistence(any()) }
                 events.filterIsInstance<TranscriptionStreamEvent.Final>().size shouldBe 0
             }
 
-            it("browser commit은 빈 buffer에서 OpenAI commit을 보내지 않는다") {
+            it("browser commit은 빈 buffer에서 provider commit을 보내지 않는다") {
                 val fixture = fixture()
                 fixture.connect()
 
@@ -172,19 +202,19 @@ class TranscriptionStreamHandlerTest :
                 verify(exactly = 0) { fixture.connection.commit() }
             }
 
-            it("이 초 PCM 경계에서 큰 frame을 나누고 강제 commit한다") {
+            it("큰 PCM frame을 나누거나 강제 commit하지 않고 한 번에 전달한다") {
                 val fixture = fixture()
                 fixture.connect()
+                val audio = ByteArray(96_002)
 
-                fixture.handler.receiveAudio(sessionId, ByteArray(96_002))
+                fixture.handler.receiveAudio(sessionId, audio)
 
-                verify { fixture.connection.appendAudio(match { it.size == 96_000 }) }
-                verify { fixture.connection.appendAudio(match { it.size == 2 }) }
-                verify(exactly = 1) { fixture.connection.commit() }
+                verify(exactly = 1) { fixture.connection.sendAudio(audio) }
+                verify(exactly = 0) { fixture.connection.commit() }
             }
 
-            it("홀수 byte와 빈 frame을 client protocol error로 중단한다") {
-                listOf(byteArrayOf(), byteArrayOf(0)).forEach { audio ->
+            it("빈 frame과 홀수 byte 및 최대 크기 초과 frame을 client protocol error로 중단한다") {
+                listOf(byteArrayOf(), byteArrayOf(0), ByteArray(1_048_578)).forEach { audio ->
                     val fixture = fixture()
                     val events = fixture.connect()
 
@@ -195,19 +225,17 @@ class TranscriptionStreamHandlerTest :
                     }
                     events.last() shouldBe TranscriptionStreamEvent.Error(
                         TranscriptionStreamEvent.Code.INVALID_AUDIO_FRAME,
-                        "PCM 오디오 frame은 비어 있지 않은 짝수 byte여야 합니다.",
+                        "PCM 오디오 frame은 비어 있지 않은 짝수 byte이며 허용된 최대 크기 이하여야 합니다.",
                     )
                 }
             }
 
-            it("stop은 남은 buffer commit과 drain 뒤 session을 완료한다") {
+            it("stop은 남은 audio commit과 timestamp final drain 뒤 session을 완료한다") {
                 val fixture = fixture()
                 val events = fixture.connect()
                 fixture.handler.receiveAudio(sessionId, byteArrayOf(0, 0))
-                every { fixture.connection.commit() } answers {
-                    fixture.callback.captured(OpenAiRealtimeTranscriptionEvent.AudioCommitted("item-1"))
-                    fixture.callback.captured(OpenAiRealtimeTranscriptionEvent.Completed("item-1", "확정"))
-                }
+                fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.Partial("확정"))
+                every { fixture.connection.commit() } answers { fixture.providerFinal("확정") }
 
                 fixture.handler.stop(sessionId)
 
@@ -215,21 +243,74 @@ class TranscriptionStreamHandlerTest :
                 events.last() shouldBe TranscriptionStreamEvent.Completed(sessionId)
             }
 
-            it("stop drain timeout은 OPENAI_ERROR로 중단한다") {
-                val fixture = fixture(drainTimeout = Duration.ofMillis(5))
+            it("stop commit에 timestamp final만 와도 저장하고 session을 완료한다") {
+                val fixture = fixture()
                 val events = fixture.connect()
                 fixture.handler.receiveAudio(sessionId, byteArrayOf(0, 0))
+                fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.Partial("확정"))
+                every { fixture.connection.commit() } answers {
+                    fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.CommittedWithTimestamps("확정"))
+                }
 
                 fixture.handler.stop(sessionId)
 
-                verify { fixture.lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.OPENAI_ERROR) }
+                verify {
+                    fixture.persistence(
+                        PersistTranscriptSegmentCommand(
+                            sessionId = sessionId,
+                            sequence = 1,
+                            text = "확정",
+                            startedAtMs = 0,
+                            endedAtMs = 0,
+                        ),
+                    )
+                    fixture.lifecycle.complete(sessionId)
+                }
+                events.last() shouldBe TranscriptionStreamEvent.Completed(sessionId)
+            }
+
+            it("timestamp 뒤 늦은 committed와 무음 audio가 와도 추가 commit 없이 완료한다") {
+                val fixture = fixture()
+                val events = fixture.connect()
+                fixture.handler.receiveAudio(sessionId, byteArrayOf(0, 0))
+                fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.Partial("확정"))
+                fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.CommittedWithTimestamps("확정"))
+                fixture.handler.receiveAudio(sessionId, byteArrayOf(0, 0))
+                fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.Committed("확정"))
+
+                fixture.handler.stop(sessionId)
+
+                verify(exactly = 0) { fixture.connection.commit() }
+                verify(exactly = 1) { fixture.persistence(any()) }
+                events.last() shouldBe TranscriptionStreamEvent.Completed(sessionId)
+            }
+
+            it("audio가 없으면 provider commit 없이 바로 완료한다") {
+                val fixture = fixture()
+                val events = fixture.connect()
+
+                fixture.handler.stop(sessionId)
+
+                verify(exactly = 0) { fixture.connection.commit() }
+                events.last() shouldBe TranscriptionStreamEvent.Completed(sessionId)
+            }
+
+            it("stop drain timeout은 STT_PROVIDER_ERROR로 중단한다") {
+                val fixture = fixture(drainTimeout = Duration.ofMillis(5))
+                val events = fixture.connect()
+                fixture.handler.receiveAudio(sessionId, byteArrayOf(0, 0))
+                fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.Partial("미확정"))
+
+                fixture.handler.stop(sessionId)
+
+                verify { fixture.lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.STT_PROVIDER_ERROR) }
                 events.last() shouldBe TranscriptionStreamEvent.Error(
-                    TranscriptionStreamEvent.Code.OPENAI_TRANSCRIPTION_FAILED,
+                    TranscriptionStreamEvent.Code.STT_TRANSCRIPTION_FAILED,
                     "전사 완료 응답을 기다리는 중 시간이 초과되었습니다.",
                 )
             }
 
-            it("disconnect는 OpenAI를 닫고 CLIENT_DISCONNECTED로 중단한다") {
+            it("disconnect는 provider를 닫고 CLIENT_DISCONNECTED로 중단한다") {
                 val fixture = fixture()
                 fixture.connect()
 
@@ -239,11 +320,10 @@ class TranscriptionStreamHandlerTest :
                 verify { fixture.lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_DISCONNECTED) }
             }
 
-            it("OpenAI failed와 error 및 비정상 close를 OPENAI_ERROR로 중단한다") {
+            it("provider error와 close를 STT_PROVIDER_ERROR로 중단한다") {
                 val providerEvents = listOf(
-                    OpenAiRealtimeTranscriptionEvent.Failed("item-1", "event-1", "failed", "detail"),
-                    OpenAiRealtimeTranscriptionEvent.Error("event-1", "error", "detail"),
-                    OpenAiRealtimeTranscriptionEvent.Closed(1011, "upstream"),
+                    ElevenLabsRealtimeTranscriptionEvent.Error("transcriber_error", "detail"),
+                    ElevenLabsRealtimeTranscriptionEvent.Closed(1011, "upstream"),
                 )
                 providerEvents.forEach { providerEvent ->
                     val fixture = fixture()
@@ -251,9 +331,9 @@ class TranscriptionStreamHandlerTest :
 
                     fixture.callback.captured(providerEvent)
 
-                    verify { fixture.lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.OPENAI_ERROR) }
+                    verify { fixture.lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.STT_PROVIDER_ERROR) }
                     events.last() shouldBe TranscriptionStreamEvent.Error(
-                        TranscriptionStreamEvent.Code.OPENAI_TRANSCRIPTION_FAILED,
+                        TranscriptionStreamEvent.Code.STT_TRANSCRIPTION_FAILED,
                         "실시간 전사 처리에 실패했습니다.",
                     )
                 }
@@ -263,9 +343,10 @@ class TranscriptionStreamHandlerTest :
                 val fixture = fixture()
                 every { fixture.persistence(any()) } throws IllegalStateException("db")
                 val events = fixture.connect()
-                fixture.commitItem("item-1")
+                fixture.handler.receiveAudio(sessionId, byteArrayOf(0, 0))
+                fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.Committed("확정"))
 
-                fixture.callback.captured(OpenAiRealtimeTranscriptionEvent.Completed("item-1", "확정"))
+                fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.CommittedWithTimestamps("확정"))
 
                 verify { fixture.lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.INTERNAL_ERROR) }
                 events.filterIsInstance<TranscriptionStreamEvent.Final>().size shouldBe 0
@@ -289,8 +370,9 @@ class TranscriptionStreamHandlerTest :
         val handler: TranscriptionStreamHandler,
         val lifecycle: TranscriptionSessionLifecycleHandler,
         val persistence: PersistTranscriptSegmentHandler,
-        val connection: OpenAiRealtimeTranscriptionConnection,
-        val callback: io.mockk.CapturingSlot<(OpenAiRealtimeTranscriptionEvent) -> Unit>,
+        val client: ElevenLabsRealtimeTranscriptionClient,
+        val connection: ElevenLabsRealtimeTranscriptionConnection,
+        val callback: io.mockk.CapturingSlot<(ElevenLabsRealtimeTranscriptionEvent) -> Unit>,
         val order: MutableList<String>,
     )
 
@@ -304,13 +386,13 @@ class TranscriptionStreamHandlerTest :
                 Duration.ofSeconds(5),
                 DataSize.ofMegabytes(1),
             ),
-            openai = TranscriptionProperties.OpenAiProperties(
+            elevenlabs = TranscriptionProperties.ElevenLabsProperties(
                 "test-key",
-                URI("wss://api.openai.com/v1/realtime"),
-                OpenAiTranscriptionDelay.LOW,
+                URI("wss://api.elevenlabs.io/v1/speech-to-text/realtime"),
                 Duration.ofSeconds(5),
                 drainTimeout,
-                Duration.ofSeconds(2),
+                Duration.ofSeconds(1),
+                0.4,
             ),
         )
     }

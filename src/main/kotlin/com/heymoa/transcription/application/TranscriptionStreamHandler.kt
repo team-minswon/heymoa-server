@@ -7,24 +7,22 @@ import com.heymoa.transcription.application.exception.TranscriptionSessionNotAct
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.infra.TranscriptionMetrics
 import com.heymoa.transcription.infra.TranscriptionProperties
-import com.heymoa.transcription.infra.openai.OpenAiRealtimeTranscriptionClient
-import com.heymoa.transcription.infra.openai.OpenAiRealtimeTranscriptionConnection
-import com.heymoa.transcription.infra.openai.OpenAiRealtimeTranscriptionEvent
+import com.heymoa.transcription.infra.elevenlabs.ElevenLabsRealtimeTranscriptionClient
+import com.heymoa.transcription.infra.elevenlabs.ElevenLabsRealtimeTranscriptionConnection
+import com.heymoa.transcription.infra.elevenlabs.ElevenLabsRealtimeTranscriptionEvent
 import io.hypersistence.tsid.TSID
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
-import kotlin.math.min
 
 @Component
 class TranscriptionStreamHandler(
     private val lifecycleHandler: TranscriptionSessionLifecycleHandler,
     private val persistTranscriptSegmentHandler: PersistTranscriptSegmentHandler,
-    private val openAiClient: OpenAiRealtimeTranscriptionClient,
+    private val elevenLabsClient: ElevenLabsRealtimeTranscriptionClient,
     private val properties: TranscriptionProperties,
     private val metrics: TranscriptionMetrics,
 ) {
@@ -40,43 +38,49 @@ class TranscriptionStreamHandler(
             lifecycleHandler.requireConnectable(userId, sessionId)
         } catch (exception: Exception) {
             contexts.remove(sessionId, context)
-            logger.warn("전사 session 연결 권한/상태 확인 실패: sessionId={}", sessionId, exception)
             throw exception
         }
 
-        val openAiStartedAt = System.nanoTime()
+        val providerStartedAt = System.nanoTime()
         val connection = try {
-            openAiClient.connect { event -> handleOpenAiEvent(context, event) }
+            elevenLabsClient.connect { event -> handleProviderEvent(context, event) }
         } catch (exception: Exception) {
-            metrics.openAiConnectFailed()
-            logger.warn("전사 OpenAI 연결 실패: sessionId={}", sessionId, exception)
+            metrics.providerConnectFailed()
+            logger.warn("전사 provider 연결 실패: sessionId={}", sessionId, exception)
             fail(
                 context,
-                TranscriptionSessionEndReason.OPENAI_ERROR,
-                TranscriptionStreamEvent.Code.OPENAI_CONNECTION_FAILED,
+                TranscriptionSessionEndReason.STT_PROVIDER_ERROR,
+                TranscriptionStreamEvent.Code.STT_CONNECTION_FAILED,
                 "실시간 전사 서버에 연결하지 못했습니다.",
             )
             return
         }
-        context.connection = connection
-        metrics.openAiConnectSucceeded()
-        metrics.openAiReady(Duration.ofNanos(System.nanoTime() - openAiStartedAt))
-        logger.info(
-            "전사 OpenAI 연결 완료: sessionId={}, elapsedMs={}",
-            sessionId,
-            Duration.ofNanos(System.nanoTime() - openAiStartedAt).toMillis(),
-        )
+        val connectionAccepted = context.lock.withLock {
+            if (context.terminal || contexts[sessionId] !== context) {
+                false
+            } else {
+                context.connection = connection
+                true
+            }
+        }
+        if (!connectionAccepted) {
+            runCatching { connection.close() }
+            return
+        }
+        metrics.providerConnectSucceeded()
+        metrics.providerReady(Duration.ofNanos(System.nanoTime() - providerStartedAt))
 
         try {
             lifecycleHandler.activate(userId, sessionId)
             context.activatedAtNanos = System.nanoTime()
             emit(context, TranscriptionStreamEvent.Connected(sessionId))
-            logger.info("전사 stream 활성화 완료: sessionId={}", sessionId)
         } catch (exception: Exception) {
-            contexts.remove(sessionId, context)
-            context.terminal = true
+            context.lock.withLock {
+                contexts.remove(sessionId, context)
+                context.terminal = true
+                context.closing = true
+            }
             runCatching { connection.close() }
-            logger.warn("전사 stream 활성화 실패: sessionId={}", sessionId, exception)
             throw exception
         }
     }
@@ -85,70 +89,90 @@ class TranscriptionStreamHandler(
         val context = contexts[sessionId] ?: throw TranscriptionSessionNotActiveException()
         context.lock.withLock {
             if (context.closing || context.terminal) return
-            if (audio.isEmpty() || audio.size % PCM_SAMPLE_BYTES != 0) {
+            val maxAudioFrameBytes = properties.websocket.maxBinaryMessageSize.toBytes()
+            if (audio.isEmpty() || audio.size % PCM_SAMPLE_BYTES != 0 || audio.size > maxAudioFrameBytes) {
                 failLocked(
                     context,
                     TranscriptionSessionEndReason.CLIENT_PROTOCOL_ERROR,
                     TranscriptionStreamEvent.Code.INVALID_AUDIO_FRAME,
-                    "PCM 오디오 frame은 비어 있지 않은 짝수 byte여야 합니다.",
+                    "PCM 오디오 frame은 비어 있지 않은 짝수 byte이며 허용된 최대 크기 이하여야 합니다.",
                 )
                 return
             }
-            metrics.audioReceived(audio.size)
-            var offset = 0
-            while (offset < audio.size && !context.terminal) {
-                val capacity = maxCommitBytes - context.uncommittedAudioBytes
-                val chunkSize = min(capacity, audio.size - offset)
-                val chunk = audio.copyOfRange(offset, offset + chunkSize)
-                try {
-                    requireNotNull(context.connection).appendAudio(chunk)
-                } catch (exception: Exception) {
-                    failLocked(
-                        context,
-                        TranscriptionSessionEndReason.OPENAI_ERROR,
-                        TranscriptionStreamEvent.Code.OPENAI_TRANSCRIPTION_FAILED,
-                        "실시간 전사 처리에 실패했습니다.",
-                    )
-                    return
-                }
-                context.totalAudioBytes += chunkSize
-                context.uncommittedAudioBytes += chunkSize
-                offset += chunkSize
-                if (context.uncommittedAudioBytes == maxCommitBytes) {
-                    commitLocked(context)
-                }
+            try {
+                requireNotNull(context.connection).sendAudio(audio)
+            } catch (exception: Exception) {
+                failProviderLocked(context, exception)
+                return
             }
+            context.totalAudioBytes += audio.size
+            context.uncommittedAudioBytes += audio.size
+            metrics.audioReceived(audio.size)
         }
     }
 
     fun commit(sessionId: String) {
         val context = contexts[sessionId] ?: throw TranscriptionSessionNotActiveException()
         context.lock.withLock {
-            if (!context.closing && !context.terminal) commitLocked(context)
+            if (!context.closing && !context.terminal) commitLocked(context, awaitDrain = false)
         }
     }
 
     fun stop(sessionId: String) {
         val context = contexts[sessionId] ?: throw TranscriptionSessionNotActiveException()
-        var remainingNanos = properties.openai.finalDrainTimeout.toNanos()
+        var remainingNanos = properties.elevenlabs.finalDrainTimeout.toNanos()
         context.lock.withLock {
             if (context.terminal) return
             context.closing = true
-            commitLocked(context)
+            logger.info(
+                "TRANSCRIPTION_DIAG stop 시작: sessionId={}, totalAudioBytes={}, uncommittedAudioBytes={}, " +
+                    "pendingFinals={}, awaitingStopCommit={}, hasActivePartial={}",
+                sessionId,
+                context.totalAudioBytes,
+                context.uncommittedAudioBytes,
+                context.pendingFinals.size,
+                context.awaitingStopCommit,
+                context.hasActivePartial,
+            )
+            val commitRequested = commitLocked(context, awaitDrain = true)
+            logger.info(
+                "TRANSCRIPTION_DIAG stop commit 결과: sessionId={}, commitRequested={}, terminal={}, " +
+                    "pendingFinals={}, awaitingStopCommit={}",
+                sessionId,
+                commitRequested,
+                context.terminal,
+                context.pendingFinals.size,
+                context.awaitingStopCommit,
+            )
             while (!context.isDrained() && remainingNanos > 0 && !context.terminal) {
                 remainingNanos = context.drained.awaitNanos(remainingNanos)
             }
-            if (context.terminal) return
+            if (context.terminal) {
+                logger.warn(
+                    "TRANSCRIPTION_DIAG stop drain 중 terminal: sessionId={}, pendingFinals={}, awaitingStopCommit={}",
+                    sessionId,
+                    context.pendingFinals.size,
+                    context.awaitingStopCommit,
+                )
+                return
+            }
             if (!context.isDrained()) {
+                logger.warn(
+                    "TRANSCRIPTION_DIAG stop drain timeout: sessionId={}, pendingFinals={}, awaitingStopCommit={}",
+                    sessionId,
+                    context.pendingFinals.size,
+                    context.awaitingStopCommit,
+                )
                 metrics.stopDrainTimeout()
                 failLocked(
                     context,
-                    TranscriptionSessionEndReason.OPENAI_ERROR,
-                    TranscriptionStreamEvent.Code.OPENAI_TRANSCRIPTION_FAILED,
+                    TranscriptionSessionEndReason.STT_PROVIDER_ERROR,
+                    TranscriptionStreamEvent.Code.STT_TRANSCRIPTION_FAILED,
                     "전사 완료 응답을 기다리는 중 시간이 초과되었습니다.",
                 )
                 return
             }
+            logger.info("TRANSCRIPTION_DIAG stop drain 완료: sessionId={}", sessionId)
             context.terminal = true
             contexts.remove(sessionId, context)
         }
@@ -157,8 +181,10 @@ class TranscriptionStreamHandler(
         try {
             lifecycleHandler.complete(sessionId)
             metrics.sessionCompleted(context.elapsed())
+            logger.info("TRANSCRIPTION_DIAG 세션 완료: sessionId={}", sessionId)
             emitDirect(context, TranscriptionStreamEvent.Completed(sessionId))
         } catch (exception: Exception) {
+            logger.warn("TRANSCRIPTION_DIAG 세션 완료 저장 실패: sessionId={}", sessionId, exception)
             runCatching { lifecycleHandler.interrupt(sessionId, TranscriptionSessionEndReason.INTERNAL_ERROR) }
             metrics.sessionInterrupted(TranscriptionSessionEndReason.INTERNAL_ERROR, context.elapsed())
             emitDirect(
@@ -189,156 +215,163 @@ class TranscriptionStreamHandler(
             context,
             TranscriptionSessionEndReason.CLIENT_PROTOCOL_ERROR,
             TranscriptionStreamEvent.Code.INVALID_CLIENT_MESSAGE,
-            "지원하지 않는 WebSocket message입니다.",
+            "지원하지 않는 STOMP message입니다.",
         )
     }
 
-    private fun commitLocked(context: RuntimeContext): Boolean {
-        if (context.uncommittedAudioBytes == 0 || context.terminal) return false
-        val boundary = CommitBoundary(
-            sequence = context.nextSequence++,
-            startedAtMs = (context.totalAudioBytes - context.uncommittedAudioBytes) / PCM_BYTES_PER_MILLISECOND,
-            endedAtMs = context.totalAudioBytes / PCM_BYTES_PER_MILLISECOND,
-        )
-        context.pendingCommits.addLast(boundary)
-        context.uncommittedAudioBytes = 0
+    private fun commitLocked(context: RuntimeContext, awaitDrain: Boolean): Boolean {
+        if (
+            context.uncommittedAudioBytes == 0L ||
+            context.terminal ||
+            (awaitDrain && !context.hasActivePartial)
+        ) {
+            return false
+        }
+        if (awaitDrain) context.awaitingStopCommit = true
         return try {
             requireNotNull(context.connection).commit()
+            context.uncommittedAudioBytes = 0
             metrics.commit()
             true
         } catch (exception: Exception) {
-            failLocked(
-                context,
-                TranscriptionSessionEndReason.OPENAI_ERROR,
-                TranscriptionStreamEvent.Code.OPENAI_TRANSCRIPTION_FAILED,
-                "실시간 전사 처리에 실패했습니다.",
-            )
+            failProviderLocked(context, exception)
             false
         }
     }
 
-    private fun handleOpenAiEvent(context: RuntimeContext, event: OpenAiRealtimeTranscriptionEvent) {
+    private fun handleProviderEvent(context: RuntimeContext, event: ElevenLabsRealtimeTranscriptionEvent) {
         if (contexts[context.sessionId] !== context) return
         context.lock.withLock {
             if (context.terminal) return
             when (event) {
-                OpenAiRealtimeTranscriptionEvent.SessionCreated,
-                OpenAiRealtimeTranscriptionEvent.SessionUpdated,
-                -> Unit
+                is ElevenLabsRealtimeTranscriptionEvent.SessionStarted -> Unit
 
-                is OpenAiRealtimeTranscriptionEvent.AudioCommitted -> bindCommittedAudio(context, event.itemId)
+                is ElevenLabsRealtimeTranscriptionEvent.Partial -> emitPartial(context, event.text)
 
-                is OpenAiRealtimeTranscriptionEvent.Delta -> appendDelta(context, event)
+                is ElevenLabsRealtimeTranscriptionEvent.Committed -> commitUtterance(context, event.text)
 
-                is OpenAiRealtimeTranscriptionEvent.Completed -> completeUtterance(context, event)
+                is ElevenLabsRealtimeTranscriptionEvent.CommittedWithTimestamps -> completeUtterance(
+                    context,
+                    event.text,
+                )
 
-                is OpenAiRealtimeTranscriptionEvent.Failed,
-                is OpenAiRealtimeTranscriptionEvent.Error,
-                -> {
-                    when (event) {
-                        is OpenAiRealtimeTranscriptionEvent.Failed -> logger.warn(
-                            "OpenAI 전사 실패: sessionId={}, itemId={}, eventId={}, code={}, message={}",
-                            context.sessionId,
-                            event.itemId,
-                            event.eventId,
-                            event.code,
-                            event.message,
-                        )
-
-                        is OpenAiRealtimeTranscriptionEvent.Error -> logger.warn(
-                            "OpenAI 오류: sessionId={}, eventId={}, code={}, message={}",
-                            context.sessionId,
-                            event.eventId,
-                            event.code,
-                            event.message,
-                        )
-                    }
-                    failLocked(
-                        context,
-                        TranscriptionSessionEndReason.OPENAI_ERROR,
-                        TranscriptionStreamEvent.Code.OPENAI_TRANSCRIPTION_FAILED,
-                        "실시간 전사 처리에 실패했습니다.",
+                is ElevenLabsRealtimeTranscriptionEvent.Error -> {
+                    logger.warn(
+                        "TRANSCRIPTION_DIAG ElevenLabs 오류: sessionId={}, code={}, message={}, closing={}, " +
+                            "pendingFinals={}, awaitingStopCommit={}",
+                        context.sessionId,
+                        event.code,
+                        event.message,
+                        context.closing,
+                        context.pendingFinals.size,
+                        context.awaitingStopCommit,
                     )
+                    failProviderLocked(context)
                 }
 
-                is OpenAiRealtimeTranscriptionEvent.Closed -> {
-                    logger.info(
-                        "OpenAI 연결 종료 event: sessionId={}, statusCode={}, reason={}",
+                is ElevenLabsRealtimeTranscriptionEvent.Closed -> {
+                    logger.warn(
+                        "TRANSCRIPTION_DIAG ElevenLabs 연결 종료: sessionId={}, statusCode={}, reason={}, closing={}, " +
+                            "pendingFinals={}, awaitingStopCommit={}",
                         context.sessionId,
                         event.statusCode,
                         event.reason,
+                        context.closing,
+                        context.pendingFinals.size,
+                        context.awaitingStopCommit,
                     )
-                    if (event.statusCode != 1000) {
-                        failLocked(
-                            context,
-                            TranscriptionSessionEndReason.OPENAI_ERROR,
-                            TranscriptionStreamEvent.Code.OPENAI_TRANSCRIPTION_FAILED,
-                            "실시간 전사 처리에 실패했습니다.",
-                        )
-                    }
+                    failProviderLocked(context)
                 }
             }
         }
     }
 
-    private fun bindCommittedAudio(context: RuntimeContext, itemId: String) {
-        if (context.utterancesByItemId.containsKey(itemId)) return
-        val boundary = context.pendingCommits.removeFirstOrNull()
-        if (boundary == null) {
-            failLocked(
-                context,
-                TranscriptionSessionEndReason.OPENAI_ERROR,
-                TranscriptionStreamEvent.Code.OPENAI_TRANSCRIPTION_FAILED,
-                "실시간 전사 처리에 실패했습니다.",
-            )
-            return
-        }
-        context.utterancesByItemId[itemId] = Utterance(
-            utteranceId = TSID.Factory.getTsid().toString(),
-            boundary = boundary,
-        )
-    }
-
-    private fun appendDelta(context: RuntimeContext, event: OpenAiRealtimeTranscriptionEvent.Delta) {
-        val utterance = context.utterancesByItemId[event.itemId] ?: return
-        if (utterance.completed) return
-        utterance.partial.append(event.delta)
-        if (!context.firstPartialRecorded) {
+    private fun emitPartial(context: RuntimeContext, text: String) {
+        if (text.isBlank()) return
+        context.hasActivePartial = true
+        if (!context.firstPartialRecorded && text.isNotBlank()) {
             context.firstPartialRecorded = true
-            logger.info(
-                "OpenAI 최초 partial 수신: sessionId={}, sequence={}, elapsedMs={}",
-                context.sessionId,
-                utterance.boundary.sequence,
-                context.elapsed().toMillis(),
-            )
             metrics.firstPartial(context.elapsed())
         }
-        emit(
-            context,
-            TranscriptionStreamEvent.Partial(utterance.utteranceId, utterance.partial.toString()),
-        )
+        emit(context, TranscriptionStreamEvent.Partial(context.activeUtteranceId, text))
     }
 
-    private fun completeUtterance(context: RuntimeContext, event: OpenAiRealtimeTranscriptionEvent.Completed) {
-        val utterance = context.utterancesByItemId[event.itemId] ?: return
-        if (utterance.completed) return
-        utterance.completed = true
-        val text = event.transcript.trim()
+    private fun commitUtterance(context: RuntimeContext, text: String) {
+        val committedText = text.trim()
+        if (context.unmatchedTimestampText == committedText) {
+            context.unmatchedTimestampText = null
+            if (context.closing) {
+                logger.info(
+                    "TRANSCRIPTION_DIAG timestamp 뒤 늦은 committed 무시: sessionId={}, awaitingStopCommit={}",
+                    context.sessionId,
+                    context.awaitingStopCommit,
+                )
+            }
+            return
+        }
+        context.pendingFinals.addLast(createPendingFinal(context, committedText))
+        context.hasActivePartial = false
+        if (context.closing) {
+            logger.info(
+                "TRANSCRIPTION_DIAG stop committed 수신: sessionId={}, pendingFinals={}, awaitingStopCommit={}",
+                context.sessionId,
+                context.pendingFinals.size,
+                context.awaitingStopCommit,
+            )
+        }
+    }
+
+    private fun createPendingFinal(context: RuntimeContext, text: String): PendingFinal {
+        val endedAtMs = context.totalAudioBytes / PCM_BYTES_PER_MILLISECOND
+        val pending = PendingFinal(
+            utteranceId = context.activeUtteranceId,
+            boundary = CommitBoundary(
+                sequence = context.nextSequence++,
+                startedAtMs = context.lastCommitEndedAtMs,
+                endedAtMs = endedAtMs,
+            ),
+            committedText = text.trim(),
+        )
+        context.lastCommitEndedAtMs = endedAtMs
+        context.activeUtteranceId = TSID.Factory.getTsid().toString()
+        return pending
+    }
+
+    private fun completeUtterance(context: RuntimeContext, transcript: String) {
+        val text = transcript.trim()
+        // ElevenLabs는 timestamp와 committed 순서를 보장하지 않아 먼저 온 timestamp를 최종 결과로 취급한다.
+        val pending = context.pendingFinals.removeFirstOrNull() ?: createPendingFinal(context, "").also {
+            context.unmatchedTimestampText = text
+            logger.info(
+                "TRANSCRIPTION_DIAG timestamp final 단독 수신: sessionId={}, closing={}, awaitingStopCommit={}",
+                context.sessionId,
+                context.closing,
+                context.awaitingStopCommit,
+            )
+        }
+        context.uncommittedAudioBytes = 0
+        context.hasActivePartial = false
+        if (context.pendingFinals.isEmpty()) context.awaitingStopCommit = false
         if (text.isEmpty()) {
-            context.completedWithoutFinal += utterance.boundary.sequence
             metrics.transcriptEmpty()
-            emitReadyFinals(context)
             signalIfDrained(context)
             return
+        }
+        if (pending.committedText.isNotEmpty() && pending.committedText != text) {
+            logger.debug(
+                "ElevenLabs committed text가 timestamp final에서 보정됨: sessionId={}, sequence={}",
+                context.sessionId,
+                pending.boundary.sequence,
+            )
         }
         val result = try {
             persistTranscriptSegmentHandler(
                 PersistTranscriptSegmentCommand(
                     sessionId = context.sessionId,
-                    sequence = utterance.boundary.sequence,
+                    sequence = pending.boundary.sequence,
                     text = text,
-                    startedAtMs = utterance.boundary.startedAtMs,
-                    endedAtMs = utterance.boundary.endedAtMs,
+                    startedAtMs = pending.boundary.startedAtMs,
+                    endedAtMs = pending.boundary.endedAtMs,
                 ),
             )
         } catch (exception: Exception) {
@@ -351,33 +384,27 @@ class TranscriptionStreamHandler(
             )
             return
         }
-        context.finalsBySequence[result.sequence] = TranscriptionStreamEvent.Final(
-            segmentId = result.segmentId,
-            utteranceId = utterance.utteranceId,
-            sequence = result.sequence,
-            text = result.text,
-            startedAtMs = result.startedAtMs,
-            endedAtMs = result.endedAtMs,
-        )
         metrics.completedLatency(context.elapsed())
-        emitReadyFinals(context)
-        signalIfDrained(context)
-    }
-
-    private fun emitReadyFinals(context: RuntimeContext) {
-        while (true) {
-            val final = context.finalsBySequence.remove(context.nextEmitSequence)
-            if (final != null) {
-                context.nextEmitSequence += 1
-                emit(context, final)
-                continue
-            }
-            if (context.completedWithoutFinal.remove(context.nextEmitSequence)) {
-                context.nextEmitSequence += 1
-                continue
-            }
-            return
+        emit(
+            context,
+            TranscriptionStreamEvent.Final(
+                segmentId = result.segmentId,
+                utteranceId = pending.utteranceId,
+                sequence = result.sequence,
+                text = result.text,
+                startedAtMs = result.startedAtMs,
+                endedAtMs = result.endedAtMs,
+            ),
+        )
+        if (context.closing) {
+            logger.info(
+                "TRANSCRIPTION_DIAG stop timestamp final 처리: sessionId={}, pendingFinals={}, awaitingStopCommit={}",
+                context.sessionId,
+                context.pendingFinals.size,
+                context.awaitingStopCommit,
+            )
         }
+        signalIfDrained(context)
     }
 
     private fun signalIfDrained(context: RuntimeContext) {
@@ -400,6 +427,16 @@ class TranscriptionStreamHandler(
 
     private fun emitDirect(context: RuntimeContext, event: TranscriptionStreamEvent) {
         runCatching { context.emit(event) }
+    }
+
+    private fun failProviderLocked(context: RuntimeContext, exception: Exception? = null) {
+        if (exception != null) logger.warn("ElevenLabs realtime 처리 실패: sessionId={}", context.sessionId, exception)
+        failLocked(
+            context,
+            TranscriptionSessionEndReason.STT_PROVIDER_ERROR,
+            TranscriptionStreamEvent.Code.STT_TRANSCRIPTION_FAILED,
+            "실시간 전사 처리에 실패했습니다.",
+        )
     }
 
     private fun fail(
@@ -428,37 +465,30 @@ class TranscriptionStreamHandler(
         context.drained.signalAll()
     }
 
-    private val maxCommitBytes: Int
-        get() = Math.toIntExact(properties.openai.maxCommitAudioDuration.toMillis() * PCM_BYTES_PER_MILLISECOND)
-
     private data class CommitBoundary(val sequence: Long, val startedAtMs: Long, val endedAtMs: Long)
 
-    private data class Utterance(
-        val utteranceId: String,
-        val boundary: CommitBoundary,
-        val partial: StringBuilder = StringBuilder(),
-        var completed: Boolean = false,
-    )
+    private data class PendingFinal(val utteranceId: String, val boundary: CommitBoundary, val committedText: String)
 
     private class RuntimeContext(val sessionId: String, val emit: (TranscriptionStreamEvent) -> Unit) {
         val lock = ReentrantLock()
         val drained = lock.newCondition()
-        val pendingCommits = ArrayDeque<CommitBoundary>()
-        val utterancesByItemId = mutableMapOf<String, Utterance>()
-        val finalsBySequence = sortedMapOf<Long, TranscriptionStreamEvent.Final>()
-        val completedWithoutFinal = mutableSetOf<Long>()
+        val pendingFinals = ArrayDeque<PendingFinal>()
         val createdAtNanos = System.nanoTime()
+        var activeUtteranceId: String = TSID.Factory.getTsid().toString()
+        var connection: ElevenLabsRealtimeTranscriptionConnection? = null
         var activatedAtNanos = createdAtNanos
         var totalAudioBytes = 0L
-        var uncommittedAudioBytes = 0
+        var uncommittedAudioBytes = 0L
+        var lastCommitEndedAtMs = 0L
         var nextSequence = 1L
-        var nextEmitSequence = 1L
+        var awaitingStopCommit = false
         var closing = false
         var terminal = false
         var firstPartialRecorded = false
-        var connection: OpenAiRealtimeTranscriptionConnection? = null
+        var hasActivePartial = false
+        var unmatchedTimestampText: String? = null
 
-        fun isDrained(): Boolean = pendingCommits.isEmpty() && utterancesByItemId.values.all { it.completed }
+        fun isDrained(): Boolean = !awaitingStopCommit && pendingFinals.isEmpty()
 
         fun elapsed(): Duration = Duration.ofNanos(System.nanoTime() - activatedAtNanos)
     }

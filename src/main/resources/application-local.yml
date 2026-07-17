@@ -16,11 +16,11 @@ spring:
         format_sql: true
         highlight_sql: true
 
-logging:
-  level:
-    com.heymoa: DEBUG
-    org.hibernate.SQL: DEBUG
-    org.hibernate.orm.jdbc.bind: TRACE
+#logging:
+#  level:
+#    com.heymoa: DEBUG
+#    org.hibernate.SQL: DEBUG
+#    org.hibernate.orm.jdbc.bind: TRACE
 
 auth:
   access-token:

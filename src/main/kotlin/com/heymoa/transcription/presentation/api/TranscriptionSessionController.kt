@@ -25,16 +25,23 @@ class TranscriptionSessionController(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable @Size(min = 13, max = 13) noteId: String,
     ): ResponseEntity<AppResponse<TranscriptionSessionResponse>> {
-        val result = startService(StartTranscriptionSessionCommand(principal.userId, noteId))
-        return ResponseEntity.status(HttpStatus.CREATED)
-            .body(AppResponse.success(TranscriptionSessionResponse.from(result)))
+        val command = StartTranscriptionSessionCommand(principal.userId, noteId)
+        val result = startService(command)
+        val response = TranscriptionSessionResponse.from(result)
+        val body = AppResponse.success(response)
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(body)
     }
 
     @GetMapping("/v1/transcription-sessions/{sessionId}")
     fun get(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable @Size(min = 13, max = 13) sessionId: String,
-    ): ResponseEntity<AppResponse<TranscriptionSessionResponse>> = ResponseEntity.ok(
-        AppResponse.success(TranscriptionSessionResponse.from(getService(principal.userId, sessionId))),
-    )
+    ): ResponseEntity<AppResponse<TranscriptionSessionResponse>> {
+        val result = getService(principal.userId, sessionId)
+        val response = TranscriptionSessionResponse.from(result)
+        val body = AppResponse.success(response)
+
+        return ResponseEntity.ok(body)
+    }
 }

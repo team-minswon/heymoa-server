@@ -5,8 +5,8 @@ import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 enum class TranscriptionErrorCode {
     INVALID_CLIENT_MESSAGE,
     INVALID_AUDIO_FRAME,
-    OPENAI_CONNECTION_FAILED,
-    OPENAI_TRANSCRIPTION_FAILED,
+    STT_CONNECTION_FAILED,
+    STT_TRANSCRIPTION_FAILED,
     INTERNAL_ERROR,
     ;
 
