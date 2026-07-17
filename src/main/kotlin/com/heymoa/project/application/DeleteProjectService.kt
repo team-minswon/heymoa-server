@@ -18,7 +18,7 @@ class DeleteProjectService(
 
     @Transactional
     operator fun invoke(userId: String, workspaceId: String, projectId: String) {
-        workspaceAccessHandler.requireAdmin(workspaceId, userId)
+        workspaceAccessHandler.requireManager(workspaceId, userId)
         val project = projectRepository.findByIdAndWorkspaceId(projectId, workspaceId)
             ?: throw ProjectNotFoundException()
         if (noteRepository.existsByProjectId(projectId)) {

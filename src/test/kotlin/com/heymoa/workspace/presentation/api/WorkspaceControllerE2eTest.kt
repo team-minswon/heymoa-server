@@ -38,7 +38,7 @@ class WorkspaceControllerE2eTest(
                 .statusCode(201)
                 .body("data.name", equalTo("제품팀"))
                 .body("data.description", equalTo("회의 기록"))
-                .body("data.role", equalTo("ADMIN"))
+                .body("data.role", equalTo("OWNER"))
                 .body("data.isDefault", equalTo(false))
                 .extract()
                 .path<String>("data.workspaceId")
@@ -53,8 +53,33 @@ class WorkspaceControllerE2eTest(
         val unchangedUser = userJpaRepository.findById(requireNotNull(user.id)).orElseThrow()
         assertThat(createdWorkspace.name).isEqualTo("제품팀")
         assertThat(createdMember).isNotNull
-        assertThat(createdMember?.role).isEqualTo(WorkspaceMemberRole.ADMIN)
+        assertThat(createdMember?.role).isEqualTo(WorkspaceMemberRole.OWNER)
         assertThat(unchangedUser.defaultWorkspaceId).isEqualTo(defaultWorkspace.id)
+    }
+
+    @Test
+    fun `기본 워크스페이스가 없는 사용자의 첫 워크스페이스를 기본값으로 생성한다`() {
+        val user = saveUser("홍길동", "first-workspace@example.com", null)
+
+        val workspaceId =
+            given()
+                .cookie(cookieName(), accessToken(user))
+                .body(mapOf("name" to "첫 워크스페이스"))
+                .post("/v1/workspaces")
+                .then()
+                .statusCode(201)
+                .body("data.role", equalTo("OWNER"))
+                .body("data.isDefault", equalTo(true))
+                .extract()
+                .path<String>("data.workspaceId")
+
+        val savedUser = userJpaRepository.findById(requireNotNull(user.id)).orElseThrow()
+        val savedMember = workspaceMemberJpaRepository.findByWorkspaceIdAndUserId(
+            workspaceId,
+            requireNotNull(user.id),
+        )
+        assertThat(savedUser.defaultWorkspaceId).isEqualTo(workspaceId)
+        assertThat(savedMember?.role).isEqualTo(WorkspaceMemberRole.OWNER)
     }
 
     @Test
@@ -286,6 +311,22 @@ class WorkspaceControllerE2eTest(
     }
 
     @Test
+    fun `OWNER는 워크스페이스 정보를 변경한다`() {
+        val workspace = saveWorkspace("기존 이름")
+        val owner = saveUser("소유자", "owner-update@example.com", workspace)
+        saveMember(workspace, owner, WorkspaceMemberRole.OWNER)
+
+        given()
+            .cookie(cookieName(), accessToken(owner))
+            .body(mapOf("name" to "소유자 제품팀", "description" to "소유자가 변경"))
+            .put("/v1/workspaces/${workspace.id}")
+            .then()
+            .statusCode(200)
+            .body("data.name", equalTo("소유자 제품팀"))
+            .body("data.description", equalTo("소유자가 변경"))
+    }
+
+    @Test
     fun `MEMBER는 워크스페이스 정보를 변경할 수 없다`() {
         val workspace = saveWorkspace("기존 이름")
         val member = saveUser("멤버", "member@example.com", workspace)
@@ -367,9 +408,9 @@ class WorkspaceControllerE2eTest(
     private fun saveWorkspace(name: String, description: String? = null): Workspace =
         workspaceJpaRepository.saveAndFlush(Workspace.create(name, description))
 
-    private fun saveUser(name: String, email: String, defaultWorkspace: Workspace): User =
+    private fun saveUser(name: String, email: String, defaultWorkspace: Workspace?): User =
         userJpaRepository.saveAndFlush(
-            User(name, email, null, requireNotNull(defaultWorkspace.id)),
+            User(name, email, null, defaultWorkspace?.id),
         )
 
     private fun saveMember(workspace: Workspace, user: User, role: WorkspaceMemberRole) {

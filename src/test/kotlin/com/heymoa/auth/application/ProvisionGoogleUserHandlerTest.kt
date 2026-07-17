@@ -43,14 +43,14 @@ class ProvisionGoogleUserHandlerTest :
 
             val result = handler(command)
 
-            it("기본 워크스페이스와 ADMIN 멤버십을 만든다") {
+            it("기본 워크스페이스와 OWNER 멤버십을 만든다") {
                 result shouldBe savedUser
                 workspaceSlot.captured.name shouldBe "홍길동's 워크스페이스"
                 workspaceSlot.captured.description.shouldBeNull()
                 userSlot.captured.defaultWorkspaceId shouldBe "01WORKSPACE01"
                 memberSlot.captured.workspaceId shouldBe "01WORKSPACE01"
                 memberSlot.captured.userId shouldBe "01USER0000001"
-                memberSlot.captured.role shouldBe WorkspaceMemberRole.ADMIN
+                memberSlot.captured.role shouldBe WorkspaceMemberRole.OWNER
             }
         }
     })

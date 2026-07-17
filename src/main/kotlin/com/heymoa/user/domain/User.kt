@@ -16,8 +16,8 @@ class User(
     val email: String,
     @Column
     var image: String?,
-    @Column(length = 13, nullable = false)
-    var defaultWorkspaceId: String,
+    @Column(length = 13)
+    var defaultWorkspaceId: String?,
 ) : AuditableEntity() {
     @Id
     @Tsid

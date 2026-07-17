@@ -34,12 +34,19 @@ class WorkspaceAccessHandlerTest :
             }
         }
 
-        describe("워크스페이스 ADMIN 접근을 확인하면") {
+        describe("워크스페이스 관리 권한을 확인하면") {
+            it("OWNER를 반환한다") {
+                val owner = WorkspaceMember(workspaceId, userId, WorkspaceMemberRole.OWNER)
+                every { repository.findByWorkspaceIdAndUserId(workspaceId, userId) } returns owner
+
+                handler.requireManager(workspaceId, userId) shouldBe owner
+            }
+
             it("ADMIN을 반환한다") {
                 val admin = WorkspaceMember(workspaceId, userId, WorkspaceMemberRole.ADMIN)
                 every { repository.findByWorkspaceIdAndUserId(workspaceId, userId) } returns admin
 
-                handler.requireAdmin(workspaceId, userId) shouldBe admin
+                handler.requireManager(workspaceId, userId) shouldBe admin
             }
 
             it("MEMBER는 권한 없음으로 처리한다") {
@@ -47,7 +54,7 @@ class WorkspaceAccessHandlerTest :
                     WorkspaceMember(workspaceId, userId, WorkspaceMemberRole.MEMBER)
 
                 shouldThrow<WorkspaceAccessDeniedException> {
-                    handler.requireAdmin(workspaceId, userId)
+                    handler.requireManager(workspaceId, userId)
                 }
             }
         }

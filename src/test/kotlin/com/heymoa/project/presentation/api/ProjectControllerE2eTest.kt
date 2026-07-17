@@ -69,6 +69,20 @@ class ProjectControllerE2eTest(
     }
 
     @Test
+    fun `OWNER는 프로젝트를 삭제한다`() {
+        val fixture = saveFixture(WorkspaceMemberRole.OWNER)
+        val project = saveProject(fixture.workspace, "소유자 삭제 대상")
+
+        given()
+            .cookie(cookieName(), accessToken(fixture.user))
+            .delete("/v1/workspaces/${fixture.workspace.id}/projects/${project.id}")
+            .then()
+            .statusCode(204)
+
+        assertThat(projectJpaRepository.existsById(requireNotNull(project.id))).isFalse()
+    }
+
+    @Test
     fun `노트가 있는 프로젝트는 삭제할 수 없다`() {
         val fixture = saveFixture(WorkspaceMemberRole.ADMIN)
         val project = saveProject(fixture.workspace, "삭제 대상")
