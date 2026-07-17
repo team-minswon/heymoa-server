@@ -31,6 +31,8 @@ auth:
     hash-secret: refresh-token-hash-secret-12345678901234567890-!@#$%^&*()
     cookie:
       domain: localhost
+  signup-ticket:
+    hash-secret: signup-ticket-hash-secret-12345678901234567890
 
 invitation:
   token-hash-secret: invitation-token-hash-secret-12345678901234567890

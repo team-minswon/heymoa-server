@@ -43,6 +43,16 @@ auth:
       same-site: Lax
       secure: true
       http-only: true
+  signup-ticket:
+    ttl: 10m
+    hash-secret: ${SIGNUP_TICKET_HASH_SECRET}
+    cookie:
+      name: signup_ticket
+      path: /v1/auth/signup
+      domain:
+      same-site: Lax
+      secure: true
+      http-only: true
   google:
     success-redirect-uri: ${app.web.base-url}
     failure-redirect-uri: ${app.web.base-url}/oauth2/failure

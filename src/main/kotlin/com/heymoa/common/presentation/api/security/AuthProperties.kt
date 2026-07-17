@@ -7,12 +7,15 @@ import java.time.Duration
 data class AuthProperties(
     val accessToken: AccessTokenProperties,
     val refreshToken: RefreshTokenProperties,
+    val signupTicket: SignupTicketProperties,
     val google: GoogleProperties,
     val cors: CorsProperties,
 ) {
     data class AccessTokenProperties(val secret: String, val ttl: Duration, val cookie: CookieProperties)
 
     data class RefreshTokenProperties(val ttl: Duration, val hashSecret: String, val cookie: CookieProperties)
+
+    data class SignupTicketProperties(val ttl: Duration, val hashSecret: String, val cookie: CookieProperties)
 
     data class CookieProperties(
         val name: String,
