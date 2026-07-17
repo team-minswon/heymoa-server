@@ -8,6 +8,68 @@ import org.springframework.jdbc.core.JdbcTemplate
 
 class InitialSchemaIT(private val jdbcTemplate: JdbcTemplate) : AbstractIntegrationTest() {
     @Test
+    fun `워크스페이스 초대와 가입 티켓 스키마를 생성한다`() {
+        val tables = jdbcTemplate.queryForList(
+            """
+            SELECT table_name
+            FROM information_schema.tables
+            WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+            """.trimIndent(),
+            String::class.java,
+        )
+        val invitationIndexes = jdbcTemplate.queryForList(
+            "SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'workspace_invitations'",
+            String::class.java,
+        )
+
+        assertThat(tables).contains("workspace_invitations", "signup_tickets")
+        assertThat(invitationIndexes).contains("uk_workspace_invitations_pending_workspace_email")
+        assertThat(columnLength("workspace_invitations", "id")).isEqualTo(13)
+        assertThat(columnLength("signup_tickets", "id")).isEqualTo(13)
+    }
+
+    @Test
+    fun `같은 워크스페이스와 이메일의 PENDING 초대는 하나만 허용한다`() {
+        insertInvitationFixture()
+        insertInvitation(id = "0HZX2K7M9Q4AD", tokenDigest = "b".repeat(64))
+
+        assertThatThrownBy {
+            insertInvitation(id = "0HZX2K7M9Q4AE", tokenDigest = "c".repeat(64))
+        }.hasMessageContaining("uk_workspace_invitations_pending_workspace_email")
+    }
+
+    @Test
+    fun `종료된 초대가 있으면 같은 이메일로 새 PENDING 초대를 허용한다`() {
+        insertInvitationFixture()
+        insertInvitation(
+            id = "0HZX2K7M9Q4AD",
+            tokenDigest = "b".repeat(64),
+            status = "EXPIRED",
+            resolvedAt = "2026-01-01T00:00:01Z",
+        )
+
+        insertInvitation(id = "0HZX2K7M9Q4AE", tokenDigest = "c".repeat(64))
+
+        val count = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM workspace_invitations",
+            Long::class.java,
+        )
+        assertThat(count).isEqualTo(2)
+    }
+
+    @Test
+    fun `초대 역할과 토큰 버전 제약을 DB에서도 검증한다`() {
+        insertInvitationFixture()
+
+        assertThatThrownBy {
+            insertInvitation(id = "0HZX2K7M9Q4AD", tokenDigest = "b".repeat(64), role = "OWNER")
+        }.hasMessageContaining("ck_workspace_invitations_role")
+        assertThatThrownBy {
+            insertInvitation(id = "0HZX2K7M9Q4AE", tokenDigest = "c".repeat(64), tokenVersion = 0)
+        }.hasMessageContaining("ck_workspace_invitations_token_version")
+    }
+
+    @Test
     fun `초기 스키마는 사용 중인 테이블만 생성한다`() {
         val tables = jdbcTemplate.queryForList(
             """
@@ -146,4 +208,57 @@ class InitialSchemaIT(private val jdbcTemplate: JdbcTemplate) : AbstractIntegrat
     private fun dropSchema(schema: String) {
         jdbcTemplate.execute("DROP SCHEMA IF EXISTS \"$schema\" CASCADE")
     }
+
+    private fun insertInvitationFixture() {
+        jdbcTemplate.update(
+            """
+            INSERT INTO workspaces (id, name, description, created_at, updated_at)
+            VALUES ('0HZX2K7M9Q4AB', '초대 테스트', NULL, now(), now())
+            """.trimIndent(),
+        )
+        jdbcTemplate.update(
+            """
+            INSERT INTO users (id, name, email, image, default_workspace_id, created_at, updated_at)
+            VALUES ('0HZX2K7M9Q4AC', '초대자', 'inviter@example.com', NULL, '0HZX2K7M9Q4AB', now(), now())
+            """.trimIndent(),
+        )
+    }
+
+    private fun insertInvitation(
+        id: String,
+        tokenDigest: String,
+        role: String = "MEMBER",
+        status: String = "PENDING",
+        tokenVersion: Int = 1,
+        resolvedAt: String? = null,
+    ) {
+        jdbcTemplate.update(
+            """
+            INSERT INTO workspace_invitations (
+              id, workspace_id, inviter_user_id, invitee_email, role, status,
+              token_digest, token_version, expires_at, resolved_at, created_at, updated_at
+            ) VALUES (?, '0HZX2K7M9Q4AB', '0HZX2K7M9Q4AC', 'invitee@example.com', ?, ?, ?, ?,
+                      '2026-01-08T00:00:00Z', ?::timestamptz, now(), now())
+            """.trimIndent(),
+            id,
+            role,
+            status,
+            tokenDigest,
+            tokenVersion,
+            resolvedAt,
+        )
+    }
+
+    private fun columnLength(tableName: String, columnName: String): Int? = jdbcTemplate.queryForObject(
+        """
+        SELECT character_maximum_length
+        FROM information_schema.columns
+        WHERE table_schema = 'public'
+          AND table_name = ?
+          AND column_name = ?
+        """.trimIndent(),
+        Int::class.java,
+        tableName,
+        columnName,
+    )
 }
