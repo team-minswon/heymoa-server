@@ -90,7 +90,7 @@ class WorkspaceControllerDocsTest : AbstractDocsTest() {
             .andExpect(status().isCreated)
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
             .andExpect(jsonPath("$.data.workspaceId").value(DocsFixtures.WORKSPACE_ID))
-            .andExpect(jsonPath("$.data.role").value("ADMIN"))
+            .andExpect(jsonPath("$.data.role").value("OWNER"))
             .andDo(
                 document(
                     identifier = "createWorkspace_Success",
@@ -144,6 +144,37 @@ class WorkspaceControllerDocsTest : AbstractDocsTest() {
             )
 
         verify(exactly = 0) { createWorkspaceService(any()) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `워크스페이스 생성 사용자를 찾을 수 없으면 핵심 예외를 응답한다`() {
+        every { createWorkspaceService(any()) } throws UserNotFoundException()
+
+        mockMvc.perform(
+            post("/v1/workspaces")
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.APPLICATION_JSON)
+                .content(
+                    objectMapper.writeValueAsString(
+                        mapOf(
+                            "name" to DocsFixtures.WORKSPACE_NAME,
+                            "description" to DocsFixtures.WORKSPACE_DESCRIPTION,
+                        ),
+                    ),
+                ),
+        )
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("USER_NOT_FOUND"))
+            .andDo(
+                documentError(
+                    identifier = "createWorkspace_UserNotFoundException",
+                    summary = "워크스페이스 생성",
+                    description = "현재 사용자가 OWNER인 새 워크스페이스를 생성한다.",
+                    requestSchema = "CreateWorkspaceRequest",
+                    requestFields = workspaceRequestFields(),
+                ),
+            )
     }
 
     @Test
@@ -567,7 +598,7 @@ class WorkspaceControllerDocsTest : AbstractDocsTest() {
             .description("현재 사용자의 워크스페이스 역할")
             .docsField(
                 JsonFieldType.STRING,
-                example = "ADMIN",
+                example = "OWNER",
                 enumValues = WorkspaceMemberRole.entries.map { it.name },
             ),
         fieldWithPath("$prefix.isDefault")
@@ -608,7 +639,7 @@ class WorkspaceControllerDocsTest : AbstractDocsTest() {
         workspaceId = DocsFixtures.WORKSPACE_ID,
         name = DocsFixtures.WORKSPACE_NAME,
         description = DocsFixtures.WORKSPACE_DESCRIPTION,
-        role = WorkspaceMemberRole.ADMIN,
+        role = WorkspaceMemberRole.OWNER,
         isDefault = false,
     )
 
@@ -616,7 +647,7 @@ class WorkspaceControllerDocsTest : AbstractDocsTest() {
         workspaceId = DocsFixtures.WORKSPACE_ID,
         name = DocsFixtures.WORKSPACE_NAME,
         description = DocsFixtures.WORKSPACE_DESCRIPTION,
-        role = WorkspaceMemberRole.ADMIN,
+        role = WorkspaceMemberRole.OWNER,
         isDefault = false,
     )
 }
