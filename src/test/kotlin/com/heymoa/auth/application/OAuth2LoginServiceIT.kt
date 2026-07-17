@@ -52,7 +52,7 @@ class OAuth2LoginServiceIT(
         assertThat(user.defaultWorkspaceId).isEqualTo(workspace.id)
         assertThat(member.workspaceId).isEqualTo(workspace.id)
         assertThat(member.userId).isEqualTo(user.id)
-        assertThat(member.role).isEqualTo(WorkspaceMemberRole.ADMIN)
+        assertThat(member.role).isEqualTo(WorkspaceMemberRole.OWNER)
         assertThat(sessionSlot.captured.userId).isEqualTo(user.id)
     }
 

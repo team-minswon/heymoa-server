@@ -32,7 +32,7 @@ class ProvisionGoogleUserHandler(
             WorkspaceMember(
                 workspaceId = workspaceId,
                 userId = userId,
-                role = WorkspaceMemberRole.ADMIN,
+                role = WorkspaceMemberRole.OWNER,
             ),
         )
         return user
