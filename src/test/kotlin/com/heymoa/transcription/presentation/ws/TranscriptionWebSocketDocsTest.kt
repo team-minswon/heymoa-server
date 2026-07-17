@@ -77,9 +77,9 @@ class TranscriptionWebSocketDocsTest {
 
     @Test
     fun `PCM binary frame의 길이와 최대 크기를 검증한다`() {
-        contract.assertBinaryFrame(byteArrayOf(0, 0), 1_048_576)
-        assertThatThrownBy { contract.assertBinaryFrame(byteArrayOf(), 1_048_576) }
-        assertThatThrownBy { contract.assertBinaryFrame(byteArrayOf(0), 1_048_576) }
-        assertThatThrownBy { contract.assertBinaryFrame(ByteArray(1_048_578), 1_048_576) }
+        contract.assertBinaryFrame(byteArrayOf(0, 0), 48_000)
+        assertThatThrownBy { contract.assertBinaryFrame(byteArrayOf(), 48_000) }
+        assertThatThrownBy { contract.assertBinaryFrame(byteArrayOf(0), 48_000) }
+        assertThatThrownBy { contract.assertBinaryFrame(ByteArray(48_002), 48_000) }
     }
 }

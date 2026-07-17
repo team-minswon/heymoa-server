@@ -153,8 +153,8 @@ components:
         type: string
         format: binary
         minLength: 2
-        maxLength: 1048576
-        description: 비어 있지 않은 짝수 byte 크기의 PCM16 body. 최대 1 MiB이다.
+        maxLength: 48000
+        description: 비어 있지 않은 짝수 byte 크기의 PCM16 body. ElevenLabs 권장 범위에 맞춰 최대 1초(48,000 byte)이다.
     CommitCommand:
       name: CommitCommand
       title: 현재 오디오 구간 확정 command

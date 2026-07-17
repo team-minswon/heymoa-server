@@ -20,7 +20,7 @@ class ElevenLabsRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
             )
         }
         return when (val messageType = root.requiredText("message_type")) {
-            "session_started" -> ElevenLabsRealtimeTranscriptionEvent.SessionStarted(root.requiredText("session_id"))
+            "session_started" -> decodeSessionStarted(root)
 
             "partial_transcript" -> ElevenLabsRealtimeTranscriptionEvent.Partial(root.requiredText("text"))
 
@@ -45,6 +45,26 @@ class ElevenLabsRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
         .put("sample_rate", SAMPLE_RATE)
         .toString()
 
+    private fun decodeSessionStarted(root: JsonNode): ElevenLabsRealtimeTranscriptionEvent.SessionStarted {
+        val config = root.path("config")
+        if (!config.isObject) {
+            throw ElevenLabsRealtimeTranscriptionException.Protocol(
+                "ElevenLabs protocol session config가 없습니다.",
+            )
+        }
+        return ElevenLabsRealtimeTranscriptionEvent.SessionStarted(
+            sessionId = root.requiredText("session_id"),
+            config = ElevenLabsRealtimeTranscriptionEvent.SessionConfig(
+                modelId = config.optionalText("model_id"),
+                audioFormat = config.optionalText("audio_format"),
+                sampleRate = config.optionalInt("sample_rate"),
+                includeTimestamps = config.optionalBoolean("include_timestamps"),
+                commitStrategy = config.optionalText("commit_strategy"),
+                vadCommitStrategy = config.optionalBoolean("vad_commit_strategy"),
+            ),
+        )
+    }
+
     private fun JsonNode.requiredText(field: String): String {
         val value = path(field)
         if (!value.isTextual) {
@@ -54,6 +74,28 @@ class ElevenLabsRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
         }
         return value.asText()
     }
+
+    private fun JsonNode.optionalText(field: String): String? {
+        val value = get(field) ?: return null
+        if (!value.isTextual) throw invalidOptionalField(field)
+        return value.asText()
+    }
+
+    private fun JsonNode.optionalInt(field: String): Int? {
+        val value = get(field) ?: return null
+        if (!value.isIntegralNumber) throw invalidOptionalField(field)
+        return value.asInt()
+    }
+
+    private fun JsonNode.optionalBoolean(field: String): Boolean? {
+        val value = get(field) ?: return null
+        if (!value.isBoolean) throw invalidOptionalField(field)
+        return value.asBoolean()
+    }
+
+    private fun invalidOptionalField(field: String) = ElevenLabsRealtimeTranscriptionException.Protocol(
+        "ElevenLabs protocol field 형식이 올바르지 않습니다: $field",
+    )
 
     companion object {
         const val SAMPLE_RATE = 24_000

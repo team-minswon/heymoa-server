@@ -24,6 +24,8 @@ import io.mockk.verify
 import org.springframework.util.unit.DataSize
 import java.net.URI
 import java.time.Duration
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 
 class TranscriptionStreamHandlerTest :
     DescribeSpec({
@@ -91,7 +93,6 @@ class TranscriptionStreamHandlerTest :
 
         fun Fixture.providerFinal(text: String) {
             callback.captured(ElevenLabsRealtimeTranscriptionEvent.Committed(text))
-            callback.captured(ElevenLabsRealtimeTranscriptionEvent.CommittedWithTimestamps(text))
         }
 
         describe("ElevenLabs 전사 stream은") {
@@ -153,13 +154,12 @@ class TranscriptionStreamHandlerTest :
                     1
             }
 
-            it("timestamp final은 DB 저장 반환 뒤에만 보낸다") {
+            it("committed final은 DB 저장 반환 뒤에만 보낸다") {
                 val fixture = fixture()
                 fixture.connect()
                 fixture.handler.receiveAudio(sessionId, byteArrayOf(0, 0))
-                fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.Committed("확정"))
 
-                fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.CommittedWithTimestamps("확정"))
+                fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.Committed("확정"))
 
                 fixture.order.takeLast(2).shouldContainExactly("persist-1", "Final")
             }
@@ -202,10 +202,24 @@ class TranscriptionStreamHandlerTest :
                 verify(exactly = 0) { fixture.connection.commit() }
             }
 
-            it("큰 PCM frame을 나누거나 강제 commit하지 않고 한 번에 전달한다") {
+            it("browser commit 직후 stop해도 진행 중인 committed final을 기다린다") {
+                val fixture = fixture(drainTimeout = Duration.ofSeconds(1))
+                val events = fixture.connect()
+                fixture.handler.receiveAudio(sessionId, byteArrayOf(0, 0))
+                fixture.handler.commit(sessionId)
+
+                val stopped = CompletableFuture.runAsync { fixture.handler.stop(sessionId) }
+                fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.Committed("확정"))
+                stopped.get(1, TimeUnit.SECONDS)
+
+                verify { fixture.persistence(any()) }
+                events.last() shouldBe TranscriptionStreamEvent.Completed(sessionId)
+            }
+
+            it("권장 최대 길이인 1초 PCM frame을 한 번에 전달한다") {
                 val fixture = fixture()
                 fixture.connect()
-                val audio = ByteArray(96_002)
+                val audio = ByteArray(48_000)
 
                 fixture.handler.receiveAudio(sessionId, audio)
 
@@ -214,7 +228,7 @@ class TranscriptionStreamHandlerTest :
             }
 
             it("빈 frame과 홀수 byte 및 최대 크기 초과 frame을 client protocol error로 중단한다") {
-                listOf(byteArrayOf(), byteArrayOf(0), ByteArray(1_048_578)).forEach { audio ->
+                listOf(byteArrayOf(), byteArrayOf(0), ByteArray(48_002)).forEach { audio ->
                     val fixture = fixture()
                     val events = fixture.connect()
 
@@ -230,7 +244,7 @@ class TranscriptionStreamHandlerTest :
                 }
             }
 
-            it("stop은 남은 audio commit과 timestamp final drain 뒤 session을 완료한다") {
+            it("stop은 남은 audio commit과 committed final drain 뒤 session을 완료한다") {
                 val fixture = fixture()
                 val events = fixture.connect()
                 fixture.handler.receiveAudio(sessionId, byteArrayOf(0, 0))
@@ -243,13 +257,12 @@ class TranscriptionStreamHandlerTest :
                 events.last() shouldBe TranscriptionStreamEvent.Completed(sessionId)
             }
 
-            it("stop commit에 timestamp final만 와도 저장하고 session을 완료한다") {
+            it("stop 직전 partial이 아직 없어도 남은 audio를 commit한다") {
                 val fixture = fixture()
                 val events = fixture.connect()
                 fixture.handler.receiveAudio(sessionId, byteArrayOf(0, 0))
-                fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.Partial("확정"))
                 every { fixture.connection.commit() } answers {
-                    fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.CommittedWithTimestamps("확정"))
+                    fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.Committed("확정"))
                 }
 
                 fixture.handler.stop(sessionId)
@@ -269,19 +282,41 @@ class TranscriptionStreamHandlerTest :
                 events.last() shouldBe TranscriptionStreamEvent.Completed(sessionId)
             }
 
-            it("timestamp 뒤 늦은 committed와 무음 audio가 와도 추가 commit 없이 완료한다") {
+            it("VAD final 뒤 남은 무음 audio의 빈 stop commit도 정상 완료한다") {
                 val fixture = fixture()
                 val events = fixture.connect()
                 fixture.handler.receiveAudio(sessionId, byteArrayOf(0, 0))
                 fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.Partial("확정"))
-                fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.CommittedWithTimestamps("확정"))
-                fixture.handler.receiveAudio(sessionId, byteArrayOf(0, 0))
                 fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.Committed("확정"))
+                fixture.handler.receiveAudio(sessionId, byteArrayOf(0, 0))
+                every { fixture.connection.commit() } answers {
+                    fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.Committed(""))
+                }
 
                 fixture.handler.stop(sessionId)
 
-                verify(exactly = 0) { fixture.connection.commit() }
+                verify(exactly = 1) { fixture.connection.commit() }
                 verify(exactly = 1) { fixture.persistence(any()) }
+                events.last() shouldBe TranscriptionStreamEvent.Completed(sessionId)
+            }
+
+            it("빈 stop commit의 insufficient audio 오류는 정상 종료로 처리한다") {
+                val fixture = fixture()
+                val events = fixture.connect()
+                fixture.handler.receiveAudio(sessionId, byteArrayOf(0, 0))
+                every { fixture.connection.commit() } answers {
+                    fixture.callback.captured(
+                        ElevenLabsRealtimeTranscriptionEvent.Error(
+                            "insufficient_audio_activity",
+                            "not enough audio activity",
+                        ),
+                    )
+                    fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.Closed(1000, "no activity"))
+                }
+
+                fixture.handler.stop(sessionId)
+
+                verify { fixture.lifecycle.complete(sessionId) }
                 events.last() shouldBe TranscriptionStreamEvent.Completed(sessionId)
             }
 
@@ -344,9 +379,8 @@ class TranscriptionStreamHandlerTest :
                 every { fixture.persistence(any()) } throws IllegalStateException("db")
                 val events = fixture.connect()
                 fixture.handler.receiveAudio(sessionId, byteArrayOf(0, 0))
-                fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.Committed("확정"))
 
-                fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.CommittedWithTimestamps("확정"))
+                fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.Committed("확정"))
 
                 verify { fixture.lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.INTERNAL_ERROR) }
                 events.filterIsInstance<TranscriptionStreamEvent.Final>().size shouldBe 0

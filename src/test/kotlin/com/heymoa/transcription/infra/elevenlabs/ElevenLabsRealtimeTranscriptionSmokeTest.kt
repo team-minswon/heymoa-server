@@ -39,7 +39,7 @@ class ElevenLabsRealtimeTranscriptionSmokeTest {
 
             assertThat(awaitEvent<ElevenLabsRealtimeTranscriptionEvent.Partial>(events).text).isNotBlank()
             assertThat(
-                awaitEvent<ElevenLabsRealtimeTranscriptionEvent.CommittedWithTimestamps>(events).text,
+                awaitEvent<ElevenLabsRealtimeTranscriptionEvent.Committed>(events).text,
             ).isNotBlank()
         } finally {
             connection.close()

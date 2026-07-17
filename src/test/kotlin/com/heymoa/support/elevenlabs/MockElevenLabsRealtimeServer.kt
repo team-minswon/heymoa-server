@@ -19,6 +19,7 @@ import java.util.concurrent.TimeUnit
 class MockElevenLabsRealtimeServer(
     private val acknowledgeSessionStarted: Boolean = true,
     private val sessionStartError: Pair<String, String>? = null,
+    private val sessionConfig: Map<String, Any?> = DEFAULT_SESSION_CONFIG,
 ) : Closeable {
     private val server = MockWebServer()
     private val messages = LinkedBlockingQueue<String>()
@@ -89,7 +90,13 @@ class MockElevenLabsRealtimeServer(
                 )
 
                 acknowledgeSessionStarted -> webSocket.send(
-                    """{"message_type":"session_started","session_id":"session-test","config":{}}""",
+                    jacksonObjectMapper().writeValueAsString(
+                        mapOf(
+                            "message_type" to "session_started",
+                            "session_id" to "session-test",
+                            "config" to sessionConfig,
+                        ),
+                    ),
                 )
             }
             if (script is Script.AbnormalClose) webSocket.close(script.code, "upstream")
@@ -169,5 +176,16 @@ class MockElevenLabsRealtimeServer(
         data class Failure(val code: String, val message: String) : Script
 
         data class AbnormalClose(val code: Int) : Script
+    }
+
+    companion object {
+        private val DEFAULT_SESSION_CONFIG = mapOf(
+            "sample_rate" to 24_000,
+            "audio_format" to "pcm_24000",
+            "language_code" to "ko",
+            "vad_commit_strategy" to true,
+            "model_id" to "scribe_v2_realtime",
+            "include_timestamps" to false,
+        )
     }
 }

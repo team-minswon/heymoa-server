@@ -29,7 +29,7 @@ class ElevenLabsRealtimeTranscriptionClientTest :
                     request.requestUrl?.queryParameter("audio_format") shouldBe "pcm_24000"
                     request.requestUrl?.queryParameter("language_code") shouldBe "ko"
                     request.requestUrl?.queryParameter("commit_strategy") shouldBe "vad"
-                    request.requestUrl?.queryParameter("include_timestamps") shouldBe "true"
+                    request.requestUrl?.queryParameter("include_timestamps") shouldBe "false"
                     request.requestUrl?.queryParameter("vad_silence_threshold_secs") shouldBe "1.0"
                     request.requestUrl?.queryParameter("vad_threshold") shouldBe "0.4"
                 }
@@ -76,6 +76,24 @@ class ElevenLabsRealtimeTranscriptionClientTest :
                         ElevenLabsRealtimeTranscriptionEvent.Committed("안녕하세요"),
                         ElevenLabsRealtimeTranscriptionEvent.CommittedWithTimestamps("안녕하세요"),
                     )
+                }
+            }
+
+            it("session started의 협상 설정이 요청과 다르면 연결을 거부한다") {
+                MockElevenLabsRealtimeServer(
+                    sessionConfig = mapOf(
+                        "sample_rate" to 16_000,
+                        "audio_format" to "pcm_16000",
+                        "vad_commit_strategy" to false,
+                    ),
+                ).use { server ->
+                    server.start()
+
+                    val exception = shouldThrow<ElevenLabsRealtimeTranscriptionException.Connection> {
+                        client(server).connect {}
+                    }
+
+                    exception.message shouldContain "session 설정이 요청과 다릅니다"
                 }
             }
 
@@ -190,7 +208,9 @@ class ElevenLabsRealtimeTranscriptionClientTest :
             )
 
         private fun drainReadiness(events: LinkedBlockingQueue<ElevenLabsRealtimeTranscriptionEvent>) {
-            await(events) shouldBe ElevenLabsRealtimeTranscriptionEvent.SessionStarted("session-test")
+            val started = await(events) as ElevenLabsRealtimeTranscriptionEvent.SessionStarted
+            started.sessionId shouldBe "session-test"
+            started.config.sampleRate shouldBe 24_000
         }
 
         private fun await(

@@ -84,7 +84,7 @@ class ElevenLabsRealtimeTranscriptionClient(
             "audio_format=pcm_24000",
             "language_code=ko",
             "commit_strategy=vad",
-            "include_timestamps=true",
+            "include_timestamps=false",
             "vad_silence_threshold_secs=${properties.vadSilenceThreshold.toMillis() / 1_000.0}",
             "vad_threshold=${properties.vadThreshold}",
             "min_speech_duration_ms=100",
@@ -123,8 +123,11 @@ class ElevenLabsRealtimeTranscriptionClient(
                         ) {
                             return@let
                         }
+                        if (event is ElevenLabsRealtimeTranscriptionEvent.SessionStarted) {
+                            validateSessionConfig(event.config)
+                            ready.complete(Unit)
+                        }
                         onEvent(event)
-                        if (event is ElevenLabsRealtimeTranscriptionEvent.SessionStarted) ready.complete(Unit)
                     }
                 } catch (exception: ElevenLabsRealtimeTranscriptionException.Protocol) {
                     protocolFailure(webSocket, exception)
@@ -183,9 +186,34 @@ class ElevenLabsRealtimeTranscriptionClient(
                 webSocket.abort()
             }
         }
+
+        private fun validateSessionConfig(config: ElevenLabsRealtimeTranscriptionEvent.SessionConfig) {
+            val mismatches = buildList {
+                if (config.modelId != null && config.modelId != MODEL_ID) add("model_id=${config.modelId}")
+                if (config.audioFormat != null && config.audioFormat != AUDIO_FORMAT) {
+                    add("audio_format=${config.audioFormat}")
+                }
+                if (config.sampleRate != null && config.sampleRate != ElevenLabsRealtimeMessageCodec.SAMPLE_RATE) {
+                    add("sample_rate=${config.sampleRate}")
+                }
+                if (config.includeTimestamps == true) add("include_timestamps=true")
+                if (config.commitStrategy != null && config.commitStrategy != COMMIT_STRATEGY) {
+                    add("commit_strategy=${config.commitStrategy}")
+                }
+                if (config.vadCommitStrategy == false) add("vad_commit_strategy=false")
+            }
+            if (mismatches.isNotEmpty()) {
+                throw ElevenLabsRealtimeTranscriptionException.Protocol(
+                    "ElevenLabs session 설정이 요청과 다릅니다: ${mismatches.joinToString()}",
+                )
+            }
+        }
     }
 
     companion object {
+        private const val MODEL_ID = "scribe_v2_realtime"
+        private const val AUDIO_FORMAT = "pcm_24000"
+        private const val COMMIT_STRATEGY = "vad"
         private val logger = LoggerFactory.getLogger(ElevenLabsRealtimeTranscriptionClient::class.java)
     }
 }
