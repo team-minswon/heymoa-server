@@ -81,6 +81,8 @@ class SecurityConfig(
             authorizeHttpRequests {
                 authorize(HttpMethod.POST, "/v1/auth/refresh", permitAll)
                 authorize(HttpMethod.POST, "/v1/auth/logout", permitAll)
+                authorize(HttpMethod.GET, "/v1/auth/signup/context", permitAll)
+                authorize(HttpMethod.POST, "/v1/auth/signup/confirm", permitAll)
                 authorize("/v1/auth/oauth2/**", permitAll)
                 authorize(anyRequest, authenticated)
             }

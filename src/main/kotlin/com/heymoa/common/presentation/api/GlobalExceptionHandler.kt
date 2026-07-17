@@ -1,5 +1,11 @@
 package com.heymoa.common.presentation.api
 
+import com.heymoa.auth.application.exception.ConsumedSignupTicketException
+import com.heymoa.auth.application.exception.EmailAlreadyRegisteredException
+import com.heymoa.auth.application.exception.ExpiredSignupTicketException
+import com.heymoa.auth.application.exception.GoogleEmailNotVerifiedException
+import com.heymoa.auth.application.exception.InvalidSignupTicketException
+import com.heymoa.auth.application.exception.SignupTicketRequiredException
 import com.heymoa.common.domain.BaseException
 import com.heymoa.common.presentation.api.response.AppErrorType
 import com.heymoa.common.presentation.api.response.AppResponse
@@ -29,6 +35,12 @@ class GlobalExceptionHandler {
         log.warn("BaseException: {}", e.message, e)
 
         val errorType = when (e) {
+            is GoogleEmailNotVerifiedException -> AppErrorType.GOOGLE_EMAIL_NOT_VERIFIED
+            is EmailAlreadyRegisteredException -> AppErrorType.EMAIL_ALREADY_REGISTERED
+            is SignupTicketRequiredException -> AppErrorType.SIGNUP_TICKET_REQUIRED
+            is InvalidSignupTicketException -> AppErrorType.INVALID_SIGNUP_TICKET
+            is ExpiredSignupTicketException -> AppErrorType.SIGNUP_TICKET_EXPIRED
+            is ConsumedSignupTicketException -> AppErrorType.SIGNUP_TICKET_ALREADY_CONSUMED
             is UserNotFoundException -> AppErrorType.USER_NOT_FOUND
             is WorkspaceNotFoundException -> AppErrorType.WORKSPACE_NOT_FOUND
             is WorkspaceAccessDeniedException -> AppErrorType.WORKSPACE_ACCESS_DENIED
