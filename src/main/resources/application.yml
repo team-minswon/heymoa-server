@@ -52,6 +52,10 @@ auth:
     allowed-headers: "*"
     allow-credentials: true
 
+invitation:
+  ttl: 7d
+  token-hash-secret: ${INVITATION_TOKEN_HASH_SECRET}
+
 transcription:
   ready-timeout: 1m
   elevenlabs:

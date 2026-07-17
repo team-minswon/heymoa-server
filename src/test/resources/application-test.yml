@@ -19,3 +19,5 @@ auth:
   refresh-token:
     hash-secret: test-refresh-token-secret-12345678901234567890
 
+invitation:
+  token-hash-secret: test-invitation-token-secret-12345678901234567890
