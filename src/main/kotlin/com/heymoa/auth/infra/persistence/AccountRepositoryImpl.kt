@@ -10,4 +10,7 @@ class AccountRepositoryImpl(private val accountJpaRepository: AccountJpaReposito
     override fun save(account: Account): Account = accountJpaRepository.save(account)
     override fun findByProviderIdAndAccountId(provider: AccountProvider, accountId: String) =
         accountJpaRepository.findByProviderAndAccountId(provider, accountId)
+
+    override fun existsByProviderIdAndAccountId(provider: AccountProvider, accountId: String): Boolean =
+        accountJpaRepository.existsByProviderAndAccountId(provider, accountId)
 }

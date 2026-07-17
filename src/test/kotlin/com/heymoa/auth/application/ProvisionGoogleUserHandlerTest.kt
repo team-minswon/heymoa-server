@@ -27,10 +27,12 @@ class ProvisionGoogleUserHandlerTest :
                 provider = AccountProvider.GOOGLE,
                 providerAccountId = "google-account-id",
                 email = "hong@example.com",
+                emailVerified = true,
                 name = "홍길동",
                 image = null,
                 ipAddress = null,
                 userAgent = null,
+                returnTo = "/",
             )
             val workspaceSlot = slot<Workspace>()
             val userSlot = slot<User>()

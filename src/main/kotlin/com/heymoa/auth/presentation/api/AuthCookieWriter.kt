@@ -19,6 +19,12 @@ class AuthCookieWriter(private val authProperties: AuthProperties) {
         maxAge = authProperties.refreshToken.ttl,
     )
 
+    fun createSignupTicketCookie(signupTicket: String): ResponseCookie = createCookie(
+        cookie = authProperties.signupTicket.cookie,
+        value = signupTicket,
+        maxAge = authProperties.signupTicket.ttl,
+    )
+
     fun createExpiredAccessTokenCookie(): ResponseCookie = createCookie(
         cookie = authProperties.accessToken.cookie,
         value = "",
@@ -27,6 +33,12 @@ class AuthCookieWriter(private val authProperties: AuthProperties) {
 
     fun createExpiredRefreshTokenCookie(): ResponseCookie = createCookie(
         cookie = authProperties.refreshToken.cookie,
+        value = "",
+        maxAge = Duration.ZERO,
+    )
+
+    fun createExpiredSignupTicketCookie(): ResponseCookie = createCookie(
+        cookie = authProperties.signupTicket.cookie,
         value = "",
         maxAge = Duration.ZERO,
     )

@@ -1,6 +1,5 @@
 package com.heymoa.common.presentation.api.security.oauth2
 
-import com.heymoa.common.presentation.api.security.AuthProperties
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.slf4j.LoggerFactory
@@ -10,8 +9,8 @@ import org.springframework.stereotype.Component
 
 @Component
 class OAuth2AuthenticationFailureHandler(
-    private val authProperties: AuthProperties,
     private val cookieAuthorizationRequestRepository: HttpCookieOAuth2AuthorizationRequestRepository,
+    private val failureRedirectHandler: OAuth2FailureRedirectHandler,
 ) : SimpleUrlAuthenticationFailureHandler() {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -29,6 +28,6 @@ class OAuth2AuthenticationFailureHandler(
         )
 
         cookieAuthorizationRequestRepository.removeAuthorizationRequest(request, response)
-        redirectStrategy.sendRedirect(request, response, authProperties.google.failureRedirectUri)
+        failureRedirectHandler.redirect(request, response)
     }
 }
