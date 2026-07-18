@@ -44,7 +44,7 @@ management:
 auth:
   access-token:
     cookie:
-      domain: .hey-moa.com
+      domain: .heymoa.app
   refresh-token:
     cookie:
-      domain: .hey-moa.com
+      domain: .heymoa.app

@@ -79,8 +79,8 @@ services:
     environment:
       GF_SECURITY_ADMIN_USER: ${GF_SECURITY_ADMIN_USER}
       GF_SECURITY_ADMIN_PASSWORD: ${GF_SECURITY_ADMIN_PASSWORD}
-      GF_SERVER_DOMAIN: monitoring.hey-moa.com
-      GF_SERVER_ROOT_URL: https://monitoring.hey-moa.com/
+      GF_SERVER_DOMAIN: monitoring.heymoa.app
+      GF_SERVER_ROOT_URL: https://monitoring.heymoa.app/
     depends_on:
       - prometheus
       - loki

@@ -1083,7 +1083,7 @@ info:
 defaultContentType: application/json
 servers:
   production:
-    host: api.heymoa.com
+    host: api.heymoa.app
     protocol: wss
     security:
       - $ref: '#/components/securitySchemes/accessCookie'
