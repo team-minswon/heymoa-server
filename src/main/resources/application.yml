@@ -55,8 +55,8 @@ auth:
 transcription:
   ready-timeout: 1m
   elevenlabs:
-    api-key: ${ELEVENLABS_API_KEY:}
-    endpoint: ${ELEVENLABS_REALTIME_ENDPOINT:wss://api.elevenlabs.io/v1/speech-to-text/realtime}
+    api-key: ${ELEVENLABS_API_KEY}
+    endpoint: wss://api.elevenlabs.io/v1/speech-to-text/realtime
     connect-timeout: 5s
     final-drain-timeout: 10s
     vad-silence-threshold: 1s

@@ -1,8 +1,8 @@
 app:
   web:
-    base-url: ${APP_WEB_BASE_URL}
+    base-url: https://heymoa.app
   api:
-    base-url: ${APP_API_BASE_URL}
+    base-url: https://api.heymoa.app
 
 spring:
   datasource:
@@ -21,20 +21,10 @@ logging:
 management:
   server:
     port: 8081
-  metrics:
-    tags:
-      application: heymoa-server
-    distribution:
-      percentiles-histogram:
-        http.server.requests: true
-      minimum-expected-value:
-        http.server.requests: 5ms
-      maximum-expected-value:
-        http.server.requests: 5s
   endpoints:
     web:
       exposure:
-        include: health,prometheus
+        include: health
   endpoint:
     health:
       probes:

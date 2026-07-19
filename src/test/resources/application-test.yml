@@ -18,4 +18,3 @@ auth:
     secret: test-access-token-secret-12345678901234567890
   refresh-token:
     hash-secret: test-refresh-token-secret-12345678901234567890
-

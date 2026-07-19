@@ -1,18 +1,24 @@
-FROM eclipse-temurin:21-jdk AS agent-stage
+# syntax=docker/dockerfile:1
 
-ARG OTEL_JAVA_AGENT_VERSION
+FROM eclipse-temurin:21-jdk AS builder
 
-WORKDIR /otelagent
+WORKDIR /workspace
 
-ADD https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/v${OTEL_JAVA_AGENT_VERSION}/opentelemetry-javaagent.jar ./opentelemetry-javaagent.jar
+COPY gradlew .
+COPY gradle ./gradle
+COPY settings.gradle.kts build.gradle.kts ./
+COPY src ./src
 
-FROM eclipse-temurin:21-jdk AS app-stage
+RUN chmod +x gradlew
+RUN --mount=type=cache,target=/root/.gradle \
+    ./gradlew bootJar --no-daemon
+
+FROM eclipse-temurin:21-jre AS runtime
 
 WORKDIR /app
 
-ARG JAR_FILE=build/libs/heymoa-server-0.0.1-SNAPSHOT.jar
+COPY --from=builder \
+    /workspace/build/libs/heymoa-server-0.0.1-SNAPSHOT.jar \
+    /app/app.jar
 
-COPY ${JAR_FILE} app.jar
-COPY --from=agent-stage /otelagent /otelagent
-
-ENTRYPOINT ["sh", "-c", "exec java ${JAVA_OPTS} -javaagent:/otelagent/opentelemetry-javaagent.jar -jar /app/app.jar"]
+ENTRYPOINT ["sh", "-c", "exec java ${JAVA_OPTS} -jar /app/app.jar"]

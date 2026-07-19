@@ -32,7 +32,6 @@ val kotestVersion = "6.1.3"
 val mockkVersion = "1.14.9"
 val springMockkVersion = "4.0.2"
 val ktlintVersion = "1.8.0"
-val logstashVersion = "9.0"
 val hypersistenceUtilsVersion = "3.15.4"
 val restdocsApiSpecVersion = "0.19.4"
 val mockWebServerVersion = "4.12.0"
@@ -49,9 +48,6 @@ dependencies {
     runtimeOnly("com.h2database:h2")
     runtimeOnly("org.postgresql:postgresql")
     implementation("io.hypersistence:hypersistence-utils-hibernate-63:$hypersistenceUtilsVersion")
-
-    // metrics
-    runtimeOnly("io.micrometer:micrometer-registry-prometheus")
 
     // cache
     implementation("com.github.ben-manes.caffeine:caffeine")
@@ -85,8 +81,6 @@ dependencies {
 
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
-    implementation("net.logstash.logback:logstash-logback-encoder:$logstashVersion")
-
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.security:spring-security-test")
     testImplementation("org.springframework.restdocs:spring-restdocs-mockmvc")
