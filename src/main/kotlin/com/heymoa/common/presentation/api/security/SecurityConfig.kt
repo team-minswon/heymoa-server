@@ -37,7 +37,7 @@ class SecurityConfig(
     @Order(0)
     fun actuatorSecurityFilterChain(http: HttpSecurity): SecurityFilterChain {
         http {
-            securityMatcher(EndpointRequest.to("health", "prometheus"))
+            securityMatcher(EndpointRequest.to("health"))
             httpBasic { disable() }
             formLogin { disable() }
             logout { disable() }
