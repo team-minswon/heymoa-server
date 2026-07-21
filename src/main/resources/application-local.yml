@@ -31,3 +31,17 @@ auth:
     hash-secret: refresh-token-hash-secret-12345678901234567890-!@#$%^&*()
     cookie:
       domain: localhost
+
+integration:
+  encryption:
+    key: local-integration-encryption-key
+    salt: deadbeefcafebabe
+  state:
+    key: local-integration-state-key
+  providers:
+    linear:
+      client-id: local-linear-client
+      client-secret: local-linear-secret
+    github:
+      client-id: local-github-client
+      client-secret: local-github-secret

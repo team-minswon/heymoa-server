@@ -7,6 +7,8 @@ import com.heymoa.analysis.application.exception.MeetingNotEndedException
 import com.heymoa.common.domain.BaseException
 import com.heymoa.common.presentation.api.response.AppErrorType
 import com.heymoa.common.presentation.api.response.AppResponse
+import com.heymoa.integration.application.exception.IntegrationNotFoundException
+import com.heymoa.integration.application.exception.OAuthRefreshRequiredException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.project.application.exception.ProjectHasNotesException
 import com.heymoa.project.application.exception.ProjectNotFoundException
@@ -45,6 +47,8 @@ class GlobalExceptionHandler {
             is MeetingNotEndedException -> AppErrorType.MEETING_NOT_ENDED
             is AnalysisInProgressException -> AppErrorType.ANALYSIS_IN_PROGRESS
             is AnalysisJobNotFoundException -> AppErrorType.ANALYSIS_JOB_NOT_FOUND
+            is IntegrationNotFoundException -> AppErrorType.INTEGRATION_NOT_FOUND
+            is OAuthRefreshRequiredException -> AppErrorType.OAUTH_REAUTH_REQUIRED
             else -> AppErrorType.BAD_REQUEST
         }
         val response = AppResponse.error(errorType)
