@@ -11,6 +11,7 @@ import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
+import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
@@ -63,6 +64,16 @@ class GetLatestAnalysisServiceIT(
             .isInstanceOf(AnalysisJobNotFoundException::class.java)
     }
 
+    @Test
+    fun `타 워크스페이스 멤버는 접근이 거부된다`() {
+        val f = saveFixture()
+        analysisJobJpaRepository.saveAndFlush(AnalysisJob.create(requireNotNull(f.note.id)))
+        val outsider = saveOutsiderUser()
+
+        assertThatThrownBy { service(requireNotNull(outsider.id), requireNotNull(f.note.id)) }
+            .isInstanceOf(WorkspaceNotFoundException::class.java)
+    }
+
     private data class Fixture(val user: User, val note: Note)
 
     private fun saveFixture(): Fixture {
@@ -76,5 +87,12 @@ class GetLatestAnalysisServiceIT(
         val project = projectJpaRepository.saveAndFlush(Project.create(requireNotNull(workspace.id), "출시"))
         val note = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "회의"))
         return Fixture(user, note)
+    }
+
+    private fun saveOutsiderUser(): User {
+        val otherWorkspace = workspaceJpaRepository.saveAndFlush(Workspace.create("타 워크스페이스"))
+        return userJpaRepository.saveAndFlush(
+            User("외부인", "${UUID.randomUUID()}@example.com", null, requireNotNull(otherWorkspace.id)),
+        )
     }
 }

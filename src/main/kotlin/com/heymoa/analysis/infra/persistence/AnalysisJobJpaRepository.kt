@@ -14,5 +14,5 @@ interface AnalysisJobJpaRepository : JpaRepository<AnalysisJob, String> {
     @Query("select j from AnalysisJob j where j.id = :id")
     fun findByIdForUpdate(id: String): AnalysisJob?
 
-    fun findTopByNoteIdOrderByCreatedAtDesc(noteId: String): AnalysisJob?
+    fun findTopByNoteIdOrderByCreatedAtDescIdDesc(noteId: String): AnalysisJob?
 }
