@@ -63,13 +63,27 @@ class ToolConnectionTest :
             }
 
             it("만료까지 leeway보다 여유가 있으면 만료가 아니다") {
-                val connection = ToolConnection.create(userId, ToolProvider.LINEAR, "a", null, now.plusSeconds(300), null)
+                val connection = ToolConnection.create(
+                    userId,
+                    ToolProvider.LINEAR,
+                    "a",
+                    null,
+                    now.plusSeconds(300),
+                    null,
+                )
 
                 connection.isAccessTokenExpired(now, leewaySeconds = 60) shouldBe false
             }
 
             it("만료까지 leeway 이내로 임박하면 만료로 본다") {
-                val connection = ToolConnection.create(userId, ToolProvider.LINEAR, "a", null, now.plusSeconds(30), null)
+                val connection = ToolConnection.create(
+                    userId,
+                    ToolProvider.LINEAR,
+                    "a",
+                    null,
+                    now.plusSeconds(30),
+                    null,
+                )
 
                 connection.isAccessTokenExpired(now, leewaySeconds = 60) shouldBe true
             }

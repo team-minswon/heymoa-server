@@ -14,7 +14,12 @@ import java.time.Instant
 @Entity
 @Table(
     name = "tool_connections",
-    uniqueConstraints = [UniqueConstraint(name = "uq_tool_connections_user_provider", columnNames = ["user_id", "provider"])],
+    uniqueConstraints = [
+        UniqueConstraint(
+            name = "uq_tool_connections_user_provider",
+            columnNames = ["user_id", "provider"],
+        ),
+    ],
 )
 class ToolConnection private constructor(
     @Column(name = "user_id", length = 13, nullable = false)
