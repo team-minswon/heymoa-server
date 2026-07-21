@@ -60,6 +60,10 @@ analysis:
   ai:
     base-url: http://localhost:8000
     callback-base-url: http://localhost:8080
+  watchdog:
+    timeout: PT10M
+    interval: PT1M
+    enabled: true
 
 transcription:
   ready-timeout: 1m

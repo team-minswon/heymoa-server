@@ -5,6 +5,7 @@ import com.heymoa.analysis.domain.AnalysisJob
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
+import java.time.Instant
 
 @Repository
 class AnalysisJobRepositoryImpl(private val jpaRepository: AnalysisJobJpaRepository) : AnalysisJobRepository {
@@ -16,6 +17,13 @@ class AnalysisJobRepositoryImpl(private val jpaRepository: AnalysisJobJpaReposit
 
     override fun existsActiveByNoteId(noteId: String): Boolean = jpaRepository.existsByNoteIdAndStatusIn(
         noteId,
-        listOf(AnalysisJobStatus.PENDING, AnalysisJobStatus.RUNNING),
+        ACTIVE_STATUSES,
     )
+
+    override fun findStaleJobIds(threshold: Instant): List<String> =
+        jpaRepository.findStaleJobIds(ACTIVE_STATUSES, threshold)
+
+    companion object {
+        private val ACTIVE_STATUSES = listOf(AnalysisJobStatus.PENDING, AnalysisJobStatus.RUNNING)
+    }
 }

@@ -45,13 +45,22 @@ class AnalysisJob private constructor(
     var errorMessage: String? = null
         protected set
 
+    @Column(name = "retried_by_watchdog", nullable = false)
+    var retriedByWatchdog: Boolean = false
+        protected set
+
     init {
         require(noteId.length == 13) { "노트 ID는 13자리여야 합니다." }
     }
 
+    // 멱등: 종료(SUCCEEDED/FAILED) 상태면 no-op(콜백이 이미 완결). 그 외에는 RUNNING.
+    // 워치독↔유저/콜백 재디스패치 경합에서 markRunning이 완결된 잡을 되돌리지 않게 한다.
     fun markRunning() {
-        require(status == AnalysisJobStatus.PENDING) { "PENDING 잡만 RUNNING으로 전이할 수 있습니다." }
-        status = AnalysisJobStatus.RUNNING
+        if (!isTerminal()) status = AnalysisJobStatus.RUNNING
+    }
+
+    fun markWatchdogRetried() {
+        retriedByWatchdog = true
     }
 
     fun markSucceeded(overview: String, actionItems: String, insights: String) {
@@ -69,7 +78,7 @@ class AnalysisJob private constructor(
         status = AnalysisJobStatus.FAILED
     }
 
-    private fun isTerminal(): Boolean = status == AnalysisJobStatus.SUCCEEDED || status == AnalysisJobStatus.FAILED
+    fun isTerminal(): Boolean = status == AnalysisJobStatus.SUCCEEDED || status == AnalysisJobStatus.FAILED
 
     companion object {
         fun create(noteId: String): AnalysisJob = AnalysisJob(noteId)

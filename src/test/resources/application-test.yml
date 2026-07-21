@@ -19,6 +19,10 @@ auth:
   refresh-token:
     hash-secret: test-refresh-token-secret-12345678901234567890
 
+analysis:
+  watchdog:
+    enabled: false
+
 integration:
   encryption:
     key: test-integration-encryption-key
