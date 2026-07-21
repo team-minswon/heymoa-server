@@ -15,6 +15,7 @@ import jakarta.validation.constraints.Size
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.core.task.TaskExecutor
+import org.springframework.core.task.TaskRejectedException
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
@@ -52,17 +53,23 @@ class AgentChatController(
     ): SseEmitter {
         require(request.message.isNotBlank()) { "메시지는 비어 있을 수 없습니다." }
         val emitter = SseEmitter(SSE_TIMEOUT_MS)
-        taskExecutor.execute {
-            runCatching {
-                relayAgentChatMessageService.relay(principal.userId, chatId, request.message) { name, data ->
-                    // passthrough: AI가 만든 이벤트명/데이터를 변환 없이 그대로 web으로 흘려보낸다.
-                    emitter.send(SseEmitter.event().name(name).data(data))
-                }
-            }.onSuccess { emitter.complete() }
-                .onFailure { e ->
-                    log.warn("agent 채팅 중계 실패: chatId={}, {}", chatId, e.message)
-                    emitter.completeWithError(e)
-                }
+        try {
+            taskExecutor.execute {
+                runCatching {
+                    relayAgentChatMessageService.relay(principal.userId, chatId, request.message) { name, data ->
+                        // passthrough: AI가 만든 이벤트명/데이터를 변환 없이 그대로 web으로 흘려보낸다.
+                        emitter.send(SseEmitter.event().name(name).data(data))
+                    }
+                }.onSuccess { emitter.complete() }
+                    .onFailure { e ->
+                        log.warn("agent 채팅 중계 실패: chatId={}, {}", chatId, e.message)
+                        emitter.completeWithError(e)
+                    }
+            }
+        } catch (e: TaskRejectedException) {
+            // 동시 스트림 상한 초과: 큐잉하지 않고 즉시 거부하고 web에 오류로 알린다.
+            log.warn("agent 채팅 SSE 동시 상한 초과로 거부: chatId={}", chatId)
+            emitter.completeWithError(e)
         }
         return emitter
     }

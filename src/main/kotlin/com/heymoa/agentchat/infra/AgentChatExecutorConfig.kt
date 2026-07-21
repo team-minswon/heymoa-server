@@ -12,14 +12,19 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 class AgentChatExecutorConfig {
     @Bean(AGENT_CHAT_SSE_EXECUTOR, destroyMethod = "shutdown")
     fun agentChatSseExecutor(): ThreadPoolTaskExecutor = ThreadPoolTaskExecutor().apply {
-        corePoolSize = 4
-        maxPoolSize = 32
-        queueCapacity = 128
+        // SSE 스트림은 수명 내내 스레드를 점유하므로 큐잉이 곧 굶주림이다.
+        // core=max로 즉시 확장하고 queue=0(SynchronousQueue)으로 초과 요청은 즉시 거부한다.
+        corePoolSize = MAX_CONCURRENT_STREAMS
+        maxPoolSize = MAX_CONCURRENT_STREAMS
+        queueCapacity = 0
+        setAllowCoreThreadTimeOut(true) // 유휴 스레드는 keepAlive 후 회수
+        keepAliveSeconds = 60
         setThreadNamePrefix("agent-chat-sse-")
         initialize()
     }
 
     companion object {
         const val AGENT_CHAT_SSE_EXECUTOR = "agentChatSseExecutor"
+        private const val MAX_CONCURRENT_STREAMS = 32
     }
 }

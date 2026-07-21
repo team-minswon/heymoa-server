@@ -83,6 +83,9 @@ class AgentChatSseClient(
 
                     line.isBlank() -> flushFrame()
                 }
+                // 종료 프레임을 처리했으면 EOF까지 기다리지 않는다(upstream이 연결을 열어두면
+                // read timeout이 정상 message_end를 예외로 바꿔 tee를 잃는다).
+                if (terminated) break
             }
         }
         flushFrame()
