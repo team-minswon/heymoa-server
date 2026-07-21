@@ -62,13 +62,13 @@
 ## 6. 테스트
 
 - 단위(`AnalysisJobTest`): `markRunning` 멱등(RUNNING no-op, 종료 상태 no-op, PENDING→RUNNING), `markWatchdogRetried`.
-- IT(`AnalysisWatchdogIT`, MockWebServer):
+- IT(`RetryStaleAnalysisJobsServiceIT`, MockWebServer; stale은 `updated_at`을 JDBC로 backdate해 결정적으로):
   - stale PENDING → 재디스패치 202 → RUNNING + retried=true
   - stale RUNNING → 재디스패치(멱등 202) → RUNNING 유지 + retried=true
   - 이미 retried인 stale 잡 → FAILED (WATCHDOG_TIMEOUT)
-  - 재디스패치 HTTP 실패 → FAILED (WATCHDOG_DISPATCH_FAILED)
+  - 재디스패치 HTTP 실패 → **즉시 FAILED하지 않고** PENDING + retried=true 유지(다음 타임아웃에 FAILED)
+  - 락 획득 후 신선해진 retried 잡 → 실패시키지 않음(멀티 replica 재확인)
   - 종료(SUCCEEDED) 잡은 손대지 않음 / stale하지 않은(최근) 잡 미대상
-- 재디스패치는 transcript 세그먼트 조회(TranscriptQueryDao)가 필요 → fixture에 note + 세그먼트 저장. (dispatch가 segments를 AI에 보냄)
 
 ## 성공 기준 매핑
 - 오래된 PENDING 재디스패치 / 타임아웃 RUNNING 재디스패치 / 재실패 FAILED / markRunning 멱등 → 위 IT + 단위.
