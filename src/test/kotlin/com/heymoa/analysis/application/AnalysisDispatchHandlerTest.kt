@@ -59,6 +59,19 @@ class AnalysisDispatchHandlerTest :
                 captured.captured.segments.single().endMs shouldBe 1200L
                 verify(exactly = 1) { statusHandler.markRunning("0K9GVJT2C4Q1Z") }
             }
+
+            it("세그먼트가 없어도 빈 배열로 정상 디스패치한다") {
+                val captured = slot<CreateAnalysisApiRequest>()
+                every { transcriptQueryDao.findAllByNoteId("0HZX2K7M9Q4AB") } returns emptyList()
+                every { api.createAnalysis(capture(captured)) } returns
+                    AnalysisAcceptedApiResponse("0K9GVJT2C4Q1Z", "ACCEPTED")
+                every { statusHandler.markRunning("0K9GVJT2C4Q1Z") } just Runs
+
+                handler.dispatch(job)
+
+                captured.captured.segments shouldBe emptyList()
+                verify(exactly = 1) { statusHandler.markRunning("0K9GVJT2C4Q1Z") }
+            }
         }
 
         describe("디스패치가 실패하면") {
@@ -77,6 +90,17 @@ class AnalysisDispatchHandlerTest :
                 handler.dispatch(job)
 
                 verify(exactly = 0) { statusHandler.markRunning(any()) }
+            }
+
+            it("markRunning 전이 실패도 예외를 삼키고 전파하지 않는다") {
+                every { transcriptQueryDao.findAllByNoteId("0HZX2K7M9Q4AB") } returns segments
+                every { api.createAnalysis(any()) } returns
+                    AnalysisAcceptedApiResponse("0K9GVJT2C4Q1Z", "ACCEPTED")
+                every { statusHandler.markRunning("0K9GVJT2C4Q1Z") } throws RuntimeException("db error")
+
+                handler.dispatch(job)
+
+                verify(exactly = 1) { statusHandler.markRunning("0K9GVJT2C4Q1Z") }
             }
         }
     })

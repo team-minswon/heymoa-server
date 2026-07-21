@@ -29,8 +29,8 @@ class AnalysisDispatchHandler(
                 },
             )
             api.createAnalysis(request)
+            statusHandler.markRunning(job.analysisId)
         }
-            .onSuccess { statusHandler.markRunning(job.analysisId) }
             .onFailure { e ->
                 log.warn(
                     "분석 디스패치 실패, PENDING 유지 (워치독 재시도 대상): analysisId={}, noteId={}",
