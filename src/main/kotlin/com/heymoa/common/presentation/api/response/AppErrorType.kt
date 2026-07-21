@@ -32,4 +32,5 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     MEETING_ALREADY_ENDED(HttpStatus.CONFLICT, "이미 종료된 회의입니다."),
     MEETING_NOT_ENDED(HttpStatus.CONFLICT, "회의가 아직 종료되지 않았습니다."),
     ANALYSIS_IN_PROGRESS(HttpStatus.CONFLICT, "이미 진행 중인 분석이 있습니다."),
+    ANALYSIS_JOB_NOT_FOUND(HttpStatus.NOT_FOUND, "분석 잡을 찾을 수 없습니다."),
 }

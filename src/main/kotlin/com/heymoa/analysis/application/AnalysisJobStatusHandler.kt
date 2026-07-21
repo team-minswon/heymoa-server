@@ -7,6 +7,6 @@ import org.springframework.transaction.annotation.Transactional
 class AnalysisJobStatusHandler(private val analysisJobRepository: AnalysisJobRepository) {
     @Transactional
     fun markRunning(analysisId: String) {
-        analysisJobRepository.findById(analysisId)?.markRunning()
+        analysisJobRepository.findByIdForUpdate(analysisId)?.markRunning()
     }
 }

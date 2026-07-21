@@ -25,6 +25,26 @@ class AnalysisJob private constructor(
     var status: AnalysisJobStatus = AnalysisJobStatus.PENDING
         protected set
 
+    @Column(columnDefinition = "TEXT")
+    var overview: String? = null
+        protected set
+
+    @Column(name = "action_items", columnDefinition = "TEXT")
+    var actionItems: String? = null
+        protected set
+
+    @Column(columnDefinition = "TEXT")
+    var insights: String? = null
+        protected set
+
+    @Column(name = "error_code", length = 50)
+    var errorCode: String? = null
+        protected set
+
+    @Column(name = "error_message", columnDefinition = "TEXT")
+    var errorMessage: String? = null
+        protected set
+
     init {
         require(noteId.length == 13) { "노트 ID는 13자리여야 합니다." }
     }
@@ -33,6 +53,23 @@ class AnalysisJob private constructor(
         require(status == AnalysisJobStatus.PENDING) { "PENDING 잡만 RUNNING으로 전이할 수 있습니다." }
         status = AnalysisJobStatus.RUNNING
     }
+
+    fun markSucceeded(overview: String, actionItems: String, insights: String) {
+        if (isTerminal()) return
+        this.overview = overview
+        this.actionItems = actionItems
+        this.insights = insights
+        status = AnalysisJobStatus.SUCCEEDED
+    }
+
+    fun markFailed(code: String, message: String) {
+        if (isTerminal()) return
+        errorCode = code
+        errorMessage = message
+        status = AnalysisJobStatus.FAILED
+    }
+
+    private fun isTerminal(): Boolean = status == AnalysisJobStatus.SUCCEEDED || status == AnalysisJobStatus.FAILED
 
     companion object {
         fun create(noteId: String): AnalysisJob = AnalysisJob(noteId)

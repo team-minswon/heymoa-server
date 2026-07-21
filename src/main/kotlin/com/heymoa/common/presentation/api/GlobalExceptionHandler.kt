@@ -1,6 +1,7 @@
 package com.heymoa.common.presentation.api
 
 import com.heymoa.analysis.application.exception.AnalysisInProgressException
+import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.analysis.application.exception.MeetingNotEndedException
 import com.heymoa.common.domain.BaseException
@@ -43,6 +44,7 @@ class GlobalExceptionHandler {
             is MeetingAlreadyEndedException -> AppErrorType.MEETING_ALREADY_ENDED
             is MeetingNotEndedException -> AppErrorType.MEETING_NOT_ENDED
             is AnalysisInProgressException -> AppErrorType.ANALYSIS_IN_PROGRESS
+            is AnalysisJobNotFoundException -> AppErrorType.ANALYSIS_JOB_NOT_FOUND
             else -> AppErrorType.BAD_REQUEST
         }
         val response = AppResponse.error(errorType)
