@@ -4,6 +4,8 @@ import com.heymoa.common.infra.persistence.AuditableEntity
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 
@@ -23,12 +25,22 @@ class Note private constructor(
     var title: String = normalizeTitle(title)
         protected set
 
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20, nullable = false)
+    var meetingStatus: MeetingStatus = MeetingStatus.IN_PROGRESS
+        protected set
+
     init {
         require(projectId.length == 13) { "프로젝트 ID는 13자리여야 합니다." }
     }
 
     fun updateTitle(title: String) {
         this.title = normalizeTitle(title)
+    }
+
+    fun endMeeting() {
+        require(meetingStatus == MeetingStatus.IN_PROGRESS) { "이미 종료된 회의입니다." }
+        meetingStatus = MeetingStatus.ENDED
     }
 
     companion object {
