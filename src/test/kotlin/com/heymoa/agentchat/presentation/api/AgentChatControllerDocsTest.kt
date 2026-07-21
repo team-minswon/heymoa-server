@@ -3,6 +3,7 @@ package com.heymoa.agentchat.presentation.api
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
+import com.heymoa.agentchat.application.AgentChatAccessHandler
 import com.heymoa.agentchat.application.CreateAgentChatService
 import com.heymoa.agentchat.application.GetAgentChatMessagesService
 import com.heymoa.agentchat.application.RelayAgentChatMessageService
@@ -21,7 +22,9 @@ import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
 import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
+import io.mockk.mockk
 import io.mockk.verify
+import org.hamcrest.Matchers.containsString
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
 import org.springframework.core.task.TaskExecutor
@@ -34,6 +37,7 @@ import org.springframework.restdocs.payload.PayloadDocumentation.requestFields
 import org.springframework.restdocs.payload.PayloadDocumentation.responseFields
 import org.springframework.restdocs.request.RequestDocumentation.pathParameters
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.request
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
@@ -49,6 +53,9 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
 
     @MockkBean
     private lateinit var relayAgentChatMessageService: RelayAgentChatMessageService
+
+    @MockkBean
+    private lateinit var agentChatAccessHandler: AgentChatAccessHandler
 
     @MockkBean(name = "agentChatSseExecutor")
     private lateinit var taskExecutor: TaskExecutor
@@ -81,7 +88,16 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                     ),
                     snippets = arrayOf(
                         requestFields(
-                            tsidField("noteId", "연결할 노트 TSID (선택)", DocsFixtures.NOTE_ID).optional(),
+                            // noteId는 생략 가능하며 명시적 null도 허용된다(optional ≠ nullable).
+                            fieldWithPath("noteId").optional().description("연결할 노트 TSID (선택, null 허용)")
+                                .docsField(
+                                    JsonFieldType.STRING,
+                                    nullable = true,
+                                    pattern = DocsFixtures.TSID_PATTERN,
+                                    minLength = 13,
+                                    maxLength = 13,
+                                    example = DocsFixtures.NOTE_ID,
+                                ),
                             fieldWithPath("title").optional().description("대화 제목 (없으면 기본값, 최대 200자)")
                                 .docsField(JsonFieldType.STRING, nullable = true, maxLength = 200, example = "회의 후속"),
                         ),
@@ -112,6 +128,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `메시지를 전송하고 SSE로 중계한다`() {
+        every { agentChatAccessHandler.requireOwnedChat(DocsFixtures.MEMBER_ID, chatId) } returns mockk()
         every { taskExecutor.execute(any()) } answers { firstArg<Runnable>().run() }
         every { relayAgentChatMessageService.relay(DocsFixtures.MEMBER_ID, chatId, "안녕", any()) } answers {
             val sink = arg<(String, String) -> Unit>(3)
@@ -131,6 +148,10 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
 
         mockMvc.perform(asyncDispatch(mvcResult))
             .andExpect(status().isOk)
+            .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_EVENT_STREAM))
+            .andExpect(content().string(containsString("event:message_start")))
+            .andExpect(content().string(containsString("event:token")))
+            .andExpect(content().string(containsString("event:message_end")))
             .andDo(
                 document(
                     identifier = "sendAgentChatMessage_Success",
@@ -143,14 +164,45 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                     snippets = arrayOf(
                         pathParameters(tsidParameter("chatId", "채팅 세션의 13자리 TSID", chatId)),
                         requestFields(
-                            fieldWithPath("message").description("유저 메시지 (비어 있을 수 없음)")
-                                .docsField(JsonFieldType.STRING, example = "안녕"),
+                            fieldWithPath("message").description("유저 메시지 (공백만으로 구성 불가)")
+                                .docsField(JsonFieldType.STRING, minLength = 1, example = "안녕"),
                         ),
                     ),
                 ),
             )
 
         verify(exactly = 1) { relayAgentChatMessageService.relay(DocsFixtures.MEMBER_ID, chatId, "안녕", any()) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `없는 채팅에 메시지 전송은 404를 응답한다`() {
+        // 소유권 검증은 스트림을 열기 전 동기 단계라, 없는 채팅은 SSE가 아니라 일반 404로 응답한다.
+        every { agentChatAccessHandler.requireOwnedChat(any(), any()) } throws AgentChatNotFoundException()
+
+        mockMvc.perform(
+            post("/v1/agent-chats/{chatId}/messages", chatId)
+                .contentType(MediaType.APPLICATION_JSON)
+                // 스트림 실패는 JSON 오류로 내려온다. SSE 소비자(fetch)는 두 타입을 모두 accept한다.
+                .accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_JSON)
+                .content("""{"message":"안녕"}"""),
+        )
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("AGENT_CHAT_NOT_FOUND"))
+            .andDo(
+                document(
+                    identifier = "sendAgentChatMessage_AgentChatNotFoundException",
+                    resourceDetails = agentChatResource(
+                        "메시지 전송 (SSE 중계)",
+                        "존재하지 않거나 소유하지 않은 채팅이면 스트림 시작 전에 404로 응답한다.",
+                        responseSchema = "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("chatId", "채팅 세션의 13자리 TSID", chatId)),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
     }
 
     @Test

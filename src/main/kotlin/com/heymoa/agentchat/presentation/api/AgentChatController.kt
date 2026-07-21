@@ -1,5 +1,6 @@
 package com.heymoa.agentchat.presentation.api
 
+import com.heymoa.agentchat.application.AgentChatAccessHandler
 import com.heymoa.agentchat.application.CreateAgentChatService
 import com.heymoa.agentchat.application.GetAgentChatMessagesService
 import com.heymoa.agentchat.application.RelayAgentChatMessageService
@@ -32,6 +33,7 @@ class AgentChatController(
     private val createAgentChatService: CreateAgentChatService,
     private val getAgentChatMessagesService: GetAgentChatMessagesService,
     private val relayAgentChatMessageService: RelayAgentChatMessageService,
+    private val agentChatAccessHandler: AgentChatAccessHandler,
     @Qualifier(AGENT_CHAT_SSE_EXECUTOR) private val taskExecutor: TaskExecutor,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -52,6 +54,9 @@ class AgentChatController(
         @RequestBody request: SendAgentChatMessageRequest,
     ): SseEmitter {
         require(request.message.isNotBlank()) { "메시지는 비어 있을 수 없습니다." }
+        // fail-fast: 스트림을 열기 전에 소유권을 동기 검증한다. 없는/남의 채팅이면 SSE를 반쯤 열지 않고
+        // 깔끔한 404(AGENT_CHAT_NOT_FOUND)로 응답한다. relay는 트랜잭션 내에서 재검증(자체 완결).
+        agentChatAccessHandler.requireOwnedChat(principal.userId, chatId)
         val emitter = SseEmitter(SSE_TIMEOUT_MS)
         try {
             taskExecutor.execute {

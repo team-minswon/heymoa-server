@@ -91,6 +91,22 @@ class AgentChatSseClientIT(private val client: AgentChatSseClient) : AbstractInt
     }
 
     @Test
+    fun `message_end content가 문자열이 아니면 예외를 던진다`() {
+        server.enqueue(
+            sse(
+                """
+                event: message_end
+                data: {"messageId":"m1","content":123}
+
+                """.trimIndent(),
+            ),
+        )
+
+        assertThatThrownBy { client.stream("0HZX2K7M9Q4AB", request()) { _, _ -> } }
+            .isInstanceOf(AgentChatStreamException::class.java)
+    }
+
+    @Test
     fun `종료 이벤트 없이 스트림이 끝나면 예외를 던진다`() {
         server.enqueue(
             sse(

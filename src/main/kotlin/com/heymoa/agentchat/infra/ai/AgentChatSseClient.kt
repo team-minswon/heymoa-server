@@ -99,10 +99,12 @@ class AgentChatSseClient(
         return finalContent
     }
 
-    private fun contentOf(payload: String): String? =
-        runCatching { objectMapper.readTree(payload).path("content").asText(null) }
-            .getOrNull()
-            ?.takeIf { it.isNotEmpty() }
+    private fun contentOf(payload: String): String? = runCatching {
+        // 계약상 content는 문자열이다. 123/true 같은 비문자열은 asText가 강제 변환하므로
+        // isTextual로 걸러 malformed 프레임이 성공으로 둔갑하지 않게 한다.
+        objectMapper.readTree(payload).path("content").takeIf { it.isTextual }?.asText()
+    }.getOrNull()
+        ?.takeIf { it.isNotEmpty() }
 
     private fun sseRequestFactory(): ClientHttpRequestFactory = SimpleClientHttpRequestFactory().apply {
         setConnectTimeout(CONNECT_TIMEOUT_MS)
