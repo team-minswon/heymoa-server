@@ -1,0 +1,211 @@
+package com.heymoa.analysis.presentation.api
+
+import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
+import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
+import com.epages.restdocs.apispec.Schema
+import com.heymoa.analysis.application.AnalysisDispatchHandler
+import com.heymoa.analysis.application.EndMeetingService
+import com.heymoa.analysis.application.RequestAnalysisService
+import com.heymoa.analysis.application.dto.AnalysisJobResult
+import com.heymoa.analysis.application.exception.AnalysisInProgressException
+import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
+import com.heymoa.analysis.application.exception.MeetingNotEndedException
+import com.heymoa.analysis.domain.AnalysisJobStatus
+import com.heymoa.support.docs.AbstractDocsTest
+import com.heymoa.support.docs.AppResponseDocumentation
+import com.heymoa.support.docs.DocsFixtures
+import com.heymoa.support.docs.WithMockMember
+import com.heymoa.support.docs.docsField
+import com.heymoa.support.docs.tsidField
+import com.heymoa.support.docs.tsidParameter
+import com.ninjasquad.springmockk.MockkBean
+import io.mockk.Runs
+import io.mockk.every
+import io.mockk.just
+import io.mockk.verify
+import org.junit.jupiter.api.Test
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
+import org.springframework.http.MediaType
+import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post
+import org.springframework.restdocs.payload.JsonFieldType
+import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
+import org.springframework.restdocs.payload.PayloadDocumentation.responseFields
+import org.springframework.restdocs.request.ParameterDescriptor
+import org.springframework.restdocs.request.RequestDocumentation.pathParameters
+import org.springframework.test.web.servlet.ResultActions
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+
+@WebMvcTest(AnalysisController::class)
+class AnalysisControllerDocsTest : AbstractDocsTest() {
+    @MockkBean
+    private lateinit var endMeetingService: EndMeetingService
+
+    @MockkBean
+    private lateinit var requestAnalysisService: RequestAnalysisService
+
+    @MockkBean
+    private lateinit var analysisDispatchHandler: AnalysisDispatchHandler
+
+    @Test
+    @WithMockMember
+    fun `회의를 종료하고 분석을 시작한다`() {
+        every { endMeetingService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) } returns analysisJobResult()
+        every { analysisDispatchHandler.dispatch(analysisJobResult()) } just Runs
+
+        performEndMeeting()
+            .andExpect(status().isAccepted)
+            .andExpect(jsonPath("$.data.analysisId").value(DocsFixtures.ANALYSIS_ID))
+            .andDo(
+                document(
+                    identifier = "endMeeting_Success",
+                    resourceDetails = analysisResource(
+                        "회의 종료",
+                        "노트의 회의를 종료하고 분석을 시작한다.",
+                        responseSchema = "AnalysisResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(noteIdParameter()),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                *analysisResponseFields("data").toTypedArray(),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+
+        verify(exactly = 1) { endMeetingService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `이미 종료된 회의를 종료하면 핵심 예외를 응답한다`() {
+        every { endMeetingService(any(), any()) } throws MeetingAlreadyEndedException()
+
+        performEndMeeting().andDocumentError(
+            409,
+            "MEETING_ALREADY_ENDED",
+            "endMeeting_MeetingAlreadyEndedException",
+            "회의 종료",
+            "노트의 회의를 종료하고 분석을 시작한다.",
+            pathParameters = listOf(noteIdParameter()),
+        )
+    }
+
+    @Test
+    @WithMockMember
+    fun `재분석을 요청한다`() {
+        every { requestAnalysisService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) } returns analysisJobResult()
+        every { analysisDispatchHandler.dispatch(analysisJobResult()) } just Runs
+
+        performRequestAnalysis()
+            .andExpect(status().isAccepted)
+            .andExpect(jsonPath("$.data.analysisId").value(DocsFixtures.ANALYSIS_ID))
+            .andDo(
+                document(
+                    identifier = "requestAnalysis_Success",
+                    resourceDetails = analysisResource(
+                        "재분석 요청",
+                        "종료된 회의의 노트를 다시 분석한다.",
+                        responseSchema = "AnalysisResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(noteIdParameter()),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                *analysisResponseFields("data").toTypedArray(),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+
+        verify(exactly = 1) { requestAnalysisService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `재분석 요청의 핵심 예외를 구분해 응답한다`() {
+        val cases = listOf(
+            ErrorCase(MeetingNotEndedException(), "MEETING_NOT_ENDED", "MeetingNotEndedException"),
+            ErrorCase(AnalysisInProgressException(), "ANALYSIS_IN_PROGRESS", "AnalysisInProgressException"),
+        )
+
+        cases.forEach { case ->
+            every { requestAnalysisService(any(), any()) } throws case.exception
+            performRequestAnalysis().andDocumentError(
+                409,
+                case.code,
+                "requestAnalysis_${case.suffix}",
+                "재분석 요청",
+                "종료된 회의의 노트를 다시 분석한다.",
+                pathParameters = listOf(noteIdParameter()),
+            )
+        }
+    }
+
+    private fun performEndMeeting(): ResultActions = mockMvc.perform(
+        post("/v1/notes/{noteId}/meeting-end", DocsFixtures.NOTE_ID).accept(MediaType.APPLICATION_JSON),
+    )
+
+    private fun performRequestAnalysis(): ResultActions = mockMvc.perform(
+        post("/v1/notes/{noteId}/analyses", DocsFixtures.NOTE_ID).accept(MediaType.APPLICATION_JSON),
+    )
+
+    private fun ResultActions.andDocumentError(
+        status: Int,
+        code: String,
+        identifier: String,
+        summary: String,
+        description: String,
+        pathParameters: List<ParameterDescriptor> = emptyList(),
+    ): ResultActions = andExpect(status().`is`(status))
+        .andExpect(jsonPath("$.error.code").value(code))
+        .andDo(
+            document(
+                identifier = identifier,
+                resourceDetails = analysisResource(summary, description, responseSchema = "AppErrorResponse"),
+                snippets = arrayOf(
+                    pathParameters(*pathParameters.toTypedArray()),
+                    responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                ),
+            ),
+        )
+
+    private fun analysisResource(
+        summary: String,
+        description: String,
+        requestSchema: String? = null,
+        responseSchema: String? = null,
+    ) = resourceDetails()
+        .tag("Analysis")
+        .summary(summary)
+        .description(description)
+        .apply {
+            requestSchema?.let { requestSchema(Schema(it)) }
+            responseSchema?.let { responseSchema(Schema(it)) }
+        }
+
+    private fun analysisResponseFields(prefix: String) = listOf(
+        tsidField("$prefix.analysisId", "분석 잡의 13자리 TSID", DocsFixtures.ANALYSIS_ID),
+        tsidField("$prefix.noteId", "노트의 13자리 TSID", DocsFixtures.NOTE_ID),
+        fieldWithPath("$prefix.status")
+            .description("분석 잡 상태")
+            .docsField(
+                JsonFieldType.STRING,
+                example = "PENDING",
+                enumValues = AnalysisJobStatus.entries.map { it.name },
+            ),
+    )
+
+    private fun noteIdParameter() = tsidParameter("noteId", "노트의 13자리 TSID", DocsFixtures.NOTE_ID)
+
+    private fun analysisJobResult() = AnalysisJobResult(
+        DocsFixtures.ANALYSIS_ID,
+        DocsFixtures.NOTE_ID,
+        AnalysisJobStatus.PENDING,
+    )
+
+    private data class ErrorCase(val exception: RuntimeException, val code: String, val suffix: String)
+}
