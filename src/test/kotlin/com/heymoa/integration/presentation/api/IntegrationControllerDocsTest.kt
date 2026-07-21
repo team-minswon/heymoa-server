@@ -109,8 +109,9 @@ class IntegrationControllerDocsTest : AbstractDocsTest() {
                     snippets = arrayOf(
                         pathParameters(providerParameter()),
                         queryParameters(
-                            stringQueryParameter("code", "provider가 발급한 authorization code", "auth-code"),
-                            stringQueryParameter("state", "서명된 OAuth state", "signed-state"),
+                            optionalQueryParameter("code", "provider가 발급한 authorization code (성공 콜백)", "auth-code"),
+                            optionalQueryParameter("state", "서명된 OAuth state (성공 콜백)", "signed-state"),
+                            optionalQueryParameter("error", "provider가 거부·오류 시 전달하는 코드 (실패 콜백)", "access_denied"),
                         ),
                         responseHeaders(headerWithName(HttpHeaders.LOCATION).description("연동 결과를 담은 웹 리다이렉트 URL")),
                     ),
@@ -190,13 +191,19 @@ class IntegrationControllerDocsTest : AbstractDocsTest() {
                                 fieldWithPath("data.connections[].connected").description("연동 여부")
                                     .docsField(JsonFieldType.BOOLEAN, example = true),
                                 fieldWithPath("data.connections[].scope").optional().description("연동 스코프 (미연동 시 null)")
-                                    .docsField(JsonFieldType.STRING, nullable = true, example = "read"),
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        nullable = true,
+                                        contractRequired = true,
+                                        example = "read",
+                                    ),
                                 fieldWithPath(
                                     "data.connections[].connectedAt",
                                 ).optional().description("연동 시각 (미연동 시 null)")
                                     .docsField(
                                         JsonFieldType.STRING,
                                         nullable = true,
+                                        contractRequired = true,
                                         format = "date-time",
                                         example = "2026-07-22T00:00:00Z",
                                     ),
@@ -205,6 +212,50 @@ class IntegrationControllerDocsTest : AbstractDocsTest() {
                     ),
                 ),
             )
+    }
+
+    @Test
+    @WithMockMember
+    fun `지원하지 않는 provider로 연동을 시작하면 400을 응답한다`() {
+        mockMvc.perform(get("/v1/integrations/{provider}/authorize", "INVALID"))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+            .andDo(
+                document(
+                    identifier = "startToolConnection_BadRequest",
+                    resourceDetails = integrationResource(
+                        "연동 시작",
+                        "도구 연동 OAuth를 시작한다.",
+                        responseSchema = "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(providerParameter()),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+
+        verify(exactly = 0) { startToolConnectionService(any(), any()) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `지원하지 않는 provider로 연동을 해제하면 400을 응답한다`() {
+        mockMvc.perform(delete("/v1/integrations/{provider}", "INVALID"))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+            .andDo(
+                document(
+                    identifier = "disconnectTool_BadRequest",
+                    resourceDetails = integrationResource("연동 해제", "도구 연동을 해제한다.", responseSchema = "AppErrorResponse"),
+                    snippets = arrayOf(
+                        pathParameters(providerParameter()),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+
+        verify(exactly = 0) { disconnectToolService(any(), any()) }
     }
 
     private fun integrationResource(
@@ -225,6 +276,6 @@ class IntegrationControllerDocsTest : AbstractDocsTest() {
         .description("연동 provider (LINEAR, GITHUB)")
         .docsParameter(example = "LINEAR", enumValues = ToolProvider.entries.map { it.name })
 
-    private fun stringQueryParameter(name: String, description: String, example: String): ParameterDescriptor =
-        parameterWithName(name).description(description).docsParameter(example = example)
+    private fun optionalQueryParameter(name: String, description: String, example: String): ParameterDescriptor =
+        parameterWithName(name).description(description).docsParameter(optional = true, example = example)
 }

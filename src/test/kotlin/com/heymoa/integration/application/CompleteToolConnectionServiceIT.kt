@@ -62,7 +62,9 @@ class CompleteToolConnectionServiceIT(
     fun `재연동 시 provider가 refresh token을 안 주면 기존 값을 보존한다`() {
         val userId = saveUserId(workspaceJpaRepository, userJpaRepository)
         val first = oAuthStateHandler.issue(userId, ToolProvider.GITHUB)
-        server.enqueue(jsonResponse("""{"access_token":"at-1","refresh_token":"rt-1","expires_in":3600}"""))
+        server.enqueue(
+            jsonResponse("""{"access_token":"at-1","refresh_token":"rt-1","expires_in":3600,"scope":"repo"}"""),
+        )
         service(first.state, first.nonce, "code-1")
 
         val second = oAuthStateHandler.issue(userId, ToolProvider.GITHUB)
@@ -71,7 +73,9 @@ class CompleteToolConnectionServiceIT(
 
         val row = toolConnectionJpaRepository.findByUserIdAndProvider(userId, ToolProvider.GITHUB)!!
         assertThat(tokenEncryptor.decrypt(row.encryptedAccessToken)).isEqualTo("at-2")
+        // provider가 재발급하지 않은 refresh token / scope는 기존 값을 보존한다.
         assertThat(tokenEncryptor.decrypt(row.encryptedRefreshToken!!)).isEqualTo("rt-1")
+        assertThat(row.scope).isEqualTo("repo")
     }
 
     companion object {

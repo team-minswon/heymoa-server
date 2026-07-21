@@ -20,21 +20,15 @@ class PersistToolConnectionHandler(
         val expiresAt = token.expiresInSeconds?.let { clock.instant().plusSeconds(it) }
         val encryptedAccessToken = tokenEncryptor.encrypt(token.accessToken)
         val existing = repository.findByUserIdAndProviderForUpdate(userId, provider)
-        // 재연동 시 provider가 refresh token을 재발급하지 않을 수 있다 → 없으면 기존 값을 보존한다.
+        // 재연동 시 provider가 refresh token / scope를 재발급·재고지하지 않을 수 있다 → 없으면 기존 값을 보존한다.
         val encryptedRefreshToken = token.refreshToken?.let { tokenEncryptor.encrypt(it) }
             ?: existing?.encryptedRefreshToken
+        val scope = token.scope ?: existing?.scope
         if (existing != null) {
-            existing.updateTokens(encryptedAccessToken, encryptedRefreshToken, expiresAt, token.scope)
+            existing.updateTokens(encryptedAccessToken, encryptedRefreshToken, expiresAt, scope)
         } else {
             repository.save(
-                ToolConnection.create(
-                    userId,
-                    provider,
-                    encryptedAccessToken,
-                    encryptedRefreshToken,
-                    expiresAt,
-                    token.scope,
-                ),
+                ToolConnection.create(userId, provider, encryptedAccessToken, encryptedRefreshToken, expiresAt, scope),
             )
         }
     }
