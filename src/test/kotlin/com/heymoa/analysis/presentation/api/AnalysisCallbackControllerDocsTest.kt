@@ -46,9 +46,9 @@ class AnalysisCallbackControllerDocsTest : AbstractDocsTest() {
                     identifier = "analysisCallback_Succeeded",
                     resourceDetails = resourceDetails()
                         .tag("AnalysisCallback")
-                        .summary("분석 결과 callback (성공)")
-                        .description("heymoa-ai가 분석 완료 시 결과를 전송한다.")
-                        .requestSchema(Schema("AnalysisSucceededCallback")),
+                        .summary("분석 결과 callback")
+                        .description("heymoa-ai가 분석 완료 또는 실패 결과를 status로 구분해 전송한다.")
+                        .requestSchema(Schema("AnalysisResultCallback")),
                     snippets = arrayOf(
                         pathParameters(tsidParameter("analysisId", "분석 잡의 13자리 TSID", DocsFixtures.ANALYSIS_ID)),
                         requestFields(
@@ -85,9 +85,9 @@ class AnalysisCallbackControllerDocsTest : AbstractDocsTest() {
                     identifier = "analysisCallback_Failed",
                     resourceDetails = resourceDetails()
                         .tag("AnalysisCallback")
-                        .summary("분석 결과 callback (실패)")
-                        .description("heymoa-ai가 분석 실패 시 구조화 에러를 전송한다.")
-                        .requestSchema(Schema("AnalysisFailedCallback")),
+                        .summary("분석 결과 callback")
+                        .description("heymoa-ai가 분석 완료 또는 실패 결과를 status로 구분해 전송한다.")
+                        .requestSchema(Schema("AnalysisResultCallback")),
                     snippets = arrayOf(
                         pathParameters(tsidParameter("analysisId", "분석 잡의 13자리 TSID", DocsFixtures.ANALYSIS_ID)),
                         requestFields(

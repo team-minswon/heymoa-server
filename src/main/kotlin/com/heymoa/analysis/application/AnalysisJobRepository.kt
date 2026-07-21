@@ -9,7 +9,5 @@ interface AnalysisJobRepository {
 
     fun findByIdForUpdate(id: String): AnalysisJob?
 
-    fun findLatestByNoteId(noteId: String): AnalysisJob?
-
     fun existsActiveByNoteId(noteId: String): Boolean
 }

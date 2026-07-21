@@ -9,12 +9,11 @@ import org.springframework.transaction.annotation.Transactional
 @Service
 class GetLatestAnalysisService(
     private val noteAccessHandler: NoteAccessHandler,
-    private val analysisJobRepository: AnalysisJobRepository,
+    private val analysisJobQueryDao: AnalysisJobQueryDao,
 ) {
     @Transactional(readOnly = true)
     operator fun invoke(userId: String, noteId: String): AnalysisResultView {
         noteAccessHandler.requireNoteMember(userId, noteId)
-        val job = analysisJobRepository.findLatestByNoteId(noteId) ?: throw AnalysisJobNotFoundException()
-        return AnalysisResultView.from(job)
+        return analysisJobQueryDao.findLatestResultByNoteId(noteId) ?: throw AnalysisJobNotFoundException()
     }
 }

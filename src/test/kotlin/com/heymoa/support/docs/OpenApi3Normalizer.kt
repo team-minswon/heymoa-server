@@ -15,9 +15,11 @@ object OpenApi3Normalizer {
     private val yamlMapper = ObjectMapper(YAMLFactory())
     private val jsonMapper = ObjectMapper()
     private val httpMethods = setOf("get", "post", "put", "patch", "delete")
+    private val analysisCallbackKey = OperationKey("/internal/v1/callbacks/analyses/{analysisId}", "post")
     private val publicOperations = setOf(
         OperationKey("/v1/auth/refresh", "post"),
         OperationKey("/v1/auth/logout", "post"),
+        analysisCallbackKey,
     )
     private val documentSuffix = Regex("_(Success|Unauthorized|Forbidden|BadRequest|[A-Z][A-Za-z0-9]*Exception)$")
 
@@ -34,6 +36,7 @@ object OpenApi3Normalizer {
         normalizeInfo(root)
         addCommonComponents(root)
         normalizeOperations(root, resources)
+        normalizeAnalysisCallbackSchema(root)
 
         Files.createDirectories(target.parent)
         yamlMapper.writeValue(target.toFile(), root)
@@ -122,6 +125,79 @@ object OpenApi3Normalizer {
                             .set<JsonNode>("value", unauthorizedExample)
                     }
             }
+    }
+
+    // 콜백 요청은 status로 구분되는 SUCCEEDED|FAILED 두 payload다. restdocs-api-spec은 한 operation의
+    // 여러 문서 리소스를 하나의 request schema로 병합하므로, 계약이 실제 oneOf를 표현하도록 여기서 후처리한다.
+    private fun normalizeAnalysisCallbackSchema(root: ObjectNode) {
+        val schemas = (root.path("components") as? ObjectNode)?.objectNode("schemas") ?: return
+        if (!schemas.has("AnalysisResultCallback")) return
+
+        schemas.set<ObjectNode>("AnalysisSucceededCallback", analysisSucceededCallbackSchema())
+        schemas.set<ObjectNode>("AnalysisFailedCallback", analysisFailedCallbackSchema())
+        schemas.set<ObjectNode>("AnalysisResultCallback", analysisResultCallbackSchema())
+
+        val schemaNode = root.path("paths")
+            .path(analysisCallbackKey.path)
+            .path(analysisCallbackKey.method)
+            .path("requestBody")
+            .path("content")
+            .path("application/json")
+            .path("schema") as? ObjectNode ?: return
+        schemaNode.removeAll()
+        schemaNode.put("${'$'}ref", "#/components/schemas/AnalysisResultCallback")
+    }
+
+    private fun analysisResultCallbackSchema(): ObjectNode = jsonMapper.createObjectNode().apply {
+        put("title", "AnalysisResultCallback")
+        putArray("oneOf").apply {
+            addObject().put("${'$'}ref", "#/components/schemas/AnalysisSucceededCallback")
+            addObject().put("${'$'}ref", "#/components/schemas/AnalysisFailedCallback")
+        }
+        putObject("discriminator").apply {
+            put("propertyName", "status")
+            putObject("mapping").apply {
+                put("SUCCEEDED", "#/components/schemas/AnalysisSucceededCallback")
+                put("FAILED", "#/components/schemas/AnalysisFailedCallback")
+            }
+        }
+    }
+
+    private fun analysisSucceededCallbackSchema(): ObjectNode = jsonMapper.createObjectNode().apply {
+        put("title", "AnalysisSucceededCallback")
+        put("type", "object")
+        putArray("required").add("status").add("overview").add("actionItems").add("insights")
+        putObject("properties").apply {
+            putObject("status").apply {
+                put("type", "string")
+                put("description", "SUCCEEDED 고정")
+                putArray("enum").add("SUCCEEDED")
+            }
+            putObject("overview").put("type", "string").put("description", "회의 개요 (markdown)")
+            putObject("actionItems").put("type", "string").put("description", "action item 목록 (markdown)")
+            putObject("insights").put("type", "string").put("description", "insight 목록 (markdown)")
+        }
+    }
+
+    private fun analysisFailedCallbackSchema(): ObjectNode = jsonMapper.createObjectNode().apply {
+        put("title", "AnalysisFailedCallback")
+        put("type", "object")
+        putArray("required").add("status").add("error")
+        putObject("properties").apply {
+            putObject("status").apply {
+                put("type", "string")
+                put("description", "FAILED 고정")
+                putArray("enum").add("FAILED")
+            }
+            putObject("error").apply {
+                put("type", "object")
+                putArray("required").add("code").add("message")
+                putObject("properties").apply {
+                    putObject("code").put("type", "string").put("description", "기계 판독용 에러 코드")
+                    putObject("message").put("type", "string").put("description", "에러 메시지")
+                }
+            }
+        }
     }
 
     private fun appErrorResponseSchema(): ObjectNode = jsonMapper.createObjectNode().apply {
@@ -240,12 +316,7 @@ object OpenApi3Normalizer {
         resource.requestFields.forEach { descriptor ->
             val fieldSchema = schemaAtPath(schema, descriptor.path, descriptor.type) ?: return@forEach
             applyAttributes(fieldSchema, descriptor)
-            if (
-                descriptor.optional &&
-                !descriptor.attributes.path(DocsAttribute.CONTRACT_REQUIRED).asBoolean(false)
-            ) {
-                removeOptionalFromRequired(schema, descriptor.path)
-            }
+            applyRequiredness(schema, descriptor)
         }
     }
 
@@ -307,13 +378,26 @@ object OpenApi3Normalizer {
         resource.responseFields.forEach { descriptor ->
             val fieldSchema = schemaAtPath(schema, descriptor.path, descriptor.type) ?: return@forEach
             applyAttributes(fieldSchema, descriptor)
-            if (
-                descriptor.optional &&
-                !descriptor.attributes.path(DocsAttribute.CONTRACT_REQUIRED).asBoolean(false)
-            ) {
-                removeOptionalFromRequired(schema, descriptor.path)
-            }
+            applyRequiredness(schema, descriptor)
         }
+    }
+
+    // optional은 required에서 제거하되, contractRequired면 snippet상 optional이어도 schema에서는 required를 보장한다.
+    private fun applyRequiredness(schema: ObjectNode, descriptor: DescriptorMetadata) {
+        val contractRequired = descriptor.attributes.path(DocsAttribute.CONTRACT_REQUIRED).asBoolean(false)
+        when {
+            contractRequired -> addToRequired(schema, descriptor.path)
+            descriptor.optional -> removeOptionalFromRequired(schema, descriptor.path)
+        }
+    }
+
+    private fun addToRequired(schema: ObjectNode, path: String) {
+        val segments = path.split('.')
+        val fieldName = segments.last().removeSuffix("[]")
+        val parentPath = segments.dropLast(1).joinToString(".")
+        val parent = if (parentPath.isBlank()) schema else schemaAtPath(schema, parentPath) ?: return
+        val required = parent.path("required") as? ArrayNode ?: parent.putArray("required")
+        if (required.none { it.asText() == fieldName }) required.add(fieldName)
     }
 
     private fun resolveSchema(root: ObjectNode, schemaNode: ObjectNode): ObjectNode? {

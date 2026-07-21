@@ -31,24 +31,6 @@ class AnalysisJobRepositoryIT(
         assertThat(found?.noteId).isEqualTo(noteId)
     }
 
-    @Test
-    fun `findLatestByNoteId는 가장 최근 잡을 반환한다`() {
-        val noteId = saveNoteFixture()
-        repository.save(AnalysisJob.create(noteId))
-        val newer = repository.save(AnalysisJob.create(noteId))
-
-        val latest = repository.findLatestByNoteId(noteId)
-
-        assertThat(latest?.id).isEqualTo(newer.id)
-    }
-
-    @Test
-    fun `잡이 없으면 findLatestByNoteId는 null을 반환한다`() {
-        val noteId = saveNoteFixture()
-
-        assertThat(repository.findLatestByNoteId(noteId)).isNull()
-    }
-
     private fun saveNoteFixture(): String {
         val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀"))
         val project = projectJpaRepository.saveAndFlush(Project.create(requireNotNull(workspace.id), "출시"))

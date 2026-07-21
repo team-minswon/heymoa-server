@@ -296,17 +296,21 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
                 example = "SUCCEEDED",
                 enumValues = AnalysisJobStatus.entries.map { it.name },
             ),
-        fieldWithPath(
-            "$prefix.overview",
-        ).type(JsonFieldType.STRING).optional().description("회의 개요 (markdown, 미완료 시 null)"),
-        fieldWithPath(
-            "$prefix.actionItems",
-        ).type(JsonFieldType.STRING).optional().description("action item (markdown, 미완료 시 null)"),
-        fieldWithPath(
-            "$prefix.insights",
-        ).type(JsonFieldType.STRING).optional().description("insight (markdown, 미완료 시 null)"),
-        fieldWithPath("$prefix.errorCode").type(JsonFieldType.STRING).optional().description("에러 코드 (FAILED일 때)"),
-        fieldWithPath("$prefix.errorMessage").type(JsonFieldType.STRING).optional().description("에러 메시지 (FAILED일 때)"),
+        fieldWithPath("$prefix.overview")
+            .description("회의 개요 (markdown, 미완료 시 null)")
+            .docsField(JsonFieldType.STRING, nullable = true),
+        fieldWithPath("$prefix.actionItems")
+            .description("action item (markdown, 미완료 시 null)")
+            .docsField(JsonFieldType.STRING, nullable = true),
+        fieldWithPath("$prefix.insights")
+            .description("insight (markdown, 미완료 시 null)")
+            .docsField(JsonFieldType.STRING, nullable = true),
+        fieldWithPath("$prefix.errorCode")
+            .description("에러 코드 (FAILED일 때)")
+            .docsField(JsonFieldType.STRING, optional = true, nullable = true, contractRequired = true),
+        fieldWithPath("$prefix.errorMessage")
+            .description("에러 메시지 (FAILED일 때)")
+            .docsField(JsonFieldType.STRING, optional = true, nullable = true, contractRequired = true),
     )
 
     private fun succeededView() = AnalysisResultView(
