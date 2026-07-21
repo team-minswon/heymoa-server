@@ -69,8 +69,7 @@ class AnalysisJob private constructor(
         status = AnalysisJobStatus.FAILED
     }
 
-    private fun isTerminal(): Boolean =
-        status == AnalysisJobStatus.SUCCEEDED || status == AnalysisJobStatus.FAILED
+    private fun isTerminal(): Boolean = status == AnalysisJobStatus.SUCCEEDED || status == AnalysisJobStatus.FAILED
 
     companion object {
         fun create(noteId: String): AnalysisJob = AnalysisJob(noteId)
