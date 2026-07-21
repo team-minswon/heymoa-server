@@ -1,6 +1,7 @@
 package com.heymoa.note.application
 
 import com.heymoa.note.application.dto.CreateNoteCommand
+import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -25,6 +26,7 @@ class CreateNoteServiceTest :
                     every { title } returns "회의"
                     every { createdAt } returns now
                     every { updatedAt } returns now
+                    every { meetingStatus } returns MeetingStatus.IN_PROGRESS
                 }
                 every { accessHandler.requireProjectMember(command.userId, command.projectId) } returns mockk()
                 every { repository.save(capture(noteSlot)) } returns saved

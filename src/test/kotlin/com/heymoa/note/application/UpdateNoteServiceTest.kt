@@ -1,6 +1,7 @@
 package com.heymoa.note.application
 
 import com.heymoa.note.application.dto.UpdateNoteCommand
+import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -25,6 +26,7 @@ class UpdateNoteServiceTest :
                     every { title } returns "변경"
                     every { createdAt } returns now
                     every { updatedAt } returns now
+                    every { meetingStatus } returns MeetingStatus.IN_PROGRESS
                     every { updateTitle(command.title) } just Runs
                 }
                 every { accessHandler.requireNoteMemberForUpdate(command.userId, command.noteId) } returns note
