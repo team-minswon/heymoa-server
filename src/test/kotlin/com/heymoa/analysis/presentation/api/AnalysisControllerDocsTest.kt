@@ -26,7 +26,9 @@ import com.heymoa.support.docs.tsidParameter
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.ninjasquad.springmockk.MockkBean
+import io.mockk.Runs
 import io.mockk.every
+import io.mockk.just
 import io.mockk.verify
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
@@ -60,7 +62,7 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
     @WithMockMember
     fun `회의를 종료하고 분석을 시작한다`() {
         every { endMeetingService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) } returns analysisJobResult()
-        every { analysisDispatchHandler.dispatch(analysisJobResult()) } returns true
+        every { analysisDispatchHandler.dispatch(analysisJobResult()) } just Runs
 
         performEndMeeting()
             .andExpect(status().isAccepted)
@@ -120,7 +122,7 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
     @WithMockMember
     fun `재분석을 요청한다`() {
         every { requestAnalysisService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) } returns analysisJobResult()
-        every { analysisDispatchHandler.dispatch(analysisJobResult()) } returns true
+        every { analysisDispatchHandler.dispatch(analysisJobResult()) } just Runs
 
         performRequestAnalysis()
             .andExpect(status().isAccepted)

@@ -22,7 +22,8 @@ import java.sql.Timestamp
 import java.time.Instant
 
 class AnalysisWatchdogIT(
-    private val analysisWatchdog: AnalysisWatchdog,
+    private val retryStaleAnalysisJobs: RetryStaleAnalysisJobsService,
+    private val staleAnalysisJobHandler: StaleAnalysisJobHandler,
     private val analysisJobJpaRepository: AnalysisJobJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
     private val projectJpaRepository: ProjectJpaRepository,
@@ -34,9 +35,9 @@ class AnalysisWatchdogIT(
         val job = saveStaleJob(AnalysisJobStatus.PENDING)
         server.enqueue(accepted())
 
-        analysisWatchdog.sweep()
+        retryStaleAnalysisJobs()
 
-        val reloaded = analysisJobJpaRepository.findById(requireNotNull(job.id)).orElseThrow()
+        val reloaded = reload(job)
         assertThat(reloaded.status).isEqualTo(AnalysisJobStatus.RUNNING)
         assertThat(reloaded.retriedByWatchdog).isTrue()
     }
@@ -46,9 +47,9 @@ class AnalysisWatchdogIT(
         val job = saveStaleJob(AnalysisJobStatus.RUNNING)
         server.enqueue(accepted())
 
-        analysisWatchdog.sweep()
+        retryStaleAnalysisJobs()
 
-        val reloaded = analysisJobJpaRepository.findById(requireNotNull(job.id)).orElseThrow()
+        val reloaded = reload(job)
         assertThat(reloaded.status).isEqualTo(AnalysisJobStatus.RUNNING)
         assertThat(reloaded.retriedByWatchdog).isTrue()
     }
@@ -56,41 +57,41 @@ class AnalysisWatchdogIT(
     @Test
     fun `이미 재시도한 정체 잡은 FAILED로 마감한다`() {
         val note = saveNote()
-        val job = AnalysisJob.create(note).apply { markWatchdogRetried() }
-        val saved = analysisJobJpaRepository.saveAndFlush(job)
+        val saved = analysisJobJpaRepository.saveAndFlush(AnalysisJob.create(note).apply { markWatchdogRetried() })
         backdate(requireNotNull(saved.id))
 
-        analysisWatchdog.sweep()
+        retryStaleAnalysisJobs()
 
-        val reloaded = analysisJobJpaRepository.findById(requireNotNull(saved.id)).orElseThrow()
+        val reloaded = reload(saved)
         assertThat(reloaded.status).isEqualTo(AnalysisJobStatus.FAILED)
         assertThat(reloaded.errorCode).isEqualTo("WATCHDOG_TIMEOUT")
     }
 
     @Test
-    fun `재디스패치 HTTP가 실패하면 FAILED로 마감한다`() {
+    fun `재디스패치 HTTP가 실패해도 즉시 FAILED하지 않고 재시도 표시만 남긴다`() {
         val job = saveStaleJob(AnalysisJobStatus.PENDING)
         server.enqueue(MockResponse().setResponseCode(500))
 
-        analysisWatchdog.sweep()
+        retryStaleAnalysisJobs()
 
-        val reloaded = analysisJobJpaRepository.findById(requireNotNull(job.id)).orElseThrow()
-        assertThat(reloaded.status).isEqualTo(AnalysisJobStatus.FAILED)
-        assertThat(reloaded.errorCode).isEqualTo("WATCHDOG_DISPATCH_FAILED")
+        val reloaded = reload(job)
+        assertThat(reloaded.status).isEqualTo(AnalysisJobStatus.PENDING)
         assertThat(reloaded.retriedByWatchdog).isTrue()
     }
 
     @Test
     fun `종료된 잡은 워치독이 손대지 않는다`() {
         val note = saveNote()
-        val job = AnalysisJob.create(note).apply { markSucceeded("개요", "", "") }
-        val saved = analysisJobJpaRepository.saveAndFlush(job)
+        val saved = analysisJobJpaRepository.saveAndFlush(
+            AnalysisJob.create(note).apply {
+                markSucceeded("개요", "", "")
+            },
+        )
         backdate(requireNotNull(saved.id))
 
-        analysisWatchdog.sweep()
+        retryStaleAnalysisJobs()
 
-        val reloaded = analysisJobJpaRepository.findById(requireNotNull(saved.id)).orElseThrow()
-        assertThat(reloaded.status).isEqualTo(AnalysisJobStatus.SUCCEEDED)
+        assertThat(reload(saved).status).isEqualTo(AnalysisJobStatus.SUCCEEDED)
     }
 
     @Test
@@ -98,12 +99,33 @@ class AnalysisWatchdogIT(
         val note = saveNote()
         val saved = analysisJobJpaRepository.saveAndFlush(AnalysisJob.create(note))
 
-        analysisWatchdog.sweep()
+        retryStaleAnalysisJobs()
 
-        val reloaded = analysisJobJpaRepository.findById(requireNotNull(saved.id)).orElseThrow()
+        val reloaded = reload(saved)
         assertThat(reloaded.status).isEqualTo(AnalysisJobStatus.PENDING)
         assertThat(reloaded.retriedByWatchdog).isFalse()
     }
+
+    @Test
+    fun `락 획득 후 신선해진 재시도 잡은 실패시키지 않는다`() {
+        // 멀티 replica 경합: 다른 인스턴스가 방금 재디스패치해 updatedAt이 갱신된 경우를 모사.
+        val note = saveNote()
+        val saved = analysisJobJpaRepository.saveAndFlush(
+            AnalysisJob.create(note).apply {
+                markRunning()
+                markWatchdogRetried()
+            },
+        )
+
+        // threshold가 잡의 updatedAt보다 과거이면(잡이 신선하면) 재확인에서 걸러진다.
+        val result = staleAnalysisJobHandler.prepareRetry(requireNotNull(saved.id), Instant.now().minusSeconds(60))
+
+        assertThat(result).isNull()
+        assertThat(reload(saved).status).isEqualTo(AnalysisJobStatus.RUNNING)
+    }
+
+    private fun reload(job: AnalysisJob): AnalysisJob =
+        analysisJobJpaRepository.findById(requireNotNull(job.id)).orElseThrow()
 
     private fun saveStaleJob(status: AnalysisJobStatus): AnalysisJob {
         val note = saveNote()
