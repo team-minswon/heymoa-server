@@ -1,5 +1,6 @@
 package com.heymoa.transcription.application
 
+import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.note.domain.Note
 import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.project.domain.Project
@@ -73,6 +74,16 @@ class StartTranscriptionSessionServiceIT(
         assertThat(interrupted.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
         assertThat(interrupted.endReason).isEqualTo(TranscriptionSessionEndReason.READY_TIMEOUT)
         assertThat(created.sessionId).isNotEqualTo(expired.id)
+    }
+
+    @Test
+    fun `종료된 회의의 노트에는 세션 생성을 거부한다`() {
+        val fixture = saveFixture()
+        fixture.note.endMeeting()
+        noteJpaRepository.saveAndFlush(fixture.note)
+
+        assertThatThrownBy { service(command(fixture)) }
+            .isInstanceOf(MeetingAlreadyEndedException::class.java)
     }
 
     @Test

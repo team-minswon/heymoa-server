@@ -20,6 +20,7 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
         note.title,
         note.createdAt,
         note.updatedAt,
+        note.meetingStatus,
     )
 
     override fun findAllByProjectId(projectId: String): List<NoteListProjection> {

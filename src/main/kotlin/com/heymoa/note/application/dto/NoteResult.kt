@@ -1,5 +1,6 @@
 package com.heymoa.note.application.dto
 
+import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import java.time.Instant
 
@@ -9,6 +10,7 @@ data class NoteResult(
     val title: String,
     val createdAt: Instant,
     val updatedAt: Instant,
+    val meetingStatus: MeetingStatus,
 ) {
     companion object {
         fun from(note: Note): NoteResult = NoteResult(
@@ -17,6 +19,7 @@ data class NoteResult(
             title = note.title,
             createdAt = note.createdAt,
             updatedAt = note.updatedAt,
+            meetingStatus = note.meetingStatus,
         )
     }
 }
