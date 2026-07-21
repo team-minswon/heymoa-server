@@ -3,6 +3,7 @@ package com.heymoa.analysis.infra.persistence
 import com.heymoa.analysis.domain.AnalysisJob
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import jakarta.persistence.LockModeType
+import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Query
@@ -15,6 +16,8 @@ interface AnalysisJobJpaRepository : JpaRepository<AnalysisJob, String> {
     @Query("select j from AnalysisJob j where j.id = :id")
     fun findByIdForUpdate(id: String): AnalysisJob?
 
-    @Query("select j.id from AnalysisJob j where j.status in :statuses and j.updatedAt < :threshold")
-    fun findStaleJobIds(statuses: Collection<AnalysisJobStatus>, threshold: Instant): List<String>
+    @Query(
+        "select j.id from AnalysisJob j where j.status in :statuses and j.updatedAt < :threshold order by j.updatedAt asc",
+    )
+    fun findStaleJobIds(statuses: Collection<AnalysisJobStatus>, threshold: Instant, pageable: Pageable): List<String>
 }

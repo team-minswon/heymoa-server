@@ -21,7 +21,7 @@ import org.springframework.test.context.DynamicPropertySource
 import java.sql.Timestamp
 import java.time.Instant
 
-class AnalysisWatchdogIT(
+class RetryStaleAnalysisJobsServiceIT(
     private val retryStaleAnalysisJobs: RetryStaleAnalysisJobsService,
     private val staleAnalysisJobHandler: StaleAnalysisJobHandler,
     private val analysisJobJpaRepository: AnalysisJobJpaRepository,

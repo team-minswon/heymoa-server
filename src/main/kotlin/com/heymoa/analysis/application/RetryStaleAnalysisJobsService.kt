@@ -21,7 +21,7 @@ class RetryStaleAnalysisJobsService(
 
     operator fun invoke() {
         val threshold = clock.instant().minus(properties.watchdog.timeout)
-        val staleIds = analysisJobRepository.findStaleJobIds(threshold)
+        val staleIds = analysisJobRepository.findStaleJobIds(threshold, properties.watchdog.batchSize)
         if (staleIds.isEmpty()) return
         log.info("정체된 분석 잡 {}건을 워치독이 처리한다.", staleIds.size)
         staleIds.forEach { id ->

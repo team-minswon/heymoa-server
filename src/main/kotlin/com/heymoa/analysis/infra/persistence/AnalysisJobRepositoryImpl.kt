@@ -3,6 +3,7 @@ package com.heymoa.analysis.infra.persistence
 import com.heymoa.analysis.application.AnalysisJobRepository
 import com.heymoa.analysis.domain.AnalysisJob
 import com.heymoa.analysis.domain.AnalysisJobStatus
+import org.springframework.data.domain.PageRequest
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
 import java.time.Instant
@@ -20,8 +21,8 @@ class AnalysisJobRepositoryImpl(private val jpaRepository: AnalysisJobJpaReposit
         ACTIVE_STATUSES,
     )
 
-    override fun findStaleJobIds(threshold: Instant): List<String> =
-        jpaRepository.findStaleJobIds(ACTIVE_STATUSES, threshold)
+    override fun findStaleJobIds(threshold: Instant, limit: Int): List<String> =
+        jpaRepository.findStaleJobIds(ACTIVE_STATUSES, threshold, PageRequest.of(0, limit))
 
     companion object {
         private val ACTIVE_STATUSES = listOf(AnalysisJobStatus.PENDING, AnalysisJobStatus.RUNNING)

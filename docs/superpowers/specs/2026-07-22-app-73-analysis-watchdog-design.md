@@ -13,9 +13,10 @@
 
 | # | 결정 | 근거 |
 |---|---|---|
-| D1 | `@Scheduled` fixed-delay 스케줄러(기본 1분) + 로직은 `AnalysisWatchdog`(재사용/테스트 위해 스케줄러와 분리) | RecoverTranscriptionSessionsHandler는 ApplicationRunner(1회). 워치독은 주기 실행이라 @Scheduled. @EnableScheduling 신규 |
+| D1 | `@Scheduled` fixed-delay 스케줄러(기본 1분) + 유스케이스는 `RetryStaleAnalysisJobsService`(@Service, 동사 접두). 스케줄러는 인프라 어댑터 | AGENTS §① 단일 유스케이스 서비스. @EnableScheduling 신규 |
 | D2 | 재시도 추적: `retried_by_watchdog` boolean 1개 | "1회 재디스패치" — 첫 감지 시 재디스패치, 이미 재시도한 잡이 또 stale이면 FAILED. 카운터보다 단순 |
-| D3 | 재디스패치는 기존 `AnalysisDispatchHandler.dispatch` 재사용. 성공/실패 구분 위해 **Boolean 반환**으로 변경(기존 호출자는 무시) | DRY. AI가 analysisId 멱등이라 RUNNING 재디스패치도 202 |
+| D3 | 재디스패치는 기존 `AnalysisDispatchHandler.dispatch`(Unit) 재사용. 워치독은 dispatch 성공/실패로 즉시 FAILED하지 않고 retried만 표시 → 재차 stale되면 FAILED | 202 접수 후 응답 유실 같은 모호한 실패에도 잡을 보존(다음 타임아웃까지). AI가 analysisId 멱등이라 RUNNING 재디스패치도 202 |
+| D8 | stale 조회는 `batchSize`(기본 100)로 제한 | 대량 backlog에서 한 sweep이 무한정 길어지지 않게 |
 | D4 | stale 기준: `status in (PENDING, RUNNING) and updatedAt < now - timeout` (단일 threshold) | PENDING은 생성 후, RUNNING은 markRunning 후 updatedAt 기준. AuditableEntity.updatedAt |
 | D5 | `markRunning`을 **멱등 no-op**으로 완화: 종료 상태면 no-op, 아니면 RUNNING | APP-67 리뷰 권고. 워치독↔유저/콜백 재디스패치 경합 대비. APP-72의 lost-update 방지(콜백 SUCCEEDED를 markRunning이 덮지 않음)도 그대로 유지 |
 | D6 | 스케줄러는 `@ConditionalOnProperty(analysis.watchdog.enabled, matchIfMissing=true)`, test 프로필에서 false. IT는 `AnalysisWatchdog.sweep()` 직접 호출 | @Scheduled 타이밍이 다른 IT를 오염시키지 않게 |
@@ -28,26 +29,29 @@
 - 기존 `markSucceeded`/`markFailed`/`isTerminal` 재사용.
 - **V7 마이그레이션**: `alter table analysis_jobs add column retried_by_watchdog boolean not null default false`.
 
-## 2. 재디스패치 핸들러 변경
+## 2. 재디스패치 핸들러
 
-- `AnalysisDispatchHandler.dispatch(job): Boolean` — 성공(202+markRunning) 시 true, 실패 시 (기존대로 warn 로그) false. 기존 호출자(컨트롤러 경유)는 반환 무시.
+- `AnalysisDispatchHandler.dispatch(job)` (Unit, 변경 없음) 재사용 — 성공 시 markRunning, 실패는 삼키고 상태 유지(워치독이 재시도/타임아웃 판단). 성공/실패를 결합한 Boolean은 두지 않는다(모호한 실패로 잡을 잃지 않게).
 
 ## 3. 리포지토리
 
-- `AnalysisJobRepository.findStaleJobIds(threshold: Instant): List<String>` — `@Query("select j.id from AnalysisJob j where j.status in ('PENDING','RUNNING') and j.updatedAt < :threshold")` (JPA enum in절). `findByIdForUpdate` 재사용(APP-72).
+- `AnalysisJobRepository.findStaleJobIds(threshold: Instant, limit: Int): List<String>` — `@Query("... where j.status in :statuses and j.updatedAt < :threshold order by j.updatedAt asc")` + `Pageable`(batch limit). `findByIdForUpdate` 재사용(APP-72).
 
 ## 4. 워치독 로직
 
 **`StaleAnalysisJobHandler`** (@Component)
-- `@Transactional prepareRetry(id): AnalysisJobResult?` — `findByIdForUpdate`; 종료 상태면 null(콜백이 이미 완결); `retriedByWatchdog`면 `markFailed("WATCHDOG_TIMEOUT", …)` 후 null; 아니면 `markWatchdogRetried()` 후 `AnalysisJobResult.from(job)` 반환.
-- `@Transactional markTimedOut(id)` — `findByIdForUpdate`; !종료면 `markFailed("WATCHDOG_DISPATCH_FAILED", …)` (재디스패치 HTTP 실패 시).
+- `@Transactional prepareRetry(id, threshold): AnalysisJobResult?` — `findByIdForUpdate`; 종료면 null; **락 획득 후 `updatedAt >= threshold`(신선)면 null**(멀티 replica 경합: 다른 인스턴스가 방금 재디스패치); `retriedByWatchdog`면 `markFailed("WATCHDOG_TIMEOUT", …)` 후 null; 아니면 `markWatchdogRetried()` 후 반환.
+- (markTimedOut 없음 — 재디스패치 실패를 즉시 FAILED로 단정하지 않는다.)
 
-**`AnalysisWatchdog`** (@Component)
-- `sweep()`: `threshold = clock.instant() - properties.watchdog.timeout`; `repo.findStaleJobIds(threshold).forEach { retry(it) }`.
-- `retry(id)`: `val result = staleHandler.prepareRetry(id) ?: return; if (!dispatchHandler.dispatch(result)) staleHandler.markTimedOut(id)`.
+**`RetryStaleAnalysisJobsService`** (@Service)
+- `operator fun invoke()`: `threshold = clock.instant() - timeout`; `repo.findStaleJobIds(threshold, batchSize).forEach { staleHandler.prepareRetry(it, threshold)?.let { dispatchHandler.dispatch(it) } }`.
 
 **`AnalysisWatchdogScheduler`** (@Component, `@ConditionalOnProperty`)
-- `@Scheduled(fixedDelayString = "${analysis.watchdog.interval}") fun run() = watchdog.sweep()`.
+- `@Scheduled(fixedDelayString = "${analysis.watchdog.interval:PT1M}") fun run() = retryStaleAnalysisJobsService()`.
+
+## 4-1. 알려진 한계
+
+- **크래시 윈도우**: prepareRetry 커밋(retried=true) 직후 dispatch 전에 프로세스가 죽으면, 재시작 후 그 잡은 "이미 재시도" 취급되어 다음 타임아웃에 재디스패치 없이 FAILED될 수 있다. 무한 재시도보다 안전한 방향(경계 있는 FAILED)을 택했고, AI 멱등성·callback 재발송이 실무상 완화한다. 완전 해결은 outbox/멱등 디스패치 레코드가 필요(범위 밖).
 
 ## 5. 설정
 
