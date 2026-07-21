@@ -5,9 +5,12 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetai
 import com.epages.restdocs.apispec.Schema
 import com.heymoa.analysis.application.AnalysisDispatchHandler
 import com.heymoa.analysis.application.EndMeetingService
+import com.heymoa.analysis.application.GetLatestAnalysisService
 import com.heymoa.analysis.application.RequestAnalysisService
 import com.heymoa.analysis.application.dto.AnalysisJobResult
+import com.heymoa.analysis.application.dto.AnalysisResultView
 import com.heymoa.analysis.application.exception.AnalysisInProgressException
+import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.analysis.application.exception.MeetingNotEndedException
 import com.heymoa.analysis.domain.AnalysisJobStatus
@@ -30,6 +33,7 @@ import io.mockk.verify
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
 import org.springframework.http.MediaType
+import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post
 import org.springframework.restdocs.payload.JsonFieldType
 import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
@@ -50,6 +54,9 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
 
     @MockkBean
     private lateinit var analysisDispatchHandler: AnalysisDispatchHandler
+
+    @MockkBean
+    private lateinit var getLatestAnalysisService: GetLatestAnalysisService
 
     @Test
     @WithMockMember
@@ -166,6 +173,65 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
         }
     }
 
+    @Test
+    @WithMockMember
+    fun `최신 분석 결과를 조회한다`() {
+        every { getLatestAnalysisService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) } returns succeededView()
+
+        mockMvc.perform(
+            get("/v1/notes/{noteId}/analyses/latest", DocsFixtures.NOTE_ID).accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.status").value("SUCCEEDED"))
+            .andExpect(jsonPath("$.data.overview").value("# 개요"))
+            .andDo(
+                document(
+                    identifier = "getLatestAnalysis_Success",
+                    resourceDetails = analysisResource(
+                        "최신 분석 조회",
+                        "노트의 최신 분석 잡 상태·결과를 조회한다 (프론트 폴링 대상).",
+                        responseSchema = "AnalysisResultResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(noteIdParameter()),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                *analysisResultResponseFields("data").toTypedArray(),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+
+        verify(exactly = 1) { getLatestAnalysisService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `분석 이력이 없으면 404를 응답한다`() {
+        every { getLatestAnalysisService(any(), any()) } throws AnalysisJobNotFoundException()
+
+        mockMvc.perform(
+            get("/v1/notes/{noteId}/analyses/latest", DocsFixtures.NOTE_ID).accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("ANALYSIS_JOB_NOT_FOUND"))
+            .andDo(
+                document(
+                    identifier = "getLatestAnalysis_NotFound",
+                    resourceDetails = analysisResource(
+                        "최신 분석 조회",
+                        "노트의 최신 분석 잡 상태·결과를 조회한다 (프론트 폴링 대상).",
+                        responseSchema = "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(noteIdParameter()),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
     private fun performEndMeeting(): ResultActions = mockMvc.perform(
         post("/v1/notes/{noteId}/meeting-end", DocsFixtures.NOTE_ID).accept(MediaType.APPLICATION_JSON),
     )
@@ -218,6 +284,40 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
                 example = "PENDING",
                 enumValues = AnalysisJobStatus.entries.map { it.name },
             ),
+    )
+
+    private fun analysisResultResponseFields(prefix: String) = listOf(
+        tsidField("$prefix.analysisId", "분석 잡의 13자리 TSID", DocsFixtures.ANALYSIS_ID),
+        tsidField("$prefix.noteId", "노트의 13자리 TSID", DocsFixtures.NOTE_ID),
+        fieldWithPath("$prefix.status")
+            .description("분석 잡 상태")
+            .docsField(
+                JsonFieldType.STRING,
+                example = "SUCCEEDED",
+                enumValues = AnalysisJobStatus.entries.map { it.name },
+            ),
+        fieldWithPath(
+            "$prefix.overview",
+        ).type(JsonFieldType.STRING).optional().description("회의 개요 (markdown, 미완료 시 null)"),
+        fieldWithPath(
+            "$prefix.actionItems",
+        ).type(JsonFieldType.STRING).optional().description("action item (markdown, 미완료 시 null)"),
+        fieldWithPath(
+            "$prefix.insights",
+        ).type(JsonFieldType.STRING).optional().description("insight (markdown, 미완료 시 null)"),
+        fieldWithPath("$prefix.errorCode").type(JsonFieldType.STRING).optional().description("에러 코드 (FAILED일 때)"),
+        fieldWithPath("$prefix.errorMessage").type(JsonFieldType.STRING).optional().description("에러 메시지 (FAILED일 때)"),
+    )
+
+    private fun succeededView() = AnalysisResultView(
+        DocsFixtures.ANALYSIS_ID,
+        DocsFixtures.NOTE_ID,
+        AnalysisJobStatus.SUCCEEDED,
+        overview = "# 개요",
+        actionItems = "- 액션",
+        insights = "- 인사이트",
+        errorCode = null,
+        errorMessage = null,
     )
 
     private fun noteIdParameter() = tsidParameter("noteId", "노트의 13자리 TSID", DocsFixtures.NOTE_ID)
