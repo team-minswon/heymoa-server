@@ -39,4 +39,21 @@ class NoteTest :
                 note.title shouldBe "변경"
             }
         }
+
+        describe("회의를 종료하면") {
+            it("IN_PROGRESS에서 ENDED로 전이한다") {
+                val note = Note.create("0HZX2K7M9Q4AB", "회의")
+
+                note.meetingStatus shouldBe MeetingStatus.IN_PROGRESS
+                note.endMeeting()
+                note.meetingStatus shouldBe MeetingStatus.ENDED
+            }
+
+            it("이미 종료된 회의는 다시 종료할 수 없다") {
+                val note = Note.create("0HZX2K7M9Q4AB", "회의")
+                note.endMeeting()
+
+                shouldThrow<IllegalArgumentException> { note.endMeeting() }
+            }
+        }
     })

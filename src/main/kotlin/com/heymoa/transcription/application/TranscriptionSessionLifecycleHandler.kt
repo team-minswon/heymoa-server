@@ -1,6 +1,7 @@
 package com.heymoa.transcription.application
 
 import com.heymoa.note.application.NoteAccessHandler
+import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.transcription.application.dto.ActivatedTranscriptionSession
 import com.heymoa.transcription.application.dto.TranscriptionSessionResult
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
@@ -31,7 +32,10 @@ class TranscriptionSessionLifecycleHandler(
     fun activate(userId: String, sessionId: String): ActivatedTranscriptionSession {
         val session = sessionRepository.findByIdForUpdate(sessionId)
             ?: throw TranscriptionSessionNotFoundException()
-        noteAccessHandler.requireNoteMember(userId, session.noteId)
+        val note = noteAccessHandler.requireNoteMember(userId, session.noteId)
+        if (note.meetingStatus == MeetingStatus.ENDED) {
+            throw TranscriptionSessionNotActiveException()
+        }
         val now = clock.instant()
         if (!session.readyExpiresAt.isAfter(now)) {
             session.interrupt(TranscriptionSessionEndReason.READY_TIMEOUT, now)

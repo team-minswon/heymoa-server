@@ -83,3 +83,21 @@
   - **분기 흐름**: 멱등성 및 레이트 리밋의 엣지 케이스 분기 흐름 테스트
   - **핵심 흐름 (End-to-End)**: API 진입부터 백그라운드 Worker 접수까지의 핵심 워크플로우 테스트
 - 모든 테스트 메서드(또는 Kotest 스펙 명칭)는 **한글 명명 규칙**을 준수하여 작성합니다.
+
+---
+
+## 3. Git / PR 규칙 (Git & PR Rules)
+
+### ① 브랜치와 커밋
+- 기본 브랜치는 **`dev`** 입니다. 작업은 `feature/app-{Linear번호}-{설명}` 브랜치에서 하고 PR로 병합합니다.
+- 커밋 제목은 **conventional commit prefix + 한글 요약** 형식을 사용합니다. (`feat: 회의 종료 서비스와 분석 잡 생성 추가`, `fix: ...`, `test: ...`, `style: ...`, `docs: ...`)
+- 커밋 전 `./gradlew spotlessCheck`를 통과해야 합니다 (ktlint가 `build`를 게이트).
+
+### ② PR
+- PR 제목은 **`[APP-{Linear번호}] 제목`** 형식입니다. conventional commit prefix는 커밋에만 쓰고 PR 제목에는 붙이지 않습니다.
+  - 예: `[APP-51] 실시간 전사 종료 안정화 및 서버 진단 로그 개선`
+- PR 본문은 **`.github/pull_request_template.md`** 구조(Related Issue / Summary / Verification / Impact / Checklist / Notes)를 따릅니다.
+  - Related Issue에 Linear 이슈 링크를 적습니다.
+  - Verification에는 실제 실행한 검증만 체크하고, 핵심 동작별로 어떤 테스트가 보장하는지 적습니다.
+  - Notes에는 확인한 사실과 추정을 구분하고, 리뷰어가 판단할 설계 선택·알려진 갭을 적습니다.
+- 계약(REST/WebSocket)이 바뀌면 `./gradlew openapi3` 산출물을 docs repo(`team-minswon/docs`)의 `contracts/heymoa-server.openapi.yml` 미러로 갱신하는 작업을 같은 PR 흐름에 포함합니다.

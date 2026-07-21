@@ -12,6 +12,7 @@ import com.heymoa.note.application.dto.NoteListProjection
 import com.heymoa.note.application.dto.NoteResult
 import com.heymoa.note.application.dto.UpdateNoteCommand
 import com.heymoa.note.application.exception.NoteNotFoundException
+import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
@@ -363,7 +364,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
             maxLength = 200,
         )
 
-    private fun noteResponseFields(prefix: String): List<FieldDescriptor> = listOf(
+    private fun baseNoteFields(prefix: String): List<FieldDescriptor> = listOf(
         tsidField("$prefix.noteId", "노트의 13자리 TSID", DocsFixtures.NOTE_ID),
         tsidField("$prefix.projectId", "프로젝트의 13자리 TSID", DocsFixtures.PROJECT_ID),
         fieldWithPath("$prefix.title")
@@ -373,7 +374,14 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         instantField("$prefix.updatedAt", "노트 수정 시각"),
     )
 
-    private fun noteListResponseFields(prefix: String): List<FieldDescriptor> = noteResponseFields(prefix) + listOf(
+    private fun noteResponseFields(prefix: String): List<FieldDescriptor> = baseNoteFields(prefix) + listOf(
+        fieldWithPath("$prefix.meetingStatus").description("회의 상태").docsField(
+            type = JsonFieldType.STRING,
+            example = "IN_PROGRESS",
+        ),
+    )
+
+    private fun noteListResponseFields(prefix: String): List<FieldDescriptor> = baseNoteFields(prefix) + listOf(
         instantField("$prefix.lastRecordedAt", "가장 최근 녹음 시작 시각", nullable = true),
         fieldWithPath("$prefix.recordedDurationMs")
             .description("전사 세션별 마지막 구간을 합산한 누적 녹음 시간(ms)")
@@ -417,6 +425,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         DocsFixtures.NOTE_TITLE,
         DocsFixtures.OCCURRED_AT,
         DocsFixtures.OCCURRED_AT,
+        MeetingStatus.IN_PROGRESS,
     )
 
     private fun noteProjection() = NoteListProjection(

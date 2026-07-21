@@ -24,6 +24,12 @@ class TranscriptionSessionRepositoryImpl(
             OPEN_STATUSES,
         )
 
+    override fun findOpenByNoteIdForUpdate(noteId: String): TranscriptionSession? =
+        transcriptionSessionJpaRepository.findFirstByNoteIdAndStatusInForUpdate(
+            noteId,
+            OPEN_STATUSES,
+        )
+
     override fun findAllOpenForUpdate(): List<TranscriptionSession> =
         transcriptionSessionJpaRepository.findAllByStatusInForUpdate(OPEN_STATUSES)
 
