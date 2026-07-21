@@ -1,5 +1,8 @@
 package com.heymoa.common.presentation.api
 
+import com.heymoa.analysis.application.exception.AnalysisInProgressException
+import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
+import com.heymoa.analysis.application.exception.MeetingNotEndedException
 import com.heymoa.common.domain.BaseException
 import com.heymoa.common.presentation.api.response.AppErrorType
 import com.heymoa.common.presentation.api.response.AppResponse
@@ -37,6 +40,9 @@ class GlobalExceptionHandler {
             is NoteNotFoundException -> AppErrorType.NOTE_NOT_FOUND
             is TranscriptionSessionNotFoundException -> AppErrorType.TRANSCRIPTION_SESSION_NOT_FOUND
             is ActiveTranscriptionSessionException -> AppErrorType.ACTIVE_TRANSCRIPTION_SESSION
+            is MeetingAlreadyEndedException -> AppErrorType.MEETING_ALREADY_ENDED
+            is MeetingNotEndedException -> AppErrorType.MEETING_NOT_ENDED
+            is AnalysisInProgressException -> AppErrorType.ANALYSIS_IN_PROGRESS
             else -> AppErrorType.BAD_REQUEST
         }
         val response = AppResponse.error(errorType)

@@ -1,0 +1,106 @@
+package com.heymoa.analysis.application
+
+import com.heymoa.analysis.domain.AnalysisJobStatus
+import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
+import com.heymoa.analysis.infra.persistence.AnalysisJobJpaRepository
+import com.heymoa.note.domain.MeetingStatus
+import com.heymoa.note.domain.Note
+import com.heymoa.note.infra.persistence.NoteJpaRepository
+import com.heymoa.project.domain.Project
+import com.heymoa.project.infra.persistence.ProjectJpaRepository
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
+import com.heymoa.transcription.domain.TranscriptionSession
+import com.heymoa.transcription.domain.TranscriptionSessionEndReason
+import com.heymoa.transcription.domain.TranscriptionSessionStatus
+import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
+import com.heymoa.user.domain.User
+import com.heymoa.user.infra.persistence.UserJpaRepository
+import com.heymoa.workspace.domain.Workspace
+import com.heymoa.workspace.domain.WorkspaceMember
+import com.heymoa.workspace.domain.WorkspaceMemberRole
+import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
+import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.Test
+import java.time.Clock
+import java.util.UUID
+
+class EndMeetingServiceIT(
+    private val service: EndMeetingService,
+    private val analysisJobJpaRepository: AnalysisJobJpaRepository,
+    private val sessionJpaRepository: TranscriptionSessionJpaRepository,
+    private val noteJpaRepository: NoteJpaRepository,
+    private val projectJpaRepository: ProjectJpaRepository,
+    private val workspaceJpaRepository: WorkspaceJpaRepository,
+    private val memberJpaRepository: WorkspaceMemberJpaRepository,
+    private val userJpaRepository: UserJpaRepository,
+    private val clock: Clock,
+) : AbstractIntegrationTest() {
+    @Test
+    fun `회의를 종료하면 노트가 ENDED가 되고 PENDING 잡이 생성된다`() {
+        val fixture = saveFixture()
+
+        val result = service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id))
+
+        assertThat(result.noteId).isEqualTo(fixture.note.id)
+        assertThat(result.status).isEqualTo(AnalysisJobStatus.PENDING)
+        val note = noteJpaRepository.findById(requireNotNull(fixture.note.id)).orElseThrow()
+        assertThat(note.meetingStatus).isEqualTo(MeetingStatus.ENDED)
+        val job = analysisJobJpaRepository.findById(result.analysisId).orElseThrow()
+        assertThat(job.status).isEqualTo(AnalysisJobStatus.PENDING)
+    }
+
+    @Test
+    fun `이미 종료된 회의는 거부한다`() {
+        val fixture = saveFixture()
+        service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id))
+
+        assertThatThrownBy { service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id)) }
+            .isInstanceOf(MeetingAlreadyEndedException::class.java)
+    }
+
+    @Test
+    fun `ACTIVE 전사 세션이 있으면 거부한다`() {
+        val fixture = saveFixture()
+        val session = TranscriptionSession.create(
+            requireNotNull(fixture.note.id),
+            clock.instant().plusSeconds(60),
+        )
+        session.activate(clock.instant())
+        sessionJpaRepository.saveAndFlush(session)
+
+        assertThatThrownBy { service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id)) }
+            .isInstanceOf(ActiveTranscriptionSessionException::class.java)
+    }
+
+    @Test
+    fun `READY 전사 세션은 중단하고 종료를 진행한다`() {
+        val fixture = saveFixture()
+        val ready = sessionJpaRepository.saveAndFlush(
+            TranscriptionSession.create(requireNotNull(fixture.note.id), clock.instant().plusSeconds(60)),
+        )
+
+        service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id))
+
+        val interrupted = sessionJpaRepository.findById(requireNotNull(ready.id)).orElseThrow()
+        assertThat(interrupted.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
+        assertThat(interrupted.endReason).isEqualTo(TranscriptionSessionEndReason.MEETING_ENDED)
+    }
+
+    private data class Fixture(val user: User, val note: Note)
+
+    private fun saveFixture(): Fixture {
+        val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀"))
+        val user = userJpaRepository.saveAndFlush(
+            User("테스트", "${UUID.randomUUID()}@example.com", null, requireNotNull(workspace.id)),
+        )
+        memberJpaRepository.saveAndFlush(
+            WorkspaceMember(requireNotNull(workspace.id), requireNotNull(user.id), WorkspaceMemberRole.MEMBER),
+        )
+        val project = projectJpaRepository.saveAndFlush(Project.create(requireNotNull(workspace.id), "출시"))
+        val note = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "회의"))
+        return Fixture(user, note)
+    }
+}
