@@ -18,3 +18,26 @@ auth:
     secret: test-access-token-secret-12345678901234567890
   refresh-token:
     hash-secret: test-refresh-token-secret-12345678901234567890
+
+integration:
+  encryption:
+    key: test-integration-encryption-key
+    salt: deadbeefcafebabe
+  state:
+    key: test-integration-state-key
+  web-redirect-uri: http://localhost:3000/settings/integrations
+  providers:
+    linear:
+      client-id: test-linear-client
+      client-secret: test-linear-secret
+      authorize-uri: https://linear.test/oauth/authorize
+      token-uri: https://linear.test/oauth/token
+      scopes: read,write
+      redirect-uri: http://localhost:8080/v1/integrations/LINEAR/callback
+    github:
+      client-id: test-github-client
+      client-secret: test-github-secret
+      authorize-uri: https://github.test/login/oauth/authorize
+      token-uri: https://github.test/login/oauth/access_token
+      scopes: repo
+      redirect-uri: http://localhost:8080/v1/integrations/GITHUB/callback
