@@ -1,7 +1,7 @@
 package com.heymoa.analysis.application
 
-import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
+import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.infra.persistence.AnalysisJobJpaRepository
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
