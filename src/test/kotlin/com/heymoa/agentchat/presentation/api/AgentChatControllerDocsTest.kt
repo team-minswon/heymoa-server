@@ -48,7 +48,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
     @MockkBean
     private lateinit var relayAgentChatMessageService: RelayAgentChatMessageService
 
-    @MockkBean
+    @MockkBean(name = "agentChatSseExecutor")
     private lateinit var taskExecutor: TaskExecutor
 
     private val chatId = "0K9GVJT2C4Q2A"
@@ -79,10 +79,9 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                     ),
                     snippets = arrayOf(
                         requestFields(
-                            fieldWithPath("noteId").optional().description("연결할 노트 (선택)")
-                                .docsField(JsonFieldType.STRING, nullable = true, example = DocsFixtures.NOTE_ID),
-                            fieldWithPath("title").optional().description("대화 제목 (없으면 기본값)")
-                                .docsField(JsonFieldType.STRING, nullable = true, example = "회의 후속"),
+                            tsidField("noteId", "연결할 노트 TSID (선택)", DocsFixtures.NOTE_ID).optional(),
+                            fieldWithPath("title").optional().description("대화 제목 (없으면 기본값, 최대 200자)")
+                                .docsField(JsonFieldType.STRING, nullable = true, maxLength = 200, example = "회의 후속"),
                         ),
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(

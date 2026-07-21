@@ -4,6 +4,7 @@ import com.heymoa.agentchat.application.CreateAgentChatService
 import com.heymoa.agentchat.application.GetAgentChatMessagesService
 import com.heymoa.agentchat.application.RelayAgentChatMessageService
 import com.heymoa.agentchat.application.dto.CreateAgentChatCommand
+import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_SSE_EXECUTOR
 import com.heymoa.agentchat.presentation.api.dto.AgentChatMessagesResponse
 import com.heymoa.agentchat.presentation.api.dto.AgentChatResponse
 import com.heymoa.agentchat.presentation.api.dto.CreateAgentChatRequest
@@ -12,6 +13,7 @@ import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
 import jakarta.validation.constraints.Size
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.core.task.TaskExecutor
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
@@ -29,7 +31,7 @@ class AgentChatController(
     private val createAgentChatService: CreateAgentChatService,
     private val getAgentChatMessagesService: GetAgentChatMessagesService,
     private val relayAgentChatMessageService: RelayAgentChatMessageService,
-    private val taskExecutor: TaskExecutor,
+    @Qualifier(AGENT_CHAT_SSE_EXECUTOR) private val taskExecutor: TaskExecutor,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 

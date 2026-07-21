@@ -1,10 +1,12 @@
 package com.heymoa.agentchat.infra.ai
 
+import com.heymoa.agentchat.application.exception.AgentChatStreamException
 import com.heymoa.agentchat.infra.ai.dto.AgentChatMessageApiRequest
 import com.heymoa.support.AbstractIntegrationTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Test
 import org.springframework.test.context.DynamicPropertyRegistry
@@ -62,6 +64,30 @@ class AgentChatSseClientIT(private val client: AgentChatSseClient) : AbstractInt
 
         assertThat(events).containsExactly("token", "error")
         assertThat(content).isNull()
+    }
+
+    @Test
+    fun `upstream이 SSE 대신 오류를 반환하면 예외를 던진다`() {
+        server.enqueue(MockResponse().setResponseCode(500).setBody("""{"error":"internal"}"""))
+
+        assertThatThrownBy { client.stream("0HZX2K7M9Q4AB", request()) { _, _ -> } }
+            .isInstanceOf(AgentChatStreamException::class.java)
+    }
+
+    @Test
+    fun `종료 이벤트 없이 스트림이 끝나면 예외를 던진다`() {
+        server.enqueue(
+            sse(
+                """
+                event: token
+                data: {"delta":"부분만"}
+
+                """.trimIndent(),
+            ),
+        )
+
+        assertThatThrownBy { client.stream("0HZX2K7M9Q4AB", request()) { _, _ -> } }
+            .isInstanceOf(AgentChatStreamException::class.java)
     }
 
     private fun sse(body: String): MockResponse =

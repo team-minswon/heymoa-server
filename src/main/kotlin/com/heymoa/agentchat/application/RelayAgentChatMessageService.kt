@@ -1,8 +1,6 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.domain.AgentChatMessageRole
-import com.heymoa.agentchat.infra.ai.AgentChatSseClient
-import com.heymoa.agentchat.infra.ai.dto.AgentChatMessageApiRequest
 import org.springframework.stereotype.Service
 
 /**
@@ -15,16 +13,21 @@ class RelayAgentChatMessageService(
     private val agentChatAccessHandler: AgentChatAccessHandler,
     private val appendAgentChatMessageHandler: AppendAgentChatMessageHandler,
     private val toolCredentialsHandler: ToolCredentialsHandler,
-    private val agentChatSseClient: AgentChatSseClient,
+    private val dispatchAgentChatHandler: DispatchAgentChatHandler,
 ) {
     fun relay(userId: String, chatId: String, message: String, onEvent: (String, String) -> Unit) {
         val chat = agentChatAccessHandler.requireOwnedChat(userId, chatId)
         appendAgentChatMessageHandler.append(chatId, AgentChatMessageRole.USER, message)
 
         val credentials = toolCredentialsHandler.build(userId)
-        val request = AgentChatMessageApiRequest(message, chat.noteId, credentials.credentials)
 
-        val finalContent = agentChatSseClient.stream(chatId, request, onEvent)
+        val finalContent = dispatchAgentChatHandler.stream(
+            chatId,
+            chat.noteId,
+            message,
+            credentials.credentials,
+            onEvent,
+        )
         if (finalContent != null) {
             appendAgentChatMessageHandler.append(chatId, AgentChatMessageRole.ASSISTANT, finalContent)
         }

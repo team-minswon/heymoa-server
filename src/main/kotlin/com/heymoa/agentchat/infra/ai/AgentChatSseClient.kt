@@ -1,9 +1,12 @@
 package com.heymoa.agentchat.infra.ai
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.heymoa.agentchat.application.exception.AgentChatStreamException
 import com.heymoa.agentchat.infra.ai.dto.AgentChatMessageApiRequest
 import com.heymoa.analysis.infra.ai.AnalysisProperties
 import org.springframework.http.MediaType
+import org.springframework.http.client.ClientHttpRequestFactory
+import org.springframework.http.client.SimpleClientHttpRequestFactory
 import org.springframework.stereotype.Component
 import org.springframework.web.client.RestClient
 import java.io.InputStream
@@ -11,7 +14,8 @@ import java.io.InputStream
 /**
  * heymoa-ai의 agent 채팅 SSE 스트림을 소비한다. 수신 프레임마다 onEvent(eventName, dataJson)로
  * 변환 없이 전달(passthrough)하고, 정상 종료(message_end) 시 그 content를 반환한다.
- * error(또는 message_end 없이 종료) 시 null → assistant 응답을 tee하지 않는다.
+ * error 이벤트로 끝나면 null(assistant tee 안 함, web은 이미 error 이벤트를 받음).
+ * upstream 비-2xx나 종료 이벤트 없이 끊기면 [AgentChatStreamException] → web SSE를 오류 종료.
  * heymoa-ai는 analysis와 동일 서비스라 base-url은 AnalysisProperties.ai를 공유한다.
  */
 @Component
@@ -20,7 +24,10 @@ class AgentChatSseClient(
     properties: AnalysisProperties,
     private val objectMapper: ObjectMapper,
 ) {
-    private val restClient = restClientBuilder.baseUrl(properties.ai.baseUrl.toString()).build()
+    private val restClient = restClientBuilder
+        .baseUrl(properties.ai.baseUrl.toString())
+        .requestFactory(sseRequestFactory())
+        .build()
 
     fun stream(chatId: String, request: AgentChatMessageApiRequest, onEvent: (String, String) -> Unit): String? =
         restClient.post()
@@ -28,20 +35,37 @@ class AgentChatSseClient(
             .accept(MediaType.TEXT_EVENT_STREAM)
             .contentType(MediaType.APPLICATION_JSON)
             .body(request)
-            .exchange { _, response -> parse(response.body, onEvent) }
+            .exchange { _, response ->
+                if (!response.statusCode.is2xxSuccessful) {
+                    throw AgentChatStreamException("heymoa-ai가 SSE 대신 ${response.statusCode} 를 반환했습니다.")
+                }
+                parse(response.body, onEvent)
+            }
 
     private fun parse(input: InputStream, onEvent: (String, String) -> Unit): String? {
         var eventName: String? = null
         var finalContent: String? = null
+        var terminated = false
         val data = StringBuilder()
 
         fun flushFrame() {
             val name = eventName ?: return
             val payload = data.toString()
-            onEvent(name, payload)
             when (name) {
-                EVENT_MESSAGE_END -> finalContent = contentOf(payload)
-                EVENT_ERROR -> finalContent = null
+                EVENT_MESSAGE_END -> {
+                    // 종료 content를 fallible sink 호출 전에 확보한다(web 끊김으로 send가 던져도 tee 보존).
+                    finalContent = contentOf(payload)
+                    terminated = true
+                    runCatching { onEvent(name, payload) }
+                }
+
+                EVENT_ERROR -> {
+                    finalContent = null
+                    terminated = true
+                    runCatching { onEvent(name, payload) }
+                }
+
+                else -> onEvent(name, payload)
             }
             eventName = null
             data.setLength(0)
@@ -61,8 +85,11 @@ class AgentChatSseClient(
                 }
             }
         }
-        // 마지막 프레임이 빈 줄 없이 EOF로 끝난 경우에도 방출한다.
         flushFrame()
+
+        if (!terminated) {
+            throw AgentChatStreamException("SSE 스트림이 종료 이벤트(message_end/error) 없이 끊겼습니다.")
+        }
         return finalContent
     }
 
@@ -71,8 +98,16 @@ class AgentChatSseClient(
             .getOrNull()
             ?.takeIf { it.isNotEmpty() }
 
+    private fun sseRequestFactory(): ClientHttpRequestFactory = SimpleClientHttpRequestFactory().apply {
+        setConnectTimeout(CONNECT_TIMEOUT_MS)
+        // SSE는 이벤트 사이 간격이 있으므로 일반 REST보다 긴 read timeout. 무한 정지(스레드 점유)는 방지.
+        setReadTimeout(READ_TIMEOUT_MS)
+    }
+
     companion object {
         private const val EVENT_MESSAGE_END = "message_end"
         private const val EVENT_ERROR = "error"
+        private const val CONNECT_TIMEOUT_MS = 5_000
+        private const val READ_TIMEOUT_MS = 60_000
     }
 }

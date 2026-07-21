@@ -14,6 +14,7 @@ class AgentChat private constructor(
     val userId: String,
     @Column(name = "note_id", length = 13)
     val noteId: String?,
+    title: String?,
 ) : AuditableEntity() {
     @Id
     @Tsid
@@ -21,7 +22,7 @@ class AgentChat private constructor(
     val id: String? = null
 
     @Column(length = MAX_TITLE_LENGTH, nullable = false)
-    var title: String = DEFAULT_TITLE
+    var title: String = normalizeTitle(title)
         protected set
 
     init {
@@ -37,8 +38,7 @@ class AgentChat private constructor(
         const val MAX_TITLE_LENGTH = 200
         private const val DEFAULT_TITLE = "새 대화"
 
-        fun create(userId: String, noteId: String?, title: String?): AgentChat =
-            AgentChat(userId, noteId).apply { updateTitle(title) }
+        fun create(userId: String, noteId: String?, title: String?): AgentChat = AgentChat(userId, noteId, title)
 
         private fun normalizeTitle(value: String?): String {
             val trimmed = value?.trim().orEmpty()
