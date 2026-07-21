@@ -26,7 +26,7 @@ class EndMeetingService(
         if (note.meetingStatus == MeetingStatus.ENDED) {
             throw MeetingAlreadyEndedException()
         }
-        transcriptionSessionRepository.findOpenByNoteId(noteId)?.let { open ->
+        transcriptionSessionRepository.findOpenByNoteIdForUpdate(noteId)?.let { open ->
             if (open.status == TranscriptionSessionStatus.ACTIVE) {
                 throw ActiveTranscriptionSessionException()
             }

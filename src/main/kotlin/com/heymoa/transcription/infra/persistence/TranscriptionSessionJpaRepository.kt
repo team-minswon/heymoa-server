@@ -18,6 +18,13 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
     ): TranscriptionSession?
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from TranscriptionSession s where s.noteId = :noteId and s.status in :statuses")
+    fun findFirstByNoteIdAndStatusInForUpdate(
+        noteId: String,
+        statuses: Collection<TranscriptionSessionStatus>,
+    ): TranscriptionSession?
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from TranscriptionSession s where s.status in :statuses")
     fun findAllByStatusInForUpdate(statuses: Collection<TranscriptionSessionStatus>): List<TranscriptionSession>
 }
