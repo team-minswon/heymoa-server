@@ -12,6 +12,11 @@ class AnalysisJobRepositoryImpl(private val jpaRepository: AnalysisJobJpaReposit
 
     override fun findById(id: String): AnalysisJob? = jpaRepository.findByIdOrNull(id)
 
+    override fun findByIdForUpdate(id: String): AnalysisJob? = jpaRepository.findByIdForUpdate(id)
+
+    override fun findLatestByNoteId(noteId: String): AnalysisJob? =
+        jpaRepository.findTopByNoteIdOrderByCreatedAtDesc(noteId)
+
     override fun existsActiveByNoteId(noteId: String): Boolean = jpaRepository.existsByNoteIdAndStatusIn(
         noteId,
         listOf(AnalysisJobStatus.PENDING, AnalysisJobStatus.RUNNING),
