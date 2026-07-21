@@ -4,6 +4,7 @@ import com.heymoa.analysis.infra.ai.dto.CreateAnalysisApiRequest
 import com.heymoa.analysis.infra.ai.dto.SegmentPayload
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.test.web.client.MockRestServiceServer
@@ -11,7 +12,6 @@ import org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPat
 import org.springframework.test.web.client.match.MockRestRequestMatchers.method
 import org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo
 import org.springframework.test.web.client.response.MockRestResponseCreators.withStatus
-import org.springframework.http.HttpMethod
 import org.springframework.web.client.RestClient
 import java.net.URI
 
@@ -32,7 +32,9 @@ class HeymoaAiApiTest {
             .andExpect(method(HttpMethod.POST))
             .andExpect(jsonPath("$.analysisId").value("0K9GVJT2C4Q1Z"))
             .andExpect(jsonPath("$.noteId").value("0HZX2K7M9Q4AB"))
-            .andExpect(jsonPath("$.callbackUrl").value("http://server.test/internal/v1/callbacks/analyses/0K9GVJT2C4Q1Z"))
+            .andExpect(
+                jsonPath("$.callbackUrl").value("http://server.test/internal/v1/callbacks/analyses/0K9GVJT2C4Q1Z"),
+            )
             .andExpect(jsonPath("$.segments[0].text").value("안건 공유"))
             .andExpect(jsonPath("$.segments[0].startMs").value(0))
             .andExpect(jsonPath("$.segments[0].endMs").value(1200))

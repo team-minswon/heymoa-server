@@ -7,13 +7,6 @@ data class CreateAnalysisApiRequest(
     val segments: List<SegmentPayload>,
 )
 
-data class SegmentPayload(
-    val text: String,
-    val startMs: Long,
-    val endMs: Long,
-)
+data class SegmentPayload(val text: String, val startMs: Long, val endMs: Long)
 
-data class AnalysisAcceptedApiResponse(
-    val analysisId: String,
-    val status: String,
-)
+data class AnalysisAcceptedApiResponse(val analysisId: String, val status: String)
