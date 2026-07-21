@@ -82,6 +82,7 @@ class SecurityConfig(
                 authorize(HttpMethod.POST, "/v1/auth/refresh", permitAll)
                 authorize(HttpMethod.POST, "/v1/auth/logout", permitAll)
                 authorize("/v1/auth/oauth2/**", permitAll)
+                authorize("/internal/**", permitAll)
                 authorize(anyRequest, authenticated)
             }
         }
