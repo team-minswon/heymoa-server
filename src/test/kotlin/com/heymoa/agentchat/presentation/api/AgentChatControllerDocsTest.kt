@@ -1,0 +1,189 @@
+package com.heymoa.agentchat.presentation.api
+
+import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
+import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
+import com.epages.restdocs.apispec.Schema
+import com.heymoa.agentchat.application.CreateAgentChatService
+import com.heymoa.agentchat.application.GetAgentChatMessagesService
+import com.heymoa.agentchat.application.RelayAgentChatMessageService
+import com.heymoa.agentchat.application.dto.AgentChatMessageResult
+import com.heymoa.agentchat.application.dto.AgentChatResult
+import com.heymoa.agentchat.application.dto.CreateAgentChatCommand
+import com.heymoa.agentchat.application.exception.AgentChatNotFoundException
+import com.heymoa.agentchat.domain.AgentChatMessageRole
+import com.heymoa.support.docs.AbstractDocsTest
+import com.heymoa.support.docs.AppResponseDocumentation
+import com.heymoa.support.docs.DocsFixtures
+import com.heymoa.support.docs.WithMockMember
+import com.heymoa.support.docs.docsField
+import com.heymoa.support.docs.instantField
+import com.heymoa.support.docs.tsidField
+import com.heymoa.support.docs.tsidParameter
+import com.ninjasquad.springmockk.MockkBean
+import io.mockk.every
+import io.mockk.verify
+import org.junit.jupiter.api.Test
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
+import org.springframework.core.task.TaskExecutor
+import org.springframework.http.MediaType
+import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
+import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post
+import org.springframework.restdocs.payload.JsonFieldType
+import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
+import org.springframework.restdocs.payload.PayloadDocumentation.requestFields
+import org.springframework.restdocs.payload.PayloadDocumentation.responseFields
+import org.springframework.restdocs.request.RequestDocumentation.pathParameters
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.time.Instant
+
+@WebMvcTest(AgentChatController::class)
+class AgentChatControllerDocsTest : AbstractDocsTest() {
+    @MockkBean
+    private lateinit var createAgentChatService: CreateAgentChatService
+
+    @MockkBean
+    private lateinit var getAgentChatMessagesService: GetAgentChatMessagesService
+
+    @MockkBean
+    private lateinit var relayAgentChatMessageService: RelayAgentChatMessageService
+
+    @MockkBean
+    private lateinit var taskExecutor: TaskExecutor
+
+    private val chatId = "0K9GVJT2C4Q2A"
+
+    @Test
+    @WithMockMember
+    fun `채팅 세션을 생성한다`() {
+        every {
+            createAgentChatService(DocsFixtures.MEMBER_ID, CreateAgentChatCommand(DocsFixtures.NOTE_ID, "회의 후속"))
+        } returns
+            AgentChatResult(chatId, DocsFixtures.NOTE_ID, "회의 후속", Instant.parse("2026-07-22T00:00:00Z"))
+
+        mockMvc.perform(
+            post("/v1/agent-chats")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"noteId":"${DocsFixtures.NOTE_ID}","title":"회의 후속"}"""),
+        )
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.data.chatId").value(chatId))
+            .andDo(
+                document(
+                    identifier = "createAgentChat_Success",
+                    resourceDetails = agentChatResource(
+                        "채팅 세션 생성",
+                        "agent 채팅 세션을 생성한다.",
+                        "CreateAgentChatRequest",
+                        "AgentChatResponse",
+                    ),
+                    snippets = arrayOf(
+                        requestFields(
+                            fieldWithPath("noteId").optional().description("연결할 노트 (선택)")
+                                .docsField(JsonFieldType.STRING, nullable = true, example = DocsFixtures.NOTE_ID),
+                            fieldWithPath("title").optional().description("대화 제목 (없으면 기본값)")
+                                .docsField(JsonFieldType.STRING, nullable = true, example = "회의 후속"),
+                        ),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                tsidField("data.chatId", "채팅 세션의 13자리 TSID", chatId),
+                                fieldWithPath("data.noteId").optional().description("연결된 노트 (없으면 null)")
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        nullable = true,
+                                        contractRequired = true,
+                                        example = DocsFixtures.NOTE_ID,
+                                    ),
+                                fieldWithPath("data.title").description("대화 제목")
+                                    .docsField(JsonFieldType.STRING, example = "회의 후속"),
+                                instantField("data.createdAt", "생성 시각"),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+
+        verify(exactly = 1) {
+            createAgentChatService(DocsFixtures.MEMBER_ID, CreateAgentChatCommand(DocsFixtures.NOTE_ID, "회의 후속"))
+        }
+    }
+
+    @Test
+    @WithMockMember
+    fun `채팅 히스토리를 조회한다`() {
+        every { getAgentChatMessagesService(DocsFixtures.MEMBER_ID, chatId) } returns listOf(
+            AgentChatMessageResult(AgentChatMessageRole.USER, "질문", Instant.parse("2026-07-22T00:00:00Z")),
+            AgentChatMessageResult(AgentChatMessageRole.ASSISTANT, "답변", Instant.parse("2026-07-22T00:00:01Z")),
+        )
+
+        mockMvc.perform(get("/v1/agent-chats/{chatId}/messages", chatId).accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.messages[0].role").value("USER"))
+            .andDo(
+                document(
+                    identifier = "getAgentChatMessages_Success",
+                    resourceDetails = agentChatResource(
+                        "채팅 히스토리 조회",
+                        "채팅 세션의 표시용 메시지를 시간순 조회한다.",
+                        responseSchema = "AgentChatMessagesResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("chatId", "채팅 세션의 13자리 TSID", chatId)),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                fieldWithPath("data.messages[].role").description("메시지 역할")
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        example = "USER",
+                                        enumValues = AgentChatMessageRole.entries.map {
+                                            it.name
+                                        },
+                                    ),
+                                fieldWithPath("data.messages[].content").description("메시지 내용")
+                                    .docsField(JsonFieldType.STRING, example = "질문"),
+                                instantField("data.messages[].createdAt", "메시지 시각"),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `없는 채팅 히스토리 조회는 404를 응답한다`() {
+        every { getAgentChatMessagesService(any(), any()) } throws AgentChatNotFoundException()
+
+        mockMvc.perform(get("/v1/agent-chats/{chatId}/messages", chatId).accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("AGENT_CHAT_NOT_FOUND"))
+            .andDo(
+                document(
+                    identifier = "getAgentChatMessages_AgentChatNotFoundException",
+                    resourceDetails = agentChatResource(
+                        "채팅 히스토리 조회",
+                        "채팅 세션의 표시용 메시지를 시간순 조회한다.",
+                        responseSchema = "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("chatId", "채팅 세션의 13자리 TSID", chatId)),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    private fun agentChatResource(
+        summary: String,
+        description: String,
+        requestSchema: String? = null,
+        responseSchema: String? = null,
+    ) = resourceDetails()
+        .tag("AgentChat")
+        .summary(summary)
+        .description(description)
+        .apply {
+            requestSchema?.let { requestSchema(Schema(it)) }
+            responseSchema?.let { responseSchema(Schema(it)) }
+        }
+}
