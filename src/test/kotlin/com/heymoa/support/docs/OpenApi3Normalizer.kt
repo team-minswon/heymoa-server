@@ -20,6 +20,7 @@ object OpenApi3Normalizer {
         OperationKey("/v1/auth/refresh", "post"),
         OperationKey("/v1/auth/logout", "post"),
         analysisCallbackKey,
+        OperationKey("/v1/integrations/{provider}/callback", "get"),
     )
     private val documentSuffix = Regex("_(Success|Unauthorized|Forbidden|BadRequest|[A-Z][A-Za-z0-9]*Exception)$")
 
