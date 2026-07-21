@@ -6,10 +6,14 @@ import com.heymoa.integration.integrationProperties
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 
 class OAuthStateCodecTest :
     DescribeSpec({
-        val codec = OAuthStateCodec(integrationProperties(stateKey = "state-secret"))
+        val clock = Clock.fixed(Instant.parse("2026-07-22T00:00:00Z"), ZoneOffset.UTC)
+        val codec = OAuthStateCodec(integrationProperties(stateKey = "state-secret"), clock)
 
         describe("encode/decode는") {
             it("서명한 state를 왕복 복원한다") {
@@ -29,7 +33,7 @@ class OAuthStateCodecTest :
             }
 
             it("다른 키로 서명한 state를 거부한다") {
-                val other = OAuthStateCodec(integrationProperties(stateKey = "other-key"))
+                val other = OAuthStateCodec(integrationProperties(stateKey = "other-key"), clock)
                 val state = other.encode("0HZX2K7M9Q4AB", ToolProvider.GITHUB, "nonce")
 
                 shouldThrow<InvalidOAuthStateException> { codec.decode(state) }
@@ -37,6 +41,15 @@ class OAuthStateCodecTest :
 
             it("형식이 잘못된 state를 거부한다") {
                 shouldThrow<InvalidOAuthStateException> { codec.decode("not-a-valid-state") }
+            }
+
+            it("TTL이 지난 state를 거부한다") {
+                val issuer = OAuthStateCodec(integrationProperties(stateKey = "state-secret"), clock)
+                val state = issuer.encode("0HZX2K7M9Q4AB", ToolProvider.LINEAR, "nonce")
+                val laterClock = Clock.fixed(Instant.parse("2026-07-22T00:11:00Z"), ZoneOffset.UTC)
+                val verifier = OAuthStateCodec(integrationProperties(stateKey = "state-secret"), laterClock)
+
+                shouldThrow<InvalidOAuthStateException> { verifier.decode(state) }
             }
         }
     })

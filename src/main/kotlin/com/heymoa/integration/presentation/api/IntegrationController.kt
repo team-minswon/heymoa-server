@@ -57,25 +57,34 @@ class IntegrationController(
         request: HttpServletRequest,
     ): ResponseEntity<Void> {
         val nonce = request.cookies?.firstOrNull { it.name == nonceCookieName(provider) }?.value
-        val status = try {
+        val outcome = runCatching {
             require(error == null) { "provider가 오류를 반환했습니다: $error" }
             require(!code.isNullOrBlank() && !state.isNullOrBlank()) { "code/state가 없습니다." }
-            val connected = completeToolConnectionService(state, nonce, code)
-            "connected" to connected.name
-        } catch (e: Exception) {
-            log.warn("도구 연동 콜백 실패 (provider={}): {}", provider, e.message)
-            "error" to provider.uppercase()
+            completeToolConnectionService(state, nonce, code)
         }
+        val (status, providerName) = outcome.fold(
+            onSuccess = { "connected" to it.name },
+            onFailure = {
+                log.warn("도구 연동 콜백 실패 (provider={}): {}", provider, it.message)
+                "error" to provider.uppercase()
+            },
+        )
         val redirect = UriComponentsBuilder.fromUriString(properties.webRedirectUri)
-            .queryParam("provider", status.second)
-            .queryParam("status", status.first)
+            .queryParam("provider", providerName)
+            .queryParam("status", status)
             .encode()
             .build()
             .toUri()
-        return ResponseEntity.status(HttpStatus.FOUND)
-            .header(HttpHeaders.SET_COOKIE, nonceCookie(nonceCookieName(provider), "", Duration.ZERO).toString())
-            .location(redirect)
-            .build()
+        val builder = ResponseEntity.status(HttpStatus.FOUND).location(redirect)
+        // state/nonce 검증·소비에 성공한 경우에만 nonce 쿠키를 만료시킨다.
+        // (미인증 콜백이 ?error= 로 진행 중인 남의 nonce 쿠키를 지우지 못하게 한다)
+        if (outcome.isSuccess) {
+            builder.header(
+                HttpHeaders.SET_COOKIE,
+                nonceCookie(nonceCookieName(provider), "", Duration.ZERO).toString(),
+            )
+        }
+        return builder.build()
     }
 
     @DeleteMapping("/v1/integrations/{provider}")

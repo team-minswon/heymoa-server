@@ -123,6 +123,8 @@ class IntegrationControllerDocsTest : AbstractDocsTest() {
                     ),
                 ),
             )
+
+        verify(exactly = 1) { completeToolConnectionService("signed-state", "nonce-abc", "auth-code") }
     }
 
     @Test
