@@ -11,6 +11,8 @@ import com.heymoa.analysis.application.exception.AnalysisInProgressException
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.analysis.application.exception.MeetingNotEndedException
 import com.heymoa.analysis.domain.AnalysisJobStatus
+import com.heymoa.note.application.exception.NoteNotFoundException
+import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
@@ -18,6 +20,8 @@ import com.heymoa.support.docs.WithMockMember
 import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
+import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
+import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.ninjasquad.springmockk.MockkBean
 import io.mockk.Runs
 import io.mockk.every
@@ -80,17 +84,31 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
-    fun `이미 종료된 회의를 종료하면 핵심 예외를 응답한다`() {
-        every { endMeetingService(any(), any()) } throws MeetingAlreadyEndedException()
-
-        performEndMeeting().andDocumentError(
-            409,
-            "MEETING_ALREADY_ENDED",
-            "endMeeting_MeetingAlreadyEndedException",
-            "회의 종료",
-            "노트의 회의를 종료하고 분석을 시작한다.",
-            pathParameters = listOf(noteIdParameter()),
+    fun `회의 종료의 핵심 예외를 구분해 응답한다`() {
+        val cases = listOf(
+            ErrorCase(MeetingAlreadyEndedException(), 409, "MEETING_ALREADY_ENDED", "MeetingAlreadyEndedException"),
+            ErrorCase(
+                ActiveTranscriptionSessionException(),
+                409,
+                "ACTIVE_TRANSCRIPTION_SESSION",
+                "ActiveTranscriptionSessionException",
+            ),
+            ErrorCase(NoteNotFoundException(), 404, "NOTE_NOT_FOUND", "NoteNotFoundException"),
+            ErrorCase(ProjectNotFoundException(), 404, "PROJECT_NOT_FOUND", "ProjectNotFoundException"),
+            ErrorCase(WorkspaceNotFoundException(), 404, "WORKSPACE_NOT_FOUND", "WorkspaceNotFoundException"),
         )
+
+        cases.forEach { case ->
+            every { endMeetingService(any(), any()) } throws case.exception
+            performEndMeeting().andDocumentError(
+                case.status,
+                case.code,
+                "endMeeting_${case.suffix}",
+                "회의 종료",
+                "노트의 회의를 종료하고 분석을 시작한다.",
+                pathParameters = listOf(noteIdParameter()),
+            )
+        }
     }
 
     @Test
@@ -128,14 +146,17 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
     @WithMockMember
     fun `재분석 요청의 핵심 예외를 구분해 응답한다`() {
         val cases = listOf(
-            ErrorCase(MeetingNotEndedException(), "MEETING_NOT_ENDED", "MeetingNotEndedException"),
-            ErrorCase(AnalysisInProgressException(), "ANALYSIS_IN_PROGRESS", "AnalysisInProgressException"),
+            ErrorCase(MeetingNotEndedException(), 409, "MEETING_NOT_ENDED", "MeetingNotEndedException"),
+            ErrorCase(AnalysisInProgressException(), 409, "ANALYSIS_IN_PROGRESS", "AnalysisInProgressException"),
+            ErrorCase(NoteNotFoundException(), 404, "NOTE_NOT_FOUND", "NoteNotFoundException"),
+            ErrorCase(ProjectNotFoundException(), 404, "PROJECT_NOT_FOUND", "ProjectNotFoundException"),
+            ErrorCase(WorkspaceNotFoundException(), 404, "WORKSPACE_NOT_FOUND", "WorkspaceNotFoundException"),
         )
 
         cases.forEach { case ->
             every { requestAnalysisService(any(), any()) } throws case.exception
             performRequestAnalysis().andDocumentError(
-                409,
+                case.status,
                 case.code,
                 "requestAnalysis_${case.suffix}",
                 "재분석 요청",
@@ -207,5 +228,5 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
         AnalysisJobStatus.PENDING,
     )
 
-    private data class ErrorCase(val exception: RuntimeException, val code: String, val suffix: String)
+    private data class ErrorCase(val exception: RuntimeException, val status: Int, val code: String, val suffix: String)
 }
