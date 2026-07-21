@@ -22,6 +22,10 @@ object OpenApi3Normalizer {
         analysisCallbackKey,
         OperationKey("/v1/integrations/{provider}/callback", "get"),
     )
+    private val refreshTokenCookieOperations = setOf(
+        OperationKey("/v1/auth/refresh", "post"),
+        OperationKey("/v1/auth/logout", "post"),
+    )
     private val documentSuffix = Regex("_(Success|Unauthorized|Forbidden|BadRequest|[A-Z][A-Za-z0-9]*Exception)$")
 
     @JvmStatic
@@ -274,7 +278,7 @@ object OpenApi3Normalizer {
     }
 
     private fun normalizeRefreshTokenCookie(operation: ObjectNode, key: OperationKey) {
-        if (key !in publicOperations) return
+        if (key !in refreshTokenCookieOperations) return
         val parameters = operation.path("parameters") as? ArrayNode ?: return
         val cookieHeader = parameters
             .filterIsInstance<ObjectNode>()

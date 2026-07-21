@@ -9,13 +9,13 @@ import com.heymoa.integration.application.StartToolConnectionService
 import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.integration.infra.IntegrationProperties
 import com.heymoa.integration.presentation.api.dto.ToolConnectionsResponse
+import jakarta.servlet.http.HttpServletRequest
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseCookie
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
-import org.springframework.web.bind.annotation.CookieValue
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -41,8 +41,9 @@ class IntegrationController(
         @PathVariable provider: String,
     ): ResponseEntity<Void> {
         val result = startToolConnectionService(principal.userId, parseProvider(provider))
+        val cookie = nonceCookie(nonceCookieName(provider), result.nonce, Duration.ofMinutes(NONCE_TTL_MINUTES))
         return ResponseEntity.status(HttpStatus.FOUND)
-            .header(HttpHeaders.SET_COOKIE, nonceCookie(result.nonce, Duration.ofMinutes(NONCE_TTL_MINUTES)).toString())
+            .header(HttpHeaders.SET_COOKIE, cookie.toString())
             .location(URI.create(result.authorizeUrl))
             .build()
     }
@@ -53,8 +54,9 @@ class IntegrationController(
         @RequestParam(required = false) code: String?,
         @RequestParam(required = false) state: String?,
         @RequestParam(required = false) error: String?,
-        @CookieValue(name = NONCE_COOKIE, required = false) nonce: String?,
+        request: HttpServletRequest,
     ): ResponseEntity<Void> {
+        val nonce = request.cookies?.firstOrNull { it.name == nonceCookieName(provider) }?.value
         val status = try {
             require(error == null) { "provider가 오류를 반환했습니다: $error" }
             require(!code.isNullOrBlank() && !state.isNullOrBlank()) { "code/state가 없습니다." }
@@ -71,7 +73,7 @@ class IntegrationController(
             .build()
             .toUri()
         return ResponseEntity.status(HttpStatus.FOUND)
-            .header(HttpHeaders.SET_COOKIE, nonceCookie("", Duration.ZERO).toString())
+            .header(HttpHeaders.SET_COOKIE, nonceCookie(nonceCookieName(provider), "", Duration.ZERO).toString())
             .location(redirect)
             .build()
     }
@@ -94,15 +96,19 @@ class IntegrationController(
     private fun parseProvider(raw: String): ToolProvider = runCatching { ToolProvider.valueOf(raw.uppercase()) }
         .getOrElse { throw IllegalArgumentException("지원하지 않는 연동 provider입니다: $raw") }
 
-    private fun nonceCookie(value: String, maxAge: Duration): ResponseCookie = ResponseCookie.from(NONCE_COOKIE, value)
-        .httpOnly(true)
-        .sameSite("Lax")
-        .path("/v1/integrations")
-        .maxAge(maxAge)
-        .build()
+    // provider별로 쿠키를 분리해 동시 연동(여러 탭/여러 provider)이 서로의 nonce를 덮어쓰지 않게 한다.
+    private fun nonceCookieName(provider: String): String = "$NONCE_COOKIE_PREFIX${provider.uppercase()}"
+
+    private fun nonceCookie(name: String, value: String, maxAge: Duration): ResponseCookie =
+        ResponseCookie.from(name, value)
+            .httpOnly(true)
+            .sameSite("Lax")
+            .path("/v1/integrations")
+            .maxAge(maxAge)
+            .build()
 
     companion object {
-        private const val NONCE_COOKIE = "integration_oauth_nonce"
+        private const val NONCE_COOKIE_PREFIX = "integration_oauth_nonce_"
         private const val NONCE_TTL_MINUTES = 10L
     }
 }

@@ -18,7 +18,7 @@ class StartToolConnectionService(
             .queryParam("client_id", config.clientId)
             .queryParam("redirect_uri", config.redirectUri)
             .queryParam("response_type", "code")
-            .queryParam("scope", config.scopes.joinToString(" "))
+            .queryParam("scope", config.scopes.joinToString(config.scopeDelimiter))
             .queryParam("state", issued.state)
             .encode()
             .build()

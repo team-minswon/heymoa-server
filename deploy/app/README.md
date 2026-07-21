@@ -43,7 +43,21 @@ OAUTH2_GOOGLE_CLIENT_SECRET=
 ACCESS_TOKEN_SECRET=
 REFRESH_TOKEN_HASH_SECRET=
 ELEVENLABS_API_KEY=
+
+# 도구 연동(APP-68) — 아래 7개는 필수. 없으면 컨테이너가 기동에 실패한다.
+INTEGRATION_TOKEN_ENCRYPTION_KEY=
+INTEGRATION_TOKEN_ENCRYPTION_SALT=
+INTEGRATION_OAUTH_STATE_KEY=
+OAUTH2_LINEAR_CLIENT_ID=
+OAUTH2_LINEAR_CLIENT_SECRET=
+OAUTH2_GITHUB_CLIENT_ID=
+OAUTH2_GITHUB_CLIENT_SECRET=
 ```
+
+`INTEGRATION_TOKEN_ENCRYPTION_KEY`는 임의의 비밀 문자열, `INTEGRATION_TOKEN_ENCRYPTION_SALT`는
+**16진수(hex) 문자열**이어야 한다(예: `openssl rand -hex 8`). `INTEGRATION_OAUTH_STATE_KEY`는 HMAC 서명 키다.
+`OAUTH2_LINEAR_*`/`OAUTH2_GITHUB_*`는 각 provider OAuth 앱의 client id/secret이며, provider 콘솔에
+redirect URI `{api-base-url}/v1/integrations/{LINEAR|GITHUB}/callback`를 등록해야 한다.
 
 `ELEVENLABS_API_KEY`를 사용하지 않을 때는 빈 값으로 둘 수 있다. RDS 관리형 Secret에는
 `username`과 `password`만 있으므로 이 두 값만 `deploy.sh`가 Secrets Manager에서 읽는다.

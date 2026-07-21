@@ -30,6 +30,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.restdocs.headers.HeaderDocumentation.headerWithName
+import org.springframework.restdocs.headers.HeaderDocumentation.requestHeaders
 import org.springframework.restdocs.headers.HeaderDocumentation.responseHeaders
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.delete
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
@@ -98,7 +99,8 @@ class IntegrationControllerDocsTest : AbstractDocsTest() {
             get("/v1/integrations/{provider}/callback", "LINEAR")
                 .param("code", "auth-code")
                 .param("state", "signed-state")
-                .cookie(Cookie("integration_oauth_nonce", "nonce-abc")),
+                .cookie(Cookie("integration_oauth_nonce_LINEAR", "nonce-abc"))
+                .header(HttpHeaders.COOKIE, "integration_oauth_nonce_LINEAR=nonce-abc"),
         )
             .andExpect(status().isFound)
             .andExpect(header().string(HttpHeaders.LOCATION, containsString("status=connected")))
@@ -108,6 +110,10 @@ class IntegrationControllerDocsTest : AbstractDocsTest() {
                     resourceDetails = integrationResource("연동 콜백", "provider OAuth 콜백을 처리하고 웹으로 리다이렉트한다. (permitAll)"),
                     snippets = arrayOf(
                         pathParameters(providerParameter()),
+                        requestHeaders(
+                            headerWithName(HttpHeaders.COOKIE).optional()
+                                .description("integration_oauth_nonce_{provider} — 성공 콜백에 필요한 nonce 쿠키"),
+                        ),
                         queryParameters(
                             optionalQueryParameter("code", "provider가 발급한 authorization code (성공 콜백)", "auth-code"),
                             optionalQueryParameter("state", "서명된 OAuth state (성공 콜백)", "signed-state"),

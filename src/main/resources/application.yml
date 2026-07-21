@@ -91,6 +91,7 @@ integration:
       authorize-uri: https://linear.app/oauth/authorize
       token-uri: https://api.linear.app/oauth/token
       scopes: read,write,issues:create
+      scope-delimiter: ","
       redirect-uri: ${app.api.base-url}/v1/integrations/LINEAR/callback
     github:
       client-id: ${OAUTH2_GITHUB_CLIENT_ID}
