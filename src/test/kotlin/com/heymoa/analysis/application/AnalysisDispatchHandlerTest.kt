@@ -70,5 +70,13 @@ class AnalysisDispatchHandlerTest :
 
                 verify(exactly = 0) { statusHandler.markRunning(any()) }
             }
+
+            it("세그먼트 조회 실패도 예외를 삼키고 상태를 바꾸지 않는다") {
+                every { transcriptQueryDao.findAllByNoteId("0HZX2K7M9Q4AB") } throws RuntimeException("db error")
+
+                handler.dispatch(job)
+
+                verify(exactly = 0) { statusHandler.markRunning(any()) }
+            }
         }
     })

@@ -19,15 +19,17 @@ class AnalysisDispatchHandler(
     private val log = LoggerFactory.getLogger(javaClass)
 
     fun dispatch(job: AnalysisJobResult) {
-        val request = CreateAnalysisApiRequest(
-            analysisId = job.analysisId,
-            noteId = job.noteId,
-            callbackUrl = "${properties.ai.callbackBaseUrl}/internal/v1/callbacks/analyses/${job.analysisId}",
-            segments = transcriptQueryDao.findAllByNoteId(job.noteId).map {
-                SegmentPayload(text = it.text, startMs = it.startedAtMs, endMs = it.endedAtMs)
-            },
-        )
-        runCatching { api.createAnalysis(request) }
+        runCatching {
+            val request = CreateAnalysisApiRequest(
+                analysisId = job.analysisId,
+                noteId = job.noteId,
+                callbackUrl = "${properties.ai.callbackBaseUrl}/internal/v1/callbacks/analyses/${job.analysisId}",
+                segments = transcriptQueryDao.findAllByNoteId(job.noteId).map {
+                    SegmentPayload(text = it.text, startMs = it.startedAtMs, endMs = it.endedAtMs)
+                },
+            )
+            api.createAnalysis(request)
+        }
             .onSuccess { statusHandler.markRunning(job.analysisId) }
             .onFailure { e ->
                 log.warn(
