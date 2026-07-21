@@ -15,6 +15,11 @@ class RelayAgentChatMessageService(
     private val toolCredentialsHandler: ToolCredentialsHandler,
     private val dispatchAgentChatHandler: DispatchAgentChatHandler,
 ) {
+    /** 스트림을 열기 전 소유권 fail-fast 검증(presentation이 Handler를 직접 부르지 않도록 Service가 경유). */
+    fun requireOwnedChat(userId: String, chatId: String) {
+        agentChatAccessHandler.requireOwnedChat(userId, chatId)
+    }
+
     fun relay(userId: String, chatId: String, message: String, onEvent: (String, String) -> Unit) {
         val chat = agentChatAccessHandler.requireOwnedChat(userId, chatId)
         appendAgentChatMessageHandler.append(chatId, AgentChatMessageRole.USER, message)

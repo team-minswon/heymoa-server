@@ -3,7 +3,6 @@ package com.heymoa.agentchat.presentation.api
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
-import com.heymoa.agentchat.application.AgentChatAccessHandler
 import com.heymoa.agentchat.application.CreateAgentChatService
 import com.heymoa.agentchat.application.GetAgentChatMessagesService
 import com.heymoa.agentchat.application.RelayAgentChatMessageService
@@ -12,6 +11,8 @@ import com.heymoa.agentchat.application.dto.AgentChatResult
 import com.heymoa.agentchat.application.dto.CreateAgentChatCommand
 import com.heymoa.agentchat.application.exception.AgentChatNotFoundException
 import com.heymoa.agentchat.domain.AgentChatMessageRole
+import com.heymoa.note.application.exception.NoteNotFoundException
+import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
@@ -20,9 +21,11 @@ import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.instantField
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
+import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.ninjasquad.springmockk.MockkBean
+import io.mockk.Runs
 import io.mockk.every
-import io.mockk.mockk
+import io.mockk.just
 import io.mockk.verify
 import org.hamcrest.Matchers.containsString
 import org.junit.jupiter.api.Test
@@ -53,9 +56,6 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
 
     @MockkBean
     private lateinit var relayAgentChatMessageService: RelayAgentChatMessageService
-
-    @MockkBean
-    private lateinit var agentChatAccessHandler: AgentChatAccessHandler
 
     @MockkBean(name = "agentChatSseExecutor")
     private lateinit var taskExecutor: TaskExecutor
@@ -127,8 +127,43 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
+    fun `채팅 생성 시 노트 접근 예외를 구분해 응답한다`() {
+        val cases = listOf(
+            Triple(NoteNotFoundException(), "NOTE_NOT_FOUND", "NoteNotFoundException"),
+            Triple(ProjectNotFoundException(), "PROJECT_NOT_FOUND", "ProjectNotFoundException"),
+            Triple(WorkspaceNotFoundException(), "WORKSPACE_NOT_FOUND", "WorkspaceNotFoundException"),
+        )
+
+        cases.forEach { (exception, code, suffix) ->
+            every { createAgentChatService(any(), any()) } throws exception
+
+            mockMvc.perform(
+                post("/v1/agent-chats")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""{"noteId":"${DocsFixtures.NOTE_ID}","title":"회의 후속"}"""),
+            )
+                .andExpect(status().isNotFound)
+                .andExpect(jsonPath("$.error.code").value(code))
+                .andDo(
+                    document(
+                        identifier = "createAgentChat_$suffix",
+                        resourceDetails = agentChatResource(
+                            "채팅 세션 생성",
+                            "연결할 노트에 접근할 수 없으면 404로 응답한다.",
+                            responseSchema = "AppErrorResponse",
+                        ),
+                        snippets = arrayOf(
+                            responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                        ),
+                    ),
+                )
+        }
+    }
+
+    @Test
+    @WithMockMember
     fun `메시지를 전송하고 SSE로 중계한다`() {
-        every { agentChatAccessHandler.requireOwnedChat(DocsFixtures.MEMBER_ID, chatId) } returns mockk()
+        every { relayAgentChatMessageService.requireOwnedChat(DocsFixtures.MEMBER_ID, chatId) } just Runs
         every { taskExecutor.execute(any()) } answers { firstArg<Runnable>().run() }
         every { relayAgentChatMessageService.relay(DocsFixtures.MEMBER_ID, chatId, "안녕", any()) } answers {
             val sink = arg<(String, String) -> Unit>(3)
@@ -165,7 +200,13 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                         pathParameters(tsidParameter("chatId", "채팅 세션의 13자리 TSID", chatId)),
                         requestFields(
                             fieldWithPath("message").description("유저 메시지 (공백만으로 구성 불가)")
-                                .docsField(JsonFieldType.STRING, minLength = 1, example = "안녕"),
+                                .docsField(
+                                    JsonFieldType.STRING,
+                                    minLength = 1,
+                                    // 공백만(" ", "\t")은 런타임(@NotBlank)에서 거부되므로 계약에도 비공백 패턴을 명시한다.
+                                    pattern = "[\\s\\S]*\\S[\\s\\S]*",
+                                    example = "안녕",
+                                ),
                         ),
                     ),
                 ),
@@ -178,7 +219,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
     @WithMockMember
     fun `없는 채팅에 메시지 전송은 404를 응답한다`() {
         // 소유권 검증은 스트림을 열기 전 동기 단계라, 없는 채팅은 SSE가 아니라 일반 404로 응답한다.
-        every { agentChatAccessHandler.requireOwnedChat(any(), any()) } throws AgentChatNotFoundException()
+        every { relayAgentChatMessageService.requireOwnedChat(any(), any()) } throws AgentChatNotFoundException()
 
         mockMvc.perform(
             post("/v1/agent-chats/{chatId}/messages", chatId)
