@@ -21,15 +21,24 @@ class RelayAgentChatMessageService(
 
         val credentials = toolCredentialsHandler.build(userId)
 
+        // 계약(agent-chat-flow): assistant tee(2/2)를 web에 message_end를 넘기기 *전에* 마쳐야
+        // web이 완료 직후 히스토리를 재조회해도 응답이 누락되지 않는다. 종료 이벤트를 잠시 보류한다.
+        var terminalEvent: Pair<String, String>? = null
         val finalContent = dispatchAgentChatHandler.stream(
             chatId,
             chat.noteId,
             message,
             credentials.credentials,
-            onEvent,
-        )
+        ) { name, data ->
+            if (name == EVENT_MESSAGE_END) terminalEvent = name to data else onEvent(name, data)
+        }
         if (finalContent != null) {
             appendAgentChatMessageHandler.append(chatId, AgentChatMessageRole.ASSISTANT, finalContent)
         }
+        terminalEvent?.let { (name, data) -> onEvent(name, data) }
+    }
+
+    companion object {
+        private const val EVENT_MESSAGE_END = "message_end"
     }
 }

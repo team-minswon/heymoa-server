@@ -33,7 +33,9 @@ import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
 import org.springframework.restdocs.payload.PayloadDocumentation.requestFields
 import org.springframework.restdocs.payload.PayloadDocumentation.responseFields
 import org.springframework.restdocs.request.RequestDocumentation.pathParameters
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.request
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Instant
 
@@ -105,6 +107,50 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
         verify(exactly = 1) {
             createAgentChatService(DocsFixtures.MEMBER_ID, CreateAgentChatCommand(DocsFixtures.NOTE_ID, "회의 후속"))
         }
+    }
+
+    @Test
+    @WithMockMember
+    fun `메시지를 전송하고 SSE로 중계한다`() {
+        every { taskExecutor.execute(any()) } answers { firstArg<Runnable>().run() }
+        every { relayAgentChatMessageService.relay(DocsFixtures.MEMBER_ID, chatId, "안녕", any()) } answers {
+            val sink = arg<(String, String) -> Unit>(3)
+            sink("message_start", """{"chatId":"$chatId","messageId":"m1"}""")
+            sink("token", """{"delta":"안"}""")
+            sink("message_end", """{"messageId":"m1","content":"안녕하세요"}""")
+        }
+
+        val mvcResult = mockMvc.perform(
+            post("/v1/agent-chats/{chatId}/messages", chatId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.TEXT_EVENT_STREAM)
+                .content("""{"message":"안녕"}"""),
+        )
+            .andExpect(request().asyncStarted())
+            .andReturn()
+
+        mockMvc.perform(asyncDispatch(mvcResult))
+            .andExpect(status().isOk)
+            .andDo(
+                document(
+                    identifier = "sendAgentChatMessage_Success",
+                    resourceDetails = agentChatResource(
+                        "메시지 전송 (SSE 중계)",
+                        "메시지를 heymoa-ai로 중계하고 SSE(text/event-stream)로 passthrough한다. " +
+                            "이벤트 페이로드 계약은 AsyncAPI(agent-chat.web-server) 참고.",
+                        "SendAgentChatMessageRequest",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("chatId", "채팅 세션의 13자리 TSID", chatId)),
+                        requestFields(
+                            fieldWithPath("message").description("유저 메시지 (비어 있을 수 없음)")
+                                .docsField(JsonFieldType.STRING, example = "안녕"),
+                        ),
+                    ),
+                ),
+            )
+
+        verify(exactly = 1) { relayAgentChatMessageService.relay(DocsFixtures.MEMBER_ID, chatId, "안녕", any()) }
     }
 
     @Test

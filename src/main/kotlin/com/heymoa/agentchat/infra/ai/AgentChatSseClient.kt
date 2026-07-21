@@ -53,8 +53,11 @@ class AgentChatSseClient(
             val payload = data.toString()
             when (name) {
                 EVENT_MESSAGE_END -> {
-                    // 종료 content를 fallible sink 호출 전에 확보한다(web 끊김으로 send가 던져도 tee 보존).
+                    // 계약상 message_end에는 content가 반드시 있다. 없거나 파싱 실패면 조용히 tee를
+                    // 건너뛰지 말고 스트림을 실패시킨다(error 이벤트의 의도된 null과 구분).
+                    // content는 fallible sink 호출 전에 확보한다(web 끊김으로 send가 던져도 tee 보존).
                     finalContent = contentOf(payload)
+                        ?: throw AgentChatStreamException("message_end에 유효한 content가 없습니다.")
                     terminated = true
                     runCatching { onEvent(name, payload) }
                 }
