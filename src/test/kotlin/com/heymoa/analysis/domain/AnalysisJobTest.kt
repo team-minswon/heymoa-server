@@ -28,11 +28,32 @@ class AnalysisJobTest :
                 job.status shouldBe AnalysisJobStatus.RUNNING
             }
 
-            it("PENDING이 아니면 거부한다") {
+            it("이미 RUNNING이면 멱등하게 유지한다") {
                 val job = AnalysisJob.create("0HZX2K7M9Q4AB")
                 job.markRunning()
 
-                shouldThrow<IllegalArgumentException> { job.markRunning() }
+                job.markRunning()
+
+                job.status shouldBe AnalysisJobStatus.RUNNING
+            }
+
+            it("종료 상태면 no-op으로 되돌리지 않는다") {
+                val job = AnalysisJob.create("0HZX2K7M9Q4AB")
+                job.markSucceeded("개요", "", "")
+
+                job.markRunning()
+
+                job.status shouldBe AnalysisJobStatus.SUCCEEDED
+            }
+        }
+
+        describe("markWatchdogRetried를 호출하면") {
+            it("retriedByWatchdog 플래그를 세운다") {
+                val job = AnalysisJob.create("0HZX2K7M9Q4AB")
+
+                job.markWatchdogRetried()
+
+                job.retriedByWatchdog shouldBe true
             }
         }
 

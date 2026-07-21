@@ -18,6 +18,9 @@ class AnalysisDispatchHandler(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    // AI 접수(202) 성공 시 markRunning. 실패는 삼키고 상태를 유지한다(잡 손실 방지 — 워치독이 재시도/타임아웃).
+    // 접수 후 응답 유실·markRunning 실패 같은 모호한 실패도 여기서 삼기므로, 재디스패치 실패를 즉시 FAILED로
+    // 단정하지 않고(워치독이) 다음 타임아웃까지 잡을 살려둔다.
     fun dispatch(job: AnalysisJobResult) {
         runCatching {
             val request = CreateAnalysisApiRequest(
@@ -33,7 +36,7 @@ class AnalysisDispatchHandler(
         }
             .onFailure { e ->
                 log.warn(
-                    "분석 디스패치 실패, PENDING 유지 (워치독 재시도 대상): analysisId={}, noteId={}",
+                    "분석 디스패치 실패, 상태 유지 (워치독 재시도 대상): analysisId={}, noteId={}",
                     job.analysisId,
                     job.noteId,
                     e,
