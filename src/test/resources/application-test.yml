@@ -5,6 +5,10 @@ app:
     base-url: http://localhost:8080
 
 spring:
+  datasource:
+    hikari:
+      minimum-idle: 1
+      maximum-pool-size: 5
   security:
     oauth2:
       client:
