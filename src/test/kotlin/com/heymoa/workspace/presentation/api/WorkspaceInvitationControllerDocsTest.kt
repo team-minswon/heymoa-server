@@ -26,6 +26,7 @@ import com.heymoa.workspace.application.exception.InvitationNotFoundException
 import com.heymoa.workspace.application.exception.InvitationNotPendingException
 import com.heymoa.workspace.application.exception.InviteeNotFoundException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
+import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.heymoa.workspace.domain.WorkspaceInvitationStatus
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import com.ninjasquad.springmockk.MockkBean
@@ -669,5 +670,229 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
             )
 
         verify(exactly = 1) { declineWorkspaceInvitationService(DocsFixtures.INVITATION_ID, DocsFixtures.MEMBER_ID) }
+    }
+
+    private fun errorDocument(identifier: String, summary: String, description: String) = document(
+        identifier = identifier,
+        resourceDetails = resourceDetails()
+            .tag("Workspace Invitations")
+            .summary(summary)
+            .description(description)
+            .responseSchema(Schema("AppErrorResponse")),
+        snippets = arrayOf(
+            responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+        ),
+    )
+
+    @Test
+    @WithMockMember
+    fun `멤버가 아니면 초대 생성 시 워크스페이스를 찾을 수 없다`() {
+        every { createWorkspaceInvitationService(createCommand()) } throws WorkspaceNotFoundException()
+
+        mockMvc.perform(
+            post("/v1/workspaces/{workspaceId}/invitations", DocsFixtures.WORKSPACE_ID)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(createRequestBody())
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("WORKSPACE_NOT_FOUND"))
+            .andDo(
+                errorDocument(
+                    "createWorkspaceInvitation_WorkspaceNotFoundException",
+                    "워크스페이스 초대 생성",
+                    "가입된 사용자를 이메일로 워크스페이스에 초대한다. ADMIN만 초대할 수 있고, 생성과 동시에 초대받은 사용자에게 알림이 저장된다.",
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `멤버가 아니면 초대 목록 조회 시 워크스페이스를 찾을 수 없다`() {
+        every {
+            getWorkspaceInvitationsService(DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID)
+        } throws WorkspaceNotFoundException()
+
+        mockMvc.perform(
+            get("/v1/workspaces/{workspaceId}/invitations", DocsFixtures.WORKSPACE_ID)
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("WORKSPACE_NOT_FOUND"))
+            .andDo(
+                errorDocument(
+                    "getWorkspaceInvitations_WorkspaceNotFoundException",
+                    "대기 중인 초대 목록 조회",
+                    "워크스페이스의 PENDING 초대를 최신순으로 조회한다. ADMIN만 조회할 수 있다.",
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `ADMIN이 아니면 초대 목록을 조회할 수 없다`() {
+        every {
+            getWorkspaceInvitationsService(DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID)
+        } throws WorkspaceAccessDeniedException()
+
+        mockMvc.perform(
+            get("/v1/workspaces/{workspaceId}/invitations", DocsFixtures.WORKSPACE_ID)
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.error.code").value("WORKSPACE_ACCESS_DENIED"))
+            .andDo(
+                errorDocument(
+                    "getWorkspaceInvitations_Forbidden",
+                    "대기 중인 초대 목록 조회",
+                    "워크스페이스의 PENDING 초대를 최신순으로 조회한다. ADMIN만 조회할 수 있다.",
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `멤버가 아니면 초대 취소 시 워크스페이스를 찾을 수 없다`() {
+        every {
+            cancelWorkspaceInvitationService(
+                DocsFixtures.WORKSPACE_ID,
+                DocsFixtures.INVITATION_ID,
+                DocsFixtures.MEMBER_ID,
+            )
+        } throws WorkspaceNotFoundException()
+
+        mockMvc.perform(
+            delete(
+                "/v1/workspaces/{workspaceId}/invitations/{invitationId}",
+                DocsFixtures.WORKSPACE_ID,
+                DocsFixtures.INVITATION_ID,
+            ).accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("WORKSPACE_NOT_FOUND"))
+            .andDo(
+                errorDocument(
+                    "cancelWorkspaceInvitation_WorkspaceNotFoundException",
+                    "초대 취소",
+                    "대기 중인 초대를 취소한다. 해당 워크스페이스의 ADMIN 누구나 취소할 수 있다.",
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `ADMIN이 아니면 초대를 취소할 수 없다`() {
+        every {
+            cancelWorkspaceInvitationService(
+                DocsFixtures.WORKSPACE_ID,
+                DocsFixtures.INVITATION_ID,
+                DocsFixtures.MEMBER_ID,
+            )
+        } throws WorkspaceAccessDeniedException()
+
+        mockMvc.perform(
+            delete(
+                "/v1/workspaces/{workspaceId}/invitations/{invitationId}",
+                DocsFixtures.WORKSPACE_ID,
+                DocsFixtures.INVITATION_ID,
+            ).accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.error.code").value("WORKSPACE_ACCESS_DENIED"))
+            .andDo(
+                errorDocument(
+                    "cancelWorkspaceInvitation_Forbidden",
+                    "초대 취소",
+                    "대기 중인 초대를 취소한다. 해당 워크스페이스의 ADMIN 누구나 취소할 수 있다.",
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `존재하지 않는 초대는 수락할 수 없다`() {
+        every {
+            acceptWorkspaceInvitationService(DocsFixtures.INVITATION_ID, DocsFixtures.MEMBER_ID)
+        } throws InvitationNotFoundException()
+
+        mockMvc.perform(
+            post("/v1/invitations/{invitationId}/accept", DocsFixtures.INVITATION_ID)
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("INVITATION_NOT_FOUND"))
+            .andDo(
+                errorDocument(
+                    "acceptWorkspaceInvitation_InvitationNotFoundException",
+                    "초대 수락",
+                    "받은 초대를 수락하고 워크스페이스 멤버가 된다. 초대받은 본인만 수락할 수 있으며 기본 워크스페이스는 바뀌지 않는다.",
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `존재하지 않는 초대는 거절할 수 없다`() {
+        every {
+            declineWorkspaceInvitationService(DocsFixtures.INVITATION_ID, DocsFixtures.MEMBER_ID)
+        } throws InvitationNotFoundException()
+
+        mockMvc.perform(
+            post("/v1/invitations/{invitationId}/decline", DocsFixtures.INVITATION_ID)
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("INVITATION_NOT_FOUND"))
+            .andDo(
+                errorDocument(
+                    "declineWorkspaceInvitation_InvitationNotFoundException",
+                    "초대 거절",
+                    "받은 초대를 거절한다. 초대받은 본인만 거절할 수 있다.",
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `초대받은 본인이 아니면 거절할 수 없다`() {
+        every {
+            declineWorkspaceInvitationService(DocsFixtures.INVITATION_ID, DocsFixtures.MEMBER_ID)
+        } throws InvitationAccessDeniedException()
+
+        mockMvc.perform(
+            post("/v1/invitations/{invitationId}/decline", DocsFixtures.INVITATION_ID)
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.error.code").value("INVITATION_ACCESS_DENIED"))
+            .andDo(
+                errorDocument(
+                    "declineWorkspaceInvitation_InvitationAccessDeniedException",
+                    "초대 거절",
+                    "받은 초대를 거절한다. 초대받은 본인만 거절할 수 있다.",
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `이미 처리된 초대는 거절할 수 없다`() {
+        every {
+            declineWorkspaceInvitationService(DocsFixtures.INVITATION_ID, DocsFixtures.MEMBER_ID)
+        } throws InvitationNotPendingException()
+
+        mockMvc.perform(
+            post("/v1/invitations/{invitationId}/decline", DocsFixtures.INVITATION_ID)
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.error.code").value("INVITATION_NOT_PENDING"))
+            .andDo(
+                errorDocument(
+                    "declineWorkspaceInvitation_InvitationNotPendingException",
+                    "초대 거절",
+                    "받은 초대를 거절한다. 초대받은 본인만 거절할 수 있다.",
+                ),
+            )
     }
 }
