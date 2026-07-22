@@ -1,0 +1,189 @@
+package com.heymoa.agentcontext.presentation.api
+
+import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
+import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
+import com.epages.restdocs.apispec.Schema
+import com.heymoa.agentcontext.application.GetInternalNoteContextService
+import com.heymoa.agentcontext.application.GetInternalWorkspaceNotesService
+import com.heymoa.agentcontext.application.dto.InternalNoteContextResult
+import com.heymoa.agentcontext.application.dto.InternalWorkspaceNoteProjection
+import com.heymoa.note.application.exception.NoteNotFoundException
+import com.heymoa.note.domain.MeetingStatus
+import com.heymoa.support.docs.AbstractDocsTest
+import com.heymoa.support.docs.AppResponseDocumentation
+import com.heymoa.support.docs.DocsFixtures
+import com.heymoa.support.docs.docsField
+import com.heymoa.support.docs.tsidField
+import com.heymoa.support.docs.tsidParameter
+import com.ninjasquad.springmockk.MockkBean
+import io.mockk.every
+import io.mockk.verify
+import org.junit.jupiter.api.Test
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
+import org.springframework.http.MediaType
+import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
+import org.springframework.restdocs.payload.JsonFieldType
+import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
+import org.springframework.restdocs.payload.PayloadDocumentation.responseFields
+import org.springframework.restdocs.request.RequestDocumentation.pathParameters
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.time.Instant
+
+@WebMvcTest(InternalAgentContextController::class)
+class InternalAgentContextControllerDocsTest : AbstractDocsTest() {
+    @MockkBean
+    private lateinit var getInternalWorkspaceNotesService: GetInternalWorkspaceNotesService
+
+    @MockkBean
+    private lateinit var getInternalNoteContextService: GetInternalNoteContextService
+
+    @Test
+    fun `워크스페이스 노트 목록을 반환한다`() {
+        every { getInternalWorkspaceNotesService(DocsFixtures.WORKSPACE_ID) } returns listOf(
+            InternalWorkspaceNoteProjection(
+                noteId = DocsFixtures.NOTE_ID,
+                title = "7월 3주차 스프린트 회의",
+                meetingStatus = MeetingStatus.ENDED,
+                createdAt = Instant.parse("2026-07-22T00:00:00Z"),
+                hasAnalysis = true,
+            ),
+        )
+
+        mockMvc.perform(
+            get("/internal/v1/workspaces/{workspaceId}/notes", DocsFixtures.WORKSPACE_ID)
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.notes[0].noteId").value(DocsFixtures.NOTE_ID))
+            .andDo(
+                document(
+                    identifier = "getInternalWorkspaceNotes_Success",
+                    resourceDetails = internalResource(
+                        "AI 내부 — 워크스페이스 노트 목록",
+                        "heymoa-ai의 agentic 검색 인덱스용 노트 목록. 내부 네트워크 전용 (인증 없음).",
+                        responseSchema = "InternalWorkspaceNotesResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("workspaceId", "워크스페이스 식별자", DocsFixtures.WORKSPACE_ID)),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                tsidField("data.notes[].noteId", "노트 식별자", DocsFixtures.NOTE_ID),
+                                fieldWithPath("data.notes[].title").description("노트 제목")
+                                    .docsField(JsonFieldType.STRING, example = "7월 3주차 스프린트 회의"),
+                                fieldWithPath("data.notes[].meetingStatus").description("회의 상태")
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        example = "ENDED",
+                                        enumValues = MeetingStatus.entries.map { it.name },
+                                    ),
+                                fieldWithPath("data.notes[].createdAt").description("노트 생성 시각")
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        format = "date-time",
+                                        example = "2026-07-22T00:00:00Z",
+                                    ),
+                                fieldWithPath("data.notes[].hasAnalysis")
+                                    .description("성공한 분석(요약) 존재 여부 — 깊이 읽을 노트 선별용")
+                                    .docsField(JsonFieldType.BOOLEAN, example = true),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+
+        verify(exactly = 1) { getInternalWorkspaceNotesService(DocsFixtures.WORKSPACE_ID) }
+    }
+
+    @Test
+    fun `노트 컨텍스트를 반환한다`() {
+        every { getInternalNoteContextService(DocsFixtures.NOTE_ID) } returns InternalNoteContextResult(
+            noteId = DocsFixtures.NOTE_ID,
+            title = "7월 3주차 스프린트 회의",
+            meetingStatus = MeetingStatus.ENDED,
+            transcript = listOf(InternalNoteContextResult.TranscriptLine("이번 주 배포 이슈부터 볼게요", 0)),
+            analysis = InternalNoteContextResult.AnalysisSummary("배포 이슈 논의…", "- APP-123 수정…", "- 릴리즈 주기…"),
+        )
+
+        mockMvc.perform(
+            get("/internal/v1/notes/{noteId}/context", DocsFixtures.NOTE_ID)
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.transcript[0].startMs").value(0))
+            .andDo(
+                document(
+                    identifier = "getInternalNoteContext_Success",
+                    resourceDetails = internalResource(
+                        "AI 내부 — 노트 컨텍스트",
+                        "scope=note 챗봇 컨텍스트 주입용 전사+요약 통째 조회. heymoa-ai가 메시지 처리 시 당겨간다. 내부 네트워크 전용 (인증 없음).",
+                        responseSchema = "InternalNoteContextResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("noteId", "노트 식별자", DocsFixtures.NOTE_ID)),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                tsidField("data.noteId", "노트 식별자", DocsFixtures.NOTE_ID),
+                                fieldWithPath("data.title").description("노트 제목")
+                                    .docsField(JsonFieldType.STRING, example = "7월 3주차 스프린트 회의"),
+                                fieldWithPath("data.meetingStatus").description("회의 상태")
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        example = "ENDED",
+                                        enumValues = MeetingStatus.entries.map { it.name },
+                                    ),
+                                fieldWithPath("data.transcript[].text").description("확정(final) 전사 본문, 시간순")
+                                    .docsField(JsonFieldType.STRING, example = "이번 주 배포 이슈부터 볼게요"),
+                                fieldWithPath("data.transcript[].startMs").description("발화 시작 시각 (ms)")
+                                    .docsField(JsonFieldType.NUMBER, format = "int64", example = 0),
+                                fieldWithPath("data.analysis").optional()
+                                    .description("요약 3종 — 성공한 분석이 없으면 null")
+                                    .docsField(JsonFieldType.OBJECT, nullable = true, contractRequired = true),
+                                fieldWithPath("data.analysis.overview").optional().description("회의 개요 (markdown)")
+                                    .docsField(JsonFieldType.STRING, example = "배포 이슈 논의…"),
+                                fieldWithPath("data.analysis.actionItems").optional()
+                                    .description("action item 목록 (markdown)")
+                                    .docsField(JsonFieldType.STRING, example = "- APP-123 수정…"),
+                                fieldWithPath("data.analysis.insights").optional().description("insight 목록 (markdown)")
+                                    .docsField(JsonFieldType.STRING, example = "- 릴리즈 주기…"),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+
+        verify(exactly = 1) { getInternalNoteContextService(DocsFixtures.NOTE_ID) }
+    }
+
+    @Test
+    fun `없는 노트의 컨텍스트 조회는 404를 응답한다`() {
+        every { getInternalNoteContextService(any()) } throws NoteNotFoundException()
+
+        mockMvc.perform(
+            get("/internal/v1/notes/{noteId}/context", DocsFixtures.NOTE_ID)
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("NOTE_NOT_FOUND"))
+            .andDo(
+                document(
+                    identifier = "getInternalNoteContext_NoteNotFoundException",
+                    resourceDetails = internalResource(
+                        "AI 내부 — 노트 컨텍스트",
+                        "scope=note 챗봇 컨텍스트 주입용 전사+요약 통째 조회. heymoa-ai가 메시지 처리 시 당겨간다. 내부 네트워크 전용 (인증 없음).",
+                        responseSchema = "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("noteId", "노트 식별자", DocsFixtures.NOTE_ID)),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    private fun internalResource(summary: String, description: String, responseSchema: String) = resourceDetails()
+        .tag("InternalAgentContext")
+        .summary(summary)
+        .description(description)
+        .responseSchema(Schema(responseSchema))
+}
