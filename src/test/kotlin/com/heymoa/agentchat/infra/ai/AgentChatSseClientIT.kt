@@ -13,7 +13,14 @@ import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 
 class AgentChatSseClientIT(private val client: AgentChatSseClient) : AbstractIntegrationTest() {
-    private fun request() = AgentChatMessageApiRequest("안녕", noteId = null, toolCredentials = emptyMap())
+    private fun request() = AgentChatMessageApiRequest(
+        message = "안녕",
+        scope = "workspace",
+        workspaceId = "0HZX2K7M9Q4AB",
+        noteId = null,
+        requestedBy = "테스트",
+        toolCredentials = emptyMap(),
+    )
 
     @Test
     fun `SSE 이벤트를 순서대로 전달하고 message_end content를 반환한다`() {

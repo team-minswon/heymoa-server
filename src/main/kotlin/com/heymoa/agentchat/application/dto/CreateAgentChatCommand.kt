@@ -1,3 +1,10 @@
 package com.heymoa.agentchat.application.dto
 
-data class CreateAgentChatCommand(val noteId: String?, val title: String?)
+import com.heymoa.agentchat.domain.AgentChatScope
+
+data class CreateAgentChatCommand(
+    val scope: AgentChatScope,
+    val workspaceId: String?,
+    val noteId: String?,
+    val title: String?,
+)
