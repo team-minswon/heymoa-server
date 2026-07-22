@@ -14,6 +14,7 @@ import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.analysis.application.exception.MeetingNotEndedException
 import com.heymoa.analysis.domain.AnalysisJobStatus
+import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.support.docs.AbstractDocsTest
@@ -93,6 +94,7 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
     @WithMockMember
     fun `회의 종료의 핵심 예외를 구분해 응답한다`() {
         val cases = listOf(
+            ErrorCase(NotMeetingStarterException(), 403, "NOT_MEETING_STARTER", "NotMeetingStarterException"),
             ErrorCase(MeetingAlreadyEndedException(), 409, "MEETING_ALREADY_ENDED", "MeetingAlreadyEndedException"),
             ErrorCase(
                 ActiveTranscriptionSessionException(),

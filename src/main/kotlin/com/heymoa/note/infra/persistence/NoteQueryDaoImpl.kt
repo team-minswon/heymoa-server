@@ -1,6 +1,7 @@
 package com.heymoa.note.infra.persistence
 
 import com.heymoa.note.application.NoteQueryDao
+import com.heymoa.note.application.dto.MeetingStartedBy
 import com.heymoa.note.application.dto.NoteListProjection
 import com.heymoa.note.application.dto.NoteProjection
 import com.heymoa.note.application.dto.NoteRecordingMetricProjection
@@ -8,6 +9,7 @@ import com.heymoa.note.application.dto.QNoteProjection
 import com.heymoa.note.application.dto.QNoteRecordingMetricProjection
 import com.heymoa.note.domain.QNote.Companion.note
 import com.heymoa.transcription.domain.QTranscriptionSession.Companion.transcriptionSession
+import com.heymoa.user.domain.QUser.Companion.user
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
 import java.time.Duration
@@ -21,12 +23,15 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
         note.createdAt,
         note.updatedAt,
         note.meetingStatus,
+        note.meetingStartedById,
+        user.name,
     )
 
     override fun findAllByProjectId(projectId: String): List<NoteListProjection> {
         val notes = queryFactory
             .select(projection)
             .from(note)
+            .leftJoin(user).on(user.id.eq(note.meetingStartedById))
             .where(note.projectId.eq(projectId))
             .orderBy(note.createdAt.desc(), note.id.desc())
             .fetch()
@@ -43,6 +48,9 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
                 updatedAt = projection.updatedAt,
                 lastRecordedAt = metrics.mapNotNull { it.startedAt }.maxOrNull(),
                 recordedDurationMs = metrics.sumOf { it.recordedDurationMs() },
+                meetingStartedBy = projection.meetingStartedById?.let { id ->
+                    MeetingStartedBy(id, requireNotNull(projection.meetingStartedByName))
+                },
             )
         }
     }
