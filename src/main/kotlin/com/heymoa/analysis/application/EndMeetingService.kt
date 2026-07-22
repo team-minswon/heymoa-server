@@ -32,7 +32,7 @@ class EndMeetingService(
             }
             open.interrupt(TranscriptionSessionEndReason.MEETING_ENDED, clock.instant())
         }
-        note.endMeeting()
+        note.endMeetingBy(userId)
         val job = analysisJobRepository.save(AnalysisJob.create(noteId))
         return AnalysisJobResult.from(job)
     }
