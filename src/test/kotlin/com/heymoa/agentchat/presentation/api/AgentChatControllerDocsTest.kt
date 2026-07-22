@@ -11,6 +11,7 @@ import com.heymoa.agentchat.application.dto.AgentChatResult
 import com.heymoa.agentchat.application.dto.CreateAgentChatCommand
 import com.heymoa.agentchat.application.exception.AgentChatNotFoundException
 import com.heymoa.agentchat.domain.AgentChatMessageRole
+import com.heymoa.agentchat.domain.AgentChatScope
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.support.docs.AbstractDocsTest
@@ -66,9 +67,19 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
     @WithMockMember
     fun `채팅 세션을 생성한다`() {
         every {
-            createAgentChatService(DocsFixtures.MEMBER_ID, CreateAgentChatCommand(DocsFixtures.NOTE_ID, "회의 후속"))
+            createAgentChatService(
+                DocsFixtures.MEMBER_ID,
+                CreateAgentChatCommand(AgentChatScope.NOTE, null, DocsFixtures.NOTE_ID, "회의 후속"),
+            )
         } returns
-            AgentChatResult(chatId, DocsFixtures.NOTE_ID, "회의 후속", Instant.parse("2026-07-22T00:00:00Z"))
+            AgentChatResult(
+                chatId,
+                AgentChatScope.NOTE,
+                DocsFixtures.WORKSPACE_ID,
+                DocsFixtures.NOTE_ID,
+                "회의 후속",
+                Instant.parse("2026-07-22T00:00:00Z"),
+            )
 
         mockMvc.perform(
             post("/v1/agent-chats")
@@ -121,7 +132,10 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             )
 
         verify(exactly = 1) {
-            createAgentChatService(DocsFixtures.MEMBER_ID, CreateAgentChatCommand(DocsFixtures.NOTE_ID, "회의 후속"))
+            createAgentChatService(
+                DocsFixtures.MEMBER_ID,
+                CreateAgentChatCommand(AgentChatScope.NOTE, null, DocsFixtures.NOTE_ID, "회의 후속"),
+            )
         }
     }
 

@@ -2,27 +2,16 @@ package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.dto.AgentChatResult
 import com.heymoa.agentchat.application.dto.CreateAgentChatCommand
-import com.heymoa.agentchat.domain.AgentChat
-import com.heymoa.note.application.NoteAccessHandler
-import com.heymoa.project.application.ProjectRepository
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
-import org.springframework.transaction.annotation.Transactional
 
 @Service
-class CreateAgentChatService(
-    private val agentChatRepository: AgentChatRepository,
-    private val noteAccessHandler: NoteAccessHandler,
-    private val projectRepository: ProjectRepository,
-) {
-    @Transactional
-    operator fun invoke(userId: String, command: CreateAgentChatCommand): AgentChatResult {
-        // V10 이후 임시 브릿지: noteId 필수 경로만 동작. Task 2에서 scope 분기로 재작성된다.
-        val note = command.noteId?.let { noteAccessHandler.requireNoteMember(userId, it) }
-            ?: throw IllegalArgumentException("scope 재작성 전 임시로 noteId가 필요합니다.")
-        val project = requireNotNull(projectRepository.findById(note.projectId))
-        val chat = agentChatRepository.save(
-            AgentChat.createNoteScope(userId, project.workspaceId, command.noteId, command.title),
-        )
-        return AgentChatResult.from(chat)
+class CreateAgentChatService(private val createAgentChatHandler: CreateAgentChatHandler) {
+    operator fun invoke(userId: String, command: CreateAgentChatCommand): AgentChatResult = try {
+        createAgentChatHandler.create(userId, command)
+    } catch (e: DataIntegrityViolationException) {
+        // 같은 대상 동시 생성 경합: 둘 다 기존 활성을 전환하고 삽입해 partial unique index에 걸린 경우.
+        // 재시도하면 먼저 들어간 세션이 전환 대상으로 잡혀 성공한다.
+        createAgentChatHandler.create(userId, command)
     }
 }

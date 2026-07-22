@@ -4,6 +4,7 @@ import com.heymoa.agentchat.application.CreateAgentChatService
 import com.heymoa.agentchat.application.GetAgentChatMessagesService
 import com.heymoa.agentchat.application.RelayAgentChatMessageService
 import com.heymoa.agentchat.application.dto.CreateAgentChatCommand
+import com.heymoa.agentchat.domain.AgentChatScope
 import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_SSE_EXECUTOR
 import com.heymoa.agentchat.presentation.api.dto.AgentChatMessagesResponse
 import com.heymoa.agentchat.presentation.api.dto.AgentChatResponse
@@ -42,7 +43,14 @@ class AgentChatController(
         @AuthenticationPrincipal principal: UserPrincipal,
         @Valid @RequestBody request: CreateAgentChatRequest,
     ): ResponseEntity<AppResponse<AgentChatResponse>> {
-        val result = createAgentChatService(principal.userId, CreateAgentChatCommand(request.noteId, request.title))
+        // Task 5 재작성 전 임시 브릿지: 현재 요청 계약은 note scope만 표현하므로 noteId가 필수다.
+        val command = CreateAgentChatCommand(
+            scope = AgentChatScope.NOTE,
+            workspaceId = null,
+            noteId = requireNotNull(request.noteId) { "Task 5 재작성 전 임시로 noteId가 필요합니다." },
+            title = request.title,
+        )
+        val result = createAgentChatService(principal.userId, command)
         return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(AgentChatResponse.from(result)))
     }
 
