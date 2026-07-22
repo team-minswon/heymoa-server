@@ -23,6 +23,9 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
 
     // note
     NOTE_NOT_FOUND(HttpStatus.NOT_FOUND, "노트를 찾을 수 없습니다."),
+    NOT_MEETING_STARTER(HttpStatus.FORBIDDEN, "회의 시작자만 조작할 수 있습니다."),
+    MEETING_NOT_IN_PROGRESS(HttpStatus.CONFLICT, "진행 중인 회의가 아닙니다."),
+    MEETING_NOT_PAUSED(HttpStatus.CONFLICT, "중지된 회의가 아닙니다."),
 
     // transcription
     TRANSCRIPTION_SESSION_NOT_FOUND(HttpStatus.NOT_FOUND, "전사 세션을 찾을 수 없습니다."),

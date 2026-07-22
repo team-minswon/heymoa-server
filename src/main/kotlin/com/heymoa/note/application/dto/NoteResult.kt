@@ -11,15 +11,17 @@ data class NoteResult(
     val createdAt: Instant,
     val updatedAt: Instant,
     val meetingStatus: MeetingStatus,
+    val meetingStartedBy: MeetingStartedBy?,
 ) {
     companion object {
-        fun from(note: Note): NoteResult = NoteResult(
+        fun from(note: Note, meetingStartedBy: MeetingStartedBy?): NoteResult = NoteResult(
             noteId = requireNotNull(note.id) { "저장된 노트 ID가 없습니다." },
             projectId = note.projectId,
             title = note.title,
             createdAt = note.createdAt,
             updatedAt = note.updatedAt,
             meetingStatus = note.meetingStatus,
+            meetingStartedBy = meetingStartedBy,
         )
     }
 }

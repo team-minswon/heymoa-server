@@ -1,6 +1,7 @@
 package com.heymoa.transcription.application
 
 import com.heymoa.note.application.NoteAccessHandler
+import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
@@ -43,7 +44,9 @@ class TranscriptionSessionLifecycleHandlerTest :
                     every { status } returns TranscriptionSessionStatus.READY
                 }
                 every { repository.findById(connectSessionId) } returns session
-                every { noteAccessHandler.requireNoteMember(connectUserId, connectNoteId) } returns mockk()
+                every { noteAccessHandler.requireNoteMember(connectUserId, connectNoteId) } returns mockk {
+                    every { meetingStartedById } returns connectUserId
+                }
 
                 handler.requireConnectable(connectUserId, connectSessionId)
 
@@ -56,9 +59,26 @@ class TranscriptionSessionLifecycleHandlerTest :
                     every { status } returns TranscriptionSessionStatus.ACTIVE
                 }
                 every { repository.findById(connectSessionId) } returns session
-                every { noteAccessHandler.requireNoteMember(connectUserId, connectNoteId) } returns mockk()
+                every { noteAccessHandler.requireNoteMember(connectUserId, connectNoteId) } returns mockk {
+                    every { meetingStartedById } returns connectUserId
+                }
 
                 shouldThrow<TranscriptionSessionNotActiveException> {
+                    handler.requireConnectable(connectUserId, connectSessionId)
+                }
+            }
+
+            it("시작자가 아니면 연결을 거부한다") {
+                val session = mockk<TranscriptionSession> {
+                    every { this@mockk.noteId } returns connectNoteId
+                    every { status } returns TranscriptionSessionStatus.READY
+                }
+                every { repository.findById(connectSessionId) } returns session
+                every { noteAccessHandler.requireNoteMember(connectUserId, connectNoteId) } returns mockk {
+                    every { meetingStartedById } returns "0HZX2K7M9Q4AZ"
+                }
+
+                shouldThrow<NotMeetingStarterException> {
                     handler.requireConnectable(connectUserId, connectSessionId)
                 }
             }
@@ -76,6 +96,7 @@ class TranscriptionSessionLifecycleHandlerTest :
                 every { repository.findByIdForUpdate(sessionId) } returns session
                 every { noteAccessHandler.requireNoteMember(userId, noteId) } returns mockk {
                     every { meetingStatus } returns MeetingStatus.IN_PROGRESS
+                    every { meetingStartedById } returns userId
                 }
 
                 handler.activate(userId, sessionId)
@@ -93,6 +114,7 @@ class TranscriptionSessionLifecycleHandlerTest :
                 every { repository.findByIdForUpdate(sessionId) } returns session
                 every { noteAccessHandler.requireNoteMember(userId, noteId) } returns mockk {
                     every { meetingStatus } returns MeetingStatus.IN_PROGRESS
+                    every { meetingStartedById } returns userId
                 }
 
                 shouldThrow<TranscriptionSessionNotActiveException> {
@@ -110,11 +132,28 @@ class TranscriptionSessionLifecycleHandlerTest :
                 }
                 val endedNote = mockk<Note> {
                     every { meetingStatus } returns MeetingStatus.ENDED
+                    every { meetingStartedById } returns userId
                 }
                 every { repository.findByIdForUpdate(sessionId) } returns session
                 every { noteAccessHandler.requireNoteMember(userId, noteId) } returns endedNote
 
                 shouldThrow<TranscriptionSessionNotActiveException> {
+                    handler.activate(userId, sessionId)
+                }
+
+                verify(exactly = 0) { session.activate(any()) }
+            }
+
+            it("시작자가 아니면 활성화를 거부한다") {
+                val session = mockk<TranscriptionSession> {
+                    every { this@mockk.noteId } returns noteId
+                }
+                every { repository.findByIdForUpdate(sessionId) } returns session
+                every { noteAccessHandler.requireNoteMember(userId, noteId) } returns mockk {
+                    every { meetingStartedById } returns "0HZX2K7M9Q4AZ"
+                }
+
+                shouldThrow<NotMeetingStarterException> {
                     handler.activate(userId, sessionId)
                 }
 

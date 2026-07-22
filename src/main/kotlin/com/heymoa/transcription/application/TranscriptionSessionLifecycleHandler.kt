@@ -1,7 +1,9 @@
 package com.heymoa.transcription.application
 
 import com.heymoa.note.application.NoteAccessHandler
+import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.domain.MeetingStatus
+import com.heymoa.note.domain.Note
 import com.heymoa.transcription.application.dto.ActivatedTranscriptionSession
 import com.heymoa.transcription.application.dto.TranscriptionSessionResult
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
@@ -22,7 +24,8 @@ class TranscriptionSessionLifecycleHandler(
     fun requireConnectable(userId: String, sessionId: String) {
         val session = sessionRepository.findById(sessionId)
             ?: throw TranscriptionSessionNotFoundException()
-        noteAccessHandler.requireNoteMember(userId, session.noteId)
+        val note = noteAccessHandler.requireNoteMember(userId, session.noteId)
+        requireStarter(note, userId)
         if (session.status != TranscriptionSessionStatus.READY) {
             throw TranscriptionSessionNotActiveException()
         }
@@ -33,6 +36,7 @@ class TranscriptionSessionLifecycleHandler(
         val session = sessionRepository.findByIdForUpdate(sessionId)
             ?: throw TranscriptionSessionNotFoundException()
         val note = noteAccessHandler.requireNoteMember(userId, session.noteId)
+        requireStarter(note, userId)
         if (note.meetingStatus == MeetingStatus.ENDED) {
             throw TranscriptionSessionNotActiveException()
         }
@@ -46,6 +50,13 @@ class TranscriptionSessionLifecycleHandler(
         }
         session.activate(now)
         return ActivatedTranscriptionSession.from(session)
+    }
+
+    /** 세션 생성뿐 아니라 WS 연결·활성화 경로에서도 시작자만 녹음을 제어할 수 있다 (세션이 있으면 시작자는 항상 기록돼 있음). */
+    private fun requireStarter(note: Note, userId: String) {
+        if (note.meetingStartedById != userId) {
+            throw NotMeetingStarterException()
+        }
     }
 
     @Transactional

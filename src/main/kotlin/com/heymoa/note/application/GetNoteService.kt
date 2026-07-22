@@ -5,8 +5,13 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 @Service
-class GetNoteService(private val noteAccessHandler: NoteAccessHandler) {
+class GetNoteService(
+    private val noteAccessHandler: NoteAccessHandler,
+    private val meetingStarterHandler: MeetingStarterHandler,
+) {
     @Transactional(readOnly = true)
-    operator fun invoke(userId: String, noteId: String): NoteResult =
-        NoteResult.from(noteAccessHandler.requireNoteMember(userId, noteId))
+    operator fun invoke(userId: String, noteId: String): NoteResult {
+        val note = noteAccessHandler.requireNoteMember(userId, noteId)
+        return NoteResult.from(note, meetingStarterHandler.resolve(note))
+    }
 }

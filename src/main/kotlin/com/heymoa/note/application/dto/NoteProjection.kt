@@ -11,4 +11,6 @@ data class NoteProjection @QueryProjection constructor(
     val createdAt: Instant,
     val updatedAt: Instant,
     val meetingStatus: MeetingStatus,
+    val meetingStartedById: String?,
+    val meetingStartedByName: String?,
 )
