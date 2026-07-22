@@ -41,11 +41,12 @@ class RelayNoteSharedChatMessageService(
     fun relay(userId: String, noteId: String, message: String, onEvent: (String, String) -> Unit) {
         val chat = noteSharedChatLockHandler.acquire(userId, noteId)
         val chatId = requireNotNull(chat.id)
-        val requestedBy = userRepository.findById(userId)?.name ?: throw UserNotFoundException()
-        val credentials = toolCredentialsHandler.buildForWorkspace(chat.workspaceId)
-        appendNoteSharedChatMessageHandler.append(chatId, NoteSharedChatMessageRole.USER, userId, message)
 
         try {
+            val requestedBy = userRepository.findById(userId)?.name ?: throw UserNotFoundException()
+            val credentials = toolCredentialsHandler.buildForWorkspace(chat.workspaceId)
+            appendNoteSharedChatMessageHandler.append(chatId, NoteSharedChatMessageRole.USER, userId, message)
+
             var terminalEvent: Pair<String, String>? = null
             val finalContent = dispatchAgentChatHandler.stream(
                 chatId,
@@ -68,7 +69,7 @@ class RelayNoteSharedChatMessageService(
             }
             terminalEvent?.let { (name, data) -> onEvent(name, data) }
         } finally {
-            noteSharedChatLockHandler.release(chatId)
+            noteSharedChatLockHandler.release(chatId, userId)
         }
     }
 

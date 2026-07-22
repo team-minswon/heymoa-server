@@ -1,12 +1,14 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.MemberFixture
+import com.heymoa.agentchat.application.exception.AgentChatStreamException
 import com.heymoa.agentchat.application.exception.ChatLockedException
 import com.heymoa.agentchat.application.exception.MeetingNotActiveException
 import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
 import com.heymoa.agentchat.infra.persistence.NoteSharedChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.NoteSharedChatMessageJpaRepository
 import com.heymoa.agentchat.saveMemberWithNote
+import com.heymoa.note.domain.Note
 import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
@@ -80,26 +82,27 @@ class RelayNoteSharedChatMessageServiceIT(
     fun `동시 전송 시 한쪽만 잠금을 획득하고 나머지는 CHAT_LOCKED다`() {
         val f = startActiveMeeting()
         val otherUserId = addMember(f.workspaceId)
-        val acquired = CountDownLatch(1)
-        val proceed = CountDownLatch(1)
-        val executor = Executors.newFixedThreadPool(1)
+        // 잠금을 얻은 한쪽만 dispatch에 도달하므로 응답도 하나만 넣는다 — 남기면 다음 테스트로 샌다.
+        server.enqueue(sse("event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답1\"}\n\n"))
+        val ready = CountDownLatch(2)
+        val start = CountDownLatch(1)
+        val executor = Executors.newFixedThreadPool(2)
         try {
-            val holder = executor.submit(
-                Callable {
-                    runCatching {
-                        lockHandler.acquire(f.userId, f.noteId)
-                        acquired.countDown()
-                        proceed.await()
-                    }
-                },
-            )
-            acquired.await()
+            val futures = listOf(f.userId, otherUserId).map { userId ->
+                executor.submit(
+                    Callable {
+                        ready.countDown()
+                        start.await()
+                        runCatching { service.relay(userId, f.noteId, "질문") { _, _ -> } }
+                    },
+                )
+            }
+            ready.await()
+            start.countDown()
+            val results = futures.map { it.get() }
 
-            val result = runCatching { service.relay(otherUserId, f.noteId, "질문") { _, _ -> } }
-            proceed.countDown()
-            holder.get()
-
-            assertThat(result.exceptionOrNull()).isInstanceOf(ChatLockedException::class.java)
+            assertThat(results.count { it.isSuccess }).isEqualTo(1)
+            assertThat(results.count { it.exceptionOrNull() is ChatLockedException }).isEqualTo(1)
         } finally {
             executor.shutdownNow()
         }
@@ -155,6 +158,32 @@ class RelayNoteSharedChatMessageServiceIT(
     }
 
     @Test
+    fun `acquire 이후 dispatch 이전에 예외가 나도 잠금을 해제한다`() {
+        val f = startActiveMeeting()
+
+        // USER tee 저장(dispatch 이전)이 도메인 검증(공백 메시지 금지)으로 실패하는 경로 — acquire~dispatch
+        // 구간이 try 밖이었다면 여기서 잠금이 TTL만큼 유출된다.
+        assertThatThrownBy { service.relay(f.userId, f.noteId, "   ") { _, _ -> } }
+            .isInstanceOf(IllegalArgumentException::class.java)
+
+        val chat = requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId))
+        assertThat(chat.isLockedAt(Instant.now())).isFalse()
+    }
+
+    @Test
+    fun `dispatch가 예외를 던져도 잠금을 해제한다`() {
+        val f = startActiveMeeting()
+        server.enqueue(MockResponse().setResponseCode(500))
+
+        assertThatThrownBy { service.relay(f.userId, f.noteId, "질문") { _, _ -> } }
+            .isInstanceOf(AgentChatStreamException::class.java)
+        server.takeRequest()
+
+        val chat = requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId))
+        assertThat(chat.isLockedAt(Instant.now())).isFalse()
+    }
+
+    @Test
     fun `워크스페이스 비멤버는 조회·중계 모두 거부된다`() {
         val f = startActiveMeeting()
         val outsider = saveFixture().userId
@@ -180,7 +209,7 @@ class RelayNoteSharedChatMessageServiceIT(
         return f
     }
 
-    private fun mutateNote(noteId: String, block: (com.heymoa.note.domain.Note) -> Unit) {
+    private fun mutateNote(noteId: String, block: (Note) -> Unit) {
         val note = requireNotNull(noteJpaRepository.findByIdOrNull(noteId))
         block(note)
         noteJpaRepository.saveAndFlush(note)
