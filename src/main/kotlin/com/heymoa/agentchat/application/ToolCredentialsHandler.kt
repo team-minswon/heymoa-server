@@ -3,16 +3,35 @@ package com.heymoa.agentchat.application
 import com.heymoa.agentchat.application.dto.ToolCredentialsResult
 import com.heymoa.integration.application.GetToolAccessTokenHandler
 import com.heymoa.integration.domain.ToolProvider
+import com.heymoa.note.application.NoteRepository
+import com.heymoa.project.application.ProjectRepository
 import org.springframework.stereotype.Component
 
-/** 유저가 연동한 도구들의 단기 access token을 provider별로 모은다(APP-68 발급 핸들러 소비). */
+/** 워크스페이스에 연동된 도구들의 단기 access token을 provider별로 모은다 (기획 v2: 워크스페이스 자산). */
 @Component
-class ToolCredentialsHandler(private val getToolAccessTokenHandler: GetToolAccessTokenHandler) {
-    fun build(userId: String): ToolCredentialsResult {
+class ToolCredentialsHandler(
+    private val getToolAccessTokenHandler: GetToolAccessTokenHandler,
+    private val noteRepository: NoteRepository,
+    private val projectRepository: ProjectRepository,
+) {
+    fun buildForWorkspace(workspaceId: String?): ToolCredentialsResult {
+        if (workspaceId == null) return ToolCredentialsResult(emptyMap())
         val credentials = ToolProvider.entries.mapNotNull { provider ->
-            getToolAccessTokenHandler.invoke(userId, provider)?.let { credentialKey(provider) to it }
+            getToolAccessTokenHandler.invoke(workspaceId, provider)?.let { credentialKey(provider) to it }
         }.toMap()
         return ToolCredentialsResult(credentials)
+    }
+
+    /**
+     * 노트 → 프로젝트 → 워크스페이스로 도출해 크리덴셜을 만든다.
+     * noteId가 없는 채팅(워크스페이스 스코프)은 APP-106에서 agent_chats에 workspaceId가 생기기 전까지 빈 값.
+     */
+    fun buildForNote(noteId: String?): ToolCredentialsResult {
+        val workspaceId = noteId
+            ?.let { noteRepository.findById(it) }
+            ?.let { projectRepository.findById(it.projectId) }
+            ?.workspaceId
+        return buildForWorkspace(workspaceId)
     }
 
     private fun credentialKey(provider: ToolProvider): String = provider.name.lowercase()
