@@ -27,4 +27,17 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     // transcription
     TRANSCRIPTION_SESSION_NOT_FOUND(HttpStatus.NOT_FOUND, "전사 세션을 찾을 수 없습니다."),
     ACTIVE_TRANSCRIPTION_SESSION(HttpStatus.CONFLICT, "이미 진행 가능한 전사 세션이 있습니다."),
+
+    // analysis
+    MEETING_ALREADY_ENDED(HttpStatus.CONFLICT, "이미 종료된 회의입니다."),
+    MEETING_NOT_ENDED(HttpStatus.CONFLICT, "회의가 아직 종료되지 않았습니다."),
+    ANALYSIS_IN_PROGRESS(HttpStatus.CONFLICT, "이미 진행 중인 분석이 있습니다."),
+    ANALYSIS_JOB_NOT_FOUND(HttpStatus.NOT_FOUND, "분석 잡을 찾을 수 없습니다."),
+
+    // integration
+    INTEGRATION_NOT_FOUND(HttpStatus.NOT_FOUND, "연동을 찾을 수 없습니다."),
+    OAUTH_REAUTH_REQUIRED(HttpStatus.CONFLICT, "연동 재인증이 필요합니다."),
+
+    // agent chat
+    AGENT_CHAT_NOT_FOUND(HttpStatus.NOT_FOUND, "채팅 세션을 찾을 수 없습니다."),
 }

@@ -11,6 +11,8 @@ interface TranscriptionSessionRepository {
 
     fun findOpenByNoteId(noteId: String): TranscriptionSession?
 
+    fun findOpenByNoteIdForUpdate(noteId: String): TranscriptionSession?
+
     fun findAllOpenForUpdate(): List<TranscriptionSession>
 
     fun flush()

@@ -6,4 +6,5 @@ enum class TranscriptionSessionEndReason {
     CLIENT_PROTOCOL_ERROR,
     STT_PROVIDER_ERROR,
     INTERNAL_ERROR,
+    MEETING_ENDED,
 }

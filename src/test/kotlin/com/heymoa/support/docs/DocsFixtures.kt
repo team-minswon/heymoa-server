@@ -9,6 +9,7 @@ object DocsFixtures {
     const val NOTE_ID = "0HZX2K7M9Q4AF"
     const val SESSION_ID = "0HZX2K7M9Q4AG"
     const val SEGMENT_ID = "0HZX2K7M9Q4AH"
+    const val ANALYSIS_ID = "0K9GVJT2C4Q1Z"
     const val MEMBER_NAME = "홍길동"
     const val MEMBER_EMAIL = "hong@example.com"
     const val WORKSPACE_NAME = "제품 팀"

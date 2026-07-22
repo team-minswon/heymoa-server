@@ -1,0 +1,152 @@
+package com.heymoa.agentchat.application
+
+import com.heymoa.agentchat.domain.AgentChat
+import com.heymoa.agentchat.domain.AgentChatMessageRole
+import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
+import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
+import com.heymoa.agentchat.saveMemberWithNote
+import com.heymoa.integration.domain.ToolConnection
+import com.heymoa.integration.domain.ToolProvider
+import com.heymoa.integration.infra.TokenEncryptor
+import com.heymoa.integration.infra.persistence.ToolConnectionJpaRepository
+import com.heymoa.note.infra.persistence.NoteJpaRepository
+import com.heymoa.project.infra.persistence.ProjectJpaRepository
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.user.infra.persistence.UserJpaRepository
+import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
+import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.Test
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
+import java.time.Instant
+
+class RelayAgentChatMessageServiceIT(
+    private val service: RelayAgentChatMessageService,
+    private val agentChatJpaRepository: AgentChatJpaRepository,
+    private val agentChatMessageJpaRepository: AgentChatMessageJpaRepository,
+    private val toolConnectionJpaRepository: ToolConnectionJpaRepository,
+    private val tokenEncryptor: TokenEncryptor,
+    private val workspaceJpaRepository: WorkspaceJpaRepository,
+    private val userJpaRepository: UserJpaRepository,
+    private val memberJpaRepository: WorkspaceMemberJpaRepository,
+    private val projectJpaRepository: ProjectJpaRepository,
+    private val noteJpaRepository: NoteJpaRepository,
+) : AbstractIntegrationTest() {
+    @Test
+    fun `유저 메시지와 assistant 응답을 tee 저장하고 이벤트를 전달한다`() {
+        val userId = saveUser()
+        val chatId = saveChat(userId)
+        server.enqueue(
+            sse(
+                """
+                event: message_start
+                data: {"chatId":"$chatId","messageId":"m1"}
+
+                event: token
+                data: {"delta":"완성"}
+
+                event: message_end
+                data: {"messageId":"m1","content":"완성 응답"}
+
+                """.trimIndent(),
+            ),
+        )
+        val events = mutableListOf<String>()
+
+        service.relay(userId, chatId, "질문") { name, _ -> events.add(name) }
+        server.takeRequest()
+
+        assertThat(events).containsExactly("message_start", "token", "message_end")
+        val saved = messagesOf(chatId)
+        assertThat(saved).containsExactly(
+            AgentChatMessageRole.USER to "질문",
+            AgentChatMessageRole.ASSISTANT to "완성 응답",
+        )
+    }
+
+    @Test
+    fun `error로 끝나면 assistant 응답은 저장하지 않는다`() {
+        val userId = saveUser()
+        val chatId = saveChat(userId)
+        server.enqueue(
+            sse(
+                """
+                event: token
+                data: {"delta":"부분"}
+
+                event: error
+                data: {"code":"LLM_PROVIDER_ERROR","message":"장애"}
+
+                """.trimIndent(),
+            ),
+        )
+
+        service.relay(userId, chatId, "질문") { _, _ -> }
+        server.takeRequest()
+
+        assertThat(messagesOf(chatId)).containsExactly(AgentChatMessageRole.USER to "질문")
+    }
+
+    @Test
+    fun `연동 도구의 단기 토큰을 AI 요청에 동봉한다`() {
+        val userId = saveUser()
+        toolConnectionJpaRepository.saveAndFlush(
+            ToolConnection.create(
+                userId,
+                ToolProvider.LINEAR,
+                tokenEncryptor.encrypt("linear-access-token"),
+                null,
+                Instant.now().plusSeconds(3600),
+                "read",
+            ),
+        )
+        val chatId = saveChat(userId)
+        server.enqueue(sse("event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답\"}\n\n"))
+
+        service.relay(userId, chatId, "질문") { _, _ -> }
+        val request = server.takeRequest()
+
+        val body = request.body.readUtf8()
+        assertThat(body).contains("toolCredentials").contains("linear").contains("linear-access-token")
+    }
+
+    private fun saveUser(): String = saveMemberWithNote(
+        workspaceJpaRepository,
+        userJpaRepository,
+        memberJpaRepository,
+        projectJpaRepository,
+        noteJpaRepository,
+    ).userId
+
+    private fun saveChat(userId: String): String =
+        requireNotNull(agentChatJpaRepository.saveAndFlush(AgentChat.create(userId, null, "대화")).id)
+
+    private fun messagesOf(chatId: String): List<Pair<AgentChatMessageRole, String>> =
+        agentChatMessageJpaRepository.findAll()
+            .filter { it.chatId == chatId }
+            .sortedWith(compareBy({ it.createdAt }, { it.id }))
+            .map { it.role to it.content }
+
+    private fun sse(body: String): MockResponse =
+        MockResponse().setHeader("Content-Type", "text/event-stream").setBody(body)
+
+    companion object {
+        private val server = MockWebServer().apply { start() }
+
+        @JvmStatic
+        @DynamicPropertySource
+        fun aiEndpoint(registry: DynamicPropertyRegistry) {
+            registry.add("analysis.ai.base-url") { server.url("/").toString() }
+        }
+
+        @JvmStatic
+        @AfterAll
+        fun shutdown() {
+            server.shutdown()
+        }
+    }
+}

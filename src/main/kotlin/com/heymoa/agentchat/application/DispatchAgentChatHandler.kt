@@ -1,0 +1,23 @@
+package com.heymoa.agentchat.application
+
+import com.heymoa.agentchat.infra.ai.AgentChatSseClient
+import com.heymoa.agentchat.infra.ai.dto.AgentChatMessageApiRequest
+import org.springframework.stereotype.Component
+
+/**
+ * AI 요청 조립 + SSE 스트림 조율을 캡슐화한다(Service → Handler → Infra 경계).
+ * 정상 종료 시 assistant content, error/미완결은 클라이언트가 null/예외로 신호한다.
+ */
+@Component
+class DispatchAgentChatHandler(private val agentChatSseClient: AgentChatSseClient) {
+    fun stream(
+        chatId: String,
+        noteId: String?,
+        message: String,
+        toolCredentials: Map<String, String>,
+        onEvent: (String, String) -> Unit,
+    ): String? {
+        val request = AgentChatMessageApiRequest(message = message, noteId = noteId, toolCredentials = toolCredentials)
+        return agentChatSseClient.stream(chatId, request, onEvent)
+    }
+}
