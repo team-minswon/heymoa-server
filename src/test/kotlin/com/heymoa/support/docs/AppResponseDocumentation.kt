@@ -14,9 +14,11 @@ object AppResponseDocumentation {
             type = JsonFieldType.BOOLEAN,
             example = true,
         ),
+        // nullable≠optional — data 키는 값이 null이어도 항상 존재하므로 계약상 required를 유지한다.
         fieldWithPath("data").description("성공 응답 데이터").docsField(
             type = JsonFieldType.OBJECT,
             optional = dataNullable,
+            contractRequired = dataNullable,
             nullable = dataNullable,
         ),
         fieldWithPath("error").description("성공 시 null인 오류 정보").docsField(

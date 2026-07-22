@@ -71,12 +71,12 @@ class CreateAgentChatServiceIT(
     }
 
     @Test
-    fun `같은 대상에 동시 생성 요청이 와도 둘 다 성공하고 활성 세션은 하나만 남는다`() {
+    fun `같은 대상에 동시 생성 요청이 셋 겹쳐도 전부 성공하고 활성 세션은 하나만 남는다`() {
         val f = fixture()
         val start = CountDownLatch(1)
-        val executor = Executors.newFixedThreadPool(2)
+        val executor = Executors.newFixedThreadPool(3)
         try {
-            val futures = (1..2).map {
+            val futures = (1..3).map {
                 executor.submit(
                     Callable {
                         start.await()
@@ -89,7 +89,7 @@ class CreateAgentChatServiceIT(
             start.countDown()
             val results = futures.map { it.get() }
 
-            assertThat(results).allMatch { it.isSuccess } // 재시도로 둘 다 성공
+            assertThat(results).allMatch { it.isSuccess } // 재시도끼리 재충돌해도 반복 재시도로 전부 성공
 
             val activeChats = agentChatJpaRepository.findAll()
                 .filter { it.userId == f.userId && it.noteId == f.noteId && it.active }
