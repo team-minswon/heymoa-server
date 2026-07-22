@@ -6,4 +6,6 @@ interface NotificationRepository {
     fun save(notification: Notification): Notification
 
     fun findById(id: String): Notification?
+
+    fun findByIdForUpdate(id: String): Notification?
 }

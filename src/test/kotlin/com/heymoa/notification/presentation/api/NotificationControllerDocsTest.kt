@@ -217,6 +217,34 @@ class NotificationControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
+    fun `알림 ID 형식이 잘못되면 읽음 처리 요청을 거부한다`() {
+        mockMvc.perform(
+            put("/v1/notifications/{notificationId}/read", "short-id")
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+            .andExpect(jsonPath("$.success").value(false))
+            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+            .andDo(
+                document(
+                    identifier = "markNotificationRead_BadRequest",
+                    resourceDetails = resourceDetails()
+                        .tag("Notifications")
+                        .summary("알림 읽음 처리")
+                        .description("알림을 읽음 처리한다. 이미 읽은 알림은 처음 읽은 시각을 유지한다.")
+                        .responseSchema(Schema("AppErrorResponse")),
+                    snippets = arrayOf(
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+
+        verify(exactly = 0) { markNotificationReadService(any(), any()) }
+    }
+
+    @Test
+    @WithMockMember
     fun `본인 알림이 아니면 읽음 처리 요청을 거부한다`() {
         every {
             markNotificationReadService(DocsFixtures.NOTIFICATION_ID, DocsFixtures.MEMBER_ID)

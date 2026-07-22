@@ -12,7 +12,7 @@ class MarkNotificationReadService(
 ) {
     @Transactional
     operator fun invoke(notificationId: String, userId: String) {
-        val notification = notificationRepository.findById(notificationId)
+        val notification = notificationRepository.findByIdForUpdate(notificationId)
             ?: throw NotificationNotFoundException()
         if (notification.userId != userId) {
             throw NotificationNotFoundException()
