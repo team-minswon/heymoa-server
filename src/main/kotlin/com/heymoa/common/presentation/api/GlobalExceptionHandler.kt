@@ -16,6 +16,12 @@ import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
 import com.heymoa.user.application.exception.UserNotFoundException
+import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
+import com.heymoa.workspace.application.exception.DuplicatePendingInvitationException
+import com.heymoa.workspace.application.exception.InvitationAccessDeniedException
+import com.heymoa.workspace.application.exception.InvitationNotFoundException
+import com.heymoa.workspace.application.exception.InvitationNotPendingException
+import com.heymoa.workspace.application.exception.InviteeNotFoundException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import org.slf4j.LoggerFactory
@@ -39,6 +45,12 @@ class GlobalExceptionHandler {
             is UserNotFoundException -> AppErrorType.USER_NOT_FOUND
             is WorkspaceNotFoundException -> AppErrorType.WORKSPACE_NOT_FOUND
             is WorkspaceAccessDeniedException -> AppErrorType.WORKSPACE_ACCESS_DENIED
+            is InviteeNotFoundException -> AppErrorType.INVITEE_NOT_FOUND
+            is AlreadyWorkspaceMemberException -> AppErrorType.ALREADY_WORKSPACE_MEMBER
+            is DuplicatePendingInvitationException -> AppErrorType.DUPLICATE_PENDING_INVITATION
+            is InvitationNotFoundException -> AppErrorType.INVITATION_NOT_FOUND
+            is InvitationNotPendingException -> AppErrorType.INVITATION_NOT_PENDING
+            is InvitationAccessDeniedException -> AppErrorType.INVITATION_ACCESS_DENIED
             is ProjectNotFoundException -> AppErrorType.PROJECT_NOT_FOUND
             is ProjectHasNotesException -> AppErrorType.PROJECT_HAS_NOTES
             is NoteNotFoundException -> AppErrorType.NOTE_NOT_FOUND

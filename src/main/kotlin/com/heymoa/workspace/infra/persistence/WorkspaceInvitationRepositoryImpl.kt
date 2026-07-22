@@ -11,7 +11,7 @@ class WorkspaceInvitationRepositoryImpl(
     private val workspaceInvitationJpaRepository: WorkspaceInvitationJpaRepository,
 ) : WorkspaceInvitationRepository {
     override fun save(invitation: WorkspaceInvitation): WorkspaceInvitation =
-        workspaceInvitationJpaRepository.save(invitation)
+        workspaceInvitationJpaRepository.saveAndFlush(invitation)
 
     override fun findById(id: String): WorkspaceInvitation? = workspaceInvitationJpaRepository.findByIdOrNull(id)
 
