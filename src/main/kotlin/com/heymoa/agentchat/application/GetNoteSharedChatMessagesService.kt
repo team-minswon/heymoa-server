@@ -2,10 +2,7 @@ package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.dto.NoteSharedChatMessageResult
 import com.heymoa.agentchat.application.dto.NoteSharedChatResult
-import com.heymoa.agentchat.domain.NoteSharedChat
 import com.heymoa.note.application.NoteAccessHandler
-import com.heymoa.project.application.ProjectRepository
-import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.user.application.UserRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -18,15 +15,18 @@ import java.time.Instant
 @Service
 class GetNoteSharedChatMessagesService(
     private val noteAccessHandler: NoteAccessHandler,
+    private val noteSharedChatLockHandler: NoteSharedChatLockHandler,
     private val noteSharedChatRepository: NoteSharedChatRepository,
     private val noteSharedChatQueryDao: NoteSharedChatQueryDao,
-    private val projectRepository: ProjectRepository,
     private val userRepository: UserRepository,
 ) {
     @Transactional
     operator fun invoke(userId: String, noteId: String): NoteSharedChatResult {
         noteAccessHandler.requireNoteMember(userId, noteId)
-        val chat = noteSharedChatRepository.findByNoteId(noteId) ?: createChat(userId, noteId)
+        // 폴링이 대부분인 정상 경로(챗 존재)에서는 노트 행 락을 잡지 않고, 생성이 필요할 때만 락을 잡아
+        // 잠금 획득 경로(NoteSharedChatLockHandler.acquire)와 서로 직렬화한다.
+        val chat = noteSharedChatRepository.findByNoteId(noteId)
+            ?: noteSharedChatLockHandler.findOrCreate(noteAccessHandler.requireNoteMemberForUpdate(userId, noteId))
         val chatId = requireNotNull(chat.id)
         val lockedBy = chat.lockedByUserId.takeIf { chat.isLockedAt(Instant.now()) }
 
@@ -36,21 +36,5 @@ class GetNoteSharedChatMessagesService(
             lockedBy = lockedBy?.let { userRepository.findById(it)?.name },
             messages = noteSharedChatQueryDao.findMessagesByChatId(chatId).map(NoteSharedChatMessageResult::from),
         )
-    }
-
-    /**
-     * 생성 경로에서만 노트 행 락으로 동시 생성을 직렬화한다(note_id unique 제약 위반 방지).
-     * 잠금 획득 경로(NoteSharedChatLockHandler)도 같은 행 락을 쓰므로 두 생성자가 서로 직렬화된다.
-     * 폴링이 대부분인 조회 경로에서 락을 매번 잡지 않도록 챗이 없을 때만 탄다.
-     */
-    private fun createChat(userId: String, noteId: String): NoteSharedChat {
-        val note = noteAccessHandler.requireNoteMemberForUpdate(userId, noteId)
-        return noteSharedChatRepository.findByNoteId(noteId)
-            ?: noteSharedChatRepository.save(
-                NoteSharedChat.create(
-                    noteId,
-                    projectRepository.findById(note.projectId)?.workspaceId ?: throw ProjectNotFoundException(),
-                ),
-            )
     }
 }

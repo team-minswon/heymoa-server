@@ -11,6 +11,7 @@ import com.heymoa.agentchat.application.exception.ChatLockedException
 import com.heymoa.agentchat.application.exception.MeetingNotActiveException
 import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
 import com.heymoa.note.application.exception.NoteNotFoundException
+import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
@@ -19,6 +20,7 @@ import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.instantField
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
+import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.ninjasquad.springmockk.MockkBean
 import io.mockk.Runs
 import io.mockk.every
@@ -116,24 +118,26 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
-    fun `없는 노트의 히스토리 조회는 404를 응답한다`() {
-        every { getNoteSharedChatMessagesService(any(), any()) } throws NoteNotFoundException()
+    fun `히스토리 조회의 찾을 수 없음 예외를 구분해 응답한다`() {
+        notFoundCases().forEach { (exception, code, suffix) ->
+            every { getNoteSharedChatMessagesService(any(), any()) } throws exception
 
-        mockMvc.perform(
-            get("/v1/notes/{noteId}/chat/messages", DocsFixtures.NOTE_ID).accept(MediaType.APPLICATION_JSON),
-        )
-            .andExpect(status().isNotFound)
-            .andExpect(jsonPath("$.error.code").value("NOTE_NOT_FOUND"))
-            .andDo(
-                document(
-                    identifier = "getNoteSharedChatMessages_NoteNotFoundException",
-                    resourceDetails = historyResource("AppErrorResponse"),
-                    snippets = arrayOf(
-                        pathParameters(noteIdParameter()),
-                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
-                    ),
-                ),
+            mockMvc.perform(
+                get("/v1/notes/{noteId}/chat/messages", DocsFixtures.NOTE_ID).accept(MediaType.APPLICATION_JSON),
             )
+                .andExpect(status().isNotFound)
+                .andExpect(jsonPath("$.error.code").value(code))
+                .andDo(
+                    document(
+                        identifier = "getNoteSharedChatMessages_$suffix",
+                        resourceDetails = historyResource("AppErrorResponse"),
+                        snippets = arrayOf(
+                            pathParameters(noteIdParameter()),
+                            responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                        ),
+                    ),
+                )
+        }
     }
 
     @Test
@@ -243,31 +247,33 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
-    fun `없는 노트에 메시지 전송은 404를 응답한다`() {
+    fun `메시지 전송의 찾을 수 없음 예외를 구분해 응답한다`() {
         // 전송 가능 여부는 스트림을 열기 전 동기 단계라, 접근할 수 없는 노트는 SSE가 아니라 일반 404로 응답한다.
-        every { relayNoteSharedChatMessageService.requireSendable(any(), any()) } throws NoteNotFoundException()
+        notFoundCases().forEach { (exception, code, suffix) ->
+            every { relayNoteSharedChatMessageService.requireSendable(any(), any()) } throws exception
 
-        mockMvc.perform(
-            post("/v1/notes/{noteId}/chat/messages", DocsFixtures.NOTE_ID)
-                .contentType(MediaType.APPLICATION_JSON)
-                .accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_JSON)
-                .content("""{"message":"$MESSAGE"}"""),
-        )
-            .andExpect(status().isNotFound)
-            .andExpect(jsonPath("$.error.code").value("NOTE_NOT_FOUND"))
-            .andDo(
-                document(
-                    identifier = "sendNoteSharedChatMessage_NoteNotFoundException",
-                    resourceDetails = sendResource(
-                        requestSchema = SEND_REQUEST_SCHEMA,
-                        responseSchema = "AppErrorResponse",
-                    ),
-                    snippets = arrayOf(
-                        pathParameters(noteIdParameter()),
-                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
-                    ),
-                ),
+            mockMvc.perform(
+                post("/v1/notes/{noteId}/chat/messages", DocsFixtures.NOTE_ID)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_JSON)
+                    .content("""{"message":"$MESSAGE"}"""),
             )
+                .andExpect(status().isNotFound)
+                .andExpect(jsonPath("$.error.code").value(code))
+                .andDo(
+                    document(
+                        identifier = "sendNoteSharedChatMessage_$suffix",
+                        resourceDetails = sendResource(
+                            requestSchema = SEND_REQUEST_SCHEMA,
+                            responseSchema = "AppErrorResponse",
+                        ),
+                        snippets = arrayOf(
+                            pathParameters(noteIdParameter()),
+                            responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                        ),
+                    ),
+                )
+        }
     }
 
     @Test
@@ -298,6 +304,14 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
 
         verify(exactly = 0) { relayNoteSharedChatMessageService.requireSendable(any(), any()) }
     }
+
+    // NoteAccessHandler는 노트 유실뿐 아니라 비멤버(WORKSPACE_NOT_FOUND — 존재 은닉)와
+    // 프로젝트 유실(PROJECT_NOT_FOUND)에도 404를 던진다. 같은 status의 업무 예외는 각각 문서화한다.
+    private fun notFoundCases() = listOf(
+        Triple(NoteNotFoundException(), "NOTE_NOT_FOUND", "NoteNotFoundException"),
+        Triple(WorkspaceNotFoundException(), "WORKSPACE_NOT_FOUND", "WorkspaceNotFoundException"),
+        Triple(ProjectNotFoundException(), "PROJECT_NOT_FOUND", "ProjectNotFoundException"),
+    )
 
     // 같은 operation의 tag·summary·description은 모든 테스트에서 동일해야 최종 계약이 결정적이다.
     private fun historyResource(responseSchema: String) = noteSharedChatResource(
@@ -352,10 +366,11 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
         fieldWithPath("data.lock.lockedBy").description("입력 중인 멤버 표시 이름 (잠금이 없으면 null)")
             .docsField(JsonFieldType.STRING, nullable = true, example = DocsFixtures.MEMBER_NAME),
         // APP-107 전까지 서버는 항상 null을 내려보낸다(승인 중계 미구현). 값이 null인 object를
-        // OBJECT로 문서화하려면 restdocs 검증상 optional이어야 한다(계약도 optional — v2-draft 기준).
+        // OBJECT로 문서화하려면 restdocs 검증상 optional이어야 하지만, 키 자체는 항상 존재하므로
+        // nullable≠optional 규칙대로 계약은 required다.
         fieldWithPath("data.lock.pendingApproval").optional()
             .description("승인 대기 중이면 관전자 표시용 정보 (미지원, 항상 null)")
-            .docsField(JsonFieldType.OBJECT, nullable = true),
+            .docsField(JsonFieldType.OBJECT, nullable = true, contractRequired = true),
         fieldWithPath("data.messages").description("표시용 메시지 목록 (시간순, 없으면 빈 배열)")
             .docsField(JsonFieldType.ARRAY),
         tsidField("data.messages[].messageId", "메시지의 13자리 TSID", userMessageId),
@@ -365,10 +380,16 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
                 example = "USER",
                 enumValues = NoteSharedChatMessageRole.entries.map { it.name },
             ),
-        // ASSISTANT 항목에서만 null이라 restdocs 검증상 optional이어야 한다(계약도 optional — v2-draft 기준).
+        // ASSISTANT 항목에서만 null이라 restdocs 검증상 optional이어야 하지만, 키는 항상 존재하므로
+        // nullable≠optional 규칙대로 계약은 required다.
         fieldWithPath("data.messages[].authorName").optional()
             .description("USER 메시지의 작성자 표시 이름 (ASSISTANT는 null)")
-            .docsField(JsonFieldType.STRING, nullable = true, example = DocsFixtures.MEMBER_NAME),
+            .docsField(
+                JsonFieldType.STRING,
+                nullable = true,
+                contractRequired = true,
+                example = DocsFixtures.MEMBER_NAME,
+            ),
         fieldWithPath("data.messages[].content").description("메시지 내용")
             .docsField(JsonFieldType.STRING, example = "방금 논의한 배포 이슈 요약해줘"),
         instantField("data.messages[].createdAt", "메시지 시각"),
