@@ -48,6 +48,7 @@ ELEVENLABS_API_KEY=
 INTEGRATION_TOKEN_ENCRYPTION_KEY=
 INTEGRATION_TOKEN_ENCRYPTION_SALT=
 INTEGRATION_OAUTH_STATE_KEY=
+INTERNAL_API_TOKEN=
 OAUTH2_LINEAR_CLIENT_ID=
 OAUTH2_LINEAR_CLIENT_SECRET=
 OAUTH2_GITHUB_CLIENT_ID=
@@ -56,6 +57,7 @@ OAUTH2_GITHUB_CLIENT_SECRET=
 
 `INTEGRATION_TOKEN_ENCRYPTION_KEY`는 임의의 비밀 문자열, `INTEGRATION_TOKEN_ENCRYPTION_SALT`는
 **16진수(hex) 문자열**이어야 한다(예: `openssl rand -hex 8`). `INTEGRATION_OAUTH_STATE_KEY`는 HMAC 서명 키다.
+`INTERNAL_API_TOKEN`은 heymoa-ai가 내부 조회 API 호출 시 보내는 공유 시크릿이다(`openssl rand -hex 32` 권장) — heymoa-ai 배포에도 같은 값을 설정한다.
 `OAUTH2_LINEAR_*`/`OAUTH2_GITHUB_*`는 각 provider OAuth 앱의 client id/secret이며, provider 콘솔에
 redirect URI `{api-base-url}/v1/integrations/{LINEAR|GITHUB}/callback`를 등록해야 한다.
 
