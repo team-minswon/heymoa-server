@@ -1,6 +1,5 @@
 package com.heymoa.agentchat.application
 
-import com.heymoa.agentchat.application.exception.ChatLockedException
 import com.heymoa.agentchat.application.exception.MeetingNotActiveException
 import com.heymoa.agentchat.domain.AgentChatScope
 import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
@@ -8,7 +7,6 @@ import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.user.application.UserRepository
 import com.heymoa.user.application.exception.UserNotFoundException
 import org.springframework.stereotype.Service
-import java.time.Instant
 
 /**
  * 노트 공유 챗봇 메시지 중계: 입력 잠금 획득 → USER tee → AI SSE passthrough →
@@ -17,7 +15,6 @@ import java.time.Instant
 @Service
 class RelayNoteSharedChatMessageService(
     private val noteAccessHandler: NoteAccessHandler,
-    private val noteSharedChatRepository: NoteSharedChatRepository,
     private val noteSharedChatLockHandler: NoteSharedChatLockHandler,
     private val userRepository: UserRepository,
     private val toolCredentialsHandler: ToolCredentialsHandler,
@@ -32,11 +29,9 @@ class RelayNoteSharedChatMessageService(
         val note = noteAccessHandler.requireNoteMember(userId, noteId)
         if (!note.isMeetingActive()) throw MeetingNotActiveException("회의가 진행 중이 아닙니다.")
 
-        val chat = noteSharedChatRepository.findByNoteId(noteId) ?: return
-        // 보유자와 무관하게 거부한다 — acquire와 같은 판정이라야 SSE를 연 뒤가 아니라 여기서 409가 나간다.
-        if (chat.isLockedAt(Instant.now())) {
-            throw ChatLockedException("다른 멤버가 입력 중입니다.")
-        }
+        // 획득과 같은 판정을 Handler에 위임한다 — 두 판정이 갈리면 여기서 통과한 요청이
+        // SSE를 연 뒤 acquire에서 실패해 계약상 409 JSON 대신 오류로 끝난 스트림이 나간다.
+        noteSharedChatLockHandler.requireAcquirable(noteId)
     }
 
     fun relay(userId: String, noteId: String, message: String, onEvent: (String, String) -> Unit) {

@@ -22,6 +22,15 @@ class NoteSharedChatLockHandler(
     private val noteSharedChatRepository: NoteSharedChatRepository,
     private val projectRepository: ProjectRepository,
 ) {
+    /**
+     * 스트림을 열기 전 잠금 가용성 선검사. 획득과 같은 도메인 판정(requireAcquirableAt)을 쓰므로
+     * 선검사와 실제 획득의 결과가 어긋나지 않는다. 챗이 아직 없으면 잠금도 없다.
+     */
+    @Transactional(readOnly = true)
+    fun requireAcquirable(noteId: String) {
+        noteSharedChatRepository.findByNoteId(noteId)?.requireAcquirableAt(Instant.now())
+    }
+
     @Transactional
     fun acquire(userId: String, noteId: String): NoteSharedChat {
         val note = noteAccessHandler.requireNoteMemberForUpdate(userId, noteId)

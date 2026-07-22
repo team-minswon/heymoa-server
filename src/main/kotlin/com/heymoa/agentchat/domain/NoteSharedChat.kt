@@ -37,14 +37,18 @@ class NoteSharedChat private constructor(
     }
 
     /**
-     * 잠금이 없거나 만료됐을 때만 획득한다. 보유자가 본인이어도 만료 전이면 거부한다 —
-     * 본인 중복 전송을 허용해 연장하면, 먼저 시작한 스트림이 끝나며 실행 중인 두 번째
-     * 스트림의 잠금까지 해제해 제3자가 진입할 수 있다(같은 chatId에 두 스트림 동시 기록).
+     * 획득 가능 여부 판정의 단일 출처 — 스트림을 열기 전 선검사도 이 판정을 그대로 쓴다.
+     * 보유자가 본인이어도 만료 전이면 거부한다: 본인 중복 전송을 연장으로 허용하면 먼저 시작한
+     * 스트림이 끝나며 실행 중인 두 번째 스트림의 잠금까지 해제해 제3자가 진입할 수 있다.
      */
-    fun acquireLock(userId: String, now: Instant, ttlSeconds: Long) {
+    fun requireAcquirableAt(now: Instant) {
         if (isLockedAt(now)) {
             throw ChatLockedException("다른 멤버가 입력 중입니다.")
         }
+    }
+
+    fun acquireLock(userId: String, now: Instant, ttlSeconds: Long) {
+        requireAcquirableAt(now)
         lockedByUserId = userId
         // 만료 시각이 곧 획득 세대 식별자다(releaseLockBy 참조). 저장·재조회로 값이 달라지지 않도록
         // 컬럼 정밀도(timestamp(6))에 맞춰 자른다.
