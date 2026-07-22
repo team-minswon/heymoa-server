@@ -45,3 +45,6 @@ integration:
     github:
       client-id: local-github-client
       client-secret: local-github-secret
+
+internal-api:
+  token: local-internal-api-token

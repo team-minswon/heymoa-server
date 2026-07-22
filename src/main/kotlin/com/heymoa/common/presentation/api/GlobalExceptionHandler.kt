@@ -1,6 +1,7 @@
 package com.heymoa.common.presentation.api
 
 import com.heymoa.agentchat.application.exception.AgentChatNotFoundException
+import com.heymoa.agentcontext.application.exception.InternalApiUnauthorizedException
 import com.heymoa.analysis.application.exception.AnalysisInProgressException
 import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
@@ -51,6 +52,7 @@ class GlobalExceptionHandler {
             is IntegrationNotFoundException -> AppErrorType.INTEGRATION_NOT_FOUND
             is OAuthRefreshRequiredException -> AppErrorType.OAUTH_REAUTH_REQUIRED
             is AgentChatNotFoundException -> AppErrorType.AGENT_CHAT_NOT_FOUND
+            is InternalApiUnauthorizedException -> AppErrorType.UNAUTHORIZED
             else -> AppErrorType.BAD_REQUEST
         }
         val response = AppResponse.error(errorType)

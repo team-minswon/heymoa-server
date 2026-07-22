@@ -1,7 +1,9 @@
 package com.heymoa.agentcontext.infra.persistence
 
 import com.heymoa.agentcontext.application.InternalAgentContextQueryDao
+import com.heymoa.agentcontext.application.dto.InternalNoteHeaderProjection
 import com.heymoa.agentcontext.application.dto.InternalWorkspaceNoteProjection
+import com.heymoa.agentcontext.application.dto.QInternalNoteHeaderProjection
 import com.heymoa.agentcontext.application.dto.QInternalWorkspaceNoteProjection
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.domain.QAnalysisJob.Companion.analysisJob
@@ -34,4 +36,10 @@ class InternalAgentContextQueryDaoImpl(private val queryFactory: JPAQueryFactory
         .where(project.workspaceId.eq(workspaceId))
         .orderBy(note.createdAt.desc(), note.id.desc())
         .fetch()
+
+    override fun findNoteHeaderById(noteId: String): InternalNoteHeaderProjection? = queryFactory
+        .select(QInternalNoteHeaderProjection(note.id, note.title, note.meetingStatus))
+        .from(note)
+        .where(note.id.eq(noteId))
+        .fetchFirst()
 }
