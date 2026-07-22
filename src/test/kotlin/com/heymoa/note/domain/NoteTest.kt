@@ -175,6 +175,14 @@ class NoteTest :
 
                 note.meetingStatus shouldBe MeetingStatus.ENDED
             }
+
+            it("이미 종료된 회의는 도메인이 재전이를 거부한다") {
+                val note = Note.create(PROJECT_ID, "회의")
+                note.startMeetingBy(STARTER_ID)
+                note.endMeetingBy(STARTER_ID)
+
+                shouldThrow<IllegalStateException> { note.endMeetingBy(STARTER_ID) }
+            }
         }
 
         describe("isMeetingActive는") {

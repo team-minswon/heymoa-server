@@ -76,6 +76,9 @@ class Note private constructor(
      */
     fun endMeetingBy(userId: String) {
         meetingStartedById?.let { if (it != userId) throw NotMeetingStarterException() }
+        // 도메인 불변식 2차 방어 — API 계약의 409(MEETING_ALREADY_ENDED)는 호출부 선검사가 담당하고,
+        // 여기 도달하면 선검사를 빠뜨린 프로그래밍 오류다 (analysis 예외를 참조하지 않기 위한 분담).
+        check(meetingStatus != MeetingStatus.ENDED) { "이미 종료된 회의입니다." }
         meetingStatus = MeetingStatus.ENDED
     }
 
