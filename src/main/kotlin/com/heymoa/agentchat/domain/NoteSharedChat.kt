@@ -35,9 +35,13 @@ class NoteSharedChat private constructor(
         require(workspaceId.length == 13) { "워크스페이스 ID는 13자리여야 합니다." }
     }
 
-    /** 잠금 없음/만료/본인 보유 → 획득(연장). 타인이 만료 전 보유 중이면 예외. */
+    /**
+     * 잠금이 없거나 만료됐을 때만 획득한다. 보유자가 본인이어도 만료 전이면 거부한다 —
+     * 본인 중복 전송을 허용해 연장하면, 먼저 시작한 스트림이 끝나며 실행 중인 두 번째
+     * 스트림의 잠금까지 해제해 제3자가 진입할 수 있다(같은 chatId에 두 스트림 동시 기록).
+     */
     fun acquireLock(userId: String, now: Instant, ttlSeconds: Long) {
-        if (isLockedAt(now) && lockedByUserId != userId) {
+        if (isLockedAt(now)) {
             throw ChatLockedException("다른 멤버가 입력 중입니다.")
         }
         lockedByUserId = userId

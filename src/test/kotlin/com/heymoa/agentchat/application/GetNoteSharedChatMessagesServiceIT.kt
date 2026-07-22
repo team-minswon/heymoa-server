@@ -160,6 +160,7 @@ class GetNoteSharedChatMessagesServiceIT(
 
     private fun expireLock(noteId: String, userId: String) {
         val chat = requireNotNull(noteSharedChatJpaRepository.findByNoteId(noteId))
+        chat.releaseLock()
         chat.acquireLock(userId, Instant.now().minusSeconds(1000), 1)
         noteSharedChatJpaRepository.saveAndFlush(chat)
     }

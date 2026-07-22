@@ -44,15 +44,15 @@ class NoteSharedChatTest :
                 chat.lockExpiresAt shouldBe afterExpiry.plusSeconds(300)
             }
 
-            it("본인이 보유 중이면 만료 시각을 연장한다") {
+            it("본인이 만료 전 잠금을 보유 중이어도 재획득을 거부한다") {
                 val chat = NoteSharedChat.create(noteId, workspaceId)
                 chat.acquireLock(userId, now, 300)
 
-                val later = now.plusSeconds(10)
-                chat.acquireLock(userId, later, 300)
-
-                chat.lockedByUserId shouldBe userId
-                chat.lockExpiresAt shouldBe later.plusSeconds(300)
+                // 허용하면 먼저 시작한 스트림의 해제가 두 번째 스트림의 잠금을 지운다.
+                shouldThrow<ChatLockedException> {
+                    chat.acquireLock(userId, now.plusSeconds(10), 300)
+                }
+                chat.lockExpiresAt shouldBe now.plusSeconds(300)
             }
 
             it("타인이 만료 전 잠금을 보유 중이면 ChatLockedException을 던진다") {

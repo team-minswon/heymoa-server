@@ -123,6 +123,16 @@ class RelayNoteSharedChatMessageServiceIT(
     }
 
     @Test
+    fun `같은 유저의 중복 전송도 CHAT_LOCKED다`() {
+        val f = startActiveMeeting()
+        lockHandler.acquire(f.userId, f.noteId)
+
+        // 연장을 허용하면 먼저 시작한 스트림의 finally가 두 번째 스트림의 잠금을 지운다.
+        assertThatThrownBy { service.relay(f.userId, f.noteId, "질문") { _, _ -> } }
+            .isInstanceOf(ChatLockedException::class.java)
+    }
+
+    @Test
     fun `만료 후 재획득한 잠금은 이전 보유자의 지연 해제가 덮어쓰지 않는다`() {
         val f = startActiveMeeting()
         val otherUserId = addWorkspaceMember(userJpaRepository, memberJpaRepository, f.workspaceId)
@@ -166,6 +176,7 @@ class RelayNoteSharedChatMessageServiceIT(
     /** 만료 시각을 과거로 되돌려 타임아웃을 시뮬레이션한다(클라이언트 이탈로 release가 호출되지 않은 상황). */
     private fun expireLock(noteId: String, userId: String) {
         val chat = requireNotNull(noteSharedChatJpaRepository.findByNoteId(noteId))
+        chat.releaseLock()
         chat.acquireLock(userId, Instant.now().minusSeconds(1000), 1)
         noteSharedChatJpaRepository.saveAndFlush(chat)
     }
