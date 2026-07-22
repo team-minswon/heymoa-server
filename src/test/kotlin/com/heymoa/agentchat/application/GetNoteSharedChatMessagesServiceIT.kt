@@ -1,5 +1,6 @@
 package com.heymoa.agentchat.application
 
+import com.heymoa.agentchat.addWorkspaceMember
 import com.heymoa.agentchat.domain.NoteSharedChatMessage
 import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
 import com.heymoa.agentchat.infra.persistence.NoteSharedChatJpaRepository
@@ -66,7 +67,7 @@ class GetNoteSharedChatMessagesServiceIT(
         // 이 조회가 write 트랜잭션 + 조건부 노트 행 락인 유일한 이유 — 회의 시작 직후 동시 첫 조회에서
         // uq_note_shared_chats_note 위반이 나면 안 된다.
         val f = fixture()
-        val otherUserId = addMember(f.workspaceId)
+        val otherUserId = addWorkspaceMember(userJpaRepository, memberJpaRepository, f.workspaceId)
         val ready = CountDownLatch(2)
         val start = CountDownLatch(1)
         val executor = Executors.newFixedThreadPool(2)
@@ -150,16 +151,6 @@ class GetNoteSharedChatMessagesServiceIT(
         projectJpaRepository,
         noteJpaRepository,
     )
-
-    private fun addMember(workspaceId: String): String {
-        val user = userJpaRepository.saveAndFlush(
-            User("테스트2", "${UUID.randomUUID()}@example.com", null, workspaceId),
-        )
-        memberJpaRepository.saveAndFlush(
-            WorkspaceMember(workspaceId, requireNotNull(user.id), WorkspaceMemberRole.MEMBER),
-        )
-        return requireNotNull(user.id)
-    }
 
     private fun startMeeting(noteId: String, userId: String) {
         val note = requireNotNull(noteJpaRepository.findByIdOrNull(noteId))

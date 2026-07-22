@@ -7,6 +7,7 @@ import com.heymoa.note.domain.Note
 import com.heymoa.project.application.ProjectRepository
 import com.heymoa.project.application.exception.ProjectNotFoundException
 import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 
@@ -36,7 +37,10 @@ class NoteSharedChatLockHandler(
      * 동시 생성이 직렬화되어 uq_note_shared_chats_note 위반을 피한다.
      * 격리 수준 READ COMMITTED 전제 — 락 획득 후 재조회해야 먼저 커밋한 쪽이 만든 챗이 보인다.
      * REPEATABLE READ 이상이면 트랜잭션 스냅샷 탓에 재조회가 여전히 null이라 이 방식이 깨진다.
+     * MANDATORY — 트랜잭션 밖에서 호출하면 행 락이 문장 종료와 함께 풀려 unique 위반 레이스가
+     * 조용히 부활하므로, 그 경우를 런타임에 실패시킨다.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     fun findOrCreate(note: Note): NoteSharedChat {
         val noteId = requireNotNull(note.id)
         return noteSharedChatRepository.findByNoteIdForUpdate(noteId)

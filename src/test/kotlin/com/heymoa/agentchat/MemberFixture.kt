@@ -34,3 +34,18 @@ fun saveMemberWithNote(
     val note = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "회의"))
     return MemberFixture(requireNotNull(workspace.id), requireNotNull(user.id), requireNotNull(note.id))
 }
+
+/** 기존 워크스페이스에 멤버 유저를 하나 더 추가하고 그 userId를 반환한다. */
+fun addWorkspaceMember(
+    userJpaRepository: UserJpaRepository,
+    memberJpaRepository: WorkspaceMemberJpaRepository,
+    workspaceId: String,
+): String {
+    val user = userJpaRepository.saveAndFlush(
+        User("테스트2", "${UUID.randomUUID()}@example.com", null, workspaceId),
+    )
+    memberJpaRepository.saveAndFlush(
+        WorkspaceMember(workspaceId, requireNotNull(user.id), WorkspaceMemberRole.MEMBER),
+    )
+    return requireNotNull(user.id)
+}

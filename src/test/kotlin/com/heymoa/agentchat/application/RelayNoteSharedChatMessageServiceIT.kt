@@ -1,6 +1,7 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.MemberFixture
+import com.heymoa.agentchat.addWorkspaceMember
 import com.heymoa.agentchat.application.exception.AgentChatStreamException
 import com.heymoa.agentchat.application.exception.ChatLockedException
 import com.heymoa.agentchat.application.exception.MeetingNotActiveException
@@ -81,7 +82,7 @@ class RelayNoteSharedChatMessageServiceIT(
     @Test
     fun `동시 전송 시 한쪽만 잠금을 획득하고 나머지는 CHAT_LOCKED다`() {
         val f = startActiveMeeting()
-        val otherUserId = addMember(f.workspaceId)
+        val otherUserId = addWorkspaceMember(userJpaRepository, memberJpaRepository, f.workspaceId)
         // 잠금을 얻은 한쪽만 dispatch에 도달하므로 응답도 하나만 넣는다 — 남기면 다음 테스트로 샌다.
         server.enqueue(sse("event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답1\"}\n\n"))
         val ready = CountDownLatch(2)
@@ -111,7 +112,7 @@ class RelayNoteSharedChatMessageServiceIT(
     @Test
     fun `잠금 타임아웃 후에는 다른 유저가 재획득한다`() {
         val f = startActiveMeeting()
-        val otherUserId = addMember(f.workspaceId)
+        val otherUserId = addWorkspaceMember(userJpaRepository, memberJpaRepository, f.workspaceId)
         lockHandler.acquire(f.userId, f.noteId)
 
         // 만료 시각을 과거로 되돌려 타임아웃을 시뮬레이션한다(클라이언트 이탈로 release가 호출되지 않은 상황).
@@ -213,16 +214,6 @@ class RelayNoteSharedChatMessageServiceIT(
         val note = requireNotNull(noteJpaRepository.findByIdOrNull(noteId))
         block(note)
         noteJpaRepository.saveAndFlush(note)
-    }
-
-    private fun addMember(workspaceId: String): String {
-        val user = userJpaRepository.saveAndFlush(
-            User("테스트2", "${UUID.randomUUID()}@example.com", null, workspaceId),
-        )
-        memberJpaRepository.saveAndFlush(
-            WorkspaceMember(workspaceId, requireNotNull(user.id), WorkspaceMemberRole.MEMBER),
-        )
-        return requireNotNull(user.id)
     }
 
     private fun messagesOf(chatId: String): List<Triple<NoteSharedChatMessageRole, String?, String>> =
