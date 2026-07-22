@@ -78,6 +78,40 @@ class NoteSharedChatTest :
             }
         }
 
+        describe("releaseLockBy는") {
+            it("자신이 획득한 세대면 해제한다") {
+                val chat = NoteSharedChat.create(noteId, workspaceId)
+                chat.acquireLock(userId, now, 300)
+
+                chat.releaseLockBy(userId, requireNotNull(chat.lockExpiresAt))
+
+                chat.lockedByUserId shouldBe null
+            }
+
+            it("만료 후 같은 유저가 재획득한 세대는 건드리지 않는다") {
+                val chat = NoteSharedChat.create(noteId, workspaceId)
+                chat.acquireLock(userId, now, 300)
+                val staleGeneration = requireNotNull(chat.lockExpiresAt)
+
+                // TTL을 넘겨 지속된 스트림이 끝나기 전에 같은 유저가 새로 획득한 상황.
+                val afterExpiry = now.plusSeconds(301)
+                chat.acquireLock(userId, afterExpiry, 300)
+                chat.releaseLockBy(userId, staleGeneration)
+
+                chat.lockedByUserId shouldBe userId
+                chat.isLockedAt(afterExpiry) shouldBe true
+            }
+
+            it("보유자가 다르면 건드리지 않는다") {
+                val chat = NoteSharedChat.create(noteId, workspaceId)
+                chat.acquireLock(userId, now, 300)
+
+                chat.releaseLockBy(otherUserId, requireNotNull(chat.lockExpiresAt))
+
+                chat.lockedByUserId shouldBe userId
+            }
+        }
+
         describe("isLockedAt은") {
             it("잠금 보유자가 있고 만료 전이면 true다") {
                 val chat = NoteSharedChat.create(noteId, workspaceId)

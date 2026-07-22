@@ -8,6 +8,7 @@ import jakarta.persistence.Entity
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 
 @Entity
 @Table(name = "note_shared_chats")
@@ -45,7 +46,19 @@ class NoteSharedChat private constructor(
             throw ChatLockedException("다른 멤버가 입력 중입니다.")
         }
         lockedByUserId = userId
-        lockExpiresAt = now.plusSeconds(ttlSeconds)
+        // 만료 시각이 곧 획득 세대 식별자다(releaseLockBy 참조). 저장·재조회로 값이 달라지지 않도록
+        // 컬럼 정밀도(timestamp(6))에 맞춰 자른다.
+        lockExpiresAt = now.plusSeconds(ttlSeconds).truncatedTo(ChronoUnit.MICROS)
+    }
+
+    /**
+     * 자신이 획득한 세대일 때만 해제한다. 보유자만 대조하면, TTL을 넘겨 지속된 스트림이 끝날 때
+     * 그 사이 같은 유저가 재획득한 새 잠금까지 지워 제3자가 실행 중인 스트림에 끼어들 수 있다.
+     * 세대 식별자는 획득 시 계산된 만료 시각이다 — 재획득은 만료 이후에만 가능하므로 항상 커진다.
+     */
+    fun releaseLockBy(userId: String, acquiredExpiresAt: Instant) {
+        if (lockedByUserId != userId || lockExpiresAt != acquiredExpiresAt) return
+        releaseLock()
     }
 
     fun releaseLock() {

@@ -33,7 +33,8 @@ class RelayNoteSharedChatMessageService(
         if (!note.isMeetingActive()) throw MeetingNotActiveException("회의가 진행 중이 아닙니다.")
 
         val chat = noteSharedChatRepository.findByNoteId(noteId) ?: return
-        if (chat.isLockedAt(Instant.now()) && chat.lockedByUserId != userId) {
+        // 보유자와 무관하게 거부한다 — acquire와 같은 판정이라야 SSE를 연 뒤가 아니라 여기서 409가 나간다.
+        if (chat.isLockedAt(Instant.now())) {
             throw ChatLockedException("다른 멤버가 입력 중입니다.")
         }
     }
@@ -41,6 +42,7 @@ class RelayNoteSharedChatMessageService(
     fun relay(userId: String, noteId: String, message: String, onEvent: (String, String) -> Unit) {
         val chat = noteSharedChatLockHandler.acquire(userId, noteId)
         val chatId = requireNotNull(chat.id)
+        val lockGeneration = requireNotNull(chat.lockExpiresAt)
 
         try {
             val requestedBy = userRepository.findById(userId)?.name ?: throw UserNotFoundException()
@@ -69,7 +71,7 @@ class RelayNoteSharedChatMessageService(
             }
             terminalEvent?.let { (name, data) -> onEvent(name, data) }
         } finally {
-            noteSharedChatLockHandler.release(chatId, userId)
+            noteSharedChatLockHandler.release(chatId, userId, lockGeneration)
         }
     }
 

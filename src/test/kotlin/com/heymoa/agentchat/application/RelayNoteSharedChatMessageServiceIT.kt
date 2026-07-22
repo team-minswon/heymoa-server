@@ -128,17 +128,37 @@ class RelayNoteSharedChatMessageServiceIT(
         lockHandler.acquire(f.userId, f.noteId)
 
         // 연장을 허용하면 먼저 시작한 스트림의 finally가 두 번째 스트림의 잠금을 지운다.
+        // 선검사도 같은 판정이라야 SSE를 연 뒤가 아니라 409 JSON으로 끊긴다.
+        assertThatThrownBy { service.requireSendable(f.userId, f.noteId) }
+            .isInstanceOf(ChatLockedException::class.java)
         assertThatThrownBy { service.relay(f.userId, f.noteId, "질문") { _, _ -> } }
             .isInstanceOf(ChatLockedException::class.java)
+    }
+
+    @Test
+    fun `TTL을 넘긴 스트림의 해제는 같은 유저가 재획득한 세대를 지우지 않는다`() {
+        val f = startActiveMeeting()
+        val acquired = lockHandler.acquire(f.userId, f.noteId)
+        val chatId = requireNotNull(acquired.id)
+        val staleGeneration = requireNotNull(acquired.lockExpiresAt)
+        expireLock(f.noteId, f.userId)
+        val reacquired = lockHandler.acquire(f.userId, f.noteId)
+
+        lockHandler.release(chatId, f.userId, staleGeneration)
+
+        val chat = requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId))
+        assertThat(chat.lockedByUserId).isEqualTo(f.userId)
+        assertThat(chat.lockExpiresAt).isEqualTo(reacquired.lockExpiresAt)
     }
 
     @Test
     fun `만료 후 재획득한 잠금은 이전 보유자의 지연 해제가 덮어쓰지 않는다`() {
         val f = startActiveMeeting()
         val otherUserId = addWorkspaceMember(userJpaRepository, memberJpaRepository, f.workspaceId)
-        lockHandler.acquire(f.userId, f.noteId)
-        val chatId = requireNotNull(requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId)).id)
-        expireLock(f.noteId, f.userId)
+        val acquired = lockHandler.acquire(f.userId, f.noteId)
+        val chatId = requireNotNull(acquired.id)
+        // 만료된 잠금의 세대를 그대로 들고 늦게 해제하는 상황 — 세대 대조는 통과하므로 행 락만이 방어선이다.
+        val expiredGeneration = expireLock(f.noteId, f.userId)
 
         // 재획득과 이전 보유자의 지연 해제를 동시에 던진다. 해제가 일반 조회였다면 이전 소유자 상태를 읽고
         // 재획득 커밋을 null로 덮어써(lost update) 잠금이 사라진다.
@@ -157,7 +177,7 @@ class RelayNoteSharedChatMessageServiceIT(
                 Callable {
                     ready.countDown()
                     start.await()
-                    lockHandler.release(chatId, f.userId)
+                    lockHandler.release(chatId, f.userId, expiredGeneration)
                 },
             )
             ready.await()
@@ -173,12 +193,16 @@ class RelayNoteSharedChatMessageServiceIT(
         assertThat(chat.isLockedAt(Instant.now())).isTrue()
     }
 
-    /** 만료 시각을 과거로 되돌려 타임아웃을 시뮬레이션한다(클라이언트 이탈로 release가 호출되지 않은 상황). */
-    private fun expireLock(noteId: String, userId: String) {
+    /**
+     * 만료 시각을 과거로 되돌려 타임아웃을 시뮬레이션하고(클라이언트 이탈로 release가 호출되지 않은 상황)
+     * 그 만료된 잠금의 세대 식별자를 돌려준다.
+     */
+    private fun expireLock(noteId: String, userId: String): Instant {
         val chat = requireNotNull(noteSharedChatJpaRepository.findByNoteId(noteId))
         chat.releaseLock()
         chat.acquireLock(userId, Instant.now().minusSeconds(1000), 1)
         noteSharedChatJpaRepository.saveAndFlush(chat)
+        return requireNotNull(chat.lockExpiresAt)
     }
 
     @Test

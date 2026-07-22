@@ -53,14 +53,14 @@ class NoteSharedChatLockHandler(
     }
 
     /**
-     * 보유자 본인일 때만 해제한다 — TTL(300초)을 넘겨 다른 유저가 재획득한 뒤라면 그 잠금을 지우지 않는다.
+     * 자신이 획득한 세대(acquire가 돌려준 만료 시각)일 때만 해제한다.
      * 획득과 같은 행 락으로 읽어야 한다. 일반 조회면 재획득 트랜잭션과 직렬화되지 않아, 이전 소유자 상태를
      * 읽은 뒤 상대가 커밋한 새 잠금을 이 flush가 null로 덮어쓰는 lost update가 생긴다.
      */
     @Transactional
-    fun release(chatId: String, userId: String) {
+    fun release(chatId: String, userId: String, acquiredExpiresAt: Instant) {
         val chat = noteSharedChatRepository.findByIdForUpdate(chatId) ?: return
-        if (chat.lockedByUserId == userId) chat.releaseLock()
+        chat.releaseLockBy(userId, acquiredExpiresAt)
     }
 
     companion object {
