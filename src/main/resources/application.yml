@@ -104,3 +104,6 @@ integration:
       token-uri: https://github.com/login/oauth/access_token
       scopes: repo,read:user
       redirect-uri: ${app.api.base-url}/v1/integrations/GITHUB/callback
+
+internal-api:
+  token: ${INTERNAL_API_TOKEN}
