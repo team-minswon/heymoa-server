@@ -3,6 +3,7 @@ package com.heymoa.agentchat.application
 import com.heymoa.agentchat.application.NoteSharedChatLockHandler.Companion.LOCK_RENEW_INTERVAL_SECONDS
 import com.heymoa.agentchat.application.NoteSharedChatLockHandler.Companion.LOCK_TTL_SECONDS
 import com.heymoa.agentchat.application.dto.AcquiredNoteSharedChatLock
+import com.heymoa.agentchat.application.exception.ChatLockedException
 import com.heymoa.agentchat.domain.AgentChatScope
 import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
 import com.heymoa.user.application.UserNameHandler
@@ -71,7 +72,9 @@ class RelayNoteSharedChatMessageService(
                 credentials.credentials,
             ) { name, data ->
                 generation = renewIfDue(lock.chatId, userId, generation)
-                if (name == EVENT_MESSAGE_END) terminalEvent = name to data else onEvent(name, data)
+                // 종료 이벤트는 보류했다가 잠금을 푼 뒤 내보낸다 — 먼저 보내면 클라이언트의
+                // 즉시 재전송이 아직 남아 있는 잠금에 걸린다. error도 terminal이라 같이 다룬다.
+                if (name in TERMINAL_EVENTS) terminalEvent = name to data else onEvent(name, data)
             }
             if (finalContent != null) {
                 appendNoteSharedChatMessageHandler.append(
@@ -99,10 +102,13 @@ class RelayNoteSharedChatMessageService(
     private fun renewIfDue(chatId: String, userId: String, generation: Instant): Instant {
         val renewAt = generation.minusSeconds(LOCK_TTL_SECONDS - LOCK_RENEW_INTERVAL_SECONDS)
         if (renewAt.isAfter(Instant.now())) return generation
+        // 갱신 실패는 잠금을 이미 잃었다는 뜻이다. 계속 진행하면 새 보유자의 중계와 나란히
+        // 같은 히스토리에 기록하게 되므로 여기서 끊는다.
         return noteSharedChatLockHandler.renew(chatId, userId, generation)
+            ?: throw ChatLockedException("입력 잠금이 만료되어 다른 멤버에게 넘어갔습니다.")
     }
 
     companion object {
-        private const val EVENT_MESSAGE_END = "message_end"
+        private val TERMINAL_EVENTS = setOf("message_end", "error")
     }
 }

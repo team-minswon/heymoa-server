@@ -72,15 +72,16 @@ class NoteSharedChatLockHandler(
     }
 
     /**
-     * TTL을 넘겨 지속되는 스트림의 만료를 미루고 갱신된 세대를 돌려준다. 갱신되지 않았으면
-     * (챗 유실이나 세대 불일치) 넘겨받은 세대를 그대로 돌려줘 호출자가 계속 그 값으로 해제하게 한다.
+     * TTL을 넘겨 지속되는 스트림의 만료를 미루고 갱신된 세대를 돌려준다. 갱신하지 못했으면
+     * (챗 유실이나 세대 불일치 — 이미 만료돼 남이 가져갔다는 뜻) null을 돌려준다. 이 실패를
+     * 감추면 잠금을 잃은 중계가 계속 돌아 두 중계가 같은 히스토리에 동시에 기록한다.
      * 해제와 같은 행 락으로 읽는다 — 일반 조회면 재획득 트랜잭션과 직렬화되지 않아 남의 잠금을
      * 이 flush가 연장해버리는 lost update가 생긴다.
      */
     @Transactional
-    fun renew(chatId: String, userId: String, acquiredExpiresAt: Instant): Instant {
-        val chat = noteSharedChatRepository.findByIdForUpdate(chatId) ?: return acquiredExpiresAt
-        return chat.renewLockBy(userId, acquiredExpiresAt, Instant.now(), LOCK_TTL_SECONDS) ?: acquiredExpiresAt
+    fun renew(chatId: String, userId: String, acquiredExpiresAt: Instant): Instant? {
+        val chat = noteSharedChatRepository.findByIdForUpdate(chatId) ?: return null
+        return chat.renewLockBy(userId, acquiredExpiresAt, Instant.now(), LOCK_TTL_SECONDS)
     }
 
     companion object {

@@ -221,6 +221,48 @@ class RelayNoteSharedChatMessageServiceIT(
     }
 
     @Test
+    fun `갱신에 실패하면 중계를 중단한다`() {
+        val f = startActiveMeeting()
+        val otherUserId = addWorkspaceMember(userJpaRepository, memberJpaRepository, f.workspaceId)
+        server.enqueue(
+            sse(
+                "event: token\ndata: {\"delta\":\"안\"}\n\nevent: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답\"}\n\n",
+            ),
+        )
+        val acquired = lockHandler.acquire(f.userId, f.noteId)
+        val chatId = requireNotNull(acquired.id)
+        // 갱신이 필요한 시점까지 늙히고, 그 사이 잠금이 남에게 넘어간 상태를 만든다.
+        val aged = ageLock(f.noteId, f.userId)
+        val lock = AcquiredNoteSharedChatLock(chatId, acquired.workspaceId, aged)
+        expireLock(f.noteId, f.userId)
+        lockHandler.acquire(otherUserId, f.noteId)
+
+        // 갱신 실패를 감추면 잠금을 잃은 중계가 계속 돌아 새 보유자의 중계와 같은 히스토리에 기록한다.
+        assertThatThrownBy { service.relay(f.userId, f.noteId, "질문", lock) { _, _ -> } }
+            .isInstanceOf(ChatLockedException::class.java)
+        server.takeRequest()
+
+        val chat = requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId))
+        assertThat(chat.lockedByUserId).isEqualTo(otherUserId)
+        assertThat(messagesOf(chatId).count { it.first == NoteSharedChatMessageRole.ASSISTANT }).isZero()
+    }
+
+    @Test
+    fun `error도 잠금을 푼 뒤에 내보낸다`() {
+        val f = startActiveMeeting()
+        server.enqueue(sse("event: error\ndata: {\"code\":\"LLM_PROVIDER_ERROR\",\"message\":\"장애\"}\n\n"))
+        var lockedWhenTerminalArrived: Boolean? = null
+
+        send(f.userId, f.noteId) { _, _ ->
+            lockedWhenTerminalArrived =
+                requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId)).isLockedAt(Instant.now())
+        }
+        server.takeRequest()
+
+        assertThat(lockedWhenTerminalArrived).isFalse()
+    }
+
+    @Test
     fun `내 세대가 아니면 갱신하지 않는다`() {
         val f = startActiveMeeting()
         val otherUserId = addWorkspaceMember(userJpaRepository, memberJpaRepository, f.workspaceId)
@@ -229,9 +271,10 @@ class RelayNoteSharedChatMessageServiceIT(
         val generation = requireNotNull(acquired.lockExpiresAt)
 
         // 만료 후 남이 재획득한 잠금을 이전 보유자의 갱신이 연장해버리면 그 유저가 영원히 갇힌다.
-        val kept = lockHandler.renew(chatId, f.userId, generation)
+        // 실패는 null로 드러나야 한다 — 감추면 잠금을 잃은 중계가 계속 히스토리에 기록한다.
+        val renewed = lockHandler.renew(chatId, f.userId, generation)
 
-        assertThat(kept).isEqualTo(generation)
+        assertThat(renewed).isNull()
         val chat = requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId))
         assertThat(chat.lockedByUserId).isEqualTo(otherUserId)
         assertThat(chat.lockExpiresAt).isEqualTo(generation)
