@@ -1,9 +1,10 @@
 package com.heymoa.agentchat.presentation.api
 
 import com.heymoa.agentchat.application.CreateAgentChatService
+import com.heymoa.agentchat.application.GetActiveAgentChatService
 import com.heymoa.agentchat.application.GetAgentChatMessagesService
 import com.heymoa.agentchat.application.RelayAgentChatMessageService
-import com.heymoa.agentchat.application.dto.CreateAgentChatCommand
+import com.heymoa.agentchat.application.dto.GetActiveAgentChatQuery
 import com.heymoa.agentchat.domain.AgentChatScope
 import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_SSE_EXECUTOR
 import com.heymoa.agentchat.presentation.api.dto.AgentChatMessagesResponse
@@ -26,12 +27,14 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
 
 @RestController
 class AgentChatController(
     private val createAgentChatService: CreateAgentChatService,
+    private val getActiveAgentChatService: GetActiveAgentChatService,
     private val getAgentChatMessagesService: GetAgentChatMessagesService,
     private val relayAgentChatMessageService: RelayAgentChatMessageService,
     @Qualifier(AGENT_CHAT_SSE_EXECUTOR) private val taskExecutor: TaskExecutor,
@@ -43,15 +46,25 @@ class AgentChatController(
         @AuthenticationPrincipal principal: UserPrincipal,
         @Valid @RequestBody request: CreateAgentChatRequest,
     ): ResponseEntity<AppResponse<AgentChatResponse>> {
-        // Task 5 재작성 전 임시 브릿지: 현재 요청 계약은 note scope만 표현하므로 noteId가 필수다.
-        val command = CreateAgentChatCommand(
-            scope = AgentChatScope.NOTE,
-            workspaceId = null,
-            noteId = requireNotNull(request.noteId) { "Task 5 재작성 전 임시로 noteId가 필요합니다." },
-            title = request.title,
-        )
-        val result = createAgentChatService(principal.userId, command)
+        val result = createAgentChatService(principal.userId, request.toCommand())
         return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(AgentChatResponse.from(result)))
+    }
+
+    @GetMapping("/v1/agent-chats/active")
+    fun active(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @RequestParam scope: String,
+        @RequestParam(required = false) @Size(min = 13, max = 13) workspaceId: String?,
+        @RequestParam(required = false) @Size(min = 13, max = 13) noteId: String?,
+    ): ResponseEntity<AppResponse<AgentChatResponse?>> {
+        val parsedScope = parseScope(scope)
+        require(
+            (parsedScope == AgentChatScope.WORKSPACE && workspaceId != null && noteId == null) ||
+                (parsedScope == AgentChatScope.NOTE && noteId != null && workspaceId == null),
+        ) { "scope와 대상 식별자가 일치해야 합니다." }
+        val query = GetActiveAgentChatQuery(parsedScope, workspaceId, noteId)
+        val result = getActiveAgentChatService(principal.userId, query)
+        return ResponseEntity.ok(AppResponse.success(result?.let(AgentChatResponse::from)))
     }
 
     @PostMapping("/v1/agent-chats/{chatId}/messages", produces = [MediaType.TEXT_EVENT_STREAM_VALUE])
@@ -93,6 +106,9 @@ class AgentChatController(
         val messages = AgentChatMessagesResponse.from(getAgentChatMessagesService(principal.userId, chatId))
         return ResponseEntity.ok(AppResponse.success(messages))
     }
+
+    private fun parseScope(raw: String): AgentChatScope = runCatching { AgentChatScope.valueOf(raw.uppercase()) }
+        .getOrElse { throw IllegalArgumentException("지원하지 않는 scope입니다: $raw") }
 
     companion object {
         private const val SSE_TIMEOUT_MS = 300_000L
