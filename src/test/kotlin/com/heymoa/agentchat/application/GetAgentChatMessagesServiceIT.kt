@@ -38,7 +38,7 @@ class GetAgentChatMessagesServiceIT(
     @Test
     fun `채팅 메시지를 시간순으로 반환한다`() {
         val f = fixture()
-        val chat = agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, null, "대화"))
+        val chat = agentChatJpaRepository.saveAndFlush(AgentChat.createWorkspaceScope(f.userId, f.workspaceId, "대화"))
         val chatId = requireNotNull(chat.id)
         agentChatMessageJpaRepository.saveAndFlush(AgentChatMessage.create(chatId, AgentChatMessageRole.USER, "질문"))
         agentChatMessageJpaRepository.saveAndFlush(
@@ -55,7 +55,9 @@ class GetAgentChatMessagesServiceIT(
     @Test
     fun `다른 유저의 채팅은 접근이 거부된다`() {
         val owner = fixture()
-        val chat = agentChatJpaRepository.saveAndFlush(AgentChat.create(owner.userId, null, "대화"))
+        val chat = agentChatJpaRepository.saveAndFlush(
+            AgentChat.createWorkspaceScope(owner.userId, owner.workspaceId, "대화"),
+        )
         val other = fixture()
 
         assertThatThrownBy { service(other.userId, requireNotNull(chat.id)) }

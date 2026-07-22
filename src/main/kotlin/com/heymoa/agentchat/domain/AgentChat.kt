@@ -4,6 +4,8 @@ import com.heymoa.common.infra.persistence.AuditableEntity
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 
@@ -12,6 +14,11 @@ import jakarta.persistence.Table
 class AgentChat private constructor(
     @Column(name = "user_id", length = 13, nullable = false)
     val userId: String,
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20, nullable = false)
+    val scope: AgentChatScope,
+    @Column(name = "workspace_id", length = 13, nullable = false)
+    val workspaceId: String,
     @Column(name = "note_id", length = 13)
     val noteId: String?,
     title: String?,
@@ -25,20 +32,37 @@ class AgentChat private constructor(
     var title: String = normalizeTitle(title)
         protected set
 
+    /** 대상별 활성 세션 표시 — 새 대화 시작 시 같은 대상의 기존 세션만 false로 전환된다. */
+    @Column(nullable = false)
+    var active: Boolean = true
+        protected set
+
     init {
         require(userId.length == 13) { "유저 ID는 13자리여야 합니다." }
-        noteId?.let { require(it.length == 13) { "노트 ID는 13자리여야 합니다." } }
+        require(workspaceId.length == 13) { "워크스페이스 ID는 13자리여야 합니다." }
+        when (scope) {
+            AgentChatScope.NOTE -> require(noteId?.length == 13) { "노트 ID는 13자리여야 합니다." }
+            AgentChatScope.WORKSPACE -> require(noteId == null) { "워크스페이스 스코프는 노트를 가질 수 없습니다." }
+        }
     }
 
     fun updateTitle(title: String?) {
         this.title = normalizeTitle(title)
     }
 
+    fun deactivate() {
+        active = false
+    }
+
     companion object {
         const val MAX_TITLE_LENGTH = 200
         private const val DEFAULT_TITLE = "새 대화"
 
-        fun create(userId: String, noteId: String?, title: String?): AgentChat = AgentChat(userId, noteId, title)
+        fun createWorkspaceScope(userId: String, workspaceId: String, title: String?): AgentChat =
+            AgentChat(userId, AgentChatScope.WORKSPACE, workspaceId, null, title)
+
+        fun createNoteScope(userId: String, workspaceId: String, noteId: String, title: String?): AgentChat =
+            AgentChat(userId, AgentChatScope.NOTE, workspaceId, noteId, title)
 
         private fun normalizeTitle(value: String?): String {
             val trimmed = value?.trim().orEmpty()

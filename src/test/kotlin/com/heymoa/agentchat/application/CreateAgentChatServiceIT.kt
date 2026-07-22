@@ -41,12 +41,12 @@ class CreateAgentChatServiceIT(
     }
 
     @Test
-    fun `노트 없이 기본 제목으로 생성한다`() {
+    fun `noteId 없이 기본 제목으로 생성한다`() {
         val f = fixture()
 
-        val result = service(f.userId, CreateAgentChatCommand(null, null))
+        val result = service(f.userId, CreateAgentChatCommand(f.noteId, null))
 
-        assertThat(result.noteId).isNull()
+        assertThat(result.noteId).isEqualTo(f.noteId)
         assertThat(result.title).isEqualTo("새 대화")
     }
 }

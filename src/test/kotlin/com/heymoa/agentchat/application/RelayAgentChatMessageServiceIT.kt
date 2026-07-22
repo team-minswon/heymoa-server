@@ -1,5 +1,6 @@
 package com.heymoa.agentchat.application
 
+import com.heymoa.agentchat.MemberFixture
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
@@ -38,8 +39,8 @@ class RelayAgentChatMessageServiceIT(
 ) : AbstractIntegrationTest() {
     @Test
     fun `유저 메시지와 assistant 응답을 tee 저장하고 이벤트를 전달한다`() {
-        val userId = saveUser()
-        val chatId = saveChat(userId)
+        val fixture = saveFixture()
+        val chatId = saveChat(fixture)
         server.enqueue(
             sse(
                 """
@@ -57,7 +58,7 @@ class RelayAgentChatMessageServiceIT(
         )
         val events = mutableListOf<String>()
 
-        service.relay(userId, chatId, "질문") { name, _ -> events.add(name) }
+        service.relay(fixture.userId, chatId, "질문") { name, _ -> events.add(name) }
         server.takeRequest()
 
         assertThat(events).containsExactly("message_start", "token", "message_end")
@@ -70,8 +71,8 @@ class RelayAgentChatMessageServiceIT(
 
     @Test
     fun `error로 끝나면 assistant 응답은 저장하지 않는다`() {
-        val userId = saveUser()
-        val chatId = saveChat(userId)
+        val fixture = saveFixture()
+        val chatId = saveChat(fixture)
         server.enqueue(
             sse(
                 """
@@ -85,7 +86,7 @@ class RelayAgentChatMessageServiceIT(
             ),
         )
 
-        service.relay(userId, chatId, "질문") { _, _ -> }
+        service.relay(fixture.userId, chatId, "질문") { _, _ -> }
         server.takeRequest()
 
         assertThat(messagesOf(chatId)).containsExactly(AgentChatMessageRole.USER to "질문")
@@ -105,7 +106,7 @@ class RelayAgentChatMessageServiceIT(
                 "read",
             ),
         )
-        val chatId = saveChat(fixture.userId, fixture.noteId)
+        val chatId = saveChat(fixture)
         server.enqueue(sse("event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답\"}\n\n"))
 
         service.relay(fixture.userId, chatId, "질문") { _, _ -> }
@@ -118,7 +119,7 @@ class RelayAgentChatMessageServiceIT(
     @Test
     fun `워크스페이스에서 제거된 유저는 노트 채팅을 중계할 수 없다`() {
         val fixture = saveFixture()
-        val chatId = saveChat(fixture.userId, fixture.noteId)
+        val chatId = saveChat(fixture)
         memberJpaRepository.deleteAll(
             memberJpaRepository.findAll().filter { it.userId == fixture.userId },
         )
@@ -136,29 +137,8 @@ class RelayAgentChatMessageServiceIT(
         assertThat(messagesOf(chatId)).isEmpty()
     }
 
-    @Test
-    fun `노트 없는 채팅은 워크스페이스를 알 수 없어 빈 credentials를 보낸다`() {
-        val fixture = saveFixture()
-        toolConnectionJpaRepository.saveAndFlush(
-            ToolConnection.create(
-                fixture.workspaceId,
-                ToolProvider.LINEAR,
-                fixture.userId,
-                tokenEncryptor.encrypt("linear-access-token"),
-                null,
-                Instant.now().plusSeconds(3600),
-                "read",
-            ),
-        )
-        val chatId = saveChat(fixture.userId)
-        server.enqueue(sse("event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답\"}\n\n"))
-
-        service.relay(fixture.userId, chatId, "질문") { _, _ -> }
-        val request = server.takeRequest()
-
-        // APP-106에서 agent_chats에 workspaceId가 생기기 전까지의 알려진 갭 (spec 참조)
-        assertThat(request.body.readUtf8()).doesNotContain("linear-access-token")
-    }
+    // "노트 없는 채팅" 갭 테스트는 V10(APP-106)에서 noteId 필수 브릿지로 바뀌며 재현 불가해 제거.
+    // scope 분기가 들어오는 Task 2~4에서 워크스페이스 스코프 채팅의 크리덴셜 동작을 다시 검증한다.
 
     private fun saveFixture() = saveMemberWithNote(
         workspaceJpaRepository,
@@ -168,10 +148,11 @@ class RelayAgentChatMessageServiceIT(
         noteJpaRepository,
     )
 
-    private fun saveUser(): String = saveFixture().userId
-
-    private fun saveChat(userId: String, noteId: String? = null): String =
-        requireNotNull(agentChatJpaRepository.saveAndFlush(AgentChat.create(userId, noteId, "대화")).id)
+    private fun saveChat(fixture: MemberFixture): String = requireNotNull(
+        agentChatJpaRepository.saveAndFlush(
+            AgentChat.createNoteScope(fixture.userId, fixture.workspaceId, fixture.noteId, "대화"),
+        ).id,
+    )
 
     private fun messagesOf(chatId: String): List<Pair<AgentChatMessageRole, String>> =
         agentChatMessageJpaRepository.findAll()
