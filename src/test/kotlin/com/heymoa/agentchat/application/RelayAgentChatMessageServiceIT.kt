@@ -126,6 +126,11 @@ class RelayAgentChatMessageServiceIT(
         org.assertj.core.api.Assertions.assertThatThrownBy {
             service.relay(fixture.userId, chatId, "질문") { _, _ -> }
         }.isInstanceOf(com.heymoa.workspace.application.exception.WorkspaceNotFoundException::class.java)
+
+        // 스트림을 열기 전 fail-fast 경로도 같은 이유로 거부한다 (SSE 반쯤 열림 방지)
+        org.assertj.core.api.Assertions.assertThatThrownBy {
+            service.requireOwnedChat(fixture.userId, chatId)
+        }.isInstanceOf(com.heymoa.workspace.application.exception.WorkspaceNotFoundException::class.java)
     }
 
     @Test

@@ -67,6 +67,28 @@ class CompleteToolConnectionServiceIT(
     }
 
     @Test
+    fun `다른 ADMIN이 재연동하면 connectedBy가 갱신된다`() {
+        val (workspaceId, firstAdminId) = fixture()
+        val first = oAuthStateHandler.issue(workspaceId, firstAdminId, ToolProvider.LINEAR)
+        server.enqueue(jsonResponse("""{"access_token":"at-1","expires_in":3600}"""))
+        service(first.state, first.nonce, "code-1")
+
+        val secondAdmin = userJpaRepository.saveAndFlush(
+            com.heymoa.user.domain.User("두번째관리자", "${java.util.UUID.randomUUID()}@example.com", null, workspaceId),
+        )
+        val secondAdminId = requireNotNull(secondAdmin.id)
+        workspaceMemberJpaRepository.saveAndFlush(
+            com.heymoa.workspace.domain.WorkspaceMember(workspaceId, secondAdminId, WorkspaceMemberRole.ADMIN),
+        )
+        val second = oAuthStateHandler.issue(workspaceId, secondAdminId, ToolProvider.LINEAR)
+        server.enqueue(jsonResponse("""{"access_token":"at-2","expires_in":3600}"""))
+        service(second.state, second.nonce, "code-2")
+
+        val row = toolConnectionJpaRepository.findByWorkspaceIdAndProvider(workspaceId, ToolProvider.LINEAR)!!
+        assertThat(row.connectedByUserId).isEqualTo(secondAdminId)
+    }
+
+    @Test
     fun `콜백 시점에 ADMIN이 아니면 거부한다`() {
         val (workspaceId, userId) = fixture(role = WorkspaceMemberRole.MEMBER)
         val issued = oAuthStateHandler.issue(workspaceId, userId, ToolProvider.LINEAR)

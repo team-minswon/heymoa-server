@@ -49,6 +49,17 @@ class ToolConnectionTest :
             }
         }
 
+        describe("reconnect를 호출하면") {
+            it("다른 ADMIN이 재연동하면 connectedBy가 바뀐다") {
+                val connection = ToolConnection.create(workspaceId, ToolProvider.LINEAR, userId, "a", null, null, null)
+
+                connection.reconnect("0HZX2K7M9Q4AC", "b", null, null, null)
+
+                connection.connectedByUserId shouldBe "0HZX2K7M9Q4AC"
+                connection.encryptedAccessToken shouldBe "b"
+            }
+        }
+
         describe("updateTokens를 호출하면") {
             it("토큰과 만료 시각을 갱신한다") {
                 val connection = ToolConnection.create(

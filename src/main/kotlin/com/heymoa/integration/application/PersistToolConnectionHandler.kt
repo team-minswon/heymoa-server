@@ -25,7 +25,8 @@ class PersistToolConnectionHandler(
             ?: existing?.encryptedRefreshToken
         val scope = token.scope ?: existing?.scope
         if (existing != null) {
-            existing.updateTokens(encryptedAccessToken, encryptedRefreshToken, expiresAt, scope)
+            // 재연동 — 수행한 ADMIN으로 connectedBy도 갱신한다 (다른 ADMIN이 재연동하는 경우).
+            existing.reconnect(connectedByUserId, encryptedAccessToken, encryptedRefreshToken, expiresAt, scope)
         } else {
             repository.save(
                 ToolConnection.create(

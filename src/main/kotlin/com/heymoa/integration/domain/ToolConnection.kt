@@ -27,13 +27,16 @@ class ToolConnection private constructor(
     @Enumerated(EnumType.STRING)
     @Column(length = 20, nullable = false)
     val provider: ToolProvider,
-    @Column(name = "connected_by_user_id", length = 13, nullable = false)
-    val connectedByUserId: String,
 ) : AuditableEntity() {
     @Id
     @Tsid
     @Column(length = 13, nullable = false, updatable = false)
     val id: String? = null
+
+    /** 마지막으로 연동(또는 재연동)을 수행한 ADMIN — 상태 조회의 connectedBy 표시에 쓴다. */
+    @Column(name = "connected_by_user_id", length = 13, nullable = false)
+    var connectedByUserId: String = ""
+        protected set
 
     @Column(name = "encrypted_access_token", columnDefinition = "TEXT", nullable = false)
     var encryptedAccessToken: String = ""
@@ -53,9 +56,9 @@ class ToolConnection private constructor(
 
     init {
         require(workspaceId.length == 13) { "워크스페이스 ID는 13자리여야 합니다." }
-        require(connectedByUserId.length == 13) { "유저 ID는 13자리여야 합니다." }
     }
 
+    /** 토큰 갱신(refresh). 연동 수행자는 바뀌지 않는다. */
     fun updateTokens(
         encryptedAccessToken: String,
         encryptedRefreshToken: String?,
@@ -67,6 +70,19 @@ class ToolConnection private constructor(
         this.encryptedRefreshToken = encryptedRefreshToken
         this.accessTokenExpiresAt = accessTokenExpiresAt
         this.scope = scope
+    }
+
+    /** (재)연동 — 토큰과 함께 연동 수행자를 갱신한다. 다른 ADMIN이 재연동하면 connectedBy가 바뀐다. */
+    fun reconnect(
+        connectedByUserId: String,
+        encryptedAccessToken: String,
+        encryptedRefreshToken: String?,
+        accessTokenExpiresAt: Instant?,
+        scope: String?,
+    ) {
+        require(connectedByUserId.length == 13) { "유저 ID는 13자리여야 합니다." }
+        this.connectedByUserId = connectedByUserId
+        updateTokens(encryptedAccessToken, encryptedRefreshToken, accessTokenExpiresAt, scope)
     }
 
     /** 만료 시각이 없으면(장기 토큰) 만료로 보지 않는다. 있으면 leeway를 더한 현재 시각이 만료 시각 이상이면 만료. */
@@ -84,8 +100,8 @@ class ToolConnection private constructor(
             encryptedRefreshToken: String?,
             accessTokenExpiresAt: Instant?,
             scope: String?,
-        ): ToolConnection = ToolConnection(workspaceId, provider, connectedByUserId).apply {
-            updateTokens(encryptedAccessToken, encryptedRefreshToken, accessTokenExpiresAt, scope)
+        ): ToolConnection = ToolConnection(workspaceId, provider).apply {
+            reconnect(connectedByUserId, encryptedAccessToken, encryptedRefreshToken, accessTokenExpiresAt, scope)
         }
     }
 }

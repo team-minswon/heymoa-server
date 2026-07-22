@@ -1,6 +1,7 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.domain.AgentChatMessageRole
+import com.heymoa.note.application.NoteAccessHandler
 import org.springframework.stereotype.Service
 
 /**
@@ -11,13 +12,19 @@ import org.springframework.stereotype.Service
 @Service
 class RelayAgentChatMessageService(
     private val agentChatAccessHandler: AgentChatAccessHandler,
+    private val noteAccessHandler: NoteAccessHandler,
     private val appendAgentChatMessageHandler: AppendAgentChatMessageHandler,
     private val toolCredentialsHandler: ToolCredentialsHandler,
     private val dispatchAgentChatHandler: DispatchAgentChatHandler,
 ) {
-    /** 스트림을 열기 전 소유권 fail-fast 검증(presentation이 Handler를 직접 부르지 않도록 Service가 경유). */
+    /**
+     * 스트림을 열기 전 fail-fast 검증(presentation이 Handler를 직접 부르지 않도록 Service가 경유):
+     * 소유권 + 노트 채팅이면 현재 워크스페이스 멤버십. SSE를 반쯤 열지 않고 동기 404로 응답하고,
+     * 탈퇴한 유저의 메시지가 tee 저장되는 것도 막는다.
+     */
     fun requireOwnedChat(userId: String, chatId: String) {
-        agentChatAccessHandler.requireOwnedChat(userId, chatId)
+        val chat = agentChatAccessHandler.requireOwnedChat(userId, chatId)
+        chat.noteId?.let { noteAccessHandler.requireNoteMember(userId, it) }
     }
 
     fun relay(userId: String, chatId: String, message: String, onEvent: (String, String) -> Unit) {
