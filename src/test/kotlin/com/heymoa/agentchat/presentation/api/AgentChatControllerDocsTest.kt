@@ -16,6 +16,7 @@ import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.domain.AgentChatScope
 import com.heymoa.note.application.exception.NoteNotFoundException
+import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
@@ -25,6 +26,7 @@ import com.heymoa.support.docs.docsParameter
 import com.heymoa.support.docs.instantField
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
+import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.ninjasquad.springmockk.MockkBean
 import io.mockk.Runs
 import io.mockk.every
@@ -232,6 +234,66 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
+    fun `채팅 생성 시 호출자가 워크스페이스 멤버가 아니면 404를 응답한다`() {
+        // 비멤버에게는 403이 아니라 404로 응답해 워크스페이스 존재 여부를 은닉한다.
+        every { createAgentChatService(any(), any()) } throws WorkspaceNotFoundException()
+
+        mockMvc.perform(
+            post("/v1/agent-chats")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """{"scope":"workspace","workspaceId":"${DocsFixtures.WORKSPACE_ID}","title":"워크스페이스 질문"}""",
+                ),
+        )
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("WORKSPACE_NOT_FOUND"))
+            .andDo(
+                document(
+                    identifier = "createAgentChat_WorkspaceNotFoundException",
+                    resourceDetails = agentChatResource(
+                        "채팅 세션 생성",
+                        "호출자가 연결할 워크스페이스의 멤버가 아니면 워크스페이스 존재 여부를 " +
+                            "은닉하기 위해 404로 응답한다.",
+                        "CreateAgentChatV2Request",
+                        "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `채팅 생성 시 노트가 속한 프로젝트를 찾을 수 없으면 404를 응답한다`() {
+        every { createAgentChatService(any(), any()) } throws ProjectNotFoundException()
+
+        mockMvc.perform(
+            post("/v1/agent-chats")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"scope":"note","noteId":"${DocsFixtures.NOTE_ID}","title":"회의 후속"}"""),
+        )
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("PROJECT_NOT_FOUND"))
+            .andDo(
+                document(
+                    identifier = "createAgentChat_ProjectNotFoundException",
+                    resourceDetails = agentChatResource(
+                        "채팅 세션 생성",
+                        "연결할 노트가 속한 프로젝트를 찾을 수 없으면 404로 응답한다.",
+                        "CreateAgentChatV2Request",
+                        "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
     fun `워크스페이스 스코프 활성 세션을 조회한다`() {
         every {
             getActiveAgentChatService(
@@ -276,6 +338,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                                     noteIdNullActual = true,
                                     title = "워크스페이스 질문",
                                 ).toTypedArray(),
+                                dataNullable = true,
                             ).toTypedArray(),
                         ),
                     ),
