@@ -140,12 +140,16 @@ class InternalAgentContextControllerDocsTest : AbstractDocsTest() {
                                     .description("요약 3종 — 성공한 분석이 없으면 null")
                                     .docsField(JsonFieldType.OBJECT, nullable = true, contractRequired = true),
                                 fieldWithPath("data.analysis.overview").optional().description("회의 개요 (markdown)")
-                                    .docsField(JsonFieldType.STRING, example = "배포 이슈 논의…"),
+                                    .docsField(JsonFieldType.STRING, contractRequired = true, example = "배포 이슈 논의…"),
                                 fieldWithPath("data.analysis.actionItems").optional()
                                     .description("action item 목록 (markdown)")
-                                    .docsField(JsonFieldType.STRING, example = "- APP-123 수정…"),
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        contractRequired = true,
+                                        example = "- APP-123 수정…",
+                                    ),
                                 fieldWithPath("data.analysis.insights").optional().description("insight 목록 (markdown)")
-                                    .docsField(JsonFieldType.STRING, example = "- 릴리즈 주기…"),
+                                    .docsField(JsonFieldType.STRING, contractRequired = true, example = "- 릴리즈 주기…"),
                             ).toTypedArray(),
                         ),
                     ),

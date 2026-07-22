@@ -2,7 +2,6 @@ package com.heymoa.agentcontext.application
 
 import com.heymoa.agentcontext.application.dto.InternalNoteContextResult
 import com.heymoa.analysis.application.AnalysisJobQueryDao
-import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.transcription.application.TranscriptQueryDao
@@ -22,9 +21,8 @@ class GetInternalNoteContextService(
         val transcript = transcriptQueryDao.findAllByNoteId(noteId).map {
             InternalNoteContextResult.TranscriptLine(text = it.text, startMs = it.startedAtMs)
         }
-        // 요약은 성공한 분석만 노출한다 — 진행 중/실패 결과를 컨텍스트로 주입하지 않는다.
-        val analysis = analysisJobQueryDao.findLatestResultByNoteId(noteId)
-            ?.takeIf { it.status == AnalysisJobStatus.SUCCEEDED }
+        // 요약은 성공한 분석만 노출한다 — 최신 잡이 재분석(진행 중/실패)이어도 이전 성공 요약을 유지한다.
+        val analysis = analysisJobQueryDao.findLatestSucceededResultByNoteId(noteId)
             ?.let {
                 InternalNoteContextResult.AnalysisSummary(
                     overview = requireNotNull(it.overview),

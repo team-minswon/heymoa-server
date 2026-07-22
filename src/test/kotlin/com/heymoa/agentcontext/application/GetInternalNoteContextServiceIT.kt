@@ -60,6 +60,21 @@ class GetInternalNoteContextServiceIT(
     }
 
     @Test
+    fun `재분석이 실패해도 이전 성공 요약을 유지한다`() {
+        val fixture = fixture()
+        val succeeded = AnalysisJob.create(fixture.noteId)
+        succeeded.markSucceeded("개요", "액션", "인사이트")
+        analysisJobJpaRepository.saveAndFlush(succeeded)
+        val retriedAndFailed = AnalysisJob.create(fixture.noteId)
+        retriedAndFailed.markFailed("LLM_PROVIDER_ERROR", "장애")
+        analysisJobJpaRepository.saveAndFlush(retriedAndFailed)
+
+        val context = service(fixture.noteId)
+
+        assertThat(context.analysis?.overview).isEqualTo("개요")
+    }
+
+    @Test
     fun `분석 전이거나 실패한 분석뿐이면 analysis가 null이다`() {
         val fixture = fixture()
         val job = AnalysisJob.create(fixture.noteId)
