@@ -2,6 +2,7 @@ package com.heymoa.transcription.application
 
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.note.application.NoteAccessHandler
+import com.heymoa.note.application.exception.MeetingNotInProgressException
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
 import com.heymoa.transcription.application.dto.TranscriptionSessionResult
@@ -27,9 +28,11 @@ class StartTranscriptionSessionService(
     @Transactional
     operator fun invoke(command: StartTranscriptionSessionCommand): TranscriptionSessionResult {
         val note = noteAccessHandler.requireNoteMemberForUpdate(command.userId, command.noteId)
-        if (note.meetingStatus == MeetingStatus.ENDED) {
-            throw MeetingAlreadyEndedException()
+        if (note.meetingStatus != MeetingStatus.IN_PROGRESS) {
+            if (note.meetingStatus == MeetingStatus.ENDED) throw MeetingAlreadyEndedException()
+            throw MeetingNotInProgressException() // PAUSED — resume 먼저
         }
+        note.startMeetingBy(command.userId) // 최초면 시작자 기록, 아니면 시작자 검증 (403)
         val now = clock.instant()
         transcriptionSessionRepository.findOpenByNoteId(command.noteId)?.let { open ->
             if (open.status == TranscriptionSessionStatus.READY && !open.readyExpiresAt.isAfter(now)) {

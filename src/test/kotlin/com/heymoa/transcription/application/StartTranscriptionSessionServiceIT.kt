@@ -1,6 +1,9 @@
 package com.heymoa.transcription.application
 
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
+import com.heymoa.note.application.exception.MeetingNotInProgressException
+import com.heymoa.note.application.exception.NotMeetingStarterException
+import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.project.domain.Project
@@ -87,6 +90,45 @@ class StartTranscriptionSessionServiceIT(
     }
 
     @Test
+    fun `중지된 회의의 노트에는 세션 생성을 거부한다`() {
+        val fixture = saveFixture()
+        fixture.note.startMeetingBy(requireNotNull(fixture.user.id))
+        fixture.note.pauseMeeting(requireNotNull(fixture.user.id))
+        noteJpaRepository.saveAndFlush(fixture.note)
+
+        assertThatThrownBy { service(command(fixture)) }
+            .isInstanceOf(MeetingNotInProgressException::class.java)
+    }
+
+    @Test
+    fun `최초 호출자를 회의 시작자로 기록한다`() {
+        val fixture = saveFixture()
+
+        service(command(fixture))
+
+        val note = noteJpaRepository.findById(requireNotNull(fixture.note.id)).orElseThrow()
+        assertThat(note.meetingStartedById).isEqualTo(fixture.user.id)
+        assertThat(note.meetingStatus).isEqualTo(MeetingStatus.IN_PROGRESS)
+    }
+
+    @Test
+    fun `시작자가 아닌 멤버의 세션 생성을 거부한다`() {
+        val fixture = saveFixture()
+        fixture.note.startMeetingBy(requireNotNull(fixture.user.id))
+        noteJpaRepository.saveAndFlush(fixture.note)
+        val other = userJpaRepository.saveAndFlush(
+            User("참여자", "${UUID.randomUUID()}@example.com", null, requireNotNull(fixture.workspaceId)),
+        )
+        memberJpaRepository.saveAndFlush(
+            WorkspaceMember(requireNotNull(fixture.workspaceId), requireNotNull(other.id), WorkspaceMemberRole.MEMBER),
+        )
+
+        assertThatThrownBy {
+            service(StartTranscriptionSessionCommand(requireNotNull(other.id), requireNotNull(fixture.note.id)))
+        }.isInstanceOf(NotMeetingStarterException::class.java)
+    }
+
+    @Test
     fun `동시 생성 요청은 하나만 성공한다`() {
         val fixture = saveFixture()
         val start = CountDownLatch(1)
@@ -115,7 +157,7 @@ class StartTranscriptionSessionServiceIT(
         }
     }
 
-    private data class Fixture(val user: User, val note: Note)
+    private data class Fixture(val user: User, val note: Note, val workspaceId: String)
 
     private fun saveFixture(): Fixture {
         val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀"))
@@ -127,7 +169,7 @@ class StartTranscriptionSessionServiceIT(
         )
         val project = projectJpaRepository.saveAndFlush(Project.create(requireNotNull(workspace.id), "출시"))
         val note = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "회의"))
-        return Fixture(user, note)
+        return Fixture(user, note, requireNotNull(workspace.id))
     }
 
     private fun command(fixture: Fixture): StartTranscriptionSessionCommand = StartTranscriptionSessionCommand(

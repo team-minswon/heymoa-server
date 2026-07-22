@@ -3,6 +3,7 @@ package com.heymoa.analysis.application
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.infra.persistence.AnalysisJobJpaRepository
+import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.note.infra.persistence.NoteJpaRepository
@@ -89,7 +90,23 @@ class EndMeetingServiceIT(
         assertThat(interrupted.endReason).isEqualTo(TranscriptionSessionEndReason.MEETING_ENDED)
     }
 
-    private data class Fixture(val user: User, val note: Note)
+    @Test
+    fun `시작자가 아니면 종료를 거부한다`() {
+        val fixture = saveFixture()
+        fixture.note.startMeetingBy(requireNotNull(fixture.user.id))
+        noteJpaRepository.saveAndFlush(fixture.note)
+        val other = userJpaRepository.saveAndFlush(
+            User("참여자", "${UUID.randomUUID()}@example.com", null, requireNotNull(fixture.workspaceId)),
+        )
+        memberJpaRepository.saveAndFlush(
+            WorkspaceMember(requireNotNull(fixture.workspaceId), requireNotNull(other.id), WorkspaceMemberRole.MEMBER),
+        )
+
+        assertThatThrownBy { service(requireNotNull(other.id), requireNotNull(fixture.note.id)) }
+            .isInstanceOf(NotMeetingStarterException::class.java)
+    }
+
+    private data class Fixture(val user: User, val note: Note, val workspaceId: String)
 
     private fun saveFixture(): Fixture {
         val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀"))
@@ -101,6 +118,6 @@ class EndMeetingServiceIT(
         )
         val project = projectJpaRepository.saveAndFlush(Project.create(requireNotNull(workspace.id), "출시"))
         val note = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "회의"))
-        return Fixture(user, note)
+        return Fixture(user, note, requireNotNull(workspace.id))
     }
 }
