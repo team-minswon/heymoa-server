@@ -11,4 +11,6 @@ class NotificationRepositoryImpl(private val notificationJpaRepository: Notifica
     override fun save(notification: Notification): Notification = notificationJpaRepository.save(notification)
 
     override fun findById(id: String): Notification? = notificationJpaRepository.findByIdOrNull(id)
+
+    override fun findByIdForUpdate(id: String): Notification? = notificationJpaRepository.findByIdForUpdate(id)
 }
