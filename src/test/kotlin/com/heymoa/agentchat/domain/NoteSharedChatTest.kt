@@ -1,0 +1,118 @@
+package com.heymoa.agentchat.domain
+
+import com.heymoa.agentchat.application.exception.ChatLockedException
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.shouldBe
+import java.time.Instant
+
+class NoteSharedChatTest :
+    DescribeSpec({
+        val noteId = "0HZX2K7M9Q4AF"
+        val workspaceId = "0HZX2K7M9Q4AA"
+        val userId = "0HZX2K7M9Q4AB"
+        val otherUserId = "0HZX2K7M9Q4AC"
+        val now = Instant.parse("2026-07-22T00:00:00Z")
+
+        describe("create는") {
+            it("잠금 없는 상태로 생성된다") {
+                val chat = NoteSharedChat.create(noteId, workspaceId)
+                chat.noteId shouldBe noteId
+                chat.workspaceId shouldBe workspaceId
+                chat.lockedByUserId shouldBe null
+                chat.lockExpiresAt shouldBe null
+                chat.isLockedAt(now) shouldBe false
+            }
+        }
+
+        describe("acquireLock은") {
+            it("잠금이 비어 있으면 획득한다") {
+                val chat = NoteSharedChat.create(noteId, workspaceId)
+                chat.acquireLock(userId, now, 300)
+                chat.lockedByUserId shouldBe userId
+                chat.lockExpiresAt shouldBe now.plusSeconds(300)
+            }
+
+            it("잠금이 만료됐으면 다른 유저가 획득한다") {
+                val chat = NoteSharedChat.create(noteId, workspaceId)
+                chat.acquireLock(userId, now, 300)
+
+                val afterExpiry = now.plusSeconds(301)
+                chat.acquireLock(otherUserId, afterExpiry, 300)
+
+                chat.lockedByUserId shouldBe otherUserId
+                chat.lockExpiresAt shouldBe afterExpiry.plusSeconds(300)
+            }
+
+            it("본인이 보유 중이면 만료 시각을 연장한다") {
+                val chat = NoteSharedChat.create(noteId, workspaceId)
+                chat.acquireLock(userId, now, 300)
+
+                val later = now.plusSeconds(10)
+                chat.acquireLock(userId, later, 300)
+
+                chat.lockedByUserId shouldBe userId
+                chat.lockExpiresAt shouldBe later.plusSeconds(300)
+            }
+
+            it("타인이 만료 전 잠금을 보유 중이면 ChatLockedException을 던진다") {
+                val chat = NoteSharedChat.create(noteId, workspaceId)
+                chat.acquireLock(userId, now, 300)
+
+                shouldThrow<ChatLockedException> {
+                    chat.acquireLock(otherUserId, now.plusSeconds(1), 300)
+                }
+                chat.lockedByUserId shouldBe userId
+            }
+        }
+
+        describe("releaseLock은") {
+            it("잠금을 비운다") {
+                val chat = NoteSharedChat.create(noteId, workspaceId)
+                chat.acquireLock(userId, now, 300)
+
+                chat.releaseLock()
+
+                chat.lockedByUserId shouldBe null
+                chat.lockExpiresAt shouldBe null
+            }
+        }
+
+        describe("isLockedAt은") {
+            it("잠금 보유자가 있고 만료 전이면 true다") {
+                val chat = NoteSharedChat.create(noteId, workspaceId)
+                chat.acquireLock(userId, now, 300)
+
+                chat.isLockedAt(now.plusSeconds(299)) shouldBe true
+            }
+
+            it("만료 시각이 지나면 false다") {
+                val chat = NoteSharedChat.create(noteId, workspaceId)
+                chat.acquireLock(userId, now, 300)
+
+                chat.isLockedAt(now.plusSeconds(300)) shouldBe false
+            }
+        }
+
+        describe("NoteSharedChatMessage 생성은") {
+            it("USER 역할은 authorUserId가 필수다") {
+                shouldThrow<IllegalArgumentException> {
+                    NoteSharedChatMessage.create("0HZX2K7M9Q4AD", NoteSharedChatMessageRole.USER, null, "안녕")
+                }
+            }
+
+            it("USER 역할은 authorUserId를 저장한다") {
+                val message =
+                    NoteSharedChatMessage.create("0HZX2K7M9Q4AD", NoteSharedChatMessageRole.USER, userId, "안녕")
+                message.role shouldBe NoteSharedChatMessageRole.USER
+                message.authorUserId shouldBe userId
+            }
+
+            it("ASSISTANT 역할은 authorUserId 없이 생성된다") {
+                val message =
+                    NoteSharedChatMessage.create("0HZX2K7M9Q4AD", NoteSharedChatMessageRole.ASSISTANT, null, "안녕")
+                message.role shouldBe NoteSharedChatMessageRole.ASSISTANT
+                message.authorUserId shouldBe null
+            }
+        }
+    })
