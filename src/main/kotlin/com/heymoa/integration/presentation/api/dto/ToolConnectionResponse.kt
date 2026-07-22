@@ -7,14 +7,14 @@ import java.time.Instant
 data class ToolConnectionResponse(
     val provider: ToolProvider,
     val connected: Boolean,
-    val scope: String?,
+    val connectedBy: String?,
     val connectedAt: Instant?,
 ) {
     companion object {
         fun from(result: ToolConnectionStatusResult): ToolConnectionResponse = ToolConnectionResponse(
             provider = result.provider,
             connected = result.connected,
-            scope = result.scope,
+            connectedBy = result.connectedBy,
             connectedAt = result.connectedAt,
         )
     }

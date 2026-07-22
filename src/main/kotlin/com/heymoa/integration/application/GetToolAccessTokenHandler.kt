@@ -20,8 +20,8 @@ class GetToolAccessTokenHandler(
     private val clock: Clock,
 ) {
     @Transactional
-    fun invoke(userId: String, provider: ToolProvider): String? {
-        val connection = repository.findByUserIdAndProviderForUpdate(userId, provider) ?: return null
+    fun invoke(workspaceId: String, provider: ToolProvider): String? {
+        val connection = repository.findByWorkspaceIdAndProviderForUpdate(workspaceId, provider) ?: return null
         if (!connection.isAccessTokenExpired(clock.instant(), LEEWAY_SECONDS)) {
             return tokenEncryptor.decrypt(connection.encryptedAccessToken)
         }

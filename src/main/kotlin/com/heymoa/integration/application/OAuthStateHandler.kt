@@ -15,9 +15,9 @@ class OAuthStateHandler(private val stateCodec: OAuthStateCodec) {
     private val random = SecureRandom()
     private val encoder = Base64.getUrlEncoder().withoutPadding()
 
-    fun issue(userId: String, provider: ToolProvider): IssuedState {
+    fun issue(workspaceId: String, userId: String, provider: ToolProvider): IssuedState {
         val nonce = randomNonce()
-        return IssuedState(state = stateCodec.encode(userId, provider, nonce), nonce = nonce)
+        return IssuedState(state = stateCodec.encode(workspaceId, userId, provider, nonce), nonce = nonce)
     }
 
     fun verify(state: String, expectedNonce: String?): OAuthState {

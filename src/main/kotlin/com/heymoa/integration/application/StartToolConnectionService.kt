@@ -3,17 +3,20 @@ package com.heymoa.integration.application
 import com.heymoa.integration.application.dto.ToolConnectionStartResult
 import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.integration.infra.IntegrationProperties
+import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.springframework.stereotype.Service
 import org.springframework.web.util.UriComponentsBuilder
 
 @Service
 class StartToolConnectionService(
+    private val workspaceAccessHandler: WorkspaceAccessHandler,
     private val oAuthStateHandler: OAuthStateHandler,
     private val properties: IntegrationProperties,
 ) {
-    operator fun invoke(userId: String, provider: ToolProvider): ToolConnectionStartResult {
+    operator fun invoke(workspaceId: String, userId: String, provider: ToolProvider): ToolConnectionStartResult {
+        workspaceAccessHandler.requireAdmin(workspaceId, userId)
         val config = properties.provider(provider)
-        val issued = oAuthStateHandler.issue(userId, provider)
+        val issued = oAuthStateHandler.issue(workspaceId, userId, provider)
         val authorizeUrl = UriComponentsBuilder.fromUriString(config.authorizeUri)
             .queryParam("client_id", config.clientId)
             .queryParam("redirect_uri", config.redirectUri)

@@ -92,38 +92,86 @@ class RelayAgentChatMessageServiceIT(
     }
 
     @Test
-    fun `연동 도구의 단기 토큰을 AI 요청에 동봉한다`() {
-        val userId = saveUser()
+    fun `노트 채팅은 워크스페이스 연동 토큰을 AI 요청에 동봉한다`() {
+        val fixture = saveFixture()
         toolConnectionJpaRepository.saveAndFlush(
             ToolConnection.create(
-                userId,
+                fixture.workspaceId,
                 ToolProvider.LINEAR,
+                fixture.userId,
                 tokenEncryptor.encrypt("linear-access-token"),
                 null,
                 Instant.now().plusSeconds(3600),
                 "read",
             ),
         )
-        val chatId = saveChat(userId)
+        val chatId = saveChat(fixture.userId, fixture.noteId)
         server.enqueue(sse("event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답\"}\n\n"))
 
-        service.relay(userId, chatId, "질문") { _, _ -> }
+        service.relay(fixture.userId, chatId, "질문") { _, _ -> }
         val request = server.takeRequest()
 
         val body = request.body.readUtf8()
         assertThat(body).contains("toolCredentials").contains("linear").contains("linear-access-token")
     }
 
-    private fun saveUser(): String = saveMemberWithNote(
+    @Test
+    fun `워크스페이스에서 제거된 유저는 노트 채팅을 중계할 수 없다`() {
+        val fixture = saveFixture()
+        val chatId = saveChat(fixture.userId, fixture.noteId)
+        memberJpaRepository.deleteAll(
+            memberJpaRepository.findAll().filter { it.userId == fixture.userId },
+        )
+
+        org.assertj.core.api.Assertions.assertThatThrownBy {
+            service.relay(fixture.userId, chatId, "질문") { _, _ -> }
+        }.isInstanceOf(com.heymoa.workspace.application.exception.WorkspaceNotFoundException::class.java)
+
+        // 스트림을 열기 전 fail-fast 경로도 같은 이유로 거부한다 (SSE 반쯤 열림 방지)
+        org.assertj.core.api.Assertions.assertThatThrownBy {
+            service.requireOwnedChat(fixture.userId, chatId)
+        }.isInstanceOf(com.heymoa.workspace.application.exception.WorkspaceNotFoundException::class.java)
+
+        // 크리덴셜 빌드(멤버십 재검증)가 tee보다 먼저라 탈퇴자 메시지는 히스토리에 남지 않는다
+        assertThat(messagesOf(chatId)).isEmpty()
+    }
+
+    @Test
+    fun `노트 없는 채팅은 워크스페이스를 알 수 없어 빈 credentials를 보낸다`() {
+        val fixture = saveFixture()
+        toolConnectionJpaRepository.saveAndFlush(
+            ToolConnection.create(
+                fixture.workspaceId,
+                ToolProvider.LINEAR,
+                fixture.userId,
+                tokenEncryptor.encrypt("linear-access-token"),
+                null,
+                Instant.now().plusSeconds(3600),
+                "read",
+            ),
+        )
+        val chatId = saveChat(fixture.userId)
+        server.enqueue(sse("event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답\"}\n\n"))
+
+        service.relay(fixture.userId, chatId, "질문") { _, _ -> }
+        val request = server.takeRequest()
+
+        // APP-106에서 agent_chats에 workspaceId가 생기기 전까지의 알려진 갭 (spec 참조)
+        assertThat(request.body.readUtf8()).doesNotContain("linear-access-token")
+    }
+
+    private fun saveFixture() = saveMemberWithNote(
         workspaceJpaRepository,
         userJpaRepository,
         memberJpaRepository,
         projectJpaRepository,
         noteJpaRepository,
-    ).userId
+    )
 
-    private fun saveChat(userId: String): String =
-        requireNotNull(agentChatJpaRepository.saveAndFlush(AgentChat.create(userId, null, "대화")).id)
+    private fun saveUser(): String = saveFixture().userId
+
+    private fun saveChat(userId: String, noteId: String? = null): String =
+        requireNotNull(agentChatJpaRepository.saveAndFlush(AgentChat.create(userId, noteId, "대화")).id)
 
     private fun messagesOf(chatId: String): List<Pair<AgentChatMessageRole, String>> =
         agentChatMessageJpaRepository.findAll()

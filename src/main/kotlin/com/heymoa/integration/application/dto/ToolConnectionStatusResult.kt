@@ -6,6 +6,6 @@ import java.time.Instant
 data class ToolConnectionStatusResult(
     val provider: ToolProvider,
     val connected: Boolean,
-    val scope: String?,
+    val connectedBy: String?,
     val connectedAt: Instant?,
 )

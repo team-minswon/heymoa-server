@@ -18,6 +18,9 @@ import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.WithMockMember
 import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.docsParameter
+import com.heymoa.support.docs.tsidParameter
+import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
+import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.ninjasquad.springmockk.MockkBean
 import io.mockk.Runs
 import io.mockk.every
@@ -66,19 +69,29 @@ class IntegrationControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `연동을 시작하면 provider authorize로 리다이렉트한다`() {
-        every { startToolConnectionService(DocsFixtures.MEMBER_ID, ToolProvider.LINEAR) } returns
-            ToolConnectionStartResult("https://linear.app/oauth/authorize?client_id=c&state=signed", "nonce-abc")
+        every {
+            startToolConnectionService(DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID, ToolProvider.LINEAR)
+        } returns ToolConnectionStartResult("https://linear.app/oauth/authorize?client_id=c&state=signed", "nonce-abc")
 
-        mockMvc.perform(get("/v1/integrations/{provider}/authorize", "LINEAR"))
+        mockMvc.perform(
+            get(
+                "/v1/workspaces/{workspaceId}/integrations/{provider}/authorize",
+                DocsFixtures.WORKSPACE_ID,
+                "LINEAR",
+            ),
+        )
             .andExpect(status().isFound)
             .andExpect(header().exists(HttpHeaders.LOCATION))
             .andExpect(header().exists(HttpHeaders.SET_COOKIE))
             .andDo(
                 document(
-                    identifier = "startToolConnection_Success",
-                    resourceDetails = integrationResource("연동 시작", "도구 연동 OAuth를 시작하고 provider authorize로 리다이렉트한다."),
+                    identifier = "startWorkspaceIntegration_Success",
+                    resourceDetails = integrationResource(
+                        "워크스페이스 연동 시작",
+                        "도구 연동 OAuth를 시작하고 provider authorize로 리다이렉트한다. ADMIN만 가능.",
+                    ),
                     snippets = arrayOf(
-                        pathParameters(providerParameter()),
+                        pathParameters(workspaceIdParameter(), providerParameter()),
                         responseHeaders(
                             headerWithName(HttpHeaders.LOCATION).description("provider의 OAuth authorize URL"),
                             headerWithName(HttpHeaders.SET_COOKIE).description("CSRF 방지용 nonce 쿠키(HttpOnly)"),
@@ -87,7 +100,99 @@ class IntegrationControllerDocsTest : AbstractDocsTest() {
                 ),
             )
 
-        verify(exactly = 1) { startToolConnectionService(DocsFixtures.MEMBER_ID, ToolProvider.LINEAR) }
+        verify(exactly = 1) {
+            startToolConnectionService(DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID, ToolProvider.LINEAR)
+        }
+    }
+
+    @Test
+    @WithMockMember
+    fun `ADMIN이 아니면 연동 시작이 거부된다`() {
+        every { startToolConnectionService(any(), any(), any()) } throws WorkspaceAccessDeniedException()
+
+        mockMvc.perform(
+            get(
+                "/v1/workspaces/{workspaceId}/integrations/{provider}/authorize",
+                DocsFixtures.WORKSPACE_ID,
+                "LINEAR",
+            ),
+        )
+            .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.error.code").value("WORKSPACE_ACCESS_DENIED"))
+            .andDo(
+                document(
+                    identifier = "startWorkspaceIntegration_WorkspaceAccessDeniedException",
+                    resourceDetails = integrationResource(
+                        "워크스페이스 연동 시작",
+                        "도구 연동 OAuth를 시작하고 provider authorize로 리다이렉트한다. ADMIN만 가능.",
+                        responseSchema = "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(workspaceIdParameter(), providerParameter()),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `워크스페이스 멤버가 아니면 연동 시작이 404를 응답한다`() {
+        every { startToolConnectionService(any(), any(), any()) } throws WorkspaceNotFoundException()
+
+        mockMvc.perform(
+            get(
+                "/v1/workspaces/{workspaceId}/integrations/{provider}/authorize",
+                DocsFixtures.WORKSPACE_ID,
+                "LINEAR",
+            ),
+        )
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("WORKSPACE_NOT_FOUND"))
+            .andDo(
+                document(
+                    identifier = "startWorkspaceIntegration_WorkspaceNotFoundException",
+                    resourceDetails = integrationResource(
+                        "워크스페이스 연동 시작",
+                        "도구 연동 OAuth를 시작하고 provider authorize로 리다이렉트한다. ADMIN만 가능.",
+                        responseSchema = "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(workspaceIdParameter(), providerParameter()),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `지원하지 않는 provider로 연동을 시작하면 400을 응답한다`() {
+        mockMvc.perform(
+            get(
+                "/v1/workspaces/{workspaceId}/integrations/{provider}/authorize",
+                DocsFixtures.WORKSPACE_ID,
+                "INVALID",
+            ),
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+            .andDo(
+                document(
+                    identifier = "startWorkspaceIntegration_BadRequest",
+                    resourceDetails = integrationResource(
+                        "워크스페이스 연동 시작",
+                        "도구 연동 OAuth를 시작하고 provider authorize로 리다이렉트한다. ADMIN만 가능.",
+                        responseSchema = "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(workspaceIdParameter(), providerParameter()),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+
+        verify(exactly = 0) { startToolConnectionService(any(), any(), any()) }
     }
 
     @Test
@@ -106,8 +211,13 @@ class IntegrationControllerDocsTest : AbstractDocsTest() {
             .andExpect(header().string(HttpHeaders.LOCATION, containsString("status=connected")))
             .andDo(
                 document(
-                    identifier = "completeToolConnection_Success",
-                    resourceDetails = integrationResource("연동 콜백", "provider OAuth 콜백을 처리하고 웹으로 리다이렉트한다. (permitAll)"),
+                    identifier = "completeWorkspaceIntegration_Success",
+                    resourceDetails = integrationResource(
+                        "워크스페이스 연동 콜백",
+                        "provider OAuth 콜백을 처리하고 웹으로 리다이렉트한다. (permitAll) " +
+                            "redirect URI는 provider에 사전 등록된 고정 경로여야 하므로 워크스페이스 경로를 쓰지 않는다 — " +
+                            "workspaceId는 서명된 state에서 복원한다.",
+                    ),
                     snippets = arrayOf(
                         pathParameters(providerParameter()),
                         requestHeaders(
@@ -130,35 +240,47 @@ class IntegrationControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `연동을 해제한다`() {
-        every { disconnectToolService(DocsFixtures.MEMBER_ID, ToolProvider.GITHUB) } just Runs
+        every {
+            disconnectToolService(DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID, ToolProvider.GITHUB)
+        } just Runs
 
-        mockMvc.perform(delete("/v1/integrations/{provider}", "GITHUB"))
+        mockMvc.perform(
+            delete("/v1/workspaces/{workspaceId}/integrations/{provider}", DocsFixtures.WORKSPACE_ID, "GITHUB"),
+        )
             .andExpect(status().isNoContent)
             .andDo(
                 document(
-                    identifier = "disconnectTool_Success",
-                    resourceDetails = integrationResource("연동 해제", "도구 연동을 해제한다."),
-                    snippets = arrayOf(pathParameters(providerParameter())),
+                    identifier = "disconnectWorkspaceIntegration_Success",
+                    resourceDetails = integrationResource("워크스페이스 연동 해제", "도구 연동을 해제한다. ADMIN만 가능."),
+                    snippets = arrayOf(pathParameters(workspaceIdParameter(), providerParameter())),
                 ),
             )
 
-        verify(exactly = 1) { disconnectToolService(DocsFixtures.MEMBER_ID, ToolProvider.GITHUB) }
+        verify(exactly = 1) {
+            disconnectToolService(DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID, ToolProvider.GITHUB)
+        }
     }
 
     @Test
     @WithMockMember
-    fun `없는 연동을 해제하면 404를 응답한다`() {
-        every { disconnectToolService(any(), any()) } throws IntegrationNotFoundException()
+    fun `ADMIN이 아니면 연동 해제가 거부된다`() {
+        every { disconnectToolService(any(), any(), any()) } throws WorkspaceAccessDeniedException()
 
-        mockMvc.perform(delete("/v1/integrations/{provider}", "GITHUB"))
-            .andExpect(status().isNotFound)
-            .andExpect(jsonPath("$.error.code").value("INTEGRATION_NOT_FOUND"))
+        mockMvc.perform(
+            delete("/v1/workspaces/{workspaceId}/integrations/{provider}", DocsFixtures.WORKSPACE_ID, "GITHUB"),
+        )
+            .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.error.code").value("WORKSPACE_ACCESS_DENIED"))
             .andDo(
                 document(
-                    identifier = "disconnectTool_IntegrationNotFoundException",
-                    resourceDetails = integrationResource("연동 해제", "도구 연동을 해제한다.", responseSchema = "AppErrorResponse"),
+                    identifier = "disconnectWorkspaceIntegration_WorkspaceAccessDeniedException",
+                    resourceDetails = integrationResource(
+                        "워크스페이스 연동 해제",
+                        "도구 연동을 해제한다. ADMIN만 가능.",
+                        responseSchema = "AppErrorResponse",
+                    ),
                     snippets = arrayOf(
-                        pathParameters(providerParameter()),
+                        pathParameters(workspaceIdParameter(), providerParameter()),
                         responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
                     ),
                 ),
@@ -167,47 +289,102 @@ class IntegrationControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
+    fun `없는 연동을 해제하면 404를 응답한다`() {
+        every { disconnectToolService(any(), any(), any()) } throws IntegrationNotFoundException()
+
+        mockMvc.perform(
+            delete("/v1/workspaces/{workspaceId}/integrations/{provider}", DocsFixtures.WORKSPACE_ID, "GITHUB"),
+        )
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("INTEGRATION_NOT_FOUND"))
+            .andDo(
+                document(
+                    identifier = "disconnectWorkspaceIntegration_IntegrationNotFoundException",
+                    resourceDetails = integrationResource(
+                        "워크스페이스 연동 해제",
+                        "도구 연동을 해제한다. ADMIN만 가능.",
+                        responseSchema = "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(workspaceIdParameter(), providerParameter()),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `지원하지 않는 provider로 연동을 해제하면 400을 응답한다`() {
+        mockMvc.perform(
+            delete("/v1/workspaces/{workspaceId}/integrations/{provider}", DocsFixtures.WORKSPACE_ID, "INVALID"),
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+            .andDo(
+                document(
+                    identifier = "disconnectWorkspaceIntegration_BadRequest",
+                    resourceDetails = integrationResource(
+                        "워크스페이스 연동 해제",
+                        "도구 연동을 해제한다. ADMIN만 가능.",
+                        responseSchema = "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(workspaceIdParameter(), providerParameter()),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+
+        verify(exactly = 0) { disconnectToolService(any(), any(), any()) }
+    }
+
+    @Test
+    @WithMockMember
     fun `연동 상태 목록을 조회한다`() {
-        every { getToolConnectionsService(DocsFixtures.MEMBER_ID) } returns listOf(
-            ToolConnectionStatusResult(ToolProvider.LINEAR, true, "read", Instant.parse("2026-07-22T00:00:00Z")),
+        every { getToolConnectionsService(DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID) } returns listOf(
+            ToolConnectionStatusResult(ToolProvider.LINEAR, true, "김민수", Instant.parse("2026-07-22T00:00:00Z")),
             ToolConnectionStatusResult(ToolProvider.GITHUB, false, null, null),
         )
 
-        mockMvc.perform(get("/v1/integrations").accept(MediaType.APPLICATION_JSON))
+        mockMvc.perform(
+            get("/v1/workspaces/{workspaceId}/integrations", DocsFixtures.WORKSPACE_ID)
+                .accept(MediaType.APPLICATION_JSON),
+        )
             .andExpect(status().isOk)
-            .andExpect(jsonPath("$.data.connections[0].provider").value("LINEAR"))
-            .andExpect(jsonPath("$.data.connections[0].connected").value(true))
+            .andExpect(jsonPath("$.data.integrations[0].provider").value("LINEAR"))
+            .andExpect(jsonPath("$.data.integrations[0].connected").value(true))
+            .andExpect(jsonPath("$.data.integrations[0].connectedBy").value("김민수"))
             .andDo(
                 document(
-                    identifier = "getToolConnections_Success",
+                    identifier = "getWorkspaceIntegrations_Success",
                     resourceDetails = integrationResource(
-                        "연동 상태 조회",
-                        "유저의 도구 연동 상태를 provider별로 조회한다.",
+                        "워크스페이스 연동 상태 조회",
+                        "워크스페이스에 연결된 도구 연동 상태를 provider별로 조회한다. MEMBER 이상 열람 가능.",
                         responseSchema = "ToolConnectionsResponse",
                     ),
                     snippets = arrayOf(
+                        pathParameters(workspaceIdParameter()),
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(
-                                fieldWithPath("data.connections[].provider").description("연동 provider")
+                                fieldWithPath("data.integrations[].provider").description("연동 provider")
                                     .docsField(
                                         JsonFieldType.STRING,
                                         example = "LINEAR",
-                                        enumValues = ToolProvider.entries.map {
-                                            it.name
-                                        },
+                                        enumValues = ToolProvider.entries.map { it.name },
                                     ),
-                                fieldWithPath("data.connections[].connected").description("연동 여부")
+                                fieldWithPath("data.integrations[].connected").description("연동 여부")
                                     .docsField(JsonFieldType.BOOLEAN, example = true),
-                                fieldWithPath("data.connections[].scope").optional().description("연동 스코프 (미연동 시 null)")
+                                fieldWithPath("data.integrations[].connectedBy").optional()
+                                    .description("연동한 ADMIN 표시 이름 (미연동 시 null)")
                                     .docsField(
                                         JsonFieldType.STRING,
                                         nullable = true,
                                         contractRequired = true,
-                                        example = "read",
+                                        example = "김민수",
                                     ),
-                                fieldWithPath(
-                                    "data.connections[].connectedAt",
-                                ).optional().description("연동 시각 (미연동 시 null)")
+                                fieldWithPath("data.integrations[].connectedAt").optional()
+                                    .description("연동 시각 (미연동 시 null)")
                                     .docsField(
                                         JsonFieldType.STRING,
                                         nullable = true,
@@ -224,46 +401,29 @@ class IntegrationControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
-    fun `지원하지 않는 provider로 연동을 시작하면 400을 응답한다`() {
-        mockMvc.perform(get("/v1/integrations/{provider}/authorize", "INVALID"))
-            .andExpect(status().isBadRequest)
-            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+    fun `워크스페이스 멤버가 아니면 연동 상태 조회가 404를 응답한다`() {
+        every { getToolConnectionsService(any(), any()) } throws WorkspaceNotFoundException()
+
+        mockMvc.perform(
+            get("/v1/workspaces/{workspaceId}/integrations", DocsFixtures.WORKSPACE_ID)
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("WORKSPACE_NOT_FOUND"))
             .andDo(
                 document(
-                    identifier = "startToolConnection_BadRequest",
+                    identifier = "getWorkspaceIntegrations_WorkspaceNotFoundException",
                     resourceDetails = integrationResource(
-                        "연동 시작",
-                        "도구 연동 OAuth를 시작한다.",
+                        "워크스페이스 연동 상태 조회",
+                        "워크스페이스에 연결된 도구 연동 상태를 provider별로 조회한다. MEMBER 이상 열람 가능.",
                         responseSchema = "AppErrorResponse",
                     ),
                     snippets = arrayOf(
-                        pathParameters(providerParameter()),
+                        pathParameters(workspaceIdParameter()),
                         responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
                     ),
                 ),
             )
-
-        verify(exactly = 0) { startToolConnectionService(any(), any()) }
-    }
-
-    @Test
-    @WithMockMember
-    fun `지원하지 않는 provider로 연동을 해제하면 400을 응답한다`() {
-        mockMvc.perform(delete("/v1/integrations/{provider}", "INVALID"))
-            .andExpect(status().isBadRequest)
-            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
-            .andDo(
-                document(
-                    identifier = "disconnectTool_BadRequest",
-                    resourceDetails = integrationResource("연동 해제", "도구 연동을 해제한다.", responseSchema = "AppErrorResponse"),
-                    snippets = arrayOf(
-                        pathParameters(providerParameter()),
-                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
-                    ),
-                ),
-            )
-
-        verify(exactly = 0) { disconnectToolService(any(), any()) }
     }
 
     private fun integrationResource(
@@ -272,13 +432,16 @@ class IntegrationControllerDocsTest : AbstractDocsTest() {
         requestSchema: String? = null,
         responseSchema: String? = null,
     ) = resourceDetails()
-        .tag("Integration")
+        .tag("WorkspaceIntegration")
         .summary(summary)
         .description(description)
         .apply {
             requestSchema?.let { requestSchema(Schema(it)) }
             responseSchema?.let { responseSchema(Schema(it)) }
         }
+
+    private fun workspaceIdParameter(): ParameterDescriptor =
+        tsidParameter("workspaceId", "워크스페이스 식별자", DocsFixtures.WORKSPACE_ID)
 
     private fun providerParameter(): ParameterDescriptor = parameterWithName("provider")
         .description("연동 provider (LINEAR, GITHUB)")
