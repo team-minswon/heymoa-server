@@ -41,7 +41,7 @@ class CreateAgentChatServiceIT(
     }
 
     @Test
-    fun `noteId 없이 기본 제목으로 생성한다`() {
+    fun `제목 없이 만들면 기본 제목으로 생성한다`() {
         val f = fixture()
 
         val result = service(f.userId, CreateAgentChatCommand(f.noteId, null))

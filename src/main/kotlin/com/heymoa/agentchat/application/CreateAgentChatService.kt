@@ -21,7 +21,7 @@ class CreateAgentChatService(
             ?: throw IllegalArgumentException("scope 재작성 전 임시로 noteId가 필요합니다.")
         val project = requireNotNull(projectRepository.findById(note.projectId))
         val chat = agentChatRepository.save(
-            AgentChat.createNoteScope(userId, requireNotNull(project.workspaceId), command.noteId, command.title),
+            AgentChat.createNoteScope(userId, project.workspaceId, command.noteId, command.title),
         )
         return AgentChatResult.from(chat)
     }

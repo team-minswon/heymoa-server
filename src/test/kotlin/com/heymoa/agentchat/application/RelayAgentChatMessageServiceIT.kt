@@ -137,8 +137,33 @@ class RelayAgentChatMessageServiceIT(
         assertThat(messagesOf(chatId)).isEmpty()
     }
 
-    // "노트 없는 채팅" 갭 테스트는 V10(APP-106)에서 noteId 필수 브릿지로 바뀌며 재현 불가해 제거.
-    // scope 분기가 들어오는 Task 2~4에서 워크스페이스 스코프 채팅의 크리덴셜 동작을 다시 검증한다.
+    @Test
+    fun `노트 없는 채팅은 아직 빈 credentials를 보낸다 (Task 4에서 workspaceId 기반으로 전환 예정)`() {
+        val fixture = saveFixture()
+        toolConnectionJpaRepository.saveAndFlush(
+            ToolConnection.create(
+                fixture.workspaceId,
+                ToolProvider.LINEAR,
+                fixture.userId,
+                tokenEncryptor.encrypt("linear-access-token"),
+                null,
+                Instant.now().plusSeconds(3600),
+                "read",
+            ),
+        )
+        val chatId = requireNotNull(
+            agentChatJpaRepository.saveAndFlush(
+                AgentChat.createWorkspaceScope(fixture.userId, fixture.workspaceId, "대화"),
+            ).id,
+        )
+        server.enqueue(sse("event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답\"}\n\n"))
+
+        service.relay(fixture.userId, chatId, "질문") { _, _ -> }
+        val request = server.takeRequest()
+
+        val body = request.body.readUtf8()
+        assertThat(body).doesNotContain("linear-access-token")
+    }
 
     private fun saveFixture() = saveMemberWithNote(
         workspaceJpaRepository,
