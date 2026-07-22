@@ -161,6 +161,25 @@ class RelayAgentChatMessageServiceIT(
             .contains("\"scope\":\"workspace\"").contains(f.workspaceId).contains("\"requestedBy\":\"테스트\"")
     }
 
+    @Test
+    fun `워크스페이스에서 제거된 유저는 워크스페이스 스코프 채팅도 중계할 수 없다`() {
+        val fixture = saveFixture()
+        val chatId = saveWorkspaceChat(fixture)
+        memberJpaRepository.deleteAll(
+            memberJpaRepository.findAll().filter { it.userId == fixture.userId },
+        )
+
+        org.assertj.core.api.Assertions.assertThatThrownBy {
+            service.relay(fixture.userId, chatId, "질문") { _, _ -> }
+        }.isInstanceOf(com.heymoa.workspace.application.exception.WorkspaceNotFoundException::class.java)
+
+        org.assertj.core.api.Assertions.assertThatThrownBy {
+            service.requireOwnedChat(fixture.userId, chatId)
+        }.isInstanceOf(com.heymoa.workspace.application.exception.WorkspaceNotFoundException::class.java)
+
+        assertThat(messagesOf(chatId)).isEmpty()
+    }
+
     private fun saveFixture() = saveMemberWithNote(
         workspaceJpaRepository,
         userJpaRepository,
