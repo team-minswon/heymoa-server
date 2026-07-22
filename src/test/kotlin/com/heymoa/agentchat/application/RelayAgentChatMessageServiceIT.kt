@@ -116,6 +116,19 @@ class RelayAgentChatMessageServiceIT(
     }
 
     @Test
+    fun `워크스페이스에서 제거된 유저는 노트 채팅을 중계할 수 없다`() {
+        val fixture = saveFixture()
+        val chatId = saveChat(fixture.userId, fixture.noteId)
+        memberJpaRepository.deleteAll(
+            memberJpaRepository.findAll().filter { it.userId == fixture.userId },
+        )
+
+        org.assertj.core.api.Assertions.assertThatThrownBy {
+            service.relay(fixture.userId, chatId, "질문") { _, _ -> }
+        }.isInstanceOf(com.heymoa.workspace.application.exception.WorkspaceNotFoundException::class.java)
+    }
+
+    @Test
     fun `노트 없는 채팅은 워크스페이스를 알 수 없어 빈 credentials를 보낸다`() {
         val fixture = saveFixture()
         toolConnectionJpaRepository.saveAndFlush(

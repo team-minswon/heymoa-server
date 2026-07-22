@@ -3,7 +3,7 @@ package com.heymoa.agentchat.application
 import com.heymoa.agentchat.application.dto.ToolCredentialsResult
 import com.heymoa.integration.application.GetToolAccessTokenHandler
 import com.heymoa.integration.domain.ToolProvider
-import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.project.application.ProjectRepository
 import org.springframework.stereotype.Component
 
@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component
 @Component
 class ToolCredentialsHandler(
     private val getToolAccessTokenHandler: GetToolAccessTokenHandler,
-    private val noteRepository: NoteRepository,
+    private val noteAccessHandler: NoteAccessHandler,
     private val projectRepository: ProjectRepository,
 ) {
     fun buildForWorkspace(workspaceId: String?): ToolCredentialsResult {
@@ -24,11 +24,13 @@ class ToolCredentialsHandler(
 
     /**
      * 노트 → 프로젝트 → 워크스페이스로 도출해 크리덴셜을 만든다.
+     * 채팅 소유권과 별개로 현재 워크스페이스 멤버십을 재검증한다 —
+     * 워크스페이스에서 제거된 유저가 남은 채팅으로 워크스페이스 토큰을 받으면 안 된다.
      * noteId가 없는 채팅(워크스페이스 스코프)은 APP-106에서 agent_chats에 workspaceId가 생기기 전까지 빈 값.
      */
-    fun buildForNote(noteId: String?): ToolCredentialsResult {
+    fun buildForNote(userId: String, noteId: String?): ToolCredentialsResult {
         val workspaceId = noteId
-            ?.let { noteRepository.findById(it) }
+            ?.let { noteAccessHandler.requireNoteMember(userId, it) }
             ?.let { projectRepository.findById(it.projectId) }
             ?.workspaceId
         return buildForWorkspace(workspaceId)

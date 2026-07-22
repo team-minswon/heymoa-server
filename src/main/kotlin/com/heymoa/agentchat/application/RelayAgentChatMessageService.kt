@@ -24,7 +24,7 @@ class RelayAgentChatMessageService(
         val chat = agentChatAccessHandler.requireOwnedChat(userId, chatId)
         appendAgentChatMessageHandler.append(chatId, AgentChatMessageRole.USER, message)
 
-        val credentials = toolCredentialsHandler.buildForNote(chat.noteId)
+        val credentials = toolCredentialsHandler.buildForNote(userId, chat.noteId)
 
         // 계약(agent-chat-flow): assistant tee(2/2)를 web에 message_end를 넘기기 *전에* 마쳐야
         // web이 완료 직후 히스토리를 재조회해도 응답이 누락되지 않는다. 종료 이벤트를 잠시 보류한다.
