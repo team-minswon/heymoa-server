@@ -1,5 +1,6 @@
 package com.heymoa.agentchat.application
 
+import com.heymoa.agentchat.domain.AgentChatScope
 import com.heymoa.agentchat.infra.ai.AgentChatSseClient
 import com.heymoa.agentchat.infra.ai.dto.AgentChatMessageApiRequest
 import org.springframework.stereotype.Component
@@ -12,12 +13,22 @@ import org.springframework.stereotype.Component
 class DispatchAgentChatHandler(private val agentChatSseClient: AgentChatSseClient) {
     fun stream(
         chatId: String,
+        scope: AgentChatScope,
+        workspaceId: String,
         noteId: String?,
+        requestedBy: String,
         message: String,
         toolCredentials: Map<String, String>,
         onEvent: (String, String) -> Unit,
     ): String? {
-        val request = AgentChatMessageApiRequest(message = message, noteId = noteId, toolCredentials = toolCredentials)
+        val request = AgentChatMessageApiRequest(
+            message = message,
+            scope = scope.name.lowercase(),
+            workspaceId = workspaceId,
+            noteId = noteId,
+            requestedBy = requestedBy,
+            toolCredentials = toolCredentials,
+        )
         return agentChatSseClient.stream(chatId, request, onEvent)
     }
 }

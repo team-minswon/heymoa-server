@@ -40,7 +40,7 @@ class RelayAgentChatMessageServiceIT(
     @Test
     fun `유저 메시지와 assistant 응답을 tee 저장하고 이벤트를 전달한다`() {
         val fixture = saveFixture()
-        val chatId = saveChat(fixture)
+        val chatId = saveNoteChat(fixture)
         server.enqueue(
             sse(
                 """
@@ -72,7 +72,7 @@ class RelayAgentChatMessageServiceIT(
     @Test
     fun `error로 끝나면 assistant 응답은 저장하지 않는다`() {
         val fixture = saveFixture()
-        val chatId = saveChat(fixture)
+        val chatId = saveNoteChat(fixture)
         server.enqueue(
             sse(
                 """
@@ -106,7 +106,7 @@ class RelayAgentChatMessageServiceIT(
                 "read",
             ),
         )
-        val chatId = saveChat(fixture)
+        val chatId = saveNoteChat(fixture)
         server.enqueue(sse("event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답\"}\n\n"))
 
         service.relay(fixture.userId, chatId, "질문") { _, _ -> }
@@ -119,7 +119,7 @@ class RelayAgentChatMessageServiceIT(
     @Test
     fun `워크스페이스에서 제거된 유저는 노트 채팅을 중계할 수 없다`() {
         val fixture = saveFixture()
-        val chatId = saveChat(fixture)
+        val chatId = saveNoteChat(fixture)
         memberJpaRepository.deleteAll(
             memberJpaRepository.findAll().filter { it.userId == fixture.userId },
         )
@@ -138,31 +138,27 @@ class RelayAgentChatMessageServiceIT(
     }
 
     @Test
-    fun `노트 없는 채팅은 아직 빈 credentials를 보낸다 (Task 4에서 workspaceId 기반으로 전환 예정)`() {
-        val fixture = saveFixture()
+    fun `워크스페이스 스코프 채팅도 워크스페이스 토큰을 동봉하고 scope 메타를 보낸다`() {
+        val f = saveFixture()
         toolConnectionJpaRepository.saveAndFlush(
             ToolConnection.create(
-                fixture.workspaceId,
+                f.workspaceId,
                 ToolProvider.LINEAR,
-                fixture.userId,
+                f.userId,
                 tokenEncryptor.encrypt("linear-access-token"),
                 null,
                 Instant.now().plusSeconds(3600),
                 "read",
             ),
         )
-        val chatId = requireNotNull(
-            agentChatJpaRepository.saveAndFlush(
-                AgentChat.createWorkspaceScope(fixture.userId, fixture.workspaceId, "대화"),
-            ).id,
-        )
+        val chatId = saveWorkspaceChat(f)
         server.enqueue(sse("event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답\"}\n\n"))
 
-        service.relay(fixture.userId, chatId, "질문") { _, _ -> }
-        val request = server.takeRequest()
+        service.relay(f.userId, chatId, "질문") { _, _ -> }
+        val body = server.takeRequest().body.readUtf8()
 
-        val body = request.body.readUtf8()
-        assertThat(body).doesNotContain("linear-access-token")
+        assertThat(body).contains("linear-access-token")
+            .contains("\"scope\":\"workspace\"").contains(f.workspaceId).contains("\"requestedBy\":\"테스트\"")
     }
 
     private fun saveFixture() = saveMemberWithNote(
@@ -173,10 +169,12 @@ class RelayAgentChatMessageServiceIT(
         noteJpaRepository,
     )
 
-    private fun saveChat(fixture: MemberFixture): String = requireNotNull(
-        agentChatJpaRepository.saveAndFlush(
-            AgentChat.createNoteScope(fixture.userId, fixture.workspaceId, fixture.noteId, "대화"),
-        ).id,
+    private fun saveNoteChat(f: MemberFixture): String = requireNotNull(
+        agentChatJpaRepository.saveAndFlush(AgentChat.createNoteScope(f.userId, f.workspaceId, f.noteId, "대화")).id,
+    )
+
+    private fun saveWorkspaceChat(f: MemberFixture): String = requireNotNull(
+        agentChatJpaRepository.saveAndFlush(AgentChat.createWorkspaceScope(f.userId, f.workspaceId, "대화")).id,
     )
 
     private fun messagesOf(chatId: String): List<Pair<AgentChatMessageRole, String>> =
