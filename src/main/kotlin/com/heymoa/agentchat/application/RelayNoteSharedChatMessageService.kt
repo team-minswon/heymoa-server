@@ -50,6 +50,7 @@ class RelayNoteSharedChatMessageService(
     ) {
         // 갱신하면 세대가 바뀌므로 해제에 쓸 값도 따라 움직여야 한다 — 고정하면 스트림이 끝나도 안 풀린다.
         var generation = lock.generation
+        var lockLost = false
 
         try {
             val requestedBy = userNameHandler.requireName(userId)
@@ -71,11 +72,16 @@ class RelayNoteSharedChatMessageService(
                 message,
                 credentials.credentials,
             ) { name, data ->
-                generation = renewIfDue(lock.chatId, userId, generation)
+                // 갱신 실패는 플래그로도 남긴다. terminal 프레임의 콜백은 SSE 클라이언트가
+                // runCatching으로 감싸(web 끊김에도 tee를 보존하려고) 예외를 삼키므로,
+                // 예외 전파만 믿으면 잠금을 잃은 채 ASSISTANT가 저장된다.
+                renewIfDue(lock.chatId, userId, generation)?.let { generation = it } ?: run { lockLost = true }
+                if (lockLost) throw ChatLockedException(LOCK_LOST_MESSAGE)
                 // 종료 이벤트는 보류했다가 잠금을 푼 뒤 내보낸다 — 먼저 보내면 클라이언트의
                 // 즉시 재전송이 아직 남아 있는 잠금에 걸린다. error도 terminal이라 같이 다룬다.
                 if (name in TERMINAL_EVENTS) terminalEvent = name to data else onEvent(name, data)
             }
+            if (lockLost) throw ChatLockedException(LOCK_LOST_MESSAGE)
             if (finalContent != null) {
                 appendNoteSharedChatMessageHandler.append(
                     lock.chatId,
@@ -99,16 +105,14 @@ class RelayNoteSharedChatMessageService(
      * 동시에 기록하게 된다. 그래서 스트림이 살아 있는 동안 만료를 미룬다.
      * 이벤트마다 쓰지 않도록 마지막 갱신 시각(= 세대 - TTL)부터 갱신 주기가 지났을 때만 갱신한다.
      */
-    private fun renewIfDue(chatId: String, userId: String, generation: Instant): Instant {
+    private fun renewIfDue(chatId: String, userId: String, generation: Instant): Instant? {
         val renewAt = generation.minusSeconds(LOCK_TTL_SECONDS - LOCK_RENEW_INTERVAL_SECONDS)
         if (renewAt.isAfter(Instant.now())) return generation
-        // 갱신 실패는 잠금을 이미 잃었다는 뜻이다. 계속 진행하면 새 보유자의 중계와 나란히
-        // 같은 히스토리에 기록하게 되므로 여기서 끊는다.
         return noteSharedChatLockHandler.renew(chatId, userId, generation)
-            ?: throw ChatLockedException("입력 잠금이 만료되어 다른 멤버에게 넘어갔습니다.")
     }
 
     companion object {
         private val TERMINAL_EVENTS = setOf("message_end", "error")
+        private const val LOCK_LOST_MESSAGE = "입력 잠금이 만료되어 다른 멤버에게 넘어갔습니다."
     }
 }

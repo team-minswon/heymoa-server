@@ -248,6 +248,29 @@ class RelayNoteSharedChatMessageServiceIT(
     }
 
     @Test
+    fun `첫 완결 프레임이 message_end여도 갱신 실패면 ASSISTANT를 저장하지 않는다`() {
+        val f = startActiveMeeting()
+        val otherUserId = addWorkspaceMember(userJpaRepository, memberJpaRepository, f.workspaceId)
+        // 완결 프레임이 message_end 하나뿐인 경우. 이 콜백의 예외는 SSE 클라이언트가 삼키므로
+        // 플래그로 전파되지 않으면 잠금을 잃은 채 ASSISTANT가 저장된다.
+        server.enqueue(sse("event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답\"}\n\n"))
+        val acquired = lockHandler.acquire(f.userId, f.noteId)
+        val chatId = requireNotNull(acquired.id)
+        val aged = ageLock(f.noteId, f.userId)
+        val lock = AcquiredNoteSharedChatLock(chatId, acquired.workspaceId, aged)
+        expireLock(f.noteId, f.userId)
+        lockHandler.acquire(otherUserId, f.noteId)
+
+        assertThatThrownBy { service.relay(f.userId, f.noteId, "질문", lock) { _, _ -> } }
+            .isInstanceOf(ChatLockedException::class.java)
+        server.takeRequest()
+
+        assertThat(messagesOf(chatId).count { it.first == NoteSharedChatMessageRole.ASSISTANT }).isZero()
+        assertThat(requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId)).lockedByUserId)
+            .isEqualTo(otherUserId)
+    }
+
+    @Test
     fun `error도 잠금을 푼 뒤에 내보낸다`() {
         val f = startActiveMeeting()
         server.enqueue(sse("event: error\ndata: {\"code\":\"LLM_PROVIDER_ERROR\",\"message\":\"장애\"}\n\n"))
