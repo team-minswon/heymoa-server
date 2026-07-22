@@ -13,7 +13,7 @@ import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
 import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import java.util.UUID
 
-data class MemberFixture(val userId: String, val noteId: String)
+data class MemberFixture(val workspaceId: String, val userId: String, val noteId: String)
 
 /** 워크스페이스 멤버 유저 + 그 워크스페이스의 노트를 저장한다. */
 fun saveMemberWithNote(
@@ -32,5 +32,5 @@ fun saveMemberWithNote(
     )
     val project = projectJpaRepository.saveAndFlush(Project.create(requireNotNull(workspace.id), "출시"))
     val note = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "회의"))
-    return MemberFixture(requireNotNull(user.id), requireNotNull(note.id))
+    return MemberFixture(requireNotNull(workspace.id), requireNotNull(user.id), requireNotNull(note.id))
 }

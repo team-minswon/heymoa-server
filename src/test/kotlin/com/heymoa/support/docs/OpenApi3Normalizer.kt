@@ -21,6 +21,8 @@ object OpenApi3Normalizer {
         OperationKey("/v1/auth/logout", "post"),
         analysisCallbackKey,
         OperationKey("/v1/integrations/{provider}/callback", "get"),
+        OperationKey("/internal/v1/workspaces/{workspaceId}/notes", "get"),
+        OperationKey("/internal/v1/notes/{noteId}/context", "get"),
     )
     private val refreshTokenCookieOperations = setOf(
         OperationKey("/v1/auth/refresh", "post"),

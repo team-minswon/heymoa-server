@@ -11,6 +11,7 @@ data class NoteListItemResponse(
     val updatedAt: Instant,
     val lastRecordedAt: Instant?,
     val recordedDurationMs: Long,
+    val meetingStartedBy: MeetingStartedByResponse?,
 ) {
     companion object {
         fun from(projection: NoteListProjection): NoteListItemResponse = NoteListItemResponse(
@@ -21,6 +22,7 @@ data class NoteListItemResponse(
             projection.updatedAt,
             projection.lastRecordedAt,
             projection.recordedDurationMs,
+            projection.meetingStartedBy?.let { MeetingStartedByResponse.from(it) },
         )
     }
 }

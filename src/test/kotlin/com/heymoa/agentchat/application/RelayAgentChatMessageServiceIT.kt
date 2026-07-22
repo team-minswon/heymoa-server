@@ -1,5 +1,6 @@
 package com.heymoa.agentchat.application
 
+import com.heymoa.agentchat.MemberFixture
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
@@ -38,8 +39,8 @@ class RelayAgentChatMessageServiceIT(
 ) : AbstractIntegrationTest() {
     @Test
     fun `유저 메시지와 assistant 응답을 tee 저장하고 이벤트를 전달한다`() {
-        val userId = saveUser()
-        val chatId = saveChat(userId)
+        val fixture = saveFixture()
+        val chatId = saveNoteChat(fixture)
         server.enqueue(
             sse(
                 """
@@ -57,7 +58,7 @@ class RelayAgentChatMessageServiceIT(
         )
         val events = mutableListOf<String>()
 
-        service.relay(userId, chatId, "질문") { name, _ -> events.add(name) }
+        service.relay(fixture.userId, chatId, "질문") { name, _ -> events.add(name) }
         server.takeRequest()
 
         assertThat(events).containsExactly("message_start", "token", "message_end")
@@ -70,8 +71,8 @@ class RelayAgentChatMessageServiceIT(
 
     @Test
     fun `error로 끝나면 assistant 응답은 저장하지 않는다`() {
-        val userId = saveUser()
-        val chatId = saveChat(userId)
+        val fixture = saveFixture()
+        val chatId = saveNoteChat(fixture)
         server.enqueue(
             sse(
                 """
@@ -85,45 +86,115 @@ class RelayAgentChatMessageServiceIT(
             ),
         )
 
-        service.relay(userId, chatId, "질문") { _, _ -> }
+        service.relay(fixture.userId, chatId, "질문") { _, _ -> }
         server.takeRequest()
 
         assertThat(messagesOf(chatId)).containsExactly(AgentChatMessageRole.USER to "질문")
     }
 
     @Test
-    fun `연동 도구의 단기 토큰을 AI 요청에 동봉한다`() {
-        val userId = saveUser()
+    fun `노트 채팅은 워크스페이스 연동 토큰을 AI 요청에 동봉한다`() {
+        val fixture = saveFixture()
         toolConnectionJpaRepository.saveAndFlush(
             ToolConnection.create(
-                userId,
+                fixture.workspaceId,
                 ToolProvider.LINEAR,
+                fixture.userId,
                 tokenEncryptor.encrypt("linear-access-token"),
                 null,
                 Instant.now().plusSeconds(3600),
                 "read",
             ),
         )
-        val chatId = saveChat(userId)
+        val chatId = saveNoteChat(fixture)
         server.enqueue(sse("event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답\"}\n\n"))
 
-        service.relay(userId, chatId, "질문") { _, _ -> }
+        service.relay(fixture.userId, chatId, "질문") { _, _ -> }
         val request = server.takeRequest()
 
         val body = request.body.readUtf8()
         assertThat(body).contains("toolCredentials").contains("linear").contains("linear-access-token")
     }
 
-    private fun saveUser(): String = saveMemberWithNote(
+    @Test
+    fun `워크스페이스에서 제거된 유저는 노트 채팅을 중계할 수 없다`() {
+        val fixture = saveFixture()
+        val chatId = saveNoteChat(fixture)
+        memberJpaRepository.deleteAll(
+            memberJpaRepository.findAll().filter { it.userId == fixture.userId },
+        )
+
+        org.assertj.core.api.Assertions.assertThatThrownBy {
+            service.relay(fixture.userId, chatId, "질문") { _, _ -> }
+        }.isInstanceOf(com.heymoa.workspace.application.exception.WorkspaceNotFoundException::class.java)
+
+        // 스트림을 열기 전 fail-fast 경로도 같은 이유로 거부한다 (SSE 반쯤 열림 방지)
+        org.assertj.core.api.Assertions.assertThatThrownBy {
+            service.requireOwnedChat(fixture.userId, chatId)
+        }.isInstanceOf(com.heymoa.workspace.application.exception.WorkspaceNotFoundException::class.java)
+
+        // 크리덴셜 빌드(멤버십 재검증)가 tee보다 먼저라 탈퇴자 메시지는 히스토리에 남지 않는다
+        assertThat(messagesOf(chatId)).isEmpty()
+    }
+
+    @Test
+    fun `워크스페이스 스코프 채팅도 워크스페이스 토큰을 동봉하고 scope 메타를 보낸다`() {
+        val f = saveFixture()
+        toolConnectionJpaRepository.saveAndFlush(
+            ToolConnection.create(
+                f.workspaceId,
+                ToolProvider.LINEAR,
+                f.userId,
+                tokenEncryptor.encrypt("linear-access-token"),
+                null,
+                Instant.now().plusSeconds(3600),
+                "read",
+            ),
+        )
+        val chatId = saveWorkspaceChat(f)
+        server.enqueue(sse("event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답\"}\n\n"))
+
+        service.relay(f.userId, chatId, "질문") { _, _ -> }
+        val body = server.takeRequest().body.readUtf8()
+
+        assertThat(body).contains("linear-access-token")
+            .contains("\"scope\":\"workspace\"").contains(f.workspaceId).contains("\"requestedBy\":\"테스트\"")
+    }
+
+    @Test
+    fun `워크스페이스에서 제거된 유저는 워크스페이스 스코프 채팅도 중계할 수 없다`() {
+        val fixture = saveFixture()
+        val chatId = saveWorkspaceChat(fixture)
+        memberJpaRepository.deleteAll(
+            memberJpaRepository.findAll().filter { it.userId == fixture.userId },
+        )
+
+        org.assertj.core.api.Assertions.assertThatThrownBy {
+            service.relay(fixture.userId, chatId, "질문") { _, _ -> }
+        }.isInstanceOf(com.heymoa.workspace.application.exception.WorkspaceNotFoundException::class.java)
+
+        org.assertj.core.api.Assertions.assertThatThrownBy {
+            service.requireOwnedChat(fixture.userId, chatId)
+        }.isInstanceOf(com.heymoa.workspace.application.exception.WorkspaceNotFoundException::class.java)
+
+        assertThat(messagesOf(chatId)).isEmpty()
+    }
+
+    private fun saveFixture() = saveMemberWithNote(
         workspaceJpaRepository,
         userJpaRepository,
         memberJpaRepository,
         projectJpaRepository,
         noteJpaRepository,
-    ).userId
+    )
 
-    private fun saveChat(userId: String): String =
-        requireNotNull(agentChatJpaRepository.saveAndFlush(AgentChat.create(userId, null, "대화")).id)
+    private fun saveNoteChat(f: MemberFixture): String = requireNotNull(
+        agentChatJpaRepository.saveAndFlush(AgentChat.createNoteScope(f.userId, f.workspaceId, f.noteId, "대화")).id,
+    )
+
+    private fun saveWorkspaceChat(f: MemberFixture): String = requireNotNull(
+        agentChatJpaRepository.saveAndFlush(AgentChat.createWorkspaceScope(f.userId, f.workspaceId, "대화")).id,
+    )
 
     private fun messagesOf(chatId: String): List<Pair<AgentChatMessageRole, String>> =
         agentChatMessageJpaRepository.findAll()

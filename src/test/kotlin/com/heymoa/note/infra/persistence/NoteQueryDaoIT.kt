@@ -7,6 +7,8 @@ import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
+import com.heymoa.user.domain.User
+import com.heymoa.user.infra.persistence.UserJpaRepository
 import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
 import org.assertj.core.api.Assertions.assertThat
@@ -19,6 +21,7 @@ class NoteQueryDaoIT(
     private val projectJpaRepository: ProjectJpaRepository,
     private val workspaceJpaRepository: WorkspaceJpaRepository,
     private val transcriptionSessionJpaRepository: TranscriptionSessionJpaRepository,
+    private val userJpaRepository: UserJpaRepository,
 ) : AbstractIntegrationTest() {
     @Test
     fun `프로젝트의 노트를 최신순으로 조회하고 다른 프로젝트 노트는 제외한다`() {
@@ -60,6 +63,27 @@ class NoteQueryDaoIT(
         val emptyResult = notes.single { it.noteId == emptyNote.id }
         assertThat(emptyResult.lastRecordedAt).isNull()
         assertThat(emptyResult.recordedDurationMs).isZero()
+    }
+
+    @Test
+    fun `회의 시작자가 있으면 이름과 함께 조회하고 없으면 null을 반환한다`() {
+        val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀"))
+        val project = projectJpaRepository.saveAndFlush(Project.create(requireNotNull(workspace.id), "출시"))
+        val starter = userJpaRepository.saveAndFlush(
+            User("시작자", "starter@example.com", null, requireNotNull(workspace.id)),
+        )
+        val startedNote = Note.create(requireNotNull(project.id), "시작된 회의")
+        startedNote.startMeetingBy(requireNotNull(starter.id))
+        noteJpaRepository.saveAndFlush(startedNote)
+        val freshNote = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "시작 전 회의"))
+
+        val notes = noteQueryDao.findAllByProjectId(requireNotNull(project.id))
+
+        val started = notes.single { it.noteId == startedNote.id }
+        assertThat(started.meetingStartedBy?.userId).isEqualTo(starter.id)
+        assertThat(started.meetingStartedBy?.name).isEqualTo("시작자")
+        val fresh = notes.single { it.noteId == freshNote.id }
+        assertThat(fresh.meetingStartedBy).isNull()
     }
 
     private fun saveCompletedSession(noteId: String, startedAt: Instant): TranscriptionSession {

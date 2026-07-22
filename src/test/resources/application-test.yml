@@ -49,3 +49,6 @@ integration:
       token-uri: https://github.test/login/oauth/access_token
       scopes: repo
       redirect-uri: http://localhost:8080/v1/integrations/GITHUB/callback
+
+internal-api:
+  token: test-internal-token

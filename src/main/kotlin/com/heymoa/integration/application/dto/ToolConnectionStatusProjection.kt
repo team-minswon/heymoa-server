@@ -6,6 +6,6 @@ import java.time.Instant
 
 data class ToolConnectionStatusProjection @QueryProjection constructor(
     val provider: ToolProvider,
-    val scope: String?,
+    val connectedBy: String,
     val connectedAt: Instant,
 )

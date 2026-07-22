@@ -8,6 +8,7 @@ import com.heymoa.note.application.GetNoteService
 import com.heymoa.note.application.GetNotesService
 import com.heymoa.note.application.UpdateNoteService
 import com.heymoa.note.application.dto.CreateNoteCommand
+import com.heymoa.note.application.dto.MeetingStartedBy
 import com.heymoa.note.application.dto.NoteListProjection
 import com.heymoa.note.application.dto.NoteResult
 import com.heymoa.note.application.dto.UpdateNoteCommand
@@ -378,8 +379,9 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         fieldWithPath("$prefix.meetingStatus").description("회의 상태").docsField(
             type = JsonFieldType.STRING,
             example = "IN_PROGRESS",
+            enumValues = MeetingStatus.entries.map { it.name },
         ),
-    )
+    ) + meetingStartedByFields(prefix)
 
     private fun noteListResponseFields(prefix: String): List<FieldDescriptor> = baseNoteFields(prefix) + listOf(
         instantField("$prefix.lastRecordedAt", "가장 최근 녹음 시작 시각", nullable = true),
@@ -391,6 +393,20 @@ class NoteControllerDocsTest : AbstractDocsTest() {
                 format = "int64",
                 minimum = 0,
             ),
+    ) + meetingStartedByFields(prefix)
+
+    private fun meetingStartedByFields(prefix: String): List<FieldDescriptor> = listOf(
+        fieldWithPath("$prefix.meetingStartedBy")
+            .description("회의 시작자 (녹음을 최초로 시작한 유저, 녹음 전이면 null)")
+            .docsField(JsonFieldType.OBJECT, nullable = true),
+        tsidField(
+            "$prefix.meetingStartedBy.userId",
+            "회의 시작자의 13자리 TSID",
+            DocsFixtures.MEMBER_ID,
+        ),
+        fieldWithPath("$prefix.meetingStartedBy.name")
+            .description("회의 시작자 이름")
+            .docsField(JsonFieldType.STRING, example = DocsFixtures.MEMBER_NAME),
     )
 
     private fun projectIdParameter() = tsidParameter(
@@ -426,6 +442,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         DocsFixtures.OCCURRED_AT,
         DocsFixtures.OCCURRED_AT,
         MeetingStatus.IN_PROGRESS,
+        meetingStartedBy(),
     )
 
     private fun noteProjection() = NoteListProjection(
@@ -436,5 +453,8 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         DocsFixtures.OCCURRED_AT,
         DocsFixtures.OCCURRED_AT,
         6_500,
+        meetingStartedBy(),
     )
+
+    private fun meetingStartedBy() = MeetingStartedBy(DocsFixtures.MEMBER_ID, DocsFixtures.MEMBER_NAME)
 }

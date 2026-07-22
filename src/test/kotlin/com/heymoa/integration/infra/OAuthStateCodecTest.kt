@@ -17,24 +17,25 @@ class OAuthStateCodecTest :
 
         describe("encode/decode는") {
             it("서명한 state를 왕복 복원한다") {
-                val state = codec.encode("0HZX2K7M9Q4AB", ToolProvider.LINEAR, "nonce-123")
+                val state = codec.encode("0HZX2K7M9Q4AA", "0HZX2K7M9Q4AB", ToolProvider.LINEAR, "nonce-123")
 
                 val decoded = codec.decode(state)
 
+                decoded.workspaceId shouldBe "0HZX2K7M9Q4AA"
                 decoded.userId shouldBe "0HZX2K7M9Q4AB"
                 decoded.provider shouldBe ToolProvider.LINEAR
                 decoded.nonce shouldBe "nonce-123"
             }
 
             it("변조된 서명을 거부한다") {
-                val state = codec.encode("0HZX2K7M9Q4AB", ToolProvider.GITHUB, "nonce")
+                val state = codec.encode("0HZX2K7M9Q4AA", "0HZX2K7M9Q4AB", ToolProvider.GITHUB, "nonce")
 
                 shouldThrow<InvalidOAuthStateException> { codec.decode(state + "tampered") }
             }
 
             it("다른 키로 서명한 state를 거부한다") {
                 val other = OAuthStateCodec(integrationProperties(stateKey = "other-key"), clock)
-                val state = other.encode("0HZX2K7M9Q4AB", ToolProvider.GITHUB, "nonce")
+                val state = other.encode("0HZX2K7M9Q4AA", "0HZX2K7M9Q4AB", ToolProvider.GITHUB, "nonce")
 
                 shouldThrow<InvalidOAuthStateException> { codec.decode(state) }
             }
@@ -45,7 +46,7 @@ class OAuthStateCodecTest :
 
             it("TTL이 지난 state를 거부한다") {
                 val issuer = OAuthStateCodec(integrationProperties(stateKey = "state-secret"), clock)
-                val state = issuer.encode("0HZX2K7M9Q4AB", ToolProvider.LINEAR, "nonce")
+                val state = issuer.encode("0HZX2K7M9Q4AA", "0HZX2K7M9Q4AB", ToolProvider.LINEAR, "nonce")
                 val laterClock = Clock.fixed(Instant.parse("2026-07-22T00:11:00Z"), ZoneOffset.UTC)
                 val verifier = OAuthStateCodec(integrationProperties(stateKey = "state-secret"), laterClock)
 
