@@ -5,20 +5,16 @@ import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
 import com.heymoa.workspace.application.WorkspaceInvitationQueryDao
 import com.heymoa.workspace.application.WorkspaceInvitationRepository
-import com.heymoa.workspace.application.WorkspaceMemberQueryDao
 import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.domain.WorkspaceInvitation
-import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
 class WorkspaceInvitationQueryDaoImplIT(
     private val workspaceInvitationQueryDao: WorkspaceInvitationQueryDao,
-    private val workspaceMemberQueryDao: WorkspaceMemberQueryDao,
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
     private val workspaceJpaRepository: WorkspaceJpaRepository,
-    private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
     private val userJpaRepository: UserJpaRepository,
 ) : AbstractIntegrationTest() {
     @Test
@@ -50,26 +46,6 @@ class WorkspaceInvitationQueryDaoImplIT(
         assertThat(latest.role).isEqualTo(WorkspaceMemberRole.ADMIN)
         assertThat(latest.inviterName).isEqualTo("관리자")
         assertThat(latest.createdAt).isNotNull()
-    }
-
-    @Test
-    fun `워크스페이스 멤버를 가입순으로 조회한다`() {
-        val workspaceId = requireNotNull(workspaceJpaRepository.save(Workspace.create("제품팀")).id)
-        val adminId = requireNotNull(saveUser("관리자", "admin@heymoa.com", workspaceId).id)
-        val memberId = requireNotNull(saveUser("멤버", "member@heymoa.com", workspaceId).id)
-        workspaceMemberJpaRepository.save(WorkspaceMember(workspaceId, adminId, WorkspaceMemberRole.ADMIN))
-        workspaceMemberJpaRepository.save(WorkspaceMember(workspaceId, memberId, WorkspaceMemberRole.MEMBER))
-
-        val result = workspaceMemberQueryDao.findAllByWorkspaceId(workspaceId)
-
-        assertThat(result).hasSize(2)
-        assertThat(result[0].userId).isEqualTo(adminId)
-        assertThat(result[0].name).isEqualTo("관리자")
-        assertThat(result[0].email).isEqualTo("admin@heymoa.com")
-        assertThat(result[0].role).isEqualTo(WorkspaceMemberRole.ADMIN)
-        assertThat(result[0].joinedAt).isNotNull()
-        assertThat(result[1].userId).isEqualTo(memberId)
-        assertThat(result[1].role).isEqualTo(WorkspaceMemberRole.MEMBER)
     }
 
     private fun saveUser(name: String, email: String, workspaceId: String): User =
