@@ -16,18 +16,22 @@ import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
 import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
+import com.ninjasquad.springmockk.SpykBean
+import io.mockk.every
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 
 class CreateWorkspaceInvitationServiceIT(
     private val createWorkspaceInvitationService: CreateWorkspaceInvitationService,
-    private val workspaceInvitationRepository: WorkspaceInvitationRepository,
     private val notificationJpaRepository: NotificationJpaRepository,
     private val workspaceJpaRepository: WorkspaceJpaRepository,
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
     private val userJpaRepository: UserJpaRepository,
 ) : AbstractIntegrationTest() {
+    @SpykBean
+    private lateinit var workspaceInvitationRepository: WorkspaceInvitationRepository
+
     @Test
     fun `ADMIN이 가입된 사용자를 초대하면 초대와 알림이 함께 저장된다`() {
         val f = fixture()
@@ -72,6 +76,16 @@ class CreateWorkspaceInvitationServiceIT(
     fun `PENDING 초대가 이미 있으면 중복 초대를 거부한다`() {
         val f = fixture()
         createWorkspaceInvitationService(f.command(email = "invitee@heymoa.com"))
+
+        assertThatThrownBy { createWorkspaceInvitationService(f.command(email = "invitee@heymoa.com")) }
+            .isInstanceOf(DuplicatePendingInvitationException::class.java)
+    }
+
+    @Test
+    fun `동시 생성 경합이 유니크 제약에 걸리면 중복 초대 예외로 변환한다`() {
+        val f = fixture()
+        createWorkspaceInvitationService(f.command(email = "invitee@heymoa.com"))
+        every { workspaceInvitationRepository.existsPending(f.workspaceId, f.inviteeId) } returns false
 
         assertThatThrownBy { createWorkspaceInvitationService(f.command(email = "invitee@heymoa.com")) }
             .isInstanceOf(DuplicatePendingInvitationException::class.java)

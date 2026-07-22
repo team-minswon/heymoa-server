@@ -9,6 +9,7 @@ import com.heymoa.workspace.application.exception.DuplicatePendingInvitationExce
 import com.heymoa.workspace.application.exception.InviteeNotFoundException
 import com.heymoa.workspace.domain.WorkspaceInvitation
 import org.slf4j.LoggerFactory
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -36,14 +37,19 @@ class CreateWorkspaceInvitationService(
             throw DuplicatePendingInvitationException()
         }
 
-        val invitation = workspaceInvitationRepository.save(
-            WorkspaceInvitation.create(
-                workspaceId = command.workspaceId,
-                inviterUserId = command.inviterUserId,
-                inviteeUserId = inviteeId,
-                role = command.role,
-            ),
-        )
+        val invitation = try {
+            workspaceInvitationRepository.save(
+                WorkspaceInvitation.create(
+                    workspaceId = command.workspaceId,
+                    inviterUserId = command.inviterUserId,
+                    inviteeUserId = inviteeId,
+                    role = command.role,
+                ),
+            )
+        } catch (e: DataIntegrityViolationException) {
+            // 동시 생성 경합이 existsPending 검사를 통과해도 uk_workspace_invitations_pending이 잡는다
+            throw DuplicatePendingInvitationException(cause = e)
+        }
         val invitationId = requireNotNull(invitation.id) { "저장된 초대 ID가 없습니다." }
         appendNotificationHandler.appendWorkspaceInvitation(inviteeId, invitationId)
 
