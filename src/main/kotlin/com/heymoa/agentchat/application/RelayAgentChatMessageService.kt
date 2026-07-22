@@ -29,9 +29,10 @@ class RelayAgentChatMessageService(
 
     fun relay(userId: String, chatId: String, message: String, onEvent: (String, String) -> Unit) {
         val chat = agentChatAccessHandler.requireOwnedChat(userId, chatId)
-        appendAgentChatMessageHandler.append(chatId, AgentChatMessageRole.USER, message)
-
+        // 멤버십 재검증을 포함하는 크리덴셜 빌드를 tee보다 먼저 — fail-fast와 relay 사이에
+        // 탈퇴한 유저의 메시지가 히스토리에 남지 않게 한다 (append는 별도 트랜잭션이라 롤백되지 않음).
         val credentials = toolCredentialsHandler.buildForNote(userId, chat.noteId)
+        appendAgentChatMessageHandler.append(chatId, AgentChatMessageRole.USER, message)
 
         // 계약(agent-chat-flow): assistant tee(2/2)를 web에 message_end를 넘기기 *전에* 마쳐야
         // web이 완료 직후 히스토리를 재조회해도 응답이 누락되지 않는다. 종료 이벤트를 잠시 보류한다.

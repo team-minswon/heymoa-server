@@ -131,6 +131,9 @@ class RelayAgentChatMessageServiceIT(
         org.assertj.core.api.Assertions.assertThatThrownBy {
             service.requireOwnedChat(fixture.userId, chatId)
         }.isInstanceOf(com.heymoa.workspace.application.exception.WorkspaceNotFoundException::class.java)
+
+        // 크리덴셜 빌드(멤버십 재검증)가 tee보다 먼저라 탈퇴자 메시지는 히스토리에 남지 않는다
+        assertThat(messagesOf(chatId)).isEmpty()
     }
 
     @Test
