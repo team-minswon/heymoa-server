@@ -15,6 +15,7 @@ import com.heymoa.note.application.exception.MeetingNotInProgressException
 import com.heymoa.note.application.exception.MeetingNotPausedException
 import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.application.exception.NoteNotFoundException
+import com.heymoa.notification.application.exception.NotificationNotFoundException
 import com.heymoa.project.application.exception.ProjectHasNotesException
 import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
@@ -70,6 +71,7 @@ class GlobalExceptionHandler {
             is IntegrationNotFoundException -> AppErrorType.INTEGRATION_NOT_FOUND
             is OAuthRefreshRequiredException -> AppErrorType.OAUTH_REAUTH_REQUIRED
             is AgentChatNotFoundException -> AppErrorType.AGENT_CHAT_NOT_FOUND
+            is NotificationNotFoundException -> AppErrorType.NOTIFICATION_NOT_FOUND
             is InternalApiUnauthorizedException -> AppErrorType.UNAUTHORIZED
             else -> AppErrorType.BAD_REQUEST
         }
