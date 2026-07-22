@@ -81,8 +81,9 @@ class NoteSharedChatController(
     }
 
     companion object {
-        // 잠금 TTL과 같은 값으로 묶는다. 스트림이 더 길어지면 잠금은 갱신으로 연장되지만,
-        // 여기서 끊긴 뒤에도 중계가 계속 도는 구간은 web이 재연결로 처리한다.
+        // 잠금 TTL과 같은 값으로 묶는다. 다만 중계가 더 오래 돌면 잠금은 갱신으로 연장되므로
+        // emitter가 먼저 끊긴 구간에는 재전송이 CHAT_LOCKED로 막힌다(중계가 끝나면 해제된다).
+        // 근본 해결은 중계 자체의 총 실행시간 상한과 upstream 취소이며 APP-127에서 다룬다.
         private const val SSE_TIMEOUT_MS = LOCK_TTL_SECONDS * 1000
     }
 }
