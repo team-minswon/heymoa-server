@@ -1,0 +1,134 @@
+package com.heymoa.agentchat.application
+
+import com.heymoa.agentchat.domain.NoteSharedChatMessage
+import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
+import com.heymoa.agentchat.infra.persistence.NoteSharedChatJpaRepository
+import com.heymoa.agentchat.infra.persistence.NoteSharedChatMessageJpaRepository
+import com.heymoa.agentchat.saveMemberWithNote
+import com.heymoa.note.infra.persistence.NoteJpaRepository
+import com.heymoa.project.infra.persistence.ProjectJpaRepository
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.user.infra.persistence.UserJpaRepository
+import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
+import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
+import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.Test
+import org.springframework.data.repository.findByIdOrNull
+import java.time.Instant
+
+class GetNoteSharedChatMessagesServiceIT(
+    private val service: GetNoteSharedChatMessagesService,
+    private val lockHandler: NoteSharedChatLockHandler,
+    private val noteSharedChatJpaRepository: NoteSharedChatJpaRepository,
+    private val noteSharedChatMessageJpaRepository: NoteSharedChatMessageJpaRepository,
+    private val workspaceJpaRepository: WorkspaceJpaRepository,
+    private val userJpaRepository: UserJpaRepository,
+    private val memberJpaRepository: WorkspaceMemberJpaRepository,
+    private val projectJpaRepository: ProjectJpaRepository,
+    private val noteJpaRepository: NoteJpaRepository,
+) : AbstractIntegrationTest() {
+    @Test
+    fun `챗이 없으면 생성하고 빈 히스토리를 반환한다`() {
+        val f = fixture()
+
+        val result = service(f.userId, f.noteId)
+
+        val chat = requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId))
+        assertThat(result.chatId).isEqualTo(chat.id)
+        assertThat(chat.workspaceId).isEqualTo(f.workspaceId)
+        assertThat(result.locked).isFalse()
+        assertThat(result.lockedBy).isNull()
+        assertThat(result.messages).isEmpty()
+    }
+
+    @Test
+    fun `재조회해도 같은 챗을 반환한다`() {
+        val f = fixture()
+
+        val first = service(f.userId, f.noteId)
+        val second = service(f.userId, f.noteId)
+
+        assertThat(second.chatId).isEqualTo(first.chatId)
+        assertThat(noteSharedChatJpaRepository.findAll().count { it.noteId == f.noteId }).isEqualTo(1)
+    }
+
+    @Test
+    fun `USER 메시지는 작성자 이름과 함께 시간순으로 반환한다`() {
+        val f = fixture()
+        val chatId = service(f.userId, f.noteId).chatId
+        saveMessage(chatId, NoteSharedChatMessageRole.USER, f.userId, "질문")
+        saveMessage(chatId, NoteSharedChatMessageRole.ASSISTANT, null, "답변")
+
+        val messages = service(f.userId, f.noteId).messages
+
+        assertThat(messages).hasSize(2)
+        assertThat(messages[0].role).isEqualTo(NoteSharedChatMessageRole.USER)
+        assertThat(messages[0].authorName).isEqualTo("테스트")
+        assertThat(messages[0].content).isEqualTo("질문")
+        assertThat(messages[1].role).isEqualTo(NoteSharedChatMessageRole.ASSISTANT)
+        assertThat(messages[1].authorName).isNull()
+    }
+
+    @Test
+    fun `잠금 보유 중이면 보유자 이름과 함께 locked다`() {
+        val f = fixture()
+        startMeeting(f.noteId, f.userId)
+        lockHandler.acquire(f.userId, f.noteId)
+
+        val result = service(f.userId, f.noteId)
+
+        assertThat(result.locked).isTrue()
+        assertThat(result.lockedBy).isEqualTo("테스트")
+    }
+
+    @Test
+    fun `만료된 잠금은 locked가 아니다`() {
+        val f = fixture()
+        startMeeting(f.noteId, f.userId)
+        lockHandler.acquire(f.userId, f.noteId)
+        expireLock(f.noteId, f.userId)
+
+        val result = service(f.userId, f.noteId)
+
+        assertThat(result.locked).isFalse()
+        assertThat(result.lockedBy).isNull()
+    }
+
+    @Test
+    fun `워크스페이스 비멤버는 조회할 수 없다`() {
+        val f = fixture()
+        val outsider = fixture()
+
+        assertThatThrownBy { service(outsider.userId, f.noteId) }
+            .isInstanceOf(WorkspaceNotFoundException::class.java)
+        assertThat(noteSharedChatJpaRepository.findByNoteId(f.noteId)).isNull()
+    }
+
+    private fun fixture() = saveMemberWithNote(
+        workspaceJpaRepository,
+        userJpaRepository,
+        memberJpaRepository,
+        projectJpaRepository,
+        noteJpaRepository,
+    )
+
+    private fun startMeeting(noteId: String, userId: String) {
+        val note = requireNotNull(noteJpaRepository.findByIdOrNull(noteId))
+        note.startMeetingBy(userId)
+        noteJpaRepository.saveAndFlush(note)
+    }
+
+    private fun expireLock(noteId: String, userId: String) {
+        val chat = requireNotNull(noteSharedChatJpaRepository.findByNoteId(noteId))
+        chat.acquireLock(userId, Instant.now().minusSeconds(1000), 1)
+        noteSharedChatJpaRepository.saveAndFlush(chat)
+    }
+
+    private fun saveMessage(chatId: String, role: NoteSharedChatMessageRole, authorUserId: String?, content: String) {
+        noteSharedChatMessageJpaRepository.saveAndFlush(
+            NoteSharedChatMessage.create(chatId, role, authorUserId, content),
+        )
+    }
+}
