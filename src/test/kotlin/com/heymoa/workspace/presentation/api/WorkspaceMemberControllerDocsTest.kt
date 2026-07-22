@@ -165,4 +165,30 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
 
         verify(exactly = 1) { getWorkspaceMembersService(DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID) }
     }
+
+    @Test
+    @WithMockMember
+    fun `워크스페이스 ID 형식이 잘못되면 멤버 목록 요청을 거부한다`() {
+        mockMvc.perform(
+            get("/v1/workspaces/{workspaceId}/members", "short-id")
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+            .andDo(
+                document(
+                    identifier = "getWorkspaceMembers_BadRequest",
+                    resourceDetails = resourceDetails()
+                        .tag("Workspace Members")
+                        .summary("워크스페이스 멤버 목록 조회")
+                        .description("워크스페이스의 멤버를 가입순으로 조회한다. 멤버만 조회할 수 있다.")
+                        .responseSchema(Schema("AppErrorResponse")),
+                    snippets = arrayOf(
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+
+        verify(exactly = 0) { getWorkspaceMembersService(any(), any()) }
+    }
 }

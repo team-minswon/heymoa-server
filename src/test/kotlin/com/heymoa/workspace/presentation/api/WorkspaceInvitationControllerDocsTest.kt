@@ -511,6 +511,14 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
                     ),
                 ),
             )
+
+        verify(exactly = 1) {
+            cancelWorkspaceInvitationService(
+                DocsFixtures.WORKSPACE_ID,
+                DocsFixtures.INVITATION_ID,
+                DocsFixtures.MEMBER_ID,
+            )
+        }
     }
 
     @Test
@@ -546,6 +554,14 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
                     ),
                 ),
             )
+
+        verify(exactly = 1) {
+            cancelWorkspaceInvitationService(
+                DocsFixtures.WORKSPACE_ID,
+                DocsFixtures.INVITATION_ID,
+                DocsFixtures.MEMBER_ID,
+            )
+        }
     }
 
     @Test
@@ -608,6 +624,8 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
                     ),
                 ),
             )
+
+        verify(exactly = 1) { acceptWorkspaceInvitationService(DocsFixtures.INVITATION_ID, DocsFixtures.MEMBER_ID) }
     }
 
     @Test
@@ -636,6 +654,8 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
                     ),
                 ),
             )
+
+        verify(exactly = 1) { acceptWorkspaceInvitationService(DocsFixtures.INVITATION_ID, DocsFixtures.MEMBER_ID) }
     }
 
     @Test
@@ -704,6 +724,8 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
                     "가입된 사용자를 이메일로 워크스페이스에 초대한다. ADMIN만 초대할 수 있고, 생성과 동시에 초대받은 사용자에게 알림이 저장된다.",
                 ),
             )
+
+        verify(exactly = 1) { createWorkspaceInvitationService(createCommand()) }
     }
 
     @Test
@@ -726,6 +748,8 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
                     "워크스페이스의 PENDING 초대를 최신순으로 조회한다. ADMIN만 조회할 수 있다.",
                 ),
             )
+
+        verify(exactly = 1) { getWorkspaceInvitationsService(DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID) }
     }
 
     @Test
@@ -748,6 +772,8 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
                     "워크스페이스의 PENDING 초대를 최신순으로 조회한다. ADMIN만 조회할 수 있다.",
                 ),
             )
+
+        verify(exactly = 1) { getWorkspaceInvitationsService(DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID) }
     }
 
     @Test
@@ -777,6 +803,14 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
                     "대기 중인 초대를 취소한다. 해당 워크스페이스의 ADMIN 누구나 취소할 수 있다.",
                 ),
             )
+
+        verify(exactly = 1) {
+            cancelWorkspaceInvitationService(
+                DocsFixtures.WORKSPACE_ID,
+                DocsFixtures.INVITATION_ID,
+                DocsFixtures.MEMBER_ID,
+            )
+        }
     }
 
     @Test
@@ -806,6 +840,14 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
                     "대기 중인 초대를 취소한다. 해당 워크스페이스의 ADMIN 누구나 취소할 수 있다.",
                 ),
             )
+
+        verify(exactly = 1) {
+            cancelWorkspaceInvitationService(
+                DocsFixtures.WORKSPACE_ID,
+                DocsFixtures.INVITATION_ID,
+                DocsFixtures.MEMBER_ID,
+            )
+        }
     }
 
     @Test
@@ -828,6 +870,8 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
                     "받은 초대를 수락하고 워크스페이스 멤버가 된다. 초대받은 본인만 수락할 수 있으며 기본 워크스페이스는 바뀌지 않는다.",
                 ),
             )
+
+        verify(exactly = 1) { acceptWorkspaceInvitationService(DocsFixtures.INVITATION_ID, DocsFixtures.MEMBER_ID) }
     }
 
     @Test
@@ -850,6 +894,8 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
                     "받은 초대를 거절한다. 초대받은 본인만 거절할 수 있다.",
                 ),
             )
+
+        verify(exactly = 1) { declineWorkspaceInvitationService(DocsFixtures.INVITATION_ID, DocsFixtures.MEMBER_ID) }
     }
 
     @Test
@@ -872,6 +918,8 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
                     "받은 초대를 거절한다. 초대받은 본인만 거절할 수 있다.",
                 ),
             )
+
+        verify(exactly = 1) { declineWorkspaceInvitationService(DocsFixtures.INVITATION_ID, DocsFixtures.MEMBER_ID) }
     }
 
     @Test
@@ -894,5 +942,90 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
                     "받은 초대를 거절한다. 초대받은 본인만 거절할 수 있다.",
                 ),
             )
+
+        verify(exactly = 1) { declineWorkspaceInvitationService(DocsFixtures.INVITATION_ID, DocsFixtures.MEMBER_ID) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `초대 ID 형식이 잘못되면 수락 요청을 거부한다`() {
+        mockMvc.perform(
+            post("/v1/invitations/{invitationId}/accept", "short-id")
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+            .andDo(
+                errorDocument(
+                    "acceptWorkspaceInvitation_BadRequest",
+                    "초대 수락",
+                    "받은 초대를 수락하고 워크스페이스 멤버가 된다. 초대받은 본인만 수락할 수 있으며 기본 워크스페이스는 바뀌지 않는다.",
+                ),
+            )
+
+        verify(exactly = 0) { acceptWorkspaceInvitationService(any(), any()) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `초대 ID 형식이 잘못되면 거절 요청을 거부한다`() {
+        mockMvc.perform(
+            post("/v1/invitations/{invitationId}/decline", "short-id")
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+            .andDo(
+                errorDocument(
+                    "declineWorkspaceInvitation_BadRequest",
+                    "초대 거절",
+                    "받은 초대를 거절한다. 초대받은 본인만 거절할 수 있다.",
+                ),
+            )
+
+        verify(exactly = 0) { declineWorkspaceInvitationService(any(), any()) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `초대 ID 형식이 잘못되면 취소 요청을 거부한다`() {
+        mockMvc.perform(
+            delete(
+                "/v1/workspaces/{workspaceId}/invitations/{invitationId}",
+                DocsFixtures.WORKSPACE_ID,
+                "short-id",
+            ).accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+            .andDo(
+                errorDocument(
+                    "cancelWorkspaceInvitation_BadRequest",
+                    "초대 취소",
+                    "대기 중인 초대를 취소한다. 해당 워크스페이스의 ADMIN 누구나 취소할 수 있다.",
+                ),
+            )
+
+        verify(exactly = 0) { cancelWorkspaceInvitationService(any(), any(), any()) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `워크스페이스 ID 형식이 잘못되면 초대 목록 요청을 거부한다`() {
+        mockMvc.perform(
+            get("/v1/workspaces/{workspaceId}/invitations", "short-id")
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+            .andDo(
+                errorDocument(
+                    "getWorkspaceInvitations_BadRequest",
+                    "대기 중인 초대 목록 조회",
+                    "워크스페이스의 PENDING 초대를 최신순으로 조회한다. ADMIN만 조회할 수 있다.",
+                ),
+            )
+
+        verify(exactly = 0) { getWorkspaceInvitationsService(any(), any()) }
     }
 }
