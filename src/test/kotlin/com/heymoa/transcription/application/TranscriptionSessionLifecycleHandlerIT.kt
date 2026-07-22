@@ -35,6 +35,7 @@ class TranscriptionSessionLifecycleHandlerIT(
     @Test
     fun `이미 종료된 회의의 READY 세션은 활성화를 거부한다`() {
         val fixture = saveFixture()
+        fixture.note.startMeetingBy(requireNotNull(fixture.user.id))
         fixture.note.endMeetingBy(requireNotNull(fixture.user.id))
         noteJpaRepository.saveAndFlush(fixture.note)
         val session = sessionJpaRepository.saveAndFlush(
