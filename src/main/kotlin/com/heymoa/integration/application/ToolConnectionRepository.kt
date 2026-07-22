@@ -6,9 +6,9 @@ import com.heymoa.integration.domain.ToolProvider
 interface ToolConnectionRepository {
     fun save(connection: ToolConnection): ToolConnection
 
-    fun findByUserIdAndProvider(userId: String, provider: ToolProvider): ToolConnection?
+    fun findByWorkspaceIdAndProvider(workspaceId: String, provider: ToolProvider): ToolConnection?
 
-    fun findByUserIdAndProviderForUpdate(userId: String, provider: ToolProvider): ToolConnection?
+    fun findByWorkspaceIdAndProviderForUpdate(workspaceId: String, provider: ToolProvider): ToolConnection?
 
-    fun deleteByUserIdAndProvider(userId: String, provider: ToolProvider): Boolean
+    fun deleteByWorkspaceIdAndProvider(workspaceId: String, provider: ToolProvider): Boolean
 }

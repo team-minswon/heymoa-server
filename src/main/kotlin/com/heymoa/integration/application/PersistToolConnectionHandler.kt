@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
-/** provider 토큰 응답을 암호화해 연동을 upsert한다. 여러 연동 서비스가 공유하는 재사용 컴포넌트. */
+/** provider 토큰 응답을 암호화해 워크스페이스 연동을 upsert한다. 여러 연동 서비스가 공유하는 재사용 컴포넌트. */
 @Component
 class PersistToolConnectionHandler(
     private val repository: ToolConnectionRepository,
@@ -16,10 +16,10 @@ class PersistToolConnectionHandler(
     private val clock: Clock,
 ) {
     @Transactional
-    fun upsert(userId: String, provider: ToolProvider, token: TokenResponse) {
+    fun upsert(workspaceId: String, provider: ToolProvider, connectedByUserId: String, token: TokenResponse) {
         val expiresAt = token.expiresInSeconds?.let { clock.instant().plusSeconds(it) }
         val encryptedAccessToken = tokenEncryptor.encrypt(token.accessToken)
-        val existing = repository.findByUserIdAndProviderForUpdate(userId, provider)
+        val existing = repository.findByWorkspaceIdAndProviderForUpdate(workspaceId, provider)
         // 재연동 시 provider가 refresh token / scope를 재발급·재고지하지 않을 수 있다 → 없으면 기존 값을 보존한다.
         val encryptedRefreshToken = token.refreshToken?.let { tokenEncryptor.encrypt(it) }
             ?: existing?.encryptedRefreshToken
@@ -28,7 +28,15 @@ class PersistToolConnectionHandler(
             existing.updateTokens(encryptedAccessToken, encryptedRefreshToken, expiresAt, scope)
         } else {
             repository.save(
-                ToolConnection.create(userId, provider, encryptedAccessToken, encryptedRefreshToken, expiresAt, scope),
+                ToolConnection.create(
+                    workspaceId,
+                    provider,
+                    connectedByUserId,
+                    encryptedAccessToken,
+                    encryptedRefreshToken,
+                    expiresAt,
+                    scope,
+                ),
             )
         }
     }

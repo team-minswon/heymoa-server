@@ -8,11 +8,11 @@ import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Query
 
 interface ToolConnectionJpaRepository : JpaRepository<ToolConnection, String> {
-    fun findByUserIdAndProvider(userId: String, provider: ToolProvider): ToolConnection?
+    fun findByWorkspaceIdAndProvider(workspaceId: String, provider: ToolProvider): ToolConnection?
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select c from ToolConnection c where c.userId = :userId and c.provider = :provider")
-    fun findByUserIdAndProviderForUpdate(userId: String, provider: ToolProvider): ToolConnection?
+    @Query("select c from ToolConnection c where c.workspaceId = :workspaceId and c.provider = :provider")
+    fun findByWorkspaceIdAndProviderForUpdate(workspaceId: String, provider: ToolProvider): ToolConnection?
 
-    fun deleteByUserIdAndProvider(userId: String, provider: ToolProvider): Long
+    fun deleteByWorkspaceIdAndProvider(workspaceId: String, provider: ToolProvider): Long
 }

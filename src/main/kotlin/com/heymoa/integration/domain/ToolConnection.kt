@@ -16,17 +16,19 @@ import java.time.Instant
     name = "tool_connections",
     uniqueConstraints = [
         UniqueConstraint(
-            name = "uq_tool_connections_user_provider",
-            columnNames = ["user_id", "provider"],
+            name = "uq_tool_connections_workspace_provider",
+            columnNames = ["workspace_id", "provider"],
         ),
     ],
 )
 class ToolConnection private constructor(
-    @Column(name = "user_id", length = 13, nullable = false)
-    val userId: String,
+    @Column(name = "workspace_id", length = 13, nullable = false)
+    val workspaceId: String,
     @Enumerated(EnumType.STRING)
     @Column(length = 20, nullable = false)
     val provider: ToolProvider,
+    @Column(name = "connected_by_user_id", length = 13, nullable = false)
+    val connectedByUserId: String,
 ) : AuditableEntity() {
     @Id
     @Tsid
@@ -50,7 +52,8 @@ class ToolConnection private constructor(
         protected set
 
     init {
-        require(userId.length == 13) { "유저 ID는 13자리여야 합니다." }
+        require(workspaceId.length == 13) { "워크스페이스 ID는 13자리여야 합니다." }
+        require(connectedByUserId.length == 13) { "유저 ID는 13자리여야 합니다." }
     }
 
     fun updateTokens(
@@ -74,13 +77,14 @@ class ToolConnection private constructor(
 
     companion object {
         fun create(
-            userId: String,
+            workspaceId: String,
             provider: ToolProvider,
+            connectedByUserId: String,
             encryptedAccessToken: String,
             encryptedRefreshToken: String?,
             accessTokenExpiresAt: Instant?,
             scope: String?,
-        ): ToolConnection = ToolConnection(userId, provider).apply {
+        ): ToolConnection = ToolConnection(workspaceId, provider, connectedByUserId).apply {
             updateTokens(encryptedAccessToken, encryptedRefreshToken, accessTokenExpiresAt, scope)
         }
     }

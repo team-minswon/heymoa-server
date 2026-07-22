@@ -35,12 +35,13 @@ class IntegrationController(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    @GetMapping("/v1/integrations/{provider}/authorize")
+    @GetMapping("/v1/workspaces/{workspaceId}/integrations/{provider}/authorize")
     fun authorize(
         @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable workspaceId: String,
         @PathVariable provider: String,
     ): ResponseEntity<Void> {
-        val result = startToolConnectionService(principal.userId, parseProvider(provider))
+        val result = startToolConnectionService(workspaceId, principal.userId, parseProvider(provider))
         val cookie = nonceCookie(nonceCookieName(provider), result.nonce, Duration.ofMinutes(NONCE_TTL_MINUTES))
         return ResponseEntity.status(HttpStatus.FOUND)
             .header(HttpHeaders.SET_COOKIE, cookie.toString())
@@ -87,19 +88,23 @@ class IntegrationController(
         return builder.build()
     }
 
-    @DeleteMapping("/v1/integrations/{provider}")
+    @DeleteMapping("/v1/workspaces/{workspaceId}/integrations/{provider}")
     fun disconnect(
         @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable workspaceId: String,
         @PathVariable provider: String,
     ): ResponseEntity<Void> {
-        disconnectToolService(principal.userId, parseProvider(provider))
+        disconnectToolService(workspaceId, principal.userId, parseProvider(provider))
         return ResponseEntity.noContent().build()
     }
 
-    @GetMapping("/v1/integrations")
-    fun list(@AuthenticationPrincipal principal: UserPrincipal): ResponseEntity<AppResponse<ToolConnectionsResponse>> {
-        val connections = ToolConnectionsResponse.from(getToolConnectionsService(principal.userId))
-        return ResponseEntity.ok(AppResponse.success(connections))
+    @GetMapping("/v1/workspaces/{workspaceId}/integrations")
+    fun list(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable workspaceId: String,
+    ): ResponseEntity<AppResponse<ToolConnectionsResponse>> {
+        val integrations = ToolConnectionsResponse.from(getToolConnectionsService(workspaceId, principal.userId))
+        return ResponseEntity.ok(AppResponse.success(integrations))
     }
 
     private fun parseProvider(raw: String): ToolProvider = runCatching { ToolProvider.valueOf(raw.uppercase()) }
