@@ -47,14 +47,20 @@ class NoteSharedChatController(
         @PathVariable @Size(min = 13, max = 13) noteId: String,
         @Valid @RequestBody request: SendAgentChatMessageRequest,
     ): SseEmitter {
-        // fail-fast: 스트림을 열기 전에 멤버십(404)·회의 ACTIVE(409)·잠금 가용성(409)을 동기 검증한다.
-        // 잠금 "획득"은 relay 트랜잭션에서 재검증한다(TOCTOU는 그쪽이 최종 판단).
-        relayNoteSharedChatMessageService.requireSendable(principal.userId, noteId)
+        // 스트림을 열기 전에 멤버십(404)·회의 ACTIVE(409)·잠금 획득(409)을 동기 단계에서 끝낸다.
+        // 획득을 중계 스레드로 미루면 두 요청이 나란히 통과해 각자 SSE를 연 뒤 패배한 쪽이
+        // 계약상 409 JSON 대신 오류로 끝난 스트림을 받는다.
+        val lock = relayNoteSharedChatMessageService.acquireLock(principal.userId, noteId)
         val emitter = SseEmitter(SSE_TIMEOUT_MS)
         try {
             taskExecutor.execute {
                 runCatching {
-                    relayNoteSharedChatMessageService.relay(principal.userId, noteId, request.message) { name, data ->
+                    relayNoteSharedChatMessageService.relay(
+                        principal.userId,
+                        noteId,
+                        request.message,
+                        lock,
+                    ) { name, data ->
                         // passthrough: AI가 만든 이벤트명/데이터를 변환 없이 그대로 web으로 흘려보낸다.
                         emitter.send(SseEmitter.event().name(name).data(data))
                     }
@@ -66,14 +72,17 @@ class NoteSharedChatController(
             }
         } catch (e: TaskRejectedException) {
             // 동시 스트림 상한 초과: 큐잉하지 않고 즉시 거부하고 web에 오류로 알린다.
+            // 중계가 시작되지 않아 아무도 해제해주지 않으므로 여기서 풀지 않으면 TTL만큼 노트가 잠긴다.
             log.warn("공유 챗봇 SSE 동시 상한 초과로 거부: noteId={}", noteId)
+            relayNoteSharedChatMessageService.releaseLock(principal.userId, lock)
             emitter.completeWithError(e)
         }
         return emitter
     }
 
     companion object {
-        // 스트림 타임아웃을 입력 잠금 TTL과 같은 값으로 묶어 "잠금은 살아 있는데 스트림만 끊긴" 구간을 만들지 않는다.
+        // 잠금 TTL과 같은 값으로 묶는다. 스트림이 더 길어지면 잠금은 갱신으로 연장되지만,
+        // 여기서 끊긴 뒤에도 중계가 계속 도는 구간은 web이 재연결로 처리한다.
         private const val SSE_TIMEOUT_MS = LOCK_TTL_SECONDS * 1000
     }
 }

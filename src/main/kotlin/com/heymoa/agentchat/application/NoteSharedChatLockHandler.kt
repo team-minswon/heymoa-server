@@ -30,15 +30,6 @@ class NoteSharedChatLockHandler(
     fun findOrCreateFor(userId: String, noteId: String): NoteSharedChat = noteSharedChatRepository.findByNoteId(noteId)
         ?: findOrCreate(noteAccessHandler.requireNoteMemberForUpdate(userId, noteId))
 
-    /**
-     * 스트림을 열기 전 잠금 가용성 선검사. 획득과 같은 도메인 판정(requireAcquirableAt)을 쓰므로
-     * 선검사와 실제 획득의 결과가 어긋나지 않는다. 챗이 아직 없으면 잠금도 없다.
-     */
-    @Transactional(readOnly = true)
-    fun requireAcquirable(noteId: String) {
-        noteSharedChatRepository.findByNoteId(noteId)?.requireAcquirableAt(Instant.now())
-    }
-
     @Transactional
     fun acquire(userId: String, noteId: String): NoteSharedChat {
         val note = noteAccessHandler.requireNoteMemberForUpdate(userId, noteId)
@@ -80,7 +71,22 @@ class NoteSharedChatLockHandler(
         chat.releaseLockBy(userId, acquiredExpiresAt)
     }
 
+    /**
+     * TTL을 넘겨 지속되는 스트림의 만료를 미루고 갱신된 세대를 돌려준다. 갱신되지 않았으면
+     * (챗 유실이나 세대 불일치) 넘겨받은 세대를 그대로 돌려줘 호출자가 계속 그 값으로 해제하게 한다.
+     * 해제와 같은 행 락으로 읽는다 — 일반 조회면 재획득 트랜잭션과 직렬화되지 않아 남의 잠금을
+     * 이 flush가 연장해버리는 lost update가 생긴다.
+     */
+    @Transactional
+    fun renew(chatId: String, userId: String, acquiredExpiresAt: Instant): Instant {
+        val chat = noteSharedChatRepository.findByIdForUpdate(chatId) ?: return acquiredExpiresAt
+        return chat.renewLockBy(userId, acquiredExpiresAt, Instant.now(), LOCK_TTL_SECONDS) ?: acquiredExpiresAt
+    }
+
     companion object {
         const val LOCK_TTL_SECONDS = 300L
+
+        /** 갱신 주기(TTL의 1/5). 이벤트마다 쓰지 않도록 중계 쪽에서 이 간격으로 스로틀한다. */
+        const val LOCK_RENEW_INTERVAL_SECONDS = 60L
     }
 }

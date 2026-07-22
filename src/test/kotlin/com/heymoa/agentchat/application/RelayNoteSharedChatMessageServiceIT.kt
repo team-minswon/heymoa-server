@@ -2,6 +2,8 @@ package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.MemberFixture
 import com.heymoa.agentchat.addWorkspaceMember
+import com.heymoa.agentchat.application.NoteSharedChatLockHandler.Companion.LOCK_TTL_SECONDS
+import com.heymoa.agentchat.application.dto.AcquiredNoteSharedChatLock
 import com.heymoa.agentchat.application.exception.AgentChatStreamException
 import com.heymoa.agentchat.application.exception.ChatLockedException
 import com.heymoa.agentchat.application.exception.MeetingNotActiveException
@@ -51,9 +53,7 @@ class RelayNoteSharedChatMessageServiceIT(
     fun `녹음 전(시작자 없음)이면 MEETING_NOT_ACTIVE 409다`() {
         val f = saveFixture()
 
-        assertThatThrownBy { service.requireSendable(f.userId, f.noteId) }
-            .isInstanceOf(MeetingNotActiveException::class.java)
-        assertThatThrownBy { service.relay(f.userId, f.noteId, "질문") { _, _ -> } }
+        assertThatThrownBy { send(f.userId, f.noteId) }
             .isInstanceOf(MeetingNotActiveException::class.java)
     }
 
@@ -62,9 +62,7 @@ class RelayNoteSharedChatMessageServiceIT(
         val f = startActiveMeeting()
         mutateNote(f.noteId) { it.pauseMeeting(f.userId) }
 
-        assertThatThrownBy { service.requireSendable(f.userId, f.noteId) }
-            .isInstanceOf(MeetingNotActiveException::class.java)
-        assertThatThrownBy { service.relay(f.userId, f.noteId, "질문") { _, _ -> } }
+        assertThatThrownBy { send(f.userId, f.noteId) }
             .isInstanceOf(MeetingNotActiveException::class.java)
     }
 
@@ -73,9 +71,7 @@ class RelayNoteSharedChatMessageServiceIT(
         val f = startActiveMeeting()
         mutateNote(f.noteId) { it.endMeetingBy(f.userId) }
 
-        assertThatThrownBy { service.requireSendable(f.userId, f.noteId) }
-            .isInstanceOf(MeetingNotActiveException::class.java)
-        assertThatThrownBy { service.relay(f.userId, f.noteId, "질문") { _, _ -> } }
+        assertThatThrownBy { send(f.userId, f.noteId) }
             .isInstanceOf(MeetingNotActiveException::class.java)
     }
 
@@ -94,7 +90,7 @@ class RelayNoteSharedChatMessageServiceIT(
                     Callable {
                         ready.countDown()
                         start.await()
-                        runCatching { service.relay(userId, f.noteId, "질문") { _, _ -> } }
+                        runCatching { send(userId, f.noteId) }
                     },
                 )
             }
@@ -128,10 +124,10 @@ class RelayNoteSharedChatMessageServiceIT(
         lockHandler.acquire(f.userId, f.noteId)
 
         // 연장을 허용하면 먼저 시작한 스트림의 finally가 두 번째 스트림의 잠금을 지운다.
-        // 선검사도 같은 판정이라야 SSE를 연 뒤가 아니라 409 JSON으로 끊긴다.
-        assertThatThrownBy { service.requireSendable(f.userId, f.noteId) }
+        // 획득이 동기 단계라야 SSE를 연 뒤가 아니라 409 JSON으로 끊긴다.
+        assertThatThrownBy { service.acquireLock(f.userId, f.noteId) }
             .isInstanceOf(ChatLockedException::class.java)
-        assertThatThrownBy { service.relay(f.userId, f.noteId, "질문") { _, _ -> } }
+        assertThatThrownBy { send(f.userId, f.noteId) }
             .isInstanceOf(ChatLockedException::class.java)
     }
 
@@ -142,7 +138,7 @@ class RelayNoteSharedChatMessageServiceIT(
         var lockedWhenTerminalArrived: Boolean? = null
 
         // 클라이언트가 message_end 직후 바로 다음 메시지를 보내는 상황을 콜백 안에서 재현한다.
-        service.relay(f.userId, f.noteId, "질문") { _, _ ->
+        send(f.userId, f.noteId) { _, _ ->
             lockedWhenTerminalArrived =
                 requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId)).isLockedAt(Instant.now())
         }
@@ -209,6 +205,77 @@ class RelayNoteSharedChatMessageServiceIT(
         assertThat(chat.isLockedAt(Instant.now())).isTrue()
     }
 
+    @Test
+    fun `갱신은 만료를 미루고 새 세대를 돌려준다`() {
+        val f = startActiveMeeting()
+        val chatId = requireNotNull(lockHandler.acquire(f.userId, f.noteId).id)
+        val aged = ageLock(f.noteId, f.userId)
+
+        val renewed = lockHandler.renew(chatId, f.userId, aged)
+
+        assertThat(renewed).isAfter(aged)
+        val chat = requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId))
+        assertThat(chat.lockExpiresAt).isEqualTo(renewed)
+        // 원래 만료 시각(획득 후 30초 남았던 시점)을 지나서도 잠겨 있다.
+        assertThat(chat.isLockedAt(aged.plusSeconds(1))).isTrue()
+    }
+
+    @Test
+    fun `내 세대가 아니면 갱신하지 않는다`() {
+        val f = startActiveMeeting()
+        val otherUserId = addWorkspaceMember(userJpaRepository, memberJpaRepository, f.workspaceId)
+        val acquired = lockHandler.acquire(otherUserId, f.noteId)
+        val chatId = requireNotNull(acquired.id)
+        val generation = requireNotNull(acquired.lockExpiresAt)
+
+        // 만료 후 남이 재획득한 잠금을 이전 보유자의 갱신이 연장해버리면 그 유저가 영원히 갇힌다.
+        val kept = lockHandler.renew(chatId, f.userId, generation)
+
+        assertThat(kept).isEqualTo(generation)
+        val chat = requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId))
+        assertThat(chat.lockedByUserId).isEqualTo(otherUserId)
+        assertThat(chat.lockExpiresAt).isEqualTo(generation)
+    }
+
+    @Test
+    fun `TTL을 넘긴 스트림은 잠금을 갱신하고 종료 시 갱신된 세대로 해제한다`() {
+        val f = startActiveMeeting()
+        server.enqueue(
+            sse(
+                "event: token\ndata: {\"delta\":\"응\"}\n\n" +
+                    "event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답\"}\n\n",
+            ),
+        )
+        val acquired = lockHandler.acquire(f.userId, f.noteId)
+        // 갱신 주기가 지난 잠금으로 스트림에 진입시킨다 — 첫 이벤트에서 갱신이 일어난다.
+        val aged = ageLock(f.noteId, f.userId)
+        val lock = AcquiredNoteSharedChatLock(requireNotNull(acquired.id), acquired.workspaceId, aged)
+        // message_end는 해제 뒤에 나가므로(null) 스트림 중간인 첫 이벤트 시점의 만료를 본다.
+        val expiresPerEvent = mutableListOf<Instant?>()
+
+        service.relay(f.userId, f.noteId, "질문", lock) { _, _ ->
+            expiresPerEvent += requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId)).lockExpiresAt
+        }
+        server.takeRequest()
+
+        assertThat(expiresPerEvent.first()).isAfter(aged)
+        // 해제가 갱신된 세대를 따라가지 않으면 세대 대조에서 걸려 잠금이 TTL만큼 남는다.
+        val chat = requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId))
+        assertThat(chat.isLockedAt(Instant.now())).isFalse()
+    }
+
+    /**
+     * 획득 시각을 되돌려 "갱신 주기가 지났지만 아직 만료 전"인 잠금을 만들고 그 세대를 돌려준다.
+     * 갱신 주기(60초)를 실시간으로 기다리지 않고 갱신 경로를 태우기 위한 장치다.
+     */
+    private fun ageLock(noteId: String, userId: String): Instant {
+        val chat = requireNotNull(noteSharedChatJpaRepository.findByNoteId(noteId))
+        chat.releaseLock()
+        chat.acquireLock(userId, Instant.now().minusSeconds(LOCK_TTL_SECONDS - 30), LOCK_TTL_SECONDS)
+        noteSharedChatJpaRepository.saveAndFlush(chat)
+        return requireNotNull(chat.lockExpiresAt)
+    }
+
     /**
      * 만료 시각을 과거로 되돌려 타임아웃을 시뮬레이션하고(클라이언트 이탈로 release가 호출되지 않은 상황)
      * 그 만료된 잠금의 세대 식별자를 돌려준다.
@@ -227,7 +294,7 @@ class RelayNoteSharedChatMessageServiceIT(
         server.enqueue(sse("event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"완성 응답\"}\n\n"))
         val events = mutableListOf<String>()
 
-        service.relay(f.userId, f.noteId, "질문") { name, _ -> events.add(name) }
+        send(f.userId, f.noteId) { name, _ -> events.add(name) }
         server.takeRequest()
 
         assertThat(events).containsExactly("message_end")
@@ -244,7 +311,7 @@ class RelayNoteSharedChatMessageServiceIT(
         val f = startActiveMeeting()
         server.enqueue(sse("event: error\ndata: {\"code\":\"LLM_PROVIDER_ERROR\",\"message\":\"장애\"}\n\n"))
 
-        service.relay(f.userId, f.noteId, "질문") { _, _ -> }
+        send(f.userId, f.noteId)
         server.takeRequest()
 
         val chat = requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId))
@@ -260,7 +327,7 @@ class RelayNoteSharedChatMessageServiceIT(
 
         // USER tee 저장(dispatch 이전)이 도메인 검증(공백 메시지 금지)으로 실패하는 경로 — acquire~dispatch
         // 구간이 try 밖이었다면 여기서 잠금이 TTL만큼 유출된다.
-        assertThatThrownBy { service.relay(f.userId, f.noteId, "   ") { _, _ -> } }
+        assertThatThrownBy { send(f.userId, f.noteId, "   ") }
             .isInstanceOf(IllegalArgumentException::class.java)
 
         val chat = requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId))
@@ -272,7 +339,7 @@ class RelayNoteSharedChatMessageServiceIT(
         val f = startActiveMeeting()
         server.enqueue(MockResponse().setResponseCode(500))
 
-        assertThatThrownBy { service.relay(f.userId, f.noteId, "질문") { _, _ -> } }
+        assertThatThrownBy { send(f.userId, f.noteId) }
             .isInstanceOf(AgentChatStreamException::class.java)
         server.takeRequest()
 
@@ -285,12 +352,20 @@ class RelayNoteSharedChatMessageServiceIT(
         val f = startActiveMeeting()
         val outsider = saveFixture().userId
 
-        assertThatThrownBy { service.requireSendable(outsider, f.noteId) }
+        assertThatThrownBy { service.acquireLock(outsider, f.noteId) }
             .isInstanceOf(WorkspaceNotFoundException::class.java)
-        assertThatThrownBy { service.relay(outsider, f.noteId, "질문") { _, _ -> } }
+        assertThatThrownBy { send(outsider, f.noteId) }
             .isInstanceOf(WorkspaceNotFoundException::class.java)
         assertThat(noteSharedChatJpaRepository.findByNoteId(f.noteId)).isNull()
     }
+
+    /** 컨트롤러와 같은 순서 — 잠금 획득은 동기 단계에서 끝내고 획득 결과를 중계에 넘긴다. */
+    private fun send(
+        userId: String,
+        noteId: String,
+        message: String = "질문",
+        onEvent: (String, String) -> Unit = { _, _ -> },
+    ) = service.relay(userId, noteId, message, service.acquireLock(userId, noteId), onEvent)
 
     private fun saveFixture() = saveMemberWithNote(
         workspaceJpaRepository,

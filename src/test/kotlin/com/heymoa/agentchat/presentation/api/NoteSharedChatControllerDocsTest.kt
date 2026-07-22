@@ -5,6 +5,7 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetai
 import com.epages.restdocs.apispec.Schema
 import com.heymoa.agentchat.application.GetNoteSharedChatMessagesService
 import com.heymoa.agentchat.application.RelayNoteSharedChatMessageService
+import com.heymoa.agentchat.application.dto.AcquiredNoteSharedChatLock
 import com.heymoa.agentchat.application.dto.NoteSharedChatMessageResult
 import com.heymoa.agentchat.application.dto.NoteSharedChatResult
 import com.heymoa.agentchat.application.exception.ChatLockedException
@@ -22,9 +23,7 @@ import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.ninjasquad.springmockk.MockkBean
-import io.mockk.Runs
 import io.mockk.every
-import io.mockk.just
 import io.mockk.verify
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.nullValue
@@ -60,6 +59,10 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
     private val chatId = "0K9GVJT2C4Q2A"
     private val userMessageId = "0K9GVJT2C4Q3B"
     private val assistantMessageId = "0K9GVJT2C4Q4C"
+
+    // 잠금은 스트림을 열기 전 동기 단계에서 획득하고, 그 결과를 중계 스레드로 넘긴다.
+    private val acquiredLock =
+        AcquiredNoteSharedChatLock(chatId, DocsFixtures.WORKSPACE_ID, Instant.parse("2026-07-22T10:20:00Z"))
 
     @Test
     @WithMockMember
@@ -144,13 +147,19 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
     @WithMockMember
     fun `공유 챗봇에 메시지를 전송하고 SSE로 중계한다`() {
         every {
-            relayNoteSharedChatMessageService.requireSendable(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID)
-        } just Runs
+            relayNoteSharedChatMessageService.acquireLock(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID)
+        } returns acquiredLock
         every { taskExecutor.execute(any()) } answers { firstArg<Runnable>().run() }
         every {
-            relayNoteSharedChatMessageService.relay(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID, MESSAGE, any())
+            relayNoteSharedChatMessageService.relay(
+                DocsFixtures.MEMBER_ID,
+                DocsFixtures.NOTE_ID,
+                MESSAGE,
+                acquiredLock,
+                any(),
+            )
         } answers {
-            val sink = arg<(String, String) -> Unit>(3)
+            val sink = arg<(String, String) -> Unit>(4)
             sink("message_start", """{"chatId":"$chatId","messageId":"$assistantMessageId"}""")
             sink("token", """{"delta":"배포"}""")
             sink("message_end", """{"messageId":"$assistantMessageId","content":"배포 관련 논의 요약입니다..."}""")
@@ -183,14 +192,20 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
             )
 
         verify(exactly = 1) {
-            relayNoteSharedChatMessageService.relay(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID, MESSAGE, any())
+            relayNoteSharedChatMessageService.relay(
+                DocsFixtures.MEMBER_ID,
+                DocsFixtures.NOTE_ID,
+                MESSAGE,
+                acquiredLock,
+                any(),
+            )
         }
     }
 
     @Test
     @WithMockMember
     fun `회의가 진행 중이 아니면 409를 응답한다`() {
-        every { relayNoteSharedChatMessageService.requireSendable(any(), any()) } throws MeetingNotActiveException()
+        every { relayNoteSharedChatMessageService.acquireLock(any(), any()) } throws MeetingNotActiveException()
 
         mockMvc.perform(
             post("/v1/notes/{noteId}/chat/messages", DocsFixtures.NOTE_ID)
@@ -214,13 +229,13 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
                 ),
             )
 
-        verify(exactly = 0) { relayNoteSharedChatMessageService.relay(any(), any(), any(), any()) }
+        verify(exactly = 0) { relayNoteSharedChatMessageService.relay(any(), any(), any(), any(), any()) }
     }
 
     @Test
     @WithMockMember
     fun `다른 멤버가 입력 중이면 409를 응답한다`() {
-        every { relayNoteSharedChatMessageService.requireSendable(any(), any()) } throws ChatLockedException()
+        every { relayNoteSharedChatMessageService.acquireLock(any(), any()) } throws ChatLockedException()
 
         mockMvc.perform(
             post("/v1/notes/{noteId}/chat/messages", DocsFixtures.NOTE_ID)
@@ -248,9 +263,9 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `메시지 전송의 찾을 수 없음 예외를 구분해 응답한다`() {
-        // 전송 가능 여부는 스트림을 열기 전 동기 단계라, 접근할 수 없는 노트는 SSE가 아니라 일반 404로 응답한다.
+        // 잠금 획득까지 스트림을 열기 전 동기 단계라, 접근할 수 없는 노트는 SSE가 아니라 일반 404로 응답한다.
         notFoundCases().forEach { (exception, code, suffix) ->
-            every { relayNoteSharedChatMessageService.requireSendable(any(), any()) } throws exception
+            every { relayNoteSharedChatMessageService.acquireLock(any(), any()) } throws exception
 
             mockMvc.perform(
                 post("/v1/notes/{noteId}/chat/messages", DocsFixtures.NOTE_ID)
@@ -302,7 +317,7 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
                 ),
             )
 
-        verify(exactly = 0) { relayNoteSharedChatMessageService.requireSendable(any(), any()) }
+        verify(exactly = 0) { relayNoteSharedChatMessageService.acquireLock(any(), any()) }
     }
 
     // NoteAccessHandler는 노트 유실뿐 아니라 비멤버(WORKSPACE_NOT_FOUND — 존재 은닉)와

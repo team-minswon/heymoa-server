@@ -66,6 +66,31 @@ class NoteSharedChatTest :
             }
         }
 
+        describe("renewLockBy는") {
+            it("자신이 획득한 세대면 만료를 미루고 새 세대를 돌려준다") {
+                val chat = NoteSharedChat.create(noteId, workspaceId)
+                chat.acquireLock(userId, now, 300)
+
+                val renewed = chat.renewLockBy(userId, requireNotNull(chat.lockExpiresAt), now.plusSeconds(60), 300)
+
+                renewed shouldBe now.plusSeconds(360)
+                chat.lockExpiresAt shouldBe now.plusSeconds(360)
+            }
+
+            it("만료 후 남이 재획득한 세대는 연장하지 않는다") {
+                val chat = NoteSharedChat.create(noteId, workspaceId)
+                chat.acquireLock(userId, now, 300)
+                val staleGeneration = requireNotNull(chat.lockExpiresAt)
+                val afterExpiry = now.plusSeconds(301)
+                chat.acquireLock(otherUserId, afterExpiry, 300)
+
+                chat.renewLockBy(userId, staleGeneration, afterExpiry, 300) shouldBe null
+
+                chat.lockedByUserId shouldBe otherUserId
+                chat.lockExpiresAt shouldBe afterExpiry.plusSeconds(300)
+            }
+        }
+
         describe("releaseLock은") {
             it("잠금을 비운다") {
                 val chat = NoteSharedChat.create(noteId, workspaceId)

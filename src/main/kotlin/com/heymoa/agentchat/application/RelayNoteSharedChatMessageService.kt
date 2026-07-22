@@ -1,19 +1,20 @@
 package com.heymoa.agentchat.application
 
-import com.heymoa.agentchat.application.exception.MeetingNotActiveException
+import com.heymoa.agentchat.application.NoteSharedChatLockHandler.Companion.LOCK_RENEW_INTERVAL_SECONDS
+import com.heymoa.agentchat.application.NoteSharedChatLockHandler.Companion.LOCK_TTL_SECONDS
+import com.heymoa.agentchat.application.dto.AcquiredNoteSharedChatLock
 import com.heymoa.agentchat.domain.AgentChatScope
 import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
-import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.user.application.UserNameHandler
 import org.springframework.stereotype.Service
+import java.time.Instant
 
 /**
- * 노트 공유 챗봇 메시지 중계: 입력 잠금 획득 → USER tee → AI SSE passthrough →
+ * 노트 공유 챗봇 메시지 중계: 입력 잠금 획득(동기) → USER tee → AI SSE passthrough →
  * 정상 종료 시 ASSISTANT tee, 항상(성공/error/예외) 잠금 해제.
  */
 @Service
 class RelayNoteSharedChatMessageService(
-    private val noteAccessHandler: NoteAccessHandler,
     private val noteSharedChatLockHandler: NoteSharedChatLockHandler,
     private val userNameHandler: UserNameHandler,
     private val toolCredentialsHandler: ToolCredentialsHandler,
@@ -21,43 +22,60 @@ class RelayNoteSharedChatMessageService(
     private val dispatchAgentChatHandler: DispatchAgentChatHandler,
 ) {
     /**
-     * 스트림을 열기 전 fail-fast 조회: 멤버십(404) + ACTIVE(409) + 잠금 가용성(409).
-     * 실제 잠금 "획득"은 relay 트랜잭션에서 재검증한다(TOCTOU는 그쪽이 최종 판단).
+     * 스트림을 열기 전 동기 단계에서 게이트를 모두 통과시킨다 — 멤버십(404) + 회의 ACTIVE(409) +
+     * 잠금 획득(409). 선검사만 하고 획득을 중계 스레드로 미루면 두 요청이 나란히 선검사를 통과해
+     * 각자 SSE를 연 뒤 패배한 쪽이 계약상 409 JSON 대신 오류로 끝난 스트림을 받는다.
      */
-    fun requireSendable(userId: String, noteId: String) {
-        val note = noteAccessHandler.requireNoteMember(userId, noteId)
-        if (!note.isMeetingActive()) throw MeetingNotActiveException("회의가 진행 중이 아닙니다.")
-
-        // 획득과 같은 판정을 Handler에 위임한다 — 두 판정이 갈리면 여기서 통과한 요청이
-        // SSE를 연 뒤 acquire에서 실패해 계약상 409 JSON 대신 오류로 끝난 스트림이 나간다.
-        noteSharedChatLockHandler.requireAcquirable(noteId)
+    fun acquireLock(userId: String, noteId: String): AcquiredNoteSharedChatLock {
+        val chat = noteSharedChatLockHandler.acquire(userId, noteId)
+        return AcquiredNoteSharedChatLock(
+            chatId = requireNotNull(chat.id),
+            workspaceId = chat.workspaceId,
+            generation = requireNotNull(chat.lockExpiresAt),
+        )
     }
 
-    fun relay(userId: String, noteId: String, message: String, onEvent: (String, String) -> Unit) {
-        val chat = noteSharedChatLockHandler.acquire(userId, noteId)
-        val chatId = requireNotNull(chat.id)
-        val lockGeneration = requireNotNull(chat.lockExpiresAt)
+    /** 획득만 하고 중계를 시작하지 못한 경우(executor 거부)용 해제. 안 풀면 TTL만큼 노트가 잠긴다. */
+    fun releaseLock(userId: String, lock: AcquiredNoteSharedChatLock) {
+        noteSharedChatLockHandler.release(lock.chatId, userId, lock.generation)
+    }
+
+    fun relay(
+        userId: String,
+        noteId: String,
+        message: String,
+        lock: AcquiredNoteSharedChatLock,
+        onEvent: (String, String) -> Unit,
+    ) {
+        // 갱신하면 세대가 바뀌므로 해제에 쓸 값도 따라 움직여야 한다 — 고정하면 스트림이 끝나도 안 풀린다.
+        var generation = lock.generation
 
         try {
             val requestedBy = userNameHandler.requireName(userId)
-            val credentials = toolCredentialsHandler.buildForWorkspace(chat.workspaceId)
-            appendNoteSharedChatMessageHandler.append(chatId, NoteSharedChatMessageRole.USER, userId, message)
+            val credentials = toolCredentialsHandler.buildForWorkspace(lock.workspaceId)
+            appendNoteSharedChatMessageHandler.append(
+                lock.chatId,
+                NoteSharedChatMessageRole.USER,
+                userId,
+                message,
+            )
 
             var terminalEvent: Pair<String, String>? = null
             val finalContent = dispatchAgentChatHandler.stream(
-                chatId,
+                lock.chatId,
                 AgentChatScope.NOTE,
-                chat.workspaceId,
+                lock.workspaceId,
                 noteId,
                 requestedBy,
                 message,
                 credentials.credentials,
             ) { name, data ->
+                generation = renewIfDue(lock.chatId, userId, generation)
                 if (name == EVENT_MESSAGE_END) terminalEvent = name to data else onEvent(name, data)
             }
             if (finalContent != null) {
                 appendNoteSharedChatMessageHandler.append(
-                    chatId,
+                    lock.chatId,
                     NoteSharedChatMessageRole.ASSISTANT,
                     null,
                     finalContent,
@@ -65,12 +83,23 @@ class RelayNoteSharedChatMessageService(
             }
             // 종료 이벤트보다 먼저 해제한다 — 뒤로 미루면 클라이언트가 message_end 직후 보낸
             // 다음 메시지가 아직 남아 있는 잠금에 걸려 간헐적으로 CHAT_LOCKED가 된다.
-            noteSharedChatLockHandler.release(chatId, userId, lockGeneration)
+            noteSharedChatLockHandler.release(lock.chatId, userId, generation)
             terminalEvent?.let { (name, data) -> onEvent(name, data) }
         } finally {
             // 실패 경로용 안전망. 위에서 이미 풀었다면 세대가 달라져 no-op이다.
-            noteSharedChatLockHandler.release(chatId, userId, lockGeneration)
+            noteSharedChatLockHandler.release(lock.chatId, userId, generation)
         }
+    }
+
+    /**
+     * TTL(300초)보다 오래 흐르는 스트림은 잠금이 만료돼 다른 유저가 획득하고, 두 중계가 같은 챗에
+     * 동시에 기록하게 된다. 그래서 스트림이 살아 있는 동안 만료를 미룬다.
+     * 이벤트마다 쓰지 않도록 마지막 갱신 시각(= 세대 - TTL)부터 갱신 주기가 지났을 때만 갱신한다.
+     */
+    private fun renewIfDue(chatId: String, userId: String, generation: Instant): Instant {
+        val renewAt = generation.minusSeconds(LOCK_TTL_SECONDS - LOCK_RENEW_INTERVAL_SECONDS)
+        if (renewAt.isAfter(Instant.now())) return generation
+        return noteSharedChatLockHandler.renew(chatId, userId, generation)
     }
 
     companion object {
