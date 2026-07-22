@@ -115,14 +115,59 @@ class RelayNoteSharedChatMessageServiceIT(
         val otherUserId = addWorkspaceMember(userJpaRepository, memberJpaRepository, f.workspaceId)
         lockHandler.acquire(f.userId, f.noteId)
 
-        // 만료 시각을 과거로 되돌려 타임아웃을 시뮬레이션한다(클라이언트 이탈로 release가 호출되지 않은 상황).
-        val chat = requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId))
-        chat.acquireLock(f.userId, Instant.now().minusSeconds(1000), 1)
-        noteSharedChatJpaRepository.saveAndFlush(chat)
+        expireLock(f.noteId, f.userId)
 
         val reacquired = lockHandler.acquire(otherUserId, f.noteId)
 
         assertThat(reacquired.lockedByUserId).isEqualTo(otherUserId)
+    }
+
+    @Test
+    fun `만료 후 재획득한 잠금은 이전 보유자의 지연 해제가 덮어쓰지 않는다`() {
+        val f = startActiveMeeting()
+        val otherUserId = addWorkspaceMember(userJpaRepository, memberJpaRepository, f.workspaceId)
+        lockHandler.acquire(f.userId, f.noteId)
+        val chatId = requireNotNull(requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId)).id)
+        expireLock(f.noteId, f.userId)
+
+        // 재획득과 이전 보유자의 지연 해제를 동시에 던진다. 해제가 일반 조회였다면 이전 소유자 상태를 읽고
+        // 재획득 커밋을 null로 덮어써(lost update) 잠금이 사라진다.
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val start = CountDownLatch(1)
+            val ready = CountDownLatch(2)
+            val reacquire = executor.submit(
+                Callable {
+                    ready.countDown()
+                    start.await()
+                    lockHandler.acquire(otherUserId, f.noteId)
+                },
+            )
+            val lateRelease = executor.submit(
+                Callable {
+                    ready.countDown()
+                    start.await()
+                    lockHandler.release(chatId, f.userId)
+                },
+            )
+            ready.await()
+            start.countDown()
+            reacquire.get()
+            lateRelease.get()
+        } finally {
+            executor.shutdownNow()
+        }
+
+        val chat = requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId))
+        assertThat(chat.lockedByUserId).isEqualTo(otherUserId)
+        assertThat(chat.isLockedAt(Instant.now())).isTrue()
+    }
+
+    /** 만료 시각을 과거로 되돌려 타임아웃을 시뮬레이션한다(클라이언트 이탈로 release가 호출되지 않은 상황). */
+    private fun expireLock(noteId: String, userId: String) {
+        val chat = requireNotNull(noteSharedChatJpaRepository.findByNoteId(noteId))
+        chat.acquireLock(userId, Instant.now().minusSeconds(1000), 1)
+        noteSharedChatJpaRepository.saveAndFlush(chat)
     }
 
     @Test

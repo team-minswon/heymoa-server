@@ -14,4 +14,6 @@ class NoteSharedChatRepositoryImpl(private val jpaRepository: NoteSharedChatJpaR
     override fun findByNoteId(noteId: String): NoteSharedChat? = jpaRepository.findByNoteId(noteId)
 
     override fun findByNoteIdForUpdate(noteId: String): NoteSharedChat? = jpaRepository.findByNoteIdForUpdate(noteId)
+
+    override fun findByIdForUpdate(id: String): NoteSharedChat? = jpaRepository.findByIdForUpdate(id)
 }

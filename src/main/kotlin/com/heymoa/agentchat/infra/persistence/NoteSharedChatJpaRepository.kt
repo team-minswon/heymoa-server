@@ -12,4 +12,8 @@ interface NoteSharedChatJpaRepository : JpaRepository<NoteSharedChat, String> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from NoteSharedChat c where c.noteId = :noteId")
     fun findByNoteIdForUpdate(noteId: String): NoteSharedChat?
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from NoteSharedChat c where c.id = :id")
+    fun findByIdForUpdate(id: String): NoteSharedChat?
 }
