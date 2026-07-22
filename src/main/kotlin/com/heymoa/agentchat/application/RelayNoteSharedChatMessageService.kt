@@ -4,8 +4,7 @@ import com.heymoa.agentchat.application.exception.MeetingNotActiveException
 import com.heymoa.agentchat.domain.AgentChatScope
 import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
 import com.heymoa.note.application.NoteAccessHandler
-import com.heymoa.user.application.UserRepository
-import com.heymoa.user.application.exception.UserNotFoundException
+import com.heymoa.user.application.UserNameHandler
 import org.springframework.stereotype.Service
 
 /**
@@ -16,7 +15,7 @@ import org.springframework.stereotype.Service
 class RelayNoteSharedChatMessageService(
     private val noteAccessHandler: NoteAccessHandler,
     private val noteSharedChatLockHandler: NoteSharedChatLockHandler,
-    private val userRepository: UserRepository,
+    private val userNameHandler: UserNameHandler,
     private val toolCredentialsHandler: ToolCredentialsHandler,
     private val appendNoteSharedChatMessageHandler: AppendNoteSharedChatMessageHandler,
     private val dispatchAgentChatHandler: DispatchAgentChatHandler,
@@ -40,7 +39,7 @@ class RelayNoteSharedChatMessageService(
         val lockGeneration = requireNotNull(chat.lockExpiresAt)
 
         try {
-            val requestedBy = userRepository.findById(userId)?.name ?: throw UserNotFoundException()
+            val requestedBy = userNameHandler.requireName(userId)
             val credentials = toolCredentialsHandler.buildForWorkspace(chat.workspaceId)
             appendNoteSharedChatMessageHandler.append(chatId, NoteSharedChatMessageRole.USER, userId, message)
 
@@ -64,8 +63,12 @@ class RelayNoteSharedChatMessageService(
                     finalContent,
                 )
             }
+            // 종료 이벤트보다 먼저 해제한다 — 뒤로 미루면 클라이언트가 message_end 직후 보낸
+            // 다음 메시지가 아직 남아 있는 잠금에 걸려 간헐적으로 CHAT_LOCKED가 된다.
+            noteSharedChatLockHandler.release(chatId, userId, lockGeneration)
             terminalEvent?.let { (name, data) -> onEvent(name, data) }
         } finally {
+            // 실패 경로용 안전망. 위에서 이미 풀었다면 세대가 달라져 no-op이다.
             noteSharedChatLockHandler.release(chatId, userId, lockGeneration)
         }
     }

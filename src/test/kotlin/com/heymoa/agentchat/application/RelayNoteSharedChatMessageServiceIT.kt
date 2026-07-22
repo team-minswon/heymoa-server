@@ -136,6 +136,22 @@ class RelayNoteSharedChatMessageServiceIT(
     }
 
     @Test
+    fun `message_end를 내보내기 전에 잠금이 이미 풀려 있다`() {
+        val f = startActiveMeeting()
+        server.enqueue(sse("event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"완성 응답\"}\n\n"))
+        var lockedWhenTerminalArrived: Boolean? = null
+
+        // 클라이언트가 message_end 직후 바로 다음 메시지를 보내는 상황을 콜백 안에서 재현한다.
+        service.relay(f.userId, f.noteId, "질문") { _, _ ->
+            lockedWhenTerminalArrived =
+                requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId)).isLockedAt(Instant.now())
+        }
+        server.takeRequest()
+
+        assertThat(lockedWhenTerminalArrived).isFalse()
+    }
+
+    @Test
     fun `TTL을 넘긴 스트림의 해제는 같은 유저가 재획득한 세대를 지우지 않는다`() {
         val f = startActiveMeeting()
         val acquired = lockHandler.acquire(f.userId, f.noteId)

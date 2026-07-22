@@ -23,6 +23,14 @@ class NoteSharedChatLockHandler(
     private val projectRepository: ProjectRepository,
 ) {
     /**
+     * 조회 경로용 챗 확보. 폴링이 대부분인 정상 경로(챗 존재)에서는 노트 행 락을 잡지 않고,
+     * 생성이 필요할 때만 락을 잡아 acquire와 서로 직렬화한다.
+     */
+    @Transactional
+    fun findOrCreateFor(userId: String, noteId: String): NoteSharedChat = noteSharedChatRepository.findByNoteId(noteId)
+        ?: findOrCreate(noteAccessHandler.requireNoteMemberForUpdate(userId, noteId))
+
+    /**
      * 스트림을 열기 전 잠금 가용성 선검사. 획득과 같은 도메인 판정(requireAcquirableAt)을 쓰므로
      * 선검사와 실제 획득의 결과가 어긋나지 않는다. 챗이 아직 없으면 잠금도 없다.
      */
