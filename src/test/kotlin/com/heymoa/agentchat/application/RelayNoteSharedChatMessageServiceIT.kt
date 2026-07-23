@@ -271,6 +271,20 @@ class RelayNoteSharedChatMessageServiceIT(
     }
 
     @Test
+    fun `중계 도중 회의가 끝나면 응답을 기록하지 않는다`() {
+        val f = startActiveMeeting()
+        val lock = service.acquireLock(f.userId, f.noteId)
+        // 잠금을 얻은 뒤 스트림이 도는 사이 시작자가 회의를 종료한 상황.
+        // tee 직전 재검증에서 끊기므로 AI를 호출하지 않는다(MockWebServer 응답도 필요 없다).
+        mutateNote(f.noteId) { it.endMeetingBy(f.userId) }
+
+        assertThatThrownBy { service.relay(f.userId, f.noteId, "질문", lock) { _, _ -> } }
+            .isInstanceOf(MeetingNotActiveException::class.java)
+
+        assertThat(messagesOf(lock.chatId)).isEmpty()
+    }
+
+    @Test
     fun `error도 잠금을 푼 뒤에 내보낸다`() {
         val f = startActiveMeeting()
         server.enqueue(sse("event: error\ndata: {\"code\":\"LLM_PROVIDER_ERROR\",\"message\":\"장애\"}\n\n"))
