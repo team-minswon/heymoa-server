@@ -1,4 +1,4 @@
-# 워크스페이스 초대 + 인앱 알림 MVP Implementation Plan
+# APP-63 워크스페이스 초대 + 인앱 알림 MVP Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -8,7 +8,7 @@
 
 **Tech Stack:** Kotlin/Spring Boot, JPA + Querydsl, Flyway, REST Docs(restdocs-api-spec), Kotest/MockK/JUnit5 — Next.js 16, TanStack Query, Orval, MSW, vitest.
 
-**Spec:** `docs/superpowers/specs/2026-07-21-workspace-invitation-notification-design.md`
+**Spec:** `docs/superpowers/specs/2026-07-21-app-63-workspace-invitation-notification-design.md`
 
 ## Global Constraints
 

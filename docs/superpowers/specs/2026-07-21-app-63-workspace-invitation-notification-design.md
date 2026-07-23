@@ -1,6 +1,7 @@
-# 워크스페이스 멤버 초대 + 인앱 알림 MVP 설계
+# APP-63 — 워크스페이스 멤버 초대 + 인앱 알림 MVP 설계
 
-- 날짜: 2026-07-21
+날짜: 2026-07-21 · 이슈: [APP-63](https://linear.app/minswon/issue/APP-63)
+
 - 대상 저장소: `heymoa-server`(백엔드), `heymoa-web`(프론트엔드)
 - 상태: 승인됨 (구현 전)
 
