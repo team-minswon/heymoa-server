@@ -9,7 +9,8 @@ CREATE TABLE agent_chat_approvals
   created_at            TIMESTAMP(6) WITH TIME ZONE  NOT NULL,
   updated_at            TIMESTAMP(6) WITH TIME ZONE  NOT NULL,
   resolved_at           TIMESTAMP(6) WITH TIME ZONE,
-  CONSTRAINT pk_agent_chat_approvals PRIMARY KEY (id)
+  CONSTRAINT pk_agent_chat_approvals PRIMARY KEY (id),
+  CONSTRAINT fk_agent_chat_approvals_requested_by_user FOREIGN KEY (requested_by_user_id) REFERENCES users (id)
 );
 
 CREATE INDEX idx_agent_chat_approvals_chat_id_status ON agent_chat_approvals (chat_id, status);
