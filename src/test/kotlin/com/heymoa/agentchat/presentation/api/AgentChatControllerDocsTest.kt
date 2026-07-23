@@ -36,6 +36,7 @@ import com.ninjasquad.springmockk.MockkBean
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
+import io.mockk.mockk
 import io.mockk.verify
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.nullValue
@@ -58,6 +59,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.request
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Instant
+import java.util.concurrent.ScheduledExecutorService
 
 @WebMvcTest(AgentChatController::class)
 class AgentChatControllerDocsTest : AbstractDocsTest() {
@@ -78,6 +80,9 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
 
     @MockkBean(name = "agentChatSseExecutor")
     private lateinit var taskExecutor: TaskExecutor
+
+    @MockkBean(name = "agentChatHeartbeatScheduler")
+    private lateinit var heartbeatScheduler: ScheduledExecutorService
 
     private val chatId = "0K9GVJT2C4Q2A"
     private val approvalId = "ap-9f1c2b"
@@ -430,10 +435,11 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
     fun `메시지를 전송하고 SSE로 중계한다`() {
         every { relayAgentChatMessageService.requireOwnedChat(DocsFixtures.MEMBER_ID, chatId) } just Runs
         every { taskExecutor.execute(any()) } answers { firstArg<Runnable>().run() }
+        every { heartbeatScheduler.scheduleAtFixedRate(any(), any(), any(), any()) } returns mockk(relaxed = true)
         every {
-            relayAgentChatMessageService.relay(DocsFixtures.MEMBER_ID, chatId, "안녕", any(), any(), any(), any())
+            relayAgentChatMessageService.relay(DocsFixtures.MEMBER_ID, chatId, "안녕", any(), any())
         } answers {
-            val sink = arg<(String, String) -> Unit>(6)
+            val sink = arg<(String, String) -> Unit>(4)
             sink("message_start", """{"chatId":"$chatId","messageId":"m1"}""")
             sink("token", """{"delta":"안"}""")
             sink("message_end", """{"messageId":"m1","content":"안녕하세요"}""")
@@ -480,7 +486,9 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             )
 
         verify(exactly = 1) {
-            relayAgentChatMessageService.relay(DocsFixtures.MEMBER_ID, chatId, "안녕", any(), any(), any(), any())
+            relayAgentChatMessageService.relay(DocsFixtures.MEMBER_ID, chatId, "안녕", any(), any())
+            // 중계 도중 upstream이 조용해도 comment가 나가도록 독립 타이머가 걸려야 한다.
+            heartbeatScheduler.scheduleAtFixedRate(any(), any(), any(), any())
         }
     }
 

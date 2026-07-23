@@ -2,6 +2,7 @@ package com.heymoa.agentchat.presentation.api
 
 import com.heymoa.agentchat.application.GetNoteSharedChatMessagesService
 import com.heymoa.agentchat.application.RelayNoteSharedChatMessageService
+import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_HEARTBEAT_SCHEDULER
 import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_SSE_EXECUTOR
 import com.heymoa.agentchat.presentation.api.dto.NoteSharedChatResponse
 import com.heymoa.agentchat.presentation.api.dto.SendAgentChatMessageRequest
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
+import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.atomic.AtomicBoolean
 
 @RestController
@@ -29,6 +31,7 @@ class NoteSharedChatController(
     private val getNoteSharedChatMessagesService: GetNoteSharedChatMessagesService,
     private val relayNoteSharedChatMessageService: RelayNoteSharedChatMessageService,
     @Qualifier(AGENT_CHAT_SSE_EXECUTOR) private val taskExecutor: TaskExecutor,
+    @Qualifier(AGENT_CHAT_HEARTBEAT_SCHEDULER) private val heartbeatScheduler: ScheduledExecutorService,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -60,19 +63,18 @@ class NoteSharedChatController(
         try {
             taskExecutor.execute {
                 runCatching {
-                    relayNoteSharedChatMessageService.relay(
-                        principal.userId,
-                        noteId,
-                        request.message,
-                        lock,
-                        cancelled::get,
-                        // 승인 대기처럼 이벤트가 없는 구간에서도 web 방향으로 comment가 나가야 중간
-                        // 프록시·LB의 유휴 타임아웃에 끊기지 않는다. 전송 실패는 취소 경로와 같다 —
-                        // 예외가 중계를 끊고 finally가 잠금을 푼다.
-                        { emitter.send(SseEmitter.event().comment("keepalive")) },
-                    ) { name, data ->
+                    // 중계가 도는 동안 독립 타이머가 keepalive comment를 발행한다(upstream이 조용해도).
+                    // send는 passthrough와 같은 lock으로 직렬화된다.
+                    withHeartbeat(heartbeatScheduler, emitter, cancelled) { send ->
                         // passthrough: AI가 만든 이벤트명/데이터를 변환 없이 그대로 web으로 흘려보낸다.
-                        emitter.send(SseEmitter.event().name(name).data(data))
+                        relayNoteSharedChatMessageService.relay(
+                            principal.userId,
+                            noteId,
+                            request.message,
+                            lock,
+                            cancelled::get,
+                            send,
+                        )
                     }
                 }.onSuccess { emitter.complete() }
                     .onFailure { e ->

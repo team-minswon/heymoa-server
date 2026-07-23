@@ -27,6 +27,7 @@ import com.heymoa.support.docs.tsidParameter
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
+import io.mockk.mockk
 import io.mockk.verify
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.nullValue
@@ -47,6 +48,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.request
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Instant
+import java.util.concurrent.ScheduledExecutorService
 
 @WebMvcTest(NoteSharedChatController::class)
 class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
@@ -58,6 +60,9 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
 
     @MockkBean(name = "agentChatSseExecutor")
     private lateinit var taskExecutor: TaskExecutor
+
+    @MockkBean(name = "agentChatHeartbeatScheduler")
+    private lateinit var heartbeatScheduler: ScheduledExecutorService
 
     private val chatId = "0K9GVJT2C4Q2A"
     private val userMessageId = "0K9GVJT2C4Q3B"
@@ -189,6 +194,7 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
             relayNoteSharedChatMessageService.acquireLock(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID)
         } returns acquiredLock
         every { taskExecutor.execute(any()) } answers { firstArg<Runnable>().run() }
+        every { heartbeatScheduler.scheduleAtFixedRate(any(), any(), any(), any()) } returns mockk(relaxed = true)
         every {
             relayNoteSharedChatMessageService.relay(
                 DocsFixtures.MEMBER_ID,
@@ -197,11 +203,9 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
                 acquiredLock,
                 any(),
                 any(),
-                any(),
-                any(),
             )
         } answers {
-            val sink = arg<(String, String) -> Unit>(7)
+            val sink = arg<(String, String) -> Unit>(5)
             sink("message_start", """{"chatId":"$chatId","messageId":"$assistantMessageId"}""")
             sink("token", """{"delta":"배포"}""")
             sink("message_end", """{"messageId":"$assistantMessageId","content":"배포 관련 논의 요약입니다..."}""")
@@ -241,9 +245,9 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
                 acquiredLock,
                 any(),
                 any(),
-                any(),
-                any(),
             )
+            // 중계 도중 upstream이 조용해도 comment가 나가도록 독립 타이머가 걸려야 한다.
+            heartbeatScheduler.scheduleAtFixedRate(any(), any(), any(), any())
         }
     }
 
@@ -275,7 +279,7 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
             )
 
         verify(exactly = 0) {
-            relayNoteSharedChatMessageService.relay(any(), any(), any(), any(), any(), any(), any(), any())
+            relayNoteSharedChatMessageService.relay(any(), any(), any(), any(), any(), any())
         }
     }
 

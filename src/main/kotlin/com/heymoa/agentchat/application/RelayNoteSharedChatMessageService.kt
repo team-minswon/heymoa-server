@@ -1,6 +1,5 @@
 package com.heymoa.agentchat.application
 
-import com.heymoa.agentchat.application.DispatchAgentChatHandler.Companion.WEB_HEARTBEAT_INTERVAL_SECONDS
 import com.heymoa.agentchat.application.NoteSharedChatLockHandler.Companion.LOCK_RENEW_INTERVAL_SECONDS
 import com.heymoa.agentchat.application.NoteSharedChatLockHandler.Companion.LOCK_TTL_SECONDS
 import com.heymoa.agentchat.application.dto.AcquiredNoteSharedChatLock
@@ -53,17 +52,12 @@ class RelayNoteSharedChatMessageService(
         message: String,
         lock: AcquiredNoteSharedChatLock,
         isCancelled: () -> Boolean = { false },
-        onHeartbeat: () -> Unit = {},
-        heartbeatIntervalSeconds: Long = WEB_HEARTBEAT_INTERVAL_SECONDS,
         onEvent: (String, String) -> Unit,
     ) {
         // 갱신하면 세대가 바뀌므로 해제에 쓸 값도 따라 움직여야 한다 — 고정하면 스트림이 끝나도 안 풀린다.
         var generation = lock.generation
         // 개인 챗봇과 대칭 — 이 스트림이 등록한 승인만 만료 대상이다(chatId 전체 만료 금지).
         val registeredApprovalIds = mutableSetOf<String>()
-        // web 방향 heartbeat 스로틀(스트림 스코프). 잠금 갱신과 달리 세대 역산이 없으므로
-        // 마지막 발행 시각만 들고 있으면 된다.
-        var lastSentToWebAt = Instant.now()
 
         try {
             val requestedBy = userNameHandler.requireName(userId)
@@ -88,12 +82,6 @@ class RelayNoteSharedChatMessageService(
             // 이 맵에서 조회한다 — approval row의 "최신 1건" 추정은 조회 도구·다중 도구에서 틀린다.
             val toolCallIdToTool = mutableMapOf<String, String>()
             var terminalEvent: Pair<String, String>? = null
-            // 이벤트 전송도 web 방향 트래픽이므로 스로틀을 리셋한다 — 토큰이 흐르는 정상 구간에
-            // 불필요한 comment를 섞지 않기 위해서다.
-            val emit = { name: String, data: String ->
-                onEvent(name, data)
-                lastSentToWebAt = Instant.now()
-            }
             val finalContent = dispatchAgentChatHandler.stream(
                 lock.chatId,
                 AgentChatScope.NOTE,
@@ -110,11 +98,6 @@ class RelayNoteSharedChatMessageService(
                     if (isCancelled()) throw AgentChatStreamException("클라이언트 연결이 종료되었습니다.")
                     generation = renewIfDue(lock.chatId, userId, generation)
                         ?: throw ChatLockedException(LOCK_LOST_MESSAGE)
-                    val now = Instant.now()
-                    if (!now.isBefore(lastSentToWebAt.plusSeconds(heartbeatIntervalSeconds))) {
-                        onHeartbeat()
-                        lastSentToWebAt = now
-                    }
                 },
             ) { name, data ->
                 if (name in ToolApprovalEventHandler.TOOL_CALL_ID_SOURCE_EVENTS) {
@@ -145,7 +128,7 @@ class RelayNoteSharedChatMessageService(
                 }
                 // 종료 이벤트는 보류했다가 잠금을 푼 뒤 내보낸다 — 먼저 보내면 클라이언트의
                 // 즉시 재전송이 아직 남아 있는 잠금에 걸린다. error도 terminal이라 같이 다룬다.
-                if (name in TERMINAL_EVENTS) terminalEvent = name to data else emit(name, data)
+                if (name in TERMINAL_EVENTS) terminalEvent = name to data else onEvent(name, data)
             }
             // 스트림이 도는 동안 시작자가 회의를 종료·일시정지했으면 응답을 기록하지 않는다.
             // 여기서 끊기면 보류 중인 종료 이벤트 대신 오류가 나가 web이 재시도 UX로 처리한다.
@@ -162,7 +145,7 @@ class RelayNoteSharedChatMessageService(
             // 종료 이벤트보다 먼저 해제한다 — 뒤로 미루면 클라이언트가 message_end 직후 보낸
             // 다음 메시지가 아직 남아 있는 잠금에 걸려 간헐적으로 CHAT_LOCKED가 된다.
             noteSharedChatLockHandler.release(lock.chatId, userId, generation)
-            terminalEvent?.let { (name, data) -> emit(name, data) }
+            terminalEvent?.let { (name, data) -> onEvent(name, data) }
         } finally {
             // 실패 경로용 안전망. 위에서 이미 풀었다면 세대가 달라져 no-op이다.
             noteSharedChatLockHandler.release(lock.chatId, userId, generation)
