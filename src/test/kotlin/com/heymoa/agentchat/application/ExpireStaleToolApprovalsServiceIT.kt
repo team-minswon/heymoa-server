@@ -20,6 +20,7 @@ import java.time.Instant
 class ExpireStaleToolApprovalsServiceIT(
     private val service: ExpireStaleToolApprovalsService,
     private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
+    private val toolApprovalRepository: ToolApprovalRepository,
     private val workspaceJpaRepository: WorkspaceJpaRepository,
     private val userJpaRepository: UserJpaRepository,
     private val memberJpaRepository: WorkspaceMemberJpaRepository,
@@ -28,22 +29,31 @@ class ExpireStaleToolApprovalsServiceIT(
     private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
     @Test
-    fun `대기 상한을 넘긴 PENDING만 EXPIRED로 정리한다`() {
-        // 프로세스가 배포·강제 종료로 죽어 relay의 finally 정리가 못 돈 잔존 PENDING의 안전망.
+    fun `대기 상한을 넘긴 PENDING과 RESOLVING만 EXPIRED로 정리한다`() {
+        // 프로세스가 배포·강제 종료로 죽어 relay의 finally 정리가 못 돈 잔존 승인의 안전망.
+        // relay는 PENDING만 만료시키므로 claim된 RESOLVING의 유일한 정리 경로가 여기다.
         val userId = saveUserId()
         savePending("ap-stale", userId)
         savePending("ap-fresh", userId)
+        savePending("ap-resolving-stale", userId)
+        savePending("ap-resolving-fresh", userId)
         val approved = savePending("ap-approved", userId)
         approved.resolve(ToolApprovalStatus.APPROVED)
         toolApprovalJpaRepository.saveAndFlush(approved)
+        assertThat(toolApprovalRepository.claimForResolution("ap-resolving-stale")).isTrue()
+        assertThat(toolApprovalRepository.claimForResolution("ap-resolving-fresh")).isTrue()
         backdate("ap-stale")
+        backdate("ap-resolving-stale")
         backdate("ap-approved")
 
         service()
 
         assertThat(statusOf("ap-stale")).isEqualTo(ToolApprovalStatus.EXPIRED)
+        assertThat(statusOf("ap-resolving-stale")).isEqualTo(ToolApprovalStatus.EXPIRED)
         // 상한 내 PENDING은 아직 재개 가능한 승인이다 — 건드리면 진행 중인 대기를 죽인다.
         assertThat(statusOf("ap-fresh")).isEqualTo(ToolApprovalStatus.PENDING)
+        // 상한 내 RESOLVING은 중계가 진행 중이다 — 만료시키면 곧 올 resolved tee와 경합한다.
+        assertThat(statusOf("ap-resolving-fresh")).isEqualTo(ToolApprovalStatus.RESOLVING)
         // 이미 확정된 row는 상한을 넘겼어도 조건부 UPDATE라 되돌아가지 않는다.
         assertThat(statusOf("ap-approved")).isEqualTo(ToolApprovalStatus.APPROVED)
     }

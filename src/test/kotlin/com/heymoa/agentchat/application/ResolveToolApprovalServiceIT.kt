@@ -1,6 +1,7 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.MemberFixture
+import com.heymoa.agentchat.application.exception.AgentChatStreamException
 import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
 import com.heymoa.agentchat.application.exception.MeetingNotActiveException
 import com.heymoa.agentchat.application.exception.NotApprovalOwnerException
@@ -32,6 +33,9 @@ import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import java.sql.Timestamp
 import java.time.Instant
+import java.util.concurrent.Callable
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 
 class ResolveToolApprovalServiceIT(
     private val service: ResolveToolApprovalService,
@@ -48,7 +52,7 @@ class ResolveToolApprovalServiceIT(
     private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
     @Test
-    fun `승인을 AI로 중계하고 row는 PENDING으로 남긴다`() {
+    fun `승인을 AI로 중계하고 row는 RESOLVING으로 남긴다`() {
         val f = saveFixture()
         val chatId = savePersonalChat(f)
         savePendingApproval(f.userId, chatId)
@@ -60,8 +64,8 @@ class ResolveToolApprovalServiceIT(
         assertThat(request.method).isEqualTo("POST")
         assertThat(request.path).isEqualTo("/internal/v1/agent-chats/$chatId/approvals/$APPROVAL_ID")
         assertThat(request.body.readUtf8()).isEqualTo("""{"decision":"APPROVED"}""")
-        // 확정의 단일 출처는 스트림 이벤트(tool_approval_resolved) tee다 — 승인 API는 row를 건드리지 않는다.
-        assertThat(approval().status).isEqualTo(ToolApprovalStatus.PENDING)
+        // AI 호출 직전에 PENDING을 claim한다 — 확정(APPROVED/REJECTED)의 단일 출처는 여전히 스트림 tee다.
+        assertThat(approval().status).isEqualTo(ToolApprovalStatus.RESOLVING)
     }
 
     @Test
@@ -75,7 +79,7 @@ class ResolveToolApprovalServiceIT(
         service(f.userId, chatId, APPROVAL_ID, "APPROVED")
 
         assertThat(server.takeRequest().path).isEqualTo("/internal/v1/agent-chats/$chatId/approvals/$APPROVAL_ID")
-        assertThat(approval().status).isEqualTo(ToolApprovalStatus.PENDING)
+        assertThat(approval().status).isEqualTo(ToolApprovalStatus.RESOLVING)
     }
 
     @Test
@@ -193,25 +197,25 @@ class ResolveToolApprovalServiceIT(
     }
 
     @Test
-    fun `중복 승인의 두 번째가 AI 404를 받아도 row는 PENDING으로 남아 뒤이은 확정을 죽이지 않는다`() {
-        // 더블 클릭: 첫 요청이 interrupt를 소비하고 두 번째가 404를 받는다. 두 번째가 row를 EXPIRED로
-        // 만들면 뒤늦게 도착한 tool_approval_resolved가 비-PENDING이라 무시돼 승인 이력과 TOOL 메시지가
-        // 사라진다 — AI 404는 만료와 구분되지 않으므로 row를 건드리지 않는다(만료는 시간·스케줄러 몫).
+    fun `중복 승인의 두 번째는 claim에 실패해 404고 AI를 호출하지 않는다`() {
+        // 더블 클릭: 첫 요청이 PENDING을 RESOLVING으로 claim하고 AI를 호출한다. 두 번째는 claim에
+        // 실패하므로 AI 호출 자체가 없다(예전에는 둘 다 호출돼 두 번째가 AI 404를 받았다).
         val f = saveFixture()
         val chatId = savePersonalChat(f)
         savePendingApproval(f.userId, chatId)
         server.enqueue(MockResponse().setResponseCode(204))
-        server.enqueue(MockResponse().setResponseCode(404))
 
         service(f.userId, chatId, APPROVAL_ID, "APPROVED")
+        server.takeRequest()
+        val after = server.requestCount
+
         assertThatThrownBy { service(f.userId, chatId, APPROVAL_ID, "APPROVED") }
             .isInstanceOf(ApprovalNotFoundException::class.java)
 
-        server.takeRequest()
-        server.takeRequest()
-        assertThat(approval().status).isEqualTo(ToolApprovalStatus.PENDING)
+        assertThat(server.requestCount).isEqualTo(after)
+        assertThat(approval().status).isEqualTo(ToolApprovalStatus.RESOLVING)
 
-        // 뒤이어 도착한 스트림 확정이 정상적으로 APPROVED + TOOL tee를 만든다.
+        // claim 후 도착한 스트림 확정은 RESOLVING에서 정상적으로 APPROVED + TOOL tee를 만든다.
         val teed = mutableListOf<List<String?>>()
         toolApprovalEventHandler.handle(
             chatId,
@@ -226,6 +230,94 @@ class ResolveToolApprovalServiceIT(
         assertThat(teed).containsExactly(
             listOf("테스트님이 승인 → Linear 이슈 생성", "linear.create_issue", "APPROVED", null, null),
         )
+    }
+
+    @Test
+    fun `AI 404를 받으면 row는 RESOLVING으로 남는다`() {
+        // PENDING 복구 금지 — 재개 불가한 승인을 다시 누를 수 있게 되고, EXPIRED로 만들면 뒤늦게
+        // 도착한 resolved tee가 살아 있는 확정을 잃는다. 정리는 watchdog(상한 초과) 몫이다.
+        val f = saveFixture()
+        val chatId = savePersonalChat(f)
+        savePendingApproval(f.userId, chatId)
+        server.enqueue(MockResponse().setResponseCode(404))
+
+        assertThatThrownBy { service(f.userId, chatId, APPROVAL_ID, "APPROVED") }
+            .isInstanceOf(ApprovalNotFoundException::class.java)
+
+        server.takeRequest()
+        assertThat(approval().status).isEqualTo(ToolApprovalStatus.RESOLVING)
+    }
+
+    @Test
+    fun `중계가 5xx로 실패하면 claim을 PENDING으로 되돌려 재시도할 수 있다`() {
+        // 404(= AI가 모르는 승인)와 달리 일시 실패는 AI에 대기가 그대로 남아 있을 수 있다.
+        // claim을 안 풀면 장애 한 번에 watchdog 상한(300초)까지 승인이 막힌다.
+        val f = saveFixture()
+        val chatId = savePersonalChat(f)
+        savePendingApproval(f.userId, chatId)
+        server.enqueue(MockResponse().setResponseCode(503))
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        assertThatThrownBy { service(f.userId, chatId, APPROVAL_ID, "APPROVED") }
+            .isInstanceOf(AgentChatStreamException::class.java)
+        server.takeRequest()
+        assertThat(approval().status).isEqualTo(ToolApprovalStatus.PENDING)
+
+        service(f.userId, chatId, APPROVAL_ID, "APPROVED")
+
+        server.takeRequest()
+        assertThat(approval().status).isEqualTo(ToolApprovalStatus.RESOLVING)
+    }
+
+    @Test
+    fun `검증 통과 뒤 만료된 승인은 claim에 실패해 404고 AI를 호출하지 않는다`() {
+        // 검사와 AI 호출 사이에 relay의 finally·watchdog이 끼어드는 경합. 읽기 검사만 있으면 도구는
+        // 실행되는데 스트림은 이미 끝나 tool_approval_resolved를 받을 수 없어 이력이 통째로 유실된다.
+        val f = saveFixture()
+        val chatId = savePersonalChat(f)
+        savePendingApproval(f.userId, chatId)
+        val before = server.requestCount
+
+        assertThat(toolApprovalRepository.expireIfPending(APPROVAL_ID)).isTrue()
+        assertThatThrownBy { service(f.userId, chatId, APPROVAL_ID, "APPROVED") }
+            .isInstanceOf(ApprovalNotFoundException::class.java)
+
+        assertThat(server.requestCount).isEqualTo(before)
+        // claim은 PENDING에만 걸린다 — 만료된 row는 원자적으로 배제된다(읽기 검사와 무관하게).
+        assertThat(toolApprovalRepository.claimForResolution(APPROVAL_ID)).isFalse()
+        assertThat(approval().status).isEqualTo(ToolApprovalStatus.EXPIRED)
+    }
+
+    @Test
+    fun `동시에 들어온 두 승인 중 하나만 claim에 성공해 AI를 호출한다`() {
+        val f = saveFixture()
+        val chatId = savePersonalChat(f)
+        savePendingApproval(f.userId, chatId)
+        server.enqueue(MockResponse().setResponseCode(204))
+        val before = server.requestCount
+        val start = CountDownLatch(1)
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val futures = (1..2).map {
+                executor.submit(
+                    Callable {
+                        start.await()
+                        runCatching { service(f.userId, chatId, APPROVAL_ID, "APPROVED") }
+                    },
+                )
+            }
+            start.countDown()
+            val results = futures.map { it.get() }
+
+            assertThat(results.count { it.isSuccess }).isEqualTo(1)
+            assertThat(results.mapNotNull { it.exceptionOrNull() })
+                .allMatch { it is ApprovalNotFoundException }
+        } finally {
+            executor.shutdownNow()
+        }
+
+        assertThat(server.requestCount).isEqualTo(before + 1)
+        assertThat(approval().status).isEqualTo(ToolApprovalStatus.RESOLVING)
     }
 
     @Test

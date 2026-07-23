@@ -11,7 +11,8 @@ import org.springframework.stereotype.Component
 import java.time.Clock
 
 /**
- * 승인 응답 조율: 존재·상태(404) → 입력자(403) → **재개 직전 현재 멤버십 재검증** → AI 재개 중계.
+ * 승인 응답 조율: 존재·상태(404) → 입력자(403) → **재개 직전 현재 멤버십 재검증** → 원자적 claim →
+ * AI 재개 중계.
  * 승인은 스트림 밖 별도 HTTP 요청이라 승인 요청 생성 시점의 권한만 믿으면 그 사이 워크스페이스에서
  * 제외된 유저가 쓰기 도구를 승인할 수 있다(contracts/agent-chat-flow.md 승인 경계).
  */
@@ -42,11 +43,24 @@ class ToolApprovalResolutionHandler(
         }
         requireCurrentAccess(userId, chatId)
 
-        if (!agentChatApprovalClient.resolve(chatId, approvalId, decision)) {
-            // 404만 돌려주고 row는 PENDING으로 둔다. AI 404는 "만료"일 수도, "먼저 온 중복 요청이
-            // 이미 interrupt를 소비함"일 수도 있고 서버는 둘을 구분할 수 없다 — 여기서 EXPIRED로
-            // 만들면 더블 클릭의 두 번째 요청이 진행 중인 확정(resolved tee)을 죽여 승인 이력과
-            // TOOL 메시지가 사라진다. 만료 판정은 시간(WAIT_TIMEOUT)과 정리 스케줄러가 한다.
+        // 위 검사는 읽은 스냅샷이라, 검사와 AI 호출 사이에 relay의 finally나 watchdog이 같은 row를
+        // EXPIRED로 바꿔도 호출은 그대로 나간다(도구는 실행되는데 스트림이 이미 끝나 이력이 유실).
+        // 그래서 AI 호출 직전에 PENDING→RESOLVING을 조건부 UPDATE로 claim하고, 성공한 요청만 호출한다.
+        // 더블 클릭도 같은 지점에서 배제된다 — 둘 중 하나만 claim에 성공한다.
+        if (!toolApprovalRepository.claimForResolution(approvalId)) {
+            throw ApprovalNotFoundException("승인 요청이 없거나 이미 처리됐습니다: $approvalId")
+        }
+
+        // 중계가 던지는 실패(5xx·네트워크)는 AI에 대기가 그대로 남아 있을 수 있다 — claim을 되돌려
+        // 재시도를 허용한다. 여기서 안 풀면 일시적 장애 한 번에 watchdog 상한(300초)까지 승인이 막힌다.
+        val resumed = runCatching { agentChatApprovalClient.resolve(chatId, approvalId, decision) }
+            .onFailure { toolApprovalRepository.releaseClaim(approvalId) }
+            .getOrThrow()
+        if (!resumed) {
+            // 404만 돌려주고 row는 RESOLVING으로 둔다(PENDING 복구 금지). AI 404는 "만료"일 수도,
+            // "이 승인이 이미 소비됨"일 수도 있고 서버는 둘을 구분할 수 없다 — PENDING으로 되돌리면
+            // 재개 불가한 승인을 다시 누를 수 있게 되고, EXPIRED로 만들면 뒤늦게 도착한 resolved tee가
+            // 살아 있는 확정을 잃는다. 만료 판정은 시간(WAIT_TIMEOUT)과 watchdog이 한다.
             throw ApprovalNotFoundException("heymoa-ai에 승인 대기가 없습니다: $approvalId")
         }
     }

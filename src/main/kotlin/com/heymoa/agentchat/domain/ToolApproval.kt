@@ -46,16 +46,16 @@ class ToolApproval private constructor(
     }
 
     /**
-     * AI가 보낸 tool_approval_resolved로 확정한다. PENDING뿐 아니라 **EXPIRED에서도 허용**한다 —
-     * 만료 직전에 승인이 성사되면 watchdog이 먼저 EXPIRED로 바꾼 뒤 resolved가 도착할 수 있는데,
-     * AI 이벤트는 "도구가 실제로 실행됐다"는 권위 있는 사실이므로 추정에 불과한 만료를 덮어써야 한다.
-     * 이미 APPROVED/REJECTED면 재수신이므로 호출자가 걸러낸다(여기서는 거부).
+     * AI가 보낸 tool_approval_resolved로 확정한다. PENDING뿐 아니라 **RESOLVING·EXPIRED에서도 허용**한다 —
+     * RESOLVING은 승인 중계가 진행 중인 정상 경로이고, EXPIRED는 만료 직전에 승인이 성사돼 watchdog이
+     * 먼저 바꾼 뒤 resolved가 도착한 경우다. AI 이벤트는 "도구가 실제로 실행됐다"는 권위 있는 사실이므로
+     * 추정에 불과한 만료를 덮어써야 한다. 이미 APPROVED/REJECTED면 재수신이므로 호출자가 걸러낸다.
      */
     fun resolve(decision: ToolApprovalStatus) {
         val isValidDecision = decision == ToolApprovalStatus.APPROVED || decision == ToolApprovalStatus.REJECTED
-        val isResolvable = status == ToolApprovalStatus.PENDING || status == ToolApprovalStatus.EXPIRED
+        val isResolvable = status != ToolApprovalStatus.APPROVED && status != ToolApprovalStatus.REJECTED
         check(isResolvable && isValidDecision) {
-            "PENDING·EXPIRED 상태에서만 APPROVED/REJECTED로 확정할 수 있습니다."
+            "PENDING·RESOLVING·EXPIRED 상태에서만 APPROVED/REJECTED로 확정할 수 있습니다."
         }
         status = decision
         resolvedAt = Instant.now()

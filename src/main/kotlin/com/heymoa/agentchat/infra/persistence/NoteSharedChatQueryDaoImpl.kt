@@ -42,6 +42,8 @@ class NoteSharedChatQueryDaoImpl(private val queryFactory: JPAQueryFactory, priv
     // createdAt 동률에도 결정적으로 고르도록 id를 보조 정렬로 쓴다(표시 전용이지만 폴링 간 흔들림 방지).
     // 대기 상한(300초)을 넘긴 PENDING은 제외한다 — 프로세스가 죽어 relay의 정리가 돌지 못한 row는
     // 스케줄러가 EXPIRED로 치울 때까지 PENDING인데, 재개할 스트림이 없어 승인해도 해소되지 않는다.
+    // RESOLVING(승인 중계 진행 중)도 노출하지 않는다 — 승인을 누른 순간 카드가 사라지고 곧 resolved가
+    // 와서 TOOL 메시지로 바뀌는 게 자연스럽다. 남겨 두면 이미 눌린 카드를 다시 누를 수 있게 된다.
     override fun findPendingApproval(chatId: String): PendingToolApprovalResult? = queryFactory
         .select(QPendingToolApprovalResult(toolApproval.id, toolApproval.tool, toolApproval.summary))
         .from(toolApproval)

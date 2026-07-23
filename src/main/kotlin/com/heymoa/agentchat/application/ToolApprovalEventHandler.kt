@@ -58,6 +58,8 @@ class ToolApprovalEventHandler(
     /**
      * relay 종료 시 그 스트림이 등록한 잔존 PENDING 정리 — 스트림이 죽으면 승인은 더 진행될 수 없다
      * (pendingApproval 영구 잔존 방지). 이미 확정된 건은 조건부 UPDATE라 건드리지 않는다.
+     * RESOLVING은 승인 중계가 진행 중이라 만료 대상이 아니다 — 여기서 EXPIRED로 만들면 방금 claim한
+     * 요청이 실행시킨 도구의 resolved tee와 경합한다. 잔존 RESOLVING은 watchdog이 상한 초과 시 치운다.
      */
     fun expirePending(approvalIds: Collection<String>) {
         approvalIds.forEach { toolApprovalRepository.expireIfPending(it) }
@@ -104,8 +106,9 @@ class ToolApprovalEventHandler(
             log.warn("tool_approval_resolved인데 승인 row가 없음 — tee만 수행: chatId={}, approvalId={}", chatId, approvalId)
         } else if (row.status == ToolApprovalStatus.APPROVED || row.status == ToolApprovalStatus.REJECTED) {
             // 재수신 — 이미 확정·tee됐으므로 중복 기록하지 않는다.
-            // EXPIRED는 재수신이 아니다: 만료 직전에 성사된 승인이 watchdog보다 늦게 도착한 경우이며,
-            // AI 이벤트가 권위이므로 추정 만료를 덮어쓰고 기록도 남긴다.
+            // RESOLVING(승인 중계 진행 중)과 EXPIRED는 재수신이 아니다: 전자는 정상 경로, 후자는 만료
+            // 직전에 성사된 승인이 watchdog보다 늦게 도착한 경우다. AI 이벤트가 권위이므로 추정 만료를
+            // 덮어쓰고 기록도 남긴다.
             log.warn("이미 확정된 승인의 resolved 재수신 — 무시: chatId={}, approvalId={}", chatId, approvalId)
             return
         } else {

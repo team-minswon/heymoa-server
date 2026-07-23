@@ -89,11 +89,14 @@ class ToolApprovalTest :
                 }
             }
 
-            it("PENDING/REJECTED/EXPIRED가 아닌 decision(자기자신)을 넣어도 IllegalStateException을 던진다") {
+            it("APPROVED/REJECTED가 아닌 decision을 넣으면 IllegalStateException을 던진다") {
                 val approval = ToolApproval.create(approvalId, chatId, userId, tool, null)
 
                 shouldThrow<IllegalStateException> {
                     approval.resolve(ToolApprovalStatus.PENDING)
+                }
+                shouldThrow<IllegalStateException> {
+                    approval.resolve(ToolApprovalStatus.RESOLVING)
                 }
                 shouldThrow<IllegalStateException> {
                     approval.resolve(ToolApprovalStatus.EXPIRED)

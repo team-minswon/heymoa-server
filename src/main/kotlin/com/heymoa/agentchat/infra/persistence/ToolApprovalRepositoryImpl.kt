@@ -17,6 +17,14 @@ class ToolApprovalRepositoryImpl(private val jpaRepository: ToolApprovalJpaRepos
     override fun expireIfPending(id: String): Boolean = jpaRepository.expireIfPending(id, Instant.now()) > 0
 
     @Transactional
-    override fun expireStalePending(threshold: Instant): Int =
-        jpaRepository.expireStalePending(threshold, Instant.now())
+    override fun expireStaleUnresolved(threshold: Instant): Int =
+        jpaRepository.expireStaleUnresolved(threshold, Instant.now())
+
+    @Transactional
+    override fun claimForResolution(id: String): Boolean = jpaRepository.claimForResolution(id, Instant.now()) > 0
+
+    @Transactional
+    override fun releaseClaim(id: String) {
+        jpaRepository.releaseClaim(id, Instant.now())
+    }
 }
