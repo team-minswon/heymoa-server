@@ -28,6 +28,10 @@ analysis:
   watchdog:
     enabled: false
 
+agent-chat:
+  approval-watchdog:
+    enabled: false
+
 integration:
   encryption:
     key: test-integration-encryption-key

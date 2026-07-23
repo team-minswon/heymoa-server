@@ -4,12 +4,15 @@ import com.heymoa.agentchat.application.CreateAgentChatService
 import com.heymoa.agentchat.application.GetActiveAgentChatService
 import com.heymoa.agentchat.application.GetAgentChatMessagesService
 import com.heymoa.agentchat.application.RelayAgentChatMessageService
+import com.heymoa.agentchat.application.ResolveToolApprovalService
 import com.heymoa.agentchat.application.dto.GetActiveAgentChatQuery
 import com.heymoa.agentchat.domain.AgentChatScope
+import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_HEARTBEAT_SCHEDULER
 import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_SSE_EXECUTOR
 import com.heymoa.agentchat.presentation.api.dto.AgentChatMessagesResponse
 import com.heymoa.agentchat.presentation.api.dto.AgentChatResponse
 import com.heymoa.agentchat.presentation.api.dto.CreateAgentChatRequest
+import com.heymoa.agentchat.presentation.api.dto.ResolveToolApprovalRequest
 import com.heymoa.agentchat.presentation.api.dto.SendAgentChatMessageRequest
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
@@ -30,6 +33,8 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.atomic.AtomicBoolean
 
 @RestController
 class AgentChatController(
@@ -37,7 +42,9 @@ class AgentChatController(
     private val getActiveAgentChatService: GetActiveAgentChatService,
     private val getAgentChatMessagesService: GetAgentChatMessagesService,
     private val relayAgentChatMessageService: RelayAgentChatMessageService,
+    private val resolveToolApprovalService: ResolveToolApprovalService,
     @Qualifier(AGENT_CHAT_SSE_EXECUTOR) private val taskExecutor: TaskExecutor,
+    @Qualifier(AGENT_CHAT_HEARTBEAT_SCHEDULER) private val heartbeatScheduler: ScheduledExecutorService,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -77,12 +84,26 @@ class AgentChatController(
         // 깔끔한 404(AGENT_CHAT_NOT_FOUND)로 응답한다. relay는 트랜잭션 내에서 재검증(자체 완결).
         relayAgentChatMessageService.requireOwnedChat(principal.userId, chatId)
         val emitter = SseEmitter(SSE_TIMEOUT_MS)
+        // emitter가 끊겨도 중계 작업은 취소되지 않는다. 승인 대기 중에는 이름 있는 이벤트가 없어
+        // emitter.send가 실패로 알려주지도 못하므로, 신호를 넘겨 중계가 스스로 멈추게 한다 —
+        // 그러지 않으면 끊긴 연결이 절대 상한(30분)까지 전용 executor 스레드를 점유한다.
+        val cancelled = AtomicBoolean(false)
+        emitter.onTimeout { cancelled.set(true) }
+        emitter.onError { cancelled.set(true) }
         try {
             taskExecutor.execute {
                 runCatching {
-                    relayAgentChatMessageService.relay(principal.userId, chatId, request.message) { name, data ->
+                    // 중계가 도는 동안 독립 타이머가 keepalive comment를 발행한다(upstream이 조용해도).
+                    // send는 passthrough와 같은 lock으로 직렬화된다.
+                    withHeartbeat(heartbeatScheduler, emitter, cancelled) { send ->
                         // passthrough: AI가 만든 이벤트명/데이터를 변환 없이 그대로 web으로 흘려보낸다.
-                        emitter.send(SseEmitter.event().name(name).data(data))
+                        relayAgentChatMessageService.relay(
+                            principal.userId,
+                            chatId,
+                            request.message,
+                            cancelled::get,
+                            send,
+                        )
                     }
                 }.onSuccess { emitter.complete() }
                     .onFailure { e ->
@@ -98,6 +119,17 @@ class AgentChatController(
         return emitter
     }
 
+    @PostMapping("/v1/agent-chats/{chatId}/approvals/{approvalId}")
+    fun resolveApproval(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable @Size(min = 13, max = 13) chatId: String,
+        @PathVariable @Size(min = 13, max = 13) approvalId: String,
+        @Valid @RequestBody request: ResolveToolApprovalRequest,
+    ): ResponseEntity<Unit> {
+        resolveToolApprovalService(principal.userId, chatId, approvalId, request.decision)
+        return ResponseEntity.noContent().build()
+    }
+
     @GetMapping("/v1/agent-chats/{chatId}/messages")
     fun history(
         @AuthenticationPrincipal principal: UserPrincipal,
@@ -111,6 +143,13 @@ class AgentChatController(
         .getOrElse { throw IllegalArgumentException("지원하지 않는 scope입니다: $raw") }
 
     companion object {
-        private const val SSE_TIMEOUT_MS = 300_000L
+        /**
+         * emitter 타임아웃은 좀비 스트림 방지용 **절대 상한**일 뿐이다
+         * (contracts/agent-chat-flow.md "스트림 수명" 행). Spring async timeout은 요청 시작부터의
+         * 절대 시간이라 keepalive comment로 리셋되지 않으므로, 승인 대기 상한(300초)과 같은 값이면
+         * 대기 중인 스트림이 먼저 끊긴다. 정상 수명 제어는 upstream 유휴 read timeout(60초,
+         * AgentChatSseClient)이 한다.
+         */
+        private const val SSE_TIMEOUT_MS = 30 * 60 * 1000L
     }
 }

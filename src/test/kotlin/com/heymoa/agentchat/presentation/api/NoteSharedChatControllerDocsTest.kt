@@ -8,6 +8,8 @@ import com.heymoa.agentchat.application.RelayNoteSharedChatMessageService
 import com.heymoa.agentchat.application.dto.AcquiredNoteSharedChatLock
 import com.heymoa.agentchat.application.dto.NoteSharedChatMessageResult
 import com.heymoa.agentchat.application.dto.NoteSharedChatResult
+import com.heymoa.agentchat.application.dto.PendingToolApprovalResult
+import com.heymoa.agentchat.application.dto.ToolEventResult
 import com.heymoa.agentchat.application.exception.ChatLockedException
 import com.heymoa.agentchat.application.exception.MeetingNotActiveException
 import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
@@ -19,11 +21,13 @@ import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.WithMockMember
 import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.instantField
+import com.heymoa.support.docs.toolEventFields
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
+import io.mockk.mockk
 import io.mockk.verify
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.nullValue
@@ -44,6 +48,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.request
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Instant
+import java.util.concurrent.ScheduledExecutorService
 
 @WebMvcTest(NoteSharedChatController::class)
 class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
@@ -56,9 +61,15 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
     @MockkBean(name = "agentChatSseExecutor")
     private lateinit var taskExecutor: TaskExecutor
 
+    @MockkBean(name = "agentChatHeartbeatScheduler")
+    private lateinit var heartbeatScheduler: ScheduledExecutorService
+
     private val chatId = "0K9GVJT2C4Q2A"
     private val userMessageId = "0K9GVJT2C4Q3B"
     private val assistantMessageId = "0K9GVJT2C4Q4C"
+    private val approvedToolMessageId = "0K9GVJT2C4Q5D"
+    private val resultToolMessageId = "0K9GVJT2C4Q6E"
+    private val approvalId = "0K9GVJT2C4Q7F"
 
     // 잠금은 스트림을 열기 전 동기 단계에서 획득하고, 그 결과를 중계 스레드로 넘긴다.
     private val acquiredLock =
@@ -72,12 +83,18 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
                 chatId = chatId,
                 locked = true,
                 lockedBy = DocsFixtures.MEMBER_NAME,
+                pendingApproval = PendingToolApprovalResult(
+                    approvalId = approvalId,
+                    tool = "linear.create_issue",
+                    summary = "Linear 이슈 생성",
+                ),
                 messages = listOf(
                     NoteSharedChatMessageResult(
                         userMessageId,
                         NoteSharedChatMessageRole.USER,
                         DocsFixtures.MEMBER_NAME,
                         "방금 논의한 배포 이슈 요약해줘",
+                        null,
                         Instant.parse("2026-07-22T10:15:00Z"),
                     ),
                     NoteSharedChatMessageResult(
@@ -85,7 +102,31 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
                         NoteSharedChatMessageRole.ASSISTANT,
                         null,
                         "배포 관련 논의 요약입니다...",
+                        null,
                         Instant.parse("2026-07-22T10:15:21Z"),
+                    ),
+                    // 승인 확정 tee — decision만 있고 status/url은 null이다.
+                    NoteSharedChatMessageResult(
+                        approvedToolMessageId,
+                        NoteSharedChatMessageRole.TOOL,
+                        null,
+                        "${DocsFixtures.MEMBER_NAME}님이 승인 → Linear 이슈 생성",
+                        ToolEventResult("linear.create_issue", "APPROVED", null, null),
+                        Instant.parse("2026-07-22T10:15:40Z"),
+                    ),
+                    // 실행 결과 tee — status/url만 있고 decision은 null이다.
+                    NoteSharedChatMessageResult(
+                        resultToolMessageId,
+                        NoteSharedChatMessageRole.TOOL,
+                        null,
+                        "Linear APP-123 생성",
+                        ToolEventResult(
+                            "linear.create_issue",
+                            null,
+                            "success",
+                            "https://linear.app/heymoa/issue/APP-123",
+                        ),
+                        Instant.parse("2026-07-22T10:15:45Z"),
                     ),
                 ),
             )
@@ -98,9 +139,12 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
             .andExpect(jsonPath("$.data.chatId").value(chatId))
             .andExpect(jsonPath("$.data.lock.locked").value(true))
             .andExpect(jsonPath("$.data.lock.lockedBy").value(DocsFixtures.MEMBER_NAME))
-            .andExpect(jsonPath("$.data.lock.pendingApproval").value(nullValue()))
+            .andExpect(jsonPath("$.data.lock.pendingApproval.approvalId").value(approvalId))
             .andExpect(jsonPath("$.data.messages[0].role").value("USER"))
+            .andExpect(jsonPath("$.data.messages[0].toolEvent").value(nullValue()))
             .andExpect(jsonPath("$.data.messages[1].authorName").value(nullValue()))
+            .andExpect(jsonPath("$.data.messages[2].toolEvent.decision").value("APPROVED"))
+            .andExpect(jsonPath("$.data.messages[3].toolEvent.status").value("success"))
             .andDo(
                 document(
                     identifier = "getNoteSharedChatMessages_Success",
@@ -150,6 +194,7 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
             relayNoteSharedChatMessageService.acquireLock(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID)
         } returns acquiredLock
         every { taskExecutor.execute(any()) } answers { firstArg<Runnable>().run() }
+        every { heartbeatScheduler.scheduleAtFixedRate(any(), any(), any(), any()) } returns mockk(relaxed = true)
         every {
             relayNoteSharedChatMessageService.relay(
                 DocsFixtures.MEMBER_ID,
@@ -201,6 +246,8 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
                 any(),
                 any(),
             )
+            // 중계 도중 upstream이 조용해도 comment가 나가도록 독립 타이머가 걸려야 한다.
+            heartbeatScheduler.scheduleAtFixedRate(any(), any(), any(), any())
         }
     }
 
@@ -231,7 +278,9 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
                 ),
             )
 
-        verify(exactly = 0) { relayNoteSharedChatMessageService.relay(any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 0) {
+            relayNoteSharedChatMessageService.relay(any(), any(), any(), any(), any(), any())
+        }
     }
 
     @Test
@@ -334,8 +383,9 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
     private fun historyResource(responseSchema: String) = noteSharedChatResource(
         summary = "공유 챗봇 히스토리 + 잠금 상태 조회",
         description = "노트 공유 챗봇의 메시지를 시간순 조회한다. 노트 멤버 전원이 조회할 수 있고, " +
-            "챗이 아직 없으면 조회 시점에 생성한다(chatId는 항상 존재). 잠금 상태(현재 입력 중인 멤버)를 " +
-            "함께 반환하며 관전자 표시용 폴링 대상이다. 접근할 수 없는 노트면 404다.",
+            "챗이 아직 없으면 조회 시점에 생성한다(chatId는 항상 존재). 잠금 상태(현재 입력 중인 멤버)와 " +
+            "승인 대기 상태(pendingApproval)를 함께 반환하며 관전자 표시용 폴링 대상이다. " +
+            "접근할 수 없는 노트면 404다.",
         responseSchema = responseSchema,
     )
 
@@ -382,12 +432,24 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
             .docsField(JsonFieldType.BOOLEAN, example = true),
         fieldWithPath("data.lock.lockedBy").description("입력 중인 멤버 표시 이름 (잠금이 없으면 null)")
             .docsField(JsonFieldType.STRING, nullable = true, example = DocsFixtures.MEMBER_NAME),
-        // APP-107 전까지 서버는 항상 null을 내려보낸다(승인 중계 미구현). 값이 null인 object를
-        // OBJECT로 문서화하려면 restdocs 검증상 optional이어야 하지만, 키 자체는 항상 존재하므로
-        // nullable≠optional 규칙대로 계약은 required다.
-        fieldWithPath("data.lock.pendingApproval").optional()
-            .description("승인 대기 중이면 관전자 표시용 정보 (미지원, 항상 null)")
-            .docsField(JsonFieldType.OBJECT, nullable = true, contractRequired = true),
+        fieldWithPath("data.lock.pendingApproval")
+            .description("승인 대기 중이면 관전자 표시용 정보 (대기가 없으면 null) — 관전자 폴링 대상")
+            .docsField(JsonFieldType.OBJECT, nullable = true),
+        tsidField(
+            "data.lock.pendingApproval.approvalId",
+            "승인 요청의 13자 TSID (heymoa-ai 발급) — 승인 API 경로에 사용",
+            approvalId,
+        ),
+        fieldWithPath("data.lock.pendingApproval.tool").description("승인 대기 중인 도구 이름")
+            .docsField(JsonFieldType.STRING, example = "linear.create_issue"),
+        fieldWithPath("data.lock.pendingApproval.summary").optional()
+            .description("도구 실행 요약 (AI가 제공하지 않으면 null)")
+            .docsField(
+                JsonFieldType.STRING,
+                nullable = true,
+                contractRequired = true,
+                example = "Linear 이슈 생성",
+            ),
         fieldWithPath("data.messages").description("표시용 메시지 목록 (시간순, 없으면 빈 배열)")
             .docsField(JsonFieldType.ARRAY),
         tsidField("data.messages[].messageId", "메시지의 13자리 TSID", userMessageId),
@@ -400,15 +462,16 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
         // ASSISTANT 항목에서만 null이라 restdocs 검증상 optional이어야 하지만, 키는 항상 존재하므로
         // nullable≠optional 규칙대로 계약은 required다.
         fieldWithPath("data.messages[].authorName").optional()
-            .description("USER 메시지의 작성자 표시 이름 (ASSISTANT는 null)")
+            .description("USER 메시지의 작성자 표시 이름 (ASSISTANT/TOOL은 null)")
             .docsField(
                 JsonFieldType.STRING,
                 nullable = true,
                 contractRequired = true,
                 example = DocsFixtures.MEMBER_NAME,
             ),
-        fieldWithPath("data.messages[].content").description("메시지 내용")
+        fieldWithPath("data.messages[].content").description("메시지 내용 (TOOL이면 표시용 요약)")
             .docsField(JsonFieldType.STRING, example = "방금 논의한 배포 이슈 요약해줘"),
+        *toolEventFields("data.messages[]."),
         instantField("data.messages[].createdAt", "메시지 시각"),
     )
 

@@ -14,6 +14,7 @@ import io.mockk.verify
 import org.springframework.core.task.TaskExecutor
 import org.springframework.core.task.TaskRejectedException
 import java.time.Instant
+import java.util.concurrent.ScheduledExecutorService
 
 class NoteSharedChatControllerTest :
     DescribeSpec({
@@ -27,8 +28,12 @@ class NoteSharedChatControllerTest :
                 every { relayService.acquireLock(userId, noteId) } returns lock
                 every { relayService.releaseLock(userId, lock) } just Runs
                 val rejectingExecutor = TaskExecutor { throw TaskRejectedException("동시 스트림 상한 초과") }
-                val controller =
-                    NoteSharedChatController(mockk<GetNoteSharedChatMessagesService>(), relayService, rejectingExecutor)
+                val controller = NoteSharedChatController(
+                    mockk<GetNoteSharedChatMessagesService>(),
+                    relayService,
+                    rejectingExecutor,
+                    mockk<ScheduledExecutorService>(),
+                )
 
                 controller.sendMessage(UserPrincipal(userId), noteId, SendAgentChatMessageRequest("질문"))
 

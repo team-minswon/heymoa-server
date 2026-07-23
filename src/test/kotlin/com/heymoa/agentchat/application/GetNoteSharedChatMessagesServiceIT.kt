@@ -3,8 +3,11 @@ package com.heymoa.agentchat.application
 import com.heymoa.agentchat.addWorkspaceMember
 import com.heymoa.agentchat.domain.NoteSharedChatMessage
 import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
+import com.heymoa.agentchat.domain.ToolApproval
+import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.infra.persistence.NoteSharedChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.NoteSharedChatMessageJpaRepository
+import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.agentchat.saveMemberWithNote
 import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.project.infra.persistence.ProjectJpaRepository
@@ -20,6 +23,8 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.data.repository.findByIdOrNull
+import org.springframework.jdbc.core.JdbcTemplate
+import java.sql.Timestamp
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.Callable
@@ -31,11 +36,13 @@ class GetNoteSharedChatMessagesServiceIT(
     private val lockHandler: NoteSharedChatLockHandler,
     private val noteSharedChatJpaRepository: NoteSharedChatJpaRepository,
     private val noteSharedChatMessageJpaRepository: NoteSharedChatMessageJpaRepository,
+    private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
     private val workspaceJpaRepository: WorkspaceJpaRepository,
     private val userJpaRepository: UserJpaRepository,
     private val memberJpaRepository: WorkspaceMemberJpaRepository,
     private val projectJpaRepository: ProjectJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
+    private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
     @Test
     fun `챗이 없으면 생성하고 빈 히스토리를 반환한다`() {
@@ -107,6 +114,75 @@ class GetNoteSharedChatMessagesServiceIT(
         assertThat(messages[0].content).isEqualTo("질문")
         assertThat(messages[1].role).isEqualTo(NoteSharedChatMessageRole.ASSISTANT)
         assertThat(messages[1].authorName).isNull()
+    }
+
+    @Test
+    fun `TOOL 메시지는 toolEvent와 함께 조회된다`() {
+        val f = fixture()
+        val chatId = service(f.userId, f.noteId).chatId
+        noteSharedChatMessageJpaRepository.saveAndFlush(
+            NoteSharedChatMessage.createTool(
+                chatId,
+                "Linear APP-123 생성",
+                "linear.create_issue",
+                null,
+                "success",
+                "https://linear.app/heymoa/issue/APP-123",
+            ),
+        )
+
+        val message = service(f.userId, f.noteId).messages.single()
+
+        assertThat(message.role).isEqualTo(NoteSharedChatMessageRole.TOOL)
+        assertThat(message.authorName).isNull()
+        val toolEvent = requireNotNull(message.toolEvent)
+        assertThat(toolEvent.tool).isEqualTo("linear.create_issue")
+        assertThat(toolEvent.decision).isNull()
+        assertThat(toolEvent.status).isEqualTo("success")
+        assertThat(toolEvent.url).isEqualTo("https://linear.app/heymoa/issue/APP-123")
+    }
+
+    @Test
+    fun `승인 대기 중이면 pendingApproval로 노출한다`() {
+        val f = fixture()
+        val chatId = service(f.userId, f.noteId).chatId
+        toolApprovalJpaRepository.saveAndFlush(
+            ToolApproval.create("0K9GVJT2C4Q7F", chatId, f.userId, "linear.create_issue", "Linear 이슈 생성"),
+        )
+
+        val pending = requireNotNull(service(f.userId, f.noteId).pendingApproval)
+
+        assertThat(pending.approvalId).isEqualTo("0K9GVJT2C4Q7F")
+        assertThat(pending.tool).isEqualTo("linear.create_issue")
+        assertThat(pending.summary).isEqualTo("Linear 이슈 생성")
+    }
+
+    @Test
+    fun `대기 상한을 넘긴 PENDING은 pendingApproval로 노출하지 않는다`() {
+        // 프로세스가 죽어 relay 정리가 못 돈 row — 재개할 스트림이 없어 승인해도 해소되지 않는다.
+        val f = fixture()
+        val chatId = service(f.userId, f.noteId).chatId
+        toolApprovalJpaRepository.saveAndFlush(
+            ToolApproval.create("0K9GVJT2C4Q7F", chatId, f.userId, "linear.create_issue", "Linear 이슈 생성"),
+        )
+        jdbcTemplate.update(
+            "update agent_chat_approvals set created_at = ? where id = ?",
+            Timestamp.from(Instant.now().minus(ToolApproval.WAIT_TIMEOUT).minusSeconds(1)),
+            "0K9GVJT2C4Q7F",
+        )
+
+        assertThat(service(f.userId, f.noteId).pendingApproval).isNull()
+    }
+
+    @Test
+    fun `해소된 승인은 pendingApproval이 null이다`() {
+        val f = fixture()
+        val chatId = service(f.userId, f.noteId).chatId
+        val approval = ToolApproval.create("0K9GVJT2C4Q7F", chatId, f.userId, "linear.create_issue", null)
+        approval.resolve(ToolApprovalStatus.APPROVED)
+        toolApprovalJpaRepository.saveAndFlush(approval)
+
+        assertThat(service(f.userId, f.noteId).pendingApproval).isNull()
     }
 
     @Test

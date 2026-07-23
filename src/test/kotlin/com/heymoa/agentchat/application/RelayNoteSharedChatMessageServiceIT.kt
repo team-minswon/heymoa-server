@@ -8,8 +8,11 @@ import com.heymoa.agentchat.application.exception.AgentChatStreamException
 import com.heymoa.agentchat.application.exception.ChatLockedException
 import com.heymoa.agentchat.application.exception.MeetingNotActiveException
 import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
+import com.heymoa.agentchat.domain.ToolApproval
+import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.infra.persistence.NoteSharedChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.NoteSharedChatMessageJpaRepository
+import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.agentchat.saveMemberWithNote
 import com.heymoa.note.application.PauseMeetingService
 import com.heymoa.note.domain.Note
@@ -25,9 +28,11 @@ import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
 import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.QueueDispatcher
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.test.context.DynamicPropertyRegistry
@@ -37,6 +42,7 @@ import java.util.UUID
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 class RelayNoteSharedChatMessageServiceIT(
@@ -44,6 +50,7 @@ class RelayNoteSharedChatMessageServiceIT(
     private val lockHandler: NoteSharedChatLockHandler,
     private val noteSharedChatJpaRepository: NoteSharedChatJpaRepository,
     private val noteSharedChatMessageJpaRepository: NoteSharedChatMessageJpaRepository,
+    private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
     private val workspaceJpaRepository: WorkspaceJpaRepository,
     private val userJpaRepository: UserJpaRepository,
     private val memberJpaRepository: WorkspaceMemberJpaRepository,
@@ -52,6 +59,18 @@ class RelayNoteSharedChatMessageServiceIT(
     private val appendHandler: AppendNoteSharedChatMessageHandler,
     private val pauseMeetingService: PauseMeetingService,
 ) : AbstractIntegrationTest() {
+
+    /**
+     * MockWebServer의 응답 큐·기록 큐는 클래스 스코프라 테스트 간에 이어진다. 소비되지 않은 잔여가
+     * 뒤 테스트의 takeRequest()로 새면 엉뚱한 요청을 검증하게 된다 — 매 테스트 시작 시 비운다.
+     */
+    @BeforeEach
+    fun drainMockServer() {
+        server.dispatcher = QueueDispatcher()
+        while (server.takeRequest(1, TimeUnit.MILLISECONDS) != null) {
+            // 기록 큐가 빌 때까지 버린다.
+        }
+    }
 
     @Test
     fun `녹음 전(시작자 없음)이면 MEETING_NOT_ACTIVE 409다`() {
@@ -516,6 +535,213 @@ class RelayNoteSharedChatMessageServiceIT(
         assertThat(noteSharedChatJpaRepository.findByNoteId(f.noteId)).isNull()
     }
 
+    @Test
+    fun `승인 흐름 — 등록·확정·TOOL tee 2건에 4개 이벤트 모두 passthrough된다`() {
+        val f = startActiveMeeting()
+        server.enqueue(
+            sse(
+                "event: tool_approval_request\n" +
+                    "data: {\"approvalId\":\"0K9GVJT2C4AP1\",\"toolCallId\":\"tc-1\"," +
+                    "\"tool\":\"linear.create_issue\"," +
+                    "\"summary\":\"Linear 이슈 생성\"}\n\n" +
+                    "event: tool_approval_resolved\n" +
+                    "data: {\"approvalId\":\"0K9GVJT2C4AP1\",\"decision\":\"APPROVED\"}\n\n" +
+                    "event: tool_call_result\ndata: {\"toolCallId\":\"tc-1\",\"status\":\"success\"," +
+                    "\"summary\":\"APP-12 생성됨\",\"url\":\"https://linear.app/i/APP-12\"}\n\n" +
+                    "event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"완료\"}\n\n",
+            ),
+        )
+        val events = mutableListOf<String>()
+        var statusAtRequest: ToolApprovalStatus? = null
+
+        send(f.userId, f.noteId) { name, _ ->
+            events += name
+            // 등록(tee 아님)은 passthrough보다 먼저다 — request가 나가는 시점에 이미 PENDING row가 있다.
+            if (name == "tool_approval_request") {
+                statusAtRequest = toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP1")?.status
+            }
+        }
+        server.takeRequest()
+
+        assertThat(events)
+            .containsExactly("tool_approval_request", "tool_approval_resolved", "tool_call_result", "message_end")
+        assertThat(statusAtRequest).isEqualTo(ToolApprovalStatus.PENDING)
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP1")).status)
+            .isEqualTo(ToolApprovalStatus.APPROVED)
+        val chatId = requireNotNull(requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId)).id)
+        assertThat(messagesOf(chatId).map { it.first }).containsExactly(
+            NoteSharedChatMessageRole.USER,
+            NoteSharedChatMessageRole.TOOL,
+            NoteSharedChatMessageRole.TOOL,
+            NoteSharedChatMessageRole.ASSISTANT,
+        )
+        val tools = toolMessagesOf(chatId)
+        assertThat(tools[0]).containsExactly(
+            "테스트님이 승인 → Linear 이슈 생성",
+            "linear.create_issue",
+            "APPROVED",
+            null,
+            null,
+        )
+        assertThat(tools[1]).containsExactly(
+            "APP-12 생성됨",
+            "linear.create_issue",
+            null,
+            "success",
+            "https://linear.app/i/APP-12",
+        )
+    }
+
+    @Test
+    fun `중계 도중 회의가 끝나도 TOOL tee는 저장되고 ASSISTANT tee만 거부된다`() {
+        // TOOL 메시지는 승인·도구 실행이라는 이미 일어난 사실의 기록이라 회의 ACTIVE 게이트를 타지
+        // 않는다 — 게이트를 태우면 외부 시스템은 바뀌었는데 히스토리엔 아무 흔적이 없게 된다.
+        // 반대로 USER·ASSISTANT는 새 입력·응답이라 게이트를 그대로 유지한다.
+        val f = startActiveMeeting()
+        server.enqueue(
+            sse(
+                "event: tool_approval_request\n" +
+                    "data: {\"approvalId\":\"0K9GVJT2C4AP1\",\"toolCallId\":\"tc-1\"," +
+                    "\"tool\":\"linear.create_issue\"," +
+                    "\"summary\":\"Linear 이슈 생성\"}\n\n" +
+                    "event: tool_approval_resolved\n" +
+                    "data: {\"approvalId\":\"0K9GVJT2C4AP1\",\"decision\":\"APPROVED\"}\n\n" +
+                    "event: tool_call_result\ndata: {\"toolCallId\":\"tc-1\",\"status\":\"success\"," +
+                    "\"summary\":\"APP-12 생성됨\"}\n\n" +
+                    "event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"완료\"}\n\n",
+            ),
+        )
+        val lock = service.acquireLock(f.userId, f.noteId)
+
+        assertThatThrownBy {
+            // USER tee 직후, TOOL tee 두 건 직전에 시작자가 회의를 종료한 상황.
+            service.relay(f.userId, f.noteId, "질문", lock) { name, _ ->
+                if (name == "tool_approval_request") mutateNote(f.noteId) { it.endMeetingBy(f.userId) }
+            }
+        }.isInstanceOf(MeetingNotActiveException::class.java)
+        server.takeRequest()
+
+        assertThat(messagesOf(lock.chatId).map { it.first }).containsExactly(
+            NoteSharedChatMessageRole.USER,
+            NoteSharedChatMessageRole.TOOL,
+            NoteSharedChatMessageRole.TOOL,
+        )
+        assertThat(toolMessagesOf(lock.chatId).map { it[1] })
+            .containsExactly("linear.create_issue", "linear.create_issue")
+    }
+
+    @Test
+    fun `조회 도구는 승인 없이 tool_call_start의 tool로 result가 귀속되고, 승인 도구와 섞여도 각자 귀속된다`() {
+        val f = startActiveMeeting()
+        server.enqueue(
+            sse(
+                "event: tool_call_start\n" +
+                    "data: {\"toolCallId\":\"tc-read\",\"tool\":\"linear.list_issues\"}\n\n" +
+                    "event: tool_call_result\n" +
+                    "data: {\"toolCallId\":\"tc-read\",\"status\":\"success\",\"summary\":\"이슈 3건 조회됨\"}\n\n" +
+                    "event: tool_approval_request\n" +
+                    "data: {\"approvalId\":\"0K9GVJT2C4AP1\",\"toolCallId\":\"tc-write\"," +
+                    "\"tool\":\"linear.create_issue\"," +
+                    "\"summary\":\"Linear 이슈 생성\"}\n\n" +
+                    "event: tool_approval_resolved\n" +
+                    "data: {\"approvalId\":\"0K9GVJT2C4AP1\",\"decision\":\"APPROVED\"}\n\n" +
+                    "event: tool_call_result\n" +
+                    "data: {\"toolCallId\":\"tc-write\",\"status\":\"success\",\"summary\":\"APP-12 생성됨\"}\n\n" +
+                    "event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"완료\"}\n\n",
+            ),
+        )
+
+        send(f.userId, f.noteId)
+        server.takeRequest()
+
+        // 조회 도구(linear.list_issues)는 승인 row를 만들지 않는다 — 0K9GVJT2C4AP1만 남는다.
+        assertThat(toolApprovalJpaRepository.findAll().map { it.id }).containsExactly("0K9GVJT2C4AP1")
+        val chatId = requireNotNull(requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId)).id)
+        val tools = toolMessagesOf(chatId).map { it.subList(0, 4) }
+        assertThat(tools).containsExactly(
+            listOf("이슈 3건 조회됨", "linear.list_issues", null, "success"),
+            listOf("테스트님이 승인 → Linear 이슈 생성", "linear.create_issue", "APPROVED", null),
+            listOf("APP-12 생성됨", "linear.create_issue", null, "success"),
+        )
+    }
+
+    @Test
+    fun `거절되면 result 없이 REJECTED tee 1건만 남는다`() {
+        val f = startActiveMeeting()
+        server.enqueue(
+            sse(
+                "event: tool_approval_request\n" +
+                    "data: {\"approvalId\":\"0K9GVJT2C4AP1\",\"toolCallId\":\"tc-1\"," +
+                    "\"tool\":\"linear.create_issue\"," +
+                    "\"summary\":\"Linear 이슈 생성\"}\n\n" +
+                    "event: tool_approval_resolved\n" +
+                    "data: {\"approvalId\":\"0K9GVJT2C4AP1\",\"decision\":\"REJECTED\"}\n\n" +
+                    "event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"거절 반영\"}\n\n",
+            ),
+        )
+
+        send(f.userId, f.noteId)
+        server.takeRequest()
+
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP1")).status)
+            .isEqualTo(ToolApprovalStatus.REJECTED)
+        val chatId = requireNotNull(requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId)).id)
+        val tools = toolMessagesOf(chatId)
+        assertThat(tools).hasSize(1)
+        assertThat(tools[0]).containsExactly(
+            "테스트님이 거절 → Linear 이슈 생성",
+            "linear.create_issue",
+            "REJECTED",
+            null,
+            null,
+        )
+    }
+
+    @Test
+    fun `resolved 없이 스트림이 끝나면 잔존 PENDING이 EXPIRED된다`() {
+        val f = startActiveMeeting()
+        server.enqueue(
+            sse(
+                "event: tool_approval_request\n" +
+                    "data: {\"approvalId\":\"0K9GVJT2C4AP1\",\"toolCallId\":\"tc-1\"," +
+                    "\"tool\":\"linear.create_issue\"}\n\n" +
+                    "event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답\"}\n\n",
+            ),
+        )
+
+        send(f.userId, f.noteId)
+        server.takeRequest()
+
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP1")).status)
+            .isEqualTo(ToolApprovalStatus.EXPIRED)
+    }
+
+    @Test
+    fun `스트림이 끝나도 이 스트림이 등록하지 않은 승인은 PENDING으로 남는다`() {
+        // 개인 챗봇과 대칭 — 만료 대상은 chatId 전체가 아니라 이 스트림이 등록한 승인뿐이다.
+        val f = startActiveMeeting()
+        val chatId = requireNotNull(lockHandler.findOrCreateFor(f.userId, f.noteId).id)
+        toolApprovalJpaRepository.saveAndFlush(
+            ToolApproval.create("0K9GVJT2C4APN", chatId, f.userId, "linear.create_issue", null),
+        )
+        server.enqueue(
+            sse(
+                "event: tool_approval_request\n" +
+                    "data: {\"approvalId\":\"0K9GVJT2C4APM\",\"toolCallId\":\"tc-1\"," +
+                    "\"tool\":\"linear.create_issue\"}\n\n" +
+                    "event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답\"}\n\n",
+            ),
+        )
+
+        send(f.userId, f.noteId)
+        server.takeRequest()
+
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4APM")).status)
+            .isEqualTo(ToolApprovalStatus.EXPIRED)
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4APN")).status)
+            .isEqualTo(ToolApprovalStatus.PENDING)
+    }
+
     /** 컨트롤러와 같은 순서 — 잠금 획득은 동기 단계에서 끝내고 획득 결과를 중계에 넘긴다. */
     private fun send(
         userId: String,
@@ -549,6 +775,12 @@ class RelayNoteSharedChatMessageServiceIT(
             .filter { it.chatId == chatId }
             .sortedWith(compareBy({ it.createdAt }, { it.id }))
             .map { Triple(it.role, it.authorUserId, it.content) }
+
+    /** TOOL 메시지의 (content, toolName, toolDecision, toolStatus, toolUrl)을 저장 순서대로. */
+    private fun toolMessagesOf(chatId: String): List<List<String?>> = noteSharedChatMessageJpaRepository.findAll()
+        .filter { it.chatId == chatId && it.role == NoteSharedChatMessageRole.TOOL }
+        .sortedWith(compareBy({ it.createdAt }, { it.id }))
+        .map { listOf(it.content, it.toolName, it.toolDecision, it.toolStatus, it.toolUrl) }
 
     private fun sse(body: String): MockResponse =
         MockResponse().setHeader("Content-Type", "text/event-stream").setBody(body)

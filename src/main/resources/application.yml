@@ -65,6 +65,12 @@ analysis:
     interval: PT1M
     enabled: true
 
+agent-chat:
+  # 대기 상한 자체는 계약이 정한 300초(ToolApproval.WAIT_TIMEOUT)라 설정 값이 아니다.
+  approval-watchdog:
+    interval: PT1M
+    enabled: true
+
 transcription:
   ready-timeout: 1m
   elevenlabs:

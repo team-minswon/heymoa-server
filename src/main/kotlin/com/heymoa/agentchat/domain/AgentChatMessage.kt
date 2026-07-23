@@ -19,6 +19,14 @@ class AgentChatMessage private constructor(
     val role: AgentChatMessageRole,
     @Column(columnDefinition = "TEXT", nullable = false)
     val content: String,
+    @Column(name = "tool_name", length = 100)
+    val toolName: String?,
+    @Column(name = "tool_decision", length = 20)
+    val toolDecision: String?,
+    @Column(name = "tool_status", length = 20)
+    val toolStatus: String?,
+    @Column(name = "tool_url", columnDefinition = "TEXT")
+    val toolUrl: String?,
 ) : AuditableEntity() {
     @Id
     @Tsid
@@ -28,10 +36,28 @@ class AgentChatMessage private constructor(
     init {
         require(chatId.length == 13) { "채팅 ID는 13자리여야 합니다." }
         require(content.isNotBlank()) { "메시지 내용은 비어 있을 수 없습니다." }
+        when (role) {
+            AgentChatMessageRole.TOOL -> require(!toolName.isNullOrBlank()) { "TOOL 메시지는 toolName이 필수입니다." }
+
+            AgentChatMessageRole.USER, AgentChatMessageRole.ASSISTANT ->
+                require(toolName == null && toolDecision == null && toolStatus == null && toolUrl == null) {
+                    "USER/ASSISTANT 메시지는 tool* 필드를 가질 수 없습니다."
+                }
+        }
     }
 
     companion object {
         fun create(chatId: String, role: AgentChatMessageRole, content: String): AgentChatMessage =
-            AgentChatMessage(chatId, role, content)
+            AgentChatMessage(chatId, role, content, null, null, null, null)
+
+        fun createTool(
+            chatId: String,
+            content: String,
+            toolName: String,
+            toolDecision: String?,
+            toolStatus: String?,
+            toolUrl: String?,
+        ): AgentChatMessage =
+            AgentChatMessage(chatId, AgentChatMessageRole.TOOL, content, toolName, toolDecision, toolStatus, toolUrl)
     }
 }

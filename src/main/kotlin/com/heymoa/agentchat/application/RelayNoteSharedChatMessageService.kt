@@ -8,6 +8,7 @@ import com.heymoa.agentchat.application.exception.ChatLockedException
 import com.heymoa.agentchat.domain.AgentChatScope
 import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
 import com.heymoa.user.application.UserNameHandler
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.Instant
 
@@ -21,8 +22,11 @@ class RelayNoteSharedChatMessageService(
     private val userNameHandler: UserNameHandler,
     private val toolCredentialsHandler: ToolCredentialsHandler,
     private val appendNoteSharedChatMessageHandler: AppendNoteSharedChatMessageHandler,
+    private val toolApprovalEventHandler: ToolApprovalEventHandler,
     private val dispatchAgentChatHandler: DispatchAgentChatHandler,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     /**
      * 스트림을 열기 전 동기 단계에서 게이트를 모두 통과시킨다 — 멤버십(404) + 회의 ACTIVE(409) +
      * 잠금 획득(409). 선검사만 하고 획득을 중계 스레드로 미루면 두 요청이 나란히 선검사를 통과해
@@ -52,6 +56,8 @@ class RelayNoteSharedChatMessageService(
     ) {
         // 갱신하면 세대가 바뀌므로 해제에 쓸 값도 따라 움직여야 한다 — 고정하면 스트림이 끝나도 안 풀린다.
         var generation = lock.generation
+        // 개인 챗봇과 대칭 — 이 스트림이 등록한 승인만 만료 대상이다(chatId 전체 만료 금지).
+        val registeredApprovalIds = mutableSetOf<String>()
 
         try {
             val requestedBy = userNameHandler.requireName(userId)
@@ -71,6 +77,10 @@ class RelayNoteSharedChatMessageService(
                 message,
             )
 
+            // 스트림 스코프 toolCallId→tool 맵. tool_call_result는 toolCallId로만 시작 이벤트와
+            // 짝을 이루므로(tool_call_start 또는 tool_approval_request) result tee의 toolName은
+            // 이 맵에서 조회한다 — approval row의 "최신 1건" 추정은 조회 도구·다중 도구에서 틀린다.
+            val toolCallIdToTool = mutableMapOf<String, String>()
             var terminalEvent: Pair<String, String>? = null
             val finalContent = dispatchAgentChatHandler.stream(
                 lock.chatId,
@@ -90,6 +100,32 @@ class RelayNoteSharedChatMessageService(
                         ?: throw ChatLockedException(LOCK_LOST_MESSAGE)
                 },
             ) { name, data ->
+                if (name in ToolApprovalEventHandler.TOOL_CALL_ID_SOURCE_EVENTS) {
+                    toolApprovalEventHandler.extractToolCallId(name, data)
+                        ?.let { (toolCallId, tool) -> toolCallIdToTool[toolCallId] = tool }
+                }
+                // 승인 3종은 등록·확정·TOOL tee를 태우되 passthrough도 유지한다(터미널 아님 —
+                // 아래에서 즉시 onEvent로 나간다). TOOL tee는 USER·ASSISTANT와 달리 회의 ACTIVE
+                // 게이트를 타지 않는다 — 이미 실행된 도구의 사실 기록이라 회의 상태에 종속되지 않는다
+                // (AppendNoteSharedChatMessageHandler.appendTool 주석).
+                if (name in ToolApprovalEventHandler.APPROVAL_EVENTS) {
+                    toolApprovalEventHandler.handle(lock.chatId, userId, requestedBy, name, data, toolCallIdToTool) {
+                            content,
+                            toolName,
+                            decision,
+                            status,
+                            url,
+                        ->
+                        appendNoteSharedChatMessageHandler.appendTool(
+                            lock.chatId,
+                            content,
+                            toolName,
+                            decision,
+                            status,
+                            url,
+                        )
+                    }?.let { registeredApprovalIds += it }
+                }
                 // 종료 이벤트는 보류했다가 잠금을 푼 뒤 내보낸다 — 먼저 보내면 클라이언트의
                 // 즉시 재전송이 아직 남아 있는 잠금에 걸린다. error도 terminal이라 같이 다룬다.
                 if (name in TERMINAL_EVENTS) terminalEvent = name to data else onEvent(name, data)
@@ -113,6 +149,10 @@ class RelayNoteSharedChatMessageService(
         } finally {
             // 실패 경로용 안전망. 위에서 이미 풀었다면 세대가 달라져 no-op이다.
             noteSharedChatLockHandler.release(lock.chatId, userId, generation)
+            // 잠금 해제 뒤 이 스트림의 잔존 PENDING 승인 정리 — 스트림이 끝나면 승인은 더 진행될 수 없다.
+            // M2: 여기서 던지면 원래 흐름(정상 종료든 위에서 발생한 예외든)을 삼키므로 감싼다.
+            runCatching { toolApprovalEventHandler.expirePending(registeredApprovalIds) }
+                .onFailure { log.warn("잔존 PENDING 승인 정리 실패: chatId={}", lock.chatId, it) }
         }
     }
 

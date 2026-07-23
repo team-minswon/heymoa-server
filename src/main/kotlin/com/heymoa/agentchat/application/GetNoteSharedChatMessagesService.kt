@@ -30,6 +30,7 @@ class GetNoteSharedChatMessagesService(
             chatId = chatId,
             locked = lockedBy != null,
             lockedBy = lockedBy?.let(userNameHandler::findName),
+            pendingApproval = noteSharedChatQueryDao.findPendingApproval(chatId),
             messages = noteSharedChatQueryDao.findMessagesByChatId(chatId).map(NoteSharedChatMessageResult::from),
         )
     }
