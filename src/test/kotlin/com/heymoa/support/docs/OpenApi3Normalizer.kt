@@ -27,6 +27,7 @@ object OpenApi3Normalizer {
         OperationKey("/v1/auth/logout", "post"),
     )
     private const val INTERNAL_PATH_PREFIX = "/internal/"
+    private const val EVENT_STREAM_MEDIA_TYPE = "text/event-stream"
     private val documentSuffix = Regex("_(Success|Unauthorized|Forbidden|BadRequest|[A-Z][A-Za-z0-9]*Exception)$")
 
     @JvmStatic
@@ -43,6 +44,7 @@ object OpenApi3Normalizer {
         addCommonComponents(root)
         normalizeOperations(root, resources)
         normalizeAnalysisCallbackSchema(root)
+        normalizeEventStreamSchemas(root)
 
         Files.createDirectories(target.parent)
         yamlMapper.writeValue(target.toFile(), root)
@@ -140,6 +142,39 @@ object OpenApi3Normalizer {
                             .set<JsonNode>("value", unauthorizedExample)
                     }
             }
+    }
+
+    /**
+     * SSE 응답 본문은 문자열 스트림이지 객체가 아니다. restdocs-api-spec은 응답 필드가 없는
+     * `text/event-stream`을 `type: object`(빈 스키마)로 떨어뜨리는데, 그러면 클라이언트 생성기가
+     * `{ [key: string]: unknown }` 타입을 만들고 거기에 SSE 텍스트 example을 대입해 컴파일이 깨진다.
+     * 이벤트별 payload 계약은 AsyncAPI(contracts/asyncapi-web-server.yml)가 갖고 있으므로
+     * 여기서는 본문이 문자열이라는 사실만 정확히 표현한다.
+     */
+    private fun normalizeEventStreamSchemas(root: ObjectNode) {
+        val paths = root.path("paths") as? ObjectNode ?: return
+        val replaced = mutableSetOf<String>()
+
+        paths.fields().forEach { (_, pathItem) ->
+            httpMethods.forEach { method ->
+                val responses = pathItem.path(method).path("responses") as? ObjectNode ?: return@forEach
+                responses.fields().forEach { (_, response) ->
+                    val schema = response.path("content")
+                        .path(EVENT_STREAM_MEDIA_TYPE)
+                        .path("schema") as? ObjectNode ?: return@forEach
+                    (schema.path("${'$'}ref").takeIf { it.isTextual }?.asText())
+                        ?.substringAfterLast('/')
+                        ?.let(replaced::add)
+                    schema.removeAll()
+                    schema.put("type", "string")
+                    schema.put("description", "SSE 이벤트 스트림. 이벤트별 payload는 AsyncAPI 계약을 따른다.")
+                }
+            }
+        }
+
+        // 더 이상 참조되지 않는 placeholder 스키마를 지운다 — 남기면 생성기가 죽은 모델을 만든다.
+        val schemas = (root.path("components") as? ObjectNode)?.path("schemas") as? ObjectNode ?: return
+        replaced.forEach(schemas::remove)
     }
 
     // 콜백 요청은 status로 구분되는 SUCCEEDED|FAILED 두 payload다. restdocs-api-spec은 한 operation의
