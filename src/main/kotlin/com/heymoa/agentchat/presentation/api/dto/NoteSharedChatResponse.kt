@@ -2,6 +2,7 @@ package com.heymoa.agentchat.presentation.api.dto
 
 import com.heymoa.agentchat.application.dto.NoteSharedChatMessageResult
 import com.heymoa.agentchat.application.dto.NoteSharedChatResult
+import com.heymoa.agentchat.application.dto.PendingToolApprovalResult
 import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
 import java.time.Instant
 
@@ -13,7 +14,11 @@ data class NoteSharedChatResponse(
     companion object {
         fun from(result: NoteSharedChatResult): NoteSharedChatResponse = NoteSharedChatResponse(
             chatId = result.chatId,
-            lock = NoteSharedChatLockResponse(locked = result.locked, lockedBy = result.lockedBy),
+            lock = NoteSharedChatLockResponse(
+                locked = result.locked,
+                lockedBy = result.lockedBy,
+                pendingApproval = result.pendingApproval?.let(PendingToolApprovalResponse::from),
+            ),
             messages = result.messages.map(NoteSharedChatMessageResponse::from),
         )
     }
@@ -22,15 +27,26 @@ data class NoteSharedChatResponse(
 data class NoteSharedChatLockResponse(
     val locked: Boolean,
     val lockedBy: String?,
-    // APP-107(승인 중계) 자리 — 서버가 아직 승인 대기를 보관하지 않아 항상 null이다.
-    val pendingApproval: Any? = null,
+    val pendingApproval: PendingToolApprovalResponse?,
 )
+
+/** 승인 대기 중이면 관전자 표시용 정보 — "OO님이"는 lockedBy가 제공한다. */
+data class PendingToolApprovalResponse(val approvalId: String, val tool: String, val summary: String?) {
+    companion object {
+        fun from(result: PendingToolApprovalResult): PendingToolApprovalResponse = PendingToolApprovalResponse(
+            approvalId = result.approvalId,
+            tool = result.tool,
+            summary = result.summary,
+        )
+    }
+}
 
 data class NoteSharedChatMessageResponse(
     val messageId: String,
     val role: NoteSharedChatMessageRole,
     val authorName: String?,
     val content: String,
+    val toolEvent: ToolEventResponse?,
     val createdAt: Instant,
 ) {
     companion object {
@@ -39,6 +55,7 @@ data class NoteSharedChatMessageResponse(
             role = result.role,
             authorName = result.authorName,
             content = result.content,
+            toolEvent = result.toolEvent?.let(ToolEventResponse::from),
             createdAt = result.createdAt,
         )
     }

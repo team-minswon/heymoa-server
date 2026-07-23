@@ -14,6 +14,10 @@ class AgentChatMessageQueryDaoImpl(private val queryFactory: JPAQueryFactory) : 
             QAgentChatMessageProjection(
                 agentChatMessage.role,
                 agentChatMessage.content,
+                agentChatMessage.toolName,
+                agentChatMessage.toolDecision,
+                agentChatMessage.toolStatus,
+                agentChatMessage.toolUrl,
                 agentChatMessage.createdAt,
             ),
         )

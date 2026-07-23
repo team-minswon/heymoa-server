@@ -18,6 +18,10 @@ class NoteSharedChatQueryDaoImpl(private val queryFactory: JPAQueryFactory) : No
                 noteSharedChatMessage.role,
                 user.name,
                 noteSharedChatMessage.content,
+                noteSharedChatMessage.toolName,
+                noteSharedChatMessage.toolDecision,
+                noteSharedChatMessage.toolStatus,
+                noteSharedChatMessage.toolUrl,
                 noteSharedChatMessage.createdAt,
             ),
         )

@@ -9,5 +9,9 @@ data class NoteSharedChatMessageProjection @QueryProjection constructor(
     val role: NoteSharedChatMessageRole,
     val authorName: String?,
     val content: String,
+    val toolName: String?,
+    val toolDecision: String?,
+    val toolStatus: String?,
+    val toolUrl: String?,
     val createdAt: Instant,
 )

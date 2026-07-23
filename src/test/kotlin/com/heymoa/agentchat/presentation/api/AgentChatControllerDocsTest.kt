@@ -12,6 +12,7 @@ import com.heymoa.agentchat.application.dto.AgentChatMessageResult
 import com.heymoa.agentchat.application.dto.AgentChatResult
 import com.heymoa.agentchat.application.dto.CreateAgentChatCommand
 import com.heymoa.agentchat.application.dto.GetActiveAgentChatQuery
+import com.heymoa.agentchat.application.dto.ToolEventResult
 import com.heymoa.agentchat.application.exception.AgentChatNotFoundException
 import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
 import com.heymoa.agentchat.application.exception.NotApprovalOwnerException
@@ -27,6 +28,7 @@ import com.heymoa.support.docs.WithMockMember
 import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.docsParameter
 import com.heymoa.support.docs.instantField
+import com.heymoa.support.docs.toolEventFields
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
@@ -79,6 +81,10 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
 
     private val chatId = "0K9GVJT2C4Q2A"
     private val approvalId = "ap-9f1c2b"
+
+    // 같은 operation의 모든 테스트에서 동일해야 한다.
+    private val historyDescription =
+        "채팅 세션의 표시용 메시지를 시간순 조회한다. TOOL 메시지는 승인/도구 실행 기록(toolEvent)을 포함한다."
 
     @Test
     @WithMockMember
@@ -509,19 +515,28 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
     @WithMockMember
     fun `채팅 히스토리를 조회한다`() {
         every { getAgentChatMessagesService(DocsFixtures.MEMBER_ID, chatId) } returns listOf(
-            AgentChatMessageResult(AgentChatMessageRole.USER, "질문", Instant.parse("2026-07-22T00:00:00Z")),
-            AgentChatMessageResult(AgentChatMessageRole.ASSISTANT, "답변", Instant.parse("2026-07-22T00:00:01Z")),
+            AgentChatMessageResult(AgentChatMessageRole.USER, "질문", null, Instant.parse("2026-07-22T00:00:00Z")),
+            AgentChatMessageResult(AgentChatMessageRole.ASSISTANT, "답변", null, Instant.parse("2026-07-22T00:00:01Z")),
+            // 실행 결과 tee — status/url만 있고 decision은 null이다.
+            AgentChatMessageResult(
+                AgentChatMessageRole.TOOL,
+                "Linear APP-123 생성",
+                ToolEventResult("linear.create_issue", null, "success", "https://linear.app/heymoa/issue/APP-123"),
+                Instant.parse("2026-07-22T00:00:02Z"),
+            ),
         )
 
         mockMvc.perform(get("/v1/agent-chats/{chatId}/messages", chatId).accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.messages[0].role").value("USER"))
+            .andExpect(jsonPath("$.data.messages[0].toolEvent").value(nullValue()))
+            .andExpect(jsonPath("$.data.messages[2].toolEvent.status").value("success"))
             .andDo(
                 document(
                     identifier = "getAgentChatMessages_Success",
                     resourceDetails = agentChatResource(
                         "채팅 히스토리 조회",
-                        "채팅 세션의 표시용 메시지를 시간순 조회한다.",
+                        historyDescription,
                         responseSchema = "AgentChatMessagesResponse",
                     ),
                     snippets = arrayOf(
@@ -536,8 +551,9 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                                             it.name
                                         },
                                     ),
-                                fieldWithPath("data.messages[].content").description("메시지 내용")
+                                fieldWithPath("data.messages[].content").description("메시지 내용 (TOOL이면 표시용 요약)")
                                     .docsField(JsonFieldType.STRING, example = "질문"),
+                                *toolEventFields("data.messages[]."),
                                 instantField("data.messages[].createdAt", "메시지 시각"),
                             ).toTypedArray(),
                         ),
@@ -559,7 +575,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                     identifier = "getAgentChatMessages_AgentChatNotFoundException",
                     resourceDetails = agentChatResource(
                         "채팅 히스토리 조회",
-                        "채팅 세션의 표시용 메시지를 시간순 조회한다.",
+                        historyDescription,
                         responseSchema = "AppErrorResponse",
                     ),
                     snippets = arrayOf(
