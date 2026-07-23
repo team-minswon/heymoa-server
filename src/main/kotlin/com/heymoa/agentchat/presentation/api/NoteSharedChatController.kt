@@ -1,7 +1,6 @@
 package com.heymoa.agentchat.presentation.api
 
 import com.heymoa.agentchat.application.GetNoteSharedChatMessagesService
-import com.heymoa.agentchat.application.NoteSharedChatLockHandler.Companion.LOCK_TTL_SECONDS
 import com.heymoa.agentchat.application.RelayNoteSharedChatMessageService
 import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_SSE_EXECUTOR
 import com.heymoa.agentchat.presentation.api.dto.NoteSharedChatResponse
@@ -88,9 +87,17 @@ class NoteSharedChatController(
     }
 
     companion object {
-        // 잠금 TTL과 같은 값으로 묶는다. 이 시각에 emitter가 끊기면 취소 신호가 서고, 중계는 다음
-        // 입력 행에서 멈춘 뒤 잠금을 푼다. 이벤트조차 오지 않는 유휴 상태는 upstream read timeout이 끊는다.
-        // 이 값과 잠금 TTL·갱신 주기·read timeout은 서로 전제를 이룬다 — 관계 정리는 APP-127.
-        private const val SSE_TIMEOUT_MS = LOCK_TTL_SECONDS * 1000
+        /**
+         * 네 값의 역할 분담 (contracts/agent-chat-flow.md "스트림 수명" 행):
+         * - emitter 절대 상한(이 값, 30분): 좀비 스트림 방지용 최후 방어선. Spring async timeout은 요청
+         *   시작부터의 절대 시간이라 keepalive로 리셋되지 않으므로, 승인 대기 상한(300초)을 충분히
+         *   덮는 값이어야 한다. 잠금 TTL(300초)에 묶으면 승인 대기 중 스트림이 먼저 끊긴다.
+         * - upstream 유휴 read timeout(60초, AgentChatSseClient): 정상 수명 제어는 이쪽이 한다 —
+         *   keepalive(30초 이하)가 오는 한 승인 대기 중에도 살고, 끊기면 유휴로 판단해 끝낸다.
+         * - 잠금 TTL(300초) / 갱신 주기(60초): 스트림이 사는 동안 입력 행마다 갱신되므로 이 축과 독립이다.
+         *
+         * 이 시각에 emitter가 끊기면 취소 신호가 서고, 중계는 다음 입력 행에서 멈춘 뒤 잠금을 푼다.
+         */
+        private const val SSE_TIMEOUT_MS = 30 * 60 * 1000L
     }
 }

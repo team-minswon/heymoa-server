@@ -56,6 +56,8 @@ class RelayNoteSharedChatMessageService(
     ) {
         // 갱신하면 세대가 바뀌므로 해제에 쓸 값도 따라 움직여야 한다 — 고정하면 스트림이 끝나도 안 풀린다.
         var generation = lock.generation
+        // 개인 챗봇과 대칭 — 이 스트림이 등록한 승인만 만료 대상이다(chatId 전체 만료 금지).
+        val registeredApprovalIds = mutableSetOf<String>()
 
         try {
             val requestedBy = userNameHandler.requireName(userId)
@@ -122,7 +124,7 @@ class RelayNoteSharedChatMessageService(
                             status,
                             url,
                         )
-                    }
+                    }?.let { registeredApprovalIds += it }
                 }
                 // 종료 이벤트는 보류했다가 잠금을 푼 뒤 내보낸다 — 먼저 보내면 클라이언트의
                 // 즉시 재전송이 아직 남아 있는 잠금에 걸린다. error도 terminal이라 같이 다룬다.
@@ -147,9 +149,9 @@ class RelayNoteSharedChatMessageService(
         } finally {
             // 실패 경로용 안전망. 위에서 이미 풀었다면 세대가 달라져 no-op이다.
             noteSharedChatLockHandler.release(lock.chatId, userId, generation)
-            // 잠금 해제 뒤 잔존 PENDING 승인 정리 — 스트림이 끝나면 승인은 더 진행될 수 없다.
+            // 잠금 해제 뒤 이 스트림의 잔존 PENDING 승인 정리 — 스트림이 끝나면 승인은 더 진행될 수 없다.
             // M2: 여기서 던지면 원래 흐름(정상 종료든 위에서 발생한 예외든)을 삼키므로 감싼다.
-            runCatching { toolApprovalEventHandler.expirePending(lock.chatId) }
+            runCatching { toolApprovalEventHandler.expirePending(registeredApprovalIds) }
                 .onFailure { log.warn("잔존 PENDING 승인 정리 실패: chatId={}", lock.chatId, it) }
         }
     }

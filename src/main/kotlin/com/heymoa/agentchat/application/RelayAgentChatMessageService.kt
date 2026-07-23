@@ -1,11 +1,7 @@
 package com.heymoa.agentchat.application
 
-import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatMessageRole
-import com.heymoa.agentchat.domain.AgentChatScope
-import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.user.application.UserNameHandler
-import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 
@@ -16,8 +12,6 @@ import org.springframework.stereotype.Service
 @Service
 class RelayAgentChatMessageService(
     private val agentChatAccessHandler: AgentChatAccessHandler,
-    private val noteAccessHandler: NoteAccessHandler,
-    private val workspaceAccessHandler: WorkspaceAccessHandler,
     private val userNameHandler: UserNameHandler,
     private val appendAgentChatMessageHandler: AppendAgentChatMessageHandler,
     private val toolCredentialsHandler: ToolCredentialsHandler,
@@ -28,14 +22,15 @@ class RelayAgentChatMessageService(
 
     /** 스트림을 열기 전 fail-fast: 소유권 + 현재 멤버십 (scope 분기). */
     fun requireOwnedChat(userId: String, chatId: String) {
-        val chat = agentChatAccessHandler.requireOwnedChat(userId, chatId)
-        requireCurrentMembership(userId, chat)
+        agentChatAccessHandler.requireOwnedChatWithCurrentMembership(userId, chatId)
     }
 
     fun relay(userId: String, chatId: String, message: String, onEvent: (String, String) -> Unit) {
+        // 이 스트림이 등록한 승인만 만료 대상이다 — 같은 챗에 동시 스트림이 가능하므로(공유와 달리 잠금
+        // 없음) chatId 전체를 만료시키면 다른 활성 스트림의 승인까지 죽는다.
+        val registeredApprovalIds = mutableSetOf<String>()
         try {
-            val chat = agentChatAccessHandler.requireOwnedChat(userId, chatId)
-            requireCurrentMembership(userId, chat)
+            val chat = agentChatAccessHandler.requireOwnedChatWithCurrentMembership(userId, chatId)
             val credentials = toolCredentialsHandler.buildForWorkspace(chat.workspaceId)
             val requestedBy = userNameHandler.requireName(userId)
             appendAgentChatMessageHandler.append(chatId, AgentChatMessageRole.USER, message)
@@ -68,7 +63,7 @@ class RelayAgentChatMessageService(
                             url,
                         ->
                         appendAgentChatMessageHandler.appendTool(chatId, content, toolName, decision, status, url)
-                    }
+                    }?.let { registeredApprovalIds += it }
                 }
                 if (name == EVENT_MESSAGE_END) terminalEvent = name to data else onEvent(name, data)
             }
@@ -77,17 +72,10 @@ class RelayAgentChatMessageService(
             }
             terminalEvent?.let { (name, data) -> onEvent(name, data) }
         } finally {
-            // 스트림이 끝나면 승인은 더 진행될 수 없다 — 잔존 PENDING을 EXPIRED로 정리한다.
+            // 스트림이 끝나면 이 스트림의 승인은 더 진행될 수 없다 — 잔존 PENDING을 EXPIRED로 정리한다.
             // M2: 여기서 던지면 위에서 이미 성공한(혹은 진행 중이던) 원래 예외/정상 흐름을 삼키므로 감싼다.
-            runCatching { toolApprovalEventHandler.expirePending(chatId) }
+            runCatching { toolApprovalEventHandler.expirePending(registeredApprovalIds) }
                 .onFailure { log.warn("잔존 PENDING 승인 정리 실패: chatId={}", chatId, it) }
-        }
-    }
-
-    private fun requireCurrentMembership(userId: String, chat: AgentChat) {
-        when (chat.scope) {
-            AgentChatScope.NOTE -> noteAccessHandler.requireNoteMember(userId, requireNotNull(chat.noteId))
-            AgentChatScope.WORKSPACE -> workspaceAccessHandler.requireMember(chat.workspaceId, userId)
         }
     }
 

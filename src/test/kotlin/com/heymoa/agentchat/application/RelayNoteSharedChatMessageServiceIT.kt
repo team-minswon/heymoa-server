@@ -8,6 +8,7 @@ import com.heymoa.agentchat.application.exception.AgentChatStreamException
 import com.heymoa.agentchat.application.exception.ChatLockedException
 import com.heymoa.agentchat.application.exception.MeetingNotActiveException
 import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
+import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.infra.persistence.NoteSharedChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.NoteSharedChatMessageJpaRepository
@@ -653,6 +654,31 @@ class RelayNoteSharedChatMessageServiceIT(
 
         assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-1")).status)
             .isEqualTo(ToolApprovalStatus.EXPIRED)
+    }
+
+    @Test
+    fun `스트림이 끝나도 이 스트림이 등록하지 않은 승인은 PENDING으로 남는다`() {
+        // 개인 챗봇과 대칭 — 만료 대상은 chatId 전체가 아니라 이 스트림이 등록한 승인뿐이다.
+        val f = startActiveMeeting()
+        val chatId = requireNotNull(lockHandler.findOrCreateFor(f.userId, f.noteId).id)
+        toolApprovalJpaRepository.saveAndFlush(
+            ToolApproval.create("ap-other", chatId, f.userId, "linear.create_issue", null),
+        )
+        server.enqueue(
+            sse(
+                "event: tool_approval_request\n" +
+                    "data: {\"approvalId\":\"ap-mine\",\"toolCallId\":\"tc-1\",\"tool\":\"linear.create_issue\"}\n\n" +
+                    "event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답\"}\n\n",
+            ),
+        )
+
+        send(f.userId, f.noteId)
+        server.takeRequest()
+
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-mine")).status)
+            .isEqualTo(ToolApprovalStatus.EXPIRED)
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-other")).status)
+            .isEqualTo(ToolApprovalStatus.PENDING)
     }
 
     /** 컨트롤러와 같은 순서 — 잠금 획득은 동기 단계에서 끝내고 획득 결과를 중계에 넘긴다. */

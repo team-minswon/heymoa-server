@@ -35,7 +35,7 @@ class ToolApprovalEventHandlerIT(
         val userId = saveUserId()
         val recorder = Recorder()
 
-        handler.handle(
+        val registered = handler.handle(
             CHAT_ID,
             userId,
             "테스트",
@@ -45,6 +45,8 @@ class ToolApprovalEventHandlerIT(
             recorder.callback,
         )
 
+        // 등록한 approvalId를 호출자(relay)에게 알려야 스트림 스코프로 모아 자기 것만 만료시킬 수 있다.
+        assertThat(registered).isEqualTo("ap-1")
         val row = requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-1"))
         assertThat(row.status).isEqualTo(ToolApprovalStatus.PENDING)
         assertThat(row.chatId).isEqualTo(CHAT_ID)
@@ -60,8 +62,10 @@ class ToolApprovalEventHandlerIT(
         val recorder = Recorder()
         request(userId, recorder, tool = "linear.create_issue")
 
-        request(userId, recorder, tool = "github.create_issue")
+        val reRegistered = request(userId, recorder, tool = "github.create_issue")
 
+        // 재수신은 등록이 아니므로 null — 남의(또는 이미 등록된) 승인을 내 만료 대상으로 가져가지 않는다.
+        assertThat(reRegistered).isNull()
         assertThat(toolApprovalJpaRepository.count()).isEqualTo(1)
         assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-1")).tool)
             .isEqualTo("linear.create_issue")
@@ -205,11 +209,12 @@ class ToolApprovalEventHandlerIT(
     }
 
     @Test
-    fun `expirePending은 해당 챗의 PENDING만 EXPIRED로 바꾼다`() {
+    fun `expirePending은 넘겨받은 승인의 PENDING만 EXPIRED로 바꾼다`() {
         val userId = saveUserId()
         val recorder = Recorder()
         request(userId, recorder, approvalId = "ap-1")
         request(userId, recorder, approvalId = "ap-2")
+        request(userId, recorder, approvalId = "ap-3")
         handler.handle(
             CHAT_ID,
             userId,
@@ -220,12 +225,16 @@ class ToolApprovalEventHandlerIT(
             recorder.callback,
         )
 
-        handler.expirePending(CHAT_ID)
+        handler.expirePending(setOf("ap-1", "ap-2"))
 
+        // 이미 확정된 건은 조건부 UPDATE라 되돌아가지 않는다.
         assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-1")).status)
             .isEqualTo(ToolApprovalStatus.APPROVED)
         assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-2")).status)
             .isEqualTo(ToolApprovalStatus.EXPIRED)
+        // 같은 챗이어도 넘기지 않은 승인(= 다른 스트림 것)은 그대로 PENDING이다.
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-3")).status)
+            .isEqualTo(ToolApprovalStatus.PENDING)
     }
 
     @Test
@@ -287,17 +296,15 @@ class ToolApprovalEventHandlerIT(
         recorder: Recorder,
         approvalId: String = "ap-1",
         tool: String = "linear.create_issue",
-    ) {
-        handler.handle(
-            CHAT_ID,
-            userId,
-            "테스트",
-            "tool_approval_request",
-            """{"approvalId":"$approvalId","toolCallId":"tc-1","tool":"$tool","summary":"Linear 이슈 생성"}""",
-            emptyMap(),
-            recorder.callback,
-        )
-    }
+    ): String? = handler.handle(
+        CHAT_ID,
+        userId,
+        "테스트",
+        "tool_approval_request",
+        """{"approvalId":"$approvalId","toolCallId":"tc-1","tool":"$tool","summary":"Linear 이슈 생성"}""",
+        emptyMap(),
+        recorder.callback,
+    )
 
     private fun saveUserId(): String = saveMemberWithNote(
         workspaceJpaRepository,

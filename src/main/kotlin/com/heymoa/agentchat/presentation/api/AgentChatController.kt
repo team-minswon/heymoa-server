@@ -125,6 +125,13 @@ class AgentChatController(
         .getOrElse { throw IllegalArgumentException("지원하지 않는 scope입니다: $raw") }
 
     companion object {
-        private const val SSE_TIMEOUT_MS = 300_000L
+        /**
+         * emitter 타임아웃은 좀비 스트림 방지용 **절대 상한**일 뿐이다
+         * (contracts/agent-chat-flow.md "스트림 수명" 행). Spring async timeout은 요청 시작부터의
+         * 절대 시간이라 keepalive comment로 리셋되지 않으므로, 승인 대기 상한(300초)과 같은 값이면
+         * 대기 중인 스트림이 먼저 끊긴다. 정상 수명 제어는 upstream 유휴 read timeout(60초,
+         * AgentChatSseClient)이 한다.
+         */
+        private const val SSE_TIMEOUT_MS = 30 * 60 * 1000L
     }
 }

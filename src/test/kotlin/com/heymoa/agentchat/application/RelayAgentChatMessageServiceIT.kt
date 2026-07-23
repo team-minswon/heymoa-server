@@ -3,6 +3,7 @@ package com.heymoa.agentchat.application
 import com.heymoa.agentchat.MemberFixture
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatMessageRole
+import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
@@ -23,6 +24,7 @@ import okhttp3.mockwebserver.MockWebServer
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Test
+import org.springframework.data.repository.findByIdOrNull
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import java.time.Instant
@@ -268,6 +270,33 @@ class RelayAgentChatMessageServiceIT(
             listOf("테스트님이 승인 → Linear 이슈 생성", "linear.create_issue", "APPROVED", null),
             listOf("APP-12 생성됨", "linear.create_issue", null, "success"),
         )
+    }
+
+    @Test
+    fun `스트림이 끝나도 같은 챗의 다른 스트림이 등록한 승인은 PENDING으로 남는다`() {
+        // 개인 챗봇은 같은 chatId에 동시 스트림이 가능하다(공유와 달리 잠금 없음). chatId 전체를
+        // 만료시키면 아직 대기 중인 다른 스트림의 승인이 죽어 그 유저의 승인 응답이 404가 된다.
+        val fixture = saveFixture()
+        val chatId = saveNoteChat(fixture)
+        toolApprovalJpaRepository.saveAndFlush(
+            ToolApproval.create("ap-other", chatId, fixture.userId, "linear.create_issue", null),
+        )
+        server.enqueue(
+            sse(
+                "event: tool_approval_request\n" +
+                    "data: {\"approvalId\":\"ap-mine\",\"toolCallId\":\"tc-1\",\"tool\":\"linear.create_issue\"}\n\n" +
+                    "event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답\"}\n\n",
+            ),
+        )
+
+        service.relay(fixture.userId, chatId, "질문") { _, _ -> }
+        server.takeRequest()
+
+        // 이 스트림이 등록한 것만 만료된다.
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-mine")).status)
+            .isEqualTo(ToolApprovalStatus.EXPIRED)
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-other")).status)
+            .isEqualTo(ToolApprovalStatus.PENDING)
     }
 
     private fun saveFixture() = saveMemberWithNote(

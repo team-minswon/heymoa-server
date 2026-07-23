@@ -53,11 +53,8 @@ class ToolApproval private constructor(
         resolvedAt = Instant.now()
     }
 
-    fun expire() {
-        if (status != ToolApprovalStatus.PENDING) return
-        status = ToolApprovalStatus.EXPIRED
-        resolvedAt = Instant.now()
-    }
+    // EXPIRED 전이는 엔티티 메서드가 아니라 ToolApprovalJpaRepository.expireIfPending의 조건부 UPDATE로
+    // 한다 — 스트림의 동시 확정(resolved tee)과 last-write-wins가 생기지 않아야 하기 때문이다.
 
     companion object {
         fun create(

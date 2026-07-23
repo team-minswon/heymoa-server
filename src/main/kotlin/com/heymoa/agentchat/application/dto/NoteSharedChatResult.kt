@@ -1,7 +1,7 @@
 package com.heymoa.agentchat.application.dto
 
 import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
-import com.heymoa.agentchat.domain.ToolApproval
+import com.querydsl.core.annotations.QueryProjection
 import java.time.Instant
 
 data class NoteSharedChatResult(
@@ -12,16 +12,15 @@ data class NoteSharedChatResult(
     val messages: List<NoteSharedChatMessageResult>,
 )
 
-/** 승인 대기 중이면 관전자 표시용 정보 — "OO님이"는 lockedBy가 제공한다. */
-data class PendingToolApprovalResult(val approvalId: String, val tool: String, val summary: String?) {
-    companion object {
-        fun from(approval: ToolApproval): PendingToolApprovalResult = PendingToolApprovalResult(
-            approvalId = approval.id,
-            tool = approval.tool,
-            summary = approval.summary,
-        )
-    }
-}
+/**
+ * 승인 대기 중이면 관전자 표시용 정보 — "OO님이"는 lockedBy가 제공한다.
+ * QueryDao가 바로 채우므로 필드가 동일한 별도 Projection을 두지 않는다.
+ */
+data class PendingToolApprovalResult @QueryProjection constructor(
+    val approvalId: String,
+    val tool: String,
+    val summary: String?,
+)
 
 data class NoteSharedChatMessageResult(
     val messageId: String,

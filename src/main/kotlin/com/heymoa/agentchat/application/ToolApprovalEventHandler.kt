@@ -20,6 +20,11 @@ class ToolApprovalEventHandler(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    /**
+     * 이 이벤트로 새로 등록한 approvalId를 돌려준다(그 외에는 null). 호출자(relay)가 스트림 스코프로
+     * 모아 두었다가 종료 시 자기 것만 만료시킨다 — chatId 전체를 만료시키면 같은 챗의 다른 활성
+     * 스트림이 등록한 승인까지 EXPIRED가 된다(개인 챗봇은 동시 스트림에 잠금이 없다).
+     */
     @Transactional
     fun handle(
         chatId: String,
@@ -29,13 +34,14 @@ class ToolApprovalEventHandler(
         dataJson: String,
         toolCallIdToTool: Map<String, String>,
         appendTool: (content: String, toolName: String, decision: String?, status: String?, url: String?) -> Unit,
-    ) {
-        val payload = parse(eventName, dataJson) ?: return
+    ): String? {
+        val payload = parse(eventName, dataJson) ?: return null
+        if (eventName == EVENT_APPROVAL_REQUEST) return register(chatId, requestedByUserId, payload)
         when (eventName) {
-            EVENT_APPROVAL_REQUEST -> register(chatId, requestedByUserId, payload)
             EVENT_APPROVAL_RESOLVED -> resolveAndTee(chatId, requestedBy, payload, appendTool)
             EVENT_CALL_RESULT -> teeResult(chatId, payload, toolCallIdToTool, appendTool)
         }
+        return null
     }
 
     /**
@@ -49,26 +55,31 @@ class ToolApprovalEventHandler(
         return toolCallId to tool
     }
 
-    /** relay 종료 시 잔존 PENDING 정리 — 스트림이 죽으면 승인은 더 진행될 수 없다(pendingApproval 영구 잔존 방지). */
-    @Transactional
-    fun expirePending(chatId: String) {
-        toolApprovalRepository.findAllPendingByChatId(chatId).forEach { it.expire() }
+    /**
+     * relay 종료 시 그 스트림이 등록한 잔존 PENDING 정리 — 스트림이 죽으면 승인은 더 진행될 수 없다
+     * (pendingApproval 영구 잔존 방지). 이미 확정된 건은 조건부 UPDATE라 건드리지 않는다.
+     */
+    fun expirePending(approvalIds: Collection<String>) {
+        approvalIds.forEach { toolApprovalRepository.expireIfPending(it) }
     }
 
-    private fun register(chatId: String, requestedByUserId: String, payload: JsonNode) {
+    /** 새로 등록했으면 approvalId를, 필드 누락·중복·저장 실패면 null을 돌려준다. */
+    private fun register(chatId: String, requestedByUserId: String, payload: JsonNode): String? {
         val approvalId = payload.text("approvalId")
         val tool = payload.text("tool")
         if (approvalId == null || tool == null) {
             log.warn("tool_approval_request 필수 필드 누락 — 무시: chatId={}", chatId)
-            return
+            return null
         }
         // 같은 approvalId 재수신은 무시한다(멱등) — upsert가 아니다.
-        if (toolApprovalRepository.findById(approvalId) != null) return
-        runCatching {
+        if (toolApprovalRepository.findById(approvalId) != null) return null
+        return runCatching {
             toolApprovalRepository.save(
                 ToolApproval.create(approvalId, chatId, requestedByUserId, tool, payload.text("summary")),
             )
+            approvalId
         }.onFailure { log.warn("승인 등록 실패 — 무시: chatId={}, approvalId={}", chatId, approvalId, it) }
+            .getOrNull()
     }
 
     private fun resolveAndTee(

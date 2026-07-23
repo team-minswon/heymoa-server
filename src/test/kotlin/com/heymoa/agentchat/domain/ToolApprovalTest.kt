@@ -100,36 +100,5 @@ class ToolApprovalTest :
                 }
                 approval.status shouldBe ToolApprovalStatus.PENDING
             }
-
-            it("만료된 승인을 resolve하면 IllegalStateException을 던진다") {
-                val approval = ToolApproval.create(approvalId, chatId, userId, tool, null)
-                approval.expire()
-
-                shouldThrow<IllegalStateException> {
-                    approval.resolve(ToolApprovalStatus.APPROVED)
-                }
-            }
-        }
-
-        describe("expire는") {
-            it("PENDING이면 EXPIRED로 전이하고 resolvedAt을 기록한다") {
-                val approval = ToolApproval.create(approvalId, chatId, userId, tool, null)
-
-                approval.expire()
-
-                approval.status shouldBe ToolApprovalStatus.EXPIRED
-                approval.resolvedAt.shouldNotBeNull()
-            }
-
-            it("이미 확정된 승인은 상태를 바꾸지 않는다(no-op)") {
-                val approval = ToolApproval.create(approvalId, chatId, userId, tool, null)
-                approval.resolve(ToolApprovalStatus.APPROVED)
-                val resolvedAt = approval.resolvedAt
-
-                approval.expire()
-
-                approval.status shouldBe ToolApprovalStatus.APPROVED
-                approval.resolvedAt shouldBe resolvedAt
-            }
         }
     })
