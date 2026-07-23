@@ -25,6 +25,7 @@ import org.springframework.test.context.DynamicPropertySource
 class ResolveToolApprovalServiceIT(
     private val service: ResolveToolApprovalService,
     private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
+    private val toolApprovalRepository: ToolApprovalRepository,
     private val workspaceJpaRepository: WorkspaceJpaRepository,
     private val userJpaRepository: UserJpaRepository,
     private val memberJpaRepository: WorkspaceMemberJpaRepository,
@@ -95,6 +96,33 @@ class ResolveToolApprovalServiceIT(
             .isInstanceOf(ApprovalNotFoundException::class.java)
 
         assertThat(server.requestCount).isEqualTo(before)
+    }
+
+    @Test
+    fun `비입력자여도 비PENDING이면 403이 아니라 404다`() {
+        // 검증 순서 회귀 방지 — 403을 먼저 주면 approval의 존재·처리 상태가 비입력자에게 새어 나간다.
+        val userId = saveUserId()
+        val otherUserId = saveUserId()
+        val resolved = ToolApproval.create(APPROVAL_ID, CHAT_ID, userId, "linear.create_issue", null)
+        resolved.resolve(ToolApprovalStatus.APPROVED)
+        toolApprovalJpaRepository.saveAndFlush(resolved)
+
+        assertThatThrownBy { service(otherUserId, CHAT_ID, APPROVAL_ID, "APPROVED") }
+            .isInstanceOf(ApprovalNotFoundException::class.java)
+    }
+
+    @Test
+    fun `AI 404와 스트림 확정이 겹쳐도 확정을 덮어쓰지 않는다`() {
+        // detached merge였다면 APPROVED가 EXPIRED로 되돌아간다(lost update) — 조건부 UPDATE 검증.
+        val userId = saveUserId()
+        val approval = savePendingApproval(userId)
+        approval.resolve(ToolApprovalStatus.APPROVED)
+        toolApprovalJpaRepository.saveAndFlush(approval)
+
+        val expired = toolApprovalRepository.expireIfPending(APPROVAL_ID)
+
+        assertThat(expired).isFalse()
+        assertThat(approval().status).isEqualTo(ToolApprovalStatus.APPROVED)
     }
 
     @Test

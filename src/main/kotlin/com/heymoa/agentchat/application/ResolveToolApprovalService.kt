@@ -26,8 +26,9 @@ class ResolveToolApprovalService(
         }
         if (!agentChatApprovalClient.resolve(chatId, approvalId, decision)) {
             // AI가 모르는 approval(승인 대기 타임아웃 포함)은 재개될 수 없다 — EXPIRED로 정리하고 404.
-            approval.expire()
-            toolApprovalRepository.save(approval)
+            // detached 엔티티를 merge하면 동시 확정(resolved tee)을 덮어쓸 수 있어(lost update)
+            // PENDING일 때만 전이하는 원자적 조건부 UPDATE를 쓴다.
+            toolApprovalRepository.expireIfPending(approvalId)
             throw ApprovalNotFoundException("heymoa-ai에 승인 대기가 없습니다(만료): $approvalId")
         }
     }

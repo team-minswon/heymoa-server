@@ -5,6 +5,8 @@ import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
+import org.springframework.transaction.annotation.Transactional
+import java.time.Instant
 
 @Repository
 class ToolApprovalRepositoryImpl(private val jpaRepository: ToolApprovalJpaRepository) : ToolApprovalRepository {
@@ -14,4 +16,7 @@ class ToolApprovalRepositoryImpl(private val jpaRepository: ToolApprovalJpaRepos
 
     override fun findAllPendingByChatId(chatId: String): List<ToolApproval> =
         jpaRepository.findAllByChatIdAndStatus(chatId, ToolApprovalStatus.PENDING)
+
+    @Transactional
+    override fun expireIfPending(id: String): Boolean = jpaRepository.expireIfPending(id, Instant.now()) > 0
 }
