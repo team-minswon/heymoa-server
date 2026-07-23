@@ -3,6 +3,7 @@ package com.heymoa.workspace.application
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
+import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
 import com.heymoa.workspace.application.exception.InvitationAccessDeniedException
 import com.heymoa.workspace.application.exception.InvitationNotPendingException
 import com.heymoa.workspace.domain.Workspace
@@ -65,6 +66,19 @@ class AcceptWorkspaceInvitationServiceIT(
     }
 
     @Test
+    fun `이미 멤버면 남은 PENDING 초대를 수락할 수 없다`() {
+        // 초대 생성과 수락이 경합하면 이미 멤버인 사용자에게 PENDING 초대가 남을 수 있다 —
+        // 그 초대를 눌렀을 때 유니크 제약 500이 아니라 409가 나와야 한다
+        val f = fixture()
+        workspaceMemberJpaRepository.save(
+            WorkspaceMember(workspaceId = f.workspaceAId, userId = f.inviteeId, role = WorkspaceMemberRole.MEMBER),
+        )
+
+        assertThatThrownBy { acceptWorkspaceInvitationService(f.invitationId, f.inviteeId) }
+            .isInstanceOf(AlreadyWorkspaceMemberException::class.java)
+    }
+
+    @Test
     fun `동시에 두 번 수락해도 멤버는 한 번만 추가된다`() {
         val f = fixture()
         val results = runConcurrently(
@@ -82,11 +96,14 @@ class AcceptWorkspaceInvitationServiceIT(
     @Test
     fun `수락과 취소가 경합하면 한쪽만 성공한다`() {
         val f = fixture()
-        runConcurrently(
+        val results = runConcurrently(
             { acceptWorkspaceInvitationService(f.invitationId, f.inviteeId) },
             { cancelWorkspaceInvitationService(f.workspaceAId, f.invitationId, f.adminId) },
         )
 
+        // 진 쪽이 예상 밖 예외(예: 유니크 제약 위반)로 실패해도 최종 상태만 보면 통과하므로 결과까지 확인한다
+        assertThat(results.count { it == null }).isEqualTo(1)
+        assertThat(results.filterNotNull()).allMatch { it is InvitationNotPendingException }
         val invitation = requireNotNull(workspaceInvitationRepository.findById(f.invitationId))
         val member = workspaceMemberJpaRepository.findByWorkspaceIdAndUserId(f.workspaceAId, f.inviteeId)
         when (invitation.status) {

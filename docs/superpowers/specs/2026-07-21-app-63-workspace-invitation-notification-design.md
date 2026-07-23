@@ -97,10 +97,13 @@ PENDING → CANCELED   (해당 워크스페이스 ADMIN 누구나)
 **수락 처리** (`AcceptWorkspaceInvitationService`, 단일 트랜잭션):
 
 1. invitation 행 **비관적 락(SELECT FOR UPDATE)** 획득
-2. invitee 본인 확인 (아니면 403), PENDING 확인 (아니면 409)
+2. invitee 본인 확인 (아니면 403), PENDING 확인 (아니면 409), 이미 멤버 확인 (아니면 409)
 3. `workspace_members` insert → invitation을 ACCEPTED로 전이
 
-동시 더블클릭, 수락 vs 취소 경합은 행 락이 직렬화하고, `uk_workspace_members_workspace_user`가 최후 방어선이다. 거절·취소도 같은 락 패턴을 쓴다.
+동시 더블클릭, 수락 vs 취소 경합은 행 락이 직렬화한다. 초대 생성과 수락이 경합하면 이미 멤버인
+사용자에게 PENDING 초대가 남을 수 있는데, 이 초대를 수락하는 경로는 2의 이미-멤버 검사가 409로
+막는다 (멤버 INSERT는 커밋 시점까지 밀려 `uk_workspace_members_workspace_user` 위반을 서비스에서
+잡을 수 없으므로 락 획득 뒤 읽기로 검사한다). 거절·취소도 같은 락 패턴을 쓴다.
 
 ## 5. API 계약
 

@@ -1,6 +1,7 @@
 package com.heymoa.workspace.application
 
 import com.heymoa.workspace.application.dto.WorkspaceInvitationResult
+import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
 import com.heymoa.workspace.application.exception.InvitationAccessDeniedException
 import com.heymoa.workspace.application.exception.InvitationNotFoundException
 import com.heymoa.workspace.application.exception.InvitationNotPendingException
@@ -26,6 +27,11 @@ class AcceptWorkspaceInvitationService(
         }
         if (invitation.status != WorkspaceInvitationStatus.PENDING) {
             throw InvitationNotPendingException()
+        }
+        // 초대 생성과 수락이 경합하면 이미 멤버인 사용자에게 PENDING 초대가 남을 수 있다.
+        // 멤버 INSERT는 커밋 시점까지 밀려 유니크 제약 위반을 여기서 잡을 수 없으므로 락 획득 뒤 읽기로 막는다.
+        if (workspaceMemberRepository.findByWorkspaceIdAndUserId(invitation.workspaceId, userId) != null) {
+            throw AlreadyWorkspaceMemberException()
         }
 
         workspaceMemberRepository.save(
