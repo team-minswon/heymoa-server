@@ -23,6 +23,8 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.data.repository.findByIdOrNull
+import org.springframework.jdbc.core.JdbcTemplate
+import java.sql.Timestamp
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.Callable
@@ -40,6 +42,7 @@ class GetNoteSharedChatMessagesServiceIT(
     private val memberJpaRepository: WorkspaceMemberJpaRepository,
     private val projectJpaRepository: ProjectJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
+    private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
     @Test
     fun `챗이 없으면 생성하고 빈 히스토리를 반환한다`() {
@@ -152,6 +155,23 @@ class GetNoteSharedChatMessagesServiceIT(
         assertThat(pending.approvalId).isEqualTo("ap-9f1c2b")
         assertThat(pending.tool).isEqualTo("linear.create_issue")
         assertThat(pending.summary).isEqualTo("Linear 이슈 생성")
+    }
+
+    @Test
+    fun `대기 상한을 넘긴 PENDING은 pendingApproval로 노출하지 않는다`() {
+        // 프로세스가 죽어 relay 정리가 못 돈 row — 재개할 스트림이 없어 승인해도 해소되지 않는다.
+        val f = fixture()
+        val chatId = service(f.userId, f.noteId).chatId
+        toolApprovalJpaRepository.saveAndFlush(
+            ToolApproval.create("ap-9f1c2b", chatId, f.userId, "linear.create_issue", "Linear 이슈 생성"),
+        )
+        jdbcTemplate.update(
+            "update agent_chat_approvals set created_at = ? where id = ?",
+            Timestamp.from(Instant.now().minus(ToolApproval.WAIT_TIMEOUT).minusSeconds(1)),
+            "ap-9f1c2b",
+        )
+
+        assertThat(service(f.userId, f.noteId).pendingApproval).isNull()
     }
 
     @Test

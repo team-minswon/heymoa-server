@@ -25,8 +25,11 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Test
 import org.springframework.data.repository.findByIdOrNull
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
+import java.sql.Timestamp
+import java.time.Instant
 
 class ResolveToolApprovalServiceIT(
     private val service: ResolveToolApprovalService,
@@ -39,6 +42,8 @@ class ResolveToolApprovalServiceIT(
     private val memberJpaRepository: WorkspaceMemberJpaRepository,
     private val projectJpaRepository: ProjectJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
+    private val toolApprovalEventHandler: ToolApprovalEventHandler,
+    private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
     @Test
     fun `승인을 AI로 중계하고 row는 PENDING으로 남긴다`() {
@@ -185,17 +190,64 @@ class ResolveToolApprovalServiceIT(
     }
 
     @Test
-    fun `AI가 404를 주면 row를 EXPIRED로 정리하고 404다`() {
+    fun `중복 승인의 두 번째가 AI 404를 받아도 row는 PENDING으로 남아 뒤이은 확정을 죽이지 않는다`() {
+        // 더블 클릭: 첫 요청이 interrupt를 소비하고 두 번째가 404를 받는다. 두 번째가 row를 EXPIRED로
+        // 만들면 뒤늦게 도착한 tool_approval_resolved가 비-PENDING이라 무시돼 승인 이력과 TOOL 메시지가
+        // 사라진다 — AI 404는 만료와 구분되지 않으므로 row를 건드리지 않는다(만료는 시간·스케줄러 몫).
         val f = saveFixture()
         val chatId = savePersonalChat(f)
         savePendingApproval(f.userId, chatId)
+        server.enqueue(MockResponse().setResponseCode(204))
         server.enqueue(MockResponse().setResponseCode(404))
 
+        service(f.userId, chatId, APPROVAL_ID, "APPROVED")
         assertThatThrownBy { service(f.userId, chatId, APPROVAL_ID, "APPROVED") }
             .isInstanceOf(ApprovalNotFoundException::class.java)
 
         server.takeRequest()
-        assertThat(approval().status).isEqualTo(ToolApprovalStatus.EXPIRED)
+        server.takeRequest()
+        assertThat(approval().status).isEqualTo(ToolApprovalStatus.PENDING)
+
+        // 뒤이어 도착한 스트림 확정이 정상적으로 APPROVED + TOOL tee를 만든다.
+        val teed = mutableListOf<List<String?>>()
+        toolApprovalEventHandler.handle(
+            chatId,
+            f.userId,
+            "테스트",
+            "tool_approval_resolved",
+            """{"approvalId":"$APPROVAL_ID","decision":"APPROVED"}""",
+            emptyMap(),
+        ) { content, toolName, decision, status, url -> teed += listOf(content, toolName, decision, status, url) }
+
+        assertThat(approval().status).isEqualTo(ToolApprovalStatus.APPROVED)
+        assertThat(teed).containsExactly(
+            listOf("테스트님이 승인 → Linear 이슈 생성", "linear.create_issue", "APPROVED", null, null),
+        )
+    }
+
+    @Test
+    fun `대기 상한을 넘긴 PENDING은 404이고 AI를 호출하지 않는다`() {
+        // 프로세스가 죽어 relay의 정리가 못 돌면 row가 영구 PENDING이다 — status만 보면 영원히
+        // 승인 가능해 보이지만 재개할 스트림이 없다.
+        val f = saveFixture()
+        val chatId = savePersonalChat(f)
+        savePendingApproval(f.userId, chatId)
+        backdate(APPROVAL_ID)
+        val before = server.requestCount
+
+        assertThatThrownBy { service(f.userId, chatId, APPROVAL_ID, "APPROVED") }
+            .isInstanceOf(ApprovalNotFoundException::class.java)
+
+        assertThat(server.requestCount).isEqualTo(before)
+    }
+
+    /** 대기 상한(300초)을 넘긴 것으로 만든다 — createdAt은 @CreatedDate라 JPA로는 못 바꾼다. */
+    private fun backdate(approvalId: String) {
+        jdbcTemplate.update(
+            "update agent_chat_approvals set created_at = ? where id = ?",
+            Timestamp.from(Instant.now().minus(ToolApproval.WAIT_TIMEOUT).minusSeconds(1)),
+            approvalId,
+        )
     }
 
     private fun saveFixture(): MemberFixture = saveMemberWithNote(

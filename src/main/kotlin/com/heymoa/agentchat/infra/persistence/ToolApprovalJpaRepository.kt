@@ -15,4 +15,13 @@ interface ToolApprovalJpaRepository : JpaRepository<ToolApproval, String> {
             "where a.id = :id and a.status = com.heymoa.agentchat.domain.ToolApprovalStatus.PENDING",
     )
     fun expireIfPending(id: String, now: Instant): Int
+
+    /** 대기 상한을 넘긴 PENDING 일괄 정리. 조건부 UPDATE라 그 사이 확정된 row는 건드리지 않는다. */
+    @Modifying(clearAutomatically = true)
+    @Query(
+        "update ToolApproval a set a.status = com.heymoa.agentchat.domain.ToolApprovalStatus.EXPIRED, " +
+            "a.resolvedAt = :now, a.updatedAt = :now " +
+            "where a.status = com.heymoa.agentchat.domain.ToolApprovalStatus.PENDING and a.createdAt < :threshold",
+    )
+    fun expireStalePending(threshold: Instant, now: Instant): Int
 }

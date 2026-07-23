@@ -2,10 +2,12 @@ package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
 import com.heymoa.agentchat.application.exception.NotApprovalOwnerException
+import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.infra.ai.AgentChatApprovalClient
 import com.heymoa.note.application.NoteAccessHandler
 import org.springframework.stereotype.Component
+import java.time.Clock
 
 /**
  * 승인 응답 조율: 존재·상태(404) → 입력자(403) → **재개 직전 현재 멤버십 재검증** → AI 재개 중계.
@@ -19,11 +21,19 @@ class ToolApprovalResolutionHandler(
     private val noteSharedChatRepository: NoteSharedChatRepository,
     private val noteAccessHandler: NoteAccessHandler,
     private val agentChatApprovalClient: AgentChatApprovalClient,
+    private val clock: Clock,
 ) {
     fun resolve(userId: String, chatId: String, approvalId: String, decision: String) {
         val approval = toolApprovalRepository.findById(approvalId)
         // 404 판정이 403보다 먼저다 — 존재하지 않는 approval에 403을 주면 존재가 새어 나간다.
-        if (approval == null || approval.chatId != chatId || approval.status != ToolApprovalStatus.PENDING) {
+        // 대기 상한(300초)을 넘긴 PENDING도 없는 것으로 본다 — 프로세스가 죽어 잔존한 row는
+        // status만 보면 영원히 승인 가능해 보인다(재개할 스트림·interrupt가 이미 없다).
+        val staleBefore = clock.instant().minus(ToolApproval.WAIT_TIMEOUT)
+        if (approval == null ||
+            approval.chatId != chatId ||
+            approval.status != ToolApprovalStatus.PENDING ||
+            !approval.createdAt.isAfter(staleBefore)
+        ) {
             throw ApprovalNotFoundException("승인 요청이 없거나 이미 처리됐습니다: $approvalId")
         }
         if (approval.requestedByUserId != userId) {
@@ -32,11 +42,11 @@ class ToolApprovalResolutionHandler(
         requireCurrentAccess(userId, chatId)
 
         if (!agentChatApprovalClient.resolve(chatId, approvalId, decision)) {
-            // AI가 모르는 approval(승인 대기 타임아웃 포함)은 재개될 수 없다 — EXPIRED로 정리하고 404.
-            // detached 엔티티를 merge하면 동시 확정(resolved tee)을 덮어쓸 수 있어(lost update)
-            // PENDING일 때만 전이하는 원자적 조건부 UPDATE를 쓴다.
-            toolApprovalRepository.expireIfPending(approvalId)
-            throw ApprovalNotFoundException("heymoa-ai에 승인 대기가 없습니다(만료): $approvalId")
+            // 404만 돌려주고 row는 PENDING으로 둔다. AI 404는 "만료"일 수도, "먼저 온 중복 요청이
+            // 이미 interrupt를 소비함"일 수도 있고 서버는 둘을 구분할 수 없다 — 여기서 EXPIRED로
+            // 만들면 더블 클릭의 두 번째 요청이 진행 중인 확정(resolved tee)을 죽여 승인 이력과
+            // TOOL 메시지가 사라진다. 만료 판정은 시간(WAIT_TIMEOUT)과 정리 스케줄러가 한다.
+            throw ApprovalNotFoundException("heymoa-ai에 승인 대기가 없습니다: $approvalId")
         }
     }
 

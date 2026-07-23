@@ -7,6 +7,7 @@ import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Table
+import java.time.Duration
 import java.time.Instant
 
 /**
@@ -57,6 +58,13 @@ class ToolApproval private constructor(
     // 한다 — 스트림의 동시 확정(resolved tee)과 last-write-wins가 생기지 않아야 하기 때문이다.
 
     companion object {
+        /**
+         * 승인 대기 상한. 계약(contracts/agent-chat.components.asyncapi.yml ToolApprovalRequest,
+         * agent-chat-flow.md 승인 경계)이 300초로 못 박았다 — AI는 이보다 오래 대기하지 않으므로
+         * 이 시간을 넘긴 PENDING은 재개할 interrupt가 없다고 보고 만료 취급한다(조회 제외·승인 404·정리).
+         */
+        val WAIT_TIMEOUT: Duration = Duration.ofSeconds(300)
+
         fun create(
             approvalId: String,
             chatId: String,
