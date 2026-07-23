@@ -95,6 +95,10 @@ class AgentChatController(
                         chatId,
                         request.message,
                         cancelled::get,
+                        // 승인 대기처럼 이벤트가 없는 구간에서도 web 방향으로 comment가 나가야 중간
+                        // 프록시·LB의 유휴 타임아웃에 끊기지 않는다. 전송 실패는 취소 경로와 같다 —
+                        // 예외가 중계를 끊고 finally가 정리한다.
+                        { emitter.send(SseEmitter.event().comment("keepalive")) },
                     ) { name, data ->
                         // passthrough: AI가 만든 이벤트명/데이터를 변환 없이 그대로 web으로 흘려보낸다.
                         emitter.send(SseEmitter.event().name(name).data(data))

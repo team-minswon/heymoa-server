@@ -299,6 +299,49 @@ class RelayAgentChatMessageServiceIT(
             .isEqualTo(ToolApprovalStatus.PENDING)
     }
 
+    @Test
+    fun `이벤트 없이 comment만 흐르는 구간에서는 web으로 heartbeat를 내보낸다`() {
+        // 승인 대기 구간이 그렇다. upstream keepalive는 이 서버가 소비하므로, 따로 발행하지 않으면
+        // web 방향으로는 한 바이트도 나가지 않아 중간 프록시의 유휴 타임아웃에 끊긴다.
+        val fixture = saveFixture()
+        val chatId = saveNoteChat(fixture)
+        server.enqueue(
+            sse(": ping\n\n".repeat(3) + "event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답\"}\n\n"),
+        )
+        var heartbeats = 0
+
+        // 20초 스로틀을 실시간으로 기다리지 않도록 간격을 0으로 줄여 발행 경로만 태운다.
+        service.relay(
+            fixture.userId,
+            chatId,
+            "질문",
+            onHeartbeat = { heartbeats++ },
+            heartbeatIntervalSeconds = 0L,
+        ) { _, _ -> }
+        server.takeRequest()
+
+        assertThat(heartbeats).isPositive()
+    }
+
+    @Test
+    fun `토큰이 흐르는 정상 스트림에는 heartbeat를 섞지 않는다`() {
+        val fixture = saveFixture()
+        val chatId = saveNoteChat(fixture)
+        server.enqueue(
+            sse(
+                "event: token\ndata: {\"delta\":\"안\"}\n\n" +
+                    "event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"안녕\"}\n\n",
+            ),
+        )
+        var heartbeats = 0
+
+        // 계약 간격(20초) 그대로. 이벤트 전송마다 스로틀이 리셋되므로 트래픽이 있는 구간엔 comment가 없다.
+        service.relay(fixture.userId, chatId, "질문", onHeartbeat = { heartbeats++ }) { _, _ -> }
+        server.takeRequest()
+
+        assertThat(heartbeats).isZero()
+    }
+
     private fun saveFixture() = saveMemberWithNote(
         workspaceJpaRepository,
         userJpaRepository,

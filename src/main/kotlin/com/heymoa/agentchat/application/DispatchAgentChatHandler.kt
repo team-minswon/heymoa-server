@@ -32,4 +32,14 @@ class DispatchAgentChatHandler(private val agentChatSseClient: AgentChatSseClien
         )
         return agentChatSseClient.stream(chatId, request, onLine, onEvent)
     }
+
+    companion object {
+        /**
+         * web 방향 SSE의 heartbeat 간격 상한(초). 계약값이다 —
+         * contracts/agent-chat.web-server.asyncapi.yml `info.description`,
+         * contracts/agent-chat-flow.md "heartbeat" 행(server→web 20초 이하).
+         * upstream(ai→server) keepalive는 이 서버가 소비해버리므로 web 구간 heartbeat는 따로 발행한다.
+         */
+        const val WEB_HEARTBEAT_INTERVAL_SECONDS = 20L
+    }
 }

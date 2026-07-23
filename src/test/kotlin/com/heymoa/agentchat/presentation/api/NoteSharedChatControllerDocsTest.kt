@@ -197,9 +197,11 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
                 acquiredLock,
                 any(),
                 any(),
+                any(),
+                any(),
             )
         } answers {
-            val sink = arg<(String, String) -> Unit>(5)
+            val sink = arg<(String, String) -> Unit>(7)
             sink("message_start", """{"chatId":"$chatId","messageId":"$assistantMessageId"}""")
             sink("token", """{"delta":"배포"}""")
             sink("message_end", """{"messageId":"$assistantMessageId","content":"배포 관련 논의 요약입니다..."}""")
@@ -239,6 +241,8 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
                 acquiredLock,
                 any(),
                 any(),
+                any(),
+                any(),
             )
         }
     }
@@ -270,7 +274,9 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
                 ),
             )
 
-        verify(exactly = 0) { relayNoteSharedChatMessageService.relay(any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 0) {
+            relayNoteSharedChatMessageService.relay(any(), any(), any(), any(), any(), any(), any(), any())
+        }
     }
 
     @Test
