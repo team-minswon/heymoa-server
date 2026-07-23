@@ -1,9 +1,7 @@
 package com.heymoa.agentchat.application
 
-import com.heymoa.agentchat.domain.ToolApproval
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
-import java.time.Clock
 
 /**
  * 대기 상한(300초)을 넘긴 PENDING 승인을 EXPIRED로 정리한다. relay의 finally 정리는 프로세스가
@@ -11,14 +9,11 @@ import java.time.Clock
  * 스케줄러가 주기 호출한다.
  */
 @Service
-class ExpireStaleToolApprovalsService(
-    private val toolApprovalRepository: ToolApprovalRepository,
-    private val clock: Clock,
-) {
+class ExpireStaleToolApprovalsService(private val toolApprovalExpiryHandler: ToolApprovalExpiryHandler) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     operator fun invoke() {
-        val expired = toolApprovalRepository.expireStalePending(clock.instant().minus(ToolApproval.WAIT_TIMEOUT))
+        val expired = toolApprovalExpiryHandler.expireStale()
         if (expired > 0) log.info("대기 상한을 넘긴 승인 {}건을 EXPIRED로 정리했다.", expired)
     }
 }

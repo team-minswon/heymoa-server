@@ -102,8 +102,10 @@ class ToolApprovalEventHandler(
             // M1: row가 없으면 status 분기(PENDING 재수신 방지)를 못 타므로, 같은 resolved가 재수신될
             // 때마다(멱등 보장 없이) 매번 tee된다 — 희귀 경로(재시작 직후 재전송)라 감내한다.
             log.warn("tool_approval_resolved인데 승인 row가 없음 — tee만 수행: chatId={}, approvalId={}", chatId, approvalId)
-        } else if (row.status != ToolApprovalStatus.PENDING) {
+        } else if (row.status == ToolApprovalStatus.APPROVED || row.status == ToolApprovalStatus.REJECTED) {
             // 재수신 — 이미 확정·tee됐으므로 중복 기록하지 않는다.
+            // EXPIRED는 재수신이 아니다: 만료 직전에 성사된 승인이 watchdog보다 늦게 도착한 경우이며,
+            // AI 이벤트가 권위이므로 추정 만료를 덮어쓰고 기록도 남긴다.
             log.warn("이미 확정된 승인의 resolved 재수신 — 무시: chatId={}, approvalId={}", chatId, approvalId)
             return
         } else {

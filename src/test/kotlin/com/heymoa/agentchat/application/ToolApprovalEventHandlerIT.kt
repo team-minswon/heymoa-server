@@ -16,6 +16,7 @@ import org.springframework.data.repository.findByIdOrNull
 class ToolApprovalEventHandlerIT(
     private val handler: ToolApprovalEventHandler,
     private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
+    private val toolApprovalRepository: ToolApprovalRepository,
     private val workspaceJpaRepository: WorkspaceJpaRepository,
     private val userJpaRepository: UserJpaRepository,
     private val memberJpaRepository: WorkspaceMemberJpaRepository,
@@ -122,6 +123,31 @@ class ToolApprovalEventHandlerIT(
         handler.handle(CHAT_ID, userId, "테스트", "tool_approval_resolved", resolved, emptyMap(), recorder.callback)
 
         handler.handle(CHAT_ID, userId, "테스트", "tool_approval_resolved", resolved, emptyMap(), recorder.callback)
+
+        assertThat(recorder.calls).hasSize(1)
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-1")).status)
+            .isEqualTo(ToolApprovalStatus.APPROVED)
+    }
+
+    @Test
+    fun `만료된 승인도 뒤늦게 도착한 resolved로 확정하고 tee한다`() {
+        // 만료 직전 성사된 승인은 watchdog이 EXPIRED로 바꾼 뒤 resolved가 도착할 수 있다.
+        // AI 이벤트는 "도구가 실제로 실행됐다"는 사실이므로 추정 만료를 덮어써야 한다 —
+        // 버리면 도구는 실행됐는데 히스토리에 승인 기록이 없다.
+        val userId = saveUserId()
+        val recorder = Recorder()
+        request(userId, recorder)
+        toolApprovalRepository.expireIfPending("ap-1")
+
+        handler.handle(
+            CHAT_ID,
+            userId,
+            "테스트",
+            "tool_approval_resolved",
+            """{"approvalId":"ap-1","decision":"APPROVED"}""",
+            emptyMap(),
+            recorder.callback,
+        )
 
         assertThat(recorder.calls).hasSize(1)
         assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-1")).status)
