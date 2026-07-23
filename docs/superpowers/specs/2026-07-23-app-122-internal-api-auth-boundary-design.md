@@ -113,3 +113,18 @@ DocsTest의 `requestHeaders(X-Internal-Token)` 스니펫은 **제거**한다 —
 
 - `docs/contracts/heymoa-ai.openapi.yml`: 콜백도 헤더를 요구한다고 정정
 - heymoa-ai 이슈 신설(High, 이민형): 분석 콜백에 `X-Internal-Token` 실기 + **배포 순서 경고**
+
+---
+
+## 구현 중 뒤집힌 결정 (최종 확정, 2026-07-23)
+
+본문은 검토 시점의 기록이다. 아래는 구현·리뷰에서 **반대로** 확정된 항목이고, 코드의 근거는 이 절이다.
+
+| 본문 | 확정 |
+|---|---|
+| 필터를 `@Component` 빈으로 둔다 | **빈으로 두지 않는다.** Boot는 빈으로 등록된 `Filter`를 서블릿 필터로도 자동 등록한다 — 빈이면 `/internal` 밖 모든 요청에서 한 번 더 돌아, 유효한 토큰이 함께 오면 쿠키 인증으로 세운 주체를 덮어쓸 수 있다. `SecurityConfig`가 internal 체인에서만 직접 만들어 끼운다 |
+| normalizer에 `internalOperations` 집합을 두고 세 경로를 등록 | **`/internal/` 경로 접두사로 판정한다.** 필터도 접두사로 걸리므로, 목록을 손으로 관리하면 새 internal 경로의 계약이 실제 인증과 어긋난다 — 이 이슈가 없애려는 "등록을 잊으면 열리는" 구조를 계약 쪽에 다시 만드는 셈이다. 접두사 판정은 `publicOperations`보다 **먼저** 본다 |
+| 인증을 `SecurityContextHolder`에만 세운다 | **저장소(`RequestAttributeSecurityContextRepository`)에도 저장한다.** `OncePerRequestFilter`는 ASYNC 재dispatch에서 돌지 않는데 `AuthorizationFilter`는 돌고, 체인이 STATELESS라 복원할 것이 없다 — `/internal`에 SSE·`DeferredResult` 엔드포인트가 하나 생기는 순간 토큰이 맞는 호출이 인가 거부된다. Spring의 `BearerTokenAuthenticationFilter`와 같은 처리다 |
+
+계약 미러(`docs/contracts/heymoa-server.openapi.yml`) 갱신은 plan Task 4에 빠져 있었다 — AGENTS.md ③이
+"계약이 바뀌면 같은 PR 흐름에 미러 갱신을 포함한다"고 규정하므로 스텝을 추가하고 반영했다.
