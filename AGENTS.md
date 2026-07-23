@@ -102,7 +102,7 @@
   - Related Issue에 Linear 이슈 링크를 적습니다.
   - Verification에는 실제 실행한 검증만 체크하고, 핵심 동작별로 어떤 테스트가 보장하는지 적습니다.
   - Notes에는 확인한 사실과 추정을 구분하고, 리뷰어가 판단할 설계 선택·알려진 갭을 적습니다.
-- 계약(REST/WebSocket)이 바뀌면 `./gradlew openapi3` 산출물을 docs repo(`team-minswon/docs`)의 `contracts/heymoa-server.openapi.yml` 미러로 갱신하는 작업을 같은 PR 흐름에 포함합니다.
+- 계약이 바뀌면 docs repo(`team-minswon/docs`) 미러 갱신을 같은 PR 흐름에 포함합니다. REST는 `./gradlew openapi3` 산출물을 `contracts/openapi3-server.yml`로, WebSocket은 루트 `asyncapi.yml`을 `contracts/asyncapi-web-server.yml`의 전사 STOMP 구간으로 복사합니다(같은 파일의 agent 채팅 SSE 구간은 docs가 원본이라 덮어쓰지 않습니다).
 
 ---
 

@@ -23,8 +23,8 @@ import com.heymoa.agentchat.presentation.api.NoteSharedChatController.Companion.
  * | 승인 대기 상한 | 300초 | `ToolApproval.WAIT_TIMEOUT` |
  *
  * 계약이 정한 값(코드에 없다): heymoa-ai keepalive **15초 이하**
- * (contracts/agent-chat.server-ai.asyncapi.yml), web 구간 heartbeat **20초 이하**
- * (contracts/agent-chat.web-server.asyncapi.yml).
+ * (contracts/asyncapi-server-ai.yml), web 구간 heartbeat **20초 이하**
+ * (contracts/asyncapi-web-server.yml).
  *
  * **역할 분담**: 스트림 수명의 정상 제어는 upstream 유휴 read timeout이 한다. emitter의 절대 상한은
  * 그게 모두 실패했을 때 좀비 스트림을 회수하는 최후 방어선이라 훨씬 길다. 그래서 "중계 총 실행시간
@@ -83,10 +83,10 @@ class AgentChatTimeoutInvariantsTest {
     }
 
     companion object {
-        /** contracts/agent-chat.web-server.asyncapi.yml — server는 web에 20초 이하로 comment를 보낸다. */
+        /** contracts/asyncapi-web-server.yml — server는 web에 20초 이하로 comment를 보낸다. */
         private const val WEB_HEARTBEAT_CONTRACT_MAX_SECONDS = 20L
 
-        /** contracts/agent-chat.server-ai.asyncapi.yml — heymoa-ai는 15초 이하로 comment를 보낸다. */
+        /** contracts/asyncapi-server-ai.yml — heymoa-ai는 15초 이하로 comment를 보낸다. */
         private const val AI_KEEPALIVE_CONTRACT_MAX_SECONDS = 15
     }
 }

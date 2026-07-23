@@ -467,7 +467,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                     resourceDetails = agentChatResource(
                         "메시지 전송 (SSE 중계)",
                         "메시지를 heymoa-ai로 중계하고 SSE(text/event-stream)로 passthrough한다. " +
-                            "이벤트 페이로드 계약은 AsyncAPI(agent-chat.web-server) 참고.",
+                            "이벤트 페이로드 계약은 AsyncAPI(asyncapi-web-server.yml) 참고.",
                         "SendAgentChatMessageRequest",
                     ),
                     snippets = arrayOf(

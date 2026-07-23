@@ -67,7 +67,7 @@ class ToolApproval private constructor(
 
     companion object {
         /**
-         * 승인 대기 상한. 계약(contracts/agent-chat.components.asyncapi.yml ToolApprovalRequest,
+         * 승인 대기 상한. 계약(contracts/asyncapi-web-server.yml ToolApprovalRequest,
          * agent-chat-flow.md 승인 경계)이 300초로 못 박았다 — AI는 이보다 오래 대기하지 않으므로
          * 이 시간을 넘긴 PENDING은 재개할 interrupt가 없다고 보고 만료 취급한다(조회 제외·승인 404·정리).
          */

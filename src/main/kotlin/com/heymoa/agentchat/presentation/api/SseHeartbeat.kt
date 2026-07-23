@@ -7,7 +7,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * web 방향 SSE heartbeat 간격(초). 계약이 요구하는 것은 **간격 20초 이하**다 —
- * contracts/agent-chat.web-server.asyncapi.yml `info.description`,
+ * contracts/asyncapi-web-server.yml `info.description`,
  * contracts/agent-chat-flow.md "heartbeat" 행. upstream(heymoa-ai)의 keepalive는 server가
  * 소비하므로 web 구간은 따로 발행한다.
  */
