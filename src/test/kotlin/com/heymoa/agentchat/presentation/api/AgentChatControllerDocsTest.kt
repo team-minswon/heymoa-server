@@ -7,11 +7,14 @@ import com.heymoa.agentchat.application.CreateAgentChatService
 import com.heymoa.agentchat.application.GetActiveAgentChatService
 import com.heymoa.agentchat.application.GetAgentChatMessagesService
 import com.heymoa.agentchat.application.RelayAgentChatMessageService
+import com.heymoa.agentchat.application.ResolveToolApprovalService
 import com.heymoa.agentchat.application.dto.AgentChatMessageResult
 import com.heymoa.agentchat.application.dto.AgentChatResult
 import com.heymoa.agentchat.application.dto.CreateAgentChatCommand
 import com.heymoa.agentchat.application.dto.GetActiveAgentChatQuery
 import com.heymoa.agentchat.application.exception.AgentChatNotFoundException
+import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
+import com.heymoa.agentchat.application.exception.NotApprovalOwnerException
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.domain.AgentChatScope
@@ -68,10 +71,14 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
     @MockkBean
     private lateinit var relayAgentChatMessageService: RelayAgentChatMessageService
 
+    @MockkBean
+    private lateinit var resolveToolApprovalService: ResolveToolApprovalService
+
     @MockkBean(name = "agentChatSseExecutor")
     private lateinit var taskExecutor: TaskExecutor
 
     private val chatId = "0K9GVJT2C4Q2A"
+    private val approvalId = "ap-9f1c2b"
 
     @Test
     @WithMockMember
@@ -562,6 +569,140 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                 ),
             )
     }
+
+    @Test
+    @WithMockMember
+    fun `도구 실행을 승인한다`() {
+        every { resolveToolApprovalService(DocsFixtures.MEMBER_ID, chatId, approvalId, "APPROVED") } just Runs
+
+        mockMvc.perform(
+            post("/v1/agent-chats/{chatId}/approvals/{approvalId}", chatId, approvalId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"decision":"APPROVED"}"""),
+        )
+            .andExpect(status().isNoContent)
+            .andDo(
+                document(
+                    identifier = "resolveToolApproval_Success",
+                    resourceDetails = agentChatResource(
+                        "도구 승인/거절",
+                        "tool_approval_request SSE 이벤트에 대한 응답. 공유·개인 챗봇 공용 (chatId 기준). " +
+                            "해당 메시지의 입력자 본인만 호출할 수 있다 — 관전자는 403. " +
+                            "승인 시 heymoa-ai의 중단된 도구 실행이 재개되고, 거절 시 도구를 실행하지 않고 " +
+                            "스트림이 계속된다 (tool_approval_resolved 이벤트로 결과 전파).",
+                        "ResolveToolApprovalRequest",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(*approvalPathParameters().toTypedArray()),
+                        requestFields(resolveToolApprovalRequestField()),
+                    ),
+                ),
+            )
+
+        verify(exactly = 1) { resolveToolApprovalService(DocsFixtures.MEMBER_ID, chatId, approvalId, "APPROVED") }
+    }
+
+    @Test
+    @WithMockMember
+    fun `승인 입력자가 아니면 403을 응답한다`() {
+        every { resolveToolApprovalService(any(), any(), any(), any()) } throws NotApprovalOwnerException()
+
+        mockMvc.perform(
+            post("/v1/agent-chats/{chatId}/approvals/{approvalId}", chatId, approvalId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"decision":"APPROVED"}"""),
+        )
+            .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.error.code").value("NOT_APPROVAL_OWNER"))
+            .andDo(
+                document(
+                    identifier = "resolveToolApproval_NotApprovalOwnerException",
+                    resourceDetails = agentChatResource(
+                        "도구 승인/거절",
+                        "해당 승인 요청의 입력자 본인이 아니면 403으로 응답한다.",
+                        "ResolveToolApprovalRequest",
+                        "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(*approvalPathParameters().toTypedArray()),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `없거나 만료된 승인 요청이면 404를 응답한다`() {
+        every { resolveToolApprovalService(any(), any(), any(), any()) } throws ApprovalNotFoundException()
+
+        mockMvc.perform(
+            post("/v1/agent-chats/{chatId}/approvals/{approvalId}", chatId, approvalId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"decision":"REJECTED"}"""),
+        )
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("APPROVAL_NOT_FOUND"))
+            .andDo(
+                document(
+                    identifier = "resolveToolApproval_ApprovalNotFoundException",
+                    resourceDetails = agentChatResource(
+                        "도구 승인/거절",
+                        "승인 요청이 없거나 이미 처리·만료됐으면 404로 응답한다.",
+                        "ResolveToolApprovalRequest",
+                        "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(*approvalPathParameters().toTypedArray()),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `decision이 APPROVED나 REJECTED가 아니면 400을 응답한다`() {
+        mockMvc.perform(
+            post("/v1/agent-chats/{chatId}/approvals/{approvalId}", chatId, approvalId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"decision":"MAYBE"}"""),
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+            .andDo(
+                document(
+                    identifier = "resolveToolApproval_BadRequest",
+                    resourceDetails = agentChatResource(
+                        "도구 승인/거절",
+                        "decision이 APPROVED/REJECTED가 아니면 400으로 응답한다.",
+                        "ResolveToolApprovalRequest",
+                        "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(*approvalPathParameters().toTypedArray()),
+                        requestFields(resolveToolApprovalRequestField()),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+
+        verify(exactly = 0) { resolveToolApprovalService(any(), any(), any(), any()) }
+    }
+
+    private fun approvalPathParameters() = listOf(
+        tsidParameter("chatId", "채팅 세션의 13자리 TSID", chatId),
+        parameterWithName("approvalId").description("승인 요청 식별자 (AI 발급, 1~64자)")
+            .docsParameter(minLength = 1, maxLength = 64, example = approvalId),
+    )
+
+    private fun resolveToolApprovalRequestField() =
+        fieldWithPath("decision").description("승인 결정 (APPROVED: 도구 실행 재개, REJECTED: 도구 미실행)")
+            .docsField(
+                JsonFieldType.STRING,
+                enumValues = listOf("APPROVED", "REJECTED"),
+                example = "APPROVED",
+            )
 
     private fun agentChatResource(
         summary: String,

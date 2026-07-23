@@ -4,12 +4,14 @@ import com.heymoa.agentchat.application.CreateAgentChatService
 import com.heymoa.agentchat.application.GetActiveAgentChatService
 import com.heymoa.agentchat.application.GetAgentChatMessagesService
 import com.heymoa.agentchat.application.RelayAgentChatMessageService
+import com.heymoa.agentchat.application.ResolveToolApprovalService
 import com.heymoa.agentchat.application.dto.GetActiveAgentChatQuery
 import com.heymoa.agentchat.domain.AgentChatScope
 import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_SSE_EXECUTOR
 import com.heymoa.agentchat.presentation.api.dto.AgentChatMessagesResponse
 import com.heymoa.agentchat.presentation.api.dto.AgentChatResponse
 import com.heymoa.agentchat.presentation.api.dto.CreateAgentChatRequest
+import com.heymoa.agentchat.presentation.api.dto.ResolveToolApprovalRequest
 import com.heymoa.agentchat.presentation.api.dto.SendAgentChatMessageRequest
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
@@ -37,6 +39,7 @@ class AgentChatController(
     private val getActiveAgentChatService: GetActiveAgentChatService,
     private val getAgentChatMessagesService: GetAgentChatMessagesService,
     private val relayAgentChatMessageService: RelayAgentChatMessageService,
+    private val resolveToolApprovalService: ResolveToolApprovalService,
     @Qualifier(AGENT_CHAT_SSE_EXECUTOR) private val taskExecutor: TaskExecutor,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -96,6 +99,17 @@ class AgentChatController(
             emitter.completeWithError(e)
         }
         return emitter
+    }
+
+    @PostMapping("/v1/agent-chats/{chatId}/approvals/{approvalId}")
+    fun resolveApproval(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable @Size(min = 13, max = 13) chatId: String,
+        @PathVariable @Size(min = 1, max = 64) approvalId: String,
+        @Valid @RequestBody request: ResolveToolApprovalRequest,
+    ): ResponseEntity<Unit> {
+        resolveToolApprovalService(principal.userId, chatId, approvalId, request.decision)
+        return ResponseEntity.noContent().build()
     }
 
     @GetMapping("/v1/agent-chats/{chatId}/messages")
