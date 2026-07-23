@@ -10,8 +10,9 @@ import org.springframework.transaction.annotation.Transactional
 
 /**
  * 승인 이벤트 3종의 등록·확정·TOOL tee. 등록·확정의 단일 출처는 스트림 이벤트다(승인 API 204는 row 불변경).
- * passthrough는 relay가 이미 내보냈으므로 파싱 실패·필수 필드 누락은 warn 후 no-op — 스트림을 죽이지 않는다.
- * 단 appendTool(tee)이 던지는 예외는 그대로 전파돼 중계를 끊는다.
+ * relay는 이 핸들러를 **passthrough보다 먼저** 호출한다 — 파싱 실패·필수 필드 누락은 warn 후 no-op이라
+ * 이벤트가 그대로 web으로 나가지만, appendTool(tee)이나 등록이 던지면 그 이벤트는 web에 닿지 않고
+ * 중계가 끊긴다. 기록 없이 승인 카드만 띄워 놓고 눌렀을 때 404를 주는 것보다 낫다.
  */
 @Component
 class ToolApprovalEventHandler(

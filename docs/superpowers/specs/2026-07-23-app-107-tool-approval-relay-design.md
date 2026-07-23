@@ -76,3 +76,26 @@ APPROVED면 `tool_call_result`: TOOL tee + passthrough → 이후 token/message_
   거절 시 result 없이 resolved만 tee, pendingApproval 폴링 노출·해소
 - DocsTest: resolveToolApproval_Success/_NotApprovalOwnerException/_ApprovalNotFoundException/_BadRequest,
   공유 챗봇 GET의 pendingApproval 예시 갱신, 히스토리 role=TOOL·toolEvent 문서화(개인·공유)
+
+---
+
+## 구현 중 뒤집힌 결정 (최종 확정, 2026-07-23)
+
+리뷰 15라운드를 거치며 아래 항목은 위 본문과 **반대로** 확정됐다. 본문은 검토 시점의 기록으로
+남겨 두되, 코드의 근거는 이 절이다.
+
+| 본문 | 확정 |
+|---|---|
+| keepalive는 AI만 발행, 서버는 무변경 | 서버가 web 구간 heartbeat를 **독립 타이머**로 발행한다(`SseHeartbeat`, 전용 스케줄러 빈). upstream keepalive는 서버가 소비해 web으로 안 나가고, upstream이 조용한 구간(도구 실행 지연·LLM 장고)에도 web 연결은 유지돼야 하기 때문 |
+| approvalId는 TSID 보장이 없으니 VARCHAR(64), 길이 검증 안 함 | 공개 식별자라 규칙의 예외를 두지 않는다 — **13자 TSID**로 좁혔다(도메인 검증·path `@Size`·컬럼). AI 측 반영은 APP-137, 배포 순서 주의 |
+| AI가 404를 주면 row를 EXPIRED로 | **RESOLVING 유지**. PENDING 복구는 재개 불가한 승인을 다시 누르게 하고, EXPIRED는 뒤늦게 도착한 resolved tee가 살아 있는 확정을 잃게 한다. 정리는 watchdog(상한 초과) 몫 |
+| relay 종료 시 그 chatId의 잔존 PENDING을 만료 | **이 스트림이 등록한 것만** 만료한다(`registeredApprovalIds`). 개인 챗봇은 동시 스트림에 잠금이 없어 chatId 전체를 만료시키면 남의 스트림 승인까지 죽는다 |
+| TOOL tee도 `appendWhileMeetingActive` 게이트를 통과 | TOOL만 **게이트 없음**(`appendTool`). 승인·도구 실행 기록은 *이미 일어난 일의 사실*이고 ACTIVE 게이트의 목적은 *새 입력 차단*이다. 게이트를 걸면 도구는 실행됐는데 히스토리에 안 남는다. USER·ASSISTANT는 그대로 게이트 유지 |
+| 승인 API 오류는 404/403/400/401 | **409 MEETING_NOT_ACTIVE 추가**(공유 챗봇 한정). 승인은 스트림 밖 요청이라 대기 중 회의가 끝날 수 있어 입력 경로와 게이트를 맞췄다 |
+| 승인 검증은 읽기 검사 | **원자적 claim**(PENDING→RESOLVING 조건부 UPDATE) 후 AI 호출. 읽기 검사만으로는 더블 클릭 중복 호출과, 검사·호출 사이에 끼어든 만료(도구는 실행됐는데 이력 유실)를 못 막는다 |
+| 승인 등록은 조회 후 없으면 저장 | **INSERT ... ON CONFLICT DO NOTHING**. check-then-insert는 동시 도착 시 PK 충돌이 커밋 시점에 터져 중계 스트림을 끊는다(Postgres는 제약 위반 시 트랜잭션 전체 abort라 잡아서 복구할 수도 없다) |
+| 중계가 5xx·타임아웃이면 claim을 PENDING으로 되돌려 재시도 허용 | **되돌리지 않는다**. 전송 결과가 불명확한 실패에서 되돌리면 승인 카드가 다시 떠 같은 쓰기 도구가 두 번 실행될 수 있다 — 외부 부작용의 중복이 승인 한 건을 잃는 것보다 비싸다. 회수는 watchdog(상한 초과) 몫이고, AI 측 interrupt도 같은 상한에 만료돼 상태가 갈리지 않는다 |
+
+승인 대기 상한 300초와 스트림 수명 역할 분담(정상 제어는 upstream read timeout, emitter는 좀비
+방지용 절대 상한 30분)은 본문 이후 계약(`agent-chat.components.asyncapi.yml`, `agent-chat-flow.md`)에
+명시했다 — 값의 단일 출처는 계약이다.

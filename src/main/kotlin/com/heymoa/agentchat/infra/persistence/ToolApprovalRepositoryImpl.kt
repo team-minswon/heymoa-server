@@ -33,10 +33,6 @@ class ToolApprovalRepositoryImpl(private val jpaRepository: ToolApprovalJpaRepos
         jpaRepository.expireStaleUnresolved(threshold, Instant.now())
 
     @Transactional
-    override fun claimForResolution(id: String): Boolean = jpaRepository.claimForResolution(id, Instant.now()) > 0
-
-    @Transactional
-    override fun releaseClaim(id: String) {
-        jpaRepository.releaseClaim(id, Instant.now())
-    }
+    override fun claimForResolution(id: String, staleBefore: Instant): Boolean =
+        jpaRepository.claimForResolution(id, staleBefore, Instant.now()) > 0
 }

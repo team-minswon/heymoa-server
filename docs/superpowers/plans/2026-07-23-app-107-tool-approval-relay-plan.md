@@ -1,5 +1,8 @@
 # APP-107 도구 승인 중계 Implementation Plan
 
+> **구현 완료(2026-07-23).** 리뷰 반영으로 아래 태스크의 여러 결정이 뒤집혔다 — 최종 확정은
+> spec의 "구현 중 뒤집힌 결정" 절이 단일 출처다. 이 문서를 근거로 코드를 되돌리지 말 것.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 쓰기 도구 승인 흐름의 서버 몫 — 승인 상태 영속화, 승인 응답 API(AI 재개 중계), role=TOOL tee, 공유 챗봇 pendingApproval 폴링.

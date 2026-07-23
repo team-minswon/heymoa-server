@@ -46,8 +46,8 @@ class ExpireStaleToolApprovalsServiceIT(
         val approved = savePending(approvedId, userId)
         approved.resolve(ToolApprovalStatus.APPROVED)
         toolApprovalJpaRepository.saveAndFlush(approved)
-        assertThat(toolApprovalRepository.claimForResolution(resolvingStale)).isTrue()
-        assertThat(toolApprovalRepository.claimForResolution(resolvingFresh)).isTrue()
+        assertThat(toolApprovalRepository.claimForResolution(resolvingStale, staleBefore())).isTrue()
+        assertThat(toolApprovalRepository.claimForResolution(resolvingFresh, staleBefore())).isTrue()
         backdate(stale)
         backdate(resolvingStale)
         backdate(approvedId)
@@ -63,6 +63,9 @@ class ExpireStaleToolApprovalsServiceIT(
         // 이미 확정된 row는 상한을 넘겼어도 조건부 UPDATE라 되돌아가지 않는다.
         assertThat(statusOf(approvedId)).isEqualTo(ToolApprovalStatus.APPROVED)
     }
+
+    /** claim의 대기 상한 인자 — 프로덕션 호출부(ToolApprovalResolutionHandler)와 같은 값. */
+    private fun staleBefore(): Instant = Instant.now().minus(ToolApproval.WAIT_TIMEOUT)
 
     private fun savePending(approvalId: String, userId: String): ToolApproval = toolApprovalJpaRepository
         .saveAndFlush(ToolApproval.create(approvalId, CHAT_ID, userId, "linear.create_issue", null))

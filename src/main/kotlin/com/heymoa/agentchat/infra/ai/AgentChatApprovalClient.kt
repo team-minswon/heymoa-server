@@ -10,6 +10,10 @@ import org.springframework.web.client.RestClient
 /**
  * heymoa-ai의 중단된 도구 실행(LangGraph interrupt)을 재개한다. SSE가 아닌 일반 POST라
  * [AgentChatSseClient]와 분리한다. base-url은 analysis와 동일 서비스라 AnalysisProperties.ai를 공유한다.
+ *
+ * 타임아웃은 주입받는 빌더가 갖고 있다 — `spring.http.client.connect-timeout/read-timeout`(3s/10s)을
+ * Boot가 auto-config된 RestClient.Builder에 적용한다. 스트림용 [AgentChatSseClient]만 이벤트 간격
+ * 때문에 자체 request factory로 read timeout을 늘려 쓴다.
  */
 @Component
 class AgentChatApprovalClient(restClientBuilder: RestClient.Builder, properties: AnalysisProperties) {

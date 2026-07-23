@@ -182,7 +182,9 @@ class ToolApprovalEventHandlerIT(
         val userId = saveUserId()
         val recorder = Recorder()
         request(userId, recorder)
-        toolApprovalRepository.expireIfPending("0K9GVJT2C4AP1")
+        // 전제를 단언해 둔다 — 만료가 안 걸리면 이 테스트는 평범한 PENDING→APPROVED가 되어
+        // ToolApproval.resolve의 EXPIRED 허용이 회귀해도 통과한다.
+        assertThat(toolApprovalRepository.expireIfPending("0K9GVJT2C4AP1")).isTrue()
 
         handler.handle(
             CHAT_ID,

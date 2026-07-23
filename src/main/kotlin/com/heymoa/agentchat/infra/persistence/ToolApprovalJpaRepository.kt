@@ -54,26 +54,19 @@ interface ToolApprovalJpaRepository : JpaRepository<ToolApproval, String> {
     fun expireStaleUnresolved(threshold: Instant, now: Instant): Int
 
     /**
-     * PENDING일 때만 RESOLVING으로 — 승인 중계의 원자적 claim. 전이한 요청만 AI를 호출하므로
-     * 더블 클릭의 두 번째 요청과 검증-호출 사이에 끼어든 만료가 배제된다.
+     * PENDING이고 대기 상한 안일 때만 RESOLVING으로 — 승인 중계의 원자적 claim. 전이한 요청만 AI를
+     * 호출하므로 더블 클릭의 두 번째 요청과 검증-호출 사이에 끼어든 만료가 배제된다.
+     *
+     * createdAt까지 여기서 보는 이유: 호출부의 상한 검사는 노트 행 락을 기다리기 **전**에 읽은
+     * 스냅샷이라, 회의 종료가 락을 오래 쥐면 그 사이 상한을 넘길 수 있다. watchdog이 아직 안 돌았으면
+     * status는 여전히 PENDING이므로 상태만 보는 claim은 만료된 승인을 통과시킨다.
      */
     @Modifying(clearAutomatically = true)
     @Query(
         "update ToolApproval a set a.status = com.heymoa.agentchat.domain.ToolApprovalStatus.RESOLVING, " +
             "a.updatedAt = :now " +
-            "where a.id = :id and a.status = com.heymoa.agentchat.domain.ToolApprovalStatus.PENDING",
+            "where a.id = :id and a.status = com.heymoa.agentchat.domain.ToolApprovalStatus.PENDING " +
+            "and a.createdAt > :staleBefore",
     )
-    fun claimForResolution(id: String, now: Instant): Int
-
-    /**
-     * RESOLVING일 때만 PENDING으로 되돌린다 — 중계가 일시 실패(5xx·네트워크)해 AI에 대기가 그대로
-     * 남아 있을 수 있는 경우의 재시도 허용. 조건부라 그 사이 도착한 확정은 덮어쓰지 않는다.
-     */
-    @Modifying(clearAutomatically = true)
-    @Query(
-        "update ToolApproval a set a.status = com.heymoa.agentchat.domain.ToolApprovalStatus.PENDING, " +
-            "a.updatedAt = :now " +
-            "where a.id = :id and a.status = com.heymoa.agentchat.domain.ToolApprovalStatus.RESOLVING",
-    )
-    fun releaseClaim(id: String, now: Instant): Int
+    fun claimForResolution(id: String, staleBefore: Instant, now: Instant): Int
 }

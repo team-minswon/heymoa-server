@@ -200,7 +200,8 @@ class ResolveToolApprovalServiceIT(
     }
 
     @Test
-    fun `AI 404와 스트림 확정이 겹쳐도 확정을 덮어쓰지 않는다`() {
+    fun `expireIfPending은 이미 확정된 승인을 되돌리지 않는다`() {
+        // 만료는 relay 종료·watchdog이 부르는 추정 정리라 스트림이 확정한 결과와 겹칠 수 있다.
         // detached merge였다면 APPROVED가 EXPIRED로 되돌아간다(lost update) — 조건부 UPDATE 검증.
         val f = saveFixture()
         val chatId = savePersonalChat(f)
@@ -267,24 +268,24 @@ class ResolveToolApprovalServiceIT(
     }
 
     @Test
-    fun `중계가 5xx로 실패하면 claim을 PENDING으로 되돌려 재시도할 수 있다`() {
-        // 404(= AI가 모르는 승인)와 달리 일시 실패는 AI에 대기가 그대로 남아 있을 수 있다.
-        // claim을 안 풀면 장애 한 번에 watchdog 상한(300초)까지 승인이 막힌다.
+    fun `중계가 5xx로 실패해도 claim을 되돌리지 않아 재승인이 막힌다`() {
+        // 5xx·타임아웃은 AI가 도구를 실행했는지 알 수 없는 결과다. PENDING으로 되돌리면 승인 카드가
+        // 다시 떠 같은 쓰기 도구가 두 번 실행될 수 있다 — 중복 실행이 승인 한 건을 잃는 것보다 비싸다.
         val f = saveFixture()
         val chatId = savePersonalChat(f)
         savePendingApproval(f.userId, chatId)
         server.enqueue(MockResponse().setResponseCode(503))
-        server.enqueue(MockResponse().setResponseCode(204))
 
         assertThatThrownBy { service(f.userId, chatId, APPROVAL_ID, "APPROVED") }
             .isInstanceOf(AgentChatStreamException::class.java)
         server.takeRequest()
-        assertThat(approval().status).isEqualTo(ToolApprovalStatus.PENDING)
-
-        service(f.userId, chatId, APPROVAL_ID, "APPROVED")
-
-        server.takeRequest()
         assertThat(approval().status).isEqualTo(ToolApprovalStatus.RESOLVING)
+
+        // 두 번째 시도는 claim에 실패해 AI를 다시 부르지 않는다. 회수는 watchdog(상한 초과) 몫이다.
+        val before = server.requestCount
+        assertThatThrownBy { service(f.userId, chatId, APPROVAL_ID, "APPROVED") }
+            .isInstanceOf(ApprovalNotFoundException::class.java)
+        assertThat(server.requestCount).isEqualTo(before)
     }
 
     @Test
@@ -302,7 +303,7 @@ class ResolveToolApprovalServiceIT(
 
         assertThat(server.requestCount).isEqualTo(before)
         // claim은 PENDING에만 걸린다 — 만료된 row는 원자적으로 배제된다(읽기 검사와 무관하게).
-        assertThat(toolApprovalRepository.claimForResolution(APPROVAL_ID)).isFalse()
+        assertThat(toolApprovalRepository.claimForResolution(APPROVAL_ID, staleBefore())).isFalse()
         assertThat(approval().status).isEqualTo(ToolApprovalStatus.EXPIRED)
     }
 
@@ -352,6 +353,10 @@ class ResolveToolApprovalServiceIT(
             .isInstanceOf(ApprovalNotFoundException::class.java)
 
         assertThat(server.requestCount).isEqualTo(before)
+        // 읽기 검사만이 아니라 claim 자체가 상한을 본다 — 검사 후 노트 락을 기다리는 동안 상한을
+        // 넘겨도(watchdog이 아직 EXPIRED로 안 바꿔 status는 PENDING) 여기서 배제된다.
+        assertThat(toolApprovalRepository.claimForResolution(APPROVAL_ID, staleBefore())).isFalse()
+        assertThat(approval().status).isEqualTo(ToolApprovalStatus.PENDING)
     }
 
     /** 대기 상한(300초)을 넘긴 것으로 만든다 — createdAt은 @CreatedDate라 JPA로는 못 바꾼다. */
@@ -434,6 +439,9 @@ class ResolveToolApprovalServiceIT(
             executor.shutdownNow()
         }
     }
+
+    /** claim의 대기 상한 인자 — 프로덕션 호출부(ToolApprovalResolutionHandler)와 같은 값. */
+    private fun staleBefore(): Instant = Instant.now().minus(ToolApproval.WAIT_TIMEOUT)
 
     private fun startMeeting(f: MemberFixture) = mutateNote(f) { it.startMeetingBy(f.userId) }
 

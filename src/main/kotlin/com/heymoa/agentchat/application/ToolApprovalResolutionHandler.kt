@@ -55,22 +55,26 @@ class ToolApprovalResolutionHandler(
         }
         requireCurrentAccess(userId, chatId)
 
-        // 위 status 검사는 읽은 스냅샷이다. approval row는 노트 락이 지켜 주지 않으므로(relay의
-        // finally·watchdog은 노트를 안 잡는다) 검사 직후 EXPIRED로 바뀔 수 있다.
-        // 그래서 같은 트랜잭션 안에서 PENDING→RESOLVING을 조건부 UPDATE로 claim하고, 성공분만 호출한다.
-        // 더블 클릭도 같은 지점에서 배제된다 — 둘 중 하나만 claim에 성공한다.
-        if (!toolApprovalRepository.claimForResolution(approvalId)) {
+        // 위 검사는 읽은 스냅샷이다. approval row는 노트 락이 지켜 주지 않으므로(relay의 finally·
+        // watchdog은 노트를 안 잡는다) 검사 직후 EXPIRED로 바뀔 수 있고, requireCurrentAccess가 노트
+        // 행 락을 기다리는 동안 상한 자체를 넘길 수도 있다. 그래서 상태와 상한을 같은 조건부 UPDATE로
+        // 다시 걸어 claim하고, 성공분만 호출한다. 더블 클릭도 같은 지점에서 배제된다.
+        if (!toolApprovalRepository.claimForResolution(approvalId, clock.instant().minus(ToolApproval.WAIT_TIMEOUT))) {
             throw ApprovalNotFoundException("승인 요청이 없거나 이미 처리됐습니다: $approvalId")
         }
     }
 
-    /** claim에 성공한 요청만 호출한다. 외부 HTTP라 claim 트랜잭션·노트 락 **밖**이어야 한다. */
+    /**
+     * claim에 성공한 요청만 호출한다. 외부 HTTP라 claim 트랜잭션·노트 락 **밖**이어야 한다.
+     *
+     * 실패해도 claim을 PENDING으로 되돌리지 않는다. 5xx·read timeout·연결 끊김은 "AI가 처리했는지"를
+     * 서버가 알 수 없는 결과다 — 되돌리면 승인 카드가 다시 뜨고 두 번째 승인이 통과해 같은 **쓰기**
+     * 도구가 두 번 실행될 수 있다. 되돌리지 않으면 그 승인은 상한(300초)까지 막히고 watchdog이 치운다.
+     * 외부 부작용의 중복 실행이 승인 한 건을 잃는 것보다 비싸므로 후자를 택한다(AI 측 interrupt도
+     * 같은 상한에 만료되므로 상태가 갈리지 않는다).
+     */
     fun relayDecision(chatId: String, approvalId: String, decision: String) {
-        // 중계가 던지는 실패(5xx·네트워크)는 AI에 대기가 그대로 남아 있을 수 있다 — claim을 되돌려
-        // 재시도를 허용한다. 여기서 안 풀면 일시적 장애 한 번에 watchdog 상한(300초)까지 승인이 막힌다.
-        val resumed = runCatching { agentChatApprovalClient.resolve(chatId, approvalId, decision) }
-            .onFailure { toolApprovalRepository.releaseClaim(approvalId) }
-            .getOrThrow()
+        val resumed = agentChatApprovalClient.resolve(chatId, approvalId, decision)
         if (!resumed) {
             // 404만 돌려주고 row는 RESOLVING으로 둔다(PENDING 복구 금지). AI 404는 "만료"일 수도,
             // "이 승인이 이미 소비됨"일 수도 있고 서버는 둘을 구분할 수 없다 — PENDING으로 되돌리면
