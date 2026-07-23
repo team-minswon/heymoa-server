@@ -33,3 +33,42 @@ fun instantField(path: String, description: String, nullable: Boolean = false): 
         example = DocsFixtures.OCCURRED_AT.toString(),
         format = "date-time",
     )
+
+/**
+ * 공유·개인 챗봇 히스토리 공용 toolEvent 계약 (ToolEventResponse).
+ * USER/ASSISTANT 항목에서 null이라 restdocs 검증상 optional이어야 하지만, 키는 항상 존재하므로
+ * nullable≠optional 규칙대로 계약은 required다. 하위 필드도 같은 이유로 contractRequired다.
+ */
+fun toolEventFields(prefix: String): Array<FieldDescriptor> = arrayOf(
+    fieldWithPath("${prefix}toolEvent").optional()
+        .description("role=TOOL일 때만 값이 있는 구조화된 승인/도구 실행 기록 (그 외 null)")
+        .docsField(JsonFieldType.OBJECT, nullable = true, contractRequired = true),
+    fieldWithPath("${prefix}toolEvent.tool").optional().description("도구 이름")
+        .docsField(JsonFieldType.STRING, contractRequired = true, example = "linear.create_issue"),
+    fieldWithPath("${prefix}toolEvent.decision").optional()
+        .description("승인 확정 기록이면 결정, 실행 결과 기록이면 null")
+        .docsField(
+            JsonFieldType.STRING,
+            nullable = true,
+            contractRequired = true,
+            enumValues = listOf("APPROVED", "REJECTED"),
+            example = "APPROVED",
+        ),
+    fieldWithPath("${prefix}toolEvent.status").optional()
+        .description("실행 결과 기록이면 상태, 승인 확정 기록이면 null")
+        .docsField(
+            JsonFieldType.STRING,
+            nullable = true,
+            contractRequired = true,
+            enumValues = listOf("success", "error"),
+            example = "success",
+        ),
+    fieldWithPath("${prefix}toolEvent.url").optional()
+        .description("생성된 외부 리소스 링크 (없으면 null)")
+        .docsField(
+            JsonFieldType.STRING,
+            nullable = true,
+            contractRequired = true,
+            example = "https://linear.app/heymoa/issue/APP-123",
+        ),
+)

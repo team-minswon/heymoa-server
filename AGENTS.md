@@ -27,6 +27,8 @@
 - API 요청·응답 DTO는 **presentation 계층**에 둡니다.
 - 외부 응답 DTO는 **`Response`** 접미사로 명명합니다.
 - application의 `Result`, `Projection` 및 domain 모델을 API 응답으로 직접 노출하지 않습니다.
+- 위 규칙은 **enum에 적용하지 않습니다** — 도메인 enum을 응답 DTO의 프로퍼티 타입으로 그대로 씁니다. 대신 외부에 노출되는 enum은 값 집합을 `ExposedEnumContractTest`에 못박아, 값 추가·이름 변경이 **테스트를 깨뜨려 계약 변경임을 드러내게** 합니다. presentation enum을 병행하면 값 하나에 두 곳을 고쳐야 하고, 그 비용으로 사는 것(도메인·계약 어휘의 독립)은 지금 필요하지 않습니다.
+- 외부에 보이면 안 되는 값이 도메인 enum에 생기는 시점에, **그 enum만** presentation enum으로 분리합니다. 저장소 전반에 미리 적용하지 않습니다 (YAGNI).
 - Controller에서 application 결과를 presentation 응답 DTO로 변환합니다.
 - REST 계약은 Spring REST Docs와 `restdocs-api-spec` 기반 DocsTest로 검증하고, `build/api-spec/openapi3.yml`을 생성합니다.
 - WebSocket 계약은 저장소 루트의 `asyncapi.yml`을 소스로 관리하고 실제 presentation DTO 직렬화와 함께 검증합니다.

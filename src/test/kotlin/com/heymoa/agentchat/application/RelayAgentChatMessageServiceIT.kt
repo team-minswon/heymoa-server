@@ -3,8 +3,11 @@ package com.heymoa.agentchat.application
 import com.heymoa.agentchat.MemberFixture
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatMessageRole
+import com.heymoa.agentchat.domain.ToolApproval
+import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
+import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.agentchat.saveMemberWithNote
 import com.heymoa.integration.domain.ToolConnection
 import com.heymoa.integration.domain.ToolProvider
@@ -21,6 +24,7 @@ import okhttp3.mockwebserver.MockWebServer
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Test
+import org.springframework.data.repository.findByIdOrNull
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import java.time.Instant
@@ -29,6 +33,7 @@ class RelayAgentChatMessageServiceIT(
     private val service: RelayAgentChatMessageService,
     private val agentChatJpaRepository: AgentChatJpaRepository,
     private val agentChatMessageJpaRepository: AgentChatMessageJpaRepository,
+    private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
     private val toolConnectionJpaRepository: ToolConnectionJpaRepository,
     private val tokenEncryptor: TokenEncryptor,
     private val workspaceJpaRepository: WorkspaceJpaRepository,
@@ -178,6 +183,125 @@ class RelayAgentChatMessageServiceIT(
         }.isInstanceOf(com.heymoa.workspace.application.exception.WorkspaceNotFoundException::class.java)
 
         assertThat(messagesOf(chatId)).isEmpty()
+    }
+
+    @Test
+    fun `승인 이벤트를 등록·확정하고 TOOL 메시지를 tee 저장한다`() {
+        val fixture = saveFixture()
+        val chatId = saveNoteChat(fixture)
+        server.enqueue(
+            sse(
+                "event: tool_approval_request\n" +
+                    "data: {\"approvalId\":\"0K9GVJT2C4AP1\",\"toolCallId\":\"tc-1\"," +
+                    "\"tool\":\"linear.create_issue\"," +
+                    "\"summary\":\"Linear 이슈 생성\"}\n\n" +
+                    "event: tool_approval_resolved\n" +
+                    "data: {\"approvalId\":\"0K9GVJT2C4AP1\",\"decision\":\"APPROVED\"}\n\n" +
+                    "event: tool_call_result\ndata: {\"toolCallId\":\"tc-1\",\"status\":\"success\"," +
+                    "\"summary\":\"APP-12 생성됨\",\"url\":\"https://linear.app/i/APP-12\"}\n\n" +
+                    "event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"완료\"}\n\n",
+            ),
+        )
+        val events = mutableListOf<String>()
+
+        service.relay(fixture.userId, chatId, "질문") { name, _ -> events.add(name) }
+        server.takeRequest()
+
+        assertThat(events)
+            .containsExactly("tool_approval_request", "tool_approval_resolved", "tool_call_result", "message_end")
+        val approval = toolApprovalJpaRepository.findAll().single { it.id == "0K9GVJT2C4AP1" }
+        assertThat(approval.status).isEqualTo(ToolApprovalStatus.APPROVED)
+        assertThat(approval.requestedByUserId).isEqualTo(fixture.userId)
+        assertThat(messagesOf(chatId).map { it.first }).containsExactly(
+            AgentChatMessageRole.USER,
+            AgentChatMessageRole.TOOL,
+            AgentChatMessageRole.TOOL,
+            AgentChatMessageRole.ASSISTANT,
+        )
+        val tools = agentChatMessageJpaRepository.findAll()
+            .filter { it.chatId == chatId && it.role == AgentChatMessageRole.TOOL }
+            .sortedWith(compareBy({ it.createdAt }, { it.id }))
+            .map { listOf(it.content, it.toolName, it.toolDecision, it.toolStatus, it.toolUrl) }
+        assertThat(tools[0]).containsExactly(
+            "테스트님이 승인 → Linear 이슈 생성",
+            "linear.create_issue",
+            "APPROVED",
+            null,
+            null,
+        )
+        assertThat(tools[1]).containsExactly(
+            "APP-12 생성됨",
+            "linear.create_issue",
+            null,
+            "success",
+            "https://linear.app/i/APP-12",
+        )
+    }
+
+    @Test
+    fun `조회 도구는 승인 없이 tool_call_start의 tool로 result가 귀속되고, 승인 도구와 섞여도 각자 귀속된다`() {
+        val fixture = saveFixture()
+        val chatId = saveNoteChat(fixture)
+        server.enqueue(
+            sse(
+                "event: tool_call_start\n" +
+                    "data: {\"toolCallId\":\"tc-read\",\"tool\":\"linear.list_issues\"}\n\n" +
+                    "event: tool_call_result\n" +
+                    "data: {\"toolCallId\":\"tc-read\",\"status\":\"success\",\"summary\":\"이슈 3건 조회됨\"}\n\n" +
+                    "event: tool_approval_request\n" +
+                    "data: {\"approvalId\":\"0K9GVJT2C4AP1\",\"toolCallId\":\"tc-write\"," +
+                    "\"tool\":\"linear.create_issue\"," +
+                    "\"summary\":\"Linear 이슈 생성\"}\n\n" +
+                    "event: tool_approval_resolved\n" +
+                    "data: {\"approvalId\":\"0K9GVJT2C4AP1\",\"decision\":\"APPROVED\"}\n\n" +
+                    "event: tool_call_result\n" +
+                    "data: {\"toolCallId\":\"tc-write\",\"status\":\"success\",\"summary\":\"APP-12 생성됨\"}\n\n" +
+                    "event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"완료\"}\n\n",
+            ),
+        )
+
+        service.relay(fixture.userId, chatId, "질문") { _, _ -> }
+        server.takeRequest()
+
+        // 조회 도구(linear.list_issues)는 승인 row를 만들지 않는다 — 0K9GVJT2C4AP1만 남는다.
+        assertThat(toolApprovalJpaRepository.findAll().map { it.id }).containsExactly("0K9GVJT2C4AP1")
+        val tools = agentChatMessageJpaRepository.findAll()
+            .filter { it.chatId == chatId && it.role == AgentChatMessageRole.TOOL }
+            .sortedWith(compareBy({ it.createdAt }, { it.id }))
+            .map { listOf(it.content, it.toolName, it.toolDecision, it.toolStatus) }
+        assertThat(tools).containsExactly(
+            listOf("이슈 3건 조회됨", "linear.list_issues", null, "success"),
+            listOf("테스트님이 승인 → Linear 이슈 생성", "linear.create_issue", "APPROVED", null),
+            listOf("APP-12 생성됨", "linear.create_issue", null, "success"),
+        )
+    }
+
+    @Test
+    fun `스트림이 끝나도 같은 챗의 다른 스트림이 등록한 승인은 PENDING으로 남는다`() {
+        // 개인 챗봇은 같은 chatId에 동시 스트림이 가능하다(공유와 달리 잠금 없음). chatId 전체를
+        // 만료시키면 아직 대기 중인 다른 스트림의 승인이 죽어 그 유저의 승인 응답이 404가 된다.
+        val fixture = saveFixture()
+        val chatId = saveNoteChat(fixture)
+        toolApprovalJpaRepository.saveAndFlush(
+            ToolApproval.create("0K9GVJT2C4APN", chatId, fixture.userId, "linear.create_issue", null),
+        )
+        server.enqueue(
+            sse(
+                "event: tool_approval_request\n" +
+                    "data: {\"approvalId\":\"0K9GVJT2C4APM\",\"toolCallId\":\"tc-1\"," +
+                    "\"tool\":\"linear.create_issue\"}\n\n" +
+                    "event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답\"}\n\n",
+            ),
+        )
+
+        service.relay(fixture.userId, chatId, "질문") { _, _ -> }
+        server.takeRequest()
+
+        // 이 스트림이 등록한 것만 만료된다.
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4APM")).status)
+            .isEqualTo(ToolApprovalStatus.EXPIRED)
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4APN")).status)
+            .isEqualTo(ToolApprovalStatus.PENDING)
     }
 
     private fun saveFixture() = saveMemberWithNote(

@@ -52,4 +52,10 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
 
     // agent chat
     AGENT_CHAT_NOT_FOUND(HttpStatus.NOT_FOUND, "채팅 세션을 찾을 수 없습니다."),
+    APPROVAL_NOT_FOUND(HttpStatus.NOT_FOUND, "승인 요청을 찾을 수 없습니다."),
+    NOT_APPROVAL_OWNER(HttpStatus.FORBIDDEN, "승인 권한이 없습니다."),
+
+    // note shared chat
+    MEETING_NOT_ACTIVE(HttpStatus.CONFLICT, "녹음 중에만 공유 챗봇을 사용할 수 있습니다."),
+    CHAT_LOCKED(HttpStatus.CONFLICT, "다른 멤버가 입력 중입니다."),
 }

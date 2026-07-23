@@ -53,6 +53,32 @@ class GetAgentChatMessagesServiceIT(
     }
 
     @Test
+    fun `TOOL 메시지는 toolEvent와 함께 조회된다`() {
+        val f = fixture()
+        val chat = agentChatJpaRepository.saveAndFlush(AgentChat.createWorkspaceScope(f.userId, f.workspaceId, "대화"))
+        val chatId = requireNotNull(chat.id)
+        agentChatMessageJpaRepository.saveAndFlush(
+            AgentChatMessage.createTool(
+                chatId,
+                "테스트님이 승인 → Linear 이슈 생성",
+                "linear.create_issue",
+                "APPROVED",
+                null,
+                null,
+            ),
+        )
+
+        val message = service(f.userId, chatId).single()
+
+        assertThat(message.role).isEqualTo(AgentChatMessageRole.TOOL)
+        val toolEvent = requireNotNull(message.toolEvent)
+        assertThat(toolEvent.tool).isEqualTo("linear.create_issue")
+        assertThat(toolEvent.decision).isEqualTo("APPROVED")
+        assertThat(toolEvent.status).isNull()
+        assertThat(toolEvent.url).isNull()
+    }
+
+    @Test
     fun `다른 유저의 채팅은 접근이 거부된다`() {
         val owner = fixture()
         val chat = agentChatJpaRepository.saveAndFlush(
