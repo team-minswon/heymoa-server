@@ -119,7 +119,7 @@ class OpenApi3NormalizerTest {
     }
 
     @Test
-    fun `성공 응답 envelope의 빈 error를 AppError 참조로 치환한다`() {
+    fun `성공 응답 envelope의 빈 error를 항상 null인 스키마로 좁힌다`() {
         val source = tempDir.resolve("openapi3.yaml")
         val snippets = tempDir.resolve("snippets")
         val target = tempDir.resolve("openapi3.yml")
@@ -171,11 +171,12 @@ class OpenApi3NormalizerTest {
 
         val root = yamlMapper.readTree(target.toFile())
         val error = root.at("/components/schemas/CurrentUserResponse/properties/error")
-        assertThat(error.at("/allOf/0/${'$'}ref").asText()).isEqualTo("#/components/schemas/AppError")
         assertThat(error.at("/nullable").asBoolean()).isTrue()
         assertThat(error.at("/description").asText()).isEqualTo("성공 시 null인 오류 정보")
-        // OpenAPI 3.0의 nullable은 type이 있어야 null을 허용 타입에 더한다.
-        assertThat(error.at("/type").asText()).isEqualTo("object")
+        // type을 붙이면 생성기가 가짜 객체 타입을 만들고, allOf로 AppError를 참조하면
+        // 표준 변환에서 실제 `error: null` 응답이 자기 계약을 위반한다.
+        assertThat(error.has("type")).isFalse()
+        assertThat(error.has("allOf")).isFalse()
         assertThat(root.at("/components/schemas/CurrentUserResponse/required").map { it.asText() })
             .contains("error")
     }

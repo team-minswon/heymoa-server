@@ -219,10 +219,17 @@ object OpenApi3Normalizer {
     }
 
     /**
-     * 성공 응답 envelope의 `error`는 런타임에 항상 null이지만, descriptor의 `JsonFieldType.NULL`이
-     * properties 없는 `type: object`로 떨어져 생성기가 `{ [key: string]: unknown } | null`을 만든다.
-     * 오류 응답과 같은 `AppError`를 가리키게 해서 클라이언트가 한 타입으로 다루도록 한다.
-     * OpenAPI 3.0은 `$ref` 옆에 `nullable`을 두지 못하므로 `allOf` 한 겹이 필요하다.
+     * 성공 응답 envelope의 `error`는 런타임에 **항상 null**이다. 그런데 descriptor의
+     * `JsonFieldType.NULL`이 properties 없는 `type: object`로 떨어져 생성기가
+     * `{ [key: string]: unknown } | null`이라는 가짜 객체 타입을 만든다.
+     *
+     * `AppError`를 `allOf`로 참조하고 `nullable: true`를 붙이는 흔한 우회는 쓰지 않는다.
+     * OpenAPI 3.0 → JSON Schema 표준 변환에서 `nullable`은 바깥 `type`에만 null을 더하고
+     * `allOf` 안의 `AppError`는 그대로 남아, 실제 `error: null` 응답이 자기 계약을 위반한다
+     * (`@openapi-contrib/openapi-schema-to-json-schema` + ajv로 확인).
+     *
+     * 값이 생기지 않는 경로에 타입을 붙이는 대신 "항상 null"을 그대로 적는다. `type`을 빼면
+     * 변환 결과가 빈 스키마라 null이 통과하고, 생성기는 전용 모델 파일 없이 `unknown | null`로 인라인한다.
      */
     private fun normalizeEnvelopeErrorSchemas(root: ObjectNode) {
         val schemas = (root.path("components") as? ObjectNode)?.path("schemas") as? ObjectNode ?: return
@@ -239,11 +246,6 @@ object OpenApi3Normalizer {
         if (error != null && error.isBareObject()) {
             val description = error.path("description").asText()
             error.removeAll()
-            // `type: object`를 남긴다. OpenAPI 3.0의 nullable은 "type이 지정한 허용 타입에 null을
-            // 더한다"고 정의돼 있어, type이 없으면 엄격한 validator가 nullable을 무시하고 실제
-            // `error: null` 응답을 계약 위반으로 본다. type을 붙여도 생성기 출력은 `AppError | null`로 같다.
-            error.put("type", "object")
-            error.putArray("allOf").add(schemaRef("AppError"))
             error.put("nullable", true)
             if (description.isNotBlank()) error.put("description", description)
         }
