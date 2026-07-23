@@ -123,7 +123,7 @@ class AgentChatController(
     fun resolveApproval(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable @Size(min = 13, max = 13) chatId: String,
-        @PathVariable @Size(min = 1, max = 64) approvalId: String,
+        @PathVariable @Size(min = 13, max = 13) approvalId: String,
         @Valid @RequestBody request: ResolveToolApprovalRequest,
     ): ResponseEntity<Unit> {
         resolveToolApprovalService(principal.userId, chatId, approvalId, request.decision)

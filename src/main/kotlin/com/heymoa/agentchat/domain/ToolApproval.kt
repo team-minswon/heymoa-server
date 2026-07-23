@@ -11,14 +11,15 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * id는 AI(에이전트 서버)가 발급하는 approvalId다. 서버 발급 TSID가 아니므로 @Tsid를 쓰지 않고
- * 길이만 검증한다.
+ * id는 AI(에이전트 서버)가 발급하는 approvalId다. 승인 API path와 공유 챗봇 조회 응답에 노출되는
+ * 공개 식별자라 AGENTS.md ⑤에 따라 13자 TSID다. 다만 발급 주체가 AI라 서버가 생성하지 않으므로
+ * @Tsid를 쓰지 않고 길이만 검증한다.
  */
 @Entity
 @Table(name = "agent_chat_approvals")
 class ToolApproval private constructor(
     @Id
-    @Column(length = 64, nullable = false, updatable = false)
+    @Column(length = 13, nullable = false, updatable = false)
     val id: String,
     @Column(name = "chat_id", length = 13, nullable = false)
     val chatId: String,
@@ -39,7 +40,7 @@ class ToolApproval private constructor(
         protected set
 
     init {
-        require(id.isNotBlank() && id.length <= 64) { "승인 ID는 1~64자여야 합니다." }
+        require(id.length == 13) { "승인 ID는 13자리여야 합니다." }
         require(chatId.length == 13) { "채팅 ID는 13자리여야 합니다." }
         require(requestedByUserId.length == 13) { "요청자 ID는 13자리여야 합니다." }
         require(tool.isNotBlank() && tool.length <= 100) { "도구 이름은 1~100자여야 합니다." }

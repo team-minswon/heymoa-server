@@ -69,7 +69,7 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
     private val assistantMessageId = "0K9GVJT2C4Q4C"
     private val approvedToolMessageId = "0K9GVJT2C4Q5D"
     private val resultToolMessageId = "0K9GVJT2C4Q6E"
-    private val approvalId = "ap-9f1c2b"
+    private val approvalId = "0K9GVJT2C4Q7F"
 
     // 잠금은 스트림을 열기 전 동기 단계에서 획득하고, 그 결과를 중계 스레드로 넘긴다.
     private val acquiredLock =
@@ -435,9 +435,11 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
         fieldWithPath("data.lock.pendingApproval")
             .description("승인 대기 중이면 관전자 표시용 정보 (대기가 없으면 null) — 관전자 폴링 대상")
             .docsField(JsonFieldType.OBJECT, nullable = true),
-        fieldWithPath("data.lock.pendingApproval.approvalId")
-            .description("승인 요청 식별자 (AI 발급, 1~64자) — 승인 API 경로에 사용")
-            .docsField(JsonFieldType.STRING, minLength = 1, maxLength = 64, example = approvalId),
+        tsidField(
+            "data.lock.pendingApproval.approvalId",
+            "승인 요청의 13자 TSID (heymoa-ai 발급) — 승인 API 경로에 사용",
+            approvalId,
+        ),
         fieldWithPath("data.lock.pendingApproval.tool").description("승인 대기 중인 도구 이름")
             .docsField(JsonFieldType.STRING, example = "linear.create_issue"),
         fieldWithPath("data.lock.pendingApproval.summary").optional()

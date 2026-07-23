@@ -41,14 +41,15 @@ class ToolApprovalEventHandlerIT(
             userId,
             "테스트",
             "tool_approval_request",
-            """{"approvalId":"ap-1","toolCallId":"tc-1","tool":"linear.create_issue","summary":"Linear 이슈 생성"}""",
+            """{"approvalId":"0K9GVJT2C4AP1","toolCallId":"tc-1",""" +
+                """"tool":"linear.create_issue","summary":"Linear 이슈 생성"}""",
             emptyMap(),
             recorder.callback,
         )
 
         // 등록한 approvalId를 호출자(relay)에게 알려야 스트림 스코프로 모아 자기 것만 만료시킬 수 있다.
-        assertThat(registered).isEqualTo("ap-1")
-        val row = requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-1"))
+        assertThat(registered).isEqualTo("0K9GVJT2C4AP1")
+        val row = requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP1"))
         assertThat(row.status).isEqualTo(ToolApprovalStatus.PENDING)
         assertThat(row.chatId).isEqualTo(CHAT_ID)
         assertThat(row.requestedByUserId).isEqualTo(userId)
@@ -68,8 +69,21 @@ class ToolApprovalEventHandlerIT(
         // 재수신은 등록이 아니므로 null — 남의(또는 이미 등록된) 승인을 내 만료 대상으로 가져가지 않는다.
         assertThat(reRegistered).isNull()
         assertThat(toolApprovalJpaRepository.count()).isEqualTo(1)
-        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-1")).tool)
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP1")).tool)
             .isEqualTo("linear.create_issue")
+    }
+
+    @Test
+    fun `13자 TSID가 아닌 approvalId는 등록하지 않고 스트림을 죽이지 않는다`() {
+        // 계약상 heymoa-ai가 13자 TSID로 발급한다. 어기면 등록만 건너뛰고 passthrough는 계속돼야 한다.
+        val userId = saveUserId()
+        val recorder = Recorder()
+
+        val registered = request(userId, recorder, approvalId = "ap-9f1c2b")
+
+        assertThat(registered).isNull()
+        assertThat(toolApprovalJpaRepository.count()).isZero()
+        assertThat(recorder.calls).isEmpty()
     }
 
     @Test
@@ -83,12 +97,12 @@ class ToolApprovalEventHandlerIT(
             userId,
             "테스트",
             "tool_approval_resolved",
-            """{"approvalId":"ap-1","decision":"APPROVED"}""",
+            """{"approvalId":"0K9GVJT2C4AP1","decision":"APPROVED"}""",
             emptyMap(),
             recorder.callback,
         )
 
-        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-1")).status)
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP1")).status)
             .isEqualTo(ToolApprovalStatus.APPROVED)
         assertThat(recorder.calls).containsExactly(
             listOf("테스트님이 승인 → Linear 이슈 생성", "linear.create_issue", "APPROVED", null, null),
@@ -105,7 +119,7 @@ class ToolApprovalEventHandlerIT(
             userId,
             "테스트",
             "tool_approval_resolved",
-            """{"approvalId":"ap-없음","decision":"REJECTED"}""",
+            """{"approvalId":"0K9GVJT2C4AP0","decision":"REJECTED"}""",
             emptyMap(),
             recorder.callback,
         )
@@ -119,13 +133,13 @@ class ToolApprovalEventHandlerIT(
         val userId = saveUserId()
         val recorder = Recorder()
         request(userId, recorder)
-        val resolved = """{"approvalId":"ap-1","decision":"APPROVED"}"""
+        val resolved = """{"approvalId":"0K9GVJT2C4AP1","decision":"APPROVED"}"""
         handler.handle(CHAT_ID, userId, "테스트", "tool_approval_resolved", resolved, emptyMap(), recorder.callback)
 
         handler.handle(CHAT_ID, userId, "테스트", "tool_approval_resolved", resolved, emptyMap(), recorder.callback)
 
         assertThat(recorder.calls).hasSize(1)
-        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-1")).status)
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP1")).status)
             .isEqualTo(ToolApprovalStatus.APPROVED)
     }
 
@@ -137,20 +151,20 @@ class ToolApprovalEventHandlerIT(
         val userId = saveUserId()
         val recorder = Recorder()
         request(userId, recorder)
-        toolApprovalRepository.expireIfPending("ap-1")
+        toolApprovalRepository.expireIfPending("0K9GVJT2C4AP1")
 
         handler.handle(
             CHAT_ID,
             userId,
             "테스트",
             "tool_approval_resolved",
-            """{"approvalId":"ap-1","decision":"APPROVED"}""",
+            """{"approvalId":"0K9GVJT2C4AP1","decision":"APPROVED"}""",
             emptyMap(),
             recorder.callback,
         )
 
         assertThat(recorder.calls).hasSize(1)
-        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-1")).status)
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP1")).status)
             .isEqualTo(ToolApprovalStatus.APPROVED)
     }
 
@@ -173,7 +187,7 @@ class ToolApprovalEventHandlerIT(
         assertThat(recorder.calls).containsExactly(
             listOf("APP-12 생성됨", "linear.create_issue", null, "success", "https://linear.app/i/APP-12"),
         )
-        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-1")).status)
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP1")).status)
             .isEqualTo(ToolApprovalStatus.PENDING)
     }
 
@@ -238,28 +252,28 @@ class ToolApprovalEventHandlerIT(
     fun `expirePending은 넘겨받은 승인의 PENDING만 EXPIRED로 바꾼다`() {
         val userId = saveUserId()
         val recorder = Recorder()
-        request(userId, recorder, approvalId = "ap-1")
-        request(userId, recorder, approvalId = "ap-2")
-        request(userId, recorder, approvalId = "ap-3")
+        request(userId, recorder, approvalId = "0K9GVJT2C4AP1")
+        request(userId, recorder, approvalId = "0K9GVJT2C4AP2")
+        request(userId, recorder, approvalId = "0K9GVJT2C4AP3")
         handler.handle(
             CHAT_ID,
             userId,
             "테스트",
             "tool_approval_resolved",
-            """{"approvalId":"ap-1","decision":"APPROVED"}""",
+            """{"approvalId":"0K9GVJT2C4AP1","decision":"APPROVED"}""",
             emptyMap(),
             recorder.callback,
         )
 
-        handler.expirePending(setOf("ap-1", "ap-2"))
+        handler.expirePending(setOf("0K9GVJT2C4AP1", "0K9GVJT2C4AP2"))
 
         // 이미 확정된 건은 조건부 UPDATE라 되돌아가지 않는다.
-        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-1")).status)
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP1")).status)
             .isEqualTo(ToolApprovalStatus.APPROVED)
-        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-2")).status)
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP2")).status)
             .isEqualTo(ToolApprovalStatus.EXPIRED)
         // 같은 챗이어도 넘기지 않은 승인(= 다른 스트림 것)은 그대로 PENDING이다.
-        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-3")).status)
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP3")).status)
             .isEqualTo(ToolApprovalStatus.PENDING)
     }
 
@@ -274,7 +288,7 @@ class ToolApprovalEventHandlerIT(
             userId,
             "테스트",
             "tool_approval_request",
-            """{"approvalId":"ap-1"}""",
+            """{"approvalId":"0K9GVJT2C4AP1"}""",
             emptyMap(),
             recorder.callback,
         )
@@ -283,7 +297,7 @@ class ToolApprovalEventHandlerIT(
             userId,
             "테스트",
             "tool_approval_resolved",
-            """{"approvalId":"ap-1"}""",
+            """{"approvalId":"0K9GVJT2C4AP1"}""",
             emptyMap(),
             recorder.callback,
         )
@@ -310,7 +324,7 @@ class ToolApprovalEventHandlerIT(
         assertThat(
             handler.extractToolCallId(
                 "tool_approval_request",
-                """{"approvalId":"ap-1","toolCallId":"tc-2","tool":"linear.create_issue"}""",
+                """{"approvalId":"0K9GVJT2C4AP1","toolCallId":"tc-2","tool":"linear.create_issue"}""",
             ),
         ).isEqualTo("tc-2" to "linear.create_issue")
         assertThat(handler.extractToolCallId("tool_call_start", """{"toolCallId":"tc-1"}""")).isNull()
@@ -320,7 +334,7 @@ class ToolApprovalEventHandlerIT(
     private fun request(
         userId: String,
         recorder: Recorder,
-        approvalId: String = "ap-1",
+        approvalId: String = "0K9GVJT2C4AP1",
         tool: String = "linear.create_issue",
     ): String? = handler.handle(
         CHAT_ID,

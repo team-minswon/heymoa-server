@@ -147,12 +147,12 @@ class GetNoteSharedChatMessagesServiceIT(
         val f = fixture()
         val chatId = service(f.userId, f.noteId).chatId
         toolApprovalJpaRepository.saveAndFlush(
-            ToolApproval.create("ap-9f1c2b", chatId, f.userId, "linear.create_issue", "Linear 이슈 생성"),
+            ToolApproval.create("0K9GVJT2C4Q7F", chatId, f.userId, "linear.create_issue", "Linear 이슈 생성"),
         )
 
         val pending = requireNotNull(service(f.userId, f.noteId).pendingApproval)
 
-        assertThat(pending.approvalId).isEqualTo("ap-9f1c2b")
+        assertThat(pending.approvalId).isEqualTo("0K9GVJT2C4Q7F")
         assertThat(pending.tool).isEqualTo("linear.create_issue")
         assertThat(pending.summary).isEqualTo("Linear 이슈 생성")
     }
@@ -163,12 +163,12 @@ class GetNoteSharedChatMessagesServiceIT(
         val f = fixture()
         val chatId = service(f.userId, f.noteId).chatId
         toolApprovalJpaRepository.saveAndFlush(
-            ToolApproval.create("ap-9f1c2b", chatId, f.userId, "linear.create_issue", "Linear 이슈 생성"),
+            ToolApproval.create("0K9GVJT2C4Q7F", chatId, f.userId, "linear.create_issue", "Linear 이슈 생성"),
         )
         jdbcTemplate.update(
             "update agent_chat_approvals set created_at = ? where id = ?",
             Timestamp.from(Instant.now().minus(ToolApproval.WAIT_TIMEOUT).minusSeconds(1)),
-            "ap-9f1c2b",
+            "0K9GVJT2C4Q7F",
         )
 
         assertThat(service(f.userId, f.noteId).pendingApproval).isNull()
@@ -178,7 +178,7 @@ class GetNoteSharedChatMessagesServiceIT(
     fun `해소된 승인은 pendingApproval이 null이다`() {
         val f = fixture()
         val chatId = service(f.userId, f.noteId).chatId
-        val approval = ToolApproval.create("ap-9f1c2b", chatId, f.userId, "linear.create_issue", null)
+        val approval = ToolApproval.create("0K9GVJT2C4Q7F", chatId, f.userId, "linear.create_issue", null)
         approval.resolve(ToolApprovalStatus.APPROVED)
         toolApprovalJpaRepository.saveAndFlush(approval)
 

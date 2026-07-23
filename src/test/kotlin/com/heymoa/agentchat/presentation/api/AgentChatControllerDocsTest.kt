@@ -85,7 +85,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
     private lateinit var heartbeatScheduler: ScheduledExecutorService
 
     private val chatId = "0K9GVJT2C4Q2A"
-    private val approvalId = "ap-9f1c2b"
+    private val approvalId = "0K9GVJT2C4Q7F"
 
     // 같은 operation의 모든 테스트에서 동일해야 한다.
     private val historyDescription =
@@ -720,8 +720,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
 
     private fun approvalPathParameters() = listOf(
         tsidParameter("chatId", "채팅 세션의 13자리 TSID", chatId),
-        parameterWithName("approvalId").description("승인 요청 식별자 (AI 발급, 1~64자)")
-            .docsParameter(minLength = 1, maxLength = 64, example = approvalId),
+        tsidParameter("approvalId", "승인 요청의 13자 TSID (heymoa-ai 발급)", approvalId),
     )
 
     private fun resolveToolApprovalRequestField() =

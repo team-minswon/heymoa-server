@@ -7,7 +7,7 @@ import io.kotest.matchers.shouldBe
 
 class ToolApprovalTest :
     DescribeSpec({
-        val approvalId = "approval-abc-123"
+        val approvalId = "0HZX2K7M9Q4AA"
         val chatId = "0HZX2K7M9Q4AB"
         val userId = "0HZX2K7M9Q4AC"
         val tool = "send_email"
@@ -30,15 +30,12 @@ class ToolApprovalTest :
                 approval.summary shouldBe null
             }
 
-            it("빈 approvalId를 거부한다") {
+            it("13자리가 아닌 approvalId를 거부한다") {
                 shouldThrow<IllegalArgumentException> {
                     ToolApproval.create("", chatId, userId, tool, null)
                 }
-            }
-
-            it("64자를 초과하는 approvalId를 거부한다") {
                 shouldThrow<IllegalArgumentException> {
-                    ToolApproval.create("a".repeat(65), chatId, userId, tool, null)
+                    ToolApproval.create("ap-9f1c2b", chatId, userId, tool, null)
                 }
             }
 

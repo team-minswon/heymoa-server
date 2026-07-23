@@ -33,29 +33,35 @@ class ExpireStaleToolApprovalsServiceIT(
         // 프로세스가 배포·강제 종료로 죽어 relay의 finally 정리가 못 돈 잔존 승인의 안전망.
         // relay는 PENDING만 만료시키므로 claim된 RESOLVING의 유일한 정리 경로가 여기다.
         val userId = saveUserId()
-        savePending("ap-stale", userId)
-        savePending("ap-fresh", userId)
-        savePending("ap-resolving-stale", userId)
-        savePending("ap-resolving-fresh", userId)
-        val approved = savePending("ap-approved", userId)
+        // approvalId는 13자 TSID다(AI 발급).
+        val stale = "0K9GVJT2C4AS1"
+        val fresh = "0K9GVJT2C4AS2"
+        val resolvingStale = "0K9GVJT2C4AS3"
+        val resolvingFresh = "0K9GVJT2C4AS4"
+        val approvedId = "0K9GVJT2C4AS5"
+        savePending(stale, userId)
+        savePending(fresh, userId)
+        savePending(resolvingStale, userId)
+        savePending(resolvingFresh, userId)
+        val approved = savePending(approvedId, userId)
         approved.resolve(ToolApprovalStatus.APPROVED)
         toolApprovalJpaRepository.saveAndFlush(approved)
-        assertThat(toolApprovalRepository.claimForResolution("ap-resolving-stale")).isTrue()
-        assertThat(toolApprovalRepository.claimForResolution("ap-resolving-fresh")).isTrue()
-        backdate("ap-stale")
-        backdate("ap-resolving-stale")
-        backdate("ap-approved")
+        assertThat(toolApprovalRepository.claimForResolution(resolvingStale)).isTrue()
+        assertThat(toolApprovalRepository.claimForResolution(resolvingFresh)).isTrue()
+        backdate(stale)
+        backdate(resolvingStale)
+        backdate(approvedId)
 
         service()
 
-        assertThat(statusOf("ap-stale")).isEqualTo(ToolApprovalStatus.EXPIRED)
-        assertThat(statusOf("ap-resolving-stale")).isEqualTo(ToolApprovalStatus.EXPIRED)
+        assertThat(statusOf(stale)).isEqualTo(ToolApprovalStatus.EXPIRED)
+        assertThat(statusOf(resolvingStale)).isEqualTo(ToolApprovalStatus.EXPIRED)
         // 상한 내 PENDING은 아직 재개 가능한 승인이다 — 건드리면 진행 중인 대기를 죽인다.
-        assertThat(statusOf("ap-fresh")).isEqualTo(ToolApprovalStatus.PENDING)
+        assertThat(statusOf(fresh)).isEqualTo(ToolApprovalStatus.PENDING)
         // 상한 내 RESOLVING은 중계가 진행 중이다 — 만료시키면 곧 올 resolved tee와 경합한다.
-        assertThat(statusOf("ap-resolving-fresh")).isEqualTo(ToolApprovalStatus.RESOLVING)
+        assertThat(statusOf(resolvingFresh)).isEqualTo(ToolApprovalStatus.RESOLVING)
         // 이미 확정된 row는 상한을 넘겼어도 조건부 UPDATE라 되돌아가지 않는다.
-        assertThat(statusOf("ap-approved")).isEqualTo(ToolApprovalStatus.APPROVED)
+        assertThat(statusOf(approvedId)).isEqualTo(ToolApprovalStatus.APPROVED)
     }
 
     private fun savePending(approvalId: String, userId: String): ToolApproval = toolApprovalJpaRepository

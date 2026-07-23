@@ -192,9 +192,11 @@ class RelayAgentChatMessageServiceIT(
         server.enqueue(
             sse(
                 "event: tool_approval_request\n" +
-                    "data: {\"approvalId\":\"ap-1\",\"toolCallId\":\"tc-1\",\"tool\":\"linear.create_issue\"," +
+                    "data: {\"approvalId\":\"0K9GVJT2C4AP1\",\"toolCallId\":\"tc-1\"," +
+                    "\"tool\":\"linear.create_issue\"," +
                     "\"summary\":\"Linear 이슈 생성\"}\n\n" +
-                    "event: tool_approval_resolved\ndata: {\"approvalId\":\"ap-1\",\"decision\":\"APPROVED\"}\n\n" +
+                    "event: tool_approval_resolved\n" +
+                    "data: {\"approvalId\":\"0K9GVJT2C4AP1\",\"decision\":\"APPROVED\"}\n\n" +
                     "event: tool_call_result\ndata: {\"toolCallId\":\"tc-1\",\"status\":\"success\"," +
                     "\"summary\":\"APP-12 생성됨\",\"url\":\"https://linear.app/i/APP-12\"}\n\n" +
                     "event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"완료\"}\n\n",
@@ -207,7 +209,7 @@ class RelayAgentChatMessageServiceIT(
 
         assertThat(events)
             .containsExactly("tool_approval_request", "tool_approval_resolved", "tool_call_result", "message_end")
-        val approval = toolApprovalJpaRepository.findAll().single { it.id == "ap-1" }
+        val approval = toolApprovalJpaRepository.findAll().single { it.id == "0K9GVJT2C4AP1" }
         assertThat(approval.status).isEqualTo(ToolApprovalStatus.APPROVED)
         assertThat(approval.requestedByUserId).isEqualTo(fixture.userId)
         assertThat(messagesOf(chatId).map { it.first }).containsExactly(
@@ -247,9 +249,11 @@ class RelayAgentChatMessageServiceIT(
                     "event: tool_call_result\n" +
                     "data: {\"toolCallId\":\"tc-read\",\"status\":\"success\",\"summary\":\"이슈 3건 조회됨\"}\n\n" +
                     "event: tool_approval_request\n" +
-                    "data: {\"approvalId\":\"ap-1\",\"toolCallId\":\"tc-write\",\"tool\":\"linear.create_issue\"," +
+                    "data: {\"approvalId\":\"0K9GVJT2C4AP1\",\"toolCallId\":\"tc-write\"," +
+                    "\"tool\":\"linear.create_issue\"," +
                     "\"summary\":\"Linear 이슈 생성\"}\n\n" +
-                    "event: tool_approval_resolved\ndata: {\"approvalId\":\"ap-1\",\"decision\":\"APPROVED\"}\n\n" +
+                    "event: tool_approval_resolved\n" +
+                    "data: {\"approvalId\":\"0K9GVJT2C4AP1\",\"decision\":\"APPROVED\"}\n\n" +
                     "event: tool_call_result\n" +
                     "data: {\"toolCallId\":\"tc-write\",\"status\":\"success\",\"summary\":\"APP-12 생성됨\"}\n\n" +
                     "event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"완료\"}\n\n",
@@ -259,8 +263,8 @@ class RelayAgentChatMessageServiceIT(
         service.relay(fixture.userId, chatId, "질문") { _, _ -> }
         server.takeRequest()
 
-        // 조회 도구(linear.list_issues)는 승인 row를 만들지 않는다 — ap-1만 남는다.
-        assertThat(toolApprovalJpaRepository.findAll().map { it.id }).containsExactly("ap-1")
+        // 조회 도구(linear.list_issues)는 승인 row를 만들지 않는다 — 0K9GVJT2C4AP1만 남는다.
+        assertThat(toolApprovalJpaRepository.findAll().map { it.id }).containsExactly("0K9GVJT2C4AP1")
         val tools = agentChatMessageJpaRepository.findAll()
             .filter { it.chatId == chatId && it.role == AgentChatMessageRole.TOOL }
             .sortedWith(compareBy({ it.createdAt }, { it.id }))
@@ -279,12 +283,13 @@ class RelayAgentChatMessageServiceIT(
         val fixture = saveFixture()
         val chatId = saveNoteChat(fixture)
         toolApprovalJpaRepository.saveAndFlush(
-            ToolApproval.create("ap-other", chatId, fixture.userId, "linear.create_issue", null),
+            ToolApproval.create("0K9GVJT2C4APN", chatId, fixture.userId, "linear.create_issue", null),
         )
         server.enqueue(
             sse(
                 "event: tool_approval_request\n" +
-                    "data: {\"approvalId\":\"ap-mine\",\"toolCallId\":\"tc-1\",\"tool\":\"linear.create_issue\"}\n\n" +
+                    "data: {\"approvalId\":\"0K9GVJT2C4APM\",\"toolCallId\":\"tc-1\"," +
+                    "\"tool\":\"linear.create_issue\"}\n\n" +
                     "event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답\"}\n\n",
             ),
         )
@@ -293,9 +298,9 @@ class RelayAgentChatMessageServiceIT(
         server.takeRequest()
 
         // 이 스트림이 등록한 것만 만료된다.
-        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-mine")).status)
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4APM")).status)
             .isEqualTo(ToolApprovalStatus.EXPIRED)
-        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-other")).status)
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4APN")).status)
             .isEqualTo(ToolApprovalStatus.PENDING)
     }
 

@@ -447,7 +447,7 @@ class ResolveToolApprovalServiceIT(
     private fun approval(): ToolApproval = requireNotNull(toolApprovalJpaRepository.findByIdOrNull(APPROVAL_ID))
 
     companion object {
-        private const val APPROVAL_ID = "ap-1"
+        private const val APPROVAL_ID = "0K9GVJT2C4AP1"
 
         /** 어떤 챗에도 속하지 않는 13자리 id — chatId 불일치(404) 검증용. */
         private const val OTHER_CHAT_ID = "0K9GVJT2C4Q2B"
