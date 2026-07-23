@@ -81,10 +81,10 @@ class RelayNoteSharedChatMessageService(
                 requestedBy,
                 message,
                 credentials.credentials,
+                // 취소 확인은 SSE 클라이언트의 입력 행 루프에서 이뤄진다 — 이벤트 콜백에만 걸면
+                // comment만 흐르는 스트림에서 연결과 스레드가 무기한 남는다.
+                isCancelled,
             ) { name, data ->
-                // 클라이언트가 이미 끊겼으면(SSE 타임아웃·전송 오류) 계속 중계할 이유가 없다.
-                // 여기서 끊어야 upstream 소비가 멈추고 finally의 해제가 곧바로 실행된다.
-                if (isCancelled()) throw AgentChatStreamException("클라이언트 연결이 종료되었습니다.")
                 // 갱신 실패는 플래그로도 남긴다. terminal 프레임의 콜백은 SSE 클라이언트가
                 // runCatching으로 감싸(web 끊김에도 tee를 보존하려고) 예외를 삼키므로,
                 // 예외 전파만 믿으면 잠금을 잃은 채 ASSISTANT가 저장된다.

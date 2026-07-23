@@ -339,6 +339,23 @@ class RelayNoteSharedChatMessageServiceIT(
     }
 
     @Test
+    fun `이벤트 없이 comment만 흘러도 취소되면 중계를 멈춘다`() {
+        val f = startActiveMeeting()
+        // heartbeat comment만 흐르는 스트림. 이름 있는 이벤트가 없어 콜백은 한 번도 호출되지 않는다 —
+        // 취소를 입력 행마다 확인하지 않으면 연결과 executor 스레드가 그대로 남는다.
+        server.enqueue(sse(": ping\n\n".repeat(50)))
+        val lock = service.acquireLock(f.userId, f.noteId)
+
+        assertThatThrownBy {
+            service.relay(f.userId, f.noteId, "질문", lock, { true }, onEvent = { _, _ -> })
+        }.isInstanceOf(AgentChatStreamException::class.java)
+        server.takeRequest()
+
+        assertThat(requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId)).isLockedAt(Instant.now()))
+            .isFalse()
+    }
+
+    @Test
     fun `error도 잠금을 푼 뒤에 내보낸다`() {
         val f = startActiveMeeting()
         server.enqueue(sse("event: error\ndata: {\"code\":\"LLM_PROVIDER_ERROR\",\"message\":\"장애\"}\n\n"))

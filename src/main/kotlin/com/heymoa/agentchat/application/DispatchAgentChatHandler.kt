@@ -19,6 +19,7 @@ class DispatchAgentChatHandler(private val agentChatSseClient: AgentChatSseClien
         requestedBy: String,
         message: String,
         toolCredentials: Map<String, String>,
+        isCancelled: () -> Boolean = { false },
         onEvent: (String, String) -> Unit,
     ): String? {
         val request = AgentChatMessageApiRequest(
@@ -29,6 +30,6 @@ class DispatchAgentChatHandler(private val agentChatSseClient: AgentChatSseClien
             requestedBy = requestedBy,
             toolCredentials = toolCredentials,
         )
-        return agentChatSseClient.stream(chatId, request, onEvent)
+        return agentChatSseClient.stream(chatId, request, isCancelled, onEvent)
     }
 }
