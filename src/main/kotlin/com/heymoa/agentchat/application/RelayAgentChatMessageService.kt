@@ -4,8 +4,7 @@ import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.domain.AgentChatScope
 import com.heymoa.note.application.NoteAccessHandler
-import com.heymoa.user.application.UserRepository
-import com.heymoa.user.application.exception.UserNotFoundException
+import com.heymoa.user.application.UserNameHandler
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.springframework.stereotype.Service
 
@@ -18,7 +17,7 @@ class RelayAgentChatMessageService(
     private val agentChatAccessHandler: AgentChatAccessHandler,
     private val noteAccessHandler: NoteAccessHandler,
     private val workspaceAccessHandler: WorkspaceAccessHandler,
-    private val userRepository: UserRepository,
+    private val userNameHandler: UserNameHandler,
     private val appendAgentChatMessageHandler: AppendAgentChatMessageHandler,
     private val toolCredentialsHandler: ToolCredentialsHandler,
     private val dispatchAgentChatHandler: DispatchAgentChatHandler,
@@ -33,7 +32,7 @@ class RelayAgentChatMessageService(
         val chat = agentChatAccessHandler.requireOwnedChat(userId, chatId)
         requireCurrentMembership(userId, chat)
         val credentials = toolCredentialsHandler.buildForWorkspace(chat.workspaceId)
-        val requestedBy = userRepository.findById(userId)?.name ?: throw UserNotFoundException()
+        val requestedBy = userNameHandler.requireName(userId)
         appendAgentChatMessageHandler.append(chatId, AgentChatMessageRole.USER, message)
 
         var terminalEvent: Pair<String, String>? = null

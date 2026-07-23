@@ -29,20 +29,24 @@ class AgentChatSseClient(
         .requestFactory(sseRequestFactory())
         .build()
 
-    fun stream(chatId: String, request: AgentChatMessageApiRequest, onEvent: (String, String) -> Unit): String? =
-        restClient.post()
-            .uri("/internal/v1/agent-chats/{chatId}/messages", chatId)
-            .accept(MediaType.TEXT_EVENT_STREAM)
-            .contentType(MediaType.APPLICATION_JSON)
-            .body(request)
-            .exchange { _, response ->
-                if (!response.statusCode.is2xxSuccessful) {
-                    throw AgentChatStreamException("heymoa-ai가 SSE 대신 ${response.statusCode} 를 반환했습니다.")
-                }
-                parse(response.body, onEvent)
+    fun stream(
+        chatId: String,
+        request: AgentChatMessageApiRequest,
+        onLine: () -> Unit = {},
+        onEvent: (String, String) -> Unit,
+    ): String? = restClient.post()
+        .uri("/internal/v1/agent-chats/{chatId}/messages", chatId)
+        .accept(MediaType.TEXT_EVENT_STREAM)
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(request)
+        .exchange { _, response ->
+            if (!response.statusCode.is2xxSuccessful) {
+                throw AgentChatStreamException("heymoa-ai가 SSE 대신 ${response.statusCode} 를 반환했습니다.")
             }
+            parse(response.body, onLine, onEvent)
+        }
 
-    private fun parse(input: InputStream, onEvent: (String, String) -> Unit): String? {
+    private fun parse(input: InputStream, onLine: () -> Unit, onEvent: (String, String) -> Unit): String? {
         var eventName: String? = null
         var finalContent: String? = null
         var terminated = false
@@ -76,6 +80,10 @@ class AgentChatSseClient(
 
         input.bufferedReader().useLines { lines ->
             for (line in lines) {
+                // 이름 있는 이벤트가 아니라 입력 행마다 호출자에게 제어를 넘긴다 — comment(`: ping`)만
+                // 흐르는 스트림에서는 onEvent가 불리지 않아 취소·잠금 갱신이 통째로 멈춘다.
+                // 호출자가 던지는 예외는 그대로 전파되어 중계를 끊는다.
+                onLine()
                 when {
                     line.startsWith("event:") -> eventName = line.substringAfter("event:").trim()
 

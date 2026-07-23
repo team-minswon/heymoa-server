@@ -1,0 +1,96 @@
+package com.heymoa.agentchat.presentation.api
+
+import com.heymoa.agentchat.application.GetNoteSharedChatMessagesService
+import com.heymoa.agentchat.application.NoteSharedChatLockHandler.Companion.LOCK_TTL_SECONDS
+import com.heymoa.agentchat.application.RelayNoteSharedChatMessageService
+import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_SSE_EXECUTOR
+import com.heymoa.agentchat.presentation.api.dto.NoteSharedChatResponse
+import com.heymoa.agentchat.presentation.api.dto.SendAgentChatMessageRequest
+import com.heymoa.common.presentation.api.response.AppResponse
+import com.heymoa.common.presentation.api.security.UserPrincipal
+import jakarta.validation.Valid
+import jakarta.validation.constraints.Size
+import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.core.task.TaskExecutor
+import org.springframework.core.task.TaskRejectedException
+import org.springframework.http.MediaType
+import org.springframework.http.ResponseEntity
+import org.springframework.security.core.annotation.AuthenticationPrincipal
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
+import java.util.concurrent.atomic.AtomicBoolean
+
+@RestController
+class NoteSharedChatController(
+    private val getNoteSharedChatMessagesService: GetNoteSharedChatMessagesService,
+    private val relayNoteSharedChatMessageService: RelayNoteSharedChatMessageService,
+    @Qualifier(AGENT_CHAT_SSE_EXECUTOR) private val taskExecutor: TaskExecutor,
+) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    @GetMapping("/v1/notes/{noteId}/chat/messages")
+    fun history(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable @Size(min = 13, max = 13) noteId: String,
+    ): ResponseEntity<AppResponse<NoteSharedChatResponse>> {
+        val result = getNoteSharedChatMessagesService(principal.userId, noteId)
+        return ResponseEntity.ok(AppResponse.success(NoteSharedChatResponse.from(result)))
+    }
+
+    @PostMapping("/v1/notes/{noteId}/chat/messages", produces = [MediaType.TEXT_EVENT_STREAM_VALUE])
+    fun sendMessage(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable @Size(min = 13, max = 13) noteId: String,
+        @Valid @RequestBody request: SendAgentChatMessageRequest,
+    ): SseEmitter {
+        // 스트림을 열기 전에 멤버십(404)·회의 ACTIVE(409)·잠금 획득(409)을 동기 단계에서 끝낸다.
+        // 획득을 중계 스레드로 미루면 두 요청이 나란히 통과해 각자 SSE를 연 뒤 패배한 쪽이
+        // 계약상 409 JSON 대신 오류로 끝난 스트림을 받는다.
+        val lock = relayNoteSharedChatMessageService.acquireLock(principal.userId, noteId)
+        val emitter = SseEmitter(SSE_TIMEOUT_MS)
+        // 타임아웃·전송 오류로 클라이언트가 끊겨도 emitter는 중계 작업을 취소하지 못한다.
+        // 신호를 넘겨 중계가 스스로 멈춰야 잠금이 풀리고 executor 스레드도 돌아온다.
+        val cancelled = AtomicBoolean(false)
+        emitter.onTimeout { cancelled.set(true) }
+        emitter.onError { cancelled.set(true) }
+        try {
+            taskExecutor.execute {
+                runCatching {
+                    relayNoteSharedChatMessageService.relay(
+                        principal.userId,
+                        noteId,
+                        request.message,
+                        lock,
+                        cancelled::get,
+                    ) { name, data ->
+                        // passthrough: AI가 만든 이벤트명/데이터를 변환 없이 그대로 web으로 흘려보낸다.
+                        emitter.send(SseEmitter.event().name(name).data(data))
+                    }
+                }.onSuccess { emitter.complete() }
+                    .onFailure { e ->
+                        log.warn("공유 챗봇 중계 실패: noteId={}, {}", noteId, e.message)
+                        emitter.completeWithError(e)
+                    }
+            }
+        } catch (e: TaskRejectedException) {
+            // 동시 스트림 상한 초과: 큐잉하지 않고 즉시 거부하고 web에 오류로 알린다.
+            // 중계가 시작되지 않아 아무도 해제해주지 않으므로 여기서 풀지 않으면 TTL만큼 노트가 잠긴다.
+            log.warn("공유 챗봇 SSE 동시 상한 초과로 거부: noteId={}", noteId)
+            relayNoteSharedChatMessageService.releaseLock(principal.userId, lock)
+            emitter.completeWithError(e)
+        }
+        return emitter
+    }
+
+    companion object {
+        // 잠금 TTL과 같은 값으로 묶는다. 이 시각에 emitter가 끊기면 취소 신호가 서고, 중계는 다음
+        // 입력 행에서 멈춘 뒤 잠금을 푼다. 이벤트조차 오지 않는 유휴 상태는 upstream read timeout이 끊는다.
+        // 이 값과 잠금 TTL·갱신 주기·read timeout은 서로 전제를 이룬다 — 관계 정리는 APP-127.
+        private const val SSE_TIMEOUT_MS = LOCK_TTL_SECONDS * 1000
+    }
+}
