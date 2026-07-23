@@ -42,7 +42,10 @@ class NoteSharedChatController(
         return ResponseEntity.ok(AppResponse.success(NoteSharedChatResponse.from(result)))
     }
 
-    @PostMapping("/v1/notes/{noteId}/chat/messages", produces = [MediaType.TEXT_EVENT_STREAM_VALUE])
+    @PostMapping(
+        "/v1/notes/{noteId}/chat/messages",
+        produces = [MediaType.TEXT_EVENT_STREAM_VALUE, MediaType.APPLICATION_JSON_VALUE],
+    )
     fun sendMessage(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable @Size(min = 13, max = 13) noteId: String,

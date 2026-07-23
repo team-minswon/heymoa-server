@@ -67,7 +67,10 @@ class AgentChatController(
         return ResponseEntity.ok(AppResponse.success(result?.let(AgentChatResponse::from)))
     }
 
-    @PostMapping("/v1/agent-chats/{chatId}/messages", produces = [MediaType.TEXT_EVENT_STREAM_VALUE])
+    @PostMapping(
+        "/v1/agent-chats/{chatId}/messages",
+        produces = [MediaType.TEXT_EVENT_STREAM_VALUE, MediaType.APPLICATION_JSON_VALUE],
+    )
     fun sendMessage(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable @Size(min = 13, max = 13) chatId: String,

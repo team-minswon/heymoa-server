@@ -81,15 +81,16 @@ class RelayNoteSharedChatMessageService(
                 requestedBy,
                 message,
                 credentials.credentials,
-                // 취소 확인은 SSE 클라이언트의 입력 행 루프에서 이뤄진다 — 이벤트 콜백에만 걸면
-                // comment만 흐르는 스트림에서 연결과 스레드가 무기한 남는다.
-                isCancelled,
+                // 취소 확인과 잠금 갱신은 SSE 입력 행마다 한다. 이벤트 콜백에만 걸면 comment(`: ping`)만
+                // 흐르는 스트림에서 연결·스레드가 남고 잠금도 갱신되지 않아 TTL이 지나면 남에게 넘어간다.
+                // 갱신 실패는 플래그로도 남긴다 — terminal 프레임 콜백은 SSE 클라이언트가 runCatching으로
+                // 감싸(web 끊김에도 tee를 보존하려고) 예외를 삼키기 때문이다.
+                onLine = {
+                    if (isCancelled()) throw AgentChatStreamException("클라이언트 연결이 종료되었습니다.")
+                    renewIfDue(lock.chatId, userId, generation)?.let { generation = it } ?: run { lockLost = true }
+                    if (lockLost) throw ChatLockedException(LOCK_LOST_MESSAGE)
+                },
             ) { name, data ->
-                // 갱신 실패는 플래그로도 남긴다. terminal 프레임의 콜백은 SSE 클라이언트가
-                // runCatching으로 감싸(web 끊김에도 tee를 보존하려고) 예외를 삼키므로,
-                // 예외 전파만 믿으면 잠금을 잃은 채 ASSISTANT가 저장된다.
-                renewIfDue(lock.chatId, userId, generation)?.let { generation = it } ?: run { lockLost = true }
-                if (lockLost) throw ChatLockedException(LOCK_LOST_MESSAGE)
                 // 종료 이벤트는 보류했다가 잠금을 푼 뒤 내보낸다 — 먼저 보내면 클라이언트의
                 // 즉시 재전송이 아직 남아 있는 잠금에 걸린다. error도 terminal이라 같이 다룬다.
                 if (name in TERMINAL_EVENTS) terminalEvent = name to data else onEvent(name, data)
