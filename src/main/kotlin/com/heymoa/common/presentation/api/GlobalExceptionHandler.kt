@@ -18,11 +18,18 @@ import com.heymoa.note.application.exception.MeetingNotInProgressException
 import com.heymoa.note.application.exception.MeetingNotPausedException
 import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.application.exception.NoteNotFoundException
+import com.heymoa.notification.application.exception.NotificationNotFoundException
 import com.heymoa.project.application.exception.ProjectHasNotesException
 import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
 import com.heymoa.user.application.exception.UserNotFoundException
+import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
+import com.heymoa.workspace.application.exception.DuplicatePendingInvitationException
+import com.heymoa.workspace.application.exception.InvitationAccessDeniedException
+import com.heymoa.workspace.application.exception.InvitationNotFoundException
+import com.heymoa.workspace.application.exception.InvitationNotPendingException
+import com.heymoa.workspace.application.exception.InviteeNotFoundException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import org.slf4j.LoggerFactory
@@ -46,6 +53,12 @@ class GlobalExceptionHandler {
             is UserNotFoundException -> AppErrorType.USER_NOT_FOUND
             is WorkspaceNotFoundException -> AppErrorType.WORKSPACE_NOT_FOUND
             is WorkspaceAccessDeniedException -> AppErrorType.WORKSPACE_ACCESS_DENIED
+            is InviteeNotFoundException -> AppErrorType.INVITEE_NOT_FOUND
+            is AlreadyWorkspaceMemberException -> AppErrorType.ALREADY_WORKSPACE_MEMBER
+            is DuplicatePendingInvitationException -> AppErrorType.DUPLICATE_PENDING_INVITATION
+            is InvitationNotFoundException -> AppErrorType.INVITATION_NOT_FOUND
+            is InvitationNotPendingException -> AppErrorType.INVITATION_NOT_PENDING
+            is InvitationAccessDeniedException -> AppErrorType.INVITATION_ACCESS_DENIED
             is ProjectNotFoundException -> AppErrorType.PROJECT_NOT_FOUND
             is ProjectHasNotesException -> AppErrorType.PROJECT_HAS_NOTES
             is NoteNotFoundException -> AppErrorType.NOTE_NOT_FOUND
@@ -61,6 +74,7 @@ class GlobalExceptionHandler {
             is IntegrationNotFoundException -> AppErrorType.INTEGRATION_NOT_FOUND
             is OAuthRefreshRequiredException -> AppErrorType.OAUTH_REAUTH_REQUIRED
             is AgentChatNotFoundException -> AppErrorType.AGENT_CHAT_NOT_FOUND
+            is NotificationNotFoundException -> AppErrorType.NOTIFICATION_NOT_FOUND
             is ApprovalNotFoundException -> AppErrorType.APPROVAL_NOT_FOUND
             is NotApprovalOwnerException -> AppErrorType.NOT_APPROVAL_OWNER
             is MeetingNotActiveException -> AppErrorType.MEETING_NOT_ACTIVE

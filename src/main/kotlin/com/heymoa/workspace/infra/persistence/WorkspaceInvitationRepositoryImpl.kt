@@ -1,0 +1,27 @@
+package com.heymoa.workspace.infra.persistence
+
+import com.heymoa.workspace.application.WorkspaceInvitationRepository
+import com.heymoa.workspace.domain.WorkspaceInvitation
+import com.heymoa.workspace.domain.WorkspaceInvitationStatus
+import org.springframework.data.repository.findByIdOrNull
+import org.springframework.stereotype.Repository
+
+@Repository
+class WorkspaceInvitationRepositoryImpl(
+    private val workspaceInvitationJpaRepository: WorkspaceInvitationJpaRepository,
+) : WorkspaceInvitationRepository {
+    override fun save(invitation: WorkspaceInvitation): WorkspaceInvitation =
+        workspaceInvitationJpaRepository.saveAndFlush(invitation)
+
+    override fun findById(id: String): WorkspaceInvitation? = workspaceInvitationJpaRepository.findByIdOrNull(id)
+
+    override fun findByIdForUpdate(id: String): WorkspaceInvitation? =
+        workspaceInvitationJpaRepository.findByIdForUpdate(id)
+
+    override fun existsPending(workspaceId: String, inviteeUserId: String): Boolean =
+        workspaceInvitationJpaRepository.existsByWorkspaceIdAndInviteeUserIdAndStatus(
+            workspaceId,
+            inviteeUserId,
+            WorkspaceInvitationStatus.PENDING,
+        )
+}

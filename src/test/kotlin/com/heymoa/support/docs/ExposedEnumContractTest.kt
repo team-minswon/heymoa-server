@@ -6,8 +6,10 @@ import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.note.domain.MeetingStatus
+import com.heymoa.notification.domain.NotificationType
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
+import com.heymoa.workspace.domain.WorkspaceInvitationStatus
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -40,6 +42,8 @@ class ExposedEnumContractTest {
         assertThat(names<AgentChatMessageRole>()).containsExactly("USER", "ASSISTANT", "TOOL")
         assertThat(names<NoteSharedChatMessageRole>()).containsExactly("USER", "ASSISTANT", "TOOL")
         assertThat(names<WorkspaceMemberRole>()).containsExactly("ADMIN", "MEMBER")
+        assertThat(names<WorkspaceInvitationStatus>()).containsExactly("PENDING", "ACCEPTED", "DECLINED", "CANCELED")
+        assertThat(names<NotificationType>()).containsExactly("WORKSPACE_INVITATION")
         // scope만 소문자로 직렬화된다(AgentChatResponse.from, ?scope= 파라미터) — 노출 형태로 못박는다.
         assertThat(names<AgentChatScope>().map { it.lowercase() }).containsExactly("workspace", "note")
     }
