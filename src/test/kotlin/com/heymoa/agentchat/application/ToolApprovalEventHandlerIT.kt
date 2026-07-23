@@ -41,6 +41,7 @@ class ToolApprovalEventHandlerIT(
             "테스트",
             "tool_approval_request",
             """{"approvalId":"ap-1","toolCallId":"tc-1","tool":"linear.create_issue","summary":"Linear 이슈 생성"}""",
+            emptyMap(),
             recorder.callback,
         )
 
@@ -78,6 +79,7 @@ class ToolApprovalEventHandlerIT(
             "테스트",
             "tool_approval_resolved",
             """{"approvalId":"ap-1","decision":"APPROVED"}""",
+            emptyMap(),
             recorder.callback,
         )
 
@@ -99,6 +101,7 @@ class ToolApprovalEventHandlerIT(
             "테스트",
             "tool_approval_resolved",
             """{"approvalId":"ap-없음","decision":"REJECTED"}""",
+            emptyMap(),
             recorder.callback,
         )
 
@@ -112,9 +115,9 @@ class ToolApprovalEventHandlerIT(
         val recorder = Recorder()
         request(userId, recorder)
         val resolved = """{"approvalId":"ap-1","decision":"APPROVED"}"""
-        handler.handle(CHAT_ID, userId, "테스트", "tool_approval_resolved", resolved, recorder.callback)
+        handler.handle(CHAT_ID, userId, "테스트", "tool_approval_resolved", resolved, emptyMap(), recorder.callback)
 
-        handler.handle(CHAT_ID, userId, "테스트", "tool_approval_resolved", resolved, recorder.callback)
+        handler.handle(CHAT_ID, userId, "테스트", "tool_approval_resolved", resolved, emptyMap(), recorder.callback)
 
         assertThat(recorder.calls).hasSize(1)
         assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-1")).status)
@@ -122,7 +125,7 @@ class ToolApprovalEventHandlerIT(
     }
 
     @Test
-    fun `result는 summary·status·url로 tee하고 row를 바꾸지 않는다`() {
+    fun `result는 toolCallId 맵에서 tool을 찾아 summary·status·url로 tee하고 row를 바꾸지 않는다`() {
         val userId = saveUserId()
         val recorder = Recorder()
         request(userId, recorder)
@@ -133,6 +136,7 @@ class ToolApprovalEventHandlerIT(
             "테스트",
             "tool_call_result",
             """{"toolCallId":"tc-1","status":"success","summary":"APP-12 생성됨","url":"https://linear.app/i/APP-12"}""",
+            mapOf("tc-1" to "linear.create_issue"),
             recorder.callback,
         )
 
@@ -141,6 +145,45 @@ class ToolApprovalEventHandlerIT(
         )
         assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-1")).status)
             .isEqualTo(ToolApprovalStatus.PENDING)
+    }
+
+    @Test
+    fun `조회 도구는 승인 row 없이 맵의 tool로 result가 귀속된다`() {
+        val userId = saveUserId()
+        val recorder = Recorder()
+
+        handler.handle(
+            CHAT_ID,
+            userId,
+            "테스트",
+            "tool_call_result",
+            """{"toolCallId":"tc-read","status":"success","summary":"이슈 3건 조회됨"}""",
+            mapOf("tc-read" to "linear.list_issues"),
+            recorder.callback,
+        )
+
+        assertThat(toolApprovalJpaRepository.count()).isZero()
+        assertThat(recorder.calls).containsExactly(
+            listOf("이슈 3건 조회됨", "linear.list_issues", null, "success", null),
+        )
+    }
+
+    @Test
+    fun `맵에 없는 toolCallId의 result는 unknown으로 fallback한다`() {
+        val userId = saveUserId()
+        val recorder = Recorder()
+
+        handler.handle(
+            CHAT_ID,
+            userId,
+            "테스트",
+            "tool_call_result",
+            """{"toolCallId":"tc-미등록","status":"success"}""",
+            mapOf("tc-1" to "linear.create_issue"),
+            recorder.callback,
+        )
+
+        assertThat(recorder.calls).containsExactly(listOf("도구 실행 성공", "unknown", null, "success", null))
     }
 
     @Test
@@ -154,6 +197,7 @@ class ToolApprovalEventHandlerIT(
             "테스트",
             "tool_call_result",
             """{"toolCallId":"tc-1","status":"error"}""",
+            emptyMap(),
             recorder.callback,
         )
 
@@ -172,6 +216,7 @@ class ToolApprovalEventHandlerIT(
             "테스트",
             "tool_approval_resolved",
             """{"approvalId":"ap-1","decision":"APPROVED"}""",
+            emptyMap(),
             recorder.callback,
         )
 
@@ -188,13 +233,53 @@ class ToolApprovalEventHandlerIT(
         val userId = saveUserId()
         val recorder = Recorder()
 
-        handler.handle(CHAT_ID, userId, "테스트", "tool_approval_request", "json 아님", recorder.callback)
-        handler.handle(CHAT_ID, userId, "테스트", "tool_approval_request", """{"approvalId":"ap-1"}""", recorder.callback)
-        handler.handle(CHAT_ID, userId, "테스트", "tool_approval_resolved", """{"approvalId":"ap-1"}""", recorder.callback)
-        handler.handle(CHAT_ID, userId, "테스트", "tool_call_result", """{"toolCallId":"tc-1"}""", recorder.callback)
+        handler.handle(CHAT_ID, userId, "테스트", "tool_approval_request", "json 아님", emptyMap(), recorder.callback)
+        handler.handle(
+            CHAT_ID,
+            userId,
+            "테스트",
+            "tool_approval_request",
+            """{"approvalId":"ap-1"}""",
+            emptyMap(),
+            recorder.callback,
+        )
+        handler.handle(
+            CHAT_ID,
+            userId,
+            "테스트",
+            "tool_approval_resolved",
+            """{"approvalId":"ap-1"}""",
+            emptyMap(),
+            recorder.callback,
+        )
+        handler.handle(
+            CHAT_ID,
+            userId,
+            "테스트",
+            "tool_call_result",
+            """{"toolCallId":"tc-1"}""",
+            emptyMap(),
+            recorder.callback,
+        )
 
         assertThat(toolApprovalJpaRepository.count()).isZero()
         assertThat(recorder.calls).isEmpty()
+    }
+
+    @Test
+    fun `extractToolCallId는 tool_call_start와 tool_approval_request의 toolCallId·tool을 추출한다`() {
+        assertThat(
+            handler.extractToolCallId("tool_call_start", """{"toolCallId":"tc-1","tool":"linear.list_issues"}"""),
+        )
+            .isEqualTo("tc-1" to "linear.list_issues")
+        assertThat(
+            handler.extractToolCallId(
+                "tool_approval_request",
+                """{"approvalId":"ap-1","toolCallId":"tc-2","tool":"linear.create_issue"}""",
+            ),
+        ).isEqualTo("tc-2" to "linear.create_issue")
+        assertThat(handler.extractToolCallId("tool_call_start", """{"toolCallId":"tc-1"}""")).isNull()
+        assertThat(handler.extractToolCallId("tool_call_start", "json 아님")).isNull()
     }
 
     private fun request(
@@ -209,6 +294,7 @@ class ToolApprovalEventHandlerIT(
             "테스트",
             "tool_approval_request",
             """{"approvalId":"$approvalId","toolCallId":"tc-1","tool":"$tool","summary":"Linear 이슈 생성"}""",
+            emptyMap(),
             recorder.callback,
         )
     }

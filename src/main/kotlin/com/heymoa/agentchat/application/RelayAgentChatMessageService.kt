@@ -6,6 +6,7 @@ import com.heymoa.agentchat.domain.AgentChatScope
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.user.application.UserNameHandler
 import com.heymoa.workspace.application.WorkspaceAccessHandler
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 
 /**
@@ -23,6 +24,8 @@ class RelayAgentChatMessageService(
     private val toolApprovalEventHandler: ToolApprovalEventHandler,
     private val dispatchAgentChatHandler: DispatchAgentChatHandler,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     /** 스트림을 열기 전 fail-fast: 소유권 + 현재 멤버십 (scope 분기). */
     fun requireOwnedChat(userId: String, chatId: String) {
         val chat = agentChatAccessHandler.requireOwnedChat(userId, chatId)
@@ -37,6 +40,10 @@ class RelayAgentChatMessageService(
             val requestedBy = userNameHandler.requireName(userId)
             appendAgentChatMessageHandler.append(chatId, AgentChatMessageRole.USER, message)
 
+            // 스트림 스코프 toolCallId→tool 맵. tool_call_result는 toolCallId로만 시작 이벤트와
+            // 짝을 이루므로(tool_call_start 또는 tool_approval_request) result tee의 toolName은
+            // 이 맵에서 조회한다 — approval row의 "최신 1건" 추정은 조회 도구·다중 도구에서 틀린다.
+            val toolCallIdToTool = mutableMapOf<String, String>()
             var terminalEvent: Pair<String, String>? = null
             val finalContent = dispatchAgentChatHandler.stream(
                 chatId,
@@ -47,9 +54,13 @@ class RelayAgentChatMessageService(
                 message,
                 credentials.credentials,
             ) { name, data ->
+                if (name in ToolApprovalEventHandler.TOOL_CALL_ID_SOURCE_EVENTS) {
+                    toolApprovalEventHandler.extractToolCallId(name, data)
+                        ?.let { (toolCallId, tool) -> toolCallIdToTool[toolCallId] = tool }
+                }
                 // 승인 3종은 등록·확정·TOOL tee를 태우되 passthrough도 유지한다(터미널 아님).
                 if (name in ToolApprovalEventHandler.APPROVAL_EVENTS) {
-                    toolApprovalEventHandler.handle(chatId, userId, requestedBy, name, data) {
+                    toolApprovalEventHandler.handle(chatId, userId, requestedBy, name, data, toolCallIdToTool) {
                             content,
                             toolName,
                             decision,
@@ -67,7 +78,9 @@ class RelayAgentChatMessageService(
             terminalEvent?.let { (name, data) -> onEvent(name, data) }
         } finally {
             // 스트림이 끝나면 승인은 더 진행될 수 없다 — 잔존 PENDING을 EXPIRED로 정리한다.
-            toolApprovalEventHandler.expirePending(chatId)
+            // M2: 여기서 던지면 위에서 이미 성공한(혹은 진행 중이던) 원래 예외/정상 흐름을 삼키므로 감싼다.
+            runCatching { toolApprovalEventHandler.expirePending(chatId) }
+                .onFailure { log.warn("잔존 PENDING 승인 정리 실패: chatId={}", chatId, it) }
         }
     }
 

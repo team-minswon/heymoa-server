@@ -8,6 +8,4 @@ interface ToolApprovalRepository {
     fun findById(id: String): ToolApproval?
 
     fun findAllPendingByChatId(chatId: String): List<ToolApproval>
-
-    fun findLatestByChatId(chatId: String): ToolApproval?
 }

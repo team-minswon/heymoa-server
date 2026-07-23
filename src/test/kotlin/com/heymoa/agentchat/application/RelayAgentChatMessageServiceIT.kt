@@ -234,6 +234,42 @@ class RelayAgentChatMessageServiceIT(
         )
     }
 
+    @Test
+    fun `조회 도구는 승인 없이 tool_call_start의 tool로 result가 귀속되고, 승인 도구와 섞여도 각자 귀속된다`() {
+        val fixture = saveFixture()
+        val chatId = saveNoteChat(fixture)
+        server.enqueue(
+            sse(
+                "event: tool_call_start\n" +
+                    "data: {\"toolCallId\":\"tc-read\",\"tool\":\"linear.list_issues\"}\n\n" +
+                    "event: tool_call_result\n" +
+                    "data: {\"toolCallId\":\"tc-read\",\"status\":\"success\",\"summary\":\"이슈 3건 조회됨\"}\n\n" +
+                    "event: tool_approval_request\n" +
+                    "data: {\"approvalId\":\"ap-1\",\"toolCallId\":\"tc-write\",\"tool\":\"linear.create_issue\"," +
+                    "\"summary\":\"Linear 이슈 생성\"}\n\n" +
+                    "event: tool_approval_resolved\ndata: {\"approvalId\":\"ap-1\",\"decision\":\"APPROVED\"}\n\n" +
+                    "event: tool_call_result\n" +
+                    "data: {\"toolCallId\":\"tc-write\",\"status\":\"success\",\"summary\":\"APP-12 생성됨\"}\n\n" +
+                    "event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"완료\"}\n\n",
+            ),
+        )
+
+        service.relay(fixture.userId, chatId, "질문") { _, _ -> }
+        server.takeRequest()
+
+        // 조회 도구(linear.list_issues)는 승인 row를 만들지 않는다 — ap-1만 남는다.
+        assertThat(toolApprovalJpaRepository.findAll().map { it.id }).containsExactly("ap-1")
+        val tools = agentChatMessageJpaRepository.findAll()
+            .filter { it.chatId == chatId && it.role == AgentChatMessageRole.TOOL }
+            .sortedWith(compareBy({ it.createdAt }, { it.id }))
+            .map { listOf(it.content, it.toolName, it.toolDecision, it.toolStatus) }
+        assertThat(tools).containsExactly(
+            listOf("이슈 3건 조회됨", "linear.list_issues", null, "success"),
+            listOf("테스트님이 승인 → Linear 이슈 생성", "linear.create_issue", "APPROVED", null),
+            listOf("APP-12 생성됨", "linear.create_issue", null, "success"),
+        )
+    }
+
     private fun saveFixture() = saveMemberWithNote(
         workspaceJpaRepository,
         userJpaRepository,

@@ -27,14 +27,26 @@ class ToolApprovalEventHandler(
         requestedBy: String,
         eventName: String,
         dataJson: String,
+        toolCallIdToTool: Map<String, String>,
         appendTool: (content: String, toolName: String, decision: String?, status: String?, url: String?) -> Unit,
     ) {
         val payload = parse(eventName, dataJson) ?: return
         when (eventName) {
             EVENT_APPROVAL_REQUEST -> register(chatId, requestedByUserId, payload)
             EVENT_APPROVAL_RESOLVED -> resolveAndTee(chatId, requestedBy, payload, appendTool)
-            EVENT_CALL_RESULT -> teeResult(chatId, payload, appendTool)
+            EVENT_CALL_RESULT -> teeResult(chatId, payload, toolCallIdToTool, appendTool)
         }
+    }
+
+    /**
+     * tool_call_start/tool_approval_request 수신 시 relay가 스트림-스코프 맵(toolCallId→tool)을
+     * 채우는 용도 — DB 접근 없음, 트랜잭션 불필요. 둘 다 payload에 toolCallId·tool을 필수로 갖는다.
+     */
+    fun extractToolCallId(eventName: String, dataJson: String): Pair<String, String>? {
+        val payload = parse(eventName, dataJson) ?: return null
+        val toolCallId = payload.text("toolCallId") ?: return null
+        val tool = payload.text("tool") ?: return null
+        return toolCallId to tool
     }
 
     /** relay 종료 시 잔존 PENDING 정리 — 스트림이 죽으면 승인은 더 진행될 수 없다(pendingApproval 영구 잔존 방지). */
@@ -76,6 +88,8 @@ class ToolApprovalEventHandler(
         val row = toolApprovalRepository.findById(approvalId)?.takeIf { it.chatId == chatId }
         if (row == null) {
             // 서버 재시작 등으로 등록이 유실된 경우 — 기록은 남긴다(tee만).
+            // M1: row가 없으면 status 분기(PENDING 재수신 방지)를 못 타므로, 같은 resolved가 재수신될
+            // 때마다(멱등 보장 없이) 매번 tee된다 — 희귀 경로(재시작 직후 재전송)라 감내한다.
             log.warn("tool_approval_resolved인데 승인 row가 없음 — tee만 수행: chatId={}, approvalId={}", chatId, approvalId)
         } else if (row.status != ToolApprovalStatus.PENDING) {
             // 재수신 — 이미 확정·tee됐으므로 중복 기록하지 않는다.
@@ -92,6 +106,7 @@ class ToolApprovalEventHandler(
     private fun teeResult(
         chatId: String,
         payload: JsonNode,
+        toolCallIdToTool: Map<String, String>,
         appendTool: (String, String, String?, String?, String?) -> Unit,
     ) {
         val status = payload.text("status")
@@ -101,9 +116,11 @@ class ToolApprovalEventHandler(
         }
         val content = payload.text("summary")
             ?: if (status == "success") "도구 실행 성공" else "도구 실행 실패"
-        // ponytail: result payload에는 tool 이름이 없다(계약). 스트림은 승인 1건씩 직렬 진행이므로 이 챗의
-        // 최신 approval의 tool로 귀속한다 — toolCallId 정확 매핑이 필요해지면 approval row에 tool_call_id 추가.
-        val toolName = toolApprovalRepository.findLatestByChatId(chatId)?.tool ?: UNKNOWN_TOOL
+        // tool_call_result는 계약상 toolCallId로 tool_call_start(조회 도구)/tool_approval_request(쓰기
+        // 도구)와 짝을 이룬다 — relay가 그 두 이벤트 수신 시 채워 둔 스트림-스코프 맵에서 조회한다.
+        // 짝이 안 잡히면(재시작 등으로 시작 이벤트를 못 받은 경우) unknown으로 fallback한다.
+        val toolCallId = payload.text("toolCallId")
+        val toolName = toolCallId?.let { toolCallIdToTool[it] } ?: UNKNOWN_TOOL
         appendTool(content, toolName, null, status, payload.text("url"))
     }
 
@@ -118,10 +135,14 @@ class ToolApprovalEventHandler(
         path(field).takeIf { it.isTextual }?.asText()?.takeIf { it.isNotBlank() }
 
     companion object {
+        const val EVENT_CALL_START = "tool_call_start"
         const val EVENT_APPROVAL_REQUEST = "tool_approval_request"
         const val EVENT_APPROVAL_RESOLVED = "tool_approval_resolved"
         const val EVENT_CALL_RESULT = "tool_call_result"
         val APPROVAL_EVENTS = setOf(EVENT_APPROVAL_REQUEST, EVENT_APPROVAL_RESOLVED, EVENT_CALL_RESULT)
+
+        /** toolCallId→tool 맵을 채워야 하는 이벤트 — result 귀속의 근거. */
+        val TOOL_CALL_ID_SOURCE_EVENTS = setOf(EVENT_CALL_START, EVENT_APPROVAL_REQUEST)
         private const val UNKNOWN_TOOL = "unknown"
     }
 }

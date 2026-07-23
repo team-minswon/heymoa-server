@@ -14,7 +14,4 @@ class ToolApprovalRepositoryImpl(private val jpaRepository: ToolApprovalJpaRepos
 
     override fun findAllPendingByChatId(chatId: String): List<ToolApproval> =
         jpaRepository.findAllByChatIdAndStatus(chatId, ToolApprovalStatus.PENDING)
-
-    override fun findLatestByChatId(chatId: String): ToolApproval? =
-        jpaRepository.findFirstByChatIdOrderByCreatedAtDesc(chatId)
 }
