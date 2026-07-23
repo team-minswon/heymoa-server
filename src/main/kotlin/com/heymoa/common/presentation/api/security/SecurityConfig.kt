@@ -3,6 +3,7 @@ package com.heymoa.common.presentation.api.security
 import com.heymoa.common.presentation.api.security.oauth2.HttpCookieOAuth2AuthorizationRequestRepository
 import com.heymoa.common.presentation.api.security.oauth2.OAuth2AuthenticationFailureHandler
 import com.heymoa.common.presentation.api.security.oauth2.OAuth2AuthenticationSuccessHandler
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.actuate.autoconfigure.security.servlet.EndpointRequest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -16,6 +17,7 @@ import org.springframework.security.config.annotation.web.invoke
 import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.security.web.SecurityFilterChain
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter
 import org.springframework.security.web.savedrequest.NullRequestCache
 import org.springframework.web.cors.CorsConfiguration
 import org.springframework.web.cors.CorsConfigurationSource
@@ -31,6 +33,7 @@ class SecurityConfig(
     private val oauth2AuthenticationFailureHandler: OAuth2AuthenticationFailureHandler,
     private val cookieAuthorizationRequestRepository: HttpCookieOAuth2AuthorizationRequestRepository,
     private val cookieBearerTokenResolver: CookieBearerTokenResolver,
+    @Value("\${internal-api.token}") private val internalApiToken: String,
 ) {
 
     @Bean
@@ -50,8 +53,36 @@ class SecurityConfig(
         return http.build()
     }
 
+    /**
+     * heymoa-ai 전용 내부 경로. 쿠키 인증과 무관하므로 oauth2 설정을 걸지 않고
+     * [InternalTokenAuthenticationFilter]가 세운 인증만 본다 — **기본값은 차단**이라
+     * 새 internal 엔드포인트가 자동으로 보호된다.
+     */
     @Bean
     @Order(1)
+    fun internalSecurityFilterChain(http: HttpSecurity): SecurityFilterChain {
+        http {
+            securityMatcher("/internal/**")
+            httpBasic { disable() }
+            formLogin { disable() }
+            logout { disable() }
+            requestCache { NullRequestCache() }
+            csrf { disable() }
+            sessionManagement { sessionCreationPolicy = SessionCreationPolicy.STATELESS }
+            exceptionHandling {
+                authenticationEntryPoint = this@SecurityConfig.authenticationEntryPoint
+                accessDeniedHandler = this@SecurityConfig.accessDeniedHandler
+            }
+            addFilterBefore<UsernamePasswordAuthenticationFilter>(InternalTokenAuthenticationFilter(internalApiToken))
+            authorizeHttpRequests {
+                authorize(anyRequest, authenticated)
+            }
+        }
+        return http.build()
+    }
+
+    @Bean
+    @Order(2)
     fun securityFilterChain(http: HttpSecurity): SecurityFilterChain {
         http {
             httpBasic { disable() }
@@ -82,7 +113,6 @@ class SecurityConfig(
                 authorize(HttpMethod.POST, "/v1/auth/refresh", permitAll)
                 authorize(HttpMethod.POST, "/v1/auth/logout", permitAll)
                 authorize("/v1/auth/oauth2/**", permitAll)
-                authorize("/internal/**", permitAll)
                 authorize(HttpMethod.GET, "/v1/integrations/*/callback", permitAll)
                 authorize(anyRequest, authenticated)
             }

@@ -4,6 +4,7 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
 import com.heymoa.analysis.application.PersistAnalysisResultService
+import com.heymoa.common.presentation.api.security.InternalTokenAuthenticationFilter
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.tsidParameter
@@ -37,6 +38,7 @@ class AnalysisCallbackControllerDocsTest : AbstractDocsTest() {
 
         mockMvc.perform(
             post("/internal/v1/callbacks/analyses/{analysisId}", DocsFixtures.ANALYSIS_ID)
+                .header(InternalTokenAuthenticationFilter.INTERNAL_TOKEN_HEADER, INTERNAL_TOKEN)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body),
         )
@@ -76,6 +78,7 @@ class AnalysisCallbackControllerDocsTest : AbstractDocsTest() {
 
         mockMvc.perform(
             post("/internal/v1/callbacks/analyses/{analysisId}", DocsFixtures.ANALYSIS_ID)
+                .header(InternalTokenAuthenticationFilter.INTERNAL_TOKEN_HEADER, INTERNAL_TOKEN)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body),
         )
@@ -98,5 +101,10 @@ class AnalysisCallbackControllerDocsTest : AbstractDocsTest() {
                     ),
                 ),
             )
+    }
+
+    companion object {
+        /** application-test.yml의 internal-api.token — 필터가 실제로 대조한다. */
+        private const val INTERNAL_TOKEN = "test-internal-token"
     }
 }
