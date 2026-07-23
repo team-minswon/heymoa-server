@@ -8,11 +8,12 @@ import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.infra.ai.AgentChatApprovalClient
 import com.heymoa.note.application.NoteAccessHandler
 import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
 /**
- * 승인 응답 조율: 존재·상태(404) → 입력자(403) → **재개 직전 현재 멤버십 재검증** → 원자적 claim →
- * AI 재개 중계.
+ * 승인 응답 조율: [존재·상태(404) → 입력자(403) → **재개 직전 현재 멤버십·회의 재검증** → 원자적
+ * claim]을 한 트랜잭션·노트 락으로 묶고([validateAndClaim]), AI 재개 중계는 그 밖에서 한다([relayDecision]).
  * 승인은 스트림 밖 별도 HTTP 요청이라 승인 요청 생성 시점의 권한만 믿으면 그 사이 워크스페이스에서
  * 제외된 유저가 쓰기 도구를 승인할 수 있다(contracts/agent-chat-flow.md 승인 경계).
  */
@@ -25,7 +26,18 @@ class ToolApprovalResolutionHandler(
     private val agentChatApprovalClient: AgentChatApprovalClient,
     private val clock: Clock,
 ) {
-    fun resolve(userId: String, chatId: String, approvalId: String, decision: String) {
+    /**
+     * 검증과 claim을 **한 트랜잭션·노트 행 락** 안에서 끝낸다. 공유 챗의 ACTIVE 확인이 잠금 없는
+     * 조회면 확인 직후 EndMeetingService·PauseMeetingService가 회의를 끝낼 수 있는데, 둘 다
+     * requireNoteMemberForUpdate(노트 행 락)를 쓰므로 여기서 같은 락을 잡으면 서로 직렬화된다.
+     *
+     * 한계: AI 호출(외부 HTTP)은 이 트랜잭션 밖에서 해야 하므로(락 안에 넣으면 노트가 그 시간만큼
+     * 잠긴다) "claim 성공 후 AI 호출 전에 회의가 끝나는" 창은 남는다. 분산 트랜잭션 없이는 완전
+     * 배제가 불가능하다 — 그 잔여 창의 피해(도구는 실행됐는데 기록이 없음)는 TOOL tee에서 회의
+     * 게이트를 걷어내 해소했다(AppendNoteSharedChatMessageHandler.appendTool).
+     */
+    @Transactional
+    fun validateAndClaim(userId: String, chatId: String, approvalId: String) {
         val approval = toolApprovalRepository.findById(approvalId)
         // 404 판정이 403보다 먼저다 — 존재하지 않는 approval에 403을 주면 존재가 새어 나간다.
         // 대기 상한(300초)을 넘긴 PENDING도 없는 것으로 본다 — 프로세스가 죽어 잔존한 row는
@@ -43,14 +55,17 @@ class ToolApprovalResolutionHandler(
         }
         requireCurrentAccess(userId, chatId)
 
-        // 위 검사는 읽은 스냅샷이라, 검사와 AI 호출 사이에 relay의 finally나 watchdog이 같은 row를
-        // EXPIRED로 바꿔도 호출은 그대로 나간다(도구는 실행되는데 스트림이 이미 끝나 이력이 유실).
-        // 그래서 AI 호출 직전에 PENDING→RESOLVING을 조건부 UPDATE로 claim하고, 성공한 요청만 호출한다.
+        // 위 status 검사는 읽은 스냅샷이다. approval row는 노트 락이 지켜 주지 않으므로(relay의
+        // finally·watchdog은 노트를 안 잡는다) 검사 직후 EXPIRED로 바뀔 수 있다.
+        // 그래서 같은 트랜잭션 안에서 PENDING→RESOLVING을 조건부 UPDATE로 claim하고, 성공분만 호출한다.
         // 더블 클릭도 같은 지점에서 배제된다 — 둘 중 하나만 claim에 성공한다.
         if (!toolApprovalRepository.claimForResolution(approvalId)) {
             throw ApprovalNotFoundException("승인 요청이 없거나 이미 처리됐습니다: $approvalId")
         }
+    }
 
+    /** claim에 성공한 요청만 호출한다. 외부 HTTP라 claim 트랜잭션·노트 락 **밖**이어야 한다. */
+    fun relayDecision(chatId: String, approvalId: String, decision: String) {
         // 중계가 던지는 실패(5xx·네트워크)는 AI에 대기가 그대로 남아 있을 수 있다 — claim을 되돌려
         // 재시도를 허용한다. 여기서 안 풀면 일시적 장애 한 번에 watchdog 상한(300초)까지 승인이 막힌다.
         val resumed = runCatching { agentChatApprovalClient.resolve(chatId, approvalId, decision) }
@@ -69,14 +84,15 @@ class ToolApprovalResolutionHandler(
      * chatId 하나로 개인·공유 두 종류를 구분한다 — 공유 챗 테이블에 있으면 노트 멤버십과 회의 ACTIVE를,
      * 아니면 개인 챗의 소유권 + scope별 현재 멤버십을 확인한다(둘 다 아니면 개인 챗 404).
      *
-     * 공유 챗의 ACTIVE 재검증은 입력 경로(relay)와 게이트를 맞추기 위한 것이다. 승인은 스트림 밖
-     * 별도 요청이라 그 사이 회의가 끝날 수 있는데, 여기서 막지 않으면 도구는 실행되고 tee만
-     * appendToolWhileMeetingActive에서 실패해 외부 변경 기록이 히스토리에 남지 않는다.
+     * 공유 챗의 ACTIVE 재검증은 입력 경로(relay)와 게이트를 맞추기 위한 것이다 — 끝난 회의에
+     * 외부 쓰기 도구를 새로 실행시키지 않는다. 노트 행 락으로 읽어야 회의 종료와 직렬화된다
+     * (락 순서 note → chat: 이 트랜잭션도 노트 락을 먼저 잡고 tool_approval을 UPDATE한다).
+     * 개인 챗은 노트가 없으므로 기존 검증 그대로다.
      */
     private fun requireCurrentAccess(userId: String, chatId: String) {
         val sharedChat = noteSharedChatRepository.findById(chatId)
         if (sharedChat != null) {
-            val note = noteAccessHandler.requireNoteMember(userId, sharedChat.noteId)
+            val note = noteAccessHandler.requireNoteMemberForUpdate(userId, sharedChat.noteId)
             if (!note.isMeetingActive()) throw MeetingNotActiveException("회의가 진행 중이 아닙니다.")
             return
         }

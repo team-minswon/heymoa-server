@@ -31,11 +31,13 @@ class AppendNoteSharedChatMessageHandler(
         noteSharedChatMessageRepository.save(NoteSharedChatMessage.create(chatId, role, authorUserId, content))
     }
 
-    /** TOOL tee도 ASSISTANT와 같은 회의 ACTIVE 게이트를 탄다 — 비활성 시 미저장(예외로 중계 종료). */
-    @Transactional
-    fun appendToolWhileMeetingActive(
-        userId: String,
-        noteId: String,
+    /**
+     * TOOL tee만 회의 ACTIVE 게이트를 타지 않는다. 게이트의 목적은 **새 입력·응답 차단**이고
+     * TOOL 메시지는 승인·도구 실행이라는 **이미 일어난 사실의 기록**이다 — 승인 직후 회의가 끝나면
+     * 외부 시스템 변경은 발생했는데 히스토리에는 아무 흔적이 없는 상태가 된다(감사 불가).
+     * 게이트가 없으므로 노트 행 락도 필요 없다(멤버십은 중계 시작 시점에 이미 검증됐다).
+     */
+    fun appendTool(
         chatId: String,
         content: String,
         toolName: String,
@@ -43,7 +45,6 @@ class AppendNoteSharedChatMessageHandler(
         toolStatus: String?,
         toolUrl: String?,
     ) {
-        requireMeetingActive(userId, noteId)
         noteSharedChatMessageRepository.save(
             NoteSharedChatMessage.createTool(chatId, content, toolName, toolDecision, toolStatus, toolUrl),
         )

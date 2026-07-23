@@ -105,7 +105,9 @@ class RelayNoteSharedChatMessageService(
                         ?.let { (toolCallId, tool) -> toolCallIdToTool[toolCallId] = tool }
                 }
                 // 승인 3종은 등록·확정·TOOL tee를 태우되 passthrough도 유지한다(터미널 아님 —
-                // 아래에서 즉시 onEvent로 나간다). tee 실패(회의 비활성)는 그대로 전파돼 중계를 끊는다.
+                // 아래에서 즉시 onEvent로 나간다). TOOL tee는 USER·ASSISTANT와 달리 회의 ACTIVE
+                // 게이트를 타지 않는다 — 이미 실행된 도구의 사실 기록이라 회의 상태에 종속되지 않는다
+                // (AppendNoteSharedChatMessageHandler.appendTool 주석).
                 if (name in ToolApprovalEventHandler.APPROVAL_EVENTS) {
                     toolApprovalEventHandler.handle(lock.chatId, userId, requestedBy, name, data, toolCallIdToTool) {
                             content,
@@ -114,9 +116,7 @@ class RelayNoteSharedChatMessageService(
                             status,
                             url,
                         ->
-                        appendNoteSharedChatMessageHandler.appendToolWhileMeetingActive(
-                            userId,
-                            noteId,
+                        appendNoteSharedChatMessageHandler.appendTool(
                             lock.chatId,
                             content,
                             toolName,

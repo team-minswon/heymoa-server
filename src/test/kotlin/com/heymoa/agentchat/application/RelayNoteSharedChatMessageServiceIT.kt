@@ -576,6 +576,42 @@ class RelayNoteSharedChatMessageServiceIT(
     }
 
     @Test
+    fun `중계 도중 회의가 끝나도 TOOL tee는 저장되고 ASSISTANT tee만 거부된다`() {
+        // TOOL 메시지는 승인·도구 실행이라는 이미 일어난 사실의 기록이라 회의 ACTIVE 게이트를 타지
+        // 않는다 — 게이트를 태우면 외부 시스템은 바뀌었는데 히스토리엔 아무 흔적이 없게 된다.
+        // 반대로 USER·ASSISTANT는 새 입력·응답이라 게이트를 그대로 유지한다.
+        val f = startActiveMeeting()
+        server.enqueue(
+            sse(
+                "event: tool_approval_request\n" +
+                    "data: {\"approvalId\":\"ap-1\",\"toolCallId\":\"tc-1\",\"tool\":\"linear.create_issue\"," +
+                    "\"summary\":\"Linear 이슈 생성\"}\n\n" +
+                    "event: tool_approval_resolved\ndata: {\"approvalId\":\"ap-1\",\"decision\":\"APPROVED\"}\n\n" +
+                    "event: tool_call_result\ndata: {\"toolCallId\":\"tc-1\",\"status\":\"success\"," +
+                    "\"summary\":\"APP-12 생성됨\"}\n\n" +
+                    "event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"완료\"}\n\n",
+            ),
+        )
+        val lock = service.acquireLock(f.userId, f.noteId)
+
+        assertThatThrownBy {
+            // USER tee 직후, TOOL tee 두 건 직전에 시작자가 회의를 종료한 상황.
+            service.relay(f.userId, f.noteId, "질문", lock) { name, _ ->
+                if (name == "tool_approval_request") mutateNote(f.noteId) { it.endMeetingBy(f.userId) }
+            }
+        }.isInstanceOf(MeetingNotActiveException::class.java)
+        server.takeRequest()
+
+        assertThat(messagesOf(lock.chatId).map { it.first }).containsExactly(
+            NoteSharedChatMessageRole.USER,
+            NoteSharedChatMessageRole.TOOL,
+            NoteSharedChatMessageRole.TOOL,
+        )
+        assertThat(toolMessagesOf(lock.chatId).map { it[1] })
+            .containsExactly("linear.create_issue", "linear.create_issue")
+    }
+
+    @Test
     fun `조회 도구는 승인 없이 tool_call_start의 tool로 result가 귀속되고, 승인 도구와 섞여도 각자 귀속된다`() {
         val f = startActiveMeeting()
         server.enqueue(

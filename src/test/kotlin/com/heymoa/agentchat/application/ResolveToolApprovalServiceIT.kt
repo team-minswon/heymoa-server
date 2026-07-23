@@ -13,6 +13,7 @@ import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.NoteSharedChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.agentchat.saveMemberWithNote
+import com.heymoa.analysis.application.EndMeetingService
 import com.heymoa.note.domain.Note
 import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.project.infra.persistence.ProjectJpaRepository
@@ -23,6 +24,7 @@ import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
 import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.QueueDispatcher
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterAll
@@ -49,6 +51,7 @@ class ResolveToolApprovalServiceIT(
     private val projectJpaRepository: ProjectJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
     private val toolApprovalEventHandler: ToolApprovalEventHandler,
+    private val endMeetingService: EndMeetingService,
     private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
     @Test
@@ -372,6 +375,51 @@ class ResolveToolApprovalServiceIT(
             .isInstanceOf(MeetingNotActiveException::class.java)
 
         assertThat(server.requestCount).isEqualTo(before)
+    }
+
+    @Test
+    fun `승인 검증과 회의 종료가 경합해도 결과가 갈리지 않는다`() {
+        // 검증(ACTIVE)과 claim이 노트 행 락을 잡은 한 트랜잭션이라 EndMeetingService와 직렬화된다 —
+        // 승인이 이겼으면 AI로 중계됐고, 종료가 이겼으면 409로 끊기며 AI를 호출하지 않는다.
+        val f = saveFixture()
+        startMeeting(f)
+        val chatId = saveSharedChat(f)
+        savePendingApproval(f.userId, chatId)
+        server.enqueue(MockResponse().setResponseCode(204))
+        val before = server.requestCount
+        val start = CountDownLatch(1)
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val approve = executor.submit(
+                Callable {
+                    start.await()
+                    runCatching { service(f.userId, chatId, APPROVAL_ID, "APPROVED") }
+                },
+            )
+            val end = executor.submit(
+                Callable {
+                    start.await()
+                    endMeetingService(f.userId, f.noteId)
+                },
+            )
+            start.countDown()
+            val approved = approve.get()
+            end.get()
+
+            if (approved.isSuccess) {
+                assertThat(server.requestCount).isEqualTo(before + 1)
+                assertThat(approval().status).isEqualTo(ToolApprovalStatus.RESOLVING)
+            } else {
+                assertThat(approved.exceptionOrNull()).isInstanceOf(MeetingNotActiveException::class.java)
+                assertThat(server.requestCount).isEqualTo(before)
+                // 검증에서 끊겼으므로 claim도 걸리지 않는다 — 승인은 그대로 PENDING이다.
+                assertThat(approval().status).isEqualTo(ToolApprovalStatus.PENDING)
+            }
+        } finally {
+            executor.shutdownNow()
+            // 종료가 이긴 회차에는 위 204가 소비되지 않는다 — 다음 테스트로 새지 않도록 큐를 비운다.
+            server.dispatcher = QueueDispatcher()
+        }
     }
 
     private fun startMeeting(f: MemberFixture) = mutateNote(f) { it.startMeetingBy(f.userId) }
