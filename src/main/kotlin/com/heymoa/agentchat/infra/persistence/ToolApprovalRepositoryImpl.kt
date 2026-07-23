@@ -9,7 +9,19 @@ import java.time.Instant
 
 @Repository
 class ToolApprovalRepositoryImpl(private val jpaRepository: ToolApprovalJpaRepository) : ToolApprovalRepository {
-    override fun save(approval: ToolApproval): ToolApproval = jpaRepository.save(approval)
+    @Transactional
+    override fun insertIfAbsent(approval: ToolApproval): Boolean {
+        val now = Instant.now()
+        return jpaRepository.insertIfAbsent(
+            approval.id,
+            approval.chatId,
+            approval.requestedByUserId,
+            approval.tool,
+            approval.summary,
+            approval.status.name,
+            now,
+        ) > 0
+    }
 
     override fun findById(id: String): ToolApproval? = jpaRepository.findByIdOrNull(id)
 

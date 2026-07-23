@@ -4,7 +4,15 @@ import com.heymoa.agentchat.domain.ToolApproval
 import java.time.Instant
 
 interface ToolApprovalRepository {
-    fun save(approval: ToolApproval): ToolApproval
+    /**
+     * 같은 id가 없을 때만 등록한다(ON CONFLICT DO NOTHING). 새로 등록했으면 true.
+     *
+     * "조회로 확인하고 없으면 save"는 동시 도착 시 둘 다 검사를 통과해 PK가 충돌하고, JPA의 INSERT는
+     * 커밋 시점에 나가므로 그 예외가 호출부의 runCatching 밖에서 터져 중계 스트림을 끊는다.
+     * Postgres는 제약 위반이 나면 트랜잭션 전체를 abort하므로 같은 트랜잭션에서 잡아 복구할 수도 없다
+     * — 멱등 판정을 DB에 맡긴다.
+     */
+    fun insertIfAbsent(approval: ToolApproval): Boolean
 
     fun findById(id: String): ToolApproval?
 

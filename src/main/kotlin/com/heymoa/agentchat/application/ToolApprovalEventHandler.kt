@@ -65,7 +65,7 @@ class ToolApprovalEventHandler(
         approvalIds.forEach { toolApprovalRepository.expireIfPending(it) }
     }
 
-    /** 새로 등록했으면 approvalId를, 필드 누락·중복·저장 실패면 null을 돌려준다. */
+    /** 새로 등록했으면 approvalId를, 필드 누락·계약 위반·중복이면 null을 돌려준다. */
     private fun register(chatId: String, requestedByUserId: String, payload: JsonNode): String? {
         val approvalId = payload.text("approvalId")
         val tool = payload.text("tool")
@@ -73,15 +73,12 @@ class ToolApprovalEventHandler(
             log.warn("tool_approval_request 필수 필드 누락 — 무시: chatId={}", chatId)
             return null
         }
-        // 같은 approvalId 재수신은 무시한다(멱등) — upsert가 아니다.
-        if (toolApprovalRepository.findById(approvalId) != null) return null
-        return runCatching {
-            toolApprovalRepository.save(
-                ToolApproval.create(approvalId, chatId, requestedByUserId, tool, payload.text("summary")),
-            )
-            approvalId
-        }.onFailure { log.warn("승인 등록 실패 — 무시: chatId={}, approvalId={}", chatId, approvalId, it) }
-            .getOrNull()
+        val approval = runCatching {
+            ToolApproval.create(approvalId, chatId, requestedByUserId, tool, payload.text("summary"))
+        }.onFailure { log.warn("승인 등록 값이 계약을 벗어남 — 무시: chatId={}, approvalId={}", chatId, approvalId, it) }
+            .getOrNull() ?: return null
+        // 같은 approvalId 재수신은 무시한다(멱등) — 판정을 DB에 맡겨 동시 도착도 예외 없이 한 건만 남는다.
+        return approvalId.takeIf { toolApprovalRepository.insertIfAbsent(approval) }
     }
 
     private fun resolveAndTee(

@@ -7,6 +7,29 @@ import org.springframework.data.jpa.repository.Query
 import java.time.Instant
 
 interface ToolApprovalJpaRepository : JpaRepository<ToolApproval, String> {
+    /**
+     * 없을 때만 등록 — 동시 도착의 PK 충돌을 예외 대신 0행으로 만든다. native로 쓰는 이유는 JPQL에
+     * INSERT ... ON CONFLICT가 없어서다. 감사 필드는 AuditingEntityListener가 persist 시점에만
+     * 채우므로 여기서 직접 넣는다.
+     */
+    @Modifying
+    @Query(
+        value = "insert into agent_chat_approvals " +
+            "(id, chat_id, requested_by_user_id, tool, summary, status, created_at, updated_at) " +
+            "values (:id, :chatId, :requestedByUserId, :tool, :summary, :status, :now, :now) " +
+            "on conflict (id) do nothing",
+        nativeQuery = true,
+    )
+    fun insertIfAbsent(
+        id: String,
+        chatId: String,
+        requestedByUserId: String,
+        tool: String,
+        summary: String?,
+        status: String,
+        now: Instant,
+    ): Int
+
     /** PENDING일 때만 EXPIRED로 — 조건부 UPDATE라 동시 확정(resolved tee)과의 last-write-wins가 없다. */
     @Modifying(clearAutomatically = true)
     @Query(
