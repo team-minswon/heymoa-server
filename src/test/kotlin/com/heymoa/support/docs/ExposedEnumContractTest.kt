@@ -1,0 +1,48 @@
+package com.heymoa.support.docs
+
+import com.heymoa.agentchat.domain.AgentChatMessageRole
+import com.heymoa.agentchat.domain.AgentChatScope
+import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
+import com.heymoa.analysis.domain.AnalysisJobStatus
+import com.heymoa.integration.domain.ToolProvider
+import com.heymoa.note.domain.MeetingStatus
+import com.heymoa.transcription.domain.TranscriptionSessionEndReason
+import com.heymoa.transcription.domain.TranscriptionSessionStatus
+import com.heymoa.workspace.domain.WorkspaceMemberRole
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+
+/**
+ * 응답 DTO가 타입으로 쓰는 도메인 enum의 값 집합을 계약으로 못박는다(AGENTS.md ④).
+ *
+ * DocsTest는 enum 값을 `Enum.entries`에서 뽑아 문서화하므로, 도메인에 값을 추가하거나 이름을 바꾸면
+ * **별도의 계약 결정 없이** 생성 OpenAPI와 외부 JSON이 따라 바뀐다. 이 테스트가 그 지점에서 깨져
+ * "이건 계약 변경이다"를 드러낸다 — 값을 고칠 때는 web·ai 쪽 영향을 확인하고 여기 목록도 함께 고친다.
+ *
+ * 순서까지 보는 이유: 생성 스펙의 enum 나열 순서가 선언 순서라 diff에 그대로 나타난다.
+ */
+class ExposedEnumContractTest {
+    @Test
+    fun `외부에 노출되는 도메인 enum의 값 집합은 계약이다`() {
+        assertThat(names<MeetingStatus>()).containsExactly("IN_PROGRESS", "PAUSED", "ENDED")
+        assertThat(names<AnalysisJobStatus>()).containsExactly("PENDING", "RUNNING", "SUCCEEDED", "FAILED")
+        assertThat(names<TranscriptionSessionStatus>()).containsExactly("READY", "ACTIVE", "COMPLETED", "INTERRUPTED")
+        assertThat(names<TranscriptionSessionEndReason>()).containsExactly(
+            "READY_TIMEOUT",
+            "CLIENT_DISCONNECTED",
+            "CLIENT_PROTOCOL_ERROR",
+            "STT_PROVIDER_ERROR",
+            "INTERNAL_ERROR",
+            "MEETING_ENDED",
+            "MEETING_PAUSED",
+        )
+        assertThat(names<ToolProvider>()).containsExactly("LINEAR", "GITHUB")
+        assertThat(names<AgentChatMessageRole>()).containsExactly("USER", "ASSISTANT", "TOOL")
+        assertThat(names<NoteSharedChatMessageRole>()).containsExactly("USER", "ASSISTANT", "TOOL")
+        assertThat(names<WorkspaceMemberRole>()).containsExactly("ADMIN", "MEMBER")
+        // scope만 소문자로 직렬화된다(AgentChatResponse.from, ?scope= 파라미터) — 노출 형태로 못박는다.
+        assertThat(names<AgentChatScope>().map { it.lowercase() }).containsExactly("workspace", "note")
+    }
+
+    private inline fun <reified T : Enum<T>> names(): List<String> = enumValues<T>().map { it.name }
+}
