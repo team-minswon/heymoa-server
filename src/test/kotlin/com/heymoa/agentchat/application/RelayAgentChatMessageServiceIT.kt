@@ -3,8 +3,10 @@ package com.heymoa.agentchat.application
 import com.heymoa.agentchat.MemberFixture
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatMessageRole
+import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
+import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.agentchat.saveMemberWithNote
 import com.heymoa.integration.domain.ToolConnection
 import com.heymoa.integration.domain.ToolProvider
@@ -29,6 +31,7 @@ class RelayAgentChatMessageServiceIT(
     private val service: RelayAgentChatMessageService,
     private val agentChatJpaRepository: AgentChatJpaRepository,
     private val agentChatMessageJpaRepository: AgentChatMessageJpaRepository,
+    private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
     private val toolConnectionJpaRepository: ToolConnectionJpaRepository,
     private val tokenEncryptor: TokenEncryptor,
     private val workspaceJpaRepository: WorkspaceJpaRepository,
@@ -178,6 +181,57 @@ class RelayAgentChatMessageServiceIT(
         }.isInstanceOf(com.heymoa.workspace.application.exception.WorkspaceNotFoundException::class.java)
 
         assertThat(messagesOf(chatId)).isEmpty()
+    }
+
+    @Test
+    fun `승인 이벤트를 등록·확정하고 TOOL 메시지를 tee 저장한다`() {
+        val fixture = saveFixture()
+        val chatId = saveNoteChat(fixture)
+        server.enqueue(
+            sse(
+                "event: tool_approval_request\n" +
+                    "data: {\"approvalId\":\"ap-1\",\"toolCallId\":\"tc-1\",\"tool\":\"linear.create_issue\"," +
+                    "\"summary\":\"Linear 이슈 생성\"}\n\n" +
+                    "event: tool_approval_resolved\ndata: {\"approvalId\":\"ap-1\",\"decision\":\"APPROVED\"}\n\n" +
+                    "event: tool_call_result\ndata: {\"toolCallId\":\"tc-1\",\"status\":\"success\"," +
+                    "\"summary\":\"APP-12 생성됨\",\"url\":\"https://linear.app/i/APP-12\"}\n\n" +
+                    "event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"완료\"}\n\n",
+            ),
+        )
+        val events = mutableListOf<String>()
+
+        service.relay(fixture.userId, chatId, "질문") { name, _ -> events.add(name) }
+        server.takeRequest()
+
+        assertThat(events)
+            .containsExactly("tool_approval_request", "tool_approval_resolved", "tool_call_result", "message_end")
+        val approval = toolApprovalJpaRepository.findAll().single { it.id == "ap-1" }
+        assertThat(approval.status).isEqualTo(ToolApprovalStatus.APPROVED)
+        assertThat(approval.requestedByUserId).isEqualTo(fixture.userId)
+        assertThat(messagesOf(chatId).map { it.first }).containsExactly(
+            AgentChatMessageRole.USER,
+            AgentChatMessageRole.TOOL,
+            AgentChatMessageRole.TOOL,
+            AgentChatMessageRole.ASSISTANT,
+        )
+        val tools = agentChatMessageJpaRepository.findAll()
+            .filter { it.chatId == chatId && it.role == AgentChatMessageRole.TOOL }
+            .sortedWith(compareBy({ it.createdAt }, { it.id }))
+            .map { listOf(it.content, it.toolName, it.toolDecision, it.toolStatus, it.toolUrl) }
+        assertThat(tools[0]).containsExactly(
+            "테스트님이 승인 → Linear 이슈 생성",
+            "linear.create_issue",
+            "APPROVED",
+            null,
+            null,
+        )
+        assertThat(tools[1]).containsExactly(
+            "APP-12 생성됨",
+            "linear.create_issue",
+            null,
+            "success",
+            "https://linear.app/i/APP-12",
+        )
     }
 
     private fun saveFixture() = saveMemberWithNote(

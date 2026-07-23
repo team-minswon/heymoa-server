@@ -20,6 +20,7 @@ class RelayAgentChatMessageService(
     private val userNameHandler: UserNameHandler,
     private val appendAgentChatMessageHandler: AppendAgentChatMessageHandler,
     private val toolCredentialsHandler: ToolCredentialsHandler,
+    private val toolApprovalEventHandler: ToolApprovalEventHandler,
     private val dispatchAgentChatHandler: DispatchAgentChatHandler,
 ) {
     /** 스트림을 열기 전 fail-fast: 소유권 + 현재 멤버십 (scope 분기). */
@@ -29,28 +30,45 @@ class RelayAgentChatMessageService(
     }
 
     fun relay(userId: String, chatId: String, message: String, onEvent: (String, String) -> Unit) {
-        val chat = agentChatAccessHandler.requireOwnedChat(userId, chatId)
-        requireCurrentMembership(userId, chat)
-        val credentials = toolCredentialsHandler.buildForWorkspace(chat.workspaceId)
-        val requestedBy = userNameHandler.requireName(userId)
-        appendAgentChatMessageHandler.append(chatId, AgentChatMessageRole.USER, message)
+        try {
+            val chat = agentChatAccessHandler.requireOwnedChat(userId, chatId)
+            requireCurrentMembership(userId, chat)
+            val credentials = toolCredentialsHandler.buildForWorkspace(chat.workspaceId)
+            val requestedBy = userNameHandler.requireName(userId)
+            appendAgentChatMessageHandler.append(chatId, AgentChatMessageRole.USER, message)
 
-        var terminalEvent: Pair<String, String>? = null
-        val finalContent = dispatchAgentChatHandler.stream(
-            chatId,
-            chat.scope,
-            chat.workspaceId,
-            chat.noteId,
-            requestedBy,
-            message,
-            credentials.credentials,
-        ) { name, data ->
-            if (name == EVENT_MESSAGE_END) terminalEvent = name to data else onEvent(name, data)
+            var terminalEvent: Pair<String, String>? = null
+            val finalContent = dispatchAgentChatHandler.stream(
+                chatId,
+                chat.scope,
+                chat.workspaceId,
+                chat.noteId,
+                requestedBy,
+                message,
+                credentials.credentials,
+            ) { name, data ->
+                // 승인 3종은 등록·확정·TOOL tee를 태우되 passthrough도 유지한다(터미널 아님).
+                if (name in ToolApprovalEventHandler.APPROVAL_EVENTS) {
+                    toolApprovalEventHandler.handle(chatId, userId, requestedBy, name, data) {
+                            content,
+                            toolName,
+                            decision,
+                            status,
+                            url,
+                        ->
+                        appendAgentChatMessageHandler.appendTool(chatId, content, toolName, decision, status, url)
+                    }
+                }
+                if (name == EVENT_MESSAGE_END) terminalEvent = name to data else onEvent(name, data)
+            }
+            if (finalContent != null) {
+                appendAgentChatMessageHandler.append(chatId, AgentChatMessageRole.ASSISTANT, finalContent)
+            }
+            terminalEvent?.let { (name, data) -> onEvent(name, data) }
+        } finally {
+            // 스트림이 끝나면 승인은 더 진행될 수 없다 — 잔존 PENDING을 EXPIRED로 정리한다.
+            toolApprovalEventHandler.expirePending(chatId)
         }
-        if (finalContent != null) {
-            appendAgentChatMessageHandler.append(chatId, AgentChatMessageRole.ASSISTANT, finalContent)
-        }
-        terminalEvent?.let { (name, data) -> onEvent(name, data) }
     }
 
     private fun requireCurrentMembership(userId: String, chat: AgentChat) {

@@ -12,4 +12,18 @@ class AppendAgentChatMessageHandler(private val agentChatMessageRepository: Agen
     fun append(chatId: String, role: AgentChatMessageRole, content: String) {
         agentChatMessageRepository.save(AgentChatMessage.create(chatId, role, content))
     }
+
+    @Transactional
+    fun appendTool(
+        chatId: String,
+        content: String,
+        toolName: String,
+        toolDecision: String?,
+        toolStatus: String?,
+        toolUrl: String?,
+    ) {
+        agentChatMessageRepository.save(
+            AgentChatMessage.createTool(chatId, content, toolName, toolDecision, toolStatus, toolUrl),
+        )
+    }
 }

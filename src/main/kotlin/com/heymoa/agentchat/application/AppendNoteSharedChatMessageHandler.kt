@@ -27,9 +27,31 @@ class AppendNoteSharedChatMessageHandler(
         authorUserId: String?,
         content: String,
     ) {
+        requireMeetingActive(userId, noteId)
+        noteSharedChatMessageRepository.save(NoteSharedChatMessage.create(chatId, role, authorUserId, content))
+    }
+
+    /** TOOL tee도 ASSISTANT와 같은 회의 ACTIVE 게이트를 탄다 — 비활성 시 미저장(예외로 중계 종료). */
+    @Transactional
+    fun appendToolWhileMeetingActive(
+        userId: String,
+        noteId: String,
+        chatId: String,
+        content: String,
+        toolName: String,
+        toolDecision: String?,
+        toolStatus: String?,
+        toolUrl: String?,
+    ) {
+        requireMeetingActive(userId, noteId)
+        noteSharedChatMessageRepository.save(
+            NoteSharedChatMessage.createTool(chatId, content, toolName, toolDecision, toolStatus, toolUrl),
+        )
+    }
+
+    private fun requireMeetingActive(userId: String, noteId: String) {
         if (!noteAccessHandler.requireNoteMemberForUpdate(userId, noteId).isMeetingActive()) {
             throw MeetingNotActiveException("회의가 진행 중이 아닙니다.")
         }
-        noteSharedChatMessageRepository.save(NoteSharedChatMessage.create(chatId, role, authorUserId, content))
     }
 }

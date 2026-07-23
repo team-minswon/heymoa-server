@@ -1,0 +1,228 @@
+package com.heymoa.agentchat.application
+
+import com.heymoa.agentchat.domain.ToolApprovalStatus
+import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
+import com.heymoa.agentchat.saveMemberWithNote
+import com.heymoa.note.infra.persistence.NoteJpaRepository
+import com.heymoa.project.infra.persistence.ProjectJpaRepository
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.user.infra.persistence.UserJpaRepository
+import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
+import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import org.springframework.data.repository.findByIdOrNull
+
+class ToolApprovalEventHandlerIT(
+    private val handler: ToolApprovalEventHandler,
+    private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
+    private val workspaceJpaRepository: WorkspaceJpaRepository,
+    private val userJpaRepository: UserJpaRepository,
+    private val memberJpaRepository: WorkspaceMemberJpaRepository,
+    private val projectJpaRepository: ProjectJpaRepository,
+    private val noteJpaRepository: NoteJpaRepository,
+) : AbstractIntegrationTest() {
+
+    /** appendTool 호출 기록 — (content, toolName, decision, status, url). */
+    private class Recorder {
+        val calls = mutableListOf<List<String?>>()
+        val callback: (String, String, String?, String?, String?) -> Unit =
+            { content, toolName, decision, status, url -> calls += listOf(content, toolName, decision, status, url) }
+    }
+
+    @Test
+    fun `tool_approval_request는 PENDING row를 등록하고 tee하지 않는다`() {
+        val userId = saveUserId()
+        val recorder = Recorder()
+
+        handler.handle(
+            CHAT_ID,
+            userId,
+            "테스트",
+            "tool_approval_request",
+            """{"approvalId":"ap-1","toolCallId":"tc-1","tool":"linear.create_issue","summary":"Linear 이슈 생성"}""",
+            recorder.callback,
+        )
+
+        val row = requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-1"))
+        assertThat(row.status).isEqualTo(ToolApprovalStatus.PENDING)
+        assertThat(row.chatId).isEqualTo(CHAT_ID)
+        assertThat(row.requestedByUserId).isEqualTo(userId)
+        assertThat(row.tool).isEqualTo("linear.create_issue")
+        assertThat(row.summary).isEqualTo("Linear 이슈 생성")
+        assertThat(recorder.calls).isEmpty()
+    }
+
+    @Test
+    fun `같은 approvalId 재수신은 무시한다`() {
+        val userId = saveUserId()
+        val recorder = Recorder()
+        request(userId, recorder, tool = "linear.create_issue")
+
+        request(userId, recorder, tool = "github.create_issue")
+
+        assertThat(toolApprovalJpaRepository.count()).isEqualTo(1)
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-1")).tool)
+            .isEqualTo("linear.create_issue")
+    }
+
+    @Test
+    fun `resolved는 row를 확정하고 요약을 붙인 content로 tee한다`() {
+        val userId = saveUserId()
+        val recorder = Recorder()
+        request(userId, recorder)
+
+        handler.handle(
+            CHAT_ID,
+            userId,
+            "테스트",
+            "tool_approval_resolved",
+            """{"approvalId":"ap-1","decision":"APPROVED"}""",
+            recorder.callback,
+        )
+
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-1")).status)
+            .isEqualTo(ToolApprovalStatus.APPROVED)
+        assertThat(recorder.calls).containsExactly(
+            listOf("테스트님이 승인 → Linear 이슈 생성", "linear.create_issue", "APPROVED", null, null),
+        )
+    }
+
+    @Test
+    fun `row 없는 resolved는 tee만 하고 row를 만들지 않는다`() {
+        val userId = saveUserId()
+        val recorder = Recorder()
+
+        handler.handle(
+            CHAT_ID,
+            userId,
+            "테스트",
+            "tool_approval_resolved",
+            """{"approvalId":"ap-없음","decision":"REJECTED"}""",
+            recorder.callback,
+        )
+
+        assertThat(toolApprovalJpaRepository.count()).isZero()
+        assertThat(recorder.calls).containsExactly(listOf("테스트님이 거절", "unknown", "REJECTED", null, null))
+    }
+
+    @Test
+    fun `이미 확정된 승인의 resolved 재수신은 중복 tee하지 않는다`() {
+        val userId = saveUserId()
+        val recorder = Recorder()
+        request(userId, recorder)
+        val resolved = """{"approvalId":"ap-1","decision":"APPROVED"}"""
+        handler.handle(CHAT_ID, userId, "테스트", "tool_approval_resolved", resolved, recorder.callback)
+
+        handler.handle(CHAT_ID, userId, "테스트", "tool_approval_resolved", resolved, recorder.callback)
+
+        assertThat(recorder.calls).hasSize(1)
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-1")).status)
+            .isEqualTo(ToolApprovalStatus.APPROVED)
+    }
+
+    @Test
+    fun `result는 summary·status·url로 tee하고 row를 바꾸지 않는다`() {
+        val userId = saveUserId()
+        val recorder = Recorder()
+        request(userId, recorder)
+
+        handler.handle(
+            CHAT_ID,
+            userId,
+            "테스트",
+            "tool_call_result",
+            """{"toolCallId":"tc-1","status":"success","summary":"APP-12 생성됨","url":"https://linear.app/i/APP-12"}""",
+            recorder.callback,
+        )
+
+        assertThat(recorder.calls).containsExactly(
+            listOf("APP-12 생성됨", "linear.create_issue", null, "success", "https://linear.app/i/APP-12"),
+        )
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-1")).status)
+            .isEqualTo(ToolApprovalStatus.PENDING)
+    }
+
+    @Test
+    fun `summary 없는 result는 status 기반 기본 문구로 tee한다`() {
+        val userId = saveUserId()
+        val recorder = Recorder()
+
+        handler.handle(
+            CHAT_ID,
+            userId,
+            "테스트",
+            "tool_call_result",
+            """{"toolCallId":"tc-1","status":"error"}""",
+            recorder.callback,
+        )
+
+        assertThat(recorder.calls).containsExactly(listOf("도구 실행 실패", "unknown", null, "error", null))
+    }
+
+    @Test
+    fun `expirePending은 해당 챗의 PENDING만 EXPIRED로 바꾼다`() {
+        val userId = saveUserId()
+        val recorder = Recorder()
+        request(userId, recorder, approvalId = "ap-1")
+        request(userId, recorder, approvalId = "ap-2")
+        handler.handle(
+            CHAT_ID,
+            userId,
+            "테스트",
+            "tool_approval_resolved",
+            """{"approvalId":"ap-1","decision":"APPROVED"}""",
+            recorder.callback,
+        )
+
+        handler.expirePending(CHAT_ID)
+
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-1")).status)
+            .isEqualTo(ToolApprovalStatus.APPROVED)
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-2")).status)
+            .isEqualTo(ToolApprovalStatus.EXPIRED)
+    }
+
+    @Test
+    fun `파싱 실패·필수 필드 누락은 warn 후 no-op이다`() {
+        val userId = saveUserId()
+        val recorder = Recorder()
+
+        handler.handle(CHAT_ID, userId, "테스트", "tool_approval_request", "json 아님", recorder.callback)
+        handler.handle(CHAT_ID, userId, "테스트", "tool_approval_request", """{"approvalId":"ap-1"}""", recorder.callback)
+        handler.handle(CHAT_ID, userId, "테스트", "tool_approval_resolved", """{"approvalId":"ap-1"}""", recorder.callback)
+        handler.handle(CHAT_ID, userId, "테스트", "tool_call_result", """{"toolCallId":"tc-1"}""", recorder.callback)
+
+        assertThat(toolApprovalJpaRepository.count()).isZero()
+        assertThat(recorder.calls).isEmpty()
+    }
+
+    private fun request(
+        userId: String,
+        recorder: Recorder,
+        approvalId: String = "ap-1",
+        tool: String = "linear.create_issue",
+    ) {
+        handler.handle(
+            CHAT_ID,
+            userId,
+            "테스트",
+            "tool_approval_request",
+            """{"approvalId":"$approvalId","toolCallId":"tc-1","tool":"$tool","summary":"Linear 이슈 생성"}""",
+            recorder.callback,
+        )
+    }
+
+    private fun saveUserId(): String = saveMemberWithNote(
+        workspaceJpaRepository,
+        userJpaRepository,
+        memberJpaRepository,
+        projectJpaRepository,
+        noteJpaRepository,
+    ).userId
+
+    companion object {
+        // chat_id에는 FK가 없다(부모 테이블이 개인·공유 둘) — 13자리 형식만 맞으면 된다.
+        private const val CHAT_ID = "0123456789abc"
+    }
+}

@@ -8,8 +8,10 @@ import com.heymoa.agentchat.application.exception.AgentChatStreamException
 import com.heymoa.agentchat.application.exception.ChatLockedException
 import com.heymoa.agentchat.application.exception.MeetingNotActiveException
 import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
+import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.infra.persistence.NoteSharedChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.NoteSharedChatMessageJpaRepository
+import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.agentchat.saveMemberWithNote
 import com.heymoa.note.application.PauseMeetingService
 import com.heymoa.note.domain.Note
@@ -44,6 +46,7 @@ class RelayNoteSharedChatMessageServiceIT(
     private val lockHandler: NoteSharedChatLockHandler,
     private val noteSharedChatJpaRepository: NoteSharedChatJpaRepository,
     private val noteSharedChatMessageJpaRepository: NoteSharedChatMessageJpaRepository,
+    private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
     private val workspaceJpaRepository: WorkspaceJpaRepository,
     private val userJpaRepository: UserJpaRepository,
     private val memberJpaRepository: WorkspaceMemberJpaRepository,
@@ -516,6 +519,109 @@ class RelayNoteSharedChatMessageServiceIT(
         assertThat(noteSharedChatJpaRepository.findByNoteId(f.noteId)).isNull()
     }
 
+    @Test
+    fun `승인 흐름 — 등록·확정·TOOL tee 2건에 4개 이벤트 모두 passthrough된다`() {
+        val f = startActiveMeeting()
+        server.enqueue(
+            sse(
+                "event: tool_approval_request\n" +
+                    "data: {\"approvalId\":\"ap-1\",\"toolCallId\":\"tc-1\",\"tool\":\"linear.create_issue\"," +
+                    "\"summary\":\"Linear 이슈 생성\"}\n\n" +
+                    "event: tool_approval_resolved\ndata: {\"approvalId\":\"ap-1\",\"decision\":\"APPROVED\"}\n\n" +
+                    "event: tool_call_result\ndata: {\"toolCallId\":\"tc-1\",\"status\":\"success\"," +
+                    "\"summary\":\"APP-12 생성됨\",\"url\":\"https://linear.app/i/APP-12\"}\n\n" +
+                    "event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"완료\"}\n\n",
+            ),
+        )
+        val events = mutableListOf<String>()
+        var statusAtRequest: ToolApprovalStatus? = null
+
+        send(f.userId, f.noteId) { name, _ ->
+            events += name
+            // 등록(tee 아님)은 passthrough보다 먼저다 — request가 나가는 시점에 이미 PENDING row가 있다.
+            if (name == "tool_approval_request") {
+                statusAtRequest = toolApprovalJpaRepository.findByIdOrNull("ap-1")?.status
+            }
+        }
+        server.takeRequest()
+
+        assertThat(events)
+            .containsExactly("tool_approval_request", "tool_approval_resolved", "tool_call_result", "message_end")
+        assertThat(statusAtRequest).isEqualTo(ToolApprovalStatus.PENDING)
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-1")).status)
+            .isEqualTo(ToolApprovalStatus.APPROVED)
+        val chatId = requireNotNull(requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId)).id)
+        assertThat(messagesOf(chatId).map { it.first }).containsExactly(
+            NoteSharedChatMessageRole.USER,
+            NoteSharedChatMessageRole.TOOL,
+            NoteSharedChatMessageRole.TOOL,
+            NoteSharedChatMessageRole.ASSISTANT,
+        )
+        val tools = toolMessagesOf(chatId)
+        assertThat(tools[0]).containsExactly(
+            "테스트님이 승인 → Linear 이슈 생성",
+            "linear.create_issue",
+            "APPROVED",
+            null,
+            null,
+        )
+        assertThat(tools[1]).containsExactly(
+            "APP-12 생성됨",
+            "linear.create_issue",
+            null,
+            "success",
+            "https://linear.app/i/APP-12",
+        )
+    }
+
+    @Test
+    fun `거절되면 result 없이 REJECTED tee 1건만 남는다`() {
+        val f = startActiveMeeting()
+        server.enqueue(
+            sse(
+                "event: tool_approval_request\n" +
+                    "data: {\"approvalId\":\"ap-1\",\"toolCallId\":\"tc-1\",\"tool\":\"linear.create_issue\"," +
+                    "\"summary\":\"Linear 이슈 생성\"}\n\n" +
+                    "event: tool_approval_resolved\ndata: {\"approvalId\":\"ap-1\",\"decision\":\"REJECTED\"}\n\n" +
+                    "event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"거절 반영\"}\n\n",
+            ),
+        )
+
+        send(f.userId, f.noteId)
+        server.takeRequest()
+
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-1")).status)
+            .isEqualTo(ToolApprovalStatus.REJECTED)
+        val chatId = requireNotNull(requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId)).id)
+        val tools = toolMessagesOf(chatId)
+        assertThat(tools).hasSize(1)
+        assertThat(tools[0]).containsExactly(
+            "테스트님이 거절 → Linear 이슈 생성",
+            "linear.create_issue",
+            "REJECTED",
+            null,
+            null,
+        )
+    }
+
+    @Test
+    fun `resolved 없이 스트림이 끝나면 잔존 PENDING이 EXPIRED된다`() {
+        val f = startActiveMeeting()
+        server.enqueue(
+            sse(
+                "event: tool_approval_request\n" +
+                    "data: {\"approvalId\":\"ap-1\",\"toolCallId\":\"tc-1\",\"tool\":\"linear.create_issue\"}\n\n" +
+                    "event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답\"}\n\n",
+            ),
+        )
+
+        send(f.userId, f.noteId)
+        server.takeRequest()
+
+        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("ap-1")).status)
+            .isEqualTo(ToolApprovalStatus.EXPIRED)
+    }
+
     /** 컨트롤러와 같은 순서 — 잠금 획득은 동기 단계에서 끝내고 획득 결과를 중계에 넘긴다. */
     private fun send(
         userId: String,
@@ -549,6 +655,12 @@ class RelayNoteSharedChatMessageServiceIT(
             .filter { it.chatId == chatId }
             .sortedWith(compareBy({ it.createdAt }, { it.id }))
             .map { Triple(it.role, it.authorUserId, it.content) }
+
+    /** TOOL 메시지의 (content, toolName, toolDecision, toolStatus, toolUrl)을 저장 순서대로. */
+    private fun toolMessagesOf(chatId: String): List<List<String?>> = noteSharedChatMessageJpaRepository.findAll()
+        .filter { it.chatId == chatId && it.role == NoteSharedChatMessageRole.TOOL }
+        .sortedWith(compareBy({ it.createdAt }, { it.id }))
+        .map { listOf(it.content, it.toolName, it.toolDecision, it.toolStatus, it.toolUrl) }
 
     private fun sse(body: String): MockResponse =
         MockResponse().setHeader("Content-Type", "text/event-stream").setBody(body)

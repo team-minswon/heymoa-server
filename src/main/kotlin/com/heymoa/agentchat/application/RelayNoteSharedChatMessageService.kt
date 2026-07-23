@@ -21,6 +21,7 @@ class RelayNoteSharedChatMessageService(
     private val userNameHandler: UserNameHandler,
     private val toolCredentialsHandler: ToolCredentialsHandler,
     private val appendNoteSharedChatMessageHandler: AppendNoteSharedChatMessageHandler,
+    private val toolApprovalEventHandler: ToolApprovalEventHandler,
     private val dispatchAgentChatHandler: DispatchAgentChatHandler,
 ) {
     /**
@@ -90,6 +91,28 @@ class RelayNoteSharedChatMessageService(
                         ?: throw ChatLockedException(LOCK_LOST_MESSAGE)
                 },
             ) { name, data ->
+                // 승인 3종은 등록·확정·TOOL tee를 태우되 passthrough도 유지한다(터미널 아님 —
+                // 아래에서 즉시 onEvent로 나간다). tee 실패(회의 비활성)는 그대로 전파돼 중계를 끊는다.
+                if (name in ToolApprovalEventHandler.APPROVAL_EVENTS) {
+                    toolApprovalEventHandler.handle(lock.chatId, userId, requestedBy, name, data) {
+                            content,
+                            toolName,
+                            decision,
+                            status,
+                            url,
+                        ->
+                        appendNoteSharedChatMessageHandler.appendToolWhileMeetingActive(
+                            userId,
+                            noteId,
+                            lock.chatId,
+                            content,
+                            toolName,
+                            decision,
+                            status,
+                            url,
+                        )
+                    }
+                }
                 // 종료 이벤트는 보류했다가 잠금을 푼 뒤 내보낸다 — 먼저 보내면 클라이언트의
                 // 즉시 재전송이 아직 남아 있는 잠금에 걸린다. error도 terminal이라 같이 다룬다.
                 if (name in TERMINAL_EVENTS) terminalEvent = name to data else onEvent(name, data)
@@ -113,6 +136,8 @@ class RelayNoteSharedChatMessageService(
         } finally {
             // 실패 경로용 안전망. 위에서 이미 풀었다면 세대가 달라져 no-op이다.
             noteSharedChatLockHandler.release(lock.chatId, userId, generation)
+            // 잠금 해제 뒤 잔존 PENDING 승인 정리 — 스트림이 끝나면 승인은 더 진행될 수 없다.
+            toolApprovalEventHandler.expirePending(lock.chatId)
         }
     }
 
