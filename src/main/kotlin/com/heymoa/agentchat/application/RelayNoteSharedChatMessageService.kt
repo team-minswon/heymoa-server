@@ -55,9 +55,11 @@ class RelayNoteSharedChatMessageService(
         try {
             val requestedBy = userNameHandler.requireName(userId)
             val credentials = toolCredentialsHandler.buildForWorkspace(lock.workspaceId)
-            // 획득 이후 tee까지의 사이에 회의가 끝났을 수 있다.
-            noteSharedChatLockHandler.requireMeetingStillActive(userId, noteId)
-            appendNoteSharedChatMessageHandler.append(
+            // 획득 이후 tee까지의 사이에 회의가 끝났을 수 있다. 확인과 저장은 한 트랜잭션이라야
+            // 그 사이에 커밋된 종료를 놓치지 않는다.
+            appendNoteSharedChatMessageHandler.appendWhileMeetingActive(
+                userId,
+                noteId,
                 lock.chatId,
                 NoteSharedChatMessageRole.USER,
                 userId,
@@ -86,9 +88,10 @@ class RelayNoteSharedChatMessageService(
             if (lockLost) throw ChatLockedException(LOCK_LOST_MESSAGE)
             // 스트림이 도는 동안 시작자가 회의를 종료·일시정지했으면 응답을 기록하지 않는다.
             // 여기서 끊기면 보류 중인 종료 이벤트 대신 오류가 나가 web이 재시도 UX로 처리한다.
-            noteSharedChatLockHandler.requireMeetingStillActive(userId, noteId)
             if (finalContent != null) {
-                appendNoteSharedChatMessageHandler.append(
+                appendNoteSharedChatMessageHandler.appendWhileMeetingActive(
+                    userId,
+                    noteId,
                     lock.chatId,
                     NoteSharedChatMessageRole.ASSISTANT,
                     null,

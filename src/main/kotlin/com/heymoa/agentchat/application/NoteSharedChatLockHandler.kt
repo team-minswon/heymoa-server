@@ -30,17 +30,6 @@ class NoteSharedChatLockHandler(
     fun findOrCreateFor(userId: String, noteId: String): NoteSharedChat = noteSharedChatRepository.findByNoteId(noteId)
         ?: findOrCreate(noteAccessHandler.requireNoteMemberForUpdate(userId, noteId))
 
-    /**
-     * 중계 도중 회의가 끝나거나 멈추지 않았는지 재확인한다. 획득 시점 검증만으로는 부족하다 —
-     * 스트림이 도는 동안 시작자가 회의를 종료하면 종료된 회의에 메시지가 기록된다.
-     */
-    @Transactional(readOnly = true)
-    fun requireMeetingStillActive(userId: String, noteId: String) {
-        if (!noteAccessHandler.requireNoteMember(userId, noteId).isMeetingActive()) {
-            throw MeetingNotActiveException("회의가 진행 중이 아닙니다.")
-        }
-    }
-
     @Transactional
     fun acquire(userId: String, noteId: String): NoteSharedChat {
         val note = noteAccessHandler.requireNoteMemberForUpdate(userId, noteId)

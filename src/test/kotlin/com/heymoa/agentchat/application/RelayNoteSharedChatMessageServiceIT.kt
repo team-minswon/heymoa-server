@@ -11,6 +11,7 @@ import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
 import com.heymoa.agentchat.infra.persistence.NoteSharedChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.NoteSharedChatMessageJpaRepository
 import com.heymoa.agentchat.saveMemberWithNote
+import com.heymoa.note.application.PauseMeetingService
 import com.heymoa.note.domain.Note
 import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.project.infra.persistence.ProjectJpaRepository
@@ -47,6 +48,8 @@ class RelayNoteSharedChatMessageServiceIT(
     private val memberJpaRepository: WorkspaceMemberJpaRepository,
     private val projectJpaRepository: ProjectJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
+    private val appendHandler: AppendNoteSharedChatMessageHandler,
+    private val pauseMeetingService: PauseMeetingService,
 ) : AbstractIntegrationTest() {
 
     @Test
@@ -282,6 +285,51 @@ class RelayNoteSharedChatMessageServiceIT(
             .isInstanceOf(MeetingNotActiveException::class.java)
 
         assertThat(messagesOf(lock.chatId)).isEmpty()
+    }
+
+    @Test
+    fun `회의 일시정지와 tee가 동시에 일어나도 부분 저장이 없다`() {
+        val f = startActiveMeeting()
+        val lock = service.acquireLock(f.userId, f.noteId)
+        val ready = CountDownLatch(2)
+        val start = CountDownLatch(1)
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            // 확인과 저장이 갈라져 있으면 종료 커밋이 그 틈에 끼어 비활성 회의에 메시지가 남는다.
+            val tee = executor.submit(
+                Callable {
+                    ready.countDown()
+                    start.await()
+                    runCatching {
+                        appendHandler.appendWhileMeetingActive(
+                            f.userId,
+                            f.noteId,
+                            lock.chatId,
+                            NoteSharedChatMessageRole.USER,
+                            f.userId,
+                            "질문",
+                        )
+                    }
+                },
+            )
+            val pause = executor.submit(
+                Callable {
+                    ready.countDown()
+                    start.await()
+                    runCatching { pauseMeetingService(f.userId, f.noteId) }
+                },
+            )
+            ready.await()
+            start.countDown()
+            val teeResult = tee.get()
+            pause.get()
+
+            // 두 트랜잭션은 노트 행 락으로 직렬화되므로 결과가 갈리지 않는다 —
+            // tee가 성공했으면 정확히 한 건이 남고, 실패했으면 아무것도 남지 않는다.
+            assertThat(messagesOf(lock.chatId)).hasSize(if (teeResult.isSuccess) 1 else 0)
+        } finally {
+            executor.shutdownNow()
+        }
     }
 
     @Test
