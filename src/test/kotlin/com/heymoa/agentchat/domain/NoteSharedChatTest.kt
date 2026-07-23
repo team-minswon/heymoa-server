@@ -173,5 +173,41 @@ class NoteSharedChatTest :
                 message.role shouldBe NoteSharedChatMessageRole.ASSISTANT
                 message.authorUserId shouldBe null
             }
+
+            it("USER/ASSISTANT 역할은 tool* 필드 없이 생성된다") {
+                val message =
+                    NoteSharedChatMessage.create("0HZX2K7M9Q4AD", NoteSharedChatMessageRole.USER, userId, "안녕")
+                message.toolName shouldBe null
+                message.toolDecision shouldBe null
+                message.toolStatus shouldBe null
+                message.toolUrl shouldBe null
+            }
+        }
+
+        describe("NoteSharedChatMessage.createTool은") {
+            it("TOOL 역할과 tool* 필드를 담고 authorUserId는 null이다") {
+                val message =
+                    NoteSharedChatMessage.createTool(
+                        "0HZX2K7M9Q4AD",
+                        "승인되었습니다",
+                        "send_email",
+                        "APPROVED",
+                        "SUCCESS",
+                        "https://example.com/result",
+                    )
+
+                message.role shouldBe NoteSharedChatMessageRole.TOOL
+                message.authorUserId shouldBe null
+                message.toolName shouldBe "send_email"
+                message.toolDecision shouldBe "APPROVED"
+                message.toolStatus shouldBe "SUCCESS"
+                message.toolUrl shouldBe "https://example.com/result"
+            }
+
+            it("toolName이 비어 있으면 거부한다") {
+                shouldThrow<IllegalArgumentException> {
+                    NoteSharedChatMessage.createTool("0HZX2K7M9Q4AD", "내용", "  ", null, null, null)
+                }
+            }
         }
     })

@@ -1,0 +1,71 @@
+package com.heymoa.agentchat.domain
+
+import com.heymoa.common.infra.persistence.AuditableEntity
+import jakarta.persistence.Column
+import jakarta.persistence.Entity
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
+import jakarta.persistence.Id
+import jakarta.persistence.Table
+import java.time.Instant
+
+/**
+ * id는 AI(에이전트 서버)가 발급하는 approvalId다. 서버 발급 TSID가 아니므로 @Tsid를 쓰지 않고
+ * 길이만 검증한다.
+ */
+@Entity
+@Table(name = "agent_chat_approvals")
+class ToolApproval private constructor(
+    @Id
+    @Column(length = 64, nullable = false, updatable = false)
+    val id: String,
+    @Column(name = "chat_id", length = 13, nullable = false)
+    val chatId: String,
+    @Column(name = "requested_by_user_id", length = 13, nullable = false)
+    val requestedByUserId: String,
+    @Column(length = 100, nullable = false)
+    val tool: String,
+    @Column(columnDefinition = "TEXT")
+    val summary: String?,
+) : AuditableEntity() {
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20, nullable = false)
+    var status: ToolApprovalStatus = ToolApprovalStatus.PENDING
+        protected set
+
+    @Column(name = "resolved_at")
+    var resolvedAt: Instant? = null
+        protected set
+
+    init {
+        require(id.isNotBlank() && id.length <= 64) { "승인 ID는 1~64자여야 합니다." }
+        require(chatId.length == 13) { "채팅 ID는 13자리여야 합니다." }
+        require(requestedByUserId.length == 13) { "요청자 ID는 13자리여야 합니다." }
+        require(tool.isNotBlank() && tool.length <= 100) { "도구 이름은 1~100자여야 합니다." }
+    }
+
+    fun resolve(decision: ToolApprovalStatus) {
+        val isValidDecision = decision == ToolApprovalStatus.APPROVED || decision == ToolApprovalStatus.REJECTED
+        check(status == ToolApprovalStatus.PENDING && isValidDecision) {
+            "PENDING 상태에서만 APPROVED/REJECTED로 확정할 수 있습니다."
+        }
+        status = decision
+        resolvedAt = Instant.now()
+    }
+
+    fun expire() {
+        if (status != ToolApprovalStatus.PENDING) return
+        status = ToolApprovalStatus.EXPIRED
+        resolvedAt = Instant.now()
+    }
+
+    companion object {
+        fun create(
+            approvalId: String,
+            chatId: String,
+            requestedByUserId: String,
+            tool: String,
+            summary: String?,
+        ): ToolApproval = ToolApproval(approvalId, chatId, requestedByUserId, tool, summary)
+    }
+}

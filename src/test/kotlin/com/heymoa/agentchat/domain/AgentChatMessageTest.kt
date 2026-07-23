@@ -29,4 +29,41 @@ class AgentChatMessageTest :
                 }
             }
         }
+
+        describe("createTool은") {
+            it("TOOL 역할과 tool* 필드를 담는다") {
+                val message =
+                    AgentChatMessage.createTool(
+                        chatId,
+                        "승인되었습니다",
+                        "send_email",
+                        "APPROVED",
+                        "SUCCESS",
+                        "https://example.com/result",
+                    )
+
+                message.role shouldBe AgentChatMessageRole.TOOL
+                message.toolName shouldBe "send_email"
+                message.toolDecision shouldBe "APPROVED"
+                message.toolStatus shouldBe "SUCCESS"
+                message.toolUrl shouldBe "https://example.com/result"
+            }
+
+            it("toolName이 비어 있으면 거부한다") {
+                shouldThrow<IllegalArgumentException> {
+                    AgentChatMessage.createTool(chatId, "내용", "  ", null, null, null)
+                }
+            }
+        }
+
+        describe("create(USER/ASSISTANT)는") {
+            it("tool* 필드 없이 생성된다") {
+                val message = AgentChatMessage.create(chatId, AgentChatMessageRole.ASSISTANT, "안녕")
+
+                message.toolName shouldBe null
+                message.toolDecision shouldBe null
+                message.toolStatus shouldBe null
+                message.toolUrl shouldBe null
+            }
+        }
     })
