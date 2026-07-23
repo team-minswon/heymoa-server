@@ -28,7 +28,9 @@ class GetNoteSharedChatMessagesService(
         val chatId = requireNotNull(chat.id)
         val lockedBy = chat.lockedByUserId.takeIf { chat.isLockedAt(Instant.now()) }
         // 계약상 단건 노출 — 정상 흐름에선 PENDING이 동시에 1건이지만, 방어적으로 최신 1건을 고른다.
-        val pendingApproval = toolApprovalRepository.findAllPendingByChatId(chatId).maxByOrNull { it.createdAt }
+        // createdAt 동률 시에도 결정적으로 고르도록 id를 보조 정렬로 쓴다(표시 전용이지만 폴링 간 흔들림 방지).
+        val pendingApproval = toolApprovalRepository.findAllPendingByChatId(chatId)
+            .maxWithOrNull(compareBy({ it.createdAt }, { it.id }))
 
         return NoteSharedChatResult(
             chatId = chatId,
