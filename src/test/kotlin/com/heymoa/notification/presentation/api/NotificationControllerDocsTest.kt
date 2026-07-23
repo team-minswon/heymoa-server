@@ -136,7 +136,7 @@ class NotificationControllerDocsTest : AbstractDocsTest() {
                                     .docsField(JsonFieldType.STRING, example = DocsFixtures.MEMBER_NAME),
                                 fieldWithPath("data.unreadCount")
                                     .description("읽지 않은 알림 개수")
-                                    .docsField(JsonFieldType.NUMBER, example = "0", format = "int64"),
+                                    .docsField(JsonFieldType.NUMBER, example = 0, format = "int64"),
                             ).toTypedArray(),
                         ),
                     ),
