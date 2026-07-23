@@ -124,6 +124,6 @@ class AgentChatSseClient(
         private const val EVENT_MESSAGE_END = "message_end"
         private const val EVENT_ERROR = "error"
         private const val CONNECT_TIMEOUT_MS = 5_000
-        private const val READ_TIMEOUT_MS = 60_000
+        internal const val READ_TIMEOUT_MS = 60_000
     }
 }

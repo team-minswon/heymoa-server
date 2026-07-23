@@ -150,6 +150,6 @@ class AgentChatController(
          * 대기 중인 스트림이 먼저 끊긴다. 정상 수명 제어는 upstream 유휴 read timeout(60초,
          * AgentChatSseClient)이 한다.
          */
-        private const val SSE_TIMEOUT_MS = 30 * 60 * 1000L
+        internal const val SSE_TIMEOUT_MS = 30 * 60 * 1000L
     }
 }

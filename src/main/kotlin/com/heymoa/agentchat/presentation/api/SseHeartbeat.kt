@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * contracts/agent-chat-flow.md "heartbeat" 행. upstream(heymoa-ai)의 keepalive는 server가
  * 소비하므로 web 구간은 따로 발행한다.
  */
-private const val HEARTBEAT_INTERVAL_SECONDS = 10L
+internal const val HEARTBEAT_INTERVAL_SECONDS = 10L
 
 /**
  * 중계가 도는 동안 emitter로 keepalive comment를 주기 발행하고, 중계가 끝나면(성공·실패 무관)
