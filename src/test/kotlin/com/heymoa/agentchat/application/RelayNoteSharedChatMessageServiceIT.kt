@@ -28,9 +28,11 @@ import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
 import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.QueueDispatcher
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.test.context.DynamicPropertyRegistry
@@ -40,6 +42,7 @@ import java.util.UUID
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 class RelayNoteSharedChatMessageServiceIT(
@@ -56,6 +59,18 @@ class RelayNoteSharedChatMessageServiceIT(
     private val appendHandler: AppendNoteSharedChatMessageHandler,
     private val pauseMeetingService: PauseMeetingService,
 ) : AbstractIntegrationTest() {
+
+    /**
+     * MockWebServer의 응답 큐·기록 큐는 클래스 스코프라 테스트 간에 이어진다. 소비되지 않은 잔여가
+     * 뒤 테스트의 takeRequest()로 새면 엉뚱한 요청을 검증하게 된다 — 매 테스트 시작 시 비운다.
+     */
+    @BeforeEach
+    fun drainMockServer() {
+        server.dispatcher = QueueDispatcher()
+        while (server.takeRequest(1, TimeUnit.MILLISECONDS) != null) {
+            // 기록 큐가 빌 때까지 버린다.
+        }
+    }
 
     @Test
     fun `녹음 전(시작자 없음)이면 MEETING_NOT_ACTIVE 409다`() {

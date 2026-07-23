@@ -28,6 +28,7 @@ import okhttp3.mockwebserver.QueueDispatcher
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.jdbc.core.JdbcTemplate
@@ -38,6 +39,7 @@ import java.time.Instant
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class ResolveToolApprovalServiceIT(
     private val service: ResolveToolApprovalService,
@@ -54,6 +56,19 @@ class ResolveToolApprovalServiceIT(
     private val endMeetingService: EndMeetingService,
     private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
+    /**
+     * MockWebServer는 클래스 스코프라 응답 큐와 기록 큐가 테스트 간에 이어진다. requestCount만 검증하는
+     * 동시성 케이스는 요청을 소비하지 않으므로, 그 잔여를 뒤 테스트의 takeRequest()가 집어 엉뚱한 경로를
+     * 검증한다(실행 순서에 따라 로컬은 통과하고 CI만 깨졌다). 매 테스트 시작 시 양쪽을 비운다.
+     */
+    @BeforeEach
+    fun drainMockServer() {
+        server.dispatcher = QueueDispatcher()
+        while (server.takeRequest(1, TimeUnit.MILLISECONDS) != null) {
+            // 기록 큐가 빌 때까지 버린다.
+        }
+    }
+
     @Test
     fun `승인을 AI로 중계하고 row는 RESOLVING으로 남긴다`() {
         val f = saveFixture()
@@ -417,8 +432,6 @@ class ResolveToolApprovalServiceIT(
             }
         } finally {
             executor.shutdownNow()
-            // 종료가 이긴 회차에는 위 204가 소비되지 않는다 — 다음 테스트로 새지 않도록 큐를 비운다.
-            server.dispatcher = QueueDispatcher()
         }
     }
 
