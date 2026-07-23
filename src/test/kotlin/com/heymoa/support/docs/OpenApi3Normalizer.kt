@@ -22,19 +22,11 @@ object OpenApi3Normalizer {
         OperationKey("/v1/integrations/{provider}/callback", "get"),
     )
 
-    /**
-     * heymoa-ai 전용 내부 경로 — 쿠키가 아니라 X-Internal-Token 공유 시크릿으로 인증한다
-     * (InternalTokenAuthenticationFilter). 공개가 아니므로 공통 401도 함께 받는다.
-     */
-    private val internalOperations = setOf(
-        analysisCallbackKey,
-        OperationKey("/internal/v1/workspaces/{workspaceId}/notes", "get"),
-        OperationKey("/internal/v1/notes/{noteId}/context", "get"),
-    )
     private val refreshTokenCookieOperations = setOf(
         OperationKey("/v1/auth/refresh", "post"),
         OperationKey("/v1/auth/logout", "post"),
     )
+    private const val INTERNAL_PATH_PREFIX = "/internal/"
     private val documentSuffix = Regex("_(Success|Unauthorized|Forbidden|BadRequest|[A-Z][A-Za-z0-9]*Exception)$")
 
     @JvmStatic
@@ -279,9 +271,15 @@ object OpenApi3Normalizer {
         val normalizedId = currentId.removeSuffix("_").replace(documentSuffix, "")
         operation.put("operationId", normalizedId)
 
-        when (key) {
-            in publicOperations -> operation.putArray("security")
-            in internalOperations -> operation.putArray("security").addObject().putArray("internalToken")
+        when {
+            key in publicOperations -> operation.putArray("security")
+
+            // heymoa-ai 전용 내부 경로는 쿠키가 아니라 X-Internal-Token으로 인증한다. 경로 접두사로
+            // 판정하는 이유: InternalTokenAuthenticationFilter도 접두사로 걸리므로, 목록을 손으로
+            // 관리하면 새 internal 경로의 계약이 실제 인증과 어긋난다.
+            key.path.startsWith(INTERNAL_PATH_PREFIX) ->
+                operation.putArray("security").addObject().putArray("internalToken")
+
             else -> operation.putArray("security").addObject().putArray("accessCookie")
         }
 

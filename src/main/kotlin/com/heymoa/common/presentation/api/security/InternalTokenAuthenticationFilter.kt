@@ -3,10 +3,8 @@ package com.heymoa.common.presentation.api.security
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.context.SecurityContextHolder
-import org.springframework.stereotype.Component
 import org.springframework.web.filter.OncePerRequestFilter
 import java.security.MessageDigest
 import kotlin.text.Charsets.UTF_8
@@ -20,10 +18,12 @@ import kotlin.text.Charsets.UTF_8
  *
  * 토큰이 없거나 틀리면 인증하지 않고 그대로 통과시킨다 — 체인의 `authenticated` 규칙이 막고
  * [RestAuthenticationEntryPoint]가 다른 401과 같은 형식으로 응답한다.
+ *
+ * **스프링 빈이 아니다.** Boot는 빈으로 등록된 Filter를 서블릿 필터로도 자동 등록하므로, 빈이면
+ * 이 필터가 모든 요청에서 한 번 더 돌아 쿠키 인증으로 세운 주체를 덮어쓸 수 있다. [SecurityConfig]가
+ * internal 체인에서만 직접 만들어 끼운다.
  */
-@Component
-class InternalTokenAuthenticationFilter(@Value("\${internal-api.token}") private val token: String) :
-    OncePerRequestFilter() {
+class InternalTokenAuthenticationFilter(private val token: String) : OncePerRequestFilter() {
 
     init {
         // 빈 토큰이면 빈 헤더가 통과해 경로 전체가 열린다 — 조용히 열리느니 뜨지 않는 게 낫다.

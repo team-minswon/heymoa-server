@@ -3,6 +3,7 @@ package com.heymoa.common.presentation.api.security
 import com.heymoa.common.presentation.api.security.oauth2.HttpCookieOAuth2AuthorizationRequestRepository
 import com.heymoa.common.presentation.api.security.oauth2.OAuth2AuthenticationFailureHandler
 import com.heymoa.common.presentation.api.security.oauth2.OAuth2AuthenticationSuccessHandler
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.actuate.autoconfigure.security.servlet.EndpointRequest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -32,7 +33,7 @@ class SecurityConfig(
     private val oauth2AuthenticationFailureHandler: OAuth2AuthenticationFailureHandler,
     private val cookieAuthorizationRequestRepository: HttpCookieOAuth2AuthorizationRequestRepository,
     private val cookieBearerTokenResolver: CookieBearerTokenResolver,
-    private val internalTokenAuthenticationFilter: InternalTokenAuthenticationFilter,
+    @Value("\${internal-api.token}") private val internalApiToken: String,
 ) {
 
     @Bean
@@ -69,7 +70,7 @@ class SecurityConfig(
             csrf { disable() }
             sessionManagement { sessionCreationPolicy = SessionCreationPolicy.STATELESS }
             exceptionHandling { authenticationEntryPoint = this@SecurityConfig.authenticationEntryPoint }
-            addFilterBefore<UsernamePasswordAuthenticationFilter>(internalTokenAuthenticationFilter)
+            addFilterBefore<UsernamePasswordAuthenticationFilter>(InternalTokenAuthenticationFilter(internalApiToken))
             authorizeHttpRequests {
                 authorize(anyRequest, authenticated)
             }
