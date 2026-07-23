@@ -1,6 +1,7 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
+import com.heymoa.agentchat.application.exception.MeetingNotActiveException
 import com.heymoa.agentchat.application.exception.NotApprovalOwnerException
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
@@ -51,13 +52,18 @@ class ToolApprovalResolutionHandler(
     }
 
     /**
-     * chatId 하나로 개인·공유 두 종류를 구분한다 — 공유 챗 테이블에 있으면 노트 멤버십을,
+     * chatId 하나로 개인·공유 두 종류를 구분한다 — 공유 챗 테이블에 있으면 노트 멤버십과 회의 ACTIVE를,
      * 아니면 개인 챗의 소유권 + scope별 현재 멤버십을 확인한다(둘 다 아니면 개인 챗 404).
+     *
+     * 공유 챗의 ACTIVE 재검증은 입력 경로(relay)와 게이트를 맞추기 위한 것이다. 승인은 스트림 밖
+     * 별도 요청이라 그 사이 회의가 끝날 수 있는데, 여기서 막지 않으면 도구는 실행되고 tee만
+     * appendToolWhileMeetingActive에서 실패해 외부 변경 기록이 히스토리에 남지 않는다.
      */
     private fun requireCurrentAccess(userId: String, chatId: String) {
         val sharedChat = noteSharedChatRepository.findById(chatId)
         if (sharedChat != null) {
-            noteAccessHandler.requireNoteMember(userId, sharedChat.noteId)
+            val note = noteAccessHandler.requireNoteMember(userId, sharedChat.noteId)
+            if (!note.isMeetingActive()) throw MeetingNotActiveException("회의가 진행 중이 아닙니다.")
             return
         }
         agentChatAccessHandler.requireOwnedChatWithCurrentMembership(userId, chatId)

@@ -2,6 +2,7 @@ package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.MemberFixture
 import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
+import com.heymoa.agentchat.application.exception.MeetingNotActiveException
 import com.heymoa.agentchat.application.exception.NotApprovalOwnerException
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.NoteSharedChat
@@ -11,6 +12,7 @@ import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.NoteSharedChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.agentchat.saveMemberWithNote
+import com.heymoa.note.domain.Note
 import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
@@ -63,8 +65,9 @@ class ResolveToolApprovalServiceIT(
     }
 
     @Test
-    fun `공유 챗봇 승인도 현재 노트 멤버십을 통과하면 AI로 중계된다`() {
+    fun `공유 챗봇 승인도 현재 노트 멤버십·회의 ACTIVE를 통과하면 AI로 중계된다`() {
         val f = saveFixture()
+        startMeeting(f)
         val chatId = saveSharedChat(f)
         savePendingApproval(f.userId, chatId)
         server.enqueue(MockResponse().setResponseCode(204))
@@ -261,6 +264,33 @@ class ResolveToolApprovalServiceIT(
     private fun savePersonalChat(f: MemberFixture): String = requireNotNull(
         agentChatJpaRepository.saveAndFlush(AgentChat.createWorkspaceScope(f.userId, f.workspaceId, "대화")).id,
     )
+
+    @Test
+    fun `회의가 끝난 공유 챗봇 승인은 거부되고 AI를 호출하지 않는다`() {
+        // 승인은 스트림 밖 요청이라 그 사이 회의가 끝날 수 있다. 여기서 막지 않으면 도구는 실행되고
+        // tee만 실패해 외부 변경이 히스토리에 남지 않는다 — 입력 경로(relay)와 게이트를 맞춘다.
+        val f = saveFixture()
+        startMeeting(f)
+        val chatId = saveSharedChat(f)
+        savePendingApproval(f.userId, chatId)
+        endMeeting(f)
+        val before = server.requestCount
+
+        assertThatThrownBy { service(f.userId, chatId, APPROVAL_ID, "APPROVED") }
+            .isInstanceOf(MeetingNotActiveException::class.java)
+
+        assertThat(server.requestCount).isEqualTo(before)
+    }
+
+    private fun startMeeting(f: MemberFixture) = mutateNote(f) { it.startMeetingBy(f.userId) }
+
+    private fun endMeeting(f: MemberFixture) = mutateNote(f) { it.endMeetingBy(f.userId) }
+
+    private fun mutateNote(f: MemberFixture, block: (Note) -> Unit) {
+        val note = requireNotNull(noteJpaRepository.findByIdOrNull(f.noteId))
+        block(note)
+        noteJpaRepository.saveAndFlush(note)
+    }
 
     private fun saveSharedChat(f: MemberFixture): String = requireNotNull(
         noteSharedChatJpaRepository.saveAndFlush(NoteSharedChat.create(f.noteId, f.workspaceId)).id,
