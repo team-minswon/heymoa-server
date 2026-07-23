@@ -239,6 +239,10 @@ object OpenApi3Normalizer {
         if (error != null && error.isBareObject()) {
             val description = error.path("description").asText()
             error.removeAll()
+            // `type: object`를 남긴다. OpenAPI 3.0의 nullable은 "type이 지정한 허용 타입에 null을
+            // 더한다"고 정의돼 있어, type이 없으면 엄격한 validator가 nullable을 무시하고 실제
+            // `error: null` 응답을 계약 위반으로 본다. type을 붙여도 생성기 출력은 `AppError | null`로 같다.
+            error.put("type", "object")
             error.putArray("allOf").add(schemaRef("AppError"))
             error.put("nullable", true)
             if (description.isNotBlank()) error.put("description", description)
@@ -246,8 +250,10 @@ object OpenApi3Normalizer {
         node.properties().forEach { (_, child) -> replaceBareErrorProperty(child) }
     }
 
-    private fun ObjectNode.isBareObject(): Boolean =
-        path("type").asText() == "object" && !has("properties") && !has("additionalProperties")
+    private fun ObjectNode.isBareObject(): Boolean = path("type").asText() == "object" &&
+        !has("properties") &&
+        !has("additionalProperties") &&
+        !has("allOf")
 
     private fun schemaRef(name: String): ObjectNode =
         jsonMapper.createObjectNode().put(REF, "#/components/schemas/$name")

@@ -174,7 +174,8 @@ class OpenApi3NormalizerTest {
         assertThat(error.at("/allOf/0/${'$'}ref").asText()).isEqualTo("#/components/schemas/AppError")
         assertThat(error.at("/nullable").asBoolean()).isTrue()
         assertThat(error.at("/description").asText()).isEqualTo("성공 시 null인 오류 정보")
-        assertThat(error.has("type")).isFalse()
+        // OpenAPI 3.0의 nullable은 type이 있어야 null을 허용 타입에 더한다.
+        assertThat(error.at("/type").asText()).isEqualTo("object")
         assertThat(root.at("/components/schemas/CurrentUserResponse/required").map { it.asText() })
             .contains("error")
     }
@@ -500,7 +501,9 @@ class OpenApi3NormalizerTest {
             val self = if (
                 node.path("type").asText() == "object" &&
                 !node.has("properties") &&
-                !node.has("additionalProperties")
+                !node.has("additionalProperties") &&
+                !node.has("allOf") &&
+                !node.has("oneOf")
             ) {
                 listOf(path)
             } else {
