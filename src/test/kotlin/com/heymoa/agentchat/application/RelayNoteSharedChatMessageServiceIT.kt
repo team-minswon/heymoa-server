@@ -37,6 +37,7 @@ import java.util.UUID
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 class RelayNoteSharedChatMessageServiceIT(
     private val service: RelayNoteSharedChatMessageService,
@@ -231,7 +232,7 @@ class RelayNoteSharedChatMessageServiceIT(
         // tee 직전 재검증에서 끊기므로 AI를 호출하지 않는다(MockWebServer 응답도 필요 없다).
         mutateNote(f.noteId) { it.endMeetingBy(f.userId) }
 
-        assertThatThrownBy { service.relay(f.userId, f.noteId, "질문", lock) { _, _ -> } }
+        assertThatThrownBy { service.relay(f.userId, f.noteId, "질문", lock, onEvent = { _, _ -> }) }
             .isInstanceOf(MeetingNotActiveException::class.java)
 
         assertThat(messagesOf(lock.chatId)).isEmpty()
@@ -298,13 +299,43 @@ class RelayNoteSharedChatMessageServiceIT(
         expireLock(f.noteId, f.userId)
         lockHandler.acquire(otherUserId, f.noteId)
 
-        assertThatThrownBy { service.relay(f.userId, f.noteId, "질문", lock) { _, _ -> } }
+        assertThatThrownBy { service.relay(f.userId, f.noteId, "질문", lock, onEvent = { _, _ -> }) }
             .isInstanceOf(ChatLockedException::class.java)
 
         // AI 호출도 tee도 없어야 한다 — MockWebServer에 응답을 넣지 않았으므로 호출했다면 실패한다.
         assertThat(messagesOf(lock.chatId)).isEmpty()
         assertThat(requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId)).lockedByUserId)
             .isEqualTo(otherUserId)
+    }
+
+    @Test
+    fun `클라이언트가 끊기면 중계를 멈추고 잠금을 푼다`() {
+        val f = startActiveMeeting()
+        server.enqueue(
+            sse(
+                "event: token\ndata: {\"delta\":\"안\"}\n\n" +
+                    "event: token\ndata: {\"delta\":\"녕\"}\n\n" +
+                    "event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"안녕하세요\"}\n\n",
+            ),
+        )
+        val lock = service.acquireLock(f.userId, f.noteId)
+        // SSE 타임아웃·전송 오류로 emitter가 끊긴 상황. 첫 이벤트 이후 취소 신호가 선다.
+        val cancelled = AtomicBoolean(false)
+        val delivered = mutableListOf<String>()
+
+        assertThatThrownBy {
+            service.relay(f.userId, f.noteId, "질문", lock, cancelled::get) { name, _ ->
+                delivered += name
+                cancelled.set(true)
+            }
+        }.isInstanceOf(AgentChatStreamException::class.java)
+        server.takeRequest()
+
+        // 취소를 감지한 뒤로는 더 중계하지 않고, ASSISTANT도 저장하지 않는다.
+        assertThat(delivered).hasSize(1)
+        assertThat(messagesOf(lock.chatId).count { it.first == NoteSharedChatMessageRole.ASSISTANT }).isZero()
+        assertThat(requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId)).isLockedAt(Instant.now()))
+            .isFalse()
     }
 
     @Test
@@ -468,7 +499,7 @@ class RelayNoteSharedChatMessageServiceIT(
         noteId: String,
         message: String = "질문",
         onEvent: (String, String) -> Unit = { _, _ -> },
-    ) = service.relay(userId, noteId, message, service.acquireLock(userId, noteId), onEvent)
+    ) = service.relay(userId, noteId, message, service.acquireLock(userId, noteId), onEvent = onEvent)
 
     private fun saveFixture() = saveMemberWithNote(
         workspaceJpaRepository,

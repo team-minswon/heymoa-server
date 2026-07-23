@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
+import java.util.concurrent.atomic.AtomicBoolean
 
 @RestController
 class NoteSharedChatController(
@@ -52,6 +53,11 @@ class NoteSharedChatController(
         // 계약상 409 JSON 대신 오류로 끝난 스트림을 받는다.
         val lock = relayNoteSharedChatMessageService.acquireLock(principal.userId, noteId)
         val emitter = SseEmitter(SSE_TIMEOUT_MS)
+        // 타임아웃·전송 오류로 클라이언트가 끊겨도 emitter는 중계 작업을 취소하지 못한다.
+        // 신호를 넘겨 중계가 스스로 멈춰야 잠금이 풀리고 executor 스레드도 돌아온다.
+        val cancelled = AtomicBoolean(false)
+        emitter.onTimeout { cancelled.set(true) }
+        emitter.onError { cancelled.set(true) }
         try {
             taskExecutor.execute {
                 runCatching {
@@ -60,6 +66,7 @@ class NoteSharedChatController(
                         noteId,
                         request.message,
                         lock,
+                        cancelled::get,
                     ) { name, data ->
                         // passthrough: AI가 만든 이벤트명/데이터를 변환 없이 그대로 web으로 흘려보낸다.
                         emitter.send(SseEmitter.event().name(name).data(data))
@@ -81,9 +88,8 @@ class NoteSharedChatController(
     }
 
     companion object {
-        // 잠금 TTL과 같은 값으로 묶는다. 다만 중계가 더 오래 돌면 잠금은 갱신으로 연장되므로
-        // emitter가 먼저 끊긴 구간에는 재전송이 CHAT_LOCKED로 막힌다(중계가 끝나면 해제된다).
-        // 근본 해결은 중계 자체의 총 실행시간 상한과 upstream 취소이며 APP-127에서 다룬다.
+        // 잠금 TTL과 같은 값으로 묶는다. 이 시각에 emitter가 끊기면 취소 신호가 서고, 중계는 다음
+        // 이벤트에서 멈춘 뒤 잠금을 푼다. 이벤트조차 오지 않는 유휴 상태는 upstream read timeout이 끊는다.
         private const val SSE_TIMEOUT_MS = LOCK_TTL_SECONDS * 1000
     }
 }

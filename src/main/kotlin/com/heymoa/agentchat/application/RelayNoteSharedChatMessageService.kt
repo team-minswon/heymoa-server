@@ -3,6 +3,7 @@ package com.heymoa.agentchat.application
 import com.heymoa.agentchat.application.NoteSharedChatLockHandler.Companion.LOCK_RENEW_INTERVAL_SECONDS
 import com.heymoa.agentchat.application.NoteSharedChatLockHandler.Companion.LOCK_TTL_SECONDS
 import com.heymoa.agentchat.application.dto.AcquiredNoteSharedChatLock
+import com.heymoa.agentchat.application.exception.AgentChatStreamException
 import com.heymoa.agentchat.application.exception.ChatLockedException
 import com.heymoa.agentchat.domain.AgentChatScope
 import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
@@ -46,6 +47,7 @@ class RelayNoteSharedChatMessageService(
         noteId: String,
         message: String,
         lock: AcquiredNoteSharedChatLock,
+        isCancelled: () -> Boolean = { false },
         onEvent: (String, String) -> Unit,
     ) {
         // 갱신하면 세대가 바뀌므로 해제에 쓸 값도 따라 움직여야 한다 — 고정하면 스트림이 끝나도 안 풀린다.
@@ -80,6 +82,9 @@ class RelayNoteSharedChatMessageService(
                 message,
                 credentials.credentials,
             ) { name, data ->
+                // 클라이언트가 이미 끊겼으면(SSE 타임아웃·전송 오류) 계속 중계할 이유가 없다.
+                // 여기서 끊어야 upstream 소비가 멈추고 finally의 해제가 곧바로 실행된다.
+                if (isCancelled()) throw AgentChatStreamException("클라이언트 연결이 종료되었습니다.")
                 // 갱신 실패는 플래그로도 남긴다. terminal 프레임의 콜백은 SSE 클라이언트가
                 // runCatching으로 감싸(web 끊김에도 tee를 보존하려고) 예외를 삼키므로,
                 // 예외 전파만 믿으면 잠금을 잃은 채 ASSISTANT가 저장된다.
