@@ -104,6 +104,6 @@ class NoteSharedChatController(
          *
          * 이 시각에 emitter가 끊기면 취소 신호가 서고, 중계는 다음 입력 행에서 멈춘 뒤 잠금을 푼다.
          */
-        private const val SSE_TIMEOUT_MS = 30 * 60 * 1000L
+        internal const val SSE_TIMEOUT_MS = 30 * 60 * 1000L
     }
 }
