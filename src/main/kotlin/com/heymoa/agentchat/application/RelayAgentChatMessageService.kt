@@ -1,5 +1,6 @@
 package com.heymoa.agentchat.application
 
+import com.heymoa.agentchat.application.exception.AgentChatStreamException
 import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.user.application.UserNameHandler
 import org.slf4j.LoggerFactory
@@ -25,7 +26,13 @@ class RelayAgentChatMessageService(
         agentChatAccessHandler.requireOwnedChatWithCurrentMembership(userId, chatId)
     }
 
-    fun relay(userId: String, chatId: String, message: String, onEvent: (String, String) -> Unit) {
+    fun relay(
+        userId: String,
+        chatId: String,
+        message: String,
+        isCancelled: () -> Boolean = { false },
+        onEvent: (String, String) -> Unit,
+    ) {
         // 이 스트림이 등록한 승인만 만료 대상이다 — 같은 챗에 동시 스트림이 가능하므로(공유와 달리 잠금
         // 없음) chatId 전체를 만료시키면 다른 활성 스트림의 승인까지 죽는다.
         val registeredApprovalIds = mutableSetOf<String>()
@@ -48,6 +55,11 @@ class RelayAgentChatMessageService(
                 requestedBy,
                 message,
                 credentials.credentials,
+                // 취소 확인은 SSE 입력 행마다 한다 — 승인 대기 중에는 이름 있는 이벤트가 없고
+                // keepalive comment만 흐르므로 onEvent에만 걸면 끊긴 연결을 영영 감지하지 못한다.
+                onLine = {
+                    if (isCancelled()) throw AgentChatStreamException("클라이언트 연결이 종료되었습니다.")
+                },
             ) { name, data ->
                 if (name in ToolApprovalEventHandler.TOOL_CALL_ID_SOURCE_EVENTS) {
                     toolApprovalEventHandler.extractToolCallId(name, data)

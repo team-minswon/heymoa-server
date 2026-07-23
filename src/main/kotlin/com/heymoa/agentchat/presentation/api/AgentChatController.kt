@@ -32,6 +32,7 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
+import java.util.concurrent.atomic.AtomicBoolean
 
 @RestController
 class AgentChatController(
@@ -80,10 +81,21 @@ class AgentChatController(
         // 깔끔한 404(AGENT_CHAT_NOT_FOUND)로 응답한다. relay는 트랜잭션 내에서 재검증(자체 완결).
         relayAgentChatMessageService.requireOwnedChat(principal.userId, chatId)
         val emitter = SseEmitter(SSE_TIMEOUT_MS)
+        // emitter가 끊겨도 중계 작업은 취소되지 않는다. 승인 대기 중에는 이름 있는 이벤트가 없어
+        // emitter.send가 실패로 알려주지도 못하므로, 신호를 넘겨 중계가 스스로 멈추게 한다 —
+        // 그러지 않으면 끊긴 연결이 절대 상한(30분)까지 전용 executor 스레드를 점유한다.
+        val cancelled = AtomicBoolean(false)
+        emitter.onTimeout { cancelled.set(true) }
+        emitter.onError { cancelled.set(true) }
         try {
             taskExecutor.execute {
                 runCatching {
-                    relayAgentChatMessageService.relay(principal.userId, chatId, request.message) { name, data ->
+                    relayAgentChatMessageService.relay(
+                        principal.userId,
+                        chatId,
+                        request.message,
+                        cancelled::get,
+                    ) { name, data ->
                         // passthrough: AI가 만든 이벤트명/데이터를 변환 없이 그대로 web으로 흘려보낸다.
                         emitter.send(SseEmitter.event().name(name).data(data))
                     }
