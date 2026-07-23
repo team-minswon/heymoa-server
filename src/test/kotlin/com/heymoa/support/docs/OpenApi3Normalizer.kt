@@ -271,15 +271,13 @@ object OpenApi3Normalizer {
         val normalizedId = currentId.removeSuffix("_").replace(documentSuffix, "")
         operation.put("operationId", normalizedId)
 
+        // heymoa-ai 전용 내부 경로는 쿠키가 아니라 X-Internal-Token으로 인증한다. 경로 접두사로
+        // 판정하고 publicOperations보다 **먼저** 보는 이유: InternalTokenAuthenticationFilter도
+        // 접두사로 걸리므로, 목록에 넣고 빼는 것으로 계약이 실제 인증과 어긋나면 안 된다.
+        val internal = key.path.startsWith(INTERNAL_PATH_PREFIX)
         when {
+            internal -> operation.putArray("security").addObject().putArray("internalToken")
             key in publicOperations -> operation.putArray("security")
-
-            // heymoa-ai 전용 내부 경로는 쿠키가 아니라 X-Internal-Token으로 인증한다. 경로 접두사로
-            // 판정하는 이유: InternalTokenAuthenticationFilter도 접두사로 걸리므로, 목록을 손으로
-            // 관리하면 새 internal 경로의 계약이 실제 인증과 어긋난다.
-            key.path.startsWith(INTERNAL_PATH_PREFIX) ->
-                operation.putArray("security").addObject().putArray("internalToken")
-
             else -> operation.putArray("security").addObject().putArray("accessCookie")
         }
 
@@ -290,7 +288,7 @@ object OpenApi3Normalizer {
         }
         normalizeRequestExamples(operation)
         normalizeRefreshTokenCookie(operation, key)
-        normalizeResponses(operation, key, key !in publicOperations)
+        normalizeResponses(operation, key, internal || key !in publicOperations)
     }
 
     private fun normalizeRefreshTokenCookie(operation: ObjectNode, key: OperationKey) {

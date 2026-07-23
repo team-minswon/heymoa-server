@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.context.SecurityContextHolder
+import org.springframework.security.web.context.RequestAttributeSecurityContextRepository
 import org.springframework.web.filter.OncePerRequestFilter
 import java.security.MessageDigest
 import kotlin.text.Charsets.UTF_8
@@ -24,6 +25,12 @@ import kotlin.text.Charsets.UTF_8
  * internal 체인에서만 직접 만들어 끼운다.
  */
 class InternalTokenAuthenticationFilter(private val token: String) : OncePerRequestFilter() {
+    /**
+     * 이 필터는 ASYNC 재dispatch에서 돌지 않지만(OncePerRequestFilter 기본) 인가는 그때도 돈다.
+     * 홀더에만 넣으면 SSE·DeferredResult 같은 비동기 internal 엔드포인트가 재dispatch에서 인가
+     * 거부된다 — Spring의 BearerTokenAuthenticationFilter와 같이 저장소에도 남긴다.
+     */
+    private val securityContextRepository = RequestAttributeSecurityContextRepository()
 
     init {
         // 빈 토큰이면 빈 헤더가 통과해 경로 전체가 열린다 — 조용히 열리느니 뜨지 않는 게 낫다.
@@ -38,8 +45,10 @@ class InternalTokenAuthenticationFilter(private val token: String) : OncePerRequ
         val provided = request.getHeader(INTERNAL_TOKEN_HEADER)
         if (provided != null && MessageDigest.isEqual(token.toByteArray(UTF_8), provided.toByteArray(UTF_8))) {
             // 식별자 하나뿐이라 전용 Authentication 타입을 만들지 않는다.
-            SecurityContextHolder.getContext().authentication =
-                UsernamePasswordAuthenticationToken(INTERNAL_PRINCIPAL, null, emptyList())
+            val context = SecurityContextHolder.createEmptyContext()
+            context.authentication = UsernamePasswordAuthenticationToken(INTERNAL_PRINCIPAL, null, emptyList())
+            SecurityContextHolder.setContext(context)
+            securityContextRepository.saveContext(context, request, response)
         }
         filterChain.doFilter(request, response)
     }

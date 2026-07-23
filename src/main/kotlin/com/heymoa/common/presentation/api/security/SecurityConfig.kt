@@ -69,7 +69,10 @@ class SecurityConfig(
             requestCache { NullRequestCache() }
             csrf { disable() }
             sessionManagement { sessionCreationPolicy = SessionCreationPolicy.STATELESS }
-            exceptionHandling { authenticationEntryPoint = this@SecurityConfig.authenticationEntryPoint }
+            exceptionHandling {
+                authenticationEntryPoint = this@SecurityConfig.authenticationEntryPoint
+                accessDeniedHandler = this@SecurityConfig.accessDeniedHandler
+            }
             addFilterBefore<UsernamePasswordAuthenticationFilter>(InternalTokenAuthenticationFilter(internalApiToken))
             authorizeHttpRequests {
                 authorize(anyRequest, authenticated)

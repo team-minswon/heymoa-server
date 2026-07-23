@@ -252,6 +252,56 @@ class OpenApi3NormalizerTest {
     }
 
     @Test
+    fun `internal 경로는 internalToken security와 공통 401을 갖는다`() {
+        // 경로 접두사로 판정한다 — 목록으로 관리하면 새 internal 경로의 계약이 필터가 실제로
+        // 보호하는 범위와 어긋난다.
+        val source = tempDir.resolve("openapi3.yaml")
+        val snippets = tempDir.resolve("snippets")
+        val target = tempDir.resolve("openapi3.yml")
+        Files.createDirectories(snippets.resolve("getInternalNoteContext_Success"))
+        Files.writeString(
+            source,
+            """
+            openapi: 3.0.1
+            info: {title: API, version: 0}
+            paths:
+              /internal/v1/notes/{noteId}/context:
+                get:
+                  operationId: getInternalNoteContext_Success
+                  responses:
+                    '200': {description: '200'}
+            components: {schemas: {}}
+            """.trimIndent(),
+        )
+        Files.writeString(
+            snippets.resolve("getInternalNoteContext_Success/resource.json"),
+            """
+            {
+              "operationId":"getInternalNoteContext_Success",
+              "request":{
+                "path":"/internal/v1/notes/{noteId}/context",
+                "method":"GET",
+                "pathParameters":[],
+                "queryParameters":[]
+              },
+              "response":{"status":200,"responseFields":[]}
+            }
+            """.trimIndent(),
+        )
+
+        OpenApi3Normalizer.normalize(source, snippets, target)
+
+        val root = yamlMapper.readTree(target.toFile())
+        val operation = root.at("/paths/~1internal~1v1~1notes~1{noteId}~1context/get")
+        assertThat(operation.at("/security/0/internalToken").isArray).isTrue()
+        assertThat(operation.at("/responses/401/${'$'}ref").asText())
+            .isEqualTo("#/components/responses/Unauthorized")
+        assertThat(root.at("/components/securitySchemes/internalToken/name").asText())
+            .isEqualTo("X-Internal-Token")
+        assertThat(root.at("/components/securitySchemes/internalToken/in").asText()).isEqualTo("header")
+    }
+
+    @Test
     fun `공개 operation은 빈 security를 갖고 parameter 계약을 보정한다`() {
         val source = tempDir.resolve("openapi3.yaml")
         val snippets = tempDir.resolve("snippets")

@@ -73,3 +73,5 @@
 - [ ] **Step 1** 콜백도 `X-Internal-Token`을 요구한다고 명시(현재는 조회 2경로만 적혀 있다)
 - [ ] **Step 2** docs 커밋·push
 - [ ] **Step 3** heymoa-ai 이슈 신설 — High, 이민형, 배포 순서 경고 포함
+- [ ] **Step 4** `./gradlew openapi3` 산출물을 `docs/contracts/heymoa-server.openapi.yml` 미러로 복사·push
+  (AGENTS.md ③ — 계약이 바뀌면 같은 PR 흐름에 미러 갱신을 포함한다)
