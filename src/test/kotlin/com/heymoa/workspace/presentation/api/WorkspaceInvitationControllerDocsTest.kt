@@ -137,11 +137,7 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
             .andDo(
                 document(
                     identifier = "createWorkspaceInvitation_Success",
-                    resourceDetails = resourceDetails()
-                        .tag("Workspace Invitations")
-                        .summary("워크스페이스 초대 생성")
-                        .description("가입된 사용자를 이메일로 워크스페이스에 초대한다. ADMIN만 초대할 수 있고, 생성과 동시에 초대받은 사용자에게 알림이 저장된다.")
-                        .responseSchema(Schema("WorkspaceInvitationActionResponse")),
+                    resourceDetails = createInvitationResource("WorkspaceInvitationActionResponse"),
                     snippets = arrayOf(
                         pathParameters(
                             tsidParameter("workspaceId", "초대할 워크스페이스 식별자", DocsFixtures.WORKSPACE_ID),
@@ -169,11 +165,7 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
             .andDo(
                 document(
                     identifier = "createWorkspaceInvitation_BadRequest",
-                    resourceDetails = resourceDetails()
-                        .tag("Workspace Invitations")
-                        .summary("워크스페이스 초대 생성")
-                        .description("가입된 사용자를 이메일로 워크스페이스에 초대한다. ADMIN만 초대할 수 있고, 생성과 동시에 초대받은 사용자에게 알림이 저장된다.")
-                        .responseSchema(Schema("AppErrorResponse")),
+                    resourceDetails = createInvitationResource("AppErrorResponse"),
                     snippets = arrayOf(
                         responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
                     ),
@@ -199,11 +191,7 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
             .andDo(
                 document(
                     identifier = "createWorkspaceInvitation_Forbidden",
-                    resourceDetails = resourceDetails()
-                        .tag("Workspace Invitations")
-                        .summary("워크스페이스 초대 생성")
-                        .description("가입된 사용자를 이메일로 워크스페이스에 초대한다. ADMIN만 초대할 수 있고, 생성과 동시에 초대받은 사용자에게 알림이 저장된다.")
-                        .responseSchema(Schema("AppErrorResponse")),
+                    resourceDetails = createInvitationResource("AppErrorResponse"),
                     snippets = arrayOf(
                         responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
                     ),
@@ -229,11 +217,7 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
             .andDo(
                 document(
                     identifier = "createWorkspaceInvitation_InviteeNotFoundException",
-                    resourceDetails = resourceDetails()
-                        .tag("Workspace Invitations")
-                        .summary("워크스페이스 초대 생성")
-                        .description("가입된 사용자를 이메일로 워크스페이스에 초대한다. ADMIN만 초대할 수 있고, 생성과 동시에 초대받은 사용자에게 알림이 저장된다.")
-                        .responseSchema(Schema("AppErrorResponse")),
+                    resourceDetails = createInvitationResource("AppErrorResponse"),
                     snippets = arrayOf(
                         responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
                     ),
@@ -259,11 +243,7 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
             .andDo(
                 document(
                     identifier = "createWorkspaceInvitation_AlreadyWorkspaceMemberException",
-                    resourceDetails = resourceDetails()
-                        .tag("Workspace Invitations")
-                        .summary("워크스페이스 초대 생성")
-                        .description("가입된 사용자를 이메일로 워크스페이스에 초대한다. ADMIN만 초대할 수 있고, 생성과 동시에 초대받은 사용자에게 알림이 저장된다.")
-                        .responseSchema(Schema("AppErrorResponse")),
+                    resourceDetails = createInvitationResource("AppErrorResponse"),
                     snippets = arrayOf(
                         responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
                     ),
@@ -289,11 +269,7 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
             .andDo(
                 document(
                     identifier = "createWorkspaceInvitation_DuplicatePendingInvitationException",
-                    resourceDetails = resourceDetails()
-                        .tag("Workspace Invitations")
-                        .summary("워크스페이스 초대 생성")
-                        .description("가입된 사용자를 이메일로 워크스페이스에 초대한다. ADMIN만 초대할 수 있고, 생성과 동시에 초대받은 사용자에게 알림이 저장된다.")
-                        .responseSchema(Schema("AppErrorResponse")),
+                    resourceDetails = createInvitationResource("AppErrorResponse"),
                     snippets = arrayOf(
                         responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
                     ),
@@ -640,6 +616,15 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
         verify(exactly = 1) { declineWorkspaceInvitationService(DocsFixtures.INVITATION_ID, DocsFixtures.MEMBER_ID) }
     }
 
+    // 초대 생성 operation의 모든 문서 리소스는 같은 request schema 이름을 선언해야 한다. 하나라도
+    // 빠지면 restdocs-api-spec이 경로 + 해시로 이름을 지어내(v1-workspaces-...-1055786918) 계약에 남는다.
+    private fun createInvitationResource(responseSchema: String) = resourceDetails()
+        .tag("Workspace Invitations")
+        .summary("워크스페이스 초대 생성")
+        .description("가입된 사용자를 이메일로 워크스페이스에 초대한다. ADMIN만 초대할 수 있고, 생성과 동시에 초대받은 사용자에게 알림이 저장된다.")
+        .requestSchema(Schema("CreateWorkspaceInvitationRequest"))
+        .responseSchema(Schema(responseSchema))
+
     private fun errorDocument(identifier: String, summary: String, description: String) = document(
         identifier = identifier,
         resourceDetails = resourceDetails()
@@ -666,10 +651,12 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
             .andExpect(status().isNotFound)
             .andExpect(jsonPath("$.error.code").value("WORKSPACE_NOT_FOUND"))
             .andDo(
-                errorDocument(
-                    "createWorkspaceInvitation_WorkspaceNotFoundException",
-                    "워크스페이스 초대 생성",
-                    "가입된 사용자를 이메일로 워크스페이스에 초대한다. ADMIN만 초대할 수 있고, 생성과 동시에 초대받은 사용자에게 알림이 저장된다.",
+                document(
+                    identifier = "createWorkspaceInvitation_WorkspaceNotFoundException",
+                    resourceDetails = createInvitationResource("AppErrorResponse"),
+                    snippets = arrayOf(
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
                 ),
             )
 

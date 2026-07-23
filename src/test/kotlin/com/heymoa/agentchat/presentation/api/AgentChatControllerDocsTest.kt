@@ -136,7 +136,6 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                             *AppResponseDocumentation.successResponseFields(
                                 *agentChatV2ResponseFields(
                                     scopeExample = "note",
-                                    workspaceIdNullActual = true,
                                     title = "회의 후속",
                                 ).toTypedArray(),
                             ).toTypedArray(),
@@ -354,7 +353,6 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                             *AppResponseDocumentation.successResponseFields(
                                 *agentChatV2ResponseFields(
                                     scopeExample = "workspace",
-                                    noteIdNullActual = true,
                                     title = "워크스페이스 질문",
                                 ).toTypedArray(),
                                 dataNullable = true,
@@ -810,12 +808,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
 
     // AgentChatV2: chatId·scope·createdAt만 required — workspaceId/noteId는 scope에 따라 하나만 채워진다
     // (다른 하나는 계약상 null). title은 항상 채워지지만 계약 스키마는 optional로 둔다.
-    private fun agentChatV2ResponseFields(
-        scopeExample: String,
-        title: String,
-        workspaceIdNullActual: Boolean = false,
-        noteIdNullActual: Boolean = false,
-    ) = listOf(
+    private fun agentChatV2ResponseFields(scopeExample: String, title: String) = listOf(
         tsidField("data.chatId", "채팅 세션의 13자리 TSID", chatId),
         fieldWithPath("data.scope").description("컨텍스트 범위")
             .docsField(JsonFieldType.STRING, enumValues = listOf("workspace", "note"), example = scopeExample),
@@ -827,7 +820,8 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                 pattern = DocsFixtures.TSID_PATTERN,
                 minLength = 13,
                 maxLength = 13,
-                example = if (workspaceIdNullActual) null else DocsFixtures.WORKSPACE_ID,
+                // scope에 따라 실제 값은 null일 수 있지만 schema example은 "값이 있을 때의 모양"이다.
+                example = DocsFixtures.WORKSPACE_ID,
             ),
         fieldWithPath("data.noteId").optional()
             .description("연결된 노트 (scope=workspace면 null)")
@@ -837,7 +831,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                 pattern = DocsFixtures.TSID_PATTERN,
                 minLength = 13,
                 maxLength = 13,
-                example = if (noteIdNullActual) null else DocsFixtures.NOTE_ID,
+                example = DocsFixtures.NOTE_ID,
             ),
         fieldWithPath("data.title").optional().description("대화 제목")
             .docsField(JsonFieldType.STRING, nullable = true, example = title),

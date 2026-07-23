@@ -300,19 +300,31 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
             ),
         fieldWithPath("$prefix.overview")
             .description("회의 개요 (markdown, 미완료 시 null)")
-            .docsField(JsonFieldType.STRING, nullable = true),
+            .docsField(JsonFieldType.STRING, nullable = true, example = "# 개요"),
         fieldWithPath("$prefix.actionItems")
             .description("action item (markdown, 미완료 시 null)")
-            .docsField(JsonFieldType.STRING, nullable = true),
+            .docsField(JsonFieldType.STRING, nullable = true, example = "- 액션"),
         fieldWithPath("$prefix.insights")
             .description("insight (markdown, 미완료 시 null)")
-            .docsField(JsonFieldType.STRING, nullable = true),
+            .docsField(JsonFieldType.STRING, nullable = true, example = "- 인사이트"),
         fieldWithPath("$prefix.errorCode")
             .description("에러 코드 (FAILED일 때)")
-            .docsField(JsonFieldType.STRING, optional = true, nullable = true, contractRequired = true),
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                nullable = true,
+                contractRequired = true,
+                example = "ANALYSIS_TIMEOUT",
+            ),
         fieldWithPath("$prefix.errorMessage")
             .description("에러 메시지 (FAILED일 때)")
-            .docsField(JsonFieldType.STRING, optional = true, nullable = true, contractRequired = true),
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                nullable = true,
+                contractRequired = true,
+                example = "분석이 제한 시간을 초과했습니다.",
+            ),
     )
 
     private fun succeededView() = AnalysisResultView(

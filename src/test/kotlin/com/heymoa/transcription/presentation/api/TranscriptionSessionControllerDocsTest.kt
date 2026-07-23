@@ -247,17 +247,32 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
             ),
         instantField("$prefix.readyExpiresAt", "전사 연결 대기 만료 시각"),
         if (nullTimestamps) {
-            nullableNullField("$prefix.startedAt", "전사 시작 시각", format = "date-time")
+            nullableNullField(
+                "$prefix.startedAt",
+                "전사 시작 시각",
+                format = "date-time",
+                example = DocsFixtures.OCCURRED_AT.toString(),
+            )
         } else {
             instantField("$prefix.startedAt", "전사 시작 시각", nullable = true)
         },
         if (nullTimestamps) {
-            nullableNullField("$prefix.endedAt", "전사 종료 시각", format = "date-time")
+            nullableNullField(
+                "$prefix.endedAt",
+                "전사 종료 시각",
+                format = "date-time",
+                example = DocsFixtures.OCCURRED_AT.toString(),
+            )
         } else {
             instantField("$prefix.endedAt", "전사 종료 시각", nullable = true)
         },
         if (nullTimestamps) {
-            nullableNullField("$prefix.endReason", "전사 종료 사유", enumValues = endReasonValues())
+            nullableNullField(
+                "$prefix.endReason",
+                "전사 종료 사유",
+                enumValues = endReasonValues(),
+                example = "CLIENT_DISCONNECTED",
+            )
         } else {
             fieldWithPath("$prefix.endReason")
                 .description("전사 종료 사유")
@@ -270,11 +285,14 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
         },
     )
 
+    // 이 응답에서는 항상 null이지만 schema의 example은 "값이 있을 때의 모양"을 뜻한다.
+    // 비워두면 클라이언트 mock 생성기가 난수를 채운다.
     private fun nullableNullField(
         path: String,
         description: String,
         format: String? = null,
         enumValues: List<String> = emptyList(),
+        example: Any? = null,
     ): FieldDescriptor = fieldWithPath(path)
         .description(description)
         .docsField(
@@ -282,6 +300,7 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
             nullable = true,
             format = format,
             enumValues = enumValues,
+            example = example,
         )
 
     private fun noteIdParameter() = tsidParameter("noteId", "노트의 13자리 TSID", DocsFixtures.NOTE_ID)

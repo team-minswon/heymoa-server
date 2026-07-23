@@ -1,5 +1,6 @@
 package com.heymoa.support.docs
 
+import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
 import org.assertj.core.api.Assertions.assertThat
@@ -13,6 +14,11 @@ class OpenApi3NormalizerTest {
     lateinit var tempDir: Path
 
     private val yamlMapper = ObjectMapper(YAMLFactory())
+
+    private companion object {
+        // restdocs-api-spec이 schema 이름을 못 찾으면 경로 + 해시로 지어낸다 (v1-workspaces-...-1055786918).
+        private val GENERATED_SCHEMA_NAME = Regex(".*\\d{6,}$").toPattern()
+    }
 
     @Test
     fun `전체 API 문서 fixture는 서로 다른 13자리 외부 식별자와 고정 시각을 제공한다`() {
@@ -101,14 +107,133 @@ class OpenApi3NormalizerTest {
                 "/components/responses/Unauthorized/content/application~1json/examples/UNAUTHORIZED/value/error/code",
             ).asText(),
         ).isEqualTo("UNAUTHORIZED")
-        assertThat(root.at("/components/schemas/AppErrorResponse/properties/error/required").map { it.asText() })
+        assertThat(root.at("/components/schemas/AppErrorResponse/properties/error/${'$'}ref").asText())
+            .isEqualTo("#/components/schemas/AppError")
+        assertThat(root.at("/components/schemas/AppError/required").map { it.asText() })
             .contains("code", "message", "details")
-        assertThat(
-            root.at(
-                "/components/schemas/AppErrorResponse/properties/error/properties/details/items/required",
-            ).map { it.asText() },
-        ).contains("field", "message")
+        assertThat(root.at("/components/schemas/AppError/properties/details/items/${'$'}ref").asText())
+            .isEqualTo("#/components/schemas/AppErrorDetail")
+        assertThat(root.at("/components/schemas/AppErrorDetail/required").map { it.asText() })
+            .contains("field", "message")
         assertThat(source).doesNotExist()
+    }
+
+    @Test
+    fun `성공 응답 envelope의 빈 error를 AppError 참조로 치환한다`() {
+        val source = tempDir.resolve("openapi3.yaml")
+        val snippets = tempDir.resolve("snippets")
+        val target = tempDir.resolve("openapi3.yml")
+        Files.createDirectories(snippets.resolve("getCurrentUser_Success"))
+        Files.writeString(
+            source,
+            """
+            openapi: 3.0.1
+            info: {title: API, version: 0}
+            paths:
+              /v1/users/me:
+                get:
+                  operationId: getCurrentUser_Success
+                  responses:
+                    '200':
+                      description: '200'
+                      content:
+                        application/json:
+                          schema: {${'$'}ref: '#/components/schemas/CurrentUserResponse'}
+            components:
+              schemas:
+                CurrentUserResponse:
+                  type: object
+                  required: [success, data, error]
+                  properties:
+                    success: {type: boolean}
+                    data:
+                      type: object
+                      required: [userId]
+                      properties:
+                        userId: {type: string}
+            """.trimIndent(),
+        )
+        Files.writeString(
+            snippets.resolve("getCurrentUser_Success/resource.json"),
+            """
+            {
+              "operationId":"getCurrentUser_Success",
+              "request":{"path":"/v1/users/me","method":"GET","pathParameters":[],"queryParameters":[]},
+              "response":{"status":200,"responseFields":[
+                {"path":"error","type":"NULL","description":"성공 시 null인 오류 정보","optional":false,"attributes":{"docsNullable":true}},
+                {"path":"data.userId","type":"STRING","optional":false,"attributes":{"docsNullable":false,"docsExample":"0HZX2K7M9Q4AC"}}
+              ]}
+            }
+            """.trimIndent(),
+        )
+
+        OpenApi3Normalizer.normalize(source, snippets, target)
+
+        val root = yamlMapper.readTree(target.toFile())
+        val error = root.at("/components/schemas/CurrentUserResponse/properties/error")
+        assertThat(error.at("/allOf/0/${'$'}ref").asText()).isEqualTo("#/components/schemas/AppError")
+        assertThat(error.at("/nullable").asBoolean()).isTrue()
+        assertThat(error.at("/description").asText()).isEqualTo("성공 시 null인 오류 정보")
+        assertThat(error.has("type")).isFalse()
+        assertThat(root.at("/components/schemas/CurrentUserResponse/required").map { it.asText() })
+            .contains("error")
+    }
+
+    @Test
+    fun `정규화한 계약에는 properties 없는 object와 자동 생성 schema 이름이 남지 않는다`() {
+        val source = tempDir.resolve("openapi3.yaml")
+        val snippets = tempDir.resolve("snippets")
+        val target = tempDir.resolve("openapi3.yml")
+        Files.createDirectories(snippets.resolve("getCurrentUser_Success"))
+        Files.writeString(
+            source,
+            """
+            openapi: 3.0.1
+            info: {title: API, version: 0}
+            paths:
+              /v1/users/me:
+                get:
+                  operationId: getCurrentUser_Success
+                  responses:
+                    '200':
+                      description: '200'
+                      content:
+                        application/json:
+                          schema: {${'$'}ref: '#/components/schemas/CurrentUserResponse'}
+            components:
+              schemas:
+                CurrentUserResponse:
+                  type: object
+                  required: [success, data, error]
+                  properties:
+                    success: {type: boolean}
+                    data:
+                      type: object
+                      required: [userId]
+                      properties:
+                        userId: {type: string}
+            """.trimIndent(),
+        )
+        Files.writeString(
+            snippets.resolve("getCurrentUser_Success/resource.json"),
+            """
+            {
+              "operationId":"getCurrentUser_Success",
+              "request":{"path":"/v1/users/me","method":"GET","pathParameters":[],"queryParameters":[]},
+              "response":{"status":200,"responseFields":[
+                {"path":"error","type":"NULL","optional":false,"attributes":{"docsNullable":true}},
+                {"path":"data.userId","type":"STRING","optional":false,"attributes":{"docsNullable":false}}
+              ]}
+            }
+            """.trimIndent(),
+        )
+
+        OpenApi3Normalizer.normalize(source, snippets, target)
+
+        val root = yamlMapper.readTree(target.toFile())
+        assertThat(bareObjectPaths(root, "")).isEmpty()
+        assertThat(root.at("/components/schemas").fieldNames().asSequence().toList())
+            .allSatisfy { name -> assertThat(name).doesNotMatch(GENERATED_SCHEMA_NAME) }
     }
 
     @Test
@@ -366,6 +491,27 @@ class OpenApi3NormalizerTest {
         assertThat(refreshTokenCookie["required"].asBoolean()).isFalse()
         assertThat(refreshTokenCookie["example"].asText()).isEqualTo(DocsFixtures.REFRESH_TOKEN)
         assertThat(operation["parameters"].none { it["name"].asText() == "Cookie" }).isTrue()
+    }
+
+    // 계약 전체에서 properties가 없는 `type: object`를 찾는다. 클라이언트 생성기가 이걸
+    // `{ [key: string]: unknown }`으로 만들어 타입이 사실상 사라지므로 한 건도 남으면 안 된다.
+    private fun bareObjectPaths(node: JsonNode, path: String): List<String> = when {
+        node.isObject -> {
+            val self = if (
+                node.path("type").asText() == "object" &&
+                !node.has("properties") &&
+                !node.has("additionalProperties")
+            ) {
+                listOf(path)
+            } else {
+                emptyList()
+            }
+            self + node.properties().flatMap { (name, child) -> bareObjectPaths(child, "$path/$name") }
+        }
+
+        node.isArray -> node.mapIndexed { index, child -> bareObjectPaths(child, "$path/$index") }.flatten()
+
+        else -> emptyList()
     }
 
     private fun writeResource(snippets: Path, identifier: String, path: String, method: String, status: Int) {
