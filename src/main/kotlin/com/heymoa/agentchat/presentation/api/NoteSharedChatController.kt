@@ -42,10 +42,7 @@ class NoteSharedChatController(
         return ResponseEntity.ok(AppResponse.success(NoteSharedChatResponse.from(result)))
     }
 
-    @PostMapping(
-        "/v1/notes/{noteId}/chat/messages",
-        produces = [MediaType.TEXT_EVENT_STREAM_VALUE, MediaType.APPLICATION_JSON_VALUE],
-    )
+    @PostMapping("/v1/notes/{noteId}/chat/messages", produces = [MediaType.TEXT_EVENT_STREAM_VALUE])
     fun sendMessage(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable @Size(min = 13, max = 13) noteId: String,
@@ -92,7 +89,8 @@ class NoteSharedChatController(
 
     companion object {
         // 잠금 TTL과 같은 값으로 묶는다. 이 시각에 emitter가 끊기면 취소 신호가 서고, 중계는 다음
-        // 이벤트에서 멈춘 뒤 잠금을 푼다. 이벤트조차 오지 않는 유휴 상태는 upstream read timeout이 끊는다.
+        // 입력 행에서 멈춘 뒤 잠금을 푼다. 이벤트조차 오지 않는 유휴 상태는 upstream read timeout이 끊는다.
+        // 이 값과 잠금 TTL·갱신 주기·read timeout은 서로 전제를 이룬다 — 관계 정리는 APP-127.
         private const val SSE_TIMEOUT_MS = LOCK_TTL_SECONDS * 1000
     }
 }

@@ -52,7 +52,6 @@ class RelayNoteSharedChatMessageService(
     ) {
         // 갱신하면 세대가 바뀌므로 해제에 쓸 값도 따라 움직여야 한다 — 고정하면 스트림이 끝나도 안 풀린다.
         var generation = lock.generation
-        var lockLost = false
 
         try {
             val requestedBy = userNameHandler.requireName(userId)
@@ -83,19 +82,18 @@ class RelayNoteSharedChatMessageService(
                 credentials.credentials,
                 // 취소 확인과 잠금 갱신은 SSE 입력 행마다 한다. 이벤트 콜백에만 걸면 comment(`: ping`)만
                 // 흐르는 스트림에서 연결·스레드가 남고 잠금도 갱신되지 않아 TTL이 지나면 남에게 넘어간다.
-                // 갱신 실패는 플래그로도 남긴다 — terminal 프레임 콜백은 SSE 클라이언트가 runCatching으로
-                // 감싸(web 끊김에도 tee를 보존하려고) 예외를 삼키기 때문이다.
+                // onLine은 SSE 클라이언트의 raw 행 루프에서 호출되므로(terminal 콜백의 runCatching과
+                // 달리) 여기서 던진 예외는 그대로 전파돼 중계를 끊는다.
                 onLine = {
                     if (isCancelled()) throw AgentChatStreamException("클라이언트 연결이 종료되었습니다.")
-                    renewIfDue(lock.chatId, userId, generation)?.let { generation = it } ?: run { lockLost = true }
-                    if (lockLost) throw ChatLockedException(LOCK_LOST_MESSAGE)
+                    generation = renewIfDue(lock.chatId, userId, generation)
+                        ?: throw ChatLockedException(LOCK_LOST_MESSAGE)
                 },
             ) { name, data ->
                 // 종료 이벤트는 보류했다가 잠금을 푼 뒤 내보낸다 — 먼저 보내면 클라이언트의
                 // 즉시 재전송이 아직 남아 있는 잠금에 걸린다. error도 terminal이라 같이 다룬다.
                 if (name in TERMINAL_EVENTS) terminalEvent = name to data else onEvent(name, data)
             }
-            if (lockLost) throw ChatLockedException(LOCK_LOST_MESSAGE)
             // 스트림이 도는 동안 시작자가 회의를 종료·일시정지했으면 응답을 기록하지 않는다.
             // 여기서 끊기면 보류 중인 종료 이벤트 대신 오류가 나가 web이 재시도 UX로 처리한다.
             if (finalContent != null) {

@@ -348,7 +348,11 @@ class RelayNoteSharedChatMessageServiceIT(
 
         assertThatThrownBy {
             service.relay(f.userId, f.noteId, "질문", lock, { true }, onEvent = { _, _ -> })
-        }.isInstanceOf(AgentChatStreamException::class.java)
+        }
+            .isInstanceOf(AgentChatStreamException::class.java)
+            // 메시지까지 단언해야 의미가 있다 — 취소 훅이 없어도 "종료 이벤트 없이 끊김"으로 같은 타입이
+            // 나오므로, 취소로 끊겼음을 구분하지 못하면 이 테스트는 훅을 지워도 통과한다.
+            .hasMessageContaining("클라이언트 연결이 종료되었습니다")
         server.takeRequest()
 
         assertThat(requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId)).isLockedAt(Instant.now()))
@@ -389,7 +393,7 @@ class RelayNoteSharedChatMessageServiceIT(
     }
 
     @Test
-    fun `TTL을 넘긴 스트림은 잠금을 갱신하고 종료 시 갱신된 세대로 해제한다`() {
+    fun `늙은 세대로 진입해도 첫 쓰기 전 갱신으로 만료가 밀리고 종료 시 그 세대로 해제한다`() {
         val f = startActiveMeeting()
         server.enqueue(
             sse(
@@ -398,7 +402,9 @@ class RelayNoteSharedChatMessageServiceIT(
             ),
         )
         val acquired = lockHandler.acquire(f.userId, f.noteId)
-        // 갱신 주기가 지난 잠금으로 스트림에 진입시킨다 — 첫 이벤트에서 갱신이 일어난다.
+        // 갱신 주기가 지난 잠금으로 진입시킨다. 갱신은 첫 쓰기 직전(무조건 renew)에 일어나고,
+        // 그 결과 세대가 now+TTL로 리셋되므로 스트림 도중의 주기 갱신(onLine)은 이 짧은 테스트에서는
+        // 스로틀에 걸려 돌지 않는다 — 주기 갱신 자체의 검증은 APP-127(시계 주입) 대상이다.
         val aged = ageLock(f.noteId, f.userId)
         val lock = AcquiredNoteSharedChatLock(requireNotNull(acquired.id), acquired.workspaceId, aged)
         // message_end는 해제 뒤에 나가므로(null) 스트림 중간인 첫 이벤트 시점의 만료를 본다.
