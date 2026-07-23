@@ -173,10 +173,15 @@ class OpenApi3NormalizerTest {
         val error = root.at("/components/schemas/CurrentUserResponse/properties/error")
         assertThat(error.at("/nullable").asBoolean()).isTrue()
         assertThat(error.at("/description").asText()).isEqualTo("성공 시 null인 오류 정보")
-        // type을 붙이면 생성기가 가짜 객체 타입을 만들고, allOf로 AppError를 참조하면
-        // 표준 변환에서 실제 `error: null` 응답이 자기 계약을 위반한다.
+        // enum: [null]이 있어야 null만 통과한다. type을 붙이면 생성기가 가짜 객체 타입을
+        // 만들고, allOf로 AppError를 참조하면 실제 `error: null` 응답이 자기 계약을 위반한다.
+        assertThat(error.at("/enum").map { it.isNull }).containsExactly(true)
         assertThat(error.has("type")).isFalse()
         assertThat(error.has("allOf")).isFalse()
+        // 오류 응답의 data도 항상 null이다.
+        val data = root.at("/components/schemas/AppErrorResponse/properties/data")
+        assertThat(data.at("/enum").map { it.isNull }).containsExactly(true)
+        assertThat(data.has("type")).isFalse()
         assertThat(root.at("/components/schemas/CurrentUserResponse/required").map { it.asText() })
             .contains("error")
     }

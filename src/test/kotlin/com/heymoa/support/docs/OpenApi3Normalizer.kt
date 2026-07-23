@@ -205,31 +205,14 @@ object OpenApi3Normalizer {
         schemas.set<ObjectNode>("AppError", appError)
         properties.set<ObjectNode>("error", schemaRef("AppError"))
 
-        // 오류 응답의 data는 항상 null이고 공유할 타입이 없다. OpenAPI 3.0에는 "항상 null" 타입이 없어
-        // 어떻게 써도 정확하지 않은데, orval 실측 결과 `type`을 아예 빼는 쪽이 가장 낫다.
-        // `type: object`는 (properties를 비우고 additionalProperties를 false로 닫아도)
-        // `{ [key: string]: unknown } | null`이라는 가짜 객체 타입과 전용 모델 파일을 만들고,
-        // `enum: [null]`은 값이 없는 const를 만든다. type을 빼면 `unknown | null`로 인라인된다.
-        (properties.path("data") as? ObjectNode)?.apply {
-            val description = path("description").asText()
-            removeAll()
-            put("nullable", true)
-            if (description.isNotBlank()) put("description", description)
-        }
+        // 오류 응답의 data는 항상 null이다.
+        (properties.path("data") as? ObjectNode)?.let(::narrowToAlwaysNull)
     }
 
     /**
      * 성공 응답 envelope의 `error`는 런타임에 **항상 null**이다. 그런데 descriptor의
      * `JsonFieldType.NULL`이 properties 없는 `type: object`로 떨어져 생성기가
      * `{ [key: string]: unknown } | null`이라는 가짜 객체 타입을 만든다.
-     *
-     * `AppError`를 `allOf`로 참조하고 `nullable: true`를 붙이는 흔한 우회는 쓰지 않는다.
-     * OpenAPI 3.0 → JSON Schema 표준 변환에서 `nullable`은 바깥 `type`에만 null을 더하고
-     * `allOf` 안의 `AppError`는 그대로 남아, 실제 `error: null` 응답이 자기 계약을 위반한다
-     * (`@openapi-contrib/openapi-schema-to-json-schema` + ajv로 확인).
-     *
-     * 값이 생기지 않는 경로에 타입을 붙이는 대신 "항상 null"을 그대로 적는다. `type`을 빼면
-     * 변환 결과가 빈 스키마라 null이 통과하고, 생성기는 전용 모델 파일 없이 `unknown | null`로 인라인한다.
      */
     private fun normalizeEnvelopeErrorSchemas(root: ObjectNode) {
         val schemas = (root.path("components") as? ObjectNode)?.path("schemas") as? ObjectNode ?: return
@@ -243,13 +226,30 @@ object OpenApi3Normalizer {
         if (node !is ObjectNode) return
         val properties = node.path("properties") as? ObjectNode
         val error = properties?.path("error") as? ObjectNode
-        if (error != null && error.isBareObject()) {
-            val description = error.path("description").asText()
-            error.removeAll()
-            error.put("nullable", true)
-            if (description.isNotBlank()) error.put("description", description)
-        }
+        if (error != null && error.isBareObject()) narrowToAlwaysNull(error)
         node.properties().forEach { (_, child) -> replaceBareErrorProperty(child) }
+    }
+
+    /**
+     * "항상 null"을 OpenAPI 3.0으로 적는다. 표기별로 실제 도구의 동작을 측정해서 고른 결과다
+     * (`@openapi-contrib/openapi-schema-to-json-schema` + ajv 검증, orval 8.16 타입 생성).
+     *
+     * | 표기 | 검증 | 생성 타입 |
+     * |---|---|---|
+     * | `type: object` + `nullable` | 임의 객체도 통과 | `{ [key: string]: unknown } \| null` |
+     * | `nullable`만 | **아무 값이나 통과** (빈 스키마) | `unknown \| null` |
+     * | `allOf: [$ref AppError]` + `nullable` | **null이 거부됨** — 자기 응답을 위반 | `AppError \| null` |
+     * | `nullable` + `enum: [null]` | **null만 통과** | `null` |
+     *
+     * 마지막이 두 축 모두에서 유일하게 정확하다. 생성기가 값 없는 const를 하나 만들지만
+     * 그 타입은 `never | null`, 즉 `null`로 정확히 접힌다.
+     */
+    private fun narrowToAlwaysNull(schema: ObjectNode) {
+        val description = schema.path("description").asText()
+        schema.removeAll()
+        schema.put("nullable", true)
+        schema.putArray("enum").addNull()
+        if (description.isNotBlank()) schema.put("description", description)
     }
 
     private fun ObjectNode.isBareObject(): Boolean = path("type").asText() == "object" &&
