@@ -19,8 +19,15 @@ object OpenApi3Normalizer {
     private val publicOperations = setOf(
         OperationKey("/v1/auth/refresh", "post"),
         OperationKey("/v1/auth/logout", "post"),
-        analysisCallbackKey,
         OperationKey("/v1/integrations/{provider}/callback", "get"),
+    )
+
+    /**
+     * heymoa-ai 전용 내부 경로 — 쿠키가 아니라 X-Internal-Token 공유 시크릿으로 인증한다
+     * (InternalTokenAuthenticationFilter). 공개가 아니므로 공통 401도 함께 받는다.
+     */
+    private val internalOperations = setOf(
+        analysisCallbackKey,
         OperationKey("/internal/v1/workspaces/{workspaceId}/notes", "get"),
         OperationKey("/internal/v1/notes/{noteId}/context", "get"),
     )
@@ -101,13 +108,22 @@ object OpenApi3Normalizer {
         val schemas = components.objectNode("schemas")
         schemas.set<ObjectNode>("AppErrorResponse", appErrorResponseSchema())
 
-        components.objectNode("securitySchemes")
+        val securitySchemes = components.objectNode("securitySchemes")
+        securitySchemes
             .putObject("accessCookie")
             .apply {
                 put("type", "apiKey")
                 put("in", "cookie")
                 put("name", "access_token")
                 put("description", "로그인 후 발급되는 HttpOnly access token 쿠키")
+            }
+        securitySchemes
+            .putObject("internalToken")
+            .apply {
+                put("type", "apiKey")
+                put("in", "header")
+                put("name", "X-Internal-Token")
+                put("description", "heymoa-ai와 공유하는 내부 시크릿. /internal 하위 전 경로에 필요하다")
             }
 
         val unauthorizedExample = jsonMapper.createObjectNode().apply {
@@ -263,10 +279,10 @@ object OpenApi3Normalizer {
         val normalizedId = currentId.removeSuffix("_").replace(documentSuffix, "")
         operation.put("operationId", normalizedId)
 
-        if (key in publicOperations) {
-            operation.putArray("security")
-        } else {
-            operation.putArray("security").addObject().putArray("accessCookie")
+        when (key) {
+            in publicOperations -> operation.putArray("security")
+            in internalOperations -> operation.putArray("security").addObject().putArray("internalToken")
+            else -> operation.putArray("security").addObject().putArray("accessCookie")
         }
 
         resources.forEach { resource ->
