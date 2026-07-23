@@ -7,7 +7,9 @@ app:
 spring:
   datasource:
     hikari:
-      maximum-pool-size: 3
+      # TestContext 캐시 × 기본 풀 10이면 Postgres max_connections를 넘긴다. 동시성 IT가
+      # 스레드마다 커넥션을 잡으므로 너무 조이면 대기가 길어져 5로 둔다.
+      maximum-pool-size: 5
   security:
     oauth2:
       client:

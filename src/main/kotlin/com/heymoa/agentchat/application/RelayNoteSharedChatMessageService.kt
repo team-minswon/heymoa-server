@@ -55,8 +55,12 @@ class RelayNoteSharedChatMessageService(
         try {
             val requestedBy = userNameHandler.requireName(userId)
             val credentials = toolCredentialsHandler.buildForWorkspace(lock.workspaceId)
-            // 획득 이후 tee까지의 사이에 회의가 끝났을 수 있다. 확인과 저장은 한 트랜잭션이라야
-            // 그 사이에 커밋된 종료를 놓치지 않는다.
+            // 획득 이후 여기까지 외부 호출(크리덴셜 OAuth 갱신 등)이 TTL을 넘겨 지연되면 그 사이
+            // 다른 요청이 잠금을 가져갔을 수 있다. 첫 쓰기 전에 세대를 확인하고 만료도 리셋한다.
+            generation = noteSharedChatLockHandler.renew(lock.chatId, userId, generation)
+                ?: throw ChatLockedException(LOCK_LOST_MESSAGE)
+
+            // 회의가 끝났을 수도 있다. 확인과 저장은 한 트랜잭션이라야 그 사이에 커밋된 종료를 놓치지 않는다.
             appendNoteSharedChatMessageHandler.appendWhileMeetingActive(
                 userId,
                 noteId,

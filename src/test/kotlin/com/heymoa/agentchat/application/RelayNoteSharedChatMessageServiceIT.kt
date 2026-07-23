@@ -224,56 +224,6 @@ class RelayNoteSharedChatMessageServiceIT(
     }
 
     @Test
-    fun `갱신에 실패하면 중계를 중단한다`() {
-        val f = startActiveMeeting()
-        val otherUserId = addWorkspaceMember(userJpaRepository, memberJpaRepository, f.workspaceId)
-        server.enqueue(
-            sse(
-                "event: token\ndata: {\"delta\":\"안\"}\n\nevent: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답\"}\n\n",
-            ),
-        )
-        val acquired = lockHandler.acquire(f.userId, f.noteId)
-        val chatId = requireNotNull(acquired.id)
-        // 갱신이 필요한 시점까지 늙히고, 그 사이 잠금이 남에게 넘어간 상태를 만든다.
-        val aged = ageLock(f.noteId, f.userId)
-        val lock = AcquiredNoteSharedChatLock(chatId, acquired.workspaceId, aged)
-        expireLock(f.noteId, f.userId)
-        lockHandler.acquire(otherUserId, f.noteId)
-
-        // 갱신 실패를 감추면 잠금을 잃은 중계가 계속 돌아 새 보유자의 중계와 같은 히스토리에 기록한다.
-        assertThatThrownBy { service.relay(f.userId, f.noteId, "질문", lock) { _, _ -> } }
-            .isInstanceOf(ChatLockedException::class.java)
-        server.takeRequest()
-
-        val chat = requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId))
-        assertThat(chat.lockedByUserId).isEqualTo(otherUserId)
-        assertThat(messagesOf(chatId).count { it.first == NoteSharedChatMessageRole.ASSISTANT }).isZero()
-    }
-
-    @Test
-    fun `첫 완결 프레임이 message_end여도 갱신 실패면 ASSISTANT를 저장하지 않는다`() {
-        val f = startActiveMeeting()
-        val otherUserId = addWorkspaceMember(userJpaRepository, memberJpaRepository, f.workspaceId)
-        // 완결 프레임이 message_end 하나뿐인 경우. 이 콜백의 예외는 SSE 클라이언트가 삼키므로
-        // 플래그로 전파되지 않으면 잠금을 잃은 채 ASSISTANT가 저장된다.
-        server.enqueue(sse("event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답\"}\n\n"))
-        val acquired = lockHandler.acquire(f.userId, f.noteId)
-        val chatId = requireNotNull(acquired.id)
-        val aged = ageLock(f.noteId, f.userId)
-        val lock = AcquiredNoteSharedChatLock(chatId, acquired.workspaceId, aged)
-        expireLock(f.noteId, f.userId)
-        lockHandler.acquire(otherUserId, f.noteId)
-
-        assertThatThrownBy { service.relay(f.userId, f.noteId, "질문", lock) { _, _ -> } }
-            .isInstanceOf(ChatLockedException::class.java)
-        server.takeRequest()
-
-        assertThat(messagesOf(chatId).count { it.first == NoteSharedChatMessageRole.ASSISTANT }).isZero()
-        assertThat(requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId)).lockedByUserId)
-            .isEqualTo(otherUserId)
-    }
-
-    @Test
     fun `중계 도중 회의가 끝나면 응답을 기록하지 않는다`() {
         val f = startActiveMeeting()
         val lock = service.acquireLock(f.userId, f.noteId)
@@ -330,6 +280,31 @@ class RelayNoteSharedChatMessageServiceIT(
         } finally {
             executor.shutdownNow()
         }
+    }
+
+    @Test
+    fun `획득 후 첫 tee 전에 잠금을 잃었으면 중계를 시작하지 않는다`() {
+        val f = startActiveMeeting()
+        val otherUserId = addWorkspaceMember(userJpaRepository, memberJpaRepository, f.workspaceId)
+        val acquired = lockHandler.acquire(f.userId, f.noteId)
+        val lock = AcquiredNoteSharedChatLock(
+            requireNotNull(acquired.id),
+            acquired.workspaceId,
+            requireNotNull(acquired.lockExpiresAt),
+        )
+        // 크리덴셜 조회 같은 외부 호출이 TTL을 넘겨 지연된 사이 남이 잠금을 가져간 상황.
+        // 스트림 콜백 단계의 갱신 실패는 이 검증이 더 앞에서 끊어 relay 경유로는 재현되지 않는다 —
+        // 그쪽 계약은 `내 세대가 아니면 갱신하지 않는다`와 도메인 renewLockBy 테스트가 고정한다.
+        expireLock(f.noteId, f.userId)
+        lockHandler.acquire(otherUserId, f.noteId)
+
+        assertThatThrownBy { service.relay(f.userId, f.noteId, "질문", lock) { _, _ -> } }
+            .isInstanceOf(ChatLockedException::class.java)
+
+        // AI 호출도 tee도 없어야 한다 — MockWebServer에 응답을 넣지 않았으므로 호출했다면 실패한다.
+        assertThat(messagesOf(lock.chatId)).isEmpty()
+        assertThat(requireNotNull(noteSharedChatJpaRepository.findByNoteId(f.noteId)).lockedByUserId)
+            .isEqualTo(otherUserId)
     }
 
     @Test
