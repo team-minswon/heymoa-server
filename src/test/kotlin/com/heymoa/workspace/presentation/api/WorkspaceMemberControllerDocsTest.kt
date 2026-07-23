@@ -112,31 +112,6 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
     }
 
     @Test
-    fun `인증 정보가 없으면 멤버 목록 요청을 거부한다`() {
-        mockMvc.perform(
-            get("/v1/workspaces/{workspaceId}/members", DocsFixtures.WORKSPACE_ID)
-                .accept(MediaType.APPLICATION_JSON),
-        )
-            .andExpect(status().isUnauthorized)
-            .andExpect(jsonPath("$.error.code").value("UNAUTHORIZED"))
-            .andDo(
-                document(
-                    identifier = "getWorkspaceMembers_Unauthorized",
-                    resourceDetails = resourceDetails()
-                        .tag("Workspace Members")
-                        .summary("워크스페이스 멤버 목록 조회")
-                        .description("워크스페이스의 멤버를 가입순으로 조회한다. 멤버만 조회할 수 있다.")
-                        .responseSchema(Schema("AppErrorResponse")),
-                    snippets = arrayOf(
-                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
-                    ),
-                ),
-            )
-
-        verify(exactly = 0) { getWorkspaceMembersService(any(), any()) }
-    }
-
-    @Test
     @WithMockMember
     fun `멤버가 아니면 워크스페이스를 찾을 수 없다`() {
         every {

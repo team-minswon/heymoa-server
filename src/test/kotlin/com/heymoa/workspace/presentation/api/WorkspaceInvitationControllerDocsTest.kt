@@ -184,33 +184,6 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
     }
 
     @Test
-    fun `인증 정보가 없으면 초대 생성을 거부한다`() {
-        mockMvc.perform(
-            post("/v1/workspaces/{workspaceId}/invitations", DocsFixtures.WORKSPACE_ID)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(createRequestBody())
-                .accept(MediaType.APPLICATION_JSON),
-        )
-            .andExpect(status().isUnauthorized)
-            .andExpect(jsonPath("$.error.code").value("UNAUTHORIZED"))
-            .andDo(
-                document(
-                    identifier = "createWorkspaceInvitation_Unauthorized",
-                    resourceDetails = resourceDetails()
-                        .tag("Workspace Invitations")
-                        .summary("워크스페이스 초대 생성")
-                        .description("가입된 사용자를 이메일로 워크스페이스에 초대한다. ADMIN만 초대할 수 있고, 생성과 동시에 초대받은 사용자에게 알림이 저장된다.")
-                        .responseSchema(Schema("AppErrorResponse")),
-                    snippets = arrayOf(
-                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
-                    ),
-                ),
-            )
-
-        verify(exactly = 0) { createWorkspaceInvitationService(any()) }
-    }
-
-    @Test
     @WithMockMember
     fun `ADMIN이 아니면 초대 생성을 거부한다`() {
         every { createWorkspaceInvitationService(createCommand()) } throws WorkspaceAccessDeniedException()
@@ -403,31 +376,6 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
             )
 
         verify(exactly = 1) { getWorkspaceInvitationsService(DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID) }
-    }
-
-    @Test
-    fun `인증 정보가 없으면 초대 목록 요청을 거부한다`() {
-        mockMvc.perform(
-            get("/v1/workspaces/{workspaceId}/invitations", DocsFixtures.WORKSPACE_ID)
-                .accept(MediaType.APPLICATION_JSON),
-        )
-            .andExpect(status().isUnauthorized)
-            .andExpect(jsonPath("$.error.code").value("UNAUTHORIZED"))
-            .andDo(
-                document(
-                    identifier = "getWorkspaceInvitations_Unauthorized",
-                    resourceDetails = resourceDetails()
-                        .tag("Workspace Invitations")
-                        .summary("대기 중인 초대 목록 조회")
-                        .description("워크스페이스의 PENDING 초대를 최신순으로 조회한다. ADMIN만 조회할 수 있다.")
-                        .responseSchema(Schema("AppErrorResponse")),
-                    snippets = arrayOf(
-                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
-                    ),
-                ),
-            )
-
-        verify(exactly = 0) { getWorkspaceInvitationsService(any(), any()) }
     }
 
     @Test

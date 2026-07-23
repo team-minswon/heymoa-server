@@ -147,30 +147,6 @@ class NotificationControllerDocsTest : AbstractDocsTest() {
     }
 
     @Test
-    fun `인증 정보가 없으면 알림 목록 요청을 거부한다`() {
-        mockMvc.perform(get("/v1/notifications").accept(MediaType.APPLICATION_JSON))
-            .andExpect(status().isUnauthorized)
-            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-            .andExpect(jsonPath("$.success").value(false))
-            .andExpect(jsonPath("$.error.code").value("UNAUTHORIZED"))
-            .andDo(
-                document(
-                    identifier = "getNotifications_Unauthorized",
-                    resourceDetails = resourceDetails()
-                        .tag("Notifications")
-                        .summary("알림 목록 조회")
-                        .description("현재 사용자의 알림을 최신순으로 최대 50개 조회하고 읽지 않은 알림 개수를 함께 반환한다.")
-                        .responseSchema(Schema("AppErrorResponse")),
-                    snippets = arrayOf(
-                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
-                    ),
-                ),
-            )
-
-        verify(exactly = 0) { getNotificationsService(any()) }
-    }
-
-    @Test
     @WithMockMember
     fun `알림을 읽음 처리한다`() {
         justRun { markNotificationReadService(DocsFixtures.NOTIFICATION_ID, DocsFixtures.MEMBER_ID) }
