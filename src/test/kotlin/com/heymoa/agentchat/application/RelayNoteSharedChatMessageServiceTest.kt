@@ -3,6 +3,8 @@ package com.heymoa.agentchat.application
 import com.heymoa.agentchat.application.dto.AcquiredNoteSharedChatLock
 import com.heymoa.agentchat.application.dto.ToolCredentialsResult
 import com.heymoa.agentchat.application.exception.ChatLockedException
+import com.heymoa.agentchat.domain.AgentChatKind
+import com.heymoa.agentchat.domain.AgentChatScope
 import com.heymoa.user.application.UserNameHandler
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
@@ -59,6 +61,32 @@ class RelayNoteSharedChatMessageServiceTest :
             }
         }
 
+        describe("agent profile 구분") {
+            it("공유 챗봇 요청은 chatKind를 SHARED로 실어 보낸다") {
+                // scope=NOTE만으로는 노트 스코프 개인 챗봇과 갈리지 않는다 — 둘 다 NOTE로 온다.
+                val f = Fixture()
+                every { f.lockHandler.renew(CHAT_ID, USER_ID, any()) } returns freshGeneration()
+                f.streamLines(0)
+
+                f.service.relay(USER_ID, NOTE_ID, "안녕", lock()) { _, _ -> }
+
+                verify {
+                    f.dispatchHandler.stream(
+                        CHAT_ID,
+                        AgentChatScope.NOTE,
+                        AgentChatKind.SHARED,
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                    )
+                }
+            }
+        }
+
         describe("취소 신호") {
             it("클라이언트가 끊기면 입력 행에서 중계를 멈추고 갱신된 세대로 잠금을 푼다") {
                 val f = Fixture()
@@ -78,7 +106,7 @@ class RelayNoteSharedChatMessageServiceTest :
     /** 테스트마다 새로 만든다 — spec 본문에서 한 번 만들면 호출 기록이 테스트 간에 누적된다. */
     private class Fixture {
         val lockHandler = mockk<NoteSharedChatLockHandler>()
-        private val dispatchHandler = mockk<DispatchAgentChatHandler>()
+        val dispatchHandler = mockk<DispatchAgentChatHandler>()
         val service: RelayNoteSharedChatMessageService
 
         init {
@@ -101,9 +129,9 @@ class RelayNoteSharedChatMessageServiceTest :
         /** onLine을 [lines]번 부르고 끝나는 upstream. 최종 ASSISTANT 응답은 없다(null). */
         fun streamLines(lines: Int) {
             every {
-                dispatchHandler.stream(any(), any(), any(), any(), any(), any(), any(), any(), any())
+                dispatchHandler.stream(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
             } answers {
-                val onLine = arg<() -> Unit>(7)
+                val onLine = arg<() -> Unit>(8)
                 repeat(lines) { onLine() }
                 null
             }

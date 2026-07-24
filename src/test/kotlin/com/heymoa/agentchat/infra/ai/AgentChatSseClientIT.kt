@@ -16,6 +16,7 @@ class AgentChatSseClientIT(private val client: AgentChatSseClient) : AbstractInt
     private fun request() = AgentChatMessageApiRequest(
         message = "안녕",
         scope = "workspace",
+        chatKind = "personal",
         workspaceId = "0HZX2K7M9Q4AB",
         noteId = null,
         requestedBy = "테스트",
