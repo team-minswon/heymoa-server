@@ -33,6 +33,35 @@ class AgentChatTest :
             }
         }
 
+        describe("식별자 검증은") {
+            it("13자리가 아닌 userId를 거부한다") {
+                shouldThrow<IllegalArgumentException> { AgentChat.createWorkspaceScope("short", workspaceId, null) }
+            }
+
+            it("13자리가 아닌 workspaceId를 거부한다") {
+                shouldThrow<IllegalArgumentException> { AgentChat.createWorkspaceScope(userId, "short", null) }
+            }
+        }
+
+        describe("제목은") {
+            it("빈 값이면 기본값으로 생성된다") {
+                AgentChat.createWorkspaceScope(userId, workspaceId, "   ").title shouldBe "새 대화"
+            }
+
+            it("updateTitle로 바꾸고 빈 값은 기본값으로 되돌린다") {
+                val chat = AgentChat.createWorkspaceScope(userId, workspaceId, "원래")
+                chat.updateTitle("정리된 제목")
+                chat.title shouldBe "정리된 제목"
+                chat.updateTitle("  ")
+                chat.title shouldBe "새 대화"
+            }
+
+            it("200자를 넘는 제목을 거부한다") {
+                val chat = AgentChat.createWorkspaceScope(userId, workspaceId, null)
+                shouldThrow<IllegalArgumentException> { chat.updateTitle("가".repeat(201)) }
+            }
+        }
+
         describe("deactivate는") {
             it("활성 플래그를 끈다") {
                 val chat = AgentChat.createWorkspaceScope(userId, workspaceId, null)

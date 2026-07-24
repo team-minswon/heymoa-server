@@ -5,6 +5,7 @@ import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
+import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
@@ -161,7 +162,42 @@ class TranscriptionSessionLifecycleHandlerTest :
             }
         }
 
+        describe("세션이 없으면") {
+            it("연결 확인은 세션 없음 예외를 던진다") {
+                every { repository.findById(sessionId) } returns null
+                shouldThrow<TranscriptionSessionNotFoundException> {
+                    handler.requireConnectable(userId, sessionId)
+                }
+            }
+
+            it("활성화는 세션 없음 예외를 던진다") {
+                every { repository.findByIdForUpdate(sessionId) } returns null
+                shouldThrow<TranscriptionSessionNotFoundException> { handler.activate(userId, sessionId) }
+            }
+
+            it("완료는 세션 없음 예외를 던진다") {
+                every { repository.findByIdForUpdate(sessionId) } returns null
+                shouldThrow<TranscriptionSessionNotFoundException> { handler.complete(sessionId) }
+            }
+
+            it("중단은 조용히 반환한다") {
+                every { repository.findByIdForUpdate(sessionId) } returns null
+                handler.interrupt(sessionId, TranscriptionSessionEndReason.INTERNAL_ERROR)
+            }
+        }
+
         describe("세션을 완료하거나 중단하면") {
+            it("ACTIVE가 아닌 세션 완료를 거부한다") {
+                val session = mockk<TranscriptionSession> {
+                    every { status } returns TranscriptionSessionStatus.READY
+                }
+                every { repository.findByIdForUpdate(sessionId) } returns session
+
+                shouldThrow<TranscriptionSessionNotActiveException> { handler.complete(sessionId) }
+
+                verify(exactly = 0) { session.complete(any()) }
+            }
+
             it("ACTIVE 세션만 완료한다") {
                 val session = mockk<TranscriptionSession> {
                     every { status } returns TranscriptionSessionStatus.ACTIVE

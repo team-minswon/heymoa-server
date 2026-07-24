@@ -53,5 +53,30 @@ class TranscriptionSessionTest :
             it("만료 시각 이후 READY 활성화를 거부한다") {
                 shouldThrow<IllegalArgumentException> { ready().activate(expiresAt) }
             }
+
+            it("READY가 아닌 세션 활성화를 거부한다") {
+                val active = ready().also { it.activate(createdAt) }
+                shouldThrow<IllegalArgumentException> { active.activate(createdAt) }
+            }
+
+            it("ACTIVE가 아닌 세션 완료를 거부한다") {
+                shouldThrow<IllegalArgumentException> { ready().complete(createdAt) }
+            }
+
+            it("ACTIVE도 사유와 함께 INTERRUPTED로 전환한다") {
+                val session = ready().also { it.activate(createdAt) }
+                session.interrupt(TranscriptionSessionEndReason.INTERNAL_ERROR, createdAt)
+                session.status shouldBe TranscriptionSessionStatus.INTERRUPTED
+            }
+
+            it("종결 상태 중단을 거부한다") {
+                val completed = ready().also {
+                    it.activate(createdAt)
+                    it.complete(createdAt.plusSeconds(5))
+                }
+                shouldThrow<IllegalArgumentException> {
+                    completed.interrupt(TranscriptionSessionEndReason.INTERNAL_ERROR, createdAt)
+                }
+            }
         }
     })

@@ -5,6 +5,7 @@ import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
 import com.heymoa.workspace.application.exception.InvitationAccessDeniedException
+import com.heymoa.workspace.application.exception.InvitationNotFoundException
 import com.heymoa.workspace.application.exception.InvitationNotPendingException
 import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.domain.WorkspaceInvitation
@@ -42,6 +43,14 @@ class AcceptWorkspaceInvitationServiceIT(
         assertThat(invitation.status).isEqualTo(WorkspaceInvitationStatus.ACCEPTED)
         val invitee = requireNotNull(userJpaRepository.findById(f.inviteeId).orElse(null))
         assertThat(invitee.defaultWorkspaceId).isEqualTo(f.workspaceBId)
+    }
+
+    @Test
+    fun `없는 초대를 수락하면 InvitationNotFoundException`() {
+        fixture()
+
+        assertThatThrownBy { acceptWorkspaceInvitationService("01KZZZZZZZZZZ", "01KUSERZZZZZZ") }
+            .isInstanceOf(InvitationNotFoundException::class.java)
     }
 
     @Test

@@ -9,6 +9,7 @@ plugins {
     id("com.google.devtools.ksp") version "2.3.9"
     id("com.diffplug.spotless") version "8.7.0"
     id("com.epages.restdocs-api-spec") version "0.19.4"
+    id("org.jetbrains.kotlinx.kover") version "0.9.9"
 }
 
 group = "com.heymoa"
@@ -118,6 +119,23 @@ spotless {
 tasks.named<Test>("test") {
     useJUnitPlatform {
         excludeTags("elevenlabs-smoke")
+    }
+}
+
+kover {
+    currentProject {
+        instrumentation {
+            // elevenlabs-smoke는 실제 ElevenLabs API를 호출하는 opt-in 태스크다.
+            // kover 리포트가 이 태스크를 끌어와 실행·실패시키지 않도록 제외한다(실 스위트=test만 반영).
+            disabledForTestTasks.add("elevenLabsSmokeTest")
+        }
+    }
+    reports {
+        filters {
+            excludes {
+                classes("com.heymoa.HeymoaApplicationKt", "com.heymoa.HeymoaApplication")
+            }
+        }
     }
 }
 

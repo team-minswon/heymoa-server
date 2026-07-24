@@ -1,0 +1,142 @@
+package com.heymoa.common.presentation.api.security.oauth2
+
+import com.heymoa.auth.application.OAuth2LoginService
+import com.heymoa.auth.application.dto.OAuth2LoginCommand
+import com.heymoa.auth.application.dto.OAuth2LoginResult
+import com.heymoa.auth.domain.AccountProvider
+import com.heymoa.auth.presentation.api.AuthCookieWriter
+import com.heymoa.common.presentation.api.security.AuthProperties
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.slot
+import org.springframework.http.HttpHeaders
+import org.springframework.http.ResponseCookie
+import org.springframework.mock.web.MockHttpServletRequest
+import org.springframework.mock.web.MockHttpServletResponse
+import org.springframework.security.core.authority.SimpleGrantedAuthority
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken
+import org.springframework.security.oauth2.core.user.DefaultOAuth2User
+
+class OAuth2AuthenticationSuccessHandlerTest :
+    DescribeSpec({
+        val oauth2LoginService = mockk<OAuth2LoginService>()
+        val authCookieWriter = mockk<AuthCookieWriter>()
+        val authProperties = mockk<AuthProperties>()
+        val cookieRepository = mockk<HttpCookieOAuth2AuthorizationRequestRepository>()
+        val handler = OAuth2AuthenticationSuccessHandler(
+            oauth2LoginService,
+            authCookieWriter,
+            authProperties,
+            cookieRepository,
+        )
+
+        fun authentication(attributes: Map<String, Any>): OAuth2AuthenticationToken {
+            val principal = DefaultOAuth2User(listOf(SimpleGrantedAuthority("ROLE_USER")), attributes, "sub")
+            return OAuth2AuthenticationToken(principal, principal.authorities, "google")
+        }
+
+        val fullAttributes = mapOf(
+            "sub" to "google-sub",
+            "email" to "hong@example.com",
+            "name" to "홍길동",
+            "picture" to "https://img/hong.png",
+        )
+
+        beforeEach {
+            every { oauth2LoginService(any()) } returns OAuth2LoginResult("access-token", "refresh-token")
+            every { authCookieWriter.createAccessTokenCookie(any()) } returns
+                ResponseCookie.from("access_token", "access-token").path("/").build()
+            every { authCookieWriter.createRefreshTokenCookie(any()) } returns
+                ResponseCookie.from("refresh_token", "refresh-token").path("/").build()
+            every { authProperties.google } returns
+                AuthProperties.GoogleProperties("https://app.heymoa.com", "https://app.heymoa.com/login")
+            every { cookieRepository.loadReturnTo(any()) } returns "/workspaces/1"
+        }
+
+        describe("OAuth2 로그인이 성공하면") {
+            it("returnTo를 붙인 콜백으로 리다이렉트하고 토큰 쿠키 2개를 심는다") {
+                val request = MockHttpServletRequest()
+                val response = MockHttpServletResponse()
+
+                handler.onAuthenticationSuccess(request, response, authentication(fullAttributes))
+
+                response.redirectedUrl shouldBe
+                    "https://app.heymoa.com/auth/callback?returnTo=/workspaces/1"
+                response.getHeaders(HttpHeaders.SET_COOKIE).size shouldBe 2
+                response.getHeaders(HttpHeaders.SET_COOKIE).joinToString() shouldContain "access_token"
+                response.getHeaders(HttpHeaders.SET_COOKIE).joinToString() shouldContain "refresh_token"
+            }
+
+            it("provider·email·name을 로그인 커맨드로 전달한다") {
+                val command = slot<OAuth2LoginCommand>()
+                every { oauth2LoginService(capture(command)) } returns OAuth2LoginResult("a", "r")
+
+                handler.onAuthenticationSuccess(
+                    MockHttpServletRequest(),
+                    MockHttpServletResponse(),
+                    authentication(fullAttributes),
+                )
+
+                command.captured.provider shouldBe AccountProvider.GOOGLE
+                command.captured.email shouldBe "hong@example.com"
+                command.captured.name shouldBe "홍길동"
+            }
+        }
+
+        describe("클라이언트 IP를 판별할 때") {
+            it("X-Forwarded-For가 있으면 첫 IP를 쓴다") {
+                val command = slot<OAuth2LoginCommand>()
+                every { oauth2LoginService(capture(command)) } returns OAuth2LoginResult("a", "r")
+                val request = MockHttpServletRequest().apply {
+                    addHeader("X-Forwarded-For", "203.0.113.7, 10.0.0.1")
+                    remoteAddr = "10.0.0.1"
+                }
+
+                handler.onAuthenticationSuccess(request, MockHttpServletResponse(), authentication(fullAttributes))
+
+                command.captured.ipAddress shouldBe "203.0.113.7"
+            }
+
+            it("X-Forwarded-For가 없으면 remoteAddr를 쓴다") {
+                val command = slot<OAuth2LoginCommand>()
+                every { oauth2LoginService(capture(command)) } returns OAuth2LoginResult("a", "r")
+                val request = MockHttpServletRequest().apply { remoteAddr = "198.51.100.5" }
+
+                handler.onAuthenticationSuccess(request, MockHttpServletResponse(), authentication(fullAttributes))
+
+                command.captured.ipAddress shouldBe "198.51.100.5"
+            }
+        }
+
+        describe("프로필 속성이 부족하면") {
+            it("email이 없으면 예외를 던진다") {
+                val attributes = mapOf<String, Any>("sub" to "google-sub", "name" to "홍길동")
+
+                shouldThrow<IllegalArgumentException> {
+                    handler.onAuthenticationSuccess(
+                        MockHttpServletRequest(),
+                        MockHttpServletResponse(),
+                        authentication(attributes),
+                    )
+                }.message shouldBe "인증에 필요한 이메일이 없습니다."
+            }
+
+            it("name이 없으면 기본값 Anonymous User를 쓴다") {
+                val command = slot<OAuth2LoginCommand>()
+                every { oauth2LoginService(capture(command)) } returns OAuth2LoginResult("a", "r")
+                val attributes = mapOf<String, Any>("sub" to "google-sub", "email" to "hong@example.com")
+
+                handler.onAuthenticationSuccess(
+                    MockHttpServletRequest(),
+                    MockHttpServletResponse(),
+                    authentication(attributes),
+                )
+
+                command.captured.name shouldBe "Anonymous User"
+            }
+        }
+    })
