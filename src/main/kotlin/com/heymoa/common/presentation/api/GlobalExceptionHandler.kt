@@ -50,10 +50,12 @@ class GlobalExceptionHandler {
         // 스택은 예외가 필요하다고 선언할 때만 남깁니다(BaseException.logsStackTrace).
         // cause 유무로 가르면 정상 409인 동시 초대 충돌(DB 제약 위반을 cause로 안음)까지
         // 스택을 남기고, 외부 연동 장애는 반대로 놓칩니다. 판단은 예외가 스스로 합니다.
+        // 예외 이름을 함께 남깁니다. 메시지 없이 던지는 예외가 있어서(`BaseException: null`),
+        // 스택을 걷어낸 뒤에는 이름이 없으면 어느 예외인지조차 알 수 없습니다.
         if (e.logsStackTrace) {
-            log.warn("BaseException: {}", e.message, e)
+            log.warn("BaseException[{}]: {}", e.javaClass.simpleName, e.message, e)
         } else {
-            log.warn("BaseException: {}", e.message)
+            log.warn("BaseException[{}]: {}", e.javaClass.simpleName, e.message)
         }
 
         val errorType = when (e) {
