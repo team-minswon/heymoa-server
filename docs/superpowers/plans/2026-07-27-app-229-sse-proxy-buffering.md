@@ -4,7 +4,7 @@
 
 **Goal:** SSE 응답이 프록시에 고이지 않게 하는 설정을 nginx 박스가 아니라 **코드에** 둬서, EC2를 재생성해도 토큰 스트리밍이 살아 있게 한다.
 
-**Architecture:** 두 SSE 컨트롤러가 공유하는 헬퍼 하나가 `X-Accel-Buffering: no`와 `Cache-Control: no-cache`를 응답에 건다. 반환 타입은 `SseEmitter` 그대로 두고 `HttpServletResponse`를 파라미터로 받는다.
+**Architecture:** 두 SSE 컨트롤러가 공유하는 헬퍼 하나가 `X-Accel-Buffering: no`를 응답에 건다. `Cache-Control`은 건드리지 않는다 — Spring Security의 `no-store`를 지우게 된다. 반환 타입은 `SseEmitter` 그대로 두고 `HttpServletResponse`를 파라미터로 받는다.
 
 **Tech Stack:** Kotlin 2.3, Spring Boot 3.5.16 (`SseEmitter`, Spring MVC), MockMvc(DocsTest)
 
