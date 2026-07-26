@@ -301,8 +301,11 @@ sudo tail -50 /opt/aws/amazon-cloudwatch-agent/logs/amazon-cloudwatch-agent.log
 실제로 들어가는지는 CloudWatch 쪽에서 본다.
 
 ```bash
-aws logs tail /heymoa/app --since 10m --follow
+aws logs tail /heymoa/app --region ap-northeast-2 --since 10m --follow
 ```
+
+`--region`을 빼면 기본 리전이 설정 안 된 환경에서 `You must specify a region`으로 실패한다.
+(`aws iam attach-role-policy`는 IAM이 전역 서비스라 리전이 필요 없다.)
 
 ⚠️ **Logs Insights는 로그 그룹 생성 시각보다 앞선 구간을 아예 질의하지 못한다.** 범위를
 그 앞으로 잡으면 `MalformedQueryException: Query's end date and time is either before the log
