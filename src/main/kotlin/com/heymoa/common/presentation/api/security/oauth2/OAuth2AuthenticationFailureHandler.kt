@@ -21,12 +21,24 @@ class OAuth2AuthenticationFailureHandler(
         response: HttpServletResponse,
         exception: AuthenticationException,
     ) {
-        // 사용자가 동의를 취소하는 것도 이 경로입니다. 예외 이름과 요청 경로면 충분합니다.
-        log.warn(
-            "OAuth2 인증 실패: uri={}, exception={}",
-            request.requestURI,
-            exception.javaClass.simpleName,
-        )
+        // 이 경로에는 사용자의 동의 취소와 공급자·설정 장애가 함께 들어옵니다. 앞은 예상된
+        // 흐름이라 예외 이름과 요청 경로면 충분하고, 뒤는 원인 예외가 유일한 단서입니다.
+        // cause 유무로 가릅니다 — 동의 취소는 cause 없이 오고, 토큰·사용자정보 요청 실패는
+        // 원인을 안고 옵니다.
+        if (exception.cause != null) {
+            log.warn(
+                "OAuth2 인증 실패: uri={}, exception={}",
+                request.requestURI,
+                exception.javaClass.simpleName,
+                exception,
+            )
+        } else {
+            log.warn(
+                "OAuth2 인증 실패: uri={}, exception={}",
+                request.requestURI,
+                exception.javaClass.simpleName,
+            )
+        }
 
         cookieAuthorizationRequestRepository.removeAuthorizationRequest(request, response)
         redirectStrategy.sendRedirect(request, response, authProperties.google.failureRedirectUri)

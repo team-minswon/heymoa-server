@@ -47,11 +47,19 @@ class GlobalExceptionHandler {
 
     @ExceptionHandler(BaseException::class)
     fun handleBaseException(e: BaseException): ResponseEntity<AppResponse<Unit>> {
-        // 예외 객체를 넘기지 않습니다. BaseException은 전부 AppErrorType으로 매핑되는 예상된
-        // 업무 예외라 스택이 진단에 보태는 것이 없고, 정상 흐름인 403·404·409까지 요청마다
-        // 전체 스택을 남겨 로그가 부풀었습니다. 예상 못 한 실패(아래 handleException의 500)는
-        // 그대로 스택을 남깁니다.
-        log.warn("BaseException: {}", e.message)
+        // 스택은 **원인이 있을 때만** 남깁니다.
+        //
+        // cause가 붙어 있다는 것은 아래에서 무언가 실패해 감싸 올라왔다는 뜻입니다 —
+        // OAuthExchangeException이 RestClientException을 안고 오는 경우가 그렇고, 그때는
+        // 스택이 HTTP 상태와 호출 위치를 알려주는 유일한 단서입니다.
+        //
+        // 반대로 cause 없는 도메인 예외(NoteNotFoundException 등)는 메시지가 전부입니다.
+        // 정상 흐름인 403·404·409까지 요청마다 전체 스택을 남겨 로그가 부풀었습니다.
+        if (e.cause != null) {
+            log.warn("BaseException: {}", e.message, e)
+        } else {
+            log.warn("BaseException: {}", e.message)
+        }
 
         val errorType = when (e) {
             is UserNotFoundException -> AppErrorType.USER_NOT_FOUND
