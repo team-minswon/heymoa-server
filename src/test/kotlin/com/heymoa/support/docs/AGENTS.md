@@ -132,6 +132,6 @@ class ExampleControllerDocsTest : AbstractDocsTest() {
 - [ ] request/response schema 이름이 외부 presentation 계약을 나타내는가?
 - [ ] 모든 field와 parameter에 required/optional, nullable, example, enum, format 및 제약을 실제 계약대로 기록했는가?
 - [ ] 보호/public operation과 cookie/header 처리가 실제 Security 설정과 일치하는가?
-- [ ] `./gradlew test spotlessCheck openapi3`이 통과하는가?
+- [ ] `./gradlew test spotlessCheck clean openapi3`이 통과하는가? (**`clean` 필수** — 없으면 `build/generated-snippets/`의 옛 스니펫이 섞여 삭제된 경로가 계약에 되살아난다)
 - [ ] `build/api-spec/openapi3.yml`에서 대상 operation의 security, status examples와 schema metadata를 직접 확인했는가?
 - [ ] build 산출물을 Git에 추가하지 않았는가?

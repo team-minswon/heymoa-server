@@ -22,7 +22,8 @@
 
 ## 계약은 코드에서 나옵니다
 
-- REST 계약은 Spring REST Docs + `restdocs-api-spec` 기반 DocsTest로 검증하고 `./gradlew openapi3`이 `build/api-spec/openapi3.yml`을 만듭니다. build 산출물은 커밋하지 않습니다.
+- REST 계약은 Spring REST Docs + `restdocs-api-spec` 기반 DocsTest로 검증하고 **`./gradlew clean openapi3`**이 `build/api-spec/openapi3.yml`을 만듭니다. build 산출물은 커밋하지 않습니다.
+- **`clean`을 빼지 않습니다.** `restdocs-api-spec`은 `build/generated-snippets/`에 남은 스니펫을 전부 긁어모으므로, 엔드포인트를 지운 뒤 `clean` 없이 재생성하면 **삭제된 경로가 계약에 되살아납니다.**
 - WebSocket 계약은 루트 `asyncapi.yml`이 원본이고, 실제 presentation DTO 직렬화와 함께 검증합니다.
 - **Swagger/springdoc 어노테이션이나 수기 REST OpenAPI YAML을 병행하지 않습니다.** 두 벌이 되면 갈라집니다.
 
