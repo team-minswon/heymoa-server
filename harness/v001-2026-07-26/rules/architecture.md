@@ -15,8 +15,8 @@
 Service → Handler → Repository/Infra
 ```
 
-hook으로 막지 않습니다 — 경로가 아니라 코드 구조라 경로 판정이 안 됩니다. 강제 도구는
-ArchUnit/Konsist이고 아직 도입 전이라 지금은 리뷰가 봅니다.
+hook으로 막지 않습니다 — 경로가 아니라 코드 구조라 경로 판정이 안 됩니다. ArchUnit/Konsist
+같은 강제 도구도 **도입하지 않기로 했습니다.** 리뷰가 유일한 감지기입니다.
 
 ## 조회는 DAO로 가릅니다
 
