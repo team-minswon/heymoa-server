@@ -16,7 +16,7 @@ class AppendNoteSharedChatMessageHandler(
     /**
      * 회의가 아직 ACTIVE일 때만 저장한다. 확인과 insert가 서로 다른 트랜잭션이면 그 사이 종료·일시정지가
      * 커밋돼 비활성 회의에 메시지가 남으므로, 노트 행 비관적 락을 잡은 한 트랜잭션에서 함께 처리한다 —
-     * EndMeetingService·PauseMeetingService도 같은 락을 잡으므로 서로 직렬화된다.
+     * EndMeetingService도 같은 락을 잡으므로 서로 직렬화된다.
      */
     @Transactional
     fun appendWhileMeetingActive(

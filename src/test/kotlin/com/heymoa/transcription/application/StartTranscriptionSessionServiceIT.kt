@@ -1,7 +1,6 @@
 package com.heymoa.transcription.application
 
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
-import com.heymoa.note.application.exception.MeetingNotInProgressException
 import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
@@ -87,17 +86,6 @@ class StartTranscriptionSessionServiceIT(
 
         assertThatThrownBy { service(command(fixture)) }
             .isInstanceOf(MeetingAlreadyEndedException::class.java)
-    }
-
-    @Test
-    fun `중지된 회의의 노트에는 세션 생성을 거부한다`() {
-        val fixture = saveFixture()
-        fixture.note.startMeetingBy(requireNotNull(fixture.user.id))
-        fixture.note.pauseMeeting(requireNotNull(fixture.user.id))
-        noteJpaRepository.saveAndFlush(fixture.note)
-
-        assertThatThrownBy { service(command(fixture)) }
-            .isInstanceOf(MeetingNotInProgressException::class.java)
     }
 
     @Test
