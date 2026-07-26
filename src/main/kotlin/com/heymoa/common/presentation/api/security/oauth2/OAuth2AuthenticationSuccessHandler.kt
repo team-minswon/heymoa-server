@@ -4,6 +4,7 @@ import com.heymoa.auth.application.OAuth2LoginService
 import com.heymoa.auth.application.dto.OAuth2LoginCommand
 import com.heymoa.auth.domain.AccountProvider
 import com.heymoa.auth.presentation.api.AuthCookieWriter
+import com.heymoa.common.presentation.api.clientIpOf
 import com.heymoa.common.presentation.api.security.AuthProperties
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -30,7 +31,7 @@ class OAuth2AuthenticationSuccessHandler(
         val oauth2User = oauth2Authentication.principal
         val provider = AccountProvider.valueOf(oauth2Authentication.authorizedClientRegistrationId.uppercase())
 
-        val ipAddress = getClientIp(request)
+        val ipAddress = clientIpOf(request)
         val userAgent = request.getHeader(HttpHeaders.USER_AGENT)
 
         val command = OAuth2LoginCommand(
@@ -63,13 +64,5 @@ class OAuth2AuthenticationSuccessHandler(
         )
 
         redirectStrategy.sendRedirect(request, response, redirectUri)
-    }
-
-    private fun getClientIp(request: HttpServletRequest): String {
-        val xff = request.getHeader("X-Forwarded-For")
-        if (!xff.isNullOrBlank()) {
-            return xff.split(",")[0].trim()
-        }
-        return request.remoteAddr
     }
 }
