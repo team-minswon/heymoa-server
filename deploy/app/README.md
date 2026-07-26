@@ -225,20 +225,31 @@ prod 프로파일은 **같은 로그를 콘솔과 파일에 둘 다 쓴다**(`lo
 
 ### 설치 — 인스턴스를 재생성했을 때만
 
-**1. IAM.** EC2 Role(`heymoa-ec2-role`)에 관리형 정책 하나를 붙인다.
-**Access Key를 새로 만들지 않는다** — 기존 `secretsmanager:GetSecretValue`와 같은 방식이다.
+**1. IAM — 운영자 자격증명으로, EC2 밖에서.** EC2 Role(`heymoa-ec2-role`)에 관리형 정책
+하나를 붙인다. **Access Key를 새로 만들지 않는다** — 기존 `secretsmanager:GetSecretValue`와
+같은 방식이다.
 
 ```bash
 aws iam attach-role-policy --role-name heymoa-ec2-role \
   --policy-arn arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy
 ```
 
-이거 하나면 끝이다. `CloudWatchAgentServerPolicy`에 `logs:CreateLogGroup`·`CreateLogStream`·
-`PutLogEvents`·`DescribeLogStreams`·`DescribeLogGroups`에 더해 **`logs:PutRetentionPolicy`까지**
-들어 있다. 그래서 보존 기간도 인스턴스가 스스로 건다 — 로그 그룹을 손으로 만들 필요도,
-관리자 자격증명을 쓸 필요도 없다.
+**이 명령을 EC2 안에서 실행하면 `AccessDenied`가 난다.** 인스턴스 Role에는
+`iam:AttachRolePolicy`가 없고, 자기 자신에게 정책을 붙일 권한을 주는 것도 옳지 않다.
+운영자 세션(SSO 등)에서 실행한다.
 
-**2. 에이전트.** 호스트는 **Ubuntu 24.04 / arm64(Graviton)** 다. `dnf`도 `yum`도 없고,
+**기존 `heymoa-ec2-role`을 그대로 쓰는 인스턴스라면 이 단계는 건너뛴다** — 정책은 Role에
+붙어 있고 인스턴스는 프로파일로 물려받는다. 아래로 확인한다.
+
+```bash
+aws iam list-attached-role-policies --role-name heymoa-ec2-role
+```
+
+`CloudWatchAgentServerPolicy`에는 `logs:CreateLogGroup`·`CreateLogStream`·`PutLogEvents`·
+`DescribeLogStreams`·`DescribeLogGroups`에 더해 **`logs:PutRetentionPolicy`까지** 들어 있다.
+그래서 보존 기간도 인스턴스가 스스로 건다 — 로그 그룹을 손으로 만들 필요가 없다.
+
+**2. 에이전트 — EC2 안에서.** 호스트는 **Ubuntu 24.04 / arm64(Graviton)** 다. `dnf`도 `yum`도 없고,
 배포판·아키텍처가 URL에 박혀 있으니 그대로 복사하기 전에 `uname -m`과 `/etc/os-release`를
 확인한다.
 
