@@ -195,6 +195,103 @@ docker exec -it heymoa-app sh
 컨테이너 환경변수에는 Secret이 포함되므로 전체 환경변수를 출력하거나
 `docker inspect` 결과를 공유하지 않는다.
 
+## CloudWatch Logs (APP-206)
+
+배포가 컨테이너를 교체하므로 `docker logs`가 들고 있던 것은 배포 시점에 사라진다. 호스트
+바인드 마운트(`/var/log/heymoa`)가 그것을 보완하지만 인스턴스를 잃으면 같이 잃는다.
+CloudWatch는 그 바깥에 두는 사본이다.
+
+### 수집원은 **하나만** 고른다 — 돈이 걸린 결정
+
+prod 프로파일은 **같은 로그를 콘솔과 파일에 둘 다 쓴다**(`logback-spring.xml`). 에이전트가
+양쪽을 수집하면 **전량이 두 번 과금된다.**
+
+권장은 **CloudWatch Agent가 `/var/log/heymoa/app.log`만 tail** 하는 것이다.
+
+| | `awslogs` 드라이버 | **Agent가 파일 tail (권장)** |
+|---|---|---|
+| compose 변경 | `logging.driver`를 교체 | **없음** |
+| 배포 흐름 영향 | 이미지 재빌드·재기동에 얽힌다 | **없음** — 호스트 데몬이라 배포와 독립 |
+| `docker logs` | **죽는다** | 그대로 산다 |
+
+이 레포는 EC2에서 `git pull → docker build → 재기동` 한다. Agent는 그 흐름 **바깥**에 있어
+배포 스크립트를 안 건드리고, 재빌드·재기동 중에도 파일을 계속 따라간다.
+
+### 설치
+
+IAM은 EC2 Role에 붙인다. **Access Key를 새로 만들지 않는다** — 기존
+`secretsmanager:GetSecretValue`와 같은 방식이다. 필요한 권한은 `logs:CreateLogGroup`,
+`logs:CreateLogStream`, `logs:PutLogEvents`, `logs:DescribeLogStreams`.
+
+```bash
+sudo dnf install -y amazon-cloudwatch-agent   # Amazon Linux 2023
+sudo tee /opt/aws/amazon-cloudwatch-agent/etc/heymoa.json >/dev/null <<'JSON'
+{
+  "logs": {
+    "logs_collected": {
+      "files": {
+        "collect_list": [
+          {
+            "file_path": "/var/log/heymoa/app.log",
+            "log_group_name": "/heymoa/app",
+            "log_stream_name": "{instance_id}",
+            "timezone": "UTC"
+          }
+        ]
+      }
+    }
+  }
+}
+JSON
+sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl \
+  -a fetch-config -m ec2 -s -c file:/opt/aws/amazon-cloudwatch-agent/etc/heymoa.json
+```
+
+**보존 기간을 반드시 건다.** 로그 그룹 기본값이 "만료 없음"이라 안 걸면 저장 비용이 영구히
+누적된다.
+
+```bash
+aws logs put-retention-policy --log-group-name /heymoa/app --retention-in-days 30
+```
+
+`app.log.*.gz`(회전 산출물)는 수집 대상에 넣지 않는다. 같은 내용이 두 번 들어간다.
+
+### 배포할 때 주의할 것
+
+- **감량이 먼저 배포돼야 한다.** 스택트레이스를 남기던 시절의 로그량으로 요금을 재면
+  기준선이 틀린다 (아래 실측 참고)
+- Agent는 배포와 **독립**이다. `git pull → docker build → 재기동`이 Agent를 건드리지 않고,
+  Agent도 컨테이너 교체를 신경쓰지 않는다. 배포 절차에 추가할 단계가 없다
+- 컨테이너를 바꿔도 `/var/log/heymoa`는 호스트에 남아 Agent가 이어서 읽는다. 다만
+  **파일을 지우거나 옮기면** Agent가 offset을 잃는다 — 청소는 logback의 롤링 정책
+  (50MB·14일·1GB)에 맡기고 손으로 지우지 않는다
+- 인스턴스를 재생성하면 IAM Role을 다시 붙이고 Agent를 다시 설치해야 한다
+
+### 실측 (2026-07-26, 감량 전)
+
+| | 값 |
+|---|---|
+| `app.log` | 47,246,837 B / 8시간 1분 |
+| 총 줄 수 | 406,505 |
+| **스택트레이스 프레임** | **395,621줄 · 46,338,922 B (98.1%)** |
+| WARN 이벤트 | 2,637건 |
+| 환산 | 141 MB/일 · **4.24 GB/월** |
+
+WARN 2,637건이 46 MB를 만들었다. 1위는 `Full authentication is required` 2,516건으로,
+APP-205의 인증 재시도 루프가 `RestAuthenticationEntryPoint`를 때린 흔적이다.
+
+서울(ap-northeast-2) 단가는 **수집 $0.76/GB**, **저장 $0.0314/GB-월**
+(AWS 공개 가격 파일 `pricing.us-east-1.amazonaws.com/.../ap-northeast-2/index.json`,
+`APN2-DataProcessing-Bytes`·`APN2-TimedStorage-ByteHrs`).
+
+| | GB/월 | 수집 비용 |
+|---|---|---|
+| 감량 전 | 4.24 | 약 $3.2 |
+| 감량 후 (98% 제거 기준) | 0.08 | 약 $0.06 |
+
+**절대 금액은 작다.** 이 작업의 값은 요금이 아니라 (1) 트래픽이 늘면 저 98%가 같이 늘고,
+(2) 46 MB의 스택 속에서 진짜 오류를 찾을 수 없다는 데 있다.
+
 ## 재시작과 중지
 
 같은 이미지와 같은 Secret 값으로 단순 재시작:
