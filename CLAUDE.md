@@ -8,7 +8,8 @@ server는 **유일한 public edge**입니다 — web이 부르고, ai를 부르�
 
 ```bash
 ./gradlew spotlessCheck build     # 커밋 전. ktlint가 build를 게이트한다
-./gradlew openapi3                # REST 계약 생성 → build/api-spec/openapi3.yml
+./gradlew clean openapi3          # REST 계약 생성 → build/api-spec/openapi3.yml
+                                  # clean 없으면 옛 스니펫이 섞여 삭제된 경로가 되살아난다
 npx --yes @asyncapi/cli validate asyncapi.yml   # WebSocket 계약 검증 (CI에 없다, 수동)
 ```
 
