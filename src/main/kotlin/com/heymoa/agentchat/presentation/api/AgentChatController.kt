@@ -16,6 +16,7 @@ import com.heymoa.agentchat.presentation.api.dto.ResolveToolApprovalRequest
 import com.heymoa.agentchat.presentation.api.dto.SendAgentChatMessageRequest
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
+import jakarta.servlet.http.HttpServletResponse
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Size
 import org.slf4j.LoggerFactory
@@ -79,10 +80,13 @@ class AgentChatController(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable @Size(min = 13, max = 13) chatId: String,
         @Valid @RequestBody request: SendAgentChatMessageRequest,
+        response: HttpServletResponse,
     ): SseEmitter {
         // fail-fast: 스트림을 열기 전에 소유권을 동기 검증한다. 없는/남의 채팅이면 SSE를 반쯤 열지 않고
         // 깔끔한 404(AGENT_CHAT_NOT_FOUND)로 응답한다. relay는 트랜잭션 내에서 재검증(자체 완결).
         relayAgentChatMessageService.requireOwnedChat(principal.userId, chatId)
+        // 프록시가 스트림을 버퍼링하면 토큰이 통째로 도착한다 (APP-229).
+        response.disableProxyBuffering()
         val emitter = SseEmitter(SSE_TIMEOUT_MS)
         // emitter가 끊겨도 중계 작업은 취소되지 않는다. 승인 대기 중에는 이름 있는 이벤트가 없어
         // emitter.send가 실패로 알려주지도 못하므로, 신호를 넘겨 중계가 스스로 멈추게 한다 —

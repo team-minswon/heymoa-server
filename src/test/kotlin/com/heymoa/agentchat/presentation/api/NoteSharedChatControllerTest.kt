@@ -13,6 +13,7 @@ import io.mockk.mockk
 import io.mockk.verify
 import org.springframework.core.task.TaskExecutor
 import org.springframework.core.task.TaskRejectedException
+import org.springframework.mock.web.MockHttpServletResponse
 import java.time.Instant
 import java.util.concurrent.ScheduledExecutorService
 
@@ -35,7 +36,12 @@ class NoteSharedChatControllerTest :
                     mockk<ScheduledExecutorService>(),
                 )
 
-                controller.sendMessage(UserPrincipal(userId), noteId, SendAgentChatMessageRequest("질문"))
+                controller.sendMessage(
+                    UserPrincipal(userId),
+                    noteId,
+                    SendAgentChatMessageRequest("질문"),
+                    MockHttpServletResponse(),
+                )
 
                 // 해제하지 않으면 중계가 시작되지도 않은 채 TTL(300초) 동안 노트가 잠긴다.
                 verify(exactly = 1) { relayService.releaseLock(userId, lock) }

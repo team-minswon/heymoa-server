@@ -1,5 +1,7 @@
 package com.heymoa.agentchat.presentation.api
 
+import jakarta.servlet.http.HttpServletResponse
+import org.springframework.http.HttpHeaders
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
@@ -49,4 +51,21 @@ internal fun <T> withHeartbeat(
     } finally {
         heartbeat.cancel(false)
     }
+}
+
+/**
+ * 리버스 프록시가 이 SSE 응답을 버퍼링하지 않게 한다 (APP-229).
+ *
+ * **nginx는 기본으로 업스트림 응답을 버퍼(4~8KB)에 모았다가 내보낸다.** 챗봇 답변이 그 크기
+ * 안에 들어가면 끝날 때까지 아무것도 안 나가서, 토큰이 흐르지 않고 통째로 도착한다.
+ * `X-Accel-Buffering: no`가 그 응답만 예외로 만든다 — nginx가 읽고 지우므로 브라우저에는
+ * 안 보인다.
+ *
+ * 프로덕션 nginx의 `location /`에도 `proxy_buffering off`가 걸려 있다. **중복이 아니라 이중
+ * 안전장치다** — nginx 설정은 어느 레포에도 없어서 EC2를 재생성하면 사라진다. 이 헤더는
+ * 배포와 함께 따라온다.
+ */
+internal fun HttpServletResponse.disableProxyBuffering() {
+    setHeader("X-Accel-Buffering", "no")
+    setHeader(HttpHeaders.CACHE_CONTROL, "no-cache")
 }
