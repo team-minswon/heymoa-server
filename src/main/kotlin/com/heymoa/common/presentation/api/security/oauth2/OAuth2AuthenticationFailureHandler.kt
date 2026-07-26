@@ -21,11 +21,11 @@ class OAuth2AuthenticationFailureHandler(
         response: HttpServletResponse,
         exception: AuthenticationException,
     ) {
+        // 사용자가 동의를 취소하는 것도 이 경로입니다. 예외 이름과 요청 경로면 충분합니다.
         log.warn(
             "OAuth2 인증 실패: uri={}, exception={}",
             request.requestURI,
             exception.javaClass.simpleName,
-            exception,
         )
 
         cookieAuthorizationRequestRepository.removeAuthorizationRequest(request, response)

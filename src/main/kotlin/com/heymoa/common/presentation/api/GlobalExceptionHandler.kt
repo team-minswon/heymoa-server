@@ -47,7 +47,11 @@ class GlobalExceptionHandler {
 
     @ExceptionHandler(BaseException::class)
     fun handleBaseException(e: BaseException): ResponseEntity<AppResponse<Unit>> {
-        log.warn("BaseException: {}", e.message, e)
+        // 예외 객체를 넘기지 않습니다. BaseException은 전부 AppErrorType으로 매핑되는 예상된
+        // 업무 예외라 스택이 진단에 보태는 것이 없고, 정상 흐름인 403·404·409까지 요청마다
+        // 전체 스택을 남겨 로그가 부풀었습니다. 예상 못 한 실패(아래 handleException의 500)는
+        // 그대로 스택을 남깁니다.
+        log.warn("BaseException: {}", e.message)
 
         val errorType = when (e) {
             is UserNotFoundException -> AppErrorType.USER_NOT_FOUND

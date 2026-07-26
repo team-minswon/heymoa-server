@@ -17,7 +17,9 @@ class RestAuthenticationEntryPoint(private val appResponseWriter: AppResponseWri
         response: HttpServletResponse,
         authException: AuthenticationException,
     ) {
-        log.warn("AuthenticationException: {}", authException.message, authException)
+        // 인증 거절은 정상 흐름입니다. 보호 API 기본값이 authenticated라 만료된 쿠키로
+        // 들어오는 요청마다 전체 스택이 쌓였습니다.
+        log.warn("AuthenticationException: {}", authException.message)
 
         appResponseWriter.writeError(response, AppErrorType.UNAUTHORIZED)
     }
