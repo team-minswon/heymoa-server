@@ -4,7 +4,22 @@ app:
   api:
     base-url: https://api.heymoa.app
 
+analysis:
+  ai:
+    base-url: ${ANALYSIS_AI_BASE_URL}
+    callback-base-url: ${ANALYSIS_AI_CALLBACK_BASE_URL}
+
+server:
+  # 배포는 컨테이너를 교체한다. immediate이면 진행 중인 SSE·전사 세션이 그 자리에서 끊겨
+  # 정상 배포가 사용자에게 오류로 보인다. 새 요청만 막고 처리 중인 것은 마무리한다.
+  shutdown: graceful
+
 spring:
+  lifecycle:
+    # SSE는 최대 30분까지 열려 있으므로 전부 기다릴 수는 없다. 여기서 끊고 나머지는
+    # RecoverTranscriptionSessionsHandler가 다음 기동에 정리한다.
+    # compose의 stop_grace_period(30s)보다 짧아야 Docker의 SIGKILL 전에 끝난다.
+    timeout-per-shutdown-phase: 20s
   datasource:
     driver-class-name: org.postgresql.Driver
     url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}

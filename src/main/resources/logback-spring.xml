@@ -3,7 +3,36 @@
   <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
   <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
 
-  <root level="INFO">
-    <appender-ref ref="CONSOLE"/>
-  </root>
+  <!--
+    prod는 콘솔에 더해 파일로도 남긴다. 배포가 컨테이너를 교체하므로 json-file 드라이버가
+    들고 있던 로그는 배포 시점에 사라진다. 장애 원인을 배포 이후에 찾으려면 컨테이너
+    밖(호스트 바인드 마운트)에 남아 있어야 한다.
+    상한 세 가지가 동시에 걸리고 먼저 걸리는 쪽이 이긴다. 파일 50MB, 보관 14일, 합계 1GB.
+  -->
+  <springProfile name="prod">
+    <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+      <file>${LOG_DIR:-/var/log/heymoa}/app.log</file>
+      <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+        <fileNamePattern>${LOG_DIR:-/var/log/heymoa}/app.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+        <maxFileSize>50MB</maxFileSize>
+        <maxHistory>14</maxHistory>
+        <totalSizeCap>1GB</totalSizeCap>
+      </rollingPolicy>
+      <encoder>
+        <pattern>${FILE_LOG_PATTERN}</pattern>
+        <charset>UTF-8</charset>
+      </encoder>
+    </appender>
+
+    <root level="INFO">
+      <appender-ref ref="CONSOLE"/>
+      <appender-ref ref="FILE"/>
+    </root>
+  </springProfile>
+
+  <springProfile name="!prod">
+    <root level="INFO">
+      <appender-ref ref="CONSOLE"/>
+    </root>
+  </springProfile>
 </configuration>

@@ -6,6 +6,9 @@ services:
       dockerfile: deploy/app/Dockerfile
     image: heymoa-app:local
     restart: unless-stopped
+    # Docker 기본 유예는 10초다. Spring의 graceful shutdown(20s)이 끝나기 전에 SIGKILL이
+    # 날아가면 graceful 설정이 무의미해지므로 그보다 길게 잡는다.
+    stop_grace_period: 30s
     environment:
       SPRING_PROFILES_ACTIVE: prod
       SERVER_PORT: 8080
@@ -27,11 +30,20 @@ services:
       DB_NAME: ${DB_NAME:?DB_NAME is required}
       DB_USERNAME: ${DB_USERNAME:?DB_USERNAME is required}
       DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      ANALYSIS_AI_BASE_URL: ${ANALYSIS_AI_BASE_URL:?ANALYSIS_AI_BASE_URL is required}
+      ANALYSIS_AI_CALLBACK_BASE_URL: ${ANALYSIS_AI_CALLBACK_BASE_URL:?ANALYSIS_AI_CALLBACK_BASE_URL is required}
     ports:
-      - "127.0.0.1:8080:8080"
+      # 8080은 heymoa-ai가 다른 EC2에서 콜백·컨텍스트 조회를 위해 호출해야 하므로 루프백에
+      # 묶지 않는다. 인터넷에 노출되지 않는 것은 보안 그룹(heymoa-ai-sg 원본만 허용)이 보장한다.
+      - "8080:8080"
       - "127.0.0.1:8081:8081"
+    volumes:
+      # logback 롤링 파일의 저장 위치. 컨테이너가 교체돼도 호스트에 남는다.
+      - /var/log/heymoa:/var/log/heymoa
     logging:
+      # 실시간 확인(`docker logs`)용이다. 보존은 위 바인드 마운트의 파일이 담당하므로
+      # 여기 상한은 낮게 둔다.
       driver: json-file
       options:
-        max-size: "20m"
-        max-file: "5"
+        max-size: "10m"
+        max-file: "3"

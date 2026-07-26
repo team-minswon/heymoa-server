@@ -44,7 +44,7 @@ ACCESS_TOKEN_SECRET=
 REFRESH_TOKEN_HASH_SECRET=
 ELEVENLABS_API_KEY=
 
-# 도구 연동(APP-68) — 아래 7개는 필수. 없으면 컨테이너가 기동에 실패한다.
+# 도구 연동(APP-68) — 아래 8개는 필수. 없으면 컨테이너가 기동에 실패한다.
 INTEGRATION_TOKEN_ENCRYPTION_KEY=
 INTEGRATION_TOKEN_ENCRYPTION_SALT=
 INTEGRATION_OAUTH_STATE_KEY=
@@ -53,6 +53,10 @@ OAUTH2_LINEAR_CLIENT_ID=
 OAUTH2_LINEAR_CLIENT_SECRET=
 OAUTH2_GITHUB_CLIENT_ID=
 OAUTH2_GITHUB_CLIENT_SECRET=
+
+# heymoa-ai 별도 EC2(APP-190) — 아래 2개도 필수. 없으면 컨테이너가 기동에 실패한다.
+ANALYSIS_AI_BASE_URL=
+ANALYSIS_AI_CALLBACK_BASE_URL=
 ```
 
 `INTEGRATION_TOKEN_ENCRYPTION_KEY`는 임의의 비밀 문자열, `INTEGRATION_TOKEN_ENCRYPTION_SALT`는
@@ -60,6 +64,13 @@ OAUTH2_GITHUB_CLIENT_SECRET=
 `INTERNAL_API_TOKEN`은 heymoa-ai가 내부 조회 API 호출 시 보내는 공유 시크릿이다(`openssl rand -hex 32` 권장) — heymoa-ai 배포에도 같은 값을 설정한다.
 `OAUTH2_LINEAR_*`/`OAUTH2_GITHUB_*`는 각 provider OAuth 앱의 client id/secret이며, provider 콘솔에
 redirect URI `{api-base-url}/v1/integrations/{LINEAR|GITHUB}/callback`를 등록해야 한다.
+
+`ANALYSIS_AI_BASE_URL`은 heymoa-ai가 떠 있는 EC2의 **사설(private) IP**에 `:8000`을 붙인 값이다
+(예: `http://10.30.x.x:8000`). `ANALYSIS_AI_CALLBACK_BASE_URL`은 반대 방향으로, heymoa-ai가 분석
+결과 콜백과 컨텍스트 조회 API를 호출할 때 쓰는 **이 서버 자신의 사설 IP**다(예: `http://10.30.12.229:8080`).
+둘 다 퍼블릭 IP나 도메인이 아니라 VPC 내부 사설 IP를 쓴다 — 두 EC2 사이에는 인터넷 게이트웨이를
+거치지 않는다. 이 값이 바뀌는 경우(heymoa-ai EC2 재생성 등)는 [문제 확인](#문제-확인)의
+`analysis.ai` 관련 오류를 참고한다.
 
 `ELEVENLABS_API_KEY`를 사용하지 않을 때는 빈 값으로 둘 수 있다. RDS 관리형 Secret에는
 `username`과 `password`만 있으므로 이 두 값만 `deploy.sh`가 Secrets Manager에서 읽는다.
@@ -147,6 +158,19 @@ docker logs --tail 200 heymoa-app
 docker logs --tail 200 --follow heymoa-app
 ```
 
+`docker logs`는 **현재 컨테이너의 로그만** 보여준다. 배포는 컨테이너를 교체하므로 이전
+배포의 로그는 여기서 사라진다. 배포 이전 기록은 호스트의 파일을 본다.
+
+```bash
+sudo tail -n 200 -f /var/log/heymoa/app.log
+sudo zgrep 'ERROR' /var/log/heymoa/app.*.log.gz
+```
+
+`prod` 프로파일에서 logback이 `/var/log/heymoa`에 롤링 저장한다(파일 50MB, 보관 14일,
+합계 1GB 중 먼저 걸리는 상한 적용, 지난 파일은 `.gz` 압축). 이 디렉터리는 컨테이너에
+바인드 마운트되어 있어 컨테이너를 지워도 남는다. 저장 위치를 바꾸려면 `LOG_DIR`
+환경변수와 `compose.yml`의 볼륨 경로를 같이 바꾼다.
+
 애플리케이션과 DB 연결 상태:
 
 ```bash
@@ -156,6 +180,11 @@ curl --fail --silent --show-error \
 
 정상이면 `status`가 `UP`인 JSON이 반환된다. actuator의 `8081`은 EC2의
 `127.0.0.1`에만 바인딩되어 외부 인터넷에 공개되지 않는다.
+
+애플리케이션 API의 `8080`은 heymoa-ai가 콜백·컨텍스트 조회로 호출해야 해서
+**루프백에 묶지 않는다.** 인터넷에서 접근되지 않는 것은 EC2 보안 그룹이 담당한다 —
+인바운드는 `heymoa-ai-sg`(heymoa-ai EC2)에서만 허용하고, 그 외 원본은 전부 막는다.
+이 보안 그룹 규칙이 없는 상태로 배포하면 API가 서브넷 전체에 열린다.
 
 컨테이너 내부 셸:
 
@@ -221,3 +250,10 @@ aws secretsmanager get-secret-value \
 - Compose의 `is required` 오류: `.env.prod`의 필수 앱 설정 확인
 - DB 연결 실패: RDS Security Group, Secret 상태, `DB_NAME=postgres` 확인
 - Docker 빌드 중 메모리 부족: 기존 불필요 컨테이너와 이미지 사용량 확인
+- 분석 요청이 안 나가거나(`analysis.ai.base-url` 오류) 콜백이 안 옴: `.env.prod`의
+  `ANALYSIS_AI_BASE_URL`·`ANALYSIS_AI_CALLBACK_BASE_URL`이 heymoa-ai EC2의 실제 사설
+  IP로 설정됐는지 확인. heymoa-ai EC2를 재생성했다면 사설 IP가 바뀌었을 수 있다
+- heymoa-ai 쪽에서 `/internal/**` 호출이 401: 이 서버의 `INTERNAL_API_TOKEN`과
+  heymoa-ai `.env`의 `INTERNAL_TOKEN`이 같은 값인지 확인(변수명은 repo마다 다르다)
+- heymoa-ai에서 이 서버로 연결 자체가 안 됨: `heymoa-app-sg` 인바운드에 8080이
+  `heymoa-ai-sg` 원본으로 등록됐는지 확인
