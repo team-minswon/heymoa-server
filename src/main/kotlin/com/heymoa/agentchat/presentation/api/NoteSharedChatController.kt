@@ -8,6 +8,7 @@ import com.heymoa.agentchat.presentation.api.dto.NoteSharedChatResponse
 import com.heymoa.agentchat.presentation.api.dto.SendAgentChatMessageRequest
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
+import jakarta.servlet.http.HttpServletResponse
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Size
 import org.slf4j.LoggerFactory
@@ -49,11 +50,14 @@ class NoteSharedChatController(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable @Size(min = 13, max = 13) noteId: String,
         @Valid @RequestBody request: SendAgentChatMessageRequest,
+        response: HttpServletResponse,
     ): SseEmitter {
         // 스트림을 열기 전에 멤버십(404)·회의 ACTIVE(409)·잠금 획득(409)을 동기 단계에서 끝낸다.
         // 획득을 중계 스레드로 미루면 두 요청이 나란히 통과해 각자 SSE를 연 뒤 패배한 쪽이
         // 계약상 409 JSON 대신 오류로 끝난 스트림을 받는다.
         val lock = relayNoteSharedChatMessageService.acquireLock(principal.userId, noteId)
+        // 프록시가 스트림을 버퍼링하면 토큰이 통째로 도착한다 (APP-229).
+        response.disableProxyBuffering()
         val emitter = SseEmitter(SSE_TIMEOUT_MS)
         // 타임아웃·전송 오류로 클라이언트가 끊겨도 emitter는 중계 작업을 취소하지 못한다.
         // 신호를 넘겨 중계가 스스로 멈춰야 잠금이 풀리고 executor 스레드도 돌아온다.
