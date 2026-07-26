@@ -233,21 +233,12 @@ aws iam attach-role-policy --role-name heymoa-ec2-role \
   --policy-arn arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy
 ```
 
-`CloudWatchAgentServerPolicy`에 `logs:CreateLogGroup`·`CreateLogStream`·`PutLogEvents`·
-`DescribeLogStreams`가 들어 있다. **`logs:PutRetentionPolicy`는 안 들어 있다** — 그래서
-보존 기간은 EC2가 아니라 아래처럼 손에서(관리자 자격증명으로) 건다.
+이거 하나면 끝이다. `CloudWatchAgentServerPolicy`에 `logs:CreateLogGroup`·`CreateLogStream`·
+`PutLogEvents`·`DescribeLogStreams`·`DescribeLogGroups`에 더해 **`logs:PutRetentionPolicy`까지**
+들어 있다. 그래서 보존 기간도 인스턴스가 스스로 건다 — 로그 그룹을 손으로 만들 필요도,
+관리자 자격증명을 쓸 필요도 없다.
 
-**2. 로그 그룹과 보존 기간.** 그룹을 **먼저 만들고 보존을 건 다음** 에이전트를 켠다.
-에이전트가 자동 생성하게 두면 그룹이 "만료 없음"으로 태어나고, 그 사이에 들어온 로그는
-영구히 쌓인다.
-
-```bash
-aws logs create-log-group --region ap-northeast-2 --log-group-name /heymoa/app
-aws logs put-retention-policy --region ap-northeast-2 \
-  --log-group-name /heymoa/app --retention-in-days 30
-```
-
-**3. 에이전트.** 호스트는 **Ubuntu 24.04 / arm64(Graviton)** 다. `dnf`도 `yum`도 없고,
+**2. 에이전트.** 호스트는 **Ubuntu 24.04 / arm64(Graviton)** 다. `dnf`도 `yum`도 없고,
 배포판·아키텍처가 URL에 박혀 있으니 그대로 복사하기 전에 `uname -m`과 `/etc/os-release`를
 확인한다.
 
@@ -258,7 +249,6 @@ sudo dpkg -i -E /tmp/amazon-cloudwatch-agent.deb
 
 sudo tee /opt/aws/amazon-cloudwatch-agent/etc/heymoa.json >/dev/null <<'JSON'
 {
-  "agent": { "run_as_user": "root" },
   "logs": {
     "logs_collected": {
       "files": {
@@ -267,6 +257,7 @@ sudo tee /opt/aws/amazon-cloudwatch-agent/etc/heymoa.json >/dev/null <<'JSON'
             "file_path": "/var/log/heymoa/app.log",
             "log_group_name": "/heymoa/app",
             "log_stream_name": "{instance_id}",
+            "retention_in_days": 30,
             "timestamp_format": "%Y-%m-%dT%H:%M:%S.%f",
             "timezone": "UTC",
             "multi_line_start_pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}"
@@ -284,12 +275,19 @@ sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl \
 
 설정에서 뺄 수 없는 둘:
 
-- **`run_as_user: root`** — `/var/log/heymoa/app.log`는 컨테이너가 root로 쓰고 `0644`다.
-  기본 사용자 `cwagent`로는 읽지 못한다
+- **`retention_in_days`** — 로그 그룹 기본값은 "만료 없음"이라 안 걸면 저장 비용이 영구히
+  누적된다. 에이전트가 그룹을 만들면서 같이 걸어주므로 별도 명령이 필요 없다.
+  검증: 그룹의 보존 정책을 `aws logs delete-retention-policy`로 지운 뒤 에이전트를 재기동하면
+  30일로 되돌아온다
 - **`multi_line_start_pattern`** — Java 스택트레이스는 여러 줄이다. 이게 없으면 `at ...`
-  프레임 하나하나가 별개 이벤트가 되어 Logs Insights에서 예외 하나를 재조립할 수 없다.
-  패턴은 logback의 `FILE_LOG_PATTERN`이 내는 ISO-8601 머리(`2026-07-26T15:24:05.831Z`)에
-  맞춘 것이라, 로그 패턴을 바꾸면 여기도 같이 바꾼다
+  프레임 하나하나가 별개 이벤트가 되어 예외 하나를 재조립할 수 없다. 패턴은 logback의
+  `FILE_LOG_PATTERN`이 내는 ISO-8601 머리(`2026-07-26T15:24:05.831Z`)에 맞춘 것이라,
+  로그 패턴을 바꾸면 여기도 같이 바꾼다
+
+`agent.run_as_user`는 **넣지 않는다.** Linux에서 에이전트는 기본으로 root로 뜨고
+(`ps -o user= -C amazon-cloudwatch-agent`로 확인), `app.log`는 `0644`에 상위 디렉터리도 전부
+통과 가능이라 `cwagent`로도 읽힌다. 굳이 root를 명시하면 나중에 최소 권한 사용자로 내리는
+길만 막는다.
 
 `app.log.*.gz`(회전 산출물)는 수집 대상에 넣지 않는다. 같은 내용이 두 번 들어간다.
 
@@ -305,6 +303,12 @@ sudo tail -50 /opt/aws/amazon-cloudwatch-agent/logs/amazon-cloudwatch-agent.log
 ```bash
 aws logs tail /heymoa/app --since 10m --follow
 ```
+
+⚠️ **Logs Insights는 로그 그룹 생성 시각보다 앞선 구간을 아예 질의하지 못한다.** 범위를
+그 앞으로 잡으면 `MalformedQueryException: Query's end date and time is either before the log
+groups creation time`이 난다. 첫 기동 때 딸려 올라간 백필분(아래 참고)이 여기 걸린다 —
+데이터는 들어가 있고 `filter-log-events`·`get-log-events`로는 읽히는데 Insights에서만 안 보인다.
+"Insights가 0건이니 로그가 안 들어왔다"고 읽으면 틀린다.
 
 ### 배포할 때 주의할 것
 
