@@ -56,7 +56,9 @@
 ## 6단계 — 배포 전 확인
 
 - [ ] 프로덕션 `SELECT count(*) FROM notes WHERE meeting_status='PAUSED'` 측정·기록
-- [ ] **APP-219(web)가 먼저 배포된 뒤** server를 올린다 (설계 "순서" 참조)
+- [ ] docs 미러를 먼저 push한다 (codex [P1] — 미러가 없으면 소비자가 없는 API를 계속 생성한다)
+- [ ] **server를 먼저 배포하고 web을 뒤에 올린다.** 설계의 "배포 순서"를 보라 —
+      처음 적은 web-first는 틀렸다. 기존 `PAUSED` 노트가 배포 창 내내 교착된다
 
 ## 검증 순서
 
