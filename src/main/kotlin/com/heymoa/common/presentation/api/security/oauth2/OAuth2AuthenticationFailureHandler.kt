@@ -33,10 +33,14 @@ class OAuth2AuthenticationFailureHandler(
                 exception,
             )
         } else {
+            // 스택은 생략하되 메시지는 남깁니다. 공급자가 access_denied·temporarily_unavailable
+            // 같은 오류를 cause 없이 돌려주므로, 메시지가 없으면 사용자 취소와 공급자 장애를
+            // 구분할 수 없습니다.
             log.warn(
-                "OAuth2 인증 실패: uri={}, exception={}",
+                "OAuth2 인증 실패: uri={}, exception={}, reason={}",
                 request.requestURI,
                 exception.javaClass.simpleName,
+                exception.message,
             )
         }
 

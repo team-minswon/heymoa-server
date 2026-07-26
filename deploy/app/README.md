@@ -221,7 +221,9 @@ prod 프로파일은 **같은 로그를 콘솔과 파일에 둘 다 쓴다**(`lo
 
 IAM은 EC2 Role에 붙인다. **Access Key를 새로 만들지 않는다** — 기존
 `secretsmanager:GetSecretValue`와 같은 방식이다. 필요한 권한은 `logs:CreateLogGroup`,
-`logs:CreateLogStream`, `logs:PutLogEvents`, `logs:DescribeLogStreams`.
+`logs:CreateLogStream`, `logs:PutLogEvents`, `logs:DescribeLogStreams`,
+`logs:PutRetentionPolicy`. 마지막 하나가 빠지면 아래 보존 정책 명령이 `AccessDenied`로
+실패하고 로그가 무기한 남는다.
 
 ```bash
 sudo dnf install -y amazon-cloudwatch-agent   # Amazon Linux 2023

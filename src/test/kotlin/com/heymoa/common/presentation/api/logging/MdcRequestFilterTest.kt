@@ -32,7 +32,7 @@ class MdcRequestFilterTest :
             it("요청마다 상관 ID를 심는다") {
                 val captured = runWith(MockHttpServletRequest())
 
-                captured[MdcRequestFilter.REQUEST_ID]!!.shouldHaveLength(8)
+                captured[MdcRequestFilter.REQUEST_ID]!!.shouldHaveLength(16)
             }
 
             it("들어온 X-Request-Id를 이어받는다") {

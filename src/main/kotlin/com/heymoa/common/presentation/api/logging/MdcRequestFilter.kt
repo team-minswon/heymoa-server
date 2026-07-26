@@ -35,7 +35,7 @@ class MdcRequestFilter : OncePerRequestFilter() {
         val requestId = request.getHeader(REQUEST_ID_HEADER)
             ?.takeIf { it.isNotBlank() }
             ?.take(MAX_REQUEST_ID_LENGTH)
-            ?: UUID.randomUUID().toString().take(GENERATED_REQUEST_ID_LENGTH)
+            ?: UUID.randomUUID().toString().replace("-", "").take(GENERATED_REQUEST_ID_LENGTH)
 
         MDC.put(REQUEST_ID, requestId)
         MDC.put(CLIENT_IP, clientIpOf(request))
@@ -58,7 +58,10 @@ class MdcRequestFilter : OncePerRequestFilter() {
 
         private const val REQUEST_ID_HEADER = "X-Request-Id"
         private const val MAX_REQUEST_ID_LENGTH = 64
-        private const val GENERATED_REQUEST_ID_LENGTH = 8
+
+        // 16 hex = 64비트. 8자리(32비트)는 생일 문제로 약 7만 7천 요청에서 충돌 확률이
+        // 50%라 서로 다른 요청이 같은 ID로 묶인다.
+        private const val GENERATED_REQUEST_ID_LENGTH = 16
         private const val MAX_USER_AGENT_LENGTH = 200
     }
 }
