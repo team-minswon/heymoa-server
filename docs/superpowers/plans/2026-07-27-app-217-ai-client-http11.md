@@ -22,14 +22,14 @@
 
 | 파일 | 책임 |
 |---|---|
-| `analysis/infra/ai/HeymoaAiRequestFactory.kt` (신규) | heymoa-ai 평문 호출용 HTTP/1.1 factory 빈 하나 |
+| `analysis/infra/ai/HeymoaAiClientConfig.kt` (신규) | heymoa-ai 평문 호출용 HTTP/1.1 factory 빈 하나 |
 | `analysis/infra/ai/HeymoaAiApiConfig.kt` (수정) | factory를 주입받아 `HeymoaAiApi`에 적용 |
 | `agentchat/infra/ai/AgentChatApprovalClient.kt` (수정) | 같은 factory 주입 |
 | `agentchat/infra/ai/AgentChatSseClient.kt` (수정) | HTTP/1.1이어야 하는 이유를 주석으로 고정 |
 | `analysis/infra/ai/HeymoaAiApiIT.kt` (신규 테스트) | 실제 소켓으로 본문 도착과 업그레이드 헤더 부재 검증 |
-| `analysis/infra/ai/HeymoaAiApiTest.kt` (수정) | 이 테스트가 프로토콜 결함을 못 잡는다는 사실을 명시 |
+| `analysis/infra/ai/HeymoaAiApiTest.kt` (삭제) | factory 주입이 `MockRestServiceServer`를 덮어 성립하지 않는다. 계약 필드 단언은 IT로 이관 |
 
-`HeymoaAiRequestFactory`를 `analysis/infra/ai`에 두는 이유는 `AnalysisProperties`가 이미 거기 있고 agentchat이 그것을 공유하는 선례를 따르기 때문이다. 새 공용 패키지를 만들지 않는다.
+`HeymoaAiClientConfig`를 `analysis/infra/ai`에 두는 이유는 `AnalysisProperties`가 이미 거기 있고 agentchat이 그것을 공유하는 선례를 따르기 때문이다. 새 공용 패키지를 만들지 않는다.
 
 ```mermaid
 flowchart LR
@@ -47,7 +47,9 @@ flowchart LR
 - Test: `src/test/kotlin/com/heymoa/analysis/infra/ai/HeymoaAiApiIT.kt`
 
 **Interfaces:**
-- Produces: `heymoaAiRequestFactory(): ClientHttpRequestFactory` — 빈 이름 `heymoaAiRequestFactory`. Task 2가 주입받는다
+- Produces: `HeymoaAiClientConfig.heymoaAiRequestFactory(settings): ClientHttpRequestFactory` — 빈 이름 `heymoaAiRequestFactory`. Task 2가 주입받는다
+
+> **구현 중 바뀐 것 셋.** ① 클래스명이 `HeymoaAiRequestFactory`면 컴포넌트 스캔 빈 이름이 `@Bean` 메서드명과 겹쳐 `BeanDefinitionOverrideException`이 난다 — `HeymoaAiClientConfig`로 바꿨다. ② factory를 갈아끼우면 `spring.http.client` 타임아웃이 사라져 `ClientHttpRequestFactorySettings`를 주입받는다. ③ `HeymoaAiApiTest`는 삭제하고 계약 단언을 IT로 옮겼다. 근거는 spec 5·5.1에 있다.
 - Consumes: 없음
 
 - [ ] **Step 1: 실패하는 테스트를 쓴다**

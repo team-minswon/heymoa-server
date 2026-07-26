@@ -28,7 +28,7 @@ import java.net.http.HttpClient
  * 그대로 넘겨 값을 한 곳에서만 관리한다.
  */
 @Configuration
-class HeymoaAiRequestFactory {
+class HeymoaAiClientConfig {
     @Bean
     fun heymoaAiRequestFactory(settings: ClientHttpRequestFactorySettings): ClientHttpRequestFactory =
         ClientHttpRequestFactoryBuilder.jdk()

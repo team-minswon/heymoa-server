@@ -90,7 +90,7 @@ heymoa-ai를 부르는 클라이언트가 셋(분석·승인·SSE)이고 셋 다
 
 ```mermaid
 flowchart TD
-    F["`HeymoaAiRequestFactory`<br/>HTTP/1.1 고정"] --> A["`HeymoaAiApi`<br/>분석 디스패치"]
+    F["`HeymoaAiClientConfig`<br/>HTTP/1.1 고정 factory"] --> A["`HeymoaAiApi`<br/>분석 디스패치"]
     F --> B["`AgentChatApprovalClient`<br/>도구 승인 재개"]
     C["`AgentChatSseClient`<br/>`SimpleClientHttpRequestFactory`"] -.->|"이미 HTTP/1.1 전용<br/>주석으로 이유만 고정"| F
 ```
@@ -130,9 +130,20 @@ read timeout을 조정하려다 factory를 갈아끼우고 이 결함을 되살�
 업그레이드 요청을 보내고, MockWebServer가 101이 아닌 정상 응답을 주므로 클라이언트는
 재시도하지 않는다 — 프로덕션에서 벌어진 일 그대로다. 그때 이 검사가 깨진다.
 
-기존 `HeymoaAiApiTest`는 지우지 않는다. 계약 필드를 지키는 역할이 따로 있다. 다만
-**`MockRestServiceServer`는 소켓을 타지 않아 프로토콜 결함을 못 잡는다**는 사실을 그 테스트에
-적어, 다음 사람이 "여기 테스트가 있으니 됐다"고 오해하지 않게 한다.
+**기존 `HeymoaAiApiTest`는 지운다.** 처음에는 계약 필드 검증용으로 남기려 했으나, 우리가
+`requestFactory()`를 끼우는 순간 `MockRestServiceServer`가 심어둔 factory가 덮여서 그 테스트가
+성립하지 않는다. 계약 필드 단언을 `HeymoaAiApiIT`로 옮기면 **같은 검증을 실제 소켓 위에서**
+하게 되므로, 약한 사본을 억지로 살려두는 것보다 낫다.
+
+### 5.1 타임아웃을 잃지 않는다
+
+`RestClient.Builder`에 `requestFactory()`로 다른 factory를 끼우면 auto-config된 factory가 통째로
+교체되고, 거기 붙어 있던 `spring.http.client.connect-timeout`·`read-timeout`(3s·10s)이 **같이
+사라진다.** heymoa-ai 호출이 무한정 스레드를 잡는 것은 지금 고치는 결함보다 나쁘다.
+
+그래서 factory를 `ClientHttpRequestFactoryBuilder.jdk().build(settings)`로 만들고 `settings`는
+Boot의 `ClientHttpRequestFactorySettings` 빈을 그대로 받는다. 타임아웃 값은 여전히
+`application.yml` 한 곳에서만 관리된다.
 
 ## 6. 성공 기준
 

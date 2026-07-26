@@ -42,7 +42,7 @@ class HeymoaAiApiIT {
                 callbackBaseUrl = URI("http://server.test"),
             ),
         )
-        val factory = HeymoaAiRequestFactory().heymoaAiRequestFactory(ClientHttpRequestFactorySettings.defaults())
+        val factory = HeymoaAiClientConfig().heymoaAiRequestFactory(ClientHttpRequestFactorySettings.defaults())
         return HeymoaAiApiConfig().heymoaAiApi(RestClient.builder(), properties, factory)
     }
 

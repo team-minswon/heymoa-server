@@ -114,6 +114,16 @@ class AgentChatSseClient(
     }.getOrNull()
         ?.takeIf { it.isNotEmpty() }
 
+    /**
+     * SSE 전용 factory. read timeout이 일반 REST보다 길어야 해서 auto-config된 것을 안 쓴다.
+     *
+     * **[SimpleClientHttpRequestFactory]가 HTTP/1.1 전용이라는 점이 여기서는 필수 조건이다
+     * (APP-217).** heymoa-ai는 uvicorn(h11)이라 HTTP/2를 못 받는데, JDK `HttpClient`의 기본값은
+     * HTTP/2여서 평문 대상에 h2c 업그레이드를 시도하며 **요청 본문을 빠뜨린다.** 이 경로가 무사한
+     * 것은 설계가 아니라 우연이므로, factory를 바꿀 일이 생기면
+     * [com.heymoa.analysis.infra.ai.HeymoaAiClientConfig]처럼 HTTP/1.1을 명시해야 한다.
+     * 되돌리면 [AgentChatSseClientIT]가 깨진다 — `MockWebServer`가 실제 소켓을 쓴다.
+     */
     private fun sseRequestFactory(): ClientHttpRequestFactory = SimpleClientHttpRequestFactory().apply {
         setConnectTimeout(CONNECT_TIMEOUT_MS)
         // SSE는 이벤트 사이 간격이 있으므로 일반 REST보다 긴 read timeout. 무한 정지(스레드 점유)는 방지.

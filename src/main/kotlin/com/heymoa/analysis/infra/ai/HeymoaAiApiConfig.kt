@@ -10,7 +10,7 @@ import org.springframework.web.service.invoker.HttpServiceProxyFactory
 @Configuration
 class HeymoaAiApiConfig {
     /**
-     * factory는 [HeymoaAiRequestFactory]가 준다 — HTTP/1.1로 고정해야 하는 이유가 거기 적혀 있다.
+     * factory는 [HeymoaAiClientConfig]가 준다 — HTTP/1.1로 고정해야 하는 이유가 거기 적혀 있다.
      * auto-config된 기본 factory를 쓰면 요청 본문이 유실된다 (APP-217).
      */
     @Bean
