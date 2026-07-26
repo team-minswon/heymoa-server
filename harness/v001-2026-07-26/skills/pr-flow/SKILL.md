@@ -1,0 +1,84 @@
+---
+name: pr-flow
+description: Use when opening or landing a PR in heymoa-server — covers the branch/commit format, the PR body template, the CI gate, and the docs-repo contract mirror that must move in the same flow
+metadata:
+  short-description: PR을 올리고 병합하는 절차
+---
+
+# PR을 올리고 병합하는 절차
+
+heymoa-web과 달리 **이 레포는 PR로 병합합니다.** CI가 게이트라 로컬만 통과시키고 올리면
+PR에서 빨간불이 납니다.
+
+## 브랜치와 커밋
+
+- 기본 브랜치는 `dev`입니다. 작업은 `feature/app-{Linear번호}-{설명}`에서 합니다.
+- 커밋 제목은 **conventional prefix + 한글 요약**입니다 (`feat: 회의 종료 서비스와 분석 잡 생성 추가`, `fix:`, `test:`, `style:`, `docs:`).
+- **PR 제목은 `[APP-{번호}] 제목`입니다.** conventional prefix는 커밋에만 붙이고 PR 제목에는 붙이지 않습니다. 두 형식이 다른 것이 자주 틀리는 자리입니다.
+
+## 1. 검증을 통과시킵니다
+
+```bash
+./gradlew spotlessCheck build
+```
+
+ktlint가 `build`를 게이트합니다. CI(`.github/workflows/ci.yml`)가 PR에서 같은 둘을 돌립니다.
+
+WebSocket 계약을 건드렸으면 함께 돌립니다.
+
+```bash
+npx --yes @asyncapi/cli validate asyncapi.yml
+```
+
+CI에는 없는 수동 명령입니다. 안 돌리면 아무도 안 잡아줍니다.
+
+## 2. 계약이 바뀌었으면 미러를 같은 흐름에 넣습니다
+
+REST 시그니처·DTO나 WebSocket 메시지를 건드렸으면 docs repo(`team-minswon/docs`) 미러가
+같이 움직여야 합니다. 안 하면 web이 낡은 계약으로 코드를 생성합니다.
+
+**깊은 경로를 외우지 말고 확인하고 움직입니다.** 진입점은 docs repo `origin/main`의
+`INDEX.md`이고, 원본·미러·복사 방향의 정본은 `develop/MVP1/interfaces/api-registry.md`입니다.
+루트 `contracts/`는 2026-07-26에 옮겨졌습니다 — 또 옮겨질 수 있습니다.
+
+| 바꾼 것 | 원본 | 어디로 |
+|---|---|---|
+| REST 시그니처·DTO | server 코드 | `./gradlew openapi3` 산출물 → docs `openapi3-server.yml` → **heymoa-web `openapi3.yml`** → **`pnpm orval`** |
+| 전사 STOMP 메시지·목적지 | 루트 `asyncapi.yml` | docs `asyncapi-web-server.yml`의 **전사 구간에만** |
+
+**REST는 docs에서 끝나지 않습니다.** 사슬은 `server 코드 → 생성 → docs → web 사본 → web 생성
+클라이언트`이고, docs까지만 옮기면 web이 낡은 훅으로 남습니다. web 사본은
+`openapi3-server.yml`에서 **`/internal/**` 3경로를 제거한 것**이라 그대로 복사하면 안 됩니다 —
+브라우저가 부르지 않는 훅과 목이 생깁니다. web 레포에서 `pnpm orval`까지 돌려야 끝입니다.
+
+⚠️ `asyncapi-web-server.yml`은 **합본**입니다. agent 채팅 SSE 구간은 **docs가 원본**이라
+덮어쓰지 않습니다. 어느 구간을 만지는지 먼저 확인하세요.
+
+계약을 바꿨으면 관련 repo PR과 Linear에 그 commit SHA를 남깁니다.
+
+## 3. PR 본문은 템플릿을 채웁니다
+
+`.github/pull_request_template.md` 구조(Related Issue / Summary / Verification / Impact /
+Checklist / Notes)를 따릅니다.
+
+- **Related Issue** — Linear 이슈 링크.
+- **Summary** — 1~5 bullet. 흐름·의존·상태 전이가 있으면 mermaid 한 장.
+- **Verification** — **실제로 돌린 것만** 체크합니다. 핵심 동작별로 어떤 테스트가 보장하는지 적습니다. 안 돌리고 체크하면 게이트가 거짓말이 됩니다.
+- **Impact** — API / DB·마이그레이션 / 설정·배포 / 모니터링. 해당 없으면 `없음`.
+- **Notes** — **확인한 사실과 추정을 구분합니다.** 리뷰어가 판단할 설계 선택과 알려진 갭을 적습니다.
+
+## 4. 리뷰
+
+병합 전 `codex exec review --base dev`를 돌립니다. 무엇을 어떤 라벨로 적는지는 skill
+[`code-review`](../code-review/SKILL.md)가 정합니다. P1·P2를 고치고 다시 돌립니다.
+회차 기록이 필요하면 `docs/codex-review-app-N.md`에 남깁니다.
+
+병합되면 Linear 이슈를 Done으로 옮기고 완료 댓글을 답니다
+(rule [`issue-tracking`](../../rules/issue-tracking.md) ⑤).
+
+## 자주 틀리는 것
+
+- 커밋은 `feat:`, PR 제목은 `[APP-N]`. 섞어 쓰는 일이 잦습니다.
+- build 산출물(`build/api-spec/openapi3.yml`)을 커밋하기. `.gitignore`가 막지만 경로를 우회하면 들어갑니다.
+- 계약만 바꾸고 미러를 안 옮기기. web이 조용히 낡습니다.
+- Verification을 안 돌리고 체크하기.
