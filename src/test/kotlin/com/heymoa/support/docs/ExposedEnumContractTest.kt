@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test
 class ExposedEnumContractTest {
     @Test
     fun `외부에 노출되는 도메인 enum의 값 집합은 계약이다`() {
-        assertThat(names<MeetingStatus>()).containsExactly("IN_PROGRESS", "PAUSED", "ENDED")
+        assertThat(names<MeetingStatus>()).containsExactly("IN_PROGRESS", "ENDED")
         assertThat(names<AnalysisJobStatus>()).containsExactly("PENDING", "RUNNING", "SUCCEEDED", "FAILED")
         assertThat(names<TranscriptionSessionStatus>()).containsExactly("READY", "ACTIVE", "COMPLETED", "INTERRUPTED")
         assertThat(names<TranscriptionSessionEndReason>()).containsExactly(
@@ -36,6 +36,7 @@ class ExposedEnumContractTest {
             "STT_PROVIDER_ERROR",
             "INTERNAL_ERROR",
             "MEETING_ENDED",
+            // legacy — APP-218에서 생산 경로가 사라졌지만 과거 행이 갖고 있어 값은 남는다.
             "MEETING_PAUSED",
         )
         assertThat(names<ToolProvider>()).containsExactly("LINEAR", "GITHUB")

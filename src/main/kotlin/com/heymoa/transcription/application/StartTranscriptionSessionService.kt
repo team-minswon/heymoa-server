@@ -2,7 +2,6 @@ package com.heymoa.transcription.application
 
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.note.application.NoteAccessHandler
-import com.heymoa.note.application.exception.MeetingNotInProgressException
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
 import com.heymoa.transcription.application.dto.TranscriptionSessionResult
@@ -28,10 +27,9 @@ class StartTranscriptionSessionService(
     @Transactional
     operator fun invoke(command: StartTranscriptionSessionCommand): TranscriptionSessionResult {
         val note = noteAccessHandler.requireNoteMemberForUpdate(command.userId, command.noteId)
-        if (note.meetingStatus != MeetingStatus.IN_PROGRESS) {
-            if (note.meetingStatus == MeetingStatus.ENDED) throw MeetingAlreadyEndedException()
-            throw MeetingNotInProgressException() // PAUSED — resume 먼저
-        }
+        // 종료된 회의는 다시 녹음하지 않는다. 그 외에는 몇 번이든 다시 시작할 수 있다 —
+        // 쉬는 시간에 녹음만 껐다 켜는 것이 정상 흐름이다 (APP-218에서 PAUSED 폐기).
+        if (note.meetingStatus == MeetingStatus.ENDED) throw MeetingAlreadyEndedException()
         note.startMeetingBy(command.userId) // 최초면 시작자 기록, 아니면 시작자 검증 (403)
         val now = clock.instant()
         transcriptionSessionRepository.findOpenByNoteId(command.noteId)?.let { open ->

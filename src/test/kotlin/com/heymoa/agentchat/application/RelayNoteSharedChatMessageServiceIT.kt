@@ -14,7 +14,7 @@ import com.heymoa.agentchat.infra.persistence.NoteSharedChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.NoteSharedChatMessageJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.agentchat.saveMemberWithNote
-import com.heymoa.note.application.PauseMeetingService
+import com.heymoa.analysis.application.EndMeetingService
 import com.heymoa.note.domain.Note
 import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.project.infra.persistence.ProjectJpaRepository
@@ -57,7 +57,7 @@ class RelayNoteSharedChatMessageServiceIT(
     private val projectJpaRepository: ProjectJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
     private val appendHandler: AppendNoteSharedChatMessageHandler,
-    private val pauseMeetingService: PauseMeetingService,
+    private val endMeetingService: EndMeetingService,
 ) : AbstractIntegrationTest() {
 
     /**
@@ -75,15 +75,6 @@ class RelayNoteSharedChatMessageServiceIT(
     @Test
     fun `녹음 전(시작자 없음)이면 MEETING_NOT_ACTIVE 409다`() {
         val f = saveFixture()
-
-        assertThatThrownBy { send(f.userId, f.noteId) }
-            .isInstanceOf(MeetingNotActiveException::class.java)
-    }
-
-    @Test
-    fun `PAUSED면 MEETING_NOT_ACTIVE 409다`() {
-        val f = startActiveMeeting()
-        mutateNote(f.noteId) { it.pauseMeeting(f.userId) }
 
         assertThatThrownBy { send(f.userId, f.noteId) }
             .isInstanceOf(MeetingNotActiveException::class.java)
@@ -258,7 +249,7 @@ class RelayNoteSharedChatMessageServiceIT(
     }
 
     @Test
-    fun `회의 일시정지와 tee가 동시에 일어나도 부분 저장이 없다`() {
+    fun `회의 종료와 tee가 동시에 일어나도 부분 저장이 없다`() {
         val f = startActiveMeeting()
         val lock = service.acquireLock(f.userId, f.noteId)
         val ready = CountDownLatch(2)
@@ -282,17 +273,17 @@ class RelayNoteSharedChatMessageServiceIT(
                     }
                 },
             )
-            val pause = executor.submit(
+            val ender = executor.submit(
                 Callable {
                     ready.countDown()
                     start.await()
-                    runCatching { pauseMeetingService(f.userId, f.noteId) }
+                    runCatching { endMeetingService(f.userId, f.noteId) }
                 },
             )
             ready.await()
             start.countDown()
             val teeResult = tee.get()
-            pause.get()
+            ender.get()
 
             // 두 트랜잭션은 노트 행 락으로 직렬화되므로 결과가 갈리지 않는다 —
             // tee가 성공했으면 정확히 한 건이 남고, 실패했으면 아무것도 남지 않는다.

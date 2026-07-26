@@ -1,7 +1,5 @@
 package com.heymoa.note.domain
 
-import com.heymoa.note.application.exception.MeetingNotInProgressException
-import com.heymoa.note.application.exception.MeetingNotPausedException
 import com.heymoa.note.application.exception.NotMeetingStarterException
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
@@ -73,71 +71,21 @@ class NoteTest :
                 shouldThrow<NotMeetingStarterException> { note.startMeetingBy(OTHER_USER_ID) }
             }
 
-            it("PAUSED 상태에서는 시작을 거부한다") {
-                val note = Note.create(PROJECT_ID, "회의")
-                note.startMeetingBy(STARTER_ID)
-                note.pauseMeeting(STARTER_ID)
-
-                shouldThrow<MeetingNotInProgressException> { note.startMeetingBy(STARTER_ID) }
-            }
-        }
-
-        describe("회의를 일시중지하면") {
-            it("시작자가 IN_PROGRESS에서 PAUSED로 전이한다") {
-                val note = Note.create(PROJECT_ID, "회의")
-                note.startMeetingBy(STARTER_ID)
-
-                note.pauseMeeting(STARTER_ID)
-
-                note.meetingStatus shouldBe MeetingStatus.PAUSED
-            }
-
-            it("시작자가 아니면 거부한다") {
-                val note = Note.create(PROJECT_ID, "회의")
-                note.startMeetingBy(STARTER_ID)
-
-                shouldThrow<NotMeetingStarterException> { note.pauseMeeting(OTHER_USER_ID) }
-            }
-
-            it("시작자가 없으면(녹음 전) 거부한다") {
+            it("녹음을 몇 번이든 다시 시작할 수 있다 — 쉬는 시간에 껐다 켜는 흐름") {
                 val note = Note.create(PROJECT_ID, "회의")
 
-                shouldThrow<NotMeetingStarterException> { note.pauseMeeting(STARTER_ID) }
-            }
-
-            it("IN_PROGRESS가 아니면 거부한다") {
-                val note = Note.create(PROJECT_ID, "회의")
-                note.startMeetingBy(STARTER_ID)
-                note.pauseMeeting(STARTER_ID)
-
-                shouldThrow<MeetingNotInProgressException> { note.pauseMeeting(STARTER_ID) }
-            }
-        }
-
-        describe("회의를 재개하면") {
-            it("시작자가 PAUSED에서 IN_PROGRESS로 전이한다") {
-                val note = Note.create(PROJECT_ID, "회의")
-                note.startMeetingBy(STARTER_ID)
-                note.pauseMeeting(STARTER_ID)
-
-                note.resumeMeeting(STARTER_ID)
+                repeat(3) { note.startMeetingBy(STARTER_ID) }
 
                 note.meetingStatus shouldBe MeetingStatus.IN_PROGRESS
+                note.meetingStartedById shouldBe STARTER_ID
             }
 
-            it("시작자가 아니면 거부한다") {
+            it("종료된 회의에서는 시작을 거부한다 — 선검사를 빠뜨린 경우의 2차 방어") {
                 val note = Note.create(PROJECT_ID, "회의")
                 note.startMeetingBy(STARTER_ID)
-                note.pauseMeeting(STARTER_ID)
+                note.endMeetingBy(STARTER_ID)
 
-                shouldThrow<NotMeetingStarterException> { note.resumeMeeting(OTHER_USER_ID) }
-            }
-
-            it("PAUSED가 아니면 거부한다") {
-                val note = Note.create(PROJECT_ID, "회의")
-                note.startMeetingBy(STARTER_ID)
-
-                shouldThrow<MeetingNotPausedException> { note.resumeMeeting(STARTER_ID) }
+                shouldThrow<IllegalStateException> { note.startMeetingBy(STARTER_ID) }
             }
         }
 
@@ -145,16 +93,6 @@ class NoteTest :
             it("시작자가 IN_PROGRESS에서 ENDED로 전이한다") {
                 val note = Note.create(PROJECT_ID, "회의")
                 note.startMeetingBy(STARTER_ID)
-
-                note.endMeetingBy(STARTER_ID)
-
-                note.meetingStatus shouldBe MeetingStatus.ENDED
-            }
-
-            it("PAUSED 상태에서도 시작자가 종료할 수 있다") {
-                val note = Note.create(PROJECT_ID, "회의")
-                note.startMeetingBy(STARTER_ID)
-                note.pauseMeeting(STARTER_ID)
 
                 note.endMeetingBy(STARTER_ID)
 
@@ -199,10 +137,10 @@ class NoteTest :
                 note.isMeetingActive() shouldBe true
             }
 
-            it("PAUSED면 false다") {
+            it("종료되면 false다") {
                 val note = Note.create(PROJECT_ID, "회의")
                 note.startMeetingBy(STARTER_ID)
-                note.pauseMeeting(STARTER_ID)
+                note.endMeetingBy(STARTER_ID)
 
                 note.isMeetingActive() shouldBe false
             }

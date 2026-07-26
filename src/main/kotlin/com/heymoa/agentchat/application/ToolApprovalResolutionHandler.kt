@@ -28,7 +28,7 @@ class ToolApprovalResolutionHandler(
 ) {
     /**
      * 검증과 claim을 **한 트랜잭션·노트 행 락** 안에서 끝낸다. 공유 챗의 ACTIVE 확인이 잠금 없는
-     * 조회면 확인 직후 EndMeetingService·PauseMeetingService가 회의를 끝낼 수 있는데, 둘 다
+     * 조회면 확인 직후 EndMeetingService가 회의를 끝낼 수 있는데, 그쪽도
      * requireNoteMemberForUpdate(노트 행 락)를 쓰므로 여기서 같은 락을 잡으면 서로 직렬화된다.
      *
      * 한계: AI 호출(외부 HTTP)은 이 트랜잭션 밖에서 해야 하므로(락 안에 넣으면 노트가 그 시간만큼
