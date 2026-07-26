@@ -9,6 +9,7 @@ import com.heymoa.analysis.infra.ai.dto.CreateAnalysisApiRequest
 import com.heymoa.analysis.infra.ai.dto.SegmentPayload
 import com.heymoa.transcription.application.TranscriptQueryDao
 import org.slf4j.LoggerFactory
+import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Component
 import org.springframework.web.client.HttpClientErrorException
 
@@ -22,7 +23,8 @@ import org.springframework.web.client.HttpClientErrorException
  * | 무엇이 일어났나 | 어떻게 처리하나 | 왜 |
  * |---|---|---|
  * | 전사 0행 | 호출 없이 즉시 FAILED | 계약상 확정 400이다. 보낼 것이 없다 |
- * | 4xx | 즉시 FAILED (ai가 준 사유 그대로) | payload가 같으면 결과도 같다 |
+ * | 400 | 즉시 FAILED (ai가 준 사유 그대로) | payload가 같으면 결과도 같다 |
+ * | 그 밖의 4xx | 삼키고 워치독에 맡김 | 429·배포 중 404는 회복된다. 앞단에서 온 것이다 |
  * | 5xx·타임아웃·연결 실패 | 삼키고 워치독에 맡김 | 회복 가능하다. 여기서 죽이면 회의를 잃는다 |
  *
  * 마지막 행이 급소다. **상태 코드를 못 받은 실패는 FAILED로 단정하지 않는다** — 접수는
@@ -81,7 +83,11 @@ class AnalysisDispatchHandler(
     }
 
     private fun onDispatchFailure(job: AnalysisJobResult, e: Throwable) {
-        if (e !is HttpClientErrorException) {
+        // **400만 종료로 본다.** 4xx 전체를 확정 실패로 처리하면 429나 배포 중 404처럼
+        // 회복 가능한 응답까지 터미널이 되고, 워치독은 PENDING/RUNNING만 조회하므로
+        // 그 잡은 영영 재시도되지 않는다. 계약상 /analyses가 내는 클라이언트 오류는
+        // 400(payload 검증 실패) 하나뿐이고, 나머지 4xx는 앞단에서 온 것이다.
+        if (e !is HttpClientErrorException || e.statusCode != HttpStatus.BAD_REQUEST) {
             log.warn(
                 "분석 디스패치 실패, 상태 유지 (워치독 재시도 대상): analysisId={}, noteId={}",
                 job.analysisId,

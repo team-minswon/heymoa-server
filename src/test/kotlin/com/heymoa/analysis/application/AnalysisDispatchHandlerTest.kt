@@ -95,7 +95,7 @@ class AnalysisDispatchHandlerTest :
             }
         }
 
-        describe("heymoa-ai가 4xx를 돌려주면") {
+        describe("heymoa-ai가 400을 돌려주면") {
             // 재시도해도 payload가 같으니 결과도 같다. 워치독에 넘기면 20분을 헛돈다.
             it("워치독에 넘기지 않고 즉시 FAILED로 확정한다") {
                 every { transcriptQueryDao.findAllByNoteId("0HZX2K7M9Q4AB") } returns segments
@@ -107,6 +107,41 @@ class AnalysisDispatchHandlerTest :
 
                 verify(exactly = 0) { statusHandler.markRunning(any()) }
                 verify(exactly = 1) { statusHandler.markFailed("0K9GVJT2C4Q1Z", "INVALID_REQUEST", "전사가 비었다") }
+            }
+
+            it("429는 확정하지 않고 워치독에 맡긴다") {
+                // 4xx라고 전부 종료로 보면 안 된다. 워치독은 PENDING/RUNNING만 조회하므로
+                // 여기서 FAILED로 만들면 회복 가능한 잡이 영영 재시도되지 않는다.
+                every { transcriptQueryDao.findAllByNoteId("0HZX2K7M9Q4AB") } returns segments
+                every { api.createAnalysis(any()) } throws
+                    HttpClientErrorException.create(
+                        HttpStatus.TOO_MANY_REQUESTS,
+                        "Too Many Requests",
+                        HttpHeaders.EMPTY,
+                        ByteArray(0),
+                        null,
+                    )
+
+                handler.dispatch(job)
+
+                verify(exactly = 0) { statusHandler.markFailed(any(), any(), any()) }
+                verify(exactly = 0) { statusHandler.markRunning(any()) }
+            }
+
+            it("배포 중 404도 확정하지 않는다") {
+                every { transcriptQueryDao.findAllByNoteId("0HZX2K7M9Q4AB") } returns segments
+                every { api.createAnalysis(any()) } throws
+                    HttpClientErrorException.create(
+                        HttpStatus.NOT_FOUND,
+                        "Not Found",
+                        HttpHeaders.EMPTY,
+                        ByteArray(0),
+                        null,
+                    )
+
+                handler.dispatch(job)
+
+                verify(exactly = 0) { statusHandler.markFailed(any(), any(), any()) }
             }
 
             it("본문이 계약 형식이 아니어도 FAILED로 확정한다") {
