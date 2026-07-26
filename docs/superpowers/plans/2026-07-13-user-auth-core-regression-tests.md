@@ -10,7 +10,7 @@
 
 ## Global Constraints
 
-- 이 계획은 `2026-07-13-project-crud.md` 완료 후 실행한다.
+- 이 계획은 `2026-07-13-app-21-project-crud.md` 완료 후 실행한다.
 - 기존 테스트가 검증하는 분기는 새 파일로 복제하지 않고 assertion을 필요한 만큼만 보강한다.
 - 단순 getter/setter, 단순 save/find, JWT/HMAC 라이브러리 자체 동작은 테스트하지 않는다.
 - 단위 테스트는 Kotest `DescribeSpec`/MockK를 사용한다.

@@ -48,7 +48,9 @@ class RefreshTokensService(
         )
 
         val accessToken = tokenProvider.issueAccessToken(session.userId)
-        log.info("리프레시 토큰 재발급 완료: userId={}, sessionId={}", session.userId, session.id)
+        // 갱신 성공은 정상 동작이라 사용자당 갱신 횟수만큼 쌓입니다. 추적이 필요할 때만
+        // 레벨을 내려서 봅니다. 실패는 InvalidRefreshTokenException으로 WARN에 남습니다.
+        log.debug("리프레시 토큰 재발급 완료: userId={}, sessionId={}", session.userId, session.id)
 
         return RefreshTokensResult(
             accessToken = accessToken,

@@ -6,6 +6,7 @@ import com.heymoa.auth.application.dto.LogoutCommand
 import com.heymoa.auth.application.dto.RefreshTokensCommand
 import com.heymoa.auth.presentation.api.dto.LogoutResponse
 import com.heymoa.auth.presentation.api.dto.RefreshTokensResponse
+import com.heymoa.common.presentation.api.clientIpOf
 import com.heymoa.common.presentation.api.response.AppResponse
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -31,7 +32,7 @@ class AuthController(
         @CookieValue(name = "\${auth.refresh-token.cookie.name}", required = false)
         refreshToken: String?,
     ): ResponseEntity<AppResponse<RefreshTokensResponse>> {
-        val ipAddress = getClientIp(httpRequest)
+        val ipAddress = clientIpOf(httpRequest)
         val command = RefreshTokensCommand(
             refreshToken = refreshToken,
             ipAddress = ipAddress,
@@ -80,13 +81,5 @@ class AuthController(
         val body = AppResponse.success(response)
 
         return ResponseEntity.ok(body)
-    }
-
-    private fun getClientIp(request: HttpServletRequest): String {
-        val xff = request.getHeader("X-Forwarded-For")
-        if (!xff.isNullOrBlank()) {
-            return xff.split(",")[0].trim()
-        }
-        return request.remoteAddr
     }
 }

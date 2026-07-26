@@ -17,7 +17,14 @@ class RestAccessDeniedHandler(private val appResponseWriter: AppResponseWriter) 
         response: HttpServletResponse,
         accessDeniedException: AccessDeniedException,
     ) {
-        log.warn("AccessDeniedException: {}", accessDeniedException.message, accessDeniedException)
+        // 권한 거절도 정상 흐름입니다. 다만 인증은 됐는데 막힌 것이라 인증 거절보다 드물고,
+        // 권한 설계가 어긋났을 때의 단서라 INFO로 둡니다.
+        log.info(
+            "권한 거절: uri={} method={} reason={}",
+            request.requestURI,
+            request.method,
+            accessDeniedException.message,
+        )
 
         appResponseWriter.writeError(response, AppErrorType.FORBIDDEN)
     }

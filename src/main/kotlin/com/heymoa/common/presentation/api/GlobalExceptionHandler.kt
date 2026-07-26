@@ -47,7 +47,14 @@ class GlobalExceptionHandler {
 
     @ExceptionHandler(BaseException::class)
     fun handleBaseException(e: BaseException): ResponseEntity<AppResponse<Unit>> {
-        log.warn("BaseException: {}", e.message, e)
+        // 스택은 예외가 필요하다고 선언할 때만 남깁니다(BaseException.logsStackTrace).
+        // cause 유무로 가르면 정상 409인 동시 초대 충돌(DB 제약 위반을 cause로 안음)까지
+        // 스택을 남기고, 외부 연동 장애는 반대로 놓칩니다. 판단은 예외가 스스로 합니다.
+        if (e.logsStackTrace) {
+            log.warn("BaseException: {}", e.message, e)
+        } else {
+            log.warn("BaseException: {}", e.message)
+        }
 
         val errorType = when (e) {
             is UserNotFoundException -> AppErrorType.USER_NOT_FOUND
