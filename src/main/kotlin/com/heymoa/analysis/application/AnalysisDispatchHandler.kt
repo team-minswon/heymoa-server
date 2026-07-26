@@ -1,46 +1,136 @@
 package com.heymoa.analysis.application
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.analysis.application.dto.AnalysisJobResult
 import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.analysis.infra.ai.HeymoaAiApi
+import com.heymoa.analysis.infra.ai.dto.AnalysisErrorApiResponse
 import com.heymoa.analysis.infra.ai.dto.CreateAnalysisApiRequest
 import com.heymoa.analysis.infra.ai.dto.SegmentPayload
 import com.heymoa.transcription.application.TranscriptQueryDao
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
+import org.springframework.web.client.HttpClientErrorException
 
+/**
+ * 분석 잡을 heymoa-ai로 보낸다. 실패를 **재시도할 가치가 있는 것과 없는 것으로 가른다.**
+ *
+ * 이전에는 전부 삼키고 잡을 살려뒀다. 그러면 400처럼 재시도해도 결과가 같은 실패에서도
+ * 워치독이 10분 뒤 같은 payload로 재디스패치하고 다시 10분 뒤 WATCHDOG_TIMEOUT으로 마감했다.
+ * 유저는 20분을 기다린 끝에 진짜 이유가 아니라 타임아웃을 봤다.
+ *
+ * | 무엇이 일어났나 | 어떻게 처리하나 | 왜 |
+ * |---|---|---|
+ * | 전사 0행 | 호출 없이 즉시 FAILED | 계약상 확정 400이다. 보낼 것이 없다 |
+ * | 4xx | 즉시 FAILED (ai가 준 사유 그대로) | payload가 같으면 결과도 같다 |
+ * | 5xx·타임아웃·연결 실패 | 삼키고 워치독에 맡김 | 회복 가능하다. 여기서 죽이면 회의를 잃는다 |
+ *
+ * 마지막 행이 급소다. **상태 코드를 못 받은 실패는 FAILED로 단정하지 않는다** — 접수는
+ * 됐는데 응답만 유실됐을 수 있고, 그때 확정하면 정상 처리된 분석을 실패로 덮는다.
+ */
 @Component
 class AnalysisDispatchHandler(
     private val api: HeymoaAiApi,
     private val transcriptQueryDao: TranscriptQueryDao,
     private val statusHandler: AnalysisJobStatusHandler,
     private val properties: AnalysisProperties,
+    private val objectMapper: ObjectMapper,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    // AI 접수(202) 성공 시 markRunning. 실패는 삼키고 상태를 유지한다(잡 손실 방지 — 워치독이 재시도/타임아웃).
-    // 접수 후 응답 유실·markRunning 실패 같은 모호한 실패도 여기서 삼기므로, 재디스패치 실패를 즉시 FAILED로
-    // 단정하지 않고(워치독이) 다음 타임아웃까지 잡을 살려둔다.
     fun dispatch(job: AnalysisJobResult) {
-        runCatching {
-            val request = CreateAnalysisApiRequest(
-                analysisId = job.analysisId,
-                noteId = job.noteId,
-                callbackUrl = "${properties.ai.callbackBaseUrl}/internal/v1/callbacks/analyses/${job.analysisId}",
-                segments = transcriptQueryDao.findAllByNoteId(job.noteId).map {
-                    SegmentPayload(text = it.text, startMs = it.startedAtMs, endMs = it.endedAtMs)
-                },
-            )
-            api.createAnalysis(request)
-            statusHandler.markRunning(job.analysisId)
-        }
-            .onFailure { e ->
+        val segments = runCatching { transcriptQueryDao.findAllByNoteId(job.noteId) }
+            .getOrElse { e ->
                 log.warn(
-                    "분석 디스패치 실패, 상태 유지 (워치독 재시도 대상): analysisId={}, noteId={}",
+                    "전사 조회 실패, 상태 유지 (워치독 재시도 대상): analysisId={}, noteId={}",
                     job.analysisId,
                     job.noteId,
                     e,
                 )
+                return
             }
+
+        if (segments.isEmpty()) {
+            // 확정 전사가 하나도 없는 회의다(마이크 미인식 등). heymoa-ai 계약은 segments가
+            // 비면 400이라 보내봐야 확정 실패다. 호출도 재시도도 없이 그 자리에서 마감한다.
+            log.warn(
+                "전사가 한 행도 없어 분석을 시작하지 않는다: analysisId={}, noteId={}",
+                job.analysisId,
+                job.noteId,
+            )
+            markFailedQuietly(job, EMPTY_TRANSCRIPT_CODE, EMPTY_TRANSCRIPT_MESSAGE)
+            return
+        }
+
+        val request = CreateAnalysisApiRequest(
+            analysisId = job.analysisId,
+            noteId = job.noteId,
+            callbackUrl = "${properties.ai.callbackBaseUrl}/internal/v1/callbacks/analyses/${job.analysisId}",
+            segments = segments.map { SegmentPayload(text = it.text, startMs = it.startedAtMs, endMs = it.endedAtMs) },
+        )
+
+        runCatching { api.createAnalysis(request) }.fold(
+            onSuccess = {
+                runCatching { statusHandler.markRunning(job.analysisId) }.onFailure { e ->
+                    // 접수는 됐다. 상태만 못 옮겼으니 콜백이나 워치독이 이어받는다.
+                    log.warn("접수 후 markRunning 실패: analysisId={}", job.analysisId, e)
+                }
+            },
+            onFailure = { e -> onDispatchFailure(job, e) },
+        )
+    }
+
+    private fun onDispatchFailure(job: AnalysisJobResult, e: Throwable) {
+        if (e !is HttpClientErrorException) {
+            log.warn(
+                "분석 디스패치 실패, 상태 유지 (워치독 재시도 대상): analysisId={}, noteId={}",
+                job.analysisId,
+                job.noteId,
+                e,
+            )
+            return
+        }
+        val (code, message) = e.parsedError()
+        log.warn(
+            "heymoa-ai가 {}를 반환해 분석을 즉시 실패로 마감한다: analysisId={}, code={}, message={}",
+            e.statusCode,
+            job.analysisId,
+            code,
+            message,
+        )
+        markFailedQuietly(job, code, message)
+    }
+
+    /**
+     * 계약상 4xx 본문은 `{code, message}`다. 아니면 상태 코드만으로 사유를 만든다.
+     *
+     * `getResponseBodyAs`를 쓰지 않는다. 그건 RestClient가 예외를 만들 때 붙여주는 변환
+     * 함수에 기대는데, 그 함수가 없으면(다른 경로로 만들어진 예외) 조용히 null을 준다.
+     * 그러면 유저는 heymoa-ai가 알려준 진짜 사유 대신 늘 기본 문구를 보게 된다.
+     */
+    private fun HttpClientErrorException.parsedError(): Pair<String, String> {
+        val body = runCatching {
+            objectMapper.readValue(responseBodyAsString, AnalysisErrorApiResponse::class.java)
+        }.getOrNull()
+        val code = body?.code?.takeIf { it.isNotBlank() } ?: REJECTED_CODE
+        val message = body?.message?.takeIf { it.isNotBlank() }
+            ?: "heymoa-ai가 요청을 거절했습니다 (${statusCode.value()})."
+        return code to message
+    }
+
+    /**
+     * 상태 전이 실패가 디스패치 흐름을 깨뜨리지 않게 한다. 여기서 예외가 새면 워치독 sweep이
+     * 남은 잡을 못 돌고 통째로 멈춘다.
+     */
+    private fun markFailedQuietly(job: AnalysisJobResult, code: String, message: String) {
+        runCatching { statusHandler.markFailed(job.analysisId, code, message) }.onFailure { e ->
+            log.warn("실패 전이에 실패했다, 워치독이 이어받는다: analysisId={}", job.analysisId, e)
+        }
+    }
+
+    companion object {
+        internal const val EMPTY_TRANSCRIPT_CODE = "EMPTY_TRANSCRIPT"
+        private const val EMPTY_TRANSCRIPT_MESSAGE = "확정된 전사가 없어 분석할 내용이 없습니다."
+        private const val REJECTED_CODE = "AI_REJECTED"
     }
 }

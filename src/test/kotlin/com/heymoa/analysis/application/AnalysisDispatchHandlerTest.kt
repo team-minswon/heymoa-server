@@ -1,5 +1,6 @@
 package com.heymoa.analysis.application
 
+import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.heymoa.analysis.application.dto.AnalysisJobResult
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.infra.ai.AnalysisProperties
@@ -17,8 +18,22 @@ import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import org.springframework.http.HttpHeaders
+import org.springframework.http.HttpStatus
+import org.springframework.web.client.HttpClientErrorException
+import org.springframework.web.client.HttpServerErrorException
 import org.springframework.web.client.RestClientException
 import java.net.URI
+import java.nio.charset.StandardCharsets
+
+/** heymoa-ai가 계약대로 `{code, message}`를 실어 돌려주는 400을 만든다. */
+private fun badRequest(body: String): HttpClientErrorException = HttpClientErrorException.create(
+    HttpStatus.BAD_REQUEST,
+    "Bad Request",
+    HttpHeaders.EMPTY,
+    body.toByteArray(StandardCharsets.UTF_8),
+    StandardCharsets.UTF_8,
+)
 
 class AnalysisDispatchHandlerTest :
     DescribeSpec({
@@ -31,7 +46,9 @@ class AnalysisDispatchHandlerTest :
                 callbackBaseUrl = URI("http://server.test"),
             ),
         )
-        val handler = AnalysisDispatchHandler(api, transcriptQueryDao, statusHandler, properties)
+        // 맨 ObjectMapper()가 아니라 kotlin 모듈이 붙은 것을 쓴다. Spring Boot가 주는 것과 같다 —
+        // 맨 것으로는 data class를 못 만들어서, 프로덕션에서는 읽히는 오류 본문이 여기서만 안 읽힌다.
+        val handler = AnalysisDispatchHandler(api, transcriptQueryDao, statusHandler, properties, jacksonObjectMapper())
         val job = AnalysisJobResult("0K9GVJT2C4Q1Z", "0HZX2K7M9Q4AB", AnalysisJobStatus.PENDING)
         val segments = listOf(
             TranscriptSegmentProjection("0SEG000000001", "0SES000000001", 1, "안건 공유", 0, 1200),
@@ -59,29 +76,80 @@ class AnalysisDispatchHandlerTest :
                 captured.captured.segments.single().endMs shouldBe 1200L
                 verify(exactly = 1) { statusHandler.markRunning("0K9GVJT2C4Q1Z") }
             }
+        }
 
-            it("세그먼트가 없어도 빈 배열로 정상 디스패치한다") {
-                val captured = slot<CreateAnalysisApiRequest>()
+        describe("전사가 한 행도 없으면") {
+            // 이전에는 빈 배열로 그대로 디스패치했다. 그런데 heymoa-ai 계약은 segments가 비면
+            // 400이라(분석할 게 없으니 LLM을 안 부르는 것이 맞다), 그 디스패치는 확정 400이었다.
+            // 400은 삼켜져서 워치독이 10분 뒤 재시도하고 다시 10분 뒤 WATCHDOG_TIMEOUT으로 끝났다.
+            // 유저는 20분을 기다린 끝에 진짜 이유가 아니라 타임아웃을 봤다.
+            it("heymoa-ai를 호출하지 않고 즉시 FAILED로 마감한다") {
                 every { transcriptQueryDao.findAllByNoteId("0HZX2K7M9Q4AB") } returns emptyList()
-                every { api.createAnalysis(capture(captured)) } returns
-                    AnalysisAcceptedApiResponse("0K9GVJT2C4Q1Z", "ACCEPTED")
-                every { statusHandler.markRunning("0K9GVJT2C4Q1Z") } just Runs
+                every { statusHandler.markFailed(any(), any(), any()) } just Runs
 
                 handler.dispatch(job)
 
-                captured.captured.segments shouldBe emptyList()
-                verify(exactly = 1) { statusHandler.markRunning("0K9GVJT2C4Q1Z") }
+                verify(exactly = 0) { api.createAnalysis(any()) }
+                verify(exactly = 0) { statusHandler.markRunning(any()) }
+                verify(exactly = 1) { statusHandler.markFailed("0K9GVJT2C4Q1Z", "EMPTY_TRANSCRIPT", any()) }
+            }
+        }
+
+        describe("heymoa-ai가 4xx를 돌려주면") {
+            // 재시도해도 payload가 같으니 결과도 같다. 워치독에 넘기면 20분을 헛돈다.
+            it("워치독에 넘기지 않고 즉시 FAILED로 확정한다") {
+                every { transcriptQueryDao.findAllByNoteId("0HZX2K7M9Q4AB") } returns segments
+                every { api.createAnalysis(any()) } throws
+                    badRequest("""{"code":"INVALID_REQUEST","message":"전사가 비었다"}""")
+                every { statusHandler.markFailed(any(), any(), any()) } just Runs
+
+                handler.dispatch(job)
+
+                verify(exactly = 0) { statusHandler.markRunning(any()) }
+                verify(exactly = 1) { statusHandler.markFailed("0K9GVJT2C4Q1Z", "INVALID_REQUEST", "전사가 비었다") }
+            }
+
+            it("본문이 계약 형식이 아니어도 FAILED로 확정한다") {
+                every { transcriptQueryDao.findAllByNoteId("0HZX2K7M9Q4AB") } returns segments
+                every { api.createAnalysis(any()) } throws badRequest("<html>gateway</html>")
+                every { statusHandler.markFailed(any(), any(), any()) } just Runs
+
+                handler.dispatch(job)
+
+                verify(exactly = 1) { statusHandler.markFailed("0K9GVJT2C4Q1Z", any(), any()) }
             }
         }
 
         describe("디스패치가 실패하면") {
-            it("예외를 삼키고 상태를 바꾸지 않는다") {
+            it("5xx는 삼키고 워치독에 맡긴다") {
+                // 서버 장애는 재시도할 가치가 있다. 여기서 FAILED로 확정하면 회복 가능한
+                // 회의가 죽는다.
+                every { transcriptQueryDao.findAllByNoteId("0HZX2K7M9Q4AB") } returns segments
+                every { api.createAnalysis(any()) } throws
+                    HttpServerErrorException.create(
+                        HttpStatus.INTERNAL_SERVER_ERROR,
+                        "err",
+                        HttpHeaders.EMPTY,
+                        ByteArray(0),
+                        null,
+                    )
+
+                handler.dispatch(job)
+
+                verify(exactly = 0) { statusHandler.markRunning(any()) }
+                verify(exactly = 0) { statusHandler.markFailed(any(), any(), any()) }
+            }
+
+            it("연결 실패는 삼키고 상태를 바꾸지 않는다") {
+                // 상태 코드를 못 받은 경우다. 접수됐는데 응답만 유실됐을 수도 있어서
+                // FAILED로 단정하면 안 된다.
                 every { transcriptQueryDao.findAllByNoteId("0HZX2K7M9Q4AB") } returns segments
                 every { api.createAnalysis(any()) } throws RestClientException("connection refused")
 
                 handler.dispatch(job)
 
                 verify(exactly = 0) { statusHandler.markRunning(any()) }
+                verify(exactly = 0) { statusHandler.markFailed(any(), any(), any()) }
             }
 
             it("세그먼트 조회 실패도 예외를 삼키고 상태를 바꾸지 않는다") {
@@ -90,6 +158,7 @@ class AnalysisDispatchHandlerTest :
                 handler.dispatch(job)
 
                 verify(exactly = 0) { statusHandler.markRunning(any()) }
+                verify(exactly = 0) { statusHandler.markFailed(any(), any(), any()) }
             }
 
             it("markRunning 전이 실패도 예외를 삼키고 전파하지 않는다") {

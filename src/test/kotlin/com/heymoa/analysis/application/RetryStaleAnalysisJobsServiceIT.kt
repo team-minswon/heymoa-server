@@ -8,6 +8,10 @@ import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.project.domain.Project
 import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.transcription.domain.TranscriptSegment
+import com.heymoa.transcription.domain.TranscriptionSession
+import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
+import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
 import okhttp3.mockwebserver.MockResponse
@@ -29,6 +33,8 @@ class RetryStaleAnalysisJobsServiceIT(
     private val projectJpaRepository: ProjectJpaRepository,
     private val workspaceJpaRepository: WorkspaceJpaRepository,
     private val jdbcTemplate: JdbcTemplate,
+    private val transcriptionSessionJpaRepository: TranscriptionSessionJpaRepository,
+    private val transcriptSegmentJpaRepository: TranscriptSegmentJpaRepository,
 ) : AbstractIntegrationTest() {
     @Test
     fun `정체된 PENDING 잡을 재디스패치하고 RUNNING으로 전이한다`() {
@@ -77,6 +83,41 @@ class RetryStaleAnalysisJobsServiceIT(
         val reloaded = reload(job)
         assertThat(reloaded.status).isEqualTo(AnalysisJobStatus.PENDING)
         assertThat(reloaded.retriedByWatchdog).isTrue()
+    }
+
+    @Test
+    fun `heymoa-ai가 400을 주면 재시도하지 않고 그 사유로 즉시 FAILED가 된다`() {
+        // 이전에는 400도 삼켜서 다음 sweep에서 WATCHDOG_TIMEOUT으로 끝났다. 유저는 20분을
+        // 기다린 끝에 진짜 이유가 아니라 타임아웃을 봤다.
+        val job = saveStaleJob(AnalysisJobStatus.PENDING)
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(400)
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"code":"INVALID_REQUEST","message":"callback 경로가 계약과 다르다"}"""),
+        )
+
+        retryStaleAnalysisJobs()
+
+        val reloaded = reload(job)
+        assertThat(reloaded.status).isEqualTo(AnalysisJobStatus.FAILED)
+        assertThat(reloaded.errorCode).isEqualTo("INVALID_REQUEST")
+        assertThat(reloaded.errorMessage).isEqualTo("callback 경로가 계약과 다르다")
+    }
+
+    @Test
+    fun `전사가 한 행도 없으면 heymoa-ai를 부르지 않고 FAILED가 된다`() {
+        val note = saveNote()
+        val saved = analysisJobJpaRepository.saveAndFlush(AnalysisJob.create(note))
+        backdate(requireNotNull(saved.id))
+        val before = server.requestCount
+
+        retryStaleAnalysisJobs()
+
+        val reloaded = reload(saved)
+        assertThat(reloaded.status).isEqualTo(AnalysisJobStatus.FAILED)
+        assertThat(reloaded.errorCode).isEqualTo("EMPTY_TRANSCRIPT")
+        assertThat(server.requestCount).isEqualTo(before)
     }
 
     @Test
@@ -129,11 +170,27 @@ class RetryStaleAnalysisJobsServiceIT(
 
     private fun saveStaleJob(status: AnalysisJobStatus): AnalysisJob {
         val note = saveNote()
+        saveTranscript(note)
         val job = AnalysisJob.create(note)
         if (status == AnalysisJobStatus.RUNNING) job.markRunning()
         val saved = analysisJobJpaRepository.saveAndFlush(job)
         backdate(requireNotNull(saved.id))
         return saved
+    }
+
+    /**
+     * 전사를 한 행 심는다. **이게 없으면 디스패치가 빈 전사로 판정해 즉시 FAILED다** —
+     * heymoa-ai 계약이 segments가 비면 400이라 보낼 것이 없기 때문이다(APP-196).
+     * 이전에는 이 IT들이 전사 없이 돌면서 확정 400이 될 payload를 정상 경로로 통과시켰다.
+     * MockWebServer가 202를 주니 초록이었을 뿐이다.
+     */
+    private fun saveTranscript(noteId: String) {
+        val session = transcriptionSessionJpaRepository.saveAndFlush(
+            TranscriptionSession.create(noteId, Instant.now().plusSeconds(600)),
+        )
+        transcriptSegmentJpaRepository.saveAndFlush(
+            TranscriptSegment.create(requireNotNull(session.id), 1, "안건을 공유했습니다", 0, 1200),
+        )
     }
 
     private fun saveNote(): String {
