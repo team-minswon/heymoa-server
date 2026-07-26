@@ -5,7 +5,7 @@ heymoa-server의 첫 하네스입니다. rule 5개, skill 2개, **hook 0개**입
 `AGENTS.md` 114줄 한 파일을 성격에 따라 나누고 `CLAUDE.md`를 신설했습니다. **새 규칙을
 지어낸 것이 아닙니다** — 이 레포가 이미 가진 내용을 재배치했습니다. 형식은 heymoa-web
 [APP-200]이 확정한 것을 그대로 따랐고, 설계는 web 레포의
-`docs/superpowers/specs/2026-07-26-agent-harness-restructure-design.md`에 있습니다
+`docs/superpowers/specs/2026-07-26-app-200-agent-harness-restructure-design.md`에 있습니다
 (사본을 여기 두지 않습니다).
 
 ## 매 세션 읽히는 rule
