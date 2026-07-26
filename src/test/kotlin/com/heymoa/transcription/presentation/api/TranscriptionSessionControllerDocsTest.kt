@@ -3,6 +3,7 @@ package com.heymoa.transcription.presentation.api
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
+import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.project.application.exception.ProjectNotFoundException
@@ -141,6 +142,14 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
                 409,
                 "ACTIVE_TRANSCRIPTION_SESSION",
                 "ActiveTranscriptionSessionException",
+            ),
+            // 종료된 회의는 다시 녹음하지 않는다 (APP-214). 서버는 이미 이 409를 내고 있었는데
+            // 계약에만 없어서, web의 생성 클라이언트와 MSW 목이 존재를 몰랐다.
+            ErrorCase(
+                MeetingAlreadyEndedException(),
+                409,
+                "MEETING_ALREADY_ENDED",
+                "MeetingAlreadyEndedException",
             ),
         )
 
