@@ -1,7 +1,6 @@
 package com.heymoa.agentchat.presentation.api
 
 import jakarta.servlet.http.HttpServletResponse
-import org.springframework.http.HttpHeaders
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
@@ -64,8 +63,11 @@ internal fun <T> withHeartbeat(
  * 프로덕션 nginx의 `location /`에도 `proxy_buffering off`가 걸려 있다. **중복이 아니라 이중
  * 안전장치다** — nginx 설정은 어느 레포에도 없어서 EC2를 재생성하면 사라진다. 이 헤더는
  * 배포와 함께 따라온다.
+ *
+ * **`Cache-Control`은 건드리지 않는다.** 여기서 `no-cache`를 세팅하면 Spring Security가 인증
+ * 응답에 거는 `no-cache, no-store, max-age=0, must-revalidate`를 덮어써서 `no-store`가 사라진다.
+ * 채팅 본문이 캐시에 저장될 수 있게 되므로, 스트리밍을 고치려다 보안 기본값을 낮추는 셈이다.
  */
 internal fun HttpServletResponse.disableProxyBuffering() {
     setHeader("X-Accel-Buffering", "no")
-    setHeader(HttpHeaders.CACHE_CONTROL, "no-cache")
 }

@@ -62,10 +62,20 @@ flowchart LR
     N --> W["브라우저<br/>토큰이 흐른다"]
 ```
 
-### 3.3 `Cache-Control`도 같이 건다
+### 3.3 `Cache-Control`은 건드리지 않는다
 
-`no-cache`가 없으면 중간 프록시나 브라우저가 스트림을 캐시하려 들 수 있다. heymoa-ai가 이미
-자기 SSE 응답에 걸고 있는 것과 맞춘다. Spring이 SSE에 자동으로 넣어주지 않는다.
+처음에는 `no-cache`를 같이 걸려고 했다. heymoa-ai가 자기 SSE에 걸고 있어서 맞추려던 것이다.
+**틀렸다.**
+
+Spring Security가 인증 응답에 이미 `no-cache, no-store, max-age=0, must-revalidate`를 건다.
+여기서 `Cache-Control`을 세팅하면 그것을 **덮어써서 `no-store`가 사라진다** — 채팅 본문이
+캐시에 저장될 수 있게 된다. 스트리밍을 고치려다 보안 기본값을 낮추는 셈이다.
+
+heymoa-ai에는 그런 기본값을 거는 보안 필터가 없으니 거기서는 필요한 설정이다. **같은 헤더가
+두 서비스에서 다른 의미인 것**이고, "저쪽이 하니까 맞추자"가 함정이었다.
+
+테스트는 `no-store`가 살아 있는지를 본다. 우리가 세팅하지 않는 값을 지키는 단언이라 이상해
+보이지만, 이 실수가 정확히 그 자리에서 났다.
 
 ## 4. nginx 한 줄은 남긴다
 
@@ -103,7 +113,8 @@ heymoa-ai의 `presentation/api/agent_chats.py`가 `X-Accel-Buffering: no`를 달
 
 ## 8. 성공 기준
 
-- [ ] 두 SSE 엔드포인트가 `X-Accel-Buffering: no`와 `Cache-Control: no-cache`를 응답에 담는다
+- [ ] 두 SSE 엔드포인트가 `X-Accel-Buffering: no`를 응답에 담는다
+- [ ] Spring Security의 `Cache-Control` 기본값(`no-store` 포함)이 그대로 살아 있다
 - [ ] 그 사실을 테스트가 지킨다
 - [ ] nginx 설정과 코드 양쪽에 왜 둘 다 있는지가 적혀 있다
 - [ ] heymoa-ai의 낡은 주석이 사실로 바뀐다
