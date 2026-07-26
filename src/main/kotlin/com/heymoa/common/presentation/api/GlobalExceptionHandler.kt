@@ -47,15 +47,10 @@ class GlobalExceptionHandler {
 
     @ExceptionHandler(BaseException::class)
     fun handleBaseException(e: BaseException): ResponseEntity<AppResponse<Unit>> {
-        // 스택은 **원인이 있을 때만** 남깁니다.
-        //
-        // cause가 붙어 있다는 것은 아래에서 무언가 실패해 감싸 올라왔다는 뜻입니다 —
-        // OAuthExchangeException이 RestClientException을 안고 오는 경우가 그렇고, 그때는
-        // 스택이 HTTP 상태와 호출 위치를 알려주는 유일한 단서입니다.
-        //
-        // 반대로 cause 없는 도메인 예외(NoteNotFoundException 등)는 메시지가 전부입니다.
-        // 정상 흐름인 403·404·409까지 요청마다 전체 스택을 남겨 로그가 부풀었습니다.
-        if (e.cause != null) {
+        // 스택은 예외가 필요하다고 선언할 때만 남깁니다(BaseException.logsStackTrace).
+        // cause 유무로 가르면 정상 409인 동시 초대 충돌(DB 제약 위반을 cause로 안음)까지
+        // 스택을 남기고, 외부 연동 장애는 반대로 놓칩니다. 판단은 예외가 스스로 합니다.
+        if (e.logsStackTrace) {
             log.warn("BaseException: {}", e.message, e)
         } else {
             log.warn("BaseException: {}", e.message)

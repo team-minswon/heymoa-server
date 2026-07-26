@@ -253,7 +253,8 @@ sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl \
 누적된다.
 
 ```bash
-aws logs put-retention-policy --log-group-name /heymoa/app --retention-in-days 30
+aws logs put-retention-policy --region ap-northeast-2 \\
+  --log-group-name /heymoa/app --retention-in-days 30
 ```
 
 `app.log.*.gz`(회전 산출물)는 수집 대상에 넣지 않는다. 같은 내용이 두 번 들어간다.
