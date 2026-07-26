@@ -48,8 +48,13 @@
 
 ```kotlin
 .andExpect(header().string("X-Accel-Buffering", "no"))
-.andExpect(header().string("Cache-Control", "no-cache"))
+// Cache-Control은 우리가 세팅하지 않는다. Spring Security의 no-store가 살아 있는지만 본다.
+.andExpect(header().string("Cache-Control", containsString("no-store")))
 ```
+
+**`Cache-Control`을 직접 세팅하지 않는다.** Spring Security가 인증 응답에 거는
+`no-cache, no-store, max-age=0, must-revalidate`를 덮어써서 `no-store`가 사라진다 — 채팅
+본문이 캐시에 저장될 수 있게 된다. 자세한 근거는 spec 3.3에 있다.
 
 `NoteSharedChatControllerDocsTest`의 대응 케이스에도 같은 두 줄을 넣는다.
 
@@ -74,10 +79,12 @@ Expected: FAIL — `X-Accel-Buffering` 헤더가 없다
  * 프로덕션 nginx의 `location /`에도 `proxy_buffering off`가 걸려 있다. **중복이 아니라
  * 이중 안전장치다** — nginx 설정은 어느 레포에도 없어서 EC2를 재생성하면 사라진다.
  * 이 헤더는 배포와 함께 따라온다.
+ *
+ * **`Cache-Control`은 건드리지 않는다.** 여기서 `no-cache`를 세팅하면 Spring Security가 인증
+ * 응답에 거는 `no-cache, no-store, max-age=0, must-revalidate`를 덮어써서 `no-store`가 사라진다.
  */
 internal fun HttpServletResponse.disableProxyBuffering() {
     setHeader("X-Accel-Buffering", "no")
-    setHeader(HttpHeaders.CACHE_CONTROL, "no-cache")
 }
 ```
 
