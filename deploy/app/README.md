@@ -357,8 +357,8 @@ APP-205의 인증 재시도 루프가 `RestAuthenticationEntryPoint`를 때린 �
 월 요금 예측이 아니다. 정확한 값은 이제 CloudWatch의 `IncomingBytes` 지표가 알려준다.
 
 ⚠️ 그 15분의 7.4 KB 중 대부분이 **`AnalysisDispatchHandler`의 디스패치 실패 스택 2건**이다.
-heymoa-ai가 `400 Bad Request: body: Field required`를 돌려주고 워치독이 계속 재시도한다.
-이건 로그 문제가 아니라 실제 연동 결함이고, 남아 있는 한 로그량의 대부분을 차지한다.
+heymoa-ai가 `400 Bad Request: body: Field required`를 돌려준다. 이건 로그 문제가 아니라
+실제 연동 결함이며 — 붙이자마자 CloudWatch가 잡아준 첫 건이다 — **APP-217**로 분리했다.
 
 ## 재시작과 중지
 
