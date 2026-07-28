@@ -8,10 +8,15 @@ import org.springframework.transaction.annotation.Transactional
 class GetNoteService(
     private val noteAccessHandler: NoteAccessHandler,
     private val meetingStarterHandler: MeetingStarterHandler,
+    private val noteQueryDao: NoteQueryDao,
 ) {
     @Transactional(readOnly = true)
     operator fun invoke(userId: String, noteId: String): NoteResult {
         val note = noteAccessHandler.requireNoteMember(userId, noteId)
-        return NoteResult.from(note, meetingStarterHandler.resolve(note))
+        return NoteResult.from(
+            note,
+            meetingStarterHandler.resolve(note),
+            noteQueryDao.findMeetingStartedAtByNoteId(noteId),
+        )
     }
 }

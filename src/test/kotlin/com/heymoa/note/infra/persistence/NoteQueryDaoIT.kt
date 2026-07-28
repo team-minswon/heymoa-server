@@ -1,6 +1,7 @@
 package com.heymoa.note.infra.persistence
 
 import com.heymoa.note.application.NoteQueryDao
+import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.project.domain.Project
 import com.heymoa.project.infra.persistence.ProjectJpaRepository
@@ -38,6 +39,8 @@ class NoteQueryDaoIT(
         assertThat(notes.map { it.noteId }).containsExactly(second.id, first.id)
         assertThat(notes.map { it.title }).containsExactly("둘째 회의", "첫 회의")
         assertThat(notes).allSatisfy {
+            assertThat(it.meetingStatus).isEqualTo(MeetingStatus.IN_PROGRESS)
+            assertThat(it.meetingStartedAt).isNull()
             assertThat(it.lastRecordedAt).isNull()
             assertThat(it.recordedDurationMs).isZero()
         }
@@ -49,20 +52,41 @@ class NoteQueryDaoIT(
         val project = projectJpaRepository.saveAndFlush(Project.create(requireNotNull(workspace.id), "출시"))
         val recordedNote = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "녹음 회의"))
         val emptyNote = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "빈 회의"))
-        val firstStartedAt = Instant.parse("2026-07-15T00:00:00Z")
-        val secondStartedAt = Instant.parse("2026-07-15T01:00:00Z")
+        val activeStartedAt = Instant.parse("2026-07-15T00:00:00Z")
+        val firstCompletedStartedAt = Instant.parse("2026-07-15T01:00:00Z")
+        val secondCompletedStartedAt = Instant.parse("2026-07-15T02:00:00Z")
 
-        saveCompletedSession(requireNotNull(recordedNote.id), firstStartedAt)
-        saveCompletedSession(requireNotNull(recordedNote.id), secondStartedAt)
+        saveActiveSession(requireNotNull(recordedNote.id), activeStartedAt)
+        saveCompletedSession(requireNotNull(recordedNote.id), firstCompletedStartedAt)
+        saveCompletedSession(requireNotNull(recordedNote.id), secondCompletedStartedAt)
 
         val notes = noteQueryDao.findAllByProjectId(requireNotNull(project.id))
 
         val result = notes.single { it.noteId == recordedNote.id }
-        assertThat(result.lastRecordedAt).isEqualTo(secondStartedAt)
+        assertThat(result.meetingStartedAt).isEqualTo(activeStartedAt)
+        assertThat(result.lastRecordedAt).isEqualTo(secondCompletedStartedAt)
         assertThat(result.recordedDurationMs).isEqualTo(20_000)
         val emptyResult = notes.single { it.noteId == emptyNote.id }
+        assertThat(emptyResult.meetingStartedAt).isNull()
         assertThat(emptyResult.lastRecordedAt).isNull()
         assertThat(emptyResult.recordedDurationMs).isZero()
+    }
+
+    @Test
+    fun `상세 조회용 회의 시작 시각은 최초 활성 세션에서 구한다`() {
+        val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀"))
+        val project = projectJpaRepository.saveAndFlush(Project.create(requireNotNull(workspace.id), "출시"))
+        val note = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "회의"))
+        val firstStartedAt = Instant.parse("2026-07-15T00:00:00Z")
+        val secondStartedAt = Instant.parse("2026-07-15T01:00:00Z")
+
+        transcriptionSessionJpaRepository.saveAndFlush(
+            TranscriptionSession.create(requireNotNull(note.id), firstStartedAt.minusSeconds(60)),
+        )
+        saveCompletedSession(requireNotNull(note.id), firstStartedAt)
+        saveCompletedSession(requireNotNull(note.id), secondStartedAt)
+
+        assertThat(noteQueryDao.findMeetingStartedAtByNoteId(requireNotNull(note.id))).isEqualTo(firstStartedAt)
     }
 
     @Test
@@ -90,6 +114,12 @@ class NoteQueryDaoIT(
         val session = TranscriptionSession.create(noteId, startedAt.plusSeconds(30))
         session.activate(startedAt)
         session.complete(startedAt.plusSeconds(10))
+        return transcriptionSessionJpaRepository.saveAndFlush(session)
+    }
+
+    private fun saveActiveSession(noteId: String, startedAt: Instant): TranscriptionSession {
+        val session = TranscriptionSession.create(noteId, startedAt.plusSeconds(30))
+        session.activate(startedAt)
         return transcriptionSessionJpaRepository.saveAndFlush(session)
     }
 }

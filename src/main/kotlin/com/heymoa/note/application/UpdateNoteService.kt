@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional
 class UpdateNoteService(
     private val noteAccessHandler: NoteAccessHandler,
     private val meetingStarterHandler: MeetingStarterHandler,
+    private val noteQueryDao: NoteQueryDao,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -17,7 +18,11 @@ class UpdateNoteService(
     operator fun invoke(command: UpdateNoteCommand): NoteResult {
         val note = noteAccessHandler.requireNoteMemberForUpdate(command.userId, command.noteId)
         note.updateTitle(command.title)
-        val result = NoteResult.from(note, meetingStarterHandler.resolve(note))
+        val result = NoteResult.from(
+            note,
+            meetingStarterHandler.resolve(note),
+            noteQueryDao.findMeetingStartedAtByNoteId(command.noteId),
+        )
         log.info("노트 수정 완료: userId={}, noteId={}", command.userId, command.noteId)
         return result
     }

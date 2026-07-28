@@ -6,6 +6,7 @@ sealed interface TranscriptionStreamEvent {
     data class Partial(val utteranceId: String, val text: String) : TranscriptionStreamEvent
 
     data class Final(
+        val transcriptionSessionId: String,
         val segmentId: String,
         val utteranceId: String,
         val sequence: Long,
