@@ -402,7 +402,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
             "최초 활성 전사 세션의 시작 시각 (활성화된 세션이 없으면 null)",
             nullable = true,
         ),
-        instantField("$prefix.lastRecordedAt", "가장 최근 녹음 시작 시각", nullable = true),
+        instantField("$prefix.lastRecordedAt", "가장 최근 종료된 전사 세션의 시작 시각", nullable = true),
         fieldWithPath("$prefix.recordedDurationMs")
             .description("전사 세션별 마지막 구간을 합산한 누적 녹음 시간(ms)")
             .docsField(
