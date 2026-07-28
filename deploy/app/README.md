@@ -321,6 +321,12 @@ docker logs --since 10m heymoa-app 2>&1 | grep -i 'otel\|otlp\|Failed to export'
 | `404` | 엔드포인트 끝에 `/otlp`가 빠졌다 |
 | 연결 자체 실패 | `OTEL_EXPORTER_OTLP_PROTOCOL`이 `grpc`다. 게이트웨이는 `http/protobuf`만 받는다 |
 | 에러는 없는데 안 보임 | 스팬이 아예 안 생긴 것이다. 트래픽을 보냈는지, agent가 붙었는지(`docker exec heymoa-app ls /opt/otel`) 확인한다 |
+| `400 invalid temporality and type combination` | `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE`를 건드렸다. 기본값(cumulative)을 쓴다 |
+
+⚠️ **메트릭 400은 조용하지 않지만 치명적이다.** OTLP는 메트릭을 배치 하나로 보내므로,
+agent 자체 메트릭 하나 때문에 400이 나면 **그 배치의 HTTP 서버 메트릭까지 전부 버려진다.**
+트레이스·로그는 별개 요청이라 멀쩡해서 "트레이스는 보이는데 대시보드만 빈" 상태가 된다.
+`Failed to export metrics`를 주기적으로 확인한다.
 
 ### 비용과 한도
 
