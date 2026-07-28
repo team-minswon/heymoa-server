@@ -135,7 +135,7 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
                     identifier = "getCurrentTranscriptionSession_Success",
                     resourceDetails = transcriptionResource(
                         "현재 전사 세션 조회",
-                        "노트의 열린 전사 세션(READY 또는 ACTIVE)을 조회한다. 열린 세션이 없으면 data가 null이다.",
+                        "노트의 현재 전사 세션(만료되지 않은 READY 또는 ACTIVE)을 조회한다. 현재 세션이 없으면 data가 null이다.",
                         responseSchema = "CurrentTranscriptionSessionNullableResponse",
                     ),
                     snippets = arrayOf(
@@ -198,7 +198,7 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
             "BAD_REQUEST",
             "getCurrentTranscriptionSession_BadRequest",
             "현재 전사 세션 조회",
-            "노트의 열린 전사 세션(READY 또는 ACTIVE)을 조회한다. 열린 세션이 없으면 data가 null이다.",
+            "노트의 현재 전사 세션(만료되지 않은 READY 또는 ACTIVE)을 조회한다. 현재 세션이 없으면 data가 null이다.",
             pathParameters = listOf(noteIdParameter()),
         )
 
@@ -286,7 +286,7 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
                 case.code,
                 "getCurrentTranscriptionSession_${case.suffix}",
                 "현재 전사 세션 조회",
-                "노트의 열린 전사 세션(READY 또는 ACTIVE)을 조회한다. 열린 세션이 없으면 data가 null이다.",
+                "노트의 현재 전사 세션(만료되지 않은 READY 또는 ACTIVE)을 조회한다. 현재 세션이 없으면 data가 null이다.",
                 pathParameters = listOf(noteIdParameter()),
             )
         }
