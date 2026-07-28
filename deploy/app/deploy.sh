@@ -39,9 +39,18 @@ fetch_secret() {
 # 앱 설정. 예전에는 `.env.prod` 파일이 이 자리였다(APP-260).
 app_secret="$(fetch_secret "${APP_SECRET_ID}")"
 
+# 값이 문자열이 아니면 막는다. JSON `null`이 가장 위험하다 — 아래 변환이 `KEY=null`이라는
+# **문자열**을 만들고, compose의 `${VAR:?}`는 값이 있다고 보고 통과시킨다. INTERNAL_API_TOKEN이
+# 그렇게 되면 서버가 "null"을 공유 시크릿으로 쓰는 상태로 정상 기동한다.
+invalid_keys="$(jq -r 'to_entries[] | select(.value | type != "string") | "\(.key)(\(.value | type))"' <<<"${app_secret}")"
+if [[ -n "${invalid_keys}" ]]; then
+    echo "Secret values must be strings: ${invalid_keys//$'\n'/, }" >&2
+    exit 1
+fi
+
 # 값에 개행이 있으면 아래 read 루프가 한 줄을 둘로 쪼개 **조용히 잘린 값**을 export한다.
 # 잘린 시크릿은 기동에는 성공하고 런타임에만 틀리므로 원인을 찾기 어렵다. 여기서 막는다.
-multiline_keys="$(jq -r 'to_entries[] | select(.value | tostring | test("\n")) | .key' <<<"${app_secret}")"
+multiline_keys="$(jq -r 'to_entries[] | select(.value | test("\n")) | .key' <<<"${app_secret}")"
 if [[ -n "${multiline_keys}" ]]; then
     echo "Secret values must not contain newlines: ${multiline_keys//$'\n'/, }" >&2
     exit 1
