@@ -101,15 +101,29 @@ unset NEW_VALUE
 
 dotenv를 JSON으로 바꿔 그대로 흘려보낸다. 중간 파일을 만들지 않으므로 지울 것도 없다.
 
+**아래 변환기는 dotenv 파서가 아니다.** 줄을 첫 `=`에서 자를 뿐이라 따옴표·인라인 주석·
+이스케이프를 해석하지 못한다. compose는 `KEY="abc"`를 `abc`로 읽지만 이 변환기는 따옴표까지
+포함한 `"abc"`를 저장한다 — 토큰이나 키가 그 형태였다면 **배포는 성공하고 인증만 조용히
+실패한다.** 그래서 변환 전에 그런 줄이 있는지 먼저 본다.
+
+```bash
+# 1. 지원하지 않는 문법 탐지. 출력이 있으면 그 줄은 손으로 옮긴다 (따옴표를 벗기고,
+#    인라인 주석을 지우고, 이스케이프를 실제 값으로 편 뒤 다시 돌린다).
+grep -nE '=[[:space:]]*["'"'"']|[[:space:]]#|\\' .env.prod
+```
+
+출력이 없는 것을 확인한 뒤에 옮긴다.
+
 ```bash
 readonly ENV_TO_JSON='[inputs
   | select(length > 0 and (startswith("#") | not))
   | split("=")
   | {(.[0]): (.[1:] | join("="))}] | add'
 
-# 먼저 개행이 든 값이 있는지 본다. 있으면 그 키는 이 방식으로 옮길 수 없다.
+# 2. 개행이 든 값도 이 방식으로는 옮길 수 없다. 출력이 없어야 한다.
 jq -Rn "${ENV_TO_JSON}" < .env.prod | jq -r 'to_entries[] | select(.value | test("\n")) | .key'
 
+# 3. 옮긴다.
 jq -Rn "${ENV_TO_JSON}" < .env.prod \
   | aws secretsmanager create-secret --region ap-northeast-2 \
       --name heymoa/server/prod \
