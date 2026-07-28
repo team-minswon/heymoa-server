@@ -44,7 +44,11 @@ services:
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
       # 값은 base64("인스턴스ID:glc_토큰")이다. glc_ 토큰을 그대로 넣으면 401이 난다.
       OTEL_EXPORTER_OTLP_HEADERS: Authorization=Basic ${GRAFANA_CLOUD_OTLP_TOKEN:?GRAFANA_CLOUD_OTLP_TOKEN is required}
-      OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE: delta
+      # temporality는 기본값(cumulative)을 쓴다. `delta`로 두면 agent 자체 메트릭
+      # (`processedLogs`, `otel.sdk.metric_reader.collection.duration`)이 게이트웨이가
+      # 거부하는 조합으로 나가고 — `invalid temporality and type combination` —
+      # **배치 하나가 400이면 그 안의 HTTP 서버 메트릭까지 통째로 버려진다.**
+      # 실제로 그렇게 메트릭 전량이 유실됐다. 트레이스·로그는 별개 요청이라 무사했다.
       # 무료 티어의 10k active series 방어. 기본 explicit bucket은 (라우트 × 메서드 ×
       # 응답코드) 조합마다 18 series를 만들어 한도를 금방 태운다.
       OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION: BASE2_EXPONENTIAL_BUCKET_HISTOGRAM
