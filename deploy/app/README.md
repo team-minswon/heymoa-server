@@ -49,6 +49,7 @@ Secret의 모든 키를 환경변수로 export하고 compose가 그것을 읽는
 | `ELEVENLABS_API_KEY` | 사용하지 않을 때는 빈 문자열로 둘 수 있다 |
 | `INTEGRATION_TOKEN_ENCRYPTION_KEY` `INTEGRATION_TOKEN_ENCRYPTION_SALT` `INTEGRATION_OAUTH_STATE_KEY` `INTERNAL_API_TOKEN` `OAUTH2_LINEAR_CLIENT_ID` `OAUTH2_LINEAR_CLIENT_SECRET` `OAUTH2_GITHUB_CLIENT_ID` `OAUTH2_GITHUB_CLIENT_SECRET` | 도구 연동(APP-68). **8개 전부 필수** — 없으면 컨테이너가 기동에 실패한다 |
 | `ANALYSIS_AI_BASE_URL` `ANALYSIS_AI_CALLBACK_BASE_URL` | heymoa-ai 별도 EC2(APP-190). **둘 다 필수** |
+| `GRAFANA_CLOUD_OTLP_TOKEN` | 관측(APP-254). **필수.** 값은 `base64("인스턴스ID:glc_토큰")`이고 `glc_` 토큰 자체가 아니다 |
 
 `DB_USERNAME`·`DB_PASSWORD`는 **여기 넣지 않는다.** RDS 관리형 Secret이 7일마다 회전하므로
 복사해두면 회전 즉시 낡는다. `deploy.sh`가 매 배포에 `rds!db-...`에서 직접 읽는다.
@@ -287,7 +288,54 @@ docker exec -it heymoa-app sh
 컨테이너 환경변수에는 Secret이 포함되므로 전체 환경변수를 출력하거나
 `docker inspect` 결과를 공유하지 않는다.
 
+## 관측 — OTel → Grafana Cloud (APP-254)
+
+OTel Java agent가 이미지에 구워져 있고(`/opt/otel/javaagent.jar`), 트레이스·메트릭·로그를
+Grafana Cloud OTLP 게이트웨이로 **직접** 보낸다. Collector(Alloy)를 두지 않는다. 그 결정으로
+무엇을 감수하는지는 APP-248에 있다 — 특히 **파일 로그는 포렌식 사본이지 Grafana로 백필되는
+경로가 아니다.**
+
+설정은 전부 `compose.yml`의 환경변수이고 코드 변경이 없다. agent가 logback appender를 자동
+주입하므로 OTLP 로그 전송을 위해 `logback-spring.xml`을 건드릴 필요도 없다.
+
+`application-prod.yml`의 `logging.pattern.correlation` 한 줄이 파일·콘솔 로그에 `trace_id`를
+찍는다. ssh로 파일을 읽을 때 Grafana의 트레이스와 대조하는 유일한 연결 고리다.
+
+### 잘 들어가는지 확인
+
+Grafana Cloud에서:
+
+- **Application Observability** — `heymoa-server` 서비스 카드와 RED 메트릭
+- **Explore → Tempo → Search** — Service Name 드롭다운에 `heymoa-server`. 여기가 제일 빨리 반응한다
+- 트레이스 스팬 상세 → 그 요청의 로그로 이동되면 상관까지 정상
+
+EC2에서 전송 실패를 보려면 앱 로그를 본다. agent는 실패를 자기 stdout에 찍는다.
+
+```bash
+docker logs --since 10m heymoa-app 2>&1 | grep -i 'otel\|otlp\|Failed to export'
+```
+
+| 증상 | 원인 |
+|---|---|
+| `401`/`403` | 토큰이 `base64("인스턴스ID:glc_토큰")` 형태가 아니다. `glc_`를 그대로 넣었거나 조직 ID(`o`)를 인스턴스 ID로 썼다 |
+| `404` | 엔드포인트 끝에 `/otlp`가 빠졌다 |
+| 연결 자체 실패 | `OTEL_EXPORTER_OTLP_PROTOCOL`이 `grpc`다. 게이트웨이는 `http/protobuf`만 받는다 |
+| 에러는 없는데 안 보임 | 스팬이 아예 안 생긴 것이다. 트래픽을 보냈는지, agent가 붙었는지(`docker exec heymoa-app ls /opt/otel`) 확인한다 |
+
+### 비용과 한도
+
+무료 티어는 **활성 시리즈 10k**이고 넘으면 초과분이 **조용히 버려진다.** 알림이 없어 나중에
+"그래프가 비었네"로 발견한다. Grafana의 **Administration → Usage**에서 주기적으로 본다.
+
+`OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION`이 방어의 핵심이다. 기본 explicit
+bucket은 (라우트 × 메서드 × 응답코드) 조합마다 18 series를 만든다.
+
+트레이스는 샘플링 없이 100%로 시작한다. **비율을 낮추면 에러 트레이스도 같은 비율로 버려진다**
+— head sampling은 에러와 성공을 구분할 수 없다. 실측 후에 정한다 (APP-257).
+
 ## CloudWatch Logs (APP-206)
+
+> ⚠️ 이 절은 APP-256에서 제거된다. 로그는 위 OTel 경로로 Grafana Cloud에 들어간다.
 
 배포가 컨테이너를 교체하므로 `docker logs`가 들고 있던 것은 배포 시점에 사라진다. 호스트
 바인드 마운트(`/var/log/heymoa`)가 그것을 보완하지만 인스턴스를 잃으면 같이 잃는다.
