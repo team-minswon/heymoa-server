@@ -48,19 +48,33 @@ Secret의 모든 키를 환경변수로 export하고 compose가 그것을 읽는
 `DB_USERNAME`·`DB_PASSWORD`는 **여기 넣지 않는다.** RDS 관리형 Secret이 7일마다 회전하므로
 복사해두면 회전 즉시 낡는다. `deploy.sh`가 매 배포에 `rds!db-...`에서 직접 읽는다.
 
+### Secret을 다루는 두 가지 원칙
+
+아래 명령들이 왜 이런 모양인지의 이유다. 편해 보이는 축약형이 전부 이 둘을 어긴다.
+
+1. **Secret을 명령줄 인자에 두지 않는다.** `--secret-string "$(...)"`처럼 쓰면 값이 프로세스
+   인자로 들어가고, 같은 호스트의 다른 사용자가 `ps`나 `/proc/<pid>/cmdline`으로 읽는다.
+   `/proc/<pid>/cmdline`은 다른 사용자에게도 열려 있다. 표준입력으로 넘기고
+   `--secret-string file:///dev/stdin`을 쓴다.
+2. **Secret을 파일에 떨구지 않는다.** 꼭 필요하면 `umask 077`을 먼저 건다. 기본 `umask 022`로
+   만든 파일은 지우기 전까지 누구나 읽을 수 있고, `shred`는 그 창을 좁힐 뿐 없애지 못한다.
+
+값을 셸 변수로 넘길 때도 `jq --arg`가 아니라 `env.VAR`를 쓴다. `--arg`는 값을 jq의 인자에
+실어 다시 1번에 걸린다. 환경변수는 같은 사용자와 root만 읽는다.
+
 ### 값을 바꿀 때
 
-전체를 덮어쓰는 API라 한 키만 바꾸려면 읽어서 병합한 뒤 다시 쓴다. 이 명령은 값을 화면에
-출력하지 않는다.
+전체를 덮어쓰는 API라 한 키만 바꾸려면 읽어서 병합한 뒤 다시 쓴다. 값은 화면에도 인자에도
+나오지 않는다.
 
 ```bash
-aws secretsmanager put-secret-value --region ap-northeast-2 \
-  --secret-id heymoa/server/prod \
-  --secret-string "$(
-    aws secretsmanager get-secret-value --region ap-northeast-2 \
-      --secret-id heymoa/server/prod --query SecretString --output text --no-cli-pager \
-      | jq -c --arg v "${NEW_VALUE}" '.ELEVENLABS_API_KEY = $v'
-  )"
+NEW_VALUE='...' \
+aws secretsmanager get-secret-value --region ap-northeast-2 \
+  --secret-id heymoa/server/prod --query SecretString --output text --no-cli-pager \
+  | jq -c '.ELEVENLABS_API_KEY = env.NEW_VALUE' \
+  | aws secretsmanager put-secret-value --region ap-northeast-2 \
+      --secret-id heymoa/server/prod \
+      --secret-string file:///dev/stdin
 ```
 
 바꾼 뒤에는 `deploy.sh`를 다시 실행해야 반영된다. `docker restart`는 기존 컨테이너의
@@ -68,13 +82,31 @@ aws secretsmanager put-secret-value --region ap-northeast-2 \
 
 ### 최초 생성 — 인스턴스를 재생성했거나 Secret을 새로 만들 때만
 
-```bash
-aws secretsmanager create-secret --region ap-northeast-2 \
-  --name heymoa/server/prod \
-  --description "heymoa-server runtime secrets" \
-  --secret-string file:///tmp/secret.json
+dotenv를 JSON으로 바꿔 그대로 흘려보낸다. 중간 파일을 만들지 않으므로 지울 것도 없다.
 
-shred -u /tmp/secret.json
+```bash
+readonly ENV_TO_JSON='[inputs
+  | select(length > 0 and (startswith("#") | not))
+  | split("=")
+  | {(.[0]): (.[1:] | join("="))}] | add'
+
+# 먼저 개행이 든 값이 있는지 본다. 있으면 그 키는 이 방식으로 옮길 수 없다.
+jq -Rn "${ENV_TO_JSON}" < .env.prod | jq -r 'to_entries[] | select(.value | test("\n")) | .key'
+
+jq -Rn "${ENV_TO_JSON}" < .env.prod \
+  | aws secretsmanager create-secret --region ap-northeast-2 \
+      --name heymoa/server/prod \
+      --description "heymoa-server runtime secrets" \
+      --secret-string file:///dev/stdin
+```
+
+옮긴 뒤 키가 빠지지 않았는지 센다. 값은 보지 않는다.
+
+```bash
+aws secretsmanager get-secret-value --region ap-northeast-2 \
+  --secret-id heymoa/server/prod --query SecretString --output text --no-cli-pager \
+  | jq -r 'keys[]' | wc -l
+grep -cvE '^\s*(#|$)' .env.prod
 ```
 
 IAM은 운영자 세션에서 붙인다. **EC2 안에서 실행하면 `AccessDenied`가 난다** — 인스턴스
