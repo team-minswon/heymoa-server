@@ -27,6 +27,12 @@ spring:
     password: ${DB_PASSWORD}
 
 logging:
+  # 파일을 ssh로 읽을 때 Grafana의 트레이스와 대조하려면 로그 줄에 trace_id가 있어야 한다.
+  # OTel Java agent가 MDC를 채우므로 이 프로퍼티만 주면 된다 — Spring Boot의 기본
+  # FILE_LOG_PATTERN·CONSOLE_LOG_PATTERN이 LOG_CORRELATION_PATTERN을 이미 품고 있어서
+  # logback-spring.xml은 건드리지 않는다.
+  pattern:
+    correlation: "[%X{trace_id:-},%X{span_id:-}] "
   level:
     root: INFO
     com.heymoa: INFO
