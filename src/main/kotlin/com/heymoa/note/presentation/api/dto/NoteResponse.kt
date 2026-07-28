@@ -11,6 +11,7 @@ data class NoteResponse(
     val createdAt: Instant,
     val updatedAt: Instant,
     val meetingStatus: MeetingStatus,
+    val meetingStartedAt: Instant?,
     val meetingStartedBy: MeetingStartedByResponse?,
 ) {
     companion object {
@@ -21,6 +22,7 @@ data class NoteResponse(
             result.createdAt,
             result.updatedAt,
             result.meetingStatus,
+            result.meetingStartedAt,
             result.meetingStartedBy?.let { MeetingStartedByResponse.from(it) },
         )
     }

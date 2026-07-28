@@ -27,6 +27,7 @@ class TranscriptionWebSocketDocsTest {
             ),
             "FinalEvent" to TranscriptionServerMessage(
                 TranscriptionServerMessageType.FINAL,
+                transcriptionSessionId = DocsFixtures.SESSION_ID,
                 segmentId = DocsFixtures.SEGMENT_ID,
                 utteranceId = DocsFixtures.NOTE_ID,
                 sequence = 1,

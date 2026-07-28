@@ -40,14 +40,17 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
         val metricsByNoteId = findRecordingMetrics(notes.map { it.noteId }).groupBy { it.noteId }
         return notes.map { projection ->
             val metrics = metricsByNoteId[projection.noteId].orEmpty()
+            val completedMetrics = metrics.filter { it.endedAt != null }
             NoteListProjection(
                 noteId = projection.noteId,
                 projectId = projection.projectId,
                 title = projection.title,
                 createdAt = projection.createdAt,
                 updatedAt = projection.updatedAt,
-                lastRecordedAt = metrics.mapNotNull { it.startedAt }.maxOrNull(),
-                recordedDurationMs = metrics.sumOf { it.recordedDurationMs() },
+                meetingStatus = projection.meetingStatus,
+                meetingStartedAt = metrics.mapNotNull { it.startedAt }.minOrNull(),
+                lastRecordedAt = completedMetrics.mapNotNull { it.startedAt }.maxOrNull(),
+                recordedDurationMs = completedMetrics.sumOf { it.recordedDurationMs() },
                 meetingStartedBy = projection.meetingStartedById?.let { id ->
                     MeetingStartedBy(id, requireNotNull(projection.meetingStartedByName))
                 },
@@ -67,9 +70,17 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
         .where(
             transcriptionSession.noteId.`in`(noteIds),
             transcriptionSession.startedAt.isNotNull,
-            transcriptionSession.endedAt.isNotNull,
         )
         .fetch()
+
+    override fun findMeetingStartedAtByNoteId(noteId: String) = queryFactory
+        .select(transcriptionSession.startedAt.min())
+        .from(transcriptionSession)
+        .where(
+            transcriptionSession.noteId.eq(noteId),
+            transcriptionSession.startedAt.isNotNull,
+        )
+        .fetchOne()
 
     private fun NoteRecordingMetricProjection.recordedDurationMs(): Long {
         val started = startedAt ?: return 0

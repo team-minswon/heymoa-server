@@ -103,6 +103,8 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         )
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.notes[0].noteId").value(DocsFixtures.NOTE_ID))
+            .andExpect(jsonPath("$.data.notes[0].meetingStatus").value("IN_PROGRESS"))
+            .andExpect(jsonPath("$.data.notes[0].meetingStartedAt").value(DocsFixtures.OCCURRED_AT.toString()))
             .andExpect(jsonPath("$.data.notes[0].lastRecordedAt").value(DocsFixtures.OCCURRED_AT.toString()))
             .andExpect(jsonPath("$.data.notes[0].recordedDurationMs").value(6_500))
             .andDo(
@@ -134,6 +136,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         performGetNote()
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.noteId").value(DocsFixtures.NOTE_ID))
+            .andExpect(jsonPath("$.data.meetingStartedAt").value(DocsFixtures.OCCURRED_AT.toString()))
             .andDo(
                 document(
                     identifier = "getNote_Success",
@@ -381,9 +384,24 @@ class NoteControllerDocsTest : AbstractDocsTest() {
             example = "IN_PROGRESS",
             enumValues = MeetingStatus.entries.map { it.name },
         ),
+        instantField(
+            "$prefix.meetingStartedAt",
+            "최초 활성 전사 세션의 시작 시각 (활성화된 세션이 없으면 null)",
+            nullable = true,
+        ),
     ) + meetingStartedByFields(prefix)
 
     private fun noteListResponseFields(prefix: String): List<FieldDescriptor> = baseNoteFields(prefix) + listOf(
+        fieldWithPath("$prefix.meetingStatus").description("회의 상태").docsField(
+            type = JsonFieldType.STRING,
+            example = "IN_PROGRESS",
+            enumValues = MeetingStatus.entries.map { it.name },
+        ),
+        instantField(
+            "$prefix.meetingStartedAt",
+            "최초 활성 전사 세션의 시작 시각 (활성화된 세션이 없으면 null)",
+            nullable = true,
+        ),
         instantField("$prefix.lastRecordedAt", "가장 최근 녹음 시작 시각", nullable = true),
         fieldWithPath("$prefix.recordedDurationMs")
             .description("전사 세션별 마지막 구간을 합산한 누적 녹음 시간(ms)")
@@ -442,6 +460,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         DocsFixtures.OCCURRED_AT,
         DocsFixtures.OCCURRED_AT,
         MeetingStatus.IN_PROGRESS,
+        DocsFixtures.OCCURRED_AT,
         meetingStartedBy(),
     )
 
@@ -450,6 +469,8 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         DocsFixtures.PROJECT_ID,
         DocsFixtures.NOTE_TITLE,
         DocsFixtures.OCCURRED_AT,
+        DocsFixtures.OCCURRED_AT,
+        MeetingStatus.IN_PROGRESS,
         DocsFixtures.OCCURRED_AT,
         DocsFixtures.OCCURRED_AT,
         6_500,

@@ -371,6 +371,7 @@ class TranscriptionStreamHandler(
         emit(
             context,
             TranscriptionStreamEvent.Final(
+                transcriptionSessionId = result.transcriptionSessionId,
                 segmentId = result.segmentId,
                 utteranceId = pending.utteranceId,
                 sequence = result.sequence,

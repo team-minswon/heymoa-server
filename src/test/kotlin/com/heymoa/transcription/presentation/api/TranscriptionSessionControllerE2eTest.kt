@@ -22,6 +22,7 @@ import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import io.restassured.RestAssured.given
 import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.notNullValue
+import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 import java.time.Instant
 import java.util.*
@@ -66,6 +67,58 @@ class TranscriptionSessionControllerE2eTest(
             .then().statusCode(200)
             .body("data.status", equalTo("INTERRUPTED"))
             .body("data.endReason", equalTo("CLIENT_DISCONNECTED"))
+    }
+
+    @Test
+    fun `노트의 현재 전사 세션을 조회한다`() {
+        val fixture = saveFixture()
+        val session = TranscriptionSession.create(
+            requireNotNull(fixture.note.id),
+            Instant.now().plusSeconds(300),
+        )
+        sessionJpaRepository.saveAndFlush(session)
+
+        given().cookie(cookieName(), token(fixture.user))
+            .get("/v1/notes/${fixture.note.id}/transcription-sessions/current")
+            .then().statusCode(200)
+            .body("data.sessionId", equalTo(session.id))
+            .body("data.status", equalTo("READY"))
+    }
+
+    @Test
+    fun `만료된 READY 세션은 현재 세션으로 반환하지 않는다`() {
+        val fixture = saveFixture()
+        val session = TranscriptionSession.create(
+            requireNotNull(fixture.note.id),
+            Instant.parse("2026-07-13T00:01:00Z"),
+        )
+        sessionJpaRepository.saveAndFlush(session)
+
+        given().cookie(cookieName(), token(fixture.user))
+            .get("/v1/notes/${fixture.note.id}/transcription-sessions/current")
+            .then().statusCode(200)
+            .body("data", nullValue())
+    }
+
+    @Test
+    fun `현재 전사 세션이 없으면 데이터가 null이다`() {
+        val fixture = saveFixture()
+
+        given().cookie(cookieName(), token(fixture.user))
+            .get("/v1/notes/${fixture.note.id}/transcription-sessions/current")
+            .then().statusCode(200)
+            .body("data", nullValue())
+    }
+
+    @Test
+    fun `현재 전사 세션이 없어도 비멤버는 다른 노트를 조회할 수 없다`() {
+        val owner = saveFixture()
+        val outsider = saveFixture()
+
+        given().cookie(cookieName(), token(outsider.user))
+            .get("/v1/notes/${owner.note.id}/transcription-sessions/current")
+            .then().statusCode(404)
+            .body("error.code", equalTo("WORKSPACE_NOT_FOUND"))
     }
 
     @Test

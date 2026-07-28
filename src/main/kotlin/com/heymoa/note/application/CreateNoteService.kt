@@ -15,7 +15,11 @@ class CreateNoteService(private val noteAccessHandler: NoteAccessHandler, privat
     operator fun invoke(command: CreateNoteCommand): NoteResult {
         noteAccessHandler.requireProjectMember(command.userId, command.projectId)
         // 신규 노트는 회의 시작자가 없다(meetingStartedById == null) — 조회 없이 즉시 null로 채운다.
-        val result = NoteResult.from(noteRepository.save(Note.create(command.projectId, command.title)), null)
+        val result = NoteResult.from(
+            noteRepository.save(Note.create(command.projectId, command.title)),
+            meetingStartedBy = null,
+            meetingStartedAt = null,
+        )
         log.info(
             "노트 생성 완료: userId={}, projectId={}, noteId={}",
             command.userId,

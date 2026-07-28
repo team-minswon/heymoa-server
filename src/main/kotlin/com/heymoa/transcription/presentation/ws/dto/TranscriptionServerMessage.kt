@@ -7,6 +7,7 @@ import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 data class TranscriptionServerMessage(
     val type: TranscriptionServerMessageType,
     val sessionId: String? = null,
+    val transcriptionSessionId: String? = null,
     val segmentId: String? = null,
     val utteranceId: String? = null,
     val sequence: Long? = null,
@@ -31,6 +32,7 @@ data class TranscriptionServerMessage(
 
             is TranscriptionStreamEvent.Final -> TranscriptionServerMessage(
                 type = TranscriptionServerMessageType.FINAL,
+                transcriptionSessionId = event.transcriptionSessionId,
                 segmentId = event.segmentId,
                 utteranceId = event.utteranceId,
                 sequence = event.sequence,

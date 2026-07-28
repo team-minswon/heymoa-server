@@ -177,6 +177,9 @@ class TranscriptionStreamHandlerTest :
                 events.filterIsInstance<TranscriptionStreamEvent.Final>().map { it.sequence }
                     .shouldContainExactly(1, 2)
                 events.filterIsInstance<TranscriptionStreamEvent.Final>().map {
+                    it.transcriptionSessionId
+                }.shouldContainExactly(sessionId, sessionId)
+                events.filterIsInstance<TranscriptionStreamEvent.Final>().map {
                     it.utteranceId
                 }.distinct().size shouldBe
                     2
