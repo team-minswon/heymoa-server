@@ -339,190 +339,20 @@ bucket은 (라우트 × 메서드 × 응답코드) 조합마다 18 series를 만
 트레이스는 샘플링 없이 100%로 시작한다. **비율을 낮추면 에러 트레이스도 같은 비율로 버려진다**
 — head sampling은 에러와 성공을 구분할 수 없다. 실측 후에 정한다 (APP-257).
 
-## CloudWatch Logs (APP-206)
+### 이 서비스의 로그량 특성 (2026-07-26 실측)
 
-> ⚠️ 이 절은 APP-256에서 제거된다. 로그는 위 OTel 경로로 Grafana Cloud에 들어간다.
+감량 전 `app.log`는 8시간에 47MB였고(환산 **4.24GB/월**), 그중 **98.1%가 스택트레이스
+프레임**이었다. WARN 2,637건이 46MB를 만들었고 1위는 `Full authentication is required`
+2,516건 — 인증 재시도 루프가 `RestAuthenticationEntryPoint`를 때린 흔적이다(APP-205).
 
-배포가 컨테이너를 교체하므로 `docker logs`가 들고 있던 것은 배포 시점에 사라진다. 호스트
-바인드 마운트(`/var/log/heymoa`)가 그것을 보완하지만 인스턴스를 잃으면 같이 잃는다.
-CloudWatch는 그 바깥에 두는 사본이다.
+감량 후 같은 방법으로 다시 재니 15분에 7.4KB, 환산 **0.021GB/월**이었다. 200배 차이다.
 
-### 수집원은 **하나만** 고른다 — 돈이 걸린 결정
+이 수치를 남기는 이유는 **로그량이 트래픽이 아니라 예외 루프에 좌우된다**는 것을 보여주기
+때문이다. 지금 하루 8KB~1.7MB는 작아 보이지만, 인증·연동에서 재시도 루프가 하나 생기면
+자릿수가 바로 바뀐다. `/var/log/heymoa`가 갑자기 커지면 트래픽이 아니라 예외를 먼저 본다.
 
-prod 프로파일은 **같은 로그를 콘솔과 파일에 둘 다 쓴다**(`logback-spring.xml`). 에이전트가
-양쪽을 수집하면 **전량이 두 번 과금된다.**
-
-권장은 **CloudWatch Agent가 `/var/log/heymoa/app.log`만 tail** 하는 것이다.
-
-| | `awslogs` 드라이버 | **Agent가 파일 tail (권장)** |
-|---|---|---|
-| compose 변경 | `logging.driver`를 교체 | **없음** |
-| 배포 흐름 영향 | 이미지 재빌드·재기동에 얽힌다 | **없음** — 호스트 데몬이라 배포와 독립 |
-| `docker logs` | **죽는다** | 그대로 산다 |
-
-이 레포는 EC2에서 `git pull → docker build → 재기동` 한다. Agent는 그 흐름 **바깥**에 있어
-배포 스크립트를 안 건드리고, 재빌드·재기동 중에도 파일을 계속 따라간다.
-
-### 지금 붙어 있는 것
-
-2026-07-26에 설치를 마쳤다. 로그 그룹은 **`/heymoa/app`**, 스트림은 인스턴스 ID
-(`i-0364e2cd1bbbd3ad8`), 보존 기간은 **30일**이다. 인스턴스를 새로 만들지 않는 한 아래
-설치 절차를 다시 밟을 일은 없다.
-
-### 설치 — 인스턴스를 재생성했을 때만
-
-**1. IAM — 운영자 자격증명으로, EC2 밖에서.** EC2 Role(`heymoa-ec2-role`)에 관리형 정책
-하나를 붙인다. **Access Key를 새로 만들지 않는다** — 기존 `secretsmanager:GetSecretValue`와
-같은 방식이다.
-
-```bash
-aws iam attach-role-policy --role-name heymoa-ec2-role \
-  --policy-arn arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy
-```
-
-**이 명령을 EC2 안에서 실행하면 `AccessDenied`가 난다.** 인스턴스 Role에는
-`iam:AttachRolePolicy`가 없고, 자기 자신에게 정책을 붙일 권한을 주는 것도 옳지 않다.
-운영자 세션(SSO 등)에서 실행한다.
-
-**기존 `heymoa-ec2-role`을 그대로 쓰는 인스턴스라면 이 단계는 건너뛴다** — 정책은 Role에
-붙어 있고 인스턴스는 프로파일로 물려받는다. 아래로 확인한다.
-
-```bash
-aws iam list-attached-role-policies --role-name heymoa-ec2-role
-```
-
-`CloudWatchAgentServerPolicy`에는 `logs:CreateLogGroup`·`CreateLogStream`·`PutLogEvents`·
-`DescribeLogStreams`·`DescribeLogGroups`에 더해 **`logs:PutRetentionPolicy`까지** 들어 있다.
-그래서 보존 기간도 인스턴스가 스스로 건다 — 로그 그룹을 손으로 만들 필요가 없다.
-
-**2. 에이전트 — EC2 안에서.** 호스트는 **Ubuntu 24.04 / arm64(Graviton)** 다. `dnf`도 `yum`도 없고,
-배포판·아키텍처가 URL에 박혀 있으니 그대로 복사하기 전에 `uname -m`과 `/etc/os-release`를
-확인한다.
-
-```bash
-curl -fsSL -o /tmp/amazon-cloudwatch-agent.deb \
-  https://amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/arm64/latest/amazon-cloudwatch-agent.deb
-sudo dpkg -i -E /tmp/amazon-cloudwatch-agent.deb
-
-sudo tee /opt/aws/amazon-cloudwatch-agent/etc/heymoa.json >/dev/null <<'JSON'
-{
-  "logs": {
-    "logs_collected": {
-      "files": {
-        "collect_list": [
-          {
-            "file_path": "/var/log/heymoa/app.log",
-            "log_group_name": "/heymoa/app",
-            "log_stream_name": "{instance_id}",
-            "retention_in_days": 30,
-            "timestamp_format": "%Y-%m-%dT%H:%M:%S.%f",
-            "timezone": "UTC",
-            "multi_line_start_pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}"
-          }
-        ]
-      }
-    }
-  }
-}
-JSON
-
-sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl \
-  -a fetch-config -m ec2 -s -c file:/opt/aws/amazon-cloudwatch-agent/etc/heymoa.json
-```
-
-설정에서 뺄 수 없는 둘:
-
-- **`retention_in_days`** — 로그 그룹 기본값은 "만료 없음"이라 안 걸면 저장 비용이 영구히
-  누적된다. 에이전트가 그룹을 만들면서 같이 걸어주므로 별도 명령이 필요 없다.
-  검증: 그룹의 보존 정책을 `aws logs delete-retention-policy`로 지운 뒤 에이전트를 재기동하면
-  30일로 되돌아온다
-- **`multi_line_start_pattern`** — Java 스택트레이스는 여러 줄이다. 이게 없으면 `at ...`
-  프레임 하나하나가 별개 이벤트가 되어 예외 하나를 재조립할 수 없다. 패턴은 logback의
-  `FILE_LOG_PATTERN`이 내는 ISO-8601 머리(`2026-07-26T15:24:05.831Z`)에 맞춘 것이라,
-  로그 패턴을 바꾸면 여기도 같이 바꾼다
-
-`agent.run_as_user`는 **넣지 않는다.** Linux에서 에이전트는 기본으로 root로 뜨고
-(`ps -o user= -C amazon-cloudwatch-agent`로 확인), `app.log`는 `0644`에 상위 디렉터리도 전부
-통과 가능이라 `cwagent`로도 읽힌다. 굳이 root를 명시하면 나중에 최소 권한 사용자로 내리는
-길만 막는다.
-
-`app.log.*.gz`(회전 산출물)는 수집 대상에 넣지 않는다. 같은 내용이 두 번 들어간다.
-
-### 상태 확인
-
-```bash
-sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a status
-sudo tail -50 /opt/aws/amazon-cloudwatch-agent/logs/amazon-cloudwatch-agent.log
-```
-
-실제로 들어가는지는 CloudWatch 쪽에서 본다.
-
-```bash
-aws logs tail /heymoa/app --region ap-northeast-2 --since 10m --follow
-```
-
-`--region`을 빼면 기본 리전이 설정 안 된 환경에서 `You must specify a region`으로 실패한다.
-(`aws iam attach-role-policy`는 IAM이 전역 서비스라 리전이 필요 없다.)
-
-⚠️ **Logs Insights는 로그 그룹 생성 시각보다 앞선 구간을 아예 질의하지 못한다.** 범위를
-그 앞으로 잡으면 `MalformedQueryException: Query's end date and time is either before the log
-groups creation time`이 난다. 첫 기동 때 딸려 올라간 백필분(아래 참고)이 여기 걸린다 —
-데이터는 들어가 있고 `filter-log-events`·`get-log-events`로는 읽히는데 Insights에서만 안 보인다.
-"Insights가 0건이니 로그가 안 들어왔다"고 읽으면 틀린다.
-
-### 배포할 때 주의할 것
-
-- Agent는 배포와 **독립**이다. `git pull → docker build → 재기동`이 Agent를 건드리지 않고,
-  Agent도 컨테이너 교체를 신경쓰지 않는다. 배포 절차에 추가할 단계가 없다
-- 컨테이너를 바꿔도 `/var/log/heymoa`는 호스트에 남아 Agent가 이어서 읽는다. 다만
-  **파일을 지우거나 옮기면** Agent가 offset을 잃는다 — 청소는 logback의 롤링 정책
-  (50MB·14일·1GB)에 맡기고 손으로 지우지 않는다
-- **처음 켤 때 Agent는 파일을 끝이 아니라 처음부터 읽는다.** 47 MB가 쌓인 상태에서 켜면
-  그 47 MB가 한 번에 수집된다(1회 약 $0.04). 알고 켜면 놀랄 일이 아니지만, 감량 전
-  수백 MB가 쌓인 파일에 붙이면 얘기가 달라진다
-- 인스턴스를 재생성하면 IAM Role을 다시 붙이고 Agent를 다시 설치해야 한다
-
-### 실측 (2026-07-26, 감량 전)
-
-| | 값 |
-|---|---|
-| `app.log` | 47,246,837 B / 8시간 1분 |
-| 총 줄 수 | 406,505 |
-| **스택트레이스 프레임** | **395,621줄 · 46,338,922 B (98.1%)** |
-| WARN 이벤트 | 2,637건 |
-| 환산 | 141 MB/일 · **4.24 GB/월** |
-
-WARN 2,637건이 46 MB를 만들었다. 1위는 `Full authentication is required` 2,516건으로,
-APP-205의 인증 재시도 루프가 `RestAuthenticationEntryPoint`를 때린 흔적이다.
-
-서울(ap-northeast-2) 단가는 **수집 $0.76/GB**, **저장 $0.0314/GB-월**
-(AWS 공개 가격 파일 `pricing.us-east-1.amazonaws.com/.../ap-northeast-2/index.json`,
-`APN2-DataProcessing-Bytes`·`APN2-TimedStorage-ByteHrs`).
-
-### 실측 (2026-07-26, 감량 후)
-
-감량 배포 직후 15분(15:21~15:36 UTC) 구간을 같은 방법으로 다시 쟀다.
-
-| | 값 |
-|---|---|
-| 바이트 | 7,406 B / 15분 |
-| 줄 수 | 58 |
-| 환산 | 0.7 MB/일 · **0.021 GB/월** |
-
-| | GB/월 | 수집 비용 |
-|---|---|---|
-| 감량 전 | 4.24 | 약 $3.2 |
-| **감량 후 (실측)** | **0.021** | **약 $0.02** |
-
-**절대 금액은 작다.** 이 작업의 값은 요금이 아니라 (1) 트래픽이 늘면 저 98%가 같이 늘고,
-(2) 46 MB의 스택 속에서 진짜 오류를 찾을 수 없다는 데 있다.
-
-측정 구간이 15분으로 짧아 트래픽 편차를 못 걸렀다. 자릿수를 보는 용도이지 정밀한
-월 요금 예측이 아니다. 정확한 값은 이제 CloudWatch의 `IncomingBytes` 지표가 알려준다.
-
-⚠️ 그 15분의 7.4 KB 중 대부분이 **`AnalysisDispatchHandler`의 디스패치 실패 스택 2건**이다.
-heymoa-ai가 `400 Bad Request: body: Field required`를 돌려준다. 이건 로그 문제가 아니라
-실제 연동 결함이며 — 붙이자마자 CloudWatch가 잡아준 첫 건이다 — **APP-217**로 분리했다.
+(원래 CloudWatch 절에 있던 값이다. CloudWatch는 APP-256·APP-275에서 걷어냈지만 이 관찰은
+수집처와 무관하게 유효해서 옮겨 적는다.)
 
 ## 재시작과 중지
 
