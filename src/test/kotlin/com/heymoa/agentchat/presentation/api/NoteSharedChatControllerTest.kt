@@ -21,7 +21,12 @@ class NoteSharedChatControllerTest :
     DescribeSpec({
         val userId = "0HZX2K7M9Q4AB"
         val noteId = "0HZX2K7M9Q4AF"
-        val lock = AcquiredNoteSharedChatLock("0HZX2K7M9Q4AG", "0HZX2K7M9Q4AH", Instant.parse("2026-07-22T00:05:00Z"))
+        val lock = AcquiredNoteSharedChatLock(
+            noteId,
+            "0HZX2K7M9Q4AG",
+            "0HZX2K7M9Q4AH",
+            Instant.parse("2026-07-22T00:05:00Z"),
+        )
 
         describe("sendMessage는") {
             it("executor가 거부하면 동기 단계에서 획득한 잠금을 해제한다") {

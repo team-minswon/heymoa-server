@@ -87,6 +87,16 @@ transcription:
     send-time-limit: 10s
     send-buffer-size: 4MB
 
+note-topic:
+  # 단일 JVM simple broker 기준입니다. 다중 인스턴스에서는 Redis/RabbitMQ broker relay로 교체해야 합니다.
+  subscription-revalidation-interval: 30s
+  max-subscribers-per-note: 100
+  outbound:
+    # t4g.small 2 vCPU의 Spring 기본(2 × CPU)과 같은 4개 worker를 유한 queue와 함께 둡니다.
+    core-pool-size: 4
+    max-pool-size: 4
+    queue-capacity: 1000
+
 integration:
   encryption:
     key: ${INTEGRATION_TOKEN_ENCRYPTION_KEY}

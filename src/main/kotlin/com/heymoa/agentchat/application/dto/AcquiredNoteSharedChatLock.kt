@@ -9,4 +9,9 @@ import java.time.Instant
  * [generation]은 획득 시 계산된 만료 시각으로 잠금 세대 식별자다 — 갱신하면 값이 바뀌므로
  * 이후 해제에는 이 값이 아니라 갱신이 돌려준 세대를 써야 한다.
  */
-data class AcquiredNoteSharedChatLock(val chatId: String, val workspaceId: String, val generation: Instant)
+data class AcquiredNoteSharedChatLock(
+    val noteId: String,
+    val chatId: String,
+    val workspaceId: String,
+    val generation: Instant,
+)

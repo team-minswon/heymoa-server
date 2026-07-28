@@ -1,6 +1,7 @@
 package com.heymoa.transcription.application
 
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
+import com.heymoa.note.application.event.NoteMeetingStartedEvent
 import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
@@ -24,12 +25,16 @@ import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.test.context.event.ApplicationEvents
+import org.springframework.test.context.event.RecordApplicationEvents
 import java.time.Clock
 import java.util.*
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 
+@RecordApplicationEvents
 class StartTranscriptionSessionServiceIT(
     private val service: StartTranscriptionSessionService,
     private val sessionJpaRepository: TranscriptionSessionJpaRepository,
@@ -40,6 +45,9 @@ class StartTranscriptionSessionServiceIT(
     private val userJpaRepository: UserJpaRepository,
     private val clock: Clock,
 ) : AbstractIntegrationTest() {
+    @Autowired
+    private lateinit var applicationEvents: ApplicationEvents
+
     @Test
     fun `접근 가능한 노트에 READY 세션을 생성한다`() {
         val fixture = saveFixture()
@@ -97,6 +105,8 @@ class StartTranscriptionSessionServiceIT(
         val note = noteJpaRepository.findById(requireNotNull(fixture.note.id)).orElseThrow()
         assertThat(note.meetingStartedById).isEqualTo(fixture.user.id)
         assertThat(note.meetingStatus).isEqualTo(MeetingStatus.IN_PROGRESS)
+        assertThat(applicationEvents.stream(NoteMeetingStartedEvent::class.java).map { it.noteId })
+            .containsExactly(fixture.note.id)
     }
 
     @Test

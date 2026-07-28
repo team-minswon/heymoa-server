@@ -73,8 +73,12 @@ class NoteSharedChatControllerDocsTest : AbstractDocsTest() {
     private val approvalId = "0K9GVJT2C4Q7F"
 
     // 잠금은 스트림을 열기 전 동기 단계에서 획득하고, 그 결과를 중계 스레드로 넘긴다.
-    private val acquiredLock =
-        AcquiredNoteSharedChatLock(chatId, DocsFixtures.WORKSPACE_ID, Instant.parse("2026-07-22T10:20:00Z"))
+    private val acquiredLock = AcquiredNoteSharedChatLock(
+        DocsFixtures.NOTE_ID,
+        chatId,
+        DocsFixtures.WORKSPACE_ID,
+        Instant.parse("2026-07-22T10:20:00Z"),
+    )
 
     @Test
     @WithMockMember

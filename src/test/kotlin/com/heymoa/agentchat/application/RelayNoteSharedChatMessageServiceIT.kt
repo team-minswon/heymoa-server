@@ -299,6 +299,7 @@ class RelayNoteSharedChatMessageServiceIT(
         val otherUserId = addWorkspaceMember(userJpaRepository, memberJpaRepository, f.workspaceId)
         val acquired = lockHandler.acquire(f.userId, f.noteId)
         val lock = AcquiredNoteSharedChatLock(
+            f.noteId,
             requireNotNull(acquired.id),
             acquired.workspaceId,
             requireNotNull(acquired.lockExpiresAt),
@@ -416,7 +417,7 @@ class RelayNoteSharedChatMessageServiceIT(
         // 그 결과 세대가 now+TTL로 리셋되므로 스트림 도중의 주기 갱신(onLine)은 이 짧은 테스트에서는
         // 스로틀에 걸려 돌지 않는다 — 주기 갱신 자체의 검증은 APP-127(시계 주입) 대상이다.
         val aged = ageLock(f.noteId, f.userId)
-        val lock = AcquiredNoteSharedChatLock(requireNotNull(acquired.id), acquired.workspaceId, aged)
+        val lock = AcquiredNoteSharedChatLock(f.noteId, requireNotNull(acquired.id), acquired.workspaceId, aged)
         // message_end는 해제 뒤에 나가므로(null) 스트림 중간인 첫 이벤트 시점의 만료를 본다.
         val expiresPerEvent = mutableListOf<Instant?>()
 

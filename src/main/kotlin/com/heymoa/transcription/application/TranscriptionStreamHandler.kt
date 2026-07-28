@@ -1,5 +1,8 @@
 package com.heymoa.transcription.application
 
+import com.heymoa.note.application.event.NoteTopicEvent
+import com.heymoa.note.application.event.NoteTranscriptFinalEvent
+import com.heymoa.note.application.event.NoteTranscriptPartialEvent
 import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.application.exception.DuplicateTranscriptionConnectionException
@@ -13,6 +16,7 @@ import com.heymoa.transcription.infra.elevenlabs.ElevenLabsRealtimeTranscription
 import com.heymoa.transcription.infra.elevenlabs.ElevenLabsRealtimeTranscriptionEvent
 import io.hypersistence.tsid.TSID
 import org.slf4j.LoggerFactory
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
@@ -26,6 +30,7 @@ class TranscriptionStreamHandler(
     private val elevenLabsClient: ElevenLabsRealtimeTranscriptionClient,
     private val properties: TranscriptionProperties,
     private val metrics: TranscriptionMetrics,
+    private val eventPublisher: ApplicationEventPublisher,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
     private val contexts = ConcurrentHashMap<String, RuntimeContext>()
@@ -41,7 +46,7 @@ class TranscriptionStreamHandler(
             throw DuplicateTranscriptionConnectionException()
         }
         try {
-            lifecycleHandler.requireConnectable(userId, sessionId)
+            context.noteId = lifecycleHandler.requireConnectable(userId, sessionId)
         } catch (exception: Exception) {
             contexts.remove(sessionId, context)
             throw exception
@@ -307,6 +312,14 @@ class TranscriptionStreamHandler(
             context.firstPartialRecorded = true
             metrics.firstPartial(context.elapsed())
         }
+        publishTopicEvent(
+            NoteTranscriptPartialEvent(
+                noteId = context.noteId,
+                transcriptionSessionId = context.sessionId,
+                utteranceId = context.activeUtteranceId,
+                text = text,
+            ),
+        )
         emit(context, TranscriptionStreamEvent.Partial(context.activeUtteranceId, text))
     }
 
@@ -368,6 +381,18 @@ class TranscriptionStreamHandler(
         }
         context.persistedSegmentCount++
         metrics.completedLatency(context.elapsed())
+        publishTopicEvent(
+            NoteTranscriptFinalEvent(
+                noteId = context.noteId,
+                transcriptionSessionId = result.transcriptionSessionId,
+                segmentId = result.segmentId,
+                utteranceId = pending.utteranceId,
+                sequence = result.sequence,
+                text = result.text,
+                startedAtMs = result.startedAtMs,
+                endedAtMs = result.endedAtMs,
+            ),
+        )
         emit(
             context,
             TranscriptionStreamEvent.Final(
@@ -434,6 +459,18 @@ class TranscriptionStreamHandler(
                     context.sessionId,
                     event.javaClass.simpleName,
                     exception,
+                )
+            }
+    }
+
+    private fun publishTopicEvent(event: NoteTopicEvent) {
+        runCatching { eventPublisher.publishEvent(event) }
+            .onFailure {
+                log.error(
+                    "노트 실시간 이벤트 발행 실패: noteId={}, eventType={}",
+                    event.noteId,
+                    event::class.simpleName,
+                    it,
                 )
             }
     }
@@ -544,6 +581,7 @@ class TranscriptionStreamHandler(
         val pendingCommits = ArrayDeque<PendingFinal>()
         val createdAtNanos = System.nanoTime()
         var activeUtteranceId: String = TSID.Factory.getTsid().toString()
+        lateinit var noteId: String
         var connection: ElevenLabsRealtimeTranscriptionConnection? = null
         var activatedAtNanos = createdAtNanos
         var totalAudioBytes = 0L

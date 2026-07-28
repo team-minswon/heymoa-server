@@ -3,6 +3,7 @@ package com.heymoa.analysis.application
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.infra.persistence.AnalysisJobJpaRepository
+import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
@@ -25,9 +26,13 @@ import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.test.context.event.ApplicationEvents
+import org.springframework.test.context.event.RecordApplicationEvents
 import java.time.Clock
 import java.util.UUID
 
+@RecordApplicationEvents
 class EndMeetingServiceIT(
     private val service: EndMeetingService,
     private val analysisJobJpaRepository: AnalysisJobJpaRepository,
@@ -39,6 +44,9 @@ class EndMeetingServiceIT(
     private val userJpaRepository: UserJpaRepository,
     private val clock: Clock,
 ) : AbstractIntegrationTest() {
+    @Autowired
+    private lateinit var applicationEvents: ApplicationEvents
+
     @Test
     fun `회의를 종료하면 노트가 ENDED가 되고 PENDING 잡이 생성된다`() {
         val fixture = saveFixture()
@@ -51,6 +59,8 @@ class EndMeetingServiceIT(
         assertThat(note.meetingStatus).isEqualTo(MeetingStatus.ENDED)
         val job = analysisJobJpaRepository.findById(result.analysisId).orElseThrow()
         assertThat(job.status).isEqualTo(AnalysisJobStatus.PENDING)
+        assertThat(applicationEvents.stream(NoteMeetingEndedEvent::class.java).map { it.noteId })
+            .containsExactly(fixture.note.id)
     }
 
     @Test

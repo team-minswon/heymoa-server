@@ -2,14 +2,20 @@ package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.dto.AcquiredNoteSharedChatLock
 import com.heymoa.agentchat.application.dto.ToolCredentialsResult
+import com.heymoa.agentchat.application.exception.AgentChatStreamException
 import com.heymoa.agentchat.application.exception.ChatLockedException
+import com.heymoa.agentchat.domain.NoteSharedChat
+import com.heymoa.note.application.event.NoteChatLockEvent
+import com.heymoa.note.application.event.NoteChatStreamEvent
 import com.heymoa.user.application.UserNameHandler
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import org.springframework.context.ApplicationEventPublisher
 import java.time.Instant
 
 /**
@@ -74,11 +80,95 @@ class RelayNoteSharedChatMessageServiceTest :
                 verify { f.lockHandler.release(CHAT_ID, USER_ID, fresh) }
             }
         }
+
+        describe("노트 토픽 이벤트") {
+            it("잠금 획득과 외부 해제를 발행한다") {
+                val f = Fixture()
+                every { f.lockHandler.acquire(USER_ID, NOTE_ID) } returns acquiredChat()
+
+                f.service.acquireLock(USER_ID, NOTE_ID)
+                f.service.releaseLock(USER_ID, lock())
+
+                f.publishedEvents.shouldContainExactly(
+                    NoteChatLockEvent(NOTE_ID, CHAT_ID, USER_ID),
+                    NoteChatLockEvent(NOTE_ID, CHAT_ID, null),
+                )
+            }
+
+            it("token과 message_end만 발행하고 승인 이벤트는 발행하지 않는다") {
+                val f = Fixture()
+                every { f.lockHandler.renew(CHAT_ID, USER_ID, any()) } returns freshGeneration()
+                f.streamEvents(
+                    "token" to """{"delta":"안"}""",
+                    "tool_approval_request" to """{"approvalId":"a1"}""",
+                    "tool_approval_resolved" to """{"approvalId":"a1"}""",
+                    "tool_call_result" to """{"toolCallId":"t1"}""",
+                    "message_end" to """{"messageId":"m1","content":"안"}""",
+                )
+
+                f.service.relay(USER_ID, NOTE_ID, "안녕", lock()) { _, _ -> }
+
+                f.publishedEvents.shouldContainExactly(
+                    NoteChatStreamEvent(NOTE_ID, "token", """{"delta":"안"}"""),
+                    NoteChatLockEvent(NOTE_ID, CHAT_ID, null),
+                    NoteChatStreamEvent(NOTE_ID, "message_end", """{"messageId":"m1","content":"안"}"""),
+                )
+            }
+
+            it("message_end 없는 중단도 잠금 해제로 알리고 발행 실패가 원래 예외를 덮지 않는다") {
+                val f = Fixture()
+                every { f.lockHandler.renew(CHAT_ID, USER_ID, any()) } returns freshGeneration()
+                every {
+                    f.eventPublisher.publishEvent(any<NoteChatLockEvent>())
+                } answers {
+                    f.publishedEvents += firstArg<NoteChatLockEvent>()
+                    throw IllegalStateException("발행 실패")
+                }
+                f.streamFailure(AgentChatStreamException("원래 스트림 오류"))
+
+                val thrown = shouldThrow<AgentChatStreamException> {
+                    f.service.relay(USER_ID, NOTE_ID, "안녕", lock()) { _, _ -> }
+                }
+
+                thrown.message shouldBe "원래 스트림 오류"
+                f.publishedEvents.shouldContainExactly(NoteChatLockEvent(NOTE_ID, CHAT_ID, null))
+            }
+
+            it("세대 불일치로 잠금을 해제하지 못하면 다른 사용자의 잠금을 해제했다고 발행하지 않는다") {
+                val f = Fixture()
+                every { f.lockHandler.renew(CHAT_ID, USER_ID, any()) } returns freshGeneration()
+                every { f.lockHandler.release(CHAT_ID, USER_ID, any()) } returns false
+                f.streamFailure(AgentChatStreamException("중단"))
+
+                shouldThrow<AgentChatStreamException> {
+                    f.service.relay(USER_ID, NOTE_ID, "안녕", lock()) { _, _ -> }
+                }
+
+                f.publishedEvents shouldBe emptyList()
+            }
+
+            it("잠금 획득 이벤트 발행 실패는 획득 결과를 바꾸지 않는다") {
+                val f = Fixture()
+                every { f.lockHandler.acquire(USER_ID, NOTE_ID) } returns acquiredChat()
+                every {
+                    f.eventPublisher.publishEvent(any<NoteChatLockEvent>())
+                } answers {
+                    f.publishedEvents += firstArg<NoteChatLockEvent>()
+                    throw IllegalStateException("발행 실패")
+                }
+
+                f.service.acquireLock(USER_ID, NOTE_ID) shouldBe lock()
+                f.publishedEvents.shouldContainExactly(NoteChatLockEvent(NOTE_ID, CHAT_ID, USER_ID))
+            }
+        }
     }) {
     /** 테스트마다 새로 만든다 — spec 본문에서 한 번 만들면 호출 기록이 테스트 간에 누적된다. */
     private class Fixture {
         val lockHandler = mockk<NoteSharedChatLockHandler>()
         private val dispatchHandler = mockk<DispatchAgentChatHandler>()
+        private val toolApprovalEventHandler = mockk<ToolApprovalEventHandler>(relaxed = true)
+        val eventPublisher = mockk<ApplicationEventPublisher>()
+        val publishedEvents = mutableListOf<Any>()
         val service: RelayNoteSharedChatMessageService
 
         init {
@@ -87,14 +177,22 @@ class RelayNoteSharedChatMessageServiceTest :
             every { userNameHandler.requireName(USER_ID) } returns "테스터"
             every { toolCredentialsHandler.buildForWorkspace(WORKSPACE_ID) } returns
                 ToolCredentialsResult(emptyMap())
-            every { lockHandler.release(any(), any(), any()) } returns Unit
+            every { lockHandler.release(any(), any(), any()) } returns true
+            every {
+                toolApprovalEventHandler.handle(any(), any(), any(), any(), any(), any(), any())
+            } returns null
+            every { toolApprovalEventHandler.extractToolCallId(any(), any()) } returns null
+            every { eventPublisher.publishEvent(any<Any>()) } answers {
+                publishedEvents += firstArg<Any>()
+            }
             service = RelayNoteSharedChatMessageService(
                 lockHandler,
                 userNameHandler,
                 toolCredentialsHandler,
                 mockk(relaxed = true),
-                mockk(relaxed = true),
+                toolApprovalEventHandler,
                 dispatchHandler,
+                eventPublisher,
             )
         }
 
@@ -108,6 +206,22 @@ class RelayNoteSharedChatMessageServiceTest :
                 null
             }
         }
+
+        fun streamEvents(vararg events: Pair<String, String>) {
+            every {
+                dispatchHandler.stream(any(), any(), any(), any(), any(), any(), any(), any(), any())
+            } answers {
+                val onEvent = arg<(String, String) -> Unit>(8)
+                events.forEach { (name, data) -> onEvent(name, data) }
+                null
+            }
+        }
+
+        fun streamFailure(exception: RuntimeException) {
+            every {
+                dispatchHandler.stream(any(), any(), any(), any(), any(), any(), any(), any(), any())
+            } throws exception
+        }
     }
 
     companion object {
@@ -117,7 +231,13 @@ class RelayNoteSharedChatMessageServiceTest :
         private const val WORKSPACE_ID = "0K9GVJT2C4W01"
         private val GENERATION: Instant = Instant.now().plusSeconds(NoteSharedChatLockHandler.LOCK_TTL_SECONDS)
 
-        private fun lock() = AcquiredNoteSharedChatLock(CHAT_ID, WORKSPACE_ID, GENERATION)
+        private fun lock() = AcquiredNoteSharedChatLock(NOTE_ID, CHAT_ID, WORKSPACE_ID, GENERATION)
+
+        private fun acquiredChat() = mockk<NoteSharedChat> {
+            every { id } returns CHAT_ID
+            every { workspaceId } returns WORKSPACE_ID
+            every { lockExpiresAt } returns GENERATION
+        }
 
         /** 방금 갱신된 잠금 세대 — 다음 입력 행은 아직 갱신 주기 안이다. */
         private fun freshGeneration(): Instant = Instant.now().plusSeconds(NoteSharedChatLockHandler.LOCK_TTL_SECONDS)

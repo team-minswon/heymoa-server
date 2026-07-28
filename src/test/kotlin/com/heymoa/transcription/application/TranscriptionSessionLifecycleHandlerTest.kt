@@ -1,6 +1,8 @@
 package com.heymoa.transcription.application
 
 import com.heymoa.note.application.NoteAccessHandler
+import com.heymoa.note.application.event.NoteRecordingStartedEvent
+import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
@@ -12,10 +14,12 @@ import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.mockk.Runs
+import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.verify
+import org.springframework.context.ApplicationEventPublisher
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -25,14 +29,18 @@ class TranscriptionSessionLifecycleHandlerTest :
         val now = Instant.parse("2026-07-13T00:00:00Z")
         val repository = mockk<TranscriptionSessionRepository>()
         val noteAccessHandler = mockk<NoteAccessHandler>()
+        val eventPublisher = mockk<ApplicationEventPublisher>(relaxed = true)
         val handler = TranscriptionSessionLifecycleHandler(
             repository,
             noteAccessHandler,
             Clock.fixed(now, ZoneOffset.UTC),
+            eventPublisher,
         )
         val userId = "0HZX2K7M9Q4AA"
         val sessionId = "0HZX2K7M9Q4AB"
         val noteId = "0HZX2K7M9Q4AC"
+
+        beforeTest { clearMocks(eventPublisher, answers = false) }
 
         describe("세션 연결 가능성을 확인하면") {
             val connectUserId = "0HZX2K7M9Q4AD"
@@ -104,6 +112,9 @@ class TranscriptionSessionLifecycleHandlerTest :
 
                 verify(exactly = 1) { noteAccessHandler.requireNoteMember(userId, noteId) }
                 verify(exactly = 1) { session.activate(now) }
+                verify(exactly = 1) {
+                    eventPublisher.publishEvent(NoteRecordingStartedEvent(noteId, sessionId))
+                }
             }
 
             it("만료된 READY를 중단하고 활성화 불가로 처리한다") {
@@ -214,6 +225,25 @@ class TranscriptionSessionLifecycleHandlerTest :
                 handler.complete(sessionId)
 
                 verify { session.complete(now) }
+                verify(exactly = 1) {
+                    eventPublisher.publishEvent(NoteRecordingStoppedEvent(noteId, sessionId))
+                }
+            }
+
+            it("ACTIVE 세션을 중단하면 녹음 종료 이벤트를 발행한다") {
+                val session = mockk<TranscriptionSession> {
+                    every { status } returns TranscriptionSessionStatus.ACTIVE
+                    every { id } returns sessionId
+                    every { this@mockk.noteId } returns noteId
+                    every { interrupt(TranscriptionSessionEndReason.CLIENT_DISCONNECTED, now) } just Runs
+                }
+                every { repository.findByIdForUpdate(sessionId) } returns session
+
+                handler.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_DISCONNECTED)
+
+                verify(exactly = 1) {
+                    eventPublisher.publishEvent(NoteRecordingStoppedEvent(noteId, sessionId))
+                }
             }
 
             it("이미 끝난 세션 중단은 멱등 처리한다") {

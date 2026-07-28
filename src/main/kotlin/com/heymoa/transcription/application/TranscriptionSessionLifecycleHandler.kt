@@ -1,6 +1,8 @@
 package com.heymoa.transcription.application
 
 import com.heymoa.note.application.NoteAccessHandler
+import com.heymoa.note.application.event.NoteRecordingStartedEvent
+import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
@@ -10,6 +12,7 @@ import com.heymoa.transcription.application.exception.TranscriptionSessionNotAct
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -19,9 +22,10 @@ class TranscriptionSessionLifecycleHandler(
     private val sessionRepository: TranscriptionSessionRepository,
     private val noteAccessHandler: NoteAccessHandler,
     private val clock: Clock,
+    private val eventPublisher: ApplicationEventPublisher,
 ) {
     @Transactional(readOnly = true)
-    fun requireConnectable(userId: String, sessionId: String) {
+    fun requireConnectable(userId: String, sessionId: String): String {
         val session = sessionRepository.findById(sessionId)
             ?: throw TranscriptionSessionNotFoundException()
         val note = noteAccessHandler.requireNoteMember(userId, session.noteId)
@@ -29,6 +33,7 @@ class TranscriptionSessionLifecycleHandler(
         if (session.status != TranscriptionSessionStatus.READY) {
             throw TranscriptionSessionNotActiveException()
         }
+        return session.noteId
     }
 
     @Transactional(noRollbackFor = [TranscriptionSessionNotActiveException::class])
@@ -49,6 +54,9 @@ class TranscriptionSessionLifecycleHandler(
             throw TranscriptionSessionNotActiveException()
         }
         session.activate(now)
+        eventPublisher.publishEvent(
+            NoteRecordingStartedEvent(session.noteId, requireNotNull(session.id)),
+        )
         return ActivatedTranscriptionSession.from(session)
     }
 
@@ -67,6 +75,9 @@ class TranscriptionSessionLifecycleHandler(
             throw TranscriptionSessionNotActiveException()
         }
         session.complete(clock.instant())
+        eventPublisher.publishEvent(
+            NoteRecordingStoppedEvent(session.noteId, requireNotNull(session.id)),
+        )
         return TranscriptionSessionResult.from(session)
     }
 
@@ -76,7 +87,13 @@ class TranscriptionSessionLifecycleHandler(
         if (session.status == TranscriptionSessionStatus.READY ||
             session.status == TranscriptionSessionStatus.ACTIVE
         ) {
+            val wasActive = session.status == TranscriptionSessionStatus.ACTIVE
             session.interrupt(reason, clock.instant())
+            if (wasActive) {
+                eventPublisher.publishEvent(
+                    NoteRecordingStoppedEvent(session.noteId, requireNotNull(session.id)),
+                )
+            }
         }
     }
 }

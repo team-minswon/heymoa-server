@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
-  title: Heymoa Realtime Transcription STOMP API
-  version: 2.0.0
+  title: Heymoa Realtime Note STOMP API
+  version: 2.1.0
   description: |
     브라우저와 Heymoa 서버 사이의 STOMP 1.2 over WebSocket 계약이다.
     브라우저는 access_token cookie와 허용된 Origin으로 /ws/transcriptions에 연결한다.
@@ -27,6 +27,18 @@ info:
       그리고 비어 있지 않을 때만 발행된다.
     - **바인딩 전에 보낸 audio·commit·stop은 조용히 버려진다** (오류 event도 없다).
       client는 connected event를 받은 뒤에 오디오를 보낸다.
+
+    ## 노트 토픽
+
+    `/topic/notes/{noteId}`는 노트 멤버에게 회의·녹음·전사·공유 챗 상태를 팬아웃한다.
+    서버는 SUBSCRIBE 시점과 이후 30초마다 멤버십을 확인하며, 권한이 없거나 노트별
+    100개 구독 상한을 넘은 요청은 STOMP ERROR 없이 조용히 거절한다. 브라우저의
+    `/topic/**` 직접 SEND도 조용히 거절한다.
+
+    현재 simple broker와 구독 registry는 단일 JVM 범위이고 outbound executor는
+    4개 worker와 queue 1000을 쓴다. 큐와 worker가 모두 차면 CallerRunsPolicy로
+    producer에 backpressure를 건다. 다중 인스턴스나 이 상한을 넘는 부하가 필요하면
+    Redis/RabbitMQ broker relay와 공유 구독 인가 상태로 교체한다.
 defaultContentType: application/json
 servers:
   production:
@@ -134,6 +146,36 @@ channels:
         $ref: '#/components/messages/CompletedEvent'
       ErrorEvent:
         $ref: '#/components/messages/ErrorEvent'
+  noteTopic:
+    address: /topic/notes/{noteId}
+    title: 노트 멤버용 실시간 event
+    description: |
+      노트 멤버만 구독할 수 있다. 서버는 SUBSCRIBE 시점과 30초마다 멤버십을 재검증한다.
+      권한 상실, 형식 오류, 노트별 100개 구독 상한 초과는 ERROR 없이 조용히 구독을 해제하거나
+      거절한다. 이벤트는 원본 transaction commit 뒤 발행되며, stream 기반 partial과 chat
+      이벤트처럼 transaction 밖에서 생긴 이벤트는 즉시 발행된다.
+    parameters:
+      noteId:
+        $ref: '#/components/parameters/noteId'
+    messages:
+      NoteTranscriptPartialEvent:
+        $ref: '#/components/messages/NoteTranscriptPartialEvent'
+      NoteTranscriptFinalEvent:
+        $ref: '#/components/messages/NoteTranscriptFinalEvent'
+      NoteMeetingStartedEvent:
+        $ref: '#/components/messages/NoteMeetingStartedEvent'
+      NoteMeetingEndedEvent:
+        $ref: '#/components/messages/NoteMeetingEndedEvent'
+      NoteRecordingStartedEvent:
+        $ref: '#/components/messages/NoteRecordingStartedEvent'
+      NoteRecordingStoppedEvent:
+        $ref: '#/components/messages/NoteRecordingStoppedEvent'
+      NoteChatTokenEvent:
+        $ref: '#/components/messages/NoteChatTokenEvent'
+      NoteChatMessageEndEvent:
+        $ref: '#/components/messages/NoteChatMessageEndEvent'
+      NoteChatLockEvent:
+        $ref: '#/components/messages/NoteChatLockEvent'
 operations:
   connectTranscription:
     action: receive
@@ -179,6 +221,25 @@ operations:
       - $ref: '#/channels/transcriptionEvents/messages/FinalEvent'
       - $ref: '#/channels/transcriptionEvents/messages/CompletedEvent'
       - $ref: '#/channels/transcriptionEvents/messages/ErrorEvent'
+  sendNoteTopicEvent:
+    action: send
+    summary: 노트 멤버에게 회의·녹음·전사·공유 챗 상태를 팬아웃한다.
+    description: |
+      transcript.partial은 같은 utteranceId의 누적 snapshot이고 transcript.final은 저장 transaction
+      commit 뒤에만 발행된다. chat.lock의 locked=false는 정상 종료뿐 아니라 중단 시에도 편집 잠금이
+      풀렸음을 알리는 신호다. tool approval 이벤트는 이 토픽에 포함하지 않는다.
+    channel:
+      $ref: '#/channels/noteTopic'
+    messages:
+      - $ref: '#/channels/noteTopic/messages/NoteTranscriptPartialEvent'
+      - $ref: '#/channels/noteTopic/messages/NoteTranscriptFinalEvent'
+      - $ref: '#/channels/noteTopic/messages/NoteMeetingStartedEvent'
+      - $ref: '#/channels/noteTopic/messages/NoteMeetingEndedEvent'
+      - $ref: '#/channels/noteTopic/messages/NoteRecordingStartedEvent'
+      - $ref: '#/channels/noteTopic/messages/NoteRecordingStoppedEvent'
+      - $ref: '#/channels/noteTopic/messages/NoteChatTokenEvent'
+      - $ref: '#/channels/noteTopic/messages/NoteChatMessageEndEvent'
+      - $ref: '#/channels/noteTopic/messages/NoteChatLockEvent'
 components:
   securitySchemes:
     accessCookie:
@@ -199,6 +260,10 @@ components:
         그대로 들어간다 — event message의 header에는 실리지 않는다.
       examples:
         - 550e8400-e29b-41d4-a716-446655440000
+    noteId:
+      description: 구독할 노트의 13자리 TSID
+      examples:
+        - 0HZX2K7M9Q4AB
   messages:
     ConnectCommand:
       name: ConnectCommand
@@ -386,6 +451,208 @@ components:
             type: error
             code: STT_TRANSCRIPTION_FAILED
             message: 실시간 전사 처리에 실패했습니다.
+    NoteTranscriptPartialEvent:
+      name: NoteTranscriptPartialEvent
+      title: 노트의 진행 중인 누적 전사
+      payload:
+        type: object
+        additionalProperties: false
+        required: [type, transcriptionSessionId, utteranceId, text]
+        properties:
+          type:
+            type: string
+            enum: [transcript.partial]
+          transcriptionSessionId:
+            $ref: '#/components/schemas/Tsid'
+          utteranceId:
+            $ref: '#/components/schemas/Tsid'
+          text:
+            type: string
+            minLength: 1
+      examples:
+        - name: partial
+          payload:
+            type: transcript.partial
+            transcriptionSessionId: 0HZX2K7M9Q4AB
+            utteranceId: 0HZX2K7M9Q4AC
+            text: 오늘 회의에서는
+    NoteTranscriptFinalEvent:
+      name: NoteTranscriptFinalEvent
+      title: 노트에 저장된 확정 전사
+      payload:
+        type: object
+        additionalProperties: false
+        required: [type, transcriptionSessionId, segmentId, utteranceId, sequence, text, startedAtMs, endedAtMs]
+        properties:
+          type:
+            type: string
+            enum: [transcript.final]
+          transcriptionSessionId:
+            $ref: '#/components/schemas/Tsid'
+          segmentId:
+            $ref: '#/components/schemas/Tsid'
+          utteranceId:
+            $ref: '#/components/schemas/Tsid'
+          sequence:
+            type: integer
+            format: int64
+            minimum: 1
+          text:
+            type: string
+            minLength: 1
+          startedAtMs:
+            type: integer
+            format: int64
+            minimum: 0
+          endedAtMs:
+            type: integer
+            format: int64
+            minimum: 0
+      examples:
+        - name: final
+          payload:
+            type: transcript.final
+            transcriptionSessionId: 0HZX2K7M9Q4AB
+            segmentId: 0HZX2K7M9Q4AD
+            utteranceId: 0HZX2K7M9Q4AC
+            sequence: 1
+            text: 오늘 회의에서는 출시 일정을 논의했습니다.
+            startedAtMs: 0
+            endedAtMs: 8230
+    NoteMeetingStartedEvent:
+      name: NoteMeetingStartedEvent
+      title: 회의 시작
+      payload:
+        type: object
+        additionalProperties: false
+        required: [type]
+        properties:
+          type:
+            type: string
+            enum: [meeting.started]
+      examples:
+        - name: started
+          payload:
+            type: meeting.started
+    NoteMeetingEndedEvent:
+      name: NoteMeetingEndedEvent
+      title: 회의 종료
+      payload:
+        type: object
+        additionalProperties: false
+        required: [type]
+        properties:
+          type:
+            type: string
+            enum: [meeting.ended]
+      examples:
+        - name: ended
+          payload:
+            type: meeting.ended
+    NoteRecordingStartedEvent:
+      name: NoteRecordingStartedEvent
+      title: 녹음 시작
+      payload:
+        type: object
+        additionalProperties: false
+        required: [type, transcriptionSessionId]
+        properties:
+          type:
+            type: string
+            enum: [recording.started]
+          transcriptionSessionId:
+            $ref: '#/components/schemas/Tsid'
+      examples:
+        - name: started
+          payload:
+            type: recording.started
+            transcriptionSessionId: 0HZX2K7M9Q4AB
+    NoteRecordingStoppedEvent:
+      name: NoteRecordingStoppedEvent
+      title: 녹음 종료
+      payload:
+        type: object
+        additionalProperties: false
+        required: [type, transcriptionSessionId]
+        properties:
+          type:
+            type: string
+            enum: [recording.stopped]
+          transcriptionSessionId:
+            $ref: '#/components/schemas/Tsid'
+      examples:
+        - name: stopped
+          payload:
+            type: recording.stopped
+            transcriptionSessionId: 0HZX2K7M9Q4AB
+    NoteChatTokenEvent:
+      name: NoteChatTokenEvent
+      title: 공유 챗 응답 token
+      payload:
+        type: object
+        additionalProperties: false
+        required: [type, delta]
+        properties:
+          type:
+            type: string
+            enum: [chat.token]
+          delta:
+            type: string
+            minLength: 1
+      examples:
+        - name: token
+          payload:
+            type: chat.token
+            delta: 안녕하세요
+    NoteChatMessageEndEvent:
+      name: NoteChatMessageEndEvent
+      title: 공유 챗 응답 완료
+      payload:
+        type: object
+        additionalProperties: false
+        required: [type, messageId, content]
+        properties:
+          type:
+            type: string
+            enum: [chat.message_end]
+          messageId:
+            type: string
+            minLength: 1
+          content:
+            type: string
+            minLength: 1
+      examples:
+        - name: messageEnd
+          payload:
+            type: chat.message_end
+            messageId: m1
+            content: 안녕하세요
+    NoteChatLockEvent:
+      name: NoteChatLockEvent
+      title: 공유 챗 편집 잠금 상태
+      payload:
+        type: object
+        additionalProperties: false
+        required: [type, chatId, locked, lockedByUserId]
+        properties:
+          type:
+            type: string
+            enum: [chat.lock]
+          chatId:
+            $ref: '#/components/schemas/Tsid'
+          locked:
+            type: boolean
+          lockedByUserId:
+            type: string
+            nullable: true
+            pattern: '^[0-9A-HJKMNP-TV-Z]{13}$'
+      examples:
+        - name: released
+          payload:
+            type: chat.lock
+            chatId: 0HZX2K7M9Q4AF
+            locked: false
+            lockedByUserId: null
   schemas:
     Tsid:
       type: string

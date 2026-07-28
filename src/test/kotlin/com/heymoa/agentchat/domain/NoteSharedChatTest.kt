@@ -108,7 +108,7 @@ class NoteSharedChatTest :
                 val chat = NoteSharedChat.create(noteId, workspaceId)
                 chat.acquireLock(userId, now, 300)
 
-                chat.releaseLockBy(userId, requireNotNull(chat.lockExpiresAt))
+                chat.releaseLockBy(userId, requireNotNull(chat.lockExpiresAt)) shouldBe true
 
                 chat.lockedByUserId shouldBe null
             }
@@ -121,7 +121,7 @@ class NoteSharedChatTest :
                 // TTL을 넘겨 지속된 스트림이 끝나기 전에 같은 유저가 새로 획득한 상황.
                 val afterExpiry = now.plusSeconds(301)
                 chat.acquireLock(userId, afterExpiry, 300)
-                chat.releaseLockBy(userId, staleGeneration)
+                chat.releaseLockBy(userId, staleGeneration) shouldBe false
 
                 chat.lockedByUserId shouldBe userId
                 chat.isLockedAt(afterExpiry) shouldBe true
@@ -131,7 +131,7 @@ class NoteSharedChatTest :
                 val chat = NoteSharedChat.create(noteId, workspaceId)
                 chat.acquireLock(userId, now, 300)
 
-                chat.releaseLockBy(otherUserId, requireNotNull(chat.lockExpiresAt))
+                chat.releaseLockBy(otherUserId, requireNotNull(chat.lockExpiresAt)) shouldBe false
 
                 chat.lockedByUserId shouldBe userId
             }

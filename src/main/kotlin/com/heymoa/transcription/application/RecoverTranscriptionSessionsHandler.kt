@@ -1,9 +1,12 @@
 package com.heymoa.transcription.application
 
+import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
+import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import org.slf4j.LoggerFactory
 import org.springframework.boot.ApplicationArguments
 import org.springframework.boot.ApplicationRunner
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -12,6 +15,7 @@ import java.time.Clock
 class RecoverTranscriptionSessionsHandler(
     private val sessionRepository: TranscriptionSessionRepository,
     private val clock: Clock,
+    private val eventPublisher: ApplicationEventPublisher,
 ) : ApplicationRunner {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -20,7 +24,13 @@ class RecoverTranscriptionSessionsHandler(
         val now = clock.instant()
         val openSessions = sessionRepository.findAllOpenForUpdate()
         openSessions.forEach {
+            val wasActive = it.status == TranscriptionSessionStatus.ACTIVE
             it.interrupt(TranscriptionSessionEndReason.INTERNAL_ERROR, now)
+            if (wasActive) {
+                eventPublisher.publishEvent(
+                    NoteRecordingStoppedEvent(it.noteId, requireNotNull(it.id)),
+                )
+            }
         }
         if (openSessions.isNotEmpty()) {
             log.warn(

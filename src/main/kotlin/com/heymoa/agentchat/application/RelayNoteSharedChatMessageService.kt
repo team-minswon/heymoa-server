@@ -7,8 +7,12 @@ import com.heymoa.agentchat.application.exception.AgentChatStreamException
 import com.heymoa.agentchat.application.exception.ChatLockedException
 import com.heymoa.agentchat.domain.AgentChatScope
 import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
+import com.heymoa.note.application.event.NoteChatLockEvent
+import com.heymoa.note.application.event.NoteChatStreamEvent
+import com.heymoa.note.application.event.NoteTopicEvent
 import com.heymoa.user.application.UserNameHandler
 import org.slf4j.LoggerFactory
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import java.time.Instant
 
@@ -24,6 +28,7 @@ class RelayNoteSharedChatMessageService(
     private val appendNoteSharedChatMessageHandler: AppendNoteSharedChatMessageHandler,
     private val toolApprovalEventHandler: ToolApprovalEventHandler,
     private val dispatchAgentChatHandler: DispatchAgentChatHandler,
+    private val eventPublisher: ApplicationEventPublisher,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -34,16 +39,21 @@ class RelayNoteSharedChatMessageService(
      */
     fun acquireLock(userId: String, noteId: String): AcquiredNoteSharedChatLock {
         val chat = noteSharedChatLockHandler.acquire(userId, noteId)
-        return AcquiredNoteSharedChatLock(
+        val lock = AcquiredNoteSharedChatLock(
+            noteId = noteId,
             chatId = requireNotNull(chat.id),
             workspaceId = chat.workspaceId,
             generation = requireNotNull(chat.lockExpiresAt),
         )
+        publish(NoteChatLockEvent(noteId, lock.chatId, userId))
+        return lock
     }
 
     /** 획득만 하고 중계를 시작하지 못한 경우(executor 거부)용 해제. 안 풀면 TTL만큼 노트가 잠긴다. */
     fun releaseLock(userId: String, lock: AcquiredNoteSharedChatLock) {
-        noteSharedChatLockHandler.release(lock.chatId, userId, lock.generation)
+        if (noteSharedChatLockHandler.release(lock.chatId, userId, lock.generation)) {
+            publish(NoteChatLockEvent(lock.noteId, lock.chatId, null))
+        }
     }
 
     fun relay(
@@ -58,6 +68,7 @@ class RelayNoteSharedChatMessageService(
         var generation = lock.generation
         // 개인 챗봇과 대칭 — 이 스트림이 등록한 승인만 만료 대상이다(chatId 전체 만료 금지).
         val registeredApprovalIds = mutableSetOf<String>()
+        var lockReleasePublished = false
 
         try {
             val requestedBy = userNameHandler.requireName(userId)
@@ -128,7 +139,12 @@ class RelayNoteSharedChatMessageService(
                 }
                 // 종료 이벤트는 보류했다가 잠금을 푼 뒤 내보낸다 — 먼저 보내면 클라이언트의
                 // 즉시 재전송이 아직 남아 있는 잠금에 걸린다. error도 terminal이라 같이 다룬다.
-                if (name in TERMINAL_EVENTS) terminalEvent = name to data else onEvent(name, data)
+                if (name in TERMINAL_EVENTS) {
+                    terminalEvent = name to data
+                } else {
+                    if (name == TOKEN_EVENT) publish(NoteChatStreamEvent(noteId, name, data))
+                    onEvent(name, data)
+                }
             }
             // 스트림이 도는 동안 시작자가 회의를 종료·일시정지했으면 응답을 기록하지 않는다.
             // 여기서 끊기면 보류 중인 종료 이벤트 대신 오류가 나가 web이 재시도 UX로 처리한다.
@@ -144,11 +160,17 @@ class RelayNoteSharedChatMessageService(
             }
             // 종료 이벤트보다 먼저 해제한다 — 뒤로 미루면 클라이언트가 message_end 직후 보낸
             // 다음 메시지가 아직 남아 있는 잠금에 걸려 간헐적으로 CHAT_LOCKED가 된다.
-            noteSharedChatLockHandler.release(lock.chatId, userId, generation)
-            terminalEvent?.let { (name, data) -> onEvent(name, data) }
+            lockReleasePublished = noteSharedChatLockHandler.release(lock.chatId, userId, generation)
+            if (lockReleasePublished) publish(NoteChatLockEvent(noteId, lock.chatId, null))
+            terminalEvent?.let { (name, data) ->
+                if (name == MESSAGE_END_EVENT) publish(NoteChatStreamEvent(noteId, name, data))
+                onEvent(name, data)
+            }
         } finally {
             // 실패 경로용 안전망. 위에서 이미 풀었다면 세대가 달라져 no-op이다.
-            noteSharedChatLockHandler.release(lock.chatId, userId, generation)
+            if (!lockReleasePublished && noteSharedChatLockHandler.release(lock.chatId, userId, generation)) {
+                publish(NoteChatLockEvent(noteId, lock.chatId, null))
+            }
             // 잠금 해제 뒤 이 스트림의 잔존 PENDING 승인 정리 — 스트림이 끝나면 승인은 더 진행될 수 없다.
             // M2: 여기서 던지면 원래 흐름(정상 종료든 위에서 발생한 예외든)을 삼키므로 감싼다.
             runCatching { toolApprovalEventHandler.expirePending(registeredApprovalIds) }
@@ -167,8 +189,15 @@ class RelayNoteSharedChatMessageService(
         return noteSharedChatLockHandler.renew(chatId, userId, generation)
     }
 
+    private fun publish(event: NoteTopicEvent) {
+        runCatching { eventPublisher.publishEvent(event) }
+            .onFailure { log.warn("노트 공유챗 토픽 이벤트 발행 실패: noteId={}", event.noteId, it) }
+    }
+
     companion object {
-        private val TERMINAL_EVENTS = setOf("message_end", "error")
+        private const val TOKEN_EVENT = "token"
+        private const val MESSAGE_END_EVENT = "message_end"
+        private val TERMINAL_EVENTS = setOf(MESSAGE_END_EVENT, "error")
         private const val LOCK_LOST_MESSAGE = "입력 잠금이 만료되어 다른 멤버에게 넘어갔습니다."
     }
 }

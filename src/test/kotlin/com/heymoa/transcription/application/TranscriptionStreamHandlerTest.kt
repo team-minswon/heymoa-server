@@ -1,6 +1,7 @@
 package com.heymoa.transcription.application
 
-import com.heymoa.transcription.application.dto.ActivatedTranscriptionSession
+import com.heymoa.note.application.event.NoteTranscriptFinalEvent
+import com.heymoa.note.application.event.NoteTranscriptPartialEvent
 import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
 import com.heymoa.transcription.application.dto.TranscriptSegmentResult
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
@@ -21,6 +22,7 @@ import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.util.unit.DataSize
 import java.net.URI
 import java.time.Duration
@@ -31,6 +33,7 @@ class TranscriptionStreamHandlerTest :
     DescribeSpec({
         val userId = "0HZX2K7M9Q4AA"
         val sessionId = "0HZX2K7M9Q4AB"
+        val noteId = "0HZX2K7M9Q4AC"
 
         fun fixture(
             drainTimeout: Duration = Duration.ofMillis(50),
@@ -41,11 +44,15 @@ class TranscriptionStreamHandlerTest :
             val client = mockk<ElevenLabsRealtimeTranscriptionClient>()
             val connection = mockk<ElevenLabsRealtimeTranscriptionConnection>()
             val metrics = mockk<TranscriptionMetrics>(relaxed = true)
+            val eventPublisher = mockk<ApplicationEventPublisher>(relaxed = true)
             val callback = slot<(ElevenLabsRealtimeTranscriptionEvent) -> Unit>()
-            every { lifecycle.requireConnectable(userId, sessionId) } answers { order += "authorize" }
+            every { lifecycle.requireConnectable(userId, sessionId) } answers {
+                order += "authorize"
+                noteId
+            }
             every { lifecycle.activate(userId, sessionId) } answers {
                 order += "activate"
-                ActivatedTranscriptionSession(sessionId)
+                mockk()
             }
             every { lifecycle.complete(sessionId) } answers {
                 order += "complete"
@@ -77,8 +84,9 @@ class TranscriptionStreamHandlerTest :
                 client,
                 properties(drainTimeout),
                 metrics,
+                eventPublisher,
             )
-            return Fixture(handler, lifecycle, persistence, client, connection, callback, order)
+            return Fixture(handler, lifecycle, persistence, client, connection, eventPublisher, callback, order)
         }
 
         fun Fixture.connect(
@@ -152,6 +160,28 @@ class TranscriptionStreamHandlerTest :
                     it.utteranceId
                 }.distinct().size shouldBe
                     1
+                verify(exactly = 1) {
+                    fixture.eventPublisher.publishEvent(
+                        match<NoteTranscriptPartialEvent> {
+                            it.noteId == noteId &&
+                                it.transcriptionSessionId == sessionId &&
+                                it.text == "안녕하세요"
+                        },
+                    )
+                }
+            }
+
+            it("트랜잭션 밖 토픽 발행 실패가 녹음자 전사를 끊지 않는다") {
+                val fixture = fixture()
+                every { fixture.eventPublisher.publishEvent(any()) } throws IllegalStateException("broker")
+                val events = fixture.connect()
+
+                fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.Partial("안녕"))
+
+                events.filterIsInstance<TranscriptionStreamEvent.Partial>().single().text shouldBe "안녕"
+                verify(exactly = 0) {
+                    fixture.lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.INTERNAL_ERROR)
+                }
             }
 
             it("committed final은 DB 저장 반환 뒤에만 보낸다") {
@@ -162,6 +192,16 @@ class TranscriptionStreamHandlerTest :
                 fixture.callback.captured(ElevenLabsRealtimeTranscriptionEvent.Committed("확정"))
 
                 fixture.order.takeLast(2).shouldContainExactly("persist-1", "Final")
+                verify(exactly = 1) {
+                    fixture.eventPublisher.publishEvent(
+                        match<NoteTranscriptFinalEvent> {
+                            it.noteId == noteId &&
+                                it.transcriptionSessionId == sessionId &&
+                                it.sequence == 1L &&
+                                it.text == "확정"
+                        },
+                    )
+                }
             }
 
             it("VAD commit마다 새 utterance와 증가하는 sequence를 사용한다") {
@@ -409,6 +449,7 @@ class TranscriptionStreamHandlerTest :
         val persistence: PersistTranscriptSegmentHandler,
         val client: ElevenLabsRealtimeTranscriptionClient,
         val connection: ElevenLabsRealtimeTranscriptionConnection,
+        val eventPublisher: ApplicationEventPublisher,
         val callback: io.mockk.CapturingSlot<(ElevenLabsRealtimeTranscriptionEvent) -> Unit>,
         val order: MutableList<String>,
     )

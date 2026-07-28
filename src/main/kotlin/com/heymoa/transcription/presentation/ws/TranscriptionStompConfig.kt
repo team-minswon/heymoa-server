@@ -1,27 +1,34 @@
 package com.heymoa.transcription.presentation.ws
 
 import com.heymoa.common.presentation.api.security.AuthProperties
+import com.heymoa.note.presentation.ws.NoteTopicProperties
+import com.heymoa.note.presentation.ws.NoteTopicSubscriptionInterceptor
 import com.heymoa.transcription.infra.TranscriptionProperties
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean
 import org.springframework.boot.web.servlet.server.ServletWebServerFactory
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.messaging.simp.config.ChannelRegistration
 import org.springframework.messaging.simp.config.MessageBrokerRegistry
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer
 import org.springframework.web.socket.config.annotation.WebSocketTransportRegistration
 import org.springframework.web.socket.server.standard.ServletServerContainerFactoryBean
+import java.util.concurrent.ThreadPoolExecutor
 
 @Configuration
 @EnableWebSocketMessageBroker
 class TranscriptionStompConfig(
     private val authProperties: AuthProperties,
     private val properties: TranscriptionProperties,
+    private val noteTopicProperties: NoteTopicProperties,
+    private val noteTopicSubscriptionInterceptor: NoteTopicSubscriptionInterceptor,
 ) : WebSocketMessageBrokerConfigurer {
     override fun configureMessageBroker(registry: MessageBrokerRegistry) {
-        registry.enableSimpleBroker("/queue")
+        registry.enableSimpleBroker("/queue", "/topic")
             .setTaskScheduler(transcriptionStompTaskScheduler())
             .setHeartbeatValue(longArrayOf(10_000, 10_000))
         registry.setApplicationDestinationPrefixes("/app")
@@ -35,6 +42,14 @@ class TranscriptionStompConfig(
         registry.setPreserveReceiveOrder(true)
     }
 
+    override fun configureClientInboundChannel(registration: ChannelRegistration) {
+        registration.interceptors(noteTopicSubscriptionInterceptor)
+    }
+
+    override fun configureClientOutboundChannel(registration: ChannelRegistration) {
+        registration.taskExecutor(noteTopicOutboundExecutor())
+    }
+
     override fun configureWebSocketTransport(registration: WebSocketTransportRegistration) {
         val limits = properties.websocket
         registration
@@ -43,10 +58,34 @@ class TranscriptionStompConfig(
             .setSendBufferSizeLimit(limits.sendBufferSize.toBytes().toInt())
     }
 
-    @Bean
+    @Bean("transcriptionStompTaskScheduler")
     fun transcriptionStompTaskScheduler(): ThreadPoolTaskScheduler = ThreadPoolTaskScheduler().apply {
         poolSize = 1
         setThreadNamePrefix("transcription-stomp-heartbeat-")
+    }
+
+    @Bean("taskScheduler")
+    fun applicationTaskScheduler(): ThreadPoolTaskScheduler = ThreadPoolTaskScheduler().apply {
+        poolSize = 2
+        setThreadNamePrefix("application-scheduler-")
+    }
+
+    @Bean("noteTopicRevalidationScheduler")
+    fun noteTopicRevalidationScheduler(): ThreadPoolTaskScheduler = ThreadPoolTaskScheduler().apply {
+        poolSize = 1
+        setThreadNamePrefix("note-topic-revalidation-")
+    }
+
+    @Bean
+    fun noteTopicOutboundExecutor(): ThreadPoolTaskExecutor {
+        val outbound = noteTopicProperties.outbound
+        return ThreadPoolTaskExecutor().apply {
+            corePoolSize = outbound.corePoolSize
+            maxPoolSize = outbound.maxPoolSize
+            queueCapacity = outbound.queueCapacity
+            setRejectedExecutionHandler(ThreadPoolExecutor.CallerRunsPolicy())
+            setThreadNamePrefix("stomp-outbound-")
+        }
     }
 
     @Bean

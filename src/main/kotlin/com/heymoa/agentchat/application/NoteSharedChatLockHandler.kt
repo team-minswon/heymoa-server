@@ -66,9 +66,9 @@ class NoteSharedChatLockHandler(
      * 읽은 뒤 상대가 커밋한 새 잠금을 이 flush가 null로 덮어쓰는 lost update가 생긴다.
      */
     @Transactional
-    fun release(chatId: String, userId: String, acquiredExpiresAt: Instant) {
-        val chat = noteSharedChatRepository.findByIdForUpdate(chatId) ?: return
-        chat.releaseLockBy(userId, acquiredExpiresAt)
+    fun release(chatId: String, userId: String, acquiredExpiresAt: Instant): Boolean {
+        val chat = noteSharedChatRepository.findByIdForUpdate(chatId) ?: return false
+        return chat.releaseLockBy(userId, acquiredExpiresAt)
     }
 
     /**

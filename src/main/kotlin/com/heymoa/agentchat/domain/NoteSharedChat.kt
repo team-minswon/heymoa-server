@@ -70,9 +70,10 @@ class NoteSharedChat private constructor(
      * 그 사이 같은 유저가 재획득한 새 잠금까지 지워 제3자가 실행 중인 스트림에 끼어들 수 있다.
      * 세대 식별자는 획득 시 계산된 만료 시각이다 — 재획득은 만료 이후에만 가능하므로 항상 커진다.
      */
-    fun releaseLockBy(userId: String, acquiredExpiresAt: Instant) {
-        if (lockedByUserId != userId || lockExpiresAt != acquiredExpiresAt) return
+    fun releaseLockBy(userId: String, acquiredExpiresAt: Instant): Boolean {
+        if (lockedByUserId != userId || lockExpiresAt != acquiredExpiresAt) return false
         releaseLock()
+        return true
     }
 
     fun releaseLock() {
