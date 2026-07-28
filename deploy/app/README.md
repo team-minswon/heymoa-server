@@ -1,8 +1,9 @@
 # HeyMoa API 배포
 
 EC2에서는 Docker가 애플리케이션을 빌드하고 실행한다. EC2 호스트에 JDK나 Gradle을
-설치하지 않는다. `deploy.sh`가 RDS 관리형 Secret을 읽어 환경변수로 주입하고,
-Docker의 builder 단계가 `bootJar`를 만든 뒤 JRE 실행 이미지를 생성한다.
+설치하지 않는다. `deploy.sh`가 Secrets Manager에서 앱 설정과 RDS 자격증명을 읽어
+환경변수로 주입하고, Docker의 builder 단계가 `bootJar`를 만든 뒤 JRE 실행 이미지를
+생성한다.
 
 ## 사전 조건
 
@@ -15,7 +16,7 @@ aws --version
 jq --version
 ```
 
-EC2에 연결된 IAM Role에는 대상 RDS Secret의
+EC2에 연결된 IAM Role에는 **앱 설정 Secret과 RDS Secret 둘 다**에 대한
 `secretsmanager:GetSecretValue` 권한이 있어야 한다. EC2에 AWS Access Key를 저장하거나
 `aws configure`를 실행하지 않는다.
 
@@ -25,39 +26,138 @@ IAM Role 적용 여부는 다음 명령으로 확인한다.
 aws sts get-caller-identity
 ```
 
-## `.env.prod`
+## 앱 설정 Secret (APP-260)
 
-`.env.prod`는 저장소 루트에 둔다. 예를 들어 저장소가
-`/home/ubuntu/heymoa-server`에 있다면 파일 경로는
-`/home/ubuntu/heymoa-server/.env.prod`이다.
+앱 설정은 Secrets Manager의 **`heymoa/server/prod`** 에 JSON 하나로 둔다. `deploy.sh`가 이
+Secret의 모든 키를 환경변수로 export하고 compose가 그것을 읽는다. 예전에는 저장소 루트의
+`.env.prod` 파일이 이 자리였다 — 파일은 EC2를 잃으면 같이 잃고, 두 서비스의 설정 보관
+방식이 달라 heymoa-ai(`heymoa/ai/prod`)와 절차가 갈라졌다.
 
-현재 필요한 값은 다음과 같다.
+현재 필요한 키는 다음과 같다. **값은 전부 JSON 문자열이고 개행이 없어야 한다.** 숫자도
+따옴표로 감싼다(`"DB_PORT": "5432"`). `deploy.sh`가 배포 전에 둘 다 검사해서 막는다.
 
-```dotenv
-DB_HOST=heymoa-postgres.cb8mcs8m8yru.ap-northeast-2.rds.amazonaws.com
-DB_PORT=5432
-DB_NAME=postgres
+특히 **JSON `null`을 넣으면 안 된다.** 값이 `null`이면 변환이 `KEY=null`이라는 *문자열*을
+만들고, compose의 `${VAR:?}`는 값이 들어왔다고 보고 통과시킨다. `INTERNAL_API_TOKEN`이
+그렇게 되면 서버가 `"null"`을 공유 시크릿으로 쓰면서 정상 기동한다. 비워둘 키는 `null`이
+아니라 빈 문자열(`""`)을 쓴다.
 
-OAUTH2_GOOGLE_CLIENT_ID=
-OAUTH2_GOOGLE_CLIENT_SECRET=
-ACCESS_TOKEN_SECRET=
-REFRESH_TOKEN_HASH_SECRET=
-ELEVENLABS_API_KEY=
+| 키 | 비고 |
+|---|---|
+| `DB_HOST` `DB_PORT` `DB_NAME` | RDS endpoint·포트·데이터베이스. 비밀이 아니지만 같이 둔다 |
+| `OAUTH2_GOOGLE_CLIENT_ID` `OAUTH2_GOOGLE_CLIENT_SECRET` | |
+| `ACCESS_TOKEN_SECRET` `REFRESH_TOKEN_HASH_SECRET` | |
+| `ELEVENLABS_API_KEY` | 사용하지 않을 때는 빈 문자열로 둘 수 있다 |
+| `INTEGRATION_TOKEN_ENCRYPTION_KEY` `INTEGRATION_TOKEN_ENCRYPTION_SALT` `INTEGRATION_OAUTH_STATE_KEY` `INTERNAL_API_TOKEN` `OAUTH2_LINEAR_CLIENT_ID` `OAUTH2_LINEAR_CLIENT_SECRET` `OAUTH2_GITHUB_CLIENT_ID` `OAUTH2_GITHUB_CLIENT_SECRET` | 도구 연동(APP-68). **8개 전부 필수** — 없으면 컨테이너가 기동에 실패한다 |
+| `ANALYSIS_AI_BASE_URL` `ANALYSIS_AI_CALLBACK_BASE_URL` | heymoa-ai 별도 EC2(APP-190). **둘 다 필수** |
 
-# 도구 연동(APP-68) — 아래 8개는 필수. 없으면 컨테이너가 기동에 실패한다.
-INTEGRATION_TOKEN_ENCRYPTION_KEY=
-INTEGRATION_TOKEN_ENCRYPTION_SALT=
-INTEGRATION_OAUTH_STATE_KEY=
-INTERNAL_API_TOKEN=
-OAUTH2_LINEAR_CLIENT_ID=
-OAUTH2_LINEAR_CLIENT_SECRET=
-OAUTH2_GITHUB_CLIENT_ID=
-OAUTH2_GITHUB_CLIENT_SECRET=
+`DB_USERNAME`·`DB_PASSWORD`는 **여기 넣지 않는다.** RDS 관리형 Secret이 7일마다 회전하므로
+복사해두면 회전 즉시 낡는다. `deploy.sh`가 매 배포에 `rds!db-...`에서 직접 읽는다.
 
-# heymoa-ai 별도 EC2(APP-190) — 아래 2개도 필수. 없으면 컨테이너가 기동에 실패한다.
-ANALYSIS_AI_BASE_URL=
-ANALYSIS_AI_CALLBACK_BASE_URL=
+### Secret을 다루는 두 가지 원칙
+
+아래 명령들이 왜 이런 모양인지의 이유다. 편해 보이는 축약형이 전부 이 둘을 어긴다.
+
+1. **Secret을 명령줄 인자에 두지 않는다.** `--secret-string "$(...)"`처럼 쓰면 값이 프로세스
+   인자로 들어가고, 같은 호스트의 다른 사용자가 `ps`나 `/proc/<pid>/cmdline`으로 읽는다.
+   `/proc/<pid>/cmdline`은 다른 사용자에게도 열려 있다. 표준입력으로 넘기고
+   `--secret-string file:///dev/stdin`을 쓴다.
+2. **Secret을 파일에 떨구지 않는다.** 꼭 필요하면 `umask 077`을 먼저 건다. 기본 `umask 022`로
+   만든 파일은 지우기 전까지 누구나 읽을 수 있고, `shred`는 그 창을 좁힐 뿐 없애지 못한다.
+
+3. **Secret을 명령문에 타이핑하지 않는다.** 히스토리가 켜진 셸에서 `KEY='실제값'`을 실행하면
+   `~/.bash_history`에 평문으로 남는다. `read -rs`로 받는다 — 화면에도 히스토리에도 안 남는다.
+
+값을 셸 변수로 넘길 때도 `jq --arg`가 아니라 `env.VAR`를 쓴다. `--arg`는 값을 jq의 인자에
+실어 다시 1번에 걸린다. 환경변수는 같은 사용자와 root만 읽는다.
+
+### 값을 바꿀 때
+
+전체를 덮어쓰는 API라 한 키만 바꾸려면 읽어서 병합한 뒤 다시 쓴다. 값은 화면·인자·히스토리
+어디에도 남지 않는다.
+
+```bash
+read -rsp 'ELEVENLABS_API_KEY: ' NEW_VALUE && echo
+export NEW_VALUE
+
+aws secretsmanager get-secret-value --region ap-northeast-2 \
+  --secret-id heymoa/server/prod --query SecretString --output text --no-cli-pager \
+  | jq -c 'if env.NEW_VALUE == null then error("NEW_VALUE is not exported") else .ELEVENLABS_API_KEY = env.NEW_VALUE end' \
+  | aws secretsmanager put-secret-value --region ap-northeast-2 \
+      --secret-id heymoa/server/prod \
+      --secret-string file:///dev/stdin
+
+unset NEW_VALUE
 ```
+
+**`export`를 빼지 않는다.** `NEW_VALUE=... aws ... | jq ...` 형태로 앞에 붙이면 그 할당은
+파이프라인의 **첫 명령에만** 적용된다. `jq`는 변수를 못 보고 `env.NEW_VALUE`가 `null`이 되어
+**대상 키를 `null`로 덮어쓴다.** Secrets Manager는 그것을 그대로 저장하고, 다음 배포에서
+빈 값으로 앱이 뜬다.
+
+바꾼 뒤에는 `deploy.sh`를 다시 실행해야 반영된다. `docker restart`는 기존 컨테이너의
+환경변수를 그대로 유지한다.
+
+### 최초 생성 — 인스턴스를 재생성했거나 Secret을 새로 만들 때만
+
+dotenv를 JSON으로 바꿔 그대로 흘려보낸다. 중간 파일을 만들지 않으므로 지울 것도 없다.
+
+**아래 변환기는 dotenv 파서가 아니다.** 줄을 첫 `=`에서 자를 뿐이라 따옴표·인라인 주석·
+이스케이프를 해석하지 못한다. compose는 `KEY="abc"`를 `abc`로 읽지만 이 변환기는 따옴표까지
+포함한 `"abc"`를 저장한다 — 토큰이나 키가 그 형태였다면 **배포는 성공하고 인증만 조용히
+실패한다.** 그래서 변환 전에 그런 줄이 있는지 먼저 본다.
+
+```bash
+# 1. 지원하지 않는 문법 탐지. 출력이 있으면 그 줄은 손으로 옮긴다 (따옴표를 벗기고,
+#    인라인 주석을 지우고, 이스케이프를 실제 값으로 편 뒤 다시 돌린다).
+grep -nE '=[[:space:]]*["'"'"']|[[:space:]]#|\\' .env.prod
+```
+
+출력이 없는 것을 확인한 뒤에 옮긴다.
+
+```bash
+readonly ENV_TO_JSON='[inputs
+  | select(length > 0 and (startswith("#") | not))
+  | split("=")
+  | {(.[0]): (.[1:] | join("="))}] | add'
+
+# 2. 개행이 든 값도 이 방식으로는 옮길 수 없다. 출력이 없어야 한다.
+jq -Rn "${ENV_TO_JSON}" < .env.prod | jq -r 'to_entries[] | select(.value | test("\n")) | .key'
+
+# 3. 옮긴다.
+jq -Rn "${ENV_TO_JSON}" < .env.prod \
+  | aws secretsmanager create-secret --region ap-northeast-2 \
+      --name heymoa/server/prod \
+      --description "heymoa-server runtime secrets" \
+      --secret-string file:///dev/stdin
+```
+
+옮긴 뒤 키가 빠지지 않았는지 센다. 값은 보지 않는다.
+
+```bash
+aws secretsmanager get-secret-value --region ap-northeast-2 \
+  --secret-id heymoa/server/prod --query SecretString --output text --no-cli-pager \
+  | jq -r 'keys[]' | wc -l
+grep -cvE '^\s*(#|$)' .env.prod
+```
+
+IAM은 운영자 세션에서 붙인다. **EC2 안에서 실행하면 `AccessDenied`가 난다** — 인스턴스
+Role에는 `iam:PutRolePolicy`가 없고, 자기 자신에게 권한을 주는 것도 옳지 않다.
+
+```bash
+aws iam put-role-policy --role-name heymoa-ec2-role \
+  --policy-name heymoa-server-secret-read \
+  --policy-document '{
+    "Version":"2012-10-17",
+    "Statement":[{
+      "Effect":"Allow",
+      "Action":"secretsmanager:GetSecretValue",
+      "Resource":"arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-*"
+    }]
+  }'
+```
+
+끝의 `-*`를 빼지 않는다. Secrets Manager가 이름 뒤에 6자리 무작위 suffix를 붙이므로 정확한
+이름만 적으면 **권한이 매칭되지 않는다.**
 
 `INTEGRATION_TOKEN_ENCRYPTION_KEY`는 임의의 비밀 문자열, `INTEGRATION_TOKEN_ENCRYPTION_SALT`는
 **16진수(hex) 문자열**이어야 한다(예: `openssl rand -hex 8`). `INTEGRATION_OAUTH_STATE_KEY`는 HMAC 서명 키다.
@@ -72,19 +172,11 @@ redirect URI `{api-base-url}/v1/integrations/{LINEAR|GITHUB}/callback`를 등록
 거치지 않는다. 이 값이 바뀌는 경우(heymoa-ai EC2 재생성 등)는 [문제 확인](#문제-확인)의
 `analysis.ai` 관련 오류를 참고한다.
 
-`ELEVENLABS_API_KEY`를 사용하지 않을 때는 빈 값으로 둘 수 있다. RDS 관리형 Secret에는
-`username`과 `password`만 있으므로 이 두 값만 `deploy.sh`가 Secrets Manager에서 읽는다.
-RDS endpoint인 `DB_HOST`, PostgreSQL 포트인 `DB_PORT`, 접속할 데이터베이스인 `DB_NAME`은
-`.env.prod`에 둔다. `OPENAI_API_KEY`와 `TZ`는 현재 API 운영 설정에서 사용하지 않는다.
-
-파일에는 Secret이 있으므로 권한을 제한한다.
+`OPENAI_API_KEY`와 `TZ`는 현재 API 운영 설정에서 사용하지 않는다.
 
 ```bash
-chmod 600 .env.prod
 chmod 700 deploy/app/deploy.sh
 ```
-
-`.env.prod`는 Git에 커밋하지 않는다.
 
 ## 최초 배포
 
@@ -100,11 +192,12 @@ git pull --ff-only origin dev
 저장소 위치가 다르면 첫 번째 `cd`만 실제 경로에 맞춘다. `deploy.sh`는 자신의 위치를
 기준으로 저장소 루트를 찾으므로 절대 경로로 실행해도 된다.
 
-기본 AWS 리전과 DB Secret ID는 스크립트에 설정되어 있다. 다른 값을 사용할 때만 실행
+기본 AWS 리전과 두 Secret ID는 스크립트에 설정되어 있다. 다른 값을 사용할 때만 실행
 환경변수로 덮어쓴다.
 
 ```bash
 AWS_REGION=ap-northeast-2 \
+APP_SECRET_ID='heymoa/server/staging' \
 DB_SECRET_ID='rds!db-다른-secret-id' \
 ./deploy/app/deploy.sh
 ```
@@ -123,13 +216,12 @@ git pull --ff-only origin dev
 
 ```bash
 docker compose \
-  --env-file .env.prod \
   -f deploy/app/compose.yml \
   up -d --build api-server
 ```
 
-이 명령만 직접 실행하면 RDS Secret에서 가져오는 `DB_USERNAME`, `DB_PASSWORD`가 없어서
-실패한다. 실제 배포에는 항상 `deploy.sh`를 사용한다.
+이 명령만 직접 실행하면 두 Secret에서 가져오는 앱 설정과 `DB_USERNAME`·`DB_PASSWORD`가
+셸 환경에 없어서 `is required`로 실패한다. 실제 배포에는 항상 `deploy.sh`를 사용한다.
 
 `--build`가 Docker 내부에서 최신 소스로 JAR와 이미지를 다시 만든다. 빌드가 성공하면
 Compose가 기존 컨테이너를 새 이미지로 교체한다. 빌드가 실패하면 새 이미지로 교체하지
@@ -398,7 +490,7 @@ docker stop heymoa-app
 docker start heymoa-app
 ```
 
-코드나 `.env.prod`, DB Secret이 변경되었다면 `docker restart` 대신 반드시 새 배포를
+코드나 앱 설정 Secret, DB Secret이 변경되었다면 `docker restart` 대신 반드시 새 배포를
 실행한다.
 
 ```bash
@@ -415,25 +507,38 @@ docker ps --all --filter name=heymoa-app
 docker logs --tail 300 heymoa-app
 ```
 
-Secret 조회만 확인할 때는 값을 화면에 출력하지 않고 ARN만 조회한다.
+Secret 조회만 확인할 때는 값을 화면에 출력하지 않고 ARN만 조회한다. 둘 다 읽히는지 본다.
+
+```bash
+for secret_id in 'heymoa/server/prod' 'rds!db-6e699368-28b6-44df-a65c-203c66dc1d32'; do
+  aws secretsmanager get-secret-value \
+    --region ap-northeast-2 \
+    --secret-id "${secret_id}" \
+    --query ARN \
+    --output text \
+    --no-cli-pager
+done
+```
+
+값을 보지 않고 어떤 키가 들어 있는지만 확인할 때는 키 목록만 뽑는다.
 
 ```bash
 aws secretsmanager get-secret-value \
   --region ap-northeast-2 \
-  --secret-id 'rds!db-6e699368-28b6-44df-a65c-203c66dc1d32' \
-  --query ARN \
-  --output text \
-  --no-cli-pager
+  --secret-id heymoa/server/prod \
+  --query SecretString --output text --no-cli-pager | jq -r 'keys[]'
 ```
 
 주요 실패 원인은 다음과 같다.
 
-- `AccessDeniedException`: EC2 IAM Role의 Secret 읽기 권한 확인
+- `AccessDeniedException`: EC2 IAM Role의 Secret 읽기 권한 확인. 앱 설정 Secret을 새로
+  만들었다면 인라인 정책(`heymoa-server-secret-read`)의 리소스 ARN 끝에 `-*`가 있는지 본다
 - `Required command not found`: EC2에 표시된 명령 설치
-- Compose의 `is required` 오류: `.env.prod`의 필수 앱 설정 확인
+- `Secret values must not contain newlines`: 해당 키의 값에서 개행을 없애고 Secret을 다시 쓴다
+- Compose의 `is required` 오류: 앱 설정 Secret에 그 키가 있는지 위 키 목록 명령으로 확인
 - DB 연결 실패: RDS Security Group, Secret 상태, `DB_NAME=postgres` 확인
 - Docker 빌드 중 메모리 부족: 기존 불필요 컨테이너와 이미지 사용량 확인
-- 분석 요청이 안 나가거나(`analysis.ai.base-url` 오류) 콜백이 안 옴: `.env.prod`의
+- 분석 요청이 안 나가거나(`analysis.ai.base-url` 오류) 콜백이 안 옴: 앱 설정 Secret의
   `ANALYSIS_AI_BASE_URL`·`ANALYSIS_AI_CALLBACK_BASE_URL`이 heymoa-ai EC2의 실제 사설
   IP로 설정됐는지 확인. heymoa-ai EC2를 재생성했다면 사설 IP가 바뀌었을 수 있다
 - heymoa-ai 쪽에서 `/internal/**` 호출이 401: 이 서버의 `INTERNAL_API_TOKEN`과
