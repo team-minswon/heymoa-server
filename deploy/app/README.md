@@ -59,23 +59,35 @@ Secret의 모든 키를 환경변수로 export하고 compose가 그것을 읽는
 2. **Secret을 파일에 떨구지 않는다.** 꼭 필요하면 `umask 077`을 먼저 건다. 기본 `umask 022`로
    만든 파일은 지우기 전까지 누구나 읽을 수 있고, `shred`는 그 창을 좁힐 뿐 없애지 못한다.
 
+3. **Secret을 명령문에 타이핑하지 않는다.** 히스토리가 켜진 셸에서 `KEY='실제값'`을 실행하면
+   `~/.bash_history`에 평문으로 남는다. `read -rs`로 받는다 — 화면에도 히스토리에도 안 남는다.
+
 값을 셸 변수로 넘길 때도 `jq --arg`가 아니라 `env.VAR`를 쓴다. `--arg`는 값을 jq의 인자에
 실어 다시 1번에 걸린다. 환경변수는 같은 사용자와 root만 읽는다.
 
 ### 값을 바꿀 때
 
-전체를 덮어쓰는 API라 한 키만 바꾸려면 읽어서 병합한 뒤 다시 쓴다. 값은 화면에도 인자에도
-나오지 않는다.
+전체를 덮어쓰는 API라 한 키만 바꾸려면 읽어서 병합한 뒤 다시 쓴다. 값은 화면·인자·히스토리
+어디에도 남지 않는다.
 
 ```bash
-NEW_VALUE='...' \
+read -rsp 'ELEVENLABS_API_KEY: ' NEW_VALUE && echo
+export NEW_VALUE
+
 aws secretsmanager get-secret-value --region ap-northeast-2 \
   --secret-id heymoa/server/prod --query SecretString --output text --no-cli-pager \
-  | jq -c '.ELEVENLABS_API_KEY = env.NEW_VALUE' \
+  | jq -c 'if env.NEW_VALUE == null then error("NEW_VALUE is not exported") else .ELEVENLABS_API_KEY = env.NEW_VALUE end' \
   | aws secretsmanager put-secret-value --region ap-northeast-2 \
       --secret-id heymoa/server/prod \
       --secret-string file:///dev/stdin
+
+unset NEW_VALUE
 ```
+
+**`export`를 빼지 않는다.** `NEW_VALUE=... aws ... | jq ...` 형태로 앞에 붙이면 그 할당은
+파이프라인의 **첫 명령에만** 적용된다. `jq`는 변수를 못 보고 `env.NEW_VALUE`가 `null`이 되어
+**대상 키를 `null`로 덮어쓴다.** Secrets Manager는 그것을 그대로 저장하고, 다음 배포에서
+빈 값으로 앱이 뜬다.
 
 바꾼 뒤에는 `deploy.sh`를 다시 실행해야 반영된다. `docker restart`는 기존 컨테이너의
 환경변수를 그대로 유지한다.
