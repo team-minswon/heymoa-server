@@ -30,8 +30,8 @@ class TranscriptionSessionRepositoryImpl(
             OPEN_STATUSES,
         )
 
-    override fun findAllOpenForUpdate(): List<TranscriptionSession> =
-        transcriptionSessionJpaRepository.findAllByStatusInForUpdate(OPEN_STATUSES)
+    override fun findAllOpen(): List<TranscriptionSession> =
+        transcriptionSessionJpaRepository.findAllByStatusIn(OPEN_STATUSES)
 
     override fun flush() = transcriptionSessionJpaRepository.flush()
 

@@ -90,6 +90,15 @@ class RelayNoteSharedChatMessageServiceIT(
     }
 
     @Test
+    fun `PAUSED면 MEETING_NOT_ACTIVE 409다`() {
+        val f = startActiveMeeting()
+        mutateNote(f.noteId) { it.pauseMeeting() }
+
+        assertThatThrownBy { send(f.userId, f.noteId) }
+            .isInstanceOf(MeetingNotActiveException::class.java)
+    }
+
+    @Test
     fun `동시 전송 시 한쪽만 잠금을 획득하고 나머지는 CHAT_LOCKED다`() {
         val f = startActiveMeeting()
         val otherUserId = addWorkspaceMember(userJpaRepository, memberJpaRepository, f.workspaceId)

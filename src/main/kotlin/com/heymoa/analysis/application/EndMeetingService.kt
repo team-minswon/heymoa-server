@@ -2,6 +2,7 @@ package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.dto.AnalysisJobResult
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
+import com.heymoa.analysis.application.exception.MeetingNotStartedException
 import com.heymoa.analysis.domain.AnalysisJob
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
@@ -24,6 +25,9 @@ class EndMeetingService(
         val note = noteAccessHandler.requireNoteMemberForUpdate(userId, noteId)
         if (note.meetingStatus == MeetingStatus.ENDED) {
             throw MeetingAlreadyEndedException()
+        }
+        if (note.meetingStatus == MeetingStatus.NOT_STARTED) {
+            throw MeetingNotStartedException()
         }
         openSessionCleanupHandler.interruptOpenSession(noteId, TranscriptionSessionEndReason.MEETING_ENDED)
         note.endMeetingBy(userId)

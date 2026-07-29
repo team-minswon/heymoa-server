@@ -34,6 +34,7 @@ class RequestAnalysisServiceIT(
     @Test
     fun `종료된 회의에서 진행 중 잡이 없으면 새 잡을 생성한다`() {
         val fixture = saveFixture()
+        startAndPause(fixture)
         val first = endMeetingService(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id))
         // FAILED 전이는 APP-72에서 추가되므로, 여기서는 잡을 삭제해 '진행 중 잡 없음' 상태를 만든다
         analysisJobJpaRepository.deleteById(first.analysisId)
@@ -55,6 +56,7 @@ class RequestAnalysisServiceIT(
     @Test
     fun `진행 중인 잡이 있으면 거부한다`() {
         val fixture = saveFixture()
+        startAndPause(fixture)
         endMeetingService(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id))
 
         assertThatThrownBy { service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id)) }
@@ -74,5 +76,11 @@ class RequestAnalysisServiceIT(
         val project = projectJpaRepository.saveAndFlush(Project.create(requireNotNull(workspace.id), "출시"))
         val note = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "회의"))
         return Fixture(user, note)
+    }
+
+    private fun startAndPause(fixture: Fixture) {
+        fixture.note.startMeetingBy(requireNotNull(fixture.user.id))
+        fixture.note.pauseMeeting()
+        noteJpaRepository.saveAndFlush(fixture.note)
     }
 }

@@ -12,18 +12,23 @@ data class NoteResult(
     val updatedAt: Instant,
     val meetingStatus: MeetingStatus,
     val meetingStartedAt: Instant?,
+    val recordedDurationMs: Long,
+    val activeSessionStartedAt: Instant?,
     val meetingStartedBy: MeetingStartedBy?,
 ) {
     companion object {
-        fun from(note: Note, meetingStartedBy: MeetingStartedBy?, meetingStartedAt: Instant?): NoteResult = NoteResult(
-            noteId = requireNotNull(note.id) { "저장된 노트 ID가 없습니다." },
-            projectId = note.projectId,
-            title = note.title,
-            createdAt = note.createdAt,
-            updatedAt = note.updatedAt,
-            meetingStatus = note.meetingStatus,
-            meetingStartedAt = meetingStartedAt,
-            meetingStartedBy = meetingStartedBy,
-        )
+        fun from(note: Note, meetingStartedBy: MeetingStartedBy?, timingSnapshot: NoteTimingSnapshot): NoteResult =
+            NoteResult(
+                noteId = requireNotNull(note.id) { "저장된 노트 ID가 없습니다." },
+                projectId = note.projectId,
+                title = note.title,
+                createdAt = note.createdAt,
+                updatedAt = note.updatedAt,
+                meetingStatus = note.meetingStatus,
+                meetingStartedAt = timingSnapshot.meetingStartedAt,
+                recordedDurationMs = timingSnapshot.recordedDurationMs,
+                activeSessionStartedAt = timingSnapshot.activeSessionStartedAt,
+                meetingStartedBy = meetingStartedBy,
+            )
     }
 }

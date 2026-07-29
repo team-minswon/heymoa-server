@@ -1,5 +1,6 @@
 package com.heymoa.note.application
 
+import com.heymoa.note.application.dto.NoteTimingSnapshot
 import com.heymoa.note.application.dto.UpdateNoteCommand
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
@@ -34,7 +35,11 @@ class UpdateNoteServiceTest :
                 }
                 every { accessHandler.requireNoteMemberForUpdate(command.userId, command.noteId) } returns note
                 every { meetingStarterHandler.resolve(note) } returns null
-                every { noteQueryDao.findMeetingStartedAtByNoteId(command.noteId) } returns meetingStartedAt
+                every { noteQueryDao.findTimingSnapshotByNoteId(command.noteId) } returns NoteTimingSnapshot(
+                    meetingStartedAt,
+                    recordedDurationMs = 10_000,
+                    activeSessionStartedAt = null,
+                )
 
                 val result = service(command)
 

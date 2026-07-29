@@ -3,6 +3,7 @@ package com.heymoa.transcription.application
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.event.NoteMeetingStartedEvent
+import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
 import com.heymoa.transcription.application.dto.TranscriptionSessionResult
@@ -30,15 +31,16 @@ class StartTranscriptionSessionService(
     @Transactional
     operator fun invoke(command: StartTranscriptionSessionCommand): TranscriptionSessionResult {
         val note = noteAccessHandler.requireNoteMemberForUpdate(command.userId, command.noteId)
-        // 종료된 회의는 다시 녹음하지 않는다. 그 외에는 몇 번이든 다시 시작할 수 있다 —
-        // 쉬는 시간에 녹음만 껐다 켜는 것이 정상 흐름이다 (APP-218에서 PAUSED 폐기).
         if (note.meetingStatus == MeetingStatus.ENDED) throw MeetingAlreadyEndedException()
+        note.meetingStartedById?.let {
+            if (it != command.userId) throw NotMeetingStarterException()
+        }
         val meetingStarts = note.meetingStartedById == null
-        note.startMeetingBy(command.userId) // 최초면 시작자 기록, 아니면 시작자 검증 (403)
         val now = clock.instant()
-        transcriptionSessionRepository.findOpenByNoteId(command.noteId)?.let { open ->
+        transcriptionSessionRepository.findOpenByNoteIdForUpdate(command.noteId)?.let { open ->
             if (open.status == TranscriptionSessionStatus.READY && !open.readyExpiresAt.isAfter(now)) {
                 open.interrupt(TranscriptionSessionEndReason.READY_TIMEOUT, now)
+                note.pauseMeeting()
                 transcriptionSessionRepository.flush()
                 log.info(
                     "만료된 전사 세션 정리: userId={}, noteId={}, sessionId={}, previousStatus={}, endReason={}",
@@ -52,6 +54,7 @@ class StartTranscriptionSessionService(
                 throw ActiveTranscriptionSessionException()
             }
         }
+        note.startMeetingBy(command.userId)
         val session = TranscriptionSession.create(
             command.noteId,
             now.plus(transcriptionProperties.readyTimeout),

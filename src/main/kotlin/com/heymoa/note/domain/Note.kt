@@ -28,7 +28,7 @@ class Note private constructor(
 
     @Enumerated(EnumType.STRING)
     @Column(length = 20, nullable = false)
-    var meetingStatus: MeetingStatus = MeetingStatus.IN_PROGRESS
+    var meetingStatus: MeetingStatus = MeetingStatus.NOT_STARTED
         protected set
 
     @Column(name = "meeting_started_by_user_id", length = 13)
@@ -43,12 +43,11 @@ class Note private constructor(
         this.title = normalizeTitle(title)
     }
 
-    /** 최초 호출 유저를 시작자로 기록. 이미 있으면 시작자만 통과 (녹음 재시작 게이트). */
+    /** 최초 호출 유저를 시작자로 기록하고, 중지된 회의를 재개한다. */
     fun startMeetingBy(userId: String) {
-        // 도메인 불변식 2차 방어 — endMeetingBy와 같은 분담이다. API 계약의 409(MEETING_ALREADY_ENDED)는
-        // 호출부(StartTranscriptionSessionService) 선검사가 담당하고, 여기 도달하면 그 선검사를
-        // 빠뜨린 프로그래밍 오류다 (note 도메인이 analysis 예외를 참조하지 않기 위한 분담).
-        check(meetingStatus == MeetingStatus.IN_PROGRESS) { "진행 중인 회의가 아닙니다." }
+        check(meetingStatus == MeetingStatus.NOT_STARTED || meetingStatus == MeetingStatus.PAUSED) {
+            "시작하거나 재개할 수 있는 회의가 아닙니다."
+        }
         val starter = meetingStartedById
         if (starter == null) {
             require(userId.length == 13) { "유저 ID는 13자리여야 합니다." }
@@ -56,23 +55,27 @@ class Note private constructor(
         } else if (starter != userId) {
             throw NotMeetingStarterException()
         }
+        meetingStatus = MeetingStatus.IN_PROGRESS
     }
 
-    /**
-     * 시작자 null(녹음 전)이면 멤버 누구나 종료 가능 — 빈 노트 정리 허용.
-     * 이미 ENDED인 회의를 다시 종료하는 것을 막는 검사는 호출부(EndMeetingService)의 선검사로 남겨둔다 —
-     * note 도메인이 analysis 도메인의 MeetingAlreadyEndedException을 참조하면 의존 방향이 어긋나기 때문.
-     */
+    /** 진행 중인 회의만 중지한다. 종료 뒤 늦게 도착한 중지 콜백은 흡수한다. */
+    fun pauseMeeting() {
+        if (meetingStatus == MeetingStatus.IN_PROGRESS) {
+            meetingStatus = MeetingStatus.PAUSED
+        }
+    }
+
+    /** 시작하거나 중지한 회의만 종료한다. */
     fun endMeetingBy(userId: String) {
+        check(meetingStatus == MeetingStatus.IN_PROGRESS || meetingStatus == MeetingStatus.PAUSED) {
+            "시작하거나 중지한 회의만 종료할 수 있습니다."
+        }
         meetingStartedById?.let { if (it != userId) throw NotMeetingStarterException() }
-        // 도메인 불변식 2차 방어 — API 계약의 409(MEETING_ALREADY_ENDED)는 호출부 선검사가 담당하고,
-        // 여기 도달하면 선검사를 빠뜨린 프로그래밍 오류다 (analysis 예외를 참조하지 않기 위한 분담).
-        check(meetingStatus != MeetingStatus.ENDED) { "이미 종료된 회의입니다." }
         meetingStatus = MeetingStatus.ENDED
     }
 
     /** ACTIVE 판정 단일 출처 — 공유 챗봇 게이트(APP-105)·web 표시가 이 결과만 소비한다. */
-    fun isMeetingActive(): Boolean = meetingStatus == MeetingStatus.IN_PROGRESS && meetingStartedById != null
+    fun isMeetingActive(): Boolean = meetingStatus == MeetingStatus.IN_PROGRESS
 
     companion object {
         const val MAX_TITLE_LENGTH = 200

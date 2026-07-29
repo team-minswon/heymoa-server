@@ -21,7 +21,7 @@ class UpdateNoteService(
         val result = NoteResult.from(
             note,
             meetingStarterHandler.resolve(note),
-            noteQueryDao.findMeetingStartedAtByNoteId(command.noteId),
+            noteQueryDao.findTimingSnapshotByNoteId(command.noteId),
         )
         log.info("노트 수정 완료: userId={}, noteId={}", command.userId, command.noteId)
         return result

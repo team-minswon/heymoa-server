@@ -39,41 +39,56 @@ class NoteQueryDaoIT(
         assertThat(notes.map { it.noteId }).containsExactly(second.id, first.id)
         assertThat(notes.map { it.title }).containsExactly("둘째 회의", "첫 회의")
         assertThat(notes).allSatisfy {
-            assertThat(it.meetingStatus).isEqualTo(MeetingStatus.IN_PROGRESS)
+            assertThat(it.meetingStatus).isEqualTo(MeetingStatus.NOT_STARTED)
             assertThat(it.meetingStartedAt).isNull()
+            assertThat(it.activeSessionStartedAt).isNull()
             assertThat(it.lastRecordedAt).isNull()
             assertThat(it.recordedDurationMs).isZero()
         }
     }
 
     @Test
-    fun `완료된 세션 시간을 합산해 노트 녹음 시간을 조회한다`() {
+    fun `종료된 활성 구간만 누적하고 현재 활성 세션 시작 시각을 조회한다`() {
         val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀"))
         val project = projectJpaRepository.saveAndFlush(Project.create(requireNotNull(workspace.id), "출시"))
         val recordedNote = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "녹음 회의"))
-        val emptyNote = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "빈 회의"))
-        val activeStartedAt = Instant.parse("2026-07-15T00:00:00Z")
-        val firstCompletedStartedAt = Instant.parse("2026-07-15T01:00:00Z")
-        val secondCompletedStartedAt = Instant.parse("2026-07-15T02:00:00Z")
+        val noteId = requireNotNull(recordedNote.id)
+        val firstStartedAt = Instant.parse("2026-07-15T00:00:00Z")
+        val secondStartedAt = Instant.parse("2026-07-15T00:00:20Z")
 
-        saveActiveSession(requireNotNull(recordedNote.id), activeStartedAt)
-        saveCompletedSession(requireNotNull(recordedNote.id), firstCompletedStartedAt)
-        saveCompletedSession(requireNotNull(recordedNote.id), secondCompletedStartedAt)
+        saveCompletedSession(noteId, firstStartedAt)
 
-        val notes = noteQueryDao.findAllByProjectId(requireNotNull(project.id))
+        var result = noteQueryDao.findAllByProjectId(requireNotNull(project.id)).single()
+        assertThat(result.recordedDurationMs).isEqualTo(10_000)
+        assertThat(result.activeSessionStartedAt).isNull()
 
-        val result = notes.single { it.noteId == recordedNote.id }
-        assertThat(result.meetingStartedAt).isEqualTo(activeStartedAt)
-        assertThat(result.lastRecordedAt).isEqualTo(secondCompletedStartedAt)
-        assertThat(result.recordedDurationMs).isEqualTo(20_000)
-        val emptyResult = notes.single { it.noteId == emptyNote.id }
-        assertThat(emptyResult.meetingStartedAt).isNull()
-        assertThat(emptyResult.lastRecordedAt).isNull()
-        assertThat(emptyResult.recordedDurationMs).isZero()
+        val activeSession = saveActiveSession(noteId, secondStartedAt)
+
+        result = noteQueryDao.findAllByProjectId(requireNotNull(project.id)).single()
+        assertThat(result.recordedDurationMs).isEqualTo(10_000)
+        assertThat(result.activeSessionStartedAt).isEqualTo(secondStartedAt)
+
+        activeSession.interrupt(
+            com.heymoa.transcription.domain.TranscriptionSessionEndReason.CLIENT_DISCONNECTED,
+            secondStartedAt.plusSeconds(7),
+        )
+        transcriptionSessionJpaRepository.saveAndFlush(activeSession)
+
+        result = noteQueryDao.findAllByProjectId(requireNotNull(project.id)).single()
+        assertThat(result.recordedDurationMs).isEqualTo(17_000)
+        assertThat(result.activeSessionStartedAt).isNull()
+
+        transcriptionSessionJpaRepository.saveAndFlush(
+            TranscriptionSession.create(noteId, secondStartedAt.plusSeconds(60)),
+        )
+
+        result = noteQueryDao.findAllByProjectId(requireNotNull(project.id)).single()
+        assertThat(result.recordedDurationMs).isEqualTo(17_000)
+        assertThat(result.activeSessionStartedAt).isNull()
     }
 
     @Test
-    fun `상세 조회용 회의 시작 시각은 최초 활성 세션에서 구한다`() {
+    fun `상세 조회도 목록과 같은 회의 시간 스냅샷을 반환한다`() {
         val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀"))
         val project = projectJpaRepository.saveAndFlush(Project.create(requireNotNull(workspace.id), "출시"))
         val note = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "회의"))
@@ -86,7 +101,15 @@ class NoteQueryDaoIT(
         saveCompletedSession(requireNotNull(note.id), firstStartedAt)
         saveCompletedSession(requireNotNull(note.id), secondStartedAt)
 
-        assertThat(noteQueryDao.findMeetingStartedAtByNoteId(requireNotNull(note.id))).isEqualTo(firstStartedAt)
+        val snapshot = noteQueryDao.findTimingSnapshotByNoteId(requireNotNull(note.id))
+        val listProjection = noteQueryDao.findAllByProjectId(requireNotNull(project.id)).single()
+
+        assertThat(snapshot.meetingStartedAt).isEqualTo(firstStartedAt)
+        assertThat(snapshot.recordedDurationMs).isEqualTo(20_000)
+        assertThat(snapshot.activeSessionStartedAt).isNull()
+        assertThat(listProjection.meetingStartedAt).isEqualTo(snapshot.meetingStartedAt)
+        assertThat(listProjection.recordedDurationMs).isEqualTo(snapshot.recordedDurationMs)
+        assertThat(listProjection.activeSessionStartedAt).isEqualTo(snapshot.activeSessionStartedAt)
     }
 
     @Test

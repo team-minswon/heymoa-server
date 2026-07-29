@@ -27,6 +27,7 @@ import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
 import io.mockk.verify
+import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
 import org.springframework.http.MediaType
@@ -62,11 +63,15 @@ class NoteControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `노트를 생성한다`() {
-        every { createNoteService(createCommand()) } returns noteResult()
+        every { createNoteService(createCommand()) } returns notStartedNoteResult()
 
         performCreateNote()
             .andExpect(status().isCreated)
             .andExpect(jsonPath("$.data.noteId").value(DocsFixtures.NOTE_ID))
+            .andExpect(jsonPath("$.data.meetingStatus").value("NOT_STARTED"))
+            .andExpect(jsonPath("$.data.meetingStartedAt").value(nullValue()))
+            .andExpect(jsonPath("$.data.recordedDurationMs").value(0))
+            .andExpect(jsonPath("$.data.activeSessionStartedAt").value(nullValue()))
             .andDo(
                 document(
                     identifier = "createNote_Success",
@@ -81,7 +86,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
                         requestFields(titleRequestField()),
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(
-                                *noteResponseFields("data").toTypedArray(),
+                                *notStartedNoteResponseFields("data").toTypedArray(),
                             ).toTypedArray(),
                         ),
                     ),
@@ -107,6 +112,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
             .andExpect(jsonPath("$.data.notes[0].meetingStartedAt").value(DocsFixtures.OCCURRED_AT.toString()))
             .andExpect(jsonPath("$.data.notes[0].lastRecordedAt").value(DocsFixtures.OCCURRED_AT.toString()))
             .andExpect(jsonPath("$.data.notes[0].recordedDurationMs").value(6_500))
+            .andExpect(jsonPath("$.data.notes[0].activeSessionStartedAt").value(DocsFixtures.OCCURRED_AT.toString()))
             .andDo(
                 document(
                     identifier = "getNotes_Success",
@@ -137,6 +143,8 @@ class NoteControllerDocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.noteId").value(DocsFixtures.NOTE_ID))
             .andExpect(jsonPath("$.data.meetingStartedAt").value(DocsFixtures.OCCURRED_AT.toString()))
+            .andExpect(jsonPath("$.data.recordedDurationMs").value(6_500))
+            .andExpect(jsonPath("$.data.activeSessionStartedAt").value(DocsFixtures.OCCURRED_AT.toString()))
             .andDo(
                 document(
                     identifier = "getNote_Success",
@@ -386,10 +394,30 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         ),
         instantField(
             "$prefix.meetingStartedAt",
-            "최초 활성 전사 세션의 시작 시각 (활성화된 세션이 없으면 null)",
+            "최초 ACTIVE 전사 세션의 시작 시각 (한 번도 ACTIVE가 아니면 null)",
+            nullable = true,
+        ),
+        recordedDurationField("$prefix.recordedDurationMs", 6_500),
+        instantField(
+            "$prefix.activeSessionStartedAt",
+            "현재 ACTIVE 전사 세션의 시작 시각 (READY 또는 활성 세션이 없으면 null)",
             nullable = true,
         ),
     ) + meetingStartedByFields(prefix)
+
+    private fun notStartedNoteResponseFields(prefix: String): List<FieldDescriptor> = baseNoteFields(prefix) + listOf(
+        fieldWithPath("$prefix.meetingStatus").description("회의 상태").docsField(
+            type = JsonFieldType.STRING,
+            example = "NOT_STARTED",
+            enumValues = MeetingStatus.entries.map { it.name },
+        ),
+        nullableInstantField("$prefix.meetingStartedAt", "최초 ACTIVE 전사 세션의 시작 시각 (한 번도 ACTIVE가 아니면 null)"),
+        recordedDurationField("$prefix.recordedDurationMs", 0),
+        nullableInstantField(
+            "$prefix.activeSessionStartedAt",
+            "현재 ACTIVE 전사 세션의 시작 시각 (READY 또는 활성 세션이 없으면 null)",
+        ),
+    ) + meetingStartedByFields(prefix, parentIsNull = true)
 
     private fun noteListResponseFields(prefix: String): List<FieldDescriptor> = baseNoteFields(prefix) + listOf(
         fieldWithPath("$prefix.meetingStatus").description("회의 상태").docsField(
@@ -399,33 +427,51 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         ),
         instantField(
             "$prefix.meetingStartedAt",
-            "최초 활성 전사 세션의 시작 시각 (활성화된 세션이 없으면 null)",
+            "최초 ACTIVE 전사 세션의 시작 시각 (한 번도 ACTIVE가 아니면 null)",
             nullable = true,
         ),
         instantField("$prefix.lastRecordedAt", "가장 최근 종료된 전사 세션의 시작 시각", nullable = true),
-        fieldWithPath("$prefix.recordedDurationMs")
-            .description("전사 세션별 마지막 구간을 합산한 누적 녹음 시간(ms)")
-            .docsField(
-                JsonFieldType.NUMBER,
-                example = 6_500,
-                format = "int64",
-                minimum = 0,
-            ),
+        recordedDurationField("$prefix.recordedDurationMs", 6_500),
+        instantField(
+            "$prefix.activeSessionStartedAt",
+            "현재 ACTIVE 전사 세션의 시작 시각 (READY 또는 활성 세션이 없으면 null)",
+            nullable = true,
+        ),
     ) + meetingStartedByFields(prefix)
 
-    private fun meetingStartedByFields(prefix: String): List<FieldDescriptor> = listOf(
+    private fun meetingStartedByFields(prefix: String, parentIsNull: Boolean = false): List<FieldDescriptor> = listOf(
         fieldWithPath("$prefix.meetingStartedBy")
             .description("회의 시작자 (녹음을 최초로 시작한 유저, 녹음 전이면 null)")
-            .docsField(JsonFieldType.OBJECT, nullable = true),
-        tsidField(
-            "$prefix.meetingStartedBy.userId",
-            "회의 시작자의 13자리 TSID",
-            DocsFixtures.MEMBER_ID,
-        ),
-        fieldWithPath("$prefix.meetingStartedBy.name")
+            .docsField(if (parentIsNull) JsonFieldType.NULL else JsonFieldType.OBJECT, nullable = true),
+        fieldWithPath("$prefix.meetingStartedBy.userId").optional()
+            .description("회의 시작자의 13자리 TSID")
+            .docsField(
+                JsonFieldType.STRING,
+                contractRequired = true,
+                example = DocsFixtures.MEMBER_ID,
+                pattern = DocsFixtures.TSID_PATTERN,
+                minLength = 13,
+                maxLength = 13,
+            ),
+        fieldWithPath("$prefix.meetingStartedBy.name").optional()
             .description("회의 시작자 이름")
-            .docsField(JsonFieldType.STRING, example = DocsFixtures.MEMBER_NAME),
+            .docsField(JsonFieldType.STRING, contractRequired = true, example = DocsFixtures.MEMBER_NAME),
     )
+
+    private fun nullableInstantField(path: String, description: String): FieldDescriptor = fieldWithPath(path)
+        .description(description)
+        .docsField(
+            JsonFieldType.NULL,
+            nullable = true,
+            format = "date-time",
+            example = DocsFixtures.OCCURRED_AT.toString(),
+        )
+
+    private fun recordedDurationField(path: String, example: Long): FieldDescriptor = fieldWithPath(path)
+        .description(
+            "ACTIVE였고 종료된 COMPLETED/INTERRUPTED 세션의 startedAt~endedAt 구간만 합산한 누적 녹음 시간(ms), READY 중단과 진행 중 구간은 0",
+        )
+        .docsField(JsonFieldType.NUMBER, example = example, format = "int64", minimum = 0)
 
     private fun projectIdParameter() = tsidParameter(
         "projectId",
@@ -461,7 +507,22 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         DocsFixtures.OCCURRED_AT,
         MeetingStatus.IN_PROGRESS,
         DocsFixtures.OCCURRED_AT,
+        6_500,
+        DocsFixtures.OCCURRED_AT,
         meetingStartedBy(),
+    )
+
+    private fun notStartedNoteResult() = NoteResult(
+        DocsFixtures.NOTE_ID,
+        DocsFixtures.PROJECT_ID,
+        DocsFixtures.NOTE_TITLE,
+        DocsFixtures.OCCURRED_AT,
+        DocsFixtures.OCCURRED_AT,
+        MeetingStatus.NOT_STARTED,
+        null,
+        0,
+        null,
+        null,
     )
 
     private fun noteProjection() = NoteListProjection(
@@ -474,6 +535,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         DocsFixtures.OCCURRED_AT,
         DocsFixtures.OCCURRED_AT,
         6_500,
+        DocsFixtures.OCCURRED_AT,
         meetingStartedBy(),
     )
 

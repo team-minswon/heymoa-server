@@ -24,7 +24,5 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
         statuses: Collection<TranscriptionSessionStatus>,
     ): TranscriptionSession?
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select s from TranscriptionSession s where s.status in :statuses")
-    fun findAllByStatusInForUpdate(statuses: Collection<TranscriptionSessionStatus>): List<TranscriptionSession>
+    fun findAllByStatusIn(statuses: Collection<TranscriptionSessionStatus>): List<TranscriptionSession>
 }

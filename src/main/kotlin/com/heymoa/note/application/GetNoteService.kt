@@ -16,7 +16,7 @@ class GetNoteService(
         return NoteResult.from(
             note,
             meetingStarterHandler.resolve(note),
-            noteQueryDao.findMeetingStartedAtByNoteId(noteId),
+            noteQueryDao.findTimingSnapshotByNoteId(noteId),
         )
     }
 }

@@ -1,6 +1,9 @@
 package com.heymoa.transcription.application
 
+import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
+import com.heymoa.note.domain.MeetingStatus
+import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import org.slf4j.LoggerFactory
@@ -16,19 +19,30 @@ class RecoverTranscriptionSessionsHandler(
     private val sessionRepository: TranscriptionSessionRepository,
     private val clock: Clock,
     private val eventPublisher: ApplicationEventPublisher,
+    private val noteRepository: NoteRepository,
 ) : ApplicationRunner {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Transactional
     override fun run(args: ApplicationArguments) {
         val now = clock.instant()
-        val openSessions = sessionRepository.findAllOpenForUpdate()
-        openSessions.forEach {
-            val wasActive = it.status == TranscriptionSessionStatus.ACTIVE
-            it.interrupt(TranscriptionSessionEndReason.INTERNAL_ERROR, now)
+        val openSessions = sessionRepository.findAllOpen()
+            .sortedWith(compareBy<TranscriptionSession> { it.noteId }.thenBy { it.id })
+        openSessions.forEach { snapshot ->
+            val note = noteRepository.findByIdForUpdate(snapshot.noteId) ?: return@forEach
+            val session = sessionRepository.findByIdForUpdate(requireNotNull(snapshot.id)) ?: return@forEach
+            if (note.meetingStatus == MeetingStatus.ENDED ||
+                session.status == TranscriptionSessionStatus.COMPLETED ||
+                session.status == TranscriptionSessionStatus.INTERRUPTED
+            ) {
+                return@forEach
+            }
+            val wasActive = session.status == TranscriptionSessionStatus.ACTIVE
+            session.interrupt(TranscriptionSessionEndReason.INTERNAL_ERROR, now)
+            note.pauseMeeting()
             if (wasActive) {
                 eventPublisher.publishEvent(
-                    NoteRecordingStoppedEvent(it.noteId, requireNotNull(it.id)),
+                    NoteRecordingStoppedEvent(session.noteId, requireNotNull(session.id)),
                 )
             }
         }

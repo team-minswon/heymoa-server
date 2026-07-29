@@ -2,6 +2,7 @@ package com.heymoa.note.application
 
 import com.heymoa.note.application.dto.CreateNoteCommand
 import com.heymoa.note.application.dto.NoteResult
+import com.heymoa.note.application.dto.NoteTimingSnapshot
 import com.heymoa.note.domain.Note
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -18,7 +19,7 @@ class CreateNoteService(private val noteAccessHandler: NoteAccessHandler, privat
         val result = NoteResult.from(
             noteRepository.save(Note.create(command.projectId, command.title)),
             meetingStartedBy = null,
-            meetingStartedAt = null,
+            timingSnapshot = NoteTimingSnapshot.EMPTY,
         )
         log.info(
             "노트 생성 완료: userId={}, projectId={}, noteId={}",

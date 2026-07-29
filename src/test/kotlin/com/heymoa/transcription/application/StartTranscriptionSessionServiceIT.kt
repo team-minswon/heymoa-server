@@ -89,6 +89,7 @@ class StartTranscriptionSessionServiceIT(
     @Test
     fun `종료된 회의의 노트에는 세션 생성을 거부한다`() {
         val fixture = saveFixture()
+        fixture.note.startMeetingBy(requireNotNull(fixture.user.id))
         fixture.note.endMeetingBy(requireNotNull(fixture.user.id))
         noteJpaRepository.saveAndFlush(fixture.note)
 
@@ -110,10 +111,46 @@ class StartTranscriptionSessionServiceIT(
     }
 
     @Test
+    fun `중지된 회의에서 세션을 생성하면 회의를 재개한다`() {
+        val fixture = saveFixture()
+        fixture.note.startMeetingBy(requireNotNull(fixture.user.id))
+        fixture.note.pauseMeeting()
+        noteJpaRepository.saveAndFlush(fixture.note)
+
+        service(command(fixture))
+
+        val note = noteJpaRepository.findById(requireNotNull(fixture.note.id)).orElseThrow()
+        assertThat(note.meetingStatus).isEqualTo(MeetingStatus.IN_PROGRESS)
+    }
+
+    @Test
     fun `시작자가 아닌 멤버의 세션 생성을 거부한다`() {
         val fixture = saveFixture()
         fixture.note.startMeetingBy(requireNotNull(fixture.user.id))
+        fixture.note.pauseMeeting()
         noteJpaRepository.saveAndFlush(fixture.note)
+        val other = userJpaRepository.saveAndFlush(
+            User("참여자", "${UUID.randomUUID()}@example.com", null, requireNotNull(fixture.workspaceId)),
+        )
+        memberJpaRepository.saveAndFlush(
+            WorkspaceMember(requireNotNull(fixture.workspaceId), requireNotNull(other.id), WorkspaceMemberRole.MEMBER),
+        )
+
+        assertThatThrownBy {
+            service(StartTranscriptionSessionCommand(requireNotNull(other.id), requireNotNull(fixture.note.id)))
+        }.isInstanceOf(NotMeetingStarterException::class.java)
+    }
+
+    @Test
+    fun `열린 세션이 있어도 시작자가 아닌 멤버는 권한 오류로 거부한다`() {
+        val fixture = saveFixture()
+        fixture.note.startMeetingBy(requireNotNull(fixture.user.id))
+        noteJpaRepository.saveAndFlush(fixture.note)
+        val session = TranscriptionSession.create(
+            requireNotNull(fixture.note.id),
+            clock.instant().plusSeconds(60),
+        ).also { it.activate(clock.instant()) }
+        sessionJpaRepository.saveAndFlush(session)
         val other = userJpaRepository.saveAndFlush(
             User("참여자", "${UUID.randomUUID()}@example.com", null, requireNotNull(fixture.workspaceId)),
         )

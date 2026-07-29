@@ -1,6 +1,7 @@
 package com.heymoa.transcription.application
 
 import com.heymoa.note.application.NoteAccessHandler
+import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.event.NoteRecordingStartedEvent
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.application.exception.NotMeetingStarterException
@@ -23,6 +24,7 @@ class TranscriptionSessionLifecycleHandler(
     private val noteAccessHandler: NoteAccessHandler,
     private val clock: Clock,
     private val eventPublisher: ApplicationEventPublisher,
+    private val noteRepository: NoteRepository,
 ) {
     @Transactional(readOnly = true)
     fun requireConnectable(userId: String, sessionId: String): String {
@@ -38,19 +40,22 @@ class TranscriptionSessionLifecycleHandler(
 
     @Transactional(noRollbackFor = [TranscriptionSessionNotActiveException::class])
     fun activate(userId: String, sessionId: String): ActivatedTranscriptionSession {
+        val snapshot = sessionRepository.findById(sessionId)
+            ?: throw TranscriptionSessionNotFoundException()
+        val note = noteAccessHandler.requireNoteMemberForUpdate(userId, snapshot.noteId)
+        requireStarter(note, userId)
         val session = sessionRepository.findByIdForUpdate(sessionId)
             ?: throw TranscriptionSessionNotFoundException()
-        val note = noteAccessHandler.requireNoteMember(userId, session.noteId)
-        requireStarter(note, userId)
         if (note.meetingStatus == MeetingStatus.ENDED) {
+            throw TranscriptionSessionNotActiveException()
+        }
+        if (session.status != TranscriptionSessionStatus.READY) {
             throw TranscriptionSessionNotActiveException()
         }
         val now = clock.instant()
         if (!session.readyExpiresAt.isAfter(now)) {
             session.interrupt(TranscriptionSessionEndReason.READY_TIMEOUT, now)
-            throw TranscriptionSessionNotActiveException()
-        }
-        if (session.status != TranscriptionSessionStatus.READY) {
+            note.pauseMeeting()
             throw TranscriptionSessionNotActiveException()
         }
         session.activate(now)
@@ -69,12 +74,20 @@ class TranscriptionSessionLifecycleHandler(
 
     @Transactional
     fun complete(sessionId: String): TranscriptionSessionResult {
+        val snapshot = sessionRepository.findById(sessionId)
+            ?: throw TranscriptionSessionNotFoundException()
+        val note = noteRepository.findByIdForUpdate(snapshot.noteId)
+            ?: throw TranscriptionSessionNotFoundException()
         val session = sessionRepository.findByIdForUpdate(sessionId)
             ?: throw TranscriptionSessionNotFoundException()
+        if (note.meetingStatus == MeetingStatus.ENDED || session.status.isTerminal()) {
+            return TranscriptionSessionResult.from(session)
+        }
         if (session.status != TranscriptionSessionStatus.ACTIVE) {
             throw TranscriptionSessionNotActiveException()
         }
         session.complete(clock.instant())
+        note.pauseMeeting()
         eventPublisher.publishEvent(
             NoteRecordingStoppedEvent(session.noteId, requireNotNull(session.id)),
         )
@@ -83,12 +96,16 @@ class TranscriptionSessionLifecycleHandler(
 
     @Transactional
     fun interrupt(sessionId: String, reason: TranscriptionSessionEndReason) {
+        val snapshot = sessionRepository.findById(sessionId) ?: return
+        val note = noteRepository.findByIdForUpdate(snapshot.noteId) ?: return
         val session = sessionRepository.findByIdForUpdate(sessionId) ?: return
+        if (note.meetingStatus == MeetingStatus.ENDED || session.status.isTerminal()) return
         if (session.status == TranscriptionSessionStatus.READY ||
             session.status == TranscriptionSessionStatus.ACTIVE
         ) {
             val wasActive = session.status == TranscriptionSessionStatus.ACTIVE
             session.interrupt(reason, clock.instant())
+            note.pauseMeeting()
             if (wasActive) {
                 eventPublisher.publishEvent(
                     NoteRecordingStoppedEvent(session.noteId, requireNotNull(session.id)),
@@ -96,4 +113,7 @@ class TranscriptionSessionLifecycleHandler(
             }
         }
     }
+
+    private fun TranscriptionSessionStatus.isTerminal(): Boolean =
+        this == TranscriptionSessionStatus.COMPLETED || this == TranscriptionSessionStatus.INTERRUPTED
 }

@@ -72,7 +72,9 @@ class InternalAgentContextControllerDocsTest : AbstractDocsTest() {
                                 tsidField("data.notes[].noteId", "노트 식별자", DocsFixtures.NOTE_ID),
                                 fieldWithPath("data.notes[].title").description("노트 제목")
                                     .docsField(JsonFieldType.STRING, example = "7월 3주차 스프린트 회의"),
-                                fieldWithPath("data.notes[].meetingStatus").description("회의 상태")
+                                fieldWithPath(
+                                    "data.notes[].meetingStatus",
+                                ).description("회의 상태 (NOT_STARTED·IN_PROGRESS·PAUSED·ENDED)")
                                     .docsField(
                                         JsonFieldType.STRING,
                                         example = "ENDED",
@@ -128,7 +130,9 @@ class InternalAgentContextControllerDocsTest : AbstractDocsTest() {
                                 tsidField("data.noteId", "노트 식별자", DocsFixtures.NOTE_ID),
                                 fieldWithPath("data.title").description("노트 제목")
                                     .docsField(JsonFieldType.STRING, example = "7월 3주차 스프린트 회의"),
-                                fieldWithPath("data.meetingStatus").description("회의 상태")
+                                fieldWithPath(
+                                    "data.meetingStatus",
+                                ).description("회의 상태 (NOT_STARTED·IN_PROGRESS·PAUSED·ENDED)")
                                     .docsField(
                                         JsonFieldType.STRING,
                                         example = "ENDED",

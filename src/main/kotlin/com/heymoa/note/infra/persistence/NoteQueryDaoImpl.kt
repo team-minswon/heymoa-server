@@ -5,10 +5,12 @@ import com.heymoa.note.application.dto.MeetingStartedBy
 import com.heymoa.note.application.dto.NoteListProjection
 import com.heymoa.note.application.dto.NoteProjection
 import com.heymoa.note.application.dto.NoteRecordingMetricProjection
+import com.heymoa.note.application.dto.NoteTimingSnapshot
 import com.heymoa.note.application.dto.QNoteProjection
 import com.heymoa.note.application.dto.QNoteRecordingMetricProjection
 import com.heymoa.note.domain.QNote.Companion.note
 import com.heymoa.transcription.domain.QTranscriptionSession.Companion.transcriptionSession
+import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.heymoa.user.domain.QUser.Companion.user
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
@@ -40,7 +42,7 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
         val metricsByNoteId = findRecordingMetrics(notes.map { it.noteId }).groupBy { it.noteId }
         return notes.map { projection ->
             val metrics = metricsByNoteId[projection.noteId].orEmpty()
-            val completedMetrics = metrics.filter { it.endedAt != null }
+            val timingSnapshot = metrics.toTimingSnapshot()
             NoteListProjection(
                 noteId = projection.noteId,
                 projectId = projection.projectId,
@@ -48,9 +50,10 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
                 createdAt = projection.createdAt,
                 updatedAt = projection.updatedAt,
                 meetingStatus = projection.meetingStatus,
-                meetingStartedAt = metrics.mapNotNull { it.startedAt }.minOrNull(),
-                lastRecordedAt = completedMetrics.mapNotNull { it.startedAt }.maxOrNull(),
-                recordedDurationMs = completedMetrics.sumOf { it.recordedDurationMs() },
+                meetingStartedAt = timingSnapshot.meetingStartedAt,
+                lastRecordedAt = metrics.terminalMetrics().mapNotNull { it.startedAt }.maxOrNull(),
+                recordedDurationMs = timingSnapshot.recordedDurationMs,
+                activeSessionStartedAt = timingSnapshot.activeSessionStartedAt,
                 meetingStartedBy = projection.meetingStartedById?.let { id ->
                     MeetingStartedBy(id, requireNotNull(projection.meetingStartedByName))
                 },
@@ -64,6 +67,7 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
                 transcriptionSession.noteId,
                 transcriptionSession.startedAt,
                 transcriptionSession.endedAt,
+                transcriptionSession.status,
             ),
         )
         .from(transcriptionSession)
@@ -73,14 +77,20 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
         )
         .fetch()
 
-    override fun findMeetingStartedAtByNoteId(noteId: String) = queryFactory
-        .select(transcriptionSession.startedAt.min())
-        .from(transcriptionSession)
-        .where(
-            transcriptionSession.noteId.eq(noteId),
-            transcriptionSession.startedAt.isNotNull,
-        )
-        .fetchOne()
+    override fun findTimingSnapshotByNoteId(noteId: String): NoteTimingSnapshot =
+        findRecordingMetrics(listOf(noteId)).toTimingSnapshot()
+
+    private fun List<NoteRecordingMetricProjection>.toTimingSnapshot() = NoteTimingSnapshot(
+        meetingStartedAt = mapNotNull { it.startedAt }.minOrNull(),
+        recordedDurationMs = terminalMetrics().sumOf { it.recordedDurationMs() },
+        activeSessionStartedAt = filter { it.status == TranscriptionSessionStatus.ACTIVE }
+            .mapNotNull { it.startedAt }
+            .maxOrNull(),
+    )
+
+    private fun List<NoteRecordingMetricProjection>.terminalMetrics() = filter {
+        it.status == TranscriptionSessionStatus.COMPLETED || it.status == TranscriptionSessionStatus.INTERRUPTED
+    }
 
     private fun NoteRecordingMetricProjection.recordedDurationMs(): Long {
         val started = startedAt ?: return 0

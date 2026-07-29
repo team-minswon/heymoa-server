@@ -1,6 +1,7 @@
 package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
+import com.heymoa.analysis.application.exception.MeetingNotStartedException
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.infra.persistence.AnalysisJobJpaRepository
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
@@ -11,6 +12,7 @@ import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.project.domain.Project
 import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.transcription.application.TranscriptionSessionLifecycleHandler
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
@@ -31,10 +33,15 @@ import org.springframework.test.context.event.ApplicationEvents
 import org.springframework.test.context.event.RecordApplicationEvents
 import java.time.Clock
 import java.util.UUID
+import java.util.concurrent.Callable
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 @RecordApplicationEvents
 class EndMeetingServiceIT(
     private val service: EndMeetingService,
+    private val lifecycleHandler: TranscriptionSessionLifecycleHandler,
     private val analysisJobJpaRepository: AnalysisJobJpaRepository,
     private val sessionJpaRepository: TranscriptionSessionJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
@@ -50,6 +57,7 @@ class EndMeetingServiceIT(
     @Test
     fun `회의를 종료하면 노트가 ENDED가 되고 PENDING 잡이 생성된다`() {
         val fixture = saveFixture()
+        startAndPause(fixture)
 
         val result = service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id))
 
@@ -66,6 +74,7 @@ class EndMeetingServiceIT(
     @Test
     fun `이미 종료된 회의는 거부한다`() {
         val fixture = saveFixture()
+        startAndPause(fixture)
         service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id))
 
         assertThatThrownBy { service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id)) }
@@ -73,8 +82,19 @@ class EndMeetingServiceIT(
     }
 
     @Test
-    fun `ACTIVE 전사 세션이 있으면 거부한다`() {
+    fun `시작하지 않은 회의는 종료를 거부한다`() {
         val fixture = saveFixture()
+
+        assertThatThrownBy { service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id)) }
+            .isInstanceOf(MeetingNotStartedException::class.java)
+
+        assertThat(analysisJobJpaRepository.count()).isZero()
+    }
+
+    @Test
+    fun `ACTIVE 전사 세션이면 거부하고 완료 뒤 재시도하면 종료한다`() {
+        val fixture = saveFixture()
+        startMeeting(fixture)
         val session = TranscriptionSession.create(
             requireNotNull(fixture.note.id),
             clock.instant().plusSeconds(60),
@@ -84,11 +104,40 @@ class EndMeetingServiceIT(
 
         assertThatThrownBy { service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id)) }
             .isInstanceOf(ActiveTranscriptionSessionException::class.java)
+
+        lifecycleHandler.complete(requireNotNull(session.id))
+        assertThat(findNote(fixture).meetingStatus).isEqualTo(MeetingStatus.PAUSED)
+        service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id))
+
+        assertThat(sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow().status)
+            .isEqualTo(TranscriptionSessionStatus.COMPLETED)
+        assertThat(findNote(fixture).meetingStatus).isEqualTo(MeetingStatus.ENDED)
+        assertThat(analysisJobJpaRepository.count()).isEqualTo(1)
+    }
+
+    @Test
+    fun `세션 완료가 먼저면 완료 상태를 유지하며 회의를 종료한다`() {
+        val fixture = saveFixture()
+        startMeeting(fixture)
+        val session = TranscriptionSession.create(
+            requireNotNull(fixture.note.id),
+            clock.instant().plusSeconds(60),
+        ).also { it.activate(clock.instant()) }
+        sessionJpaRepository.saveAndFlush(session)
+
+        lifecycleHandler.complete(requireNotNull(session.id))
+        service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id))
+
+        assertThat(sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow().status)
+            .isEqualTo(TranscriptionSessionStatus.COMPLETED)
+        assertThat(findNote(fixture).meetingStatus).isEqualTo(MeetingStatus.ENDED)
+        assertThat(analysisJobJpaRepository.count()).isEqualTo(1)
     }
 
     @Test
     fun `READY 전사 세션은 중단하고 종료를 진행한다`() {
         val fixture = saveFixture()
+        startMeeting(fixture)
         val ready = sessionJpaRepository.saveAndFlush(
             TranscriptionSession.create(requireNotNull(fixture.note.id), clock.instant().plusSeconds(60)),
         )
@@ -116,6 +165,48 @@ class EndMeetingServiceIT(
             .isInstanceOf(NotMeetingStarterException::class.java)
     }
 
+    @Test
+    fun `세션 완료와 회의 종료가 동시에 실행돼도 교착 없이 한 번만 분석 잡을 만든다`() {
+        val fixture = saveFixture()
+        startMeeting(fixture)
+        val session = TranscriptionSession.create(
+            requireNotNull(fixture.note.id),
+            clock.instant().plusSeconds(60),
+        ).also { it.activate(clock.instant()) }
+        sessionJpaRepository.saveAndFlush(session)
+        val start = CyclicBarrier(2)
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val complete = executor.submit(
+                Callable {
+                    start.await()
+                    lifecycleHandler.complete(requireNotNull(session.id))
+                },
+            )
+            val end = executor.submit(
+                Callable {
+                    start.await()
+                    runCatching { service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id)) }
+                },
+            )
+
+            complete.get(5, TimeUnit.SECONDS)
+            val endResult = end.get(5, TimeUnit.SECONDS)
+
+            val completed = sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow()
+            assertThat(completed.status).isEqualTo(TranscriptionSessionStatus.COMPLETED)
+            if (endResult.isFailure) {
+                assertThat(endResult.exceptionOrNull()).isInstanceOf(ActiveTranscriptionSessionException::class.java)
+                assertThat(findNote(fixture).meetingStatus).isEqualTo(MeetingStatus.PAUSED)
+                service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id))
+            }
+            assertThat(findNote(fixture).meetingStatus).isEqualTo(MeetingStatus.ENDED)
+            assertThat(analysisJobJpaRepository.count()).isEqualTo(1)
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
     private data class Fixture(val user: User, val note: Note, val workspaceId: String)
 
     private fun saveFixture(): Fixture {
@@ -130,4 +221,18 @@ class EndMeetingServiceIT(
         val note = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "회의"))
         return Fixture(user, note, requireNotNull(workspace.id))
     }
+
+    private fun startMeeting(fixture: Fixture) {
+        fixture.note.startMeetingBy(requireNotNull(fixture.user.id))
+        noteJpaRepository.saveAndFlush(fixture.note)
+    }
+
+    private fun startAndPause(fixture: Fixture) {
+        fixture.note.startMeetingBy(requireNotNull(fixture.user.id))
+        fixture.note.pauseMeeting()
+        noteJpaRepository.saveAndFlush(fixture.note)
+    }
+
+    private fun findNote(fixture: Fixture): Note =
+        noteJpaRepository.findById(requireNotNull(fixture.note.id)).orElseThrow()
 }

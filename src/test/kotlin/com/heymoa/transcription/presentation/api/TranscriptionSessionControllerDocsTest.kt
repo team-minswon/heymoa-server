@@ -66,12 +66,14 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
             .andExpect(jsonPath("$.data.sessionId").value(DocsFixtures.SESSION_ID))
             .andExpect(jsonPath("$.data.status").value("READY"))
             .andExpect(jsonPath("$.data.startedAt").isEmpty)
+            .andExpect(jsonPath("$.data.endedAt").isEmpty)
+            .andExpect(jsonPath("$.data.endReason").isEmpty)
             .andDo(
                 document(
                     identifier = "startTranscriptionSession_Success",
                     resourceDetails = transcriptionResource(
                         "전사 세션 시작",
-                        "노트에 실시간 전사 세션을 생성하고 연결 대기 상태로 만든다.",
+                        "노트에 실시간 전사 세션을 READY로 생성한다. READY는 아직 연결 전이므로 startedAt·endedAt·endReason이 모두 null이다.",
                         responseSchema = "StartTranscriptionSessionResponse",
                     ),
                     snippets = arrayOf(
@@ -104,7 +106,7 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
                     identifier = "getTranscriptionSession_Success",
                     resourceDetails = transcriptionResource(
                         "전사 세션 조회",
-                        "전사 세션의 현재 상태와 종료 정보를 조회한다.",
+                        "전사 세션의 현재 상태와 종료 정보를 조회한다. READY는 아직 연결 전이므로 startedAt·endedAt·endReason이 모두 null이다.",
                         responseSchema = "TranscriptionSessionResponse",
                     ),
                     snippets = arrayOf(
@@ -130,12 +132,13 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.sessionId").value(DocsFixtures.SESSION_ID))
             .andExpect(jsonPath("$.data.status").value("READY"))
+            .andExpect(jsonPath("$.data.startedAt").isEmpty)
             .andDo(
                 document(
                     identifier = "getCurrentTranscriptionSession_Success",
                     resourceDetails = transcriptionResource(
                         "현재 전사 세션 조회",
-                        "노트의 현재 전사 세션(만료되지 않은 READY 또는 ACTIVE)을 조회한다. 현재 세션이 없으면 data가 null이다.",
+                        "노트의 현재 전사 세션(만료되지 않은 READY 또는 ACTIVE)을 조회한다. READY의 startedAt은 null이고, 현재 세션이 없으면 data가 null이다.",
                         responseSchema = "CurrentTranscriptionSessionNullableResponse",
                     ),
                     snippets = arrayOf(
@@ -182,7 +185,7 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
             "BAD_REQUEST",
             "getTranscriptionSession_BadRequest",
             "전사 세션 조회",
-            "전사 세션의 현재 상태와 종료 정보를 조회한다.",
+            "전사 세션의 현재 상태와 종료 정보를 조회한다. READY는 아직 연결 전이므로 startedAt·endedAt·endReason이 모두 null이다.",
             pathParameters = listOf(sessionIdParameter()),
         )
     }
@@ -198,7 +201,7 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
             "BAD_REQUEST",
             "getCurrentTranscriptionSession_BadRequest",
             "현재 전사 세션 조회",
-            "노트의 현재 전사 세션(만료되지 않은 READY 또는 ACTIVE)을 조회한다. 현재 세션이 없으면 data가 null이다.",
+            "노트의 현재 전사 세션(만료되지 않은 READY 또는 ACTIVE)을 조회한다. READY의 startedAt은 null이고, 현재 세션이 없으면 data가 null이다.",
             pathParameters = listOf(noteIdParameter()),
         )
 
@@ -236,7 +239,7 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
                 case.code,
                 "startTranscriptionSession_${case.suffix}",
                 "전사 세션 시작",
-                "노트에 실시간 전사 세션을 생성하고 연결 대기 상태로 만든다.",
+                "노트에 실시간 전사 세션을 READY로 생성한다. READY는 아직 연결 전이므로 startedAt·endedAt·endReason이 모두 null이다.",
                 pathParameters = listOf(noteIdParameter()),
             )
         }
@@ -264,7 +267,7 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
                 case.code,
                 "getTranscriptionSession_${case.suffix}",
                 "전사 세션 조회",
-                "전사 세션의 현재 상태와 종료 정보를 조회한다.",
+                "전사 세션의 현재 상태와 종료 정보를 조회한다. READY는 아직 연결 전이므로 startedAt·endedAt·endReason이 모두 null이다.",
                 pathParameters = listOf(sessionIdParameter()),
             )
         }
@@ -286,7 +289,7 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
                 case.code,
                 "getCurrentTranscriptionSession_${case.suffix}",
                 "현재 전사 세션 조회",
-                "노트의 현재 전사 세션(만료되지 않은 READY 또는 ACTIVE)을 조회한다. 현재 세션이 없으면 data가 null이다.",
+                "노트의 현재 전사 세션(만료되지 않은 READY 또는 ACTIVE)을 조회한다. READY의 startedAt은 null이고, 현재 세션이 없으면 data가 null이다.",
                 pathParameters = listOf(noteIdParameter()),
             )
         }
@@ -361,33 +364,33 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
         if (nullTimestamps) {
             nullableNullField(
                 "$prefix.startedAt",
-                "전사 시작 시각",
+                "전사 시작 시각 (READY면 null)",
                 format = "date-time",
                 example = DocsFixtures.OCCURRED_AT.toString(),
             )
         } else {
-            instantField("$prefix.startedAt", "전사 시작 시각", nullable = true)
+            instantField("$prefix.startedAt", "전사 시작 시각 (READY면 null)", nullable = true)
         },
         if (nullTimestamps) {
             nullableNullField(
                 "$prefix.endedAt",
-                "전사 종료 시각",
+                "전사 종료 시각 (READY면 null)",
                 format = "date-time",
                 example = DocsFixtures.OCCURRED_AT.toString(),
             )
         } else {
-            instantField("$prefix.endedAt", "전사 종료 시각", nullable = true)
+            instantField("$prefix.endedAt", "전사 종료 시각 (READY면 null)", nullable = true)
         },
         if (nullTimestamps) {
             nullableNullField(
                 "$prefix.endReason",
-                "전사 종료 사유",
+                "전사 종료 사유 (READY면 null)",
                 enumValues = endReasonValues(),
                 example = "CLIENT_DISCONNECTED",
             )
         } else {
             fieldWithPath("$prefix.endReason")
-                .description("전사 종료 사유")
+                .description("전사 종료 사유 (READY면 null)")
                 .docsField(
                     JsonFieldType.STRING,
                     nullable = true,
@@ -410,7 +413,7 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
         instantField("$prefix.readyExpiresAt", "전사 연결 대기 만료 시각"),
         nullableNullField(
             "$prefix.startedAt",
-            "전사 시작 시각",
+            "전사 시작 시각 (READY면 null)",
             format = "date-time",
             example = DocsFixtures.OCCURRED_AT.toString(),
         ),

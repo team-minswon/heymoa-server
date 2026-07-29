@@ -34,6 +34,9 @@ class CreateNoteServiceTest :
                 val result = service(command)
 
                 result.title shouldBe "회의"
+                result.meetingStartedAt shouldBe null
+                result.recordedDurationMs shouldBe 0
+                result.activeSessionStartedAt shouldBe null
                 noteSlot.captured.projectId shouldBe command.projectId
                 noteSlot.captured.title shouldBe "회의"
             }

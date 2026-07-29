@@ -1,6 +1,7 @@
 package com.heymoa.transcription.application
 
 import com.heymoa.note.application.NoteAccessHandler
+import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.event.NoteRecordingStartedEvent
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.application.exception.NotMeetingStarterException
@@ -29,16 +30,22 @@ class TranscriptionSessionLifecycleHandlerTest :
         val now = Instant.parse("2026-07-13T00:00:00Z")
         val repository = mockk<TranscriptionSessionRepository>()
         val noteAccessHandler = mockk<NoteAccessHandler>()
+        val noteRepository = mockk<NoteRepository>()
         val eventPublisher = mockk<ApplicationEventPublisher>(relaxed = true)
         val handler = TranscriptionSessionLifecycleHandler(
             repository,
             noteAccessHandler,
             Clock.fixed(now, ZoneOffset.UTC),
             eventPublisher,
+            noteRepository,
         )
         val userId = "0HZX2K7M9Q4AA"
         val sessionId = "0HZX2K7M9Q4AB"
         val noteId = "0HZX2K7M9Q4AC"
+
+        fun inProgressNote(): Note = mockk(relaxed = true) {
+            every { meetingStatus } returns MeetingStatus.IN_PROGRESS
+        }
 
         beforeTest { clearMocks(eventPublisher, answers = false) }
 
@@ -102,15 +109,16 @@ class TranscriptionSessionLifecycleHandlerTest :
                     every { readyExpiresAt } returns now.plusSeconds(1)
                     every { activate(now) } just Runs
                 }
+                every { repository.findById(sessionId) } returns session
                 every { repository.findByIdForUpdate(sessionId) } returns session
-                every { noteAccessHandler.requireNoteMember(userId, noteId) } returns mockk {
+                every { noteAccessHandler.requireNoteMemberForUpdate(userId, noteId) } returns mockk {
                     every { meetingStatus } returns MeetingStatus.IN_PROGRESS
                     every { meetingStartedById } returns userId
                 }
 
                 handler.activate(userId, sessionId)
 
-                verify(exactly = 1) { noteAccessHandler.requireNoteMember(userId, noteId) }
+                verify(exactly = 1) { noteAccessHandler.requireNoteMemberForUpdate(userId, noteId) }
                 verify(exactly = 1) { session.activate(now) }
                 verify(exactly = 1) {
                     eventPublisher.publishEvent(NoteRecordingStartedEvent(noteId, sessionId))
@@ -120,13 +128,16 @@ class TranscriptionSessionLifecycleHandlerTest :
             it("만료된 READY를 중단하고 활성화 불가로 처리한다") {
                 val session = mockk<TranscriptionSession> {
                     every { this@mockk.noteId } returns noteId
+                    every { status } returns TranscriptionSessionStatus.READY
                     every { readyExpiresAt } returns now
                     every { interrupt(TranscriptionSessionEndReason.READY_TIMEOUT, now) } just Runs
                 }
+                every { repository.findById(sessionId) } returns session
                 every { repository.findByIdForUpdate(sessionId) } returns session
-                every { noteAccessHandler.requireNoteMember(userId, noteId) } returns mockk {
+                every { noteAccessHandler.requireNoteMemberForUpdate(userId, noteId) } returns mockk {
                     every { meetingStatus } returns MeetingStatus.IN_PROGRESS
                     every { meetingStartedById } returns userId
+                    every { pauseMeeting() } just Runs
                 }
 
                 shouldThrow<TranscriptionSessionNotActiveException> {
@@ -146,8 +157,9 @@ class TranscriptionSessionLifecycleHandlerTest :
                     every { meetingStatus } returns MeetingStatus.ENDED
                     every { meetingStartedById } returns userId
                 }
+                every { repository.findById(sessionId) } returns session
                 every { repository.findByIdForUpdate(sessionId) } returns session
-                every { noteAccessHandler.requireNoteMember(userId, noteId) } returns endedNote
+                every { noteAccessHandler.requireNoteMemberForUpdate(userId, noteId) } returns endedNote
 
                 shouldThrow<TranscriptionSessionNotActiveException> {
                     handler.activate(userId, sessionId)
@@ -160,8 +172,9 @@ class TranscriptionSessionLifecycleHandlerTest :
                 val session = mockk<TranscriptionSession> {
                     every { this@mockk.noteId } returns noteId
                 }
+                every { repository.findById(sessionId) } returns session
                 every { repository.findByIdForUpdate(sessionId) } returns session
-                every { noteAccessHandler.requireNoteMember(userId, noteId) } returns mockk {
+                every { noteAccessHandler.requireNoteMemberForUpdate(userId, noteId) } returns mockk {
                     every { meetingStartedById } returns "0HZX2K7M9Q4AZ"
                 }
 
@@ -182,17 +195,17 @@ class TranscriptionSessionLifecycleHandlerTest :
             }
 
             it("활성화는 세션 없음 예외를 던진다") {
-                every { repository.findByIdForUpdate(sessionId) } returns null
+                every { repository.findById(sessionId) } returns null
                 shouldThrow<TranscriptionSessionNotFoundException> { handler.activate(userId, sessionId) }
             }
 
             it("완료는 세션 없음 예외를 던진다") {
-                every { repository.findByIdForUpdate(sessionId) } returns null
+                every { repository.findById(sessionId) } returns null
                 shouldThrow<TranscriptionSessionNotFoundException> { handler.complete(sessionId) }
             }
 
             it("중단은 조용히 반환한다") {
-                every { repository.findByIdForUpdate(sessionId) } returns null
+                every { repository.findById(sessionId) } returns null
                 handler.interrupt(sessionId, TranscriptionSessionEndReason.INTERNAL_ERROR)
             }
         }
@@ -201,8 +214,11 @@ class TranscriptionSessionLifecycleHandlerTest :
             it("ACTIVE가 아닌 세션 완료를 거부한다") {
                 val session = mockk<TranscriptionSession> {
                     every { status } returns TranscriptionSessionStatus.READY
+                    every { this@mockk.noteId } returns noteId
                 }
+                every { repository.findById(sessionId) } returns session
                 every { repository.findByIdForUpdate(sessionId) } returns session
+                every { noteRepository.findByIdForUpdate(noteId) } returns inProgressNote()
 
                 shouldThrow<TranscriptionSessionNotActiveException> { handler.complete(sessionId) }
 
@@ -220,7 +236,9 @@ class TranscriptionSessionLifecycleHandlerTest :
                     every { endedAt } returns now
                     every { endReason } returns null
                 }
+                every { repository.findById(sessionId) } returns session
                 every { repository.findByIdForUpdate(sessionId) } returns session
+                every { noteRepository.findByIdForUpdate(noteId) } returns inProgressNote()
 
                 handler.complete(sessionId)
 
@@ -237,7 +255,9 @@ class TranscriptionSessionLifecycleHandlerTest :
                     every { this@mockk.noteId } returns noteId
                     every { interrupt(TranscriptionSessionEndReason.CLIENT_DISCONNECTED, now) } just Runs
                 }
+                every { repository.findById(sessionId) } returns session
                 every { repository.findByIdForUpdate(sessionId) } returns session
+                every { noteRepository.findByIdForUpdate(noteId) } returns inProgressNote()
 
                 handler.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_DISCONNECTED)
 
@@ -249,8 +269,16 @@ class TranscriptionSessionLifecycleHandlerTest :
             it("이미 끝난 세션 중단은 멱등 처리한다") {
                 val session = mockk<TranscriptionSession> {
                     every { status } returns TranscriptionSessionStatus.COMPLETED
+                    every { this@mockk.noteId } returns noteId
+                    every { id } returns sessionId
+                    every { readyExpiresAt } returns now.plusSeconds(1)
+                    every { startedAt } returns now
+                    every { endedAt } returns now
+                    every { endReason } returns null
                 }
+                every { repository.findById(sessionId) } returns session
                 every { repository.findByIdForUpdate(sessionId) } returns session
+                every { noteRepository.findByIdForUpdate(noteId) } returns inProgressNote()
 
                 handler.interrupt(sessionId, TranscriptionSessionEndReason.INTERNAL_ERROR)
 

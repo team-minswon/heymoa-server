@@ -13,9 +13,11 @@ import com.heymoa.analysis.application.exception.AnalysisInProgressException
 import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.analysis.application.exception.MeetingNotEndedException
+import com.heymoa.analysis.application.exception.MeetingNotStartedException
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.application.exception.NoteNotFoundException
+import com.heymoa.note.presentation.api.NoteController
 import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
@@ -25,14 +27,17 @@ import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
+import com.heymoa.transcription.presentation.api.TranscriptionSessionController
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.ninjasquad.springmockk.MockkBean
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
 import io.mockk.verify
+import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
+import org.springframework.core.annotation.AnnotatedElementUtils
 import org.springframework.http.MediaType
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post
@@ -60,6 +65,30 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
     private lateinit var getLatestAnalysisService: GetLatestAnalysisService
 
     @Test
+    fun `회의 pause와 resume 공개 API는 없다`() {
+        val paths = listOf(
+            NoteController::class.java,
+            AnalysisController::class.java,
+            TranscriptionSessionController::class.java,
+        ).flatMap { controller ->
+            controller.declaredMethods.flatMap { method ->
+                AnnotatedElementUtils.findMergedAnnotation(
+                    method,
+                    org.springframework.web.bind.annotation.RequestMapping::class.java,
+                )
+                    ?.path
+                    ?.toList()
+                    .orEmpty()
+            }
+        }
+
+        assertThat(paths).noneMatch {
+            it.contains("pause", ignoreCase = true) ||
+                it.contains("resume", ignoreCase = true)
+        }
+    }
+
+    @Test
     @WithMockMember
     fun `회의를 종료하고 분석을 시작한다`() {
         every { endMeetingService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) } returns analysisJobResult()
@@ -73,7 +102,7 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
                     identifier = "endMeeting_Success",
                     resourceDetails = analysisResource(
                         "회의 종료",
-                        "노트의 회의를 종료하고 분석을 시작한다.",
+                        "노트의 회의를 종료하고 분석을 시작한다. PAUSED 회의도 이 API로 종료하며 별도 pause/resume HTTP API는 없다.",
                         responseSchema = "AnalysisResponse",
                     ),
                     snippets = arrayOf(
@@ -96,6 +125,7 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
         val cases = listOf(
             ErrorCase(NotMeetingStarterException(), 403, "NOT_MEETING_STARTER", "NotMeetingStarterException"),
             ErrorCase(MeetingAlreadyEndedException(), 409, "MEETING_ALREADY_ENDED", "MeetingAlreadyEndedException"),
+            ErrorCase(MeetingNotStartedException(), 409, "MEETING_NOT_STARTED", "MeetingNotStartedException"),
             ErrorCase(
                 ActiveTranscriptionSessionException(),
                 409,
@@ -114,7 +144,7 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
                 case.code,
                 "endMeeting_${case.suffix}",
                 "회의 종료",
-                "노트의 회의를 종료하고 분석을 시작한다.",
+                "노트의 회의를 종료하고 분석을 시작한다. PAUSED 회의도 이 API로 종료하며 별도 pause/resume HTTP API는 없다.",
                 pathParameters = listOf(noteIdParameter()),
             )
         }

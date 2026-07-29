@@ -14,3 +14,13 @@ data class NoteProjection @QueryProjection constructor(
     val meetingStartedById: String?,
     val meetingStartedByName: String?,
 )
+
+data class NoteTimingSnapshot(
+    val meetingStartedAt: Instant?,
+    val recordedDurationMs: Long,
+    val activeSessionStartedAt: Instant?,
+) {
+    companion object {
+        val EMPTY = NoteTimingSnapshot(null, 0, null)
+    }
+}
