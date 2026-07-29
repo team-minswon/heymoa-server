@@ -172,7 +172,7 @@ class ElevenLabsRealtimeTranscriptionClient(
             val wasReady = ready.isDone && !ready.isCompletedExceptionally
             if (!wasReady) ready.completeExceptionally(error)
             if (wasReady && terminal.compareAndSet(false, true)) {
-                onEvent(ElevenLabsRealtimeTranscriptionEvent.Error("CONNECTION_ERROR", error.message ?: "연결 오류"))
+                onEvent(ElevenLabsRealtimeTranscriptionEvent.Error(CONNECTION_ERROR_CODE, error.message ?: "연결 오류"))
             }
         }
 
@@ -217,6 +217,12 @@ class ElevenLabsRealtimeTranscriptionClient(
     }
 
     companion object {
+        /**
+         * provider가 보낸 protocol error가 아니라, transport가 죽었을 때 이 client가 붙이는 코드입니다.
+         * 재연결 대상인지 판단하는 쪽(`TranscriptionStreamHandler`)이 이 값으로 구분합니다.
+         */
+        const val CONNECTION_ERROR_CODE = "CONNECTION_ERROR"
+
         private const val MODEL_ID = "scribe_v2_realtime"
         private const val AUDIO_FORMAT = "pcm_24000"
         private const val COMMIT_STRATEGY = "vad"
