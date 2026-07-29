@@ -5,6 +5,7 @@ import com.heymoa.agentchat.application.NoteSharedChatLockHandler.Companion.LOCK
 import com.heymoa.agentchat.application.dto.AcquiredNoteSharedChatLock
 import com.heymoa.agentchat.application.exception.AgentChatStreamException
 import com.heymoa.agentchat.application.exception.ChatLockedException
+import com.heymoa.agentchat.domain.AgentChatKind
 import com.heymoa.agentchat.domain.AgentChatScope
 import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
 import com.heymoa.note.application.event.NoteChatLockEvent
@@ -96,6 +97,7 @@ class RelayNoteSharedChatMessageService(
             val finalContent = dispatchAgentChatHandler.stream(
                 lock.chatId,
                 AgentChatScope.NOTE,
+                AgentChatKind.SHARED,
                 lock.workspaceId,
                 noteId,
                 requestedBy,

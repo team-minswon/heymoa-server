@@ -1,6 +1,7 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.exception.AgentChatStreamException
+import com.heymoa.agentchat.domain.AgentChatKind
 import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.user.application.UserNameHandler
 import org.slf4j.LoggerFactory
@@ -50,6 +51,7 @@ class RelayAgentChatMessageService(
             val finalContent = dispatchAgentChatHandler.stream(
                 chatId,
                 chat.scope,
+                AgentChatKind.PERSONAL,
                 chat.workspaceId,
                 chat.noteId,
                 requestedBy,

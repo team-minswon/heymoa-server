@@ -164,6 +164,7 @@ class RelayAgentChatMessageServiceIT(
 
         assertThat(body).contains("linear-access-token")
             .contains("\"scope\":\"workspace\"").contains(f.workspaceId).contains("\"requestedBy\":\"테스트\"")
+            .contains("\"chatKind\":\"personal\"")
     }
 
     @Test

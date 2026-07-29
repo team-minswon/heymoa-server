@@ -475,6 +475,19 @@ class RelayNoteSharedChatMessageServiceIT(
     }
 
     @Test
+    fun `공유 챗봇은 AI 요청에 chatKind=shared를 실어 보낸다`() {
+        // 이것이 빠지면 AI가 스키마 기본값 personal로 접수해 도구 없는 note profile을 태운다 —
+        // 공유 챗봇에서 이슈 생성이 통째로 불가능해진다 (APP-290).
+        val f = startActiveMeeting()
+        server.enqueue(sse("event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답\"}\n\n"))
+
+        send(f.userId, f.noteId)
+        val body = server.takeRequest().body.readUtf8()
+
+        assertThat(body).contains("\"chatKind\":\"shared\"")
+    }
+
+    @Test
     fun `error로 끝나면 잠금을 해제하고 assistant 응답은 저장하지 않는다`() {
         val f = startActiveMeeting()
         server.enqueue(sse("event: error\ndata: {\"code\":\"LLM_PROVIDER_ERROR\",\"message\":\"장애\"}\n\n"))

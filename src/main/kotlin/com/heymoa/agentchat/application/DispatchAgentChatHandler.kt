@@ -1,5 +1,6 @@
 package com.heymoa.agentchat.application
 
+import com.heymoa.agentchat.domain.AgentChatKind
 import com.heymoa.agentchat.domain.AgentChatScope
 import com.heymoa.agentchat.infra.ai.AgentChatSseClient
 import com.heymoa.agentchat.infra.ai.dto.AgentChatMessageApiRequest
@@ -14,6 +15,8 @@ class DispatchAgentChatHandler(private val agentChatSseClient: AgentChatSseClien
     fun stream(
         chatId: String,
         scope: AgentChatScope,
+        // 기본값을 두지 않는다 — 빠진 값이 AI에서 조용히 personal로 떨어져 공유 챗봇이 도구를 잃는다(APP-290).
+        chatKind: AgentChatKind,
         workspaceId: String,
         noteId: String?,
         requestedBy: String,
@@ -25,6 +28,7 @@ class DispatchAgentChatHandler(private val agentChatSseClient: AgentChatSseClien
         val request = AgentChatMessageApiRequest(
             message = message,
             scope = scope.name.lowercase(),
+            chatKind = chatKind.name.lowercase(),
             workspaceId = workspaceId,
             noteId = noteId,
             requestedBy = requestedBy,

@@ -199,9 +199,9 @@ class RelayNoteSharedChatMessageServiceTest :
         /** onLine을 [lines]번 부르고 끝나는 upstream. 최종 ASSISTANT 응답은 없다(null). */
         fun streamLines(lines: Int) {
             every {
-                dispatchHandler.stream(any(), any(), any(), any(), any(), any(), any(), any(), any())
+                dispatchHandler.stream(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
             } answers {
-                val onLine = arg<() -> Unit>(7)
+                val onLine = arg<() -> Unit>(8)
                 repeat(lines) { onLine() }
                 null
             }
@@ -209,9 +209,9 @@ class RelayNoteSharedChatMessageServiceTest :
 
         fun streamEvents(vararg events: Pair<String, String>) {
             every {
-                dispatchHandler.stream(any(), any(), any(), any(), any(), any(), any(), any(), any())
+                dispatchHandler.stream(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
             } answers {
-                val onEvent = arg<(String, String) -> Unit>(8)
+                val onEvent = arg<(String, String) -> Unit>(9)
                 events.forEach { (name, data) -> onEvent(name, data) }
                 null
             }
@@ -219,7 +219,7 @@ class RelayNoteSharedChatMessageServiceTest :
 
         fun streamFailure(exception: RuntimeException) {
             every {
-                dispatchHandler.stream(any(), any(), any(), any(), any(), any(), any(), any(), any())
+                dispatchHandler.stream(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
             } throws exception
         }
     }
