@@ -35,6 +35,10 @@ class TranscriptionMetrics(private val registry: MeterRegistry) {
             .increment(bytes / BYTES_PER_MINUTE.toDouble() * ELEVENLABS_AUDIO_USD_PER_MINUTE)
     }
 
+    fun providerReconnectSucceeded() = registry.counter("transcription.provider.reconnect.success").increment()
+
+    fun providerReconnectFailed() = registry.counter("transcription.provider.reconnect.failure").increment()
+
     fun providerReady(duration: Duration) = registry.timer("transcription.provider.ready").record(duration)
 
     fun firstPartial(duration: Duration) = registry.timer("transcription.partial.first").record(duration)
