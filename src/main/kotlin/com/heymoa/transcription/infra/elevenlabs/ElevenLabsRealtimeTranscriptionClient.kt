@@ -218,8 +218,8 @@ class ElevenLabsRealtimeTranscriptionClient(
 
     companion object {
         /**
-         * provider가 보낸 protocol error가 아니라, transport가 죽었을 때 이 client가 붙이는 코드다.
-         * 재연결 대상인지 판단하는 쪽(`TranscriptionStreamHandler`)이 이 값으로 구분한다.
+         * provider가 보낸 protocol error가 아니라, transport가 죽었을 때 이 client가 붙이는 코드입니다.
+         * 재연결 대상인지 판단하는 쪽(`TranscriptionStreamHandler`)이 이 값으로 구분합니다.
          */
         const val CONNECTION_ERROR_CODE = "CONNECTION_ERROR"
 
