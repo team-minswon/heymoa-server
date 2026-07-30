@@ -13,7 +13,7 @@ class WorkspaceInvitationTest :
             role = WorkspaceMemberRole.MEMBER,
         )
 
-        describe("create") {
+        describe("초대를 생성하면") {
             it("PENDING 상태로 생성된다") {
                 pendingInvitation().status shouldBe WorkspaceInvitationStatus.PENDING
             }

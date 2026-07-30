@@ -13,21 +13,36 @@ import java.time.Instant
 class Session(
     @Column(nullable = false)
     val userId: String,
-    @Column(nullable = false, unique = true)
-    var token: String,
-    @Column(nullable = false)
-    var expiresAt: Instant,
-    @Column
-    var revokedAt: Instant? = null,
-    @Column
-    var ipAddress: String? = null,
-    @Column
-    var userAgent: String? = null,
+    token: String,
+    expiresAt: Instant,
+    revokedAt: Instant? = null,
+    ipAddress: String? = null,
+    userAgent: String? = null,
 ) : AuditableEntity() {
     @Id
     @Tsid
     @Column(length = 13, nullable = false, updatable = false)
     val id: String? = null
+
+    @Column(nullable = false, unique = true)
+    var token: String = token
+        protected set
+
+    @Column(nullable = false)
+    var expiresAt: Instant = expiresAt
+        protected set
+
+    @Column
+    var revokedAt: Instant? = revokedAt
+        protected set
+
+    @Column
+    var ipAddress: String? = ipAddress
+        protected set
+
+    @Column
+    var userAgent: String? = userAgent
+        protected set
 
     fun rotate(token: String, expiresAt: Instant, ipAddress: String?, userAgent: String?) {
         this.token = token

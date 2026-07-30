@@ -28,7 +28,7 @@ class MdcRequestFilterTest :
             return captured
         }
 
-        describe("MdcRequestFilter") {
+        describe("요청 맥락을 MDC에 심으면") {
             it("요청마다 상관 ID를 심는다") {
                 val captured = runWith(MockHttpServletRequest())
 
