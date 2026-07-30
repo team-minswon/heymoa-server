@@ -47,7 +47,10 @@ class TranscriptionSessionLifecycleHandlerTest :
             every { meetingStatus } returns MeetingStatus.IN_PROGRESS
         }
 
-        beforeTest { clearMocks(eventPublisher, answers = false) }
+        // 공유 mock의 **호출 기록**을 테스트 사이에 지운다(answers는 남긴다). eventPublisher만
+        // 지우면 repository·noteAccessHandler의 호출이 누적돼 verify(exactly = 1)이 선언 순서에
+        // 따라 깨진다 — 실제로 새 블록을 추가하며 그렇게 됐고 리뷰가 짚었다.
+        beforeTest { clearMocks(eventPublisher, repository, noteAccessHandler, noteRepository, answers = false) }
 
         describe("세션 연결 가능성을 확인하면") {
             val connectUserId = "0HZX2K7M9Q4AD"

@@ -24,17 +24,35 @@ class AbruptTcpRelay(upstream: URI) : Closeable {
     @Volatile
     private var accepting = true
 
+    /** accept 루프가 죽은 원인. 테스트가 매달리는 대신 이것을 보고 실패하게 합니다. */
+    @Volatile
+    var failure: Throwable? = null
+        private set
+
     init {
         Thread {
             while (accepting) {
-                val downstream = runCatching { listener.accept() }.getOrNull() ?: break
-                val up = Socket().apply { connect(InetSocketAddress(upstreamHost, upstreamPort)) }
-                open += downstream
-                open += up
-                pump(downstream, up)
-                pump(up, downstream)
+                // 루프 몸통 전체를 감쌉니다. upstream connect가 던지면 이 스레드만 조용히 죽고
+                // `accepting`은 true로 남아 테스트는 아무 신호 없이 연결 대기에서 멈춥니다.
+                val relayed = runCatching {
+                    val downstream = listener.accept()
+                    val up = Socket().apply { connect(InetSocketAddress(upstreamHost, upstreamPort)) }
+                    open += downstream
+                    open += up
+                    pump(downstream, up)
+                    pump(up, downstream)
+                }
+                if (relayed.isFailure) {
+                    if (accepting) failure = relayed.exceptionOrNull()
+                    break
+                }
             }
         }.apply { isDaemon = true }.start()
+    }
+
+    /** accept 루프가 죽었으면 그 원인으로 실패시킵니다. */
+    fun requireAlive() {
+        failure?.let { error("AbruptTcpRelay accept 루프가 죽었습니다: $it") }
     }
 
     /** 릴레이를 지나도록 upstream 경로·쿼리를 유지한 ws:// 주소. */

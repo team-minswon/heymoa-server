@@ -80,6 +80,9 @@ class MockElevenLabsRealtimeServer(
         closeConnections()
         messages.clear()
         scripts.clear()
+        // opened도 지웁니다. 안 지우면 소비되지 않은 항목이 다음 awaitConnection()을 그냥
+        // 통과시켜, 아직 연결되지 않은 소켓을 만지게 됩니다.
+        opened.clear()
     }
 
     override fun close() {

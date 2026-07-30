@@ -642,9 +642,16 @@ class TranscriptionStreamHandlerTest :
             }
 
             it("회의 중 insufficient audio 오류는 정상 종료로 삼키지 않는다") {
-                // stop 경로의 "확정할 audio 없음"과 같은 code가 회의 중에 오는 경우다.
-                // closing 검사를 빼면 pendingCommits를 비우고 ignoreProviderTermination을 켜므로
-                // 전사가 오류 한 줄 없이 조용히 죽는다 — client는 끝난 줄도 모른다.
+                // stop 경로의 "확정할 audio 없음"과 같은 code가 회의 중에 오는 경우다. 삼키면
+                // pendingCommits를 비우고 ignoreProviderTermination을 켜므로 전사가 오류 한 줄
+                // 없이 조용히 죽는다 — client는 끝난 줄도 모른다.
+                //
+                // 처음 이 주석에 "closing 검사를 빼면"이라고 썼는데 **틀렸다.** 리뷰가 짚었고
+                // 확인했다 — `!closing`만 지우면 전체 스위트가 초록이다. awaitingStopCommit은
+                // `commitLocked(awaitDrain = true)`에서만 세워지고 그 호출자는 stop()뿐이며
+                // stop()은 그 전에 closing = true를 하므로 `awaitingStopCommit ⟹ closing`,
+                // 즉 !closing은 증명 가능하게 중복이다. 하중을 받는 것은 !awaitingStopCommit
+                // 쪽이고 바로 아래 케이스가 그것을 겨냥한다.
                 val fixture = fixture()
                 val events = fixture.connect()
                 fixture.handler.receiveAudio(sessionId, byteArrayOf(0, 0))
@@ -663,15 +670,75 @@ class TranscriptionStreamHandlerTest :
                 )
             }
 
+            it("stop의 commit이 응답된 뒤 오는 insufficient audio 오류도 삼키지 않는다") {
+                // closing=true인데 awaitingStopCommit=false인 상태다 — stop이 보낸 commit의
+                // final이 이미 도착해 drain이 끝난 뒤 별개의 provider 오류가 오는 경우.
+                // !awaitingStopCommit을 지우면 이 오류가 "확정할 audio 없음"으로 삼켜져
+                // 세션이 정상 완료로 끝난다.
+                val fixture = fixture()
+                fixture.connect()
+                fixture.handler.receiveAudio(sessionId, byteArrayOf(0, 0))
+                every { fixture.connection.commit() } answers {
+                    // final이 도착하면 pendingCommits가 비고 awaitingStopCommit이 내려간다.
+                    fixture.providerFinal("확정")
+                    fixture.callback.captured(
+                        ElevenLabsRealtimeTranscriptionEvent.Error(
+                            "insufficient_audio_activity",
+                            "not enough audio activity",
+                        ),
+                    )
+                }
+
+                fixture.handler.stop(sessionId)
+
+                verify { fixture.lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.STT_PROVIDER_ERROR) }
+                verify(exactly = 0) { fixture.lifecycle.complete(sessionId) }
+            }
+
+            it("terminal이 된 뒤에는 Connected를 보내지 않는다") {
+                // connect는 emit(Connected)를 락 밖에서, 그리고 terminal 검사 **앞에서** 부른다.
+                // activate 도중 치명 provider 오류가 오면 failLocked가 terminal을 세우므로
+                // emit 자신의 terminal 가드가 유일한 방어다. 빠지면 Error 뒤에 Connected가 가서
+                // client가 끝난 세션을 살아 있다고 본다.
+                val fixture = fixture()
+                every { fixture.lifecycle.activate(userId, sessionId) } answers {
+                    fixture.callback.captured(
+                        ElevenLabsRealtimeTranscriptionEvent.Error("auth_error", "invalid api key"),
+                    )
+                    mockk()
+                }
+
+                val events = fixture.connect()
+
+                events.filterIsInstance<TranscriptionStreamEvent.Connected>().shouldBeEmpty()
+                events.last() shouldBe TranscriptionStreamEvent.Error(
+                    TranscriptionStreamEvent.Code.STT_TRANSCRIPTION_FAILED,
+                    "실시간 전사 처리에 실패했습니다.",
+                )
+            }
+
             it("완료된 session에 뒤늦게 도착한 provider 이벤트는 무시한다") {
                 // stop이 contexts에서 지운 뒤 provider 이벤트가 도착하는 경우다. 이벤트 콜백은
                 // provider 스레드에서 오므로 stop과 순서가 보장되지 않는다.
                 //
                 // `handleProviderEvent`의 `contexts[sessionId] !== context` 검사는 이 테스트로
-                // 죽지 않는다(돌연변이 확인). context를 map에서 지우는 모든 경로가 terminal도
-                // 함께 세우므로 하류 가드가 이미 막는 **등가 돌연변이**다. 어떤 테스트로도
-                // 구분할 수 없어 커버리지로 남긴다 — 여기서 못박는 것은 관찰 가능한 계약,
-                // 즉 "끝난 session에 이벤트가 덧붙거나 interrupt가 다시 불리지 않는다"다.
+                // 죽지 않는다. 처음엔 "context를 지우는 모든 경로가 terminal도 세우니 등가
+                // 돌연변이"라고 적었는데 그때는 **틀린 말이었다.** 리뷰가 짚었다 — disconnect만
+                // remove를 락 밖에서 먼저 해서 "map에 없는데 terminal도 아닌" 창이 있었고,
+                // 그 창의 이벤트는 저 검사 하나에만 걸렸다.
+                //
+                // 확률적 테스트로 그 창을 지키는 대신 **창을 닫았다.** disconnect의 remove를
+                // 락 안으로 옮겨 나머지 넷과 맞췄다. 이제 "map에 없으면 terminal"이 불변식이고
+                // 저 검사는 진짜 이중 방어라, 지워도 관찰 가능한 차이가 없다 — 등가 돌연변이가
+                // 된 것이 아니라 코드를 고쳐서 등가로 **만들었다.**
+                //
+                // 창이 **구조적으로** 있었다는 것은 코드를 읽어 확인했다. 다만 리뷰가 보고한
+                // 관찰 결과(유령 Partial 유출, 3/3)는 재현하지 못했다 — 세 스레드 프로브로
+                // 고치기 전 코드 + 가드 제거 조합을 5회 돌렸는데 0/5였다. 락이 풀린 뒤
+                // disconnect와 이벤트 중 누가 먼저 잡는지는 비공정 락이 정하므로 같은 코드에서
+                // 3/3과 0/5가 함께 나온다. **그것이 이 테스트를 스레드로 짜지 않은 이유다.**
+                // 프로덕션 수정의 근거는 재현된 실패가 아니라 불변식 일관성이다 — 제거 지점
+                // 다섯 중 넷이 락 안에서 하는데 하나만 밖이었다.
                 val fixture = fixture()
                 val events = fixture.connect()
                 fixture.handler.stop(sessionId)

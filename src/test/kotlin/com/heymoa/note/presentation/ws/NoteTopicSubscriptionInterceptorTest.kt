@@ -25,6 +25,9 @@ class NoteTopicSubscriptionInterceptorTest :
         val userId = "0HZX2K7M9Q4AC"
         val noteId = "0HZX2K7M9Q4AB"
 
+        /** 키 중복 가드를 겨냥할 때 쓴다 — 노트가 같으면 그다음 가드가 먼저 막는다. */
+        val otherNoteId = "0HZX2K7M9Q4AD"
+
         fun fixture(maxSubscribersPerNote: Int = 100): Fixture {
             val noteAccessHandler = mockk<NoteAccessHandler>()
             every { noteAccessHandler.requireNoteMember(any(), any()) } returns mockk<Note>()
@@ -394,12 +397,22 @@ class NoteTopicSubscriptionInterceptorTest :
                 }
             }
 
-            it("같은 session·subscription 키로 다시 SUBSCRIBE하면 드롭한다") {
+            it("같은 session·subscription 키로 다른 노트를 SUBSCRIBE하면 드롭한다") {
+                // 노트를 **바꿔야** 키 중복 가드가 하중을 받는다. 같은 노트로 다시 부르면
+                // 바로 다음 줄(같은 noteId + 같은 sessionId)이 먼저 막아, 키 가드를 지워도
+                // 전체 스위트가 초록이었다 — 리뷰가 짚었고 재현했다.
                 val fixture = fixture()
-                val message = subscribe(sessionId = "session-1", subscriptionId = "subscription-1")
-                fixture.interceptor.preSend(message, fixture.channel) shouldBe message
+                val first = subscribe(sessionId = "session-1", subscriptionId = "subscription-1")
+                fixture.interceptor.preSend(first, fixture.channel) shouldBe first
 
-                fixture.interceptor.preSend(message, fixture.channel) shouldBe null
+                val sameKeyOtherNote = stompMessage(
+                    StompCommand.SUBSCRIBE,
+                    sessionId = "session-1",
+                    subscriptionId = "subscription-1",
+                    destination = "/topic/notes/$otherNoteId",
+                    userId = userId,
+                )
+                fixture.interceptor.preSend(sameKeyOtherNote, fixture.channel) shouldBe null
             }
 
             it("session·subscription 식별자가 없는 UNSUBSCRIBE는 구독을 건드리지 않는다") {
