@@ -1,6 +1,6 @@
 # AsyncAPI Contract Test Guide
 
-이 디렉터리는 저장소 루트 `asyncapi.yml`과 실제 WebSocket presentation DTO의 직렬화 계약을 함께 검증한다. 루트 `AGENTS.md`와 상위 `support/docs/AGENTS.md`를 먼저 적용한다.
+이 디렉터리는 저장소 루트 `asyncapi.yml`과 실제 WebSocket presentation DTO의 직렬화 계약을 함께 검증한다. 루트 `CLAUDE.md`와 `.claude/rules/`, 그리고 상위 `support/docs/AGENTS.md`를 먼저 적용한다.
 
 ## 계약의 기준
 
@@ -16,7 +16,7 @@
 - 생략 가능한 field와 명시적 `null`을 구분한다. event에 해당하지 않는 조건부 field는 직렬화에서 생략하며 불필요하게 nullable property로 열지 않는다.
 - enum, TSID pattern/길이, 문자열 및 숫자 범위와 고정 example을 실제 Kotlin validation 및 타입과 맞춘다.
 - TSID는 13자리 Crockford Base32 문자열이며 숫자로 직렬화하지 않는다.
-- binary 오디오는 PCM16, 24 kHz, mono, little-endian이고 non-empty, 짝수 byte, 최대 1 MiB 제약을 모두 설명하고 테스트한다.
+- binary 오디오는 PCM16, 24 kHz, mono, little-endian이고 non-empty, 짝수 byte, **최대 48,000 byte** 제약을 모두 설명하고 테스트한다. 이 상한은 `asyncapi.yml`의 `maxLength`가 원본이다. STOMP 전송 계층 상한(`max-binary-message-size`)은 이보다 크고 별개다 — 둘을 섞지 않는다.
 
 ## 흐름과 오류
 
@@ -31,9 +31,9 @@
 1. 변경할 실제 DTO와 WebSocket handler/emitter를 먼저 확인한다.
 2. 실패하는 `XxxWebSocketDocsTest`로 새 계약 또는 불일치를 드러낸다.
 3. `asyncapi.yml`과 구현을 함께 최소 변경한다.
-4. `rtk ./gradlew test --tests '*WebSocketDocsTest'`를 실행한다.
-5. `rtk npx --yes @asyncapi/cli validate asyncapi.yml`로 문서 구조를 검증한다.
-6. `rtk ./gradlew test spotlessCheck`로 회귀를 확인한다.
+4. `./gradlew test --tests '*WebSocketDocsTest'`를 실행한다.
+5. `npx --yes @asyncapi/cli validate asyncapi.yml`로 문서 구조를 검증한다.
+6. `./gradlew test spotlessCheck`로 회귀를 확인한다.
 
 ## 금지 사항
 

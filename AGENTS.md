@@ -2,11 +2,11 @@
 
 HeyMoa의 백엔드. Kotlin + Spring Boot이고 시스템의 유일한 public edge입니다.
 레포 규약(구조·명령어·커밋/PR 형식·문서 지도)은 [`CLAUDE.md`](CLAUDE.md)에, 항상 걸리는
-규칙은 [`.claude/rules/`](harness/v001-2026-07-26/rules/)에 있습니다. 그대로 따르세요.
+규칙은 [`.claude/rules/`](harness/v002-2026-07-30/rules/)에 있습니다. 그대로 따르세요.
 
 이 파일은 **코드 리뷰를 할 때 지킬 것**만 담습니다.
 심각도 라벨과 먼저 보는 렌즈, 지적 형식은
-[`skills/code-review`](harness/v001-2026-07-26/skills/code-review/SKILL.md)에 있습니다.
+[`skills/code-review`](harness/v002-2026-07-30/skills/code-review/SKILL.md)에 있습니다.
 
 ## 리뷰는 한국어 존댓말로 씁니다
 

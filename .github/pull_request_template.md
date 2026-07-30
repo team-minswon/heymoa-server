@@ -1,11 +1,13 @@
 ## Related Issue
 
 <!--
-연결된 이슈를 적어주세요.
-이 PR이 이슈를 닫는다면 `Closes #123` 형식을 사용해주세요.
+Linear 이슈 링크를 적어주세요. 이 레포는 GitHub 이슈를 쓰지 않습니다.
+부모 이슈나 선행 PR이 있으면 같이 적어주세요.
+
+예: - [APP-123](https://linear.app/minswon/issue/APP-123/...) (부모: APP-100, 선행: #99 병합됨)
 -->
 
-- Closes #
+- 
 
 ## Summary
 
@@ -31,6 +33,8 @@ flowchart TD
 
 - [ ] `./gradlew spotlessCheck`
 - [ ] `./gradlew build`
+- [ ] REST 계약을 건드렸으면 `./gradlew clean openapi3` — 경로 수: 　개
+- [ ] WebSocket 계약을 건드렸으면 `npx --yes @asyncapi/cli validate asyncapi.yml` (CI에 없습니다)
 - [ ] 수동 검증:
 
 ## Impact
@@ -38,16 +42,18 @@ flowchart TD
 <!-- 해당 없으면 `없음`으로 적어주세요. -->
 
 - API:
-- DB / 마이그레이션:
-- 설정 / 배포:
+- DB / 마이그레이션: <!-- 기존 행의 값을 덮었다면 되돌릴 방법을 적어주세요 -->
+- 설정 / 배포: <!-- deploy/·application-prod.yml은 CI·테스트가 안 봅니다. 배포 후 무엇을 보고 확인하나요 -->
 - 모니터링 / 로그 / 메트릭:
+- 계약 미러: <!-- docs SHA / web SHA. 계약 무변경이면 `없음` -->
+
 
 ## Checklist
 
 - [ ] PR 범위가 issue의 scope와 일치합니다.
 - [ ] 필요한 테스트, 문서, 설정, 마이그레이션을 함께 반영했습니다.
 - [ ] secret, token, 개인정보가 포함되지 않았습니다.
-- [ ] AI가 생성하거나 크게 수정한 내용은 사람이 검토했습니다.
+- [ ] `codex exec review --base dev`를 돌리고 P1·P2를 처리했습니다.
 
 ## Notes
 
