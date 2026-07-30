@@ -14,6 +14,7 @@ import com.heymoa.transcription.infra.elevenlabs.ElevenLabsRealtimeTranscription
 import com.heymoa.transcription.infra.elevenlabs.ElevenLabsRealtimeTranscriptionEvent
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.mockk.Runs
@@ -638,6 +639,88 @@ class TranscriptionStreamHandlerTest :
                     TranscriptionStreamEvent.Code.INTERNAL_ERROR,
                     "확정 전사를 저장하지 못했습니다.",
                 )
+            }
+
+            it("회의 중 insufficient audio 오류는 정상 종료로 삼키지 않는다") {
+                // stop 경로의 "확정할 audio 없음"과 같은 code가 회의 중에 오는 경우다.
+                // closing 검사를 빼면 pendingCommits를 비우고 ignoreProviderTermination을 켜므로
+                // 전사가 오류 한 줄 없이 조용히 죽는다 — client는 끝난 줄도 모른다.
+                val fixture = fixture()
+                val events = fixture.connect()
+                fixture.handler.receiveAudio(sessionId, byteArrayOf(0, 0))
+
+                fixture.callback.captured(
+                    ElevenLabsRealtimeTranscriptionEvent.Error(
+                        "insufficient_audio_activity",
+                        "not enough audio activity",
+                    ),
+                )
+
+                verify { fixture.lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.STT_PROVIDER_ERROR) }
+                events.last() shouldBe TranscriptionStreamEvent.Error(
+                    TranscriptionStreamEvent.Code.STT_TRANSCRIPTION_FAILED,
+                    "실시간 전사 처리에 실패했습니다.",
+                )
+            }
+
+            it("완료된 session에 뒤늦게 도착한 provider 이벤트는 무시한다") {
+                // stop이 contexts에서 지운 뒤 provider 이벤트가 도착하는 경우다. 이벤트 콜백은
+                // provider 스레드에서 오므로 stop과 순서가 보장되지 않는다.
+                //
+                // `handleProviderEvent`의 `contexts[sessionId] !== context` 검사는 이 테스트로
+                // 죽지 않는다(돌연변이 확인). context를 map에서 지우는 모든 경로가 terminal도
+                // 함께 세우므로 하류 가드가 이미 막는 **등가 돌연변이**다. 어떤 테스트로도
+                // 구분할 수 없어 커버리지로 남긴다 — 여기서 못박는 것은 관찰 가능한 계약,
+                // 즉 "끝난 session에 이벤트가 덧붙거나 interrupt가 다시 불리지 않는다"다.
+                val fixture = fixture()
+                val events = fixture.connect()
+                fixture.handler.stop(sessionId)
+                val completedCount = events.size
+
+                fixture.callback.captured(
+                    ElevenLabsRealtimeTranscriptionEvent.Error(
+                        ElevenLabsRealtimeTranscriptionClient.CONNECTION_ERROR_CODE,
+                        "reset",
+                    ),
+                )
+                fixture.providerFinal("늦은 확정")
+
+                events.size shouldBe completedCount
+                events.last() shouldBe TranscriptionStreamEvent.Completed(sessionId)
+                verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any()) }
+                verify(exactly = 1) { fixture.lifecycle.complete(sessionId) }
+            }
+
+            it("stop이 drain 중일 때 도착한 audio는 provider로 보내지 않는다") {
+                // client가 stop과 audio를 거의 동시에 보내는 경우다. STOMP frame은 stop과 다른
+                // 스레드로 오므로 순서가 보장되지 않는다.
+                //
+                // stop이 **끝난 뒤**로는 이 가드에 닿지 않는다 — contexts에서 지워져
+                // requireContext가 먼저 던진다(그렇게 짰다가 테스트가 알려 줬다). 닿는 창은
+                // stop이 락을 잡고 drain하는 동안뿐이라, commit 콜백 안에서 부른다. 락이
+                // 재진입이므로 프로덕션의 대기 후 진입과 같은 지점을 지난다.
+                val fixture = fixture()
+                val events = fixture.connect()
+                fixture.handler.receiveAudio(sessionId, byteArrayOf(0, 0))
+                var duringStop: Result<Unit>? = null
+                every { fixture.connection.commit() } answers {
+                    // 이 시점에 context.closing = true이고 락은 stop이 들고 있다.
+                    duringStop = runCatching {
+                        fixture.handler.receiveAudio(sessionId, byteArrayOf(0, 0))
+                        fixture.handler.receiveAudio(sessionId, byteArrayOf(0))
+                    }
+                    fixture.providerFinal("확정")
+                }
+
+                fixture.handler.stop(sessionId)
+
+                duringStop?.isSuccess shouldBe true
+                // 첫 audio(정상 frame) 하나만 나갔다 — stop 중에 도착한 둘은 버려졌다.
+                verify(exactly = 1) { fixture.connection.sendAudio(any()) }
+                // 잘못된 frame도 Error를 만들지 않는다. 이미 Completed를 보낸 뒤라 뒤늦은
+                // Error는 client의 상태를 되돌린다.
+                events.filterIsInstance<TranscriptionStreamEvent.Error>().shouldBeEmpty()
+                events.last() shouldBe TranscriptionStreamEvent.Completed(sessionId)
             }
 
             it("같은 session의 두 번째 connection을 거부한다") {
