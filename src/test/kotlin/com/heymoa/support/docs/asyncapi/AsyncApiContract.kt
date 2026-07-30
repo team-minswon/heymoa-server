@@ -29,7 +29,7 @@ class AsyncApiContract private constructor(private val root: JsonNode) {
                 assertThat(properties.has(field)).describedAs("unknown field %s", field).isTrue()
             }
         }
-        actual.fields().forEachRemaining { (field, value) -> validateValue(field, value, properties.path(field)) }
+        actual.properties().forEach { (field, value) -> validateValue(field, value, properties.path(field)) }
     }
 
     /**
