@@ -84,8 +84,7 @@ class RefreshTokensServiceTest :
                     "0HZX2K7M9Q4AC",
                     "revoked-hash",
                     Instant.now().plusSeconds(3_600),
-                    revokedAt = Instant.now(),
-                )
+                ).apply { revoke(Instant.now()) }
                 every { refreshTokenGenerator.hash("revoked") } returns "revoked-hash"
                 every { sessionRepository.findByTokenForUpdate("revoked-hash") } returns session
 
