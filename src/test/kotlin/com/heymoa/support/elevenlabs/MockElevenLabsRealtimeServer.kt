@@ -25,6 +25,7 @@ class MockElevenLabsRealtimeServer(
     private val messages = LinkedBlockingQueue<String>()
     private val scripts = LinkedBlockingQueue<Script>()
     private val sockets = CopyOnWriteArrayList<WebSocket>()
+    private val opened = LinkedBlockingQueue<WebSocket>()
 
     @Volatile
     private var latestSocket: WebSocket? = null
@@ -63,6 +64,14 @@ class MockElevenLabsRealtimeServer(
         checkNotNull(latestSocket) { "ElevenLabs mock WebSocket이 연결되지 않았습니다." }.send(json)
     }
 
+    /**
+     * WebSocket 핸드셰이크가 끝나 서버측 소켓이 잡힐 때까지 기다린다. `takeRequest()`는 요청이
+     * 도착한 시점에 돌아오므로 그것만 믿고 소켓을 만지면 레이스가 난다.
+     */
+    fun awaitConnection() {
+        opened.poll(3, TimeUnit.SECONDS) ?: error("ElevenLabs mock WebSocket 연결을 받지 못했습니다.")
+    }
+
     fun closeSocket(code: Int, reason: String) {
         checkNotNull(latestSocket) { "ElevenLabs mock WebSocket이 연결되지 않았습니다." }.close(code, reason)
     }
@@ -84,6 +93,7 @@ class MockElevenLabsRealtimeServer(
         override fun onOpen(webSocket: WebSocket, response: Response) {
             sockets += webSocket
             latestSocket = webSocket
+            opened += webSocket
             when {
                 sessionStartError != null -> webSocket.send(
                     errorJson(sessionStartError.first, sessionStartError.second),
