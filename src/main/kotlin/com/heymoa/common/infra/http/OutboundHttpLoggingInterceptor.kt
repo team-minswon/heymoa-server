@@ -35,30 +35,54 @@ class OutboundHttpLoggingInterceptor : ClientHttpRequestInterceptor {
         val target = sanitize(request.uri)
         val startedAt = System.nanoTime()
         log.info("외부 호출 시작: method={}, target={}", request.method, target)
-        try {
-            val response = execution.execute(request, body)
-            // 스트리밍(SSE)에서는 본문이 아직 안 끝났습니다. 이 시각은 첫 응답이 온 시점입니다.
-            log.info(
-                "외부 호출 응답 수신: method={}, target={}, status={}, elapsedMs={}",
-                request.method,
-                target,
-                response.statusCode.value(),
-                elapsedMs(startedAt),
-            )
-            return response
+
+        // 실패를 한 번만 남기려고 두 단계를 갈라 잡습니다. 하나의 try로 묶으면 안쪽에서 던진
+        // 것을 바깥 catch가 또 잡아 같은 실패가 두 줄로 남습니다.
+        val response = try {
+            execution.execute(request, body)
         } catch (exception: Exception) {
-            // 상태 코드조차 못 받은 경우다. 예상 못 한 실패가 아니라 외부 장애라 WARN이고,
-            // 스택은 붙이지 않는다 — 호출부가 감싼 예외에서 이미 나온다.
-            log.warn(
-                "외부 호출 실패: method={}, target={}, elapsedMs={}, reason={}",
-                request.method,
-                target,
-                elapsedMs(startedAt),
-                exception.javaClass.simpleName,
-            )
+            // 예상 못 한 실패가 아니라 외부 장애라 WARN이고, 스택은 붙이지 않습니다 —
+            // 호출부가 감싼 예외에서 이미 나옵니다 (APP-206).
+            warnFailure("외부 호출 실패", request, target, startedAt, exception)
             throw exception
         }
+
+        // `statusCode`가 상태 줄을 **지금** 읽습니다(`SimpleClientHttpRequestFactory`).
+        // upstream이 상태 줄을 안 보내면 여기서 read timeout이 터지는데, 그때 응답은 이미
+        // 만들어졌지만 바깥 RestClient는 받지 못해 닫아 주지 못합니다 — 우리가 닫아야
+        // 커넥션이 누적되지 않습니다.
+        val status = try {
+            response.statusCode.value()
+        } catch (exception: Exception) {
+            response.close()
+            warnFailure("외부 호출 상태 줄 수신 실패", request, target, startedAt, exception)
+            throw exception
+        }
+
+        // 스트리밍(SSE)에서는 본문이 아직 안 끝났습니다. 이 시각은 첫 응답이 온 시점입니다.
+        log.info(
+            "외부 호출 응답 수신: method={}, target={}, status={}, elapsedMs={}",
+            request.method,
+            target,
+            status,
+            elapsedMs(startedAt),
+        )
+        return response
     }
+
+    private fun warnFailure(
+        what: String,
+        request: HttpRequest,
+        target: String,
+        startedAt: Long,
+        exception: Exception,
+    ) = log.warn(
+        "$what: method={}, target={}, elapsedMs={}, reason={}",
+        request.method,
+        target,
+        elapsedMs(startedAt),
+        exception.javaClass.simpleName,
+    )
 
     private fun elapsedMs(startedAt: Long): Long = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
 

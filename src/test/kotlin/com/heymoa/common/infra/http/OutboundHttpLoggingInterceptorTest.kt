@@ -90,6 +90,43 @@ class OutboundHttpLoggingInterceptorTest :
             }
         }
 
+        describe("상태 줄을 못 읽으면") {
+            it("응답을 닫고 WARN으로 남긴다") {
+                // SimpleClientHttpRequestFactory는 statusCode 접근 시점에 상태 줄을 읽는다.
+                // 여기서 터지면 응답이 바깥 RestClient에 닿지 못해 아무도 닫아 주지 않는다.
+                var closed = false
+                val stalled = mockk<ClientHttpRequestExecution> {
+                    every { execute(any(), any()) } returns mockk<ClientHttpResponse> {
+                        every { statusCode } throws IOException("read timeout")
+                        every { close() } answers { closed = true }
+                    }
+                }
+
+                shouldThrow<IOException> {
+                    interceptor.intercept(request("http://ai.internal/x"), byteArrayOf(), stalled)
+                }
+
+                closed shouldBe true
+                appender.list.last().level shouldBe Level.WARN
+                messages().last() shouldContain "상태 줄 수신 실패"
+            }
+
+            it("같은 실패를 두 번 남기지 않는다") {
+                val stalled = mockk<ClientHttpRequestExecution> {
+                    every { execute(any(), any()) } returns mockk<ClientHttpResponse>(relaxed = true) {
+                        every { statusCode } throws IOException("read timeout")
+                    }
+                }
+
+                shouldThrow<IOException> {
+                    interceptor.intercept(request("http://ai.internal/x"), byteArrayOf(), stalled)
+                }
+
+                // 시작 INFO 1 + 실패 WARN 1. 두 단계를 한 try로 묶으면 WARN이 둘이 된다.
+                appender.list shouldHaveSize 2
+            }
+        }
+
         describe("응답을 못 받으면") {
             it("WARN으로 남기고 예외를 그대로 올린다") {
                 val failing = mockk<ClientHttpRequestExecution> {
