@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional
 
 /**
  * 실제 생성 트랜잭션. Service의 self-invocation은 프록시를 타지 않아 @Transactional이
- * 무시되므로 별도 컴포넌트로 분리한다(AGENTS.md Handler 규칙).
+ * 무시되므로 별도 컴포넌트로 분리한다(`.claude/rules/architecture.md` "의존 방향은 한쪽입니다").
  */
 @Component
 class CreateAgentChatHandler(

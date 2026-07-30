@@ -15,7 +15,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
 /**
- * 응답 DTO가 타입으로 쓰는 도메인 enum의 값 집합을 계약으로 못박는다(AGENTS.md ④).
+ * 응답 DTO가 타입으로 쓰는 도메인 enum의 값 집합을 계약으로 못박는다(`.claude/rules/api-contract.md` "DTO는 presentation에").
  *
  * DocsTest는 enum 값을 `Enum.entries`에서 뽑아 문서화하므로, 도메인에 값을 추가하거나 이름을 바꾸면
  * **별도의 계약 결정 없이** 생성 OpenAPI와 외부 JSON이 따라 바뀐다. 이 테스트가 그 지점에서 깨져
