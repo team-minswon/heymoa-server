@@ -232,11 +232,19 @@ class TranscriptionStreamHandler(
     }
 
     fun disconnect(sessionId: String) {
-        val context = contexts.remove(sessionId) ?: return
+        val context = contexts[sessionId] ?: return
         context.lock.withLock {
             if (context.terminal) return
             context.terminal = true
             context.closing = true
+            // **remove를 락 안에서 합니다.** 밖에서 먼저 지우면 락을 얻기까지 "map에는 없는데
+            // terminal도 아닌" 창이 생기고, 그 사이 도착한 provider 이벤트는
+            // handleProviderEvent의 stale context 검사 하나에만 걸립니다 — 그것이 없으면
+            // 끊긴 client에 유령 Partial이 나가고 노트 토픽으로 팬아웃됩니다.
+            // 다른 제거 지점 넷(connect 실패·stop·failLocked)은 모두 락 안에서 terminal과 함께
+            // 하는데 여기만 아니었습니다. 맞춥니다 — 그래야 "map에 없으면 terminal"이 불변식이
+            // 되고, 저 검사는 진짜 이중 방어가 됩니다.
+            contexts.remove(sessionId, context)
         }
         runCatching { context.connection?.close() }
         try {

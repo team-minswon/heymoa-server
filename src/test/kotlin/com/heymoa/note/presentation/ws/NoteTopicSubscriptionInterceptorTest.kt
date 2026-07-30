@@ -3,6 +3,8 @@ package com.heymoa.note.presentation.ws
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.domain.Note
+import com.heymoa.project.application.exception.ProjectNotFoundException
+import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
@@ -23,6 +25,9 @@ class NoteTopicSubscriptionInterceptorTest :
         val userId = "0HZX2K7M9Q4AC"
         val noteId = "0HZX2K7M9Q4AB"
 
+        /** 키 중복 가드를 겨냥할 때 쓴다 — 노트가 같으면 그다음 가드가 먼저 막는다. */
+        val otherNoteId = "0HZX2K7M9Q4AD"
+
         fun fixture(maxSubscribersPerNote: Int = 100): Fixture {
             val noteAccessHandler = mockk<NoteAccessHandler>()
             every { noteAccessHandler.requireNoteMember(any(), any()) } returns mockk<Note>()
@@ -42,6 +47,14 @@ class NoteTopicSubscriptionInterceptorTest :
                 channel,
             )
         }
+
+        fun subscribe(sessionId: String, subscriptionId: String): Message<ByteArray> = stompMessage(
+            StompCommand.SUBSCRIBE,
+            sessionId = sessionId,
+            subscriptionId = subscriptionId,
+            destination = "/topic/notes/$noteId",
+            userId = userId,
+        )
 
         describe("SUBSCRIBE 인가는") {
             it("멤버의 정확한 노트 토픽을 허용한다") {
@@ -312,6 +325,128 @@ class NoteTopicSubscriptionInterceptorTest :
                 )
                 fixture.interceptor.preSend(replacement, fixture.channel) shouldBe replacement
             }
+
+            it("STOMP DISCONNECT 프레임으로도 그 세션의 구독 자리를 돌려준다") {
+                val fixture = fixture(maxSubscribersPerNote = 1)
+                val first = subscribe(sessionId = "session-1", subscriptionId = "subscription-1")
+                fixture.interceptor.preSend(first, fixture.channel) shouldBe first
+
+                val disconnect = stompMessage(StompCommand.DISCONNECT, sessionId = "session-1")
+                fixture.interceptor.preSend(disconnect, fixture.channel) shouldBe disconnect
+
+                val replacement = subscribe(sessionId = "session-2", subscriptionId = "subscription-2")
+                fixture.interceptor.preSend(replacement, fixture.channel) shouldBe replacement
+            }
+
+            it("멤버십을 잃었는데 broker가 UNSUBSCRIBE를 거부하면 구독을 유지한다") {
+                val fixture = fixture(maxSubscribersPerNote = 1)
+                val first = subscribe(sessionId = "session-1", subscriptionId = "subscription-1")
+                fixture.interceptor.preSend(first, fixture.channel) shouldBe first
+                every {
+                    fixture.noteAccessHandler.requireNoteMember(userId, noteId)
+                } throws NoteNotFoundException()
+                fixture.channel.accepts = false
+
+                fixture.interceptor.revalidateSubscriptions()
+
+                // 전송은 시도했지만 실패했으므로 서버 기록을 지우면 안 된다 — 다음 재검증이 다시 시도한다.
+                fixture.channel.messages shouldHaveSize 1
+                every { fixture.noteAccessHandler.requireNoteMember(userId, noteId) } returns mockk<Note>()
+                val other = subscribe(sessionId = "session-2", subscriptionId = "subscription-2")
+                fixture.interceptor.preSend(other, fixture.channel) shouldBe null
+            }
+
+            it("재검증이 보낸 내부 UNSUBSCRIBE는 그 뒤 들어온 같은 키의 구독을 지우지 않는다") {
+                val fixture = fixture(maxSubscribersPerNote = 1)
+                val first = subscribe(sessionId = "session-1", subscriptionId = "subscription-1")
+                fixture.interceptor.preSend(first, fixture.channel) shouldBe first
+                every {
+                    fixture.noteAccessHandler.requireNoteMember(userId, noteId)
+                } throws NoteNotFoundException()
+                fixture.interceptor.revalidateSubscriptions()
+                val internalUnsubscribe = fixture.channel.messages.single()
+
+                every { fixture.noteAccessHandler.requireNoteMember(userId, noteId) } returns mockk<Note>()
+                fixture.interceptor.preSend(first, fixture.channel) shouldBe first
+
+                // 늦게 도착한 내부 UNSUBSCRIBE가 방금 살아난 구독을 evict하면 상한 자리가 두 번 풀린다.
+                fixture.interceptor.preSend(internalUnsubscribe, fixture.channel) shouldBe internalUnsubscribe
+
+                val other = subscribe(sessionId = "session-2", subscriptionId = "subscription-2")
+                fixture.interceptor.preSend(other, fixture.channel) shouldBe null
+            }
+
+            it("노트·프로젝트·워크스페이스가 사라진 경우 모두 구독을 해제한다") {
+                listOf(
+                    NoteNotFoundException(),
+                    ProjectNotFoundException(),
+                    WorkspaceNotFoundException(),
+                ).forEach { lost ->
+                    val fixture = fixture(maxSubscribersPerNote = 1)
+                    val first = subscribe(sessionId = "session-1", subscriptionId = "subscription-1")
+                    fixture.interceptor.preSend(first, fixture.channel) shouldBe first
+                    every { fixture.noteAccessHandler.requireNoteMember(userId, noteId) } throws lost
+
+                    fixture.interceptor.revalidateSubscriptions()
+
+                    StompHeaderAccessor.wrap(fixture.channel.messages.single())
+                        .command shouldBe StompCommand.UNSUBSCRIBE
+                    every { fixture.noteAccessHandler.requireNoteMember(userId, noteId) } returns mockk<Note>()
+                    val replacement = subscribe(sessionId = "session-2", subscriptionId = "subscription-2")
+                    fixture.interceptor.preSend(replacement, fixture.channel) shouldBe replacement
+                }
+            }
+
+            it("같은 session·subscription 키로 다른 노트를 SUBSCRIBE하면 드롭한다") {
+                // 노트를 **바꿔야** 키 중복 가드가 하중을 받는다. 같은 노트로 다시 부르면
+                // 바로 다음 줄(같은 noteId + 같은 sessionId)이 먼저 막아, 키 가드를 지워도
+                // 전체 스위트가 초록이었다 — 리뷰가 짚었고 재현했다.
+                val fixture = fixture()
+                val first = subscribe(sessionId = "session-1", subscriptionId = "subscription-1")
+                fixture.interceptor.preSend(first, fixture.channel) shouldBe first
+
+                val sameKeyOtherNote = stompMessage(
+                    StompCommand.SUBSCRIBE,
+                    sessionId = "session-1",
+                    subscriptionId = "subscription-1",
+                    destination = "/topic/notes/$otherNoteId",
+                    userId = userId,
+                )
+                fixture.interceptor.preSend(sameKeyOtherNote, fixture.channel) shouldBe null
+            }
+
+            it("session·subscription 식별자가 없는 UNSUBSCRIBE는 구독을 건드리지 않는다") {
+                val fixture = fixture(maxSubscribersPerNote = 1)
+                val first = subscribe(sessionId = "session-1", subscriptionId = "subscription-1")
+                fixture.interceptor.preSend(first, fixture.channel) shouldBe first
+
+                val orphan = stompMessage(StompCommand.UNSUBSCRIBE, sessionId = "session-1")
+                fixture.interceptor.preSend(orphan, fixture.channel) shouldBe orphan
+
+                val other = subscribe(sessionId = "session-2", subscriptionId = "subscription-2")
+                fixture.interceptor.preSend(other, fixture.channel) shouldBe null
+            }
+        }
+
+        describe("빈 식별자는") {
+            it("userId·sessionId·subscriptionId 중 하나라도 빈 문자열이면 드롭한다") {
+                listOf(
+                    Triple("", "session-1", "subscription-1"),
+                    Triple(userId, "", "subscription-1"),
+                    Triple(userId, "session-1", ""),
+                ).forEach { (user, session, subscription) ->
+                    val fixture = fixture()
+                    val message = stompMessage(
+                        StompCommand.SUBSCRIBE,
+                        sessionId = session,
+                        subscriptionId = subscription,
+                        destination = "/topic/notes/$noteId",
+                        userId = user,
+                    )
+
+                    fixture.interceptor.preSend(message, fixture.channel) shouldBe null
+                }
+            }
         }
     }) {
     private data class Fixture(
@@ -323,9 +458,12 @@ class NoteTopicSubscriptionInterceptorTest :
     private class CapturingChannel : MessageChannel {
         val messages = mutableListOf<Message<*>>()
 
+        /** broker가 프레임을 거부하는 상황을 만듭니다. 예외 없이 false만 돌려주는 경로가 따로 있습니다. */
+        var accepts = true
+
         override fun send(message: Message<*>, timeout: Long): Boolean {
             messages += message
-            return true
+            return accepts
         }
     }
 
