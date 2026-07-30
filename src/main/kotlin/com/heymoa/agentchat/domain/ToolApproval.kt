@@ -12,7 +12,7 @@ import java.time.Instant
 
 /**
  * id는 AI(에이전트 서버)가 발급하는 approvalId다. 승인 API path와 공유 챗봇 조회 응답에 노출되는
- * 공개 식별자라 AGENTS.md ⑤에 따라 13자 TSID다. 다만 발급 주체가 AI라 서버가 생성하지 않으므로
+ * 공개 식별자라 `.claude/rules/api-contract.md` "외부 식별자는 TSID"에 따라 13자 TSID다. 다만 발급 주체가 AI라 서버가 생성하지 않으므로
  * @Tsid를 쓰지 않고 길이만 검증한다.
  */
 @Entity

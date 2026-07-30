@@ -1,6 +1,6 @@
 # REST Docs Test Support Guide
 
-이 디렉터리는 Spring REST Docs와 restdocs-api-spec을 이용해 `openapi3.yml`을 생성하는 테스트 지원 코드다. 루트 `AGENTS.md`의 규칙을 우선 적용하고, 아래 지침은 문서화 테스트 및 이 지원 코드를 다룰 때 추가로 적용한다.
+이 디렉터리는 Spring REST Docs와 restdocs-api-spec을 이용해 `openapi3.yml`을 생성하는 테스트 지원 코드다. 루트 [`CLAUDE.md`](../../../../../../../CLAUDE.md)와 `.claude/rules/`를 우선 적용하고, 아래 지침은 문서화 테스트 및 이 지원 코드를 다룰 때 추가로 적용한다.
 
 ## 먼저 확인할 코드
 
@@ -132,6 +132,6 @@ class ExampleControllerDocsTest : AbstractDocsTest() {
 - [ ] request/response schema 이름이 외부 presentation 계약을 나타내는가?
 - [ ] 모든 field와 parameter에 required/optional, nullable, example, enum, format 및 제약을 실제 계약대로 기록했는가?
 - [ ] 보호/public operation과 cookie/header 처리가 실제 Security 설정과 일치하는가?
-- [ ] `./gradlew test spotlessCheck clean openapi3`이 통과하는가? (**`clean` 필수** — 없으면 `build/generated-snippets/`의 옛 스니펫이 섞여 삭제된 경로가 계약에 되살아난다)
+- [ ] `./gradlew clean openapi3`이 통과하는가? (**`clean`을 먼저** 돌린다 — 안 그러면 `build/generated-snippets/`의 옛 스니펫이 섞여 삭제된 경로가 계약에 되살아난다. 이 태스크가 `check`를 통해 `test`·`spotlessCheck`를 이미 끌어오므로 앞에 덧붙이지 않는다 — `clean`이 중간에 들어가면 Gradle이 교착에 빠진다)
 - [ ] `build/api-spec/openapi3.yml`에서 대상 operation의 security, status examples와 schema metadata를 직접 확인했는가?
 - [ ] build 산출물을 Git에 추가하지 않았는가?

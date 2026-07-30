@@ -31,10 +31,15 @@ CI(`.github/workflows/ci.yml`)는 PR과 `main`·`dev` push에서 `spotlessCheck`
 
 ```
 src/main/kotlin/com/heymoa/<도메인>/
-  presentation/   Controller · 요청/응답 DTO
-  application/    Service(유스케이스 하나) · Handler(공유 조율) · Dao(조회)
-  domain/         엔티티 · 도메인 규칙
-  infra/          Repository 구현 · 외부 연동
+  presentation/api/       Controller
+  presentation/api/dto/   요청·응답 DTO
+  presentation/ws/        WebSocket Controller · 인터셉터
+  application/            Service(유스케이스 하나) · Handler(공유 조율) · Dao(조회)
+  application/dto/        Command · Result · Projection
+  domain/                 엔티티 · 도메인 규칙
+  infra/                  Properties · Config · 스케줄러
+  infra/persistence/      Repository · Dao 구현
+  infra/<외부명>/          외부 연동
 ```
 
 도메인은 `note` `analysis` `transcription` `auth` `notification` `integration` `agentchat`
@@ -62,5 +67,7 @@ src/main/kotlin/com/heymoa/<도메인>/
 ## 하네스
 
 항상 걸리는 규칙은 `.claude/rules/`에 있고 매 세션 로드됩니다. 부를 때만 읽는 절차는
-`.claude/skills/`입니다. 둘 다 [`harness/v001-2026-07-26/`](harness/v001-2026-07-26/README.md)를
-가리키는 심링크입니다. 무엇이 어디 있고 왜 그렇게 나눴는지는 그 README에 있습니다.
+`.claude/skills/`입니다. 둘 다 [`harness/v002-2026-07-30/`](harness/v002-2026-07-30/README.md)를
+가리키는 심링크입니다. 무엇이 어디 있는지는 그 README에 있습니다.
+
+**hook은 없습니다.** 규칙은 rule에 적혀 있고 지키는 것은 읽는 쪽에 맡깁니다.

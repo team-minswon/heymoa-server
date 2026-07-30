@@ -2,11 +2,11 @@
 
 HeyMoa의 백엔드. Kotlin + Spring Boot이고 시스템의 유일한 public edge입니다.
 레포 규약(구조·명령어·커밋/PR 형식·문서 지도)은 [`CLAUDE.md`](CLAUDE.md)에, 항상 걸리는
-규칙은 [`.claude/rules/`](harness/v001-2026-07-26/rules/)에 있습니다. 그대로 따르세요.
+규칙은 [`.claude/rules/`](harness/v002-2026-07-30/rules/)에 있습니다. 그대로 따르세요.
 
 이 파일은 **코드 리뷰를 할 때 지킬 것**만 담습니다.
 심각도 라벨과 먼저 보는 렌즈, 지적 형식은
-[`skills/code-review`](harness/v001-2026-07-26/skills/code-review/SKILL.md)에 있습니다.
+[`skills/code-review`](harness/v002-2026-07-30/skills/code-review/SKILL.md)에 있습니다.
 
 ## 리뷰는 한국어 존댓말로 씁니다
 
@@ -57,12 +57,13 @@ sequenceDiagram
 
 ## 이 레포에서 자주 걸리는 것
 
-| | |
-|---|---|
-| 레이어 의존 | `Service → Service` 직접 호출. ArchUnit이 없어 **리뷰가 유일한 감지기**입니다 |
-| 조회 경계 | 조회 DAO의 side effect, `Projections.constructor` 사용 |
-| 계약 노출 | domain 모델·`Result`·`Projection`이 응답 DTO로 그대로 나가는 자리. 내부 순차 식별자가 외부로 나가는 자리(외부는 TSID) |
-| 계약과 미러 | 계약을 바꿨는데 docs repo 미러가 안 움직인 자리. web이 조용히 낡습니다 |
-| 테스트 명명 | `*IT` · `*E2eTest` · `*DocsTest`. `@DisplayName` 대신 backtick 한글 메서드명 |
-| 빌드 산출물 | `build/api-spec/openapi3.yml`을 커밋에 넣는 자리 |
-| 한국어 | 말을 거는 표면(이슈·PR·커밋·리뷰·코드 주석)은 존댓말입니다. `docs/` 설명 산문의 문체는 지적 대상이 아닙니다 |
+**표를 여기 두지 않습니다.** 렌즈 목록은
+[`skills/code-review`](harness/v002-2026-07-30/skills/code-review/SKILL.md)의 표 하나가
+원본입니다 — 리뷰를 실행하는 문서가 그것이라서요.
+
+v002 전까지 이 자리에 사본이 있었는데 두 표가 갈라졌습니다. 한쪽에만 렌즈가 추가되어
+codex와 리뷰 subagent가 같은 diff를 다르게 봤습니다. **리뷰를 시작하기 전에 그 skill을
+여세요.**
+
+한국어 규약만 여기 남깁니다 — 렌즈가 아니라 문체입니다. 말을 거는 표면(이슈·PR·커밋·리뷰·코드
+주석)은 존댓말입니다. `docs/` 설명 산문의 문체는 지적 대상이 아닙니다.
