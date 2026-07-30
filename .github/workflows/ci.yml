@@ -9,6 +9,8 @@ on:
 
 permissions:
   contents: read
+  checks: write # 테스트 결과 체크 생성
+  pull-requests: write # 커버리지 코멘트
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -38,3 +40,35 @@ jobs:
 
       - name: Build
         run: ./gradlew build
+
+      # build가 이미 만든 JUnit XML을 읽습니다. 실패해도 개수와 실패 지점을 보려면 build 실패 시에도 돌아야 합니다.
+      - name: Report test results
+        if: success() || failure()
+        continue-on-error: true # 관측용입니다. 게이트는 spotlessCheck·build뿐입니다
+        uses: mikepenz/action-junit-report@v6
+        with:
+          report_paths: build/test-results/test/TEST-*.xml
+          detailed_summary: true
+
+      # test는 이미 돌았으므로 XML 생성만 합니다 (실측 3초).
+      - name: Generate coverage report
+        if: github.event_name == 'pull_request'
+        continue-on-error: true # 관측용입니다. 게이트는 spotlessCheck·build뿐입니다
+        run: ./gradlew koverXmlReport
+
+      # 하한을 걸지 않습니다 — 숫자로 막으면 단언 없는 테스트로 숫자를 올리게 됩니다(APP-308).
+      # 릴리스된 v1.8.0까지 `coverage-counter-type`이 없어(README는 미출시 main 기준) 숫자는 instruction 고정입니다.
+      # 그래서 제목에 단위를 적습니다. BRANCH는 안 나오므로 넣지 않았습니다.
+      - name: Comment coverage on PR
+        if: github.event_name == 'pull_request'
+        continue-on-error: true # 관측용입니다. 게이트는 spotlessCheck·build뿐입니다
+        uses: madrapps/jacoco-report@v1
+        with:
+          paths: build/reports/kover/report.xml
+          token: ${{ secrets.GITHUB_TOKEN }}
+          title: 커버리지 (instruction 기준)
+          update-comment: true
+          # 이 둘의 기본값이 80이라 놔두면 80% 아래 PR에 ❌가 붙습니다. 잡을 실패시키진 않지만
+          # 하한이 없다는 정책과 표시가 어긋나므로 0으로 끕니다.
+          min-coverage-overall: 0
+          min-coverage-changed-files: 0

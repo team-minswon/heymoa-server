@@ -16,6 +16,9 @@ npx --yes @asyncapi/cli validate asyncapi.yml   # WebSocket 계약 검증 (CI에
 CI(`.github/workflows/ci.yml`)는 PR과 `main`·`dev` push에서 `spotlessCheck`와 `build`를
 돌립니다. asyncapi 검증은 CI에 없으므로 계약을 건드렸으면 직접 돌려야 합니다.
 
+**게이트는 그 둘뿐입니다.** PR에 테스트 개수와 커버리지(instruction 기준)가 체크·코멘트로
+붙지만 **하한은 없습니다** — 숫자로 막지 않기로 했습니다(APP-308).
+
 ## 커밋과 PR
 
 - 브랜치: `dev`가 기본. 작업은 `feature/app-{Linear번호}-{설명}`에서 하고 **PR로 병합**합니다.
