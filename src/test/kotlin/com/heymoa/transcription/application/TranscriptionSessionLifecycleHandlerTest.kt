@@ -266,6 +266,26 @@ class TranscriptionSessionLifecycleHandlerTest :
                 }
             }
 
+            it("READY 세션을 중단하면 회의만 중지하고 녹음 종료 이벤트는 안 보낸다") {
+                // 녹음이 시작되지 않았으므로 "종료"를 알릴 대상이 없다. ACTIVE와 갈리는 자리다.
+                val session = mockk<TranscriptionSession> {
+                    every { status } returns TranscriptionSessionStatus.READY
+                    every { id } returns sessionId
+                    every { this@mockk.noteId } returns noteId
+                    every { interrupt(TranscriptionSessionEndReason.READY_TIMEOUT, now) } just Runs
+                }
+                val note = inProgressNote()
+                every { repository.findById(sessionId) } returns session
+                every { repository.findByIdForUpdate(sessionId) } returns session
+                every { noteRepository.findByIdForUpdate(noteId) } returns note
+
+                handler.interrupt(sessionId, TranscriptionSessionEndReason.READY_TIMEOUT)
+
+                verify(exactly = 1) { session.interrupt(TranscriptionSessionEndReason.READY_TIMEOUT, now) }
+                verify(exactly = 1) { note.pauseMeeting() }
+                verify(exactly = 0) { eventPublisher.publishEvent(any<NoteRecordingStoppedEvent>()) }
+            }
+
             it("이미 끝난 세션 중단은 멱등 처리한다") {
                 val session = mockk<TranscriptionSession> {
                     every { status } returns TranscriptionSessionStatus.COMPLETED
@@ -283,6 +303,59 @@ class TranscriptionSessionLifecycleHandlerTest :
                 handler.interrupt(sessionId, TranscriptionSessionEndReason.INTERNAL_ERROR)
 
                 verify(exactly = 0) { session.interrupt(any(), any()) }
+            }
+        }
+
+        describe("락 재조회 사이에 대상이 사라지면") {
+            // snapshot은 락 없이 읽고 그다음 findByIdForUpdate로 다시 잡는다. 그 사이에
+            // 동시 삭제가 들어오면 두 조회의 결과가 갈린다. 조용히 넘기면 NPE가 난다.
+            it("활성화는 세션 없음 예외를 던진다") {
+                val snapshot = mockk<TranscriptionSession> { every { this@mockk.noteId } returns noteId }
+                every { repository.findById(sessionId) } returns snapshot
+                every { repository.findByIdForUpdate(sessionId) } returns null
+                every { noteAccessHandler.requireNoteMemberForUpdate(userId, noteId) } returns mockk {
+                    every { meetingStartedById } returns userId
+                }
+
+                shouldThrow<TranscriptionSessionNotFoundException> { handler.activate(userId, sessionId) }
+            }
+
+            it("완료는 세션 없음 예외를 던진다") {
+                val snapshot = mockk<TranscriptionSession> { every { this@mockk.noteId } returns noteId }
+                every { repository.findById(sessionId) } returns snapshot
+                every { repository.findByIdForUpdate(sessionId) } returns null
+                every { noteRepository.findByIdForUpdate(noteId) } returns inProgressNote()
+
+                shouldThrow<TranscriptionSessionNotFoundException> { handler.complete(sessionId) }
+            }
+
+            it("완료는 노트가 사라져도 세션 없음 예외를 던진다") {
+                val snapshot = mockk<TranscriptionSession> { every { this@mockk.noteId } returns noteId }
+                every { repository.findById(sessionId) } returns snapshot
+                every { noteRepository.findByIdForUpdate(noteId) } returns null
+
+                shouldThrow<TranscriptionSessionNotFoundException> { handler.complete(sessionId) }
+            }
+
+            it("중단은 세션이 사라지면 조용히 반환한다") {
+                val snapshot = mockk<TranscriptionSession> { every { this@mockk.noteId } returns noteId }
+                every { repository.findById(sessionId) } returns snapshot
+                every { repository.findByIdForUpdate(sessionId) } returns null
+                every { noteRepository.findByIdForUpdate(noteId) } returns inProgressNote()
+
+                handler.interrupt(sessionId, TranscriptionSessionEndReason.INTERNAL_ERROR)
+
+                verify(exactly = 0) { eventPublisher.publishEvent(any<NoteRecordingStoppedEvent>()) }
+            }
+
+            it("중단은 노트가 사라지면 조용히 반환한다") {
+                val snapshot = mockk<TranscriptionSession> { every { this@mockk.noteId } returns noteId }
+                every { repository.findById(sessionId) } returns snapshot
+                every { noteRepository.findByIdForUpdate(noteId) } returns null
+
+                handler.interrupt(sessionId, TranscriptionSessionEndReason.INTERNAL_ERROR)
+
+                verify(exactly = 0) { eventPublisher.publishEvent(any<NoteRecordingStoppedEvent>()) }
             }
         }
     })
