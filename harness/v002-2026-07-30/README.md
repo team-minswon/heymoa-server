@@ -1,6 +1,6 @@
 # harness v002 (2026-07-30)
 
-rule **7개**, skill **2개**, hook **1개**입니다.
+rule **7개**, skill **2개**, hook **0개**입니다.
 
 **왜 이렇게 됐는지는 여기 안 적습니다** — rule [`docs-layout`](rules/docs-layout.md)이 하네스
 안에 설계 문서를 두는 것을 금지합니다. 하네스는 지시이고 설계는 `docs/`입니다.
@@ -30,32 +30,29 @@ v001에서 무엇이 틀려서 무엇을 바꿨는지는
 | [`pr-flow`](skills/pr-flow/SKILL.md) | PR을 올리고 병합할 때. 계약 미러가 같이 움직여야 하는 자리 |
 | [`code-review`](skills/code-review/SKILL.md) | 리뷰할 때. codex와 리뷰 subagent가 같이 씁니다. **렌즈 표의 원본입니다** — 루트 `AGENTS.md`에 사본을 두지 않습니다 |
 
-## 도구 호출을 막는 hook
+## hook은 두지 않습니다
 
-| hook | 무엇 |
-|---|---|
-| [`block-protected-push`](hooks/block-protected-push.py) | 이 레포의 `dev`·`main` 직접 push를 막습니다. docs·heymoa-web 미러 push는 막지 않습니다 |
+**규칙은 rule에 적고, 지키는 것은 읽는 쪽에 맡깁니다.** hook은 그 세션에서만 걸리고
+(codex·터미널에는 안 걸립니다) 감싸면 우회되고 오탐을 냅니다. 규칙을 읽고 지킬 수 있는
+상대에게는 유지 비용만 남습니다.
 
-**실수를 막는 용도이고 우회를 막는 용도가 아닙니다.** `bash -c`·`env`·`xargs`로 감싸면
-못 잡고, `python3`가 없으면 조용히 비활성화되고, Claude Code `PreToolUse`에만 걸립니다 —
-codex 세션과 사람의 터미널에는 안 걸립니다. 자세한 한계는 파일 상단 docstring에 있습니다.
+강제가 정말 필요해지는 자리가 생기면 **먼저 플랫폼 기능을 봅니다** — 브랜치 보호,
+`.gitignore`, 기존 도구 설정. 그것으로 안 되는 것만 하네스가 짊어집니다.
 
 ## 심링크 연결
 
 | 종류 | 연결 |
 |---|---|
 | rule | `.claude/rules` → `harness/v002-2026-07-30/rules` |
-| hook | `.claude/hooks` → `harness/v002-2026-07-30/hooks` |
 | skill | `.claude/skills` → `harness/v002-2026-07-30/skills` |
 | skill (codex) | `.codex/skills` → 같은 폴더 |
 | skill (codex 프로젝트 자동탐색) | `.agents/skills` → 같은 폴더 |
 
 codex 0.145.0은 레포의 `.agents/skills/`를 프로젝트 skill로 자동 탐색합니다. 세 자리가 같은
-폴더를 보게 해서 사본을 하나로 만듭니다. hook 배선은 `.claude/settings.json`입니다.
+폴더를 보게 해서 사본을 하나로 만듭니다.
 
 ```bash
 ln -sfn ../harness/v002-2026-07-30/rules  .claude/rules
-ln -sfn ../harness/v002-2026-07-30/hooks  .claude/hooks
 ln -sfn ../harness/v002-2026-07-30/skills .claude/skills
 ln -sfn ../harness/v002-2026-07-30/skills .codex/skills
 ln -sfn ../harness/v002-2026-07-30/skills .agents/skills
