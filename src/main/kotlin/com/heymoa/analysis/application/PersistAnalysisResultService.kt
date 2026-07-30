@@ -23,8 +23,10 @@ class PersistAnalysisResultService(private val analysisJobRepository: AnalysisJo
 
             is AnalysisFailedCallback -> {
                 job.markFailed(request.error.code, request.error.message)
-                // 분석이 실패한 것은 예상된 결과다 — AI가 코드로 알려 준 것이라 스택이 없다.
-                log.warn(
+                // 성공과 같은 INFO다. AI가 코드로 알려 준 확정 FAILED는 되돌릴 것이 없는 도메인
+                // 상태 전이이고, rule logging의 WARN 칸은 "되돌릴 수 있는 이상"이다. 레벨이
+                // 같아야 outcome= 라벨로 성공/실패 비율을 뽑을 수 있다.
+                log.info(
                     "분석 결과 저장: analysisId={}, noteId={}, outcome=FAILED, errorCode={}",
                     analysisId,
                     job.noteId,

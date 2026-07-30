@@ -64,13 +64,15 @@ class OutboundHttpLoggingInterceptorTest :
                 interceptor.intercept(request("http://ai.internal/x"), byteArrayOf(), execution(HttpStatus.ACCEPTED))
 
                 messages()[1] shouldContain "status=202"
-                messages()[1] shouldContain "elapsedMs="
+                // `elapsedMs`가 아니다 — 스트리밍에서는 첫 헤더까지만 잰다(3.8초 스트림이 11ms로 찍혔다).
+                messages()[1] shouldContain "headerElapsedMs="
             }
 
-            it("host와 path만 남기고 query는 남기지 않는다") {
-                // 토큰 교환 경로에 자격증명이 query로 실려 올 수 있다. rule logging이 금지한다.
+            it("host와 path만 남기고 query·userinfo·fragment는 남기지 않는다") {
+                // 토큰 교환 경로에 자격증명이 query로도 userinfo로도 실려 올 수 있다.
+                // userinfo가 빠져 있으면 sanitize에 authority를 넣는 돌연변이가 살아남는다.
                 interceptor.intercept(
-                    request("https://linear.test/oauth/token?client_secret=super-secret&code=abc"),
+                    request("https://id:s3cr3t@linear.test/oauth/token?client_secret=super-secret&code=abc#frag"),
                     byteArrayOf(),
                     execution(HttpStatus.OK),
                 )
@@ -78,15 +80,46 @@ class OutboundHttpLoggingInterceptorTest :
                 messages().forEach {
                     it shouldNotContain "super-secret"
                     it shouldNotContain "client_secret"
+                    it shouldNotContain "s3cr3t"
+                    it shouldNotContain "@"
                     it shouldNotContain "?"
+                    it shouldNotContain "#"
                 }
                 messages()[0] shouldContain "linear.test/oauth/token"
+            }
+
+            it("host를 파싱할 수 없어도 authority를 남긴다") {
+                // compose 서비스명처럼 underscore가 들어가면 uri.host가 null이다. 그러면 path만
+                // 남아 상대 URI와 구별되지 않는다.
+                interceptor.intercept(request("http://my_host:8000/x"), byteArrayOf(), execution(HttpStatus.OK))
+
+                messages()[0] shouldContain "my_host:8000/x"
             }
 
             it("포트가 있으면 함께 남긴다") {
                 interceptor.intercept(request("http://ai.internal:8000/x"), byteArrayOf(), execution(HttpStatus.OK))
 
                 messages()[0] shouldContain "ai.internal:8000/x"
+            }
+        }
+
+        describe("의존 서비스가 오류를 내면") {
+            it("상태 코드를 받았어도 WARN으로 남긴다") {
+                // 호출부 WARN 없이 붙는 클라이언트는 100% 500이어도 INFO만 남는다 — APP-217의 재발 형태다.
+                interceptor.intercept(
+                    request("http://ai.internal/internal/v1/analyses"),
+                    byteArrayOf(),
+                    execution(HttpStatus.INTERNAL_SERVER_ERROR),
+                )
+
+                appender.list.last().level shouldBe Level.WARN
+                messages().last() shouldContain "status=500"
+            }
+
+            it("2xx는 INFO로 남긴다") {
+                interceptor.intercept(request("http://ai.internal/x"), byteArrayOf(), execution(HttpStatus.OK))
+
+                appender.list.all { it.level == Level.INFO } shouldBe true
             }
         }
 

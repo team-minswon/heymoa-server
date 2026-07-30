@@ -2,6 +2,7 @@ package com.heymoa.common.infra.http
 
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpRequest
+import org.springframework.http.HttpStatus
 import org.springframework.http.client.ClientHttpRequestExecution
 import org.springframework.http.client.ClientHttpRequestInterceptor
 import org.springframework.http.client.ClientHttpResponse
@@ -59,14 +60,18 @@ class OutboundHttpLoggingInterceptor : ClientHttpRequestInterceptor {
             throw exception
         }
 
-        // 스트리밍(SSE)에서는 본문이 아직 안 끝났습니다. 이 시각은 첫 응답이 온 시점입니다.
-        log.info(
-            "외부 호출 응답 수신: method={}, target={}, status={}, elapsedMs={}",
-            request.method,
-            target,
-            status,
-            elapsedMs(startedAt),
-        )
+        // `elapsedMs`가 아니라 `headerElapsedMs`입니다. 스트리밍(SSE)에서 본문은 아직 안
+        // 끝났고, 실측으로 3.8초 스트림이 `11ms`로 찍혔습니다 — 실제 소요의 0.3%입니다.
+        // 스트림 수명은 인터셉터가 덮을 수 없으니 이름으로 오해를 없앱니다.
+        // 의존 서비스의 4xx·5xx는 WARN입니다. 지금은 호출부가 각자 WARN을 남기지만, 앞으로
+        // 붙는 클라이언트는 그것이 없어도 장애가 보여야 합니다 — 그게 APP-217의 재발 형태입니다.
+        val line = "외부 호출 응답 수신: method={}, target={}, status={}, headerElapsedMs={}"
+        val elapsed = elapsedMs(startedAt)
+        if (status >= HttpStatus.BAD_REQUEST.value()) {
+            log.warn(line, request.method, target, status, elapsed)
+        } else {
+            log.info(line, request.method, target, status, elapsed)
+        }
         return response
     }
 
@@ -91,9 +96,13 @@ class OutboundHttpLoggingInterceptor : ClientHttpRequestInterceptor {
      * 자격증명이 실려 올 수 있고, rule `logging`이 시크릿을 남기지 못하게 합니다.
      */
     private fun sanitize(uri: URI): String = buildString {
-        uri.host?.let {
+        // `host`는 underscore가 든 호스트명(compose 서비스명)에서 null을 돌려줍니다. 그러면
+        // path만 남아 상대 URI와 구별되지 않으므로 authority로 폴백하고, 거기서 userinfo를
+        // 떼어 냅니다 — `@` 앞이 자격증명입니다.
+        val authority = uri.host ?: uri.rawAuthority?.substringAfterLast('@')
+        authority?.let {
             append(it)
-            if (uri.port != -1) append(':').append(uri.port)
+            if (uri.host != null && uri.port != -1) append(':').append(uri.port)
         }
         append(uri.rawPath ?: "")
     }

@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.AutoConfigurations
 import org.springframework.boot.autoconfigure.web.client.RestClientAutoConfiguration
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
+import org.springframework.http.client.SimpleClientHttpRequestFactory
 import org.springframework.web.client.RestClient
 
 /**
@@ -44,6 +45,17 @@ class OutboundHttpLoggingWiringIT {
 
     @Test
     fun `auto-config된 RestClient Builder로 호출하면 경계 로그가 남는다`() {
+        assertBoundaryLogged { it }
+    }
+
+    @Test
+    fun `requestFactory를 갈아끼워도 경계 로그가 남는다`() {
+        // 실제 클라이언트 넷 중 셋(HeymoaAiApi·AgentChatSseClient·AgentChatApprovalClient)이
+        // factory를 교체한다. 교체가 인터셉터를 날린다면 이 IT만 빨간불이고 프로덕션은 3/4가 0줄이다.
+        assertBoundaryLogged { it.requestFactory(SimpleClientHttpRequestFactory()) }
+    }
+
+    private fun assertBoundaryLogged(configure: (RestClient.Builder) -> RestClient.Builder) {
         server.enqueue(MockResponse().setResponseCode(202).setBody("{}"))
 
         ApplicationContextRunner()
@@ -51,7 +63,7 @@ class OutboundHttpLoggingWiringIT {
             .withBean(OutboundHttpLoggingInterceptor::class.java)
             .withUserConfiguration(OutboundHttpLoggingConfig::class.java)
             .run { context ->
-                val builder = context.getBean(RestClient.Builder::class.java)
+                val builder = configure(context.getBean(RestClient.Builder::class.java))
 
                 builder.build()
                     .post()

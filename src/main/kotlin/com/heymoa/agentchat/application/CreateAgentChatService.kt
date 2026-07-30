@@ -30,8 +30,11 @@ class CreateAgentChatService(private val createAgentChatHandler: CreateAgentChat
                 return chat
             } catch (e: DataIntegrityViolationException) {
                 // 되돌릴 수 있는 이상이라 WARN이다. 동시 생성 경합은 재시도로 수렴한다.
+                // 마지막 시도에 "재시도"라고 쓰면 읽는 사람이 없는 4번째 시도를 찾는다.
+                val retrying = attempt + 1 < MAX_ATTEMPTS
                 log.warn(
-                    "에이전트 챗 생성 경합 — 재시도: userId={}, scope={}, attempt={}/{}",
+                    "에이전트 챗 생성 경합 — {}: userId={}, scope={}, attempt={}/{}",
+                    if (retrying) "재시도" else "재시도 소진",
                     userId,
                     command.scope,
                     attempt + 1,

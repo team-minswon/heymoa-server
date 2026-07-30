@@ -77,8 +77,16 @@ class ToolApprovalResolutionHandler(
      * 같은 상한에 만료되므로 상태가 갈리지 않는다).
      */
     fun relayDecision(chatId: String, approvalId: String, decision: String) {
-        log.info("도구 승인 재개 중계: chatId={}, approvalId={}, decision={}", chatId, approvalId, decision)
         val resumed = agentChatApprovalClient.resolve(chatId, approvalId, decision)
+        // 호출 **뒤**에 남긴다. 앞에 남기면 프로세스가 죽었을 때 "중계했다"만 있고 결과가 없어
+        // 재구성이 더 애매해지고, 왕복 자체는 OutboundHttpLoggingInterceptor가 이미 2줄 남긴다.
+        log.info(
+            "도구 승인 재개 중계: chatId={}, approvalId={}, decision={}, resumed={}",
+            chatId,
+            approvalId,
+            decision,
+            resumed,
+        )
         if (!resumed) {
             // 404만 돌려주고 row는 RESOLVING으로 둔다(PENDING 복구 금지). AI 404는 "만료"일 수도,
             // "이 승인이 이미 소비됨"일 수도 있고 서버는 둘을 구분할 수 없다 — PENDING으로 되돌리면
