@@ -32,11 +32,28 @@ class AsyncApiContract private constructor(private val root: JsonNode) {
         actual.fields().forEachRemaining { (field, value) -> validateValue(field, value, properties.path(field)) }
     }
 
-    fun assertBinaryFrame(frame: ByteArray, maxBytes: Int) {
-        require(frame.isNotEmpty()) { "PCM frame은 비어 있을 수 없습니다." }
-        require(frame.size % 2 == 0) { "PCM frame은 짝수 byte여야 합니다." }
-        require(frame.size <= maxBytes) { "PCM frame이 최대 크기를 초과했습니다." }
+    /**
+     * binary message의 크기 제약을 **계약에서 읽어** 검사한다.
+     *
+     * 상한을 인자로 받던 시절에는 DocsTest가 넘긴 리터럴과 `asyncapi.yml`의 `maxLength`가 갈려도
+     * 아무것도 깨지지 않았다. 같은 숫자가 두 곳에 있으면 반드시 갈린다.
+     */
+    fun assertBinaryFrame(messageName: String, frame: ByteArray) {
+        val payload = message(messageName).path("payload")
+        val minLength = payload.path("minLength").also {
+            assertThat(it.isIntegralNumber).describedAs("%s minLength", messageName).isTrue()
+        }.asInt()
+        val maxLength = payload.path("maxLength").also {
+            assertThat(it.isIntegralNumber).describedAs("%s maxLength", messageName).isTrue()
+        }.asInt()
+
+        require(frame.size >= minLength) { "$messageName frame은 ${minLength}byte 이상이어야 합니다." }
+        require(frame.size % PCM_SAMPLE_BYTES == 0) { "$messageName frame은 짝수 byte여야 합니다." }
+        require(frame.size <= maxLength) { "$messageName frame이 최대 크기를 초과했습니다." }
     }
+
+    /** 계약이 선언한 binary 상한. 런타임 상한과 대조하는 쪽에서 쓴다. */
+    fun binaryMaxLength(messageName: String): Int = message(messageName).path("payload").path("maxLength").asInt()
 
     fun assertChannelAddress(channelName: String, expected: String) {
         assertThat(root.at("/channels/$channelName/address").asText()).isEqualTo(expected)
@@ -69,6 +86,9 @@ class AsyncApiContract private constructor(private val root: JsonNode) {
         .also { assertThat(it.isMissingNode).describedAs("message %s", messageName).isFalse() }
 
     companion object {
+        /** PCM16 한 샘플의 byte 수. 짝수 제약의 근거다. */
+        const val PCM_SAMPLE_BYTES = 2
+
         fun load(path: Path = Path.of("asyncapi.yml")): AsyncApiContract = AsyncApiContract(
             ObjectMapper(YAMLFactory()).registerKotlinModule().readTree(path.readText()),
         )

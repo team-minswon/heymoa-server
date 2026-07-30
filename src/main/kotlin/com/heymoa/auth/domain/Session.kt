@@ -15,7 +15,6 @@ class Session(
     val userId: String,
     token: String,
     expiresAt: Instant,
-    revokedAt: Instant? = null,
     ipAddress: String? = null,
     userAgent: String? = null,
 ) : AuditableEntity() {
@@ -32,8 +31,10 @@ class Session(
     var expiresAt: Instant = expiresAt
         protected set
 
+    // 생성자로 받지 않는다. 폐기는 revoke()만 지나야 한다 — 파라미터로 열어 두면
+    // 폐기된 세션을 처음부터 만들어 저장하는 경로가 생긴다.
     @Column
-    var revokedAt: Instant? = revokedAt
+    var revokedAt: Instant? = null
         protected set
 
     @Column

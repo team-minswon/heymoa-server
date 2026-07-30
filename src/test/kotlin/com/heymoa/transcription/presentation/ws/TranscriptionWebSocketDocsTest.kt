@@ -77,10 +77,13 @@ class TranscriptionWebSocketDocsTest {
     }
 
     @Test
-    fun `PCM binary frame의 길이와 최대 크기를 검증한다`() {
-        contract.assertBinaryFrame(byteArrayOf(0, 0), 48_000)
-        assertThatThrownBy { contract.assertBinaryFrame(byteArrayOf(), 48_000) }
-        assertThatThrownBy { contract.assertBinaryFrame(byteArrayOf(0), 48_000) }
-        assertThatThrownBy { contract.assertBinaryFrame(ByteArray(48_002), 48_000) }
+    fun `PCM binary frame의 길이와 최대 크기를 계약에서 읽어 검증한다`() {
+        // 상한을 리터럴로 넘기지 않는다. 계약의 maxLength가 원본이고, 여기 숫자를 또 적으면 갈린다.
+        val maxLength = contract.binaryMaxLength("PcmAudio")
+
+        contract.assertBinaryFrame("PcmAudio", byteArrayOf(0, 0))
+        assertThatThrownBy { contract.assertBinaryFrame("PcmAudio", byteArrayOf()) }
+        assertThatThrownBy { contract.assertBinaryFrame("PcmAudio", byteArrayOf(0)) }
+        assertThatThrownBy { contract.assertBinaryFrame("PcmAudio", ByteArray(maxLength + 2)) }
     }
 }
