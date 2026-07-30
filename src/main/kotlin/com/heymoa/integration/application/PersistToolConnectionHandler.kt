@@ -4,6 +4,7 @@ import com.heymoa.integration.domain.ToolConnection
 import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.integration.infra.TokenEncryptor
 import com.heymoa.integration.infra.dto.TokenResponse
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -15,6 +16,8 @@ class PersistToolConnectionHandler(
     private val tokenEncryptor: TokenEncryptor,
     private val clock: Clock,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     @Transactional
     fun upsert(workspaceId: String, provider: ToolProvider, connectedByUserId: String, token: TokenResponse) {
         val expiresAt = token.expiresInSeconds?.let { clock.instant().plusSeconds(it) }
@@ -27,6 +30,14 @@ class PersistToolConnectionHandler(
         if (existing != null) {
             // 재연동 — 수행한 ADMIN으로 connectedBy도 갱신한다 (다른 ADMIN이 재연동하는 경우).
             existing.reconnect(connectedByUserId, encryptedAccessToken, encryptedRefreshToken, expiresAt, scope)
+            // 토큰과 scope 값은 남기지 않는다 (rule logging). 만료 시각만 운영에 필요하다.
+            log.info(
+                "도구 재연동: workspaceId={}, provider={}, connectedByUserId={}, expiresAt={}",
+                workspaceId,
+                provider,
+                connectedByUserId,
+                expiresAt,
+            )
         } else {
             repository.save(
                 ToolConnection.create(
@@ -38,6 +49,13 @@ class PersistToolConnectionHandler(
                     expiresAt,
                     scope,
                 ),
+            )
+            log.info(
+                "도구 연동: workspaceId={}, provider={}, connectedByUserId={}, expiresAt={}",
+                workspaceId,
+                provider,
+                connectedByUserId,
+                expiresAt,
             )
         }
     }
