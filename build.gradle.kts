@@ -120,6 +120,9 @@ tasks.named<Test>("test") {
     useJUnitPlatform {
         excludeTags("elevenlabs-smoke")
     }
+    // WebSocket 계약 테스트가 루트 asyncapi.yml을 직접 읽는다. 입력으로 선언하지 않으면
+    // 계약만 고쳤을 때 :test가 UP-TO-DATE로 건너뛰어, 정작 필요한 순간에 안 돈다.
+    inputs.file(rootProject.file("asyncapi.yml")).withPropertyName("asyncApiContract")
 }
 
 kover {

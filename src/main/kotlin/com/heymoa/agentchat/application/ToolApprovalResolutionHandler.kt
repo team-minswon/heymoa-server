@@ -7,6 +7,7 @@ import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.infra.ai.AgentChatApprovalClient
 import com.heymoa.note.application.NoteAccessHandler
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -26,6 +27,8 @@ class ToolApprovalResolutionHandler(
     private val agentChatApprovalClient: AgentChatApprovalClient,
     private val clock: Clock,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     /**
      * 검증과 claim을 **한 트랜잭션·노트 행 락** 안에서 끝낸다. 공유 챗의 ACTIVE 확인이 잠금 없는
      * 조회면 확인 직후 EndMeetingService가 회의를 끝낼 수 있는데, 그쪽도
@@ -75,6 +78,15 @@ class ToolApprovalResolutionHandler(
      */
     fun relayDecision(chatId: String, approvalId: String, decision: String) {
         val resumed = agentChatApprovalClient.resolve(chatId, approvalId, decision)
+        // 호출 **뒤**에 남긴다. 앞에 남기면 프로세스가 죽었을 때 "중계했다"만 있고 결과가 없어
+        // 재구성이 더 애매해지고, 왕복 자체는 OutboundHttpLoggingInterceptor가 이미 2줄 남긴다.
+        log.info(
+            "도구 승인 재개 중계: chatId={}, approvalId={}, decision={}, resumed={}",
+            chatId,
+            approvalId,
+            decision,
+            resumed,
+        )
         if (!resumed) {
             // 404만 돌려주고 row는 RESOLVING으로 둔다(PENDING 복구 금지). AI 404는 "만료"일 수도,
             // "이 승인이 이미 소비됨"일 수도 있고 서버는 둘을 구분할 수 없다 — PENDING으로 되돌리면

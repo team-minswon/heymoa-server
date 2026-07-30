@@ -35,6 +35,11 @@
 5. `npx --yes @asyncapi/cli validate asyncapi.yml`로 문서 구조를 검증한다.
 6. `./gradlew spotlessCheck build`로 회귀를 확인한다. (레포 표준 명령)
 
+**새 message를 선언하면 `AsyncApiMessageCoverageTest`가 DocsTest 등장을 요구한다.** payload가 없는
+브라우저 → 서버 command라면 그 테스트의 `payloadlessCommands`에 추가하고, 채널 주소를
+`assertChannelAddress`로 검증한다. binary message는 `assertBinaryFrame`이 계약의
+`minLength`/`maxLength`를 직접 읽으므로 테스트에 숫자를 적지 않는다.
+
 ## 금지 사항
 
 - OpenAI 등 upstream 전체 protocol을 우리 공개 AsyncAPI로 복제하지 않는다.

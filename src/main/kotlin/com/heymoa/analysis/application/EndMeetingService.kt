@@ -9,6 +9,7 @@ import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.transcription.application.OpenTranscriptionSessionCleanupHandler
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
+import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -20,6 +21,8 @@ class EndMeetingService(
     private val analysisJobRepository: AnalysisJobRepository,
     private val eventPublisher: ApplicationEventPublisher,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     @Transactional
     operator fun invoke(userId: String, noteId: String): AnalysisJobResult {
         val note = noteAccessHandler.requireNoteMemberForUpdate(userId, noteId)
@@ -33,6 +36,7 @@ class EndMeetingService(
         note.endMeetingBy(userId)
         val job = analysisJobRepository.save(AnalysisJob.create(noteId))
         eventPublisher.publishEvent(NoteMeetingEndedEvent(noteId))
+        log.info("회의 종료·분석 접수: userId={}, noteId={}, analysisId={}", userId, noteId, job.id)
         return AnalysisJobResult.from(job)
     }
 }
