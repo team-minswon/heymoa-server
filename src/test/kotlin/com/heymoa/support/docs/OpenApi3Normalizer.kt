@@ -158,10 +158,10 @@ object OpenApi3Normalizer {
         val paths = root.path("paths") as? ObjectNode ?: return
         val replaced = mutableSetOf<String>()
 
-        paths.fields().forEach { (_, pathItem) ->
+        paths.properties().forEach { (_, pathItem) ->
             httpMethods.forEach { method ->
                 val responses = pathItem.path(method).path("responses") as? ObjectNode ?: return@forEach
-                responses.fields().forEach { (_, response) ->
+                responses.properties().forEach { (_, response) ->
                     val schema = response.path("content")
                         .path(EVENT_STREAM_MEDIA_TYPE)
                         .path("schema") as? ObjectNode ?: return@forEach
