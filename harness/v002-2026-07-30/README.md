@@ -71,6 +71,19 @@ push를 막습니다.
 그중 APP-288은 공개 계약 변경 + Flyway 마이그레이션이었습니다. `dev` push도 CI를 돌리므로
 초록불이 떠서 아무 신호가 없었습니다.
 
+**한계를 알고 씁니다.** 실수를 막는 용도이고 우회를 막는 용도가 아닙니다.
+
+| 안 잡는 것 | |
+|---|---|
+| `bash -c '...'`·`env git push`·`xargs git push` | 쫓아가면 과합니다 |
+| `python3`가 PATH에 없을 때 | exec가 실패하고 Claude Code는 그것을 차단으로 안 봅니다. **조용히 비활성화됩니다** |
+| codex 세션·사람의 터미널 | Claude Code `PreToolUse`에만 걸립니다 |
+
+**docs·heymoa-web 미러 push는 안 막습니다.** `pr-flow` §2가 그 push를 필수 절차로 지정하고
+그 레포들도 기본 브랜치가 `dev`입니다. hook이 `git rev-parse --show-toplevel`로 이 레포인지
+확인하고, 아니면 통과시킵니다. 안 그러면 v002가 지키려던 것(미러 누락 — codex가 APP-218에서
+P1으로 잡은 자리)을 v002가 방해합니다.
+
 **내용 검사 hook은 만들지 않았습니다.** `Projections.constructor`·`@DisplayName`·영문
 테스트명 같은 것은 hook이 아니라 **테스트**가 잡습니다 — `build`가 이미 `test`를 돌려 CI
 배선이 0이고, hook과 달리 **모든 실행자에게** 걸립니다. hook은 그 에이전트의 세션에서만
@@ -88,26 +101,37 @@ codex 리뷰어 둘이 도입을 권했지만 뒤집지 않았습니다. **다�
 
 같은 것을 의존성 0개로 삽니다 — APP-307의 `SourceConventionTest`가 소스 텍스트를 훑습니다.
 
-**리뷰가 유일한 감지기였던 상태는 끝냅니다.** codex 반박 중 이것은 맞았습니다 — "위반 0건"은
-*현재 결함률*이지 *리뷰 탐지율*이 아니고, 실제로 최근 3커밋은 리뷰가 아예 안 돌았습니다.
+**리뷰가 유일한 감지기였던 상태는 APP-307이 병합되면 끝납니다.** 아직은 아닙니다 —
+`SourceConventionTest`는 이 브랜치에 없습니다. rule `architecture`가 여전히 "리뷰가 유일한
+감지기"라고 적고 있는 것이 지금은 맞습니다.
+
+codex 반박 중 이것은 맞았습니다 — "위반 0건"은 *현재 결함률*이지 *리뷰 탐지율*이 아니고,
+실제로 최근 3커밋은 리뷰가 아예 안 돌았습니다.
 
 ## 대조하는 법 — 수치를 안 적습니다
 
 v001은 여기에 실측 수치를 박아뒀고 그중 하나가 나흘 만에 낡았습니다. v002는 **무엇이 0이어야
 하는지와 세는 명령만** 남깁니다. 결과값은 적지 않습니다.
 
-| 무엇이 참이어야 하나 | 어떻게 세나 |
-|---|---|
-| `Projections.constructor` 0건 | `grep -rn "Projections.constructor" src --include="*.kt"` |
-| `@DisplayName` 0건 | `grep -rn "@DisplayName" src --include="*.kt"` |
-| `*IntegrationTest` 접미어 0건 | `find src/test -name "*IntegrationTest.kt" -not -name "Abstract*"` — 기반 클래스는 제외합니다 |
-| `Service → Service` 직접 주입 0건 | `*Service.kt`의 생성자 파라미터에 `*Service` 타입이 있는지 |
-| Service 진입 메서드가 `operator fun invoke` | `grep -rL "operator fun invoke" $(find src/main -name "*Service.kt")` — 스트리밍 중계 예외를 뺀 나머지가 0이어야 합니다 |
-| logger가 전부 `getLogger(javaClass)` | `grep -rn "LoggerFactory.getLogger(" src/main --include="*.kt" \| grep -v javaClass` |
-| `MockRestServiceServer` 실사용 0건 | `grep -rn "MockRestServiceServer" src/test --include="*.kt" \| grep -vE ':[0-9]+: *(\*\|//)'` — **주석을 걸러야 합니다.** `HeymoaAiApiIT`가 "이걸 쓰면 안 되는 이유"를 주석으로 남기고 있고 그건 지우면 안 됩니다. `grep -rn`이 `경로:줄번호:`를 앞에 붙이므로 `^\s*\*`로는 안 걸립니다 |
-| 하네스 링크 깨짐 0건 | 상대 링크를 따라가 존재 확인 |
-| asyncapi 계약 유효 | `npx --yes @asyncapi/cli validate asyncapi.yml` |
-| 계약 생성이 도는가 | `./gradlew clean openapi3` |
+**"알려진 예외" 칸이 있습니다.** 지금 이 표를 돌리면 두 행이 빨간불인데, 그것이 회귀인지
+아직 안 치운 부채인지 구분할 방법이 없으면 감사가 헛돕니다. 이슈가 닫히면 칸을 비웁니다 —
+rule 본문에 적으면 정리된 뒤 낡습니다.
+
+| 무엇이 참이어야 하나 | 어떻게 세나 | 알려진 예외 |
+|---|---|---|
+| `Projections.constructor` 0건 | `grep -rn "Projections.constructor" src --include="*.kt"` | — |
+| `@DisplayName` 0건 | `grep -rn "@DisplayName" src --include="*.kt"` | — |
+| `*IntegrationTest` 접미어 0건 | `find src/test -name "*IntegrationTest.kt" -not -name "Abstract*"` — 기반 클래스는 제외합니다 | — |
+| `Service → Service` 직접 주입 0건 | `*Service.kt`의 생성자 파라미터에 `*Service` 타입이 있는지 | — |
+| Kotest 이름에 한글이 있다 | `grep -rnE '(^\|[[:space:]])(describe\|context\|it)\("[^가-힣"]*"\)' src/test --include="*.kt"` — **앞의 공백을 요구해야 합니다.** 안 그러면 `spl`**`it`**`(";")` 같은 것이 걸립니다 | **3건 (APP-307)** |
+| 엔티티 `var`에 `protected set` | `@Entity` 파일의 생성자 `var` 다음 줄 | **7건 (APP-307)** |
+| Service 진입 메서드가 `operator fun invoke` | `grep -rL "operator fun invoke" $(find src/main -name "*Service.kt")` | **`Relay*Service` 둘** — rule `architecture`가 인정한 SSE 예외입니다 |
+| logger가 전부 `getLogger(javaClass)` | `grep -rn "LoggerFactory.getLogger(" src/main --include="*.kt" \| grep -v javaClass` | — |
+| 외부 호출 클라이언트에 로거가 있다 | `analysis`·`agentchat`·`integration`의 `infra` 클라이언트 | **4건 (APP-311)** |
+| `MockRestServiceServer` 실사용 0건 | `grep -rn "MockRestServiceServer" src/test --include="*.kt" \| grep -vE ':[0-9]+: *(\*\|//)'` — **주석을 걸러야 합니다.** `HeymoaAiApiIT`가 "이걸 쓰면 안 되는 이유"를 주석으로 남기고 있고 그건 지우면 안 됩니다. `grep -rn`이 `경로:줄번호:`를 앞에 붙이므로 `^\s*\*`로는 안 걸립니다 | **`OAuthTokenClientTest` 1건 (APP-307)** |
+| 하네스 링크 깨짐 0건 | 상대 링크를 따라가 존재 확인 | — |
+| asyncapi 계약 유효 | `npx --yes @asyncapi/cli validate asyncapi.yml` | — |
+| 계약 생성이 도는가 | `./gradlew clean openapi3` | — |
 
 APP-307이 이 중 기계로 판정 가능한 것을 `SourceConventionTest`로 못박습니다.
 

@@ -37,6 +37,7 @@ src/main/kotlin/com/heymoa/<도메인>/
   application/            Service(유스케이스 하나) · Handler(공유 조율) · Dao(조회)
   application/dto/        Command · Result · Projection
   domain/                 엔티티 · 도메인 규칙
+  infra/                  Properties · Config · 스케줄러
   infra/persistence/      Repository · Dao 구현
   infra/<외부명>/          외부 연동
 ```
@@ -70,4 +71,4 @@ src/main/kotlin/com/heymoa/<도메인>/
 [`harness/v002-2026-07-30/`](harness/v002-2026-07-30/README.md)를 가리키는 심링크입니다.
 무엇이 어디 있고 왜 그렇게 나눴는지는 그 README에 있습니다.
 
-**`dev`·`main`으로 직접 push하면 hook이 막습니다.** PR로 병합하세요.
+**Claude Code 세션에서는** `dev`·`main` 직접 push를 hook이 막습니다. codex와 사람의 터미널에는 안 걸리니 직접 지키세요. PR로 병합합니다.

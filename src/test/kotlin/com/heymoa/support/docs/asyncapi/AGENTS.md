@@ -33,7 +33,7 @@
 3. `asyncapi.yml`과 구현을 함께 최소 변경한다.
 4. `./gradlew test --tests '*WebSocketDocsTest'`를 실행한다.
 5. `npx --yes @asyncapi/cli validate asyncapi.yml`로 문서 구조를 검증한다.
-6. `./gradlew test spotlessCheck`로 회귀를 확인한다.
+6. `./gradlew spotlessCheck build`로 회귀를 확인한다. (레포 표준 명령)
 
 ## 금지 사항
 
