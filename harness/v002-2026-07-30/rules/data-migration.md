@@ -32,13 +32,22 @@ meeting_status='PAUSED'`로 덮었고, 이틀 뒤 `V17`이 다른 컬럼으로 �
 쓰고, 나중에 병합하는 쪽이 Flyway 체크섬 충돌로 기동에 실패합니다.
 
 ```bash
-git ls-tree -r origin/dev --name-only -- src/main/resources/db/migration | sort | tail -1
+git ls-tree -r origin/dev --name-only -- src/main/resources/db/migration | sort -V | tail -1
 ```
+
+**`sort -V`를 씁니다.** 그냥 `sort`는 사전순이라 `V9`가 `V17`보다 뒤로 갑니다 — 지금 이
+레포에서 바로 틀린 값이 나옵니다.
 
 ## `baseline-on-migrate: true`의 의미
 
-`application.yml`이 이 값을 켜 두었습니다. `flyway_schema_history`가 **없는** DB에 붙으면
-지금까지의 마이그레이션을 **전부 건너뛰고 조용히 성공합니다.**
+`application.yml`이 이 값을 켜 두었습니다. `flyway_schema_history`가 없을 때 무슨 일이
+일어나는지는 **스키마가 비어 있는지에 달렸습니다.**
 
-기존 DB에 Flyway를 처음 붙일 때 필요한 설정이지만, 빈 DB에 붙으면 스키마가 없는 채로
-애플리케이션이 뜹니다. 새 환경을 만들 때 이 사실을 기억합니다.
+| 스키마 | 결과 |
+|---|---|
+| 비어 있음 | baseline을 건너뛰고 **V1부터 전부 적용**합니다. 정상입니다 |
+| 비어 있지 않음 | **baseline을 찍고**, 그보다 낮은 버전은 적용하지 않습니다 |
+
+두 번째가 함정입니다. 다른 경로로 만들어진 테이블이 있는 DB에 붙이면 기존 마이그레이션이
+조용히 건너뛰어지고 스키마가 어중간한 상태로 남습니다. **새 환경은 완전히 빈 DB에서**
+시작하세요.

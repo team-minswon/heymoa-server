@@ -57,7 +57,7 @@ v001은 hook 0개였고, 근거는 **"server의 금지는 대부분 코드 구�
 였습니다. 그 판단은 지금도 대체로 맞습니다. 다만 **한 가지가 코드 구조가 아니라 git ref**라
 예외였습니다.
 
-[`hooks/block-protected-push.sh`](hooks/block-protected-push.sh) — `dev`·`main`으로의 직접
+[`hooks/block-protected-push.py`](hooks/block-protected-push.py) — `dev`·`main`으로의 직접
 push를 막습니다.
 
 **왜 hook만이 답인가.** 더 싼 해법 둘을 먼저 봤습니다.
@@ -104,7 +104,7 @@ v001은 여기에 실측 수치를 박아뒀고 그중 하나가 나흘 만에 �
 | `Service → Service` 직접 주입 0건 | `*Service.kt`의 생성자 파라미터에 `*Service` 타입이 있는지 |
 | Service 진입 메서드가 `operator fun invoke` | `grep -rL "operator fun invoke" $(find src/main -name "*Service.kt")` — 스트리밍 중계 예외를 뺀 나머지가 0이어야 합니다 |
 | logger가 전부 `getLogger(javaClass)` | `grep -rn "LoggerFactory.getLogger(" src/main --include="*.kt" \| grep -v javaClass` |
-| `MockRestServiceServer` 실사용 0건 | `grep -rn "MockRestServiceServer" src/test --include="*.kt" \| grep -v '^\s*\*'` — **주석을 걸러야 합니다.** `HeymoaAiApiIT`가 "이걸 쓰면 안 되는 이유"를 주석으로 남기고 있고 그건 지우면 안 됩니다 |
+| `MockRestServiceServer` 실사용 0건 | `grep -rn "MockRestServiceServer" src/test --include="*.kt" \| grep -vE ':[0-9]+: *(\*\|//)'` — **주석을 걸러야 합니다.** `HeymoaAiApiIT`가 "이걸 쓰면 안 되는 이유"를 주석으로 남기고 있고 그건 지우면 안 됩니다. `grep -rn`이 `경로:줄번호:`를 앞에 붙이므로 `^\s*\*`로는 안 걸립니다 |
 | 하네스 링크 깨짐 0건 | 상대 링크를 따라가 존재 확인 |
 | asyncapi 계약 유효 | `npx --yes @asyncapi/cli validate asyncapi.yml` |
 | 계약 생성이 도는가 | `./gradlew clean openapi3` |
