@@ -1,0 +1,77 @@
+package com.heymoa.note.infra.persistence
+
+import com.heymoa.agentchat.domain.NoteSharedChat
+import com.heymoa.agentchat.domain.NoteSharedChatMessage
+import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
+import com.heymoa.agentchat.infra.persistence.NoteSharedChatJpaRepository
+import com.heymoa.agentchat.infra.persistence.NoteSharedChatMessageJpaRepository
+import com.heymoa.analysis.domain.AnalysisJob
+import com.heymoa.analysis.infra.persistence.AnalysisJobJpaRepository
+import com.heymoa.note.domain.Note
+import com.heymoa.project.domain.Project
+import com.heymoa.project.infra.persistence.ProjectJpaRepository
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.transcription.domain.TranscriptSegment
+import com.heymoa.transcription.domain.TranscriptionSession
+import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
+import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
+import com.heymoa.workspace.domain.Workspace
+import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import java.time.Instant
+
+/**
+ * V18이 건 `ON DELETE CASCADE`가 실제로 2단까지 내려가는지 본다.
+ *
+ * 이 테스트가 없으면 마이그레이션에서 FK 하나를 빠뜨려도 아무도 못 잡는다 — 노트 삭제가
+ * 프로덕션에서 FK 위반으로 500을 내거나, 더 나쁘게는 자식 행만 남는다.
+ */
+class NoteDeleteCascadeIT(
+    private val noteJpaRepository: NoteJpaRepository,
+    private val projectJpaRepository: ProjectJpaRepository,
+    private val workspaceJpaRepository: WorkspaceJpaRepository,
+    private val transcriptionSessionJpaRepository: TranscriptionSessionJpaRepository,
+    private val transcriptSegmentJpaRepository: TranscriptSegmentJpaRepository,
+    private val analysisJobJpaRepository: AnalysisJobJpaRepository,
+    private val noteSharedChatJpaRepository: NoteSharedChatJpaRepository,
+    private val noteSharedChatMessageJpaRepository: NoteSharedChatMessageJpaRepository,
+) : AbstractIntegrationTest() {
+    @Test
+    fun `노트를 지우면 전사 세션과 세그먼트, 분석 잡, 공유 챗과 메시지가 함께 사라진다`() {
+        val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀"))
+        val workspaceId = requireNotNull(workspace.id)
+        val project = projectJpaRepository.saveAndFlush(Project.create(workspaceId, "출시"))
+        val note = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "회의"))
+        val noteId = requireNotNull(note.id)
+
+        val session = transcriptionSessionJpaRepository.saveAndFlush(
+            TranscriptionSession.create(noteId, Instant.parse("2026-08-01T00:00:00Z")),
+        )
+        val segment = transcriptSegmentJpaRepository.saveAndFlush(
+            TranscriptSegment.create(requireNotNull(session.id), 1, "안녕하세요", 0, 1_000),
+        )
+        val analysisJob = analysisJobJpaRepository.saveAndFlush(AnalysisJob.create(noteId))
+        val sharedChat = noteSharedChatJpaRepository.saveAndFlush(NoteSharedChat.create(noteId, workspaceId))
+        val sharedMessage = noteSharedChatMessageJpaRepository.saveAndFlush(
+            // USER는 authorUserId가 필수라 유저를 하나 더 만들어야 한다. CASCADE만 보는 테스트라
+            // 작성자가 없어도 되는 ASSISTANT를 쓴다.
+            NoteSharedChatMessage.create(
+                requireNotNull(sharedChat.id),
+                NoteSharedChatMessageRole.ASSISTANT,
+                null,
+                "요약입니다",
+            ),
+        )
+
+        noteJpaRepository.delete(note)
+        noteJpaRepository.flush()
+
+        assertThat(noteJpaRepository.findById(noteId)).isEmpty
+        assertThat(transcriptionSessionJpaRepository.findById(requireNotNull(session.id))).isEmpty
+        assertThat(transcriptSegmentJpaRepository.findById(requireNotNull(segment.id))).isEmpty
+        assertThat(analysisJobJpaRepository.findById(requireNotNull(analysisJob.id))).isEmpty
+        assertThat(noteSharedChatJpaRepository.findById(requireNotNull(sharedChat.id))).isEmpty
+        assertThat(noteSharedChatMessageJpaRepository.findById(requireNotNull(sharedMessage.id))).isEmpty
+    }
+}
