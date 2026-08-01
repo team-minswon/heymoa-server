@@ -10,4 +10,6 @@ interface NoteRepository {
     fun findByIdForUpdate(id: String): Note?
 
     fun existsByProjectId(projectId: String): Boolean
+
+    fun delete(note: Note)
 }

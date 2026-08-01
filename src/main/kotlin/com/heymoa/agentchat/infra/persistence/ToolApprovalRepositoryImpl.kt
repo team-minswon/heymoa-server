@@ -4,12 +4,22 @@ import com.heymoa.agentchat.application.ToolApprovalRepository
 import com.heymoa.agentchat.domain.ToolApproval
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 
 @Repository
 class ToolApprovalRepositoryImpl(private val jpaRepository: ToolApprovalJpaRepository) : ToolApprovalRepository {
-    @Transactional
+    /**
+     * **`REQUIRES_NEW`다.** 노트 FK 위반이 날 수 있는데(삭제와의 경합), 호출부인
+     * `ToolApprovalEventHandler.handle`은 `@Transactional`이라 같은 트랜잭션에 얹으면 위반이
+     * 그 트랜잭션까지 rollback-only로 만들어 커밋에서 `UnexpectedRollbackException`이 나고
+     * SSE 중계가 끊긴다. 별도 커넥션·트랜잭션이라야 호출부가 잡고 이어갈 수 있다.
+     *
+     * 등록이 바깥과 따로 커밋되는 것은 문제되지 않는다 — PENDING 등록은 멱등이고, AI는 이미
+     * 그 승인을 기다리고 있다.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     override fun insertIfAbsent(approval: ToolApproval): Boolean {
         val now = Instant.now()
         return jpaRepository.insertIfAbsent(

@@ -35,7 +35,9 @@ class CreateAgentChatHandler(
 
             AgentChatScope.NOTE -> {
                 val noteId = requireNotNull(command.noteId) { "note 스코프는 noteId가 필요합니다." }
-                val note = noteAccessHandler.requireNoteMember(userId, noteId)
+                // 락으로 읽는다 — 잠금 없이 읽으면 삭제가 먼저 커밋됐을 때 INSERT가
+                // fk_agent_chats_note 위반으로 500이 된다. 같은 락을 지나면 404로 갈린다.
+                val note = noteAccessHandler.requireNoteMemberForUpdate(userId, noteId)
                 val project = projectRepository.findById(note.projectId) ?: throw ProjectNotFoundException()
                 deactivateActive(agentChatRepository.findActiveByUserIdAndNoteId(userId, noteId))
                 AgentChat.createNoteScope(userId, project.workspaceId, noteId, command.title)

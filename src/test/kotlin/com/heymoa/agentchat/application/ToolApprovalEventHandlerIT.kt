@@ -1,6 +1,8 @@
 package com.heymoa.agentchat.application
 
+import com.heymoa.agentchat.domain.NoteSharedChat
 import com.heymoa.agentchat.domain.ToolApprovalStatus
+import com.heymoa.agentchat.infra.persistence.NoteSharedChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.agentchat.saveMemberWithNote
 import com.heymoa.note.infra.persistence.NoteJpaRepository
@@ -25,7 +27,10 @@ class ToolApprovalEventHandlerIT(
     private val memberJpaRepository: WorkspaceMemberJpaRepository,
     private val projectJpaRepository: ProjectJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
+    private val noteSharedChatJpaRepository: NoteSharedChatJpaRepository,
 ) : AbstractIntegrationTest() {
+    /** 승인 등록은 실재하는 채팅을 요구한다(V18의 note_id를 그 채팅에서 채운다). */
+    private lateinit var chatId: String
 
     /** appendTool 호출 기록 — (content, toolName, decision, status, url). */
     private class Recorder {
@@ -40,7 +45,7 @@ class ToolApprovalEventHandlerIT(
         val recorder = Recorder()
 
         val registered = handler.handle(
-            CHAT_ID,
+            chatId,
             userId,
             "테스트",
             "tool_approval_request",
@@ -54,7 +59,7 @@ class ToolApprovalEventHandlerIT(
         assertThat(registered).isEqualTo("0K9GVJT2C4AP1")
         val row = requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP1"))
         assertThat(row.status).isEqualTo(ToolApprovalStatus.PENDING)
-        assertThat(row.chatId).isEqualTo(CHAT_ID)
+        assertThat(row.chatId).isEqualTo(chatId)
         assertThat(row.requestedByUserId).isEqualTo(userId)
         assertThat(row.tool).isEqualTo("linear.create_issue")
         assertThat(row.summary).isEqualTo("Linear 이슈 생성")
@@ -124,7 +129,7 @@ class ToolApprovalEventHandlerIT(
         request(userId, recorder)
 
         handler.handle(
-            CHAT_ID,
+            chatId,
             userId,
             "테스트",
             "tool_approval_resolved",
@@ -146,7 +151,7 @@ class ToolApprovalEventHandlerIT(
         val recorder = Recorder()
 
         handler.handle(
-            CHAT_ID,
+            chatId,
             userId,
             "테스트",
             "tool_approval_resolved",
@@ -165,9 +170,9 @@ class ToolApprovalEventHandlerIT(
         val recorder = Recorder()
         request(userId, recorder)
         val resolved = """{"approvalId":"0K9GVJT2C4AP1","decision":"APPROVED"}"""
-        handler.handle(CHAT_ID, userId, "테스트", "tool_approval_resolved", resolved, emptyMap(), recorder.callback)
+        handler.handle(chatId, userId, "테스트", "tool_approval_resolved", resolved, emptyMap(), recorder.callback)
 
-        handler.handle(CHAT_ID, userId, "테스트", "tool_approval_resolved", resolved, emptyMap(), recorder.callback)
+        handler.handle(chatId, userId, "테스트", "tool_approval_resolved", resolved, emptyMap(), recorder.callback)
 
         assertThat(recorder.calls).hasSize(1)
         assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP1")).status)
@@ -187,7 +192,7 @@ class ToolApprovalEventHandlerIT(
         assertThat(toolApprovalRepository.expireIfPending("0K9GVJT2C4AP1")).isTrue()
 
         handler.handle(
-            CHAT_ID,
+            chatId,
             userId,
             "테스트",
             "tool_approval_resolved",
@@ -208,7 +213,7 @@ class ToolApprovalEventHandlerIT(
         request(userId, recorder)
 
         handler.handle(
-            CHAT_ID,
+            chatId,
             userId,
             "테스트",
             "tool_call_result",
@@ -230,7 +235,7 @@ class ToolApprovalEventHandlerIT(
         val recorder = Recorder()
 
         handler.handle(
-            CHAT_ID,
+            chatId,
             userId,
             "테스트",
             "tool_call_result",
@@ -251,7 +256,7 @@ class ToolApprovalEventHandlerIT(
         val recorder = Recorder()
 
         handler.handle(
-            CHAT_ID,
+            chatId,
             userId,
             "테스트",
             "tool_call_result",
@@ -269,7 +274,7 @@ class ToolApprovalEventHandlerIT(
         val recorder = Recorder()
 
         handler.handle(
-            CHAT_ID,
+            chatId,
             userId,
             "테스트",
             "tool_call_result",
@@ -289,7 +294,7 @@ class ToolApprovalEventHandlerIT(
         request(userId, recorder, approvalId = "0K9GVJT2C4AP2")
         request(userId, recorder, approvalId = "0K9GVJT2C4AP3")
         handler.handle(
-            CHAT_ID,
+            chatId,
             userId,
             "테스트",
             "tool_approval_resolved",
@@ -315,9 +320,9 @@ class ToolApprovalEventHandlerIT(
         val userId = saveUserId()
         val recorder = Recorder()
 
-        handler.handle(CHAT_ID, userId, "테스트", "tool_approval_request", "json 아님", emptyMap(), recorder.callback)
+        handler.handle(chatId, userId, "테스트", "tool_approval_request", "json 아님", emptyMap(), recorder.callback)
         handler.handle(
-            CHAT_ID,
+            chatId,
             userId,
             "테스트",
             "tool_approval_request",
@@ -326,7 +331,7 @@ class ToolApprovalEventHandlerIT(
             recorder.callback,
         )
         handler.handle(
-            CHAT_ID,
+            chatId,
             userId,
             "테스트",
             "tool_approval_resolved",
@@ -335,7 +340,7 @@ class ToolApprovalEventHandlerIT(
             recorder.callback,
         )
         handler.handle(
-            CHAT_ID,
+            chatId,
             userId,
             "테스트",
             "tool_call_result",
@@ -346,6 +351,21 @@ class ToolApprovalEventHandlerIT(
 
         assertThat(toolApprovalJpaRepository.count()).isZero()
         assertThat(recorder.calls).isEmpty()
+    }
+
+    @Test
+    fun `사라진 채팅의 승인 요청은 등록하지 않는다`() {
+        val userId = saveUserId()
+        val recorder = Recorder()
+        // 노트가 지워지면 채팅도 CASCADE로 사라진다. 그 뒤 도착한 요청을 넣으면 어느 노트 것인지
+        // 모르는 고아 행이 요청자 ID와 summary를 담은 채 남는다.
+        noteSharedChatJpaRepository.deleteById(chatId)
+        noteSharedChatJpaRepository.flush()
+
+        val registered = request(userId, recorder)
+
+        assertThat(registered).isNull()
+        assertThat(toolApprovalJpaRepository.count()).isZero()
     }
 
     @Test
@@ -370,7 +390,7 @@ class ToolApprovalEventHandlerIT(
         approvalId: String = "0K9GVJT2C4AP1",
         tool: String = "linear.create_issue",
     ): String? = handler.handle(
-        CHAT_ID,
+        chatId,
         userId,
         "테스트",
         "tool_approval_request",
@@ -379,16 +399,19 @@ class ToolApprovalEventHandlerIT(
         recorder.callback,
     )
 
-    private fun saveUserId(): String = saveMemberWithNote(
-        workspaceJpaRepository,
-        userJpaRepository,
-        memberJpaRepository,
-        projectJpaRepository,
-        noteJpaRepository,
-    ).userId
-
-    companion object {
-        // chat_id에는 FK가 없다(부모 테이블이 개인·공유 둘) — 13자리 형식만 맞으면 된다.
-        private const val CHAT_ID = "0123456789abc"
+    private fun saveUserId(): String {
+        val fixture = saveMemberWithNote(
+            workspaceJpaRepository,
+            userJpaRepository,
+            memberJpaRepository,
+            projectJpaRepository,
+            noteJpaRepository,
+        )
+        chatId = requireNotNull(
+            noteSharedChatJpaRepository.saveAndFlush(
+                NoteSharedChat.create(fixture.noteId, fixture.workspaceId),
+            ).id,
+        )
+        return fixture.userId
     }
 }

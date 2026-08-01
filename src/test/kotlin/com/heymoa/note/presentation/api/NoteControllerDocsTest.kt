@@ -4,6 +4,7 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
 import com.heymoa.note.application.CreateNoteService
+import com.heymoa.note.application.DeleteNoteService
 import com.heymoa.note.application.GetNoteService
 import com.heymoa.note.application.GetNotesService
 import com.heymoa.note.application.UpdateNoteService
@@ -12,6 +13,7 @@ import com.heymoa.note.application.dto.MeetingStartedBy
 import com.heymoa.note.application.dto.NoteListProjection
 import com.heymoa.note.application.dto.NoteResult
 import com.heymoa.note.application.dto.UpdateNoteCommand
+import com.heymoa.note.application.exception.MeetingInProgressException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.project.application.exception.ProjectNotFoundException
@@ -26,11 +28,14 @@ import com.heymoa.support.docs.tsidParameter
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
+import io.mockk.just
+import io.mockk.runs
 import io.mockk.verify
 import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
 import org.springframework.http.MediaType
+import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.delete
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.patch
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post
@@ -59,6 +64,9 @@ class NoteControllerDocsTest : AbstractDocsTest() {
 
     @MockkBean
     private lateinit var updateNoteService: UpdateNoteService
+
+    @MockkBean
+    private lateinit var deleteNoteService: DeleteNoteService
 
     @Test
     @WithMockMember
@@ -242,6 +250,14 @@ class NoteControllerDocsTest : AbstractDocsTest() {
                 "노트의 기본 정보를 조회한다.",
                 pathParameters = listOf(noteIdParameter()),
             )
+        performDeleteNote(noteId = "short").andDocumentError(
+            400,
+            "BAD_REQUEST",
+            "deleteNote_BadRequest",
+            "노트 삭제",
+            "노트를 삭제한다. 전사·요약·채팅이 함께 사라지며 되돌릴 수 없다.",
+            pathParameters = listOf(noteIdParameter()),
+        )
     }
 
     @Test
@@ -309,7 +325,53 @@ class NoteControllerDocsTest : AbstractDocsTest() {
                 listOf(noteIdParameter()),
                 listOf(titleRequestField()),
             )
+
+            every { deleteNoteService(any(), any()) } throws exception
+            performDeleteNote().andDocumentError(
+                404,
+                code,
+                "deleteNote_$suffix",
+                "노트 삭제",
+                "노트를 삭제한다. 전사·요약·채팅이 함께 사라지며 되돌릴 수 없다.",
+                pathParameters = listOf(noteIdParameter()),
+            )
         }
+    }
+
+    @Test
+    @WithMockMember
+    fun `노트를 삭제한다`() {
+        every { deleteNoteService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) } just runs
+
+        performDeleteNote()
+            .andExpect(status().isNoContent)
+            .andDo(
+                document(
+                    identifier = "deleteNote_Success",
+                    resourceDetails = noteResource(
+                        "노트 삭제",
+                        "노트를 삭제한다. 전사·요약·채팅이 함께 사라지며 되돌릴 수 없다.",
+                    ),
+                    snippets = arrayOf(pathParameters(noteIdParameter())),
+                ),
+            )
+
+        verify(exactly = 1) { deleteNoteService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `기록 중인 회의는 삭제할 수 없다`() {
+        every { deleteNoteService(any(), any()) } throws MeetingInProgressException()
+
+        performDeleteNote().andDocumentError(
+            409,
+            "MEETING_IN_PROGRESS",
+            "deleteNote_MeetingInProgressException",
+            "노트 삭제",
+            "노트를 삭제한다. 전사·요약·채팅이 함께 사라지며 되돌릴 수 없다.",
+            pathParameters = listOf(noteIdParameter()),
+        )
     }
 
     private fun performCreateNote(content: String = validNoteRequest()): ResultActions = mockMvc.perform(
@@ -328,6 +390,10 @@ class NoteControllerDocsTest : AbstractDocsTest() {
             .contentType(MediaType.APPLICATION_JSON)
             .accept(MediaType.APPLICATION_JSON)
             .content(content),
+    )
+
+    private fun performDeleteNote(noteId: String = DocsFixtures.NOTE_ID): ResultActions = mockMvc.perform(
+        delete("/v1/notes/{noteId}", noteId).accept(MediaType.APPLICATION_JSON),
     )
 
     private fun ResultActions.andDocumentError(

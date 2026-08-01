@@ -14,4 +14,6 @@ class NoteRepositoryImpl(private val noteJpaRepository: NoteJpaRepository) : Not
     override fun findByIdForUpdate(id: String): Note? = noteJpaRepository.findByIdForUpdate(id)
 
     override fun existsByProjectId(projectId: String): Boolean = noteJpaRepository.existsByProjectId(projectId)
+
+    override fun delete(note: Note) = noteJpaRepository.delete(note)
 }

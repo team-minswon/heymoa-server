@@ -11,6 +11,9 @@ interface ToolApprovalRepository {
      * 커밋 시점에 나가므로 그 예외가 호출부의 runCatching 밖에서 터져 중계 스트림을 끊는다.
      * Postgres는 제약 위반이 나면 트랜잭션 전체를 abort하므로 같은 트랜잭션에서 잡아 복구할 수도 없다
      * — 멱등 판정을 DB에 맡긴다.
+     *
+     * **채팅이 이미 사라졌으면 등록하지 않고 false다.** 노트가 삭제된 뒤 도착한 승인 요청을
+     * 넣으면 어느 노트 것인지 모르는 고아 행이 남는다.
      */
     fun insertIfAbsent(approval: ToolApproval): Boolean
 
