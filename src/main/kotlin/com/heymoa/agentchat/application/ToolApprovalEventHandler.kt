@@ -82,8 +82,8 @@ class ToolApprovalEventHandler(
         // 같은 approvalId 재수신은 무시한다(멱등) — 판정을 DB에 맡겨 동시 도착도 예외 없이 한 건만 남는다.
         //
         // 노트 FK 위반은 등록 실패로 다룬다: 채팅을 읽은 뒤 커밋 사이에 그 노트가 삭제된 경합이다.
-        // **여기가 트랜잭션 밖이라 잡을 수 있다** — Postgres는 제약 위반이 나면 트랜잭션을 abort하므로
-        // repository 안에서 잡으면 그 뒤 아무것도 못 한다.
+        // **잡을 수 있는 이유는 등록이 REQUIRES_NEW라서다** — 이 메서드도 @Transactional이라
+        // 같은 트랜잭션에 얹혔으면 위반이 여기까지 rollback-only로 만들어 커밋에서 터진다.
         val registered = runCatching { toolApprovalRepository.insertIfAbsent(approval) }
             .getOrElse { error ->
                 if (error !is DataIntegrityViolationException) throw error
