@@ -10,6 +10,12 @@
 --
 -- 기존 행의 값은 하나도 덮지 않는다. 제약만 바꾼다.
 
+-- CASCADE는 부모 한 행마다 자식 테이블을 뒤진다. 자식의 FK 컬럼에 인덱스가 없으면 그 자리가
+-- 매번 순차 스캔이 된다. 나머지 여섯은 이미 선두 컬럼으로 덮이지만 agent_chats.note_id만 없다 --
+-- idx_agent_chats_user_id는 user_id뿐이고, uq_agent_chats_active_note는 (user_id, note_id)
+-- 부분 인덱스라 note_id 단독 조건을 못 탄다.
+CREATE INDEX idx_agent_chats_note_id ON agent_chats (note_id);
+
 ALTER TABLE transcription_sessions
   DROP CONSTRAINT fk_transcription_sessions_note,
   ADD CONSTRAINT fk_transcription_sessions_note

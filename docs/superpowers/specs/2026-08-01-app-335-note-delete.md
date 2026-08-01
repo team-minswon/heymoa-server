@@ -65,6 +65,19 @@ Postgres는 제약 위반이 나면 트랜잭션을 abort하므로 repository �
 `scope='WORKSPACE'`인 개인 챗봇은 노트에 매이지 않으므로 `note_id`가 NULL이고 노트 삭제와
 무관합니다. 그래서 컬럼은 nullable입니다.
 
+### CASCADE의 비용
+
+CASCADE는 부모 한 행마다 자식 테이블을 뒤집니다. **자식의 FK 컬럼에 인덱스가 없으면 그 자리가
+순차 스캔**이 됩니다.
+
+일곱 중 여섯은 이미 선두 컬럼으로 덮여 있었습니다. `agent_chats.note_id`만 없어서 V18이
+`idx_agent_chats_note_id`를 함께 만듭니다 — `idx_agent_chats_user_id`는 `user_id`뿐이고
+`uq_agent_chats_active_note`는 `(user_id, note_id)` 부분 인덱스라 `note_id` 단독 조건을
+못 탑니다.
+
+행 수는 걱정하지 않습니다. 노트 하나가 끌고 내려가는 것 중 제일 많은 `transcript_segments`가
+긴 회의여도 만 단위이고, 삭제는 노트 행 락 안의 트랜잭션 하나입니다.
+
 ## 권한과 상태
 
 | | 값 | 근거 |
