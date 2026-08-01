@@ -1,10 +1,13 @@
 package com.heymoa.note.infra.persistence
 
+import com.heymoa.agentchat.application.ToolApprovalRepository
 import com.heymoa.agentchat.domain.NoteSharedChat
 import com.heymoa.agentchat.domain.NoteSharedChatMessage
 import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
+import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.infra.persistence.NoteSharedChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.NoteSharedChatMessageJpaRepository
+import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.analysis.domain.AnalysisJob
 import com.heymoa.analysis.infra.persistence.AnalysisJobJpaRepository
 import com.heymoa.note.domain.Note
@@ -15,6 +18,8 @@ import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
+import com.heymoa.user.domain.User
+import com.heymoa.user.infra.persistence.UserJpaRepository
 import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
 import org.assertj.core.api.Assertions.assertThat
@@ -36,9 +41,12 @@ class NoteDeleteCascadeIT(
     private val analysisJobJpaRepository: AnalysisJobJpaRepository,
     private val noteSharedChatJpaRepository: NoteSharedChatJpaRepository,
     private val noteSharedChatMessageJpaRepository: NoteSharedChatMessageJpaRepository,
+    private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
+    private val toolApprovalRepository: ToolApprovalRepository,
+    private val userJpaRepository: UserJpaRepository,
 ) : AbstractIntegrationTest() {
     @Test
-    fun `노트를 지우면 전사 세션과 세그먼트, 분석 잡, 공유 챗과 메시지가 함께 사라진다`() {
+    fun `노트를 지우면 전사 세션과 세그먼트, 분석 잡, 공유 챗과 메시지, 승인 행이 함께 사라진다`() {
         val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀"))
         val workspaceId = requireNotNull(workspace.id)
         val project = projectJpaRepository.saveAndFlush(Project.create(workspaceId, "출시"))
@@ -64,6 +72,21 @@ class NoteDeleteCascadeIT(
             ),
         )
 
+        // 승인 행은 chat_id가 두 채팅 테이블을 가리키는 다형 참조라 FK가 없다 — CASCADE가 못 온다.
+        val requester = userJpaRepository.saveAndFlush(User("요청자", "requester@example.com", null, workspaceId))
+        // 감사 필드를 persist 시점에만 채우므로 merge가 되는 save 대신 실제 등록 경로를 쓴다.
+        val approvalId = "0HZX2K7M9Q4AZ"
+        toolApprovalRepository.insertIfAbsent(
+            ToolApproval.create(
+                approvalId,
+                requireNotNull(sharedChat.id),
+                requireNotNull(requester.id),
+                "notion.create_page",
+                "회의록 페이지를 만듭니다",
+            ),
+        )
+
+        toolApprovalRepository.deleteByNoteId(noteId)
         noteJpaRepository.delete(note)
         noteJpaRepository.flush()
 
@@ -73,5 +96,6 @@ class NoteDeleteCascadeIT(
         assertThat(analysisJobJpaRepository.findById(requireNotNull(analysisJob.id))).isEmpty
         assertThat(noteSharedChatJpaRepository.findById(requireNotNull(sharedChat.id))).isEmpty
         assertThat(noteSharedChatMessageJpaRepository.findById(requireNotNull(sharedMessage.id))).isEmpty
+        assertThat(toolApprovalJpaRepository.findById(approvalId)).isEmpty
     }
 }

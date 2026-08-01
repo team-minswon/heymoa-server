@@ -69,4 +69,20 @@ interface ToolApprovalJpaRepository : JpaRepository<ToolApproval, String> {
             "and a.createdAt > :staleBefore",
     )
     fun claimForResolution(id: String, staleBefore: Instant, now: Instant): Int
+
+    /**
+     * 그 노트의 개인·공유 채팅에 달린 승인 행을 지운다.
+     *
+     * native인 이유는 `chat_id`가 `agent_chats`와 `note_shared_chats` 둘을 가리키는 다형 참조라
+     * JPQL로 엮을 연관이 없어서다. 같은 이유로 FK도 없고, 그래서 V18의 CASCADE가 여기까지 못 온다.
+     */
+    @Modifying(clearAutomatically = true)
+    @Query(
+        value = "delete from agent_chat_approvals where chat_id in (" +
+            "select id from agent_chats where note_id = :noteId " +
+            "union all " +
+            "select id from note_shared_chats where note_id = :noteId)",
+        nativeQuery = true,
+    )
+    fun deleteByNoteId(noteId: String): Int
 }

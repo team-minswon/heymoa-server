@@ -27,4 +27,13 @@ interface ToolApprovalRepository {
      * 전이했으면 true — 이 요청만 AI를 호출한다.
      */
     fun claimForResolution(id: String, staleBefore: Instant): Boolean
+
+    /**
+     * 그 노트에 달린 개인·공유 채팅의 승인 행을 전부 지운다. 지운 건수를 돌려준다.
+     *
+     * `chat_id`는 `agent_chats`와 `note_shared_chats` 둘 중 하나를 가리키는 다형 참조라 FK가 없고,
+     * 그래서 노트 삭제의 `ON DELETE CASCADE`(V18)가 여기까지 못 온다. 노트를 지우기 전에 직접
+     * 지우지 않으면 요청자 ID와 summary가 남는다.
+     */
+    fun deleteByNoteId(noteId: String): Int
 }

@@ -39,6 +39,18 @@ graph TD
 빠뜨려도 컴파일이 안 잡습니다. FK가 스스로 지키게 하고, `NoteDeleteCascadeIT`가 2단까지
 실제로 내려가는지 확인합니다.
 
+### 예외 하나 — `agent_chat_approvals`
+
+승인 행만 서비스가 직접 지웁니다. `chat_id`가 `agent_chats`와 `note_shared_chats` 둘 중
+하나를 가리키는 **다형 참조**라 FK를 걸 수 없고, 그래서 CASCADE가 닿지 않습니다.
+
+`ToolApprovalRepository.deleteByNoteId`가 두 채팅 테이블을 `UNION ALL`로 훑어 지웁니다.
+같은 트랜잭션에서 노트 삭제보다 **먼저** 부릅니다 — 채팅이 CASCADE로 사라진 뒤에는 어느 승인이
+그 노트 것이었는지 알 수 없습니다.
+
+안 지우면 요청자 ID와 `summary`가 영구히 남습니다. 물리 삭제라고 말해 놓고 사용자 데이터가
+남는 자리라 이것만 예외로 둡니다.
+
 ## 권한과 상태
 
 | | 값 | 근거 |
@@ -83,10 +95,14 @@ CASCADE가 닿지 않습니다.
 ```
 DELETE /v1/notes/{noteId}
   204  본문 없음
+  400  BAD_REQUEST (경로 식별자가 13자리가 아님)
   401  인증 없음 (normalizer가 자동으로 붙임)
   404  NOTE_NOT_FOUND · PROJECT_NOT_FOUND · WORKSPACE_NOT_FOUND
   409  MEETING_IN_PROGRESS
 ```
 
-`./gradlew clean openapi3`이 원본을 만들고, web은 그것을 미러링합니다
-([APP-336](https://linear.app/minswon/issue/APP-336)).
+**미러는 이 작업 안에서 함께 움직입니다.** `server 코드 → clean openapi3 → docs
+`openapi3-server.yml` → web `openapi3.yml` → `pnpm orval``이 한 흐름이고, server 병합보다
+미러가 먼저입니다. 여기서 끊으면 배포 창 동안 web이 낡은 계약으로 코드를 생성합니다.
+
+APP-336은 그 계약을 **쓰는** 화면(삭제 모달·진입점)만 맡습니다.

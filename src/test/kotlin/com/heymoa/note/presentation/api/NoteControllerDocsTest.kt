@@ -250,6 +250,14 @@ class NoteControllerDocsTest : AbstractDocsTest() {
                 "노트의 기본 정보를 조회한다.",
                 pathParameters = listOf(noteIdParameter()),
             )
+        performDeleteNote(noteId = "short").andDocumentError(
+            400,
+            "BAD_REQUEST",
+            "deleteNote_BadRequest",
+            "노트 삭제",
+            "노트를 삭제한다. 전사·요약·채팅이 함께 사라지며 되돌릴 수 없다.",
+            pathParameters = listOf(noteIdParameter()),
+        )
     }
 
     @Test
@@ -384,8 +392,8 @@ class NoteControllerDocsTest : AbstractDocsTest() {
             .content(content),
     )
 
-    private fun performDeleteNote(): ResultActions = mockMvc.perform(
-        delete("/v1/notes/{noteId}", DocsFixtures.NOTE_ID).accept(MediaType.APPLICATION_JSON),
+    private fun performDeleteNote(noteId: String = DocsFixtures.NOTE_ID): ResultActions = mockMvc.perform(
+        delete("/v1/notes/{noteId}", noteId).accept(MediaType.APPLICATION_JSON),
     )
 
     private fun ResultActions.andDocumentError(
