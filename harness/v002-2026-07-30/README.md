@@ -17,7 +17,7 @@ v001에서 무엇이 틀려서 무엇을 바꿨는지는
 |---|---|
 | [`architecture`](rules/architecture.md) | 서비스는 유스케이스 하나, 진입은 `operator fun invoke`, `Service → Handler → Repo` 단방향, 조회 DAO, 엔티티 캡슐화 |
 | [`api-contract`](rules/api-contract.md) | DTO는 presentation, 외부 식별자는 TSID, 계약은 코드에서 나온다, docs repo 미러 |
-| [`testing`](rules/testing.md) | 스택·명명, 외부 HTTP는 `MockWebServer`만, CI가 안 보는 경로, 커밋 전 명령 |
+| [`testing`](rules/testing.md) | 스택·명명, 외부 HTTP는 `MockWebServer`만, 어떤 도구도 안 보는 경로, 커밋 전 명령 |
 | [`logging`](rules/logging.md) | 로거 선언, 메시지 형식, INFO·WARN·ERROR 기준 |
 | [`data-migration`](rules/data-migration.md) | 값을 덮기 전에 원본, 되돌릴 계획, V 번호, `baseline-on-migrate` |
 | [`docs-layout`](rules/docs-layout.md) | 설계·계획·리뷰 기록을 어디에 쓰나, spec을 언제 쓰나 |

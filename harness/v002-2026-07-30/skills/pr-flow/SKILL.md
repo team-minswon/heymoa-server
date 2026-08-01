@@ -1,14 +1,14 @@
 ---
 name: pr-flow
-description: Use when opening or landing a PR in heymoa-server — covers the branch/commit format, the PR body template, the CI gate, and the docs-repo contract mirror that must move in the same flow
+description: Use when opening or landing a PR in heymoa-server — covers the branch/commit format, the PR body template, the local gate (CI is paused), and the docs-repo contract mirror that must move in the same flow
 metadata:
   short-description: PR을 올리고 병합하는 절차
 ---
 
 # PR을 올리고 병합하는 절차
 
-heymoa-web과 달리 **이 레포는 PR로 병합합니다.** CI가 게이트라 로컬만 통과시키고 올리면
-PR에서 빨간불이 납니다.
+heymoa-web과 달리 **이 레포는 PR로 병합합니다.** CI는 잠정 중단이라(2026-08-01, Actions 비용)
+게이트가 로컬뿐입니다 — 안 돌리고 올리면 빨간불조차 안 뜨고 그대로 병합됩니다.
 
 ## 브랜치와 커밋
 
@@ -22,7 +22,7 @@ PR에서 빨간불이 납니다.
 ./gradlew spotlessCheck build
 ```
 
-ktlint가 `build`를 게이트합니다. CI(`.github/workflows/ci.yml`)가 PR에서 같은 둘을 돌립니다.
+ktlint가 `build`를 게이트합니다. **CI가 멈춰 있어 이것이 유일한 게이트입니다.**
 
 WebSocket 계약을 건드렸으면 함께 돌립니다.
 

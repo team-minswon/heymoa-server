@@ -13,11 +13,12 @@ server는 **유일한 public edge**입니다 — web이 부르고, ai를 부르�
 npx --yes @asyncapi/cli validate asyncapi.yml   # WebSocket 계약 검증 (CI에 없다, 수동)
 ```
 
-CI(`.github/workflows/ci.yml`)는 PR과 `main`·`dev` push에서 `spotlessCheck`와 `build`를
-돌립니다. asyncapi 검증은 CI에 없으므로 계약을 건드렸으면 직접 돌려야 합니다.
+**CI(`.github/workflows/ci.yml`)는 2026-08-01부터 잠정 중단입니다** — Actions 사용량이 한도를
+넘었고, 같은 둘을 로컬에서 이미 돌리고 있어 자동 실행을 껐습니다(`workflow_dispatch`만 남김).
+**이제 게이트는 로컬 `./gradlew spotlessCheck build`뿐입니다.** PR에 빨간불이 안 뜨니 안 돌리고
+올리면 아무도 안 잡아줍니다. asyncapi 검증도 마찬가지로 수동입니다.
 
-**게이트는 그 둘뿐입니다.** PR에 테스트 개수와 커버리지(instruction 기준)가 체크·코멘트로
-붙지만 **하한은 없습니다** — 숫자로 막지 않기로 했습니다(APP-308).
+커버리지 코멘트도 같이 멈춥니다. 원래도 **하한은 없었습니다** — 숫자로 막지 않기로 했습니다(APP-308).
 
 ## 커밋과 PR
 

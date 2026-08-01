@@ -38,10 +38,12 @@ APP-217이 그래서 프로덕션까지 갔습니다. JDK HttpClient가 평문 �
 응답만 `enqueue`하고 넘어가지 마세요. **`takeRequest()`로 실제 도착한 요청을 단언**해야
 본문 유실이 잡힙니다.
 
-## CI가 보는 것과 안 보는 것
+## 무엇이 보이고 무엇이 안 보이나
 
-CI는 `src/**/*.kt`와 `*.gradle.kts`만 봅니다 (spotless target). 아래는 **어떤 도구도 안
-봅니다.**
+**CI는 2026-08-01부터 잠정 중단입니다** (Actions 비용). 자동으로 도는 것이 없으니 아래 셋은
+로컬 `./gradlew spotlessCheck build`가 유일한 감지기입니다.
+
+spotless target은 `src/**/*.kt`와 `*.gradle.kts`뿐입니다. 아래는 **어떤 도구도 안 봅니다.**
 
 - `deploy/` 아래 전부 (`compose.yml`·`deploy.sh`·`Dockerfile`)
 - `src/main/resources/application-prod.yml`
@@ -73,5 +75,5 @@ Getter/Setter나 보일러플레이트에 대한 의미 없는 테스트는 쓰�
 ./gradlew spotlessCheck build
 ```
 
-ktlint가 `build`를 게이트합니다. CI(`.github/workflows/ci.yml`)가 PR과 `main`·`dev` push에서
-같은 둘을 돌리므로, 로컬에서 통과시키지 않으면 PR에서 그대로 빨간불이 됩니다.
+ktlint가 `build`를 게이트합니다. **CI가 멈춰 있어 이것을 안 돌리면 아무도 안 잡아줍니다** —
+PR에 빨간불조차 안 뜹니다.
