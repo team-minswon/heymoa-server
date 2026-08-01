@@ -44,3 +44,31 @@ ALTER TABLE note_shared_chat_messages
   DROP CONSTRAINT fk_note_shared_chat_messages_chat,
   ADD CONSTRAINT fk_note_shared_chat_messages_chat
     FOREIGN KEY (chat_id) REFERENCES note_shared_chats (id) ON DELETE CASCADE;
+
+-- agent_chat_approvals만 위 사슬로 못 온다. chat_id가 agent_chats와 note_shared_chats 둘 중
+-- 하나를 가리키는 다형 참조라 FK를 걸 수 없기 때문이다.
+--
+-- 그래서 노트를 직접 가리키는 컬럼을 따로 둔다. 서비스가 삭제 전에 지우는 방식은 못 쓴다 --
+-- 승인 등록(SSE 릴레이)이 별도 트랜잭션이라 삭제와 등록이 겹치면 요청자 ID와 summary가 고아로
+-- 남는다. FK만이 그 경합을 막는다.
+--
+-- nullable인 이유: scope='WORKSPACE'인 개인 챗봇은 노트에 매이지 않는다(V10). 그 승인은
+-- note_id가 NULL이고 노트 삭제와 무관하다.
+--
+-- 되돌리기: 제약과 컬럼을 지우면 된다. 백필은 채팅이 이미 사라진 행을 NULL로 남기는데,
+-- 그 행들은 어차피 어느 노트 것인지 알 방법이 없다 -- 복원 대상이 아니다.
+ALTER TABLE agent_chat_approvals
+  ADD COLUMN note_id VARCHAR(13);
+
+UPDATE agent_chat_approvals a
+   SET note_id = c.note_id
+  FROM (SELECT id, note_id FROM agent_chats
+        UNION ALL
+        SELECT id, note_id FROM note_shared_chats) c
+ WHERE a.chat_id = c.id;
+
+ALTER TABLE agent_chat_approvals
+  ADD CONSTRAINT fk_agent_chat_approvals_note
+    FOREIGN KEY (note_id) REFERENCES notes (id) ON DELETE CASCADE;
+
+CREATE INDEX idx_agent_chat_approvals_note_id ON agent_chat_approvals (note_id);

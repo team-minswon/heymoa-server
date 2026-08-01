@@ -72,7 +72,8 @@ class NoteDeleteCascadeIT(
             ),
         )
 
-        // 승인 행은 chat_id가 두 채팅 테이블을 가리키는 다형 참조라 FK가 없다 — CASCADE가 못 온다.
+        // 승인 행은 chat_id가 다형 참조라 그 경로로는 못 오지만, V18이 note_id FK를 따로 걸어
+        // CASCADE가 닿는다. insertIfAbsent가 채팅에서 note_id를 채우는지도 함께 본다.
         val requester = userJpaRepository.saveAndFlush(User("요청자", "requester@example.com", null, workspaceId))
         // 감사 필드를 persist 시점에만 채우므로 merge가 되는 save 대신 실제 등록 경로를 쓴다.
         val approvalId = "0HZX2K7M9Q4AZ"
@@ -86,7 +87,6 @@ class NoteDeleteCascadeIT(
             ),
         )
 
-        toolApprovalRepository.deleteByNoteId(noteId)
         noteJpaRepository.delete(note)
         noteJpaRepository.flush()
 

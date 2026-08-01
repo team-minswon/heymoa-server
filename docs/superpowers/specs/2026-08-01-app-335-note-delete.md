@@ -1,6 +1,6 @@
 # APP-335 노트 삭제
 
-`DELETE /v1/notes/{noteId}`를 만들고 노트를 물리 삭제합니다. 전사·요약·채팅이 함께 사라집니다.
+`DELETE /v1/notes/{noteId}`를 만들고 노트를 물리 삭제합니다. 전사·요약·채팅·도구 승인이 함께 사라집니다.
 
 ## 왜 물리 삭제인가
 
@@ -22,7 +22,8 @@
 
 ## 무엇이 함께 지워지나
 
-FK 7개에 `ON DELETE CASCADE`를 겁니다 (V18). 2단 깊이입니다.
+기존 FK 7개를 `ON DELETE CASCADE`로 바꾸고, `agent_chat_approvals`에는 `note_id`와 FK를
+새로 답니다 (V18). 2단 깊이입니다.
 
 ```mermaid
 graph TD
@@ -33,23 +34,36 @@ graph TD
     AC --> ACM[agent_chat_messages]
     N --> NSC[note_shared_chats]
     NSC --> NSCM[note_shared_chat_messages]
+    N -.->|"V18이 새로 다는 note_id"| AP[agent_chat_approvals]
 ```
 
 **서비스가 자식을 순서대로 지우지 않습니다.** 자식 테이블이 늘 때마다 그 서비스를 고쳐야 하고,
 빠뜨려도 컴파일이 안 잡습니다. FK가 스스로 지키게 하고, `NoteDeleteCascadeIT`가 2단까지
 실제로 내려가는지 확인합니다.
 
-### 예외 하나 — `agent_chat_approvals`
+### `agent_chat_approvals`는 노트를 직접 가리키게 만듭니다
 
-승인 행만 서비스가 직접 지웁니다. `chat_id`가 `agent_chats`와 `note_shared_chats` 둘 중
-하나를 가리키는 **다형 참조**라 FK를 걸 수 없고, 그래서 CASCADE가 닿지 않습니다.
+이 테이블만 위 사슬로 못 옵니다. `chat_id`가 `agent_chats`와 `note_shared_chats` 둘 중
+하나를 가리키는 **다형 참조**라 FK를 걸 수 없기 때문입니다.
 
-`ToolApprovalRepository.deleteByNoteId`가 두 채팅 테이블을 `UNION ALL`로 훑어 지웁니다.
-같은 트랜잭션에서 노트 삭제보다 **먼저** 부릅니다 — 채팅이 CASCADE로 사라진 뒤에는 어느 승인이
-그 노트 것이었는지 알 수 없습니다.
+처음에는 서비스가 노트 삭제 직전에 `deleteByNoteId`로 지우게 했는데, **그것으로는 부족합니다.**
+승인 등록은 SSE 릴레이가 별도 트랜잭션에서 하므로, 삭제가 그 줄을 지난 뒤에 요청이 도착하면
+FK도 락도 없이 새 행이 들어가고 이어지는 CASCADE도 닿지 않습니다 — 요청자 ID와 `summary`가
+고아로 남습니다.
 
-안 지우면 요청자 ID와 `summary`가 영구히 남습니다. 물리 삭제라고 말해 놓고 사용자 데이터가
-남는 자리라 이것만 예외로 둡니다.
+그래서 V18이 `note_id` 컬럼과 `notes` FK를 따로 답니다. **경합을 막는 것은 FK뿐입니다.**
+
+- 채팅이 살아 있고 노트도 살아 있으면 → `note_id`가 채워지고 이후 삭제는 CASCADE가 처리
+- 삭제가 진행 중이면 → FK 검사가 그 트랜잭션을 기다렸다가 위반으로 등록을 거부
+- 채팅이 이미 사라졌으면 → `insertIfAbsent`가 0행(아래)
+
+`insertIfAbsent`가 `VALUES` 대신 두 채팅 테이블의 `UNION`에서 `SELECT`하는 이유가 이것입니다.
+`note_id`를 그 채팅에서 가져오면서, 채팅이 없으면 0행이 되어 고아 등록을 막습니다.
+호출부(`ToolApprovalEventHandler`)는 트랜잭션 밖이라 FK 위반을 잡아 등록 실패로 다룹니다 —
+Postgres는 제약 위반이 나면 트랜잭션을 abort하므로 repository 안에서는 잡아도 소용없습니다.
+
+`scope='WORKSPACE'`인 개인 챗봇은 노트에 매이지 않으므로 `note_id`가 NULL이고 노트 삭제와
+무관합니다. 그래서 컬럼은 nullable입니다.
 
 ## 권한과 상태
 

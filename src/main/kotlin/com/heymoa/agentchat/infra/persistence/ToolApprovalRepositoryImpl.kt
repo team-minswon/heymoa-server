@@ -35,7 +35,4 @@ class ToolApprovalRepositoryImpl(private val jpaRepository: ToolApprovalJpaRepos
     @Transactional
     override fun claimForResolution(id: String, staleBefore: Instant): Boolean =
         jpaRepository.claimForResolution(id, staleBefore, Instant.now()) > 0
-
-    @Transactional
-    override fun deleteByNoteId(noteId: String): Int = jpaRepository.deleteByNoteId(noteId)
 }

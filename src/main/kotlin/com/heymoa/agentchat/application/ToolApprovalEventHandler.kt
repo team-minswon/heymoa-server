@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import org.slf4j.LoggerFactory
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 
@@ -79,7 +80,21 @@ class ToolApprovalEventHandler(
         }.onFailure { log.warn("승인 등록 값이 계약을 벗어남 — 무시: chatId={}, approvalId={}", chatId, approvalId, it) }
             .getOrNull() ?: return null
         // 같은 approvalId 재수신은 무시한다(멱등) — 판정을 DB에 맡겨 동시 도착도 예외 없이 한 건만 남는다.
-        return approvalId.takeIf { toolApprovalRepository.insertIfAbsent(approval) }
+        //
+        // 노트 FK 위반은 등록 실패로 다룬다: 채팅을 읽은 뒤 커밋 사이에 그 노트가 삭제된 경합이다.
+        // **여기가 트랜잭션 밖이라 잡을 수 있다** — Postgres는 제약 위반이 나면 트랜잭션을 abort하므로
+        // repository 안에서 잡으면 그 뒤 아무것도 못 한다.
+        val registered = runCatching { toolApprovalRepository.insertIfAbsent(approval) }
+            .getOrElse { error ->
+                if (error !is DataIntegrityViolationException) throw error
+                log.warn(
+                    "승인 등록 중 노트가 사라짐 — 무시: chatId={}, approvalId={}",
+                    chatId,
+                    approvalId,
+                )
+                false
+            }
+        return approvalId.takeIf { registered }
     }
 
     private fun resolveAndTee(

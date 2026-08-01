@@ -11,6 +11,9 @@ interface ToolApprovalRepository {
      * 커밋 시점에 나가므로 그 예외가 호출부의 runCatching 밖에서 터져 중계 스트림을 끊는다.
      * Postgres는 제약 위반이 나면 트랜잭션 전체를 abort하므로 같은 트랜잭션에서 잡아 복구할 수도 없다
      * — 멱등 판정을 DB에 맡긴다.
+     *
+     * **채팅이 이미 사라졌으면 등록하지 않고 false다.** 노트가 삭제된 뒤 도착한 승인 요청을
+     * 넣으면 어느 노트 것인지 모르는 고아 행이 남는다.
      */
     fun insertIfAbsent(approval: ToolApproval): Boolean
 
@@ -27,13 +30,4 @@ interface ToolApprovalRepository {
      * 전이했으면 true — 이 요청만 AI를 호출한다.
      */
     fun claimForResolution(id: String, staleBefore: Instant): Boolean
-
-    /**
-     * 그 노트에 달린 개인·공유 채팅의 승인 행을 전부 지운다. 지운 건수를 돌려준다.
-     *
-     * `chat_id`는 `agent_chats`와 `note_shared_chats` 둘 중 하나를 가리키는 다형 참조라 FK가 없고,
-     * 그래서 노트 삭제의 `ON DELETE CASCADE`(V18)가 여기까지 못 온다. 노트를 지우기 전에 직접
-     * 지우지 않으면 요청자 ID와 summary가 남는다.
-     */
-    fun deleteByNoteId(noteId: String): Int
 }

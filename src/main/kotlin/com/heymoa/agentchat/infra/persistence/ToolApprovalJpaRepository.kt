@@ -11,12 +11,28 @@ interface ToolApprovalJpaRepository : JpaRepository<ToolApproval, String> {
      * 없을 때만 등록 — 동시 도착의 PK 충돌을 예외 대신 0행으로 만든다. native로 쓰는 이유는 JPQL에
      * INSERT ... ON CONFLICT가 없어서다. 감사 필드는 AuditingEntityListener가 persist 시점에만
      * 채우므로 여기서 직접 넣는다.
+     *
+     * **VALUES가 아니라 SELECT인 이유는 둘이다.**
+     *
+     * 하나는 `note_id`를 채우기 위해서다. 호출부(SSE 릴레이)는 `chatId`만 알고 노트를 모르는데,
+     * 이 컬럼이 있어야 노트 삭제의 CASCADE(V18)가 승인 행까지 닿는다.
+     *
+     * 둘은 **채팅이 사라진 뒤의 등록을 0행으로 막기 위해서다.** 릴레이는 오래 사는 스트림이라
+     * 노트가 삭제된 뒤에 승인 요청이 도착할 수 있고, 그때 그냥 넣으면 어느 노트 것인지 모르는
+     * 고아 행이 요청자 ID와 summary를 담은 채 남는다.
+     *
+     * `agent_chats`와 `note_shared_chats`를 UNION하는 것은 `chat_id`가 둘 중 하나를 가리키는
+     * 다형 참조라서다. id가 TSID라 두 테이블에서 같은 값이 나올 수 없다.
      */
     @Modifying
     @Query(
         value = "insert into agent_chat_approvals " +
-            "(id, chat_id, requested_by_user_id, tool, summary, status, created_at, updated_at) " +
-            "values (:id, :chatId, :requestedByUserId, :tool, :summary, :status, :now, :now) " +
+            "(id, chat_id, note_id, requested_by_user_id, tool, summary, status, created_at, updated_at) " +
+            "select :id, :chatId, c.note_id, :requestedByUserId, :tool, :summary, :status, :now, :now " +
+            "from (select id, note_id from agent_chats " +
+            "      union all " +
+            "      select id, note_id from note_shared_chats) c " +
+            "where c.id = :chatId " +
             "on conflict (id) do nothing",
         nativeQuery = true,
     )
@@ -69,20 +85,4 @@ interface ToolApprovalJpaRepository : JpaRepository<ToolApproval, String> {
             "and a.createdAt > :staleBefore",
     )
     fun claimForResolution(id: String, staleBefore: Instant, now: Instant): Int
-
-    /**
-     * 그 노트의 개인·공유 채팅에 달린 승인 행을 지운다.
-     *
-     * native인 이유는 `chat_id`가 `agent_chats`와 `note_shared_chats` 둘을 가리키는 다형 참조라
-     * JPQL로 엮을 연관이 없어서다. 같은 이유로 FK도 없고, 그래서 V18의 CASCADE가 여기까지 못 온다.
-     */
-    @Modifying(clearAutomatically = true)
-    @Query(
-        value = "delete from agent_chat_approvals where chat_id in (" +
-            "select id from agent_chats where note_id = :noteId " +
-            "union all " +
-            "select id from note_shared_chats where note_id = :noteId)",
-        nativeQuery = true,
-    )
-    fun deleteByNoteId(noteId: String): Int
 }
