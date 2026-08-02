@@ -36,11 +36,13 @@
 ## docs repo 미러
 
 계약이 바뀌면 docs repo(`team-minswon/docs`)의 미러를 갱신합니다. **깊은 경로를 여기 적지
-않습니다** — 2026-07-26에 루트 `contracts/`가 옮겨졌고, 또 옮겨질 수 있습니다.
+않습니다** — 2026-07-26에 루트 `contracts/`가 옮겨졌고, 2026-08-02에 또 옮겨졌습니다
+(`develop/MVP1/` → `develop/MVP2/`). 여기 경로를 적으면 그때마다 이 파일이 거짓말을 합니다.
 
-진입점은 docs repo `origin/main`의 `INDEX.md`이고, **무엇이 원본이고 무엇이 미러인지의 정본은
-`develop/MVP1/interfaces/api-registry.md`**입니다. 복사 방향을 거기서 확인하고 움직입니다.
-워킹 트리를 읽으면 남의 브랜치일 수 있습니다.
+진입점은 docs repo `main`의 `INDEX.md`이고, **무엇이 원본이고 무엇이 미러인지의 정본은
+그 INDEX가 가리키는 현재 단계 폴더의 `interfaces/api-registry.md`**입니다. 복사 방향을
+거기서 확인하고 움직입니다. **docs repo는 브랜치가 `main` 하나입니다**(2026-08-02에 `dev`를
+병합하고 지웠습니다) — 예전처럼 어느 브랜치를 봐야 하나 고민할 필요가 없습니다.
 
 주의할 지점 하나 — `asyncapi-web-server.yml`은 **합본**입니다. 전사 STOMP 구간은 이 레포가
 원본이라 복사해 넣고, agent 채팅 SSE 구간은 **docs가 원본**이라 덮어쓰지 않습니다.

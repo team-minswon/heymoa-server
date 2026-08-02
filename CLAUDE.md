@@ -65,7 +65,7 @@ src/main/kotlin/com/heymoa/<도메인>/
 |---|---|
 | REST 문서화 테스트·지원 코드 | [`src/test/.../support/docs/AGENTS.md`](src/test/kotlin/com/heymoa/support/docs/AGENTS.md) |
 | WebSocket 계약·DTO | [`src/test/.../support/docs/asyncapi/AGENTS.md`](src/test/kotlin/com/heymoa/support/docs/asyncapi/AGENTS.md) |
-| 공용 계약이 어디가 원본인가 | docs repo(`../docs`) `origin/main`의 `INDEX.md` → `develop/MVP1/interfaces/api-registry.md` |
+| 공용 계약이 어디가 원본인가 | docs repo(`../docs`) `main`의 `INDEX.md` → 현재 단계 폴더의 `interfaces/api-registry.md` |
 | 코드 리뷰 | [`AGENTS.md`](AGENTS.md) + skill [`code-review`](.claude/skills/code-review/SKILL.md) |
 
 ## 하네스
