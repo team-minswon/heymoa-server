@@ -4,7 +4,7 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
 import com.heymoa.note.application.ReplaceNoteParticipantsService
-import com.heymoa.note.application.dto.NoteParticipantInfo
+import com.heymoa.note.application.dto.NoteUserInfo
 import com.heymoa.note.application.dto.ReplaceNoteParticipantsCommand
 import com.heymoa.note.application.exception.NotWorkspaceMemberException
 import com.heymoa.note.application.exception.NoteNotFoundException
@@ -147,7 +147,7 @@ class NoteParticipantControllerDocsTest : AbstractDocsTest() {
         listOf(DocsFixtures.MEMBER_ID),
     )
 
-    private fun participant() = NoteParticipantInfo(
+    private fun participant() = NoteUserInfo(
         DocsFixtures.MEMBER_ID,
         DocsFixtures.MEMBER_NAME,
         DocsFixtures.MEMBER_EMAIL,

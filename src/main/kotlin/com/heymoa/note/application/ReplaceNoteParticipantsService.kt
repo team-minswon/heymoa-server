@@ -1,6 +1,6 @@
 package com.heymoa.note.application
 
-import com.heymoa.note.application.dto.NoteParticipantInfo
+import com.heymoa.note.application.dto.NoteUserInfo
 import com.heymoa.note.application.dto.ReplaceNoteParticipantsCommand
 import com.heymoa.note.application.exception.NotWorkspaceMemberException
 import com.heymoa.note.domain.NoteParticipant
@@ -27,7 +27,7 @@ class ReplaceNoteParticipantsService(
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Transactional
-    operator fun invoke(command: ReplaceNoteParticipantsCommand): List<NoteParticipantInfo> {
+    operator fun invoke(command: ReplaceNoteParticipantsCommand): List<NoteUserInfo> {
         val project = noteAccessHandler.requireNoteProjectForUpdate(command.userId, command.noteId)
         val requested = command.participantUserIds.distinct()
 

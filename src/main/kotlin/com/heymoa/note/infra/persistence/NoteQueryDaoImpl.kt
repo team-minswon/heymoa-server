@@ -1,7 +1,6 @@
 package com.heymoa.note.infra.persistence
 
 import com.heymoa.note.application.NoteQueryDao
-import com.heymoa.note.application.dto.MeetingStartedBy
 import com.heymoa.note.application.dto.NoteListProjection
 import com.heymoa.note.application.dto.NoteParticipantProjection
 import com.heymoa.note.application.dto.NoteProjection
@@ -30,6 +29,8 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
         note.meetingStatus,
         note.meetingStartedById,
         user.name,
+        user.email,
+        user.image,
     )
 
     override fun findAllByProjectId(projectId: String): List<NoteListProjection> {
@@ -60,9 +61,7 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
                 lastRecordedAt = metrics.terminalMetrics().mapNotNull { it.startedAt }.maxOrNull(),
                 recordedDurationMs = timingSnapshot.recordedDurationMs,
                 activeSessionStartedAt = timingSnapshot.activeSessionStartedAt,
-                meetingStartedBy = projection.meetingStartedById?.let { id ->
-                    MeetingStartedBy(id, requireNotNull(projection.meetingStartedByName))
-                },
+                meetingStartedBy = projection.toStarter(),
                 participants = participantsByNoteId[projection.noteId].orEmpty().map { it.toInfo() },
             )
         }

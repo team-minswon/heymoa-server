@@ -1,7 +1,7 @@
 package com.heymoa.note.application
 
-import com.heymoa.note.application.dto.NoteParticipantInfo
 import com.heymoa.note.application.dto.NoteTimingSnapshot
+import com.heymoa.note.application.dto.NoteUserInfo
 import com.heymoa.note.application.dto.UpdateNoteCommand
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
@@ -39,7 +39,7 @@ class UpdateNoteServiceTest :
                 every { accessHandler.requireNoteMemberForUpdate(command.userId, command.noteId) } returns note
                 every { meetingStarterHandler.resolve(note) } returns null
                 every { participantHandler.resolve(command.noteId) } returns listOf(
-                    NoteParticipantInfo("0HZX2K7M9Q4AD", "홍길동", "hong@example.com", null),
+                    NoteUserInfo("0HZX2K7M9Q4AD", "홍길동", "hong@example.com", null),
                 )
                 every { noteQueryDao.findTimingSnapshotByNoteId(command.noteId) } returns NoteTimingSnapshot(
                     meetingStartedAt,

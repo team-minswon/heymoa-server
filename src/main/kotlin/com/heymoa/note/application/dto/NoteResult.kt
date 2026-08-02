@@ -14,15 +14,15 @@ data class NoteResult(
     val meetingStartedAt: Instant?,
     val recordedDurationMs: Long,
     val activeSessionStartedAt: Instant?,
-    val meetingStartedBy: MeetingStartedBy?,
-    val participants: List<NoteParticipantInfo>,
+    val meetingStartedBy: NoteUserInfo?,
+    val participants: List<NoteUserInfo>,
 ) {
     companion object {
         fun from(
             note: Note,
-            meetingStartedBy: MeetingStartedBy?,
+            meetingStartedBy: NoteUserInfo?,
             timingSnapshot: NoteTimingSnapshot,
-            participants: List<NoteParticipantInfo>,
+            participants: List<NoteUserInfo>,
         ): NoteResult = NoteResult(
             noteId = requireNotNull(note.id) { "저장된 노트 ID가 없습니다." },
             projectId = note.projectId,

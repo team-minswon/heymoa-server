@@ -1,7 +1,7 @@
 package com.heymoa.note.application
 
 import com.heymoa.note.application.dto.CreateNoteCommand
-import com.heymoa.note.application.dto.NoteParticipantInfo
+import com.heymoa.note.application.dto.NoteUserInfo
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.NoteParticipant
@@ -38,7 +38,7 @@ class CreateNoteServiceTest :
                 val participantSlot = slot<List<NoteParticipant>>()
                 every { participantRepository.saveAll(capture(participantSlot)) } returns emptyList()
                 every { participantHandler.resolve("0HZX2K7M9Q4AC") } returns listOf(
-                    NoteParticipantInfo(command.userId, "홍길동", "hong@example.com", null),
+                    NoteUserInfo(command.userId, "홍길동", "hong@example.com", null),
                 )
 
                 val result = service(command)
