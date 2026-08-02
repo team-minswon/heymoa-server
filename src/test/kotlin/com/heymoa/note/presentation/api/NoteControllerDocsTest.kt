@@ -9,10 +9,9 @@ import com.heymoa.note.application.GetNoteService
 import com.heymoa.note.application.GetNotesService
 import com.heymoa.note.application.UpdateNoteService
 import com.heymoa.note.application.dto.CreateNoteCommand
-import com.heymoa.note.application.dto.MeetingStartedBy
 import com.heymoa.note.application.dto.NoteListProjection
-import com.heymoa.note.application.dto.NoteParticipantInfo
 import com.heymoa.note.application.dto.NoteResult
+import com.heymoa.note.application.dto.NoteUserInfo
 import com.heymoa.note.application.dto.UpdateNoteCommand
 import com.heymoa.note.application.exception.MeetingInProgressException
 import com.heymoa.note.application.exception.NoteNotFoundException
@@ -527,6 +526,12 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         fieldWithPath("$prefix.meetingStartedBy.name").optional()
             .description("회의 시작자 이름")
             .docsField(JsonFieldType.STRING, contractRequired = true, example = DocsFixtures.MEMBER_NAME),
+        fieldWithPath("$prefix.meetingStartedBy.email").optional()
+            .description("회의 시작자 이메일")
+            .docsField(JsonFieldType.STRING, contractRequired = true, example = DocsFixtures.MEMBER_EMAIL),
+        fieldWithPath("$prefix.meetingStartedBy.image").optional()
+            .description("회의 시작자 프로필 이미지 URL (없으면 null)")
+            .docsField(JsonFieldType.STRING, nullable = true, contractRequired = true, example = PARTICIPANT_IMAGE),
     )
 
     private fun participantFields(prefix: String): List<FieldDescriptor> = listOf(
@@ -629,9 +634,10 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         listOf(participant()),
     )
 
-    private fun meetingStartedBy() = MeetingStartedBy(DocsFixtures.MEMBER_ID, DocsFixtures.MEMBER_NAME)
+    /** 시작자와 참여자가 같은 타입이라 fixture도 하나면 됩니다. */
+    private fun meetingStartedBy() = participant()
 
-    private fun participant() = NoteParticipantInfo(
+    private fun participant() = NoteUserInfo(
         DocsFixtures.MEMBER_ID,
         DocsFixtures.MEMBER_NAME,
         DocsFixtures.MEMBER_EMAIL,

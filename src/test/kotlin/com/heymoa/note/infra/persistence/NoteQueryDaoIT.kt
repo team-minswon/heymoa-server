@@ -1,6 +1,7 @@
 package com.heymoa.note.infra.persistence
 
 import com.heymoa.note.application.NoteQueryDao
+import com.heymoa.note.application.dto.NoteUserInfo
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.project.domain.Project
@@ -113,11 +114,11 @@ class NoteQueryDaoIT(
     }
 
     @Test
-    fun `회의 시작자가 있으면 이름과 함께 조회하고 없으면 null을 반환한다`() {
+    fun `회의 시작자를 참여자와 같은 모양으로 조회하고 시작 전이면 null을 반환한다`() {
         val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀"))
         val project = projectJpaRepository.saveAndFlush(Project.create(requireNotNull(workspace.id), "출시"))
         val starter = userJpaRepository.saveAndFlush(
-            User("시작자", "starter@example.com", null, requireNotNull(workspace.id)),
+            User("시작자", "starter@example.com", "https://cdn.example.com/starter.png", requireNotNull(workspace.id)),
         )
         val startedNote = Note.create(requireNotNull(project.id), "시작된 회의")
         startedNote.startMeetingBy(requireNotNull(starter.id))
@@ -126,9 +127,18 @@ class NoteQueryDaoIT(
 
         val notes = noteQueryDao.findAllByProjectId(requireNotNull(project.id))
 
+        // 시작자를 참여자로 등록하지 않았다 — 그래도 email·image가 채워져야 한다. 예전에는 이 자리가
+        // userId·name뿐이라 web이 참여자 목록에서 이미지를 빌려 왔고, 이 회의에서는 빌릴 데가 없었다.
         val started = notes.single { it.noteId == startedNote.id }
-        assertThat(started.meetingStartedBy?.userId).isEqualTo(starter.id)
-        assertThat(started.meetingStartedBy?.name).isEqualTo("시작자")
+        assertThat(started.participants).isEmpty()
+        assertThat(started.meetingStartedBy).isEqualTo(
+            NoteUserInfo(
+                requireNotNull(starter.id),
+                "시작자",
+                "starter@example.com",
+                "https://cdn.example.com/starter.png",
+            ),
+        )
         val fresh = notes.single { it.noteId == freshNote.id }
         assertThat(fresh.meetingStartedBy).isNull()
     }

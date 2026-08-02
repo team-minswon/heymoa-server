@@ -14,6 +14,6 @@ data class NoteListProjection(
     val lastRecordedAt: Instant?,
     val recordedDurationMs: Long,
     val activeSessionStartedAt: Instant?,
-    val meetingStartedBy: MeetingStartedBy?,
-    val participants: List<NoteParticipantInfo>,
+    val meetingStartedBy: NoteUserInfo?,
+    val participants: List<NoteUserInfo>,
 )

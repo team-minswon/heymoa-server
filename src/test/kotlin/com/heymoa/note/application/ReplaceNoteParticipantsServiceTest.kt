@@ -1,6 +1,6 @@
 package com.heymoa.note.application
 
-import com.heymoa.note.application.dto.NoteParticipantInfo
+import com.heymoa.note.application.dto.NoteUserInfo
 import com.heymoa.note.application.dto.ReplaceNoteParticipantsCommand
 import com.heymoa.note.application.exception.NotWorkspaceMemberException
 import com.heymoa.note.domain.NoteParticipant
@@ -60,7 +60,7 @@ class ReplaceNoteParticipantsServiceTest :
         describe("참여자를 교체하면") {
             it("기존 참여자를 지우고 요청한 목록으로 다시 넣는다") {
                 every { participantHandler.resolve(NOTE_ID) } returns listOf(
-                    NoteParticipantInfo(MEMBER_ID, "이름", "a@example.com", null),
+                    NoteUserInfo(MEMBER_ID, "이름", "a@example.com", null),
                 )
                 val saved = slot<List<NoteParticipant>>()
                 every { participantRepository.saveAll(capture(saved)) } returns emptyList()

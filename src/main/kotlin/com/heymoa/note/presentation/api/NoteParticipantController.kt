@@ -5,8 +5,8 @@ import com.heymoa.common.presentation.api.security.UserPrincipal
 import com.heymoa.note.application.ReplaceNoteParticipantsService
 import com.heymoa.note.application.dto.ReplaceNoteParticipantsCommand
 import com.heymoa.note.presentation.api.dto.NoteParticipantListResponse
-import com.heymoa.note.presentation.api.dto.NoteParticipantResponse
 import com.heymoa.note.presentation.api.dto.NoteParticipantsRequest
+import com.heymoa.note.presentation.api.dto.NoteUserResponse
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Size
 import org.springframework.http.ResponseEntity
@@ -27,7 +27,7 @@ class NoteParticipantController(private val replaceNoteParticipantsService: Repl
     ): ResponseEntity<AppResponse<NoteParticipantListResponse>> {
         val command = ReplaceNoteParticipantsCommand(principal.userId, noteId, request.userIds)
         val participants = replaceNoteParticipantsService(command)
-        val response = NoteParticipantListResponse(participants.map(NoteParticipantResponse::from))
+        val response = NoteParticipantListResponse(participants.map(NoteUserResponse::from))
 
         return ResponseEntity.ok(AppResponse.success(response))
     }
