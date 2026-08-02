@@ -52,7 +52,7 @@ class ReplaceNoteParticipantsServiceTest :
                 memberQueryDao,
             )
             val project = mockk<Project> { every { workspaceId } returns WORKSPACE_ID }
-            every { accessHandler.requireNoteProject(CALLER_ID, NOTE_ID) } returns project
+            every { accessHandler.requireNoteProjectForUpdate(CALLER_ID, NOTE_ID) } returns project
             every { memberQueryDao.findAllByWorkspaceId(WORKSPACE_ID) } returns
                 listOf(member(CALLER_ID), member(MEMBER_ID))
         }

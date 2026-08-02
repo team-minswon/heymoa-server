@@ -9,7 +9,7 @@ import jakarta.persistence.Table
 
 @Entity
 @Table(name = "note_participants")
-class NoteParticipant(
+class NoteParticipant private constructor(
     @Column(length = 13, nullable = false)
     val noteId: String,
     @Column(length = 13, nullable = false)
@@ -23,5 +23,9 @@ class NoteParticipant(
     init {
         require(noteId.length == 13) { "노트 ID는 13자리여야 합니다." }
         require(userId.length == 13) { "유저 ID는 13자리여야 합니다." }
+    }
+
+    companion object {
+        fun of(noteId: String, userId: String): NoteParticipant = NoteParticipant(noteId, userId)
     }
 }

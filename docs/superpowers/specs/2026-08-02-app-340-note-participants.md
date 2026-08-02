@@ -49,8 +49,10 @@
 INSERT를 DELETE보다 먼저 내보내므로, flush 없이 두면 같은 `(note_id, user_id)`를 다시 넣을 때
 아직 살아 있는 행과 부딪혀 unique 제약 위반이 난다.
 
-동시 `PUT` 둘은 READ COMMITTED에서 뒤 트랜잭션의 DELETE가 앞을 기다렸다가 도는 last-write-wins가
-되고, 전체 교체의 의미상 그게 맞다.
+**동시 `PUT`은 노트 비관적 락(`requireNoteProjectForUpdate`)으로 직렬화한다.** 처음에는 "뒤
+트랜잭션의 DELETE가 앞을 기다린다"고 봤는데 틀렸다 — 참여자가 비어 있거나 두 요청이 서로 다른
+사람을 지우면 **DELETE끼리 겹치는 행이 없어 서로를 막지 못한다.** 그러면 둘 다 INSERT까지 도달해
+최종 상태가 A∪B가 되고, 어느 쪽 요청의 목록도 아닌 상태가 남는다 (codex 리뷰 P1).
 
 ## 계약
 
@@ -64,6 +66,12 @@ PUT /v1/notes/{noteId}/participants   { "userIds": [...] }  → 200 참여자 �
 | 노트 없음 / 접근 불가 | 404 |
 | 빈 배열 | 200, 전원 제거 |
 | 중복 userId | 하나로 접어 저장 |
+
+`userIds`의 **요소 타입과 `maxItems`를 계약에 못 박지 못했다.** REST Docs가 스칼라 배열의 요소
+경로(`userIds[]`)를 배열 자체로 해석해 거절하고, docs 지원 코드(`docsField`·`OpenApi3Normalizer`)에
+배열 요소·크기 속성이 없다. 문자열용 `maxLength`를 배열에 붙이면 JSON Schema에서 의미가 없어
+거짓이 되므로 비워 뒀다. 생성 클라이언트에서 요소가 느슨한 유니온으로 나오지만 `string[]`이
+그 유니온에 할당 가능해 web은 정상 동작한다. 지원 코드 보강은 APP-342.
 
 `GET /v1/notes/{noteId}`와 `GET /v1/projects/{projectId}/notes`에 `participants[]`
 (`userId`·`name`·`email`·`image`)가 추가된다. `MeetingStartedByResponse`가 `userId`+`name`만

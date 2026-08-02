@@ -89,6 +89,17 @@ class NoteParticipantControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
+    fun `상한을 넘긴 참여자 목록은 서비스에 닿기 전에 거절한다`() {
+        val tooMany = List(201) { DocsFixtures.MEMBER_ID }
+
+        performReplace(objectMapper.writeValueAsString(mapOf("userIds" to tooMany)))
+            .andDocumentError(400, "BAD_REQUEST", "BadRequest")
+
+        verify(exactly = 0) { replaceNoteParticipantsService(any()) }
+    }
+
+    @Test
+    @WithMockMember
     fun `참여자 교체의 찾을 수 없음 예외를 구분해 응답한다`() {
         listOf(
             Triple(NoteNotFoundException(), "NOTE_NOT_FOUND", "NoteNotFoundException"),
@@ -145,9 +156,13 @@ class NoteParticipantControllerDocsTest : AbstractDocsTest() {
 
     private fun noteIdParameter() = tsidParameter("noteId", "노트의 13자리 TSID", DocsFixtures.NOTE_ID)
 
+    // 요소 타입(TSID string)과 `maxItems`를 계약에 못 박지 못한다 — REST Docs가 스칼라 배열의
+    // 요소 경로(`userIds[]`)를 배열 자체로 해석해 거절하고, docs 지원 코드에 배열 요소·크기
+    // 속성이 아예 없다. 문자열용 `maxLength`를 배열에 붙이면 JSON Schema에서 의미가 없으므로
+    // 거짓을 적느니 비워 둔다. 지원 코드 보강은 APP-342.
     private fun userIdsRequestField(): FieldDescriptor = fieldWithPath("userIds")
-        .description("참여자로 남길 유저의 13자리 TSID 목록. 이 목록이 곧 최종 상태이며 여기 없는 참여자는 지워진다")
-        .docsField(JsonFieldType.ARRAY, maxLength = 200)
+        .description("참여자로 남길 유저의 13자리 TSID 목록(최대 200개). 이 목록이 곧 최종 상태이며 여기 없는 참여자는 지워진다")
+        .docsField(JsonFieldType.ARRAY)
 
     private fun participantFields(): List<FieldDescriptor> = listOf(
         fieldWithPath("data.participants")

@@ -93,7 +93,7 @@ class NoteDeleteCascadeIT(
             User("참여자", "participant@example.com", null, workspaceId),
         )
         val participant = noteParticipantJpaRepository.saveAndFlush(
-            NoteParticipant(noteId, requireNotNull(participantUser.id)),
+            NoteParticipant.of(noteId, requireNotNull(participantUser.id)),
         )
 
         noteJpaRepository.delete(note)

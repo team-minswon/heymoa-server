@@ -28,7 +28,7 @@ class ReplaceNoteParticipantsService(
 
     @Transactional
     operator fun invoke(command: ReplaceNoteParticipantsCommand): List<NoteParticipantInfo> {
-        val project = noteAccessHandler.requireNoteProject(command.userId, command.noteId)
+        val project = noteAccessHandler.requireNoteProjectForUpdate(command.userId, command.noteId)
         val requested = command.participantUserIds.distinct()
 
         // ponytail: 워크스페이스 멤버를 통째로 읽어 메모리에서 검증한다. 워크스페이스 하나의
@@ -39,7 +39,7 @@ class ReplaceNoteParticipantsService(
         if (notMembers.isNotEmpty()) throw NotWorkspaceMemberException("워크스페이스 멤버가 아닌 참여자: $notMembers")
 
         noteParticipantRepository.deleteAllByNoteId(command.noteId)
-        noteParticipantRepository.saveAll(requested.map { NoteParticipant(command.noteId, it) })
+        noteParticipantRepository.saveAll(requested.map { NoteParticipant.of(command.noteId, it) })
 
         log.info(
             "노트 참여자 교체 완료: userId={}, noteId={}, participantCount={}",
