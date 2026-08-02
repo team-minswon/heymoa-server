@@ -17,6 +17,7 @@ import com.heymoa.integration.application.exception.IntegrationNotFoundException
 import com.heymoa.integration.application.exception.OAuthRefreshRequiredException
 import com.heymoa.note.application.exception.MeetingInProgressException
 import com.heymoa.note.application.exception.NotMeetingStarterException
+import com.heymoa.note.application.exception.NotWorkspaceMemberException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.notification.application.exception.NotificationNotFoundException
 import com.heymoa.project.application.exception.ProjectHasNotesException
@@ -73,6 +74,7 @@ class GlobalExceptionHandler {
             is NoteNotFoundException -> AppErrorType.NOTE_NOT_FOUND
             is NotMeetingStarterException -> AppErrorType.NOT_MEETING_STARTER
             is MeetingInProgressException -> AppErrorType.MEETING_IN_PROGRESS
+            is NotWorkspaceMemberException -> AppErrorType.NOT_WORKSPACE_MEMBER
             is TranscriptionSessionNotFoundException -> AppErrorType.TRANSCRIPTION_SESSION_NOT_FOUND
             is ActiveTranscriptionSessionException -> AppErrorType.ACTIVE_TRANSCRIPTION_SESSION
             is MeetingAlreadyEndedException -> AppErrorType.MEETING_ALREADY_ENDED

@@ -11,6 +11,7 @@ import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.analysis.domain.AnalysisJob
 import com.heymoa.analysis.infra.persistence.AnalysisJobJpaRepository
 import com.heymoa.note.domain.Note
+import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.project.domain.Project
 import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
@@ -43,10 +44,11 @@ class NoteDeleteCascadeIT(
     private val noteSharedChatMessageJpaRepository: NoteSharedChatMessageJpaRepository,
     private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
     private val toolApprovalRepository: ToolApprovalRepository,
+    private val noteParticipantJpaRepository: NoteParticipantJpaRepository,
     private val userJpaRepository: UserJpaRepository,
 ) : AbstractIntegrationTest() {
     @Test
-    fun `노트를 지우면 전사 세션과 세그먼트, 분석 잡, 공유 챗과 메시지, 승인 행이 함께 사라진다`() {
+    fun `노트를 지우면 전사 세션과 세그먼트, 분석 잡, 공유 챗과 메시지, 승인 행, 참여자가 함께 사라진다`() {
         val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀"))
         val workspaceId = requireNotNull(workspace.id)
         val project = projectJpaRepository.saveAndFlush(Project.create(workspaceId, "출시"))
@@ -87,6 +89,13 @@ class NoteDeleteCascadeIT(
             ),
         )
 
+        val participantUser = userJpaRepository.saveAndFlush(
+            User("참여자", "participant@example.com", null, workspaceId),
+        )
+        val participant = noteParticipantJpaRepository.saveAndFlush(
+            NoteParticipant.of(noteId, requireNotNull(participantUser.id)),
+        )
+
         noteJpaRepository.delete(note)
         noteJpaRepository.flush()
 
@@ -97,5 +106,6 @@ class NoteDeleteCascadeIT(
         assertThat(noteSharedChatJpaRepository.findById(requireNotNull(sharedChat.id))).isEmpty
         assertThat(noteSharedChatMessageJpaRepository.findById(requireNotNull(sharedMessage.id))).isEmpty
         assertThat(toolApprovalJpaRepository.findById(approvalId)).isEmpty
+        assertThat(noteParticipantJpaRepository.findById(requireNotNull(participant.id))).isEmpty
     }
 }

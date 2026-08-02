@@ -3,12 +3,15 @@ package com.heymoa.note.infra.persistence
 import com.heymoa.note.application.NoteQueryDao
 import com.heymoa.note.application.dto.MeetingStartedBy
 import com.heymoa.note.application.dto.NoteListProjection
+import com.heymoa.note.application.dto.NoteParticipantProjection
 import com.heymoa.note.application.dto.NoteProjection
 import com.heymoa.note.application.dto.NoteRecordingMetricProjection
 import com.heymoa.note.application.dto.NoteTimingSnapshot
+import com.heymoa.note.application.dto.QNoteParticipantProjection
 import com.heymoa.note.application.dto.QNoteProjection
 import com.heymoa.note.application.dto.QNoteRecordingMetricProjection
 import com.heymoa.note.domain.QNote.Companion.note
+import com.heymoa.note.domain.QNoteParticipant.Companion.noteParticipant
 import com.heymoa.transcription.domain.QTranscriptionSession.Companion.transcriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.heymoa.user.domain.QUser.Companion.user
@@ -39,7 +42,10 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
             .fetch()
         if (notes.isEmpty()) return emptyList()
 
-        val metricsByNoteId = findRecordingMetrics(notes.map { it.noteId }).groupBy { it.noteId }
+        val noteIds = notes.map { it.noteId }
+        val metricsByNoteId = findRecordingMetrics(noteIds).groupBy { it.noteId }
+        // 노트마다 참여자를 조회하면 목록 하나에 쿼리가 노트 수만큼 나간다. 한 번에 긁어 조립한다.
+        val participantsByNoteId = findParticipantsByNoteIds(noteIds).groupBy { it.noteId }
         return notes.map { projection ->
             val metrics = metricsByNoteId[projection.noteId].orEmpty()
             val timingSnapshot = metrics.toTimingSnapshot()
@@ -57,8 +63,32 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
                 meetingStartedBy = projection.meetingStartedById?.let { id ->
                     MeetingStartedBy(id, requireNotNull(projection.meetingStartedByName))
                 },
+                participants = participantsByNoteId[projection.noteId].orEmpty().map { it.toInfo() },
             )
         }
+    }
+
+    /**
+     * 워크스페이스 멤버 목록이 아니라 `users`와 조인한다. 워크스페이스를 떠난 사람도 그 회의에
+     * 있었던 것은 사실이므로, 멤버십으로 거르면 지난 회의의 참여 기록이 조용히 사라진다.
+     */
+    override fun findParticipantsByNoteIds(noteIds: List<String>): List<NoteParticipantProjection> {
+        if (noteIds.isEmpty()) return emptyList()
+        return queryFactory
+            .select(
+                QNoteParticipantProjection(
+                    noteParticipant.noteId,
+                    user.id,
+                    user.name,
+                    user.email,
+                    user.image,
+                ),
+            )
+            .from(noteParticipant)
+            .join(user).on(user.id.eq(noteParticipant.userId))
+            .where(noteParticipant.noteId.`in`(noteIds))
+            .orderBy(user.name.asc(), user.id.asc())
+            .fetch()
     }
 
     private fun findRecordingMetrics(noteIds: List<String>) = queryFactory
