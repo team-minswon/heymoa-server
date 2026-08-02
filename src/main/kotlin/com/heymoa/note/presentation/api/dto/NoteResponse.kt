@@ -15,6 +15,7 @@ data class NoteResponse(
     val recordedDurationMs: Long,
     val activeSessionStartedAt: Instant?,
     val meetingStartedBy: MeetingStartedByResponse?,
+    val participants: List<NoteParticipantResponse>,
 ) {
     companion object {
         fun from(result: NoteResult): NoteResponse = NoteResponse(
@@ -28,6 +29,7 @@ data class NoteResponse(
             result.recordedDurationMs,
             result.activeSessionStartedAt,
             result.meetingStartedBy?.let { MeetingStartedByResponse.from(it) },
+            result.participants.map(NoteParticipantResponse::from),
         )
     }
 }

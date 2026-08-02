@@ -1,0 +1,106 @@
+package com.heymoa.note.application
+
+import com.heymoa.note.application.dto.NoteParticipantInfo
+import com.heymoa.note.application.dto.ReplaceNoteParticipantsCommand
+import com.heymoa.note.application.exception.NotWorkspaceMemberException
+import com.heymoa.note.domain.NoteParticipant
+import com.heymoa.project.domain.Project
+import com.heymoa.workspace.application.WorkspaceMemberQueryDao
+import com.heymoa.workspace.application.dto.WorkspaceMemberProjection
+import com.heymoa.workspace.domain.WorkspaceMemberRole
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.shouldBe
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.slot
+import io.mockk.verify
+import java.time.Instant
+
+private const val WORKSPACE_ID = "0HZX2K7M9Q4AA"
+private const val NOTE_ID = "0HZX2K7M9Q4AB"
+private const val CALLER_ID = "0HZX2K7M9Q4AC"
+private const val MEMBER_ID = "0HZX2K7M9Q4AD"
+private const val OUTSIDER_ID = "0HZX2K7M9Q4AE"
+
+private fun member(userId: String) = WorkspaceMemberProjection(
+    userId,
+    "이름",
+    "$userId@example.com",
+    null,
+    WorkspaceMemberRole.MEMBER,
+    Instant.parse("2026-07-13T00:00:00Z"),
+)
+
+class ReplaceNoteParticipantsServiceTest :
+    DescribeSpec({
+        lateinit var accessHandler: NoteAccessHandler
+        lateinit var participantHandler: NoteParticipantHandler
+        lateinit var participantRepository: NoteParticipantRepository
+        lateinit var memberQueryDao: WorkspaceMemberQueryDao
+        lateinit var service: ReplaceNoteParticipantsService
+
+        beforeEach {
+            accessHandler = mockk()
+            participantHandler = mockk()
+            participantRepository = mockk(relaxed = true)
+            memberQueryDao = mockk()
+            service = ReplaceNoteParticipantsService(
+                accessHandler,
+                participantHandler,
+                participantRepository,
+                memberQueryDao,
+            )
+            val project = mockk<Project> { every { workspaceId } returns WORKSPACE_ID }
+            every { accessHandler.requireNoteProject(CALLER_ID, NOTE_ID) } returns project
+            every { memberQueryDao.findAllByWorkspaceId(WORKSPACE_ID) } returns
+                listOf(member(CALLER_ID), member(MEMBER_ID))
+        }
+
+        describe("참여자를 교체하면") {
+            it("기존 참여자를 지우고 요청한 목록으로 다시 넣는다") {
+                every { participantHandler.resolve(NOTE_ID) } returns listOf(
+                    NoteParticipantInfo(MEMBER_ID, "이름", "a@example.com", null),
+                )
+                val saved = slot<List<NoteParticipant>>()
+                every { participantRepository.saveAll(capture(saved)) } returns emptyList()
+
+                val result = service(ReplaceNoteParticipantsCommand(CALLER_ID, NOTE_ID, listOf(MEMBER_ID)))
+
+                result.map { it.userId } shouldBe listOf(MEMBER_ID)
+                saved.captured.map { it.userId } shouldBe listOf(MEMBER_ID)
+                verify(exactly = 1) { participantRepository.deleteAllByNoteId(NOTE_ID) }
+            }
+
+            it("중복 userId를 하나로 접는다") {
+                every { participantHandler.resolve(NOTE_ID) } returns emptyList()
+                val saved = slot<List<NoteParticipant>>()
+                every { participantRepository.saveAll(capture(saved)) } returns emptyList()
+
+                service(ReplaceNoteParticipantsCommand(CALLER_ID, NOTE_ID, listOf(MEMBER_ID, MEMBER_ID)))
+
+                saved.captured.map { it.userId } shouldBe listOf(MEMBER_ID)
+            }
+
+            it("빈 목록이면 전원을 지운다") {
+                every { participantHandler.resolve(NOTE_ID) } returns emptyList()
+                val saved = slot<List<NoteParticipant>>()
+                every { participantRepository.saveAll(capture(saved)) } returns emptyList()
+
+                val result = service(ReplaceNoteParticipantsCommand(CALLER_ID, NOTE_ID, emptyList()))
+
+                result shouldBe emptyList()
+                saved.captured shouldBe emptyList()
+                verify(exactly = 1) { participantRepository.deleteAllByNoteId(NOTE_ID) }
+            }
+
+            it("워크스페이스 멤버가 아닌 유저가 섞이면 아무것도 지우지 않고 거절한다") {
+                shouldThrow<NotWorkspaceMemberException> {
+                    service(ReplaceNoteParticipantsCommand(CALLER_ID, NOTE_ID, listOf(MEMBER_ID, OUTSIDER_ID)))
+                }
+
+                verify(exactly = 0) { participantRepository.deleteAllByNoteId(any()) }
+                verify(exactly = 0) { participantRepository.saveAll(any()) }
+            }
+        }
+    })

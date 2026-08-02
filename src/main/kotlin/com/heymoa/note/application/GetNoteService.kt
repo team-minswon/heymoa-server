@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional
 class GetNoteService(
     private val noteAccessHandler: NoteAccessHandler,
     private val meetingStarterHandler: MeetingStarterHandler,
+    private val noteParticipantHandler: NoteParticipantHandler,
     private val noteQueryDao: NoteQueryDao,
 ) {
     @Transactional(readOnly = true)
@@ -17,6 +18,7 @@ class GetNoteService(
             note,
             meetingStarterHandler.resolve(note),
             noteQueryDao.findTimingSnapshotByNoteId(noteId),
+            noteParticipantHandler.resolve(noteId),
         )
     }
 }

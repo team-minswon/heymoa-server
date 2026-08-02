@@ -11,6 +11,7 @@ import com.heymoa.note.application.UpdateNoteService
 import com.heymoa.note.application.dto.CreateNoteCommand
 import com.heymoa.note.application.dto.MeetingStartedBy
 import com.heymoa.note.application.dto.NoteListProjection
+import com.heymoa.note.application.dto.NoteParticipantInfo
 import com.heymoa.note.application.dto.NoteResult
 import com.heymoa.note.application.dto.UpdateNoteCommand
 import com.heymoa.note.application.exception.MeetingInProgressException
@@ -53,6 +54,10 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
 @WebMvcTest(NoteController::class)
 class NoteControllerDocsTest : AbstractDocsTest() {
+    private companion object {
+        const val PARTICIPANT_IMAGE = "https://cdn.example.com/avatars/hong.png"
+    }
+
     @MockkBean
     private lateinit var createNoteService: CreateNoteService
 
@@ -469,7 +474,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
             "현재 ACTIVE 전사 세션의 시작 시각 (READY 또는 활성 세션이 없으면 null)",
             nullable = true,
         ),
-    ) + meetingStartedByFields(prefix)
+    ) + meetingStartedByFields(prefix) + participantFields(prefix)
 
     private fun notStartedNoteResponseFields(prefix: String): List<FieldDescriptor> = baseNoteFields(prefix) + listOf(
         fieldWithPath("$prefix.meetingStatus").description("회의 상태").docsField(
@@ -483,7 +488,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
             "$prefix.activeSessionStartedAt",
             "현재 ACTIVE 전사 세션의 시작 시각 (READY 또는 활성 세션이 없으면 null)",
         ),
-    ) + meetingStartedByFields(prefix, parentIsNull = true)
+    ) + meetingStartedByFields(prefix, parentIsNull = true) + participantFields(prefix)
 
     private fun noteListResponseFields(prefix: String): List<FieldDescriptor> = baseNoteFields(prefix) + listOf(
         fieldWithPath("$prefix.meetingStatus").description("회의 상태").docsField(
@@ -503,7 +508,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
             "현재 ACTIVE 전사 세션의 시작 시각 (READY 또는 활성 세션이 없으면 null)",
             nullable = true,
         ),
-    ) + meetingStartedByFields(prefix)
+    ) + meetingStartedByFields(prefix) + participantFields(prefix)
 
     private fun meetingStartedByFields(prefix: String, parentIsNull: Boolean = false): List<FieldDescriptor> = listOf(
         fieldWithPath("$prefix.meetingStartedBy")
@@ -522,6 +527,22 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         fieldWithPath("$prefix.meetingStartedBy.name").optional()
             .description("회의 시작자 이름")
             .docsField(JsonFieldType.STRING, contractRequired = true, example = DocsFixtures.MEMBER_NAME),
+    )
+
+    private fun participantFields(prefix: String): List<FieldDescriptor> = listOf(
+        fieldWithPath("$prefix.participants")
+            .description("회의 참여자 목록. 워크스페이스 멤버만 등록되며 이름 오름차순이다. 없으면 빈 배열")
+            .docsField(JsonFieldType.ARRAY),
+        tsidField("$prefix.participants[].userId", "참여자의 13자리 TSID", DocsFixtures.MEMBER_ID),
+        fieldWithPath("$prefix.participants[].name")
+            .description("참여자 이름")
+            .docsField(JsonFieldType.STRING, example = DocsFixtures.MEMBER_NAME),
+        fieldWithPath("$prefix.participants[].email")
+            .description("참여자 이메일")
+            .docsField(JsonFieldType.STRING, example = DocsFixtures.MEMBER_EMAIL),
+        fieldWithPath("$prefix.participants[].image")
+            .description("참여자 프로필 이미지 URL (없으면 null)")
+            .docsField(JsonFieldType.STRING, nullable = true, example = PARTICIPANT_IMAGE),
     )
 
     private fun nullableInstantField(path: String, description: String): FieldDescriptor = fieldWithPath(path)
@@ -576,6 +597,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         6_500,
         DocsFixtures.OCCURRED_AT,
         meetingStartedBy(),
+        listOf(participant()),
     )
 
     private fun notStartedNoteResult() = NoteResult(
@@ -589,6 +611,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         0,
         null,
         null,
+        listOf(participant()),
     )
 
     private fun noteProjection() = NoteListProjection(
@@ -603,7 +626,15 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         6_500,
         DocsFixtures.OCCURRED_AT,
         meetingStartedBy(),
+        listOf(participant()),
     )
 
     private fun meetingStartedBy() = MeetingStartedBy(DocsFixtures.MEMBER_ID, DocsFixtures.MEMBER_NAME)
+
+    private fun participant() = NoteParticipantInfo(
+        DocsFixtures.MEMBER_ID,
+        DocsFixtures.MEMBER_NAME,
+        DocsFixtures.MEMBER_EMAIL,
+        PARTICIPANT_IMAGE,
+    )
 }
