@@ -17,7 +17,7 @@ class InvitationEmailContentTest :
             expiresAt = Instant.parse("2026-08-04T00:00:00Z"),
         )
 
-        describe("html") {
+        describe("HTML 본문") {
             it("워크스페이스 이름의 HTML을 이스케이프한다 — 사용자 입력이 마크업으로 실행되면 안 된다") {
                 val html = InvitationEmailContent.html(
                     email(workspaceName = """제품팀</b><a href="https://evil.example">수락</a>"""),
@@ -36,7 +36,7 @@ class InvitationEmailContentTest :
             }
         }
 
-        describe("subject") {
+        describe("제목") {
             it("제목은 평문이라 이스케이프하지 않는다") {
                 InvitationEmailContent.subject(email(workspaceName = "R&D")) shouldContain "R&D"
             }

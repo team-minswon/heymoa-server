@@ -23,8 +23,10 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.context.annotation.Import
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 
 @Import(RecordingInvitationEmailSenderConfig::class)
 class CreateWorkspaceInvitationServiceIT(
@@ -34,6 +36,7 @@ class CreateWorkspaceInvitationServiceIT(
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
     private val userJpaRepository: UserJpaRepository,
     private val recordingSender: RecordingInvitationEmailSender,
+    @Qualifier("invitationEmailExecutor") private val emailExecutor: ThreadPoolTaskExecutor,
     private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
     @SpykBean
@@ -41,7 +44,20 @@ class CreateWorkspaceInvitationServiceIT(
 
     @BeforeEach
     fun resetRecorder() {
+        // 이전 테스트가 큐에 남긴 발송 작업이 reset 뒤에 도착해 기록을 오염시키지 않게,
+        // executor가 빌 때까지 기다린 뒤 지운다
+        awaitExecutorIdle()
         recordingSender.reset()
+    }
+
+    private fun awaitExecutorIdle() {
+        val deadline = System.currentTimeMillis() + 5_000
+        while (System.currentTimeMillis() < deadline) {
+            val pool = emailExecutor.threadPoolExecutor
+            if (pool.queue.isEmpty() && pool.activeCount == 0) return
+            Thread.sleep(20)
+        }
+        throw AssertionError("5초 안에 발송 executor가 비지 않았습니다")
     }
 
     @Test
