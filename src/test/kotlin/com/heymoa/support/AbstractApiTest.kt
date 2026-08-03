@@ -4,6 +4,8 @@ import com.heymoa.auth.application.TokenProvider
 import com.heymoa.common.presentation.api.security.AuthProperties
 import com.heymoa.support.elevenlabs.MockElevenLabsInitializer
 import com.heymoa.support.elevenlabs.MockElevenLabsResetExtension
+import com.heymoa.support.mockserver.MockServerInitializer
+import com.heymoa.support.mockserver.MockServerResetExtension
 import com.heymoa.support.postgres.PostgresContainerInitializer
 import com.heymoa.support.postgres.PostgresDataCleanupExtension
 import com.heymoa.user.domain.User
@@ -23,8 +25,18 @@ import org.springframework.test.context.TestConstructor
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-@ContextConfiguration(initializers = [PostgresContainerInitializer::class, MockElevenLabsInitializer::class])
-@ExtendWith(PostgresDataCleanupExtension::class, MockElevenLabsResetExtension::class)
+@ContextConfiguration(
+    initializers = [
+        PostgresContainerInitializer::class,
+        MockElevenLabsInitializer::class,
+        MockServerInitializer::class,
+    ],
+)
+@ExtendWith(
+    PostgresDataCleanupExtension::class,
+    MockElevenLabsResetExtension::class,
+    MockServerResetExtension::class,
+)
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 abstract class AbstractApiTest {
     @LocalServerPort

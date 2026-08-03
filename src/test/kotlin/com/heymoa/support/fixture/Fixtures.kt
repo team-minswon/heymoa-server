@@ -41,7 +41,8 @@ class Fixtures(
 ) {
     // ── 조각 ──────────────────────────────────────────────
 
-    fun workspace(name: String = "제품팀"): Workspace = workspaceJpaRepository.saveAndFlush(Workspace.create(name))
+    fun workspace(name: String = "제품팀", description: String? = null): Workspace =
+        workspaceJpaRepository.saveAndFlush(Workspace.create(name, description))
 
     fun user(workspace: Workspace, name: String = "테스트", email: String = uniqueEmail()): User =
         userJpaRepository.saveAndFlush(User(name, email, null, requireNotNull(workspace.id)))

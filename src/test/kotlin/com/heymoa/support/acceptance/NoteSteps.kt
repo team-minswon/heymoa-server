@@ -5,6 +5,7 @@ import com.heymoa.project.domain.Project
 import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.user.domain.User
 import com.heymoa.workspace.domain.Workspace
+import com.heymoa.workspace.domain.WorkspaceMemberRole
 import io.restassured.response.ValidatableResponse
 import org.springframework.stereotype.Component
 
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Component
 @Component
 class NoteSteps(
     private val auth: AcceptanceAuth,
+    private val 워크스페이스단계: WorkspaceSteps,
     private val projectJpaRepository: ProjectJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
 ) {
@@ -19,6 +21,18 @@ class NoteSteps(
 
     fun 프로젝트를_만든다(워크스페이스: Workspace, 이름: String): Project =
         projectJpaRepository.saveAndFlush(Project.create(requireNotNull(워크스페이스.id), 이름))
+
+    /**
+     * 워크스페이스 · 멤버 · 프로젝트를 갖춘 노트 하나. 흐름의 시작점이 노트인 인수 테스트가 쓴다.
+     *
+     * 노트만 API로 만든다 — 앞의 셋은 **전제**라 DB에 바로 넣고, 노트 생성은 흐름의 첫 걸음이다.
+     */
+    fun 회의_노트를_준비한다(이름: String, 이메일: String): Pair<User, String> {
+        val 사용자 = 워크스페이스단계.사용자를_만든다(이름, 이메일)
+        val 제품팀 = 워크스페이스단계.워크스페이스를_만든다("제품팀")
+        워크스페이스단계.참여시킨다(제품팀, 사용자, WorkspaceMemberRole.MEMBER)
+        return 사용자 to 노트를_만든다(사용자, 프로젝트를_만든다(제품팀, "출시"), "주간 회의")
+    }
 
     // ── 실행 ──────────────────────────────────────────────
 

@@ -1,6 +1,7 @@
 package com.heymoa.support.acceptance
 
 import com.fasterxml.jackson.databind.JsonNode
+import com.heymoa.support.elevenlabs.MockElevenLabs
 import com.heymoa.support.stomp.TranscriptionSocket
 import com.heymoa.support.stomp.TranscriptionSocketClient
 import com.heymoa.user.domain.User
@@ -29,6 +30,27 @@ class TranscriptionSteps(private val auth: AcceptanceAuth, private val socketCli
 
     /** 그 세션에 STOMP로 붙는다. `use { }`로 감싸 반드시 닫는다. */
     fun 접속한다(사용자: User, 세션ID: String): 전사연결 = 전사연결(socketClient.connect(세션ID, auth.인증쿠키(사용자)), 세션ID)
+
+    /**
+     * 세션을 하나 열어 한 구간을 확정하고 정상 종료한다. 세션 ID를 돌려준다.
+     *
+     * 전사가 **전제**인 흐름(회의 종료·분석)이 이걸 그대로 부른다. 전사 자체를 보는 것은
+     * `TranscriptionAcceptanceTest`다.
+     */
+    fun 한_구간을_전사한다(사용자: User, 노트ID: String, 전사문: String): String {
+        MockElevenLabs.server.enqueueTranscript(emptyList(), 전사문)
+        val 세션ID = 전사를_시작한다(사용자, 노트ID)
+        접속한다(사용자, 세션ID).use { 연결 ->
+            연결.연결됐다()
+            연결.음성을_보낸다(byteArrayOf(0, 0, 1, 0))
+            연결.확정을_요청한다()
+            연결.받는다("final")
+            연결.끝낸다()
+            연결.받는다("completed")
+        }
+        세션이_상태가_되기를_기다린다(사용자, 세션ID, "COMPLETED")
+        return 세션ID
+    }
 
     // ── 확인 ──────────────────────────────────────────────
 

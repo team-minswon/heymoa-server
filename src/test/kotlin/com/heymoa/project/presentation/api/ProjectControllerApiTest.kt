@@ -5,6 +5,7 @@ import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.project.domain.Project
 import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractApiTest
+import com.heymoa.support.fixture.Fixtures
 import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
 import com.heymoa.workspace.domain.Workspace
@@ -20,9 +21,7 @@ import org.junit.jupiter.api.Test
 import java.util.*
 
 class ProjectControllerApiTest(
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
-    private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
-    private val userJpaRepository: UserJpaRepository,
+    private val fixtures: Fixtures,
     private val projectJpaRepository: ProjectJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
 ) : AbstractApiTest() {
@@ -53,7 +52,7 @@ class ProjectControllerApiTest(
     @Test
     fun `ADMIN은 프로젝트를 삭제한다`() {
         val fixture = saveFixture(WorkspaceMemberRole.ADMIN)
-        val project = saveProject(fixture.workspace, "삭제 대상")
+        val project = fixtures.project(fixture.workspace, "삭제 대상")
 
         given()
             .cookie(cookieName(), accessToken(fixture.user))
@@ -67,8 +66,8 @@ class ProjectControllerApiTest(
     @Test
     fun `노트가 있는 프로젝트는 삭제할 수 없다`() {
         val fixture = saveFixture(WorkspaceMemberRole.ADMIN)
-        val project = saveProject(fixture.workspace, "삭제 대상")
-        val note = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "회의"))
+        val project = fixtures.project(fixture.workspace, "삭제 대상")
+        val note = fixtures.note(project)
 
         given()
             .cookie(cookieName(), accessToken(fixture.user))
@@ -84,7 +83,7 @@ class ProjectControllerApiTest(
     @Test
     fun `MEMBER는 프로젝트를 삭제할 수 없다`() {
         val fixture = saveFixture(WorkspaceMemberRole.MEMBER)
-        val project = saveProject(fixture.workspace, "삭제 대상")
+        val project = fixtures.project(fixture.workspace, "삭제 대상")
 
         given()
             .cookie(cookieName(), accessToken(fixture.user))
@@ -97,8 +96,8 @@ class ProjectControllerApiTest(
     @Test
     fun `멤버는 프로젝트 목록과 상세를 조회한다`() {
         val fixture = saveFixture(WorkspaceMemberRole.MEMBER)
-        val first = saveProject(fixture.workspace, "첫 프로젝트")
-        val latest = saveProject(fixture.workspace, "최신 프로젝트")
+        val first = fixtures.project(fixture.workspace, "첫 프로젝트")
+        val latest = fixtures.project(fixture.workspace, "최신 프로젝트")
 
         given()
             .cookie(cookieName(), accessToken(fixture.user))
@@ -118,7 +117,7 @@ class ProjectControllerApiTest(
 
     @Test
     fun `비멤버에게 워크스페이스 존재를 숨긴다`() {
-        val target = workspaceJpaRepository.saveAndFlush(Workspace.create("대상"))
+        val target = fixtures.workspace("대상")
         val outsider = saveFixture(WorkspaceMemberRole.ADMIN)
 
         given()
@@ -132,8 +131,8 @@ class ProjectControllerApiTest(
     @Test
     fun `다른 워크스페이스의 프로젝트 조합을 찾을 수 없음으로 처리한다`() {
         val member = saveFixture(WorkspaceMemberRole.MEMBER)
-        val otherWorkspace = workspaceJpaRepository.saveAndFlush(Workspace.create("다른 팀"))
-        val otherProject = saveProject(otherWorkspace, "노출 금지")
+        val otherWorkspace = fixtures.workspace("다른 팀")
+        val otherProject = fixtures.project(otherWorkspace, "노출 금지")
 
         given()
             .cookie(cookieName(), accessToken(member.user))
@@ -174,18 +173,11 @@ class ProjectControllerApiTest(
 
     private data class Fixture(val workspace: Workspace, val user: User)
 
+    /** 노트 없는 `workspace → user → member`. `Fixtures.memberWithNote()`는 프로젝트까지 만들어 여기 안 맞는다. */
     private fun saveFixture(role: WorkspaceMemberRole): Fixture {
-        val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀"))
-        val user = userJpaRepository.saveAndFlush(
-            User("테스트 사용자", "${UUID.randomUUID()}@example.com", null, requireNotNull(workspace.id)),
-        )
-        workspaceMemberJpaRepository.saveAndFlush(
-            WorkspaceMember(requireNotNull(workspace.id), requireNotNull(user.id), role),
-        )
+        val workspace = fixtures.workspace()
+        val user = fixtures.user(workspace, "테스트 사용자")
+        fixtures.member(workspace, user, role)
         return Fixture(workspace, user)
     }
-
-    private fun saveProject(workspace: Workspace, name: String): Project = projectJpaRepository.saveAndFlush(
-        Project.create(requireNotNull(workspace.id), name),
-    )
 }
