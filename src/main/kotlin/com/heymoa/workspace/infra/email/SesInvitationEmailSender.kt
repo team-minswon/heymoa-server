@@ -2,6 +2,7 @@ package com.heymoa.workspace.infra.email
 
 import com.heymoa.workspace.application.InvitationEmail
 import com.heymoa.workspace.application.SendInvitationEmailHandler
+import jakarta.annotation.PreDestroy
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
@@ -20,6 +21,11 @@ class SesInvitationEmailSender(private val properties: InvitationEmailProperties
     private val client: SesV2Client = SesV2Client.builder()
         .region(Region.of(properties.region))
         .build()
+
+    @PreDestroy
+    fun close() {
+        client.close()
+    }
 
     override fun send(email: InvitationEmail) {
         // 외부 호출 경계 — 나갈 때·돌아올 때를 식별자로 남긴다. 수신자·이름 원문은 로그에 넣지 않는다
