@@ -9,6 +9,7 @@ import java.time.Instant
 class InvitationEmailContentTest :
     DescribeSpec({
         fun email(workspaceName: String = "제품팀", inviterName: String = "관리자") = InvitationEmail(
+            invitationId = "0HZXEC1MK6P2Z",
             to = "invitee@heymoa.app",
             workspaceName = workspaceName,
             inviterName = inviterName,

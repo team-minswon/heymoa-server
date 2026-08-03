@@ -23,6 +23,7 @@ class InvitationEmailListener(
         try {
             sendInvitationEmailHandler.send(
                 InvitationEmail(
+                    invitationId = event.invitationId,
                     to = event.inviteeEmail,
                     workspaceName = event.workspaceName,
                     inviterName = event.inviterName,

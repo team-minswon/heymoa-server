@@ -22,8 +22,10 @@ class SesInvitationEmailSender(private val properties: InvitationEmailProperties
         .build()
 
     override fun send(email: InvitationEmail) {
+        // 외부 호출 경계 — 나갈 때·돌아올 때를 식별자로 남긴다. 수신자·이름 원문은 로그에 넣지 않는다
+        log.info("초대 이메일 발송 시작: invitationId={}", email.invitationId)
         val startedAt = System.currentTimeMillis()
-        client.sendEmail { request ->
+        val response = client.sendEmail { request ->
             request.fromEmailAddress(properties.from)
                 .destination { it.toAddresses(email.to) }
                 .content { content ->
@@ -37,9 +39,9 @@ class SesInvitationEmailSender(private val properties: InvitationEmailProperties
                 }
         }
         log.info(
-            "초대 이메일 발송 완료: to={}, workspace={}, elapsedMs={}",
-            email.to,
-            email.workspaceName,
+            "초대 이메일 발송 완료: invitationId={}, messageId={}, elapsedMs={}",
+            email.invitationId,
+            response.messageId(),
             System.currentTimeMillis() - startedAt,
         )
     }
