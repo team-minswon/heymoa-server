@@ -21,7 +21,7 @@ v001에서 무엇이 틀려서 무엇을 바꿨는지는
 | [`logging`](rules/logging.md) | 로거 선언, 메시지 형식, INFO·WARN·ERROR 기준 |
 | [`data-migration`](rules/data-migration.md) | 값을 덮기 전에 원본, 되돌릴 계획, V 번호, `baseline-on-migrate` |
 | [`docs-layout`](rules/docs-layout.md) | 설계·계획·리뷰 기록을 어디에 쓰나, spec을 언제 쓰나 |
-| [`issue-tracking`](rules/issue-tracking.md) | 이슈 생성 시 채울 것, 상태 전이, 댓글을 다는 다섯 순간 |
+| [`issue-tracking`](rules/issue-tracking.md) | 이슈 생성 시 채울 것, 상태 전이, 댓글을 다는 다섯 순간, 워크트리 착수 |
 
 ## 부를 때 읽히는 skill
 
