@@ -4,7 +4,7 @@
 
 **Goal:** 초대 이메일을 AWS SES로 발송하고, 미가입자도 이메일 링크로 초대받아 가입 후 합류할 수 있게 한다.
 
-**Architecture:** `workspace_invitations`를 이메일 기준으로 확장(V16)하고 토큰 digest·1일 만료를 추가한다. 생성 서비스가 커밋 후 이벤트로 SES 발송을 트리거하고, 신규 토큰 수락 API가 이메일 일치를 강제한다. 웹은 `/invite` 랜딩 페이지가 토큰을 들고 자동 수락한다.
+**Architecture:** `workspace_invitations`를 이메일 기준으로 확장(V20)하고 토큰 digest·1일 만료를 추가한다. 생성 서비스가 커밋 후 이벤트로 SES 발송을 트리거하고, 신규 토큰 수락 API가 이메일 일치를 강제한다. 웹은 `/invite` 랜딩 페이지가 토큰을 들고 자동 수락한다.
 
 **Tech Stack:** Kotlin/Spring Boot, JPA + Querydsl, Flyway, AWS SDK v2 `sesv2`, REST Docs(restdocs-api-spec) — Next.js 16, TanStack Query, Orval, MSW, vitest.
 
@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - 서버: `AGENTS.md` 아키텍처 규칙 전부 — 단일 유스케이스 Service, `Service → Handler → Repository` 단방향, 조회는 QueryDao + `@QueryProjection`, 외부 식별자 13자 TSID, 엔티티는 private 생성자 + 정적 팩토리 + `protected set`.
-- 마이그레이션 번호는 **작성 직전에 dev 최신을 확인**해 빈 번호를 쓴다 (이 계획 기준 V16 — dev가 선점했으면 V17+로 밀고 계획 내 표기를 치환).
+- 마이그레이션 번호는 **작성 직전에 dev 최신을 확인**해 빈 번호를 쓴다 (이 계획 기준 V20 — dev가 선점했으면 다음 번호로 밀고 계획 내 표기를 치환).
 - 초대 이메일은 항상 trim + 소문자 정규화 후 저장·비교한다.
 - 토큰 원본은 이메일 링크에만 싣는다 — **DB·로그·이벤트 로그에 원본을 남기지 않는다.**
 - 만료 상수는 1일(`Duration.ofDays(1)`). 시간은 주입된 `java.time.Clock`으로만 읽는다.
@@ -26,10 +26,10 @@
 
 ---
 
-### Task 1: V16 마이그레이션 + 도메인 확장 + 토큰 코덱 (서브이슈 ①)
+### Task 1: V20 마이그레이션 + 도메인 확장 + 토큰 코덱 (서브이슈 ①)
 
 **Files:**
-- Create: `src/main/resources/db/migration/V16__invitation_email_token.sql`
+- Create: `src/main/resources/db/migration/V20__invitation_email_token.sql`
 - Modify: `src/main/kotlin/com/heymoa/workspace/domain/WorkspaceInvitation.kt`
 - Modify: `src/main/kotlin/com/heymoa/workspace/domain/WorkspaceInvitationStatus.kt`
 - Create: `src/main/kotlin/com/heymoa/workspace/application/InvitationTokenCodec.kt`
@@ -230,10 +230,10 @@ class InvitationTokenCodec {
 
 - [ ] **Step 7: 코덱 테스트 통과 확인**
 
-- [ ] **Step 8: V16 마이그레이션 작성** — 번호는 dev 최신 확인 후 확정
+- [ ] **Step 8: V20 마이그레이션 작성** — 번호는 dev 최신 확인 후 확정
 
 ```sql
--- V16__invitation_email_token.sql
+-- V20__invitation_email_token.sql
 -- 미가입자 초대: invitee_user_id를 nullable로 풀고 이메일을 초대의 1차 식별자로 만든다
 ALTER TABLE workspace_invitations ALTER COLUMN invitee_user_id DROP NOT NULL;
 
@@ -317,7 +317,7 @@ override fun findPendingForUpdate(workspaceId: String, inviteeEmail: String): Wo
 - [ ] **Step 11: spotless + 커밋** — `./gradlew spotlessApply spotlessCheck` 후
 
 ```bash
-git add -A && git commit -m "feat: 초대 이메일·토큰·만료 스키마와 도메인 확장 (V16)"
+git add -A && git commit -m "feat: 초대 이메일·토큰·만료 스키마와 도메인 확장 (V20)"
 ```
 
 ---

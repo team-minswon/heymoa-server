@@ -5,4 +5,5 @@ enum class WorkspaceInvitationStatus {
     ACCEPTED,
     DECLINED,
     CANCELED,
+    EXPIRED,
 }

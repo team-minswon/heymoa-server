@@ -12,6 +12,8 @@ import org.slf4j.LoggerFactory
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
+import java.time.Duration
 
 @Service
 class CreateWorkspaceInvitationService(
@@ -20,6 +22,8 @@ class CreateWorkspaceInvitationService(
     private val workspaceMemberRepository: WorkspaceMemberRepository,
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
     private val appendNotificationHandler: AppendNotificationHandler,
+    private val invitationTokenCodec: InvitationTokenCodec,
+    private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -27,13 +31,14 @@ class CreateWorkspaceInvitationService(
     operator fun invoke(command: CreateWorkspaceInvitationCommand): WorkspaceInvitationResult {
         workspaceAccessHandler.requireAdmin(command.workspaceId, command.inviterUserId)
 
-        val invitee = userRepository.findByEmail(command.email) ?: throw InviteeNotFoundException()
+        val email = command.email.trim().lowercase()
+        val invitee = userRepository.findByEmail(email) ?: throw InviteeNotFoundException()
         val inviteeId = requireNotNull(invitee.id) { "invitee ID가 없습니다." }
 
         if (workspaceMemberRepository.findByWorkspaceIdAndUserId(command.workspaceId, inviteeId) != null) {
             throw AlreadyWorkspaceMemberException()
         }
-        if (workspaceInvitationRepository.existsPending(command.workspaceId, inviteeId)) {
+        if (workspaceInvitationRepository.findPendingForUpdate(command.workspaceId, email) != null) {
             throw DuplicatePendingInvitationException()
         }
 
@@ -43,6 +48,9 @@ class CreateWorkspaceInvitationService(
                     workspaceId = command.workspaceId,
                     inviterUserId = command.inviterUserId,
                     inviteeUserId = inviteeId,
+                    inviteeEmail = email,
+                    tokenDigest = invitationTokenCodec.issue().digest,
+                    expiresAt = clock.instant().plus(EXPIRY),
                     role = command.role,
                 ),
             )
@@ -55,5 +63,9 @@ class CreateWorkspaceInvitationService(
 
         log.info("워크스페이스 초대 생성: workspaceId={}, invitationId={}", command.workspaceId, invitationId)
         return WorkspaceInvitationResult.from(invitation)
+    }
+
+    companion object {
+        private val EXPIRY: Duration = Duration.ofDays(1)
     }
 }

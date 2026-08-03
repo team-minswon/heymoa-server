@@ -25,7 +25,7 @@
 
 ## 3. 데이터 모델
 
-`workspace_invitations` 확장 (마이그레이션 번호는 구현 시점에 dev 선점 확인 — 현재 기준 V16):
+`workspace_invitations` 확장 (마이그레이션 번호는 구현 시점에 dev 선점 확인 — 현재 기준 V20):
 
 | 변경 | 내용 |
 |---|---|

@@ -85,7 +85,7 @@ class CreateWorkspaceInvitationServiceIT(
     fun `동시 생성 경합이 유니크 제약에 걸리면 중복 초대 예외로 변환한다`() {
         val f = fixture()
         createWorkspaceInvitationService(f.command(email = "invitee@heymoa.com"))
-        every { workspaceInvitationRepository.existsPending(f.workspaceId, f.inviteeId) } returns false
+        every { workspaceInvitationRepository.findPendingForUpdate(f.workspaceId, "invitee@heymoa.com") } returns null
 
         assertThatThrownBy { createWorkspaceInvitationService(f.command(email = "invitee@heymoa.com")) }
             .isInstanceOf(DuplicatePendingInvitationException::class.java)

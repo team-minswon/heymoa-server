@@ -9,5 +9,7 @@ interface WorkspaceInvitationRepository {
 
     fun findByIdForUpdate(id: String): WorkspaceInvitation?
 
-    fun existsPending(workspaceId: String, inviteeUserId: String): Boolean
+    fun findByTokenDigestForUpdate(tokenDigest: String): WorkspaceInvitation?
+
+    fun findPendingForUpdate(workspaceId: String, inviteeEmail: String): WorkspaceInvitation?
 }

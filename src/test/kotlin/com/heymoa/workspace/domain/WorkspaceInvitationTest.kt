@@ -3,13 +3,23 @@ package com.heymoa.workspace.domain
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import java.time.Duration
+import java.time.Instant
 
 class WorkspaceInvitationTest :
     DescribeSpec({
-        fun pendingInvitation() = WorkspaceInvitation.create(
+        val now = Instant.parse("2026-08-03T00:00:00Z")
+
+        fun pendingInvitation(
+            inviteeUserId: String? = "0HZXEC1MK6P2P",
+            expiresAt: Instant = now.plus(Duration.ofDays(1)),
+        ) = WorkspaceInvitation.create(
             workspaceId = "0HZXEC1MK6P2M",
             inviterUserId = "0HZXEC1MK6P2N",
-            inviteeUserId = "0HZXEC1MK6P2P",
+            inviteeUserId = inviteeUserId,
+            inviteeEmail = "invitee@heymoa.app",
+            tokenDigest = "d".repeat(64),
+            expiresAt = expiresAt,
             role = WorkspaceMemberRole.MEMBER,
         )
 
@@ -20,12 +30,18 @@ class WorkspaceInvitationTest :
             it("자기 자신 초대는 생성할 수 없다") {
                 shouldThrow<IllegalArgumentException> {
                     WorkspaceInvitation.create(
-                        "0HZXEC1MK6P2M",
-                        "0HZXEC1MK6P2N",
-                        "0HZXEC1MK6P2N",
-                        WorkspaceMemberRole.MEMBER,
+                        workspaceId = "0HZXEC1MK6P2M",
+                        inviterUserId = "0HZXEC1MK6P2N",
+                        inviteeUserId = "0HZXEC1MK6P2N",
+                        inviteeEmail = "self@heymoa.app",
+                        tokenDigest = "d".repeat(64),
+                        expiresAt = now.plus(Duration.ofDays(1)),
+                        role = WorkspaceMemberRole.MEMBER,
                     )
                 }
+            }
+            it("미가입자 초대는 invitee 없이 생성된다") {
+                pendingInvitation(inviteeUserId = null).inviteeUserId shouldBe null
             }
         }
 
@@ -45,16 +61,52 @@ class WorkspaceInvitationTest :
                 invitation.cancel()
                 invitation.status shouldBe WorkspaceInvitationStatus.CANCELED
             }
+            it("PENDING에서 만료 처리하면 EXPIRED가 된다") {
+                val invitation = pendingInvitation()
+                invitation.expire()
+                invitation.status shouldBe WorkspaceInvitationStatus.EXPIRED
+            }
             it("터미널 상태에서는 어떤 전이도 불가하다") {
                 listOf<Pair<(WorkspaceInvitation) -> Unit, (WorkspaceInvitation) -> Unit>>(
                     Pair({ it.accept() }, { it.decline() }),
                     Pair({ it.decline() }, { it.accept() }),
                     Pair({ it.cancel() }, { it.accept() }),
+                    Pair({ it.expire() }, { it.accept() }),
+                    Pair({ it.accept() }, { it.expire() }),
                 ).forEach { (first, second) ->
                     val invitation = pendingInvitation()
                     first(invitation)
                     shouldThrow<IllegalStateException> { second(invitation) }
                 }
+            }
+        }
+
+        describe("만료 판정") {
+            it("expiresAt이 지나면 만료다") {
+                pendingInvitation(expiresAt = now).isExpired(now.plusSeconds(1)) shouldBe true
+            }
+            it("expiresAt 이전이면 만료가 아니다") {
+                pendingInvitation(expiresAt = now).isExpired(now.minusSeconds(1)) shouldBe false
+            }
+            it("expiresAt 정각은 만료가 아니다") {
+                pendingInvitation(expiresAt = now).isExpired(now) shouldBe false
+            }
+        }
+
+        describe("assignInvitee") {
+            it("미가입자 초대에 사용자를 연결한다") {
+                val invitation = pendingInvitation(inviteeUserId = null)
+                invitation.assignInvitee("0HZXEC1MK6P2Q")
+                invitation.inviteeUserId shouldBe "0HZXEC1MK6P2Q"
+            }
+            it("이미 사용자가 연결된 초대에는 재연결할 수 없다") {
+                val invitation = pendingInvitation()
+                shouldThrow<IllegalStateException> { invitation.assignInvitee("0HZXEC1MK6P2Q") }
+            }
+            it("PENDING이 아니면 연결할 수 없다") {
+                val invitation = pendingInvitation(inviteeUserId = null)
+                invitation.expire()
+                shouldThrow<IllegalStateException> { invitation.assignInvitee("0HZXEC1MK6P2Q") }
             }
         }
     })

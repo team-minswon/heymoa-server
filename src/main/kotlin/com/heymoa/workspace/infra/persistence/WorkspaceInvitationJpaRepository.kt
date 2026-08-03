@@ -13,9 +13,18 @@ interface WorkspaceInvitationJpaRepository : JpaRepository<WorkspaceInvitation, 
     @Query("select i from WorkspaceInvitation i where i.id = :id")
     fun findByIdForUpdate(@Param("id") id: String): WorkspaceInvitation?
 
-    fun existsByWorkspaceIdAndInviteeUserIdAndStatus(
-        workspaceId: String,
-        inviteeUserId: String,
-        status: WorkspaceInvitationStatus,
-    ): Boolean
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select i from WorkspaceInvitation i where i.tokenDigest = :tokenDigest")
+    fun findByTokenDigestForUpdate(@Param("tokenDigest") tokenDigest: String): WorkspaceInvitation?
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query(
+        "select i from WorkspaceInvitation i " +
+            "where i.workspaceId = :workspaceId and i.inviteeEmail = :inviteeEmail and i.status = :status",
+    )
+    fun findByWorkspaceIdAndInviteeEmailAndStatusForUpdate(
+        @Param("workspaceId") workspaceId: String,
+        @Param("inviteeEmail") inviteeEmail: String,
+        @Param("status") status: WorkspaceInvitationStatus,
+    ): WorkspaceInvitation?
 }
