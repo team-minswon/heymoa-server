@@ -16,6 +16,8 @@ import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import java.time.Duration
+import java.time.Instant
 
 class DeclineWorkspaceInvitationServiceIT(
     private val declineWorkspaceInvitationService: DeclineWorkspaceInvitationService,
@@ -72,7 +74,15 @@ class DeclineWorkspaceInvitationServiceIT(
         workspaceMemberJpaRepository.save(WorkspaceMember(workspaceId, adminId, WorkspaceMemberRole.ADMIN))
         val invitationId = requireNotNull(
             workspaceInvitationRepository.save(
-                WorkspaceInvitation.create(workspaceId, adminId, inviteeId, WorkspaceMemberRole.MEMBER),
+                WorkspaceInvitation.create(
+                    workspaceId = workspaceId,
+                    inviterUserId = adminId,
+                    inviteeUserId = inviteeId,
+                    inviteeEmail = "invitee@heymoa.com",
+                    tokenDigest = InvitationTokenCodec().issue().digest,
+                    expiresAt = Instant.now().plus(Duration.ofDays(1)),
+                    role = WorkspaceMemberRole.MEMBER,
+                ),
             ).id,
         )
         return Fixture(workspaceId, inviteeId, invitationId)

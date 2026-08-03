@@ -56,6 +56,17 @@ class CreateWorkspaceInvitationServiceIT(
     }
 
     @Test
+    fun `저장된 이메일에 대소문자가 섞여 있어도 가입자를 찾아 초대한다`() {
+        // users.email은 OAuth 값 그대로 저장된다 — 입력만 정규화하면 조회가 어긋난다
+        val f = fixture()
+        val mixedId = requireNotNull(saveUser("혼합케이스", "Mixed@HeyMoa.com", f.workspaceId).id)
+
+        val result = createWorkspaceInvitationService(f.command(email = "mixed@heymoa.com"))
+
+        assertThat(result.inviteeUserId).isEqualTo(mixedId)
+    }
+
+    @Test
     fun `미가입 이메일이면 InviteeNotFoundException`() {
         val f = fixture()
 
@@ -85,7 +96,7 @@ class CreateWorkspaceInvitationServiceIT(
     fun `동시 생성 경합이 유니크 제약에 걸리면 중복 초대 예외로 변환한다`() {
         val f = fixture()
         createWorkspaceInvitationService(f.command(email = "invitee@heymoa.com"))
-        every { workspaceInvitationRepository.existsPending(f.workspaceId, f.inviteeId) } returns false
+        every { workspaceInvitationRepository.findPendingForUpdate(f.workspaceId, "invitee@heymoa.com") } returns null
 
         assertThatThrownBy { createWorkspaceInvitationService(f.command(email = "invitee@heymoa.com")) }
             .isInstanceOf(DuplicatePendingInvitationException::class.java)

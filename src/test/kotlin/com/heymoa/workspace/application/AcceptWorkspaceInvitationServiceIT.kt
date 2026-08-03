@@ -17,6 +17,8 @@ import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import java.time.Duration
+import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -153,7 +155,15 @@ class AcceptWorkspaceInvitationServiceIT(
         workspaceMemberJpaRepository.save(WorkspaceMember(workspaceAId, adminId, WorkspaceMemberRole.ADMIN))
         val invitationId = requireNotNull(
             workspaceInvitationRepository.save(
-                WorkspaceInvitation.create(workspaceAId, adminId, inviteeId, WorkspaceMemberRole.MEMBER),
+                WorkspaceInvitation.create(
+                    workspaceId = workspaceAId,
+                    inviterUserId = adminId,
+                    inviteeUserId = inviteeId,
+                    inviteeEmail = "invitee@heymoa.com",
+                    tokenDigest = InvitationTokenCodec().issue().digest,
+                    expiresAt = Instant.now().plus(Duration.ofDays(1)),
+                    role = WorkspaceMemberRole.MEMBER,
+                ),
             ).id,
         )
         return Fixture(workspaceAId, workspaceBId, adminId, inviteeId, invitationId)

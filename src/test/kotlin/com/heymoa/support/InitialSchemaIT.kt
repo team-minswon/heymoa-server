@@ -1,6 +1,7 @@
 package com.heymoa.support
 
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 
@@ -46,5 +47,23 @@ class InitialSchemaIT(private val jdbcTemplate: JdbcTemplate) : AbstractIntegrat
             "uk_transcript_segments_session_sequence",
         )
         assertThat(definitions).doesNotContainKey("idx_transcript_segments_session_sequence")
+    }
+
+    @Test
+    fun `이메일은 대소문자 무시 기준으로 유일하다`() {
+        // findByEmailIgnoreCase 단건 조회의 전제 — 케이스만 다른 두 계정이 존재하면 조회가 터진다
+        jdbcTemplate.update(
+            "INSERT INTO workspaces (id, name, created_at, updated_at) VALUES ('0HZXTESTWSPC1', '팀', now(), now())",
+        )
+        fun insertUser(id: String, email: String) = jdbcTemplate.update(
+            "INSERT INTO users (id, name, email, default_workspace_id, created_at, updated_at) " +
+                "VALUES (?, '사용자', ?, '0HZXTESTWSPC1', now(), now())",
+            id,
+            email,
+        )
+        insertUser("0HZXTESTMAIL1", "dup@heymoa.com")
+
+        assertThatThrownBy { insertUser("0HZXTESTMAIL2", "Dup@HeyMoa.com") }
+            .hasMessageContaining("uk_users_email_lower")
     }
 }

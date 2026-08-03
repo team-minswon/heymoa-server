@@ -3,6 +3,7 @@ package com.heymoa.workspace.infra.persistence
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
+import com.heymoa.workspace.application.InvitationTokenCodec
 import com.heymoa.workspace.application.WorkspaceInvitationQueryDao
 import com.heymoa.workspace.application.WorkspaceInvitationRepository
 import com.heymoa.workspace.domain.Workspace
@@ -10,6 +11,8 @@ import com.heymoa.workspace.domain.WorkspaceInvitation
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import java.time.Duration
+import java.time.Instant
 
 class WorkspaceInvitationQueryDaoImplIT(
     private val workspaceInvitationQueryDao: WorkspaceInvitationQueryDao,
@@ -26,13 +29,13 @@ class WorkspaceInvitationQueryDaoImplIT(
         val declinedInviteeId = requireNotNull(saveUser("거절자", "declined@heymoa.com", workspaceId).id)
 
         val first = workspaceInvitationRepository.save(
-            WorkspaceInvitation.create(workspaceId, inviterId, firstInviteeId, WorkspaceMemberRole.MEMBER),
+            invitation(workspaceId, inviterId, firstInviteeId, "first@heymoa.com", WorkspaceMemberRole.MEMBER),
         )
         val second = workspaceInvitationRepository.save(
-            WorkspaceInvitation.create(workspaceId, inviterId, secondInviteeId, WorkspaceMemberRole.ADMIN),
+            invitation(workspaceId, inviterId, secondInviteeId, "second@heymoa.com", WorkspaceMemberRole.ADMIN),
         )
         workspaceInvitationRepository.save(
-            WorkspaceInvitation.create(workspaceId, inviterId, declinedInviteeId, WorkspaceMemberRole.MEMBER)
+            invitation(workspaceId, inviterId, declinedInviteeId, "declined@heymoa.com", WorkspaceMemberRole.MEMBER)
                 .also { it.decline() },
         )
 
@@ -50,4 +53,20 @@ class WorkspaceInvitationQueryDaoImplIT(
 
     private fun saveUser(name: String, email: String, workspaceId: String): User =
         userJpaRepository.save(User(name = name, email = email, image = null, defaultWorkspaceId = workspaceId))
+
+    private fun invitation(
+        workspaceId: String,
+        inviterId: String,
+        inviteeId: String,
+        inviteeEmail: String,
+        role: WorkspaceMemberRole,
+    ): WorkspaceInvitation = WorkspaceInvitation.create(
+        workspaceId = workspaceId,
+        inviterUserId = inviterId,
+        inviteeUserId = inviteeId,
+        inviteeEmail = inviteeEmail,
+        tokenDigest = InvitationTokenCodec().issue().digest,
+        expiresAt = Instant.now().plus(Duration.ofDays(1)),
+        role = role,
+    )
 }
