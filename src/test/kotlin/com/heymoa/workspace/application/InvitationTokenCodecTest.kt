@@ -9,7 +9,7 @@ class InvitationTokenCodecTest :
     DescribeSpec({
         val codec = InvitationTokenCodec()
 
-        describe("issue") {
+        describe("토큰 발급") {
             it("토큰은 base64url 43자, digest는 hex 64자다") {
                 val issued = codec.issue()
                 issued.token shouldHaveLength 43
@@ -21,7 +21,7 @@ class InvitationTokenCodecTest :
             }
         }
 
-        describe("digest") {
+        describe("digest 계산") {
             it("같은 토큰은 같은 digest로, 다른 토큰은 다른 digest로 뭉갠다") {
                 codec.digest("token-a") shouldBe codec.digest("token-a")
                 codec.digest("token-a") shouldNotBe codec.digest("token-b")

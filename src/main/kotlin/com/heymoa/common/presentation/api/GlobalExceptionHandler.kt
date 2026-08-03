@@ -30,7 +30,6 @@ import com.heymoa.workspace.application.exception.DuplicatePendingInvitationExce
 import com.heymoa.workspace.application.exception.InvitationAccessDeniedException
 import com.heymoa.workspace.application.exception.InvitationNotFoundException
 import com.heymoa.workspace.application.exception.InvitationNotPendingException
-import com.heymoa.workspace.application.exception.InviteeNotFoundException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import org.slf4j.LoggerFactory
@@ -63,7 +62,6 @@ class GlobalExceptionHandler {
             is UserNotFoundException -> AppErrorType.USER_NOT_FOUND
             is WorkspaceNotFoundException -> AppErrorType.WORKSPACE_NOT_FOUND
             is WorkspaceAccessDeniedException -> AppErrorType.WORKSPACE_ACCESS_DENIED
-            is InviteeNotFoundException -> AppErrorType.INVITEE_NOT_FOUND
             is AlreadyWorkspaceMemberException -> AppErrorType.ALREADY_WORKSPACE_MEMBER
             is DuplicatePendingInvitationException -> AppErrorType.DUPLICATE_PENDING_INVITATION
             is InvitationNotFoundException -> AppErrorType.INVITATION_NOT_FOUND
