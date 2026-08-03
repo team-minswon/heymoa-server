@@ -49,8 +49,20 @@ val 초대ID = 워크스페이스.초대한다(관리자, 제품팀, "invitee@ex
 **준비와 실행을 이름으로 가릅니다** — `~를 만든다`는 DB 직접 저장(전제)이고 `~한다`는 HTTP
 호출(검증 대상)입니다.
 
-ktlint의 `function-naming`·`property-naming`은 `.editorconfig`에서 **인수 테스트 두 디렉터리에만**
-꺼져 있습니다. 그 밖에서는 살아 있으니 한글 식별자를 다른 곳에 쓰지 마세요.
+ktlint의 `function-naming`·`property-naming`(과 `support/acceptance/`에서는 `class-naming`)은
+`.editorconfig`에서 **인수 테스트 두 디렉터리에만** 꺼져 있습니다. 그 밖에서는 살아 있으니 한글
+식별자를 다른 곳에 쓰지 마세요.
+
+### 프로토콜 배관은 `support/stomp/`에
+
+전사 흐름은 REST와 STOMP를 번갈아 탑니다. STOMP 클라이언트(`TranscriptionSocketClient` ·
+`TranscriptionSocket`)는 `support/stomp/`에 한 벌만 두고 `ApiTest`와 인수 테스트가 같이 씁니다.
+**테스트 파일 안에 소켓 배관을 다시 만들지 마세요** — 원래 `TranscriptionStompControllerApiTest`가
+private으로 들고 있었고, 그대로 뒀으면 인수 테스트가 같은 80줄을 복사해야 했습니다. 가장 예민한
+인프라가 두 벌이 되면 한쪽만 고쳐집니다.
+
+포트는 `Environment`에서 **호출 시점에** 읽습니다. `@Value`로 주입하면 안 됩니다 —
+`local.server.port`는 웹 서버가 뜬 뒤에 환경에 들어가는데 빈 생성은 그보다 먼저입니다.
 
 ### 기반 클래스를 새로 만들지 마세요
 

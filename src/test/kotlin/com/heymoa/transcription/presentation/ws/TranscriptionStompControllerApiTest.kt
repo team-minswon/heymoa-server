@@ -1,87 +1,30 @@
 package com.heymoa.transcription.presentation.ws
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.note.domain.Note
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.elevenlabs.MockElevenLabs
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.stomp.TranscriptionSocket
+import com.heymoa.support.stomp.TranscriptionSocketClient
+import com.heymoa.support.stomp.TranscriptionSocketClient.Companion.ALLOWED_ORIGIN
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
-import org.hamcrest.Matchers.equalTo
 import org.junit.jupiter.api.Test
-import org.springframework.http.HttpHeaders
-import org.springframework.http.MediaType
-import org.springframework.messaging.converter.ByteArrayMessageConverter
-import org.springframework.messaging.converter.CompositeMessageConverter
-import org.springframework.messaging.converter.MappingJackson2MessageConverter
-import org.springframework.messaging.simp.stomp.StompFrameHandler
-import org.springframework.messaging.simp.stomp.StompHeaders
-import org.springframework.messaging.simp.stomp.StompSession
-import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter
-import org.springframework.web.socket.WebSocketHttpHeaders
-import org.springframework.web.socket.client.standard.StandardWebSocketClient
-import org.springframework.web.socket.messaging.WebSocketStompClient
-import java.lang.reflect.Type
-import java.util.UUID
-import java.util.concurrent.BlockingQueue
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
+/**
+ * STOMP 엔드포인트 자체를 본다 — handshake 인가, 프로토콜 오류, 비정상 종료.
+ *
+ * **정상 전사 흐름은 여기 없다.** 그것은 REST 넷과 STOMP를 잇는 흐름이라
+ * `TranscriptionAcceptanceTest`가 본다.
+ */
 class TranscriptionStompControllerApiTest(
     private val fixtures: Fixtures,
     private val segmentJpaRepository: TranscriptSegmentJpaRepository,
-    private val objectMapper: ObjectMapper,
+    private val socketClient: TranscriptionSocketClient,
 ) : AbstractApiTest() {
-    private val client = WebSocketStompClient(StandardWebSocketClient()).apply {
-        messageConverter = CompositeMessageConverter(
-            listOf(
-                ByteArrayMessageConverter(),
-                MappingJackson2MessageConverter().apply {
-                    objectMapper =
-                        this@TranscriptionStompControllerApiTest.objectMapper
-                },
-            ),
-        )
-    }
-
-    @Test
-    fun `PCM을 commit하면 partial과 저장된 final을 받고 정상 완료한다`() {
-        val fixture = saveFixture()
-        val token = accessToken(fixture.user)
-        val sessionId = createSession(fixture.note, token)
-        MockElevenLabs.server.enqueueTranscript(listOf("오늘 ", "오늘 회의"), "오늘 회의")
-        val socket = connect(sessionId, token, ALLOWED_ORIGIN)
-        try {
-            assertThat(awaitType(socket, "connected")["sessionId"].asText()).isEqualTo(sessionId)
-            send(socket, sessionId, "audio", byteArrayOf(0, 0, 1, 0))
-            send(socket, sessionId, "commit")
-
-            assertThat(awaitType(socket, "partial")["text"].asText()).isEqualTo("오늘 ")
-            assertThat(awaitType(socket, "partial")["text"].asText()).isEqualTo("오늘 회의")
-            val final = awaitType(socket, "final")
-            assertThat(segmentJpaRepository.existsById(final["segmentId"].asText())).isTrue()
-            assertThat(final["startedAtMs"].asLong()).isZero()
-
-            send(socket, sessionId, "stop")
-            assertThat(awaitType(socket, "completed")["sessionId"].asText()).isEqualTo(sessionId)
-            awaitStatus(sessionId, token, "COMPLETED", null)
-
-            given().cookie(cookieName(), token)
-                .get("/v1/notes/${fixture.note.id}/transcript")
-                .then().statusCode(200)
-                .body("data.segments[0].text", equalTo("오늘 회의"))
-
-            assertThat(MockElevenLabs.server.receivedMessages().map { it["message_type"].asText() })
-                .containsOnly("input_audio_chunk")
-        } finally {
-            disconnect(socket)
-        }
-    }
-
     @Test
     fun `인증 쿠키가 없으면 STOMP handshake를 거부한다`() {
         val fixture = saveFixture()
@@ -104,11 +47,8 @@ class TranscriptionStompControllerApiTest(
         val owner = saveFixture()
         val outsider = saveFixture()
         val sessionId = createSession(owner.note, accessToken(owner.user))
-        val rejected = connect(sessionId, accessToken(outsider.user), ALLOWED_ORIGIN)
-        try {
-            assertThat(awaitType(rejected, "error")["code"].asText()).isEqualTo("STT_CONNECTION_FAILED")
-        } finally {
-            disconnect(rejected)
+        connect(sessionId, accessToken(outsider.user), ALLOWED_ORIGIN).use { rejected ->
+            assertThat(rejected.await("error")["code"].asText()).isEqualTo("STT_CONNECTION_FAILED")
         }
     }
 
@@ -117,15 +57,12 @@ class TranscriptionStompControllerApiTest(
         val fixture = saveFixture()
         val token = accessToken(fixture.user)
         val sessionId = createSession(fixture.note, token)
-        val first = connect(sessionId, token, ALLOWED_ORIGIN)
-        awaitType(first, "connected")
-        val rejected = connect(sessionId, token, ALLOWED_ORIGIN)
-        try {
-            assertThat(awaitType(rejected, "error")["code"].asText()).isEqualTo("STT_CONNECTION_FAILED")
-            assertThat(first.messages).isEmpty()
-        } finally {
-            disconnect(rejected)
-            disconnect(first)
+        connect(sessionId, token, ALLOWED_ORIGIN).use { first ->
+            first.await("connected")
+            connect(sessionId, token, ALLOWED_ORIGIN).use { rejected ->
+                assertThat(rejected.await("error")["code"].asText()).isEqualTo("STT_CONNECTION_FAILED")
+                assertThat(first.messages).isEmpty()
+            }
         }
         awaitStatus(sessionId, token, "INTERRUPTED", "CLIENT_DISCONNECTED")
     }
@@ -136,15 +73,12 @@ class TranscriptionStompControllerApiTest(
             val fixture = saveFixture()
             val token = accessToken(fixture.user)
             val sessionId = createSession(fixture.note, token)
-            val socket = connect(sessionId, token, ALLOWED_ORIGIN)
-            try {
-                awaitType(socket, "connected")
-                send(socket, sessionId, "audio", invalidAudio)
+            connect(sessionId, token, ALLOWED_ORIGIN).use { socket ->
+                socket.await("connected")
+                socket.send(sessionId, "audio", invalidAudio)
 
-                assertThat(awaitType(socket, "error")["code"].asText()).isEqualTo("INVALID_AUDIO_FRAME")
+                assertThat(socket.await("error")["code"].asText()).isEqualTo("INVALID_AUDIO_FRAME")
                 awaitStatus(sessionId, token, "INTERRUPTED", "CLIENT_PROTOCOL_ERROR")
-            } finally {
-                disconnect(socket)
             }
         }
     }
@@ -156,12 +90,12 @@ class TranscriptionStompControllerApiTest(
         val sessionId = createSession(fixture.note, token)
         MockElevenLabs.server.enqueueTranscript(listOf("저장된 "), "저장된 전사")
         val socket = connect(sessionId, token, ALLOWED_ORIGIN)
-        awaitType(socket, "connected")
-        send(socket, sessionId, "audio", byteArrayOf(0, 0))
-        send(socket, sessionId, "commit")
-        val final = awaitType(socket, "final")
+        socket.await("connected")
+        socket.send(sessionId, "audio", byteArrayOf(0, 0))
+        socket.send(sessionId, "commit")
+        val final = socket.await("final")
 
-        disconnect(socket)
+        socket.close()
 
         awaitStatus(sessionId, token, "INTERRUPTED", "CLIENT_DISCONNECTED")
         assertThat(segmentJpaRepository.existsById(final["segmentId"].asText())).isTrue()
@@ -173,40 +107,15 @@ class TranscriptionStompControllerApiTest(
         val token = accessToken(fixture.user)
         val sessionId = createSession(fixture.note, token)
         MockElevenLabs.server.enqueueFailure("transcriber_error", "upstream failed")
-        val socket = connect(sessionId, token, ALLOWED_ORIGIN)
-        try {
-            awaitType(socket, "connected")
-            send(socket, sessionId, "audio", byteArrayOf(0, 0))
-            send(socket, sessionId, "commit")
+        connect(sessionId, token, ALLOWED_ORIGIN).use { socket ->
+            socket.await("connected")
+            socket.send(sessionId, "audio", byteArrayOf(0, 0))
+            socket.send(sessionId, "commit")
 
-            assertThat(awaitType(socket, "error")["code"].asText()).isEqualTo("STT_TRANSCRIPTION_FAILED")
+            assertThat(socket.await("error")["code"].asText()).isEqualTo("STT_TRANSCRIPTION_FAILED")
             awaitStatus(sessionId, token, "INTERRUPTED", "STT_PROVIDER_ERROR")
-        } finally {
-            disconnect(socket)
         }
     }
-
-    @Test
-    fun `완료한 노트는 새 세션을 생성해 전사를 다시 시작한다`() {
-        val fixture = saveFixture()
-        val token = accessToken(fixture.user)
-        val firstId = createSession(fixture.note, token)
-        val socket = connect(firstId, token, ALLOWED_ORIGIN)
-        awaitType(socket, "connected")
-        send(socket, firstId, "stop")
-        awaitType(socket, "completed")
-        disconnect(socket)
-
-        val secondId = createSession(fixture.note, token)
-
-        assertThat(secondId).isNotEqualTo(firstId)
-    }
-
-    private data class TestSocket(
-        val session: StompSession,
-        val messages: BlockingQueue<JsonNode>,
-        val replyId: String,
-    )
 
     private fun saveFixture() = fixtures.memberWithNote()
 
@@ -216,65 +125,8 @@ class TranscriptionStompControllerApiTest(
         .then().statusCode(201)
         .extract().path("data.sessionId")
 
-    private fun connect(sessionId: String, token: String?, origin: String): TestSocket {
-        val messages = LinkedBlockingQueue<JsonNode>()
-        val ready = CompletableFuture<TestSocket>()
-        val headers = WebSocketHttpHeaders().apply {
-            this.origin = origin
-            if (token != null) add(HttpHeaders.COOKIE, "${cookieName()}=$token")
-        }
-        val handler = object : StompSessionHandlerAdapter() {
-            override fun afterConnected(session: StompSession, connectedHeaders: StompHeaders) {
-                val replyId = UUID.randomUUID().toString()
-                val socket = TestSocket(session, messages, replyId)
-                session.subscribe(
-                    "/user/queue/transcription-sessions/$replyId/events",
-                    object : StompFrameHandler {
-                        override fun getPayloadType(headers: StompHeaders): Type = JsonNode::class.java
-
-                        override fun handleFrame(headers: StompHeaders, payload: Any?) {
-                            messages.add(payload as JsonNode)
-                        }
-                    },
-                )
-                send(socket, sessionId, "connect")
-                ready.complete(socket)
-            }
-
-            override fun handleTransportError(session: StompSession, exception: Throwable) {
-                ready.completeExceptionally(exception)
-            }
-        }
-        client.connectAsync(
-            "ws://localhost:$port/ws/transcriptions",
-            headers,
-            StompHeaders(),
-            handler,
-        ).get(3, TimeUnit.SECONDS)
-        return ready.get(3, TimeUnit.SECONDS)
-    }
-
-    private fun send(socket: TestSocket, sessionId: String, action: String, payload: ByteArray = byteArrayOf()) {
-        val headers = StompHeaders().apply {
-            destination = "/app/transcription-sessions/$sessionId/$action"
-            if (action == "audio") contentType = MediaType.APPLICATION_OCTET_STREAM
-            if (action == "connect") set("reply-id", socket.replyId)
-        }
-        socket.session.send(headers, payload)
-    }
-
-    private fun disconnect(socket: TestSocket) {
-        if (socket.session.isConnected) socket.session.disconnect()
-    }
-
-    private fun awaitType(socket: TestSocket, type: String): JsonNode {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
-        while (System.nanoTime() < deadline) {
-            val message = socket.messages.poll(100, TimeUnit.MILLISECONDS) ?: continue
-            if (message["type"].asText() == type) return message
-        }
-        error("STOMP $type event를 받지 못했습니다.")
-    }
+    private fun connect(sessionId: String, token: String?, origin: String): TranscriptionSocket =
+        socketClient.connect(sessionId, token?.let { "${cookieName()}=$it" }, origin)
 
     private fun awaitStatus(sessionId: String, token: String, status: String, endReason: String?) {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
@@ -288,9 +140,5 @@ class TranscriptionStompControllerApiTest(
             Thread.sleep(50)
         }
         error("전사 세션이 $status 상태가 되지 않았습니다.")
-    }
-
-    companion object {
-        private const val ALLOWED_ORIGIN = "http://localhost:3000"
     }
 }

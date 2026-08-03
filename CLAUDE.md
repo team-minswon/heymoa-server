@@ -60,6 +60,7 @@ src/main/kotlin/com/heymoa/<도메인>/
 | `src/test/kotlin/com/heymoa/support/acceptance/` | `AbstractAcceptanceTest`와 흐름 단계(`*Steps`). 인수 테스트 본체는 `src/test/kotlin/com/heymoa/acceptance/` |
 | `src/test/kotlin/com/heymoa/support/fixture/` | 엔티티 저장 fixture(`Fixtures`). 테스트 파일에 `saveXxx` 헬퍼를 새로 만들지 않습니다 |
 | `src/test/kotlin/com/heymoa/support/mockserver/` | 공유 `MockWebServer`. `@DynamicPropertySource` 대신 이것을 씁니다 — 컨텍스트가 갈라집니다 |
+| `src/test/kotlin/com/heymoa/support/stomp/` | 전사 STOMP 테스트 클라이언트. `ApiTest`와 인수 테스트가 공유합니다 |
 | `src/test/kotlin/com/heymoa/support/docs/` | 문서화 테스트 지원 코드. 그 자리의 `AGENTS.md`를 먼저 읽습니다 |
 
 ## 읽을 문서

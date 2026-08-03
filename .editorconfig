@@ -25,3 +25,5 @@ ktlint_standard_property-naming = disabled
 [src/test/kotlin/com/heymoa/support/acceptance/*.kt]
 ktlint_standard_function-naming = disabled
 ktlint_standard_property-naming = disabled
+# `전사연결`은 흐름 안에서 `연결.음성을_보낸다()`로 읽히는 타입이라 이름도 한글이어야 한다.
+ktlint_standard_class-naming = disabled

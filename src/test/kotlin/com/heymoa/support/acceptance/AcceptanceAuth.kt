@@ -21,4 +21,13 @@ class AcceptanceAuth(private val tokenProvider: TokenProvider, private val authP
         authProperties.accessToken.cookie.name,
         tokenProvider.issueAccessToken(requireNotNull(사용자.id)),
     )
+
+    /**
+     * WebSocket handshake에 실을 `이름=값` 쿠키.
+     *
+     * STOMP 연결은 RestAssured를 타지 않아 [로그인한]을 쓸 수 없다 — handshake HTTP 헤더에
+     * 직접 넣어야 한다.
+     */
+    fun 인증쿠키(사용자: User): String =
+        "${authProperties.accessToken.cookie.name}=${tokenProvider.issueAccessToken(requireNotNull(사용자.id))}"
 }

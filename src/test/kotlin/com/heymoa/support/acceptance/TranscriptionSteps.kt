@@ -1,0 +1,80 @@
+package com.heymoa.support.acceptance
+
+import com.fasterxml.jackson.databind.JsonNode
+import com.heymoa.support.stomp.TranscriptionSocket
+import com.heymoa.support.stomp.TranscriptionSocketClient
+import com.heymoa.user.domain.User
+import io.restassured.response.ValidatableResponse
+import org.assertj.core.api.Assertions.assertThat
+import org.springframework.stereotype.Component
+import java.util.concurrent.TimeUnit
+
+/**
+ * 실시간 전사에 관한 인수 테스트 단계.
+ *
+ * 전사는 REST(세션 생성·상태 조회·전사문 조회)와 STOMP(음성·확정·종료)를 **번갈아** 타는 것이
+ * 흐름 자체다. 그래서 여기만 프로토콜 둘을 함께 감싼다.
+ */
+@Component
+class TranscriptionSteps(private val auth: AcceptanceAuth, private val socketClient: TranscriptionSocketClient) {
+    // ── 실행 ──────────────────────────────────────────────
+
+    /** 전사 세션을 만들고 세션 ID를 돌려준다. */
+    fun 전사를_시작한다(사용자: User, 노트ID: String): String = auth.로그인한(사용자)
+        .post("/v1/notes/$노트ID/transcription-sessions")
+        .then()
+        .statusCode(201)
+        .extract()
+        .path("data.sessionId")
+
+    /** 그 세션에 STOMP로 붙는다. `use { }`로 감싸 반드시 닫는다. */
+    fun 접속한다(사용자: User, 세션ID: String): 전사연결 = 전사연결(socketClient.connect(세션ID, auth.인증쿠키(사용자)), 세션ID)
+
+    // ── 확인 ──────────────────────────────────────────────
+
+    fun 세션을_조회한다(사용자: User, 세션ID: String): ValidatableResponse = auth.로그인한(사용자)
+        .get("/v1/transcription-sessions/$세션ID")
+        .then()
+
+    fun 전사문을_조회한다(사용자: User, 노트ID: String): ValidatableResponse = auth.로그인한(사용자)
+        .get("/v1/notes/$노트ID/transcript")
+        .then()
+
+    /**
+     * 세션이 그 상태가 될 때까지 기다린다.
+     *
+     * `completed` STOMP event를 받은 시점과 세션 상태가 커밋된 시점이 같지 않다. 바로 조회하면
+     * 드물게 이전 상태를 본다.
+     */
+    fun 세션이_상태가_되기를_기다린다(사용자: User, 세션ID: String, 상태: String) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+        while (System.nanoTime() < deadline) {
+            val 응답 = 세션을_조회한다(사용자, 세션ID).extract()
+            if (응답.path<String>("data.status") == 상태) return
+            Thread.sleep(50)
+        }
+        error("전사 세션이 $상태 상태가 되지 않았습니다.")
+    }
+}
+
+/**
+ * 세션 하나에 붙은 STOMP 연결.
+ *
+ * 세션 ID를 이미 알고 있으므로 흐름 안에서 매번 다시 넘기지 않는다 — 인수 테스트가 보는 것은
+ * 프레임 하나하나가 아니라 순서다.
+ */
+class 전사연결(private val socket: TranscriptionSocket, private val 세션ID: String) : AutoCloseable {
+    fun 연결됐다() {
+        assertThat(받는다("connected")["sessionId"].asText()).isEqualTo(세션ID)
+    }
+
+    fun 음성을_보낸다(pcm: ByteArray) = socket.send(세션ID, "audio", pcm)
+
+    fun 확정을_요청한다() = socket.send(세션ID, "commit")
+
+    fun 끝낸다() = socket.send(세션ID, "stop")
+
+    fun 받는다(종류: String): JsonNode = socket.await(종류)
+
+    override fun close() = socket.close()
+}

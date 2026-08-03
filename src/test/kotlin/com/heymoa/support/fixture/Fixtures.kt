@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component
 import java.util.UUID
 
 /**
- * 통합·E2E 테스트가 공유하는 엔티티 저장 fixture.
+ * 통합·API 테스트가 공유하는 엔티티 저장 fixture.
  *
  * 이전에는 `workspace → user → member → project → note` 5단 체인이 **8개 파일에 바이트 단위로
  * 같은 본문**으로 복붙되어 있었고, 멤버 없는 3단 체인은 19개 파일에 `saveNoteFixture`/`saveNote`/
