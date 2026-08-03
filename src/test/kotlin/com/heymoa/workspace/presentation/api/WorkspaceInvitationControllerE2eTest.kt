@@ -16,7 +16,9 @@ import io.restassured.RestAssured.given
 import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.hasItem
 import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.context.annotation.Import
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 
 @Import(RecordingInvitationEmailSenderConfig::class)
 class WorkspaceInvitationControllerE2eTest(
@@ -26,6 +28,7 @@ class WorkspaceInvitationControllerE2eTest(
     private val tokenProvider: TokenProvider,
     private val authProperties: AuthProperties,
     private val recordingSender: RecordingInvitationEmailSender,
+    @Qualifier("invitationEmailExecutor") private val emailExecutor: ThreadPoolTaskExecutor,
 ) : AbstractE2eTest() {
     @Test
     fun `초대 생성부터 수락까지 핵심 플로우가 동작한다`() {
@@ -97,6 +100,8 @@ class WorkspaceInvitationControllerE2eTest(
         val workspace = saveWorkspace("제품팀")
         val admin = saveUser("관리자", "admin2@example.com", workspace)
         saveMember(workspace, admin, WorkspaceMemberRole.ADMIN)
+        // 앞선 테스트가 큐에 남긴 발송이 reset 뒤에 도착해 엉뚱한 토큰을 집어가지 않게 먼저 비운다
+        awaitExecutorIdle()
         recordingSender.reset()
 
         // 1) 미가입 이메일 초대 — 유저가 없어도 201
@@ -142,6 +147,16 @@ class WorkspaceInvitationControllerE2eTest(
             .then()
             .statusCode(409)
             .body("error.code", equalTo("INVITATION_NOT_PENDING"))
+    }
+
+    private fun awaitExecutorIdle() {
+        val deadline = System.currentTimeMillis() + 5_000
+        while (System.currentTimeMillis() < deadline) {
+            val pool = emailExecutor.threadPoolExecutor
+            if (pool.queue.isEmpty() && pool.activeCount == 0) return
+            Thread.sleep(20)
+        }
+        throw AssertionError("5초 안에 발송 executor가 비지 않았습니다")
     }
 
     private fun awaitSentEmail(): com.heymoa.workspace.application.InvitationEmail {
