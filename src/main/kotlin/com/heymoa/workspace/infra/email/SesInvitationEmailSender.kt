@@ -39,8 +39,9 @@ class SesInvitationEmailSender(private val properties: InvitationEmailProperties
                 }
         }
         log.info(
-            "초대 이메일 발송 완료: invitationId={}, messageId={}, elapsedMs={}",
+            "초대 이메일 발송 완료: invitationId={}, statusCode={}, messageId={}, elapsedMs={}",
             email.invitationId,
+            response.sdkHttpResponse().statusCode(),
             response.messageId(),
             System.currentTimeMillis() - startedAt,
         )
