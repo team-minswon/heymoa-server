@@ -28,6 +28,7 @@ class NotificationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Noti
                     workspace.id,
                     workspace.name,
                     inviter.name,
+                    workspaceInvitation.expiresAt,
                 ),
             )
             .from(notification)

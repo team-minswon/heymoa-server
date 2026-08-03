@@ -14,6 +14,7 @@ data class NotificationInvitationResponse(
     val workspaceId: String,
     val workspaceName: String,
     val inviterName: String,
+    val expiresAt: Instant,
 )
 
 data class NotificationResponse(
@@ -36,6 +37,7 @@ data class NotificationResponse(
                 workspaceId = projection.workspaceId,
                 workspaceName = projection.workspaceName,
                 inviterName = projection.inviterName,
+                expiresAt = projection.expiresAt,
             ),
         )
     }

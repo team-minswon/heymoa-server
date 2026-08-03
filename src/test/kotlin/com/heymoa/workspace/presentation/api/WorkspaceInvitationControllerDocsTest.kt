@@ -11,6 +11,7 @@ import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.instantField
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
+import com.heymoa.workspace.application.AcceptWorkspaceInvitationByTokenService
 import com.heymoa.workspace.application.AcceptWorkspaceInvitationService
 import com.heymoa.workspace.application.CancelWorkspaceInvitationService
 import com.heymoa.workspace.application.CreateWorkspaceInvitationService
@@ -22,6 +23,8 @@ import com.heymoa.workspace.application.dto.WorkspaceInvitationResult
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
 import com.heymoa.workspace.application.exception.DuplicatePendingInvitationException
 import com.heymoa.workspace.application.exception.InvitationAccessDeniedException
+import com.heymoa.workspace.application.exception.InvitationEmailMismatchException
+import com.heymoa.workspace.application.exception.InvitationExpiredException
 import com.heymoa.workspace.application.exception.InvitationNotFoundException
 import com.heymoa.workspace.application.exception.InvitationNotPendingException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
@@ -60,6 +63,9 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
 
     @MockkBean
     private lateinit var acceptWorkspaceInvitationService: AcceptWorkspaceInvitationService
+
+    @MockkBean
+    private lateinit var acceptWorkspaceInvitationByTokenService: AcceptWorkspaceInvitationByTokenService
 
     @MockkBean
     private lateinit var declineWorkspaceInvitationService: DeclineWorkspaceInvitationService
@@ -264,6 +270,7 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
                 role = WorkspaceMemberRole.MEMBER,
                 inviterName = DocsFixtures.MEMBER_NAME,
                 createdAt = DocsFixtures.OCCURRED_AT,
+                expiresAt = DocsFixtures.INVITATION_EXPIRES_AT,
             ),
         )
 
@@ -294,8 +301,8 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
                                     .docsField(JsonFieldType.ARRAY),
                                 tsidField("data.invitations[].invitationId", "초대 식별자", DocsFixtures.INVITATION_ID),
                                 fieldWithPath("data.invitations[].inviteeName")
-                                    .description("초대받은 사용자 이름")
-                                    .docsField(JsonFieldType.STRING, example = "김멤버"),
+                                    .description("초대받은 사용자 이름. 미가입자 초대는 null")
+                                    .docsField(JsonFieldType.STRING, nullable = true, example = "김멤버"),
                                 fieldWithPath("data.invitations[].inviteeEmail")
                                     .description("초대받은 사용자 이메일")
                                     .docsField(JsonFieldType.STRING, example = inviteeEmail, format = "email"),
@@ -318,6 +325,7 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
                                     .description("초대를 보낸 사용자 이름")
                                     .docsField(JsonFieldType.STRING, example = DocsFixtures.MEMBER_NAME),
                                 instantField("data.invitations[].createdAt", "초대 생성 시각"),
+                                instantField("data.invitations[].expiresAt", "초대 만료 시각. 지난 뒤에는 수락할 수 없다"),
                             ).toTypedArray(),
                         ),
                     ),
@@ -935,5 +943,235 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
             )
 
         verify(exactly = 0) { getWorkspaceInvitationsService(any(), any()) }
+    }
+
+    // accept-by-token operation의 모든 문서 리소스가 같은 request schema 이름을 선언해야 한다
+    // (createInvitationResource와 같은 이유 — 빠지면 경로+해시 이름이 계약에 남는다)
+    private fun acceptByTokenResource(responseSchema: String) = resourceDetails()
+        .tag("Workspace Invitations")
+        .summary("토큰으로 초대 수락")
+        .description(
+            "초대 이메일 링크의 토큰으로 초대를 수락하고 워크스페이스 멤버가 된다. " +
+                "로그인 계정 이메일이 초대받은 이메일과 같아야 하며, 링크는 생성 1일 후 만료된다.",
+        )
+        .requestSchema(Schema("AcceptInvitationByTokenRequest"))
+        .responseSchema(Schema(responseSchema))
+
+    private fun acceptByTokenRequestBody() = """{"token": "${DocsFixtures.INVITATION_TOKEN}"}"""
+
+    @Test
+    @WithMockMember
+    fun `토큰으로 초대를 수락한다`() {
+        every {
+            acceptWorkspaceInvitationByTokenService(DocsFixtures.INVITATION_TOKEN, DocsFixtures.MEMBER_ID)
+        } returns actionResult(WorkspaceInvitationStatus.ACCEPTED)
+
+        mockMvc.perform(
+            post("/v1/invitations/accept-by-token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(acceptByTokenRequestBody())
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isOk)
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+            .andExpect(jsonPath("$.success").value(true))
+            .andExpect(jsonPath("$.data.status").value("ACCEPTED"))
+            .andExpect(jsonPath("$.data.workspaceId").value(DocsFixtures.WORKSPACE_ID))
+            .andDo(
+                document(
+                    identifier = "acceptInvitationByToken_Success",
+                    resourceDetails = acceptByTokenResource("WorkspaceInvitationActionResponse"),
+                    snippets = arrayOf(
+                        requestFields(
+                            fieldWithPath("token")
+                                .description("초대 이메일 링크에 실린 수락 토큰")
+                                .docsField(
+                                    JsonFieldType.STRING,
+                                    example = DocsFixtures.INVITATION_TOKEN,
+                                    maxLength = 64,
+                                ),
+                        ),
+                        responseFields(*actionResponseFields(WorkspaceInvitationStatus.ACCEPTED)),
+                    ),
+                ),
+            )
+
+        verify(exactly = 1) {
+            acceptWorkspaceInvitationByTokenService(DocsFixtures.INVITATION_TOKEN, DocsFixtures.MEMBER_ID)
+        }
+    }
+
+    @Test
+    @WithMockMember
+    fun `토큰이 비어 있으면 수락 요청을 거부한다`() {
+        mockMvc.perform(
+            post("/v1/invitations/accept-by-token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"token": ""}""")
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+            .andDo(
+                document(
+                    identifier = "acceptInvitationByToken_BadRequest",
+                    resourceDetails = acceptByTokenResource("AppErrorResponse"),
+                    snippets = arrayOf(
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+
+        verify(exactly = 0) { acceptWorkspaceInvitationByTokenService(any(), any()) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `유효하지 않은 토큰이면 초대를 찾을 수 없다`() {
+        every {
+            acceptWorkspaceInvitationByTokenService(DocsFixtures.INVITATION_TOKEN, DocsFixtures.MEMBER_ID)
+        } throws InvitationNotFoundException()
+
+        mockMvc.perform(
+            post("/v1/invitations/accept-by-token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(acceptByTokenRequestBody())
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("INVITATION_NOT_FOUND"))
+            .andDo(
+                document(
+                    identifier = "acceptInvitationByToken_InvitationNotFoundException",
+                    resourceDetails = acceptByTokenResource("AppErrorResponse"),
+                    snippets = arrayOf(
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+
+        verify(exactly = 1) {
+            acceptWorkspaceInvitationByTokenService(DocsFixtures.INVITATION_TOKEN, DocsFixtures.MEMBER_ID)
+        }
+    }
+
+    @Test
+    @WithMockMember
+    fun `만료된 초대는 토큰으로 수락할 수 없다`() {
+        every {
+            acceptWorkspaceInvitationByTokenService(DocsFixtures.INVITATION_TOKEN, DocsFixtures.MEMBER_ID)
+        } throws InvitationExpiredException()
+
+        mockMvc.perform(
+            post("/v1/invitations/accept-by-token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(acceptByTokenRequestBody())
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.error.code").value("INVITATION_EXPIRED"))
+            .andDo(
+                document(
+                    identifier = "acceptInvitationByToken_InvitationExpiredException",
+                    resourceDetails = acceptByTokenResource("AppErrorResponse"),
+                    snippets = arrayOf(
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+
+        verify(exactly = 1) {
+            acceptWorkspaceInvitationByTokenService(DocsFixtures.INVITATION_TOKEN, DocsFixtures.MEMBER_ID)
+        }
+    }
+
+    @Test
+    @WithMockMember
+    fun `이미 처리된 초대는 토큰으로 수락할 수 없다`() {
+        every {
+            acceptWorkspaceInvitationByTokenService(DocsFixtures.INVITATION_TOKEN, DocsFixtures.MEMBER_ID)
+        } throws InvitationNotPendingException()
+
+        mockMvc.perform(
+            post("/v1/invitations/accept-by-token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(acceptByTokenRequestBody())
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.error.code").value("INVITATION_NOT_PENDING"))
+            .andDo(
+                document(
+                    identifier = "acceptInvitationByToken_InvitationNotPendingException",
+                    resourceDetails = acceptByTokenResource("AppErrorResponse"),
+                    snippets = arrayOf(
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+
+        verify(exactly = 1) {
+            acceptWorkspaceInvitationByTokenService(DocsFixtures.INVITATION_TOKEN, DocsFixtures.MEMBER_ID)
+        }
+    }
+
+    @Test
+    @WithMockMember
+    fun `이미 멤버면 토큰으로 수락할 수 없다`() {
+        every {
+            acceptWorkspaceInvitationByTokenService(DocsFixtures.INVITATION_TOKEN, DocsFixtures.MEMBER_ID)
+        } throws AlreadyWorkspaceMemberException()
+
+        mockMvc.perform(
+            post("/v1/invitations/accept-by-token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(acceptByTokenRequestBody())
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.error.code").value("ALREADY_WORKSPACE_MEMBER"))
+            .andDo(
+                document(
+                    identifier = "acceptInvitationByToken_AlreadyWorkspaceMemberException",
+                    resourceDetails = acceptByTokenResource("AppErrorResponse"),
+                    snippets = arrayOf(
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+
+        verify(exactly = 1) {
+            acceptWorkspaceInvitationByTokenService(DocsFixtures.INVITATION_TOKEN, DocsFixtures.MEMBER_ID)
+        }
+    }
+
+    @Test
+    @WithMockMember
+    fun `초대 이메일과 다른 계정은 토큰으로 수락할 수 없다`() {
+        every {
+            acceptWorkspaceInvitationByTokenService(DocsFixtures.INVITATION_TOKEN, DocsFixtures.MEMBER_ID)
+        } throws InvitationEmailMismatchException()
+
+        mockMvc.perform(
+            post("/v1/invitations/accept-by-token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(acceptByTokenRequestBody())
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.error.code").value("INVITATION_EMAIL_MISMATCH"))
+            .andDo(
+                document(
+                    identifier = "acceptInvitationByToken_InvitationEmailMismatchException",
+                    resourceDetails = acceptByTokenResource("AppErrorResponse"),
+                    snippets = arrayOf(
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+
+        verify(exactly = 1) {
+            acceptWorkspaceInvitationByTokenService(DocsFixtures.INVITATION_TOKEN, DocsFixtures.MEMBER_ID)
+        }
     }
 }
