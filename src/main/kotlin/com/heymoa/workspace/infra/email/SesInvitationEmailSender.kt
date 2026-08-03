@@ -8,6 +8,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.sesv2.SesV2Client
+import java.time.Duration
 
 /**
  * 자격 증명은 SDK 기본 체인(배포 환경변수 AWS_ACCESS_KEY_ID/SECRET)을 쓴다.
@@ -20,6 +21,12 @@ class SesInvitationEmailSender(private val properties: InvitationEmailProperties
 
     private val client: SesV2Client = SesV2Client.builder()
         .region(Region.of(properties.region))
+        // SDK 기본에는 API call timeout이 없다 — SES가 응답을 안 주면 발송 워커가 무기한
+        // 붙잡히고 큐가 차면 이후 초대가 전부 접수 실패로 빠진다. 상한을 박는다
+        .overrideConfiguration { config ->
+            config.apiCallAttemptTimeout(Duration.ofSeconds(5))
+                .apiCallTimeout(Duration.ofSeconds(10))
+        }
         .build()
 
     @PreDestroy
