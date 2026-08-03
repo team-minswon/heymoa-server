@@ -1,12 +1,12 @@
 package com.heymoa.note.presentation.api
 
-import com.heymoa.support.AbstractE2eTest
+import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import io.restassured.RestAssured.given
 import org.hamcrest.Matchers.equalTo
 import org.junit.jupiter.api.Test
 
-class NoteControllerE2eTest(private val fixtures: Fixtures) : AbstractE2eTest() {
+class NoteControllerApiTest(private val fixtures: Fixtures) : AbstractApiTest() {
     @Test
     fun `다른 워크스페이스 사용자는 노트를 조회할 수 없다`() {
         val owner = saveFixture()

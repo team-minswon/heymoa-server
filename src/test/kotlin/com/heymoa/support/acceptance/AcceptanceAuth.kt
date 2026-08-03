@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component
 /**
  * 인수 테스트의 인증. 기반 클래스와 각 `*Steps` 컴포넌트가 함께 쓴다.
  *
- * E2E 쪽은 `AbstractE2eTest`의 `accessToken(user)`·`cookieName()`을 쓴다. 여기가 따로 있는 것은
+ * API 쪽은 `AbstractApiTest`의 `accessToken(user)`·`cookieName()`을 쓴다. 여기가 따로 있는 것은
  * 인수 테스트가 기반 클래스가 아니라 `*Steps` 컴포넌트에서도 인증된 요청을 시작하기 때문이다 —
  * 컴포넌트는 테스트 기반 클래스를 상속하지 않으므로 주입받을 대상이 필요하다.
  */

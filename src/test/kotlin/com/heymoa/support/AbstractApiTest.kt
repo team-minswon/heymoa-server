@@ -2,6 +2,8 @@ package com.heymoa.support
 
 import com.heymoa.auth.application.TokenProvider
 import com.heymoa.common.presentation.api.security.AuthProperties
+import com.heymoa.support.elevenlabs.MockElevenLabsInitializer
+import com.heymoa.support.elevenlabs.MockElevenLabsResetExtension
 import com.heymoa.support.postgres.PostgresContainerInitializer
 import com.heymoa.support.postgres.PostgresDataCleanupExtension
 import com.heymoa.user.domain.User
@@ -21,16 +23,16 @@ import org.springframework.test.context.TestConstructor
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-@ContextConfiguration(initializers = [PostgresContainerInitializer::class])
-@ExtendWith(PostgresDataCleanupExtension::class)
+@ContextConfiguration(initializers = [PostgresContainerInitializer::class, MockElevenLabsInitializer::class])
+@ExtendWith(PostgresDataCleanupExtension::class, MockElevenLabsResetExtension::class)
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
-abstract class AbstractE2eTest {
+abstract class AbstractApiTest {
     @LocalServerPort
     var port: Int = 0
 
     /**
-     * 인증은 여기 한 벌만 둔다. 예전에는 E2E 5개가 `accessToken`/`cookieName`을 각자 정의해 열 벌이
-     * 흩어져 있었고(`TranscriptionSessionControllerE2eTest`만 이름이 `token`이었다), 인증이 필요한
+     * 인증은 여기 한 벌만 둔다. 예전에는 API 5개가 `accessToken`/`cookieName`을 각자 정의해 열 벌이
+     * 흩어져 있었고(`TranscriptionSessionControllerApiTest`만 이름이 `token`이었다), 인증이 필요한
      * 새 테스트마다 생성자에 `TokenProvider`·`AuthProperties`를 다시 받아야 했다.
      *
      * 생성자가 아니라 `@Autowired` 필드인 이유는 **애노테이션을 건드리지 않기 위해서**다 —

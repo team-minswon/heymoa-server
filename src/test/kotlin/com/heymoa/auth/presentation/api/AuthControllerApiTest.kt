@@ -4,7 +4,7 @@ import com.heymoa.auth.application.RefreshTokenGenerator
 import com.heymoa.auth.domain.Session
 import com.heymoa.auth.infra.persistence.SessionJpaRepository
 import com.heymoa.common.presentation.api.security.AuthProperties
-import com.heymoa.support.AbstractE2eTest
+import com.heymoa.support.AbstractApiTest
 import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
 import com.heymoa.workspace.domain.Workspace
@@ -16,13 +16,13 @@ import org.junit.jupiter.api.Test
 import org.springframework.http.HttpHeaders
 import java.time.Instant
 
-class AuthControllerE2eTest(
+class AuthControllerApiTest(
     private val workspaceJpaRepository: WorkspaceJpaRepository,
     private val userJpaRepository: UserJpaRepository,
     private val sessionJpaRepository: SessionJpaRepository,
     private val refreshTokenGenerator: RefreshTokenGenerator,
     private val authProperties: AuthProperties,
-) : AbstractE2eTest() {
+) : AbstractApiTest() {
     @Test
     fun `유효한 리프레시 쿠키는 세션을 회전하고 인증 쿠키를 다시 발급한다`() {
         val user = saveUser("refresh@example.com")

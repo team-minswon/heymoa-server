@@ -117,22 +117,14 @@ spotless {
 }
 
 tasks.named<Test>("test") {
-    useJUnitPlatform {
-        excludeTags("elevenlabs-smoke")
-    }
+    useJUnitPlatform()
+
     // WebSocket 계약 테스트가 루트 asyncapi.yml을 직접 읽는다. 입력으로 선언하지 않으면
     // 계약만 고쳤을 때 :test가 UP-TO-DATE로 건너뛰어, 정작 필요한 순간에 안 돈다.
     inputs.file(rootProject.file("asyncapi.yml")).withPropertyName("asyncApiContract")
 }
 
 kover {
-    currentProject {
-        instrumentation {
-            // elevenlabs-smoke는 실제 ElevenLabs API를 호출하는 opt-in 태스크다.
-            // kover 리포트가 이 태스크를 끌어와 실행·실패시키지 않도록 제외한다(실 스위트=test만 반영).
-            disabledForTestTasks.add("elevenLabsSmokeTest")
-        }
-    }
     reports {
         filters {
             excludes {
@@ -150,17 +142,6 @@ kover {
             }
         }
     }
-}
-
-tasks.register<Test>("elevenLabsSmokeTest") {
-    group = "verification"
-    description = "Runs the opt-in ElevenLabs realtime transcription smoke test"
-    testClassesDirs = sourceSets["test"].output.classesDirs
-    classpath = sourceSets["test"].runtimeClasspath
-    useJUnitPlatform {
-        includeTags("elevenlabs-smoke")
-    }
-    shouldRunAfter(tasks.test)
 }
 
 openapi3 {

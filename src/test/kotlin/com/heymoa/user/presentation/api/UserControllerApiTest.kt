@@ -1,7 +1,7 @@
 package com.heymoa.user.presentation.api
 
 import com.heymoa.auth.application.TokenProvider
-import com.heymoa.support.AbstractE2eTest
+import com.heymoa.support.AbstractApiTest
 import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
 import com.heymoa.workspace.domain.Workspace
@@ -12,12 +12,12 @@ import org.hamcrest.Matchers.hasKey
 import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 
-class UserControllerE2eTest(
+class UserControllerApiTest(
     private val workspaceJpaRepository: WorkspaceJpaRepository,
     private val userJpaRepository: UserJpaRepository,
     // 존재하지 않는 사용자 ID로 직접 토큰을 발급하는 테스트가 있어 이것만 남긴다.
     private val tokenProvider: TokenProvider,
-) : AbstractE2eTest() {
+) : AbstractApiTest() {
     @Test
     fun `인증 사용자는 자신의 정보를 조회한다`() {
         val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀"))

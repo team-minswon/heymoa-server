@@ -9,11 +9,11 @@
 | 층 | 무엇을 | 어떻게 |
 |---|---|---|
 | **DocsTest** | **OpenAPI 스니펫을 만든다** | `@WebMvcTest`로 컨트롤러 하나, 서비스는 `@MockkBean` |
-| E2E (`*E2eTest`) | API 하나를 진입부터 DB까지 | `AbstractE2eTest` |
+| API (`*ApiTest`) | API 하나를 진입부터 DB까지 | `AbstractApiTest` |
 | 인수 (`*AcceptanceTest`) | 여러 API를 엮은 흐름 | `AbstractAcceptanceTest` |
 
 검증 400·인가 403·핵심 업무 예외는 **DocsTest가 정본**이다. 계약 문서가 같이 나오기 때문이다.
-E2E에서 같은 것을 다시 확인하면 훨씬 비싼 값(풀스택 + DB)을 치르고 같은 사실을 얻는다.
+`ApiTest`에서 같은 것을 다시 확인하면 훨씬 비싼 값(풀스택 + DB)을 치르고 같은 사실을 얻는다.
 
 자세한 기준은 [`rules/testing.md`](../../../../../../../harness/v002-2026-07-30/rules/testing.md)에 있다.
 

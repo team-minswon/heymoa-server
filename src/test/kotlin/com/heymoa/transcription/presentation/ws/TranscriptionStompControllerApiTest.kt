@@ -3,16 +3,14 @@ package com.heymoa.transcription.presentation.ws
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.note.domain.Note
-import com.heymoa.support.AbstractE2eTest
-import com.heymoa.support.elevenlabs.MockElevenLabsRealtimeServer
+import com.heymoa.support.AbstractApiTest
+import com.heymoa.support.elevenlabs.MockElevenLabs
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.hamcrest.Matchers.equalTo
-import org.junit.jupiter.api.AfterAll
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
@@ -23,8 +21,6 @@ import org.springframework.messaging.simp.stomp.StompFrameHandler
 import org.springframework.messaging.simp.stomp.StompHeaders
 import org.springframework.messaging.simp.stomp.StompSession
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter
-import org.springframework.test.context.DynamicPropertyRegistry
-import org.springframework.test.context.DynamicPropertySource
 import org.springframework.web.socket.WebSocketHttpHeaders
 import org.springframework.web.socket.client.standard.StandardWebSocketClient
 import org.springframework.web.socket.messaging.WebSocketStompClient
@@ -35,26 +31,21 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
-class TranscriptionStompControllerE2eTest(
+class TranscriptionStompControllerApiTest(
     private val fixtures: Fixtures,
     private val segmentJpaRepository: TranscriptSegmentJpaRepository,
     private val objectMapper: ObjectMapper,
-) : AbstractE2eTest() {
+) : AbstractApiTest() {
     private val client = WebSocketStompClient(StandardWebSocketClient()).apply {
         messageConverter = CompositeMessageConverter(
             listOf(
                 ByteArrayMessageConverter(),
                 MappingJackson2MessageConverter().apply {
                     objectMapper =
-                        this@TranscriptionStompControllerE2eTest.objectMapper
+                        this@TranscriptionStompControllerApiTest.objectMapper
                 },
             ),
         )
-    }
-
-    @AfterEach
-    fun resetElevenLabs() {
-        mockElevenLabs.reset()
     }
 
     @Test
@@ -62,7 +53,7 @@ class TranscriptionStompControllerE2eTest(
         val fixture = saveFixture()
         val token = accessToken(fixture.user)
         val sessionId = createSession(fixture.note, token)
-        mockElevenLabs.enqueueTranscript(listOf("오늘 ", "오늘 회의"), "오늘 회의")
+        MockElevenLabs.server.enqueueTranscript(listOf("오늘 ", "오늘 회의"), "오늘 회의")
         val socket = connect(sessionId, token, ALLOWED_ORIGIN)
         try {
             assertThat(awaitType(socket, "connected")["sessionId"].asText()).isEqualTo(sessionId)
@@ -84,7 +75,7 @@ class TranscriptionStompControllerE2eTest(
                 .then().statusCode(200)
                 .body("data.segments[0].text", equalTo("오늘 회의"))
 
-            assertThat(mockElevenLabs.receivedMessages().map { it["message_type"].asText() })
+            assertThat(MockElevenLabs.server.receivedMessages().map { it["message_type"].asText() })
                 .containsOnly("input_audio_chunk")
         } finally {
             disconnect(socket)
@@ -163,7 +154,7 @@ class TranscriptionStompControllerE2eTest(
         val fixture = saveFixture()
         val token = accessToken(fixture.user)
         val sessionId = createSession(fixture.note, token)
-        mockElevenLabs.enqueueTranscript(listOf("저장된 "), "저장된 전사")
+        MockElevenLabs.server.enqueueTranscript(listOf("저장된 "), "저장된 전사")
         val socket = connect(sessionId, token, ALLOWED_ORIGIN)
         awaitType(socket, "connected")
         send(socket, sessionId, "audio", byteArrayOf(0, 0))
@@ -181,7 +172,7 @@ class TranscriptionStompControllerE2eTest(
         val fixture = saveFixture()
         val token = accessToken(fixture.user)
         val sessionId = createSession(fixture.note, token)
-        mockElevenLabs.enqueueFailure("transcriber_error", "upstream failed")
+        MockElevenLabs.server.enqueueFailure("transcriber_error", "upstream failed")
         val socket = connect(sessionId, token, ALLOWED_ORIGIN)
         try {
             awaitType(socket, "connected")
@@ -301,19 +292,5 @@ class TranscriptionStompControllerE2eTest(
 
     companion object {
         private const val ALLOWED_ORIGIN = "http://localhost:3000"
-        private val mockElevenLabs = MockElevenLabsRealtimeServer().apply { start() }
-
-        @JvmStatic
-        @DynamicPropertySource
-        fun elevenLabsProperties(registry: DynamicPropertyRegistry) {
-            registry.add("transcription.elevenlabs.api-key") { "test-elevenlabs-key" }
-            registry.add("transcription.elevenlabs.endpoint") { mockElevenLabs.endpoint().toString() }
-        }
-
-        @JvmStatic
-        @AfterAll
-        fun closeElevenLabs() {
-            mockElevenLabs.close()
-        }
     }
 }

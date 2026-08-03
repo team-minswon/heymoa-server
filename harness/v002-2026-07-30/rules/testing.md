@@ -8,28 +8,32 @@
 | 단위 (Spring 설정·계약) | JUnit 5 | — | **`Test`** |
 | 통합 | JUnit 5 | `AbstractIntegrationTest` | **`IT`** |
 | 통합 (소켓만, DB 불필요) | JUnit 5 | — | **`IT`** |
-| E2E | JUnit 5 | `AbstractE2eTest` | **`E2eTest`** |
+| API | JUnit 5 | `AbstractApiTest` | **`ApiTest`** |
 | **인수** | JUnit 5 | `AbstractAcceptanceTest` | **`AcceptanceTest`** |
 
 - 통합 테스트는 대상 클래스명 + **`IT`** (`OAuth2LoginService` → `OAuth2LoginServiceIT`).
-- E2E는 대상 클래스명 + **`E2eTest`** (`WorkspaceController` → `WorkspaceControllerE2eTest`).
+- API는 대상 클래스명 + **`ApiTest`** (`WorkspaceController` → `WorkspaceControllerApiTest`).
 - 인수 테스트는 **흐름 이름** + `AcceptanceTest` (`WorkspaceInvitationAcceptanceTest`). 대상이 클래스가 아니라 시나리오라 컨트롤러명을 붙이지 않습니다.
 - **`*IntegrationTest` 접미어나 대상 클래스명을 뺀 축약형을 쓰지 않습니다.** `*Spec`도 쓰지 않습니다.
 
-## E2E와 인수 테스트를 가르는 기준
+## API와 인수 테스트를 가르는 기준
 
 셋이 목적으로 갈립니다. 같은 API를 세 곳에서 보게 되면 층을 잘못 고른 것입니다.
 
 | 층 | 무엇을 | 예 |
 |---|---|---|
 | **Docs** | **문서(OpenAPI 스니펫)를 만든다.** `@WebMvcTest`로 컨트롤러 하나만 올리고 서비스는 목 | 검증 400, 인가 403, 핵심 업무 예외 |
-| **E2E** | **API 하나**를 진입부터 DB까지 | `잘못된 길이의 워크스페이스 ID를 거부한다` |
+| **API** | **API 하나**를 진입부터 DB까지 | `잘못된 길이의 워크스페이스 ID를 거부한다` |
 | **인수** | **여러 API를 엮은 흐름** | `초대를 수락하면 멤버가 되고 대기 중 초대에서 사라진다` |
 
-**E2E에 여러 API를 엮지 마세요.** 실측(APP-357) 결과 E2E 56개 중 54개가 실질적으로 단일 API였고,
-파일명도 `{Controller}E2eTest`라 컨트롤러를 가리킵니다. 흐름은 인수 테스트 자리입니다.
+**`ApiTest`에 여러 API를 엮지 마세요.** 실측(APP-357) 결과 56개 중 54개가 실질적으로 엔드포인트
+하나만 보고 있었고, 파일명도 `{Controller}ApiTest`라 컨트롤러를 가리킵니다. 흐름은 인수 테스트 자리입니다.
 
-반대로 **인수 테스트에 단일 API 검증을 넣지 마세요.** 그건 이미 Docs나 E2E가 봅니다.
+반대로 **인수 테스트에 단일 엔드포인트 검증을 넣지 마세요.** 그건 이미 `DocsTest`나 `ApiTest`가 봅니다.
+
+**기준은 호출 횟수가 아닙니다** — 같은 엔드포인트를 값만 바꿔 여러 번 부르는 검증 케이스나, 검증
+대상을 만들기 위한 최소 준비는 `ApiTest`에 그대로 둡니다. **테스트의 주제가 API 사이의 연결인가**를
+봅니다.
 
 ### 인수 테스트는 한글로 부릅니다
 
@@ -50,7 +54,7 @@ ktlint의 `function-naming`·`property-naming`은 `.editorconfig`에서 **인수
 
 ### 기반 클래스를 새로 만들지 마세요
 
-`AbstractAcceptanceTest`는 `AbstractE2eTest`를 **상속**합니다. 애노테이션을 새로 달면 Spring
+`AbstractAcceptanceTest`는 `AbstractApiTest`를 **상속**합니다. 애노테이션을 새로 달면 Spring
 컨텍스트 캐시 키가 갈라져 **컨텍스트가 한 벌 더 뜹니다.** 같은 이유로 `@DynamicPropertySource`도
 쓰지 않습니다 — 아래 "컨텍스트를 늘리지 않기" 참조.
 
@@ -93,6 +97,11 @@ APP-357 전에는 이것 때문에 컨텍스트가 13개였고, 그중 8개가 `
 
 **단위는 Kotest가 기본이지만 절대 규칙이 아닙니다.** Spring 슬라이스나 설정 검증처럼 JUnit이
 자연스러운 자리는 JUnit을 씁니다. 억지로 변환하지 마세요.
+
+**실제 외부 서비스를 부르는 테스트를 두지 않습니다.** 태그로 격리한 opt-in 스모크 테스트도
+마찬가지입니다 — 평소에 안 도니 썩고, 태그 필터를 누가 건드리면 env가 없어 **스킵이 아니라
+실패**하며, 돌면 실제 API 비용이 나갑니다. 실제로 `ElevenLabsRealtimeTranscriptionSmokeTest`가
+그래서 지워졌습니다(APP-357). 외부 연동은 `MockWebServer`로 검증합니다.
 
 **`IT`는 "느린 것"이지 "`AbstractIntegrationTest`를 상속한 것"이 아닙니다.** 실제 소켓만 쓰고
 DB가 필요 없으면 기반 클래스 없이 `IT`입니다 (`HeymoaAiApiIT`). PostgreSQL을 억지로 붙이지
@@ -144,7 +153,7 @@ Getter/Setter나 보일러플레이트에 대한 의미 없는 테스트는 쓰�
 |---|---|
 | 동시성 | 비관적 락 획득, 데이터 누수 방지 |
 | 분기 흐름 | 멱등성·레이트 리밋의 엣지 케이스 |
-| 핵심 흐름 | API 진입부터 백그라운드 Worker 접수까지의 E2E |
+| 핵심 흐름 | API 진입부터 백그라운드 Worker 접수까지를 잇는 인수 테스트 |
 
 ## 커버리지는 숫자가 아니라 자리를 봅니다
 

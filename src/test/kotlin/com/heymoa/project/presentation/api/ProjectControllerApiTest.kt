@@ -4,7 +4,7 @@ import com.heymoa.note.domain.Note
 import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.project.domain.Project
 import com.heymoa.project.infra.persistence.ProjectJpaRepository
-import com.heymoa.support.AbstractE2eTest
+import com.heymoa.support.AbstractApiTest
 import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
 import com.heymoa.workspace.domain.Workspace
@@ -19,13 +19,13 @@ import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 import java.util.*
 
-class ProjectControllerE2eTest(
+class ProjectControllerApiTest(
     private val workspaceJpaRepository: WorkspaceJpaRepository,
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
     private val userJpaRepository: UserJpaRepository,
     private val projectJpaRepository: ProjectJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
-) : AbstractE2eTest() {
+) : AbstractApiTest() {
     @Test
     fun `MEMBER는 프로젝트를 생성하고 수정한다`() {
         val fixture = saveFixture(WorkspaceMemberRole.MEMBER)

@@ -1,6 +1,6 @@
 package com.heymoa.transcription.presentation.api
 
-import com.heymoa.support.AbstractE2eTest
+import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
@@ -14,11 +14,11 @@ import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 import java.time.Instant
 
-class TranscriptionSessionControllerE2eTest(
+class TranscriptionSessionControllerApiTest(
     private val fixtures: Fixtures,
     private val sessionJpaRepository: TranscriptionSessionJpaRepository,
     private val segmentJpaRepository: TranscriptSegmentJpaRepository,
-) : AbstractE2eTest() {
+) : AbstractApiTest() {
     @Test
     fun `세션을 생성하면 READY 상태와 만료 시각을 반환한다`() {
         val fixture = saveFixture()
