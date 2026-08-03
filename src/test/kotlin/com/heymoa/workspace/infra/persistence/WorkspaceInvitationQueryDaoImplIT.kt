@@ -51,6 +51,30 @@ class WorkspaceInvitationQueryDaoImplIT(
         assertThat(latest.createdAt).isNotNull()
     }
 
+    @Test
+    fun `미가입자 초대는 이름 없이 이메일로 조회된다`() {
+        val workspaceId = requireNotNull(workspaceJpaRepository.save(Workspace.create("제품팀")).id)
+        val inviterId = requireNotNull(saveUser("관리자", "admin@heymoa.com", workspaceId).id)
+        workspaceInvitationRepository.save(
+            WorkspaceInvitation.create(
+                workspaceId = workspaceId,
+                inviterUserId = inviterId,
+                inviteeUserId = null,
+                inviteeEmail = "stranger@heymoa.com",
+                tokenDigest = InvitationTokenCodec().issue().digest,
+                expiresAt = Instant.now().plus(Duration.ofDays(1)),
+                role = WorkspaceMemberRole.MEMBER,
+            ),
+        )
+
+        val result = workspaceInvitationQueryDao.findPendingByWorkspaceId(workspaceId)
+
+        assertThat(result).hasSize(1)
+        assertThat(result.first().inviteeName).isNull()
+        assertThat(result.first().inviteeEmail).isEqualTo("stranger@heymoa.com")
+        assertThat(result.first().expiresAt).isNotNull()
+    }
+
     private fun saveUser(name: String, email: String, workspaceId: String): User =
         userJpaRepository.save(User(name = name, email = email, image = null, defaultWorkspaceId = workspaceId))
 

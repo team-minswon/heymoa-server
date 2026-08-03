@@ -17,4 +17,5 @@ data class NotificationProjection @QueryProjection constructor(
     val workspaceId: String,
     val workspaceName: String,
     val inviterName: String,
+    val expiresAt: Instant,
 )

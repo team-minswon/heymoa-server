@@ -3,6 +3,8 @@ package com.heymoa.workspace.presentation.api
 import com.heymoa.auth.application.TokenProvider
 import com.heymoa.common.presentation.api.security.AuthProperties
 import com.heymoa.support.AbstractE2eTest
+import com.heymoa.support.RecordingInvitationEmailSender
+import com.heymoa.support.RecordingInvitationEmailSenderConfig
 import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
 import com.heymoa.workspace.domain.Workspace
@@ -14,13 +16,16 @@ import io.restassured.RestAssured.given
 import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.hasItem
 import org.junit.jupiter.api.Test
+import org.springframework.context.annotation.Import
 
+@Import(RecordingInvitationEmailSenderConfig::class)
 class WorkspaceInvitationControllerE2eTest(
     private val workspaceJpaRepository: WorkspaceJpaRepository,
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
     private val userJpaRepository: UserJpaRepository,
     private val tokenProvider: TokenProvider,
     private val authProperties: AuthProperties,
+    private val recordingSender: RecordingInvitationEmailSender,
 ) : AbstractE2eTest() {
     @Test
     fun `초대 생성부터 수락까지 핵심 플로우가 동작한다`() {
@@ -85,6 +90,67 @@ class WorkspaceInvitationControllerE2eTest(
             .then()
             .statusCode(200)
             .body("data.invitations.size()", equalTo(0))
+    }
+
+    @Test
+    fun `미가입자 초대 이메일 링크로 가입 후 합류하는 플로우가 동작한다`() {
+        val workspace = saveWorkspace("제품팀")
+        val admin = saveUser("관리자", "admin2@example.com", workspace)
+        saveMember(workspace, admin, WorkspaceMemberRole.ADMIN)
+        recordingSender.reset()
+
+        // 1) 미가입 이메일 초대 — 유저가 없어도 201
+        given()
+            .cookie(cookieName(), accessToken(admin))
+            .body(mapOf("email" to "stranger@example.com", "role" to "MEMBER"))
+            .post("/v1/workspaces/${workspace.id}/invitations")
+            .then()
+            .statusCode(201)
+            .body("data.status", equalTo("PENDING"))
+
+        // 2) 발송된 이메일에서 토큰 추출 (원본은 DB에 없다 — 링크가 유일한 통로)
+        val token = awaitSentEmail().acceptUrl.substringAfter("token=")
+
+        // 3) 초대받은 사람이 가입 (구글 OAuth 자동 가입을 저장으로 대체)
+        val strangerHome = saveWorkspace("낯선이홈")
+        val stranger = saveUser("낯선이", "stranger@example.com", strangerHome)
+        saveMember(strangerHome, stranger, WorkspaceMemberRole.ADMIN)
+
+        // 4) 토큰으로 수락 → 멤버 합류
+        given()
+            .cookie(cookieName(), accessToken(stranger))
+            .body(mapOf("token" to token))
+            .post("/v1/invitations/accept-by-token")
+            .then()
+            .statusCode(200)
+            .body("data.status", equalTo("ACCEPTED"))
+            .body("data.workspaceId", equalTo(workspace.id))
+
+        // 5) 멤버 목록에 등장
+        given()
+            .cookie(cookieName(), accessToken(admin))
+            .get("/v1/workspaces/${workspace.id}/members")
+            .then()
+            .statusCode(200)
+            .body("data.members.userId", hasItem(stranger.id))
+
+        // 6) 같은 토큰 재수락은 409 — 이미 처리된 초대
+        given()
+            .cookie(cookieName(), accessToken(stranger))
+            .body(mapOf("token" to token))
+            .post("/v1/invitations/accept-by-token")
+            .then()
+            .statusCode(409)
+            .body("error.code", equalTo("INVITATION_NOT_PENDING"))
+    }
+
+    private fun awaitSentEmail(): com.heymoa.workspace.application.InvitationEmail {
+        val deadline = System.currentTimeMillis() + 5_000
+        while (System.currentTimeMillis() < deadline) {
+            recordingSender.lastEmail?.let { return it }
+            Thread.sleep(50)
+        }
+        throw AssertionError("5초 안에 발송 핸들러가 호출되지 않았습니다")
     }
 
     private fun saveWorkspace(name: String): Workspace = workspaceJpaRepository.saveAndFlush(Workspace.create(name))

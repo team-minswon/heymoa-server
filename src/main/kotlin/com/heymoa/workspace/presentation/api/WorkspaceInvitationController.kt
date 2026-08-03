@@ -2,12 +2,14 @@ package com.heymoa.workspace.presentation.api
 
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
+import com.heymoa.workspace.application.AcceptWorkspaceInvitationByTokenService
 import com.heymoa.workspace.application.AcceptWorkspaceInvitationService
 import com.heymoa.workspace.application.CancelWorkspaceInvitationService
 import com.heymoa.workspace.application.CreateWorkspaceInvitationService
 import com.heymoa.workspace.application.DeclineWorkspaceInvitationService
 import com.heymoa.workspace.application.GetWorkspaceInvitationsService
 import com.heymoa.workspace.application.dto.CreateWorkspaceInvitationCommand
+import com.heymoa.workspace.presentation.api.dto.AcceptInvitationByTokenRequest
 import com.heymoa.workspace.presentation.api.dto.CreateWorkspaceInvitationRequest
 import com.heymoa.workspace.presentation.api.dto.WorkspaceInvitationActionResponse
 import com.heymoa.workspace.presentation.api.dto.WorkspaceInvitationListResponse
@@ -30,6 +32,7 @@ class WorkspaceInvitationController(
     private val getWorkspaceInvitationsService: GetWorkspaceInvitationsService,
     private val cancelWorkspaceInvitationService: CancelWorkspaceInvitationService,
     private val acceptWorkspaceInvitationService: AcceptWorkspaceInvitationService,
+    private val acceptWorkspaceInvitationByTokenService: AcceptWorkspaceInvitationByTokenService,
     private val declineWorkspaceInvitationService: DeclineWorkspaceInvitationService,
 ) {
     @PostMapping("/v1/workspaces/{workspaceId}/invitations")
@@ -67,6 +70,15 @@ class WorkspaceInvitationController(
         @PathVariable @Size(min = 13, max = 13) invitationId: String,
     ): ResponseEntity<AppResponse<WorkspaceInvitationActionResponse>> {
         val result = cancelWorkspaceInvitationService(workspaceId, invitationId, principal.userId)
+        return ResponseEntity.ok(AppResponse.success(WorkspaceInvitationActionResponse.from(result)))
+    }
+
+    @PostMapping("/v1/invitations/accept-by-token")
+    fun acceptInvitationByToken(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @Valid @RequestBody request: AcceptInvitationByTokenRequest,
+    ): ResponseEntity<AppResponse<WorkspaceInvitationActionResponse>> {
+        val result = acceptWorkspaceInvitationByTokenService(request.token, principal.userId)
         return ResponseEntity.ok(AppResponse.success(WorkspaceInvitationActionResponse.from(result)))
     }
 

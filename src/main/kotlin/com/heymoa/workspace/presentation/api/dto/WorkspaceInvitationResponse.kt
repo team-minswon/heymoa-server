@@ -8,12 +8,13 @@ import java.time.Instant
 
 data class WorkspaceInvitationResponse(
     val invitationId: String,
-    val inviteeName: String,
+    val inviteeName: String?,
     val inviteeEmail: String,
     val inviteeImage: String?,
     val role: WorkspaceMemberRole,
     val inviterName: String,
     val createdAt: Instant,
+    val expiresAt: Instant,
 ) {
     companion object {
         fun from(projection: WorkspaceInvitationProjection): WorkspaceInvitationResponse = WorkspaceInvitationResponse(
@@ -24,6 +25,7 @@ data class WorkspaceInvitationResponse(
             role = projection.role,
             inviterName = projection.inviterName,
             createdAt = projection.createdAt,
+            expiresAt = projection.expiresAt,
         )
     }
 }
