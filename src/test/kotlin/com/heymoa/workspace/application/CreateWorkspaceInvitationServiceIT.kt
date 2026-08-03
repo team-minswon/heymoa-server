@@ -120,7 +120,7 @@ class CreateWorkspaceInvitationServiceIT(
 
         createWorkspaceInvitationService(f.command(email = "stranger@heymoa.com"))
 
-        val email = requireNotNull(recordingSender.lastEmail)
+        val email = awaitSentEmail()
         assertThat(email.to).isEqualTo("stranger@heymoa.com")
         assertThat(email.workspaceName).isEqualTo("제품팀")
         assertThat(email.inviterName).isEqualTo("초대자")
@@ -191,6 +191,16 @@ class CreateWorkspaceInvitationServiceIT(
 
     private fun saveUser(name: String, email: String, workspaceId: String): User =
         userJpaRepository.save(User(name = name, email = email, image = null, defaultWorkspaceId = workspaceId))
+
+    // 발송은 전용 executor에서 비동기로 돈다 — 커밋 직후 잠깐 기다린다
+    private fun awaitSentEmail(): InvitationEmail {
+        val deadline = System.currentTimeMillis() + 5_000
+        while (System.currentTimeMillis() < deadline) {
+            recordingSender.lastEmail?.let { return it }
+            Thread.sleep(50)
+        }
+        throw AssertionError("5초 안에 발송 핸들러가 호출되지 않았습니다")
+    }
 
     private fun forceExpire(invitationId: String) {
         jdbcTemplate.update(
