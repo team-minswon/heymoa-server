@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.event.TransactionPhase
 import org.springframework.transaction.event.TransactionalEventListener
 import software.amazon.awssdk.awscore.exception.AwsServiceException
+import software.amazon.awssdk.core.exception.SdkException
 
 /**
  * 초대 저장 트랜잭션이 커밋된 뒤에만 발송한다 — 발송 실패가 초대를 되돌리지 않고,
@@ -25,10 +26,10 @@ class InvitationEmailListener(
     private val log = LoggerFactory.getLogger(javaClass)
 
     private fun logSendFailure(invitationId: String, e: Exception) {
-        if (e is AwsServiceException) {
+        when (e) {
             // SES 거부 메시지에는 수신자 이메일이 들어갈 수 있다(미인증 identity 목록 등) —
             // 예상된 실패라 스택도 원문도 없이 구조화 필드만 남긴다
-            log.warn(
+            is AwsServiceException -> log.warn(
                 "초대 이메일 발송 실패: invitationId={}, exception={}, statusCode={}, errorCode={}, awsRequestId={}",
                 invitationId,
                 e.javaClass.simpleName,
@@ -36,9 +37,18 @@ class InvitationEmailListener(
                 e.awsErrorDetails()?.errorCode(),
                 e.requestId(),
             )
-        } else {
+
+            // 타임아웃·자격 증명 같은 클라이언트 예외도 예상된 외부 호출 실패다 —
+            // 스택 없이 원인 클래스만 남긴다 (초대마다 스택이 쌓이면 부피가 수십 배가 된다)
+            is SdkException -> log.warn(
+                "초대 이메일 발송 실패: invitationId={}, exception={}, cause={}",
+                invitationId,
+                e.javaClass.simpleName,
+                e.cause?.javaClass?.simpleName ?: "-",
+            )
+
             // 예상 못 한 실패는 스택을 남긴다 (로깅 규칙)
-            log.warn("초대 이메일 발송 실패: invitationId={}", invitationId, e)
+            else -> log.warn("초대 이메일 발송 실패: invitationId={}", invitationId, e)
         }
     }
 
