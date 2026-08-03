@@ -117,40 +117,31 @@ spotless {
 }
 
 tasks.named<Test>("test") {
-    useJUnitPlatform {
-        excludeTags("elevenlabs-smoke")
-    }
+    useJUnitPlatform()
+
     // WebSocket 계약 테스트가 루트 asyncapi.yml을 직접 읽는다. 입력으로 선언하지 않으면
     // 계약만 고쳤을 때 :test가 UP-TO-DATE로 건너뛰어, 정작 필요한 순간에 안 돈다.
     inputs.file(rootProject.file("asyncapi.yml")).withPropertyName("asyncApiContract")
 }
 
 kover {
-    currentProject {
-        instrumentation {
-            // elevenlabs-smoke는 실제 ElevenLabs API를 호출하는 opt-in 태스크다.
-            // kover 리포트가 이 태스크를 끌어와 실행·실패시키지 않도록 제외한다(실 스위트=test만 반영).
-            disabledForTestTasks.add("elevenLabsSmokeTest")
-        }
-    }
     reports {
         filters {
             excludes {
-                classes("com.heymoa.HeymoaApplicationKt", "com.heymoa.HeymoaApplication")
+                // 부트 진입점. 클래스 이름이 `HeymoaApplication*`으로 적혀 있었는데 실제 이름은
+                // `com.heymoa.Application`이라 **아무것도 걸러지지 않고 있었다.**
+                classes("com.heymoa.Application", "com.heymoa.ApplicationKt")
+
+                // Querydsl KSP 생성물(QNote·QNoteProjection 등). 손으로 쓰지 않는 코드라
+                // 커버리지 대상이 아니고, 실측상 미커버 348줄 중 104줄(30%)을 혼자 차지해
+                // 숫자를 왜곡했다.
+                //
+                // `Q*` 글롭을 쓰지 않는다 — 손으로 쓴 `QuerydslConfig`가 같이 걸린다.
+                // 생성기가 붙이는 애노테이션이 정확한 기준이다.
+                annotatedBy("com.querydsl.core.annotations.Generated")
             }
         }
     }
-}
-
-tasks.register<Test>("elevenLabsSmokeTest") {
-    group = "verification"
-    description = "Runs the opt-in ElevenLabs realtime transcription smoke test"
-    testClassesDirs = sourceSets["test"].output.classesDirs
-    classpath = sourceSets["test"].runtimeClasspath
-    useJUnitPlatform {
-        includeTags("elevenlabs-smoke")
-    }
-    shouldRunAfter(tasks.test)
 }
 
 openapi3 {

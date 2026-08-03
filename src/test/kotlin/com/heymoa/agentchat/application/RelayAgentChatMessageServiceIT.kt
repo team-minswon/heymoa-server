@@ -1,6 +1,5 @@
 package com.heymoa.agentchat.application
 
-import com.heymoa.agentchat.MemberFixture
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.domain.ToolApproval
@@ -8,25 +7,19 @@ import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
-import com.heymoa.agentchat.saveMemberWithNote
 import com.heymoa.integration.domain.ToolConnection
 import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.integration.infra.TokenEncryptor
 import com.heymoa.integration.infra.persistence.ToolConnectionJpaRepository
-import com.heymoa.note.infra.persistence.NoteJpaRepository
-import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
-import com.heymoa.user.infra.persistence.UserJpaRepository
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
+import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.support.mockserver.MockServers
 import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
 import org.assertj.core.api.Assertions.assertThat
-import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Test
 import org.springframework.data.repository.findByIdOrNull
-import org.springframework.test.context.DynamicPropertyRegistry
-import org.springframework.test.context.DynamicPropertySource
 import java.time.Instant
 
 class RelayAgentChatMessageServiceIT(
@@ -36,12 +29,11 @@ class RelayAgentChatMessageServiceIT(
     private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
     private val toolConnectionJpaRepository: ToolConnectionJpaRepository,
     private val tokenEncryptor: TokenEncryptor,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
-    private val userJpaRepository: UserJpaRepository,
     private val memberJpaRepository: WorkspaceMemberJpaRepository,
-    private val projectJpaRepository: ProjectJpaRepository,
-    private val noteJpaRepository: NoteJpaRepository,
+    private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
+    private val server get() = MockServers.ai
+
     @Test
     fun `유저 메시지와 assistant 응답을 tee 저장하고 이벤트를 전달한다`() {
         val fixture = saveFixture()
@@ -304,19 +296,13 @@ class RelayAgentChatMessageServiceIT(
             .isEqualTo(ToolApprovalStatus.PENDING)
     }
 
-    private fun saveFixture() = saveMemberWithNote(
-        workspaceJpaRepository,
-        userJpaRepository,
-        memberJpaRepository,
-        projectJpaRepository,
-        noteJpaRepository,
-    )
+    private fun saveFixture() = fixtures.memberWithNote()
 
-    private fun saveNoteChat(f: MemberFixture): String = requireNotNull(
+    private fun saveNoteChat(f: MemberWithNote): String = requireNotNull(
         agentChatJpaRepository.saveAndFlush(AgentChat.createNoteScope(f.userId, f.workspaceId, f.noteId, "대화")).id,
     )
 
-    private fun saveWorkspaceChat(f: MemberFixture): String = requireNotNull(
+    private fun saveWorkspaceChat(f: MemberWithNote): String = requireNotNull(
         agentChatJpaRepository.saveAndFlush(AgentChat.createWorkspaceScope(f.userId, f.workspaceId, "대화")).id,
     )
 
@@ -328,20 +314,4 @@ class RelayAgentChatMessageServiceIT(
 
     private fun sse(body: String): MockResponse =
         MockResponse().setHeader("Content-Type", "text/event-stream").setBody(body)
-
-    companion object {
-        private val server = MockWebServer().apply { start() }
-
-        @JvmStatic
-        @DynamicPropertySource
-        fun aiEndpoint(registry: DynamicPropertyRegistry) {
-            registry.add("analysis.ai.base-url") { server.url("/").toString() }
-        }
-
-        @JvmStatic
-        @AfterAll
-        fun shutdown() {
-            server.shutdown()
-        }
-    }
 }

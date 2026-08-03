@@ -1,7 +1,5 @@
 package com.heymoa.agentchat.application
 
-import com.heymoa.agentchat.MemberFixture
-import com.heymoa.agentchat.addWorkspaceMember
 import com.heymoa.agentchat.application.NoteSharedChatLockHandler.Companion.LOCK_TTL_SECONDS
 import com.heymoa.agentchat.application.dto.AcquiredNoteSharedChatLock
 import com.heymoa.agentchat.application.exception.AgentChatStreamException
@@ -13,32 +11,22 @@ import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.infra.persistence.NoteSharedChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.NoteSharedChatMessageJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
-import com.heymoa.agentchat.saveMemberWithNote
 import com.heymoa.analysis.application.EndMeetingService
 import com.heymoa.note.domain.Note
 import com.heymoa.note.infra.persistence.NoteJpaRepository
-import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
-import com.heymoa.user.domain.User
-import com.heymoa.user.infra.persistence.UserJpaRepository
+import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.support.mockserver.MockServers
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
-import com.heymoa.workspace.domain.WorkspaceMember
-import com.heymoa.workspace.domain.WorkspaceMemberRole
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
-import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.QueueDispatcher
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
-import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.data.repository.findByIdOrNull
-import org.springframework.test.context.DynamicPropertyRegistry
-import org.springframework.test.context.DynamicPropertySource
 import java.time.Instant
-import java.util.UUID
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -51,14 +39,12 @@ class RelayNoteSharedChatMessageServiceIT(
     private val noteSharedChatJpaRepository: NoteSharedChatJpaRepository,
     private val noteSharedChatMessageJpaRepository: NoteSharedChatMessageJpaRepository,
     private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
-    private val userJpaRepository: UserJpaRepository,
-    private val memberJpaRepository: WorkspaceMemberJpaRepository,
-    private val projectJpaRepository: ProjectJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
+    private val fixtures: Fixtures,
     private val appendHandler: AppendNoteSharedChatMessageHandler,
     private val endMeetingService: EndMeetingService,
 ) : AbstractIntegrationTest() {
+    private val server get() = MockServers.ai
 
     /**
      * MockWebServer의 응답 큐·기록 큐는 클래스 스코프라 테스트 간에 이어진다. 소비되지 않은 잔여가
@@ -101,7 +87,7 @@ class RelayNoteSharedChatMessageServiceIT(
     @Test
     fun `동시 전송 시 한쪽만 잠금을 획득하고 나머지는 CHAT_LOCKED다`() {
         val f = startActiveMeeting()
-        val otherUserId = addWorkspaceMember(userJpaRepository, memberJpaRepository, f.workspaceId)
+        val otherUserId = requireNotNull(fixtures.addMember(f.workspace).id)
         // 잠금을 얻은 한쪽만 dispatch에 도달하므로 응답도 하나만 넣는다 — 남기면 다음 테스트로 샌다.
         server.enqueue(sse("event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답1\"}\n\n"))
         val ready = CountDownLatch(2)
@@ -131,7 +117,7 @@ class RelayNoteSharedChatMessageServiceIT(
     @Test
     fun `잠금 타임아웃 후에는 다른 유저가 재획득한다`() {
         val f = startActiveMeeting()
-        val otherUserId = addWorkspaceMember(userJpaRepository, memberJpaRepository, f.workspaceId)
+        val otherUserId = requireNotNull(fixtures.addMember(f.workspace).id)
         lockHandler.acquire(f.userId, f.noteId)
 
         expireLock(f.noteId, f.userId)
@@ -189,7 +175,7 @@ class RelayNoteSharedChatMessageServiceIT(
     @Test
     fun `만료 후 재획득한 잠금은 이전 보유자의 지연 해제가 덮어쓰지 않는다`() {
         val f = startActiveMeeting()
-        val otherUserId = addWorkspaceMember(userJpaRepository, memberJpaRepository, f.workspaceId)
+        val otherUserId = requireNotNull(fixtures.addMember(f.workspace).id)
         val acquired = lockHandler.acquire(f.userId, f.noteId)
         val chatId = requireNotNull(acquired.id)
         // 만료된 잠금의 세대를 그대로 들고 늦게 해제하는 상황 — 세대 대조는 통과하므로 행 락만이 방어선이다.
@@ -305,7 +291,7 @@ class RelayNoteSharedChatMessageServiceIT(
     @Test
     fun `획득 후 첫 tee 전에 잠금을 잃었으면 중계를 시작하지 않는다`() {
         val f = startActiveMeeting()
-        val otherUserId = addWorkspaceMember(userJpaRepository, memberJpaRepository, f.workspaceId)
+        val otherUserId = requireNotNull(fixtures.addMember(f.workspace).id)
         val acquired = lockHandler.acquire(f.userId, f.noteId)
         val lock = AcquiredNoteSharedChatLock(
             f.noteId,
@@ -397,7 +383,7 @@ class RelayNoteSharedChatMessageServiceIT(
     @Test
     fun `내 세대가 아니면 갱신하지 않는다`() {
         val f = startActiveMeeting()
-        val otherUserId = addWorkspaceMember(userJpaRepository, memberJpaRepository, f.workspaceId)
+        val otherUserId = requireNotNull(fixtures.addMember(f.workspace).id)
         val acquired = lockHandler.acquire(otherUserId, f.noteId)
         val chatId = requireNotNull(acquired.id)
         val generation = requireNotNull(acquired.lockExpiresAt)
@@ -751,15 +737,9 @@ class RelayNoteSharedChatMessageServiceIT(
         onEvent: (String, String) -> Unit = { _, _ -> },
     ) = service.relay(userId, noteId, message, service.acquireLock(userId, noteId), onEvent = onEvent)
 
-    private fun saveFixture() = saveMemberWithNote(
-        workspaceJpaRepository,
-        userJpaRepository,
-        memberJpaRepository,
-        projectJpaRepository,
-        noteJpaRepository,
-    )
+    private fun saveFixture() = fixtures.memberWithNote()
 
-    private fun startActiveMeeting(): MemberFixture {
+    private fun startActiveMeeting(): MemberWithNote {
         val f = saveFixture()
         mutateNote(f.noteId) { it.startMeetingBy(f.userId) }
         return f
@@ -785,20 +765,4 @@ class RelayNoteSharedChatMessageServiceIT(
 
     private fun sse(body: String): MockResponse =
         MockResponse().setHeader("Content-Type", "text/event-stream").setBody(body)
-
-    companion object {
-        private val server = MockWebServer().apply { start() }
-
-        @JvmStatic
-        @DynamicPropertySource
-        fun aiEndpoint(registry: DynamicPropertyRegistry) {
-            registry.add("analysis.ai.base-url") { server.url("/").toString() }
-        }
-
-        @JvmStatic
-        @AfterAll
-        fun shutdown() {
-            server.shutdown()
-        }
-    }
 }

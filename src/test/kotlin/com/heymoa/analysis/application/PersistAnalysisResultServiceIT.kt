@@ -7,13 +7,8 @@ import com.heymoa.analysis.infra.persistence.AnalysisJobJpaRepository
 import com.heymoa.analysis.presentation.api.dto.AnalysisErrorPayload
 import com.heymoa.analysis.presentation.api.dto.AnalysisFailedCallback
 import com.heymoa.analysis.presentation.api.dto.AnalysisSucceededCallback
-import com.heymoa.note.domain.Note
-import com.heymoa.note.infra.persistence.NoteJpaRepository
-import com.heymoa.project.domain.Project
-import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
-import com.heymoa.workspace.domain.Workspace
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
+import com.heymoa.support.fixture.Fixtures
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -21,9 +16,7 @@ import org.junit.jupiter.api.Test
 class PersistAnalysisResultServiceIT(
     private val service: PersistAnalysisResultService,
     private val analysisJobJpaRepository: AnalysisJobJpaRepository,
-    private val noteJpaRepository: NoteJpaRepository,
-    private val projectJpaRepository: ProjectJpaRepository,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
+    private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test
     fun `SUCCEEDED callback을 저장하고 상태를 전이한다`() {
@@ -68,10 +61,6 @@ class PersistAnalysisResultServiceIT(
         }.isInstanceOf(AnalysisJobNotFoundException::class.java)
     }
 
-    private fun savePendingJob(): AnalysisJob {
-        val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀"))
-        val project = projectJpaRepository.saveAndFlush(Project.create(requireNotNull(workspace.id), "출시"))
-        val note = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "회의"))
-        return analysisJobJpaRepository.saveAndFlush(AnalysisJob.create(requireNotNull(note.id)))
-    }
+    private fun savePendingJob(): AnalysisJob =
+        analysisJobJpaRepository.saveAndFlush(AnalysisJob.create(requireNotNull(fixtures.noteOnly().id)))
 }

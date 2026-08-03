@@ -3,24 +3,41 @@ package com.heymoa.agentchat.infra.ai
 import com.heymoa.agentchat.application.exception.AgentChatStreamException
 import com.heymoa.agentchat.infra.ai.dto.AgentChatMessageApiRequest
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.mockserver.MockServers
 import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
-import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Test
-import org.springframework.test.context.DynamicPropertyRegistry
-import org.springframework.test.context.DynamicPropertySource
 
 class AgentChatSseClientIT(private val client: AgentChatSseClient) : AbstractIntegrationTest() {
+    private val server get() = MockServers.ai
+
     private fun request() = AgentChatMessageApiRequest(
         message = "안녕",
         scope = "workspace",
         workspaceId = "0HZX2K7M9Q4AB",
         noteId = null,
         requestedBy = "테스트",
-        toolCredentials = emptyMap(),
+        // 빈 맵이면 필드가 통째로 빠져도 본문이 그럴듯해 보인다. 값을 실어야 유실이 드러난다.
+        toolCredentials = mapOf("LINEAR" to "lin-at-1"),
     )
+
+    /**
+     * 응답만 enqueue하고 넘어가면 **요청 본문이 통째로 비어도 초록**이다 (APP-217). 도착한 요청을
+     * 열어 계약 필드가 실제로 실렸는지 본다 — 특히 `toolCredentials`는 빠져도 SSE 파싱이 멀쩡하다.
+     */
+    private fun assertSentRequest() {
+        val recorded = server.takeRequest()
+        assertThat(recorded.method).isEqualTo("POST")
+        assertThat(recorded.path).isEqualTo("/internal/v1/agent-chats/0HZX2K7M9Q4AB/messages")
+        assertThat(recorded.getHeader("Content-Type")).contains("application/json")
+        assertThat(recorded.body.readUtf8())
+            .contains("\"message\":\"안녕\"")
+            .contains("\"scope\":\"workspace\"")
+            .contains("\"workspaceId\":\"0HZX2K7M9Q4AB\"")
+            .contains("\"requestedBy\":\"테스트\"")
+            .contains("\"toolCredentials\":{\"LINEAR\":\"lin-at-1\"}")
+    }
 
     @Test
     fun `SSE 이벤트를 순서대로 전달하고 message_end content를 반환한다`() {
@@ -49,6 +66,7 @@ class AgentChatSseClientIT(private val client: AgentChatSseClient) : AbstractInt
         assertThat(events.map { it.first }).containsExactly("message_start", "token", "token", "message_end")
         assertThat(events[1].second).contains("\"delta\":\"안\"")
         assertThat(content).isEqualTo("안녕하세요")
+        assertSentRequest()
     }
 
     @Test
@@ -71,6 +89,7 @@ class AgentChatSseClientIT(private val client: AgentChatSseClient) : AbstractInt
 
         assertThat(events).containsExactly("token", "error")
         assertThat(content).isNull()
+        assertSentRequest()
     }
 
     @Test
@@ -79,6 +98,7 @@ class AgentChatSseClientIT(private val client: AgentChatSseClient) : AbstractInt
 
         assertThatThrownBy { client.stream("0HZX2K7M9Q4AB", request()) { _, _ -> } }
             .isInstanceOf(AgentChatStreamException::class.java)
+        assertSentRequest()
     }
 
     @Test
@@ -95,6 +115,7 @@ class AgentChatSseClientIT(private val client: AgentChatSseClient) : AbstractInt
 
         assertThatThrownBy { client.stream("0HZX2K7M9Q4AB", request()) { _, _ -> } }
             .isInstanceOf(AgentChatStreamException::class.java)
+        assertSentRequest()
     }
 
     @Test
@@ -111,6 +132,7 @@ class AgentChatSseClientIT(private val client: AgentChatSseClient) : AbstractInt
 
         assertThatThrownBy { client.stream("0HZX2K7M9Q4AB", request()) { _, _ -> } }
             .isInstanceOf(AgentChatStreamException::class.java)
+        assertSentRequest()
     }
 
     @Test
@@ -127,24 +149,9 @@ class AgentChatSseClientIT(private val client: AgentChatSseClient) : AbstractInt
 
         assertThatThrownBy { client.stream("0HZX2K7M9Q4AB", request()) { _, _ -> } }
             .isInstanceOf(AgentChatStreamException::class.java)
+        assertSentRequest()
     }
 
     private fun sse(body: String): MockResponse =
         MockResponse().setHeader("Content-Type", "text/event-stream").setBody(body)
-
-    companion object {
-        private val server = MockWebServer().apply { start() }
-
-        @JvmStatic
-        @DynamicPropertySource
-        fun aiEndpoint(registry: DynamicPropertyRegistry) {
-            registry.add("analysis.ai.base-url") { server.url("/").toString() }
-        }
-
-        @JvmStatic
-        @AfterAll
-        fun shutdown() {
-            server.shutdown()
-        }
-    }
 }

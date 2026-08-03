@@ -91,6 +91,9 @@ class OAuthTokenClientIT {
 
         assertThatThrownBy { client().exchangeAuthorizationCode(ToolProvider.LINEAR, "bad") }
             .isInstanceOf(OAuthExchangeException::class.java)
+
+        // 4xx 경로도 요청은 나갔다. 본문이 비어서 받은 400을 "provider가 거절했다"로 읽지 않게 한다.
+        assertThat(server.takeRequest().body.readUtf8()).contains("code=bad").contains("client_id=linear-client")
     }
 
     @Test
@@ -99,5 +102,7 @@ class OAuthTokenClientIT {
 
         assertThatThrownBy { client().exchangeAuthorizationCode(ToolProvider.LINEAR, "auth-code") }
             .isInstanceOf(OAuthExchangeException::class.java)
+
+        assertThat(server.takeRequest().body.readUtf8()).contains("code=auth-code")
     }
 }

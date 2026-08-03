@@ -3,13 +3,8 @@ package com.heymoa.agentchat.application
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
-import com.heymoa.agentchat.saveMemberWithNote
-import com.heymoa.note.infra.persistence.NoteJpaRepository
-import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
-import com.heymoa.user.infra.persistence.UserJpaRepository
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
-import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
+import com.heymoa.support.fixture.Fixtures
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.data.repository.findByIdOrNull
@@ -21,11 +16,7 @@ class ExpireStaleToolApprovalsServiceIT(
     private val service: ExpireStaleToolApprovalsService,
     private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
     private val toolApprovalRepository: ToolApprovalRepository,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
-    private val userJpaRepository: UserJpaRepository,
-    private val memberJpaRepository: WorkspaceMemberJpaRepository,
-    private val projectJpaRepository: ProjectJpaRepository,
-    private val noteJpaRepository: NoteJpaRepository,
+    private val fixtures: Fixtures,
     private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
     @Test
@@ -82,13 +73,7 @@ class ExpireStaleToolApprovalsServiceIT(
         )
     }
 
-    private fun saveUserId(): String = saveMemberWithNote(
-        workspaceJpaRepository,
-        userJpaRepository,
-        memberJpaRepository,
-        projectJpaRepository,
-        noteJpaRepository,
-    ).userId
+    private fun saveUserId(): String = fixtures.memberWithNote().userId
 
     companion object {
         // chat_id에는 FK가 없다(부모 테이블이 개인·공유 둘) — 13자리 형식만 맞으면 된다.

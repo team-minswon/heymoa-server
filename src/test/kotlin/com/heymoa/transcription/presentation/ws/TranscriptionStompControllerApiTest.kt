@@ -1,0 +1,144 @@
+package com.heymoa.transcription.presentation.ws
+
+import com.heymoa.note.domain.Note
+import com.heymoa.support.AbstractApiTest
+import com.heymoa.support.elevenlabs.MockElevenLabs
+import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.stomp.TranscriptionSocket
+import com.heymoa.support.stomp.TranscriptionSocketClient
+import com.heymoa.support.stomp.TranscriptionSocketClient.Companion.ALLOWED_ORIGIN
+import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
+import io.restassured.RestAssured.given
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.Test
+import java.util.concurrent.TimeUnit
+
+/**
+ * STOMP 엔드포인트 자체를 본다 — handshake 인가, 프로토콜 오류, 비정상 종료.
+ *
+ * **정상 전사 흐름은 여기 없다.** 그것은 REST 넷과 STOMP를 잇는 흐름이라
+ * `TranscriptionAcceptanceTest`가 본다.
+ */
+class TranscriptionStompControllerApiTest(
+    private val fixtures: Fixtures,
+    private val segmentJpaRepository: TranscriptSegmentJpaRepository,
+    private val socketClient: TranscriptionSocketClient,
+) : AbstractApiTest() {
+    @Test
+    fun `인증 쿠키가 없으면 STOMP handshake를 거부한다`() {
+        val fixture = saveFixture()
+        val sessionId = createSession(fixture.note, accessToken(fixture.user))
+
+        assertThatThrownBy { connect(sessionId, null, ALLOWED_ORIGIN) }
+    }
+
+    @Test
+    fun `허용되지 않은 Origin은 STOMP handshake를 거부한다`() {
+        val fixture = saveFixture()
+        val token = accessToken(fixture.user)
+        val sessionId = createSession(fixture.note, token)
+
+        assertThatThrownBy { connect(sessionId, token, "https://evil.example") }
+    }
+
+    @Test
+    fun `다른 워크스페이스 사용자의 세션 연결을 거부한다`() {
+        val owner = saveFixture()
+        val outsider = saveFixture()
+        val sessionId = createSession(owner.note, accessToken(owner.user))
+        connect(sessionId, accessToken(outsider.user), ALLOWED_ORIGIN).use { rejected ->
+            assertThat(rejected.await("error")["code"].asText()).isEqualTo("STT_CONNECTION_FAILED")
+        }
+    }
+
+    @Test
+    fun `같은 전사 세션의 두 번째 STOMP 연결만 거부한다`() {
+        val fixture = saveFixture()
+        val token = accessToken(fixture.user)
+        val sessionId = createSession(fixture.note, token)
+        connect(sessionId, token, ALLOWED_ORIGIN).use { first ->
+            first.await("connected")
+            connect(sessionId, token, ALLOWED_ORIGIN).use { rejected ->
+                assertThat(rejected.await("error")["code"].asText()).isEqualTo("STT_CONNECTION_FAILED")
+                assertThat(first.messages).isEmpty()
+            }
+        }
+        awaitStatus(sessionId, token, "INTERRUPTED", "CLIENT_DISCONNECTED")
+    }
+
+    @Test
+    fun `잘못된 PCM body는 오류 event로 세션을 중단한다`() {
+        listOf(byteArrayOf(0), byteArrayOf()).forEach { invalidAudio ->
+            val fixture = saveFixture()
+            val token = accessToken(fixture.user)
+            val sessionId = createSession(fixture.note, token)
+            connect(sessionId, token, ALLOWED_ORIGIN).use { socket ->
+                socket.await("connected")
+                socket.send(sessionId, "audio", invalidAudio)
+
+                assertThat(socket.await("error")["code"].asText()).isEqualTo("INVALID_AUDIO_FRAME")
+                awaitStatus(sessionId, token, "INTERRUPTED", "CLIENT_PROTOCOL_ERROR")
+            }
+        }
+    }
+
+    @Test
+    fun `브라우저 disconnect는 저장된 final을 유지하고 세션을 중단한다`() {
+        val fixture = saveFixture()
+        val token = accessToken(fixture.user)
+        val sessionId = createSession(fixture.note, token)
+        MockElevenLabs.server.enqueueTranscript(listOf("저장된 "), "저장된 전사")
+        val socket = connect(sessionId, token, ALLOWED_ORIGIN)
+        socket.await("connected")
+        socket.send(sessionId, "audio", byteArrayOf(0, 0))
+        socket.send(sessionId, "commit")
+        val final = socket.await("final")
+
+        socket.close()
+
+        awaitStatus(sessionId, token, "INTERRUPTED", "CLIENT_DISCONNECTED")
+        assertThat(segmentJpaRepository.existsById(final["segmentId"].asText())).isTrue()
+    }
+
+    @Test
+    fun `ElevenLabs failure는 오류 event로 세션을 중단한다`() {
+        val fixture = saveFixture()
+        val token = accessToken(fixture.user)
+        val sessionId = createSession(fixture.note, token)
+        MockElevenLabs.server.enqueueFailure("transcriber_error", "upstream failed")
+        connect(sessionId, token, ALLOWED_ORIGIN).use { socket ->
+            socket.await("connected")
+            socket.send(sessionId, "audio", byteArrayOf(0, 0))
+            socket.send(sessionId, "commit")
+
+            assertThat(socket.await("error")["code"].asText()).isEqualTo("STT_TRANSCRIPTION_FAILED")
+            awaitStatus(sessionId, token, "INTERRUPTED", "STT_PROVIDER_ERROR")
+        }
+    }
+
+    private fun saveFixture() = fixtures.memberWithNote()
+
+    private fun createSession(note: Note, token: String): String = given()
+        .cookie(cookieName(), token)
+        .post("/v1/notes/${note.id}/transcription-sessions")
+        .then().statusCode(201)
+        .extract().path("data.sessionId")
+
+    private fun connect(sessionId: String, token: String?, origin: String): TranscriptionSocket =
+        socketClient.connect(sessionId, token?.let { "${cookieName()}=$it" }, origin)
+
+    private fun awaitStatus(sessionId: String, token: String, status: String, endReason: String?) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+        while (System.nanoTime() < deadline) {
+            val response = given().cookie(cookieName(), token)
+                .get("/v1/transcription-sessions/$sessionId")
+            if (response.path<String>("data.status") == status) {
+                assertThat(response.path<String?>("data.endReason")).isEqualTo(endReason)
+                return
+            }
+            Thread.sleep(50)
+        }
+        error("전사 세션이 $status 상태가 되지 않았습니다.")
+    }
+}

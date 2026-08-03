@@ -81,6 +81,18 @@ class TranscriptionStompControllerTest :
                 verify(exactly = 0) { fixture.streamHandler.receiveAudio(otherSessionId, any()) }
             }
 
+            it("이미 바인딩된 STOMP session의 두 번째 connect를 거절하고 기존 세션을 끊는다") {
+                // destination 불일치와 달리 여기서 끊기는 것은 **이미 정상 동작 중인** 세션이다.
+                // 새로 요청한 세션이 아니라 바인딩되어 있던 세션에 clientProtocolError가 가야 한다.
+                val fixture = fixture()
+
+                fixture.controller.connect(otherSessionId, stompSessionId, replyId, Principal { userId })
+
+                verify(exactly = 1) { fixture.streamHandler.clientProtocolError(transcriptionSessionId) }
+                verify(exactly = 1) { fixture.streamHandler.connect(userId, transcriptionSessionId, any()) }
+                verify(exactly = 0) { fixture.streamHandler.connect(any(), otherSessionId, any()) }
+            }
+
             it("terminal event 이후 STOMP disconnect는 완료 세션을 중단하지 않는다") {
                 val fixture = fixture()
                 fixture.callback.captured(TranscriptionStreamEvent.Completed(transcriptionSessionId))

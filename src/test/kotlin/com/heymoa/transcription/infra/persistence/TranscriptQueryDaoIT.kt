@@ -1,15 +1,10 @@
 package com.heymoa.transcription.infra.persistence
 
-import com.heymoa.note.domain.Note
-import com.heymoa.note.infra.persistence.NoteJpaRepository
-import com.heymoa.project.domain.Project
-import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.application.TranscriptQueryDao
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.workspace.domain.Workspace
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Instant
@@ -18,16 +13,13 @@ class TranscriptQueryDaoIT(
     private val transcriptQueryDao: TranscriptQueryDao,
     private val sessionJpaRepository: TranscriptionSessionJpaRepository,
     private val segmentJpaRepository: TranscriptSegmentJpaRepository,
-    private val noteJpaRepository: NoteJpaRepository,
-    private val projectJpaRepository: ProjectJpaRepository,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
+    private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test
     fun `노트의 여러 세션 전사를 세션과 순서대로 조회한다`() {
-        val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀"))
-        val project = projectJpaRepository.saveAndFlush(Project.create(requireNotNull(workspace.id), "출시"))
-        val note = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "회의"))
-        val other = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "다른 회의"))
+        val project = fixtures.project(fixtures.workspace())
+        val note = fixtures.note(project)
+        val other = fixtures.note(project, "다른 회의")
         val firstSession = saveCompletedSession(requireNotNull(note.id), Instant.parse("2026-07-13T00:00:00Z"))
         val secondSession = saveCompletedSession(requireNotNull(note.id), Instant.parse("2026-07-13T00:01:00Z"))
         val otherSession = saveCompletedSession(requireNotNull(other.id), Instant.parse("2026-07-13T00:02:00Z"))

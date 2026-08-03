@@ -61,6 +61,13 @@ class AgentChatApprovalClientIT {
     fun `AI가 승인을 모르면 404를 false로 바꾼다`() {
         server.enqueue(MockResponse().setResponseCode(404))
 
-        assertThat(client().resolve("0HZX2K7M9Q4AB", "0K9GVJT2C4Q1Z", "APPROVE")).isFalse()
+        assertThat(client().resolve("0HZX2K7M9Q4AB", "0K9GVJT2C4Q1Z", "REJECT")).isFalse()
+
+        // 404를 false로 바꾸는 경로에서도 결정이 실려 나갔는지 본다 — 본문이 비면 AI는 404가 아니라
+        // 400을 줬을 것이고, 그러면 이 테스트가 검증하는 매핑 자체가 허구다.
+        val recorded = server.takeRequest()
+        assertThat(recorded.method).isEqualTo("POST")
+        assertThat(recorded.path).isEqualTo("/internal/v1/agent-chats/0HZX2K7M9Q4AB/approvals/0K9GVJT2C4Q1Z")
+        assertThat(recorded.body.readUtf8()).isEqualTo("""{"decision":"REJECT"}""")
     }
 }

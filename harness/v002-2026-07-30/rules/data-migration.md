@@ -8,9 +8,8 @@ Flyway가 `src/main/resources/db/migration/`에서 기동 전에 돕니다. **�
 기존 행의 값을 `UPDATE`로 덮으면 **그 값은 사라집니다.** 되돌릴 계획이 없으면 나중에 복원이
 추측이 됩니다.
 
-실제로 그렇게 됐습니다. `V16`이 `UPDATE notes SET meeting_status='IN_PROGRESS' WHERE
-meeting_status='PAUSED'`로 덮었고, 이틀 뒤 `V17`이 다른 컬럼으로 복원을 시도했지만 식이
-휴리스틱이라 **원래 `IN_PROGRESS`였던 행과 `PAUSED`였던 행을 구분하지 못합니다.**
+되돌리려는 마이그레이션은 대개 **다른 컬럼에서 원래 값을 추측**하게 되는데, 그 식은
+휴리스틱이라 원래부터 그 값이던 행과 덮인 행을 구분하지 못합니다.
 
 덮기 전에 셋 중 하나를 고릅니다.
 

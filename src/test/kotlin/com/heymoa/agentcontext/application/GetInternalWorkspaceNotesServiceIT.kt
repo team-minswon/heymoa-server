@@ -1,33 +1,18 @@
 package com.heymoa.agentcontext.application
 
-import com.heymoa.agentchat.saveMemberWithNote
 import com.heymoa.analysis.domain.AnalysisJob
 import com.heymoa.analysis.infra.persistence.AnalysisJobJpaRepository
-import com.heymoa.note.infra.persistence.NoteJpaRepository
-import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
-import com.heymoa.user.infra.persistence.UserJpaRepository
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
-import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
+import com.heymoa.support.fixture.Fixtures
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
 class GetInternalWorkspaceNotesServiceIT(
     private val service: GetInternalWorkspaceNotesService,
     private val analysisJobJpaRepository: AnalysisJobJpaRepository,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
-    private val userJpaRepository: UserJpaRepository,
-    private val memberJpaRepository: WorkspaceMemberJpaRepository,
-    private val projectJpaRepository: ProjectJpaRepository,
-    private val noteJpaRepository: NoteJpaRepository,
+    private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
-    private fun fixture() = saveMemberWithNote(
-        workspaceJpaRepository,
-        userJpaRepository,
-        memberJpaRepository,
-        projectJpaRepository,
-        noteJpaRepository,
-    )
+    private fun fixture() = fixtures.memberWithNote()
 
     @Test
     fun `워크스페이스의 노트를 분석 존재 여부와 함께 반환하고 다른 워크스페이스는 제외한다`() {

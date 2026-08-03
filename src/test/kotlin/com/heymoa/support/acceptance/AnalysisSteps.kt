@@ -1,0 +1,75 @@
+package com.heymoa.support.acceptance
+
+import com.heymoa.common.presentation.api.security.InternalTokenAuthenticationFilter.Companion.INTERNAL_TOKEN_HEADER
+import com.heymoa.support.mockserver.MockServers
+import com.heymoa.user.domain.User
+import io.restassured.RestAssured.given
+import io.restassured.response.ValidatableResponse
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.RecordedRequest
+import org.springframework.beans.factory.annotation.Value
+import org.springframework.stereotype.Component
+
+/**
+ * 회의 종료와 분석에 관한 인수 테스트 단계.
+ *
+ * 이 흐름만 **바깥 두 방향**을 함께 탄다 — 나가는 heymoa-ai 호출([MockServers.ai])과 들어오는
+ * 콜백(`/internal/...`, 쿠키가 아니라 내부 토큰으로 인증)이다. 그래서 여기가 mock 서버를 직접 만진다.
+ */
+@Component
+class AnalysisSteps(private val auth: AcceptanceAuth, @param:Value("\${internal-api.token}") private val 내부토큰: String) {
+    // ── 준비 ──────────────────────────────────────────────
+
+    /** heymoa-ai가 분석을 접수했다고 답하게 만든다. */
+    fun ai가_접수한다(분석ID: String) {
+        MockServers.ai.enqueue(
+            MockResponse()
+                .setResponseCode(202)
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"analysisId":"$분석ID","status":"ACCEPTED"}"""),
+        )
+    }
+
+    /** heymoa-ai가 되돌릴 수 없는 400을 답하게 만든다. */
+    fun ai가_거절한다(코드: String, 메시지: String) {
+        MockServers.ai.enqueue(
+            MockResponse()
+                .setResponseCode(400)
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"code":"$코드","message":"$메시지"}"""),
+        )
+    }
+
+    // ── 실행 ──────────────────────────────────────────────
+
+    /** 회의를 종료하고 만들어진 분석 ID를 돌려준다. 응답은 202다 — 접수만 하고 결과는 콜백으로 온다. */
+    fun 회의를_종료한다(사용자: User, 노트ID: String): String = auth.로그인한(사용자)
+        .post("/v1/notes/$노트ID/meeting-end")
+        .then()
+        .statusCode(202)
+        .extract()
+        .path("data.analysisId")
+
+    /** heymoa-ai가 결과를 돌려준다. 쿠키가 아니라 내부 토큰으로 인증한다. */
+    fun ai가_결과를_보낸다(분석ID: String, 개요: String, 액션아이템: String, 인사이트: String): ValidatableResponse = given()
+        .header(INTERNAL_TOKEN_HEADER, 내부토큰)
+        .body(
+            mapOf(
+                "status" to "SUCCEEDED",
+                "overview" to 개요,
+                "actionItems" to 액션아이템,
+                "insights" to 인사이트,
+            ),
+        )
+        .post("/internal/v1/callbacks/analyses/$분석ID")
+        .then()
+
+    // ── 확인 ──────────────────────────────────────────────
+
+    /** heymoa-ai에 실제로 도착한 요청. 응답만 `enqueue`하고 넘어가면 본문 유실을 못 본다. */
+    fun ai가_받은_요청(): RecordedRequest = MockServers.ai.takeRequest()
+
+    fun 최신_분석을_조회한다(사용자: User, 노트ID: String): ValidatableResponse = auth.로그인한(사용자)
+        .get("/v1/notes/$노트ID/analyses/latest")
+        .then()
+}
