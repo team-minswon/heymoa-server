@@ -121,7 +121,7 @@ class AuthControllerDocsTest : AbstractDocsTest() {
     }
 
     @Test
-    fun `리프레시 토큰이 유효하지 않으면 잘못된 요청을 응답한다`() {
+    fun `리프레시 토큰이 유효하지 않으면 인증 실패를 응답한다`() {
         every { refreshTokensService(any()) } throws InvalidRefreshTokenException()
 
         mockMvc.perform(
@@ -130,11 +130,11 @@ class AuthControllerDocsTest : AbstractDocsTest() {
                 .header(HttpHeaders.COOKIE, "refresh_token=${DocsFixtures.REFRESH_TOKEN}")
                 .accept(MediaType.APPLICATION_JSON),
         )
-            .andExpect(status().isBadRequest)
+            .andExpect(status().isUnauthorized)
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
             .andExpect(jsonPath("$.success").value(false))
             .andExpect(jsonPath("$.data").isEmpty)
-            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+            .andExpect(jsonPath("$.error.code").value("INVALID_REFRESH_TOKEN"))
             .andDo(
                 document(
                     identifier = "refreshTokens_InvalidRefreshTokenException",
