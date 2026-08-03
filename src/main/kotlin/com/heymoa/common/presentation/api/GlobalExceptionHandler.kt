@@ -28,6 +28,8 @@ import com.heymoa.user.application.exception.UserNotFoundException
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
 import com.heymoa.workspace.application.exception.DuplicatePendingInvitationException
 import com.heymoa.workspace.application.exception.InvitationAccessDeniedException
+import com.heymoa.workspace.application.exception.InvitationEmailMismatchException
+import com.heymoa.workspace.application.exception.InvitationExpiredException
 import com.heymoa.workspace.application.exception.InvitationNotFoundException
 import com.heymoa.workspace.application.exception.InvitationNotPendingException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
@@ -67,6 +69,8 @@ class GlobalExceptionHandler {
             is InvitationNotFoundException -> AppErrorType.INVITATION_NOT_FOUND
             is InvitationNotPendingException -> AppErrorType.INVITATION_NOT_PENDING
             is InvitationAccessDeniedException -> AppErrorType.INVITATION_ACCESS_DENIED
+            is InvitationExpiredException -> AppErrorType.INVITATION_EXPIRED
+            is InvitationEmailMismatchException -> AppErrorType.INVITATION_EMAIL_MISMATCH
             is ProjectNotFoundException -> AppErrorType.PROJECT_NOT_FOUND
             is ProjectHasNotesException -> AppErrorType.PROJECT_HAS_NOTES
             is NoteNotFoundException -> AppErrorType.NOTE_NOT_FOUND

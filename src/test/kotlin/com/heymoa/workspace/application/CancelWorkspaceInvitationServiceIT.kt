@@ -3,6 +3,7 @@ package com.heymoa.workspace.application
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
+import com.heymoa.workspace.application.exception.InvitationExpiredException
 import com.heymoa.workspace.application.exception.InvitationNotFoundException
 import com.heymoa.workspace.application.exception.InvitationNotPendingException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
@@ -25,6 +26,7 @@ class CancelWorkspaceInvitationServiceIT(
     private val workspaceJpaRepository: WorkspaceJpaRepository,
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
     private val userJpaRepository: UserJpaRepository,
+    private val jdbcTemplate: org.springframework.jdbc.core.JdbcTemplate,
 ) : AbstractIntegrationTest() {
     @Test
     fun `ADMIN이 초대를 취소하면 상태가 CANCELED가 된다`() {
@@ -77,6 +79,20 @@ class CancelWorkspaceInvitationServiceIT(
 
         assertThatThrownBy { cancelWorkspaceInvitationService(f.workspaceId, f.invitationId, f.adminId) }
             .isInstanceOf(InvitationNotPendingException::class.java)
+    }
+
+    @Test
+    fun `만료된 초대는 취소하면 409가 나고 EXPIRED 전이가 남는다`() {
+        val f = fixture()
+        jdbcTemplate.update(
+            "UPDATE workspace_invitations SET expires_at = now() - interval '1 hour' WHERE id = ?",
+            f.invitationId,
+        )
+
+        assertThatThrownBy { cancelWorkspaceInvitationService(f.workspaceId, f.invitationId, f.adminId) }
+            .isInstanceOf(InvitationExpiredException::class.java)
+        assertThat(requireNotNull(workspaceInvitationRepository.findById(f.invitationId)).status)
+            .isEqualTo(WorkspaceInvitationStatus.EXPIRED)
     }
 
     private fun fixture(): Fixture {
