@@ -43,5 +43,33 @@ class NoteControllerApiTest(private val fixtures: Fixtures) : AbstractApiTest() 
             .body("error.code", equalTo("UNAUTHORIZED"))
     }
 
+    @Test
+    fun `참여자를 교체하면 저장되고 워크스페이스 밖 사용자는 거부한다`() {
+        val fixture = saveFixture()
+        val teammate = fixtures.addMember(fixture.workspace, "동료")
+        val outsider = fixtures.user(fixtures.workspace("타 워크스페이스"), "외부인")
+
+        given().cookie(cookieName(), accessToken(fixture.user))
+            .body(mapOf("userIds" to listOf(teammate.id)))
+            .put("/v1/notes/${fixture.note.id}/participants")
+            .then().statusCode(200)
+            .body("data.participants.size()", equalTo(1))
+            .body("data.participants[0].userId", equalTo(teammate.id))
+
+        // 멤버십 조회가 목이 아니라 실제 DB를 타는 유일한 자리다. 단위 테스트는
+        // WorkspaceMemberQueryDao를 목으로 세워 이 판정을 원리적으로 못 본다.
+        given().cookie(cookieName(), accessToken(fixture.user))
+            .body(mapOf("userIds" to listOf(outsider.id)))
+            .put("/v1/notes/${fixture.note.id}/participants")
+            .then().statusCode(400)
+            .body("error.code", equalTo("NOT_WORKSPACE_MEMBER"))
+
+        // 거부된 교체가 앞의 참여자를 지우지 않았는가 — 교체는 delete 후 insert라 여기가 급소다.
+        given().cookie(cookieName(), accessToken(fixture.user))
+            .get("/v1/notes/${fixture.note.id}")
+            .then().statusCode(200)
+            .body("data.participants[0].userId", equalTo(teammate.id))
+    }
+
     private fun saveFixture() = fixtures.memberWithNote()
 }
