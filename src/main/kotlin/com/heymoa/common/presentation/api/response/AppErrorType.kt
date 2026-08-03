@@ -21,6 +21,8 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     INVITATION_NOT_FOUND(HttpStatus.NOT_FOUND, "초대를 찾을 수 없습니다."),
     INVITATION_NOT_PENDING(HttpStatus.CONFLICT, "이미 처리된 초대입니다."),
     INVITATION_ACCESS_DENIED(HttpStatus.FORBIDDEN, "초대를 처리할 권한이 없습니다."),
+    INVITATION_EXPIRED(HttpStatus.CONFLICT, "만료된 초대입니다."),
+    INVITATION_EMAIL_MISMATCH(HttpStatus.FORBIDDEN, "초대 대상 이메일이 아닙니다."),
 
     // project
     PROJECT_NOT_FOUND(HttpStatus.NOT_FOUND, "프로젝트를 찾을 수 없습니다."),

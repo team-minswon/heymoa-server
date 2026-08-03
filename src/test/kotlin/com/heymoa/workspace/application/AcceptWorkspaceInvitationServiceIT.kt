@@ -5,6 +5,7 @@ import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
 import com.heymoa.workspace.application.exception.InvitationAccessDeniedException
+import com.heymoa.workspace.application.exception.InvitationExpiredException
 import com.heymoa.workspace.application.exception.InvitationNotFoundException
 import com.heymoa.workspace.application.exception.InvitationNotPendingException
 import com.heymoa.workspace.domain.Workspace
@@ -30,6 +31,7 @@ class AcceptWorkspaceInvitationServiceIT(
     private val workspaceJpaRepository: WorkspaceJpaRepository,
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
     private val userJpaRepository: UserJpaRepository,
+    private val jdbcTemplate: org.springframework.jdbc.core.JdbcTemplate,
 ) : AbstractIntegrationTest() {
     @Test
     fun `초대를 수락하면 멤버가 추가되고 기본 워크스페이스는 유지된다`() {
@@ -90,6 +92,17 @@ class AcceptWorkspaceInvitationServiceIT(
     }
 
     @Test
+    fun `만료된 초대는 수락하면 409가 나고 EXPIRED 전이가 남는다`() {
+        val f = fixture()
+        forceExpire(f.invitationId)
+
+        assertThatThrownBy { acceptWorkspaceInvitationService(f.invitationId, f.inviteeId) }
+            .isInstanceOf(InvitationExpiredException::class.java)
+        assertThat(requireNotNull(workspaceInvitationRepository.findById(f.invitationId)).status)
+            .isEqualTo(WorkspaceInvitationStatus.EXPIRED)
+    }
+
+    @Test
     fun `동시에 두 번 수락해도 멤버는 한 번만 추가된다`() {
         val f = fixture()
         val results = runConcurrently(
@@ -122,6 +135,13 @@ class AcceptWorkspaceInvitationServiceIT(
             WorkspaceInvitationStatus.CANCELED -> assertThat(member).isNull()
             else -> throw AssertionError("경합 후 상태는 ACCEPTED 또는 CANCELED여야 합니다: ${invitation.status}")
         }
+    }
+
+    private fun forceExpire(invitationId: String) {
+        jdbcTemplate.update(
+            "UPDATE workspace_invitations SET expires_at = now() - interval '1 hour' WHERE id = ?",
+            invitationId,
+        )
     }
 
     private fun runConcurrently(vararg actions: () -> Unit): List<Throwable?> {
