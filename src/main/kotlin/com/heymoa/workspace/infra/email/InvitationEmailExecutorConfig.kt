@@ -21,6 +21,10 @@ class InvitationEmailExecutorConfig {
         maxPoolSize = 2
         queueCapacity = 100
         setThreadNamePrefix("invitation-email-")
+        // 종료 시 큐에 남은 발송을 버리지 않는다 — 초대는 이미 커밋됐는데 메일만 유실되면
+        // 미가입자는 합류 경로가 없다. 10초 안에 못 비우면 그때는 재초대가 복구 경로
+        setWaitForTasksToCompleteOnShutdown(true)
+        setAwaitTerminationSeconds(10)
         // 요청 스레드의 MDC(requestId)를 발송 스레드로 옮긴다 — 발송 실패 로그를 요청과 연결한다
         setTaskDecorator(mdcPropagating())
         initialize()

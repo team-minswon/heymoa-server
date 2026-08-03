@@ -11,6 +11,8 @@ import org.springframework.context.annotation.Primary
  * E2E가 acceptUrl에서 토큰 원본을 꺼내는 유일한 통로다(원본은 DB에 없다).
  */
 class RecordingInvitationEmailSender : SendInvitationEmailHandler {
+    // 발송 스레드가 쓰고 테스트 스레드가 폴링한다 — 가시성 보장
+    @Volatile
     var lastEmail: InvitationEmail? = null
         private set
 
