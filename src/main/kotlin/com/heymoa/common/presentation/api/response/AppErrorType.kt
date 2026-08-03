@@ -10,6 +10,11 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     FORBIDDEN(HttpStatus.FORBIDDEN, "권한이 없습니다."),
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 내 오류가 발생했습니다."),
 
+    // auth
+    // 401 + 전용 코드여야 web이 "죽은 토큰"과 "잘못된 요청"을 가릅니다. BAD_REQUEST로
+    // 낙하하던 동안에는 회전 경쟁에서 진 재발급까지 쿠키 삭제를 유발했습니다 (APP-347).
+    INVALID_REFRESH_TOKEN(HttpStatus.UNAUTHORIZED, "세션이 만료되었습니다. 다시 로그인해 주세요."),
+
     // user
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "사용자를 찾을 수 없습니다."),
 

@@ -10,6 +10,7 @@ import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.analysis.application.exception.MeetingNotEndedException
 import com.heymoa.analysis.application.exception.MeetingNotStartedException
+import com.heymoa.auth.application.exception.InvalidRefreshTokenException
 import com.heymoa.common.domain.BaseException
 import com.heymoa.common.presentation.api.response.AppErrorType
 import com.heymoa.common.presentation.api.response.AppResponse
@@ -60,6 +61,7 @@ class GlobalExceptionHandler {
         }
 
         val errorType = when (e) {
+            is InvalidRefreshTokenException -> AppErrorType.INVALID_REFRESH_TOKEN
             is UserNotFoundException -> AppErrorType.USER_NOT_FOUND
             is WorkspaceNotFoundException -> AppErrorType.WORKSPACE_NOT_FOUND
             is WorkspaceAccessDeniedException -> AppErrorType.WORKSPACE_ACCESS_DENIED

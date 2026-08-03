@@ -51,12 +51,45 @@ class AuthControllerE2eTest(
     }
 
     @Test
-    fun `리프레시 쿠키가 없으면 잘못된 요청으로 응답한다`() {
+    fun `회전 유예 안에서는 직전 리프레시 쿠키로도 access token을 받는다`() {
+        val user = saveUser("grace@example.com")
+        val rawToken = "grace-raw-token"
+        sessionJpaRepository.saveAndFlush(
+            Session(
+                userId = requireNotNull(user.id),
+                token = refreshTokenGenerator.hash(rawToken),
+                expiresAt = Instant.now().plusSeconds(3_600),
+            ),
+        )
+        val refreshCookieName = authProperties.refreshToken.cookie.name
+
+        // 첫 요청이 회전을 이긴다.
+        given()
+            .cookie(refreshCookieName, rawToken)
+            .post("/v1/auth/refresh")
+            .then()
+            .statusCode(200)
+
+        // 같은(=이미 회전된) 토큰을 든 두 번째 요청. 경쟁에서 진 탭이 이 경로로 온다.
+        val cookies = given()
+            .cookie(refreshCookieName, rawToken)
+            .post("/v1/auth/refresh")
+            .then()
+            .statusCode(200)
+            .extract().headers().getValues(HttpHeaders.SET_COOKIE)
+
+        assertThat(cookies).anyMatch { it.startsWith("${authProperties.accessToken.cookie.name}=") }
+        // 리프레시 쿠키를 안 덮어야 이긴 쪽이 심은 새 토큰이 살아남는다.
+        assertThat(cookies).noneMatch { it.startsWith("$refreshCookieName=") }
+    }
+
+    @Test
+    fun `리프레시 쿠키가 없으면 인증 실패로 응답한다`() {
         given()
             .post("/v1/auth/refresh")
             .then()
-            .statusCode(400)
-            .body("error.code", equalTo("BAD_REQUEST"))
+            .statusCode(401)
+            .body("error.code", equalTo("INVALID_REFRESH_TOKEN"))
     }
 
     @Test

@@ -39,17 +39,18 @@ class AuthController(
             userAgent = userAgent,
         )
         val result = refreshTokensService(command)
-        val accessTokenCookie = authCookieWriter.createAccessTokenCookie(result.accessToken).toString()
-        val refreshTokenCookie = authCookieWriter.createRefreshTokenCookie(result.refreshToken).toString()
 
         servletResponse.addHeader(
             HttpHeaders.SET_COOKIE,
-            accessTokenCookie,
+            authCookieWriter.createAccessTokenCookie(result.accessToken).toString(),
         )
-        servletResponse.addHeader(
-            HttpHeaders.SET_COOKIE,
-            refreshTokenCookie,
-        )
+        // 회전 유예 안의 재발급이면 null입니다. 이미 심긴 리프레시 쿠키를 덮지 않습니다.
+        result.refreshToken?.let { refreshToken ->
+            servletResponse.addHeader(
+                HttpHeaders.SET_COOKIE,
+                authCookieWriter.createRefreshTokenCookie(refreshToken).toString(),
+            )
+        }
 
         val response = RefreshTokensResponse(message = "토큰이 갱신되었습니다.")
         val body = AppResponse.success(response)

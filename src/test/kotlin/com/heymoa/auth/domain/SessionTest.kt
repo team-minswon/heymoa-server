@@ -43,13 +43,21 @@ class SessionTest :
                 val newIpAddress = "192.168.0.1"
                 val newUserAgent = "Chrome/100.0"
 
-                session.rotate(newToken, newExpiresAt, newIpAddress, newUserAgent)
+                val previousTokenExpiresAt = now.plusSeconds(60)
+
+                session.rotate(newToken, newExpiresAt, previousTokenExpiresAt, newIpAddress, newUserAgent)
 
                 it("새로운 인증 토큰과 접속 기기 정보로 변경된다") {
                     session.token shouldBe newToken
                     session.expiresAt shouldBe newExpiresAt
                     session.ipAddress shouldBe newIpAddress
                     session.userAgent shouldBe newUserAgent
+                }
+
+                it("직전 토큰을 유예 동안 남긴다") {
+                    session.previousToken shouldBe initialToken
+                    session.acceptsPreviousToken(now) shouldBe true
+                    session.acceptsPreviousToken(previousTokenExpiresAt.plusSeconds(1)) shouldBe false
                 }
             }
 

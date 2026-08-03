@@ -12,7 +12,16 @@ data class AuthProperties(
 ) {
     data class AccessTokenProperties(val secret: String, val ttl: Duration, val cookie: CookieProperties)
 
-    data class RefreshTokenProperties(val ttl: Duration, val hashSecret: String, val cookie: CookieProperties)
+    /**
+     * [rotationGrace]는 회전 직후 직전 토큰을 계속 받아 주는 창입니다. 동시에 들어온 재발급
+     * 요청이 하나만 이기는 것은 정상이고, 진 쪽을 침해로 보면 로그인이 풀립니다 (APP-347).
+     */
+    data class RefreshTokenProperties(
+        val ttl: Duration,
+        val rotationGrace: Duration,
+        val hashSecret: String,
+        val cookie: CookieProperties,
+    )
 
     data class CookieProperties(
         val name: String,
