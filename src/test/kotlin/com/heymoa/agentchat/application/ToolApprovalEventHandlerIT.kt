@@ -4,13 +4,8 @@ import com.heymoa.agentchat.domain.NoteSharedChat
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.infra.persistence.NoteSharedChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
-import com.heymoa.agentchat.saveMemberWithNote
-import com.heymoa.note.infra.persistence.NoteJpaRepository
-import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
-import com.heymoa.user.infra.persistence.UserJpaRepository
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
-import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
+import com.heymoa.support.fixture.Fixtures
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.data.repository.findByIdOrNull
@@ -22,11 +17,7 @@ class ToolApprovalEventHandlerIT(
     private val handler: ToolApprovalEventHandler,
     private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
     private val toolApprovalRepository: ToolApprovalRepository,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
-    private val userJpaRepository: UserJpaRepository,
-    private val memberJpaRepository: WorkspaceMemberJpaRepository,
-    private val projectJpaRepository: ProjectJpaRepository,
-    private val noteJpaRepository: NoteJpaRepository,
+    private val fixtures: Fixtures,
     private val noteSharedChatJpaRepository: NoteSharedChatJpaRepository,
 ) : AbstractIntegrationTest() {
     /** 승인 등록은 실재하는 채팅을 요구한다(V18의 note_id를 그 채팅에서 채운다). */
@@ -400,13 +391,7 @@ class ToolApprovalEventHandlerIT(
     )
 
     private fun saveUserId(): String {
-        val fixture = saveMemberWithNote(
-            workspaceJpaRepository,
-            userJpaRepository,
-            memberJpaRepository,
-            projectJpaRepository,
-            noteJpaRepository,
-        )
+        val fixture = fixtures.memberWithNote()
         chatId = requireNotNull(
             noteSharedChatJpaRepository.saveAndFlush(
                 NoteSharedChat.create(fixture.noteId, fixture.workspaceId),

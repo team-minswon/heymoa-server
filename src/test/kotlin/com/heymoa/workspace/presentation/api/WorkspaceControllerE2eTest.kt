@@ -1,7 +1,5 @@
 package com.heymoa.workspace.presentation.api
 
-import com.heymoa.auth.application.TokenProvider
-import com.heymoa.common.presentation.api.security.AuthProperties
 import com.heymoa.support.AbstractE2eTest
 import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
@@ -20,8 +18,6 @@ class WorkspaceControllerE2eTest(
     private val workspaceJpaRepository: WorkspaceJpaRepository,
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
     private val userJpaRepository: UserJpaRepository,
-    private val tokenProvider: TokenProvider,
-    private val authProperties: AuthProperties,
 ) : AbstractE2eTest() {
     @Test
     fun `인증 사용자는 워크스페이스를 추가 생성한다`() {
@@ -386,8 +382,4 @@ class WorkspaceControllerE2eTest(
         .statusCode(201)
         .extract()
         .path<String>("data.workspaceId")
-
-    private fun accessToken(user: User): String = tokenProvider.issueAccessToken(requireNotNull(user.id))
-
-    private fun cookieName(): String = authProperties.accessToken.cookie.name
 }

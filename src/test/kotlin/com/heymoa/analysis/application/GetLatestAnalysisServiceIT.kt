@@ -4,32 +4,18 @@ import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
 import com.heymoa.analysis.domain.AnalysisJob
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.infra.persistence.AnalysisJobJpaRepository
-import com.heymoa.note.domain.Note
-import com.heymoa.note.infra.persistence.NoteJpaRepository
-import com.heymoa.project.domain.Project
-import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.Fixtures
 import com.heymoa.user.domain.User
-import com.heymoa.user.infra.persistence.UserJpaRepository
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
-import com.heymoa.workspace.domain.Workspace
-import com.heymoa.workspace.domain.WorkspaceMember
-import com.heymoa.workspace.domain.WorkspaceMemberRole
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
-import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
-import java.util.UUID
 
 class GetLatestAnalysisServiceIT(
     private val service: GetLatestAnalysisService,
     private val analysisJobJpaRepository: AnalysisJobJpaRepository,
-    private val noteJpaRepository: NoteJpaRepository,
-    private val projectJpaRepository: ProjectJpaRepository,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
-    private val memberJpaRepository: WorkspaceMemberJpaRepository,
-    private val userJpaRepository: UserJpaRepository,
+    private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test
     fun `PENDING 잡은 결과 필드가 null이다`() {
@@ -74,25 +60,8 @@ class GetLatestAnalysisServiceIT(
             .isInstanceOf(WorkspaceNotFoundException::class.java)
     }
 
-    private data class Fixture(val user: User, val note: Note)
+    private fun saveFixture() = fixtures.memberWithNote()
 
-    private fun saveFixture(): Fixture {
-        val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀"))
-        val user = userJpaRepository.saveAndFlush(
-            User("테스트", "${UUID.randomUUID()}@example.com", null, requireNotNull(workspace.id)),
-        )
-        memberJpaRepository.saveAndFlush(
-            WorkspaceMember(requireNotNull(workspace.id), requireNotNull(user.id), WorkspaceMemberRole.MEMBER),
-        )
-        val project = projectJpaRepository.saveAndFlush(Project.create(requireNotNull(workspace.id), "출시"))
-        val note = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "회의"))
-        return Fixture(user, note)
-    }
-
-    private fun saveOutsiderUser(): User {
-        val otherWorkspace = workspaceJpaRepository.saveAndFlush(Workspace.create("타 워크스페이스"))
-        return userJpaRepository.saveAndFlush(
-            User("외부인", "${UUID.randomUUID()}@example.com", null, requireNotNull(otherWorkspace.id)),
-        )
-    }
+    /** 멤버가 아닌 유저 — 다른 워크스페이스에 만들고 멤버십을 붙이지 않는다. */
+    private fun saveOutsiderUser(): User = fixtures.user(fixtures.workspace("타 워크스페이스"), "외부인")
 }

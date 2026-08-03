@@ -1,15 +1,11 @@
 package com.heymoa.note.domain
 
-import com.heymoa.note.infra.persistence.NoteJpaRepository
-import com.heymoa.project.domain.Project
-import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
-import com.heymoa.workspace.domain.Workspace
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
@@ -17,11 +13,9 @@ import java.time.Instant
 
 class MeetingLifecycleBackfillIT(
     private val jdbcTemplate: JdbcTemplate,
-    private val noteJpaRepository: NoteJpaRepository,
-    private val projectJpaRepository: ProjectJpaRepository,
     private val transcriptionSessionJpaRepository: TranscriptionSessionJpaRepository,
     private val userJpaRepository: UserJpaRepository,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
+    private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test
     fun `종료된 회의는 백필에서 보존한다`() {
@@ -100,11 +94,10 @@ class MeetingLifecycleBackfillIT(
     }
 
     private fun saveNote(): SavedNote {
-        val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("워크스페이스"))
-        val workspaceId = requireNotNull(workspace.id)
-        val project = projectJpaRepository.saveAndFlush(Project.create(workspaceId, "프로젝트"))
-        val note = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "회의"))
-        return SavedNote(requireNotNull(note.id), workspaceId)
+        // 백필 대상 행에 시작자를 꽂으려면 같은 워크스페이스의 유저가 필요해 워크스페이스를 따로 잡는다.
+        val workspace = fixtures.workspace()
+        val note = fixtures.note(fixtures.project(workspace))
+        return SavedNote(requireNotNull(note.id), requireNotNull(workspace.id))
     }
 
     private data class SavedNote(val id: String, val workspaceId: String)

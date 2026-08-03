@@ -3,18 +3,15 @@ package com.heymoa.workspace.application
 import com.heymoa.notification.domain.NotificationType
 import com.heymoa.notification.infra.persistence.NotificationJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
-import com.heymoa.user.domain.User
-import com.heymoa.user.infra.persistence.UserJpaRepository
+import com.heymoa.support.fixture.Fixtures
 import com.heymoa.workspace.application.dto.CreateWorkspaceInvitationCommand
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
 import com.heymoa.workspace.application.exception.DuplicatePendingInvitationException
 import com.heymoa.workspace.application.exception.InviteeNotFoundException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
-import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.domain.WorkspaceInvitationStatus
 import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
 import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import com.ninjasquad.springmockk.SpykBean
 import io.mockk.every
@@ -25,9 +22,8 @@ import org.junit.jupiter.api.Test
 class CreateWorkspaceInvitationServiceIT(
     private val createWorkspaceInvitationService: CreateWorkspaceInvitationService,
     private val notificationJpaRepository: NotificationJpaRepository,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
-    private val userJpaRepository: UserJpaRepository,
+    private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @SpykBean
     private lateinit var workspaceInvitationRepository: WorkspaceInvitationRepository
@@ -106,16 +102,13 @@ class CreateWorkspaceInvitationServiceIT(
         assertThat(second.invitationId).isNotEqualTo(first.invitationId)
     }
 
+    // 피초대자 이메일은 `command(email = ...)`가 그 값으로 사용자를 찾으므로 기본값(UUID)에 맡길 수 없다.
     private fun fixture(inviterRole: WorkspaceMemberRole = WorkspaceMemberRole.ADMIN): Fixture {
-        val workspaceId = requireNotNull(workspaceJpaRepository.save(Workspace.create("제품팀")).id)
-        val inviterId = requireNotNull(saveUser("초대자", "inviter@heymoa.com", workspaceId).id)
-        val inviteeId = requireNotNull(saveUser("피초대자", "invitee@heymoa.com", workspaceId).id)
-        workspaceMemberJpaRepository.save(WorkspaceMember(workspaceId, inviterId, inviterRole))
-        return Fixture(workspaceId, inviterId, inviteeId)
+        val workspace = fixtures.workspace()
+        val inviterId = requireNotNull(fixtures.addMember(workspace, "초대자", inviterRole).id)
+        val inviteeId = requireNotNull(fixtures.user(workspace, "피초대자", "invitee@heymoa.com").id)
+        return Fixture(requireNotNull(workspace.id), inviterId, inviteeId)
     }
-
-    private fun saveUser(name: String, email: String, workspaceId: String): User =
-        userJpaRepository.save(User(name = name, email = email, image = null, defaultWorkspaceId = workspaceId))
 
     private data class Fixture(val workspaceId: String, val inviterId: String, val inviteeId: String) {
         fun command(email: String, role: WorkspaceMemberRole = WorkspaceMemberRole.MEMBER) =

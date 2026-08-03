@@ -6,13 +6,8 @@ import com.heymoa.agentchat.domain.AgentChatMessage
 import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
-import com.heymoa.agentchat.saveMemberWithNote
-import com.heymoa.note.infra.persistence.NoteJpaRepository
-import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
-import com.heymoa.user.infra.persistence.UserJpaRepository
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
-import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
+import com.heymoa.support.fixture.Fixtures
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -21,19 +16,9 @@ class GetAgentChatMessagesServiceIT(
     private val service: GetAgentChatMessagesService,
     private val agentChatJpaRepository: AgentChatJpaRepository,
     private val agentChatMessageJpaRepository: AgentChatMessageJpaRepository,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
-    private val userJpaRepository: UserJpaRepository,
-    private val memberJpaRepository: WorkspaceMemberJpaRepository,
-    private val projectJpaRepository: ProjectJpaRepository,
-    private val noteJpaRepository: NoteJpaRepository,
+    private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
-    private fun fixture() = saveMemberWithNote(
-        workspaceJpaRepository,
-        userJpaRepository,
-        memberJpaRepository,
-        projectJpaRepository,
-        noteJpaRepository,
-    )
+    private fun fixture() = fixtures.memberWithNote()
 
     @Test
     fun `채팅 메시지를 시간순으로 반환한다`() {

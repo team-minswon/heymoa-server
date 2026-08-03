@@ -136,7 +136,17 @@ kover {
     reports {
         filters {
             excludes {
-                classes("com.heymoa.HeymoaApplicationKt", "com.heymoa.HeymoaApplication")
+                // 부트 진입점. 클래스 이름이 `HeymoaApplication*`으로 적혀 있었는데 실제 이름은
+                // `com.heymoa.Application`이라 **아무것도 걸러지지 않고 있었다.**
+                classes("com.heymoa.Application", "com.heymoa.ApplicationKt")
+
+                // Querydsl KSP 생성물(QNote·QNoteProjection 등). 손으로 쓰지 않는 코드라
+                // 커버리지 대상이 아니고, 실측상 미커버 348줄 중 104줄(30%)을 혼자 차지해
+                // 숫자를 왜곡했다.
+                //
+                // `Q*` 글롭을 쓰지 않는다 — 손으로 쓴 `QuerydslConfig`가 같이 걸린다.
+                // 생성기가 붙이는 애노테이션이 정확한 기준이다.
+                annotatedBy("com.querydsl.core.annotations.Generated")
             }
         }
     }

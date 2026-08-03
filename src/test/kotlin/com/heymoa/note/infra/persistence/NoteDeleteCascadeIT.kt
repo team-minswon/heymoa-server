@@ -10,19 +10,15 @@ import com.heymoa.agentchat.infra.persistence.NoteSharedChatMessageJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.analysis.domain.AnalysisJob
 import com.heymoa.analysis.infra.persistence.AnalysisJobJpaRepository
-import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.NoteParticipant
-import com.heymoa.project.domain.Project
-import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
-import com.heymoa.workspace.domain.Workspace
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Instant
@@ -35,8 +31,6 @@ import java.time.Instant
  */
 class NoteDeleteCascadeIT(
     private val noteJpaRepository: NoteJpaRepository,
-    private val projectJpaRepository: ProjectJpaRepository,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
     private val transcriptionSessionJpaRepository: TranscriptionSessionJpaRepository,
     private val transcriptSegmentJpaRepository: TranscriptSegmentJpaRepository,
     private val analysisJobJpaRepository: AnalysisJobJpaRepository,
@@ -46,13 +40,14 @@ class NoteDeleteCascadeIT(
     private val toolApprovalRepository: ToolApprovalRepository,
     private val noteParticipantJpaRepository: NoteParticipantJpaRepository,
     private val userJpaRepository: UserJpaRepository,
+    private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test
     fun `노트를 지우면 전사 세션과 세그먼트, 분석 잡, 공유 챗과 메시지, 승인 행, 참여자가 함께 사라진다`() {
-        val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀"))
+        // 공유 챗과 유저가 workspaceId를 받으므로 워크스페이스를 따로 잡는다.
+        val workspace = fixtures.workspace()
         val workspaceId = requireNotNull(workspace.id)
-        val project = projectJpaRepository.saveAndFlush(Project.create(workspaceId, "출시"))
-        val note = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "회의"))
+        val note = fixtures.note(fixtures.project(workspace))
         val noteId = requireNotNull(note.id)
 
         val session = transcriptionSessionJpaRepository.saveAndFlush(

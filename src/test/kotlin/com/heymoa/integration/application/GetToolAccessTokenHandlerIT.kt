@@ -5,30 +5,29 @@ import com.heymoa.integration.domain.ToolConnection
 import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.integration.infra.TokenEncryptor
 import com.heymoa.integration.infra.persistence.ToolConnectionJpaRepository
-import com.heymoa.integration.saveWorkspaceMember
 import com.heymoa.support.AbstractIntegrationTest
-import com.heymoa.user.infra.persistence.UserJpaRepository
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
-import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
+import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.mockserver.MockServers
+import com.heymoa.workspace.domain.WorkspaceMemberRole
 import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
-import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Test
-import org.springframework.test.context.DynamicPropertyRegistry
-import org.springframework.test.context.DynamicPropertySource
 import java.time.Instant
 
 class GetToolAccessTokenHandlerIT(
     private val handler: GetToolAccessTokenHandler,
     private val tokenEncryptor: TokenEncryptor,
     private val toolConnectionJpaRepository: ToolConnectionJpaRepository,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
-    private val userJpaRepository: UserJpaRepository,
-    private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
+    private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
-    private fun fixture() = saveWorkspaceMember(workspaceJpaRepository, userJpaRepository, workspaceMemberJpaRepository)
+    private val server get() = MockServers.oauth
+
+    /** tool_connections는 workspaces/users FK + 멤버 권한 검증이 있으므로 워크스페이스 멤버를 먼저 저장한다. */
+    private fun fixture(): Pair<String, String> = fixtures.workspace().let { workspace ->
+        requireNotNull(workspace.id) to
+            requireNotNull(fixtures.addMember(workspace, role = WorkspaceMemberRole.ADMIN).id)
+    }
 
     @Test
     fun `만료 시각이 여유 있으면 저장된 access token을 그대로 반환한다`() {
@@ -73,6 +72,16 @@ class GetToolAccessTokenHandlerIT(
         val row = toolConnectionJpaRepository.findByWorkspaceIdAndProvider(workspaceId, ToolProvider.LINEAR)!!
         assertThat(tokenEncryptor.decrypt(row.encryptedAccessToken)).isEqualTo("at-new")
         assertThat(tokenEncryptor.decrypt(row.encryptedRefreshToken!!)).isEqualTo("rt-new")
+
+        // 응답만 보면 저장된 rt-old를 안 실어 보내도 초록이다. 도착한 form을 열어 확인한다.
+        val recorded = server.takeRequest()
+        assertThat(recorded.method).isEqualTo("POST")
+        assertThat(recorded.path).isEqualTo("/oauth/token")
+        assertThat(recorded.body.readUtf8())
+            .contains("grant_type=refresh_token")
+            .contains("refresh_token=rt-old")
+            .contains("client_id=test-linear-client")
+            .contains("client_secret=test-linear-secret")
     }
 
     @Test
@@ -99,23 +108,5 @@ class GetToolAccessTokenHandlerIT(
 
         assertThatThrownBy { handler.invoke(workspaceId, ToolProvider.GITHUB) }
             .isInstanceOf(OAuthRefreshRequiredException::class.java)
-    }
-
-    companion object {
-        private val server = MockWebServer().apply { start() }
-
-        @JvmStatic
-        @DynamicPropertySource
-        fun tokenEndpoint(registry: DynamicPropertyRegistry) {
-            val url = server.url("/oauth/token").toString()
-            registry.add("integration.providers.linear.token-uri") { url }
-            registry.add("integration.providers.github.token-uri") { url }
-        }
-
-        @JvmStatic
-        @AfterAll
-        fun shutdown() {
-            server.shutdown()
-        }
     }
 }

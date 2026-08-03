@@ -4,13 +4,10 @@ import com.heymoa.integration.application.exception.IntegrationNotFoundException
 import com.heymoa.integration.domain.ToolConnection
 import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.integration.infra.persistence.ToolConnectionJpaRepository
-import com.heymoa.integration.saveWorkspaceMember
 import com.heymoa.support.AbstractIntegrationTest
-import com.heymoa.user.infra.persistence.UserJpaRepository
+import com.heymoa.support.fixture.Fixtures
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.domain.WorkspaceMemberRole
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
-import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -18,18 +15,22 @@ import org.junit.jupiter.api.Test
 class DisconnectToolServiceIT(
     private val service: DisconnectToolService,
     private val toolConnectionJpaRepository: ToolConnectionJpaRepository,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
-    private val userJpaRepository: UserJpaRepository,
-    private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
+    private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
+    /** tool_connections는 workspaces/users FK + 멤버 권한 검증이 있으므로 워크스페이스 멤버를 먼저 저장한다. */
+    private fun fixture(role: WorkspaceMemberRole = WorkspaceMemberRole.ADMIN): Pair<String, String> =
+        fixtures.workspace().let { workspace ->
+            requireNotNull(workspace.id) to requireNotNull(fixtures.addMember(workspace, role = role).id)
+        }
+
     @Test
     fun `ADMIN이 연동을 해제하면 삭제된다`() {
-        val fixture = saveWorkspaceMember(workspaceJpaRepository, userJpaRepository, workspaceMemberJpaRepository)
+        val (workspaceId, userId) = fixture()
         toolConnectionJpaRepository.saveAndFlush(
             ToolConnection.create(
-                fixture.workspaceId,
+                workspaceId,
                 ToolProvider.LINEAR,
-                fixture.userId,
+                userId,
                 "enc-access",
                 "enc-refresh",
                 null,
@@ -37,31 +38,26 @@ class DisconnectToolServiceIT(
             ),
         )
 
-        service(fixture.workspaceId, fixture.userId, ToolProvider.LINEAR)
+        service(workspaceId, userId, ToolProvider.LINEAR)
 
         assertThat(
-            toolConnectionJpaRepository.findByWorkspaceIdAndProvider(fixture.workspaceId, ToolProvider.LINEAR),
+            toolConnectionJpaRepository.findByWorkspaceIdAndProvider(workspaceId, ToolProvider.LINEAR),
         ).isNull()
     }
 
     @Test
     fun `MEMBER는 연동을 해제할 수 없다`() {
-        val fixture = saveWorkspaceMember(
-            workspaceJpaRepository,
-            userJpaRepository,
-            workspaceMemberJpaRepository,
-            role = WorkspaceMemberRole.MEMBER,
-        )
+        val (workspaceId, userId) = fixture(role = WorkspaceMemberRole.MEMBER)
 
-        assertThatThrownBy { service(fixture.workspaceId, fixture.userId, ToolProvider.LINEAR) }
+        assertThatThrownBy { service(workspaceId, userId, ToolProvider.LINEAR) }
             .isInstanceOf(WorkspaceAccessDeniedException::class.java)
     }
 
     @Test
     fun `연동이 없으면 예외를 던진다`() {
-        val fixture = saveWorkspaceMember(workspaceJpaRepository, userJpaRepository, workspaceMemberJpaRepository)
+        val (workspaceId, userId) = fixture()
 
-        assertThatThrownBy { service(fixture.workspaceId, fixture.userId, ToolProvider.GITHUB) }
+        assertThatThrownBy { service(workspaceId, userId, ToolProvider.GITHUB) }
             .isInstanceOf(IntegrationNotFoundException::class.java)
     }
 }

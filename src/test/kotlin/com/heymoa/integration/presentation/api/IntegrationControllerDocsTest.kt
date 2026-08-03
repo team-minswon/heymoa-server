@@ -238,6 +238,50 @@ class IntegrationControllerDocsTest : AbstractDocsTest() {
     }
 
     @Test
+    fun `provider가 오류를 반환한 콜백은 nonce 쿠키를 지우지 않는다`() {
+        // 콜백은 permitAll이라 누구나 ?error= 로 부를 수 있다. 여기서 nonce 쿠키를 만료시키면
+        // 같은 브라우저에서 진행 중이던 정상 연동이 state/nonce 검증에 실패한다.
+        every { integrationProperties.webRedirectUri } returns "https://web.test/settings/integrations"
+
+        mockMvc.perform(
+            get("/v1/integrations/{provider}/callback", "LINEAR")
+                .param("error", "access_denied")
+                .cookie(Cookie("integration_oauth_nonce_LINEAR", "nonce-abc"))
+                .header(HttpHeaders.COOKIE, "integration_oauth_nonce_LINEAR=nonce-abc"),
+        )
+            .andExpect(status().isFound)
+            .andExpect(header().string(HttpHeaders.LOCATION, containsString("status=error")))
+            .andExpect(header().string(HttpHeaders.LOCATION, containsString("provider=LINEAR")))
+            .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE))
+            .andDo(
+                document(
+                    identifier = "completeWorkspaceIntegration_BadRequest",
+                    resourceDetails = integrationResource(
+                        "워크스페이스 연동 콜백",
+                        "provider OAuth 콜백을 처리하고 웹으로 리다이렉트한다. (permitAll) " +
+                            "redirect URI는 provider에 사전 등록된 고정 경로여야 하므로 워크스페이스 경로를 쓰지 않는다 — " +
+                            "workspaceId는 서명된 state에서 복원한다.",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(providerParameter()),
+                        requestHeaders(
+                            headerWithName(HttpHeaders.COOKIE).optional()
+                                .description("integration_oauth_nonce_{provider} — 성공 콜백에 필요한 nonce 쿠키"),
+                        ),
+                        queryParameters(
+                            optionalQueryParameter("code", "provider가 발급한 authorization code (성공 콜백)", "auth-code"),
+                            optionalQueryParameter("state", "서명된 OAuth state (성공 콜백)", "signed-state"),
+                            optionalQueryParameter("error", "provider가 거부·오류 시 전달하는 코드 (실패 콜백)", "access_denied"),
+                        ),
+                        responseHeaders(headerWithName(HttpHeaders.LOCATION).description("연동 결과를 담은 웹 리다이렉트 URL")),
+                    ),
+                ),
+            )
+
+        verify(exactly = 0) { completeToolConnectionService(any(), any(), any()) }
+    }
+
+    @Test
     @WithMockMember
     fun `연동을 해제한다`() {
         every {

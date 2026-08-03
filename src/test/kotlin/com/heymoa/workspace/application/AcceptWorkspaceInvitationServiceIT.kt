@@ -1,7 +1,7 @@
 package com.heymoa.workspace.application
 
 import com.heymoa.support.AbstractIntegrationTest
-import com.heymoa.user.domain.User
+import com.heymoa.support.fixture.Fixtures
 import com.heymoa.user.infra.persistence.UserJpaRepository
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
 import com.heymoa.workspace.application.exception.InvitationAccessDeniedException
@@ -12,7 +12,6 @@ import com.heymoa.workspace.domain.WorkspaceInvitation
 import com.heymoa.workspace.domain.WorkspaceInvitationStatus
 import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
 import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -25,9 +24,9 @@ class AcceptWorkspaceInvitationServiceIT(
     private val acceptWorkspaceInvitationService: AcceptWorkspaceInvitationService,
     private val cancelWorkspaceInvitationService: CancelWorkspaceInvitationService,
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
     private val userJpaRepository: UserJpaRepository,
+    private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test
     fun `초대를 수락하면 멤버가 추가되고 기본 워크스페이스는 유지된다`() {
@@ -56,7 +55,7 @@ class AcceptWorkspaceInvitationServiceIT(
     @Test
     fun `invitee가 아닌 사용자는 수락할 수 없다`() {
         val f = fixture()
-        val outsiderId = requireNotNull(saveUser("제3자", "outsider@heymoa.com", f.workspaceBId).id)
+        val outsiderId = requireNotNull(fixtures.user(f.workspaceB, "제3자").id)
 
         assertThatThrownBy { acceptWorkspaceInvitationService(f.invitationId, outsiderId) }
             .isInstanceOf(InvitationAccessDeniedException::class.java)
@@ -145,28 +144,29 @@ class AcceptWorkspaceInvitationServiceIT(
         return results
     }
 
+    // 워크스페이스가 둘인 것이 이 테스트의 요점이다 — 초대를 수락해도 기본 워크스페이스(B)는 그대로여야 한다.
     private fun fixture(): Fixture {
-        val workspaceAId = requireNotNull(workspaceJpaRepository.save(Workspace.create("초대하는팀")).id)
-        val workspaceBId = requireNotNull(workspaceJpaRepository.save(Workspace.create("내홈")).id)
-        val adminId = requireNotNull(saveUser("관리자", "admin@heymoa.com", workspaceAId).id)
-        val inviteeId = requireNotNull(saveUser("피초대자", "invitee@heymoa.com", workspaceBId).id)
-        workspaceMemberJpaRepository.save(WorkspaceMember(workspaceAId, adminId, WorkspaceMemberRole.ADMIN))
+        val workspaceA = fixtures.workspace("초대하는팀")
+        val workspaceB = fixtures.workspace("내홈")
+        val workspaceAId = requireNotNull(workspaceA.id)
+        val adminId = requireNotNull(fixtures.addMember(workspaceA, "관리자", WorkspaceMemberRole.ADMIN).id)
+        val inviteeId = requireNotNull(fixtures.user(workspaceB, "피초대자").id)
         val invitationId = requireNotNull(
             workspaceInvitationRepository.save(
                 WorkspaceInvitation.create(workspaceAId, adminId, inviteeId, WorkspaceMemberRole.MEMBER),
             ).id,
         )
-        return Fixture(workspaceAId, workspaceBId, adminId, inviteeId, invitationId)
+        return Fixture(workspaceA, workspaceB, adminId, inviteeId, invitationId)
     }
 
-    private fun saveUser(name: String, email: String, workspaceId: String): User =
-        userJpaRepository.save(User(name = name, email = email, image = null, defaultWorkspaceId = workspaceId))
-
     private data class Fixture(
-        val workspaceAId: String,
-        val workspaceBId: String,
+        val workspaceA: Workspace,
+        val workspaceB: Workspace,
         val adminId: String,
         val inviteeId: String,
         val invitationId: String,
-    )
+    ) {
+        val workspaceAId: String get() = requireNotNull(workspaceA.id)
+        val workspaceBId: String get() = requireNotNull(workspaceB.id)
+    }
 }

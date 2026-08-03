@@ -2,22 +2,11 @@ package com.heymoa.transcription.presentation.ws
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
-import com.heymoa.auth.application.TokenProvider
-import com.heymoa.common.presentation.api.security.AuthProperties
 import com.heymoa.note.domain.Note
-import com.heymoa.note.infra.persistence.NoteJpaRepository
-import com.heymoa.project.domain.Project
-import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractE2eTest
 import com.heymoa.support.elevenlabs.MockElevenLabsRealtimeServer
+import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
-import com.heymoa.user.domain.User
-import com.heymoa.user.infra.persistence.UserJpaRepository
-import com.heymoa.workspace.domain.Workspace
-import com.heymoa.workspace.domain.WorkspaceMember
-import com.heymoa.workspace.domain.WorkspaceMemberRole
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
-import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -47,14 +36,8 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 class TranscriptionStompControllerE2eTest(
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
-    private val memberJpaRepository: WorkspaceMemberJpaRepository,
-    private val userJpaRepository: UserJpaRepository,
-    private val projectJpaRepository: ProjectJpaRepository,
-    private val noteJpaRepository: NoteJpaRepository,
+    private val fixtures: Fixtures,
     private val segmentJpaRepository: TranscriptSegmentJpaRepository,
-    private val tokenProvider: TokenProvider,
-    private val authProperties: AuthProperties,
     private val objectMapper: ObjectMapper,
 ) : AbstractE2eTest() {
     private val client = WebSocketStompClient(StandardWebSocketClient()).apply {
@@ -228,26 +211,13 @@ class TranscriptionStompControllerE2eTest(
         assertThat(secondId).isNotEqualTo(firstId)
     }
 
-    private data class Fixture(val user: User, val note: Note)
-
     private data class TestSocket(
         val session: StompSession,
         val messages: BlockingQueue<JsonNode>,
         val replyId: String,
     )
 
-    private fun saveFixture(): Fixture {
-        val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀"))
-        val user = userJpaRepository.saveAndFlush(
-            User("테스트", "${UUID.randomUUID()}@example.com", null, requireNotNull(workspace.id)),
-        )
-        memberJpaRepository.saveAndFlush(
-            WorkspaceMember(requireNotNull(workspace.id), requireNotNull(user.id), WorkspaceMemberRole.MEMBER),
-        )
-        val project = projectJpaRepository.saveAndFlush(Project.create(requireNotNull(workspace.id), "출시"))
-        val note = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "회의"))
-        return Fixture(user, note)
-    }
+    private fun saveFixture() = fixtures.memberWithNote()
 
     private fun createSession(note: Note, token: String): String = given()
         .cookie(cookieName(), token)
@@ -328,10 +298,6 @@ class TranscriptionStompControllerE2eTest(
         }
         error("전사 세션이 $status 상태가 되지 않았습니다.")
     }
-
-    private fun accessToken(user: User): String = tokenProvider.issueAccessToken(requireNotNull(user.id))
-
-    private fun cookieName(): String = authProperties.accessToken.cookie.name
 
     companion object {
         private const val ALLOWED_ORIGIN = "http://localhost:3000"

@@ -1,7 +1,5 @@
 package com.heymoa.project.presentation.api
 
-import com.heymoa.auth.application.TokenProvider
-import com.heymoa.common.presentation.api.security.AuthProperties
 import com.heymoa.note.domain.Note
 import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.project.domain.Project
@@ -27,8 +25,6 @@ class ProjectControllerE2eTest(
     private val userJpaRepository: UserJpaRepository,
     private val projectJpaRepository: ProjectJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
-    private val tokenProvider: TokenProvider,
-    private val authProperties: AuthProperties,
 ) : AbstractE2eTest() {
     @Test
     fun `MEMBER는 프로젝트를 생성하고 수정한다`() {
@@ -192,8 +188,4 @@ class ProjectControllerE2eTest(
     private fun saveProject(workspace: Workspace, name: String): Project = projectJpaRepository.saveAndFlush(
         Project.create(requireNotNull(workspace.id), name),
     )
-
-    private fun accessToken(user: User): String = tokenProvider.issueAccessToken(requireNotNull(user.id))
-
-    private fun cookieName(): String = authProperties.accessToken.cookie.name
 }

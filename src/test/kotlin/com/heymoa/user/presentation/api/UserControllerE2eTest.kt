@@ -1,7 +1,6 @@
 package com.heymoa.user.presentation.api
 
 import com.heymoa.auth.application.TokenProvider
-import com.heymoa.common.presentation.api.security.AuthProperties
 import com.heymoa.support.AbstractE2eTest
 import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
@@ -16,8 +15,8 @@ import org.junit.jupiter.api.Test
 class UserControllerE2eTest(
     private val workspaceJpaRepository: WorkspaceJpaRepository,
     private val userJpaRepository: UserJpaRepository,
+    // 존재하지 않는 사용자 ID로 직접 토큰을 발급하는 테스트가 있어 이것만 남긴다.
     private val tokenProvider: TokenProvider,
-    private val authProperties: AuthProperties,
 ) : AbstractE2eTest() {
     @Test
     fun `인증 사용자는 자신의 정보를 조회한다`() {
@@ -32,7 +31,7 @@ class UserControllerE2eTest(
         )
 
         given()
-            .cookie(authProperties.accessToken.cookie.name, tokenProvider.issueAccessToken(requireNotNull(user.id)))
+            .cookie(cookieName(), accessToken(user))
             .get("/v1/users/me")
             .then()
             .statusCode(200)
@@ -50,7 +49,7 @@ class UserControllerE2eTest(
         )
 
         given()
-            .cookie(authProperties.accessToken.cookie.name, tokenProvider.issueAccessToken(requireNotNull(user.id)))
+            .cookie(cookieName(), accessToken(user))
             .get("/v1/users/me")
             .then()
             .statusCode(200)
@@ -61,7 +60,7 @@ class UserControllerE2eTest(
     @Test
     fun `토큰의 사용자가 존재하지 않으면 찾을 수 없음으로 응답한다`() {
         given()
-            .cookie(authProperties.accessToken.cookie.name, tokenProvider.issueAccessToken("0HZX2K7M9Q4AC"))
+            .cookie(cookieName(), tokenProvider.issueAccessToken("0HZX2K7M9Q4AC"))
             .get("/v1/users/me")
             .then()
             .statusCode(404)

@@ -1,6 +1,5 @@
 package com.heymoa.agentchat.application
 
-import com.heymoa.agentchat.MemberFixture
 import com.heymoa.agentchat.application.exception.AgentChatStreamException
 import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
 import com.heymoa.agentchat.application.exception.MeetingNotActiveException
@@ -12,28 +11,23 @@ import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.NoteSharedChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
-import com.heymoa.agentchat.saveMemberWithNote
 import com.heymoa.analysis.application.EndMeetingService
 import com.heymoa.note.domain.Note
 import com.heymoa.note.infra.persistence.NoteJpaRepository
-import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
-import com.heymoa.user.infra.persistence.UserJpaRepository
+import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.support.mockserver.MockServers
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
 import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.QueueDispatcher
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
-import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.jdbc.core.JdbcTemplate
-import org.springframework.test.context.DynamicPropertyRegistry
-import org.springframework.test.context.DynamicPropertySource
 import java.sql.Timestamp
 import java.time.Instant
 import java.util.concurrent.Callable
@@ -47,15 +41,15 @@ class ResolveToolApprovalServiceIT(
     private val toolApprovalRepository: ToolApprovalRepository,
     private val agentChatJpaRepository: AgentChatJpaRepository,
     private val noteSharedChatJpaRepository: NoteSharedChatJpaRepository,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
-    private val userJpaRepository: UserJpaRepository,
     private val memberJpaRepository: WorkspaceMemberJpaRepository,
-    private val projectJpaRepository: ProjectJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
+    private val fixtures: Fixtures,
     private val toolApprovalEventHandler: ToolApprovalEventHandler,
     private val endMeetingService: EndMeetingService,
     private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
+    private val server get() = MockServers.ai
+
     /**
      * MockWebServer는 클래스 스코프라 응답 큐와 기록 큐가 테스트 간에 이어진다. requestCount만 검증하는
      * 동시성 케이스는 요청을 소비하지 않으므로, 그 잔여를 뒤 테스트의 takeRequest()가 집어 엉뚱한 경로를
@@ -368,15 +362,9 @@ class ResolveToolApprovalServiceIT(
         )
     }
 
-    private fun saveFixture(): MemberFixture = saveMemberWithNote(
-        workspaceJpaRepository,
-        userJpaRepository,
-        memberJpaRepository,
-        projectJpaRepository,
-        noteJpaRepository,
-    )
+    private fun saveFixture(): MemberWithNote = fixtures.memberWithNote()
 
-    private fun savePersonalChat(f: MemberFixture): String = requireNotNull(
+    private fun savePersonalChat(f: MemberWithNote): String = requireNotNull(
         agentChatJpaRepository.saveAndFlush(AgentChat.createWorkspaceScope(f.userId, f.workspaceId, "대화")).id,
     )
 
@@ -443,17 +431,17 @@ class ResolveToolApprovalServiceIT(
     /** claim의 대기 상한 인자 — 프로덕션 호출부(ToolApprovalResolutionHandler)와 같은 값. */
     private fun staleBefore(): Instant = Instant.now().minus(ToolApproval.WAIT_TIMEOUT)
 
-    private fun startMeeting(f: MemberFixture) = mutateNote(f) { it.startMeetingBy(f.userId) }
+    private fun startMeeting(f: MemberWithNote) = mutateNote(f) { it.startMeetingBy(f.userId) }
 
-    private fun endMeeting(f: MemberFixture) = mutateNote(f) { it.endMeetingBy(f.userId) }
+    private fun endMeeting(f: MemberWithNote) = mutateNote(f) { it.endMeetingBy(f.userId) }
 
-    private fun mutateNote(f: MemberFixture, block: (Note) -> Unit) {
+    private fun mutateNote(f: MemberWithNote, block: (Note) -> Unit) {
         val note = requireNotNull(noteJpaRepository.findByIdOrNull(f.noteId))
         block(note)
         noteJpaRepository.saveAndFlush(note)
     }
 
-    private fun saveSharedChat(f: MemberFixture): String = requireNotNull(
+    private fun saveSharedChat(f: MemberWithNote): String = requireNotNull(
         noteSharedChatJpaRepository.saveAndFlush(NoteSharedChat.create(f.noteId, f.workspaceId)).id,
     )
 
@@ -472,19 +460,5 @@ class ResolveToolApprovalServiceIT(
 
         /** 어떤 챗에도 속하지 않는 13자리 id — chatId 불일치(404) 검증용. */
         private const val OTHER_CHAT_ID = "0K9GVJT2C4Q2B"
-
-        private val server = MockWebServer().apply { start() }
-
-        @JvmStatic
-        @DynamicPropertySource
-        fun aiEndpoint(registry: DynamicPropertyRegistry) {
-            registry.add("analysis.ai.base-url") { server.url("/").toString() }
-        }
-
-        @JvmStatic
-        @AfterAll
-        fun shutdown() {
-            server.shutdown()
-        }
     }
 }

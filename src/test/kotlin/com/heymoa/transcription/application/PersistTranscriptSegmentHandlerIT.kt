@@ -1,17 +1,12 @@
 package com.heymoa.transcription.application
 
-import com.heymoa.note.domain.Note
-import com.heymoa.note.infra.persistence.NoteJpaRepository
-import com.heymoa.project.domain.Project
-import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
-import com.heymoa.workspace.domain.Workspace
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -22,9 +17,7 @@ class PersistTranscriptSegmentHandlerIT(
     private val handler: PersistTranscriptSegmentHandler,
     private val sessionJpaRepository: TranscriptionSessionJpaRepository,
     private val segmentJpaRepository: TranscriptSegmentJpaRepository,
-    private val noteJpaRepository: NoteJpaRepository,
-    private val projectJpaRepository: ProjectJpaRepository,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
+    private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test
     fun `ACTIVE 세션에 확정 전사를 저장한다`() {
@@ -55,9 +48,7 @@ class PersistTranscriptSegmentHandlerIT(
     }
 
     private fun saveSession(active: Boolean): TranscriptionSession {
-        val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀"))
-        val project = projectJpaRepository.saveAndFlush(Project.create(requireNotNull(workspace.id), "출시"))
-        val note = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "회의"))
+        val note = fixtures.noteOnly()
         val now = Instant.parse("2026-07-13T00:00:00Z")
         val session = TranscriptionSession.create(requireNotNull(note.id), now.plusSeconds(60))
         if (active) session.activate(now)
