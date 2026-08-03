@@ -24,7 +24,6 @@ import com.heymoa.workspace.application.exception.DuplicatePendingInvitationExce
 import com.heymoa.workspace.application.exception.InvitationAccessDeniedException
 import com.heymoa.workspace.application.exception.InvitationNotFoundException
 import com.heymoa.workspace.application.exception.InvitationNotPendingException
-import com.heymoa.workspace.application.exception.InviteeNotFoundException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.heymoa.workspace.domain.WorkspaceInvitationStatus
@@ -191,32 +190,6 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
             .andDo(
                 document(
                     identifier = "createWorkspaceInvitation_Forbidden",
-                    resourceDetails = createInvitationResource("AppErrorResponse"),
-                    snippets = arrayOf(
-                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
-                    ),
-                ),
-            )
-
-        verify(exactly = 1) { createWorkspaceInvitationService(createCommand()) }
-    }
-
-    @Test
-    @WithMockMember
-    fun `미가입 이메일이면 초대 생성을 거부한다`() {
-        every { createWorkspaceInvitationService(createCommand()) } throws InviteeNotFoundException()
-
-        mockMvc.perform(
-            post("/v1/workspaces/{workspaceId}/invitations", DocsFixtures.WORKSPACE_ID)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(createRequestBody())
-                .accept(MediaType.APPLICATION_JSON),
-        )
-            .andExpect(status().isNotFound)
-            .andExpect(jsonPath("$.error.code").value("INVITEE_NOT_FOUND"))
-            .andDo(
-                document(
-                    identifier = "createWorkspaceInvitation_InviteeNotFoundException",
                     resourceDetails = createInvitationResource("AppErrorResponse"),
                     snippets = arrayOf(
                         responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
