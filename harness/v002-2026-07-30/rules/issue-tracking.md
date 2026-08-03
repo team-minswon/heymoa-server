@@ -25,9 +25,13 @@
 ### 작업은 워크트리에서 합니다
 
 ```bash
-git fetch origin dev
-git worktree add .worktrees/app-N -b feature/app-N-slug origin/dev
+cd <레포 루트>                       # 워크트리 안이 아니라 메인 트리에서 시작합니다
+git switch dev && git pull --ff-only
+git worktree add .worktrees/app-N -b feature/app-N-slug dev
 ```
+
+**`git fetch`만 하고 넘어가지 않습니다.** fetch는 `origin/dev`만 옮기고 메인 트리에 체크아웃된
+로컬 `dev`는 그대로라, 뒤에서 브랜치를 비교할 때 낡은 기준을 보게 됩니다.
 
 **메인 워킹 트리를 브랜치로 끌고 다니지 않습니다.** `./gradlew spotlessCheck build`가 유일한
 게이트인데 한 번에 1~2분이 걸리고, 그동안 급한 확인이 들어오면 stash와 checkout이 섞입니다.
@@ -42,6 +46,10 @@ git worktree add .worktrees/app-N -b feature/app-N-slug origin/dev
 
 계약을 건드렸으면 `./gradlew clean openapi3` 산출물이 **그 워크트리의** `build/`에 생깁니다.
 미러에 복사할 때 어느 트리에서 만든 것인지 확인하세요.
+
+**PR은 워크트리에서 push하고, 병합 뒤 정리는 메인 트리에서 합니다.** 워크트리 안에서
+`git switch dev`는 실패합니다 — `dev`는 이미 메인 트리가 잡고 있고 git이 같은 브랜치의
+이중 체크아웃을 거부합니다.
 
 머지가 끝나면 지웁니다.
 
