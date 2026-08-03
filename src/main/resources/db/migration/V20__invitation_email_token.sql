@@ -34,3 +34,9 @@ DROP INDEX uk_workspace_invitations_pending;
 CREATE UNIQUE INDEX uk_workspace_invitations_pending
   ON workspace_invitations (workspace_id, invitee_email)
   WHERE status = 'PENDING';
+
+-- 초대 생성이 가입자를 대소문자 무시로 조회(findByEmailIgnoreCase)하므로 유일성도 같은 기준으로
+-- 강제한다 — 케이스만 다른 두 계정이 있으면 단건 조회가 깨진다. 가입 경로(구글 OAuth)는 케이스
+-- 변형 계정을 만들지 않아 기존 데이터 충돌 없음. 기존 uk_users_email(정확 일치)은 이 인덱스에
+-- 포함되는 더 약한 제약이지만, 엔티티 매핑이 참조하므로 그대로 둔다.
+CREATE UNIQUE INDEX uk_users_email_lower ON users (lower(email));
