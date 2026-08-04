@@ -1,5 +1,25 @@
 -- APP-148: 미가입자 초대 + 이메일 링크 토큰 + 1일 만료.
 -- 초대의 1차 식별자를 가입 유저에서 이메일로 넓힌다. 기존 행의 값은 덮지 않고 컬럼만 추가한다.
+
+-- 이 마이그레이션이 만드는 유니크 인덱스 둘(uk_users_email_lower, uk_workspace_invitations_pending)은
+-- lower(email) 기준이라, 케이스만 다른 계정이 이미 있으면 중복 키로 실패해 기동이 막힌다.
+-- 그런 행이 생길 경로는 없다고 본다 — 로그인은 (provider, accountId)로 사용자를 찾고 구글 계정
+-- 이메일은 케이스를 구분하지 않는다. 다만 **스키마가 그것을 강제한 적은 없어** 확인되지 않은
+-- 전제이므로 여기서 먼저 검출한다. 걸리면 계정 병합은 사람이 판단할 일이라 자동으로 고치지 않고
+-- 무엇이 걸렸는지 알려주고 멈춘다.
+DO $$
+DECLARE conflicting text;
+BEGIN
+    SELECT string_agg(e, ', ') INTO conflicting
+    FROM (SELECT lower(email) AS e FROM users GROUP BY lower(email) HAVING count(*) > 1) d;
+
+    IF conflicting IS NOT NULL THEN
+        RAISE EXCEPTION
+            '케이스만 다른 사용자 이메일이 있어 lower(email) 유니크 인덱스를 만들 수 없습니다: %. '
+            '해당 계정을 병합하거나 정리한 뒤 다시 배포하세요.', conflicting;
+    END IF;
+END $$;
+
 ALTER TABLE workspace_invitations ALTER COLUMN invitee_user_id DROP NOT NULL;
 
 ALTER TABLE workspace_invitations ADD COLUMN invitee_email VARCHAR(255);
@@ -36,7 +56,7 @@ CREATE UNIQUE INDEX uk_workspace_invitations_pending
   WHERE status = 'PENDING';
 
 -- 초대 생성이 가입자를 대소문자 무시로 조회(findByEmailIgnoreCase)하므로 유일성도 같은 기준으로
--- 강제한다 — 케이스만 다른 두 계정이 있으면 단건 조회가 깨진다. 가입 경로(구글 OAuth)는 케이스
--- 변형 계정을 만들지 않아 기존 데이터 충돌 없음. 기존 uk_users_email(정확 일치)은 이 인덱스에
--- 포함되는 더 약한 제약이지만, 엔티티 매핑이 참조하므로 그대로 둔다.
+-- 강제한다 — 케이스만 다른 두 계정이 있으면 단건 조회가 깨진다. 기존 데이터에 그런 행이 있는지는
+-- 이 파일 맨 위의 검출 블록이 본다. 기존 uk_users_email(정확 일치)은 이 인덱스에 포함되는 더 약한
+-- 제약이지만, 엔티티 매핑이 참조하므로 그대로 둔다.
 CREATE UNIQUE INDEX uk_users_email_lower ON users (lower(email));
