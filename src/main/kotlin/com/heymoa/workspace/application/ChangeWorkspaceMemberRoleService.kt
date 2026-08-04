@@ -22,7 +22,16 @@ class ChangeWorkspaceMemberRoleService(
 
         val target = workspaceMemberRepository.findByWorkspaceIdAndUserId(workspaceId, targetUserId)
             ?: throw WorkspaceMemberNotFoundException()
-        if (target.role == role) return
+        if (target.role == role) {
+            log.debug(
+                "워크스페이스 멤버 역할 변경 생략: workspaceId={}, actorUserId={}, targetUserId={}, role={}, reason=ALREADY_SAME_ROLE",
+                workspaceId,
+                actorUserId,
+                targetUserId,
+                role,
+            )
+            return
+        }
 
         if (role == WorkspaceMemberRole.MEMBER) {
             workspaceMemberChangeHandler.requireAdminRemains(target)
