@@ -82,7 +82,7 @@
 ```
 WorkspaceMemberChangeHandler
   lock(workspaceId)                          workspaces 행을 FOR UPDATE로 잡는다
-  requireAdminRemains(workspaceId, member)   그 멤버가 ADMIN에서 빠져도 1명 남는가
+  requireAdminRemains(member)                 그 멤버가 ADMIN에서 빠져도 1명 남는가
   repointDefaultWorkspace(userId, leftId)    떠난 곳이 기본이었으면 옮긴다 (§7.2)
 ```
 
@@ -181,10 +181,15 @@ ADMIN이 A·B 둘뿐인 워크스페이스에서 **A가 B를 강등하는 요청
 |---|---|
 | 단위 | `WorkspaceMemberTest` — `changeRole` |
 | Docs | `WorkspaceMemberDocsTest` — 3 엔드포인트 + 403·404·409 스니펫 |
-| API | `WorkspaceMemberControllerApiTest` — 권한, 대상 없음 404, 자기 추방 400 |
 | **동시성 IT** | 두 ADMIN이 **서로를 동시에** 강등 → 하나만 성공하고 ADMIN이 1명 남는다 |
 | 인수 | `WorkspaceMembershipAcceptanceTest` — 초대 → 수락 → 승격 → 원래 관리자 나가기 → 목록에서 사라짐. 떠난 곳이 기본이었으면 재지정됐는지도 같이 단언한다 |
 | 웹 vitest | 역할별 렌더, 역할 변경, 추방, 나가기, 409 문구 |
+
+**API 층을 만들지 않았다 (2026-08-04, 구현 중 결정).** 이 표는 처음에 `WorkspaceMemberControllerApiTest`에
+권한·404·자기추방 400을 할당했는데, `support/docs/AGENTS.md`가 **"검증 400·인가 403·핵심 업무 예외는
+DocsTest가 정본이다. ApiTest에서 같은 것을 다시 확인하면 훨씬 비싼 값(풀스택 + DB)을 치르고 같은 사실을
+얻는다"**고 못박고 있다. 할당했던 셋이 정확히 그 목록이라 DocsTest로 갈음했다. 업무 규칙은
+`WorkspaceMemberChangeIT`가 본다.
 
 **동시성 IT를 빼지 않는다.** 이 설계 전체가 그 한 가지를 막으려고 락을 잡는 것이라, 그 테스트가
 없으면 락이 실제로 도는지 아무도 모른다. 두 스레드가 각각 트랜잭션을 열고 서비스를 동시에

@@ -198,7 +198,7 @@ git commit -m "feat: 워크스페이스 멤버 역할 변경 도메인 메서드
 - Consumes: Task 1의 `WorkspaceMember.role`(가변)
 - Produces:
   - `WorkspaceMemberChangeHandler.lock(workspaceId: String)` — 반환 없음, 워크스페이스가 없으면 `WorkspaceNotFoundException`
-  - `WorkspaceMemberChangeHandler.requireAdminRemains(workspaceId: String, member: WorkspaceMember)` — 반환 없음, 마지막 ADMIN이면 `LastWorkspaceAdminException`
+  - `WorkspaceMemberChangeHandler.requireAdminRemains(member: WorkspaceMember)` — 반환 없음, 마지막 ADMIN이면 `LastWorkspaceAdminException`. **역할 변경 전에 부른다** — 첫 줄 가드가 `member.role`을 보는데 `changeRole()`이 그 값을 즉시 바꾸므로, 변경 뒤에 부르면 가드가 통과해 **검사가 조용히 건너뛰어진다**
   - `WorkspaceMemberChangeHandler.repointDefaultWorkspace(userId: String, leftWorkspaceId: String)` — 반환 없음
   - `WorkspaceRepository.findByIdForUpdate(id: String): Workspace?`
   - `WorkspaceMemberRepository.delete(workspaceMember: WorkspaceMember)`
@@ -385,10 +385,17 @@ class WorkspaceMemberChangeHandler(
         workspaceRepository.findByIdForUpdate(workspaceId) ?: throw WorkspaceNotFoundException()
     }
 
-    /** [member]가 ADMIN 자리에서 빠져도 ADMIN이 남는가. 마지막 한 명이면 거부한다. */
-    fun requireAdminRemains(workspaceId: String, member: WorkspaceMember) {
+    /**
+     * [member]가 ADMIN 자리에서 빠져도 ADMIN이 남는가. 마지막 한 명이면 거부한다.
+     *
+     * **호출자는 [member]의 역할을 바꾸기 전에 불러야 한다.** 첫 줄 가드가 `member.role`을 확인하는데
+     * `changeRole()`이 이 값을 메모리상에서 즉시 바꾸기 때문이다. 변경 후에 부르면 가드가 통과해
+     * 검사가 조용히 건너뛰어지고, 결과적으로 ADMIN 0명 상태를 막지 못한다.
+     */
+    fun requireAdminRemains(member: WorkspaceMember) {
         if (member.role != WorkspaceMemberRole.ADMIN) return
-        val admins = workspaceMemberRepository.countByWorkspaceIdAndRole(workspaceId, WorkspaceMemberRole.ADMIN)
+        val admins =
+            workspaceMemberRepository.countByWorkspaceIdAndRole(member.workspaceId, WorkspaceMemberRole.ADMIN)
         if (admins <= 1) {
             throw LastWorkspaceAdminException()
         }
@@ -603,7 +610,7 @@ class ChangeWorkspaceMemberRoleService(
         if (target.role == role) return
 
         if (role == WorkspaceMemberRole.MEMBER) {
-            workspaceMemberChangeHandler.requireAdminRemains(workspaceId, target)
+            workspaceMemberChangeHandler.requireAdminRemains(target)
         }
         target.changeRole(role)
         log.info(
@@ -776,7 +783,7 @@ class RemoveWorkspaceMemberService(
 
         val target = workspaceMemberRepository.findByWorkspaceIdAndUserId(workspaceId, targetUserId)
             ?: throw WorkspaceMemberNotFoundException()
-        workspaceMemberChangeHandler.requireAdminRemains(workspaceId, target)
+        workspaceMemberChangeHandler.requireAdminRemains(target)
         workspaceMemberRepository.delete(target)
         workspaceMemberChangeHandler.repointDefaultWorkspace(targetUserId, workspaceId)
         log.info(
@@ -815,7 +822,7 @@ class LeaveWorkspaceService(
         val member = workspaceMemberRepository.findByWorkspaceIdAndUserId(workspaceId, userId)
             ?: throw WorkspaceNotFoundException()
 
-        workspaceMemberChangeHandler.requireAdminRemains(workspaceId, member)
+        workspaceMemberChangeHandler.requireAdminRemains(member)
         workspaceMemberRepository.delete(member)
         workspaceMemberChangeHandler.repointDefaultWorkspace(userId, workspaceId)
         log.info("워크스페이스 나가기 완료: workspaceId={}, userId={}", workspaceId, userId)

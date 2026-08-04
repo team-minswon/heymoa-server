@@ -48,3 +48,6 @@ out/
 .worktrees/
 # 에이전트가 격리 실행용으로 만드는 워크트리. git add -A가 이것을 커밋에 넣는 사고가 있었다.
 .claude/worktrees/
+
+# superpowers subagent-driven-development 진행 원장·브리프 (세션 스크래치)
+.superpowers/
