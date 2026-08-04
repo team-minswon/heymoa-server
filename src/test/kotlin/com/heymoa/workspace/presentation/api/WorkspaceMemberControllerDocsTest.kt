@@ -2,6 +2,7 @@ package com.heymoa.workspace.presentation.api
 
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
+import com.epages.restdocs.apispec.ResourceSnippetDetails
 import com.epages.restdocs.apispec.Schema
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
@@ -79,11 +80,7 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
             .andDo(
                 document(
                     identifier = "getWorkspaceMembers_Success",
-                    resourceDetails = resourceDetails()
-                        .tag("Workspace Members")
-                        .summary("워크스페이스 멤버 목록 조회")
-                        .description("워크스페이스의 멤버를 가입순으로 조회한다. 멤버만 조회할 수 있다.")
-                        .responseSchema(Schema("WorkspaceMemberListResponse")),
+                    resourceDetails = getMembersResource("WorkspaceMemberListResponse"),
                     snippets = arrayOf(
                         pathParameters(
                             tsidParameter("workspaceId", "조회할 워크스페이스 식별자", DocsFixtures.WORKSPACE_ID),
@@ -142,19 +139,7 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
         )
             .andExpect(status().isNotFound)
             .andExpect(jsonPath("$.error.code").value("WORKSPACE_NOT_FOUND"))
-            .andDo(
-                document(
-                    identifier = "getWorkspaceMembers_WorkspaceNotFoundException",
-                    resourceDetails = resourceDetails()
-                        .tag("Workspace Members")
-                        .summary("워크스페이스 멤버 목록 조회")
-                        .description("워크스페이스의 멤버를 가입순으로 조회한다. 멤버만 조회할 수 있다.")
-                        .responseSchema(Schema("AppErrorResponse")),
-                    snippets = arrayOf(
-                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
-                    ),
-                ),
-            )
+            .andDo(errorDocument("getWorkspaceMembers_WorkspaceNotFoundException", getMembersResource()))
 
         verify(exactly = 1) { getWorkspaceMembersService(DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID) }
     }
@@ -168,19 +153,7 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
         )
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
-            .andDo(
-                document(
-                    identifier = "getWorkspaceMembers_BadRequest",
-                    resourceDetails = resourceDetails()
-                        .tag("Workspace Members")
-                        .summary("워크스페이스 멤버 목록 조회")
-                        .description("워크스페이스의 멤버를 가입순으로 조회한다. 멤버만 조회할 수 있다.")
-                        .responseSchema(Schema("AppErrorResponse")),
-                    snippets = arrayOf(
-                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
-                    ),
-                ),
-            )
+            .andDo(errorDocument("getWorkspaceMembers_BadRequest", getMembersResource()))
 
         verify(exactly = 0) { getWorkspaceMembersService(any(), any()) }
     }
@@ -210,11 +183,7 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
             .andDo(
                 document(
                     identifier = "changeWorkspaceMemberRole_Success",
-                    resourceDetails = resourceDetails()
-                        .tag("Workspace Members")
-                        .summary("워크스페이스 멤버 역할 변경")
-                        .description("멤버의 역할을 ADMIN·MEMBER로 바꾼다. ADMIN만 호출할 수 있고, 마지막 ADMIN은 강등할 수 없다.")
-                        .requestSchema(Schema("ChangeWorkspaceMemberRoleRequest")),
+                    resourceDetails = changeRoleResource(),
                     snippets = arrayOf(
                         pathParameters(
                             tsidParameter("workspaceId", "워크스페이스 식별자", DocsFixtures.WORKSPACE_ID),
@@ -245,6 +214,53 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
+    fun `멤버가 아닌 대상의 역할은 바꿀 수 없다`() {
+        every {
+            changeWorkspaceMemberRoleService(any(), any(), any(), any())
+        } throws WorkspaceMemberNotFoundException()
+
+        mockMvc.perform(
+            patch(
+                "/v1/workspaces/{workspaceId}/members/{userId}",
+                DocsFixtures.WORKSPACE_ID,
+                DocsFixtures.OTHER_MEMBER_ID,
+            )
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"role":"ADMIN"}"""),
+        )
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("WORKSPACE_MEMBER_NOT_FOUND"))
+            .andDo(
+                errorDocument(
+                    "changeWorkspaceMemberRole_WorkspaceMemberNotFoundException",
+                    changeRoleResource(),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `멤버가 아니면 역할 변경 시 워크스페이스를 찾을 수 없다`() {
+        every {
+            changeWorkspaceMemberRoleService(any(), any(), any(), any())
+        } throws WorkspaceNotFoundException()
+
+        mockMvc.perform(
+            patch(
+                "/v1/workspaces/{workspaceId}/members/{userId}",
+                DocsFixtures.WORKSPACE_ID,
+                DocsFixtures.OTHER_MEMBER_ID,
+            )
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"role":"ADMIN"}"""),
+        )
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("WORKSPACE_NOT_FOUND"))
+            .andDo(errorDocument("changeWorkspaceMemberRole_WorkspaceNotFoundException", changeRoleResource()))
+    }
+
+    @Test
+    @WithMockMember
     fun `마지막 관리자는 강등할 수 없다`() {
         every {
             changeWorkspaceMemberRoleService(any(), any(), any(), any())
@@ -257,20 +273,7 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
         )
             .andExpect(status().isConflict)
             .andExpect(jsonPath("$.error.code").value("LAST_WORKSPACE_ADMIN"))
-            .andDo(
-                document(
-                    identifier = "changeWorkspaceMemberRole_LastWorkspaceAdminException",
-                    resourceDetails = resourceDetails()
-                        .tag("Workspace Members")
-                        .summary("워크스페이스 멤버 역할 변경")
-                        .description("멤버의 역할을 ADMIN·MEMBER로 바꾼다. ADMIN만 호출할 수 있고, 마지막 ADMIN은 강등할 수 없다.")
-                        .requestSchema(Schema("ChangeWorkspaceMemberRoleRequest"))
-                        .responseSchema(Schema("AppErrorResponse")),
-                    snippets = arrayOf(
-                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
-                    ),
-                ),
-            )
+            .andDo(errorDocument("changeWorkspaceMemberRole_LastWorkspaceAdminException", changeRoleResource()))
     }
 
     @Test
@@ -291,20 +294,7 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
         )
             .andExpect(status().isForbidden)
             .andExpect(jsonPath("$.error.code").value("WORKSPACE_ACCESS_DENIED"))
-            .andDo(
-                document(
-                    identifier = "changeWorkspaceMemberRole_Forbidden",
-                    resourceDetails = resourceDetails()
-                        .tag("Workspace Members")
-                        .summary("워크스페이스 멤버 역할 변경")
-                        .description("멤버의 역할을 ADMIN·MEMBER로 바꾼다. ADMIN만 호출할 수 있고, 마지막 ADMIN은 강등할 수 없다.")
-                        .requestSchema(Schema("ChangeWorkspaceMemberRoleRequest"))
-                        .responseSchema(Schema("AppErrorResponse")),
-                    snippets = arrayOf(
-                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
-                    ),
-                ),
-            )
+            .andDo(errorDocument("changeWorkspaceMemberRole_Forbidden", changeRoleResource()))
     }
 
     @Test
@@ -321,20 +311,7 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
         )
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
-            .andDo(
-                document(
-                    identifier = "changeWorkspaceMemberRole_BadRequest",
-                    resourceDetails = resourceDetails()
-                        .tag("Workspace Members")
-                        .summary("워크스페이스 멤버 역할 변경")
-                        .description("멤버의 역할을 ADMIN·MEMBER로 바꾼다. ADMIN만 호출할 수 있고, 마지막 ADMIN은 강등할 수 없다.")
-                        .requestSchema(Schema("ChangeWorkspaceMemberRoleRequest"))
-                        .responseSchema(Schema("AppErrorResponse")),
-                    snippets = arrayOf(
-                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
-                    ),
-                ),
-            )
+            .andDo(errorDocument("changeWorkspaceMemberRole_BadRequest", changeRoleResource()))
 
         verify(exactly = 0) { changeWorkspaceMemberRoleService(any(), any(), any(), any()) }
     }
@@ -361,10 +338,7 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
             .andDo(
                 document(
                     identifier = "removeWorkspaceMember_Success",
-                    resourceDetails = resourceDetails()
-                        .tag("Workspace Members")
-                        .summary("워크스페이스 멤버 추방")
-                        .description("멤버를 워크스페이스에서 내보낸다. ADMIN만 호출할 수 있고, 자기 자신은 대상이 될 수 없다."),
+                    resourceDetails = removeMemberResource(),
                     snippets = arrayOf(
                         pathParameters(
                             tsidParameter("workspaceId", "워크스페이스 식별자", DocsFixtures.WORKSPACE_ID),
@@ -400,18 +374,49 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
             .andExpect(status().isNotFound)
             .andExpect(jsonPath("$.error.code").value("WORKSPACE_MEMBER_NOT_FOUND"))
             .andDo(
-                document(
-                    identifier = "removeWorkspaceMember_WorkspaceMemberNotFoundException",
-                    resourceDetails = resourceDetails()
-                        .tag("Workspace Members")
-                        .summary("워크스페이스 멤버 추방")
-                        .description("멤버를 워크스페이스에서 내보낸다. ADMIN만 호출할 수 있고, 자기 자신은 대상이 될 수 없다.")
-                        .responseSchema(Schema("AppErrorResponse")),
-                    snippets = arrayOf(
-                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
-                    ),
+                errorDocument(
+                    "removeWorkspaceMember_WorkspaceMemberNotFoundException",
+                    removeMemberResource(),
                 ),
             )
+    }
+
+    @Test
+    @WithMockMember
+    fun `관리자가 아니면 멤버를 추방할 수 없다`() {
+        every {
+            removeWorkspaceMemberService(any(), any(), any())
+        } throws WorkspaceAccessDeniedException()
+
+        mockMvc.perform(
+            delete(
+                "/v1/workspaces/{workspaceId}/members/{userId}",
+                DocsFixtures.WORKSPACE_ID,
+                DocsFixtures.OTHER_MEMBER_ID,
+            ),
+        )
+            .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.error.code").value("WORKSPACE_ACCESS_DENIED"))
+            .andDo(errorDocument("removeWorkspaceMember_Forbidden", removeMemberResource()))
+    }
+
+    @Test
+    @WithMockMember
+    fun `멤버가 아니면 추방 시 워크스페이스를 찾을 수 없다`() {
+        every {
+            removeWorkspaceMemberService(any(), any(), any())
+        } throws WorkspaceNotFoundException()
+
+        mockMvc.perform(
+            delete(
+                "/v1/workspaces/{workspaceId}/members/{userId}",
+                DocsFixtures.WORKSPACE_ID,
+                DocsFixtures.OTHER_MEMBER_ID,
+            ),
+        )
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("WORKSPACE_NOT_FOUND"))
+            .andDo(errorDocument("removeWorkspaceMember_WorkspaceNotFoundException", removeMemberResource()))
     }
 
     @Test
@@ -426,19 +431,7 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
         )
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
-            .andDo(
-                document(
-                    identifier = "removeWorkspaceMember_BadRequest",
-                    resourceDetails = resourceDetails()
-                        .tag("Workspace Members")
-                        .summary("워크스페이스 멤버 추방")
-                        .description("멤버를 워크스페이스에서 내보낸다. ADMIN만 호출할 수 있고, 자기 자신은 대상이 될 수 없다.")
-                        .responseSchema(Schema("AppErrorResponse")),
-                    snippets = arrayOf(
-                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
-                    ),
-                ),
-            )
+            .andDo(errorDocument("removeWorkspaceMember_BadRequest", removeMemberResource()))
     }
 
     @Test
@@ -451,10 +444,7 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
             .andDo(
                 document(
                     identifier = "leaveWorkspace_Success",
-                    resourceDetails = resourceDetails()
-                        .tag("Workspace Members")
-                        .summary("워크스페이스 나가기")
-                        .description("본인이 워크스페이스에서 나간다. 마지막 ADMIN은 나갈 수 없다."),
+                    resourceDetails = leaveWorkspaceResource(),
                     snippets = arrayOf(
                         pathParameters(
                             tsidParameter("workspaceId", "나갈 워크스페이스 식별자", DocsFixtures.WORKSPACE_ID),
@@ -468,24 +458,59 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
+    fun `멤버가 아니면 나갈 워크스페이스를 찾을 수 없다`() {
+        every { leaveWorkspaceService(any(), any()) } throws WorkspaceNotFoundException()
+
+        mockMvc.perform(delete("/v1/workspaces/{workspaceId}/members/me", DocsFixtures.WORKSPACE_ID))
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("WORKSPACE_NOT_FOUND"))
+            .andDo(errorDocument("leaveWorkspace_WorkspaceNotFoundException", leaveWorkspaceResource()))
+    }
+
+    @Test
+    @WithMockMember
     fun `마지막 관리자는 나갈 수 없다`() {
         every { leaveWorkspaceService(any(), any()) } throws LastWorkspaceAdminException()
 
         mockMvc.perform(delete("/v1/workspaces/{workspaceId}/members/me", DocsFixtures.WORKSPACE_ID))
             .andExpect(status().isConflict)
             .andExpect(jsonPath("$.error.code").value("LAST_WORKSPACE_ADMIN"))
-            .andDo(
-                document(
-                    identifier = "leaveWorkspace_LastWorkspaceAdminException",
-                    resourceDetails = resourceDetails()
-                        .tag("Workspace Members")
-                        .summary("워크스페이스 나가기")
-                        .description("본인이 워크스페이스에서 나간다. 마지막 ADMIN은 나갈 수 없다.")
-                        .responseSchema(Schema("AppErrorResponse")),
-                    snippets = arrayOf(
-                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
-                    ),
-                ),
-            )
+            .andDo(errorDocument("leaveWorkspace_LastWorkspaceAdminException", leaveWorkspaceResource()))
     }
+
+    // 에러 문서는 responseSchema만 AppErrorResponse로 덮어써 성공 케이스와 tag·summary·description·
+    // requestSchema를 공유한다. 오퍼레이션마다 한 곳(아래 xxxResource)에서만 선언하므로 "같은
+    // operation에서 동일 유지" 규칙이 복붙이 아니라 구조로 지켜진다.
+    private fun errorDocument(identifier: String, resource: ResourceSnippetDetails) = document(
+        identifier = identifier,
+        resourceDetails = resource.responseSchema(Schema("AppErrorResponse")),
+        snippets = arrayOf(
+            responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+        ),
+    )
+
+    private fun getMembersResource(responseSchema: String? = null) = resourceDetails()
+        .tag("Workspace Members")
+        .summary("워크스페이스 멤버 목록 조회")
+        .description("워크스페이스의 멤버를 가입순으로 조회한다. 멤버만 조회할 수 있다.")
+        .apply { responseSchema?.let { responseSchema(Schema(it)) } }
+
+    private fun changeRoleResource(responseSchema: String? = null) = resourceDetails()
+        .tag("Workspace Members")
+        .summary("워크스페이스 멤버 역할 변경")
+        .description("멤버의 역할을 ADMIN·MEMBER로 바꾼다. ADMIN만 호출할 수 있고, 마지막 ADMIN은 강등할 수 없다.")
+        .requestSchema(Schema("ChangeWorkspaceMemberRoleRequest"))
+        .apply { responseSchema?.let { responseSchema(Schema(it)) } }
+
+    private fun removeMemberResource(responseSchema: String? = null) = resourceDetails()
+        .tag("Workspace Members")
+        .summary("워크스페이스 멤버 추방")
+        .description("멤버를 워크스페이스에서 내보낸다. ADMIN만 호출할 수 있고, 자기 자신은 대상이 될 수 없다.")
+        .apply { responseSchema?.let { responseSchema(Schema(it)) } }
+
+    private fun leaveWorkspaceResource(responseSchema: String? = null) = resourceDetails()
+        .tag("Workspace Members")
+        .summary("워크스페이스 나가기")
+        .description("본인이 워크스페이스에서 나간다. 마지막 ADMIN은 나갈 수 없다.")
+        .apply { responseSchema?.let { responseSchema(Schema(it)) } }
 }
