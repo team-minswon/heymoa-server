@@ -56,6 +56,10 @@ class AgentChatTest :
                 chat.title shouldBe "새 대화"
             }
 
+            it("제어문자를 공백으로 접는다") {
+                AgentChat.createWorkspaceScope(userId, workspaceId, "주간\n회의").title shouldBe "주간 회의"
+            }
+
             it("200자를 넘는 제목을 거부한다") {
                 val chat = AgentChat.createWorkspaceScope(userId, workspaceId, null)
                 shouldThrow<IllegalArgumentException> { chat.updateTitle("가".repeat(201)) }

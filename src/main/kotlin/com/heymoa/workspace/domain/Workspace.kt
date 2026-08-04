@@ -1,5 +1,6 @@
 package com.heymoa.workspace.domain
 
+import com.heymoa.common.domain.singleLine
 import com.heymoa.common.infra.persistence.AuditableEntity
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
@@ -46,7 +47,7 @@ class Workspace private constructor(name: String, description: String?) : Audita
         private fun defaultName(userName: String): String =
             userName.trim().take(MAX_NAME_LENGTH - DEFAULT_NAME_SUFFIX.length) + DEFAULT_NAME_SUFFIX
 
-        private fun normalizeName(value: String): String = value.trim().also {
+        private fun normalizeName(value: String): String = singleLine(value).also {
             require(it.isNotEmpty() && it.length <= MAX_NAME_LENGTH) {
                 "워크스페이스 이름은 1~100자여야 합니다."
             }

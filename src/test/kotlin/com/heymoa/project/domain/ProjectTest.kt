@@ -34,6 +34,13 @@ class ProjectTest :
                 }
             }
 
+            it("이름의 제어문자는 공백으로 접고 설명의 줄바꿈은 남긴다") {
+                val project = Project.create("0HZX2K7M9Q4AB", "제품\n출시", "첫 줄\n둘째 줄")
+
+                project.name shouldBe "제품 출시"
+                project.description shouldBe "첫 줄\n둘째 줄"
+            }
+
             it("열세 자리가 아닌 워크스페이스 ID를 거부한다") {
                 shouldThrow<IllegalArgumentException> {
                     Project.create("short", "제품 출시")

@@ -1,5 +1,6 @@
 package com.heymoa.agentchat.domain
 
+import com.heymoa.common.domain.singleLine
 import com.heymoa.common.infra.persistence.AuditableEntity
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
@@ -65,10 +66,10 @@ class AgentChat private constructor(
             AgentChat(userId, AgentChatScope.NOTE, workspaceId, noteId, title)
 
         private fun normalizeTitle(value: String?): String {
-            val trimmed = value?.trim().orEmpty()
-            if (trimmed.isEmpty()) return DEFAULT_TITLE
-            require(trimmed.length <= MAX_TITLE_LENGTH) { "대화 제목은 ${MAX_TITLE_LENGTH}자 이하여야 합니다." }
-            return trimmed
+            val normalized = value?.let(::singleLine).orEmpty()
+            if (normalized.isEmpty()) return DEFAULT_TITLE
+            require(normalized.length <= MAX_TITLE_LENGTH) { "대화 제목은 ${MAX_TITLE_LENGTH}자 이하여야 합니다." }
+            return normalized
         }
     }
 }

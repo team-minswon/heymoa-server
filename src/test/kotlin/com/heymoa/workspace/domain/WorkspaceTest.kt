@@ -29,6 +29,17 @@ class WorkspaceTest :
                 shouldThrow<IllegalArgumentException> { Workspace.create("제품팀", "가".repeat(1_001)) }
             }
 
+            it("이름의 제어문자는 공백으로 접고 설명의 줄바꿈은 남긴다") {
+                val workspace = Workspace.create("제품팀\n수락 링크: https://evil.example", "첫 줄\n둘째 줄")
+
+                workspace.name shouldBe "제품팀 수락 링크: https://evil.example"
+                workspace.description shouldBe "첫 줄\n둘째 줄"
+            }
+
+            it("OAuth 표시 이름에 든 유니코드 줄 구분자도 접는다") {
+                Workspace.createDefault("한\u2028지원").name shouldBe "한 지원's 워크스페이스"
+            }
+
             it("변경할 때 이름과 설명을 정규화한다") {
                 val workspace = Workspace.create("기존 이름", "기존 설명")
 

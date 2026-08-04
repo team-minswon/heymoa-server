@@ -1,5 +1,6 @@
 package com.heymoa.workspace.infra.email
 
+import com.heymoa.common.domain.singleLine
 import com.heymoa.workspace.application.InvitationEmail
 import org.springframework.web.util.HtmlUtils
 import java.time.ZoneId
@@ -14,13 +15,15 @@ import java.time.ZoneId
  * 디스플레이 서체로 제품과 같은 EB Garamond를 지정하지만 메일은 웹폰트를 못 받으므로 실제로는
  * Georgia로 떨어진다 — 그 폴백까지가 의도한 모습이다. 로고 이미지를 쓰지 않는 것도 같은 계열의
  * 판단이다. 많은 클라이언트가 이미지를 기본 차단해서, 차단되면 머리가 빈칸이 된다.
+ *
+ * 평문 본문에서는 [singleLine]으로 이름을 한 줄로 접는다. APP-376부터 도메인이 저장 시점에 이미
+ * 접지만 여기서도 접는 것은 **의도한 중복**이다 — 렌더러가 입력을 신뢰하지 않아야 나중에 다른
+ * 경로(백필, 외부 동기화)로 들어온 값에도 안전하다. HTML 본문에는 안 쓴다. 거기서는 줄바꿈이
+ * 그냥 공백이고 마크업은 `htmlEscape`가 막는다.
  */
 object InvitationEmailContent {
     /** 지금 제품이 한국어 사용자만 상대하므로 만료 시각도 KST로 읽는다. */
     private val DISPLAY_ZONE = ZoneId.of("Asia/Seoul")
-
-    /** 줄바꿈·제어문자. 유니코드 줄 구분자도 포함한다 — `\n`만 막으면 U+2028로 우회된다. */
-    private val CONTROL_CHARS = Regex("[\\p{Cntrl}\\u0085\\u2028\\u2029]+")
 
     /** 워크스페이스 이름 뒤에 "워크스페이스"를 붙이지 않는다 — 이름이 그 말로 끝나면 두 번 반복된다. */
     fun subject(email: InvitationEmail): String =
@@ -85,12 +88,6 @@ object InvitationEmailContent {
         이 링크는 ${expiresAtText(email)}에 만료됩니다.
         본인이 요청하지 않았다면 무시하세요.
         """.trimIndent()
-
-    /**
-     * 줄바꿈과 제어문자를 공백으로 접는다. HTML 본문에는 안 쓴다 — 거기서는 줄바꿈이 그냥
-     * 공백이고, 마크업은 `htmlEscape`가 이미 막는다.
-     */
-    private fun singleLine(value: String): String = value.replace(CONTROL_CHARS, " ").trim()
 
     /**
      * `8월 5일 오전 10시 45분`. 날짜만 주면 오늘인지 내일인지를 받는 사람이 세어야 하므로 시각까지 적는다.
