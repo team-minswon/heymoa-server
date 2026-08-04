@@ -7,6 +7,7 @@ import com.heymoa.workspace.domain.WorkspaceMemberRole
 import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -31,7 +32,7 @@ class WorkspaceMemberConcurrencyIT(
         val ready = CountDownLatch(2)
         val go = CountDownLatch(1)
         val executor = Executors.newFixedThreadPool(2)
-        val failures = java.util.Collections.synchronizedList(mutableListOf<Throwable>())
+        val failures = Collections.synchronizedList(mutableListOf<Throwable>())
 
         val demote = { actorId: String, targetId: String ->
             Runnable {
@@ -48,12 +49,8 @@ class WorkspaceMemberConcurrencyIT(
 
         assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue()
         go.countDown()
-        try {
-            executor.shutdown()
-            assertThat(executor.awaitTermination(20, TimeUnit.SECONDS)).isTrue()
-        } finally {
-            executor.shutdown()
-        }
+        executor.shutdown()
+        assertThat(executor.awaitTermination(20, TimeUnit.SECONDS)).isTrue()
 
         val admins = workspaceMemberJpaRepository.countByWorkspaceIdAndRole(workspaceId, WorkspaceMemberRole.ADMIN)
         assertThat(admins).isEqualTo(1L)
