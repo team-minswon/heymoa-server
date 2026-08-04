@@ -11,8 +11,14 @@ import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.instantField
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
+import com.heymoa.workspace.application.ChangeWorkspaceMemberRoleService
 import com.heymoa.workspace.application.GetWorkspaceMembersService
+import com.heymoa.workspace.application.LeaveWorkspaceService
+import com.heymoa.workspace.application.RemoveWorkspaceMemberService
 import com.heymoa.workspace.application.dto.WorkspaceMemberProjection
+import com.heymoa.workspace.application.exception.LastWorkspaceAdminException
+import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
+import com.heymoa.workspace.application.exception.WorkspaceMemberNotFoundException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import com.ninjasquad.springmockk.MockkBean
@@ -21,9 +27,12 @@ import io.mockk.verify
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
 import org.springframework.http.MediaType
+import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.delete
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
+import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.patch
 import org.springframework.restdocs.payload.JsonFieldType
 import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
+import org.springframework.restdocs.payload.PayloadDocumentation.requestFields
 import org.springframework.restdocs.payload.PayloadDocumentation.responseFields
 import org.springframework.restdocs.request.RequestDocumentation.pathParameters
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
@@ -34,6 +43,15 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
     @MockkBean
     private lateinit var getWorkspaceMembersService: GetWorkspaceMembersService
+
+    @MockkBean
+    private lateinit var changeWorkspaceMemberRoleService: ChangeWorkspaceMemberRoleService
+
+    @MockkBean
+    private lateinit var removeWorkspaceMemberService: RemoveWorkspaceMemberService
+
+    @MockkBean
+    private lateinit var leaveWorkspaceService: LeaveWorkspaceService
 
     @Test
     @WithMockMember
@@ -165,5 +183,262 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
             )
 
         verify(exactly = 0) { getWorkspaceMembersService(any(), any()) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `멤버의 역할을 바꾼다`() {
+        every {
+            changeWorkspaceMemberRoleService(
+                DocsFixtures.WORKSPACE_ID,
+                DocsFixtures.MEMBER_ID,
+                DocsFixtures.OTHER_MEMBER_ID,
+                WorkspaceMemberRole.ADMIN,
+            )
+        } returns Unit
+
+        mockMvc.perform(
+            patch(
+                "/v1/workspaces/{workspaceId}/members/{userId}",
+                DocsFixtures.WORKSPACE_ID,
+                DocsFixtures.OTHER_MEMBER_ID,
+            )
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"role":"ADMIN"}"""),
+        )
+            .andExpect(status().isNoContent)
+            .andDo(
+                document(
+                    identifier = "changeWorkspaceMemberRole_Success",
+                    resourceDetails = resourceDetails()
+                        .tag("Workspace Members")
+                        .summary("워크스페이스 멤버 역할 변경")
+                        .description("멤버의 역할을 ADMIN·MEMBER로 바꾼다. ADMIN만 호출할 수 있고, 마지막 ADMIN은 강등할 수 없다.")
+                        .requestSchema(Schema("ChangeWorkspaceMemberRoleRequest")),
+                    snippets = arrayOf(
+                        pathParameters(
+                            tsidParameter("workspaceId", "워크스페이스 식별자", DocsFixtures.WORKSPACE_ID),
+                            tsidParameter("userId", "역할을 바꿀 멤버의 사용자 식별자", DocsFixtures.OTHER_MEMBER_ID),
+                        ),
+                        requestFields(
+                            fieldWithPath("role")
+                                .description("바꿀 역할")
+                                .docsField(
+                                    JsonFieldType.STRING,
+                                    example = "ADMIN",
+                                    enumValues = WorkspaceMemberRole.entries.map { it.name },
+                                ),
+                        ),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `마지막 관리자는 강등할 수 없다`() {
+        every {
+            changeWorkspaceMemberRoleService(any(), any(), any(), any())
+        } throws LastWorkspaceAdminException()
+
+        mockMvc.perform(
+            patch("/v1/workspaces/{workspaceId}/members/{userId}", DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"role":"MEMBER"}"""),
+        )
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.error.code").value("LAST_WORKSPACE_ADMIN"))
+            .andDo(
+                document(
+                    identifier = "changeWorkspaceMemberRole_LastWorkspaceAdminException",
+                    resourceDetails = resourceDetails()
+                        .tag("Workspace Members")
+                        .summary("워크스페이스 멤버 역할 변경")
+                        .description("멤버의 역할을 ADMIN·MEMBER로 바꾼다. ADMIN만 호출할 수 있고, 마지막 ADMIN은 강등할 수 없다.")
+                        .requestSchema(Schema("ChangeWorkspaceMemberRoleRequest"))
+                        .responseSchema(Schema("AppErrorResponse")),
+                    snippets = arrayOf(
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `관리자가 아니면 역할을 바꿀 수 없다`() {
+        every {
+            changeWorkspaceMemberRoleService(any(), any(), any(), any())
+        } throws WorkspaceAccessDeniedException()
+
+        mockMvc.perform(
+            patch(
+                "/v1/workspaces/{workspaceId}/members/{userId}",
+                DocsFixtures.WORKSPACE_ID,
+                DocsFixtures.OTHER_MEMBER_ID,
+            )
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"role":"ADMIN"}"""),
+        )
+            .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.error.code").value("WORKSPACE_ACCESS_DENIED"))
+            .andDo(
+                document(
+                    identifier = "changeWorkspaceMemberRole_Forbidden",
+                    resourceDetails = resourceDetails()
+                        .tag("Workspace Members")
+                        .summary("워크스페이스 멤버 역할 변경")
+                        .description("멤버의 역할을 ADMIN·MEMBER로 바꾼다. ADMIN만 호출할 수 있고, 마지막 ADMIN은 강등할 수 없다.")
+                        .requestSchema(Schema("ChangeWorkspaceMemberRoleRequest"))
+                        .responseSchema(Schema("AppErrorResponse")),
+                    snippets = arrayOf(
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `멤버를 추방한다`() {
+        every {
+            removeWorkspaceMemberService(
+                DocsFixtures.WORKSPACE_ID,
+                DocsFixtures.MEMBER_ID,
+                DocsFixtures.OTHER_MEMBER_ID,
+            )
+        } returns Unit
+
+        mockMvc.perform(
+            delete(
+                "/v1/workspaces/{workspaceId}/members/{userId}",
+                DocsFixtures.WORKSPACE_ID,
+                DocsFixtures.OTHER_MEMBER_ID,
+            ),
+        )
+            .andExpect(status().isNoContent)
+            .andDo(
+                document(
+                    identifier = "removeWorkspaceMember_Success",
+                    resourceDetails = resourceDetails()
+                        .tag("Workspace Members")
+                        .summary("워크스페이스 멤버 추방")
+                        .description("멤버를 워크스페이스에서 내보낸다. ADMIN만 호출할 수 있고, 자기 자신은 대상이 될 수 없다.")
+                        .responseSchema(Schema("Empty")),
+                    snippets = arrayOf(
+                        pathParameters(
+                            tsidParameter("workspaceId", "워크스페이스 식별자", DocsFixtures.WORKSPACE_ID),
+                            tsidParameter("userId", "내보낼 멤버의 사용자 식별자", DocsFixtures.OTHER_MEMBER_ID),
+                        ),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `멤버가 아닌 대상은 추방할 수 없다`() {
+        every {
+            removeWorkspaceMemberService(any(), any(), any())
+        } throws WorkspaceMemberNotFoundException()
+
+        mockMvc.perform(
+            delete(
+                "/v1/workspaces/{workspaceId}/members/{userId}",
+                DocsFixtures.WORKSPACE_ID,
+                DocsFixtures.OTHER_MEMBER_ID,
+            ),
+        )
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("WORKSPACE_MEMBER_NOT_FOUND"))
+            .andDo(
+                document(
+                    identifier = "removeWorkspaceMember_WorkspaceMemberNotFoundException",
+                    resourceDetails = resourceDetails()
+                        .tag("Workspace Members")
+                        .summary("워크스페이스 멤버 추방")
+                        .description("멤버를 워크스페이스에서 내보낸다. ADMIN만 호출할 수 있고, 자기 자신은 대상이 될 수 없다.")
+                        .responseSchema(Schema("AppErrorResponse")),
+                    snippets = arrayOf(
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `자기 자신은 추방할 수 없다`() {
+        every {
+            removeWorkspaceMemberService(any(), any(), any())
+        } throws IllegalArgumentException("자기 자신은 추방할 수 없습니다. 나가기를 사용하세요.")
+
+        mockMvc.perform(
+            delete("/v1/workspaces/{workspaceId}/members/{userId}", DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID),
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+            .andDo(
+                document(
+                    identifier = "removeWorkspaceMember_BadRequest",
+                    resourceDetails = resourceDetails()
+                        .tag("Workspace Members")
+                        .summary("워크스페이스 멤버 추방")
+                        .description("멤버를 워크스페이스에서 내보낸다. ADMIN만 호출할 수 있고, 자기 자신은 대상이 될 수 없다.")
+                        .responseSchema(Schema("AppErrorResponse")),
+                    snippets = arrayOf(
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `워크스페이스를 나간다`() {
+        every { leaveWorkspaceService(DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID) } returns Unit
+
+        mockMvc.perform(delete("/v1/workspaces/{workspaceId}/members/me", DocsFixtures.WORKSPACE_ID))
+            .andExpect(status().isNoContent)
+            .andDo(
+                document(
+                    identifier = "leaveWorkspace_Success",
+                    resourceDetails = resourceDetails()
+                        .tag("Workspace Members")
+                        .summary("워크스페이스 나가기")
+                        .description("본인이 워크스페이스에서 나간다. 마지막 ADMIN은 나갈 수 없다.")
+                        .responseSchema(Schema("Empty")),
+                    snippets = arrayOf(
+                        pathParameters(
+                            tsidParameter("workspaceId", "나갈 워크스페이스 식별자", DocsFixtures.WORKSPACE_ID),
+                        ),
+                    ),
+                ),
+            )
+
+        verify(exactly = 1) { leaveWorkspaceService(DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `마지막 관리자는 나갈 수 없다`() {
+        every { leaveWorkspaceService(any(), any()) } throws LastWorkspaceAdminException()
+
+        mockMvc.perform(delete("/v1/workspaces/{workspaceId}/members/me", DocsFixtures.WORKSPACE_ID))
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.error.code").value("LAST_WORKSPACE_ADMIN"))
+            .andDo(
+                document(
+                    identifier = "leaveWorkspace_LastWorkspaceAdminException",
+                    resourceDetails = resourceDetails()
+                        .tag("Workspace Members")
+                        .summary("워크스페이스 나가기")
+                        .description("본인이 워크스페이스에서 나간다. 마지막 ADMIN은 나갈 수 없다.")
+                        .responseSchema(Schema("AppErrorResponse")),
+                    snippets = arrayOf(
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
     }
 }

@@ -4,6 +4,7 @@ import java.time.Instant
 
 object DocsFixtures {
     const val MEMBER_ID = "0HZX2K7M9Q4AC"
+    const val OTHER_MEMBER_ID = "0HZX2K7M9Q4AM"
     const val WORKSPACE_ID = "0HZX2K7M9Q4AD"
     const val PROJECT_ID = "0HZX2K7M9Q4AE"
     const val NOTE_ID = "0HZX2K7M9Q4AF"
