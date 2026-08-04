@@ -232,6 +232,15 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
                     ),
                 ),
             )
+
+        verify(exactly = 1) {
+            changeWorkspaceMemberRoleService(
+                DocsFixtures.WORKSPACE_ID,
+                DocsFixtures.MEMBER_ID,
+                DocsFixtures.OTHER_MEMBER_ID,
+                WorkspaceMemberRole.ADMIN,
+            )
+        }
     }
 
     @Test
@@ -300,6 +309,38 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
+    fun `역할 값이 잘못되면 역할 변경 요청을 거부한다`() {
+        mockMvc.perform(
+            patch(
+                "/v1/workspaces/{workspaceId}/members/{userId}",
+                DocsFixtures.WORKSPACE_ID,
+                DocsFixtures.OTHER_MEMBER_ID,
+            )
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"role":"OWNER"}"""),
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+            .andDo(
+                document(
+                    identifier = "changeWorkspaceMemberRole_BadRequest",
+                    resourceDetails = resourceDetails()
+                        .tag("Workspace Members")
+                        .summary("워크스페이스 멤버 역할 변경")
+                        .description("멤버의 역할을 ADMIN·MEMBER로 바꾼다. ADMIN만 호출할 수 있고, 마지막 ADMIN은 강등할 수 없다.")
+                        .requestSchema(Schema("ChangeWorkspaceMemberRoleRequest"))
+                        .responseSchema(Schema("AppErrorResponse")),
+                    snippets = arrayOf(
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+
+        verify(exactly = 0) { changeWorkspaceMemberRoleService(any(), any(), any(), any()) }
+    }
+
+    @Test
+    @WithMockMember
     fun `멤버를 추방한다`() {
         every {
             removeWorkspaceMemberService(
@@ -323,8 +364,7 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
                     resourceDetails = resourceDetails()
                         .tag("Workspace Members")
                         .summary("워크스페이스 멤버 추방")
-                        .description("멤버를 워크스페이스에서 내보낸다. ADMIN만 호출할 수 있고, 자기 자신은 대상이 될 수 없다.")
-                        .responseSchema(Schema("Empty")),
+                        .description("멤버를 워크스페이스에서 내보낸다. ADMIN만 호출할 수 있고, 자기 자신은 대상이 될 수 없다."),
                     snippets = arrayOf(
                         pathParameters(
                             tsidParameter("workspaceId", "워크스페이스 식별자", DocsFixtures.WORKSPACE_ID),
@@ -333,6 +373,14 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
                     ),
                 ),
             )
+
+        verify(exactly = 1) {
+            removeWorkspaceMemberService(
+                DocsFixtures.WORKSPACE_ID,
+                DocsFixtures.MEMBER_ID,
+                DocsFixtures.OTHER_MEMBER_ID,
+            )
+        }
     }
 
     @Test
@@ -406,8 +454,7 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
                     resourceDetails = resourceDetails()
                         .tag("Workspace Members")
                         .summary("워크스페이스 나가기")
-                        .description("본인이 워크스페이스에서 나간다. 마지막 ADMIN은 나갈 수 없다.")
-                        .responseSchema(Schema("Empty")),
+                        .description("본인이 워크스페이스에서 나간다. 마지막 ADMIN은 나갈 수 없다."),
                     snippets = arrayOf(
                         pathParameters(
                             tsidParameter("workspaceId", "나갈 워크스페이스 식별자", DocsFixtures.WORKSPACE_ID),
