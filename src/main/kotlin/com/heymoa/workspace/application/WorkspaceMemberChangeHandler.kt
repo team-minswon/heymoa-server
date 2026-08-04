@@ -44,9 +44,9 @@ class WorkspaceMemberChangeHandler(
     /**
      * [member]가 ADMIN 자리에서 빠져도 ADMIN이 남는가. 마지막 한 명이면 거부한다.
      *
-     * **호출자는 [member]의 역할을 바꾸기 전에 불러야 한다.** 카운트가 [member] 자신을 포함하므로
-     * 변경 후에 부르면(예: `member.changeRole(MEMBER)` 뒤) Hibernate auto-flush가 카운트 앞에 끼어
-     * 이미 강등된 상태로 세어, ADMIN이 실제로는 2명이어도 마지막 한 명으로 오판해 거부한다.
+     * **호출자는 [member]의 역할을 바꾸기 전에 불러야 한다.** 첫 줄 가드가 `member.role`을 확인하는데,
+     * `changeRole()`이 이 값을 메모리상에서 즉시 바꾸기 때문이다. 변경 후에 부르면 가드가 통과해 검사가
+     * 조용히 건너뛰어지고, 결과적으로 ADMIN 0명 상태를 막지 못한다.
      */
     fun requireAdminRemains(member: WorkspaceMember) {
         if (member.role != WorkspaceMemberRole.ADMIN) return
