@@ -40,5 +40,37 @@ class InvitationEmailContentTest :
             it("제목은 평문이라 이스케이프하지 않는다") {
                 InvitationEmailContent.subject(email(workspaceName = "R&D")) shouldContain "R&D"
             }
+            it("워크스페이스 이름 뒤에 '워크스페이스'를 덧붙이지 않는다 — 이름이 그 말로 끝나면 두 번 반복된다") {
+                InvitationEmailContent.subject(email(workspaceName = "한지원's 워크스페이스")) shouldNotContain
+                    "워크스페이스 워크스페이스"
+            }
+        }
+
+        describe("만료 안내") {
+            it("HTML은 만료를 실제 시각(KST)으로 알린다 — '1일 후'로는 언제까지인지 알 수 없다") {
+                // 2026-08-04T00:00:00Z = KST 8월 4일 오전 9시
+                val html = InvitationEmailContent.html(email())
+                html shouldContain "8월 4일"
+                html shouldContain "오전 9시"
+            }
+            it("자정은 오전 12시로 적는다 — 0시로 적으면 24시간제와 섞여 읽힌다") {
+                val html = InvitationEmailContent.html(
+                    email().copy(expiresAt = Instant.parse("2026-08-04T15:00:00Z")),
+                )
+                html shouldContain "8월 5일"
+                html shouldContain "오전 12시"
+            }
+        }
+
+        describe("plain-text 본문") {
+            it("수락 링크를 담는다 — HTML을 못 읽는 클라이언트도 수락할 수 있어야 한다") {
+                InvitationEmailContent.text(email()) shouldContain "https://heymoa.app/invite?token=abc"
+            }
+            it("태그를 담지 않는다") {
+                InvitationEmailContent.text(email()) shouldNotContain "<"
+            }
+            it("사용자 입력을 이스케이프하지 않는다 — 평문이라 마크업으로 실행될 일이 없다") {
+                InvitationEmailContent.text(email(workspaceName = "R&D")) shouldContain "R&D"
+            }
         }
     })
