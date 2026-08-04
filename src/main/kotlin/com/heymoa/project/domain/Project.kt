@@ -1,5 +1,6 @@
 package com.heymoa.project.domain
 
+import com.heymoa.common.domain.singleLine
 import com.heymoa.common.infra.persistence.AuditableEntity
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
@@ -44,7 +45,7 @@ class Project private constructor(
         fun create(workspaceId: String, name: String, description: String? = null): Project =
             Project(workspaceId, name, description)
 
-        private fun normalizeName(value: String): String = value.trim().also {
+        private fun normalizeName(value: String): String = singleLine(value).also {
             require(it.isNotEmpty() && it.length <= MAX_NAME_LENGTH) {
                 "프로젝트 이름은 1~100자여야 합니다."
             }

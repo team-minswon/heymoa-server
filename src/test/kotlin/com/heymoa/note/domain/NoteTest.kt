@@ -30,6 +30,10 @@ class NoteTest :
                 }
             }
 
+            it("제목의 제어문자를 공백으로 접는다") {
+                Note.create(PROJECT_ID, "주간\n회의").title shouldBe "주간 회의"
+            }
+
             it("열세 자리가 아닌 프로젝트 ID를 거부한다") {
                 shouldThrow<IllegalArgumentException> {
                     Note.create("short", "회의")

@@ -1,5 +1,6 @@
 package com.heymoa.note.domain
 
+import com.heymoa.common.domain.singleLine
 import com.heymoa.common.infra.persistence.AuditableEntity
 import com.heymoa.note.application.exception.NotMeetingStarterException
 import io.hypersistence.utils.hibernate.id.Tsid
@@ -82,7 +83,7 @@ class Note private constructor(
 
         fun create(projectId: String, title: String): Note = Note(projectId, title)
 
-        private fun normalizeTitle(value: String): String = value.trim().also {
+        private fun normalizeTitle(value: String): String = singleLine(value).also {
             require(it.isNotEmpty() && it.length <= MAX_TITLE_LENGTH) {
                 "노트 제목은 1~200자여야 합니다."
             }
