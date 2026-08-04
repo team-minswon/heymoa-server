@@ -2,6 +2,7 @@ package com.heymoa.workspace.application
 
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
@@ -45,13 +46,18 @@ class WorkspaceMemberConcurrencyIT(
         executor.submit(demote(firstId, secondId))
         executor.submit(demote(secondId, firstId))
 
-        ready.await(5, TimeUnit.SECONDS)
+        assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue()
         go.countDown()
-        executor.shutdown()
-        assertThat(executor.awaitTermination(20, TimeUnit.SECONDS)).isTrue()
+        try {
+            executor.shutdown()
+            assertThat(executor.awaitTermination(20, TimeUnit.SECONDS)).isTrue()
+        } finally {
+            executor.shutdown()
+        }
 
         val admins = workspaceMemberJpaRepository.countByWorkspaceIdAndRole(workspaceId, WorkspaceMemberRole.ADMIN)
         assertThat(admins).isEqualTo(1L)
         assertThat(failures).hasSize(1)
+        assertThat(failures[0]).isInstanceOf(WorkspaceAccessDeniedException::class.java)
     }
 }
