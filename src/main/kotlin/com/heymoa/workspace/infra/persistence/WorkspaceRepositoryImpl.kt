@@ -10,4 +10,6 @@ class WorkspaceRepositoryImpl(private val workspaceJpaRepository: WorkspaceJpaRe
     override fun save(workspace: Workspace): Workspace = workspaceJpaRepository.save(workspace)
 
     override fun findById(id: String): Workspace? = workspaceJpaRepository.findByIdOrNull(id)
+
+    override fun findByIdForUpdate(id: String): Workspace? = workspaceJpaRepository.findByIdForUpdate(id)
 }
