@@ -16,9 +16,22 @@ aws --version
 jq --version
 ```
 
-EC2에 연결된 IAM Role에는 **앱 설정 Secret과 RDS Secret 둘 다**에 대한
+EC2에 연결된 IAM Role(`heymoa-ec2-role`)에는 **앱 설정 Secret과 RDS Secret 둘 다**에 대한
 `secretsmanager:GetSecretValue` 권한이 있어야 한다. EC2에 AWS Access Key를 저장하거나
 `aws configure`를 실행하지 않는다.
+
+**AWS SDK를 쓰는 기능의 권한은 전부 이 Role에 붙인다.** 앱은 자격증명을 명시하지 않고 SDK
+기본 체인에 맡기므로, EC2에서는 인스턴스 메타데이터(IMDS)에서 임시 자격증명을 받아 쓴다.
+지금 붙어 있는 것은 둘이다.
+
+| 인라인 정책 | 무엇 |
+|---|---|
+| `heymoa-server-secret-read` | Secrets Manager 읽기 |
+| `heymoa-ses-send` | 초대 이메일 발송(APP-148) |
+
+둘 다 아래 "앱 설정 Secret"의 `put-role-policy` 절에서 붙인다. **정책을 붙이지 않고
+`INVITATION_EMAIL_ENABLED=true`로 배포하면** 초대는 만들어지는데 SES 호출만 403으로 죽어
+메일이 안 간다.
 
 IAM Role 적용 여부는 다음 명령으로 확인한다.
 
@@ -50,7 +63,7 @@ Secret의 모든 키를 환경변수로 export하고 compose가 그것을 읽는
 | `INTEGRATION_TOKEN_ENCRYPTION_KEY` `INTEGRATION_TOKEN_ENCRYPTION_SALT` `INTEGRATION_OAUTH_STATE_KEY` `INTERNAL_API_TOKEN` `OAUTH2_LINEAR_CLIENT_ID` `OAUTH2_LINEAR_CLIENT_SECRET` `OAUTH2_GITHUB_CLIENT_ID` `OAUTH2_GITHUB_CLIENT_SECRET` | 도구 연동(APP-68). **8개 전부 필수** — 없으면 컨테이너가 기동에 실패한다 |
 | `ANALYSIS_AI_BASE_URL` `ANALYSIS_AI_CALLBACK_BASE_URL` | heymoa-ai 별도 EC2(APP-190). **둘 다 필수** |
 | `GRAFANA_CLOUD_OTLP_TOKEN` | 관측(APP-254). **필수.** 값은 `base64("인스턴스ID:glc_토큰")`이고 `glc_` 토큰 자체가 아니다 |
-| `INVITATION_EMAIL_ENABLED` `AWS_ACCESS_KEY_ID` `AWS_SECRET_ACCESS_KEY` | 초대 이메일 SES 발송(APP-148). **셋이 함께 있어야 실제로 발송된다** — 없으면 초대는 만들어지지만 메일이 안 간다(no-op 발송자). SES가 샌드박스인 동안은 인증된 수신자에게만 도착하므로 프로덕션 액세스를 받기 전에는 `false`로 두는 것이 안전하다 |
+| `INVITATION_EMAIL_ENABLED` | 초대 이메일 SES 발송(APP-148). `true`가 아니면 초대는 만들어지지만 메일이 안 간다(no-op 발송자). **AWS 액세스 키를 함께 넣지 않는다** — 자격증명은 EC2 Role에서 온다(아래 "IAM Role" 참고). SES가 샌드박스인 동안은 인증된 수신자에게만 도착한다 |
 
 `DB_USERNAME`·`DB_PASSWORD`는 **여기 넣지 않는다.** RDS 관리형 Secret이 7일마다 회전하므로
 복사해두면 회전 즉시 낡는다. `deploy.sh`가 매 배포에 `rds!db-...`에서 직접 읽는다.
@@ -160,6 +173,55 @@ aws iam put-role-policy --role-name heymoa-ec2-role \
 
 끝의 `-*`를 빼지 않는다. Secrets Manager가 이름 뒤에 6자리 무작위 suffix를 붙이므로 정확한
 이름만 적으면 **권한이 매칭되지 않는다.**
+
+초대 이메일(APP-148)을 켤 환경이면 SES 정책도 같이 붙인다. 같은 운영자 세션에서 실행한다.
+
+```bash
+aws iam put-role-policy --role-name heymoa-ec2-role \
+  --policy-name heymoa-ses-send \
+  --policy-document '{
+    "Version":"2012-10-17",
+    "Statement":[{
+      "Sid":"SendInvitationEmail",
+      "Effect":"Allow",
+      "Action":"ses:SendEmail",
+      "Resource":[
+        "arn:aws:ses:ap-northeast-2:110080810555:identity/heymoa.app",
+        "arn:aws:ses:ap-northeast-2:110080810555:configuration-set/my-first-configuration-set"
+      ]
+    }]
+  }'
+```
+
+**`Resource`를 자격증명 하나로 좁히지 않는다.** SES 계정에 기본 구성 세트가 지정돼 있으면
+발송 한 번이 리소스 두 개(도메인 자격증명 + 구성 세트)에 대해 권한 검사를 받고, 하나만
+허용하면 `AccessDeniedException`으로 떨어진다. 앱 로그는 PII 보호로 `errorCode`만 남겨
+**어느 리소스가 막혔는지 안 보이므로**, 403이 나면 EC2에서 직접 쏴서 전체 메시지를 본다.
+
+```bash
+aws sesv2 send-email --region ap-northeast-2 --from-email-address no-reply@heymoa.app \
+  --destination ToAddresses=<인증된주소> \
+  --content 'Simple={Subject={Data=권한 테스트,Charset=UTF-8},Body={Text={Data=SES IAM 확인용,Charset=UTF-8}}}'
+```
+
+정책 저장 후 전파에 수십 초가 걸린다. 바로 재시도해서 같은 403을 보고 정책이 틀렸다고
+오진하지 않는다.
+
+**컨테이너가 IMDS에 닿는지도 새 환경에서 한 번 확인한다.** 앱은 자격증명을 SDK 기본 체인에
+맡기고 컨테이너는 브리지 네트워크에 뜨는데, 인스턴스의 IMDSv2 응답 hop limit이 기본값 `1`이면
+브리지를 한 번 거치는 사이 TTL이 소진돼 **컨테이너만 자격증명을 못 받는다.** 호스트에서
+`aws sts get-caller-identity`가 되는데 컨테이너 안에서만 실패하면 이것이다.
+
+```bash
+docker exec heymoa-app curl -s -m 2 -X PUT http://169.254.169.254/latest/api/token \
+  -H 'X-aws-ec2-metadata-token-ttl-seconds: 60'
+```
+
+토큰이 나오면 정상이고, 비면 인스턴스 메타데이터 옵션의 `HttpPutResponseHopLimit`을 `2`로
+올린다. 현재 프로덕션은 SES 발송이 실제로 되므로 이 조건을 이미 만족한다.
+
+`curl`은 런타임 이미지에 들어 있다 — `eclipse-temurin:21-jre`의 amd64·arm64 양쪽에서 확인했다
+(curl 8.18.0). 진단용 컨테이너를 따로 띄울 필요가 없다.
 
 `INTEGRATION_TOKEN_ENCRYPTION_KEY`는 임의의 비밀 문자열, `INTEGRATION_TOKEN_ENCRYPTION_SALT`는
 **16진수(hex) 문자열**이어야 한다(예: `openssl rand -hex 8`). `INTEGRATION_OAUTH_STATE_KEY`는 HMAC 서명 키다.

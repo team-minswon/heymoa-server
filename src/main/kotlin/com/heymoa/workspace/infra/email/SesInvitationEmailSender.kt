@@ -11,7 +11,10 @@ import software.amazon.awssdk.services.sesv2.SesV2Client
 import java.time.Duration
 
 /**
- * 자격 증명은 SDK 기본 체인(배포 환경변수 AWS_ACCESS_KEY_ID/SECRET)을 쓴다.
+ * 자격 증명을 명시하지 않고 SDK 기본 체인에 맡긴다. 프로덕션에서는 그 체인의 마지막 단계인
+ * EC2 인스턴스 메타데이터(IMDS)가 `heymoa-ec2-role`의 임시 자격증명을 준다 — 액세스 키를
+ * 만들지도, 배포 환경변수로 넣지도 않는다(`deploy/app/README.md`).
+ *
  * 샌드박스 모드에서는 SES에 인증된 수신자에게만 발송된다 — 실사용 전 프로덕션 액세스 신청 필요.
  */
 @Component
