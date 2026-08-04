@@ -72,4 +72,26 @@ class WorkspaceSteps(
     fun 초대_목록을_조회한다(사용자: User, 워크스페이스: Workspace): ValidatableResponse = auth.로그인한(사용자)
         .get("/v1/workspaces/${워크스페이스.id}/invitations")
         .then()
+
+    fun 역할을_바꾼다(관리자: User, 워크스페이스: Workspace, 대상: User, 역할: WorkspaceMemberRole) {
+        auth.로그인한(관리자)
+            .body(mapOf("role" to 역할.name))
+            .patch("/v1/workspaces/${워크스페이스.id}/members/${대상.id}")
+            .then()
+            .statusCode(204)
+    }
+
+    fun 추방한다(관리자: User, 워크스페이스: Workspace, 대상: User) {
+        auth.로그인한(관리자)
+            .delete("/v1/workspaces/${워크스페이스.id}/members/${대상.id}")
+            .then()
+            .statusCode(204)
+    }
+
+    fun 나간다(사용자: User, 워크스페이스: Workspace) {
+        auth.로그인한(사용자)
+            .delete("/v1/workspaces/${워크스페이스.id}/members/me")
+            .then()
+            .statusCode(204)
+    }
 }

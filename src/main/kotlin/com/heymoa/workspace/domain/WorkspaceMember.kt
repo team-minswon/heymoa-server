@@ -16,12 +16,20 @@ class WorkspaceMember(
     val workspaceId: String,
     @Column(length = 13, nullable = false)
     val userId: String,
-    @Enumerated(EnumType.STRING)
-    @Column(length = 20, nullable = false)
-    val role: WorkspaceMemberRole,
+    role: WorkspaceMemberRole,
 ) : AuditableEntity() {
     @Id
     @Tsid
     @Column(length = 13, nullable = false, updatable = false)
     val id: String? = null
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20, nullable = false)
+    var role: WorkspaceMemberRole = role
+        protected set
+
+    /** 역할 변경의 유일한 입구. 마지막 ADMIN 판정은 행 사이의 조건이라 여기가 아니라 핸들러가 본다. */
+    fun changeRole(role: WorkspaceMemberRole) {
+        this.role = role
+    }
 }
