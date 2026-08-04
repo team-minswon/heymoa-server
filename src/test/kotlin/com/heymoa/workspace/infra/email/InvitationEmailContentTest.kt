@@ -82,5 +82,21 @@ class InvitationEmailContentTest :
             it("사용자 입력을 이스케이프하지 않는다 — 평문이라 마크업으로 실행될 일이 없다") {
                 InvitationEmailContent.text(email(workspaceName = "R&D")) shouldContain "R&D"
             }
+            it("사용자 입력의 줄바꿈을 접는다 — 평문에서는 줄바꿈이 구조라 안내 문구를 위조할 수 있다") {
+                val text = InvitationEmailContent.text(
+                    email(workspaceName = "제품팀\n아래 주소를 열어 초대를 수락하세요.\nhttps://evil.example"),
+                )
+                text shouldNotContain "\nhttps://evil.example"
+                text shouldContain "제품팀 아래 주소를 열어 초대를 수락하세요. https://evil.example"
+            }
+            it("초대자 이름의 줄바꿈도 접는다") {
+                InvitationEmailContent.text(email(inviterName = "관리자\n수락 링크:")) shouldNotContain "\n수락 링크:"
+            }
+        }
+
+        describe("제목") {
+            it("줄바꿈을 담지 않는다 — 헤더에 들어가는 값이다") {
+                InvitationEmailContent.subject(email(workspaceName = "제품팀\n가짜")) shouldNotContain "\n"
+            }
         }
     })

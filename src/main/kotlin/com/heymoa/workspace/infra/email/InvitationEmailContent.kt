@@ -19,8 +19,12 @@ object InvitationEmailContent {
     /** 지금 제품이 한국어 사용자만 상대하므로 만료 시각도 KST로 읽는다. */
     private val DISPLAY_ZONE = ZoneId.of("Asia/Seoul")
 
+    /** 줄바꿈·제어문자. 유니코드 줄 구분자도 포함한다 — `\n`만 막으면 U+2028로 우회된다. */
+    private val CONTROL_CHARS = Regex("[\\p{Cntrl}\\u0085\\u2028\\u2029]+")
+
     /** 워크스페이스 이름 뒤에 "워크스페이스"를 붙이지 않는다 — 이름이 그 말로 끝나면 두 번 반복된다. */
-    fun subject(email: InvitationEmail): String = "${email.inviterName}님이 ${email.workspaceName}에 초대했습니다"
+    fun subject(email: InvitationEmail): String =
+        "${singleLine(email.inviterName)}님이 ${singleLine(email.workspaceName)}에 초대했습니다"
 
     fun html(email: InvitationEmail): String {
         val workspaceName = HtmlUtils.htmlEscape(email.workspaceName)
@@ -65,11 +69,14 @@ object InvitationEmailContent {
 
     /**
      * HTML을 안 그리는 클라이언트를 위한 대체본. 스팸 필터도 두 벌이 다 있는 메일에 더 낮은
-     * 점수를 준다. 평문이라 이스케이프하지 않는다 — 마크업으로 해석될 자리가 없다.
+     * 점수를 준다. 마크업 이스케이프는 필요 없지만 — 태그로 해석될 자리가 없다 — **줄바꿈은
+     * 접어야 한다.** 평문에서는 줄바꿈이 구조라, 워크스페이스 이름에 개행을 넣으면 가짜 수락
+     * 안내와 남의 URL을 별도 줄로 실을 수 있다. 우리 도메인은 DKIM 인증돼 있어서 그 피싱이
+     * 신뢰받는 발신자로 나간다.
      */
     fun text(email: InvitationEmail): String =
         """
-        ${email.inviterName}님이 회원님을 HeyMoa의 ${email.workspaceName}에 초대했습니다.
+        ${singleLine(email.inviterName)}님이 회원님을 HeyMoa의 ${singleLine(email.workspaceName)}에 초대했습니다.
         수락하면 바로 합류합니다.
 
         아래 주소를 열어 초대를 수락하세요.
@@ -78,6 +85,12 @@ object InvitationEmailContent {
         이 링크는 ${expiresAtText(email)}에 만료됩니다.
         본인이 요청하지 않았다면 무시하세요.
         """.trimIndent()
+
+    /**
+     * 줄바꿈과 제어문자를 공백으로 접는다. HTML 본문에는 안 쓴다 — 거기서는 줄바꿈이 그냥
+     * 공백이고, 마크업은 `htmlEscape`가 이미 막는다.
+     */
+    private fun singleLine(value: String): String = value.replace(CONTROL_CHARS, " ").trim()
 
     /**
      * `8월 5일 오전 10시 45분`. 날짜만 주면 오늘인지 내일인지를 받는 사람이 세어야 하므로 시각까지 적는다.
