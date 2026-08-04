@@ -8,4 +8,7 @@ import org.springframework.stereotype.Repository
 class SessionRepositoryImpl(private val sessionJpaRepository: SessionJpaRepository) : SessionRepository {
     override fun save(session: Session): Session = sessionJpaRepository.save(session)
     override fun findByTokenForUpdate(token: String): Session? = sessionJpaRepository.findByTokenForUpdate(token)
+
+    override fun findByPreviousTokenForUpdate(previousToken: String): Session? =
+        sessionJpaRepository.findByPreviousTokenForUpdate(previousToken)
 }

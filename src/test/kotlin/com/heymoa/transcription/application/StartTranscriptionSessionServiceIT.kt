@@ -4,24 +4,16 @@ import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.note.application.event.NoteMeetingStartedEvent
 import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.domain.MeetingStatus
-import com.heymoa.note.domain.Note
 import com.heymoa.note.infra.persistence.NoteJpaRepository
-import com.heymoa.project.domain.Project
-import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
-import com.heymoa.user.domain.User
-import com.heymoa.user.infra.persistence.UserJpaRepository
-import com.heymoa.workspace.domain.Workspace
-import com.heymoa.workspace.domain.WorkspaceMember
-import com.heymoa.workspace.domain.WorkspaceMemberRole
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
-import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -29,7 +21,6 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.event.ApplicationEvents
 import org.springframework.test.context.event.RecordApplicationEvents
 import java.time.Clock
-import java.util.*
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -39,10 +30,7 @@ class StartTranscriptionSessionServiceIT(
     private val service: StartTranscriptionSessionService,
     private val sessionJpaRepository: TranscriptionSessionJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
-    private val projectJpaRepository: ProjectJpaRepository,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
-    private val memberJpaRepository: WorkspaceMemberJpaRepository,
-    private val userJpaRepository: UserJpaRepository,
+    private val fixtures: Fixtures,
     private val clock: Clock,
 ) : AbstractIntegrationTest() {
     @Autowired
@@ -129,12 +117,7 @@ class StartTranscriptionSessionServiceIT(
         fixture.note.startMeetingBy(requireNotNull(fixture.user.id))
         fixture.note.pauseMeeting()
         noteJpaRepository.saveAndFlush(fixture.note)
-        val other = userJpaRepository.saveAndFlush(
-            User("참여자", "${UUID.randomUUID()}@example.com", null, requireNotNull(fixture.workspaceId)),
-        )
-        memberJpaRepository.saveAndFlush(
-            WorkspaceMember(requireNotNull(fixture.workspaceId), requireNotNull(other.id), WorkspaceMemberRole.MEMBER),
-        )
+        val other = fixtures.addMember(fixture.workspace, "참여자")
 
         assertThatThrownBy {
             service(StartTranscriptionSessionCommand(requireNotNull(other.id), requireNotNull(fixture.note.id)))
@@ -151,12 +134,7 @@ class StartTranscriptionSessionServiceIT(
             clock.instant().plusSeconds(60),
         ).also { it.activate(clock.instant()) }
         sessionJpaRepository.saveAndFlush(session)
-        val other = userJpaRepository.saveAndFlush(
-            User("참여자", "${UUID.randomUUID()}@example.com", null, requireNotNull(fixture.workspaceId)),
-        )
-        memberJpaRepository.saveAndFlush(
-            WorkspaceMember(requireNotNull(fixture.workspaceId), requireNotNull(other.id), WorkspaceMemberRole.MEMBER),
-        )
+        val other = fixtures.addMember(fixture.workspace, "참여자")
 
         assertThatThrownBy {
             service(StartTranscriptionSessionCommand(requireNotNull(other.id), requireNotNull(fixture.note.id)))
@@ -192,22 +170,9 @@ class StartTranscriptionSessionServiceIT(
         }
     }
 
-    private data class Fixture(val user: User, val note: Note, val workspaceId: String)
+    private fun saveFixture() = fixtures.memberWithNote()
 
-    private fun saveFixture(): Fixture {
-        val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀"))
-        val user = userJpaRepository.saveAndFlush(
-            User("테스트", "${UUID.randomUUID()}@example.com", null, requireNotNull(workspace.id)),
-        )
-        memberJpaRepository.saveAndFlush(
-            WorkspaceMember(requireNotNull(workspace.id), requireNotNull(user.id), WorkspaceMemberRole.MEMBER),
-        )
-        val project = projectJpaRepository.saveAndFlush(Project.create(requireNotNull(workspace.id), "출시"))
-        val note = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "회의"))
-        return Fixture(user, note, requireNotNull(workspace.id))
-    }
-
-    private fun command(fixture: Fixture): StartTranscriptionSessionCommand = StartTranscriptionSessionCommand(
+    private fun command(fixture: MemberWithNote): StartTranscriptionSessionCommand = StartTranscriptionSessionCommand(
         requireNotNull(fixture.user.id),
         requireNotNull(fixture.note.id),
     )

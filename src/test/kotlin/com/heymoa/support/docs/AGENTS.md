@@ -2,6 +2,21 @@
 
 이 디렉터리는 Spring REST Docs와 restdocs-api-spec을 이용해 `openapi3.yml`을 생성하는 테스트 지원 코드다. 루트 [`CLAUDE.md`](../../../../../../../CLAUDE.md)와 `.claude/rules/`를 우선 적용하고, 아래 지침은 문서화 테스트 및 이 지원 코드를 다룰 때 추가로 적용한다.
 
+## DocsTest는 문서를 만드는 자리다
+
+같은 엔드포인트를 세 층이 본다. **목적이 달라서 나뉜 것이고, 같은 것을 세 번 검증하라는 뜻이 아니다.**
+
+| 층 | 무엇을 | 어떻게 |
+|---|---|---|
+| **DocsTest** | **OpenAPI 스니펫을 만든다** | `@WebMvcTest`로 컨트롤러 하나, 서비스는 `@MockkBean` |
+| API (`*ApiTest`) | API 하나를 진입부터 DB까지 | `AbstractApiTest` |
+| 인수 (`*AcceptanceTest`) | 여러 API를 엮은 흐름 | `AbstractAcceptanceTest` |
+
+검증 400·인가 403·핵심 업무 예외는 **DocsTest가 정본**이다. 계약 문서가 같이 나오기 때문이다.
+`ApiTest`에서 같은 것을 다시 확인하면 훨씬 비싼 값(풀스택 + DB)을 치르고 같은 사실을 얻는다.
+
+자세한 기준은 [`rules/testing.md`](../../../../../../../harness/v002-2026-07-30/rules/testing.md)에 있다.
+
 ## 먼저 확인할 코드
 
 문서화 테스트를 작성하기 전에 실제 Controller, presentation 요청·응답 DTO, Controller가 호출하는 application service, `GlobalExceptionHandler`, `SecurityConfig`를 확인한다. 기존 DocsTest만 복사하여 실제 동작과 다른 예외나 계약을 만들지 않는다.

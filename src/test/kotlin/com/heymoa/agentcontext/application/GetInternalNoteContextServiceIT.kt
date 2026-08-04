@@ -1,19 +1,14 @@
 package com.heymoa.agentcontext.application
 
-import com.heymoa.agentchat.saveMemberWithNote
 import com.heymoa.analysis.domain.AnalysisJob
 import com.heymoa.analysis.infra.persistence.AnalysisJobJpaRepository
 import com.heymoa.note.application.exception.NoteNotFoundException
-import com.heymoa.note.infra.persistence.NoteJpaRepository
-import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
-import com.heymoa.user.infra.persistence.UserJpaRepository
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
-import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -24,19 +19,9 @@ class GetInternalNoteContextServiceIT(
     private val analysisJobJpaRepository: AnalysisJobJpaRepository,
     private val transcriptionSessionJpaRepository: TranscriptionSessionJpaRepository,
     private val transcriptSegmentJpaRepository: TranscriptSegmentJpaRepository,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
-    private val userJpaRepository: UserJpaRepository,
-    private val memberJpaRepository: WorkspaceMemberJpaRepository,
-    private val projectJpaRepository: ProjectJpaRepository,
-    private val noteJpaRepository: NoteJpaRepository,
+    private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
-    private fun fixture() = saveMemberWithNote(
-        workspaceJpaRepository,
-        userJpaRepository,
-        memberJpaRepository,
-        projectJpaRepository,
-        noteJpaRepository,
-    )
+    private fun fixture() = fixtures.memberWithNote()
 
     @Test
     fun `전사를 시간순으로, 성공한 분석과 함께 반환한다`() {

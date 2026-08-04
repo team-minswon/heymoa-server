@@ -1,8 +1,7 @@
 package com.heymoa.workspace.presentation.api
 
-import com.heymoa.auth.application.TokenProvider
-import com.heymoa.common.presentation.api.security.AuthProperties
-import com.heymoa.support.AbstractE2eTest
+import com.heymoa.support.AbstractApiTest
+import com.heymoa.support.fixture.Fixtures
 import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
 import com.heymoa.workspace.domain.Workspace
@@ -16,18 +15,17 @@ import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 
-class WorkspaceControllerE2eTest(
+class WorkspaceControllerApiTest(
+    private val fixtures: Fixtures,
     private val workspaceJpaRepository: WorkspaceJpaRepository,
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
     private val userJpaRepository: UserJpaRepository,
-    private val tokenProvider: TokenProvider,
-    private val authProperties: AuthProperties,
-) : AbstractE2eTest() {
+) : AbstractApiTest() {
     @Test
     fun `인증 사용자는 워크스페이스를 추가 생성한다`() {
-        val defaultWorkspace = saveWorkspace("기본 워크스페이스")
-        val user = saveUser("홍길동", "create@example.com", defaultWorkspace)
-        saveMember(defaultWorkspace, user, WorkspaceMemberRole.ADMIN)
+        val defaultWorkspace = fixtures.workspace("기본 워크스페이스")
+        val user = fixtures.user(defaultWorkspace, "홍길동")
+        fixtures.member(defaultWorkspace, user, WorkspaceMemberRole.ADMIN)
 
         val workspaceId =
             given()
@@ -59,9 +57,9 @@ class WorkspaceControllerE2eTest(
 
     @Test
     fun `설명을 생략하거나 공백으로 입력하면 null로 생성한다`() {
-        val defaultWorkspace = saveWorkspace("기본 워크스페이스")
-        val user = saveUser("홍길동", "nullable-description@example.com", defaultWorkspace)
-        saveMember(defaultWorkspace, user, WorkspaceMemberRole.ADMIN)
+        val defaultWorkspace = fixtures.workspace("기본 워크스페이스")
+        val user = fixtures.user(defaultWorkspace, "홍길동")
+        fixtures.member(defaultWorkspace, user, WorkspaceMemberRole.ADMIN)
 
         val omittedDescriptionId =
             given()
@@ -90,9 +88,9 @@ class WorkspaceControllerE2eTest(
 
     @Test
     fun `같은 이름으로 여러 워크스페이스를 생성한다`() {
-        val defaultWorkspace = saveWorkspace("기본 워크스페이스")
-        val user = saveUser("홍길동", "duplicate-name@example.com", defaultWorkspace)
-        saveMember(defaultWorkspace, user, WorkspaceMemberRole.ADMIN)
+        val defaultWorkspace = fixtures.workspace("기본 워크스페이스")
+        val user = fixtures.user(defaultWorkspace, "홍길동")
+        fixtures.member(defaultWorkspace, user, WorkspaceMemberRole.ADMIN)
 
         val firstId = createWorkspace(user, "중복 이름")
         val secondId = createWorkspace(user, "중복 이름")
@@ -108,9 +106,9 @@ class WorkspaceControllerE2eTest(
 
     @Test
     fun `잘못된 생성 요청은 데이터를 저장하지 않는다`() {
-        val defaultWorkspace = saveWorkspace("기본 워크스페이스")
-        val user = saveUser("홍길동", "invalid-create@example.com", defaultWorkspace)
-        saveMember(defaultWorkspace, user, WorkspaceMemberRole.ADMIN)
+        val defaultWorkspace = fixtures.workspace("기본 워크스페이스")
+        val user = fixtures.user(defaultWorkspace, "홍길동")
+        fixtures.member(defaultWorkspace, user, WorkspaceMemberRole.ADMIN)
         val workspaceCount = workspaceJpaRepository.count()
         val memberCount = workspaceMemberJpaRepository.count()
 
@@ -162,11 +160,11 @@ class WorkspaceControllerE2eTest(
 
     @Test
     fun `참여 워크스페이스 목록을 기본값 우선으로 조회한다`() {
-        val defaultWorkspace = saveWorkspace("기본 워크스페이스")
-        val otherWorkspace = saveWorkspace("다른 워크스페이스", "회의 기록")
-        val user = saveUser("홍길동", "list@example.com", defaultWorkspace)
-        saveMember(defaultWorkspace, user, WorkspaceMemberRole.ADMIN)
-        saveMember(otherWorkspace, user, WorkspaceMemberRole.MEMBER)
+        val defaultWorkspace = fixtures.workspace("기본 워크스페이스")
+        val otherWorkspace = fixtures.workspace("다른 워크스페이스", "회의 기록")
+        val user = fixtures.user(defaultWorkspace, "홍길동")
+        fixtures.member(defaultWorkspace, user, WorkspaceMemberRole.ADMIN)
+        fixtures.member(otherWorkspace, user, WorkspaceMemberRole.MEMBER)
 
         given()
             .cookie(cookieName(), accessToken(user))
@@ -181,11 +179,11 @@ class WorkspaceControllerE2eTest(
 
     @Test
     fun `멤버는 워크스페이스 상세 정보를 조회한다`() {
-        val defaultWorkspace = saveWorkspace("기본 워크스페이스")
-        val targetWorkspace = saveWorkspace("제품팀", "회의 기록")
-        val member = saveUser("멤버", "get-detail@example.com", defaultWorkspace)
-        saveMember(defaultWorkspace, member, WorkspaceMemberRole.ADMIN)
-        saveMember(targetWorkspace, member, WorkspaceMemberRole.MEMBER)
+        val defaultWorkspace = fixtures.workspace("기본 워크스페이스")
+        val targetWorkspace = fixtures.workspace("제품팀", "회의 기록")
+        val member = fixtures.user(defaultWorkspace, "멤버")
+        fixtures.member(defaultWorkspace, member, WorkspaceMemberRole.ADMIN)
+        fixtures.member(targetWorkspace, member, WorkspaceMemberRole.MEMBER)
 
         given()
             .cookie(cookieName(), accessToken(member))
@@ -202,10 +200,10 @@ class WorkspaceControllerE2eTest(
 
     @Test
     fun `비멤버에게 상세 조회로 워크스페이스 존재를 숨긴다`() {
-        val workspace = saveWorkspace("제품팀")
-        val outsiderWorkspace = saveWorkspace("외부 사용자 기본")
-        val outsider = saveUser("외부 사용자", "get-detail-outsider@example.com", outsiderWorkspace)
-        saveMember(outsiderWorkspace, outsider, WorkspaceMemberRole.ADMIN)
+        val workspace = fixtures.workspace("제품팀")
+        val outsiderWorkspace = fixtures.workspace("외부 사용자 기본")
+        val outsider = fixtures.user(outsiderWorkspace, "외부 사용자")
+        fixtures.member(outsiderWorkspace, outsider, WorkspaceMemberRole.ADMIN)
 
         given()
             .cookie(cookieName(), accessToken(outsider))
@@ -217,9 +215,9 @@ class WorkspaceControllerE2eTest(
 
     @Test
     fun `존재하지 않는 워크스페이스 상세 조회는 찾을 수 없음으로 처리한다`() {
-        val defaultWorkspace = saveWorkspace("기본 워크스페이스")
-        val user = saveUser("홍길동", "get-detail-missing@example.com", defaultWorkspace)
-        saveMember(defaultWorkspace, user, WorkspaceMemberRole.ADMIN)
+        val defaultWorkspace = fixtures.workspace("기본 워크스페이스")
+        val user = fixtures.user(defaultWorkspace, "홍길동")
+        fixtures.member(defaultWorkspace, user, WorkspaceMemberRole.ADMIN)
 
         given()
             .cookie(cookieName(), accessToken(user))
@@ -231,9 +229,9 @@ class WorkspaceControllerE2eTest(
 
     @Test
     fun `잘못된 길이의 워크스페이스 ID를 거부한다`() {
-        val defaultWorkspace = saveWorkspace("기본 워크스페이스")
-        val user = saveUser("홍길동", "get-detail-invalid@example.com", defaultWorkspace)
-        saveMember(defaultWorkspace, user, WorkspaceMemberRole.ADMIN)
+        val defaultWorkspace = fixtures.workspace("기본 워크스페이스")
+        val user = fixtures.user(defaultWorkspace, "홍길동")
+        fixtures.member(defaultWorkspace, user, WorkspaceMemberRole.ADMIN)
 
         given()
             .cookie(cookieName(), accessToken(user))
@@ -254,11 +252,11 @@ class WorkspaceControllerE2eTest(
 
     @Test
     fun `참여 워크스페이스를 기본값으로 변경한다`() {
-        val defaultWorkspace = saveWorkspace("기본 워크스페이스")
-        val otherWorkspace = saveWorkspace("다른 워크스페이스")
-        val user = saveUser("홍길동", "default@example.com", defaultWorkspace)
-        saveMember(defaultWorkspace, user, WorkspaceMemberRole.ADMIN)
-        saveMember(otherWorkspace, user, WorkspaceMemberRole.MEMBER)
+        val defaultWorkspace = fixtures.workspace("기본 워크스페이스")
+        val otherWorkspace = fixtures.workspace("다른 워크스페이스")
+        val user = fixtures.user(defaultWorkspace, "홍길동")
+        fixtures.member(defaultWorkspace, user, WorkspaceMemberRole.ADMIN)
+        fixtures.member(otherWorkspace, user, WorkspaceMemberRole.MEMBER)
 
         given()
             .cookie(cookieName(), accessToken(user))
@@ -271,9 +269,9 @@ class WorkspaceControllerE2eTest(
 
     @Test
     fun `ADMIN은 워크스페이스 정보를 변경한다`() {
-        val workspace = saveWorkspace("기존 이름")
-        val admin = saveUser("관리자", "admin@example.com", workspace)
-        saveMember(workspace, admin, WorkspaceMemberRole.ADMIN)
+        val workspace = fixtures.workspace("기존 이름")
+        val admin = fixtures.user(workspace, "관리자")
+        fixtures.member(workspace, admin, WorkspaceMemberRole.ADMIN)
 
         given()
             .cookie(cookieName(), accessToken(admin))
@@ -287,9 +285,9 @@ class WorkspaceControllerE2eTest(
 
     @Test
     fun `MEMBER는 워크스페이스 정보를 변경할 수 없다`() {
-        val workspace = saveWorkspace("기존 이름")
-        val member = saveUser("멤버", "member@example.com", workspace)
-        saveMember(workspace, member, WorkspaceMemberRole.MEMBER)
+        val workspace = fixtures.workspace("기존 이름")
+        val member = fixtures.user(workspace, "멤버")
+        fixtures.member(workspace, member, WorkspaceMemberRole.MEMBER)
 
         given()
             .cookie(cookieName(), accessToken(member))
@@ -302,10 +300,10 @@ class WorkspaceControllerE2eTest(
 
     @Test
     fun `비멤버에게 워크스페이스 존재를 숨긴다`() {
-        val workspace = saveWorkspace("기존 이름")
-        val outsiderWorkspace = saveWorkspace("외부 사용자 기본")
-        val outsider = saveUser("외부 사용자", "outsider@example.com", outsiderWorkspace)
-        saveMember(outsiderWorkspace, outsider, WorkspaceMemberRole.ADMIN)
+        val workspace = fixtures.workspace("기존 이름")
+        val outsiderWorkspace = fixtures.workspace("외부 사용자 기본")
+        val outsider = fixtures.user(outsiderWorkspace, "외부 사용자")
+        fixtures.member(outsiderWorkspace, outsider, WorkspaceMemberRole.ADMIN)
 
         given()
             .cookie(cookieName(), accessToken(outsider))
@@ -318,9 +316,9 @@ class WorkspaceControllerE2eTest(
 
     @Test
     fun `빈 워크스페이스 이름을 거부한다`() {
-        val workspace = saveWorkspace("기존 이름")
-        val admin = saveUser("관리자", "blank-name@example.com", workspace)
-        saveMember(workspace, admin, WorkspaceMemberRole.ADMIN)
+        val workspace = fixtures.workspace("기존 이름")
+        val admin = fixtures.user(workspace, "관리자")
+        fixtures.member(workspace, admin, WorkspaceMemberRole.ADMIN)
 
         given()
             .cookie(cookieName(), accessToken(admin))
@@ -333,9 +331,9 @@ class WorkspaceControllerE2eTest(
 
     @Test
     fun `천 자를 넘는 워크스페이스 설명을 거부한다`() {
-        val workspace = saveWorkspace("기존 이름")
-        val admin = saveUser("관리자", "long-description@example.com", workspace)
-        saveMember(workspace, admin, WorkspaceMemberRole.ADMIN)
+        val workspace = fixtures.workspace("기존 이름")
+        val admin = fixtures.user(workspace, "관리자")
+        fixtures.member(workspace, admin, WorkspaceMemberRole.ADMIN)
 
         given()
             .cookie(cookieName(), accessToken(admin))
@@ -348,9 +346,9 @@ class WorkspaceControllerE2eTest(
 
     @Test
     fun `공백 제거 후 길이 제한 이내인 워크스페이스 정보를 허용한다`() {
-        val workspace = saveWorkspace("기존 이름")
-        val admin = saveUser("관리자", "trimmed-boundary@example.com", workspace)
-        saveMember(workspace, admin, WorkspaceMemberRole.ADMIN)
+        val workspace = fixtures.workspace("기존 이름")
+        val admin = fixtures.user(workspace, "관리자")
+        fixtures.member(workspace, admin, WorkspaceMemberRole.ADMIN)
         val name = "가".repeat(100)
         val description = "나".repeat(1_000)
 
@@ -364,20 +362,6 @@ class WorkspaceControllerE2eTest(
             .body("data.description", equalTo(description))
     }
 
-    private fun saveWorkspace(name: String, description: String? = null): Workspace =
-        workspaceJpaRepository.saveAndFlush(Workspace.create(name, description))
-
-    private fun saveUser(name: String, email: String, defaultWorkspace: Workspace): User =
-        userJpaRepository.saveAndFlush(
-            User(name, email, null, requireNotNull(defaultWorkspace.id)),
-        )
-
-    private fun saveMember(workspace: Workspace, user: User, role: WorkspaceMemberRole) {
-        workspaceMemberJpaRepository.saveAndFlush(
-            WorkspaceMember(requireNotNull(workspace.id), requireNotNull(user.id), role),
-        )
-    }
-
     private fun createWorkspace(user: User, name: String): String = given()
         .cookie(cookieName(), accessToken(user))
         .body(mapOf("name" to name))
@@ -386,8 +370,4 @@ class WorkspaceControllerE2eTest(
         .statusCode(201)
         .extract()
         .path<String>("data.workspaceId")
-
-    private fun accessToken(user: User): String = tokenProvider.issueAccessToken(requireNotNull(user.id))
-
-    private fun cookieName(): String = authProperties.accessToken.cookie.name
 }

@@ -39,6 +39,7 @@ auth:
       http-only: true
   refresh-token:
     ttl: 30d
+    rotation-grace: 60s
     hash-secret: ${REFRESH_TOKEN_HASH_SECRET}
     cookie:
       name: refresh_token

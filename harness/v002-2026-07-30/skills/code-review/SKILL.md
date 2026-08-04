@@ -62,7 +62,7 @@ rule이 존재하는 이유(=실제로 밟은 자리)에서 온 나머지입니�
 | **소스 위생** | **실측 1건** (app-166) | 소스에 제어문자를 실제 바이트로 넣기. NUL을 raw로 넣어 Git이 바이너리로 판정했고 diff에서 변경이 숨었습니다. 이스케이프 표기를 씁니다 |
 | 외부 HTTP 목 | rule | `MockRestServiceServer` 사용. 소켓을 안 타 프로토콜 결함을 못 잡습니다 |
 | 로그 | rule | 외부 호출에 로그가 없는 자리, 문자열 보간, `companion object`의 logger |
-| 테스트 명명 | rule | `*Test`·`*IT`·`*E2eTest`·`*DocsTest`. `@DisplayName` 대신 backtick 한글 메서드명 |
+| 테스트 명명 | rule | `*Test`·`*IT`·`*ApiTest`·`*DocsTest`. `@DisplayName` 대신 backtick 한글 메서드명 |
 | 빌드 산출물 | rule | `build/api-spec/openapi3.yml`을 커밋에 넣는 자리 |
 | 마이그레이션 | rule | 기존 행의 값을 덮는데 되돌릴 계획이 없는 자리, V 번호 충돌 |
 

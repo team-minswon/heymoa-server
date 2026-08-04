@@ -434,6 +434,38 @@ class OpenApi3NormalizerTest {
     }
 
     @Test
+    fun `공개 operation이 문서화한 401은 지우지 않는다`() {
+        val source = tempDir.resolve("openapi3.yaml")
+        val snippets = tempDir.resolve("snippets")
+        val target = tempDir.resolve("openapi3.yml")
+        Files.createDirectories(snippets)
+        Files.writeString(
+            source,
+            """
+            openapi: 3.0.1
+            info: {title: API, version: 0}
+            paths:
+              /v1/auth/refresh:
+                post:
+                  operationId: refreshTokens_InvalidRefreshTokenException
+                  responses:
+                    '200': {description: '200'}
+                    '401': {description: '401'}
+            components: {schemas: {}}
+            """.trimIndent(),
+        )
+
+        OpenApi3Normalizer.normalize(source, snippets, target)
+
+        val operation = yamlMapper.readTree(target.toFile()).at("/paths/~1v1~1auth~1refresh/post")
+        // 인증이 유스케이스인 경로다. 실패 응답이 계약에서 사라지면 web이 무엇을 받는지 모른다.
+        assertThat(operation["responses"].has("401")).isTrue()
+        // 공통 Unauthorized ref로 덮이지도 않는다.
+        assertThat(operation.at("/responses/401").has("${'$'}ref")).isFalse()
+        assertThat(operation["security"]).isEmpty()
+    }
+
+    @Test
     fun `공개 operation은 빈 security를 갖고 parameter 계약을 보정한다`() {
         val source = tempDir.resolve("openapi3.yaml")
         val snippets = tempDir.resolve("snippets")
@@ -487,6 +519,7 @@ class OpenApi3NormalizerTest {
         val operation = root.at("/paths/~1v1~1auth~1refresh/post")
         assertThat(operation["security"].isArray).isTrue()
         assertThat(operation["security"]).isEmpty()
+        // 공통 401을 안 붙일 뿐이다. 문서화된 401은 아래 테스트가 지킨다.
         assertThat(operation["responses"].has("401")).isFalse()
         val statusParameter = operation["parameters"].single { it["name"].asText() == "status" }
         assertThat(statusParameter["required"].asBoolean()).isFalse()

@@ -6,6 +6,7 @@ import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
 import com.heymoa.transcription.application.dto.TranscriptSegmentResult
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.application.exception.DuplicateTranscriptionConnectionException
+import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.infra.TranscriptionMetrics
 import com.heymoa.transcription.infra.TranscriptionProperties
@@ -797,6 +798,44 @@ class TranscriptionStreamHandlerTest :
                 shouldThrow<DuplicateTranscriptionConnectionException> {
                     fixture.handler.connect(userId, sessionId) {}
                 }
+            }
+
+            it("client가 계약을 어긴 STOMP message를 CLIENT_PROTOCOL_ERROR로 중단한다") {
+                val fixture = fixture()
+                val events = fixture.connect()
+
+                fixture.handler.clientProtocolError(sessionId)
+
+                verify { fixture.connection.close() }
+                verify { fixture.lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_PROTOCOL_ERROR) }
+                events.last() shouldBe TranscriptionStreamEvent.Error(
+                    TranscriptionStreamEvent.Code.INVALID_CLIENT_MESSAGE,
+                    "지원하지 않는 STOMP message입니다.",
+                )
+            }
+
+            it("활성 session이 없는 client protocol error는 아무 session도 건드리지 않는다") {
+                // 종료된 세션의 STOMP frame이 뒤늦게 도착하는 경우다. 여기서 조용히 빠지지 않으면
+                // 남의 세션을 끊거나 이미 끝난 세션을 다시 중단 처리한다.
+                val fixture = fixture()
+                val events = fixture.connect()
+
+                fixture.handler.clientProtocolError("0HZX2K7M9Q4AD")
+
+                verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any()) }
+                events.filterIsInstance<TranscriptionStreamEvent.Error>().shouldBeEmpty()
+            }
+
+            it("연결되지 않은 session의 audio·commit·stop을 SESSION_NOT_ACTIVE로 거절한다") {
+                val fixture = fixture()
+
+                shouldThrow<TranscriptionSessionNotActiveException> {
+                    fixture.handler.receiveAudio(sessionId, byteArrayOf(0, 0))
+                }
+                shouldThrow<TranscriptionSessionNotActiveException> { fixture.handler.commit(sessionId) }
+                shouldThrow<TranscriptionSessionNotActiveException> { fixture.handler.stop(sessionId) }
+
+                verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any()) }
             }
         }
     }) {

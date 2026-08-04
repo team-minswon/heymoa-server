@@ -1,6 +1,5 @@
 package com.heymoa.agentchat.application
 
-import com.heymoa.agentchat.addWorkspaceMember
 import com.heymoa.agentchat.domain.NoteSharedChatMessage
 import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
 import com.heymoa.agentchat.domain.ToolApproval
@@ -8,17 +7,10 @@ import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.infra.persistence.NoteSharedChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.NoteSharedChatMessageJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
-import com.heymoa.agentchat.saveMemberWithNote
 import com.heymoa.note.infra.persistence.NoteJpaRepository
-import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
-import com.heymoa.user.domain.User
-import com.heymoa.user.infra.persistence.UserJpaRepository
+import com.heymoa.support.fixture.Fixtures
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
-import com.heymoa.workspace.domain.WorkspaceMember
-import com.heymoa.workspace.domain.WorkspaceMemberRole
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
-import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -26,7 +18,6 @@ import org.springframework.data.repository.findByIdOrNull
 import org.springframework.jdbc.core.JdbcTemplate
 import java.sql.Timestamp
 import java.time.Instant
-import java.util.UUID
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -37,11 +28,8 @@ class GetNoteSharedChatMessagesServiceIT(
     private val noteSharedChatJpaRepository: NoteSharedChatJpaRepository,
     private val noteSharedChatMessageJpaRepository: NoteSharedChatMessageJpaRepository,
     private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
-    private val userJpaRepository: UserJpaRepository,
-    private val memberJpaRepository: WorkspaceMemberJpaRepository,
-    private val projectJpaRepository: ProjectJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
+    private val fixtures: Fixtures,
     private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
     @Test
@@ -74,7 +62,7 @@ class GetNoteSharedChatMessagesServiceIT(
         // 이 조회가 write 트랜잭션 + 조건부 노트 행 락인 유일한 이유 — 회의 시작 직후 동시 첫 조회에서
         // uq_note_shared_chats_note 위반이 나면 안 된다.
         val f = fixture()
-        val otherUserId = addWorkspaceMember(userJpaRepository, memberJpaRepository, f.workspaceId)
+        val otherUserId = requireNotNull(fixtures.addMember(f.workspace).id)
         val ready = CountDownLatch(2)
         val start = CountDownLatch(1)
         val executor = Executors.newFixedThreadPool(2)
@@ -220,13 +208,7 @@ class GetNoteSharedChatMessagesServiceIT(
         assertThat(noteSharedChatJpaRepository.findByNoteId(f.noteId)).isNull()
     }
 
-    private fun fixture() = saveMemberWithNote(
-        workspaceJpaRepository,
-        userJpaRepository,
-        memberJpaRepository,
-        projectJpaRepository,
-        noteJpaRepository,
-    )
+    private fun fixture() = fixtures.memberWithNote()
 
     private fun startMeeting(noteId: String, userId: String) {
         val note = requireNotNull(noteJpaRepository.findByIdOrNull(noteId))

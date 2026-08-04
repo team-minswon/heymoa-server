@@ -1,0 +1,124 @@
+package com.heymoa.support.stomp
+
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.ObjectMapper
+import org.springframework.core.env.Environment
+import org.springframework.http.HttpHeaders
+import org.springframework.http.MediaType
+import org.springframework.messaging.converter.ByteArrayMessageConverter
+import org.springframework.messaging.converter.CompositeMessageConverter
+import org.springframework.messaging.converter.MappingJackson2MessageConverter
+import org.springframework.messaging.simp.stomp.StompFrameHandler
+import org.springframework.messaging.simp.stomp.StompHeaders
+import org.springframework.messaging.simp.stomp.StompSession
+import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter
+import org.springframework.stereotype.Component
+import org.springframework.web.socket.WebSocketHttpHeaders
+import org.springframework.web.socket.client.standard.StandardWebSocketClient
+import org.springframework.web.socket.messaging.WebSocketStompClient
+import java.lang.reflect.Type
+import java.util.UUID
+import java.util.concurrent.BlockingQueue
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+
+/**
+ * 전사 STOMP 엔드포인트에 붙는 테스트 클라이언트.
+ *
+ * `TranscriptionStompControllerApiTest`가 이 배관을 private 메서드로 들고 있었는데, 그러면
+ * 전사 흐름을 인수 테스트로 옮길 때 **같은 80줄을 한 벌 더 복사**해야 한다. 테스트 인프라 중
+ * 가장 예민한 자리가 두 벌이 되면 한쪽만 고쳐지는 것이 시간 문제라 여기로 뺐다.
+ *
+ * 포트는 [Environment]에서 **호출 시점에** 읽는다. `@Value`로 주입하면 안 된다 —
+ * `local.server.port`는 웹 서버가 뜬 뒤에 환경에 들어가는데 빈 생성은 그보다 먼저다.
+ */
+@Component
+class TranscriptionSocketClient(mapper: ObjectMapper, private val environment: Environment) {
+    private val client = WebSocketStompClient(StandardWebSocketClient()).apply {
+        messageConverter = CompositeMessageConverter(
+            listOf(
+                ByteArrayMessageConverter(),
+                MappingJackson2MessageConverter().apply { objectMapper = mapper },
+            ),
+        )
+    }
+
+    /**
+     * 연결하고 `connect` 액션까지 보낸 소켓을 돌려준다.
+     *
+     * @param cookie `이름=값` 형태의 인증 쿠키. `null`이면 붙이지 않는다 — handshake 거부를 보는 테스트가 쓴다.
+     */
+    fun connect(sessionId: String, cookie: String?, origin: String = ALLOWED_ORIGIN): TranscriptionSocket {
+        val messages = LinkedBlockingQueue<JsonNode>()
+        val ready = CompletableFuture<TranscriptionSocket>()
+        val headers = WebSocketHttpHeaders().apply {
+            this.origin = origin
+            if (cookie != null) add(HttpHeaders.COOKIE, cookie)
+        }
+        val handler = object : StompSessionHandlerAdapter() {
+            override fun afterConnected(session: StompSession, connectedHeaders: StompHeaders) {
+                val replyId = UUID.randomUUID().toString()
+                val socket = TranscriptionSocket(session, messages, replyId)
+                session.subscribe(
+                    "/user/queue/transcription-sessions/$replyId/events",
+                    object : StompFrameHandler {
+                        override fun getPayloadType(headers: StompHeaders): Type = JsonNode::class.java
+
+                        override fun handleFrame(headers: StompHeaders, payload: Any?) {
+                            messages.add(payload as JsonNode)
+                        }
+                    },
+                )
+                socket.send(sessionId, "connect")
+                ready.complete(socket)
+            }
+
+            override fun handleTransportError(session: StompSession, exception: Throwable) {
+                ready.completeExceptionally(exception)
+            }
+        }
+        client.connectAsync(
+            "ws://localhost:${environment.getRequiredProperty("local.server.port")}/ws/transcriptions",
+            headers,
+            StompHeaders(),
+            handler,
+        ).get(3, TimeUnit.SECONDS)
+        return ready.get(3, TimeUnit.SECONDS)
+    }
+
+    companion object {
+        const val ALLOWED_ORIGIN = "http://localhost:3000"
+    }
+}
+
+/** 연결된 STOMP 소켓 하나. [TranscriptionSocketClient.connect]가 만든다. */
+class TranscriptionSocket internal constructor(
+    private val session: StompSession,
+    /** 아직 [await]로 소비하지 않은 event들. "아무것도 안 왔다"를 단언할 때 직접 본다. */
+    val messages: BlockingQueue<JsonNode>,
+    private val replyId: String,
+) : AutoCloseable {
+    fun send(sessionId: String, action: String, payload: ByteArray = byteArrayOf()) {
+        val headers = StompHeaders().apply {
+            destination = "/app/transcription-sessions/$sessionId/$action"
+            if (action == "audio") contentType = MediaType.APPLICATION_OCTET_STREAM
+            if (action == "connect") set("reply-id", replyId)
+        }
+        session.send(headers, payload)
+    }
+
+    /** 해당 `type`의 event가 올 때까지 기다린다. 그 앞에 온 다른 type은 버린다. */
+    fun await(type: String): JsonNode {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+        while (System.nanoTime() < deadline) {
+            val message = messages.poll(100, TimeUnit.MILLISECONDS) ?: continue
+            if (message["type"].asText() == type) return message
+        }
+        error("STOMP $type event를 받지 못했습니다.")
+    }
+
+    override fun close() {
+        if (session.isConnected) session.disconnect()
+    }
+}

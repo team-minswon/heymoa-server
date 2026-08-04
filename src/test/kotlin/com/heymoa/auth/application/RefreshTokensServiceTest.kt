@@ -33,6 +33,7 @@ class RefreshTokensServiceTest :
             clearMocks(sessionRepository, tokenProvider, refreshTokenGenerator)
             every { authProperties.refreshToken } returns refreshProperties
             every { refreshProperties.ttl } returns Duration.ofDays(30)
+            every { refreshProperties.rotationGrace } returns Duration.ofSeconds(60)
         }
 
         describe("유효한 리프레시 토큰을 갱신하면") {
@@ -55,10 +56,69 @@ class RefreshTokensServiceTest :
                 result.accessToken shouldBe "next-access-token"
                 result.refreshToken shouldBe "next-raw-token"
                 session.token shouldBe "next-hash"
+                // 직전 해시를 남겨야 경쟁에서 진 요청이 같은 세션임을 판정할 수 있다.
+                session.previousToken shouldBe "old-hash"
+                session.previousTokenExpiresAt!! shouldBeGreaterThan Instant.now().plusSeconds(30)
                 session.ipAddress shouldBe "127.0.0.1"
                 session.userAgent shouldBe "test-agent"
                 session.expiresAt shouldBeGreaterThan Instant.now().plus(Duration.ofDays(29))
                 verify(exactly = 1) { sessionRepository.findByTokenForUpdate("old-hash") }
+            }
+        }
+
+        describe("회전 유예 안에서 직전 토큰으로 다시 요청하면") {
+            fun rotatedSession(previousTokenExpiresAt: Instant) = Session(
+                userId = "0HZX2K7M9Q4AC",
+                token = "current-hash",
+                expiresAt = Instant.now().plusSeconds(3_600),
+            ).apply {
+                rotate(
+                    token = "current-hash",
+                    expiresAt = Instant.now().plusSeconds(3_600),
+                    previousTokenExpiresAt = previousTokenExpiresAt,
+                    ipAddress = null,
+                    userAgent = null,
+                )
+            }
+
+            it("회전하지 않고 access token만 새로 준다") {
+                val session = rotatedSession(Instant.now().plusSeconds(60))
+                every { refreshTokenGenerator.hash("raced-token") } returns "current-hash"
+                every { sessionRepository.findByTokenForUpdate("current-hash") } returns null
+                every { sessionRepository.findByPreviousTokenForUpdate("current-hash") } returns session
+                every { tokenProvider.issueAccessToken(session.userId) } returns "next-access-token"
+
+                val result = service(RefreshTokensCommand("raced-token", null, null))
+
+                result.accessToken shouldBe "next-access-token"
+                // null이어야 컨트롤러가 리프레시 쿠키를 안 덮는다 — 경쟁에서 이긴 쪽이 이미 심었다.
+                result.refreshToken shouldBe null
+                session.token shouldBe "current-hash"
+                verify(exactly = 0) { refreshTokenGenerator.generate() }
+            }
+
+            it("유예를 넘겼으면 거부한다") {
+                val session = rotatedSession(Instant.now().minusSeconds(1))
+                every { refreshTokenGenerator.hash("stale-token") } returns "current-hash"
+                every { sessionRepository.findByTokenForUpdate("current-hash") } returns null
+                every { sessionRepository.findByPreviousTokenForUpdate("current-hash") } returns session
+
+                shouldThrow<InvalidRefreshTokenException> {
+                    service(RefreshTokensCommand("stale-token", null, null))
+                }
+                verify(exactly = 0) { refreshTokenGenerator.generate() }
+            }
+
+            it("폐기된 세션이면 유예 안이어도 거부한다") {
+                val session = rotatedSession(Instant.now().plusSeconds(60))
+                    .apply { revoke(Instant.now()) }
+                every { refreshTokenGenerator.hash("revoked-raced") } returns "current-hash"
+                every { sessionRepository.findByTokenForUpdate("current-hash") } returns null
+                every { sessionRepository.findByPreviousTokenForUpdate("current-hash") } returns session
+
+                shouldThrow<InvalidRefreshTokenException> {
+                    service(RefreshTokensCommand("revoked-raced", null, null))
+                }
             }
         }
 
@@ -73,6 +133,7 @@ class RefreshTokensServiceTest :
             it("세션을 찾을 수 없으면 거부한다") {
                 every { refreshTokenGenerator.hash("unknown") } returns "unknown-hash"
                 every { sessionRepository.findByTokenForUpdate("unknown-hash") } returns null
+                every { sessionRepository.findByPreviousTokenForUpdate("unknown-hash") } returns null
 
                 shouldThrow<InvalidRefreshTokenException> {
                     service(RefreshTokensCommand("unknown", null, null))

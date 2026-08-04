@@ -5,8 +5,7 @@ import com.heymoa.notification.infra.persistence.NotificationJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.RecordingInvitationEmailSender
 import com.heymoa.support.RecordingInvitationEmailSenderConfig
-import com.heymoa.user.domain.User
-import com.heymoa.user.infra.persistence.UserJpaRepository
+import com.heymoa.support.fixture.Fixtures
 import com.heymoa.workspace.application.dto.CreateWorkspaceInvitationCommand
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
 import com.heymoa.workspace.application.exception.DuplicatePendingInvitationException
@@ -15,7 +14,6 @@ import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.domain.WorkspaceInvitationStatus
 import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
 import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import com.ninjasquad.springmockk.SpykBean
 import io.mockk.every
@@ -32,12 +30,11 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 class CreateWorkspaceInvitationServiceIT(
     private val createWorkspaceInvitationService: CreateWorkspaceInvitationService,
     private val notificationJpaRepository: NotificationJpaRepository,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
-    private val userJpaRepository: UserJpaRepository,
     private val recordingSender: RecordingInvitationEmailSender,
     @Qualifier("invitationEmailExecutor") private val emailExecutor: ThreadPoolTaskExecutor,
     private val jdbcTemplate: JdbcTemplate,
+    private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @SpykBean
     private lateinit var workspaceInvitationRepository: WorkspaceInvitationRepository
@@ -87,7 +84,7 @@ class CreateWorkspaceInvitationServiceIT(
     fun `저장된 이메일에 대소문자가 섞여 있어도 가입자를 찾아 초대한다`() {
         // users.email은 OAuth 값 그대로 저장된다 — 입력만 정규화하면 조회가 어긋난다
         val f = fixture()
-        val mixedId = requireNotNull(saveUser("혼합케이스", "Mixed@HeyMoa.com", f.workspaceId).id)
+        val mixedId = requireNotNull(fixtures.user(f.workspace, "혼합케이스", "Mixed@HeyMoa.com").id)
 
         val result = createWorkspaceInvitationService(f.command(email = "mixed@heymoa.com"))
 
@@ -197,16 +194,13 @@ class CreateWorkspaceInvitationServiceIT(
         assertThat(second.invitationId).isNotEqualTo(first.invitationId)
     }
 
+    // 피초대자 이메일은 `command(email = ...)`가 그 값으로 사용자를 찾으므로 기본값(UUID)에 맡길 수 없다.
     private fun fixture(inviterRole: WorkspaceMemberRole = WorkspaceMemberRole.ADMIN): Fixture {
-        val workspaceId = requireNotNull(workspaceJpaRepository.save(Workspace.create("제품팀")).id)
-        val inviterId = requireNotNull(saveUser("초대자", "inviter@heymoa.com", workspaceId).id)
-        val inviteeId = requireNotNull(saveUser("피초대자", "invitee@heymoa.com", workspaceId).id)
-        workspaceMemberJpaRepository.save(WorkspaceMember(workspaceId, inviterId, inviterRole))
-        return Fixture(workspaceId, inviterId, inviteeId)
+        val workspace = fixtures.workspace()
+        val inviterId = requireNotNull(fixtures.addMember(workspace, "초대자", inviterRole).id)
+        val inviteeId = requireNotNull(fixtures.user(workspace, "피초대자", "invitee@heymoa.com").id)
+        return Fixture(workspace, inviterId, inviteeId)
     }
-
-    private fun saveUser(name: String, email: String, workspaceId: String): User =
-        userJpaRepository.save(User(name = name, email = email, image = null, defaultWorkspaceId = workspaceId))
 
     // 발송은 전용 executor에서 비동기로 돈다 — 커밋 직후 잠깐 기다린다
     private fun awaitSentEmail(): InvitationEmail {
@@ -225,7 +219,9 @@ class CreateWorkspaceInvitationServiceIT(
         )
     }
 
-    private data class Fixture(val workspaceId: String, val inviterId: String, val inviteeId: String) {
+    private data class Fixture(val workspace: Workspace, val inviterId: String, val inviteeId: String) {
+        val workspaceId: String get() = requireNotNull(workspace.id)
+
         fun command(email: String, role: WorkspaceMemberRole = WorkspaceMemberRole.MEMBER) =
             CreateWorkspaceInvitationCommand(
                 workspaceId = workspaceId,

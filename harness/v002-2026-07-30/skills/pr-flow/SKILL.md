@@ -48,9 +48,8 @@ REST 시그니처·DTO나 WebSocket 메시지를 건드렸으면 docs repo(`team
 
 ⚠️ **`clean` 없이 `openapi3`만 돌리면 계약이 오염됩니다.** `restdocs-api-spec`은
 `build/generated-snippets/`에 남아 있는 스니펫을 전부 긁어모읍니다. 엔드포인트를 지운 뒤
-`clean` 없이 재생성하면 **삭제된 경로가 계약에 되살아납니다** — APP-214 작업 중 실제로
-`meeting-pause`·`meeting-resume`(APP-218에서 제거)가 부활한 산출물을 만들 뻔했습니다.
-미러에 복사하기 전에 경로 수를 세어 보는 것이 마지막 방어선입니다.
+`clean` 없이 재생성하면 **삭제된 경로가 계약에 되살아납니다.** 미러에 복사하기 전에 경로
+수를 세어 보는 것이 마지막 방어선입니다.
 
 **REST는 docs에서 끝나지 않습니다.** 사슬은 `server 코드 → 생성 → docs → web 사본 → web 생성
 클라이언트`이고, docs까지만 옮기면 web이 낡은 훅으로 남습니다. web 사본은

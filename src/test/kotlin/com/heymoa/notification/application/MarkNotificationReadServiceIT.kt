@@ -3,15 +3,13 @@ package com.heymoa.notification.application
 import com.heymoa.notification.application.exception.NotificationNotFoundException
 import com.heymoa.notification.domain.Notification
 import com.heymoa.support.AbstractIntegrationTest
-import com.heymoa.user.domain.User
-import com.heymoa.user.infra.persistence.UserJpaRepository
+import com.heymoa.support.fixture.Fixtures
 import com.heymoa.workspace.application.InvitationTokenCodec
 import com.heymoa.workspace.application.WorkspaceInvitationRepository
 import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.domain.WorkspaceInvitation
 import com.heymoa.workspace.domain.WorkspaceInvitationStatus
 import com.heymoa.workspace.domain.WorkspaceMemberRole
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -23,8 +21,7 @@ class MarkNotificationReadServiceIT(
     private val getNotificationsService: GetNotificationsService,
     private val notificationRepository: NotificationRepository,
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
-    private val userJpaRepository: UserJpaRepository,
+    private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test
     fun `알림을 읽음 처리하면 read_at이 기록된다`() {
@@ -66,7 +63,7 @@ class MarkNotificationReadServiceIT(
             it.decline()
             workspaceInvitationRepository.save(it)
         }
-        val secondInviterId = requireNotNull(saveUser("둘째초대자", "second@heymoa.com", f.workspaceId).id)
+        val secondInviterId = requireNotNull(fixtures.user(f.workspace, "둘째초대자").id)
         val secondInvitationId = f.saveInvitation(secondInviterId)
         val secondNotificationId = f.saveNotification(secondInvitationId)
         markNotificationReadService(firstNotificationId, f.inviteeId)
@@ -85,17 +82,17 @@ class MarkNotificationReadServiceIT(
         assertThat(latest.readAt).isNull()
     }
 
+    // 멤버십은 만들지 않는다 — 알림 조회는 초대 행만 본다.
     private fun fixture(): Fixture {
-        val workspaceId = requireNotNull(workspaceJpaRepository.save(Workspace.create("제품팀")).id)
-        val inviterId = requireNotNull(saveUser("초대자", "inviter@heymoa.com", workspaceId).id)
-        val inviteeId = requireNotNull(saveUser("피초대자", "invitee@heymoa.com", workspaceId).id)
-        return Fixture(workspaceId, inviterId, inviteeId)
+        val workspace = fixtures.workspace()
+        val inviterId = requireNotNull(fixtures.user(workspace, "초대자").id)
+        val inviteeId = requireNotNull(fixtures.user(workspace, "피초대자").id)
+        return Fixture(workspace, inviterId, inviteeId)
     }
 
-    private fun saveUser(name: String, email: String, workspaceId: String): User =
-        userJpaRepository.save(User(name = name, email = email, image = null, defaultWorkspaceId = workspaceId))
+    private inner class Fixture(val workspace: Workspace, val inviterId: String, val inviteeId: String) {
+        val workspaceId: String get() = requireNotNull(workspace.id)
 
-    private inner class Fixture(val workspaceId: String, val inviterId: String, val inviteeId: String) {
         fun saveInvitation(inviterId: String): String = requireNotNull(
             workspaceInvitationRepository.save(
                 WorkspaceInvitation.create(

@@ -13,3 +13,17 @@ insert_final_newline = true
 indent_size = 4
 max_line_length = 120
 ktlint_code_style = intellij_idea
+
+# 인수 테스트는 API 호출을 한글 이름으로 부른다 — `워크스페이스.초대한다(...)`처럼 흐름이 문장으로
+# 읽혀야 여러 API를 엮은 시나리오를 따라갈 수 있다. 테스트 함수명은 이미 backtick 한글이지만,
+# 단계 컴포넌트의 메서드와 주입 프로퍼티는 호출부에 그대로 노출되므로 backtick을 쓸 수 없다.
+# **이 두 디렉터리 밖에서는 규칙이 그대로 살아 있다.**
+[src/test/kotlin/com/heymoa/acceptance/*.kt]
+ktlint_standard_function-naming = disabled
+ktlint_standard_property-naming = disabled
+
+[src/test/kotlin/com/heymoa/support/acceptance/*.kt]
+ktlint_standard_function-naming = disabled
+ktlint_standard_property-naming = disabled
+# `전사연결`은 흐름 안에서 `연결.음성을_보낸다()`로 읽히는 타입이라 이름도 한글이어야 한다.
+ktlint_standard_class-naming = disabled

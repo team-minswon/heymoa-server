@@ -71,6 +71,10 @@ class OutboundHttpLoggingWiringIT {
                     .retrieve()
                     .toBodilessEntity()
 
+                // 검증 대상은 로그 2줄이지만, 인터셉터가 요청 자체를 변형하지 않는 것도 한 줄로 못박는다.
+                assertThat(server.takeRequest().let { "${it.method} ${it.path}" })
+                    .isEqualTo("POST /internal/v1/analyses")
+
                 val messages = appender.list.map { it.formattedMessage }
                 assertThat(messages).hasSize(2)
                 assertThat(messages[0]).contains("외부 호출 시작").contains("/internal/v1/analyses")

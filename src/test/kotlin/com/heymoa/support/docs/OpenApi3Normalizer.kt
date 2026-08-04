@@ -482,10 +482,12 @@ object OpenApi3Normalizer {
             normalizeExampleKeys(response)
         }
 
+        // 공통 401("인증이 필요합니다")은 보호 operation에만 붙인다. **public operation에 남아
+        // 있는 401은 지우지 않는다** — 공통 401은 위 분기에서만 추가되므로, 여기 있는 401은
+        // DocsTest가 실제로 문서화한 것이다. 지우면 /v1/auth/refresh의 INVALID_REFRESH_TOKEN처럼
+        // 인증 자체가 유스케이스인 경로의 실패 응답이 계약에서 통째로 사라진다 (APP-347).
         if (protected) {
             responses.putObject("401").put("${'$'}ref", "#/components/responses/Unauthorized")
-        } else {
-            responses.remove("401")
         }
     }
 

@@ -29,7 +29,7 @@
 ### Task 1: V20 마이그레이션 + 도메인 확장 + 토큰 코덱 (서브이슈 ①)
 
 **Files:**
-- Create: `src/main/resources/db/migration/V20__invitation_email_token.sql`
+- Create: `src/main/resources/db/migration/V21__invitation_email_token.sql`
 - Modify: `src/main/kotlin/com/heymoa/workspace/domain/WorkspaceInvitation.kt`
 - Modify: `src/main/kotlin/com/heymoa/workspace/domain/WorkspaceInvitationStatus.kt`
 - Create: `src/main/kotlin/com/heymoa/workspace/application/InvitationTokenCodec.kt`
@@ -233,7 +233,7 @@ class InvitationTokenCodec {
 - [ ] **Step 8: V20 마이그레이션 작성** — 번호는 dev 최신 확인 후 확정
 
 ```sql
--- V20__invitation_email_token.sql
+-- V21__invitation_email_token.sql
 -- 미가입자 초대: invitee_user_id를 nullable로 풀고 이메일을 초대의 1차 식별자로 만든다
 ALTER TABLE workspace_invitations ALTER COLUMN invitee_user_id DROP NOT NULL;
 

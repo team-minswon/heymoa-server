@@ -3,25 +3,17 @@ package com.heymoa.analysis.application
 import com.heymoa.analysis.domain.AnalysisJob
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.infra.persistence.AnalysisJobJpaRepository
-import com.heymoa.note.domain.Note
-import com.heymoa.note.infra.persistence.NoteJpaRepository
-import com.heymoa.project.domain.Project
-import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.mockserver.MockServers
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
-import com.heymoa.workspace.domain.Workspace
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
 import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
 import org.assertj.core.api.Assertions.assertThat
-import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
-import org.springframework.test.context.DynamicPropertyRegistry
-import org.springframework.test.context.DynamicPropertySource
 import java.sql.Timestamp
 import java.time.Instant
 
@@ -29,13 +21,13 @@ class RetryStaleAnalysisJobsServiceIT(
     private val retryStaleAnalysisJobs: RetryStaleAnalysisJobsService,
     private val staleAnalysisJobHandler: StaleAnalysisJobHandler,
     private val analysisJobJpaRepository: AnalysisJobJpaRepository,
-    private val noteJpaRepository: NoteJpaRepository,
-    private val projectJpaRepository: ProjectJpaRepository,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
+    private val fixtures: Fixtures,
     private val jdbcTemplate: JdbcTemplate,
     private val transcriptionSessionJpaRepository: TranscriptionSessionJpaRepository,
     private val transcriptSegmentJpaRepository: TranscriptSegmentJpaRepository,
 ) : AbstractIntegrationTest() {
+    private val server get() = MockServers.ai
+
     @Test
     fun `정체된 PENDING 잡을 재디스패치하고 RUNNING으로 전이한다`() {
         val job = saveStaleJob(AnalysisJobStatus.PENDING)
@@ -46,6 +38,7 @@ class RetryStaleAnalysisJobsServiceIT(
         val reloaded = reload(job)
         assertThat(reloaded.status).isEqualTo(AnalysisJobStatus.RUNNING)
         assertThat(reloaded.retriedByWatchdog).isTrue()
+        assertDispatched(job)
     }
 
     @Test
@@ -58,6 +51,7 @@ class RetryStaleAnalysisJobsServiceIT(
         val reloaded = reload(job)
         assertThat(reloaded.status).isEqualTo(AnalysisJobStatus.RUNNING)
         assertThat(reloaded.retriedByWatchdog).isTrue()
+        assertDispatched(job)
     }
 
     @Test
@@ -83,6 +77,7 @@ class RetryStaleAnalysisJobsServiceIT(
         val reloaded = reload(job)
         assertThat(reloaded.status).isEqualTo(AnalysisJobStatus.PENDING)
         assertThat(reloaded.retriedByWatchdog).isTrue()
+        assertDispatched(job)
     }
 
     @Test
@@ -103,6 +98,7 @@ class RetryStaleAnalysisJobsServiceIT(
         assertThat(reloaded.status).isEqualTo(AnalysisJobStatus.FAILED)
         assertThat(reloaded.errorCode).isEqualTo("INVALID_REQUEST")
         assertThat(reloaded.errorMessage).isEqualTo("callback 경로가 계약과 다르다")
+        assertDispatched(job)
     }
 
     @Test
@@ -168,6 +164,24 @@ class RetryStaleAnalysisJobsServiceIT(
     private fun reload(job: AnalysisJob): AnalysisJob =
         analysisJobJpaRepository.findById(requireNotNull(job.id)).orElseThrow()
 
+    /**
+     * 재디스패치가 **실제로 무엇을 보냈는지**를 본다. 상태 전이만 보면 빈 segments나 잘못된
+     * callbackUrl을 보내도 초록이다 — [saveTranscript] 주석의 사고가 정확히 그 모양이었고,
+     * 그때 픽스는 요청 단언이 아니라 fixture 우회였다. 여기서 본문을 못박아 다시 못 지나가게 한다.
+     */
+    private fun assertDispatched(job: AnalysisJob) {
+        val recorded = server.takeRequest()
+        assertThat(recorded.method).isEqualTo("POST")
+        assertThat(recorded.path).isEqualTo("/internal/v1/analyses")
+        assertThat(recorded.body.readUtf8())
+            .contains("\"analysisId\":\"${job.id}\"")
+            .contains("\"noteId\":\"${job.noteId}\"")
+            .contains("\"callbackUrl\":\"http://localhost:8080/internal/v1/callbacks/analyses/${job.id}\"")
+            .contains("\"text\":\"안건을 공유했습니다\"")
+            .contains("\"startMs\":0")
+            .contains("\"endMs\":1200")
+    }
+
     private fun saveStaleJob(status: AnalysisJobStatus): AnalysisJob {
         val note = saveNote()
         saveTranscript(note)
@@ -193,12 +207,7 @@ class RetryStaleAnalysisJobsServiceIT(
         )
     }
 
-    private fun saveNote(): String {
-        val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀"))
-        val project = projectJpaRepository.saveAndFlush(Project.create(requireNotNull(workspace.id), "출시"))
-        val note = noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), "회의"))
-        return requireNotNull(note.id)
-    }
+    private fun saveNote(): String = requireNotNull(fixtures.noteOnly().id)
 
     private fun backdate(jobId: String) {
         jdbcTemplate.update(
@@ -212,20 +221,4 @@ class RetryStaleAnalysisJobsServiceIT(
         .setResponseCode(202)
         .setHeader("Content-Type", "application/json")
         .setBody("""{"analysisId":"0K9GVJT2C4Q1Z","status":"ACCEPTED"}""")
-
-    companion object {
-        private val server = MockWebServer().apply { start() }
-
-        @JvmStatic
-        @DynamicPropertySource
-        fun aiEndpoint(registry: DynamicPropertyRegistry) {
-            registry.add("analysis.ai.base-url") { server.url("/").toString() }
-        }
-
-        @JvmStatic
-        @AfterAll
-        fun shutdown() {
-            server.shutdown()
-        }
-    }
 }
