@@ -20,5 +20,8 @@ class WorkspaceMemberRepositoryImpl(private val workspaceMemberJpaRepository: Wo
         workspaceMemberJpaRepository.countByWorkspaceIdAndRole(workspaceId, role)
 
     override fun findOldestOtherMembership(userId: String, excludedWorkspaceId: String): WorkspaceMember? =
-        workspaceMemberJpaRepository.findFirstByUserIdAndWorkspaceIdNotOrderByCreatedAtAsc(userId, excludedWorkspaceId)
+        workspaceMemberJpaRepository.findFirstByUserIdAndWorkspaceIdNotOrderByCreatedAtAscIdAsc(
+            userId,
+            excludedWorkspaceId,
+        )
 }

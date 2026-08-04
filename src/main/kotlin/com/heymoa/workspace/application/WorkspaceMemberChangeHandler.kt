@@ -7,6 +7,8 @@ import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
 
 /**
  * 역할 변경·추방·나가기가 공유하는 불변식 — **워크스페이스에 ADMIN이 최소 한 명**.
@@ -29,15 +31,27 @@ class WorkspaceMemberChangeHandler(
      *
      * **호출자는 이것을 권한 검사보다 먼저 불러야 한다.** 검사와 변경 사이에 다른 트랜잭션이
      * 끼면 막으려던 레이스가 그대로 열린다.
+     *
+     * **트랜잭션 안에서만 부른다** — `Propagation.MANDATORY`로 강제한다. 트랜잭션 없이 부르면
+     * Spring Data가 리포지토리 호출마다 자체 트랜잭션을 열어 `select ... for update`가 이 함수
+     * 리턴 전에 커밋되고 락이 조용히 풀린다. 호출자가 트랜잭션을 안 열었으면 예외로 즉시 터뜨린다.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     fun lock(workspaceId: String) {
         workspaceRepository.findByIdForUpdate(workspaceId) ?: throw WorkspaceNotFoundException()
     }
 
-    /** [member]가 ADMIN 자리에서 빠져도 ADMIN이 남는가. 마지막 한 명이면 거부한다. */
-    fun requireAdminRemains(workspaceId: String, member: WorkspaceMember) {
+    /**
+     * [member]가 ADMIN 자리에서 빠져도 ADMIN이 남는가. 마지막 한 명이면 거부한다.
+     *
+     * **호출자는 [member]의 역할을 바꾸기 전에 불러야 한다.** 카운트가 [member] 자신을 포함하므로
+     * 변경 후에 부르면(예: `member.changeRole(MEMBER)` 뒤) Hibernate auto-flush가 카운트 앞에 끼어
+     * 이미 강등된 상태로 세어, ADMIN이 실제로는 2명이어도 마지막 한 명으로 오판해 거부한다.
+     */
+    fun requireAdminRemains(member: WorkspaceMember) {
         if (member.role != WorkspaceMemberRole.ADMIN) return
-        val admins = workspaceMemberRepository.countByWorkspaceIdAndRole(workspaceId, WorkspaceMemberRole.ADMIN)
+        val admins =
+            workspaceMemberRepository.countByWorkspaceIdAndRole(member.workspaceId, WorkspaceMemberRole.ADMIN)
         if (admins <= 1) {
             throw LastWorkspaceAdminException()
         }
@@ -51,7 +65,11 @@ class WorkspaceMemberChangeHandler(
      * `defaultWorkspaceId`가 non-null 컬럼이기 때문이다.
      */
     fun repointDefaultWorkspace(userId: String, leftWorkspaceId: String) {
-        val user = userRepository.findById(userId) ?: return
+        val user = userRepository.findById(userId)
+        if (user == null) {
+            log.warn("멤버였던 사용자의 행을 찾을 수 없음: userId={}, leftWorkspaceId={}", userId, leftWorkspaceId)
+            return
+        }
         if (user.defaultWorkspaceId != leftWorkspaceId) return
         val next = workspaceMemberRepository.findOldestOtherMembership(userId, leftWorkspaceId) ?: return
         user.changeDefaultWorkspace(next.workspaceId)
