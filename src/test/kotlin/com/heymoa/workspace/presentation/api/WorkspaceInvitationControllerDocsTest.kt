@@ -602,7 +602,7 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
     private fun createInvitationResource(responseSchema: String) = resourceDetails()
         .tag("Workspace Invitations")
         .summary("워크스페이스 초대 생성")
-        .description("가입된 사용자를 이메일로 워크스페이스에 초대한다. ADMIN만 초대할 수 있고, 생성과 동시에 초대받은 사용자에게 알림이 저장된다.")
+        .description("이메일로 워크스페이스에 초대한다. ADMIN만 초대할 수 있다. 가입자에게는 인앱 알림과 초대 이메일이, 미가입자에게는 초대 이메일이 발송되며 링크로 가입 후 합류한다.")
         .requestSchema(Schema("CreateWorkspaceInvitationRequest"))
         .responseSchema(Schema(responseSchema))
 
