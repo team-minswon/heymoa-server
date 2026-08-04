@@ -33,12 +33,13 @@ services:
       ANALYSIS_AI_BASE_URL: ${ANALYSIS_AI_BASE_URL:?ANALYSIS_AI_BASE_URL is required}
       ANALYSIS_AI_CALLBACK_BASE_URL: ${ANALYSIS_AI_CALLBACK_BASE_URL:?ANALYSIS_AI_CALLBACK_BASE_URL is required}
 
-      # 초대 이메일(SES). 셋이 함께 있어야 실제로 발송된다 — 하나라도 없으면 no-op 발송자로
-      # 떨어져 초대는 만들어지지만 메일이 안 간다. 자격증명은 SDK 기본 체인이 읽는다.
-      # SES가 샌드박스인 동안 인증되지 않은 수신자에게는 거부되므로 기본값을 false로 둔다.
+      # 초대 이메일(SES, APP-148). 이 키 하나가 발송 스위치다 — false면 no-op 발송자로 떨어져
+      # 초대는 만들어지지만 메일이 안 간다. SES가 샌드박스인 동안 인증되지 않은 수신자에게는
+      # 거부되므로 기본값을 false로 둔다.
+      #
+      # AWS 자격증명은 여기 없다. SDK 기본 체인이 EC2 인스턴스 Role(IMDS)에서 집어오고,
+      # 권한은 heymoa-ec2-role의 인라인 정책 heymoa-ses-send에 있다 — README "IAM Role" 절 참고.
       INVITATION_EMAIL_ENABLED: ${INVITATION_EMAIL_ENABLED:-false}
-      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
-      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
 
       # OTel → Grafana Cloud (APP-254). Collector를 두지 않고 앱이 직접 push한다.
       # 그 결정으로 무엇을 감수하는지는 APP-248에 있다.

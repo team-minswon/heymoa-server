@@ -16,9 +16,21 @@ aws --version
 jq --version
 ```
 
-EC2에 연결된 IAM Role에는 **앱 설정 Secret과 RDS Secret 둘 다**에 대한
+EC2에 연결된 IAM Role(`heymoa-ec2-role`)에는 **앱 설정 Secret과 RDS Secret 둘 다**에 대한
 `secretsmanager:GetSecretValue` 권한이 있어야 한다. EC2에 AWS Access Key를 저장하거나
 `aws configure`를 실행하지 않는다.
+
+**AWS SDK를 쓰는 기능의 권한은 전부 이 Role에 붙인다.** 앱은 자격증명을 명시하지 않고 SDK
+기본 체인에 맡기므로, EC2에서는 인스턴스 메타데이터(IMDS)에서 임시 자격증명을 받아 쓴다.
+지금 붙어 있는 것은 둘이다.
+
+| 인라인 정책 | 무엇 |
+|---|---|
+| `heymoa-server-secret-read` | Secrets Manager 읽기 (위) |
+| `heymoa-ses-send` | 초대 이메일 발송(APP-148). `ses:SendEmail`, 리소스는 **도메인 자격증명과 기본 구성 세트 둘 다**여야 한다 — 계정에 기본 구성 세트가 걸려 있으면 발송 한 번이 리소스 두 개에 권한 검사를 받고, 하나만 허용하면 `AccessDeniedException`으로 떨어진다 |
+
+IAM 정책을 저장한 뒤 전파에 수십 초가 걸린다. 바로 재시도해서 같은 403을 보고 정책이
+틀렸다고 오진하지 않는다.
 
 IAM Role 적용 여부는 다음 명령으로 확인한다.
 
@@ -50,7 +62,7 @@ Secret의 모든 키를 환경변수로 export하고 compose가 그것을 읽는
 | `INTEGRATION_TOKEN_ENCRYPTION_KEY` `INTEGRATION_TOKEN_ENCRYPTION_SALT` `INTEGRATION_OAUTH_STATE_KEY` `INTERNAL_API_TOKEN` `OAUTH2_LINEAR_CLIENT_ID` `OAUTH2_LINEAR_CLIENT_SECRET` `OAUTH2_GITHUB_CLIENT_ID` `OAUTH2_GITHUB_CLIENT_SECRET` | 도구 연동(APP-68). **8개 전부 필수** — 없으면 컨테이너가 기동에 실패한다 |
 | `ANALYSIS_AI_BASE_URL` `ANALYSIS_AI_CALLBACK_BASE_URL` | heymoa-ai 별도 EC2(APP-190). **둘 다 필수** |
 | `GRAFANA_CLOUD_OTLP_TOKEN` | 관측(APP-254). **필수.** 값은 `base64("인스턴스ID:glc_토큰")`이고 `glc_` 토큰 자체가 아니다 |
-| `INVITATION_EMAIL_ENABLED` `AWS_ACCESS_KEY_ID` `AWS_SECRET_ACCESS_KEY` | 초대 이메일 SES 발송(APP-148). **셋이 함께 있어야 실제로 발송된다** — 없으면 초대는 만들어지지만 메일이 안 간다(no-op 발송자). SES가 샌드박스인 동안은 인증된 수신자에게만 도착하므로 프로덕션 액세스를 받기 전에는 `false`로 두는 것이 안전하다 |
+| `INVITATION_EMAIL_ENABLED` | 초대 이메일 SES 발송(APP-148). `true`가 아니면 초대는 만들어지지만 메일이 안 간다(no-op 발송자). **AWS 액세스 키를 함께 넣지 않는다** — 자격증명은 EC2 Role에서 온다(아래 "IAM Role" 참고). SES가 샌드박스인 동안은 인증된 수신자에게만 도착한다 |
 
 `DB_USERNAME`·`DB_PASSWORD`는 **여기 넣지 않는다.** RDS 관리형 Secret이 7일마다 회전하므로
 복사해두면 회전 즉시 낡는다. `deploy.sh`가 매 배포에 `rds!db-...`에서 직접 읽는다.

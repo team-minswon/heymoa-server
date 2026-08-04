@@ -116,9 +116,15 @@ digest로 조회 + PESSIMISTIC_WRITE 행 락 (없으면 404 InvitationNotFound �
 
 SES 도메인 인증은 완료 상태(heymoa.app, 서울 리전, DKIM 성공 — Linear "AWS SES 설정" 문서). 남은 것:
 
-1. `ses:SendEmail` 최소 권한 IAM 사용자 + 액세스 키 생성 → 배포 환경변수(`AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`) 주입
+1. ~~`ses:SendEmail` 최소 권한 IAM 사용자 + 액세스 키 생성 → 배포 환경변수(`AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`) 주입~~
 2. **샌드박스 모드 주의**: 일일 200통·인증된 수신자만. 개발 중 수신 테스트는 인증된 `team.minswon@gmail.com`으로, 필요 시 팀원 주소 추가 인증
 3. 실사용 전 프로덕션 액세스 신청
+
+> **1번은 실제로 다르게 갔다 (2026-08-04, APP-377).** 배포 README가 "EC2에 AWS Access Key를
+> 저장하지 않는다"고 못박고 있어 **액세스 키를 만들지 않고** `heymoa-ec2-role`에 인라인 정책
+> `heymoa-ses-send`를 붙였다. 앱은 SDK 기본 체인이 IMDS에서 임시 자격증명을 받아 쓴다.
+> 위 문장을 지우지 않고 남겨 둔 것은 **이 결정이 뒤집혔다는 사실 자체가 기록**이기 때문이다.
+> 지금의 배선은 `deploy/app/README.md`가 정본이다.
 
 ## 10. 서브이슈 분할 (계획 단계에서 확정)
 
