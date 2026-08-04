@@ -20,15 +20,17 @@ class WorkspaceInvitationQueryDaoImpl(private val queryFactory: JPAQueryFactory)
                 QWorkspaceInvitationProjection(
                     workspaceInvitation.id,
                     invitee.name,
-                    invitee.email,
+                    // 이메일은 초대 행이 원본이다 — 미가입자 초대는 조인할 유저가 없다
+                    workspaceInvitation.inviteeEmail,
                     invitee.image,
                     workspaceInvitation.role,
                     inviter.name,
                     workspaceInvitation.createdAt,
+                    workspaceInvitation.expiresAt,
                 ),
             )
             .from(workspaceInvitation)
-            .join(invitee).on(invitee.id.eq(workspaceInvitation.inviteeUserId))
+            .leftJoin(invitee).on(invitee.id.eq(workspaceInvitation.inviteeUserId))
             .join(inviter).on(inviter.id.eq(workspaceInvitation.inviterUserId))
             .where(
                 workspaceInvitation.workspaceId.eq(workspaceId),

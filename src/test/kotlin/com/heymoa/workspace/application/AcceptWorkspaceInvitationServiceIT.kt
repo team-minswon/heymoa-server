@@ -5,6 +5,7 @@ import com.heymoa.support.fixture.Fixtures
 import com.heymoa.user.infra.persistence.UserJpaRepository
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
 import com.heymoa.workspace.application.exception.InvitationAccessDeniedException
+import com.heymoa.workspace.application.exception.InvitationExpiredException
 import com.heymoa.workspace.application.exception.InvitationNotFoundException
 import com.heymoa.workspace.application.exception.InvitationNotPendingException
 import com.heymoa.workspace.domain.Workspace
@@ -16,6 +17,8 @@ import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import java.time.Duration
+import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -26,6 +29,7 @@ class AcceptWorkspaceInvitationServiceIT(
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
     private val userJpaRepository: UserJpaRepository,
+    private val jdbcTemplate: org.springframework.jdbc.core.JdbcTemplate,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test
@@ -87,6 +91,17 @@ class AcceptWorkspaceInvitationServiceIT(
     }
 
     @Test
+    fun `만료된 초대는 수락하면 409가 나고 EXPIRED 전이가 남는다`() {
+        val f = fixture()
+        forceExpire(f.invitationId)
+
+        assertThatThrownBy { acceptWorkspaceInvitationService(f.invitationId, f.inviteeId) }
+            .isInstanceOf(InvitationExpiredException::class.java)
+        assertThat(requireNotNull(workspaceInvitationRepository.findById(f.invitationId)).status)
+            .isEqualTo(WorkspaceInvitationStatus.EXPIRED)
+    }
+
+    @Test
     fun `동시에 두 번 수락해도 멤버는 한 번만 추가된다`() {
         val f = fixture()
         val results = runConcurrently(
@@ -121,6 +136,13 @@ class AcceptWorkspaceInvitationServiceIT(
         }
     }
 
+    private fun forceExpire(invitationId: String) {
+        jdbcTemplate.update(
+            "UPDATE workspace_invitations SET expires_at = now() - interval '1 hour' WHERE id = ?",
+            invitationId,
+        )
+    }
+
     private fun runConcurrently(vararg actions: () -> Unit): List<Throwable?> {
         val executor = Executors.newFixedThreadPool(actions.size)
         val ready = CountDownLatch(actions.size)
@@ -153,7 +175,15 @@ class AcceptWorkspaceInvitationServiceIT(
         val inviteeId = requireNotNull(fixtures.user(workspaceB, "피초대자").id)
         val invitationId = requireNotNull(
             workspaceInvitationRepository.save(
-                WorkspaceInvitation.create(workspaceAId, adminId, inviteeId, WorkspaceMemberRole.MEMBER),
+                WorkspaceInvitation.create(
+                    workspaceId = workspaceAId,
+                    inviterUserId = adminId,
+                    inviteeUserId = inviteeId,
+                    inviteeEmail = "invitee@heymoa.com",
+                    tokenDigest = InvitationTokenCodec().issue().digest,
+                    expiresAt = Instant.now().plus(Duration.ofDays(1)),
+                    role = WorkspaceMemberRole.MEMBER,
+                ),
             ).id,
         )
         return Fixture(workspaceA, workspaceB, adminId, inviteeId, invitationId)

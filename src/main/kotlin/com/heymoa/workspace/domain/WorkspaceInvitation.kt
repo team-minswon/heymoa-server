@@ -8,6 +8,7 @@ import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Table
+import java.time.Instant
 
 @Entity
 @Table(name = "workspace_invitations")
@@ -16,8 +17,13 @@ class WorkspaceInvitation private constructor(
     val workspaceId: String,
     @Column(length = 13, nullable = false, updatable = false)
     val inviterUserId: String,
-    @Column(length = 13, nullable = false, updatable = false)
-    val inviteeUserId: String,
+    inviteeUserId: String?,
+    @Column(length = 255, nullable = false, updatable = false)
+    val inviteeEmail: String,
+    @Column(length = 64, nullable = false, updatable = false)
+    val tokenDigest: String,
+    @Column(nullable = false, updatable = false)
+    val expiresAt: Instant,
     @Enumerated(EnumType.STRING)
     @Column(length = 20, nullable = false, updatable = false)
     val role: WorkspaceMemberRole,
@@ -26,6 +32,11 @@ class WorkspaceInvitation private constructor(
     @Tsid
     @Column(length = 13, nullable = false, updatable = false)
     val id: String? = null
+
+    // 미가입자 초대는 null로 시작해 토큰 수락 시점에 연결된다
+    @Column(length = 13)
+    var inviteeUserId: String? = inviteeUserId
+        protected set
 
     @Enumerated(EnumType.STRING)
     @Column(length = 20, nullable = false)
@@ -38,6 +49,16 @@ class WorkspaceInvitation private constructor(
 
     fun cancel() = transitionTo(WorkspaceInvitationStatus.CANCELED)
 
+    fun expire() = transitionTo(WorkspaceInvitationStatus.EXPIRED)
+
+    fun isExpired(now: Instant): Boolean = now.isAfter(expiresAt)
+
+    fun assignInvitee(userId: String) {
+        check(status == WorkspaceInvitationStatus.PENDING) { "PENDING 상태의 초대만 처리할 수 있습니다." }
+        check(inviteeUserId == null) { "이미 초대 대상 사용자가 연결되어 있습니다." }
+        inviteeUserId = userId
+    }
+
     private fun transitionTo(next: WorkspaceInvitationStatus) {
         check(status == WorkspaceInvitationStatus.PENDING) { "PENDING 상태의 초대만 처리할 수 있습니다." }
         status = next
@@ -47,11 +68,22 @@ class WorkspaceInvitation private constructor(
         fun create(
             workspaceId: String,
             inviterUserId: String,
-            inviteeUserId: String,
+            inviteeUserId: String?,
+            inviteeEmail: String,
+            tokenDigest: String,
+            expiresAt: Instant,
             role: WorkspaceMemberRole,
         ): WorkspaceInvitation {
             require(inviterUserId != inviteeUserId) { "자기 자신을 초대할 수 없습니다." }
-            return WorkspaceInvitation(workspaceId, inviterUserId, inviteeUserId, role)
+            return WorkspaceInvitation(
+                workspaceId = workspaceId,
+                inviterUserId = inviterUserId,
+                inviteeUserId = inviteeUserId,
+                inviteeEmail = inviteeEmail,
+                tokenDigest = tokenDigest,
+                expiresAt = expiresAt,
+                role = role,
+            )
         }
     }
 }

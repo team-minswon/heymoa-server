@@ -36,6 +36,7 @@ val ktlintVersion = "1.8.0"
 val hypersistenceUtilsVersion = "3.15.4"
 val restdocsApiSpecVersion = "0.19.4"
 val mockWebServerVersion = "4.12.0"
+val awsSdkVersion = "2.31.24"
 
 dependencies {
     // spring
@@ -63,6 +64,9 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")
 
     // flyway
+    implementation(platform("software.amazon.awssdk:bom:$awsSdkVersion"))
+    implementation("software.amazon.awssdk:sesv2")
+
     implementation("org.flywaydb:flyway-core")
     implementation("org.flywaydb:flyway-database-postgresql")
 

@@ -18,10 +18,13 @@ class WorkspaceInvitationRepositoryImpl(
     override fun findByIdForUpdate(id: String): WorkspaceInvitation? =
         workspaceInvitationJpaRepository.findByIdForUpdate(id)
 
-    override fun existsPending(workspaceId: String, inviteeUserId: String): Boolean =
-        workspaceInvitationJpaRepository.existsByWorkspaceIdAndInviteeUserIdAndStatus(
+    override fun findByTokenDigestForUpdate(tokenDigest: String): WorkspaceInvitation? =
+        workspaceInvitationJpaRepository.findByTokenDigestForUpdate(tokenDigest)
+
+    override fun findPendingForUpdate(workspaceId: String, inviteeEmail: String): WorkspaceInvitation? =
+        workspaceInvitationJpaRepository.findByWorkspaceIdAndInviteeEmailAndStatusForUpdate(
             workspaceId,
-            inviteeUserId,
+            inviteeEmail,
             WorkspaceInvitationStatus.PENDING,
         )
 }

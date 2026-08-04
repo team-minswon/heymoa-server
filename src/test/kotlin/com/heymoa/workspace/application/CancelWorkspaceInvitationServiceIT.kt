@@ -2,6 +2,7 @@ package com.heymoa.workspace.application
 
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.workspace.application.exception.InvitationExpiredException
 import com.heymoa.workspace.application.exception.InvitationNotFoundException
 import com.heymoa.workspace.application.exception.InvitationNotPendingException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
@@ -12,10 +13,13 @@ import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import java.time.Duration
+import java.time.Instant
 
 class CancelWorkspaceInvitationServiceIT(
     private val cancelWorkspaceInvitationService: CancelWorkspaceInvitationService,
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
+    private val jdbcTemplate: org.springframework.jdbc.core.JdbcTemplate,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test
@@ -70,6 +74,20 @@ class CancelWorkspaceInvitationServiceIT(
             .isInstanceOf(InvitationNotPendingException::class.java)
     }
 
+    @Test
+    fun `만료된 초대는 취소하면 409가 나고 EXPIRED 전이가 남는다`() {
+        val f = fixture()
+        jdbcTemplate.update(
+            "UPDATE workspace_invitations SET expires_at = now() - interval '1 hour' WHERE id = ?",
+            f.invitationId,
+        )
+
+        assertThatThrownBy { cancelWorkspaceInvitationService(f.workspaceId, f.invitationId, f.adminId) }
+            .isInstanceOf(InvitationExpiredException::class.java)
+        assertThat(requireNotNull(workspaceInvitationRepository.findById(f.invitationId)).status)
+            .isEqualTo(WorkspaceInvitationStatus.EXPIRED)
+    }
+
     private fun fixture(): Fixture {
         val workspace = fixtures.workspace("초대하는팀")
         val workspaceId = requireNotNull(workspace.id)
@@ -77,7 +95,15 @@ class CancelWorkspaceInvitationServiceIT(
         val inviteeId = requireNotNull(fixtures.user(workspace, "피초대자").id)
         val invitationId = requireNotNull(
             workspaceInvitationRepository.save(
-                WorkspaceInvitation.create(workspaceId, adminId, inviteeId, WorkspaceMemberRole.MEMBER),
+                WorkspaceInvitation.create(
+                    workspaceId = workspaceId,
+                    inviterUserId = adminId,
+                    inviteeUserId = inviteeId,
+                    inviteeEmail = "invitee@heymoa.com",
+                    tokenDigest = InvitationTokenCodec().issue().digest,
+                    expiresAt = Instant.now().plus(Duration.ofDays(1)),
+                    role = WorkspaceMemberRole.MEMBER,
+                ),
             ).id,
         )
         return Fixture(workspace, adminId, invitationId)

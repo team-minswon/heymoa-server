@@ -50,6 +50,7 @@ Secret의 모든 키를 환경변수로 export하고 compose가 그것을 읽는
 | `INTEGRATION_TOKEN_ENCRYPTION_KEY` `INTEGRATION_TOKEN_ENCRYPTION_SALT` `INTEGRATION_OAUTH_STATE_KEY` `INTERNAL_API_TOKEN` `OAUTH2_LINEAR_CLIENT_ID` `OAUTH2_LINEAR_CLIENT_SECRET` `OAUTH2_GITHUB_CLIENT_ID` `OAUTH2_GITHUB_CLIENT_SECRET` | 도구 연동(APP-68). **8개 전부 필수** — 없으면 컨테이너가 기동에 실패한다 |
 | `ANALYSIS_AI_BASE_URL` `ANALYSIS_AI_CALLBACK_BASE_URL` | heymoa-ai 별도 EC2(APP-190). **둘 다 필수** |
 | `GRAFANA_CLOUD_OTLP_TOKEN` | 관측(APP-254). **필수.** 값은 `base64("인스턴스ID:glc_토큰")`이고 `glc_` 토큰 자체가 아니다 |
+| `INVITATION_EMAIL_ENABLED` `AWS_ACCESS_KEY_ID` `AWS_SECRET_ACCESS_KEY` | 초대 이메일 SES 발송(APP-148). **셋이 함께 있어야 실제로 발송된다** — 없으면 초대는 만들어지지만 메일이 안 간다(no-op 발송자). SES가 샌드박스인 동안은 인증된 수신자에게만 도착하므로 프로덕션 액세스를 받기 전에는 `false`로 두는 것이 안전하다 |
 
 `DB_USERNAME`·`DB_PASSWORD`는 **여기 넣지 않는다.** RDS 관리형 Secret이 7일마다 회전하므로
 복사해두면 회전 즉시 낡는다. `deploy.sh`가 매 배포에 `rds!db-...`에서 직접 읽는다.

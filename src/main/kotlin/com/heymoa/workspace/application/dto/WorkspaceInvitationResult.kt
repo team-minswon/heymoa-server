@@ -7,7 +7,7 @@ import com.heymoa.workspace.domain.WorkspaceMemberRole
 data class WorkspaceInvitationResult(
     val invitationId: String,
     val workspaceId: String,
-    val inviteeUserId: String,
+    val inviteeUserId: String?,
     val role: WorkspaceMemberRole,
     val status: WorkspaceInvitationStatus,
 ) {

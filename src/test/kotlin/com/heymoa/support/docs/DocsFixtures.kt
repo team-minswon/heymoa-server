@@ -21,7 +21,9 @@ object DocsFixtures {
     const val NOTE_TITLE = "주간 회의"
     const val REFRESH_TOKEN = "refresh-token-example"
     const val ACCESS_TOKEN = "access-token-example"
+    const val INVITATION_TOKEN = "3q2wF0rQvXzYbA1cD2eF3gH4iJ5kL6mN7oP8rS9tUvw"
     const val TSID_PATTERN = "^[0-9A-HJKMNP-TV-Z]{13}$"
 
     val OCCURRED_AT: Instant = Instant.parse("2026-07-14T01:02:03Z")
+    val INVITATION_EXPIRES_AT: Instant = Instant.parse("2026-07-15T01:02:03Z")
 }

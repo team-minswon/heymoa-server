@@ -4,6 +4,7 @@ import com.heymoa.notification.application.exception.NotificationNotFoundExcepti
 import com.heymoa.notification.domain.Notification
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.workspace.application.InvitationTokenCodec
 import com.heymoa.workspace.application.WorkspaceInvitationRepository
 import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.domain.WorkspaceInvitation
@@ -12,6 +13,8 @@ import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import java.time.Duration
+import java.time.Instant
 
 class MarkNotificationReadServiceIT(
     private val markNotificationReadService: MarkNotificationReadService,
@@ -92,7 +95,15 @@ class MarkNotificationReadServiceIT(
 
         fun saveInvitation(inviterId: String): String = requireNotNull(
             workspaceInvitationRepository.save(
-                WorkspaceInvitation.create(workspaceId, inviterId, inviteeId, WorkspaceMemberRole.MEMBER),
+                WorkspaceInvitation.create(
+                    workspaceId = workspaceId,
+                    inviterUserId = inviterId,
+                    inviteeUserId = inviteeId,
+                    inviteeEmail = "invitee@heymoa.com",
+                    tokenDigest = InvitationTokenCodec().issue().digest,
+                    expiresAt = Instant.now().plus(Duration.ofDays(1)),
+                    role = WorkspaceMemberRole.MEMBER,
+                ),
             ).id,
         )
 

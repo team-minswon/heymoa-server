@@ -60,6 +60,7 @@ class NotificationControllerDocsTest : AbstractDocsTest() {
                     workspaceId = DocsFixtures.WORKSPACE_ID,
                     workspaceName = DocsFixtures.WORKSPACE_NAME,
                     inviterName = DocsFixtures.MEMBER_NAME,
+                    expiresAt = DocsFixtures.INVITATION_EXPIRES_AT,
                 ),
             ),
             unreadCount = 0L,
@@ -131,6 +132,10 @@ class NotificationControllerDocsTest : AbstractDocsTest() {
                                 fieldWithPath("data.notifications[].invitation.workspaceName")
                                     .description("초대된 워크스페이스 이름")
                                     .docsField(JsonFieldType.STRING, example = DocsFixtures.WORKSPACE_NAME),
+                                instantField(
+                                    "data.notifications[].invitation.expiresAt",
+                                    "초대 만료 시각. 지난 뒤에는 수락할 수 없다",
+                                ),
                                 fieldWithPath("data.notifications[].invitation.inviterName")
                                     .description("초대를 보낸 사용자 이름")
                                     .docsField(JsonFieldType.STRING, example = DocsFixtures.MEMBER_NAME),

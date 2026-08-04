@@ -57,6 +57,12 @@ auth:
     allowed-headers: "*"
     allow-credentials: true
 
+invitation:
+  email:
+    enabled: ${INVITATION_EMAIL_ENABLED:false}
+    from: no-reply@heymoa.app
+    region: ap-northeast-2
+
 analysis:
   ai:
     base-url: http://localhost:8000

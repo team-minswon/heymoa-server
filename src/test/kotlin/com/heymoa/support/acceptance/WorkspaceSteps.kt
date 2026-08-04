@@ -59,6 +59,12 @@ class WorkspaceSteps(
         .post("/v1/invitations/$초대ID/accept")
         .then()
 
+    /** 초대 이메일 링크의 토큰으로 수락한다 — 미가입자가 가입 후 합류하는 경로(APP-148). */
+    fun 토큰으로_초대를_수락한다(피초대자: User, 토큰: String): ValidatableResponse = auth.로그인한(피초대자)
+        .body(mapOf("token" to 토큰))
+        .post("/v1/invitations/accept-by-token")
+        .then()
+
     fun 멤버를_조회한다(사용자: User, 워크스페이스: Workspace): ValidatableResponse = auth.로그인한(사용자)
         .get("/v1/workspaces/${워크스페이스.id}/members")
         .then()
