@@ -10,8 +10,9 @@ import org.junit.jupiter.api.Test
 /**
  * 소유권 이전 흐름 — 전용 API가 없어 "상대를 ADMIN으로 올린다 + 내가 나간다" 두 호출로 이룬다.
  *
- * 역할 변경 · 추방 · 나가기 API 각각은 `WorkspaceMemberControllerApiTest`가 이미 본다.
- * 여기서는 그 API들을 이어 붙였을 때 **멤버 목록·재초대 가능 여부**가 기대대로 움직이는지를 본다.
+ * 역할 변경 · 추방 · 나가기 API 각각의 계약·에러는 `WorkspaceMemberControllerDocsTest`가, 업무
+ * 규칙은 `WorkspaceMemberChangeIT`가 이미 본다. 여기서는 그 API들을 이어 붙였을 때 **멤버
+ * 목록·재초대 가능 여부**가 기대대로 움직이는지를 본다.
  */
 class WorkspaceMembershipAcceptanceTest(private val 워크스페이스: WorkspaceSteps) : AbstractAcceptanceTest() {
     @Test
