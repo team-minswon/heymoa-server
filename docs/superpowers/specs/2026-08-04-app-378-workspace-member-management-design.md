@@ -50,8 +50,12 @@
 경로 식별자는 **`userId`**다. 멤버 목록(`WorkspaceMemberResponse`)이 `userId`를 노출하고
 멤버십 TSID는 내보내지 않으므로, 웹이 이미 들고 있는 값이 그대로 쓰인다.
 
-`PATCH` 요청 본문은 `{"role": "ADMIN" | "MEMBER"}`이고, 응답은 갱신된
-`WorkspaceMemberResponse` 하나다. `DELETE` 둘은 본문 없이 204다.
+`PATCH` 요청 본문은 `{"role": "ADMIN" | "MEMBER"}`이고 **응답은 204**다. 셋 다 본문이 없다.
+
+응답으로 갱신된 멤버를 돌려주지 않는 이유는 둘이다. `WorkspaceMemberResponse`의 `name`·`email`·
+`image`는 `users` 조인에서 오는데(`WorkspaceMemberProjection`), 서비스가 들고 있는 것은
+`WorkspaceMember` 엔티티뿐이라 응답을 만들려면 조회를 한 번 더 해야 한다. 그리고 웹은 어차피
+멤버 목록을 무효화해 다시 받으므로 그 본문을 쓰지 않는다.
 
 `/members/me`는 정적 경로라 Spring이 `{userId}`보다 먼저 매칭한다.
 
