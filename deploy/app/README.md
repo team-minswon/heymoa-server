@@ -220,6 +220,9 @@ docker exec heymoa-app curl -s -m 2 -X PUT http://169.254.169.254/latest/api/tok
 토큰이 나오면 정상이고, 비면 인스턴스 메타데이터 옵션의 `HttpPutResponseHopLimit`을 `2`로
 올린다. 현재 프로덕션은 SES 발송이 실제로 되므로 이 조건을 이미 만족한다.
 
+`curl`은 런타임 이미지에 들어 있다 — `eclipse-temurin:21-jre`의 amd64·arm64 양쪽에서 확인했다
+(curl 8.18.0). 진단용 컨테이너를 따로 띄울 필요가 없다.
+
 `INTEGRATION_TOKEN_ENCRYPTION_KEY`는 임의의 비밀 문자열, `INTEGRATION_TOKEN_ENCRYPTION_SALT`는
 **16진수(hex) 문자열**이어야 한다(예: `openssl rand -hex 8`). `INTEGRATION_OAUTH_STATE_KEY`는 HMAC 서명 키다.
 `INTERNAL_API_TOKEN`은 heymoa-ai가 내부 조회 API 호출 시 보내는 공유 시크릿이다(`openssl rand -hex 32` 권장) — heymoa-ai 배포에도 같은 값을 설정한다.
