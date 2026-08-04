@@ -1664,8 +1664,7 @@ function MemberRow({
           className="h-[30px] shrink-0"
           loading={remove.isPending}
           onClick={() => {
-            if (!window.confirm(`${member.name}님을 내보낼까요? 되돌릴 수 없습니다.`)) return;
-            remove.mutate({ workspaceId, userId: member.userId });
+            setConfirmOpen(true);
           }}
         >
           내보내기
@@ -1675,6 +1674,12 @@ function MemberRow({
   );
 }
 ```
+
+**확인 다이얼로그는 `components/ui/alert-dialog.tsx`(base-ui `AlertDialog`)를 쓴다.** 이 레포는
+`window.confirm`을 한 군데도 쓰지 않는다 — 네이티브 confirm은 디자인 시스템 밖이고 e2e에서
+다루기도 나쁘다. 트리거 버튼과 `AlertDialogContent` 안의 확인 버튼을 나누고, 확인 버튼의
+`onClick`에서 mutate한다. 열림 상태는 `const [confirmOpen, setConfirmOpen] = useState(false)`로
+지역에 둔다.
 
 `useChangeWorkspaceMemberRole`·`useRemoveWorkspaceMember`·`getGetWorkspaceMembersQueryKey`의 정확한 이름은 Task 8 Step 2에서 확인한 값을 쓴다. mutation 실패 토스트는 전역 `MutationCache.onError`가 자동으로 띄우므로 `suppressErrorToast`를 켜지 않는다.
 
@@ -1763,7 +1768,6 @@ function LeaveWorkspaceSection({ workspaceId }: { workspaceId: string }) {
         className="mt-3 h-[30px]"
         loading={leave.isPending}
         onClick={async () => {
-          if (!window.confirm("이 워크스페이스에서 나갈까요? 되돌릴 수 없습니다.")) return;
           setLeaveError(null);
           try {
             await leave.mutateAsync({ workspaceId });
@@ -1788,6 +1792,8 @@ function LeaveWorkspaceSection({ workspaceId }: { workspaceId: string }) {
   );
 }
 ```
+
+확인 다이얼로그는 위와 같이 `AlertDialog`를 쓴다.
 
 `mutateAsync`를 쓰는 이유는 성공 뒤 이동을 이어서 해야 하기 때문이다 — per-mutate `onSuccess` 콜백은 StrictMode 리마운트에서 유실된다(APP-186에서 밟은 자리).
 
