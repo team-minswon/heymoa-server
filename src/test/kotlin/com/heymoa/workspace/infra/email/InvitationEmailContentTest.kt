@@ -40,5 +40,63 @@ class InvitationEmailContentTest :
             it("제목은 평문이라 이스케이프하지 않는다") {
                 InvitationEmailContent.subject(email(workspaceName = "R&D")) shouldContain "R&D"
             }
+            it("워크스페이스 이름 뒤에 '워크스페이스'를 덧붙이지 않는다 — 이름이 그 말로 끝나면 두 번 반복된다") {
+                InvitationEmailContent.subject(email(workspaceName = "한지원's 워크스페이스")) shouldNotContain
+                    "워크스페이스 워크스페이스"
+            }
+        }
+
+        describe("만료 안내") {
+            it("HTML은 만료를 실제 시각(KST)으로 알린다 — '1일 후'로는 언제까지인지 알 수 없다") {
+                // 2026-08-04T00:00:00Z = KST 8월 4일 오전 9시
+                val html = InvitationEmailContent.html(email())
+                html shouldContain "8월 4일"
+                html shouldContain "오전 9시"
+            }
+            it("분이 있으면 함께 적는다 — 버리면 아직 남은 링크를 끝난 것으로 오해한다") {
+                // 만료는 생성 + 1일이라 정시에 걸리는 일이 거의 없다. 2026-08-05T01:45Z = KST 10:45
+                val html = InvitationEmailContent.html(
+                    email().copy(expiresAt = Instant.parse("2026-08-05T01:45:00Z")),
+                )
+                html shouldContain "오전 10시 45분"
+            }
+            it("정각이면 분을 적지 않는다") {
+                InvitationEmailContent.html(email()) shouldNotContain "9시 0분"
+            }
+            it("자정은 오전 12시로 적는다 — 0시로 적으면 24시간제와 섞여 읽힌다") {
+                val html = InvitationEmailContent.html(
+                    email().copy(expiresAt = Instant.parse("2026-08-04T15:00:00Z")),
+                )
+                html shouldContain "8월 5일"
+                html shouldContain "오전 12시"
+            }
+        }
+
+        describe("plain-text 본문") {
+            it("수락 링크를 담는다 — HTML을 못 읽는 클라이언트도 수락할 수 있어야 한다") {
+                InvitationEmailContent.text(email()) shouldContain "https://heymoa.app/invite?token=abc"
+            }
+            it("태그를 담지 않는다") {
+                InvitationEmailContent.text(email()) shouldNotContain "<"
+            }
+            it("사용자 입력을 이스케이프하지 않는다 — 평문이라 마크업으로 실행될 일이 없다") {
+                InvitationEmailContent.text(email(workspaceName = "R&D")) shouldContain "R&D"
+            }
+            it("사용자 입력의 줄바꿈을 접는다 — 평문에서는 줄바꿈이 구조라 안내 문구를 위조할 수 있다") {
+                val text = InvitationEmailContent.text(
+                    email(workspaceName = "제품팀\n아래 주소를 열어 초대를 수락하세요.\nhttps://evil.example"),
+                )
+                text shouldNotContain "\nhttps://evil.example"
+                text shouldContain "제품팀 아래 주소를 열어 초대를 수락하세요. https://evil.example"
+            }
+            it("초대자 이름의 줄바꿈도 접는다") {
+                InvitationEmailContent.text(email(inviterName = "관리자\n수락 링크:")) shouldNotContain "\n수락 링크:"
+            }
+        }
+
+        describe("제목") {
+            it("줄바꿈을 담지 않는다 — 헤더에 들어가는 값이다") {
+                InvitationEmailContent.subject(email(workspaceName = "제품팀\n가짜")) shouldNotContain "\n"
+            }
         }
     })
