@@ -80,14 +80,18 @@ object InvitationEmailContent {
         """.trimIndent()
 
     /**
-     * `8월 5일 오전 11시`. 날짜만 주면 오늘인지 내일인지를 받는 사람이 세어야 하므로 시각까지 적는다.
-     * 분은 버린다 — 만료가 정시 기준이 아니라 생성 + 1일이라 분까지 적으면 정확해 보이기만 한다.
+     * `8월 5일 오전 10시 45분`. 날짜만 주면 오늘인지 내일인지를 받는 사람이 세어야 하므로 시각까지 적는다.
+     *
+     * **분을 버리지 않는다.** 만료는 생성 + 1일이라 정시에 걸리는 일이 거의 없는데, 버리면 표시가
+     * 실제보다 최대 59분 이르다 — 10시 30분에 열어본 사람이 "10시 만료"를 보고 이미 끝났다고
+     * 포기한다. 아직 15분 남았는데도. 정각일 때만 분을 생략한다(`9시 0분`은 사람이 안 쓰는 말이다).
      */
     private fun expiresAtText(email: InvitationEmail): String {
         val at = email.expiresAt.atZone(DISPLAY_ZONE)
         val meridiem = if (at.hour < 12) "오전" else "오후"
         // 12시간제에서 자정과 정오는 둘 다 12다. `% 12`만 하면 자정이 "오전 0시"가 된다.
         val hour = if (at.hour % 12 == 0) 12 else at.hour % 12
-        return "${at.monthValue}월 ${at.dayOfMonth}일 $meridiem ${hour}시"
+        val minute = if (at.minute == 0) "" else " ${at.minute}분"
+        return "${at.monthValue}월 ${at.dayOfMonth}일 $meridiem ${hour}시$minute"
     }
 }

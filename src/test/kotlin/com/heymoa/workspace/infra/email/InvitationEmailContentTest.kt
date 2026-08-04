@@ -53,6 +53,16 @@ class InvitationEmailContentTest :
                 html shouldContain "8월 4일"
                 html shouldContain "오전 9시"
             }
+            it("분이 있으면 함께 적는다 — 버리면 아직 남은 링크를 끝난 것으로 오해한다") {
+                // 만료는 생성 + 1일이라 정시에 걸리는 일이 거의 없다. 2026-08-05T01:45Z = KST 10:45
+                val html = InvitationEmailContent.html(
+                    email().copy(expiresAt = Instant.parse("2026-08-05T01:45:00Z")),
+                )
+                html shouldContain "오전 10시 45분"
+            }
+            it("정각이면 분을 적지 않는다") {
+                InvitationEmailContent.html(email()) shouldNotContain "9시 0분"
+            }
             it("자정은 오전 12시로 적는다 — 0시로 적으면 24시간제와 섞여 읽힌다") {
                 val html = InvitationEmailContent.html(
                     email().copy(expiresAt = Instant.parse("2026-08-04T15:00:00Z")),
