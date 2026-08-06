@@ -51,18 +51,33 @@ class AnalysisSteps(private val auth: AcceptanceAuth, @param:Value("\${internal-
         .path("data.analysisId")
 
     /** heymoa-ai가 결과를 돌려준다. 쿠키가 아니라 내부 토큰으로 인증한다. */
-    fun ai가_결과를_보낸다(분석ID: String, 개요: String, 액션아이템: String, 인사이트: String): ValidatableResponse = given()
-        .header(INTERNAL_TOKEN_HEADER, 내부토큰)
-        .body(
-            mapOf(
-                "status" to "SUCCEEDED",
-                "overview" to 개요,
-                "actionItems" to 액션아이템,
-                "insights" to 인사이트,
-            ),
-        )
-        .post("/internal/v1/callbacks/analyses/$분석ID")
-        .then()
+    // 개요와 결정에만 근거를 단다. 액션 아이템은 근거 없이 보내는데, 그것이 버려지지 않고
+    // 남는 것이 정상이기 때문이다(S-022).
+    fun ai가_결과를_보낸다(분석ID: String, 개요: String, 액션아이템: String, 결정: String, 근거세그먼트ID: String): ValidatableResponse =
+        given()
+            .header(INTERNAL_TOKEN_HEADER, 내부토큰)
+            .body(
+                mapOf(
+                    "status" to "SUCCEEDED",
+                    "analysisId" to 분석ID,
+                    "sections" to listOf(
+                        mapOf(
+                            "kind" to "OVERVIEW",
+                            "items" to listOf(mapOf("content" to 개요, "evidence" to listOf(근거세그먼트ID))),
+                        ),
+                        mapOf(
+                            "kind" to "ACTION_ITEM",
+                            "items" to listOf(mapOf("content" to 액션아이템, "evidence" to emptyList<String>())),
+                        ),
+                        mapOf(
+                            "kind" to "DECISION",
+                            "items" to listOf(mapOf("content" to 결정, "evidence" to listOf(근거세그먼트ID))),
+                        ),
+                    ),
+                ),
+            )
+            .post("/internal/v1/callbacks/analyses/$분석ID")
+            .then()
 
     // ── 확인 ──────────────────────────────────────────────
 

@@ -11,5 +11,6 @@ data class InternalNoteContextResult(
 ) {
     data class TranscriptLine(val text: String, val startMs: Long)
 
-    data class AnalysisSummary(val overview: String, val actionItems: String, val insights: String)
+    /** `meeting_items`를 kind별로 렌더한 markdown. 항목이 없는 섹션은 빈 문자열이다. */
+    data class AnalysisSummary(val overview: String, val actionItems: String, val decisions: String)
 }

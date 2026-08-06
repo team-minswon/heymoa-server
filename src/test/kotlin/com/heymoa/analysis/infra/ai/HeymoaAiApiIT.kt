@@ -60,7 +60,9 @@ class HeymoaAiApiIT {
                 analysisId = "0K9GVJT2C4Q1Z",
                 noteId = "0HZX2K7M9Q4AB",
                 callbackUrl = "http://server.test/internal/v1/callbacks/analyses/0K9GVJT2C4Q1Z",
-                segments = listOf(SegmentPayload(text = "안건 공유", startMs = 0, endMs = 1200)),
+                segments = listOf(
+                    SegmentPayload(segmentId = "0SEG000000001", text = "안건 공유", startMs = 0, endMs = 1200),
+                ),
             ),
         )
 
@@ -76,6 +78,7 @@ class HeymoaAiApiIT {
         assertThat(body.read<String>("$.noteId")).isEqualTo("0HZX2K7M9Q4AB")
         assertThat(body.read<String>("$.callbackUrl"))
             .isEqualTo("http://server.test/internal/v1/callbacks/analyses/0K9GVJT2C4Q1Z")
+        assertThat(body.read<String>("$.segments[0].segmentId")).isEqualTo("0SEG000000001")
         assertThat(body.read<String>("$.segments[0].text")).isEqualTo("안건 공유")
         assertThat(body.read<Int>("$.segments[0].startMs")).isZero()
         assertThat(body.read<Int>("$.segments[0].endMs")).isEqualTo(1200)
@@ -95,7 +98,9 @@ class HeymoaAiApiIT {
                 analysisId = "0K9GVJT2C4Q1Z",
                 noteId = "0HZX2K7M9Q4AB",
                 callbackUrl = "http://server.test/internal/v1/callbacks/analyses/0K9GVJT2C4Q1Z",
-                segments = listOf(SegmentPayload(text = "안건 공유", startMs = 0, endMs = 1200)),
+                segments = listOf(
+                    SegmentPayload(segmentId = "0SEG000000001", text = "안건 공유", startMs = 0, endMs = 1200),
+                ),
             ),
         )
 

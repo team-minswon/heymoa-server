@@ -72,6 +72,9 @@ class AnalysisDispatchHandlerTest :
                 captured.captured.noteId shouldBe "0HZX2K7M9Q4AB"
                 captured.captured.callbackUrl shouldBe
                     "http://server.test/internal/v1/callbacks/analyses/0K9GVJT2C4Q1Z"
+                // segmentId가 빠지면 heymoa-ai가 근거를 되돌릴 수 없다 — DAO가 이미 갖고 있으므로
+                // 매핑에서 흘리지 않았는지를 본다.
+                captured.captured.segments.single().segmentId shouldBe "0SEG000000001"
                 captured.captured.segments.single().startMs shouldBe 0L
                 captured.captured.segments.single().endMs shouldBe 1200L
                 verify(exactly = 1) { statusHandler.markRunning("0K9GVJT2C4Q1Z") }

@@ -121,7 +121,7 @@ class RetryStaleAnalysisJobsServiceIT(
         val note = saveNote()
         val saved = analysisJobJpaRepository.saveAndFlush(
             AnalysisJob.create(note).apply {
-                markSucceeded("개요", "", "")
+                markSucceeded()
             },
         )
         backdate(requireNotNull(saved.id))

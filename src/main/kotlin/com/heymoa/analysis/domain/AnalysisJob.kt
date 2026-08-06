@@ -25,18 +25,6 @@ class AnalysisJob private constructor(
     var status: AnalysisJobStatus = AnalysisJobStatus.PENDING
         protected set
 
-    @Column(columnDefinition = "TEXT")
-    var overview: String? = null
-        protected set
-
-    @Column(name = "action_items", columnDefinition = "TEXT")
-    var actionItems: String? = null
-        protected set
-
-    @Column(columnDefinition = "TEXT")
-    var insights: String? = null
-        protected set
-
     @Column(name = "error_code", length = 50)
     var errorCode: String? = null
         protected set
@@ -63,11 +51,16 @@ class AnalysisJob private constructor(
         retriedByWatchdog = true
     }
 
-    fun markSucceeded(overview: String, actionItems: String, insights: String) {
-        if (isTerminal()) return
-        this.overview = overview
-        this.actionItems = actionItems
-        this.insights = insights
+    /**
+     * **멱등 가드가 여기 없다.** 분석 결과는 이제 `meeting_items`에 들어가는데 그 INSERT는
+     * 리포지토리 일이라 엔티티가 못 지킨다. 가드가 엔티티에만 있으면 중복 SUCCEEDED 콜백에서
+     * 상태 전이만 no-op이 되고 항목 INSERT는 그대로 나가 `UNIQUE (analysis_id, kind, position)`에
+     * 부딪힌다 — 500이고, heymoa-ai는 그것을 실패로 보고 삼킨다.
+     *
+     * 그래서 `PersistAnalysisResultService`가 `findByIdForUpdate`로 잡은 **같은 트랜잭션 안에서**
+     * [isTerminal]을 확인한 뒤 항목 INSERT와 이 호출을 함께 건너뛴다.
+     */
+    fun markSucceeded() {
         status = AnalysisJobStatus.SUCCEEDED
     }
 

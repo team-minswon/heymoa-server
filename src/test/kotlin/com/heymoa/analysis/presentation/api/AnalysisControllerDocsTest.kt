@@ -15,6 +15,7 @@ import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.analysis.application.exception.MeetingNotEndedException
 import com.heymoa.analysis.application.exception.MeetingNotStartedException
 import com.heymoa.analysis.domain.AnalysisJobStatus
+import com.heymoa.analysis.domain.MeetingItemKind
 import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.presentation.api.NoteController
@@ -215,7 +216,8 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
         )
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.status").value("SUCCEEDED"))
-            .andExpect(jsonPath("$.data.overview").value("# 개요"))
+            .andExpect(jsonPath("$.data.sections[0].kind").value("OVERVIEW"))
+            .andExpect(jsonPath("$.data.sections[0].items[0].evidence[0].text").value("그럼 결제 쪽부터 보죠"))
             .andDo(
                 document(
                     identifier = "getLatestAnalysis_Success",
@@ -328,15 +330,37 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
                 example = "SUCCEEDED",
                 enumValues = AnalysisJobStatus.entries.map { it.name },
             ),
-        fieldWithPath("$prefix.overview")
-            .description("회의 개요 (markdown, 미완료 시 null)")
-            .docsField(JsonFieldType.STRING, nullable = true, example = "# 개요"),
-        fieldWithPath("$prefix.actionItems")
-            .description("action item (markdown, 미완료 시 null)")
-            .docsField(JsonFieldType.STRING, nullable = true, example = "- 액션"),
-        fieldWithPath("$prefix.insights")
-            .description("insight (markdown, 미완료 시 null)")
-            .docsField(JsonFieldType.STRING, nullable = true, example = "- 인사이트"),
+        fieldWithPath("$prefix.sections")
+            .description("SUCCEEDED면 OVERVIEW → ACTION_ITEM → DECISION 세 섹션, 그 밖에는 빈 배열")
+            .docsField(JsonFieldType.ARRAY),
+        fieldWithPath("$prefix.sections[].kind")
+            .description("항목 종류")
+            .docsField(
+                JsonFieldType.STRING,
+                example = "OVERVIEW",
+                enumValues = MeetingItemKind.entries.map { it.name },
+            ),
+        fieldWithPath("$prefix.sections[].items")
+            .description("그 섹션의 항목. 뽑을 것이 없었으면 빈 배열")
+            .docsField(JsonFieldType.ARRAY),
+        tsidField("$prefix.sections[].items[].itemId", "항목의 13자리 TSID", DocsFixtures.MEETING_ITEM_ID),
+        fieldWithPath("$prefix.sections[].items[].content")
+            .description("항목 본문 한 줄")
+            .docsField(JsonFieldType.STRING, example = "결제 실패율이 3%로 올랐다"),
+        fieldWithPath("$prefix.sections[].items[].evidence")
+            .description("이 항목이 나온 전사 줄. 최대 3개, 근거를 못 찾았으면 빈 배열")
+            .docsField(JsonFieldType.ARRAY),
+        tsidField(
+            "$prefix.sections[].items[].evidence[].segmentId",
+            "전사 세그먼트의 13자리 TSID",
+            DocsFixtures.SEGMENT_ID,
+        ),
+        fieldWithPath("$prefix.sections[].items[].evidence[].text")
+            .description("그 세그먼트의 발화. `transcript_segments` join 결과이고 저장된 사본이 아니다")
+            .docsField(JsonFieldType.STRING, example = "그럼 결제 쪽부터 보죠"),
+        fieldWithPath("$prefix.sections[].items[].evidence[].startedAtMs")
+            .description("전사 세션 시작 기준 offset (ms)")
+            .docsField(JsonFieldType.NUMBER, example = "252000"),
         fieldWithPath("$prefix.errorCode")
             .description("에러 코드 (FAILED일 때)")
             .docsField(
@@ -357,13 +381,46 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
             ),
     )
 
+    /**
+     * **세 섹션이 다 나가고, 그중 하나는 근거가 비어 있다.**
+     *
+     * 근거 0개를 예시에 넣는 이유는 그것이 정상 상태이기 때문이다 — AI가 근거를 특정하지
+     * 못해도 항목을 버리지 않는다(S-022). 예시가 전부 근거를 갖고 있으면 web이 빈 배열
+     * 경로를 안 만든다.
+     */
     private fun succeededView() = AnalysisResultView(
         DocsFixtures.ANALYSIS_ID,
         DocsFixtures.NOTE_ID,
         AnalysisJobStatus.SUCCEEDED,
-        overview = "# 개요",
-        actionItems = "- 액션",
-        insights = "- 인사이트",
+        sections = listOf(
+            AnalysisResultView.Section(
+                MeetingItemKind.OVERVIEW,
+                listOf(
+                    AnalysisResultView.Item(
+                        DocsFixtures.MEETING_ITEM_ID,
+                        "결제 실패율이 3%로 올랐다",
+                        listOf(
+                            AnalysisResultView.Evidence(
+                                DocsFixtures.SEGMENT_ID,
+                                "그럼 결제 쪽부터 보죠",
+                                252_000,
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+            AnalysisResultView.Section(
+                MeetingItemKind.ACTION_ITEM,
+                listOf(
+                    AnalysisResultView.Item(
+                        DocsFixtures.MEETING_ITEM_ID,
+                        "이번 주 안에 원인을 좁힌다",
+                        emptyList(),
+                    ),
+                ),
+            ),
+            AnalysisResultView.Section(MeetingItemKind.DECISION, emptyList()),
+        ),
         errorCode = null,
         errorMessage = null,
     )

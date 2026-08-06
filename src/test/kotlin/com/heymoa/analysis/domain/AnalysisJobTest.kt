@@ -39,7 +39,7 @@ class AnalysisJobTest :
 
             it("종료 상태면 no-op으로 되돌리지 않는다") {
                 val job = AnalysisJob.create("0HZX2K7M9Q4AB")
-                job.markSucceeded("개요", "", "")
+                job.markSucceeded()
 
                 job.markRunning()
 
@@ -58,33 +58,31 @@ class AnalysisJobTest :
         }
 
         describe("markSucceeded를 호출하면") {
-            it("PENDING에서 결과를 채우고 SUCCEEDED로 전이한다") {
+            it("PENDING에서 SUCCEEDED로 전이한다") {
                 val job = AnalysisJob.create("0HZX2K7M9Q4AB")
 
-                job.markSucceeded("개요", "- 액션", "- 인사이트")
+                job.markSucceeded()
 
                 job.status shouldBe AnalysisJobStatus.SUCCEEDED
-                job.overview shouldBe "개요"
-                job.actionItems shouldBe "- 액션"
-                job.insights shouldBe "- 인사이트"
             }
 
             it("RUNNING에서도 SUCCEEDED로 전이한다") {
                 val job = AnalysisJob.create("0HZX2K7M9Q4AB")
                 job.markRunning()
 
-                job.markSucceeded("개요", "", "")
+                job.markSucceeded()
 
                 job.status shouldBe AnalysisJobStatus.SUCCEEDED
             }
 
-            it("이미 종료 상태면 no-op으로 무시한다") {
+            // 멱등 가드는 여기 없다. 항목 INSERT를 함께 막아야 하므로 PersistAnalysisResultService가
+            // 같은 트랜잭션 안에서 isTerminal()로 지킨다 — 그 검증은 PersistAnalysisResultServiceIT에 있다.
+            it("이미 SUCCEEDED여도 상태를 유지한다") {
                 val job = AnalysisJob.create("0HZX2K7M9Q4AB")
-                job.markSucceeded("첫 결과", "a", "b")
+                job.markSucceeded()
 
-                job.markSucceeded("두번째 결과", "c", "d")
+                job.markSucceeded()
 
-                job.overview shouldBe "첫 결과"
                 job.status shouldBe AnalysisJobStatus.SUCCEEDED
             }
         }
@@ -102,7 +100,7 @@ class AnalysisJobTest :
 
             it("이미 SUCCEEDED면 no-op으로 무시한다") {
                 val job = AnalysisJob.create("0HZX2K7M9Q4AB")
-                job.markSucceeded("개요", "", "")
+                job.markSucceeded()
 
                 job.markFailed("X", "무시됨")
 

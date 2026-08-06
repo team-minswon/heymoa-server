@@ -68,7 +68,16 @@ class AnalysisDispatchHandler(
             analysisId = job.analysisId,
             noteId = job.noteId,
             callbackUrl = "${properties.ai.callbackBaseUrl}/internal/v1/callbacks/analyses/${job.analysisId}",
-            segments = segments.map { SegmentPayload(text = it.text, startMs = it.startedAtMs, endMs = it.endedAtMs) },
+            // segmentId를 반드시 실어 보낸다 — 근거(evidence)가 가리키는 대상이고, 이것이 없으면
+            // 분석 항목이 어느 발화에서 나왔는지 되짚을 수 없다.
+            segments = segments.map {
+                SegmentPayload(
+                    segmentId = it.segmentId,
+                    text = it.text,
+                    startMs = it.startedAtMs,
+                    endMs = it.endedAtMs,
+                )
+            },
         )
 
         runCatching { api.createAnalysis(request) }.fold(

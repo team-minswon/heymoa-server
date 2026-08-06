@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ArrayNode
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
+import com.heymoa.analysis.domain.MeetingItemEvidence
+import com.heymoa.analysis.domain.MeetingItemKind
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.deleteIfExists
@@ -267,6 +269,8 @@ object OpenApi3Normalizer {
         if (!schemas.has("AnalysisResultCallback")) return
 
         schemas.set<ObjectNode>("AnalysisSucceededCallback", analysisSucceededCallbackSchema())
+        schemas.set<ObjectNode>("AnalysisSection", analysisSectionSchema())
+        schemas.set<ObjectNode>("MeetingItem", meetingItemSchema())
         schemas.set<ObjectNode>("AnalysisFailedCallback", analysisFailedCallbackSchema())
         schemas.set<ObjectNode>("AnalysisResultCallback", analysisResultCallbackSchema())
 
@@ -299,7 +303,7 @@ object OpenApi3Normalizer {
     private fun analysisSucceededCallbackSchema(): ObjectNode = jsonMapper.createObjectNode().apply {
         put("title", "AnalysisSucceededCallback")
         put("type", "object")
-        putArray("required").add("status").add("overview").add("actionItems").add("insights")
+        putArray("required").add("status").add("sections")
         putObject("properties").apply {
             putObject("status").apply {
                 put("type", "string")
@@ -307,18 +311,54 @@ object OpenApi3Normalizer {
                 putArray("enum").add("SUCCEEDED")
                 put("example", "SUCCEEDED")
             }
-            putObject("overview")
+            putObject("sections").apply {
+                put("type", "array")
+                put("description", "OVERVIEW · ACTION_ITEM · DECISION 세 섹션. 뽑을 것이 없어도 빠지지 않는다")
+                putObject("items").put("${'$'}ref", "#/components/schemas/AnalysisSection")
+            }
+        }
+    }
+
+    // 섹션과 항목은 콜백 안에서만 쓰이는 모양이라 여기서 같이 만든다. DocsTest가 내는 것은
+    // 평평한 필드 목록이라 `$ref`로 묶인 중첩 스키마가 안 나온다.
+    private fun analysisSectionSchema(): ObjectNode = jsonMapper.createObjectNode().apply {
+        put("title", "AnalysisSection")
+        put("type", "object")
+        putArray("required").add("kind").add("items")
+        putObject("properties").apply {
+            putObject("kind").apply {
+                put("type", "string")
+                put("description", "항목 종류")
+                putArray("enum").apply { MeetingItemKind.entries.forEach { add(it.name) } }
+                put("example", "OVERVIEW")
+            }
+            putObject("items").apply {
+                put("type", "array")
+                put("description", "그 섹션의 항목. 뽑을 것이 없었으면 빈 배열")
+                putObject("items").put("${'$'}ref", "#/components/schemas/MeetingItem")
+            }
+        }
+    }
+
+    private fun meetingItemSchema(): ObjectNode = jsonMapper.createObjectNode().apply {
+        put("title", "MeetingItem")
+        put("type", "object")
+        putArray("required").add("content").add("evidence")
+        putObject("properties").apply {
+            putObject("content")
                 .put("type", "string")
-                .put("description", "회의 개요 (markdown)")
-                .put("example", "## 개요\n주간 회의에서 다음 스프린트 범위를 정했다.")
-            putObject("actionItems")
-                .put("type", "string")
-                .put("description", "action item 목록 (markdown)")
-                .put("example", "- [ ] 김민수: 계약 문서 갱신")
-            putObject("insights")
-                .put("type", "string")
-                .put("description", "insight 목록 (markdown)")
-                .put("example", "- 배포 주기가 병목이다.")
+                .put("minLength", 1)
+                .put("description", "항목 본문 한 줄. 빈 항목은 저장하지 않고 버린다")
+                .put("example", "결제 실패율이 3%로 올랐다")
+            putObject("evidence").apply {
+                put("type", "array")
+                put("description", "이 항목이 나온 전사 세그먼트 id. 못 찾았으면 빈 배열")
+                put("maxItems", MeetingItemEvidence.MAX_POSITION + 1)
+                putObject("items")
+                    .put("type", "string")
+                    .put("pattern", DocsFixtures.TSID_PATTERN)
+                    .put("example", DocsFixtures.SEGMENT_ID)
+            }
         }
     }
 

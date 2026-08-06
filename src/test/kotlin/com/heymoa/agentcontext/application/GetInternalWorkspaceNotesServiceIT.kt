@@ -19,7 +19,7 @@ class GetInternalWorkspaceNotesServiceIT(
         val fixture = fixture()
         val other = fixture()
         val job = AnalysisJob.create(fixture.noteId)
-        job.markSucceeded("개요", "액션", "인사이트")
+        job.markSucceeded()
         analysisJobJpaRepository.saveAndFlush(job)
 
         val notes = service(fixture.workspaceId)

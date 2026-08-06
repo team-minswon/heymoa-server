@@ -4,6 +4,7 @@ import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.domain.AgentChatScope
 import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
 import com.heymoa.analysis.domain.AnalysisJobStatus
+import com.heymoa.analysis.domain.MeetingItemKind
 import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.notification.domain.NotificationType
@@ -28,6 +29,8 @@ class ExposedEnumContractTest {
     fun `외부에 노출되는 도메인 enum의 값 집합은 계약이다`() {
         assertThat(names<MeetingStatus>()).containsExactly("NOT_STARTED", "IN_PROGRESS", "PAUSED", "ENDED")
         assertThat(names<AnalysisJobStatus>()).containsExactly("PENDING", "RUNNING", "SUCCEEDED", "FAILED")
+        // APP-394: 선언 순서가 요약 응답의 섹션 순서다 — 순서를 바꾸면 화면 순서가 바뀐다.
+        assertThat(names<MeetingItemKind>()).containsExactly("OVERVIEW", "ACTION_ITEM", "DECISION")
         assertThat(names<TranscriptionSessionStatus>()).containsExactly("READY", "ACTIVE", "COMPLETED", "INTERRUPTED")
         assertThat(names<TranscriptionSessionEndReason>()).containsExactly(
             "READY_TIMEOUT",

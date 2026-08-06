@@ -33,7 +33,11 @@ class AnalysisCallbackControllerDocsTest : AbstractDocsTest() {
         every { service(DocsFixtures.ANALYSIS_ID, any()) } just Runs
 
         val body = """
-            {"status":"SUCCEEDED","overview":"# 개요","actionItems":"- 액션","insights":"- 인사이트"}
+            {"status":"SUCCEEDED","analysisId":"${DocsFixtures.ANALYSIS_ID}","sections":[
+              {"kind":"OVERVIEW","items":[
+                {"content":"결제 실패율이 3%로 올랐다","evidence":["${DocsFixtures.SEGMENT_ID}"]}]},
+              {"kind":"ACTION_ITEM","items":[{"content":"이번 주 안에 원인을 좁힌다","evidence":[]}]},
+              {"kind":"DECISION","items":[]}]}
         """.trimIndent()
 
         mockMvc.perform(
@@ -55,11 +59,18 @@ class AnalysisCallbackControllerDocsTest : AbstractDocsTest() {
                         pathParameters(tsidParameter("analysisId", "분석 잡의 13자리 TSID", DocsFixtures.ANALYSIS_ID)),
                         requestFields(
                             fieldWithPath("status").type(JsonFieldType.STRING).description("SUCCEEDED"),
-                            fieldWithPath("overview").type(JsonFieldType.STRING).description("회의 개요 (markdown)"),
-                            fieldWithPath(
-                                "actionItems",
-                            ).type(JsonFieldType.STRING).description("action item 목록 (markdown)"),
-                            fieldWithPath("insights").type(JsonFieldType.STRING).description("insight 목록 (markdown)"),
+                            fieldWithPath("analysisId").type(JsonFieldType.STRING)
+                                .description("잡을 특정하는 것은 경로 변수다. 이 필드는 읽지 않고 대조용으로만 온다"),
+                            fieldWithPath("sections").type(JsonFieldType.ARRAY)
+                                .description("OVERVIEW · ACTION_ITEM · DECISION 세 섹션. 뽑을 것이 없어도 빠지지 않는다"),
+                            fieldWithPath("sections[].kind").type(JsonFieldType.STRING)
+                                .description("항목 종류 (OVERVIEW · ACTION_ITEM · DECISION)"),
+                            fieldWithPath("sections[].items").type(JsonFieldType.ARRAY)
+                                .description("그 섹션의 항목. 뽑을 것이 없었으면 빈 배열"),
+                            fieldWithPath("sections[].items[].content").type(JsonFieldType.STRING)
+                                .description("항목 본문 한 줄"),
+                            fieldWithPath("sections[].items[].evidence").type(JsonFieldType.ARRAY)
+                                .description("이 항목이 나온 전사 세그먼트 id. 최대 3개, 못 찾았으면 빈 배열"),
                         ),
                     ),
                 ),

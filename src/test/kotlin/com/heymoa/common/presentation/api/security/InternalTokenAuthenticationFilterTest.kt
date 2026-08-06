@@ -83,7 +83,7 @@ class InternalTokenAuthenticationFilterTest : AbstractWebTest() {
 
     private fun callback() = post("/internal/v1/callbacks/analyses/{analysisId}", DocsFixtures.ANALYSIS_ID)
         .contentType(MediaType.APPLICATION_JSON)
-        .content("""{"status":"SUCCEEDED","overview":"# 개요","actionItems":"- 액션","insights":"- 인사이트"}""")
+        .content("""{"status":"SUCCEEDED","analysisId":"${DocsFixtures.ANALYSIS_ID}","sections":[]}""")
 
     companion object {
         /** application-test.yml의 internal-api.token */

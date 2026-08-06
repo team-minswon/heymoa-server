@@ -12,7 +12,7 @@ data class InternalNoteContextResponse(
 ) {
     data class TranscriptLineResponse(val text: String, val startMs: Long)
 
-    data class AnalysisSummaryResponse(val overview: String, val actionItems: String, val insights: String)
+    data class AnalysisSummaryResponse(val overview: String, val actionItems: String, val decisions: String)
 
     companion object {
         fun from(result: InternalNoteContextResult): InternalNoteContextResponse = InternalNoteContextResponse(
@@ -20,7 +20,7 @@ data class InternalNoteContextResponse(
             title = result.title,
             meetingStatus = result.meetingStatus,
             transcript = result.transcript.map { TranscriptLineResponse(it.text, it.startMs) },
-            analysis = result.analysis?.let { AnalysisSummaryResponse(it.overview, it.actionItems, it.insights) },
+            analysis = result.analysis?.let { AnalysisSummaryResponse(it.overview, it.actionItems, it.decisions) },
         )
     }
 }

@@ -3,7 +3,10 @@ package com.heymoa.analysis.application
 import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
 import com.heymoa.analysis.domain.AnalysisJob
 import com.heymoa.analysis.domain.AnalysisJobStatus
+import com.heymoa.analysis.domain.MeetingItem
+import com.heymoa.analysis.domain.MeetingItemKind
 import com.heymoa.analysis.infra.persistence.AnalysisJobJpaRepository
+import com.heymoa.analysis.infra.persistence.MeetingItemJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.user.domain.User
@@ -15,31 +18,41 @@ import org.junit.jupiter.api.Test
 class GetLatestAnalysisServiceIT(
     private val service: GetLatestAnalysisService,
     private val analysisJobJpaRepository: AnalysisJobJpaRepository,
+    private val meetingItemJpaRepository: MeetingItemJpaRepository,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test
-    fun `PENDING 잡은 결과 필드가 null이다`() {
+    fun `PENDING 잡은 섹션이 비어 있다`() {
         val f = saveFixture()
         analysisJobJpaRepository.saveAndFlush(AnalysisJob.create(requireNotNull(f.note.id)))
 
         val view = service(requireNotNull(f.user.id), requireNotNull(f.note.id))
 
         assertThat(view.status).isEqualTo(AnalysisJobStatus.PENDING)
-        assertThat(view.overview).isNull()
+        assertThat(view.sections).isEmpty()
     }
 
     @Test
-    fun `SUCCEEDED 잡은 markdown 결과를 반환한다`() {
+    fun `SUCCEEDED 잡은 항목을 고정된 섹션 순서로 반환한다`() {
         val f = saveFixture()
         val job = AnalysisJob.create(requireNotNull(f.note.id))
-        job.markSucceeded("# 개요", "- 액션", "- 인사이트")
+        job.markSucceeded()
         analysisJobJpaRepository.saveAndFlush(job)
+        meetingItemJpaRepository.saveAllAndFlush(
+            listOf(
+                // 저장 순서를 kind 순서와 반대로 둔다 — 서버가 순서를 세우는지 보기 위해서다.
+                MeetingItem.create(requireNotNull(job.id), f.noteId, MeetingItemKind.DECISION, 0, "결정"),
+                MeetingItem.create(requireNotNull(job.id), f.noteId, MeetingItemKind.OVERVIEW, 0, "개요"),
+            ),
+        )
 
         val view = service(requireNotNull(f.user.id), requireNotNull(f.note.id))
 
         assertThat(view.status).isEqualTo(AnalysisJobStatus.SUCCEEDED)
-        assertThat(view.overview).isEqualTo("# 개요")
-        assertThat(view.actionItems).isEqualTo("- 액션")
+        assertThat(view.sections.map { it.kind })
+            .containsExactly(MeetingItemKind.OVERVIEW, MeetingItemKind.ACTION_ITEM, MeetingItemKind.DECISION)
+        assertThat(view.sections.map { section -> section.items.map { it.content } })
+            .containsExactly(listOf("개요"), emptyList(), listOf("결정"))
     }
 
     @Test

@@ -154,8 +154,12 @@ class InternalAgentContextControllerDocsTest : AbstractDocsTest() {
                                         contractRequired = true,
                                         example = "- APP-123 수정…",
                                     ),
-                                fieldWithPath("data.analysis.insights").optional().description("insight 목록 (markdown)")
-                                    .docsField(JsonFieldType.STRING, contractRequired = true, example = "- 릴리즈 주기…"),
+                                fieldWithPath("data.analysis.decisions").optional().description("결정 목록 (markdown)")
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        contractRequired = true,
+                                        example = "- 다음 주 배포로 정했다",
+                                    ),
                             ).toTypedArray(),
                         ),
                     ),

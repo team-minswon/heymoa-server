@@ -5,9 +5,12 @@ import com.heymoa.support.acceptance.AnalysisSteps
 import com.heymoa.support.acceptance.NoteSteps
 import com.heymoa.support.acceptance.TranscriptionSteps
 import org.assertj.core.api.Assertions.assertThat
+import org.hamcrest.Matchers.empty
 import org.hamcrest.Matchers.equalTo
-import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
+
+/** 나간 payload에서 세그먼트 id를 집어낸다. 그것을 그대로 근거로 되돌려 보내 왕복을 잇는다. */
+private val SEGMENT_ID_IN_PAYLOAD = """"segmentId":"([0-9A-HJKMNP-TV-Z]{13})"""".toRegex()
 
 /**
  * 제품의 중심 흐름 — 노트를 만들고 → 전사하고 → 회의를 끝내고 → heymoa-ai가 분석해 돌려준 결과를
@@ -36,27 +39,39 @@ class AnalysisAcceptanceTest(
         // 나간 요청 — 전사가 payload에 실렸는가. 응답만 enqueue하고 넘어가면 본문 유실을 못 본다.
         val 나간요청 = 분석.ai가_받은_요청()
         assertThat(나간요청.path).isEqualTo("/internal/v1/analyses")
-        assertThat(나간요청.body.readUtf8())
+        val 나간본문 = 나간요청.body.readUtf8()
+        assertThat(나간본문)
             .contains("\"analysisId\":\"$분석ID\"")
             .contains("\"noteId\":\"$노트ID\"")
             .contains("다음 주까지 배포한다")
             .contains("/internal/v1/callbacks/analyses/$분석ID")
 
+        // **근거가 가리킬 대상이 실제로 나가는가.** 이 id가 안 실리면 heymoa-ai는 근거를 댈
+        // 방법이 없고, 그 실패는 콜백까지 가서야 드러난다.
+        val 세그먼트ID = SEGMENT_ID_IN_PAYLOAD.find(나간본문)?.groupValues?.get(1)
+        assertThat(세그먼트ID).describedAs("나간 payload에 segmentId가 실려야 한다").isNotNull()
+
         분석.최신_분석을_조회한다(사용자, 노트ID)
             .statusCode(200)
             .body("data.status", equalTo("RUNNING"))
-            .body("data.overview", nullValue())
+            .body("data.sections", empty<Any>())
 
-        분석.ai가_결과를_보낸다(분석ID, "배포 일정을 정했다", "배포 준비", "일정이 빠듯하다")
+        분석.ai가_결과를_보낸다(분석ID, "배포 일정을 정했다", "배포 준비", "다음 주 배포로 정했다", 세그먼트ID!!)
             .statusCode(204)
 
         분석.최신_분석을_조회한다(사용자, 노트ID)
             .statusCode(200)
             .body("data.analysisId", equalTo(분석ID))
             .body("data.status", equalTo("SUCCEEDED"))
-            .body("data.overview", equalTo("배포 일정을 정했다"))
-            .body("data.actionItems", equalTo("배포 준비"))
-            .body("data.insights", equalTo("일정이 빠듯하다"))
+            .body("data.sections.kind", equalTo(listOf("OVERVIEW", "ACTION_ITEM", "DECISION")))
+            .body("data.sections[0].items[0].content", equalTo("배포 일정을 정했다"))
+            // 근거의 문장은 저장된 사본이 아니라 join 결과다. 전사문이 그대로 돌아오는 것이
+            // 이 왕복이 실제로 이어졌다는 증거다.
+            .body("data.sections[0].items[0].evidence[0].segmentId", equalTo(세그먼트ID))
+            .body("data.sections[0].items[0].evidence[0].text", equalTo("다음 주까지 배포한다"))
+            // 근거를 못 찾은 항목도 남는다 (S-022).
+            .body("data.sections[1].items[0].content", equalTo("배포 준비"))
+            .body("data.sections[1].items[0].evidence", empty<Any>())
     }
 
     @Test

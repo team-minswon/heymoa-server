@@ -2,6 +2,8 @@ package com.heymoa.agentcontext.application
 
 import com.heymoa.agentcontext.application.dto.InternalNoteContextResult
 import com.heymoa.analysis.application.AnalysisJobQueryDao
+import com.heymoa.analysis.application.dto.AnalysisResultView
+import com.heymoa.analysis.domain.MeetingItemKind
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.transcription.application.TranscriptQueryDao
 import org.springframework.stereotype.Service
@@ -24,9 +26,9 @@ class GetInternalNoteContextService(
         val analysis = analysisJobQueryDao.findLatestSucceededResultByNoteId(noteId)
             ?.let {
                 InternalNoteContextResult.AnalysisSummary(
-                    overview = requireNotNull(it.overview),
-                    actionItems = requireNotNull(it.actionItems),
-                    insights = requireNotNull(it.insights),
+                    overview = it.renderMarkdown(MeetingItemKind.OVERVIEW),
+                    actionItems = it.renderMarkdown(MeetingItemKind.ACTION_ITEM),
+                    decisions = it.renderMarkdown(MeetingItemKind.DECISION),
                 )
             }
         return InternalNoteContextResult(
@@ -37,4 +39,17 @@ class GetInternalNoteContextService(
             analysis = analysis,
         )
     }
+
+    /**
+     * 항목 목록을 챗봇 프롬프트가 쓰는 markdown 문자열로 렌더한다.
+     *
+     * 구조화 레코드가 원본이고 markdown은 필요하면 렌더링해서 만든다(06-project-memory.md).
+     * 근거(segmentId)는 넣지 않는다 — 챗봇에게는 전사 전문이 이미 같이 가고, id는 프롬프트에서
+     * 토큰만 먹는다. 항목이 하나도 없으면 빈 문자열이다(예외가 아니다).
+     */
+    private fun AnalysisResultView.renderMarkdown(kind: MeetingItemKind): String = sections
+        .firstOrNull { it.kind == kind }
+        ?.items
+        .orEmpty()
+        .joinToString("\n") { "- ${it.content}" }
 }

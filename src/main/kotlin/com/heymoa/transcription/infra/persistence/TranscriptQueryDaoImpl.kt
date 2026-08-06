@@ -31,4 +31,12 @@ class TranscriptQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Transc
             transcriptSegment.sequence.asc(),
         )
         .fetch()
+
+    override fun findSegmentIdsByNoteId(noteId: String): List<String> = queryFactory
+        .select(transcriptSegment.id)
+        .from(transcriptSegment)
+        .join(transcriptionSession)
+        .on(transcriptSegment.transcriptionSessionId.eq(transcriptionSession.id))
+        .where(transcriptionSession.noteId.eq(noteId))
+        .fetch()
 }

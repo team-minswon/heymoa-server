@@ -39,6 +39,26 @@ class TranscriptQueryDaoIT(
         assertThat(transcript.map { it.text }).containsExactly("하나", "둘", "셋")
     }
 
+    /** 근거(evidence)의 소속 검증이 이 조회에 걸린다 — 다른 노트의 id가 섞이면 검증이 무의미해진다. */
+    @Test
+    fun `세그먼트 id만 뽑을 때 다른 노트의 것은 섞이지 않는다`() {
+        val project = fixtures.project(fixtures.workspace())
+        val note = fixtures.note(project)
+        val other = fixtures.note(project, "다른 회의")
+        val session = saveCompletedSession(requireNotNull(note.id), Instant.parse("2026-07-13T00:00:00Z"))
+        val otherSession = saveCompletedSession(requireNotNull(other.id), Instant.parse("2026-07-13T00:01:00Z"))
+        val own = segmentJpaRepository.saveAndFlush(
+            TranscriptSegment.create(requireNotNull(session.id), 1, "하나", 0, 10),
+        )
+        segmentJpaRepository.saveAndFlush(
+            TranscriptSegment.create(requireNotNull(otherSession.id), 1, "제외", 0, 10),
+        )
+
+        val ids = transcriptQueryDao.findSegmentIdsByNoteId(requireNotNull(note.id))
+
+        assertThat(ids).containsExactly(requireNotNull(own.id))
+    }
+
     private fun saveCompletedSession(noteId: String, startedAt: Instant): TranscriptionSession {
         val session = TranscriptionSession.create(noteId, startedAt.plusSeconds(60))
         session.activate(startedAt)
