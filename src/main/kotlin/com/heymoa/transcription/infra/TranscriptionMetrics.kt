@@ -1,12 +1,29 @@
 package com.heymoa.transcription.infra
 
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
-import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.Metrics
 import org.springframework.stereotype.Component
 import java.time.Duration
 
 @Component
-class TranscriptionMetrics(private val registry: MeterRegistry) {
+class TranscriptionMetrics {
+    /**
+     * **주입받은 `MeterRegistry` 빈이 아니라 `Metrics.globalRegistry`입니다 (APP-405).**
+     *
+     * OTel Java agent의 Micrometer 브릿지는 `OpenTelemetryMeterRegistry`를 globalRegistry에
+     * 붙입니다. Spring이 만드는 레지스트리 빈은 그 globalRegistry의 **자식**이고, 합성은
+     * 부모→자식 한 방향이라 자식에 기록한 계측은 위로 올라가지 않습니다. 이 클래스의 15개
+     * 계측이 그렇게 프로세스 메모리에서 끝나 **프로덕션 Prometheus에 한 건도 도달하지
+     * 않았습니다** — 트레이스·로그는 멀쩡해서 열흘 동안 드러나지 않았습니다.
+     *
+     * 게다가 이 레포에는 레지스트리 구현 의존성이 없어 그 빈은 `SimpleMeterRegistry`입니다.
+     * 내보낼 곳이 아예 없는 레지스트리라 실패조차 남지 않습니다.
+     *
+     * 짝이 되는 설정은 `deploy/app/compose.yml`의 `OTEL_INSTRUMENTATION_MICROMETER_ENABLED`이고
+     * 기본값이 false입니다. **둘 중 하나만 있으면 여전히 0입니다.**
+     */
+    private val registry = Metrics.globalRegistry
+
     fun providerConnectSucceeded() = registry.counter("transcription.provider.connect.success").increment()
 
     fun providerConnectFailed() = registry.counter("transcription.provider.connect.failure").increment()

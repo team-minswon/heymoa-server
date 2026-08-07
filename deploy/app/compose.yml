@@ -60,11 +60,25 @@ services:
       # 무료 티어의 10k active series 방어. 기본 explicit bucket은 (라우트 × 메서드 ×
       # 응답코드) 조합마다 18 series를 만들어 한도를 금방 태운다.
       OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION: BASE2_EXPONENTIAL_BUCKET_HISTOGRAM
+      # Micrometer(`TranscriptionMetrics`·`AgentChatMetrics`)를 OTel로 넘기는 브릿지.
+      # **기본값이 false다** — 이 줄이 없던 동안 손으로 만든 계측 15종이 프로덕션
+      # Prometheus에 한 건도 도달하지 않았고, 그 사실이 드러나기까지 열흘이 걸렸다 (APP-405).
+      # 코드 쪽 짝은 `Metrics.globalRegistry`다. 둘 중 하나만 있으면 여전히 0이다.
+      OTEL_INSTRUMENTATION_MICROMETER_ENABLED: "true"
       # 로그도 OTLP로 보낸다. 파일(/var/log/heymoa)은 그대로 두지만 그것은 ssh로 읽는
       # 포렌식 사본이지 Grafana로 백필되는 경로가 아니다 (APP-248 항목 2).
       OTEL_LOGS_EXPORTER: otlp
       # 기본 2048. 큐가 차면 로그를 조용히 버리므로 유실 창을 줄여둔다.
       OTEL_BLRP_MAX_QUEUE_SIZE: 8192
+      # MDC를 로그 **속성**으로 올린다. appender가 보내는 것은 pattern layout이 아니라
+      # 원본 메시지라, `application.yml`의 `logging.pattern.level`이 넣는 [requestId]는
+      # 콘솔·파일에만 남고 Loki에는 오지 않았다 (APP-405). APP-216이 스택트레이스를
+      # 걷어내고 MDC로 대체했는데 그 대체가 Grafana 쪽에서 작동하지 않던 셈이다.
+      #
+      # 키를 나열하지 않고 `*`를 쓴다. 나열하면 MDC 키가 늘 때마다 여기를 같이 고쳐야 하고,
+      # 그것은 잊혀서 또 "로그엔 있는데 Loki엔 없는" 상태를 만든다. 지금 올라가는 것은
+      # MdcRequestFilter의 requestId·clientIp·userAgent 셋뿐이다.
+      OTEL_INSTRUMENTATION_LOGBACK_APPENDER_EXPERIMENTAL_CAPTURE_MDC_ATTRIBUTES: "*"
       # 트레이스 샘플러는 기본값이 100%다. 비율을 낮추면 에러 트레이스도 같이 깎이므로
       # 실측 전에는 건드리지 않는다 (APP-257).
     ports:

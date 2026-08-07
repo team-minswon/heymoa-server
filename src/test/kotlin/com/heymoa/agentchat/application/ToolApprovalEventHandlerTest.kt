@@ -27,7 +27,7 @@ class ToolApprovalEventHandlerTest :
 
         beforeTest {
             repository = mockk(relaxed = true)
-            handler = ToolApprovalEventHandler(repository, jacksonObjectMapper())
+            handler = ToolApprovalEventHandler(repository, jacksonObjectMapper(), mockk(relaxed = true))
             teed = mutableListOf()
         }
 

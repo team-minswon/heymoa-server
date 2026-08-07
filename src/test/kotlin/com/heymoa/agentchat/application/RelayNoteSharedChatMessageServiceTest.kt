@@ -193,6 +193,7 @@ class RelayNoteSharedChatMessageServiceTest :
                 toolApprovalEventHandler,
                 dispatchHandler,
                 eventPublisher,
+                mockk(relaxed = true),
             )
         }
 

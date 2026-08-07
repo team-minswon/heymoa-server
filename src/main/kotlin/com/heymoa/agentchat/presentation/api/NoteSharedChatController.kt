@@ -82,7 +82,8 @@ class NoteSharedChatController(
                     }
                 }.onSuccess { emitter.complete() }
                     .onFailure { e ->
-                        log.warn("공유 챗봇 중계 실패: noteId={}, {}", noteId, e.message)
+                        // 취소는 남기지 않는다 — AgentChatController의 같은 자리 주석 참고.
+                        if (!cancelled.get()) log.warn("공유 챗봇 중계 실패: noteId={}, {}", noteId, e.message)
                         emitter.completeWithError(e)
                     }
             }

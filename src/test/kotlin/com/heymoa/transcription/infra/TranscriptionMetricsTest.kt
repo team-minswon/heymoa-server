@@ -1,0 +1,39 @@
+package com.heymoa.transcription.infra
+
+import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.shouldNotBe
+import io.micrometer.core.instrument.Metrics
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
+
+/**
+ * **선언을 되읽는 테스트가 아닙니다.** 지키는 것은 "커스텀 계측이 OTel로 나가는 레지스트리에
+ * 실린다"는 결과이고, 그것이 깨지는 방식은 하나입니다 — 누군가 `MeterRegistry`를 생성자로
+ * 주입받도록 되돌리는 것. 그러면 계측은 Spring이 만든 자식 레지스트리에만 남고
+ * `Metrics.globalRegistry`에는 나타나지 않아 이 테스트가 빨개집니다.
+ *
+ * 프로덕션에서 실제로 그 상태였고, 트레이스·로그가 멀쩡해서 열흘 동안 아무도 몰랐습니다
+ * (APP-405). 컴파일도 기동도 성공하므로 이 자리가 아니면 잡을 곳이 없습니다.
+ *
+ * `AgentChatMetrics`는 같은 규약을 따르되 생성자가 executor를 요구해 여기서 함께 세우지
+ * 않습니다. 규약을 어기면 둘 다 같은 방식으로 죽으므로, 이 하나가 그 규약의 감시자입니다.
+ */
+class TranscriptionMetricsTest :
+    DescribeSpec({
+        describe("TranscriptionMetrics") {
+            it("계측을 globalRegistry에 등록해 OTel 브릿지가 가져갈 수 있게 한다") {
+                // globalRegistry에 붙인 자식은 부모에 만들어진 meter를 그대로 받습니다.
+                // OTel agent의 OpenTelemetryMeterRegistry가 붙는 자리와 같은 자리입니다.
+                val exported = SimpleMeterRegistry()
+                Metrics.addRegistry(exported)
+                try {
+                    TranscriptionMetrics().providerConnectSucceeded()
+
+                    exported.find("transcription.provider.connect.success").counter() shouldNotBe null
+                } finally {
+                    // 전역 상태라 반드시 되돌립니다. 안 되돌리면 이후 테스트의 계측까지 이 인스턴스에
+                    // 쌓이고, 컨텍스트가 여러 벌 뜨는 이 레포에서는 그 누수가 조용히 커집니다.
+                    Metrics.removeRegistry(exported)
+                }
+            }
+        }
+    })
