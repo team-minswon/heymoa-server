@@ -9,6 +9,7 @@ import com.heymoa.analysis.infra.ai.dto.AnalysisAcceptedApiResponse
 import com.heymoa.analysis.infra.ai.dto.CreateAnalysisApiRequest
 import com.heymoa.transcription.application.TranscriptQueryDao
 import com.heymoa.transcription.application.dto.TranscriptSegmentProjection
+import io.kotest.assertions.throwables.shouldNotThrowAny
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.Runs
@@ -18,6 +19,9 @@ import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import org.springframework.core.task.SyncTaskExecutor
+import org.springframework.core.task.TaskExecutor
+import org.springframework.core.task.TaskRejectedException
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.web.client.HttpClientErrorException
@@ -25,6 +29,15 @@ import org.springframework.web.client.HttpServerErrorException
 import org.springframework.web.client.RestClientException
 import java.net.URI
 import java.nio.charset.StandardCharsets
+
+/** 제출된 작업을 실행하지 않고 붙잡아 둔다 — 호출 스레드가 무엇을 하고 반환했는지를 본다. */
+private class CapturingTaskExecutor : TaskExecutor {
+    var captured: Runnable? = null
+
+    override fun execute(task: Runnable) {
+        captured = task
+    }
+}
 
 /** heymoa-ai가 계약대로 `{code, message}`를 실어 돌려주는 400을 만든다. */
 private fun badRequest(body: String): HttpClientErrorException = HttpClientErrorException.create(
@@ -48,7 +61,15 @@ class AnalysisDispatchHandlerTest :
         )
         // 맨 ObjectMapper()가 아니라 kotlin 모듈이 붙은 것을 쓴다. Spring Boot가 주는 것과 같다 —
         // 맨 것으로는 data class를 못 만들어서, 프로덕션에서는 읽히는 오류 본문이 여기서만 안 읽힌다.
-        val handler = AnalysisDispatchHandler(api, transcriptQueryDao, statusHandler, properties, jacksonObjectMapper())
+        // 워치독 경로(`dispatch`)는 그대로 동기다 — 아래 분류 케이스는 전부 그 경로를 본다.
+        val handler = AnalysisDispatchHandler(
+            api,
+            transcriptQueryDao,
+            statusHandler,
+            properties,
+            jacksonObjectMapper(),
+            SyncTaskExecutor(),
+        )
         val job = AnalysisJobResult("0K9GVJT2C4Q1Z", "0HZX2K7M9Q4AB", AnalysisJobStatus.PENDING)
         val segments = listOf(
             TranscriptSegmentProjection("0SEG000000001", "0SES000000001", 1, "안건 공유", 0, 1200),
@@ -208,6 +229,55 @@ class AnalysisDispatchHandlerTest :
                 handler.dispatch(job)
 
                 verify(exactly = 1) { statusHandler.markRunning("0K9GVJT2C4Q1Z") }
+            }
+        }
+
+        describe("컨트롤러 경로(dispatchAsync)는") {
+            // 이것이 이 분리의 전부다 — 202를 돌려주는 스레드가 heymoa-ai 왕복을 기다리면
+            // 회의 종료 응답이 외부 서비스의 지연만큼 늦어진다.
+            it("호출 스레드에서는 아무것도 하지 않고 executor에 넘긴다") {
+                val executor = CapturingTaskExecutor()
+                val asyncHandler = AnalysisDispatchHandler(
+                    api,
+                    transcriptQueryDao,
+                    statusHandler,
+                    properties,
+                    jacksonObjectMapper(),
+                    executor,
+                )
+                every { transcriptQueryDao.findAllByNoteId("0HZX2K7M9Q4AB") } returns segments
+                every { api.createAnalysis(any()) } returns
+                    AnalysisAcceptedApiResponse("0K9GVJT2C4Q1Z", "ACCEPTED")
+                every { statusHandler.markRunning("0K9GVJT2C4Q1Z") } just Runs
+
+                asyncHandler.dispatchAsync(job)
+
+                verify(exactly = 0) { transcriptQueryDao.findAllByNoteId(any()) }
+                verify(exactly = 0) { api.createAnalysis(any()) }
+
+                // 넘긴 작업은 워커에서 같은 dispatch를 그대로 수행한다
+                executor.captured!!.run()
+
+                verify(exactly = 1) { api.createAnalysis(any()) }
+                verify(exactly = 1) { statusHandler.markRunning("0K9GVJT2C4Q1Z") }
+            }
+
+            it("executor가 거부해도 예외를 던지지 않고 잡을 워치독에 남긴다") {
+                // 거부는 큐 포화나 종료 중에 난다. 여기서 예외가 새면 이미 커밋된 잡을 만든
+                // 요청이 500이 되고, FAILED로 확정하면 회복 가능한 잡이 영영 재시도되지 않는다.
+                val rejectingHandler = AnalysisDispatchHandler(
+                    api,
+                    transcriptQueryDao,
+                    statusHandler,
+                    properties,
+                    jacksonObjectMapper(),
+                    { _: Runnable -> throw TaskRejectedException("큐가 찼다") },
+                )
+
+                shouldNotThrowAny { rejectingHandler.dispatchAsync(job) }
+
+                verify(exactly = 0) { statusHandler.markFailed(any(), any(), any()) }
+                verify(exactly = 0) { statusHandler.markRunning(any()) }
             }
         }
     })

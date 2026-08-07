@@ -51,9 +51,6 @@ dependencies {
     runtimeOnly("org.postgresql:postgresql")
     implementation("io.hypersistence:hypersistence-utils-hibernate-63:$hypersistenceUtilsVersion")
 
-    // cache
-    implementation("com.github.ben-manes.caffeine:caffeine")
-
     // querydsl
     implementation("io.github.openfeign.querydsl:querydsl-jpa:$querydslVersion")
     ksp("io.github.openfeign.querydsl:querydsl-ksp-codegen:$querydslVersion")
