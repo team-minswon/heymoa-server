@@ -17,15 +17,10 @@ class UserDaoIT(
     fun `사용자 ID로 현재 사용자 정보만 조회한다`() {
         val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀"))
         val target = userJpaRepository.saveAndFlush(
-            User(
-                "홍길동",
-                "target@example.com",
-                "https://cdn.heymoa.com/profiles/member.png",
-                requireNotNull(workspace.id),
-            ),
+            User("홍길동", "target@example.com", "https://cdn.heymoa.com/profiles/member.png"),
         )
         userJpaRepository.saveAndFlush(
-            User("다른 사용자", "other@example.com", null, requireNotNull(workspace.id)),
+            User("다른 사용자", "other@example.com", null),
         )
 
         val result = userDao.findCurrentUserInfo(requireNotNull(target.id))

@@ -1,11 +1,9 @@
 package com.heymoa.workspace.application
 
-import com.heymoa.user.application.UserRepository
 import com.heymoa.workspace.application.exception.LastWorkspaceAdminException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
-import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
@@ -22,9 +20,7 @@ import org.springframework.transaction.annotation.Transactional
 class WorkspaceMemberChangeHandler(
     private val workspaceRepository: WorkspaceRepository,
     private val workspaceMemberRepository: WorkspaceMemberRepository,
-    private val userRepository: UserRepository,
 ) {
-    private val log = LoggerFactory.getLogger(javaClass)
 
     /**
      * 멤버십 변경을 워크스페이스 단위로 직렬화한다.
@@ -55,30 +51,5 @@ class WorkspaceMemberChangeHandler(
         if (admins <= 1) {
             throw LastWorkspaceAdminException()
         }
-    }
-
-    /**
-     * 떠난 워크스페이스가 그 사용자의 기본이었으면 **가장 먼저 합류한 다른 워크스페이스**로 옮긴다.
-     *
-     * 남은 워크스페이스가 없으면 그대로 둔다 — 웹이 목록 첫 항목으로 폴백하고, 목록이 비면
-     * "워크스페이스가 필요합니다" 화면을 그린다. 여기서 억지로 null을 만들지 않는 이유는
-     * `defaultWorkspaceId`가 non-null 컬럼이기 때문이다.
-     */
-    fun repointDefaultWorkspace(userId: String, leftWorkspaceId: String) {
-        val user = userRepository.findById(userId)
-        if (user == null) {
-            log.warn("멤버였던 사용자의 행을 찾을 수 없음: userId={}, leftWorkspaceId={}", userId, leftWorkspaceId)
-            return
-        }
-        if (user.defaultWorkspaceId != leftWorkspaceId) return
-        val next = workspaceMemberRepository.findOldestOtherMembership(userId, leftWorkspaceId) ?: return
-        user.changeDefaultWorkspace(next.workspaceId)
-        userRepository.save(user)
-        log.info(
-            "기본 워크스페이스 재지정: userId={}, leftWorkspaceId={}, nextWorkspaceId={}",
-            userId,
-            leftWorkspaceId,
-            next.workspaceId,
-        )
     }
 }

@@ -16,7 +16,7 @@ class WorkspaceMemberQueryDaoImplIT(
         val workspace = fixtures.workspace()
         val workspaceId = requireNotNull(workspace.id)
         // 이 이메일을 아래에서 단언하므로 `addMember`(이름만 받는다) 대신 조각을 직접 엮는다.
-        val admin = fixtures.user(workspace, "관리자", "admin@heymoa.com")
+        val admin = fixtures.user("관리자", "admin@heymoa.com")
         fixtures.member(workspace, admin, WorkspaceMemberRole.ADMIN)
         val member = fixtures.addMember(workspace, "멤버")
 

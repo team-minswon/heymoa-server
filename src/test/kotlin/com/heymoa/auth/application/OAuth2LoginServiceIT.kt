@@ -49,7 +49,6 @@ class OAuth2LoginServiceIT(
         val user = userJpaRepository.findAll().single()
         val workspace = workspaceJpaRepository.findAll().single()
         val member = workspaceMemberJpaRepository.findAll().single()
-        assertThat(user.defaultWorkspaceId).isEqualTo(workspace.id)
         assertThat(member.workspaceId).isEqualTo(workspace.id)
         assertThat(member.userId).isEqualTo(user.id)
         assertThat(member.role).isEqualTo(WorkspaceMemberRole.ADMIN)

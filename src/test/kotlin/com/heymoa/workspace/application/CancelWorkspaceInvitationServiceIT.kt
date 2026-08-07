@@ -92,7 +92,7 @@ class CancelWorkspaceInvitationServiceIT(
         val workspace = fixtures.workspace("초대하는팀")
         val workspaceId = requireNotNull(workspace.id)
         val adminId = requireNotNull(fixtures.addMember(workspace, "관리자", WorkspaceMemberRole.ADMIN).id)
-        val inviteeId = requireNotNull(fixtures.user(workspace, "피초대자").id)
+        val inviteeId = requireNotNull(fixtures.user("피초대자").id)
         val invitationId = requireNotNull(
             workspaceInvitationRepository.save(
                 WorkspaceInvitation.create(

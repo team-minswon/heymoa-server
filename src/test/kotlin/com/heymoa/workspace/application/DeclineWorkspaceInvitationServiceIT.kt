@@ -47,7 +47,7 @@ class DeclineWorkspaceInvitationServiceIT(
     @Test
     fun `invitee가 아닌 사용자는 거절할 수 없다`() {
         val f = fixture()
-        val outsiderId = requireNotNull(fixtures.user(f.workspace, "제3자").id)
+        val outsiderId = requireNotNull(fixtures.user("제3자").id)
 
         assertThatThrownBy { declineWorkspaceInvitationService(f.invitationId, outsiderId) }
             .isInstanceOf(InvitationAccessDeniedException::class.java)
@@ -83,7 +83,7 @@ class DeclineWorkspaceInvitationServiceIT(
         val workspace = fixtures.workspace("초대하는팀")
         val workspaceId = requireNotNull(workspace.id)
         val adminId = requireNotNull(fixtures.addMember(workspace, "관리자", WorkspaceMemberRole.ADMIN).id)
-        val inviteeId = requireNotNull(fixtures.user(workspace, "피초대자").id)
+        val inviteeId = requireNotNull(fixtures.user("피초대자").id)
         val invitationId = requireNotNull(
             workspaceInvitationRepository.save(
                 WorkspaceInvitation.create(

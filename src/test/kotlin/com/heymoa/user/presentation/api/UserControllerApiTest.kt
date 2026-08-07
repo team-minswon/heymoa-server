@@ -24,12 +24,7 @@ class UserControllerApiTest(
         // 프로필 이미지는 Fixtures가 만들지 않는다 — 이 테스트만 쓰는 값이라 여기서 직접 만든다.
         val workspace = fixtures.workspace()
         val user = userJpaRepository.saveAndFlush(
-            User(
-                "홍길동",
-                "me@example.com",
-                "https://cdn.heymoa.com/profiles/member.png",
-                requireNotNull(workspace.id),
-            ),
+            User("홍길동", "me@example.com", "https://cdn.heymoa.com/profiles/member.png"),
         )
 
         given()
@@ -45,7 +40,7 @@ class UserControllerApiTest(
 
     @Test
     fun `프로필 이미지가 없으면 null 필드를 반환한다`() {
-        val user = fixtures.user(fixtures.workspace(), "홍길동")
+        val user = fixtures.user("홍길동")
 
         given()
             .cookie(cookieName(), accessToken(user))

@@ -44,8 +44,8 @@ class Fixtures(
     fun workspace(name: String = "제품팀", description: String? = null): Workspace =
         workspaceJpaRepository.saveAndFlush(Workspace.create(name, description))
 
-    fun user(workspace: Workspace, name: String = "테스트", email: String = uniqueEmail()): User =
-        userJpaRepository.saveAndFlush(User(name, email, null, requireNotNull(workspace.id)))
+    fun user(name: String = "테스트", email: String = uniqueEmail()): User =
+        userJpaRepository.saveAndFlush(User(name, email, null))
 
     fun member(
         workspace: Workspace,
@@ -66,7 +66,7 @@ class Fixtures(
     /** `workspace → user → member → project → note`. 엔티티를 그대로 주므로 도메인 메서드를 바로 부를 수 있다. */
     fun memberWithNote(role: WorkspaceMemberRole = WorkspaceMemberRole.MEMBER, title: String = "회의"): MemberWithNote {
         val workspace = workspace()
-        val user = user(workspace)
+        val user = user()
         member(workspace, user, role)
         val project = project(workspace)
         return MemberWithNote(workspace, user, project, note(project, title))
@@ -80,7 +80,7 @@ class Fixtures(
         workspace: Workspace,
         name: String = "테스트2",
         role: WorkspaceMemberRole = WorkspaceMemberRole.MEMBER,
-    ): User = user(workspace, name).also { member(workspace, it, role) }
+    ): User = user(name).also { member(workspace, it, role) }
 
     private fun uniqueEmail(): String = "${UUID.randomUUID()}@example.com"
 }

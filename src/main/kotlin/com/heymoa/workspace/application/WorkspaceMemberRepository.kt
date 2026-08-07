@@ -11,7 +11,4 @@ interface WorkspaceMemberRepository {
     fun delete(workspaceMember: WorkspaceMember)
 
     fun countByWorkspaceIdAndRole(workspaceId: String, role: WorkspaceMemberRole): Long
-
-    /** 기본 워크스페이스 재지정 대상 — 그 사용자가 가장 먼저 합류한 다른 워크스페이스. */
-    fun findOldestOtherMembership(userId: String, excludedWorkspaceId: String): WorkspaceMember?
 }

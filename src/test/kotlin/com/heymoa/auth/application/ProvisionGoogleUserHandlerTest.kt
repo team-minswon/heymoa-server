@@ -47,7 +47,6 @@ class ProvisionGoogleUserHandlerTest :
                 result shouldBe savedUser
                 workspaceSlot.captured.name shouldBe "홍길동's 워크스페이스"
                 workspaceSlot.captured.description.shouldBeNull()
-                userSlot.captured.defaultWorkspaceId shouldBe "01WORKSPACE01"
                 memberSlot.captured.workspaceId shouldBe "01WORKSPACE01"
                 memberSlot.captured.userId shouldBe "01USER0000001"
                 memberSlot.captured.role shouldBe WorkspaceMemberRole.ADMIN

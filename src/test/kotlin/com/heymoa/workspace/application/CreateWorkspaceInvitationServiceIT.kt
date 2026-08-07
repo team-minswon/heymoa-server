@@ -84,7 +84,7 @@ class CreateWorkspaceInvitationServiceIT(
     fun `저장된 이메일에 대소문자가 섞여 있어도 가입자를 찾아 초대한다`() {
         // users.email은 OAuth 값 그대로 저장된다 — 입력만 정규화하면 조회가 어긋난다
         val f = fixture()
-        val mixedId = requireNotNull(fixtures.user(f.workspace, "혼합케이스", "Mixed@HeyMoa.com").id)
+        val mixedId = requireNotNull(fixtures.user("혼합케이스", "Mixed@HeyMoa.com").id)
 
         val result = createWorkspaceInvitationService(f.command(email = "mixed@heymoa.com"))
 
@@ -198,7 +198,7 @@ class CreateWorkspaceInvitationServiceIT(
     private fun fixture(inviterRole: WorkspaceMemberRole = WorkspaceMemberRole.ADMIN): Fixture {
         val workspace = fixtures.workspace()
         val inviterId = requireNotNull(fixtures.addMember(workspace, "초대자", inviterRole).id)
-        val inviteeId = requireNotNull(fixtures.user(workspace, "피초대자", "invitee@heymoa.com").id)
+        val inviteeId = requireNotNull(fixtures.user("피초대자", "invitee@heymoa.com").id)
         return Fixture(workspace, inviterId, inviteeId)
     }
 

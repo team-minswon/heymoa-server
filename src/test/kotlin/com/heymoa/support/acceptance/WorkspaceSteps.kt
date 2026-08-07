@@ -31,9 +31,7 @@ class WorkspaceSteps(
     /** 자기 워크스페이스를 가진 사용자를 만들고 그 워크스페이스의 ADMIN으로 넣는다. */
     fun 사용자를_만든다(이름: String, 이메일: String): User {
         val 개인_워크스페이스 = 워크스페이스를_만든다("$이름 홈")
-        val 사용자 = userJpaRepository.saveAndFlush(
-            User(이름, 이메일, null, requireNotNull(개인_워크스페이스.id)),
-        )
+        val 사용자 = userJpaRepository.saveAndFlush(User(이름, 이메일, null))
         참여시킨다(개인_워크스페이스, 사용자, WorkspaceMemberRole.ADMIN)
         return 사용자
     }

@@ -45,7 +45,6 @@ class AcceptWorkspaceInvitationServiceIT(
         val invitation = requireNotNull(workspaceInvitationRepository.findById(f.invitationId))
         assertThat(invitation.status).isEqualTo(WorkspaceInvitationStatus.ACCEPTED)
         val invitee = requireNotNull(userJpaRepository.findById(f.inviteeId).orElse(null))
-        assertThat(invitee.defaultWorkspaceId).isEqualTo(f.workspaceBId)
     }
 
     @Test
@@ -59,7 +58,7 @@ class AcceptWorkspaceInvitationServiceIT(
     @Test
     fun `invitee가 아닌 사용자는 수락할 수 없다`() {
         val f = fixture()
-        val outsiderId = requireNotNull(fixtures.user(f.workspaceB, "제3자").id)
+        val outsiderId = requireNotNull(fixtures.user("제3자").id)
 
         assertThatThrownBy { acceptWorkspaceInvitationService(f.invitationId, outsiderId) }
             .isInstanceOf(InvitationAccessDeniedException::class.java)
@@ -172,7 +171,7 @@ class AcceptWorkspaceInvitationServiceIT(
         val workspaceB = fixtures.workspace("내홈")
         val workspaceAId = requireNotNull(workspaceA.id)
         val adminId = requireNotNull(fixtures.addMember(workspaceA, "관리자", WorkspaceMemberRole.ADMIN).id)
-        val inviteeId = requireNotNull(fixtures.user(workspaceB, "피초대자").id)
+        val inviteeId = requireNotNull(fixtures.user("피초대자").id)
         val invitationId = requireNotNull(
             workspaceInvitationRepository.save(
                 WorkspaceInvitation.create(

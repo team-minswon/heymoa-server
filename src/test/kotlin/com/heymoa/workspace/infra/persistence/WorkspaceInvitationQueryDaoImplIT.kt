@@ -21,11 +21,11 @@ class WorkspaceInvitationQueryDaoImplIT(
     fun `워크스페이스의 PENDING 초대만 최신순으로 조회한다`() {
         val workspace = fixtures.workspace()
         val workspaceId = requireNotNull(workspace.id)
-        val inviterId = requireNotNull(fixtures.user(workspace, "관리자").id)
-        val firstInviteeId = requireNotNull(fixtures.user(workspace, "첫째").id)
+        val inviterId = requireNotNull(fixtures.user("관리자").id)
+        val firstInviteeId = requireNotNull(fixtures.user("첫째").id)
         // 이 이메일만 아래에서 단언하므로 값을 고정한다. 나머지는 UUID 기본값으로 충분하다.
-        val secondInviteeId = requireNotNull(fixtures.user(workspace, "둘째", "second@heymoa.com").id)
-        val declinedInviteeId = requireNotNull(fixtures.user(workspace, "거절자").id)
+        val secondInviteeId = requireNotNull(fixtures.user("둘째", "second@heymoa.com").id)
+        val declinedInviteeId = requireNotNull(fixtures.user("거절자").id)
 
         val first = workspaceInvitationRepository.save(
             invitation(workspaceId, inviterId, firstInviteeId, "first@heymoa.com", WorkspaceMemberRole.MEMBER),
@@ -54,7 +54,7 @@ class WorkspaceInvitationQueryDaoImplIT(
     fun `미가입자 초대는 이름 없이 이메일로 조회된다`() {
         val workspace = fixtures.workspace()
         val workspaceId = requireNotNull(workspace.id)
-        val inviterId = requireNotNull(fixtures.user(workspace, "관리자").id)
+        val inviterId = requireNotNull(fixtures.user("관리자").id)
         workspaceInvitationRepository.save(
             WorkspaceInvitation.create(
                 workspaceId = workspaceId,

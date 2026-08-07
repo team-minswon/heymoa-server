@@ -25,7 +25,7 @@ class AuthControllerApiTest(
 ) : AbstractApiTest() {
     @Test
     fun `유효한 리프레시 쿠키는 세션을 회전하고 인증 쿠키를 다시 발급한다`() {
-        val user = fixtures.user(fixtures.workspace("인증 테스트"), "테스트 사용자")
+        val user = fixtures.user("테스트 사용자")
         val rawToken = "refresh-raw-token"
         val session = sessionJpaRepository.saveAndFlush(
             Session(
@@ -52,7 +52,7 @@ class AuthControllerApiTest(
 
     @Test
     fun `회전 유예 안에서는 직전 리프레시 쿠키로도 access token을 받는다`() {
-        val user = fixtures.user(fixtures.workspace("인증 테스트"), "테스트 사용자")
+        val user = fixtures.user("테스트 사용자")
         val rawToken = "grace-raw-token"
         sessionJpaRepository.saveAndFlush(
             Session(
@@ -94,7 +94,7 @@ class AuthControllerApiTest(
 
     @Test
     fun `로그아웃은 세션을 폐기하고 인증 쿠키를 만료한다`() {
-        val user = fixtures.user(fixtures.workspace("인증 테스트"), "테스트 사용자")
+        val user = fixtures.user("테스트 사용자")
         val rawToken = "logout-raw-token"
         val session = sessionJpaRepository.saveAndFlush(
             Session(
