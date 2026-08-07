@@ -3,9 +3,6 @@ package com.heymoa.workspace.presentation.api
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.user.domain.User
-import com.heymoa.user.infra.persistence.UserJpaRepository
-import com.heymoa.workspace.domain.Workspace
-import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
 import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
@@ -19,13 +16,12 @@ class WorkspaceControllerApiTest(
     private val fixtures: Fixtures,
     private val workspaceJpaRepository: WorkspaceJpaRepository,
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
-    private val userJpaRepository: UserJpaRepository,
 ) : AbstractApiTest() {
     @Test
     fun `인증 사용자는 워크스페이스를 추가 생성한다`() {
-        val defaultWorkspace = fixtures.workspace("기본 워크스페이스")
-        val user = fixtures.user(defaultWorkspace, "홍길동")
-        fixtures.member(defaultWorkspace, user, WorkspaceMemberRole.ADMIN)
+        val myWorkspace = fixtures.workspace("내 워크스페이스")
+        val user = fixtures.user("홍길동")
+        fixtures.member(myWorkspace, user, WorkspaceMemberRole.ADMIN)
 
         val workspaceId =
             given()
@@ -37,7 +33,6 @@ class WorkspaceControllerApiTest(
                 .body("data.name", equalTo("제품팀"))
                 .body("data.description", equalTo("회의 기록"))
                 .body("data.role", equalTo("ADMIN"))
-                .body("data.isDefault", equalTo(false))
                 .extract()
                 .path<String>("data.workspaceId")
 
@@ -48,18 +43,16 @@ class WorkspaceControllerApiTest(
                 workspaceId,
                 requireNotNull(user.id),
             )
-        val unchangedUser = userJpaRepository.findById(requireNotNull(user.id)).orElseThrow()
         assertThat(createdWorkspace.name).isEqualTo("제품팀")
         assertThat(createdMember).isNotNull
         assertThat(createdMember?.role).isEqualTo(WorkspaceMemberRole.ADMIN)
-        assertThat(unchangedUser.defaultWorkspaceId).isEqualTo(defaultWorkspace.id)
     }
 
     @Test
     fun `설명을 생략하거나 공백으로 입력하면 null로 생성한다`() {
-        val defaultWorkspace = fixtures.workspace("기본 워크스페이스")
-        val user = fixtures.user(defaultWorkspace, "홍길동")
-        fixtures.member(defaultWorkspace, user, WorkspaceMemberRole.ADMIN)
+        val myWorkspace = fixtures.workspace("내 워크스페이스")
+        val user = fixtures.user("홍길동")
+        fixtures.member(myWorkspace, user, WorkspaceMemberRole.ADMIN)
 
         val omittedDescriptionId =
             given()
@@ -88,9 +81,9 @@ class WorkspaceControllerApiTest(
 
     @Test
     fun `같은 이름으로 여러 워크스페이스를 생성한다`() {
-        val defaultWorkspace = fixtures.workspace("기본 워크스페이스")
-        val user = fixtures.user(defaultWorkspace, "홍길동")
-        fixtures.member(defaultWorkspace, user, WorkspaceMemberRole.ADMIN)
+        val myWorkspace = fixtures.workspace("내 워크스페이스")
+        val user = fixtures.user("홍길동")
+        fixtures.member(myWorkspace, user, WorkspaceMemberRole.ADMIN)
 
         val firstId = createWorkspace(user, "중복 이름")
         val secondId = createWorkspace(user, "중복 이름")
@@ -106,9 +99,9 @@ class WorkspaceControllerApiTest(
 
     @Test
     fun `잘못된 생성 요청은 데이터를 저장하지 않는다`() {
-        val defaultWorkspace = fixtures.workspace("기본 워크스페이스")
-        val user = fixtures.user(defaultWorkspace, "홍길동")
-        fixtures.member(defaultWorkspace, user, WorkspaceMemberRole.ADMIN)
+        val myWorkspace = fixtures.workspace("내 워크스페이스")
+        val user = fixtures.user("홍길동")
+        fixtures.member(myWorkspace, user, WorkspaceMemberRole.ADMIN)
         val workspaceCount = workspaceJpaRepository.count()
         val memberCount = workspaceMemberJpaRepository.count()
 
@@ -159,30 +152,29 @@ class WorkspaceControllerApiTest(
     }
 
     @Test
-    fun `참여 워크스페이스 목록을 기본값 우선으로 조회한다`() {
-        val defaultWorkspace = fixtures.workspace("기본 워크스페이스")
-        val otherWorkspace = fixtures.workspace("다른 워크스페이스", "회의 기록")
-        val user = fixtures.user(defaultWorkspace, "홍길동")
-        fixtures.member(defaultWorkspace, user, WorkspaceMemberRole.ADMIN)
-        fixtures.member(otherWorkspace, user, WorkspaceMemberRole.MEMBER)
+    fun `참여 워크스페이스 목록을 합류한 순서로 조회한다`() {
+        val firstJoined = fixtures.workspace("먼저 합류한 워크스페이스")
+        val laterJoined = fixtures.workspace("나중에 합류한 워크스페이스", "회의 기록")
+        val user = fixtures.user("홍길동")
+        fixtures.member(firstJoined, user, WorkspaceMemberRole.ADMIN)
+        fixtures.member(laterJoined, user, WorkspaceMemberRole.MEMBER)
 
         given()
             .cookie(cookieName(), accessToken(user))
             .get("/v1/workspaces")
             .then()
             .statusCode(200)
-            .body("data.workspaces[0].workspaceId", equalTo(defaultWorkspace.id))
+            .body("data.workspaces[0].workspaceId", equalTo(firstJoined.id))
             .body("data.workspaces[0].role", equalTo("ADMIN"))
-            .body("data.workspaces[0].isDefault", equalTo(true))
-            .body("data.workspaces[1].workspaceId", equalTo(otherWorkspace.id))
+            .body("data.workspaces[1].workspaceId", equalTo(laterJoined.id))
     }
 
     @Test
     fun `멤버는 워크스페이스 상세 정보를 조회한다`() {
-        val defaultWorkspace = fixtures.workspace("기본 워크스페이스")
+        val myWorkspace = fixtures.workspace("내 워크스페이스")
         val targetWorkspace = fixtures.workspace("제품팀", "회의 기록")
-        val member = fixtures.user(defaultWorkspace, "멤버")
-        fixtures.member(defaultWorkspace, member, WorkspaceMemberRole.ADMIN)
+        val member = fixtures.user("멤버")
+        fixtures.member(myWorkspace, member, WorkspaceMemberRole.ADMIN)
         fixtures.member(targetWorkspace, member, WorkspaceMemberRole.MEMBER)
 
         given()
@@ -190,19 +182,18 @@ class WorkspaceControllerApiTest(
             .get("/v1/workspaces/${targetWorkspace.id}")
             .then()
             .statusCode(200)
-            .body("data.size()", equalTo(5))
+            .body("data.size()", equalTo(4))
             .body("data.workspaceId", equalTo(targetWorkspace.id))
             .body("data.name", equalTo("제품팀"))
             .body("data.description", equalTo("회의 기록"))
             .body("data.role", equalTo("MEMBER"))
-            .body("data.isDefault", equalTo(false))
     }
 
     @Test
     fun `비멤버에게 상세 조회로 워크스페이스 존재를 숨긴다`() {
         val workspace = fixtures.workspace("제품팀")
-        val outsiderWorkspace = fixtures.workspace("외부 사용자 기본")
-        val outsider = fixtures.user(outsiderWorkspace, "외부 사용자")
+        val outsiderWorkspace = fixtures.workspace("외부 사용자 워크스페이스")
+        val outsider = fixtures.user("외부 사용자")
         fixtures.member(outsiderWorkspace, outsider, WorkspaceMemberRole.ADMIN)
 
         given()
@@ -215,9 +206,9 @@ class WorkspaceControllerApiTest(
 
     @Test
     fun `존재하지 않는 워크스페이스 상세 조회는 찾을 수 없음으로 처리한다`() {
-        val defaultWorkspace = fixtures.workspace("기본 워크스페이스")
-        val user = fixtures.user(defaultWorkspace, "홍길동")
-        fixtures.member(defaultWorkspace, user, WorkspaceMemberRole.ADMIN)
+        val myWorkspace = fixtures.workspace("내 워크스페이스")
+        val user = fixtures.user("홍길동")
+        fixtures.member(myWorkspace, user, WorkspaceMemberRole.ADMIN)
 
         given()
             .cookie(cookieName(), accessToken(user))
@@ -229,9 +220,9 @@ class WorkspaceControllerApiTest(
 
     @Test
     fun `잘못된 길이의 워크스페이스 ID를 거부한다`() {
-        val defaultWorkspace = fixtures.workspace("기본 워크스페이스")
-        val user = fixtures.user(defaultWorkspace, "홍길동")
-        fixtures.member(defaultWorkspace, user, WorkspaceMemberRole.ADMIN)
+        val myWorkspace = fixtures.workspace("내 워크스페이스")
+        val user = fixtures.user("홍길동")
+        fixtures.member(myWorkspace, user, WorkspaceMemberRole.ADMIN)
 
         given()
             .cookie(cookieName(), accessToken(user))
@@ -251,26 +242,9 @@ class WorkspaceControllerApiTest(
     }
 
     @Test
-    fun `참여 워크스페이스를 기본값으로 변경한다`() {
-        val defaultWorkspace = fixtures.workspace("기본 워크스페이스")
-        val otherWorkspace = fixtures.workspace("다른 워크스페이스")
-        val user = fixtures.user(defaultWorkspace, "홍길동")
-        fixtures.member(defaultWorkspace, user, WorkspaceMemberRole.ADMIN)
-        fixtures.member(otherWorkspace, user, WorkspaceMemberRole.MEMBER)
-
-        given()
-            .cookie(cookieName(), accessToken(user))
-            .body(mapOf("workspaceId" to otherWorkspace.id))
-            .put("/v1/users/me/default-workspace")
-            .then()
-            .statusCode(200)
-            .body("data.workspaceId", equalTo(otherWorkspace.id))
-    }
-
-    @Test
     fun `ADMIN은 워크스페이스 정보를 변경한다`() {
         val workspace = fixtures.workspace("기존 이름")
-        val admin = fixtures.user(workspace, "관리자")
+        val admin = fixtures.user("관리자")
         fixtures.member(workspace, admin, WorkspaceMemberRole.ADMIN)
 
         given()
@@ -286,7 +260,7 @@ class WorkspaceControllerApiTest(
     @Test
     fun `MEMBER는 워크스페이스 정보를 변경할 수 없다`() {
         val workspace = fixtures.workspace("기존 이름")
-        val member = fixtures.user(workspace, "멤버")
+        val member = fixtures.user("멤버")
         fixtures.member(workspace, member, WorkspaceMemberRole.MEMBER)
 
         given()
@@ -301,8 +275,8 @@ class WorkspaceControllerApiTest(
     @Test
     fun `비멤버에게 워크스페이스 존재를 숨긴다`() {
         val workspace = fixtures.workspace("기존 이름")
-        val outsiderWorkspace = fixtures.workspace("외부 사용자 기본")
-        val outsider = fixtures.user(outsiderWorkspace, "외부 사용자")
+        val outsiderWorkspace = fixtures.workspace("외부 사용자 워크스페이스")
+        val outsider = fixtures.user("외부 사용자")
         fixtures.member(outsiderWorkspace, outsider, WorkspaceMemberRole.ADMIN)
 
         given()
@@ -317,7 +291,7 @@ class WorkspaceControllerApiTest(
     @Test
     fun `빈 워크스페이스 이름을 거부한다`() {
         val workspace = fixtures.workspace("기존 이름")
-        val admin = fixtures.user(workspace, "관리자")
+        val admin = fixtures.user("관리자")
         fixtures.member(workspace, admin, WorkspaceMemberRole.ADMIN)
 
         given()
@@ -332,7 +306,7 @@ class WorkspaceControllerApiTest(
     @Test
     fun `천 자를 넘는 워크스페이스 설명을 거부한다`() {
         val workspace = fixtures.workspace("기존 이름")
-        val admin = fixtures.user(workspace, "관리자")
+        val admin = fixtures.user("관리자")
         fixtures.member(workspace, admin, WorkspaceMemberRole.ADMIN)
 
         given()
@@ -347,7 +321,7 @@ class WorkspaceControllerApiTest(
     @Test
     fun `공백 제거 후 길이 제한 이내인 워크스페이스 정보를 허용한다`() {
         val workspace = fixtures.workspace("기존 이름")
-        val admin = fixtures.user(workspace, "관리자")
+        val admin = fixtures.user("관리자")
         fixtures.member(workspace, admin, WorkspaceMemberRole.ADMIN)
         val name = "가".repeat(100)
         val description = "나".repeat(1_000)

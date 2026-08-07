@@ -2,7 +2,6 @@ package com.heymoa.workspace.application
 
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
-import com.heymoa.user.infra.persistence.UserJpaRepository
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
 import com.heymoa.workspace.application.exception.InvitationAccessDeniedException
 import com.heymoa.workspace.application.exception.InvitationExpiredException
@@ -28,12 +27,11 @@ class AcceptWorkspaceInvitationServiceIT(
     private val cancelWorkspaceInvitationService: CancelWorkspaceInvitationService,
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
-    private val userJpaRepository: UserJpaRepository,
     private val jdbcTemplate: org.springframework.jdbc.core.JdbcTemplate,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test
-    fun `초대를 수락하면 멤버가 추가되고 기본 워크스페이스는 유지된다`() {
+    fun `초대를 수락하면 멤버가 추가된다`() {
         val f = fixture()
 
         val result = acceptWorkspaceInvitationService(f.invitationId, f.inviteeId)
@@ -44,8 +42,6 @@ class AcceptWorkspaceInvitationServiceIT(
         assertThat(member!!.role).isEqualTo(WorkspaceMemberRole.MEMBER)
         val invitation = requireNotNull(workspaceInvitationRepository.findById(f.invitationId))
         assertThat(invitation.status).isEqualTo(WorkspaceInvitationStatus.ACCEPTED)
-        val invitee = requireNotNull(userJpaRepository.findById(f.inviteeId).orElse(null))
-        assertThat(invitee.defaultWorkspaceId).isEqualTo(f.workspaceBId)
     }
 
     @Test
@@ -59,7 +55,7 @@ class AcceptWorkspaceInvitationServiceIT(
     @Test
     fun `invitee가 아닌 사용자는 수락할 수 없다`() {
         val f = fixture()
-        val outsiderId = requireNotNull(fixtures.user(f.workspaceB, "제3자").id)
+        val outsiderId = requireNotNull(fixtures.user("제3자").id)
 
         assertThatThrownBy { acceptWorkspaceInvitationService(f.invitationId, outsiderId) }
             .isInstanceOf(InvitationAccessDeniedException::class.java)
@@ -166,13 +162,11 @@ class AcceptWorkspaceInvitationServiceIT(
         return results
     }
 
-    // 워크스페이스가 둘인 것이 이 테스트의 요점이다 — 초대를 수락해도 기본 워크스페이스(B)는 그대로여야 한다.
     private fun fixture(): Fixture {
         val workspaceA = fixtures.workspace("초대하는팀")
-        val workspaceB = fixtures.workspace("내홈")
         val workspaceAId = requireNotNull(workspaceA.id)
         val adminId = requireNotNull(fixtures.addMember(workspaceA, "관리자", WorkspaceMemberRole.ADMIN).id)
-        val inviteeId = requireNotNull(fixtures.user(workspaceB, "피초대자").id)
+        val inviteeId = requireNotNull(fixtures.user("피초대자").id)
         val invitationId = requireNotNull(
             workspaceInvitationRepository.save(
                 WorkspaceInvitation.create(
@@ -186,17 +180,15 @@ class AcceptWorkspaceInvitationServiceIT(
                 ),
             ).id,
         )
-        return Fixture(workspaceA, workspaceB, adminId, inviteeId, invitationId)
+        return Fixture(workspaceA, adminId, inviteeId, invitationId)
     }
 
     private data class Fixture(
         val workspaceA: Workspace,
-        val workspaceB: Workspace,
         val adminId: String,
         val inviteeId: String,
         val invitationId: String,
     ) {
         val workspaceAId: String get() = requireNotNull(workspaceA.id)
-        val workspaceBId: String get() = requireNotNull(workspaceB.id)
     }
 }

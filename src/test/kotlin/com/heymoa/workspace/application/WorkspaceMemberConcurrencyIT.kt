@@ -20,9 +20,9 @@ class WorkspaceMemberConcurrencyIT(
     @Test
     fun `관리자 둘이 서로를 동시에 강등해도 관리자가 한 명은 남는다`() {
         val workspace = fixtures.workspace()
-        val first = fixtures.user(workspace)
+        val first = fixtures.user()
         fixtures.member(workspace, first, WorkspaceMemberRole.ADMIN)
-        val second = fixtures.user(workspace)
+        val second = fixtures.user()
         fixtures.member(workspace, second, WorkspaceMemberRole.ADMIN)
 
         val workspaceId = requireNotNull(workspace.id)

@@ -47,7 +47,7 @@ class NoteControllerApiTest(private val fixtures: Fixtures) : AbstractApiTest() 
     fun `참여자를 교체하면 저장되고 워크스페이스 밖 사용자는 거부한다`() {
         val fixture = saveFixture()
         val teammate = fixtures.addMember(fixture.workspace, "동료")
-        val outsider = fixtures.user(fixtures.workspace("타 워크스페이스"), "외부인")
+        val outsider = fixtures.user("외부인")
 
         given().cookie(cookieName(), accessToken(fixture.user))
             .body(mapOf("userIds" to listOf(teammate.id)))

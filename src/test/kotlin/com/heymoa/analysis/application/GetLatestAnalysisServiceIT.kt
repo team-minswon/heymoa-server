@@ -76,5 +76,5 @@ class GetLatestAnalysisServiceIT(
     private fun saveFixture() = fixtures.memberWithNote()
 
     /** 멤버가 아닌 유저 — 다른 워크스페이스에 만들고 멤버십을 붙이지 않는다. */
-    private fun saveOutsiderUser(): User = fixtures.user(fixtures.workspace("타 워크스페이스"), "외부인")
+    private fun saveOutsiderUser(): User = fixtures.user("외부인")
 }

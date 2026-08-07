@@ -63,7 +63,7 @@ class MarkNotificationReadServiceIT(
             it.decline()
             workspaceInvitationRepository.save(it)
         }
-        val secondInviterId = requireNotNull(fixtures.user(f.workspace, "둘째초대자").id)
+        val secondInviterId = requireNotNull(fixtures.user("둘째초대자").id)
         val secondInvitationId = f.saveInvitation(secondInviterId)
         val secondNotificationId = f.saveNotification(secondInvitationId)
         markNotificationReadService(firstNotificationId, f.inviteeId)
@@ -85,8 +85,8 @@ class MarkNotificationReadServiceIT(
     // 멤버십은 만들지 않는다 — 알림 조회는 초대 행만 본다.
     private fun fixture(): Fixture {
         val workspace = fixtures.workspace()
-        val inviterId = requireNotNull(fixtures.user(workspace, "초대자").id)
-        val inviteeId = requireNotNull(fixtures.user(workspace, "피초대자").id)
+        val inviterId = requireNotNull(fixtures.user("초대자").id)
+        val inviteeId = requireNotNull(fixtures.user("피초대자").id)
         return Fixture(workspace, inviterId, inviteeId)
     }
 

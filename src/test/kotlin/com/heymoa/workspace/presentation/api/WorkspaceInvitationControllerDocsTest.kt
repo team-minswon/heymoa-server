@@ -489,7 +489,7 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
                     resourceDetails = resourceDetails()
                         .tag("Workspace Invitations")
                         .summary("초대 수락")
-                        .description("받은 초대를 수락하고 워크스페이스 멤버가 된다. 초대받은 본인만 수락할 수 있으며 기본 워크스페이스는 바뀌지 않는다.")
+                        .description("받은 초대를 수락하고 워크스페이스 멤버가 된다. 초대받은 본인만 수락할 수 있다.")
                         .responseSchema(Schema("WorkspaceInvitationActionResponse")),
                     snippets = arrayOf(
                         pathParameters(
@@ -522,7 +522,7 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
                     resourceDetails = resourceDetails()
                         .tag("Workspace Invitations")
                         .summary("초대 수락")
-                        .description("받은 초대를 수락하고 워크스페이스 멤버가 된다. 초대받은 본인만 수락할 수 있으며 기본 워크스페이스는 바뀌지 않는다.")
+                        .description("받은 초대를 수락하고 워크스페이스 멤버가 된다. 초대받은 본인만 수락할 수 있다.")
                         .responseSchema(Schema("AppErrorResponse")),
                     snippets = arrayOf(
                         responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
@@ -552,7 +552,7 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
                     resourceDetails = resourceDetails()
                         .tag("Workspace Invitations")
                         .summary("초대 수락")
-                        .description("받은 초대를 수락하고 워크스페이스 멤버가 된다. 초대받은 본인만 수락할 수 있으며 기본 워크스페이스는 바뀌지 않는다.")
+                        .description("받은 초대를 수락하고 워크스페이스 멤버가 된다. 초대받은 본인만 수락할 수 있다.")
                         .responseSchema(Schema("AppErrorResponse")),
                     snippets = arrayOf(
                         responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
@@ -783,7 +783,7 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
                 errorDocument(
                     "acceptWorkspaceInvitation_InvitationNotFoundException",
                     "초대 수락",
-                    "받은 초대를 수락하고 워크스페이스 멤버가 된다. 초대받은 본인만 수락할 수 있으며 기본 워크스페이스는 바뀌지 않는다.",
+                    "받은 초대를 수락하고 워크스페이스 멤버가 된다. 초대받은 본인만 수락할 수 있다.",
                 ),
             )
 
@@ -875,7 +875,7 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
                 errorDocument(
                     "acceptWorkspaceInvitation_BadRequest",
                     "초대 수락",
-                    "받은 초대를 수락하고 워크스페이스 멤버가 된다. 초대받은 본인만 수락할 수 있으며 기본 워크스페이스는 바뀌지 않는다.",
+                    "받은 초대를 수락하고 워크스페이스 멤버가 된다. 초대받은 본인만 수락할 수 있다.",
                 ),
             )
 

@@ -8,9 +8,4 @@ interface WorkspaceMemberJpaRepository : JpaRepository<WorkspaceMember, String> 
     fun findByWorkspaceIdAndUserId(workspaceId: String, userId: String): WorkspaceMember?
 
     fun countByWorkspaceIdAndRole(workspaceId: String, role: WorkspaceMemberRole): Long
-
-    fun findFirstByUserIdAndWorkspaceIdNotOrderByCreatedAtAscIdAsc(
-        userId: String,
-        workspaceId: String,
-    ): WorkspaceMember?
 }

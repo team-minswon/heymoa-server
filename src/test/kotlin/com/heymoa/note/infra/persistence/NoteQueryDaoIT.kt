@@ -111,7 +111,7 @@ class NoteQueryDaoIT(
         val project = fixtures.project(workspace)
         // 프로필 이미지를 단언하므로 이미지가 있는 유저를 직접 만든다 — fixture는 이미지를 안 채운다.
         val starter = userJpaRepository.saveAndFlush(
-            User("시작자", "starter@example.com", "https://cdn.example.com/starter.png", requireNotNull(workspace.id)),
+            User("시작자", "starter@example.com", "https://cdn.example.com/starter.png"),
         )
         val startedNote = fixtures.note(project, "시작된 회의")
         startedNote.startMeetingBy(requireNotNull(starter.id))

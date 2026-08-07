@@ -7,5 +7,4 @@ data class CreateWorkspaceResult(
     val name: String,
     val description: String?,
     val role: WorkspaceMemberRole,
-    val isDefault: Boolean,
 )

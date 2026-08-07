@@ -7,7 +7,6 @@ data class CreateWorkspaceResponse(
     val name: String,
     val description: String?,
     val role: String,
-    val isDefault: Boolean,
 ) {
     companion object {
         fun from(result: CreateWorkspaceResult): CreateWorkspaceResponse = CreateWorkspaceResponse(
@@ -15,7 +14,6 @@ data class CreateWorkspaceResponse(
             name = result.name,
             description = result.description,
             role = result.role.name,
-            isDefault = result.isDefault,
         )
     }
 }

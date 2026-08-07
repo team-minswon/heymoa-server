@@ -15,7 +15,6 @@ class User(
     @Column(nullable = false, unique = true)
     val email: String,
     image: String?,
-    defaultWorkspaceId: String,
 ) : AuditableEntity() {
     @Id
     @Tsid
@@ -25,12 +24,4 @@ class User(
     @Column
     var image: String? = image
         protected set
-
-    @Column(length = 13, nullable = false)
-    var defaultWorkspaceId: String = defaultWorkspaceId
-        protected set
-
-    fun changeDefaultWorkspace(workspaceId: String) {
-        defaultWorkspaceId = workspaceId
-    }
 }

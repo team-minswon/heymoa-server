@@ -21,7 +21,6 @@ class LeaveWorkspaceService(
 
         workspaceMemberChangeHandler.requireAdminRemains(member)
         workspaceMemberRepository.delete(member)
-        workspaceMemberChangeHandler.repointDefaultWorkspace(userId, workspaceId)
         log.info("워크스페이스 나가기 완료: workspaceId={}, userId={}", workspaceId, userId)
     }
 }

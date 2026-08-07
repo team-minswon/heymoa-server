@@ -24,7 +24,6 @@ class ProvisionGoogleUserHandler(
                 name = command.name,
                 email = command.email,
                 image = command.image,
-                defaultWorkspaceId = workspaceId,
             ),
         )
         val userId = requireNotNull(user.id) { "저장된 사용자 ID가 생성되지 않았습니다." }

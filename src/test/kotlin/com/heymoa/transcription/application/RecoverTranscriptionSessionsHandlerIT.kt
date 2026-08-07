@@ -83,7 +83,7 @@ class RecoverTranscriptionSessionsHandlerIT(
     private fun saveStartedNotes(count: Int): Fixture {
         val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀"))
         val user = userJpaRepository.saveAndFlush(
-            User("테스트", "${UUID.randomUUID()}@example.com", null, requireNotNull(workspace.id)),
+            User("테스트", "${UUID.randomUUID()}@example.com", null),
         )
         val project = projectJpaRepository.saveAndFlush(Project.create(requireNotNull(workspace.id), "출시"))
         val notes = (1..count).map {

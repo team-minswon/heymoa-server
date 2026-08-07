@@ -2,15 +2,12 @@ package com.heymoa.workspace.presentation.api
 
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
-import com.heymoa.workspace.application.ChangeDefaultWorkspaceService
 import com.heymoa.workspace.application.CreateWorkspaceService
 import com.heymoa.workspace.application.GetWorkspaceService
 import com.heymoa.workspace.application.GetWorkspacesService
 import com.heymoa.workspace.application.UpdateWorkspaceService
 import com.heymoa.workspace.application.dto.CreateWorkspaceCommand
 import com.heymoa.workspace.application.dto.UpdateWorkspaceCommand
-import com.heymoa.workspace.presentation.api.dto.ChangeDefaultWorkspaceRequest
-import com.heymoa.workspace.presentation.api.dto.ChangeDefaultWorkspaceResponse
 import com.heymoa.workspace.presentation.api.dto.CreateWorkspaceRequest
 import com.heymoa.workspace.presentation.api.dto.CreateWorkspaceResponse
 import com.heymoa.workspace.presentation.api.dto.UpdateWorkspaceRequest
@@ -34,7 +31,6 @@ class WorkspaceController(
     private val createWorkspaceService: CreateWorkspaceService,
     private val getWorkspacesService: GetWorkspacesService,
     private val getWorkspaceService: GetWorkspaceService,
-    private val changeDefaultWorkspaceService: ChangeDefaultWorkspaceService,
     private val updateWorkspaceService: UpdateWorkspaceService,
 ) {
     @PostMapping("/v1/workspaces")
@@ -73,18 +69,6 @@ class WorkspaceController(
     ): ResponseEntity<AppResponse<WorkspaceResponse>> {
         val result = getWorkspaceService(principal.userId, workspaceId)
         val response = WorkspaceResponse.from(result)
-        val body = AppResponse.success(response)
-
-        return ResponseEntity.ok(body)
-    }
-
-    @PutMapping("/v1/users/me/default-workspace")
-    fun changeDefaultWorkspace(
-        @AuthenticationPrincipal principal: UserPrincipal,
-        @Valid @RequestBody request: ChangeDefaultWorkspaceRequest,
-    ): ResponseEntity<AppResponse<ChangeDefaultWorkspaceResponse>> {
-        val result = changeDefaultWorkspaceService(principal.userId, request.workspaceId)
-        val response = ChangeDefaultWorkspaceResponse(result.workspaceId)
         val body = AppResponse.success(response)
 
         return ResponseEntity.ok(body)

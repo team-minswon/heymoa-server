@@ -34,7 +34,6 @@ class CreateWorkspaceService(
             name = workspace.name,
             description = workspace.description,
             role = role,
-            isDefault = false,
         )
     }
 }

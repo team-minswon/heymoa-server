@@ -25,7 +25,6 @@ class RemoveWorkspaceMemberService(
             ?: throw WorkspaceMemberNotFoundException()
         workspaceMemberChangeHandler.requireAdminRemains(target)
         workspaceMemberRepository.delete(target)
-        workspaceMemberChangeHandler.repointDefaultWorkspace(targetUserId, workspaceId)
         log.info(
             "워크스페이스 멤버 추방 완료: workspaceId={}, actorUserId={}, targetUserId={}",
             workspaceId,

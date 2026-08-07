@@ -9,13 +9,10 @@ import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.WithMockMember
 import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.docsParameter
-import com.heymoa.user.application.exception.UserNotFoundException
-import com.heymoa.workspace.application.ChangeDefaultWorkspaceService
 import com.heymoa.workspace.application.CreateWorkspaceService
 import com.heymoa.workspace.application.GetWorkspaceService
 import com.heymoa.workspace.application.GetWorkspacesService
 import com.heymoa.workspace.application.UpdateWorkspaceService
-import com.heymoa.workspace.application.dto.ChangeDefaultWorkspaceResult
 import com.heymoa.workspace.application.dto.CreateWorkspaceCommand
 import com.heymoa.workspace.application.dto.CreateWorkspaceResult
 import com.heymoa.workspace.application.dto.UpdateWorkspaceCommand
@@ -54,9 +51,6 @@ class WorkspaceControllerDocsTest : AbstractDocsTest() {
 
     @MockkBean
     private lateinit var getWorkspaceService: GetWorkspaceService
-
-    @MockkBean
-    private lateinit var changeDefaultWorkspaceService: ChangeDefaultWorkspaceService
 
     @MockkBean
     private lateinit var updateWorkspaceService: UpdateWorkspaceService
@@ -159,7 +153,7 @@ class WorkspaceControllerDocsTest : AbstractDocsTest() {
                     identifier = "getWorkspaces_Success",
                     resourceDetails = workspaceResource(
                         summary = "워크스페이스 목록 조회",
-                        description = "현재 사용자가 참여 중인 워크스페이스 목록을 조회한다.",
+                        description = "현재 사용자가 참여 중인 워크스페이스 목록을 합류한 순서로 조회한다.",
                         responseSchema = "WorkspaceListResponse",
                     ),
                     snippets = arrayOf(
@@ -248,90 +242,6 @@ class WorkspaceControllerDocsTest : AbstractDocsTest() {
                     pathParameters = listOf(workspaceIdParameter()),
                 ),
             )
-    }
-
-    @Test
-    @WithMockMember
-    fun `기본 워크스페이스를 변경한다`() {
-        every {
-            changeDefaultWorkspaceService(DocsFixtures.MEMBER_ID, DocsFixtures.WORKSPACE_ID)
-        } returns ChangeDefaultWorkspaceResult(DocsFixtures.WORKSPACE_ID)
-
-        mockMvc.perform(
-            put("/v1/users/me/default-workspace")
-                .contentType(MediaType.APPLICATION_JSON)
-                .accept(MediaType.APPLICATION_JSON)
-                .content("""{"workspaceId":"${DocsFixtures.WORKSPACE_ID}"}"""),
-        )
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.data.workspaceId").value(DocsFixtures.WORKSPACE_ID))
-            .andDo(
-                document(
-                    identifier = "changeDefaultWorkspace_Success",
-                    resourceDetails = workspaceResource(
-                        summary = "기본 워크스페이스 변경",
-                        description = "현재 사용자의 기본 워크스페이스를 변경한다.",
-                        requestSchema = "ChangeDefaultWorkspaceRequest",
-                        responseSchema = "ChangeDefaultWorkspaceResponse",
-                    ),
-                    snippets = arrayOf(
-                        requestFields(workspaceIdRequestField()),
-                        responseFields(
-                            *AppResponseDocumentation.successResponseFields(
-                                workspaceIdResponseField("data.workspaceId"),
-                            ).toTypedArray(),
-                        ),
-                    ),
-                ),
-            )
-    }
-
-    @Test
-    @WithMockMember
-    fun `기본 워크스페이스 변경 요청이 유효하지 않으면 잘못된 요청을 응답한다`() {
-        mockMvc.perform(
-            put("/v1/users/me/default-workspace")
-                .contentType(MediaType.APPLICATION_JSON)
-                .accept(MediaType.APPLICATION_JSON)
-                .content("""{"workspaceId":"short"}"""),
-        )
-            .andExpect(status().isBadRequest)
-            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
-            .andDo(
-                documentError(
-                    identifier = "changeDefaultWorkspace_BadRequest",
-                    summary = "기본 워크스페이스 변경",
-                    description = "현재 사용자의 기본 워크스페이스를 변경한다.",
-                    requestSchema = "ChangeDefaultWorkspaceRequest",
-                    requestFields = listOf(workspaceIdRequestField()),
-                ),
-            )
-    }
-
-    @Test
-    @WithMockMember
-    fun `기본 워크스페이스를 찾을 수 없으면 핵심 예외를 응답한다`() {
-        every {
-            changeDefaultWorkspaceService(DocsFixtures.MEMBER_ID, DocsFixtures.WORKSPACE_ID)
-        } throws WorkspaceNotFoundException()
-
-        documentChangeDefaultWorkspaceError(
-            identifier = "changeDefaultWorkspace_WorkspaceNotFoundException",
-            expectedCode = "WORKSPACE_NOT_FOUND",
-        )
-    }
-
-    @Test
-    @WithMockMember
-    fun `기본 워크스페이스 변경 사용자를 찾을 수 없으면 핵심 예외를 응답한다`() {
-        every {
-            changeDefaultWorkspaceService(DocsFixtures.MEMBER_ID, DocsFixtures.WORKSPACE_ID)
-        } throws UserNotFoundException()
-
-        documentChangeDefaultWorkspaceError(
-            identifier = "changeDefaultWorkspace_UserNotFoundException",
-            expectedCode = "USER_NOT_FOUND",
-        )
     }
 
     @Test
@@ -446,26 +356,6 @@ class WorkspaceControllerDocsTest : AbstractDocsTest() {
         )
     }
 
-    private fun documentChangeDefaultWorkspaceError(identifier: String, expectedCode: String) {
-        mockMvc.perform(
-            put("/v1/users/me/default-workspace")
-                .contentType(MediaType.APPLICATION_JSON)
-                .accept(MediaType.APPLICATION_JSON)
-                .content("""{"workspaceId":"${DocsFixtures.WORKSPACE_ID}"}"""),
-        )
-            .andExpect(status().isNotFound)
-            .andExpect(jsonPath("$.error.code").value(expectedCode))
-            .andDo(
-                documentError(
-                    identifier = identifier,
-                    summary = "기본 워크스페이스 변경",
-                    description = "현재 사용자의 기본 워크스페이스를 변경한다.",
-                    requestSchema = "ChangeDefaultWorkspaceRequest",
-                    requestFields = listOf(workspaceIdRequestField()),
-                ),
-            )
-    }
-
     private fun documentUpdateWorkspaceError(identifier: String, status: Int, expectedCode: String) {
         mockMvc.perform(
             put("/v1/workspaces/{workspaceId}", DocsFixtures.WORKSPACE_ID)
@@ -570,20 +460,7 @@ class WorkspaceControllerDocsTest : AbstractDocsTest() {
                 example = "ADMIN",
                 enumValues = WorkspaceMemberRole.entries.map { it.name },
             ),
-        fieldWithPath("$prefix.isDefault")
-            .description("현재 사용자의 기본 워크스페이스 여부")
-            .docsField(JsonFieldType.BOOLEAN, example = false),
     )
-
-    private fun workspaceIdRequestField(): FieldDescriptor = fieldWithPath("workspaceId")
-        .description("워크스페이스의 13자리 TSID")
-        .docsField(
-            JsonFieldType.STRING,
-            example = DocsFixtures.WORKSPACE_ID,
-            pattern = DocsFixtures.TSID_PATTERN,
-            minLength = 13,
-            maxLength = 13,
-        )
 
     private fun workspaceIdResponseField(path: String): FieldDescriptor = fieldWithPath(path)
         .description("워크스페이스의 13자리 TSID")
@@ -609,7 +486,6 @@ class WorkspaceControllerDocsTest : AbstractDocsTest() {
         name = DocsFixtures.WORKSPACE_NAME,
         description = DocsFixtures.WORKSPACE_DESCRIPTION,
         role = WorkspaceMemberRole.ADMIN,
-        isDefault = false,
     )
 
     private fun workspaceProjection() = WorkspaceSummaryProjection(
@@ -617,6 +493,5 @@ class WorkspaceControllerDocsTest : AbstractDocsTest() {
         name = DocsFixtures.WORKSPACE_NAME,
         description = DocsFixtures.WORKSPACE_DESCRIPTION,
         role = WorkspaceMemberRole.ADMIN,
-        isDefault = false,
     )
 }

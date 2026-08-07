@@ -221,7 +221,7 @@ class AcceptWorkspaceInvitationByTokenServiceIT(
     }
 
     private fun saveUser(name: String, email: String, workspaceId: String): User =
-        userJpaRepository.save(User(name = name, email = email, image = null, defaultWorkspaceId = workspaceId))
+        userJpaRepository.save(User(name = name, email = email, image = null))
 
     private data class Fixture(
         val workspaceId: String,
