@@ -391,6 +391,65 @@ agent 자체 메트릭 하나 때문에 400이 나면 **그 배치의 HTTP 서�
 트레이스·로그는 별개 요청이라 멀쩡해서 "트레이스는 보이는데 대시보드만 빈" 상태가 된다.
 `Failed to export metrics`를 주기적으로 확인한다.
 
+### 대시보드·쿼리를 짤 때 밟는 함정 (APP-405)
+
+셋 다 **오류가 아니라 빈 결과**로 나타난다. 쿼리가 틀린 것인지 데이터가 없는 것인지 구분되지
+않아서, 모르면 "관측이 안 되네"로 오진하게 된다.
+
+**1. HTTP 히스토그램에는 `_bucket`·`_count`·`_sum`이 없다.**
+`OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION`(위 "비용과 한도")이 지수 버킷을
+쓰므로 Grafana Cloud가 **네이티브 히스토그램**으로 저장한다. 인터넷 예제와 Grafana의 기본
+대시보드 다수가 `_bucket`을 쓰는데, 그대로 붙이면 패널이 통째로 빈다. 10k active series를
+지킨 대가가 이것이다.
+
+```promql
+# 안 된다
+histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket[5m])))
+
+# 이렇게 쓴다
+histogram_quantile(0.95, sum(rate(http_server_request_duration_seconds{job="heymoa/heymoa-server"}[5m])))
+histogram_count(sum(rate(http_server_request_duration_seconds[5m])))
+```
+
+손으로 만든 계측(`TranscriptionMetrics`·`AgentChatMetrics`)은 여기 안 걸린다 — Micrometer
+`Timer`는 count·sum·max를 각각 내보내므로 `_count`가 그대로 있다.
+
+**2. Loki 스트림 라벨은 다섯 개뿐이다.**
+
+| | 값 |
+|---|---|
+| 스트림 라벨 (`{}` 안에 쓸 수 있다) | `service_name` `service_namespace` `service_instance_id` `deployment_environment` `deployment_environment_name` |
+| 구조화 메타데이터 (`\|` 뒤에 쓴다) | `trace_id` `span_id` `scope_name` `severity_text` `exception_type` `exception_message` `exception_stacktrace` `requestId` `clientIp` `userAgent` … |
+
+`{scope_name=~"com.heymoa.agentchat.*"}`는 **오류 없이 0건**을 돌려준다. 로거나 레벨로 거르려면
+셀렉터 뒤에 파이프로 붙인다.
+
+```logql
+{service_name="heymoa-server"} | severity_text="ERROR"
+{service_name="heymoa-server"} | scope_name=~"com.heymoa.agentchat.*"
+{service_name="heymoa-server"} | requestId="a3f0..."
+```
+
+**3. `detected_level`이 아니라 `severity_text`를 쓴다.**
+`detected_level`은 Loki가 추론한 값이라 `info`/`warn`/`error`와 `SEVERE`가 섞여 있다.
+`severity_text`가 앱이 실제로 준 값이다.
+
+### 커스텀 메트릭이 들어오는지 확인 (APP-405)
+
+`TranscriptionMetrics`·`AgentChatMetrics`는 **두 설정이 모두 있어야** 나간다. 하나만 있으면
+조용히 0이고, 트레이스·로그는 멀쩡해서 티가 안 난다 — 실제로 그 상태로 열흘을 보냈다.
+
+| 어디 | 무엇 |
+|---|---|
+| `compose.yml` | `OTEL_INSTRUMENTATION_MICROMETER_ENABLED=true` (기본값 false) |
+| 코드 | `Metrics.globalRegistry`에 기록 (주입받은 `MeterRegistry` 빈은 그 **자식**이라 위로 안 간다) |
+
+배포 뒤 Grafana Explore에서 확인한다. 값이 없으면 위 둘 중 하나가 빠진 것이다.
+
+```promql
+count by (__name__) ({__name__=~"transcription_.*|agentchat_.*", job="heymoa/heymoa-server"})
+```
+
 ### 비용과 한도
 
 무료 티어는 **활성 시리즈 10k**이고 넘으면 초과분이 **조용히 버려진다.** 알림이 없어 나중에
