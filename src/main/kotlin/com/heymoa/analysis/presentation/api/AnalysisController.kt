@@ -29,7 +29,7 @@ class AnalysisController(
         @PathVariable @Size(min = 13, max = 13) noteId: String,
     ): ResponseEntity<AppResponse<AnalysisResponse>> {
         val result = endMeetingService(principal.userId, noteId)
-        analysisDispatchHandler.dispatch(result)
+        analysisDispatchHandler.dispatchAsync(result)
         return ResponseEntity.accepted().body(AppResponse.success(AnalysisResponse.from(result)))
     }
 
@@ -39,7 +39,7 @@ class AnalysisController(
         @PathVariable @Size(min = 13, max = 13) noteId: String,
     ): ResponseEntity<AppResponse<AnalysisResponse>> {
         val result = requestAnalysisService(principal.userId, noteId)
-        analysisDispatchHandler.dispatch(result)
+        analysisDispatchHandler.dispatchAsync(result)
         return ResponseEntity.accepted().body(AppResponse.success(AnalysisResponse.from(result)))
     }
 

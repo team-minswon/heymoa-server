@@ -2,6 +2,7 @@ package com.heymoa.analysis.application
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.analysis.application.dto.AnalysisJobResult
+import com.heymoa.analysis.infra.AnalysisDispatchExecutorConfig.Companion.ANALYSIS_DISPATCH_EXECUTOR
 import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.analysis.infra.ai.HeymoaAiApi
 import com.heymoa.analysis.infra.ai.dto.AnalysisErrorApiResponse
@@ -9,9 +10,12 @@ import com.heymoa.analysis.infra.ai.dto.CreateAnalysisApiRequest
 import com.heymoa.analysis.infra.ai.dto.SegmentPayload
 import com.heymoa.transcription.application.TranscriptQueryDao
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.core.task.TaskExecutor
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Component
 import org.springframework.web.client.HttpClientErrorException
+import java.util.concurrent.RejectedExecutionException
 
 /**
  * 분석 잡을 heymoa-ai로 보낸다. 실패를 **재시도할 가치가 있는 것과 없는 것으로 가른다.**
@@ -37,8 +41,33 @@ class AnalysisDispatchHandler(
     private val statusHandler: AnalysisJobStatusHandler,
     private val properties: AnalysisProperties,
     private val objectMapper: ObjectMapper,
+    @Qualifier(ANALYSIS_DISPATCH_EXECUTOR) private val dispatchExecutor: TaskExecutor,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
+
+    /**
+     * **요청 스레드에서 부르는 경로.** 컨트롤러는 잡을 만든 트랜잭션이 커밋된 뒤 이것을 부르고
+     * 곧바로 202를 돌려준다 — heymoa-ai 왕복은 executor에서 돈다.
+     *
+     * 워치독([RetryStaleAnalysisJobsService])은 이것이 아니라 [dispatch]를 그대로 부른다.
+     * 이미 스케줄러 스레드라 넘길 이유가 없고, 넘기면 오히려 해롭다 — 워치독은 배치를 순차로
+     * 돌면서 `prepareRetry`로 **재시도 횟수를 먼저 소모**하는데, 그 뒤 큐 거부로 디스패치가
+     * 사라지면 그 잡은 다음 sweep에서 재시도 없이 WATCHDOG_TIMEOUT으로 마감된다.
+     */
+    fun dispatchAsync(job: AnalysisJobResult) {
+        try {
+            dispatchExecutor.execute { dispatch(job) }
+        } catch (e: RejectedExecutionException) {
+            // 큐 포화·종료 중 거부. 잡은 PENDING으로 남아 있으므로 워치독이 회수한다 —
+            // 여기서 FAILED로 확정하면 회복 가능한 회의를 죽인다.
+            log.warn(
+                "분석 디스패치 접수 실패, 상태 유지 (워치독 재시도 대상): analysisId={}, noteId={}",
+                job.analysisId,
+                job.noteId,
+                e,
+            )
+        }
+    }
 
     fun dispatch(job: AnalysisJobResult) {
         val segments = runCatching { transcriptQueryDao.findAllByNoteId(job.noteId) }

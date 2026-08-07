@@ -7,7 +7,9 @@ import io.restassured.RestAssured.given
 import io.restassured.response.ValidatableResponse
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.RecordedRequest
+import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 import org.springframework.stereotype.Component
 
 /**
@@ -17,7 +19,11 @@ import org.springframework.stereotype.Component
  * 콜백(`/internal/...`, 쿠키가 아니라 내부 토큰으로 인증)이다. 그래서 여기가 mock 서버를 직접 만진다.
  */
 @Component
-class AnalysisSteps(private val auth: AcceptanceAuth, @param:Value("\${internal-api.token}") private val 내부토큰: String) {
+class AnalysisSteps(
+    private val auth: AcceptanceAuth,
+    @param:Value("\${internal-api.token}") private val 내부토큰: String,
+    @param:Qualifier("analysisDispatchExecutor") private val 디스패치executor: ThreadPoolTaskExecutor,
+) {
     // ── 준비 ──────────────────────────────────────────────
 
     /** heymoa-ai가 분석을 접수했다고 답하게 만든다. */
@@ -49,6 +55,22 @@ class AnalysisSteps(private val auth: AcceptanceAuth, @param:Value("\${internal-
         .statusCode(202)
         .extract()
         .path("data.analysisId")
+
+    /**
+     * 202가 돌아온 뒤 디스패치가 끝나기를 기다린다.
+     *
+     * 회의 종료 응답은 heymoa-ai 왕복을 기다리지 않는다(전용 executor로 넘긴다) — 나간 요청과
+     * 그 결과로 바뀐 잡 상태를 단언하려면 큐가 빌 때까지 기다려야 한다.
+     */
+    fun 디스패치가_끝나기를_기다린다() {
+        val deadline = System.currentTimeMillis() + 5_000
+        while (System.currentTimeMillis() < deadline) {
+            val pool = 디스패치executor.threadPoolExecutor
+            if (pool.queue.isEmpty() && pool.activeCount == 0) return
+            Thread.sleep(20)
+        }
+        throw AssertionError("5초 안에 분석 디스패치 executor가 비지 않았습니다")
+    }
 
     /** heymoa-ai가 결과를 돌려준다. 쿠키가 아니라 내부 토큰으로 인증한다. */
     // 개요와 결정에만 근거를 단다. 액션 아이템은 근거 없이 보내는데, 그것이 버려지지 않고

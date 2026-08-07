@@ -93,7 +93,7 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
     @WithMockMember
     fun `회의를 종료하고 분석을 시작한다`() {
         every { endMeetingService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) } returns analysisJobResult()
-        every { analysisDispatchHandler.dispatch(analysisJobResult()) } just Runs
+        every { analysisDispatchHandler.dispatchAsync(analysisJobResult()) } just Runs
 
         performEndMeeting()
             .andExpect(status().isAccepted)
@@ -155,7 +155,7 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
     @WithMockMember
     fun `재분석을 요청한다`() {
         every { requestAnalysisService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) } returns analysisJobResult()
-        every { analysisDispatchHandler.dispatch(analysisJobResult()) } just Runs
+        every { analysisDispatchHandler.dispatchAsync(analysisJobResult()) } just Runs
 
         performRequestAnalysis()
             .andExpect(status().isAccepted)
