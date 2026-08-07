@@ -1,6 +1,8 @@
 package com.heymoa.workspace.domain
 
 import com.heymoa.common.infra.persistence.AuditableEntity
+import com.heymoa.workspace.application.exception.InvitationExpiredException
+import com.heymoa.workspace.application.exception.InvitationNotPendingException
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
@@ -52,6 +54,22 @@ class WorkspaceInvitation private constructor(
     fun expire() = transitionTo(WorkspaceInvitationStatus.EXPIRED)
 
     fun isExpired(now: Instant): Boolean = now.isAfter(expiresAt)
+
+    /**
+     * 대기 중인 초대만 통과시킨다. 만료된 PENDING은 EXPIRED로 전이시킨 뒤 거절한다.
+     *
+     * 호출부는 `@Transactional(noRollbackFor = [InvitationExpiredException::class])`를 유지해야
+     * 그 전이가 커밋된다 — 지우면 만료 전이가 롤백된다.
+     */
+    fun requirePendingAt(now: Instant) {
+        if (status == WorkspaceInvitationStatus.PENDING && isExpired(now)) {
+            expire()
+            throw InvitationExpiredException()
+        }
+        if (status != WorkspaceInvitationStatus.PENDING) {
+            throw InvitationNotPendingException()
+        }
+    }
 
     fun assignInvitee(userId: String) {
         check(status == WorkspaceInvitationStatus.PENDING) { "PENDING 상태의 초대만 처리할 수 있습니다." }

@@ -7,9 +7,6 @@ import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberExceptio
 import com.heymoa.workspace.application.exception.InvitationEmailMismatchException
 import com.heymoa.workspace.application.exception.InvitationExpiredException
 import com.heymoa.workspace.application.exception.InvitationNotFoundException
-import com.heymoa.workspace.application.exception.InvitationNotPendingException
-import com.heymoa.workspace.domain.WorkspaceInvitation
-import com.heymoa.workspace.domain.WorkspaceInvitationStatus
 import com.heymoa.workspace.domain.WorkspaceMember
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -31,10 +28,7 @@ class AcceptWorkspaceInvitationByTokenService(
     operator fun invoke(token: String, userId: String): WorkspaceInvitationResult {
         val invitation = workspaceInvitationRepository.findByTokenDigestForUpdate(invitationTokenCodec.digest(token))
             ?: throw InvitationNotFoundException()
-        expireIfNeeded(invitation)
-        if (invitation.status != WorkspaceInvitationStatus.PENDING) {
-            throw InvitationNotPendingException()
-        }
+        invitation.requirePendingAt(clock.instant())
         val user = userRepository.findById(userId) ?: throw UserNotFoundException()
         if (user.email.trim().lowercase() != invitation.inviteeEmail) {
             throw InvitationEmailMismatchException()
@@ -54,12 +48,5 @@ class AcceptWorkspaceInvitationByTokenService(
 
         log.info("토큰으로 초대 수락: invitationId={}, userId={}", invitation.id, userId)
         return WorkspaceInvitationResult.from(invitation)
-    }
-
-    private fun expireIfNeeded(invitation: WorkspaceInvitation) {
-        if (invitation.status == WorkspaceInvitationStatus.PENDING && invitation.isExpired(clock.instant())) {
-            invitation.expire()
-            throw InvitationExpiredException()
-        }
     }
 }
