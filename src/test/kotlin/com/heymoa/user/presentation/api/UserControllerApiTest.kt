@@ -5,8 +5,6 @@ import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
-import com.heymoa.workspace.domain.Workspace
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
 import io.restassured.RestAssured.given
 import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.hasKey
@@ -22,7 +20,6 @@ class UserControllerApiTest(
     @Test
     fun `인증 사용자는 자신의 정보를 조회한다`() {
         // 프로필 이미지는 Fixtures가 만들지 않는다 — 이 테스트만 쓰는 값이라 여기서 직접 만든다.
-        val workspace = fixtures.workspace()
         val user = userJpaRepository.saveAndFlush(
             User("홍길동", "me@example.com", "https://cdn.heymoa.com/profiles/member.png"),
         )

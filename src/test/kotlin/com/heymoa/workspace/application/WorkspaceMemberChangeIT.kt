@@ -2,7 +2,6 @@ package com.heymoa.workspace.application
 
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
-import com.heymoa.user.infra.persistence.UserJpaRepository
 import com.heymoa.workspace.application.exception.LastWorkspaceAdminException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.application.exception.WorkspaceMemberNotFoundException
@@ -17,7 +16,6 @@ class WorkspaceMemberChangeIT(
     private val removeWorkspaceMemberService: RemoveWorkspaceMemberService,
     private val leaveWorkspaceService: LeaveWorkspaceService,
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
-    private val userJpaRepository: UserJpaRepository,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test

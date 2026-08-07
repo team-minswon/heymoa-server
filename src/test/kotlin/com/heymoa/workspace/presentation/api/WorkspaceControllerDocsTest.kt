@@ -462,16 +462,6 @@ class WorkspaceControllerDocsTest : AbstractDocsTest() {
             ),
     )
 
-    private fun workspaceIdRequestField(): FieldDescriptor = fieldWithPath("workspaceId")
-        .description("워크스페이스의 13자리 TSID")
-        .docsField(
-            JsonFieldType.STRING,
-            example = DocsFixtures.WORKSPACE_ID,
-            pattern = DocsFixtures.TSID_PATTERN,
-            minLength = 13,
-            maxLength = 13,
-        )
-
     private fun workspaceIdResponseField(path: String): FieldDescriptor = fieldWithPath(path)
         .description("워크스페이스의 13자리 TSID")
         .docsField(

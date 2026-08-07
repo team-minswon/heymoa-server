@@ -3,19 +3,13 @@ package com.heymoa.user.infra.persistence
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.user.application.UserDao
 import com.heymoa.user.domain.User
-import com.heymoa.workspace.domain.Workspace
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
-class UserDaoIT(
-    private val userDao: UserDao,
-    private val userJpaRepository: UserJpaRepository,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
-) : AbstractIntegrationTest() {
+class UserDaoIT(private val userDao: UserDao, private val userJpaRepository: UserJpaRepository) :
+    AbstractIntegrationTest() {
     @Test
     fun `사용자 ID로 현재 사용자 정보만 조회한다`() {
-        val workspace = workspaceJpaRepository.saveAndFlush(Workspace.create("제품팀"))
         val target = userJpaRepository.saveAndFlush(
             User("홍길동", "target@example.com", "https://cdn.heymoa.com/profiles/member.png"),
         )

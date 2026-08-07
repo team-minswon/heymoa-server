@@ -3,9 +3,6 @@ package com.heymoa.workspace.presentation.api
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.user.domain.User
-import com.heymoa.user.infra.persistence.UserJpaRepository
-import com.heymoa.workspace.domain.Workspace
-import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
 import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
@@ -19,7 +16,6 @@ class WorkspaceControllerApiTest(
     private val fixtures: Fixtures,
     private val workspaceJpaRepository: WorkspaceJpaRepository,
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
-    private val userJpaRepository: UserJpaRepository,
 ) : AbstractApiTest() {
     @Test
     fun `인증 사용자는 워크스페이스를 추가 생성한다`() {
@@ -196,7 +192,7 @@ class WorkspaceControllerApiTest(
     @Test
     fun `비멤버에게 상세 조회로 워크스페이스 존재를 숨긴다`() {
         val workspace = fixtures.workspace("제품팀")
-        val outsiderWorkspace = fixtures.workspace("외부 사용자 기본")
+        val outsiderWorkspace = fixtures.workspace("외부 사용자 워크스페이스")
         val outsider = fixtures.user("외부 사용자")
         fixtures.member(outsiderWorkspace, outsider, WorkspaceMemberRole.ADMIN)
 
@@ -279,7 +275,7 @@ class WorkspaceControllerApiTest(
     @Test
     fun `비멤버에게 워크스페이스 존재를 숨긴다`() {
         val workspace = fixtures.workspace("기존 이름")
-        val outsiderWorkspace = fixtures.workspace("외부 사용자 기본")
+        val outsiderWorkspace = fixtures.workspace("외부 사용자 워크스페이스")
         val outsider = fixtures.user("외부 사용자")
         fixtures.member(outsiderWorkspace, outsider, WorkspaceMemberRole.ADMIN)
 
