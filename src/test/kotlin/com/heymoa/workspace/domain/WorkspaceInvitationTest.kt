@@ -15,11 +15,12 @@ class WorkspaceInvitationTest :
         fun pendingInvitation(
             inviteeUserId: String? = "0HZXEC1MK6P2P",
             expiresAt: Instant = now.plus(Duration.ofDays(1)),
+            inviteeEmail: String = "invitee@heymoa.app",
         ) = WorkspaceInvitation.create(
             workspaceId = "0HZXEC1MK6P2M",
             inviterUserId = "0HZXEC1MK6P2N",
             inviteeUserId = inviteeUserId,
-            inviteeEmail = "invitee@heymoa.app",
+            inviteeEmail = inviteeEmail,
             tokenDigest = "d".repeat(64),
             expiresAt = expiresAt,
             role = WorkspaceMemberRole.MEMBER,
@@ -44,6 +45,9 @@ class WorkspaceInvitationTest :
             }
             it("미가입자 초대는 invitee 없이 생성된다") {
                 pendingInvitation(inviteeUserId = null).inviteeUserId shouldBe null
+            }
+            it("inviteeEmail은 양끝 공백을 지우고 소문자로 정규화된다") {
+                pendingInvitation(inviteeEmail = "  Invitee@HeyMoa.App \n").inviteeEmail shouldBe "invitee@heymoa.app"
             }
         }
 

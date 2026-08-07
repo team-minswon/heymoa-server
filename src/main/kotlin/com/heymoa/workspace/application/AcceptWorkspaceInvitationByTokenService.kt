@@ -7,6 +7,7 @@ import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberExceptio
 import com.heymoa.workspace.application.exception.InvitationEmailMismatchException
 import com.heymoa.workspace.application.exception.InvitationExpiredException
 import com.heymoa.workspace.application.exception.InvitationNotFoundException
+import com.heymoa.workspace.domain.WorkspaceInvitation
 import com.heymoa.workspace.domain.WorkspaceMember
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -30,7 +31,8 @@ class AcceptWorkspaceInvitationByTokenService(
             ?: throw InvitationNotFoundException()
         invitation.requirePendingAt(clock.instant())
         val user = userRepository.findById(userId) ?: throw UserNotFoundException()
-        if (user.email.trim().lowercase() != invitation.inviteeEmail) {
+        // inviteeEmail은 엔티티가 정규화해 두었다 — 유저 입력인 이쪽만 같은 규칙으로 맞춘다
+        if (WorkspaceInvitation.normalizeEmail(user.email) != invitation.inviteeEmail) {
             throw InvitationEmailMismatchException()
         }
         // 생성과 수락이 경합하면 이미 멤버에게 PENDING 초대가 남을 수 있다 — 락 뒤 읽기로 409
