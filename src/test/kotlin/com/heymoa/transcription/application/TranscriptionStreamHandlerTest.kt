@@ -13,6 +13,7 @@ import com.heymoa.transcription.infra.TranscriptionProperties
 import com.heymoa.transcription.infra.elevenlabs.ElevenLabsRealtimeTranscriptionClient
 import com.heymoa.transcription.infra.elevenlabs.ElevenLabsRealtimeTranscriptionConnection
 import com.heymoa.transcription.infra.elevenlabs.ElevenLabsRealtimeTranscriptionEvent
+import io.kotest.assertions.throwables.shouldNotThrowAny
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -411,6 +412,21 @@ class TranscriptionStreamHandlerTest :
 
                 verify { fixture.connection.close() }
                 verify { fixture.lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_DISCONNECTED) }
+            }
+
+            it("중단 상태 저장이 실패해도 disconnect는 예외를 전파하지 않는다") {
+                // 이 handler의 유일한 호출자는 SessionDisconnectEvent 리스너다. 기본
+                // SimpleApplicationEventMulticaster는 리스너 예외를 잡지 않고 **남은 리스너 호출을
+                // 중단**하므로, 여기서 던지면 같은 이벤트를 듣는
+                // NoteTopicSubscriptionInterceptor.disconnect가 실행되지 않는다. 그러면 구독 맵에
+                // 유령이 남고 그 노트가 maxSubscribersPerNote에 걸려 신규 구독을 조용히 거부한다.
+                val fixture = fixture()
+                fixture.connect()
+                every {
+                    fixture.lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_DISCONNECTED)
+                } throws IllegalStateException("lock timeout")
+
+                shouldNotThrowAny { fixture.handler.disconnect(sessionId) }
             }
 
             it("provider가 보낸 protocol error는 재연결하지 않고 STT_PROVIDER_ERROR로 중단한다") {

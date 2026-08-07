@@ -69,6 +69,19 @@ class TranscriptionSessionTest :
                 session.status shouldBe TranscriptionSessionStatus.INTERRUPTED
             }
 
+            it("READY 만료는 만료 시각 당일을 포함한다") {
+                // 경계는 `readyExpiresAt <= now`다. 만료 시각 정각은 이미 만료이고,
+                // activate가 그 시각을 거부하는 것과 같은 경계여야 한다.
+                ready().isReadyExpired(expiresAt.minusMillis(1)) shouldBe false
+                ready().isReadyExpired(expiresAt) shouldBe true
+                ready().isReadyExpired(expiresAt.plusMillis(1)) shouldBe true
+            }
+
+            it("READY가 아닌 세션은 만료 시각이 지나도 만료로 보지 않는다") {
+                val active = ready().also { it.activate(createdAt) }
+                active.isReadyExpired(expiresAt.plusSeconds(60)) shouldBe false
+            }
+
             it("종결 상태 중단을 거부한다") {
                 val completed = ready().also {
                     it.activate(createdAt)

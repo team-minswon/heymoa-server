@@ -31,12 +31,7 @@ class RecoverTranscriptionSessionsHandler(
         openSessions.forEach { snapshot ->
             val note = noteRepository.findByIdForUpdate(snapshot.noteId) ?: return@forEach
             val session = sessionRepository.findByIdForUpdate(requireNotNull(snapshot.id)) ?: return@forEach
-            if (note.meetingStatus == MeetingStatus.ENDED ||
-                session.status == TranscriptionSessionStatus.COMPLETED ||
-                session.status == TranscriptionSessionStatus.INTERRUPTED
-            ) {
-                return@forEach
-            }
+            if (note.meetingStatus == MeetingStatus.ENDED || session.status.isTerminal()) return@forEach
             val wasActive = session.status == TranscriptionSessionStatus.ACTIVE
             session.interrupt(TranscriptionSessionEndReason.INTERNAL_ERROR, now)
             note.pauseMeeting()

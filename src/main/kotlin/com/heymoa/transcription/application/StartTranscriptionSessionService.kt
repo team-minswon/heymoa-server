@@ -38,7 +38,7 @@ class StartTranscriptionSessionService(
         val meetingStarts = note.meetingStartedById == null
         val now = clock.instant()
         transcriptionSessionRepository.findOpenByNoteIdForUpdate(command.noteId)?.let { open ->
-            if (open.status == TranscriptionSessionStatus.READY && !open.readyExpiresAt.isAfter(now)) {
+            if (open.isReadyExpired(now)) {
                 open.interrupt(TranscriptionSessionEndReason.READY_TIMEOUT, now)
                 note.pauseMeeting()
                 transcriptionSessionRepository.flush()

@@ -250,8 +250,13 @@ class TranscriptionStreamHandler(
         try {
             lifecycleHandler.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_DISCONNECTED)
         } catch (exception: Exception) {
+            // **재던지지 않습니다.** 유일한 호출자가 SessionDisconnectEvent 리스너인데, 기본
+            // SimpleApplicationEventMulticaster는 리스너 예외를 잡지 않고 남은 리스너 호출을
+            // 중단합니다 — 여기서 던지면 NoteTopicSubscriptionInterceptor.disconnect가 실행되지
+            // 않아 구독 맵에 유령이 남고, 그 노트가 maxSubscribersPerNote에 걸려 신규 구독을
+            // 조용히 거부합니다. 회수 경로는 프로세스 재시작뿐입니다.
             log.error("전사 stream 연결 종료 상태 저장 실패: sessionId={}", sessionId, exception)
-            throw exception
+            return
         }
         metrics.sessionInterrupted(TranscriptionSessionEndReason.CLIENT_DISCONNECTED, context.elapsed())
         log.info(
