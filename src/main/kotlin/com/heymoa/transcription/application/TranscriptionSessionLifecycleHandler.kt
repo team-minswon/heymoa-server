@@ -113,7 +113,4 @@ class TranscriptionSessionLifecycleHandler(
             }
         }
     }
-
-    private fun TranscriptionSessionStatus.isTerminal(): Boolean =
-        this == TranscriptionSessionStatus.COMPLETED || this == TranscriptionSessionStatus.INTERRUPTED
 }

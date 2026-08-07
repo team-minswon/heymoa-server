@@ -1,6 +1,7 @@
 package com.heymoa.transcription.application
 
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.transcription.domain.TranscriptionSession
@@ -11,6 +12,7 @@ import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
+import io.mockk.verify
 import io.mockk.verifyOrder
 import org.springframework.boot.DefaultApplicationArguments
 import org.springframework.context.ApplicationEventPublisher
@@ -65,6 +67,38 @@ class RecoverTranscriptionSessionsHandlerTest :
                     noteRepository.findByIdForUpdate(noteB)
                     sessionRepository.findByIdForUpdate(sessionB)
                 }
+            }
+
+            it("잠근 뒤 이미 종결 상태인 세션은 건드리지 않는다") {
+                // findAllOpen 스냅샷과 findByIdForUpdate 사이에 다른 트랜잭션이 세션을 끝낼 수 있다.
+                // 잠근 뒤 다시 보는 이 검사가 그 창을 막는다.
+                val sessionRepository = mockk<TranscriptionSessionRepository>()
+                val noteRepository = mockk<NoteRepository>()
+                val eventPublisher = mockk<ApplicationEventPublisher>(relaxed = true)
+                val now = Instant.parse("2026-07-29T00:00:00Z")
+                val noteId = "0HZX2K7M9Q4AA"
+                val sessionId = "0HZX2K7M9Q4AC"
+                val locked = mockk<TranscriptionSession> {
+                    every { status } returns TranscriptionSessionStatus.INTERRUPTED
+                }
+                val note = mockk<Note> {
+                    every { meetingStatus } returns MeetingStatus.IN_PROGRESS
+                }
+                every { sessionRepository.findAllOpen() } returns listOf(snapshot(noteId, sessionId))
+                every { sessionRepository.findByIdForUpdate(sessionId) } returns locked
+                every { noteRepository.findByIdForUpdate(noteId) } returns note
+                val handler = RecoverTranscriptionSessionsHandler(
+                    sessionRepository,
+                    Clock.fixed(now, ZoneOffset.UTC),
+                    eventPublisher,
+                    noteRepository,
+                )
+
+                handler.run(DefaultApplicationArguments())
+
+                verify(exactly = 0) { locked.interrupt(any(), any()) }
+                verify(exactly = 0) { note.pauseMeeting() }
+                verify(exactly = 0) { eventPublisher.publishEvent(any<NoteRecordingStoppedEvent>()) }
             }
         }
     })
