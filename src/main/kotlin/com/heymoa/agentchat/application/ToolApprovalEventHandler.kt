@@ -9,6 +9,8 @@ import org.slf4j.LoggerFactory
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionSynchronization
+import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Duration
 import java.time.Instant
 
@@ -134,7 +136,11 @@ class ToolApprovalEventHandler(
             row.resolve(decision)
             // 대기 시간은 확정된 건에서만 잰다. row가 없는 경로(재시작으로 등록 유실)는 시작
             // 시각을 모르므로 추정하지 않는다 — 0으로 채우면 분포가 왼쪽으로 무너진다.
-            metrics.approvalResolved(decision, Duration.between(row.createdAt, Instant.now()))
+            //
+            // **커밋 뒤에 기록한다.** 이 메서드는 @Transactional이고 아래 appendTool(tee)이 아직
+            // 남아 있다. 여기서 바로 세면 tee가 던져 롤백된 승인까지 확정 표본으로 남아, 관측을
+            // 믿게 하려고 넣은 지표가 스스로 거짓말을 한다.
+            recordAfterCommit(decision, Duration.between(row.createdAt, Instant.now()))
         }
         val verb = if (decision == ToolApprovalStatus.APPROVED) "승인" else "거절"
         val content = "${requestedBy}님이 $verb" + (row?.summary?.let { " → $it" } ?: "")
@@ -160,6 +166,22 @@ class ToolApprovalEventHandler(
         val toolCallId = payload.text("toolCallId")
         val toolName = toolCallId?.let { toolCallIdToTool[it] } ?: UNKNOWN_TOOL
         appendTool(content, toolName, null, status, payload.text("url"))
+    }
+
+    /**
+     * 트랜잭션이 커밋된 뒤에만 계측한다. 동기화가 없는 상황(트랜잭션 밖 호출)에서는 그냥 기록한다 —
+     * 롤백될 것이 없기 때문이다.
+     */
+    private fun recordAfterCommit(decision: ToolApprovalStatus, waited: Duration) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            metrics.approvalResolved(decision, waited)
+            return
+        }
+        TransactionSynchronizationManager.registerSynchronization(
+            object : TransactionSynchronization {
+                override fun afterCommit() = metrics.approvalResolved(decision, waited)
+            },
+        )
     }
 
     private fun parse(eventName: String, dataJson: String): JsonNode? =

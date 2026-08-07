@@ -76,6 +76,7 @@ class RelayNoteSharedChatMessageService(
         var eventCount = 0
         // 개인 챗봇과 같은 이유로 실패를 기본값으로 둔다 — RelayAgentChatMessageService 주석 참고.
         var outcome = AgentChatMetrics.OUTCOME_FAILED
+        var failure: Exception? = null
 
         try {
             val requestedBy = userNameHandler.requireName(userId)
@@ -113,7 +114,12 @@ class RelayNoteSharedChatMessageService(
                 // onLine은 SSE 클라이언트의 raw 행 루프에서 호출되므로(terminal 콜백의 runCatching과
                 // 달리) 여기서 던진 예외는 그대로 전파돼 중계를 끊는다.
                 onLine = {
-                    if (isCancelled()) throw AgentChatStreamException("클라이언트 연결이 종료되었습니다.")
+                    if (isCancelled()) {
+                        // 취소 판정은 여기서만 한다 — RelayAgentChatMessageService의 같은 자리 주석 참고.
+                        // 여기서 갈라야 잠금 상실(ChatLockedException)이 취소로 둔갑하지 않는다.
+                        outcome = AgentChatMetrics.OUTCOME_CANCELLED
+                        throw AgentChatStreamException("클라이언트 연결이 종료되었습니다.")
+                    }
                     generation = renewIfDue(lock.chatId, userId, generation)
                         ?: throw ChatLockedException(LOCK_LOST_MESSAGE)
                 },
@@ -180,6 +186,10 @@ class RelayNoteSharedChatMessageService(
             } else {
                 AgentChatMetrics.OUTCOME_UPSTREAM_ERROR
             }
+        } catch (exception: Exception) {
+            // 실패의 정체를 finally가 알 수 있게 잡아 두고 그대로 다시 던진다. 흐름은 바꾸지 않는다.
+            failure = exception
+            throw exception
         } finally {
             // 실패 경로용 안전망. 위에서 이미 풀었다면 세대가 달라져 no-op이다.
             if (!lockReleasePublished && noteSharedChatLockHandler.release(lock.chatId, userId, generation)) {
@@ -190,23 +200,29 @@ class RelayNoteSharedChatMessageService(
             runCatching { toolApprovalEventHandler.expirePending(registeredApprovalIds) }
                 .onSuccess { metrics.approvalExpired(AgentChatMetrics.EXPIRY_SOURCE_STREAM, it) }
                 .onFailure { log.warn("잔존 PENDING 승인 정리 실패: chatId={}", lock.chatId, it) }
-            // 클라이언트가 끊어서 스스로 멈춘 것은 실패가 아니다. 잠금 상실(ChatLockedException)은
-            // 그대로 failed로 둔다 — 남에게 넘어간 것이라 사용자에게는 실패로 끝난 요청이다.
-            if (outcome == AgentChatMetrics.OUTCOME_FAILED && isCancelled()) {
-                outcome = AgentChatMetrics.OUTCOME_CANCELLED
-            }
             val elapsed = Duration.ofNanos(System.nanoTime() - startedAt)
             metrics.relayFinished(AgentChatScope.NOTE, outcome, elapsed)
             // 성공도 남긴다 — RelayAgentChatMessageService와 같은 이유다. noteId를 함께 남기는 것은
             // 공유 챗봇의 잠금이 노트 단위라, 챗 하나가 아니라 그 노트가 막혔는지를 봐야 하기 때문이다.
-            log.info(
-                "공유 챗봇 중계 종료: noteId={}, chatId={}, outcome={}, durationMs={}, eventCount={}",
-                noteId,
-                lock.chatId,
-                outcome,
-                elapsed.toMillis(),
-                eventCount,
-            )
+            if (outcome == AgentChatMetrics.OUTCOME_FAILED) {
+                log.warn(
+                    "공유 챗봇 중계 실패: noteId={}, chatId={}, durationMs={}, eventCount={}, reason={}",
+                    noteId,
+                    lock.chatId,
+                    elapsed.toMillis(),
+                    eventCount,
+                    failure?.message,
+                )
+            } else {
+                log.info(
+                    "공유 챗봇 중계 종료: noteId={}, chatId={}, outcome={}, durationMs={}, eventCount={}",
+                    noteId,
+                    lock.chatId,
+                    outcome,
+                    elapsed.toMillis(),
+                    eventCount,
+                )
+            }
         }
     }
 
