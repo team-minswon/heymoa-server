@@ -1,6 +1,8 @@
 package com.heymoa.workspace.domain
 
 import com.heymoa.common.infra.persistence.AuditableEntity
+import com.heymoa.workspace.application.exception.InvitationExpiredException
+import com.heymoa.workspace.application.exception.InvitationNotPendingException
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
@@ -18,8 +20,7 @@ class WorkspaceInvitation private constructor(
     @Column(length = 13, nullable = false, updatable = false)
     val inviterUserId: String,
     inviteeUserId: String?,
-    @Column(length = 255, nullable = false, updatable = false)
-    val inviteeEmail: String,
+    inviteeEmail: String,
     @Column(length = 64, nullable = false, updatable = false)
     val tokenDigest: String,
     @Column(nullable = false, updatable = false)
@@ -32,6 +33,9 @@ class WorkspaceInvitation private constructor(
     @Tsid
     @Column(length = 13, nullable = false, updatable = false)
     val id: String? = null
+
+    @Column(length = 255, nullable = false, updatable = false)
+    val inviteeEmail: String = normalizeEmail(inviteeEmail)
 
     // 미가입자 초대는 null로 시작해 토큰 수락 시점에 연결된다
     @Column(length = 13)
@@ -53,6 +57,22 @@ class WorkspaceInvitation private constructor(
 
     fun isExpired(now: Instant): Boolean = now.isAfter(expiresAt)
 
+    /**
+     * 대기 중인 초대만 통과시킨다. 만료된 PENDING은 EXPIRED로 전이시킨 뒤 거절한다.
+     *
+     * 호출부는 `@Transactional(noRollbackFor = [InvitationExpiredException::class])`를 유지해야
+     * 그 전이가 커밋된다 — 지우면 만료 전이가 롤백된다.
+     */
+    fun requirePendingAt(now: Instant) {
+        if (status == WorkspaceInvitationStatus.PENDING && isExpired(now)) {
+            expire()
+            throw InvitationExpiredException()
+        }
+        if (status != WorkspaceInvitationStatus.PENDING) {
+            throw InvitationNotPendingException()
+        }
+    }
+
     fun assignInvitee(userId: String) {
         check(status == WorkspaceInvitationStatus.PENDING) { "PENDING 상태의 초대만 처리할 수 있습니다." }
         check(inviteeUserId == null) { "이미 초대 대상 사용자가 연결되어 있습니다." }
@@ -65,6 +85,14 @@ class WorkspaceInvitation private constructor(
     }
 
     companion object {
+        /**
+         * 초대 이메일의 정규화 규칙. 저장 값과 조회 키, 수락 시 대조가 모두 이 한 벌을 지납니다.
+         *
+         * 대소문자만 다른 값이 들어오면 예외도 로그도 없이 수락이 실패하므로,
+         * 이메일로 초대를 찾거나 대조하는 쪽도 이 함수를 통과시키세요.
+         */
+        fun normalizeEmail(value: String): String = value.trim().lowercase()
+
         fun create(
             workspaceId: String,
             inviterUserId: String,

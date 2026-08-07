@@ -25,7 +25,7 @@ class UpdateWorkspaceServiceTest :
             it("ADMIN이면 정보를 변경한다") {
                 val workspaceRepository = mockk<WorkspaceRepository>()
                 val memberRepository = mockk<WorkspaceMemberRepository>()
-                val service = UpdateWorkspaceService(workspaceRepository, memberRepository)
+                val service = UpdateWorkspaceService(workspaceRepository, WorkspaceAccessHandler(memberRepository))
                 val member = WorkspaceMember(workspaceId, userId, WorkspaceMemberRole.ADMIN)
                 val workspace = mockk<Workspace>()
                 val savedWorkspace = mockk<Workspace> {
@@ -48,7 +48,7 @@ class UpdateWorkspaceServiceTest :
             it("MEMBER이면 권한 없음으로 처리한다") {
                 val workspaceRepository = mockk<WorkspaceRepository>()
                 val memberRepository = mockk<WorkspaceMemberRepository>()
-                val service = UpdateWorkspaceService(workspaceRepository, memberRepository)
+                val service = UpdateWorkspaceService(workspaceRepository, WorkspaceAccessHandler(memberRepository))
                 val member = WorkspaceMember(workspaceId, userId, WorkspaceMemberRole.MEMBER)
                 every { memberRepository.findByWorkspaceIdAndUserId(workspaceId, userId) } returns member
 
@@ -58,7 +58,7 @@ class UpdateWorkspaceServiceTest :
             it("멤버십이 없으면 워크스페이스를 찾을 수 없는 것으로 처리한다") {
                 val workspaceRepository = mockk<WorkspaceRepository>()
                 val memberRepository = mockk<WorkspaceMemberRepository>()
-                val service = UpdateWorkspaceService(workspaceRepository, memberRepository)
+                val service = UpdateWorkspaceService(workspaceRepository, WorkspaceAccessHandler(memberRepository))
                 every { memberRepository.findByWorkspaceIdAndUserId(workspaceId, userId) } returns null
 
                 shouldThrow<WorkspaceNotFoundException> { service(command) }

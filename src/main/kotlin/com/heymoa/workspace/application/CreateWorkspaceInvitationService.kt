@@ -34,7 +34,8 @@ class CreateWorkspaceInvitationService(
     operator fun invoke(command: CreateWorkspaceInvitationCommand): WorkspaceInvitationResult {
         workspaceAccessHandler.requireAdmin(command.workspaceId, command.inviterUserId)
 
-        val email = command.email.trim().lowercase()
+        // 저장 값은 엔티티가 정규화한다 — 여기서는 조회 키를 같은 규칙으로 맞춘다
+        val email = WorkspaceInvitation.normalizeEmail(command.email)
         // 미가입 이메일은 정상 경로다 — 유저 연결 없이 초대만 저장하고 이메일 링크로 합류한다
         val invitee = userRepository.findByEmail(email)
         if (invitee != null &&

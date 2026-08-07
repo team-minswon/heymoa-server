@@ -1,5 +1,7 @@
 package com.heymoa.workspace.domain
 
+import com.heymoa.workspace.application.exception.InvitationExpiredException
+import com.heymoa.workspace.application.exception.InvitationNotPendingException
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -13,11 +15,12 @@ class WorkspaceInvitationTest :
         fun pendingInvitation(
             inviteeUserId: String? = "0HZXEC1MK6P2P",
             expiresAt: Instant = now.plus(Duration.ofDays(1)),
+            inviteeEmail: String = "invitee@heymoa.app",
         ) = WorkspaceInvitation.create(
             workspaceId = "0HZXEC1MK6P2M",
             inviterUserId = "0HZXEC1MK6P2N",
             inviteeUserId = inviteeUserId,
-            inviteeEmail = "invitee@heymoa.app",
+            inviteeEmail = inviteeEmail,
             tokenDigest = "d".repeat(64),
             expiresAt = expiresAt,
             role = WorkspaceMemberRole.MEMBER,
@@ -42,6 +45,9 @@ class WorkspaceInvitationTest :
             }
             it("미가입자 초대는 invitee 없이 생성된다") {
                 pendingInvitation(inviteeUserId = null).inviteeUserId shouldBe null
+            }
+            it("inviteeEmail은 양끝 공백을 지우고 소문자로 정규화된다") {
+                pendingInvitation(inviteeEmail = "  Invitee@HeyMoa.App \n").inviteeEmail shouldBe "invitee@heymoa.app"
             }
         }
 
@@ -90,6 +96,29 @@ class WorkspaceInvitationTest :
             }
             it("expiresAt 정각은 만료가 아니다") {
                 pendingInvitation(expiresAt = now).isExpired(now) shouldBe false
+            }
+        }
+
+        describe("requirePendingAt") {
+            it("PENDING이고 만료 전이면 통과한다") {
+                val invitation = pendingInvitation(expiresAt = now)
+                invitation.requirePendingAt(now)
+                invitation.status shouldBe WorkspaceInvitationStatus.PENDING
+            }
+            it("PENDING이고 만료됐으면 EXPIRED로 전이하고 만료 예외를 던진다") {
+                val invitation = pendingInvitation(expiresAt = now)
+                shouldThrow<InvitationExpiredException> { invitation.requirePendingAt(now.plusSeconds(1)) }
+                invitation.status shouldBe WorkspaceInvitationStatus.EXPIRED
+            }
+            it("PENDING이 아니면 대기 중이 아니라는 예외를 던진다") {
+                val invitation = pendingInvitation()
+                invitation.accept()
+                shouldThrow<InvitationNotPendingException> { invitation.requirePendingAt(now) }
+            }
+            it("이미 EXPIRED면 만료 예외가 아니라 대기 중이 아니라는 예외를 던진다") {
+                val invitation = pendingInvitation(expiresAt = now)
+                invitation.expire()
+                shouldThrow<InvitationNotPendingException> { invitation.requirePendingAt(now.plusSeconds(1)) }
             }
         }
 
