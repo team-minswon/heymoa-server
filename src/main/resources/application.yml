@@ -50,7 +50,10 @@ auth:
       http-only: true
   google:
     success-redirect-uri: ${app.web.base-url}
-    failure-redirect-uri: ${app.web.base-url}/oauth2/failure
+    # web에 `/oauth2/failure` 라우트가 없어 동의 취소가 404로 떨어졌습니다. 라우트를 새로
+    # 만들지 않고 이미 있는 콜백 화면으로 보냅니다 — `app/auth/callback/page.tsx`가 `error`
+    # 쿼리를 읽어 「로그인 거부」를 그리는 분기를 갖고 있고, 그동안 도달 경로가 없었습니다 (APP-400).
+    failure-redirect-uri: ${app.web.base-url}/auth/callback?error=access_denied
   cors:
     allowed-origins: ${app.web.base-url}
     allowed-methods: GET, POST, PUT, PATCH, DELETE, OPTIONS
