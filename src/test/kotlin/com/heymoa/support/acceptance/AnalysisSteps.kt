@@ -7,10 +7,9 @@ import io.restassured.RestAssured.given
 import io.restassured.response.ValidatableResponse
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.RecordedRequest
-import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 import org.springframework.stereotype.Component
+import java.time.Duration
 
 /**
  * 회의 종료와 분석에 관한 인수 테스트 단계.
@@ -19,11 +18,7 @@ import org.springframework.stereotype.Component
  * 콜백(`/internal/...`, 쿠키가 아니라 내부 토큰으로 인증)이다. 그래서 여기가 mock 서버를 직접 만진다.
  */
 @Component
-class AnalysisSteps(
-    private val auth: AcceptanceAuth,
-    @param:Value("\${internal-api.token}") private val 내부토큰: String,
-    @param:Qualifier("analysisDispatchExecutor") private val 디스패치executor: ThreadPoolTaskExecutor,
-) {
+class AnalysisSteps(private val auth: AcceptanceAuth, @param:Value("\${internal-api.token}") private val 내부토큰: String) {
     // ── 준비 ──────────────────────────────────────────────
 
     /** heymoa-ai가 분석을 접수했다고 답하게 만든다. */
@@ -57,19 +52,22 @@ class AnalysisSteps(
         .path("data.analysisId")
 
     /**
-     * 202가 돌아온 뒤 디스패치가 끝나기를 기다린다.
+     * 202가 돌아온 뒤 디스패치가 끝나기를 기다린다. 회의 종료 응답은 heymoa-ai 왕복을 기다리지
+     * 않으므로(전용 executor로 넘긴다) 나간 요청과 그 결과로 바뀐 잡 상태를 단언하기 전에 필요하다.
      *
-     * 회의 종료 응답은 heymoa-ai 왕복을 기다리지 않는다(전용 executor로 넘긴다) — 나간 요청과
-     * 그 결과로 바뀐 잡 상태를 단언하려면 큐가 빌 때까지 기다려야 한다.
+     * **executor의 큐와 `activeCount`로는 못 기다린다.** core worker에 첫 작업이 직접 전달되면
+     * 큐는 처음부터 비어 있고, worker가 `runWorker`에서 락을 잡기 전에는 `activeCount`도 0이라
+     * 디스패치가 시작하기도 전에 통과한다. 그래서 executor 내부가 아니라 **결과**를 본다 —
+     * 잡 상태가 PENDING을 벗어나는 것이 디스패치가 끝났다는 유일하게 확실한 신호다.
      */
-    fun 디스패치가_끝나기를_기다린다() {
-        val deadline = System.currentTimeMillis() + 5_000
-        while (System.currentTimeMillis() < deadline) {
-            val pool = 디스패치executor.threadPoolExecutor
-            if (pool.queue.isEmpty() && pool.activeCount == 0) return
+    fun 디스패치가_끝나기를_기다린다(사용자: User, 노트ID: String) {
+        val deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos()
+        while (System.nanoTime() < deadline) {
+            val 상태 = 최신_분석을_조회한다(사용자, 노트ID).extract().path<String>("data.status")
+            if (상태 != "PENDING") return
             Thread.sleep(20)
         }
-        throw AssertionError("5초 안에 분석 디스패치 executor가 비지 않았습니다")
+        throw AssertionError("5초 안에 분석 디스패치가 끝나지 않았습니다 — 잡이 PENDING에 머물렀습니다")
     }
 
     /** heymoa-ai가 결과를 돌려준다. 쿠키가 아니라 내부 토큰으로 인증한다. */

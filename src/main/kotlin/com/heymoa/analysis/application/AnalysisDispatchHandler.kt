@@ -60,11 +60,14 @@ class AnalysisDispatchHandler(
         } catch (e: RejectedExecutionException) {
             // 큐 포화·종료 중 거부. 잡은 PENDING으로 남아 있으므로 워치독이 회수한다 —
             // 여기서 FAILED로 확정하면 회복 가능한 회의를 죽인다.
+            //
+            // 예상된 거부라 스택트레이스를 붙이지 않는다(rule `logging`). 포화는 요청마다
+            // 터지므로 스택을 붙이면 가장 바쁠 때 로그 부피가 몇십 배가 된다.
             log.warn(
-                "분석 디스패치 접수 실패, 상태 유지 (워치독 재시도 대상): analysisId={}, noteId={}",
+                "분석 디스패치 접수 실패, 상태 유지 (워치독 재시도 대상): analysisId={}, noteId={}, reason={}",
                 job.analysisId,
                 job.noteId,
-                e,
+                e.message,
             )
         }
     }
