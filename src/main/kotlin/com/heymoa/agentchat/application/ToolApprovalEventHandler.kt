@@ -4,10 +4,13 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
+import com.heymoa.agentchat.infra.AgentChatMetrics
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
+import java.time.Duration
+import java.time.Instant
 
 /**
  * 승인 이벤트 3종의 등록·확정·TOOL tee. 등록·확정의 단일 출처는 스트림 이벤트다(승인 API 204는 row 불변경).
@@ -19,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional
 class ToolApprovalEventHandler(
     private val toolApprovalRepository: ToolApprovalRepository,
     private val objectMapper: ObjectMapper,
+    private val metrics: AgentChatMetrics,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -62,10 +66,12 @@ class ToolApprovalEventHandler(
      * (pendingApproval 영구 잔존 방지). 이미 확정된 건은 조건부 UPDATE라 건드리지 않는다.
      * RESOLVING은 승인 중계가 진행 중이라 만료 대상이 아니다 — 여기서 EXPIRED로 만들면 방금 claim한
      * 요청이 실행시킨 도구의 resolved tee와 경합한다. 잔존 RESOLVING은 watchdog이 상한 초과 시 치운다.
+     *
+     * **실제로 전이한 건수**를 돌려준다 — 등록해 둔 id 수가 아니다. 대부분은 이미 확정돼 no-op이라,
+     * 둘을 구분하지 않으면 "스트림이 끝날 때마다 승인이 만료된다"로 잘못 읽힌다.
      */
-    fun expirePending(approvalIds: Collection<String>) {
-        approvalIds.forEach { toolApprovalRepository.expireIfPending(it) }
-    }
+    fun expirePending(approvalIds: Collection<String>): Int =
+        approvalIds.count { toolApprovalRepository.expireIfPending(it) }
 
     /** 새로 등록했으면 approvalId를, 필드 누락·계약 위반·중복이면 null을 돌려준다. */
     private fun register(chatId: String, requestedByUserId: String, payload: JsonNode): String? {
@@ -126,6 +132,9 @@ class ToolApprovalEventHandler(
             return
         } else {
             row.resolve(decision)
+            // 대기 시간은 확정된 건에서만 잰다. row가 없는 경로(재시작으로 등록 유실)는 시작
+            // 시각을 모르므로 추정하지 않는다 — 0으로 채우면 분포가 왼쪽으로 무너진다.
+            metrics.approvalResolved(decision, Duration.between(row.createdAt, Instant.now()))
         }
         val verb = if (decision == ToolApprovalStatus.APPROVED) "승인" else "거절"
         val content = "${requestedBy}님이 $verb" + (row?.summary?.let { " → $it" } ?: "")

@@ -7,6 +7,7 @@ import com.heymoa.agentchat.application.exception.AgentChatStreamException
 import com.heymoa.agentchat.application.exception.ChatLockedException
 import com.heymoa.agentchat.domain.AgentChatScope
 import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
+import com.heymoa.agentchat.infra.AgentChatMetrics
 import com.heymoa.note.application.event.NoteChatLockEvent
 import com.heymoa.note.application.event.NoteChatStreamEvent
 import com.heymoa.note.application.event.NoteTopicEvent
@@ -14,6 +15,7 @@ import com.heymoa.user.application.UserNameHandler
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
+import java.time.Duration
 import java.time.Instant
 
 /**
@@ -29,6 +31,7 @@ class RelayNoteSharedChatMessageService(
     private val toolApprovalEventHandler: ToolApprovalEventHandler,
     private val dispatchAgentChatHandler: DispatchAgentChatHandler,
     private val eventPublisher: ApplicationEventPublisher,
+    private val metrics: AgentChatMetrics,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -69,6 +72,10 @@ class RelayNoteSharedChatMessageService(
         // 개인 챗봇과 대칭 — 이 스트림이 등록한 승인만 만료 대상이다(chatId 전체 만료 금지).
         val registeredApprovalIds = mutableSetOf<String>()
         var lockReleasePublished = false
+        val startedAt = System.nanoTime()
+        var eventCount = 0
+        // 개인 챗봇과 같은 이유로 실패를 기본값으로 둔다 — RelayAgentChatMessageService 주석 참고.
+        var outcome = AgentChatMetrics.OUTCOME_FAILED
 
         try {
             val requestedBy = userNameHandler.requireName(userId)
@@ -111,6 +118,7 @@ class RelayNoteSharedChatMessageService(
                         ?: throw ChatLockedException(LOCK_LOST_MESSAGE)
                 },
             ) { name, data ->
+                eventCount++
                 if (name in ToolApprovalEventHandler.TOOL_CALL_ID_SOURCE_EVENTS) {
                     toolApprovalEventHandler.extractToolCallId(name, data)
                         ?.let { (toolCallId, tool) -> toolCallIdToTool[toolCallId] = tool }
@@ -166,6 +174,12 @@ class RelayNoteSharedChatMessageService(
                 if (name == MESSAGE_END_EVENT) publish(NoteChatStreamEvent(noteId, name, data))
                 onEvent(name, data)
             }
+            // finalContent가 null인 것은 AI가 error 이벤트로 끝냈다는 뜻이다(중계 자체는 정상).
+            outcome = if (finalContent != null) {
+                AgentChatMetrics.OUTCOME_COMPLETED
+            } else {
+                AgentChatMetrics.OUTCOME_UPSTREAM_ERROR
+            }
         } finally {
             // 실패 경로용 안전망. 위에서 이미 풀었다면 세대가 달라져 no-op이다.
             if (!lockReleasePublished && noteSharedChatLockHandler.release(lock.chatId, userId, generation)) {
@@ -174,7 +188,25 @@ class RelayNoteSharedChatMessageService(
             // 잠금 해제 뒤 이 스트림의 잔존 PENDING 승인 정리 — 스트림이 끝나면 승인은 더 진행될 수 없다.
             // M2: 여기서 던지면 원래 흐름(정상 종료든 위에서 발생한 예외든)을 삼키므로 감싼다.
             runCatching { toolApprovalEventHandler.expirePending(registeredApprovalIds) }
+                .onSuccess { metrics.approvalExpired(AgentChatMetrics.EXPIRY_SOURCE_STREAM, it) }
                 .onFailure { log.warn("잔존 PENDING 승인 정리 실패: chatId={}", lock.chatId, it) }
+            // 클라이언트가 끊어서 스스로 멈춘 것은 실패가 아니다. 잠금 상실(ChatLockedException)은
+            // 그대로 failed로 둔다 — 남에게 넘어간 것이라 사용자에게는 실패로 끝난 요청이다.
+            if (outcome == AgentChatMetrics.OUTCOME_FAILED && isCancelled()) {
+                outcome = AgentChatMetrics.OUTCOME_CANCELLED
+            }
+            val elapsed = Duration.ofNanos(System.nanoTime() - startedAt)
+            metrics.relayFinished(AgentChatScope.NOTE, outcome, elapsed)
+            // 성공도 남긴다 — RelayAgentChatMessageService와 같은 이유다. noteId를 함께 남기는 것은
+            // 공유 챗봇의 잠금이 노트 단위라, 챗 하나가 아니라 그 노트가 막혔는지를 봐야 하기 때문이다.
+            log.info(
+                "공유 챗봇 중계 종료: noteId={}, chatId={}, outcome={}, durationMs={}, eventCount={}",
+                noteId,
+                lock.chatId,
+                outcome,
+                elapsed.toMillis(),
+                eventCount,
+            )
         }
     }
 

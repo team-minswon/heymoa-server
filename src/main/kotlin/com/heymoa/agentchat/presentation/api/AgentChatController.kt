@@ -111,7 +111,12 @@ class AgentChatController(
                     }
                 }.onSuccess { emitter.complete() }
                     .onFailure { e ->
-                        log.warn("agent 채팅 중계 실패: chatId={}, {}", chatId, e.message)
+                        // 중계의 수명·outcome은 RelayAgentChatMessageService가 한 줄로 남긴다.
+                        // 여기서는 그것이 못 보는 것 — 예외의 정체 — 만 남기고, **취소는 남기지
+                        // 않는다.** 클라이언트가 창을 닫은 것이라 정상 흐름이고, 이미
+                        // outcome=cancelled로 찍혀 있다. 지금까지는 이것까지 WARN이라
+                        // 프로덕션 로그에서 진짜 실패와 구분되지 않았다 (APP-405).
+                        if (!cancelled.get()) log.warn("agent 채팅 중계 실패: chatId={}, {}", chatId, e.message)
                         emitter.completeWithError(e)
                     }
             }
