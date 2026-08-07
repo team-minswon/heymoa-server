@@ -153,7 +153,7 @@ class WorkspaceControllerDocsTest : AbstractDocsTest() {
                     identifier = "getWorkspaces_Success",
                     resourceDetails = workspaceResource(
                         summary = "워크스페이스 목록 조회",
-                        description = "현재 사용자가 참여 중인 워크스페이스 목록을 조회한다.",
+                        description = "현재 사용자가 참여 중인 워크스페이스 목록을 합류한 순서로 조회한다.",
                         responseSchema = "WorkspaceListResponse",
                     ),
                     snippets = arrayOf(
