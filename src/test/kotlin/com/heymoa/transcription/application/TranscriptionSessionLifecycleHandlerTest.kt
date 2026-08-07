@@ -109,7 +109,7 @@ class TranscriptionSessionLifecycleHandlerTest :
                     every { id } returns sessionId
                     every { this@mockk.noteId } returns noteId
                     every { status } returns TranscriptionSessionStatus.READY
-                    every { readyExpiresAt } returns now.plusSeconds(1)
+                    every { isReadyExpired(now) } returns false
                     every { activate(now) } just Runs
                 }
                 every { repository.findById(sessionId) } returns session
@@ -132,7 +132,7 @@ class TranscriptionSessionLifecycleHandlerTest :
                 val session = mockk<TranscriptionSession> {
                     every { this@mockk.noteId } returns noteId
                     every { status } returns TranscriptionSessionStatus.READY
-                    every { readyExpiresAt } returns now
+                    every { isReadyExpired(now) } returns true
                     every { interrupt(TranscriptionSessionEndReason.READY_TIMEOUT, now) } just Runs
                 }
                 every { repository.findById(sessionId) } returns session

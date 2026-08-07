@@ -53,7 +53,7 @@ class TranscriptionSessionLifecycleHandler(
             throw TranscriptionSessionNotActiveException()
         }
         val now = clock.instant()
-        if (!session.readyExpiresAt.isAfter(now)) {
+        if (session.isReadyExpired(now)) {
             session.interrupt(TranscriptionSessionEndReason.READY_TIMEOUT, now)
             note.pauseMeeting()
             throw TranscriptionSessionNotActiveException()

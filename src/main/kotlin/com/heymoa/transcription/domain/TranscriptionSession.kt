@@ -45,9 +45,13 @@ class TranscriptionSession private constructor(
         require(noteId.length == 13) { "노트 ID는 13자리여야 합니다." }
     }
 
+    /** READY인 채로 [readyExpiresAt]에 도달했는지. 만료 시각 정각은 이미 만료다. */
+    fun isReadyExpired(now: Instant): Boolean =
+        status == TranscriptionSessionStatus.READY && !readyExpiresAt.isAfter(now)
+
     fun activate(now: Instant) {
         require(status == TranscriptionSessionStatus.READY) { "READY 세션만 시작할 수 있습니다." }
-        require(now.isBefore(readyExpiresAt)) { "만료된 세션은 시작할 수 없습니다." }
+        require(!isReadyExpired(now)) { "만료된 세션은 시작할 수 없습니다." }
         status = TranscriptionSessionStatus.ACTIVE
         startedAt = now
     }
