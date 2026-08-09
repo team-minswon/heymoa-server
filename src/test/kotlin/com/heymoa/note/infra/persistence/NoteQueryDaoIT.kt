@@ -136,6 +136,25 @@ class NoteQueryDaoIT(
         assertThat(fresh.meetingStartedBy).isNull()
     }
 
+    @Test
+    fun `기록을 시작한 순서 내림차순으로 세우고 기록 전 노트는 만든 시각으로 세운다`() {
+        val project = fixtures.project(fixtures.workspace())
+        // **만든 순서와 기록한 순서를 일부러 엇갈리게 둔다.** 둘이 같으면 createdAt으로 세우던
+        // 예전 구현도 같은 답을 내서, 이 테스트가 통과해도 정렬이 바뀌었다는 것을 보증하지 못한다.
+        val laterRecorded = fixtures.note(project, "나중에 기록한 회의")
+        val earlierRecorded = fixtures.note(project, "먼저 기록한 회의")
+        val neverRecorded = fixtures.note(project, "아직 기록하지 않은 회의")
+        saveCompletedSession(requireNotNull(laterRecorded.id), Instant.parse("2026-07-16T00:00:00Z"))
+        saveCompletedSession(requireNotNull(earlierRecorded.id), Instant.parse("2026-07-15T00:00:00Z"))
+
+        val notes = noteQueryDao.findAllByProjectId(requireNotNull(project.id))
+
+        // 기록이 없는 노트는 만든 시각(지금)으로 서므로 맨 위다 — 방금 만든 노트가 바닥에
+        // 가라앉지 않아야 한다. createdAt으로 세우면 아래 둘의 순서가 뒤집힌다.
+        assertThat(notes.map { it.noteId })
+            .containsExactly(neverRecorded.id, laterRecorded.id, earlierRecorded.id)
+    }
+
     private fun saveCompletedSession(noteId: String, startedAt: Instant): TranscriptionSession {
         val session = TranscriptionSession.create(noteId, startedAt.plusSeconds(30))
         session.activate(startedAt)

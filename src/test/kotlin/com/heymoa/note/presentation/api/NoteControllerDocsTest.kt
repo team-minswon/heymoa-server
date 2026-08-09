@@ -130,7 +130,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
                     identifier = "getNotes_Success",
                     resourceDetails = noteResource(
                         "노트 목록 조회",
-                        "프로젝트의 노트 목록을 조회한다.",
+                        "프로젝트의 노트 목록을 조회한다. 회의를 기록하기 시작한 시각 내림차순이고, 한 번도 기록하지 않은 노트는 만든 시각으로 선다.",
                         responseSchema = "NoteListResponse",
                     ),
                     snippets = arrayOf(
@@ -242,7 +242,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
             "BAD_REQUEST",
             "getNotes_BadRequest",
             "노트 목록 조회",
-            "프로젝트의 노트 목록을 조회한다.",
+            "프로젝트의 노트 목록을 조회한다. 회의를 기록하기 시작한 시각 내림차순이고, 한 번도 기록하지 않은 노트는 만든 시각으로 선다.",
             pathParameters = listOf(projectIdParameter()),
         )
         mockMvc.perform(get("/v1/notes/{noteId}", "short").accept(MediaType.APPLICATION_JSON))
@@ -293,7 +293,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
                 code,
                 "getNotes_$suffix",
                 "노트 목록 조회",
-                "프로젝트의 노트 목록을 조회한다.",
+                "프로젝트의 노트 목록을 조회한다. 회의를 기록하기 시작한 시각 내림차순이고, 한 번도 기록하지 않은 노트는 만든 시각으로 선다.",
                 pathParameters = listOf(projectIdParameter()),
             )
         }
