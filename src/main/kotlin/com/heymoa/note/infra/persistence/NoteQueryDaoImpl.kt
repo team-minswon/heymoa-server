@@ -39,7 +39,6 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
             .from(note)
             .leftJoin(user).on(user.id.eq(note.meetingStartedById))
             .where(note.projectId.eq(projectId))
-            .orderBy(note.createdAt.desc(), note.id.desc())
             .fetch()
         if (notes.isEmpty()) return emptyList()
 
@@ -64,7 +63,7 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
                 meetingStartedBy = projection.toStarter(),
                 participants = participantsByNoteId[projection.noteId].orEmpty().map { it.toInfo() },
             )
-        }
+        }.sortedWith(LIST_ORDER)
     }
 
     /**
@@ -125,5 +124,26 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
         val started = startedAt ?: return 0
         val ended = endedAt ?: return 0
         return Duration.between(started, ended).toMillis().coerceAtLeast(0)
+    }
+
+    companion object {
+        /**
+         * **기록을 시작한 순서 내림차순.** 회의 목록은 "무엇을 마지막으로 만졌나"가 아니라
+         * "언제 열렸나"로 찾는 기록이다. `updatedAt`으로 세우면 제목만 고쳐도 그 노트가 맨 위로
+         * 튀어 오른다 — 회의가 열린 순서와 무관한 사건이 순서를 흔든다.
+         *
+         * 한 번도 기록하지 않은 노트는 시작 시각이 없으므로 만든 시각으로 세운다. `null`을
+         * 바닥으로 밀면 방금 만든 노트가 목록 끝에 가라앉아 찾지 못한다.
+         *
+         * **정렬의 주인은 여기 하나다.** `meetingStartedAt`은 전사 세션에서 조립하는 값이라
+         * SQL `order by`로는 세울 수 없어서 DAO의 `orderBy`를 걷어냈다. 두 곳에 순서가 있으면
+         * 어느 쪽이 이기는지가 조립 순서에 달린다.
+         *
+         * ponytail: 프로젝트 단위 전건 조회라 메모리 정렬. 목록에 페이지네이션이 붙으면
+         * `min(started_at)` 서브쿼리로 SQL에 내려야 한다.
+         */
+        private val LIST_ORDER =
+            compareByDescending<NoteListProjection> { it.meetingStartedAt ?: it.createdAt }
+                .thenByDescending { it.noteId }
     }
 }
