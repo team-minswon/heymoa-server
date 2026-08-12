@@ -49,9 +49,6 @@ src/main/kotlin/com/heymoa/<도메인>/
 도메인은 `note` `analysis` `transcription` `auth` `notification` `integration` `agentchat`
 `agentcontext` `workspace` `user` `project`이고, 가로지르는 것은 `common`입니다.
 
-의존 방향은 `Service → Handler → Repository/Infra` 한쪽입니다.
-**`Service → Service` 직접 호출을 금지합니다.**
-
 | 경로 | 무엇 |
 |---|---|
 | `asyncapi.yml` | WebSocket 계약 **원본**. 루트에 하나 |
@@ -70,12 +67,12 @@ src/main/kotlin/com/heymoa/<도메인>/
 | REST 문서화 테스트·지원 코드 | [`src/test/.../support/docs/AGENTS.md`](src/test/kotlin/com/heymoa/support/docs/AGENTS.md) |
 | WebSocket 계약·DTO | [`src/test/.../support/docs/asyncapi/AGENTS.md`](src/test/kotlin/com/heymoa/support/docs/asyncapi/AGENTS.md) |
 | 공용 계약이 어디가 원본인가 | docs repo(`../docs`) `main`의 `INDEX.md` → 현재 단계 폴더의 `interfaces/api-registry.md` |
-| 코드 리뷰 | [`AGENTS.md`](AGENTS.md) + skill [`code-review`](.claude/skills/code-review/SKILL.md) |
+| 코드 리뷰 | skill [`code-review`](.claude/skills/code-review/SKILL.md) |
 
 ## 하네스
 
 항상 걸리는 규칙은 `.claude/rules/`에 있고 매 세션 로드됩니다. 부를 때만 읽는 절차는
-`.claude/skills/`입니다. 둘 다 [`harness/v002-2026-07-30/`](harness/v002-2026-07-30/README.md)를
+`.claude/skills/`입니다. 둘 다 [`harness/v003-2026-08-13/`](harness/v003-2026-08-13/README.md)를
 가리키는 심링크입니다. 무엇이 어디 있는지는 그 README에 있습니다.
 
 **hook은 없습니다.** 규칙은 rule에 적혀 있고 지키는 것은 읽는 쪽에 맡깁니다.
