@@ -61,7 +61,7 @@ class NoteDeleteCascadeIT(
             TranscriptionSession.create(noteId, Instant.parse("2026-08-01T00:00:00Z")),
         )
         val segment = transcriptSegmentJpaRepository.saveAndFlush(
-            TranscriptSegment.create(requireNotNull(session.id), 1, "안녕하세요", 0, 1_000),
+            TranscriptSegment.create(requireNotNull(session.id), session.noteId, 1, "안녕하세요", 0, 1_000),
         )
         val analysisJob = analysisJobJpaRepository.saveAndFlush(AnalysisJob.create(noteId))
         // V23의 두 테이블. 항목은 노트와 잡 둘 다에서 CASCADE가 닿고, 근거는 항목과 세그먼트 둘

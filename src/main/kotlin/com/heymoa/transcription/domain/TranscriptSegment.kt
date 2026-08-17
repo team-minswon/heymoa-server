@@ -12,6 +12,13 @@ import jakarta.persistence.Table
 class TranscriptSegment private constructor(
     @Column(length = 13, nullable = false)
     val transcriptionSessionId: String,
+    /**
+     * 소속이 세션 → 노트로 옮겨졌다. `sequence` 의 범위도 노트 안이다.
+     *
+     * 세션 id 는 남는다 — 좌표를 역산할 수 있어야 마이그레이션을 되돌릴 수 있다.
+     */
+    @Column(length = 13, nullable = false)
+    val noteId: String,
     @Column(nullable = false)
     val sequence: Long,
     text: String,
@@ -28,8 +35,19 @@ class TranscriptSegment private constructor(
     @Column(nullable = false, columnDefinition = "TEXT")
     val text: String = text.trim()
 
+    /** partial 을 이어 붙일 키. 발화 하나에 하나다. */
+    @Column(length = 13)
+    var utteranceId: String? = null
+        protected set
+
+    /** PRO-32 가 회의 뒤에 채운다. 겹침이 0이면 붙지 않는다. */
+    @Column(length = 8)
+    var speakerLabel: String? = null
+        protected set
+
     init {
         require(transcriptionSessionId.length == 13) { "전사 세션 ID는 13자리여야 합니다." }
+        require(noteId.length == 13) { "노트 ID는 13자리여야 합니다." }
         require(sequence > 0) { "전사 순서는 양수여야 합니다." }
         require(this.text.isNotEmpty()) { "확정 전사 본문은 비어 있을 수 없습니다." }
         require(startedAtMs >= 0) { "시작 시각은 음수일 수 없습니다." }
@@ -42,12 +60,14 @@ class TranscriptSegment private constructor(
     companion object {
         fun create(
             transcriptionSessionId: String,
+            noteId: String,
             sequence: Long,
             text: String,
             startedAtMs: Long,
             endedAtMs: Long,
         ): TranscriptSegment = TranscriptSegment(
             transcriptionSessionId,
+            noteId,
             sequence,
             text,
             startedAtMs,

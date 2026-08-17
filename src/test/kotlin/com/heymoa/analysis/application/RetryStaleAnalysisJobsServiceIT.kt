@@ -203,7 +203,7 @@ class RetryStaleAnalysisJobsServiceIT(
             TranscriptionSession.create(noteId, Instant.now().plusSeconds(600)),
         )
         transcriptSegmentJpaRepository.saveAndFlush(
-            TranscriptSegment.create(requireNotNull(session.id), 1, "안건을 공유했습니다", 0, 1200),
+            TranscriptSegment.create(requireNotNull(session.id), session.noteId, 1, "안건을 공유했습니다", 0, 1200),
         )
     }
 

@@ -7,6 +7,7 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
+import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
@@ -117,7 +118,7 @@ class TranscriptionSessionLifecycleHandlerIT(
 
     private fun saveActiveSession(note: Note): TranscriptionSession {
         val session = TranscriptionSession.create(requireNotNull(note.id), clock.instant().plusSeconds(60))
-        session.activate(clock.instant())
+        session.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
         return sessionJpaRepository.saveAndFlush(session)
     }
 

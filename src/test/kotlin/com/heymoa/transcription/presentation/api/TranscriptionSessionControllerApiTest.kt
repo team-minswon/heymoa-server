@@ -2,6 +2,7 @@ package com.heymoa.transcription.presentation.api
 
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
@@ -39,7 +40,7 @@ class TranscriptionSessionControllerApiTest(
             requireNotNull(fixture.note.id),
             now.plusSeconds(60),
         )
-        session.activate(now)
+        session.activate(now, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
         session.interrupt(TranscriptionSessionEndReason.CLIENT_DISCONNECTED, now.plusSeconds(10))
         sessionJpaRepository.saveAndFlush(session)
 
@@ -110,10 +111,12 @@ class TranscriptionSessionControllerApiTest(
             requireNotNull(fixture.note.id),
             now.plusSeconds(60),
         )
-        session.activate(now)
+        session.activate(now, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
         session.complete(now.plusSeconds(10))
         sessionJpaRepository.saveAndFlush(session)
-        segmentJpaRepository.saveAndFlush(TranscriptSegment.create(requireNotNull(session.id), 1, "확정", 0, 1000))
+        segmentJpaRepository.saveAndFlush(
+            TranscriptSegment.create(requireNotNull(session.id), session.noteId, 1, "확정", 0, 1000),
+        )
 
         given().cookie(cookieName(), accessToken(fixture.user))
             .get("/v1/notes/${fixture.note.id}/transcript")

@@ -14,6 +14,7 @@ import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.transcription.application.TranscriptionSessionLifecycleHandler
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
+import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
@@ -88,7 +89,7 @@ class EndMeetingServiceIT(
             requireNotNull(fixture.note.id),
             clock.instant().plusSeconds(60),
         )
-        session.activate(clock.instant())
+        session.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
         sessionJpaRepository.saveAndFlush(session)
 
         assertThatThrownBy { service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id)) }
@@ -111,7 +112,7 @@ class EndMeetingServiceIT(
         val session = TranscriptionSession.create(
             requireNotNull(fixture.note.id),
             clock.instant().plusSeconds(60),
-        ).also { it.activate(clock.instant()) }
+        ).also { it.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT) }
         sessionJpaRepository.saveAndFlush(session)
 
         lifecycleHandler.complete(requireNotNull(session.id))
@@ -156,7 +157,7 @@ class EndMeetingServiceIT(
         val session = TranscriptionSession.create(
             requireNotNull(fixture.note.id),
             clock.instant().plusSeconds(60),
-        ).also { it.activate(clock.instant()) }
+        ).also { it.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT) }
         sessionJpaRepository.saveAndFlush(session)
         val start = CyclicBarrier(2)
         val executor = Executors.newFixedThreadPool(2)

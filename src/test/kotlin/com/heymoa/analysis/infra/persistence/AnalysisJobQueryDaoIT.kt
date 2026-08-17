@@ -80,7 +80,14 @@ class AnalysisJobQueryDaoIT(
         )
         return requireNotNull(
             transcriptSegmentJpaRepository.saveAndFlush(
-                TranscriptSegment.create(requireNotNull(session.id), 1, "그럼 결제 쪽부터 보죠", 252_000, 254_000),
+                TranscriptSegment.create(
+                    requireNotNull(session.id),
+                    session.noteId,
+                    1,
+                    "그럼 결제 쪽부터 보죠",
+                    252_000,
+                    254_000,
+                ),
             ).id,
         )
     }

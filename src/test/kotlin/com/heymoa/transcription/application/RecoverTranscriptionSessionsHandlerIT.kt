@@ -7,6 +7,7 @@ import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.project.domain.Project
 import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
@@ -43,11 +44,11 @@ class RecoverTranscriptionSessionsHandlerIT(
         val notes = fixture.notes
         val ready = saveSession(notes[0])
         val active = saveSession(notes[1]).also {
-            it.activate(clock.instant())
+            it.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
             sessionJpaRepository.saveAndFlush(it)
         }
         val completed = saveSession(notes[2]).also {
-            it.activate(clock.instant())
+            it.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
             it.complete(clock.instant())
             sessionJpaRepository.saveAndFlush(it)
         }

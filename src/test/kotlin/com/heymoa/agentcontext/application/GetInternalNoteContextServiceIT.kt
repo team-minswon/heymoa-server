@@ -8,6 +8,7 @@ import com.heymoa.analysis.infra.persistence.MeetingItemJpaRepository
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
@@ -31,11 +32,15 @@ class GetInternalNoteContextServiceIT(
     fun `전사를 시간순으로, 성공한 분석과 함께 반환한다`() {
         val fixture = fixture()
         val session = TranscriptionSession.create(fixture.noteId, Instant.now().plusSeconds(600))
-        session.activate(Instant.now())
+        session.activate(Instant.now(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
         transcriptionSessionJpaRepository.saveAndFlush(session)
         val sessionId = requireNotNull(session.id)
-        transcriptSegmentJpaRepository.saveAndFlush(TranscriptSegment.create(sessionId, 2, "둘째 발화", 5000, 8000))
-        transcriptSegmentJpaRepository.saveAndFlush(TranscriptSegment.create(sessionId, 1, "첫 발화", 0, 4000))
+        transcriptSegmentJpaRepository.saveAndFlush(
+            TranscriptSegment.create(sessionId, fixture.noteId, 2, "둘째 발화", 5000, 8000),
+        )
+        transcriptSegmentJpaRepository.saveAndFlush(
+            TranscriptSegment.create(sessionId, fixture.noteId, 1, "첫 발화", 0, 4000),
+        )
         saveSucceededJob(fixture.noteId)
 
         val context = service(fixture.noteId)

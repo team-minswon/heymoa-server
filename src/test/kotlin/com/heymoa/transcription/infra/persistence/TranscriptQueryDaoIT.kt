@@ -3,6 +3,7 @@ package com.heymoa.transcription.infra.persistence
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.application.TranscriptQueryDao
+import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import org.assertj.core.api.Assertions.assertThat
@@ -23,15 +24,18 @@ class TranscriptQueryDaoIT(
         val firstSession = saveCompletedSession(requireNotNull(note.id), Instant.parse("2026-07-13T00:00:00Z"))
         val secondSession = saveCompletedSession(requireNotNull(note.id), Instant.parse("2026-07-13T00:01:00Z"))
         val otherSession = saveCompletedSession(requireNotNull(other.id), Instant.parse("2026-07-13T00:02:00Z"))
-        segmentJpaRepository.saveAndFlush(TranscriptSegment.create(requireNotNull(firstSession.id), 2, "둘", 10, 20))
         segmentJpaRepository.saveAndFlush(
-            TranscriptSegment.create(requireNotNull(firstSession.id), 1, "하나", 0, 10),
+            TranscriptSegment.create(requireNotNull(firstSession.id), firstSession.noteId, 2, "둘", 10, 20),
         )
         segmentJpaRepository.saveAndFlush(
-            TranscriptSegment.create(requireNotNull(secondSession.id), 1, "셋", 0, 10),
+            TranscriptSegment.create(requireNotNull(firstSession.id), firstSession.noteId, 1, "하나", 0, 10),
         )
         segmentJpaRepository.saveAndFlush(
-            TranscriptSegment.create(requireNotNull(otherSession.id), 1, "제외", 0, 10),
+            // sequence 는 이제 노트 안에서 이어진다 — 세션이 바뀌어도 1로 안 돌아간다
+            TranscriptSegment.create(requireNotNull(secondSession.id), secondSession.noteId, 3, "셋", 60_000, 60_010),
+        )
+        segmentJpaRepository.saveAndFlush(
+            TranscriptSegment.create(requireNotNull(otherSession.id), otherSession.noteId, 1, "제외", 0, 10),
         )
 
         val transcript = transcriptQueryDao.findAllByNoteId(requireNotNull(note.id))
@@ -48,10 +52,10 @@ class TranscriptQueryDaoIT(
         val session = saveCompletedSession(requireNotNull(note.id), Instant.parse("2026-07-13T00:00:00Z"))
         val otherSession = saveCompletedSession(requireNotNull(other.id), Instant.parse("2026-07-13T00:01:00Z"))
         val own = segmentJpaRepository.saveAndFlush(
-            TranscriptSegment.create(requireNotNull(session.id), 1, "하나", 0, 10),
+            TranscriptSegment.create(requireNotNull(session.id), session.noteId, 1, "하나", 0, 10),
         )
         segmentJpaRepository.saveAndFlush(
-            TranscriptSegment.create(requireNotNull(otherSession.id), 1, "제외", 0, 10),
+            TranscriptSegment.create(requireNotNull(otherSession.id), otherSession.noteId, 1, "제외", 0, 10),
         )
 
         val ids = transcriptQueryDao.findSegmentIdsByNoteId(requireNotNull(note.id))
@@ -61,7 +65,7 @@ class TranscriptQueryDaoIT(
 
     private fun saveCompletedSession(noteId: String, startedAt: Instant): TranscriptionSession {
         val session = TranscriptionSession.create(noteId, startedAt.plusSeconds(60))
-        session.activate(startedAt)
+        session.activate(startedAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
         session.complete(startedAt.plusSeconds(10))
         return sessionJpaRepository.saveAndFlush(session)
     }

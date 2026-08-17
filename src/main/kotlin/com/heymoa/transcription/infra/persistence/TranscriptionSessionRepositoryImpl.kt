@@ -33,6 +33,8 @@ class TranscriptionSessionRepositoryImpl(
     override fun findAllOpen(): List<TranscriptionSession> =
         transcriptionSessionJpaRepository.findAllByStatusIn(OPEN_STATUSES)
 
+    override fun sumEndedDurationMs(noteId: String): Long = transcriptionSessionJpaRepository.sumEndedDurationMs(noteId)
+
     override fun flush() = transcriptionSessionJpaRepository.flush()
 
     private companion object {
