@@ -11,6 +11,7 @@ import com.heymoa.transcription.application.dto.ActivatedTranscriptionSession
 import com.heymoa.transcription.application.dto.TranscriptionSessionResult
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
+import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import org.springframework.context.ApplicationEventPublisher
@@ -58,7 +59,14 @@ class TranscriptionSessionLifecycleHandler(
             note.pauseMeeting()
             throw TranscriptionSessionNotActiveException()
         }
-        session.activate(now)
+        // 앞선 세션들의 길이 합이 이 세션의 회의 축 원점이다. 여기서 확정해 두면 이 세션이
+        // 저장하는 모든 발화가 같은 원점을 쓴다.
+        session.activate(
+            now,
+            sessionRepository.sumEndedDurationMs(session.noteId),
+            CaptureContract.SAMPLE_RATE,
+            CaptureContract.CHANNEL_COUNT,
+        )
         eventPublisher.publishEvent(
             NoteRecordingStartedEvent(session.noteId, requireNotNull(session.id)),
         )

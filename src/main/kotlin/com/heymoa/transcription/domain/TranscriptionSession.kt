@@ -41,6 +41,60 @@ class TranscriptionSession private constructor(
     var endReason: TranscriptionSessionEndReason? = null
         protected set
 
+    /**
+     * 늦게 도착한 옛 서버의 쓰기를 막는다.
+     *
+     * 부분 유니크 인덱스는 새 행 생성만 막고 **이전 서버의 후속 쓰기는 못 막는다** —
+     * 배포 중 옛 서버가 계속 토큰과 오브젝트를 쓰는 동안 새 서버가 세션을 열 수 있다.
+     */
+    @Column(nullable = false)
+    var generation: Int = 1
+        protected set
+
+    /** 회의 축에서 이 세션이 시작한 자리. 앞선 세션들의 길이 합이다. */
+    @Column
+    var noteOffsetMs: Long? = null
+        protected set
+
+    /** 회의 축 원점의 실제 시각. */
+    @Column
+    var anchorAt: Instant? = null
+        protected set
+
+    /** 실제로 열린 값. 임의 레이트를 못 여는 기기가 있어 계약값과 다를 수 있다. */
+    @Column
+    var sampleRate: Int? = null
+        protected set
+
+    @Column
+    var channelCount: Int? = null
+        protected set
+
+    /** 소리가 있는 샘플 수. 받은 바이트 ÷ 2. */
+    @Column
+    var audioSamples: Long? = null
+        protected set
+
+    /**
+     * 회의 축 길이. `audioSamples` + 그 안의 공백.
+     *
+     * 다음 세션의 `noteOffsetMs` 는 **이 값**의 합에서 나온다. `audioSamples` 로 더하면
+     * 잃은 만큼 뒤가 당겨진다.
+     */
+    @Column
+    var captureSpanSamples: Long? = null
+        protected set
+
+    /** 정상 종료 때 클라이언트가 준 값. 조각을 하나도 못 보냈으면 -1. */
+    @Column
+    var finalChunkSeq: Int? = null
+        protected set
+
+    /** 워치독이 읽는다. */
+    @Column
+    var lastChunkAt: Instant? = null
+        protected set
+
     init {
         require(noteId.length == 13) { "노트 ID는 13자리여야 합니다." }
     }
@@ -49,11 +103,28 @@ class TranscriptionSession private constructor(
     fun isReadyExpired(now: Instant): Boolean =
         status == TranscriptionSessionStatus.READY && !readyExpiresAt.isAfter(now)
 
-    fun activate(now: Instant) {
+    /**
+     * [noteOffsetMs] 는 이 노트에서 **앞선 세션들의 길이 합**이다. 중지한 시간은 안 들어간다 —
+     * 회의 축에서 제외이기 때문이다. 여기서 확정해 두면 이 세션이 저장하는 모든 발화가
+     * 같은 원점을 쓴다.
+     */
+    fun activate(now: Instant, noteOffsetMs: Long, sampleRate: Int, channelCount: Int) {
         require(status == TranscriptionSessionStatus.READY) { "READY 세션만 시작할 수 있습니다." }
         require(!isReadyExpired(now)) { "만료된 세션은 시작할 수 없습니다." }
+        require(noteOffsetMs >= 0) { "회의 축 원점은 음수일 수 없습니다." }
+        require(sampleRate > 0) { "샘플레이트는 양수여야 합니다." }
+        require(channelCount > 0) { "채널 수는 양수여야 합니다." }
         status = TranscriptionSessionStatus.ACTIVE
         startedAt = now
+        this.noteOffsetMs = noteOffsetMs
+        this.anchorAt = now
+        this.sampleRate = sampleRate
+        this.channelCount = channelCount
+    }
+
+    /** 조각이 도착했다. 워치독이 이 시각으로 죽은 세션을 가른다. */
+    fun touchChunk(now: Instant) {
+        lastChunkAt = now
     }
 
     fun complete(now: Instant) {

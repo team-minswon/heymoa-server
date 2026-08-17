@@ -8,4 +8,6 @@ import org.springframework.stereotype.Repository
 class TranscriptSegmentRepositoryImpl(private val transcriptSegmentJpaRepository: TranscriptSegmentJpaRepository) :
     TranscriptSegmentRepository {
     override fun save(segment: TranscriptSegment): TranscriptSegment = transcriptSegmentJpaRepository.save(segment)
+
+    override fun nextSequence(noteId: String): Long = transcriptSegmentJpaRepository.maxSequence(noteId) + 1
 }

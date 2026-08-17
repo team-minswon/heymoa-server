@@ -25,4 +25,21 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
     ): TranscriptionSession?
 
     fun findAllByStatusIn(statuses: Collection<TranscriptionSessionStatus>): List<TranscriptionSession>
+
+    /**
+     * 이 노트에서 이미 끝난 세션들의 **길이 합**. 다음 세션의 회의 축 원점이다.
+     *
+     * 세션 길이만 더하고 사이는 안 더한다 — 중지는 회의 축에서 제외다.
+     */
+    @Query(
+        """
+        select coalesce(sum(
+            cast(function('date_part', 'epoch', s.endedAt) as long) * 1000
+          - cast(function('date_part', 'epoch', s.startedAt) as long) * 1000
+        ), 0)
+        from TranscriptionSession s
+        where s.noteId = :noteId and s.startedAt is not null and s.endedAt is not null
+        """,
+    )
+    fun sumEndedDurationMs(noteId: String): Long
 }

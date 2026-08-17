@@ -178,7 +178,14 @@ class PersistAnalysisResultServiceIT(
         return (1..count).map {
             requireNotNull(
                 transcriptSegmentJpaRepository.saveAndFlush(
-                    TranscriptSegment.create(requireNotNull(session.id), it.toLong(), "발화 $it", 0, 1_000),
+                    TranscriptSegment.create(
+                        requireNotNull(session.id),
+                        session.noteId,
+                        it.toLong(),
+                        "발화 $it",
+                        0,
+                        1_000,
+                    ),
                 ).id,
             )
         }

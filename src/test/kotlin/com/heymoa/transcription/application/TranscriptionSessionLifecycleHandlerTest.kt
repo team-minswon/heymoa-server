@@ -9,6 +9,7 @@ import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
+import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
@@ -110,8 +111,9 @@ class TranscriptionSessionLifecycleHandlerTest :
                     every { this@mockk.noteId } returns noteId
                     every { status } returns TranscriptionSessionStatus.READY
                     every { isReadyExpired(now) } returns false
-                    every { activate(now) } just Runs
+                    every { activate(now, 0, 16_000, 1) } just Runs
                 }
+                every { repository.sumEndedDurationMs(noteId) } returns 0
                 every { repository.findById(sessionId) } returns session
                 every { repository.findByIdForUpdate(sessionId) } returns session
                 every { noteAccessHandler.requireNoteMemberForUpdate(userId, noteId) } returns mockk {
@@ -122,7 +124,9 @@ class TranscriptionSessionLifecycleHandlerTest :
                 handler.activate(userId, sessionId)
 
                 verify(exactly = 1) { noteAccessHandler.requireNoteMemberForUpdate(userId, noteId) }
-                verify(exactly = 1) { session.activate(now) }
+                verify(exactly = 1) {
+                    session.activate(now, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+                }
                 verify(exactly = 1) {
                     eventPublisher.publishEvent(NoteRecordingStartedEvent(noteId, sessionId))
                 }
@@ -168,7 +172,9 @@ class TranscriptionSessionLifecycleHandlerTest :
                     handler.activate(userId, sessionId)
                 }
 
-                verify(exactly = 0) { session.activate(any()) }
+                verify(exactly = 0) {
+                    session.activate(any(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+                }
             }
 
             it("시작자가 아니면 활성화를 거부한다") {
@@ -185,7 +191,9 @@ class TranscriptionSessionLifecycleHandlerTest :
                     handler.activate(userId, sessionId)
                 }
 
-                verify(exactly = 0) { session.activate(any()) }
+                verify(exactly = 0) {
+                    session.activate(any(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+                }
             }
         }
 

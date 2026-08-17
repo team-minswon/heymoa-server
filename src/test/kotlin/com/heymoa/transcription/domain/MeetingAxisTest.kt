@@ -1,0 +1,92 @@
+package com.heymoa.transcription.domain
+
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.Nested
+import org.junit.jupiter.api.Test
+
+class MeetingAxisTest {
+    @Nested
+    inner class ToMeetingMs {
+        @Test
+        fun `첫 세션은 원점이 0이라 샘플이 그대로 시각이 된다`() {
+            assertThat(MeetingAxis.toMeetingMs(16_000, 16_000, 0)).isEqualTo(1_000)
+        }
+
+        @Test
+        fun `두 번째 세션은 앞선 세션들의 길이만큼 밀린다`() {
+            // 앞 세션이 10분이었다
+            assertThat(MeetingAxis.toMeetingMs(16_000, 16_000, 600_000))
+                .isEqualTo(601_000)
+        }
+
+        @Test
+        fun `나눠떨어지지 않으면 내림한다`() {
+            // 1 샘플 = 0.0625ms
+            assertThat(MeetingAxis.toMeetingMs(1, 16_000, 0)).isEqualTo(0)
+            assertThat(MeetingAxis.toMeetingMs(15, 16_000, 0)).isEqualTo(0)
+            assertThat(MeetingAxis.toMeetingMs(16, 16_000, 0)).isEqualTo(1)
+        }
+
+        @Test
+        fun `세션마다 레이트가 달라도 각자의 값으로 변환한다`() {
+            // 16 kHz 를 못 여는 기기가 48 kHz 로 열렸다
+            assertThat(MeetingAxis.toMeetingMs(48_000, 48_000, 0)).isEqualTo(1_000)
+        }
+
+        @Test
+        fun `한 시간짜리 회의에서도 오차가 안 쌓인다`() {
+            // 정수 샘플로 한 번에 나누므로 누적 오차가 없다
+            val oneHourSamples = 16_000L * 3_600
+            assertThat(MeetingAxis.toMeetingMs(oneHourSamples, 16_000, 0))
+                .isEqualTo(3_600_000)
+        }
+
+        @Test
+        fun `음수 입력을 거부한다`() {
+            assertThatThrownBy { MeetingAxis.toMeetingMs(-1, 16_000, 0) }
+                .isInstanceOf(IllegalArgumentException::class.java)
+            assertThatThrownBy { MeetingAxis.toMeetingMs(0, 0, 0) }
+                .isInstanceOf(IllegalArgumentException::class.java)
+        }
+    }
+
+    @Nested
+    inner class ToCaptureSamples {
+        @Test
+        fun `원점을 빼고 되짚는다`() {
+            assertThat(MeetingAxis.toCaptureSamples(601_000, 16_000, 600_000))
+                .isEqualTo(16_000)
+        }
+
+        @Test
+        fun `왕복하면 최대 한 샘플이 준다 — 저장 정본은 샘플 쪽이다`() {
+            val samples = 12_345L
+            val ms = MeetingAxis.toMeetingMs(samples, 16_000, 0)
+            val back = MeetingAxis.toCaptureSamples(ms, 16_000, 0)
+            assertThat(back).isLessThanOrEqualTo(samples)
+            assertThat(samples - back).isLessThan(16)
+        }
+
+        @Test
+        fun `세션 원점보다 앞선 좌표를 거부한다`() {
+            assertThatThrownBy { MeetingAxis.toCaptureSamples(100, 16_000, 600_000) }
+                .isInstanceOf(IllegalArgumentException::class.java)
+        }
+    }
+
+    @Nested
+    inner class SamplesOf {
+        @Test
+        fun `바이트를 둘로 나눈다`() {
+            assertThat(MeetingAxis.samplesOf(3_200)).isEqualTo(1_600)
+            assertThat(MeetingAxis.samplesOf(0)).isEqualTo(0)
+        }
+
+        @Test
+        fun `홀수 바이트는 잘린 샘플이라 오류다`() {
+            assertThatThrownBy { MeetingAxis.samplesOf(3) }
+                .isInstanceOf(IllegalArgumentException::class.java)
+        }
+    }
+}

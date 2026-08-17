@@ -22,13 +22,15 @@ class TranscriptionSessionTest :
 
             it("READY를 ACTIVE로 전환한다") {
                 val session = ready()
-                session.activate(createdAt)
+                session.activate(createdAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
                 session.status shouldBe TranscriptionSessionStatus.ACTIVE
                 session.startedAt shouldBe createdAt
             }
 
             it("ACTIVE를 COMPLETED로 전환한다") {
-                val session = ready().also { it.activate(createdAt) }
+                val session = ready().also {
+                    it.activate(createdAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+                }
                 val endedAt = createdAt.plusSeconds(10)
                 session.complete(endedAt)
                 session.status shouldBe TranscriptionSessionStatus.COMPLETED
@@ -47,16 +49,24 @@ class TranscriptionSessionTest :
                 val session = ready().also {
                     it.interrupt(TranscriptionSessionEndReason.INTERNAL_ERROR, createdAt)
                 }
-                shouldThrow<IllegalArgumentException> { session.activate(createdAt) }
+                shouldThrow<IllegalArgumentException> {
+                    session.activate(createdAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+                }
             }
 
             it("만료 시각 이후 READY 활성화를 거부한다") {
-                shouldThrow<IllegalArgumentException> { ready().activate(expiresAt) }
+                shouldThrow<IllegalArgumentException> {
+                    ready().activate(expiresAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+                }
             }
 
             it("READY가 아닌 세션 활성화를 거부한다") {
-                val active = ready().also { it.activate(createdAt) }
-                shouldThrow<IllegalArgumentException> { active.activate(createdAt) }
+                val active = ready().also {
+                    it.activate(createdAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+                }
+                shouldThrow<IllegalArgumentException> {
+                    active.activate(createdAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+                }
             }
 
             it("ACTIVE가 아닌 세션 완료를 거부한다") {
@@ -64,7 +74,9 @@ class TranscriptionSessionTest :
             }
 
             it("ACTIVE도 사유와 함께 INTERRUPTED로 전환한다") {
-                val session = ready().also { it.activate(createdAt) }
+                val session = ready().also {
+                    it.activate(createdAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+                }
                 session.interrupt(TranscriptionSessionEndReason.INTERNAL_ERROR, createdAt)
                 session.status shouldBe TranscriptionSessionStatus.INTERRUPTED
             }
@@ -78,13 +90,15 @@ class TranscriptionSessionTest :
             }
 
             it("READY가 아닌 세션은 만료 시각이 지나도 만료로 보지 않는다") {
-                val active = ready().also { it.activate(createdAt) }
+                val active = ready().also {
+                    it.activate(createdAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+                }
                 active.isReadyExpired(expiresAt.plusSeconds(60)) shouldBe false
             }
 
             it("종결 상태 중단을 거부한다") {
                 val completed = ready().also {
-                    it.activate(createdAt)
+                    it.activate(createdAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
                     it.complete(createdAt.plusSeconds(5))
                 }
                 shouldThrow<IllegalArgumentException> {

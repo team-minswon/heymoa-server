@@ -4,13 +4,13 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
+import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
-import org.springframework.dao.DataIntegrityViolationException
 import java.time.Instant
 
 class PersistTranscriptSegmentHandlerIT(
@@ -39,19 +39,23 @@ class PersistTranscriptSegmentHandlerIT(
     }
 
     @Test
-    fun `같은 세션 sequence 중복을 거부한다`() {
+    fun `순서를 노트 안에서 이어 붙인다 - 클라이언트가 준 번호를 안 쓴다`() {
+        // sequence 의 범위가 세션 내 → 노트 내로 바뀌었다. 같은 번호를 두 번 보내도
+        // 서버가 다시 매기므로 충돌하지 않는다.
         val session = saveSession(active = true)
-        handler(command(requireNotNull(session.id), 1))
 
-        assertThatThrownBy { handler(command(requireNotNull(session.id), 1)) }
-            .isInstanceOf(DataIntegrityViolationException::class.java)
+        val first = handler(command(requireNotNull(session.id), 1))
+        val second = handler(command(requireNotNull(session.id), 1))
+
+        assertThat(first.sequence).isEqualTo(1)
+        assertThat(second.sequence).isEqualTo(2)
     }
 
     private fun saveSession(active: Boolean): TranscriptionSession {
         val note = fixtures.noteOnly()
         val now = Instant.parse("2026-07-13T00:00:00Z")
         val session = TranscriptionSession.create(requireNotNull(note.id), now.plusSeconds(60))
-        if (active) session.activate(now)
+        if (active) session.activate(now, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
         return sessionJpaRepository.saveAndFlush(session)
     }
 

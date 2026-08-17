@@ -10,6 +10,7 @@ import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
+import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
@@ -132,7 +133,7 @@ class StartTranscriptionSessionServiceIT(
         val session = TranscriptionSession.create(
             requireNotNull(fixture.note.id),
             clock.instant().plusSeconds(60),
-        ).also { it.activate(clock.instant()) }
+        ).also { it.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT) }
         sessionJpaRepository.saveAndFlush(session)
         val other = fixtures.addMember(fixture.workspace, "참여자")
 
