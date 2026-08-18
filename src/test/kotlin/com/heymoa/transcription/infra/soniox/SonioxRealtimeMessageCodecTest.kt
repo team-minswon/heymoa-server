@@ -2,6 +2,7 @@ package com.heymoa.transcription.infra.soniox
 
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -10,9 +11,23 @@ class SonioxRealtimeMessageCodecTest :
     DescribeSpec({
         val codec = SonioxRealtimeMessageCodec(jacksonObjectMapper())
 
+        fun SonioxRealtimeMessageCodec.single(payload: String) = decode(payload).single()
+
         describe("Soniox 메시지 해석은") {
+            // 마지막 확정 토큰이 종료 메시지에 실려 오면 둘 다 나와야 한다. 하나만 내면
+            // 그 발화가 사라지거나(토큰만) 종료가 안 온다(finished 만)
+            it("한 메시지에 토큰과 종료가 같이 오면 순서대로 둘 다 낸다") {
+                val events = codec.decode(
+                    """{"tokens":[{"text":"끝","start_ms":0,"end_ms":100,"is_final":true}],"finished":true}""",
+                )
+
+                events.size shouldBe 2
+                (events[0] as SonioxRealtimeTranscriptionEvent.Tokens).tokens.single().text shouldBe "끝"
+                events[1] shouldBe SonioxRealtimeTranscriptionEvent.Finished
+            }
+
             it("확정 토큰과 비확정 토큰을 갈라 읽는다") {
-                val event = codec.decode(
+                val event = codec.single(
                     """
                     {"tokens":[
                       {"text":"오늘","start_ms":0,"end_ms":400,"is_final":true,"confidence":0.98},
@@ -30,7 +45,7 @@ class SonioxRealtimeMessageCodecTest :
 
             // isFinal 과 <end> 는 다른 질문이다. 같은 것으로 보면 저장 구조가 틀어진다.
             it("발화 끝 표시를 토큰으로 읽는다") {
-                val event = codec.decode(
+                val event = codec.single(
                     """{"tokens":[{"text":"<end>","start_ms":900,"end_ms":900,"is_final":true}]}""",
                 )
 
@@ -41,17 +56,21 @@ class SonioxRealtimeMessageCodecTest :
             }
 
             it("finalize 표시도 토큰으로 온다") {
-                val event = codec.decode("""{"tokens":[{"text":"<fin>","start_ms":0,"end_ms":0,"is_final":true}]}""")
+                val event = codec.single("""{"tokens":[{"text":"<fin>","start_ms":0,"end_ms":0,"is_final":true}]}""")
 
                 (event as SonioxRealtimeTranscriptionEvent.Tokens).tokens.single().isFinalizeMarker shouldBe true
             }
 
             it("종료 응답을 읽는다") {
-                codec.decode("""{"finished":true}""") shouldBe SonioxRealtimeTranscriptionEvent.Finished
+                // **`tokens` 가 같이 온다.** tokens 를 먼저 보고 끊으면 finished 에 도달하지
+                // 못하고, 종료를 기다리는 stop 이 매번 시간 초과로 죽는다 — 실제로 그랬다
+                codec.single(
+                    """{"tokens":[],"final_audio_proc_ms":1560,"total_audio_proc_ms":1680,"finished":true}""",
+                ) shouldBe SonioxRealtimeTranscriptionEvent.Finished
             }
 
             it("오류를 코드와 함께 읽는다") {
-                val event = codec.decode("""{"error_code":401,"error_message":"invalid api key"}""")
+                val event = codec.single("""{"error_code":401,"error_message":"invalid api key"}""")
 
                 val error = event as SonioxRealtimeTranscriptionEvent.Error
                 error.code shouldBe "401"
@@ -60,7 +79,7 @@ class SonioxRealtimeMessageCodecTest :
 
             // 업체가 필드를 늘릴 때마다 죽으면 안 된다.
             it("모르는 메시지는 무시한다") {
-                codec.decode("""{"total_audio_proc_ms":1200}""").shouldBeNull()
+                codec.decode("""{"total_audio_proc_ms":1200}""").shouldBeEmpty()
             }
 
             it("JSON 이 아니면 protocol 오류다") {

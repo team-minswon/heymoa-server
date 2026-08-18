@@ -437,6 +437,10 @@ class TranscriptionStreamHandler(
         drainAudio(context)
         context.lock.withLock {
             if (context.terminal) return
+            // **끝나지 않은 발화를 마저 저장한다.** `<end>` 는 침묵에서 나오므로 쉬지 않고
+            // 말하면 안 온다. 그 상태로 끊기면 그때까지 확정된 토큰이 **통째로 사라진다** —
+            // 50초를 이어 말한 사람의 말이 한 줄도 안 남는다. 실제로 그랬다.
+            context.accumulator.drain(context.streamOriginMs)?.let { persistUtterance(context, it) }
             context.terminal = true
             context.closing = true
             // **remove를 락 안에서 합니다.** 밖에서 먼저 지우면 락을 얻기까지 "map에는 없는데
@@ -774,6 +778,10 @@ class TranscriptionStreamHandler(
         detail: String? = null,
     ) {
         if (context.terminal) return
+        // **끝나지 않은 발화를 마저 저장한다.** `<end>` 는 침묵에서 나오므로 쉬지 않고
+        // 말하면 안 온다. 그 상태로 끊기면 그때까지 확정된 토큰이 **통째로 사라진다** —
+        // 50초를 이어 말한 사람의 말이 한 줄도 안 남는다. 실제로 그랬다.
+        context.accumulator.drain(context.streamOriginMs)?.let { persistUtterance(context, it) }
         context.terminal = true
         context.closing = true
         contexts.remove(context.sessionId, context)

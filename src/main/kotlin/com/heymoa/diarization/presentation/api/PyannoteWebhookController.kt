@@ -47,8 +47,15 @@ class PyannoteWebhookController(
         if (signature == null || timestamp == null ||
             !verifier.verify(rawBody, signature, timestamp, clock.instant())
         ) {
-            // 예상된 거절이라 스택트레이스도 본문도 안 남긴다 (rule `logging`)
-            log.warn("pyannote webhook 서명 검증에 실패했습니다.")
+            // 예상된 거절이라 스택트레이스도 본문도 안 남긴다 (rule `logging`).
+            // **모양만 남긴다** — 「형식이 다르다」와 「비밀이 다르다」를 가르는 데 이것이
+            // 필요하다. 서명도 본문도 안 싣는다
+            log.warn(
+                "pyannote webhook 서명 검증에 실패했습니다: signatureLength={}, timestampSkewSec={}, bodyLength={}",
+                signature?.length ?: -1,
+                timestamp?.toLongOrNull()?.let { clock.instant().epochSecond - it } ?: "없음",
+                rawBody.length,
+            )
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build()
         }
 

@@ -249,6 +249,22 @@ class TranscriptionStreamHandlerTest :
 
             // 봉인을 안 남기면 `audio_retained` 가 false 로 남아, S3 에 조각이 멀쩡히 있는데도
             // 화자 분리가 「소리가 없어 건너뜁니다」로 지나간다. 실제로 그렇게 새고 있었다.
+            // `<end>` 는 침묵에서 나온다. 쉬지 않고 말하면 안 오고, 그 상태로 끊기면
+            // 그때까지 확정된 토큰이 통째로 사라진다 — 실제로 50초 분량이 날아갔다.
+            it("끊길 때 <end> 를 못 받은 발화도 저장한다") {
+                val fixture = fixture(drainTimeout = Duration.ofMillis(50))
+                fixture.connect()
+                fixture.tokens(token("쉬지 않고 이어서 말하는 중"))
+
+                fixture.handler.stop(sessionId, 0)
+
+                verify {
+                    fixture.persistence(
+                        match<PersistTranscriptSegmentCommand> { it.text == "쉬지 않고 이어서 말하는 중" },
+                    )
+                }
+            }
+
             it("중단해도 올라간 소리는 TRUNCATED 로 봉인한다") {
                 val fixture = fixture(drainTimeout = Duration.ofMillis(50))
                 fixture.connect()

@@ -95,7 +95,7 @@ class SonioxRealtimeTranscriptionClient(
                 val payload = fragments.toString()
                 fragments.setLength(0)
                 try {
-                    codec.decode(payload)?.let(onEvent)
+                    codec.decode(payload).forEach(onEvent)
                 } catch (exception: SonioxRealtimeTranscriptionException.Protocol) {
                     protocolFailure(webSocket, exception)
                 }

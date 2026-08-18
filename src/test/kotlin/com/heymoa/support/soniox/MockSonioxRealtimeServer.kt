@@ -80,7 +80,8 @@ class MockSonioxRealtimeServer : Closeable {
         send("""{"tokens":${jacksonObjectMapper().writeValueAsString(tokens.toList())}}""")
     }
 
-    fun emitFinished() = send("""{"finished":true}""")
+    /** **`tokens` 를 같이 싣는다.** 업체가 그렇게 보내고, 그것이 디코더의 급소였다. */
+    fun emitFinished() = send("""{"tokens":[],"final_audio_proc_ms":1560,"total_audio_proc_ms":1680,"finished":true}""")
 
     fun emitError(code: Int, message: String) = send("""{"error_code":$code,"error_message":"$message"}""")
 
@@ -145,7 +146,9 @@ class MockSonioxRealtimeServer : Closeable {
                     ),
                 )
             }
-            webSocket.send("""{"finished":true}""")
+            webSocket.send(
+                """{"tokens":[],"final_audio_proc_ms":1560,"total_audio_proc_ms":1680,"finished":true}""",
+            )
         }
 
         private fun token(text: String, isFinal: Boolean) =

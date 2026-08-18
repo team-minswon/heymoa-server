@@ -33,30 +33,41 @@ class SonioxRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
             .apply { putArray("language_hints").apply { LANGUAGE_HINTS.forEach { add(it) } } }
             .toString()
 
-    fun decode(payload: String): SonioxRealtimeTranscriptionEvent? {
+    /**
+     * **한 메시지가 이벤트 둘일 수 있다.** 종료 메시지가 `{"tokens":[…], "finished":true}` 로
+     * 오기 때문이다 — `tokens` 를 먼저 보고 거기서 끊으면 `finished` 에 영영 도달하지 못하고,
+     * 그러면 종료를 기다리는 `stop` 이 **매번 시간 초과로 죽는다.** 실제로 그랬다.
+     */
+    fun decode(payload: String): List<SonioxRealtimeTranscriptionEvent> {
         val root = try {
             objectMapper.readTree(payload)
         } catch (exception: Exception) {
             throw SonioxRealtimeTranscriptionException.Protocol("Soniox protocol JSON 을 해석할 수 없습니다.", exception)
         }
-        return when {
-            root.path("error_code").isMissingNode.not() -> SonioxRealtimeTranscriptionEvent.Error(
-                code = root.path("error_code").asText(),
-                message = root.path("error_message").asText("알 수 없는 오류"),
+        if (!root.path("error_code").isMissingNode) {
+            return listOf(
+                SonioxRealtimeTranscriptionEvent.Error(
+                    code = root.path("error_code").asText(),
+                    message = root.path("error_message").asText("알 수 없는 오류"),
+                ),
             )
-
-            root.path("tokens").isArray -> SonioxRealtimeTranscriptionEvent.Tokens(
-                root.path("tokens").map(::decodeToken),
-            )
-
-            root.path("finished").asBoolean(false) -> SonioxRealtimeTranscriptionEvent.Finished
-
-            else -> {
-                // 업체가 필드를 늘릴 때마다 죽으면 안 된다. 관측용 값(total_audio_proc_ms 등)이 여기 온다
-                log.debug("사용하지 않는 Soniox event 무시: keys={}", root.fieldNames().asSequence().toList())
-                null
-            }
         }
+
+        val events = mutableListOf<SonioxRealtimeTranscriptionEvent>()
+        val tokens = root.path("tokens")
+        // 빈 배열은 안 싣는다 — 종료 메시지의 `tokens: []` 가 빈 Tokens 이벤트를 만들 이유가 없다
+        if (tokens.isArray && !tokens.isEmpty) {
+            events += SonioxRealtimeTranscriptionEvent.Tokens(tokens.map(::decodeToken))
+        }
+        // **토큰 다음이다.** 남은 확정 토큰이 종료보다 먼저 발화로 나가야 한다
+        if (root.path("finished").asBoolean(false)) {
+            events += SonioxRealtimeTranscriptionEvent.Finished
+        }
+        if (events.isEmpty()) {
+            // 업체가 필드를 늘릴 때마다 죽으면 안 된다. 관측용 값(total_audio_proc_ms 등)이 여기 온다
+            log.debug("사용하지 않는 Soniox event 무시: keys={}", root.fieldNames().asSequence().toList())
+        }
+        return events
     }
 
     private fun decodeToken(node: JsonNode): SonioxRealtimeTranscriptionEvent.Token =
