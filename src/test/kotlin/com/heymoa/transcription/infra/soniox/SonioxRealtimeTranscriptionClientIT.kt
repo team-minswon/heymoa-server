@@ -1,0 +1,132 @@
+package com.heymoa.transcription.infra.soniox
+
+import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.heymoa.support.soniox.MockSonioxRealtimeServer
+import com.heymoa.transcription.infra.TranscriptionProperties
+import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.springframework.boot.context.properties.bind.Bindable
+import org.springframework.util.unit.DataSize
+import java.net.URI
+import java.time.Duration
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+
+/**
+ * 실제 소켓을 태운다. `MockRestServiceServer` 로는 **binary frame 으로 나가는지**를
+ * 원리적으로 못 본다 — 그것이 이 이슈에서 유일하게 문서로 확인 못 한 값이다.
+ */
+class SonioxRealtimeTranscriptionClientIT {
+    private lateinit var server: MockSonioxRealtimeServer
+
+    @BeforeEach
+    fun setUp() {
+        server = MockSonioxRealtimeServer().also { it.start() }
+    }
+
+    @AfterEach
+    fun tearDown() {
+        server.close()
+    }
+
+    @Test
+    fun `연결 직후 설정을 보내고 세션이 연 레이트를 싣는다`() {
+        client().connect(sampleRate = 16_000, channelCount = 1) {}
+
+        val config = server.takeConfig()
+        config.path("api_key").asText() shouldBe "test-key"
+        config.path("model").asText() shouldBe "stt-rt-v5"
+        config.path("audio_format").asText() shouldBe "pcm_s16le"
+        config.path("sample_rate").asInt() shouldBe 16_000
+        config.path("num_channels").asInt() shouldBe 1
+        config.path("enable_endpoint_detection").asBoolean() shouldBe true
+        config.path("enable_speaker_diarization").asBoolean() shouldBe false
+    }
+
+    @Test
+    fun `오디오를 binary frame 으로 보낸다`() {
+        val connection = client().connect(16_000, 1) {}
+        server.takeConfig()
+
+        connection.sendAudio(byteArrayOf(1, 2, 3, 4))
+
+        server.takeAudio() shouldBe byteArrayOf(1, 2, 3, 4)
+    }
+
+    @Test
+    fun `토큰과 종료 응답을 이벤트로 올린다`() {
+        val events = LinkedBlockingQueue<SonioxRealtimeTranscriptionEvent>()
+        val connection = client().connect(16_000, 1) { events.add(it) }
+        server.takeConfig()
+
+        server.emitTokens(mapOf("text" to "오늘", "start_ms" to 0, "end_ms" to 400, "is_final" to true))
+        val tokens = await(events) as SonioxRealtimeTranscriptionEvent.Tokens
+        tokens.tokens.single().text shouldBe "오늘"
+
+        connection.finalize()
+        server.takeText() shouldBe """{"type":"finalize"}"""
+
+        server.emitFinished()
+        await(events) shouldBe SonioxRealtimeTranscriptionEvent.Finished
+    }
+
+    @Test
+    fun `업체 오류를 코드와 함께 올린다`() {
+        val events = LinkedBlockingQueue<SonioxRealtimeTranscriptionEvent>()
+        client().connect(16_000, 1) { events.add(it) }
+        server.takeConfig()
+
+        server.emitError(401, "invalid api key")
+
+        (await(events) as SonioxRealtimeTranscriptionEvent.Error).code shouldBe "401"
+    }
+
+    @Test
+    fun `소켓이 닫히면 Closed 를 올린다`() {
+        val events = LinkedBlockingQueue<SonioxRealtimeTranscriptionEvent>()
+        client().connect(16_000, 1) { events.add(it) }
+        server.takeConfig()
+
+        // 1006 은 예약 코드라 보낼 수 없다. 서버가 정상 종료로 닫아도 우리 쪽은 같은 경로다
+        server.closeSocket(1011, "upstream")
+
+        (await(events) as SonioxRealtimeTranscriptionEvent.Closed).statusCode shouldBe 1011
+    }
+
+    private fun await(events: LinkedBlockingQueue<SonioxRealtimeTranscriptionEvent>) =
+        requireNotNull(events.poll(3, TimeUnit.SECONDS)) { "Soniox 이벤트를 받지 못했습니다." }
+
+    private fun client() = SonioxRealtimeTranscriptionClient(jacksonObjectMapper(), properties())
+
+    private fun properties() = TranscriptionProperties(
+        readyTimeout = Duration.ofMinutes(1),
+        websocket = TranscriptionProperties.WebSocketProperties(
+            DataSize.ofMegabytes(1),
+            DataSize.ofKilobytes(16),
+            Duration.ofMinutes(1),
+            Duration.ofSeconds(5),
+            DataSize.ofMegabytes(1),
+        ),
+        watchdog = TranscriptionProperties.WatchdogProperties(
+            enabled = false,
+            interval = Duration.ofMinutes(1),
+            staleAfter = Duration.ofMinutes(5),
+        ),
+        soniox = TranscriptionProperties.SonioxProperties(
+            apiKey = "test-key",
+            endpoint = server.endpoint(),
+            model = "stt-rt-v5",
+            connectTimeout = Duration.ofSeconds(5),
+            finalDrainTimeout = Duration.ofSeconds(10),
+        ),
+        audio = TranscriptionProperties.AudioProperties(
+            bucket = "",
+            region = "ap-northeast-2",
+            flushInterval = Duration.ofSeconds(30),
+            bufferLimit = DataSize.ofMegabytes(5),
+            captureJumpThreshold = Duration.ofMillis(200),
+        ),
+    )
+}

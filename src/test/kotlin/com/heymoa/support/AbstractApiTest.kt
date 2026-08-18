@@ -2,12 +2,12 @@ package com.heymoa.support
 
 import com.heymoa.auth.application.TokenProvider
 import com.heymoa.common.presentation.api.security.AuthProperties
-import com.heymoa.support.elevenlabs.MockElevenLabsInitializer
-import com.heymoa.support.elevenlabs.MockElevenLabsResetExtension
 import com.heymoa.support.mockserver.MockServerInitializer
 import com.heymoa.support.mockserver.MockServerResetExtension
 import com.heymoa.support.postgres.PostgresContainerInitializer
 import com.heymoa.support.postgres.PostgresDataCleanupExtension
+import com.heymoa.support.soniox.MockSonioxInitializer
+import com.heymoa.support.soniox.MockSonioxResetExtension
 import com.heymoa.user.domain.User
 import io.restassured.RestAssured
 import io.restassured.builder.RequestSpecBuilder
@@ -28,13 +28,13 @@ import org.springframework.test.context.TestConstructor
 @ContextConfiguration(
     initializers = [
         PostgresContainerInitializer::class,
-        MockElevenLabsInitializer::class,
+        MockSonioxInitializer::class,
         MockServerInitializer::class,
     ],
 )
 @ExtendWith(
     PostgresDataCleanupExtension::class,
-    MockElevenLabsResetExtension::class,
+    MockSonioxResetExtension::class,
     MockServerResetExtension::class,
 )
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)

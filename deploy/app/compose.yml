@@ -18,6 +18,9 @@ services:
       REFRESH_TOKEN_HASH_SECRET: ${REFRESH_TOKEN_HASH_SECRET:?REFRESH_TOKEN_HASH_SECRET is required}
       ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
 
+      # 받아쓰기 업체(APP-417). 비어 있으면 전사 연결이 거절된다 — 적재와 달리 이건 기능이 죽는다.
+      SONIOX_API_KEY: ${SONIOX_API_KEY:-}
+
       # 오디오 S3 적재(APP-416). **비어 있으면 적재를 안 한다** — 버킷을 만들기 전에 배포해도
       # 전사는 그대로 돌고 소리만 안 남는다. 값은 Secret(heymoa/server/prod)에 있다.
       #

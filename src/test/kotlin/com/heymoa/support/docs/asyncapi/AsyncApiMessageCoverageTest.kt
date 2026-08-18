@@ -2,7 +2,7 @@ package com.heymoa.support.docs.asyncapi
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
-import com.heymoa.transcription.infra.elevenlabs.ElevenLabsRealtimeMessageCodec
+import com.heymoa.transcription.domain.CaptureContract
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -38,7 +38,7 @@ class AsyncApiMessageCoverageTest :
             it("런타임이 거르는 1초분을 상한으로 갖는다") {
                 // TranscriptionStreamHandler: min(websocket 상한, SAMPLE_RATE × PCM16 2byte)
                 root.at("/components/messages/PcmAudio/payload/maxLength").asInt() shouldBe
-                    ElevenLabsRealtimeMessageCodec.SAMPLE_RATE * AsyncApiContract.PCM_SAMPLE_BYTES
+                    CaptureContract.SAMPLE_RATE * AsyncApiContract.PCM_SAMPLE_BYTES
             }
 
             it("런타임이 거르는 non-empty·짝수를 하한으로 갖는다") {

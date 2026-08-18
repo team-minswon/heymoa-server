@@ -6,6 +6,8 @@ import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.Id
 import jakarta.persistence.Table
+import org.hibernate.annotations.JdbcTypeCode
+import org.hibernate.type.SqlTypes
 
 @Entity
 @Table(name = "transcript_segments")
@@ -45,6 +47,17 @@ class TranscriptSegment private constructor(
     var speakerLabel: String? = null
         protected set
 
+    /**
+     * 토큰 원본 (APP-417). 단어별 시각과 confidence 가 여기 있다.
+     *
+     * **별도 표를 안 만든다.** 행마다 토큰 수십 개를 쓰면 쓰기가 그만큼 늘고 읽을 때 조립해야
+     * 한다. 발화 행 안의 jsonb 면 한 번에 같이 온다.
+     */
+    @Column(columnDefinition = "jsonb")
+    @JdbcTypeCode(SqlTypes.JSON)
+    var tokens: String? = null
+        protected set
+
     init {
         require(transcriptionSessionId.length == 13) { "전사 세션 ID는 13자리여야 합니다." }
         require(noteId.length == 13) { "노트 ID는 13자리여야 합니다." }
@@ -65,6 +78,7 @@ class TranscriptSegment private constructor(
             text: String,
             startedAtMs: Long,
             endedAtMs: Long,
+            tokens: String? = null,
         ): TranscriptSegment = TranscriptSegment(
             transcriptionSessionId,
             noteId,
@@ -72,6 +86,6 @@ class TranscriptSegment private constructor(
             text,
             startedAtMs,
             endedAtMs,
-        )
+        ).also { it.tokens = tokens }
     }
 }

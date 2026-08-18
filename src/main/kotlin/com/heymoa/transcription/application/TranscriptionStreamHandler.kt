@@ -3,19 +3,21 @@ package com.heymoa.transcription.application
 import com.heymoa.note.application.event.NoteTopicEvent
 import com.heymoa.note.application.event.NoteTranscriptFinalEvent
 import com.heymoa.note.application.event.NoteTranscriptPartialEvent
+import com.heymoa.note.domain.RecordingSeal
 import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.application.exception.DuplicateTranscriptionConnectionException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
+import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.MeetingAxis
 import com.heymoa.transcription.domain.SessionAudioBuffer
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
+import com.heymoa.transcription.domain.UtteranceAccumulator
 import com.heymoa.transcription.infra.TranscriptionMetrics
 import com.heymoa.transcription.infra.TranscriptionProperties
-import com.heymoa.transcription.infra.elevenlabs.ElevenLabsRealtimeMessageCodec
-import com.heymoa.transcription.infra.elevenlabs.ElevenLabsRealtimeTranscriptionClient
-import com.heymoa.transcription.infra.elevenlabs.ElevenLabsRealtimeTranscriptionConnection
-import com.heymoa.transcription.infra.elevenlabs.ElevenLabsRealtimeTranscriptionEvent
+import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionClient
+import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionConnection
+import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent
 import io.hypersistence.tsid.TSID
 import jakarta.annotation.PreDestroy
 import org.slf4j.LoggerFactory
@@ -24,7 +26,6 @@ import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
@@ -32,7 +33,8 @@ import kotlin.concurrent.withLock
 class TranscriptionStreamHandler(
     private val lifecycleHandler: TranscriptionSessionLifecycleHandler,
     private val persistTranscriptSegmentHandler: PersistTranscriptSegmentHandler,
-    private val elevenLabsClient: ElevenLabsRealtimeTranscriptionClient,
+    private val sonioxClient: SonioxRealtimeTranscriptionClient,
+    private val objectMapper: com.fasterxml.jackson.databind.ObjectMapper,
     private val properties: TranscriptionProperties,
     private val metrics: TranscriptionMetrics,
     private val eventPublisher: ApplicationEventPublisher,
@@ -61,7 +63,7 @@ class TranscriptionStreamHandler(
 
         val providerStartedAt = System.nanoTime()
         val connection = try {
-            elevenLabsClient.connect { event -> handleProviderEvent(context, INITIAL_PROVIDER_STREAM_SEQ, event) }
+            openProviderStream(context, INITIAL_PROVIDER_STREAM_SEQ)
         } catch (exception: Exception) {
             metrics.providerConnectFailed()
             fail(
@@ -90,7 +92,10 @@ class TranscriptionStreamHandler(
         metrics.providerReady(providerReadyDuration)
 
         try {
-            lifecycleHandler.activate(userId, sessionId)
+            val activated = lifecycleHandler.activate(userId, sessionId)
+            // 스트림 원점이 이 값 위에 섭니다. 세션이 열릴 때 확정되고 이후 안 바뀝니다.
+            context.noteOffsetMs = activated.noteOffsetMs
+            context.streamOriginMs = activated.noteOffsetMs
             context.activatedAtNanos = System.nanoTime()
             openAudioBuffer(context)
             emit(context, TranscriptionStreamEvent.Connected(sessionId))
@@ -125,11 +130,9 @@ class TranscriptionStreamHandler(
             audio.size <= maxAudioFrameBytes
         // 재연결은 lock을 최대 connectTimeout만큼 잡습니다. 그동안 도착한 frame을 lock에 줄 세우면
         // non-fair lock이 풀리는 순서를 보장하지 않아 provider에 뒤섞인 오디오가 들어갑니다.
-        // 그래서 버리되, 전사 타임라인이 앞당겨지지 않도록 byte 수는 세어 둡니다.
-        if (validFrame && context.reconnecting) {
-            context.droppedAudioBytes.addAndGet(audio.size.toLong())
-            return
-        }
+        // 그냥 버립니다. 예전에는 버린 byte 를 세어 타임라인을 밀었는데, 좌표가 토큰에서
+        // 오는 지금은 셀 이유가 없습니다 — 그 구간은 업체가 못 들었으므로 글이 비는 것이 맞습니다.
+        if (validFrame && context.reconnecting) return
         var flush: PendingUpload? = null
         context.lock.withLock {
             if (context.closing || context.terminal) return
@@ -143,24 +146,23 @@ class TranscriptionStreamHandler(
                 )
                 return
             }
-            val connection = context.connection
-            if (connection == null) {
-                context.droppedAudioBytes.addAndGet(audio.size.toLong())
-                return
-            }
+            val connection = context.connection ?: return
             try {
                 connection.sendAudio(audio)
             } catch (exception: Exception) {
                 // 죽은 소켓에 쓰면 여기로 옵니다. Closed callback보다 이 경로가 먼저 도달할 수 있어
                 // 둘 다 재연결로 보내야 합니다 — 한쪽만 고치면 frame 타이밍에 따라 절반만 고쳐집니다.
-                // provider에 닿지 못한 이 frame도 타임라인에는 있어야 하므로 버린 byte로 셉니다.
-                context.droppedAudioBytes.addAndGet(audio.size.toLong())
                 reconnectOrFailLocked(context, exception, "audioSendFailed")
                 return
             }
             context.totalAudioBytes += audio.size
-            context.uncommittedAudioBytes += audio.size
             metrics.audioReceived(audio.size)
+            // 스트림 원점이 이 값에서 나옵니다. 조각마다 올라가야 재연결 지점이 정확합니다.
+            if (context.captureOriginSamples < 0) context.captureOriginSamples = captureSamples
+            context.lastCaptureSamples = captureSamples + MeetingAxis.samplesOf(audio.size.toLong())
+            // 봉인이 이 값을 브라우저가 말한 마지막 번호와 대조한다
+            context.highestChunkSeq = maxOf(context.highestChunkSeq, chunkSeq)
+            touchChunk(context)
             flush = bufferLocked(context, chunkSeq, captureSamples, audio)
         }
         // **락 밖에서 올린다.** S3 왕복이 100ms 대인데 그동안 락을 쥐고 있으면 그 세션의
@@ -219,8 +221,6 @@ class TranscriptionStreamHandler(
             context.audioSamples += MeetingAxis.samplesOf(stored.bytes)
             // **캡처 축의 원점이 0 이 아니다.** AudioWorklet 의 currentFrame 은 AudioContext 가
             // 만들어진 뒤로 계속 오르는 값이라, 세션의 첫 조각이 이미 큰 수를 싣고 온다.
-            // 첫 오브젝트의 위치를 원점으로 잡지 않으면 이 세션의 길이가 그만큼 부풀려진다.
-            if (context.captureOriginSamples < 0) context.captureOriginSamples = stored.captureStartSamples
             val spanFromOrigin = stored.captureEndSamples - context.captureOriginSamples
             context.captureSpanSamples = maxOf(context.captureSpanSamples, spanFromOrigin)
             if (stored.lastChunkSeq <= context.ackedThroughChunkSeq) return@withLock
@@ -248,6 +248,18 @@ class TranscriptionStreamHandler(
         emit(context, TranscriptionStreamEvent.CaptureState(state))
     }
 
+    /**
+     * 워치독이 읽을 시각을 남깁니다. **눌러서 씁니다** — 조각이 초당 10개라 그대로 쓰면
+     * 세션 하나가 초당 10번의 UPDATE 를 냅니다. 워치독 임계가 분 단위라 이 정도면 충분합니다.
+     */
+    private fun touchChunk(context: RuntimeContext) {
+        val now = System.nanoTime()
+        if (now - context.lastTouchedAtNanos < TOUCH_INTERVAL_NANOS) return
+        context.lastTouchedAtNanos = now
+        runCatching { lifecycleHandler.touchChunk(context.sessionId) }
+            .onFailure { log.warn("세션 마지막 조각 시각 갱신 실패: sessionId={}", context.sessionId, it) }
+    }
+
     private fun openAudioBuffer(context: RuntimeContext) {
         if (!audioIngestHandler.enabled) return
         // 순번을 저장된 값에서 이어 붙인다. 프로세스가 죽었다 살아난 뒤 0 부터 다시 매기면
@@ -256,13 +268,44 @@ class TranscriptionStreamHandler(
         context.audioBuffer = audioIngestHandler.newBuffer()
     }
 
+    /**
+     * **적재가 꺼져 있어도 부른다.** 예전에는 버퍼가 없으면 건너뛰었는데, 그러면
+     * `finalChunkSeq` 가 저장되지 않아 **봉인 판정이 아예 불가능해진다** — 소리를 안 남기는
+     * 것과 「어디까지 받았나」를 모르는 것은 다른 문제다. 적재가 꺼져 있으면 길이만 0 이다.
+     */
     private fun sealAudio(context: RuntimeContext, finalChunkSeq: Int?) {
-        if (context.audioBuffer == null) return
-        val (audioSamples, captureSpanSamples) = context.lock.withLock {
-            context.audioSamples to maxOf(context.captureSpanSamples, context.audioSamples)
+        val (audioSamples, captureSpanSamples, seal) = context.lock.withLock {
+            Triple(
+                context.audioSamples,
+                maxOf(context.captureSpanSamples, context.audioSamples),
+                sealOf(context, finalChunkSeq),
+            )
         }
-        runCatching { lifecycleHandler.sealAudio(context.sessionId, audioSamples, captureSpanSamples, finalChunkSeq) }
-            .onFailure { log.error("세션 오디오 길이 저장 실패: sessionId={}", context.sessionId, it) }
+        runCatching {
+            lifecycleHandler.sealAudio(context.sessionId, audioSamples, captureSpanSamples, finalChunkSeq, seal)
+        }.onFailure { log.error("세션 오디오 길이 저장 실패: sessionId={}", context.sessionId, it) }
+    }
+
+    /**
+     * **끝의 유실은 공백으로 안 드러난다.** 공백은 「다음 조각의 시작 − 이전 조각의 끝」이라
+     * 뒤가 있어야 계산되는데, 녹음이 그냥 끊겨서 끝나면 다음이 없다. 마지막 3분이 아예 안
+     * 왔는데 회의록은 완전한 것처럼 보인다.
+     *
+     * `finalChunkSeq` 가 그 구멍을 막는다 — 브라우저가 「내가 421번까지 보냈다」고 말하고
+     * 서버가 받은 것과 대조한다.
+     *
+     * **봉인은 「끝까지 받았나」이지 「완벽한가」가 아니다.** 중간 구멍은 `gaps[]` 가 말한다.
+     */
+    private fun sealOf(context: RuntimeContext, finalChunkSeq: Int?): RecordingSeal = when {
+        // stop 을 못 받았다. 워치독·연결 끊김·서버 재시작이 여기다
+        finalChunkSeq == null -> RecordingSeal.TRUNCATED
+
+        // 조각을 하나도 안 보냈다고 말했다. 받은 것도 없으면 그것대로 완결이다
+        finalChunkSeq < 0 -> RecordingSeal.COMPLETE
+
+        context.highestChunkSeq >= finalChunkSeq -> RecordingSeal.COMPLETE
+
+        else -> RecordingSeal.TRUNCATED
     }
 
     /**
@@ -290,23 +333,6 @@ class TranscriptionStreamHandler(
     private data class PendingUpload(val objectSeq: Int, val audioObject: SessionAudioBuffer.PendingObject)
 
     /**
-     * **STOMP 계약에서 사라졌다** — 브라우저가 커밋 시점을 정하지 않는다 (APP-416).
-     *
-     * 메서드는 남긴다. 지금 확정 경계를 만드는 것은 업체의 VAD 하나뿐인데, 업체를 Soniox 로
-     * 갈면서 경계가 `<end>` 로 바뀐다([APP-417](https://linear.app/minswon/issue/APP-417)) —
-     * 그때 이 자리가 서버가 스스로 경계를 찍는 입구가 된다. 지우고 다시 만들 것을 지금 지우면
-     * 폐기된 commit 을 되돌리는 경로([rollbackDiscardedCommit])의 검증도 같이 사라진다.
-     *
-     * **프로덕션 호출자가 없다.** APP-417 이 붙이거나, 안 붙이면 그때 지운다.
-     */
-    fun commit(sessionId: String) {
-        val context = requireContext(sessionId, "COMMIT")
-        context.lock.withLock {
-            if (!context.closing && !context.terminal) commitLocked(context, awaitDrain = false)
-        }
-    }
-
-    /**
      * 종료는 이것 하나다. `commit` 은 계약에서 사라졌다 — 브라우저가 커밋 시점을 정하지 않는다.
      *
      * [finalChunkSeq] 는 브라우저가 **보냈다고 말하는** 마지막 번호다. 서버가 받은 것과
@@ -317,21 +343,21 @@ class TranscriptionStreamHandler(
         // 남은 소리를 먼저 낸다. 세션이 닫힌 뒤에 올리면 그 오브젝트가 어느 세션 것인지
         // 아무도 모르는 상태로 잠깐 존재한다.
         drainAudio(context)
-        var remainingNanos = properties.elevenlabs.finalDrainTimeout.toNanos()
+        var remainingNanos = properties.soniox.finalDrainTimeout.toNanos()
         context.lock.withLock {
             if (context.terminal) return
             context.closing = true
             log.debug(
                 "전사 stream 종료 요청: sessionId={}, totalAudioBytes={}, uncommittedAudioBytes={}, " +
-                    "pendingCommits={}, awaitingStopCommit={}, hasActivePartial={}",
+                    "hasActivePartial={}",
                 sessionId,
                 context.totalAudioBytes,
-                context.uncommittedAudioBytes,
-                context.pendingCommits.size,
-                context.awaitingStopCommit,
                 context.hasActivePartial,
             )
-            commitLocked(context, awaitDrain = true)
+            // **여기까지를 확정하라.** 응답의 <fin> 과 finished 가 drain 이 끝났다는 신호입니다.
+            // 남은 확정 토큰은 그 표시에서 발화로 나옵니다.
+            runCatching { context.connection?.finalize() }
+                .onFailure { context.providerFinished = true }
             while (!context.isDrained() && remainingNanos > 0 && !context.terminal) {
                 remainingNanos = context.drained.awaitNanos(remainingNanos)
             }
@@ -345,7 +371,7 @@ class TranscriptionStreamHandler(
                     TranscriptionSessionEndReason.STT_PROVIDER_ERROR,
                     TranscriptionStreamEvent.Code.STT_TRANSCRIPTION_FAILED,
                     "전사 완료 응답을 기다리는 중 시간이 초과되었습니다.",
-                    detail = "finalDrainTimeoutMs=${properties.elevenlabs.finalDrainTimeout.toMillis()}",
+                    detail = "finalDrainTimeoutMs=${properties.soniox.finalDrainTimeout.toMillis()}",
                 )
                 return
             }
@@ -439,35 +465,7 @@ class TranscriptionStreamHandler(
         )
     }
 
-    private fun commitLocked(context: RuntimeContext, awaitDrain: Boolean): Boolean {
-        if (
-            context.uncommittedAudioBytes == 0L ||
-            context.terminal
-        ) {
-            return false
-        }
-        val pending = createPendingFinal(context)
-        context.pendingCommits.addLast(pending)
-        if (awaitDrain) context.awaitingStopCommit = true
-        return try {
-            requireNotNull(context.connection).commit()
-            context.uncommittedAudioBytes = 0
-            metrics.commit()
-            true
-        } catch (exception: Exception) {
-            context.pendingCommits.remove(pending)
-            rollbackDiscardedCommit(context, pending)
-            if (awaitDrain) context.awaitingStopCommit = false
-            reconnectOrFailLocked(context, exception, "commitFailed")
-            false
-        }
-    }
-
-    private fun handleProviderEvent(
-        context: RuntimeContext,
-        streamSeq: Int,
-        event: ElevenLabsRealtimeTranscriptionEvent,
-    ) {
+    private fun handleProviderEvent(context: RuntimeContext, streamSeq: Int, event: SonioxRealtimeTranscriptionEvent) {
         if (contexts[context.sessionId] !== context) return
         context.lock.withLock {
             if (context.terminal) return
@@ -475,31 +473,27 @@ class TranscriptionStreamHandler(
             // 방금 살려낸 세션을 다시 죽입니다.
             if (streamSeq != context.providerStreamSeq) return
             when (event) {
-                is ElevenLabsRealtimeTranscriptionEvent.SessionStarted -> Unit
+                is SonioxRealtimeTranscriptionEvent.Tokens -> acceptTokens(context, event)
 
-                is ElevenLabsRealtimeTranscriptionEvent.Partial -> emitPartial(context, event.text)
+                // finalize 응답이 끝났습니다. stop 이 이것을 기다립니다.
+                is SonioxRealtimeTranscriptionEvent.Finished -> {
+                    context.providerFinished = true
+                    signalIfDrained(context)
+                }
 
-                is ElevenLabsRealtimeTranscriptionEvent.Committed -> completeUtterance(context, event.text)
-
-                is ElevenLabsRealtimeTranscriptionEvent.CommittedWithTimestamps -> log.debug(
-                    "요청하지 않은 ElevenLabs timestamp final 무시: sessionId={}",
-                    context.sessionId,
-                )
-
-                is ElevenLabsRealtimeTranscriptionEvent.Error -> {
-                    if (handleEmptyStopCommit(context, event)) return
+                is SonioxRealtimeTranscriptionEvent.Error -> {
                     if (context.ignoreProviderTermination) return
                     val detail = "providerCode=${event.code}, providerMessage=${event.message}"
-                    // transport가 죽은 것만 재연결합니다. provider가 보낸 protocol error
-                    // (auth_error·quota_exceeded 등)는 다시 열어도 같은 답이 오므로 치명 처리합니다.
-                    if (event.code == ElevenLabsRealtimeTranscriptionClient.CONNECTION_ERROR_CODE) {
+                    // transport가 죽은 것만 재연결합니다. provider가 보낸 오류(인증·한도 등)는
+                    // 다시 열어도 같은 답이 오므로 치명 처리합니다.
+                    if (event.code == SonioxRealtimeTranscriptionClient.CONNECTION_ERROR_CODE) {
                         reconnectOrFailLocked(context, detail = detail)
                     } else {
                         failProviderLocked(context, detail = detail)
                     }
                 }
 
-                is ElevenLabsRealtimeTranscriptionEvent.Closed -> {
+                is SonioxRealtimeTranscriptionEvent.Closed -> {
                     if (context.ignoreProviderTermination) return
                     reconnectOrFailLocked(
                         context,
@@ -507,6 +501,96 @@ class TranscriptionStreamHandler(
                     )
                 }
             }
+        }
+    }
+
+    /**
+     * 토큰을 누적기에 넣고, 화면과 저장을 가릅니다.
+     *
+     * **비확정은 화면으로만 나갑니다.** 값이 바뀔 때마다 UPDATE가 나가고 어느 것도 최종이
+     * 아니게 되기 때문입니다. 저장은 발화가 끝났을 때 한 번입니다.
+     */
+    private fun acceptTokens(context: RuntimeContext, event: SonioxRealtimeTranscriptionEvent.Tokens) {
+        val result = context.accumulator.accept(event.tokens, context.streamOriginMs)
+        emitPartial(context, result.partialText)
+        result.completed?.let { persistUtterance(context, it) }
+    }
+
+    /**
+     * 발화 한 행을 저장하고 화면·노트 토픽으로 내보냅니다.
+     *
+     * **좌표를 여기서 안 더합니다.** 누적기가 스트림 원점을 이미 더했습니다.
+     */
+    private fun persistUtterance(context: RuntimeContext, utterance: UtteranceAccumulator.Utterance) {
+        val utteranceId = context.activeUtteranceId
+        val result = try {
+            persistTranscriptSegmentHandler(
+                PersistTranscriptSegmentCommand(
+                    sessionId = context.sessionId,
+                    text = utterance.text,
+                    startedAtMs = utterance.startedAtMs,
+                    endedAtMs = utterance.endedAtMs,
+                    tokens = runCatching { objectMapper.writeValueAsString(utterance.tokens) }.getOrNull(),
+                ),
+            )
+        } catch (exception: Exception) {
+            metrics.transcriptFailed()
+            failLocked(
+                context,
+                TranscriptionSessionEndReason.INTERNAL_ERROR,
+                TranscriptionStreamEvent.Code.INTERNAL_ERROR,
+                "확정 전사를 저장하지 못했습니다.",
+                exception = exception,
+            )
+            return
+        }
+        context.persistedSegmentCount++
+        context.hasActivePartial = false
+        // 발화가 끝났으니 다음 발화는 새 id 입니다. 클라이언트가 이 id 의 final 을 받아야
+        // 화면에 띄운 partial 을 지웁니다.
+        context.activeUtteranceId = TSID.Factory.getTsid().toString()
+        metrics.completedLatency(context.elapsed())
+        publishTopicEvent(
+            NoteTranscriptFinalEvent(
+                noteId = context.noteId,
+                transcriptionSessionId = context.sessionId,
+                segmentId = result.segmentId,
+                utteranceId = utteranceId,
+                sequence = result.sequence,
+                text = result.text,
+                startedAtMs = result.startedAtMs,
+                endedAtMs = result.endedAtMs,
+            ),
+        )
+        emit(
+            context,
+            TranscriptionStreamEvent.Final(
+                segmentId = result.segmentId,
+                utteranceId = utteranceId,
+                sequence = result.sequence,
+                text = result.text,
+                startedAtMs = result.startedAtMs,
+                endedAtMs = result.endedAtMs,
+                // 실시간에는 항상 비어 있습니다. 화자는 PRO-32가 회의 뒤에 채웁니다.
+                speakerLabel = null,
+            ),
+        )
+    }
+
+    /**
+     * 스트림을 엽니다. **원점을 여기서 확정합니다** — 토큰의 `start_ms` 는 스트림마다 0부터라
+     * 그 스트림이 회의 축 어디서 시작했는지를 함께 들고 있어야 합니다.
+     *
+     * 되밀기를 안 하므로 이 값은 **항상 앞으로만** 갑니다.
+     */
+    private fun openProviderStream(context: RuntimeContext, streamSeq: Int): SonioxRealtimeTranscriptionConnection {
+        context.streamOriginMs = context.noteOffsetMs + MeetingAxis.toMeetingMs(
+            captureSamples = context.elapsedCaptureSamples(),
+            sampleRate = CaptureContract.SAMPLE_RATE,
+            noteOffsetMs = 0,
+        )
+        return sonioxClient.connect(CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT) { event ->
+            handleProviderEvent(context, streamSeq, event)
         }
     }
 
@@ -526,150 +610,6 @@ class TranscriptionStreamHandler(
             ),
         )
         emit(context, TranscriptionStreamEvent.Partial(context.activeUtteranceId, text))
-    }
-
-    /**
-     * 응답을 받지 못한 채 폐기하는 commit이 이미 가져간 sequence와 utteranceId를 되돌립니다.
-     *
-     * sequence는 계약(asyncapi.yml)이 "세션 안에서 1부터 빈틈없이 증가"로 정의하므로 저장되지
-     * 못한 commit이 번호만 소비하고 사라지면 안 됩니다. utteranceId는 클라이언트가 그 id의
-     * final을 받아야 화면에 띄운 partial을 지우기 때문에, 폐기와 함께 잃어버리면 그 partial이
-     * 세션이 끝날 때까지 남습니다.
-     */
-    private fun rollbackDiscardedCommit(context: RuntimeContext, discarded: PendingFinal) {
-        context.nextSequence = minOf(context.nextSequence, discarded.boundary.sequence)
-        context.activeUtteranceId = discarded.utteranceId
-    }
-
-    /**
-     * 재연결 창에서 버린 frame의 byte를 누적 오디오에 넘깁니다.
-     *
-     * `reconnecting`을 읽고 나서 실제로 더하기까지가 원자적이지 않아, 재연결이 끝나는 순간에
-     * 걸친 frame은 재연결 시점의 인계에서 빠질 수 있습니다. 그래서 확정 경계를 계산할 때
-     * 한 번 더 받아 갑니다 — 늦어도 다음 segment 경계 전에는 합산되므로 타임라인이 밀리지 않습니다.
-     *
-     * ponytail: 그 한 frame(보통 100ms 이하)은 재연결 직후 segment의 startedAtMs 안쪽으로
-     * 들어가, 공백이 실제보다 조금 늦게 시작한 것처럼 기록됩니다. 이음매에서 이미 미확정
-     * 구간 전체(관측 1.4~16.1초)가 전사에서 빠지므로 그보다 두 자릿수 작은 오차이고,
-     * 없애려면 재연결을 lock 밖으로 빼는 재구조화가 필요합니다. 이음매 유실 자체를 없애는
-     * 선제 로테이션(APP-265 제외 범위)을 할 때 같이 정리하는 것이 맞습니다.
-     */
-    private fun drainDroppedAudioBytes(context: RuntimeContext) {
-        context.totalAudioBytes += context.droppedAudioBytes.getAndSet(0)
-    }
-
-    private fun createPendingFinal(context: RuntimeContext): PendingFinal {
-        drainDroppedAudioBytes(context)
-        val endedAtMs = context.totalAudioBytes / PCM_BYTES_PER_MILLISECOND
-        val pending = PendingFinal(
-            utteranceId = context.activeUtteranceId,
-            boundary = CommitBoundary(
-                sequence = context.nextSequence++,
-                startedAtMs = context.lastCommitEndedAtMs,
-                endedAtMs = endedAtMs,
-            ),
-        )
-        context.lastCommitEndedAtMs = endedAtMs
-        context.activeUtteranceId = TSID.Factory.getTsid().toString()
-        return pending
-    }
-
-    private fun completeUtterance(context: RuntimeContext, transcript: String) {
-        val text = transcript.trim()
-        // 확정 전사가 왔다는 건 현재 커넥션이 살아 있다는 뜻입니다. 상한은 "연속 실패"에만 걸어야
-        // 긴 회의에서 오래전 재연결 이력 때문에 복구를 포기하는 일이 없습니다.
-        context.reconnectAttempts = 0
-        val requestedCommit = context.pendingCommits.removeFirstOrNull()
-        val pending = requestedCommit ?: createPendingFinal(context)
-        if (requestedCommit == null) context.uncommittedAudioBytes = 0
-        context.hasActivePartial = false
-        if (context.pendingCommits.isEmpty()) context.awaitingStopCommit = false
-        if (context.closing) {
-            log.debug(
-                "전사 stream 종료 중 committed 처리: sessionId={}, pendingCommits={}, awaitingStopCommit={}",
-                context.sessionId,
-                context.pendingCommits.size,
-                context.awaitingStopCommit,
-            )
-        }
-        if (text.isEmpty()) {
-            metrics.transcriptEmpty()
-            signalIfDrained(context)
-            return
-        }
-        val result = try {
-            persistTranscriptSegmentHandler(
-                PersistTranscriptSegmentCommand(
-                    sessionId = context.sessionId,
-                    sequence = pending.boundary.sequence,
-                    text = text,
-                    startedAtMs = pending.boundary.startedAtMs,
-                    endedAtMs = pending.boundary.endedAtMs,
-                ),
-            )
-        } catch (exception: Exception) {
-            metrics.transcriptFailed()
-            failLocked(
-                context,
-                TranscriptionSessionEndReason.INTERNAL_ERROR,
-                TranscriptionStreamEvent.Code.INTERNAL_ERROR,
-                "확정 전사를 저장하지 못했습니다.",
-                exception = exception,
-            )
-            return
-        }
-        context.persistedSegmentCount++
-        metrics.completedLatency(context.elapsed())
-        publishTopicEvent(
-            NoteTranscriptFinalEvent(
-                noteId = context.noteId,
-                transcriptionSessionId = result.transcriptionSessionId,
-                segmentId = result.segmentId,
-                utteranceId = pending.utteranceId,
-                sequence = result.sequence,
-                text = result.text,
-                startedAtMs = result.startedAtMs,
-                endedAtMs = result.endedAtMs,
-            ),
-        )
-        emit(
-            context,
-            TranscriptionStreamEvent.Final(
-                segmentId = result.segmentId,
-                utteranceId = pending.utteranceId,
-                sequence = result.sequence,
-                text = result.text,
-                startedAtMs = result.startedAtMs,
-                endedAtMs = result.endedAtMs,
-                // 실시간에는 항상 비어 있다. 화자는 PRO-32 가 회의 뒤에 채운다.
-                speakerLabel = null,
-            ),
-        )
-        signalIfDrained(context)
-    }
-
-    private fun handleEmptyStopCommit(
-        context: RuntimeContext,
-        event: ElevenLabsRealtimeTranscriptionEvent.Error,
-    ): Boolean {
-        if (
-            event.code != "insufficient_audio_activity" ||
-            !context.closing ||
-            !context.awaitingStopCommit
-        ) {
-            return false
-        }
-        log.debug(
-            "전사 stream 종료 commit에 확정할 audio 없음: sessionId={}",
-            context.sessionId,
-        )
-        context.pendingCommits.clear()
-        context.uncommittedAudioBytes = 0
-        context.hasActivePartial = false
-        context.awaitingStopCommit = false
-        context.ignoreProviderTermination = true
-        signalIfDrained(context)
-        return true
     }
 
     private fun signalIfDrained(context: RuntimeContext) {
@@ -752,7 +692,7 @@ class TranscriptionStreamHandler(
             context.elapsed().toMillis(),
         )
         val connection = try {
-            elevenLabsClient.connect { event -> handleProviderEvent(context, streamSeq, event) }
+            openProviderStream(context, streamSeq)
         } catch (reconnectFailure: Exception) {
             context.reconnecting = false
             metrics.providerReconnectFailed()
@@ -761,21 +701,12 @@ class TranscriptionStreamHandler(
         }
         context.providerStreamSeq = streamSeq
         context.connection = connection
-        // 옛 세션은 이 commit들에 영영 응답하지 못합니다. 안 비우면 이후 stop()이
-        // final drain timeout까지 기다렸다가 실패합니다.
-        context.pendingCommits.firstOrNull()?.let { rollbackDiscardedCommit(context, it) }
-        context.pendingCommits.clear()
-        context.awaitingStopCommit = false
+        // 끊긴 스트림이 <end> 없이 남긴 확정 토큰을 마저 저장합니다. 버리면 그 발화가 사라집니다.
+        context.accumulator.drain(context.streamOriginMs)?.let { persistUtterance(context, it) }
         // 발화 상태만 내리고 activeUtteranceId는 그대로 둡니다. 클라이언트는 utteranceId별로
         // partial을 들고 있다가 같은 id의 final에서 지우므로(heymoa-web transcript-reducer),
         // 여기서 id를 새로 발급하면 끊기기 직전의 partial이 지워질 기회를 잃고 화면에 남습니다.
-        // 같은 id를 유지하면 다음 partial이 덮어쓰고 다음 final이 정리합니다.
         context.hasActivePartial = false
-        // 확정되지 못한 채 옛 소켓과 함께 사라진 구간 + 재연결 창에서 버린 frame입니다.
-        // 둘 다 전사에는 없지만 타임라인에는 있어야 뒤 segment의 시각이 앞당겨지지 않습니다.
-        drainDroppedAudioBytes(context)
-        context.uncommittedAudioBytes = 0
-        context.lastCommitEndedAtMs = context.totalAudioBytes / PCM_BYTES_PER_MILLISECOND
         context.reconnecting = false
         emitCaptureStateLocked(context, TranscriptionStreamEvent.CaptureState.State.LIVE)
         metrics.providerReconnectSucceeded()
@@ -865,8 +796,6 @@ class TranscriptionStreamHandler(
             detail,
             context.elapsed().toMillis(),
             context.totalAudioBytes,
-            context.uncommittedAudioBytes,
-            context.pendingCommits.size,
             context.persistedSegmentCount,
         )
         if (reason == TranscriptionSessionEndReason.INTERNAL_ERROR && exception != null) {
@@ -880,10 +809,6 @@ class TranscriptionStreamHandler(
         }
     }
 
-    private data class CommitBoundary(val sequence: Long, val startedAtMs: Long, val endedAtMs: Long)
-
-    private data class PendingFinal(val utteranceId: String, val boundary: CommitBoundary)
-
     private class RuntimeContext(
         val sessionId: String,
         val userId: String,
@@ -891,11 +816,23 @@ class TranscriptionStreamHandler(
     ) {
         val lock = ReentrantLock()
         val drained = lock.newCondition()
-        val pendingCommits = ArrayDeque<PendingFinal>()
         val createdAtNanos = System.nanoTime()
 
-        /** 재연결 창에서 버린 frame의 byte 수입니다. lock 밖에서 더해지므로 atomic을 씁니다. */
-        val droppedAudioBytes = AtomicLong()
+        /** 확정은 모으고 비확정은 갈아 끼웁니다. 이 세션의 저장 판단이 전부 여기 있습니다. */
+        val accumulator = UtteranceAccumulator()
+
+        /** 이 노트에서 앞선 세션들의 길이 합. `activate` 가 확정합니다. */
+        var noteOffsetMs = 0L
+
+        /** 지금 열린 스트림이 회의 축 어디서 시작했나. 토큰의 `start_ms` 에 이 값을 더합니다. */
+        var streamOriginMs = 0L
+
+        /** finalize 응답이 끝났나. stop 이 이것을 기다립니다. */
+        var providerFinished = false
+
+        /** 이 세션의 첫 조각이 실은 캡처 위치. `-1` 이면 아직 아무 조각도 안 왔습니다. */
+        var captureOriginSamples = -1L
+        var lastCaptureSamples = 0L
 
         /** lock 밖에서 읽습니다 — 재연결이 lock을 오래 잡는 동안 audio가 줄 서지 않게 하려는 것입니다. */
         @Volatile
@@ -903,7 +840,7 @@ class TranscriptionStreamHandler(
 
         var activeUtteranceId: String = TSID.Factory.getTsid().toString()
         lateinit var noteId: String
-        var connection: ElevenLabsRealtimeTranscriptionConnection? = null
+        var connection: SonioxRealtimeTranscriptionConnection? = null
 
         // 이 세션이 지금까지 연 provider 스트림이 몇 번째인가. 재연결마다 오른다.
         // 메모리에만 있고 DB 와 무관하다 — 세션을 다른 프로세스가 이어받는 일은 없다.
@@ -919,8 +856,11 @@ class TranscriptionStreamHandler(
         /** 그 사이의 공백까지 포함한 회의 축 길이. 차이가 이 세션이 잃은 소리다. */
         var captureSpanSamples = 0L
 
-        /** 이 세션의 첫 조각이 실은 캡처 위치. `-1` 이면 아직 아무것도 안 남았다. */
-        var captureOriginSamples = -1L
+        /** 지금까지 받은 가장 큰 조각 번호. 봉인이 이것을 브라우저가 말한 번호와 대조합니다. */
+        var highestChunkSeq = -1
+
+        /** `last_chunk_at` 을 마지막으로 쓴 시각. 조각마다 쓰면 초당 10번이라 눌러 둡니다. */
+        var lastTouchedAtNanos = 0L
 
         /** 마지막으로 보낸 상태. 회복하면 사라지고 **조회 응답에 안 남는다**. */
         var captureState = TranscriptionStreamEvent.CaptureState.State.LIVE
@@ -928,10 +868,7 @@ class TranscriptionStreamHandler(
         var reconnectAttempts = 0
         var activatedAtNanos = createdAtNanos
         var totalAudioBytes = 0L
-        var uncommittedAudioBytes = 0L
         var persistedSegmentCount = 0L
-        var lastCommitEndedAtMs = 0L
-        var nextSequence = 1L
         var awaitingStopCommit = false
         var closing = false
         var terminal = false
@@ -939,7 +876,17 @@ class TranscriptionStreamHandler(
         var hasActivePartial = false
         var ignoreProviderTermination = false
 
-        fun isDrained(): Boolean = !awaitingStopCommit && pendingCommits.isEmpty()
+        /** finalize 를 보냈고 그 응답이 끝났는가. stop 이 이것을 기다립니다. */
+        fun isDrained(): Boolean = providerFinished
+
+        /**
+         * 이 세션이 지금까지 흘러온 캡처 샘플. 스트림 원점을 계산합니다.
+         *
+         * 첫 조각의 위치를 원점으로 잡습니다 — AudioWorklet 의 `currentFrame` 은 컨텍스트가
+         * 만들어진 뒤로 계속 오르는 값이라 세션의 첫 조각이 이미 큰 수를 싣고 옵니다.
+         */
+        fun elapsedCaptureSamples(): Long =
+            if (captureOriginSamples < 0) 0 else (lastCaptureSamples - captureOriginSamples).coerceAtLeast(0)
 
         fun elapsed(): Duration = Duration.ofNanos(System.nanoTime() - activatedAtNanos)
     }
@@ -953,10 +900,15 @@ class TranscriptionStreamHandler(
          */
         private const val MAX_RECONNECT_ATTEMPTS = 3
 
-        private const val PCM_SAMPLE_BYTES = 2
-        private const val PCM_BYTES_PER_MILLISECOND =
-            ElevenLabsRealtimeMessageCodec.SAMPLE_RATE * PCM_SAMPLE_BYTES / 1_000L
-        private const val MAX_PROVIDER_AUDIO_CHUNK_BYTES =
-            ElevenLabsRealtimeMessageCodec.SAMPLE_RATE * PCM_SAMPLE_BYTES.toLong()
+        /** `last_chunk_at` 을 쓰는 최소 간격. */
+        private val TOUCH_INTERVAL_NANOS = Duration.ofSeconds(15).toNanos()
+
+        private const val PCM_SAMPLE_BYTES = CaptureContract.BYTES_PER_SAMPLE
+
+        /**
+         * 바이트로 시각을 계산하던 상수(`PCM_BYTES_PER_MILLISECOND`)가 사라졌습니다 (APP-417).
+         * 토큰이 자기 시각을 들고 옵니다.
+         */
+        private const val MAX_PROVIDER_AUDIO_CHUNK_BYTES = CaptureContract.MAX_FRAME_BYTES.toLong()
     }
 }

@@ -23,7 +23,7 @@ class PersistTranscriptSegmentHandlerIT(
     fun `ACTIVE 세션에 확정 전사를 저장한다`() {
         val session = saveSession(active = true)
 
-        val result = handler(command(requireNotNull(session.id), 1))
+        val result = handler(command(requireNotNull(session.id)))
 
         assertThat(result.sequence).isEqualTo(1)
         assertThat(segmentJpaRepository.findById(result.segmentId)).isPresent
@@ -33,7 +33,7 @@ class PersistTranscriptSegmentHandlerIT(
     fun `ACTIVE가 아닌 세션에는 확정 전사를 저장하지 않는다`() {
         val session = saveSession(active = false)
 
-        assertThatThrownBy { handler(command(requireNotNull(session.id), 1)) }
+        assertThatThrownBy { handler(command(requireNotNull(session.id))) }
             .isInstanceOf(TranscriptionSessionNotActiveException::class.java)
         assertThat(segmentJpaRepository.count()).isZero()
     }
@@ -44,8 +44,8 @@ class PersistTranscriptSegmentHandlerIT(
         // 서버가 다시 매기므로 충돌하지 않는다.
         val session = saveSession(active = true)
 
-        val first = handler(command(requireNotNull(session.id), 1))
-        val second = handler(command(requireNotNull(session.id), 1))
+        val first = handler(command(requireNotNull(session.id)))
+        val second = handler(command(requireNotNull(session.id)))
 
         assertThat(first.sequence).isEqualTo(1)
         assertThat(second.sequence).isEqualTo(2)
@@ -59,11 +59,11 @@ class PersistTranscriptSegmentHandlerIT(
         return sessionJpaRepository.saveAndFlush(session)
     }
 
-    private fun command(sessionId: String, sequence: Long) = PersistTranscriptSegmentCommand(
+    private fun command(sessionId: String) = PersistTranscriptSegmentCommand(
         sessionId,
-        sequence,
         " 확정 전사 ",
         0,
         1000,
+        null,
     )
 }

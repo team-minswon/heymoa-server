@@ -112,6 +112,8 @@ class TranscriptionSessionLifecycleHandlerTest :
                     every { status } returns TranscriptionSessionStatus.READY
                     every { isReadyExpired(now) } returns false
                     every { activate(now, 0, 16_000, 1) } just Runs
+                    // 활성화 결과가 회의 축 원점을 싣는다 — 스트림 원점이 그 위에 선다 (APP-417)
+                    every { noteOffsetMs } returns 0
                 }
                 every { repository.sumEndedDurationMs(noteId) } returns 0
                 every { repository.findById(sessionId) } returns session

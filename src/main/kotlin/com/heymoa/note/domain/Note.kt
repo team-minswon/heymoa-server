@@ -65,6 +65,20 @@ class Note private constructor(
         audioRetained = true
     }
 
+    /**
+     * 봉인 도장을 찍는다 (APP-417).
+     *
+     * **`TRUNCATED` 는 덮고 `COMPLETE` 는 안 덮는다.** 회의에 세션이 여럿이면 하나만 잘려도 그
+     * 회의는 잘린 것이고, 뒤에 멀쩡한 세션이 붙는다고 그 사실이 없어지지 않는다.
+     *
+     * 워치독과 정상 종료가 경합해도 이 규칙이면 결과가 같다 — 순서를 안 탄다.
+     */
+    fun seal(seal: RecordingSeal) {
+        if (seal == RecordingSeal.TRUNCATED || recordingSeal == null) {
+            recordingSeal = seal
+        }
+    }
+
     fun updateTitle(title: String) {
         this.title = normalizeTitle(title)
     }
