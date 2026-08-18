@@ -51,3 +51,7 @@ out/
 
 # superpowers subagent-driven-development 진행 원장·브리프 (세션 스크래치)
 .superpowers/
+
+# 리팩터 전후 계약을 대조하려고 만드는 로컬 스냅샷(생성물 사본·빌드 로그).
+# git add -A 가 이것을 APP-414 커밋에 넣는 사고가 있었다.
+.refactor-baseline/
