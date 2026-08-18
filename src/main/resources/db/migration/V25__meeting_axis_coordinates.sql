@@ -32,7 +32,7 @@
 --   ALTER TABLE transcript_segments ADD CONSTRAINT uk_transcript_segments_session_sequence
 --     UNIQUE (transcription_session_id, sequence);
 --   DROP TABLE audio_objects;
---   ALTER TABLE transcription_sessions DROP COLUMN generation, ... ;
+--   ALTER TABLE transcription_sessions DROP COLUMN sample_rate, ... ;
 --   ALTER TABLE notes DROP COLUMN recording_seal, DROP COLUMN audio_retained;
 -- ─────────────────────────────────────────────────────────────────────────────
 
@@ -50,10 +50,11 @@ ALTER TABLE notes
 -- recording_manifest 를 두지 않는다. audio_objects 가 불변이라 다시 읽으면 같은 답이고,
 -- 봉인은 「이제 그만 기다린다」는 판정이지 불변 행의 사본이 아니다.
 
+-- generation(세대 펜싱) 컬럼을 두지 않는다. 한 세션의 쓰는 사람은 처음부터 끝까지 하나다 —
+-- 세션은 그 브라우저의 WebSocket 에 묶여 있고, 서버가 죽으면 소켓이 끊기고 브라우저는 새
+-- 세션을 연다. 인계가 없으니 펜싱할 대상도 없다. 나중에 워치독이 세션을 대신 닫게 되어도
+-- 카운터는 안 필요하다 — `WHERE status = 'ACTIVE'` 조건부 UPDATE 면 된다.
 ALTER TABLE transcription_sessions
-  -- 늦게 도착한 옛 서버의 쓰기를 막는다. 부분 유니크 인덱스는 새 행 생성만 막고
-  -- 이전 서버의 후속 쓰기는 못 막는다.
-  ADD COLUMN generation            INT    NOT NULL DEFAULT 1,
   ADD COLUMN sample_rate           INT,
   ADD COLUMN channel_count         INT,
   -- 회의 축에서 이 세션이 시작한 자리
@@ -69,7 +70,6 @@ ALTER TABLE transcription_sessions
   ADD COLUMN last_chunk_at         TIMESTAMP(6) WITH TIME ZONE;
 
 ALTER TABLE transcription_sessions
-  ADD CONSTRAINT ck_transcription_sessions_generation CHECK (generation >= 1),
   ADD CONSTRAINT ck_transcription_sessions_samples
     CHECK (audio_samples IS NULL OR capture_span_samples IS NULL
            OR capture_span_samples >= audio_samples);
@@ -96,7 +96,8 @@ CREATE TABLE audio_objects
   id                       VARCHAR(13)                 NOT NULL,
   transcription_session_id VARCHAR(13)                 NOT NULL,
   object_seq               INT                         NOT NULL,
-  -- generation 을 포함한다. 같은 조각을 두 세대가 쓰면 조건부 PUT 이 서로를 막는다
+  -- `notes/{noteId}/sessions/{sessionId}/{objectSeq}`. 세션당 쓰는 사람이 하나뿐이라
+  -- 세대 구분자가 없다. 조건부 PUT(If-None-Match: *) 은 남긴다 — 이제 412 가 나면 버그다
   s3_key                   TEXT                        NOT NULL,
   bytes                    BIGINT                      NOT NULL,
   checksum                 TEXT                        NOT NULL,

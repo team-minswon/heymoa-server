@@ -374,7 +374,7 @@ docker exec -it heymoa-app sh
 키 레이아웃.
 
 ```
-notes/{noteId}/sessions/{sessionId}/g{generation}/{objectSeq:000000}.pcm
+notes/{noteId}/sessions/{sessionId}/{objectSeq:000000}.pcm
 notes/{noteId}/merged/{jobId}.flac                    ← 객체 태그 kind=merged
 ```
 

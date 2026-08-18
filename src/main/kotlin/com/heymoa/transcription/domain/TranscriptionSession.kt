@@ -41,16 +41,6 @@ class TranscriptionSession private constructor(
     var endReason: TranscriptionSessionEndReason? = null
         protected set
 
-    /**
-     * 늦게 도착한 옛 서버의 쓰기를 막는다.
-     *
-     * 부분 유니크 인덱스는 새 행 생성만 막고 **이전 서버의 후속 쓰기는 못 막는다** —
-     * 배포 중 옛 서버가 계속 토큰과 오브젝트를 쓰는 동안 새 서버가 세션을 열 수 있다.
-     */
-    @Column(nullable = false)
-    var generation: Int = 1
-        protected set
-
     /** 회의 축에서 이 세션이 시작한 자리. 앞선 세션들의 길이 합이다. */
     @Column
     var noteOffsetMs: Long? = null
