@@ -90,36 +90,67 @@ class TranscriptionStompController(
         }
     }
 
+    /**
+     * 조각이 **자기 자리를 싣는다** (APP-415·416).
+     *
+     * ```
+     * chunkSeq        몇 번째인가   번호가 유실 판정의 유일한 근거다
+     * captureSamples  언제인가      백그라운드로 못 잡은 20초는 번호로 안 보인다
+     * ```
+     *
+     * RTP 가 시퀀스와 타임스탬프를 둘 다 싣는 것과 같은 이유다.
+     */
     @MessageMapping("/transcription-sessions/{sessionId}/audio")
     fun audio(
         @DestinationVariable sessionId: String,
         @Header(SimpMessageHeaderAccessor.SESSION_ID_HEADER) stompSessionId: String,
+        @Header(CHUNK_SEQ_HEADER, required = false) chunkSeq: String?,
+        @Header(CAPTURE_SAMPLES_HEADER, required = false) captureSamples: String?,
         @Payload(required = false) audio: ByteArray?,
     ) {
         val payload = audio ?: byteArrayOf()
         withBoundConnection(stompSessionId, sessionId) {
-            streamHandler.receiveAudio(sessionId, payload)
+            val position = parsePosition(chunkSeq, captureSamples)
+            if (position == null) {
+                log.warn(
+                    "전사 STOMP 조각 좌표 누락: sessionId={}, chunkSeq={}, captureSamples={}",
+                    sessionId,
+                    chunkSeq,
+                    captureSamples,
+                )
+                streamHandler.invalidAudioFrame(sessionId, "chunkSeq=$chunkSeq, captureSamples=$captureSamples")
+                return@withBoundConnection
+            }
+            streamHandler.receiveAudio(sessionId, position.first, position.second, payload)
         }
     }
 
-    @MessageMapping("/transcription-sessions/{sessionId}/commit")
-    fun commit(
-        @DestinationVariable sessionId: String,
-        @Header(SimpMessageHeaderAccessor.SESSION_ID_HEADER) stompSessionId: String,
-    ) {
-        withBoundConnection(stompSessionId, sessionId) {
-            streamHandler.commit(sessionId)
-        }
-    }
-
+    /**
+     * `commit` 이 사라졌다 — 커밋 단위가 없어졌다. 종료는 이것 하나이고, 브라우저가 보낸
+     * 마지막 조각 번호를 함께 싣는다. 서버가 받은 것과 대조해 봉인을 가른다.
+     *
+     * 하나도 못 보냈으면 `-1` 이다.
+     */
     @MessageMapping("/transcription-sessions/{sessionId}/stop")
     fun stop(
         @DestinationVariable sessionId: String,
         @Header(SimpMessageHeaderAccessor.SESSION_ID_HEADER) stompSessionId: String,
+        @Payload(required = false) command: StopCommand?,
     ) {
         withBoundConnection(stompSessionId, sessionId) {
-            streamHandler.stop(sessionId)
+            streamHandler.stop(sessionId, command?.finalChunkSeq ?: NO_CHUNK_SENT)
         }
+    }
+
+    /**
+     * 둘 다 있고 둘 다 수를 이룰 때만 받는다. 하나만 있으면 좌표가 반쪽이라 그 조각은
+     * 어디에도 못 꽂는다 — 조용히 받아 두면 오브젝트가 엉뚱한 자리에 앉는다.
+     */
+    private fun parsePosition(chunkSeq: String?, captureSamples: String?): Pair<Int, Long>? {
+        val seq = chunkSeq?.toIntOrNull() ?: return null
+        val samples = captureSamples?.toLongOrNull() ?: return null
+        if (seq < 0 || samples < 0) return null
+        return seq to samples
     }
 
     @EventListener
@@ -166,5 +197,16 @@ class TranscriptionStompController(
         )
     }
 
+    /** `type` 은 web 이 싣지만 서버는 destination 으로 이미 안다. 받아만 두고 안 쓴다. */
+    data class StopCommand(val type: String? = null, val finalChunkSeq: Int = NO_CHUNK_SENT)
+
     private data class Connection(val transcriptionSessionId: String, val stompSessionId: String, val replyId: String)
+
+    companion object {
+        private const val CHUNK_SEQ_HEADER = "chunkSeq"
+        private const val CAPTURE_SAMPLES_HEADER = "captureSamples"
+
+        /** 조각을 하나도 못 보냈다. 봉인이 이 값으로 「보낸 것이 없다」를 안다. */
+        const val NO_CHUNK_SENT = -1
+    }
 }

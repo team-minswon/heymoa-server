@@ -36,8 +36,33 @@ class Note private constructor(
     var meetingStartedById: String? = null
         protected set
 
+    /**
+     * 봉인 판정 (APP-414). `null` 은 오류가 아니라 **아직 판정 전**이라는 뜻이다 —
+     * 회의가 진행 중이거나, 끝났지만 봉인이 아직 안 찍혔다.
+     *
+     * 실제 판정은 [APP-417] 이 세션 종료와 함께 찍는다.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 16)
+    var recordingSeal: RecordingSeal? = null
+        protected set
+
+    /**
+     * 소리가 S3 에 남았나 (APP-416). **`false` 면 화자 분리를 못 한다.**
+     *
+     * 옛 노트는 전사만 있고 소리가 없다 — 「봉인은 COMPLETE 인데 조립은 못 한다」가 정상 조합이다.
+     */
+    @Column(nullable = false)
+    var audioRetained: Boolean = false
+        protected set
+
     init {
         require(projectId.length == 13) { "프로젝트 ID는 13자리여야 합니다." }
+    }
+
+    /** 조각이 하나라도 내구 저장되면 켠다. 한 번 켜지면 안 꺼진다 — 소리는 안 사라진다. */
+    fun markAudioRetained() {
+        audioRetained = true
     }
 
     fun updateTitle(title: String) {

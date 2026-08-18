@@ -26,6 +26,8 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
 
     fun findAllByStatusIn(statuses: Collection<TranscriptionSessionStatus>): List<TranscriptionSession>
 
+    fun findAllByNoteIdOrderByStartedAtAsc(noteId: String): List<TranscriptionSession>
+
     /**
      * 이 노트에서 이미 끝난 세션들의 **길이 합**. 다음 세션의 회의 축 원점이다.
      *

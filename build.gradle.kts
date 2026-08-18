@@ -63,6 +63,7 @@ dependencies {
     // flyway
     implementation(platform("software.amazon.awssdk:bom:$awsSdkVersion"))
     implementation("software.amazon.awssdk:sesv2")
+    implementation("software.amazon.awssdk:s3")
 
     implementation("org.flywaydb:flyway-core")
     implementation("org.flywaydb:flyway-database-postgresql")

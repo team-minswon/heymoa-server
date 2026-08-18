@@ -117,6 +117,27 @@ class TranscriptionSession private constructor(
         lastChunkAt = now
     }
 
+    /**
+     * 세션이 끝날 때 길이 둘을 함께 굳힌다 (APP-416).
+     *
+     * 둘이 갈리는 자리다 — [audioSamples] 는 소리가 **있는** 샘플, [captureSpanSamples] 는
+     * 그 사이의 공백까지 포함한 회의 축 길이다. 차이가 이 세션이 잃은 소리다.
+     *
+     * 다음 세션의 원점은 [captureSpanSamples] 에서 나온다. [audioSamples] 로 더하면 잃은 만큼
+     * 뒤가 당겨진다.
+     */
+    fun recordAudio(audioSamples: Long, captureSpanSamples: Long) {
+        require(audioSamples >= 0) { "오디오 샘플 수는 음수일 수 없습니다." }
+        require(captureSpanSamples >= audioSamples) { "캡처 길이는 오디오 샘플 수보다 작을 수 없습니다." }
+        this.audioSamples = audioSamples
+        this.captureSpanSamples = captureSpanSamples
+    }
+
+    /** 브라우저가 보냈다고 말한 마지막 조각 번호. 봉인을 `COMPLETE`/`TRUNCATED` 로 가른다. */
+    fun recordFinalChunkSeq(finalChunkSeq: Int) {
+        this.finalChunkSeq = finalChunkSeq
+    }
+
     fun complete(now: Instant) {
         require(status == TranscriptionSessionStatus.ACTIVE) { "ACTIVE 세션만 완료할 수 있습니다." }
         status = TranscriptionSessionStatus.COMPLETED

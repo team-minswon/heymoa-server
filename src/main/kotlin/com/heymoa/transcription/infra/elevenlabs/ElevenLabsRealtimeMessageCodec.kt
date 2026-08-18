@@ -2,6 +2,7 @@ package com.heymoa.transcription.infra.elevenlabs
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.heymoa.transcription.domain.CaptureContract
 import org.slf4j.LoggerFactory
 import java.util.Base64
 
@@ -100,7 +101,11 @@ class ElevenLabsRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
     )
 
     companion object {
-        const val SAMPLE_RATE = 24_000
+        /**
+         * **브라우저가 보내는 것과 같아야 한다** (APP-415). web 이 16 kHz 로 내려왔으므로 여기도
+         * 같이 내린다 — 다르면 업체가 다른 속도로 읽어 음정과 시각이 통째로 어긋난다.
+         */
+        const val SAMPLE_RATE = CaptureContract.SAMPLE_RATE
 
         private val ERROR_TYPES = setOf(
             "error",

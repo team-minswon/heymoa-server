@@ -424,6 +424,15 @@ SES·Secrets Manager와 같은 방식이다. **자격증명을 compose에 넣지
 pyannote는 제출 직후 가져가므로 **15분이면 충분하다.** 재시도할 때는 **다시 서명한다** —
 옛 URL을 재사용하면 조용히 403이다.
 
+### IAM은 실측으로 확인됐다 (2026-08-18)
+
+인스턴스에서 네 가지를 다 돌려 봤다 — `--tagging`을 붙인 `PutObject`, `GetObject`,
+`ListBucket`, `DeleteObject`. **전부 통과한다.** 인스턴스는
+`assumed-role/heymoa-ec2-role/i-0364e2cd1bbbd3ad8`로 돈다.
+
+`--tagging`이 통과했다는 것이 `s3:PutObjectTagging`이 들어 있다는 뜻이다. 이걸 코드 짜기
+전에 확인하려고 위 명령을 남겨 뒀다.
+
 ### 아직 안 한 것 — 조립(APP-419) 착수 전에
 
 | 무엇 | 왜 지금이 아닌가 |
@@ -431,6 +440,34 @@ pyannote는 제출 직후 가져가므로 **15분이면 충분하다.** 재시�
 | 수명주기: **미완료 멀티파트 1일** (버킷 전체) | 지금 버킷에 아무것도 안 올라간다. 다만 **합본 FLAC은 SDK가 자동으로 멀티파트로 올려서** 조립 중 죽으면 조각난 업로드가 남고 **콘솔에 안 보이면서 과금된다** |
 | 수명주기: **합본 7일** (`Tag: kind=merged`) | 태그를 붙이는 코드가 그때 생긴다 |
 | **디스크 여유** | 아래 |
+
+수명주기 둘은 **보류하기로 했다 (2026-08-18)**. 보존 기간이 아직 제품 결정이라서다.
+
+### pyannote webhook은 인프라 작업이 아니다
+
+**APP-422가 public edge를 ALB + ACM으로 옮긴 뒤로 경로가 이미 열려 있다.** 실측(2026-08-18):
+
+```
+heymoa-alb (internet-facing) :443 HTTPS
+  └ default rule → forward → heymoa-app-tg :8080     ← 경로 조건이 없다. 전부 넘어간다
+```
+
+그래서 **webhook 때문에 열 것이 없다.** 리스너 규칙도, 보안 그룹도, 별도 리소스도 필요 없다.
+전에 이 문서와 APP-419에 「보안 그룹에 막혀 있다」고 적혀 있었는데 그것은 edge가
+nginx·certbot이던 시절 이야기고 **지금은 틀리다.**
+
+남는 것은 앱 안의 일이다.
+
+* Spring Security에서 그 경로만 **인증 없이** 통과시킨다 (JWT가 없는 요청이다)
+* **서명 검증이 유일한 문지기다** — 경로가 공개라 아무나 POST 할 수 있다
+* pyannote는 헤더 둘을 준다: `X-Signature`(base64) · `X-Request-Timestamp`(epoch 초).
+  `v0:{timestamp}:{rawBody}`를 `PYANNOTE_WEBHOOK_SECRET`으로 HMAC-SHA256 해서 상수 시간 비교
+* **raw body가 필요하다.** Jackson이 파싱한 뒤의 객체를 다시 직렬화하면 바이트가 달라져
+  서명이 안 맞는다. 본문을 읽기 전에 원본을 잡아 둬야 한다
+* 타임스탬프가 오래되면 거절한다 (재전송 방어)
+
+webhook URL은 인프라에 등록하는 값이 아니라 **제출 요청 본문의 `webhook` 필드**다
+(`POST https://api.pyannote.ai/v1/diarize`). 그래서 잡마다 바꿀 수 있다.
 
 ### 🔴 디스크가 빠듯하다 (2026-08-18 실측)
 

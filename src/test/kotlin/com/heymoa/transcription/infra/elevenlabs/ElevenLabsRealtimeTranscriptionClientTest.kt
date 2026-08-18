@@ -28,7 +28,7 @@ class ElevenLabsRealtimeTranscriptionClientTest :
                     val request = server.takeRequest()
                     request.getHeader("xi-api-key") shouldBe "test-key"
                     request.requestUrl?.queryParameter("model_id") shouldBe "scribe_v2_realtime"
-                    request.requestUrl?.queryParameter("audio_format") shouldBe "pcm_24000"
+                    request.requestUrl?.queryParameter("audio_format") shouldBe "pcm_16000"
                     request.requestUrl?.queryParameter("language_code") shouldBe "ko"
                     request.requestUrl?.queryParameter("commit_strategy") shouldBe "vad"
                     request.requestUrl?.queryParameter("include_timestamps") shouldBe "false"
@@ -49,7 +49,7 @@ class ElevenLabsRealtimeTranscriptionClientTest :
                         path("message_type").asText() shouldBe "input_audio_chunk"
                         path("audio_base_64").asText() shouldBe "AAECAw=="
                         path("commit").asBoolean() shouldBe false
-                        path("sample_rate").asInt() shouldBe 24_000
+                        path("sample_rate").asInt() shouldBe 16_000
                     }
                     jacksonObjectMapper().readTree(server.takeMessage()).apply {
                         path("message_type").asText() shouldBe "input_audio_chunk"
@@ -277,13 +277,20 @@ class ElevenLabsRealtimeTranscriptionClientTest :
                     vadSilenceThreshold = Duration.ofSeconds(1),
                     vadThreshold = 0.4,
                 ),
+                audio = TranscriptionProperties.AudioProperties(
+                    bucket = "",
+                    region = "ap-northeast-2",
+                    flushInterval = Duration.ofSeconds(30),
+                    bufferLimit = DataSize.ofMegabytes(5),
+                    captureJumpThreshold = Duration.ofMillis(200),
+                ),
             ),
         )
 
         private fun drainReadiness(events: LinkedBlockingQueue<ElevenLabsRealtimeTranscriptionEvent>) {
             val started = await(events) as ElevenLabsRealtimeTranscriptionEvent.SessionStarted
             started.sessionId shouldBe "session-test"
-            started.config.sampleRate shouldBe 24_000
+            started.config.sampleRate shouldBe 16_000
         }
 
         private fun await(

@@ -11,8 +11,11 @@ object CaptureContract {
     const val SAMPLE_RATE = 16_000
     const val CHANNEL_COUNT = 1
 
+    /** PCM16 이라 샘플 하나가 2 byte 다. 바이트 ÷ 2 = 샘플 수. */
+    const val BYTES_PER_SAMPLE = 2
+
     /** 샘플 하나. 홀수 byte 는 잘린 샘플이라 오류다. */
-    const val MIN_FRAME_BYTES = 2
+    const val MIN_FRAME_BYTES = BYTES_PER_SAMPLE
 
     /** 1초분. */
     const val MAX_FRAME_BYTES = 32_000

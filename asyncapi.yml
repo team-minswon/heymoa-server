@@ -88,25 +88,18 @@ channels:
       **세션이 error(INVALID_AUDIO_FRAME)로 종료된다.**
 
       바인딩된 STOMP session과 destination의 sessionId가 다르면 error(INVALID_CLIENT_MESSAGE)로
-      종료된다 — audio·commit·stop 모두 같다.
+      종료된다 — audio·stop 모두 같다.
+
+      **조각이 자기 자리를 싣는다** (APP-415·416). `chunkSeq` 는 몇 번째인가이고
+      `captureSamples` 는 언제인가다 — 번호만으로는 백그라운드로 못 잡은 20초가 안 보인다.
+      번호는 12, 13 으로 멀쩡히 이어진다. 둘 중 하나라도 없거나 수가 아니면
+      error(INVALID_AUDIO_FRAME)로 종료된다.
     parameters:
       sessionId:
         $ref: '#/components/parameters/sessionId'
     messages:
       PcmAudio:
         $ref: '#/components/messages/PcmAudio'
-  commitCommand:
-    address: /app/transcription-sessions/{sessionId}/commit
-    title: 현재 발화 수동 확정
-    description: |
-      마지막 commit 이후 받은 오디오가 없으면 **아무 일도 일어나지 않는다** (no-op).
-      확정된 구간의 전사가 비면 final 없이 다음 발화로 넘어간다.
-    parameters:
-      sessionId:
-        $ref: '#/components/parameters/sessionId'
-    messages:
-      CommitCommand:
-        $ref: '#/components/messages/CommitCommand'
   stopCommand:
     address: /app/transcription-sessions/{sessionId}/stop
     title: 전사 세션 종료
@@ -142,6 +135,10 @@ channels:
         $ref: '#/components/messages/PartialEvent'
       FinalEvent:
         $ref: '#/components/messages/FinalEvent'
+      AckEvent:
+        $ref: '#/components/messages/AckEvent'
+      CaptureStateEvent:
+        $ref: '#/components/messages/CaptureStateEvent'
       CompletedEvent:
         $ref: '#/components/messages/CompletedEvent'
       ErrorEvent:
@@ -191,16 +188,9 @@ operations:
       $ref: '#/channels/audioCommand'
     messages:
       - $ref: '#/channels/audioCommand/messages/PcmAudio'
-  commitTranscription:
-    action: receive
-    summary: 빈 body의 SEND로 현재 non-empty provider buffer를 확정한다.
-    channel:
-      $ref: '#/channels/commitCommand'
-    messages:
-      - $ref: '#/channels/commitCommand/messages/CommitCommand'
   stopTranscription:
     action: receive
-    summary: 빈 body의 SEND로 남은 final을 drain하고 세션을 완료한다.
+    summary: 마지막 조각 번호를 실어 남은 final을 drain하고 세션을 완료한다.
     channel:
       $ref: '#/channels/stopCommand'
     messages:
@@ -219,6 +209,8 @@ operations:
       - $ref: '#/channels/transcriptionEvents/messages/ConnectedEvent'
       - $ref: '#/channels/transcriptionEvents/messages/PartialEvent'
       - $ref: '#/channels/transcriptionEvents/messages/FinalEvent'
+      - $ref: '#/channels/transcriptionEvents/messages/AckEvent'
+      - $ref: '#/channels/transcriptionEvents/messages/CaptureStateEvent'
       - $ref: '#/channels/transcriptionEvents/messages/CompletedEvent'
       - $ref: '#/channels/transcriptionEvents/messages/ErrorEvent'
   sendNoteTopicEvent:
@@ -275,25 +267,43 @@ components:
     PcmAudio:
       name: PcmAudio
       title: PCM 오디오 STOMP binary body
-      summary: signed PCM16, 24 kHz, mono, little-endian binary body
+      summary: signed PCM16, 16 kHz, mono, little-endian binary body
       contentType: application/octet-stream
       payload:
         type: string
         format: binary
         minLength: 2
-        maxLength: 48000
+        maxLength: 32000
         description: |
-          비어 있지 않은 짝수 byte 크기의 PCM16 body. ElevenLabs 권장 범위에 맞춰 최대 1초(48,000 byte)이다.
+          비어 있지 않은 짝수 byte 크기의 PCM16 body. 16 kHz mono 라 최대 1초가 32,000 byte 다.
           상한은 `min(transcription.websocket.max-binary-message-size, 1초분)`이라 설정을 줄이면 함께 줄어든다.
           세 조건 중 하나라도 어기면 세션이 error(INVALID_AUDIO_FRAME)로 종료된다.
-    CommitCommand:
-      name: CommitCommand
-      title: 현재 오디오 구간 확정 command
-      summary: payload 없이 현재 non-empty audio buffer를 확정한다.
     StopCommand:
       name: StopCommand
       title: 전사 세션 정상 종료 command
-      summary: payload 없이 pending final을 처리한 뒤 세션을 완료한다.
+      summary: 브라우저가 보낸 마지막 조각 번호를 싣고 세션을 완료한다.
+      description: |
+        `finalChunkSeq` 는 브라우저가 **보냈다고 말하는** 마지막 번호다. 서버가 받은 것과 대조해
+        봉인을 `COMPLETE`/`TRUNCATED` 로 가른다. 하나도 못 보냈으면 `-1` 이다.
+
+        총 샘플 수는 안 싣는다 — 서버가 바이트를 세면 되고, 브라우저에게 물으면 추측이 계약으로 굳는다.
+      payload:
+        type: object
+        additionalProperties: false
+        required: [type, finalChunkSeq]
+        properties:
+          type:
+            type: string
+            enum: [stop]
+          finalChunkSeq:
+            type: integer
+            minimum: -1
+            example: 421
+      examples:
+        - name: stop
+          payload:
+            type: stop
+            finalChunkSeq: 421
     ConnectedEvent:
       name: ConnectedEvent
       title: 전사 연결 준비 완료
@@ -345,22 +355,21 @@ components:
       title: 저장이 완료된 확정 전사 segment
       summary: DB 저장 성공 후 sequence 오름차순으로 전송된다.
       description: |
-        `transcriptionSessionId`가 `sequence`의 범위를 식별한다. `sequence`는 그 세션 안에서
-        1부터 빈틈없이 증가한다. `startedAtMs`는 직전 확정 경계이고
-        `endedAtMs`는 그때까지 받은 오디오의 누적 길이라, 두 값은 **수신한 오디오 바이트로 계산한
-        경계**이지 발화의 실제 시각이 아니다.
+        `transcriptionSessionId` 를 뺐다 (APP-414). 있는 동안 web 이 그것을 세션 경계로 삼아
+        타임라인을 이어 붙였는데, **브라우저는 중지한 시간도 끊긴 구간의 길이도 모른다.**
 
-        전사가 빈 확정 구간은 이 event 없이 지나간다 — commit 수와 final 수는 일치하지 않는다.
+        `sequence` 의 범위가 세션 안 → **노트 안**으로 바뀌었고, `startedAtMs`·`endedAtMs` 의
+        기준도 세션 시작 → **회의 시작**으로 바뀌었다. 좌표는 서버가 계산해서 준다.
+
+        전사가 빈 확정 구간은 이 event 없이 지나간다.
       payload:
         type: object
         additionalProperties: false
-        required: [type, transcriptionSessionId, segmentId, utteranceId, sequence, text, startedAtMs, endedAtMs]
+        required: [type, segmentId, utteranceId, sequence, text, startedAtMs, endedAtMs, speakerLabel]
         properties:
           type:
             type: string
             enum: [final]
-          transcriptionSessionId:
-            $ref: '#/components/schemas/Tsid'
           segmentId:
             $ref: '#/components/schemas/Tsid'
           utteranceId:
@@ -384,17 +393,79 @@ components:
             format: int64
             minimum: 0
             example: 8230
+          speakerLabel:
+            type: string
+            nullable: true
+            minLength: 1
+            description: PRO-32 가 회의 뒤에 채운다. 실시간에는 항상 null 이다.
+            example: null
       examples:
         - name: final
           payload:
             type: final
-            transcriptionSessionId: 0HZX2K7M9Q4AB
             segmentId: 0HZX2K7M9Q4AD
             utteranceId: 0HZX2K7M9Q4AC
             sequence: 1
             text: 오늘 회의에서는 출시 일정을 논의했습니다.
             startedAtMs: 0
             endedAtMs: 8230
+            speakerLabel: null
+    AckEvent:
+      name: AckEvent
+      title: 내구 저장 확인
+      summary: throughChunkSeq 까지 S3 에 남았다.
+      description: |
+        **누적값이라 조각마다 안 보낸다.** 30초 적재마다 한 번이고, 캡처 점프가 있으면 더 자주다.
+
+        소리의 내구성만 증명한다 — **그 구간의 전사가 저장됐다는 뜻이 아니다.** 브라우저는 이
+        번호 이하의 조각을 재전송 버퍼에서 버린다.
+      payload:
+        type: object
+        additionalProperties: false
+        required: [type, throughChunkSeq]
+        properties:
+          type:
+            type: string
+            enum: [ack]
+          throughChunkSeq:
+            type: integer
+            minimum: 0
+            example: 300
+      examples:
+        - name: ack
+          payload:
+            type: ack
+            throughChunkSeq: 300
+    CaptureStateEvent:
+      name: CaptureStateEvent
+      title: 지금 소리가 들어오고 있나
+      summary: LIVE · DEGRADED · LOST
+      description: |
+        **살아 있는 동안만 존재한다.** 회복하면 사라지고 조회 응답에 안 남는다 —
+        그래서 이 값으로 과거를 재구성할 수 없다.
+
+        `DEGRADED` 는 소리는 쌓이는데 전사만 끊긴 상태다. 업체 소켓이 끊겨 재연결하는 동안 나가고,
+        붙으면 `LIVE` 로 돌아온다. **상태가 바뀔 때만** 나간다.
+
+        `LOST`(조각이 안 온다)를 뺐다 — 조각을 안 보내는 당사자가 그 브라우저라 이미 알고 있고,
+        정말 네트워크가 끊긴 경우엔 이 말이 닿지도 않는다.
+      payload:
+        type: object
+        additionalProperties: false
+        required: [type, state]
+        properties:
+          type:
+            type: string
+            enum: [capture_state]
+          state:
+            type: string
+            enum: [LIVE, DEGRADED]
+            example: DEGRADED
+      examples:
+        - name: captureState
+          payload:
+            type: capture_state
+            state: DEGRADED
     CompletedEvent:
       name: CompletedEvent
       title: 전사 세션 정상 완료

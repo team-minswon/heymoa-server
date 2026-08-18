@@ -30,10 +30,14 @@ class MockElevenLabsRealtimeServer(
     @Volatile
     private var latestSocket: WebSocket? = null
 
+    /** 지금 열린 소켓이 어떤 대본으로 움직이는가. [emitCommitted] 가 밖에서 밀 때 쓴다. */
+    private var currentScript: Script = Script.Idle
+
     fun start() {
         server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse =
-                MockResponse().withWebSocketUpgrade(listener(scripts.poll() ?: Script.Idle))
+            override fun dispatch(request: RecordedRequest): MockResponse = MockResponse().withWebSocketUpgrade(
+                listener((scripts.poll() ?: Script.Idle).also { currentScript = it }),
+            )
         }
         server.start()
     }
@@ -80,6 +84,7 @@ class MockElevenLabsRealtimeServer(
         closeConnections()
         messages.clear()
         scripts.clear()
+        currentScript = Script.Idle
         // opened도 지웁니다. 안 지우면 소비되지 않은 항목이 다음 awaitConnection()을 그냥
         // 통과시켜, 아직 연결되지 않은 소켓을 만지게 됩니다.
         opened.clear()
@@ -140,6 +145,18 @@ class MockElevenLabsRealtimeServer(
         }
     }
 
+    /**
+     * 업체가 **스스로** 확정을 내보낸다 (`commit_strategy=vad`).
+     *
+     * 브라우저가 확정 시점을 정하던 시절에는 서버의 commit 에만 반응하면 됐다. 그 command 가
+     * 계약에서 사라졌으므로(APP-416) 확정을 밖에서 밀어 넣을 자리가 필요하다 — 실제 업체도
+     * VAD 로 침묵을 감지하면 이 시점을 스스로 고른다.
+     */
+    fun emitCommitted() {
+        val socket = requireNotNull(latestSocket) { "열린 mock socket 이 없습니다." }
+        respondToCommit(socket, currentScript)
+    }
+
     private fun respondToCommit(webSocket: WebSocket, script: Script) {
         when (script) {
             Script.Idle -> {
@@ -193,8 +210,8 @@ class MockElevenLabsRealtimeServer(
 
     companion object {
         private val DEFAULT_SESSION_CONFIG = mapOf(
-            "sample_rate" to 24_000,
-            "audio_format" to "pcm_24000",
+            "sample_rate" to 16_000,
+            "audio_format" to "pcm_16000",
             "language_code" to "ko",
             "vad_commit_strategy" to true,
             "model_id" to "scribe_v2_realtime",

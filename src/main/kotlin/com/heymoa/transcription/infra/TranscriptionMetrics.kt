@@ -52,6 +52,19 @@ class TranscriptionMetrics {
             .increment(bytes / BYTES_PER_MINUTE.toDouble() * ELEVENLABS_AUDIO_USD_PER_MINUTE)
     }
 
+    /** S3 에 내구 저장된 소리 (APP-416). 이 값과 `transcription.audio.bytes` 의 차이가 잃은 소리다. */
+    fun audioObjectStored(bytes: Int) {
+        registry.counter("transcription.audio.object.stored").increment()
+        registry.counter("transcription.audio.object.bytes").increment(bytes.toDouble())
+    }
+
+    /** 적재에 실패했다. 전사는 계속되지만 그 구간의 소리가 없다. */
+    fun audioObjectFailed() = registry.counter("transcription.audio.object.failure").increment()
+
+    /** 버퍼 상한에 걸려 버린 조각. 그 자리가 `UPLOAD` 공백이 된다. */
+    fun audioChunksDropped(chunks: Int) =
+        registry.counter("transcription.audio.chunk.dropped").increment(chunks.toDouble())
+
     fun providerReconnectSucceeded() = registry.counter("transcription.provider.reconnect.success").increment()
 
     fun providerReconnectFailed() = registry.counter("transcription.provider.reconnect.failure").increment()

@@ -43,9 +43,9 @@ class TranscriptionSteps(private val auth: AcceptanceAuth, private val socketCli
         접속한다(사용자, 세션ID).use { 연결 ->
             연결.연결됐다()
             연결.음성을_보낸다(byteArrayOf(0, 0, 1, 0))
-            연결.확정을_요청한다()
-            연결.받는다("final")
+            // 확정 요청이 사라졌다 (APP-416). 남은 오디오는 stop 이 확정하므로 final 이 그 뒤에 온다
             연결.끝낸다()
+            연결.받는다("final")
             연결.받는다("completed")
         }
         세션이_상태가_되기를_기다린다(사용자, 세션ID, "COMPLETED")
@@ -90,11 +90,9 @@ class 전사연결(private val socket: TranscriptionSocket, private val 세션ID
         assertThat(받는다("connected")["sessionId"].asText()).isEqualTo(세션ID)
     }
 
-    fun 음성을_보낸다(pcm: ByteArray) = socket.send(세션ID, "audio", pcm)
+    fun 음성을_보낸다(pcm: ByteArray) = socket.sendAudio(세션ID, pcm)
 
-    fun 확정을_요청한다() = socket.send(세션ID, "commit")
-
-    fun 끝낸다() = socket.send(세션ID, "stop")
+    fun 끝낸다() = socket.sendStop(세션ID)
 
     fun 받는다(종류: String): JsonNode = socket.await(종류)
 

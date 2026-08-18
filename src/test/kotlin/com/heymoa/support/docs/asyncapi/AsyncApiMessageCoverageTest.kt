@@ -26,10 +26,11 @@ class AsyncApiMessageCoverageTest :
     DescribeSpec({
         val root = ObjectMapper(YAMLFactory()).readTree(File("asyncapi.yml"))
 
-        // payload가 아예 없는 브라우저 → 서버 command. 검증할 스키마가 없어 대조 대상이 아니고,
+        // payload가 아예 없는 브라우저 → 서버 command. `StopCommand` 는 finalChunkSeq 를 싣게
+        // 되어 여기서 빠졌고, `CommitCommand` 는 계약에서 통째로 사라졌다 (APP-416). 검증할 스키마가 없어 대조 대상이 아니고,
         // 채널 주소는 assertChannelAddress가 본다. `PcmAudio`는 숫자 제약이 있어 여기 없다 —
         // assertBinaryFrame이 계약에서 읽어 대조한다.
-        val payloadlessCommands = setOf("ConnectCommand", "CommitCommand", "StopCommand")
+        val payloadlessCommands = setOf("ConnectCommand")
 
         describe("PcmAudio 제약은") {
             // 계약의 숫자가 런타임과 갈리면 계약이 거짓말이 된다. assertBinaryFrame은 계약을 읽어

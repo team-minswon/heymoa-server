@@ -99,6 +99,9 @@ class TranscriptionSocket internal constructor(
     val messages: BlockingQueue<JsonNode>,
     private val replyId: String,
 ) : AutoCloseable {
+    private var nextChunkSeq = 0
+    private var nextCaptureSamples = 0L
+
     fun send(sessionId: String, action: String, payload: ByteArray = byteArrayOf()) {
         val headers = StompHeaders().apply {
             destination = "/app/transcription-sessions/$sessionId/$action"
@@ -106,6 +109,34 @@ class TranscriptionSocket internal constructor(
             if (action == "connect") set("reply-id", replyId)
         }
         session.send(headers, payload)
+    }
+
+    /**
+     * 조각 좌표를 자동으로 매겨 보낸다 (APP-415·416). 서버가 둘을 필수로 보므로 테스트도 실어야 한다.
+     *
+     * 좌표 자체를 검증하는 테스트는 [send] 로 header 를 직접 만든다.
+     */
+    fun sendAudio(sessionId: String, pcm: ByteArray) {
+        val headers = StompHeaders().apply {
+            destination = "/app/transcription-sessions/$sessionId/audio"
+            contentType = MediaType.APPLICATION_OCTET_STREAM
+            set("chunkSeq", nextChunkSeq.toString())
+            set("captureSamples", nextCaptureSamples.toString())
+        }
+        session.send(headers, pcm)
+        nextChunkSeq++
+        nextCaptureSamples += pcm.size / 2
+    }
+
+    /** 브라우저가 보냈다고 말하는 마지막 번호까지 실어 종료한다. */
+    fun sendStop(sessionId: String) {
+        val headers = StompHeaders().apply {
+            destination = "/app/transcription-sessions/$sessionId/stop"
+            contentType = MediaType.APPLICATION_JSON
+        }
+        // **객체로 넘긴다.** 문자열이나 ByteArray 로 주면 클라이언트 쪽 Jackson 이 그것을 값으로
+        // 보고 한 번 더 감싼다 — 서버에는 JSON 문자열이나 base64 가 도착한다.
+        session.send(headers, mapOf("type" to "stop", "finalChunkSeq" to nextChunkSeq - 1))
     }
 
     /** 해당 `type`의 event가 올 때까지 기다린다. 그 앞에 온 다른 type은 버린다. */

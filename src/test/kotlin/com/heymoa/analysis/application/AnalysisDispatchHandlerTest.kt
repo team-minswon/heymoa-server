@@ -72,7 +72,7 @@ class AnalysisDispatchHandlerTest :
         )
         val job = AnalysisJobResult("0K9GVJT2C4Q1Z", "0HZX2K7M9Q4AB", AnalysisJobStatus.PENDING)
         val segments = listOf(
-            TranscriptSegmentProjection("0SEG000000001", "0SES000000001", 1, "안건 공유", 0, 1200),
+            TranscriptSegmentProjection("0SEG000000001", "0SES000000001", 1, "안건 공유", 0, 1200, null),
         )
 
         beforeEach {
