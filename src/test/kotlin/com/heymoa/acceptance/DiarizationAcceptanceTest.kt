@@ -57,12 +57,12 @@ class DiarizationAcceptanceTest(
             .statusCode(200)
             .body("data.diarization.status", equalTo("MAPPED"))
             // 업체가 준 초가 회의 축 ms 로 되짚어져 각자의 발화에 붙었나
-            .body("data.segments[0].speakerLabel", equalTo("00"))
-            .body("data.segments[1].speakerLabel", equalTo("01"))
+            .body("data.segments[0].speakerLabel", equalTo("A"))
+            .body("data.segments[1].speakerLabel", equalTo("B"))
             .body("data.diarization.speakers.size()", equalTo(2))
             .body("data.diarization.speakers[0].representativeSegmentId", notNullValue())
-            .body("data.diarization.speakers.find { it.label == '00' }.segmentCount", equalTo(1))
-            .body("data.diarization.speakers.find { it.label == '00' }.confirmed", equalTo(false))
+            .body("data.diarization.speakers.find { it.label == 'A' }.segmentCount", equalTo(1))
+            .body("data.diarization.speakers.find { it.label == 'A' }.confirmed", equalTo(false))
     }
 
     /** 사람이 이름을 달면 전사문에 그 이름이 실린다. 여기까지 와야 화자 분리가 쓸모가 된다. */
@@ -74,7 +74,7 @@ class DiarizationAcceptanceTest(
         화자.업체에_제출된_잡을_만든다(노트ID, "p-assign")
         화자.업체가_화자_결과를_보낸다("p-assign", Triple("SPEAKER_00", 0.0, 3.0)).statusCode(200)
 
-        화자.화자에_참석자를_연결한다(사용자, 노트ID, "00", requireNotNull(사용자.id)).statusCode(200)
+        화자.화자에_참석자를_연결한다(사용자, 노트ID, "A", requireNotNull(사용자.id)).statusCode(200)
 
         전사.전사문을_조회한다(사용자, 노트ID)
             .statusCode(200)

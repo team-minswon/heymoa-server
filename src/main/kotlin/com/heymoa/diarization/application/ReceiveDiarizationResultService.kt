@@ -2,6 +2,7 @@ package com.heymoa.diarization.application
 
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.domain.DiarizationTurn
+import com.heymoa.diarization.domain.SpeakerLabel
 import com.heymoa.diarization.infra.pyannote.dto.DiarizationApiResult
 import com.heymoa.transcription.domain.CaptureContract
 import org.slf4j.LoggerFactory
@@ -65,7 +66,7 @@ class ReceiveDiarizationResultService(
                     DiarizationTurn.create(
                         diarizationJobId = requireNotNull(job.id),
                         noteId = job.noteId,
-                        speakerLabel = normalize(turn.speaker),
+                        speakerLabel = SpeakerLabel.of(turn.speaker),
                         startedAtMs = plan.toMeetingMs(toSamples(turn.start)),
                         endedAtMs = plan.toMeetingMs(toSamples(turn.end).coerceAtLeast(toSamples(turn.start))),
                     )
@@ -89,19 +90,4 @@ class ReceiveDiarizationResultService(
 
     /** 업체는 초 단위 실수로 준다. */
     private fun toSamples(seconds: Double): Long = (seconds * CaptureContract.SAMPLE_RATE).toLong()
-
-    /**
-     * `SPEAKER_00` 같은 값이 온다. 화면과 `speaker_assignments` 가 쓰는 짧은 라벨로 줄인다.
-     *
-     * 열 자리가 8자라 긴 원본을 그대로 쓸 수 없다.
-     */
-    private fun normalize(raw: String): String = raw.substringAfterLast('_')
-        .trim()
-        .ifBlank { raw }
-        .uppercase()
-        .take(MAX_LABEL_LENGTH)
-
-    private companion object {
-        const val MAX_LABEL_LENGTH = 8
-    }
 }
