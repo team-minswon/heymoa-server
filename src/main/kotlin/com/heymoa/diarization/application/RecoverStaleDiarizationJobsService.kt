@@ -1,0 +1,69 @@
+package com.heymoa.diarization.application
+
+import com.heymoa.diarization.domain.DiarizationOutcome
+import com.heymoa.diarization.infra.DiarizationProperties
+import com.heymoa.diarization.infra.pyannote.PyannoteApi
+import org.slf4j.LoggerFactory
+import org.springframework.stereotype.Service
+import java.time.Clock
+import java.time.Duration
+
+/**
+ * 결과가 안 온 잡을 **조회로 주워 온다** (APP-419).
+ *
+ * webhook 은 샌다 — 네트워크가 끊기고, 배포 중에 우리가 안 받고, 업체가 재전송을 포기한다.
+ * 그때 남는 유일한 길이 `provider_job_id` 로 물어보는 것이고, **업체의 결과 보존이 24시간**이라
+ * 그 안에 주워 와야 한다.
+ *
+ * ⚠️ **「확인 대기」 체류는 지연 지표에서 뺀다.** 사람을 기다리는 상태라, 안 그러면
+ * 사용자가 안 들어온 회의가 전부 장애로 잡힌다.
+ */
+@Service
+class RecoverStaleDiarizationJobsService(
+    private val jobRepository: DiarizationJobRepository,
+    private val receiveDiarizationResult: ReceiveDiarizationResultService,
+    private val state: DiarizationJobStateHandler,
+    private val api: PyannoteApi,
+    private val properties: DiarizationProperties,
+    private val clock: Clock,
+) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    operator fun invoke() {
+        if (!properties.pyannote.enabled) return
+        val now = clock.instant()
+        val stale = jobRepository.findStaleSubmitted(now.minus(properties.watchdog.pollAfter), BATCH_SIZE)
+        if (stale.isEmpty()) return
+
+        // **0 이 아니면 webhook 이 새고 있다는 신호다.** 관측에서 이 수를 본다
+        log.info("결과가 안 온 화자 분리 잡 {}건을 조회로 확인합니다.", stale.size)
+        stale.forEach { job ->
+            val jobId = job.id ?: return@forEach
+            val providerJobId = job.providerJobId ?: return@forEach
+            val submittedAt = job.submittedAt ?: return@forEach
+
+            // **보존 한도를 넘겼으면 물어봐야 소용없다.** 결과가 이미 지워졌다
+            if (Duration.between(submittedAt, now) > properties.watchdog.resultTtl) {
+                log.warn(
+                    "화자 분리 결과 보존 한도를 넘겨 실패로 마감합니다: jobId={}, providerJobId={}",
+                    jobId,
+                    providerJobId,
+                )
+                state.finish(jobId, DiarizationOutcome.FAILED, "업체 결과 보존 기간(24시간)을 넘겼습니다.")
+                return@forEach
+            }
+
+            runCatching { api.job(providerJobId) }
+                .onFailure { log.warn("화자 분리 결과 조회 실패: providerJobId={}", providerJobId, it) }
+                .onSuccess { result ->
+                    // 아직 도는 중이면 다음 주기에 다시 본다
+                    if (result.isTerminal()) receiveDiarizationResult(result)
+                }
+        }
+    }
+
+    private companion object {
+        /** 한 주기에 이만큼만. 밀린 잡이 많아도 스케줄러 스레드를 오래 붙잡지 않는다. */
+        const val BATCH_SIZE = 20
+    }
+}

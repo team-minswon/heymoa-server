@@ -1,0 +1,98 @@
+package com.heymoa.diarization.application
+
+import com.heymoa.diarization.domain.DiarizationOutcome
+import com.heymoa.diarization.domain.DiarizationTurn
+import com.heymoa.diarization.infra.pyannote.dto.DiarizationApiResult
+import com.heymoa.transcription.domain.CaptureContract
+import org.slf4j.LoggerFactory
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+
+/**
+ * 업체 결과를 받아 turn 으로 남긴다 (APP-419). webhook 과 워치독이 **같은 문으로** 들어온다.
+ *
+ * **`provider_job_id` 가 멱등 키다.** 결과가 두 번 와도 turn 이 안 늘고, 그 사이에 사람이
+ * 고친 화자 이름도 안 건드린다.
+ */
+@Service
+class ReceiveDiarizationResultService(
+    private val jobRepository: DiarizationJobRepository,
+    private val turnRepository: DiarizationTurnRepository,
+    private val planFactory: MergePlanFactory,
+) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    @Transactional
+    operator fun invoke(result: DiarizationApiResult): Boolean {
+        val job = jobRepository.findByProviderJobIdForUpdate(result.jobId) ?: run {
+            // 우리가 모르는 잡이다. 200 으로 답해 재전송을 멈춘다 — 재시도해도 결과가 같다
+            log.warn("모르는 화자 분리 잡의 결과입니다: providerJobId={}", result.jobId)
+            return false
+        }
+        // **두 번째 도착은 정상이다.** 업체가 재전송하고, 워치독과 webhook 이 겹칠 수도 있다
+        if (job.hasResult()) {
+            log.info("이미 처리한 화자 분리 결과입니다: providerJobId={}, jobId={}", result.jobId, job.id)
+            return true
+        }
+        if (!result.isTerminal()) return false
+
+        if (!result.succeeded()) {
+            // **화자가 없어도 확인 대기까지 간다.** 안 그러면 그 회의가 영영 멈춘다
+            job.awaitReview(DiarizationOutcome.FAILED, "업체가 ${result.status} 로 끝냈습니다.")
+            log.warn("화자 분리 실패: jobId={}, providerJobId={}, status={}", job.id, result.jobId, result.status)
+            return true
+        }
+
+        val turns = result.output?.diarization.orEmpty()
+        if (turns.isEmpty()) {
+            // 발화 0건 회의다. 실패가 아니다
+            job.awaitReview(DiarizationOutcome.SUCCEEDED)
+            log.info("화자 분리 완료 (turn 없음): jobId={}", job.id)
+            return true
+        }
+
+        val plan = planFactory.of(job.noteId) ?: run {
+            job.awaitReview(DiarizationOutcome.FAILED, "합본 계획을 다시 만들 수 없습니다.")
+            log.error("결과를 받았는데 합본 계획이 없습니다: jobId={}, noteId={}", job.id, job.noteId)
+            return true
+        }
+
+        val saved = turnRepository.saveAll(
+            turns.mapNotNull { turn ->
+                // 업체가 합본 밖을 가리키면 그 turn 만 버린다. 하나 때문에 회의를 잃지 않는다
+                runCatching {
+                    DiarizationTurn.create(
+                        diarizationJobId = requireNotNull(job.id),
+                        noteId = job.noteId,
+                        speakerLabel = normalize(turn.speaker),
+                        startedAtMs = plan.toMeetingMs(toSamples(turn.start)),
+                        endedAtMs = plan.toMeetingMs(toSamples(turn.end).coerceAtLeast(toSamples(turn.start))),
+                    )
+                }.onFailure {
+                    log.warn("합본 밖을 가리키는 turn 을 버립니다: jobId={}, start={}, end={}", job.id, turn.start, turn.end)
+                }.getOrNull()
+            },
+        )
+        job.awaitReview(DiarizationOutcome.SUCCEEDED)
+        log.info("화자 분리 완료: jobId={}, turns={}/{}", job.id, saved.size, turns.size)
+        return true
+    }
+
+    /** 업체는 초 단위 실수로 준다. */
+    private fun toSamples(seconds: Double): Long = (seconds * CaptureContract.SAMPLE_RATE).toLong()
+
+    /**
+     * `SPEAKER_00` 같은 값이 온다. 화면과 `speaker_assignments` 가 쓰는 짧은 라벨로 줄인다.
+     *
+     * 열 자리가 8자라 긴 원본을 그대로 쓸 수 없다.
+     */
+    private fun normalize(raw: String): String = raw.substringAfterLast('_')
+        .trim()
+        .ifBlank { raw }
+        .uppercase()
+        .take(MAX_LABEL_LENGTH)
+
+    private companion object {
+        const val MAX_LABEL_LENGTH = 8
+    }
+}

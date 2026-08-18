@@ -62,3 +62,13 @@ internal-api:
 invitation:
   email:
     enabled: false
+
+diarization:
+  pyannote:
+    # 서명 검증이 유일한 문지기라, 비워 두면 그 경로를 아예 못 지나 테스트가 401만 본다
+    api-key: test-pyannote-key
+    webhook-secret: test-pyannote-webhook-secret
+    webhook-url: http://localhost:8080/v1/webhooks/pyannote
+  # 워치독은 테스트에서 스케줄로 돌지 않는다. 유스케이스를 직접 부른다
+  watchdog:
+    enabled: false

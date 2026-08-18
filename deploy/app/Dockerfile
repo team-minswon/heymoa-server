@@ -17,6 +17,20 @@ FROM eclipse-temurin:21-jre AS runtime
 
 WORKDIR /app
 
+# ffmpeg — 합본 FLAC 인코딩 (APP-419). **없으면 첫 배포에서 조립이 통째로 실패한다.**
+# 나중에 붙이는 것이 아니라 조립과 같은 이슈다.
+#
+# 버전을 apt 가 주는 것으로 둔다. FLAC 인코더가 바뀌면 결과 크기가 달라지는데, 우리가
+# 그 크기로 판정하는 것은 **입력 PCM 의 바이트 수**(크기 검산)이지 인코딩 결과가 아니라
+# 여기 고정이 필요 없다. 베이스 이미지가 바뀌면 그때 같이 움직인다.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
+# 합본 임시 파일이 사는 곳. **root overlay 를 쓰면 조립 하나가 API 까지 멈춘다.**
+# compose 가 여기에 전용 볼륨을 물린다.
+RUN mkdir -p /var/tmp/diarization
+
 # OTel 자동 계측 agent(APP-254). 호스트에 두지 않고 이미지에 굽는다 — 이미지 하나로
 # 재현되고 agent가 배포 단위에 묶인다. 호스트 파일이면 EC2 상태에 따라 동작이 갈린다.
 #

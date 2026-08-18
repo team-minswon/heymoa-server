@@ -18,6 +18,7 @@ class MockServerInitializer : ApplicationContextInitializer<ConfigurableApplicat
             "analysis.ai.base-url=${MockServers.ai.url("/")}",
             "integration.providers.linear.token-uri=$tokenUri",
             "integration.providers.github.token-uri=$tokenUri",
+            "diarization.pyannote.base-url=${MockServers.pyannote.url("/")}",
         ).applyTo(context)
     }
 }

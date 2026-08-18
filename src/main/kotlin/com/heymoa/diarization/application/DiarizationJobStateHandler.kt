@@ -1,0 +1,65 @@
+package com.heymoa.diarization.application
+
+import com.heymoa.diarization.domain.DiarizationOutcome
+import com.heymoa.diarization.infra.DiarizationProperties
+import org.slf4j.LoggerFactory
+import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
+import java.util.UUID
+
+/**
+ * 잡의 상태 전이만 맡는다 (APP-419).
+ *
+ * **조립 유스케이스에서 갈라 놓은 이유가 트랜잭션이다.** 같은 클래스 안에서 부르면
+ * `@Transactional` 이 프록시를 안 지나 **아무 트랜잭션도 안 열린다.** 그리고 조립은
+ * 몇 분짜리라 그 전체를 한 트랜잭션으로 묶으면 커넥션 풀이 마른다 — 상태를 쓰는
+ * 짧은 트랜잭션만 여기서 열고, 외부 작업은 락 밖에서 돈다.
+ */
+@Component
+class DiarizationJobStateHandler(
+    private val jobRepository: DiarizationJobRepository,
+    private val properties: DiarizationProperties,
+    private val clock: Clock,
+) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    /**
+     * 집을 수 있는 잡 하나를 집는다. **`SKIP LOCKED` 라 두 인스턴스가 같은 잡을 안 집는다.**
+     */
+    @Transactional
+    fun claim(): Claimed? {
+        val owner = "$OWNER_PREFIX${UUID.randomUUID()}"
+        val now = clock.instant()
+        val job = jobRepository.claimNext(owner, now, now.plus(properties.leaseDuration)) ?: return null
+        log.info("화자 분리 잡을 집었습니다: jobId={}, noteId={}, owner={}", job.id, job.noteId, owner)
+        return Claimed(requireNotNull(job.id), job.noteId)
+    }
+
+    /** 합본이 S3 에 올라갔다. **여기서 죽으면 조립만 다시 한다** — 입력이 불변이라 같은 결과다. */
+    @Transactional
+    fun recordMerged(jobId: String, key: String, samples: Long) {
+        jobRepository.findById(jobId)?.recordMerged(key, samples, resampled = false)
+    }
+
+    /**
+     * 업체가 받았다. **가장 급한 쓰기다** — 이 전에 죽으면 잡이 도는데 우리가 모르고,
+     * 재개하면 다시 제출해서 **중복 과금**이 난다.
+     */
+    @Transactional
+    fun recordSubmitted(jobId: String, providerJobId: String) {
+        jobRepository.findById(jobId)?.recordSubmitted(providerJobId, clock.instant())
+    }
+
+    /** 사람이 이름을 달 차례로 보낸다. **실패해도 여기로 온다** — 안 그러면 회의가 영영 멈춘다. */
+    @Transactional
+    fun finish(jobId: String, outcome: DiarizationOutcome, reason: String? = null) {
+        jobRepository.findById(jobId)?.awaitReview(outcome, reason)
+    }
+
+    private companion object {
+        const val OWNER_PREFIX = "assembler-"
+    }
+
+    data class Claimed(val jobId: String, val noteId: String)
+}

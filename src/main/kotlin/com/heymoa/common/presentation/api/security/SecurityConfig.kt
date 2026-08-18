@@ -114,6 +114,9 @@ class SecurityConfig(
                 authorize(HttpMethod.POST, "/v1/auth/logout", permitAll)
                 authorize("/v1/auth/oauth2/**", permitAll)
                 authorize(HttpMethod.GET, "/v1/integrations/*/callback", permitAll)
+                // 외부(pyannote)가 부른다. internal 체인은 토큰 필터가 막으므로 여기다.
+                // **서명 검증이 유일한 문지기다** — 경로가 공개라 아무나 POST 할 수 있다
+                authorize(HttpMethod.POST, "/v1/webhooks/pyannote", permitAll)
                 authorize(anyRequest, authenticated)
             }
         }

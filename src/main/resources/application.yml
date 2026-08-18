@@ -109,6 +109,31 @@ transcription:
     send-time-limit: 10s
     send-buffer-size: 4MB
 
+diarization:
+  pyannote:
+    # 둘 다 비면 조립을 아예 시작하지 않는다. 조립까지 하고 제출에서 실패하면
+    # 디스크만 쓰고 아무것도 안 남는다
+    api-key: ${PYANNOTE_API_KEY:}
+    webhook-secret: ${PYANNOTE_WEBHOOK_SECRET:}
+    base-url: https://api.pyannote.ai/v1
+    # 인프라에 등록하는 값이 아니라 제출 요청 본문의 webhook 필드다
+    webhook-url: ${app.api.base-url}/v1/webhooks/pyannote
+    # precision-2 와 community-1 중 미정이다. 실측 전이라 설정으로 둔다
+    model: precision-2
+    # 오래된 요청을 재생 공격으로 거른다
+    signature-tolerance: 5m
+  # root overlay 를 쓰지 않는다 — 채우면 조립만이 아니라 API 도 같이 멈춘다
+  tmp-dir: ${DIARIZATION_TMP_DIR:/var/tmp/diarization}
+  # 조립 최장 시간보다 넉넉해야 한다. 짧으면 멀쩡히 돌고 있는 조립을 둘이 한다
+  lease-duration: 15m
+  watchdog:
+    enabled: true
+    interval: 1m
+    # 제출하고 이만큼 지나도록 webhook 이 안 오면 조회로 주워 온다
+    poll-after: 10m
+    # 업체의 결과 보존 한도. 넘기면 복구가 불가능하다
+    result-ttl: 24h
+
 note-topic:
   # 단일 JVM simple broker 기준입니다. 다중 인스턴스에서는 Redis/RabbitMQ broker relay로 교체해야 합니다.
   subscription-revalidation-interval: 30s

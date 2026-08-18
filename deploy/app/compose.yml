@@ -31,6 +31,10 @@ services:
       # 자격증명은 여기 없다. SDK 기본 체인이 EC2 인스턴스 Role(IMDS)에서 집어오고,
       # 권한은 heymoa-ec2-role 의 인라인 정책 heymoa-s3-audio 에 있다 — README "오디오 S3" 절.
       AUDIO_S3_BUCKET: ${AUDIO_S3_BUCKET:-}
+
+      # 합본 임시 파일(APP-419). 아래 전용 볼륨이 물리는 자리다 —
+      # **root overlay 를 쓰면 조립 하나가 API 까지 멈춘다.**
+      DIARIZATION_TMP_DIR: /var/tmp/diarization
       INTEGRATION_TOKEN_ENCRYPTION_KEY: ${INTEGRATION_TOKEN_ENCRYPTION_KEY:?INTEGRATION_TOKEN_ENCRYPTION_KEY is required}
       INTEGRATION_TOKEN_ENCRYPTION_SALT: ${INTEGRATION_TOKEN_ENCRYPTION_SALT:?INTEGRATION_TOKEN_ENCRYPTION_SALT is required}
       INTEGRATION_OAUTH_STATE_KEY: ${INTEGRATION_OAUTH_STATE_KEY:?INTEGRATION_OAUTH_STATE_KEY is required}
@@ -108,6 +112,9 @@ services:
     volumes:
       # logback 롤링 파일의 저장 위치. 컨테이너가 교체돼도 호스트에 남는다.
       - /var/log/heymoa:/var/log/heymoa
+      # 합본 임시 파일 전용(APP-419). **root overlay 에 두면 조립 하나가 API 까지 멈춘다.**
+      # 회의 시간당 약 290MB 이고 조립이 끝나면 finally 가 지운다.
+      - diarization-tmp:/var/tmp/diarization
     logging:
       # 실시간 확인(`docker logs`)용이다. 보존은 위 바인드 마운트의 파일이 담당하므로
       # 여기 상한은 낮게 둔다.
@@ -115,3 +122,8 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+volumes:
+  # 이름 있는 볼륨이라 컨테이너 교체와 무관하게 산다. 조립이 중간에 죽어 남긴 파일은
+  # 다음 조립이 새로 만들고, 오래된 것은 배포 때 함께 사라진다.
+  diarization-tmp:

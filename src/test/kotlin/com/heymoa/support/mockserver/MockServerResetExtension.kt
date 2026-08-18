@@ -17,6 +17,7 @@ class MockServerResetExtension : BeforeEachCallback {
     override fun beforeEach(context: ExtensionContext) {
         MockServers.ai.reset()
         MockServers.oauth.reset()
+        MockServers.pyannote.reset()
     }
 
     private fun MockWebServer.reset() {

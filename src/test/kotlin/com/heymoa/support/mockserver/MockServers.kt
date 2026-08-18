@@ -22,4 +22,7 @@ object MockServers {
 
     /** 도구 연동 OAuth 토큰 엔드포인트. linear·github이 같은 서버를 본다. */
     val oauth: MockWebServer = MockWebServer().apply { start() }
+
+    /** pyannote 화자 분리. `diarization.pyannote.base-url`이 가리킨다 (APP-419). */
+    val pyannote: MockWebServer = MockWebServer().apply { start() }
 }
