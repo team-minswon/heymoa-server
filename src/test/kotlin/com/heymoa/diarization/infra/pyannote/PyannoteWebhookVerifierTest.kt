@@ -64,6 +64,20 @@ class PyannoteWebhookVerifierTest :
                 verifier.verify(body, sign("v0:$ts:$body", "다른-비밀"), ts, now) shouldBe false
             }
 
+            // **업체는 문서에 「seconds」라고 적어 놓고 밀리초를 보낸다.** 초로 읽으면 서기
+            // 5만 년이 되어 창 검사에서 전부 걸리고, HMAC 이 맞는데도 401 이 된다.
+            it("밀리초로 온 타임스탬프도 읽는다 — 업체가 보내는 것이 이쪽이다") {
+                val ms = (now.epochSecond * 1_000).toString()
+
+                verifier.verify(body, signHex("v0:$ms:$body"), ms, now) shouldBe true
+            }
+
+            it("밀리초라도 창을 벗어나면 거절한다") {
+                val ms = (now.minusSeconds(3_600).epochSecond * 1_000).toString()
+
+                verifier.verify(body, signHex("v0:$ms:$body"), ms, now) shouldBe false
+            }
+
             it("타임스탬프가 창을 벗어나면 거절한다") {
                 // 재생 공격 — 옛 요청을 그대로 다시 보내는 것
                 val old = now.minus(Duration.ofMinutes(10)).epochSecond.toString()

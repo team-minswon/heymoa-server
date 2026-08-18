@@ -29,7 +29,7 @@ class PyannoteWebhookVerifier(private val secret: String, private val tolerance:
      */
     fun verify(rawBody: String, signature: String, timestamp: String, now: Instant): Boolean {
         if (secret.isBlank()) return false
-        val sentAt = timestamp.toLongOrNull() ?: return false
+        val sentAt = epochSecondOf(timestamp) ?: return false
         // 재생 공격 — 옛 요청을 다시 보내는 것을 여기서 막는다
         if (abs(now.epochSecond - sentAt) > tolerance.toSeconds()) return false
 
@@ -40,6 +40,18 @@ class PyannoteWebhookVerifier(private val secret: String, private val tolerance:
         val actual = decodeSignature(signature) ?: return false
         // 길이가 다르면 isEqual 이 짧게 끝나지만, 그 사실 자체는 비밀이 아니다
         return MessageDigest.isEqual(expected, actual)
+    }
+
+    /**
+     * **문서는 「seconds」라고 적어 놓고 밀리초를 보낸다.** 초로 읽으면 서기 5만 년이 되어
+     * 창 검사에서 전부 걸리고, **HMAC 은 맞는데도 401 이 된다.**
+     *
+     * 자릿수로 가른다 — 초는 지금 10 자리, 밀리초는 13 자리라 겹칠 일이 없다.
+     * **서명 대상 문자열에는 원본을 그대로 쓴다** — 여기서 바꾼 값을 쓰면 서명이 안 맞는다.
+     */
+    private fun epochSecondOf(timestamp: String): Long? {
+        val value = timestamp.toLongOrNull() ?: return null
+        return if (value > MILLIS_THRESHOLD) value / 1_000 else value
     }
 
     /**
@@ -72,5 +84,8 @@ class PyannoteWebhookVerifier(private val secret: String, private val tolerance:
 
         /** SHA-256 은 32 byte 라 hex 로 64 자다. base64 는 44 자여서 겹치지 않는다. */
         private const val HEX_LENGTH = 64
+
+        /** 초로 이 값을 넘으면 서기 5138 년이다. 넘으면 밀리초로 본다. */
+        private const val MILLIS_THRESHOLD = 100_000_000_000L
     }
 }
