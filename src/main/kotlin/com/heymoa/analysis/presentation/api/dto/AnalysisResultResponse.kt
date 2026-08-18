@@ -12,6 +12,13 @@ data class AnalysisResultResponse(
     val sections: List<SectionResponse>,
     val errorCode: String?,
     val errorMessage: String?,
+    /**
+     * 최신이 `FAILED` 일 때만 채워지는 **이전 성공본** (APP-421).
+     *
+     * 화면이 이것을 「(언제) 만든 요약입니다」와 함께 그린다. 없으면 재요청 실패가 멀쩡한
+     * 요약을 통째로 가린다.
+     */
+    val previous: AnalysisResultResponse? = null,
 ) {
     data class SectionResponse(val kind: MeetingItemKind, val items: List<ItemResponse>)
 
@@ -40,6 +47,7 @@ data class AnalysisResultResponse(
             },
             errorCode = view.errorCode,
             errorMessage = view.errorMessage,
+            previous = view.previous?.let { from(it) },
         )
     }
 }

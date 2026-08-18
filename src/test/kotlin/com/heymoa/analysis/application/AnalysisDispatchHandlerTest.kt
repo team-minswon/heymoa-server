@@ -7,6 +7,7 @@ import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.analysis.infra.ai.HeymoaAiApi
 import com.heymoa.analysis.infra.ai.dto.AnalysisAcceptedApiResponse
 import com.heymoa.analysis.infra.ai.dto.CreateAnalysisApiRequest
+import com.heymoa.diarization.application.SpeakerContextHandler
 import com.heymoa.transcription.application.TranscriptQueryDao
 import com.heymoa.transcription.application.dto.TranscriptSegmentProjection
 import io.kotest.assertions.throwables.shouldNotThrowAny
@@ -48,6 +49,11 @@ private fun badRequest(body: String): HttpClientErrorException = HttpClientError
     StandardCharsets.UTF_8,
 )
 
+private val speakerContext = mockk<SpeakerContextHandler> {
+    // 화자가 없는 회의가 기본이다 — 담당자를 못 뽑는 상태
+    every { of(any()) } returns SpeakerContextHandler.SpeakerContext(SpeakerContextHandler.State.NONE, emptyMap())
+}
+
 class AnalysisDispatchHandlerTest :
     DescribeSpec({
         val api = mockk<HeymoaAiApi>()
@@ -68,6 +74,7 @@ class AnalysisDispatchHandlerTest :
             statusHandler,
             properties,
             jacksonObjectMapper(),
+            speakerContext,
             SyncTaskExecutor(),
         )
         val job = AnalysisJobResult("0K9GVJT2C4Q1Z", "0HZX2K7M9Q4AB", AnalysisJobStatus.PENDING)
@@ -243,6 +250,7 @@ class AnalysisDispatchHandlerTest :
                     statusHandler,
                     properties,
                     jacksonObjectMapper(),
+                    speakerContext,
                     executor,
                 )
                 every { transcriptQueryDao.findAllByNoteId("0HZX2K7M9Q4AB") } returns segments
@@ -271,6 +279,7 @@ class AnalysisDispatchHandlerTest :
                     statusHandler,
                     properties,
                     jacksonObjectMapper(),
+                    speakerContext,
                     { _: Runnable -> throw TaskRejectedException("큐가 찼다") },
                 )
 

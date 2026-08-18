@@ -45,6 +45,7 @@ import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.pos
 import org.springframework.restdocs.payload.JsonFieldType
 import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
 import org.springframework.restdocs.payload.PayloadDocumentation.responseFields
+import org.springframework.restdocs.payload.PayloadDocumentation.subsectionWithPath
 import org.springframework.restdocs.request.ParameterDescriptor
 import org.springframework.restdocs.request.RequestDocumentation.pathParameters
 import org.springframework.test.web.servlet.ResultActions
@@ -379,6 +380,17 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
                 contractRequired = true,
                 example = "분석이 제한 시간을 초과했습니다.",
             ),
+        // 재요청이 실패해도 멀쩡한 이전 요약을 안 가린다 (APP-421). 중첩을 한 단계까지만
+        // 문서화한다 — 그 안쪽은 이 필드 목록과 같은 모양이고, 두 단계는 안 채워진다
+        fieldWithPath("$prefix.previous")
+            .description("최신이 FAILED일 때 함께 오는 이전 성공본. 화면이 「(언제) 만든 요약입니다」로 그린다")
+            .docsField(
+                JsonFieldType.OBJECT,
+                optional = true,
+                nullable = true,
+                contractRequired = true,
+            ),
+        subsectionWithPath("$prefix.previous").ignored(),
     )
 
     /**

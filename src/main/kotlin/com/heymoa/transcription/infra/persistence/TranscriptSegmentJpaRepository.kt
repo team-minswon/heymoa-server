@@ -8,4 +8,6 @@ interface TranscriptSegmentJpaRepository : JpaRepository<TranscriptSegment, Stri
     /** `sequence` 의 범위가 세션 내 → 노트 내로 바뀌었다. */
     @Query("select coalesce(max(g.sequence), 0) from TranscriptSegment g where g.noteId = :noteId")
     fun maxSequence(noteId: String): Long
+
+    fun findAllByNoteIdOrderByStartedAtMs(noteId: String): List<TranscriptSegment>
 }

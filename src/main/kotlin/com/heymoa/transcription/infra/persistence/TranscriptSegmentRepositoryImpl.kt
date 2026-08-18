@@ -10,4 +10,7 @@ class TranscriptSegmentRepositoryImpl(private val transcriptSegmentJpaRepository
     override fun save(segment: TranscriptSegment): TranscriptSegment = transcriptSegmentJpaRepository.save(segment)
 
     override fun nextSequence(noteId: String): Long = transcriptSegmentJpaRepository.maxSequence(noteId) + 1
+
+    override fun findAllByNoteIdOrderByStartedAtMs(noteId: String): List<TranscriptSegment> =
+        transcriptSegmentJpaRepository.findAllByNoteIdOrderByStartedAtMs(noteId)
 }

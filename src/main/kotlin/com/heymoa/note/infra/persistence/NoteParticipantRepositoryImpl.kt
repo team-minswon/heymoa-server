@@ -19,4 +19,7 @@ class NoteParticipantRepositoryImpl(private val noteParticipantJpaRepository: No
         noteParticipantJpaRepository.deleteAllByNoteId(noteId)
         noteParticipantJpaRepository.flush()
     }
+
+    override fun findByNoteIdAndUserId(noteId: String, userId: String): NoteParticipant? =
+        noteParticipantJpaRepository.findByNoteIdAndUserId(noteId, userId)
 }

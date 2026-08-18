@@ -30,7 +30,7 @@ data class TranscriptResponse(
         val speakingMs: Long,
         val segmentCount: Int,
         val representativeSegmentId: String,
-        val assignedParticipantId: String?,
+        val assignedUserId: String?,
         val assignedName: String?,
         val confirmed: Boolean,
     )
@@ -75,7 +75,7 @@ data class TranscriptResponse(
                         it.speakingMs,
                         it.segmentCount,
                         it.representativeSegmentId,
-                        it.assignedParticipantId,
+                        it.assignedUserId,
                         it.assignedName,
                         it.confirmed,
                     )

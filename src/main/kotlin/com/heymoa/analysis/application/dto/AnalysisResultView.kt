@@ -20,6 +20,18 @@ data class AnalysisResultView(
     val sections: List<Section>,
     val errorCode: String?,
     val errorMessage: String?,
+    /**
+     * 최신 분석이 실패했을 때 함께 내려주는 **이전 성공본** (APP-421).
+     *
+     * `GET /analyses/latest` 가 상태와 무관하게 가장 최근 잡을 집는다. 그래서 [다시 만들기]를
+     * 눌렀다가 실패하면 **멀쩡했던 이전 요약이 화면에서 사라진다** — 행은 DB 에 그대로 있는데
+     * 꺼낼 길이 없다. 같은 순간 챗봇은 성공본을 계속 읽으므로 **화면과 챗봇이 서로 다른 것을
+     * 본다.**
+     *
+     * 지금까지는 실패한 분석을 재시도할 때만 눌리던 버튼이라 거의 안 밟혔다. **화자 지정이
+     * 그것을 바꾼다** — 배너가 멀쩡한 요약이 있는 상태에서 누르라고 권한다.
+     */
+    val previous: AnalysisResultView? = null,
 ) {
     data class Section(val kind: MeetingItemKind, val items: List<Item>)
 

@@ -14,6 +14,10 @@ import com.heymoa.auth.application.exception.InvalidRefreshTokenException
 import com.heymoa.common.domain.BaseException
 import com.heymoa.common.presentation.api.response.AppErrorType
 import com.heymoa.common.presentation.api.response.AppResponse
+import com.heymoa.diarization.application.exception.DiarizationNotMappedException
+import com.heymoa.diarization.application.exception.NotNoteParticipantException
+import com.heymoa.diarization.application.exception.ParticipantNotInNoteException
+import com.heymoa.diarization.application.exception.SpeakerLabelNotFoundException
 import com.heymoa.integration.application.exception.IntegrationNotFoundException
 import com.heymoa.integration.application.exception.OAuthRefreshRequiredException
 import com.heymoa.note.application.exception.MeetingInProgressException
@@ -81,6 +85,10 @@ class GlobalExceptionHandler {
             is ProjectHasNotesException -> AppErrorType.PROJECT_HAS_NOTES
             is NoteNotFoundException -> AppErrorType.NOTE_NOT_FOUND
             is NotMeetingStarterException -> AppErrorType.NOT_MEETING_STARTER
+            is NotNoteParticipantException -> AppErrorType.NOT_NOTE_PARTICIPANT
+            is SpeakerLabelNotFoundException -> AppErrorType.SPEAKER_LABEL_NOT_FOUND
+            is ParticipantNotInNoteException -> AppErrorType.PARTICIPANT_NOT_IN_NOTE
+            is DiarizationNotMappedException -> AppErrorType.DIARIZATION_NOT_MAPPED
             is MeetingInProgressException -> AppErrorType.MEETING_IN_PROGRESS
             is NotWorkspaceMemberException -> AppErrorType.NOT_WORKSPACE_MEMBER
             is TranscriptionSessionNotFoundException -> AppErrorType.TRANSCRIPTION_SESSION_NOT_FOUND

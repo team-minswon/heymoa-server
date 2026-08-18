@@ -51,4 +51,6 @@ interface DiarizationJobJpaRepository : JpaRepository<DiarizationJob, String> {
 
 interface DiarizationTurnJpaRepository : JpaRepository<DiarizationTurn, String> {
     fun countByDiarizationJobId(diarizationJobId: String): Long
+
+    fun findAllByDiarizationJobIdOrderByStartedAtMs(diarizationJobId: String): List<DiarizationTurn>
 }

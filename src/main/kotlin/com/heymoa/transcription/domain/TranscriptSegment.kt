@@ -48,6 +48,19 @@ class TranscriptSegment private constructor(
         protected set
 
     /**
+     * 화자를 붙인다 (APP-420).
+     *
+     * **다시 붙일 수 있다.** 재분석하면 turn 이 새로 오고 그때 답이 달라질 수 있는데,
+     * 사람이 붙인 **이름**은 이 값이 아니라 `speaker_assignments` 가 갖는다 — 그래서
+     * 여기를 덮어도 사람 정정이 안 사라진다.
+     */
+    fun assignSpeaker(label: String) {
+        require(label.isNotBlank()) { "화자 라벨은 비어 있을 수 없습니다." }
+        require(label.length <= MAX_SPEAKER_LABEL_LENGTH) { "화자 라벨이 너무 깁니다." }
+        speakerLabel = label
+    }
+
+    /**
      * 토큰 원본 (APP-417). 단어별 시각과 confidence 가 여기 있다.
      *
      * **별도 표를 안 만든다.** 행마다 토큰 수십 개를 쓰면 쓰기가 그만큼 늘고 읽을 때 조립해야
@@ -71,6 +84,9 @@ class TranscriptSegment private constructor(
     }
 
     companion object {
+        /** 열 길이다. 업체 라벨(`SPEAKER_00`)을 그대로 쓰지 않고 줄여서 넣는 이유이기도 하다. */
+        const val MAX_SPEAKER_LABEL_LENGTH = 8
+
         fun create(
             transcriptionSessionId: String,
             noteId: String,

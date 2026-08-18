@@ -19,6 +19,7 @@ class ReceiveDiarizationResultService(
     private val jobRepository: DiarizationJobRepository,
     private val turnRepository: DiarizationTurnRepository,
     private val planFactory: MergePlanFactory,
+    private val mapSpeakers: MapSpeakersToSegmentsHandler,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -73,8 +74,16 @@ class ReceiveDiarizationResultService(
                 }.getOrNull()
             },
         )
+        // **저장한 다음에 붙인다.** 매핑이 turn 을 다시 읽으므로 순서가 뒤바뀌면 0건이 나온다
+        val mapped = mapSpeakers.map(requireNotNull(job.id), job.noteId)
         job.awaitReview(DiarizationOutcome.SUCCEEDED)
-        log.info("화자 분리 완료: jobId={}, turns={}/{}", job.id, saved.size, turns.size)
+        log.info(
+            "화자 분리 완료: jobId={}, turns={}/{}, mappedSegments={}",
+            job.id,
+            saved.size,
+            turns.size,
+            mapped,
+        )
         return true
     }
 

@@ -41,6 +41,15 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     MEETING_IN_PROGRESS(HttpStatus.CONFLICT, "기록 중인 회의는 삭제할 수 없습니다."),
     NOT_WORKSPACE_MEMBER(HttpStatus.BAD_REQUEST, "워크스페이스 멤버만 참여자로 등록할 수 있습니다."),
 
+    // diarization
+    // 부른 사람이 참석자가 아니다. 회의에 없던 사람은 대표 발화를 봐도 짐작할 근거가 없다
+    NOT_NOTE_PARTICIPANT(HttpStatus.FORBIDDEN, "회의 참석자만 화자를 확인할 수 있습니다."),
+    SPEAKER_LABEL_NOT_FOUND(HttpStatus.NOT_FOUND, "그 화자를 찾을 수 없습니다."),
+
+    // 연결 대상이 참여자가 아니다. 위와 가르는 이유는 **사용자가 할 일이 다르기 때문**이다
+    PARTICIPANT_NOT_IN_NOTE(HttpStatus.UNPROCESSABLE_ENTITY, "이 회의의 참석자가 아닙니다."),
+    DIARIZATION_NOT_MAPPED(HttpStatus.CONFLICT, "화자 분리가 아직 끝나지 않았습니다."),
+
     // transcription
     TRANSCRIPTION_SESSION_NOT_FOUND(HttpStatus.NOT_FOUND, "전사 세션을 찾을 수 없습니다."),
     ACTIVE_TRANSCRIPTION_SESSION(HttpStatus.CONFLICT, "이미 진행 가능한 전사 세션이 있습니다."),

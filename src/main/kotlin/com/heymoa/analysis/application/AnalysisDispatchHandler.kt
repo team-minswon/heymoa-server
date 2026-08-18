@@ -8,6 +8,7 @@ import com.heymoa.analysis.infra.ai.HeymoaAiApi
 import com.heymoa.analysis.infra.ai.dto.AnalysisErrorApiResponse
 import com.heymoa.analysis.infra.ai.dto.CreateAnalysisApiRequest
 import com.heymoa.analysis.infra.ai.dto.SegmentPayload
+import com.heymoa.diarization.application.SpeakerContextHandler
 import com.heymoa.transcription.application.TranscriptQueryDao
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
@@ -41,6 +42,7 @@ class AnalysisDispatchHandler(
     private val statusHandler: AnalysisJobStatusHandler,
     private val properties: AnalysisProperties,
     private val objectMapper: ObjectMapper,
+    private val speakerContext: SpeakerContextHandler,
     @Qualifier(ANALYSIS_DISPATCH_EXECUTOR) private val dispatchExecutor: TaskExecutor,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -96,10 +98,14 @@ class AnalysisDispatchHandler(
             return
         }
 
+        // 화자가 붙었으면 이름(또는 라벨)을 함께 싣는다 (APP-421). 안 실으면 모델이
+        // 「제가 할게요」의 「제가」에 앞 문맥의 이름을 끌어다 붙인다
+        val speakers = speakerContext.of(job.noteId)
         val request = CreateAnalysisApiRequest(
             analysisId = job.analysisId,
             noteId = job.noteId,
             callbackUrl = "${properties.ai.callbackBaseUrl}/internal/v1/callbacks/analyses/${job.analysisId}",
+            speakerState = speakers.state.name,
             // segmentId를 반드시 실어 보낸다 — 근거(evidence)가 가리키는 대상이고, 이것이 없으면
             // 분석 항목이 어느 발화에서 나왔는지 되짚을 수 없다.
             segments = segments.map {
@@ -108,6 +114,7 @@ class AnalysisDispatchHandler(
                     text = it.text,
                     startMs = it.startedAtMs,
                     endMs = it.endedAtMs,
+                    speaker = speakers.nameOf(it.speakerLabel),
                 )
             },
         )

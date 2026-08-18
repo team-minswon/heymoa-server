@@ -37,4 +37,7 @@ class DiarizationTurnRepositoryImpl(private val jpa: DiarizationTurnJpaRepositor
     override fun saveAll(turns: List<DiarizationTurn>): List<DiarizationTurn> = jpa.saveAll(turns)
 
     override fun countByJobId(diarizationJobId: String): Long = jpa.countByDiarizationJobId(diarizationJobId)
+
+    override fun findAllByJobId(diarizationJobId: String): List<DiarizationTurn> =
+        jpa.findAllByDiarizationJobIdOrderByStartedAtMs(diarizationJobId)
 }

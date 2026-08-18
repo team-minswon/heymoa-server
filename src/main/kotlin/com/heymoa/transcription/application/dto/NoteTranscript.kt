@@ -28,10 +28,10 @@ data class NoteTranscript(
     )
 
     /**
-     * 화자 분리 상태 (PRO-32). APP-416 단계에서는 항상 [Status.NOT_REQUESTED] 이고 화자가 비어 있다.
+     * 화자 분리 상태 (PRO-32).
      *
-     * 자리를 지금 만들어 두는 이유는 **web 이 이미 이 모양을 그리고 있기** 때문이다 —
-     * 나중에 붙이면 그 사이 배포에서 화면이 죽는다.
+     * 진행 단계와 결과 **두 열**을 화면이 쓰는 한 값으로 접은 것이다. `AWAITING_REVIEW + FAILED`
+     * 가 정상 조합이라, 단계만 보면 실패한 회의가 성공으로 보인다.
      */
     data class Diarization(val status: Status, val speakers: List<Speaker>) {
         enum class Status { NOT_REQUESTED, ASSEMBLING, SUBMITTED, MAPPED, FAILED }
@@ -41,7 +41,7 @@ data class NoteTranscript(
             val speakingMs: Long,
             val segmentCount: Int,
             val representativeSegmentId: String,
-            val assignedParticipantId: String?,
+            val assignedUserId: String?,
             val assignedName: String?,
             val confirmed: Boolean,
         )

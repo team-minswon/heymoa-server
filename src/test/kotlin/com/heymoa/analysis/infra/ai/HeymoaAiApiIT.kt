@@ -60,6 +60,7 @@ class HeymoaAiApiIT {
                 analysisId = "0K9GVJT2C4Q1Z",
                 noteId = "0HZX2K7M9Q4AB",
                 callbackUrl = "http://server.test/internal/v1/callbacks/analyses/0K9GVJT2C4Q1Z",
+                speakerState = "NONE",
                 segments = listOf(
                     SegmentPayload(segmentId = "0SEG000000001", text = "안건 공유", startMs = 0, endMs = 1200),
                 ),
@@ -98,6 +99,7 @@ class HeymoaAiApiIT {
                 analysisId = "0K9GVJT2C4Q1Z",
                 noteId = "0HZX2K7M9Q4AB",
                 callbackUrl = "http://server.test/internal/v1/callbacks/analyses/0K9GVJT2C4Q1Z",
+                speakerState = "NONE",
                 segments = listOf(
                     SegmentPayload(segmentId = "0SEG000000001", text = "안건 공유", startMs = 0, endMs = 1200),
                 ),

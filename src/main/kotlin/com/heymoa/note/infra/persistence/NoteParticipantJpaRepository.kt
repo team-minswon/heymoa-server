@@ -5,4 +5,6 @@ import org.springframework.data.jpa.repository.JpaRepository
 
 interface NoteParticipantJpaRepository : JpaRepository<NoteParticipant, String> {
     fun deleteAllByNoteId(noteId: String)
+
+    fun findByNoteIdAndUserId(noteId: String, userId: String): NoteParticipant?
 }

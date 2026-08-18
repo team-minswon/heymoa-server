@@ -1,0 +1,130 @@
+package com.heymoa.diarization.presentation.api
+
+import com.heymoa.diarization.application.DiarizationJobRepository
+import com.heymoa.diarization.application.DiarizationTurnRepository
+import com.heymoa.diarization.domain.DiarizationJob
+import com.heymoa.diarization.domain.DiarizationOutcome
+import com.heymoa.diarization.domain.DiarizationTurn
+import com.heymoa.note.application.NoteParticipantRepository
+import com.heymoa.note.domain.NoteParticipant
+import com.heymoa.support.AbstractApiTest
+import com.heymoa.support.fixture.Fixtures
+import com.heymoa.transcription.application.TranscriptSegmentRepository
+import com.heymoa.transcription.application.TranscriptionSessionRepository
+import com.heymoa.transcription.domain.TranscriptSegment
+import com.heymoa.transcription.domain.TranscriptionSession
+import com.heymoa.user.domain.User
+import io.restassured.RestAssured.given
+import io.restassured.http.ContentType
+import org.hamcrest.Matchers.equalTo
+import org.hamcrest.Matchers.nullValue
+import org.junit.jupiter.api.Test
+import org.springframework.transaction.annotation.Transactional
+import java.time.Instant
+
+/**
+ * **응답이 화자 목록 전체다.** 한 명을 연결하면 다른 화자에게서 그 사람이 떨어지므로
+ * 부분 응답으로는 화면이 안 맞는다.
+ */
+class SpeakerControllerApiTest(
+    private val fixtures: Fixtures,
+    private val jobRepository: DiarizationJobRepository,
+    private val turnRepository: DiarizationTurnRepository,
+    private val segmentRepository: TranscriptSegmentRepository,
+    private val sessionRepository: TranscriptionSessionRepository,
+    private val participantRepository: NoteParticipantRepository,
+) : AbstractApiTest() {
+    private lateinit var noteId: String
+    private lateinit var caller: User
+
+    /** 화자 둘(A·B)이 붙은 회의를 만든다. 참석자는 부른 사람 하나. */
+    @Transactional
+    fun prepareMappedNote(): Pair<String, String> {
+        val fixture = fixtures.memberWithNote()
+        noteId = fixture.noteId
+        caller = fixture.user
+        participantRepository.saveAll(listOf(NoteParticipant.of(noteId, fixture.userId)))
+        val job = jobRepository.save(
+            DiarizationJob.create(noteId).apply {
+                startAssembling("t", Instant.parse("2026-08-01T01:00:00Z"))
+                recordMerged("k", 16_000, false)
+                recordSubmitted("p-1", Instant.parse("2026-08-01T00:00:00Z"))
+                awaitReview(DiarizationOutcome.SUCCEEDED)
+            },
+        )
+        val jobId = requireNotNull(job.id)
+        val sessionId = requireNotNull(
+            sessionRepository.save(TranscriptionSession.create(noteId, Instant.parse("2026-08-01T00:00:00Z"))).id,
+        )
+        turnRepository.saveAll(
+            listOf(
+                DiarizationTurn.create(jobId, noteId, "A", 0, 4_000),
+                DiarizationTurn.create(jobId, noteId, "B", 5_000, 9_000),
+            ),
+        )
+        segmentRepository.save(TranscriptSegment.create(sessionId, noteId, 1, "가", 0, 4_000))
+            .apply { assignSpeaker("A") }
+        segmentRepository.save(TranscriptSegment.create(sessionId, noteId, 2, "나", 5_000, 9_000))
+            .apply { assignSpeaker("B") }
+        return noteId to fixture.userId
+    }
+
+    private fun assign(label: String, targetUserId: String?) = given()
+        .cookie(cookieName(), accessToken(caller))
+        .contentType(ContentType.JSON)
+        .body(mapOf("userId" to targetUserId))
+        .put("/v1/notes/$noteId/speakers/$label")
+        .then()
+
+    @Test
+    fun `화자에 참석자를 연결하면 목록 전체가 온다`() {
+        val (_, userId) = prepareMappedNote()
+
+        assign("A", userId)
+            .statusCode(200)
+            .body("data.speakers.size()", equalTo(2))
+            .body("data.speakers.find { it.label == 'A' }.assignedUserId", equalTo(userId))
+            .body("data.speakers.find { it.label == 'A' }.confirmed", equalTo(true))
+            // 아직 안 본 화자는 confirmed 가 false 다 — 「참석자 아님」과 갈린다
+            .body("data.speakers.find { it.label == 'B' }.confirmed", equalTo(false))
+    }
+
+    @Test
+    fun `한 사람을 다른 화자에 붙이면 이전 화자에서 떨어진다`() {
+        // **한 사람이 두 화자일 수 없다.** 이게 응답을 목록 전체로 내는 이유다
+        val (_, userId) = prepareMappedNote()
+        assign("A", userId).statusCode(200)
+
+        assign("B", userId)
+            .statusCode(200)
+            .body("data.speakers.find { it.label == 'B' }.assignedUserId", equalTo(userId))
+            .body("data.speakers.find { it.label == 'A' }.assignedUserId", nullValue())
+            // A 는 「참석자 아님」이 아니라 「봤지만 비었다」로 남는다 — 행이 있으니 confirmed
+            .body("data.speakers.find { it.label == 'A' }.confirmed", equalTo(true))
+    }
+
+    @Test
+    fun `참석자 아님으로 확정하면 이름이 비고 확인은 남는다`() {
+        prepareMappedNote()
+
+        assign("A", null)
+            .statusCode(200)
+            .body("data.speakers.find { it.label == 'A' }.assignedUserId", nullValue())
+            .body("data.speakers.find { it.label == 'A' }.confirmed", equalTo(true))
+    }
+
+    @Test
+    fun `없는 화자 라벨은 404다`() {
+        prepareMappedNote()
+
+        assign("Z", null).statusCode(404)
+    }
+
+    @Test
+    fun `이 회의의 참석자가 아닌 사람을 연결하면 422다`() {
+        prepareMappedNote()
+        val outsider = fixtures.user()
+
+        assign("A", requireNotNull(outsider.id)).statusCode(422)
+    }
+}

@@ -1,5 +1,6 @@
 package com.heymoa.transcription.application
 
+import com.heymoa.diarization.application.DiarizationViewHandler
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.transcription.application.dto.NoteTranscript
 import com.heymoa.transcription.domain.AudioGaps
@@ -14,6 +15,7 @@ class GetNoteTranscriptService(
     private val transcriptQueryDao: TranscriptQueryDao,
     private val sessionRepository: TranscriptionSessionRepository,
     private val audioObjectRepository: AudioObjectRepository,
+    private val diarizationView: DiarizationViewHandler,
 ) {
     @Transactional(readOnly = true)
     operator fun invoke(userId: String, noteId: String): NoteTranscript {
@@ -50,8 +52,7 @@ class GetNoteTranscriptService(
                 durationMs = durationMs(sessions),
                 audioRetained = note.audioRetained,
             ),
-            // PRO-32 가 채운다.
-            diarization = NoteTranscript.Diarization.NOT_REQUESTED,
+            diarization = diarizationView.of(noteId),
             segments = transcriptQueryDao.findAllByNoteId(noteId),
             gaps = AudioGaps.derive(views),
         )
