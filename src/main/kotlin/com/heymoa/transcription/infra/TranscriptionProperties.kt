@@ -9,7 +9,8 @@ import java.time.Duration
 data class TranscriptionProperties(
     val readyTimeout: Duration,
     val websocket: WebSocketProperties,
-    val elevenlabs: ElevenLabsProperties,
+    val soniox: SonioxProperties,
+    val watchdog: WatchdogProperties,
     val audio: AudioProperties,
 ) {
     data class WebSocketProperties(
@@ -49,12 +50,26 @@ data class TranscriptionProperties(
         val captureJumpThreshold: Duration,
     )
 
-    data class ElevenLabsProperties(
+    /**
+     * 조각이 끊긴 세션을 닫는 주기 작업 (APP-417).
+     *
+     * [staleAfter] 는 **브라우저 재연결 시간보다 넉넉해야 한다** — 짧으면 잠깐 끊긴 회의를
+     * 멋대로 끝내고, 길면 노트가 그만큼 잠겨 있는다.
+     */
+    data class WatchdogProperties(val enabled: Boolean, val interval: Duration, val staleAfter: Duration)
+
+    /**
+     * 받아쓰기 업체 (APP-417).
+     *
+     * `sampleRate`·`channelCount` 가 여기 없다 — **세션 열에서 읽는다.** 기기가 계약값을 못 열 수
+     * 있고, 나중에 계약을 바꿔도 옛 세션의 좌표가 안 밀려야 한다.
+     */
+    data class SonioxProperties(
         val apiKey: String,
         val endpoint: URI,
+        val model: String,
         val connectTimeout: Duration,
+        /** `finalize` 뒤 `<fin>` 을 기다리는 상한. 넘으면 세션을 실패로 끝낸다. */
         val finalDrainTimeout: Duration,
-        val vadSilenceThreshold: Duration,
-        val vadThreshold: Double,
     )
 }

@@ -6,6 +6,7 @@ import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Query
+import java.time.Instant
 
 interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession, String> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -27,6 +28,19 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
     fun findAllByStatusIn(statuses: Collection<TranscriptionSessionStatus>): List<TranscriptionSession>
 
     fun findAllByNoteIdOrderByStartedAtAsc(noteId: String): List<TranscriptionSession>
+
+    /**
+     * 조각이 끊긴 ACTIVE 세션.
+     *
+     * `last_chunk_at` 이 **`null` 인 것도 잡는다** — 연결만 하고 조각을 하나도 안 보낸 세션이다.
+     * 그때는 시작 시각으로 판정한다.
+     */
+    @Query(
+        "select s from TranscriptionSession s " +
+            "where s.status = com.heymoa.transcription.domain.TranscriptionSessionStatus.ACTIVE " +
+            "and coalesce(s.lastChunkAt, s.startedAt) < :deadline",
+    )
+    fun findActiveStale(deadline: Instant): List<TranscriptionSession>
 
     /**
      * 이 노트에서 이미 끝난 세션들의 **길이 합**. 다음 세션의 회의 축 원점이다.

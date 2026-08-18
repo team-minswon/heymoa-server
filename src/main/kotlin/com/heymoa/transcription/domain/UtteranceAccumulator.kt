@@ -1,0 +1,98 @@
+package com.heymoa.transcription.domain
+
+import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent.Token
+
+/**
+ * 토큰을 모아 **발화**로 만든다 (APP-417).
+ *
+ * **순수 클래스다** — DB 도 소켓도 시계도 모른다. 이 이슈의 판단이 전부 여기 있다.
+ *
+ * 상태가 둘뿐이다.
+ *
+ * ```
+ * confirmed : 확정 토큰 목록   (누적)
+ * partial   : 비확정 토큰 목록 (통째로 교체)
+ *
+ * 화면으로 나가는 것 = confirmed + partial
+ * 발화 끝 표시가 오면 = confirmed 를 한 행으로 내고 둘 다 비운다
+ * ```
+ *
+ * **비확정을 저장하지 않는 이유**는 값이 바뀔 때마다 UPDATE 가 나가고 어느 것도 최종이
+ * 아니기 때문이다. `is_final`(이 토큰은 안 바뀐다)과 `<end>`(여기가 발화 끝이다)는
+ * **다른 질문**이고, 같은 것으로 보면 저장 구조가 틀어진다.
+ */
+class UtteranceAccumulator {
+    data class Utterance(
+        val text: String,
+        /** 회의 축. 첫 토큰의 시작에 스트림 원점을 더한 값이다. */
+        val startedAtMs: Long,
+        val endedAtMs: Long,
+        /** 토큰 원본. 단어별 시각이 남아 있어야 나중에 행을 쪼갤 수 있다. */
+        val tokens: List<Token>,
+    )
+
+    data class AcceptResult(
+        /** 지금 화면에 보여야 하는 것. 확정 + 비확정을 이어 붙인 것이다. */
+        val partialText: String,
+        /** 발화가 끝났으면 그 발화. 아니면 `null`. */
+        val completed: Utterance?,
+    )
+
+    private val confirmed = mutableListOf<Token>()
+    private var partial: List<Token> = emptyList()
+
+    /**
+     * [streamOriginMs] 는 **그 스트림이 회의 축 어디서 시작했는가**다. 토큰의 `start_ms` 는
+     * 스트림마다 0부터라 이 값을 더해야 회의 축이 된다.
+     */
+    fun accept(tokens: List<Token>, streamOriginMs: Long): AcceptResult {
+        var completed: Utterance? = null
+        val nextPartial = mutableListOf<Token>()
+
+        for (token in tokens) {
+            when {
+                // 표시는 텍스트에도 토큰 원본에도 안 들어간다. 경계만 알린다
+                token.isMarker -> completed = take(streamOriginMs) ?: completed
+
+                token.isFinal -> confirmed += token
+
+                else -> nextPartial += token
+            }
+        }
+
+        // **통째로 교체한다.** 다음 응답이 앞의 비확정을 무효로 만든다
+        partial = nextPartial
+        // 앞만 다듬는다. **끝의 공백은 뜻이 있다** — 아직 말이 이어지는 중이라는 표시라
+        // 지우면 다음 토큰이 앞말에 붙어 보인다. 저장할 때는 그때 한 번 더 다듬는다.
+        val partialText = (confirmed + partial).joinToString("") { it.text }.trimStart()
+        return AcceptResult(partialText, completed)
+    }
+
+    /**
+     * 남은 확정 토큰을 발화로 낸다. **스트림이 끝날 때 버리지 않는다** — 발화 끝 표시 없이
+     * 끊기면 그 발화가 사라진다.
+     */
+    fun drain(streamOriginMs: Long): Utterance? = take(streamOriginMs)
+
+    /**
+     * [streamOriginMs] 를 여기서 더한다. 토큰을 받을 때 더하면 같은 토큰이 원점이 바뀐 뒤
+     * 다시 계산될 여지가 생긴다 — 낼 때 한 번만 더한다.
+     */
+    private fun take(streamOriginMs: Long): Utterance? {
+        val text = confirmed.joinToString("") { it.text }.trim()
+        if (confirmed.isEmpty() || text.isEmpty()) {
+            confirmed.clear()
+            partial = emptyList()
+            return null
+        }
+        val utterance = Utterance(
+            text = text,
+            startedAtMs = streamOriginMs + confirmed.first().startMs,
+            endedAtMs = streamOriginMs + confirmed.last().endMs,
+            tokens = confirmed.toList(),
+        )
+        confirmed.clear()
+        partial = emptyList()
+        return utterance
+    }
+}

@@ -3,7 +3,7 @@ package com.heymoa.acceptance
 import com.heymoa.support.acceptance.AbstractAcceptanceTest
 import com.heymoa.support.acceptance.NoteSteps
 import com.heymoa.support.acceptance.TranscriptionSteps
-import com.heymoa.support.elevenlabs.MockElevenLabs
+import com.heymoa.support.soniox.MockSoniox
 import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.nullValue
@@ -23,7 +23,7 @@ class TranscriptionAcceptanceTest(private val 노트: NoteSteps, private val 전
     @Test
     fun `전사한 음성은 노트 전사문으로 남고 세션은 완료된다`() {
         val (사용자, 노트ID) = 노트.회의_노트를_준비한다("기록자", "recorder@example.com")
-        MockElevenLabs.server.enqueueTranscript(listOf("오늘 ", "오늘 회의"), "오늘 회의")
+        MockSoniox.server.enqueueTranscript(listOf("오늘 ", "오늘 회의"), "오늘 회의")
         val 세션ID = 전사.전사를_시작한다(사용자, 노트ID)
 
         전사.접속한다(사용자, 세션ID).use { 연결 ->
@@ -50,8 +50,7 @@ class TranscriptionAcceptanceTest(private val 노트: NoteSteps, private val 전
             .body("data.segments[0].text", equalTo("오늘 회의"))
 
         // 음성이 앱 안에서 멈추지 않고 실제로 STT 제공자까지 나갔는가.
-        assertThat(MockElevenLabs.server.receivedMessages().map { it["message_type"].asText() })
-            .containsOnly("input_audio_chunk")
+        assertThat(MockSoniox.server.receivedAudioFrameCount()).isPositive()
     }
 
     @Test

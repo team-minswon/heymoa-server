@@ -15,6 +15,9 @@ interface TranscriptionSessionRepository {
 
     fun findAllOpen(): List<TranscriptionSession>
 
+    /** 조각이 [deadline] 이후로 안 온 ACTIVE 세션. 워치독이 읽는다. */
+    fun findActiveStale(deadline: java.time.Instant): List<TranscriptionSession>
+
     /** 회의 축 순서로. 세션 사이가 `PAUSE` 공백이고, 세션 안이 나머지 둘이다. */
     fun findAllByNoteIdOrderByStartedAt(noteId: String): List<TranscriptionSession>
 

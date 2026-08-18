@@ -83,13 +83,18 @@ agent-chat:
 
 transcription:
   ready-timeout: 1m
-  elevenlabs:
-    api-key: ${ELEVENLABS_API_KEY}
-    endpoint: wss://api.elevenlabs.io/v1/speech-to-text/realtime
+  soniox:
+    # 비어 있으면 연결이 거절된다. 사람이 넣는다
+    api-key: ${SONIOX_API_KEY:}
+    endpoint: wss://stt-rt.soniox.com/transcribe-websocket
+    model: stt-rt-v5
     connect-timeout: 5s
     final-drain-timeout: 10s
-    vad-silence-threshold: 1s
-    vad-threshold: 0.4
+  watchdog:
+    enabled: true
+    interval: 1m
+    # 브라우저 재연결 시간보다 넉넉해야 한다. 짧으면 잠깐 끊긴 회의를 멋대로 끝낸다
+    stale-after: 5m
   audio:
     # 비어 있으면 적재를 안 한다. 운영은 compose.yml 이 AUDIO_S3_BUCKET 을 넣는다
     bucket: ${AUDIO_S3_BUCKET:}

@@ -2,8 +2,8 @@ package com.heymoa.transcription.presentation.ws
 
 import com.heymoa.note.domain.Note
 import com.heymoa.support.AbstractApiTest
-import com.heymoa.support.elevenlabs.MockElevenLabs
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.soniox.MockSoniox
 import com.heymoa.support.stomp.TranscriptionSocket
 import com.heymoa.support.stomp.TranscriptionSocketClient
 import com.heymoa.support.stomp.TranscriptionSocketClient.Companion.ALLOWED_ORIGIN
@@ -88,12 +88,15 @@ class TranscriptionStompControllerApiTest(
         val fixture = saveFixture()
         val token = accessToken(fixture.user)
         val sessionId = createSession(fixture.note, token)
-        MockElevenLabs.server.enqueueTranscript(listOf("저장된 "), "저장된 전사")
+        MockSoniox.server.enqueueTranscript(emptyList(), "저장된 전사")
         val socket = connect(sessionId, token, ALLOWED_ORIGIN)
         socket.await("connected")
         socket.sendAudio(sessionId, byteArrayOf(0, 0))
-        // 브라우저가 확정 시점을 정하지 않는다 (APP-416). 업체가 VAD 로 스스로 낸다
-        MockElevenLabs.server.emitCommitted()
+        // 브라우저가 확정 시점을 정하지 않는다 (APP-416·417). 업체가 발화 끝을 스스로 낸다
+        MockSoniox.server.emitTokens(
+            mapOf("text" to "저장된 전사", "start_ms" to 0, "end_ms" to 400, "is_final" to true),
+            mapOf("text" to "<end>", "start_ms" to 400, "end_ms" to 400, "is_final" to true),
+        )
         val final = socket.await("final")
 
         socket.close()
@@ -107,11 +110,11 @@ class TranscriptionStompControllerApiTest(
         val fixture = saveFixture()
         val token = accessToken(fixture.user)
         val sessionId = createSession(fixture.note, token)
-        MockElevenLabs.server.enqueueFailure("transcriber_error", "upstream failed")
+
         connect(sessionId, token, ALLOWED_ORIGIN).use { socket ->
             socket.await("connected")
             socket.sendAudio(sessionId, byteArrayOf(0, 0))
-            MockElevenLabs.server.emitCommitted()
+            MockSoniox.server.emitError(500, "upstream failed")
 
             assertThat(socket.await("error")["code"].asText()).isEqualTo("STT_TRANSCRIPTION_FAILED")
             awaitStatus(sessionId, token, "INTERRUPTED", "STT_PROVIDER_ERROR")

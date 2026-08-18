@@ -33,6 +33,9 @@ class TranscriptionSessionRepositoryImpl(
     override fun findAllOpen(): List<TranscriptionSession> =
         transcriptionSessionJpaRepository.findAllByStatusIn(OPEN_STATUSES)
 
+    override fun findActiveStale(deadline: java.time.Instant): List<TranscriptionSession> =
+        transcriptionSessionJpaRepository.findActiveStale(deadline)
+
     override fun findAllByNoteIdOrderByStartedAt(noteId: String): List<TranscriptionSession> =
         transcriptionSessionJpaRepository.findAllByNoteIdOrderByStartedAtAsc(noteId)
 

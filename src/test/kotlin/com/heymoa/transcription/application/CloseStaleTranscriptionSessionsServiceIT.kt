@@ -1,0 +1,86 @@
+package com.heymoa.transcription.application
+
+import com.heymoa.note.domain.MeetingStatus
+import com.heymoa.note.domain.RecordingSeal
+import com.heymoa.note.infra.persistence.NoteJpaRepository
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.Fixtures
+import com.heymoa.transcription.domain.CaptureContract
+import com.heymoa.transcription.domain.TranscriptionSession
+import com.heymoa.transcription.domain.TranscriptionSessionStatus
+import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import java.time.Clock
+import java.time.Instant
+
+/**
+ * **없으면 노트가 잠긴다.** 조각만 안 오는 세션이 `ACTIVE` 로 남으면 사용자가 돌아와도 다시
+ * 시작을 못 한다 — 노트당 열린 세션은 하나이고 새 세션은 `READY` 여야 한다.
+ */
+class CloseStaleTranscriptionSessionsServiceIT(
+    @Autowired private val service: CloseStaleTranscriptionSessionsService,
+    @Autowired private val sessionJpaRepository: TranscriptionSessionJpaRepository,
+    @Autowired private val noteJpaRepository: NoteJpaRepository,
+    @Autowired private val fixtures: Fixtures,
+    @Autowired private val clock: Clock,
+) : AbstractIntegrationTest() {
+    @Test
+    fun `조각이 끊긴 지 오래된 세션을 닫고 회의를 멈춘다`() {
+        val session = saveActiveSession(lastChunkAt = clock.instant().minusSeconds(600))
+
+        service()
+
+        val closed = requireNotNull(sessionJpaRepository.findById(requireNotNull(session.id)).orElse(null))
+        assertThat(closed.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
+        val note = requireNotNull(noteJpaRepository.findById(closed.noteId).orElse(null))
+        assertThat(note.meetingStatus).isEqualTo(MeetingStatus.PAUSED)
+    }
+
+    // stop 을 못 받았다는 뜻이다. 받았으면 정상 종료 경로가 먼저 닫았을 것이다.
+    @Test
+    fun `워치독이 닫은 회의는 TRUNCATED 로 봉인된다`() {
+        val session = saveActiveSession(lastChunkAt = clock.instant().minusSeconds(600))
+
+        service()
+
+        val note = requireNotNull(noteJpaRepository.findById(session.noteId).orElse(null))
+        assertThat(note.recordingSeal).isEqualTo(RecordingSeal.TRUNCATED)
+    }
+
+    @Test
+    fun `조각이 최근에 온 세션은 안 건드린다`() {
+        val session = saveActiveSession(lastChunkAt = clock.instant().minusSeconds(10))
+
+        service()
+
+        val kept = requireNotNull(sessionJpaRepository.findById(requireNotNull(session.id)).orElse(null))
+        assertThat(kept.status).isEqualTo(TranscriptionSessionStatus.ACTIVE)
+    }
+
+    // 연결만 하고 조각을 하나도 안 보낸 세션이다. last_chunk_at 이 null 이라 시작 시각으로 판정한다.
+    @Test
+    fun `조각을 한 번도 못 받은 오래된 세션도 닫는다`() {
+        val session = saveActiveSession(lastChunkAt = null, startedAt = clock.instant().minusSeconds(600))
+
+        service()
+
+        val closed = requireNotNull(sessionJpaRepository.findById(requireNotNull(session.id)).orElse(null))
+        assertThat(closed.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
+    }
+
+    private fun saveActiveSession(
+        lastChunkAt: Instant?,
+        startedAt: Instant = clock.instant().minusSeconds(600),
+    ): TranscriptionSession {
+        val fixture = fixtures.memberWithNote()
+        val note = fixture.note
+        note.startMeetingBy(requireNotNull(fixture.user.id))
+        noteJpaRepository.saveAndFlush(note)
+        val session = TranscriptionSession.create(requireNotNull(note.id), startedAt.plusSeconds(60))
+        session.activate(startedAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+        lastChunkAt?.let { session.touchChunk(it) }
+        return sessionJpaRepository.saveAndFlush(session)
+    }
+}
