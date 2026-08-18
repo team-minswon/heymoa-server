@@ -13,6 +13,8 @@ import org.springframework.web.service.annotation.PostExchange
  *
  * 조회가 있는 이유는 **webhook 이 샐 수 있어서**다. 결과 보존이 24시간이라 그 안에
  * 워치독이 이것으로 주워 온다.
+ *
+ * 계약: https://docs.pyannote.ai/api-reference/diarize
  */
 interface PyannoteApi {
     @PostExchange("/diarize")

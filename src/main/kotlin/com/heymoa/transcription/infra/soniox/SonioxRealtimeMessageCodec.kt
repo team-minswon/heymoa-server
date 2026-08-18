@@ -15,6 +15,7 @@ class SonioxRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
      * [sampleRate] 와 [channelCount] 를 **세션 열에서 받는다.** 상수로 박지 않는 이유는
      * 기기가 계약값을 못 열 수 있고, 나중에 계약을 바꿔도 옛 세션의 좌표가 안 밀려야 하기 때문이다.
      */
+    // 설정 필드: https://soniox.com/docs/api-reference/stt/websocket-api
     fun configure(apiKey: String, model: String, sampleRate: Int, channelCount: Int): String =
         objectMapper.createObjectNode()
             .put("api_key", apiKey)
@@ -32,7 +33,11 @@ class SonioxRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
             .apply { putArray("language_hints").apply { LANGUAGE_HINTS.forEach { add(it) } } }
             .toString()
 
-    /** 그때까지를 확정하라. 응답의 `<fin>` 토큰이 「여기까지가 끝」이다. */
+    /**
+     * 그때까지를 확정하라. 응답의 `<fin>` 토큰이 「여기까지가 끝」이다.
+     *
+     * https://soniox.com/docs/stt/rt/manual-finalization
+     */
     fun finalize(): String = objectMapper.createObjectNode().put("type", "finalize").toString()
 
     fun decode(payload: String): SonioxRealtimeTranscriptionEvent? {

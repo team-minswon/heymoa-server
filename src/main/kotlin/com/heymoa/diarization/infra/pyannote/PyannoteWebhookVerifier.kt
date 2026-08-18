@@ -23,6 +23,7 @@ import kotlin.math.abs
  * | 타임스탬프 창 없음 | 옛 요청을 그대로 재생할 수 있다 |
  */
 class PyannoteWebhookVerifier(private val secret: String, private val tolerance: Duration) {
+    // 서명 규격: https://docs.pyannote.ai/webhooks/verifying-webhooks
     /**
      * @param rawBody **파싱하기 전의 바이트 그대로.** `@RequestBody String` 으로 받는다.
      */

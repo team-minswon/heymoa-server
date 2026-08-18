@@ -37,7 +37,11 @@ sealed interface SonioxRealtimeTranscriptionEvent {
         val confidence: Double?,
         val language: String?,
     ) {
-        /** 발화가 여기서 끝났다. 텍스트에 안 넣는다. */
+        /**
+         * 발화가 여기서 끝났다. 텍스트에 안 넣는다.
+         *
+         * https://soniox.com/docs/stt/rt/endpoint-detection
+         */
         val isEndMarker: Boolean get() = text == END_MARKER
 
         /** `finalize` 가 확정한 자리. 여기까지가 drain 이다. */

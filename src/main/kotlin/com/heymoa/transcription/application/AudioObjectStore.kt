@@ -9,7 +9,10 @@ interface AudioObjectStore {
     val enabled: Boolean
 
     /**
-     * **이미 있으면 안 덮는다** (`If-None-Match: *`). 재시도가 남의 것을 뭉개지 않게 하는 장치다.
+     * **이미 있으면 안 덮는다** (`If-None-Match: *` → 412).
+     * https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html
+     *
+     * 재시도가 남의 것을 뭉개지 않게 하는 장치다.
      *
      * 세션당 이 키를 쓰는 사람은 하나뿐이라 [PutOutcome.CONFLICT] 는 정상 흐름에 없다.
      * 재시도가 아닌 충돌이 나오면 그것은 **버그 신호**다.
