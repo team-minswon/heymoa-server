@@ -81,6 +81,25 @@ class DiarizationJobStateHandlerIT(
             .isEqualTo("p-already-submitted")
     }
 
+    /**
+     * **배포는 조립을 반드시 끊는다.** graceful shutdown 이 20초인데 조립은 몇 분이라
+     * 「가끔」이 아니라 매번이다. 그때 그 잡이 돌아오는 길이 이 조건 하나뿐이라, 지우면
+     * **배포 중에 조립하던 회의가 전부 영영 멈춘다** — 그리고 다른 테스트는 다 통과한다.
+     */
+    @Test
+    fun `조립 중에 죽은 잡은 lease 가 만료되면 다시 집힌다`() {
+        val job = readyJob()
+        val first = requireNotNull(handler.claim())
+        expireLease(first.jobId)
+
+        val again = handler.claim()
+
+        assertThat(again?.jobId).isEqualTo(job.id)
+        val reloaded = requireNotNull(jobRepository.findById(requireNotNull(job.id)))
+        assertThat(reloaded.stage).isEqualTo(DiarizationStage.ASSEMBLING)
+        assertThat(reloaded.leaseExpiresAt).isAfter(clock.instant())
+    }
+
     @Test
     fun `lease 가 살아 있는 동안은 다시 안 집힌다`() {
         readyJob()

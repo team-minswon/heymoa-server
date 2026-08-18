@@ -132,6 +132,22 @@ class PyannoteWebhookApiTest(
         send(failedBody("p-없음")).statusCode(200)
     }
 
+    /**
+     * **아무도 말하지 않은 회의는 실패가 아니다.** 실패로 마감하면 화면이 「화자를 나누지
+     * 못했습니다」를 띄우는데, 나눌 것이 없었을 뿐이다.
+     */
+    @Test
+    fun `발화가 0건이어도 성공으로 마감한다`() {
+        val job = submittedJob("p-empty")
+
+        send("""{"jobId":"p-empty","status":"succeeded","output":{"diarization":[]}}""").statusCode(200)
+
+        val reloaded = requireNotNull(jobRepository.findByNoteId(job.noteId))
+        assertThat(reloaded.stage).isEqualTo(DiarizationStage.AWAITING_REVIEW)
+        assertThat(reloaded.outcome).isEqualTo(DiarizationOutcome.SUCCEEDED)
+        assertThat(turnRepository.countByJobId(requireNotNull(job.id))).isZero()
+    }
+
     @Test
     fun `같은 결과를 두 번 받아도 turn 이 안 는다`() {
         val job = submittedJob("p-twice")

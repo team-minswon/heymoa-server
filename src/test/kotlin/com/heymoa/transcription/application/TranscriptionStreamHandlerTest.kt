@@ -9,6 +9,8 @@ import com.heymoa.transcription.application.dto.TranscriptSegmentResult
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.application.exception.DuplicateTranscriptionConnectionException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
+import com.heymoa.transcription.domain.AudioObject
+import com.heymoa.transcription.domain.SessionAudioBuffer
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.infra.TranscriptionMetrics
 import com.heymoa.transcription.infra.TranscriptionProperties
@@ -50,7 +52,7 @@ class TranscriptionStreamHandlerTest :
         fun token(text: String, startMs: Long = 0, endMs: Long = 400, isFinal: Boolean = true) =
             SonioxRealtimeTranscriptionEvent.Token(text, startMs, endMs, isFinal, null, null)
 
-        fun fixture(drainTimeout: Duration = Duration.ofSeconds(10)): Fixture {
+        fun fixture(drainTimeout: Duration = Duration.ofSeconds(10), ingestOn: Boolean = false): Fixture {
             val lifecycle = mockk<TranscriptionSessionLifecycleHandler>()
             val persistence = mockk<PersistTranscriptSegmentHandler>()
             val client = mockk<SonioxRealtimeTranscriptionClient>()
@@ -61,7 +63,32 @@ class TranscriptionStreamHandlerTest :
             val callback = slot<(SonioxRealtimeTranscriptionEvent) -> Unit>()
             val order = mutableListOf<String>()
 
-            every { ingest.enabled } returns false
+            every { ingest.enabled } returns ingestOn
+            if (ingestOn) {
+                every { ingest.nextObjectSeq(sessionId) } returns 0
+                // 30초 간격이라 테스트가 보내는 조각으로는 저절로 안 나간다 — 밀어야만 나간다
+                every { ingest.newBuffer() } answers {
+                    SessionAudioBuffer(
+                        limitBytes = 5L * 1024 * 1024,
+                        flushInterval = Duration.ofSeconds(30),
+                        captureJumpThresholdSamples = Long.MAX_VALUE,
+                    )
+                }
+                every { ingest.ingest(any(), any(), any(), any()) } answers {
+                    val pending = arg<SessionAudioBuffer.PendingObject>(3)
+                    order += "ingest:" + pending.audio.size
+                    AudioObject.create(
+                        transcriptionSessionId = sessionId,
+                        objectSeq = arg(2),
+                        s3Key = "k",
+                        bytes = pending.audio.size.toLong(),
+                        checksum = "c",
+                        firstChunkSeq = pending.firstChunkSeq,
+                        lastChunkSeq = pending.lastChunkSeq,
+                        captureStartSamples = pending.captureStartSamples,
+                    )
+                }
+            }
             every { lifecycle.requireConnectable(userId, sessionId) } answers {
                 order += "authorize"
                 noteId
@@ -306,6 +333,24 @@ class TranscriptionStreamHandlerTest :
 
                 events.filterIsInstance<TranscriptionStreamEvent.Error>().size shouldBe 1
                 verify(exactly = 1) { fixture.lifecycle.interrupt(any(), any()) }
+            }
+
+            // **프로세스가 죽는 원인의 대부분은 배포다** (APP-416). flush 가 없으면 배포할 때마다
+            // 각 세션의 마지막 30초가 사라지고, 그 자리는 나중에 UPLOAD 공백으로만 남는다 —
+            // 소리가 없어진 것을 아무도 오류로 보지 않는다.
+            it("종료 신호를 받으면 안 나간 버퍼를 마저 올린다") {
+                val fixture = fixture(ingestOn = true)
+                fixture.connect()
+                fixture.audio(ByteArray(3_200))
+                fixture.audio(ByteArray(3_200))
+                // 30초 간격을 안 넘겼으니 아직 아무것도 안 나갔다
+                fixture.order.none { it.startsWith("ingest:") } shouldBe true
+
+                fixture.handler.flushOnShutdown()
+
+                // 두 조각이 오브젝트 하나로 합쳐 나가고, 올라간 뒤에야 ACK 가 따라붙는다
+                fixture.order.filter { it.startsWith("ingest:") } shouldContainExactly listOf("ingest:6400")
+                fixture.order.last() shouldBe "Ack"
             }
 
             it("같은 세션의 두 번째 연결을 거부한다") {

@@ -25,9 +25,9 @@ class SpeakerController(private val assignNoteSpeaker: AssignNoteSpeakerService)
     fun assign(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable @Size(min = 13, max = 13) noteId: String,
-        // **숫자로 시작할 수 있다.** 업체가 `SPEAKER_00` 을 주면 저장되는 라벨이 `00` 이라
-        // (`ReceiveDiarizationResultService.normalize`), 첫 글자를 문자로 강제하면
-        // **분리는 됐는데 사람이 이름을 못 다는** 상태가 된다
+        // **숫자로 시작할 수 있다.** 보통은 `SpeakerLabel` 이 `A`·`B` 로 옮겨 주지만, 모르는
+        // 모양이 오면 받아낼 수 있는 글자만 남기는 경로가 있어 `9X` 같은 것이 저장될 수 있다.
+        // 첫 글자를 문자로 강제하면 **분리는 됐는데 사람이 이름을 못 다는** 상태가 된다
         @PathVariable @Pattern(regexp = "^[A-Z0-9]{1,8}$") label: String,
         @RequestBody @Valid request: AssignSpeakerRequest,
     ): ResponseEntity<AppResponse<SpeakerListResponse>> {
