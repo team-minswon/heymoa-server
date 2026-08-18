@@ -38,14 +38,14 @@ class SpeakerContextHandlerIT(
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     private lateinit var noteId: String
-    private lateinit var 부른사람: User
+    private lateinit var caller: User
 
     /** 화자 둘(A·B)이 붙은 회의. 참석자는 부른 사람 하나이고 아직 아무도 확인 안 했다. */
     @Transactional
-    fun 화자가_붙은_회의() {
+    fun prepareMappedNote() {
         val fixture = fixtures.memberWithNote()
         noteId = fixture.noteId
-        부른사람 = fixture.user
+        caller = fixture.user
         participantRepository.saveAll(listOf(NoteParticipant.of(noteId, fixture.userId)))
         val jobId = requireNotNull(
             jobRepository.save(
@@ -89,7 +89,7 @@ class SpeakerContextHandlerIT(
      */
     @Test
     fun `모르는 라벨과 라벨 없는 발화에는 이름을 안 준다`() {
-        화자가_붙은_회의()
+        prepareMappedNote()
 
         val context = handler.of(noteId)
 
@@ -103,7 +103,7 @@ class SpeakerContextHandlerIT(
      */
     @Test
     fun `아무도 확인 안 했으면 LABELED 이고 라벨을 이름 자리에 넣는다`() {
-        화자가_붙은_회의()
+        prepareMappedNote()
 
         val context = handler.of(noteId)
 
@@ -118,13 +118,13 @@ class SpeakerContextHandlerIT(
      */
     @Test
     fun `한 명만 확인해도 NAMED 다`() {
-        화자가_붙은_회의()
+        prepareMappedNote()
 
-        assignNoteSpeaker(requireNotNull(부른사람.id), noteId, "A", requireNotNull(부른사람.id))
+        assignNoteSpeaker(requireNotNull(caller.id), noteId, "A", requireNotNull(caller.id))
 
         val context = handler.of(noteId)
         assertThat(context.state).isEqualTo(SpeakerContextHandler.State.NAMED)
-        assertThat(context.nameOf("A")).isEqualTo(부른사람.name)
+        assertThat(context.nameOf("A")).isEqualTo(caller.name)
         // 확인 안 한 화자는 라벨 그대로다. 여기가 이름으로 바뀌면 모델이 지어낸 것이 된다
         assertThat(context.nameOf("B")).isEqualTo("화자 B")
     }
@@ -135,9 +135,9 @@ class SpeakerContextHandlerIT(
      */
     @Test
     fun `참석자 아님으로 확정한 화자는 이름이 안 붙는다`() {
-        화자가_붙은_회의()
+        prepareMappedNote()
 
-        assignNoteSpeaker(requireNotNull(부른사람.id), noteId, "A", null)
+        assignNoteSpeaker(requireNotNull(caller.id), noteId, "A", null)
 
         val context = handler.of(noteId)
         assertThat(context.state).isEqualTo(SpeakerContextHandler.State.LABELED)

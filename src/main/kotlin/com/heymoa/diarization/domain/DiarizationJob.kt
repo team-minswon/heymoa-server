@@ -99,6 +99,9 @@ class DiarizationJob private constructor(
         this.providerJobId = providerJobId
         submittedAt = at
         stage = DiarizationStage.SUBMITTED
+        // **조립은 여기서 끝난다.** 이 뒤의 기다림은 워치독의 몫이라 lease 를 들고 있을
+        // 이유가 없고, 들고 있으면 만료된 owner 가 행에 남아 「누가 잡고 있나」를 흐린다
+        releaseLease()
     }
 
     /**

@@ -21,14 +21,19 @@ interface DiarizationJobJpaRepository : JpaRepository<DiarizationJob, String> {
     /**
      * 집을 수 있는 잡 하나의 id. **`SKIP LOCKED` 가 있어야** 두 인스턴스가 같은 잡을 안 집는다.
      *
-     * 두 번째 조건이 **재개 경로**다 — lease 가 만료된 `ASSEMBLING`·`SUBMITTED` 는 그 잡을
-     * 들고 있던 서버가 죽었다는 뜻이라 다시 집어야 한다.
+     * 두 번째 조건이 **재개 경로**다 — lease 가 만료된 `ASSEMBLING` 은 그 잡을 들고 있던
+     * 서버가 죽었다는 뜻이라 다시 집어야 한다. 아직 제출 전이므로 다시 조립해도 안전하다.
+     *
+     * **`SUBMITTED` 를 여기 넣지 않는다.** 업체가 lease 보다 오래 걸리면(워치독은 「도는
+     * 중」이면 그대로 둔다) 그 잡이 조립 큐로 돌아와 **다시 조립되고 다시 제출된다** —
+     * 과금이 두 배이고 `provider_job_id` 가 덮여서 먼저 보낸 잡의 결과는 영영 못 받는다.
+     * 제출 뒤의 복구는 [findStaleSubmitted] 로 조회하는 워치독의 몫이다.
      */
     @Query(
         value = """
             SELECT id FROM diarization_jobs
              WHERE stage = 'READY'
-                OR (stage IN ('ASSEMBLING', 'SUBMITTED') AND lease_expires_at < :now)
+                OR (stage = 'ASSEMBLING' AND lease_expires_at < :now)
              ORDER BY created_at
              LIMIT 1
                FOR UPDATE SKIP LOCKED

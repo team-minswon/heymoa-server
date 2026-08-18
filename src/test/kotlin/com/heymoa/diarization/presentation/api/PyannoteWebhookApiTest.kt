@@ -7,6 +7,11 @@ import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.domain.DiarizationStage
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.transcription.application.AudioObjectRepository
+import com.heymoa.transcription.application.TranscriptionSessionRepository
+import com.heymoa.transcription.domain.AudioObject
+import com.heymoa.transcription.domain.CaptureContract
+import com.heymoa.transcription.domain.TranscriptionSession
 import io.restassured.RestAssured
 import io.restassured.http.ContentType
 import org.assertj.core.api.Assertions.assertThat
@@ -27,12 +32,34 @@ class PyannoteWebhookApiTest(
     private val jobRepository: DiarizationJobRepository,
     private val turnRepository: DiarizationTurnRepository,
     private val clock: Clock,
+    private val sessionRepository: TranscriptionSessionRepository,
+    private val audioObjectRepository: AudioObjectRepository,
     @Value("\${diarization.pyannote.webhook-secret}") private val secret: String,
 ) : AbstractApiTest() {
+    /**
+     * 제출까지 끝난 잡. **소리 조각을 같이 남긴다** — 없으면 결과가 와도 합본 계획을 못 만들어
+     * turn 이 한 건도 저장되지 않고, 그러면 「두 번 받아도 안 는다」가 0 과 0 을 비교하게 된다.
+     */
     private fun submittedJob(providerJobId: String): DiarizationJob {
         val note = fixtures.noteOnly()
+        val noteId = requireNotNull(note.id)
+        val session = sessionRepository.save(TranscriptionSession.create(noteId, clock.instant().plusSeconds(600)))
+        session.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+        sessionRepository.save(session)
+        audioObjectRepository.save(
+            AudioObject.create(
+                transcriptionSessionId = requireNotNull(session.id),
+                objectSeq = 0,
+                s3Key = "notes/" + noteId + "/sessions/" + session.id + "/000000.pcm",
+                bytes = 20L * CaptureContract.SAMPLE_RATE * CaptureContract.BYTES_PER_SAMPLE,
+                checksum = "c",
+                firstChunkSeq = 0,
+                lastChunkSeq = 19,
+                captureStartSamples = 0,
+            ),
+        )
         return jobRepository.save(
-            DiarizationJob.create(requireNotNull(note.id)).apply {
+            DiarizationJob.create(noteId).apply {
                 startAssembling("t", clock.instant().plusSeconds(600))
                 recordMerged("notes/x/merged.flac", 16_000, false)
                 recordSubmitted(providerJobId, clock.instant())
@@ -56,7 +83,7 @@ class PyannoteWebhookApiTest(
     }
 
     private fun send(body: String, at: Instant = clock.instant()) =
-        post(body, sign("${at.epochSecond}.$body"), at.epochSecond.toString())
+        post(body, sign("v0:${at.epochSecond}:$body"), at.epochSecond.toString())
 
     private fun failedBody(providerJobId: String) = """{"jobId":"$providerJobId","status":"failed"}"""
 
@@ -108,12 +135,14 @@ class PyannoteWebhookApiTest(
     @Test
     fun `같은 결과를 두 번 받아도 turn 이 안 는다`() {
         val job = submittedJob("p-twice")
-        val body = """{"jobId":"p-twice","status":"succeeded","output":{"diarization":[]}}"""
+        val body = """{"jobId":"p-twice","status":"succeeded",""" +
+            """"output":{"diarization":[{"speaker":"SPEAKER_00","start":0.0,"end":3.0}]}}"""
 
         send(body).statusCode(200)
         send(body).statusCode(200)
 
-        assertThat(turnRepository.countByJobId(requireNotNull(job.id))).isZero()
+        // 멱등 가드를 지우면 여기가 2 가 된다. 빈 결과로는 그것이 안 보였다
+        assertThat(turnRepository.countByJobId(requireNotNull(job.id))).isEqualTo(1)
         assertThat(jobRepository.findByNoteId(job.noteId)?.outcome).isEqualTo(DiarizationOutcome.SUCCEEDED)
     }
 }

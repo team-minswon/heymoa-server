@@ -32,7 +32,10 @@ class PyannoteWebhookVerifier(private val secret: String, private val tolerance:
         // 재생 공격 — 옛 요청을 다시 보내는 것을 여기서 막는다
         if (abs(now.epochSecond - sentAt) > tolerance.toSeconds()) return false
 
-        val expected = runCatching { hmacSha256("$timestamp.$rawBody") }.getOrNull() ?: return false
+        // **`v0:` 접두어와 콜론이다.** 업체 계약이 그렇고, 여기가 어긋나면 정상 webhook 이
+        // 전부 401 이 된다 — 그런데 워치독이 결과를 주워 와서 **아무 신호도 안 남는다.**
+        val expected = runCatching { hmacSha256("$SIGNATURE_VERSION:$timestamp:$rawBody") }.getOrNull()
+            ?: return false
         val actual = runCatching { Base64.getDecoder().decode(signature) }.getOrNull() ?: return false
         // 길이가 다르면 isEqual 이 짧게 끝나지만, 그 사실 자체는 비밀이 아니다
         return MessageDigest.isEqual(expected, actual)
@@ -45,5 +48,8 @@ class PyannoteWebhookVerifier(private val secret: String, private val tolerance:
 
     companion object {
         private const val ALGORITHM = "HmacSHA256"
+
+        /** 업체가 서명 대상 문자열 앞에 붙이는 버전. 규격이 바뀌면 이 값이 먼저 바뀐다. */
+        private const val SIGNATURE_VERSION = "v0"
     }
 }

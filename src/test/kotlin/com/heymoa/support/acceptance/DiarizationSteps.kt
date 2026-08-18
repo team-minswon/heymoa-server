@@ -78,7 +78,7 @@ class DiarizationSteps(
         val 시각 = clock.instant().epochSecond
         return RestAssured.given()
             .contentType(ContentType.JSON)
-            .header("X-Signature", 서명한다("$시각.$본문"))
+            .header("X-Signature", 서명한다("v0:$시각:$본문"))
             .header("X-Request-Timestamp", 시각.toString())
             .body(본문)
             .post("/v1/webhooks/pyannote")

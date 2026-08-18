@@ -28,6 +28,9 @@ class GetLatestAnalysisService(
         if (latest.status == AnalysisJobStatus.SUCCEEDED) return latest
         // 성공본이 없으면 진행 중·실패한 잡이 곧 화면이다 (첫 분석).
         val shown = analysisJobQueryDao.findLatestSucceededResultByNoteId(noteId) ?: return latest
+        // **두 조회 사이에 그 잡이 성공했을 수 있다.** 읽기 두 번이 각자 스냅샷을 보므로,
+        // 확인 없이 얹으면 본문과 재요약이 같은 잡을 가리키면서 「돌고 있다」고 말한다
+        if (shown.analysisId == latest.analysisId) return shown
         return shown.copy(
             retry = AnalysisResultView.Retry(
                 analysisId = latest.analysisId,

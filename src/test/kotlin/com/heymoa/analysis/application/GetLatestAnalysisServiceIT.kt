@@ -1,5 +1,6 @@
 package com.heymoa.analysis.application
 
+import com.heymoa.analysis.application.dto.AnalysisResultView
 import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
 import com.heymoa.analysis.domain.AnalysisJob
 import com.heymoa.analysis.domain.AnalysisJobStatus
@@ -20,6 +21,7 @@ class GetLatestAnalysisServiceIT(
     private val analysisJobJpaRepository: AnalysisJobJpaRepository,
     private val meetingItemJpaRepository: MeetingItemJpaRepository,
     private val fixtures: Fixtures,
+    private val noteAccessHandler: com.heymoa.note.application.NoteAccessHandler,
 ) : AbstractIntegrationTest() {
     @Test
     fun `PENDING 잡은 섹션이 비어 있다`() {
@@ -103,6 +105,28 @@ class GetLatestAnalysisServiceIT(
         val view = service(requireNotNull(f.user.id), f.noteId)
 
         assertThat(view.status).isEqualTo(AnalysisJobStatus.FAILED)
+        assertThat(view.retry).isNull()
+    }
+
+    /**
+     * **두 조회 사이에 그 잡이 성공할 수 있다.** 확인 없이 얹으면 화면이 **다 만든 요약을
+     * 보여주면서 「다시 만드는 중」**이라고 말한다. 실제 경합은 재현이 어려워 DAO 를 그
+     * 순간의 모양으로 세운다.
+     */
+    @Test
+    fun `조회 사이에 재요약이 성공하면 재요약 상태를 안 얹는다`() {
+        val f = saveFixture()
+        val running =
+            AnalysisResultView("0K9GVJT2C4Q1Z", f.noteId, AnalysisJobStatus.RUNNING, emptyList(), null, null)
+        val succeeded = running.copy(status = AnalysisJobStatus.SUCCEEDED)
+        val racing = object : AnalysisJobQueryDao {
+            override fun findLatestResultByNoteId(noteId: String) = running
+            override fun findLatestSucceededResultByNoteId(noteId: String) = succeeded
+        }
+
+        val view = GetLatestAnalysisService(noteAccessHandler, racing)(requireNotNull(f.user.id), f.noteId)
+
+        assertThat(view.status).isEqualTo(AnalysisJobStatus.SUCCEEDED)
         assertThat(view.retry).isNull()
     }
 

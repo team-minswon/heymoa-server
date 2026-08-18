@@ -56,6 +56,15 @@ class MergePlan private constructor(val parts: List<Part>) {
         error("합본 위치를 세션으로 되짚지 못했습니다: $mergedSamples")
     }
 
+    /**
+     * **구간의 끝** 좌표를 되짚는다.
+     *
+     * 끝은 배타적이라 합본 길이와 같을 수 있는데 [toMeetingMs] 는 그것을 「밖」으로 본다.
+     * 그대로 넣으면 **마지막 화자의 마지막 turn 이 통째로 버려진다** — 업체가 주는 마지막
+     * 구간은 거의 항상 소리 끝에 닿는다.
+     */
+    fun toMeetingMsAtEnd(mergedSamples: Long): Long = toMeetingMs(mergedSamples.coerceAtMost(totalSamples - 1))
+
     /** 합본에 들어가는 세션 하나. */
     class Part(
         val transcriptionSessionId: String,

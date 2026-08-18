@@ -68,7 +68,7 @@ class ReceiveDiarizationResultService(
                         noteId = job.noteId,
                         speakerLabel = SpeakerLabel.of(turn.speaker),
                         startedAtMs = plan.toMeetingMs(toSamples(turn.start)),
-                        endedAtMs = plan.toMeetingMs(toSamples(turn.end).coerceAtLeast(toSamples(turn.start))),
+                        endedAtMs = plan.toMeetingMsAtEnd(toSamples(turn.end).coerceAtLeast(toSamples(turn.start))),
                     )
                 }.onFailure {
                     log.warn("합본 밖을 가리키는 turn 을 버립니다: jobId={}, start={}, end={}", job.id, turn.start, turn.end)

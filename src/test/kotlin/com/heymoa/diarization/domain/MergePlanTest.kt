@@ -76,6 +76,14 @@ class MergePlanTest :
                 plan.toMeetingMs(24_000) shouldBe 1_500L
             }
 
+            // 업체가 주는 마지막 구간은 거의 항상 소리 끝에 닿는다. 끝은 배타적이라 합본
+            // 길이와 같은데, 그것을 「밖」으로 보면 마지막 화자의 마지막 turn 이 통째로 버려진다
+            it("구간의 끝이 소리 끝에 닿아도 되짚는다") {
+                val plan = MergePlan.of(listOf(part("s1", 0, piece(0, 16_000))))
+
+                plan.toMeetingMsAtEnd(16_000) shouldBe plan.toMeetingMs(15_999)
+            }
+
             it("합본 밖을 가리키면 거절한다") {
                 val plan = MergePlan.of(listOf(part("s1", 0, piece(0, 16_000))))
 

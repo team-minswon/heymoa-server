@@ -20,9 +20,19 @@ class DiarizationJobStateHandlerIT(
     private val jobRepository: DiarizationJobRepository,
     private val fixtures: Fixtures,
     private val clock: Clock,
+    private val jdbcTemplate: org.springframework.jdbc.core.JdbcTemplate,
 ) : AbstractIntegrationTest() {
     private fun readyJob(): DiarizationJob =
         jobRepository.save(DiarizationJob.create(requireNotNull(fixtures.noteOnly().id)))
+
+    /** 시간을 앞당길 수 없으니 행을 직접 늙힌다. 도메인은 lease 를 되돌리는 길을 안 연다. */
+    private fun expireLease(jobId: String) {
+        jdbcTemplate.update(
+            "UPDATE diarization_jobs SET lease_expires_at = ? WHERE id = ?",
+            java.sql.Timestamp.from(clock.instant().minusSeconds(60)),
+            jobId,
+        )
+    }
 
     @Test
     fun `두 스레드가 같은 잡을 안 집는다`() {
@@ -48,6 +58,27 @@ class DiarizationJobStateHandlerIT(
         assertThat(reloaded.stage).isEqualTo(DiarizationStage.ASSEMBLING)
         assertThat(reloaded.leaseExpiresAt).isAfter(clock.instant())
         assertThat(reloaded.leaseOwner).startsWith("assembler-")
+    }
+
+    /**
+     * **제출한 잡을 다시 집으면 같은 회의를 두 번 제출한다.**
+     *
+     * lease 는 15분이고 워치독이 물어보기 시작하는 것은 10분이다. 업체가 그 사이에 안
+     * 끝내면(워치독은 「도는 중」이면 그대로 둔다) lease 가 만료되고, 그 잡이 조립 큐로
+     * 돌아와 **다시 조립되고 다시 제출된다** — 과금이 두 배이고 `provider_job_id` 가
+     * 덮여서 **먼저 보낸 잡의 결과는 영영 못 받는다.**
+     */
+    @Test
+    fun `제출한 잡은 lease 가 만료돼도 다시 안 집힌다`() {
+        val job = readyJob()
+        val claimed = requireNotNull(handler.claim())
+        handler.recordMerged(claimed.jobId, "notes/x/merged.flac", 16_000)
+        handler.recordSubmitted(claimed.jobId, "p-already-submitted")
+        expireLease(claimed.jobId)
+
+        assertThat(handler.claim()).isNull()
+        assertThat(jobRepository.findById(requireNotNull(job.id))?.providerJobId)
+            .isEqualTo("p-already-submitted")
     }
 
     @Test
