@@ -83,8 +83,43 @@ class TranscriptControllerDocsTest : AbstractDocsTest() {
                                     .description("화자 분리 진행 상태")
                                     .docsField(JsonFieldType.STRING, example = "NOT_REQUESTED"),
                                 fieldWithPath("data.diarization.speakers")
-                                    .description("MAPPED 이전에는 빈 배열")
+                                    .description("MAPPED 이전에는 빈 배열. 말한 양 내림차순")
                                     .docsField(JsonFieldType.ARRAY),
+                                fieldWithPath("data.diarization.speakers[].label")
+                                    .description("정규화된 화자 라벨")
+                                    .docsField(JsonFieldType.STRING, example = "A"),
+                                fieldWithPath("data.diarization.speakers[].speakingMs")
+                                    .description("이 화자의 turn 길이 합")
+                                    .docsField(JsonFieldType.NUMBER, example = 940000, format = "int64", minimum = 0),
+                                fieldWithPath("data.diarization.speakers[].segmentCount")
+                                    .description("이 화자가 붙은 발화 수")
+                                    .docsField(JsonFieldType.NUMBER, example = 128, format = "int32", minimum = 0),
+                                tsidField(
+                                    "data.diarization.speakers[].representativeSegmentId",
+                                    "가장 긴 발화. 목소리를 기억 못 해도 말투로 짚을 수 있다",
+                                    DocsFixtures.SEGMENT_ID,
+                                ),
+                                fieldWithPath("data.diarization.speakers[].assignedUserId")
+                                    .description("연결된 참석자의 userId. 저장은 participant_id 지만 계약은 userId 로 말한다")
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        optional = true,
+                                        nullable = true,
+                                        contractRequired = true,
+                                        example = DocsFixtures.MEMBER_ID,
+                                    ),
+                                fieldWithPath("data.diarization.speakers[].assignedName")
+                                    .description("연결된 참석자 이름")
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        optional = true,
+                                        nullable = true,
+                                        contractRequired = true,
+                                        example = DocsFixtures.MEMBER_NAME,
+                                    ),
+                                fieldWithPath("data.diarization.speakers[].confirmed")
+                                    .description("사람이 답했나. null + confirmed 는 「참석자 중에 없다」로 확정한 것이다")
+                                    .docsField(JsonFieldType.BOOLEAN, example = true),
                                 fieldWithPath("data.segments")
                                     .description("회의 축 오름차순. 한 행이 발화 하나다")
                                     .docsField(JsonFieldType.ARRAY),
@@ -122,7 +157,13 @@ class TranscriptControllerDocsTest : AbstractDocsTest() {
                                     ),
                                 fieldWithPath("data.segments[].speakerLabel")
                                     .description("겹침이 0이면 null")
-                                    .docsField(JsonFieldType.STRING, optional = true, example = "A"),
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        optional = true,
+                                        nullable = true,
+                                        contractRequired = true,
+                                        example = "A",
+                                    ),
                                 fieldWithPath("data.gaps")
                                     .description("소리가 빈 구간. 겹칠 수 있고 셋 다 유도값이다")
                                     .docsField(JsonFieldType.ARRAY),
@@ -153,7 +194,16 @@ class TranscriptControllerDocsTest : AbstractDocsTest() {
                                     .docsField(JsonFieldType.STRING, format = "date-time"),
                                 fieldWithPath("data.gaps[].endedAt")
                                     .description("진행 중이면 null")
-                                    .docsField(JsonFieldType.STRING, optional = true, format = "date-time"),
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        optional = true,
+                                        // **nullable 을 빠뜨리고 있었다.** optional 만으로는
+                                        // 「값이 null 일 수 있다」가 계약에 안 실려, 생성된
+                                        // 클라이언트 타입이 null 을 거부한다
+                                        nullable = true,
+                                        contractRequired = true,
+                                        format = "date-time",
+                                    ),
                             ).toTypedArray(),
                         ),
                     ),
@@ -226,7 +276,21 @@ class TranscriptControllerDocsTest : AbstractDocsTest() {
             durationMs = 1_820_000,
             audioRetained = true,
         ),
-        diarization = NoteTranscript.Diarization.NOT_REQUESTED,
+        // **빈 배열만 내면 항목 모양이 계약에서 사라진다.** 실제로 web 타입이 string[] 이 됐다
+        diarization = NoteTranscript.Diarization(
+            NoteTranscript.Diarization.Status.MAPPED,
+            listOf(
+                NoteTranscript.Diarization.Speaker(
+                    label = "A",
+                    speakingMs = 940_000,
+                    segmentCount = 128,
+                    representativeSegmentId = DocsFixtures.SEGMENT_ID,
+                    assignedUserId = DocsFixtures.MEMBER_ID,
+                    assignedName = DocsFixtures.MEMBER_NAME,
+                    confirmed = true,
+                ),
+            ),
+        ),
         segments = listOf(
             TranscriptSegmentProjection(
                 DocsFixtures.SEGMENT_ID,

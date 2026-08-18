@@ -384,12 +384,9 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
         // 문서화한다 — 그 안쪽은 이 필드 목록과 같은 모양이고, 두 단계는 안 채워진다
         fieldWithPath("$prefix.previous")
             .description("최신이 FAILED일 때 함께 오는 이전 성공본. 화면이 「(언제) 만든 요약입니다」로 그린다")
-            .docsField(
-                JsonFieldType.OBJECT,
-                optional = true,
-                nullable = true,
-                contractRequired = true,
-            ),
+            // **contractRequired 를 안 붙인다.** 최신이 실패했을 때만 의미가 있는 값이라,
+            // 필수로 만들면 모든 클라이언트와 목이 이 필드를 들고 다녀야 한다
+            .docsField(JsonFieldType.OBJECT, optional = true, nullable = true),
         subsectionWithPath("$prefix.previous").ignored(),
     )
 
