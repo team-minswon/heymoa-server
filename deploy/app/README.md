@@ -59,7 +59,9 @@ Secret의 모든 키를 환경변수로 export하고 compose가 그것을 읽는
 | `DB_HOST` `DB_PORT` `DB_NAME` | RDS endpoint·포트·데이터베이스. 비밀이 아니지만 같이 둔다 |
 | `OAUTH2_GOOGLE_CLIENT_ID` `OAUTH2_GOOGLE_CLIENT_SECRET` | |
 | `ACCESS_TOKEN_SECRET` `REFRESH_TOKEN_HASH_SECRET` | |
-| `ELEVENLABS_API_KEY` | 사용하지 않을 때는 빈 문자열로 둘 수 있다 |
+| `SONIOX_API_KEY` | 받아쓰기 업체(APP-417). **필수** — 비우면 전사 연결이 거절된다 |
+| `AUDIO_S3_BUCKET` | 오디오 적재(APP-416). 비우면 적재를 안 한다 |
+| `PYANNOTE_API_KEY` `PYANNOTE_WEBHOOK_SECRET` | 화자 분리(APP-419). 비우면 화자 분리가 안 돈다. secret 은 webhook 본문 서명 검증에만 쓴다 |
 | `INTEGRATION_TOKEN_ENCRYPTION_KEY` `INTEGRATION_TOKEN_ENCRYPTION_SALT` `INTEGRATION_OAUTH_STATE_KEY` `INTERNAL_API_TOKEN` `OAUTH2_LINEAR_CLIENT_ID` `OAUTH2_LINEAR_CLIENT_SECRET` `OAUTH2_GITHUB_CLIENT_ID` `OAUTH2_GITHUB_CLIENT_SECRET` | 도구 연동(APP-68). **8개 전부 필수** — 없으면 컨테이너가 기동에 실패한다 |
 | `ANALYSIS_AI_BASE_URL` `ANALYSIS_AI_CALLBACK_BASE_URL` | heymoa-ai 별도 EC2(APP-190). **둘 다 필수** |
 | `GRAFANA_CLOUD_OTLP_TOKEN` | 관측(APP-254). **필수.** 값은 `base64("인스턴스ID:glc_토큰")`이고 `glc_` 토큰 자체가 아니다 |
@@ -91,12 +93,12 @@ Secret의 모든 키를 환경변수로 export하고 compose가 그것을 읽는
 어디에도 남지 않는다.
 
 ```bash
-read -rsp 'ELEVENLABS_API_KEY: ' NEW_VALUE && echo
+read -rsp 'SONIOX_API_KEY: ' NEW_VALUE && echo
 export NEW_VALUE
 
 aws secretsmanager get-secret-value --region ap-northeast-2 \
   --secret-id heymoa/server/prod --query SecretString --output text --no-cli-pager \
-  | jq -c 'if env.NEW_VALUE == null then error("NEW_VALUE is not exported") else .ELEVENLABS_API_KEY = env.NEW_VALUE end' \
+  | jq -c 'if env.NEW_VALUE == null then error("NEW_VALUE is not exported") else .SONIOX_API_KEY = env.NEW_VALUE end' \
   | aws secretsmanager put-secret-value --region ap-northeast-2 \
       --secret-id heymoa/server/prod \
       --secret-string file:///dev/stdin
