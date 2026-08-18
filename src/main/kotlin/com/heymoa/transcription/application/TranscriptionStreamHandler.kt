@@ -216,8 +216,12 @@ class TranscriptionStreamHandler(
             sessionId = context.sessionId,
             objectSeq = pending.objectSeq,
             pending = pending.audioObject,
-        ) ?: return
+        ) ?: run {
+            context.lock.withLock { context.audioObjectsFailed++ }
+            return
+        }
         context.lock.withLock {
+            context.audioObjectsStored++
             context.audioSamples += MeetingAxis.samplesOf(stored.bytes)
             // **캡처 축의 원점이 0 이 아니다.** AudioWorklet 의 currentFrame 은 AudioContext 가
             // 만들어진 뒤로 계속 오르는 값이라, 세션의 첫 조각이 이미 큰 수를 싣고 온다.
@@ -284,6 +288,21 @@ class TranscriptionStreamHandler(
         runCatching {
             lifecycleHandler.sealAudio(context.sessionId, audioSamples, captureSpanSamples, finalChunkSeq, seal)
         }.onFailure { log.error("세션 오디오 길이 저장 실패: sessionId={}", context.sessionId, it) }
+        // 「이 회의 소리가 어떻게 끝났나」에 답하는 유일한 줄이다. 봉인은 행으로만 남고 판정
+        // 과정이 안 남으면, 나중에 TRUNCATED 를 보고도 브라우저가 멈춘 것인지 우리가 놓친
+        // 것인지 되짚을 수가 없다. `objectsFailed` 가 그 둘을 가른다.
+        log.info(
+            "세션 오디오 봉인: sessionId={}, seal={}, audioSamples={}, captureSpanSamples={}, " +
+                "finalChunkSeq={}, highestChunkSeq={}, objectsStored={}, objectsFailed={}",
+            context.sessionId,
+            seal,
+            audioSamples,
+            captureSpanSamples,
+            finalChunkSeq,
+            context.highestChunkSeq,
+            context.audioObjectsStored,
+            context.audioObjectsFailed,
+        )
     }
 
     /**
@@ -869,6 +888,15 @@ class TranscriptionStreamHandler(
         var activatedAtNanos = createdAtNanos
         var totalAudioBytes = 0L
         var persistedSegmentCount = 0L
+
+        /**
+         * 이 세션이 S3 에 남긴 오브젝트 수와 못 남긴 수.
+         *
+         * 봉인 로그가 이 둘을 싣는다. `totalAudioBytes` 는 **받은** 바이트라 「소리가 실제로
+         * 남았나」에 답하지 못한다 — 적재가 통째로 실패해도 그 값은 그대로 오른다.
+         */
+        var audioObjectsStored = 0
+        var audioObjectsFailed = 0
         var awaitingStopCommit = false
         var closing = false
         var terminal = false
