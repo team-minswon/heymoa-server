@@ -1,56 +1,77 @@
 package com.heymoa.transcription.presentation.ws.dto
 
-import com.fasterxml.jackson.annotation.JsonInclude
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 
-@JsonInclude(JsonInclude.Include.NON_NULL)
-data class TranscriptionServerMessage(
-    val type: TranscriptionServerMessageType,
-    val sessionId: String? = null,
-    val transcriptionSessionId: String? = null,
-    val segmentId: String? = null,
-    val utteranceId: String? = null,
-    val sequence: Long? = null,
-    val text: String? = null,
-    val startedAtMs: Long? = null,
-    val endedAtMs: Long? = null,
-    val code: TranscriptionErrorCode? = null,
-    val message: String? = null,
-) {
+/**
+ * 이벤트마다 **자기 필드만** 싣는다.
+ *
+ * 예전에는 모든 필드를 가진 평평한 클래스 하나에 `@JsonInclude(NON_NULL)` 을 걸어 안 쓰는 것을
+ * 지웠다. 그 방식으로는 **값이 `null` 인 것과 그 이벤트에 없는 것을 구분할 수 없다** —
+ * `final` 의 `speakerLabel` 은 화자가 아직 없다는 뜻으로 `null` 이 **나가야** 하는데
+ * 같은 규칙에 걸려 사라진다. web 은 `z.strictObject` 로 받아서 없으면 거절한다.
+ */
+sealed interface TranscriptionServerMessage {
+    val type: TranscriptionServerMessageType
+
+    data class Connected(val sessionId: String) : TranscriptionServerMessage {
+        override val type = TranscriptionServerMessageType.CONNECTED
+    }
+
+    data class Partial(val utteranceId: String, val text: String) : TranscriptionServerMessage {
+        override val type = TranscriptionServerMessageType.PARTIAL
+    }
+
+    data class Final(
+        val segmentId: String,
+        val utteranceId: String,
+        val sequence: Long,
+        val text: String,
+        val startedAtMs: Long,
+        val endedAtMs: Long,
+        val speakerLabel: String?,
+    ) : TranscriptionServerMessage {
+        override val type = TranscriptionServerMessageType.FINAL
+    }
+
+    data class Ack(val throughChunkSeq: Int) : TranscriptionServerMessage {
+        override val type = TranscriptionServerMessageType.ACK
+    }
+
+    data class CaptureState(val state: String) : TranscriptionServerMessage {
+        override val type = TranscriptionServerMessageType.CAPTURE_STATE
+    }
+
+    data class Completed(val sessionId: String) : TranscriptionServerMessage {
+        override val type = TranscriptionServerMessageType.COMPLETED
+    }
+
+    data class Error(val code: TranscriptionErrorCode, val message: String) : TranscriptionServerMessage {
+        override val type = TranscriptionServerMessageType.ERROR
+    }
+
     companion object {
         fun from(event: TranscriptionStreamEvent): TranscriptionServerMessage = when (event) {
-            is TranscriptionStreamEvent.Connected -> TranscriptionServerMessage(
-                type = TranscriptionServerMessageType.CONNECTED,
-                sessionId = event.sessionId,
-            )
+            is TranscriptionStreamEvent.Connected -> Connected(event.sessionId)
 
-            is TranscriptionStreamEvent.Partial -> TranscriptionServerMessage(
-                type = TranscriptionServerMessageType.PARTIAL,
-                utteranceId = event.utteranceId,
-                text = event.text,
-            )
+            is TranscriptionStreamEvent.Partial -> Partial(event.utteranceId, event.text)
 
-            is TranscriptionStreamEvent.Final -> TranscriptionServerMessage(
-                type = TranscriptionServerMessageType.FINAL,
-                transcriptionSessionId = event.transcriptionSessionId,
+            is TranscriptionStreamEvent.Final -> Final(
                 segmentId = event.segmentId,
                 utteranceId = event.utteranceId,
                 sequence = event.sequence,
                 text = event.text,
                 startedAtMs = event.startedAtMs,
                 endedAtMs = event.endedAtMs,
+                speakerLabel = event.speakerLabel,
             )
 
-            is TranscriptionStreamEvent.Completed -> TranscriptionServerMessage(
-                type = TranscriptionServerMessageType.COMPLETED,
-                sessionId = event.sessionId,
-            )
+            is TranscriptionStreamEvent.Ack -> Ack(event.throughChunkSeq)
 
-            is TranscriptionStreamEvent.Error -> TranscriptionServerMessage(
-                type = TranscriptionServerMessageType.ERROR,
-                code = TranscriptionErrorCode.from(event.code),
-                message = event.message,
-            )
+            is TranscriptionStreamEvent.CaptureState -> CaptureState(event.state.name)
+
+            is TranscriptionStreamEvent.Completed -> Completed(event.sessionId)
+
+            is TranscriptionStreamEvent.Error -> Error(TranscriptionErrorCode.from(event.code), event.message)
         }
     }
 }

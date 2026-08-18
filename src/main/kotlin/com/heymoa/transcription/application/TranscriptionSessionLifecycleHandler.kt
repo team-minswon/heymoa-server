@@ -80,6 +80,23 @@ class TranscriptionSessionLifecycleHandler(
         }
     }
 
+    /**
+     * 세션의 소리 길이를 굳힌다 (APP-416). **종료 직전에** 부른다.
+     *
+     * 상태를 안 바꾼다 — 종료는 [complete]·[interrupt] 가 한다. 둘로 나눈 이유는 중단 경로가
+     * 여럿이라 그 전부에 길이를 끼워 넣으면 한 곳을 빠뜨리기 때문이다.
+     *
+     * 이미 끝난 세션이면 조용히 넘어간다. 워치독이 먼저 닫은 뒤 이 호출이 오는 순서가 있다.
+     */
+    @Transactional
+    fun sealAudio(sessionId: String, audioSamples: Long, captureSpanSamples: Long, finalChunkSeq: Int?) {
+        val session = sessionRepository.findByIdForUpdate(sessionId) ?: return
+        session.recordAudio(audioSamples, captureSpanSamples)
+        if (finalChunkSeq != null) session.recordFinalChunkSeq(finalChunkSeq)
+        // 소리가 하나라도 남았으면 노트에 표시한다. 이 값이 false 면 PRO-32 가 조립할 것이 없다.
+        if (audioSamples > 0) noteRepository.findByIdForUpdate(session.noteId)?.markAudioRetained()
+    }
+
     @Transactional
     fun complete(sessionId: String): TranscriptionSessionResult {
         val snapshot = sessionRepository.findById(sessionId)

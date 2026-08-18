@@ -15,6 +15,9 @@ interface TranscriptionSessionRepository {
 
     fun findAllOpen(): List<TranscriptionSession>
 
+    /** 회의 축 순서로. 세션 사이가 `PAUSE` 공백이고, 세션 안이 나머지 둘이다. */
+    fun findAllByNoteIdOrderByStartedAt(noteId: String): List<TranscriptionSession>
+
     /** 이 노트에서 이미 끝난 세션들의 길이 합. 다음 세션의 회의 축 원점이다. */
     fun sumEndedDurationMs(noteId: String): Long
 

@@ -29,13 +29,13 @@ class TranscriptionAcceptanceTest(private val 노트: NoteSteps, private val 전
         전사.접속한다(사용자, 세션ID).use { 연결 ->
             연결.연결됐다()
             연결.음성을_보낸다(byteArrayOf(0, 0, 1, 0))
-            연결.확정을_요청한다()
 
             assertThat(연결.받는다("partial")["text"].asText()).isEqualTo("오늘 ")
             assertThat(연결.받는다("partial")["text"].asText()).isEqualTo("오늘 회의")
-            assertThat(연결.받는다("final")["startedAtMs"].asLong()).isZero()
 
+            // 브라우저가 확정 시점을 정하지 않는다 (APP-416). 남은 오디오는 stop 이 확정한다
             연결.끝낸다()
+            assertThat(연결.받는다("final")["startedAtMs"].asLong()).isZero()
             assertThat(연결.받는다("completed")["sessionId"].asText()).isEqualTo(세션ID)
         }
 

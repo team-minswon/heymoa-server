@@ -75,7 +75,7 @@ class TranscriptionStompControllerApiTest(
             val sessionId = createSession(fixture.note, token)
             connect(sessionId, token, ALLOWED_ORIGIN).use { socket ->
                 socket.await("connected")
-                socket.send(sessionId, "audio", invalidAudio)
+                socket.sendAudio(sessionId, invalidAudio)
 
                 assertThat(socket.await("error")["code"].asText()).isEqualTo("INVALID_AUDIO_FRAME")
                 awaitStatus(sessionId, token, "INTERRUPTED", "CLIENT_PROTOCOL_ERROR")
@@ -91,8 +91,9 @@ class TranscriptionStompControllerApiTest(
         MockElevenLabs.server.enqueueTranscript(listOf("저장된 "), "저장된 전사")
         val socket = connect(sessionId, token, ALLOWED_ORIGIN)
         socket.await("connected")
-        socket.send(sessionId, "audio", byteArrayOf(0, 0))
-        socket.send(sessionId, "commit")
+        socket.sendAudio(sessionId, byteArrayOf(0, 0))
+        // 브라우저가 확정 시점을 정하지 않는다 (APP-416). 업체가 VAD 로 스스로 낸다
+        MockElevenLabs.server.emitCommitted()
         val final = socket.await("final")
 
         socket.close()
@@ -109,8 +110,8 @@ class TranscriptionStompControllerApiTest(
         MockElevenLabs.server.enqueueFailure("transcriber_error", "upstream failed")
         connect(sessionId, token, ALLOWED_ORIGIN).use { socket ->
             socket.await("connected")
-            socket.send(sessionId, "audio", byteArrayOf(0, 0))
-            socket.send(sessionId, "commit")
+            socket.sendAudio(sessionId, byteArrayOf(0, 0))
+            MockElevenLabs.server.emitCommitted()
 
             assertThat(socket.await("error")["code"].asText()).isEqualTo("STT_TRANSCRIPTION_FAILED")
             awaitStatus(sessionId, token, "INTERRUPTED", "STT_PROVIDER_ERROR")

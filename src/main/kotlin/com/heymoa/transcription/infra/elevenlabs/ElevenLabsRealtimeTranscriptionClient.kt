@@ -87,7 +87,7 @@ class ElevenLabsRealtimeTranscriptionClient(
         val separator = if (properties.endpoint.rawQuery.isNullOrEmpty()) "?" else "&"
         val query = listOf(
             "model_id=scribe_v2_realtime",
-            "audio_format=pcm_24000",
+            "audio_format=$AUDIO_FORMAT",
             "language_code=ko",
             "commit_strategy=vad",
             "include_timestamps=false",
@@ -224,7 +224,9 @@ class ElevenLabsRealtimeTranscriptionClient(
         const val CONNECTION_ERROR_CODE = "CONNECTION_ERROR"
 
         private const val MODEL_ID = "scribe_v2_realtime"
-        private const val AUDIO_FORMAT = "pcm_24000"
+
+        /** 브라우저가 16 kHz 로 내려왔다 (APP-415). 여기가 안 따라가면 업체가 다른 속도로 읽는다. */
+        private const val AUDIO_FORMAT = "pcm_${ElevenLabsRealtimeMessageCodec.SAMPLE_RATE}"
         private const val COMMIT_STRATEGY = "vad"
     }
 }

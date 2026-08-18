@@ -90,6 +90,13 @@ transcription:
     final-drain-timeout: 10s
     vad-silence-threshold: 1s
     vad-threshold: 0.4
+  audio:
+    # 비어 있으면 적재를 안 한다. 운영은 compose.yml 이 AUDIO_S3_BUCKET 을 넣는다
+    bucket: ${AUDIO_S3_BUCKET:}
+    region: ap-northeast-2
+    flush-interval: 30s
+    buffer-limit: 5MB
+    capture-jump-threshold: 200ms
   websocket:
     max-binary-message-size: 1MB
     max-text-message-size: 16KB

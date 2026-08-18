@@ -7,6 +7,8 @@ import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.application.exception.DuplicateTranscriptionConnectionException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
+import com.heymoa.transcription.domain.MeetingAxis
+import com.heymoa.transcription.domain.SessionAudioBuffer
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.infra.TranscriptionMetrics
 import com.heymoa.transcription.infra.TranscriptionProperties
@@ -15,9 +17,11 @@ import com.heymoa.transcription.infra.elevenlabs.ElevenLabsRealtimeTranscription
 import com.heymoa.transcription.infra.elevenlabs.ElevenLabsRealtimeTranscriptionConnection
 import com.heymoa.transcription.infra.elevenlabs.ElevenLabsRealtimeTranscriptionEvent
 import io.hypersistence.tsid.TSID
+import jakarta.annotation.PreDestroy
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
+import java.time.Clock
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -32,6 +36,8 @@ class TranscriptionStreamHandler(
     private val properties: TranscriptionProperties,
     private val metrics: TranscriptionMetrics,
     private val eventPublisher: ApplicationEventPublisher,
+    private val audioIngestHandler: AudioIngestHandler,
+    private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
     private val contexts = ConcurrentHashMap<String, RuntimeContext>()
@@ -86,6 +92,7 @@ class TranscriptionStreamHandler(
         try {
             lifecycleHandler.activate(userId, sessionId)
             context.activatedAtNanos = System.nanoTime()
+            openAudioBuffer(context)
             emit(context, TranscriptionStreamEvent.Connected(sessionId))
             if (context.terminal) return
             log.info(
@@ -105,7 +112,7 @@ class TranscriptionStreamHandler(
         }
     }
 
-    fun receiveAudio(sessionId: String, audio: ByteArray) {
+    fun receiveAudio(sessionId: String, chunkSeq: Int, captureSamples: Long, audio: ByteArray) {
         val context = requireContext(sessionId, "RECEIVE_AUDIO")
         val maxAudioFrameBytes = minOf(
             properties.websocket.maxBinaryMessageSize.toBytes(),
@@ -123,6 +130,7 @@ class TranscriptionStreamHandler(
             context.droppedAudioBytes.addAndGet(audio.size.toLong())
             return
         }
+        var flush: PendingUpload? = null
         context.lock.withLock {
             if (context.closing || context.terminal) return
             if (!validFrame) {
@@ -153,9 +161,144 @@ class TranscriptionStreamHandler(
             context.totalAudioBytes += audio.size
             context.uncommittedAudioBytes += audio.size
             metrics.audioReceived(audio.size)
+            flush = bufferLocked(context, chunkSeq, captureSamples, audio)
+        }
+        // **락 밖에서 올린다.** S3 왕복이 100ms 대인데 그동안 락을 쥐고 있으면 그 세션의
+        // 오디오가 통째로 밀린다 — 업체로 가는 경로까지 같이 막힌다.
+        flush?.let { upload(context, it) }
+    }
+
+    /** 좌표 없는 조각. 계약이 INVALID_AUDIO_FRAME 으로 끊기로 한 자리다. */
+    fun invalidAudioFrame(sessionId: String, detail: String) {
+        val context = contexts[sessionId] ?: return
+        fail(
+            context,
+            TranscriptionSessionEndReason.CLIENT_PROTOCOL_ERROR,
+            TranscriptionStreamEvent.Code.INVALID_AUDIO_FRAME,
+            "PCM 오디오 frame 은 chunkSeq 와 captureSamples 를 함께 실어야 합니다.",
+            detail = detail,
+        )
+    }
+
+    /**
+     * 버퍼에 넣고, 낼 것이 생겼으면 순번을 붙여 돌려준다. **락 안에서만** 부른다 —
+     * 순번이 여기서 결정되므로 두 조각이 같은 번호를 받으면 S3 키가 겹친다.
+     */
+    private fun bufferLocked(
+        context: RuntimeContext,
+        chunkSeq: Int,
+        captureSamples: Long,
+        audio: ByteArray,
+    ): PendingUpload? {
+        val buffer = context.audioBuffer ?: return null
+        val result = buffer.append(chunkSeq, captureSamples, audio, clock.instant())
+        if (result.droppedChunks > 0) {
+            metrics.audioChunksDropped(result.droppedChunks)
+            log.warn(
+                "오디오 버퍼 상한 초과로 조각을 버립니다: sessionId={}, droppedChunks={}",
+                context.sessionId,
+                result.droppedChunks,
+            )
+        }
+        val ready = result.ready ?: return null
+        return PendingUpload(context.nextObjectSeq++, ready)
+    }
+
+    /**
+     * 올리고 **성공했을 때만** ACK 한다. 「보냈다」와 「내구 저장했다」는 다르다 — 못 올린
+     * 구간을 ACK 하면 브라우저가 그 조각을 버리고, 그러면 유일한 사본이 사라진다.
+     */
+    private fun upload(context: RuntimeContext, pending: PendingUpload) {
+        val stored = audioIngestHandler.ingest(
+            noteId = context.noteId,
+            sessionId = context.sessionId,
+            objectSeq = pending.objectSeq,
+            pending = pending.audioObject,
+        ) ?: return
+        context.lock.withLock {
+            context.audioSamples += MeetingAxis.samplesOf(stored.bytes)
+            // **캡처 축의 원점이 0 이 아니다.** AudioWorklet 의 currentFrame 은 AudioContext 가
+            // 만들어진 뒤로 계속 오르는 값이라, 세션의 첫 조각이 이미 큰 수를 싣고 온다.
+            // 첫 오브젝트의 위치를 원점으로 잡지 않으면 이 세션의 길이가 그만큼 부풀려진다.
+            if (context.captureOriginSamples < 0) context.captureOriginSamples = stored.captureStartSamples
+            val spanFromOrigin = stored.captureEndSamples - context.captureOriginSamples
+            context.captureSpanSamples = maxOf(context.captureSpanSamples, spanFromOrigin)
+            if (stored.lastChunkSeq <= context.ackedThroughChunkSeq) return@withLock
+            context.ackedThroughChunkSeq = stored.lastChunkSeq
+            emit(context, TranscriptionStreamEvent.Ack(stored.lastChunkSeq))
         }
     }
 
+    /** 남은 버퍼를 낸다. 종료·중단·프로세스 종료가 부른다. */
+    private fun drainAudio(context: RuntimeContext) {
+        val pending = context.lock.withLock {
+            val buffer = context.audioBuffer ?: return
+            buffer.drain()?.let { PendingUpload(context.nextObjectSeq++, it) }
+        } ?: return
+        upload(context, pending)
+    }
+
+    /**
+     * 상태가 **바뀔 때만** 보낸다. 재연결이 여러 번 돌아도 `DEGRADED` 는 한 번이다 —
+     * 같은 말을 반복하면 화면이 깜빡인다.
+     */
+    private fun emitCaptureStateLocked(context: RuntimeContext, state: TranscriptionStreamEvent.CaptureState.State) {
+        if (context.captureState == state) return
+        context.captureState = state
+        emit(context, TranscriptionStreamEvent.CaptureState(state))
+    }
+
+    private fun openAudioBuffer(context: RuntimeContext) {
+        if (!audioIngestHandler.enabled) return
+        // 순번을 저장된 값에서 이어 붙인다. 프로세스가 죽었다 살아난 뒤 0 부터 다시 매기면
+        // 조건부 PUT 이 옛 오브젝트에 막혀 그 세션의 적재가 통째로 멈춘다.
+        context.nextObjectSeq = audioIngestHandler.nextObjectSeq(context.sessionId)
+        context.audioBuffer = audioIngestHandler.newBuffer()
+    }
+
+    private fun sealAudio(context: RuntimeContext, finalChunkSeq: Int?) {
+        if (context.audioBuffer == null) return
+        val (audioSamples, captureSpanSamples) = context.lock.withLock {
+            context.audioSamples to maxOf(context.captureSpanSamples, context.audioSamples)
+        }
+        runCatching { lifecycleHandler.sealAudio(context.sessionId, audioSamples, captureSpanSamples, finalChunkSeq) }
+            .onFailure { log.error("세션 오디오 길이 저장 실패: sessionId={}", context.sessionId, it) }
+    }
+
+    /**
+     * **배포로 죽을 때 버퍼를 민다** (APP-416).
+     *
+     * 프로세스가 죽는 원인의 대부분은 배포다. `stop_grace_period: 30s` 와 Spring 의 graceful
+     * shutdown(20초)이 이미 있으므로 그 안에서 밀면 배포로 인한 소리 유실이 0 이 된다.
+     * 남는 것은 SIGKILL · OOM · 인스턴스 정지뿐이고 그것은 드물다.
+     *
+     * 유예 안에 못 끝내면 잘린다. 세션당 1 MB 미만이라 정상 상황에서는 안 넘지만,
+     * **넘으면 미련 없이 나간다** — 종료를 막는 것이 더 나쁘다.
+     */
+    @PreDestroy
+    fun flushOnShutdown() {
+        val open = contexts.values.filter { it.audioBuffer != null }
+        if (open.isEmpty()) return
+        log.info("종료 전 오디오 버퍼를 밉니다: sessionCount={}", open.size)
+        open.forEach { context ->
+            runCatching { drainAudio(context) }
+                .onFailure { log.error("종료 전 오디오 버퍼 flush 실패: sessionId={}", context.sessionId, it) }
+        }
+    }
+
+    /** 올릴 준비가 된 오브젝트와 그 순번. 순번은 락 안에서 매겨진다. */
+    private data class PendingUpload(val objectSeq: Int, val audioObject: SessionAudioBuffer.PendingObject)
+
+    /**
+     * **STOMP 계약에서 사라졌다** — 브라우저가 커밋 시점을 정하지 않는다 (APP-416).
+     *
+     * 메서드는 남긴다. 지금 확정 경계를 만드는 것은 업체의 VAD 하나뿐인데, 업체를 Soniox 로
+     * 갈면서 경계가 `<end>` 로 바뀐다([APP-417](https://linear.app/minswon/issue/APP-417)) —
+     * 그때 이 자리가 서버가 스스로 경계를 찍는 입구가 된다. 지우고 다시 만들 것을 지금 지우면
+     * 폐기된 commit 을 되돌리는 경로([rollbackDiscardedCommit])의 검증도 같이 사라진다.
+     *
+     * **프로덕션 호출자가 없다.** APP-417 이 붙이거나, 안 붙이면 그때 지운다.
+     */
     fun commit(sessionId: String) {
         val context = requireContext(sessionId, "COMMIT")
         context.lock.withLock {
@@ -163,8 +306,17 @@ class TranscriptionStreamHandler(
         }
     }
 
-    fun stop(sessionId: String) {
+    /**
+     * 종료는 이것 하나다. `commit` 은 계약에서 사라졌다 — 브라우저가 커밋 시점을 정하지 않는다.
+     *
+     * [finalChunkSeq] 는 브라우저가 **보냈다고 말하는** 마지막 번호다. 서버가 받은 것과
+     * 대조해 봉인을 가른다. 하나도 못 보냈으면 `-1` 이다.
+     */
+    fun stop(sessionId: String, finalChunkSeq: Int) {
         val context = requireContext(sessionId, "STOP")
+        // 남은 소리를 먼저 낸다. 세션이 닫힌 뒤에 올리면 그 오브젝트가 어느 세션 것인지
+        // 아무도 모르는 상태로 잠깐 존재한다.
+        drainAudio(context)
         var remainingNanos = properties.elevenlabs.finalDrainTimeout.toNanos()
         context.lock.withLock {
             if (context.terminal) return
@@ -202,6 +354,7 @@ class TranscriptionStreamHandler(
         }
 
         runCatching { context.connection?.close() }
+        sealAudio(context, finalChunkSeq)
         try {
             lifecycleHandler.complete(sessionId)
             metrics.sessionCompleted(context.elapsed())
@@ -233,6 +386,8 @@ class TranscriptionStreamHandler(
 
     fun disconnect(sessionId: String) {
         val context = contexts[sessionId] ?: return
+        // 끊긴 것을 알자마자 남은 소리를 낸다. 여기서 안 내면 그 30초는 아무도 안 낸다.
+        drainAudio(context)
         context.lock.withLock {
             if (context.terminal) return
             context.terminal = true
@@ -247,6 +402,9 @@ class TranscriptionStreamHandler(
             contexts.remove(sessionId, context)
         }
         runCatching { context.connection?.close() }
+        // 브라우저가 마지막 번호를 못 알려 준 종료다. finalChunkSeq 를 비워 두면 봉인이
+        // TRUNCATED 로 갈린다 — 실제로 잘린 것이 맞다.
+        sealAudio(context, finalChunkSeq = null)
         try {
             lifecycleHandler.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_DISCONNECTED)
         } catch (exception: Exception) {
@@ -477,13 +635,14 @@ class TranscriptionStreamHandler(
         emit(
             context,
             TranscriptionStreamEvent.Final(
-                transcriptionSessionId = result.transcriptionSessionId,
                 segmentId = result.segmentId,
                 utteranceId = pending.utteranceId,
                 sequence = result.sequence,
                 text = result.text,
                 startedAtMs = result.startedAtMs,
                 endedAtMs = result.endedAtMs,
+                // 실시간에는 항상 비어 있다. 화자는 PRO-32 가 회의 뒤에 채운다.
+                speakerLabel = null,
             ),
         )
         signalIfDrained(context)
@@ -578,6 +737,9 @@ class TranscriptionStreamHandler(
         }
         context.reconnectAttempts++
         context.reconnecting = true
+        // **소리는 계속 쌓이는데 글자만 멈춘다.** 안 알리면 사용자는 녹음이 고장난 줄 알고
+        // 멀쩡한 회의를 중단한다 — 서버만 아는 사실이라 서버가 말해야 한다.
+        emitCaptureStateLocked(context, TranscriptionStreamEvent.CaptureState.State.DEGRADED)
         runCatching { context.connection?.close() }
         context.connection = null
         val streamSeq = context.providerStreamSeq + 1
@@ -615,6 +777,7 @@ class TranscriptionStreamHandler(
         context.uncommittedAudioBytes = 0
         context.lastCommitEndedAtMs = context.totalAudioBytes / PCM_BYTES_PER_MILLISECOND
         context.reconnecting = false
+        emitCaptureStateLocked(context, TranscriptionStreamEvent.CaptureState.State.LIVE)
         metrics.providerReconnectSucceeded()
         log.info(
             "전사 provider 재연결 완료: userId={}, sessionId={}, attempt={}, audioBytes={}",
@@ -745,6 +908,23 @@ class TranscriptionStreamHandler(
         // 이 세션이 지금까지 연 provider 스트림이 몇 번째인가. 재연결마다 오른다.
         // 메모리에만 있고 DB 와 무관하다 — 세션을 다른 프로세스가 이어받는 일은 없다.
         var providerStreamSeq = INITIAL_PROVIDER_STREAM_SEQ
+
+        /** 적재가 꺼져 있으면 `null` 이다. 안 쓸 바이트를 힙에 들고 있을 이유가 없다. */
+        var audioBuffer: SessionAudioBuffer? = null
+        var nextObjectSeq = 0
+
+        /** 소리가 **있는** 샘플. 내구 저장된 것만 센다. */
+        var audioSamples = 0L
+
+        /** 그 사이의 공백까지 포함한 회의 축 길이. 차이가 이 세션이 잃은 소리다. */
+        var captureSpanSamples = 0L
+
+        /** 이 세션의 첫 조각이 실은 캡처 위치. `-1` 이면 아직 아무것도 안 남았다. */
+        var captureOriginSamples = -1L
+
+        /** 마지막으로 보낸 상태. 회복하면 사라지고 **조회 응답에 안 남는다**. */
+        var captureState = TranscriptionStreamEvent.CaptureState.State.LIVE
+        var ackedThroughChunkSeq = -1
         var reconnectAttempts = 0
         var activatedAtNanos = createdAtNanos
         var totalAudioBytes = 0L

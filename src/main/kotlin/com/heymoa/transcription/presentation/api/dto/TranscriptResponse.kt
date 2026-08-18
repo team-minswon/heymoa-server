@@ -1,25 +1,99 @@
 package com.heymoa.transcription.presentation.api.dto
 
-import com.heymoa.transcription.application.dto.TranscriptSegmentProjection
+import com.heymoa.transcription.application.dto.NoteTranscript
+import com.heymoa.transcription.domain.AudioGaps
+import java.time.Instant
 
-data class TranscriptResponse(val segments: List<TranscriptSegmentResponse>) {
+data class TranscriptResponse(
+    val recording: RecordingResponse,
+    val diarization: DiarizationResponse,
+    val segments: List<TranscriptSegmentResponse>,
+    /** 소리가 빈 구간. **겹칠 수 있고** 셋 다 유도값이다 — 저장된 표가 없다. */
+    val gaps: List<GapResponse>,
+) {
+    data class RecordingResponse(
+        val startedAt: Instant,
+        /** 봉인 판정. `OPEN` 은 오류가 아니라 아직 판정 전이다. */
+        val seal: String,
+        val durationMs: Long,
+        val audioRetained: Boolean,
+    )
+
+    data class DiarizationResponse(
+        val status: NoteTranscript.Diarization.Status,
+        /** `MAPPED` 이전에는 빈 배열. */
+        val speakers: List<SpeakerResponse>,
+    )
+
+    data class SpeakerResponse(
+        val label: String,
+        val speakingMs: Long,
+        val segmentCount: Int,
+        val representativeSegmentId: String,
+        val assignedParticipantId: String?,
+        val assignedName: String?,
+        val confirmed: Boolean,
+    )
+
     data class TranscriptSegmentResponse(
         val segmentId: String,
-        val transcriptionSessionId: String,
         val sequence: Long,
         val text: String,
         val startedAtMs: Long,
         val endedAtMs: Long,
-    ) {
-        companion object {
-            fun from(projection: TranscriptSegmentProjection): TranscriptSegmentResponse = TranscriptSegmentResponse(
-                projection.segmentId,
-                projection.transcriptionSessionId,
-                projection.sequence,
-                projection.text,
-                projection.startedAtMs,
-                projection.endedAtMs,
-            )
-        }
+        /** 겹침이 0이면 `null`. PRO-32 가 채운다. */
+        val speakerLabel: String?,
+    )
+
+    data class GapResponse(
+        val gapId: String,
+        val kind: AudioGaps.Kind,
+        val startedAtMs: Long,
+        /** `PAUSE` 는 회의 축에서 점이라 두 좌표가 같다. */
+        val endedAtMs: Long,
+        val startedAt: Instant,
+        /** 진행 중이면 `null`. */
+        val endedAt: Instant?,
+    )
+
+    companion object {
+        /** 봉인 전을 열로 두지 않는다. `null` 을 그대로 내보내면 화면이 그것을 오류로 읽는다. */
+        private const val SEAL_OPEN = "OPEN"
+
+        fun from(transcript: NoteTranscript): TranscriptResponse = TranscriptResponse(
+            recording = RecordingResponse(
+                startedAt = transcript.recording.startedAt,
+                seal = transcript.recording.seal?.name ?: SEAL_OPEN,
+                durationMs = transcript.recording.durationMs,
+                audioRetained = transcript.recording.audioRetained,
+            ),
+            diarization = DiarizationResponse(
+                status = transcript.diarization.status,
+                speakers = transcript.diarization.speakers.map {
+                    SpeakerResponse(
+                        it.label,
+                        it.speakingMs,
+                        it.segmentCount,
+                        it.representativeSegmentId,
+                        it.assignedParticipantId,
+                        it.assignedName,
+                        it.confirmed,
+                    )
+                },
+            ),
+            segments = transcript.segments.map {
+                TranscriptSegmentResponse(
+                    segmentId = it.segmentId,
+                    sequence = it.sequence,
+                    text = it.text,
+                    startedAtMs = it.startedAtMs,
+                    endedAtMs = it.endedAtMs,
+                    speakerLabel = it.speakerLabel,
+                )
+            },
+            gaps = transcript.gaps.map {
+                GapResponse(it.gapId, it.kind, it.startedAtMs, it.endedAtMs, it.startedAt, it.endedAt)
+            },
+        )
     }
 }

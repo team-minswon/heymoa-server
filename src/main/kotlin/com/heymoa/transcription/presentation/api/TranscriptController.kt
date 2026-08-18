@@ -4,7 +4,6 @@ import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
 import com.heymoa.transcription.application.GetNoteTranscriptService
 import com.heymoa.transcription.presentation.api.dto.TranscriptResponse
-import com.heymoa.transcription.presentation.api.dto.TranscriptResponse.TranscriptSegmentResponse
 import jakarta.validation.constraints.Size
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -19,10 +18,8 @@ class TranscriptController(private val getNoteTranscriptService: GetNoteTranscri
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable @Size(min = 13, max = 13) noteId: String,
     ): ResponseEntity<AppResponse<TranscriptResponse>> {
-        val results = getNoteTranscriptService(principal.userId, noteId)
-        val segments = results.map(TranscriptSegmentResponse::from)
-        val response = TranscriptResponse(segments)
-        val body = AppResponse.success(response)
+        val transcript = getNoteTranscriptService(principal.userId, noteId)
+        val body = AppResponse.success(TranscriptResponse.from(transcript))
 
         return ResponseEntity.ok(body)
     }

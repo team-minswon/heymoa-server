@@ -29,9 +29,9 @@ class TranscriptionStompControllerTest :
             val messagingTemplate = mockk<SimpMessagingTemplate>(relaxed = true)
             val callback = slot<(TranscriptionStreamEvent) -> Unit>()
             every { streamHandler.connect(userId, transcriptionSessionId, capture(callback)) } just Runs
-            every { streamHandler.receiveAudio(transcriptionSessionId, any()) } just Runs
-            every { streamHandler.commit(transcriptionSessionId) } just Runs
-            every { streamHandler.stop(transcriptionSessionId) } just Runs
+            every { streamHandler.receiveAudio(transcriptionSessionId, any(), any(), any()) } just Runs
+            every { streamHandler.stop(transcriptionSessionId, any()) } just Runs
+            every { streamHandler.invalidAudioFrame(transcriptionSessionId, any()) } just Runs
             every { streamHandler.disconnect(transcriptionSessionId) } just Runs
             every { streamHandler.clientProtocolError(transcriptionSessionId) } just Runs
             val controller = TranscriptionStompController(streamHandler, messagingTemplate)
@@ -57,28 +57,56 @@ class TranscriptionStompControllerTest :
                 }
             }
 
-            it("audio와 commit과 stop을 수신 순서대로 stream Handler에 전달한다") {
+            it("audio와 stop을 수신 순서대로 stream Handler에 전달한다") {
                 val fixture = fixture()
                 val audio = byteArrayOf(1, 2)
 
-                fixture.controller.audio(transcriptionSessionId, stompSessionId, audio)
-                fixture.controller.commit(transcriptionSessionId, stompSessionId)
-                fixture.controller.stop(transcriptionSessionId, stompSessionId)
+                fixture.controller.audio(transcriptionSessionId, stompSessionId, "7", "16000", audio)
+                fixture.controller.stop(
+                    transcriptionSessionId,
+                    stompSessionId,
+                    TranscriptionStompController.StopCommand("stop", 7),
+                )
 
                 verifyOrder {
-                    fixture.streamHandler.receiveAudio(transcriptionSessionId, audio)
-                    fixture.streamHandler.commit(transcriptionSessionId)
-                    fixture.streamHandler.stop(transcriptionSessionId)
+                    fixture.streamHandler.receiveAudio(transcriptionSessionId, 7, 16_000, audio)
+                    fixture.streamHandler.stop(transcriptionSessionId, 7)
+                }
+            }
+
+            it("좌표 header가 없는 조각을 INVALID_AUDIO_FRAME으로 끊는다") {
+                val fixture = fixture()
+
+                fixture.controller.audio(transcriptionSessionId, stompSessionId, null, "16000", byteArrayOf(1, 2))
+
+                verify(exactly = 0) {
+                    fixture.streamHandler.receiveAudio(transcriptionSessionId, any(), any(), any())
+                }
+                verify { fixture.streamHandler.invalidAudioFrame(transcriptionSessionId, any()) }
+            }
+
+            it("stop body가 없으면 보낸 조각이 없는 것으로 본다") {
+                val fixture = fixture()
+
+                fixture.controller.stop(transcriptionSessionId, stompSessionId, null)
+
+                verify {
+                    fixture.streamHandler.stop(
+                        transcriptionSessionId,
+                        TranscriptionStompController.NO_CHUNK_SENT,
+                    )
                 }
             }
 
             it("바인딩되지 않은 다른 전사 세션 destination을 거부한다") {
                 val fixture = fixture()
 
-                fixture.controller.audio(otherSessionId, stompSessionId, byteArrayOf(1, 2))
+                fixture.controller.audio(otherSessionId, stompSessionId, "0", "0", byteArrayOf(1, 2))
 
                 verify { fixture.streamHandler.clientProtocolError(transcriptionSessionId) }
-                verify(exactly = 0) { fixture.streamHandler.receiveAudio(otherSessionId, any()) }
+                verify(exactly = 0) {
+                    fixture.streamHandler.receiveAudio(otherSessionId, any(), any(), any())
+                }
             }
 
             it("이미 바인딩된 STOMP session의 두 번째 connect를 거절하고 기존 세션을 끊는다") {
@@ -109,11 +137,13 @@ class TranscriptionStompControllerTest :
                 val fixture = fixture()
                 fixture.callback.captured(TranscriptionStreamEvent.Completed(transcriptionSessionId))
 
-                fixture.controller.commit(transcriptionSessionId, stompSessionId)
-                fixture.controller.stop(transcriptionSessionId, stompSessionId)
+                fixture.controller.audio(transcriptionSessionId, stompSessionId, "0", "0", byteArrayOf(1, 2))
+                fixture.controller.stop(transcriptionSessionId, stompSessionId, null)
 
-                verify(exactly = 0) { fixture.streamHandler.commit(transcriptionSessionId) }
-                verify(exactly = 0) { fixture.streamHandler.stop(transcriptionSessionId) }
+                verify(exactly = 0) {
+                    fixture.streamHandler.receiveAudio(transcriptionSessionId, any(), any(), any())
+                }
+                verify(exactly = 0) { fixture.streamHandler.stop(transcriptionSessionId, any()) }
             }
 
             it("활성 STOMP 연결 종료는 stream disconnect를 한 번 호출한다") {

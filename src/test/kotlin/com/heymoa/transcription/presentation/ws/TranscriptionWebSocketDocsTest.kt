@@ -5,7 +5,6 @@ import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.asyncapi.AsyncApiContract
 import com.heymoa.transcription.presentation.ws.dto.TranscriptionErrorCode
 import com.heymoa.transcription.presentation.ws.dto.TranscriptionServerMessage
-import com.heymoa.transcription.presentation.ws.dto.TranscriptionServerMessageType
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 
@@ -16,31 +15,25 @@ class TranscriptionWebSocketDocsTest {
     @Test
     fun `실제 WebSocket DTO 직렬화가 AsyncAPI message schema와 일치한다`() {
         val messages = listOf(
-            "ConnectedEvent" to TranscriptionServerMessage(
-                TranscriptionServerMessageType.CONNECTED,
-                sessionId = DocsFixtures.SESSION_ID,
-            ),
-            "PartialEvent" to TranscriptionServerMessage(
-                TranscriptionServerMessageType.PARTIAL,
+            "ConnectedEvent" to TranscriptionServerMessage.Connected(DocsFixtures.SESSION_ID),
+            "PartialEvent" to TranscriptionServerMessage.Partial(
                 utteranceId = DocsFixtures.SEGMENT_ID,
                 text = "오늘 회의에서는",
             ),
-            "FinalEvent" to TranscriptionServerMessage(
-                TranscriptionServerMessageType.FINAL,
-                transcriptionSessionId = DocsFixtures.SESSION_ID,
+            "FinalEvent" to TranscriptionServerMessage.Final(
                 segmentId = DocsFixtures.SEGMENT_ID,
                 utteranceId = DocsFixtures.NOTE_ID,
                 sequence = 1,
                 text = "오늘 회의에서는 출시 일정을 논의했습니다.",
                 startedAtMs = 0,
                 endedAtMs = 8_230,
+                // 실시간에는 항상 비어 있다. **키가 사라지면 안 된다** — web 이 strictObject 로 받는다
+                speakerLabel = null,
             ),
-            "CompletedEvent" to TranscriptionServerMessage(
-                TranscriptionServerMessageType.COMPLETED,
-                sessionId = DocsFixtures.SESSION_ID,
-            ),
-            "ErrorEvent" to TranscriptionServerMessage(
-                TranscriptionServerMessageType.ERROR,
+            "AckEvent" to TranscriptionServerMessage.Ack(throughChunkSeq = 300),
+            "CaptureStateEvent" to TranscriptionServerMessage.CaptureState(state = "DEGRADED"),
+            "CompletedEvent" to TranscriptionServerMessage.Completed(DocsFixtures.SESSION_ID),
+            "ErrorEvent" to TranscriptionServerMessage.Error(
                 code = TranscriptionErrorCode.STT_TRANSCRIPTION_FAILED,
                 message = "실시간 전사 처리에 실패했습니다.",
             ),
@@ -57,6 +50,8 @@ class TranscriptionWebSocketDocsTest {
             "ConnectedEvent",
             "PartialEvent",
             "FinalEvent",
+            "AckEvent",
+            "CaptureStateEvent",
             "CompletedEvent",
             "ErrorEvent",
         ).forEach { name ->
@@ -65,10 +60,18 @@ class TranscriptionWebSocketDocsTest {
     }
 
     @Test
+    fun `브라우저가 보내는 stop command도 계약과 일치한다`() {
+        // 서버 → 브라우저만 보면 반쪽이다. finalChunkSeq 가 봉인을 가르므로 이쪽도 못박는다.
+        contract.assertJsonMessage(
+            "StopCommand",
+            objectMapper.writeValueAsString(TranscriptionStompController.StopCommand("stop", 421)),
+        )
+    }
+
+    @Test
     fun `STOMP destination이 실제 controller mapping과 일치한다`() {
         contract.assertChannelAddress("connectCommand", "/app/transcription-sessions/{sessionId}/connect")
         contract.assertChannelAddress("audioCommand", "/app/transcription-sessions/{sessionId}/audio")
-        contract.assertChannelAddress("commitCommand", "/app/transcription-sessions/{sessionId}/commit")
         contract.assertChannelAddress("stopCommand", "/app/transcription-sessions/{sessionId}/stop")
         contract.assertChannelAddress(
             "transcriptionEvents",
