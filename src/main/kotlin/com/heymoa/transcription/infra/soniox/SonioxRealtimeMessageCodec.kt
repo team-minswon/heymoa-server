@@ -33,13 +33,6 @@ class SonioxRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
             .apply { putArray("language_hints").apply { LANGUAGE_HINTS.forEach { add(it) } } }
             .toString()
 
-    /**
-     * 그때까지를 확정하라. 응답의 `<fin>` 토큰이 「여기까지가 끝」이다.
-     *
-     * https://soniox.com/docs/stt/rt/manual-finalization
-     */
-    fun finalize(): String = objectMapper.createObjectNode().put("type", "finalize").toString()
-
     fun decode(payload: String): SonioxRealtimeTranscriptionEvent? {
         val root = try {
             objectMapper.readTree(payload)

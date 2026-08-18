@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit
 class MockSonioxRealtimeServer : Closeable {
     private val server = MockWebServer()
 
-    /** 클라이언트가 보낸 텍스트 메시지 (설정·finalize). */
+    /** 클라이언트가 보낸 텍스트 메시지 (설정·종료 신호). */
     private val textMessages = LinkedBlockingQueue<String>()
 
     /** 클라이언트가 보낸 오디오 프레임. **binary 로 오는지 여기서 드러난다.** */
@@ -35,7 +35,7 @@ class MockSonioxRealtimeServer : Closeable {
     @Volatile
     private var latestSocket: WebSocket? = null
 
-    /** 대본. 오디오가 오면 partial 을, finalize 가 오면 확정과 종료 표시를 낸다. */
+    /** 대본. 오디오가 오면 partial 을, 빈 frame 이 오면 확정과 종료 표시를 낸다. */
     @Volatile
     private var script: Script? = null
 
@@ -63,8 +63,8 @@ class MockSonioxRealtimeServer : Closeable {
     }
 
     /**
-     * 대본을 건다. 오디오 첫 프레임에 [partials] 를 비확정으로 내고, `finalize` 에
-     * [transcript] 를 확정 + `<end>` + `<fin>` + `finished` 로 낸다.
+     * 대본을 건다. 오디오 첫 프레임에 [partials] 를 비확정으로 내고, **빈 frame** 에
+     * [transcript] 를 확정 + `<end>` + `finished` 로 낸다.
      *
      * **업체가 스스로 내보내는 구조**라 「commit 을 받으면 답한다」 같은 반응형 대본이 아니다.
      */
@@ -116,7 +116,10 @@ class MockSonioxRealtimeServer : Closeable {
 
         override fun onMessage(webSocket: WebSocket, text: String) {
             textMessages.add(text)
-            if (text.contains("\"finalize\"")) finishScript(webSocket)
+            // **빈 frame 이 종료 신호다.** 예전에는 `{"type":"finalize"}` 에 반응했는데,
+            // 그것은 스트림을 안 끝내므로 실제 업체는 여기서 finished 를 주지 않는다 —
+            // 목이 그렇게 답해 주는 바람에 종료가 되는 줄 알았다
+            if (text.isEmpty()) finishScript(webSocket)
         }
 
         override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
@@ -129,7 +132,7 @@ class MockSonioxRealtimeServer : Closeable {
             }
         }
 
-        /** `finalize` 는 「여기까지가 끝」이다 — 확정 · 발화 끝 · finalize 표시 · 종료가 한 묶음이다. */
+        /** 빈 frame 을 받으면 남은 응답과 `finished` 를 보내고 끝낸다. */
         private fun finishScript(webSocket: WebSocket) {
             val current = script
             if (current != null && current.transcript.isNotEmpty()) {
@@ -142,7 +145,6 @@ class MockSonioxRealtimeServer : Closeable {
                     ),
                 )
             }
-            webSocket.send(tokensJson(listOf(token("<fin>", isFinal = true))))
             webSocket.send("""{"finished":true}""")
         }
 

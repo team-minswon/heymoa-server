@@ -74,7 +74,7 @@ class SonioxRealtimeTranscriptionClient(
         // 대가는 잘못된 키 같은 오류가 connect 실패가 아니라 **런타임 Error 이벤트**로 온다는
         // 것이다. 스트림 핸들러의 재연결·실패 경로가 그것을 받는다.
         ready.complete(Unit)
-        return SonioxRealtimeTranscriptionConnection(webSocket, codec)
+        return SonioxRealtimeTranscriptionConnection(webSocket)
     }
 
     private class Listener(

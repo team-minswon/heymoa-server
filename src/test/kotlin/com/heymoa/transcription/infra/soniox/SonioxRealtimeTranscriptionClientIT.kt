@@ -65,8 +65,10 @@ class SonioxRealtimeTranscriptionClientIT {
         val tokens = await(events) as SonioxRealtimeTranscriptionEvent.Tokens
         tokens.tokens.single().text shouldBe "오늘"
 
-        connection.finalize()
-        server.takeText() shouldBe """{"type":"finalize"}"""
+        // **빈 frame 이 종료 신호다.** finalize 를 보내면 <fin> 만 오고 스트림이 안 끝나,
+        // finished 를 기다리는 stop 이 매번 시간 초과로 죽는다 — 실제로 그랬다
+        connection.finish()
+        server.takeText() shouldBe ""
 
         server.emitFinished()
         await(events) shouldBe SonioxRealtimeTranscriptionEvent.Finished

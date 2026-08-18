@@ -4,10 +4,7 @@ import java.net.http.WebSocket
 import java.nio.ByteBuffer
 import java.util.concurrent.CompletionException
 
-class SonioxRealtimeTranscriptionConnection internal constructor(
-    private val webSocket: WebSocket,
-    private val codec: SonioxRealtimeMessageCodec,
-) : AutoCloseable {
+class SonioxRealtimeTranscriptionConnection internal constructor(private val webSocket: WebSocket) : AutoCloseable {
     /**
      * **binary frame 으로 그대로 보낸다.** base64 로 감싸지 않는다 — 3분의 4로 부풀고,
      * 상행이 이미 266 kbps 다.
@@ -16,9 +13,19 @@ class SonioxRealtimeTranscriptionConnection internal constructor(
         send { webSocket.sendBinary(ByteBuffer.wrap(audio), true) }
     }
 
-    /** 그때까지를 확정하라. 응답의 `<fin>` 토큰이 drain 이 끝났다는 신호다. */
-    fun finalize() {
-        send { webSocket.sendText(codec.finalize(), true) }
+    /**
+     * **스트림을 끝낸다. 빈 frame 이 종료 신호다.**
+     *
+     * `{"type":"finalize"}` 로는 안 끝난다 — 그것은 「여기까지 확정하라」이고 `<fin>` 을 줄 뿐,
+     * 스트림은 그대로 열려 있어 **`finished` 가 영영 안 온다.** 실제로 그렇게 보내고 있었고,
+     * 중지할 때마다 10초를 기다렸다가 실패했다.
+     *
+     * 빈 frame 을 받으면 업체는 남은 응답과 `finished` 를 보내고 소켓을 닫는다.
+     *
+     * https://soniox.com/docs/stt/api-reference/websocket-api
+     */
+    fun finish() {
+        send { webSocket.sendText("", true) }
     }
 
     override fun close() {

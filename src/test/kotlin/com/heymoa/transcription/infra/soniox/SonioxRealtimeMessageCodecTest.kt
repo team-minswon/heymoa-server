@@ -77,9 +77,5 @@ class SonioxRealtimeMessageCodecTest :
                 config shouldContain """"enable_endpoint_detection":true"""
                 config shouldContain """"enable_speaker_diarization":false"""
             }
-
-            it("종료 명령은 finalize 다") {
-                codec.finalize() shouldContain """"type":"finalize""""
-            }
         }
     })

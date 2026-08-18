@@ -367,15 +367,14 @@ class TranscriptionStreamHandler(
             if (context.terminal) return
             context.closing = true
             log.debug(
-                "전사 stream 종료 요청: sessionId={}, totalAudioBytes={}, uncommittedAudioBytes={}, " +
-                    "hasActivePartial={}",
+                "전사 stream 종료 요청: sessionId={}, totalAudioBytes={}, hasActivePartial={}",
                 sessionId,
                 context.totalAudioBytes,
                 context.hasActivePartial,
             )
-            // **여기까지를 확정하라.** 응답의 <fin> 과 finished 가 drain 이 끝났다는 신호입니다.
-            // 남은 확정 토큰은 그 표시에서 발화로 나옵니다.
-            runCatching { context.connection?.finalize() }
+            // **스트림을 끝낸다.** 이 신호를 받아야 업체가 남은 응답과 finished 를 보낸다.
+            // 보내다 실패하면 기다릴 상대가 없으므로 곧바로 drain 으로 친다.
+            runCatching { context.connection?.finish() }
                 .onFailure { context.providerFinished = true }
             while (!context.isDrained() && remainingNanos > 0 && !context.terminal) {
                 remainingNanos = context.drained.awaitNanos(remainingNanos)
@@ -394,6 +393,9 @@ class TranscriptionStreamHandler(
                 )
                 return
             }
+            // <end> 없이 끝난 마지막 발화를 마저 저장합니다. 버리면 그 발화가 사라집니다 —
+            // 재연결 경로가 같은 이유로 같은 일을 합니다.
+            context.accumulator.drain(context.streamOriginMs)?.let { persistUtterance(context, it) }
             context.terminal = true
             contexts.remove(sessionId, context)
         }
@@ -501,7 +503,8 @@ class TranscriptionStreamHandler(
                 }
 
                 is SonioxRealtimeTranscriptionEvent.Error -> {
-                    if (context.ignoreProviderTermination) return
+                    // 우리가 끝내는 중이면 업체의 종료는 예상된 것이다. 되살리지 않는다
+                    if (context.closing) return
                     val detail = "providerCode=${event.code}, providerMessage=${event.message}"
                     // transport가 죽은 것만 재연결합니다. provider가 보낸 오류(인증·한도 등)는
                     // 다시 열어도 같은 답이 오므로 치명 처리합니다.
@@ -513,7 +516,9 @@ class TranscriptionStreamHandler(
                 }
 
                 is SonioxRealtimeTranscriptionEvent.Closed -> {
-                    if (context.ignoreProviderTermination) return
+                    // **finished 뒤에는 업체가 소켓을 닫는다.** 그것을 장애로 읽으면 방금
+                    // 정상 종료한 세션을 재연결하려 든다
+                    if (context.closing) return
                     reconnectOrFailLocked(
                         context,
                         detail = "providerStatusCode=${event.statusCode}, providerReason=${event.reason}",
@@ -773,6 +778,10 @@ class TranscriptionStreamHandler(
         context.closing = true
         contexts.remove(context.sessionId, context)
         runCatching { context.connection?.close() }
+        // **올라간 소리를 봉인한다.** 안 하면 `audio_retained` 가 false 로 남아, S3 에 조각이
+        // 멀쩡히 있는데도 화자 분리가 「소리가 없어 건너뜁니다」로 지나간다. 실제로 그랬다.
+        // `finalChunkSeq` 는 없다 — 정상 종료가 아니므로 TRUNCATED 가 맞다.
+        sealAudio(context, finalChunkSeq = null)
         logFailure(context, reason, code, detail, exception)
         runCatching { lifecycleHandler.interrupt(context.sessionId, reason) }
             .onFailure { interruptFailure ->
@@ -806,7 +815,7 @@ class TranscriptionStreamHandler(
     ) {
         val message =
             "전사 stream 중단: userId={}, sessionId={}, reason={}, errorCode={}, detail={}, durationMs={}, " +
-                "audioBytes={}, uncommittedAudioBytes={}, pendingCommits={}, segmentCount={}"
+                "audioBytes={}, segmentCount={}"
         val arguments = arrayOf<Any?>(
             context.userId,
             context.sessionId,
@@ -902,7 +911,6 @@ class TranscriptionStreamHandler(
         var terminal = false
         var firstPartialRecorded = false
         var hasActivePartial = false
-        var ignoreProviderTermination = false
 
         /** finalize 를 보냈고 그 응답이 끝났는가. stop 이 이것을 기다립니다. */
         fun isDrained(): Boolean = providerFinished

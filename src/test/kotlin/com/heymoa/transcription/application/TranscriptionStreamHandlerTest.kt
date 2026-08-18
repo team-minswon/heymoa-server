@@ -232,7 +232,7 @@ class TranscriptionStreamHandlerTest :
                 }
             }
 
-            it("stop 은 finalize 를 보내고 종료 응답을 기다린 뒤 완료한다") {
+            it("stop 은 종료 신호를 보내고 finished 를 기다린 뒤 완료한다") {
                 val fixture = fixture(drainTimeout = Duration.ofSeconds(1))
                 val events = fixture.connect()
                 fixture.audio()
@@ -242,9 +242,21 @@ class TranscriptionStreamHandlerTest :
                 fixture.callback.captured(SonioxRealtimeTranscriptionEvent.Finished)
                 stopped.get(1, TimeUnit.SECONDS)
 
-                verify { fixture.connection.finalize() }
+                verify { fixture.connection.finish() }
                 events.last() shouldBe TranscriptionStreamEvent.Completed(sessionId)
                 verify { fixture.lifecycle.sealAudio(sessionId, any(), any(), 0, RecordingSeal.COMPLETE) }
+            }
+
+            // 봉인을 안 남기면 `audio_retained` 가 false 로 남아, S3 에 조각이 멀쩡히 있는데도
+            // 화자 분리가 「소리가 없어 건너뜁니다」로 지나간다. 실제로 그렇게 새고 있었다.
+            it("중단해도 올라간 소리는 TRUNCATED 로 봉인한다") {
+                val fixture = fixture(drainTimeout = Duration.ofMillis(50))
+                fixture.connect()
+                fixture.audio()
+
+                fixture.handler.stop(sessionId, 0)
+
+                verify { fixture.lifecycle.sealAudio(sessionId, any(), any(), null, RecordingSeal.TRUNCATED) }
             }
 
             it("종료 응답이 안 오면 STT_PROVIDER_ERROR 로 중단한다") {
