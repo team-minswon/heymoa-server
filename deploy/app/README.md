@@ -356,6 +356,132 @@ docker exec -it heymoa-app sh
 컨테이너 환경변수에는 Secret이 포함되므로 전체 환경변수를 출력하거나
 `docker inspect` 결과를 공유하지 않는다.
 
+## 오디오 S3 — `heymoa-audio` (APP-416)
+
+**만든 날 2026-08-18.** 왜 이렇게 정했는지는 docs repo의
+`projects/PRO-31-실시간-전사/prd.md` 「인프라」 절에 있다. 여기는 **지금 어떻게 되어 있나**만 적는다.
+
+| | 값 |
+|---|---|
+| 버킷 | `heymoa-audio` · `ap-northeast-2` |
+| 퍼블릭 액세스 | **4개 전부 차단** |
+| 버전 관리 | 끔 — 조건부 PUT(`If-None-Match: *`)이 불변을 보장한다 |
+| 암호화 | SSE-S3(AES256) + 버킷 키 |
+| 객체 소유권 | `BucketOwnerEnforced` (ACL 끔) |
+| 버킷 정책 | TLS 강제 Deny 하나 |
+| 수명주기 | **없다** — 조립(APP-419) 착수 전에 건다. 아래 |
+
+키 레이아웃.
+
+```
+notes/{noteId}/sessions/{sessionId}/g{generation}/{objectSeq:000000}.pcm
+notes/{noteId}/merged/{jobId}.flac                    ← 객체 태그 kind=merged
+```
+
+`notes/{noteId}/` **하나가 삭제 뿌리다.** 노트를 지울 때 그 접두어만 쓸면 되고 나중에 무엇을
+더 넣어도 삭제가 따라온다. 합본만 만료시키는 규칙을 접두어로 못 거는 이유가 이것이다 —
+수명주기 필터의 `Prefix`는 순수 접두어 매칭이라 `notes/*/merged/` 같은 중간 와일드카드가 없다.
+**그래서 태그를 쓴다.**
+
+### IAM — `heymoa-ec2-role` 인라인 `heymoa-s3-audio`
+
+SES·Secrets Manager와 같은 방식이다. **자격증명을 compose에 넣지 않는다.**
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AudioObjects",
+      "Effect": "Allow",
+      "Action": ["s3:PutObject", "s3:PutObjectTagging", "s3:GetObject", "s3:DeleteObject"],
+      "Resource": "arn:aws:s3:::heymoa-audio/*"
+    },
+    {
+      "Sid": "ListForDeleteAndRecovery",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::heymoa-audio"
+    }
+  ]
+}
+```
+
+**`s3:PutObjectTagging`이 왜 있나** — 업로드할 때 `x-amz-tagging` 헤더로 태그를 같이 보내려면
+`s3:PutObject`만으로 부족하다. 둘 다 있어야 한다. 없으면 **적재 코드를 짜고 나서야** 걸린다.
+
+`s3:ListBucket`은 객체가 아니라 **버킷 ARN**에 걸린다(`/*` 없음). 노트 삭제가 접두어를
+나열해야 해서 필요하다.
+
+`s3:GetObjectTagging`은 **일부러 뺐다.** 태그는 올릴 때 붙이고 수명주기 평가는 S3가 하므로
+앱이 읽을 일이 없다.
+
+### presigned URL은 인프라가 아니다
+
+런타임 코드다. SDK가 **인스턴스 Role의 임시 자격증명**으로 서명하므로, 유효기간을 길게 잡아도
+**그 자격증명이 만료되면 URL이 먼저 죽는다.** 실효 수명은 `min(설정한 만료, 자격증명 잔여)`다.
+
+pyannote는 제출 직후 가져가므로 **15분이면 충분하다.** 재시도할 때는 **다시 서명한다** —
+옛 URL을 재사용하면 조용히 403이다.
+
+### 아직 안 한 것 — 조립(APP-419) 착수 전에
+
+| 무엇 | 왜 지금이 아닌가 |
+|---|---|
+| 수명주기: **미완료 멀티파트 1일** (버킷 전체) | 지금 버킷에 아무것도 안 올라간다. 다만 **합본 FLAC은 SDK가 자동으로 멀티파트로 올려서** 조립 중 죽으면 조각난 업로드가 남고 **콘솔에 안 보이면서 과금된다** |
+| 수명주기: **합본 7일** (`Tag: kind=merged`) | 태그를 붙이는 코드가 그때 생긴다 |
+| **디스크 여유** | 아래 |
+
+### 🔴 디스크가 빠듯하다 (2026-08-18 실측)
+
+```
+/dev/root   19G   14G 사용   5.1G 남음   (73%)      gp3 20 GiB
+
+/home                 3.6G
+Docker Build Cache    3.9G   ← 3.2G 회수 가능
+Docker Images         1.2G
+```
+
+조립은 **회의 시간당 약 290 MB**를 임시로 쓴다. **root가 차면 조립만 실패하는 게 아니라
+API도 멈춘다.**
+
+```bash
+sudo docker builder prune -f     # 3.2 GB 회수. 빌드마다 다시 쌓이므로 임시방편이다
+```
+
+**조립 착수 전에** 볼륨을 키우거나(20 → 30 GiB) 별도 볼륨을 붙여
+`/var/tmp/heymoa-assembly`로 마운트한다.
+
+### S3 게이트웨이 엔드포인트가 앱 서브넷에 안 걸려 있다
+
+`vpce-0881f772011e57dd1`이 **이미 있는데** 라우트 테이블이 어긋난다 — 엔드포인트는
+`rtb-01713391…`·`rtb-009d23f8…`(private)에 걸렸고 앱 서브넷은 `rtb-0c40256d…`다.
+**앱의 S3 트래픽은 IGW로 나간다.**
+
+고치는 것은 엔드포인트에 앱 라우트 테이블을 추가하는 것 하나고 무료·무중단이다. 다만 같은
+리전 EC2→S3는 IGW로 나가도 전송비가 0이라(NAT가 없다) **이득은 「공용 인터넷을 안 탄다」뿐**이다.
+
+### 확인
+
+EC2에서 — **인스턴스 Role로 도는지**부터 본다.
+
+```bash
+aws sts get-caller-identity --query Arn --output text
+#   .../assumed-role/heymoa-ec2-role/i-...  이어야 한다
+
+echo probe > /tmp/_probe
+aws s3api put-object --bucket heymoa-audio --key _smoke/probe \
+  --body /tmp/_probe --tagging kind=merged --query ETag --output text
+aws s3api get-object --bucket heymoa-audio --key _smoke/probe /tmp/_got >/dev/null && cat /tmp/_got
+aws s3api delete-object --bucket heymoa-audio --key _smoke/probe
+rm -f /tmp/_probe /tmp/_got
+```
+
+**`--tagging`에서 AccessDenied가 나면** `s3:PutObjectTagging`이 빠진 것이다. 이걸 여기서
+안 잡으면 적재 코드를 짜고 나서 처음 밟는다.
+
+`--body -`(stdin)는 CLI v2에서 **안 된다** — 파일 경로여야 한다.
+
 ## 관측 — OTel → Grafana Cloud (APP-254)
 
 OTel Java agent가 이미지에 구워져 있고(`/opt/otel/javaagent.jar`), 트레이스·메트릭·로그를
