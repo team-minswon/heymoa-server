@@ -37,9 +37,26 @@ class PyannoteWebhookVerifier(private val secret: String, private val tolerance:
         // 전부 401 이 된다 — 그런데 워치독이 결과를 주워 와서 **아무 신호도 안 남는다.**
         val expected = runCatching { hmacSha256("$SIGNATURE_VERSION:$timestamp:$rawBody") }.getOrNull()
             ?: return false
-        val actual = runCatching { Base64.getDecoder().decode(signature) }.getOrNull() ?: return false
+        val actual = decodeSignature(signature) ?: return false
         // 길이가 다르면 isEqual 이 짧게 끝나지만, 그 사실 자체는 비밀이 아니다
         return MessageDigest.isEqual(expected, actual)
+    }
+
+    /**
+     * **업체 문서가 스스로 어긋난다.** 설명은 「Base64 encode the result」인데 코드 예시는
+     * 전부 `.hexdigest()` 이고, **실물로 오는 것은 hex 다** — base64 로만 읽다가 정상
+     * webhook 을 전부 401 로 튕겼다.
+     *
+     * 그래서 둘 다 받는다. 업체가 나중에 설명대로 고쳐도 안 깨진다.
+     */
+    private fun decodeSignature(signature: String): ByteArray? {
+        val trimmed = signature.trim()
+        if (trimmed.length == HEX_LENGTH && trimmed.all { it in '0'..'9' || it.lowercaseChar() in 'a'..'f' }) {
+            return runCatching {
+                ByteArray(HEX_LENGTH / 2) { trimmed.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+            }.getOrNull()
+        }
+        return runCatching { Base64.getDecoder().decode(trimmed) }.getOrNull()
     }
 
     private fun hmacSha256(payload: String): ByteArray = Mac.getInstance(ALGORITHM).run {
@@ -52,5 +69,8 @@ class PyannoteWebhookVerifier(private val secret: String, private val tolerance:
 
         /** 업체가 서명 대상 문자열 앞에 붙이는 버전. 규격이 바뀌면 이 값이 먼저 바뀐다. */
         private const val SIGNATURE_VERSION = "v0"
+
+        /** SHA-256 은 32 byte 라 hex 로 64 자다. base64 는 44 자여서 겹치지 않는다. */
+        private const val HEX_LENGTH = 64
     }
 }

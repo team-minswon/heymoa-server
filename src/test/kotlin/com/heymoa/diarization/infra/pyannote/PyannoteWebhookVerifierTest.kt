@@ -17,10 +17,16 @@ class PyannoteWebhookVerifierTest :
         val now = Instant.parse("2026-08-18T10:00:00Z")
         val body = """{"jobId":"j-1","status":"succeeded"}"""
 
-        fun sign(payload: String, key: String = secret): String = Mac.getInstance("HmacSHA256").run {
+        fun mac(payload: String, key: String = secret): ByteArray = Mac.getInstance("HmacSHA256").run {
             init(SecretKeySpec(key.toByteArray(), "HmacSHA256"))
-            Base64.getEncoder().encodeToString(doFinal(payload.toByteArray()))
+            doFinal(payload.toByteArray())
         }
+
+        fun sign(payload: String, key: String = secret): String = Base64.getEncoder().encodeToString(mac(payload, key))
+
+        /** **업체가 실제로 보내는 모양.** 문서 설명은 base64 인데 코드 예시와 실물은 hex 다. */
+        fun signHex(payload: String, key: String = secret): String =
+            mac(payload, key).joinToString("") { "%02x".format(it) }
 
         val verifier = PyannoteWebhookVerifier(secret, Duration.ofMinutes(5))
 
@@ -29,6 +35,20 @@ class PyannoteWebhookVerifierTest :
                 val ts = now.epochSecond.toString()
 
                 verifier.verify(body, sign("v0:$ts:$body"), ts, now) shouldBe true
+            }
+
+            // **여기가 급소다.** base64 로만 읽던 동안 정상 webhook 이 전부 401 로 튕겼고,
+            // 워치독이 결과를 대신 주워 와서 아무 신호도 안 남았다.
+            it("hex 로 온 서명도 통과한다 — 업체가 보내는 것이 이쪽이다") {
+                val ts = now.epochSecond.toString()
+
+                verifier.verify(body, signHex("v0:$ts:$body"), ts, now) shouldBe true
+            }
+
+            it("hex 라도 다른 비밀로 서명하면 거절한다") {
+                val ts = now.epochSecond.toString()
+
+                verifier.verify(body, signHex("v0:$ts:$body", key = "다른비밀"), ts, now) shouldBe false
             }
 
             it("본문이 한 글자라도 다르면 거절한다") {
