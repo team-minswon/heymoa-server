@@ -1,0 +1,146 @@
+package com.heymoa.diarization.application
+
+import com.heymoa.diarization.domain.DiarizationJob
+import com.heymoa.diarization.domain.DiarizationOutcome
+import com.heymoa.diarization.domain.DiarizationTurn
+import com.heymoa.note.application.NoteParticipantRepository
+import com.heymoa.note.domain.NoteParticipant
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.Fixtures
+import com.heymoa.transcription.application.TranscriptSegmentRepository
+import com.heymoa.transcription.application.TranscriptionSessionRepository
+import com.heymoa.transcription.domain.TranscriptSegment
+import com.heymoa.transcription.domain.TranscriptionSession
+import com.heymoa.user.domain.User
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import org.springframework.transaction.annotation.Transactional
+import java.time.Instant
+
+/**
+ * 분석 요청에 실을 화자 정보 (APP-421). **이 값 하나가 heymoa-ai 가 받을 지시를 고른다**
+ * (APP-423) — 담당자를 뽑지 마라 / `화자 B` 로 적어라 / `민수: 배포…` 로 적어라.
+ *
+ * 틀리면 모델이 **담당자를 지어낸다.** 「배포는 제가 할게요」의 「제가」가 누군지 모르는데
+ * 이름을 단다. 그래서 지키는 것이 품질이 아니라 **거짓 방지**다.
+ *
+ * `DiarizationViewHandler` 를 진짜로 태운다 — 판정이 화자 목록에서 나오므로, 목으로
+ * 가리면 「어떤 회의가 어떤 상태가 되는가」가 통째로 안 보인다.
+ */
+class SpeakerContextHandlerIT(
+    private val handler: SpeakerContextHandler,
+    private val assignNoteSpeaker: AssignNoteSpeakerService,
+    private val jobRepository: DiarizationJobRepository,
+    private val turnRepository: DiarizationTurnRepository,
+    private val segmentRepository: TranscriptSegmentRepository,
+    private val sessionRepository: TranscriptionSessionRepository,
+    private val participantRepository: NoteParticipantRepository,
+    private val fixtures: Fixtures,
+) : AbstractIntegrationTest() {
+    private lateinit var noteId: String
+    private lateinit var 부른사람: User
+
+    /** 화자 둘(A·B)이 붙은 회의. 참석자는 부른 사람 하나이고 아직 아무도 확인 안 했다. */
+    @Transactional
+    fun 화자가_붙은_회의() {
+        val fixture = fixtures.memberWithNote()
+        noteId = fixture.noteId
+        부른사람 = fixture.user
+        participantRepository.saveAll(listOf(NoteParticipant.of(noteId, fixture.userId)))
+        val jobId = requireNotNull(
+            jobRepository.save(
+                DiarizationJob.create(noteId).apply {
+                    startAssembling("t", Instant.parse("2026-08-01T01:00:00Z"))
+                    recordMerged("k", 16_000, false)
+                    recordSubmitted("p-1", Instant.parse("2026-08-01T00:00:00Z"))
+                    awaitReview(DiarizationOutcome.SUCCEEDED)
+                },
+            ).id,
+        )
+        val sessionId = requireNotNull(
+            sessionRepository.save(TranscriptionSession.create(noteId, Instant.parse("2026-08-01T00:00:00Z"))).id,
+        )
+        turnRepository.saveAll(
+            listOf(
+                DiarizationTurn.create(jobId, noteId, "A", 0, 4_000),
+                DiarizationTurn.create(jobId, noteId, "B", 5_000, 9_000),
+            ),
+        )
+        segmentRepository.save(TranscriptSegment.create(sessionId, noteId, 1, "가", 0, 4_000))
+            .apply { assignSpeaker("A") }
+        segmentRepository.save(TranscriptSegment.create(sessionId, noteId, 2, "나", 5_000, 9_000))
+            .apply { assignSpeaker("B") }
+    }
+
+    /** 분리를 아예 안 한 회의. PRO-32 이전 회의가 전부 여기다. */
+    @Test
+    fun `화자가 없으면 NONE 이고 이름을 아예 안 싣는다`() {
+        val noteId = requireNotNull(fixtures.noteOnly().id)
+
+        val context = handler.of(noteId)
+
+        assertThat(context.state).isEqualTo(SpeakerContextHandler.State.NONE)
+        assertThat(context.namesByLabel).isEmpty()
+    }
+
+    /**
+     * **`null` 이 아니라 키를 뺀다.** `null` 을 실으면 ai 쪽에서 문자열 `"null"` 이 되어
+     * 담당자가 `null` 인 실행 항목이 나온다.
+     */
+    @Test
+    fun `모르는 라벨과 라벨 없는 발화에는 이름을 안 준다`() {
+        화자가_붙은_회의()
+
+        val context = handler.of(noteId)
+
+        assertThat(context.nameOf(null)).isNull()
+        assertThat(context.nameOf("Z")).isNull()
+    }
+
+    /**
+     * 아직 아무도 확인 안 했어도 **라벨은 값이 있다** — 실행 항목에 `화자 B` 가 담기면
+     * 나중에 사람이 이름을 붙이는 순간 채워지고, 그게 붙일 이유가 된다.
+     */
+    @Test
+    fun `아무도 확인 안 했으면 LABELED 이고 라벨을 이름 자리에 넣는다`() {
+        화자가_붙은_회의()
+
+        val context = handler.of(noteId)
+
+        assertThat(context.state).isEqualTo(SpeakerContextHandler.State.LABELED)
+        assertThat(context.nameOf("A")).isEqualTo("화자 A")
+        assertThat(context.nameOf("B")).isEqualTo("화자 B")
+    }
+
+    /**
+     * **일부만 확인해도 상태를 안 낮춘다.** 「전원 확인」으로 좁히면 외부 참석자가 낀 회의가
+     * 영영 `LABELED` 에 갇힌다 — 고객 인터뷰가 전부 그렇다.
+     */
+    @Test
+    fun `한 명만 확인해도 NAMED 다`() {
+        화자가_붙은_회의()
+
+        assignNoteSpeaker(requireNotNull(부른사람.id), noteId, "A", requireNotNull(부른사람.id))
+
+        val context = handler.of(noteId)
+        assertThat(context.state).isEqualTo(SpeakerContextHandler.State.NAMED)
+        assertThat(context.nameOf("A")).isEqualTo(부른사람.name)
+        // 확인 안 한 화자는 라벨 그대로다. 여기가 이름으로 바뀌면 모델이 지어낸 것이 된다
+        assertThat(context.nameOf("B")).isEqualTo("화자 B")
+    }
+
+    /**
+     * 「참석자 아님」도 사람이 답한 것이지만 **이름은 없다.** 그 사람이 누구인지 우리가
+     * 모르므로 라벨로 남아야 한다.
+     */
+    @Test
+    fun `참석자 아님으로 확정한 화자는 이름이 안 붙는다`() {
+        화자가_붙은_회의()
+
+        assignNoteSpeaker(requireNotNull(부른사람.id), noteId, "A", null)
+
+        val context = handler.of(noteId)
+        assertThat(context.state).isEqualTo(SpeakerContextHandler.State.LABELED)
+        assertThat(context.nameOf("A")).isEqualTo("화자 A")
+    }
+}
