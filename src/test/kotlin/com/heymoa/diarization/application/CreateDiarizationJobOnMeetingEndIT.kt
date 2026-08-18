@@ -1,0 +1,71 @@
+package com.heymoa.diarization.application
+
+import com.heymoa.diarization.domain.DiarizationJob
+import com.heymoa.diarization.domain.DiarizationStage
+import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.event.NoteMeetingEndedEvent
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.Fixtures
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+
+/**
+ * 회의가 끝나면 화자 분리 잡이 생긴다 (APP-419).
+ *
+ * **가드 넷이 다 「안 만드는 쪽」이다.** 소리가 없는 회의에 잡을 만들면 스케줄러가 매 주기
+ * 집었다 놓기를 반복하고, 중복으로 만들면 같은 회의를 두 번 조립해 **과금이 두 배**가 된다.
+ * 만드는 경로보다 안 만드는 경로가 값나가는 자리다.
+ */
+class CreateDiarizationJobOnMeetingEndIT(
+    private val listener: CreateDiarizationJobOnMeetingEnd,
+    private val jobRepository: DiarizationJobRepository,
+    private val noteRepository: NoteRepository,
+    private val fixtures: Fixtures,
+) : AbstractIntegrationTest() {
+    /** 소리가 남은 회의. 조각이 하나라도 내구 저장되면 노트에 이 도장이 찍힌다. */
+    private fun noteWithAudio(): String {
+        val note = fixtures.noteOnly()
+        note.markAudioRetained()
+        noteRepository.save(note)
+        return requireNotNull(note.id)
+    }
+
+    @Test
+    fun `소리가 남은 회의가 끝나면 잡을 만든다`() {
+        val noteId = noteWithAudio()
+
+        listener.on(NoteMeetingEndedEvent(noteId))
+
+        val job = requireNotNull(jobRepository.findByNoteId(noteId))
+        assertThat(job.stage).isEqualTo(DiarizationStage.READY)
+        assertThat(job.outcome).isNull()
+    }
+
+    /** PRO-31 이전 회의가 전부 여기다 — 전사는 있는데 소리가 없다. */
+    @Test
+    fun `소리를 안 남긴 회의에는 잡을 안 만든다`() {
+        val noteId = requireNotNull(fixtures.noteOnly().id)
+
+        listener.on(NoteMeetingEndedEvent(noteId))
+
+        assertThat(jobRepository.findByNoteId(noteId)).isNull()
+    }
+
+    /** 같은 회의를 두 번 조립하면 업체 과금이 두 배다. */
+    @Test
+    fun `이미 잡이 있으면 더 만들지 않는다`() {
+        val noteId = noteWithAudio()
+        val first = requireNotNull(jobRepository.save(DiarizationJob.create(noteId)).id)
+
+        listener.on(NoteMeetingEndedEvent(noteId))
+
+        assertThat(jobRepository.findByNoteId(noteId)?.id).isEqualTo(first)
+    }
+
+    @Test
+    fun `없는 노트의 종료 이벤트는 조용히 지나간다`() {
+        listener.on(NoteMeetingEndedEvent("0HZX2K7M9Q4AF"))
+
+        assertThat(jobRepository.findByNoteId("0HZX2K7M9Q4AF")).isNull()
+    }
+}

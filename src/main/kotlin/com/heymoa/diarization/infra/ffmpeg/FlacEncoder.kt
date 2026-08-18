@@ -1,10 +1,15 @@
 package com.heymoa.diarization.infra.ffmpeg
 
+import com.heymoa.diarization.application.MergedAudioEncoder
+import com.heymoa.diarization.infra.DiarizationProperties
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.stereotype.Component
 import java.io.OutputStream
 import java.nio.file.Path
 import java.time.Duration
 import java.util.concurrent.TimeUnit
+import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.fileSize
 
@@ -18,7 +23,12 @@ import kotlin.io.path.fileSize
  * 끝나야 안다. 그 파일을 root overlay 에 두면 **조립 하나가 API 까지 멈추므로** 전용
  * 디렉터리를 받는다.
  */
-class FlacEncoder(private val tmpDir: Path, private val timeout: Duration) {
+@Component
+class FlacEncoder(private val tmpDir: Path, private val timeout: Duration) : MergedAudioEncoder {
+    /** 운영 경로. 임시 디렉터리와 상한은 설정이 정한다. */
+    @Autowired
+    constructor(properties: DiarizationProperties) : this(Path.of(properties.tmpDir), ENCODE_TIMEOUT)
+
     private val log = LoggerFactory.getLogger(javaClass)
 
     /**
@@ -26,7 +36,8 @@ class FlacEncoder(private val tmpDir: Path, private val timeout: Duration) {
      *
      * 파일은 **`finally` 에서 지운다.** 스케줄러에 맡기면 그 사이에 디스크가 찬다.
      */
-    fun <T> encode(feed: (OutputStream) -> Unit, use: (Path) -> T): T {
+    override fun <T> encode(feed: (OutputStream) -> Unit, use: (Path) -> T): T {
+        tmpDir.createDirectories()
         val output = kotlin.io.path.createTempFile(tmpDir, "merged-", ".flac")
         try {
             val process = ProcessBuilder(
@@ -77,6 +88,12 @@ class FlacEncoder(private val tmpDir: Path, private val timeout: Duration) {
         const val SAMPLE_RATE = 16_000
         private const val STDERR_LIMIT = 8_192
         private const val DRAIN_JOIN_MILLIS = 2_000L
+
+        /**
+         * 인코딩 상한. **한 시간짜리 회의가 몇 분**이라 넉넉히 잡는다 — 여기 걸리는 것은
+         * 느린 것이 아니라 ffmpeg 이 멈춘 것이다.
+         */
+        val ENCODE_TIMEOUT: Duration = Duration.ofMinutes(20)
 
         /** ffmpeg 이 있나. 없는 환경의 테스트는 이것으로 건너뛴다. */
         fun available(): Boolean = runCatching {

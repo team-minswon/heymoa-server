@@ -92,6 +92,18 @@ class 전사연결(private val socket: TranscriptionSocket, private val 세션ID
 
     fun 음성을_보낸다(pcm: ByteArray) = socket.sendAudio(세션ID, pcm)
 
+    /**
+     * 업체가 발화 하나를 확정해 내보낸다. **브라우저가 확정 시점을 정하지 않는다** (APP-416) —
+     * 업체가 발화 끝(`<end>`)을 스스로 낸다.
+     *
+     * 시각을 받는 이유는 화자 분리 때문이다. 대본(`enqueueTranscript`)은 토큰을 전부 0ms 로
+     * 내서 발화 둘이 같은 자리에 겹친다 — 그러면 「어느 화자가 어느 발화에 붙었나」를 못 본다.
+     */
+    fun 발화한다(전사문: String, 시작ms: Long, 종료ms: Long) = MockSoniox.server.emitTokens(
+        mapOf("text" to 전사문, "start_ms" to 시작ms, "end_ms" to 종료ms, "is_final" to true),
+        mapOf("text" to "<end>", "start_ms" to 종료ms, "end_ms" to 종료ms, "is_final" to true),
+    )
+
     fun 끝낸다() = socket.sendStop(세션ID)
 
     fun 받는다(종류: String): JsonNode = socket.await(종류)

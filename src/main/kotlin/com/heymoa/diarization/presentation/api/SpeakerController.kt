@@ -25,7 +25,10 @@ class SpeakerController(private val assignNoteSpeaker: AssignNoteSpeakerService)
     fun assign(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable @Size(min = 13, max = 13) noteId: String,
-        @PathVariable @Pattern(regexp = "^[A-Z][A-Z0-9]{0,7}$") label: String,
+        // **숫자로 시작할 수 있다.** 업체가 `SPEAKER_00` 을 주면 저장되는 라벨이 `00` 이라
+        // (`ReceiveDiarizationResultService.normalize`), 첫 글자를 문자로 강제하면
+        // **분리는 됐는데 사람이 이름을 못 다는** 상태가 된다
+        @PathVariable @Pattern(regexp = "^[A-Z0-9]{1,8}$") label: String,
         @RequestBody @Valid request: AssignSpeakerRequest,
     ): ResponseEntity<AppResponse<SpeakerListResponse>> {
         val diarization = assignNoteSpeaker(principal.userId, noteId, label, request.userId)

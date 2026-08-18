@@ -183,7 +183,7 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
 
     private fun labelParameter() = parameterWithName("label")
         .description("정규화된 화자 라벨")
-        .docsParameter(example = LABEL, pattern = "^[A-Z][A-Z0-9]{0,7}$")
+        .docsParameter(example = LABEL, pattern = "^[A-Z0-9]{1,8}$")
 
     private fun userIdField() = fieldWithPath("userId")
         .description("연결할 참석자의 userId. null 은 「모르겠다」가 아니라 「참석자 중에 없다」로 확정한 것이다")

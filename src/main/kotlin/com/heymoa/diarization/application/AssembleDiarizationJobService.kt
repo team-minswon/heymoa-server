@@ -2,16 +2,13 @@ package com.heymoa.diarization.application
 
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.infra.DiarizationProperties
-import com.heymoa.diarization.infra.ffmpeg.FlacEncoder
 import com.heymoa.diarization.infra.pyannote.PyannoteApi
 import com.heymoa.diarization.infra.pyannote.dto.DiarizeApiRequest
 import com.heymoa.transcription.domain.CaptureContract
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
-import java.nio.file.Path
 import java.time.Clock
 import java.time.Duration
-import kotlin.io.path.createDirectories
 
 /**
  * 잡 하나를 집어 조립하고 업체에 보낸다 (APP-419).
@@ -37,6 +34,7 @@ class AssembleDiarizationJobService(
     private val planFactory: MergePlanFactory,
     private val source: MergedAudioSource,
     private val store: MergedAudioStore,
+    private val encoder: MergedAudioEncoder,
     private val api: PyannoteApi,
     private val properties: DiarizationProperties,
     private val clock: Clock,
@@ -69,10 +67,9 @@ class AssembleDiarizationJobService(
 
         val samples = plan.expectedBytes / CaptureContract.BYTES_PER_SAMPLE
         val key = mergedKey(claimed.noteId, claimed.jobId)
-        val tmpDir = Path.of(properties.tmpDir).also { it.createDirectories() }
         val assembledAt = clock.instant()
 
-        FlacEncoder(tmpDir, ENCODE_TIMEOUT).encode(
+        encoder.encode(
             feed = { pcm -> MergedAudioAssembler(source).assemble(plan, pcm) },
             use = { flac -> store.upload(key, flac) },
         )
@@ -110,8 +107,6 @@ class AssembleDiarizationJobService(
     private fun mergedKey(noteId: String, jobId: String) = "notes/$noteId/merged/$jobId.flac"
 
     private companion object {
-        val ENCODE_TIMEOUT: Duration = Duration.ofMinutes(20)
-
         /**
          * 업체가 받아 가는 데 필요한 시간만. **자격증명 수명보다 짧아야 한다** —
          * EC2 Role 의 임시 자격증명이 만료되면 서명한 URL 도 같이 죽는다.
