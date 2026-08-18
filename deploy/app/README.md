@@ -371,19 +371,19 @@ docker exec -it heymoa-app sh
 | 암호화 | SSE-S3(AES256) + 버킷 키 |
 | 객체 소유권 | `BucketOwnerEnforced` (ACL 끔) |
 | 버킷 정책 | TLS 강제 Deny 하나 |
-| 수명주기 | **없다** — 조립(APP-419) 착수 전에 건다. 아래 |
+| 수명주기 | **없다.** 보존 기간이 제품 결정이라 보류했다 — 아래 |
 
 키 레이아웃.
 
 ```
 notes/{noteId}/sessions/{sessionId}/{objectSeq:000000}.pcm
-notes/{noteId}/merged/{jobId}.flac                    ← 객체 태그 kind=merged
+notes/{noteId}/merged/{jobId}.flac
 ```
 
 `notes/{noteId}/` **하나가 삭제 뿌리다.** 노트를 지울 때 그 접두어만 쓸면 되고 나중에 무엇을
 더 넣어도 삭제가 따라온다. 합본만 만료시키는 규칙을 접두어로 못 거는 이유가 이것이다 —
 수명주기 필터의 `Prefix`는 순수 접두어 매칭이라 `notes/*/merged/` 같은 중간 와일드카드가 없다.
-**그래서 태그를 쓴다.**
+**그래서 태그를 쓸 계획이었다. 아직 안 붙인다** — 수명주기가 보류라 붙일 이유가 없다.
 
 ### IAM — `heymoa-ec2-role` 인라인 `heymoa-s3-audio`
 
@@ -409,8 +409,9 @@ SES·Secrets Manager와 같은 방식이다. **자격증명을 compose에 넣지
 }
 ```
 
-**`s3:PutObjectTagging`이 왜 있나** — 업로드할 때 `x-amz-tagging` 헤더로 태그를 같이 보내려면
-`s3:PutObject`만으로 부족하다. 둘 다 있어야 한다. 없으면 **적재 코드를 짜고 나서야** 걸린다.
+**`s3:PutObjectTagging`은 아직 안 쓴다.** 태그를 붙이는 코드가 없어서다. 수명주기를 걸
+때 필요해지고, 그때 `s3:PutObject`만으로는 부족하다 — 둘 다 있어야 `x-amz-tagging` 헤더가
+통과한다. 미리 넣어 둔 이유가 그것이다.
 
 `s3:ListBucket`은 객체가 아니라 **버킷 ARN**에 걸린다(`/*` 없음). 노트 삭제가 접두어를
 나열해야 해서 필요하다.
@@ -423,29 +424,19 @@ SES·Secrets Manager와 같은 방식이다. **자격증명을 compose에 넣지
 런타임 코드다. SDK가 **인스턴스 Role의 임시 자격증명**으로 서명하므로, 유효기간을 길게 잡아도
 **그 자격증명이 만료되면 URL이 먼저 죽는다.** 실효 수명은 `min(설정한 만료, 자격증명 잔여)`다.
 
-pyannote는 제출 직후 가져가므로 **15분이면 충분하다.** 재시도할 때는 **다시 서명한다** —
-옛 URL을 재사용하면 조용히 403이다.
+**유효기간 값을 여기 적지 않는다** — 코드(`AssembleDiarizationJobService`)가 원본이고,
+여기 적어 두었던 값은 실제로 어긋나 있었다. 재시도할 때는 **다시 서명한다** — 옛 URL을
+재사용하면 조용히 403이다.
 
-### IAM은 실측으로 확인됐다 (2026-08-18)
+### 아직 안 한 것
 
-인스턴스에서 네 가지를 다 돌려 봤다 — `--tagging`을 붙인 `PutObject`, `GetObject`,
-`ListBucket`, `DeleteObject`. **전부 통과한다.** 인스턴스는
-`assumed-role/heymoa-ec2-role/i-0364e2cd1bbbd3ad8`로 돈다.
-
-`--tagging`이 통과했다는 것이 `s3:PutObjectTagging`이 들어 있다는 뜻이다. 이걸 코드 짜기
-전에 확인하려고 위 명령을 남겨 뒀다.
-
-### 아직 안 한 것 — 조립(APP-419) 착수 전에
-
-| 무엇 | 왜 지금이 아닌가 |
+| 무엇 | 지금 상태 |
 |---|---|
-| 수명주기: **미완료 멀티파트 1일** (버킷 전체) | 지금 버킷에 아무것도 안 올라간다. 다만 **합본 FLAC은 SDK가 자동으로 멀티파트로 올려서** 조립 중 죽으면 조각난 업로드가 남고 **콘솔에 안 보이면서 과금된다** |
-| 수명주기: **합본 7일** (`Tag: kind=merged`) | 태그를 붙이는 코드가 그때 생긴다 |
-| **디스크 여유** | 아래 |
+| 수명주기: 미완료 멀티파트 1일 | **보류.** 합본 FLAC 은 SDK 가 자동으로 멀티파트로 올려서, 조립 중 죽으면 조각난 업로드가 **콘솔에 안 보이면서 과금된다** |
+| 수명주기: 합본 만료 | **보류** — 보존 기간이 제품 결정이다. 거는 순간 태그를 붙이는 코드도 필요하다 |
+| 디스크 여유 | 아래. **아직 안 늘렸다** |
 
-수명주기 둘은 **보류하기로 했다 (2026-08-18)**. 보존 기간이 아직 제품 결정이라서다.
-
-### pyannote webhook은 인프라 작업이 아니다
+### pyannote webhook 때문에 열 것은 없다
 
 **APP-422가 public edge를 ALB + ACM으로 옮긴 뒤로 경로가 이미 열려 있다.** 실측(2026-08-18):
 
@@ -454,22 +445,13 @@ heymoa-alb (internet-facing) :443 HTTPS
   └ default rule → forward → heymoa-app-tg :8080     ← 경로 조건이 없다. 전부 넘어간다
 ```
 
-그래서 **webhook 때문에 열 것이 없다.** 리스너 규칙도, 보안 그룹도, 별도 리소스도 필요 없다.
-전에 이 문서와 APP-419에 「보안 그룹에 막혀 있다」고 적혀 있었는데 그것은 edge가
-nginx·certbot이던 시절 이야기고 **지금은 틀리다.**
+리스너 규칙도, 보안 그룹도, 별도 리소스도 필요 없다. 전에 이 문서와 APP-419에 「보안 그룹에
+막혀 있다」고 적혀 있었는데 그것은 edge가 nginx·certbot이던 시절 이야기고 **지금은 틀리다.**
 
-남는 것은 앱 안의 일이다.
+**webhook URL 은 인프라에 등록하는 값이 아니다** — 제출 요청 본문의 `webhook` 필드다.
+그래서 잡마다 바꿀 수 있고, 여기서 관리할 것이 없다.
 
-* Spring Security에서 그 경로만 **인증 없이** 통과시킨다 (JWT가 없는 요청이다)
-* **서명 검증이 유일한 문지기다** — 경로가 공개라 아무나 POST 할 수 있다
-* pyannote는 헤더 둘을 준다: `X-Signature`(base64) · `X-Request-Timestamp`(epoch 초).
-  `v0:{timestamp}:{rawBody}`를 `PYANNOTE_WEBHOOK_SECRET`으로 HMAC-SHA256 해서 상수 시간 비교
-* **raw body가 필요하다.** Jackson이 파싱한 뒤의 객체를 다시 직렬화하면 바이트가 달라져
-  서명이 안 맞는다. 본문을 읽기 전에 원본을 잡아 둬야 한다
-* 타임스탬프가 오래되면 거절한다 (재전송 방어)
-
-webhook URL은 인프라에 등록하는 값이 아니라 **제출 요청 본문의 `webhook` 필드**다
-(`POST https://api.pyannote.ai/v1/diarize`). 그래서 잡마다 바꿀 수 있다.
+인증·서명 검증은 앱 안의 일이라 여기 적지 않는다 — `PyannoteWebhookVerifier` 가 원본이다.
 
 ### 🔴 디스크가 빠듯하다 (2026-08-18 실측)
 
@@ -488,8 +470,10 @@ API도 멈춘다.**
 sudo docker builder prune -f     # 3.2 GB 회수. 빌드마다 다시 쌓이므로 임시방편이다
 ```
 
-**조립 착수 전에** 볼륨을 키우거나(20 → 30 GiB) 별도 볼륨을 붙여
-`/var/tmp/heymoa-assembly`로 마운트한다.
+**아직 안 늘렸다.** 지금 조립은 compose 의 이름 있는 볼륨 `diarization-tmp`
+(`/var/tmp/diarization`)를 쓰는데, 그 볼륨도 결국 root 디스크(`/var/lib/docker`)에 산다 —
+**옮긴 것이 아니라 API 와 같은 디스크를 계속 쓴다.** 볼륨을 키우거나(20 → 30 GiB) 별도
+EBS 를 붙여 그 마운트 지점을 옮겨야 실제로 갈린다.
 
 ### S3 게이트웨이 엔드포인트가 앱 서브넷에 안 걸려 있다
 
