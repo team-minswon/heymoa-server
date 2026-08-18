@@ -13,13 +13,20 @@ data class AnalysisResultResponse(
     val errorCode: String?,
     val errorMessage: String?,
     /**
-     * 최신이 `FAILED` 일 때만 채워지는 **이전 성공본** (APP-421).
+     * 이 요약보다 나중에 시도된 재요약의 상태 (APP-421). 없으면 `null`.
      *
-     * 화면이 이것을 「(언제) 만든 요약입니다」와 함께 그린다. 없으면 재요청 실패가 멀쩡한
-     * 요약을 통째로 가린다.
+     * 요약 본문은 언제나 마지막 성공본 하나다. 이 값은 그 위에 「다시 만드는 중」·「다시
+     * 만들지 못했습니다」 한 줄을 만들 뿐 **내용을 싣지 않는다.**
      */
-    val previous: AnalysisResultResponse? = null,
+    val retry: RetryResponse? = null,
 ) {
+    data class RetryResponse(
+        val analysisId: String,
+        val status: AnalysisJobStatus,
+        val errorCode: String?,
+        val errorMessage: String?,
+    )
+
     data class SectionResponse(val kind: MeetingItemKind, val items: List<ItemResponse>)
 
     data class ItemResponse(val itemId: String, val content: String, val evidence: List<EvidenceResponse>)
@@ -47,7 +54,14 @@ data class AnalysisResultResponse(
             },
             errorCode = view.errorCode,
             errorMessage = view.errorMessage,
-            previous = view.previous?.let { from(it) },
+            retry = view.retry?.let {
+                RetryResponse(
+                    analysisId = it.analysisId,
+                    status = it.status,
+                    errorCode = it.errorCode,
+                    errorMessage = it.errorMessage,
+                )
+            },
         )
     }
 }

@@ -21,18 +21,29 @@ data class AnalysisResultView(
     val errorCode: String?,
     val errorMessage: String?,
     /**
-     * 최신 분석이 실패했을 때 함께 내려주는 **이전 성공본** (APP-421).
+     * **지금 보이는 요약보다 나중에 시도된 잡** — 진행 중이거나 실패한 재요약 (APP-421).
      *
-     * `GET /analyses/latest` 가 상태와 무관하게 가장 최근 잡을 집는다. 그래서 [다시 만들기]를
-     * 눌렀다가 실패하면 **멀쩡했던 이전 요약이 화면에서 사라진다** — 행은 DB 에 그대로 있는데
-     * 꺼낼 길이 없다. 같은 순간 챗봇은 성공본을 계속 읽으므로 **화면과 챗봇이 서로 다른 것을
-     * 본다.**
+     * 요약은 언제나 **마지막 성공본 하나**만 보인다. 재요약을 걸어도 화면의 요약은 그대로
+     * 있고, 이 값이 그 위에 「다시 만드는 중」·「다시 만들지 못했습니다」 한 줄을 만든다.
      *
-     * 지금까지는 실패한 분석을 재시도할 때만 눌리던 버튼이라 거의 안 밟혔다. **화자 지정이
-     * 그것을 바꾼다** — 배너가 멀쩡한 요약이 있는 상태에서 누르라고 권한다.
+     * 예전에는 `GET analyses/latest` 가 상태와 무관하게 가장 최근 잡을 집었다. 그래서 [다시
+     * 만들기]를 누르는 순간 **멀쩡했던 요약이 화면에서 사라졌다** — 행은 DB 에 그대로 있는데
+     * 꺼낼 길이 없었고, 같은 순간 챗봇은 성공본을 계속 읽어 **화면과 챗봇이 서로 다른 것을
+     * 봤다.**
+     *
+     * **내용(`sections`)은 안 싣는다.** 실을 것이 없기 때문이다 — 진행 중이면 아직 없고,
+     * 실패했으면 영영 없다.
      */
-    val previous: AnalysisResultView? = null,
+    val retry: Retry? = null,
 ) {
+    /** 상태는 `PENDING`·`RUNNING`·`FAILED` 셋뿐이다 — 성공했으면 그것이 보이는 요약이 된다. */
+    data class Retry(
+        val analysisId: String,
+        val status: AnalysisJobStatus,
+        val errorCode: String?,
+        val errorMessage: String?,
+    )
+
     data class Section(val kind: MeetingItemKind, val items: List<Item>)
 
     data class Item(val itemId: String, val content: String, val evidence: List<Evidence>)

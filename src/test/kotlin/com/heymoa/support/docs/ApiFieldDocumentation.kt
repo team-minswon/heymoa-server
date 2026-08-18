@@ -6,10 +6,18 @@ import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
 import org.springframework.restdocs.request.ParameterDescriptor
 import org.springframework.restdocs.request.RequestDocumentation.parameterWithName
 
-fun tsidField(path: String, description: String, example: String): FieldDescriptor = fieldWithPath(path)
+fun tsidField(
+    path: String,
+    description: String,
+    example: String,
+    optional: Boolean = false,
+    contractRequired: Boolean = false,
+): FieldDescriptor = fieldWithPath(path)
     .description(description)
     .docsField(
         type = JsonFieldType.STRING,
+        optional = optional,
+        contractRequired = contractRequired,
         example = example,
         pattern = DocsFixtures.TSID_PATTERN,
         minLength = 13,

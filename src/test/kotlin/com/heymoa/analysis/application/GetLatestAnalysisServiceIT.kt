@@ -55,6 +55,57 @@ class GetLatestAnalysisServiceIT(
             .containsExactly(listOf("개요"), emptyList(), listOf("결정"))
     }
 
+    /**
+     * **재요약이 도는 동안 화면이 비면 안 된다.** 요약은 마지막 성공본 그대로 보이고
+     * 진행 중이라는 사실만 [AnalysisResultView.retry]로 온다 (APP-421).
+     */
+    @Test
+    fun `재요약이 도는 중에는 마지막 성공본에 진행 상태를 얹어 준다`() {
+        val f = saveFixture()
+        val succeeded = saveSucceededJob(f.noteId, "개요")
+        val running = AnalysisJob.create(f.noteId)
+        running.markRunning()
+        analysisJobJpaRepository.saveAndFlush(running)
+
+        val view = service(requireNotNull(f.user.id), f.noteId)
+
+        assertThat(view.analysisId).isEqualTo(succeeded.id)
+        assertThat(view.status).isEqualTo(AnalysisJobStatus.SUCCEEDED)
+        assertThat(view.sections.flatMap { it.items }.map { it.content }).containsExactly("개요")
+        assertThat(view.retry?.analysisId).isEqualTo(running.id)
+        assertThat(view.retry?.status).isEqualTo(AnalysisJobStatus.RUNNING)
+    }
+
+    @Test
+    fun `재요약이 실패해도 마지막 성공본이 그대로 보인다`() {
+        val f = saveFixture()
+        val succeeded = saveSucceededJob(f.noteId, "개요")
+        val failed = AnalysisJob.create(f.noteId)
+        failed.markFailed("ANALYSIS_TIMEOUT", "분석이 제한 시간을 초과했습니다.")
+        analysisJobJpaRepository.saveAndFlush(failed)
+
+        val view = service(requireNotNull(f.user.id), f.noteId)
+
+        assertThat(view.analysisId).isEqualTo(succeeded.id)
+        assertThat(view.sections.flatMap { it.items }.map { it.content }).containsExactly("개요")
+        assertThat(view.retry?.status).isEqualTo(AnalysisJobStatus.FAILED)
+        assertThat(view.retry?.errorCode).isEqualTo("ANALYSIS_TIMEOUT")
+    }
+
+    /** 성공본이 하나도 없으면 진행 중·실패한 잡 자체가 화면이다 — 첫 분석이 그렇다. */
+    @Test
+    fun `성공한 적이 없으면 실패한 잡을 그대로 돌려준다`() {
+        val f = saveFixture()
+        val failed = AnalysisJob.create(f.noteId)
+        failed.markFailed("ANALYSIS_TIMEOUT", "분석이 제한 시간을 초과했습니다.")
+        analysisJobJpaRepository.saveAndFlush(failed)
+
+        val view = service(requireNotNull(f.user.id), f.noteId)
+
+        assertThat(view.status).isEqualTo(AnalysisJobStatus.FAILED)
+        assertThat(view.retry).isNull()
+    }
+
     @Test
     fun `분석 이력이 없으면 예외를 던진다`() {
         val f = saveFixture()
@@ -71,6 +122,16 @@ class GetLatestAnalysisServiceIT(
 
         assertThatThrownBy { service(requireNotNull(outsider.id), requireNotNull(f.note.id)) }
             .isInstanceOf(WorkspaceNotFoundException::class.java)
+    }
+
+    private fun saveSucceededJob(noteId: String, content: String): AnalysisJob {
+        val job = AnalysisJob.create(noteId)
+        job.markSucceeded()
+        analysisJobJpaRepository.saveAndFlush(job)
+        meetingItemJpaRepository.saveAndFlush(
+            MeetingItem.create(requireNotNull(job.id), noteId, MeetingItemKind.OVERVIEW, 0, content),
+        )
+        return job
     }
 
     private fun saveFixture() = fixtures.memberWithNote()

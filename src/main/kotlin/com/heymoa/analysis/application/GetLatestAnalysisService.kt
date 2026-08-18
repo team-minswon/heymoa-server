@@ -7,6 +7,15 @@ import com.heymoa.note.application.NoteAccessHandler
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
+/**
+ * 노트의 요약 **하나**를 꺼낸다 — 언제나 마지막 성공본이다.
+ *
+ * 잡 이력은 쌓이지만 **화면에 여러 개를 늘어놓지 않는다.** 재요약이 돌고 있거나 실패했으면
+ * 그 사실만 [AnalysisResultView.retry]에 실어 보내고, 본문은 마지막에 성공한 그 요약이다
+ * (APP-421).
+ *
+ * 성공본이 아직 하나도 없을 때만 진행 중·실패한 잡 자체가 본문이 된다 — 첫 분석이 그렇다.
+ */
 @Service
 class GetLatestAnalysisService(
     private val noteAccessHandler: NoteAccessHandler,
@@ -16,11 +25,16 @@ class GetLatestAnalysisService(
     operator fun invoke(userId: String, noteId: String): AnalysisResultView {
         noteAccessHandler.requireNoteMember(userId, noteId)
         val latest = analysisJobQueryDao.findLatestResultByNoteId(noteId) ?: throw AnalysisJobNotFoundException()
-        if (latest.status != AnalysisJobStatus.FAILED) return latest
-        // **실패한 재요청이 멀쩡한 이전 요약을 가리지 않게 한다.** 행은 남아 있는데 꺼낼
-        // 길이 없어 사라진 것처럼 보였다 (APP-421)
-        val previous = analysisJobQueryDao.findLatestSucceededResultByNoteId(noteId)
-            ?.takeIf { it.analysisId != latest.analysisId }
-        return latest.copy(previous = previous)
+        if (latest.status == AnalysisJobStatus.SUCCEEDED) return latest
+        // 성공본이 없으면 진행 중·실패한 잡이 곧 화면이다 (첫 분석).
+        val shown = analysisJobQueryDao.findLatestSucceededResultByNoteId(noteId) ?: return latest
+        return shown.copy(
+            retry = AnalysisResultView.Retry(
+                analysisId = latest.analysisId,
+                status = latest.status,
+                errorCode = latest.errorCode,
+                errorMessage = latest.errorMessage,
+            ),
+        )
     }
 }

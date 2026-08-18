@@ -45,7 +45,6 @@ import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.pos
 import org.springframework.restdocs.payload.JsonFieldType
 import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
 import org.springframework.restdocs.payload.PayloadDocumentation.responseFields
-import org.springframework.restdocs.payload.PayloadDocumentation.subsectionWithPath
 import org.springframework.restdocs.request.ParameterDescriptor
 import org.springframework.restdocs.request.RequestDocumentation.pathParameters
 import org.springframework.test.web.servlet.ResultActions
@@ -241,6 +240,52 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
         verify(exactly = 1) { getLatestAnalysisService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) }
     }
 
+    /**
+     * **재요약이 도는 동안에도 화면은 비지 않는다.** 요약 본문은 마지막 성공본 그대로이고,
+     * `retry` 만 진행 중을 말한다 — web 은 이 값으로 폴링을 이어 가고 「다시 만드는 중」 한
+     * 줄을 띄운다 (APP-421).
+     */
+    @Test
+    @WithMockMember
+    fun `재요약이 도는 동안에도 마지막 성공본을 돌려준다`() {
+        every { getLatestAnalysisService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) } returns
+            succeededView().copy(
+                retry = AnalysisResultView.Retry(
+                    DocsFixtures.ANALYSIS_ID,
+                    AnalysisJobStatus.RUNNING,
+                    errorCode = null,
+                    errorMessage = null,
+                ),
+            )
+
+        mockMvc.perform(
+            get("/v1/notes/{noteId}/analyses/latest", DocsFixtures.NOTE_ID).accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isOk)
+            // 본문은 성공본이다 — 재요약 상태가 이것을 덮지 않는다
+            .andExpect(jsonPath("$.data.status").value("SUCCEEDED"))
+            .andExpect(jsonPath("$.data.sections[0].items[0].content").value("결제 실패율이 3%로 올랐다"))
+            .andExpect(jsonPath("$.data.retry.status").value("RUNNING"))
+            .andDo(
+                document(
+                    identifier = "getLatestAnalysis_Retrying",
+                    resourceDetails = analysisResource(
+                        "최신 분석 조회",
+                        "노트의 최신 분석 잡 상태·결과를 조회한다 (프론트 폴링 대상).",
+                        responseSchema = "AnalysisResultResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(noteIdParameter()),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                *analysisResultResponseFields("data").toTypedArray(),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+    }
+
     @Test
     @WithMockMember
     fun `분석 이력이 없으면 404를 응답한다`() {
@@ -380,14 +425,50 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
                 contractRequired = true,
                 example = "분석이 제한 시간을 초과했습니다.",
             ),
-        // 재요청이 실패해도 멀쩡한 이전 요약을 안 가린다 (APP-421). 중첩을 한 단계까지만
-        // 문서화한다 — 그 안쪽은 이 필드 목록과 같은 모양이고, 두 단계는 안 채워진다
-        fieldWithPath("$prefix.previous")
-            .description("최신이 FAILED일 때 함께 오는 이전 성공본. 화면이 「(언제) 만든 요약입니다」로 그린다")
-            // **contractRequired 를 안 붙인다.** 최신이 실패했을 때만 의미가 있는 값이라,
+        // 요약은 언제나 마지막 성공본 하나다. 재요약은 내용 없이 상태만 실려 온다 (APP-421)
+        fieldWithPath("$prefix.retry")
+            .description("이 요약보다 나중에 시도된 재요약의 상태. 진행 중이거나 실패했을 때만 온다")
+            // **contractRequired 를 안 붙인다.** 재요약을 건 적이 없으면 없는 값이라,
             // 필수로 만들면 모든 클라이언트와 목이 이 필드를 들고 다녀야 한다
             .docsField(JsonFieldType.OBJECT, optional = true, nullable = true),
-        subsectionWithPath("$prefix.previous").ignored(),
+        tsidField(
+            "$prefix.retry.analysisId",
+            "재요약 잡의 13자리 TSID",
+            DocsFixtures.ANALYSIS_ID,
+            optional = true,
+            contractRequired = true,
+        ),
+        fieldWithPath("$prefix.retry.status")
+            .description("재요약 상태. 성공하면 그것이 요약 본문이 되므로 SUCCEEDED 는 여기 오지 않는다")
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                contractRequired = true,
+                example = "RUNNING",
+                enumValues = listOf(
+                    AnalysisJobStatus.PENDING.name,
+                    AnalysisJobStatus.RUNNING.name,
+                    AnalysisJobStatus.FAILED.name,
+                ),
+            ),
+        fieldWithPath("$prefix.retry.errorCode")
+            .description("재요약 에러 코드 (FAILED일 때)")
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                nullable = true,
+                contractRequired = true,
+                example = "ANALYSIS_TIMEOUT",
+            ),
+        fieldWithPath("$prefix.retry.errorMessage")
+            .description("재요약 에러 메시지 (FAILED일 때)")
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                nullable = true,
+                contractRequired = true,
+                example = "분석이 제한 시간을 초과했습니다.",
+            ),
     )
 
     /**
