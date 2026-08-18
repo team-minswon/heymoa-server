@@ -55,7 +55,7 @@ class TranscriptionStreamHandler(
 
         val providerStartedAt = System.nanoTime()
         val connection = try {
-            elevenLabsClient.connect { event -> handleProviderEvent(context, INITIAL_GENERATION, event) }
+            elevenLabsClient.connect { event -> handleProviderEvent(context, INITIAL_PROVIDER_STREAM_SEQ, event) }
         } catch (exception: Exception) {
             metrics.providerConnectFailed()
             fail(
@@ -307,7 +307,7 @@ class TranscriptionStreamHandler(
 
     private fun handleProviderEvent(
         context: RuntimeContext,
-        generation: Int,
+        streamSeq: Int,
         event: ElevenLabsRealtimeTranscriptionEvent,
     ) {
         if (contexts[context.sessionId] !== context) return
@@ -315,7 +315,7 @@ class TranscriptionStreamHandler(
             if (context.terminal) return
             // 교체된 소켓이 뒤늦게 보내는 이벤트는 버립니다. 안 그러면 죽은 커넥션의 Closed가
             // 방금 살려낸 세션을 다시 죽입니다.
-            if (generation != context.connectionGeneration) return
+            if (streamSeq != context.providerStreamSeq) return
             when (event) {
                 is ElevenLabsRealtimeTranscriptionEvent.SessionStarted -> Unit
 
@@ -580,7 +580,7 @@ class TranscriptionStreamHandler(
         context.reconnecting = true
         runCatching { context.connection?.close() }
         context.connection = null
-        val generation = context.connectionGeneration + 1
+        val streamSeq = context.providerStreamSeq + 1
         log.warn(
             "전사 provider 재연결 시도: userId={}, sessionId={}, attempt={}, detail={}, durationMs={}",
             context.userId,
@@ -590,14 +590,14 @@ class TranscriptionStreamHandler(
             context.elapsed().toMillis(),
         )
         val connection = try {
-            elevenLabsClient.connect { event -> handleProviderEvent(context, generation, event) }
+            elevenLabsClient.connect { event -> handleProviderEvent(context, streamSeq, event) }
         } catch (reconnectFailure: Exception) {
             context.reconnecting = false
             metrics.providerReconnectFailed()
             failProviderLocked(context, reconnectFailure, detail)
             return
         }
-        context.connectionGeneration = generation
+        context.providerStreamSeq = streamSeq
         context.connection = connection
         // 옛 세션은 이 commit들에 영영 응답하지 못합니다. 안 비우면 이후 stop()이
         // final drain timeout까지 기다렸다가 실패합니다.
@@ -741,7 +741,10 @@ class TranscriptionStreamHandler(
         var activeUtteranceId: String = TSID.Factory.getTsid().toString()
         lateinit var noteId: String
         var connection: ElevenLabsRealtimeTranscriptionConnection? = null
-        var connectionGeneration = INITIAL_GENERATION
+
+        // 이 세션이 지금까지 연 provider 스트림이 몇 번째인가. 재연결마다 오른다.
+        // 메모리에만 있고 DB 와 무관하다 — 세션을 다른 프로세스가 이어받는 일은 없다.
+        var providerStreamSeq = INITIAL_PROVIDER_STREAM_SEQ
         var reconnectAttempts = 0
         var activatedAtNanos = createdAtNanos
         var totalAudioBytes = 0L
@@ -762,7 +765,7 @@ class TranscriptionStreamHandler(
     }
 
     companion object {
-        private const val INITIAL_GENERATION = 0
+        private const val INITIAL_PROVIDER_STREAM_SEQ = 0
 
         /**
          * 연속 실패 상한입니다. 확정 전사가 하나라도 오면 0으로 되돌아갑니다.
