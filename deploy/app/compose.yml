@@ -16,10 +16,14 @@ services:
       OAUTH2_GOOGLE_CLIENT_SECRET: ${OAUTH2_GOOGLE_CLIENT_SECRET:?OAUTH2_GOOGLE_CLIENT_SECRET is required}
       ACCESS_TOKEN_SECRET: ${ACCESS_TOKEN_SECRET:?ACCESS_TOKEN_SECRET is required}
       REFRESH_TOKEN_HASH_SECRET: ${REFRESH_TOKEN_HASH_SECRET:?REFRESH_TOKEN_HASH_SECRET is required}
-      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
-
-      # 받아쓰기 업체(APP-417). 비어 있으면 전사 연결이 거절된다 — 적재와 달리 이건 기능이 죽는다.
+      # 공급자 키 셋은 전부 `:-` 다. `:?` 로 두면 Secret 에 값을 넣기 전에 배포가 통째로
+      # 막힌다 — 없으면 그 기능만 런타임에 죽는 쪽이 낫다.
+      #
+      # 받아쓰기(APP-417). 비어 있으면 전사 연결이 거절된다 — 적재와 달리 이건 기능이 죽는다.
       SONIOX_API_KEY: ${SONIOX_API_KEY:-}
+      # 화자 분리(APP-419). webhook secret 은 요청 본문 서명 검증에만 쓴다.
+      PYANNOTE_API_KEY: ${PYANNOTE_API_KEY:-}
+      PYANNOTE_WEBHOOK_SECRET: ${PYANNOTE_WEBHOOK_SECRET:-}
 
       # 오디오 S3 적재(APP-416). **비어 있으면 적재를 안 한다** — 버킷을 만들기 전에 배포해도
       # 전사는 그대로 돌고 소리만 안 남는다. 값은 Secret(heymoa/server/prod)에 있다.
@@ -27,11 +31,6 @@ services:
       # 자격증명은 여기 없다. SDK 기본 체인이 EC2 인스턴스 Role(IMDS)에서 집어오고,
       # 권한은 heymoa-ec2-role 의 인라인 정책 heymoa-s3-audio 에 있다 — README "오디오 S3" 절.
       AUDIO_S3_BUCKET: ${AUDIO_S3_BUCKET:-}
-      # 전사·화자 분리 공급자 키. ELEVENLABS 와 같이 `:-` 로 둔다 — `:?` 로 두면 Secret 에
-      # 값을 넣기 전에 배포가 통째로 막힌다. 대신 없으면 런타임에 그 기능만 죽는다.
-      SONIOX_API_KEY: ${SONIOX_API_KEY:-}
-      PYANNOTE_API_KEY: ${PYANNOTE_API_KEY:-}
-      PYANNOTE_WEBHOOK_SECRET: ${PYANNOTE_WEBHOOK_SECRET:-}
       INTEGRATION_TOKEN_ENCRYPTION_KEY: ${INTEGRATION_TOKEN_ENCRYPTION_KEY:?INTEGRATION_TOKEN_ENCRYPTION_KEY is required}
       INTEGRATION_TOKEN_ENCRYPTION_SALT: ${INTEGRATION_TOKEN_ENCRYPTION_SALT:?INTEGRATION_TOKEN_ENCRYPTION_SALT is required}
       INTEGRATION_OAUTH_STATE_KEY: ${INTEGRATION_OAUTH_STATE_KEY:?INTEGRATION_OAUTH_STATE_KEY is required}
