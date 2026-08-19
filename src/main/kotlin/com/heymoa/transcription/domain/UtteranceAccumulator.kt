@@ -36,6 +36,14 @@ class UtteranceAccumulator {
         val partialText: String,
         /** 발화가 끝났으면 그 발화. 아니면 `null`. */
         val completed: Utterance?,
+        /**
+         * 발화 끝 표시에서 **버린 비확정 토큰 수.**
+         *
+         * 0 이 아니면 화면에 떴던 말이 저장 없이 사라진 것이다 — 확정되기 전에 발화가
+         * 끝나 버린 경우다. 업체 계약상 `<end>` 앞은 전부 확정이라 **0 이어야 정상**이고,
+         * 실측(2,734배치)에서도 0 이었다. 그래서 세어 둔다 — 0 이 아닌 순간이 신호다.
+         */
+        val discardedPartials: Int = 0,
     )
 
     private val confirmed = mutableListOf<Token>()
@@ -47,12 +55,18 @@ class UtteranceAccumulator {
      */
     fun accept(tokens: List<Token>, streamOriginMs: Long): AcceptResult {
         var completed: Utterance? = null
+        var discarded = 0
         val nextPartial = mutableListOf<Token>()
 
         for (token in tokens) {
             when {
                 // 표시는 텍스트에도 토큰 원본에도 안 들어간다. 경계만 알린다
-                token.isMarker -> completed = take(streamOriginMs) ?: completed
+                token.isMarker -> {
+                    // **`take` 가 비확정을 함께 버린다.** 버리기 전에 세어 둔다 — 그것이
+                    // 「화면에 떴던 말이 저장 없이 사라졌다」의 유일한 증거다
+                    discarded += partial.size
+                    completed = take(streamOriginMs) ?: completed
+                }
 
                 token.isFinal -> confirmed += token
 
@@ -65,7 +79,7 @@ class UtteranceAccumulator {
         // 앞만 다듬는다. **끝의 공백은 뜻이 있다** — 아직 말이 이어지는 중이라는 표시라
         // 지우면 다음 토큰이 앞말에 붙어 보인다. 저장할 때는 그때 한 번 더 다듬는다.
         val partialText = (confirmed + partial).joinToString("") { it.text }.trimStart()
-        return AcceptResult(partialText, completed)
+        return AcceptResult(partialText, completed, discarded)
     }
 
     /**

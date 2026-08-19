@@ -405,13 +405,22 @@ class TranscriptionStreamHandler(
         try {
             lifecycleHandler.complete(sessionId)
             metrics.sessionCompleted(context.elapsed())
+            // **집계가 운영에서 보이는 유일한 창구다.** 배치별 로그는 DEBUG 라 로컬에서만 켜지고,
+            // 위 ERROR 둘은 「났을 때」만 찍혀 「한 번도 안 났다」와 「로그가 안 붙었다」가 안 갈린다.
+            // 세션당 한 줄이라 부피가 안 늘고, 정상일 때의 분포까지 남는다.
             log.info(
-                "전사 stream 완료: userId={}, sessionId={}, durationMs={}, audioBytes={}, segmentCount={}",
+                "전사 stream 완료: userId={}, sessionId={}, durationMs={}, audioBytes={}, segmentCount={}, " +
+                    "batches={}, endMarkers={}, maxMarkersPerBatch={}, discardedPartials={}, longestUtteranceMs={}",
                 context.userId,
                 sessionId,
                 context.elapsed().toMillis(),
                 context.totalAudioBytes,
                 context.persistedSegmentCount,
+                context.batches,
+                context.endMarkers,
+                context.maxMarkersPerBatch,
+                context.discardedPartials,
+                context.longestUtteranceMs,
             )
             emitDirect(context, TranscriptionStreamEvent.Completed(sessionId))
         } catch (exception: Exception) {
@@ -539,7 +548,52 @@ class TranscriptionStreamHandler(
      * 아니게 되기 때문입니다. 저장은 발화가 끝났을 때 한 번입니다.
      */
     private fun acceptTokens(context: RuntimeContext, event: SonioxRealtimeTranscriptionEvent.Tokens) {
+        // **말이 사라지는 두 경로를 여기서 잡는다.** 둘 다 되돌릴 수 없는 유실이라 `ERROR` 다 —
+        // 재시도도 폴백도 없고, 사라진 말은 영영 안 돌아온다 (rule `logging`).
+        // 평소에는 한 줄도 안 찍힌다. **찍히는 순간이 곧 신호다.**
+        // **말은 안 싣는다** — 개수만으로 판정에 충분하다.
+        val markers = event.tokens.count { it.isMarker }
+        context.batches++
+        context.endMarkers += markers
+        context.maxMarkersPerBatch = maxOf(context.maxMarkersPerBatch, markers)
+        if (markers > 1) {
+            // `accept` 가 발화를 하나만 돌려주므로 **앞 발화가 통째로 버려진다**
+            log.error(
+                "한 응답에 발화 끝이 여럿입니다 — 앞 발화가 유실됩니다: sessionId={}, markers={}, " +
+                    "finals={}, partials={}",
+                context.sessionId,
+                markers,
+                event.tokens.count { it.isFinal && !it.isMarker },
+                event.tokens.count { !it.isFinal && !it.isMarker },
+            )
+        }
+        // 업체가 한 응답을 어떻게 묶어 보내는지 보는 자리다. **말은 안 싣고 모양만 싣는다** —
+        // `F`=확정 · `p`=비확정 · `<end>`=발화 끝, 괄호 안은 글자 수다.
+        // 로컬에서 `logging.level.com.heymoa.transcription: DEBUG` 로 켠다.
+        if (log.isDebugEnabled) {
+            log.debug(
+                "토큰 배치: sessionId={}, count={}, shape={}",
+                context.sessionId,
+                event.tokens.size,
+                event.tokens.joinToString(" ") { token ->
+                    when {
+                        token.isMarker -> token.text
+                        token.isFinal -> "F(${token.text.length})"
+                        else -> "p(${token.text.length})"
+                    }
+                },
+            )
+        }
         val result = context.accumulator.accept(event.tokens, context.streamOriginMs)
+        if (result.discardedPartials > 0) {
+            // 확정되기 전에 발화가 끝났다. 화면에 떴던 말이 저장 없이 사라진다
+            context.discardedPartials += result.discardedPartials
+            log.error(
+                "확정 전에 발화가 끝나 화면의 말을 버립니다: sessionId={}, discardedTokens={}",
+                context.sessionId,
+                result.discardedPartials,
+            )
+        }
         emitPartial(context, result.partialText)
         result.completed?.let { persistUtterance(context, it) }
     }
@@ -573,6 +627,8 @@ class TranscriptionStreamHandler(
             return
         }
         context.persistedSegmentCount++
+        context.longestUtteranceMs =
+            maxOf(context.longestUtteranceMs, utterance.endedAtMs - utterance.startedAtMs)
         context.hasActivePartial = false
         // 발화가 끝났으니 다음 발화는 새 id 입니다. 클라이언트가 이 id 의 final 을 받아야
         // 화면에 띄운 partial 을 지웁니다.
@@ -916,6 +972,21 @@ class TranscriptionStreamHandler(
         var audioObjectsFailed = 0
         var awaitingStopCommit = false
         var closing = false
+
+        /** 업체 응답을 몇 번 받았나. 아래 넷의 분모다. */
+        var batches = 0
+
+        /** 발화 끝 표시를 몇 번 받았나. 말투에 따라 26초에 한 번 ~ 2.8초에 한 번까지 벌어진다. */
+        var endMarkers = 0
+
+        /** **한 응답에 발화 끝이 최대 몇 개였나.** 2 이상이면 앞 발화가 버려졌다. */
+        var maxMarkersPerBatch = 0
+
+        /** 발화 끝에서 버린 비확정 토큰 수. 0 이 아니면 화면의 말이 저장 없이 사라졌다. */
+        var discardedPartials = 0
+
+        /** 가장 긴 발화. 이어 말하면 분 단위가 나오고, 그동안 확정이 하나도 안 남는다. */
+        var longestUtteranceMs = 0L
         var terminal = false
         var firstPartialRecorded = false
         var hasActivePartial = false

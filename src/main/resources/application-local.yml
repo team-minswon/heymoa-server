@@ -16,8 +16,10 @@ spring:
         format_sql: true
         highlight_sql: true
 
-#logging:
-#  level:
+logging:
+  level:
+    # 업체가 토큰을 어떻게 묶어 보내는지 본다 — 「토큰 배치: … shape=F(3) <end> F(5) p(2)」
+    com.heymoa.transcription: DEBUG
 #    com.heymoa: DEBUG
 #    org.hibernate.SQL: DEBUG
 #    org.hibernate.orm.jdbc.bind: TRACE

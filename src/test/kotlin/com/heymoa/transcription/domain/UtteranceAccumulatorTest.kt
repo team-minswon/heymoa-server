@@ -89,6 +89,25 @@ class UtteranceAccumulatorTest :
                 result.partialText shouldBe ""
             }
 
+            // **실측에서 0 이었던 값이다** (로컬 2,734배치). 0 이 아닌 순간이 신호라
+            // 세는 것 자체가 이 필드의 존재 이유다.
+            it("발화 끝에서 버린 비확정 토큰을 센다") {
+                val acc = UtteranceAccumulator()
+                acc.accept(listOf(token("안녕", 0, 400, false)), 0)
+
+                val result = acc.accept(listOf(token("<end>", 400, 400, true)), 0)
+
+                result.discardedPartials shouldBe 1
+            }
+
+            it("버릴 비확정이 없으면 0 이다") {
+                val acc = UtteranceAccumulator()
+
+                val result = acc.accept(listOf(token("네", 0, 200, true), token("<end>", 200, 200, true)), 0)
+
+                result.discardedPartials shouldBe 0
+            }
+
             it("스트림이 끝나면 남은 확정 토큰을 버리지 않는다") {
                 val accumulator = UtteranceAccumulator()
                 accumulator.accept(listOf(token("끊기기 직전", 0, 400, true)), streamOriginMs = 600_000)
