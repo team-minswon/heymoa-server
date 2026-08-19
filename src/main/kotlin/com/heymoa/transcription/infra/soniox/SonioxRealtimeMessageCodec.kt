@@ -2,6 +2,7 @@ package com.heymoa.transcription.infra.soniox
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.heymoa.transcription.infra.TranscriptionProperties
 import org.slf4j.LoggerFactory
 
 /**
@@ -16,22 +17,31 @@ class SonioxRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
      * 기기가 계약값을 못 열 수 있고, 나중에 계약을 바꿔도 옛 세션의 좌표가 안 밀려야 하기 때문이다.
      */
     // 설정 필드: https://soniox.com/docs/api-reference/stt/websocket-api
-    fun configure(apiKey: String, model: String, sampleRate: Int, channelCount: Int): String =
-        objectMapper.createObjectNode()
-            .put("api_key", apiKey)
-            .put("model", model)
-            // `auto` 를 안 쓴다 — 컨테이너 포맷만 판별하므로 헤더 없는 PCM 에 안 맞는다.
-            // 명시하면 어느 바이트에서 시작해도 유효해서 재연결 때 브라우저가 아무것도 안 해도 된다.
-            .put("audio_format", AUDIO_FORMAT)
-            .put("sample_rate", sampleRate)
-            .put("num_channels", channelCount)
-            // 켜야 <end> 가 나온다. 발화 경계가 여기서 온다
-            .put("enable_endpoint_detection", true)
-            .put("enable_language_identification", true)
-            // 실시간 화자 분리는 끈다 — 화자는 PRO-32 가 회의 뒤에 채운다
-            .put("enable_speaker_diarization", false)
-            .apply { putArray("language_hints").apply { LANGUAGE_HINTS.forEach { add(it) } } }
-            .toString()
+    fun configure(
+        apiKey: String,
+        model: String,
+        sampleRate: Int,
+        channelCount: Int,
+        endpointDetection: TranscriptionProperties.EndpointDetectionProperties,
+    ): String = objectMapper.createObjectNode()
+        .put("api_key", apiKey)
+        .put("model", model)
+        // `auto` 를 안 쓴다 — 컨테이너 포맷만 판별하므로 헤더 없는 PCM 에 안 맞는다.
+        // 명시하면 어느 바이트에서 시작해도 유효해서 재연결 때 브라우저가 아무것도 안 해도 된다.
+        .put("audio_format", AUDIO_FORMAT)
+        .put("sample_rate", sampleRate)
+        .put("num_channels", channelCount)
+        // 켜야 <end> 가 나온다. 발화 경계가 여기서 온다
+        .put("enable_endpoint_detection", true)
+        // 뒤 둘은 **v5 전용**이다. 옛 모델로 내리면 업체가 세션을 거절한다
+        .put("endpoint_latency_adjustment_level", endpointDetection.latencyAdjustmentLevel)
+        .put("endpoint_sensitivity", endpointDetection.sensitivity)
+        .put("max_endpoint_delay_ms", endpointDetection.maxDelay.toMillis())
+        .put("enable_language_identification", true)
+        // 실시간 화자 분리는 끈다 — 화자는 PRO-32 가 회의 뒤에 채운다
+        .put("enable_speaker_diarization", false)
+        .apply { putArray("language_hints").apply { LANGUAGE_HINTS.forEach { add(it) } } }
+        .toString()
 
     /**
      * **한 메시지가 이벤트 둘일 수 있다.** 종료 메시지가 `{"tokens":[…], "finished":true}` 로

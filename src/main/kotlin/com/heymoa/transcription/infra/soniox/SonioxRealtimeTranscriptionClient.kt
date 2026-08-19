@@ -60,7 +60,7 @@ class SonioxRealtimeTranscriptionClient(
         // 설정이 **첫 메시지**다. 이것이 나가야 세션이 열린다.
         try {
             webSocket.sendText(
-                codec.configure(soniox.apiKey, soniox.model, sampleRate, channelCount),
+                codec.configure(soniox.apiKey, soniox.model, sampleRate, channelCount, soniox.endpointDetection),
                 true,
             ).get(soniox.connectTimeout.toMillis(), TimeUnit.MILLISECONDS)
         } catch (exception: Exception) {

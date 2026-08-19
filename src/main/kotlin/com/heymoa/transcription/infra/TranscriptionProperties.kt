@@ -71,5 +71,37 @@ data class TranscriptionProperties(
         val connectTimeout: Duration,
         /** `finalize` 뒤 `<fin>` 을 기다리는 상한. 넘으면 세션을 실패로 끝낸다. */
         val finalDrainTimeout: Duration,
+        val endpointDetection: EndpointDetectionProperties,
     )
+
+    /**
+     * 발화를 어디서 끊을지 (PRO-31).
+     *
+     * 업체는 **침묵이 아니라 의미로 끊는다** — 쉬지 않고 말하면 끊을 이유를 못 찾아서 발화가
+     * 끝없이 길어진다. 실측에서 131초·2,045자짜리 한 발화가 나왔다.
+     *
+     * **[maxDelay] 는 발화 길이 상한이 아니다.** 「말이 멈춘 뒤」 기다리는 상한이라 쉬지 않고
+     * 말하는 동안에는 관여하지 않는다. 길이를 보장하려면 `finalize` 를 직접 보내야 한다.
+     *
+     * https://soniox.com/docs/stt/rt/endpoint-detection
+     */
+    data class EndpointDetectionProperties(
+        /**
+         * `0`~`3`. 올릴수록 빨리·자주 끊는다. 대가는 정확도다 — 모델이 고쳐 쓸 시간이 준다.
+         * 업체 권장은 `2` 지만 그것은 봇이 즉시 대답해야 하는 voice agent 기준이다. 회의
+         * 전사는 지연이 아쉬운 자리가 아니라서 한 칸만 올린다.
+         */
+        val latencyAdjustmentLevel: Int,
+        /** `-1.0`~`1.0`. 올릴수록 끊을 확률이 오른다. */
+        val sensitivity: Double,
+        /** `500ms`~`3s`. 말이 **멈춘 뒤** 기다리는 상한. */
+        val maxDelay: Duration,
+    ) {
+        // 범위를 벗어나면 업체가 세션마다 거절한다. 사람이 손으로 고치는 값이라 기동에서 막는다
+        init {
+            require(latencyAdjustmentLevel in 0..3) { "latencyAdjustmentLevel 은 0~3 이어야 합니다: $latencyAdjustmentLevel" }
+            require(sensitivity in -1.0..1.0) { "sensitivity 는 -1.0~1.0 이어야 합니다: $sensitivity" }
+            require(maxDelay.toMillis() in 500..3_000) { "maxDelay 는 500ms~3s 여야 합니다: $maxDelay" }
+        }
+    }
 }

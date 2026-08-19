@@ -431,6 +431,11 @@ class TranscriptionStreamHandlerTest :
                 model = "stt-rt-v5",
                 connectTimeout = Duration.ofSeconds(5),
                 finalDrainTimeout = drainTimeout,
+                endpointDetection = TranscriptionProperties.EndpointDetectionProperties(
+                    latencyAdjustmentLevel = 1,
+                    sensitivity = 0.3,
+                    maxDelay = Duration.ofMillis(1_500),
+                ),
             ),
             audio = TranscriptionProperties.AudioProperties(
                 bucket = "",

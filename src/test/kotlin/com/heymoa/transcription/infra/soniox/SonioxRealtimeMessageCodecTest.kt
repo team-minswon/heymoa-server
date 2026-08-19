@@ -1,15 +1,22 @@
 package com.heymoa.transcription.infra.soniox
 
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.heymoa.transcription.infra.TranscriptionProperties
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import java.time.Duration
 
 class SonioxRealtimeMessageCodecTest :
     DescribeSpec({
         val codec = SonioxRealtimeMessageCodec(jacksonObjectMapper())
+        val endpointDetection = TranscriptionProperties.EndpointDetectionProperties(
+            latencyAdjustmentLevel = 1,
+            sensitivity = 0.3,
+            maxDelay = Duration.ofMillis(1_500),
+        )
 
         fun SonioxRealtimeMessageCodec.single(payload: String) = decode(payload).single()
 
@@ -88,13 +95,35 @@ class SonioxRealtimeMessageCodecTest :
             }
 
             it("설정 메시지에 세션의 레이트를 싣는다") {
-                val config = codec.configure(apiKey = "key", model = "stt-rt-v5", sampleRate = 16_000, channelCount = 1)
+                val config = codec.configure(
+                    apiKey = "key",
+                    model = "stt-rt-v5",
+                    sampleRate = 16_000,
+                    channelCount = 1,
+                    endpointDetection = endpointDetection,
+                )
 
                 config shouldContain """"audio_format":"pcm_s16le""""
                 config shouldContain """"sample_rate":16000"""
                 config shouldContain """"num_channels":1"""
                 config shouldContain """"enable_endpoint_detection":true"""
                 config shouldContain """"enable_speaker_diarization":false"""
+            }
+
+            // 이름이 하나만 틀려도 업체가 세션을 거절한다. 값이 아니라 **이름**을 지키는 자리다
+            it("설정 메시지에 발화를 끊는 세 값을 싣는다") {
+                val config = codec.configure(
+                    apiKey = "key",
+                    model = "stt-rt-v5",
+                    sampleRate = 16_000,
+                    channelCount = 1,
+                    endpointDetection = endpointDetection,
+                )
+
+                config shouldContain """"endpoint_latency_adjustment_level":1"""
+                config shouldContain """"endpoint_sensitivity":0.3"""
+                // 계약은 ms 다. Duration 을 그대로 실으면 문자열이 나간다
+                config shouldContain """"max_endpoint_delay_ms":1500"""
             }
         }
     })
