@@ -567,23 +567,6 @@ class TranscriptionStreamHandler(
                 event.tokens.count { !it.isFinal && !it.isMarker },
             )
         }
-        // 업체가 한 응답을 어떻게 묶어 보내는지 보는 자리다. **말은 안 싣고 모양만 싣는다** —
-        // `F`=확정 · `p`=비확정 · `<end>`=발화 끝, 괄호 안은 글자 수다.
-        // 로컬에서 `logging.level.com.heymoa.transcription: DEBUG` 로 켠다.
-        if (log.isDebugEnabled) {
-            log.debug(
-                "토큰 배치: sessionId={}, count={}, shape={}",
-                context.sessionId,
-                event.tokens.size,
-                event.tokens.joinToString(" ") { token ->
-                    when {
-                        token.isMarker -> token.text
-                        token.isFinal -> "F(${token.text.length})"
-                        else -> "p(${token.text.length})"
-                    }
-                },
-            )
-        }
         val result = context.accumulator.accept(event.tokens, context.streamOriginMs)
         if (result.discardedPartials > 0) {
             // 확정되기 전에 발화가 끝났다. 화면에 떴던 말이 저장 없이 사라진다
