@@ -89,15 +89,30 @@ class UtteranceAccumulatorTest :
                 result.partialText shouldBe ""
             }
 
-            // **실측에서 0 이었던 값이다** (로컬 2,734배치). 0 이 아닌 순간이 신호라
-            // 세는 것 자체가 이 필드의 존재 이유다.
-            it("발화 끝에서 버린 비확정 토큰을 센다") {
+            // 낼 발화도 없이 비확정만 버리는 것 — 그 말은 어디에도 안 남는다
+            it("낼 발화 없이 비확정만 버리면 센다") {
                 val acc = UtteranceAccumulator()
                 acc.accept(listOf(token("안녕", 0, 400, false)), 0)
 
                 val result = acc.accept(listOf(token("<end>", 400, 400, true)), 0)
 
+                result.completed shouldBe null
                 result.discardedPartials shouldBe 1
+            }
+
+            // **여기가 급소다.** 업체는 비확정을 다음 응답에서 확정으로 다시 보낸다.
+            // 그것까지 세면 정상 전이가 전부 유실로 신고되어 신호가 죽는다.
+            it("비확정이 확정으로 다시 와서 발화가 나오면 안 센다") {
+                val acc = UtteranceAccumulator()
+                acc.accept(listOf(token("안녕", 0, 400, false)), 0)
+
+                val result = acc.accept(
+                    listOf(token("안녕", 0, 400, true), token("<end>", 400, 400, true)),
+                    0,
+                )
+
+                result.completed?.text shouldBe "안녕"
+                result.discardedPartials shouldBe 0
             }
 
             it("버릴 비확정이 없으면 0 이다") {

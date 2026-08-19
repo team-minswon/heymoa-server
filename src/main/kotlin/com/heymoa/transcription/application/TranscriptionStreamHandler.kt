@@ -862,7 +862,8 @@ class TranscriptionStreamHandler(
     ) {
         val message =
             "전사 stream 중단: userId={}, sessionId={}, reason={}, errorCode={}, detail={}, durationMs={}, " +
-                "audioBytes={}, segmentCount={}"
+                "audioBytes={}, segmentCount={}, batches={}, endMarkers={}, maxMarkersPerBatch={}, " +
+                "discardedPartials={}, longestUtteranceMs={}"
         val arguments = arrayOf<Any?>(
             context.userId,
             context.sessionId,
@@ -872,15 +873,22 @@ class TranscriptionStreamHandler(
             context.elapsed().toMillis(),
             context.totalAudioBytes,
             context.persistedSegmentCount,
+            context.batches,
+            context.endMarkers,
+            context.maxMarkersPerBatch,
+            context.discardedPartials,
+            context.longestUtteranceMs,
         )
-        if (reason == TranscriptionSessionEndReason.INTERNAL_ERROR && exception != null) {
-            log.error(message, *arguments, exception)
-        } else if (reason == TranscriptionSessionEndReason.INTERNAL_ERROR) {
-            log.error(message, *arguments)
-        } else if (exception != null) {
-            log.warn(message, *arguments, exception)
-        } else {
-            log.warn(message, *arguments)
+        // **우리 쪽이 잘못해 회의를 잃은 것만 ERROR 다.** 브라우저가 끊거나 잘못 보낸 것은
+        // 우리가 할 일이 없으므로 WARN 이다 — 섞으면 ERROR 가 잡음이 되어 안 보게 된다.
+        val ours = reason == TranscriptionSessionEndReason.INTERNAL_ERROR ||
+            reason == TranscriptionSessionEndReason.STT_PROVIDER_ERROR ||
+            reason == TranscriptionSessionEndReason.READY_TIMEOUT
+        when {
+            ours && exception != null -> log.error(message, *arguments, exception)
+            ours -> log.error(message, *arguments)
+            exception != null -> log.warn(message, *arguments, exception)
+            else -> log.warn(message, *arguments)
         }
     }
 

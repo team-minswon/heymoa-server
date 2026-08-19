@@ -39,9 +39,9 @@ class UtteranceAccumulator {
         /**
          * 발화 끝 표시에서 **버린 비확정 토큰 수.**
          *
-         * 0 이 아니면 화면에 떴던 말이 저장 없이 사라진 것이다 — 확정되기 전에 발화가
-         * 끝나 버린 경우다. 업체 계약상 `<end>` 앞은 전부 확정이라 **0 이어야 정상**이고,
-         * 실측(2,734배치)에서도 0 이었다. 그래서 세어 둔다 — 0 이 아닌 순간이 신호다.
+         * **낼 발화가 없는데 비확정만 버린 경우만 센다.** 발화가 나왔다면 그 말은 같은
+         * 응답에서 확정으로 다시 와 저장됐으므로 잃은 것이 아니다 — 그것까지 세면 정상
+         * 전이가 전부 유실로 신고되고, 그러면 이 신호를 아무도 안 보게 된다.
          */
         val discardedPartials: Int = 0,
     )
@@ -62,10 +62,15 @@ class UtteranceAccumulator {
             when {
                 // 표시는 텍스트에도 토큰 원본에도 안 들어간다. 경계만 알린다
                 token.isMarker -> {
-                    // **`take` 가 비확정을 함께 버린다.** 버리기 전에 세어 둔다 — 그것이
-                    // 「화면에 떴던 말이 저장 없이 사라졌다」의 유일한 증거다
-                    discarded += partial.size
-                    completed = take(streamOriginMs) ?: completed
+                    val pending = partial.size
+                    val utterance = take(streamOriginMs)
+                    // **낼 발화가 있으면 잃은 것이 아니다.** 비확정이던 말은 업체가 같은
+                    // 응답에서 확정으로 다시 보내 `confirmed` 에 들어와 있다 — 그것이
+                    // 정상 전이다. 낼 것이 없는데 비확정만 버렸을 때가 진짜 유실이다.
+                    //
+                    // 앞서 세는 자리를 잘못 잡아 정상 전이를 유실로 신고했다.
+                    if (utterance == null) discarded += pending
+                    completed = utterance ?: completed
                 }
 
                 token.isFinal -> confirmed += token
