@@ -32,8 +32,19 @@ class UtteranceAccumulator {
     )
 
     data class AcceptResult(
-        /** 지금 화면에 보여야 하는 것. 확정 + 비확정을 이어 붙인 것이다. */
-        val partialText: String,
+        /**
+         * 지금 화면에 보여야 하는 것을 **두 토막으로** 낸다.
+         *
+         * 예전에는 둘을 이어 붙인 문자열 하나였다. 여기 안에서는 확정과 비확정이 갈려 있는데
+         * 내보내는 순간 합쳐 버려서, **경계가 이 클래스 밖으로 못 나갔다.** 화면은 이미 굳은
+         * 앞부분까지 통째로 옅게 그렸고, 읽는 사람은 안 바뀔 말을 계속 기다렸다.
+         *
+         * 자를 위치를 정수로 내지 않는다 — 인덱스는 한 칸만 어긋나도 한글 음절을 가르고
+         * 그 사고는 화면에서 조용하다. 이어 붙이면 곧 전체다.
+         */
+        val confirmedText: String,
+        /** 다음 응답이 **통째로** 갈아치운다. 앞에 붙는 공백은 어절 경계라 안 지운다. */
+        val pendingText: String,
         /** 발화가 끝났으면 그 발화. 아니면 `null`. */
         val completed: Utterance?,
         /**
@@ -83,8 +94,14 @@ class UtteranceAccumulator {
         partial = nextPartial
         // 앞만 다듬는다. **끝의 공백은 뜻이 있다** — 아직 말이 이어지는 중이라는 표시라
         // 지우면 다음 토큰이 앞말에 붙어 보인다. 저장할 때는 그때 한 번 더 다듬는다.
-        val partialText = (confirmed + partial).joinToString("") { it.text }.trimStart()
-        return AcceptResult(partialText, completed, discarded)
+        //
+        // **첫머리를 쥔 쪽만 턴다.** 이어 붙인 것을 한 번 trimStart 하던 것과 결과가 같아야
+        // 하므로, 확정이 비어 있을 때만 비확정의 앞 공백을 턴다. 둘 다 털면 어절 경계가
+        // 사라져 확정된 마지막 단어에 다음 단어가 붙는다.
+        val confirmedText = confirmed.joinToString("") { it.text }.trimStart()
+        val rawPending = partial.joinToString("") { it.text }
+        val pendingText = if (confirmedText.isEmpty()) rawPending.trimStart() else rawPending
+        return AcceptResult(confirmedText, pendingText, completed, discarded)
     }
 
     /**

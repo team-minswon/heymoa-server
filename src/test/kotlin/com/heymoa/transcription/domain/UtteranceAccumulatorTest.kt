@@ -17,7 +17,8 @@ class UtteranceAccumulatorTest :
                 val result = accumulator.accept(listOf(token("오늘", 0, 400, true)), streamOriginMs = 0)
 
                 result.completed.shouldBeNull()
-                result.partialText shouldBe "오늘"
+                result.confirmedText shouldBe "오늘"
+                result.pendingText shouldBe ""
             }
 
             it("발화 끝 표시에서 확정 토큰을 발화 하나로 낸다") {
@@ -42,8 +43,33 @@ class UtteranceAccumulatorTest :
 
                 val result = accumulator.accept(listOf(token(" 배포 일정을", 400, 950, false)), 0)
 
-                result.partialText shouldBe "오늘 배포 일정을"
+                // **경계가 밖으로 나간다.** 확정된 「오늘」은 안 바뀌고 뒤만 갈아치워진다 —
+                // 예전에는 둘을 이어 붙여 내보내서 화면이 「오늘」까지 옅게 그렸다.
+                result.confirmedText shouldBe "오늘"
+                result.pendingText shouldBe " 배포 일정을"
+                // 이어 붙이면 곧 사람이 읽는 한 문장이다.
+                (result.confirmedText + result.pendingText) shouldBe "오늘 배포 일정을"
                 checkNotNull(accumulator.drain(0)).text shouldBe "오늘"
+            }
+
+            // 이어 붙인 것을 한 번 trimStart 하던 때와 결과가 같아야 한다. 둘 다 털면
+            // 어절 경계가 사라져 확정된 마지막 단어에 다음 단어가 붙는다.
+            it("첫머리를 쥔 토막만 앞 공백을 턴다") {
+                val accumulator = UtteranceAccumulator()
+
+                // 확정이 비어 있으면 비확정이 첫머리다 — 그쪽을 턴다.
+                val first = accumulator.accept(listOf(token(" 오늘", 0, 400, false)), 0)
+                first.confirmedText shouldBe ""
+                first.pendingText shouldBe "오늘"
+
+                // 확정이 생기면 비확정의 앞 공백은 어절 경계다 — 남긴다.
+                val second = accumulator.accept(
+                    listOf(token(" 오늘", 0, 400, true), token(" 배포는", 400, 900, false)),
+                    0,
+                )
+                second.confirmedText shouldBe "오늘"
+                second.pendingText shouldBe " 배포는"
+                (second.confirmedText + second.pendingText) shouldBe "오늘 배포는"
             }
 
             it("스트림 원점을 더해 회의 축으로 옮긴다") {
@@ -86,7 +112,8 @@ class UtteranceAccumulatorTest :
                 )
 
                 checkNotNull(result.completed).text shouldBe "안녕하세요"
-                result.partialText shouldBe ""
+                result.confirmedText shouldBe ""
+                result.pendingText shouldBe ""
             }
 
             // 낼 발화도 없이 비확정만 버리는 것 — 그 말은 어디에도 안 남는다

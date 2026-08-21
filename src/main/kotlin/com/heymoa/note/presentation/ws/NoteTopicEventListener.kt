@@ -40,7 +40,8 @@ class NoteTopicMessageMapper(private val objectMapper: ObjectMapper) {
         is NoteTranscriptPartialEvent -> NoteTopicMessage.TranscriptPartial(
             transcriptionSessionId = event.transcriptionSessionId,
             utteranceId = event.utteranceId,
-            text = event.text,
+            confirmedText = event.confirmedText,
+            pendingText = event.pendingText,
         )
 
         is NoteTranscriptFinalEvent -> NoteTopicMessage.TranscriptFinal(

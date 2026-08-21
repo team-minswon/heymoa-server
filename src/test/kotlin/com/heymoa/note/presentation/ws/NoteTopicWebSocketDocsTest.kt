@@ -33,7 +33,8 @@ class NoteTopicWebSocketDocsTest {
         "NoteTranscriptPartialEvent" to NoteTopicMessage.TranscriptPartial(
             transcriptionSessionId = DocsFixtures.SESSION_ID,
             utteranceId = DocsFixtures.SEGMENT_ID,
-            text = "오늘 회의에서는",
+            confirmedText = "오늘 회의에서는",
+            pendingText = " 온보딩",
         ),
         "NoteTranscriptFinalEvent" to NoteTopicMessage.TranscriptFinal(
             transcriptionSessionId = DocsFixtures.SESSION_ID,

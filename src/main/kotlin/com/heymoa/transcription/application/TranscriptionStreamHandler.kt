@@ -577,7 +577,7 @@ class TranscriptionStreamHandler(
                 result.discardedPartials,
             )
         }
-        emitPartial(context, result.partialText)
+        emitPartial(context, result.confirmedText, result.pendingText)
         result.completed?.let { persistUtterance(context, it) }
     }
 
@@ -661,10 +661,15 @@ class TranscriptionStreamHandler(
         }
     }
 
-    private fun emitPartial(context: RuntimeContext, text: String) {
-        if (text.isBlank()) return
+    /**
+     * **발행 규칙은 그대로입니다** — 둘 다 비면 안 보냅니다. 계약이 `minLength` 를 안 거는 것과
+     * 어긋나 보이지만 다른 층입니다: 여기는 무엇을 보낼지, 계약은 무엇을 받아들일지를 정합니다.
+     * 규칙이 흔들려도 client 파싱이 안 끊기게 하려고 형식을 느슨히 둔 것입니다.
+     */
+    private fun emitPartial(context: RuntimeContext, confirmedText: String, pendingText: String) {
+        if (confirmedText.isBlank() && pendingText.isBlank()) return
         context.hasActivePartial = true
-        if (!context.firstPartialRecorded && text.isNotBlank()) {
+        if (!context.firstPartialRecorded) {
             context.firstPartialRecorded = true
             metrics.firstPartial(context.elapsed())
         }
@@ -673,10 +678,18 @@ class TranscriptionStreamHandler(
                 noteId = context.noteId,
                 transcriptionSessionId = context.sessionId,
                 utteranceId = context.activeUtteranceId,
-                text = text,
+                confirmedText = confirmedText,
+                pendingText = pendingText,
             ),
         )
-        emit(context, TranscriptionStreamEvent.Partial(context.activeUtteranceId, text))
+        emit(
+            context,
+            TranscriptionStreamEvent.Partial(
+                utteranceId = context.activeUtteranceId,
+                confirmedText = confirmedText,
+                pendingText = pendingText,
+            ),
+        )
     }
 
     private fun signalIfDrained(context: RuntimeContext) {

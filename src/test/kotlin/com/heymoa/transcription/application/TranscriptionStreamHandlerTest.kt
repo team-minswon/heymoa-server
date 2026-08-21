@@ -189,7 +189,10 @@ class TranscriptionStreamHandlerTest :
 
                 fixture.tokens(token("오늘", isFinal = false))
 
-                (events.last() as TranscriptionStreamEvent.Partial).text shouldBe "오늘"
+                val partial = events.last() as TranscriptionStreamEvent.Partial
+                // 아직 확정된 토큰이 없다 — 전부 미확정 토막으로 나간다.
+                partial.confirmedText shouldBe ""
+                partial.pendingText shouldBe "오늘"
                 verify(exactly = 0) { fixture.persistence(any()) }
             }
 

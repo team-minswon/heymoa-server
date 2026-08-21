@@ -3,7 +3,9 @@ package com.heymoa.transcription.application.dto
 sealed interface TranscriptionStreamEvent {
     data class Connected(val sessionId: String) : TranscriptionStreamEvent
 
-    data class Partial(val utteranceId: String, val text: String) : TranscriptionStreamEvent
+    /** 본문이 두 토막인 근거는 `UtteranceAccumulator.AcceptResult` 에 있다. */
+    data class Partial(val utteranceId: String, val confirmedText: String, val pendingText: String) :
+        TranscriptionStreamEvent
 
     data class Final(
         val segmentId: String,

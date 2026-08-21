@@ -330,26 +330,42 @@ components:
         비어 있는 중간 텍스트는 발행하지 않으므로 **partial이 한 번도 오지 않는 발화가 있다.**
         `utteranceId`는 commit(수동·VAD 모두)마다 새로 발급된다 — 확정된 발화의 partial 표시를
         지우고 새 발화를 시작할 기준이다.
+
+        본문이 **두 토막**이다. 업체는 토큰마다 `is_final`을 주는데 예전에는 그것을 이어 붙여
+        문자열 하나(`text`)로 보냈고, 안 바뀔 글자와 다음 snapshot이 갈아치울 글자의 경계가
+        거기서 사라졌다. 화면은 이미 굳은 앞부분까지 통째로 옅게 그릴 수밖에 없었다.
+
+        `confirmedText + pendingText`가 곧 예전의 `text`다. 자를 위치를 정수로 싣지 않는 이유는
+        인덱스가 한 칸만 어긋나도 한글 음절을 가르고, 그 사고가 화면에서 조용하기 때문이다.
+
+        **둘 다 빈 문자열일 수 있다.** 서버는 둘 다 빈 것을 발행하지 않지만 그것은 발행 규칙이지
+        형식이 아니다 — `minLength`로 막으면 규칙이 흔들릴 때 client 파싱이 끊기고 소켓이
+        통째로 닫힌다.
       payload:
         type: object
         additionalProperties: false
-        required: [type, utteranceId, text]
+        required: [type, utteranceId, confirmedText, pendingText]
         properties:
           type:
             type: string
             enum: [partial]
           utteranceId:
             $ref: '#/components/schemas/Tsid'
-          text:
+          confirmedText:
             type: string
-            minLength: 1
+            description: 업체가 확정한 토큰. 이 발화가 끝날 때까지 안 바뀐다.
             example: 오늘 회의에서는
+          pendingText:
+            type: string
+            description: 다음 snapshot이 통째로 갈아치운다. 앞에 붙는 공백은 어절 경계다.
+            example: ' 온보딩'
       examples:
         - name: partial
           payload:
             type: partial
             utteranceId: 0HZX2K7M9Q4AC
-            text: 오늘 회의에서는
+            confirmedText: 오늘 회의에서는
+            pendingText: ' 온보딩'
     FinalEvent:
       name: FinalEvent
       title: 저장이 완료된 확정 전사 segment
@@ -525,10 +541,13 @@ components:
     NoteTranscriptPartialEvent:
       name: NoteTranscriptPartialEvent
       title: 노트의 진행 중인 누적 전사
+      description: |
+        본문이 두 토막인 근거는 `PartialEvent`에 있다. **뷰어에게도 같은 경계를 준다** —
+        한쪽만 가르면 녹음하는 사람과 보는 사람이 같은 발화를 다른 농도로 읽는다.
       payload:
         type: object
         additionalProperties: false
-        required: [type, transcriptionSessionId, utteranceId, text]
+        required: [type, transcriptionSessionId, utteranceId, confirmedText, pendingText]
         properties:
           type:
             type: string
@@ -537,16 +556,18 @@ components:
             $ref: '#/components/schemas/Tsid'
           utteranceId:
             $ref: '#/components/schemas/Tsid'
-          text:
+          confirmedText:
             type: string
-            minLength: 1
+          pendingText:
+            type: string
       examples:
         - name: partial
           payload:
             type: transcript.partial
             transcriptionSessionId: 0HZX2K7M9Q4AB
             utteranceId: 0HZX2K7M9Q4AC
-            text: 오늘 회의에서는
+            confirmedText: 오늘 회의에서는
+            pendingText: ' 온보딩'
     NoteTranscriptFinalEvent:
       name: NoteTranscriptFinalEvent
       title: 노트에 저장된 확정 전사

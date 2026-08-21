@@ -17,7 +17,8 @@ sealed interface TranscriptionServerMessage {
         override val type = TranscriptionServerMessageType.CONNECTED
     }
 
-    data class Partial(val utteranceId: String, val text: String) : TranscriptionServerMessage {
+    data class Partial(val utteranceId: String, val confirmedText: String, val pendingText: String) :
+        TranscriptionServerMessage {
         override val type = TranscriptionServerMessageType.PARTIAL
     }
 
@@ -53,7 +54,11 @@ sealed interface TranscriptionServerMessage {
         fun from(event: TranscriptionStreamEvent): TranscriptionServerMessage = when (event) {
             is TranscriptionStreamEvent.Connected -> Connected(event.sessionId)
 
-            is TranscriptionStreamEvent.Partial -> Partial(event.utteranceId, event.text)
+            is TranscriptionStreamEvent.Partial -> Partial(
+                utteranceId = event.utteranceId,
+                confirmedText = event.confirmedText,
+                pendingText = event.pendingText,
+            )
 
             is TranscriptionStreamEvent.Final -> Final(
                 segmentId = event.segmentId,

@@ -7,7 +7,8 @@ sealed interface NoteTopicMessage {
         override val type: String = "transcript.partial",
         val transcriptionSessionId: String,
         val utteranceId: String,
-        val text: String,
+        val confirmedText: String,
+        val pendingText: String,
     ) : NoteTopicMessage
 
     data class TranscriptFinal(

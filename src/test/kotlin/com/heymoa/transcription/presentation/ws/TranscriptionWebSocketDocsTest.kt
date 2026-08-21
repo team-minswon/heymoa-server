@@ -18,7 +18,9 @@ class TranscriptionWebSocketDocsTest {
             "ConnectedEvent" to TranscriptionServerMessage.Connected(DocsFixtures.SESSION_ID),
             "PartialEvent" to TranscriptionServerMessage.Partial(
                 utteranceId = DocsFixtures.SEGMENT_ID,
-                text = "오늘 회의에서는",
+                confirmedText = "오늘 회의에서는",
+                // **빈 토막도 키는 나가야 한다** — web 이 strictObject 로 받아서 없으면 거절한다.
+                pendingText = " 온보딩",
             ),
             "FinalEvent" to TranscriptionServerMessage.Final(
                 segmentId = DocsFixtures.SEGMENT_ID,
