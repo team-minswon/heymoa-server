@@ -14,7 +14,8 @@
 --
 --   ALTER TABLE transcript_segments ADD COLUMN utterance_id VARCHAR(13);
 --
--- 전진 배포는 안전하다 — 컨테이너가 하나라 옛 앱이 죽은 뒤에 Flyway 가 돈다.
+-- 배포 토폴로지(인스턴스가 몇이고 옛 앱이 언제 죽나)는 여기 안 적는다. 체크섬이 이 파일을
+-- 주석까지 동결하므로, 그 사실이 바뀌는 날 고칠 수가 없다. PR 의 Impact 에 있다.
 --
 -- 살아 있는 utteranceId 는 전부 메모리 값이다 — RuntimeContext.activeUtteranceId 가
 -- WebSocket 이벤트로 나갈 뿐 이 컬럼을 거치지 않는다. 그래서 이 컬럼을 지워도 화면은

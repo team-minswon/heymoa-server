@@ -805,8 +805,11 @@ class TranscriptionStreamHandler(
         // 끊긴 스트림이 <end> 없이 남긴 확정 토큰을 마저 저장합니다. 버리면 그 발화가 사라집니다.
         context.accumulator.drain(context.streamOriginMs)?.let { persistUtterance(context, it) }
         // 발화 상태만 내리고 activeUtteranceId는 여기서 손대지 않습니다. 낼 발화가 있었으면
-        // 바로 위 `persistUtterance`가 이미 회전시켰고, 없었으면 그 발화가 끊김을 건너 계속
-        // 이어지는 것이라 새 이름표를 붙일 이유가 없습니다.
+        // 바로 위 `persistUtterance`가 이미 회전시켰고, 없었으면 그 발화가 **아직 `<end>`를 못
+        // 받은 것**이라 새 이름표를 붙일 이유가 없습니다.
+        //
+        // 이어지는 것은 **경계이지 글자가 아닙니다** — `drain`은 어느 쪽이든 누적 텍스트를
+        // 비우므로 재연결 뒤 `confirmedText`가 앞을 이어받지 않습니다.
         //
         // **클라이언트가 id로 지우는 것이 아닙니다** — final을 받으면 id와 무관하게 살아 있는
         // partial을 비웁니다(heymoa-web `transcript-reducer`). 예전 주석이 그 반대로 적혀
