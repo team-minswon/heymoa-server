@@ -5,8 +5,16 @@
 -- 실제로 쓰는 코드도 읽는 코드도 한 번도 없었다 — Command 에 필드가 없어 아무도 채우지
 -- 않았고, DAO·조회 DTO·REST 응답 어디에서도 안 읽는다.
 --
--- **되돌릴 것이 없다.** 지우는 시점에 11,722 행 전부 NULL 이라 잃는 값이 0 이다. 되살리려면
--- 컬럼만 다시 추가하면 되고, 그때 채울 값은 어차피 처음부터 없었다.
+-- **되돌릴 값이 없다.** 2026-08-23 기준 11,722 행 전부 NULL 이고, 채우는 코드가 없으므로
+-- 그 뒤에 쌓인 행도 전부 NULL 이다. 잃는 값이 0 이다.
+--
+-- **앱만 이전 이미지로 되돌릴 수는 없다.** 옛 이미지의 TranscriptSegment 매핑에는 이 필드가
+-- 살아 있어 Hibernate 가 모든 SELECT 에 utterance_id 를 싣고, 컬럼이 없으면 조회가 죽는다.
+-- 되돌리려면 컬럼을 먼저 살려야 한다.
+--
+--   ALTER TABLE transcript_segments ADD COLUMN utterance_id VARCHAR(13);
+--
+-- 전진 배포는 안전하다 — 컨테이너가 하나라 옛 앱이 죽은 뒤에 Flyway 가 돈다.
 --
 -- 살아 있는 utteranceId 는 전부 메모리 값이다 — RuntimeContext.activeUtteranceId 가
 -- WebSocket 이벤트로 나갈 뿐 이 컬럼을 거치지 않는다. 그래서 이 컬럼을 지워도 화면은

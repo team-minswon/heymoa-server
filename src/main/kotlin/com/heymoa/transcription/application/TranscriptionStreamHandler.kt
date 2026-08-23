@@ -578,13 +578,20 @@ class TranscriptionStreamHandler(
             if (context.terminal) return
             persistUtterance(context, utterance)
         }
-        // **저장보다 뒤다.** 표시 뒤에 남은 토큰은 **다음 발화의 첫 글자**인데, 앞서 보내면
-        // 끝나는 발화의 `utteranceId` 를 달고 나간다. 그 id 는 바로 뒤 `Final` 이 「끝났다」로
-        // 처리하므로 화면이 그 글자를 같이 지운다 — 다음 응답(평균 288ms)까지 입력줄이 빈다.
+        // **저장보다 뒤다. 여기서는 순서가 전부다.**
         //
-        // 계약이 `utteranceId` 를 「확정된 발화의 partial 표시를 지우고 새 발화를 시작할
-        // 기준」으로 정의한다. 경계 반대쪽 글자에 그 id 를 붙이면 기준이 기준이 아니게 된다.
-        // `persistUtterance` 가 id 를 회전시킨 뒤에 보내야 새 발화가 제 이름표를 단다.
+        // 표시 뒤에 남은 토큰은 **다음 발화의 첫 글자**다. 클라이언트는 final 을 받으면
+        // **`utteranceId` 를 안 보고** 살아 있는 partial 을 비운다 (heymoa-web
+        // `transcript-reducer` 의 final 분기 — id 는 최신성을 안 뜻해서 그렇게 짰다).
+        // 그래서 final 앞에 보내면 그 글자가 곧바로 지워지고 **다음 응답까지 입력줄이 빈다.**
+        // 실측 배치 간격이 288ms 다.
+        //
+        // **id 회전은 화면이 아니라 계약을 맞춘다.** 계약이 `confirmedText` 를 「이 발화가
+        // 끝날 때까지 안 바뀐다」로 정의하는데(asyncapi `PartialEvent`), 끝난 발화의 id 로
+        // 다음 발화의 글자를 보내면 같은 id 아래에서 그 값이 갈아치워진다.
+        //
+        // 둘을 섞지 마라 — 「id 만 새로 주면 화면이 안 지운다」로 읽으면 이 호출을 다시
+        // 위로 올리게 되고, 클라이언트가 id 를 안 보므로 그때 결함이 그대로 돌아온다.
         emitPartial(context, result.confirmedText, result.pendingText)
     }
 
@@ -674,6 +681,13 @@ class TranscriptionStreamHandler(
      * 규칙이 흔들려도 client 파싱이 안 끊기게 하려고 형식을 느슨히 둔 것입니다.
      */
     private fun emitPartial(context: RuntimeContext, confirmedText: String, pendingText: String) {
+        // **끝난 세션은 아무것도 안 내보낸다.** 소켓은 `emit` 이 막지만 노트 토픽은
+        // `publishTopicEvent` 가 그대로 통과시킨다 — 여기서 막지 않으면 방금 오류를 받고
+        // 내려간 회의의 글자가 다른 사람 화면에 뜬다.
+        //
+        // 부르는 쪽 루프의 검사로는 모자란다. 검사가 루프 **안**에 있어서 마지막 발화가
+        // 실패하면 재검사 없이 루프가 끝나고 여기까지 온다.
+        if (context.terminal) return
         if (confirmedText.isBlank() && pendingText.isBlank()) return
         context.hasActivePartial = true
         if (!context.firstPartialRecorded) {
@@ -790,9 +804,13 @@ class TranscriptionStreamHandler(
         context.connection = connection
         // 끊긴 스트림이 <end> 없이 남긴 확정 토큰을 마저 저장합니다. 버리면 그 발화가 사라집니다.
         context.accumulator.drain(context.streamOriginMs)?.let { persistUtterance(context, it) }
-        // 발화 상태만 내리고 activeUtteranceId는 그대로 둡니다. 클라이언트는 utteranceId별로
-        // partial을 들고 있다가 같은 id의 final에서 지우므로(heymoa-web transcript-reducer),
-        // 여기서 id를 새로 발급하면 끊기기 직전의 partial이 지워질 기회를 잃고 화면에 남습니다.
+        // 발화 상태만 내리고 activeUtteranceId는 여기서 손대지 않습니다. 낼 발화가 있었으면
+        // 바로 위 `persistUtterance`가 이미 회전시켰고, 없었으면 그 발화가 끊김을 건너 계속
+        // 이어지는 것이라 새 이름표를 붙일 이유가 없습니다.
+        //
+        // **클라이언트가 id로 지우는 것이 아닙니다** — final을 받으면 id와 무관하게 살아 있는
+        // partial을 비웁니다(heymoa-web `transcript-reducer`). 예전 주석이 그 반대로 적혀
+        // 있었는데, 그것을 근거로 삼으면 여기 판단이 틀린 전제 위에 서게 됩니다.
         context.hasActivePartial = false
         context.reconnecting = false
         emitCaptureStateLocked(context, TranscriptionStreamEvent.CaptureState.State.LIVE)
