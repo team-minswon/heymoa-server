@@ -548,28 +548,19 @@ class TranscriptionStreamHandler(
      * 아니게 되기 때문입니다. 저장은 발화가 끝났을 때 한 번입니다.
      */
     private fun acceptTokens(context: RuntimeContext, event: SonioxRealtimeTranscriptionEvent.Tokens) {
-        // **말이 사라지는 두 경로를 여기서 잡는다.** 둘 다 되돌릴 수 없는 유실이라 `ERROR` 다 —
-        // 재시도도 폴백도 없고, 사라진 말은 영영 안 돌아온다 (rule `logging`).
-        // 평소에는 한 줄도 안 찍힌다. **찍히는 순간이 곧 신호다.**
-        // **말은 안 싣는다** — 개수만으로 판정에 충분하다.
+        // 한 응답에 표시가 여럿인 것은 **정상이다** — 두 사람이 거의 동시에 말을 맺으면
+        // 그렇게 온다. 예전에는 그때 앞 발화를 잃어서 ERROR 를 찍었다 (APP-476).
+        // 집계는 남긴다. 이 값이 곧 「이 회의에서 사람들이 얼마나 겹쳐 말했나」다.
         val markers = event.tokens.count { it.isMarker }
         context.batches++
         context.endMarkers += markers
         context.maxMarkersPerBatch = maxOf(context.maxMarkersPerBatch, markers)
-        if (markers > 1) {
-            // `accept` 가 발화를 하나만 돌려주므로 **앞 발화가 통째로 버려진다**
-            log.error(
-                "한 응답에 발화 끝이 여럿입니다 — 앞 발화가 유실됩니다: sessionId={}, markers={}, " +
-                    "finals={}, partials={}",
-                context.sessionId,
-                markers,
-                event.tokens.count { it.isFinal && !it.isMarker },
-                event.tokens.count { !it.isFinal && !it.isMarker },
-            )
-        }
         val result = context.accumulator.accept(event.tokens, context.streamOriginMs)
         if (result.discardedPartials > 0) {
-            // 확정되기 전에 발화가 끝났다. 화면에 떴던 말이 저장 없이 사라진다
+            // **말이 사라지는 경로를 여기서 잡는다.** 되돌릴 수 없는 유실이라 `ERROR` 다 —
+            // 재시도도 폴백도 없고, 사라진 말은 영영 안 돌아온다 (rule `logging`).
+            // 평소에는 한 줄도 안 찍힌다. **찍히는 순간이 곧 신호다.**
+            // **말은 안 싣는다** — 개수만으로 판정에 충분하다.
             context.discardedPartials += result.discardedPartials
             log.error(
                 "확정 전에 발화가 끝나 화면의 말을 버립니다: sessionId={}, discardedTokens={}",
@@ -578,7 +569,16 @@ class TranscriptionStreamHandler(
             )
         }
         emitPartial(context, result.confirmedText, result.pendingText)
-        result.completed?.let { persistUtterance(context, it) }
+        // **전부 저장한다.** 하나만 꺼내면 나머지가 사라진다.
+        //
+        // **중간에 죽으면 멈춘다.** `persistUtterance` 는 저장에 실패하면 `failLocked` 로
+        // 세션을 끝내는데, 그 뒤로도 루프가 돌면 이미 봉인된 세션에 행이 더 들어간다.
+        // 소켓은 `emit` 이 막지만 노트 토픽은 그보다 먼저 나가서, 방금 오류를 받고 내려간
+        // 회의의 전사 한 줄이 다른 사람 화면에 뜬다.
+        for (utterance in result.completed) {
+            if (context.terminal) return
+            persistUtterance(context, utterance)
+        }
     }
 
     /**
