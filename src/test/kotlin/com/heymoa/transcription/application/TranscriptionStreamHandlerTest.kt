@@ -2,6 +2,7 @@ package com.heymoa.transcription.application
 
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.heymoa.note.application.event.NoteTranscriptFinalEvent
+import com.heymoa.note.application.event.NoteTranscriptPartialEvent
 import com.heymoa.note.domain.RecordingSeal
 import com.heymoa.transcription.application.dto.ActivatedTranscriptionSession
 import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
@@ -21,7 +22,9 @@ import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionExceptio
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldNotBeIn
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
@@ -225,7 +228,7 @@ class TranscriptionStreamHandlerTest :
 
             // **APP-476.** 두 사람이 거의 동시에 말을 맺으면 한 응답에 표시가 둘 온다.
             // 발화를 하나만 꺼내던 때는 앞엣것이 저장도 발행도 없이 사라졌다.
-            it("한 응답에 발화 끝이 둘이면 둘 다 저장하고 final 도 둘 보낸다") {
+            it("한 응답에 발화 끝이 둘이면 둘 다 저장하고 final 도 둘 보내며 꼬리는 새 id 로 나간다") {
                 val fixture = fixture()
                 val events = fixture.connect()
 
@@ -234,6 +237,7 @@ class TranscriptionStreamHandlerTest :
                     token("<end>", 2_000, 2_000),
                     token("네", 2_100, 2_300),
                     token("<end>", 2_300, 2_300),
+                    token(" 그러면", 2_400, 2_700),
                 )
 
                 verify(exactly = 2) { fixture.persistence(any()) }
@@ -241,6 +245,42 @@ class TranscriptionStreamHandlerTest :
                 finals.map { it.text } shouldBe listOf("지식 그래프 좋네요", "네")
                 // 발화마다 제 id 를 든다 — 같은 id 면 화면에서 뒤엣것이 앞엣것을 지운다
                 finals.map { it.utteranceId }.distinct().size shouldBe 2
+                // **꼬리는 id 가 두 번 회전한 뒤에 나간다.** 둘 중 어느 것과도 같으면 안 된다 —
+                // 화면이 그 id 의 final 로 이 글자를 지운다
+                val partial = events.filterIsInstance<TranscriptionStreamEvent.Partial>().single()
+                partial.confirmedText shouldBe "그러면"
+                partial.utteranceId shouldNotBeIn finals.map { it.utteranceId }
+            }
+
+            // **APP-477.** 표시 뒤에 남은 토큰은 다음 발화의 첫 글자다. 앞서 보내면 끝나는
+            // 발화의 id 를 달고 나가고, 바로 뒤 final 이 그 id 를 끝내면서 화면이 그 글자를
+            // 같이 지운다. 계약이 utteranceId 를 발화 경계의 기준으로 정의한다.
+            it("표시 뒤에 남은 글자는 final 다음에 새 utteranceId 로 나간다") {
+                val fixture = fixture()
+                val events = fixture.connect()
+
+                fixture.tokens(
+                    token("안녕하세요", 0, 2_000),
+                    token("<end>", 2_000, 2_000),
+                    token(" 다음", 2_100, 2_400),
+                )
+
+                // 저장·final 이 먼저고 partial 이 뒤다
+                fixture.order.shouldContainExactly(
+                    "authorize",
+                    "soniox",
+                    "activate",
+                    "Connected",
+                    "persist",
+                    "Final",
+                    "Partial",
+                )
+                val final = events.filterIsInstance<TranscriptionStreamEvent.Final>().single()
+                val partial = events.filterIsInstance<TranscriptionStreamEvent.Partial>().single()
+                final.text shouldBe "안녕하세요"
+                partial.confirmedText shouldBe "다음"
+                // **끝난 발화의 id 를 달면 안 된다.** 화면이 그 id 의 final 로 이 글자를 지운다
+                partial.utteranceId shouldNotBe final.utteranceId
             }
 
             // 첫 발화 저장이 실패하면 `failLocked` 가 세션을 끝내고 소리를 봉인한다.
@@ -260,6 +300,24 @@ class TranscriptionStreamHandlerTest :
                 verify(exactly = 1) { fixture.persistence(any()) }
                 verify(exactly = 0) {
                     fixture.eventPublisher.publishEvent(any<NoteTranscriptFinalEvent>())
+                }
+            }
+
+            // 소켓은 `emit` 의 terminal 검사가 막지만 **노트 토픽은 안 막힌다.** 루프가
+            // 멈추면서 `emitPartial` 까지 안 도는 것이 그 자리를 대신 지킨다.
+            it("저장이 실패해 세션이 끝나면 남은 글자의 partial 도 안 나간다") {
+                val fixture = fixture()
+                fixture.connect()
+                every { fixture.persistence(any()) } throws IllegalStateException("저장 실패")
+
+                fixture.tokens(
+                    token("앞말", 0, 2_000),
+                    token("<end>", 2_000, 2_000),
+                    token(" 다음", 2_100, 2_400),
+                )
+
+                verify(exactly = 0) {
+                    fixture.eventPublisher.publishEvent(any<NoteTranscriptPartialEvent>())
                 }
             }
 

@@ -37,11 +37,6 @@ class TranscriptSegment private constructor(
     @Column(nullable = false, columnDefinition = "TEXT")
     val text: String = text.trim()
 
-    /** partial 을 이어 붙일 키. 발화 하나에 하나다. */
-    @Column(length = 13)
-    var utteranceId: String? = null
-        protected set
-
     /** PRO-32 가 회의 뒤에 채운다. 겹침이 0이면 붙지 않는다. */
     @Column(length = 8)
     var speakerLabel: String? = null
