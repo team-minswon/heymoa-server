@@ -2,6 +2,7 @@ package com.heymoa.transcription.domain
 
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent.Token
 import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 
@@ -16,7 +17,7 @@ class UtteranceAccumulatorTest :
 
                 val result = accumulator.accept(listOf(token("오늘", 0, 400, true)), streamOriginMs = 0)
 
-                result.completed.shouldBeNull()
+                result.completed.shouldBeEmpty()
                 result.confirmedText shouldBe "오늘"
                 result.pendingText shouldBe ""
             }
@@ -27,7 +28,7 @@ class UtteranceAccumulatorTest :
 
                 val result = accumulator.accept(listOf(token(Token.END_MARKER, 400, 400, true)), 0)
 
-                val utterance = checkNotNull(result.completed)
+                val utterance = result.completed.single()
                 utterance.text shouldBe "오늘"
                 utterance.startedAtMs shouldBe 0
                 utterance.endedAtMs shouldBe 400
@@ -76,9 +77,8 @@ class UtteranceAccumulatorTest :
                 val accumulator = UtteranceAccumulator()
                 accumulator.accept(listOf(token("이어서", 0, 500, true)), streamOriginMs = 600_000)
 
-                val utterance = checkNotNull(
-                    accumulator.accept(listOf(token(Token.END_MARKER, 500, 500, true)), 600_000).completed,
-                )
+                val utterance =
+                    accumulator.accept(listOf(token(Token.END_MARKER, 500, 500, true)), 600_000).completed.single()
                 utterance.startedAtMs shouldBe 600_000
                 utterance.endedAtMs shouldBe 600_500
             }
@@ -86,7 +86,7 @@ class UtteranceAccumulatorTest :
             it("빈 발화는 안 낸다") {
                 val accumulator = UtteranceAccumulator()
 
-                accumulator.accept(listOf(token(Token.END_MARKER, 0, 0, true)), 0).completed.shouldBeNull()
+                accumulator.accept(listOf(token(Token.END_MARKER, 0, 0, true)), 0).completed.shouldBeEmpty()
             }
 
             // finalize 는 「여기까지가 끝」이라 남은 확정 토큰이 발화로 나와야 한다.
@@ -96,7 +96,7 @@ class UtteranceAccumulatorTest :
 
                 val result = accumulator.accept(listOf(token(Token.FINALIZE_MARKER, 300, 300, true)), 0)
 
-                checkNotNull(result.completed).text shouldBe "마지막"
+                result.completed.single().text shouldBe "마지막"
             }
 
             it("한 응답에 확정과 발화 끝이 같이 와도 처리한다") {
@@ -111,7 +111,7 @@ class UtteranceAccumulatorTest :
                     0,
                 )
 
-                checkNotNull(result.completed).text shouldBe "안녕하세요"
+                result.completed.single().text shouldBe "안녕하세요"
                 result.confirmedText shouldBe ""
                 result.pendingText shouldBe ""
             }
@@ -123,7 +123,7 @@ class UtteranceAccumulatorTest :
 
                 val result = acc.accept(listOf(token("<end>", 400, 400, true)), 0)
 
-                result.completed shouldBe null
+                result.completed.shouldBeEmpty()
                 result.discardedPartials shouldBe 1
             }
 
@@ -138,7 +138,7 @@ class UtteranceAccumulatorTest :
                     0,
                 )
 
-                result.completed?.text shouldBe "안녕"
+                result.completed.single().text shouldBe "안녕"
                 result.discardedPartials shouldBe 0
             }
 
@@ -148,6 +148,92 @@ class UtteranceAccumulatorTest :
                 val result = acc.accept(listOf(token("네", 0, 200, true), token("<end>", 200, 200, true)), 0)
 
                 result.discardedPartials shouldBe 0
+            }
+
+            // **APP-476 이 여기서 터졌다.** 두 사람이 거의 동시에 말을 맺으면 한 응답에
+            // 표시가 둘 온다 — 실제 운영 응답의 모양 그대로다. 발화를 하나만 돌려주던
+            // 때는 뒤엣것이 앞엣것을 덮어, 내용을 버리고 맞장구만 남겼다.
+            it("한 응답에 발화 끝이 둘이면 발화를 둘 다 낸다") {
+                val accumulator = UtteranceAccumulator()
+
+                val result = accumulator.accept(
+                    listOf(
+                        token("지식 그래프 ", 0, 1_200, true),
+                        token("좋네요", 1_200, 2_000, true),
+                        token(Token.END_MARKER, 2_000, 2_000, true),
+                        token("네", 2_100, 2_300, true),
+                        token(Token.END_MARKER, 2_300, 2_300, true),
+                    ),
+                    streamOriginMs = 0,
+                )
+
+                result.completed.map { it.text } shouldBe listOf("지식 그래프 좋네요", "네")
+                // 좌표도 각자 제 것을 든다 — 하나로 뭉치면 화자 매핑이 어긋난다
+                result.completed.map { it.startedAtMs } shouldBe listOf(0L, 2_100L)
+                result.completed.map { it.endedAtMs } shouldBe listOf(2_000L, 2_300L)
+                result.confirmedText shouldBe ""
+                result.pendingText shouldBe ""
+            }
+
+            it("표시가 셋이어도 전부 낸다") {
+                val accumulator = UtteranceAccumulator()
+
+                val result = accumulator.accept(
+                    listOf(
+                        token("하나", 0, 300, true),
+                        token(Token.END_MARKER, 300, 300, true),
+                        token("둘", 400, 700, true),
+                        token(Token.END_MARKER, 700, 700, true),
+                        token("셋", 800, 1_100, true),
+                        token(Token.END_MARKER, 1_100, 1_100, true),
+                    ),
+                    0,
+                )
+
+                result.completed.map { it.text } shouldBe listOf("하나", "둘", "셋")
+            }
+
+            // 표시 사이가 비어 있으면 낼 것이 없다. 그 자리를 건너뛰고 나머지는 살아야 한다.
+            it("표시가 여럿인데 사이가 비어도 나머지는 낸다") {
+                val accumulator = UtteranceAccumulator()
+
+                val result = accumulator.accept(
+                    listOf(
+                        token("앞말", 0, 300, true),
+                        token(Token.END_MARKER, 300, 300, true),
+                        token(Token.END_MARKER, 300, 300, true),
+                        token("뒷말", 400, 700, true),
+                        token(Token.END_MARKER, 700, 700, true),
+                    ),
+                    0,
+                )
+
+                result.completed.map { it.text } shouldBe listOf("앞말", "뒷말")
+                // 빈 표시에서는 버릴 비확정도 없었다
+                result.discardedPartials shouldBe 0
+            }
+
+            // 마지막 표시 뒤에 온 토큰은 다음 발화의 시작이다. 화면으로만 나가야 한다.
+            it("마지막 표시 뒤의 토큰은 다음 발화로 남는다") {
+                val accumulator = UtteranceAccumulator()
+
+                val result = accumulator.accept(
+                    listOf(
+                        token("앞말", 0, 300, true),
+                        token(Token.END_MARKER, 300, 300, true),
+                        token("네", 400, 600, true),
+                        token(Token.END_MARKER, 600, 600, true),
+                        token("이어서", 700, 900, true),
+                        token(" 말하면", 900, 1_200, false),
+                    ),
+                    0,
+                )
+
+                result.completed.map { it.text } shouldBe listOf("앞말", "네")
+                result.confirmedText shouldBe "이어서"
+                result.pendingText shouldBe " 말하면"
+                // 아직 표시가 안 왔으니 저장은 안 된다
+                checkNotNull(accumulator.drain(0)).text shouldBe "이어서"
             }
 
             it("스트림이 끝나면 남은 확정 토큰을 버리지 않는다") {

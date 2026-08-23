@@ -45,8 +45,18 @@ class UtteranceAccumulator {
         val confirmedText: String,
         /** 다음 응답이 **통째로** 갈아치운다. 앞에 붙는 공백은 어절 경계라 안 지운다. */
         val pendingText: String,
-        /** 발화가 끝났으면 그 발화. 아니면 `null`. */
-        val completed: Utterance?,
+        /**
+         * 이 응답에서 끝난 발화들. 없으면 빈 목록이다.
+         *
+         * **목록인 이유는 한 응답에 발화 끝 표시가 둘 이상 오기 때문이다.** 두 사람이 거의
+         * 동시에 말을 맺으면 그렇게 온다 — 한 사람이 문장을 끝내고 다른 사람이 곧바로
+         * 「네」로 받는, 회의에서 가장 흔한 장면이다.
+         *
+         * 예전에는 변수 하나에 담아 **뒤엣것이 앞엣것을 덮었다.** 남는 쪽이 맞장구라 내용을
+         * 버리고 추임새를 남겼다. 2026-08-23 회의에서 6발화 약 25초가 그렇게 사라졌다
+         * (APP-476).
+         */
+        val completed: List<Utterance>,
         /**
          * 발화 끝 표시에서 **버린 비확정 토큰 수.**
          *
@@ -65,7 +75,7 @@ class UtteranceAccumulator {
      * 스트림마다 0부터라 이 값을 더해야 회의 축이 된다.
      */
     fun accept(tokens: List<Token>, streamOriginMs: Long): AcceptResult {
-        var completed: Utterance? = null
+        val completed = mutableListOf<Utterance>()
         var discarded = 0
         val nextPartial = mutableListOf<Token>()
 
@@ -80,8 +90,7 @@ class UtteranceAccumulator {
                     // 정상 전이다. 낼 것이 없는데 비확정만 버렸을 때가 진짜 유실이다.
                     //
                     // 앞서 세는 자리를 잘못 잡아 정상 전이를 유실로 신고했다.
-                    if (utterance == null) discarded += pending
-                    completed = utterance ?: completed
+                    if (utterance == null) discarded += pending else completed += utterance
                 }
 
                 token.isFinal -> confirmed += token

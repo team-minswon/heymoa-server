@@ -223,6 +223,26 @@ class TranscriptionStreamHandlerTest :
                     .map { it.utteranceId }.distinct().size shouldBe 2
             }
 
+            // **APP-476.** 두 사람이 거의 동시에 말을 맺으면 한 응답에 표시가 둘 온다.
+            // 발화를 하나만 꺼내던 때는 앞엣것이 저장도 발행도 없이 사라졌다.
+            it("한 응답에 발화 끝이 둘이면 둘 다 저장하고 final 도 둘 보낸다") {
+                val fixture = fixture()
+                val events = fixture.connect()
+
+                fixture.tokens(
+                    token("지식 그래프 좋네요", 0, 2_000),
+                    token("<end>", 2_000, 2_000),
+                    token("네", 2_100, 2_300),
+                    token("<end>", 2_300, 2_300),
+                )
+
+                verify(exactly = 2) { fixture.persistence(any()) }
+                val finals = events.filterIsInstance<TranscriptionStreamEvent.Final>()
+                finals.map { it.text } shouldBe listOf("지식 그래프 좋네요", "네")
+                // 발화마다 제 id 를 든다 — 같은 id 면 화면에서 뒤엣것이 앞엣것을 지운다
+                finals.map { it.utteranceId }.distinct().size shouldBe 2
+            }
+
             it("빈 frame 과 홀수 byte 및 최대 크기 초과를 client protocol error 로 중단한다") {
                 listOf(byteArrayOf(), byteArrayOf(0), ByteArray(32_002)).forEach { invalid ->
                     val fixture = fixture()
