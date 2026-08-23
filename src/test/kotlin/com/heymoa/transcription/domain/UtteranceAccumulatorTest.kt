@@ -236,6 +236,28 @@ class UtteranceAccumulatorTest :
                 checkNotNull(accumulator.drain(0)).text shouldBe "이어서"
             }
 
+            // `pending` 을 루프 밖으로 끌어올리면 같은 비확정을 표시마다 다시 청구한다.
+            // **표시 둘이 다 비어야 갈린다** — 뒤엣것이 발화를 내면 청구 분기에 안 닿는다.
+            // `take()` 가 partial 을 비우므로 두 번째 표시부터는 0 이어야 맞다.
+            it("표시가 여럿이어도 앞 배치의 비확정은 한 번만 센다") {
+                val acc = UtteranceAccumulator()
+                acc.accept(listOf(token("안녕하세", 0, 400, false)), 0)
+
+                val result = acc.accept(
+                    listOf(
+                        token(Token.END_MARKER, 400, 400, true),
+                        token(Token.END_MARKER, 400, 400, true),
+                        token("뒷말", 500, 700, true),
+                        token(Token.END_MARKER, 700, 700, true),
+                    ),
+                    0,
+                )
+
+                result.completed.map { it.text } shouldBe listOf("뒷말")
+                // 둘로 세면 앞 배치 비확정을 표시마다 다시 청구한 것이다
+                result.discardedPartials shouldBe 1
+            }
+
             it("스트림이 끝나면 남은 확정 토큰을 버리지 않는다") {
                 val accumulator = UtteranceAccumulator()
                 accumulator.accept(listOf(token("끊기기 직전", 0, 400, true)), streamOriginMs = 600_000)

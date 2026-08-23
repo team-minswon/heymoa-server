@@ -243,6 +243,26 @@ class TranscriptionStreamHandlerTest :
                 finals.map { it.utteranceId }.distinct().size shouldBe 2
             }
 
+            // 첫 발화 저장이 실패하면 `failLocked` 가 세션을 끝내고 소리를 봉인한다.
+            // 거기서 안 멈추면 이미 닫힌 세션에 행이 더 들어가고, 노트 토픽으로도 나간다.
+            it("여러 발화 중 첫 저장이 실패하면 뒤엣것을 저장하지 않는다") {
+                val fixture = fixture()
+                fixture.connect()
+                every { fixture.persistence(any()) } throws IllegalStateException("저장 실패")
+
+                fixture.tokens(
+                    token("앞말", 0, 2_000),
+                    token("<end>", 2_000, 2_000),
+                    token("네", 2_100, 2_300),
+                    token("<end>", 2_300, 2_300),
+                )
+
+                verify(exactly = 1) { fixture.persistence(any()) }
+                verify(exactly = 0) {
+                    fixture.eventPublisher.publishEvent(any<NoteTranscriptFinalEvent>())
+                }
+            }
+
             it("빈 frame 과 홀수 byte 및 최대 크기 초과를 client protocol error 로 중단한다") {
                 listOf(byteArrayOf(), byteArrayOf(0), ByteArray(32_002)).forEach { invalid ->
                     val fixture = fixture()
