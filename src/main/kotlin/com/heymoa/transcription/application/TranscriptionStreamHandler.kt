@@ -804,6 +804,9 @@ class TranscriptionStreamHandler(
         context.connection = connection
         // 끊긴 스트림이 <end> 없이 남긴 확정 토큰을 마저 저장합니다. 버리면 그 발화가 사라집니다.
         context.accumulator.drain(context.streamOriginMs)?.let { persistUtterance(context, it) }
+        // **위 저장이 실패했으면 세션은 이미 끝났습니다.** 그대로 내려가면 방금 죽은 세션에
+        // 「재연결 완료」 INFO와 성공 메트릭이 남아, 나중에 로그를 읽는 사람이 살아난 줄 압니다.
+        if (context.terminal) return
         // 발화 상태만 내리고 activeUtteranceId는 여기서 손대지 않습니다. 낼 발화가 있었으면
         // 바로 위 `persistUtterance`가 이미 회전시켰고, 없었으면 그 발화가 **아직 `<end>`를 못
         // 받은 것**이라 새 이름표를 붙일 이유가 없습니다.
@@ -857,7 +860,15 @@ class TranscriptionStreamHandler(
         exception: Exception? = null,
         detail: String? = null,
     ) {
-        if (context.terminal) return
+        // **`terminal` 만으로는 모자란다.** 그 깃발은 아래 저장이 끝난 뒤에 서는데, 그
+        // 저장이 실패하면 `persistUtterance` 가 여기를 다시 부른다. 그때 깃발이 아직 안
+        // 서 있어서 뒷정리가 통째로 두 번 돈다 — 봉인·중단 처리·실패 로그가 두 벌 남고,
+        // 중단 카운터가 부풀고, 브라우저가 오류를 두 번 받는다.
+        //
+        // 깃발을 저장 앞으로 옮기면 안 된다. 그러면 저장은 되는데 `emit` 이 막혀 그 발화가
+        // 화면에 안 뜬다 — 아래 주석이 말하는 50초 사고가 그 모양이다.
+        if (context.terminal || context.failing) return
+        context.failing = true
         // **끝나지 않은 발화를 마저 저장한다.** `<end>` 는 침묵에서 나오므로 쉬지 않고
         // 말하면 안 온다. 그 상태로 끊기면 그때까지 확정된 토큰이 **통째로 사라진다** —
         // 50초를 이어 말한 사람의 말이 한 줄도 안 남는다. 실제로 그랬다.
@@ -1020,6 +1031,14 @@ class TranscriptionStreamHandler(
         /** 가장 긴 발화. 이어 말하면 분 단위가 나오고, 그동안 확정이 하나도 안 남는다. */
         var longestUtteranceMs = 0L
         var terminal = false
+
+        /**
+         * 뒷정리가 도는 중이다.
+         *
+         * [terminal] 은 남은 발화를 저장한 **뒤에** 서므로 그 사이가 비어 있다. 저장이
+         * 실패하면 그 틈으로 `failLocked` 가 다시 들어와 전부 두 번 돈다. 이 값이 그 틈을 막는다.
+         */
+        var failing = false
         var firstPartialRecorded = false
         var hasActivePartial = false
 

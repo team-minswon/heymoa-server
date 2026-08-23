@@ -22,6 +22,7 @@ import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionExceptio
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotBeIn
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -319,6 +320,26 @@ class TranscriptionStreamHandlerTest :
                 verify(exactly = 0) {
                     fixture.eventPublisher.publishEvent(any<NoteTranscriptPartialEvent>())
                 }
+            }
+
+            // 뒷정리는 남은 발화를 저장한 **뒤에** terminal 을 세운다. 그 저장이 실패하면
+            // 틈으로 다시 들어와 봉인·중단 처리·오류 발송이 전부 두 벌 난다.
+            it("저장이 실패하며 남은 글자까지 실패해도 뒷정리는 한 번만 돈다") {
+                val fixture = fixture()
+                val events = fixture.connect()
+                every { fixture.persistence(any()) } throws IllegalStateException("저장 실패")
+
+                // 꼬리가 있어야 뒷정리 안의 drain 이 저장을 한 번 더 시도한다 — 그 두 번째
+                // 실패가 재진입을 만든다. 꼬리가 없으면 이 결함이 안 난다
+                fixture.tokens(
+                    token("앞말", 0, 2_000),
+                    token("<end>", 2_000, 2_000),
+                    token(" 다음", 2_100, 2_400),
+                )
+
+                events.filterIsInstance<TranscriptionStreamEvent.Error>() shouldHaveSize 1
+                verify(exactly = 1) { fixture.lifecycle.interrupt(sessionId, any()) }
+                verify(exactly = 1) { fixture.lifecycle.sealAudio(any(), any(), any(), any(), any()) }
             }
 
             it("빈 frame 과 홀수 byte 및 최대 크기 초과를 client protocol error 로 중단한다") {
