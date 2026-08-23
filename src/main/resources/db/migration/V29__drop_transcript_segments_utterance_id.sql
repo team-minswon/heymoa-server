@@ -1,0 +1,16 @@
+-- transcript_segments.utterance_id 를 지운다 (APP-477).
+--
+-- V25 가 「partial 을 이어 붙일 키」로 넣었으나, 이어 붙이기는 **클라이언트가 메모리에서**
+-- 한다. 서버는 발화가 끝난 뒤에만 행을 쓰므로 저장 시점에 그 키는 이미 쓸모를 다했다.
+-- 실제로 쓰는 코드도 읽는 코드도 한 번도 없었다 — Command 에 필드가 없어 아무도 채우지
+-- 않았고, DAO·조회 DTO·REST 응답 어디에서도 안 읽는다.
+--
+-- **되돌릴 것이 없다.** 지우는 시점에 11,722 행 전부 NULL 이라 잃는 값이 0 이다. 되살리려면
+-- 컬럼만 다시 추가하면 되고, 그때 채울 값은 어차피 처음부터 없었다.
+--
+-- 살아 있는 utteranceId 는 전부 메모리 값이다 — RuntimeContext.activeUtteranceId 가
+-- WebSocket 이벤트로 나갈 뿐 이 컬럼을 거치지 않는다. 그래서 이 컬럼을 지워도 화면은
+-- 아무것도 안 잃는다.
+--
+-- speaker_label 과 tokens 는 안 건드린다. 둘은 실제로 채워지고 읽힌다.
+ALTER TABLE transcript_segments DROP COLUMN utterance_id;

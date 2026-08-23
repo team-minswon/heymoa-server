@@ -22,6 +22,7 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
@@ -241,6 +242,37 @@ class TranscriptionStreamHandlerTest :
                 finals.map { it.text } shouldBe listOf("지식 그래프 좋네요", "네")
                 // 발화마다 제 id 를 든다 — 같은 id 면 화면에서 뒤엣것이 앞엣것을 지운다
                 finals.map { it.utteranceId }.distinct().size shouldBe 2
+            }
+
+            // **APP-477.** 표시 뒤에 남은 토큰은 다음 발화의 첫 글자다. 앞서 보내면 끝나는
+            // 발화의 id 를 달고 나가고, 바로 뒤 final 이 그 id 를 끝내면서 화면이 그 글자를
+            // 같이 지운다. 계약이 utteranceId 를 발화 경계의 기준으로 정의한다.
+            it("표시 뒤에 남은 글자는 final 다음에 새 utteranceId 로 나간다") {
+                val fixture = fixture()
+                val events = fixture.connect()
+
+                fixture.tokens(
+                    token("안녕하세요", 0, 2_000),
+                    token("<end>", 2_000, 2_000),
+                    token(" 다음", 2_100, 2_400),
+                )
+
+                // 저장·final 이 먼저고 partial 이 뒤다
+                fixture.order.shouldContainExactly(
+                    "authorize",
+                    "soniox",
+                    "activate",
+                    "Connected",
+                    "persist",
+                    "Final",
+                    "Partial",
+                )
+                val final = events.filterIsInstance<TranscriptionStreamEvent.Final>().single()
+                val partial = events.filterIsInstance<TranscriptionStreamEvent.Partial>().single()
+                final.text shouldBe "안녕하세요"
+                partial.confirmedText shouldBe "다음"
+                // **끝난 발화의 id 를 달면 안 된다.** 화면이 그 id 의 final 로 이 글자를 지운다
+                partial.utteranceId shouldNotBe final.utteranceId
             }
 
             // 첫 발화 저장이 실패하면 `failLocked` 가 세션을 끝내고 소리를 봉인한다.

@@ -568,7 +568,6 @@ class TranscriptionStreamHandler(
                 result.discardedPartials,
             )
         }
-        emitPartial(context, result.confirmedText, result.pendingText)
         // **전부 저장한다.** 하나만 꺼내면 나머지가 사라진다.
         //
         // **중간에 죽으면 멈춘다.** `persistUtterance` 는 저장에 실패하면 `failLocked` 로
@@ -579,6 +578,14 @@ class TranscriptionStreamHandler(
             if (context.terminal) return
             persistUtterance(context, utterance)
         }
+        // **저장보다 뒤다.** 표시 뒤에 남은 토큰은 **다음 발화의 첫 글자**인데, 앞서 보내면
+        // 끝나는 발화의 `utteranceId` 를 달고 나간다. 그 id 는 바로 뒤 `Final` 이 「끝났다」로
+        // 처리하므로 화면이 그 글자를 같이 지운다 — 다음 응답(평균 288ms)까지 입력줄이 빈다.
+        //
+        // 계약이 `utteranceId` 를 「확정된 발화의 partial 표시를 지우고 새 발화를 시작할
+        // 기준」으로 정의한다. 경계 반대쪽 글자에 그 id 를 붙이면 기준이 기준이 아니게 된다.
+        // `persistUtterance` 가 id 를 회전시킨 뒤에 보내야 새 발화가 제 이름표를 단다.
+        emitPartial(context, result.confirmedText, result.pendingText)
     }
 
     /**
