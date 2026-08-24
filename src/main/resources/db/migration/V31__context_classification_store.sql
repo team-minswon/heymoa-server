@@ -136,13 +136,16 @@ CREATE TABLE context_candidate_evidence
   end_offset            INTEGER                     NOT NULL,
   rendered_text_hash    VARCHAR(64)                 NOT NULL,
   run_id                VARCHAR(13)                 NOT NULL,
+  output_ordinal        INTEGER                     NOT NULL,
   created_at            TIMESTAMP(6) WITH TIME ZONE NOT NULL,
   updated_at            TIMESTAMP(6) WITH TIME ZONE NOT NULL,
   CONSTRAINT pk_context_candidate_evidence PRIMARY KEY (id),
   CONSTRAINT uk_context_candidate_evidence_anchor UNIQUE (candidate_revision_id, segment_id, evidence_role),
   CONSTRAINT fk_context_candidate_evidence_revision FOREIGN KEY (candidate_revision_id) REFERENCES context_candidate_revisions (id) ON DELETE CASCADE,
   CONSTRAINT fk_context_candidate_evidence_segment FOREIGN KEY (segment_id) REFERENCES transcript_segments (id),
-  CONSTRAINT fk_context_candidate_evidence_run FOREIGN KEY (run_id) REFERENCES context_classification_runs (id)
+  CONSTRAINT fk_context_candidate_evidence_run FOREIGN KEY (run_id) REFERENCES context_classification_runs (id),
+  CONSTRAINT fk_context_candidate_evidence_operation FOREIGN KEY (run_id, output_ordinal)
+    REFERENCES context_operation_events (run_id, output_ordinal)
 );
 
 CREATE TABLE context_candidate_anchors
@@ -156,13 +159,16 @@ CREATE TABLE context_candidate_anchors
   end_offset            INTEGER                     NOT NULL,
   rendered_text_hash    VARCHAR(64)                 NOT NULL,
   run_id                VARCHAR(13)                 NOT NULL,
+  output_ordinal        INTEGER                     NOT NULL,
   created_at            TIMESTAMP(6) WITH TIME ZONE NOT NULL,
   updated_at            TIMESTAMP(6) WITH TIME ZONE NOT NULL,
   CONSTRAINT pk_context_candidate_anchors PRIMARY KEY (id),
   CONSTRAINT uk_context_candidate_anchors_anchor UNIQUE (candidate_revision_id, segment_id),
   CONSTRAINT fk_context_candidate_anchors_revision FOREIGN KEY (candidate_revision_id) REFERENCES context_candidate_revisions (id) ON DELETE CASCADE,
   CONSTRAINT fk_context_candidate_anchors_segment FOREIGN KEY (segment_id) REFERENCES transcript_segments (id),
-  CONSTRAINT fk_context_candidate_anchors_run FOREIGN KEY (run_id) REFERENCES context_classification_runs (id)
+  CONSTRAINT fk_context_candidate_anchors_run FOREIGN KEY (run_id) REFERENCES context_classification_runs (id),
+  CONSTRAINT fk_context_candidate_anchors_operation FOREIGN KEY (run_id, output_ordinal)
+    REFERENCES context_operation_events (run_id, output_ordinal)
 );
 
 CREATE TABLE context_run_drops

@@ -42,9 +42,11 @@ interface ContextClassificationStore {
 
     fun reaffirmCandidate(
         runId: String,
+        outputOrdinal: Int,
         candidateId: String,
         expectedRevision: Long,
         evidence: List<ContextEvidence>,
+        anchors: List<Int>,
         lines: Map<Int, RenderedContextLine>,
     )
 
