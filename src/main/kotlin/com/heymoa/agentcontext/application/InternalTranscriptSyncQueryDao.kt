@@ -4,7 +4,6 @@ import com.heymoa.agentcontext.application.dto.InternalTranscriptSegmentProjecti
 import com.heymoa.agentcontext.application.dto.InternalTranscriptUpdateProjection
 import java.time.Duration
 
-/** heymoa-ai 가 실시간 맥락 분류 입력을 당겨가는 조회 (APP-451). 구현은 아직 없다. */
 interface InternalTranscriptSyncQueryDao {
     /**
      * 전사가 더 쌓일 수 있는 회의와 [endedWithin] 안에 끝난 회의.
