@@ -1,5 +1,8 @@
 package com.heymoa.note.presentation.ws.dto
 
+import com.heymoa.contextclassification.presentation.api.dto.ContextCandidateRevisionResponse
+import com.heymoa.contextclassification.presentation.api.dto.ContextClassificationAppliedRangeResponse
+
 sealed interface NoteTopicMessage {
     val type: String
 
@@ -45,5 +48,20 @@ sealed interface NoteTopicMessage {
         val chatId: String,
         val locked: Boolean,
         val lockedByUserId: String?,
+    ) : NoteTopicMessage
+
+    data class ContextCandidateChanged(
+        override val type: String = "context.candidate.changed",
+        val eventId: String,
+        val changeOrdinal: Int,
+        val occurredAt: String,
+        val candidate: ContextCandidateRevisionResponse,
+    ) : NoteTopicMessage
+
+    data class ContextClassificationBatchApplied(
+        override val type: String = "context.classification.batch.applied",
+        val eventId: String,
+        val occurredAt: String,
+        val range: ContextClassificationAppliedRangeResponse,
     ) : NoteTopicMessage
 }

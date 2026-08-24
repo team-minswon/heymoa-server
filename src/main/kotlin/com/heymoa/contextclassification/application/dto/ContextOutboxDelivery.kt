@@ -5,6 +5,7 @@ import com.heymoa.contextclassification.domain.ContextCandidateKind
 import com.heymoa.contextclassification.domain.ContextCandidateStatus
 import com.heymoa.contextclassification.domain.ContextClassificationRunStatus
 import com.heymoa.contextclassification.domain.ContextEvidenceRole
+import com.heymoa.note.application.event.NoteTopicEvent
 import java.time.Instant
 
 sealed interface ContextOutboxDelivery {
@@ -48,15 +49,15 @@ data class ContextClassificationBatchDelivery(
 
 data class NoteContextCandidateChangedEvent(
     val eventId: String,
-    val noteId: String,
+    override val noteId: String,
     val changeOrdinal: Int,
     val occurredAt: Instant,
     val candidate: ContextCandidateRevisionProjection,
-)
+) : NoteTopicEvent
 
 data class NoteContextClassificationBatchAppliedEvent(
     val eventId: String,
-    val noteId: String,
+    override val noteId: String,
     val occurredAt: Instant,
     val range: ContextClassificationAppliedRangeProjection,
-)
+) : NoteTopicEvent

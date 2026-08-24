@@ -14,6 +14,10 @@ import com.heymoa.contextclassification.domain.ContextClassificationRunStatus
 import com.heymoa.contextclassification.domain.ContextEvidenceRole
 import java.time.format.DateTimeFormatterBuilder
 
+private val CONTEXT_TIMESTAMP_FORMAT = DateTimeFormatterBuilder().appendInstant(3).toFormatter()
+
+internal fun formatContextTimestamp(instant: java.time.Instant): String = CONTEXT_TIMESTAMP_FORMAT.format(instant)
+
 data class ContextCandidateSnapshotResponse(
     val candidates: List<ContextCandidateRevisionResponse>,
     val appliedRanges: List<ContextClassificationAppliedRangeResponse>,
@@ -118,10 +122,8 @@ data class ContextClassificationAppliedRangeResponse(
             toEndedAtMs = projection.toEndedAtMs,
             rawDeltaSaturated = projection.rawDeltaSaturated,
             semanticUnitSaturated = projection.semanticUnitSaturated,
-            appliedAt = APPLIED_AT_FORMAT.format(projection.appliedAt),
+            appliedAt = formatContextTimestamp(projection.appliedAt),
         )
-
-        private val APPLIED_AT_FORMAT = DateTimeFormatterBuilder().appendInstant(3).toFormatter()
     }
 }
 
