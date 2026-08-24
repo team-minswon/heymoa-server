@@ -3,12 +3,14 @@ package com.heymoa.contextclassification.application
 import com.heymoa.contextclassification.application.dto.ContextEvidence
 import com.heymoa.contextclassification.application.dto.RenderedContextLine
 import com.heymoa.contextclassification.domain.ContextCandidateKind
+import java.time.Instant
 
 interface ContextClassificationStore {
     fun createCandidate(
         noteId: String,
         runId: String,
-        operationId: String,
+        outputOrdinal: Int,
+        operation: String,
         kind: ContextCandidateKind,
         content: String,
         evidence: List<ContextEvidence>,
@@ -18,7 +20,7 @@ interface ContextClassificationStore {
 
     fun reviseCandidate(
         runId: String,
-        operationId: String,
+        outputOrdinal: Int,
         operation: String,
         candidateId: String,
         expectedRevision: Long,
@@ -32,7 +34,7 @@ interface ContextClassificationStore {
 
     fun createResolution(
         runId: String,
-        operationId: String,
+        outputOrdinal: Int,
         questionCandidateId: String,
         closedQuestionRevisionNo: Long,
         resultCandidateIds: List<Pair<Int, String>>,
@@ -47,4 +49,14 @@ interface ContextClassificationStore {
     )
 
     fun saveDrop(runId: String, outputOrdinal: Int, reason: String)
+
+    fun saveOperationOutbox(runId: String, outputOrdinal: Int, appliedAt: Instant)
+
+    fun saveSuccessfulRunRange(
+        runId: String,
+        fromSequence: Long,
+        toSequence: Long,
+        rawDeltaSaturated: Boolean,
+        semanticUnitSaturated: Boolean,
+    )
 }

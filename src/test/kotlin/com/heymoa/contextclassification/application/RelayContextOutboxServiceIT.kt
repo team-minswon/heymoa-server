@@ -59,9 +59,15 @@ class RelayContextOutboxServiceIT(
         val run = startRunHandler(noteId, "relay-run", "a".repeat(64))
         val eventId = TSID.Factory.getTsid().toString()
         jdbcTemplate.update(
+            """INSERT INTO context_operation_events (run_id, output_ordinal, operation, created_at)
+               VALUES (?, 0, 'CREATE', ?)""",
+            run.id,
+            OffsetDateTime.now(ZoneOffset.UTC),
+        )
+        jdbcTemplate.update(
             """INSERT INTO context_outbox_events
-                (id, note_id, run_id, type, payload, occurred_at)
-               VALUES (?, ?, ?, 'CONTEXT_CANDIDATE_CHANGED', '{}', ?)""",
+                (id, note_id, run_id, output_ordinal, type, event_version, payload, occurred_at)
+               VALUES (?, ?, ?, 0, 'CONTEXT_CANDIDATE_OPERATION_COMMITTED', 2, '{}', ?)""",
             eventId,
             noteId,
             run.id,

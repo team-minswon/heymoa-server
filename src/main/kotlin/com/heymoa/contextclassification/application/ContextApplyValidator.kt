@@ -22,7 +22,9 @@ import java.text.Normalizer
 import java.time.Instant
 
 @Component
-class ContextApplyValidator {
+class ContextApplyValidator(
+    private val contentValidator: ContextCandidateContentValidator = ContextCandidateContentValidator(),
+) {
     operator fun invoke(command: ApplyContextClassificationCommand, snapshot: ContextClassificationSnapshotMaterial) {
         validateEnvelope(command)
         val lines = validateLines(command, snapshot)
@@ -114,7 +116,7 @@ class ContextApplyValidator {
             is AmendDelta -> {
                 val head = validateTarget(delta.targetCandidateId, delta.expectedTargetRevision, heads, shortlistIds)
                 validateContent(delta.content)
-                if (nfc(delta.content.trim()) == nfc(head.content.trim())) invalid()
+                if (nfc(delta.content) == nfc(head.content)) invalid()
                 validateEvidence(
                     delta.evidence,
                     lines,
@@ -127,7 +129,7 @@ class ContextApplyValidator {
             is CorrectDelta -> {
                 val head = validateTarget(delta.targetCandidateId, delta.expectedTargetRevision, heads, shortlistIds)
                 validateContent(delta.content)
-                if (nfc(delta.content.trim()) == nfc(head.content.trim())) invalid()
+                if (nfc(delta.content) == nfc(head.content)) invalid()
                 validateEvidence(
                     delta.evidence,
                     lines,
@@ -226,8 +228,7 @@ class ContextApplyValidator {
     }
 
     private fun validateContent(content: String) {
-        val normalized = nfc(content.trim())
-        if (normalized.isEmpty() || normalized.codePointCount(0, normalized.length) > 500) invalid()
+        contentValidator(content)
     }
 
     private fun targetId(delta: ClassificationDelta): String? = when (delta) {

@@ -1,5 +1,6 @@
 package com.heymoa.contextclassification.application
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.contextclassification.application.dto.AmendDelta
 import com.heymoa.contextclassification.application.dto.ApplyContextClassificationCommand
 import com.heymoa.contextclassification.application.dto.ClassificationDelta
@@ -111,6 +112,31 @@ class ApplyContextClassificationDeltasIT(
     }
 
     @Test
+    fun `AMEND는 NFC exact content의 앞뒤 공백을 의미 변경으로 보존한다`() {
+        val source = source()
+        val candidateId = apply(
+            source,
+            "create-exact-content",
+            CreateDelta(0, ContextCandidateKind.DECISION, "결정", evidence(), emptyList()),
+        ).candidateIds.single()
+
+        val amended = apply(
+            source,
+            "amend-exact-content",
+            AmendDelta(0, candidateId, 1, " 결정\n", evidence(), emptyList()),
+        )
+
+        assertThat(amended.status).isEqualTo(ContextClassificationRunStatus.APPLIED)
+        assertThat(long("SELECT current_revision_no FROM context_candidates WHERE id = ?", candidateId)).isEqualTo(2)
+        assertThat(
+            string(
+                "SELECT content FROM context_candidate_revisions WHERE candidate_id = ? AND revision_no = 2",
+                candidateId,
+            ),
+        ).isEqualTo(" 결정\n")
+    }
+
+    @Test
     fun `RESOLVE는 질문을 닫고 결과 후보와 관계를 한 번에 만든다`() {
         val source = source()
         val questionId = apply(
@@ -133,11 +159,85 @@ class ApplyContextClassificationDeltasIT(
         )
 
         assertThat(result.candidateIds).hasSize(2)
-        assertThat(string("SELECT status FROM context_candidates WHERE id = ?", questionId)).isEqualTo("RESOLVED")
+        val resultId = result.candidateIds.single { it != questionId }
+        assertThat(
+            jdbcTemplate.queryForMap(
+                "SELECT status, close_reason FROM context_candidates WHERE id = ?",
+                questionId,
+            ),
+        ).containsAllEntriesOf(mapOf("status" to "CLOSED", "close_reason" to "RESOLVED"))
+        assertThat(
+            jdbcTemplate.queryForMap(
+                """SELECT operation, kind, status, close_reason, origin, actor_type, actor_id,
+                          source_run_key, note_id, created_sequence, last_evidence_sequence,
+                          ai_semantic_revision_count
+                     FROM context_candidate_revisions
+                    WHERE candidate_id = ? AND revision_no = 1""",
+                resultId,
+            ),
+        ).containsAllEntriesOf(
+            mapOf(
+                "operation" to "RESOLVE",
+                "status" to "OPEN",
+                "origin" to "AI_CLASSIFIER",
+                "actor_type" to "AI",
+                "source_run_key" to "resolve-run",
+                "note_id" to source.noteId,
+                "created_sequence" to 1L,
+                "last_evidence_sequence" to 1L,
+                "ai_semantic_revision_count" to 0,
+            ),
+        )
         assertThat(
             long("SELECT COUNT(*) FROM context_resolutions WHERE question_candidate_id = ?", questionId),
         ).isEqualTo(1)
         assertThat(long("SELECT COUNT(*) FROM context_resolution_results")).isEqualTo(1)
+        assertThat(
+            long(
+                """SELECT COUNT(*) FROM context_operation_revision_links l
+                     JOIN context_candidate_revisions r
+                       ON r.candidate_id = l.candidate_id AND r.revision_no = l.candidate_revision
+                    WHERE l.run_id = (SELECT id FROM context_classification_runs WHERE run_key = 'resolve-run')
+                      AND r.candidate_id = ?""",
+                questionId,
+            ),
+        ).isEqualTo(2)
+        assertThat(
+            long(
+                """SELECT COUNT(*) FROM context_operation_revision_links l
+                     WHERE l.candidate_id = ?""",
+                resultId,
+            ),
+        ).isZero()
+        assertThat(long("SELECT COUNT(*) FROM context_outbox_events WHERE note_id = ?", source.noteId)).isEqualTo(2)
+        val payload = string(
+            "SELECT payload FROM context_outbox_events WHERE note_id = ? ORDER BY occurred_at DESC LIMIT 1",
+            source.noteId,
+        )
+        val payloadJson = ObjectMapper().readTree(payload)
+        assertThat(payloadJson.fieldNames().asSequence().toList()).containsExactly(
+            "outboxEventId",
+            "operationEvent",
+            "workspaceId",
+            "projectId",
+            "noteId",
+            "operation",
+            "fromRevision",
+            "toRevision",
+            "resolution",
+            "evidenceLinks",
+            "contextAnchorLinks",
+            "appliedAt",
+        )
+        assertThat(payloadJson["workspaceId"].textValue())
+            .isEqualTo(payloadJson["toRevision"]["workspaceId"].textValue())
+        assertThat(payloadJson["projectId"].textValue())
+            .isEqualTo(payloadJson["toRevision"]["projectId"].textValue())
+        assertThat(payloadJson["noteId"].textValue()).isEqualTo(source.noteId)
+        assertThat(payloadJson["operation"].textValue()).isEqualTo("RESOLVE")
+        assertThat(payloadJson["fromRevision"]).isNotNull()
+        assertThat(payloadJson["toRevision"]).isNotNull()
+        assertThat(payloadJson["resolution"]).isNotNull()
     }
 
     @Test
@@ -166,10 +266,28 @@ class ApplyContextClassificationDeltasIT(
         assertThat(long("SELECT COUNT(*) FROM context_run_drops")).isEqualTo(2)
         assertThat(partial.appliedCount).isEqualTo(1)
         assertThat(partial.dropCount).isEqualTo(1)
+        assertThat(
+            jdbcTemplate.queryForMap(
+                """SELECT from_sequence, to_sequence, raw_delta_saturated, semantic_unit_saturated
+                     FROM context_classification_runs WHERE run_key = 'empty-run'""",
+            ),
+        ).containsAllEntriesOf(
+            mapOf(
+                "from_sequence" to 1L,
+                "to_sequence" to 1L,
+                "raw_delta_saturated" to false,
+                "semantic_unit_saturated" to false,
+            ),
+        )
+        assertThat(
+            jdbcTemplate.queryForMap(
+                "SELECT from_sequence, to_sequence FROM context_classification_runs WHERE run_key = 'all-drop-run'",
+            ).values,
+        ).containsOnlyNulls()
     }
 
     @Test
-    fun `64자 runKey도 operation id에 안전하게 저장한다`() {
+    fun `64자 runKey도 operation composite key와 revision snapshot에 안전하게 저장한다`() {
         val source = source()
 
         val result = apply(
@@ -181,10 +299,18 @@ class ApplyContextClassificationDeltasIT(
         assertThat(result.status).isEqualTo(ContextClassificationRunStatus.APPLIED)
         assertThat(
             string(
-                "SELECT operation_id FROM context_candidate_revisions WHERE candidate_id = ?",
+                "SELECT source_run_key FROM context_candidate_revisions WHERE candidate_id = ?",
                 result.candidateIds.single(),
             ),
-        ).hasSize(66)
+        ).hasSize(64)
+        assertThat(
+            long(
+                """SELECT COUNT(*) FROM context_operation_events e
+                     JOIN context_classification_runs r ON r.id = e.run_id
+                    WHERE r.run_key = ? AND e.output_ordinal = 0""",
+                "r".repeat(64),
+            ),
+        ).isEqualTo(1)
     }
 
     private fun source(): Source {
