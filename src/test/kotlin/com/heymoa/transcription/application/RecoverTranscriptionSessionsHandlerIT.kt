@@ -69,7 +69,7 @@ class RecoverTranscriptionSessionsHandlerIT(
     fun `종료된 회의의 열린 세션은 복구 콜백이 변경하지 않는다`() {
         val fixture = saveStartedNotes(1)
         val note = fixture.notes.single()
-        note.endMeetingBy(fixture.starterId)
+        note.endMeetingBy(fixture.starterId, clock.instant())
         noteJpaRepository.saveAndFlush(note)
         val ready = saveSession(note)
 

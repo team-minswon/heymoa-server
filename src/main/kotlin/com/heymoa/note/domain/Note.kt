@@ -10,6 +10,7 @@ import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Table
+import java.time.Instant
 
 @Entity
 @Table(name = "notes")
@@ -30,6 +31,16 @@ class Note private constructor(
     @Enumerated(EnumType.STRING)
     @Column(length = 20, nullable = false)
     var meetingStatus: MeetingStatus = MeetingStatus.NOT_STARTED
+        protected set
+
+    /**
+     * 회의 종료 시각입니다 (APP-451). `null` 은 아직 안 끝났거나 `V29` 이전에 끝난 회의입니다.
+     *
+     * 시작 시각은 세션에서 파생하는데 이것만 컬럼인 이유는, 세션 종료가 회의 종료가 아니라
+     * 파생할 원천이 없기 때문입니다.
+     */
+    @Column(name = "meeting_ended_at")
+    var meetingEndedAt: Instant? = null
         protected set
 
     @Column(name = "meeting_started_by_user_id", length = 13)
@@ -105,13 +116,19 @@ class Note private constructor(
         }
     }
 
-    /** 시작하거나 중지한 회의만 종료한다. */
-    fun endMeetingBy(userId: String) {
+    /**
+     * 시작하거나 중지한 회의만 종료합니다.
+     *
+     * 종료 시각을 상태와 같은 자리에서 찍습니다 — 둘이 갈리면 `ENDED` 인데 시각이 없는 행이
+     * 생기고, discovery 의 최근 종료 창이 그 회의를 영영 못 봅니다.
+     */
+    fun endMeetingBy(userId: String, endedAt: Instant) {
         check(meetingStatus == MeetingStatus.IN_PROGRESS || meetingStatus == MeetingStatus.PAUSED) {
             "시작하거나 중지한 회의만 종료할 수 있습니다."
         }
         meetingStartedById?.let { if (it != userId) throw NotMeetingStarterException() }
         meetingStatus = MeetingStatus.ENDED
+        meetingEndedAt = endedAt
     }
 
     /** ACTIVE 판정 단일 출처 — 공유 챗봇 게이트(APP-105)·web 표시가 이 결과만 소비한다. */

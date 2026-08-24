@@ -79,7 +79,7 @@ class StartTranscriptionSessionServiceIT(
     fun `종료된 회의의 노트에는 세션 생성을 거부한다`() {
         val fixture = saveFixture()
         fixture.note.startMeetingBy(requireNotNull(fixture.user.id))
-        fixture.note.endMeetingBy(requireNotNull(fixture.user.id))
+        fixture.note.endMeetingBy(requireNotNull(fixture.user.id), clock.instant())
         noteJpaRepository.saveAndFlush(fixture.note)
 
         assertThatThrownBy { service(command(fixture)) }
