@@ -65,7 +65,7 @@ class AnalysisCallbackControllerDocsTest : AbstractDocsTest() {
                         requestFields(
                             fieldWithPath("status").type(JsonFieldType.STRING).description("SUCCEEDED"),
                             fieldWithPath("analysisId").type(JsonFieldType.STRING)
-                                .description("잡을 특정하는 것은 경로 변수다. 이 필드는 읽지 않고 대조용으로만 온다"),
+                                .description("분석 Job을 특정하는 것은 경로 변수다. 이 필드는 읽지 않고 대조용으로만 온다"),
                             fieldWithPath("sections").type(JsonFieldType.ARRAY)
                                 .description("OVERVIEW · ACTION_ITEM · DECISION 세 섹션. 뽑을 것이 없어도 빠지지 않는다"),
                             fieldWithPath("sections[].kind").type(JsonFieldType.STRING)
@@ -97,7 +97,7 @@ class AnalysisCallbackControllerDocsTest : AbstractDocsTest() {
         every { service(DocsFixtures.ANALYSIS_ID, any()) } just Runs
 
         val body = """
-            {"status":"FAILED","error":{"code":"TIMEOUT","message":"시간 초과"}}
+            {"status":"FAILED","analysisId":"${DocsFixtures.ANALYSIS_ID}","error":{"code":"TIMEOUT","message":"시간 초과"}}
         """.trimIndent()
 
         mockMvc.perform(
@@ -119,6 +119,8 @@ class AnalysisCallbackControllerDocsTest : AbstractDocsTest() {
                         pathParameters(tsidParameter("analysisId", "분석 잡의 13자리 TSID", DocsFixtures.ANALYSIS_ID)),
                         requestFields(
                             fieldWithPath("status").type(JsonFieldType.STRING).description("FAILED"),
+                            fieldWithPath("analysisId").type(JsonFieldType.STRING)
+                                .description("분석 Job을 특정하는 것은 경로 변수다. 이 필드는 읽지 않고 대조용으로만 온다"),
                             fieldWithPath("error.code").type(JsonFieldType.STRING).description("기계 판독용 에러 코드"),
                             fieldWithPath("error.message").type(JsonFieldType.STRING).description("에러 메시지"),
                         ),
@@ -130,7 +132,7 @@ class AnalysisCallbackControllerDocsTest : AbstractDocsTest() {
     @Test
     fun `후보 revision이 1보다 작으면 callback을 거절한다`() {
         val body = """
-            {"status":"SUCCEEDED","sections":[{"kind":"OVERVIEW","items":[
+            {"status":"SUCCEEDED","analysisId":"${DocsFixtures.ANALYSIS_ID}","sections":[{"kind":"OVERVIEW","items":[
               {"content":"잘못된 후보 revision","sourceCandidates":[
                 {"candidateId":"0K9GVJT2C4Q2B","revision":0}]}]}]}
         """.trimIndent()

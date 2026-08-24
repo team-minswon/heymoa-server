@@ -32,6 +32,7 @@ import com.heymoa.support.docs.docsParameter
 import com.heymoa.support.docs.tsidParameter
 import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
+import io.mockk.verify
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -515,6 +516,32 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
                     ),
                 ),
             )
+    }
+
+    @Test
+    fun `복구 조회 runKey가 유효하지 않으면 400을 응답한다`() {
+        mockMvc.perform(
+            get("/internal/v1/notes/{noteId}/context-classification/runs/{runKey}", DocsFixtures.NOTE_ID, "bad.key")
+                .header(InternalTokenAuthenticationFilter.INTERNAL_TOKEN_HEADER, INTERNAL_TOKEN),
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+            .andDo(
+                document(
+                    "getContextClassificationRun_BadRequest",
+                    resourceDetails = resource("분류 run 복구 조회", "runKey는 opaque 영숫자·하이픈·밑줄 키입니다.", "AppErrorResponse"),
+                    snippets = arrayOf(
+                        pathParameters(
+                            tsidParameter("noteId", "노트 식별자", DocsFixtures.NOTE_ID),
+                            parameterWithName("runKey").description("opaque 멱등키")
+                                .docsParameter(pattern = "^[A-Za-z0-9_-]{1,64}$", minLength = 1, maxLength = 64),
+                        ),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+
+        verify(exactly = 0) { runService(DocsFixtures.NOTE_ID, "bad.key") }
     }
 
     @Test

@@ -135,6 +135,23 @@ CandidateHead:
     createdSequence: {type: integer, format: int64, minimum: 1}
     lastEvidenceSequence: {type: integer, format: int64, minimum: 1}
     aiSemanticRevisionCount: {type: integer, minimum: 0}
+  oneOf:
+    - title: OpenCandidate
+      required: [status, closeReason]
+      properties:
+        status: {type: string, enum: [OPEN]}
+        closeReason: {nullable: true, enum: [null]}
+    - title: RetractedCandidate
+      required: [status, closeReason]
+      properties:
+        status: {type: string, enum: [CLOSED]}
+        closeReason: {type: string, enum: [RETRACTED]}
+    - title: ResolvedQuestion
+      required: [kind, status, closeReason]
+      properties:
+        kind: {type: string, enum: [QUESTION]}
+        status: {type: string, enum: [CLOSED]}
+        closeReason: {type: string, enum: [RESOLVED]}
 RenderedLine:
   type: object
   additionalProperties: false

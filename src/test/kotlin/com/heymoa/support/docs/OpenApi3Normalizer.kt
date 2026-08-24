@@ -119,7 +119,7 @@ object OpenApi3Normalizer {
         properties.set<ObjectNode>("meetingEnded", jsonMapper.createObjectNode().put("type", "boolean"))
         properties.set<ObjectNode>(
             "boundarySequence",
-            integerSchema("int64").put("nullable", true),
+            integerSchema("int64").put("minimum", 0).put("nullable", true),
         )
     }
 
@@ -451,8 +451,12 @@ object OpenApi3Normalizer {
     private fun analysisSucceededCallbackSchema(): ObjectNode = jsonMapper.createObjectNode().apply {
         put("title", "AnalysisSucceededCallback")
         put("type", "object")
-        putArray("required").add("status").add("sections")
+        putArray("required").add("analysisId").add("status").add("sections")
         putObject("properties").apply {
+            set<ObjectNode>(
+                "analysisId",
+                refSchema("Tsid").put("description", "분석 Job을 특정하는 것은 경로 변수다. 이 필드는 읽지 않고 대조용으로만 온다"),
+            )
             putObject("status").apply {
                 put("type", "string")
                 put("description", "SUCCEEDED 고정")
@@ -609,6 +613,33 @@ object OpenApi3Normalizer {
             set<ObjectNode>("lastEvidenceSequence", integerSchema("int64").put("minimum", 1).put("nullable", true))
             set<ObjectNode>("aiSemanticRevisionCount", integerSchema("int32").put("minimum", 0).put("nullable", true))
         }
+        putArray("oneOf").apply {
+            addObject().apply {
+                put("title", "OpenCandidate")
+                putArray("required").add("status").add("closeReason")
+                putObject("properties").apply {
+                    putObject("status").put("type", "string").putArray("enum").add("OPEN")
+                    putObject("closeReason").put("nullable", true).putArray("enum").addNull()
+                }
+            }
+            addObject().apply {
+                put("title", "RetractedCandidate")
+                putArray("required").add("status").add("closeReason")
+                putObject("properties").apply {
+                    putObject("status").put("type", "string").putArray("enum").add("CLOSED")
+                    putObject("closeReason").put("type", "string").putArray("enum").add("RETRACTED")
+                }
+            }
+            addObject().apply {
+                put("title", "ResolvedQuestion")
+                putArray("required").add("kind").add("status").add("closeReason")
+                putObject("properties").apply {
+                    putObject("kind").put("type", "string").putArray("enum").add("QUESTION")
+                    putObject("status").put("type", "string").putArray("enum").add("CLOSED")
+                    putObject("closeReason").put("type", "string").putArray("enum").add("RESOLVED")
+                }
+            }
+        }
     }
 
     private fun analysisCandidateEvidenceLinkSchema(): ObjectNode = jsonMapper.createObjectNode().apply {
@@ -626,8 +657,12 @@ object OpenApi3Normalizer {
     private fun analysisFailedCallbackSchema(): ObjectNode = jsonMapper.createObjectNode().apply {
         put("title", "AnalysisFailedCallback")
         put("type", "object")
-        putArray("required").add("status").add("error")
+        putArray("required").add("analysisId").add("status").add("error")
         putObject("properties").apply {
+            set<ObjectNode>(
+                "analysisId",
+                refSchema("Tsid").put("description", "분석 Job을 특정하는 것은 경로 변수다. 이 필드는 읽지 않고 대조용으로만 온다"),
+            )
             putObject("status").apply {
                 put("type", "string")
                 put("description", "FAILED 고정")

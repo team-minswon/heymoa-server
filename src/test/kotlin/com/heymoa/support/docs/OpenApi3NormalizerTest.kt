@@ -111,6 +111,14 @@ class OpenApi3NormalizerTest {
         OpenApi3Normalizer.normalize(source, snippets, target)
 
         val schemas = yamlMapper.readTree(target.toFile()).at("/components/schemas")
+        assertThat(schemas.at("/AnalysisSucceededCallback/required").map(JsonNode::asText))
+            .contains("analysisId")
+        assertThat(schemas.at("/AnalysisSucceededCallback/properties/analysisId/${'$'}ref").asText())
+            .isEqualTo("#/components/schemas/Tsid")
+        assertThat(schemas.at("/AnalysisFailedCallback/required").map(JsonNode::asText))
+            .contains("analysisId")
+        assertThat(schemas.at("/AnalysisFailedCallback/properties/analysisId/${'$'}ref").asText())
+            .isEqualTo("#/components/schemas/Tsid")
         val ledgerEntry = schemas.path("AnalysisCandidateLedgerEntry")
         assertThat(ledgerEntry.path("required").map { it.asText() }).containsExactly(
             "candidateId",
@@ -124,6 +132,21 @@ class OpenApi3NormalizerTest {
             "lastEvidenceSequence",
             "aiSemanticRevisionCount",
         )
+        assertThat(ledgerEntry.path("oneOf")).hasSize(3)
+        assertThat(ledgerEntry.at("/oneOf/0/properties/status/enum").map(JsonNode::asText))
+            .containsExactly("OPEN")
+        assertThat(ledgerEntry.at("/oneOf/0/properties/closeReason/enum").map { it.isNull })
+            .containsExactly(true)
+        assertThat(ledgerEntry.at("/oneOf/1/properties/status/enum").map(JsonNode::asText))
+            .containsExactly("CLOSED")
+        assertThat(ledgerEntry.at("/oneOf/1/properties/closeReason/enum").map(JsonNode::asText))
+            .containsExactly("RETRACTED")
+        assertThat(ledgerEntry.at("/oneOf/2/properties/kind/enum").map(JsonNode::asText))
+            .containsExactly("QUESTION")
+        assertThat(ledgerEntry.at("/oneOf/2/properties/status/enum").map(JsonNode::asText))
+            .containsExactly("CLOSED")
+        assertThat(ledgerEntry.at("/oneOf/2/properties/closeReason/enum").map(JsonNode::asText))
+            .containsExactly("RESOLVED")
         assertThat(ledgerEntry.at("/properties/evidenceLinks").isObject).isTrue()
         assertThat(schemas.at("/AnalysisCandidateEvidenceLink/properties/role/enum").map { it.asText() })
             .containsExactly("SUPPORTS", "REFUTES", "CONDITIONS", "RETRACTS", "REFERENCES")
@@ -208,6 +231,7 @@ class OpenApi3NormalizerTest {
             "beforeSequence",
             "candidates",
         )
+        assertThat(snapshotData.at("/properties/boundarySequence/minimum").asInt()).isZero()
 
         val runData = root.at("/components/schemas/ContextClassificationRunResponse/properties/data")
         assertThat(runData.path("properties").fieldNames().asSequence().toList()).containsExactlyInAnyOrder(
@@ -320,6 +344,23 @@ class OpenApi3NormalizerTest {
         assertThat(revision.at("/oneOf/2/properties/kind/enum").map(JsonNode::asText))
             .containsExactly("QUESTION")
         assertThat(revision.at("/oneOf/2/properties/closeReason/enum").map(JsonNode::asText))
+            .containsExactly("RESOLVED")
+
+        val head = schemas.path("CandidateHead")
+        assertThat(head.path("oneOf")).hasSize(3)
+        assertThat(head.at("/oneOf/0/properties/status/enum").map(JsonNode::asText))
+            .containsExactly("OPEN")
+        assertThat(head.at("/oneOf/0/properties/closeReason/enum").map { it.isNull })
+            .containsExactly(true)
+        assertThat(head.at("/oneOf/1/properties/status/enum").map(JsonNode::asText))
+            .containsExactly("CLOSED")
+        assertThat(head.at("/oneOf/1/properties/closeReason/enum").map(JsonNode::asText))
+            .containsExactly("RETRACTED")
+        assertThat(head.at("/oneOf/2/properties/kind/enum").map(JsonNode::asText))
+            .containsExactly("QUESTION")
+        assertThat(head.at("/oneOf/2/properties/status/enum").map(JsonNode::asText))
+            .containsExactly("CLOSED")
+        assertThat(head.at("/oneOf/2/properties/closeReason/enum").map(JsonNode::asText))
             .containsExactly("RESOLVED")
 
         val closeReason = revision.at("/properties/closeReason")
