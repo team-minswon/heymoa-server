@@ -38,6 +38,121 @@ class OpenApi3NormalizerTest {
     }
 
     @Test
+    fun `context apply schema는 여섯 delta oneOf와 operation discriminator를 고정한다`() {
+        val source = tempDir.resolve("openapi3.yaml")
+        val snippets = tempDir.resolve("snippets")
+        val target = tempDir.resolve("openapi3.yml")
+        Files.createDirectories(snippets)
+        Files.writeString(
+            source,
+            """
+            openapi: 3.0.1
+            info: {title: API, version: 0}
+            paths: {}
+            components: {schemas: {ApplyRunRequest: {type: object}}}
+            """.trimIndent(),
+        )
+
+        OpenApi3Normalizer.normalize(source, snippets, target)
+
+        val root = yamlMapper.readTree(target.toFile())
+        val resolvedDelta = root.at("/components/schemas/ResolvedDelta")
+        assertThat(resolvedDelta["oneOf"]).hasSize(6)
+        assertThat(resolvedDelta.at("/discriminator/propertyName").asText()).isEqualTo("operation")
+        assertThat(root.at("/components/schemas/ApplyRunRequest/additionalProperties").asBoolean()).isFalse()
+        assertThat(root.at("/components/schemas/ApplyRunRequest/properties/deltas/items/${'$'}ref").asText())
+            .isEqualTo("#/components/schemas/ResolvedDelta")
+        assertThat(root.at("/components/schemas/RenderedLine/properties/renderedTextHash/${'$'}ref").asText())
+            .isEqualTo("#/components/schemas/Sha256")
+    }
+
+    @Test
+    fun `context snapshot query와 snapshot run 응답을 교차 계약으로 고정한다`() {
+        val source = tempDir.resolve("openapi3.yaml")
+        val snippets = tempDir.resolve("snippets")
+        val target = tempDir.resolve("openapi3.yml")
+        Files.createDirectories(snippets)
+        Files.writeString(
+            source,
+            """
+            openapi: 3.0.1
+            info: {title: API, version: 0}
+            paths:
+              /internal/v1/notes/{noteId}/context-classification/snapshot:
+                get:
+                  operationId: getContextClassificationSnapshot
+                  parameters:
+                    - {name: afterSequence, in: query, schema: {type: string}}
+                    - {name: toSequence, in: query, schema: {type: string}}
+                    - {name: contextFromSequence, in: query, schema: {type: string}}
+                  responses: {'200': {description: '200'}}
+            components:
+              schemas:
+                ContextClassificationSnapshotResponse:
+                  type: object
+                  properties: {data: {type: object, properties: {contextWindow: {type: object}}}}
+                ContextClassificationRunResponse:
+                  type: object
+                  properties: {data: {type: object, properties: {noteId: {type: string}}}}
+            """.trimIndent(),
+        )
+
+        OpenApi3Normalizer.normalize(source, snippets, target)
+
+        val root = yamlMapper.readTree(target.toFile())
+        val parameters = root.at(
+            "/paths/~1internal~1v1~1notes~1{noteId}~1context-classification~1snapshot/get/parameters",
+        ).associateBy { it.path("name").asText() }
+        assertThat(parameters.keys).contains("afterSequence", "toSequence", "contextFromSequence")
+        assertThat(parameters.getValue("afterSequence").at("/schema/type").asText()).isEqualTo("integer")
+        assertThat(parameters.getValue("afterSequence").at("/schema/format").asText()).isEqualTo("int64")
+        assertThat(parameters.getValue("afterSequence").at("/schema/minimum").asInt()).isZero()
+        assertThat(parameters.getValue("toSequence").at("/schema/minimum").asInt()).isEqualTo(1)
+        assertThat(parameters.getValue("contextFromSequence").at("/schema/minimum").asInt()).isEqualTo(1)
+
+        val snapshotData = root.at("/components/schemas/ContextClassificationSnapshotResponse/properties/data")
+        assertThat(snapshotData.path("required").map(JsonNode::asText)).containsExactly(
+            "schemaVersion",
+            "snapshotKey",
+            "noteId",
+            "meetingEnded",
+            "maxSequence",
+            "boundarySequence",
+            "batch",
+            "beforeSequence",
+            "candidates",
+        )
+        assertThat(snapshotData.path("properties").fieldNames().asSequence().toList()).containsExactlyInAnyOrder(
+            "schemaVersion",
+            "snapshotKey",
+            "noteId",
+            "meetingEnded",
+            "maxSequence",
+            "boundarySequence",
+            "batch",
+            "beforeSequence",
+            "candidates",
+        )
+
+        val runData = root.at("/components/schemas/ContextClassificationRunResponse/properties/data")
+        assertThat(runData.path("properties").fieldNames().asSequence().toList()).containsExactlyInAnyOrder(
+            "runKey",
+            "payloadHash",
+            "conflictingPayloadHash",
+            "status",
+            "appliedOperationCount",
+            "appliedSemanticUnitCount",
+            "appliedAt",
+        )
+        assertThat(runData.at("/properties/status/enum").map(JsonNode::asText)).containsExactly(
+            "IN_PROGRESS",
+            "APPLIED",
+            "PARTIAL_RECORDED",
+            "REJECTED_OUTPUT",
+        )
+    }
+
+    @Test
     fun `보호 operation의 식별자 보안 공통 401과 오류 예시를 정규화한다`() {
         val source = tempDir.resolve("openapi3.yaml")
         val snippets = tempDir.resolve("snippets")

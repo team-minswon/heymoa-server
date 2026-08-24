@@ -1,0 +1,236 @@
+package com.heymoa.contextclassification.application
+
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.heymoa.contextclassification.application.dto.AmendDelta
+import com.heymoa.contextclassification.application.dto.ApplyContextClassificationCommand
+import com.heymoa.contextclassification.application.dto.CorrectDelta
+import com.heymoa.contextclassification.application.dto.CreateDelta
+import com.heymoa.contextclassification.application.dto.ReaffirmDelta
+import com.heymoa.contextclassification.application.dto.ResolveDelta
+import com.heymoa.contextclassification.application.dto.RetractDelta
+import com.heymoa.contextclassification.domain.ContextClassificationRunStatus
+import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.exception.NoteNotFoundException
+import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
+import java.time.temporal.ChronoUnit
+
+@Component
+class ApplyContextClassificationRunHandler(
+    private val noteRepository: NoteRepository,
+    private val runRepository: ContextClassificationRunRepository,
+    private val queryDao: ContextClassificationQueryDao,
+    private val snapshotKeyCalculator: ContextSnapshotKeyCalculator,
+    private val applyValidator: ContextApplyValidator,
+    private val store: ContextClassificationStore,
+    private val objectMapper: ObjectMapper,
+    private val clock: Clock,
+) {
+    @Transactional
+    operator fun invoke(command: ApplyContextClassificationCommand): ContextClassificationRunResult {
+        noteRepository.findByIdForUpdate(command.noteId) ?: throw NoteNotFoundException()
+        val run = checkNotNull(runRepository.findByRunKeyForUpdate(command.runKey))
+        if (run.noteId != command.noteId) throw ContextRunKeyNoteMismatchException()
+        if (run.payloadHash != command.payloadHash) throw ContextRunKeyPayloadMismatchException()
+        if (run.status != ContextClassificationRunStatus.IN_PROGRESS) {
+            return result(
+                run.runKey,
+                run.noteId,
+                run.payloadHash,
+                run.status,
+                run.appliedCount,
+                run.appliedSemanticUnitCount,
+                run.appliedAt,
+                run.dropCount,
+                run.candidateIdsJson,
+            )
+        }
+
+        val contextFromSequence = command.renderedLineMap
+            .filter { it.source.name == "WINDOW" }
+            .minOfOrNull { it.sequence }
+        val snapshot = queryDao.readSnapshot(
+            command.noteId,
+            command.fromSequence - 1,
+            command.toSequence,
+            contextFromSequence,
+        ) ?: throw NoteNotFoundException()
+        if (snapshotKeyCalculator(snapshot) != command.snapshotKey) throw ContextSnapshotStaleException()
+
+        applyValidator(command, snapshot)
+
+        val lines = command.renderedLineMap.associateBy { it.line }
+        if (lines.size != command.renderedLineMap.size) throw ContextApplyInvalidException()
+        val candidateIds = mutableListOf<String>()
+        var appliedCount = 0
+        command.deltas.sortedBy { it.outputOrdinal }.forEach { delta ->
+            val operationId = "${command.runKey}:${delta.outputOrdinal}"
+            when (delta) {
+                is CreateDelta -> candidateIds += store.createCandidate(
+                    command.noteId,
+                    run.id,
+                    operationId,
+                    delta.resultKind,
+                    delta.content,
+                    delta.evidence,
+                    delta.contextAnchors,
+                    lines,
+                )
+
+                is AmendDelta -> {
+                    store.reviseCandidate(
+                        run.id,
+                        operationId,
+                        "AMEND",
+                        delta.targetCandidateId,
+                        delta.expectedTargetRevision,
+                        delta.content,
+                        null,
+                        null,
+                        delta.evidence,
+                        delta.contextAnchors,
+                        lines,
+                    )
+                    candidateIds += delta.targetCandidateId
+                }
+
+                is CorrectDelta -> {
+                    store.reviseCandidate(
+                        run.id,
+                        operationId,
+                        "CORRECT",
+                        delta.targetCandidateId,
+                        delta.expectedTargetRevision,
+                        delta.content,
+                        null,
+                        null,
+                        delta.evidence,
+                        delta.contextAnchors,
+                        lines,
+                    )
+                    candidateIds += delta.targetCandidateId
+                }
+
+                is RetractDelta -> {
+                    store.reviseCandidate(
+                        run.id,
+                        operationId,
+                        "RETRACT",
+                        delta.targetCandidateId,
+                        delta.expectedTargetRevision,
+                        null,
+                        "CLOSED",
+                        "RETRACTED",
+                        delta.evidence,
+                        delta.contextAnchors,
+                        lines,
+                    )
+                    candidateIds += delta.targetCandidateId
+                }
+
+                is ResolveDelta -> {
+                    store.reviseCandidate(
+                        run.id,
+                        operationId,
+                        "RESOLVE",
+                        delta.targetCandidateId,
+                        delta.expectedTargetRevision,
+                        null,
+                        "RESOLVED",
+                        "RESOLVED",
+                        emptyList(),
+                        emptyList(),
+                        lines,
+                    )
+                    val results = delta.results.sortedBy { it.resultOrdinal }.map { resolved ->
+                        resolved.resultOrdinal to store.createCandidate(
+                            command.noteId,
+                            run.id,
+                            "$operationId:${resolved.resultOrdinal}",
+                            resolved.resultKind,
+                            resolved.content,
+                            resolved.evidence,
+                            resolved.contextAnchors,
+                            lines,
+                        )
+                    }
+                    store.createResolution(
+                        run.id,
+                        operationId,
+                        delta.targetCandidateId,
+                        delta.expectedTargetRevision + 1,
+                        results,
+                    )
+                    candidateIds += delta.targetCandidateId
+                    candidateIds += results.map { it.second }
+                }
+
+                is ReaffirmDelta -> {
+                    store.reaffirmCandidate(
+                        run.id,
+                        delta.targetCandidateId,
+                        delta.expectedTargetRevision,
+                        delta.evidence,
+                        lines,
+                    )
+                    candidateIds += delta.targetCandidateId
+                }
+            }
+            appliedCount++
+        }
+        command.drops.forEach { store.saveDrop(run.id, it.outputOrdinal, it.reason) }
+        val status = when {
+            appliedCount == 0 && command.drops.isNotEmpty() -> ContextClassificationRunStatus.REJECTED_OUTPUT
+            appliedCount > 0 && command.drops.isNotEmpty() -> ContextClassificationRunStatus.PARTIAL_RECORDED
+            else -> ContextClassificationRunStatus.APPLIED
+        }
+        val appliedAt = clock.instant().truncatedTo(ChronoUnit.MILLIS)
+        val result = ContextClassificationRunResult(
+            command.runKey,
+            command.noteId,
+            command.payloadHash,
+            null,
+            status,
+            appliedCount,
+            command.semanticUnitCount,
+            appliedAt,
+            command.drops.size,
+            candidateIds,
+        )
+        run.complete(
+            status,
+            command.snapshotKey,
+            appliedCount,
+            command.semanticUnitCount,
+            appliedAt,
+            command.drops.size,
+            objectMapper.writeValueAsString(candidateIds),
+            objectMapper.writeValueAsString(result),
+        )
+        return result
+    }
+
+    private fun result(
+        runKey: String,
+        noteId: String,
+        payloadHash: String,
+        status: ContextClassificationRunStatus,
+        appliedCount: Int?,
+        appliedSemanticUnitCount: Int?,
+        appliedAt: java.time.Instant?,
+        dropCount: Int?,
+        candidateIdsJson: String?,
+    ) = ContextClassificationRunResult(
+        runKey,
+        noteId,
+        payloadHash,
+        null,
+        status,
+        appliedCount ?: 0,
+        appliedSemanticUnitCount ?: 0,
+        appliedAt,
+        dropCount ?: 0,
+        candidateIdsJson?.let { objectMapper.readValue(it, Array<String>::class.java).toList() }.orEmpty(),
+    )
+}
