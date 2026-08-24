@@ -103,6 +103,52 @@ class MapSpeakersToSegmentsHandlerIT(
         assertThat(reload(segment).speakerLabel).isEqualTo("B")
     }
 
+    @Test
+    fun `프레임 하나로 무너진 발화는 끝을 늘려서 본다`() {
+        // 공급자가 프레임 하나만 정렬해 준 발화다. 폭이 60ms 인데 실제 발성은 훨씬 길다 —
+        // 그 창 그대로 보면 5ms 차이로 turn 을 놓친다 (APP-478)
+        prepare()
+        val collapsed = segment(1, 401_100, 401_160)
+        turn("D", 401_165, 401_645)
+
+        assertThat(handler.map(jobId, noteId)).isEqualTo(1)
+        assertThat(reload(collapsed).speakerLabel).isEqualTo("D")
+    }
+
+    @Test
+    fun `무너진 발화라도 다음 발화 너머까지는 안 본다`() {
+        // 늘리는 것은 **이 발화의 끝을 모르기 때문**이지 옆 발화를 가져오려는 것이 아니다
+        prepare()
+        val collapsed = segment(1, 1_000, 1_060)
+        segment(2, 1_200, 2_000)
+        turn("A", 1_300, 1_400)
+
+        assertThat(handler.map(jobId, noteId)).isEqualTo(1)
+        assertThat(reload(collapsed).speakerLabel).isNull()
+    }
+
+    @Test
+    fun `그럴듯한 발화 길이를 넘어서면 안 붙인다`() {
+        // 2 초 뒤에 시작하는 turn 은 같은 발화가 아니다. 무제한으로 끌어오면 15 초 뒤의
+        // 화자를 「가장 가깝다」고 붙이게 된다
+        prepare()
+        val collapsed = segment(1, 1_000, 1_060)
+        turn("A", 3_000, 4_000)
+
+        assertThat(handler.map(jobId, noteId)).isZero()
+        assertThat(reload(collapsed).speakerLabel).isNull()
+    }
+
+    @Test
+    fun `폭이 정상인 발화는 늘리지 않는다`() {
+        prepare()
+        val normal = segment(1, 1_000, 1_400)
+        turn("A", 1_500, 2_000)
+
+        assertThat(handler.map(jobId, noteId)).isZero()
+        assertThat(reload(normal).speakerLabel).isNull()
+    }
+
     private fun reload(segment: TranscriptSegment): TranscriptSegment =
         segmentRepository.findAllByNoteIdOrderByStartedAtMs(noteId).first { it.id == segment.id }
 }
