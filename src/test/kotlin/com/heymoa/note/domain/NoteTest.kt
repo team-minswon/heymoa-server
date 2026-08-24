@@ -4,6 +4,7 @@ import com.heymoa.note.application.exception.NotMeetingStarterException
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import java.time.Instant
 
 private const val PROJECT_ID = "0HZX2K7M9Q4AB"
 private const val STARTER_ID = "0HZUSER0001AB"
@@ -79,7 +80,7 @@ class NoteTest :
                 note.pauseMeeting()
 
                 shouldThrow<NotMeetingStarterException> { note.startMeetingBy(OTHER_USER_ID) }
-                shouldThrow<NotMeetingStarterException> { note.endMeetingBy(OTHER_USER_ID) }
+                shouldThrow<NotMeetingStarterException> { note.endMeetingBy(OTHER_USER_ID, Instant.now()) }
             }
 
             it("중지와 재시작을 반복할 수 있다") {
@@ -101,7 +102,7 @@ class NoteTest :
                 val note = Note.create(PROJECT_ID, "회의")
                 note.startMeetingBy(STARTER_ID)
 
-                note.endMeetingBy(STARTER_ID)
+                note.endMeetingBy(STARTER_ID, Instant.now())
 
                 note.meetingStatus shouldBe MeetingStatus.ENDED
             }
@@ -114,7 +115,7 @@ class NoteTest :
                 note.meetingStatus shouldBe MeetingStatus.PAUSED
                 note.isMeetingActive() shouldBe false
 
-                note.endMeetingBy(STARTER_ID)
+                note.endMeetingBy(STARTER_ID, Instant.now())
 
                 note.meetingStatus shouldBe MeetingStatus.ENDED
                 note.isMeetingActive() shouldBe false
@@ -123,18 +124,18 @@ class NoteTest :
             it("시작 전 회의는 종료할 수 없다") {
                 val note = Note.create(PROJECT_ID, "회의")
 
-                shouldThrow<IllegalStateException> { note.endMeetingBy(OTHER_USER_ID) }
+                shouldThrow<IllegalStateException> { note.endMeetingBy(OTHER_USER_ID, Instant.now()) }
                 note.meetingStatus shouldBe MeetingStatus.NOT_STARTED
             }
 
             it("종료된 회의는 중지 콜백을 흡수하고 재시작과 재종료를 거부한다") {
                 val note = Note.create(PROJECT_ID, "회의")
                 note.startMeetingBy(STARTER_ID)
-                note.endMeetingBy(STARTER_ID)
+                note.endMeetingBy(STARTER_ID, Instant.now())
 
                 note.pauseMeeting()
                 shouldThrow<IllegalStateException> { note.startMeetingBy(STARTER_ID) }
-                shouldThrow<IllegalStateException> { note.endMeetingBy(STARTER_ID) }
+                shouldThrow<IllegalStateException> { note.endMeetingBy(STARTER_ID, Instant.now()) }
 
                 note.meetingStatus shouldBe MeetingStatus.ENDED
             }

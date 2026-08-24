@@ -26,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.event.ApplicationEvents
 import org.springframework.test.context.event.RecordApplicationEvents
 import java.time.Clock
+import java.time.temporal.ChronoUnit
 import java.util.concurrent.Callable
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
@@ -43,6 +44,39 @@ class EndMeetingServiceIT(
 ) : AbstractIntegrationTest() {
     @Autowired
     private lateinit var applicationEvents: ApplicationEvents
+
+    @Test
+    fun `회의를 종료하면 종료 시각이 상태와 함께 기록된다`() {
+        val fixture = saveFixture()
+        startAndPause(fixture)
+        assertThat(findNote(fixture).meetingEndedAt).isNull()
+
+        service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id))
+
+        val note = findNote(fixture)
+        assertThat(note.meetingStatus).isEqualTo(MeetingStatus.ENDED)
+        assertThat(
+            note.meetingEndedAt,
+        ).isCloseTo(clock.instant(), org.assertj.core.api.Assertions.within(10, ChronoUnit.SECONDS))
+    }
+
+    @Test
+    fun `종료가 거부되면 상태도 종료 시각도 남지 않는다`() {
+        val fixture = saveFixture()
+        startMeeting(fixture)
+        val session = TranscriptionSession.create(
+            requireNotNull(fixture.note.id),
+            clock.instant().plusSeconds(60),
+        ).also { it.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT) }
+        sessionJpaRepository.saveAndFlush(session)
+
+        assertThatThrownBy { service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id)) }
+            .isInstanceOf(ActiveTranscriptionSessionException::class.java)
+
+        val note = findNote(fixture)
+        assertThat(note.meetingStatus).isNotEqualTo(MeetingStatus.ENDED)
+        assertThat(note.meetingEndedAt).isNull()
+    }
 
     @Test
     fun `회의를 종료하면 노트가 ENDED가 되고 PENDING 잡이 생성된다`() {
