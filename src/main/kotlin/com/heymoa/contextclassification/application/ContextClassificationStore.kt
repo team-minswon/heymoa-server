@@ -3,6 +3,7 @@ package com.heymoa.contextclassification.application
 import com.heymoa.contextclassification.application.dto.ContextEvidence
 import com.heymoa.contextclassification.application.dto.RenderedContextLine
 import com.heymoa.contextclassification.domain.ContextCandidateKind
+import com.heymoa.contextclassification.domain.ContextClassificationRunStatus
 import java.time.Instant
 
 interface ContextClassificationStore {
@@ -60,5 +61,17 @@ interface ContextClassificationStore {
         toSequence: Long,
         rawDeltaSaturated: Boolean,
         semanticUnitSaturated: Boolean,
+    )
+
+    fun saveBatchOutbox(
+        runId: String,
+        applyStatus: ContextClassificationRunStatus,
+        fromSequence: Long,
+        toSequence: Long,
+        fromStartedAtMs: Long,
+        toEndedAtMs: Long,
+        rawDeltaSaturated: Boolean,
+        semanticUnitSaturated: Boolean,
+        appliedAt: Instant,
     )
 }

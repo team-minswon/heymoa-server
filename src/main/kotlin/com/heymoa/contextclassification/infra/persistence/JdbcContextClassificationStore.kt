@@ -8,6 +8,7 @@ import com.heymoa.contextclassification.application.ContextSnapshotStaleExceptio
 import com.heymoa.contextclassification.application.dto.ContextEvidence
 import com.heymoa.contextclassification.application.dto.RenderedContextLine
 import com.heymoa.contextclassification.domain.ContextCandidateKind
+import com.heymoa.contextclassification.domain.ContextClassificationRunStatus
 import io.hypersistence.tsid.TSID
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
@@ -342,6 +343,48 @@ class JdbcContextClassificationStore(
             rawDeltaSaturated,
             semanticUnitSaturated,
             runId,
+        )
+    }
+
+    override fun saveBatchOutbox(
+        runId: String,
+        applyStatus: ContextClassificationRunStatus,
+        fromSequence: Long,
+        toSequence: Long,
+        fromStartedAtMs: Long,
+        toEndedAtMs: Long,
+        rawDeltaSaturated: Boolean,
+        semanticUnitSaturated: Boolean,
+        appliedAt: Instant,
+    ) {
+        require(
+            applyStatus == ContextClassificationRunStatus.APPLIED ||
+                applyStatus == ContextClassificationRunStatus.PARTIAL_RECORDED,
+        )
+        val scope = scope(runId)
+        val eventId = id()
+        val payload = linkedMapOf<String, Any?>(
+            "outboxEventId" to eventId,
+            "runKey" to scope.runKey,
+            "noteId" to scope.noteId,
+            "applyStatus" to applyStatus.name,
+            "fromSequence" to fromSequence,
+            "toSequence" to toSequence,
+            "fromStartedAtMs" to fromStartedAtMs,
+            "toEndedAtMs" to toEndedAtMs,
+            "rawDeltaSaturated" to rawDeltaSaturated,
+            "semanticUnitSaturated" to semanticUnitSaturated,
+            "appliedAt" to appliedAt.toString(),
+        )
+        jdbcTemplate.update(
+            """INSERT INTO context_classification_batch_outbox_events
+                (id, note_id, run_id, type, event_version, payload, occurred_at)
+               VALUES (?, ?, ?, 'CONTEXT_CLASSIFICATION_BATCH_APPLIED', 1, ?, ?)""",
+            eventId,
+            scope.noteId,
+            runId,
+            objectMapper.writeValueAsString(payload),
+            appliedAt.atOffset(ZoneOffset.UTC),
         )
     }
 

@@ -109,6 +109,9 @@ class ApplyContextClassificationDeltasIT(
             ),
         ).isEqualTo(5)
         assertThat(long("SELECT COUNT(*) FROM context_outbox_events WHERE note_id = ?", source.noteId)).isEqualTo(4)
+        assertThat(
+            long("SELECT COUNT(*) FROM context_classification_batch_outbox_events WHERE note_id = ?", source.noteId),
+        ).isEqualTo(4)
     }
 
     @Test
@@ -210,6 +213,9 @@ class ApplyContextClassificationDeltasIT(
             ),
         ).isZero()
         assertThat(long("SELECT COUNT(*) FROM context_outbox_events WHERE note_id = ?", source.noteId)).isEqualTo(2)
+        assertThat(
+            long("SELECT COUNT(*) FROM context_classification_batch_outbox_events WHERE note_id = ?", source.noteId),
+        ).isEqualTo(2)
         val payload = string(
             "SELECT payload FROM context_outbox_events WHERE note_id = ? ORDER BY occurred_at DESC LIMIT 1",
             source.noteId,
@@ -266,6 +272,16 @@ class ApplyContextClassificationDeltasIT(
         assertThat(long("SELECT COUNT(*) FROM context_run_drops")).isEqualTo(2)
         assertThat(partial.appliedCount).isEqualTo(1)
         assertThat(partial.dropCount).isEqualTo(1)
+        assertThat(
+            long("SELECT COUNT(*) FROM context_classification_batch_outbox_events WHERE note_id = ?", source.noteId),
+        ).isEqualTo(2)
+        assertThat(
+            long(
+                """SELECT COUNT(*) FROM context_classification_batch_outbox_events b
+                     JOIN context_classification_runs r ON r.id = b.run_id
+                    WHERE r.run_key = 'all-drop-run'""",
+            ),
+        ).isZero()
         assertThat(
             jdbcTemplate.queryForMap(
                 """SELECT from_sequence, to_sequence, raw_delta_saturated, semantic_unit_saturated

@@ -49,6 +49,7 @@ class ContextClassificationAtomicityIT(
         assertThat(count("context_candidates")).isZero()
         assertThat(count("context_candidate_revisions")).isZero()
         assertThat(count("context_outbox_events")).isZero()
+        assertThat(count("context_classification_batch_outbox_events")).isZero()
         assertThat(runRepository.findByRunKey("rollback-run")?.status)
             .isEqualTo(ContextClassificationRunStatus.REJECTED_INVALID)
     }
@@ -90,6 +91,7 @@ class ContextClassificationAtomicityIT(
         assertThat(count("context_candidates")).isEqualTo(1)
         assertThat(count("context_candidate_revisions")).isEqualTo(1)
         assertThat(count("context_outbox_events")).isEqualTo(1)
+        assertThat(count("context_classification_batch_outbox_events")).isEqualTo(1)
         assertThat(runRepository.findByRunKey("terminal-replay")?.terminalBody)
             .isEqualTo(firstTerminalBody)
             .contains("\"status\":\"APPLIED\"")
@@ -120,6 +122,30 @@ class ContextClassificationAtomicityIT(
         )
         assertThat(count("context_candidates")).isZero()
         assertThat(count("context_outbox_events")).isZero()
+        assertThat(count("context_classification_batch_outbox_events")).isZero()
+    }
+
+    @Test
+    fun `빈 정상 결과도 exact range batch outbox를 한 건 저장한다`() {
+        val source = source()
+        val snapshot = snapshotService(source.noteId, 0, 1, null)
+
+        val result = applyService(command(source, snapshot.snapshotKey, "empty-applied", emptyList()))
+
+        assertThat(result.status).isEqualTo(ContextClassificationRunStatus.APPLIED)
+        assertThat(count("context_outbox_events")).isZero()
+        val row = jdbcTemplate.queryForMap(
+            "SELECT type, event_version, payload FROM context_classification_batch_outbox_events",
+        )
+        assertThat(row["type"]).isEqualTo("CONTEXT_CLASSIFICATION_BATCH_APPLIED")
+        assertThat(row["event_version"]).isEqualTo(1)
+        assertThat(row["payload"].toString())
+            .contains("\"runKey\":\"empty-applied\"")
+            .contains("\"applyStatus\":\"APPLIED\"")
+            .contains("\"fromSequence\":1")
+            .contains("\"toSequence\":1")
+            .contains("\"fromStartedAtMs\":0")
+            .contains("\"toEndedAtMs\":100")
     }
 
     @Test

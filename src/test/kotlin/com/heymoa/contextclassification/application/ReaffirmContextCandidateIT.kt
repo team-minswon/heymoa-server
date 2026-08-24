@@ -60,6 +60,9 @@ class ReaffirmContextCandidateIT(
         ).isZero()
         assertThat(long("SELECT COUNT(*) FROM context_outbox_events WHERE note_id = ?", source.noteId)).isEqualTo(1)
         assertThat(
+            long("SELECT COUNT(*) FROM context_classification_batch_outbox_events WHERE note_id = ?", source.noteId),
+        ).isEqualTo(2)
+        assertThat(
             long(
                 """SELECT COUNT(*) FROM context_operation_events o
                      JOIN context_classification_runs r ON r.id = o.run_id
@@ -97,6 +100,9 @@ class ReaffirmContextCandidateIT(
         ).isEqualTo(2)
         assertThat(long("SELECT current_revision_no FROM context_candidates WHERE id = ?", candidateId)).isEqualTo(1)
         assertThat(long("SELECT COUNT(*) FROM context_outbox_events WHERE note_id = ?", source.noteId)).isEqualTo(1)
+        assertThat(
+            long("SELECT COUNT(*) FROM context_classification_batch_outbox_events WHERE note_id = ?", source.noteId),
+        ).isEqualTo(3)
     }
 
     @Test
