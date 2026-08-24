@@ -88,6 +88,52 @@ class ContextApplyValidatorTest {
     }
 
     @Test
+    fun `snapshot context가 있는데 rendered window가 비면 거절한다`() {
+        val (command, material) = windowContract()
+        val batchOnly = command.copy(
+            renderedLineMap = listOf(command.renderedLineMap.last().copy(line = 1)),
+            deltas = listOf(
+                (command.deltas.single() as CreateDelta).copy(
+                    evidence = listOf(ContextEvidence(ContextEvidenceRole.SUPPORTS, 1)),
+                ),
+            ),
+        )
+
+        assertThatThrownBy { validator(batchOnly, material) }
+            .isInstanceOf(ContextApplyInvalidException::class.java)
+    }
+
+    @Test
+    fun `가장 오래된 window 뒤 segment의 partial offset을 거절한다`() {
+        val (command, material) = windowContract()
+        val partialSecond = command.copy(
+            renderedLineMap = command.renderedLineMap.map {
+                if (it.sequence == 3L) it.copy(startOffset = 1, renderedTextHash = sha("바사아")) else it
+            },
+        )
+
+        assertThatThrownBy { validator(partialSecond, material) }
+            .isInstanceOf(ContextApplyInvalidException::class.java)
+    }
+
+    @Test
+    fun `batch의 partial offset을 거절한다`() {
+        val (command, material) = windowContract()
+        val partialBatch = command.copy(
+            renderedLineMap = command.renderedLineMap.map {
+                if (it.source == ContextLineSource.BATCH) {
+                    it.copy(startOffset = 1, renderedTextHash = sha("정함"))
+                } else {
+                    it
+                }
+            },
+        )
+
+        assertThatThrownBy { validator(partialBatch, material) }
+            .isInstanceOf(ContextApplyInvalidException::class.java)
+    }
+
+    @Test
     fun `contextFromSequence는 1 이상 batch 시작 미만이어야 한다`() {
         val (command, material) = windowContract()
 
