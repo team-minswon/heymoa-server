@@ -48,6 +48,10 @@ class ContextApplyValidator(
             command.calculatedPayloadHash != command.payloadHash ||
             command.modelVersion.isBlank() || command.promptVersion.isBlank() || command.tokenizerVersion.isBlank() ||
             command.shortlistVersion != "v1" || command.fromSequence < 1 || command.toSequence < command.fromSequence ||
+            (
+                !command.contextFromSequenceOmitted && command.contextFromSequence != null &&
+                    command.contextFromSequence !in 1 until command.fromSequence
+                ) ||
             command.rawDeltaCount !in 0..7 || command.semanticUnitCount !in 0..7 ||
             command.rawDeltaCount != ordinals.size || ordinals.sorted() != (0 until command.rawDeltaCount).toList() ||
             command.semanticUnitCount != semanticUnits || command.partialInvalid != command.drops.isNotEmpty() ||
@@ -68,39 +72,59 @@ class ContextApplyValidator(
         snapshot: ContextClassificationSnapshotMaterial,
     ): Map<Int, com.heymoa.contextclassification.application.dto.RenderedContextLine> {
         val lines = command.renderedLineMap.associateBy { it.line }
-        val segments = (snapshot.contextWindow + snapshot.batch).associateBy { it.segmentId }
+        val windowLines = command.renderedLineMap.filter { it.source == ContextLineSource.WINDOW }
+        val batchLines = command.renderedLineMap.filter { it.source == ContextLineSource.BATCH }
+        val selectedWindow = snapshot.contextWindow.takeLast(windowLines.size)
         if (
             lines.size != command.renderedLineMap.size ||
             lines.keys.sorted() != (1..lines.size).toList() ||
             command.renderedLineMap.map { it.segmentId }.toSet().size != command.renderedLineMap.size ||
-            command.renderedLineMap.map { it.segmentId }.toSet() != segments.keys
+            command.renderedLineMap != windowLines + batchLines ||
+            (snapshot.contextWindow.isNotEmpty() && windowLines.isEmpty()) ||
+            windowLines.map { it.segmentId } != selectedWindow.map { it.segmentId } ||
+            windowLines.map { it.sequence } != selectedWindow.map { it.sequence } ||
+            batchLines.map { it.segmentId } != snapshot.batch.map { it.segmentId } ||
+            batchLines.map { it.sequence } != snapshot.batch.map { it.sequence }
         ) {
             invalid()
         }
-        command.renderedLineMap.forEach { line ->
-            val segment = segments[line.segmentId] ?: invalid()
-            val expectedSource = if (snapshot.batch.any { it.segmentId == line.segmentId }) {
-                ContextLineSource.BATCH
-            } else {
-                ContextLineSource.WINDOW
-            }
+        windowLines.forEachIndexed { index, line ->
+            val segment = selectedWindow[index]
             val normalized = Normalizer.normalize(segment.text, Normalizer.Form.NFC)
             val codePoints = normalized.codePoints().toArray()
             if (
-                line.source != expectedSource || line.sequence != segment.sequence || line.startOffset < 0 ||
+                line.sequence != segment.sequence || line.startOffset < 0 ||
                 line.endOffset <= line.startOffset || line.endOffset > codePoints.size ||
-                (line.source == ContextLineSource.BATCH && (line.startOffset != 0 || line.endOffset != codePoints.size))
+                line.endOffset != codePoints.size ||
+                (index > 0 && line.startOffset != 0)
             ) {
                 invalid()
             }
-            val rendered = String(
-                codePoints.copyOfRange(line.startOffset, line.endOffset),
-                0,
-                line.endOffset - line.startOffset,
-            )
-            if (sha256(rendered) != line.renderedTextHash) invalid()
+            validateRenderedHash(line, codePoints)
+        }
+        batchLines.forEachIndexed { index, line ->
+            val segment = snapshot.batch[index]
+            val codePoints = Normalizer.normalize(segment.text, Normalizer.Form.NFC).codePoints().toArray()
+            if (line.sequence != segment.sequence || line.startOffset != 0 ||
+                line.endOffset != codePoints.size
+            ) {
+                invalid()
+            }
+            validateRenderedHash(line, codePoints)
         }
         return lines
+    }
+
+    private fun validateRenderedHash(
+        line: com.heymoa.contextclassification.application.dto.RenderedContextLine,
+        codePoints: IntArray,
+    ) {
+        val rendered = String(
+            codePoints.copyOfRange(line.startOffset, line.endOffset),
+            0,
+            line.endOffset - line.startOffset,
+        )
+        if (sha256(rendered) != line.renderedTextHash) invalid()
     }
 
     private fun validateDelta(
