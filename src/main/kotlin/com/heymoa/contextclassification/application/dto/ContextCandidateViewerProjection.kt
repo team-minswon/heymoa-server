@@ -5,6 +5,7 @@ import com.heymoa.contextclassification.domain.ContextCandidateKind
 import com.heymoa.contextclassification.domain.ContextCandidateStatus
 import com.heymoa.contextclassification.domain.ContextClassificationRunStatus
 import com.heymoa.contextclassification.domain.ContextEvidenceRole
+import java.time.Instant
 
 enum class ContextCandidateOperation {
     CREATE,
@@ -41,6 +42,7 @@ data class ContextCandidateRevisionProjection(
     val createdSequence: Long,
     val lastEvidenceSequence: Long,
     val aiSemanticRevisionCount: Int,
+    val resolvesCandidateId: String?,
 )
 
 data class ContextCandidateEvidenceProjection(
@@ -56,6 +58,7 @@ data class ContextTranscriptDisplayMetadata(
     val segmentId: String,
     val sequence: Long,
     val startedAtMs: Long,
+    val endedAtMs: Long,
     val text: String,
 )
 
@@ -68,4 +71,5 @@ data class ContextClassificationAppliedRangeProjection(
     val applyStatus: ContextClassificationRunStatus,
     val rawDeltaSaturated: Boolean,
     val semanticUnitSaturated: Boolean,
+    val appliedAt: Instant,
 )

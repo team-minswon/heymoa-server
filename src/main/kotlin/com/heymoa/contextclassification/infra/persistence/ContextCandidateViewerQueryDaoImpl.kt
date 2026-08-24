@@ -17,11 +17,12 @@ import com.heymoa.contextclassification.domain.ContextEvidenceRole
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.core.ResultSetExtractor
 import org.springframework.stereotype.Repository
+import java.time.OffsetDateTime
 
 @Repository
 class ContextCandidateViewerQueryDaoImpl(private val jdbcTemplate: JdbcTemplate) : ContextCandidateViewerQueryDao {
     override fun findAllByNoteId(noteId: String): ContextCandidateViewerProjection = ContextCandidateViewerProjection(
-        candidates = revisions(CURRENT_REVISIONS_SQL, noteId),
+        candidates = revisions(CURRENT_REVISIONS_SQL, true, noteId),
         appliedRanges = jdbcTemplate.query(
             APPLIED_RANGES_SQL,
             { rs, _ ->
@@ -34,6 +35,7 @@ class ContextCandidateViewerQueryDaoImpl(private val jdbcTemplate: JdbcTemplate)
                     applyStatus = ContextClassificationRunStatus.valueOf(rs.getString("status")),
                     rawDeltaSaturated = rs.getBoolean("raw_delta_saturated"),
                     semanticUnitSaturated = rs.getBoolean("semantic_unit_saturated"),
+                    appliedAt = requireNotNull(rs.getObject("applied_at", OffsetDateTime::class.java)).toInstant(),
                 )
             },
             noteId,
@@ -44,7 +46,7 @@ class ContextCandidateViewerQueryDaoImpl(private val jdbcTemplate: JdbcTemplate)
         noteId: String,
         candidateId: String,
     ): ContextCandidateRevisionHistoryProjection? {
-        val revisions = revisions(HISTORY_REVISIONS_SQL, noteId, candidateId)
+        val revisions = revisions(HISTORY_REVISIONS_SQL, false, noteId, candidateId)
         return revisions.takeIf { it.isNotEmpty() }?.let { ContextCandidateRevisionHistoryProjection(candidateId, it) }
     }
 
@@ -56,7 +58,7 @@ class ContextCandidateViewerQueryDaoImpl(private val jdbcTemplate: JdbcTemplate)
         val placeholders = segmentIds.joinToString(", ") { "?" }
         return jdbcTemplate.query(
             """
-            SELECT id, sequence, started_at_ms, text
+            SELECT id, sequence, started_at_ms, ended_at_ms, text
               FROM transcript_segments
              WHERE note_id = ? AND id IN ($placeholders)
              ORDER BY sequence, id
@@ -66,6 +68,7 @@ class ContextCandidateViewerQueryDaoImpl(private val jdbcTemplate: JdbcTemplate)
                     segmentId = rs.getString("id"),
                     sequence = rs.getLong("sequence"),
                     startedAtMs = rs.getLong("started_at_ms"),
+                    endedAtMs = rs.getLong("ended_at_ms"),
                     text = rs.getString("text"),
                 )
             },
@@ -74,44 +77,54 @@ class ContextCandidateViewerQueryDaoImpl(private val jdbcTemplate: JdbcTemplate)
         )
     }
 
-    private fun revisions(sql: String, vararg args: String): List<ContextCandidateRevisionProjection> =
-        jdbcTemplate.query(
-            sql,
-            ResultSetExtractor { rs ->
-                val revisions = linkedMapOf<Pair<String, Long>, RevisionBuilder>()
-                while (rs.next()) {
-                    val candidateId = rs.getString("candidate_id")
-                    val revision = rs.getLong("revision_no")
-                    val builder = revisions.getOrPut(candidateId to revision) {
-                        RevisionBuilder(
-                            candidateId = candidateId,
-                            revision = revision,
-                            kind = ContextCandidateKind.valueOf(rs.getString("kind")),
-                            status = ContextCandidateStatus.valueOf(rs.getString("status")),
-                            closeReason = rs.getString("close_reason")?.let(ContextCandidateCloseReason::valueOf),
-                            content = rs.getString("content"),
-                            operation = ContextCandidateOperation.valueOf(rs.getString("public_operation")),
-                            revisionSource = ContextCandidateRevisionSource.valueOf(rs.getString("revision_source")),
-                            createdSequence = rs.getLong("created_sequence"),
-                            lastEvidenceSequence = rs.getLong("last_evidence_sequence"),
-                            aiSemanticRevisionCount = rs.getInt("ai_semantic_revision_count"),
-                        )
-                    }
-                    rs.getString("segment_id")?.let { segmentId ->
-                        builder.evidenceLinks += ContextCandidateEvidenceProjection(
-                            segmentId = segmentId,
-                            sequence = rs.getLong("evidence_sequence"),
-                            role = ContextEvidenceRole.valueOf(rs.getString("evidence_role")),
-                            text = rs.getString("segment_text"),
-                            startedAtMs = rs.getLong("started_at_ms"),
-                            endedAtMs = rs.getLong("ended_at_ms"),
-                        )
-                    }
+    private fun revisions(
+        sql: String,
+        useHeadLastEvidenceSequence: Boolean,
+        vararg args: String,
+    ): List<ContextCandidateRevisionProjection> = jdbcTemplate.query(
+        sql,
+        ResultSetExtractor { rs ->
+            val revisions = linkedMapOf<Pair<String, Long>, RevisionBuilder>()
+            while (rs.next()) {
+                val candidateId = rs.getString("candidate_id")
+                val revision = rs.getLong("revision_no")
+                val builder = revisions.getOrPut(candidateId to revision) {
+                    RevisionBuilder(
+                        candidateId = candidateId,
+                        revision = revision,
+                        kind = ContextCandidateKind.valueOf(rs.getString("kind")),
+                        status = ContextCandidateStatus.valueOf(rs.getString("status")),
+                        closeReason = rs.getString("close_reason")?.let(ContextCandidateCloseReason::valueOf),
+                        content = rs.getString("content"),
+                        operation = ContextCandidateOperation.valueOf(rs.getString("public_operation")),
+                        revisionSource = ContextCandidateRevisionSource.valueOf(rs.getString("revision_source")),
+                        createdSequence = rs.getLong("revision_created_sequence"),
+                        lastEvidenceSequence = rs.getLong(
+                            if (useHeadLastEvidenceSequence) {
+                                "head_last_evidence_sequence"
+                            } else {
+                                "revision_last_evidence_sequence"
+                            },
+                        ),
+                        aiSemanticRevisionCount = rs.getInt("ai_semantic_revision_count"),
+                        resolvesCandidateId = rs.getString("resolves_candidate_id"),
+                    )
                 }
-                revisions.values.map(RevisionBuilder::build)
-            },
-            *args,
-        ) ?: emptyList()
+                rs.getString("segment_id")?.let { segmentId ->
+                    builder.evidenceLinks += ContextCandidateEvidenceProjection(
+                        segmentId = segmentId,
+                        sequence = rs.getLong("evidence_sequence"),
+                        role = ContextEvidenceRole.valueOf(rs.getString("evidence_role")),
+                        text = rs.getString("segment_text"),
+                        startedAtMs = rs.getLong("started_at_ms"),
+                        endedAtMs = rs.getLong("ended_at_ms"),
+                    )
+                }
+            }
+            revisions.values.map(RevisionBuilder::build)
+        },
+        *args,
+    ) ?: emptyList()
 
     private data class RevisionBuilder(
         val candidateId: String,
@@ -125,6 +138,7 @@ class ContextCandidateViewerQueryDaoImpl(private val jdbcTemplate: JdbcTemplate)
         val createdSequence: Long,
         val lastEvidenceSequence: Long,
         val aiSemanticRevisionCount: Int,
+        val resolvesCandidateId: String?,
         val evidenceLinks: MutableList<ContextCandidateEvidenceProjection> = mutableListOf(),
     ) {
         fun build() = ContextCandidateRevisionProjection(
@@ -140,6 +154,7 @@ class ContextCandidateViewerQueryDaoImpl(private val jdbcTemplate: JdbcTemplate)
             createdSequence = createdSequence,
             lastEvidenceSequence = lastEvidenceSequence,
             aiSemanticRevisionCount = aiSemanticRevisionCount,
+            resolvesCandidateId = resolvesCandidateId,
         )
     }
 
@@ -149,7 +164,11 @@ class ContextCandidateViewerQueryDaoImpl(private val jdbcTemplate: JdbcTemplate)
                    r.revision_no, r.kind, r.status, r.close_reason, r.content,
                    CASE WHEN resolution_result.resolution_id IS NULL THEN operation_event.operation
                         ELSE resolution_operation.operation END AS public_operation,
-                   r.revision_source, r.created_sequence, r.last_evidence_sequence,
+                   CASE WHEN resolution_result.resolution_id IS NULL THEN NULL
+                        ELSE resolution.question_candidate_id END AS resolves_candidate_id,
+                   r.revision_source, r.created_sequence AS revision_created_sequence,
+                   c.last_evidence_sequence AS head_last_evidence_sequence,
+                   r.last_evidence_sequence AS revision_last_evidence_sequence,
                    r.ai_semantic_revision_count,
                    e.segment_id, s.sequence AS evidence_sequence, e.evidence_role,
                    s.text AS segment_text, s.started_at_ms, s.ended_at_ms
@@ -181,7 +200,7 @@ class ContextCandidateViewerQueryDaoImpl(private val jdbcTemplate: JdbcTemplate)
         """
 
         private const val APPLIED_RANGES_SQL = """
-            SELECT r.run_key, r.from_sequence, r.to_sequence, r.status,
+            SELECT r.run_key, r.from_sequence, r.to_sequence, r.status, r.applied_at,
                    r.raw_delta_saturated, r.semantic_unit_saturated,
                    from_segment.started_at_ms AS from_started_at_ms,
                    to_segment.ended_at_ms AS to_ended_at_ms

@@ -68,11 +68,13 @@ class GetContextCandidateRevisionsServiceIT(
             { it.status },
             { it.closeReason },
             { it.aiSemanticRevisionCount },
+            { it.resolvesCandidateId },
         ).containsExactly(
             ContextCandidateOperation.RESOLVE,
             ContextCandidateStatus.CLOSED,
             ContextCandidateCloseReason.RESOLVED,
             1,
+            null,
         )
         assertThat(result.revisions.single()).extracting(
             { it.operation },
@@ -80,12 +82,14 @@ class GetContextCandidateRevisionsServiceIT(
             { it.closeReason },
             { it.aiSemanticRevisionCount },
             { it.revisionSource },
+            { it.resolvesCandidateId },
         ).containsExactly(
             ContextCandidateOperation.RESOLVE,
             ContextCandidateStatus.OPEN,
             null,
             0,
             ContextCandidateRevisionSource.LIVE,
+            questionId,
         )
     }
 

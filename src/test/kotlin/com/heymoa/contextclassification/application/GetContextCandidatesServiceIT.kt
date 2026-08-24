@@ -10,6 +10,7 @@ import com.heymoa.contextclassification.application.dto.ContextLineSource
 import com.heymoa.contextclassification.application.dto.ContextShortlistChannel
 import com.heymoa.contextclassification.application.dto.CreateDelta
 import com.heymoa.contextclassification.application.dto.DroppedContextDelta
+import com.heymoa.contextclassification.application.dto.ReaffirmDelta
 import com.heymoa.contextclassification.application.dto.RenderedContextLine
 import com.heymoa.contextclassification.application.dto.RetractDelta
 import com.heymoa.contextclassification.application.dto.ShortlistedContextCandidate
@@ -33,6 +34,7 @@ import java.time.Instant
 
 class GetContextCandidatesServiceIT(
     private val service: GetContextCandidatesService,
+    private val revisionsService: GetContextCandidateRevisionsService,
     private val queryDao: ContextCandidateViewerQueryDao,
     private val applyService: ApplyContextClassificationRunService,
     private val snapshotService: GetContextClassificationSnapshotService,
@@ -104,7 +106,7 @@ class GetContextCandidatesServiceIT(
                 ),
             ),
         )
-        apply(source, "normal-empty", emptyList())
+        val normalEmpty = apply(source, "normal-empty", emptyList())
         apply(source, "rejected", emptyList(), listOf(DroppedContextDelta(0, "SCHEMA_INVALID")))
 
         val result = service(member.userId, member.noteId)
@@ -117,6 +119,7 @@ class GetContextCandidatesServiceIT(
             { it.closeReason },
             { it.aiSemanticRevisionCount },
             { it.revisionSource },
+            { it.resolvesCandidateId },
         ).containsExactly(
             2L,
             ContextCandidateOperation.RETRACT,
@@ -124,6 +127,7 @@ class GetContextCandidatesServiceIT(
             ContextCandidateCloseReason.RETRACTED,
             1,
             ContextCandidateRevisionSource.LIVE,
+            null,
         )
         assertThat(result.candidates[1].evidenceLinks.map { Triple(it.sequence, it.segmentId, it.role) })
             .containsExactly(
@@ -147,7 +151,8 @@ class GetContextCandidatesServiceIT(
         assertThat(result.appliedRanges.single { it.runKey == "normal-empty" }).extracting(
             { it.fromStartedAtMs },
             { it.toEndedAtMs },
-        ).containsExactly(10L, 60L)
+            { it.appliedAt },
+        ).containsExactly(10L, 60L, normalEmpty.appliedAt)
     }
 
     @Test
@@ -173,7 +178,31 @@ class GetContextCandidatesServiceIT(
         assertThat(metadata.map { it.segmentId }).containsExactly(source.segmentIds[0], source.segmentIds[2])
         assertThat(metadata.map { it.sequence }).containsExactly(1L, 3L)
         assertThat(metadata.map { it.startedAtMs }).containsExactly(10L, 50L)
+        assertThat(metadata.map { it.endedAtMs }).containsExactly(20L, 60L)
         assertThat(metadata.map { it.text }).containsExactly("첫 문장", "세 번째 문장")
+    }
+
+    @Test
+    fun `REAFFIRM은 head의 last evidence sequence만 보강하고 revision snapshot은 보존한다`() {
+        val member = fixtures.memberWithNote()
+        val source = source(member.noteId)
+        val candidateId = apply(
+            source,
+            "reaffirm-create",
+            listOf(CreateDelta(0, ContextCandidateKind.DECISION, "보강할 결정", evidence(1), emptyList())),
+        ).candidateIds.single()
+        apply(
+            source,
+            "reaffirm",
+            listOf(ReaffirmDelta(0, candidateId, 1, evidence(3), emptyList())),
+        )
+
+        val head = service(member.userId, member.noteId).candidates.single { it.candidateId == candidateId }
+        val history = revisionsService(member.userId, member.noteId, candidateId).revisions.single()
+
+        assertThat(head.lastEvidenceSequence).isEqualTo(3L)
+        assertThat(history.lastEvidenceSequence).isEqualTo(1L)
+        assertThat(history.evidenceLinks.map { it.sequence }).containsExactly(1L, 3L)
     }
 
     private fun source(noteId: String): Source {
@@ -227,6 +256,8 @@ class GetContextCandidatesServiceIT(
 
     private fun sha(value: String): String = MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
         .joinToString("") { "%02x".format(it) }
+
+    private fun evidence(line: Int) = listOf(ContextEvidence(ContextEvidenceRole.SUPPORTS, line))
 
     private data class Source(val noteId: String, val segmentIds: List<String>)
 }
