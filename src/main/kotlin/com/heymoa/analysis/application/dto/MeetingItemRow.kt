@@ -15,3 +15,10 @@ data class MeetingItemRow @QueryProjection constructor(
     val segmentText: String?,
     val segmentStartedAtMs: Long?,
 )
+
+/** 분석 항목이 채택한 최초 request 후보 revision 한 건. */
+data class MeetingItemSourceCandidateRow @QueryProjection constructor(
+    val meetingItemId: String,
+    val candidateId: String,
+    val candidateRevision: Long,
+)

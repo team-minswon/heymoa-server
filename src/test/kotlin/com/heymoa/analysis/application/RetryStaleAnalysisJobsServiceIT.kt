@@ -3,6 +3,10 @@ package com.heymoa.analysis.application
 import com.heymoa.analysis.domain.AnalysisJob
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.infra.persistence.AnalysisJobJpaRepository
+import com.heymoa.contextclassification.application.dto.AnalysisCandidateLedger
+import com.heymoa.contextclassification.application.dto.AnalysisCandidateLedgerEntry
+import com.heymoa.contextclassification.domain.ContextCandidateKind
+import com.heymoa.contextclassification.domain.ContextCandidateStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.mockserver.MockServers
@@ -10,6 +14,7 @@ import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
+import com.jayway.jsonpath.JsonPath
 import okhttp3.mockwebserver.MockResponse
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -21,6 +26,7 @@ class RetryStaleAnalysisJobsServiceIT(
     private val retryStaleAnalysisJobs: RetryStaleAnalysisJobsService,
     private val staleAnalysisJobHandler: StaleAnalysisJobHandler,
     private val analysisJobJpaRepository: AnalysisJobJpaRepository,
+    private val candidateLedgerRepository: AnalysisCandidateLedgerSnapshotRepository,
     private val fixtures: Fixtures,
     private val jdbcTemplate: JdbcTemplate,
     private val transcriptionSessionJpaRepository: TranscriptionSessionJpaRepository,
@@ -52,6 +58,26 @@ class RetryStaleAnalysisJobsServiceIT(
         assertThat(reloaded.status).isEqualTo(AnalysisJobStatus.RUNNING)
         assertThat(reloaded.retriedByWatchdog).isTrue()
         assertDispatched(job)
+    }
+
+    @Test
+    fun `같은 analysisId의 뒤 요청 B가 와도 워치독은 최초 ledger A를 재전송한다`() {
+        val job = saveStaleJob(AnalysisJobStatus.PENDING)
+        val analysisId = requireNotNull(job.id)
+        val first = AnalysisCandidateLedger("a".repeat(64), listOf(candidate("0K9GVJT2C4Q2A", 1)))
+        val later = AnalysisCandidateLedger("b".repeat(64), listOf(candidate("0K9GVJT2C4Q2B", 2)))
+        candidateLedgerRepository.saveFirstAndGet(analysisId, first)
+        assertThat(candidateLedgerRepository.saveFirstAndGet(analysisId, later)).isEqualTo(first)
+        server.enqueue(accepted())
+
+        retryStaleAnalysisJobs()
+
+        val recorded = server.takeRequest()
+        assertThat(recorded.path).isEqualTo("/internal/v1/analyses")
+        val body = JsonPath.parse(recorded.body.readUtf8())
+        assertThat(body.read<String>("$.candidateLedger.snapshotKey")).isEqualTo("a".repeat(64))
+        assertThat(body.read<String>("$.candidateLedger.candidates[0].candidateId"))
+            .isEqualTo("0K9GVJT2C4Q2A")
     }
 
     @Test
@@ -169,18 +195,36 @@ class RetryStaleAnalysisJobsServiceIT(
      * callbackUrl을 보내도 초록이다 — [saveTranscript] 주석의 사고가 정확히 그 모양이었고,
      * 그때 픽스는 요청 단언이 아니라 fixture 우회였다. 여기서 본문을 못박아 다시 못 지나가게 한다.
      */
-    private fun assertDispatched(job: AnalysisJob) {
+    private fun assertDispatched(job: AnalysisJob): String {
         val recorded = server.takeRequest()
         assertThat(recorded.method).isEqualTo("POST")
         assertThat(recorded.path).isEqualTo("/internal/v1/analyses")
-        assertThat(recorded.body.readUtf8())
+        val rawBody = recorded.body.readUtf8()
+        assertThat(rawBody)
             .contains("\"analysisId\":\"${job.id}\"")
             .contains("\"noteId\":\"${job.noteId}\"")
             .contains("\"callbackUrl\":\"http://localhost:8080/internal/v1/callbacks/analyses/${job.id}\"")
             .contains("\"text\":\"안건을 공유했습니다\"")
             .contains("\"startMs\":0")
             .contains("\"endMs\":1200")
+        val body = JsonPath.parse(rawBody)
+        assertThat(body.read<String>("$.candidateLedger.snapshotKey")).matches("[0-9a-f]{64}")
+        assertThat(body.read<List<Any>>("$.candidateLedger.candidates")).isEmpty()
+        return rawBody
     }
+
+    private fun candidate(candidateId: String, revision: Long) = AnalysisCandidateLedgerEntry(
+        candidateId = candidateId,
+        revision = revision,
+        kind = ContextCandidateKind.DECISION,
+        status = ContextCandidateStatus.OPEN,
+        closeReason = null,
+        content = "후보 $candidateId",
+        evidenceLinks = emptyList(),
+        createdSequence = 1,
+        lastEvidenceSequence = 1,
+        aiSemanticRevisionCount = 0,
+    )
 
     private fun saveStaleJob(status: AnalysisJobStatus): AnalysisJob {
         val note = saveNote()

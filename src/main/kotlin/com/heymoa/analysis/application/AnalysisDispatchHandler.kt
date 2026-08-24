@@ -43,6 +43,7 @@ class AnalysisDispatchHandler(
     private val properties: AnalysisProperties,
     private val objectMapper: ObjectMapper,
     private val speakerContext: SpeakerContextHandler,
+    private val candidateLedgerHandler: GetOrCaptureAnalysisCandidateLedgerHandler,
     @Qualifier(ANALYSIS_DISPATCH_EXECUTOR) private val dispatchExecutor: TaskExecutor,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -75,6 +76,16 @@ class AnalysisDispatchHandler(
     }
 
     fun dispatch(job: AnalysisJobResult) {
+        val candidateLedger = runCatching { candidateLedgerHandler(job.analysisId, job.noteId) }
+            .getOrElse { e ->
+                log.warn(
+                    "후보 원장 snapshot 저장 실패, 상태 유지 (워치독 재시도 대상): analysisId={}, noteId={}",
+                    job.analysisId,
+                    job.noteId,
+                    e,
+                )
+                return
+            }
         val segments = runCatching { transcriptQueryDao.findAllByNoteId(job.noteId) }
             .getOrElse { e ->
                 log.warn(
@@ -117,6 +128,7 @@ class AnalysisDispatchHandler(
                     speaker = speakers.nameOf(it.speakerLabel),
                 )
             },
+            candidateLedger = candidateLedger,
         )
 
         runCatching { api.createAnalysis(request) }.fold(

@@ -407,6 +407,15 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
         fieldWithPath("$prefix.sections[].items[].evidence[].startedAtMs")
             .description("전사 세션 시작 기준 offset (ms)")
             .docsField(JsonFieldType.NUMBER, example = "252000"),
+        fieldWithPath("$prefix.sections[].items[].sourceCandidates").optional()
+            .description("이 항목이 요청 원장에서 채택한 후보 revision. 없으면 필드를 생략한다")
+            .docsField(JsonFieldType.ARRAY),
+        fieldWithPath("$prefix.sections[].items[].sourceCandidates[].candidateId").optional()
+            .description("채택 후보의 13자리 TSID")
+            .docsField(JsonFieldType.STRING, example = "0K9GVJT2C4Q2B"),
+        fieldWithPath("$prefix.sections[].items[].sourceCandidates[].revision").optional()
+            .description("채택 후보 revision")
+            .docsField(JsonFieldType.NUMBER, format = "int64", example = 9),
         fieldWithPath("$prefix.errorCode")
             .description("에러 코드 (FAILED일 때)")
             .docsField(

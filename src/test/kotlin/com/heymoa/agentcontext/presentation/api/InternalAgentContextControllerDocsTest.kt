@@ -7,6 +7,10 @@ import com.heymoa.agentcontext.application.GetInternalNoteContextService
 import com.heymoa.agentcontext.application.GetInternalWorkspaceNotesService
 import com.heymoa.agentcontext.application.dto.InternalNoteContextResult
 import com.heymoa.agentcontext.application.dto.InternalWorkspaceNoteProjection
+import com.heymoa.contextclassification.application.dto.AnalysisCandidateLedger
+import com.heymoa.contextclassification.application.dto.AnalysisCandidateLedgerEntry
+import com.heymoa.contextclassification.domain.ContextCandidateKind
+import com.heymoa.contextclassification.domain.ContextCandidateStatus
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.support.docs.AbstractDocsTest
@@ -106,6 +110,23 @@ class InternalAgentContextControllerDocsTest : AbstractDocsTest() {
             meetingStatus = MeetingStatus.ENDED,
             transcript = listOf(InternalNoteContextResult.TranscriptLine("이번 주 배포 이슈부터 볼게요", 0)),
             analysis = InternalNoteContextResult.AnalysisSummary("배포 이슈 논의…", "- APP-123 수정…", "- 릴리즈 주기…"),
+            candidateLedger = AnalysisCandidateLedger(
+                "a".repeat(64),
+                listOf(
+                    AnalysisCandidateLedgerEntry(
+                        candidateId = "0K9GVJT2C4Q2B",
+                        revision = 9,
+                        kind = ContextCandidateKind.DECISION,
+                        status = ContextCandidateStatus.OPEN,
+                        closeReason = null,
+                        content = "목요일에 배포한다",
+                        evidenceLinks = emptyList(),
+                        createdSequence = 1,
+                        lastEvidenceSequence = 2,
+                        aiSemanticRevisionCount = 0,
+                    ),
+                ),
+            ),
         )
 
         mockMvc.perform(
@@ -160,6 +181,45 @@ class InternalAgentContextControllerDocsTest : AbstractDocsTest() {
                                         contractRequired = true,
                                         example = "- 다음 주 배포로 정했다",
                                     ),
+                                fieldWithPath("data.candidateLedger").optional()
+                                    .description("실시간 후보 원장의 현재 snapshot. 조회 실패면 null")
+                                    .docsField(JsonFieldType.OBJECT, nullable = true, contractRequired = true),
+                                fieldWithPath("data.candidateLedger.snapshotKey").optional()
+                                    .description("후보 원장의 결정적 snapshot SHA-256")
+                                    .docsField(JsonFieldType.STRING, example = "a".repeat(64)),
+                                fieldWithPath("data.candidateLedger.candidates").optional()
+                                    .description("현재 후보 revision 목록").docsField(JsonFieldType.ARRAY),
+                                fieldWithPath("data.candidateLedger.candidates[].candidateId").optional()
+                                    .description("후보 TSID").docsField(JsonFieldType.STRING, example = "0K9GVJT2C4Q2B"),
+                                fieldWithPath("data.candidateLedger.candidates[].revision").optional()
+                                    .description("현재 revision").docsField(JsonFieldType.NUMBER, example = 9),
+                                fieldWithPath("data.candidateLedger.candidates[].kind").optional()
+                                    .description("후보 종류").docsField(JsonFieldType.STRING, example = "DECISION"),
+                                fieldWithPath("data.candidateLedger.candidates[].status").optional()
+                                    .description("OPEN 또는 CLOSED").docsField(JsonFieldType.STRING, example = "OPEN"),
+                                fieldWithPath("data.candidateLedger.candidates[].closeReason").optional()
+                                    .description("CLOSED 사유. OPEN이면 null")
+                                    .docsField(JsonFieldType.STRING, nullable = true, contractRequired = true),
+                                fieldWithPath("data.candidateLedger.candidates[].content").optional()
+                                    .description("후보 본문")
+                                    .docsField(JsonFieldType.STRING, example = "목요일에 배포한다"),
+                                fieldWithPath("data.candidateLedger.candidates[].evidenceLinks").optional()
+                                    .description("현재 revision의 전사 근거").docsField(JsonFieldType.ARRAY),
+                                fieldWithPath("data.candidateLedger.candidates[].evidenceLinks[].segmentId").optional()
+                                    .description("근거 전사 TSID").docsField(JsonFieldType.STRING),
+                                fieldWithPath("data.candidateLedger.candidates[].evidenceLinks[].sequence").optional()
+                                    .description("근거 전사 sequence").docsField(JsonFieldType.NUMBER),
+                                fieldWithPath("data.candidateLedger.candidates[].evidenceLinks[].role").optional()
+                                    .description("근거 역할").docsField(JsonFieldType.STRING),
+                                fieldWithPath("data.candidateLedger.candidates[].createdSequence").optional()
+                                    .description("후보 생성 sequence")
+                                    .docsField(JsonFieldType.NUMBER, nullable = true, contractRequired = true),
+                                fieldWithPath("data.candidateLedger.candidates[].lastEvidenceSequence").optional()
+                                    .description("마지막 근거 sequence")
+                                    .docsField(JsonFieldType.NUMBER, nullable = true, contractRequired = true),
+                                fieldWithPath("data.candidateLedger.candidates[].aiSemanticRevisionCount").optional()
+                                    .description("AI 의미 revision 횟수")
+                                    .docsField(JsonFieldType.NUMBER, nullable = true, contractRequired = true),
                             ).toTypedArray(),
                         ),
                     ),
