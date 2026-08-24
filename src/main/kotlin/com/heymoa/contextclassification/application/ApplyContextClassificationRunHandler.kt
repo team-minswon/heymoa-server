@@ -171,9 +171,11 @@ class ApplyContextClassificationRunHandler(
                 is ReaffirmDelta -> {
                     store.reaffirmCandidate(
                         run.id,
+                        delta.outputOrdinal,
                         delta.targetCandidateId,
                         delta.expectedTargetRevision,
                         delta.evidence,
+                        delta.contextAnchors,
                         lines,
                     )
                     candidateIds += delta.targetCandidateId

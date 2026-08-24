@@ -69,7 +69,7 @@ class JdbcContextClassificationStore(
         if (operation != "RESOLVE") {
             insertRevisionLink(runId, outputOrdinal, candidateId, 1, "TO")
         }
-        insertProvenance(revisionId, runId, evidence, anchors, lines)
+        insertProvenance(revisionId, runId, outputOrdinal, evidence, anchors, lines)
         return candidateId
     }
 
@@ -147,7 +147,7 @@ class JdbcContextClassificationStore(
             aiSemanticRevisionCount = nextAiSemanticRevisionCount,
         )
         insertRevisionLink(runId, outputOrdinal, candidateId, nextRevision, "TO")
-        insertProvenance(revisionId, runId, evidence, anchors, lines)
+        insertProvenance(revisionId, runId, outputOrdinal, evidence, anchors, lines)
     }
 
     override fun createResolution(
@@ -185,11 +185,14 @@ class JdbcContextClassificationStore(
 
     override fun reaffirmCandidate(
         runId: String,
+        outputOrdinal: Int,
         candidateId: String,
         expectedRevision: Long,
         evidence: List<ContextEvidence>,
+        anchors: List<Int>,
         lines: Map<Int, RenderedContextLine>,
     ) {
+        ensureOperation(runId, outputOrdinal, "REAFFIRM")
         val candidate = jdbcTemplate.query(
             """SELECT c.current_revision_no, c.status, r.id
                  FROM context_candidates c
@@ -212,8 +215,8 @@ class JdbcContextClassificationStore(
             val inserted = jdbcTemplate.update(
                 """INSERT INTO context_candidate_evidence
                     (id, candidate_revision_id, segment_id, evidence_role, line_no, line_source,
-                     start_offset, end_offset, rendered_text_hash, run_id, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     start_offset, end_offset, rendered_text_hash, run_id, output_ordinal, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                    ON CONFLICT (candidate_revision_id, segment_id, evidence_role) DO NOTHING""",
                 id(),
                 candidate.third,
@@ -225,10 +228,34 @@ class JdbcContextClassificationStore(
                 line.endOffset,
                 line.renderedTextHash,
                 runId,
+                outputOrdinal,
                 now(),
                 now(),
             )
             if (inserted == 1) lastInsertedSequence = maxOf(lastInsertedSequence ?: 0, line.sequence)
+        }
+        anchors.forEach { lineNumber ->
+            val line = line(lines, lineNumber)
+            if (line.source.name != "WINDOW") throw ContextApplyInvalidException()
+            jdbcTemplate.update(
+                """INSERT INTO context_candidate_anchors
+                    (id, candidate_revision_id, segment_id, line_no, line_source, start_offset,
+                     end_offset, rendered_text_hash, run_id, output_ordinal, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT (candidate_revision_id, segment_id) DO NOTHING""",
+                id(),
+                candidate.third,
+                line.segmentId,
+                line.line,
+                line.source.name,
+                line.startOffset,
+                line.endOffset,
+                line.renderedTextHash,
+                runId,
+                outputOrdinal,
+                now(),
+                now(),
+            )
         }
         lastInsertedSequence?.let { sequence ->
             jdbcTemplate.update(
@@ -545,6 +572,7 @@ class JdbcContextClassificationStore(
     private fun insertProvenance(
         revisionId: String,
         runId: String,
+        outputOrdinal: Int,
         evidence: List<ContextEvidence>,
         anchors: List<Int>,
         lines: Map<Int, RenderedContextLine>,
@@ -558,8 +586,8 @@ class JdbcContextClassificationStore(
             jdbcTemplate.update(
                 """INSERT INTO context_candidate_evidence
                     (id, candidate_revision_id, segment_id, evidence_role, line_no, line_source,
-                     start_offset, end_offset, rendered_text_hash, run_id, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                     start_offset, end_offset, rendered_text_hash, run_id, output_ordinal, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 id(),
                 revisionId,
                 line.segmentId,
@@ -570,6 +598,7 @@ class JdbcContextClassificationStore(
                 line.endOffset,
                 line.renderedTextHash,
                 runId,
+                outputOrdinal,
                 now,
                 now,
             )
@@ -580,8 +609,8 @@ class JdbcContextClassificationStore(
             jdbcTemplate.update(
                 """INSERT INTO context_candidate_anchors
                     (id, candidate_revision_id, segment_id, line_no, line_source, start_offset,
-                     end_offset, rendered_text_hash, run_id, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                     end_offset, rendered_text_hash, run_id, output_ordinal, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 id(),
                 revisionId,
                 line.segmentId,
@@ -591,6 +620,7 @@ class JdbcContextClassificationStore(
                 line.endOffset,
                 line.renderedTextHash,
                 runId,
+                outputOrdinal,
                 now,
                 now,
             )
