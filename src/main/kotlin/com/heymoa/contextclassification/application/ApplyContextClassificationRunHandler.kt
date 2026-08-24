@@ -21,9 +21,11 @@ class ApplyContextClassificationRunHandler(
     private val noteRepository: NoteRepository,
     private val runRepository: ContextClassificationRunRepository,
     private val queryDao: ContextClassificationQueryDao,
+    private val rangeValidator: ContextSnapshotRangeValidator,
     private val snapshotKeyCalculator: ContextSnapshotKeyCalculator,
     private val applyValidator: ContextApplyValidator,
     private val store: ContextClassificationStore,
+    private val metrics: ContextClassificationMetrics,
     private val objectMapper: ObjectMapper,
     private val clock: Clock,
 ) {
@@ -47,15 +49,29 @@ class ApplyContextClassificationRunHandler(
             )
         }
 
-        val contextFromSequence = command.renderedLineMap
-            .filter { it.source.name == "WINDOW" }
-            .minOfOrNull { it.sequence }
+        val contextFromSequence = if (command.contextFromSequenceOmitted) {
+            metrics.legacyContextRangeOmitted()
+            if (command.fromSequence == 1L) null else maxOf(1, command.fromSequence - LEGACY_CONTEXT_SEGMENTS)
+        } else {
+            command.contextFromSequence
+        }
         val snapshot = queryDao.readSnapshot(
             command.noteId,
             command.fromSequence - 1,
             command.toSequence,
             contextFromSequence,
         ) ?: throw NoteNotFoundException()
+        try {
+            rangeValidator(
+                command.fromSequence - 1,
+                command.toSequence,
+                contextFromSequence,
+                snapshot.contextWindow,
+                snapshot.batch,
+            )
+        } catch (_: ContextSnapshotRangeInvalidException) {
+            throw ContextApplyInvalidException()
+        }
         if (snapshotKeyCalculator(snapshot) != command.snapshotKey) throw ContextSnapshotStaleException()
 
         applyValidator(command, snapshot)
@@ -250,4 +266,8 @@ class ApplyContextClassificationRunHandler(
         dropCount ?: 0,
         candidateIdsJson?.let { objectMapper.readValue(it, Array<String>::class.java).toList() }.orEmpty(),
     )
+
+    private companion object {
+        const val LEGACY_CONTEXT_SEGMENTS = 40L
+    }
 }

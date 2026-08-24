@@ -22,7 +22,9 @@ import com.heymoa.contextclassification.domain.ContextEvidenceRole
 data class ApplyRunRequest(private val root: JsonNode) {
     fun toCommand(noteId: String, runKey: String, calculatedPayloadHash: String): ApplyContextClassificationCommand {
         require(root.requiredInt("schemaVersion") == 1)
-        require(root.fieldNames().asSequence().toSet() == REQUIRED_FIELDS)
+        val fields = root.fieldNames().asSequence().toSet()
+        require(fields == REQUIRED_FIELDS || fields == LEGACY_FIELDS)
+        val contextFromSequenceOmitted = "contextFromSequence" !in fields
         val drops = root.requiredArray("drops").map { drop ->
             drop.requireFields(DROP_FIELDS)
             drop.required("rawDelta")
@@ -37,6 +39,8 @@ data class ApplyRunRequest(private val root: JsonNode) {
             snapshotKey = root.requiredText("snapshotKey"),
             fromSequence = root.requiredLong("fromSequence"),
             toSequence = root.requiredLong("toSequence"),
+            contextFromSequence = if (contextFromSequenceOmitted) null else root.nullableLong("contextFromSequence"),
+            contextFromSequenceOmitted = contextFromSequenceOmitted,
             renderedLineMap = root.requiredArray("renderedLineMap").map(::line),
             deltas = root.requiredArray("deltas").map(::delta),
             drops = drops,
@@ -188,6 +192,14 @@ data class ApplyRunRequest(private val root: JsonNode) {
     private fun JsonNode.requiredLong(name: String): Long =
         required(name).takeIf { it.isIntegralNumber && it.canConvertToLong() }?.longValue()
             ?: throw IllegalArgumentException("$name 필드는 정수여야 합니다.")
+    private fun JsonNode.nullableLong(name: String): Long? = required(name).let {
+        if (it.isNull) {
+            null
+        } else {
+            it.takeIf { value -> value.isIntegralNumber && value.canConvertToLong() }?.longValue()
+                ?: throw IllegalArgumentException("$name 필드는 null 또는 정수여야 합니다.")
+        }
+    }
     private fun JsonNode.requiredBoolean(name: String): Boolean =
         required(name).takeIf(JsonNode::isBoolean)?.booleanValue()
             ?: throw IllegalArgumentException("$name 필드는 boolean이어야 합니다.")
@@ -198,10 +210,12 @@ data class ApplyRunRequest(private val root: JsonNode) {
     companion object {
         private val REQUIRED_FIELDS = setOf(
             "schemaVersion", "snapshotKey", "payloadHash", "fromSequence", "toSequence",
+            "contextFromSequence",
             "modelVersion", "promptVersion", "tokenizerVersion", "shortlistVersion", "renderedLineMap",
             "shortlist", "rawDeltaCount", "semanticUnitCount", "deltas", "drops", "partialInvalid",
             "rawDeltaSaturated", "semanticUnitSaturated", "runStartedAt", "runCompletedAt",
         )
+        private val LEGACY_FIELDS = REQUIRED_FIELDS - "contextFromSequence"
         private val LINE_FIELDS = setOf(
             "line",
             "source",

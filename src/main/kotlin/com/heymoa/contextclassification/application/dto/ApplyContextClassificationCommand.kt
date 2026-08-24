@@ -91,6 +91,8 @@ data class ApplyContextClassificationCommand(
     val snapshotKey: String,
     val fromSequence: Long,
     val toSequence: Long,
+    val contextFromSequence: Long? = null,
+    val contextFromSequenceOmitted: Boolean = true,
     val renderedLineMap: List<RenderedContextLine>,
     val deltas: List<ClassificationDelta>,
     val drops: List<DroppedContextDelta>,

@@ -188,13 +188,14 @@ DroppedDelta:
 ApplyRunRequest:
   type: object
   additionalProperties: false
-  required: [schemaVersion, snapshotKey, payloadHash, fromSequence, toSequence, modelVersion, promptVersion, tokenizerVersion, shortlistVersion, renderedLineMap, shortlist, rawDeltaCount, semanticUnitCount, deltas, drops, partialInvalid, rawDeltaSaturated, semanticUnitSaturated, runStartedAt, runCompletedAt]
+  required: [schemaVersion, snapshotKey, payloadHash, fromSequence, toSequence, contextFromSequence, modelVersion, promptVersion, tokenizerVersion, shortlistVersion, renderedLineMap, shortlist, rawDeltaCount, semanticUnitCount, deltas, drops, partialInvalid, rawDeltaSaturated, semanticUnitSaturated, runStartedAt, runCompletedAt]
   properties:
     schemaVersion: {type: integer, enum: [1]}
     snapshotKey: {__REF__: '#/components/schemas/Sha256'}
     payloadHash: {__REF__: '#/components/schemas/Sha256'}
     fromSequence: {type: integer, format: int64, minimum: 1}
     toSequence: {type: integer, format: int64, minimum: 1}
+    contextFromSequence: {type: integer, format: int64, minimum: 1, nullable: true}
     modelVersion: {type: string, minLength: 1}
     promptVersion: {type: string, minLength: 1}
     tokenizerVersion: {type: string, minLength: 1}

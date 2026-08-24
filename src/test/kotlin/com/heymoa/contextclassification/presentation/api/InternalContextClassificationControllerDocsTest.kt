@@ -244,6 +244,7 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
                             fieldWithPath("payloadHash").description("payloadHash를 제외한 body 전체의 NFC-JCS-SHA256"),
                             fieldWithPath("fromSequence").description("batch 시작 sequence"),
                             fieldWithPath("toSequence").description("batch 끝 sequence"),
+                            fieldWithPath("contextFromSequence").description("원 snapshot 이전 문맥 시작 sequence; 없으면 null"),
                             fieldWithPath("modelVersion").description("모델 버전"),
                             fieldWithPath("promptVersion").description("프롬프트 버전"),
                             fieldWithPath("tokenizerVersion").description("토크나이저 버전"),
@@ -545,7 +546,8 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
     private fun validBody(): String {
         val placeholder = "f".repeat(64)
         val body = """{"schemaVersion":1,"snapshotKey":"$HASH","payloadHash":"$placeholder",""" +
-            """"fromSequence":1,"toSequence":1,"modelVersion":"model-v1","promptVersion":"prompt-v1",""" +
+            """"fromSequence":1,"toSequence":1,"contextFromSequence":null,"modelVersion":"model-v1",""" +
+            """"promptVersion":"prompt-v1",""" +
             """"tokenizerVersion":"tokenizer-v1","shortlistVersion":"v1",""" +
             """"renderedLineMap":[{"line":1,"source":"BATCH","segmentId":"${DocsFixtures.SEGMENT_ID}",""" +
             """"sequence":1,"startOffset":0,"endOffset":5,"renderedTextHash":"$HASH"}],"shortlist":[],""" +
