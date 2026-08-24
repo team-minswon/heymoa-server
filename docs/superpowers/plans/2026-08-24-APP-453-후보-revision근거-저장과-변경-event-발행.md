@@ -48,7 +48,7 @@
 | 파일 | 지금 무엇인가 | 무엇으로 바뀌나 |
 |---|---|---|
 | `build.gradle.kts` | Jackson만 있고 RFC 8785 구현이 없음 | `java-json-canonicalization:1.1` 의존성 추가 |
-| `src/main/resources/db/migration/V30__context_classification_store.sql` | 신규 | run, candidate, revision, evidence, anchor, drop, resolution, resolution result, outbox 테이블과 FK/unique/index 추가 |
+| `src/main/resources/db/migration/V31__context_classification_store.sql` | 신규 | run, candidate, revision, evidence, anchor, drop, resolution, resolution result, outbox 테이블과 FK/unique/index 추가 |
 | `src/main/kotlin/com/heymoa/contextclassification/domain/*.kt` | 신규 도메인 | candidate ledger와 run/outbox 엔티티·enum·불변식 |
 | `src/main/kotlin/com/heymoa/contextclassification/application/dto/*.kt` | 신규 | snapshot projection, apply command/result, 6 delta, relay event DTO |
 | `src/main/kotlin/com/heymoa/contextclassification/application/*.kt` | 신규 | snapshot 조회, tx1, apply, recovery, relay 유스케이스와 repository/query port |
@@ -99,7 +99,7 @@
 ### 3. tx1 `IN_PROGRESS` run ledger
 
 **Files:**
-- Create: `src/main/resources/db/migration/V30__context_classification_store.sql`
+- Create: `src/main/resources/db/migration/V31__context_classification_store.sql`
 - Create: `src/main/kotlin/com/heymoa/contextclassification/domain/ContextClassificationRun.kt`
 - Create: `src/main/kotlin/com/heymoa/contextclassification/application/ContextClassificationRunRepository.kt`
 - Create: `src/main/kotlin/com/heymoa/contextclassification/application/StartContextClassificationRunHandler.kt`

@@ -43,7 +43,7 @@ commit을 base로 다시 받는다.
 
 | 파일 | 지금 무엇인가 | 무엇으로 바뀌나 |
 |---|---|---|
-| `src/main/resources/db/migration/V32__context_candidate_delivery.sql` | 신규 | operation outbox에 `failed_at`·safe failure code를 추가하고 successful run용 batch delivery outbox·pending index를 생성 |
+| `src/main/resources/db/migration/V33__context_candidate_delivery.sql` | 신규 | operation outbox에 `failed_at`·safe failure code를 추가하고 successful run용 batch delivery outbox·pending index를 생성 |
 | `contextclassification/application/dto/ContextCandidateViewerProjection.kt` | 신규 | REST와 topic mapper가 공유할 candidate/evidence/applied range projection |
 | `contextclassification/application/ContextCandidateViewerQueryDao.kt` | 신규 | head·history·range·transcript 표시 metadata 조회 port |
 | `contextclassification/infra/persistence/ContextCandidateViewerQueryDaoImpl.kt` | 신규 | ledger와 transcript를 정해진 정렬로 읽는 JDBC projection |
