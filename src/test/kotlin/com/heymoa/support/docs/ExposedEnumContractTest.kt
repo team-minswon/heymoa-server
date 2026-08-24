@@ -5,6 +5,8 @@ import com.heymoa.agentchat.domain.AgentChatScope
 import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.domain.MeetingItemKind
+import com.heymoa.contextclassification.application.dto.ContextCandidateOperation
+import com.heymoa.contextclassification.application.dto.ContextCandidateRevisionSource
 import com.heymoa.contextclassification.application.dto.ContextLineSource
 import com.heymoa.contextclassification.application.dto.ContextShortlistChannel
 import com.heymoa.contextclassification.domain.ContextCandidateCloseReason
@@ -12,6 +14,7 @@ import com.heymoa.contextclassification.domain.ContextCandidateKind
 import com.heymoa.contextclassification.domain.ContextCandidateStatus
 import com.heymoa.contextclassification.domain.ContextClassificationRunStatus
 import com.heymoa.contextclassification.domain.ContextEvidenceRole
+import com.heymoa.contextclassification.presentation.api.dto.ContextClassificationApplyStatus
 import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.notification.domain.NotificationType
@@ -68,8 +71,13 @@ class ExposedEnumContractTest {
         )
         assertThat(names<ContextCandidateStatus>()).containsExactly("OPEN", "CLOSED")
         assertThat(names<ContextCandidateCloseReason>()).containsExactly("RETRACTED", "RESOLVED")
+        assertThat(names<ContextCandidateOperation>())
+            .containsExactly("CREATE", "AMEND", "CORRECT", "RETRACT", "RESOLVE")
+            .doesNotContain("REAFFIRM")
+        assertThat(names<ContextCandidateRevisionSource>()).containsExactly("LIVE")
         assertThat(names<ContextEvidenceRole>())
             .containsExactly("SUPPORTS", "REFUTES", "CONDITIONS", "RETRACTS", "REFERENCES")
+        assertThat(names<ContextClassificationApplyStatus>()).containsExactly("APPLIED", "PARTIAL_RECORDED")
         assertThat(names<ContextClassificationRunStatus>())
             .containsExactly(
                 "IN_PROGRESS",

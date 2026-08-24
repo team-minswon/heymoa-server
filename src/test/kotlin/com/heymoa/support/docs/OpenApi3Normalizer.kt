@@ -71,6 +71,10 @@ object OpenApi3Normalizer {
         contractSchemas.properties().forEach { (name, schema) -> schemas.set<JsonNode>(name, schema) }
         normalizeContextSnapshotResponse(schemas.path("ContextClassificationSnapshotResponse"))
         normalizeContextRunResponse(schemas.path("ContextClassificationRunResponse"))
+        normalizeContextCandidateSnapshotResponse(schemas.path("ContextCandidateSnapshotResponse"))
+        normalizeContextCandidateRevisionHistoryResponse(
+            schemas.path("ContextCandidateRevisionHistoryResponse"),
+        )
     }
 
     private fun normalizeContextSnapshotQuery(root: ObjectNode) {
@@ -150,6 +154,37 @@ object OpenApi3Normalizer {
         properties.set<ObjectNode>("appliedOperationCount", boundedCountSchema())
         properties.set<ObjectNode>("appliedSemanticUnitCount", boundedCountSchema())
         properties.set<ObjectNode>("appliedAt", refSchema("UtcMillisTimestamp").put("nullable", true))
+    }
+
+    private fun normalizeContextCandidateSnapshotResponse(schema: JsonNode) {
+        val data = schema.path("properties").path("data") as? ObjectNode ?: return
+        data.put("additionalProperties", false)
+        data.putArray("required").add("candidates").add("appliedRanges")
+        data.putObject("properties").apply {
+            set<ObjectNode>(
+                "candidates",
+                arrayOfRef("ContextCandidateRevision")
+                    .put("description", "(createdSequence, candidateId) 오름차순. OPEN/CLOSED를 모두 포함한다."),
+            )
+            set<ObjectNode>(
+                "appliedRanges",
+                arrayOfRef("ContextClassificationAppliedRange")
+                    .put("description", "(fromSequence, toSequence, runKey) 오름차순. successful run 전체다."),
+            )
+        }
+    }
+
+    private fun normalizeContextCandidateRevisionHistoryResponse(schema: JsonNode) {
+        val data = schema.path("properties").path("data") as? ObjectNode ?: return
+        data.put("additionalProperties", false)
+        data.putArray("required").add("candidateId").add("revisions")
+        data.putObject("properties").apply {
+            set<ObjectNode>("candidateId", refSchema("Tsid"))
+            set<ObjectNode>(
+                "revisions",
+                arrayOfRef("ContextCandidateRevision").put("description", "revision 오름차순"),
+            )
+        }
     }
 
     private fun boundedCountSchema() = integerSchema("int32").put("minimum", 0).put("maximum", 7)

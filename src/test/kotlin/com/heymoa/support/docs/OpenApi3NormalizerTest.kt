@@ -228,6 +228,164 @@ class OpenApi3NormalizerTest {
     }
 
     @Test
+    fun `public context candidate schema는 required 필드와 상태 행렬을 고정한다`() {
+        val source = tempDir.resolve("openapi3.yaml")
+        val snippets = tempDir.resolve("snippets")
+        val target = tempDir.resolve("openapi3.yml")
+        Files.createDirectories(snippets)
+        Files.writeString(
+            source,
+            """
+            openapi: 3.0.1
+            info: {title: API, version: 0}
+            paths: {}
+            components:
+              schemas:
+                ContextCandidateSnapshotResponse:
+                  type: object
+                  properties: {data: {type: object}}
+                ContextCandidateRevisionHistoryResponse:
+                  type: object
+                  properties: {data: {type: object}}
+            """.trimIndent(),
+        )
+
+        OpenApi3Normalizer.normalize(source, snippets, target)
+
+        val schemas = yamlMapper.readTree(target.toFile()).at("/components/schemas")
+        val revision = schemas.path("ContextCandidateRevision")
+        assertThat(revision.path("required").map(JsonNode::asText)).containsExactly(
+            "candidateId",
+            "revision",
+            "operation",
+            "revisionSource",
+            "kind",
+            "status",
+            "closeReason",
+            "content",
+            "createdSequence",
+            "lastEvidenceSequence",
+            "aiSemanticRevisionCount",
+            "resolvesCandidateId",
+            "evidence",
+        )
+        assertThat(revision.at("/properties/revisionSource/enum").map(JsonNode::asText))
+            .containsExactly("LIVE")
+        assertThat(revision.at("/properties/operation/description").asText()).isEqualTo(
+            "revision을 만든 operation event다. RESOLVE result revision도 CREATE가 아니라 RESOLVE다. " +
+                "status와 closeReason을 이 값에서 유도하지 않는다.",
+        )
+        assertThat(revision.at("/properties/revisionSource/description").asText()).isEqualTo(
+            "v1 생산값은 LIVE다. POSTPROCESS는 실제 producer 이슈와 web parser의 선행 수용이 준비된 뒤 " +
+                "additive change로 추가한다.",
+        )
+        assertThat(revision.at("/properties/operation/enum").map(JsonNode::asText)).containsExactly(
+            "CREATE",
+            "AMEND",
+            "CORRECT",
+            "RETRACT",
+            "RESOLVE",
+        ).doesNotContain("REAFFIRM")
+        assertThat(revision.at("/properties/kind/${'$'}ref").asText())
+            .isEqualTo("#/components/schemas/CandidateKind")
+        assertThat(schemas.at("/CandidateKind/enum").map(JsonNode::asText)).containsExactly(
+            "AGENDA",
+            "DECISION",
+            "ACTION_ITEM",
+            "ISSUE",
+            "QUESTION",
+            "STATUS_REPORT",
+            "INSIGHT",
+        )
+        assertThat(revision.path("oneOf")).hasSize(3)
+        assertThat(revision.at("/oneOf/0/properties/status/enum").map(JsonNode::asText))
+            .containsExactly("OPEN")
+        val openCloseReason = revision.at("/oneOf/0/properties/closeReason")
+        assertThat(openCloseReason.at("/nullable").asBoolean()).isTrue()
+        assertThat(openCloseReason.at("/enum").map { it.isNull }).containsExactly(true)
+        assertThat(openCloseReason.has("type")).isFalse()
+        assertThat(revision.at("/oneOf/1/properties/closeReason/enum").map(JsonNode::asText))
+            .containsExactly("RETRACTED")
+        assertThat(revision.at("/oneOf/2/properties/kind/enum").map(JsonNode::asText))
+            .containsExactly("QUESTION")
+        assertThat(revision.at("/oneOf/2/properties/closeReason/enum").map(JsonNode::asText))
+            .containsExactly("RESOLVED")
+
+        val closeReason = revision.at("/properties/closeReason")
+        assertThat(closeReason.at("/nullable").asBoolean()).isTrue()
+        assertThat(closeReason.at("/enum").map { if (it.isNull) null else it.asText() })
+            .containsExactly("RETRACTED", "RESOLVED", null)
+        assertThat(revision.at("/properties/resolvesCandidateId/nullable").asBoolean()).isTrue()
+        assertThat(revision.at("/properties/resolvesCandidateId/description").asText()).isEqualTo(
+            "RESOLVE result면 닫힌 Question candidate ID, 아니면 null",
+        )
+        assertThat(revision.at("/properties/content/description").asText()).isEqualTo(
+            "NFC이며 classifier tiktoken:0.13.0:o200k_base 기준 512 tokens 이하다",
+        )
+
+        val evidence = schemas.path("ContextCandidateEvidence")
+        assertThat(evidence.path("required").map(JsonNode::asText)).containsExactly(
+            "segmentId",
+            "sequence",
+            "startedAtMs",
+            "endedAtMs",
+            "text",
+            "role",
+        )
+        assertThat(evidence.at("/properties/role/enum").map(JsonNode::asText)).containsExactly(
+            "SUPPORTS",
+            "REFUTES",
+            "CONDITIONS",
+            "RETRACTS",
+            "REFERENCES",
+        )
+
+        val range = schemas.path("ContextClassificationAppliedRange")
+        assertThat(range.path("required").map(JsonNode::asText)).containsExactly(
+            "runKey",
+            "applyStatus",
+            "fromSequence",
+            "toSequence",
+            "fromStartedAtMs",
+            "toEndedAtMs",
+            "rawDeltaSaturated",
+            "semanticUnitSaturated",
+            "appliedAt",
+        )
+        assertThat(range.at("/properties/applyStatus/enum").map(JsonNode::asText))
+            .containsExactly("APPLIED", "PARTIAL_RECORDED")
+        assertThat(range.at("/properties/appliedAt/format").asText()).isEqualTo("date-time")
+        assertThat(range.at("/properties/rawDeltaSaturated/description").asText()).isEqualTo(
+            "raw delta가 상한에 닿아 추가 항목이 있을 수 있다. 추가 항목이 반드시 있다는 뜻은 아니다.",
+        )
+        assertThat(range.at("/properties/semanticUnitSaturated/description").asText()).isEqualTo(
+            "semantic unit 7개 상한 또는 limit drop으로 추가 항목이 있을 수 있다. 추가 항목이 반드시 있다는 뜻은 아니다.",
+        )
+
+        val snapshotData = schemas.at("/ContextCandidateSnapshotResponse/properties/data")
+        assertThat(snapshotData.path("required").map(JsonNode::asText))
+            .containsExactly("candidates", "appliedRanges")
+        assertThat(snapshotData.at("/properties/candidates/items/${'$'}ref").asText())
+            .isEqualTo("#/components/schemas/ContextCandidateRevision")
+        assertThat(snapshotData.at("/properties/appliedRanges/items/${'$'}ref").asText())
+            .isEqualTo("#/components/schemas/ContextClassificationAppliedRange")
+        assertThat(snapshotData.at("/properties/candidates/description").asText()).isEqualTo(
+            "(createdSequence, candidateId) 오름차순. OPEN/CLOSED를 모두 포함한다.",
+        )
+        assertThat(snapshotData.at("/properties/appliedRanges/description").asText()).isEqualTo(
+            "(fromSequence, toSequence, runKey) 오름차순. successful run 전체다.",
+        )
+
+        val historyData = schemas.at("/ContextCandidateRevisionHistoryResponse/properties/data")
+        assertThat(historyData.path("required").map(JsonNode::asText))
+            .containsExactly("candidateId", "revisions")
+        assertThat(historyData.at("/properties/revisions/items/${'$'}ref").asText())
+            .isEqualTo("#/components/schemas/ContextCandidateRevision")
+        assertThat(historyData.at("/properties/revisions/description").asText())
+            .isEqualTo("revision 오름차순")
+    }
+
+    @Test
     fun `보호 operation의 식별자 보안 공통 401과 오류 예시를 정규화한다`() {
         val source = tempDir.resolve("openapi3.yaml")
         val snippets = tempDir.resolve("snippets")

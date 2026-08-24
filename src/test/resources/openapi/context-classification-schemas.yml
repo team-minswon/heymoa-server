@@ -18,6 +18,89 @@ UtcMillisTimestamp: &utcMillis
 CandidateKind: &candidateKind
   type: string
   enum: [AGENDA, DECISION, ACTION_ITEM, ISSUE, QUESTION, STATUS_REPORT, INSIGHT]
+ContextCandidateEvidence:
+  type: object
+  additionalProperties: false
+  required: [segmentId, sequence, startedAtMs, endedAtMs, text, role]
+  properties:
+    segmentId: {__REF__: '#/components/schemas/Tsid'}
+    sequence: {type: integer, format: int64, minimum: 1}
+    startedAtMs: {type: integer, format: int64, minimum: 0}
+    endedAtMs: {type: integer, format: int64, minimum: 0}
+    text: {type: string}
+    role: {type: string, enum: [SUPPORTS, REFUTES, CONDITIONS, RETRACTS, REFERENCES]}
+ContextCandidateRevision:
+  type: object
+  additionalProperties: false
+  required: [candidateId, revision, operation, revisionSource, kind, status, closeReason, content, createdSequence, lastEvidenceSequence, aiSemanticRevisionCount, resolvesCandidateId, evidence]
+  properties:
+    candidateId: {__REF__: '#/components/schemas/Tsid'}
+    revision: {type: integer, format: int64, minimum: 1}
+    operation:
+      type: string
+      enum: [CREATE, AMEND, CORRECT, RETRACT, RESOLVE]
+      description: revision을 만든 operation event다. RESOLVE result revision도 CREATE가 아니라 RESOLVE다. status와 closeReason을 이 값에서 유도하지 않는다.
+    revisionSource:
+      type: string
+      enum: [LIVE]
+      description: v1 생산값은 LIVE다. POSTPROCESS는 실제 producer 이슈와 web parser의 선행 수용이 준비된 뒤 additive change로 추가한다.
+    kind: {__REF__: '#/components/schemas/CandidateKind'}
+    status: {type: string, enum: [OPEN, CLOSED]}
+    closeReason: {type: string, nullable: true, enum: [RETRACTED, RESOLVED, null]}
+    content:
+      type: string
+      minLength: 1
+      maxLength: 500
+      description: NFC이며 classifier tiktoken:0.13.0:o200k_base 기준 512 tokens 이하다
+    createdSequence: {type: integer, format: int64, minimum: 1}
+    lastEvidenceSequence: {type: integer, format: int64, minimum: 1}
+    aiSemanticRevisionCount: {type: integer, format: int32, minimum: 0}
+    resolvesCandidateId:
+      type: string
+      nullable: true
+      pattern: '^[0-9A-HJKMNP-TV-Z]{13}$'
+      minLength: 13
+      maxLength: 13
+      description: RESOLVE result면 닫힌 Question candidate ID, 아니면 null
+    evidence: {type: array, items: {__REF__: '#/components/schemas/ContextCandidateEvidence'}}
+  oneOf:
+    - title: OpenCandidate
+      required: [status, closeReason]
+      properties:
+        status: {type: string, enum: [OPEN]}
+        closeReason: {nullable: true, enum: [null]}
+    - title: RetractedCandidate
+      required: [status, closeReason]
+      properties:
+        status: {type: string, enum: [CLOSED]}
+        closeReason: {type: string, enum: [RETRACTED]}
+    - title: ResolvedQuestion
+      required: [kind, status, closeReason]
+      properties:
+        kind: {type: string, enum: [QUESTION]}
+        status: {type: string, enum: [CLOSED]}
+        closeReason: {type: string, enum: [RESOLVED]}
+ContextClassificationAppliedRange:
+  type: object
+  additionalProperties: false
+  required: [runKey, applyStatus, fromSequence, toSequence, fromStartedAtMs, toEndedAtMs, rawDeltaSaturated, semanticUnitSaturated, appliedAt]
+  properties:
+    runKey: {__REF__: '#/components/schemas/RunKey'}
+    applyStatus: {type: string, enum: [APPLIED, PARTIAL_RECORDED]}
+    fromSequence: {type: integer, format: int64, minimum: 1}
+    toSequence: {type: integer, format: int64, minimum: 1}
+    fromStartedAtMs: {type: integer, format: int64, minimum: 0}
+    toEndedAtMs: {type: integer, format: int64, minimum: 0}
+    rawDeltaSaturated:
+      type: boolean
+      description: raw delta가 상한에 닿아 추가 항목이 있을 수 있다. 추가 항목이 반드시 있다는 뜻은 아니다.
+    semanticUnitSaturated:
+      type: boolean
+      description: semantic unit 7개 상한 또는 limit drop으로 추가 항목이 있을 수 있다. 추가 항목이 반드시 있다는 뜻은 아니다.
+    appliedAt:
+      type: string
+      format: date-time
+      pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$'
 DropReason:
   type: string
   enum: [SCHEMA_INVALID, UNKNOWN_LINE, INVALID_LINE_SOURCE, UNKNOWN_ORDINAL, CLOSED_TARGET, INVALID_TARGET_KIND, INVALID_TARGET_REVISION, DUPLICATE_TARGET, INVALID_EVIDENCE_ROLE, OPERATION_INVARIANT, SEMANTIC_UNIT_LIMIT]
