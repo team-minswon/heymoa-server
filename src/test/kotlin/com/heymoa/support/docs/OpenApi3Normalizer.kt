@@ -18,6 +18,8 @@ object OpenApi3Normalizer {
     private val jsonMapper = ObjectMapper()
     private val httpMethods = setOf("get", "post", "put", "patch", "delete")
     private val analysisCallbackKey = OperationKey("/internal/v1/callbacks/analyses/{analysisId}", "post")
+    private val contextSnapshotKey =
+        OperationKey("/internal/v1/notes/{noteId}/context-classification/snapshot", "get")
     private val publicOperations = setOf(
         OperationKey("/v1/auth/refresh", "post"),
         OperationKey("/v1/auth/logout", "post"),
@@ -47,6 +49,7 @@ object OpenApi3Normalizer {
         addCommonComponents(root)
         normalizeOperations(root, resources)
         normalizeAnalysisCallbackSchema(root)
+        normalizeContextClassificationSchemas(root)
         normalizeEventStreamSchemas(root)
         extractAppErrorSchema(root)
         normalizeEnvelopeErrorSchemas(root)
@@ -54,6 +57,114 @@ object OpenApi3Normalizer {
         Files.createDirectories(target.parent)
         yamlMapper.writeValue(target.toFile(), root)
         if (source != target) source.deleteIfExists()
+    }
+
+    private fun normalizeContextClassificationSchemas(root: ObjectNode) {
+        normalizeContextSnapshotQuery(root)
+        val stream = checkNotNull(
+            OpenApi3Normalizer::class.java.getResourceAsStream("/openapi/context-classification-schemas.yml"),
+        )
+        val source = stream.bufferedReader().use { it.readText() }.replace("__REF__", REF)
+        val contractSchemas = yamlMapper.readTree(source) as ObjectNode
+        val schemas = root.objectNode("components").objectNode("schemas")
+        contractSchemas.properties().forEach { (name, schema) -> schemas.set<JsonNode>(name, schema) }
+        normalizeContextSnapshotResponse(schemas.path("ContextClassificationSnapshotResponse"))
+        normalizeContextRunResponse(schemas.path("ContextClassificationRunResponse"))
+    }
+
+    private fun normalizeContextSnapshotQuery(root: ObjectNode) {
+        val operation = root.path("paths").path(contextSnapshotKey.path).path(contextSnapshotKey.method)
+        val parameters = operation.path("parameters") as? ArrayNode ?: return
+        mapOf("afterSequence" to 0, "toSequence" to 1, "contextFromSequence" to 1).forEach { (name, minimum) ->
+            val parameter = parameters.filterIsInstance<ObjectNode>()
+                .firstOrNull { it.path("name").asText() == name && it.path("in").asText() == "query" }
+                ?: return@forEach
+            parameter.set<ObjectNode>("schema", integerSchema("int64").put("minimum", minimum))
+        }
+    }
+
+    private fun normalizeContextSnapshotResponse(schema: JsonNode) {
+        val data = schema.path("properties").path("data") as? ObjectNode ?: return
+        val properties = jsonMapper.createObjectNode()
+        data.set<ObjectNode>("properties", properties)
+        data.put("additionalProperties", false)
+        data.putArray("required").also { required ->
+            listOf(
+                "schemaVersion",
+                "snapshotKey",
+                "noteId",
+                "meetingEnded",
+                "maxSequence",
+                "boundarySequence",
+                "batch",
+                "beforeSequence",
+                "candidates",
+            ).forEach(required::add)
+        }
+        properties.set<ObjectNode>("snapshotKey", refSchema("Sha256"))
+        properties.set<ObjectNode>("noteId", refSchema("Tsid"))
+        properties.set<ObjectNode>("batch", refSchema("SnapshotBatch"))
+        properties.set<ObjectNode>("beforeSequence", arrayOfRef("SnapshotSegment"))
+        properties.set<ObjectNode>("candidates", arrayOfRef("CandidateHead"))
+        properties.set<ObjectNode>("maxSequence", integerSchema("int64").put("minimum", 0))
+        properties.set<ObjectNode>(
+            "schemaVersion",
+            integerSchema().apply { putArray("enum").add(1) },
+        )
+        properties.set<ObjectNode>("meetingEnded", jsonMapper.createObjectNode().put("type", "boolean"))
+        properties.set<ObjectNode>(
+            "boundarySequence",
+            integerSchema("int64").put("nullable", true),
+        )
+    }
+
+    private fun normalizeContextRunResponse(schema: JsonNode) {
+        val data = schema.path("properties").path("data") as? ObjectNode ?: return
+        val properties = jsonMapper.createObjectNode()
+        data.set<ObjectNode>("properties", properties)
+        data.put("additionalProperties", false)
+        data.putArray("required").also { required ->
+            listOf(
+                "runKey",
+                "payloadHash",
+                "conflictingPayloadHash",
+                "status",
+                "appliedOperationCount",
+                "appliedSemanticUnitCount",
+                "appliedAt",
+            ).forEach(required::add)
+        }
+        properties.set<ObjectNode>("runKey", refSchema("RunKey"))
+        properties.set<ObjectNode>("payloadHash", refSchema("Sha256"))
+        properties.set<ObjectNode>("conflictingPayloadHash", refSchema("Sha256").put("nullable", true))
+        properties.set<ObjectNode>(
+            "status",
+            stringEnum(
+                "IN_PROGRESS",
+                "APPLIED",
+                "PARTIAL_RECORDED",
+                "REJECTED_OUTPUT",
+            ),
+        )
+        properties.set<ObjectNode>("appliedOperationCount", boundedCountSchema())
+        properties.set<ObjectNode>("appliedSemanticUnitCount", boundedCountSchema())
+        properties.set<ObjectNode>("appliedAt", refSchema("UtcMillisTimestamp").put("nullable", true))
+    }
+
+    private fun boundedCountSchema() = integerSchema("int32").put("minimum", 0).put("maximum", 7)
+
+    private fun refSchema(name: String) = jsonMapper.createObjectNode().put(REF, "#/components/schemas/$name")
+
+    private fun arrayOfRef(name: String) = jsonMapper.createObjectNode().put("type", "array").apply {
+        set<ObjectNode>("items", refSchema(name))
+    }
+
+    private fun integerSchema(format: String? = null) = jsonMapper.createObjectNode().put("type", "integer").apply {
+        format?.let { put("format", it) }
+    }
+
+    private fun stringEnum(vararg values: String) = jsonMapper.createObjectNode().put("type", "string").apply {
+        putArray("enum").also { enum -> values.forEach(enum::add) }
     }
 
     private fun readResources(snippets: Path): List<ResourceMetadata> {
