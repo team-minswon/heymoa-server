@@ -81,6 +81,10 @@ agent-chat:
     interval: PT1M
     enabled: true
 
+internal-transcript-sync:
+  # 지연 최적화이지 정합성 장치가 아닙니다 — 창에서 사라진 회의도 노트 단위 조회로 회수됩니다
+  recently-ended-window: 30m
+
 transcription:
   ready-timeout: 1m
   soniox:
