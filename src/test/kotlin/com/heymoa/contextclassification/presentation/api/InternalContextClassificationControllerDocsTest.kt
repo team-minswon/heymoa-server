@@ -390,6 +390,34 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
     }
 
     @Test
+    fun `snapshot 범위 입력이 잘못되면 400을 응답한다`() {
+        mockMvc.perform(
+            get("/internal/v1/notes/{noteId}/context-classification/snapshot", DocsFixtures.NOTE_ID)
+                .header(InternalTokenAuthenticationFilter.INTERNAL_TOKEN_HEADER, INTERNAL_TOKEN)
+                .queryParam("afterSequence", "-1")
+                .queryParam("toSequence", "0"),
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+            .andDo(
+                document(
+                    "getContextClassificationSnapshot_BadRequest",
+                    resourceDetails = resource("분류 snapshot 조회", "잘못된 snapshot 범위를 거절합니다.", "AppErrorResponse"),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("noteId", "노트 식별자", DocsFixtures.NOTE_ID)),
+                        queryParameters(
+                            parameterWithName("afterSequence").description("0 이상")
+                                .docsParameter(format = "int64", minimum = 0),
+                            parameterWithName("toSequence").description("1 이상")
+                                .docsParameter(format = "int64", minimum = 1),
+                        ),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    @Test
     fun `낡은 snapshot apply는 409를 응답한다`() {
         documentApplyError(ContextSnapshotStaleException(), 409, "CONTEXT_SNAPSHOT_STALE")
     }
@@ -425,6 +453,32 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
                 document(
                     "applyContextClassificationRun_NoteNotFoundException",
                     resourceDetails = resource("분류 run 적용", "노트가 없으면 apply를 중단합니다.", "AppErrorResponse"),
+                    snippets = arrayOf(
+                        pathParameters(
+                            tsidParameter("noteId", "노트 식별자", DocsFixtures.NOTE_ID),
+                            parameterWithName("runKey").description("opaque 멱등키")
+                                .docsParameter(pattern = "^[A-Za-z0-9_-]{1,64}$", minLength = 1, maxLength = 64),
+                        ),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    fun `snapshot apply JSON이 잘못되면 400을 응답한다`() {
+        mockMvc.perform(
+            put("/internal/v1/notes/{noteId}/context-classification/runs/{runKey}", DocsFixtures.NOTE_ID, RUN_KEY)
+                .header(InternalTokenAuthenticationFilter.INTERNAL_TOKEN_HEADER, INTERNAL_TOKEN)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{"),
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+            .andDo(
+                document(
+                    "applyContextClassificationRun_BadRequest",
+                    resourceDetails = resource("분류 run 적용", "JSON object가 아닌 apply 요청을 거절합니다.", "AppErrorResponse"),
                     snippets = arrayOf(
                         pathParameters(
                             tsidParameter("noteId", "노트 식별자", DocsFixtures.NOTE_ID),
