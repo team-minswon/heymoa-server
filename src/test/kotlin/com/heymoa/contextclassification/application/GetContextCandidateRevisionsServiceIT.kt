@@ -1,11 +1,13 @@
 package com.heymoa.contextclassification.application
 
+import com.heymoa.contextclassification.application.dto.AmendDelta
 import com.heymoa.contextclassification.application.dto.ApplyContextClassificationCommand
 import com.heymoa.contextclassification.application.dto.ContextCandidateOperation
 import com.heymoa.contextclassification.application.dto.ContextCandidateRevisionSource
 import com.heymoa.contextclassification.application.dto.ContextEvidence
 import com.heymoa.contextclassification.application.dto.ContextLineSource
 import com.heymoa.contextclassification.application.dto.ContextShortlistChannel
+import com.heymoa.contextclassification.application.dto.CorrectDelta
 import com.heymoa.contextclassification.application.dto.CreateDelta
 import com.heymoa.contextclassification.application.dto.RenderedContextLine
 import com.heymoa.contextclassification.application.dto.ResolveDelta
@@ -30,6 +32,7 @@ import java.time.Instant
 
 class GetContextCandidateRevisionsServiceIT(
     private val service: GetContextCandidateRevisionsService,
+    private val candidatesService: GetContextCandidatesService,
     private val applyService: ApplyContextClassificationRunService,
     private val snapshotService: GetContextClassificationSnapshotService,
     private val fixtures: Fixtures,
@@ -108,6 +111,64 @@ class GetContextCandidateRevisionsServiceIT(
             .isInstanceOf(NoteNotFoundException::class.java)
         assertThatThrownBy { service(member.userId, member.noteId, otherCandidateId) }
             .isInstanceOf(NoteNotFoundException::class.java)
+    }
+
+    @Test
+    fun `RESOLVE result의 후속 revision도 Question lineage와 각 operation을 보존한다`() {
+        val member = fixtures.memberWithNote()
+        val source = source(member.noteId)
+        val questionId = apply(
+            source,
+            "lineage-question",
+            listOf(CreateDelta(0, ContextCandidateKind.QUESTION, "언제 배포합니까", evidence(), emptyList())),
+        ).candidateIds.single()
+        val resultId = apply(
+            source,
+            "lineage-resolve",
+            listOf(
+                ResolveDelta(
+                    0,
+                    questionId,
+                    1,
+                    listOf(ResolveResult(0, ContextCandidateKind.DECISION, "금요일 배포", evidence(), emptyList())),
+                ),
+            ),
+        ).candidateIds.single { it != questionId }
+        apply(
+            source,
+            "lineage-amend",
+            listOf(AmendDelta(0, resultId, 1, "다음 주 금요일 배포", evidence(), emptyList())),
+        )
+        apply(
+            source,
+            "lineage-correct",
+            listOf(
+                CorrectDelta(
+                    0,
+                    resultId,
+                    2,
+                    "다음 주 목요일 배포",
+                    listOf(
+                        ContextEvidence(ContextEvidenceRole.SUPPORTS, 1),
+                        ContextEvidence(ContextEvidenceRole.REFUTES, 1),
+                    ),
+                    emptyList(),
+                ),
+            ),
+        )
+
+        val head = candidatesService(member.userId, member.noteId).candidates.single { it.candidateId == resultId }
+        val history = service(member.userId, member.noteId, resultId).revisions
+
+        assertThat(head.revision).isEqualTo(3L)
+        assertThat(head.operation).isEqualTo(ContextCandidateOperation.CORRECT)
+        assertThat(head.resolvesCandidateId).isEqualTo(questionId)
+        assertThat(history.map { it.operation }).containsExactly(
+            ContextCandidateOperation.RESOLVE,
+            ContextCandidateOperation.AMEND,
+            ContextCandidateOperation.CORRECT,
+        )
+        assertThat(history.map { it.resolvesCandidateId }).containsExactly(questionId, questionId, questionId)
     }
 
     private fun source(noteId: String): Source {

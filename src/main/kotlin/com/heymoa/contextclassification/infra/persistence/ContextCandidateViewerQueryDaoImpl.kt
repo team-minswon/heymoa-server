@@ -162,8 +162,9 @@ class ContextCandidateViewerQueryDaoImpl(private val jdbcTemplate: JdbcTemplate)
         private const val REVISION_COLUMNS = """
             SELECT c.id AS candidate_id,
                    r.revision_no, r.kind, r.status, r.close_reason, r.content,
-                   CASE WHEN resolution_result.resolution_id IS NULL THEN operation_event.operation
-                        ELSE resolution_operation.operation END AS public_operation,
+                   CASE WHEN resolution_result.created_revision_no = r.revision_no
+                        THEN resolution_operation.operation
+                        ELSE operation_event.operation END AS public_operation,
                    CASE WHEN resolution_result.resolution_id IS NULL THEN NULL
                         ELSE resolution.question_candidate_id END AS resolves_candidate_id,
                    r.revision_source, r.created_sequence AS revision_created_sequence,
@@ -178,7 +179,6 @@ class ContextCandidateViewerQueryDaoImpl(private val jdbcTemplate: JdbcTemplate)
                 ON operation_event.run_id = r.run_id AND operation_event.output_ordinal = r.output_ordinal
               LEFT JOIN context_resolution_results resolution_result
                 ON resolution_result.result_candidate_id = r.candidate_id
-               AND resolution_result.created_revision_no = r.revision_no
               LEFT JOIN context_resolutions resolution ON resolution.id = resolution_result.resolution_id
               LEFT JOIN context_operation_events resolution_operation
                 ON resolution_operation.run_id = resolution.run_id
