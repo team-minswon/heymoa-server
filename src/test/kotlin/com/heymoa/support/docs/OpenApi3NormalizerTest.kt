@@ -71,6 +71,77 @@ class OpenApi3NormalizerTest {
     }
 
     @Test
+    fun `analysis 후보 원장과 callback 출처 pair를 공유 schema로 고정한다`() {
+        val source = tempDir.resolve("openapi3.yaml")
+        val snippets = tempDir.resolve("snippets")
+        val target = tempDir.resolve("openapi3.yml")
+        Files.createDirectories(snippets)
+        Files.writeString(
+            source,
+            """
+            openapi: 3.0.1
+            info: {title: API, version: 0}
+            paths:
+              /internal/v1/callbacks/analyses/{analysisId}:
+                post:
+                  requestBody:
+                    content:
+                      application/json:
+                        schema: {${'$'}ref: '#/components/schemas/AnalysisResultCallback'}
+                  responses: {'204': {description: '204'}}
+            components:
+              schemas:
+                AnalysisResultCallback: {type: object}
+                InternalNoteContextResponse:
+                  type: object
+                  properties:
+                    data:
+                      type: object
+                      required: [candidateLedger]
+                      properties: {candidateLedger: {type: object}}
+                AnalysisItem:
+                  type: object
+                  properties:
+                    sourceCandidates:
+                      type: array
+                      items: {type: object}
+            """.trimIndent(),
+        )
+
+        OpenApi3Normalizer.normalize(source, snippets, target)
+
+        val schemas = yamlMapper.readTree(target.toFile()).at("/components/schemas")
+        val ledgerEntry = schemas.path("AnalysisCandidateLedgerEntry")
+        assertThat(ledgerEntry.path("required").map { it.asText() }).containsExactly(
+            "candidateId",
+            "revision",
+            "kind",
+            "status",
+            "closeReason",
+            "content",
+            "evidenceLinks",
+            "createdSequence",
+            "lastEvidenceSequence",
+            "aiSemanticRevisionCount",
+        )
+        assertThat(ledgerEntry.at("/properties/evidenceLinks").isObject).isTrue()
+        assertThat(schemas.at("/AnalysisCandidateEvidenceLink/properties/role/enum").map { it.asText() })
+            .containsExactly("SUPPORTS", "REFUTES", "CONDITIONS", "RETRACTS", "REFERENCES")
+        assertThat(ledgerEntry.at("/properties/closeReason/enum").map { it.asText() })
+            .containsExactly("RETRACTED", "RESOLVED", "null")
+        assertThat(
+            schemas.at("/InternalNoteContextResponse/properties/data/required").map { it.asText() },
+        ).doesNotContain("candidateLedger")
+        assertThat(
+            schemas.at("/InternalNoteContextResponse/properties/data/properties/candidateLedger/${'$'}ref").asText(),
+        ).isEqualTo("#/components/schemas/AnalysisCandidateLedger")
+        assertThat(schemas.at("/AnalysisItem/properties/sourceCandidates/items/${'$'}ref").asText())
+            .isEqualTo("#/components/schemas/CandidateRevisionReference")
+        assertThat(schemas.at("/CandidateRevisionReference/properties/revision/minimum").asInt()).isEqualTo(1)
+        assertThat(schemas.at("/MeetingItem/required").map { it.asText() }).doesNotContain("sourceCandidates")
+    }
+
+    @Test
     fun `context snapshot query와 snapshot run 응답을 교차 계약으로 고정한다`() {
         val source = tempDir.resolve("openapi3.yaml")
         val snippets = tempDir.resolve("snippets")

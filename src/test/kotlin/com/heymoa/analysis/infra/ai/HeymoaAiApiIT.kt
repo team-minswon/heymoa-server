@@ -2,6 +2,12 @@ package com.heymoa.analysis.infra.ai
 
 import com.heymoa.analysis.infra.ai.dto.CreateAnalysisApiRequest
 import com.heymoa.analysis.infra.ai.dto.SegmentPayload
+import com.heymoa.contextclassification.application.dto.AnalysisCandidateEvidenceLink
+import com.heymoa.contextclassification.application.dto.AnalysisCandidateLedger
+import com.heymoa.contextclassification.application.dto.AnalysisCandidateLedgerEntry
+import com.heymoa.contextclassification.domain.ContextCandidateKind
+import com.heymoa.contextclassification.domain.ContextCandidateStatus
+import com.heymoa.contextclassification.domain.ContextEvidenceRole
 import com.jayway.jsonpath.JsonPath
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -64,6 +70,25 @@ class HeymoaAiApiIT {
                 segments = listOf(
                     SegmentPayload(segmentId = "0SEG000000001", text = "안건 공유", startMs = 0, endMs = 1200),
                 ),
+                candidateLedger = AnalysisCandidateLedger(
+                    "a".repeat(64),
+                    listOf(
+                        AnalysisCandidateLedgerEntry(
+                            candidateId = "0K9GVJT2C4Q2B",
+                            revision = 9,
+                            kind = ContextCandidateKind.DECISION,
+                            status = ContextCandidateStatus.OPEN,
+                            closeReason = null,
+                            content = "목요일에 배포한다",
+                            evidenceLinks = listOf(
+                                AnalysisCandidateEvidenceLink("0SEG000000001", 1, ContextEvidenceRole.SUPPORTS),
+                            ),
+                            createdSequence = 1,
+                            lastEvidenceSequence = 1,
+                            aiSemanticRevisionCount = 0,
+                        ),
+                    ),
+                ),
             ),
         )
 
@@ -83,6 +108,23 @@ class HeymoaAiApiIT {
         assertThat(body.read<String>("$.segments[0].text")).isEqualTo("안건 공유")
         assertThat(body.read<Int>("$.segments[0].startMs")).isZero()
         assertThat(body.read<Int>("$.segments[0].endMs")).isEqualTo(1200)
+        assertThat(body.read<String>("$.candidateLedger.snapshotKey")).isEqualTo("a".repeat(64))
+        assertThat(body.read<Map<String, Any>>("$.candidateLedger.candidates[0]").keys).containsExactlyInAnyOrder(
+            "candidateId",
+            "revision",
+            "kind",
+            "status",
+            "closeReason",
+            "content",
+            "evidenceLinks",
+            "createdSequence",
+            "lastEvidenceSequence",
+            "aiSemanticRevisionCount",
+        )
+        assertThat(body.read<String>("$.candidateLedger.candidates[0].candidateId"))
+            .isEqualTo("0K9GVJT2C4Q2B")
+        assertThat(body.read<String>("$.candidateLedger.candidates[0].evidenceLinks[0].segmentId"))
+            .isEqualTo("0SEG000000001")
     }
 
     @Test
@@ -103,6 +145,7 @@ class HeymoaAiApiIT {
                 segments = listOf(
                     SegmentPayload(segmentId = "0SEG000000001", text = "안건 공유", startMs = 0, endMs = 1200),
                 ),
+                candidateLedger = AnalysisCandidateLedger("a".repeat(64), emptyList()),
             ),
         )
 

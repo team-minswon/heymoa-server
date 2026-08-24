@@ -7,6 +7,7 @@ import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.analysis.infra.ai.HeymoaAiApi
 import com.heymoa.analysis.infra.ai.dto.AnalysisAcceptedApiResponse
 import com.heymoa.analysis.infra.ai.dto.CreateAnalysisApiRequest
+import com.heymoa.contextclassification.application.dto.AnalysisCandidateLedger
 import com.heymoa.diarization.application.SpeakerContextHandler
 import com.heymoa.transcription.application.TranscriptQueryDao
 import com.heymoa.transcription.application.dto.TranscriptSegmentProjection
@@ -59,6 +60,7 @@ class AnalysisDispatchHandlerTest :
         val api = mockk<HeymoaAiApi>()
         val transcriptQueryDao = mockk<TranscriptQueryDao>()
         val statusHandler = mockk<AnalysisJobStatusHandler>()
+        val candidateLedgerHandler = mockk<GetOrCaptureAnalysisCandidateLedgerHandler>()
         val properties = AnalysisProperties(
             AnalysisProperties.AiProperties(
                 baseUrl = URI("http://ai.test"),
@@ -75,6 +77,7 @@ class AnalysisDispatchHandlerTest :
             properties,
             jacksonObjectMapper(),
             speakerContext,
+            candidateLedgerHandler,
             SyncTaskExecutor(),
         )
         val job = AnalysisJobResult("0K9GVJT2C4Q1Z", "0HZX2K7M9Q4AB", AnalysisJobStatus.PENDING)
@@ -83,7 +86,9 @@ class AnalysisDispatchHandlerTest :
         )
 
         beforeEach {
-            clearMocks(api, transcriptQueryDao, statusHandler)
+            clearMocks(api, transcriptQueryDao, statusHandler, candidateLedgerHandler)
+            every { candidateLedgerHandler(job.analysisId, job.noteId) } returns
+                AnalysisCandidateLedger("a".repeat(64), emptyList())
         }
 
         describe("디스패치가 202를 받으면") {
@@ -251,6 +256,7 @@ class AnalysisDispatchHandlerTest :
                     properties,
                     jacksonObjectMapper(),
                     speakerContext,
+                    candidateLedgerHandler,
                     executor,
                 )
                 every { transcriptQueryDao.findAllByNoteId("0HZX2K7M9Q4AB") } returns segments
@@ -280,6 +286,7 @@ class AnalysisDispatchHandlerTest :
                     properties,
                     jacksonObjectMapper(),
                     speakerContext,
+                    candidateLedgerHandler,
                     { _: Runnable -> throw TaskRejectedException("큐가 찼다") },
                 )
 

@@ -46,7 +46,14 @@ data class AnalysisResultView(
 
     data class Section(val kind: MeetingItemKind, val items: List<Item>)
 
-    data class Item(val itemId: String, val content: String, val evidence: List<Evidence>)
+    data class Item(
+        val itemId: String,
+        val content: String,
+        val evidence: List<Evidence>,
+        val sourceCandidates: List<SourceCandidate> = emptyList(),
+    )
+
+    data class SourceCandidate(val candidateId: String, val revision: Long)
 
     /** `text`·`startedAtMs`는 `transcript_segments` join 결과다. 저장된 사본이 아니다. */
     data class Evidence(val segmentId: String, val text: String, val startedAtMs: Long)

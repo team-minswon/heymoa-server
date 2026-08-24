@@ -1,5 +1,6 @@
 package com.heymoa.agentcontext.application
 
+import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.heymoa.analysis.domain.AnalysisJob
 import com.heymoa.analysis.domain.MeetingItem
 import com.heymoa.analysis.domain.MeetingItemKind
@@ -49,6 +50,9 @@ class GetInternalNoteContextServiceIT(
         assertThat(context.transcript.map { it.text }).containsExactly("첫 발화", "둘째 발화")
         assertThat(context.transcript.map { it.startMs }).containsExactly(0L, 5000L)
         assertThat(context.analysis?.overview).isEqualTo("- 개요 하나\n- 개요 둘")
+        assertThat(jacksonObjectMapper().writeValueAsString(context))
+            .contains("\"candidateLedger\":{\"snapshotKey\":")
+            .contains("\"candidates\":[]")
     }
 
     /**

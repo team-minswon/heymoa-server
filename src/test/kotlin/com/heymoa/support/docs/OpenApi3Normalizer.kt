@@ -49,6 +49,7 @@ object OpenApi3Normalizer {
         addCommonComponents(root)
         normalizeOperations(root, resources)
         normalizeAnalysisCallbackSchema(root)
+        normalizeAnalysisCandidateLedgerSchemas(root)
         normalizeContextClassificationSchemas(root)
         normalizeEventStreamSchemas(root)
         extractAppErrorSchema(root)
@@ -382,6 +383,7 @@ object OpenApi3Normalizer {
         schemas.set<ObjectNode>("AnalysisSucceededCallback", analysisSucceededCallbackSchema())
         schemas.set<ObjectNode>("AnalysisSection", analysisSectionSchema())
         schemas.set<ObjectNode>("MeetingItem", meetingItemSchema())
+        schemas.set<ObjectNode>("CandidateRevisionReference", candidateRevisionReferenceSchema())
         schemas.set<ObjectNode>("AnalysisFailedCallback", analysisFailedCallbackSchema())
         schemas.set<ObjectNode>("AnalysisResultCallback", analysisResultCallbackSchema())
 
@@ -470,6 +472,119 @@ object OpenApi3Normalizer {
                     .put("pattern", DocsFixtures.TSID_PATTERN)
                     .put("example", DocsFixtures.SEGMENT_ID)
             }
+            putObject("sourceCandidates").apply {
+                put("type", "array")
+                put("description", "요청 원장에서 채택한 후보 revision. 생략 또는 빈 배열은 채택 없음이다")
+                putObject("items").put("${'$'}ref", "#/components/schemas/CandidateRevisionReference")
+            }
+        }
+    }
+
+    private fun candidateRevisionReferenceSchema(): ObjectNode = jsonMapper.createObjectNode().apply {
+        put("title", "CandidateRevisionReference")
+        put("type", "object")
+        putArray("required").add("candidateId").add("revision")
+        put("additionalProperties", false)
+        putObject("properties").apply {
+            putObject("candidateId")
+                .put("type", "string")
+                .put("pattern", DocsFixtures.TSID_PATTERN)
+                .put("example", "0K9GVJT2C4Q2B")
+            putObject("revision")
+                .put("type", "integer")
+                .put("format", "int64")
+                .put("minimum", 1)
+                .put("example", 9)
+        }
+    }
+
+    private fun normalizeAnalysisCandidateLedgerSchemas(root: ObjectNode) {
+        val schemas = root.objectNode("components").objectNode("schemas")
+        schemas.set<ObjectNode>("AnalysisCandidateEvidenceLink", analysisCandidateEvidenceLinkSchema())
+        schemas.set<ObjectNode>("AnalysisCandidateLedgerEntry", analysisCandidateLedgerEntrySchema())
+        schemas.set<ObjectNode>("AnalysisCandidateLedger", analysisCandidateLedgerSchema())
+
+        val contextData = schemas.path("InternalNoteContextResponse").path("properties").path("data") as? ObjectNode
+        val contextProperties = contextData?.path("properties") as? ObjectNode
+        contextProperties?.set<ObjectNode>("candidateLedger", schemaRef("AnalysisCandidateLedger"))
+        (contextData?.path("required") as? ArrayNode)?.let { required ->
+            val kept = required.filterNot { it.asText() == "candidateLedger" }
+            required.removeAll()
+            kept.forEach(required::add)
+        }
+
+        replaceSourceCandidateArrays(schemas)
+    }
+
+    private fun replaceSourceCandidateArrays(node: JsonNode) {
+        if (node !is ObjectNode) return
+        (node.path("properties") as? ObjectNode)?.path("sourceCandidates")?.let { sourceCandidates ->
+            if (sourceCandidates is ObjectNode) {
+                sourceCandidates.put("type", "array")
+                sourceCandidates.set<ObjectNode>("items", schemaRef("CandidateRevisionReference"))
+            }
+        }
+        node.properties().forEach { (_, child) -> replaceSourceCandidateArrays(child) }
+    }
+
+    private fun analysisCandidateLedgerSchema(): ObjectNode = jsonMapper.createObjectNode().apply {
+        put("title", "AnalysisCandidateLedger")
+        put("type", "object")
+        put("additionalProperties", false)
+        putArray("required").add("snapshotKey").add("candidates")
+        putObject("properties").apply {
+            set<ObjectNode>("snapshotKey", refSchema("Sha256"))
+            set<ObjectNode>("candidates", arrayOfRef("AnalysisCandidateLedgerEntry"))
+        }
+    }
+
+    private fun analysisCandidateLedgerEntrySchema(): ObjectNode = jsonMapper.createObjectNode().apply {
+        put("title", "AnalysisCandidateLedgerEntry")
+        put("type", "object")
+        put("additionalProperties", false)
+        putArray("required").apply {
+            listOf(
+                "candidateId",
+                "revision",
+                "kind",
+                "status",
+                "closeReason",
+                "content",
+                "evidenceLinks",
+                "createdSequence",
+                "lastEvidenceSequence",
+                "aiSemanticRevisionCount",
+            ).forEach(::add)
+        }
+        putObject("properties").apply {
+            set<ObjectNode>("candidateId", refSchema("Tsid"))
+            set<ObjectNode>("revision", integerSchema("int64").put("minimum", 1))
+            set<ObjectNode>(
+                "kind",
+                stringEnum("AGENDA", "DECISION", "ACTION_ITEM", "ISSUE", "QUESTION", "STATUS_REPORT", "INSIGHT"),
+            )
+            set<ObjectNode>("status", stringEnum("OPEN", "CLOSED"))
+            set<ObjectNode>(
+                "closeReason",
+                stringEnum("RETRACTED", "RESOLVED").put("nullable", true).apply { withArray("enum").addNull() },
+            )
+            set<ObjectNode>("content", jsonMapper.createObjectNode().put("type", "string").put("maxLength", 500))
+            set<ObjectNode>("evidenceLinks", arrayOfRef("AnalysisCandidateEvidenceLink"))
+            set<ObjectNode>("createdSequence", integerSchema("int64").put("minimum", 1).put("nullable", true))
+            set<ObjectNode>("lastEvidenceSequence", integerSchema("int64").put("minimum", 1).put("nullable", true))
+            set<ObjectNode>("aiSemanticRevisionCount", integerSchema("int32").put("minimum", 0).put("nullable", true))
+        }
+    }
+
+    private fun analysisCandidateEvidenceLinkSchema(): ObjectNode = jsonMapper.createObjectNode().apply {
+        put("title", "AnalysisCandidateEvidenceLink")
+        put("type", "object")
+        put("additionalProperties", false)
+        putArray("required").add("segmentId").add("sequence").add("role")
+        putObject("properties").apply {
+            set<ObjectNode>("segmentId", refSchema("Tsid"))
+            set<ObjectNode>("sequence", integerSchema("int64").put("minimum", 1))
+            set<ObjectNode>("role", stringEnum("SUPPORTS", "REFUTES", "CONDITIONS", "RETRACTS", "REFERENCES"))
         }
     }
 

@@ -1,5 +1,6 @@
 package com.heymoa.agentcontext.application.dto
 
+import com.heymoa.contextclassification.application.dto.AnalysisCandidateLedger
 import com.heymoa.note.domain.MeetingStatus
 
 data class InternalNoteContextResult(
@@ -8,6 +9,7 @@ data class InternalNoteContextResult(
     val meetingStatus: MeetingStatus,
     val transcript: List<TranscriptLine>,
     val analysis: AnalysisSummary?,
+    val candidateLedger: AnalysisCandidateLedger? = null,
 ) {
     data class TranscriptLine(val text: String, val startMs: Long)
 

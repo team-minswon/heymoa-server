@@ -1,5 +1,7 @@
 package com.heymoa.analysis.infra.ai.dto
 
+import com.heymoa.contextclassification.application.dto.AnalysisCandidateLedger
+
 data class CreateAnalysisApiRequest(
     val analysisId: String,
     val noteId: String,
@@ -10,6 +12,7 @@ data class CreateAnalysisApiRequest(
      */
     val speakerState: String,
     val segments: List<SegmentPayload>,
+    val candidateLedger: AnalysisCandidateLedger,
 )
 
 data class SegmentPayload(

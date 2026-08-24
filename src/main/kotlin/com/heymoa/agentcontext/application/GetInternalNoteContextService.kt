@@ -1,11 +1,14 @@
 package com.heymoa.agentcontext.application
 
 import com.heymoa.agentcontext.application.dto.InternalNoteContextResult
+import com.heymoa.analysis.application.AnalysisCandidateLedgerSnapshotFactory
 import com.heymoa.analysis.application.AnalysisJobQueryDao
 import com.heymoa.analysis.application.dto.AnalysisResultView
 import com.heymoa.analysis.domain.MeetingItemKind
+import com.heymoa.contextclassification.application.AnalysisCandidateLedgerQueryDao
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.transcription.application.TranscriptQueryDao
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -15,7 +18,11 @@ class GetInternalNoteContextService(
     private val internalAgentContextQueryDao: InternalAgentContextQueryDao,
     private val transcriptQueryDao: TranscriptQueryDao,
     private val analysisJobQueryDao: AnalysisJobQueryDao,
+    private val candidateLedgerQueryDao: AnalysisCandidateLedgerQueryDao,
+    private val candidateLedgerSnapshotFactory: AnalysisCandidateLedgerSnapshotFactory,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     @Transactional(readOnly = true)
     operator fun invoke(noteId: String): InternalNoteContextResult {
         val note = internalAgentContextQueryDao.findNoteHeaderById(noteId) ?: throw NoteNotFoundException()
@@ -31,12 +38,18 @@ class GetInternalNoteContextService(
                     decisions = it.renderMarkdown(MeetingItemKind.DECISION),
                 )
             }
+        val candidateLedger = runCatching {
+            candidateLedgerSnapshotFactory(noteId, candidateLedgerQueryDao.findCurrentByNoteId(noteId))
+        }.onFailure { e ->
+            log.warn("챗 컨텍스트 후보 원장 조회 실패, 원장 없이 반환한다: noteId={}", noteId, e)
+        }.getOrNull()
         return InternalNoteContextResult(
             noteId = noteId,
             title = note.title,
             meetingStatus = note.meetingStatus,
             transcript = transcript,
             analysis = analysis,
+            candidateLedger = candidateLedger,
         )
     }
 
