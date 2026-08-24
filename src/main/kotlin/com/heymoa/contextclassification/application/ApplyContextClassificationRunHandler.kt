@@ -64,13 +64,14 @@ class ApplyContextClassificationRunHandler(
         if (lines.size != command.renderedLineMap.size) throw ContextApplyInvalidException()
         val candidateIds = mutableListOf<String>()
         var appliedCount = 0
+        val appliedAt = clock.instant().truncatedTo(ChronoUnit.MILLIS)
         command.deltas.sortedBy { it.outputOrdinal }.forEach { delta ->
-            val operationId = "${command.runKey}:${delta.outputOrdinal}"
             when (delta) {
                 is CreateDelta -> candidateIds += store.createCandidate(
                     command.noteId,
                     run.id,
-                    operationId,
+                    delta.outputOrdinal,
+                    "CREATE",
                     delta.resultKind,
                     delta.content,
                     delta.evidence,
@@ -81,7 +82,7 @@ class ApplyContextClassificationRunHandler(
                 is AmendDelta -> {
                     store.reviseCandidate(
                         run.id,
-                        operationId,
+                        delta.outputOrdinal,
                         "AMEND",
                         delta.targetCandidateId,
                         delta.expectedTargetRevision,
@@ -98,7 +99,7 @@ class ApplyContextClassificationRunHandler(
                 is CorrectDelta -> {
                     store.reviseCandidate(
                         run.id,
-                        operationId,
+                        delta.outputOrdinal,
                         "CORRECT",
                         delta.targetCandidateId,
                         delta.expectedTargetRevision,
@@ -115,7 +116,7 @@ class ApplyContextClassificationRunHandler(
                 is RetractDelta -> {
                     store.reviseCandidate(
                         run.id,
-                        operationId,
+                        delta.outputOrdinal,
                         "RETRACT",
                         delta.targetCandidateId,
                         delta.expectedTargetRevision,
@@ -132,12 +133,12 @@ class ApplyContextClassificationRunHandler(
                 is ResolveDelta -> {
                     store.reviseCandidate(
                         run.id,
-                        operationId,
+                        delta.outputOrdinal,
                         "RESOLVE",
                         delta.targetCandidateId,
                         delta.expectedTargetRevision,
                         null,
-                        "RESOLVED",
+                        "CLOSED",
                         "RESOLVED",
                         emptyList(),
                         emptyList(),
@@ -147,7 +148,8 @@ class ApplyContextClassificationRunHandler(
                         resolved.resultOrdinal to store.createCandidate(
                             command.noteId,
                             run.id,
-                            "$operationId:${resolved.resultOrdinal}",
+                            delta.outputOrdinal,
+                            "RESOLVE",
                             resolved.resultKind,
                             resolved.content,
                             resolved.evidence,
@@ -157,7 +159,7 @@ class ApplyContextClassificationRunHandler(
                     }
                     store.createResolution(
                         run.id,
-                        operationId,
+                        delta.outputOrdinal,
                         delta.targetCandidateId,
                         delta.expectedTargetRevision + 1,
                         results,
@@ -177,6 +179,9 @@ class ApplyContextClassificationRunHandler(
                     candidateIds += delta.targetCandidateId
                 }
             }
+            if (delta !is ReaffirmDelta) {
+                store.saveOperationOutbox(run.id, delta.outputOrdinal, appliedAt)
+            }
             appliedCount++
         }
         command.drops.forEach { store.saveDrop(run.id, it.outputOrdinal, it.reason) }
@@ -185,7 +190,17 @@ class ApplyContextClassificationRunHandler(
             appliedCount > 0 && command.drops.isNotEmpty() -> ContextClassificationRunStatus.PARTIAL_RECORDED
             else -> ContextClassificationRunStatus.APPLIED
         }
-        val appliedAt = clock.instant().truncatedTo(ChronoUnit.MILLIS)
+        if (status == ContextClassificationRunStatus.APPLIED ||
+            status == ContextClassificationRunStatus.PARTIAL_RECORDED
+        ) {
+            store.saveSuccessfulRunRange(
+                run.id,
+                command.fromSequence,
+                command.toSequence,
+                command.rawDeltaSaturated,
+                command.semanticUnitSaturated,
+            )
+        }
         val result = ContextClassificationRunResult(
             command.runKey,
             command.noteId,

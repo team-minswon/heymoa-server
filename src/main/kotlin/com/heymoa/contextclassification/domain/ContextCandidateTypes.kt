@@ -13,7 +13,6 @@ enum class ContextCandidateKind {
 enum class ContextCandidateStatus {
     OPEN,
     CLOSED,
-    RESOLVED,
 }
 
 enum class ContextCandidateCloseReason {
