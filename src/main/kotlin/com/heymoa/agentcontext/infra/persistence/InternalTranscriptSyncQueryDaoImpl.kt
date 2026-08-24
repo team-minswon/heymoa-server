@@ -53,10 +53,6 @@ class InternalTranscriptSyncQueryDaoImpl(private val queryFactory: JPAQueryFacto
         .groupBy(note.id, note.meetingStatus)
         .fetchFirst()
 
-    /**
-     * 확정 발화가 없는 노트도 행이 나와야 하므로 `leftJoin` 입니다. 그때 `max` 가 `null` 이라
-     * `0` 으로 접습니다 — `sequence` 가 1부터라 `0` 이 「아직 없음」의 sentinel 입니다.
-     */
     private fun updateQuery() = queryFactory
         .select(
             QInternalTranscriptUpdateProjection(
@@ -68,10 +64,6 @@ class InternalTranscriptSyncQueryDaoImpl(private val queryFactory: JPAQueryFacto
         .from(note)
         .leftJoin(transcriptSegment).on(transcriptSegment.noteId.eq(note.id))
 
-    /**
-     * `meeting_status` 만 보면 안 됩니다 — 세션을 만들고 소켓을 안 붙인 채 `ready-timeout` 이
-     * 지나면 그 노트가 `IN_PROGRESS` 로 무기한 남습니다. 단독 필터의 가장 큰 오탐 원인입니다.
-     */
     private fun stillRecording(): BooleanExpression = note.meetingStatus.eq(MeetingStatus.IN_PROGRESS)
         .and(
             JPAExpressions.selectOne()
