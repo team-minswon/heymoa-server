@@ -23,9 +23,11 @@ import com.heymoa.contextclassification.domain.ContextCandidateKind
 import com.heymoa.contextclassification.domain.ContextCandidateStatus
 import com.heymoa.contextclassification.domain.ContextClassificationRunStatus
 import com.heymoa.contextclassification.presentation.api.dto.ApplyRunPayloadCodec
+import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
+import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.docsParameter
 import com.heymoa.support.docs.tsidParameter
 import com.ninjasquad.springmockk.MockkBean
@@ -358,6 +360,36 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
     }
 
     @Test
+    fun `없는 note의 snapshot 조회는 404를 응답한다`() {
+        every { snapshotService(DocsFixtures.NOTE_ID, 0, 1, null) } throws NoteNotFoundException()
+
+        mockMvc.perform(
+            get("/internal/v1/notes/{noteId}/context-classification/snapshot", DocsFixtures.NOTE_ID)
+                .header(InternalTokenAuthenticationFilter.INTERNAL_TOKEN_HEADER, INTERNAL_TOKEN)
+                .queryParam("afterSequence", "0")
+                .queryParam("toSequence", "1"),
+        )
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("NOTE_NOT_FOUND"))
+            .andDo(
+                document(
+                    "getContextClassificationSnapshot_NoteNotFoundException",
+                    resourceDetails = resource("분류 snapshot 조회", "노트가 없으면 snapshot을 중단합니다.", "AppErrorResponse"),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("noteId", "노트 식별자", DocsFixtures.NOTE_ID)),
+                        queryParameters(
+                            parameterWithName("afterSequence").description("batch 배타적 하한")
+                                .docsParameter(format = "int64", minimum = 0),
+                            parameterWithName("toSequence").description("batch 포함 상한")
+                                .docsParameter(format = "int64", minimum = 1),
+                        ),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    @Test
     fun `낡은 snapshot apply는 409를 응답한다`() {
         documentApplyError(ContextSnapshotStaleException(), 409, "CONTEXT_SNAPSHOT_STALE")
     }
@@ -375,6 +407,34 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
     @Test
     fun `다른 note의 runKey면 409를 응답한다`() {
         documentApplyError(ContextRunKeyNoteMismatchException(), 409, "CONTEXT_RUN_KEY_NOTE_MISMATCH")
+    }
+
+    @Test
+    fun `없는 note의 snapshot apply는 404를 응답한다`() {
+        every { applyService(any()) } throws NoteNotFoundException()
+
+        mockMvc.perform(
+            put("/internal/v1/notes/{noteId}/context-classification/runs/{runKey}", DocsFixtures.NOTE_ID, RUN_KEY)
+                .header(InternalTokenAuthenticationFilter.INTERNAL_TOKEN_HEADER, INTERNAL_TOKEN)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(validBody()),
+        )
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("NOTE_NOT_FOUND"))
+            .andDo(
+                document(
+                    "applyContextClassificationRun_NoteNotFoundException",
+                    resourceDetails = resource("분류 run 적용", "노트가 없으면 apply를 중단합니다.", "AppErrorResponse"),
+                    snippets = arrayOf(
+                        pathParameters(
+                            tsidParameter("noteId", "노트 식별자", DocsFixtures.NOTE_ID),
+                            parameterWithName("runKey").description("opaque 멱등키")
+                                .docsParameter(pattern = "^[A-Za-z0-9_-]{1,64}$", minLength = 1, maxLength = 64),
+                        ),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
     }
 
     @Test

@@ -219,6 +219,17 @@ class OpenApi3NormalizerTest {
             "appliedSemanticUnitCount",
             "appliedAt",
         )
+        assertThat(runData.path("required").map(JsonNode::asText)).containsExactlyInAnyOrder(
+            "runKey",
+            "payloadHash",
+            "conflictingPayloadHash",
+            "status",
+            "appliedOperationCount",
+            "appliedSemanticUnitCount",
+            "appliedAt",
+        )
+        assertThat(runData.at("/properties/conflictingPayloadHash/nullable").asBoolean()).isTrue()
+        assertThat(runData.at("/properties/appliedAt/nullable").asBoolean()).isTrue()
         assertThat(runData.at("/properties/status/enum").map(JsonNode::asText)).containsExactly(
             "IN_PROGRESS",
             "APPLIED",
