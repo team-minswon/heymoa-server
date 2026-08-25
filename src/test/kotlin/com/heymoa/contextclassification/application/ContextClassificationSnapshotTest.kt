@@ -32,6 +32,14 @@ class ContextClassificationSnapshotTest {
     }
 
     @Test
+    fun `회의가 끝나도 전사가 같으면 snapshotKey는 바뀌지 않는다`() {
+        val calculator = ContextSnapshotKeyCalculator()
+        val material = material()
+        assertThat(calculator(material.copy(meetingEnded = true, boundarySequence = material.toSequence)))
+            .isEqualTo(calculator(material))
+    }
+
+    @Test
     fun `후보 head 내용이 바뀌면 snapshotKey가 바뀐다`() {
         val calculator = ContextSnapshotKeyCalculator()
         val material = material()
