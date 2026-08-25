@@ -96,6 +96,17 @@ class ReplaceNoteParticipantsServiceTest :
                 verify(exactly = 0) { participantRepository.saveAll(any()) }
             }
 
+            it("한 명을 빼고 한 명을 넣으면 각각 그 사람만 대상으로 부른다") {
+                currentIs(MEMBER_ID)
+                val saved = slot<List<NoteParticipant>>()
+                every { participantRepository.saveAll(capture(saved)) } returns emptyList()
+
+                service(ReplaceNoteParticipantsCommand(CALLER_ID, NOTE_ID, listOf(CALLER_ID)))
+
+                saved.captured.map { it.userId } shouldBe listOf(CALLER_ID)
+                verify(exactly = 1) { participantRepository.deleteAllByNoteIdAndUserIdIn(NOTE_ID, setOf(MEMBER_ID)) }
+            }
+
             it("요청한 목록을 그대로 돌려준다") {
                 every { participantHandler.resolve(NOTE_ID) } returns listOf(
                     NoteUserInfo(MEMBER_ID, "이름", "a@example.com", null),

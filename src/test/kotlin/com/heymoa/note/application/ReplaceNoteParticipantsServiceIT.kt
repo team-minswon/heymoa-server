@@ -131,6 +131,52 @@ class ReplaceNoteParticipantsServiceIT(
         assertThat(speakers.getValue("B").confirmed).isFalse()
     }
 
+    /**
+     * **삭제와 삽입이 한 요청에 같이 있는 경우.** 전체 교체 시절 `flush()` 로 순서를 강제해야
+     * 했던 자리이고(Hibernate 가 INSERT 를 DELETE 보다 먼저 낸다), 차집합으로 바꾼 뒤
+     * `uk_note_participants_note_user` 와 부딪히지 않는지 확인하는 것도 여기다.
+     */
+    @Test
+    fun `한 명을 빼고 한 명을 넣어도 남는 사람의 매핑은 살아남는다`() {
+        replaceWith(callerId, thirdId)
+
+        val speakers = speakers()
+        assertThat(speakers.getValue("A").assignedUserId).isEqualTo(callerId)
+        assertThat(speakers.getValue("A").assignedName).isEqualTo("테스트")
+        assertThat(speakers.getValue("B").assignedUserId).isNull()
+        assertThat(speakers.getValue("B").confirmed).isFalse()
+        assertThat(speakers.getValue("C").confirmed).isTrue()
+    }
+
+    /** 추가된 사람의 참여 기록 행이 실제로 쓸 수 있는 상태인지 — id 가 FK 로 풀려야 한다. */
+    @Test
+    fun `추가한 참여자를 곧바로 화자에 연결할 수 있다`() {
+        replaceWith(callerId, secondId, thirdId)
+
+        assignNoteSpeaker(callerId, noteId, "C", thirdId)
+
+        val speakers = speakers()
+        assertThat(speakers.getValue("C").assignedUserId).isEqualTo(thirdId)
+        assertThat(speakers.getValue("C").assignedName).isEqualTo("셋")
+        assertThat(speakers.getValue("A").assignedUserId).isEqualTo(callerId)
+        assertThat(speakers.getValue("B").assignedUserId).isEqualTo(secondId)
+    }
+
+    /**
+     * 뺀 순간 CASCADE 가 지운 것이라 다시 넣어도 돌아오지 않는다. **이게 맞는 동작이다** —
+     * 되살리려면 「누가 어느 화자였나」를 따로 보관해야 하는데, 그건 이 표의 책임이 아니다.
+     */
+    @Test
+    fun `뺐다가 다시 넣은 사람의 옛 매핑은 돌아오지 않는다`() {
+        replaceWith(callerId)
+        replaceWith(callerId, secondId)
+
+        val speakers = speakers()
+        assertThat(speakers.getValue("B").assignedUserId).isNull()
+        assertThat(speakers.getValue("B").confirmed).isFalse()
+        assertThat(speakers.getValue("A").assignedUserId).isEqualTo(callerId)
+    }
+
     /** `participant_id IS NULL` 은 사람이 확정한 답이라 참여자를 어떻게 바꿔도 지워지면 안 된다. */
     @Test
     fun `참석자 아님으로 확정한 화자는 참여자를 전원 빼도 남는다`() {
