@@ -1,11 +1,19 @@
 package com.heymoa.agentchat.presentation.api
 
+import com.heymoa.agentchat.application.AgentChatEventBuffer
+import com.heymoa.agentchat.application.AgentChatTurnRepository
+import com.heymoa.agentchat.application.CancelAgentChatTurnService
 import com.heymoa.agentchat.application.CreateAgentChatService
 import com.heymoa.agentchat.application.GetAgentChatMessagesService
 import com.heymoa.agentchat.application.RelayAgentChatMessageService
 import com.heymoa.agentchat.application.ResolveToolApprovalService
-import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_HEARTBEAT_SCHEDULER
-import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_SSE_EXECUTOR
+import com.heymoa.agentchat.application.StartAgentChatTurnHandler
+import com.heymoa.agentchat.application.dto.AgentChatEvent
+import com.heymoa.agentchat.application.exception.AgentChatSubscriptionRejectedException
+import com.heymoa.agentchat.domain.AgentChatTurnStatus
+import com.heymoa.agentchat.domain.TurnFailureCode
+import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_SUBSCRIPTION_EXECUTOR
+import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_TURN_EXECUTOR
 import com.heymoa.agentchat.presentation.api.dto.AgentChatMessagesResponse
 import com.heymoa.agentchat.presentation.api.dto.AgentChatResponse
 import com.heymoa.agentchat.presentation.api.dto.CreateAgentChatRequest
@@ -31,8 +39,7 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
-import java.util.concurrent.ScheduledExecutorService
-import java.util.concurrent.atomic.AtomicBoolean
+import java.time.Instant
 
 @RestController
 class AgentChatController(
@@ -40,8 +47,12 @@ class AgentChatController(
     private val getAgentChatMessagesService: GetAgentChatMessagesService,
     private val relayAgentChatMessageService: RelayAgentChatMessageService,
     private val resolveToolApprovalService: ResolveToolApprovalService,
-    @Qualifier(AGENT_CHAT_SSE_EXECUTOR) private val taskExecutor: TaskExecutor,
-    @Qualifier(AGENT_CHAT_HEARTBEAT_SCHEDULER) private val heartbeatScheduler: ScheduledExecutorService,
+    private val cancelAgentChatTurnService: CancelAgentChatTurnService,
+    private val startAgentChatTurnHandler: StartAgentChatTurnHandler,
+    private val turnRepository: AgentChatTurnRepository,
+    private val eventBuffer: AgentChatEventBuffer,
+    @Qualifier(AGENT_CHAT_TURN_EXECUTOR) private val turnExecutor: TaskExecutor,
+    @Qualifier(AGENT_CHAT_SUBSCRIPTION_EXECUTOR) private val subscriptionExecutor: TaskExecutor,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -59,6 +70,13 @@ class AgentChatController(
         return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(AgentChatResponse.from(result)))
     }
 
+    /**
+     * ★ **턴을 세우고 나서 구독을 붙인다. 둘은 서로를 모른다.**
+     *
+     * 예전에는 이 요청 하나가 곧 턴의 수명이었다 — 탭을 닫으면 답이 통째로 사라졌다. 이제
+     * 릴레이는 자기 스레드에서 돌고 브라우저는 이벤트 버퍼에 붙을 뿐이라, **끊김은 구독
+     * 해제일 뿐이다.**
+     */
     @PostMapping("/v1/agent-chats/{chatId}/messages", produces = [MediaType.TEXT_EVENT_STREAM_VALUE])
     fun sendMessage(
         @AuthenticationPrincipal principal: UserPrincipal,
@@ -67,56 +85,83 @@ class AgentChatController(
         response: HttpServletResponse,
     ): SseEmitter {
         // ★ **검증이 스트림보다 먼저다.** 헤더를 쓴 뒤에는 상태 코드로 못 알려서, 남의 회의록을
-        // 물어봐도 반쯤 열린 SSE 로 답하게 된다. 소유권(404)과 범위 경계(400)를 여기서 동기로 본다.
-        // 통과하면 **제목까지 채운** 범위가 나오므로 턴이 제목을 다시 안 당긴다.
+        // 물어봐도 반쯤 열린 SSE 로 답하게 된다. 소유권(404)·범위 경계(400)·도는 턴(409)을
+        // 여기서 동기로 본다. 통과하면 **제목까지 채운** 범위가 나온다.
         val scope = relayAgentChatMessageService.requireOwnedChatWithScope(
             principal.userId,
             chatId,
             request.noteIds,
             request.projectIds,
         )
+        val started = startAgentChatTurnHandler.start(principal.userId, chatId, request.message, scope)
+
+        // **선에 turnId 를 실어 주는 유일한 자리다.** 화면의 중지 버튼이 이 값을 기다리므로
+        // 빠지면 중지가 아예 안 눌린다. 릴레이보다 먼저 발행해야 이 턴의 첫 프레임이 된다.
+        eventBuffer.publish(
+            AgentChatEvent(
+                chatId,
+                EVENT_TURN_STARTED,
+                """{"turnId":"${started.turnId}","startSeq":${started.startSeq}}""",
+            ),
+        )
+        val subscription = eventBuffer.subscribe(chatId)
+
         // 프록시가 스트림을 버퍼링하면 토큰이 통째로 도착한다 (APP-229).
         response.disableProxyBuffering()
         val emitter = SseEmitter(SSE_TIMEOUT_MS)
-        // emitter가 끊겨도 중계 작업은 취소되지 않는다. 승인 대기 중에는 이름 있는 이벤트가 없어
-        // emitter.send가 실패로 알려주지도 못하므로, 신호를 넘겨 중계가 스스로 멈추게 한다 —
-        // 그러지 않으면 끊긴 연결이 절대 상한(30분)까지 전용 executor 스레드를 점유한다.
-        val cancelled = AtomicBoolean(false)
-        emitter.onTimeout { cancelled.set(true) }
-        emitter.onError { cancelled.set(true) }
+
+        // 턴을 **먼저** 띄운다. 구독이 거부돼도 답은 계속 만들어져야 하기 때문이다.
         try {
-            taskExecutor.execute {
-                runCatching {
-                    // 중계가 도는 동안 독립 타이머가 keepalive comment를 발행한다(upstream이 조용해도).
-                    // send는 passthrough와 같은 lock으로 직렬화된다.
-                    withHeartbeat(heartbeatScheduler, emitter, cancelled) { send ->
-                        // passthrough: AI가 만든 이벤트명/데이터를 변환 없이 그대로 web으로 흘려보낸다.
-                        relayAgentChatMessageService.relay(
-                            principal.userId,
-                            chatId,
-                            request.message,
-                            scope,
-                            cancelled::get,
-                            send,
-                        )
-                    }
-                }.onSuccess { emitter.complete() }
-                    .onFailure { e ->
-                        // 중계의 수명·outcome은 RelayAgentChatMessageService가 한 줄로 남긴다.
-                        // 여기서는 그것이 못 보는 것 — 예외의 정체 — 만 남기고, **취소는 남기지
-                        // 않는다.** 클라이언트가 창을 닫은 것이라 정상 흐름이고, 이미
-                        // outcome=cancelled로 찍혀 있다. 지금까지는 이것까지 WARN이라
-                        // 프로덕션 로그에서 진짜 실패와 구분되지 않았다 (APP-405).
-                        if (!cancelled.get()) log.warn("agent 채팅 중계 실패: chatId={}, {}", chatId, e.message)
-                        emitter.completeWithError(e)
-                    }
+            turnExecutor.execute {
+                relayAgentChatMessageService.relay(principal.userId, chatId, started.turnId, request.message, scope)
             }
         } catch (e: TaskRejectedException) {
-            // 동시 스트림 상한 초과: 큐잉하지 않고 즉시 거부하고 web에 오류로 알린다.
-            log.warn("agent 채팅 SSE 동시 상한 초과로 거부: chatId={}", chatId)
-            emitter.completeWithError(e)
+            // **거부가 조용히 사라지면 안 된다.** 턴 행이 이미 있어서 화면이 영원히 스피너가 된다.
+            log.warn("agent 채팅 턴 실행 거부: chatId={}, turnId={}", chatId, started.turnId)
+            failTurn(chatId, started.turnId, e)
+        }
+
+        // 구독 거부는 **503 일 뿐 턴은 계속 돈다.** 브라우저가 다시 붙으면 이어받는다.
+        try {
+            subscriptionExecutor.execute { pump(subscription, emitter) }
+        } catch (e: TaskRejectedException) {
+            subscription.close()
+            log.warn("agent 채팅 구독 상한 초과로 거부: chatId={}, turnId={}", chatId, started.turnId)
+            throw AgentChatSubscriptionRejectedException()
         }
         return emitter
+    }
+
+    /** 실행이 거부된 턴을 굳히고 알린다. 굳힌 쪽만 쏜다 — 두 벌이 되면 화면에 실패가 둘 뜬다. */
+    private fun failTurn(chatId: String, turnId: String, cause: Exception) {
+        val code = TurnFailureCode.CAPACITY_EXCEEDED
+        if (turnRepository.settle(turnId, AgentChatTurnStatus.FAILED, code, Instant.now())) {
+            eventBuffer.publish(
+                AgentChatEvent(
+                    chatId,
+                    EVENT_TURN_FAILED,
+                    """{"turnId":"$turnId","code":"${code.name}","retryable":${code.retryable}}""",
+                ),
+            )
+        } else {
+            log.warn("거부된 턴이 이미 확정돼 있었습니다: turnId={}, {}", turnId, cause.message)
+        }
+    }
+
+    /**
+     * 「중지」. **본문이 없고 204를 준다.**
+     *
+     * `DELETE`로 안 쓴다 — 턴 행은 `CANCELLED`로 남고 화면이 그것을 읽는다. 지웠다고 말하는
+     * 것은 거짓말이다.
+     */
+    @PostMapping("/v1/agent-chats/{chatId}/turns/{turnId}/cancel")
+    fun cancelTurn(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable @Size(min = 13, max = 13) chatId: String,
+        @PathVariable @Size(min = 13, max = 13) turnId: String,
+    ): ResponseEntity<Unit> {
+        cancelAgentChatTurnService(principal.userId, chatId, turnId)
+        return ResponseEntity.noContent().build()
     }
 
     @PostMapping("/v1/agent-chats/{chatId}/approvals/{approvalId}")
@@ -148,5 +193,10 @@ class AgentChatController(
          * AgentChatSseClient)이 한다.
          */
         internal const val SSE_TIMEOUT_MS = 30 * 60 * 1000L
+
+        /** 이 턴의 사실상 첫 프레임. **스트림을 닫지 않는다.** */
+        private const val EVENT_TURN_STARTED = "turn_started"
+
+        private const val EVENT_TURN_FAILED = "turn_failed"
     }
 }

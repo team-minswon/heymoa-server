@@ -3,7 +3,7 @@ package com.heymoa.agentchat
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.infra.ai.AgentChatSseClient.Companion.READ_TIMEOUT_MS
 import com.heymoa.agentchat.presentation.api.AgentChatController.Companion.SSE_TIMEOUT_MS
-import com.heymoa.agentchat.presentation.api.HEARTBEAT_INTERVAL_SECONDS
+import com.heymoa.agentchat.presentation.api.HEARTBEAT_INTERVAL
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test
  * | 값 | 현재 | 위치 |
  * | -- | -- | -- |
  * | web SSE emitter 절대 상한 | 30분 | `AgentChatController.SSE_TIMEOUT_MS` |
- * | web 방향 heartbeat 주기 | 10초 | `SseHeartbeat.HEARTBEAT_INTERVAL_SECONDS` |
+ * | web 방향 heartbeat 주기 | 10초 | `AgentChatStreamPump.HEARTBEAT_INTERVAL` |
  * | upstream 유휴 read timeout | 60초 | `AgentChatSseClient.READ_TIMEOUT_MS` |
  * | 승인 대기 상한 | 300초 | `ToolApproval.WAIT_TIMEOUT` |
  *
@@ -28,10 +28,14 @@ import org.junit.jupiter.api.Test
  * 그게 모두 실패했을 때 좀비 스트림을 회수하는 최후 방어선이라 훨씬 길다.
  */
 class AgentChatTimeoutInvariantsTest {
+    /**
+     * 이 값이 이제 **두 가지를 겸한다** — keepalive 주기이면서 구독의 `poll` 대기 시간이다.
+     * 펌프가 그만큼 기다려 아무것도 없으면 그것이 곧 「조용하다」라서 comment 한 줄을 쏜다.
+     */
     @Test
     fun `heartbeat 주기는 web 계약 상한보다 짧다`() {
         // 넘으면 프록시·로드 밸런서의 유휴 타임아웃이 정상 스트림을 끊는다.
-        assertThat(HEARTBEAT_INTERVAL_SECONDS).isLessThan(WEB_HEARTBEAT_CONTRACT_MAX_SECONDS)
+        assertThat(HEARTBEAT_INTERVAL.seconds).isLessThan(WEB_HEARTBEAT_CONTRACT_MAX_SECONDS)
     }
 
     @Test

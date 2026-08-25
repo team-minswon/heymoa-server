@@ -1,5 +1,6 @@
 package com.heymoa.agentchat.application
 
+import com.heymoa.agentchat.application.dto.AgentChatHistoryResult
 import com.heymoa.agentchat.application.dto.AgentChatMessageResult
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -7,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional
 @Service
 class GetAgentChatMessagesService(
     private val agentChatAccessHandler: AgentChatAccessHandler,
+    private val turnRepository: AgentChatTurnRepository,
     private val agentChatMessageQueryDao: AgentChatMessageQueryDao,
     private val scopeRefResolver: ScopeRefResolver,
 ) {
@@ -22,11 +24,22 @@ class GetAgentChatMessagesService(
      * 여기만 빠져 있었다.
      */
     @Transactional(readOnly = true)
-    operator fun invoke(userId: String, chatId: String): List<AgentChatMessageResult> {
+    operator fun invoke(userId: String, chatId: String): AgentChatHistoryResult {
         val chat = agentChatAccessHandler.requireOwnedChatWithCurrentMembership(userId, chatId)
         val messages = agentChatMessageQueryDao.findByChatId(chatId)
         // USER 행은 `scope`, ASSISTANT 행은 `refs` 를 든다. 밖에서는 같은 필드 하나로 보인다.
         val resolved = scopeRefResolver.resolveAll(chat.workspaceId, messages.map { it.scope ?: it.refs })
-        return messages.zip(resolved) { projection, scope -> AgentChatMessageResult.from(projection, scope) }
+        // ★ **한 번만 읽고 둘을 파생한다.** 두 번 읽으면 READ_COMMITTED 에서 서로 다른
+        // 스냅샷을 봐서, 그 사이 새 턴이 시작되면 `activeTurn=null` 인데
+        // `lastTurn=IN_PROGRESS` 같은 **자기모순 응답**이 나간다.
+        //
+        // 「도는 턴」은 마지막 턴이 안 끝났을 때뿐이다 — `uq_agent_chat_turns_live` 가 대화당
+        // 도는 턴을 하나로 묶어 두므로, 도는 턴이 있으면 그것이 곧 마지막 턴이다.
+        val lastTurn = turnRepository.findLatestByChatId(chatId)
+        return AgentChatHistoryResult(
+            messages = messages.zip(resolved) { projection, scope -> AgentChatMessageResult.from(projection, scope) },
+            activeTurn = lastTurn?.takeUnless { it.status.terminal },
+            lastTurn = lastTurn,
+        )
     }
 }

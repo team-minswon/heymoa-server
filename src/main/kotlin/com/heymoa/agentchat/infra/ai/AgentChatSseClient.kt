@@ -2,6 +2,7 @@ package com.heymoa.agentchat.infra.ai
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.agentchat.application.exception.AgentChatStreamException
+import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.agentchat.infra.ai.dto.AgentChatMessageApiRequest
 import com.heymoa.analysis.infra.ai.AnalysisProperties
 import org.springframework.http.MediaType
@@ -41,7 +42,16 @@ class AgentChatSseClient(
         .body(request)
         .exchange { _, response ->
             if (!response.statusCode.is2xxSuccessful) {
-                throw AgentChatStreamException("heymoa-ai가 SSE 대신 ${response.statusCode} 를 반환했습니다.")
+                // **스트림이 열리기 전에 받은 상태 코드다.** 4xx 는 같은 요청을 다시 보내도 또
+                // 거절되므로 재시도 불가로 굳힌다 — 화면이 「다시 시도」를 안 그린다.
+                throw AgentChatStreamException(
+                    "heymoa-ai가 SSE 대신 ${response.statusCode} 를 반환했습니다.",
+                    failureCode = if (response.statusCode.is4xxClientError) {
+                        TurnFailureCode.UPSTREAM_REJECTED
+                    } else {
+                        TurnFailureCode.UPSTREAM_ERROR
+                    },
+                )
             }
             parse(response.body, onLine, onEvent)
         }
@@ -102,7 +112,10 @@ class AgentChatSseClient(
         flushFrame()
 
         if (!terminated) {
-            throw AgentChatStreamException("SSE 스트림이 종료 이벤트(message_end/error) 없이 끊겼습니다.")
+            throw AgentChatStreamException(
+                "SSE 스트림이 종료 이벤트(message_end/error) 없이 끊겼습니다.",
+                failureCode = TurnFailureCode.STREAM_INTERRUPTED,
+            )
         }
         return finalContent
     }

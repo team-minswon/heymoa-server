@@ -1,6 +1,9 @@
 package com.heymoa.common.presentation.api
 
 import com.heymoa.agentchat.application.exception.AgentChatNotFoundException
+import com.heymoa.agentchat.application.exception.AgentChatSubscriptionRejectedException
+import com.heymoa.agentchat.application.exception.AgentChatTurnInProgressException
+import com.heymoa.agentchat.application.exception.AgentChatTurnNotFoundException
 import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
 import com.heymoa.agentchat.application.exception.NotApprovalOwnerException
 import com.heymoa.agentchat.application.exception.ScopeOutOfWorkspaceException
@@ -11,6 +14,7 @@ import com.heymoa.analysis.application.exception.MeetingNotEndedException
 import com.heymoa.analysis.application.exception.MeetingNotStartedException
 import com.heymoa.auth.application.exception.InvalidRefreshTokenException
 import com.heymoa.common.domain.BaseException
+import com.heymoa.common.presentation.api.response.AppErrorDetail
 import com.heymoa.common.presentation.api.response.AppErrorType
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.contextclassification.application.ContextApplyInvalidException
@@ -110,6 +114,9 @@ class GlobalExceptionHandler {
             is OAuthRefreshRequiredException -> AppErrorType.OAUTH_REAUTH_REQUIRED
             is AgentChatNotFoundException -> AppErrorType.AGENT_CHAT_NOT_FOUND
             is ScopeOutOfWorkspaceException -> AppErrorType.SCOPE_OUT_OF_WORKSPACE
+            is AgentChatTurnInProgressException -> AppErrorType.AGENT_CHAT_TURN_IN_PROGRESS
+            is AgentChatTurnNotFoundException -> AppErrorType.AGENT_CHAT_TURN_NOT_FOUND
+            is AgentChatSubscriptionRejectedException -> AppErrorType.AGENT_CHAT_CAPACITY_EXCEEDED
             is NotificationNotFoundException -> AppErrorType.NOTIFICATION_NOT_FOUND
             is ApprovalNotFoundException -> AppErrorType.APPROVAL_NOT_FOUND
             is NotApprovalOwnerException -> AppErrorType.NOT_APPROVAL_OWNER
@@ -121,7 +128,19 @@ class GlobalExceptionHandler {
             is ContextRunNotFoundException -> AppErrorType.CONTEXT_RUN_NOT_FOUND
             else -> AppErrorType.BAD_REQUEST
         }
-        val response = AppResponse.error(errorType)
+        val response = when (e) {
+            // **409 는 실패가 아니라 재진입 신호다.** 도는 턴의 id 를 함께 안 실으면 이것을 받은
+            // 화면이 곧바로 히스토리를 한 번 더 쳐서 같은 것을 알아낸다.
+            //
+            // 공용 오류 봉투에 필드를 더하지 않고 `details` 를 쓴다 — 엔드포인트 하나 때문에
+            // 모든 응답이 빈 필드를 하나씩 이고 다니게 할 이유가 없다.
+            is AgentChatTurnInProgressException ->
+                e.activeTurnId
+                    ?.let { AppResponse.error(errorType, listOf(AppErrorDetail("activeTurnId", it))) }
+                    ?: AppResponse.error(errorType)
+
+            else -> AppResponse.error(errorType)
+        }
         return ResponseEntity(response, errorType.status)
     }
 
