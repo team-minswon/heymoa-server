@@ -27,3 +27,20 @@ data class AgentChatEvent(val chatId: String, val seq: Long, val name: String, v
  * APP-487이고, 지금은 승인 프레임도 같은 스트림 안에서 흘러간다.
  */
 val STREAM_CLOSING_EVENTS = setOf("message_end", "turn_failed", "turn_cancelled")
+
+/**
+ * **「이 번호 아래로는 못 준다」**는 말. 로그가 못 덮는 구간에서 붙었을 때 재생보다 **먼저**
+ * 나간다.
+ *
+ * **payload 가 `{}` 이고 뜻이 전부 `id:` 줄에 있다** — 그 번호가 바닥이다. 브라우저 커서가
+ * 이 프레임의 번호로 올라가므로 이어지는 재생과 드레인이 정확히 그 뒤부터다.
+ *
+ * **스트림을 닫지 않는다.** 닫으면 도는 턴의 나머지가 이 연결로 안 와서 브라우저가 다시 붙기
+ * 전까지 화면이 멈춘다. 그래서 [STREAM_CLOSING_EVENTS] 에 없다.
+ *
+ * **누적 전문 스냅숏과 헷갈리면 안 된다.** 그것은 좌표 없는 **본문**이라 안 만들고, 이것은
+ * 좌표를 **가진 신호**다 — 「본문을 히스토리로 다시 세워라」는 말이지 본문이 아니다.
+ *
+ * **연결당 사실이라 로그에도 링에도 안 들어간다.** 발행하면 다른 탭이 남의 바닥을 받는다.
+ */
+const val EVENT_STREAM_RESYNC = "stream_resync"
