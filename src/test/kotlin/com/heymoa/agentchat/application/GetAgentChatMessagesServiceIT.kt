@@ -29,6 +29,9 @@ class GetAgentChatMessagesServiceIT(
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
     private val startHandler: StartAgentChatTurnHandler,
     private val turnRepository: AgentChatTurnRepository,
+    private val seqAllocator: AgentChatSeqAllocator,
+    private val eventPublishHandler: AgentChatEventPublishHandler,
+    private val eventLog: AgentChatEventLog,
 ) : AbstractIntegrationTest() {
     private fun fixture() = fixtures.memberWithNote()
 
@@ -187,5 +190,70 @@ class GetAgentChatMessagesServiceIT(
 
         assertThatThrownBy { service(other.userId, requireNotNull(chat.id)) }
             .isInstanceOf(AgentChatNotFoundException::class.java)
+    }
+
+    /**
+     * ⚠️ **`agent_chats.last_seq` 는 블록 천장이지 마지막 발급값이 아니다.** 그것을 커서로
+     * 내려주면 브라우저가 **미래를 가리킨 채** 지금 블록의 남은 이벤트를 「이보다 큰 것만」
+     * 필터로 **에러 없이 전부 버린다** — 답의 뒷부분이 조용히 사라진다.
+     */
+    @Test
+    fun `커서는 블록 천장이 아니라 굳은 마지막 번호다`() {
+        val f = fixture()
+        val chatId = newChatId(f.userId, f.workspaceId)
+        // 블록을 뗀다 — last_seq 가 1000 으로 뛴다.
+        seqAllocator.next(chatId)
+        eventPublishHandler.publish(chatId, "message_end", """{"messageId":"m1"}""")
+
+        val cursor = requireNotNull(service(f.userId, chatId).cursor)
+
+        assertThat(cursor).isLessThan(AgentChatSeqAllocator.SEQ_BLOCK_SIZE)
+        assertThat(cursor).isEqualTo(requireNotNull(eventLog.maxSeq(chatId)))
+        assertThat(requireNotNull(agentChatJpaRepository.findById(chatId).orElse(null)).lastSeq)
+            .isEqualTo(AgentChatSeqAllocator.SEQ_BLOCK_SIZE)
+    }
+
+    @Test
+    fun `아무것도 안 굳었으면 커서가 null 이다`() {
+        val f = fixture()
+        val chatId = newChatId(f.userId, f.workspaceId)
+
+        assertThat(service(f.userId, chatId).cursor).isNull()
+    }
+
+    /**
+     * 발행만 하고 아직 안 굳은 프레임은 커서에 안 든다. **커서가 앞서 나가면** 브라우저가
+     * 그 사이 프레임을 이미 받은 것으로 치고 버린다.
+     */
+    @Test
+    fun `굳지 않은 프레임은 커서에 안 든다`() {
+        val f = fixture()
+        val chatId = newChatId(f.userId, f.workspaceId)
+        eventPublishHandler.publish(chatId, "token", """{"delta":"안"}""")
+
+        assertThat(service(f.userId, chatId).cursor).isNull()
+
+        eventPublishHandler.flushPending(chatId)
+
+        assertThat(service(f.userId, chatId).cursor).isEqualTo(1L)
+    }
+
+    /**
+     * 번호가 대화 스코프라 다른 대화의 발행이 이 대화의 커서를 안 민다. **전역 번호면**
+     * 무관한 대화의 활동이 커서를 밀어 이 대화가 늘 뒤처져 보인다.
+     *
+     * 대화 둘이 **워크스페이스가 다른** 이유: 워크스페이스당 활성 대화가 하나라
+     * (`uq_agent_chats_active`) 같은 자리에 둘을 못 세운다.
+     */
+    @Test
+    fun `다른 대화의 발행이 커서를 안 민다`() {
+        val f = fixture()
+        val g = fixture()
+        val mine = newChatId(f.userId, f.workspaceId)
+        val other = newChatId(g.userId, g.workspaceId)
+        eventPublishHandler.publish(mine, "message_end", """{"messageId":"m1"}""")
+        repeat(5) { eventPublishHandler.publish(other, "message_end", """{"messageId":"m2"}""") }
+
+        assertThat(service(f.userId, mine).cursor).isEqualTo(1L)
     }
 }

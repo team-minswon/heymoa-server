@@ -19,12 +19,20 @@ data class AgentChatMessagesResponse(
      * 도는 턴이 있으면 [activeTurn]과 **같은 행**을 가리킨다 — 브라우저는 `turnId`로 겹쳐 읽는다.
      */
     val lastTurn: AgentChatTurnResponse?,
+    /**
+     * 굳은 마지막 프레임의 번호. 스트림에 붙을 때 「여기까지는 이미 안다」로 쓴다.
+     *
+     * **아직 아무것도 안 굳었으면 null 이다** — 0 을 대신 내려주지 않는다. 0 은 「0번까지
+     * 안다」로 읽히는데 번호가 1부터라 뜻이 겹치고, 「아직 아무것도 없다」와 구별이 안 된다.
+     */
+    val cursor: Long?,
 ) {
     companion object {
         fun from(result: AgentChatHistoryResult): AgentChatMessagesResponse = AgentChatMessagesResponse(
             messages = result.messages.map(AgentChatMessageResponse::from),
             activeTurn = result.activeTurn?.let(AgentChatTurnResponse::from),
             lastTurn = result.lastTurn?.let(AgentChatTurnResponse::from),
+            cursor = result.cursor,
         )
     }
 }

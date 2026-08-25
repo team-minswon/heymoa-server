@@ -746,6 +746,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             messages = messages,
             activeTurn = null,
             lastTurn = failedTurn(),
+            cursor = 128,
         )
 
         mockMvc.perform(get("/v1/agent-chats/{chatId}/messages", chatId).accept(MediaType.APPLICATION_JSON))
@@ -762,6 +763,8 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             .andExpect(jsonPath("$.data.lastTurn.status").value("FAILED"))
             // **저장된 값이 아니라 지금 정책이다.** 정책이 바뀌면 옛 행의 배너도 같이 바뀐다.
             .andExpect(jsonPath("$.data.lastTurn.retryable").value(TurnFailureCode.UPSTREAM_ERROR.retryable))
+            // **블록 천장(agent_chats.last_seq)이 아니라 굳은 마지막 번호다.**
+            .andExpect(jsonPath("$.data.cursor").value(128))
             .andDo(
                 document(
                     identifier = "getAgentChatMessages_Success",
@@ -808,6 +811,10 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                                     "data.lastTurn",
                                     "이 대화의 마지막 턴(확정 여부 무관). 도는 턴이 있으면 activeTurn 과 같은 행을 가리킨다",
                                 ),
+                                fieldWithPath("data.cursor").description(
+                                    "굳은 마지막 프레임의 번호. 스트림에 붙을 때 「여기까지는 이미 안다」로 쓴다. " +
+                                        "**아직 아무것도 안 굳었으면 null 이다** — 0 을 대신 내려주지 않는다",
+                                ).optional().docsField(JsonFieldType.NUMBER, example = "128"),
                             ).toTypedArray(),
                         ),
                     ),

@@ -11,6 +11,7 @@ class GetAgentChatMessagesService(
     private val turnRepository: AgentChatTurnRepository,
     private val agentChatMessageQueryDao: AgentChatMessageQueryDao,
     private val scopeRefResolver: ScopeRefResolver,
+    private val eventLog: AgentChatEventLog,
 ) {
     /**
      * **범위를 읽을 때 다시 확인한다.** 대화가 회의록을 참조하지 않게 되면서 노트 삭제가
@@ -40,6 +41,10 @@ class GetAgentChatMessagesService(
             messages = messages.zip(resolved) { projection, scope -> AgentChatMessageResult.from(projection, scope) },
             activeTurn = lastTurn?.takeUnless { it.status.terminal },
             lastTurn = lastTurn,
+            // ⚠️ **`agent_chats.last_seq` 를 여기 쓰면 안 된다.** 그것은 블록 천장이라 지금
+            // 블록의 남은 이벤트가 그 아래에 있고, 내려주면 브라우저 커서가 **미래를 가리킨 채**
+            // 그것들을 「이보다 큰 것만」 필터로 **에러 없이 전부 버린다.**
+            cursor = eventLog.maxSeq(chatId),
         )
     }
 }
