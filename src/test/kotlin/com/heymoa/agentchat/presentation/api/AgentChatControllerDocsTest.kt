@@ -15,7 +15,6 @@ import com.heymoa.agentchat.application.dto.GetActiveAgentChatQuery
 import com.heymoa.agentchat.application.dto.ToolEventResult
 import com.heymoa.agentchat.application.exception.AgentChatNotFoundException
 import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
-import com.heymoa.agentchat.application.exception.MeetingNotActiveException
 import com.heymoa.agentchat.application.exception.NotApprovalOwnerException
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatMessageRole
@@ -681,36 +680,6 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                     resourceDetails = agentChatResource(
                         "도구 승인/거절",
                         "승인 요청이 없거나 이미 처리·만료됐으면 404로 응답한다.",
-                        "ResolveToolApprovalRequest",
-                        "AppErrorResponse",
-                    ),
-                    snippets = arrayOf(
-                        pathParameters(*approvalPathParameters().toTypedArray()),
-                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
-                    ),
-                ),
-            )
-    }
-
-    @Test
-    @WithMockMember
-    fun `회의가 끝난 공유 챗봇 승인이면 409를 응답한다`() {
-        // 승인은 스트림 밖 요청이라 그 사이 회의가 끝날 수 있다 — 입력 경로(메시지 전송)와 같은 게이트다.
-        every { resolveToolApprovalService(any(), any(), any(), any()) } throws MeetingNotActiveException()
-
-        mockMvc.perform(
-            post("/v1/agent-chats/{chatId}/approvals/{approvalId}", chatId, approvalId)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("""{"decision":"APPROVED"}"""),
-        )
-            .andExpect(status().isConflict)
-            .andExpect(jsonPath("$.error.code").value("MEETING_NOT_ACTIVE"))
-            .andDo(
-                document(
-                    identifier = "resolveToolApproval_MeetingNotActiveException",
-                    resourceDetails = agentChatResource(
-                        "도구 승인/거절",
-                        "공유 챗봇 승인인데 노트 회의가 진행 중이 아니면 409로 응답한다.",
                         "ResolveToolApprovalRequest",
                         "AppErrorResponse",
                     ),

@@ -1,8 +1,8 @@
 package com.heymoa.agentchat.application
 
-import com.heymoa.agentchat.domain.NoteSharedChat
+import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.ToolApprovalStatus
-import com.heymoa.agentchat.infra.persistence.NoteSharedChatJpaRepository
+import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
@@ -18,7 +18,7 @@ class ToolApprovalEventHandlerIT(
     private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
     private val toolApprovalRepository: ToolApprovalRepository,
     private val fixtures: Fixtures,
-    private val noteSharedChatJpaRepository: NoteSharedChatJpaRepository,
+    private val agentChatJpaRepository: AgentChatJpaRepository,
 ) : AbstractIntegrationTest() {
     /** 승인 등록은 실재하는 채팅을 요구한다(V18의 note_id를 그 채팅에서 채운다). */
     private lateinit var chatId: String
@@ -348,10 +348,11 @@ class ToolApprovalEventHandlerIT(
     fun `사라진 채팅의 승인 요청은 등록하지 않는다`() {
         val userId = saveUserId()
         val recorder = Recorder()
-        // 노트가 지워지면 채팅도 CASCADE로 사라진다. 그 뒤 도착한 요청을 넣으면 어느 노트 것인지
-        // 모르는 고아 행이 요청자 ID와 summary를 담은 채 남는다.
-        noteSharedChatJpaRepository.deleteById(chatId)
-        noteSharedChatJpaRepository.flush()
+        // 대화가 지워진 뒤 도착한 요청을 넣으면, 아무도 안 가리키는 고아 행이 요청자 ID와
+        // summary 를 담은 채 남는다. **이제 chat_id 에 진짜 FK 가 걸려 있어** 넣으려 해도
+        // DB 가 막지만, 그 앞에서 거르는 것이 이 검사의 주제다.
+        agentChatJpaRepository.deleteById(chatId)
+        agentChatJpaRepository.flush()
 
         val registered = request(userId, recorder)
 
@@ -393,8 +394,8 @@ class ToolApprovalEventHandlerIT(
     private fun saveUserId(): String {
         val fixture = fixtures.memberWithNote()
         chatId = requireNotNull(
-            noteSharedChatJpaRepository.saveAndFlush(
-                NoteSharedChat.create(fixture.noteId, fixture.workspaceId),
+            agentChatJpaRepository.saveAndFlush(
+                AgentChat.createWorkspaceScope(fixture.userId, fixture.workspaceId, "대화"),
             ).id,
         )
         return fixture.userId
