@@ -5,6 +5,7 @@ import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
+import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
@@ -94,6 +95,68 @@ class RelayAgentChatMessageServiceIT(
         server.takeRequest()
 
         assertThat(messagesOf(chatId)).containsExactly(AgentChatMessageRole.USER to "질문")
+    }
+
+    /** **이 검사 하나가 이 이슈의 이유다.** 예전에는 연결이 곧 턴의 수명이었다. */
+    @Test
+    fun `구독자가 하나도 없어도 답이 끝까지 만들어진다`() {
+        val fixture = saveFixture()
+        val chatId = saveChat(fixture)
+        val turnId = startTurn(fixture, chatId)
+        server.enqueue(
+            sse(
+                "event: token\ndata: {\"delta\":\"안\"}\n\nevent: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"안녕하세요\"}\n\n",
+            ),
+        )
+
+        // 탭을 닫은 것과 같은 상태 — 아무도 안 붙어 있다.
+        service.relay(fixture.userId, chatId, turnId, "질문", emptyList())
+
+        assertThat(messagesOf(chatId)).contains(AgentChatMessageRole.ASSISTANT to "안녕하세요")
+        assertThat(statusOf(turnId)).isEqualTo(AgentChatTurnStatus.COMPLETED)
+    }
+
+    /**
+     * touch 의 0행이 신호다. 막지 않으면 확정된 턴 위로 이벤트가 계속 쌓이고 **답이 실패한
+     * 턴에 저장된다** — 히스토리엔 답이 있는데 배너는 실패다.
+     */
+    @Test
+    fun `밖에서 끝난 턴 위로는 답을 안 쓴다`() {
+        val fixture = saveFixture()
+        val chatId = saveChat(fixture)
+        val turnId = startTurn(fixture, chatId)
+        turnRepository.settle(turnId, AgentChatTurnStatus.CANCELLED, null, Instant.now())
+        server.enqueue(sse("event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답\"}\n\n"))
+
+        service.relay(fixture.userId, chatId, turnId, "질문", emptyList())
+
+        assertThat(messagesOf(chatId).map { it.second }).doesNotContain("응답")
+        assertThat(statusOf(turnId)).isEqualTo(AgentChatTurnStatus.CANCELLED)
+    }
+
+    /** 4xx 는 같은 요청을 다시 보내도 또 거절된다 — 화면이 「다시 시도」를 안 그려야 한다. */
+    @Test
+    fun `스트림을 열기 전 4xx 는 재시도 불가로 굳는다`() {
+        val fixture = saveFixture()
+        val chatId = saveChat(fixture)
+        val turnId = startTurn(fixture, chatId)
+        server.enqueue(MockResponse().setResponseCode(400))
+
+        service.relay(fixture.userId, chatId, turnId, "질문", emptyList())
+
+        assertThat(failureOf(turnId)).isEqualTo(TurnFailureCode.UPSTREAM_REJECTED)
+    }
+
+    @Test
+    fun `terminal 이벤트 없이 끊기면 STREAM_INTERRUPTED 다`() {
+        val fixture = saveFixture()
+        val chatId = saveChat(fixture)
+        val turnId = startTurn(fixture, chatId)
+        server.enqueue(sse("event: token\ndata: {\"delta\":\"안\"}\n\n"))
+
+        service.relay(fixture.userId, chatId, turnId, "질문", emptyList())
+
+        assertThat(failureOf(turnId)).isEqualTo(TurnFailureCode.STREAM_INTERRUPTED)
     }
 
     @Test

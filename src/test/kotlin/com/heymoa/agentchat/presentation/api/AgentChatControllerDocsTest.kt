@@ -56,6 +56,7 @@ import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
 import org.springframework.core.task.TaskExecutor
+import org.springframework.core.task.TaskRejectedException
 import org.springframework.http.MediaType
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post
@@ -487,6 +488,49 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
 
         // 검증이 스트림보다 먼저라서 중계는 아예 안 불린다.
         verify(exactly = 0) { relayAgentChatMessageService.relay(any(), any(), any(), any(), any()) }
+    }
+
+    /**
+     * **거부가 조용히 사라지면 안 된다.** 턴 행이 이미 있어서, 안 알리면 화면이 영원히
+     * 스피너를 돈다. 재시도 가능으로 알려 사용자가 다시 누를 수 있게 한다.
+     */
+    @Test
+    @WithMockMember
+    fun `턴 실행이 거부되면 실패로 굳히고 재시도 가능으로 알린다`() {
+        val note = ScopeRef(ScopeRefKind.NOTE, DocsFixtures.NOTE_ID, "주간 배포 회의")
+        every {
+            relayAgentChatMessageService.requireOwnedChatWithScope(any(), any(), any(), any())
+        } returns listOf(note)
+        every { startAgentChatTurnHandler.start(any(), any(), any(), any()) } returns StartedTurn(turnId, 0)
+        every { eventBuffer.publish(any()) } just Runs
+        every { eventBuffer.subscribe(chatId) } returns streamOf(
+            "turn_failed" to """{"turnId":"$turnId","code":"CAPACITY_EXCEEDED","retryable":true}""",
+        )
+        every { subscriptionExecutor.execute(any()) } answers { firstArg<Runnable>().run() }
+        // 턴 풀이 가득 찼다.
+        every { turnExecutor.execute(any()) } throws TaskRejectedException("가득 찼습니다")
+        every {
+            turnRepository.settle(turnId, AgentChatTurnStatus.FAILED, TurnFailureCode.CAPACITY_EXCEEDED, any())
+        } returns true
+
+        val mvcResult = mockMvc.perform(
+            post("/v1/agent-chats/{chatId}/messages", chatId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.TEXT_EVENT_STREAM)
+                .content("""{"message":"안녕"}"""),
+        )
+            .andExpect(request().asyncStarted())
+            .andReturn()
+
+        mockMvc.perform(asyncDispatch(mvcResult))
+            .andExpect(status().isOk)
+            .andExpect(content().string(containsString("event:turn_failed")))
+            .andExpect(content().string(containsString("CAPACITY_EXCEEDED")))
+
+        // 굳힌 쪽만 쏜다 — 두 벌이 되면 화면에 실패가 둘 뜬다.
+        verify(exactly = 1) {
+            turnRepository.settle(turnId, AgentChatTurnStatus.FAILED, TurnFailureCode.CAPACITY_EXCEEDED, any())
+        }
     }
 
     @Test

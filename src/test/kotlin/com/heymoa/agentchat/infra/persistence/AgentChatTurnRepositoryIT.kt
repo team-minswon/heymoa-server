@@ -2,6 +2,7 @@ package com.heymoa.agentchat.infra.persistence
 
 import com.heymoa.agentchat.application.AgentChatTurnRepository
 import com.heymoa.agentchat.domain.AgentChat
+import com.heymoa.agentchat.domain.AgentChatMessage
 import com.heymoa.agentchat.domain.AgentChatTurn
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
@@ -30,6 +31,7 @@ class AgentChatTurnRepositoryIT(
     private val agentChatJpaRepository: AgentChatJpaRepository,
     private val fixtures: Fixtures,
     private val jdbcTemplate: JdbcTemplate,
+    private val messageJpaRepository: AgentChatMessageJpaRepository,
 ) : AbstractIntegrationTest() {
     private fun newChatId(): String {
         val f = fixtures.memberWithNote()
@@ -177,6 +179,20 @@ class AgentChatTurnRepositoryIT(
 
         assertThat(repository.findLatestByChatId(chatId)?.id).isEqualTo(second)
         assertThat(repository.findLiveByChatId(chatId)).isNull()
+    }
+
+    /** **대화 기록이 실행 기록보다 오래 산다.** CASCADE 로 두면 실행 정리가 대화 내용을 지운다. */
+    @Test
+    fun `턴을 지워도 메시지는 남고 turn_id 만 비워진다`() {
+        val chatId = newChatId()
+        val turnId = startTurn(chatId)
+        messageJpaRepository.saveAndFlush(AgentChatMessage.createUser(chatId, turnId, "질문", emptyList()))
+
+        jdbcTemplate.update("delete from agent_chat_turns where id = ?", turnId)
+
+        val row = messageJpaRepository.findAll().single { it.chatId == chatId }
+        assertThat(row.turnId).isNull()
+        assertThat(row.content).isEqualTo("질문")
     }
 
     @Test

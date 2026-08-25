@@ -40,9 +40,6 @@ class RelayAgentChatMessageService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** 마지막으로 진전을 찍은 시각. 스레드 하나가 턴 하나를 도므로 지역 상태로 충분하다. */
-    private var lastTouchedAt: Instant = Instant.EPOCH
-
     /**
      * ★ **스트림을 열기 전 fail-fast.** 소유권 + 현재 멤버십 + **범위 경계**를 여기서 본다.
      *
@@ -65,6 +62,7 @@ class RelayAgentChatMessageService(
         // 이 스트림이 등록한 승인만 만료 대상이다 — 같은 챗에 동시 스트림이 가능하므로 chatId 전체를
         // 만료시키면 다른 활성 스트림의 승인까지 죽는다.
         val registeredApprovalIds = mutableSetOf<String>()
+        val ticker = ProgressTicker(turnId)
         val startedAt = System.nanoTime()
         var eventCount = 0
         // 기본값을 실패로 둔다. 성공 경로가 끝까지 갔을 때만 덮어쓰므로, 중간 어디서 예외가
@@ -98,7 +96,7 @@ class RelayAgentChatMessageService(
                 // 이미 굳혔다는 뜻이라 스스로 빠져나간다 — 막지 않으면 확정된 턴 위로 이벤트가
                 // 계속 쌓이고 **답이 실패한 턴에 저장된다**(히스토리엔 답이 있는데 배너는 실패).
                 onLine = {
-                    if (touchIfDue(turnId)) {
+                    if (ticker.settledOutside()) {
                         outcome = AgentChatMetrics.OUTCOME_CANCELLED
                         throw AgentChatStreamException("턴이 밖에서 확정되었습니다.")
                     }
@@ -190,15 +188,24 @@ class RelayAgentChatMessageService(
     }
 
     /**
-     * 진전을 찍고 **밖에서 끝났으면 true**를 준다. 토큰마다 UPDATE 하지 않으려고 주기를 두는데,
-     * 그 주기가 그대로 **「중지」가 실제로 멎기까지의 창**이 된다 — 화면에서는 즉시인데 그 사이
-     * 모델 토큰이 계속 나가고 비용이 든다. 트레이드오프이지 버그가 아니다.
+     * 진전 표시. **중계 하나에 매인 상태다** — 이 서비스는 싱글턴이라 마지막 touch 시각을
+     * 필드로 두면 동시에 도는 턴들이 서로의 진전을 삼킨다. 그러면 한 턴이 바쁜 동안 다른 턴은
+     * `updated_at` 이 안 밀려 **워치독이 살아 있는 턴을 걷는다.**
+     *
+     * 토큰마다 UPDATE 하지 않으려고 주기를 두는데, 그 주기가 그대로 **「중지」가 실제로
+     * 멎기까지의 창**이 된다 — 화면에서는 즉시인데 그 사이 모델 토큰이 계속 나가고 비용이 든다.
+     * 트레이드오프이지 버그가 아니다.
      */
-    private fun touchIfDue(turnId: String): Boolean {
-        val now = clock.instant()
-        if (now.isBefore(lastTouchedAt.plus(PROGRESS_INTERVAL))) return false
-        lastTouchedAt = now
-        return turnRepository.touch(turnId, now) == 0
+    private inner class ProgressTicker(private val turnId: String) {
+        private var lastTouchedAt: Instant = Instant.EPOCH
+
+        /** 찍고 **밖에서 끝났으면 true**를 준다. */
+        fun settledOutside(): Boolean {
+            val now = clock.instant()
+            if (now.isBefore(lastTouchedAt.plus(PROGRESS_INTERVAL))) return false
+            lastTouchedAt = now
+            return turnRepository.touch(turnId, now) == 0
+        }
     }
 
     /**
