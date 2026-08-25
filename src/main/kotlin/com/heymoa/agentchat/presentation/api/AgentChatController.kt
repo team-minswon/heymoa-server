@@ -9,6 +9,7 @@ import com.heymoa.agentchat.application.GetAgentChatMessagesService
 import com.heymoa.agentchat.application.RelayAgentChatMessageService
 import com.heymoa.agentchat.application.ResolveToolApprovalService
 import com.heymoa.agentchat.application.StartAgentChatTurnHandler
+import com.heymoa.agentchat.application.SubscribeAgentChatEventsService
 import com.heymoa.agentchat.application.dto.AgentChatEvent
 import com.heymoa.agentchat.application.exception.AgentChatSubscriptionRejectedException
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
@@ -24,6 +25,7 @@ import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
 import jakarta.servlet.http.HttpServletResponse
 import jakarta.validation.Valid
+import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.Size
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
@@ -53,6 +55,7 @@ class AgentChatController(
     private val turnRepository: AgentChatTurnRepository,
     private val eventBuffer: AgentChatEventBuffer,
     private val eventPublishHandler: AgentChatEventPublishHandler,
+    private val subscribeAgentChatEventsService: SubscribeAgentChatEventsService,
     @Qualifier(AGENT_CHAT_TURN_EXECUTOR) private val turnExecutor: TaskExecutor,
     @Qualifier(AGENT_CHAT_SUBSCRIPTION_EXECUTOR) private val subscriptionExecutor: TaskExecutor,
 ) {
@@ -127,6 +130,48 @@ class AgentChatController(
         } catch (e: TaskRejectedException) {
             subscription.close()
             log.warn("agent 채팅 구독 상한 초과로 거부: chatId={}, turnId={}", chatId, started.turnId)
+            throw AgentChatSubscriptionRejectedException()
+        }
+        return emitter
+    }
+
+    /**
+     * ★ **이어받을 자리는 이것 하나다.**
+     *
+     * **`Last-Event-ID` 헤더를 안 받는다.** 화면이 표준 `EventSource` 가 아니라 `fetch` 로
+     * 직접 파싱해서 그 헤더를 안 보내고(교차 출처면 사전 요청도 붙는다), 소비자가 없는 입력을
+     * 남겨 두면 **우선순위 규칙만 거짓말로 남는다.**
+     *
+     * **검증이 스트림보다 먼저다.** 서비스가 돌아온 뒤에야 emitter 를 만든다 — 헤더를 쓴 뒤에는
+     * 상태 코드를 못 내서 남의 대화도 반쯤 열린 SSE 로 답하게 된다. POST 경로가 이미 한 번
+     * 봤어도 여기서 또 보는 이유는, 이것이 **`GET /events` 의 유일한 문**이라 우회할 자리를
+     * 남기면 안 되기 때문이다.
+     */
+    @GetMapping("/v1/agent-chats/{chatId}/events", produces = [MediaType.TEXT_EVENT_STREAM_VALUE])
+    fun subscribeEvents(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable @Size(min = 13, max = 13) chatId: String,
+        @RequestParam(required = false, defaultValue = "0") @Min(0) after: Long,
+        response: HttpServletResponse,
+    ): SseEmitter {
+        val stream = subscribeAgentChatEventsService(principal.userId, chatId, after)
+
+        // 프록시가 스트림을 버퍼링하면 토큰이 통째로 도착한다 (APP-229).
+        response.disableProxyBuffering()
+        val emitter = SseEmitter(SSE_TIMEOUT_MS)
+        try {
+            subscriptionExecutor.execute {
+                pump(stream.subscription, emitter, stream.replay, stream.drainThrough, stream.keepOpen)
+            }
+        } catch (e: TaskRejectedException) {
+            // **구독을 반드시 뗀다.** 안 떼면 보관 만료 청소가 이 대화를 영영 건너뛴다.
+            stream.close()
+            log.warn(
+                "agent 채팅 이어받기 구독 상한 초과로 거부: chatId={}, after={}, reason={}",
+                chatId,
+                after,
+                e.message,
+            )
             throw AgentChatSubscriptionRejectedException()
         }
         return emitter
