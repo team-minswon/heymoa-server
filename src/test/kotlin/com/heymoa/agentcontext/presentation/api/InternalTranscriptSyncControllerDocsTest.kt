@@ -48,7 +48,7 @@ class InternalTranscriptSyncControllerDocsTest : AbstractDocsTest() {
         )
 
         mockMvc.perform(
-            get("/internal/v1/transcript-updates")
+            get("/internal/v1/notes/transcript-cursors")
                 .header(TOKEN_HEADER, INTERNAL_TOKEN)
                 .accept(MediaType.APPLICATION_JSON),
         )
@@ -110,7 +110,7 @@ class InternalTranscriptSyncControllerDocsTest : AbstractDocsTest() {
         )
 
         mockMvc.perform(
-            get("/internal/v1/notes/{noteId}/transcript-segments", DocsFixtures.NOTE_ID)
+            get("/internal/v1/notes/{noteId}/transcript", DocsFixtures.NOTE_ID)
                 .header(TOKEN_HEADER, INTERNAL_TOKEN)
                 .queryParam("after", "0")
                 .queryParam("limit", "100")
@@ -185,7 +185,7 @@ class InternalTranscriptSyncControllerDocsTest : AbstractDocsTest() {
 
     @Test
     fun `transcript updates는 내부 토큰이 없으면 401이다`() {
-        mockMvc.perform(get("/internal/v1/transcript-updates").accept(MediaType.APPLICATION_JSON))
+        mockMvc.perform(get("/internal/v1/notes/transcript-cursors").accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isUnauthorized)
             .andExpect(jsonPath("$.error.code").value("UNAUTHORIZED"))
             .andDo(
@@ -200,7 +200,7 @@ class InternalTranscriptSyncControllerDocsTest : AbstractDocsTest() {
     @Test
     fun `transcript segments는 내부 토큰이 없으면 401이다`() {
         mockMvc.perform(
-            get("/internal/v1/notes/{noteId}/transcript-segments", DocsFixtures.NOTE_ID)
+            get("/internal/v1/notes/{noteId}/transcript", DocsFixtures.NOTE_ID)
                 .accept(MediaType.APPLICATION_JSON),
         )
             .andExpect(status().isUnauthorized)
@@ -220,7 +220,7 @@ class InternalTranscriptSyncControllerDocsTest : AbstractDocsTest() {
     @Test
     fun `transcript segments 입력 제약을 검증한다`() {
         mockMvc.perform(
-            get("/internal/v1/notes/{noteId}/transcript-segments", "short")
+            get("/internal/v1/notes/{noteId}/transcript", "short")
                 .header(TOKEN_HEADER, INTERNAL_TOKEN)
                 .queryParam("after", "-1")
                 .queryParam("limit", "501")
