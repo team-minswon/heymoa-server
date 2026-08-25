@@ -17,7 +17,10 @@ import org.junit.jupiter.api.Test
  * | web SSE emitter 절대 상한 | 30분 | `AgentChatController.SSE_TIMEOUT_MS` |
  * | web 방향 heartbeat 주기 | 10초 | `AgentChatStreamPump.HEARTBEAT_INTERVAL` |
  * | upstream 유휴 read timeout | 60초 | `AgentChatSseClient.READ_TIMEOUT_MS` |
- * | 승인 대기 상한 | 300초 | `ToolApproval.WAIT_TIMEOUT` |
+ *
+ * **승인 대기 상한이 사라졌다**(APP-487). 승인 대기 중에는 이제 **연결이 아예 없어서**
+ * 「emitter 가 그 상한보다 길다」는 불변식이 성립할 대상 자체가 없다. 그 자리를 지키는 것은
+ * 「승인 카드가 스트림을 닫는다」 하나다.
  *
  * **입력 잠금이 사라졌다.** 공유 회의 챗봇과 함께 갔다 — 잠금은 "여러 멤버가 한 대화에 쓴다"가
  * 있어야 뜻이 있는 물건이고, 대화가 개인 것 하나뿐이면 지킬 대상이 없다. TTL·갱신 주기와
