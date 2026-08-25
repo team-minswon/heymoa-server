@@ -10,6 +10,7 @@ import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Table
+import java.time.Instant
 
 @Entity
 @Table(name = "notes")
@@ -30,6 +31,10 @@ class Note private constructor(
     @Enumerated(EnumType.STRING)
     @Column(length = 20, nullable = false)
     var meetingStatus: MeetingStatus = MeetingStatus.NOT_STARTED
+        protected set
+
+    @Column(name = "meeting_ended_at")
+    var meetingEndedAt: Instant? = null
         protected set
 
     @Column(name = "meeting_started_by_user_id", length = 13)
@@ -105,13 +110,13 @@ class Note private constructor(
         }
     }
 
-    /** 시작하거나 중지한 회의만 종료한다. */
-    fun endMeetingBy(userId: String) {
+    fun endMeetingBy(userId: String, endedAt: Instant) {
         check(meetingStatus == MeetingStatus.IN_PROGRESS || meetingStatus == MeetingStatus.PAUSED) {
             "시작하거나 중지한 회의만 종료할 수 있습니다."
         }
         meetingStartedById?.let { if (it != userId) throw NotMeetingStarterException() }
         meetingStatus = MeetingStatus.ENDED
+        meetingEndedAt = endedAt
     }
 
     /** ACTIVE 판정 단일 출처 — 공유 챗봇 게이트(APP-105)·web 표시가 이 결과만 소비한다. */

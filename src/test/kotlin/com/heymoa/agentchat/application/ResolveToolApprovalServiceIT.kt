@@ -433,7 +433,7 @@ class ResolveToolApprovalServiceIT(
 
     private fun startMeeting(f: MemberWithNote) = mutateNote(f) { it.startMeetingBy(f.userId) }
 
-    private fun endMeeting(f: MemberWithNote) = mutateNote(f) { it.endMeetingBy(f.userId) }
+    private fun endMeeting(f: MemberWithNote) = mutateNote(f) { it.endMeetingBy(f.userId, Instant.now()) }
 
     private fun mutateNote(f: MemberWithNote, block: (Note) -> Unit) {
         val note = requireNotNull(noteJpaRepository.findByIdOrNull(f.noteId))

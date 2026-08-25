@@ -1,0 +1,2 @@
+ALTER TABLE notes
+  ADD COLUMN meeting_ended_at TIMESTAMP(6) WITH TIME ZONE;

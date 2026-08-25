@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
 
 @Service
 class EndMeetingService(
@@ -20,6 +21,7 @@ class EndMeetingService(
     private val openSessionCleanupHandler: OpenTranscriptionSessionCleanupHandler,
     private val analysisJobRepository: AnalysisJobRepository,
     private val eventPublisher: ApplicationEventPublisher,
+    private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -33,7 +35,7 @@ class EndMeetingService(
             throw MeetingNotStartedException()
         }
         openSessionCleanupHandler.interruptOpenSession(noteId, TranscriptionSessionEndReason.MEETING_ENDED)
-        note.endMeetingBy(userId)
+        note.endMeetingBy(userId, clock.instant())
         val job = analysisJobRepository.save(AnalysisJob.create(noteId))
         eventPublisher.publishEvent(NoteMeetingEndedEvent(noteId))
         log.info("회의 종료·분석 접수: userId={}, noteId={}, analysisId={}", userId, noteId, job.id)

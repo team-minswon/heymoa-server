@@ -69,7 +69,7 @@ class RelayNoteSharedChatMessageServiceIT(
     @Test
     fun `ENDED면 MEETING_NOT_ACTIVE 409다`() {
         val f = startActiveMeeting()
-        mutateNote(f.noteId) { it.endMeetingBy(f.userId) }
+        mutateNote(f.noteId) { it.endMeetingBy(f.userId, Instant.now()) }
 
         assertThatThrownBy { send(f.userId, f.noteId) }
             .isInstanceOf(MeetingNotActiveException::class.java)
@@ -235,7 +235,7 @@ class RelayNoteSharedChatMessageServiceIT(
         val lock = service.acquireLock(f.userId, f.noteId)
         // 잠금을 얻은 뒤 스트림이 도는 사이 시작자가 회의를 종료한 상황.
         // tee 직전 재검증에서 끊기므로 AI를 호출하지 않는다(MockWebServer 응답도 필요 없다).
-        mutateNote(f.noteId) { it.endMeetingBy(f.userId) }
+        mutateNote(f.noteId) { it.endMeetingBy(f.userId, Instant.now()) }
 
         assertThatThrownBy { service.relay(f.userId, f.noteId, "질문", lock, onEvent = { _, _ -> }) }
             .isInstanceOf(MeetingNotActiveException::class.java)
@@ -603,7 +603,7 @@ class RelayNoteSharedChatMessageServiceIT(
         assertThatThrownBy {
             // USER tee 직후, TOOL tee 두 건 직전에 시작자가 회의를 종료한 상황.
             service.relay(f.userId, f.noteId, "질문", lock) { name, _ ->
-                if (name == "tool_approval_request") mutateNote(f.noteId) { it.endMeetingBy(f.userId) }
+                if (name == "tool_approval_request") mutateNote(f.noteId) { it.endMeetingBy(f.userId, Instant.now()) }
             }
         }.isInstanceOf(MeetingNotActiveException::class.java)
         server.takeRequest()

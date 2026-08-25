@@ -81,6 +81,9 @@ agent-chat:
     interval: PT1M
     enabled: true
 
+internal-transcript-sync:
+  recently-ended-window: 30m
+
 transcription:
   ready-timeout: 1m
   soniox:
