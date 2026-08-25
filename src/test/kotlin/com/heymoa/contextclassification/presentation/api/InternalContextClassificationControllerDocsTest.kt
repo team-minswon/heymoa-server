@@ -89,8 +89,8 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
             .andExpect(jsonPath("$.data.candidateHeads").doesNotExist())
             .andExpect(jsonPath("$.data.afterSequence").doesNotExist())
             .andExpect(jsonPath("$.data.toSequence").doesNotExist())
-            .andExpect(jsonPath("$.data.batch.segments[0].startedAtMs").doesNotExist())
-            .andExpect(jsonPath("$.data.batch.segments[0].endedAtMs").doesNotExist())
+            .andExpect(jsonPath("$.data.batch.segments[0].startedAtMs").value(101))
+            .andExpect(jsonPath("$.data.batch.segments[0].endedAtMs").value(200))
             .andDo(
                 document(
                     identifier = "getContextClassificationSnapshot_Success",
@@ -133,9 +133,14 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
                                 fieldWithPath("data.batch.segments[].segmentId").description("batch segment 식별자"),
                                 fieldWithPath("data.batch.segments[].sequence").description("batch segment sequence"),
                                 fieldWithPath("data.batch.segments[].text").description("batch segment 본문"),
+                                fieldWithPath("data.batch.segments[].startedAtMs")
+                                    .description("회의 축 시작 ms. 정렬 기준이 아니다 — 재연결 drain 으로 sequence 와 어긋날 수 있다"),
+                                fieldWithPath("data.batch.segments[].endedAtMs").description("회의 축 종료 ms"),
                                 fieldWithPath("data.beforeSequence[].segmentId").description("직전 문맥 segment 식별자"),
                                 fieldWithPath("data.beforeSequence[].sequence").description("직전 문맥 segment sequence"),
                                 fieldWithPath("data.beforeSequence[].text").description("직전 문맥 segment 본문"),
+                                fieldWithPath("data.beforeSequence[].startedAtMs").description("회의 축 시작 ms"),
+                                fieldWithPath("data.beforeSequence[].endedAtMs").description("회의 축 종료 ms"),
                                 fieldWithPath("data.candidates[].candidateId").description("후보 식별자"),
                                 fieldWithPath("data.candidates[].ordinal").description("후보 순서"),
                                 fieldWithPath("data.candidates[].revision").description("현재 revision"),
