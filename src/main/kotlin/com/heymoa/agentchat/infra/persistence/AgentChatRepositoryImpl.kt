@@ -13,6 +13,11 @@ class AgentChatRepositoryImpl(private val jpaRepository: AgentChatJpaRepository)
 
     override fun findByIdAndUserId(id: String, userId: String): AgentChat? = jpaRepository.findByIdAndUserId(id, userId)
 
+    @Transactional
+    override fun touch(chatId: String, now: Instant) {
+        jpaRepository.touch(chatId, now)
+    }
+
     /**
      * 밀고 나서 **다시 읽어** 천장을 준다. 한 트랜잭션이라 그 사이 다른 발급이 끼어들면
      * 이 SELECT 가 그것까지 반영한 값을 보는데, 그래도 **겹치지 않는다** — 겹칠 수 있는 것은

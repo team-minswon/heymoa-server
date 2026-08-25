@@ -27,9 +27,9 @@ class GetAgentChatsServiceIT(
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     /**
-     * ★ **정렬이 참이 되는 자리가 하나다.** 번호 블록을 떼는 UPDATE 가 `updated_at` 을 같이
-     * 미는데(APP-485), 그것이 없으면 정렬이 조용히 **생성 역순**이 되고 「옛 대화에 이어 쓰면
-     * 위로 올라온다」가 화면상 멀쩡한 채로 거짓이 된다.
+     * ★ **정렬이 참이 되는 자리는 턴 시작이다.** 메시지도 턴도 다른 표라, 대화 행을 건드리는
+     * 것이 없으면 정렬이 조용히 **생성 역순**이 되고 「옛 대화에 이어 쓰면 위로 올라온다」가
+     * **화면상 멀쩡한 채로** 거짓이 된다.
      */
     @Test
     fun `옛 대화에 이어 쓰면 첫 줄로 올라온다`() {
@@ -37,9 +37,31 @@ class GetAgentChatsServiceIT(
         val old = newChat(f)
         newChat(f)
 
-        seqAllocator.next(old)
+        startHandler.start(f.userId, old, "이어 쓴 질문", emptyList())
 
         assertThat(service(f.userId, f.workspaceId).first().chatId).isEqualTo(old)
+    }
+
+    /**
+     * ⚠️ **번호 블록을 떼는 UPDATE 로는 부족하다.** 블록이 1,000이라 **첫 턴에서 뗀 블록을 그
+     * 뒤 턴들이 재사용**하고 그동안 `allocateSeqBlock` 이 아예 안 돈다 — A 를 쓰고 B 를 쓰고
+     * 다시 A 에 질문하면 A 가 B 아래에 남는다. APP-485 가 「블록을 뗄 때가 곧 활동이 있을
+     * 때」라고 적었지만 그것이 **턴 시작이 아니었다.**
+     */
+    @Test
+    fun `블록이 남아 있어도 두 번째 턴이 대화를 위로 올린다`() {
+        val f = fixtures.memberWithNote()
+        val a = newChat(f)
+        val b = newChat(f)
+        // A 가 첫 턴에서 블록을 뗀다. 그 뒤 턴들은 재사용하므로 UPDATE 가 안 돈다.
+        val firstTurn = startHandler.start(f.userId, a, "첫 질문", emptyList()).turnId
+        seqAllocator.next(a)
+        turnRepository.settle(firstTurn, AgentChatTurnStatus.COMPLETED, null, Instant.now())
+        startHandler.start(f.userId, b, "B 질문", emptyList())
+
+        startHandler.start(f.userId, a, "두 번째 질문", emptyList())
+
+        assertThat(service(f.userId, f.workspaceId).first().chatId).isEqualTo(a)
     }
 
     @Test
