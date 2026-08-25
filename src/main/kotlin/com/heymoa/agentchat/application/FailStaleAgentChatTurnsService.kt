@@ -1,6 +1,5 @@
 package com.heymoa.agentchat.application
 
-import com.heymoa.agentchat.application.dto.AgentChatEvent
 import com.heymoa.agentchat.domain.TurnFailureCode
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -22,8 +21,8 @@ import java.time.Duration
 @Service
 class FailStaleAgentChatTurnsService(
     private val turnRepository: AgentChatTurnRepository,
+    private val eventPublishHandler: AgentChatEventPublishHandler,
     private val eventBuffer: AgentChatEventBuffer,
-    private val seqAllocator: AgentChatSeqAllocator,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -37,13 +36,10 @@ class FailStaleAgentChatTurnsService(
         // 스피너를 본다 — 턴은 이미 죽었는데 화면만 모른다.
         swept.forEach { turn ->
             val code = TurnFailureCode.TURN_TIMEOUT
-            eventBuffer.publish(
-                AgentChatEvent(
-                    turn.chatId,
-                    seqAllocator.next(turn.chatId),
-                    EVENT_TURN_FAILED,
-                    """{"turnId":"${turn.id}","code":"${code.name}","retryable":${code.retryable}}""",
-                ),
+            eventPublishHandler.publish(
+                turn.chatId,
+                EVENT_TURN_FAILED,
+                """{"turnId":"${turn.id}","code":"${code.name}","retryable":${code.retryable}}""",
             )
         }
         if (swept.isNotEmpty()) {

@@ -35,8 +35,7 @@ class RelayAgentChatMessageService(
     private val dispatchAgentChatHandler: DispatchAgentChatHandler,
     private val scopeAccessHandler: ScopeAccessHandler,
     private val turnRepository: AgentChatTurnRepository,
-    private val eventBuffer: AgentChatEventBuffer,
-    private val seqAllocator: AgentChatSeqAllocator,
+    private val eventPublishHandler: AgentChatEventPublishHandler,
     private val clock: Clock,
     private val metrics: AgentChatMetrics,
 ) {
@@ -64,7 +63,7 @@ class RelayAgentChatMessageService(
         // 이 스트림이 등록한 승인만 만료 대상이다 — 같은 챗에 동시 스트림이 가능하므로 chatId 전체를
         // 만료시키면 다른 활성 스트림의 승인까지 죽는다.
         val registeredApprovalIds = mutableSetOf<String>()
-        val ticker = ProgressTicker(turnId)
+        val ticker = ProgressTicker(chatId, turnId)
         val startedAt = System.nanoTime()
         var eventCount = 0
         // 기본값을 실패로 둔다. 성공 경로가 끝까지 갔을 때만 덮어쓰므로, 중간 어디서 예외가
@@ -193,9 +192,7 @@ class RelayAgentChatMessageService(
         }
     }
 
-    private fun publish(chatId: String, name: String, data: String) {
-        eventBuffer.publish(AgentChatEvent(chatId, seqAllocator.next(chatId), name, data))
-    }
+    private fun publish(chatId: String, name: String, data: String) = eventPublishHandler.publish(chatId, name, data)
 
     /**
      * 진전 표시. **중계 하나에 매인 상태다** — 이 서비스는 싱글턴이라 마지막 touch 시각을
@@ -206,7 +203,7 @@ class RelayAgentChatMessageService(
      * 멎기까지의 창**이 된다 — 화면에서는 즉시인데 그 사이 모델 토큰이 계속 나가고 비용이 든다.
      * 트레이드오프이지 버그가 아니다.
      */
-    private inner class ProgressTicker(private val turnId: String) {
+    private inner class ProgressTicker(private val chatId: String, private val turnId: String) {
         private var lastTouchedAt: Instant = Instant.EPOCH
 
         /** 찍고 **밖에서 끝났으면 true**를 준다. */
@@ -214,6 +211,12 @@ class RelayAgentChatMessageService(
             val now = clock.instant()
             if (now.isBefore(lastTouchedAt.plus(PROGRESS_INTERVAL))) return false
             lastTouchedAt = now
+            // **같은 주기에 로그도 굳힌다.** 타이머를 새로 두지 않는 이유는 「진전이 있었다」와
+            // 「굳힐 것이 쌓였다」가 같은 사실이기 때문이다 — 토큰이 흐르지 않으면 굳힐 것도 없다.
+            //
+            // 이 주기가 그대로 **재접속이 잃을 수 있는 최대 구간**이다. 좁히면 UPDATE 가 늘고,
+            // 넓히면 돌아온 브라우저가 그만큼을 링에서만 찾게 된다. 트레이드오프이지 버그가 아니다.
+            eventPublishHandler.flushPending(chatId)
             return turnRepository.touch(turnId, now) == 0
         }
     }

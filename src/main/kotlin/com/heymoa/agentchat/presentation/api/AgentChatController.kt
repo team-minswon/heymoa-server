@@ -1,7 +1,7 @@
 package com.heymoa.agentchat.presentation.api
 
 import com.heymoa.agentchat.application.AgentChatEventBuffer
-import com.heymoa.agentchat.application.AgentChatSeqAllocator
+import com.heymoa.agentchat.application.AgentChatEventPublishHandler
 import com.heymoa.agentchat.application.AgentChatTurnRepository
 import com.heymoa.agentchat.application.CancelAgentChatTurnService
 import com.heymoa.agentchat.application.CreateAgentChatService
@@ -52,7 +52,7 @@ class AgentChatController(
     private val startAgentChatTurnHandler: StartAgentChatTurnHandler,
     private val turnRepository: AgentChatTurnRepository,
     private val eventBuffer: AgentChatEventBuffer,
-    private val seqAllocator: AgentChatSeqAllocator,
+    private val eventPublishHandler: AgentChatEventPublishHandler,
     @Qualifier(AGENT_CHAT_TURN_EXECUTOR) private val turnExecutor: TaskExecutor,
     @Qualifier(AGENT_CHAT_SUBSCRIPTION_EXECUTOR) private val subscriptionExecutor: TaskExecutor,
 ) {
@@ -99,13 +99,10 @@ class AgentChatController(
 
         // **선에 turnId 를 실어 주는 유일한 자리다.** 화면의 중지 버튼이 이 값을 기다리므로
         // 빠지면 중지가 아예 안 눌린다. 릴레이보다 먼저 발행해야 이 턴의 첫 프레임이 된다.
-        eventBuffer.publish(
-            AgentChatEvent(
-                chatId,
-                seqAllocator.next(chatId),
-                EVENT_TURN_STARTED,
-                """{"turnId":"${started.turnId}","startSeq":${started.startSeq}}""",
-            ),
+        eventPublishHandler.publish(
+            chatId,
+            EVENT_TURN_STARTED,
+            """{"turnId":"${started.turnId}","startSeq":${started.startSeq}}""",
         )
         val subscription = eventBuffer.subscribe(chatId)
 
@@ -139,13 +136,10 @@ class AgentChatController(
     private fun failTurn(chatId: String, turnId: String, cause: Exception) {
         val code = TurnFailureCode.CAPACITY_EXCEEDED
         if (turnRepository.settle(turnId, AgentChatTurnStatus.FAILED, code, Instant.now())) {
-            eventBuffer.publish(
-                AgentChatEvent(
-                    chatId,
-                    seqAllocator.next(chatId),
-                    EVENT_TURN_FAILED,
-                    """{"turnId":"$turnId","code":"${code.name}","retryable":${code.retryable}}""",
-                ),
+            eventPublishHandler.publish(
+                chatId,
+                EVENT_TURN_FAILED,
+                """{"turnId":"$turnId","code":"${code.name}","retryable":${code.retryable}}""",
             )
         } else {
             log.warn("거부된 턴이 이미 확정돼 있었습니다: turnId={}, {}", turnId, cause.message)

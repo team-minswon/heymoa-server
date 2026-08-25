@@ -43,7 +43,7 @@ class AgentChatStreamPumpTest {
         val emitter = mockk<SseEmitter>(relaxed = true)
         val done = runPump("c1", emitter)
 
-        buffer.publish(AgentChatEvent("c1", 1, "message_end", """{"messageId":"m1"}"""))
+        buffer.publish("c1", "message_end", """{"messageId":"m1"}""") { 1L }
 
         assertThat(done.await(5, TimeUnit.SECONDS)).isTrue()
         verify(exactly = 1) { emitter.complete() }
@@ -55,7 +55,7 @@ class AgentChatStreamPumpTest {
         val emitter = mockk<SseEmitter>(relaxed = true)
         val done = runPump("c1", emitter)
 
-        buffer.publish(AgentChatEvent("c1", 2, "turn_started", """{"turnId":"0K9GVJT2C4Q2A"}"""))
+        buffer.publish("c1", "turn_started", """{"turnId":"0K9GVJT2C4Q2A"}""") { 2L }
 
         assertThat(done.await(1, TimeUnit.SECONDS)).isFalse()
         verify(exactly = 0) { emitter.complete() }
@@ -76,7 +76,7 @@ class AgentChatStreamPumpTest {
         every { emitter.send(any<SseEmitter.SseEventBuilder>()) } throws IOException("broken pipe")
         val done = runPump("c1", emitter)
 
-        buffer.publish(AgentChatEvent("c1", 3, "token", """{"delta":"안"}"""))
+        buffer.publish("c1", "token", """{"delta":"안"}""") { 3L }
 
         assertThat(done.await(5, TimeUnit.SECONDS)).isTrue()
         // 실패한 연결에 완료를 부르지 않는다 — 이미 끊긴 소켓이다.
