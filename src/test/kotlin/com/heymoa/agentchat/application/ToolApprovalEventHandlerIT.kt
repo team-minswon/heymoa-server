@@ -52,6 +52,7 @@ class ToolApprovalEventHandlerIT(
                 """"tool":"linear.create_issue","summary":"Linear 이슈 생성"}""",
             emptyMap(),
             emptyMap(),
+            null,
             recorder.callback,
         )
 
@@ -137,6 +138,7 @@ class ToolApprovalEventHandlerIT(
             """{"approvalId":"0K9GVJT2C4AP1","decision":"APPROVED"}""",
             emptyMap(),
             emptyMap(),
+            null,
             recorder.callback,
         )
 
@@ -161,6 +163,7 @@ class ToolApprovalEventHandlerIT(
             """{"approvalId":"0K9GVJT2C4AP0","decision":"REJECTED"}""",
             emptyMap(),
             emptyMap(),
+            null,
             recorder.callback,
         )
 
@@ -183,6 +186,7 @@ class ToolApprovalEventHandlerIT(
             resolved,
             emptyMap(),
             emptyMap(),
+            null,
             recorder.callback,
         )
 
@@ -195,6 +199,7 @@ class ToolApprovalEventHandlerIT(
             resolved,
             emptyMap(),
             emptyMap(),
+            null,
             recorder.callback,
         )
 
@@ -218,6 +223,7 @@ class ToolApprovalEventHandlerIT(
             """{"toolCallId":"tc-1","status":"success","summary":"APP-12 생성됨","url":"https://linear.app/i/APP-12"}""",
             mapOf("tc-1" to "linear.create_issue"),
             emptyMap(),
+            null,
             recorder.callback,
         )
 
@@ -242,6 +248,7 @@ class ToolApprovalEventHandlerIT(
             """{"toolCallId":"tc-read","status":"success","summary":"이슈 3건 조회됨"}""",
             mapOf("tc-read" to "linear.list_issues"),
             emptyMap(),
+            null,
             recorder.callback,
         )
 
@@ -265,6 +272,7 @@ class ToolApprovalEventHandlerIT(
             """{"toolCallId":"tc-미등록","status":"success"}""",
             mapOf("tc-1" to "linear.create_issue"),
             emptyMap(),
+            null,
             recorder.callback,
         )
 
@@ -285,6 +293,7 @@ class ToolApprovalEventHandlerIT(
             """{"toolCallId":"tc-1","status":"error"}""",
             emptyMap(),
             emptyMap(),
+            null,
             recorder.callback,
         )
 
@@ -320,6 +329,7 @@ class ToolApprovalEventHandlerIT(
             "json 아님",
             emptyMap(),
             emptyMap(),
+            null,
             recorder.callback,
         )
         handler.handle(
@@ -331,6 +341,7 @@ class ToolApprovalEventHandlerIT(
             """{"approvalId":"0K9GVJT2C4AP1"}""",
             emptyMap(),
             emptyMap(),
+            null,
             recorder.callback,
         )
         handler.handle(
@@ -342,6 +353,7 @@ class ToolApprovalEventHandlerIT(
             """{"approvalId":"0K9GVJT2C4AP1"}""",
             emptyMap(),
             emptyMap(),
+            null,
             recorder.callback,
         )
         handler.handle(
@@ -353,6 +365,7 @@ class ToolApprovalEventHandlerIT(
             """{"toolCallId":"tc-1"}""",
             emptyMap(),
             emptyMap(),
+            null,
             recorder.callback,
         )
 
@@ -438,6 +451,7 @@ class ToolApprovalEventHandlerIT(
         """{"approvalId":"$approvalId","toolCallId":"tc-1","tool":"$tool","summary":"Linear 이슈 생성"}""",
         emptyMap(),
         emptyMap(),
+        null,
         recorder.callback,
     )
 

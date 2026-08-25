@@ -11,10 +11,10 @@ import com.heymoa.agentchat.application.CancelAgentChatTurnService
 import com.heymoa.agentchat.application.CreateAgentChatService
 import com.heymoa.agentchat.application.GetAgentChatMessagesService
 import com.heymoa.agentchat.application.RelayAgentChatMessageService
-import com.heymoa.agentchat.application.ResolveToolApprovalService
 import com.heymoa.agentchat.application.StartAgentChatTurnHandler
 import com.heymoa.agentchat.application.StartedTurn
 import com.heymoa.agentchat.application.SubscribeAgentChatEventsService
+import com.heymoa.agentchat.application.ToolApprovalResolutionHandler
 import com.heymoa.agentchat.application.dto.AgentChatEvent
 import com.heymoa.agentchat.application.dto.AgentChatEventStream
 import com.heymoa.agentchat.application.dto.AgentChatHistoryResult
@@ -93,7 +93,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
     private lateinit var relayAgentChatMessageService: RelayAgentChatMessageService
 
     @MockkBean
-    private lateinit var resolveToolApprovalService: ResolveToolApprovalService
+    private lateinit var toolApprovalResolutionHandler: ToolApprovalResolutionHandler
 
     @MockkBean
     private lateinit var cancelAgentChatTurnService: CancelAgentChatTurnService
@@ -151,6 +151,31 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                 enumValues = TurnFailureCode.entries.map { it.name },
                 contractRequired = true,
             ),
+        fieldWithPath("$prefix.pendingApproval").description(
+            "돌아온 화면이 다시 그릴 승인 카드. **status 가 WAITING_APPROVAL 일 때만 있다** — " +
+                "상태로 안 가르면 중지된 옛 턴의 카드가 새 턴 위에 「눌러도 404」로 뜬다. " +
+                "**expiresAt 이 없다**: 만료를 안 두므로 필드를 남기면 화면이 없는 시계를 그린다",
+        ).optional().docsField(JsonFieldType.OBJECT, nullable = true, contractRequired = true),
+        tsidField("$prefix.pendingApproval.approvalId", "승인 요청의 13자리 TSID", "0K9GVJT2C4Q7F"),
+        fieldWithPath("$prefix.pendingApproval.tool").description("승인을 기다리는 도구 이름")
+            .optional().docsField(JsonFieldType.STRING, contractRequired = true, example = "linear.create_issue"),
+        fieldWithPath("$prefix.pendingApproval.summary").description("카드에 띄울 한 줄 요약")
+            .optional()
+            .docsField(
+                JsonFieldType.STRING,
+                nullable = true,
+                contractRequired = true,
+                example = "Linear 이슈를 만듭니다",
+            ),
+        fieldWithPath("$prefix.pendingApproval.args").description(
+            "도구 인자. **서버가 해석하지 않은 값 그대로**이고 도구마다 모양이 다르다. " +
+                "인자 없는 도구와 옛 행은 null 이고 그때 카드는 요약만으로 묻는다",
+        ).optional().docsField(
+            JsonFieldType.STRING,
+            nullable = true,
+            contractRequired = true,
+            example = "{\"title\":\"배포 게이트\"}",
+        ),
         fieldWithPath("$prefix.retryable").description(
             "지금 다시 눌러도 되나. **저장된 값이 아니라 현재 정책에서 파생한다** — " +
                 "정책이 바뀌면 옛 행의 배너도 같이 바뀐다",
@@ -830,34 +855,6 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                                     "이 대화의 마지막 턴(확정 여부 무관). 도는 턴이 있으면 activeTurn 과 같은 행을 가리킨다",
                                 ),
                                 // nullable≠optional — 값이 null 이어도 키는 항상 있으므로 계약은 required 다.
-                                fieldWithPath("data.pendingApproval").description(
-                                    "돌아온 화면이 다시 그릴 승인 카드. **activeTurn 이 WAITING_APPROVAL 일 때만 있다** — " +
-                                        "상태로 안 가르면 중지된 옛 턴의 카드가 새 턴 위에 「눌러도 404」로 뜬다. " +
-                                        "**expiresAt 이 없다**: 만료를 안 두므로 필드를 남기면 화면이 없는 시계를 그린다",
-                                ).optional().docsField(JsonFieldType.OBJECT, nullable = true, contractRequired = true),
-                                tsidField("data.pendingApproval.approvalId", "승인 요청의 13자리 TSID", "0K9GVJT2C4Q7F"),
-                                fieldWithPath("data.pendingApproval.tool").description("승인을 기다리는 도구 이름")
-                                    .optional().docsField(
-                                        JsonFieldType.STRING,
-                                        contractRequired = true,
-                                        example = "linear.create_issue",
-                                    ),
-                                fieldWithPath("data.pendingApproval.summary").description("카드에 띄울 한 줄 요약")
-                                    .optional().docsField(
-                                        JsonFieldType.STRING,
-                                        nullable = true,
-                                        contractRequired = true,
-                                        example = "Linear 이슈를 만듭니다",
-                                    ),
-                                fieldWithPath("data.pendingApproval.args").description(
-                                    "도구 인자. **서버가 해석하지 않은 값 그대로**이고 도구마다 모양이 다르다. " +
-                                        "인자 없는 도구와 옛 행은 null 이고 그때 카드는 요약만으로 묻는다",
-                                ).optional().docsField(
-                                    JsonFieldType.STRING,
-                                    nullable = true,
-                                    contractRequired = true,
-                                    example = "{\"title\":\"배포 게이트\"}",
-                                ),
                                 fieldWithPath("data.cursor").description(
                                     "스트림에 붙을 때 「여기까지는 이미 안다」로 쓴다. " +
                                         "**activeTurn 이 있으면 그 턴의 시작 경계**이고, 없으면 굳은 마지막 프레임의 번호다 — " +
@@ -905,10 +902,10 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `도구 실행을 승인한다`() {
-        val claimed = ClaimedApproval(turnId, "배포 게이트를 만들어줘", emptyList())
-        every { resolveToolApprovalService.validateAndClaim(DocsFixtures.MEMBER_ID, chatId, approvalId) } returns
+        val claimed = ClaimedApproval(turnId, "배포 게이트를 만들어줘", emptyList(), "linear.create_issue")
+        every { toolApprovalResolutionHandler.validateAndClaim(DocsFixtures.MEMBER_ID, chatId, approvalId) } returns
             claimed
-        every { resolveToolApprovalService.resume(any(), any(), any(), any(), any()) } just Runs
+        every { relayAgentChatMessageService.relay(any(), any(), any(), any(), any(), any(), any(), any()) } just Runs
         every { eventLog.maxSeq(chatId) } returns 128
         val subscription = mockk<AgentChatEventBuffer.Subscription>(relaxed = true)
         // relaxed 목은 null 을 안 준다 — 안 세우면 꼬리 비우기가 목 프레임을 무한히 받는다.
@@ -947,20 +944,36 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                     ),
                     snippets = arrayOf(
                         pathParameters(*approvalPathParameters().toTypedArray()),
+                        queryParameters(
+                            parameterWithName("after").description(
+                                "여기까지는 이미 안다. **이어받기와 같은 뜻이지만 없을 때의 값이 다르다** — " +
+                                    "여기는 이 재개가 뗀 자리이고, 그보다 앞을 주면 그 자리로 올라간다. " +
+                                    "답의 앞부분은 이 스트림이 안 나른다",
+                            ).docsParameter(optional = true, example = 128, format = "int64", minimum = 0),
+                        ),
                         requestFields(resolveToolApprovalRequestField()),
                     ),
                 ),
             )
 
         verify(exactly = 1) {
-            resolveToolApprovalService.resume(DocsFixtures.MEMBER_ID, chatId, approvalId, "APPROVED", claimed)
+            relayAgentChatMessageService.relay(
+                DocsFixtures.MEMBER_ID,
+                chatId,
+                turnId,
+                "배포 게이트를 만들어줘",
+                emptyList(),
+                approvalId,
+                "APPROVED",
+                "linear.create_issue",
+            )
         }
     }
 
     @Test
     @WithMockMember
     fun `승인 입력자가 아니면 403을 응답한다`() {
-        every { resolveToolApprovalService.validateAndClaim(any(), any(), any()) } throws NotApprovalOwnerException()
+        every { toolApprovalResolutionHandler.validateAndClaim(any(), any(), any()) } throws NotApprovalOwnerException()
 
         mockMvc.perform(
             post("/v1/agent-chats/{chatId}/approvals/{approvalId}/resolve", chatId, approvalId)
@@ -989,7 +1002,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `없거나 만료된 승인 요청이면 404를 응답한다`() {
-        every { resolveToolApprovalService.validateAndClaim(any(), any(), any()) } throws ApprovalNotFoundException()
+        every { toolApprovalResolutionHandler.validateAndClaim(any(), any(), any()) } throws ApprovalNotFoundException()
 
         mockMvc.perform(
             post("/v1/agent-chats/{chatId}/approvals/{approvalId}/resolve", chatId, approvalId)
@@ -1042,7 +1055,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                 ),
             )
 
-        verify(exactly = 0) { resolveToolApprovalService.validateAndClaim(any(), any(), any()) }
+        verify(exactly = 0) { toolApprovalResolutionHandler.validateAndClaim(any(), any(), any()) }
     }
 
     private fun approvalPathParameters() = listOf(
@@ -1215,10 +1228,10 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `재개할 자리가 없으면 503 이고 승인을 되돌린다`() {
-        val claimed = ClaimedApproval(turnId, "배포 게이트를 만들어줘", emptyList())
-        every { resolveToolApprovalService.validateAndClaim(DocsFixtures.MEMBER_ID, chatId, approvalId) } returns
+        val claimed = ClaimedApproval(turnId, "배포 게이트를 만들어줘", emptyList(), "linear.create_issue")
+        every { toolApprovalResolutionHandler.validateAndClaim(DocsFixtures.MEMBER_ID, chatId, approvalId) } returns
             claimed
-        every { resolveToolApprovalService.releaseClaim(approvalId, turnId) } just Runs
+        every { toolApprovalResolutionHandler.releaseClaim(approvalId, turnId) } just Runs
         every { eventLog.maxSeq(chatId) } returns 128
         val subscription = mockk<AgentChatEventBuffer.Subscription>(relaxed = true)
         every { subscription.poll(any()) } returns null
@@ -1253,8 +1266,47 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             )
 
         // **승인을 다시 누를 수 있는 상태로 남긴다.** 구독도 뗀다.
-        verify(exactly = 1) { resolveToolApprovalService.releaseClaim(approvalId, turnId) }
+        verify(exactly = 1) { toolApprovalResolutionHandler.releaseClaim(approvalId, turnId) }
         verify(exactly = 1) { subscription.close() }
+    }
+
+    /**
+     * ★ **재개 커서를 승인 종료 프레임 뒤로 올린다.** 승인 대기 중 새로고침한 화면의 커서는
+     * 그 턴의 `startSeq` 라 승인 카드보다 **앞**이다. 그대로 구독하면 재생에 그 카드가 섞이고,
+     * 카드는 스트림을 닫는 프레임이라 **재개 프레임을 읽기도 전에 이 응답이 끝난다** —
+     * ai 재개는 도는데 사용자는 옛 카드까지만 받는다.
+     */
+    @Test
+    @WithMockMember
+    fun `낡은 커서를 줘도 재개 자리로 올라간다`() {
+        val claimed = ClaimedApproval(turnId, "배포 게이트를 만들어줘", emptyList(), "linear.create_issue")
+        every { toolApprovalResolutionHandler.validateAndClaim(DocsFixtures.MEMBER_ID, chatId, approvalId) } returns
+            claimed
+        every { relayAgentChatMessageService.relay(any(), any(), any(), any(), any(), any(), any(), any()) } just Runs
+        // 승인 카드가 128 번이고 화면이 준 커서는 그보다 앞인 100 이다.
+        every { eventLog.maxSeq(chatId) } returns 128
+        val subscription = mockk<AgentChatEventBuffer.Subscription>(relaxed = true)
+        every { subscription.poll(any()) } returns null
+        every { subscribeAgentChatEventsService(DocsFixtures.MEMBER_ID, chatId, 128) } returns
+            AgentChatEventStream(subscription, emptyList(), drainThrough = 128, keepOpen = false)
+        every { turnExecutor.execute(any()) } answers { firstArg<Runnable>().run() }
+        every { subscriptionExecutor.execute(any()) } answers { firstArg<Runnable>().run() }
+
+        val mvcResult = mockMvc.perform(
+            post("/v1/agent-chats/{chatId}/approvals/{approvalId}/resolve", chatId, approvalId)
+                .queryParam("after", "100")
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.TEXT_EVENT_STREAM)
+                .content("""{"decision":"APPROVED"}"""),
+        )
+            .andExpect(request().asyncStarted())
+            .andReturn()
+
+        mockMvc.perform(asyncDispatch(mvcResult)).andExpect(status().isOk)
+
+        // 100 이 아니라 128 로 구독한다 — 그래야 옛 승인 카드가 재생에 안 섞인다.
+        verify(exactly = 1) { subscribeAgentChatEventsService(DocsFixtures.MEMBER_ID, chatId, 128) }
+        verify(exactly = 0) { subscribeAgentChatEventsService(DocsFixtures.MEMBER_ID, chatId, 100) }
     }
 
     private fun agentChatResource(

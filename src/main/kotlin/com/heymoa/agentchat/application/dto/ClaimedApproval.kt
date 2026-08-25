@@ -8,4 +8,13 @@ import com.heymoa.agentchat.domain.ScopeRef
  *
  * 브라우저가 보낸 값을 믿으면 **승인 한 번으로 다른 질문·다른 범위를 실행시킬 수 있다.**
  */
-data class ClaimedApproval(val turnId: String, val message: String, val scope: List<ScopeRef>)
+data class ClaimedApproval(
+    val turnId: String,
+    val message: String,
+    val scope: List<ScopeRef>,
+    /**
+     * 이 재개가 승인한 도구 이름. **재개 스트림에는 `tool_call_start` 가 안 와서** 결과 프레임의
+     * 도구 귀속이 여기 없으면 매번 `unknown` 으로 저장된다.
+     */
+    val tool: String,
+)

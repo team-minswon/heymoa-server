@@ -180,7 +180,7 @@ class AgentChatSseClientIT(private val client: AgentChatSseClient) : AbstractInt
         val content = client.resume(
             "0HZX2K7M9Q4AB",
             "0K9GVJT2C4Q1Z",
-            ResumeApprovalApiRequest("APPROVED", mapOf("LINEAR" to "lin-at-1")),
+            resumeRequest("APPROVED", mapOf("LINEAR" to "lin-at-1")),
         ) { name, _ -> received += name }
 
         assertThat(received).containsExactly("token", "message_end")
@@ -189,7 +189,8 @@ class AgentChatSseClientIT(private val client: AgentChatSseClient) : AbstractInt
         // 응답만 enqueue 하고 넘어가면 **본문이 통째로 비어도 초록**이다 (APP-217).
         val recorded = server.takeRequest()
         assertThat(recorded.method).isEqualTo("POST")
-        assertThat(recorded.path).isEqualTo("/internal/v1/agent-chats/0HZX2K7M9Q4AB/approvals/0K9GVJT2C4Q1Z")
+        assertThat(recorded.path)
+            .isEqualTo("/internal/v1/agent-chats/0HZX2K7M9Q4AB/approvals/0K9GVJT2C4Q1Z/resolve")
         assertThat(recorded.getHeader("Upgrade")).isNull()
         assertThat(recorded.body.readUtf8())
             .contains("\"decision\":\"APPROVED\"")
@@ -197,20 +198,35 @@ class AgentChatSseClientIT(private val client: AgentChatSseClient) : AbstractInt
             .contains("\"toolCredentials\":{\"LINEAR\":\"lin-at-1\"}")
     }
 
-    /** **질문도 범위도 안 싣는다.** 그 둘은 server 가 그 턴의 `USER` 행에서 다시 읽는다. */
+    /**
+     * **메시지 요청이 받는 것을 전부 다시 받는다** — ai 가 1차에서 붙들어 둔 것이 하나도 없다.
+     * 다만 그 값들은 **브라우저가 보낸 것이 아니라** server 가 그 턴의 `USER` 행에서 다시 읽은
+     * 것이다.
+     */
     @Test
-    fun `재개 본문에 질문과 범위가 없다`() {
+    fun `재개 본문이 범위와 요청자를 다시 싣는다`() {
         server.enqueue(
             MockResponse()
                 .setHeader("Content-Type", "text/event-stream")
                 .setBody("event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"끝\"}\n\n"),
         )
 
-        client.resume("0HZX2K7M9Q4AB", "0K9GVJT2C4Q1Z", ResumeApprovalApiRequest("REJECTED", emptyMap())) { _, _ -> }
+        client.resume("0HZX2K7M9Q4AB", "0K9GVJT2C4Q1Z", resumeRequest("REJECTED", emptyMap())) { _, _ -> }
 
         assertThat(server.takeRequest().body.readUtf8())
-            .doesNotContain("message")
-            .doesNotContain("noteIds")
-            .doesNotContain("projectIds")
+            .contains("\"decision\":\"REJECTED\"")
+            .contains("\"message\":\"안녕\"")
+            .contains("\"workspaceId\":\"0HZX2K7M9Q4AB\"")
+            .contains("\"requestedBy\":\"테스트\"")
     }
+
+    private fun resumeRequest(decision: String, credentials: Map<String, String>) = ResumeApprovalApiRequest(
+        decision = decision,
+        message = "안녕",
+        workspaceId = "0HZX2K7M9Q4AB",
+        noteIds = emptyList(),
+        projectIds = emptyList(),
+        requestedBy = "테스트",
+        toolCredentials = credentials,
+    )
 }

@@ -31,3 +31,13 @@ CREATE INDEX ix_agent_chat_approvals_turn ON agent_chat_approvals (turn_id);
 -- 없다. 인자 없는 도구와 옛 행은 비어 있고, 그때 카드는 요약만으로 묻는다.
 ALTER TABLE agent_chat_approvals
   ADD COLUMN args JSONB;
+
+-- ── 옛 EXPIRED 행을 걷는다 ────────────────────────────────
+-- 승인 만료를 없앴다(APP-487). `ToolApprovalStatus` 에서 `EXPIRED` 를 지웠으므로, 그 값이 든
+-- 행이 남아 있으면 **조회하는 순간 enum 역직렬화가 터져 404 판정 전에 500 이 난다.**
+--
+-- pro-40 을 이미 굴려 본 환경(로컬 포함)에 옛 워치독이 남긴 행이 있을 수 있다.
+--
+-- **되돌리기: 못 되돌린다.** 만료된 승인은 재개할 자리가 없어 애초에 누를 수 없는 행이고,
+-- turn_id 도 비어 있어 새 게이트가 어차피 404 로 접는다. 버려도 되는 것을 버린다.
+DELETE FROM agent_chat_approvals WHERE status = 'EXPIRED';

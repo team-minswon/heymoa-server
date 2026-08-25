@@ -309,7 +309,7 @@ class RelayAgentChatMessageServiceIT(
 
         // **재개는 승인 엔드포인트로 간다** — 메시지 엔드포인트가 아니다.
         assertThat(server.takeRequest().path)
-            .isEqualTo("/internal/v1/agent-chats/$chatId/approvals/0K9GVJT2C4AP1")
+            .isEqualTo("/internal/v1/agent-chats/$chatId/approvals/0K9GVJT2C4AP1/resolve")
         assertThat(watcher.names())
             .containsExactly("tool_approval_resolved", "tool_call_result", "message_end")
         assertThat(toolApprovalJpaRepository.findAll().single { it.id == "0K9GVJT2C4AP1" }.status)

@@ -8,9 +8,9 @@ import com.heymoa.agentchat.application.CancelAgentChatTurnService
 import com.heymoa.agentchat.application.CreateAgentChatService
 import com.heymoa.agentchat.application.GetAgentChatMessagesService
 import com.heymoa.agentchat.application.RelayAgentChatMessageService
-import com.heymoa.agentchat.application.ResolveToolApprovalService
 import com.heymoa.agentchat.application.StartAgentChatTurnHandler
 import com.heymoa.agentchat.application.SubscribeAgentChatEventsService
+import com.heymoa.agentchat.application.ToolApprovalResolutionHandler
 import com.heymoa.agentchat.application.dto.AgentChatEvent
 import com.heymoa.agentchat.application.exception.AgentChatSubscriptionRejectedException
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
@@ -50,7 +50,7 @@ class AgentChatController(
     private val createAgentChatService: CreateAgentChatService,
     private val getAgentChatMessagesService: GetAgentChatMessagesService,
     private val relayAgentChatMessageService: RelayAgentChatMessageService,
-    private val resolveToolApprovalService: ResolveToolApprovalService,
+    private val toolApprovalResolutionHandler: ToolApprovalResolutionHandler,
     private val cancelAgentChatTurnService: CancelAgentChatTurnService,
     private val startAgentChatTurnHandler: StartAgentChatTurnHandler,
     private val turnRepository: AgentChatTurnRepository,
@@ -237,25 +237,46 @@ class AgentChatController(
         response: HttpServletResponse,
     ): SseEmitter {
         // ★ **검증이 스트림보다 먼저다.** 게이트 넷과 claim·턴 되돌리기가 여기서 끝난다.
-        val claimed = resolveToolApprovalService.validateAndClaim(principal.userId, chatId, approvalId)
+        val claimed = toolApprovalResolutionHandler.validateAndClaim(principal.userId, chatId, approvalId)
 
         // ★ **커서를 executor 에 던지기 전에 집는다.** `after` 가 없으면 이 재개가 뗀 블록의
         // 시작으로 떨어지는데, 늦게 읽으면 **이미 나간 프레임 뒤**를 가리켜 조용히 버려진다.
         // 실행이 번호를 발급하기 시작하기 전이 유일하게 맞는 시점이다.
-        val cursor = after ?: (eventLog.maxSeq(chatId) ?: 0)
+        //
+        // ★ **승인 종료 프레임 뒤로 올린다.** 승인 대기 중 새로고침한 화면의 커서는 그 턴의
+        // `startSeq` 라 승인 카드보다 **앞**이고, 그대로 구독하면 재생에 그 카드가 섞인다.
+        // 카드는 스트림을 닫는 프레임이라 **재개 프레임을 읽기도 전에 이 응답이 끝난다** —
+        // ai 재개는 도는데 사용자는 옛 카드까지만 받는다.
+        //
+        // 그래서 `after` 는 여기서 **앞으로만 건너뛴다.** 답의 앞부분은 이 스트림이 나르지
+        // 않는다 — 승인 대기 중에는 스트림을 안 열기로 했으므로 화면도 그것을 안 기다린다.
+        val resumeFrom = eventLog.maxSeq(chatId) ?: 0
+        val cursor = maxOf(after ?: 0, resumeFrom)
         val stream = subscribeAgentChatEventsService(principal.userId, chatId, cursor)
 
         response.disableProxyBuffering()
         val emitter = SseEmitter(SSE_TIMEOUT_MS)
         try {
             turnExecutor.execute {
-                resolveToolApprovalService.resume(principal.userId, chatId, approvalId, request.decision, claimed)
+                // **재개를 같은 릴레이 함수에 태운다** — 도구 토큰 재조회와 현재 멤버십
+                // 재검증이 딸려온다. 갈라 짜면 둘이 갈리는 순간이 곧 「죽은 토큰으로 실행」과
+                // 「빠진 사람이 승인」이다.
+                relayAgentChatMessageService.relay(
+                    principal.userId,
+                    chatId,
+                    claimed.turnId,
+                    claimed.message,
+                    claimed.scope,
+                    resumeApprovalId = approvalId,
+                    decision = request.decision,
+                    resumeTool = claimed.tool,
+                )
             }
         } catch (e: TaskRejectedException) {
             // ★ **메시지 전송과 반대다.** 그쪽은 굳혀야 무한 스피너를 면하지만, 여기서 굳히면
             // **답을 절반 받은 턴이 죽는다.** 되돌려서 잠시 뒤 다시 누를 수 있게 둔다.
             stream.close()
-            resolveToolApprovalService.releaseClaim(approvalId, claimed.turnId)
+            toolApprovalResolutionHandler.releaseClaim(approvalId, claimed.turnId)
             log.warn(
                 "agent 채팅 승인 재개 거부: chatId={}, approvalId={}, reason={}",
                 chatId,

@@ -41,7 +41,18 @@ class ToolApprovalEventHandlerTest :
             json: String,
             toolCallIdToTool: Map<String, String> = emptyMap(),
             toolCallIdToArgs: Map<String, String> = emptyMap(),
-        ) = handler.handle(chatId, turnId, userId, "테스트", event, json, toolCallIdToTool, toolCallIdToArgs, record)
+        ) = handler.handle(
+            chatId,
+            turnId,
+            userId,
+            "테스트",
+            event,
+            json,
+            toolCallIdToTool,
+            toolCallIdToArgs,
+            null,
+            record,
+        )
 
         fun approval(status: ToolApprovalStatus, ownerChatId: String = chatId) =
             ToolApproval.create(approvalId, ownerChatId, turnId, userId, "linear.createIssue", "이슈 생성", null).apply {

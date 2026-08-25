@@ -80,7 +80,7 @@ class ToolApprovalResolutionHandler(
         // 보낸 값을 믿으면 **승인 한 번으로 다른 질문·다른 범위를 실행시킬 수 있다.**
         val question = messageRepository.findUserMessageByTurnId(turnId)
             ?: throw ApprovalNotFoundException("그 턴의 질문을 찾을 수 없습니다: $approvalId")
-        return ClaimedApproval(turnId, question.content, question.scope ?: emptyList())
+        return ClaimedApproval(turnId, question.content, question.scope ?: emptyList(), approval.tool)
     }
 
     /**

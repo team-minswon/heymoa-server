@@ -44,6 +44,7 @@ class ToolApprovalEventHandler(
         dataJson: String,
         toolCallIdToTool: Map<String, String>,
         toolCallIdToArgs: Map<String, String>,
+        fallbackTool: String? = null,
         appendTool: (content: String, toolName: String, decision: String?, status: String?, url: String?) -> Unit,
     ): String? {
         val payload = parse(eventName, dataJson) ?: return null
@@ -52,7 +53,7 @@ class ToolApprovalEventHandler(
         }
         when (eventName) {
             EVENT_APPROVAL_RESOLVED -> resolveAndTee(chatId, requestedBy, payload, appendTool)
-            EVENT_CALL_RESULT -> teeResult(chatId, payload, toolCallIdToTool, appendTool)
+            EVENT_CALL_RESULT -> teeResult(chatId, payload, toolCallIdToTool, fallbackTool, appendTool)
         }
         return null
     }
@@ -169,6 +170,7 @@ class ToolApprovalEventHandler(
         chatId: String,
         payload: JsonNode,
         toolCallIdToTool: Map<String, String>,
+        fallbackTool: String?,
         appendTool: (String, String, String?, String?, String?) -> Unit,
     ) {
         val status = payload.text("status")
@@ -181,8 +183,11 @@ class ToolApprovalEventHandler(
         // tool_call_result는 계약상 toolCallId로 tool_call_start(조회 도구)/tool_approval_request(쓰기
         // 도구)와 짝을 이룬다 — relay가 그 두 이벤트 수신 시 채워 둔 스트림-스코프 맵에서 조회한다.
         // 짝이 안 잡히면(재시작 등으로 시작 이벤트를 못 받은 경우) unknown으로 fallback한다.
+        // **재개 스트림에는 `tool_call_start` 가 안 온다.** 정상 재개 시퀀스는
+        // `tool_approval_resolved` → `tool_call_result` 라, 맵이 비어 있어 매번 unknown 이 된다.
+        // 그때 쓰는 것이 [fallbackTool] — 그 재개가 승인한 도구 이름이다.
         val toolCallId = payload.text("toolCallId")
-        val toolName = toolCallId?.let { toolCallIdToTool[it] } ?: UNKNOWN_TOOL
+        val toolName = toolCallId?.let { toolCallIdToTool[it] } ?: fallbackTool ?: UNKNOWN_TOOL
         appendTool(content, toolName, null, status, payload.text("url"))
     }
 

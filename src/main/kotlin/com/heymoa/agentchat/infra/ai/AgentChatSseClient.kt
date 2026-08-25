@@ -64,7 +64,7 @@ class AgentChatSseClient(
         onEvent: (String, String) -> Unit,
     ): String? = consume(
         restClient.post()
-            .uri("/internal/v1/agent-chats/{chatId}/approvals/{approvalId}", chatId, approvalId)
+            .uri("/internal/v1/agent-chats/{chatId}/approvals/{approvalId}/resolve", chatId, approvalId)
             .accept(MediaType.TEXT_EVENT_STREAM)
             .contentType(MediaType.APPLICATION_JSON)
             .body(request),

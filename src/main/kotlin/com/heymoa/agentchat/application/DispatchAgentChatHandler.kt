@@ -40,6 +40,9 @@ class DispatchAgentChatHandler(private val agentChatSseClient: AgentChatSseClien
     /**
      * 승인을 확정하고 **답의 나머지 절반을 같은 모양의 SSE 로** 받는다.
      *
+     * **메시지 요청이 받는 것을 전부 다시 받는다** — ai 가 1차에서 붙들어 둔 것이 하나도
+     * 없으므로 범위도 크리덴셜도 이 요청이 다시 실어 와야 한다 (APP-482).
+     *
      * **토큰을 여기서 받는다** — 턴을 열 때 꺼낸 것을 들고 있으면 대기가 길어질수록 만료에
      * 걸리는데 **승인 대기에는 상한이 없다.**
      */
@@ -47,13 +50,25 @@ class DispatchAgentChatHandler(private val agentChatSseClient: AgentChatSseClien
         chatId: String,
         approvalId: String,
         decision: String,
+        workspaceId: String,
+        scope: List<ScopeRef>,
+        requestedBy: String,
+        message: String,
         toolCredentials: Map<String, String>,
         onLine: () -> Unit = {},
         onEvent: (String, String) -> Unit,
     ): String? = agentChatSseClient.resume(
         chatId,
         approvalId,
-        ResumeApprovalApiRequest(decision, toolCredentials),
+        ResumeApprovalApiRequest(
+            decision = decision,
+            message = message,
+            workspaceId = workspaceId,
+            noteIds = scope.filter { it.kind == ScopeRefKind.NOTE }.map { it.id },
+            projectIds = scope.filter { it.kind == ScopeRefKind.PROJECT }.map { it.id },
+            requestedBy = requestedBy,
+            toolCredentials = toolCredentials,
+        ),
         onLine,
         onEvent,
     )

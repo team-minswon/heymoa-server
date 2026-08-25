@@ -74,6 +74,7 @@ class RelayAgentChatMessageService(
         scope: List<ScopeRef>,
         resumeApprovalId: String? = null,
         decision: String? = null,
+        resumeTool: String? = null,
     ) {
         val ticker = ProgressTicker(chatId, turnId)
         val startedAt = System.nanoTime()
@@ -102,6 +103,10 @@ class RelayAgentChatMessageService(
                         chatId,
                         resumeApprovalId,
                         requireNotNull(decision),
+                        chat.workspaceId,
+                        scope,
+                        requestedBy,
+                        message,
                         credentials.credentials,
                         onLine,
                         onEvent,
@@ -142,8 +147,9 @@ class RelayAgentChatMessageService(
                         ?.let { (toolCallId, args) -> toolCallIdToArgs[toolCallId] = args }
                 }
                 // 승인 3종은 등록·확정·TOOL tee를 태우되 passthrough도 유지한다(터미널 아님).
+                var registeredApprovalId: String? = null
                 if (name in ToolApprovalEventHandler.APPROVAL_EVENTS) {
-                    toolApprovalEventHandler.handle(
+                    registeredApprovalId = toolApprovalEventHandler.handle(
                         chatId,
                         turnId,
                         userId,
@@ -152,6 +158,7 @@ class RelayAgentChatMessageService(
                         data,
                         toolCallIdToTool,
                         toolCallIdToArgs,
+                        resumeTool,
                     ) {
                             content,
                             toolName,
@@ -179,7 +186,13 @@ class RelayAgentChatMessageService(
                     //
                     // 굳히기가 0행이면 밖에서 이미 끝났다는 뜻이라 카드를 안 세우고 그냥 나간다.
                     ToolApprovalEventHandler.EVENT_APPROVAL_REQUEST -> {
-                        if (turnRepository.settle(
+                        // ★ **행이 실제로 생겼을 때만 멈춘다.** 등록은 잘못된 id·필드 누락·중복에
+                        // 조용히 실패하는데, 그때도 멈추면 **DB 에 없는 카드가 뜨고 눌러도 404** 이며
+                        // 턴은 취소할 때까지 잠긴다. 등록이 실패하면 카드를 안 쏘고 계속 흐른다 —
+                        // ai 는 그 승인을 기다리다 자기 타임아웃에 걸리고 그 결과가 선으로 온다.
+                        if (registeredApprovalId == null) {
+                            log.warn("승인 등록에 실패해 카드를 안 세웁니다: chatId={}, turnId={}", chatId, turnId)
+                        } else if (turnRepository.settle(
                                 turnId,
                                 AgentChatTurnStatus.WAITING_APPROVAL,
                                 null,
@@ -188,8 +201,12 @@ class RelayAgentChatMessageService(
                         ) {
                             publish(chatId, name, data)
                         }
-                        outcome = AgentChatMetrics.OUTCOME_WAITING_APPROVAL
-                        throw AgentChatStreamException("승인을 기다립니다.")
+                        // 등록이 실패했으면 멈추지 않고 계속 흐른다 — ai 는 그 승인을 기다리다
+                        // 자기 타임아웃에 걸리고 그 결과가 선으로 온다.
+                        if (registeredApprovalId != null) {
+                            outcome = AgentChatMetrics.OUTCOME_WAITING_APPROVAL
+                            throw AgentChatStreamException("승인을 기다립니다.")
+                        }
                     }
 
                     else -> publish(chatId, name, data)
