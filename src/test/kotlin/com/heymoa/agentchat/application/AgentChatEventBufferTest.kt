@@ -2,6 +2,7 @@ package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.dto.AgentChatEvent
 import com.heymoa.agentchat.infra.AgentChatMetrics
+import com.heymoa.agentchat.presentation.api.frameOf
 import io.mockk.mockk
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -231,5 +232,44 @@ class AgentChatEventBufferTest {
         } finally {
             pool.shutdownNow()
         }
+    }
+
+    /**
+     * **이 프로젝트의 실측은 하나뿐이다** — 프레임 하나의 SSE 와이어 크기. 봉투를 씌우면
+     * (번호를 `data` 에도 넣으면) 이 값이 곧바로 늘고, **그때 이 검사가 빨개지는 것이 이
+     * 검사의 존재 이유다.** 상한 둘이 이 숫자 위에 서 있다.
+     *
+     * ⚠️ **spec 이 적은 48바이트가 아니라 45바이트다.** spec 은 프레이밍을 29로 셌는데 실제는
+     * 26이다 — 차이 3은 `id:`·`event:`·`data:` 뒤의 공백이고, **Spring 의 `SseEmitter` 는 그
+     * 공백을 안 넣는다.** SSE 규격이 공백을 허용할 뿐 요구하지 않아서, 손으로 적으면 넣게 되고
+     * 실제로 나가는 것에는 없다. 아래 두 번째 검사가 그 차이를 다시 벌어지지 못하게 한다.
+     */
+    @Test
+    fun `프레임 하나의 실측 크기가 버퍼 상한의 근거다`() {
+        val wire = "id:128\nevent:token\ndata:{\"delta\":\"지난 \"}\n\n"
+
+        // payload 19 + 프레이밍 26.
+        assertThat(wire.toByteArray().size).isEqualTo(45)
+
+        // 512 × 45B × 동시 대화 200 이 16MB 아래인가.
+        // **와이어는 하한이다** — 힙은 선에 안 나가는 seq·chatId 와 문자열 헤더까지 이고 있어
+        // 이보다 여러 배다. 그 배수는 **안 쟀다.**
+        val total = AgentChatEventBuffer.MAX_BUFFERED_EVENTS.toLong() * 45 * 200
+        assertThat(total).isLessThan(16L * 1024 * 1024)
+    }
+
+    /**
+     * 위 실측이 **실제로 나가는 프레임의 모양**과 같은지 본다. 손으로 적은 문자열만 재면
+     * 코드가 봉투를 씌워도 이 검사가 안 움직인다 — spec 이 3바이트 틀린 것이 정확히 그
+     * 경로였다.
+     */
+    @Test
+    fun `실측한 모양이 실제로 나가는 프레임과 같다`() {
+        val rendered = frameOf(AgentChatEvent("c1", 128, "token", """{"delta":"지난 "}"""))
+            .build()
+            .joinToString("") { it.data.toString() }
+
+        assertThat(rendered).isEqualTo("id:128\nevent:token\ndata:{\"delta\":\"지난 \"}\n\n")
+        assertThat(rendered.toByteArray().size).isEqualTo(45)
     }
 }
