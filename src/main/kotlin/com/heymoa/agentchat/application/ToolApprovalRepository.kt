@@ -1,7 +1,6 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.domain.ToolApproval
-import java.time.Instant
 
 interface ToolApprovalRepository {
     /**
@@ -19,15 +18,23 @@ interface ToolApprovalRepository {
 
     fun findById(id: String): ToolApproval?
 
-    /** PENDING일 때만 EXPIRED로 전이(원자적 조건부 UPDATE). 전이했으면 true. */
-    fun expireIfPending(id: String): Boolean
-
-    /** threshold 이전에 생성된 미확정(PENDING·RESOLVING)을 모두 EXPIRED로. 정리한 건수를 돌려준다. */
-    fun expireStaleUnresolved(threshold: Instant): Int
+    /**
+     * 그 턴의 답 안 한 카드. **턴으로 찾는다** — 대화로 찾으면 중지된 옛 턴의 행까지 잡힌다.
+     *
+     * `PENDING` 만 본다. `RESOLVING` 은 재개 중계가 도는 중이라 카드가 이미 눌린 것이고,
+     * 다시 그리면 사용자가 두 번 누르게 된다.
+     */
+    fun findPendingByTurnId(turnId: String): ToolApproval?
 
     /**
-     * PENDING이고 staleBefore 이후에 만들어졌을 때만 RESOLVING으로 전이(원자적 claim).
-     * 전이했으면 true — 이 요청만 AI를 호출한다.
+     * `PENDING` 일 때만 `RESOLVING` 으로 전이(원자적 claim). 전이했으면 true — 이 요청만 재개한다.
+     *
+     * **상한 인자가 없다.** 만료를 안 두므로 「오래됐으니 없는 것으로 본다」는 판정이 사라졌다 —
+     * 상한을 두면 지난 카드가 「거절」로 기록되고 사용자는 아무것도 안 눌렀는데 거절한 것으로
+     * 남는다. 좀비 카드는 시간이 아니라 **`turn_id` 대조**가 막는다.
      */
-    fun claimForResolution(id: String, staleBefore: Instant): Boolean
+    fun claimForResolution(id: String): Boolean
+
+    /** 재개할 자리가 없어 되돌릴 때. `RESOLVING` 일 때만 `PENDING` 으로 되돌린다. */
+    fun releaseClaim(id: String): Boolean
 }

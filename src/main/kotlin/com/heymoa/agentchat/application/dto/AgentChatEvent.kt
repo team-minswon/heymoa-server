@@ -23,10 +23,14 @@ data class AgentChatEvent(val chatId: String, val seq: Long, val name: String, v
  * 표현 계층이 아니라 여기 있는 이유: 버퍼도 이 집합을 안다. 끝난 턴의 종료 프레임을 다음 턴의
  * 구독에 물려주면 **그 스트림이 앞 답을 재생하고 곧바로 닫힌다.**
  *
- * `tool_approval_request`는 아직 없다 — 승인이 턴을 세우고 재개가 새 스트림을 여는 것은
- * APP-487이고, 지금은 승인 프레임도 같은 스트림 안에서 흘러간다.
+ * `tool_approval_request` 가 여기 있는 이유: **승인 카드가 1차 스트림의 마지막 프레임**이다.
+ * 없으면 브라우저가 아무것도 더 안 오는 연결에 **절대 상한 30분까지 매달린다.** 답의 나머지
+ * 절반은 승인 클릭이 여는 **새 스트림**이 나른다 (APP-487).
+ *
+ * **ai 의 `error` 는 여기 없다.** 뒤에 `turn_failed` 가 이어 오므로, `error` 에서 닫으면
+ * 화면이 실패 코드를 못 받는다.
  */
-val STREAM_CLOSING_EVENTS = setOf("message_end", "turn_failed", "turn_cancelled")
+val STREAM_CLOSING_EVENTS = setOf("message_end", "turn_failed", "turn_cancelled", "tool_approval_request")
 
 /**
  * **「이 번호 아래로는 못 준다」**는 말. 로그가 못 덮는 구간에서 붙었을 때 재생보다 **먼저**

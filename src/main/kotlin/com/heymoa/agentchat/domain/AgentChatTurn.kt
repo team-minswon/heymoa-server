@@ -44,7 +44,7 @@ class AgentChatTurn private constructor(
      * last-write-wins가 된다.
      *
      * 그 경합이 이 표의 **기본값**이라(취소·워치독·릴레이 셋이 같은 행을 노린다) 예외가 아니라
-     * 전부를 SQL로 옮겼다. [ToolApproval]의 `EXPIRED` 전이가 같은 이유로 같은 모양이다.
+     * 전부를 SQL로 옮겼다. [ToolApproval]의 claim 전이가 같은 이유로 같은 모양이다.
      *
      * 여기 도메인 메서드를 남겨 두면 다음 사람이 그것을 쓴다. **불변식이 사는 자리는 SQL이다.**
      */

@@ -7,7 +7,8 @@ import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Table
-import java.time.Duration
+import org.hibernate.annotations.JdbcTypeCode
+import org.hibernate.type.SqlTypes
 import java.time.Instant
 
 /**
@@ -23,12 +24,33 @@ class ToolApproval private constructor(
     val id: String,
     @Column(name = "chat_id", length = 13, nullable = false)
     val chatId: String,
+    /**
+     * 이 승인이 되돌아갈 자리. **승인은 대화가 아니라 실행에 속한다** — 대화에만 매달면
+     * 중지된 턴의 고아 카드가 **남의 턴을 재개시킨다.**
+     *
+     * nullable 인 것은 `V33` 전에 만들어진 행 때문이고 **백필하지 않는다.** 비어 있는 행은
+     * 되돌아갈 자리를 모르는 카드라 승인 게이트가 404 로 접는다.
+     */
+    @Column(name = "turn_id", length = 13)
+    val turnId: String?,
     @Column(name = "requested_by_user_id", length = 13, nullable = false)
     val requestedByUserId: String,
     @Column(length = 100, nullable = false)
     val tool: String,
     @Column(columnDefinition = "TEXT")
     val summary: String?,
+    /**
+     * 승인 카드가 「무엇을 승인하나」를 말하는 값. **서버는 해석하지 않는다** — 받아서 저장하고
+     * 그대로 돌려준다. 안에 무엇이 들었든 화면에서는 글자다.
+     *
+     * 프레임이 아니라 행에 있는 이유는 **재진입**이다 — 카드를 띄운 채 나갔다 돌아오면 인자를
+     * 나른 `tool_call_start` 는 이미 버퍼에서 밀려났다.
+     *
+     * 인자 없는 도구와 옛 행은 비어 있고, 그때 카드는 요약만으로 묻는다.
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    val args: String?,
 ) : AuditableEntity() {
     @Enumerated(EnumType.STRING)
     @Column(length = 20, nullable = false)
@@ -47,38 +69,31 @@ class ToolApproval private constructor(
     }
 
     /**
-     * AI가 보낸 tool_approval_resolved로 확정한다. PENDING뿐 아니라 **RESOLVING·EXPIRED에서도 허용**한다 —
-     * RESOLVING은 승인 중계가 진행 중인 정상 경로이고, EXPIRED는 만료 직전에 승인이 성사돼 watchdog이
-     * 먼저 바꾼 뒤 resolved가 도착한 경우다. AI 이벤트는 "도구가 실제로 실행됐다"는 권위 있는 사실이므로
-     * 추정에 불과한 만료를 덮어써야 한다. 이미 APPROVED/REJECTED면 재수신이므로 호출자가 걸러낸다.
+     * 확정한다. `PENDING`·`RESOLVING` 에서만 간다 — 이미 `APPROVED`/`REJECTED` 면 재수신이므로
+     * 호출자가 걸러낸다.
+     *
+     * **만료 상태가 없다.** 승인은 사람이 답할 때까지 살고, 답 없는 대기를 끝내는 것은 「중지」다
+     * (APP-487).
      */
     fun resolve(decision: ToolApprovalStatus) {
         val isValidDecision = decision == ToolApprovalStatus.APPROVED || decision == ToolApprovalStatus.REJECTED
         val isResolvable = status != ToolApprovalStatus.APPROVED && status != ToolApprovalStatus.REJECTED
         check(isResolvable && isValidDecision) {
-            "PENDING·RESOLVING·EXPIRED 상태에서만 APPROVED/REJECTED로 확정할 수 있습니다."
+            "PENDING·RESOLVING 상태에서만 APPROVED/REJECTED로 확정할 수 있습니다."
         }
         status = decision
         resolvedAt = Instant.now()
     }
 
-    // EXPIRED 전이는 엔티티 메서드가 아니라 ToolApprovalJpaRepository.expireIfPending의 조건부 UPDATE로
-    // 한다 — 스트림의 동시 확정(resolved tee)과 last-write-wins가 생기지 않아야 하기 때문이다.
-
     companion object {
-        /**
-         * 승인 대기 상한. 계약(contracts/asyncapi-web-server.yml ToolApprovalRequest,
-         * agent-chat-flow.md 승인 경계)이 300초로 못 박았다 — AI는 이보다 오래 대기하지 않으므로
-         * 이 시간을 넘긴 PENDING은 재개할 interrupt가 없다고 보고 만료 취급한다(조회 제외·승인 404·정리).
-         */
-        val WAIT_TIMEOUT: Duration = Duration.ofSeconds(300)
-
         fun create(
             approvalId: String,
             chatId: String,
+            turnId: String?,
             requestedByUserId: String,
             tool: String,
             summary: String?,
-        ): ToolApproval = ToolApproval(approvalId, chatId, requestedByUserId, tool, summary)
+            args: String?,
+        ): ToolApproval = ToolApproval(approvalId, chatId, turnId, requestedByUserId, tool, summary, args)
     }
 }

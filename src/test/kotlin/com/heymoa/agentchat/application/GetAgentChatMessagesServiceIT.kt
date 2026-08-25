@@ -32,6 +32,7 @@ class GetAgentChatMessagesServiceIT(
     private val seqAllocator: AgentChatSeqAllocator,
     private val eventPublishHandler: AgentChatEventPublishHandler,
     private val eventLog: AgentChatEventLog,
+    private val toolApprovalJpaRepository: com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository,
 ) : AbstractIntegrationTest() {
     private fun fixture() = fixtures.memberWithNote()
 
@@ -305,5 +306,83 @@ class GetAgentChatMessagesServiceIT(
         repeat(5) { eventPublishHandler.publish(other, "message_end", """{"messageId":"m2"}""") }
 
         assertThat(service(f.userId, mine).cursor).isEqualTo(1L)
+    }
+
+    /**
+     * 카드를 띄운 채 나갔다 돌아오면 인자를 나른 `tool_call_start` 는 이미 버퍼에서 밀려났다.
+     * 그래서 그 값이 프레임이 아니라 **행**에 있다.
+     */
+    @Test
+    fun `승인 대기 중이면 카드가 인자와 함께 복원된다`() {
+        val f = fixture()
+        val chatId = newChatId(f.userId, f.workspaceId)
+        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        saveApproval(chatId, turnId, f.userId, args = """{"title":"배포 게이트"}""")
+        turnRepository.settle(turnId, AgentChatTurnStatus.WAITING_APPROVAL, null, Instant.now())
+
+        val card = requireNotNull(service(f.userId, chatId).pendingApproval)
+
+        assertThat(card.approvalId).isEqualTo(APPROVAL_ID)
+        assertThat(card.tool).isEqualTo("linear.create_issue")
+        assertThat(card.args).contains("배포 게이트")
+    }
+
+    /**
+     * ★ **상태로 안 가르면** 중지된 옛 턴의 `PENDING` 행이 새 턴 위에 **「눌러도 404 인 카드」**로
+     * 뜬다 — 만료를 안 두므로 그 행이 저절로 사라지지 않는다.
+     */
+    @Test
+    fun `중지된 옛 턴의 카드는 새 턴 위에 안 뜬다`() {
+        val f = fixture()
+        val chatId = newChatId(f.userId, f.workspaceId)
+        val oldTurn = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        saveApproval(chatId, oldTurn, f.userId, args = null)
+        turnRepository.settle(oldTurn, AgentChatTurnStatus.CANCELLED, null, Instant.now())
+        startHandler.start(f.userId, chatId, "다른 질문", emptyList())
+
+        assertThat(service(f.userId, chatId).pendingApproval).isNull()
+    }
+
+    @Test
+    fun `도는 턴이 승인 대기가 아니면 카드를 안 싣는다`() {
+        val f = fixture()
+        val chatId = newChatId(f.userId, f.workspaceId)
+        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        saveApproval(chatId, turnId, f.userId, args = null)
+
+        assertThat(service(f.userId, chatId).pendingApproval).isNull()
+    }
+
+    /** 인자 없는 도구와 옛 행은 비어 있고, 그때 카드는 요약만으로 묻는다. */
+    @Test
+    fun `인자 없는 도구의 카드는 요약만으로 뜬다`() {
+        val f = fixture()
+        val chatId = newChatId(f.userId, f.workspaceId)
+        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        saveApproval(chatId, turnId, f.userId, args = null)
+        turnRepository.settle(turnId, AgentChatTurnStatus.WAITING_APPROVAL, null, Instant.now())
+
+        val card = requireNotNull(service(f.userId, chatId).pendingApproval)
+
+        assertThat(card.args).isNull()
+        assertThat(card.summary).isEqualTo("Linear 이슈를 만듭니다")
+    }
+
+    private fun saveApproval(chatId: String, turnId: String, userId: String, args: String?) {
+        toolApprovalJpaRepository.saveAndFlush(
+            com.heymoa.agentchat.domain.ToolApproval.create(
+                APPROVAL_ID,
+                chatId,
+                turnId,
+                userId,
+                "linear.create_issue",
+                "Linear 이슈를 만듭니다",
+                args,
+            ),
+        )
+    }
+
+    companion object {
+        private const val APPROVAL_ID = "0K9GVJT2C4APM"
     }
 }

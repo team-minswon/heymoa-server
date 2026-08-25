@@ -2,6 +2,7 @@ package com.heymoa.agentchat.infra.persistence
 
 import com.heymoa.agentchat.application.ToolApprovalRepository
 import com.heymoa.agentchat.domain.ToolApproval
+import com.heymoa.agentchat.domain.ToolApprovalStatus
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Propagation
@@ -25,9 +26,11 @@ class ToolApprovalRepositoryImpl(private val jpaRepository: ToolApprovalJpaRepos
         return jpaRepository.insertIfAbsent(
             approval.id,
             approval.chatId,
+            approval.turnId,
             approval.requestedByUserId,
             approval.tool,
             approval.summary,
+            approval.args,
             approval.status.name,
             now,
         ) > 0
@@ -35,14 +38,12 @@ class ToolApprovalRepositoryImpl(private val jpaRepository: ToolApprovalJpaRepos
 
     override fun findById(id: String): ToolApproval? = jpaRepository.findByIdOrNull(id)
 
-    @Transactional
-    override fun expireIfPending(id: String): Boolean = jpaRepository.expireIfPending(id, Instant.now()) > 0
+    override fun findPendingByTurnId(turnId: String): ToolApproval? =
+        jpaRepository.findFirstByTurnIdAndStatusOrderByCreatedAtDesc(turnId, ToolApprovalStatus.PENDING)
 
     @Transactional
-    override fun expireStaleUnresolved(threshold: Instant): Int =
-        jpaRepository.expireStaleUnresolved(threshold, Instant.now())
+    override fun claimForResolution(id: String): Boolean = jpaRepository.claimForResolution(id, Instant.now()) > 0
 
     @Transactional
-    override fun claimForResolution(id: String, staleBefore: Instant): Boolean =
-        jpaRepository.claimForResolution(id, staleBefore, Instant.now()) > 0
+    override fun releaseClaim(id: String): Boolean = jpaRepository.releaseClaim(id, Instant.now()) > 0
 }

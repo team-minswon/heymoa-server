@@ -2,6 +2,7 @@ package com.heymoa.agentchat.infra.ai
 
 import com.heymoa.agentchat.application.exception.AgentChatStreamException
 import com.heymoa.agentchat.infra.ai.dto.AgentChatMessageApiRequest
+import com.heymoa.agentchat.infra.ai.dto.ResumeApprovalApiRequest
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.mockserver.MockServers
 import okhttp3.mockwebserver.MockResponse
@@ -155,4 +156,77 @@ class AgentChatSseClientIT(private val client: AgentChatSseClient) : AbstractInt
 
     private fun sse(body: String): MockResponse =
         MockResponse().setHeader("Content-Type", "text/event-stream").setBody(body)
+
+    /**
+     * ⚠️ **ai 계약을 앞질러 간다.** APP-482 가 이 모양을 낼 때까지 실제로는 안 도는 경로이고,
+     * 여기 적힌 것이 **server 가 기대하는 계약**이다. ai 가 서면 이 검사가 회귀 방어가 된다.
+     *
+     * 재개도 **스트림**이다 — 예전에는 204 만 받았고 재개 프레임은 1차 스트림으로 왔는데,
+     * 그러면 승인 대기 동안 그 연결이 살아 있어야 한다. **사람을 기다리는 시간은 연결이
+     * 버티는 시간보다 길다** (APP-487).
+     */
+    @Test
+    fun `재개는 SSE 를 돌려주고 프레임이 그대로 흐른다`() {
+        server.enqueue(
+            MockResponse()
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(
+                    "event: token\ndata: {\"delta\":\"안\"}\n\n" +
+                        "event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"안녕하세요\"}\n\n",
+                ),
+        )
+        val received = mutableListOf<String>()
+
+        val content = client.resume(
+            "0HZX2K7M9Q4AB",
+            "0K9GVJT2C4Q1Z",
+            resumeRequest("APPROVED", mapOf("LINEAR" to "lin-at-1")),
+        ) { name, _ -> received += name }
+
+        assertThat(received).containsExactly("token", "message_end")
+        assertThat(content).isEqualTo("안녕하세요")
+
+        // 응답만 enqueue 하고 넘어가면 **본문이 통째로 비어도 초록**이다 (APP-217).
+        val recorded = server.takeRequest()
+        assertThat(recorded.method).isEqualTo("POST")
+        assertThat(recorded.path)
+            .isEqualTo("/internal/v1/agent-chats/0HZX2K7M9Q4AB/approvals/0K9GVJT2C4Q1Z/resolve")
+        assertThat(recorded.getHeader("Upgrade")).isNull()
+        assertThat(recorded.body.readUtf8())
+            .contains("\"decision\":\"APPROVED\"")
+            // **토큰을 그 자리에서 다시 꺼낸다** — 턴을 열 때 꺼낸 것은 이미 죽어 있을 수 있다.
+            .contains("\"toolCredentials\":{\"LINEAR\":\"lin-at-1\"}")
+    }
+
+    /**
+     * **메시지 요청이 받는 것을 전부 다시 받는다** — ai 가 1차에서 붙들어 둔 것이 하나도 없다.
+     * 다만 그 값들은 **브라우저가 보낸 것이 아니라** server 가 그 턴의 `USER` 행에서 다시 읽은
+     * 것이다.
+     */
+    @Test
+    fun `재개 본문이 범위와 요청자를 다시 싣는다`() {
+        server.enqueue(
+            MockResponse()
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody("event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"끝\"}\n\n"),
+        )
+
+        client.resume("0HZX2K7M9Q4AB", "0K9GVJT2C4Q1Z", resumeRequest("REJECTED", emptyMap())) { _, _ -> }
+
+        assertThat(server.takeRequest().body.readUtf8())
+            .contains("\"decision\":\"REJECTED\"")
+            .contains("\"message\":\"안녕\"")
+            .contains("\"workspaceId\":\"0HZX2K7M9Q4AB\"")
+            .contains("\"requestedBy\":\"테스트\"")
+    }
+
+    private fun resumeRequest(decision: String, credentials: Map<String, String>) = ResumeApprovalApiRequest(
+        decision = decision,
+        message = "안녕",
+        workspaceId = "0HZX2K7M9Q4AB",
+        noteIds = emptyList(),
+        projectIds = emptyList(),
+        requestedBy = "테스트",
+        toolCredentials = credentials,
+    )
 }
