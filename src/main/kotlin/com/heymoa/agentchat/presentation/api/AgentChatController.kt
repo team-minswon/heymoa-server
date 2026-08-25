@@ -5,7 +5,7 @@ import com.heymoa.agentchat.application.GetAgentChatMessagesService
 import com.heymoa.agentchat.application.RelayAgentChatMessageService
 import com.heymoa.agentchat.application.ResolveToolApprovalService
 import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_HEARTBEAT_SCHEDULER
-import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_SSE_EXECUTOR
+import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_TURN_EXECUTOR
 import com.heymoa.agentchat.presentation.api.dto.AgentChatMessagesResponse
 import com.heymoa.agentchat.presentation.api.dto.AgentChatResponse
 import com.heymoa.agentchat.presentation.api.dto.CreateAgentChatRequest
@@ -40,7 +40,7 @@ class AgentChatController(
     private val getAgentChatMessagesService: GetAgentChatMessagesService,
     private val relayAgentChatMessageService: RelayAgentChatMessageService,
     private val resolveToolApprovalService: ResolveToolApprovalService,
-    @Qualifier(AGENT_CHAT_SSE_EXECUTOR) private val taskExecutor: TaskExecutor,
+    @Qualifier(AGENT_CHAT_TURN_EXECUTOR) private val taskExecutor: TaskExecutor,
     @Qualifier(AGENT_CHAT_HEARTBEAT_SCHEDULER) private val heartbeatScheduler: ScheduledExecutorService,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)

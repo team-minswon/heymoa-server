@@ -78,7 +78,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
     @MockkBean
     private lateinit var resolveToolApprovalService: ResolveToolApprovalService
 
-    @MockkBean(name = "agentChatSseExecutor")
+    @MockkBean(name = "agentChatTurnExecutor")
     private lateinit var taskExecutor: TaskExecutor
 
     @MockkBean(name = "agentChatHeartbeatScheduler")

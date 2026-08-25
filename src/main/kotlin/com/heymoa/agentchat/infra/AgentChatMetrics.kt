@@ -1,7 +1,8 @@
 package com.heymoa.agentchat.infra
 
 import com.heymoa.agentchat.domain.ToolApprovalStatus
-import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_SSE_EXECUTOR
+import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_SUBSCRIPTION_EXECUTOR
+import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_TURN_EXECUTOR
 import io.micrometer.core.instrument.Gauge
 import io.micrometer.core.instrument.Metrics
 import org.springframework.beans.factory.annotation.Qualifier
@@ -20,18 +21,24 @@ import java.time.Duration
  * 수에 비례해 늘어 무료 티어 상한(10k)을 태웁니다. 식별자는 로그에만 남깁니다.
  */
 @Component
-class AgentChatMetrics(@Qualifier(AGENT_CHAT_SSE_EXECUTOR) executor: ThreadPoolTaskExecutor) {
+class AgentChatMetrics(
+    @Qualifier(AGENT_CHAT_TURN_EXECUTOR) turnExecutor: ThreadPoolTaskExecutor,
+    @Qualifier(AGENT_CHAT_SUBSCRIPTION_EXECUTOR) subscriptionExecutor: ThreadPoolTaskExecutor,
+) {
     private val registry = Metrics.globalRegistry
 
     init {
-        // 동시 스트림 상한에 얼마나 붙어 있나. 지금까지는 상한을 넘겨 거부됐을 때의
-        // TaskRejectedException WARN 하나뿐이라, 거부가 처음 나기 전에는 여유가 많은지
-        // 한 칸 남았는지 구분할 방법이 없었습니다.
-        //
-        // 중계가 끝나지 않고 매달린 경우도 여기서 보입니다 — 그래서 중계 시작 로그를
-        // 따로 두지 않습니다(끝나는 자리에서 durationMs와 함께 한 줄만 남깁니다).
-        Gauge.builder("agentchat.stream.active") { executor.activeCount.toDouble() }
-            .description("진행 중인 agent 채팅 SSE 중계 수")
+        // **되짚을 신호가 이 값입니다.** 32는 heymoa-ai의 처리 용량에 묶여 서버만 못 올리는
+        // 값이라, 올릴지 말지를 정하려면 "실제로 32에 얼마나 붙나"를 먼저 봐야 합니다.
+        // 거부가 처음 나기 전에는 여유가 많은지 한 칸 남았는지 구분할 방법이 없습니다.
+        Gauge.builder("agentchat.turn.active") { turnExecutor.activeCount.toDouble() }
+            .description("동시에 도는 agent 채팅 턴 수")
+            .register(registry)
+
+        // 붙어 있는 연결. 턴과 **다른 것을 셉니다** — 한 턴에 탭이 여럿 붙을 수 있고,
+        // 여기가 차서 거부되는 것은 503일 뿐 턴은 계속 돕니다.
+        Gauge.builder("agentchat.stream.active") { subscriptionExecutor.activeCount.toDouble() }
+            .description("붙어 있는 agent 채팅 구독 수")
             .register(registry)
     }
 
