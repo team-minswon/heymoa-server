@@ -22,9 +22,13 @@ class ToolApprovalEventHandlerIT(
     private val toolApprovalRepository: ToolApprovalRepository,
     private val fixtures: Fixtures,
     private val agentChatJpaRepository: AgentChatJpaRepository,
+    private val startAgentChatTurnHandler: StartAgentChatTurnHandler,
 ) : AbstractIntegrationTest() {
     /** 승인 등록은 실재하는 채팅을 요구한다 — V30이 `chat_id`에 FK를 걸었다. */
     private lateinit var chatId: String
+
+    /** **그리고 실재하는 턴도 요구한다** — V33 이 `turn_id` 에 FK 를 걸었다. */
+    private lateinit var turnId: String
 
     /** appendTool 호출 기록 — (content, toolName, decision, status, url). */
     private class Recorder {
@@ -40,11 +44,13 @@ class ToolApprovalEventHandlerIT(
 
         val registered = handler.handle(
             chatId,
+            turnId,
             userId,
             "테스트",
             "tool_approval_request",
             """{"approvalId":"0K9GVJT2C4AP1","toolCallId":"tc-1",""" +
                 """"tool":"linear.create_issue","summary":"Linear 이슈 생성"}""",
+            emptyMap(),
             emptyMap(),
             recorder.callback,
         )
@@ -124,10 +130,12 @@ class ToolApprovalEventHandlerIT(
 
         handler.handle(
             chatId,
+            turnId,
             userId,
             "테스트",
             "tool_approval_resolved",
             """{"approvalId":"0K9GVJT2C4AP1","decision":"APPROVED"}""",
+            emptyMap(),
             emptyMap(),
             recorder.callback,
         )
@@ -146,10 +154,12 @@ class ToolApprovalEventHandlerIT(
 
         handler.handle(
             chatId,
+            turnId,
             userId,
             "테스트",
             "tool_approval_resolved",
             """{"approvalId":"0K9GVJT2C4AP0","decision":"REJECTED"}""",
+            emptyMap(),
             emptyMap(),
             recorder.callback,
         )
@@ -164,33 +174,26 @@ class ToolApprovalEventHandlerIT(
         val recorder = Recorder()
         request(userId, recorder)
         val resolved = """{"approvalId":"0K9GVJT2C4AP1","decision":"APPROVED"}"""
-        handler.handle(chatId, userId, "테스트", "tool_approval_resolved", resolved, emptyMap(), recorder.callback)
-
-        handler.handle(chatId, userId, "테스트", "tool_approval_resolved", resolved, emptyMap(), recorder.callback)
-
-        assertThat(recorder.calls).hasSize(1)
-        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP1")).status)
-            .isEqualTo(ToolApprovalStatus.APPROVED)
-    }
-
-    @Test
-    fun `만료된 승인도 뒤늦게 도착한 resolved로 확정하고 tee한다`() {
-        // 만료 직전 성사된 승인은 watchdog이 EXPIRED로 바꾼 뒤 resolved가 도착할 수 있다.
-        // AI 이벤트는 "도구가 실제로 실행됐다"는 사실이므로 추정 만료를 덮어써야 한다 —
-        // 버리면 도구는 실행됐는데 히스토리에 승인 기록이 없다.
-        val userId = saveUserId()
-        val recorder = Recorder()
-        request(userId, recorder)
-        // 전제를 단언해 둔다 — 만료가 안 걸리면 이 테스트는 평범한 PENDING→APPROVED가 되어
-        // ToolApproval.resolve의 EXPIRED 허용이 회귀해도 통과한다.
-        assertThat(toolApprovalRepository.expireIfPending("0K9GVJT2C4AP1")).isTrue()
-
         handler.handle(
             chatId,
+            turnId,
             userId,
             "테스트",
             "tool_approval_resolved",
-            """{"approvalId":"0K9GVJT2C4AP1","decision":"APPROVED"}""",
+            resolved,
+            emptyMap(),
+            emptyMap(),
+            recorder.callback,
+        )
+
+        handler.handle(
+            chatId,
+            turnId,
+            userId,
+            "테스트",
+            "tool_approval_resolved",
+            resolved,
+            emptyMap(),
             emptyMap(),
             recorder.callback,
         )
@@ -208,11 +211,13 @@ class ToolApprovalEventHandlerIT(
 
         handler.handle(
             chatId,
+            turnId,
             userId,
             "테스트",
             "tool_call_result",
             """{"toolCallId":"tc-1","status":"success","summary":"APP-12 생성됨","url":"https://linear.app/i/APP-12"}""",
             mapOf("tc-1" to "linear.create_issue"),
+            emptyMap(),
             recorder.callback,
         )
 
@@ -230,11 +235,13 @@ class ToolApprovalEventHandlerIT(
 
         handler.handle(
             chatId,
+            turnId,
             userId,
             "테스트",
             "tool_call_result",
             """{"toolCallId":"tc-read","status":"success","summary":"이슈 3건 조회됨"}""",
             mapOf("tc-read" to "linear.list_issues"),
+            emptyMap(),
             recorder.callback,
         )
 
@@ -251,11 +258,13 @@ class ToolApprovalEventHandlerIT(
 
         handler.handle(
             chatId,
+            turnId,
             userId,
             "테스트",
             "tool_call_result",
             """{"toolCallId":"tc-미등록","status":"success"}""",
             mapOf("tc-1" to "linear.create_issue"),
+            emptyMap(),
             recorder.callback,
         )
 
@@ -269,10 +278,12 @@ class ToolApprovalEventHandlerIT(
 
         handler.handle(
             chatId,
+            turnId,
             userId,
             "테스트",
             "tool_call_result",
             """{"toolCallId":"tc-1","status":"error"}""",
+            emptyMap(),
             emptyMap(),
             recorder.callback,
         )
@@ -280,32 +291,18 @@ class ToolApprovalEventHandlerIT(
         assertThat(recorder.calls).containsExactly(listOf("도구 실행 실패", "unknown", null, "error", null))
     }
 
+    /**
+     * ★ **스트림이 끝났다고 승인을 만료시키지 않는다.** 1차 스트림이 승인 카드로 **정상 종료**
+     * 하므로, 예전처럼 끝날 때 잔존 PENDING 을 걷으면 **방금 만든 카드를 스스로 죽인다.**
+     * 승인은 사람이 답할 때까지 살고 탈출구는 「중지」 하나다 (APP-487).
+     */
     @Test
-    fun `expirePending은 넘겨받은 승인의 PENDING만 EXPIRED로 바꾼다`() {
+    fun `등록한 승인은 스트림이 끝나도 PENDING 으로 남는다`() {
         val userId = saveUserId()
         val recorder = Recorder()
-        request(userId, recorder, approvalId = "0K9GVJT2C4AP1")
-        request(userId, recorder, approvalId = "0K9GVJT2C4AP2")
-        request(userId, recorder, approvalId = "0K9GVJT2C4AP3")
-        handler.handle(
-            chatId,
-            userId,
-            "테스트",
-            "tool_approval_resolved",
-            """{"approvalId":"0K9GVJT2C4AP1","decision":"APPROVED"}""",
-            emptyMap(),
-            recorder.callback,
-        )
+        request(userId, recorder)
 
-        handler.expirePending(setOf("0K9GVJT2C4AP1", "0K9GVJT2C4AP2"))
-
-        // 이미 확정된 건은 조건부 UPDATE라 되돌아가지 않는다.
         assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP1")).status)
-            .isEqualTo(ToolApprovalStatus.APPROVED)
-        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP2")).status)
-            .isEqualTo(ToolApprovalStatus.EXPIRED)
-        // 같은 챗이어도 넘기지 않은 승인(= 다른 스트림 것)은 그대로 PENDING이다.
-        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP3")).status)
             .isEqualTo(ToolApprovalStatus.PENDING)
     }
 
@@ -314,31 +311,47 @@ class ToolApprovalEventHandlerIT(
         val userId = saveUserId()
         val recorder = Recorder()
 
-        handler.handle(chatId, userId, "테스트", "tool_approval_request", "json 아님", emptyMap(), recorder.callback)
         handler.handle(
             chatId,
+            turnId,
+            userId,
+            "테스트",
+            "tool_approval_request",
+            "json 아님",
+            emptyMap(),
+            emptyMap(),
+            recorder.callback,
+        )
+        handler.handle(
+            chatId,
+            turnId,
             userId,
             "테스트",
             "tool_approval_request",
             """{"approvalId":"0K9GVJT2C4AP1"}""",
             emptyMap(),
-            recorder.callback,
-        )
-        handler.handle(
-            chatId,
-            userId,
-            "테스트",
-            "tool_approval_resolved",
-            """{"approvalId":"0K9GVJT2C4AP1"}""",
             emptyMap(),
             recorder.callback,
         )
         handler.handle(
             chatId,
+            turnId,
+            userId,
+            "테스트",
+            "tool_approval_resolved",
+            """{"approvalId":"0K9GVJT2C4AP1"}""",
+            emptyMap(),
+            emptyMap(),
+            recorder.callback,
+        )
+        handler.handle(
+            chatId,
+            turnId,
             userId,
             "테스트",
             "tool_call_result",
             """{"toolCallId":"tc-1"}""",
+            emptyMap(),
             emptyMap(),
             recorder.callback,
         )
@@ -390,7 +403,7 @@ class ToolApprovalEventHandlerIT(
 
         assertThatThrownBy {
             toolApprovalJpaRepository.saveAndFlush(
-                ToolApproval.create("0K9GVJT2C4AP2", "0K9GVJT2C4AP9", userId, "linear.create_issue", null),
+                ToolApproval.create("0K9GVJT2C4AP2", "0K9GVJT2C4AP9", null, userId, "linear.create_issue", null, null),
             )
         }.isInstanceOf(DataIntegrityViolationException::class.java)
     }
@@ -418,10 +431,12 @@ class ToolApprovalEventHandlerIT(
         tool: String = "linear.create_issue",
     ): String? = handler.handle(
         chatId,
+        turnId,
         userId,
         "테스트",
         "tool_approval_request",
         """{"approvalId":"$approvalId","toolCallId":"tc-1","tool":"$tool","summary":"Linear 이슈 생성"}""",
+        emptyMap(),
         emptyMap(),
         recorder.callback,
     )
@@ -433,6 +448,7 @@ class ToolApprovalEventHandlerIT(
                 AgentChat.create(fixture.userId, fixture.workspaceId, "대화"),
             ).id,
         )
+        turnId = startAgentChatTurnHandler.start(fixture.userId, chatId, "질문", emptyList()).turnId
         return fixture.userId
     }
 }

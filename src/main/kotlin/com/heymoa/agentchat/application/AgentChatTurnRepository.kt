@@ -52,4 +52,13 @@ interface AgentChatTurnRepository {
      * `IN_PROGRESS`만 잡는다.
      */
     fun failStale(threshold: Instant, now: Instant): List<AgentChatTurn>
+
+    /**
+     * 승인 대기 → 실행. **`WAITING_APPROVAL` 일 때만 돈다** — 반환값이 곧 「지금 눌러도 되는가」다.
+     * 만료가 없어서 승인 상태만으로는 그것을 못 가린다 (APP-487).
+     */
+    fun resumeFromApproval(id: String, now: Instant): Boolean
+
+    /** 실행 → 승인 대기. **재개할 자리가 없을 때만** 부른다. 굳히면 답을 절반 받은 턴이 죽는다. */
+    fun backToApproval(id: String, now: Instant): Boolean
 }

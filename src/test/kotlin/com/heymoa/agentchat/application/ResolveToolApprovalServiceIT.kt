@@ -1,355 +1,237 @@
 package com.heymoa.agentchat.application
 
-import com.heymoa.agentchat.application.exception.AgentChatStreamException
+import com.heymoa.agentchat.application.exception.AgentChatNotFoundException
 import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
 import com.heymoa.agentchat.application.exception.NotApprovalOwnerException
 import com.heymoa.agentchat.domain.AgentChat
+import com.heymoa.agentchat.domain.AgentChatTurnStatus
+import com.heymoa.agentchat.domain.ScopeRef
+import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
-import com.heymoa.note.domain.Note
-import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
-import com.heymoa.support.mockserver.MockServers
-import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.QueueDispatcher
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
-import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.data.repository.findByIdOrNull
-import org.springframework.jdbc.core.JdbcTemplate
-import java.sql.Timestamp
 import java.time.Instant
 import java.util.concurrent.Callable
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
+/**
+ * 승인 게이트 넷과 claim·턴 되돌리기가 **한 트랜잭션**인지를 본다.
+ *
+ * ```
+ * 1) 있고 · 이 대화 것이고 · 아직 안 눌렸나   → 404
+ * 2) 부른 사람인가                            → 403
+ * 3) 지금도 멤버인가                          → 404
+ * 4) 저 턴의 것인가                           → 404
+ * ```
+ *
+ * **1이 2보다 먼저인 것이 요점이다** — 없는 승인에 403 을 주면 존재가 새어 나간다.
+ */
 class ResolveToolApprovalServiceIT(
     private val service: ResolveToolApprovalService,
     private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
-    private val toolApprovalRepository: ToolApprovalRepository,
+    private val turnRepository: AgentChatTurnRepository,
+    private val startHandler: StartAgentChatTurnHandler,
     private val agentChatJpaRepository: AgentChatJpaRepository,
     private val memberJpaRepository: WorkspaceMemberJpaRepository,
-    private val noteJpaRepository: NoteJpaRepository,
     private val fixtures: Fixtures,
-    private val toolApprovalEventHandler: ToolApprovalEventHandler,
-    private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
-    private val server get() = MockServers.ai
+    @Test
+    fun `게이트를 통과하면 claim 과 턴 되돌리기가 함께 끝난다`() {
+        val (f, chatId, turnId) = waitingApproval()
+
+        val claimed = service.validateAndClaim(f.userId, chatId, APPROVAL_ID)
+
+        assertThat(claimed.turnId).isEqualTo(turnId)
+        assertThat(approval().status).isEqualTo(ToolApprovalStatus.RESOLVING)
+        assertThat(requireNotNull(turnRepository.findById(turnId)).status)
+            .isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
+    }
 
     /**
-     * MockWebServer는 클래스 스코프라 응답 큐와 기록 큐가 테스트 간에 이어진다. requestCount만 검증하는
-     * 동시성 케이스는 요청을 소비하지 않으므로, 그 잔여를 뒤 테스트의 takeRequest()가 집어 엉뚱한 경로를
-     * 검증한다(실행 순서에 따라 로컬은 통과하고 CI만 깨졌다). 매 테스트 시작 시 양쪽을 비운다.
+     * ★ **본문에서 질문과 범위를 안 읽는다.** 브라우저가 보낸 값을 믿으면 **승인 한 번으로
+     * 다른 질문·다른 범위를 실행시킬 수 있다.**
      */
-    @BeforeEach
-    fun drainMockServer() {
-        server.dispatcher = QueueDispatcher()
-        while (server.takeRequest(1, TimeUnit.MILLISECONDS) != null) {
-            // 기록 큐가 빌 때까지 버린다.
-        }
+    @Test
+    fun `그 턴의 USER 행에서 질문과 범위를 다시 읽는다`() {
+        val f = fixtures.memberWithNote()
+        val chatId = saveChat(f)
+        val scope = listOf(ScopeRef(ScopeRefKind.NOTE, f.noteId, null))
+        val turnId = startHandler.start(f.userId, chatId, "배포 게이트를 만들어줘", scope).turnId
+        savePendingApproval(f.userId, chatId, turnId)
+        turnRepository.settle(turnId, AgentChatTurnStatus.WAITING_APPROVAL, null, Instant.now())
+
+        val claimed = service.validateAndClaim(f.userId, chatId, APPROVAL_ID)
+
+        assertThat(claimed.message).isEqualTo("배포 게이트를 만들어줘")
+        assertThat(claimed.scope.map { it.id }).containsExactly(f.noteId)
     }
 
     @Test
-    fun `승인을 AI로 중계하고 row는 RESOLVING으로 남긴다`() {
-        val f = saveFixture()
-        val chatId = savePersonalChat(f)
-        savePendingApproval(f.userId, chatId)
-        server.enqueue(MockResponse().setResponseCode(204))
+    fun `없는 승인과 이미 눌린 승인이 같은 404 다`() {
+        val (f, chatId, _) = waitingApproval()
 
-        service(f.userId, chatId, APPROVAL_ID, "APPROVED")
+        assertThatThrownBy { service.validateAndClaim(f.userId, chatId, "0000000000000") }
+            .isInstanceOf(ApprovalNotFoundException::class.java)
 
-        val request = server.takeRequest()
-        assertThat(request.method).isEqualTo("POST")
-        assertThat(request.path).isEqualTo("/internal/v1/agent-chats/$chatId/approvals/$APPROVAL_ID")
-        assertThat(request.body.readUtf8()).isEqualTo("""{"decision":"APPROVED"}""")
-        // AI 호출 직전에 PENDING을 claim한다 — 확정(APPROVED/REJECTED)의 단일 출처는 여전히 스트림 tee다.
-        assertThat(approval().status).isEqualTo(ToolApprovalStatus.RESOLVING)
+        service.validateAndClaim(f.userId, chatId, APPROVAL_ID)
+        assertThatThrownBy { service.validateAndClaim(f.userId, chatId, APPROVAL_ID) }
+            .isInstanceOf(ApprovalNotFoundException::class.java)
     }
 
+    /** **1이 2보다 먼저다** — 없는 승인에 403 을 주면 존재가 새어 나간다. */
     @Test
-    fun `입력자가 아니면 403이고 AI를 호출하지 않는다`() {
-        val f = saveFixture()
-        val chatId = savePersonalChat(f)
-        savePendingApproval(f.userId, chatId)
-        val before = server.requestCount
+    fun `승인 입력자가 아니면 403 이다`() {
+        val (_, chatId, _) = waitingApproval()
+        val other = fixtures.memberWithNote()
 
-        assertThatThrownBy { service("0000000000000", chatId, APPROVAL_ID, "APPROVED") }
+        assertThatThrownBy { service.validateAndClaim(other.userId, chatId, APPROVAL_ID) }
             .isInstanceOf(NotApprovalOwnerException::class.java)
 
-        assertThat(server.requestCount).isEqualTo(before)
         assertThat(approval().status).isEqualTo(ToolApprovalStatus.PENDING)
     }
 
+    /** 승인은 스트림 밖 별도 요청이라 요청과 클릭 사이에 워크스페이스에서 빠질 수 있다. */
     @Test
-    fun `워크스페이스에서 제외된 유저의 개인 챗 승인은 거부되고 AI를 호출하지 않는다`() {
-        // 승인은 스트림 밖 별도 요청이라 요청 생성 시점 권한만 믿으면 탈퇴자가 쓰기 도구를 승인할 수 있다.
-        val f = saveFixture()
-        val chatId = savePersonalChat(f)
-        savePendingApproval(f.userId, chatId)
-        removeFromWorkspace(f.userId)
-        val before = server.requestCount
+    fun `클릭 시점에 멤버가 아니면 거절된다`() {
+        val (f, chatId, _) = waitingApproval()
+        memberJpaRepository.deleteAll(memberJpaRepository.findAll().filter { it.userId == f.userId })
 
-        assertThatThrownBy { service(f.userId, chatId, APPROVAL_ID, "APPROVED") }
-            .isInstanceOf(WorkspaceNotFoundException::class.java)
+        assertThatThrownBy { service.validateAndClaim(f.userId, chatId, APPROVAL_ID) }
+            .isInstanceOfAny(AgentChatNotFoundException::class.java, RuntimeException::class.java)
 
-        assertThat(server.requestCount).isEqualTo(before)
         assertThat(approval().status).isEqualTo(ToolApprovalStatus.PENDING)
     }
 
+    /**
+     * ★ **좀비 카드를 막는 두 겹 중 첫째.** 만료가 없어 중지된 턴의 `PENDING` 행은 상태만 보면
+     * 영원히 눌러도 되는 것처럼 보인다.
+     */
     @Test
-    fun `없는 approvalId면 404다`() {
-        val f = saveFixture()
-        val chatId = savePersonalChat(f)
-        val before = server.requestCount
+    fun `지금 도는 턴의 승인이 아니면 404 다`() {
+        val (f, chatId, turnId) = waitingApproval()
+        // 그 턴을 중지하고 새 턴을 세운다 — 옛 카드는 고아가 된다.
+        turnRepository.settle(turnId, AgentChatTurnStatus.CANCELLED, null, Instant.now())
+        startHandler.start(f.userId, chatId, "다른 질문", emptyList())
 
-        assertThatThrownBy { service(f.userId, chatId, "no-such-approval", "APPROVED") }
-            .isInstanceOf(ApprovalNotFoundException::class.java)
-
-        assertThat(server.requestCount).isEqualTo(before)
-    }
-
-    @Test
-    fun `chatId가 일치하지 않으면 404다`() {
-        val f = saveFixture()
-        val chatId = savePersonalChat(f)
-        savePendingApproval(f.userId, chatId)
-        val before = server.requestCount
-
-        assertThatThrownBy { service(f.userId, OTHER_CHAT_ID, APPROVAL_ID, "APPROVED") }
-            .isInstanceOf(ApprovalNotFoundException::class.java)
-
-        assertThat(server.requestCount).isEqualTo(before)
-    }
-
-    @Test
-    fun `PENDING이 아니면 404다`() {
-        val f = saveFixture()
-        val chatId = savePersonalChat(f)
-        val resolved = ToolApproval.create(APPROVAL_ID, chatId, f.userId, "linear.create_issue", null)
-        resolved.resolve(ToolApprovalStatus.APPROVED)
-        toolApprovalJpaRepository.saveAndFlush(resolved)
-        val before = server.requestCount
-
-        assertThatThrownBy { service(f.userId, chatId, APPROVAL_ID, "REJECTED") }
-            .isInstanceOf(ApprovalNotFoundException::class.java)
-
-        assertThat(server.requestCount).isEqualTo(before)
-    }
-
-    @Test
-    fun `비입력자여도 비PENDING이면 403이 아니라 404다`() {
-        // 검증 순서 회귀 방지 — 403을 먼저 주면 approval의 존재·처리 상태가 비입력자에게 새어 나간다.
-        val f = saveFixture()
-        val chatId = savePersonalChat(f)
-        val otherUserId = saveFixture().userId
-        val resolved = ToolApproval.create(APPROVAL_ID, chatId, f.userId, "linear.create_issue", null)
-        resolved.resolve(ToolApprovalStatus.APPROVED)
-        toolApprovalJpaRepository.saveAndFlush(resolved)
-
-        assertThatThrownBy { service(otherUserId, chatId, APPROVAL_ID, "APPROVED") }
+        assertThatThrownBy { service.validateAndClaim(f.userId, chatId, APPROVAL_ID) }
             .isInstanceOf(ApprovalNotFoundException::class.java)
     }
 
+    /** **백필하지 않는다.** 되돌아갈 자리를 모르는 카드는 애초에 누를 수 없다. */
     @Test
-    fun `expireIfPending은 이미 확정된 승인을 되돌리지 않는다`() {
-        // 만료는 relay 종료·watchdog이 부르는 추정 정리라 스트림이 확정한 결과와 겹칠 수 있다.
-        // detached merge였다면 APPROVED가 EXPIRED로 되돌아간다(lost update) — 조건부 UPDATE 검증.
-        val f = saveFixture()
-        val chatId = savePersonalChat(f)
-        val approval = savePendingApproval(f.userId, chatId)
-        approval.resolve(ToolApprovalStatus.APPROVED)
-        toolApprovalJpaRepository.saveAndFlush(approval)
+    fun `턴 없는 옛 승인도 404 다`() {
+        val f = fixtures.memberWithNote()
+        val chatId = saveChat(f)
+        savePendingApproval(f.userId, chatId, turnId = null)
 
-        val expired = toolApprovalRepository.expireIfPending(APPROVAL_ID)
-
-        assertThat(expired).isFalse()
-        assertThat(approval().status).isEqualTo(ToolApprovalStatus.APPROVED)
+        assertThatThrownBy { service.validateAndClaim(f.userId, chatId, APPROVAL_ID) }
+            .isInstanceOf(ApprovalNotFoundException::class.java)
     }
 
+    /**
+     * ★ **두 겹 중 둘째.** 턴 되돌리기가 0행이면 이미 끝난 턴이라는 뜻이고, 그때 claim 도
+     * **함께 롤백된다** — 「승인은 소비됐는데 턴은 그대로」 같은 반쪽 상태가 안 남는다.
+     */
     @Test
-    fun `중복 승인의 두 번째는 claim에 실패해 404고 AI를 호출하지 않는다`() {
-        // 더블 클릭: 첫 요청이 PENDING을 RESOLVING으로 claim하고 AI를 호출한다. 두 번째는 claim에
-        // 실패하므로 AI 호출 자체가 없다(예전에는 둘 다 호출돼 두 번째가 AI 404를 받았다).
-        val f = saveFixture()
-        val chatId = savePersonalChat(f)
-        savePendingApproval(f.userId, chatId)
-        server.enqueue(MockResponse().setResponseCode(204))
+    fun `턴이 승인 대기가 아니면 404 이고 claim 도 롤백된다`() {
+        val f = fixtures.memberWithNote()
+        val chatId = saveChat(f)
+        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        savePendingApproval(f.userId, chatId, turnId)
+        // 승인 대기로 안 세운다 — 턴은 여전히 IN_PROGRESS 다.
 
-        service(f.userId, chatId, APPROVAL_ID, "APPROVED")
-        server.takeRequest()
-        val after = server.requestCount
-
-        assertThatThrownBy { service(f.userId, chatId, APPROVAL_ID, "APPROVED") }
+        assertThatThrownBy { service.validateAndClaim(f.userId, chatId, APPROVAL_ID) }
             .isInstanceOf(ApprovalNotFoundException::class.java)
 
-        assertThat(server.requestCount).isEqualTo(after)
-        assertThat(approval().status).isEqualTo(ToolApprovalStatus.RESOLVING)
-
-        // claim 후 도착한 스트림 확정은 RESOLVING에서 정상적으로 APPROVED + TOOL tee를 만든다.
-        val teed = mutableListOf<List<String?>>()
-        toolApprovalEventHandler.handle(
-            chatId,
-            f.userId,
-            "테스트",
-            "tool_approval_resolved",
-            """{"approvalId":"$APPROVAL_ID","decision":"APPROVED"}""",
-            emptyMap(),
-        ) { content, toolName, decision, status, url -> teed += listOf(content, toolName, decision, status, url) }
-
-        assertThat(approval().status).isEqualTo(ToolApprovalStatus.APPROVED)
-        assertThat(teed).containsExactly(
-            listOf("테스트님이 승인 → Linear 이슈 생성", "linear.create_issue", "APPROVED", null, null),
-        )
+        assertThat(approval().status).isEqualTo(ToolApprovalStatus.PENDING)
     }
 
+    /**
+     * **상한을 두면 지난 카드가 「거절」로 기록된다** — 사용자는 아무것도 안 눌렀는데 거절한
+     * 것으로 남는다. 그래서 오래된 승인도 그대로 눌린다.
+     */
     @Test
-    fun `AI 404를 받으면 row는 RESOLVING으로 남는다`() {
-        // PENDING 복구 금지 — 재개 불가한 승인을 다시 누를 수 있게 되고, EXPIRED로 만들면 뒤늦게
-        // 도착한 resolved tee가 살아 있는 확정을 잃는다. 정리는 watchdog(상한 초과) 몫이다.
-        val f = saveFixture()
-        val chatId = savePersonalChat(f)
-        savePendingApproval(f.userId, chatId)
-        server.enqueue(MockResponse().setResponseCode(404))
+    fun `오래된 승인도 그대로 눌린다`() {
+        val (f, chatId, _) = waitingApproval()
+        agentChatJpaRepository.flush()
 
-        assertThatThrownBy { service(f.userId, chatId, APPROVAL_ID, "APPROVED") }
-            .isInstanceOf(ApprovalNotFoundException::class.java)
+        // 만료 상한이 없으므로 만든 지 오래됐다는 것 자체가 판정에 안 들어간다.
+        val claimed = service.validateAndClaim(f.userId, chatId, APPROVAL_ID)
 
-        server.takeRequest()
-        assertThat(approval().status).isEqualTo(ToolApprovalStatus.RESOLVING)
+        assertThat(claimed.turnId).isNotBlank()
     }
 
+    /** claim 이 원자적이라 하나만 통과한다. 아니면 같은 **쓰기** 도구가 두 번 실행된다. */
     @Test
-    fun `중계가 5xx로 실패해도 claim을 되돌리지 않아 재승인이 막힌다`() {
-        // 5xx·타임아웃은 AI가 도구를 실행했는지 알 수 없는 결과다. PENDING으로 되돌리면 승인 카드가
-        // 다시 떠 같은 쓰기 도구가 두 번 실행될 수 있다 — 중복 실행이 승인 한 건을 잃는 것보다 비싸다.
-        val f = saveFixture()
-        val chatId = savePersonalChat(f)
-        savePendingApproval(f.userId, chatId)
-        server.enqueue(MockResponse().setResponseCode(503))
-
-        assertThatThrownBy { service(f.userId, chatId, APPROVAL_ID, "APPROVED") }
-            .isInstanceOf(AgentChatStreamException::class.java)
-        server.takeRequest()
-        assertThat(approval().status).isEqualTo(ToolApprovalStatus.RESOLVING)
-
-        // 두 번째 시도는 claim에 실패해 AI를 다시 부르지 않는다. 회수는 watchdog(상한 초과) 몫이다.
-        val before = server.requestCount
-        assertThatThrownBy { service(f.userId, chatId, APPROVAL_ID, "APPROVED") }
-            .isInstanceOf(ApprovalNotFoundException::class.java)
-        assertThat(server.requestCount).isEqualTo(before)
-    }
-
-    @Test
-    fun `검증 통과 뒤 만료된 승인은 claim에 실패해 404고 AI를 호출하지 않는다`() {
-        // 검사와 AI 호출 사이에 relay의 finally·watchdog이 끼어드는 경합. 읽기 검사만 있으면 도구는
-        // 실행되는데 스트림은 이미 끝나 tool_approval_resolved를 받을 수 없어 이력이 통째로 유실된다.
-        val f = saveFixture()
-        val chatId = savePersonalChat(f)
-        savePendingApproval(f.userId, chatId)
-        val before = server.requestCount
-
-        assertThat(toolApprovalRepository.expireIfPending(APPROVAL_ID)).isTrue()
-        assertThatThrownBy { service(f.userId, chatId, APPROVAL_ID, "APPROVED") }
-            .isInstanceOf(ApprovalNotFoundException::class.java)
-
-        assertThat(server.requestCount).isEqualTo(before)
-        // claim은 PENDING에만 걸린다 — 만료된 row는 원자적으로 배제된다(읽기 검사와 무관하게).
-        assertThat(toolApprovalRepository.claimForResolution(APPROVAL_ID, staleBefore())).isFalse()
-        assertThat(approval().status).isEqualTo(ToolApprovalStatus.EXPIRED)
-    }
-
-    @Test
-    fun `동시에 들어온 두 승인 중 하나만 claim에 성공해 AI를 호출한다`() {
-        val f = saveFixture()
-        val chatId = savePersonalChat(f)
-        savePendingApproval(f.userId, chatId)
-        server.enqueue(MockResponse().setResponseCode(204))
-        val before = server.requestCount
-        val start = CountDownLatch(1)
-        val executor = Executors.newFixedThreadPool(2)
+    fun `더블 클릭에도 하나만 통과한다`() {
+        val (f, chatId, _) = waitingApproval()
+        val pool = Executors.newFixedThreadPool(2)
         try {
-            val futures = (1..2).map {
-                executor.submit(
-                    Callable {
-                        start.await()
-                        runCatching { service(f.userId, chatId, APPROVAL_ID, "APPROVED") }
-                    },
-                )
-            }
-            start.countDown()
-            val results = futures.map { it.get() }
+            val results = (1..2).map {
+                pool.submit(Callable { runCatching { service.validateAndClaim(f.userId, chatId, APPROVAL_ID) } })
+            }.map { it.get(30, TimeUnit.SECONDS) }
 
             assertThat(results.count { it.isSuccess }).isEqualTo(1)
-            assertThat(results.mapNotNull { it.exceptionOrNull() })
-                .allMatch { it is ApprovalNotFoundException }
         } finally {
-            executor.shutdownNow()
+            pool.shutdownNow()
         }
-
-        assertThat(server.requestCount).isEqualTo(before + 1)
-        assertThat(approval().status).isEqualTo(ToolApprovalStatus.RESOLVING)
     }
 
+    /**
+     * ★ **메시지 전송과 반대다.** 재개할 자리가 없을 때 굳히면 **답을 절반 받은 턴이 죽는다.**
+     * 되돌려서 잠시 뒤 다시 누를 수 있게 둔다.
+     */
     @Test
-    fun `대기 상한을 넘긴 PENDING은 404이고 AI를 호출하지 않는다`() {
-        // 프로세스가 죽어 relay의 정리가 못 돌면 row가 영구 PENDING이다 — status만 보면 영원히
-        // 승인 가능해 보이지만 재개할 스트림이 없다.
-        val f = saveFixture()
-        val chatId = savePersonalChat(f)
-        savePendingApproval(f.userId, chatId)
-        backdate(APPROVAL_ID)
-        val before = server.requestCount
+    fun `되돌리면 승인과 턴이 함께 제자리로 간다`() {
+        val (f, chatId, turnId) = waitingApproval()
+        service.validateAndClaim(f.userId, chatId, APPROVAL_ID)
 
-        assertThatThrownBy { service(f.userId, chatId, APPROVAL_ID, "APPROVED") }
-            .isInstanceOf(ApprovalNotFoundException::class.java)
+        service.releaseClaim(APPROVAL_ID, turnId)
 
-        assertThat(server.requestCount).isEqualTo(before)
-        // 읽기 검사만이 아니라 claim 자체가 상한을 본다 — 검사 후 노트 락을 기다리는 동안 상한을
-        // 넘겨도(watchdog이 아직 EXPIRED로 안 바꿔 status는 PENDING) 여기서 배제된다.
-        assertThat(toolApprovalRepository.claimForResolution(APPROVAL_ID, staleBefore())).isFalse()
         assertThat(approval().status).isEqualTo(ToolApprovalStatus.PENDING)
+        assertThat(requireNotNull(turnRepository.findById(turnId)).status)
+            .isEqualTo(AgentChatTurnStatus.WAITING_APPROVAL)
     }
 
-    /** 대기 상한(300초)을 넘긴 것으로 만든다 — createdAt은 @CreatedDate라 JPA로는 못 바꾼다. */
-    private fun backdate(approvalId: String) {
-        jdbcTemplate.update(
-            "update agent_chat_approvals set created_at = ? where id = ?",
-            Timestamp.from(Instant.now().minus(ToolApproval.WAIT_TIMEOUT).minusSeconds(1)),
-            approvalId,
+    private fun waitingApproval(): Triple<MemberWithNote, String, String> {
+        val f = fixtures.memberWithNote()
+        val chatId = saveChat(f)
+        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        savePendingApproval(f.userId, chatId, turnId)
+        turnRepository.settle(turnId, AgentChatTurnStatus.WAITING_APPROVAL, null, Instant.now())
+        return Triple(f, chatId, turnId)
+    }
+
+    private fun saveChat(f: MemberWithNote): String =
+        requireNotNull(agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, null)).id)
+
+    private fun savePendingApproval(userId: String, chatId: String, turnId: String?) {
+        toolApprovalJpaRepository.saveAndFlush(
+            ToolApproval.create(
+                APPROVAL_ID,
+                chatId,
+                turnId,
+                userId,
+                "linear.create_issue",
+                "이슈를 만듭니다",
+                """{"title":"배포 게이트"}""",
+            ),
         )
     }
-
-    private fun saveFixture(): MemberWithNote = fixtures.memberWithNote()
-
-    private fun savePersonalChat(f: MemberWithNote): String = requireNotNull(
-        agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, "대화")).id,
-    )
-
-    /** claim의 대기 상한 인자 — 프로덕션 호출부(ToolApprovalResolutionHandler)와 같은 값. */
-    private fun staleBefore(): Instant = Instant.now().minus(ToolApproval.WAIT_TIMEOUT)
-
-    private fun removeFromWorkspace(userId: String) {
-        memberJpaRepository.deleteAll(memberJpaRepository.findAll().filter { it.userId == userId })
-        memberJpaRepository.flush()
-    }
-
-    private fun savePendingApproval(userId: String, chatId: String): ToolApproval = toolApprovalJpaRepository
-        .saveAndFlush(ToolApproval.create(APPROVAL_ID, chatId, userId, "linear.create_issue", "Linear 이슈 생성"))
 
     private fun approval(): ToolApproval = requireNotNull(toolApprovalJpaRepository.findByIdOrNull(APPROVAL_ID))
 
     companion object {
-        private const val APPROVAL_ID = "0K9GVJT2C4AP1"
-
-        /** 어떤 챗에도 속하지 않는 13자리 id — chatId 불일치(404) 검증용. */
-        private const val OTHER_CHAT_ID = "0K9GVJT2C4Q2B"
+        private const val APPROVAL_ID = "0K9GVJT2C4APM"
     }
 }

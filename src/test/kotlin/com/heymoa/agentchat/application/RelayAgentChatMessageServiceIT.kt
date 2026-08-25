@@ -227,8 +227,15 @@ class RelayAgentChatMessageServiceIT(
         }.isInstanceOf(WorkspaceNotFoundException::class.java)
     }
 
+    /**
+     * ★ **승인 카드가 1차 스트림의 마지막 프레임이다.** 뒤에 무엇이 더 와도 릴레이가 거기서
+     * 나간다 — 승인 대기를 연결로 버티지 않는다.
+     *
+     * 답의 나머지 절반(`tool_approval_resolved` · `tool_call_result` · `message_end`)은
+     * **승인 클릭이 여는 새 스트림**이 나른다 (APP-487).
+     */
     @Test
-    fun `승인 이벤트를 등록·확정하고 TOOL 메시지를 tee 저장한다`() {
+    fun `승인 카드를 내면 그 프레임까지만 흐르고 릴레이가 나간다`() {
         val fixture = saveFixture()
         val chatId = saveChat(fixture)
         val turnId = startTurn(fixture, chatId)
@@ -238,7 +245,50 @@ class RelayAgentChatMessageServiceIT(
                     "data: {\"approvalId\":\"0K9GVJT2C4AP1\",\"toolCallId\":\"tc-1\"," +
                     "\"tool\":\"linear.create_issue\"," +
                     "\"summary\":\"Linear 이슈 생성\"}\n\n" +
+                    // 뒤에 더 붙여도 안 흐른다.
                     "event: tool_approval_resolved\n" +
+                    "data: {\"approvalId\":\"0K9GVJT2C4AP1\",\"decision\":\"APPROVED\"}\n\n" +
+                    "event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"완료\"}\n\n",
+            ),
+        )
+        val watcher = watch(chatId)
+
+        service.relay(fixture.userId, chatId, turnId, "질문", emptyList())
+        server.takeRequest()
+
+        assertThat(watcher.names()).containsExactly("tool_approval_request")
+        // **스트림이 끝났다고 만료시키지 않는다** — 그러면 방금 만든 카드를 스스로 죽인다.
+        val approval = toolApprovalJpaRepository.findAll().single { it.id == "0K9GVJT2C4AP1" }
+        assertThat(approval.status).isEqualTo(ToolApprovalStatus.PENDING)
+        assertThat(approval.requestedByUserId).isEqualTo(fixture.userId)
+        assertThat(approval.turnId).isEqualTo(turnId)
+        assertThat(requireNotNull(turnRepository.findById(turnId)).status)
+            .isEqualTo(AgentChatTurnStatus.WAITING_APPROVAL)
+    }
+
+    /**
+     * 재개 스트림이 답의 나머지를 나른다. **같은 릴레이 함수를 탄다** — 도구 토큰 재조회와
+     * 현재 멤버십 재검증이 딸려온다.
+     */
+    @Test
+    fun `재개 스트림이 확정과 결과와 답을 마저 나른다`() {
+        val fixture = saveFixture()
+        val chatId = saveChat(fixture)
+        val turnId = startTurn(fixture, chatId)
+        toolApprovalJpaRepository.saveAndFlush(
+            ToolApproval.create(
+                "0K9GVJT2C4AP1",
+                chatId,
+                turnId,
+                fixture.userId,
+                "linear.create_issue",
+                "Linear 이슈 생성",
+                null,
+            ),
+        )
+        server.enqueue(
+            sse(
+                "event: tool_approval_resolved\n" +
                     "data: {\"approvalId\":\"0K9GVJT2C4AP1\",\"decision\":\"APPROVED\"}\n\n" +
                     "event: tool_call_result\ndata: {\"toolCallId\":\"tc-1\",\"status\":\"success\"," +
                     "\"summary\":\"APP-12 생성됨\",\"url\":\"https://linear.app/i/APP-12\"}\n\n" +
@@ -246,42 +296,38 @@ class RelayAgentChatMessageServiceIT(
             ),
         )
         val watcher = watch(chatId)
-        service.relay(fixture.userId, chatId, turnId, "질문", emptyList())
-        server.takeRequest()
 
+        service.relay(
+            fixture.userId,
+            chatId,
+            turnId,
+            "질문",
+            emptyList(),
+            resumeApprovalId = "0K9GVJT2C4AP1",
+            decision = "APPROVED",
+        )
+
+        // **재개는 승인 엔드포인트로 간다** — 메시지 엔드포인트가 아니다.
+        assertThat(server.takeRequest().path)
+            .isEqualTo("/internal/v1/agent-chats/$chatId/approvals/0K9GVJT2C4AP1")
         assertThat(watcher.names())
-            .containsExactly("tool_approval_request", "tool_approval_resolved", "tool_call_result", "message_end")
-        val approval = toolApprovalJpaRepository.findAll().single { it.id == "0K9GVJT2C4AP1" }
-        assertThat(approval.status).isEqualTo(ToolApprovalStatus.APPROVED)
-        assertThat(approval.requestedByUserId).isEqualTo(fixture.userId)
+            .containsExactly("tool_approval_resolved", "tool_call_result", "message_end")
+        assertThat(toolApprovalJpaRepository.findAll().single { it.id == "0K9GVJT2C4AP1" }.status)
+            .isEqualTo(ToolApprovalStatus.APPROVED)
         assertThat(messagesOf(chatId).map { it.first }).containsExactly(
             AgentChatMessageRole.USER,
             AgentChatMessageRole.TOOL,
             AgentChatMessageRole.TOOL,
             AgentChatMessageRole.ASSISTANT,
         )
-        val tools = agentChatMessageJpaRepository.findAll()
-            .filter { it.chatId == chatId && it.role == AgentChatMessageRole.TOOL }
-            .sortedWith(compareBy({ it.createdAt }, { it.id }))
-            .map { listOf(it.content, it.toolName, it.toolDecision, it.toolStatus, it.toolUrl) }
-        assertThat(tools[0]).containsExactly(
-            "테스트님이 승인 → Linear 이슈 생성",
-            "linear.create_issue",
-            "APPROVED",
-            null,
-            null,
-        )
-        assertThat(tools[1]).containsExactly(
-            "APP-12 생성됨",
-            "linear.create_issue",
-            null,
-            "success",
-            "https://linear.app/i/APP-12",
-        )
     }
 
+    /**
+     * 조회 도구는 승인 없이 흐르고, 그 뒤 승인 카드가 나오면 **거기서 1차 스트림이 끝난다.**
+     * 조회 결과의 귀속은 그 전까지 이미 끝나 있어야 한다 — 승인 도구와 섞여도 각자 붙는다.
+     */
     @Test
-    fun `조회 도구는 승인 없이 tool_call_start의 tool로 result가 귀속되고, 승인 도구와 섞여도 각자 귀속된다`() {
+    fun `조회 도구는 승인 없이 귀속되고 승인 카드에서 1차 스트림이 끝난다`() {
         val fixture = saveFixture()
         val chatId = saveChat(fixture)
         val turnId = startTurn(fixture, chatId)
@@ -291,14 +337,13 @@ class RelayAgentChatMessageServiceIT(
                     "data: {\"toolCallId\":\"tc-read\",\"tool\":\"linear.list_issues\"}\n\n" +
                     "event: tool_call_result\n" +
                     "data: {\"toolCallId\":\"tc-read\",\"status\":\"success\",\"summary\":\"이슈 3건 조회됨\"}\n\n" +
+                    "event: tool_call_start\n" +
+                    "data: {\"toolCallId\":\"tc-write\",\"tool\":\"linear.create_issue\"," +
+                    "\"args\":{\"title\":\"배포 게이트\"}}\n\n" +
                     "event: tool_approval_request\n" +
                     "data: {\"approvalId\":\"0K9GVJT2C4AP1\",\"toolCallId\":\"tc-write\"," +
                     "\"tool\":\"linear.create_issue\"," +
                     "\"summary\":\"Linear 이슈 생성\"}\n\n" +
-                    "event: tool_approval_resolved\n" +
-                    "data: {\"approvalId\":\"0K9GVJT2C4AP1\",\"decision\":\"APPROVED\"}\n\n" +
-                    "event: tool_call_result\n" +
-                    "data: {\"toolCallId\":\"tc-write\",\"status\":\"success\",\"summary\":\"APP-12 생성됨\"}\n\n" +
                     "event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"완료\"}\n\n",
             ),
         )
@@ -308,32 +353,40 @@ class RelayAgentChatMessageServiceIT(
 
         // 조회 도구(linear.list_issues)는 승인 row를 만들지 않는다 — 0K9GVJT2C4AP1만 남는다.
         assertThat(toolApprovalJpaRepository.findAll().map { it.id }).containsExactly("0K9GVJT2C4AP1")
+        // **인자는 `tool_call_start` 하나로만 온다.** 승인 등록이 `toolCallId` 로 찾아 굳힌다.
+        assertThat(toolApprovalJpaRepository.findAll().single().args).contains("배포 게이트")
         val tools = agentChatMessageJpaRepository.findAll()
             .filter { it.chatId == chatId && it.role == AgentChatMessageRole.TOOL }
             .sortedWith(compareBy({ it.createdAt }, { it.id }))
             .map { listOf(it.content, it.toolName, it.toolDecision, it.toolStatus) }
+        // 승인 확정과 쓰기 결과는 **재개 스트림**이 나른다. 여기까지가 1차다.
         assertThat(tools).containsExactly(
             listOf("이슈 3건 조회됨", "linear.list_issues", null, "success"),
-            listOf("테스트님이 승인 → Linear 이슈 생성", "linear.create_issue", "APPROVED", null),
-            listOf("APP-12 생성됨", "linear.create_issue", null, "success"),
         )
     }
 
+    /**
+     * ★ **승인 카드를 내면 릴레이가 나간다.** 사람을 기다리는 시간은 연결이 버티는 시간보다
+     * 길어서, 한 연결로 기다리면 프록시 타임아웃 하나에 턴이 죽고 그 대기가 릴레이 슬롯을 먹어
+     * **대기 상한이 제품 판단이 아니라 연결 예산이 된다.**
+     *
+     * 그리고 **스트림이 끝났다고 승인을 만료시키지 않는다** — 그러면 방금 만든 카드를 스스로
+     * 죽인다. 예전에는 여기서 걷었고, 그 코드가 이 설계에서 정확히 반대 동작이 됐다.
+     */
     @Test
-    fun `스트림이 끝나도 같은 챗의 다른 스트림이 등록한 승인은 PENDING으로 남는다`() {
-        // 개인 챗봇은 같은 chatId에 동시 스트림이 가능하다(공유와 달리 잠금 없음). chatId 전체를
-        // 만료시키면 아직 대기 중인 다른 스트림의 승인이 죽어 그 유저의 승인 응답이 404가 된다.
+    fun `승인 카드를 내면 릴레이가 나가고 턴이 승인 대기로 선다`() {
         val fixture = saveFixture()
         val chatId = saveChat(fixture)
         val turnId = startTurn(fixture, chatId)
-        toolApprovalJpaRepository.saveAndFlush(
-            ToolApproval.create("0K9GVJT2C4APN", chatId, fixture.userId, "linear.create_issue", null),
-        )
         server.enqueue(
             sse(
-                "event: tool_approval_request\n" +
+                "event: tool_call_start\n" +
+                    "data: {\"toolCallId\":\"tc-1\",\"tool\":\"linear.create_issue\"," +
+                    "\"args\":{\"title\":\"배포 게이트\"}}\n\n" +
+                    "event: tool_approval_request\n" +
                     "data: {\"approvalId\":\"0K9GVJT2C4APM\",\"toolCallId\":\"tc-1\"," +
                     "\"tool\":\"linear.create_issue\"}\n\n" +
+                    // 뒤에 더 붙여도 릴레이가 승인 카드에서 이미 나간다.
                     "event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답\"}\n\n",
             ),
         )
@@ -341,11 +394,14 @@ class RelayAgentChatMessageServiceIT(
         service.relay(fixture.userId, chatId, turnId, "질문", emptyList())
         server.takeRequest()
 
-        // 이 스트림이 등록한 것만 만료된다.
-        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4APM")).status)
-            .isEqualTo(ToolApprovalStatus.EXPIRED)
-        assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4APN")).status)
-            .isEqualTo(ToolApprovalStatus.PENDING)
+        assertThat(requireNotNull(turnRepository.findById(turnId)).status)
+            .isEqualTo(AgentChatTurnStatus.WAITING_APPROVAL)
+        val approval = requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4APM"))
+        assertThat(approval.status).isEqualTo(ToolApprovalStatus.PENDING)
+        // **승인은 자기 턴을 든다.** 대화에만 매달면 중지된 턴의 고아 카드가 남의 턴을 재개시킨다.
+        assertThat(approval.turnId).isEqualTo(turnId)
+        // **인자는 `tool_call_start` 하나로만 온다.** 카드가 무엇을 승인하는지 말할 수 있게 굳힌다.
+        assertThat(approval.args).contains("배포 게이트")
     }
 
     private fun saveFixture() = fixtures.memberWithNote()

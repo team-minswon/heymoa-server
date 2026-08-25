@@ -4,6 +4,7 @@ import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.infra.ai.AgentChatSseClient
 import com.heymoa.agentchat.infra.ai.dto.AgentChatMessageApiRequest
+import com.heymoa.agentchat.infra.ai.dto.ResumeApprovalApiRequest
 import org.springframework.stereotype.Component
 
 /**
@@ -35,4 +36,25 @@ class DispatchAgentChatHandler(private val agentChatSseClient: AgentChatSseClien
         )
         return agentChatSseClient.stream(chatId, request, onLine, onEvent)
     }
+
+    /**
+     * 승인을 확정하고 **답의 나머지 절반을 같은 모양의 SSE 로** 받는다.
+     *
+     * **토큰을 여기서 받는다** — 턴을 열 때 꺼낸 것을 들고 있으면 대기가 길어질수록 만료에
+     * 걸리는데 **승인 대기에는 상한이 없다.**
+     */
+    fun resume(
+        chatId: String,
+        approvalId: String,
+        decision: String,
+        toolCredentials: Map<String, String>,
+        onLine: () -> Unit = {},
+        onEvent: (String, String) -> Unit,
+    ): String? = agentChatSseClient.resume(
+        chatId,
+        approvalId,
+        ResumeApprovalApiRequest(decision, toolCredentials),
+        onLine,
+        onEvent,
+    )
 }

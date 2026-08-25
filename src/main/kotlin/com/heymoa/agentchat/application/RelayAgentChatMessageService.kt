@@ -59,10 +59,22 @@ class RelayAgentChatMessageService(
         return scopeAccessHandler.resolveWithin(chat.workspaceId, noteIds, projectIds)
     }
 
-    fun relay(userId: String, chatId: String, turnId: String, message: String, scope: List<ScopeRef>) {
-        // 이 스트림이 등록한 승인만 만료 대상이다 — 같은 챗에 동시 스트림이 가능하므로 chatId 전체를
-        // 만료시키면 다른 활성 스트림의 승인까지 죽는다.
-        val registeredApprovalIds = mutableSetOf<String>()
+    /**
+     * @param resumeApprovalId 값이 있으면 **재개**다 — ai 의 승인 엔드포인트로 붙어 답의 나머지
+     * 절반을 받는다. **별도 경로로 안 짜는 이유**는 이 함수가 이미 하는 둘이 재개에도 그대로
+     * 필요해서다: **도구 토큰을 그 자리에서 다시 꺼내는 것**(대기가 길어질수록 만료에 걸리는데
+     * 승인 대기에는 상한이 없다)과 **현재 멤버십 재검증**. 갈라 짜면 둘을 두 번 쓰게 되고,
+     * 그 둘이 갈리는 순간이 곧 「죽은 토큰으로 실행」과 「빠진 사람이 승인」이다.
+     */
+    fun relay(
+        userId: String,
+        chatId: String,
+        turnId: String,
+        message: String,
+        scope: List<ScopeRef>,
+        resumeApprovalId: String? = null,
+        decision: String? = null,
+    ) {
         val ticker = ProgressTicker(chatId, turnId)
         val startedAt = System.nanoTime()
         var eventCount = 0
@@ -81,14 +93,35 @@ class RelayAgentChatMessageService(
             // 짝을 이루므로(tool_call_start 또는 tool_approval_request) result tee의 toolName은
             // 이 맵에서 조회한다 — approval row의 "최신 1건" 추정은 조회 도구·다중 도구에서 틀린다.
             val toolCallIdToTool = mutableMapOf<String, String>()
+            // 인자는 `tool_call_start` 하나로만 온다. 승인 등록이 `toolCallId` 로 여기서 찾는다.
+            val toolCallIdToArgs = mutableMapOf<String, String>()
             var terminalEvent: Pair<String, String>? = null
-            val finalContent = dispatchAgentChatHandler.stream(
-                chatId,
-                chat.workspaceId,
-                scope,
-                requestedBy,
-                message,
-                credentials.credentials,
+            val dispatch: (() -> Unit, (String, String) -> Unit) -> String? = if (resumeApprovalId != null) {
+                { onLine, onEvent ->
+                    dispatchAgentChatHandler.resume(
+                        chatId,
+                        resumeApprovalId,
+                        requireNotNull(decision),
+                        credentials.credentials,
+                        onLine,
+                        onEvent,
+                    )
+                }
+            } else {
+                { onLine, onEvent ->
+                    dispatchAgentChatHandler.stream(
+                        chatId,
+                        chat.workspaceId,
+                        scope,
+                        requestedBy,
+                        message,
+                        credentials.credentials,
+                        onLine,
+                        onEvent,
+                    )
+                }
+            }
+            val finalContent = dispatch({
                 // 진전 표시를 SSE 입력 행마다 확인한다 — 승인 대기 중에는 이름 있는 이벤트가 없고
                 // keepalive comment만 흐르므로 이벤트에만 걸면 그 구간이 통째로 안 밀린다.
                 //
@@ -96,21 +129,30 @@ class RelayAgentChatMessageService(
                 // 알리고, 그 반환 행수로 「밖에서 끝났나」를 답한다. 0행이면 취소나 워치독이
                 // 이미 굳혔다는 뜻이라 스스로 빠져나간다 — 막지 않으면 확정된 턴 위로 이벤트가
                 // 계속 쌓이고 **답이 실패한 턴에 저장된다**(히스토리엔 답이 있는데 배너는 실패).
-                onLine = {
-                    if (ticker.settledOutside()) {
-                        outcome = AgentChatMetrics.OUTCOME_CANCELLED
-                        throw AgentChatStreamException("턴이 밖에서 확정되었습니다.")
-                    }
-                },
-            ) { name, data ->
+                if (ticker.settledOutside()) {
+                    outcome = AgentChatMetrics.OUTCOME_CANCELLED
+                    throw AgentChatStreamException("턴이 밖에서 확정되었습니다.")
+                }
+            }) { name, data ->
                 eventCount++
                 if (name in ToolApprovalEventHandler.TOOL_CALL_ID_SOURCE_EVENTS) {
                     toolApprovalEventHandler.extractToolCallId(name, data)
                         ?.let { (toolCallId, tool) -> toolCallIdToTool[toolCallId] = tool }
+                    toolApprovalEventHandler.extractArgs(name, data)
+                        ?.let { (toolCallId, args) -> toolCallIdToArgs[toolCallId] = args }
                 }
                 // 승인 3종은 등록·확정·TOOL tee를 태우되 passthrough도 유지한다(터미널 아님).
                 if (name in ToolApprovalEventHandler.APPROVAL_EVENTS) {
-                    toolApprovalEventHandler.handle(chatId, userId, requestedBy, name, data, toolCallIdToTool) {
+                    toolApprovalEventHandler.handle(
+                        chatId,
+                        turnId,
+                        userId,
+                        requestedBy,
+                        name,
+                        data,
+                        toolCallIdToTool,
+                        toolCallIdToArgs,
+                    ) {
                             content,
                             toolName,
                             decision,
@@ -126,9 +168,32 @@ class RelayAgentChatMessageService(
                             status,
                             url,
                         )
-                    }?.let { registeredApprovalIds += it }
+                    }
                 }
-                if (name == EVENT_MESSAGE_END) terminalEvent = name to data else publish(chatId, name, data)
+                when (name) {
+                    EVENT_MESSAGE_END -> terminalEvent = name to data
+
+                    // ★ **승인 카드를 내고 여기서 나간다.** 승인 대기를 연결로 버티지 않는다 —
+                    // 사람을 기다리는 시간은 연결이 버티는 시간보다 길고, 그 대기가 릴레이 슬롯을
+                    // 먹으면 **대기 상한이 제품 판단이 아니라 연결 예산이 된다.**
+                    //
+                    // 굳히기가 0행이면 밖에서 이미 끝났다는 뜻이라 카드를 안 세우고 그냥 나간다.
+                    ToolApprovalEventHandler.EVENT_APPROVAL_REQUEST -> {
+                        if (turnRepository.settle(
+                                turnId,
+                                AgentChatTurnStatus.WAITING_APPROVAL,
+                                null,
+                                clock.instant(),
+                            )
+                        ) {
+                            publish(chatId, name, data)
+                        }
+                        outcome = AgentChatMetrics.OUTCOME_WAITING_APPROVAL
+                        throw AgentChatStreamException("승인을 기다립니다.")
+                    }
+
+                    else -> publish(chatId, name, data)
+                }
             }
             if (finalContent != null) {
                 // ★ **굳히고 나서 저장한다.** 마지막 행을 읽은 직후 중지가 들어오면 취소가 먼저
@@ -184,11 +249,9 @@ class RelayAgentChatMessageService(
                     eventCount,
                 )
             }
-            // 스트림이 끝나면 이 스트림의 승인은 더 진행될 수 없다 — 잔존 PENDING을 EXPIRED로 정리한다.
-            // M2: 여기서 던지면 위에서 이미 성공한(혹은 진행 중이던) 원래 예외/정상 흐름을 삼키므로 감싼다.
-            runCatching { toolApprovalEventHandler.expirePending(registeredApprovalIds) }
-                .onSuccess { metrics.approvalExpired(AgentChatMetrics.EXPIRY_SOURCE_STREAM, it) }
-                .onFailure { log.warn("잔존 PENDING 승인 정리 실패: chatId={}", chatId, it) }
+            // ★ **스트림이 끝났다고 승인을 만료시키지 않는다.** 1차 스트림이 **승인 카드로
+            // 정상 종료**하게 되면서, 여기서 잔존 PENDING 을 걷으면 **방금 만든 카드를 스스로
+            // 죽인다.** 승인은 사람이 답할 때까지 살고 탈출구는 「중지」 하나다 (APP-487).
         }
     }
 
@@ -236,6 +299,9 @@ class RelayAgentChatMessageService(
         val now = clock.instant()
         // 밖에서 이미 끝난 것을 보고 나온 경우다. 굳힐 것도 쏠 것도 없다.
         if (outcome == AgentChatMetrics.OUTCOME_CANCELLED) return
+        // **승인 카드로 정상 종료한 것을 실패로 굳히면 안 된다.** 턴은 이미 WAITING_APPROVAL 로
+        // 서 있고, 여기서 FAILED 로 덮으면 승인 클릭이 되돌릴 자리를 잃는다.
+        if (outcome == AgentChatMetrics.OUTCOME_WAITING_APPROVAL) return
 
         val code = failureCodeOf(outcome, failure)
         if (turnRepository.settle(turnId, AgentChatTurnStatus.FAILED, code, now)) {
