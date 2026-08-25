@@ -14,9 +14,9 @@ class AgentChatSseClientIT(private val client: AgentChatSseClient) : AbstractInt
 
     private fun request() = AgentChatMessageApiRequest(
         message = "안녕",
-        scope = "workspace",
         workspaceId = "0HZX2K7M9Q4AB",
-        noteId = null,
+        noteIds = emptyList(),
+        projectIds = emptyList(),
         requestedBy = "테스트",
         // 빈 맵이면 필드가 통째로 빠져도 본문이 그럴듯해 보인다. 값을 실어야 유실이 드러난다.
         toolCredentials = mapOf("LINEAR" to "lin-at-1"),
@@ -33,7 +33,8 @@ class AgentChatSseClientIT(private val client: AgentChatSseClient) : AbstractInt
         assertThat(recorded.getHeader("Content-Type")).contains("application/json")
         assertThat(recorded.body.readUtf8())
             .contains("\"message\":\"안녕\"")
-            .contains("\"scope\":\"workspace\"")
+            .contains("\"noteIds\":[]")
+            .contains("\"projectIds\":[]")
             .contains("\"workspaceId\":\"0HZX2K7M9Q4AB\"")
             .contains("\"requestedBy\":\"테스트\"")
             .contains("\"toolCredentials\":{\"LINEAR\":\"lin-at-1\"}")

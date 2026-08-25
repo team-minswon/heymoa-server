@@ -1,8 +1,7 @@
 package com.heymoa.support.docs
 
 import com.heymoa.agentchat.domain.AgentChatMessageRole
-import com.heymoa.agentchat.domain.AgentChatScope
-import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
+import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.domain.MeetingItemKind
 import com.heymoa.contextclassification.application.dto.ContextLineSource
@@ -51,7 +50,6 @@ class ExposedEnumContractTest {
         )
         assertThat(names<ToolProvider>()).containsExactly("LINEAR", "GITHUB")
         assertThat(names<AgentChatMessageRole>()).containsExactly("USER", "ASSISTANT", "TOOL")
-        assertThat(names<NoteSharedChatMessageRole>()).containsExactly("USER", "ASSISTANT", "TOOL")
         assertThat(names<WorkspaceMemberRole>()).containsExactly("ADMIN", "MEMBER")
         // APP-148: 이메일 초대 1일 만료로 EXPIRED 추가 — 의도된 계약 변경 (웹 상태 라벨도 함께 반영)
         assertThat(names<WorkspaceInvitationStatus>())
@@ -81,8 +79,9 @@ class ExposedEnumContractTest {
             )
         assertThat(names<ContextLineSource>()).containsExactly("WINDOW", "BATCH")
         assertThat(names<ContextShortlistChannel>()).containsExactly("RECENT", "KIND_LEXICAL", "HYBRID")
-        // scope만 소문자로 직렬화된다(AgentChatResponse.from, ?scope= 파라미터) — 노출 형태로 못박는다.
-        assertThat(names<AgentChatScope>().map { it.lowercase() }).containsExactly("workspace", "note")
+        // 범위는 요청·응답 양쪽에서 대문자 그대로 나간다. 대화의 성격을 말하던 AgentChatScope 는
+        // V30 과 함께 사라졌다 — 대화가 회의록을 소유하지 않으므로 가를 것이 없다.
+        assertThat(names<ScopeRefKind>()).containsExactly("NOTE", "PROJECT")
     }
 
     private inline fun <reified T : Enum<T>> names(): List<String> = enumValues<T>().map { it.name }

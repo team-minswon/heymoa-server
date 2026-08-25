@@ -16,6 +16,22 @@ object DocsAttribute {
     const val MAX_LENGTH = "docsMaxLength"
     const val MINIMUM = "docsMinimum"
     const val MAXIMUM = "docsMaximum"
+
+    /**
+     * 배열 원소 수 상한. 원소 **타입**은 `fieldWithPath("xs[]")` 로 따로 적는다 —
+     * 그것 없이는 생성 스키마의 `items` 가 `oneOf[object|boolean|string|number]` 가 되어
+     * 생성 클라이언트가 `unknown[]` 을 만든다.
+     */
+    const val MAX_ITEMS = "docsMaxItems"
+
+    /**
+     * 배열 원소의 타입·제약. **`fieldWithPath("xs[]")` 로는 못 적는다** — REST Docs 는 스칼라
+     * 배열에서 그 경로를 배열 자체로 보고 타입 불일치로 죽는다. 안 적으면 생성 스키마의
+     * `items` 가 `oneOf[object|boolean|string|number]` 라 web 이 `unknown[]` 을 만든다.
+     */
+    const val ITEM_TYPE = "docsItemType"
+    const val ITEM_PATTERN = "docsItemPattern"
+    const val ITEM_EXAMPLE = "docsItemExample"
     const val CONTRACT_REQUIRED = "docsContractRequired"
 }
 
@@ -31,6 +47,10 @@ fun FieldDescriptor.docsField(
     maxLength: Int? = null,
     minimum: Number? = null,
     maximum: Number? = null,
+    maxItems: Int? = null,
+    itemType: String? = null,
+    itemPattern: String? = null,
+    itemExample: Any? = null,
     contractRequired: Boolean = false,
 ): FieldDescriptor {
     type(type)
@@ -46,6 +66,10 @@ fun FieldDescriptor.docsField(
             maxLength,
             minimum,
             maximum,
+            maxItems,
+            itemType,
+            itemPattern,
+            itemExample,
             contractRequired,
         ),
     )
@@ -63,6 +87,10 @@ fun ParameterDescriptorWithType.docsParameter(
     maxLength: Int? = null,
     minimum: Number? = null,
     maximum: Number? = null,
+    maxItems: Int? = null,
+    itemType: String? = null,
+    itemPattern: String? = null,
+    itemExample: Any? = null,
     contractRequired: Boolean = false,
 ): ParameterDescriptorWithType {
     if (optional) optional()
@@ -77,6 +105,10 @@ fun ParameterDescriptorWithType.docsParameter(
             maxLength,
             minimum,
             maximum,
+            maxItems,
+            itemType,
+            itemPattern,
+            itemExample,
             contractRequired,
         ),
     )
@@ -94,6 +126,10 @@ fun ParameterDescriptor.docsParameter(
     maxLength: Int? = null,
     minimum: Number? = null,
     maximum: Number? = null,
+    maxItems: Int? = null,
+    itemType: String? = null,
+    itemPattern: String? = null,
+    itemExample: Any? = null,
     contractRequired: Boolean = false,
 ): ParameterDescriptor {
     if (optional) optional()
@@ -108,6 +144,10 @@ fun ParameterDescriptor.docsParameter(
             maxLength,
             minimum,
             maximum,
+            maxItems,
+            itemType,
+            itemPattern,
+            itemExample,
             contractRequired,
         ),
     )
@@ -124,6 +164,10 @@ private fun docsAttributes(
     maxLength: Int?,
     minimum: Number?,
     maximum: Number?,
+    maxItems: Int?,
+    itemType: String?,
+    itemPattern: String?,
+    itemExample: Any?,
     contractRequired: Boolean,
 ): Array<Attributes.Attribute> = buildList {
     add(Attributes.key(DocsAttribute.NULLABLE).value(nullable))
@@ -135,5 +179,9 @@ private fun docsAttributes(
     maxLength?.let { add(Attributes.key(DocsAttribute.MAX_LENGTH).value(it)) }
     minimum?.let { add(Attributes.key(DocsAttribute.MINIMUM).value(it)) }
     maximum?.let { add(Attributes.key(DocsAttribute.MAXIMUM).value(it)) }
+    maxItems?.let { add(Attributes.key(DocsAttribute.MAX_ITEMS).value(it)) }
+    itemType?.let { add(Attributes.key(DocsAttribute.ITEM_TYPE).value(it)) }
+    itemPattern?.let { add(Attributes.key(DocsAttribute.ITEM_PATTERN).value(it)) }
+    itemExample?.let { add(Attributes.key(DocsAttribute.ITEM_EXAMPLE).value(it)) }
     if (contractRequired) add(Attributes.key(DocsAttribute.CONTRACT_REQUIRED).value(true))
 }.toTypedArray()

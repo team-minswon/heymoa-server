@@ -877,7 +877,23 @@ object OpenApi3Normalizer {
         copyAttribute(attributes, DocsAttribute.MAX_LENGTH, schema, "maxLength")
         copyAttribute(attributes, DocsAttribute.MINIMUM, schema, "minimum")
         copyAttribute(attributes, DocsAttribute.MAXIMUM, schema, "maximum")
+        copyAttribute(attributes, DocsAttribute.MAX_ITEMS, schema, "maxItems")
+        applyItemSchema(schema, attributes)
         if (schema.path("format").asText() in setOf("int32", "int64")) schema.put("type", "integer")
+    }
+
+    /**
+     * 배열 원소 스키마를 통째로 다시 쓴다. restdocs-api-spec 은 예시 payload 만 보고
+     * `items` 를 `oneOf[object|boolean|string|number]` 로 만드는데, 그대로 두면 생성
+     * 클라이언트가 `unknown[]` 을 만들어 **런타임이 거부하는 값을 타입이 통과시킨다.**
+     */
+    private fun applyItemSchema(schema: ObjectNode, attributes: JsonNode) {
+        if (!attributes.has(DocsAttribute.ITEM_TYPE)) return
+        val items = jsonMapper.createObjectNode()
+        items.put("type", attributes.path(DocsAttribute.ITEM_TYPE).asText())
+        copyAttribute(attributes, DocsAttribute.ITEM_PATTERN, items, "pattern")
+        copyAttribute(attributes, DocsAttribute.ITEM_EXAMPLE, items, "example")
+        schema.set<ObjectNode>("items", items)
     }
 
     private fun copyAttribute(source: JsonNode, sourceName: String, target: ObjectNode, targetName: String) {

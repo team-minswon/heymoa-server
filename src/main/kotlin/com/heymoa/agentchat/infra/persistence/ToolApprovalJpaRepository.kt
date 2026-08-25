@@ -12,26 +12,23 @@ interface ToolApprovalJpaRepository : JpaRepository<ToolApproval, String> {
      * INSERT ... ON CONFLICT가 없어서다. 감사 필드는 AuditingEntityListener가 persist 시점에만
      * 채우므로 여기서 직접 넣는다.
      *
-     * **VALUES가 아니라 SELECT인 이유는 둘이다.**
+     * **VALUES가 아니라 SELECT인 이유는 하나 남았다 — 채팅이 사라진 뒤의 등록을 0행으로 막는 것.**
+     * 릴레이는 오래 사는 스트림이라 대화가 삭제된 뒤에 승인 요청이 도착할 수 있고, 그때 그냥
+     * 넣으면 아무도 안 가리키는 행이 요청자 ID와 summary를 담은 채 남는다.
      *
-     * 하나는 `note_id`를 채우기 위해서다. 호출부(SSE 릴레이)는 `chatId`만 알고 노트를 모르는데,
-     * 이 컬럼이 있어야 노트 삭제의 CASCADE(V18)가 승인 행까지 닿는다.
+     * **`note_id`를 채우던 이유는 사라졌다.** V18이 노트 삭제 CASCADE를 흉내 내려고 그 컬럼을
+     * 달았는데, V30이 `chat_id`에 진짜 FK를 걸면서 배선이 통째로 대체됐다. UNION도 같이 갔다 —
+     * `chat_id`가 더 이상 다형 참조가 아니다.
      *
-     * 둘은 **채팅이 사라진 뒤의 등록을 0행으로 막기 위해서다.** 릴레이는 오래 사는 스트림이라
-     * 노트가 삭제된 뒤에 승인 요청이 도착할 수 있고, 그때 그냥 넣으면 어느 노트 것인지 모르는
-     * 고아 행이 요청자 ID와 summary를 담은 채 남는다.
-     *
-     * `agent_chats`와 `note_shared_chats`를 UNION하는 것은 `chat_id`가 둘 중 하나를 가리키는
-     * 다형 참조라서다. id가 TSID라 두 테이블에서 같은 값이 나올 수 없다.
+     * FK가 이미 고아를 막지만 이 SELECT를 남긴다. FK 위반은 예외이고 여기서 원하는 것은
+     * **0행**이다 — 호출부가 "등록 안 됨"을 정상 결과로 다룬다.
      */
     @Modifying
     @Query(
         value = "insert into agent_chat_approvals " +
-            "(id, chat_id, note_id, requested_by_user_id, tool, summary, status, created_at, updated_at) " +
-            "select :id, :chatId, c.note_id, :requestedByUserId, :tool, :summary, :status, :now, :now " +
-            "from (select id, note_id from agent_chats " +
-            "      union all " +
-            "      select id, note_id from note_shared_chats) c " +
+            "(id, chat_id, requested_by_user_id, tool, summary, status, created_at, updated_at) " +
+            "select :id, :chatId, :requestedByUserId, :tool, :summary, :status, :now, :now " +
+            "from agent_chats c " +
             "where c.id = :chatId " +
             "on conflict (id) do nothing",
         nativeQuery = true,

@@ -1,12 +1,9 @@
 package com.heymoa.note.infra.persistence
 
 import com.heymoa.agentchat.application.ToolApprovalRepository
-import com.heymoa.agentchat.domain.NoteSharedChat
-import com.heymoa.agentchat.domain.NoteSharedChatMessage
-import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
+import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.ToolApproval
-import com.heymoa.agentchat.infra.persistence.NoteSharedChatJpaRepository
-import com.heymoa.agentchat.infra.persistence.NoteSharedChatMessageJpaRepository
+import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.analysis.domain.AnalysisJob
 import com.heymoa.analysis.domain.MeetingItem
@@ -33,6 +30,10 @@ import java.time.Instant
  *
  * 이 테스트가 없으면 마이그레이션에서 FK 하나를 빠뜨려도 아무도 못 잡는다 — 노트 삭제가
  * 프로덕션에서 FK 위반으로 500을 내거나, 더 나쁘게는 자식 행만 남는다.
+ *
+ * ★ **채팅은 이제 이 사슬에 없다.** V30이 `agent_chats.note_id`를 걷어 회의록 참조를 끊었다 —
+ * 대화가 회의를 가로지르는 것이 이 프로젝트의 요점이라, 회의록을 지웠다고 그것을 언급한
+ * 대화까지 사라지면 그 말이 성립하지 않는다. 아래 둘째 테스트가 그 **끊김**을 지킨다.
  */
 class NoteDeleteCascadeIT(
     private val noteJpaRepository: NoteJpaRepository,
@@ -41,8 +42,7 @@ class NoteDeleteCascadeIT(
     private val analysisJobJpaRepository: AnalysisJobJpaRepository,
     private val meetingItemJpaRepository: MeetingItemJpaRepository,
     private val meetingItemEvidenceJpaRepository: MeetingItemEvidenceJpaRepository,
-    private val noteSharedChatJpaRepository: NoteSharedChatJpaRepository,
-    private val noteSharedChatMessageJpaRepository: NoteSharedChatMessageJpaRepository,
+    private val agentChatJpaRepository: AgentChatJpaRepository,
     private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
     private val toolApprovalRepository: ToolApprovalRepository,
     private val noteParticipantJpaRepository: NoteParticipantJpaRepository,
@@ -50,10 +50,8 @@ class NoteDeleteCascadeIT(
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test
-    fun `노트를 지우면 전사 세션과 세그먼트, 분석 잡과 항목·근거, 공유 챗과 메시지, 승인 행, 참여자가 함께 사라진다`() {
-        // 공유 챗과 유저가 workspaceId를 받으므로 워크스페이스를 따로 잡는다.
+    fun `노트를 지우면 전사 세션과 세그먼트, 분석 잡과 항목·근거, 참여자가 함께 사라진다`() {
         val workspace = fixtures.workspace()
-        val workspaceId = requireNotNull(workspace.id)
         val note = fixtures.note(fixtures.project(workspace))
         val noteId = requireNotNull(note.id)
 
@@ -78,33 +76,6 @@ class NoteDeleteCascadeIT(
         val evidence = meetingItemEvidenceJpaRepository.saveAndFlush(
             MeetingItemEvidence.create(requireNotNull(meetingItem.id), requireNotNull(segment.id), 0),
         )
-        val sharedChat = noteSharedChatJpaRepository.saveAndFlush(NoteSharedChat.create(noteId, workspaceId))
-        val sharedMessage = noteSharedChatMessageJpaRepository.saveAndFlush(
-            // USER는 authorUserId가 필수라 유저를 하나 더 만들어야 한다. CASCADE만 보는 테스트라
-            // 작성자가 없어도 되는 ASSISTANT를 쓴다.
-            NoteSharedChatMessage.create(
-                requireNotNull(sharedChat.id),
-                NoteSharedChatMessageRole.ASSISTANT,
-                null,
-                "요약입니다",
-            ),
-        )
-
-        // 승인 행은 chat_id가 다형 참조라 그 경로로는 못 오지만, V18이 note_id FK를 따로 걸어
-        // CASCADE가 닿는다. insertIfAbsent가 채팅에서 note_id를 채우는지도 함께 본다.
-        val requester = userJpaRepository.saveAndFlush(User("요청자", "requester@example.com", null))
-        // 감사 필드를 persist 시점에만 채우므로 merge가 되는 save 대신 실제 등록 경로를 쓴다.
-        val approvalId = "0HZX2K7M9Q4AZ"
-        toolApprovalRepository.insertIfAbsent(
-            ToolApproval.create(
-                approvalId,
-                requireNotNull(sharedChat.id),
-                requireNotNull(requester.id),
-                "notion.create_page",
-                "회의록 페이지를 만듭니다",
-            ),
-        )
-
         val participantUser = userJpaRepository.saveAndFlush(
             User("참여자", "participant@example.com", null),
         )
@@ -121,9 +92,51 @@ class NoteDeleteCascadeIT(
         assertThat(analysisJobJpaRepository.findById(requireNotNull(analysisJob.id))).isEmpty
         assertThat(meetingItemJpaRepository.findById(requireNotNull(meetingItem.id))).isEmpty
         assertThat(meetingItemEvidenceJpaRepository.findById(requireNotNull(evidence.id))).isEmpty
-        assertThat(noteSharedChatJpaRepository.findById(requireNotNull(sharedChat.id))).isEmpty
-        assertThat(noteSharedChatMessageJpaRepository.findById(requireNotNull(sharedMessage.id))).isEmpty
-        assertThat(toolApprovalJpaRepository.findById(approvalId)).isEmpty
         assertThat(noteParticipantJpaRepository.findById(requireNotNull(participant.id))).isEmpty
+    }
+
+    /**
+     * ★ **끊는 것이 목적이다.** 대화가 회의를 가로지른다는 말이 성립하려면, 범위로 언급한
+     * 회의록이 사라져도 대화는 남아야 한다. 죽은 id는 조회 시 재검증이 `unavailable`로 표시한다.
+     */
+    @Test
+    fun `노트를 지워도 그 노트를 범위로 쓰던 대화와 승인은 남는다`() {
+        val fixture = fixtures.memberWithNote()
+        val chat = agentChatJpaRepository.saveAndFlush(
+            AgentChat.create(fixture.userId, fixture.workspaceId, "대화"),
+        )
+        val chatId = requireNotNull(chat.id)
+        val approvalId = "0HZX2K7M9Q4AZ"
+        // 감사 필드를 persist 시점에만 채우므로 merge가 되는 save 대신 실제 등록 경로를 쓴다.
+        toolApprovalRepository.insertIfAbsent(
+            ToolApproval.create(approvalId, chatId, fixture.userId, "notion.create_page", "회의록 페이지를 만듭니다"),
+        )
+
+        val note = requireNotNull(noteJpaRepository.findById(fixture.noteId).orElse(null))
+        noteJpaRepository.delete(note)
+        noteJpaRepository.flush()
+
+        assertThat(noteJpaRepository.findById(fixture.noteId)).isEmpty
+        assertThat(agentChatJpaRepository.findById(chatId)).isPresent
+        assertThat(toolApprovalJpaRepository.findById(approvalId)).isPresent
+    }
+
+    /** V30이 건 진짜 FK. 승인이 이제 노트가 아니라 **대화**에 매달린다. */
+    @Test
+    fun `대화를 지우면 승인도 함께 사라진다`() {
+        val fixture = fixtures.memberWithNote()
+        val chat = agentChatJpaRepository.saveAndFlush(
+            AgentChat.create(fixture.userId, fixture.workspaceId, "대화"),
+        )
+        val chatId = requireNotNull(chat.id)
+        val approvalId = "0HZX2K7M9Q4B0"
+        toolApprovalRepository.insertIfAbsent(
+            ToolApproval.create(approvalId, chatId, fixture.userId, "notion.create_page", "회의록 페이지를 만듭니다"),
+        )
+
+        agentChatJpaRepository.deleteById(chatId)
+        agentChatJpaRepository.flush()
+
+        assertThat(toolApprovalJpaRepository.findById(approvalId)).isEmpty
     }
 }

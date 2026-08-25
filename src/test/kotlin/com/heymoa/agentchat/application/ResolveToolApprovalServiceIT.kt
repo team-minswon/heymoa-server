@@ -2,16 +2,12 @@ package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.exception.AgentChatStreamException
 import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
-import com.heymoa.agentchat.application.exception.MeetingNotActiveException
 import com.heymoa.agentchat.application.exception.NotApprovalOwnerException
 import com.heymoa.agentchat.domain.AgentChat
-import com.heymoa.agentchat.domain.NoteSharedChat
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
-import com.heymoa.agentchat.infra.persistence.NoteSharedChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
-import com.heymoa.analysis.application.EndMeetingService
 import com.heymoa.note.domain.Note
 import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
@@ -40,12 +36,10 @@ class ResolveToolApprovalServiceIT(
     private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
     private val toolApprovalRepository: ToolApprovalRepository,
     private val agentChatJpaRepository: AgentChatJpaRepository,
-    private val noteSharedChatJpaRepository: NoteSharedChatJpaRepository,
     private val memberJpaRepository: WorkspaceMemberJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
     private val fixtures: Fixtures,
     private val toolApprovalEventHandler: ToolApprovalEventHandler,
-    private val endMeetingService: EndMeetingService,
     private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
     private val server get() = MockServers.ai
@@ -81,20 +75,6 @@ class ResolveToolApprovalServiceIT(
     }
 
     @Test
-    fun `공유 챗봇 승인도 현재 노트 멤버십·회의 ACTIVE를 통과하면 AI로 중계된다`() {
-        val f = saveFixture()
-        startMeeting(f)
-        val chatId = saveSharedChat(f)
-        savePendingApproval(f.userId, chatId)
-        server.enqueue(MockResponse().setResponseCode(204))
-
-        service(f.userId, chatId, APPROVAL_ID, "APPROVED")
-
-        assertThat(server.takeRequest().path).isEqualTo("/internal/v1/agent-chats/$chatId/approvals/$APPROVAL_ID")
-        assertThat(approval().status).isEqualTo(ToolApprovalStatus.RESOLVING)
-    }
-
-    @Test
     fun `입력자가 아니면 403이고 AI를 호출하지 않는다`() {
         val f = saveFixture()
         val chatId = savePersonalChat(f)
@@ -113,21 +93,6 @@ class ResolveToolApprovalServiceIT(
         // 승인은 스트림 밖 별도 요청이라 요청 생성 시점 권한만 믿으면 탈퇴자가 쓰기 도구를 승인할 수 있다.
         val f = saveFixture()
         val chatId = savePersonalChat(f)
-        savePendingApproval(f.userId, chatId)
-        removeFromWorkspace(f.userId)
-        val before = server.requestCount
-
-        assertThatThrownBy { service(f.userId, chatId, APPROVAL_ID, "APPROVED") }
-            .isInstanceOf(WorkspaceNotFoundException::class.java)
-
-        assertThat(server.requestCount).isEqualTo(before)
-        assertThat(approval().status).isEqualTo(ToolApprovalStatus.PENDING)
-    }
-
-    @Test
-    fun `워크스페이스에서 제외된 유저의 공유 챗 승인은 거부되고 AI를 호출하지 않는다`() {
-        val f = saveFixture()
-        val chatId = saveSharedChat(f)
         savePendingApproval(f.userId, chatId)
         removeFromWorkspace(f.userId)
         val before = server.requestCount
@@ -365,85 +330,11 @@ class ResolveToolApprovalServiceIT(
     private fun saveFixture(): MemberWithNote = fixtures.memberWithNote()
 
     private fun savePersonalChat(f: MemberWithNote): String = requireNotNull(
-        agentChatJpaRepository.saveAndFlush(AgentChat.createWorkspaceScope(f.userId, f.workspaceId, "대화")).id,
+        agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, "대화")).id,
     )
-
-    @Test
-    fun `회의가 끝난 공유 챗봇 승인은 거부되고 AI를 호출하지 않는다`() {
-        // 승인은 스트림 밖 요청이라 그 사이 회의가 끝날 수 있다. 여기서 막지 않으면 도구는 실행되고
-        // tee만 실패해 외부 변경이 히스토리에 남지 않는다 — 입력 경로(relay)와 게이트를 맞춘다.
-        val f = saveFixture()
-        startMeeting(f)
-        val chatId = saveSharedChat(f)
-        savePendingApproval(f.userId, chatId)
-        endMeeting(f)
-        val before = server.requestCount
-
-        assertThatThrownBy { service(f.userId, chatId, APPROVAL_ID, "APPROVED") }
-            .isInstanceOf(MeetingNotActiveException::class.java)
-
-        assertThat(server.requestCount).isEqualTo(before)
-    }
-
-    @Test
-    fun `승인 검증과 회의 종료가 경합해도 결과가 갈리지 않는다`() {
-        // 검증(ACTIVE)과 claim이 노트 행 락을 잡은 한 트랜잭션이라 EndMeetingService와 직렬화된다 —
-        // 승인이 이겼으면 AI로 중계됐고, 종료가 이겼으면 409로 끊기며 AI를 호출하지 않는다.
-        val f = saveFixture()
-        startMeeting(f)
-        val chatId = saveSharedChat(f)
-        savePendingApproval(f.userId, chatId)
-        server.enqueue(MockResponse().setResponseCode(204))
-        val before = server.requestCount
-        val start = CountDownLatch(1)
-        val executor = Executors.newFixedThreadPool(2)
-        try {
-            val approve = executor.submit(
-                Callable {
-                    start.await()
-                    runCatching { service(f.userId, chatId, APPROVAL_ID, "APPROVED") }
-                },
-            )
-            val end = executor.submit(
-                Callable {
-                    start.await()
-                    endMeetingService(f.userId, f.noteId)
-                },
-            )
-            start.countDown()
-            val approved = approve.get()
-            end.get()
-
-            if (approved.isSuccess) {
-                assertThat(server.requestCount).isEqualTo(before + 1)
-                assertThat(approval().status).isEqualTo(ToolApprovalStatus.RESOLVING)
-            } else {
-                assertThat(approved.exceptionOrNull()).isInstanceOf(MeetingNotActiveException::class.java)
-                assertThat(server.requestCount).isEqualTo(before)
-                // 검증에서 끊겼으므로 claim도 걸리지 않는다 — 승인은 그대로 PENDING이다.
-                assertThat(approval().status).isEqualTo(ToolApprovalStatus.PENDING)
-            }
-        } finally {
-            executor.shutdownNow()
-        }
-    }
 
     /** claim의 대기 상한 인자 — 프로덕션 호출부(ToolApprovalResolutionHandler)와 같은 값. */
     private fun staleBefore(): Instant = Instant.now().minus(ToolApproval.WAIT_TIMEOUT)
-
-    private fun startMeeting(f: MemberWithNote) = mutateNote(f) { it.startMeetingBy(f.userId) }
-
-    private fun endMeeting(f: MemberWithNote) = mutateNote(f) { it.endMeetingBy(f.userId, Instant.now()) }
-
-    private fun mutateNote(f: MemberWithNote, block: (Note) -> Unit) {
-        val note = requireNotNull(noteJpaRepository.findByIdOrNull(f.noteId))
-        block(note)
-        noteJpaRepository.saveAndFlush(note)
-    }
-
-    private fun saveSharedChat(f: MemberWithNote): String = requireNotNull(
-        noteSharedChatJpaRepository.saveAndFlush(NoteSharedChat.create(f.noteId, f.workspaceId)).id,
-    )
 
     private fun removeFromWorkspace(userId: String) {
         memberJpaRepository.deleteAll(memberJpaRepository.findAll().filter { it.userId == userId })
