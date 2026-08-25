@@ -50,13 +50,29 @@ class AgentChat private constructor(
         this.title = normalizeTitle(title)
     }
 
+    /**
+     * 첫 질문이 대화 제목이 된다. **아직 기본값일 때만** 바꾼다 — 두 번째 질문이 제목을
+     * 갈아치우면 목록에서 대화를 못 찾는다.
+     *
+     * 순서가 「되돌리기 → 한 줄로 → 앞 200자」다. **되돌리기가 자르기보다 먼저다** — 뒤에
+     * 풀면 200자 경계에서 마커가 반쯤 잘린 채 남는다.
+     *
+     * [normalizeTitle]과 달리 여기서는 상한을 넘겨도 **자른다.** 사용자가 쓴 질문은 길이를
+     * 스스로 못 맞추므로, 거절하면 질문 자체가 막힌다.
+     */
+    fun titleFromFirstQuestion(message: String) {
+        if (title != DEFAULT_TITLE) return
+        val candidate = singleLine(ScopeMarkers.unrender(message)).take(MAX_TITLE_LENGTH)
+        if (candidate.isNotEmpty()) title = candidate
+    }
+
     fun deactivate() {
         active = false
     }
 
     companion object {
         const val MAX_TITLE_LENGTH = 200
-        private const val DEFAULT_TITLE = "새 대화"
+        const val DEFAULT_TITLE = "새 대화"
 
         fun create(userId: String, workspaceId: String, title: String?): AgentChat =
             AgentChat(userId, workspaceId, title)

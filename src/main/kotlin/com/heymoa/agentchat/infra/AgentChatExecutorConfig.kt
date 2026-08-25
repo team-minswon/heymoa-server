@@ -10,29 +10,59 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 
 /**
- * agent 채팅 SSE 중계 전용 executor. 일반 applicationTaskExecutor·STOMP 스케줄러(heartbeat)와 분리해,
- * 오래 열리는 스트림이 공용 스레드를 점유하지 않게 한다.
+ * agent 채팅 전용 executor 둘. 일반 `applicationTaskExecutor`·STOMP 스케줄러와 분리해, 오래
+ * 도는 작업이 공용 스레드를 점유하지 않게 한다.
+ *
+ * **턴 실행과 구독을 한 풀에 두지 않는다.** 한 풀이면 구독 거부가 곧 **턴의 죽음**이 된다 —
+ * 브라우저가 하나 더 붙는 것이 답을 만들던 실행을 밀어내는 셈이다. 세는 것이 서로 다르다:
+ * 하나는 **동시에 도는 턴**이고 다른 하나는 **붙어 있는 연결**이다.
  */
 @Configuration
 class AgentChatExecutorConfig {
-    @Bean(AGENT_CHAT_SSE_EXECUTOR, destroyMethod = "shutdown")
-    fun agentChatSseExecutor(): ThreadPoolTaskExecutor = ThreadPoolTaskExecutor().apply {
-        // SSE 스트림은 수명 내내 스레드를 점유하므로 큐잉이 곧 굶주림이다.
-        // core=max로 즉시 확장하고 queue=0(SynchronousQueue)으로 초과 요청은 즉시 거부한다.
-        corePoolSize = MAX_CONCURRENT_STREAMS
-        maxPoolSize = MAX_CONCURRENT_STREAMS
+    /**
+     * **동시에 도는 턴**을 센다. 릴레이는 수명 내내 스레드를 점유하므로 큐잉이 곧 굶주림이다 —
+     * `queue=0`이라 33번째는 기다리지 않고 즉시 거부되고, 호출부가 그 거부를
+     * `FAILED(CAPACITY_EXCEEDED)`로 굳혀 알린다. **거부가 조용히 사라지면 안 된다**: 턴 행이
+     * 이미 있어 화면이 영원히 스피너가 된다.
+     *
+     * 32는 **heymoa-ai의 동시 처리 용량에 묶인 값**이라 서버만 올릴 수 없다. 대화가 여럿 살면
+     * 한 사람이 슬롯을 여럿 먹는다. 되짚을 신호는 `agentchat.turn.active`가 32에 붙는 빈도이고,
+     * 손대는 순서는 **큐 크기 → 풀 크기**다.
+     */
+    @Bean(AGENT_CHAT_TURN_EXECUTOR, destroyMethod = "shutdown")
+    fun agentChatTurnExecutor(): ThreadPoolTaskExecutor = ThreadPoolTaskExecutor().apply {
+        corePoolSize = MAX_CONCURRENT_TURNS
+        maxPoolSize = MAX_CONCURRENT_TURNS
         queueCapacity = 0
-        setAllowCoreThreadTimeOut(true) // 유휴 스레드는 keepAlive 후 회수
+        setAllowCoreThreadTimeOut(true)
         keepAliveSeconds = 60
-        setThreadNamePrefix("agent-chat-sse-")
-        // 요청 스레드의 MDC를 중계 스레드로 옮긴다. 안 하면 SSE 중계 실패 로그에 requestId가
-        // 안 붙어, 상관 ID가 가장 필요한 장시간 요청을 추적할 수 없다.
+        setThreadNamePrefix("agent-chat-turn-")
+        // 요청 스레드의 MDC를 중계 스레드로 옮긴다. 안 하면 중계 실패 로그에 requestId가 안 붙어,
+        // 상관 ID가 가장 필요한 장시간 작업을 추적할 수 없다.
         setTaskDecorator(mdcPropagating())
         initialize()
     }
 
     /**
-     * web 방향 heartbeat 전용 스케줄러. 중계 executor와 **분리해야** 한다 — 중계 스레드가 상한(32)까지
+     * **붙어 있는 연결**을 센다. 턴보다 넉넉한 이유: 한 턴에 탭이 여럿 붙을 수 있고, 여기서
+     * 거부되는 것은 **503일 뿐 턴은 계속 돈다.** 브라우저가 다시 붙으면 이어받는다.
+     *
+     * 64도 안 잰 값이다. 「사람당 탭 몇 개」를 재고 다시 정해야 한다.
+     */
+    @Bean(AGENT_CHAT_SUBSCRIPTION_EXECUTOR, destroyMethod = "shutdown")
+    fun agentChatSubscriptionExecutor(): ThreadPoolTaskExecutor = ThreadPoolTaskExecutor().apply {
+        corePoolSize = MAX_CONCURRENT_SUBSCRIPTIONS
+        maxPoolSize = MAX_CONCURRENT_SUBSCRIPTIONS
+        queueCapacity = 0
+        setAllowCoreThreadTimeOut(true)
+        keepAliveSeconds = 60
+        setThreadNamePrefix("agent-chat-sub-")
+        setTaskDecorator(mdcPropagating())
+        initialize()
+    }
+
+    /**
+     * web 방향 heartbeat 전용 스케줄러. 중계 executor와 **분리해야** 한다 — 중계 스레드가 상한까지
      * 다 차도 이미 열린 스트림의 keepalive는 계속 나가야 하기 때문이다.
      *
      * 작업은 comment 한 줄 전송이지만 emitter.send는 서블릿 출력의 blocking write다 — 읽지 않는
@@ -66,9 +96,16 @@ class AgentChatExecutorConfig {
     }
 
     companion object {
-        const val AGENT_CHAT_SSE_EXECUTOR = "agentChatSseExecutor"
+        const val AGENT_CHAT_TURN_EXECUTOR = "agentChatTurnExecutor"
+        const val AGENT_CHAT_SUBSCRIPTION_EXECUTOR = "agentChatSubscriptionExecutor"
         const val AGENT_CHAT_HEARTBEAT_SCHEDULER = "agentChatHeartbeatScheduler"
-        private const val MAX_CONCURRENT_STREAMS = 32
-        private const val HEARTBEAT_THREADS = MAX_CONCURRENT_STREAMS / 4
+
+        /** 동시에 **도는 턴**. heymoa-ai의 처리 용량에 묶인 값이라 서버만 못 올린다. */
+        const val MAX_CONCURRENT_TURNS = 32
+
+        /** 동시에 **붙어 있는 연결**. 여기서 거부되면 503이고 턴은 계속 돈다. */
+        const val MAX_CONCURRENT_SUBSCRIPTIONS = 64
+
+        private const val HEARTBEAT_THREADS = MAX_CONCURRENT_SUBSCRIPTIONS / 4
     }
 }
