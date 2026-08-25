@@ -4,8 +4,10 @@ import com.heymoa.agentchat.application.exception.AgentChatNotFoundException
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatMessage
 import com.heymoa.agentchat.domain.AgentChatMessageRole
+import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
+import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
 import com.heymoa.note.infra.persistence.NoteJpaRepository
@@ -16,6 +18,7 @@ import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import java.time.Instant
 
 class GetAgentChatMessagesServiceIT(
     private val service: GetAgentChatMessagesService,
@@ -24,6 +27,8 @@ class GetAgentChatMessagesServiceIT(
     private val fixtures: Fixtures,
     private val noteJpaRepository: NoteJpaRepository,
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
+    private val startHandler: StartAgentChatTurnHandler,
+    private val turnRepository: AgentChatTurnRepository,
 ) : AbstractIntegrationTest() {
     private fun fixture() = fixtures.memberWithNote()
 
@@ -35,12 +40,12 @@ class GetAgentChatMessagesServiceIT(
         val f = fixture()
         val chat = agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, "대화"))
         val chatId = requireNotNull(chat.id)
-        agentChatMessageJpaRepository.saveAndFlush(AgentChatMessage.createUser(chatId, "질문", emptyList()))
+        agentChatMessageJpaRepository.saveAndFlush(AgentChatMessage.createUser(chatId, null, "질문", emptyList()))
         agentChatMessageJpaRepository.saveAndFlush(
-            AgentChatMessage.createAssistant(chatId, "답변", emptyList()),
+            AgentChatMessage.createAssistant(chatId, null, "답변", emptyList()),
         )
 
-        val messages = service(f.userId, chatId)
+        val messages = service(f.userId, chatId).messages
 
         assertThat(messages).hasSize(2)
         assertThat(messages[0].role).isEqualTo(AgentChatMessageRole.USER)
@@ -55,6 +60,7 @@ class GetAgentChatMessagesServiceIT(
         agentChatMessageJpaRepository.saveAndFlush(
             AgentChatMessage.createTool(
                 chatId,
+                null,
                 "테스트님이 승인 → Linear 이슈 생성",
                 "linear.create_issue",
                 "APPROVED",
@@ -63,7 +69,7 @@ class GetAgentChatMessagesServiceIT(
             ),
         )
 
-        val message = service(f.userId, chatId).single()
+        val message = service(f.userId, chatId).messages.single()
 
         assertThat(message.role).isEqualTo(AgentChatMessageRole.TOOL)
         val toolEvent = requireNotNull(message.toolEvent)
@@ -82,11 +88,11 @@ class GetAgentChatMessagesServiceIT(
         val f = fixture()
         val chatId = newChatId(f.userId, f.workspaceId)
         agentChatMessageJpaRepository.saveAndFlush(
-            AgentChatMessage.createUser(chatId, "질문", listOf(ScopeRef(ScopeRefKind.NOTE, f.noteId, "저장 당시 제목"))),
+            AgentChatMessage.createUser(chatId, null, "질문", listOf(ScopeRef(ScopeRefKind.NOTE, f.noteId, "저장 당시 제목"))),
         )
         noteJpaRepository.saveAndFlush(f.note.apply { updateTitle("이름이 바뀐 회의") })
 
-        assertThat(service(f.userId, chatId).single().scope.single().title).isEqualTo("이름이 바뀐 회의")
+        assertThat(service(f.userId, chatId).messages.single().scope.single().title).isEqualTo("이름이 바뀐 회의")
     }
 
     /**
@@ -98,12 +104,12 @@ class GetAgentChatMessagesServiceIT(
         val f = fixture()
         val chatId = newChatId(f.userId, f.workspaceId)
         agentChatMessageJpaRepository.saveAndFlush(
-            AgentChatMessage.createUser(chatId, "질문", listOf(ScopeRef(ScopeRefKind.NOTE, f.noteId, "지워질 회의"))),
+            AgentChatMessage.createUser(chatId, null, "질문", listOf(ScopeRef(ScopeRefKind.NOTE, f.noteId, "지워질 회의"))),
         )
         noteJpaRepository.deleteById(f.noteId)
         noteJpaRepository.flush()
 
-        val scope = service(f.userId, chatId).single().scope
+        val scope = service(f.userId, chatId).messages.single().scope
         // 항목 자체는 안 사라진다 — 그때 무엇을 봤는지는 기록이고, 살아 있는지만 지금 판정한다.
         assertThat(scope.single().id).isEqualTo(f.noteId)
         assertThat(scope.single().title).isNull()
@@ -119,7 +125,7 @@ class GetAgentChatMessagesServiceIT(
         val f = fixture()
         val chatId = newChatId(f.userId, f.workspaceId)
         agentChatMessageJpaRepository.saveAndFlush(
-            AgentChatMessage.createUser(chatId, "질문", listOf(ScopeRef(ScopeRefKind.NOTE, f.noteId))),
+            AgentChatMessage.createUser(chatId, null, "질문", listOf(ScopeRef(ScopeRefKind.NOTE, f.noteId))),
         )
         workspaceMemberJpaRepository.deleteAll(
             workspaceMemberJpaRepository.findAll().filter { it.userId == f.userId },
@@ -127,6 +133,48 @@ class GetAgentChatMessagesServiceIT(
 
         assertThatThrownBy { service(f.userId, chatId) }
             .isInstanceOf(WorkspaceNotFoundException::class.java)
+    }
+
+    /**
+     * **한 번 읽고 둘을 파생한다.** 두 번 읽으면 READ_COMMITTED 에서 서로 다른 스냅샷을 봐서,
+     * 그 사이 새 턴이 시작되면 `activeTurn=null` 인데 `lastTurn=IN_PROGRESS` 같은
+     * **자기모순 응답**이 나간다.
+     */
+    @Test
+    fun `도는 턴이 있으면 activeTurn 과 lastTurn 이 같은 행이다`() {
+        val f = fixture()
+        val chatId = newChatId(f.userId, f.workspaceId)
+        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+
+        val history = service(f.userId, chatId)
+
+        assertThat(history.activeTurn?.id).isEqualTo(turnId)
+        assertThat(history.lastTurn?.id).isEqualTo(turnId)
+    }
+
+    @Test
+    fun `턴이 끝나면 activeTurn 만 비고 lastTurn 은 남는다`() {
+        val f = fixture()
+        val chatId = newChatId(f.userId, f.workspaceId)
+        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        turnRepository.settle(turnId, AgentChatTurnStatus.FAILED, TurnFailureCode.UPSTREAM_ERROR, Instant.now())
+
+        val history = service(f.userId, chatId)
+
+        assertThat(history.activeTurn).isNull()
+        assertThat(history.lastTurn?.id).isEqualTo(turnId)
+        assertThat(history.lastTurn?.failureCode).isEqualTo(TurnFailureCode.UPSTREAM_ERROR)
+    }
+
+    @Test
+    fun `턴이 하나도 없으면 둘 다 null 이다`() {
+        val f = fixture()
+        val chatId = newChatId(f.userId, f.workspaceId)
+
+        val history = service(f.userId, chatId)
+
+        assertThat(history.activeTurn).isNull()
+        assertThat(history.lastTurn).isNull()
     }
 
     @Test

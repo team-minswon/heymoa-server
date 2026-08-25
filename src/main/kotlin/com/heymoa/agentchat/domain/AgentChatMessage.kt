@@ -22,6 +22,16 @@ import org.hibernate.type.SqlTypes
 class AgentChatMessage private constructor(
     @Column(name = "chat_id", length = 13, nullable = false)
     val chatId: String,
+    /**
+     * 이 행이 **어느 실행 소속인가.** 실패한 턴의 도구 행이 어디 것인지 알아야 화면을 그리고,
+     * 재시도했을 때 앞 시도의 기록과 이번 시도가 안 섞인다.
+     *
+     * nullable 인 이유는 `V31` 전에 만들어진 행뿐이다 — **새 코드는 항상 채운다.**
+     * 턴을 지워도 이 값만 비워지고 행은 남는다(`ON DELETE SET NULL`): 대화 기록이 실행
+     * 기록보다 오래 산다.
+     */
+    @Column(name = "turn_id", length = 13)
+    val turnId: String?,
     @Enumerated(EnumType.STRING)
     @Column(length = 20, nullable = false)
     val role: AgentChatMessageRole,
@@ -91,33 +101,38 @@ class AgentChatMessage private constructor(
          * 남는다 — 읽을 때 재검증이 어차피 지금 제목으로 덮고, 그 사이 이름이 바뀌거나 권한을
          * 잃어도 raw 행에는 옛 제목이 그대로 있다.
          */
-        fun createUser(chatId: String, content: String, scope: List<ScopeRef>): AgentChatMessage = AgentChatMessage(
-            chatId,
-            AgentChatMessageRole.USER,
-            content,
-            scope.map { it.copy(title = null) }.ifEmpty { null },
-            null,
-            null,
-            null,
-            null,
-            null,
-        )
+        fun createUser(chatId: String, turnId: String?, content: String, scope: List<ScopeRef>): AgentChatMessage =
+            AgentChatMessage(
+                chatId,
+                turnId,
+                AgentChatMessageRole.USER,
+                content,
+                scope.map { it.copy(title = null) }.ifEmpty { null },
+                null,
+                null,
+                null,
+                null,
+                null,
+            )
 
         /** 확정된 답변. 실제로 본 것을 함께 굳힌다. */
-        fun createAssistant(chatId: String, content: String, refs: List<ScopeRef>): AgentChatMessage = AgentChatMessage(
-            chatId,
-            AgentChatMessageRole.ASSISTANT,
-            content,
-            null,
-            refs.ifEmpty { null },
-            null,
-            null,
-            null,
-            null,
-        )
+        fun createAssistant(chatId: String, turnId: String?, content: String, refs: List<ScopeRef>): AgentChatMessage =
+            AgentChatMessage(
+                chatId,
+                turnId,
+                AgentChatMessageRole.ASSISTANT,
+                content,
+                null,
+                refs.ifEmpty { null },
+                null,
+                null,
+                null,
+                null,
+            )
 
         fun createTool(
             chatId: String,
+            turnId: String?,
             content: String,
             toolName: String,
             toolDecision: String?,
@@ -125,6 +140,7 @@ class AgentChatMessage private constructor(
             toolUrl: String?,
         ): AgentChatMessage = AgentChatMessage(
             chatId,
+            turnId,
             AgentChatMessageRole.TOOL,
             content,
             null,

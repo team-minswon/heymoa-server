@@ -1,16 +1,29 @@
 package com.heymoa.agentchat.application
 
+import com.heymoa.agentchat.application.dto.AgentChatEvent
 import com.heymoa.agentchat.application.exception.AgentChatStreamException
+import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ScopeRef
+import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.agentchat.infra.AgentChatMetrics
 import com.heymoa.user.application.UserNameHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import org.springframework.web.client.ResourceAccessException
+import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 
 /**
- * agent 채팅 메시지 중계: 소유·멤버십 검증 → 크리덴셜 → 유저 메시지 tee → AI SSE passthrough →
- * 정상 종료 시 assistant tee. 검증·크리덴셜이 tee보다 먼저다(탈퇴자 메시지가 히스토리에 남지 않게).
+ * agent 채팅 중계: 크리덴셜 → AI SSE 를 읽어 **이벤트 버퍼로 옮김** → 정상 종료 시 assistant tee.
+ *
+ * ★ **브라우저 연결을 모른다.** 예전에는 `isCancelled` 로 연결 상태를 인자로 받았고, 그래서
+ * 와이파이가 끊긴 것뿐인데 턴이 죽었다. 이제 끊김은 **구독 해제일 뿐**이고, 「멈출 때인가」는
+ * [AgentChatTurnRepository.touch] 의 반환 행수가 답한다 — 0행이면 취소나 워치독이 밖에서 이미
+ * 굳혔다는 뜻이다. **쿼리를 더 안 쓴다.**
+ *
+ * 이벤트는 [AgentChatEventBuffer] 로 나간다. 구독자가 0이어도 정상이다 — 탭을 닫아도 답이
+ * 끝까지 만들어지는 것이 이 이슈의 이유다.
  */
 @Service
 class RelayAgentChatMessageService(
@@ -21,6 +34,9 @@ class RelayAgentChatMessageService(
     private val toolApprovalEventHandler: ToolApprovalEventHandler,
     private val dispatchAgentChatHandler: DispatchAgentChatHandler,
     private val scopeAccessHandler: ScopeAccessHandler,
+    private val turnRepository: AgentChatTurnRepository,
+    private val eventBuffer: AgentChatEventBuffer,
+    private val clock: Clock,
     private val metrics: AgentChatMetrics,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -43,17 +59,11 @@ class RelayAgentChatMessageService(
         return scopeAccessHandler.resolveWithin(chat.workspaceId, noteIds, projectIds)
     }
 
-    fun relay(
-        userId: String,
-        chatId: String,
-        message: String,
-        scope: List<ScopeRef>,
-        isCancelled: () -> Boolean = { false },
-        onEvent: (String, String) -> Unit,
-    ) {
+    fun relay(userId: String, chatId: String, turnId: String, message: String, scope: List<ScopeRef>) {
         // 이 스트림이 등록한 승인만 만료 대상이다 — 같은 챗에 동시 스트림이 가능하므로 chatId 전체를
         // 만료시키면 다른 활성 스트림의 승인까지 죽는다.
         val registeredApprovalIds = mutableSetOf<String>()
+        val ticker = ProgressTicker(turnId)
         val startedAt = System.nanoTime()
         var eventCount = 0
         // 기본값을 실패로 둔다. 성공 경로가 끝까지 갔을 때만 덮어쓰므로, 중간 어디서 예외가
@@ -64,9 +74,8 @@ class RelayAgentChatMessageService(
             val chat = agentChatAccessHandler.requireOwnedChatWithCurrentMembership(userId, chatId)
             val credentials = toolCredentialsHandler.buildForWorkspace(chat.workspaceId)
             val requestedBy = userNameHandler.requireName(userId)
-            // **이 질문에 붙인 범위를 USER 행에 굳힌다.** 히스토리가 「그때 무엇을 붙였나」를
-            // 그대로 들고 있어야 지난 질문의 칩이 그려진다.
-            appendAgentChatMessageHandler.appendUser(chatId, message, scope)
+            // 질문 행은 턴 행과 **한 트랜잭션**으로 이미 들어갔다
+            // ([AgentChatTurnCreationHandler]). 여기서 또 저장하면 두 벌이 된다.
 
             // 스트림 스코프 toolCallId→tool 맵. tool_call_result는 toolCallId로만 시작 이벤트와
             // 짝을 이루므로(tool_call_start 또는 tool_approval_request) result tee의 toolName은
@@ -80,16 +89,17 @@ class RelayAgentChatMessageService(
                 requestedBy,
                 message,
                 credentials.credentials,
-                // 취소 확인은 SSE 입력 행마다 한다 — 승인 대기 중에는 이름 있는 이벤트가 없고
-                // keepalive comment만 흐르므로 onEvent에만 걸면 끊긴 연결을 영영 감지하지 못한다.
+                // 진전 표시를 SSE 입력 행마다 확인한다 — 승인 대기 중에는 이름 있는 이벤트가 없고
+                // keepalive comment만 흐르므로 이벤트에만 걸면 그 구간이 통째로 안 밀린다.
+                //
+                // **touch 한 번이 두 가지를 한다**: updated_at 을 밀어 워치독에게 살아 있다고
+                // 알리고, 그 반환 행수로 「밖에서 끝났나」를 답한다. 0행이면 취소나 워치독이
+                // 이미 굳혔다는 뜻이라 스스로 빠져나간다 — 막지 않으면 확정된 턴 위로 이벤트가
+                // 계속 쌓이고 **답이 실패한 턴에 저장된다**(히스토리엔 답이 있는데 배너는 실패).
                 onLine = {
-                    if (isCancelled()) {
-                        // **취소 판정은 여기서만 한다.** finally에서 isCancelled()를 다시 읽으면 그것은
-                        // "지금 연결이 끊겼나"이지 "왜 멈췄나"가 아니다 — upstream 실패로 emitter가
-                        // 에러로 닫히는 경합에서 진짜 실패가 취소로 둔갑하고, 그러면 그 실패가
-                        // 로그에서도 지표에서도 사라진다.
+                    if (ticker.settledOutside()) {
                         outcome = AgentChatMetrics.OUTCOME_CANCELLED
-                        throw AgentChatStreamException("클라이언트 연결이 종료되었습니다.")
+                        throw AgentChatStreamException("턴이 밖에서 확정되었습니다.")
                     }
                 },
             ) { name, data ->
@@ -107,18 +117,34 @@ class RelayAgentChatMessageService(
                             status,
                             url,
                         ->
-                        appendAgentChatMessageHandler.appendTool(chatId, content, toolName, decision, status, url)
+                        appendAgentChatMessageHandler.appendTool(
+                            chatId,
+                            turnId,
+                            content,
+                            toolName,
+                            decision,
+                            status,
+                            url,
+                        )
                     }?.let { registeredApprovalIds += it }
                 }
-                if (name == EVENT_MESSAGE_END) terminalEvent = name to data else onEvent(name, data)
+                if (name == EVENT_MESSAGE_END) terminalEvent = name to data else publish(chatId, name, data)
             }
             if (finalContent != null) {
-                // **`refs` 는 아직 안 채운다.** 「실제로 본 것」을 ai 가 말해 주는 자리가
-                // `message_end.refs` 인데, 그 프레임을 읽어 굳히는 것은 APP-482 가 ai 쪽 계약을
-                // 세운 뒤다. 지금은 빈 목록이라 컬럼이 null 로 남는다.
-                appendAgentChatMessageHandler.appendAssistant(chatId, finalContent, emptyList())
+                // ★ **굳히고 나서 저장한다.** 마지막 행을 읽은 직후 중지가 들어오면 취소가 먼저
+                // `CANCELLED` 로 굳히고 `turn_cancelled` 를 쏘는데, 여기서 순서를 뒤집으면
+                // 그 턴에 **답변 행과 `message_end` 가 함께 남는다** — 화면에 「중지됨」과 답이
+                // 같이 뜬다. 발행권을 못 얻었으면 이 답은 버린다.
+                if (turnRepository.settle(turnId, AgentChatTurnStatus.COMPLETED, null, clock.instant())) {
+                    // **`refs` 는 아직 안 채운다.** 「실제로 본 것」을 ai 가 말해 주는 자리가
+                    // `message_end.refs` 인데, 그 프레임을 읽어 굳히는 것은 APP-482 가 ai 쪽
+                    // 계약을 세운 뒤다. 지금은 빈 목록이라 컬럼이 null 로 남는다.
+                    appendAgentChatMessageHandler.appendAssistant(chatId, turnId, finalContent, emptyList())
+                    terminalEvent?.let { (name, data) -> publish(chatId, name, data) }
+                } else {
+                    log.info("밖에서 확정된 턴이라 답을 버립니다: chatId={}, turnId={}", chatId, turnId)
+                }
             }
-            terminalEvent?.let { (name, data) -> onEvent(name, data) }
             // finalContent가 null인 것은 AI가 error 이벤트로 끝냈다는 뜻이다(중계 자체는 정상).
             // 이 둘을 하나로 묶으면 "우리가 깨진 것"과 "AI가 깨진 것"이 지표에서 구분되지 않는다.
             outcome = if (finalContent != null) {
@@ -127,10 +153,12 @@ class RelayAgentChatMessageService(
                 AgentChatMetrics.OUTCOME_UPSTREAM_ERROR
             }
         } catch (exception: Exception) {
-            // 실패의 정체를 finally가 알 수 있게 잡아 두고 그대로 다시 던진다. 흐름은 바꾸지 않는다.
+            // 실패의 정체를 finally가 알 수 있게 잡아 둔다. **다시 던지지 않는다** — 이 중계는
+            // 요청 스레드가 아니라 턴 실행 스레드에서 도므로, 던져 봐야 받을 곳이 없다.
+            // 결과는 턴 행과 terminal 프레임으로 나간다.
             failure = exception
-            throw exception
         } finally {
+            settleTurn(chatId, turnId, outcome, failure)
             val elapsed = Duration.ofNanos(System.nanoTime() - startedAt)
             metrics.relayFinished(outcome, elapsed)
             // **성공도 남긴다.** 지금까지 agent 채팅은 실패 로그만 있어서 실패율의 분모가 없었고,
@@ -164,7 +192,83 @@ class RelayAgentChatMessageService(
         }
     }
 
+    private fun publish(chatId: String, name: String, data: String) {
+        eventBuffer.publish(AgentChatEvent(chatId, name, data))
+    }
+
+    /**
+     * 진전 표시. **중계 하나에 매인 상태다** — 이 서비스는 싱글턴이라 마지막 touch 시각을
+     * 필드로 두면 동시에 도는 턴들이 서로의 진전을 삼킨다. 그러면 한 턴이 바쁜 동안 다른 턴은
+     * `updated_at` 이 안 밀려 **워치독이 살아 있는 턴을 걷는다.**
+     *
+     * 토큰마다 UPDATE 하지 않으려고 주기를 두는데, 그 주기가 그대로 **「중지」가 실제로
+     * 멎기까지의 창**이 된다 — 화면에서는 즉시인데 그 사이 모델 토큰이 계속 나가고 비용이 든다.
+     * 트레이드오프이지 버그가 아니다.
+     */
+    private inner class ProgressTicker(private val turnId: String) {
+        private var lastTouchedAt: Instant = Instant.EPOCH
+
+        /** 찍고 **밖에서 끝났으면 true**를 준다. */
+        fun settledOutside(): Boolean {
+            val now = clock.instant()
+            if (now.isBefore(lastTouchedAt.plus(PROGRESS_INTERVAL))) return false
+            lastTouchedAt = now
+            return turnRepository.touch(turnId, now) == 0
+        }
+    }
+
+    /**
+     * 턴을 굳히고, **실제로 굳혔을 때만** terminal 프레임을 쏜다.
+     *
+     * 0행(= false)이면 취소나 워치독이 먼저 굳혔고 그쪽이 자기 프레임을 이미 쐈다는 뜻이다.
+     * 여기서 또 쏘면 화면에 실패와 취소가 **둘 다** 뜬다.
+     *
+     * `message_end`·`turn_cancelled`는 여기서 안 쏜다 — 전자는 성공 경로가 이미 흘려보냈고,
+     * 후자는 **취소 요청만** 쏜다(릴레이는 알아채고 스스로 나갈 뿐이다). 두 벌이 되면 안 된다.
+     */
+    private fun settleTurn(chatId: String, turnId: String, outcome: String, failure: Exception?) {
+        // 성공은 답을 저장하기 **전에** 이미 굳혔다(발행권을 그때 얻어야 했다).
+        if (outcome == AgentChatMetrics.OUTCOME_COMPLETED) return
+        val now = clock.instant()
+        // 밖에서 이미 끝난 것을 보고 나온 경우다. 굳힐 것도 쏠 것도 없다.
+        if (outcome == AgentChatMetrics.OUTCOME_CANCELLED) return
+
+        val code = failureCodeOf(outcome, failure)
+        if (turnRepository.settle(turnId, AgentChatTurnStatus.FAILED, code, now)) {
+            publish(
+                chatId,
+                EVENT_TURN_FAILED,
+                """{"turnId":"$turnId","code":"${code.name}","retryable":${code.retryable}}""",
+            )
+        }
+    }
+
+    /**
+     * ai 의 `error.code` 문자열을 그대로 쓰지 않는다 — 그쪽 코드 공간은 프롬프트·모델·도구가
+     * 늘 때마다 같이 늘어서 화면 분기의 근거로 못 쓴다.
+     */
+    private fun failureCodeOf(outcome: String, failure: Exception?): TurnFailureCode = when {
+        outcome == AgentChatMetrics.OUTCOME_UPSTREAM_ERROR -> TurnFailureCode.UPSTREAM_ERROR
+
+        failure is AgentChatStreamException -> failure.failureCode
+
+        // 연결 거부·DNS 실패·connect/read timeout 은 `RestClient` 가 이것으로 던진다.
+        // **일시적인 upstream 장애다** — INTERNAL_ERROR 로 굳히면 재시도 버튼이 사라진다.
+        failure is ResourceAccessException -> TurnFailureCode.UPSTREAM_ERROR
+
+        else -> TurnFailureCode.INTERNAL_ERROR
+    }
+
     companion object {
         private const val EVENT_MESSAGE_END = "message_end"
+
+        /** 실패로 굳힌 쪽이 쏜다. **사람이 읽을 문구를 안 싣는다** — 화면이 닫힌 코드로 만든다. */
+        private const val EVENT_TURN_FAILED = "turn_failed"
+
+        /**
+         * 진전을 찍는 주기. **안 잰 값이다.** 토큰마다 UPDATE 하지 않으려는 값인데, 그대로
+         * 「중지」가 실제로 멎기까지의 창이 된다.
+         */
+        private val PROGRESS_INTERVAL: Duration = Duration.ofMillis(1500)
     }
 }
