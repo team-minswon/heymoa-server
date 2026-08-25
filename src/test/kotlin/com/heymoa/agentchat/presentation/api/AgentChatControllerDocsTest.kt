@@ -10,6 +10,7 @@ import com.heymoa.agentchat.application.AgentChatTurnRepository
 import com.heymoa.agentchat.application.CancelAgentChatTurnService
 import com.heymoa.agentchat.application.CreateAgentChatService
 import com.heymoa.agentchat.application.GetAgentChatMessagesService
+import com.heymoa.agentchat.application.GetAgentChatsService
 import com.heymoa.agentchat.application.RelayAgentChatMessageService
 import com.heymoa.agentchat.application.StartAgentChatTurnHandler
 import com.heymoa.agentchat.application.StartedTurn
@@ -20,8 +21,10 @@ import com.heymoa.agentchat.application.dto.AgentChatEventStream
 import com.heymoa.agentchat.application.dto.AgentChatHistoryResult
 import com.heymoa.agentchat.application.dto.AgentChatMessageResult
 import com.heymoa.agentchat.application.dto.AgentChatResult
+import com.heymoa.agentchat.application.dto.AgentChatSummary
 import com.heymoa.agentchat.application.dto.ClaimedApproval
 import com.heymoa.agentchat.application.dto.CreateAgentChatCommand
+import com.heymoa.agentchat.application.dto.RunningTurn
 import com.heymoa.agentchat.application.dto.ToolEventResult
 import com.heymoa.agentchat.application.exception.AgentChatNotFoundException
 import com.heymoa.agentchat.application.exception.AgentChatTurnInProgressException
@@ -88,6 +91,9 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
 
     @MockkBean
     private lateinit var getAgentChatMessagesService: GetAgentChatMessagesService
+
+    @MockkBean
+    private lateinit var getAgentChatsService: GetAgentChatsService
 
     @MockkBean
     private lateinit var relayAgentChatMessageService: RelayAgentChatMessageService
@@ -1307,6 +1313,112 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
         // 100 이 아니라 128 로 구독한다 — 그래야 옛 승인 카드가 재생에 안 섞인다.
         verify(exactly = 1) { subscribeAgentChatEventsService(DocsFixtures.MEMBER_ID, chatId, 128) }
         verify(exactly = 0) { subscribeAgentChatEventsService(DocsFixtures.MEMBER_ID, chatId, 100) }
+    }
+
+    private val chatsDescription =
+        "그 워크스페이스의 **내** 대화 목록. updatedAt 내림차순 최근 50개이고, 첫 번째가 마지막으로 쓴 대화다. " +
+            "**대화는 개인 것이라** 같은 워크스페이스의 남의 대화는 안 나온다. " +
+            "runningTurn 은 살아 있는 턴이고 없으면 null 이다 — **본문도 대기 중인 승인도 안 나른다.**"
+
+    @Test
+    @WithMockMember
+    fun `대화 목록을 조회한다`() {
+        every { getAgentChatsService(DocsFixtures.MEMBER_ID, DocsFixtures.WORKSPACE_ID) } returns listOf(
+            AgentChatSummary(
+                chatId,
+                "배포 게이트를 만들어줘",
+                Instant.parse("2026-07-22T00:00:02Z"),
+                RunningTurn(turnId, AgentChatTurnStatus.WAITING_APPROVAL),
+            ),
+            AgentChatSummary(
+                "0K9GVJT2C4Q9Z",
+                "새 대화",
+                Instant.parse("2026-07-21T00:00:00Z"),
+                null,
+            ),
+        )
+
+        mockMvc.perform(
+            get("/v1/workspaces/{workspaceId}/agent-chats", DocsFixtures.WORKSPACE_ID)
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.chats[0].chatId").value(chatId))
+            // **승인 대기도 「도는 턴」이다** — 이 자리의 질문은 「배지를 붙일까」다.
+            .andExpect(jsonPath("$.data.chats[0].runningTurn.status").value("WAITING_APPROVAL"))
+            .andExpect(jsonPath("$.data.chats[1].runningTurn").value(nullValue()))
+            // title 은 절대 null 이 아니다.
+            .andExpect(jsonPath("$.data.chats[1].title").value("새 대화"))
+            .andDo(
+                document(
+                    identifier = "getAgentChats_Success",
+                    resourceDetails = agentChatResource(
+                        "대화 목록 조회",
+                        chatsDescription,
+                        responseSchema = "AgentChatsResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(
+                            tsidParameter("workspaceId", "워크스페이스의 13자리 TSID", DocsFixtures.WORKSPACE_ID),
+                        ),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                fieldWithPath("data.chats").description("최근 50개. updatedAt 내림차순")
+                                    .docsField(JsonFieldType.ARRAY),
+                                tsidField("data.chats[].chatId", "대화의 13자리 TSID", chatId),
+                                fieldWithPath("data.chats[].title").description(
+                                    "대화 제목. **절대 null 이 아니다** — 빈 값이면 「새 대화」다",
+                                ).docsField(JsonFieldType.STRING, example = "배포 게이트를 만들어줘"),
+                                instantField("data.chats[].updatedAt", "마지막 활동 시각"),
+                                fieldWithPath("data.chats[].runningTurn").description(
+                                    "살아 있는 턴. 없으면 null 이고 그때 이 줄에는 배지가 안 붙는다. " +
+                                        "**본문도 대기 중인 승인도 안 싣는다** — 목록은 폴링으로 돌고 " +
+                                        "50개분 본문이 주기마다 흐를 이유가 없다",
+                                ).optional().docsField(JsonFieldType.OBJECT, nullable = true, contractRequired = true),
+                                tsidField("data.chats[].runningTurn.turnId", "도는 턴의 13자리 TSID", turnId),
+                                fieldWithPath("data.chats[].runningTurn.status").description(
+                                    "**둘뿐이다** — IN_PROGRESS 와 WAITING_APPROVAL. 확정된 턴은 여기 안 들어온다",
+                                ).optional().docsField(
+                                    JsonFieldType.STRING,
+                                    contractRequired = true,
+                                    example = "WAITING_APPROVAL",
+                                    enumValues = AgentChatTurnStatus.LIVE.map { it.name },
+                                ),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+    }
+
+    /** 없는 워크스페이스와 남의 워크스페이스를 **같은 오류로 접는다** — 갈라 답하면 존재가 샌다. */
+    @Test
+    @WithMockMember
+    fun `워크스페이스 멤버가 아니면 목록이 404 다`() {
+        every { getAgentChatsService(any(), any()) } throws WorkspaceNotFoundException()
+
+        mockMvc.perform(
+            get("/v1/workspaces/{workspaceId}/agent-chats", DocsFixtures.WORKSPACE_ID)
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("WORKSPACE_NOT_FOUND"))
+            .andDo(
+                document(
+                    identifier = "getAgentChats_WorkspaceNotFoundException",
+                    resourceDetails = agentChatResource(
+                        "대화 목록 조회",
+                        chatsDescription,
+                        responseSchema = "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(
+                            tsidParameter("workspaceId", "워크스페이스의 13자리 TSID", DocsFixtures.WORKSPACE_ID),
+                        ),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
     }
 
     private fun agentChatResource(
