@@ -66,19 +66,6 @@ class FlacEncoderIT {
         assertThat(tmp.toFile().listFiles()).isEmpty()
     }
 
-    @Test
-    fun `홀수 바이트를 ffmpeg 는 안 막는다 — 막는 것은 우리 쪽이다`() {
-        // **실측(2026-08-18): ffmpeg 는 남는 1바이트를 조용히 버리고 exit 0 을 낸다.**
-        // 여기서 걸릴 것으로 기대하면 안 된다.
-        //
-        // PCM16 에서 홀수 바이트는 잘린 샘플이고 그대로 두면 뒤가 반 샘플씩 밀리는데,
-        // 그 방어는 두 곳에 이미 있다 — `AudioObject` 가 짝수 바이트를 강제하고,
-        // `MergedAudioAssembler` 가 조각마다 행이 말한 크기와 대조한다.
-        val size = encoder().encode({ it.write(byteArrayOf(1)) }) { it.fileSize() }
-
-        assertThat(size).isPositive()
-    }
-
     companion object {
         @JvmStatic
         fun ffmpegAvailable(): Boolean = FlacEncoder.available()

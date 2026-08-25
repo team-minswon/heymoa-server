@@ -1,5 +1,8 @@
 package com.heymoa.transcription.application
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.heymoa.note.application.event.NoteTranscriptFinalEvent
 import com.heymoa.note.application.event.NoteTranscriptPartialEvent
@@ -33,6 +36,7 @@ import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.util.unit.DataSize
 import java.net.URI
@@ -401,6 +405,33 @@ class TranscriptionStreamHandlerTest :
                 fixture.handler.stop(sessionId, 0)
 
                 verify { fixture.lifecycle.sealAudio(sessionId, any(), any(), null, RecordingSeal.TRUNCATED) }
+            }
+
+            // **결손이 머리인지 꼬리인지는 봉인 로그 한 줄에서 갈려야 한다.** 그 판정을
+            // `headMs` 가 지므로, 이 값이 첫 조각을 가리키는지만 확인한다. 조각마다
+            // 갱신되면 늘 0 에 가깝게 나와서 앞이 잘린 세션을 영영 못 본다.
+            it("봉인 로그의 headMs 는 첫 조각 기준이고 뒤 조각으로 밀리지 않는다") {
+                val logger = LoggerFactory.getLogger(TranscriptionStreamHandler::class.java) as Logger
+                val appender = ListAppender<ILoggingEvent>().apply { start() }
+                logger.addAppender(appender)
+                try {
+                    val fixture = fixture(drainTimeout = Duration.ofMillis(50))
+                    fixture.connect()
+                    Thread.sleep(150) // 활성화와 첫 조각 사이 — headMs 가 잡아야 할 공백
+                    fixture.audio()
+                    Thread.sleep(150) // 조각 사이 — 여기로 밀리면 안 된다
+                    fixture.audio()
+
+                    fixture.handler.stop(sessionId, 0)
+
+                    val seal = appender.list.map { it.formattedMessage }.first { it.startsWith("세션 오디오 봉인") }
+                    val headMs = requireNotNull(Regex("headMs=(\\d+)").find(seal)).groupValues[1].toLong()
+                    withClue("headMs=$headMs · 첫 조각 기준이면 ~150, 조각마다 갱신하면 ~300") {
+                        (headMs in 100..250) shouldBe true
+                    }
+                } finally {
+                    logger.detachAppender(appender)
+                }
             }
 
             it("종료 응답이 안 오면 STT_PROVIDER_ERROR 로 중단한다") {
