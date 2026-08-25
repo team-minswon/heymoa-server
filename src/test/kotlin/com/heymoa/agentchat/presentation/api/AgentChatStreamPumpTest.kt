@@ -2,9 +2,12 @@ package com.heymoa.agentchat.presentation.api
 
 import com.heymoa.agentchat.application.AgentChatEventBuffer
 import com.heymoa.agentchat.application.dto.AgentChatEvent
+import com.heymoa.agentchat.application.dto.EVENT_STREAM_RESYNC
 import com.heymoa.agentchat.application.dto.STREAM_CLOSING_EVENTS
 import com.heymoa.agentchat.infra.AgentChatMetrics
+import io.mockk.Runs
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
 import io.mockk.verify
 import org.assertj.core.api.Assertions.assertThat
@@ -28,11 +31,17 @@ class AgentChatStreamPumpTest {
         mockk<AgentChatMetrics>(relaxed = true),
     )
 
-    private fun runPump(chatId: String, emitter: SseEmitter): CountDownLatch {
+    private fun runPump(
+        chatId: String,
+        emitter: SseEmitter,
+        replay: List<AgentChatEvent> = emptyList(),
+        drainThrough: Long = Long.MIN_VALUE,
+        keepOpen: Boolean = true,
+    ): CountDownLatch {
         val subscription = buffer.subscribe(chatId)
         val done = CountDownLatch(1)
         Executors.newSingleThreadExecutor().execute {
-            pump(subscription, emitter)
+            pump(subscription, emitter, replay, drainThrough, keepOpen)
             done.countDown()
         }
         return done
@@ -113,4 +122,103 @@ class AgentChatStreamPumpTest {
     /** 선에 실제로 나가는 바이트를 본다 — 빌더의 필드를 되읽으면 거울이 된다. */
     private fun renderOf(builder: SseEmitter.SseEventBuilder): String =
         builder.build().joinToString("") { it.data.toString() }
+
+    /** 재생이 먼저 나가고, 그 뒤에 실시간이 붙는다. 이음매가 없다. */
+    @Test
+    fun `재생을 먼저 쏘고 그 뒤에 실시간을 잇는다`() {
+        val emitter = mockk<SseEmitter>(relaxed = true)
+        val sent = mutableListOf<SseEmitter.SseEventBuilder>()
+        every { emitter.send(capture(sent)) } just Runs
+        val replay = listOf(
+            AgentChatEvent("c1", 5, "token", """{"delta":"안"}"""),
+            AgentChatEvent("c1", 6, "token", """{"delta":"녕"}"""),
+        )
+        val done = runPump("c1", emitter, replay, drainThrough = 6)
+
+        buffer.publish("c1", "message_end", """{"messageId":"m1"}""") { 7L }
+
+        assertThat(done.await(5, TimeUnit.SECONDS)).isTrue()
+        assertThat(sent).hasSize(3)
+        assertThat(renderOf(sent[0])).contains("id:5")
+        assertThat(renderOf(sent[1])).contains("id:6")
+        assertThat(renderOf(sent[2])).contains("id:7")
+    }
+
+    /**
+     * **재생한 번호를 큐에서 버리는 것이 요점이다.** 구독이 재생보다 먼저 붙으므로 큐에는
+     * 브라우저의 낡은 커서부터가 이미 차 있고, 안 버리면 겹치는 만큼 **답의 꼬리가 두 벌**
+     * 그려진다.
+     */
+    @Test
+    fun `재생한 번호가 큐에서 또 나오면 버린다`() {
+        val emitter = mockk<SseEmitter>(relaxed = true)
+        val sent = mutableListOf<SseEmitter.SseEventBuilder>()
+        every { emitter.send(capture(sent)) } just Runs
+        val subscription = buffer.subscribe("c1")
+        // 큐에 먼저 차 있는 것 — 재생이 이미 덮는 구간이다.
+        buffer.publish("c1", "token", """{"delta":"안"}""") { 5L }
+        val done = CountDownLatch(1)
+        Executors.newSingleThreadExecutor().execute {
+            pump(subscription, emitter, listOf(AgentChatEvent("c1", 5, "token", """{"delta":"안"}""")), 5)
+            done.countDown()
+        }
+
+        buffer.publish("c1", "message_end", """{"messageId":"m1"}""") { 6L }
+
+        assertThat(done.await(5, TimeUnit.SECONDS)).isTrue()
+        // 재생 1 + 종료 1. 큐의 5는 버려졌다.
+        assertThat(sent.map { renderOf(it) }.filter { it.contains("id:5") }).hasSize(1)
+    }
+
+    /** 유휴 대화에서 이것이 안 되면 화면의 재연결 타이머가 주기마다 빈 스트림을 다시 연다. */
+    @Test
+    fun `열어 두지 않기로 했으면 재생만 하고 닫는다`() {
+        val emitter = mockk<SseEmitter>(relaxed = true)
+
+        val done = runPump("c1", emitter, keepOpen = false)
+
+        assertThat(done.await(5, TimeUnit.SECONDS)).isTrue()
+        verify(exactly = 1) { emitter.complete() }
+    }
+
+    /** 재생 안에 종료 프레임이 있으면 그 뒤에 올 것이 없다. */
+    @Test
+    fun `재생에 종료 프레임이 있으면 거기서 닫는다`() {
+        val emitter = mockk<SseEmitter>(relaxed = true)
+        val sent = mutableListOf<SseEmitter.SseEventBuilder>()
+        every { emitter.send(capture(sent)) } just Runs
+        val replay = listOf(
+            AgentChatEvent("c1", 5, "message_end", """{"messageId":"m1"}"""),
+            AgentChatEvent("c1", 6, "token", "{}"),
+        )
+
+        val done = runPump("c1", emitter, replay, drainThrough = 6)
+
+        assertThat(done.await(5, TimeUnit.SECONDS)).isTrue()
+        assertThat(sent).hasSize(1)
+        verify(exactly = 1) { emitter.complete() }
+    }
+
+    /** `stream_resync` 는 스트림을 안 닫는다 — 닫으면 도는 턴의 나머지가 이 연결로 안 온다. */
+    @Test
+    fun `stream_resync 는 스트림을 안 닫는다`() {
+        val emitter = mockk<SseEmitter>(relaxed = true)
+
+        val done = runPump("c1", emitter, listOf(AgentChatEvent("c1", 9, EVENT_STREAM_RESYNC, "{}")), 9)
+
+        assertThat(done.await(1, TimeUnit.SECONDS)).isFalse()
+        verify(exactly = 0) { emitter.complete() }
+    }
+
+    /** 재생 중에 브라우저가 끊기면 그 자리에서 나간다 — 남은 재생을 헛되이 쏘지 않는다. */
+    @Test
+    fun `재생 중 전송이 실패하면 바로 나간다`() {
+        val emitter = mockk<SseEmitter>()
+        every { emitter.send(any<SseEmitter.SseEventBuilder>()) } throws IOException("broken pipe")
+
+        val done = runPump("c1", emitter, listOf(AgentChatEvent("c1", 1, "token", "{}")), 1)
+
+        assertThat(done.await(5, TimeUnit.SECONDS)).isTrue()
+        verify(exactly = 0) { emitter.complete() }
+    }
 }

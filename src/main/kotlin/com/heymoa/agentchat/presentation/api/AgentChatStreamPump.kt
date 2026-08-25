@@ -24,11 +24,41 @@ internal val HEARTBEAT_INTERVAL: Duration = Duration.ofSeconds(10)
  *
  * **끊긴 연결이 턴을 죽이지 않는다.** `send` 가 실패하면 이 구독만 닫고 나간다 — 릴레이는
  * 자기 버퍼에 계속 발행하고, 브라우저가 다시 붙으면 이어받는다.
+ *
+ * 이어받기로 열린 스트림은 [replay]를 **먼저** 쏘고 그 뒤 실시간을 잇는다. [drainThrough]
+ * 이하는 큐에서 나와도 버린다 — 구독이 재생보다 먼저 붙으므로 큐에는 브라우저의 낡은
+ * 커서부터가 이미 차 있고, 안 버리면 겹치는 만큼 **답의 꼬리가 두 벌** 그려진다.
+ *
+ * [keepOpen]이 거짓이면 재생만 하고 닫는다. **도는 턴이 없는데 열어 두면** 화면의 재연결
+ * 타이머가 주기마다 빈 스트림을 다시 연다.
  */
-internal fun pump(subscription: AgentChatEventBuffer.Subscription, emitter: SseEmitter) {
+internal fun pump(
+    subscription: AgentChatEventBuffer.Subscription,
+    emitter: SseEmitter,
+    replay: List<AgentChatEvent> = emptyList(),
+    drainThrough: Long = Long.MIN_VALUE,
+    keepOpen: Boolean = true,
+) {
     subscription.use {
+        // 재생이 먼저다. 구독은 이미 붙어 있고, 겹치는 것은 아래 드레인이 버린다.
+        for (event in replay) {
+            if (runCatching { emitter.send(frameOf(event)) }.isFailure) return
+            if (event.name in STREAM_CLOSING_EVENTS) {
+                emitter.complete()
+                return
+            }
+        }
+        // **도는 턴이 없으면 밀린 것만 주고 닫는다.** 열어 두면 화면의 재연결 타이머가
+        // 주기마다 빈 스트림을 다시 연다.
+        if (!keepOpen) {
+            emitter.complete()
+            return
+        }
         while (true) {
             val event = it.poll(HEARTBEAT_INTERVAL)
+            // **재생이 이미 덮은 번호를 버린다.** 구독이 재생보다 먼저 붙으므로 큐에는
+            // 브라우저의 낡은 커서부터가 차 있고, 안 버리면 답의 꼬리가 두 벌 그려진다.
+            if (event != null && event.seq <= drainThrough) continue
             val sent = runCatching { emitter.send(frameOf(event)) }
             // 전송 실패 = 브라우저가 끊겼다. 구독만 접고 나간다.
             if (sent.isFailure) return
