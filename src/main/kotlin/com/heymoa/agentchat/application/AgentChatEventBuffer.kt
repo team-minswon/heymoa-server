@@ -31,11 +31,22 @@ class AgentChatEventBuffer(private val clock: Clock, private val metrics: AgentC
     /**
      * 이벤트를 버퍼에 넣고 붙어 있는 구독자 전부에게 흘린다. **구독자가 없어도 정상이다** —
      * 탭을 닫아도 턴이 계속 도는 것이 이 설계의 요점이다.
+     *
+     * ★ **번호를 밖에서 뽑아 오지 않고 [nextSeq]로 받아 임계 구역 **안**에서 뽑는다.**
+     * 밖에서 뽑으면 「번호를 받았지만 아직 안 밀었다」는 창이 생기고, 그 사이에 다른
+     * 발행부가 더 큰 번호를 먼저 민다. 그러면 로그가 `[101, 100]` 순으로 굳고, 재생을 받은
+     * 브라우저의 `Last-Event-ID` 가 100 에서 멈춰 **다음 재접속이 101 을 또 받는다.**
+     * 발행부가 넷(릴레이·취소·워치독·컨트롤러)이라 실제로 겹치는 자리다 —
+     * 「토큰이 흐르는 중에 중지를 누른다」가 정확히 그 모양이다.
+     *
+     * 대가는 [nextSeq]가 블록을 새로 뗄 때(1,000 프레임에 한 번) UPDATE 하나가 이 구역 안에서
+     * 도는 것이다. 그 대화의 다른 발행이 그동안 기다린다.
      */
-    fun publish(event: AgentChatEvent) {
+    fun publish(chatId: String, name: String, data: String, nextSeq: () -> Long) {
         // compute 로 감싸 같은 대화의 publish·subscribe·evict 가 서로 끼어들지 못하게 한다.
         // 붙는 순간과 발행하는 순간이 갈리면 그 틈의 이벤트를 새 구독자가 통째로 놓친다.
-        buffers.compute(event.chatId) { _, existing ->
+        buffers.compute(chatId) { _, existing ->
+            val event = AgentChatEvent(chatId, nextSeq(), name, data)
             (existing ?: ChatBuffer(clock.instant())).apply { append(event, clock.instant(), metrics) }
         }
     }
@@ -59,6 +70,24 @@ class AgentChatEventBuffer(private val clock: Clock, private val metrics: AgentC
             (existing ?: ChatBuffer(clock.instant())).apply { attach(subscription) }
         }
         return subscription
+    }
+
+    /**
+     * 아직 안 굳은 프레임을 [sink]에 넘기고 **넘긴 것만** 비운다.
+     *
+     * **`computeIfPresent` 안에서 돈다 — 대화당 직렬화가 거기서 나온다.** 로그는 번호 순서로만
+     * 커밋돼야 하는데, 발행부가 넷(릴레이·취소·워치독·컨트롤러)이라 서로 다른 스레드가 같은
+     * 대화에 굳힌다. 이 호출을 `compute` 밖으로 빼면 순서 보장이 그 자리에서 사라진다.
+     *
+     * **[sink]가 던지면 안 비운다.** 반쯤 굳은 채로 비우면 그 자리가 곧 재생이 **에러 없이
+     * 건너뛰는 구멍**이 된다 — 다음 플러시는 그 다음 번호부터 넘기고, 읽는 쪽은 「그 사이엔
+     * 아무것도 없었다」로 읽는다.
+     *
+     * 링이 넘쳐 앞을 버려도 여기 있는 것은 안 줄어든다. 버리는 이유가 서로 달라서다 —
+     * 링은 「못 따라가는 구독자」, 로그는 「끝났고 조용하다」.
+     */
+    fun flushPending(chatId: String, sink: (List<AgentChatEvent>) -> Unit) {
+        buffers.computeIfPresent(chatId) { _, buffer -> buffer.apply { flushPending(sink) } }
     }
 
     /** 워치독 tick 이 부른다. 별도 스케줄러를 두지 않는다. */
@@ -107,11 +136,18 @@ class AgentChatEventBuffer(private val clock: Clock, private val metrics: AgentC
          * 링에서 앞이 잘려 나가면 같이 줄어든다.
          */
         private var replayFrom = 0
+
+        /**
+         * 아직 로그에 안 굳은 것. **링과 별개로 든다** — 링이 넘쳐 앞을 버려도 굳힐 의무는
+         * 그대로다. 여기 있는 것을 잃으면 재생에 구멍이 나고 오류가 안 난다.
+         */
+        private val pending = ArrayDeque<AgentChatEvent>()
         val subscribers = mutableSetOf<Subscription>()
         private var lastPublishedAt: Instant = createdAt
 
         fun append(event: AgentChatEvent, now: Instant, metrics: AgentChatMetrics) {
             events.addLast(event)
+            pending.addLast(event)
             if (events.size > MAX_BUFFERED_EVENTS) {
                 events.removeFirst()
                 replayFrom = (replayFrom - 1).coerceAtLeast(0)
@@ -121,6 +157,14 @@ class AgentChatEventBuffer(private val clock: Clock, private val metrics: AgentC
             if (event.name in STREAM_CLOSING_EVENTS) replayFrom = events.size
             lastPublishedAt = now
             subscribers.forEach { it.offer(event) }
+        }
+
+        fun flushPending(sink: (List<AgentChatEvent>) -> Unit) {
+            if (pending.isEmpty()) return
+            // **넘기고 나서 비운다.** 순서를 뒤집으면 sink 가 던졌을 때 그 묶음이 통째로 사라진다.
+            val batch = pending.toList()
+            sink(batch)
+            repeat(batch.size) { pending.removeFirst() }
         }
 
         fun attach(subscription: Subscription) {

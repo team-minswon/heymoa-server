@@ -8,8 +8,14 @@ package com.heymoa.agentchat.application.dto
  * 어느 대화 것인지 가르는 데만** 쓰이고 선에 안 나간다.
  *
  * 하트비트는 여기 안 들어온다. 연결당 사실이라 구독자가 0인 턴은 하나도 안 쏴야 한다.
+ *
+ * [seq]는 `id:` 줄로만 나가고 payload에 안 들어간다. 두 곳에 넣으면 언젠가 갈리고,
+ * 프레임이 그만큼 커져 계약이 못 박은 최소 크기 실측이 곧바로 어긋난다.
+ *
+ * 번호는 **대화 스코프**다. 턴으로 자르면 승인이 한 턴을 두 스트림으로 나눌 때 그 이음매가
+ * 비고, 전역이면 무관한 대화의 발행이 커서를 밀어 이 대화가 늘 뒤처져 보인다.
  */
-data class AgentChatEvent(val chatId: String, val name: String, val data: String)
+data class AgentChatEvent(val chatId: String, val seq: Long, val name: String, val data: String)
 
 /**
  * **스트림을 닫는** 프레임. 이것을 받으면 구독이 끝난다.
