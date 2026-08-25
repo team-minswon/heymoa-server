@@ -66,21 +66,13 @@ class AgentChatMetrics(
     fun bufferEvicted(reason: String) = registry.counter("agentchat.buffer.evicted", "reason", reason).increment()
 
     /**
-     * 승인이 확정되기까지 사용자가 기다린 시간입니다. 계약 상한(300초, [ToolApprovalStatus]를
-     * 쓰는 `ToolApproval.WAIT_TIMEOUT`)에 가까워지면 만료가 늘기 시작하므로, 만료 건수보다
-     * 이쪽이 먼저 움직입니다.
+     * 승인이 확정되기까지 사용자가 기다린 시간입니다.
+     *
+     * **만료가 없어졌으므로**(APP-487) 이 값이 커지는 것은 사람이 오래 안 눌렀다는 뜻일 뿐입니다 —
+     * 되짚을 신호는 「답 안 한 카드가 쌓인다」이지 실패가 아닙니다.
      */
     fun approvalResolved(decision: ToolApprovalStatus, waited: Duration) =
         registry.timer("agentchat.approval.wait", "decision", decision.name).record(waited)
-
-    /**
-     * 확정되지 못하고 만료된 승인입니다. 스트림 종료 정리와 watchdog 두 경로가 있고, 둘은
-     * 원인이 다릅니다 — 전자는 그 스트림이 끝난 것이고 후자는 프로세스가 죽어 정리를 못 한
-     * 잔여물입니다. 태그로 갈라야 "배포 때마다 만료가 튄다" 같은 것이 보입니다.
-     */
-    fun approvalExpired(source: String, count: Int) {
-        if (count > 0) registry.counter("agentchat.approval.expired", "source", source).increment(count.toDouble())
-    }
 
     companion object {
         /** 계약상 종료 이벤트 `message_end`로 끝났습니다. */
@@ -92,14 +84,15 @@ class AgentChatMetrics(
         /** 클라이언트가 연결을 끊어 중계가 스스로 멈췄습니다. 정상 흐름입니다. */
         const val OUTCOME_CANCELLED = "cancelled"
 
+        /**
+         * 승인 카드를 내고 정상 종료했다. **실패가 아니다** — 답의 나머지 절반은 승인 클릭이
+         * 여는 새 스트림이 나른다. 갈라 세지 않으면 「승인이 붙는 대화는 실패율이 높다」로
+         * 잘못 읽힌다 (APP-487).
+         */
+        const val OUTCOME_WAITING_APPROVAL = "waiting_approval"
+
         /** 예외로 중단됐습니다. 위 셋 중 어느 것도 아닌 나머지 전부입니다. */
         const val OUTCOME_FAILED = "failed"
-
-        /** 스트림 종료 시 그 스트림이 등록한 잔존 PENDING 정리. */
-        const val EXPIRY_SOURCE_STREAM = "stream"
-
-        /** 주기 watchdog. 프로세스가 죽어 위 정리가 실행되지 못한 건을 치웁니다. */
-        const val EXPIRY_SOURCE_WATCHDOG = "watchdog"
 
         /** 링이 상한을 넘어 앞자리를 버렸습니다. */
         const val EVICT_REASON_OVERFLOW = "overflow"

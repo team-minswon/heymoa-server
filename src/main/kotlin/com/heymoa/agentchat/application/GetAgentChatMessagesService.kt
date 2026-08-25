@@ -2,6 +2,8 @@ package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.dto.AgentChatHistoryResult
 import com.heymoa.agentchat.application.dto.AgentChatMessageResult
+import com.heymoa.agentchat.application.dto.PendingApproval
+import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -12,6 +14,7 @@ class GetAgentChatMessagesService(
     private val agentChatMessageQueryDao: AgentChatMessageQueryDao,
     private val scopeRefResolver: ScopeRefResolver,
     private val eventLog: AgentChatEventLog,
+    private val toolApprovalRepository: ToolApprovalRepository,
 ) {
     /**
      * **범위를 읽을 때 다시 확인한다.** 대화가 회의록을 참조하지 않게 되면서 노트 삭제가
@@ -50,6 +53,13 @@ class GetAgentChatMessagesService(
             // 천장이라 지금 블록의 남은 이벤트가 그 아래에 있고, 내려주면 브라우저 커서가
             // **미래를 가리킨 채** 그것들을 「이보다 큰 것만」 필터로 에러 없이 전부 버린다.
             cursor = activeTurn?.startSeq ?: eventLog.maxSeq(chatId),
+            // **승인 대기일 때만 카드를 싣는다.** 만료를 안 두므로 중지된 옛 턴의 `PENDING`
+            // 행이 저절로 사라지지 않고, 상태로 안 가르면 그것이 새 턴 위에 「눌러도 404 인
+            // 카드」로 뜬다.
+            pendingApproval = activeTurn
+                ?.takeIf { it.status == AgentChatTurnStatus.WAITING_APPROVAL }
+                ?.let { toolApprovalRepository.findPendingByTurnId(requireNotNull(it.id)) }
+                ?.let { PendingApproval(it.id, it.tool, it.summary, it.args) },
         )
     }
 }

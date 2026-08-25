@@ -77,4 +77,33 @@ interface AgentChatTurnJpaRepository : JpaRepository<AgentChatTurn, String> {
             "and t.updatedAt < :threshold",
     )
     fun failIfStillStale(id: String, threshold: Instant, now: Instant): Int
+
+    /**
+     * 승인 대기에서 실행으로 되돌린다. **`WAITING_APPROVAL` 일 때만 돈다** — 이미 끝난 턴에
+     * 도구를 실행시키지 않으려는 조건이고, 반환 행수가 그대로 그 판정이다.
+     *
+     * **좀비 카드를 막는 두 겹 중 둘째다.** 첫째는 승인의 `turn_id` 가 지금 도는 턴을 가리키는가,
+     * 둘째가 이것이다 — 만료가 없어서 상태만으로는 「눌러도 되는가」를 못 가린다.
+     */
+    @Modifying(clearAutomatically = true)
+    @Query(
+        "update AgentChatTurn t set t.status = com.heymoa.agentchat.domain.AgentChatTurnStatus.IN_PROGRESS, " +
+            "t.updatedAt = :now where t.id = :id and t.status = " +
+            "com.heymoa.agentchat.domain.AgentChatTurnStatus.WAITING_APPROVAL",
+    )
+    fun resumeFromApproval(id: String, now: Instant): Int
+
+    /**
+     * 되돌린 것을 다시 승인 대기로. **재개할 자리가 없을 때만 부른다** — 여기서 실패로 굳히면
+     * **답을 절반 받은 턴이 죽는다.** `IN_PROGRESS` 일 때만 도는 조건부 UPDATE라, 그 사이
+     * 취소나 워치독이 굳힌 턴을 되살리지 않는다.
+     */
+    @Modifying(clearAutomatically = true)
+    @Query(
+        "update AgentChatTurn t set t.status = " +
+            "com.heymoa.agentchat.domain.AgentChatTurnStatus.WAITING_APPROVAL, " +
+            "t.updatedAt = :now where t.id = :id and t.status = " +
+            "com.heymoa.agentchat.domain.AgentChatTurnStatus.IN_PROGRESS",
+    )
+    fun backToApproval(id: String, now: Instant): Int
 }

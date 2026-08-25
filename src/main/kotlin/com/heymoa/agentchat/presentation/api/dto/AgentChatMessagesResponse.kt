@@ -2,6 +2,7 @@ package com.heymoa.agentchat.presentation.api.dto
 
 import com.heymoa.agentchat.application.dto.AgentChatHistoryResult
 import com.heymoa.agentchat.application.dto.AgentChatMessageResult
+import com.heymoa.agentchat.application.dto.PendingApproval
 import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.domain.AgentChatTurn
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
@@ -33,8 +34,11 @@ data class AgentChatMessagesResponse(
     companion object {
         fun from(result: AgentChatHistoryResult): AgentChatMessagesResponse = AgentChatMessagesResponse(
             messages = result.messages.map(AgentChatMessageResponse::from),
-            activeTurn = result.activeTurn?.let(AgentChatTurnResponse::from),
-            lastTurn = result.lastTurn?.let(AgentChatTurnResponse::from),
+            // **카드는 `activeTurn` 안에 산다.** 형제로 두면 승인 대기 중 새로고침한 화면이
+            // 카드를 못 찾고, 그러면 사용자가 중지할 때까지 그 턴이 잠긴다.
+            activeTurn = result.activeTurn?.let { AgentChatTurnResponse.from(it, result.pendingApproval) },
+            // `lastTurn` 에는 카드를 안 싣는다 — 이미 끝난 턴의 카드는 눌러도 404 다.
+            lastTurn = result.lastTurn?.let { AgentChatTurnResponse.from(it) },
             cursor = result.cursor,
         )
     }
@@ -53,14 +57,23 @@ data class AgentChatTurnResponse(
     /** `FAILED` 일 때만 있다. */
     val failureCode: TurnFailureCode?,
     val retryable: Boolean,
+    /**
+     * 돌아온 화면이 다시 그릴 승인 카드. **`status` 가 `WAITING_APPROVAL` 일 때만 있다.**
+     *
+     * **`expiresAt` 이 없다** — 만료를 안 두므로 「이 시각을 넘기면 눌러도 404」가 거짓이 되고,
+     * 필드를 남기면 화면이 없는 시계를 그린다. 답 없는 대기를 끝내는 것은 「중지」다.
+     */
+    val pendingApproval: PendingApprovalResponse?,
 ) {
     companion object {
-        fun from(turn: AgentChatTurn): AgentChatTurnResponse = AgentChatTurnResponse(
-            turnId = requireNotNull(turn.id),
-            status = turn.status,
-            failureCode = turn.failureCode,
-            retryable = turn.failureCode?.retryable ?: false,
-        )
+        fun from(turn: AgentChatTurn, pendingApproval: PendingApproval? = null): AgentChatTurnResponse =
+            AgentChatTurnResponse(
+                turnId = requireNotNull(turn.id),
+                status = turn.status,
+                failureCode = turn.failureCode,
+                retryable = turn.failureCode?.retryable ?: false,
+                pendingApproval = pendingApproval?.let(PendingApprovalResponse::from),
+            )
     }
 }
 
@@ -93,5 +106,18 @@ data class ScopeRefResponse(val kind: ScopeRefKind, val id: String, val title: S
     companion object {
         fun from(ref: ScopeRef): ScopeRefResponse =
             ScopeRefResponse(ref.kind, ref.id, ref.title, unavailable = ref.title == null)
+    }
+}
+
+/**
+ * 승인 카드 하나의 겉모습.
+ *
+ * [args]는 **서버가 해석하지 않은 값 그대로**다 — 도구마다 모양이 달라서, 안에 무엇이 들었든
+ * 화면에서는 글자다. 인자 없는 도구와 옛 행은 null 이고 그때 카드는 요약만으로 묻는다.
+ */
+data class PendingApprovalResponse(val approvalId: String, val tool: String, val summary: String?, val args: String?) {
+    companion object {
+        fun from(approval: PendingApproval): PendingApprovalResponse =
+            PendingApprovalResponse(approval.approvalId, approval.tool, approval.summary, approval.args)
     }
 }

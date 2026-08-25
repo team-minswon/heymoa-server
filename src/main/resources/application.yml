@@ -76,8 +76,9 @@ analysis:
     enabled: true
 
 agent-chat:
-  # 대기 상한 자체는 계약이 정한 300초(ToolApproval.WAIT_TIMEOUT)라 설정 값이 아니다.
-  approval-watchdog:
+  # 승인 만료가 사라져(APP-487) approval-watchdog 이 통째로 갔다. 승인은 사람이 답할 때까지
+  # 살고, 답 없는 대기를 끝내는 것은 「중지」 하나다.
+  turn-watchdog:
     interval: PT1M
     enabled: true
 
