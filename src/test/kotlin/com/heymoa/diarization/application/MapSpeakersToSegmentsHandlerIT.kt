@@ -149,6 +149,53 @@ class MapSpeakersToSegmentsHandlerIT(
         assertThat(reload(normal).speakerLabel).isNull()
     }
 
+    @Test
+    fun `정확히 한계만큼 떨어진 turn 은 안 붙인다`() {
+        // **경계는 열려 있다.** 늘린 끝과 turn 시작이 맞닿는 것은 겹침이 아니다 —
+        // 닿는 것을 겹침으로 세면 인접한 화자가 서로의 문장을 가져간다
+        prepare()
+        val collapsed = segment(1, 1_000, 1_060)
+        turn("A", 1_500, 2_000)
+
+        assertThat(handler.map(jobId, noteId)).isZero()
+        assertThat(reload(collapsed).speakerLabel).isNull()
+    }
+
+    @Test
+    fun `한계 안쪽이면 붙인다`() {
+        prepare()
+        val collapsed = segment(1, 1_000, 1_060)
+        turn("A", 1_499, 2_000)
+
+        assertThat(handler.map(jobId, noteId)).isEqualTo(1)
+        assertThat(reload(collapsed).speakerLabel).isEqualTo("A")
+    }
+
+    @Test
+    fun `다음 발화가 이 발화보다 앞서 시작해도 창이 안 줄어든다`() {
+        // 발화는 시작 순으로 오지만 **겹쳐 저장될 수 있다.** 그때 「다음 발화 시작」을 그대로
+        // 쓰면 늘리려던 창이 오히려 **원래보다 짧아진다** — maxOf 가 그것을 막는다
+        prepare()
+        val collapsed = segment(1, 1_000, 1_060)
+        segment(2, 1_020, 1_500)
+        turn("A", 1_000, 1_060)
+
+        assertThat(handler.map(jobId, noteId)).isEqualTo(2)
+        assertThat(reload(collapsed).speakerLabel).isEqualTo("A")
+    }
+
+    @Test
+    fun `마지막 발화는 다음 발화 없이도 늘린다`() {
+        // 뒤에 아무것도 없으면 경계가 한계값 하나뿐이다. 여기서 인덱스를 잘못 다루면
+        // 마지막 발화만 조용히 안 늘어난다
+        prepare()
+        val last = segment(1, 1_000, 1_060)
+        turn("A", 1_200, 1_400)
+
+        assertThat(handler.map(jobId, noteId)).isEqualTo(1)
+        assertThat(reload(last).speakerLabel).isEqualTo("A")
+    }
+
     private fun reload(segment: TranscriptSegment): TranscriptSegment =
         segmentRepository.findAllByNoteIdOrderByStartedAtMs(noteId).first { it.id == segment.id }
 }

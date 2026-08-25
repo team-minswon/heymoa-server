@@ -14,6 +14,21 @@ class SonioxRealtimeTranscriptionConnection internal constructor(private val web
     }
 
     /**
+     * **소리가 안 갈 때 연결을 붙잡는다.**
+     *
+     * 업체는 오디오도 keepalive 도 20초 넘게 안 오면 연결을 닫는다. 브라우저의 망이 끊기면
+     * 우리 쪽은 멀쩡한데 보낼 소리만 없어지므로, 그때 이것을 보내야 **세션이 안 죽는다.**
+     *
+     * 소켓이 죽어 있으면 예외가 난다. 부르는 쪽이 삼킨다 — keepalive 실패로 회의를 끝낼
+     * 이유가 없고, 진짜로 끊겼다면 다른 경로가 알아서 잡는다.
+     *
+     * https://soniox.com/docs/stt/rt/connection-keepalive
+     */
+    fun keepalive() {
+        send { webSocket.sendText(KEEPALIVE_MESSAGE, true) }
+    }
+
+    /**
      * **스트림을 끝낸다. 빈 frame 이 종료 신호다.**
      *
      * `{"type":"finalize"}` 로는 안 끝난다 — 그것은 「여기까지 확정하라」이고 `<fin>` 을 줄 뿐,
@@ -30,6 +45,10 @@ class SonioxRealtimeTranscriptionConnection internal constructor(private val web
 
     override fun close() {
         webSocket.sendClose(WebSocket.NORMAL_CLOSURE, "")
+    }
+
+    private companion object {
+        const val KEEPALIVE_MESSAGE = """{"type":"keepalive"}"""
     }
 
     private fun send(action: () -> java.util.concurrent.CompletableFuture<WebSocket>) {

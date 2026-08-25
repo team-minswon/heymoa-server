@@ -72,6 +72,31 @@ data class TranscriptionProperties(
         /** `finalize` 뒤 `<fin>` 을 기다리는 상한. 넘으면 세션을 실패로 끝낸다. */
         val finalDrainTimeout: Duration,
         val endpointDetection: EndpointDetectionProperties,
+        val keepalive: KeepaliveProperties,
+    )
+
+    /**
+     * 소리가 안 갈 때 업체 연결을 붙잡는 설정 (APP-479).
+     *
+     * 업체는 오디오도 keepalive 도 **20초** 넘게 안 오면 연결을 닫는다. 브라우저 망이 끊기면
+     * 우리 쪽은 멀쩡한데 보낼 소리만 없어지므로, 그때 이것이 없으면 세션이 죽는다.
+     *
+     * https://soniox.com/docs/stt/rt/connection-keepalive
+     */
+    data class KeepaliveProperties(
+        val enabled: Boolean,
+        /**
+         * 이만큼 소리가 안 오면 보낸다. 스케줄 주기도 같은 값이라 **최악의 간격은 두 배**다 —
+         * 업체 상한 20초 안에 들어가야 하므로 8초를 넘기지 않는다.
+         */
+        val idleAfter: Duration,
+        /**
+         * 이만큼 지나도 소리가 안 오면 **그만 보낸다.**
+         *
+         * 업체는 **스트림 전체 길이로 과금한다** — 처리한 오디오 기준이 아니다. 끊긴 회의를
+         * 영영 붙잡고 있으면 그만큼 돈이 나간다. 워치독이 죽은 세션을 닫는 기준과 맞춘다.
+         */
+        val maxIdle: Duration,
     )
 
     /**

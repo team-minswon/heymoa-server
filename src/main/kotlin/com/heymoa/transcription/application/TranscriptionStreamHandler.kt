@@ -156,6 +156,7 @@ class TranscriptionStreamHandler(
                 return
             }
             context.totalAudioBytes += audio.size
+            context.lastAudioAtNanos = System.nanoTime()
             metrics.audioReceived(audio.size)
             // 스트림 원점이 이 값에서 나옵니다. 조각마다 올라가야 재연결 지점이 정확합니다.
             if (context.captureOriginSamples < 0) context.captureOriginSamples = captureSamples
@@ -240,6 +241,34 @@ class TranscriptionStreamHandler(
             buffer.drain()?.let { PendingUpload(context.nextObjectSeq++, it) }
         } ?: return
         upload(context, pending)
+    }
+
+    /**
+     * **소리가 안 가는 동안 업체 연결을 붙잡는다 (APP-479).**
+     *
+     * 업체는 오디오도 keepalive 도 20초 넘게 안 오면 연결을 닫는다. 브라우저 망이 끊기면
+     * 우리 쪽 연결은 멀쩡한데 보낼 소리만 없어지므로, 안 보내면 **20초 만에 세션이 죽는다.**
+     * 실제로 그렇게 회의 하나가 끊겼다.
+     *
+     * **[TranscriptionProperties.KeepaliveProperties.maxIdle] 을 넘으면 그만 보낸다** —
+     * 업체가 스트림 전체 길이로 과금하므로 끊긴 회의를 영영 붙잡으면 돈만 나간다.
+     */
+    fun sendKeepalives() {
+        val now = System.nanoTime()
+        val idleAfter = properties.soniox.keepalive.idleAfter.toNanos()
+        val maxIdle = properties.soniox.keepalive.maxIdle.toNanos()
+        contexts.values.forEach { context ->
+            val connection = context.lock.withLock {
+                if (context.terminal || context.closing || context.reconnecting) return@withLock null
+                val idle = now - context.lastAudioAtNanos
+                if (idle < idleAfter || idle > maxIdle) return@withLock null
+                context.connection
+            } ?: return@forEach
+            // 소켓이 죽어 있으면 예외가 난다. 삼킨다 — keepalive 실패로 회의를 끝낼 이유가
+            // 없고, 진짜로 끊겼다면 provider 이벤트나 워치독이 알아서 잡는다
+            runCatching { connection.keepalive() }
+                .onFailure { log.debug("keepalive 전송 실패: sessionId={}", context.sessionId, it) }
+        }
     }
 
     /**
@@ -519,9 +548,13 @@ class TranscriptionStreamHandler(
                     // 우리가 끝내는 중이면 업체의 종료는 예상된 것이다. 되살리지 않는다
                     if (context.closing) return
                     val detail = "providerCode=${event.code}, providerMessage=${event.message}"
-                    // transport가 죽은 것만 재연결합니다. provider가 보낸 오류(인증·한도 등)는
-                    // 다시 열어도 같은 답이 오므로 치명 처리합니다.
-                    if (event.code == SonioxRealtimeTranscriptionClient.CONNECTION_ERROR_CODE) {
+                    // **가르는 기준은 「누가 보냈나」가 아니라 「다시 열면 답이 달라지나」다.**
+                    // transport 가 죽은 것은 당연히 재연결이고, 업체가 보낸 것 중에도
+                    // 유휴 타임아웃·스트림 상한·일시 장애는 다시 열면 달라진다 (APP-479).
+                    // 예전에는 업체 코드를 전부 치명으로 보내 5시간 회의가 상한에서 죽었다.
+                    if (event.code == SonioxRealtimeTranscriptionClient.CONNECTION_ERROR_CODE ||
+                        event.retryable
+                    ) {
                         reconnectOrFailLocked(context, detail = detail)
                     } else {
                         failProviderLocked(context, detail = detail)
@@ -877,6 +910,15 @@ class TranscriptionStreamHandler(
         context.closing = true
         contexts.remove(context.sessionId, context)
         runCatching { context.connection?.close() }
+        // **실패로 끝나도 안 나간 소리를 마저 올린다 (APP-479).** 위에서 발화를 마저 저장하는
+        // 것과 같은 이유다 — 여기서 안 내면 버퍼의 최대 30초를 **아무도 안 낸다.**
+        // `stop`·`disconnect`·종료 훅에는 있는데 이 경로에만 없었다.
+        //
+        // **봉인 앞이어야 한다.** 봉인이 `audioSamples` 를 읽으므로 뒤에 두면 방금 올린 것이
+        // 안 잡힌다. 예외는 삼킨다 — 여기서 새어 나가면 봉인·중단 처리가 통째로 건너뛰어져
+        // 세션이 ACTIVE 로 매달린다.
+        runCatching { drainAudio(context) }
+            .onFailure { log.error("중단 경로 오디오 flush 실패: sessionId={}", context.sessionId, it) }
         // **올라간 소리를 봉인한다.** 안 하면 `audio_retained` 가 false 로 남아, S3 에 조각이
         // 멀쩡히 있는데도 화자 분리가 「소리가 없어 건너뜁니다」로 지나간다. 실제로 그랬다.
         // `finalChunkSeq` 는 없다 — 정상 종료가 아니므로 TRUNCATED 가 맞다.
@@ -955,6 +997,13 @@ class TranscriptionStreamHandler(
 
         /** 확정은 모으고 비확정은 갈아 끼웁니다. 이 세션의 저장 판단이 전부 여기 있습니다. */
         val accumulator = UtteranceAccumulator()
+
+        /**
+         * 마지막으로 소리가 온 시각 (APP-479). **눌러 쓰지 않습니다** — `lastTouchedAtNanos`
+         * 는 DB 쓰기를 줄이려고 15초 스로틀이 걸려 있어 「지금 조용한가」를 못 답합니다.
+         * `nanoTime()` 대입은 공짜라 조각마다 그대로 갱신합니다.
+         */
+        var lastAudioAtNanos = System.nanoTime()
 
         /** 이 노트에서 앞선 세션들의 길이 합. `activate` 가 확정합니다. */
         var noteOffsetMs = 0L

@@ -92,6 +92,11 @@ transcription:
     final-drain-timeout: 10s
     # 쉬지 않고 말하면 업체가 끊을 이유를 못 찾아 발화가 끝없이 길어진다. 여기서 조인다.
     # `전사 stream 완료` 의 longestUtteranceMs 를 보고 조정한다
+    # 소리가 안 갈 때 연결을 붙잡는다 (APP-479). 업체 상한이 20초다
+    keepalive:
+      enabled: true
+      idle-after: 8s
+      max-idle: 5m
     endpoint-detection:
       latency-adjustment-level: 2
       sensitivity: 0.3

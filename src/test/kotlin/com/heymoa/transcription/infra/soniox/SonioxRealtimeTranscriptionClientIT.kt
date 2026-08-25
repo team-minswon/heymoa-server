@@ -122,6 +122,11 @@ class SonioxRealtimeTranscriptionClientIT {
             model = "stt-rt-v5",
             connectTimeout = Duration.ofSeconds(5),
             finalDrainTimeout = Duration.ofSeconds(10),
+            keepalive = TranscriptionProperties.KeepaliveProperties(
+                enabled = true,
+                idleAfter = Duration.ofSeconds(8),
+                maxIdle = Duration.ofMinutes(5),
+            ),
             endpointDetection = TranscriptionProperties.EndpointDetectionProperties(
                 latencyAdjustmentLevel = 1,
                 sensitivity = 0.3,
