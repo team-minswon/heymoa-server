@@ -59,6 +59,8 @@ class SonioxRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
                 SonioxRealtimeTranscriptionEvent.Error(
                     code = root.path("error_code").asText(),
                     message = root.path("error_message").asText("알 수 없는 오류"),
+                    // **분기는 이 값으로 한다.** 업체가 릴리스 간 안정적이라고 보증한 필드다
+                    type = root.path("error_type").asText(""),
                 ),
             )
         }

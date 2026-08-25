@@ -20,6 +20,7 @@ import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionConnecti
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionException
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
@@ -56,7 +57,12 @@ class TranscriptionStreamHandlerTest :
         fun token(text: String, startMs: Long = 0, endMs: Long = 400, isFinal: Boolean = true) =
             SonioxRealtimeTranscriptionEvent.Token(text, startMs, endMs, isFinal, null, null)
 
-        fun fixture(drainTimeout: Duration = Duration.ofSeconds(10), ingestOn: Boolean = false): Fixture {
+        fun fixture(
+            drainTimeout: Duration = Duration.ofSeconds(10),
+            ingestOn: Boolean = false,
+            keepaliveIdleAfter: Duration = Duration.ofSeconds(8),
+            keepaliveMaxIdle: Duration = Duration.ofMinutes(5),
+        ): Fixture {
             val lifecycle = mockk<TranscriptionSessionLifecycleHandler>()
             val persistence = mockk<PersistTranscriptSegmentHandler>()
             val client = mockk<SonioxRealtimeTranscriptionClient>()
@@ -128,7 +134,7 @@ class TranscriptionStreamHandlerTest :
                 persistence,
                 client,
                 jacksonObjectMapper(),
-                properties(drainTimeout),
+                properties(drainTimeout, keepaliveIdleAfter, keepaliveMaxIdle),
                 metrics,
                 eventPublisher,
                 ingest,
@@ -517,6 +523,78 @@ class TranscriptionStreamHandlerTest :
                 shouldThrow<TranscriptionSessionNotActiveException> { fixture.handler.stop(sessionId, 0) }
             }
         }
+
+        describe("망이 끊겨 소리가 안 갈 때") {
+            // 업체는 오디오도 keepalive 도 20초 넘게 안 오면 연결을 닫는다. 브라우저 망이
+            // 끊기면 우리 쪽 연결은 멀쩡한데 보낼 소리만 없어져, 안 보내면 세션이 죽는다
+            it("업체 연결을 붙잡는다") {
+                val fixture = fixture(keepaliveIdleAfter = Duration.ZERO)
+                fixture.connect()
+
+                fixture.handler.sendKeepalives()
+
+                verify(exactly = 1) { fixture.connection.keepalive() }
+            }
+
+            it("소리가 계속 오는 동안에는 안 보낸다") {
+                val fixture = fixture()
+                fixture.connect()
+
+                fixture.handler.sendKeepalives()
+
+                verify(exactly = 0) { fixture.connection.keepalive() }
+            }
+
+            // 업체가 **스트림 전체 길이로 과금한다.** 끊긴 회의를 영영 붙잡으면 돈만 나간다
+            it("너무 오래 조용하면 그만 보낸다") {
+                val fixture = fixture(keepaliveIdleAfter = Duration.ZERO, keepaliveMaxIdle = Duration.ZERO)
+                fixture.connect()
+
+                fixture.handler.sendKeepalives()
+
+                verify(exactly = 0) { fixture.connection.keepalive() }
+            }
+        }
+
+        describe("실패로 끝날 때") {
+            // 실패 경로에만 배수구가 없어 버퍼의 최대 30초가 사라지고 있었다
+            it("안 나간 버퍼를 마저 올린다") {
+                val fixture = fixture(ingestOn = true)
+                fixture.connect()
+                fixture.audio(ByteArray(3_200))
+
+                fixture.callback.captured(
+                    SonioxRealtimeTranscriptionEvent.Error("401", "invalid", "unauthorized"),
+                )
+
+                fixture.order.filter { it.startsWith("ingest:") } shouldBe listOf("ingest:3200")
+            }
+
+            // 「업체가 보냈나」가 아니라 「다시 열면 답이 달라지나」로 가른다
+            it("다시 열면 답이 달라지는 오류는 세션을 안 죽인다") {
+                listOf("request_timeout", "max_duration_reached", "service_unavailable").forEach { type ->
+                    val fixture = fixture()
+                    fixture.connect()
+                    fixture.reconnectTo()
+
+                    fixture.callback.captured(SonioxRealtimeTranscriptionEvent.Error("408", "timeout", type))
+
+                    withClue(type) { verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any()) } }
+                }
+            }
+
+            it("다시 열어도 같은 답이 오는 오류는 중단한다") {
+                val fixture = fixture()
+                val events = fixture.connect()
+
+                fixture.callback.captured(
+                    SonioxRealtimeTranscriptionEvent.Error("401", "invalid", "unauthorized"),
+                )
+
+                (events.last() as TranscriptionStreamEvent.Error).code shouldBe
+                    TranscriptionStreamEvent.Code.STT_TRANSCRIPTION_FAILED
+            }
+        }
     }) {
     class Fixture(
         val handler: TranscriptionStreamHandler,
@@ -533,7 +611,11 @@ class TranscriptionStreamHandlerTest :
     }
 
     companion object {
-        private fun properties(drainTimeout: Duration) = TranscriptionProperties(
+        private fun properties(
+            drainTimeout: Duration,
+            keepaliveIdleAfter: Duration = Duration.ofSeconds(8),
+            keepaliveMaxIdle: Duration = Duration.ofMinutes(5),
+        ) = TranscriptionProperties(
             readyTimeout = Duration.ofMinutes(1),
             websocket = TranscriptionProperties.WebSocketProperties(
                 DataSize.ofMegabytes(1),
@@ -553,6 +635,11 @@ class TranscriptionStreamHandlerTest :
                 model = "stt-rt-v5",
                 connectTimeout = Duration.ofSeconds(5),
                 finalDrainTimeout = drainTimeout,
+                keepalive = TranscriptionProperties.KeepaliveProperties(
+                    enabled = true,
+                    idleAfter = keepaliveIdleAfter,
+                    maxIdle = keepaliveMaxIdle,
+                ),
                 endpointDetection = TranscriptionProperties.EndpointDetectionProperties(
                     latencyAdjustmentLevel = 1,
                     sensitivity = 0.3,
