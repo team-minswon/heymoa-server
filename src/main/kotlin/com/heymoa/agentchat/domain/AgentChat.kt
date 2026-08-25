@@ -36,11 +36,6 @@ class AgentChat private constructor(
     var title: String = normalizeTitle(title)
         protected set
 
-    /** 활성 세션 표시 — 새 대화 시작 시 같은 유저·워크스페이스의 기존 세션만 false로 전환된다. */
-    @Column(nullable = false)
-    var active: Boolean = true
-        protected set
-
     /**
      * 대화 스코프 번호의 **고수위**. 여기서 블록을 떼어 그 안은 메모리로 발급한다.
      *
@@ -79,10 +74,6 @@ class AgentChat private constructor(
         if (title != DEFAULT_TITLE) return
         val candidate = singleLine(ScopeMarkers.unrender(message)).take(MAX_TITLE_LENGTH)
         if (candidate.isNotEmpty()) title = candidate
-    }
-
-    fun deactivate() {
-        active = false
     }
 
     companion object {

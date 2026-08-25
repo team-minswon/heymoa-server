@@ -1,16 +1,18 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.domain.AgentChat
+import java.time.Instant
 
 interface AgentChatRepository {
     fun save(chat: AgentChat): AgentChat
 
     fun findByIdAndUserId(id: String, userId: String): AgentChat?
 
-    fun findActiveByUserIdAndWorkspaceId(userId: String, workspaceId: String): AgentChat?
-
-    /** 대기 중인 변경을 즉시 DB에 반영한다. 활성 세션 전환 후 새 세션을 넣기 전에 순서를 강제할 때 쓴다. */
-    fun flush()
+    /**
+     * 마지막 활동 시각을 민다. **목록 정렬이 참이 되는 자리다** — 블록을 떼는 UPDATE 만으로는
+     * 부족하다(블록이 1,000이라 그 뒤 턴들은 재사용하고 그동안 아예 안 돈다).
+     */
+    fun touch(chatId: String, now: Instant)
 
     /**
      * `last_seq` 를 [size] 만큼 밀고 **새 천장**을 돌려준다.

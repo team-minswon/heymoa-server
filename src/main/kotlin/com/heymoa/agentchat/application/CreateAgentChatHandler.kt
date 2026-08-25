@@ -5,7 +5,6 @@ import com.heymoa.agentchat.application.dto.CreateAgentChatCommand
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.springframework.stereotype.Component
-import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 
 /**
@@ -20,19 +19,15 @@ class CreateAgentChatHandler(
     private val agentChatRepository: AgentChatRepository,
     private val workspaceAccessHandler: WorkspaceAccessHandler,
 ) {
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    /**
+     * **비활성화도 flush 순서 강제도 없다.** 둘 다 부분 유니크 인덱스 하나를 지키려던 우회였고,
+     * 그 인덱스가 사라지면서 함께 갔다 (APP-488).
+     *
+     * `REQUIRES_NEW` 도 같이 내렸다 — 그것이 필요했던 이유는 밖의 **재시도 루프**였다.
+     */
+    @Transactional
     fun create(userId: String, workspaceId: String, command: CreateAgentChatCommand): AgentChatResult {
         workspaceAccessHandler.requireMember(workspaceId, userId)
-        deactivateActive(agentChatRepository.findActiveByUserIdAndWorkspaceId(userId, workspaceId))
         return AgentChatResult.from(agentChatRepository.save(AgentChat.create(userId, workspaceId, command.title)))
-    }
-
-    // Hibernate는 같은 트랜잭션 안에서도 insert를 update보다 먼저 flush한다.
-    // deactivate만 하고 바로 새 세션을 insert하면 partial unique index(active 대상 1건)에
-    // 두 활성 행이 동시에 걸려 실패하므로, 새 세션을 만들기 전에 즉시 flush로 순서를 강제한다.
-    private fun deactivateActive(existing: AgentChat?) {
-        if (existing == null) return
-        existing.deactivate()
-        agentChatRepository.flush()
     }
 }

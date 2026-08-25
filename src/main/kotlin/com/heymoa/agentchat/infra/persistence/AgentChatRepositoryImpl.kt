@@ -13,10 +13,10 @@ class AgentChatRepositoryImpl(private val jpaRepository: AgentChatJpaRepository)
 
     override fun findByIdAndUserId(id: String, userId: String): AgentChat? = jpaRepository.findByIdAndUserId(id, userId)
 
-    override fun findActiveByUserIdAndWorkspaceId(userId: String, workspaceId: String): AgentChat? =
-        jpaRepository.findByUserIdAndWorkspaceIdAndActiveIsTrue(userId, workspaceId)
-
-    override fun flush() = jpaRepository.flush()
+    @Transactional
+    override fun touch(chatId: String, now: Instant) {
+        jpaRepository.touch(chatId, now)
+    }
 
     /**
      * 밀고 나서 **다시 읽어** 천장을 준다. 한 트랜잭션이라 그 사이 다른 발급이 끼어들면

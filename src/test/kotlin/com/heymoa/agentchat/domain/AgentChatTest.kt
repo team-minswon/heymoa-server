@@ -11,10 +11,18 @@ class AgentChatTest :
         val workspaceId = "0HZX2K7M9Q4AA"
 
         describe("생성은") {
-            it("워크스페이스만 들고 활성 상태로 생성된다") {
+            it("워크스페이스만 든다") {
                 val chat = AgentChat.create(userId, workspaceId, "질문")
                 chat.workspaceId shouldBe workspaceId
-                chat.active shouldBe true
+            }
+
+            /*
+             * **「지금 화면에 떠 있는 대화인가」는 클라이언트가 알 일이다.** 서버가 그것을 대신
+             * 기억하면 「활성 대화 하나」라는 전제가 따라붙고, 그 전제가 「대화가 여럿 산다」를
+             * 막는 유일한 물건이 된다 (APP-488).
+             */
+            it("활성 표시를 안 든다") {
+                AgentChat::class.java.declaredFields.map { it.name } shouldNotContain "active"
             }
 
             // 범위는 대화가 아니라 메시지가 갖는다 — 같은 대화에서 매 질문의 범위가 다를 수 있다.
@@ -53,14 +61,6 @@ class AgentChatTest :
             it("200자를 넘는 제목을 거부한다") {
                 val chat = AgentChat.create(userId, workspaceId, null)
                 shouldThrow<IllegalArgumentException> { chat.updateTitle("가".repeat(201)) }
-            }
-        }
-
-        describe("deactivate는") {
-            it("활성 플래그를 끈다") {
-                val chat = AgentChat.create(userId, workspaceId, null)
-                chat.deactivate()
-                chat.active shouldBe false
             }
         }
     })
