@@ -23,6 +23,7 @@ class FailStaleAgentChatTurnsService(
     private val turnRepository: AgentChatTurnRepository,
     private val eventPublishHandler: AgentChatEventPublishHandler,
     private val eventBuffer: AgentChatEventBuffer,
+    private val eventLog: AgentChatEventLog,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -49,6 +50,12 @@ class FailStaleAgentChatTurnsService(
         // 같은 tick 에 조용한 대화의 버퍼도 비운다. 별도 스케줄러를 두지 않는다.
         val evicted = eventBuffer.evictIdle()
         if (evicted > 0) log.info("조용한 대화의 이벤트 버퍼를 정리했습니다: count={}", evicted)
+
+        // 로그도 같은 tick 에 걷는다. **버퍼와 판정이 다르다** — 버퍼는 「구독자가 없고
+        // 조용하다」이고, 로그는 「도는 턴이 없고 조용하다」다. 승인 카드를 띄운 채 오래 나갔다
+        // 온 사람은 구독이 끊겨 있어도 **재개할 때 답의 앞부분이 필요하다.**
+        val trimmed = eventLog.deleteSettledBefore(now.minus(InMemoryAgentChatEventLog.LOG_RETENTION))
+        if (trimmed > 0) log.info("확정된 대화의 이벤트 로그를 정리했습니다: count={}", trimmed)
 
         return swept.size
     }

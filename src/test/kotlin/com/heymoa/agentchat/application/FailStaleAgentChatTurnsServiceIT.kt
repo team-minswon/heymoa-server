@@ -21,6 +21,8 @@ class FailStaleAgentChatTurnsServiceIT(
     private val startHandler: StartAgentChatTurnHandler,
     private val turnRepository: AgentChatTurnRepository,
     private val eventBuffer: AgentChatEventBuffer,
+    private val eventPublishHandler: AgentChatEventPublishHandler,
+    private val eventLog: AgentChatEventLog,
     private val agentChatJpaRepository: AgentChatJpaRepository,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
@@ -97,5 +99,66 @@ class FailStaleAgentChatTurnsServiceIT(
         service()
 
         assertThat(service()).isZero()
+    }
+
+    /**
+     * **승인 카드를 띄운 채 오래 나갔다 온 사람이 답의 앞부분을 잃으면 안 된다.** 구독은
+     * 끊겨 있어도 재개할 때 그 앞이 필요하다 — 그래서 로그의 판정이 버퍼와 다르다.
+     */
+    @Test
+    fun `도는 턴이 있는 대화의 로그는 조용해도 안 버린다`() {
+        val (chatId, _) = liveTurn()
+        eventPublishHandler.publish(chatId, "message_end", """{"messageId":"m1"}""")
+
+        // 임계값을 미래로 줘서 「조용하다」를 만든다. 마지막 굳힘 시각을 뒤로 밀 수는 없다.
+        // **여기서 보는 것은 실제 턴 행이다** — 단위 검사는 목이라 부분 인덱스 조건까지는 못 본다.
+        eventLog.deleteSettledBefore(Instant.now().plusSeconds(60))
+
+        assertThat(eventLog.maxSeq(chatId)).isEqualTo(1L)
+    }
+
+    @Test
+    fun `도는 턴이 없고 조용한 대화의 로그를 걷는다`() {
+        val (chatId, _) = staleTurn()
+        // 워치독이 먼저 턴을 굳힌다 — 그 뒤에는 도는 턴이 없다.
+        service()
+
+        eventLog.deleteSettledBefore(Instant.now().plusSeconds(60))
+
+        assertThat(eventLog.maxSeq(chatId)).isNull()
+    }
+
+    /** 방금 굳힌 대화는 tick 이 돌아도 안 걷힌다 — 「답이 끝나는 순간 새로고침」이 흔한 재접속이다. */
+    @Test
+    fun `방금 굳힌 대화의 로그는 tick 이 돌아도 남는다`() {
+        val f = fixtures.memberWithNote()
+        val chatId = newChat(f)
+        eventPublishHandler.publish(chatId, "message_end", """{"messageId":"m1"}""")
+
+        service()
+
+        assertThat(eventLog.maxSeq(chatId)).isEqualTo(1L)
+    }
+
+    /**
+     * **워치독이 걷은 턴의 `turn_failed` 도 로그에 굳는다.** 안 굳으면 그 사이 돌아온
+     * 브라우저가 「실패했다」를 재생으로 못 받아 스피너가 남는다.
+     */
+    @Test
+    fun `걷은 턴의 실패 프레임이 로그에 굳는다`() {
+        val (chatId, _) = staleTurn()
+
+        service()
+
+        assertThat(eventLog.maxSeq(chatId)).isNotNull()
+        assertThat(eventLog.readAfter(chatId, 0).events.map { it.name }).contains("turn_failed")
+    }
+
+    /** 진전이 살아 있는 턴. 걷히면 안 된다. */
+    private fun liveTurn(): Pair<String, String> {
+        val f = fixtures.memberWithNote()
+        val chatId = newChat(f)
+        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        return chatId to turnId
     }
 }
