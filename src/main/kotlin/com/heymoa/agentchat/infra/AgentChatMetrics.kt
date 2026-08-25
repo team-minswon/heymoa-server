@@ -51,6 +51,14 @@ class AgentChatMetrics(@Qualifier(AGENT_CHAT_SSE_EXECUTOR) executor: ThreadPoolT
     ).record(duration)
 
     /**
+     * 이벤트 버퍼가 프레임을 버렸습니다. **버리는 것 자체는 의도한 동작입니다** — 붙어만 있고
+     * 안 읽는 연결이 힙을 무한히 먹는 쪽이 더 나쁩니다. 다만 이 값이 평시에 움직이면
+     * 「재접속이 닿는 거리」로 잡은 상한이 실제 흐름을 못 덮는다는 뜻이라, 상한을 재는 유일한
+     * 신호가 여기입니다.
+     */
+    fun bufferEvicted(reason: String) = registry.counter("agentchat.buffer.evicted", "reason", reason).increment()
+
+    /**
      * 승인이 확정되기까지 사용자가 기다린 시간입니다. 계약 상한(300초, [ToolApprovalStatus]를
      * 쓰는 `ToolApproval.WAIT_TIMEOUT`)에 가까워지면 만료가 늘기 시작하므로, 만료 건수보다
      * 이쪽이 먼저 움직입니다.
@@ -85,5 +93,11 @@ class AgentChatMetrics(@Qualifier(AGENT_CHAT_SSE_EXECUTOR) executor: ThreadPoolT
 
         /** 주기 watchdog. 프로세스가 죽어 위 정리가 실행되지 못한 건을 치웁니다. */
         const val EXPIRY_SOURCE_WATCHDOG = "watchdog"
+
+        /** 링이 상한을 넘어 앞자리를 버렸습니다. */
+        const val EVICT_REASON_OVERFLOW = "overflow"
+
+        /** 구독자가 못 따라가 그 연결의 큐가 넘쳤습니다. */
+        const val EVICT_REASON_LAG = "lag"
     }
 }
