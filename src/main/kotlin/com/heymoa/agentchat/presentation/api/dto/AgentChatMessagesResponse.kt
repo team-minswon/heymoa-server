@@ -21,15 +21,17 @@ data class AgentChatMessagesResponse(
      */
     val lastTurn: AgentChatTurnResponse?,
     /**
-     * 스트림에 붙을 때 「여기까지는 이미 안다」로 쓴다.
+     * 스트림에 붙을 때 「여기까지는 이미 안다」로 쓴다. `GET /events?after=` 에 **그대로** 넣는다.
      *
      * **[activeTurn]이 있으면 그 턴의 시작 경계**이고, 없으면 굳은 마지막 프레임의 번호다.
      * 도는 턴의 답은 [messages]에 아직 없으므로(끝나야 저장된다) 굳은 마지막 번호를 주면
      * **이미 흘러간 토큰 뒤**를 가리켜 답의 앞부분이 재생에서 사라진다.
      *
-     * 대화가 비어 있으면 null 이다.
+     * **`null` 이 아니다.** 대화가 조용했으면 `0` 이고, 그것은 「처음부터 다시」가 아니라
+     * **「받을 백로그가 없다」**는 뜻이다 — 번호가 1부터라 `after=0` 은 「전부 달라」이고
+     * 빈 로그에 대해서는 아무것도 안 준다.
      */
-    val cursor: Long?,
+    val cursor: Long,
 ) {
     companion object {
         fun from(result: AgentChatHistoryResult): AgentChatMessagesResponse = AgentChatMessagesResponse(
