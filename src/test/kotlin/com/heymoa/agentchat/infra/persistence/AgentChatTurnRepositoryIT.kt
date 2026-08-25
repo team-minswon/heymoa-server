@@ -38,7 +38,8 @@ class AgentChatTurnRepositoryIT(
         return requireNotNull(agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, "대화")).id)
     }
 
-    private fun startTurn(chatId: String): String = requireNotNull(repository.save(AgentChatTurn.start(chatId)).id)
+    private fun startTurn(chatId: String, startSeq: Long = 0): String =
+        requireNotNull(repository.save(AgentChatTurn.start(chatId, startSeq)).id)
 
     /**
      * `WAITING_APPROVAL`로 가는 정식 경로가 아직 없다(APP-487이 낸다). 그때까지 상태를 직접
