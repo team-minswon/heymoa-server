@@ -1,6 +1,7 @@
 package com.heymoa.agentchat.presentation.api
 
 import com.heymoa.agentchat.application.AgentChatEventBuffer
+import com.heymoa.agentchat.application.dto.AgentChatEvent
 import com.heymoa.agentchat.application.dto.STREAM_CLOSING_EVENTS
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
@@ -28,13 +29,7 @@ internal fun pump(subscription: AgentChatEventBuffer.Subscription, emitter: SseE
     subscription.use {
         while (true) {
             val event = it.poll(HEARTBEAT_INTERVAL)
-            val sent = runCatching {
-                if (event == null) {
-                    emitter.send(SseEmitter.event().comment("keepalive"))
-                } else {
-                    emitter.send(SseEmitter.event().name(event.name).data(event.data))
-                }
-            }
+            val sent = runCatching { emitter.send(frameOf(event)) }
             // 전송 실패 = 브라우저가 끊겼다. 구독만 접고 나간다.
             if (sent.isFailure) return
             if (event != null && event.name in STREAM_CLOSING_EVENTS) {
@@ -43,6 +38,21 @@ internal fun pump(subscription: AgentChatEventBuffer.Subscription, emitter: SseE
             }
         }
     }
+}
+
+/**
+ * 프레임 하나를 짓는다. **분기가 여기 하나로 모여 있는 것이 요점이다** — 번호 붙이기를
+ * 호출부에 두면 하트비트에도 붙이는 실수가 언젠가 들어오고, 그때 브라우저 커서가 내용 없이
+ * 앞으로 밀려 **재연결이 빈 구간을 이미 받은 것으로 친다.**
+ *
+ * `null` 은 「[HEARTBEAT_INTERVAL] 동안 아무것도 없었다」는 뜻이고, 그 프레임은 SSE 주석이라
+ * 번호도 로그 자리도 안 먹는다.
+ */
+internal fun frameOf(event: AgentChatEvent?): SseEmitter.SseEventBuilder = if (event == null) {
+    SseEmitter.event().comment("keepalive")
+} else {
+    // `id:` 줄이 곧 커서다. 브라우저는 재연결할 때 이 값을 그대로 돌려준다.
+    SseEmitter.event().id(event.seq.toString()).name(event.name).data(event.data)
 }
 
 /**

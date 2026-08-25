@@ -41,6 +41,21 @@ class AgentChat private constructor(
     var active: Boolean = true
         protected set
 
+    /**
+     * 대화 스코프 번호의 **고수위**. 여기서 블록을 떼어 그 안은 메모리로 발급한다.
+     *
+     * **블록 천장이지 마지막 발급값이 아니다.** 이 값을 커서로 내려주면 브라우저 커서가 미래를
+     * 가리키고, 지금 블록의 남은 이벤트를 「이보다 큰 것만」 필터가 **에러 없이 전부 버린다** —
+     * 커서는 언제나 로그에 굳은 마지막 번호여야 한다.
+     *
+     * 값을 미는 자리는 `AgentChatJpaRepository.allocateSeqBlock` 하나다. 엔티티에 증가
+     * 메서드를 두지 않는 이유는 [com.heymoa.agentchat.domain.AgentChatTurn]과 같다 —
+     * 로드 후 검사는 동시 발급에서 안 통한다.
+     */
+    @Column(name = "last_seq", nullable = false)
+    var lastSeq: Long = 0
+        protected set
+
     init {
         require(userId.length == 13) { "유저 ID는 13자리여야 합니다." }
         require(workspaceId.length == 13) { "워크스페이스 ID는 13자리여야 합니다." }

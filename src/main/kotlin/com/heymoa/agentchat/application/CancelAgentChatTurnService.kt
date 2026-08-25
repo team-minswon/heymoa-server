@@ -1,6 +1,5 @@
 package com.heymoa.agentchat.application
 
-import com.heymoa.agentchat.application.dto.AgentChatEvent
 import com.heymoa.agentchat.application.exception.AgentChatTurnNotFoundException
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import org.slf4j.LoggerFactory
@@ -21,7 +20,7 @@ import java.time.Clock
 class CancelAgentChatTurnService(
     private val agentChatAccessHandler: AgentChatAccessHandler,
     private val turnRepository: AgentChatTurnRepository,
-    private val eventBuffer: AgentChatEventBuffer,
+    private val eventPublishHandler: AgentChatEventPublishHandler,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -42,7 +41,7 @@ class CancelAgentChatTurnService(
             log.info("이미 확정된 턴에 중지가 들어왔습니다: chatId={}, turnId={}", chatId, turnId)
             return
         }
-        eventBuffer.publish(AgentChatEvent(chatId, EVENT_TURN_CANCELLED, """{"turnId":"$turnId"}"""))
+        eventPublishHandler.publish(chatId, EVENT_TURN_CANCELLED, """{"turnId":"$turnId"}""")
     }
 
     companion object {

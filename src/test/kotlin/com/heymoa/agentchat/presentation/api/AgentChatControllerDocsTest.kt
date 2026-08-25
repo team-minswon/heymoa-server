@@ -4,6 +4,7 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
 import com.heymoa.agentchat.application.AgentChatEventBuffer
+import com.heymoa.agentchat.application.AgentChatEventPublishHandler
 import com.heymoa.agentchat.application.AgentChatTurnRepository
 import com.heymoa.agentchat.application.CancelAgentChatTurnService
 import com.heymoa.agentchat.application.CreateAgentChatService
@@ -102,6 +103,9 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
     @MockkBean
     private lateinit var eventBuffer: AgentChatEventBuffer
 
+    @MockkBean
+    private lateinit var eventPublishHandler: AgentChatEventPublishHandler
+
     @MockkBean(name = "agentChatTurnExecutor")
     private lateinit var turnExecutor: TaskExecutor
 
@@ -159,8 +163,8 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
      */
     private fun streamOf(vararg frames: Pair<String, String>): AgentChatEventBuffer.Subscription {
         val subscription = mockk<AgentChatEventBuffer.Subscription>(relaxed = true)
-        every { subscription.poll(any()) } returnsMany frames.map { (name, data) ->
-            AgentChatEvent(chatId, name, data)
+        every { subscription.poll(any()) } returnsMany frames.mapIndexed { index, (name, data) ->
+            AgentChatEvent(chatId, index + 1L, name, data)
         }
         return subscription
     }
@@ -271,7 +275,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
         } returns listOf(note)
         every { startAgentChatTurnHandler.start(DocsFixtures.MEMBER_ID, chatId, "안녕", listOf(note)) } returns
             StartedTurn(turnId, 0)
-        every { eventBuffer.publish(any()) } just Runs
+        every { eventPublishHandler.publish(chatId, any(), any()) } just Runs
         // 두 풀 다 그 자리에서 돌린다 — 이 검사가 보는 것은 선에 나가는 프레임이지 스레드가 아니다.
         every { turnExecutor.execute(any()) } answers { firstArg<Runnable>().run() }
         every { subscriptionExecutor.execute(any()) } answers { firstArg<Runnable>().run() }
@@ -507,7 +511,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             relayAgentChatMessageService.requireOwnedChatWithScope(any(), any(), any(), any())
         } returns listOf(note)
         every { startAgentChatTurnHandler.start(any(), any(), any(), any()) } returns StartedTurn(turnId, 0)
-        every { eventBuffer.publish(any()) } just Runs
+        every { eventPublishHandler.publish(chatId, any(), any()) } just Runs
         every { eventBuffer.subscribe(chatId) } returns streamOf(
             "turn_failed" to """{"turnId":"$turnId","code":"CAPACITY_EXCEEDED","retryable":true}""",
         )
@@ -587,7 +591,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             relayAgentChatMessageService.requireOwnedChatWithScope(any(), any(), any(), any())
         } returns emptyList()
         every { startAgentChatTurnHandler.start(any(), any(), any(), any()) } returns StartedTurn(turnId, 0)
-        every { eventBuffer.publish(any()) } just Runs
+        every { eventPublishHandler.publish(chatId, any(), any()) } just Runs
         every { eventBuffer.subscribe(chatId) } returns mockk(relaxed = true)
         every { turnExecutor.execute(any()) } just Runs
         every { subscriptionExecutor.execute(any()) } throws TaskRejectedException("가득 찼습니다")
@@ -742,6 +746,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             messages = messages,
             activeTurn = null,
             lastTurn = failedTurn(),
+            cursor = 128,
         )
 
         mockMvc.perform(get("/v1/agent-chats/{chatId}/messages", chatId).accept(MediaType.APPLICATION_JSON))
@@ -758,6 +763,8 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             .andExpect(jsonPath("$.data.lastTurn.status").value("FAILED"))
             // **저장된 값이 아니라 지금 정책이다.** 정책이 바뀌면 옛 행의 배너도 같이 바뀐다.
             .andExpect(jsonPath("$.data.lastTurn.retryable").value(TurnFailureCode.UPSTREAM_ERROR.retryable))
+            // **블록 천장(agent_chats.last_seq)이 아니라 굳은 마지막 번호다.**
+            .andExpect(jsonPath("$.data.cursor").value(128))
             .andDo(
                 document(
                     identifier = "getAgentChatMessages_Success",
@@ -803,6 +810,20 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                                 *turnFields(
                                     "data.lastTurn",
                                     "이 대화의 마지막 턴(확정 여부 무관). 도는 턴이 있으면 activeTurn 과 같은 행을 가리킨다",
+                                ),
+                                // nullable≠optional — 값이 null 이어도 키는 항상 있으므로 계약은 required 다.
+                                fieldWithPath("data.cursor").description(
+                                    "스트림에 붙을 때 「여기까지는 이미 안다」로 쓴다. " +
+                                        "**activeTurn 이 있으면 그 턴의 시작 경계**이고, 없으면 굳은 마지막 프레임의 번호다 — " +
+                                        "도는 턴의 답은 messages 에 아직 없어서 굳은 마지막 번호를 주면 답의 앞부분이 재생에서 사라진다. " +
+                                        "대화가 비어 있으면 null 이다",
+                                ).optional().docsField(
+                                    JsonFieldType.NUMBER,
+                                    nullable = true,
+                                    example = 128,
+                                    format = "int64",
+                                    minimum = 0,
+                                    contractRequired = true,
                                 ),
                             ).toTypedArray(),
                         ),

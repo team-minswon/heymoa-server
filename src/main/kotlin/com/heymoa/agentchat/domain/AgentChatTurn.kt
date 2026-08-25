@@ -21,8 +21,13 @@ class AgentChatTurn private constructor(
     @Column(name = "chat_id", length = 13, nullable = false)
     val chatId: String,
     /**
-     * 이 턴이 번호 블록을 떼기 직전의 대화 커서. 재진입이 여기서부터 이어받는다.
-     * **이 이슈는 자리까지다** — 발급도 소비도 APP-485 것이라 지금은 언제나 0이다.
+     * 이 턴이 시작되기 **직전까지 굳은** 마지막 번호. 재진입이 여기서부터 이어받는다.
+     *
+     * **도는 턴의 커서가 이 값이다.** 답이 흐르는 중에 새로고침하면 `agent_chat_messages` 에는
+     * 그 답이 아직 없는데(끝나야 저장된다) 로그의 마지막 번호를 커서로 주면 **이미 흘러간
+     * 토큰 뒤**를 가리켜, 재생이 답의 앞부분을 통째로 건너뛴다. 그 경계를 턴이 든다.
+     *
+     * 첫 턴은 0이다 — 「그 앞에는 아무것도 없다」.
      */
     @Column(name = "start_seq", nullable = false)
     val startSeq: Long,
@@ -60,6 +65,6 @@ class AgentChatTurn private constructor(
     }
 
     companion object {
-        fun start(chatId: String, startSeq: Long = 0): AgentChatTurn = AgentChatTurn(chatId, startSeq)
+        fun start(chatId: String, startSeq: Long): AgentChatTurn = AgentChatTurn(chatId, startSeq)
     }
 }

@@ -43,7 +43,7 @@ class AgentChatStreamPumpTest {
         val emitter = mockk<SseEmitter>(relaxed = true)
         val done = runPump("c1", emitter)
 
-        buffer.publish(AgentChatEvent("c1", "message_end", """{"messageId":"m1"}"""))
+        buffer.publish("c1", "message_end", """{"messageId":"m1"}""") { 1L }
 
         assertThat(done.await(5, TimeUnit.SECONDS)).isTrue()
         verify(exactly = 1) { emitter.complete() }
@@ -55,7 +55,7 @@ class AgentChatStreamPumpTest {
         val emitter = mockk<SseEmitter>(relaxed = true)
         val done = runPump("c1", emitter)
 
-        buffer.publish(AgentChatEvent("c1", "turn_started", """{"turnId":"0K9GVJT2C4Q2A"}"""))
+        buffer.publish("c1", "turn_started", """{"turnId":"0K9GVJT2C4Q2A"}""") { 2L }
 
         assertThat(done.await(1, TimeUnit.SECONDS)).isFalse()
         verify(exactly = 0) { emitter.complete() }
@@ -76,7 +76,7 @@ class AgentChatStreamPumpTest {
         every { emitter.send(any<SseEmitter.SseEventBuilder>()) } throws IOException("broken pipe")
         val done = runPump("c1", emitter)
 
-        buffer.publish(AgentChatEvent("c1", "token", """{"delta":"안"}"""))
+        buffer.publish("c1", "token", """{"delta":"안"}""") { 3L }
 
         assertThat(done.await(5, TimeUnit.SECONDS)).isTrue()
         // 실패한 연결에 완료를 부르지 않는다 — 이미 끊긴 소켓이다.
@@ -85,4 +85,32 @@ class AgentChatStreamPumpTest {
         // 구독이 빠졌으므로 조용한 대화로 판정돼 버퍼가 정리된다.
         assertThat(buffer.evictIdleAt(Instant.parse("2026-08-25T01:00:00Z"))).isEqualTo(1)
     }
+
+    /**
+     * **`id:` 줄이 곧 커서다.** 빠지면 브라우저의 `Last-Event-ID` 가 비어, 재연결이 이어받을
+     * 자리를 못 찾고 처음부터 다시 그린다.
+     */
+    @Test
+    fun `모든 프레임이 id 줄을 갖는다`() {
+        val rendered = renderOf(frameOf(AgentChatEvent("c1", 128, "token", """{"delta":"안"}""")))
+
+        assertThat(rendered).contains("id:128")
+        assertThat(rendered).contains("event:token")
+    }
+
+    /**
+     * 하트비트는 SSE 주석이라 번호도 로그 자리도 안 먹는다. 번호를 주면 **커서가 아무 내용 없이
+     * 앞으로 밀려** 재연결이 빈 구간을 이미 받은 것으로 친다.
+     */
+    @Test
+    fun `하트비트에는 id 줄이 없다`() {
+        val rendered = renderOf(frameOf(null))
+
+        assertThat(rendered).doesNotContain("id:")
+        assertThat(rendered).contains(":keepalive")
+    }
+
+    /** 선에 실제로 나가는 바이트를 본다 — 빌더의 필드를 되읽으면 거울이 된다. */
+    private fun renderOf(builder: SseEmitter.SseEventBuilder): String =
+        builder.build().joinToString("") { it.data.toString() }
 }
