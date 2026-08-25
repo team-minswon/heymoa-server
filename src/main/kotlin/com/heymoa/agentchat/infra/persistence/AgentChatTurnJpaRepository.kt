@@ -59,4 +59,22 @@ interface AgentChatTurnJpaRepository : JpaRepository<AgentChatTurn, String> {
             "where t.id = :id and t.status = com.heymoa.agentchat.domain.AgentChatTurnStatus.IN_PROGRESS",
     )
     fun touchIfInProgress(id: String, now: Instant): Int
+
+    /**
+     * 워치독 전용 확정. **`updated_at < :threshold` 를 여기서 다시 본다.**
+     *
+     * 후보를 읽은 뒤 확정하기까지의 틈에 릴레이가 `touch` 로 진전을 찍을 수 있다. 상태만 보고
+     * 굳히면 **방금 살아난 정상 턴을 죽인다** — 후보 선정과 전이가 원자적이어야 한다.
+     */
+    @Modifying(clearAutomatically = true)
+    @Query(
+        "update AgentChatTurn t set " +
+            "t.status = com.heymoa.agentchat.domain.AgentChatTurnStatus.FAILED, " +
+            "t.failureCode = com.heymoa.agentchat.domain.TurnFailureCode.TURN_TIMEOUT, " +
+            "t.updatedAt = :now " +
+            "where t.id = :id " +
+            "and t.status = com.heymoa.agentchat.domain.AgentChatTurnStatus.IN_PROGRESS " +
+            "and t.updatedAt < :threshold",
+    )
+    fun failIfStillStale(id: String, threshold: Instant, now: Instant): Int
 }

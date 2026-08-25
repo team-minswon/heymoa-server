@@ -62,10 +62,11 @@ class RelayAgentChatMessageServiceIT(
                 """.trimIndent(),
             ),
         )
+        val watcher = watch(chatId)
         service.relay(fixture.userId, chatId, turnId, "질문", emptyList())
         server.takeRequest()
 
-        assertThat(framesOf(chatId)).containsExactly("message_start", "token", "message_end")
+        assertThat(watcher.names()).containsExactly("message_start", "token", "message_end")
         val saved = messagesOf(chatId)
         assertThat(saved).containsExactly(
             AgentChatMessageRole.USER to "질문",
@@ -197,10 +198,11 @@ class RelayAgentChatMessageServiceIT(
 
         // **던지지 않는다.** 턴 실행 스레드에서 도므로 던져 봐야 받을 곳이 없다 — 결과는
         // 턴 행과 terminal 프레임으로 나간다.
+        val watcher = watch(chatId)
         service.relay(fixture.userId, chatId, turnId, "질문", emptyList())
 
         assertThat(statusOf(turnId)).isEqualTo(AgentChatTurnStatus.FAILED)
-        assertThat(framesOf(chatId)).containsExactly("turn_failed")
+        assertThat(watcher.names()).containsExactly("turn_failed")
         // **질문 행은 남는다.** 예전에는 "탈퇴자 메시지가 히스토리에 안 남는다"가 참이었는데,
         // 그 성질은 tee 가 멤버십 재검증 뒤에 있었기 때문이었다. 이제 질문 행은 턴 행과 함께
         // 먼저 들어간다 — 실행이 어떻게 끝나든 「무엇을 재시도하나」가 남아야 하기 때문이다.
@@ -243,10 +245,11 @@ class RelayAgentChatMessageServiceIT(
                     "event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"완료\"}\n\n",
             ),
         )
+        val watcher = watch(chatId)
         service.relay(fixture.userId, chatId, turnId, "질문", emptyList())
         server.takeRequest()
 
-        assertThat(framesOf(chatId))
+        assertThat(watcher.names())
             .containsExactly("tool_approval_request", "tool_approval_resolved", "tool_call_result", "message_end")
         val approval = toolApprovalJpaRepository.findAll().single { it.id == "0K9GVJT2C4AP1" }
         assertThat(approval.status).isEqualTo(ToolApprovalStatus.APPROVED)
@@ -358,11 +361,15 @@ class RelayAgentChatMessageServiceIT(
     private fun startTurn(f: MemberWithNote, chatId: String): String =
         startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
 
-    /** 릴레이가 흘려보낸 프레임을 이름 순서로 모은다. 예전의 `onEvent` 콜백을 대신한다. */
-    private fun framesOf(chatId: String): List<String> {
-        val subscription = eventBuffer.subscribe(chatId)
-        return subscription.use { generateSequence { it.poll(Duration.ZERO) }.map { event -> event.name }.toList() }
-    }
+    /**
+     * 릴레이가 흘려보낸 프레임을 이름 순서로 모은다. 예전의 `onEvent` 콜백을 대신한다.
+     *
+     * **중계 전에 붙여야 한다** — 끝난 뒤에 붙으면 종료 프레임 뒤부터 재생하므로 아무것도 안 온다.
+     */
+    private fun watch(chatId: String) = eventBuffer.subscribe(chatId)
+
+    private fun AgentChatEventBuffer.Subscription.names(): List<String> =
+        use { generateSequence { it.poll(Duration.ZERO) }.map { event -> event.name }.toList() }
 
     private fun statusOf(turnId: String) = requireNotNull(turnRepository.findById(turnId)).status
 

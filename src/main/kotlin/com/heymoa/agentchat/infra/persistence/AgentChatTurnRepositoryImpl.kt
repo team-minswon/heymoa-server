@@ -37,11 +37,15 @@ class AgentChatTurnRepositoryImpl(private val jpaRepository: AgentChatTurnJpaRep
      * 걷을 후보를 뽑고 **행마다** 굳힌다. 일괄 UPDATE 한 번이 더 싸지만, 그러면 그 사이 취소가
      * 굳힌 턴까지 "내가 걷었다"로 세어 실패와 취소가 화면에 둘 다 뜬다. 좀비는 드물어서
      * 행 수가 작고, 정확한 발행권이 그 비용보다 값싸다.
+     *
+     * 확정에 `settle` 이 아니라 [AgentChatTurnJpaRepository.failIfStillStale] 을 쓰는 이유:
+     * 후보를 읽은 뒤 릴레이가 진전을 찍었을 수 있다. **상태만 보고 굳히면 방금 살아난 턴을
+     * 죽인다.**
      */
     @Transactional
     override fun failStale(threshold: Instant, now: Instant): List<AgentChatTurn> =
         jpaRepository.findStaleIds(threshold, Limit.of(STALE_SWEEP_LIMIT))
-            .filter { settle(it, AgentChatTurnStatus.FAILED, TurnFailureCode.TURN_TIMEOUT, now) }
+            .filter { jpaRepository.failIfStillStale(it, threshold, now) > 0 }
             .mapNotNull { jpaRepository.findByIdOrNull(it) }
 
     companion object {

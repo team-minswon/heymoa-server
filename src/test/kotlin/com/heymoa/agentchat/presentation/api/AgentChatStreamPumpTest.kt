@@ -2,6 +2,7 @@ package com.heymoa.agentchat.presentation.api
 
 import com.heymoa.agentchat.application.AgentChatEventBuffer
 import com.heymoa.agentchat.application.dto.AgentChatEvent
+import com.heymoa.agentchat.application.dto.STREAM_CLOSING_EVENTS
 import com.heymoa.agentchat.infra.AgentChatMetrics
 import io.mockk.every
 import io.mockk.mockk

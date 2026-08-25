@@ -19,6 +19,7 @@ import com.heymoa.agentchat.application.dto.AgentChatResult
 import com.heymoa.agentchat.application.dto.CreateAgentChatCommand
 import com.heymoa.agentchat.application.dto.ToolEventResult
 import com.heymoa.agentchat.application.exception.AgentChatNotFoundException
+import com.heymoa.agentchat.application.exception.AgentChatTurnInProgressException
 import com.heymoa.agentchat.application.exception.AgentChatTurnNotFoundException
 import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
 import com.heymoa.agentchat.application.exception.NotApprovalOwnerException
@@ -115,8 +116,11 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
      * 두 벌로 적으면 한쪽만 고쳐진다.
      */
     private fun turnFields(prefix: String, description: String) = arrayOf(
+        // **키는 언제나 나가고 값만 null 이다.** `.optional()` 은 snippet 이 null 값을 허용하게
+        // 하는 것이고, 그것만 두면 생성 계약에서 **키 자체가 생략 가능**해진다 —
+        // 화면이 `undefined` 와 `null` 을 갈라 다뤄야 하는 차이다.
         fieldWithPath(prefix).description(description).optional()
-            .docsField(JsonFieldType.OBJECT, nullable = true),
+            .docsField(JsonFieldType.OBJECT, nullable = true, contractRequired = true),
         tsidField("$prefix.turnId", "턴의 13자리 TSID", turnId),
         fieldWithPath("$prefix.status").description("턴 상태")
             .docsField(
@@ -131,6 +135,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                 nullable = true,
                 example = "UPSTREAM_ERROR",
                 enumValues = TurnFailureCode.entries.map { it.name },
+                contractRequired = true,
             ),
         fieldWithPath("$prefix.retryable").description(
             "지금 다시 눌러도 되나. **저장된 값이 아니라 현재 정책에서 파생한다** — " +
@@ -531,6 +536,118 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
         verify(exactly = 1) {
             turnRepository.settle(turnId, AgentChatTurnStatus.FAILED, TurnFailureCode.CAPACITY_EXCEEDED, any())
         }
+    }
+
+    /**
+     * **409는 실패가 아니라 재진입 신호다.** 화면이 이것을 오류 배너 + 「다시 보내기」로 그리면
+     * 눌러도 또 막혀 무한 루프가 된다. `activeTurnId` 가 계약에 없으면 그 구분을 못 한다.
+     */
+    @Test
+    @WithMockMember
+    fun `도는 중에 또 보내면 409 이고 도는 턴의 id 가 실린다`() {
+        every {
+            relayAgentChatMessageService.requireOwnedChatWithScope(any(), any(), any(), any())
+        } returns emptyList()
+        every { startAgentChatTurnHandler.start(any(), any(), any(), any()) } throws
+            AgentChatTurnInProgressException(turnId)
+
+        mockMvc.perform(
+            post("/v1/agent-chats/{chatId}/messages", chatId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_JSON)
+                .content("""{"message":"안녕"}"""),
+        )
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.error.code").value("AGENT_CHAT_TURN_IN_PROGRESS"))
+            .andExpect(jsonPath("$.error.details[0].field").value("activeTurnId"))
+            .andExpect(jsonPath("$.error.details[0].message").value(turnId))
+            .andDo(
+                document(
+                    identifier = "sendAgentChatMessage_AgentChatTurnInProgressException",
+                    resourceDetails = agentChatResource(
+                        "메시지 전송 (SSE 중계)",
+                        "이미 도는 턴이 있다. **실패가 아니라 재진입 신호다** — " +
+                            "details[0] 에 activeTurnId 가 실리므로 화면은 그 턴을 이어받으면 된다. " +
+                            "오류 배너로 그리면 눌러도 또 막혀 무한 루프가 된다.",
+                        responseSchema = "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("chatId", "채팅 세션의 13자리 TSID", chatId)),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    /** 여기서 거부되는 것은 **연결**이다. 턴은 계속 돌고, 다시 붙으면 이어받는다. */
+    @Test
+    @WithMockMember
+    fun `구독 상한을 넘기면 503 이고 턴은 계속 돈다`() {
+        every {
+            relayAgentChatMessageService.requireOwnedChatWithScope(any(), any(), any(), any())
+        } returns emptyList()
+        every { startAgentChatTurnHandler.start(any(), any(), any(), any()) } returns StartedTurn(turnId, 0)
+        every { eventBuffer.publish(any()) } just Runs
+        every { eventBuffer.subscribe(chatId) } returns mockk(relaxed = true)
+        every { turnExecutor.execute(any()) } just Runs
+        every { subscriptionExecutor.execute(any()) } throws TaskRejectedException("가득 찼습니다")
+
+        mockMvc.perform(
+            post("/v1/agent-chats/{chatId}/messages", chatId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_JSON)
+                .content("""{"message":"안녕"}"""),
+        )
+            .andExpect(status().isServiceUnavailable)
+            .andExpect(jsonPath("$.error.code").value("AGENT_CHAT_CAPACITY_EXCEEDED"))
+            .andDo(
+                document(
+                    identifier = "sendAgentChatMessage_AgentChatSubscriptionRejectedException",
+                    resourceDetails = agentChatResource(
+                        "메시지 전송 (SSE 중계)",
+                        "동시 구독 상한을 넘겼다. **턴은 계속 돈다** — 거부된 것은 이 연결뿐이고, " +
+                            "잠시 뒤 다시 붙으면 버퍼에 쌓인 것부터 이어받는다. " +
+                            "턴을 실패로 그리면 안 된다.",
+                        responseSchema = "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("chatId", "채팅 세션의 13자리 TSID", chatId)),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+
+        // **턴은 이미 떠 있어야 한다.** 구독보다 먼저 올리는 순서가 그것을 만든다.
+        verify(exactly = 1) { turnExecutor.execute(any()) }
+    }
+
+    /** 같은 path·method·status 의 업무 예외를 생략하지 않는다 — 둘 다 404지만 코드가 다르다. */
+    @Test
+    @WithMockMember
+    fun `남의 대화의 턴을 중지하면 대화 없음 404 다`() {
+        every { cancelAgentChatTurnService(any(), any(), any()) } throws AgentChatNotFoundException()
+
+        mockMvc.perform(post("/v1/agent-chats/{chatId}/turns/{turnId}/cancel", chatId, turnId))
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("AGENT_CHAT_NOT_FOUND"))
+            .andDo(
+                document(
+                    identifier = "cancelAgentChatTurn_AgentChatNotFoundException",
+                    resourceDetails = agentChatResource(
+                        "턴 중지",
+                        "존재하지 않거나 소유하지 않은 대화다. 소유권 판정이 턴 판정보다 먼저 지나므로 " +
+                            "남의 대화의 턴 존재가 새지 않는다.",
+                        responseSchema = "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(
+                            tsidParameter("chatId", "채팅 세션의 13자리 TSID", chatId),
+                            tsidParameter("turnId", "중지할 턴의 13자리 TSID", turnId),
+                        ),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
     }
 
     @Test

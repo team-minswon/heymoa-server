@@ -9,6 +9,7 @@ import com.heymoa.agentchat.infra.AgentChatMetrics
 import com.heymoa.user.application.UserNameHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import org.springframework.web.client.ResourceAccessException
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -130,12 +131,20 @@ class RelayAgentChatMessageService(
                 if (name == EVENT_MESSAGE_END) terminalEvent = name to data else publish(chatId, name, data)
             }
             if (finalContent != null) {
-                // **`refs` 는 아직 안 채운다.** 「실제로 본 것」을 ai 가 말해 주는 자리가
-                // `message_end.refs` 인데, 그 프레임을 읽어 굳히는 것은 APP-482 가 ai 쪽 계약을
-                // 세운 뒤다. 지금은 빈 목록이라 컬럼이 null 로 남는다.
-                appendAgentChatMessageHandler.appendAssistant(chatId, turnId, finalContent, emptyList())
+                // ★ **굳히고 나서 저장한다.** 마지막 행을 읽은 직후 중지가 들어오면 취소가 먼저
+                // `CANCELLED` 로 굳히고 `turn_cancelled` 를 쏘는데, 여기서 순서를 뒤집으면
+                // 그 턴에 **답변 행과 `message_end` 가 함께 남는다** — 화면에 「중지됨」과 답이
+                // 같이 뜬다. 발행권을 못 얻었으면 이 답은 버린다.
+                if (turnRepository.settle(turnId, AgentChatTurnStatus.COMPLETED, null, clock.instant())) {
+                    // **`refs` 는 아직 안 채운다.** 「실제로 본 것」을 ai 가 말해 주는 자리가
+                    // `message_end.refs` 인데, 그 프레임을 읽어 굳히는 것은 APP-482 가 ai 쪽
+                    // 계약을 세운 뒤다. 지금은 빈 목록이라 컬럼이 null 로 남는다.
+                    appendAgentChatMessageHandler.appendAssistant(chatId, turnId, finalContent, emptyList())
+                    terminalEvent?.let { (name, data) -> publish(chatId, name, data) }
+                } else {
+                    log.info("밖에서 확정된 턴이라 답을 버립니다: chatId={}, turnId={}", chatId, turnId)
+                }
             }
-            terminalEvent?.let { (name, data) -> publish(chatId, name, data) }
             // finalContent가 null인 것은 AI가 error 이벤트로 끝냈다는 뜻이다(중계 자체는 정상).
             // 이 둘을 하나로 묶으면 "우리가 깨진 것"과 "AI가 깨진 것"이 지표에서 구분되지 않는다.
             outcome = if (finalContent != null) {
@@ -218,11 +227,9 @@ class RelayAgentChatMessageService(
      * 후자는 **취소 요청만** 쏜다(릴레이는 알아채고 스스로 나갈 뿐이다). 두 벌이 되면 안 된다.
      */
     private fun settleTurn(chatId: String, turnId: String, outcome: String, failure: Exception?) {
+        // 성공은 답을 저장하기 **전에** 이미 굳혔다(발행권을 그때 얻어야 했다).
+        if (outcome == AgentChatMetrics.OUTCOME_COMPLETED) return
         val now = clock.instant()
-        if (outcome == AgentChatMetrics.OUTCOME_COMPLETED) {
-            turnRepository.settle(turnId, AgentChatTurnStatus.COMPLETED, null, now)
-            return
-        }
         // 밖에서 이미 끝난 것을 보고 나온 경우다. 굳힐 것도 쏠 것도 없다.
         if (outcome == AgentChatMetrics.OUTCOME_CANCELLED) return
 
@@ -242,7 +249,13 @@ class RelayAgentChatMessageService(
      */
     private fun failureCodeOf(outcome: String, failure: Exception?): TurnFailureCode = when {
         outcome == AgentChatMetrics.OUTCOME_UPSTREAM_ERROR -> TurnFailureCode.UPSTREAM_ERROR
+
         failure is AgentChatStreamException -> failure.failureCode
+
+        // 연결 거부·DNS 실패·connect/read timeout 은 `RestClient` 가 이것으로 던진다.
+        // **일시적인 upstream 장애다** — INTERNAL_ERROR 로 굳히면 재시도 버튼이 사라진다.
+        failure is ResourceAccessException -> TurnFailureCode.UPSTREAM_ERROR
+
         else -> TurnFailureCode.INTERNAL_ERROR
     }
 

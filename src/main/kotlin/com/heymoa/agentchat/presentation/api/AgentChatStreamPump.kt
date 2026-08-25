@@ -1,6 +1,7 @@
 package com.heymoa.agentchat.presentation.api
 
 import com.heymoa.agentchat.application.AgentChatEventBuffer
+import com.heymoa.agentchat.application.dto.STREAM_CLOSING_EVENTS
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
 import java.time.Duration
@@ -10,14 +11,6 @@ import java.time.Duration
  * upstream(heymoa-ai)의 keepalive는 server가 소비하므로 web 구간은 따로 발행한다.
  */
 internal val HEARTBEAT_INTERVAL: Duration = Duration.ofSeconds(10)
-
-/**
- * 스트림을 **닫는** 프레임. 이것을 받으면 emitter를 완료한다.
- *
- * `tool_approval_request`는 아직 여기 없다 — 승인이 턴을 세우고 재개가 새 스트림을 여는 것은
- * APP-487이고, 지금은 승인 프레임도 같은 스트림 안에서 흘러간다.
- */
-internal val STREAM_CLOSING_EVENTS = setOf("message_end", "turn_failed", "turn_cancelled")
 
 /**
  * 구독에서 프레임을 꺼내 emitter로 옮긴다. **스레드 하나가 emitter 하나만 쓴다** —

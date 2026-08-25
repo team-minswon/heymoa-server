@@ -29,12 +29,17 @@ class GetAgentChatMessagesService(
         val messages = agentChatMessageQueryDao.findByChatId(chatId)
         // USER 행은 `scope`, ASSISTANT 행은 `refs` 를 든다. 밖에서는 같은 필드 하나로 보인다.
         val resolved = scopeRefResolver.resolveAll(chat.workspaceId, messages.map { it.scope ?: it.refs })
+        // ★ **한 번만 읽고 둘을 파생한다.** 두 번 읽으면 READ_COMMITTED 에서 서로 다른
+        // 스냅샷을 봐서, 그 사이 새 턴이 시작되면 `activeTurn=null` 인데
+        // `lastTurn=IN_PROGRESS` 같은 **자기모순 응답**이 나간다.
+        //
+        // 「도는 턴」은 마지막 턴이 안 끝났을 때뿐이다 — `uq_agent_chat_turns_live` 가 대화당
+        // 도는 턴을 하나로 묶어 두므로, 도는 턴이 있으면 그것이 곧 마지막 턴이다.
+        val lastTurn = turnRepository.findLatestByChatId(chatId)
         return AgentChatHistoryResult(
             messages = messages.zip(resolved) { projection, scope -> AgentChatMessageResult.from(projection, scope) },
-            // 「도는 턴」의 정의가 `uq_agent_chat_turns_live` 의 조건과 같은 집합이다. 갈리면
-            // 목록의 진행 배지가 끝난 턴을 도는 것으로 그린다.
-            activeTurn = turnRepository.findLiveByChatId(chatId),
-            lastTurn = turnRepository.findLatestByChatId(chatId),
+            activeTurn = lastTurn?.takeUnless { it.status.terminal },
+            lastTurn = lastTurn,
         )
     }
 }

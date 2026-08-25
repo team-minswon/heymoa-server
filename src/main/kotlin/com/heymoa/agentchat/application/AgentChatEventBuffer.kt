@@ -1,6 +1,7 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.dto.AgentChatEvent
+import com.heymoa.agentchat.application.dto.STREAM_CLOSING_EVENTS
 import com.heymoa.agentchat.infra.AgentChatMetrics
 import org.springframework.stereotype.Component
 import java.time.Clock
@@ -40,9 +41,13 @@ class AgentChatEventBuffer(private val clock: Clock, private val metrics: AgentC
     }
 
     /**
-     * 지금 버퍼에 남아 있는 것부터 이어받는다. 밀린 것은 구독 시점에 큐로 미리 부어 두므로
+     * **아직 안 끝난 구간**부터 이어받는다. 밀린 것은 구독 시점에 큐로 미리 부어 두므로
      * 「밀린 것 먼저, 그다음 실시간」의 이음매가 아예 없다 — 그 경계가 이 구조에서 제일 새기
      * 쉬운 자리다.
+     *
+     * ★ **끝난 턴의 것은 안 준다.** 버퍼는 대화 단위인데 스트림은 턴 단위라, 그냥 다 부으면
+     * 두 번째 질문의 구독이 첫 턴의 `message_end`를 먼저 받아 **앞 답을 재생하고 닫힌다.**
+     * 보관이 5분이라 「방금 답을 받고 바로 다음 질문」이 정확히 그 모양이다.
      *
      * **커서로 이어받는 것은 여기 없다.** `?after=` 재생은 APP-486 이 낸다.
      *
@@ -96,6 +101,12 @@ class AgentChatEventBuffer(private val clock: Clock, private val metrics: AgentC
      */
     private class ChatBuffer(createdAt: Instant) {
         private val events = ArrayDeque<AgentChatEvent>(MAX_BUFFERED_EVENTS)
+
+        /**
+         * 마지막 종료 프레임 **뒤**의 첫 자리. 새로 붙는 구독은 여기서부터 받는다.
+         * 링에서 앞이 잘려 나가면 같이 줄어든다.
+         */
+        private var replayFrom = 0
         val subscribers = mutableSetOf<Subscription>()
         private var lastPublishedAt: Instant = createdAt
 
@@ -103,14 +114,17 @@ class AgentChatEventBuffer(private val clock: Clock, private val metrics: AgentC
             events.addLast(event)
             if (events.size > MAX_BUFFERED_EVENTS) {
                 events.removeFirst()
+                replayFrom = (replayFrom - 1).coerceAtLeast(0)
                 metrics.bufferEvicted(AgentChatMetrics.EVICT_REASON_OVERFLOW)
             }
+            // 이 프레임까지가 지난 턴이다. 다음에 붙는 구독은 그 뒤부터 본다.
+            if (event.name in STREAM_CLOSING_EVENTS) replayFrom = events.size
             lastPublishedAt = now
             subscribers.forEach { it.offer(event) }
         }
 
         fun attach(subscription: Subscription) {
-            events.forEach { subscription.offer(it) }
+            events.drop(replayFrom).forEach { subscription.offer(it) }
             subscribers += subscription
         }
 
@@ -127,6 +141,10 @@ class AgentChatEventBuffer(private val clock: Clock, private val metrics: AgentC
      *
      * 그 뒤로도 못 따라가면 그 시점부터 버려진다 — **버리는 것 자체는 의도한 것이다.**
      * 붙어만 있고 안 읽는 연결이 힙을 무한히 먹는 쪽이 더 나쁘다. 버렸다는 사실은 지표로 남긴다.
+     *
+     * ★ **종료 프레임만은 안 버린다.** 그것을 버리면 펌프가 큐를 다 비우고도 끝났다는 신호를
+     * 못 받아, 절대 상한(30분)까지 하트비트만 쏘며 매달린다. 자리가 없으면 **앞을 하나 버려서라도**
+     * 넣는다 — 잃는 것은 이미 늦은 구독자의 옛 프레임 하나이고, 얻는 것은 스트림이 닫히는 것이다.
      */
     class Subscription internal constructor(
         private val metrics: AgentChatMetrics,
@@ -135,7 +153,13 @@ class AgentChatEventBuffer(private val clock: Clock, private val metrics: AgentC
         private val queue = ArrayBlockingQueue<AgentChatEvent>(MAX_BUFFERED_EVENTS * 2)
 
         internal fun offer(event: AgentChatEvent) {
-            if (!queue.offer(event)) metrics.bufferEvicted(AgentChatMetrics.EVICT_REASON_LAG)
+            if (queue.offer(event)) return
+            metrics.bufferEvicted(AgentChatMetrics.EVICT_REASON_LAG)
+            if (event.name !in STREAM_CLOSING_EVENTS) return
+            // 자리를 만들어서라도 넣는다. 실패하면(그 사이 다른 스레드가 채웠다면) 더 안 민다 —
+            // 여기서 도는 것은 발행 스레드이고, 못 읽는 구독 하나 때문에 턴을 붙들 수 없다.
+            queue.poll()
+            queue.offer(event)
         }
 
         /** 다음 이벤트를 기다린다. [timeout] 안에 아무것도 안 오면 null — 호출부가 하트비트를 쏠 자리다. */

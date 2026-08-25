@@ -36,9 +36,8 @@ class FailStaleAgentChatTurnsServiceIT(
         return chatId to turnId
     }
 
-    private fun framesOf(chatId: String) = eventBuffer.subscribe(chatId).use {
-        generateSequence { it.poll(Duration.ZERO) }.toList()
-    }
+    /** **구독을 걷기 전에 붙인다.** 끝난 뒤에 붙으면 종료 프레임 뒤부터 재생하므로 안 온다. */
+    private fun watch(chatId: String) = eventBuffer.subscribe(chatId)
 
     @Test
     fun `진전 없는 턴을 실패로 굳힌다`() {
@@ -55,10 +54,12 @@ class FailStaleAgentChatTurnsServiceIT(
     @Test
     fun `걷은 턴마다 turn_failed 를 쏜다`() {
         val (chatId, turnId) = staleTurn()
+        val watcher = watch(chatId)
 
         service()
 
-        val event = framesOf(chatId).single { it.name == "turn_failed" }
+        val event = watcher.use { s -> generateSequence { s.poll(Duration.ZERO) }.toList() }
+            .single { it.name == "turn_failed" }
         assertThat(event.data).contains(turnId).contains("TURN_TIMEOUT")
         // retryable 은 저장된 값이 아니라 **지금** 정책이다.
         assertThat(event.data).contains("\"retryable\":${TurnFailureCode.TURN_TIMEOUT.retryable}")

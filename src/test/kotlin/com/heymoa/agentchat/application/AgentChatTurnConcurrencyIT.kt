@@ -45,9 +45,14 @@ class AgentChatTurnConcurrencyIT(
     private fun newChat(f: MemberWithNote): String =
         requireNotNull(agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, null)).id)
 
-    private fun framesOf(chatId: String): List<String> = eventBuffer.subscribe(chatId).use {
-        generateSequence { it.poll(Duration.ZERO) }.map { event -> event.name }.toList()
-    }
+    /**
+     * **구독을 먼저 붙인다.** 끝난 뒤에 붙으면 아무것도 안 온다 — 종료 프레임 뒤부터 재생하는
+     * 것이 설계다(끝난 턴의 것을 다음 턴에 물려주면 그 스트림이 앞 답을 재생하고 닫힌다).
+     */
+    private fun watch(chatId: String): AgentChatEventBuffer.Subscription = eventBuffer.subscribe(chatId)
+
+    private fun AgentChatEventBuffer.Subscription.names(): List<String> =
+        use { generateSequence { it.poll(Duration.ZERO) }.map { event -> event.name }.toList() }
 
     private fun sse(body: String) = MockResponse().setHeader("Content-Type", "text/event-stream").setBody(body)
 
@@ -101,13 +106,14 @@ class AgentChatTurnConcurrencyIT(
         val f = fixtures.memberWithNote()
         val chatId = newChat(f)
         val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val watcher = watch(chatId)
         cancelService(f.userId, chatId, turnId)
         // 릴레이는 upstream 이 깨진 채로 끝난다 — 평소라면 turn_failed 를 쏠 상황이다.
         server.enqueue(MockResponse().setResponseCode(500))
 
         relayService.relay(f.userId, chatId, turnId, "질문", emptyList())
 
-        assertThat(framesOf(chatId).filter { it.startsWith("turn_") }).containsExactly("turn_cancelled")
+        assertThat(watcher.names().filter { it.startsWith("turn_") }).containsExactly("turn_cancelled")
         val row = requireNotNull(turnRepository.findById(turnId))
         assertThat(row.status).isEqualTo(AgentChatTurnStatus.CANCELLED)
         assertThat(row.failureCode).isNull()
@@ -119,12 +125,13 @@ class AgentChatTurnConcurrencyIT(
         val f = fixtures.memberWithNote()
         val chatId = newChat(f)
         val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val watcher = watch(chatId)
         server.enqueue(MockResponse().setResponseCode(500))
         relayService.relay(f.userId, chatId, turnId, "질문", emptyList())
 
         cancelService(f.userId, chatId, turnId)
 
-        assertThat(framesOf(chatId).filter { it.startsWith("turn_") }).containsExactly("turn_failed")
+        assertThat(watcher.names().filter { it.startsWith("turn_") }).containsExactly("turn_failed")
         assertThat(requireNotNull(turnRepository.findById(turnId)).status).isEqualTo(AgentChatTurnStatus.FAILED)
     }
 
@@ -137,6 +144,7 @@ class AgentChatTurnConcurrencyIT(
         val f = fixtures.memberWithNote()
         val chatId = newChat(f)
         val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val watcher = watch(chatId)
         turnRepository.touch(turnId, Instant.now().minus(FailStaleAgentChatTurnsService.STALE_WINDOW).minusSeconds(60))
         assertThat(failStaleService()).isEqualTo(1)
         server.enqueue(sse(completedStream))
@@ -149,7 +157,7 @@ class AgentChatTurnConcurrencyIT(
         assertThat(row.status).isEqualTo(AgentChatTurnStatus.FAILED)
         assertThat(row.failureCode).isEqualTo(TurnFailureCode.TURN_TIMEOUT)
         // 워치독이 이미 쐈으므로 릴레이가 또 쏘면 안 된다.
-        assertThat(framesOf(chatId).filter { it.startsWith("turn_") }).containsExactly("turn_failed")
+        assertThat(watcher.names().filter { it.startsWith("turn_") }).containsExactly("turn_failed")
     }
 
     /**
@@ -207,13 +215,40 @@ class AgentChatTurnConcurrencyIT(
         server.enqueue(sse(completedStream))
         relayService.relay(f.userId, chatId, turnId, "질문", emptyList())
 
+        val watcher = watch(chatId)
         cancelService(f.userId, chatId, turnId)
 
         assertThat(requireNotNull(turnRepository.findById(turnId)).status)
             .isEqualTo(AgentChatTurnStatus.COMPLETED)
-        assertThat(framesOf(chatId)).noneMatch { it == "turn_cancelled" }
+        assertThat(watcher.names()).noneMatch { it == "turn_cancelled" }
         assertThat(messageJpaRepository.findAll().filter { it.chatId == chatId }.map { it.role })
             .containsExactly(AgentChatMessageRole.USER, AgentChatMessageRole.ASSISTANT)
+    }
+
+    /**
+     * **버퍼는 대화 단위인데 스트림은 턴 단위다.** 첫 턴의 `message_end`가 버퍼에 남아 있으면,
+     * 두 번째 질문의 구독이 그것을 먼저 받아 **첫 답을 재생하고 스트림을 닫는다.**
+     *
+     * 보관 시간이 5분이라 「방금 답을 받고 바로 다음 질문」이 정확히 이 모양이다 — 가장 흔한
+     * 사용 순서다.
+     */
+    @Test
+    fun `두 번째 턴의 구독이 첫 턴의 종료 프레임을 안 받는다`() {
+        val f = fixtures.memberWithNote()
+        val chatId = newChat(f)
+        val first = startHandler.start(f.userId, chatId, "첫 질문", emptyList()).turnId
+        server.enqueue(sse(completedStream))
+        relayService.relay(f.userId, chatId, first, "첫 질문", emptyList())
+
+        // 두 번째 질문. 컨트롤러와 같은 순서로 — 턴을 세우고 구독을 붙인다.
+        val second = startHandler.start(f.userId, chatId, "두 번째", emptyList()).turnId
+        val subscription = eventBuffer.subscribe(chatId)
+        server.enqueue(sse(completedStream))
+        relayService.relay(f.userId, chatId, second, "두 번째", emptyList())
+
+        val names = subscription.use { generateSequence { it.poll(Duration.ZERO) }.map { e -> e.name }.toList() }
+        // 첫 턴의 것이 섞이면 message_end 가 둘이고, 펌프는 첫 번째에서 스트림을 닫는다.
+        assertThat(names).containsExactly("token", "message_end")
     }
 
     /**

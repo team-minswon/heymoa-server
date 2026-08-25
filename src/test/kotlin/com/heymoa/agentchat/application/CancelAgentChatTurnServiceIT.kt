@@ -32,9 +32,11 @@ class CancelAgentChatTurnServiceIT(
     private fun newChat(f: MemberWithNote): String =
         requireNotNull(agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, null)).id)
 
-    private fun framesOf(chatId: String): List<String> = eventBuffer.subscribe(chatId).use {
-        generateSequence { it.poll(Duration.ZERO) }.map { event -> event.name }.toList()
-    }
+    /** **구독을 행동 전에 붙인다.** 끝난 뒤에 붙으면 종료 프레임 뒤부터 재생하므로 안 온다. */
+    private fun watch(chatId: String): AgentChatEventBuffer.Subscription = eventBuffer.subscribe(chatId)
+
+    private fun AgentChatEventBuffer.Subscription.names(): List<String> =
+        use { generateSequence { it.poll(Duration.ZERO) }.map { event -> event.name }.toList() }
 
     private fun forceStatus(turnId: String, status: AgentChatTurnStatus) {
         jdbcTemplate.update("update agent_chat_turns set status = ? where id = ?", status.name, turnId)
@@ -45,12 +47,13 @@ class CancelAgentChatTurnServiceIT(
         val f = fixtures.memberWithNote()
         val chatId = newChat(f)
         val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val watcher = watch(chatId)
 
         service(f.userId, chatId, turnId)
 
         assertThat(requireNotNull(turnRepository.findById(turnId)).status)
             .isEqualTo(AgentChatTurnStatus.CANCELLED)
-        assertThat(framesOf(chatId)).contains("turn_cancelled")
+        assertThat(watcher.names()).contains("turn_cancelled")
     }
 
     /**
@@ -63,12 +66,13 @@ class CancelAgentChatTurnServiceIT(
         val chatId = newChat(f)
         val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
         turnRepository.settle(turnId, AgentChatTurnStatus.COMPLETED, null, Instant.now())
+        val watcher = watch(chatId)
 
         service(f.userId, chatId, turnId)
 
         assertThat(requireNotNull(turnRepository.findById(turnId)).status)
             .isEqualTo(AgentChatTurnStatus.COMPLETED)
-        assertThat(framesOf(chatId)).doesNotContain("turn_cancelled")
+        assertThat(watcher.names()).doesNotContain("turn_cancelled")
     }
 
     /** 실패로 굳은 턴을 취소로 덮어쓰면 「왜 멈췄나」가 사라진다. */
