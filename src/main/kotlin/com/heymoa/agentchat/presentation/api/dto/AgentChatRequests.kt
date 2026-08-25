@@ -30,10 +30,15 @@ data class SendAgentChatMessageRequest(
      * 읽히기도 하는데 안 문다** — 코틀린이 그 애너테이션을 생성자 파라미터의 타입에 얹고, Hibernate
      * Validator 는 필드의 타입 인자를 본다. 검증처럼 생긴 주석이 되는 셈이라, 실제로 400 을 내는
      * 자리로 옮겼다.
+     *
+     * **null 비교가 무의미해 보이지만 아니다.** Jackson 의 코틀린 모듈은 기본값에서
+     * `List<String>` 안의 null 원소를 그대로 통과시킨다 — `{"noteIds":[null]}` 이 여기까지 오고,
+     * 선언 타입만 믿고 `it.length` 를 읽으면 NPE 가 나 400 이어야 할 것이 **500** 이 된다.
      */
     @get:AssertTrue(message = "범위 id 는 13자리여야 합니다.")
     val isScopeIdLengthValid: Boolean
-        get() = (noteIds + projectIds).all { it.length == 13 }
+        @Suppress("SENSELESS_COMPARISON")
+        get() = (noteIds + projectIds).all { it != null && it.length == 13 }
 
     companion object {
         /**

@@ -82,12 +82,20 @@ class AgentChatMessage private constructor(
     }
 
     companion object {
-        /** 사용자 입력. 이 턴에 붙인 스코프를 함께 굳힌다. **빈 목록은 null로 접는다.** */
+        /**
+         * 사용자 입력. 이 턴에 붙인 스코프를 함께 굳힌다. **빈 목록은 null로 접는다.**
+         *
+         * **제목을 떼고 저장한다.** 요청과 응답이 같은 모양(`ScopeRef`)을 쓰되 `scope`는
+         * `{kind,id}`, `refs`는 `{kind,id,title}`이다(`V30` §5). 넘어오는 값에는 경계 검증이
+         * 채운 제목이 붙어 있는데, 그것을 그대로 굳히면 **아무도 안 읽는 제목 스냅샷**이
+         * 남는다 — 읽을 때 재검증이 어차피 지금 제목으로 덮고, 그 사이 이름이 바뀌거나 권한을
+         * 잃어도 raw 행에는 옛 제목이 그대로 있다.
+         */
         fun createUser(chatId: String, content: String, scope: List<ScopeRef>): AgentChatMessage = AgentChatMessage(
             chatId,
             AgentChatMessageRole.USER,
             content,
-            scope.ifEmpty { null },
+            scope.map { it.copy(title = null) }.ifEmpty { null },
             null,
             null,
             null,

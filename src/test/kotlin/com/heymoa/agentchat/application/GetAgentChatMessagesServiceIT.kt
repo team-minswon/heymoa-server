@@ -11,6 +11,8 @@ import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
 import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
+import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -21,6 +23,7 @@ class GetAgentChatMessagesServiceIT(
     private val agentChatMessageJpaRepository: AgentChatMessageJpaRepository,
     private val fixtures: Fixtures,
     private val noteJpaRepository: NoteJpaRepository,
+    private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
 ) : AbstractIntegrationTest() {
     private fun fixture() = fixtures.memberWithNote()
 
@@ -104,6 +107,26 @@ class GetAgentChatMessagesServiceIT(
         // 항목 자체는 안 사라진다 — 그때 무엇을 봤는지는 기록이고, 살아 있는지만 지금 판정한다.
         assertThat(scope.single().id).isEqualTo(f.noteId)
         assertThat(scope.single().title).isNull()
+    }
+
+    /**
+     * 재검증이 노트·프로젝트의 **지금 제목**을 다시 당기므로, 소유권만 보면 워크스페이스에서
+     * 제거된 사람이 자기 옛 대화를 통해 그 뒤의 제목 변경까지 계속 읽는다. 중계는 이미 현재
+     * 멤버십을 보고 있었고 여기만 빠져 있었다.
+     */
+    @Test
+    fun `워크스페이스에서 제거된 유저는 자기 대화도 못 읽는다`() {
+        val f = fixture()
+        val chatId = newChatId(f.userId, f.workspaceId)
+        agentChatMessageJpaRepository.saveAndFlush(
+            AgentChatMessage.createUser(chatId, "질문", listOf(ScopeRef(ScopeRefKind.NOTE, f.noteId))),
+        )
+        workspaceMemberJpaRepository.deleteAll(
+            workspaceMemberJpaRepository.findAll().filter { it.userId == f.userId },
+        )
+
+        assertThatThrownBy { service(f.userId, chatId) }
+            .isInstanceOf(WorkspaceNotFoundException::class.java)
     }
 
     @Test

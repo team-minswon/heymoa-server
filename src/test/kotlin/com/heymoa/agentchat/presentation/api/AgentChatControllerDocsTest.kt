@@ -19,6 +19,7 @@ import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
+import com.heymoa.agentchat.presentation.api.dto.SendAgentChatMessageRequest
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.support.docs.AbstractDocsTest
@@ -243,12 +244,26 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                                     pattern = "[\\s\\S]*\\S[\\s\\S]*",
                                     example = "안녕",
                                 ),
+                            // 상한과 원소 제약을 계약에 싣는다. 안 실으면 생성 클라이언트가
+                            // unknown[] 을 만들어 **런타임이 거부하는 값을 타입이 통과시킨다.**
                             fieldWithPath("noteIds").description(
-                                "이 턴에 볼 회의록 (최대 20개, 항목은 13자리 TSID). 기본은 빈 배열",
-                            ).optional().docsField(JsonFieldType.ARRAY),
+                                "이 턴에 볼 회의록. 기본은 빈 배열",
+                            ).optional().docsField(
+                                JsonFieldType.ARRAY,
+                                maxItems = SendAgentChatMessageRequest.MAX_SCOPE_ITEMS,
+                                itemType = "string",
+                                itemPattern = DocsFixtures.TSID_PATTERN,
+                                itemExample = DocsFixtures.NOTE_ID,
+                            ),
                             fieldWithPath("projectIds").description(
-                                "이 턴에 볼 프로젝트 (최대 20개, 항목은 13자리 TSID). 기본은 빈 배열",
-                            ).optional().docsField(JsonFieldType.ARRAY),
+                                "이 턴에 볼 프로젝트. 기본은 빈 배열",
+                            ).optional().docsField(
+                                JsonFieldType.ARRAY,
+                                maxItems = SendAgentChatMessageRequest.MAX_SCOPE_ITEMS,
+                                itemType = "string",
+                                itemPattern = DocsFixtures.TSID_PATTERN,
+                                itemExample = DocsFixtures.PROJECT_ID,
+                            ),
                         ),
                     ),
                 ),
@@ -317,6 +332,32 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                 .contentType(MediaType.APPLICATION_JSON)
                 .accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_JSON)
                 .content("""{"message":"안녕","projectIds":["짧다"]}"""),
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+            .andDo(
+                document(
+                    identifier = "sendAgentChatMessage_BadRequest",
+                    resourceDetails = agentChatResource(
+                        "메시지 전송 (SSE 중계)",
+                        "범위 배열이 상한(20)을 넘거나 항목이 13자리 TSID가 아니면 " +
+                            "스트림을 열기 전에 400으로 응답한다.",
+                        responseSchema = "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("chatId", "채팅 세션의 13자리 TSID", chatId)),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+
+        // Jackson 의 코틀린 모듈은 기본값에서 `List<String>` 안의 null 원소를 통과시킨다 —
+        // 선언 타입만 보고 「올 수 없다」로 읽으면 그 값이 검증 코드까지 흘러가 500이 된다.
+        mockMvc.perform(
+            post("/v1/agent-chats/{chatId}/messages", chatId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_JSON)
+                .content("""{"message":"안녕","noteIds":[null]}"""),
         )
             .andExpect(status().isBadRequest)
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
