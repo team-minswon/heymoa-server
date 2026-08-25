@@ -13,7 +13,9 @@ import com.heymoa.agentchat.application.RelayAgentChatMessageService
 import com.heymoa.agentchat.application.ResolveToolApprovalService
 import com.heymoa.agentchat.application.StartAgentChatTurnHandler
 import com.heymoa.agentchat.application.StartedTurn
+import com.heymoa.agentchat.application.SubscribeAgentChatEventsService
 import com.heymoa.agentchat.application.dto.AgentChatEvent
+import com.heymoa.agentchat.application.dto.AgentChatEventStream
 import com.heymoa.agentchat.application.dto.AgentChatHistoryResult
 import com.heymoa.agentchat.application.dto.AgentChatMessageResult
 import com.heymoa.agentchat.application.dto.AgentChatResult
@@ -105,6 +107,9 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
 
     @MockkBean
     private lateinit var eventPublishHandler: AgentChatEventPublishHandler
+
+    @MockkBean
+    private lateinit var subscribeAgentChatEventsService: SubscribeAgentChatEventsService
 
     @MockkBean(name = "agentChatTurnExecutor")
     private lateinit var turnExecutor: TaskExecutor
@@ -988,6 +993,151 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                 enumValues = listOf("APPROVED", "REJECTED"),
                 example = "APPROVED",
             )
+
+    private val eventsDescription =
+        "끊긴 스트림을 커서로 이어받는다. after 보다 큰 프레임을 재생한 뒤 도는 턴이 있으면 실시간으로 잇고, " +
+            "없으면 밀린 것만 주고 닫는다. 로그가 못 덮는 구간이면 stream_resync 가 먼저 나가고 그 프레임의 id 가 바닥이다. " +
+            "Last-Event-ID 헤더는 읽지 않는다."
+
+    @Test
+    @WithMockMember
+    fun `커서로 이어받는다`() {
+        val subscription = mockk<AgentChatEventBuffer.Subscription>(relaxed = true)
+        every {
+            subscribeAgentChatEventsService(DocsFixtures.MEMBER_ID, chatId, 128)
+        } returns AgentChatEventStream(
+            subscription,
+            listOf(AgentChatEvent(chatId, 129, "token", """{"delta":"지난 "}""")),
+            drainThrough = 129,
+            // 도는 턴이 없다 — 밀린 것만 주고 닫으므로 스트림이 그 자리에서 끝난다.
+            keepOpen = false,
+        )
+        every { subscriptionExecutor.execute(any()) } answers { firstArg<Runnable>().run() }
+
+        val mvcResult = mockMvc.perform(
+            get("/v1/agent-chats/{chatId}/events", chatId)
+                .queryParam("after", "128")
+                .accept(MediaType.TEXT_EVENT_STREAM),
+        )
+            .andExpect(request().asyncStarted())
+            .andReturn()
+
+        mockMvc.perform(asyncDispatch(mvcResult))
+            .andExpect(status().isOk)
+            .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_EVENT_STREAM))
+            // APP-229. 이 헤더가 없으면 nginx가 스트림을 버퍼링한다.
+            .andExpect(header().string("X-Accel-Buffering", "no"))
+            // **id 줄이 곧 커서다.** 브라우저가 이 값을 다음 after 로 돌려준다.
+            .andExpect(content().string(containsString("id:129")))
+            .andExpect(content().string(containsString("event:token")))
+            .andDo(
+                document(
+                    identifier = "subscribeAgentChatEvents_Success",
+                    resourceDetails = agentChatResource(
+                        "이어받기 스트림 (SSE)",
+                        eventsDescription,
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("chatId", "채팅 세션의 13자리 TSID", chatId)),
+                        queryParameters(
+                            parameterWithName("after").description(
+                                "여기까지는 이미 안다. **GET /messages 의 cursor 를 그대로 넣는다** — 히스토리와 " +
+                                    "스트림이 같은 좌표계다. 생략하면 0이고 로그에 남은 것을 처음부터 준다",
+                            ).docsParameter(optional = true, example = "128"),
+                        ),
+                    ),
+                ),
+            )
+    }
+
+    /** 헤더를 쓴 뒤에는 상태 코드를 못 낸다 — 남의 대화도 반쯤 열린 SSE 로 답하게 된다. */
+    @Test
+    @WithMockMember
+    fun `남의 대화 이어받기는 스트림을 열기 전에 404 다`() {
+        every { subscribeAgentChatEventsService(any(), any(), any()) } throws AgentChatNotFoundException()
+
+        mockMvc.perform(
+            // 스트림 실패는 JSON 오류로 내려온다. SSE 소비자(fetch)는 두 타입을 모두 accept한다.
+            get("/v1/agent-chats/{chatId}/events", chatId)
+                .accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("AGENT_CHAT_NOT_FOUND"))
+            .andDo(
+                document(
+                    identifier = "subscribeAgentChatEvents_AgentChatNotFoundException",
+                    resourceDetails = agentChatResource(
+                        "이어받기 스트림 (SSE)",
+                        eventsDescription,
+                        responseSchema = "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("chatId", "채팅 세션의 13자리 TSID", chatId)),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `커서가 음수면 400 이다`() {
+        mockMvc.perform(
+            get("/v1/agent-chats/{chatId}/events", chatId)
+                .queryParam("after", "-1")
+                .accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isBadRequest)
+            .andDo(
+                document(
+                    identifier = "subscribeAgentChatEvents_InvalidCursor",
+                    resourceDetails = agentChatResource(
+                        "이어받기 스트림 (SSE)",
+                        eventsDescription,
+                        responseSchema = "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("chatId", "채팅 세션의 13자리 TSID", chatId)),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    /** 구독 거부는 **503 일 뿐 턴은 계속 돈다.** 대신 구독을 반드시 뗀다. */
+    @Test
+    @WithMockMember
+    fun `이어받기 구독 상한을 넘기면 503 이고 구독을 뗀다`() {
+        val subscription = mockk<AgentChatEventBuffer.Subscription>(relaxed = true)
+        every {
+            subscribeAgentChatEventsService(DocsFixtures.MEMBER_ID, chatId, 0)
+        } returns AgentChatEventStream(subscription, emptyList(), drainThrough = 0, keepOpen = true)
+        every { subscriptionExecutor.execute(any()) } throws TaskRejectedException("full")
+
+        mockMvc.perform(
+            get("/v1/agent-chats/{chatId}/events", chatId)
+                .accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isServiceUnavailable)
+            .andExpect(jsonPath("$.error.code").value("AGENT_CHAT_CAPACITY_EXCEEDED"))
+            .andDo(
+                document(
+                    identifier = "subscribeAgentChatEvents_SubscriptionRejected",
+                    resourceDetails = agentChatResource(
+                        "이어받기 스트림 (SSE)",
+                        eventsDescription,
+                        responseSchema = "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("chatId", "채팅 세션의 13자리 TSID", chatId)),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+
+        // 안 떼면 보관 만료 청소가 이 대화를 영영 건너뛴다.
+        verify(exactly = 1) { subscription.close() }
+    }
 
     private fun agentChatResource(
         summary: String,
