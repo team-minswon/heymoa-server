@@ -181,6 +181,13 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
     private val approvalId = "0K9GVJT2C4Q7F"
 
     // 같은 operation의 모든 테스트에서 동일해야 한다.
+    private val approvalDescription =
+        "승인 카드에 대한 응답. **새 SSE 를 돌려준다** — 답의 나머지 절반이 이 스트림으로 온다. " +
+            "본문은 decision 한 필드뿐이고 질문과 범위는 그 턴의 USER 행에서 다시 읽는다. " +
+            "after 는 이어받기와 같은 뜻이고, 생략하면 이 재개가 뗀 블록의 시작으로 떨어진다. " +
+            "그 승인을 부른 본인만 호출할 수 있다 — 아니면 403."
+
+    // 같은 operation의 모든 테스트에서 동일해야 한다.
     private val historyDescription =
         "채팅 세션의 표시용 메시지를 시간순 조회한다. TOOL 메시지는 승인/도구 실행 기록(toolEvent)을 포함한다."
 
@@ -935,10 +942,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                     identifier = "resolveToolApproval_Success",
                     resourceDetails = agentChatResource(
                         "도구 승인/거절",
-                        "tool_approval_request SSE 이벤트에 대한 응답. 공유·개인 챗봇 공용 (chatId 기준). " +
-                            "해당 메시지의 입력자 본인만 호출할 수 있다 — 관전자는 403. " +
-                            "승인 시 heymoa-ai의 중단된 도구 실행이 재개되고, 거절 시 도구를 실행하지 않고 " +
-                            "스트림이 계속된다 (tool_approval_resolved 이벤트로 결과 전파).",
+                        approvalDescription,
                         "ResolveToolApprovalRequest",
                     ),
                     snippets = arrayOf(
@@ -1201,6 +1205,55 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             )
 
         // 안 떼면 보관 만료 청소가 이 대화를 영영 건너뛴다.
+        verify(exactly = 1) { subscription.close() }
+    }
+
+    /**
+     * ★ **메시지 전송과 반대다.** 재개할 자리가 없을 때 굳히면 **답을 절반 받은 턴이 죽는다** —
+     * 되돌려서 잠시 뒤 다시 누를 수 있게 둔다. 종료 오류가 아니다.
+     */
+    @Test
+    @WithMockMember
+    fun `재개할 자리가 없으면 503 이고 승인을 되돌린다`() {
+        val claimed = ClaimedApproval(turnId, "배포 게이트를 만들어줘", emptyList())
+        every { resolveToolApprovalService.validateAndClaim(DocsFixtures.MEMBER_ID, chatId, approvalId) } returns
+            claimed
+        every { resolveToolApprovalService.releaseClaim(approvalId, turnId) } just Runs
+        every { eventLog.maxSeq(chatId) } returns 128
+        val subscription = mockk<AgentChatEventBuffer.Subscription>(relaxed = true)
+        every { subscription.poll(any()) } returns null
+        every { subscribeAgentChatEventsService(DocsFixtures.MEMBER_ID, chatId, 128) } returns
+            AgentChatEventStream(subscription, emptyList(), drainThrough = 128, keepOpen = true)
+        every { turnExecutor.execute(any()) } throws TaskRejectedException("full")
+
+        mockMvc.perform(
+            post("/v1/agent-chats/{chatId}/approvals/{approvalId}/resolve", chatId, approvalId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_JSON)
+                .content("""{"decision":"APPROVED"}"""),
+        )
+            .andExpect(status().isServiceUnavailable)
+            .andExpect(jsonPath("$.error.code").value("AGENT_CHAT_CAPACITY_EXCEEDED"))
+            .andDo(
+                document(
+                    identifier = "resolveToolApproval_SubscriptionRejected",
+                    resourceDetails = agentChatResource(
+                        "도구 승인/거절",
+                        approvalDescription,
+                        responseSchema = "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(
+                            tsidParameter("chatId", "채팅 세션의 13자리 TSID", chatId),
+                            tsidParameter("approvalId", "승인 요청의 13자리 TSID", approvalId),
+                        ),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+
+        // **승인을 다시 누를 수 있는 상태로 남긴다.** 구독도 뗀다.
+        verify(exactly = 1) { resolveToolApprovalService.releaseClaim(approvalId, turnId) }
         verify(exactly = 1) { subscription.close() }
     }
 
