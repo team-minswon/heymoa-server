@@ -62,7 +62,7 @@ CREATE TABLE context_operation_events
   operation      VARCHAR(16)                 NOT NULL,
   created_at     TIMESTAMP(6) WITH TIME ZONE NOT NULL,
   CONSTRAINT pk_context_operation_events PRIMARY KEY (run_id, output_ordinal),
-  CONSTRAINT fk_context_operation_events_run FOREIGN KEY (run_id) REFERENCES context_classification_runs (id)
+  CONSTRAINT fk_context_operation_events_run FOREIGN KEY (run_id) REFERENCES context_classification_runs (id) ON DELETE CASCADE
 );
 
 CREATE TABLE context_candidate_revisions
@@ -93,8 +93,8 @@ CREATE TABLE context_candidate_revisions
   CONSTRAINT pk_context_candidate_revisions PRIMARY KEY (id),
   CONSTRAINT uk_context_candidate_revisions_candidate_no UNIQUE (candidate_id, revision_no),
   CONSTRAINT fk_context_candidate_revisions_candidate FOREIGN KEY (candidate_id) REFERENCES context_candidates (id) ON DELETE CASCADE,
-  CONSTRAINT fk_context_candidate_revisions_run FOREIGN KEY (run_id) REFERENCES context_classification_runs (id),
-  CONSTRAINT fk_context_candidate_revisions_operation FOREIGN KEY (run_id, output_ordinal) REFERENCES context_operation_events (run_id, output_ordinal),
+  CONSTRAINT fk_context_candidate_revisions_run FOREIGN KEY (run_id) REFERENCES context_classification_runs (id) ON DELETE CASCADE,
+  CONSTRAINT fk_context_candidate_revisions_operation FOREIGN KEY (run_id, output_ordinal) REFERENCES context_operation_events (run_id, output_ordinal) ON DELETE CASCADE,
   CONSTRAINT ck_context_candidate_revisions_status CHECK (
     (status = 'OPEN' AND close_reason IS NULL)
     OR (status = 'CLOSED' AND close_reason = 'RETRACTED')
@@ -116,7 +116,7 @@ CREATE TABLE context_operation_revision_links
   revision_role      VARCHAR(8)  NOT NULL,
   CONSTRAINT pk_context_operation_revision_links PRIMARY KEY (run_id, output_ordinal, revision_role),
   CONSTRAINT fk_context_operation_revision_links_operation FOREIGN KEY (run_id, output_ordinal) REFERENCES context_operation_events (run_id, output_ordinal) ON DELETE CASCADE,
-  CONSTRAINT fk_context_operation_revision_links_revision FOREIGN KEY (candidate_id, candidate_revision) REFERENCES context_candidate_revisions (candidate_id, revision_no),
+  CONSTRAINT fk_context_operation_revision_links_revision FOREIGN KEY (candidate_id, candidate_revision) REFERENCES context_candidate_revisions (candidate_id, revision_no) ON DELETE CASCADE,
   CONSTRAINT ck_context_operation_revision_links_role CHECK (revision_role IN ('FROM', 'TO'))
 );
 
@@ -142,10 +142,14 @@ CREATE TABLE context_candidate_evidence
   CONSTRAINT pk_context_candidate_evidence PRIMARY KEY (id),
   CONSTRAINT uk_context_candidate_evidence_anchor UNIQUE (candidate_revision_id, segment_id, evidence_role),
   CONSTRAINT fk_context_candidate_evidence_revision FOREIGN KEY (candidate_revision_id) REFERENCES context_candidate_revisions (id) ON DELETE CASCADE,
-  CONSTRAINT fk_context_candidate_evidence_segment FOREIGN KEY (segment_id) REFERENCES transcript_segments (id),
-  CONSTRAINT fk_context_candidate_evidence_run FOREIGN KEY (run_id) REFERENCES context_classification_runs (id),
+  -- 노트 삭제는 notes -> transcription_sessions -> transcript_segments cascade(V18)로 지운다.
+  -- 여기에 ON DELETE 를 안 걸면 후보가 하나라도 생긴 회의를 영영 지울 수 없다.
+  -- evidence 는 revision 에 종속된 부기라 segment 와 함께 사라지는 것이 맞다.
+  CONSTRAINT fk_context_candidate_evidence_segment FOREIGN KEY (segment_id)
+    REFERENCES transcript_segments (id) ON DELETE CASCADE,
+  CONSTRAINT fk_context_candidate_evidence_run FOREIGN KEY (run_id) REFERENCES context_classification_runs (id) ON DELETE CASCADE,
   CONSTRAINT fk_context_candidate_evidence_operation FOREIGN KEY (run_id, output_ordinal)
-    REFERENCES context_operation_events (run_id, output_ordinal)
+    REFERENCES context_operation_events (run_id, output_ordinal) ON DELETE CASCADE
 );
 
 CREATE TABLE context_candidate_anchors
@@ -165,10 +169,11 @@ CREATE TABLE context_candidate_anchors
   CONSTRAINT pk_context_candidate_anchors PRIMARY KEY (id),
   CONSTRAINT uk_context_candidate_anchors_anchor UNIQUE (candidate_revision_id, segment_id),
   CONSTRAINT fk_context_candidate_anchors_revision FOREIGN KEY (candidate_revision_id) REFERENCES context_candidate_revisions (id) ON DELETE CASCADE,
-  CONSTRAINT fk_context_candidate_anchors_segment FOREIGN KEY (segment_id) REFERENCES transcript_segments (id),
-  CONSTRAINT fk_context_candidate_anchors_run FOREIGN KEY (run_id) REFERENCES context_classification_runs (id),
+  CONSTRAINT fk_context_candidate_anchors_segment FOREIGN KEY (segment_id)
+    REFERENCES transcript_segments (id) ON DELETE CASCADE,
+  CONSTRAINT fk_context_candidate_anchors_run FOREIGN KEY (run_id) REFERENCES context_classification_runs (id) ON DELETE CASCADE,
   CONSTRAINT fk_context_candidate_anchors_operation FOREIGN KEY (run_id, output_ordinal)
-    REFERENCES context_operation_events (run_id, output_ordinal)
+    REFERENCES context_operation_events (run_id, output_ordinal) ON DELETE CASCADE
 );
 
 CREATE TABLE context_run_drops
@@ -194,9 +199,9 @@ CREATE TABLE context_resolutions
   created_at                  TIMESTAMP(6) WITH TIME ZONE NOT NULL,
   updated_at                  TIMESTAMP(6) WITH TIME ZONE NOT NULL,
   CONSTRAINT pk_context_resolutions PRIMARY KEY (id),
-  CONSTRAINT fk_context_resolutions_run FOREIGN KEY (run_id) REFERENCES context_classification_runs (id),
-  CONSTRAINT fk_context_resolutions_operation FOREIGN KEY (run_id, output_ordinal) REFERENCES context_operation_events (run_id, output_ordinal),
-  CONSTRAINT fk_context_resolutions_question_revision FOREIGN KEY (question_candidate_id, closed_question_revision_no) REFERENCES context_candidate_revisions (candidate_id, revision_no),
+  CONSTRAINT fk_context_resolutions_run FOREIGN KEY (run_id) REFERENCES context_classification_runs (id) ON DELETE CASCADE,
+  CONSTRAINT fk_context_resolutions_operation FOREIGN KEY (run_id, output_ordinal) REFERENCES context_operation_events (run_id, output_ordinal) ON DELETE CASCADE,
+  CONSTRAINT fk_context_resolutions_question_revision FOREIGN KEY (question_candidate_id, closed_question_revision_no) REFERENCES context_candidate_revisions (candidate_id, revision_no) ON DELETE CASCADE,
   CONSTRAINT uk_context_resolutions_operation UNIQUE (run_id, output_ordinal),
   CONSTRAINT uk_context_resolutions_question_revision UNIQUE (question_candidate_id, closed_question_revision_no)
 );
@@ -209,7 +214,7 @@ CREATE TABLE context_resolution_results
   created_revision_no BIGINT     NOT NULL,
   CONSTRAINT pk_context_resolution_results PRIMARY KEY (resolution_id, result_ordinal),
   CONSTRAINT fk_context_resolution_results_resolution FOREIGN KEY (resolution_id) REFERENCES context_resolutions (id) ON DELETE CASCADE,
-  CONSTRAINT fk_context_resolution_results_candidate_revision FOREIGN KEY (result_candidate_id, created_revision_no) REFERENCES context_candidate_revisions (candidate_id, revision_no),
+  CONSTRAINT fk_context_resolution_results_candidate_revision FOREIGN KEY (result_candidate_id, created_revision_no) REFERENCES context_candidate_revisions (candidate_id, revision_no) ON DELETE CASCADE,
   CONSTRAINT uk_context_resolution_results_candidate_revision UNIQUE (result_candidate_id, created_revision_no)
 );
 
@@ -226,8 +231,8 @@ CREATE TABLE context_outbox_events
   published_at TIMESTAMP(6) WITH TIME ZONE,
   CONSTRAINT pk_context_outbox_events PRIMARY KEY (id),
   CONSTRAINT fk_context_outbox_events_note FOREIGN KEY (note_id) REFERENCES notes (id) ON DELETE CASCADE,
-  CONSTRAINT fk_context_outbox_events_run FOREIGN KEY (run_id) REFERENCES context_classification_runs (id),
-  CONSTRAINT fk_context_outbox_events_operation FOREIGN KEY (run_id, output_ordinal) REFERENCES context_operation_events (run_id, output_ordinal),
+  CONSTRAINT fk_context_outbox_events_run FOREIGN KEY (run_id) REFERENCES context_classification_runs (id) ON DELETE CASCADE,
+  CONSTRAINT fk_context_outbox_events_operation FOREIGN KEY (run_id, output_ordinal) REFERENCES context_operation_events (run_id, output_ordinal) ON DELETE CASCADE,
   CONSTRAINT uk_context_outbox_events_operation UNIQUE (run_id, output_ordinal)
 );
 
