@@ -208,10 +208,7 @@ class JdbcContextClassificationStore(
 
         var lastInsertedSequence: Long? = null
         evidence.forEach { evidenceItem ->
-            val line = line(lines, evidenceItem.line)
-            if (evidenceItem.role.name != "REFERENCES" && line.source.name != "BATCH") {
-                throw ContextApplyInvalidException()
-            }
+            val line = evidenceLine(lines, evidenceItem)
             val inserted = jdbcTemplate.update(
                 """INSERT INTO context_candidate_evidence
                     (id, candidate_revision_id, segment_id, evidence_role, line_no, line_source,
@@ -235,8 +232,7 @@ class JdbcContextClassificationStore(
             if (inserted == 1) lastInsertedSequence = maxOf(lastInsertedSequence ?: 0, line.sequence)
         }
         anchors.forEach { lineNumber ->
-            val line = line(lines, lineNumber)
-            if (line.source.name != "WINDOW") throw ContextApplyInvalidException()
+            val line = anchorLine(lines, lineNumber)
             jdbcTemplate.update(
                 """INSERT INTO context_candidate_anchors
                     (id, candidate_revision_id, segment_id, line_no, line_source, start_offset,
@@ -579,10 +575,7 @@ class JdbcContextClassificationStore(
     ) {
         val now = now()
         evidence.forEach { evidenceItem ->
-            val line = line(lines, evidenceItem.line)
-            if (evidenceItem.role.name != "REFERENCES" && line.source.name != "BATCH") {
-                throw ContextApplyInvalidException()
-            }
+            val line = evidenceLine(lines, evidenceItem)
             jdbcTemplate.update(
                 """INSERT INTO context_candidate_evidence
                     (id, candidate_revision_id, segment_id, evidence_role, line_no, line_source,
@@ -604,8 +597,7 @@ class JdbcContextClassificationStore(
             )
         }
         anchors.forEach { lineNumber ->
-            val line = line(lines, lineNumber)
-            if (line.source.name != "WINDOW") throw ContextApplyInvalidException()
+            val line = anchorLine(lines, lineNumber)
             jdbcTemplate.update(
                 """INSERT INTO context_candidate_anchors
                     (id, candidate_revision_id, segment_id, line_no, line_source, start_offset,
@@ -629,6 +621,23 @@ class JdbcContextClassificationStore(
 
     private fun line(lines: Map<Int, RenderedContextLine>, line: Int): RenderedContextLine =
         lines[line] ?: throw ContextApplyInvalidException()
+
+    /**
+     * 근거 line 의 출처 규칙은 여기 한 곳에만 있다. REFERENCES 를 뺀 나머지 role 은 BATCH line 만
+     * 근거로 삼는다 — 그래야 "이 revision 의 지지 근거는 이 run 이 실제로 분석한 배치에서 나왔다"가
+     * 참이 된다. 옛 문맥을 가리키는 통로는 anchor(WINDOW 전용)다.
+     */
+    private fun evidenceLine(lines: Map<Int, RenderedContextLine>, item: ContextEvidence): RenderedContextLine {
+        val line = line(lines, item.line)
+        if (item.role.name != "REFERENCES" && line.source.name != "BATCH") throw ContextApplyInvalidException()
+        return line
+    }
+
+    private fun anchorLine(lines: Map<Int, RenderedContextLine>, lineNumber: Int): RenderedContextLine {
+        val line = line(lines, lineNumber)
+        if (line.source.name != "WINDOW") throw ContextApplyInvalidException()
+        return line
+    }
 
     private fun id(): String = TSID.Factory.getTsid().toString()
 
