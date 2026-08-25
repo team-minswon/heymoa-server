@@ -1,6 +1,7 @@
 package com.heymoa.agentchat.presentation.api
 
 import com.heymoa.agentchat.application.AgentChatEventBuffer
+import com.heymoa.agentchat.application.AgentChatSeqAllocator
 import com.heymoa.agentchat.application.AgentChatTurnRepository
 import com.heymoa.agentchat.application.CancelAgentChatTurnService
 import com.heymoa.agentchat.application.CreateAgentChatService
@@ -51,6 +52,7 @@ class AgentChatController(
     private val startAgentChatTurnHandler: StartAgentChatTurnHandler,
     private val turnRepository: AgentChatTurnRepository,
     private val eventBuffer: AgentChatEventBuffer,
+    private val seqAllocator: AgentChatSeqAllocator,
     @Qualifier(AGENT_CHAT_TURN_EXECUTOR) private val turnExecutor: TaskExecutor,
     @Qualifier(AGENT_CHAT_SUBSCRIPTION_EXECUTOR) private val subscriptionExecutor: TaskExecutor,
 ) {
@@ -100,6 +102,7 @@ class AgentChatController(
         eventBuffer.publish(
             AgentChatEvent(
                 chatId,
+                seqAllocator.next(chatId),
                 EVENT_TURN_STARTED,
                 """{"turnId":"${started.turnId}","startSeq":${started.startSeq}}""",
             ),
@@ -139,6 +142,7 @@ class AgentChatController(
             eventBuffer.publish(
                 AgentChatEvent(
                     chatId,
+                    seqAllocator.next(chatId),
                     EVENT_TURN_FAILED,
                     """{"turnId":"$turnId","code":"${code.name}","retryable":${code.retryable}}""",
                 ),

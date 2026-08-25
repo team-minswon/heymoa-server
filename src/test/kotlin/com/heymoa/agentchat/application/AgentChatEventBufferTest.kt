@@ -18,7 +18,7 @@ class AgentChatEventBufferTest {
     private val metrics = mockk<AgentChatMetrics>(relaxed = true)
     private val instant: Instant = Instant.parse("2026-08-25T00:00:00Z")
     private fun buffer() = AgentChatEventBuffer(Clock.fixed(instant, ZoneOffset.UTC), metrics)
-    private fun event(chatId: String, data: String) = AgentChatEvent(chatId, "token", data)
+    private fun event(chatId: String, data: String, seq: Long = 1) = AgentChatEvent(chatId, seq, "token", data)
 
     @Test
     fun `붙어 있는 구독자 전부에게 같은 것이 간다`() {

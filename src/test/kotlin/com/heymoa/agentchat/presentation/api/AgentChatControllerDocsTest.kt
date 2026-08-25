@@ -4,6 +4,7 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
 import com.heymoa.agentchat.application.AgentChatEventBuffer
+import com.heymoa.agentchat.application.AgentChatSeqAllocator
 import com.heymoa.agentchat.application.AgentChatTurnRepository
 import com.heymoa.agentchat.application.CancelAgentChatTurnService
 import com.heymoa.agentchat.application.CreateAgentChatService
@@ -102,6 +103,9 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
     @MockkBean
     private lateinit var eventBuffer: AgentChatEventBuffer
 
+    @MockkBean
+    private lateinit var seqAllocator: AgentChatSeqAllocator
+
     @MockkBean(name = "agentChatTurnExecutor")
     private lateinit var turnExecutor: TaskExecutor
 
@@ -159,8 +163,8 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
      */
     private fun streamOf(vararg frames: Pair<String, String>): AgentChatEventBuffer.Subscription {
         val subscription = mockk<AgentChatEventBuffer.Subscription>(relaxed = true)
-        every { subscription.poll(any()) } returnsMany frames.map { (name, data) ->
-            AgentChatEvent(chatId, name, data)
+        every { subscription.poll(any()) } returnsMany frames.mapIndexed { index, (name, data) ->
+            AgentChatEvent(chatId, index + 1L, name, data)
         }
         return subscription
     }
@@ -272,6 +276,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
         every { startAgentChatTurnHandler.start(DocsFixtures.MEMBER_ID, chatId, "안녕", listOf(note)) } returns
             StartedTurn(turnId, 0)
         every { eventBuffer.publish(any()) } just Runs
+        every { seqAllocator.next(chatId) } returnsMany listOf(1L, 2L, 3L)
         // 두 풀 다 그 자리에서 돌린다 — 이 검사가 보는 것은 선에 나가는 프레임이지 스레드가 아니다.
         every { turnExecutor.execute(any()) } answers { firstArg<Runnable>().run() }
         every { subscriptionExecutor.execute(any()) } answers { firstArg<Runnable>().run() }
@@ -508,6 +513,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
         } returns listOf(note)
         every { startAgentChatTurnHandler.start(any(), any(), any(), any()) } returns StartedTurn(turnId, 0)
         every { eventBuffer.publish(any()) } just Runs
+        every { seqAllocator.next(chatId) } returnsMany listOf(1L, 2L, 3L)
         every { eventBuffer.subscribe(chatId) } returns streamOf(
             "turn_failed" to """{"turnId":"$turnId","code":"CAPACITY_EXCEEDED","retryable":true}""",
         )
@@ -588,6 +594,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
         } returns emptyList()
         every { startAgentChatTurnHandler.start(any(), any(), any(), any()) } returns StartedTurn(turnId, 0)
         every { eventBuffer.publish(any()) } just Runs
+        every { seqAllocator.next(chatId) } returnsMany listOf(1L, 2L, 3L)
         every { eventBuffer.subscribe(chatId) } returns mockk(relaxed = true)
         every { turnExecutor.execute(any()) } just Runs
         every { subscriptionExecutor.execute(any()) } throws TaskRejectedException("가득 찼습니다")

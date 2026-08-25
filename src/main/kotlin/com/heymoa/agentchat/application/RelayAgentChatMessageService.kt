@@ -36,6 +36,7 @@ class RelayAgentChatMessageService(
     private val scopeAccessHandler: ScopeAccessHandler,
     private val turnRepository: AgentChatTurnRepository,
     private val eventBuffer: AgentChatEventBuffer,
+    private val seqAllocator: AgentChatSeqAllocator,
     private val clock: Clock,
     private val metrics: AgentChatMetrics,
 ) {
@@ -193,7 +194,7 @@ class RelayAgentChatMessageService(
     }
 
     private fun publish(chatId: String, name: String, data: String) {
-        eventBuffer.publish(AgentChatEvent(chatId, name, data))
+        eventBuffer.publish(AgentChatEvent(chatId, seqAllocator.next(chatId), name, data))
     }
 
     /**

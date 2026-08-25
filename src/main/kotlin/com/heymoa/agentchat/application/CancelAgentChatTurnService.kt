@@ -22,6 +22,7 @@ class CancelAgentChatTurnService(
     private val agentChatAccessHandler: AgentChatAccessHandler,
     private val turnRepository: AgentChatTurnRepository,
     private val eventBuffer: AgentChatEventBuffer,
+    private val seqAllocator: AgentChatSeqAllocator,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -42,7 +43,9 @@ class CancelAgentChatTurnService(
             log.info("이미 확정된 턴에 중지가 들어왔습니다: chatId={}, turnId={}", chatId, turnId)
             return
         }
-        eventBuffer.publish(AgentChatEvent(chatId, EVENT_TURN_CANCELLED, """{"turnId":"$turnId"}"""))
+        eventBuffer.publish(
+            AgentChatEvent(chatId, seqAllocator.next(chatId), EVENT_TURN_CANCELLED, """{"turnId":"$turnId"}"""),
+        )
     }
 
     companion object {

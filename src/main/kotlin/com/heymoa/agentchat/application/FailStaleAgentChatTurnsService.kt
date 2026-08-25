@@ -23,6 +23,7 @@ import java.time.Duration
 class FailStaleAgentChatTurnsService(
     private val turnRepository: AgentChatTurnRepository,
     private val eventBuffer: AgentChatEventBuffer,
+    private val seqAllocator: AgentChatSeqAllocator,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -39,6 +40,7 @@ class FailStaleAgentChatTurnsService(
             eventBuffer.publish(
                 AgentChatEvent(
                     turn.chatId,
+                    seqAllocator.next(turn.chatId),
                     EVENT_TURN_FAILED,
                     """{"turnId":"${turn.id}","code":"${code.name}","retryable":${code.retryable}}""",
                 ),
