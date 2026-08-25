@@ -1,8 +1,7 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.exception.AgentChatStreamException
-import com.heymoa.agentchat.domain.AgentChatMessageRole
-import com.heymoa.agentchat.domain.AgentChatScope
+import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.infra.AgentChatMetrics
 import com.heymoa.user.application.UserNameHandler
 import org.slf4j.LoggerFactory
@@ -21,19 +20,34 @@ class RelayAgentChatMessageService(
     private val toolCredentialsHandler: ToolCredentialsHandler,
     private val toolApprovalEventHandler: ToolApprovalEventHandler,
     private val dispatchAgentChatHandler: DispatchAgentChatHandler,
+    private val scopeAccessHandler: ScopeAccessHandler,
     private val metrics: AgentChatMetrics,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** 스트림을 열기 전 fail-fast: 소유권 + 현재 멤버십 (scope 분기). */
-    fun requireOwnedChat(userId: String, chatId: String) {
-        agentChatAccessHandler.requireOwnedChatWithCurrentMembership(userId, chatId)
+    /**
+     * ★ **스트림을 열기 전 fail-fast.** 소유권 + 현재 멤버십 + **범위 경계**를 여기서 본다.
+     *
+     * 헤더를 쓴 뒤에는 상태 코드로 못 알린다 — 남의 회의록을 물어봐도 반쯤 열린 SSE 로
+     * 답하게 된다. 그래서 이 검사가 [relay] 밖에 따로 서 있다.
+     *
+     * 통과하면 **제목까지 채운** 범위를 돌려준다. 턴이 제목을 다시 안 당긴다.
+     */
+    fun requireOwnedChatWithScope(
+        userId: String,
+        chatId: String,
+        noteIds: List<String>,
+        projectIds: List<String>,
+    ): List<ScopeRef> {
+        val chat = agentChatAccessHandler.requireOwnedChatWithCurrentMembership(userId, chatId)
+        return scopeAccessHandler.resolveWithin(chat.workspaceId, noteIds, projectIds)
     }
 
     fun relay(
         userId: String,
         chatId: String,
         message: String,
+        scope: List<ScopeRef>,
         isCancelled: () -> Boolean = { false },
         onEvent: (String, String) -> Unit,
     ) {
@@ -41,8 +55,6 @@ class RelayAgentChatMessageService(
         // 없음) chatId 전체를 만료시키면 다른 활성 스트림의 승인까지 죽는다.
         val registeredApprovalIds = mutableSetOf<String>()
         val startedAt = System.nanoTime()
-        // 채팅을 조회하기도 전에 끊기면 scope를 모른다. 아무 값이나 찍지 않고 null로 둔다.
-        var scope: AgentChatScope? = null
         var eventCount = 0
         // 기본값을 실패로 둔다. 성공 경로가 끝까지 갔을 때만 덮어쓰므로, 중간 어디서 예외가
         // 나든 finally가 그것을 실패로 기록한다 — 잊어서 성공으로 남는 경로가 없다.
@@ -50,10 +62,11 @@ class RelayAgentChatMessageService(
         var failure: Exception? = null
         try {
             val chat = agentChatAccessHandler.requireOwnedChatWithCurrentMembership(userId, chatId)
-            scope = chat.scope
             val credentials = toolCredentialsHandler.buildForWorkspace(chat.workspaceId)
             val requestedBy = userNameHandler.requireName(userId)
-            appendAgentChatMessageHandler.append(chatId, AgentChatMessageRole.USER, message)
+            // **이 질문에 붙인 범위를 USER 행에 굳힌다.** 히스토리가 「그때 무엇을 붙였나」를
+            // 그대로 들고 있어야 지난 질문의 칩이 그려진다.
+            appendAgentChatMessageHandler.appendUser(chatId, message, scope)
 
             // 스트림 스코프 toolCallId→tool 맵. tool_call_result는 toolCallId로만 시작 이벤트와
             // 짝을 이루므로(tool_call_start 또는 tool_approval_request) result tee의 toolName은
@@ -62,9 +75,8 @@ class RelayAgentChatMessageService(
             var terminalEvent: Pair<String, String>? = null
             val finalContent = dispatchAgentChatHandler.stream(
                 chatId,
-                chat.scope,
                 chat.workspaceId,
-                chat.noteId,
+                scope,
                 requestedBy,
                 message,
                 credentials.credentials,
@@ -101,7 +113,10 @@ class RelayAgentChatMessageService(
                 if (name == EVENT_MESSAGE_END) terminalEvent = name to data else onEvent(name, data)
             }
             if (finalContent != null) {
-                appendAgentChatMessageHandler.append(chatId, AgentChatMessageRole.ASSISTANT, finalContent)
+                // **`refs` 는 아직 안 채운다.** 「실제로 본 것」을 ai 가 말해 주는 자리가
+                // `message_end.refs` 인데, 그 프레임을 읽어 굳히는 것은 APP-482 가 ai 쪽 계약을
+                // 세운 뒤다. 지금은 빈 목록이라 컬럼이 null 로 남는다.
+                appendAgentChatMessageHandler.appendAssistant(chatId, finalContent, emptyList())
             }
             terminalEvent?.let { (name, data) -> onEvent(name, data) }
             // finalContent가 null인 것은 AI가 error 이벤트로 끝냈다는 뜻이다(중계 자체는 정상).
@@ -117,25 +132,25 @@ class RelayAgentChatMessageService(
             throw exception
         } finally {
             val elapsed = Duration.ofNanos(System.nanoTime() - startedAt)
-            metrics.relayFinished(scope, outcome, elapsed)
+            metrics.relayFinished(outcome, elapsed)
             // **성공도 남긴다.** 지금까지 agent 채팅은 실패 로그만 있어서 실패율의 분모가 없었고,
             // 7일치 로그에 WARN 6줄이 전부였다. 시작 로그를 따로 두지 않는 것은
             // OutboundHttpLoggingInterceptor가 같은 순간에 이미 "외부 호출 시작"을 남기기 때문이고,
             // 끝나지 않고 매달린 중계는 agentchat.stream.active 게이지가 보여준다.
             if (outcome == AgentChatMetrics.OUTCOME_FAILED) {
                 log.warn(
-                    "agent 채팅 중계 실패: chatId={}, scope={}, durationMs={}, eventCount={}, reason={}",
+                    "agent 채팅 중계 실패: chatId={}, scopeCount={}, durationMs={}, eventCount={}, reason={}",
                     chatId,
-                    scope,
+                    scope.size,
                     elapsed.toMillis(),
                     eventCount,
                     failure?.message,
                 )
             } else {
                 log.info(
-                    "agent 채팅 중계 종료: chatId={}, scope={}, outcome={}, durationMs={}, eventCount={}",
+                    "agent 채팅 중계 종료: chatId={}, scopeCount={}, outcome={}, durationMs={}, eventCount={}",
                     chatId,
-                    scope,
+                    scope.size,
                     outcome,
                     elapsed.toMillis(),
                     eventCount,

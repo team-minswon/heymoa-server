@@ -1,6 +1,5 @@
 package com.heymoa.agentchat.infra
 
-import com.heymoa.agentchat.domain.AgentChatScope
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_SSE_EXECUTOR
 import io.micrometer.core.instrument.Gauge
@@ -42,13 +41,11 @@ class AgentChatMetrics(@Qualifier(AGENT_CHAT_SSE_EXECUTOR) executor: ThreadPoolT
      * `OutboundHttpLoggingInterceptor`가 재는 것은 응답 헤더까지라(스스로 `headerElapsedMs`라고
      * 이름 붙였습니다) 스트림 전체를 덮지 못합니다. 그 공백이 이 타이머입니다.
      *
-     * [scope]가 null인 것은 채팅을 조회하기도 전에 끊긴 경우입니다. 그때 아무 scope나 찍으면
-     * 없는 사실이 지표에 들어가므로 `unknown`으로 갈라 둡니다.
+     * **`scope` 태그가 없습니다.** 대화가 회의록에 매이지 않게 되면서 중계 하나를 가를 축이
+     * 아니게 됐습니다 — 턴마다 붙는 회의록 수는 지표가 아니라 로그가 답니다.
      */
-    fun relayFinished(scope: AgentChatScope?, outcome: String, duration: Duration) = registry.timer(
+    fun relayFinished(outcome: String, duration: Duration) = registry.timer(
         "agentchat.relay.duration",
-        "scope",
-        scope?.name ?: SCOPE_UNKNOWN,
         "outcome",
         outcome,
     ).record(duration)
@@ -88,7 +85,5 @@ class AgentChatMetrics(@Qualifier(AGENT_CHAT_SSE_EXECUTOR) executor: ThreadPoolT
 
         /** 주기 watchdog. 프로세스가 죽어 위 정리가 실행되지 못한 건을 치웁니다. */
         const val EXPIRY_SOURCE_WATCHDOG = "watchdog"
-
-        private const val SCOPE_UNKNOWN = "unknown"
     }
 }

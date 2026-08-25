@@ -1,10 +1,17 @@
 package com.heymoa.agentchat.infra.ai.dto
 
+/**
+ * ai로 나가는 페이로드. **경계를 「스코프 선언」에서 자른다** — 무엇을 통째로 싣고 무엇을
+ * 검색할지, 프로젝트를 어떻게 펼칠지는 여기 없다. ai가 바꿔도 server는 안 바뀐다.
+ *
+ * 예전에는 `scope`(workspace·note)와 `noteId` 하나를 보냈다. 대화가 회의록을 소유하지 않게
+ * 되면서 **이 턴에 볼 목록**으로 바뀌었다 — 같은 대화에서 매 질문의 범위가 다를 수 있다.
+ */
 data class AgentChatMessageApiRequest(
     val message: String,
-    val scope: String,
     val workspaceId: String,
-    val noteId: String?,
+    val noteIds: List<String>,
+    val projectIds: List<String>,
     val requestedBy: String,
     val toolCredentials: Map<String, String>,
 )
