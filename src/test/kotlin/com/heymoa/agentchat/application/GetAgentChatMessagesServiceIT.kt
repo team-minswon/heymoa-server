@@ -35,9 +35,9 @@ class GetAgentChatMessagesServiceIT(
         val f = fixture()
         val chat = agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, "대화"))
         val chatId = requireNotNull(chat.id)
-        agentChatMessageJpaRepository.saveAndFlush(AgentChatMessage.createUser(chatId, "질문", emptyList()))
+        agentChatMessageJpaRepository.saveAndFlush(AgentChatMessage.createUser(chatId, null, "질문", emptyList()))
         agentChatMessageJpaRepository.saveAndFlush(
-            AgentChatMessage.createAssistant(chatId, "답변", emptyList()),
+            AgentChatMessage.createAssistant(chatId, null, "답변", emptyList()),
         )
 
         val messages = service(f.userId, chatId)
@@ -55,6 +55,7 @@ class GetAgentChatMessagesServiceIT(
         agentChatMessageJpaRepository.saveAndFlush(
             AgentChatMessage.createTool(
                 chatId,
+                null,
                 "테스트님이 승인 → Linear 이슈 생성",
                 "linear.create_issue",
                 "APPROVED",
@@ -82,7 +83,7 @@ class GetAgentChatMessagesServiceIT(
         val f = fixture()
         val chatId = newChatId(f.userId, f.workspaceId)
         agentChatMessageJpaRepository.saveAndFlush(
-            AgentChatMessage.createUser(chatId, "질문", listOf(ScopeRef(ScopeRefKind.NOTE, f.noteId, "저장 당시 제목"))),
+            AgentChatMessage.createUser(chatId, null, "질문", listOf(ScopeRef(ScopeRefKind.NOTE, f.noteId, "저장 당시 제목"))),
         )
         noteJpaRepository.saveAndFlush(f.note.apply { updateTitle("이름이 바뀐 회의") })
 
@@ -98,7 +99,7 @@ class GetAgentChatMessagesServiceIT(
         val f = fixture()
         val chatId = newChatId(f.userId, f.workspaceId)
         agentChatMessageJpaRepository.saveAndFlush(
-            AgentChatMessage.createUser(chatId, "질문", listOf(ScopeRef(ScopeRefKind.NOTE, f.noteId, "지워질 회의"))),
+            AgentChatMessage.createUser(chatId, null, "질문", listOf(ScopeRef(ScopeRefKind.NOTE, f.noteId, "지워질 회의"))),
         )
         noteJpaRepository.deleteById(f.noteId)
         noteJpaRepository.flush()
@@ -119,7 +120,7 @@ class GetAgentChatMessagesServiceIT(
         val f = fixture()
         val chatId = newChatId(f.userId, f.workspaceId)
         agentChatMessageJpaRepository.saveAndFlush(
-            AgentChatMessage.createUser(chatId, "질문", listOf(ScopeRef(ScopeRefKind.NOTE, f.noteId))),
+            AgentChatMessage.createUser(chatId, null, "질문", listOf(ScopeRef(ScopeRefKind.NOTE, f.noteId))),
         )
         workspaceMemberJpaRepository.deleteAll(
             workspaceMemberJpaRepository.findAll().filter { it.userId == f.userId },

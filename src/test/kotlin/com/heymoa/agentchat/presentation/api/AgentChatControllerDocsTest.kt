@@ -3,10 +3,15 @@ package com.heymoa.agentchat.presentation.api
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
+import com.heymoa.agentchat.application.AgentChatEventBuffer
+import com.heymoa.agentchat.application.AgentChatTurnRepository
 import com.heymoa.agentchat.application.CreateAgentChatService
 import com.heymoa.agentchat.application.GetAgentChatMessagesService
 import com.heymoa.agentchat.application.RelayAgentChatMessageService
 import com.heymoa.agentchat.application.ResolveToolApprovalService
+import com.heymoa.agentchat.application.StartAgentChatTurnHandler
+import com.heymoa.agentchat.application.StartedTurn
+import com.heymoa.agentchat.application.dto.AgentChatEvent
 import com.heymoa.agentchat.application.dto.AgentChatMessageResult
 import com.heymoa.agentchat.application.dto.AgentChatResult
 import com.heymoa.agentchat.application.dto.CreateAgentChatCommand
@@ -62,7 +67,6 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.request
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Instant
-import java.util.concurrent.ScheduledExecutorService
 
 @WebMvcTest(AgentChatController::class)
 class AgentChatControllerDocsTest : AbstractDocsTest() {
@@ -78,13 +82,35 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
     @MockkBean
     private lateinit var resolveToolApprovalService: ResolveToolApprovalService
 
-    @MockkBean(name = "agentChatTurnExecutor")
-    private lateinit var taskExecutor: TaskExecutor
+    @MockkBean
+    private lateinit var startAgentChatTurnHandler: StartAgentChatTurnHandler
 
-    @MockkBean(name = "agentChatHeartbeatScheduler")
-    private lateinit var heartbeatScheduler: ScheduledExecutorService
+    @MockkBean
+    private lateinit var turnRepository: AgentChatTurnRepository
+
+    @MockkBean
+    private lateinit var eventBuffer: AgentChatEventBuffer
+
+    @MockkBean(name = "agentChatTurnExecutor")
+    private lateinit var turnExecutor: TaskExecutor
+
+    @MockkBean(name = "agentChatSubscriptionExecutor")
+    private lateinit var subscriptionExecutor: TaskExecutor
 
     private val chatId = "0K9GVJT2C4Q2A"
+    private val turnId = "0K9GVJT2C4Q3B"
+
+    /**
+     * 프레임 목록을 순서대로 주고 끝나는 구독. 마지막이 스트림을 닫는 프레임이라 펌프가
+     * 스스로 나간다 — 안 그러면 `poll` 이 계속 null 을 주며 하트비트만 쏜다.
+     */
+    private fun streamOf(vararg frames: Pair<String, String>): AgentChatEventBuffer.Subscription {
+        val subscription = mockk<AgentChatEventBuffer.Subscription>(relaxed = true)
+        every { subscription.poll(any()) } returnsMany frames.map { (name, data) ->
+            AgentChatEvent(chatId, name, data)
+        }
+        return subscription
+    }
     private val approvalId = "0K9GVJT2C4Q7F"
 
     // 같은 operation의 모든 테스트에서 동일해야 한다.
@@ -190,16 +216,20 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                 emptyList(),
             )
         } returns listOf(note)
-        every { taskExecutor.execute(any()) } answers { firstArg<Runnable>().run() }
-        every { heartbeatScheduler.scheduleAtFixedRate(any(), any(), any(), any()) } returns mockk(relaxed = true)
-        every {
-            relayAgentChatMessageService.relay(DocsFixtures.MEMBER_ID, chatId, "안녕", listOf(note), any(), any())
-        } answers {
-            val sink = arg<(String, String) -> Unit>(5)
-            sink("message_start", """{"chatId":"$chatId","messageId":"m1"}""")
-            sink("token", """{"delta":"안"}""")
-            sink("message_end", """{"messageId":"m1","content":"안녕하세요"}""")
-        }
+        every { startAgentChatTurnHandler.start(DocsFixtures.MEMBER_ID, chatId, "안녕", listOf(note)) } returns
+            StartedTurn(turnId, 0)
+        every { eventBuffer.publish(any()) } just Runs
+        // 두 풀 다 그 자리에서 돌린다 — 이 검사가 보는 것은 선에 나가는 프레임이지 스레드가 아니다.
+        every { turnExecutor.execute(any()) } answers { firstArg<Runnable>().run() }
+        every { subscriptionExecutor.execute(any()) } answers { firstArg<Runnable>().run() }
+        // 릴레이는 이제 버퍼로 발행하고 끝난다. 선에 나가는 것은 **펌프가 구독에서 꺼낸 것**이라,
+        // 계약이 되는 프레임을 구독 쪽에서 준다.
+        every { eventBuffer.subscribe(chatId) } returns streamOf(
+            "turn_started" to """{"turnId":"$turnId","startSeq":0}""",
+            "token" to """{"delta":"안"}""",
+            "message_end" to """{"messageId":"m1","content":"안녕하세요"}""",
+        )
+        every { relayAgentChatMessageService.relay(any(), any(), any(), any(), any()) } just Runs
 
         val mvcResult = mockMvc.perform(
             post("/v1/agent-chats/{chatId}/messages", chatId)
@@ -217,7 +247,9 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             .andExpect(header().string("X-Accel-Buffering", "no"))
             // Cache-Control을 직접 세팅하면 Spring Security의 no-store가 지워진다. 살아 있는지 본다.
             .andExpect(header().string("Cache-Control", containsString("no-store")))
-            .andExpect(content().string(containsString("event:message_start")))
+            // **turnId 를 선에 실어 주는 유일한 자리다.** 빠지면 중지가 아예 안 눌린다.
+            .andExpect(content().string(containsString("event:turn_started")))
+            .andExpect(content().string(containsString(turnId)))
             .andExpect(content().string(containsString("event:token")))
             .andExpect(content().string(containsString("event:message_end")))
             .andDo(
@@ -270,9 +302,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             )
 
         verify(exactly = 1) {
-            relayAgentChatMessageService.relay(DocsFixtures.MEMBER_ID, chatId, "안녕", listOf(note), any(), any())
-            // 중계 도중 upstream이 조용해도 comment가 나가도록 독립 타이머가 걸려야 한다.
-            heartbeatScheduler.scheduleAtFixedRate(any(), any(), any(), any())
+            relayAgentChatMessageService.relay(DocsFixtures.MEMBER_ID, chatId, turnId, "안녕", listOf(note))
         }
     }
 
@@ -409,7 +439,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             )
 
         // 검증이 스트림보다 먼저라서 중계는 아예 안 불린다.
-        verify(exactly = 0) { relayAgentChatMessageService.relay(any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { relayAgentChatMessageService.relay(any(), any(), any(), any(), any()) }
     }
 
     @Test

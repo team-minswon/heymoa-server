@@ -10,7 +10,7 @@ class AgentChatMessageTest :
 
         describe("AgentChatMessage를 생성하면") {
             it("역할과 내용을 담는다") {
-                val message = AgentChatMessage.createUser(chatId, "안녕", emptyList())
+                val message = AgentChatMessage.createUser(chatId, null, "안녕", emptyList())
 
                 message.chatId shouldBe chatId
                 message.role shouldBe AgentChatMessageRole.USER
@@ -19,13 +19,13 @@ class AgentChatMessageTest :
 
             it("빈 내용을 거부한다") {
                 shouldThrow<IllegalArgumentException> {
-                    AgentChatMessage.createAssistant(chatId, "  ", emptyList())
+                    AgentChatMessage.createAssistant(chatId, null, "  ", emptyList())
                 }
             }
 
             it("13자리가 아닌 채팅 ID를 거부한다") {
                 shouldThrow<IllegalArgumentException> {
-                    AgentChatMessage.createUser("short", "안녕", emptyList())
+                    AgentChatMessage.createUser("short", null, "안녕", emptyList())
                 }
             }
         }
@@ -35,6 +35,7 @@ class AgentChatMessageTest :
                 val message =
                     AgentChatMessage.createTool(
                         chatId,
+                        null,
                         "승인되었습니다",
                         "send_email",
                         "APPROVED",
@@ -51,14 +52,14 @@ class AgentChatMessageTest :
 
             it("toolName이 비어 있으면 거부한다") {
                 shouldThrow<IllegalArgumentException> {
-                    AgentChatMessage.createTool(chatId, "내용", "  ", null, null, null)
+                    AgentChatMessage.createTool(chatId, null, "내용", "  ", null, null, null)
                 }
             }
         }
 
         describe("createUser·createAssistant는") {
             it("tool* 필드 없이 생성된다") {
-                val message = AgentChatMessage.createAssistant(chatId, "안녕", emptyList())
+                val message = AgentChatMessage.createAssistant(chatId, null, "안녕", emptyList())
 
                 message.toolName shouldBe null
                 message.toolDecision shouldBe null
@@ -70,11 +71,11 @@ class AgentChatMessageTest :
             it("USER는 scope를, ASSISTANT는 refs를 든다") {
                 val note = ScopeRef(ScopeRefKind.NOTE, "0HZX2K7M9Q4AF")
 
-                val user = AgentChatMessage.createUser(chatId, "질문", listOf(note))
+                val user = AgentChatMessage.createUser(chatId, null, "질문", listOf(note))
                 user.scope shouldBe listOf(note)
                 user.refs shouldBe null
 
-                val assistant = AgentChatMessage.createAssistant(chatId, "답", listOf(note))
+                val assistant = AgentChatMessage.createAssistant(chatId, null, "답", listOf(note))
                 assistant.scope shouldBe null
                 assistant.refs shouldBe listOf(note)
             }
@@ -85,7 +86,7 @@ class AgentChatMessageTest :
             it("USER의 scope는 제목을 안 든다") {
                 val titled = ScopeRef(ScopeRefKind.NOTE, "0HZX2K7M9Q4AF", "9월 킥오프")
 
-                val user = AgentChatMessage.createUser(chatId, "질문", listOf(titled))
+                val user = AgentChatMessage.createUser(chatId, null, "질문", listOf(titled))
 
                 user.scope shouldBe listOf(ScopeRef(ScopeRefKind.NOTE, "0HZX2K7M9Q4AF", null))
             }
@@ -94,13 +95,13 @@ class AgentChatMessageTest :
             it("ASSISTANT의 refs는 제목을 그대로 든다") {
                 val titled = ScopeRef(ScopeRefKind.NOTE, "0HZX2K7M9Q4AF", "9월 킥오프")
 
-                AgentChatMessage.createAssistant(chatId, "답", listOf(titled)).refs shouldBe listOf(titled)
+                AgentChatMessage.createAssistant(chatId, null, "답", listOf(titled)).refs shouldBe listOf(titled)
             }
 
             // 빈 목록을 그대로 넣으면 컬럼에 `[]` 가 남아 「범위를 붙였는데 비었다」로 읽힌다.
             it("빈 범위는 null로 접는다") {
-                AgentChatMessage.createUser(chatId, "질문", emptyList()).scope shouldBe null
-                AgentChatMessage.createAssistant(chatId, "답", emptyList()).refs shouldBe null
+                AgentChatMessage.createUser(chatId, null, "질문", emptyList()).scope shouldBe null
+                AgentChatMessage.createAssistant(chatId, null, "답", emptyList()).refs shouldBe null
             }
         }
     })
