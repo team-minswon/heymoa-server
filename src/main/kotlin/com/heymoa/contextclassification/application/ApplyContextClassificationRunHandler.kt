@@ -11,6 +11,7 @@ import com.heymoa.contextclassification.application.dto.RetractDelta
 import com.heymoa.contextclassification.domain.ContextClassificationRunStatus
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.exception.NoteNotFoundException
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -29,9 +30,16 @@ class ApplyContextClassificationRunHandler(
     private val objectMapper: ObjectMapper,
     private val clock: Clock,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     @Transactional
     operator fun invoke(command: ApplyContextClassificationCommand): ContextClassificationRunResult {
+        val startedNanos = System.nanoTime()
+        // Note 행 락을 apply 본문과 분리해 잰다. 회의 종료(EndMeetingService)가 같은 행을 잡으므로
+        // 여기서 밀리는 것과 질의가 느린 것은 원인도 대책도 다르다.
         noteRepository.findByIdForUpdate(command.noteId) ?: throw NoteNotFoundException()
+        val lockNanos = System.nanoTime() - startedNanos
+        metrics.noteLockAcquired(lockNanos)
         val run = checkNotNull(runRepository.findByRunKeyForUpdate(command.runKey))
         if (run.noteId != command.noteId) throw ContextRunKeyNoteMismatchException()
         if (run.payloadHash != command.payloadHash) throw ContextRunKeyPayloadMismatchException()
@@ -230,6 +238,18 @@ class ApplyContextClassificationRunHandler(
             appliedAt,
             command.drops.size,
             candidateIds,
+        )
+        metrics.applied(System.nanoTime() - startedNanos)
+        log.info(
+            "문맥 분류 적용 완료: noteId={}, runKey={}, status={}, appliedCount={}, dropCount={}, " +
+                "noteLockMs={}, totalMs={}",
+            command.noteId,
+            command.runKey,
+            status,
+            appliedCount,
+            command.drops.size,
+            lockNanos / 1_000_000,
+            (System.nanoTime() - startedNanos) / 1_000_000,
         )
         run.complete(
             status,
