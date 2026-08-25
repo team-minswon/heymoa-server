@@ -5,6 +5,7 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetai
 import com.epages.restdocs.apispec.Schema
 import com.heymoa.agentchat.application.AgentChatEventBuffer
 import com.heymoa.agentchat.application.AgentChatTurnRepository
+import com.heymoa.agentchat.application.CancelAgentChatTurnService
 import com.heymoa.agentchat.application.CreateAgentChatService
 import com.heymoa.agentchat.application.GetAgentChatMessagesService
 import com.heymoa.agentchat.application.RelayAgentChatMessageService
@@ -12,18 +13,23 @@ import com.heymoa.agentchat.application.ResolveToolApprovalService
 import com.heymoa.agentchat.application.StartAgentChatTurnHandler
 import com.heymoa.agentchat.application.StartedTurn
 import com.heymoa.agentchat.application.dto.AgentChatEvent
+import com.heymoa.agentchat.application.dto.AgentChatHistoryResult
 import com.heymoa.agentchat.application.dto.AgentChatMessageResult
 import com.heymoa.agentchat.application.dto.AgentChatResult
 import com.heymoa.agentchat.application.dto.CreateAgentChatCommand
 import com.heymoa.agentchat.application.dto.ToolEventResult
 import com.heymoa.agentchat.application.exception.AgentChatNotFoundException
+import com.heymoa.agentchat.application.exception.AgentChatTurnNotFoundException
 import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
 import com.heymoa.agentchat.application.exception.NotApprovalOwnerException
 import com.heymoa.agentchat.application.exception.ScopeOutOfWorkspaceException
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatMessageRole
+import com.heymoa.agentchat.domain.AgentChatTurn
+import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
+import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.agentchat.presentation.api.dto.SendAgentChatMessageRequest
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.project.application.exception.ProjectNotFoundException
@@ -83,6 +89,9 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
     private lateinit var resolveToolApprovalService: ResolveToolApprovalService
 
     @MockkBean
+    private lateinit var cancelAgentChatTurnService: CancelAgentChatTurnService
+
+    @MockkBean
     private lateinit var startAgentChatTurnHandler: StartAgentChatTurnHandler
 
     @MockkBean
@@ -99,6 +108,44 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
 
     private val chatId = "0K9GVJT2C4Q2A"
     private val turnId = "0K9GVJT2C4Q3B"
+
+    /**
+     * 턴 하나의 필드 넷. `activeTurn`·`lastTurn` 이 같은 모양이라 한 곳에서 만든다 —
+     * 두 벌로 적으면 한쪽만 고쳐진다.
+     */
+    private fun turnFields(prefix: String, description: String) = arrayOf(
+        fieldWithPath(prefix).description(description).optional()
+            .docsField(JsonFieldType.OBJECT, nullable = true),
+        tsidField("$prefix.turnId", "턴의 13자리 TSID", turnId),
+        fieldWithPath("$prefix.status").description("턴 상태")
+            .docsField(
+                JsonFieldType.STRING,
+                example = "FAILED",
+                enumValues = AgentChatTurnStatus.entries.map { it.name },
+            ),
+        fieldWithPath("$prefix.failureCode").description("FAILED 일 때만 채워진다")
+            .optional()
+            .docsField(
+                JsonFieldType.STRING,
+                nullable = true,
+                example = "UPSTREAM_ERROR",
+                enumValues = TurnFailureCode.entries.map { it.name },
+            ),
+        fieldWithPath("$prefix.retryable").description(
+            "지금 다시 눌러도 되나. **저장된 값이 아니라 현재 정책에서 파생한다** — " +
+                "정책이 바뀌면 옛 행의 배너도 같이 바뀐다",
+        ).docsField(JsonFieldType.BOOLEAN, example = "true"),
+    )
+
+    /**
+     * 실패로 굳은 턴. 엔티티에 전이 메서드가 없어서(불변식이 SQL 에 산다) 목으로 만든다 —
+     * 그 부재가 이 저장소의 설계이지 빠뜨린 것이 아니다.
+     */
+    private fun failedTurn(): AgentChatTurn = mockk<AgentChatTurn>().also {
+        every { it.id } returns turnId
+        every { it.status } returns AgentChatTurnStatus.FAILED
+        every { it.failureCode } returns TurnFailureCode.UPSTREAM_ERROR
+    }
 
     /**
      * 프레임 목록을 순서대로 주고 끝나는 구독. 마지막이 스트림을 닫는 프레임이라 펌프가
@@ -444,8 +491,66 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
+    fun `도는 턴을 중지한다`() {
+        every { cancelAgentChatTurnService(DocsFixtures.MEMBER_ID, chatId, turnId) } just Runs
+
+        mockMvc.perform(post("/v1/agent-chats/{chatId}/turns/{turnId}/cancel", chatId, turnId))
+            .andExpect(status().isNoContent)
+            .andDo(
+                document(
+                    identifier = "cancelAgentChatTurn_Success",
+                    resourceDetails = agentChatResource(
+                        "턴 중지",
+                        "도는 턴을 세운다. **멱등이다** — 이미 끝난 턴에 눌러도 204다. " +
+                            "답이 막 끝난 순간에 누른 것은 경합이지 오류가 아니다. " +
+                            "DELETE 로 쓰지 않는 이유: 턴 행은 CANCELLED 로 남고 lastTurn 이 그것을 읽는다.",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(
+                            tsidParameter("chatId", "채팅 세션의 13자리 TSID", chatId),
+                            tsidParameter("turnId", "중지할 턴의 13자리 TSID", turnId),
+                        ),
+                    ),
+                ),
+            )
+
+        verify(exactly = 1) { cancelAgentChatTurnService(DocsFixtures.MEMBER_ID, chatId, turnId) }
+    }
+
+    /** 접으면 화면이 「대화가 사라졌다」로 읽고 통째로 다시 연다 — 대화는 멀쩡하다. */
+    @Test
+    @WithMockMember
+    fun `그 대화에 없는 턴을 중지하면 404 이고 대화 없음과 코드가 다르다`() {
+        every {
+            cancelAgentChatTurnService(any(), any(), any())
+        } throws AgentChatTurnNotFoundException()
+
+        mockMvc.perform(post("/v1/agent-chats/{chatId}/turns/{turnId}/cancel", chatId, turnId))
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("AGENT_CHAT_TURN_NOT_FOUND"))
+            .andDo(
+                document(
+                    identifier = "cancelAgentChatTurn_AgentChatTurnNotFoundException",
+                    resourceDetails = agentChatResource(
+                        "턴 중지",
+                        "그 대화에 그 턴이 없다. **대화 없음(AGENT_CHAT_NOT_FOUND)으로 접지 않는다.**",
+                        responseSchema = "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(
+                            tsidParameter("chatId", "채팅 세션의 13자리 TSID", chatId),
+                            tsidParameter("turnId", "중지할 턴의 13자리 TSID", turnId),
+                        ),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
     fun `채팅 히스토리를 조회한다`() {
-        every { getAgentChatMessagesService(DocsFixtures.MEMBER_ID, chatId) } returns listOf(
+        val messages = listOf(
             // USER 행은 **그때 붙인 것**을 든다.
             AgentChatMessageResult(
                 AgentChatMessageRole.USER,
@@ -471,6 +576,12 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                 Instant.parse("2026-07-22T00:00:02Z"),
             ),
         )
+        // 도는 턴이 없고 앞 답이 실패로 끝난 상태. 화면이 「다시 시도」 배너를 그리는 모양이다.
+        every { getAgentChatMessagesService(DocsFixtures.MEMBER_ID, chatId) } returns AgentChatHistoryResult(
+            messages = messages,
+            activeTurn = null,
+            lastTurn = failedTurn(),
+        )
 
         mockMvc.perform(get("/v1/agent-chats/{chatId}/messages", chatId).accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isOk)
@@ -482,6 +593,10 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             .andExpect(jsonPath("$.data.messages[1].scope[0].title").value(nullValue()))
             .andExpect(jsonPath("$.data.messages[1].scope[0].unavailable").value(true))
             .andExpect(jsonPath("$.data.messages[2].toolEvent.status").value("success"))
+            .andExpect(jsonPath("$.data.activeTurn").value(nullValue()))
+            .andExpect(jsonPath("$.data.lastTurn.status").value("FAILED"))
+            // **저장된 값이 아니라 지금 정책이다.** 정책이 바뀌면 옛 행의 배너도 같이 바뀐다.
+            .andExpect(jsonPath("$.data.lastTurn.retryable").value(TurnFailureCode.UPSTREAM_ERROR.retryable))
             .andDo(
                 document(
                     identifier = "getAgentChatMessages_Success",
@@ -523,6 +638,11 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                                 ).docsField(JsonFieldType.BOOLEAN, example = "false"),
                                 *toolEventFields("data.messages[]."),
                                 instantField("data.messages[].createdAt", "메시지 시각"),
+                                *turnFields("data.activeTurn", "지금 도는 턴. 없으면 null 이고 그것이 「아무것도 안 돌고 있다」는 뜻이다"),
+                                *turnFields(
+                                    "data.lastTurn",
+                                    "이 대화의 마지막 턴(확정 여부 무관). 도는 턴이 있으면 activeTurn 과 같은 행을 가리킨다",
+                                ),
                             ).toTypedArray(),
                         ),
                     ),

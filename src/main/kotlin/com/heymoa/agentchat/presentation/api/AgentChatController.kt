@@ -2,6 +2,7 @@ package com.heymoa.agentchat.presentation.api
 
 import com.heymoa.agentchat.application.AgentChatEventBuffer
 import com.heymoa.agentchat.application.AgentChatTurnRepository
+import com.heymoa.agentchat.application.CancelAgentChatTurnService
 import com.heymoa.agentchat.application.CreateAgentChatService
 import com.heymoa.agentchat.application.GetAgentChatMessagesService
 import com.heymoa.agentchat.application.RelayAgentChatMessageService
@@ -46,6 +47,7 @@ class AgentChatController(
     private val getAgentChatMessagesService: GetAgentChatMessagesService,
     private val relayAgentChatMessageService: RelayAgentChatMessageService,
     private val resolveToolApprovalService: ResolveToolApprovalService,
+    private val cancelAgentChatTurnService: CancelAgentChatTurnService,
     private val startAgentChatTurnHandler: StartAgentChatTurnHandler,
     private val turnRepository: AgentChatTurnRepository,
     private val eventBuffer: AgentChatEventBuffer,
@@ -144,6 +146,22 @@ class AgentChatController(
         } else {
             log.warn("거부된 턴이 이미 확정돼 있었습니다: turnId={}, {}", turnId, cause.message)
         }
+    }
+
+    /**
+     * 「중지」. **본문이 없고 204를 준다.**
+     *
+     * `DELETE`로 안 쓴다 — 턴 행은 `CANCELLED`로 남고 화면이 그것을 읽는다. 지웠다고 말하는
+     * 것은 거짓말이다.
+     */
+    @PostMapping("/v1/agent-chats/{chatId}/turns/{turnId}/cancel")
+    fun cancelTurn(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable @Size(min = 13, max = 13) chatId: String,
+        @PathVariable @Size(min = 13, max = 13) turnId: String,
+    ): ResponseEntity<Unit> {
+        cancelAgentChatTurnService(principal.userId, chatId, turnId)
+        return ResponseEntity.noContent().build()
     }
 
     @PostMapping("/v1/agent-chats/{chatId}/approvals/{approvalId}")

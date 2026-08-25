@@ -1,15 +1,55 @@
 package com.heymoa.agentchat.presentation.api.dto
 
+import com.heymoa.agentchat.application.dto.AgentChatHistoryResult
 import com.heymoa.agentchat.application.dto.AgentChatMessageResult
 import com.heymoa.agentchat.domain.AgentChatMessageRole
+import com.heymoa.agentchat.domain.AgentChatTurn
+import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
+import com.heymoa.agentchat.domain.TurnFailureCode
 import java.time.Instant
 
-data class AgentChatMessagesResponse(val messages: List<AgentChatMessageResponse>) {
+data class AgentChatMessagesResponse(
+    val messages: List<AgentChatMessageResponse>,
+    /** 지금 도는 턴. 없으면 null 이고, 그것이 「아무것도 안 돌고 있다」는 뜻이다. */
+    val activeTurn: AgentChatTurnResponse?,
+    /**
+     * 이 대화의 마지막 턴(확정 여부 무관). 화면이 「앞 답이 실패했다」 배너를 그리는 근거다.
+     * 도는 턴이 있으면 [activeTurn]과 **같은 행**을 가리킨다 — 브라우저는 `turnId`로 겹쳐 읽는다.
+     */
+    val lastTurn: AgentChatTurnResponse?,
+) {
     companion object {
-        fun from(results: List<AgentChatMessageResult>): AgentChatMessagesResponse =
-            AgentChatMessagesResponse(results.map(AgentChatMessageResponse::from))
+        fun from(result: AgentChatHistoryResult): AgentChatMessagesResponse = AgentChatMessagesResponse(
+            messages = result.messages.map(AgentChatMessageResponse::from),
+            activeTurn = result.activeTurn?.let(AgentChatTurnResponse::from),
+            lastTurn = result.lastTurn?.let(AgentChatTurnResponse::from),
+        )
+    }
+}
+
+/**
+ * 턴 하나의 겉모습.
+ *
+ * **[retryable]을 저장하지 않는다.** 정책이 바뀌면 옛 행의 배너도 같이 바뀌어야 한다 —
+ * 배너가 알고 싶은 것은 언제나 「**지금** 다시 눌러도 되나」다. DB 에는 코드 이름만 남고
+ * 이 값은 여기서 파생한다.
+ */
+data class AgentChatTurnResponse(
+    val turnId: String,
+    val status: AgentChatTurnStatus,
+    /** `FAILED` 일 때만 있다. */
+    val failureCode: TurnFailureCode?,
+    val retryable: Boolean,
+) {
+    companion object {
+        fun from(turn: AgentChatTurn): AgentChatTurnResponse = AgentChatTurnResponse(
+            turnId = requireNotNull(turn.id),
+            status = turn.status,
+            failureCode = turn.failureCode,
+            retryable = turn.failureCode?.retryable ?: false,
+        )
     }
 }
 

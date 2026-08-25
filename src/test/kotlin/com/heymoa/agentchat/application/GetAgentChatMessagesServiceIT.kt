@@ -40,7 +40,7 @@ class GetAgentChatMessagesServiceIT(
             AgentChatMessage.createAssistant(chatId, null, "답변", emptyList()),
         )
 
-        val messages = service(f.userId, chatId)
+        val messages = service(f.userId, chatId).messages
 
         assertThat(messages).hasSize(2)
         assertThat(messages[0].role).isEqualTo(AgentChatMessageRole.USER)
@@ -64,7 +64,7 @@ class GetAgentChatMessagesServiceIT(
             ),
         )
 
-        val message = service(f.userId, chatId).single()
+        val message = service(f.userId, chatId).messages.single()
 
         assertThat(message.role).isEqualTo(AgentChatMessageRole.TOOL)
         val toolEvent = requireNotNull(message.toolEvent)
@@ -87,7 +87,7 @@ class GetAgentChatMessagesServiceIT(
         )
         noteJpaRepository.saveAndFlush(f.note.apply { updateTitle("이름이 바뀐 회의") })
 
-        assertThat(service(f.userId, chatId).single().scope.single().title).isEqualTo("이름이 바뀐 회의")
+        assertThat(service(f.userId, chatId).messages.single().scope.single().title).isEqualTo("이름이 바뀐 회의")
     }
 
     /**
@@ -104,7 +104,7 @@ class GetAgentChatMessagesServiceIT(
         noteJpaRepository.deleteById(f.noteId)
         noteJpaRepository.flush()
 
-        val scope = service(f.userId, chatId).single().scope
+        val scope = service(f.userId, chatId).messages.single().scope
         // 항목 자체는 안 사라진다 — 그때 무엇을 봤는지는 기록이고, 살아 있는지만 지금 판정한다.
         assertThat(scope.single().id).isEqualTo(f.noteId)
         assertThat(scope.single().title).isNull()
