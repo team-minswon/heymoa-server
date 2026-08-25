@@ -23,14 +23,14 @@ class InternalTranscriptSyncController(
     private val getInternalTranscriptUpdatesService: GetInternalTranscriptUpdatesService,
     private val getInternalTranscriptSegmentsService: GetInternalTranscriptSegmentsService,
 ) {
-    @GetMapping("/internal/v1/transcript-updates")
+    @GetMapping("/internal/v1/notes/transcript-cursors")
     fun updates(): ResponseEntity<AppResponse<InternalTranscriptUpdatesResponse>> {
         val updates = InternalTranscriptUpdatesResponse.from(getInternalTranscriptUpdatesService())
         return ResponseEntity.ok(AppResponse.success(updates))
     }
 
     /** 정본이다. discovery 가 말한 `maxSequence` 보다 큰 `sequence` 가 함께 실려 나가는 것은 정상이다. */
-    @GetMapping("/internal/v1/notes/{noteId}/transcript-segments")
+    @GetMapping("/internal/v1/notes/{noteId}/transcript")
     fun segments(
         @PathVariable @Size(min = 13, max = 13) noteId: String,
         @RequestParam(defaultValue = "0") @Min(0) after: Long,
