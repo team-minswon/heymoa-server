@@ -1,15 +1,16 @@
 package com.heymoa.agentchat.presentation.api
 
 import com.heymoa.agentchat.application.AgentChatEventBuffer
+import com.heymoa.agentchat.application.AgentChatEventLog
 import com.heymoa.agentchat.application.AgentChatEventPublishHandler
 import com.heymoa.agentchat.application.AgentChatTurnRepository
 import com.heymoa.agentchat.application.CancelAgentChatTurnService
 import com.heymoa.agentchat.application.CreateAgentChatService
 import com.heymoa.agentchat.application.GetAgentChatMessagesService
 import com.heymoa.agentchat.application.RelayAgentChatMessageService
-import com.heymoa.agentchat.application.ResolveToolApprovalService
 import com.heymoa.agentchat.application.StartAgentChatTurnHandler
 import com.heymoa.agentchat.application.SubscribeAgentChatEventsService
+import com.heymoa.agentchat.application.ToolApprovalResolutionHandler
 import com.heymoa.agentchat.application.dto.AgentChatEvent
 import com.heymoa.agentchat.application.exception.AgentChatSubscriptionRejectedException
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
@@ -49,13 +50,14 @@ class AgentChatController(
     private val createAgentChatService: CreateAgentChatService,
     private val getAgentChatMessagesService: GetAgentChatMessagesService,
     private val relayAgentChatMessageService: RelayAgentChatMessageService,
-    private val resolveToolApprovalService: ResolveToolApprovalService,
+    private val toolApprovalResolutionHandler: ToolApprovalResolutionHandler,
     private val cancelAgentChatTurnService: CancelAgentChatTurnService,
     private val startAgentChatTurnHandler: StartAgentChatTurnHandler,
     private val turnRepository: AgentChatTurnRepository,
     private val eventBuffer: AgentChatEventBuffer,
     private val eventPublishHandler: AgentChatEventPublishHandler,
     private val subscribeAgentChatEventsService: SubscribeAgentChatEventsService,
+    private val eventLog: AgentChatEventLog,
     @Qualifier(AGENT_CHAT_TURN_EXECUTOR) private val turnExecutor: TaskExecutor,
     @Qualifier(AGENT_CHAT_SUBSCRIPTION_EXECUTOR) private val subscriptionExecutor: TaskExecutor,
 ) {
@@ -207,15 +209,94 @@ class AgentChatController(
         return ResponseEntity.noContent().build()
     }
 
-    @PostMapping("/v1/agent-chats/{chatId}/approvals/{approvalId}")
+    /**
+     * ★ **승인 클릭이 답의 나머지 절반을 나르는 새 스트림을 연다.**
+     *
+     * 예전에는 204 였고 재개 프레임이 1차 스트림으로 왔다. 그러면 승인 대기 동안 그 연결이
+     * 살아 있어야 하는데 **사람을 기다리는 시간은 연결이 버티는 시간보다 길다** — 프록시
+     * 타임아웃 하나에 턴이 죽고, 그 대기가 릴레이 슬롯을 먹어 **대기 상한이 제품 판단이 아니라
+     * 연결 예산이 된다.**
+     *
+     * **본문은 `decision` 한 필드뿐이다.** 질문도 범위도 안 읽는다 — 그 둘은 그 턴의 `USER`
+     * 행에서 다시 읽는다. 브라우저가 보낸 값을 믿으면 **승인 한 번으로 다른 질문·다른 범위를
+     * 실행시킬 수 있다.**
+     *
+     * **경로 끝이 `resolve` 다.** 이 저장소는 상태 전이를 마지막 세그먼트에 적는다 —
+     * `{id}` 로 끝나는 POST 는 「그 id 로 무엇을 만든다」로 읽혀서 결정을 싣는 요청과 안 맞는다.
+     */
+    @PostMapping(
+        "/v1/agent-chats/{chatId}/approvals/{approvalId}/resolve",
+        produces = [MediaType.TEXT_EVENT_STREAM_VALUE],
+    )
     fun resolveApproval(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable @Size(min = 13, max = 13) chatId: String,
         @PathVariable @Size(min = 13, max = 13) approvalId: String,
+        @RequestParam(required = false) @Min(0) after: Long?,
         @Valid @RequestBody request: ResolveToolApprovalRequest,
-    ): ResponseEntity<Unit> {
-        resolveToolApprovalService(principal.userId, chatId, approvalId, request.decision)
-        return ResponseEntity.noContent().build()
+        response: HttpServletResponse,
+    ): SseEmitter {
+        // ★ **검증이 스트림보다 먼저다.** 게이트 넷과 claim·턴 되돌리기가 여기서 끝난다.
+        val claimed = toolApprovalResolutionHandler.validateAndClaim(principal.userId, chatId, approvalId)
+
+        // ★ **커서를 executor 에 던지기 전에 집는다.** `after` 가 없으면 이 재개가 뗀 블록의
+        // 시작으로 떨어지는데, 늦게 읽으면 **이미 나간 프레임 뒤**를 가리켜 조용히 버려진다.
+        // 실행이 번호를 발급하기 시작하기 전이 유일하게 맞는 시점이다.
+        //
+        // ★ **승인 종료 프레임 뒤로 올린다.** 승인 대기 중 새로고침한 화면의 커서는 그 턴의
+        // `startSeq` 라 승인 카드보다 **앞**이고, 그대로 구독하면 재생에 그 카드가 섞인다.
+        // 카드는 스트림을 닫는 프레임이라 **재개 프레임을 읽기도 전에 이 응답이 끝난다** —
+        // ai 재개는 도는데 사용자는 옛 카드까지만 받는다.
+        //
+        // 그래서 `after` 는 여기서 **앞으로만 건너뛴다.** 답의 앞부분은 이 스트림이 나르지
+        // 않는다 — 승인 대기 중에는 스트림을 안 열기로 했으므로 화면도 그것을 안 기다린다.
+        val resumeFrom = eventLog.maxSeq(chatId) ?: 0
+        val cursor = maxOf(after ?: 0, resumeFrom)
+        val stream = subscribeAgentChatEventsService(principal.userId, chatId, cursor)
+
+        response.disableProxyBuffering()
+        val emitter = SseEmitter(SSE_TIMEOUT_MS)
+        try {
+            turnExecutor.execute {
+                // **재개를 같은 릴레이 함수에 태운다** — 도구 토큰 재조회와 현재 멤버십
+                // 재검증이 딸려온다. 갈라 짜면 둘이 갈리는 순간이 곧 「죽은 토큰으로 실행」과
+                // 「빠진 사람이 승인」이다.
+                relayAgentChatMessageService.relay(
+                    principal.userId,
+                    chatId,
+                    claimed.turnId,
+                    claimed.message,
+                    claimed.scope,
+                    resumeApprovalId = approvalId,
+                    decision = request.decision,
+                    resumeTool = claimed.tool,
+                )
+            }
+        } catch (e: TaskRejectedException) {
+            // ★ **메시지 전송과 반대다.** 그쪽은 굳혀야 무한 스피너를 면하지만, 여기서 굳히면
+            // **답을 절반 받은 턴이 죽는다.** 되돌려서 잠시 뒤 다시 누를 수 있게 둔다.
+            stream.close()
+            toolApprovalResolutionHandler.releaseClaim(approvalId, claimed.turnId)
+            log.warn(
+                "agent 채팅 승인 재개 거부: chatId={}, approvalId={}, reason={}",
+                chatId,
+                approvalId,
+                e.message,
+            )
+            throw AgentChatSubscriptionRejectedException()
+        }
+        try {
+            subscriptionExecutor.execute {
+                pump(stream.subscription, emitter, stream.replay, stream.drainThrough, stream.keepOpen)
+            }
+        } catch (e: TaskRejectedException) {
+            // **여기서는 되돌리지 않는다.** 재개가 이미 돌고 있어 답이 만들어지는 중이다 —
+            // 구독 거부는 503 일 뿐이고 브라우저가 다시 붙으면 이어받는다.
+            stream.close()
+            log.warn("agent 채팅 승인 구독 거부: chatId={}, approvalId={}, reason={}", chatId, approvalId, e.message)
+            throw AgentChatSubscriptionRejectedException()
+        }
+        return emitter
     }
 
     @GetMapping("/v1/agent-chats/{chatId}/messages")

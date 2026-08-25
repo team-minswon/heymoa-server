@@ -109,7 +109,7 @@ class NoteDeleteCascadeIT(
         val approvalId = "0HZX2K7M9Q4AZ"
         // 감사 필드를 persist 시점에만 채우므로 merge가 되는 save 대신 실제 등록 경로를 쓴다.
         toolApprovalRepository.insertIfAbsent(
-            ToolApproval.create(approvalId, chatId, fixture.userId, "notion.create_page", "회의록 페이지를 만듭니다"),
+            ToolApproval.create(approvalId, chatId, null, fixture.userId, "notion.create_page", "회의록 페이지를 만듭니다", null),
         )
 
         val note = requireNotNull(noteJpaRepository.findById(fixture.noteId).orElse(null))
@@ -131,7 +131,7 @@ class NoteDeleteCascadeIT(
         val chatId = requireNotNull(chat.id)
         val approvalId = "0HZX2K7M9Q4B0"
         toolApprovalRepository.insertIfAbsent(
-            ToolApproval.create(approvalId, chatId, fixture.userId, "notion.create_page", "회의록 페이지를 만듭니다"),
+            ToolApproval.create(approvalId, chatId, null, fixture.userId, "notion.create_page", "회의록 페이지를 만듭니다", null),
         )
 
         agentChatJpaRepository.deleteById(chatId)

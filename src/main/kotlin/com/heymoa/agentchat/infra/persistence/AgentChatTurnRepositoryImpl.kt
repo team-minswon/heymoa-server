@@ -26,6 +26,12 @@ class AgentChatTurnRepositoryImpl(private val jpaRepository: AgentChatTurnJpaRep
     override fun touch(id: String, now: Instant): Int = jpaRepository.touchIfInProgress(id, now)
 
     @Transactional
+    override fun resumeFromApproval(id: String, now: Instant): Boolean = jpaRepository.resumeFromApproval(id, now) > 0
+
+    @Transactional
+    override fun backToApproval(id: String, now: Instant): Boolean = jpaRepository.backToApproval(id, now) > 0
+
+    @Transactional
     override fun settle(
         id: String,
         status: AgentChatTurnStatus,

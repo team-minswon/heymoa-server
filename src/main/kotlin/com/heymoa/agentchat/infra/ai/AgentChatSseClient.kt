@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.agentchat.application.exception.AgentChatStreamException
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.agentchat.infra.ai.dto.AgentChatMessageApiRequest
+import com.heymoa.agentchat.infra.ai.dto.ResumeApprovalApiRequest
 import com.heymoa.analysis.infra.ai.AnalysisProperties
 import org.springframework.http.MediaType
 import org.springframework.http.client.ClientHttpRequestFactory
@@ -35,11 +36,47 @@ class AgentChatSseClient(
         request: AgentChatMessageApiRequest,
         onLine: () -> Unit = {},
         onEvent: (String, String) -> Unit,
-    ): String? = restClient.post()
-        .uri("/internal/v1/agent-chats/{chatId}/messages", chatId)
-        .accept(MediaType.TEXT_EVENT_STREAM)
-        .contentType(MediaType.APPLICATION_JSON)
-        .body(request)
+    ): String? = consume(
+        restClient.post()
+            .uri("/internal/v1/agent-chats/{chatId}/messages", chatId)
+            .accept(MediaType.TEXT_EVENT_STREAM)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(request),
+        onLine,
+        onEvent,
+    )
+
+    /**
+     * 중단된 도구 실행을 재개하고 **답의 나머지 절반을 같은 모양의 SSE 로 받는다.**
+     *
+     * 예전에는 별도 클라이언트가 204 만 받았고 재개 프레임은 **1차 스트림으로** 왔다. 그러면
+     * 승인 대기 동안 그 연결이 살아 있어야 하는데, **사람을 기다리는 시간은 연결이 버티는
+     * 시간보다 길다** (APP-487).
+     *
+     * `stream` 과 같은 factory 를 쓴다 — 재개도 스트림이라 **이벤트 간격만큼 기다려야 한다.**
+     * 옛 클라이언트의 10초 read timeout 이면 첫 토큰 전에 끊긴다.
+     */
+    fun resume(
+        chatId: String,
+        approvalId: String,
+        request: ResumeApprovalApiRequest,
+        onLine: () -> Unit = {},
+        onEvent: (String, String) -> Unit,
+    ): String? = consume(
+        restClient.post()
+            .uri("/internal/v1/agent-chats/{chatId}/approvals/{approvalId}/resolve", chatId, approvalId)
+            .accept(MediaType.TEXT_EVENT_STREAM)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(request),
+        onLine,
+        onEvent,
+    )
+
+    private fun consume(
+        spec: RestClient.RequestBodySpec,
+        onLine: () -> Unit,
+        onEvent: (String, String) -> Unit,
+    ): String? = spec
         .exchange { _, response ->
             if (!response.statusCode.is2xxSuccessful) {
                 // **스트림이 열리기 전에 받은 상태 코드다.** 4xx 는 같은 요청을 다시 보내도 또
