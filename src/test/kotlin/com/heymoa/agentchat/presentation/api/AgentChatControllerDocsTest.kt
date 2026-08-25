@@ -1043,7 +1043,9 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                             parameterWithName("after").description(
                                 "여기까지는 이미 안다. **GET /messages 의 cursor 를 그대로 넣는다** — 히스토리와 " +
                                     "스트림이 같은 좌표계다. 생략하면 0이고 로그에 남은 것을 처음부터 준다",
-                            ).docsParameter(optional = true, example = "128"),
+                                // 문자열이 아니라 정수다. format 이 없으면 생성 클라이언트가
+                                // string 을 만들어 히스토리의 cursor(number)를 그대로 못 넣는다.
+                            ).docsParameter(optional = true, example = 128, format = "int64", minimum = 0),
                         ),
                     ),
                 ),
