@@ -153,7 +153,7 @@ class OpenApi3NormalizerTest {
             openapi: 3.0.1
             info: {title: API, version: 0}
             paths:
-              /internal/v1/notes/{noteId}/context-classification/snapshot:
+              /internal/v1/notes/{noteId}/classification-snapshot:
                 get:
                   operationId: getContextClassificationSnapshot
                   parameters:
@@ -176,7 +176,7 @@ class OpenApi3NormalizerTest {
 
         val root = yamlMapper.readTree(target.toFile())
         val parameters = root.at(
-            "/paths/~1internal~1v1~1notes~1{noteId}~1context-classification~1snapshot/get/parameters",
+            "/paths/~1internal~1v1~1notes~1{noteId}~1classification-snapshot/get/parameters",
         ).associateBy { it.path("name").asText() }
         assertThat(parameters.keys).contains("afterSequence", "toSequence", "contextFromSequence")
         assertThat(parameters.getValue("afterSequence").at("/schema/type").asText()).isEqualTo("integer")

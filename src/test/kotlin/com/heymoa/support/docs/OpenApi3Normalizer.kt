@@ -19,7 +19,7 @@ object OpenApi3Normalizer {
     private val httpMethods = setOf("get", "post", "put", "patch", "delete")
     private val analysisCallbackKey = OperationKey("/internal/v1/callbacks/analyses/{analysisId}", "post")
     private val contextSnapshotKey =
-        OperationKey("/internal/v1/notes/{noteId}/context-classification/snapshot", "get")
+        OperationKey("/internal/v1/notes/{noteId}/classification-snapshot", "get")
     private val publicOperations = setOf(
         OperationKey("/v1/auth/refresh", "post"),
         OperationKey("/v1/auth/logout", "post"),

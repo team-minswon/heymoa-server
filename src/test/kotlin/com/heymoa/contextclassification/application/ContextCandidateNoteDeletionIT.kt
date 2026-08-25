@@ -95,8 +95,8 @@ class ContextCandidateNoteDeletionIT(
         }
         return ApplyContextClassificationCommand(
             noteId = noteId,
-            runKey = "delete-cascade",
-            payloadHash = "delete-cascade".padEnd(64, '0'),
+            runKey = "0J0000DEETEC1",
+            payloadHash = "0J0000DEETEC1".padEnd(64, '0'),
             snapshotKey = snapshotKey,
             fromSequence = 25,
             toSequence = 32,

@@ -10,6 +10,7 @@ import com.heymoa.contextclassification.domain.ContextClassificationRunStatus
 import com.heymoa.contextclassification.domain.ContextEvidenceRole
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TestTsid
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
@@ -106,7 +107,7 @@ class ContextClassificationWindowApplyIT(
         val firstBatchLine = lines.single { it.sequence == 25L }.line
         return ApplyContextClassificationCommand(
             noteId = source.noteId,
-            runKey = runKey,
+            runKey = TestTsid.of(runKey),
             payloadHash = runKey.padEnd(64, '0'),
             snapshotKey = snapshotKey,
             fromSequence = 25,
@@ -147,7 +148,7 @@ class ContextClassificationWindowApplyIT(
         jdbcTemplate.queryForObject(
             "SELECT status FROM context_classification_runs WHERE run_key = ?",
             String::class.java,
-            runKey,
+            TestTsid.of(runKey),
         ),
     )
 

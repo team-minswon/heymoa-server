@@ -1,7 +1,7 @@
 CREATE TABLE context_classification_runs
 (
   id                   VARCHAR(13)                 NOT NULL,
-  run_key              VARCHAR(64)                 NOT NULL,
+  run_key              VARCHAR(13)                 NOT NULL,
   note_id              VARCHAR(13)                 NOT NULL,
   payload_hash         VARCHAR(64)                 NOT NULL,
   snapshot_key         VARCHAR(64),
@@ -77,7 +77,7 @@ CREATE TABLE context_candidate_revisions
   origin                     VARCHAR(24)                 NOT NULL,
   actor_type                 VARCHAR(16)                 NOT NULL,
   actor_id                   VARCHAR(13),
-  source_run_key             VARCHAR(64),
+  source_run_key             VARCHAR(13),
   workspace_id               VARCHAR(13)                 NOT NULL,
   project_id                 VARCHAR(13)                 NOT NULL,
   note_id                    VARCHAR(13)                 NOT NULL,

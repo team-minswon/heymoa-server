@@ -8,9 +8,10 @@ Tsid: &tsid
   maxLength: 13
 RunKey:
   type: string
-  pattern: '^[A-Za-z0-9_-]{1,64}$'
-  minLength: 1
-  maxLength: 64
+  pattern: '^[0-9A-HJKMNP-TV-Z]{13}$'
+  minLength: 13
+  maxLength: 13
+  description: heymoa-ai 가 만드는 멱등 키다. URL path 에 나가는 외부 식별자라 TSID 13자다.
 UtcMillisTimestamp: &utcMillis
   type: string
   format: date-time

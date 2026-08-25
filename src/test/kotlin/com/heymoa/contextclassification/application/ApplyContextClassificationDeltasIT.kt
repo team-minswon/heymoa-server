@@ -20,6 +20,7 @@ import com.heymoa.contextclassification.domain.ContextClassificationRunStatus
 import com.heymoa.contextclassification.domain.ContextEvidenceRole
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TestTsid
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
@@ -51,7 +52,7 @@ class ApplyContextClassificationDeltasIT(
             jdbcTemplate.queryForMap(
                 """SELECT line_no, line_source, start_offset, end_offset, rendered_text_hash
                      FROM context_candidate_evidence WHERE run_id =
-                     (SELECT id FROM context_classification_runs WHERE run_key = 'create-run')""",
+                     (SELECT id FROM context_classification_runs WHERE run_key = '${TestTsid.of("create-run")}')""",
             ),
         ).containsAllEntriesOf(
             mapOf(
@@ -181,7 +182,7 @@ class ApplyContextClassificationDeltasIT(
                 "status" to "OPEN",
                 "origin" to "AI_CLASSIFIER",
                 "actor_type" to "AI",
-                "source_run_key" to "resolve-run",
+                "source_run_key" to TestTsid.of("resolve-run"),
                 "note_id" to source.noteId,
                 "created_sequence" to 1L,
                 "last_evidence_sequence" to 1L,
@@ -197,7 +198,9 @@ class ApplyContextClassificationDeltasIT(
                 """SELECT COUNT(*) FROM context_operation_revision_links l
                      JOIN context_candidate_revisions r
                        ON r.candidate_id = l.candidate_id AND r.revision_no = l.candidate_revision
-                    WHERE l.run_id = (SELECT id FROM context_classification_runs WHERE run_key = 'resolve-run')
+                    WHERE l.run_id = (SELECT id FROM context_classification_runs WHERE run_key = '${TestTsid.of(
+                    "resolve-run",
+                )}')
                       AND r.candidate_id = ?""",
                 questionId,
             ),
@@ -269,7 +272,7 @@ class ApplyContextClassificationDeltasIT(
         assertThat(
             jdbcTemplate.queryForMap(
                 """SELECT from_sequence, to_sequence, raw_delta_saturated, semantic_unit_saturated
-                     FROM context_classification_runs WHERE run_key = 'empty-run'""",
+                     FROM context_classification_runs WHERE run_key = '${TestTsid.of("empty-run")}'""",
             ),
         ).containsAllEntriesOf(
             mapOf(
@@ -281,36 +284,11 @@ class ApplyContextClassificationDeltasIT(
         )
         assertThat(
             jdbcTemplate.queryForMap(
-                "SELECT from_sequence, to_sequence FROM context_classification_runs WHERE run_key = 'all-drop-run'",
+                "SELECT from_sequence, to_sequence FROM context_classification_runs WHERE run_key = '${TestTsid.of(
+                    "all-drop-run",
+                )}'",
             ).values,
         ).containsOnlyNulls()
-    }
-
-    @Test
-    fun `64자 runKey도 operation composite key와 revision snapshot에 안전하게 저장한다`() {
-        val source = source()
-
-        val result = apply(
-            source,
-            "r".repeat(64),
-            CreateDelta(0, ContextCandidateKind.DECISION, "최대 run key", evidence(), emptyList()),
-        )
-
-        assertThat(result.status).isEqualTo(ContextClassificationRunStatus.APPLIED)
-        assertThat(
-            string(
-                "SELECT source_run_key FROM context_candidate_revisions WHERE candidate_id = ?",
-                result.candidateIds.single(),
-            ),
-        ).hasSize(64)
-        assertThat(
-            long(
-                """SELECT COUNT(*) FROM context_operation_events e
-                     JOIN context_classification_runs r ON r.id = e.run_id
-                    WHERE r.run_key = ? AND e.output_ordinal = 0""",
-                "r".repeat(64),
-            ),
-        ).isEqualTo(1)
     }
 
     private fun source(): Source {
@@ -338,7 +316,7 @@ class ApplyContextClassificationDeltasIT(
         return applyService(
             ApplyContextClassificationCommand(
                 noteId = source.noteId,
-                runKey = runKey,
+                runKey = TestTsid.of(runKey),
                 payloadHash = runKey.padEnd(64, '0'),
                 snapshotKey = snapshot.snapshotKey,
                 fromSequence = 1,

@@ -12,6 +12,7 @@ import com.heymoa.contextclassification.domain.ContextCandidateKind
 import com.heymoa.contextclassification.domain.ContextEvidenceRole
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TestTsid
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
@@ -64,7 +65,7 @@ class ReaffirmContextCandidateIT(
                 """SELECT COUNT(*) FROM context_operation_events o
                      JOIN context_classification_runs r ON r.id = o.run_id
                     WHERE r.run_key = ? AND o.output_ordinal = 0 AND o.operation = 'REAFFIRM'""",
-                "reaffirm-new",
+                TestTsid.of("reaffirm-new"),
             ),
         ).isEqualTo(1)
         assertThat(
@@ -72,7 +73,7 @@ class ReaffirmContextCandidateIT(
                 """SELECT COUNT(*) FROM context_candidate_evidence e
                      JOIN context_classification_runs r ON r.id = e.run_id
                     WHERE r.run_key = ? AND e.output_ordinal = 0""",
-                "reaffirm-new",
+                TestTsid.of("reaffirm-new"),
             ),
         ).isEqualTo(1)
     }
@@ -112,8 +113,8 @@ class ReaffirmContextCandidateIT(
         applyService(
             ApplyContextClassificationCommand(
                 noteId = source.noteId,
-                runKey = "reaffirm-anchor",
-                payloadHash = "reaffirm-anchor".padEnd(64, '0'),
+                runKey = "0J0000REAFFRM",
+                payloadHash = "0J0000REAFFRM".padEnd(64, '0'),
                 snapshotKey = snapshot.snapshotKey,
                 fromSequence = 2,
                 toSequence = 2,
@@ -143,7 +144,7 @@ class ReaffirmContextCandidateIT(
                 """SELECT COUNT(*) FROM context_candidate_anchors a
                      JOIN context_classification_runs r ON r.id = a.run_id
                     WHERE r.run_key = ? AND a.output_ordinal = 0""",
-                "reaffirm-anchor",
+                "0J0000REAFFRM",
             ),
         ).isEqualTo(1)
     }
@@ -175,7 +176,7 @@ class ReaffirmContextCandidateIT(
         return applyService(
             ApplyContextClassificationCommand(
                 noteId = source.noteId,
-                runKey = runKey,
+                runKey = TestTsid.of(runKey),
                 payloadHash = runKey.padEnd(64, '0'),
                 snapshotKey = snapshot.snapshotKey,
                 fromSequence = 1,

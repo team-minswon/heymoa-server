@@ -28,7 +28,7 @@ class InternalContextClassificationController(
     private val payloadCodec: ApplyRunPayloadCodec,
     private val objectMapper: ObjectMapper,
 ) {
-    @GetMapping("/internal/v1/notes/{noteId}/context-classification/snapshot")
+    @GetMapping("/internal/v1/notes/{noteId}/classification-snapshot")
     fun snapshot(
         @PathVariable @Size(min = 13, max = 13) noteId: String,
         @RequestParam @Min(0) afterSequence: Long,
@@ -42,10 +42,10 @@ class InternalContextClassificationController(
         ),
     )
 
-    @PutMapping("/internal/v1/notes/{noteId}/context-classification/runs/{runKey}")
+    @PutMapping("/internal/v1/notes/{noteId}/classification-runs/{runKey}")
     fun apply(
         @PathVariable @Size(min = 13, max = 13) noteId: String,
-        @PathVariable @Pattern(regexp = "^[A-Za-z0-9_-]{1,64}$") runKey: String,
+        @PathVariable @Pattern(regexp = TSID) runKey: String,
         @RequestBody rawBody: String,
     ): ResponseEntity<AppResponse<ContextClassificationRunResponse>> {
         val canonical = payloadCodec.canonicalize(rawBody)
@@ -53,11 +53,17 @@ class InternalContextClassificationController(
         return ResponseEntity.ok(AppResponse.success(ContextClassificationRunResponse.from(applyService(command))))
     }
 
-    @GetMapping("/internal/v1/notes/{noteId}/context-classification/runs/{runKey}")
+    @GetMapping("/internal/v1/notes/{noteId}/classification-runs/{runKey}")
     fun run(
         @PathVariable @Size(min = 13, max = 13) noteId: String,
-        @PathVariable @Pattern(regexp = "^[A-Za-z0-9_-]{1,64}$") runKey: String,
+        @PathVariable @Pattern(regexp = TSID) runKey: String,
     ): ResponseEntity<AppResponse<ContextClassificationRunResponse>> = ResponseEntity.ok(
         AppResponse.success(ContextClassificationRunResponse.from(runService(noteId, runKey))),
     )
+
+    companion object {
+        // runKey 는 heymoa-ai 가 만드는 멱등 키이지만 URL path 에 나가는 외부 식별자라
+        // rule api-contract 에 따라 TSID 13자다. Crockford base32 에서 I·L·O·U 를 뺀 집합이다.
+        const val TSID = "^[0-9A-HJKMNP-TV-Z]{13}$"
+    }
 }

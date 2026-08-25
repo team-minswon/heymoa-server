@@ -269,3 +269,93 @@ CI가 잠정 중단되어 로컬 `./gradlew spotlessCheck build`가 유일한 �
 - 새 broker, 알림 채널, lease 도입
 - speakerLabel을 snapshot/material에 추가
 - FFmpeg 8.1.2 `FlacEncoderIT` 기준선 실패 수정 또는 은폐
+
+---
+
+## 2026-08-26 — 병합 전 검토로 드러난 것과 그 수정
+
+`codex exec review --base dev`와 규칙별 실측(도메인 분할·로깅·DB·계약)에서 나온 것을 이
+브랜치 몫만 정리한다. **outbox decoder·relay 계열은 APP-459 에서 생긴 파일이라 그쪽 계획에
+적는다.**
+
+### P2 — 병합을 막던 둘
+
+**① 없는 노트 apply 가 404 대신 500 을 냈다** — `StartContextClassificationRunHandler`
+
+`repository.insertInProgress()` 가 노트 존재 확인보다 **먼저** 돌았다. 존재하지 않는 13자리
+`noteId` 로 apply 하면 `context_classification_runs.note_id` FK 를 먼저 위반해
+`DataIntegrityViolationException` → 500 이 나갔다.
+
+**계약이 거짓말을 하고 있었다.** DocsTest 에 `없는 note의 snapshot apply는 404를 응답한다` 가
+있고 계약에도 `NOTE_NOT_FOUND` 404 가 실려 있었지만, 그 테스트는 `applyService` 를 목해서
+컨트롤러만 본다. 실제 경로는 거기까지 못 갔다.
+
+수정: `noteRepository.findById(noteId) ?: throw NoteNotFoundException()` 를 insert **앞**에
+둔다. 락은 잡지 않는다 — 본문의 `ApplyContextClassificationRunHandler` 가 따로 잡고, 그
+분리는 원래 의도(락 대기 시간을 따로 재기)라 유지한다.
+
+**② 중복 의미 규칙이 쓰기·읽기 두 벌이었다** — `ContextApplyValidator` ↔ (459)`ContextOperationOutboxDecoder`
+
+"RESOLVE 결과에 같은 kind + 같은 NFC content 가 둘 있으면 안 된다"를 쓰기 경로와 읽기 경로가
+**각자 구현**했고, 쓰기만 통과시켰다. 그러면 원장에는 들어가는데 outbox 는 영구 격리되어
+후보 변경 이벤트가 영영 안 나간다.
+
+근인은 **도메인 규칙이 `application/` 에 살고 있다**는 것이다. `domain/` 에 파일이 둘뿐이고
+불변식을 쥔 것들(`ContextApplyValidator`·`ContextSnapshotRangeValidator`·`ContextSnapshotKeyCalculator`
+와 459 의 codec·decoder)이 전부 `application/` 에 있다. 규칙이 한 벌이었으면 둘이 같은 것을
+불렀을 자리다.
+
+수정: `domain/ContextCandidateSemanticKey` 를 만들고 쓰기 경로가 그것을 부른다. 읽기 경로는
+APP-459 에서 같은 것을 부르게 바꾼다.
+
+### 관측성
+
+`contextclassification` 의 application 파일에 로그문이 **둘**뿐이었다. 채운 것은 규칙이
+INFO 대상으로 명시한 "상태 전이"에 해당하는 자리다.
+
+| 어디 | 무엇 | 왜 |
+|---|---|---|
+| `StartContextClassificationRunHandler` | run 접수 INFO (`noteId`·`runKey`·`runId`·`status`) | 규칙의 "분석 접수"에 해당한다 |
+| `RejectContextClassificationRunHandler` | terminal 거절 WARN (`noteId`·`runKey`·`rejection`·`httpStatus`·`errorCode`) | 거절은 ai 가 재시도할지 포기할지를 가르는 지점인데, `GlobalExceptionHandler` 는 `BaseException[ContextTerminalReplayException]: null` 만 남겨 **어느 노트인지 알 수 없었다** |
+| `ContextOutboxRelayScheduler` | 예외 경계 ERROR (`batchSize`) | 안 잡으면 Spring 이 문맥 없는 ERROR 한 줄만 남기고 다음 tick 으로 넘어간다. 5초 주기라 같은 줄이 쌓인다 |
+
+### 경로 이름
+
+| 전 | 후 |
+|---|---|
+| `/internal/v1/notes/{noteId}/context-classification/snapshot` | `/internal/v1/notes/{noteId}/classification-snapshot` |
+| `/internal/v1/notes/{noteId}/context-classification/runs/{runKey}` | `/internal/v1/notes/{noteId}/classification-runs/{runKey}` |
+
+중간 세그먼트 `context-classification` 이 **리소스가 아니라 프로세스 이름**이었다. 기존 46경로
+중 중간에 프로세스가 낀 것은 이것뿐이었고, 나머지는 전부 리소스(`workspaces/projects`,
+`notes/analyses`)다. 그리고 `/internal/v1/notes/{noteId}/context`(agentcontext, ai 채팅 문맥)와
+이름 공간이 겹쳐 층이 안 보였다.
+
+`SecurityConfig` 가 `securityMatcher("/internal/**")` prefix 매칭이라 인증 경계는 안 움직인다.
+
+### `runKey` 를 TSID 로
+
+rule `api-contract` 이 "URL path 에 나가는 식별자는 TSID 13자"인데 `runKey` 만
+`^[A-Za-z0-9_-]{1,64}$` 였다.
+
+| 자리 | 전 | 후 |
+|---|---|---|
+| `InternalContextClassificationController` `@Pattern` | `^[A-Za-z0-9_-]{1,64}$` | `^[0-9A-HJKMNP-TV-Z]{13}$` |
+| `StartContextClassificationRunHandler.RUN_KEY` | 같음 | 같음 |
+| 계약 `RunKey` 스키마 | `minLength 1 / maxLength 64` | `13 / 13` |
+| `V31` `run_key`·`source_run_key` | `VARCHAR(64)` | `VARCHAR(13)` |
+
+**`V31` 을 새 마이그레이션 없이 제자리에서 고쳤다.** 이 스택은 아직 병합·배포 전이라 Flyway
+체크섬이 굳지 않았고, 폭만 줄이는 `ALTER` 를 영구히 남길 이유가 없다. **대신 이 브랜치를
+받은 로컬 DB 는 체크섬 충돌이 나므로 스키마를 지우고 다시 올려야 한다.**
+
+⚠️ **`runKey` 는 heymoa-ai 가 만들어 보내는 값이다.** server 만 바꾸면 기존 형식의 키가 400 으로
+튕긴다. 배포 순서를 맞춰야 한다.
+
+## 안 한 것
+
+- **relay 의 N+1 과 로깅** — 그 코드는 APP-459 에서 생긴다. 거기서 처리한다
+- **`ApiTest` 층 보강** — P2 ① 이 빠져나간 구멍이다. 지금 `DocsTest`(목으로 컨트롤러만)와
+  `IT`(서비스 레벨) 사이가 비어 있어 **컨트롤러부터 DB 까지 관통하는 단일 엔드포인트 검증이
+  없다.** 이 브랜치를 더 키우지 않으려고 미뤘다 — 별도 이슈 자리다
+- **커버리지 리포트로 거절 경로 확인** — `koverXmlReport` 를 안 돌렸다

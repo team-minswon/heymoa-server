@@ -3,6 +3,7 @@ package com.heymoa.contextclassification.application
 import com.heymoa.contextclassification.application.dto.ContextCandidateChangedEvent
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TestTsid
 import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -56,7 +57,7 @@ class RelayContextOutboxServiceIT(
 
     private fun saveOutbox(): String {
         val noteId = requireNotNull(fixtures.noteOnly().id)
-        val run = startRunHandler(noteId, "relay-run", "a".repeat(64))
+        val run = startRunHandler(noteId, TestTsid.of("relay-run"), "a".repeat(64))
         val eventId = TSID.Factory.getTsid().toString()
         jdbcTemplate.update(
             """INSERT INTO context_operation_events (run_id, output_ordinal, operation, created_at)

@@ -72,7 +72,7 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
         every { snapshotService(DocsFixtures.NOTE_ID, 1, 2, 1) } returns snapshot(1, 2, 1)
 
         mockMvc.perform(
-            get("/internal/v1/notes/{noteId}/context-classification/snapshot", DocsFixtures.NOTE_ID)
+            get("/internal/v1/notes/{noteId}/classification-snapshot", DocsFixtures.NOTE_ID)
                 .header(InternalTokenAuthenticationFilter.INTERNAL_TOKEN_HEADER, INTERNAL_TOKEN)
                 .queryParam("afterSequence", "1")
                 .queryParam("toSequence", "2")
@@ -164,7 +164,7 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
         every { snapshotService(DocsFixtures.NOTE_ID, 0, 1, null) } returns snapshot(0, 1, null)
 
         mockMvc.perform(
-            get("/internal/v1/notes/{noteId}/context-classification/snapshot", DocsFixtures.NOTE_ID)
+            get("/internal/v1/notes/{noteId}/classification-snapshot", DocsFixtures.NOTE_ID)
                 .header(InternalTokenAuthenticationFilter.INTERNAL_TOKEN_HEADER, INTERNAL_TOKEN)
                 .queryParam("afterSequence", "0")
                 .queryParam("toSequence", "1"),
@@ -179,7 +179,7 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
         every { snapshotService(DocsFixtures.NOTE_ID, 40, 41, 1) } returns snapshot(40, 41, 1)
 
         mockMvc.perform(
-            get("/internal/v1/notes/{noteId}/context-classification/snapshot", DocsFixtures.NOTE_ID)
+            get("/internal/v1/notes/{noteId}/classification-snapshot", DocsFixtures.NOTE_ID)
                 .header(InternalTokenAuthenticationFilter.INTERNAL_TOKEN_HEADER, INTERNAL_TOKEN)
                 .queryParam("afterSequence", "40")
                 .queryParam("toSequence", "41")
@@ -196,7 +196,7 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
         every { snapshotService(DocsFixtures.NOTE_ID, 41, 42, 2) } returns snapshot(41, 42, 2)
 
         mockMvc.perform(
-            get("/internal/v1/notes/{noteId}/context-classification/snapshot", DocsFixtures.NOTE_ID)
+            get("/internal/v1/notes/{noteId}/classification-snapshot", DocsFixtures.NOTE_ID)
                 .header(InternalTokenAuthenticationFilter.INTERNAL_TOKEN_HEADER, INTERNAL_TOKEN)
                 .queryParam("afterSequence", "41")
                 .queryParam("toSequence", "42")
@@ -214,7 +214,7 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
         val body = validBody()
 
         mockMvc.perform(
-            put("/internal/v1/notes/{noteId}/context-classification/runs/{runKey}", DocsFixtures.NOTE_ID, RUN_KEY)
+            put("/internal/v1/notes/{noteId}/classification-runs/{runKey}", DocsFixtures.NOTE_ID, RUN_KEY)
                 .header(InternalTokenAuthenticationFilter.INTERNAL_TOKEN_HEADER, INTERNAL_TOKEN)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body),
@@ -242,8 +242,8 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
                     snippets = arrayOf(
                         pathParameters(
                             tsidParameter("noteId", "노트 식별자", DocsFixtures.NOTE_ID),
-                            parameterWithName("runKey").description("opaque 멱등키; ^[A-Za-z0-9_-]{1,64}$")
-                                .docsParameter(pattern = "^[A-Za-z0-9_-]{1,64}$", minLength = 1, maxLength = 64),
+                            parameterWithName("runKey").description("멱등키. TSID 13자다")
+                                .docsParameter(pattern = "^[0-9A-HJKMNP-TV-Z]{13}$", minLength = 13, maxLength = 13),
                         ),
                         requestFields(
                             fieldWithPath("schemaVersion").description("apply wire 버전 1"),
@@ -270,7 +270,7 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
                         ),
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(
-                                fieldWithPath("data.runKey").description("opaque 멱등키"),
+                                fieldWithPath("data.runKey").description("멱등키. TSID 13자다"),
                                 fieldWithPath("data.payloadHash").description("요청 payload SHA-256"),
                                 fieldWithPath(
                                     "data.conflictingPayloadHash",
@@ -291,7 +291,7 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
         every { runService(DocsFixtures.NOTE_ID, RUN_KEY) } returns result(ContextClassificationRunStatus.IN_PROGRESS)
 
         mockMvc.perform(
-            get("/internal/v1/notes/{noteId}/context-classification/runs/{runKey}", DocsFixtures.NOTE_ID, RUN_KEY)
+            get("/internal/v1/notes/{noteId}/classification-runs/{runKey}", DocsFixtures.NOTE_ID, RUN_KEY)
                 .header(InternalTokenAuthenticationFilter.INTERNAL_TOKEN_HEADER, INTERNAL_TOKEN)
                 .accept(MediaType.APPLICATION_JSON),
         )
@@ -313,12 +313,12 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
                     snippets = arrayOf(
                         pathParameters(
                             tsidParameter("noteId", "노트 식별자", DocsFixtures.NOTE_ID),
-                            parameterWithName("runKey").description("opaque 멱등키; ^[A-Za-z0-9_-]{1,64}$")
-                                .docsParameter(pattern = "^[A-Za-z0-9_-]{1,64}$", minLength = 1, maxLength = 64),
+                            parameterWithName("runKey").description("멱등키. TSID 13자다")
+                                .docsParameter(pattern = "^[0-9A-HJKMNP-TV-Z]{13}$", minLength = 13, maxLength = 13),
                         ),
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(
-                                fieldWithPath("data.runKey").description("opaque 멱등키"),
+                                fieldWithPath("data.runKey").description("멱등키. TSID 13자다"),
                                 fieldWithPath("data.payloadHash").description("요청 payload SHA-256"),
                                 fieldWithPath(
                                     "data.conflictingPayloadHash",
@@ -339,7 +339,7 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
         every { snapshotService(DocsFixtures.NOTE_ID, 0, 1, null) } throws ContextSnapshotRangeInvalidException()
 
         mockMvc.perform(
-            get("/internal/v1/notes/{noteId}/context-classification/snapshot", DocsFixtures.NOTE_ID)
+            get("/internal/v1/notes/{noteId}/classification-snapshot", DocsFixtures.NOTE_ID)
                 .header(InternalTokenAuthenticationFilter.INTERNAL_TOKEN_HEADER, INTERNAL_TOKEN)
                 .queryParam("afterSequence", "0")
                 .queryParam("toSequence", "1"),
@@ -369,7 +369,7 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
         every { snapshotService(DocsFixtures.NOTE_ID, 0, 1, null) } throws NoteNotFoundException()
 
         mockMvc.perform(
-            get("/internal/v1/notes/{noteId}/context-classification/snapshot", DocsFixtures.NOTE_ID)
+            get("/internal/v1/notes/{noteId}/classification-snapshot", DocsFixtures.NOTE_ID)
                 .header(InternalTokenAuthenticationFilter.INTERNAL_TOKEN_HEADER, INTERNAL_TOKEN)
                 .queryParam("afterSequence", "0")
                 .queryParam("toSequence", "1"),
@@ -397,7 +397,7 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
     @Test
     fun `snapshot 범위 입력이 잘못되면 400을 응답한다`() {
         mockMvc.perform(
-            get("/internal/v1/notes/{noteId}/context-classification/snapshot", DocsFixtures.NOTE_ID)
+            get("/internal/v1/notes/{noteId}/classification-snapshot", DocsFixtures.NOTE_ID)
                 .header(InternalTokenAuthenticationFilter.INTERNAL_TOKEN_HEADER, INTERNAL_TOKEN)
                 .queryParam("afterSequence", "-1")
                 .queryParam("toSequence", "0"),
@@ -447,7 +447,7 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
         every { applyService(any()) } throws NoteNotFoundException()
 
         mockMvc.perform(
-            put("/internal/v1/notes/{noteId}/context-classification/runs/{runKey}", DocsFixtures.NOTE_ID, RUN_KEY)
+            put("/internal/v1/notes/{noteId}/classification-runs/{runKey}", DocsFixtures.NOTE_ID, RUN_KEY)
                 .header(InternalTokenAuthenticationFilter.INTERNAL_TOKEN_HEADER, INTERNAL_TOKEN)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(validBody()),
@@ -461,8 +461,8 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
                     snippets = arrayOf(
                         pathParameters(
                             tsidParameter("noteId", "노트 식별자", DocsFixtures.NOTE_ID),
-                            parameterWithName("runKey").description("opaque 멱등키")
-                                .docsParameter(pattern = "^[A-Za-z0-9_-]{1,64}$", minLength = 1, maxLength = 64),
+                            parameterWithName("runKey").description("멱등키. TSID 13자다")
+                                .docsParameter(pattern = "^[0-9A-HJKMNP-TV-Z]{13}$", minLength = 13, maxLength = 13),
                         ),
                         responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
                     ),
@@ -473,7 +473,7 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
     @Test
     fun `snapshot apply JSON이 잘못되면 400을 응답한다`() {
         mockMvc.perform(
-            put("/internal/v1/notes/{noteId}/context-classification/runs/{runKey}", DocsFixtures.NOTE_ID, RUN_KEY)
+            put("/internal/v1/notes/{noteId}/classification-runs/{runKey}", DocsFixtures.NOTE_ID, RUN_KEY)
                 .header(InternalTokenAuthenticationFilter.INTERNAL_TOKEN_HEADER, INTERNAL_TOKEN)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{"),
@@ -487,8 +487,8 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
                     snippets = arrayOf(
                         pathParameters(
                             tsidParameter("noteId", "노트 식별자", DocsFixtures.NOTE_ID),
-                            parameterWithName("runKey").description("opaque 멱등키")
-                                .docsParameter(pattern = "^[A-Za-z0-9_-]{1,64}$", minLength = 1, maxLength = 64),
+                            parameterWithName("runKey").description("멱등키. TSID 13자다")
+                                .docsParameter(pattern = "^[0-9A-HJKMNP-TV-Z]{13}$", minLength = 13, maxLength = 13),
                         ),
                         responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
                     ),
@@ -501,7 +501,7 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
         every { runService(DocsFixtures.NOTE_ID, RUN_KEY) } throws ContextRunNotFoundException()
 
         mockMvc.perform(
-            get("/internal/v1/notes/{noteId}/context-classification/runs/{runKey}", DocsFixtures.NOTE_ID, RUN_KEY)
+            get("/internal/v1/notes/{noteId}/classification-runs/{runKey}", DocsFixtures.NOTE_ID, RUN_KEY)
                 .header(InternalTokenAuthenticationFilter.INTERNAL_TOKEN_HEADER, INTERNAL_TOKEN),
         )
             .andExpect(status().isNotFound)
@@ -513,8 +513,8 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
                     snippets = arrayOf(
                         pathParameters(
                             tsidParameter("noteId", "노트 식별자", DocsFixtures.NOTE_ID),
-                            parameterWithName("runKey").description("opaque 멱등키")
-                                .docsParameter(pattern = "^[A-Za-z0-9_-]{1,64}$", minLength = 1, maxLength = 64),
+                            parameterWithName("runKey").description("멱등키. TSID 13자다")
+                                .docsParameter(pattern = "^[0-9A-HJKMNP-TV-Z]{13}$", minLength = 13, maxLength = 13),
                         ),
                         responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
                     ),
@@ -553,7 +553,7 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
         val replay = ContextTerminalReplayException(httpStatus, body)
         every { applyService(any()) } throws replay
         val firstResponse = mockMvc.perform(
-            put("/internal/v1/notes/{noteId}/context-classification/runs/{runKey}", DocsFixtures.NOTE_ID, RUN_KEY)
+            put("/internal/v1/notes/{noteId}/classification-runs/{runKey}", DocsFixtures.NOTE_ID, RUN_KEY)
                 .header(InternalTokenAuthenticationFilter.INTERNAL_TOKEN_HEADER, INTERNAL_TOKEN)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(validBody()),
@@ -564,7 +564,7 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
 
         every { runService(DocsFixtures.NOTE_ID, RUN_KEY) } throws replay
         val recoveredResponse = mockMvc.perform(
-            get("/internal/v1/notes/{noteId}/context-classification/runs/{runKey}", DocsFixtures.NOTE_ID, RUN_KEY)
+            get("/internal/v1/notes/{noteId}/classification-runs/{runKey}", DocsFixtures.NOTE_ID, RUN_KEY)
                 .header(InternalTokenAuthenticationFilter.INTERNAL_TOKEN_HEADER, INTERNAL_TOKEN),
         )
             .andExpect(status().`is`(httpStatus))
@@ -576,8 +576,8 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
                     snippets = arrayOf(
                         pathParameters(
                             tsidParameter("noteId", "노트 식별자", DocsFixtures.NOTE_ID),
-                            parameterWithName("runKey").description("opaque 멱등키")
-                                .docsParameter(pattern = "^[A-Za-z0-9_-]{1,64}$", minLength = 1, maxLength = 64),
+                            parameterWithName("runKey").description("멱등키. TSID 13자다")
+                                .docsParameter(pattern = "^[0-9A-HJKMNP-TV-Z]{13}$", minLength = 13, maxLength = 13),
                         ),
                         responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
                     ),
@@ -592,7 +592,7 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
         every { applyService(any()) } throws exception
 
         mockMvc.perform(
-            put("/internal/v1/notes/{noteId}/context-classification/runs/{runKey}", DocsFixtures.NOTE_ID, RUN_KEY)
+            put("/internal/v1/notes/{noteId}/classification-runs/{runKey}", DocsFixtures.NOTE_ID, RUN_KEY)
                 .header(InternalTokenAuthenticationFilter.INTERNAL_TOKEN_HEADER, INTERNAL_TOKEN)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(validBody()),
@@ -606,8 +606,8 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
                     snippets = arrayOf(
                         pathParameters(
                             tsidParameter("noteId", "노트 식별자", DocsFixtures.NOTE_ID),
-                            parameterWithName("runKey").description("opaque 멱등키")
-                                .docsParameter(pattern = "^[A-Za-z0-9_-]{1,64}$", minLength = 1, maxLength = 64),
+                            parameterWithName("runKey").description("멱등키. TSID 13자다")
+                                .docsParameter(pattern = "^[0-9A-HJKMNP-TV-Z]{13}$", minLength = 13, maxLength = 13),
                         ),
                         responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
                     ),
@@ -686,7 +686,7 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
 
     companion object {
         private const val INTERNAL_TOKEN = "test-internal-token"
-        private const val RUN_KEY = "run_20260824_001"
+        private const val RUN_KEY = "0J00000000DCS"
         private const val HASH = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     }
 }

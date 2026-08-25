@@ -10,6 +10,7 @@ import com.heymoa.contextclassification.domain.ContextClassificationRunStatus
 import com.heymoa.contextclassification.domain.ContextEvidenceRole
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TestTsid
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
@@ -49,7 +50,7 @@ class ContextClassificationAtomicityIT(
         assertThat(count("context_candidates")).isZero()
         assertThat(count("context_candidate_revisions")).isZero()
         assertThat(count("context_outbox_events")).isZero()
-        assertThat(runRepository.findByRunKey("rollback-run")?.status)
+        assertThat(runRepository.findByRunKey(TestTsid.of("rollback-run"))?.status)
             .isEqualTo(ContextClassificationRunStatus.REJECTED_INVALID)
     }
 
@@ -67,7 +68,7 @@ class ContextClassificationAtomicityIT(
         assertThatThrownBy { applyService(command) }
             .isInstanceOf(ContextApplyInvalidException::class.java)
 
-        assertThat(runRepository.findByRunKey("hash-rejected-before-tx1")).isNull()
+        assertThat(runRepository.findByRunKey(TestTsid.of("hash-rejected-before-tx1"))).isNull()
         assertThat(count("context_candidates")).isZero()
     }
 
@@ -82,7 +83,7 @@ class ContextClassificationAtomicityIT(
             listOf(CreateDelta(0, ContextCandidateKind.DECISION, "후보", listOf(evidence()), emptyList())),
         )
         val first = applyService(command)
-        val firstTerminalBody = runRepository.findByRunKey("terminal-replay")?.terminalBody
+        val firstTerminalBody = runRepository.findByRunKey(TestTsid.of("terminal-replay"))?.terminalBody
 
         val second = applyService(command)
 
@@ -90,7 +91,7 @@ class ContextClassificationAtomicityIT(
         assertThat(count("context_candidates")).isEqualTo(1)
         assertThat(count("context_candidate_revisions")).isEqualTo(1)
         assertThat(count("context_outbox_events")).isEqualTo(1)
-        assertThat(runRepository.findByRunKey("terminal-replay")?.terminalBody)
+        assertThat(runRepository.findByRunKey(TestTsid.of("terminal-replay"))?.terminalBody)
             .isEqualTo(firstTerminalBody)
             .contains("\"status\":\"APPLIED\"")
     }
@@ -110,9 +111,9 @@ class ContextClassificationAtomicityIT(
                 .isInstanceOf(ContextTerminalReplayException::class.java)
         }
 
-        assertThat(runRepository.findByRunKey("stale-replay")?.status)
+        assertThat(runRepository.findByRunKey(TestTsid.of("stale-replay"))?.status)
             .isEqualTo(ContextClassificationRunStatus.REJECTED_STALE)
-        val rejectedRun = runRepository.findByRunKey("stale-replay")
+        val rejectedRun = runRepository.findByRunKey(TestTsid.of("stale-replay"))
         assertThat(rejectedRun?.terminalHttpStatus).isEqualTo(409)
         assertThat(rejectedRun?.terminalErrorCode).isEqualTo("CONTEXT_SNAPSHOT_STALE")
         assertThat(rejectedRun?.terminalBody).isEqualTo(
@@ -156,7 +157,7 @@ class ContextClassificationAtomicityIT(
     private fun command(source: Source, snapshotKey: String, runKey: String, deltas: List<CreateDelta>) =
         ApplyContextClassificationCommand(
             noteId = source.noteId,
-            runKey = runKey,
+            runKey = TestTsid.of(runKey),
             payloadHash = runKey.padEnd(64, '0'),
             snapshotKey = snapshotKey,
             fromSequence = 1,

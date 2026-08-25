@@ -3,6 +3,7 @@ package com.heymoa.contextclassification.application
 import com.heymoa.contextclassification.domain.ContextClassificationRunStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TestTsid
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -18,16 +19,16 @@ class GetContextClassificationRunServiceIT(
     fun `없는 runKey는 RUN_NOT_FOUND로 구분한다`() {
         val noteId = requireNotNull(fixtures.noteOnly().id)
 
-        assertThatThrownBy { service(noteId, "missing-run") }
+        assertThatThrownBy { service(noteId, TestTsid.of("missing-run")) }
             .isInstanceOf(ContextRunNotFoundException::class.java)
     }
 
     @Test
     fun `tx1만 커밋된 run은 IN_PROGRESS를 돌려준다`() {
         val noteId = requireNotNull(fixtures.noteOnly().id)
-        startRunHandler(noteId, "progress-run", "a".repeat(64))
+        startRunHandler(noteId, TestTsid.of("progress-run"), "a".repeat(64))
 
-        val result = service(noteId, "progress-run")
+        val result = service(noteId, TestTsid.of("progress-run"))
 
         assertThat(result.status).isEqualTo(ContextClassificationRunStatus.IN_PROGRESS)
         assertThat(result.payloadHash).isEqualTo("a".repeat(64))
@@ -40,16 +41,16 @@ class GetContextClassificationRunServiceIT(
     @Test
     fun `terminal run은 저장된 결과를 결정적으로 복구한다`() {
         val noteId = requireNotNull(fixtures.noteOnly().id)
-        startRunHandler(noteId, "terminal-run", "a".repeat(64))
+        startRunHandler(noteId, TestTsid.of("terminal-run"), "a".repeat(64))
         jdbcTemplate.update(
             """UPDATE context_classification_runs
                   SET status = 'APPLIED', applied_count = 1, applied_semantic_unit_count = 1,
                       applied_at = '2026-08-21T01:02:04.005Z', drop_count = 0,
                       candidate_ids_json = '["0HZX2K7M9Q4AB"]'
-                WHERE run_key = 'terminal-run'""",
+                WHERE run_key = '${TestTsid.of("terminal-run")}'""",
         )
 
-        val result = service(noteId, "terminal-run")
+        val result = service(noteId, TestTsid.of("terminal-run"))
 
         assertThat(result.status).isEqualTo(ContextClassificationRunStatus.APPLIED)
         assertThat(result.appliedOperationCount).isEqualTo(1)
@@ -61,16 +62,16 @@ class GetContextClassificationRunServiceIT(
     @Test
     fun `terminal stale 복구 조회는 저장된 오류를 replay한다`() {
         val noteId = requireNotNull(fixtures.noteOnly().id)
-        startRunHandler(noteId, "stale-run", "a".repeat(64))
+        startRunHandler(noteId, TestTsid.of("stale-run"), "a".repeat(64))
         jdbcTemplate.update(
             """UPDATE context_classification_runs
                   SET status = 'REJECTED_STALE', terminal_http_status = 409,
                       terminal_error_code = 'CONTEXT_SNAPSHOT_STALE',
                       terminal_body = '{"success":false,"data":null,"error":{"code":"CONTEXT_SNAPSHOT_STALE","message":"분석 입력이 최신이 아닙니다.","details":null}}'
-                WHERE run_key = 'stale-run'""",
+                WHERE run_key = '${TestTsid.of("stale-run")}'""",
         )
 
-        assertThatThrownBy { service(noteId, "stale-run") }
+        assertThatThrownBy { service(noteId, TestTsid.of("stale-run")) }
             .isInstanceOf(ContextTerminalReplayException::class.java)
     }
 }
