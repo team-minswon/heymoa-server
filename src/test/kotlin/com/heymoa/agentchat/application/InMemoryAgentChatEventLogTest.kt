@@ -218,6 +218,50 @@ class InMemoryAgentChatEventLogTest :
             }
         }
 
+        /*
+         * **번호는 연속이 아니다.** 재시작하면 남은 블록이 통째로 버려지고, 턴 경계에서도
+         * 구멍이 난다. 커서가 「이보다 큰 것만」이라 무해한 것이 이 설계의 전제이므로,
+         * 로그가 그 구멍을 **정상으로** 다루는지 여기서 못박는다.
+         */
+        describe("번호에 구멍이 나도") {
+            it("재생이 그대로 이어진다") {
+                val (log, _, _) = fixture()
+                log.appendAll(frames("c1", 1..3) + frames("c1", 1001..1002))
+
+                log.readAfter("c1", 3).events.map { it.seq } shouldBe listOf(1001L, 1002L)
+            }
+
+            it("구멍 안을 가리키는 커서도 그 뒤부터 준다") {
+                val (log, _, _) = fixture()
+                log.appendAll(frames("c1", 1..3) + frames("c1", 1001..1002))
+
+                log.readAfter("c1", 500).events.map { it.seq } shouldBe listOf(1001L, 1002L)
+            }
+
+            it("굳은 마지막 번호는 개수가 아니라 번호다") {
+                val (log, _, _) = fixture()
+                log.appendAll(frames("c1", 1..3) + frames("c1", 1001..1002))
+
+                log.maxSeq("c1") shouldBe 1002L
+            }
+        }
+
+        /*
+         * **로그가 넘쳐도 턴은 안 죽는다.** 폭주 방어는 「무엇을 재생할 수 있나」를 줄일 뿐
+         * 「무엇이 돌고 있나」를 안 건드린다 — 여기서 턴을 굳히면 긴 답 하나가 자기 로그를
+         * 넘겼다는 이유로 죽는다.
+         */
+        describe("폭주 방어는") {
+            it("턴 행을 아예 안 읽는다") {
+                val (log, turnRepository, _) = fixture()
+
+                log.appendAll(frames("c1", 1..(SAFETY_VALVE_EVENTS + 10)))
+
+                verify(exactly = 0) { turnRepository.findLiveByChatId(any()) }
+                verify(exactly = 0) { turnRepository.settle(any(), any(), any(), any()) }
+            }
+        }
+
         describe("대화 경계는") {
             it("번호가 같아도 서로 안 섞인다") {
                 val (log, _, _) = fixture()

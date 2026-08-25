@@ -811,10 +811,18 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                                     "data.lastTurn",
                                     "이 대화의 마지막 턴(확정 여부 무관). 도는 턴이 있으면 activeTurn 과 같은 행을 가리킨다",
                                 ),
+                                // nullable≠optional — 값이 null 이어도 키는 항상 있으므로 계약은 required 다.
                                 fieldWithPath("data.cursor").description(
                                     "굳은 마지막 프레임의 번호. 스트림에 붙을 때 「여기까지는 이미 안다」로 쓴다. " +
                                         "**아직 아무것도 안 굳었으면 null 이다** — 0 을 대신 내려주지 않는다",
-                                ).optional().docsField(JsonFieldType.NUMBER, example = "128"),
+                                ).optional().docsField(
+                                    JsonFieldType.NUMBER,
+                                    nullable = true,
+                                    example = 128,
+                                    format = "int64",
+                                    minimum = 0,
+                                    contractRequired = true,
+                                ),
                             ).toTypedArray(),
                         ),
                     ),

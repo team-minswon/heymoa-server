@@ -146,6 +146,71 @@ class AgentChatEventPublishHandlerTest :
             }
         }
 
+        /*
+         * **발행 × 플러시 × 트리밍이 동시에 도는 자리.** 셋이 겹치면 각각은 맞는데 합쳐서
+         * 틀리는 실패가 나온다 — 트리밍이 앞을 자르는 사이에 플러시가 뒤를 붙이면 바닥은
+         * 옛것이고 목록은 새것이 되고, 그 상태로 나간 재생은 **구멍을 이미 받은 것으로** 친다.
+         *
+         * 링과 로그를 목이 아니라 실물로 세운다. 목으로는 이 조합이 성립하지 않는다.
+         */
+        describe("발행과 플러시와 트리밍이 겹쳐도") {
+            it("굳은 번호가 오름차순이고 바닥과 목록이 안 어긋난다") {
+                val allocator = mockk<AgentChatSeqAllocator>()
+                val issued = java.util.concurrent.atomic.AtomicLong()
+                every { allocator.next(any()) } answers { issued.incrementAndGet() }
+                val buffer = AgentChatEventBuffer(Clock.fixed(now, ZoneOffset.UTC), mockk(relaxed = true))
+                val log = InMemoryAgentChatEventLog(
+                    Clock.fixed(now, ZoneOffset.UTC),
+                    mockk(relaxed = true),
+                    mockk(relaxed = true),
+                )
+                val handler = AgentChatEventPublishHandler(allocator, buffer, log)
+
+                val pool = java.util.concurrent.Executors.newFixedThreadPool(8)
+                try {
+                    // 상한을 넘겨 트리밍이 실제로 돌게 한다. 50 프레임마다 턴이 끝나므로
+                    // 「확정된 턴의 프레임부터 버린다」 규칙이 걸린다.
+                    val publishers = (1..InMemoryAgentChatEventLog.SETTLED_EVENTS_KEPT + 500).map { i ->
+                        pool.submit {
+                            if (i % 50 == 0) {
+                                handler.publish("c1", "message_end", """{"messageId":"m$i"}""")
+                            } else {
+                                handler.publish("c1", "token", "{}")
+                            }
+                        }
+                    }
+                    val readers = (1..3).map {
+                        pool.submit(
+                            java.util.concurrent.Callable {
+                                repeat(300) {
+                                    val replay = log.readAfter("c1", 0)
+                                    // 바닥보다 큰 것만 목록에 있다 — 갈라 읽으면 여기가 깨진다.
+                                    replay.events.all { e -> e.seq > replay.floor } shouldBe true
+                                    // 굳은 것은 언제 읽어도 오름차순이다.
+                                    replay.events.map { e -> e.seq } shouldBe replay.events.map { e -> e.seq }.sorted()
+                                }
+                                true
+                            },
+                        )
+                    }
+                    publishers.forEach { it.get(60, java.util.concurrent.TimeUnit.SECONDS) }
+                    readers.forEach { it.get(60, java.util.concurrent.TimeUnit.SECONDS) shouldBe true }
+                    handler.flushPending("c1")
+                } finally {
+                    pool.shutdownNow()
+                }
+
+                val replay = log.readAfter("c1", 0)
+                // 상한 위로 안 넘는다.
+                (replay.events.size <= InMemoryAgentChatEventLog.SETTLED_EVENTS_KEPT) shouldBe true
+                // 버린 것이 있으면 바닥이 올라가 있고, 목록의 첫 번호가 그보다 크다.
+                (replay.floor > 0L) shouldBe true
+                (replay.events.first().seq > replay.floor) shouldBe true
+                // 마지막까지 하나도 안 새고 굳었다.
+                log.maxSeq("c1") shouldBe issued.get()
+            }
+        }
+
         describe("대화 경계는") {
             /* 번호가 대화 스코프라 두 대화가 같은 번호를 갖는 것이 정상이다. */
             it("한 대화의 플러시가 다른 대화 것을 안 데려간다") {

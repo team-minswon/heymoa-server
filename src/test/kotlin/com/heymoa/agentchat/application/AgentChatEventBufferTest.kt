@@ -4,6 +4,7 @@ import com.heymoa.agentchat.application.dto.AgentChatEvent
 import com.heymoa.agentchat.infra.AgentChatMetrics
 import com.heymoa.agentchat.presentation.api.frameOf
 import io.mockk.mockk
+import io.mockk.verify
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -271,5 +272,21 @@ class AgentChatEventBufferTest {
 
         assertThat(rendered).isEqualTo("id:128\nevent:token\ndata:{\"delta\":\"지난 \"}\n\n")
         assertThat(rendered.toByteArray().size).isEqualTo(45)
+    }
+
+    /**
+     * **링과 로그가 같은 이름으로 센다.** 둘 다 「재생이 닿지 못하는 구간이 생겼다」이고,
+     * 가르면 대시보드에서 그 사실이 두 조각으로 갈려 어느 쪽도 안 움직인 것처럼 보인다.
+     * 로그 쪽은 `InMemoryAgentChatEventLogTest` 가 같은 상수를 본다.
+     */
+    @Test
+    fun `링이 앞을 버리면 넘침 지표를 센다`() {
+        val buffer = buffer()
+
+        (1..AgentChatEventBuffer.MAX_BUFFERED_EVENTS + 3).forEach {
+            buffer.publishToken("c1", "{}", seq = it.toLong())
+        }
+
+        verify(exactly = 3) { metrics.bufferEvicted(AgentChatMetrics.EVICT_REASON_OVERFLOW) }
     }
 }
