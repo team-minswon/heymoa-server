@@ -13,6 +13,7 @@ import com.heymoa.contextclassification.application.dto.ResolveDelta
 import com.heymoa.contextclassification.application.dto.ResolveResult
 import com.heymoa.contextclassification.application.dto.RetractDelta
 import com.heymoa.contextclassification.domain.ContextCandidateKind
+import com.heymoa.contextclassification.domain.ContextCandidateSemanticKey
 import com.heymoa.contextclassification.domain.ContextCandidateStatus
 import com.heymoa.contextclassification.domain.ContextEvidenceRole
 import org.springframework.stereotype.Component
@@ -178,6 +179,15 @@ class ContextApplyValidator(
                 val head = validateTarget(delta.targetCandidateId, delta.expectedTargetRevision, heads, shortlistIds)
                 if (head.kind != ContextCandidateKind.QUESTION || delta.results.size !in 1..3 ||
                     delta.results.map { it.resultOrdinal }.sorted() != delta.results.indices.toList()
+                ) {
+                    invalid()
+                }
+                // 읽기 경로(ContextOperationOutboxDecoder)와 같은 기준으로 본다. 여기서 통과시키고
+                // 거기서 거절하면 원장에는 들어갔는데 outbox 만 영구 격리되어 이벤트가 안 나간다.
+                if (
+                    ContextCandidateSemanticKey.hasDuplicate(
+                        delta.results.map { ContextCandidateSemanticKey.of(it.resultKind, it.content) },
+                    )
                 ) {
                     invalid()
                 }

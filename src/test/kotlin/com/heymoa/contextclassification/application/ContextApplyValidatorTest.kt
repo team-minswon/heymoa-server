@@ -1,13 +1,19 @@
 package com.heymoa.contextclassification.application
 
 import com.heymoa.contextclassification.application.dto.ApplyContextClassificationCommand
+import com.heymoa.contextclassification.application.dto.ContextCandidateHead
 import com.heymoa.contextclassification.application.dto.ContextClassificationSnapshotMaterial
 import com.heymoa.contextclassification.application.dto.ContextEvidence
 import com.heymoa.contextclassification.application.dto.ContextLineSource
+import com.heymoa.contextclassification.application.dto.ContextShortlistChannel
 import com.heymoa.contextclassification.application.dto.ContextSnapshotSegment
 import com.heymoa.contextclassification.application.dto.CreateDelta
 import com.heymoa.contextclassification.application.dto.RenderedContextLine
+import com.heymoa.contextclassification.application.dto.ResolveDelta
+import com.heymoa.contextclassification.application.dto.ResolveResult
+import com.heymoa.contextclassification.application.dto.ShortlistedContextCandidate
 import com.heymoa.contextclassification.domain.ContextCandidateKind
+import com.heymoa.contextclassification.domain.ContextCandidateStatus
 import com.heymoa.contextclassification.domain.ContextEvidenceRole
 import org.assertj.core.api.Assertions.assertThatCode
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -143,9 +149,74 @@ class ContextApplyValidatorTest {
             .isInstanceOf(ContextApplyInvalidException::class.java)
     }
 
+    @Test
+    fun `RESOLVE 결과 둘의 kind와 정규화 content가 같으면 거절한다`() {
+        // 읽기 경로(ContextOperationOutboxDecoder)가 같은 기준으로 거절한다. 여기서 통과시키면
+        // 원장에는 들어가는데 outbox 만 영구 격리되어 후보 변경 이벤트가 영영 안 나간다.
+        val (command, material) = resolveContract(secondContent = "같은 결정")
+
+        assertThatThrownBy { validator(command, material) }
+            .isInstanceOf(ContextApplyInvalidException::class.java)
+    }
+
+    @Test
+    fun `RESOLVE 결과의 content가 NFC 정규화 후에만 같아도 거절한다`() {
+        // "각" 을 조합형(U+1100 U+1161 U+11A8)으로 적으면 바이트는 다르지만 NFC 후 같다.
+        val (command, material) = resolveContract(
+            firstContent = "\uAC01",
+            secondContent = "\u1100\u1161\u11A8",
+        )
+
+        assertThatThrownBy { validator(command, material) }
+            .isInstanceOf(ContextApplyInvalidException::class.java)
+    }
+
+    @Test
+    fun `RESOLVE 결과의 의미가 다르면 받는다`() {
+        val (command, material) = resolveContract(secondContent = "다른 결정")
+
+        assertThatCode { validator(command, material) }.doesNotThrowAnyException()
+    }
+
+    /** QUESTION 하나를 결과 둘로 닫는 RESOLVE. 결과의 content 만 바꿔가며 의미 중복을 본다. */
+    private fun resolveContract(
+        firstContent: String = "같은 결정",
+        secondContent: String,
+    ): Pair<ApplyContextClassificationCommand, ContextClassificationSnapshotMaterial> {
+        val evidence = listOf(ContextEvidence(ContextEvidenceRole.SUPPORTS, 1))
+        val head = ContextCandidateHead(
+            candidateId = QUESTION_ID,
+            ordinal = 0,
+            revisionNo = 1,
+            kind = ContextCandidateKind.QUESTION,
+            status = ContextCandidateStatus.OPEN,
+            closeReason = null,
+            content = "무엇을 정하나",
+            createdSequence = 1,
+            lastEvidenceSequence = 1,
+            aiSemanticRevisionCount = 0,
+        )
+        val command = command().copy(
+            shortlist = listOf(ShortlistedContextCandidate(0, QUESTION_ID, ContextShortlistChannel.RECENT)),
+            deltas = listOf(
+                ResolveDelta(
+                    0,
+                    QUESTION_ID,
+                    1,
+                    listOf(
+                        ResolveResult(0, ContextCandidateKind.DECISION, firstContent, evidence, emptyList()),
+                        ResolveResult(1, ContextCandidateKind.DECISION, secondContent, evidence, emptyList()),
+                    ),
+                ),
+            ),
+            semanticUnitCount = 2,
+        )
+        return command to material().copy(candidateHeads = listOf(head))
+    }
+
     private fun command() = ApplyContextClassificationCommand(
         noteId = NOTE_ID,
-        runKey = "validator-run",
+        runKey = "0J0000VADATR1",
         payloadHash = "a".repeat(64),
         snapshotKey = "b".repeat(64),
         fromSequence = 1,
@@ -226,6 +297,7 @@ class ContextApplyValidatorTest {
         .joinToString("") { "%02x".format(it) }
 
     companion object {
+        private const val QUESTION_ID = "0J0000QUESTN1"
         private const val NOTE_ID = "0HZX2K7M9Q4AB"
         private const val SEGMENT_ID = "0HZX2K7M9Q4AC"
     }

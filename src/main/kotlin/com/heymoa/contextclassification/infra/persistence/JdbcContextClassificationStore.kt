@@ -374,15 +374,18 @@ class JdbcContextClassificationStore(
     }
 
     private fun revisionSnapshots(runId: String, outputOrdinal: Int): List<Map<String, Any?>> = jdbcTemplate.query(
-        """SELECT * FROM context_candidate_revisions
-            WHERE run_id = ? AND output_ordinal = ? ORDER BY candidate_id, revision_no""",
+        """SELECT r.*, $RESOLVES_CANDIDATE_ID FROM context_candidate_revisions r
+            $RESOLUTION_JOIN
+            WHERE r.run_id = ? AND r.output_ordinal = ? ORDER BY r.candidate_id, r.revision_no""",
         { rs, _ -> revisionSnapshot(rs) },
         runId,
         outputOrdinal,
     )
 
     private fun revisionSnapshot(candidateId: String, revisionNo: Long): Map<String, Any?> = jdbcTemplate.query(
-        "SELECT * FROM context_candidate_revisions WHERE candidate_id = ? AND revision_no = ?",
+        """SELECT r.*, $RESOLVES_CANDIDATE_ID FROM context_candidate_revisions r
+            $RESOLUTION_JOIN
+            WHERE r.candidate_id = ? AND r.revision_no = ?""",
         { rs, _ -> revisionSnapshot(rs) },
         candidateId,
         revisionNo,
@@ -406,6 +409,7 @@ class JdbcContextClassificationStore(
         "lastEvidenceSequence" to rs.getLong("last_evidence_sequence"),
         "aiSemanticRevisionCount" to rs.getInt("ai_semantic_revision_count"),
         "revisionSource" to rs.getString("revision_source"),
+        "resolvesCandidateId" to rs.getString("resolves_candidate_id"),
         "createdAt" to rs.getObject("created_at", OffsetDateTime::class.java).toInstant().toString(),
     )
 
@@ -656,4 +660,16 @@ class JdbcContextClassificationStore(
     )
 
     private data class ScopeRow(val runKey: String, val noteId: String, val projectId: String, val workspaceId: String)
+
+    private companion object {
+        // RESOLVE 결과로 태어난 후보는 이후 AMEND/CORRECT/RETRACT 에서도 원래 Question 을 가리킨다.
+        // REST 조회(ContextCandidateViewerQueryDaoImpl)가 같은 유도식을 쓴다 — 둘이 갈라지면
+        // 실시간으로 갱신한 뷰어와 새로고침한 뷰어가 다른 계보를 본다.
+        const val RESOLVES_CANDIDATE_ID = "resolution.question_candidate_id AS resolves_candidate_id"
+        const val RESOLUTION_JOIN = """
+            LEFT JOIN context_resolution_results resolution_result
+              ON resolution_result.result_candidate_id = r.candidate_id
+            LEFT JOIN context_resolutions resolution ON resolution.id = resolution_result.resolution_id
+        """
+    }
 }
