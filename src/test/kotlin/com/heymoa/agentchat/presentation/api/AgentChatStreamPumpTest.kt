@@ -170,6 +170,43 @@ class AgentChatStreamPumpTest {
         assertThat(sent.map { renderOf(it) }.filter { it.contains("id:5") }).hasSize(1)
     }
 
+    /**
+     * ★ **닫기 전에 큐에 이미 들어온 꼬리를 비운다.** 릴레이는 턴을 **먼저 굳히고** terminal 을
+     * 나중에 쏘므로, 로그를 읽은 직후 상태 조회가 이미 확정을 보는 순간이 있다. 그 틈의
+     * 프레임이 큐에 들어오는데 그냥 닫으면 브라우저가 **terminal 없이 EOF** 를 받아 한 번 더
+     * 붙어야 한다.
+     */
+    @Test
+    fun `닫기 전에 큐에 남은 꼬리를 비운다`() {
+        val emitter = mockk<SseEmitter>(relaxed = true)
+        val sent = mutableListOf<SseEmitter.SseEventBuilder>()
+        every { emitter.send(capture(sent)) } just Runs
+        val subscription = buffer.subscribe("c1")
+        // 상태를 읽은 뒤 릴레이가 쏜 것 — 재생 목록에는 없다.
+        buffer.publish("c1", "message_end", """{"messageId":"m1"}""") { 9L }
+        val done = CountDownLatch(1)
+        Executors.newSingleThreadExecutor().execute {
+            pump(subscription, emitter, emptyList(), drainThrough = 8, keepOpen = false)
+            done.countDown()
+        }
+
+        assertThat(done.await(5, TimeUnit.SECONDS)).isTrue()
+        assertThat(renderOf(sent.single())).contains("id:9")
+        verify(exactly = 1) { emitter.complete() }
+    }
+
+    /** **기다리지 않는다.** 기다리면 유휴 대화가 하트비트 주기만큼 열려 있게 된다. */
+    @Test
+    fun `비울 것이 없으면 곧바로 닫는다`() {
+        val emitter = mockk<SseEmitter>(relaxed = true)
+
+        val done = runPump("c1", emitter, keepOpen = false)
+
+        // 하트비트 주기(10초)를 안 기다린다.
+        assertThat(done.await(2, TimeUnit.SECONDS)).isTrue()
+        verify(exactly = 0) { emitter.send(any<SseEmitter.SseEventBuilder>()) }
+    }
+
     /** 유휴 대화에서 이것이 안 되면 화면의 재연결 타이머가 주기마다 빈 스트림을 다시 연다. */
     @Test
     fun `열어 두지 않기로 했으면 재생만 하고 닫는다`() {

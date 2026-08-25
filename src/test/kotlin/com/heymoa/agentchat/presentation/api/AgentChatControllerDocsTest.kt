@@ -1003,6 +1003,9 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
     @WithMockMember
     fun `커서로 이어받는다`() {
         val subscription = mockk<AgentChatEventBuffer.Subscription>(relaxed = true)
+        // **relaxed 목은 null 을 안 준다.** 안 세우면 닫기 전 꼬리 비우기가 목 프레임을
+        // 무한히 받아 이 검사가 안 끝난다.
+        every { subscription.poll(any()) } returns null
         every {
             subscribeAgentChatEventsService(DocsFixtures.MEMBER_ID, chatId, 128)
         } returns AgentChatEventStream(
@@ -1092,7 +1095,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             .andExpect(status().isBadRequest)
             .andDo(
                 document(
-                    identifier = "subscribeAgentChatEvents_InvalidCursor",
+                    identifier = "subscribeAgentChatEvents_BadRequest",
                     resourceDetails = agentChatResource(
                         "이어받기 스트림 (SSE)",
                         eventsDescription,

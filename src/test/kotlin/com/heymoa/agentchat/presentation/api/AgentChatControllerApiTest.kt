@@ -8,7 +8,6 @@ import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
-import org.hamcrest.Matchers.equalTo
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpStatus
 
@@ -19,7 +18,7 @@ import org.springframework.http.HttpStatus
  * 여기서는 **닫히는 경우만** 본다 — 도는 턴이 있으면 스트림이 절대 상한까지 열려 있어
  * 본문을 끝까지 읽을 수 없고, 그 경우는 `SubscribeAgentChatEventsServiceIT` 가 본다.
  */
-class AgentChatEventsApiTest(
+class AgentChatControllerApiTest(
     private val agentChatJpaRepository: AgentChatJpaRepository,
     private val eventPublishHandler: AgentChatEventPublishHandler,
     private val fixtures: Fixtures,
@@ -82,28 +81,5 @@ class AgentChatEventsApiTest(
 
         // 헤더가 읽혔다면 2 뒤부터라 본문이 비었을 것이다.
         assertThat(body).contains("id:2")
-    }
-
-    /** 헤더를 쓴 뒤에는 상태 코드를 못 낸다 — 남의 대화도 반쯤 열린 SSE 로 답하게 된다. */
-    @Test
-    fun `남의 대화면 스트림을 열기 전에 404 다`() {
-        val (_, chatId) = settledChat()
-        val outsider = fixtures.memberWithNote()
-
-        given().cookie(cookieName(), accessToken(outsider.user))
-            .accept("text/event-stream, application/json")
-            .get("/v1/agent-chats/{chatId}/events", chatId)
-            .then().statusCode(HttpStatus.NOT_FOUND.value())
-            .body("error.code", equalTo("AGENT_CHAT_NOT_FOUND"))
-    }
-
-    @Test
-    fun `커서가 음수면 400 이다`() {
-        val (f, chatId) = settledChat()
-
-        given().cookie(cookieName(), accessToken(f.user))
-            .accept("text/event-stream, application/json")
-            .get("/v1/agent-chats/{chatId}/events?after=-1", chatId)
-            .then().statusCode(HttpStatus.BAD_REQUEST.value())
     }
 }

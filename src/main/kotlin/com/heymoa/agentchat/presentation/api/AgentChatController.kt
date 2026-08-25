@@ -166,7 +166,12 @@ class AgentChatController(
         } catch (e: TaskRejectedException) {
             // **구독을 반드시 뗀다.** 안 떼면 보관 만료 청소가 이 대화를 영영 건너뛴다.
             stream.close()
-            log.warn("agent 채팅 이어받기 구독 상한 초과로 거부: chatId={}, after={}, {}", chatId, after, e.message)
+            log.warn(
+                "agent 채팅 이어받기 구독 상한 초과로 거부: chatId={}, after={}, reason={}",
+                chatId,
+                after,
+                e.message,
+            )
             throw AgentChatSubscriptionRejectedException()
         }
         return emitter

@@ -51,6 +51,18 @@ internal fun pump(
         // **도는 턴이 없으면 밀린 것만 주고 닫는다.** 열어 두면 화면의 재연결 타이머가
         // 주기마다 빈 스트림을 다시 연다.
         if (!keepOpen) {
+            // ★ **닫기 전에 큐에 이미 들어온 것을 비운다.** 릴레이는 턴을 **먼저 굳히고**
+            // terminal 을 나중에 쏘므로(발행권을 그때 얻어야 한다), 로그를 읽은 직후 상태
+            // 조회가 이미 확정을 보는 순간이 있다. 그 틈의 꼬리가 큐에 들어오는데 그냥 닫으면
+            // 브라우저가 **terminal 없이 EOF** 를 받아 한 번 더 붙어야 한다.
+            //
+            // **기다리지 않는다.** 있는 것만 비운다 — 여기서 기다리면 「밀린 것만 주고 닫는다」가
+            // 무너져 유휴 대화가 하트비트 주기만큼 열려 있게 된다.
+            while (true) {
+                val tail = it.poll(Duration.ZERO) ?: break
+                if (tail.seq <= drainThrough) continue
+                if (runCatching { emitter.send(frameOf(tail)) }.isFailure) return
+            }
             emitter.complete()
             return
         }
