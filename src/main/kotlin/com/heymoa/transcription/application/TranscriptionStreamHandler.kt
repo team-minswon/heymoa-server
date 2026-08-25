@@ -159,7 +159,10 @@ class TranscriptionStreamHandler(
             context.lastAudioAtNanos = System.nanoTime()
             metrics.audioReceived(audio.size)
             // 스트림 원점이 이 값에서 나옵니다. 조각마다 올라가야 재연결 지점이 정확합니다.
-            if (context.captureOriginSamples < 0) context.captureOriginSamples = captureSamples
+            if (context.captureOriginSamples < 0) {
+                context.captureOriginSamples = captureSamples
+                context.firstAudioAtNanos = System.nanoTime()
+            }
             context.lastCaptureSamples = captureSamples + MeetingAxis.samplesOf(audio.size.toLong())
             // 봉인이 이 값을 브라우저가 말한 마지막 번호와 대조한다
             context.highestChunkSeq = maxOf(context.highestChunkSeq, chunkSeq)
@@ -307,7 +310,12 @@ class TranscriptionStreamHandler(
      * 것과 「어디까지 받았나」를 모르는 것은 다른 문제다. 적재가 꺼져 있으면 길이만 0 이다.
      */
     private fun sealAudio(context: RuntimeContext, finalChunkSeq: Int?) {
+        var headMs = 0L
+        var tailMs = 0L
         val (audioSamples, captureSpanSamples, seal) = context.lock.withLock {
+            // 조각마다 락 안에서 쓰는 값이라 읽는 것도 락 안에서 한다
+            headMs = context.headMs()
+            tailMs = context.tailMs()
             Triple(
                 context.audioSamples,
                 maxOf(context.captureSpanSamples, context.audioSamples),
@@ -322,11 +330,15 @@ class TranscriptionStreamHandler(
         // 것인지 되짚을 수가 없다. `objectsFailed` 가 그 둘을 가른다.
         log.info(
             "세션 오디오 봉인: sessionId={}, seal={}, audioSamples={}, captureSpanSamples={}, " +
+                "elapsedMs={}, headMs={}, tailMs={}, " +
                 "finalChunkSeq={}, highestChunkSeq={}, objectsStored={}, objectsFailed={}",
             context.sessionId,
             seal,
             audioSamples,
             captureSpanSamples,
+            context.elapsed().toMillis(),
+            headMs,
+            tailMs,
             finalChunkSeq,
             context.highestChunkSeq,
             context.audioObjectsStored,
@@ -855,11 +867,12 @@ class TranscriptionStreamHandler(
         emitCaptureStateLocked(context, TranscriptionStreamEvent.CaptureState.State.LIVE)
         metrics.providerReconnectSucceeded()
         log.info(
-            "전사 provider 재연결 완료: userId={}, sessionId={}, attempt={}, audioBytes={}",
+            "전사 provider 재연결 완료: userId={}, sessionId={}, attempt={}, audioBytes={}, originMs={}",
             context.userId,
             context.sessionId,
             context.reconnectAttempts,
             context.totalAudioBytes,
+            context.streamOriginMs,
         )
     }
 
@@ -1005,6 +1018,14 @@ class TranscriptionStreamHandler(
          */
         var lastAudioAtNanos = System.nanoTime()
 
+        /**
+         * 이 세션의 **첫** 조각이 온 시각. `0` 이면 소리가 아예 안 왔습니다.
+         *
+         * 조각마다 갱신하지 않습니다 — 갱신하면 [headMs] 가 늘 0 이 되어 **앞이 잘린 것을
+         * 못 봅니다.** 재연결로도 리셋되지 않습니다(`captureOriginSamples` 와 같은 분기).
+         */
+        var firstAudioAtNanos = 0L
+
         /** 이 노트에서 앞선 세션들의 길이 합. `activate` 가 확정합니다. */
         var noteOffsetMs = 0L
 
@@ -1104,6 +1125,19 @@ class TranscriptionStreamHandler(
             if (captureOriginSamples < 0) 0 else (lastCaptureSamples - captureOriginSamples).coerceAtLeast(0)
 
         fun elapsed(): Duration = Duration.ofNanos(System.nanoTime() - activatedAtNanos)
+
+        /**
+         * 활성화부터 첫 조각까지. **앞이 잘렸으면 여기 나옵니다.**
+         *
+         * 소리가 모자랄 때 「머리인가 꼬리인가」를 봉인 로그 한 줄에서 갈라야 합니다.
+         * 그게 안 되면 세그먼트를 하나씩 대조하는 수밖에 없고, 그 대조는 며칠이 걸립니다.
+         */
+        fun headMs(): Long =
+            if (firstAudioAtNanos == 0L) 0 else Duration.ofNanos(firstAudioAtNanos - activatedAtNanos).toMillis()
+
+        /** 마지막 조각부터 봉인까지. **뒤가 잘렸으면 여기 나옵니다.** */
+        fun tailMs(): Long =
+            if (firstAudioAtNanos == 0L) 0 else Duration.ofNanos(System.nanoTime() - lastAudioAtNanos).toMillis()
     }
 
     companion object {
