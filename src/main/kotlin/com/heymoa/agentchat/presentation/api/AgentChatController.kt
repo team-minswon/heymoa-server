@@ -1,12 +1,9 @@
 package com.heymoa.agentchat.presentation.api
 
 import com.heymoa.agentchat.application.CreateAgentChatService
-import com.heymoa.agentchat.application.GetActiveAgentChatService
 import com.heymoa.agentchat.application.GetAgentChatMessagesService
 import com.heymoa.agentchat.application.RelayAgentChatMessageService
 import com.heymoa.agentchat.application.ResolveToolApprovalService
-import com.heymoa.agentchat.application.dto.GetActiveAgentChatQuery
-import com.heymoa.agentchat.domain.AgentChatScope
 import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_HEARTBEAT_SCHEDULER
 import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_SSE_EXECUTOR
 import com.heymoa.agentchat.presentation.api.dto.AgentChatMessagesResponse
@@ -40,7 +37,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 @RestController
 class AgentChatController(
     private val createAgentChatService: CreateAgentChatService,
-    private val getActiveAgentChatService: GetActiveAgentChatService,
     private val getAgentChatMessagesService: GetAgentChatMessagesService,
     private val relayAgentChatMessageService: RelayAgentChatMessageService,
     private val resolveToolApprovalService: ResolveToolApprovalService,
@@ -49,30 +45,18 @@ class AgentChatController(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    @PostMapping("/v1/agent-chats")
+    /**
+     * **컬렉션은 소유자 아래 중첩한다.** 이 저장소가 `notes` 에서 이미 쓰던 말이고, 그래서
+     * 요청 본문에 `workspaceId` 가 없다 — 경로가 말한다.
+     */
+    @PostMapping("/v1/workspaces/{workspaceId}/agent-chats")
     fun create(
         @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable @Size(min = 13, max = 13) workspaceId: String,
         @Valid @RequestBody request: CreateAgentChatRequest,
     ): ResponseEntity<AppResponse<AgentChatResponse>> {
-        val result = createAgentChatService(principal.userId, request.toCommand())
+        val result = createAgentChatService(principal.userId, workspaceId, request.toCommand())
         return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(AgentChatResponse.from(result)))
-    }
-
-    @GetMapping("/v1/agent-chats/active")
-    fun active(
-        @AuthenticationPrincipal principal: UserPrincipal,
-        @RequestParam scope: String,
-        @RequestParam(required = false) @Size(min = 13, max = 13) workspaceId: String?,
-        @RequestParam(required = false) @Size(min = 13, max = 13) noteId: String?,
-    ): ResponseEntity<AppResponse<AgentChatResponse?>> {
-        val parsedScope = parseScope(scope)
-        require(
-            (parsedScope == AgentChatScope.WORKSPACE && workspaceId != null && noteId == null) ||
-                (parsedScope == AgentChatScope.NOTE && noteId != null && workspaceId == null),
-        ) { "scope와 대상 식별자가 일치해야 합니다." }
-        val query = GetActiveAgentChatQuery(parsedScope, workspaceId, noteId)
-        val result = getActiveAgentChatService(principal.userId, query)
-        return ResponseEntity.ok(AppResponse.success(result?.let(AgentChatResponse::from)))
     }
 
     @PostMapping("/v1/agent-chats/{chatId}/messages", produces = [MediaType.TEXT_EVENT_STREAM_VALUE])
@@ -82,9 +66,15 @@ class AgentChatController(
         @Valid @RequestBody request: SendAgentChatMessageRequest,
         response: HttpServletResponse,
     ): SseEmitter {
-        // fail-fast: 스트림을 열기 전에 소유권을 동기 검증한다. 없는/남의 채팅이면 SSE를 반쯤 열지 않고
-        // 깔끔한 404(AGENT_CHAT_NOT_FOUND)로 응답한다. relay는 트랜잭션 내에서 재검증(자체 완결).
-        relayAgentChatMessageService.requireOwnedChat(principal.userId, chatId)
+        // ★ **검증이 스트림보다 먼저다.** 헤더를 쓴 뒤에는 상태 코드로 못 알려서, 남의 회의록을
+        // 물어봐도 반쯤 열린 SSE 로 답하게 된다. 소유권(404)과 범위 경계(400)를 여기서 동기로 본다.
+        // 통과하면 **제목까지 채운** 범위가 나오므로 턴이 제목을 다시 안 당긴다.
+        val scope = relayAgentChatMessageService.requireOwnedChatWithScope(
+            principal.userId,
+            chatId,
+            request.noteIds,
+            request.projectIds,
+        )
         // 프록시가 스트림을 버퍼링하면 토큰이 통째로 도착한다 (APP-229).
         response.disableProxyBuffering()
         val emitter = SseEmitter(SSE_TIMEOUT_MS)
@@ -105,6 +95,7 @@ class AgentChatController(
                             principal.userId,
                             chatId,
                             request.message,
+                            scope,
                             cancelled::get,
                             send,
                         )
@@ -147,9 +138,6 @@ class AgentChatController(
         val messages = AgentChatMessagesResponse.from(getAgentChatMessagesService(principal.userId, chatId))
         return ResponseEntity.ok(AppResponse.success(messages))
     }
-
-    private fun parseScope(raw: String): AgentChatScope = runCatching { AgentChatScope.valueOf(raw.uppercase()) }
-        .getOrElse { throw IllegalArgumentException("지원하지 않는 scope입니다: $raw") }
 
     companion object {
         /**

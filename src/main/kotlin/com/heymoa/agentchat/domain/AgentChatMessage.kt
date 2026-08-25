@@ -8,7 +8,15 @@ import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Table
+import org.hibernate.annotations.JdbcTypeCode
+import org.hibernate.type.SqlTypes
 
+/**
+ * 표시용 메시지 한 행.
+ *
+ * **스코프를 여기가 갖는다.** 대화가 아니라 메시지다 — 같은 대화에서 매 질문의 범위가 다를 수
+ * 있고, 히스토리의 USER 행이 「그때 무엇을 붙였나」를 그대로 들고 있어야 지난 질문의 칩이 그려진다.
+ */
 @Entity
 @Table(name = "agent_chat_messages")
 class AgentChatMessage private constructor(
@@ -19,6 +27,19 @@ class AgentChatMessage private constructor(
     val role: AgentChatMessageRole,
     @Column(columnDefinition = "TEXT", nullable = false)
     val content: String,
+    /**
+     * 이 턴에 사용자가 **붙인** 것. USER 행에만 있다.
+     *
+     * 인덱스를 두지 않는다 — 언제나 `chat_id`로 이미 좁혀진 행을 읽고, 스코프로 메시지를
+     * 검색하는 요구가 없다. 생기면 그때 GIN을 얹는다.
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    val scope: List<ScopeRef>?,
+    /** 이 턴에 에이전트가 **실제로 본** 것. ASSISTANT 행에만 있다. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    val refs: List<ScopeRef>?,
     @Column(name = "tool_name", length = 100)
     val toolName: String?,
     @Column(name = "tool_decision", length = 20)
@@ -37,18 +58,63 @@ class AgentChatMessage private constructor(
         require(chatId.length == 13) { "채팅 ID는 13자리여야 합니다." }
         require(content.isNotBlank()) { "메시지 내용은 비어 있을 수 없습니다." }
         when (role) {
-            AgentChatMessageRole.TOOL -> require(!toolName.isNullOrBlank()) { "TOOL 메시지는 toolName이 필수입니다." }
+            AgentChatMessageRole.TOOL -> {
+                require(!toolName.isNullOrBlank()) { "TOOL 메시지는 toolName이 필수입니다." }
+                require(scope == null && refs == null) { "TOOL 메시지는 스코프를 가질 수 없습니다." }
+            }
 
-            AgentChatMessageRole.USER, AgentChatMessageRole.ASSISTANT ->
-                require(toolName == null && toolDecision == null && toolStatus == null && toolUrl == null) {
-                    "USER/ASSISTANT 메시지는 tool* 필드를 가질 수 없습니다."
-                }
+            AgentChatMessageRole.USER -> {
+                requireNoToolFields()
+                require(refs == null) { "USER 메시지는 refs를 가질 수 없습니다." }
+            }
+
+            AgentChatMessageRole.ASSISTANT -> {
+                requireNoToolFields()
+                require(scope == null) { "ASSISTANT 메시지는 scope를 가질 수 없습니다." }
+            }
+        }
+    }
+
+    private fun requireNoToolFields() {
+        require(toolName == null && toolDecision == null && toolStatus == null && toolUrl == null) {
+            "TOOL이 아닌 메시지는 tool* 필드를 가질 수 없습니다."
         }
     }
 
     companion object {
-        fun create(chatId: String, role: AgentChatMessageRole, content: String): AgentChatMessage =
-            AgentChatMessage(chatId, role, content, null, null, null, null)
+        /**
+         * 사용자 입력. 이 턴에 붙인 스코프를 함께 굳힌다. **빈 목록은 null로 접는다.**
+         *
+         * **제목을 떼고 저장한다.** 요청과 응답이 같은 모양(`ScopeRef`)을 쓰되 `scope`는
+         * `{kind,id}`, `refs`는 `{kind,id,title}`이다(`V30` §5). 넘어오는 값에는 경계 검증이
+         * 채운 제목이 붙어 있는데, 그것을 그대로 굳히면 **아무도 안 읽는 제목 스냅샷**이
+         * 남는다 — 읽을 때 재검증이 어차피 지금 제목으로 덮고, 그 사이 이름이 바뀌거나 권한을
+         * 잃어도 raw 행에는 옛 제목이 그대로 있다.
+         */
+        fun createUser(chatId: String, content: String, scope: List<ScopeRef>): AgentChatMessage = AgentChatMessage(
+            chatId,
+            AgentChatMessageRole.USER,
+            content,
+            scope.map { it.copy(title = null) }.ifEmpty { null },
+            null,
+            null,
+            null,
+            null,
+            null,
+        )
+
+        /** 확정된 답변. 실제로 본 것을 함께 굳힌다. */
+        fun createAssistant(chatId: String, content: String, refs: List<ScopeRef>): AgentChatMessage = AgentChatMessage(
+            chatId,
+            AgentChatMessageRole.ASSISTANT,
+            content,
+            null,
+            refs.ifEmpty { null },
+            null,
+            null,
+            null,
+            null,
+        )
 
         fun createTool(
             chatId: String,
@@ -57,7 +123,16 @@ class AgentChatMessage private constructor(
             toolDecision: String?,
             toolStatus: String?,
             toolUrl: String?,
-        ): AgentChatMessage =
-            AgentChatMessage(chatId, AgentChatMessageRole.TOOL, content, toolName, toolDecision, toolStatus, toolUrl)
+        ): AgentChatMessage = AgentChatMessage(
+            chatId,
+            AgentChatMessageRole.TOOL,
+            content,
+            null,
+            null,
+            toolName,
+            toolDecision,
+            toolStatus,
+            toolUrl,
+        )
     }
 }

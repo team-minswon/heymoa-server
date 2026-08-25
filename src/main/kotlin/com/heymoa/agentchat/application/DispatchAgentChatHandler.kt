@@ -1,6 +1,7 @@
 package com.heymoa.agentchat.application
 
-import com.heymoa.agentchat.domain.AgentChatScope
+import com.heymoa.agentchat.domain.ScopeRef
+import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.infra.ai.AgentChatSseClient
 import com.heymoa.agentchat.infra.ai.dto.AgentChatMessageApiRequest
 import org.springframework.stereotype.Component
@@ -8,14 +9,16 @@ import org.springframework.stereotype.Component
 /**
  * AI 요청 조립 + SSE 스트림 조율을 캡슐화한다(Service → Handler → Infra 경계).
  * 정상 종료 시 assistant content, error/미완결은 클라이언트가 null/예외로 신호한다.
+ *
+ * **스코프가 요청마다 실린다.** 예전에는 대화의 성격(`workspace`·`note`)을 한 번 보냈는데,
+ * 이제 이 턴에 볼 회의록·프로젝트 목록을 나른다 — 같은 대화에서 매 질문의 범위가 다를 수 있다.
  */
 @Component
 class DispatchAgentChatHandler(private val agentChatSseClient: AgentChatSseClient) {
     fun stream(
         chatId: String,
-        scope: AgentChatScope,
         workspaceId: String,
-        noteId: String?,
+        scope: List<ScopeRef>,
         requestedBy: String,
         message: String,
         toolCredentials: Map<String, String>,
@@ -24,9 +27,9 @@ class DispatchAgentChatHandler(private val agentChatSseClient: AgentChatSseClien
     ): String? {
         val request = AgentChatMessageApiRequest(
             message = message,
-            scope = scope.name.lowercase(),
             workspaceId = workspaceId,
-            noteId = noteId,
+            noteIds = scope.filter { it.kind == ScopeRefKind.NOTE }.map { it.id },
+            projectIds = scope.filter { it.kind == ScopeRefKind.PROJECT }.map { it.id },
             requestedBy = requestedBy,
             toolCredentials = toolCredentials,
         )

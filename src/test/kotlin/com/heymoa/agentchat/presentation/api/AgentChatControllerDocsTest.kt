@@ -4,22 +4,22 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
 import com.heymoa.agentchat.application.CreateAgentChatService
-import com.heymoa.agentchat.application.GetActiveAgentChatService
 import com.heymoa.agentchat.application.GetAgentChatMessagesService
 import com.heymoa.agentchat.application.RelayAgentChatMessageService
 import com.heymoa.agentchat.application.ResolveToolApprovalService
 import com.heymoa.agentchat.application.dto.AgentChatMessageResult
 import com.heymoa.agentchat.application.dto.AgentChatResult
 import com.heymoa.agentchat.application.dto.CreateAgentChatCommand
-import com.heymoa.agentchat.application.dto.GetActiveAgentChatQuery
 import com.heymoa.agentchat.application.dto.ToolEventResult
 import com.heymoa.agentchat.application.exception.AgentChatNotFoundException
 import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
-import com.heymoa.agentchat.application.exception.MeetingNotActiveException
 import com.heymoa.agentchat.application.exception.NotApprovalOwnerException
+import com.heymoa.agentchat.application.exception.ScopeOutOfWorkspaceException
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatMessageRole
-import com.heymoa.agentchat.domain.AgentChatScope
+import com.heymoa.agentchat.domain.ScopeRef
+import com.heymoa.agentchat.domain.ScopeRefKind
+import com.heymoa.agentchat.presentation.api.dto.SendAgentChatMessageRequest
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.support.docs.AbstractDocsTest
@@ -40,6 +40,7 @@ import io.mockk.just
 import io.mockk.mockk
 import io.mockk.verify
 import org.hamcrest.Matchers.containsString
+import org.hamcrest.Matchers.not
 import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
@@ -69,9 +70,6 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
     private lateinit var createAgentChatService: CreateAgentChatService
 
     @MockkBean
-    private lateinit var getActiveAgentChatService: GetActiveAgentChatService
-
-    @MockkBean
     private lateinit var getAgentChatMessagesService: GetAgentChatMessagesService
 
     @MockkBean
@@ -95,50 +93,50 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
-    fun `노트 스코프 채팅 세션을 생성한다`() {
+    fun `채팅 세션을 생성한다`() {
+        // **요청 본문에 workspaceId가 없다** — 경로가 말한다.
         every {
-            createAgentChatService(
-                DocsFixtures.MEMBER_ID,
-                CreateAgentChatCommand(AgentChatScope.NOTE, null, DocsFixtures.NOTE_ID, "회의 후속"),
-            )
-        } returns
-            AgentChatResult(
-                chatId,
-                AgentChatScope.NOTE,
-                DocsFixtures.WORKSPACE_ID,
-                DocsFixtures.NOTE_ID,
-                "회의 후속",
-                Instant.parse("2026-07-22T00:00:00Z"),
-            )
+            createAgentChatService(DocsFixtures.MEMBER_ID, DocsFixtures.WORKSPACE_ID, CreateAgentChatCommand("질문"))
+        } returns AgentChatResult(
+            chatId,
+            DocsFixtures.WORKSPACE_ID,
+            "질문",
+            Instant.parse("2026-07-22T00:00:00Z"),
+        )
 
         mockMvc.perform(
-            post("/v1/agent-chats")
+            post("/v1/workspaces/{workspaceId}/agent-chats", DocsFixtures.WORKSPACE_ID)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("""{"scope":"note","noteId":"${DocsFixtures.NOTE_ID}","title":"회의 후속"}"""),
+                .content("""{"title":"질문"}"""),
         )
             .andExpect(status().isCreated)
-            .andExpect(jsonPath("$.data.chatId").value(chatId))
-            .andExpect(jsonPath("$.data.scope").value("note"))
-            .andExpect(jsonPath("$.data.workspaceId").value(nullValue()))
+            .andExpect(jsonPath("$.data.workspaceId").value(DocsFixtures.WORKSPACE_ID))
             .andDo(
                 document(
                     identifier = "createAgentChat_Success",
                     resourceDetails = agentChatResource(
                         "채팅 세션 생성",
-                        "agent 채팅 세션을 생성한다. scope가 컨텍스트 범위를 정한다 " +
-                            "(workspace: workspaceId 필수, note: noteId 필수). " +
-                            "대상별 활성 세션은 1개이며, 생성된 세션이 그 대상의 새 활성 세션이 된다.",
-                        "CreateAgentChatV2Request",
-                        "AgentChatV2Response",
+                        "워크스페이스 아래에 대화를 하나 만든다. 제목을 생략하면 기본값(\"새 대화\")으로 만든다. " +
+                            "**범위(어느 회의록·프로젝트를 볼지)는 대화가 아니라 메시지마다 붙는다.**",
+                        "CreateAgentChatRequest",
+                        "AgentChatResponse",
                     ),
                     snippets = arrayOf(
-                        requestFields(*createAgentChatRequestFields().toTypedArray()),
+                        pathParameters(
+                            tsidParameter("workspaceId", "워크스페이스의 13자리 TSID", DocsFixtures.WORKSPACE_ID),
+                        ),
+                        requestFields(
+                            fieldWithPath("title").description("대화 제목 (생략하면 \"새 대화\")")
+                                .optional()
+                                .docsField(JsonFieldType.STRING, maxLength = 200, example = "질문"),
+                        ),
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(
-                                *agentChatV2ResponseFields(
-                                    scopeExample = "note",
-                                    title = "회의 후속",
-                                ).toTypedArray(),
+                                tsidField("data.chatId", "채팅 세션의 13자리 TSID", chatId),
+                                tsidField("data.workspaceId", "워크스페이스의 13자리 TSID", DocsFixtures.WORKSPACE_ID),
+                                fieldWithPath("data.title").description("대화 제목")
+                                    .docsField(JsonFieldType.STRING, example = "질문"),
+                                instantField("data.createdAt", "생성 시각"),
                             ).toTypedArray(),
                         ),
                     ),
@@ -146,123 +144,20 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             )
 
         verify(exactly = 1) {
-            createAgentChatService(
-                DocsFixtures.MEMBER_ID,
-                CreateAgentChatCommand(AgentChatScope.NOTE, null, DocsFixtures.NOTE_ID, "회의 후속"),
-            )
+            createAgentChatService(DocsFixtures.MEMBER_ID, DocsFixtures.WORKSPACE_ID, CreateAgentChatCommand("질문"))
         }
-    }
-
-    @Test
-    @WithMockMember
-    fun `워크스페이스 스코프 채팅 세션을 생성한다`() {
-        // 같은 operation identifier(createAgentChat_Success)에는 example 1개만 병합되므로
-        // workspace scope는 문서화하지 않고 body 검증만 한다.
-        every {
-            createAgentChatService(
-                DocsFixtures.MEMBER_ID,
-                CreateAgentChatCommand(AgentChatScope.WORKSPACE, DocsFixtures.WORKSPACE_ID, null, "워크스페이스 질문"),
-            )
-        } returns
-            AgentChatResult(
-                chatId,
-                AgentChatScope.WORKSPACE,
-                DocsFixtures.WORKSPACE_ID,
-                null,
-                "워크스페이스 질문",
-                Instant.parse("2026-07-22T00:00:00Z"),
-            )
-
-        mockMvc.perform(
-            post("/v1/agent-chats")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    """{"scope":"workspace","workspaceId":"${DocsFixtures.WORKSPACE_ID}","title":"워크스페이스 질문"}""",
-                ),
-        )
-            .andExpect(status().isCreated)
-            .andExpect(jsonPath("$.data.scope").value("workspace"))
-            .andExpect(jsonPath("$.data.workspaceId").value(DocsFixtures.WORKSPACE_ID))
-            .andExpect(jsonPath("$.data.noteId").value(nullValue()))
-
-        verify(exactly = 1) {
-            createAgentChatService(
-                DocsFixtures.MEMBER_ID,
-                CreateAgentChatCommand(AgentChatScope.WORKSPACE, DocsFixtures.WORKSPACE_ID, null, "워크스페이스 질문"),
-            )
-        }
-    }
-
-    @Test
-    @WithMockMember
-    fun `scope와 대상 식별자가 일치하지 않으면 400을 응답한다`() {
-        mockMvc.perform(
-            post("/v1/agent-chats")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("""{"scope":"workspace","title":"워크스페이스 질문"}"""),
-        )
-            .andExpect(status().isBadRequest)
-            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
-            .andDo(
-                document(
-                    identifier = "createAgentChat_BadRequest",
-                    resourceDetails = agentChatResource(
-                        "채팅 세션 생성",
-                        "scope와 대상 식별자가 일치하지 않으면 400으로 응답한다 " +
-                            "(workspace→workspaceId 필수, note→noteId 필수).",
-                        "CreateAgentChatV2Request",
-                        responseSchema = "AppErrorResponse",
-                    ),
-                    snippets = arrayOf(
-                        requestFields(*createAgentChatRequestFields().toTypedArray()),
-                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
-                    ),
-                ),
-            )
-
-        verify(exactly = 0) { createAgentChatService(any(), any()) }
-    }
-
-    @Test
-    @WithMockMember
-    fun `채팅 생성 시 연결할 노트가 없으면 404를 응답한다`() {
-        every { createAgentChatService(any(), any()) } throws NoteNotFoundException()
-
-        mockMvc.perform(
-            post("/v1/agent-chats")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("""{"scope":"note","noteId":"${DocsFixtures.NOTE_ID}","title":"회의 후속"}"""),
-        )
-            .andExpect(status().isNotFound)
-            .andExpect(jsonPath("$.error.code").value("NOTE_NOT_FOUND"))
-            .andDo(
-                document(
-                    identifier = "createAgentChat_NoteNotFoundException",
-                    resourceDetails = agentChatResource(
-                        "채팅 세션 생성",
-                        "연결할 노트에 접근할 수 없으면 404로 응답한다.",
-                        "CreateAgentChatV2Request",
-                        "AppErrorResponse",
-                    ),
-                    snippets = arrayOf(
-                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
-                    ),
-                ),
-            )
     }
 
     @Test
     @WithMockMember
     fun `채팅 생성 시 호출자가 워크스페이스 멤버가 아니면 404를 응답한다`() {
         // 비멤버에게는 403이 아니라 404로 응답해 워크스페이스 존재 여부를 은닉한다.
-        every { createAgentChatService(any(), any()) } throws WorkspaceNotFoundException()
+        every { createAgentChatService(any(), any(), any()) } throws WorkspaceNotFoundException()
 
         mockMvc.perform(
-            post("/v1/agent-chats")
+            post("/v1/workspaces/{workspaceId}/agent-chats", DocsFixtures.WORKSPACE_ID)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    """{"scope":"workspace","workspaceId":"${DocsFixtures.WORKSPACE_ID}","title":"워크스페이스 질문"}""",
-                ),
+                .content("""{"title":"질문"}"""),
         )
             .andExpect(status().isNotFound)
             .andExpect(jsonPath("$.error.code").value("WORKSPACE_NOT_FOUND"))
@@ -273,7 +168,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                         "채팅 세션 생성",
                         "호출자가 연결할 워크스페이스의 멤버가 아니면 워크스페이스 존재 여부를 " +
                             "은닉하기 위해 404로 응답한다.",
-                        "CreateAgentChatV2Request",
+                        "CreateAgentChatRequest",
                         "AppErrorResponse",
                     ),
                     snippets = arrayOf(
@@ -281,165 +176,26 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                     ),
                 ),
             )
-    }
-
-    @Test
-    @WithMockMember
-    fun `채팅 생성 시 노트가 속한 프로젝트를 찾을 수 없으면 404를 응답한다`() {
-        every { createAgentChatService(any(), any()) } throws ProjectNotFoundException()
-
-        mockMvc.perform(
-            post("/v1/agent-chats")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("""{"scope":"note","noteId":"${DocsFixtures.NOTE_ID}","title":"회의 후속"}"""),
-        )
-            .andExpect(status().isNotFound)
-            .andExpect(jsonPath("$.error.code").value("PROJECT_NOT_FOUND"))
-            .andDo(
-                document(
-                    identifier = "createAgentChat_ProjectNotFoundException",
-                    resourceDetails = agentChatResource(
-                        "채팅 세션 생성",
-                        "연결할 노트가 속한 프로젝트를 찾을 수 없으면 404로 응답한다.",
-                        "CreateAgentChatV2Request",
-                        "AppErrorResponse",
-                    ),
-                    snippets = arrayOf(
-                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
-                    ),
-                ),
-            )
-    }
-
-    @Test
-    @WithMockMember
-    fun `워크스페이스 스코프 활성 세션을 조회한다`() {
-        every {
-            getActiveAgentChatService(
-                DocsFixtures.MEMBER_ID,
-                GetActiveAgentChatQuery(AgentChatScope.WORKSPACE, DocsFixtures.WORKSPACE_ID, null),
-            )
-        } returns
-            AgentChatResult(
-                chatId,
-                AgentChatScope.WORKSPACE,
-                DocsFixtures.WORKSPACE_ID,
-                null,
-                "워크스페이스 질문",
-                Instant.parse("2026-07-22T00:00:00Z"),
-            )
-
-        mockMvc.perform(
-            get("/v1/agent-chats/active")
-                .param("scope", "workspace")
-                .param("workspaceId", DocsFixtures.WORKSPACE_ID)
-                .accept(MediaType.APPLICATION_JSON),
-        )
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.data.chatId").value(chatId))
-            .andExpect(jsonPath("$.data.scope").value("workspace"))
-            .andExpect(jsonPath("$.data.noteId").value(nullValue()))
-            .andDo(
-                document(
-                    identifier = "getActiveAgentChat_Success",
-                    resourceDetails = agentChatResource(
-                        "활성 세션 조회",
-                        "현재 유저의 활성 세션을 조회한다(새로고침 후 대화 복원용). " +
-                            "스코프 대상별 최근 활성 세션 1개를 반환하며, 없으면 data가 null이다.",
-                        responseSchema = "AgentChatV2NullableResponse",
-                    ),
-                    snippets = arrayOf(
-                        queryParameters(*activeQueryParameters().toTypedArray()),
-                        responseFields(
-                            *AppResponseDocumentation.successResponseFields(
-                                *agentChatV2ResponseFields(
-                                    scopeExample = "workspace",
-                                    title = "워크스페이스 질문",
-                                ).toTypedArray(),
-                                dataNullable = true,
-                            ).toTypedArray(),
-                        ),
-                    ),
-                ),
-            )
-
-        verify(exactly = 1) {
-            getActiveAgentChatService(
-                DocsFixtures.MEMBER_ID,
-                GetActiveAgentChatQuery(AgentChatScope.WORKSPACE, DocsFixtures.WORKSPACE_ID, null),
-            )
-        }
-    }
-
-    @Test
-    @WithMockMember
-    fun `노트 스코프에 활성 세션이 없으면 데이터가 null이다`() {
-        // 같은 200 status에 SUCCESS와 NO_ACTIVE 두 example이 있지만 identifier로는 병합되므로
-        // null 케이스는 문서화하지 않고 body만 검증한다.
-        every {
-            getActiveAgentChatService(
-                DocsFixtures.MEMBER_ID,
-                GetActiveAgentChatQuery(AgentChatScope.NOTE, null, DocsFixtures.NOTE_ID),
-            )
-        } returns null
-
-        mockMvc.perform(
-            get("/v1/agent-chats/active")
-                .param("scope", "note")
-                .param("noteId", DocsFixtures.NOTE_ID)
-                .accept(MediaType.APPLICATION_JSON),
-        )
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.success").value(true))
-            .andExpect(jsonPath("$.data").value(nullValue()))
-
-        verify(exactly = 1) {
-            getActiveAgentChatService(
-                DocsFixtures.MEMBER_ID,
-                GetActiveAgentChatQuery(AgentChatScope.NOTE, null, DocsFixtures.NOTE_ID),
-            )
-        }
-    }
-
-    @Test
-    @WithMockMember
-    fun `활성 세션 조회 시 scope와 대상 식별자가 일치하지 않으면 400을 응답한다`() {
-        mockMvc.perform(
-            get("/v1/agent-chats/active")
-                .param("scope", "workspace")
-                .accept(MediaType.APPLICATION_JSON),
-        )
-            .andExpect(status().isBadRequest)
-            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
-            .andDo(
-                document(
-                    identifier = "getActiveAgentChat_BadRequest",
-                    resourceDetails = agentChatResource(
-                        "활성 세션 조회",
-                        "scope와 대상 식별자가 일치하지 않으면 400으로 응답한다 " +
-                            "(workspace→workspaceId 필수, note→noteId 필수).",
-                        responseSchema = "AppErrorResponse",
-                    ),
-                    snippets = arrayOf(
-                        queryParameters(*activeQueryParameters().toTypedArray()),
-                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
-                    ),
-                ),
-            )
-
-        verify(exactly = 0) { getActiveAgentChatService(any(), any()) }
     }
 
     @Test
     @WithMockMember
     fun `메시지를 전송하고 SSE로 중계한다`() {
-        every { relayAgentChatMessageService.requireOwnedChat(DocsFixtures.MEMBER_ID, chatId) } just Runs
+        val note = ScopeRef(ScopeRefKind.NOTE, DocsFixtures.NOTE_ID, "주간 배포 회의")
+        every {
+            relayAgentChatMessageService.requireOwnedChatWithScope(
+                DocsFixtures.MEMBER_ID,
+                chatId,
+                listOf(DocsFixtures.NOTE_ID),
+                emptyList(),
+            )
+        } returns listOf(note)
         every { taskExecutor.execute(any()) } answers { firstArg<Runnable>().run() }
         every { heartbeatScheduler.scheduleAtFixedRate(any(), any(), any(), any()) } returns mockk(relaxed = true)
         every {
-            relayAgentChatMessageService.relay(DocsFixtures.MEMBER_ID, chatId, "안녕", any(), any())
+            relayAgentChatMessageService.relay(DocsFixtures.MEMBER_ID, chatId, "안녕", listOf(note), any(), any())
         } answers {
-            val sink = arg<(String, String) -> Unit>(4)
+            val sink = arg<(String, String) -> Unit>(5)
             sink("message_start", """{"chatId":"$chatId","messageId":"m1"}""")
             sink("token", """{"delta":"안"}""")
             sink("message_end", """{"messageId":"m1","content":"안녕하세요"}""")
@@ -449,7 +205,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             post("/v1/agent-chats/{chatId}/messages", chatId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .accept(MediaType.TEXT_EVENT_STREAM)
-                .content("""{"message":"안녕"}"""),
+                .content("""{"message":"안녕","noteIds":["${DocsFixtures.NOTE_ID}"]}"""),
         )
             .andExpect(request().asyncStarted())
             .andReturn()
@@ -476,7 +232,11 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                     snippets = arrayOf(
                         pathParameters(tsidParameter("chatId", "채팅 세션의 13자리 TSID", chatId)),
                         requestFields(
-                            fieldWithPath("message").description("유저 메시지 (공백만으로 구성 불가)")
+                            fieldWithPath("message").description(
+                                "유저 메시지 (공백만으로 구성 불가). 범위를 가리키는 자리는 " +
+                                    "@[제목](noteId:…) 마커로 실리지만 **스키마가 강제하지 않는다** — " +
+                                    "마커 없는 문장도 유효하다.",
+                            )
                                 .docsField(
                                     JsonFieldType.STRING,
                                     minLength = 1,
@@ -484,13 +244,33 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                                     pattern = "[\\s\\S]*\\S[\\s\\S]*",
                                     example = "안녕",
                                 ),
+                            // 상한과 원소 제약을 계약에 싣는다. 안 실으면 생성 클라이언트가
+                            // unknown[] 을 만들어 **런타임이 거부하는 값을 타입이 통과시킨다.**
+                            fieldWithPath("noteIds").description(
+                                "이 턴에 볼 회의록. 기본은 빈 배열",
+                            ).optional().docsField(
+                                JsonFieldType.ARRAY,
+                                maxItems = SendAgentChatMessageRequest.MAX_SCOPE_ITEMS,
+                                itemType = "string",
+                                itemPattern = DocsFixtures.TSID_PATTERN,
+                                itemExample = DocsFixtures.NOTE_ID,
+                            ),
+                            fieldWithPath("projectIds").description(
+                                "이 턴에 볼 프로젝트. 기본은 빈 배열",
+                            ).optional().docsField(
+                                JsonFieldType.ARRAY,
+                                maxItems = SendAgentChatMessageRequest.MAX_SCOPE_ITEMS,
+                                itemType = "string",
+                                itemPattern = DocsFixtures.TSID_PATTERN,
+                                itemExample = DocsFixtures.PROJECT_ID,
+                            ),
                         ),
                     ),
                 ),
             )
 
         verify(exactly = 1) {
-            relayAgentChatMessageService.relay(DocsFixtures.MEMBER_ID, chatId, "안녕", any(), any())
+            relayAgentChatMessageService.relay(DocsFixtures.MEMBER_ID, chatId, "안녕", listOf(note), any(), any())
             // 중계 도중 upstream이 조용해도 comment가 나가도록 독립 타이머가 걸려야 한다.
             heartbeatScheduler.scheduleAtFixedRate(any(), any(), any(), any())
         }
@@ -500,7 +280,9 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
     @WithMockMember
     fun `없는 채팅에 메시지 전송은 404를 응답한다`() {
         // 소유권 검증은 스트림을 열기 전 동기 단계라, 없는 채팅은 SSE가 아니라 일반 404로 응답한다.
-        every { relayAgentChatMessageService.requireOwnedChat(any(), any()) } throws AgentChatNotFoundException()
+        every {
+            relayAgentChatMessageService.requireOwnedChatWithScope(any(), any(), any(), any())
+        } throws AgentChatNotFoundException()
 
         mockMvc.perform(
             post("/v1/agent-chats/{chatId}/messages", chatId)
@@ -527,16 +309,134 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             )
     }
 
+    /**
+     * `List<@Size(min = 13, max = 13) String>` 은 **타입 인자 제약**이라 컨테이너에 `@Valid` 가
+     * 걸려야 물린다. 조용히 안 물리면 13자가 아닌 id 가 그대로 DAO 까지 흘러간다 — 컴파일도
+     * 통과하고 눈으로도 안 보이는 종류라, 실제로 400 이 나는지 확인한다.
+     */
+    @Test
+    @WithMockMember
+    fun `범위 상한을 넘거나 id 길이가 13이 아니면 스트림을 열기 전에 400이다`() {
+        val tooMany = (1..21).joinToString(",") { """"${DocsFixtures.NOTE_ID}"""" }
+        mockMvc.perform(
+            post("/v1/agent-chats/{chatId}/messages", chatId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_JSON)
+                .content("""{"message":"안녕","noteIds":[$tooMany]}"""),
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+
+        mockMvc.perform(
+            post("/v1/agent-chats/{chatId}/messages", chatId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_JSON)
+                .content("""{"message":"안녕","projectIds":["짧다"]}"""),
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+            .andDo(
+                document(
+                    identifier = "sendAgentChatMessage_BadRequest",
+                    resourceDetails = agentChatResource(
+                        "메시지 전송 (SSE 중계)",
+                        "범위 배열이 상한(20)을 넘거나 항목이 13자리 TSID가 아니면 " +
+                            "스트림을 열기 전에 400으로 응답한다.",
+                        responseSchema = "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("chatId", "채팅 세션의 13자리 TSID", chatId)),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+
+        // Jackson 의 코틀린 모듈은 기본값에서 `List<String>` 안의 null 원소를 통과시킨다 —
+        // 선언 타입만 보고 「올 수 없다」로 읽으면 그 값이 검증 코드까지 흘러가 500이 된다.
+        mockMvc.perform(
+            post("/v1/agent-chats/{chatId}/messages", chatId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_JSON)
+                .content("""{"message":"안녕","noteIds":[null]}"""),
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+
+        // 스키마에서 걸리므로 소유권 검증조차 안 불린다.
+        verify(exactly = 0) {
+            relayAgentChatMessageService.requireOwnedChatWithScope(any(), any(), any(), any())
+        }
+    }
+
+    /**
+     * **400이 스트림보다 먼저다.** SSE 헤더가 한 번 나가면 상태 코드를 되돌릴 방법이 없어서,
+     * 경계 검증은 `SseEmitter`를 만들기 전 동기 구간에서 끝나야 한다. `Content-Type`이
+     * `application/json`이라는 것이 그 순서를 붙드는 증거다 — `text/event-stream`이 찍혀 있으면
+     * 이미 스트림이 열린 뒤라는 뜻이다.
+     */
+    @Test
+    @WithMockMember
+    fun `범위가 워크스페이스 밖이면 스트림을 열기 전에 400이다`() {
+        every {
+            relayAgentChatMessageService.requireOwnedChatWithScope(any(), any(), any(), any())
+        } throws ScopeOutOfWorkspaceException("이 워크스페이스에 없는 회의록이 포함됐습니다.")
+
+        mockMvc.perform(
+            post("/v1/agent-chats/{chatId}/messages", chatId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_JSON)
+                .content("""{"message":"안녕","noteIds":["${DocsFixtures.NOTE_ID}"]}"""),
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+            .andExpect(jsonPath("$.error.code").value("SCOPE_OUT_OF_WORKSPACE"))
+            // 어느 id가 밖이었는지는 안 싣는다 — 갈라 답하면 남의 워크스페이스 존재가 샌다.
+            .andExpect(jsonPath("$.error.message").value(not(containsString(DocsFixtures.NOTE_ID))))
+            .andDo(
+                document(
+                    identifier = "sendAgentChatMessage_ScopeOutOfWorkspaceException",
+                    resourceDetails = agentChatResource(
+                        "메시지 전송 (SSE 중계)",
+                        "범위에 이 워크스페이스 밖의 id가 섞이면 스트림을 열기 전에 400으로 응답한다. " +
+                            "없는 id와 남의 워크스페이스 id를 같은 오류로 접는다.",
+                        responseSchema = "AppErrorResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("chatId", "채팅 세션의 13자리 TSID", chatId)),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+
+        // 검증이 스트림보다 먼저라서 중계는 아예 안 불린다.
+        verify(exactly = 0) { relayAgentChatMessageService.relay(any(), any(), any(), any(), any(), any()) }
+    }
+
     @Test
     @WithMockMember
     fun `채팅 히스토리를 조회한다`() {
         every { getAgentChatMessagesService(DocsFixtures.MEMBER_ID, chatId) } returns listOf(
-            AgentChatMessageResult(AgentChatMessageRole.USER, "질문", null, Instant.parse("2026-07-22T00:00:00Z")),
-            AgentChatMessageResult(AgentChatMessageRole.ASSISTANT, "답변", null, Instant.parse("2026-07-22T00:00:01Z")),
+            // USER 행은 **그때 붙인 것**을 든다.
+            AgentChatMessageResult(
+                AgentChatMessageRole.USER,
+                "질문",
+                listOf(ScopeRef(ScopeRefKind.NOTE, DocsFixtures.NOTE_ID, "주간 배포 회의")),
+                null,
+                Instant.parse("2026-07-22T00:00:00Z"),
+            ),
+            // 지워졌거나 권한을 잃은 항목은 title이 null이다 — 둘을 갈라 말하지 않는다.
+            AgentChatMessageResult(
+                AgentChatMessageRole.ASSISTANT,
+                "답변",
+                listOf(ScopeRef(ScopeRefKind.PROJECT, "0HZX2K7M9Q4AG", null)),
+                null,
+                Instant.parse("2026-07-22T00:00:01Z"),
+            ),
             // 실행 결과 tee — status/url만 있고 decision은 null이다.
             AgentChatMessageResult(
                 AgentChatMessageRole.TOOL,
                 "Linear APP-123 생성",
+                emptyList(),
                 ToolEventResult("linear.create_issue", null, "success", "https://linear.app/heymoa/issue/APP-123"),
                 Instant.parse("2026-07-22T00:00:02Z"),
             ),
@@ -546,6 +446,11 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.messages[0].role").value("USER"))
             .andExpect(jsonPath("$.data.messages[0].toolEvent").value(nullValue()))
+            .andExpect(jsonPath("$.data.messages[0].scope[0].title").value("주간 배포 회의"))
+            .andExpect(jsonPath("$.data.messages[0].scope[0].unavailable").value(false))
+            // 사라진 것과 권한이 없는 것을 안 가른다.
+            .andExpect(jsonPath("$.data.messages[1].scope[0].title").value(nullValue()))
+            .andExpect(jsonPath("$.data.messages[1].scope[0].unavailable").value(true))
             .andExpect(jsonPath("$.data.messages[2].toolEvent.status").value("success"))
             .andDo(
                 document(
@@ -569,6 +474,23 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                                     ),
                                 fieldWithPath("data.messages[].content").description("메시지 내용 (TOOL이면 표시용 요약)")
                                     .docsField(JsonFieldType.STRING, example = "질문"),
+                                fieldWithPath("data.messages[].scope").description(
+                                    "USER 행은 그때 **붙인** 것, ASSISTANT 행은 **실제로 본** 것. 없으면 빈 배열",
+                                ).docsField(JsonFieldType.ARRAY),
+                                fieldWithPath("data.messages[].scope[].kind").description("범위 종류")
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        example = "NOTE",
+                                        enumValues = ScopeRefKind.entries.map { it.name },
+                                    ),
+                                tsidField("data.messages[].scope[].id", "대상의 13자리 TSID", DocsFixtures.NOTE_ID),
+                                fieldWithPath("data.messages[].scope[].title").description(
+                                    "대상 제목. **지금 못 보는 것이면 null이다**",
+                                ).optional().docsField(JsonFieldType.STRING, example = "주간 배포 회의"),
+                                fieldWithPath("data.messages[].scope[].unavailable").description(
+                                    "지워졌거나 권한을 잃었다. **둘을 갈라 말하지 않는다** — " +
+                                        "갈라 답하면 거기 무언가 있었다는 것이 샌다",
+                                ).docsField(JsonFieldType.BOOLEAN, example = "false"),
                                 *toolEventFields("data.messages[]."),
                                 instantField("data.messages[].createdAt", "메시지 시각"),
                             ).toTypedArray(),
@@ -681,36 +603,6 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                     resourceDetails = agentChatResource(
                         "도구 승인/거절",
                         "승인 요청이 없거나 이미 처리·만료됐으면 404로 응답한다.",
-                        "ResolveToolApprovalRequest",
-                        "AppErrorResponse",
-                    ),
-                    snippets = arrayOf(
-                        pathParameters(*approvalPathParameters().toTypedArray()),
-                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
-                    ),
-                ),
-            )
-    }
-
-    @Test
-    @WithMockMember
-    fun `회의가 끝난 공유 챗봇 승인이면 409를 응답한다`() {
-        // 승인은 스트림 밖 요청이라 그 사이 회의가 끝날 수 있다 — 입력 경로(메시지 전송)와 같은 게이트다.
-        every { resolveToolApprovalService(any(), any(), any(), any()) } throws MeetingNotActiveException()
-
-        mockMvc.perform(
-            post("/v1/agent-chats/{chatId}/approvals/{approvalId}", chatId, approvalId)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("""{"decision":"APPROVED"}"""),
-        )
-            .andExpect(status().isConflict)
-            .andExpect(jsonPath("$.error.code").value("MEETING_NOT_ACTIVE"))
-            .andDo(
-                document(
-                    identifier = "resolveToolApproval_MeetingNotActiveException",
-                    resourceDetails = agentChatResource(
-                        "도구 승인/거절",
-                        "공유 챗봇 승인인데 노트 회의가 진행 중이 아니면 409로 응답한다.",
                         "ResolveToolApprovalRequest",
                         "AppErrorResponse",
                     ),

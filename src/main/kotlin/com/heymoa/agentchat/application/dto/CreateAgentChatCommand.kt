@@ -1,10 +1,4 @@
 package com.heymoa.agentchat.application.dto
 
-import com.heymoa.agentchat.domain.AgentChatScope
-
-data class CreateAgentChatCommand(
-    val scope: AgentChatScope,
-    val workspaceId: String?,
-    val noteId: String?,
-    val title: String?,
-)
+/** **`workspaceId` 가 없다** — 경로가 말한다(`POST /v1/workspaces/{workspaceId}/agent-chats`). */
+data class CreateAgentChatCommand(val title: String?)

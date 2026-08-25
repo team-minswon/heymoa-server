@@ -1,7 +1,9 @@
 package com.heymoa.agentchat.application
 
+import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
+import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
@@ -18,7 +20,10 @@ class ExpireStaleToolApprovalsServiceIT(
     private val toolApprovalRepository: ToolApprovalRepository,
     private val fixtures: Fixtures,
     private val jdbcTemplate: JdbcTemplate,
+    private val agentChatJpaRepository: AgentChatJpaRepository,
 ) : AbstractIntegrationTest() {
+    private lateinit var chatId: String
+
     @Test
     fun `대기 상한을 넘긴 PENDING과 RESOLVING만 EXPIRED로 정리한다`() {
         // 프로세스가 배포·강제 종료로 죽어 relay의 finally 정리가 못 돈 잔존 승인의 안전망.
@@ -59,7 +64,7 @@ class ExpireStaleToolApprovalsServiceIT(
     private fun staleBefore(): Instant = Instant.now().minus(ToolApproval.WAIT_TIMEOUT)
 
     private fun savePending(approvalId: String, userId: String): ToolApproval = toolApprovalJpaRepository
-        .saveAndFlush(ToolApproval.create(approvalId, CHAT_ID, userId, "linear.create_issue", null))
+        .saveAndFlush(ToolApproval.create(approvalId, chatId, userId, "linear.create_issue", null))
 
     private fun statusOf(approvalId: String): ToolApprovalStatus =
         requireNotNull(toolApprovalJpaRepository.findByIdOrNull(approvalId)).status
@@ -73,10 +78,12 @@ class ExpireStaleToolApprovalsServiceIT(
         )
     }
 
-    private fun saveUserId(): String = fixtures.memberWithNote().userId
-
-    companion object {
-        // chat_id에는 FK가 없다(부모 테이블이 개인·공유 둘) — 13자리 형식만 맞으면 된다.
-        private const val CHAT_ID = "0123456789abc"
+    /** V30이 `chat_id`에 FK를 걸어서, 승인은 실재하는 대화 없이는 못 만든다. */
+    private fun saveUserId(): String {
+        val f = fixtures.memberWithNote()
+        chatId = requireNotNull(
+            agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, "대화")).id,
+        )
+        return f.userId
     }
 }
