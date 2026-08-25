@@ -222,6 +222,56 @@ class GetAgentChatMessagesServiceIT(
     }
 
     /**
+     * ★ **답이 흐르는 중에 새로고침하는 자리.** `agent_chat_messages` 에는 그 답이 아직
+     * 없는데(끝나야 저장된다) 로그의 마지막 번호를 커서로 주면 **이미 흘러간 토큰 뒤**를
+     * 가리켜, 재생이 답의 앞부분을 통째로 건너뛴다 — 화면에는 답이 중간부터 나온다.
+     *
+     * 도는 턴이 있으면 커서는 **그 턴의 시작 경계**다.
+     */
+    @Test
+    fun `도는 턴이 있으면 커서가 그 턴의 시작 경계다`() {
+        val f = fixture()
+        val chatId = newChatId(f.userId, f.workspaceId)
+        // 앞 턴이 끝난 자리. 종료 프레임은 발행 즉시 굳는다.
+        eventPublishHandler.publish(chatId, "message_end", """{"messageId":"m1"}""")
+        val boundary = requireNotNull(eventLog.maxSeq(chatId))
+
+        // 새 턴이 돌기 시작하고 토큰이 굳는다.
+        startHandler.start(f.userId, chatId, "질문", emptyList())
+        eventPublishHandler.publish(chatId, "token", """{"delta":"안"}""")
+        eventPublishHandler.flushPending(chatId)
+
+        val cursor = requireNotNull(service(f.userId, chatId).cursor)
+
+        assertThat(cursor).isEqualTo(boundary)
+        // 굳은 마지막 번호는 이미 그보다 앞서 있다 — 그것을 줬으면 토큰을 건너뛴다.
+        assertThat(requireNotNull(eventLog.maxSeq(chatId))).isGreaterThan(cursor)
+    }
+
+    /** 앞 턴이 끝났으면 그 답이 히스토리에 있으므로 커서가 굳은 마지막 번호다. */
+    @Test
+    fun `도는 턴이 없으면 커서가 굳은 마지막 번호다`() {
+        val f = fixture()
+        val chatId = newChatId(f.userId, f.workspaceId)
+        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        eventPublishHandler.publish(chatId, "token", """{"delta":"안"}""")
+        turnRepository.settle(turnId, AgentChatTurnStatus.COMPLETED, null, Instant.now())
+        eventPublishHandler.publish(chatId, "message_end", """{"messageId":"m1"}""")
+
+        assertThat(service(f.userId, chatId).cursor).isEqualTo(eventLog.maxSeq(chatId))
+    }
+
+    /** 대화의 첫 턴은 앞에 아무것도 없다. 0 이 그 뜻이고, 재생이 처음부터 온다. */
+    @Test
+    fun `첫 턴의 시작 경계는 0 이다`() {
+        val f = fixture()
+        val chatId = newChatId(f.userId, f.workspaceId)
+        startHandler.start(f.userId, chatId, "질문", emptyList())
+
+        assertThat(service(f.userId, chatId).cursor).isEqualTo(0L)
+    }
+
+    /**
      * 발행만 하고 아직 안 굳은 프레임은 커서에 안 든다. **커서가 앞서 나가면** 브라우저가
      * 그 사이 프레임을 이미 받은 것으로 치고 버린다.
      */
