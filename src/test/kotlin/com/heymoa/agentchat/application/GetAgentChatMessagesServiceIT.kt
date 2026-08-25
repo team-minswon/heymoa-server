@@ -214,12 +214,16 @@ class GetAgentChatMessagesServiceIT(
             .isEqualTo(AgentChatSeqAllocator.SEQ_BLOCK_SIZE)
     }
 
+    /**
+     * ★ **`null` 이 아니라 0 이다.** 그것은 「처음부터 다시」가 아니라 **「받을 백로그가 없다」**는
+     * 뜻이다 — 번호가 1부터라 `after=0` 은 「전부 달라」이고 빈 로그에는 줄 것이 없다.
+     */
     @Test
-    fun `아무것도 안 굳었으면 커서가 null 이다`() {
+    fun `대화가 조용했으면 커서가 0 이다`() {
         val f = fixture()
         val chatId = newChatId(f.userId, f.workspaceId)
 
-        assertThat(service(f.userId, chatId).cursor).isNull()
+        assertThat(service(f.userId, chatId).cursor).isZero()
     }
 
     /**
@@ -282,7 +286,7 @@ class GetAgentChatMessagesServiceIT(
         val chatId = newChatId(f.userId, f.workspaceId)
         eventPublishHandler.publish(chatId, "token", """{"delta":"안"}""")
 
-        assertThat(service(f.userId, chatId).cursor).isNull()
+        assertThat(service(f.userId, chatId).cursor).isZero()
 
         eventPublishHandler.flushPending(chatId)
 

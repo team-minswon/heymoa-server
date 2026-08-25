@@ -52,7 +52,7 @@ class GetAgentChatMessagesService(
             // ⚠️ 도는 턴이 없을 때도 **`agent_chats.last_seq` 를 쓰면 안 된다.** 그것은 블록
             // 천장이라 지금 블록의 남은 이벤트가 그 아래에 있고, 내려주면 브라우저 커서가
             // **미래를 가리킨 채** 그것들을 「이보다 큰 것만」 필터로 에러 없이 전부 버린다.
-            cursor = activeTurn?.startSeq ?: eventLog.maxSeq(chatId),
+            cursor = activeTurn?.startSeq ?: eventLog.maxSeq(chatId) ?: 0,
             // **승인 대기일 때만 카드를 싣는다.** 만료를 안 두므로 중지된 옛 턴의 `PENDING`
             // 행이 저절로 사라지지 않고, 상태로 안 가르면 그것이 새 턴 위에 「눌러도 404 인
             // 카드」로 뜬다.

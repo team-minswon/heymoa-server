@@ -7,6 +7,7 @@ import com.heymoa.agentchat.application.AgentChatTurnRepository
 import com.heymoa.agentchat.application.CancelAgentChatTurnService
 import com.heymoa.agentchat.application.CreateAgentChatService
 import com.heymoa.agentchat.application.GetAgentChatMessagesService
+import com.heymoa.agentchat.application.GetAgentChatsService
 import com.heymoa.agentchat.application.RelayAgentChatMessageService
 import com.heymoa.agentchat.application.StartAgentChatTurnHandler
 import com.heymoa.agentchat.application.SubscribeAgentChatEventsService
@@ -19,6 +20,7 @@ import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_S
 import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_TURN_EXECUTOR
 import com.heymoa.agentchat.presentation.api.dto.AgentChatMessagesResponse
 import com.heymoa.agentchat.presentation.api.dto.AgentChatResponse
+import com.heymoa.agentchat.presentation.api.dto.AgentChatsResponse
 import com.heymoa.agentchat.presentation.api.dto.CreateAgentChatRequest
 import com.heymoa.agentchat.presentation.api.dto.ResolveToolApprovalRequest
 import com.heymoa.agentchat.presentation.api.dto.SendAgentChatMessageRequest
@@ -49,6 +51,7 @@ import java.time.Instant
 class AgentChatController(
     private val createAgentChatService: CreateAgentChatService,
     private val getAgentChatMessagesService: GetAgentChatMessagesService,
+    private val getAgentChatsService: GetAgentChatsService,
     private val relayAgentChatMessageService: RelayAgentChatMessageService,
     private val toolApprovalResolutionHandler: ToolApprovalResolutionHandler,
     private val cancelAgentChatTurnService: CancelAgentChatTurnService,
@@ -75,6 +78,23 @@ class AgentChatController(
     ): ResponseEntity<AppResponse<AgentChatResponse>> {
         val result = createAgentChatService(principal.userId, workspaceId, request.toCommand())
         return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(AgentChatResponse.from(result)))
+    }
+
+    /**
+     * 그 워크스페이스의 **내** 대화 목록.
+     *
+     * **대화는 개인 것이다** — 워크스페이스만으로 좁히면 같은 워크스페이스에 있는 남의 대화
+     * 제목이 통째로 나간다. 질의도 인덱스도 첫 축이 유저다.
+     *
+     * **권한은 404 다.** 워크스페이스 멤버가 아니면 존재를 은닉한다 — 생성과 같은 규칙이다.
+     */
+    @GetMapping("/v1/workspaces/{workspaceId}/agent-chats")
+    fun chats(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable @Size(min = 13, max = 13) workspaceId: String,
+    ): ResponseEntity<AppResponse<AgentChatsResponse>> {
+        val chats = AgentChatsResponse.from(getAgentChatsService(principal.userId, workspaceId))
+        return ResponseEntity.ok(AppResponse.success(chats))
     }
 
     /**

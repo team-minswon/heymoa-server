@@ -7,6 +7,7 @@ import com.heymoa.agentchat.domain.AgentChatTurn
 import com.heymoa.agentchat.domain.ScopeRef
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
 
 /**
  * 턴 행 · 질문 행 · 제목이 **한 트랜잭션**으로 들어간다. 셋 중 하나만 남으면 화면이 답할 수
@@ -21,6 +22,7 @@ class AgentChatTurnCreationHandler(
     private val turnRepository: AgentChatTurnRepository,
     private val messageRepository: AgentChatMessageRepository,
     private val eventLog: AgentChatEventLog,
+    private val clock: Clock,
 ) {
     /**
      * **소유권을 한 번 더 본다.** 스트림을 열기 전 검증이 이미 봤지만, 여기서 안 보면 이 핸들러는
@@ -45,6 +47,12 @@ class AgentChatTurnCreationHandler(
         val turnId = requireNotNull(turn.id)
         messageRepository.save(AgentChatMessage.createUser(chatId, turnId, message, scope))
         chat.titleFromFirstQuestion(message)
+        // ★ **목록 정렬이 참이 되는 자리다.** 메시지도 턴도 다른 표라 대화 행을 건드리는 것이
+        // 없으면 정렬이 조용히 생성 역순이 되고, 그 거짓이 **화면상 멀쩡하다.**
+        //
+        // 번호 블록을 떼는 UPDATE 에 기대면 안 된다 — 블록이 1,000이라 첫 턴에서 뗀 것을
+        // 그 뒤 턴들이 재사용하고 그동안 아예 안 돈다 (APP-488).
+        agentChatRepository.touch(chatId, clock.instant())
 
         return StartedTurn(turnId, turn.startSeq)
     }
