@@ -31,7 +31,7 @@ class ToolApprovalEventHandler(
     /**
      * 이 이벤트로 새로 등록한 approvalId를 돌려준다(그 외에는 null). 호출자(relay)가 스트림 스코프로
      * 모아 두었다가 종료 시 자기 것만 만료시킨다 — chatId 전체를 만료시키면 같은 챗의 다른 활성
-     * 스트림이 등록한 승인까지 EXPIRED가 된다(개인 챗봇은 동시 스트림에 잠금이 없다).
+     * 스트림이 등록한 승인까지 EXPIRED가 된다 — 한 대화에 동시 스트림을 막는 잠금이 없다.
      */
     @Transactional
     fun handle(

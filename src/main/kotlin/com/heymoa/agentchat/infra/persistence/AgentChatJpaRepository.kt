@@ -1,17 +1,11 @@
 package com.heymoa.agentchat.infra.persistence
 
 import com.heymoa.agentchat.domain.AgentChat
-import com.heymoa.agentchat.domain.AgentChatScope
 import org.springframework.data.jpa.repository.JpaRepository
 
 interface AgentChatJpaRepository : JpaRepository<AgentChat, String> {
     fun findByIdAndUserId(id: String, userId: String): AgentChat?
 
-    fun findByUserIdAndWorkspaceIdAndScopeAndActiveIsTrue(
-        userId: String,
-        workspaceId: String,
-        scope: AgentChatScope,
-    ): AgentChat?
-
-    fun findByUserIdAndNoteIdAndScopeAndActiveIsTrue(userId: String, noteId: String, scope: AgentChatScope): AgentChat?
+    /** 축이 하나로 줄었다 — 예전에는 노트 축과 워크스페이스 축에 각각 찾는 메서드가 있었다. */
+    fun findByUserIdAndWorkspaceIdAndActiveIsTrue(userId: String, workspaceId: String): AgentChat?
 }

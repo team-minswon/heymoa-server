@@ -16,7 +16,7 @@ internal const val HEARTBEAT_INTERVAL_SECONDS = 10L
 
 /**
  * 중계가 도는 동안 emitter로 keepalive comment를 주기 발행하고, 중계가 끝나면(성공·실패 무관)
- * 타이머를 멈춘다. 두 챗 컨트롤러가 공유한다.
+ * 타이머를 멈춘다.
  *
  * upstream 입력 행에 얹지 않고 **독립 타이머**로 도는 이유: 도구 실행 지연·LLM 장고처럼 upstream이
  * 20초 넘게 조용한 구간은 계약이 보장하지 않는다. web 연결 유지는 upstream 사정과 독립이어야 한다.

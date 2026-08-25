@@ -11,19 +11,19 @@ class CreateAgentChatService(private val createAgentChatHandler: CreateAgentChat
     private val log = LoggerFactory.getLogger(javaClass)
 
     /**
-     * 같은 대상 동시 생성 경합: 여럿이 기존 활성을 전환하고 삽입해 partial unique index에 걸린다.
+     * 같은 유저·워크스페이스 동시 생성 경합: 여럿이 기존 활성을 전환하고 삽입해 partial unique index에 걸린다.
      * 재시도하면 먼저 들어간 세션이 전환 대상으로 잡혀 수렴한다 — 3개 이상 동시 요청이 재시도끼리
      * 재충돌하는 경우까지 흡수하도록 제한적 반복 재시도한다.
      */
-    operator fun invoke(userId: String, command: CreateAgentChatCommand): AgentChatResult {
+    operator fun invoke(userId: String, workspaceId: String, command: CreateAgentChatCommand): AgentChatResult {
         var lastFailure: DataIntegrityViolationException? = null
         repeat(MAX_ATTEMPTS) { attempt ->
             try {
-                val chat = createAgentChatHandler.create(userId, command)
+                val chat = createAgentChatHandler.create(userId, workspaceId, command)
                 log.info(
-                    "에이전트 챗 생성: userId={}, scope={}, chatId={}, attempt={}",
+                    "에이전트 챗 생성: userId={}, workspaceId={}, chatId={}, attempt={}",
                     userId,
-                    command.scope,
+                    workspaceId,
                     chat.chatId,
                     attempt + 1,
                 )
@@ -33,10 +33,10 @@ class CreateAgentChatService(private val createAgentChatHandler: CreateAgentChat
                 // 마지막 시도에 "재시도"라고 쓰면 읽는 사람이 없는 4번째 시도를 찾는다.
                 val retrying = attempt + 1 < MAX_ATTEMPTS
                 log.warn(
-                    "에이전트 챗 생성 경합 — {}: userId={}, scope={}, attempt={}/{}",
+                    "에이전트 챗 생성 경합 — {}: userId={}, workspaceId={}, attempt={}/{}",
                     if (retrying) "재시도" else "재시도 소진",
                     userId,
-                    command.scope,
+                    workspaceId,
                     attempt + 1,
                     MAX_ATTEMPTS,
                 )

@@ -5,23 +5,26 @@ import com.heymoa.common.infra.persistence.AuditableEntity
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
-import jakarta.persistence.EnumType
-import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 
+/**
+ * 개인 에이전트 대화.
+ *
+ * **스코프(어느 회의록·프로젝트를 볼지)를 이 엔티티가 갖지 않는다.** 턴마다 바뀌므로 메시지
+ * 행이 갖는다([AgentChatMessage.scope]). 그래서 회의록에 들어가도 대화가 갈리지 않고,
+ * 회의록이 지워져도 대화는 남는다 — V30 이 `note_id` FK 를 걷어 cascade 사슬을 끊었다.
+ *
+ * 「유저·워크스페이스당 활성 대화 하나」는 아직 남아 있다. 축이 둘(노트·워크스페이스)에서
+ * 하나로 줄었을 뿐이고, 컬럼째 걷는 것은 APP-488 이다.
+ */
 @Entity
 @Table(name = "agent_chats")
 class AgentChat private constructor(
     @Column(name = "user_id", length = 13, nullable = false)
     val userId: String,
-    @Enumerated(EnumType.STRING)
-    @Column(length = 20, nullable = false)
-    val scope: AgentChatScope,
     @Column(name = "workspace_id", length = 13, nullable = false)
     val workspaceId: String,
-    @Column(name = "note_id", length = 13)
-    val noteId: String?,
     title: String?,
 ) : AuditableEntity() {
     @Id
@@ -33,7 +36,7 @@ class AgentChat private constructor(
     var title: String = normalizeTitle(title)
         protected set
 
-    /** 대상별 활성 세션 표시 — 새 대화 시작 시 같은 대상의 기존 세션만 false로 전환된다. */
+    /** 활성 세션 표시 — 새 대화 시작 시 같은 유저·워크스페이스의 기존 세션만 false로 전환된다. */
     @Column(nullable = false)
     var active: Boolean = true
         protected set
@@ -41,10 +44,6 @@ class AgentChat private constructor(
     init {
         require(userId.length == 13) { "유저 ID는 13자리여야 합니다." }
         require(workspaceId.length == 13) { "워크스페이스 ID는 13자리여야 합니다." }
-        when (scope) {
-            AgentChatScope.NOTE -> require(noteId?.length == 13) { "노트 ID는 13자리여야 합니다." }
-            AgentChatScope.WORKSPACE -> require(noteId == null) { "워크스페이스 스코프는 노트를 가질 수 없습니다." }
-        }
     }
 
     fun updateTitle(title: String?) {
@@ -59,11 +58,8 @@ class AgentChat private constructor(
         const val MAX_TITLE_LENGTH = 200
         private const val DEFAULT_TITLE = "새 대화"
 
-        fun createWorkspaceScope(userId: String, workspaceId: String, title: String?): AgentChat =
-            AgentChat(userId, AgentChatScope.WORKSPACE, workspaceId, null, title)
-
-        fun createNoteScope(userId: String, workspaceId: String, noteId: String, title: String?): AgentChat =
-            AgentChat(userId, AgentChatScope.NOTE, workspaceId, noteId, title)
+        fun create(userId: String, workspaceId: String, title: String?): AgentChat =
+            AgentChat(userId, workspaceId, title)
 
         private fun normalizeTitle(value: String?): String {
             val normalized = value?.let(::singleLine).orEmpty()

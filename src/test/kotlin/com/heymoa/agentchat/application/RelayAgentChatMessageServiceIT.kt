@@ -37,7 +37,7 @@ class RelayAgentChatMessageServiceIT(
     @Test
     fun `유저 메시지와 assistant 응답을 tee 저장하고 이벤트를 전달한다`() {
         val fixture = saveFixture()
-        val chatId = saveNoteChat(fixture)
+        val chatId = saveChat(fixture)
         server.enqueue(
             sse(
                 """
@@ -55,7 +55,7 @@ class RelayAgentChatMessageServiceIT(
         )
         val events = mutableListOf<String>()
 
-        service.relay(fixture.userId, chatId, "질문") { name, _ -> events.add(name) }
+        service.relay(fixture.userId, chatId, "질문", emptyList()) { name, _ -> events.add(name) }
         server.takeRequest()
 
         assertThat(events).containsExactly("message_start", "token", "message_end")
@@ -69,7 +69,7 @@ class RelayAgentChatMessageServiceIT(
     @Test
     fun `error로 끝나면 assistant 응답은 저장하지 않는다`() {
         val fixture = saveFixture()
-        val chatId = saveNoteChat(fixture)
+        val chatId = saveChat(fixture)
         server.enqueue(
             sse(
                 """
@@ -83,14 +83,14 @@ class RelayAgentChatMessageServiceIT(
             ),
         )
 
-        service.relay(fixture.userId, chatId, "질문") { _, _ -> }
+        service.relay(fixture.userId, chatId, "질문", emptyList()) { _, _ -> }
         server.takeRequest()
 
         assertThat(messagesOf(chatId)).containsExactly(AgentChatMessageRole.USER to "질문")
     }
 
     @Test
-    fun `노트 채팅은 워크스페이스 연동 토큰을 AI 요청에 동봉한다`() {
+    fun `연동 토큰과 워크스페이스를 AI 요청에 동봉한다`() {
         val fixture = saveFixture()
         toolConnectionJpaRepository.saveAndFlush(
             ToolConnection.create(
@@ -103,31 +103,33 @@ class RelayAgentChatMessageServiceIT(
                 "read",
             ),
         )
-        val chatId = saveNoteChat(fixture)
+        val chatId = saveChat(fixture)
         server.enqueue(sse("event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답\"}\n\n"))
 
-        service.relay(fixture.userId, chatId, "질문") { _, _ -> }
+        service.relay(fixture.userId, chatId, "질문", emptyList()) { _, _ -> }
         val request = server.takeRequest()
 
         val body = request.body.readUtf8()
+        // 대화가 워크스페이스에 매달리므로 scope 문자열이 아니라 workspaceId 가 실린다.
         assertThat(body).contains("toolCredentials").contains("linear").contains("linear-access-token")
+            .contains(fixture.workspaceId).contains("\"requestedBy\":\"테스트\"")
     }
 
     @Test
-    fun `워크스페이스에서 제거된 유저는 노트 채팅을 중계할 수 없다`() {
+    fun `워크스페이스에서 제거된 유저는 중계할 수 없다`() {
         val fixture = saveFixture()
-        val chatId = saveNoteChat(fixture)
+        val chatId = saveChat(fixture)
         memberJpaRepository.deleteAll(
             memberJpaRepository.findAll().filter { it.userId == fixture.userId },
         )
 
         org.assertj.core.api.Assertions.assertThatThrownBy {
-            service.relay(fixture.userId, chatId, "질문") { _, _ -> }
+            service.relay(fixture.userId, chatId, "질문", emptyList()) { _, _ -> }
         }.isInstanceOf(com.heymoa.workspace.application.exception.WorkspaceNotFoundException::class.java)
 
         // 스트림을 열기 전 fail-fast 경로도 같은 이유로 거부한다 (SSE 반쯤 열림 방지)
         org.assertj.core.api.Assertions.assertThatThrownBy {
-            service.requireOwnedChat(fixture.userId, chatId)
+            service.requireOwnedChatWithScope(fixture.userId, chatId, emptyList(), emptyList())
         }.isInstanceOf(com.heymoa.workspace.application.exception.WorkspaceNotFoundException::class.java)
 
         // 크리덴셜 빌드(멤버십 재검증)가 tee보다 먼저라 탈퇴자 메시지는 히스토리에 남지 않는다
@@ -135,52 +137,9 @@ class RelayAgentChatMessageServiceIT(
     }
 
     @Test
-    fun `워크스페이스 스코프 채팅도 워크스페이스 토큰을 동봉하고 scope 메타를 보낸다`() {
-        val f = saveFixture()
-        toolConnectionJpaRepository.saveAndFlush(
-            ToolConnection.create(
-                f.workspaceId,
-                ToolProvider.LINEAR,
-                f.userId,
-                tokenEncryptor.encrypt("linear-access-token"),
-                null,
-                Instant.now().plusSeconds(3600),
-                "read",
-            ),
-        )
-        val chatId = saveWorkspaceChat(f)
-        server.enqueue(sse("event: message_end\ndata: {\"messageId\":\"m1\",\"content\":\"응답\"}\n\n"))
-
-        service.relay(f.userId, chatId, "질문") { _, _ -> }
-        val body = server.takeRequest().body.readUtf8()
-
-        assertThat(body).contains("linear-access-token")
-            .contains("\"scope\":\"workspace\"").contains(f.workspaceId).contains("\"requestedBy\":\"테스트\"")
-    }
-
-    @Test
-    fun `워크스페이스에서 제거된 유저는 워크스페이스 스코프 채팅도 중계할 수 없다`() {
-        val fixture = saveFixture()
-        val chatId = saveWorkspaceChat(fixture)
-        memberJpaRepository.deleteAll(
-            memberJpaRepository.findAll().filter { it.userId == fixture.userId },
-        )
-
-        org.assertj.core.api.Assertions.assertThatThrownBy {
-            service.relay(fixture.userId, chatId, "질문") { _, _ -> }
-        }.isInstanceOf(com.heymoa.workspace.application.exception.WorkspaceNotFoundException::class.java)
-
-        org.assertj.core.api.Assertions.assertThatThrownBy {
-            service.requireOwnedChat(fixture.userId, chatId)
-        }.isInstanceOf(com.heymoa.workspace.application.exception.WorkspaceNotFoundException::class.java)
-
-        assertThat(messagesOf(chatId)).isEmpty()
-    }
-
-    @Test
     fun `승인 이벤트를 등록·확정하고 TOOL 메시지를 tee 저장한다`() {
         val fixture = saveFixture()
-        val chatId = saveNoteChat(fixture)
+        val chatId = saveChat(fixture)
         server.enqueue(
             sse(
                 "event: tool_approval_request\n" +
@@ -196,7 +155,7 @@ class RelayAgentChatMessageServiceIT(
         )
         val events = mutableListOf<String>()
 
-        service.relay(fixture.userId, chatId, "질문") { name, _ -> events.add(name) }
+        service.relay(fixture.userId, chatId, "질문", emptyList()) { name, _ -> events.add(name) }
         server.takeRequest()
 
         assertThat(events)
@@ -233,7 +192,7 @@ class RelayAgentChatMessageServiceIT(
     @Test
     fun `조회 도구는 승인 없이 tool_call_start의 tool로 result가 귀속되고, 승인 도구와 섞여도 각자 귀속된다`() {
         val fixture = saveFixture()
-        val chatId = saveNoteChat(fixture)
+        val chatId = saveChat(fixture)
         server.enqueue(
             sse(
                 "event: tool_call_start\n" +
@@ -252,7 +211,7 @@ class RelayAgentChatMessageServiceIT(
             ),
         )
 
-        service.relay(fixture.userId, chatId, "질문") { _, _ -> }
+        service.relay(fixture.userId, chatId, "질문", emptyList()) { _, _ -> }
         server.takeRequest()
 
         // 조회 도구(linear.list_issues)는 승인 row를 만들지 않는다 — 0K9GVJT2C4AP1만 남는다.
@@ -273,7 +232,7 @@ class RelayAgentChatMessageServiceIT(
         // 개인 챗봇은 같은 chatId에 동시 스트림이 가능하다(공유와 달리 잠금 없음). chatId 전체를
         // 만료시키면 아직 대기 중인 다른 스트림의 승인이 죽어 그 유저의 승인 응답이 404가 된다.
         val fixture = saveFixture()
-        val chatId = saveNoteChat(fixture)
+        val chatId = saveChat(fixture)
         toolApprovalJpaRepository.saveAndFlush(
             ToolApproval.create("0K9GVJT2C4APN", chatId, fixture.userId, "linear.create_issue", null),
         )
@@ -286,7 +245,7 @@ class RelayAgentChatMessageServiceIT(
             ),
         )
 
-        service.relay(fixture.userId, chatId, "질문") { _, _ -> }
+        service.relay(fixture.userId, chatId, "질문", emptyList()) { _, _ -> }
         server.takeRequest()
 
         // 이 스트림이 등록한 것만 만료된다.
@@ -298,12 +257,8 @@ class RelayAgentChatMessageServiceIT(
 
     private fun saveFixture() = fixtures.memberWithNote()
 
-    private fun saveNoteChat(f: MemberWithNote): String = requireNotNull(
-        agentChatJpaRepository.saveAndFlush(AgentChat.createNoteScope(f.userId, f.workspaceId, f.noteId, "대화")).id,
-    )
-
-    private fun saveWorkspaceChat(f: MemberWithNote): String = requireNotNull(
-        agentChatJpaRepository.saveAndFlush(AgentChat.createWorkspaceScope(f.userId, f.workspaceId, "대화")).id,
+    private fun saveChat(f: MemberWithNote): String = requireNotNull(
+        agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, "대화")).id,
     )
 
     private fun messagesOf(chatId: String): List<Pair<AgentChatMessageRole, String>> =
