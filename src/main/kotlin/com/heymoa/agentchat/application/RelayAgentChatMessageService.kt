@@ -51,8 +51,8 @@ class RelayAgentChatMessageService(
         isCancelled: () -> Boolean = { false },
         onEvent: (String, String) -> Unit,
     ) {
-        // 이 스트림이 등록한 승인만 만료 대상이다 — 같은 챗에 동시 스트림이 가능하므로(공유와 달리 잠금
-        // 없음) chatId 전체를 만료시키면 다른 활성 스트림의 승인까지 죽는다.
+        // 이 스트림이 등록한 승인만 만료 대상이다 — 같은 챗에 동시 스트림이 가능하므로 chatId 전체를
+        // 만료시키면 다른 활성 스트림의 승인까지 죽는다.
         val registeredApprovalIds = mutableSetOf<String>()
         val startedAt = System.nanoTime()
         var eventCount = 0

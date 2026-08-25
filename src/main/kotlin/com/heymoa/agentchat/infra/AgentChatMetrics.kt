@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component
 import java.time.Duration
 
 /**
- * agent 채팅(개인·공유) 중계의 계측입니다.
+ * agent 채팅 중계의 계측입니다.
  *
  * 레지스트리를 [Metrics.globalRegistry]에서 잡는 이유는
  * [com.heymoa.transcription.infra.TranscriptionMetrics]의 주석에 있습니다. 여기서 다시 적지

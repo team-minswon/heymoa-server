@@ -103,7 +103,7 @@ class NoteDeleteCascadeIT(
     fun `노트를 지워도 그 노트를 범위로 쓰던 대화와 승인은 남는다`() {
         val fixture = fixtures.memberWithNote()
         val chat = agentChatJpaRepository.saveAndFlush(
-            AgentChat.createWorkspaceScope(fixture.userId, fixture.workspaceId, "대화"),
+            AgentChat.create(fixture.userId, fixture.workspaceId, "대화"),
         )
         val chatId = requireNotNull(chat.id)
         val approvalId = "0HZX2K7M9Q4AZ"
@@ -126,7 +126,7 @@ class NoteDeleteCascadeIT(
     fun `대화를 지우면 승인도 함께 사라진다`() {
         val fixture = fixtures.memberWithNote()
         val chat = agentChatJpaRepository.saveAndFlush(
-            AgentChat.createWorkspaceScope(fixture.userId, fixture.workspaceId, "대화"),
+            AgentChat.create(fixture.userId, fixture.workspaceId, "대화"),
         )
         val chatId = requireNotNull(chat.id)
         val approvalId = "0HZX2K7M9Q4B0"

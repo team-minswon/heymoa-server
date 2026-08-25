@@ -10,7 +10,7 @@ class AgentChatMessageTest :
 
         describe("AgentChatMessage를 생성하면") {
             it("역할과 내용을 담는다") {
-                val message = AgentChatMessage.create(chatId, AgentChatMessageRole.USER, "안녕")
+                val message = AgentChatMessage.createUser(chatId, "안녕", emptyList())
 
                 message.chatId shouldBe chatId
                 message.role shouldBe AgentChatMessageRole.USER
@@ -19,13 +19,13 @@ class AgentChatMessageTest :
 
             it("빈 내용을 거부한다") {
                 shouldThrow<IllegalArgumentException> {
-                    AgentChatMessage.create(chatId, AgentChatMessageRole.ASSISTANT, "  ")
+                    AgentChatMessage.createAssistant(chatId, "  ", emptyList())
                 }
             }
 
             it("13자리가 아닌 채팅 ID를 거부한다") {
                 shouldThrow<IllegalArgumentException> {
-                    AgentChatMessage.create("short", AgentChatMessageRole.USER, "안녕")
+                    AgentChatMessage.createUser("short", "안녕", emptyList())
                 }
             }
         }
@@ -56,14 +56,33 @@ class AgentChatMessageTest :
             }
         }
 
-        describe("create(USER/ASSISTANT)는") {
+        describe("createUser·createAssistant는") {
             it("tool* 필드 없이 생성된다") {
-                val message = AgentChatMessage.create(chatId, AgentChatMessageRole.ASSISTANT, "안녕")
+                val message = AgentChatMessage.createAssistant(chatId, "안녕", emptyList())
 
                 message.toolName shouldBe null
                 message.toolDecision shouldBe null
                 message.toolStatus shouldBe null
                 message.toolUrl shouldBe null
+            }
+
+            // 요청(무엇을 볼까)과 응답(무엇을 봤나)이 같은 모양을 쓰되 자리가 다르다.
+            it("USER는 scope를, ASSISTANT는 refs를 든다") {
+                val note = ScopeRef(ScopeRefKind.NOTE, "0HZX2K7M9Q4AF")
+
+                val user = AgentChatMessage.createUser(chatId, "질문", listOf(note))
+                user.scope shouldBe listOf(note)
+                user.refs shouldBe null
+
+                val assistant = AgentChatMessage.createAssistant(chatId, "답", listOf(note))
+                assistant.scope shouldBe null
+                assistant.refs shouldBe listOf(note)
+            }
+
+            // 빈 목록을 그대로 넣으면 컬럼에 `[]` 가 남아 「범위를 붙였는데 비었다」로 읽힌다.
+            it("빈 범위는 null로 접는다") {
+                AgentChatMessage.createUser(chatId, "질문", emptyList()).scope shouldBe null
+                AgentChatMessage.createAssistant(chatId, "답", emptyList()).refs shouldBe null
             }
         }
     })

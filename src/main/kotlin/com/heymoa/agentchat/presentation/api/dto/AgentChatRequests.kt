@@ -2,6 +2,7 @@ package com.heymoa.agentchat.presentation.api.dto
 
 import com.heymoa.agentchat.application.dto.CreateAgentChatCommand
 import com.heymoa.agentchat.domain.AgentChat
+import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
 
@@ -21,17 +22,19 @@ data class CreateAgentChatRequest(@field:Size(max = AgentChat.MAX_TITLE_LENGTH) 
  */
 data class SendAgentChatMessageRequest(
     @field:NotBlank val message: String,
-    @field:Size(max = MAX_SCOPE_ITEMS)
-    val noteIds: List<
-        @Size(min = 13, max = 13)
-        String,
-        > = emptyList(),
-    @field:Size(max = MAX_SCOPE_ITEMS)
-    val projectIds: List<
-        @Size(min = 13, max = 13)
-        String,
-        > = emptyList(),
+    @field:Size(max = MAX_SCOPE_ITEMS) val noteIds: List<String> = emptyList(),
+    @field:Size(max = MAX_SCOPE_ITEMS) val projectIds: List<String> = emptyList(),
 ) {
+    /**
+     * 항목 길이는 여기서 본다. `List<@Size(min = 13, max = 13) String>` 로 쓰면 **컴파일도 되고
+     * 읽히기도 하는데 안 문다** — 코틀린이 그 애너테이션을 생성자 파라미터의 타입에 얹고, Hibernate
+     * Validator 는 필드의 타입 인자를 본다. 검증처럼 생긴 주석이 되는 셈이라, 실제로 400 을 내는
+     * 자리로 옮겼다.
+     */
+    @get:AssertTrue(message = "범위 id 는 13자리여야 합니다.")
+    val isScopeIdLengthValid: Boolean
+        get() = (noteIds + projectIds).all { it.length == 13 }
+
     companion object {
         /**
          * 노트마다 ai가 내부 API를 한 번씩 당기고 그 요약이 컨텍스트 예산을 먹는다.

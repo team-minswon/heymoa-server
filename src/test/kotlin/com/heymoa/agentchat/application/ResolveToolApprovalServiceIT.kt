@@ -330,7 +330,7 @@ class ResolveToolApprovalServiceIT(
     private fun saveFixture(): MemberWithNote = fixtures.memberWithNote()
 
     private fun savePersonalChat(f: MemberWithNote): String = requireNotNull(
-        agentChatJpaRepository.saveAndFlush(AgentChat.createWorkspaceScope(f.userId, f.workspaceId, "대화")).id,
+        agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, "대화")).id,
     )
 
     /** claim의 대기 상한 인자 — 프로덕션 호출부(ToolApprovalResolutionHandler)와 같은 값. */

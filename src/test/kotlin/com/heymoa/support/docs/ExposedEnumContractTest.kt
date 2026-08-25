@@ -1,7 +1,7 @@
 package com.heymoa.support.docs
 
 import com.heymoa.agentchat.domain.AgentChatMessageRole
-import com.heymoa.agentchat.domain.AgentChatScope
+import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.domain.MeetingItemKind
 import com.heymoa.integration.domain.ToolProvider
@@ -48,8 +48,9 @@ class ExposedEnumContractTest {
         assertThat(names<WorkspaceInvitationStatus>())
             .containsExactly("PENDING", "ACCEPTED", "DECLINED", "CANCELED", "EXPIRED")
         assertThat(names<NotificationType>()).containsExactly("WORKSPACE_INVITATION")
-        // scope만 소문자로 직렬화된다(AgentChatResponse.from, ?scope= 파라미터) — 노출 형태로 못박는다.
-        assertThat(names<AgentChatScope>().map { it.lowercase() }).containsExactly("workspace", "note")
+        // 범위는 요청·응답 양쪽에서 대문자 그대로 나간다. 대화의 성격을 말하던 AgentChatScope 는
+        // V30 과 함께 사라졌다 — 대화가 회의록을 소유하지 않으므로 가를 것이 없다.
+        assertThat(names<ScopeRefKind>()).containsExactly("NOTE", "PROJECT")
     }
 
     private inline fun <reified T : Enum<T>> names(): List<String> = enumValues<T>().map { it.name }

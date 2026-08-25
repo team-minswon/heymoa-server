@@ -4,8 +4,11 @@ import com.heymoa.agentchat.application.exception.AgentChatNotFoundException
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatMessage
 import com.heymoa.agentchat.domain.AgentChatMessageRole
+import com.heymoa.agentchat.domain.ScopeRef
+import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
+import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import org.assertj.core.api.Assertions.assertThat
@@ -17,17 +20,21 @@ class GetAgentChatMessagesServiceIT(
     private val agentChatJpaRepository: AgentChatJpaRepository,
     private val agentChatMessageJpaRepository: AgentChatMessageJpaRepository,
     private val fixtures: Fixtures,
+    private val noteJpaRepository: NoteJpaRepository,
 ) : AbstractIntegrationTest() {
     private fun fixture() = fixtures.memberWithNote()
+
+    private fun newChatId(userId: String, workspaceId: String): String =
+        requireNotNull(agentChatJpaRepository.saveAndFlush(AgentChat.create(userId, workspaceId, "대화")).id)
 
     @Test
     fun `채팅 메시지를 시간순으로 반환한다`() {
         val f = fixture()
-        val chat = agentChatJpaRepository.saveAndFlush(AgentChat.createWorkspaceScope(f.userId, f.workspaceId, "대화"))
+        val chat = agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, "대화"))
         val chatId = requireNotNull(chat.id)
-        agentChatMessageJpaRepository.saveAndFlush(AgentChatMessage.create(chatId, AgentChatMessageRole.USER, "질문"))
+        agentChatMessageJpaRepository.saveAndFlush(AgentChatMessage.createUser(chatId, "질문", emptyList()))
         agentChatMessageJpaRepository.saveAndFlush(
-            AgentChatMessage.create(chatId, AgentChatMessageRole.ASSISTANT, "답변"),
+            AgentChatMessage.createAssistant(chatId, "답변", emptyList()),
         )
 
         val messages = service(f.userId, chatId)
@@ -40,7 +47,7 @@ class GetAgentChatMessagesServiceIT(
     @Test
     fun `TOOL 메시지는 toolEvent와 함께 조회된다`() {
         val f = fixture()
-        val chat = agentChatJpaRepository.saveAndFlush(AgentChat.createWorkspaceScope(f.userId, f.workspaceId, "대화"))
+        val chat = agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, "대화"))
         val chatId = requireNotNull(chat.id)
         agentChatMessageJpaRepository.saveAndFlush(
             AgentChatMessage.createTool(
@@ -63,11 +70,47 @@ class GetAgentChatMessagesServiceIT(
         assertThat(toolEvent.url).isNull()
     }
 
+    /**
+     * 저장된 제목이 아니라 **읽을 때의 제목**이 온다. JSONB 는 대화가 진행되던 시점의 값을 들고
+     * 있고, 그것을 그대로 보여주면 이름이 바뀐 회의록이 옛 이름으로 남는다.
+     */
+    @Test
+    fun `범위 제목은 조회 시점에 다시 붙는다`() {
+        val f = fixture()
+        val chatId = newChatId(f.userId, f.workspaceId)
+        agentChatMessageJpaRepository.saveAndFlush(
+            AgentChatMessage.createUser(chatId, "질문", listOf(ScopeRef(ScopeRefKind.NOTE, f.noteId, "저장 당시 제목"))),
+        )
+        noteJpaRepository.saveAndFlush(f.note.apply { updateTitle("이름이 바뀐 회의") })
+
+        assertThat(service(f.userId, chatId).single().scope.single().title).isEqualTo("이름이 바뀐 회의")
+    }
+
+    /**
+     * cascade 사슬이 끊긴 자리다. 회의록을 지워도 대화는 남고, 죽은 id 는 **읽을 때** 빈 제목이
+     * 된다. 삭제와 권한 상실을 같은 값으로 접는다 — 갈라 표시하면 「거기 무언가 있었다」가 샌다.
+     */
+    @Test
+    fun `지워진 회의록은 제목이 빈 채로 온다`() {
+        val f = fixture()
+        val chatId = newChatId(f.userId, f.workspaceId)
+        agentChatMessageJpaRepository.saveAndFlush(
+            AgentChatMessage.createUser(chatId, "질문", listOf(ScopeRef(ScopeRefKind.NOTE, f.noteId, "지워질 회의"))),
+        )
+        noteJpaRepository.deleteById(f.noteId)
+        noteJpaRepository.flush()
+
+        val scope = service(f.userId, chatId).single().scope
+        // 항목 자체는 안 사라진다 — 그때 무엇을 봤는지는 기록이고, 살아 있는지만 지금 판정한다.
+        assertThat(scope.single().id).isEqualTo(f.noteId)
+        assertThat(scope.single().title).isNull()
+    }
+
     @Test
     fun `다른 유저의 채팅은 접근이 거부된다`() {
         val owner = fixture()
         val chat = agentChatJpaRepository.saveAndFlush(
-            AgentChat.createWorkspaceScope(owner.userId, owner.workspaceId, "대화"),
+            AgentChat.create(owner.userId, owner.workspaceId, "대화"),
         )
         val other = fixture()
 

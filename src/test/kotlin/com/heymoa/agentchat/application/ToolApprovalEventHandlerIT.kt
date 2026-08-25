@@ -1,13 +1,16 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.domain.AgentChat
+import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.repository.findByIdOrNull
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
@@ -20,7 +23,7 @@ class ToolApprovalEventHandlerIT(
     private val fixtures: Fixtures,
     private val agentChatJpaRepository: AgentChatJpaRepository,
 ) : AbstractIntegrationTest() {
-    /** 승인 등록은 실재하는 채팅을 요구한다(V18의 note_id를 그 채팅에서 채운다). */
+    /** 승인 등록은 실재하는 채팅을 요구한다 — V30이 `chat_id`에 FK를 걸었다. */
     private lateinit var chatId: String
 
     /** appendTool 호출 기록 — (content, toolName, decision, status, url). */
@@ -360,6 +363,38 @@ class ToolApprovalEventHandlerIT(
         assertThat(toolApprovalJpaRepository.count()).isZero()
     }
 
+    /**
+     * V18은 `note_id` 컬럼에 FK를 따로 달아 **노트 삭제 cascade를 흉내 냈다** — `chat_id`가
+     * `agent_chats`와 `note_shared_chats` 둘 중 하나를 가리키는 다형 참조라 FK를 못 걸었기 때문이다.
+     * 공유챗이 사라지면서 그 흉내가 진짜 FK 하나로 대체됐고, 이 검사가 그 대체를 붙든다.
+     */
+    @Test
+    fun `대화를 지우면 승인도 같이 지워진다`() {
+        val userId = saveUserId()
+        request(userId, Recorder())
+        assertThat(toolApprovalJpaRepository.count()).isOne()
+
+        agentChatJpaRepository.deleteById(chatId)
+        agentChatJpaRepository.flush()
+
+        assertThat(toolApprovalJpaRepository.count()).isZero()
+    }
+
+    /**
+     * 등록 경로(`insertIfAbsent`)는 `SELECT ... FROM agent_chats`로 먼저 거르지만, 그 앞을 지나
+     * 들어오는 값이 있으면 **DB가 마지막으로 막는다.** 고아 행이 남을 자리가 없다는 뜻이다.
+     */
+    @Test
+    fun `없는 대화를 가리키는 승인은 DB 가 거절한다`() {
+        val userId = saveUserId()
+
+        assertThatThrownBy {
+            toolApprovalJpaRepository.saveAndFlush(
+                ToolApproval.create("0K9GVJT2C4AP2", "0K9GVJT2C4AP9", userId, "linear.create_issue", null),
+            )
+        }.isInstanceOf(DataIntegrityViolationException::class.java)
+    }
+
     @Test
     fun `extractToolCallId는 tool_call_start와 tool_approval_request의 toolCallId·tool을 추출한다`() {
         assertThat(
@@ -395,7 +430,7 @@ class ToolApprovalEventHandlerIT(
         val fixture = fixtures.memberWithNote()
         chatId = requireNotNull(
             agentChatJpaRepository.saveAndFlush(
-                AgentChat.createWorkspaceScope(fixture.userId, fixture.workspaceId, "대화"),
+                AgentChat.create(fixture.userId, fixture.workspaceId, "대화"),
             ).id,
         )
         return fixture.userId
