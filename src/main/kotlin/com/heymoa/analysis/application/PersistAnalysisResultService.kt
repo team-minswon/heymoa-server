@@ -4,9 +4,11 @@ import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
 import com.heymoa.analysis.domain.AnalysisJob
 import com.heymoa.analysis.domain.MeetingItem
 import com.heymoa.analysis.domain.MeetingItemEvidence
+import com.heymoa.analysis.domain.MeetingItemSourceCandidate
 import com.heymoa.analysis.presentation.api.dto.AnalysisCallbackRequest
 import com.heymoa.analysis.presentation.api.dto.AnalysisFailedCallback
 import com.heymoa.analysis.presentation.api.dto.AnalysisSucceededCallback
+import com.heymoa.analysis.presentation.api.dto.CandidateRevisionReferencePayload
 import com.heymoa.transcription.application.TranscriptQueryDao
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -17,6 +19,7 @@ class PersistAnalysisResultService(
     private val analysisJobRepository: AnalysisJobRepository,
     private val meetingItemRepository: MeetingItemRepository,
     private val transcriptQueryDao: TranscriptQueryDao,
+    private val candidateLedgerRepository: AnalysisCandidateLedgerSnapshotRepository,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -69,6 +72,13 @@ class PersistAnalysisResultService(
         // **본문이 빈 항목은 거절이 아니라 버린다.** 도메인이 blank를 막는데 그대로 넘기면
         // 500이 나고, 트랜잭션이 통째로 롤백되어 분석 하나가 항목 하나 때문에 유실된다.
         var blank = 0
+        val ledger = candidateLedgerRepository.findByAnalysisId(analysisId)
+        val ledgerOrder = ledger?.candidates.orEmpty().mapIndexed { index, candidate ->
+            CandidatePair(candidate.candidateId, candidate.revision) to index
+        }.toMap()
+        val ledgerCandidateIds = ledger?.candidates.orEmpty().mapTo(hashSetOf()) { it.candidateId }
+        var unknownCandidates = 0
+        var revisionMismatches = 0
 
         // 같은 kind가 두 번 온 콜백에서도 position이 겹치지 않게 kind로 모아 한 번만 번호를 매긴다.
         val itemsWithEvidence = request.sections.groupBy({ it.kind }, { it.items })
@@ -85,15 +95,51 @@ class PersistAnalysisResultService(
                     duplicated += payload.evidence.size - distinct.size
                     foreign += distinct.size - owned.size
                     overflowed += owned.size - kept.size
-                    MeetingItem.create(analysisId, job.noteId, kind, position, payload.content) to kept
+                    val sources = payload.sourceCandidates
+                        .distinctBy { CandidatePair(it.candidateId, it.revision) }
+                        .mapNotNull { source ->
+                            val pair = CandidatePair(source.candidateId, source.revision)
+                            val order = ledgerOrder[pair]
+                            if (order == null) {
+                                if (source.candidateId in
+                                    ledgerCandidateIds
+                                ) {
+                                    revisionMismatches++
+                                } else {
+                                    unknownCandidates++
+                                }
+                                null
+                            } else {
+                                OrderedSource(source, order)
+                            }
+                        }
+                        .sortedBy(OrderedSource::order)
+                        .map(OrderedSource::source)
+                    ItemToPersist(
+                        MeetingItem.create(analysisId, job.noteId, kind, position, payload.content),
+                        kept,
+                        sources,
+                    )
                 }
             }
 
-        val savedItems = meetingItemRepository.saveItems(itemsWithEvidence.map { it.first })
+        val savedItems = meetingItemRepository.saveItems(itemsWithEvidence.map { it.item })
         meetingItemRepository.saveEvidence(
-            savedItems.zip(itemsWithEvidence.map { it.second }).flatMap { (item, segmentIds) ->
-                segmentIds.mapIndexed { position, segmentId ->
+            savedItems.zip(itemsWithEvidence).flatMap { (item, toPersist) ->
+                toPersist.evidence.mapIndexed { position, segmentId ->
                     MeetingItemEvidence.create(requireNotNull(item.id), segmentId, position)
+                }
+            },
+        )
+        meetingItemRepository.saveSourceCandidates(
+            savedItems.zip(itemsWithEvidence).flatMap { (item, toPersist) ->
+                toPersist.sources.mapIndexed { position, source ->
+                    MeetingItemSourceCandidate.create(
+                        requireNotNull(item.id),
+                        source.candidateId,
+                        source.revision,
+                        position,
+                    )
                 }
             },
         )
@@ -101,7 +147,8 @@ class PersistAnalysisResultService(
 
         log.info(
             "분석 결과 저장: analysisId={}, noteId={}, outcome=SUCCEEDED, items={}, " +
-                "blankItems={}, duplicatedEvidence={}, foreignEvidence={}, overflowedEvidence={}",
+                "blankItems={}, duplicatedEvidence={}, foreignEvidence={}, overflowedEvidence={}, " +
+                "unknownSourceCandidates={}, revisionMismatchSourceCandidates={}",
             analysisId,
             job.noteId,
             savedItems.size,
@@ -109,6 +156,18 @@ class PersistAnalysisResultService(
             duplicated,
             foreign,
             overflowed,
+            unknownCandidates,
+            revisionMismatches,
         )
     }
+
+    private data class CandidatePair(val candidateId: String, val revision: Long)
+
+    private data class OrderedSource(val source: CandidateRevisionReferencePayload, val order: Int)
+
+    private data class ItemToPersist(
+        val item: MeetingItem,
+        val evidence: List<String>,
+        val sources: List<CandidateRevisionReferencePayload>,
+    )
 }

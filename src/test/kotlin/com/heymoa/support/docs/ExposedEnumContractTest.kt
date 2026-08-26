@@ -5,6 +5,13 @@ import com.heymoa.agentchat.domain.AgentChatScope
 import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.domain.MeetingItemKind
+import com.heymoa.contextclassification.application.dto.ContextLineSource
+import com.heymoa.contextclassification.application.dto.ContextShortlistChannel
+import com.heymoa.contextclassification.domain.ContextCandidateCloseReason
+import com.heymoa.contextclassification.domain.ContextCandidateKind
+import com.heymoa.contextclassification.domain.ContextCandidateStatus
+import com.heymoa.contextclassification.domain.ContextClassificationRunStatus
+import com.heymoa.contextclassification.domain.ContextEvidenceRole
 import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.notification.domain.NotificationType
@@ -50,6 +57,30 @@ class ExposedEnumContractTest {
         assertThat(names<WorkspaceInvitationStatus>())
             .containsExactly("PENDING", "ACCEPTED", "DECLINED", "CANCELED", "EXPIRED")
         assertThat(names<NotificationType>()).containsExactly("WORKSPACE_INVITATION")
+        assertThat(names<ContextCandidateKind>()).containsExactly(
+            "AGENDA",
+            "DECISION",
+            "ACTION_ITEM",
+            "ISSUE",
+            "QUESTION",
+            "STATUS_REPORT",
+            "INSIGHT",
+        )
+        assertThat(names<ContextCandidateStatus>()).containsExactly("OPEN", "CLOSED")
+        assertThat(names<ContextCandidateCloseReason>()).containsExactly("RETRACTED", "RESOLVED")
+        assertThat(names<ContextEvidenceRole>())
+            .containsExactly("SUPPORTS", "REFUTES", "CONDITIONS", "RETRACTS", "REFERENCES")
+        assertThat(names<ContextClassificationRunStatus>())
+            .containsExactly(
+                "IN_PROGRESS",
+                "APPLIED",
+                "PARTIAL_RECORDED",
+                "REJECTED_OUTPUT",
+                "REJECTED_STALE",
+                "REJECTED_INVALID",
+            )
+        assertThat(names<ContextLineSource>()).containsExactly("WINDOW", "BATCH")
+        assertThat(names<ContextShortlistChannel>()).containsExactly("RECENT", "KIND_LEXICAL", "HYBRID")
         // scope만 소문자로 직렬화된다(AgentChatResponse.from, ?scope= 파라미터) — 노출 형태로 못박는다.
         assertThat(names<AgentChatScope>().map { it.lowercase() }).containsExactly("workspace", "note")
     }

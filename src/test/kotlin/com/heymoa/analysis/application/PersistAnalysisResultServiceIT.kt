@@ -11,7 +11,12 @@ import com.heymoa.analysis.presentation.api.dto.AnalysisErrorPayload
 import com.heymoa.analysis.presentation.api.dto.AnalysisFailedCallback
 import com.heymoa.analysis.presentation.api.dto.AnalysisSectionPayload
 import com.heymoa.analysis.presentation.api.dto.AnalysisSucceededCallback
+import com.heymoa.analysis.presentation.api.dto.CandidateRevisionReferencePayload
 import com.heymoa.analysis.presentation.api.dto.MeetingItemPayload
+import com.heymoa.contextclassification.application.dto.AnalysisCandidateLedger
+import com.heymoa.contextclassification.application.dto.AnalysisCandidateLedgerEntry
+import com.heymoa.contextclassification.domain.ContextCandidateKind
+import com.heymoa.contextclassification.domain.ContextCandidateStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.domain.TranscriptSegment
@@ -22,6 +27,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatCode
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.springframework.jdbc.core.JdbcTemplate
 import java.time.Instant
 
 class PersistAnalysisResultServiceIT(
@@ -31,6 +37,8 @@ class PersistAnalysisResultServiceIT(
     private val meetingItemEvidenceJpaRepository: MeetingItemEvidenceJpaRepository,
     private val transcriptionSessionJpaRepository: TranscriptionSessionJpaRepository,
     private val transcriptSegmentJpaRepository: TranscriptSegmentJpaRepository,
+    private val candidateLedgerRepository: AnalysisCandidateLedgerSnapshotRepository,
+    private val jdbcTemplate: JdbcTemplate,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test
@@ -132,6 +140,82 @@ class PersistAnalysisResultServiceIT(
     }
 
     @Test
+    fun `sourceCandidates는 최초 request snapshot의 exact pair만 원장 순서로 저장한다`() {
+        val job = savePendingJob()
+        val analysisId = requireNotNull(job.id)
+        candidateLedgerRepository.saveFirstAndGet(
+            analysisId,
+            AnalysisCandidateLedger(
+                "a".repeat(64),
+                listOf(candidate("0K9GVJT2C4Q2B", 2), candidate("0K9GVJT2C4Q2A", 7)),
+            ),
+        )
+
+        val callback = succeeded(
+            MeetingItemKind.OVERVIEW to listOf(
+                MeetingItemPayload(
+                    content = "원장으로 확인한 요약",
+                    sourceCandidates = listOf(
+                        CandidateRevisionReferencePayload("0K9GVJT2C4Q2A", 7),
+                        CandidateRevisionReferencePayload("0K9GVJT2C4Q2B", 2),
+                        CandidateRevisionReferencePayload("0K9GVJT2C4Q2A", 7),
+                        CandidateRevisionReferencePayload("0K9GVJT2C4Q2B", 3),
+                        CandidateRevisionReferencePayload("0K9GVJT2C4Q2C", 1),
+                    ),
+                ),
+            ),
+        )
+        service(
+            analysisId,
+            callback,
+        )
+        service(analysisId, callback)
+
+        assertThat(
+            jdbcTemplate.queryForList(
+                """SELECT candidate_id, candidate_revision, position
+                     FROM meeting_item_source_candidates ORDER BY position""",
+            ),
+        ).containsExactly(
+            mapOf("candidate_id" to "0K9GVJT2C4Q2B", "candidate_revision" to 2L, "position" to 0),
+            mapOf("candidate_id" to "0K9GVJT2C4Q2A", "candidate_revision" to 7L, "position" to 1),
+        )
+        assertThat(analysisJobJpaRepository.findById(analysisId).orElseThrow().status)
+            .isEqualTo(AnalysisJobStatus.SUCCEEDED)
+    }
+
+    @Test
+    fun `sourceCandidates가 모두 snapshot과 불일치해도 요약은 성공하고 출처는 비어 있다`() {
+        val job = savePendingJob()
+        val analysisId = requireNotNull(job.id)
+        candidateLedgerRepository.saveFirstAndGet(
+            analysisId,
+            AnalysisCandidateLedger("a".repeat(64), listOf(candidate("0K9GVJT2C4Q2A", 7))),
+        )
+
+        service(
+            analysisId,
+            succeeded(
+                MeetingItemKind.OVERVIEW to listOf(
+                    MeetingItemPayload(
+                        content = "전사 정본 요약",
+                        sourceCandidates = listOf(
+                            CandidateRevisionReferencePayload("0K9GVJT2C4Q2A", 8),
+                            CandidateRevisionReferencePayload("0K9GVJT2C4Q2B", 1),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        assertThat(meetingItemJpaRepository.findAll().map { it.content }).containsExactly("전사 정본 요약")
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM meeting_item_source_candidates", Long::class.java))
+            .isZero()
+        assertThat(analysisJobJpaRepository.findById(analysisId).orElseThrow().status)
+            .isEqualTo(AnalysisJobStatus.SUCCEEDED)
+    }
+
+    @Test
     fun `중복 callback의 항목이 달라져도 첫 결과를 유지한다`() {
         val job = savePendingJob()
         service(requireNotNull(job.id), succeeded(MeetingItemKind.OVERVIEW to listOf(item(emptyList(), "첫 결과"))))
@@ -167,6 +251,19 @@ class PersistAnalysisResultServiceIT(
     )
 
     private fun item(evidence: List<String>, content: String = "항목") = MeetingItemPayload(content, evidence)
+
+    private fun candidate(candidateId: String, revision: Long) = AnalysisCandidateLedgerEntry(
+        candidateId = candidateId,
+        revision = revision,
+        kind = ContextCandidateKind.DECISION,
+        status = ContextCandidateStatus.OPEN,
+        closeReason = null,
+        content = "후보 $candidateId",
+        evidenceLinks = emptyList(),
+        createdSequence = 1,
+        lastEvidenceSequence = 1,
+        aiSemanticRevisionCount = 0,
+    )
 
     private fun savePendingJob(): AnalysisJob =
         analysisJobJpaRepository.saveAndFlush(AnalysisJob.create(requireNotNull(fixtures.noteOnly().id)))
