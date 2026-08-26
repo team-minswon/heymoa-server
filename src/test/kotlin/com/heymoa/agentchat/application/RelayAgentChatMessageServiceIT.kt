@@ -3,6 +3,8 @@ package com.heymoa.agentchat.application
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
+import com.heymoa.agentchat.domain.ScopeRef
+import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
@@ -72,6 +74,250 @@ class RelayAgentChatMessageServiceIT(
             AgentChatMessageRole.USER to "질문",
             AgentChatMessageRole.ASSISTANT to "완성 응답",
         )
+    }
+
+    /**
+     * ★ **생각이 새로고침 뒤에도 남는다.**
+     *
+     * `thinking_delta` 가 선으로만 흐르고 아무 데도 안 남으면, 턴이 히스토리로 넘어갈 때
+     * **말이 사라지고 도구 뼈대만 남는다** — 사용자가 방금 읽은 문장이 새로고침 한 번에
+     * 없어진다 (03-계약 §5).
+     *
+     * **passthrough 도 유지된다** — 터미널이 아니다. 흐르는 동안은 프레임이 그린다.
+     */
+    @Test
+    fun `생각 문장이 THINKING 행으로 남고 프레임도 그대로 흐른다`() {
+        val fixture = saveFixture()
+        val chatId = saveChat(fixture)
+        val turnId = startTurn(fixture, chatId)
+        server.enqueue(
+            sse(
+                """
+                event: thinking_delta
+                data: {"text":"전사에서 관련 발화를 찾습니다."}
+
+                event: message_end
+                data: {"messageId":"m1","content":"완성 응답"}
+
+                """.trimIndent(),
+            ),
+        )
+        val watcher = watch(chatId)
+
+        service.relay(fixture.userId, chatId, turnId, "질문", emptyList())
+        server.takeRequest()
+
+        assertThat(watcher.names()).contains("thinking_delta")
+        assertThat(messagesOf(chatId)).containsExactly(
+            AgentChatMessageRole.USER to "질문",
+            AgentChatMessageRole.THINKING to "전사에서 관련 발화를 찾습니다.",
+            AgentChatMessageRole.ASSISTANT to "완성 응답",
+        )
+    }
+
+    /**
+     * 공백만 있는 델타는 화면에 아무것도 안 띄운다. 빈 행을 만들 이유가 없다.
+     *
+     * ★ **턴이 끝까지 가는 것까지 본다.** 「THINKING 행이 없다」만 보면, 거르기를 지웠을 때
+     * `appendThinking` 이 불변식(`content.isNotBlank()`)에 걸려 던지고 **릴레이가 그것을 삼켜
+     * 턴을 실패시키는** 회귀에서도 통과한다 — 그때도 THINKING 행은 없기 때문이다.
+     * 답이 통째로 안 가는 것이 빈 행보다 훨씬 나쁘다.
+     */
+    @Test
+    fun `공백뿐인 생각 델타는 행을 안 만들고 턴은 끝까지 간다`() {
+        val fixture = saveFixture()
+        val chatId = saveChat(fixture)
+        val turnId = startTurn(fixture, chatId)
+        server.enqueue(
+            sse(
+                """
+                event: thinking_delta
+                data: {"text":"   "}
+
+                event: message_end
+                data: {"messageId":"m1","content":"완성 응답"}
+
+                """.trimIndent(),
+            ),
+        )
+
+        service.relay(fixture.userId, chatId, turnId, "질문", emptyList())
+        server.takeRequest()
+
+        assertThat(messagesOf(chatId)).containsExactly(
+            AgentChatMessageRole.USER to "질문",
+            AgentChatMessageRole.ASSISTANT to "완성 응답",
+        )
+        assertThat(statusOf(turnId)).isEqualTo(AgentChatTurnStatus.COMPLETED)
+    }
+
+    /**
+     * ★ **범위 밖까지 봤다는 알림이 새로고침을 넘어간다.**
+     *
+     * 범위가 담장이 아니라 힌트가 되면서(`01-턴 §7`) `refs` 가 **유일한 알림 채널**이 됐다 —
+     * 묻는 카드를 없앴으므로 이 값이 안 굳으면 새로고침 뒤 알릴 자리가 아예 없다.
+     *
+     * **제목은 안 굳힌다.** 조회할 때 재검증이 지금 제목으로 덮으므로, 여기 굳히면 아무도
+     * 안 읽는 스냅샷이 남는다.
+     */
+    @Test
+    fun `message_end의 refs가 ASSISTANT 행에 굳는다`() {
+        val fixture = saveFixture()
+        val chatId = saveChat(fixture)
+        val turnId = startTurn(fixture, chatId)
+        server.enqueue(
+            sse(
+                """
+                event: message_end
+                data: {"messageId":"m1","content":"완성 응답","refs":[{"kind":"note","id":"${fixture.noteId}","title":"주간 배포 회의"}]}
+
+                """.trimIndent(),
+            ),
+        )
+
+        service.relay(fixture.userId, chatId, turnId, "질문", emptyList())
+        server.takeRequest()
+
+        assertThat(assistantOf(chatId).refs).containsExactly(ScopeRef(ScopeRefKind.NOTE, fixture.noteId))
+    }
+
+    /**
+     * ★ **13자리 TSID 가 아니면 버린다.**
+     *
+     * 우리가 public edge 라 여기서 안 거르면 ai 가 준 값이 그대로 공개 응답에 실린다 —
+     * 계약은 외부 식별자를 13자리 TSID 로 못박고 있다. 굳고 나면 되돌릴 자리도 없다.
+     */
+    @Test
+    fun `TSID 가 아닌 근거는 버린다`() {
+        val fixture = saveFixture()
+        val chatId = saveChat(fixture)
+        val turnId = startTurn(fixture, chatId)
+        server.enqueue(
+            sse(
+                """
+                event: message_end
+                data: {"messageId":"m1","content":"완성 응답","refs":[{"kind":"note","id":"x"}]}
+
+                """.trimIndent(),
+            ),
+        )
+
+        service.relay(fixture.userId, chatId, turnId, "질문", emptyList())
+        server.takeRequest()
+
+        assertThat(assistantOf(chatId).refs).isNull()
+    }
+
+    /** 배열이 아니면 알림이 통째로 사라진다. 조용히 비우지 않는다. */
+    @Test
+    fun `refs 가 배열이 아니어도 중계는 계속된다`() {
+        val fixture = saveFixture()
+        val chatId = saveChat(fixture)
+        val turnId = startTurn(fixture, chatId)
+        server.enqueue(
+            sse(
+                """
+                event: message_end
+                data: {"messageId":"m1","content":"완성 응답","refs":{"kind":"note"}}
+
+                """.trimIndent(),
+            ),
+        )
+
+        service.relay(fixture.userId, chatId, turnId, "질문", emptyList())
+        server.takeRequest()
+
+        assertThat(assistantOf(chatId).content).isEqualTo("완성 응답")
+        assertThat(assistantOf(chatId).refs).isNull()
+    }
+
+    /**
+     * ★ **선으로 흐른 문장과 굳은 행이 같아야 한다.**
+     *
+     * 다듬어 저장하면 새로고침 전후로 문장 경계가 바뀐다 — 화면은 이 값을 이어 붙여 그린다.
+     */
+    @Test
+    fun `생각 문장을 다듬지 않고 원문 그대로 굳힌다`() {
+        val fixture = saveFixture()
+        val chatId = saveChat(fixture)
+        val turnId = startTurn(fixture, chatId)
+        server.enqueue(
+            sse(
+                """
+                event: thinking_delta
+                data: {"text":"첫 단계 "}
+
+                event: message_end
+                data: {"messageId":"m1","content":"완성 응답"}
+
+                """.trimIndent(),
+            ),
+        )
+
+        service.relay(fixture.userId, chatId, turnId, "질문", emptyList())
+        server.takeRequest()
+
+        assertThat(messagesOf(chatId)).contains(AgentChatMessageRole.THINKING to "첫 단계 ")
+    }
+
+    /**
+     * ★ **`asText()` 가 계약 위반을 문장으로 바꾼다.**
+     *
+     * Jackson 은 `null`·숫자·불리언을 `"null"`·`"123"`·`"true"` 로 **바꿔서** 돌려주고,
+     * 그 문자열은 공백이 아니라 엔티티 불변식(`content.isNotBlank()`)도 통과한다 —
+     * 새로고침 뒤 **가짜 문장이 과정 레일에 선다.**
+     */
+    @Test
+    fun `문자열이 아닌 생각 델타는 행을 만들지 않는다`() {
+        val fixture = saveFixture()
+        val chatId = saveChat(fixture)
+        val turnId = startTurn(fixture, chatId)
+        server.enqueue(
+            sse(
+                """
+                event: thinking_delta
+                data: {"text":null}
+
+                event: thinking_delta
+                data: {"text":123}
+
+                event: message_end
+                data: {"messageId":"m1","content":"완성 응답"}
+
+                """.trimIndent(),
+            ),
+        )
+
+        service.relay(fixture.userId, chatId, turnId, "질문", emptyList())
+        server.takeRequest()
+
+        assertThat(messagesOf(chatId)).containsExactly(
+            AgentChatMessageRole.USER to "질문",
+            AgentChatMessageRole.ASSISTANT to "완성 응답",
+        )
+        assertThat(statusOf(turnId)).isEqualTo(AgentChatTurnStatus.COMPLETED)
+    }
+
+    /** ai 가 종류를 늘려도 server 배포가 안 묶인다. 화면이 못 그리는 것을 굳혀 봐야 소용없다. */
+    @Test
+    fun `모르는 kind의 근거는 버린다`() {
+        val fixture = saveFixture()
+        val chatId = saveChat(fixture)
+        val turnId = startTurn(fixture, chatId)
+        server.enqueue(
+            sse(
+                """
+                event: message_end
+                data: {"messageId":"m1","content":"완성 응답","refs":[{"kind":"transcript","id":"${fixture.noteId}"}]}
+
+                """.trimIndent(),
+            ),
+        )
+
+        service.relay(fixture.userId, chatId, turnId, "질문", emptyList())
+        server.takeRequest()
+
+        assertThat(assistantOf(chatId).refs).isNull()
     }
 
     @Test
@@ -430,6 +676,9 @@ class RelayAgentChatMessageServiceIT(
     private fun statusOf(turnId: String) = requireNotNull(turnRepository.findById(turnId)).status
 
     private fun failureOf(turnId: String) = requireNotNull(turnRepository.findById(turnId)).failureCode
+
+    private fun assistantOf(chatId: String) = agentChatMessageJpaRepository.findAll()
+        .first { it.chatId == chatId && it.role == AgentChatMessageRole.ASSISTANT }
 
     private fun messagesOf(chatId: String): List<Pair<AgentChatMessageRole, String>> =
         agentChatMessageJpaRepository.findAll()

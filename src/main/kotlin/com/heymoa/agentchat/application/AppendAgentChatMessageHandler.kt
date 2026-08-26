@@ -23,6 +23,18 @@ class AppendAgentChatMessageHandler(private val agentChatMessageRepository: Agen
         agentChatMessageRepository.save(AgentChatMessage.createAssistant(chatId, turnId, content, refs))
     }
 
+    /**
+     * 흘린 생각 문장. **델타마다 한 행이다.**
+     *
+     * `message_end.content` 같은 완성본 프레임이 없어 모을 자리가 없다. 모으려면 「문장이
+     * 끝났다」를 릴레이가 판정해야 하는데, 그 판정을 두면 ai 가 문장을 어떻게 쪼개는지에
+     * server 가 묶인다 — 화면은 어차피 이어 붙여 그린다.
+     */
+    @Transactional
+    fun appendThinking(chatId: String, turnId: String, content: String) {
+        agentChatMessageRepository.save(AgentChatMessage.createThinking(chatId, turnId, content))
+    }
+
     @Transactional
     fun appendTool(
         chatId: String,

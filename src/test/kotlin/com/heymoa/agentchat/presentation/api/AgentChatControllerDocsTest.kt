@@ -768,17 +768,30 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `채팅 히스토리를 조회한다`() {
+        // **네 행이 다 같은 turnId 를 든다.** 화면이 이 값으로 히스토리와 스트림 백로그의
+        // 두 벌을 접는다 — 없으면 진행 중인 턴의 도구 카드가 두 개 그려진다.
         val messages = listOf(
             // USER 행은 **그때 붙인 것**을 든다.
             AgentChatMessageResult(
+                turnId,
                 AgentChatMessageRole.USER,
                 "질문",
                 listOf(ScopeRef(ScopeRefKind.NOTE, DocsFixtures.NOTE_ID, "주간 배포 회의")),
                 null,
                 Instant.parse("2026-07-22T00:00:00Z"),
             ),
+            // 생각은 **문장 하나뿐이다.** 범위도 도구도 안 붙는다 (03-계약 §5).
+            AgentChatMessageResult(
+                turnId,
+                AgentChatMessageRole.THINKING,
+                "전사에서 관련 발화를 찾습니다.",
+                emptyList(),
+                null,
+                Instant.parse("2026-07-22T00:00:00.500Z"),
+            ),
             // 지워졌거나 권한을 잃은 항목은 title이 null이다 — 둘을 갈라 말하지 않는다.
             AgentChatMessageResult(
+                turnId,
                 AgentChatMessageRole.ASSISTANT,
                 "답변",
                 listOf(ScopeRef(ScopeRefKind.PROJECT, "0HZX2K7M9Q4AG", null)),
@@ -787,6 +800,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             ),
             // 실행 결과 tee — status/url만 있고 decision은 null이다.
             AgentChatMessageResult(
+                turnId,
                 AgentChatMessageRole.TOOL,
                 "Linear APP-123 생성",
                 emptyList(),
@@ -809,10 +823,16 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             .andExpect(jsonPath("$.data.messages[0].toolEvent").value(nullValue()))
             .andExpect(jsonPath("$.data.messages[0].scope[0].title").value("주간 배포 회의"))
             .andExpect(jsonPath("$.data.messages[0].scope[0].unavailable").value(false))
+            // 모든 행이 턴을 든다.
+            .andExpect(jsonPath("$.data.messages[0].turnId").value(turnId))
+            // 생각은 content 만 든다.
+            .andExpect(jsonPath("$.data.messages[1].role").value("THINKING"))
+            .andExpect(jsonPath("$.data.messages[1].toolEvent").value(nullValue()))
+            .andExpect(jsonPath("$.data.messages[1].scope").isEmpty)
             // 사라진 것과 권한이 없는 것을 안 가른다.
-            .andExpect(jsonPath("$.data.messages[1].scope[0].title").value(nullValue()))
-            .andExpect(jsonPath("$.data.messages[1].scope[0].unavailable").value(true))
-            .andExpect(jsonPath("$.data.messages[2].toolEvent.status").value("success"))
+            .andExpect(jsonPath("$.data.messages[2].scope[0].title").value(nullValue()))
+            .andExpect(jsonPath("$.data.messages[2].scope[0].unavailable").value(true))
+            .andExpect(jsonPath("$.data.messages[3].toolEvent.status").value("success"))
             .andExpect(jsonPath("$.data.activeTurn").value(nullValue()))
             .andExpect(jsonPath("$.data.lastTurn.status").value("FAILED"))
             // **저장된 값이 아니라 지금 정책이다.** 정책이 바뀌면 옛 행의 배너도 같이 바뀐다.
@@ -831,7 +851,24 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                         pathParameters(tsidParameter("chatId", "채팅 세션의 13자리 TSID", chatId)),
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(
-                                fieldWithPath("data.messages[].role").description("메시지 역할")
+                                fieldWithPath("data.messages[].turnId").description(
+                                    "이 행을 만든 턴. **화면이 두 벌을 접는 열쇠다** — 진행 중인 턴의 " +
+                                        "TOOL·THINKING 행은 히스토리와 스트림 백로그 양쪽에서 오고, " +
+                                        "이 값이 없으면 같은 도구 카드가 두 개 그려진다. " +
+                                        "턴이 지워진 옛 행은 null 이다",
+                                ).optional().docsField(
+                                    JsonFieldType.STRING,
+                                    nullable = true,
+                                    contractRequired = true,
+                                    pattern = DocsFixtures.TSID_PATTERN,
+                                    minLength = 13,
+                                    maxLength = 13,
+                                    example = turnId,
+                                ),
+                                fieldWithPath("data.messages[].role").description(
+                                    "메시지 역할. **THINKING 은 모델이 답을 쓰기 전에 흘린 계획 문장**이고 " +
+                                        "content 만 든다 — scope 는 비고 toolEvent 는 null 이다",
+                                )
                                     .docsField(
                                         JsonFieldType.STRING,
                                         example = "USER",
@@ -852,8 +889,13 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                                     ),
                                 tsidField("data.messages[].scope[].id", "대상의 13자리 TSID", DocsFixtures.NOTE_ID),
                                 fieldWithPath("data.messages[].scope[].title").description(
-                                    "대상 제목. **지금 못 보는 것이면 null이다**",
-                                ).optional().docsField(JsonFieldType.STRING, example = "주간 배포 회의"),
+                                    "대상 제목. **지금 못 보는 것이면 null이다** — `unavailable` 이 참인 항목이 그렇다",
+                                ).optional().docsField(
+                                    JsonFieldType.STRING,
+                                    nullable = true,
+                                    contractRequired = true,
+                                    example = "주간 배포 회의",
+                                ),
                                 fieldWithPath("data.messages[].scope[].unavailable").description(
                                     "지워졌거나 권한을 잃었다. **둘을 갈라 말하지 않는다** — " +
                                         "갈라 답하면 거기 무언가 있었다는 것이 샌다",

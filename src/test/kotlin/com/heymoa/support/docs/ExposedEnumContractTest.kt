@@ -51,7 +51,8 @@ class ExposedEnumContractTest {
             "MEETING_PAUSED",
         )
         assertThat(names<ToolProvider>()).containsExactly("LINEAR", "GITHUB")
-        assertThat(names<AgentChatMessageRole>()).containsExactly("USER", "ASSISTANT", "TOOL")
+        // APP-498: THINKING 추가 — 생각이 히스토리에 남는다 (03-계약 §5). 의도된 계약 변경
+        assertThat(names<AgentChatMessageRole>()).containsExactly("USER", "ASSISTANT", "TOOL", "THINKING")
         assertThat(names<WorkspaceMemberRole>()).containsExactly("ADMIN", "MEMBER")
         // APP-148: 이메일 초대 1일 만료로 EXPIRED 추가 — 의도된 계약 변경 (웹 상태 라벨도 함께 반영)
         assertThat(names<WorkspaceInvitationStatus>())

@@ -36,6 +36,7 @@ class RelayAgentChatMessageService(
     private val scopeAccessHandler: ScopeAccessHandler,
     private val turnRepository: AgentChatTurnRepository,
     private val eventPublishHandler: AgentChatEventPublishHandler,
+    private val agentChatEventPayloads: AgentChatEventPayloads,
     private val clock: Clock,
     private val metrics: AgentChatMetrics,
 ) {
@@ -178,6 +179,18 @@ class RelayAgentChatMessageService(
                     }
                 }
                 when (name) {
+                    // ★ **생각도 행으로 남는다.** 안 남기면 턴이 히스토리로 넘어갈 때 말이
+                    // 사라지고 도구 뼈대만 남는다 — 사용자가 방금 읽은 「전사에서 관련 발화를
+                    // 찾습니다」가 새로고침 한 번에 없어진다.
+                    //
+                    // **passthrough 는 유지한다**(터미널이 아니다). 화면은 흐르는 동안 프레임으로
+                    // 그리고, 돌아왔을 때 이 행으로 같은 것을 그린다.
+                    EVENT_THINKING_DELTA -> {
+                        agentChatEventPayloads.thinkingText(data)
+                            ?.let { appendAgentChatMessageHandler.appendThinking(chatId, turnId, it) }
+                        publish(chatId, name, data)
+                    }
+
                     EVENT_MESSAGE_END -> terminalEvent = name to data
 
                     // ★ **승인 카드를 내고 여기서 나간다.** 승인 대기를 연결로 버티지 않는다 —
@@ -218,10 +231,14 @@ class RelayAgentChatMessageService(
                 // 그 턴에 **답변 행과 `message_end` 가 함께 남는다** — 화면에 「중지됨」과 답이
                 // 같이 뜬다. 발행권을 못 얻었으면 이 답은 버린다.
                 if (turnRepository.settle(turnId, AgentChatTurnStatus.COMPLETED, null, clock.instant())) {
-                    // **`refs` 는 아직 안 채운다.** 「실제로 본 것」을 ai 가 말해 주는 자리가
-                    // `message_end.refs` 인데, 그 프레임을 읽어 굳히는 것은 APP-482 가 ai 쪽
-                    // 계약을 세운 뒤다. 지금은 빈 목록이라 컬럼이 null 로 남는다.
-                    appendAgentChatMessageHandler.appendAssistant(chatId, turnId, finalContent, emptyList())
+                    // ★ **「실제로 본 것」을 함께 굳힌다.** 범위가 담장이 아니라 힌트가 되면서
+                    // (`01-턴 §7`) `refs` 가 **「범위 밖까지 봤다」는 유일한 알림 채널**이 됐다 —
+                    // 묻는 카드를 없앴으므로 이 값이 안 남으면 새로고침 뒤 알릴 자리가 없다.
+                    //
+                    // 제목은 안 굳힌다. 조회할 때 재검증이 지금 제목으로 덮으므로, 여기 굳히면
+                    // **아무도 안 읽는 제목 스냅샷**이 남는다 (`AgentChatMessage.createUser` 와 같은 규칙).
+                    val refs = terminalEvent?.let { (_, data) -> agentChatEventPayloads.refs(data) }.orEmpty()
+                    appendAgentChatMessageHandler.appendAssistant(chatId, turnId, finalContent, refs)
                     terminalEvent?.let { (name, data) -> publish(chatId, name, data) }
                 } else {
                     log.info("밖에서 확정된 턴이라 답을 버립니다: chatId={}, turnId={}", chatId, turnId)
@@ -348,6 +365,7 @@ class RelayAgentChatMessageService(
 
     companion object {
         private const val EVENT_MESSAGE_END = "message_end"
+        private const val EVENT_THINKING_DELTA = "thinking_delta"
 
         /** 실패로 굳힌 쪽이 쏜다. **사람이 읽을 문구를 안 싣는다** — 화면이 닫힌 코드로 만든다. */
         private const val EVENT_TURN_FAILED = "turn_failed"

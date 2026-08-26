@@ -5,6 +5,8 @@ import com.heymoa.agentchat.domain.ScopeRef
 import java.time.Instant
 
 data class AgentChatMessageResult(
+    /** 이 행을 만든 턴. 화면이 히스토리와 스트림 백로그의 두 벌을 이 값으로 접는다. */
+    val turnId: String?,
     val role: AgentChatMessageRole,
     val content: String,
     /**
@@ -20,6 +22,7 @@ data class AgentChatMessageResult(
     companion object {
         fun from(projection: AgentChatMessageProjection, scope: List<ScopeRef>?): AgentChatMessageResult =
             AgentChatMessageResult(
+                turnId = projection.turnId,
                 role = projection.role,
                 content = projection.content,
                 scope = scope.orEmpty(),

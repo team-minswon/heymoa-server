@@ -15,6 +15,7 @@ class AgentChatMessageQueryDaoImpl(private val queryFactory: JPAQueryFactory) : 
     override fun findByChatId(chatId: String): List<AgentChatMessageProjection> = queryFactory
         .select(
             QAgentChatMessageProjection(
+                agentChatMessage.turnId,
                 agentChatMessage.role,
                 agentChatMessage.content,
                 agentChatMessage.scope.asRefs(),
