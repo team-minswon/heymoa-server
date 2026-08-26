@@ -2,7 +2,6 @@ package com.heymoa.workspace.application
 
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.RecordingInvitationEmailSender
-import com.heymoa.support.RecordingInvitationEmailSenderConfig
 import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
 import com.heymoa.workspace.application.dto.CreateWorkspaceInvitationCommand
@@ -22,14 +21,12 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Qualifier
-import org.springframework.context.annotation.Import
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-@Import(RecordingInvitationEmailSenderConfig::class)
 class AcceptWorkspaceInvitationByTokenServiceIT(
     private val acceptWorkspaceInvitationByTokenService: AcceptWorkspaceInvitationByTokenService,
     private val acceptWorkspaceInvitationService: AcceptWorkspaceInvitationService,

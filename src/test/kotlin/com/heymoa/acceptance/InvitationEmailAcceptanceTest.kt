@@ -1,7 +1,6 @@
 package com.heymoa.acceptance
 
 import com.heymoa.support.RecordingInvitationEmailSender
-import com.heymoa.support.RecordingInvitationEmailSenderConfig
 import com.heymoa.support.acceptance.AbstractAcceptanceTest
 import com.heymoa.support.acceptance.WorkspaceSteps
 import com.heymoa.workspace.application.InvitationEmail
@@ -10,7 +9,6 @@ import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.hasItem
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Qualifier
-import org.springframework.context.annotation.Import
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 
 /**
@@ -20,7 +18,6 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
  * 전달된다는 것**이 핵심이다 — 원본 토큰은 DB에 없고 발송 페이로드가 유일한 통로라
  * [RecordingInvitationEmailSender]로 가로채야 시나리오가 성립한다.
  */
-@Import(RecordingInvitationEmailSenderConfig::class)
 class InvitationEmailAcceptanceTest(
     private val 워크스페이스: WorkspaceSteps,
     private val recordingSender: RecordingInvitationEmailSender,
