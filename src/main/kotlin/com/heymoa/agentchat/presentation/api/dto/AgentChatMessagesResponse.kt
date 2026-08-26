@@ -80,6 +80,8 @@ data class AgentChatTurnResponse(
 }
 
 data class AgentChatMessageResponse(
+    /** 이 행을 만든 턴. 화면이 히스토리와 스트림 백로그의 두 벌을 이 값으로 접는다. */
+    val turnId: String?,
     val role: AgentChatMessageRole,
     val content: String,
     /** USER 행은 붙인 것, ASSISTANT 행은 본 것. 없으면 빈 배열이다. */
@@ -89,6 +91,7 @@ data class AgentChatMessageResponse(
 ) {
     companion object {
         fun from(result: AgentChatMessageResult): AgentChatMessageResponse = AgentChatMessageResponse(
+            turnId = result.turnId,
             role = result.role,
             content = result.content,
             scope = result.scope.map(ScopeRefResponse::from),

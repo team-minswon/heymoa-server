@@ -56,6 +56,39 @@ class GetAgentChatMessagesServiceIT(
         assertThat(messages[1].content).isEqualTo("답변")
     }
 
+    /**
+     * ★ **모든 행이 자기 턴을 든다.**
+     *
+     * 진행 중인 턴의 `TOOL`·`THINKING` 행은 히스토리와 스트림 백로그 **양쪽에서** 온다.
+     * 화면은 이 값으로 두 벌을 접는데, `toolEvent` 에 `toolCallId` 가 없어 **대신 쓸
+     * 열쇠가 없다** — 안 실으면 같은 도구 카드가 두 개 그려진다.
+     */
+    @Test
+    fun `메시지가 자기를 만든 턴을 든다`() {
+        val f = fixture()
+        val chatId = newChatId(f.userId, f.workspaceId)
+        // `start` 가 턴 행과 질문 행을 한 트랜잭션으로 넣는다.
+        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        agentChatMessageJpaRepository.saveAndFlush(
+            AgentChatMessage.createThinking(chatId, turnId, "먼저 전사를 봅니다."),
+        )
+
+        val messages = service(f.userId, chatId).messages
+
+        assertThat(messages.map { it.turnId }).containsOnly(turnId)
+        assertThat(messages[1].role).isEqualTo(AgentChatMessageRole.THINKING)
+    }
+
+    /** 턴을 지워도 대화 기록은 남는다(`ON DELETE SET NULL`). 옛 행은 null 이다. */
+    @Test
+    fun `턴이 없는 옛 행은 turnId 가 null 이다`() {
+        val f = fixture()
+        val chatId = newChatId(f.userId, f.workspaceId)
+        agentChatMessageJpaRepository.saveAndFlush(AgentChatMessage.createUser(chatId, null, "질문", emptyList()))
+
+        assertThat(service(f.userId, chatId).messages.single().turnId).isNull()
+    }
+
     @Test
     fun `TOOL 메시지는 toolEvent와 함께 조회된다`() {
         val f = fixture()

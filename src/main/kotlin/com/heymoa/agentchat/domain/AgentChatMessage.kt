@@ -82,6 +82,12 @@ class AgentChatMessage private constructor(
                 requireNoToolFields()
                 require(scope == null) { "ASSISTANT 메시지는 scope를 가질 수 없습니다." }
             }
+
+            // 생각은 문장 하나뿐이다. 도구도 범위도 근거도 안 붙는다.
+            AgentChatMessageRole.THINKING -> {
+                requireNoToolFields()
+                require(scope == null && refs == null) { "THINKING 메시지는 스코프를 가질 수 없습니다." }
+            }
         }
     }
 
@@ -114,6 +120,26 @@ class AgentChatMessage private constructor(
                 null,
                 null,
             )
+
+        /**
+         * 흘린 생각 문장 하나. **델타마다 한 행이다.**
+         *
+         * `message_end.content` 같은 완성본 프레임이 없어서 모아 둘 자리가 없다 — 모으려면
+         * 「문장이 끝났다」를 릴레이가 판정해야 하는데, 그 판정을 여기 두면 ai 가 문장을
+         * 어떻게 쪼개는지에 server 가 묶인다. 화면은 어차피 이어 붙여 그린다.
+         */
+        fun createThinking(chatId: String, turnId: String?, content: String): AgentChatMessage = AgentChatMessage(
+            chatId,
+            turnId,
+            AgentChatMessageRole.THINKING,
+            content,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+        )
 
         /** 확정된 답변. 실제로 본 것을 함께 굳힌다. */
         fun createAssistant(chatId: String, turnId: String?, content: String, refs: List<ScopeRef>): AgentChatMessage =
