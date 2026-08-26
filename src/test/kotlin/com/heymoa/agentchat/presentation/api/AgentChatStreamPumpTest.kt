@@ -11,13 +11,16 @@ import io.mockk.just
 import io.mockk.mockk
 import io.mockk.verify
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
 import java.io.IOException
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -31,6 +34,20 @@ class AgentChatStreamPumpTest {
         mockk<AgentChatMetrics>(relaxed = true),
     )
 
+    /**
+     * 검사가 띄운 스레드를 **전부 붙잡아 둔다.** 「안 닫는다」를 보는 검사들은 일부러 pump 를
+     * 영영 돌게 두는데, 접지 않으면 그 스레드가 스위트 끝까지 남는다. 실제 `poll` 은 인터럽트에
+     * 던지므로 [tearDown] 의 `shutdownNow` 가 그것을 실제로 끝낸다.
+     */
+    private val workers = mutableListOf<ExecutorService>()
+
+    private fun executor(): ExecutorService = Executors.newSingleThreadExecutor().also { workers += it }
+
+    @AfterEach
+    fun tearDown() {
+        workers.forEach { it.shutdownNow() }
+    }
+
     private fun runPump(
         chatId: String,
         emitter: SseEmitter,
@@ -40,7 +57,7 @@ class AgentChatStreamPumpTest {
     ): CountDownLatch {
         val subscription = buffer.subscribe(chatId)
         val done = CountDownLatch(1)
-        Executors.newSingleThreadExecutor().execute {
+        executor().execute {
             pump(subscription, emitter, replay, drainThrough, keepOpen)
             done.countDown()
         }
@@ -158,7 +175,7 @@ class AgentChatStreamPumpTest {
         // 큐에 먼저 차 있는 것 — 재생이 이미 덮는 구간이다.
         buffer.publish("c1", "token", """{"delta":"안"}""") { 5L }
         val done = CountDownLatch(1)
-        Executors.newSingleThreadExecutor().execute {
+        executor().execute {
             pump(subscription, emitter, listOf(AgentChatEvent("c1", 5, "token", """{"delta":"안"}""")), 5)
             done.countDown()
         }
@@ -185,7 +202,7 @@ class AgentChatStreamPumpTest {
         // 상태를 읽은 뒤 릴레이가 쏜 것 — 재생 목록에는 없다.
         buffer.publish("c1", "message_end", """{"messageId":"m1"}""") { 9L }
         val done = CountDownLatch(1)
-        Executors.newSingleThreadExecutor().execute {
+        executor().execute {
             pump(subscription, emitter, emptyList(), drainThrough = 8, keepOpen = false)
             done.countDown()
         }
@@ -257,5 +274,46 @@ class AgentChatStreamPumpTest {
 
         assertThat(done.await(5, TimeUnit.SECONDS)).isTrue()
         verify(exactly = 0) { emitter.complete() }
+    }
+
+    /**
+     * ★ **유휴 구간에 하트비트가 실제로 나가는가.**
+     *
+     * `하트비트에는 id 줄이 없다` 는 `frameOf(null)` 을 **직접** 불러 프레임의 **모양**만 본다 —
+     * pump 가 그것을 **쏘는지**는 안 본다. `AgentChatTimeoutInvariantsTest` 는 상수끼리 비교라
+     * 발행이 사라져도 그대로 초록이다. 실제로 주 루프의 하트비트를 통째로 죽여 봐도
+     * **1,353건이 전부 초록이었다.**
+     *
+     * `origin/dev` 에는 이 행동을 보는 `SseHeartbeatTest` 가 있었고, 하트비트를 pump 안으로
+     * 옮기면서 **대체 없이 사라졌다.** 여기가 그 자리를 다시 받는다.
+     *
+     * **두 가지가 걸린다.** 계약이 20초 이하를 요구하고(넘으면 프록시와 web 유휴 타이머가
+     * 정상 스트림을 끊는다), 그리고 **하트비트가 곧 끊김 감지기다** — 아무것도 안 보내면
+     * 죽은 연결의 `send` 실패가 영영 안 나서 그 구독이 절대 상한까지 슬롯을 문다.
+     */
+    @Test
+    fun `아무것도 안 흘러도 하트비트가 반복해서 나간다`() {
+        val emitter = mockk<SseEmitter>(relaxed = true)
+        val subscription = mockk<AgentChatEventBuffer.Subscription>(relaxed = true)
+        val beats = CountDownLatch(2)
+        // ★ **목도 진짜처럼 기다려야 한다.** 곧바로 null 을 주면 pump 가 빈 루프를 **초당 1.7만
+        // 번** 돌고, 그 안의 `emitter.send` 는 relaxed 목이라 호출을 **전부 기록한다** — 남은
+        // 스위트가 도는 내내 기록이 쌓여 힙이 얼마든 `Java heap space` 로 죽는다. 실제
+        // `poll` 은 `BlockingQueue.poll(timeout)` 이라 기다리고, 인터럽트되면 던진다.
+        // 그 던지는 성질이 아래 `shutdownNow` 로 이 스레드를 실제로 끝내는 유일한 길이다 —
+        // pump 의 주 루프는 인터럽트 플래그를 보지 않는다.
+        every { subscription.poll(any()) } answers {
+            Thread.sleep(firstArg<Duration>().toMillis())
+            beats.countDown()
+            null
+        }
+
+        val worker = executor()
+        worker.execute { pump(subscription, emitter, heartbeatInterval = Duration.ofMillis(20)) }
+
+        assertThat(beats.await(2, TimeUnit.SECONDS)).isTrue()
+
+        // 사건이 아니라 **주석**이 나간다 — `frameOf(null)` 이 id 줄 없는 keepalive 를 만든다.
+        verify(atLeast = 2) { emitter.send(any<SseEmitter.SseEventBuilder>()) }
     }
 }
