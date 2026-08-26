@@ -2,24 +2,10 @@ package com.heymoa.contextclassification.infra
 
 import com.heymoa.contextclassification.application.RelayContextOutboxService
 import org.slf4j.LoggerFactory
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 
-/**
- * outbox 를 읽어 후보 변경 이벤트를 발행한다.
- *
- * **기본값이 꺼짐이다.** `publishEvent` 는 리스너가 0개여도 정상 반환하므로, 소비자가 없는 상태로
- * 이것이 돌면 `published_at` 만 찍히고 이벤트는 아무도 못 받은 채 완료 처리된다. 나중에 소비자를
- * 배포해도 그 사이의 이벤트는 영영 오지 않는다. 소비자(APP-459 의 노트 토픽 리스너)가 같이
- * 배포되는 시점에 이 값을 켠다. 그때까지 미발행 outbox 는 DB 에 남아 있다가 흘러간다.
- */
 @Component
-@ConditionalOnProperty(
-    prefix = "context-classification.outbox-relay",
-    name = ["enabled"],
-    havingValue = "true",
-)
 class ContextOutboxRelayScheduler(private val relayService: RelayContextOutboxService) {
     private val log = LoggerFactory.getLogger(javaClass)
 
