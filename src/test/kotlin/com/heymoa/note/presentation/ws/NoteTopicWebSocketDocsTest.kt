@@ -53,15 +53,5 @@ class NoteTopicWebSocketDocsTest {
         "NoteRecordingStoppedEvent" to NoteTopicMessage.RecordingStopped(
             transcriptionSessionId = DocsFixtures.SESSION_ID,
         ),
-        "NoteChatTokenEvent" to NoteTopicMessage.ChatToken(delta = "안녕하세요"),
-        "NoteChatMessageEndEvent" to NoteTopicMessage.ChatMessageEnd(
-            messageId = DocsFixtures.SEGMENT_ID,
-            content = "안녕하세요",
-        ),
-        "NoteChatLockEvent" to NoteTopicMessage.ChatLock(
-            chatId = DocsFixtures.NOTE_ID,
-            locked = false,
-            lockedByUserId = null,
-        ),
     )
 }

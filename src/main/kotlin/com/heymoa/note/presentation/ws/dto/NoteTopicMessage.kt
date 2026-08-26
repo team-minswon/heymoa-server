@@ -31,19 +31,4 @@ sealed interface NoteTopicMessage {
 
     data class RecordingStopped(override val type: String = "recording.stopped", val transcriptionSessionId: String) :
         NoteTopicMessage
-
-    data class ChatToken(override val type: String = "chat.token", val delta: String) : NoteTopicMessage
-
-    data class ChatMessageEnd(
-        override val type: String = "chat.message_end",
-        val messageId: String,
-        val content: String,
-    ) : NoteTopicMessage
-
-    data class ChatLock(
-        override val type: String = "chat.lock",
-        val chatId: String,
-        val locked: Boolean,
-        val lockedByUserId: String?,
-    ) : NoteTopicMessage
 }
