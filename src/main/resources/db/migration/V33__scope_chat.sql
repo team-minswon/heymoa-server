@@ -8,22 +8,18 @@
 -- 채팅은 전사·요약과 달리 원본이 아니라 파생물이고, **아직 실사용자가 없다.**
 
 -- ── 1. 공유 챗봇 제거 ────────────────────────────────────────
--- 자식부터. FK 는 V18 에서 CASCADE 로 바뀌었지만 순서를 명시해 의도를 남긴다.
 DROP TABLE note_shared_chat_messages;
 DROP TABLE note_shared_chats;
 
 -- ── 2. 기존 채팅 삭제 ────────────────────────────────────────
 -- **순서가 규칙이다 -- 승인 → 메시지 → 대화.**
--- agent_chat_messages 의 FK 는 CASCADE 지만 agent_chat_approvals 의 chat_id 는 아직
--- 다형 참조라 FK 가 없어 저절로 안 지워진다. 대화를 먼저 지우면 그 행이 아무도 안 가리키는
--- 채로 남고, 아래 4번에서 거는 진짜 FK 가 그 고아 행 때문에 안 걸린다.
+-- `agent_chat_approvals.chat_id` 는 아직 다형 참조라 FK 가 없어 저절로 안 지워진다. 대화를
+-- 먼저 지우면 그 행이 아무도 안 가리키는 채로 남고, 아래 4번의 FK 가 그 고아 때문에 안 걸린다.
 DELETE FROM agent_chat_approvals;
 DELETE FROM agent_chat_messages;
 DELETE FROM agent_chats;
 
 -- ── 3. 대화에서 스코프 축 제거 ───────────────────────────────
--- "활성 대화 하나"를 걷는 것이 아니라 **축만 하나로 줄인다.** 컬럼째 걷는 것은 APP-488 이고,
--- 그 사이에 제약 없는 구간을 만들지 않는 것이 요점이다.
 DROP INDEX uq_agent_chats_active_note;
 DROP INDEX uq_agent_chats_active_workspace;
 -- V18 이 노트 삭제 cascade 성능용으로 만든 인덱스. note_id 가 사라지므로 같이 간다.
@@ -34,7 +30,7 @@ ALTER TABLE agent_chats
   DROP COLUMN note_id,
   DROP COLUMN scope;
 
--- 남는 불변식은 이것 하나다 -- 유저·워크스페이스당 활성 대화 하나.
+-- 남는 불변식은 이것 하나다 -- 유저·워크스페이스당 활성 대화 하나. V36 이 이것마저 걷는다.
 CREATE UNIQUE INDEX uq_agent_chats_active
   ON agent_chats (user_id, workspace_id)
   WHERE active;
@@ -53,9 +49,6 @@ ALTER TABLE agent_chat_approvals
 -- ── 5. 턴 스코프와 근거 ──────────────────────────────────────
 -- 요청(무엇을 볼까)과 응답(무엇을 봤나)이 **같은 모양**을 쓴다. scope 는 title 이 비어 있고
 -- refs 는 채워져 있는 것만 다르다. kind 는 NOTE·PROJECT 둘뿐이다.
---
--- **번호 각주용 필드를 미리 두지 않는다.** 인용 단계는 다른 문턱 둘이 함께 통과해야 열리고
--- 둘 다 아직 없다. 비어 있는 필드가 "인용까지 준비됐다"로 읽히는 손해만 있다.
 --
 -- 인덱스를 안 만든다: 언제나 chat_id 로 이미 좁혀진 행을 읽고, 스코프로 메시지를 검색하는
 -- 요구가 없다. 생기면 그때 GIN 을 얹는다.
