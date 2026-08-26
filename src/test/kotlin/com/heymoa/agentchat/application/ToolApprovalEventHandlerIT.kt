@@ -1,6 +1,8 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.domain.AgentChat
+import com.heymoa.agentchat.domain.ScopeRef
+import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
@@ -33,8 +35,14 @@ class ToolApprovalEventHandlerIT(
     /** appendTool 호출 기록 — (content, toolName, decision, status, url). */
     private class Recorder {
         val calls = mutableListOf<List<String?>>()
-        val callback: (String, String, String?, String?, String?) -> Unit =
-            { content, toolName, decision, status, url -> calls += listOf(content, toolName, decision, status, url) }
+
+        /** 이 단계가 향한 곳. 링크가 되는 것(회의록·프로젝트)만 실린다. */
+        val refs = mutableListOf<List<ScopeRef>?>()
+        val callback: (String, String, String?, String?, String?, List<ScopeRef>?) -> Unit =
+            { content, toolName, decision, status, url, targets ->
+                calls += listOf(content, toolName, decision, status, url)
+                refs += targets
+            }
     }
 
     @Test
@@ -50,6 +58,8 @@ class ToolApprovalEventHandlerIT(
             "tool_approval_request",
             """{"approvalId":"0K9GVJT2C4AP1","toolCallId":"tc-1",""" +
                 """"tool":"linear.create_issue","summary":"Linear 이슈 생성"}""",
+            emptyMap(),
+            emptyMap(),
             emptyMap(),
             emptyMap(),
             null,
@@ -138,6 +148,8 @@ class ToolApprovalEventHandlerIT(
             """{"approvalId":"0K9GVJT2C4AP1","decision":"APPROVED"}""",
             emptyMap(),
             emptyMap(),
+            emptyMap(),
+            emptyMap(),
             null,
             recorder.callback,
         )
@@ -163,6 +175,8 @@ class ToolApprovalEventHandlerIT(
             """{"approvalId":"0K9GVJT2C4AP0","decision":"REJECTED"}""",
             emptyMap(),
             emptyMap(),
+            emptyMap(),
+            emptyMap(),
             null,
             recorder.callback,
         )
@@ -186,6 +200,8 @@ class ToolApprovalEventHandlerIT(
             resolved,
             emptyMap(),
             emptyMap(),
+            emptyMap(),
+            emptyMap(),
             null,
             recorder.callback,
         )
@@ -197,6 +213,8 @@ class ToolApprovalEventHandlerIT(
             "테스트",
             "tool_approval_resolved",
             resolved,
+            emptyMap(),
+            emptyMap(),
             emptyMap(),
             emptyMap(),
             null,
@@ -223,6 +241,8 @@ class ToolApprovalEventHandlerIT(
             """{"toolCallId":"tc-1","status":"success","summary":"APP-12 생성됨","url":"https://linear.app/i/APP-12"}""",
             mapOf("tc-1" to "linear.create_issue"),
             emptyMap(),
+            emptyMap(),
+            emptyMap(),
             null,
             recorder.callback,
         )
@@ -248,6 +268,8 @@ class ToolApprovalEventHandlerIT(
             """{"toolCallId":"tc-read","status":"success","summary":"이슈 3건 조회됨"}""",
             mapOf("tc-read" to "linear.list_issues"),
             emptyMap(),
+            emptyMap(),
+            emptyMap(),
             null,
             recorder.callback,
         )
@@ -256,6 +278,153 @@ class ToolApprovalEventHandlerIT(
         assertThat(recorder.calls).containsExactly(
             listOf("이슈 3건 조회됨", "linear.list_issues", null, "success", null),
         )
+    }
+
+    /**
+     * ★ **끝났다고 화면의 글자가 바뀌면 안 된다.**
+     *
+     * 도는 동안 화면에는 `tool_call_start` 의 한 줄(「회의록 읽기」)이 서 있다. 그런데
+     * 히스토리로 넘어가면 이 tee 가 굳힌 TOOL 행이 그 자리를 대신하고, 그 행의 content 가
+     * 「도구 실행 성공」이면 **사용자 눈에는 방금 읽던 글자가 딴것으로 치환된다.**
+     *
+     * 조회 도구의 `tool_call_result` 에는 summary 가 **안 실린다**(ai 가 모델용 덤프를 걷었다).
+     * 그래서 이 갈래가 이제 조회의 기본 경로다 — 예외가 아니라.
+     *
+     * 시작이 말한 것을 그대로 굳힌다. 없을 때만 status 기반 문구로 떨어진다.
+     */
+    @Test
+    fun `summary 없는 result는 시작이 말한 한 줄로 tee한다`() {
+        val userId = saveUserId()
+        val recorder = Recorder()
+
+        handler.handle(
+            chatId,
+            turnId,
+            userId,
+            "테스트",
+            "tool_call_result",
+            """{"toolCallId":"tc-read","status":"success"}""",
+            mapOf("tc-read" to "notes.read"),
+            emptyMap(),
+            mapOf("tc-read" to "회의록 읽기"),
+            emptyMap(),
+            null,
+            recorder.callback,
+        )
+
+        assertThat(recorder.calls).containsExactly(
+            listOf("회의록 읽기", "notes.read", null, "success", null),
+        )
+    }
+
+    /**
+     * 시작 라벨이 있어도 **결과가 할 말이 있으면 결과가 이긴다.** 쓰기 도구가 그렇다 —
+     * 「APP-1 이슈를 만들었습니다」가 「Linear 이슈 만들기」보다 뒤에 일어난 사실이다.
+     */
+    @Test
+    fun `result에 summary가 있으면 시작 라벨을 안 쓴다`() {
+        val userId = saveUserId()
+        val recorder = Recorder()
+
+        handler.handle(
+            chatId,
+            turnId,
+            userId,
+            "테스트",
+            "tool_call_result",
+            """{"toolCallId":"tc-w","status":"success","summary":"APP-1 이슈를 만들었습니다"}""",
+            mapOf("tc-w" to "linear.create_issue"),
+            emptyMap(),
+            mapOf("tc-w" to "Linear 이슈 만들기"),
+            emptyMap(),
+            null,
+            recorder.callback,
+        )
+
+        assertThat(recorder.calls).containsExactly(
+            listOf("APP-1 이슈를 만들었습니다", "linear.create_issue", null, "success", null),
+        )
+    }
+
+    /**
+     * ★ **흐를 때 서 있던 칩이 히스토리에서도 산다.**
+     *
+     * `tool_call_start` 가 나른 `target` 을 아무도 안 들고 있으면, 턴이 끝나 히스토리로
+     * 넘어가는 순간 도구 줄 아래의 회의록 칩과 머리글의 「회의록 N건」이 **사라진다** —
+     * 히스토리가 스트림보다 가난해서 마지막 프레임에 화면이 바뀐다.
+     *
+     * **제목은 안 굳힌다.** 읽을 때 `ScopeRefResolver` 가 지금 제목으로 덮는다.
+     */
+    @Test
+    fun `시작이 가리킨 회의록이 TOOL 행의 refs로 굳는다`() {
+        val userId = saveUserId()
+        val recorder = Recorder()
+        val target = ScopeRef(ScopeRefKind.NOTE, "0HZX2K7M9Q4AF", "주간 배포 회의")
+
+        handler.handle(
+            chatId,
+            turnId,
+            userId,
+            "테스트",
+            "tool_call_result",
+            """{"toolCallId":"tc-read","status":"success"}""",
+            mapOf("tc-read" to "notes.read"),
+            emptyMap(),
+            mapOf("tc-read" to "회의록 읽기"),
+            mapOf("tc-read" to target),
+            null,
+            recorder.callback,
+        )
+
+        assertThat(recorder.refs).containsExactly(listOf(target))
+    }
+
+    @Test
+    fun `가리킨 곳이 없으면 refs도 없다`() {
+        val userId = saveUserId()
+        val recorder = Recorder()
+
+        handler.handle(
+            chatId,
+            turnId,
+            userId,
+            "테스트",
+            "tool_call_result",
+            """{"toolCallId":"tc-read","status":"success"}""",
+            mapOf("tc-read" to "linear.list_teams"),
+            emptyMap(),
+            emptyMap(),
+            emptyMap(),
+            null,
+            recorder.callback,
+        )
+
+        assertThat(recorder.refs).containsExactly(null)
+    }
+
+    /**
+     * `query` 는 **id 가 없어 링크가 안 된다.** 질의 글자는 이미 라벨에 들어 있으므로
+     * (「전사 검색 · "배포"」) 버려도 잃는 것이 없다.
+     */
+    @Test
+    fun `질의 target은 안 굳힌다`() {
+        assertThat(
+            handler.extractTarget(
+                "tool_call_start",
+                """{"toolCallId":"tc-1","tool":"transcripts.search","target":{"kind":"query","title":"배포"}}""",
+            ),
+        ).isNull()
+    }
+
+    @Test
+    fun `회의록 target은 id와 함께 꺼낸다`() {
+        val found = handler.extractTarget(
+            "tool_call_start",
+            """{"toolCallId":"tc-1","tool":"notes.read",""" +
+                """"target":{"kind":"note","id":"0HZX2K7M9Q4AF","title":"주간 배포 회의"}}""",
+        )
+
+        assertThat(found).isEqualTo("tc-1" to ScopeRef(ScopeRefKind.NOTE, "0HZX2K7M9Q4AF", null))
     }
 
     @Test
@@ -271,6 +440,8 @@ class ToolApprovalEventHandlerIT(
             "tool_call_result",
             """{"toolCallId":"tc-미등록","status":"success"}""",
             mapOf("tc-1" to "linear.create_issue"),
+            emptyMap(),
+            emptyMap(),
             emptyMap(),
             null,
             recorder.callback,
@@ -291,6 +462,8 @@ class ToolApprovalEventHandlerIT(
             "테스트",
             "tool_call_result",
             """{"toolCallId":"tc-1","status":"error"}""",
+            emptyMap(),
+            emptyMap(),
             emptyMap(),
             emptyMap(),
             null,
@@ -329,6 +502,8 @@ class ToolApprovalEventHandlerIT(
             "json 아님",
             emptyMap(),
             emptyMap(),
+            emptyMap(),
+            emptyMap(),
             null,
             recorder.callback,
         )
@@ -339,6 +514,8 @@ class ToolApprovalEventHandlerIT(
             "테스트",
             "tool_approval_request",
             """{"approvalId":"0K9GVJT2C4AP1"}""",
+            emptyMap(),
+            emptyMap(),
             emptyMap(),
             emptyMap(),
             null,
@@ -353,6 +530,8 @@ class ToolApprovalEventHandlerIT(
             """{"approvalId":"0K9GVJT2C4AP1"}""",
             emptyMap(),
             emptyMap(),
+            emptyMap(),
+            emptyMap(),
             null,
             recorder.callback,
         )
@@ -363,6 +542,8 @@ class ToolApprovalEventHandlerIT(
             "테스트",
             "tool_call_result",
             """{"toolCallId":"tc-1"}""",
+            emptyMap(),
+            emptyMap(),
             emptyMap(),
             emptyMap(),
             null,
@@ -449,6 +630,8 @@ class ToolApprovalEventHandlerIT(
         "테스트",
         "tool_approval_request",
         """{"approvalId":"$approvalId","toolCallId":"tc-1","tool":"$tool","summary":"Linear 이슈 생성"}""",
+        emptyMap(),
+        emptyMap(),
         emptyMap(),
         emptyMap(),
         null,

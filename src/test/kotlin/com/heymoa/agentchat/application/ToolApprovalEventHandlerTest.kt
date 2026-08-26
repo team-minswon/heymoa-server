@@ -1,6 +1,7 @@
 package com.heymoa.agentchat.application
 
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import io.kotest.core.spec.style.DescribeSpec
@@ -33,8 +34,8 @@ class ToolApprovalEventHandlerTest :
 
         val turnId = "0K9GVJT2C4TRN"
 
-        val record: (String, String, String?, String?, String?) -> Unit =
-            { content, tool, decision, status, url -> teed += listOf(content, tool, decision, status, url) }
+        val record: (String, String, String?, String?, String?, List<ScopeRef>?) -> Unit =
+            { content, tool, decision, status, url, _ -> teed += listOf(content, tool, decision, status, url) }
 
         fun handle(
             event: String,
@@ -50,6 +51,8 @@ class ToolApprovalEventHandlerTest :
             json,
             toolCallIdToTool,
             toolCallIdToArgs,
+            emptyMap(),
+            emptyMap(),
             null,
             record,
         )

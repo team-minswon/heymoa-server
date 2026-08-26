@@ -68,9 +68,17 @@ class AgentChatMessage private constructor(
         require(chatId.length == 13) { "채팅 ID는 13자리여야 합니다." }
         require(content.isNotBlank()) { "메시지 내용은 비어 있을 수 없습니다." }
         when (role) {
+            // ★ **`refs` 로 「이 단계가 향한 곳」을 든다.**
+            //
+            // `scope` 는 여전히 못 든다 — 그것은 **사용자가 붙인 범위**라 USER 행의 것이다.
+            // `refs` 는 「에이전트가 본 것」이고, 도구 한 번이 향한 회의록이 정확히 그것이다.
+            //
+            // 이 값이 없으면 흐를 때 서 있던 회의록 칩과 머리글의 「회의록 N건」이 **턴이
+            // 끝나는 순간 사라진다** — 히스토리가 스트림보다 가난해서 마지막 프레임에 화면이
+            // 바뀐다. 읽는 쪽은 이미 `scope ?: refs` 로 둘을 겸해 읽는다.
             AgentChatMessageRole.TOOL -> {
                 require(!toolName.isNullOrBlank()) { "TOOL 메시지는 toolName이 필수입니다." }
-                require(scope == null && refs == null) { "TOOL 메시지는 스코프를 가질 수 없습니다." }
+                require(scope == null) { "TOOL 메시지는 사용자가 붙인 범위를 가질 수 없습니다." }
             }
 
             AgentChatMessageRole.USER -> {
@@ -156,6 +164,13 @@ class AgentChatMessage private constructor(
                 null,
             )
 
+        /**
+         * 도구 한 번의 기록. `refs` 는 **그 도구가 향한 곳**이다(회의록·프로젝트).
+         *
+         * **제목을 떼고 저장한다** — `createUser` 와 같은 이유다. 읽을 때
+         * `ScopeRefResolver` 가 지금 제목으로 덮으므로 굳혀 둔 제목은 아무도 안 읽고,
+         * 그 사이 이름이 바뀌거나 권한을 잃으면 raw 행만 옛 제목을 들고 남는다.
+         */
         fun createTool(
             chatId: String,
             turnId: String?,
@@ -164,13 +179,14 @@ class AgentChatMessage private constructor(
             toolDecision: String?,
             toolStatus: String?,
             toolUrl: String?,
+            refs: List<ScopeRef>? = null,
         ): AgentChatMessage = AgentChatMessage(
             chatId,
             turnId,
             AgentChatMessageRole.TOOL,
             content,
             null,
-            null,
+            refs?.map { it.copy(title = null) }?.ifEmpty { null },
             toolName,
             toolDecision,
             toolStatus,

@@ -97,6 +97,12 @@ class RelayAgentChatMessageService(
             val toolCallIdToTool = mutableMapOf<String, String>()
             // 인자는 `tool_call_start` 하나로만 온다. 승인 등록이 `toolCallId` 로 여기서 찾는다.
             val toolCallIdToArgs = mutableMapOf<String, String>()
+            // 시작이 말한 사람 말 한 줄. 결과에 할 말이 없을 때 TOOL 행이 이것을 굳힌다 —
+            // 안 그러면 턴이 끝나는 순간 화면의 글자가 딴것으로 치환된다.
+            val toolCallIdToLabel = mutableMapOf<String, String>()
+            // 이 단계가 향한 곳(회의록·프로젝트). TOOL 행의 `refs` 로 굳혀야 흐를 때 서 있던
+            // 칩과 머리글의 개수가 히스토리에서도 산다.
+            val toolCallIdToTarget = mutableMapOf<String, ScopeRef>()
             var terminalEvent: Pair<String, String>? = null
             val dispatch: (() -> Unit, (String, String) -> Unit) -> String? = if (resumeApprovalId != null) {
                 { onLine, onEvent ->
@@ -148,6 +154,10 @@ class RelayAgentChatMessageService(
                         ?.let { (toolCallId, tool) -> toolCallIdToTool[toolCallId] = tool }
                     toolApprovalEventHandler.extractArgs(name, data)
                         ?.let { (toolCallId, args) -> toolCallIdToArgs[toolCallId] = args }
+                    toolApprovalEventHandler.extractLabel(name, data)
+                        ?.let { (toolCallId, label) -> toolCallIdToLabel[toolCallId] = label }
+                    toolApprovalEventHandler.extractTarget(name, data)
+                        ?.let { (toolCallId, target) -> toolCallIdToTarget[toolCallId] = target }
                 }
                 // 승인 3종은 등록·확정·TOOL tee를 태우되 passthrough도 유지한다(터미널 아님).
                 var registeredApprovalId: String? = null
@@ -161,6 +171,8 @@ class RelayAgentChatMessageService(
                         data,
                         toolCallIdToTool,
                         toolCallIdToArgs,
+                        toolCallIdToLabel,
+                        toolCallIdToTarget,
                         resumeTool,
                     ) {
                             content,
@@ -168,6 +180,7 @@ class RelayAgentChatMessageService(
                             decision,
                             status,
                             url,
+                            refs,
                         ->
                         appendAgentChatMessageHandler.appendTool(
                             chatId,
@@ -177,6 +190,7 @@ class RelayAgentChatMessageService(
                             decision,
                             status,
                             url,
+                            refs,
                         )
                     }
                 }
