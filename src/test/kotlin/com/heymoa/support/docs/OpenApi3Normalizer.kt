@@ -71,6 +71,10 @@ object OpenApi3Normalizer {
         contractSchemas.properties().forEach { (name, schema) -> schemas.set<JsonNode>(name, schema) }
         normalizeContextSnapshotResponse(schemas.path("ContextClassificationSnapshotResponse"))
         normalizeContextRunResponse(schemas.path("ContextClassificationRunResponse"))
+        normalizeContextCandidateSnapshotResponse(schemas.path("ContextCandidateSnapshotResponse"))
+        normalizeContextCandidateRevisionHistoryResponse(
+            schemas.path("ContextCandidateRevisionHistoryResponse"),
+        )
     }
 
     private fun normalizeContextSnapshotQuery(root: ObjectNode) {
@@ -115,7 +119,7 @@ object OpenApi3Normalizer {
         properties.set<ObjectNode>("meetingEnded", jsonMapper.createObjectNode().put("type", "boolean"))
         properties.set<ObjectNode>(
             "boundarySequence",
-            integerSchema("int64").put("nullable", true),
+            integerSchema("int64").put("minimum", 0).put("nullable", true),
         )
     }
 
@@ -150,6 +154,37 @@ object OpenApi3Normalizer {
         properties.set<ObjectNode>("appliedOperationCount", boundedCountSchema())
         properties.set<ObjectNode>("appliedSemanticUnitCount", boundedCountSchema())
         properties.set<ObjectNode>("appliedAt", refSchema("UtcMillisTimestamp").put("nullable", true))
+    }
+
+    private fun normalizeContextCandidateSnapshotResponse(schema: JsonNode) {
+        val data = schema.path("properties").path("data") as? ObjectNode ?: return
+        data.put("additionalProperties", false)
+        data.putArray("required").add("candidates").add("appliedRanges")
+        data.putObject("properties").apply {
+            set<ObjectNode>(
+                "candidates",
+                arrayOfRef("ContextCandidateRevision")
+                    .put("description", "(createdSequence, candidateId) 오름차순. OPEN/CLOSED를 모두 포함한다."),
+            )
+            set<ObjectNode>(
+                "appliedRanges",
+                arrayOfRef("ContextClassificationAppliedRange")
+                    .put("description", "(fromSequence, toSequence, runKey) 오름차순. successful run 전체다."),
+            )
+        }
+    }
+
+    private fun normalizeContextCandidateRevisionHistoryResponse(schema: JsonNode) {
+        val data = schema.path("properties").path("data") as? ObjectNode ?: return
+        data.put("additionalProperties", false)
+        data.putArray("required").add("candidateId").add("revisions")
+        data.putObject("properties").apply {
+            set<ObjectNode>("candidateId", refSchema("Tsid"))
+            set<ObjectNode>(
+                "revisions",
+                arrayOfRef("ContextCandidateRevision").put("description", "revision 오름차순"),
+            )
+        }
     }
 
     private fun boundedCountSchema() = integerSchema("int32").put("minimum", 0).put("maximum", 7)
@@ -416,8 +451,12 @@ object OpenApi3Normalizer {
     private fun analysisSucceededCallbackSchema(): ObjectNode = jsonMapper.createObjectNode().apply {
         put("title", "AnalysisSucceededCallback")
         put("type", "object")
-        putArray("required").add("status").add("sections")
+        putArray("required").add("analysisId").add("status").add("sections")
         putObject("properties").apply {
+            set<ObjectNode>(
+                "analysisId",
+                refSchema("Tsid").put("description", "분석 Job을 특정하는 것은 경로 변수다. 이 필드는 읽지 않고 대조용으로만 온다"),
+            )
             putObject("status").apply {
                 put("type", "string")
                 put("description", "SUCCEEDED 고정")
@@ -574,6 +613,33 @@ object OpenApi3Normalizer {
             set<ObjectNode>("lastEvidenceSequence", integerSchema("int64").put("minimum", 1).put("nullable", true))
             set<ObjectNode>("aiSemanticRevisionCount", integerSchema("int32").put("minimum", 0).put("nullable", true))
         }
+        putArray("oneOf").apply {
+            addObject().apply {
+                put("title", "OpenCandidate")
+                putArray("required").add("status").add("closeReason")
+                putObject("properties").apply {
+                    putObject("status").put("type", "string").putArray("enum").add("OPEN")
+                    putObject("closeReason").put("nullable", true).putArray("enum").addNull()
+                }
+            }
+            addObject().apply {
+                put("title", "RetractedCandidate")
+                putArray("required").add("status").add("closeReason")
+                putObject("properties").apply {
+                    putObject("status").put("type", "string").putArray("enum").add("CLOSED")
+                    putObject("closeReason").put("type", "string").putArray("enum").add("RETRACTED")
+                }
+            }
+            addObject().apply {
+                put("title", "ResolvedQuestion")
+                putArray("required").add("kind").add("status").add("closeReason")
+                putObject("properties").apply {
+                    putObject("kind").put("type", "string").putArray("enum").add("QUESTION")
+                    putObject("status").put("type", "string").putArray("enum").add("CLOSED")
+                    putObject("closeReason").put("type", "string").putArray("enum").add("RESOLVED")
+                }
+            }
+        }
     }
 
     private fun analysisCandidateEvidenceLinkSchema(): ObjectNode = jsonMapper.createObjectNode().apply {
@@ -591,8 +657,12 @@ object OpenApi3Normalizer {
     private fun analysisFailedCallbackSchema(): ObjectNode = jsonMapper.createObjectNode().apply {
         put("title", "AnalysisFailedCallback")
         put("type", "object")
-        putArray("required").add("status").add("error")
+        putArray("required").add("analysisId").add("status").add("error")
         putObject("properties").apply {
+            set<ObjectNode>(
+                "analysisId",
+                refSchema("Tsid").put("description", "분석 Job을 특정하는 것은 경로 변수다. 이 필드는 읽지 않고 대조용으로만 온다"),
+            )
             putObject("status").apply {
                 put("type", "string")
                 put("description", "FAILED 고정")
