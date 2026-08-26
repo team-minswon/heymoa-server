@@ -87,6 +87,44 @@ class AgentChatStreamPumpTest {
         verify(exactly = 0) { emitter.complete() }
     }
 
+    /**
+     * ★ **취소된 턴의 꼬리가 다음 질문의 답에 섞이던 자리.**
+     *
+     * 「중지」는 턴 행을 `CANCELLED` 로 굳히고 `turn_cancelled` 를 쏘지만, **릴레이는
+     * 그것을 곧바로 모른다** — 진전 확인이 `PROGRESS_INTERVAL`(1.5초)마다라 그 사이의
+     * 토큰이 계속 버퍼로 나간다. 그것들은 `turn_cancelled`(= 재생 울타리) **뒤**에 쌓이므로
+     * 다음 질문의 구독이 붙는 순간 통째로 부어진다.
+     *
+     * 화면에서는 **2번 질문의 답 자리에 1번 답의 나머지가 먼저 흐르다가**, 2번의
+     * `message_end` 가 오면 본문이 통째로 갈리며 제자리를 찾는 것으로 보였다.
+     *
+     * 새 턴의 `startSeq`(= 이 턴 직전의 마지막 번호)를 `drainThrough` 로 주면 그 아래는
+     * 전부 지난 턴의 것이라 버린다.
+     */
+    @Test
+    fun `지난 턴의 늦은 프레임은 새 턴의 스트림에 안 섞인다`() {
+        val emitter = mockk<SseEmitter>(relaxed = true)
+        // 1번 턴이 40번까지 쓰고 중지됐다. 새 턴은 그 뒤(41)부터 쓴다.
+        val startSeq = 40L
+        val done = runPump("c1", emitter, drainThrough = startSeq)
+
+        // 취소를 아직 모르는 릴레이가 1번 턴의 토큰을 계속 민다.
+        buffer.publish("c1", "token", """{"delta":"앞 답의 꼬리"}""") { 38L }
+        buffer.publish("c1", "token", """{"delta":"도 계속"}""") { 39L }
+        // 새 턴의 첫 프레임.
+        buffer.publish("c1", "turn_started", """{"turnId":"0K9GVJT2C4Q2A"}""") { 41L }
+        buffer.publish("c1", "message_end", """{"messageId":"m2"}""") { 42L }
+
+        assertThat(done.await(5, TimeUnit.SECONDS)).isTrue()
+        val sent = mutableListOf<SseEmitter.SseEventBuilder>()
+        verify { emitter.send(capture(sent)) }
+        val frames = sent.map { it.build().joinToString("") { part -> part.data.toString() } }
+        assertThat(frames.joinToString("\n"))
+            .doesNotContain("앞 답의 꼬리")
+            .doesNotContain("도 계속")
+            .contains("0K9GVJT2C4Q2A")
+    }
+
     @Test
     fun `실패와 취소 프레임도 스트림을 닫는다`() {
         assertThat(STREAM_CLOSING_EVENTS).contains("turn_failed", "turn_cancelled", "message_end")
