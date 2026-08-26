@@ -407,7 +407,7 @@ class RelayAgentChatMessageServiceIT(
     }
 
     @Test
-    fun `연동 토큰과 워크스페이스를 AI 요청에 동봉한다`() {
+    fun `연동 토큰과 워크스페이스와 턴 id 를 AI 요청에 동봉한다`() {
         val fixture = saveFixture()
         toolConnectionJpaRepository.saveAndFlush(
             ToolConnection.create(
@@ -431,6 +431,9 @@ class RelayAgentChatMessageServiceIT(
         // 대화가 워크스페이스에 매달리므로 scope 문자열이 아니라 workspaceId 가 실린다.
         assertThat(body).contains("toolCredentials").contains("linear").contains("linear-access-token")
             .contains(fixture.workspaceId).contains("\"requestedBy\":\"테스트\"")
+            // **DB 가 만든 진짜 턴 id 다.** `AgentChatSseClientIT` 는 DTO 를 손으로 지어 넣으므로
+            // 「조립하는 쪽이 값을 안 넘긴다」를 못 잡는다 — 그 구간을 여기가 본다 (APP-482).
+            .contains("\"turnId\":\"$turnId\"")
     }
 
     @Test
@@ -554,8 +557,11 @@ class RelayAgentChatMessageServiceIT(
         )
 
         // **재개는 승인 엔드포인트로 간다** — 메시지 엔드포인트가 아니다.
-        assertThat(server.takeRequest().path)
+        val resumed = server.takeRequest()
+        assertThat(resumed.path)
             .isEqualTo("/internal/v1/agent-chats/$chatId/approvals/0K9GVJT2C4AP1/resolve")
+        // **재개도 같은 턴이다.** 여기가 비면 승인 뒤 절반이 ai 로그에서 앞 절반과 안 이어진다.
+        assertThat(resumed.body.readUtf8()).contains("\"turnId\":\"$turnId\"")
         assertThat(watcher.names())
             .containsExactly("tool_approval_resolved", "tool_call_result", "message_end")
         assertThat(toolApprovalJpaRepository.findAll().single { it.id == "0K9GVJT2C4AP1" }.status)

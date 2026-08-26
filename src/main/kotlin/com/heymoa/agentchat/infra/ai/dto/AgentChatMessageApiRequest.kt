@@ -13,5 +13,10 @@ data class AgentChatMessageApiRequest(
     val noteIds: List<String>,
     val projectIds: List<String>,
     val requestedBy: String,
+    /**
+     * server 가 이 실행에 붙인 턴 id. **ai 는 검사하지 않고 로그와 trace 를 잇는 데만 쓴다** —
+     * 한 사고를 두 레포의 로그에서 같은 열쇠로 찾기 위한 것이다 (APP-482).
+     */
+    val turnId: String,
     val toolCredentials: Map<String, String>,
 )

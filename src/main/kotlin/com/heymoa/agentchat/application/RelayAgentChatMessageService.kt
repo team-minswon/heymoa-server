@@ -102,6 +102,7 @@ class RelayAgentChatMessageService(
                 { onLine, onEvent ->
                     dispatchAgentChatHandler.resume(
                         chatId,
+                        turnId,
                         resumeApprovalId,
                         requireNotNull(decision),
                         chat.workspaceId,
@@ -117,6 +118,7 @@ class RelayAgentChatMessageService(
                 { onLine, onEvent ->
                     dispatchAgentChatHandler.stream(
                         chatId,
+                        turnId,
                         chat.workspaceId,
                         scope,
                         requestedBy,

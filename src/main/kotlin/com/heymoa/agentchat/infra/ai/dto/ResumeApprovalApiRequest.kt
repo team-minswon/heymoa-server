@@ -14,5 +14,7 @@ data class ResumeApprovalApiRequest(
     val noteIds: List<String>,
     val projectIds: List<String>,
     val requestedBy: String,
+    /** 재개도 같은 턴이다. **1차 스트림과 같은 값**이 실려야 로그가 한 줄로 이어진다. */
+    val turnId: String,
     val toolCredentials: Map<String, String>,
 )

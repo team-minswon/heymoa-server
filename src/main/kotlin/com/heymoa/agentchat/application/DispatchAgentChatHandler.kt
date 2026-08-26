@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component
 class DispatchAgentChatHandler(private val agentChatSseClient: AgentChatSseClient) {
     fun stream(
         chatId: String,
+        turnId: String,
         workspaceId: String,
         scope: List<ScopeRef>,
         requestedBy: String,
@@ -32,6 +33,7 @@ class DispatchAgentChatHandler(private val agentChatSseClient: AgentChatSseClien
             noteIds = scope.filter { it.kind == ScopeRefKind.NOTE }.map { it.id },
             projectIds = scope.filter { it.kind == ScopeRefKind.PROJECT }.map { it.id },
             requestedBy = requestedBy,
+            turnId = turnId,
             toolCredentials = toolCredentials,
         )
         return agentChatSseClient.stream(chatId, request, onLine, onEvent)
@@ -48,6 +50,7 @@ class DispatchAgentChatHandler(private val agentChatSseClient: AgentChatSseClien
      */
     fun resume(
         chatId: String,
+        turnId: String,
         approvalId: String,
         decision: String,
         workspaceId: String,
@@ -67,6 +70,7 @@ class DispatchAgentChatHandler(private val agentChatSseClient: AgentChatSseClien
             noteIds = scope.filter { it.kind == ScopeRefKind.NOTE }.map { it.id },
             projectIds = scope.filter { it.kind == ScopeRefKind.PROJECT }.map { it.id },
             requestedBy = requestedBy,
+            turnId = turnId,
             toolCredentials = toolCredentials,
         ),
         onLine,

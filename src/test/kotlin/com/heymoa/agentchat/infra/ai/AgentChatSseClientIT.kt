@@ -19,6 +19,7 @@ class AgentChatSseClientIT(private val client: AgentChatSseClient) : AbstractInt
         noteIds = emptyList(),
         projectIds = emptyList(),
         requestedBy = "테스트",
+        turnId = "0K9TURN00001Z",
         // 빈 맵이면 필드가 통째로 빠져도 본문이 그럴듯해 보인다. 값을 실어야 유실이 드러난다.
         toolCredentials = mapOf("LINEAR" to "lin-at-1"),
     )
@@ -38,6 +39,9 @@ class AgentChatSseClientIT(private val client: AgentChatSseClient) : AbstractInt
             .contains("\"projectIds\":[]")
             .contains("\"workspaceId\":\"0HZX2K7M9Q4AB\"")
             .contains("\"requestedBy\":\"테스트\"")
+            // **로그를 잇는 유일한 열쇠다.** 빠져도 SSE 파싱은 멀쩡해서, 사고가 난 뒤에야
+            // 두 레포의 로그가 서로를 못 찾는 것으로 드러난다 (APP-482).
+            .contains("\"turnId\":\"0K9TURN00001Z\"")
             .contains("\"toolCredentials\":{\"LINEAR\":\"lin-at-1\"}")
     }
 
@@ -194,6 +198,8 @@ class AgentChatSseClientIT(private val client: AgentChatSseClient) : AbstractInt
         assertThat(recorded.getHeader("Upgrade")).isNull()
         assertThat(recorded.body.readUtf8())
             .contains("\"decision\":\"APPROVED\"")
+            // 재개도 같은 턴이다 — 1차 스트림과 같은 값이 실려야 로그가 한 줄로 이어진다.
+            .contains("\"turnId\":\"0K9TURN00001Z\"")
             // **토큰을 그 자리에서 다시 꺼낸다** — 턴을 열 때 꺼낸 것은 이미 죽어 있을 수 있다.
             .contains("\"toolCredentials\":{\"LINEAR\":\"lin-at-1\"}")
     }
@@ -218,6 +224,7 @@ class AgentChatSseClientIT(private val client: AgentChatSseClient) : AbstractInt
             .contains("\"message\":\"안녕\"")
             .contains("\"workspaceId\":\"0HZX2K7M9Q4AB\"")
             .contains("\"requestedBy\":\"테스트\"")
+            .contains("\"turnId\":\"0K9TURN00001Z\"")
     }
 
     private fun resumeRequest(decision: String, credentials: Map<String, String>) = ResumeApprovalApiRequest(
@@ -227,6 +234,7 @@ class AgentChatSseClientIT(private val client: AgentChatSseClient) : AbstractInt
         noteIds = emptyList(),
         projectIds = emptyList(),
         requestedBy = "테스트",
+        turnId = "0K9TURN00001Z",
         toolCredentials = credentials,
     )
 }
