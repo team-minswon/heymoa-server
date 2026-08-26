@@ -10,11 +10,11 @@ import com.heymoa.contextclassification.domain.ContextClassificationRunStatus
 import com.heymoa.contextclassification.domain.ContextEvidenceRole
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
-import com.heymoa.support.fixture.TestTsid
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
+import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -35,10 +35,11 @@ class ContextClassificationAtomicityIT(
     fun `apply 중 실패하면 rejected invalid만 남고 candidate와 outbox는 모두 rollback한다`() {
         val source = source()
         val snapshot = snapshotService(source.noteId, 0, 1, null)
+        val runKey = TSID.Factory.getTsid().toString()
         val command = command(
             source,
             snapshot.snapshotKey,
-            "rollback-run",
+            runKey,
             listOf(
                 CreateDelta(0, ContextCandidateKind.DECISION, "정상 후보", listOf(evidence()), emptyList()),
                 CreateDelta(1, ContextCandidateKind.DECISION, "근거 없는 후보", emptyList(), emptyList()),
@@ -50,7 +51,7 @@ class ContextClassificationAtomicityIT(
         assertThat(count("context_candidates")).isZero()
         assertThat(count("context_candidate_revisions")).isZero()
         assertThat(count("context_outbox_events")).isZero()
-        assertThat(runRepository.findByRunKey(TestTsid.of("rollback-run"))?.status)
+        assertThat(runRepository.findByRunKey(runKey)?.status)
             .isEqualTo(ContextClassificationRunStatus.REJECTED_INVALID)
     }
 
@@ -58,17 +59,18 @@ class ContextClassificationAtomicityIT(
     fun `재계산 payloadHash가 다르면 tx1 run도 만들지 않는다`() {
         val source = source()
         val snapshot = snapshotService(source.noteId, 0, 1, null)
+        val runKey = TSID.Factory.getTsid().toString()
         val command = command(
             source,
             snapshot.snapshotKey,
-            "hash-rejected-before-tx1",
+            runKey,
             listOf(CreateDelta(0, ContextCandidateKind.DECISION, "후보", listOf(evidence()), emptyList())),
         ).copy(calculatedPayloadHash = "f".repeat(64))
 
         assertThatThrownBy { applyService(command) }
             .isInstanceOf(ContextApplyInvalidException::class.java)
 
-        assertThat(runRepository.findByRunKey(TestTsid.of("hash-rejected-before-tx1"))).isNull()
+        assertThat(runRepository.findByRunKey(runKey)).isNull()
         assertThat(count("context_candidates")).isZero()
     }
 
@@ -76,14 +78,15 @@ class ContextClassificationAtomicityIT(
     fun `terminal run 재전송은 ledger와 outbox를 늘리지 않고 같은 응답을 replay한다`() {
         val source = source()
         val snapshot = snapshotService(source.noteId, 0, 1, null)
+        val runKey = TSID.Factory.getTsid().toString()
         val command = command(
             source,
             snapshot.snapshotKey,
-            "terminal-replay",
+            runKey,
             listOf(CreateDelta(0, ContextCandidateKind.DECISION, "후보", listOf(evidence()), emptyList())),
         )
         val first = applyService(command)
-        val firstTerminalBody = runRepository.findByRunKey(TestTsid.of("terminal-replay"))?.terminalBody
+        val firstTerminalBody = runRepository.findByRunKey(runKey)?.terminalBody
 
         val second = applyService(command)
 
@@ -91,7 +94,7 @@ class ContextClassificationAtomicityIT(
         assertThat(count("context_candidates")).isEqualTo(1)
         assertThat(count("context_candidate_revisions")).isEqualTo(1)
         assertThat(count("context_outbox_events")).isEqualTo(1)
-        assertThat(runRepository.findByRunKey(TestTsid.of("terminal-replay"))?.terminalBody)
+        assertThat(runRepository.findByRunKey(runKey)?.terminalBody)
             .isEqualTo(firstTerminalBody)
             .contains("\"status\":\"APPLIED\"")
     }
@@ -99,10 +102,11 @@ class ContextClassificationAtomicityIT(
     @Test
     fun `낡은 snapshot은 terminal REJECTED_STALE로 남고 재전송도 같은 오류를 replay한다`() {
         val source = source()
+        val runKey = TSID.Factory.getTsid().toString()
         val command = command(
             source,
             "f".repeat(64),
-            "stale-replay",
+            runKey,
             listOf(CreateDelta(0, ContextCandidateKind.DECISION, "후보", listOf(evidence()), emptyList())),
         )
 
@@ -111,9 +115,9 @@ class ContextClassificationAtomicityIT(
                 .isInstanceOf(ContextTerminalReplayException::class.java)
         }
 
-        assertThat(runRepository.findByRunKey(TestTsid.of("stale-replay"))?.status)
+        assertThat(runRepository.findByRunKey(runKey)?.status)
             .isEqualTo(ContextClassificationRunStatus.REJECTED_STALE)
-        val rejectedRun = runRepository.findByRunKey(TestTsid.of("stale-replay"))
+        val rejectedRun = runRepository.findByRunKey(runKey)
         assertThat(rejectedRun?.terminalHttpStatus).isEqualTo(409)
         assertThat(rejectedRun?.terminalErrorCode).isEqualTo("CONTEXT_SNAPSHOT_STALE")
         assertThat(rejectedRun?.terminalBody).isEqualTo(
@@ -135,7 +139,7 @@ class ContextClassificationAtomicityIT(
             command(
                 source,
                 snapshot.snapshotKey,
-                "later-segment",
+                TSID.Factory.getTsid().toString(),
                 listOf(CreateDelta(0, ContextCandidateKind.DECISION, "후보", listOf(evidence()), emptyList())),
             ),
         )
@@ -157,7 +161,7 @@ class ContextClassificationAtomicityIT(
     private fun command(source: Source, snapshotKey: String, runKey: String, deltas: List<CreateDelta>) =
         ApplyContextClassificationCommand(
             noteId = source.noteId,
-            runKey = TestTsid.of(runKey),
+            runKey = runKey,
             payloadHash = runKey.padEnd(64, '0'),
             snapshotKey = snapshotKey,
             fromSequence = 1,

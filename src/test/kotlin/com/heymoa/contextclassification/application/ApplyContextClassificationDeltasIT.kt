@@ -20,11 +20,11 @@ import com.heymoa.contextclassification.domain.ContextClassificationRunStatus
 import com.heymoa.contextclassification.domain.ContextEvidenceRole
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
-import com.heymoa.support.fixture.TestTsid
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
+import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
@@ -42,9 +42,10 @@ class ApplyContextClassificationDeltasIT(
     @Test
     fun `CREATE AMEND CORRECT RETRACT는 revision과 provenance를 순서대로 남긴다`() {
         val source = source()
+        val createRunKey = TSID.Factory.getTsid().toString()
         val created = apply(
             source,
-            "create-run",
+            createRunKey,
             CreateDelta(0, ContextCandidateKind.DECISION, "초안", evidence(), emptyList()),
         )
         val candidateId = created.candidateIds.single()
@@ -52,7 +53,8 @@ class ApplyContextClassificationDeltasIT(
             jdbcTemplate.queryForMap(
                 """SELECT line_no, line_source, start_offset, end_offset, rendered_text_hash
                      FROM context_candidate_evidence WHERE run_id =
-                     (SELECT id FROM context_classification_runs WHERE run_key = '${TestTsid.of("create-run")}')""",
+                     (SELECT id FROM context_classification_runs WHERE run_key = ?)""",
+                createRunKey,
             ),
         ).containsAllEntriesOf(
             mapOf(
@@ -66,12 +68,12 @@ class ApplyContextClassificationDeltasIT(
 
         apply(
             source,
-            "amend-run",
+            TSID.Factory.getTsid().toString(),
             AmendDelta(0, candidateId, 1, "보강", evidence(), emptyList()),
         )
         apply(
             source,
-            "correct-run",
+            TSID.Factory.getTsid().toString(),
             CorrectDelta(
                 0,
                 candidateId,
@@ -86,7 +88,7 @@ class ApplyContextClassificationDeltasIT(
         )
         val retracted = apply(
             source,
-            "retract-run",
+            TSID.Factory.getTsid().toString(),
             RetractDelta(0, candidateId, 3, listOf(ContextEvidence(ContextEvidenceRole.RETRACTS, 1)), emptyList()),
         )
 
@@ -117,13 +119,13 @@ class ApplyContextClassificationDeltasIT(
         val source = source()
         val candidateId = apply(
             source,
-            "create-exact-content",
+            TSID.Factory.getTsid().toString(),
             CreateDelta(0, ContextCandidateKind.DECISION, "결정", evidence(), emptyList()),
         ).candidateIds.single()
 
         val amended = apply(
             source,
-            "amend-exact-content",
+            TSID.Factory.getTsid().toString(),
             AmendDelta(0, candidateId, 1, " 결정\n", evidence(), emptyList()),
         )
 
@@ -140,15 +142,16 @@ class ApplyContextClassificationDeltasIT(
     @Test
     fun `RESOLVE는 질문을 닫고 결과 후보와 관계를 한 번에 만든다`() {
         val source = source()
+        val resolveRunKey = TSID.Factory.getTsid().toString()
         val questionId = apply(
             source,
-            "question-run",
+            TSID.Factory.getTsid().toString(),
             CreateDelta(0, ContextCandidateKind.QUESTION, "언제 배포합니까", evidence(), emptyList()),
         ).candidateIds.single()
 
         val result = apply(
             source,
-            "resolve-run",
+            resolveRunKey,
             ResolveDelta(
                 outputOrdinal = 0,
                 targetCandidateId = questionId,
@@ -182,7 +185,7 @@ class ApplyContextClassificationDeltasIT(
                 "status" to "OPEN",
                 "origin" to "AI_CLASSIFIER",
                 "actor_type" to "AI",
-                "source_run_key" to TestTsid.of("resolve-run"),
+                "source_run_key" to resolveRunKey,
                 "note_id" to source.noteId,
                 "created_sequence" to 1L,
                 "last_evidence_sequence" to 1L,
@@ -198,10 +201,9 @@ class ApplyContextClassificationDeltasIT(
                 """SELECT COUNT(*) FROM context_operation_revision_links l
                      JOIN context_candidate_revisions r
                        ON r.candidate_id = l.candidate_id AND r.revision_no = l.candidate_revision
-                    WHERE l.run_id = (SELECT id FROM context_classification_runs WHERE run_key = '${TestTsid.of(
-                    "resolve-run",
-                )}')
+                    WHERE l.run_id = (SELECT id FROM context_classification_runs WHERE run_key = ?)
                       AND r.candidate_id = ?""",
+                resolveRunKey,
                 questionId,
             ),
         ).isEqualTo(2)
@@ -246,18 +248,20 @@ class ApplyContextClassificationDeltasIT(
     @Test
     fun `empty all-drop partial 결과와 drop 감사를 구분한다`() {
         val source = source()
+        val emptyRunKey = TSID.Factory.getTsid().toString()
+        val allDropRunKey = TSID.Factory.getTsid().toString()
 
-        val empty = apply(source, "empty-run", emptyList(), emptyList(), false)
+        val empty = apply(source, emptyRunKey, emptyList(), emptyList(), false)
         val rejected = apply(
             source,
-            "all-drop-run",
+            allDropRunKey,
             emptyList(),
             listOf(DroppedContextDelta(0, "SCHEMA_INVALID")),
             true,
         )
         val partial = apply(
             source,
-            "partial-run",
+            TSID.Factory.getTsid().toString(),
             listOf(CreateDelta(0, ContextCandidateKind.DECISION, "부분 적용", evidence(), emptyList())),
             listOf(DroppedContextDelta(1, "UNKNOWN_LINE")),
             true,
@@ -272,7 +276,8 @@ class ApplyContextClassificationDeltasIT(
         assertThat(
             jdbcTemplate.queryForMap(
                 """SELECT from_sequence, to_sequence, raw_delta_saturated, semantic_unit_saturated
-                     FROM context_classification_runs WHERE run_key = '${TestTsid.of("empty-run")}'""",
+                     FROM context_classification_runs WHERE run_key = ?""",
+                emptyRunKey,
             ),
         ).containsAllEntriesOf(
             mapOf(
@@ -284,9 +289,8 @@ class ApplyContextClassificationDeltasIT(
         )
         assertThat(
             jdbcTemplate.queryForMap(
-                "SELECT from_sequence, to_sequence FROM context_classification_runs WHERE run_key = '${TestTsid.of(
-                    "all-drop-run",
-                )}'",
+                "SELECT from_sequence, to_sequence FROM context_classification_runs WHERE run_key = ?",
+                allDropRunKey,
             ).values,
         ).containsOnlyNulls()
     }
@@ -316,7 +320,7 @@ class ApplyContextClassificationDeltasIT(
         return applyService(
             ApplyContextClassificationCommand(
                 noteId = source.noteId,
-                runKey = TestTsid.of(runKey),
+                runKey = runKey,
                 payloadHash = runKey.padEnd(64, '0'),
                 snapshotKey = snapshot.snapshotKey,
                 fromSequence = 1,

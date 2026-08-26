@@ -10,11 +10,11 @@ import com.heymoa.contextclassification.domain.ContextClassificationRunStatus
 import com.heymoa.contextclassification.domain.ContextEvidenceRole
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
-import com.heymoa.support.fixture.TestTsid
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
+import io.hypersistence.tsid.TSID
 import io.micrometer.core.instrument.Metrics
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -36,11 +36,13 @@ class ContextClassificationWindowApplyIT(
         val source = source()
         val snapshot = snapshotService(source.noteId, 24, 32, 1)
 
-        val result = applyService(command(source, snapshot.snapshotKey, "explicit-range", 1, false))
+        val runKey = TSID.Factory.getTsid().toString()
+
+        val result = applyService(command(source, snapshot.snapshotKey, runKey, 1, false))
 
         assertThat(result.status).isEqualTo(ContextClassificationRunStatus.APPLIED)
         assertThat(result.candidateIds).hasSize(1)
-        assertThat(status("explicit-range")).isEqualTo("APPLIED")
+        assertThat(status(runKey)).isEqualTo("APPLIED")
     }
 
     @Test
@@ -49,7 +51,9 @@ class ContextClassificationWindowApplyIT(
         val snapshot = snapshotService(source.noteId, 24, 32, 1)
         val before = legacyFallbackCount()
 
-        val result = applyService(command(source, snapshot.snapshotKey, "legacy-range", null, true))
+        val result = applyService(
+            command(source, snapshot.snapshotKey, TSID.Factory.getTsid().toString(), null, true),
+        )
 
         assertThat(result.status).isEqualTo(ContextClassificationRunStatus.APPLIED)
         assertThat(legacyFallbackCount()).isEqualTo(before + 1.0)
@@ -61,12 +65,14 @@ class ContextClassificationWindowApplyIT(
         val snapshot = snapshotService(source.noteId, 24, 32, 1)
         val before = legacyFallbackCount()
 
+        val runKey = TSID.Factory.getTsid().toString()
+
         assertThatThrownBy {
-            applyService(command(source, snapshot.snapshotKey, "explicit-null", null, false))
+            applyService(command(source, snapshot.snapshotKey, runKey, null, false))
         }.isInstanceOf(ContextTerminalReplayException::class.java)
             .extracting("httpStatus")
             .isEqualTo(409)
-        assertThat(status("explicit-null")).isEqualTo("REJECTED_STALE")
+        assertThat(status(runKey)).isEqualTo("REJECTED_STALE")
         assertThat(legacyFallbackCount()).isEqualTo(before)
     }
 
@@ -74,12 +80,14 @@ class ContextClassificationWindowApplyIT(
     fun `contextFromSequence 범위 위반은 snapshot key 비교 전 invalid로 닫는다`() {
         val source = source()
 
+        val runKey = TSID.Factory.getTsid().toString()
+
         assertThatThrownBy {
-            applyService(command(source, "a".repeat(64), "invalid-range", 0, false))
+            applyService(command(source, "a".repeat(64), runKey, 0, false))
         }.isInstanceOf(ContextTerminalReplayException::class.java)
             .extracting("httpStatus")
             .isEqualTo(422)
-        assertThat(status("invalid-range")).isEqualTo("REJECTED_INVALID")
+        assertThat(status(runKey)).isEqualTo("REJECTED_INVALID")
     }
 
     private fun command(
@@ -107,7 +115,7 @@ class ContextClassificationWindowApplyIT(
         val firstBatchLine = lines.single { it.sequence == 25L }.line
         return ApplyContextClassificationCommand(
             noteId = source.noteId,
-            runKey = TestTsid.of(runKey),
+            runKey = runKey,
             payloadHash = runKey.padEnd(64, '0'),
             snapshotKey = snapshotKey,
             fromSequence = 25,
@@ -148,7 +156,7 @@ class ContextClassificationWindowApplyIT(
         jdbcTemplate.queryForObject(
             "SELECT status FROM context_classification_runs WHERE run_key = ?",
             String::class.java,
-            TestTsid.of(runKey),
+            runKey,
         ),
     )
 

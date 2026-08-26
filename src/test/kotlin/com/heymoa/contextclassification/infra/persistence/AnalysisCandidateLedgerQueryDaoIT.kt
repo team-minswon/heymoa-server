@@ -11,7 +11,6 @@ import com.heymoa.contextclassification.domain.ContextCandidateStatus
 import com.heymoa.contextclassification.domain.ContextEvidenceRole
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
-import com.heymoa.support.fixture.TestTsid
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
@@ -47,7 +46,7 @@ class AnalysisCandidateLedgerQueryDaoIT(
                 (id, run_key, note_id, payload_hash, status, created_at, updated_at)
                VALUES (?, ?, ?, ?, 'IN_PROGRESS', ?, ?)""",
             runId,
-            TestTsid.of("analysis-ledger-query"),
+            TSID.Factory.getTsid().toString(),
             noteId,
             "a".repeat(64),
             now,

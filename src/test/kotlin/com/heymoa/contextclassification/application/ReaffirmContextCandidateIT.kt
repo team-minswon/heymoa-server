@@ -12,11 +12,11 @@ import com.heymoa.contextclassification.domain.ContextCandidateKind
 import com.heymoa.contextclassification.domain.ContextEvidenceRole
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
-import com.heymoa.support.fixture.TestTsid
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
+import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
@@ -36,13 +36,14 @@ class ReaffirmContextCandidateIT(
         val source = source()
         val candidateId = apply(
             source,
-            "create-reaffirm",
+            TSID.Factory.getTsid().toString(),
             CreateDelta(0, ContextCandidateKind.DECISION, "금요일 배포", listOf(evidence(1)), emptyList()),
         ).candidateIds.single()
 
+        val reaffirmRunKey = TSID.Factory.getTsid().toString()
         apply(
             source,
-            "reaffirm-new",
+            reaffirmRunKey,
             ReaffirmDelta(0, candidateId, 1, listOf(evidence(2)), emptyList()),
         )
 
@@ -65,7 +66,7 @@ class ReaffirmContextCandidateIT(
                 """SELECT COUNT(*) FROM context_operation_events o
                      JOIN context_classification_runs r ON r.id = o.run_id
                     WHERE r.run_key = ? AND o.output_ordinal = 0 AND o.operation = 'REAFFIRM'""",
-                TestTsid.of("reaffirm-new"),
+                reaffirmRunKey,
             ),
         ).isEqualTo(1)
         assertThat(
@@ -73,7 +74,7 @@ class ReaffirmContextCandidateIT(
                 """SELECT COUNT(*) FROM context_candidate_evidence e
                      JOIN context_classification_runs r ON r.id = e.run_id
                     WHERE r.run_key = ? AND e.output_ordinal = 0""",
-                TestTsid.of("reaffirm-new"),
+                reaffirmRunKey,
             ),
         ).isEqualTo(1)
     }
@@ -83,12 +84,20 @@ class ReaffirmContextCandidateIT(
         val source = source()
         val candidateId = apply(
             source,
-            "create-duplicate",
+            TSID.Factory.getTsid().toString(),
             CreateDelta(0, ContextCandidateKind.DECISION, "금요일 배포", listOf(evidence(1)), emptyList()),
         ).candidateIds.single()
-        apply(source, "reaffirm-first", ReaffirmDelta(0, candidateId, 1, listOf(evidence(2)), emptyList()))
+        apply(
+            source,
+            TSID.Factory.getTsid().toString(),
+            ReaffirmDelta(0, candidateId, 1, listOf(evidence(2)), emptyList()),
+        )
 
-        apply(source, "reaffirm-duplicate", ReaffirmDelta(0, candidateId, 1, listOf(evidence(2)), emptyList()))
+        apply(
+            source,
+            TSID.Factory.getTsid().toString(),
+            ReaffirmDelta(0, candidateId, 1, listOf(evidence(2)), emptyList()),
+        )
 
         assertThat(
             long(
@@ -105,7 +114,7 @@ class ReaffirmContextCandidateIT(
         val source = source()
         val candidateId = apply(
             source,
-            "create-anchor",
+            TSID.Factory.getTsid().toString(),
             CreateDelta(0, ContextCandidateKind.DECISION, "금요일 배포", listOf(evidence(1)), emptyList()),
         ).candidateIds.single()
         val snapshot = snapshotService(source.noteId, 1, 2, 1)
@@ -176,7 +185,7 @@ class ReaffirmContextCandidateIT(
         return applyService(
             ApplyContextClassificationCommand(
                 noteId = source.noteId,
-                runKey = TestTsid.of(runKey),
+                runKey = runKey,
                 payloadHash = runKey.padEnd(64, '0'),
                 snapshotKey = snapshot.snapshotKey,
                 fromSequence = 1,
