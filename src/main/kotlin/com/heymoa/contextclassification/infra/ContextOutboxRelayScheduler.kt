@@ -10,8 +10,11 @@ import org.springframework.stereotype.Component
  * outbox 를 읽어 후보 변경 이벤트를 발행한다.
  *
  * 소비자(`NoteTopicEventListener`)가 같은 릴리스에 있으므로 **기본값이 켜짐이다.** 끄면 REST 정본은
- * 그대로 남고 event 만 멈추며, 미발행 outbox 는 DB 에 쌓여 있다가 다시 켜는 순간 흘러간다. 발행이
- * 프로덕션에서 잘못 도는 것이 확인되면 재배포 없이 이 값으로 멈춘다.
+ * 그대로 남고 event 만 멈추며, 미발행 outbox 는 DB 에 쌓여 있다가 다시 켜는 순간 흘러간다.
+ *
+ * **끄는 것은 재시작이 필요하다.** 조건은 bean 생성 시점에만 평가되므로 환경 변수만 바꾸고 두면
+ * 이미 뜬 scheduler 는 계속 돈다. 코드를 되돌리는 대신 설정 한 줄로 멈출 수 있다는 뜻이지, 무중단으로
+ * 멈춘다는 뜻이 아니다.
  */
 @Component
 @ConditionalOnProperty(

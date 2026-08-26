@@ -288,13 +288,13 @@ class ContextCandidateControllerDocsTest : AbstractDocsTest() {
     )
 
     private fun rangeFields(prefix: String): List<FieldDescriptor> = listOf(
-        fieldWithPath("$prefix.runKey").description("opaque 분류 실행 key")
+        fieldWithPath("$prefix.runKey").description("분류 실행 멱등키. TSID 13자다")
             .docsField(
                 JsonFieldType.STRING,
                 example = RUN_KEY,
-                pattern = "^[A-Za-z0-9_-]{1,64}$",
-                minLength = 1,
-                maxLength = 64,
+                pattern = DocsFixtures.TSID_PATTERN,
+                minLength = 13,
+                maxLength = 13,
             ),
         enumField(
             "$prefix.applyStatus",
@@ -390,7 +390,7 @@ class ContextCandidateControllerDocsTest : AbstractDocsTest() {
     private companion object {
         const val CANDIDATE_ID = "0HZX2K7M9Q4AP"
         const val QUESTION_ID = "0HZX2K7M9Q4AQ"
-        const val RUN_KEY = "live_001"
+        const val RUN_KEY = "0J00000000RN1"
         const val APPLIED_AT_TEXT = "2026-07-14T01:02:03.123Z"
         val APPLIED_AT: Instant = Instant.parse(APPLIED_AT_TEXT)
     }

@@ -282,7 +282,7 @@ class ApplyContextClassificationDeltasIT(
             long(
                 """SELECT COUNT(*) FROM context_classification_batch_outbox_events b
                      JOIN context_classification_runs r ON r.id = b.run_id
-                    WHERE r.run_key = 'all-drop-run'""",
+                    WHERE r.run_key = '${TestTsid.of("all-drop-run")}'""",
             ),
         ).isZero()
         assertThat(

@@ -69,7 +69,8 @@ invitation:
 context-classification:
   outbox-relay:
     # 소비자(NoteTopicEventListener)가 같은 릴리스에 있어 켜 둔다. 끄면 REST 정본은 남고 event 만
-    # 멈추며, 미발행 outbox 는 쌓여 있다가 다시 켜면 흘러간다 — 재배포 없는 되돌림 경로다.
+    # 멈추며, 미발행 outbox 는 쌓여 있다가 다시 켜면 흘러간다. 조건은 bean 생성 시점에만 보므로
+    # 끄려면 재시작해야 한다 — 코드를 되돌리지 않아도 된다는 뜻이지 무중단이라는 뜻이 아니다.
     enabled: ${CONTEXT_OUTBOX_RELAY_ENABLED:true}
     interval: PT5S
 

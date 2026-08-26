@@ -85,10 +85,13 @@ class AsyncApiMessageCoverageTest :
 
         describe("context candidate 전달 계약은") {
             it("REST fixture와 candidate evidence range schema 전체가 같다") {
+                // 참조되는 쪽(RunKey)까지 넣는다. $ref 문자열만 대조하면 가리키는 스키마가 갈라져도
+                // 두 계약이 같아 보인다 — 실제로 runKey 가 opaque 로 남아 있는 것을 못 잡았다.
                 listOf(
                     "ContextCandidateRevision",
                     "ContextCandidateEvidence",
                     "ContextClassificationAppliedRange",
+                    "RunKey",
                 ).forEach { schemaName ->
                     withClue("REST와 AsyncAPI의 $schemaName schema가 다릅니다.") {
                         root.at("/components/schemas/$schemaName") shouldBe restSchemas.path(schemaName)
