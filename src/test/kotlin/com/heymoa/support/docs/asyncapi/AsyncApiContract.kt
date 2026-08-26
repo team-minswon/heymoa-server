@@ -10,6 +10,7 @@ import kotlin.io.path.readText
 
 class AsyncApiContract private constructor(private val root: JsonNode) {
     private val objectMapper = ObjectMapper()
+    private val schemaAssertion = JsonSchemaAssertion(root)
 
     fun messageExample(messageName: String): JsonNode = message(messageName)
         .path("examples")
@@ -20,16 +21,7 @@ class AsyncApiContract private constructor(private val root: JsonNode) {
     fun assertJsonMessage(messageName: String, payload: String) {
         val actual = objectMapper.readTree(payload)
         val schema = message(messageName).path("payload")
-        assertThat(actual.isObject).isTrue()
-        val properties = schema.path("properties")
-        val required = schema.path("required").map { it.asText() }.toSet()
-        required.forEach { assertThat(actual.has(it)).describedAs("required field %s", it).isTrue() }
-        if (schema.path("additionalProperties").isBoolean && !schema.path("additionalProperties").asBoolean()) {
-            actual.fieldNames().forEachRemaining { field ->
-                assertThat(properties.has(field)).describedAs("unknown field %s", field).isTrue()
-            }
-        }
-        actual.properties().forEach { (field, value) -> validateValue(field, value, properties.path(field)) }
+        schemaAssertion.assertMatches(actual, schema)
     }
 
     /**
@@ -57,29 +49,6 @@ class AsyncApiContract private constructor(private val root: JsonNode) {
 
     fun assertChannelAddress(channelName: String, expected: String) {
         assertThat(root.at("/channels/$channelName/address").asText()).isEqualTo(expected)
-    }
-
-    private fun validateValue(field: String, value: JsonNode, schema: JsonNode) {
-        if (value.isNull) {
-            assertThat(schema.path("nullable").asBoolean()).describedAs("nullable field %s", field).isTrue()
-            return
-        }
-        when (schema.path("type").asText()) {
-            "string" -> assertThat(value.isTextual).describedAs(field).isTrue()
-            "integer" -> assertThat(value.isIntegralNumber).describedAs(field).isTrue()
-            "number" -> assertThat(value.isNumber).describedAs(field).isTrue()
-            "object" -> assertThat(value.isObject).describedAs(field).isTrue()
-            "boolean" -> assertThat(value.isBoolean).describedAs(field).isTrue()
-        }
-        if (schema.path("enum").isArray) {
-            assertThat(schema.path("enum").map { it.asText() }).contains(value.asText())
-        }
-        schema.path("pattern").takeIf { it.isTextual }?.let {
-            assertThat(value.asText()).matches(it.asText())
-        }
-        schema.path("minimum").takeIf { it.isNumber }?.let {
-            assertThat(value.asDouble()).isGreaterThanOrEqualTo(it.asDouble())
-        }
     }
 
     private fun message(messageName: String): JsonNode = root.at("/components/messages/$messageName")

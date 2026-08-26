@@ -1,6 +1,11 @@
 package com.heymoa.note.presentation.ws
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.heymoa.contextclassification.application.dto.NoteContextCandidateChangedEvent
+import com.heymoa.contextclassification.application.dto.NoteContextClassificationBatchAppliedEvent
+import com.heymoa.contextclassification.presentation.api.dto.ContextCandidateRevisionResponse
+import com.heymoa.contextclassification.presentation.api.dto.ContextClassificationAppliedRangeResponse
+import com.heymoa.contextclassification.presentation.api.dto.formatContextTimestamp
 import com.heymoa.note.application.event.NoteChatLockEvent
 import com.heymoa.note.application.event.NoteChatStreamEvent
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
@@ -26,10 +31,36 @@ class NoteTopicEventListener(
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     fun publish(event: NoteTopicEvent) {
+        val message = mapper.from(event)
         runCatching {
-            messagingTemplate.convertAndSend("/topic/notes/${event.noteId}", mapper.from(event))
+            messagingTemplate.convertAndSend("/topic/notes/${event.noteId}", message)
         }.onFailure {
-            log.warn("노트 토픽 발행 실패: noteId={}, event={}", event.noteId, event.javaClass.simpleName, it)
+            when (event) {
+                is NoteContextCandidateChangedEvent ->
+                    log.warn(
+                        "노트 후보 event 발행 실패: noteId={}, type={}, eventId={}, errorType={}",
+                        event.noteId,
+                        "context.candidate.changed",
+                        event.eventId,
+                        it.javaClass.simpleName,
+                    )
+
+                is NoteContextClassificationBatchAppliedEvent ->
+                    log.warn(
+                        "노트 후보 event 발행 실패: noteId={}, type={}, eventId={}, errorType={}",
+                        event.noteId,
+                        "context.classification.batch.applied",
+                        event.eventId,
+                        it.javaClass.simpleName,
+                    )
+
+                else -> log.warn(
+                    "노트 토픽 발행 실패: noteId={}, event={}",
+                    event.noteId,
+                    event.javaClass.simpleName,
+                    it,
+                )
+            }
         }
     }
 }
@@ -81,6 +112,25 @@ class NoteTopicMessageMapper(private val objectMapper: ObjectMapper) {
             locked = event.lockedByUserId != null,
             lockedByUserId = event.lockedByUserId,
         )
+
+        is NoteContextCandidateChangedEvent -> NoteTopicMessage.ContextCandidateChanged(
+            eventId = event.eventId,
+            changeOrdinal = event.changeOrdinal,
+            occurredAt = formatContextTimestamp(event.occurredAt),
+            candidate = ContextCandidateRevisionResponse.from(event.candidate),
+        )
+
+        is NoteContextClassificationBatchAppliedEvent -> {
+            val range = ContextClassificationAppliedRangeResponse.from(event.range)
+            check(range.appliedAt == formatContextTimestamp(event.occurredAt)) {
+                "batch event occurredAt과 적용 범위 appliedAt이 다릅니다."
+            }
+            NoteTopicMessage.ContextClassificationBatchApplied(
+                eventId = event.eventId,
+                occurredAt = range.appliedAt,
+                range = range,
+            )
+        }
 
         else -> error("지원하지 않는 노트 토픽 이벤트입니다: ${event.javaClass.simpleName}")
     }
