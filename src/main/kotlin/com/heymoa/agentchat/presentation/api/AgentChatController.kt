@@ -147,8 +147,17 @@ class AgentChatController(
         }
 
         // 구독 거부는 **503 일 뿐 턴은 계속 돈다.** 브라우저가 다시 붙으면 이어받는다.
+        //
+        // ★ **지난 턴의 번호는 버린다(`drainThrough`).** 「중지」는 턴 행을 굳히고
+        // `turn_cancelled` 를 쏘지만 **릴레이는 그것을 곧바로 모른다** — 진전 확인이
+        // `PROGRESS_INTERVAL`(1.5초)마다라 그 사이의 토큰이 계속 버퍼로 나간다. 그것들은
+        // 재생 울타리(`replayFrom`) **뒤**에 쌓이므로, 다음 질문의 구독이 붙는 순간 통째로
+        // 부어져 **2번 답 자리에 1번 답의 꼬리가 먼저 흐른다.**
+        //
+        // `startSeq` 는 이 턴 **직전의 마지막 번호**라 그 아래는 정의상 전부 지난 턴의
+        // 것이다. 승인 재개 경로가 같은 이유로 이미 같은 값을 쓴다.
         try {
-            subscriptionExecutor.execute { pump(subscription, emitter) }
+            subscriptionExecutor.execute { pump(subscription, emitter, drainThrough = started.startSeq) }
         } catch (e: TaskRejectedException) {
             subscription.close()
             log.warn("agent 채팅 구독 상한 초과로 거부: chatId={}, turnId={}", chatId, started.turnId)

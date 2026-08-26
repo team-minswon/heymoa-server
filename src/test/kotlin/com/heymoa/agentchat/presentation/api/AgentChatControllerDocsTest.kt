@@ -209,6 +209,70 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
         }
         return subscription
     }
+
+    /** 번호를 직접 매긴다 — 지난 턴과 새 턴을 번호로 가르는 검사가 쓴다. */
+    private fun numberedStreamOf(vararg frames: Triple<Long, String, String>): AgentChatEventBuffer.Subscription {
+        val subscription = mockk<AgentChatEventBuffer.Subscription>(relaxed = true)
+        every { subscription.poll(any()) } returnsMany frames.map { (seq, name, data) ->
+            AgentChatEvent(chatId, seq, name, data)
+        }
+        return subscription
+    }
+
+    /**
+     * ★ **중지한 답의 꼬리가 다음 질문의 답 자리에 흐르던 자리.**
+     *
+     * 「중지」는 턴 행을 굳히고 `turn_cancelled` 를 쏘지만 릴레이는 그것을 최대
+     * `PROGRESS_INTERVAL`(1.5초) 동안 모른다. 그 사이의 토큰은 재생 울타리 **뒤**에
+     * 쌓이고, 다음 질문의 구독이 붙는 순간 통째로 부어졌다 — 화면에서는 2번 답 자리에
+     * 1번 답의 나머지가 먼저 흐르다가, 2번의 `message_end` 가 본문을 갈아치우며 제자리를
+     * 찾는 것으로 보였다.
+     *
+     * `startSeq`(이 턴 직전의 마지막 번호) 아래는 정의상 지난 턴의 것이라 버린다.
+     */
+    @Test
+    @WithMockMember
+    fun `중지한 턴의 늦은 토큰은 다음 질문의 스트림에 안 섞인다`() {
+        val note = ScopeRef(ScopeRefKind.NOTE, DocsFixtures.NOTE_ID, "주간 배포 회의")
+        every {
+            relayAgentChatMessageService.requireOwnedChatWithScope(any(), any(), any(), any())
+        } returns listOf(note)
+        // 1번 턴이 40번까지 쓰고 중지됐다. 2번 턴은 그 뒤부터 쓴다.
+        every { startAgentChatTurnHandler.start(any(), any(), any(), any()) } returns
+            StartedTurn(turnId, 40)
+        every { eventPublishHandler.publish(chatId, any(), any()) } just Runs
+        every { turnExecutor.execute(any()) } answers { firstArg<Runnable>().run() }
+        every { subscriptionExecutor.execute(any()) } answers { firstArg<Runnable>().run() }
+        every { relayAgentChatMessageService.relay(any(), any(), any(), any(), any()) } just Runs
+        every { eventBuffer.subscribe(chatId) } returns numberedStreamOf(
+            // 취소를 아직 모르는 릴레이가 미는 1번 턴의 꼬리.
+            // **표시는 ASCII 로 둔다** — 본문을 바이트로 읽는 단언이라 한글이면 깨져서
+            // 「안 들어 있다」가 저절로 참이 된다. 그러면 검사가 실제를 안 보게 된다.
+            Triple(38L, "token", """{"delta":"STALE-TAIL"}"""),
+            Triple(39L, "token", """{"delta":"STALE-MORE"}"""),
+            // 2번 턴의 프레임.
+            Triple(41L, "turn_started", """{"turnId":"$turnId","startSeq":40}"""),
+            Triple(42L, "token", """{"delta":"FRESH"}"""),
+            Triple(43L, "message_end", """{"messageId":"m2","content":"FRESH-ANSWER"}"""),
+        )
+
+        val mvcResult = mockMvc.perform(
+            post("/v1/agent-chats/{chatId}/messages", chatId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.TEXT_EVENT_STREAM)
+                .content("""{"message":"두 번째 질문","noteIds":["${DocsFixtures.NOTE_ID}"]}"""),
+        )
+            .andExpect(request().asyncStarted())
+            .andReturn()
+
+        mockMvc.perform(asyncDispatch(mvcResult))
+            .andExpect(status().isOk)
+            .andExpect(content().string(not(containsString("STALE-TAIL"))))
+            .andExpect(content().string(not(containsString("STALE-MORE"))))
+            .andExpect(content().string(containsString("FRESH")))
+            .andExpect(content().string(containsString("event:message_end")))
+    }
+
     private val approvalId = "0K9GVJT2C4Q7F"
 
     // 같은 operation의 모든 테스트에서 동일해야 한다.
