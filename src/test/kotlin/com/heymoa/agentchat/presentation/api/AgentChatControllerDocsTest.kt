@@ -434,6 +434,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                     resourceDetails = agentChatResource(
                         "메시지 전송 (SSE 중계)",
                         "존재하지 않거나 소유하지 않은 채팅이면 스트림 시작 전에 404로 응답한다.",
+                        requestSchema = "SendAgentChatMessageRequest",
                         responseSchema = "AppErrorResponse",
                     ),
                     snippets = arrayOf(
@@ -477,6 +478,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                         "메시지 전송 (SSE 중계)",
                         "범위 배열이 상한(20)을 넘거나 항목이 13자리 TSID가 아니면 " +
                             "스트림을 열기 전에 400으로 응답한다.",
+                        requestSchema = "SendAgentChatMessageRequest",
                         responseSchema = "AppErrorResponse",
                     ),
                     snippets = arrayOf(
@@ -534,6 +536,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                         "메시지 전송 (SSE 중계)",
                         "범위에 이 워크스페이스 밖의 id가 섞이면 스트림을 열기 전에 400으로 응답한다. " +
                             "없는 id와 남의 워크스페이스 id를 같은 오류로 접는다.",
+                        requestSchema = "SendAgentChatMessageRequest",
                         responseSchema = "AppErrorResponse",
                     ),
                     snippets = arrayOf(
@@ -621,6 +624,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                         "이미 도는 턴이 있다. **실패가 아니라 재진입 신호다** — " +
                             "details[0] 에 activeTurnId 가 실리므로 화면은 그 턴을 이어받으면 된다. " +
                             "오류 배너로 그리면 눌러도 또 막혀 무한 루프가 된다.",
+                        requestSchema = "SendAgentChatMessageRequest",
                         responseSchema = "AppErrorResponse",
                     ),
                     snippets = arrayOf(
@@ -660,6 +664,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                         "동시 구독 상한을 넘겼다. **턴은 계속 돈다** — 거부된 것은 이 연결뿐이고, " +
                             "잠시 뒤 다시 붙으면 버퍼에 쌓인 것부터 이어받는다. " +
                             "턴을 실패로 그리면 안 된다.",
+                        requestSchema = "SendAgentChatMessageRequest",
                         responseSchema = "AppErrorResponse",
                     ),
                     snippets = arrayOf(

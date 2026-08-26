@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
@@ -431,6 +432,52 @@ class OpenApi3NormalizerTest {
         assertThat(bareObjectPaths(root, "")).isEmpty()
         assertThat(root.at("/components/schemas").fieldNames().asSequence().toList())
             .allSatisfy { name -> assertThat(name).doesNotMatch(GENERATED_SCHEMA_NAME) }
+    }
+
+    /**
+     * ★ **지어낸 스키마 이름이 남으면 생성이 멈춘다.**
+     *
+     * 위 검사는 자기가 만든 fixture만 본다 — 그래서 실제 계약에 해시 둘이
+     * (`v1-agent-chats-chatId-messages-…`, `v1-notes-noteId-speakers-label-…`)
+     * 남아 있는 동안에도 초록이었다. **판정을 생성기 안으로 옮겨야** 실제 계약을 본다.
+     *
+     * 이름이 없으면 계약을 읽는 쪽이 그 이름으로 타입을 만들고, 경로가 바뀌면 이름도
+     * 같이 바뀐다. 조용히 넘기는 것보다 여기서 멈추는 쪽이 싸다.
+     */
+    @Test
+    fun `지어낸 스키마 이름이 남으면 계약 생성을 멈춘다`() {
+        val source = tempDir.resolve("openapi3.yaml")
+        val snippets = tempDir.resolve("snippets")
+        val target = tempDir.resolve("openapi3.yml")
+        Files.createDirectories(snippets)
+        Files.writeString(
+            source,
+            """
+            openapi: 3.0.1
+            info: {title: API, version: 0}
+            paths:
+              /v1/things:
+                post:
+                  operationId: createThing_Success
+                  requestBody:
+                    content:
+                      application/json:
+                        schema: {${'$'}ref: '#/components/schemas/v1-things-553441631'}
+                  responses:
+                    '200': {description: '200'}
+            components:
+              schemas:
+                v1-things-553441631:
+                  type: object
+                  properties:
+                    name: {type: string}
+            """.trimIndent(),
+        )
+
+        assertThatThrownBy { OpenApi3Normalizer.normalize(source, snippets, target) }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("v1-things-553441631")
+            .hasMessageContaining("requestSchema")
     }
 
     @Test
