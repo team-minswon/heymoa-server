@@ -177,6 +177,9 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
                 "노트 수정은 멤버가 하지만 화자 연결은 참석자만 한다. " +
                 "응답은 갱신된 화자 목록 전체다.",
         )
+        // 요청 스키마에 이름을 준다. 안 주면 생성기가 경로 해시로 이름을 지어
+        // (`v1-notes-noteId-speakers-label-647408416`) 계약을 읽는 쪽이 그 이름으로 타입을 만든다.
+        .requestSchema(Schema("AssignSpeakerRequest"))
         .responseSchema(Schema(schema))
 
     private fun noteIdParameter() = tsidParameter("noteId", "노트의 13자리 TSID", DocsFixtures.NOTE_ID)
