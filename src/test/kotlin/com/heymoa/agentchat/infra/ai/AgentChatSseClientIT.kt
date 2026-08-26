@@ -141,6 +141,33 @@ class AgentChatSseClientIT(private val client: AgentChatSseClient) : AbstractInt
         assertSentRequest()
     }
 
+    /**
+     * ★ **공백뿐인 content 는 「있는 것」이 아니다.**
+     *
+     * 답변 행의 불변식이 `require(content.isNotBlank())` 인데 여기가 `isNotEmpty` 였다.
+     * 그래서 `"   "` 가 클라이언트를 통과한 뒤 **저장에서 던졌고**, 그때는 이미 릴레이가
+     * 턴을 `COMPLETED` 로 굳힌 뒤라 `settleIfLive` 가 0행이었다 —
+     * **종료 프레임이 영영 안 나가고** 붙어 있는 스트림이 30분을 매달렸다.
+     *
+     * 여기서 걸러야 정상 실패 경로(`turn_failed`)를 탄다. 화면은 「실패」를 본다.
+     */
+    @Test
+    fun `message_end content가 공백뿐이면 예외를 던진다`() {
+        server.enqueue(
+            sse(
+                """
+                event: message_end
+                data: {"messageId":"m1","content":"   "}
+
+                """.trimIndent(),
+            ),
+        )
+
+        assertThatThrownBy { client.stream("0HZX2K7M9Q4AB", request()) { _, _ -> } }
+            .isInstanceOf(AgentChatStreamException::class.java)
+        assertSentRequest()
+    }
+
     @Test
     fun `종료 이벤트 없이 스트림이 끝나면 예외를 던진다`() {
         server.enqueue(
