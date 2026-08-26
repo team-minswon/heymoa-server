@@ -2,6 +2,8 @@ package com.heymoa.agentchat.application
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.heymoa.agentchat.domain.ScopeRef
+import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.infra.AgentChatMetrics
@@ -44,8 +46,17 @@ class ToolApprovalEventHandler(
         dataJson: String,
         toolCallIdToTool: Map<String, String>,
         toolCallIdToArgs: Map<String, String>,
+        toolCallIdToLabel: Map<String, String>,
+        toolCallIdToTarget: Map<String, ScopeRef>,
         fallbackTool: String? = null,
-        appendTool: (content: String, toolName: String, decision: String?, status: String?, url: String?) -> Unit,
+        appendTool: (
+            content: String,
+            toolName: String,
+            decision: String?,
+            status: String?,
+            url: String?,
+            refs: List<ScopeRef>?,
+        ) -> Unit,
     ): String? {
         val payload = parse(eventName, dataJson) ?: return null
         if (eventName == EVENT_APPROVAL_REQUEST) {
@@ -53,7 +64,17 @@ class ToolApprovalEventHandler(
         }
         when (eventName) {
             EVENT_APPROVAL_RESOLVED -> resolveAndTee(chatId, requestedBy, payload, appendTool)
-            EVENT_CALL_RESULT -> teeResult(chatId, payload, toolCallIdToTool, fallbackTool, appendTool)
+
+            EVENT_CALL_RESULT ->
+                teeResult(
+                    chatId,
+                    payload,
+                    toolCallIdToTool,
+                    toolCallIdToLabel,
+                    toolCallIdToTarget,
+                    fallbackTool,
+                    appendTool,
+                )
         }
         return null
     }
@@ -82,6 +103,40 @@ class ToolApprovalEventHandler(
         val toolCallId = payload.text("toolCallId") ?: return null
         val args = payload.path("args").takeIf { it.isObject } ?: return null
         return toolCallId to args.toString()
+    }
+
+    /**
+     * `tool_call_start` 가 나른 **사람이 읽을 한 줄**을 꺼낸다(「회의록 읽기」).
+     *
+     * 화면이 도는 동안 보여 주는 글자가 이것이고, 턴이 끝나면 [teeResult] 가 굳힌 TOOL 행이
+     * 그 자리를 대신한다. **둘이 다르면 사용자 눈에는 글자가 치환된다** — 그래서 여기서
+     * 들고 있다가 결과에 할 말이 없을 때 그대로 쓴다.
+     *
+     * `summary` 는 계약상 optional 이라 없을 수 있다. 그때는 담지 않는다 — 빈 문자열을 담으면
+     * [teeResult] 의 `?:` 사슬이 그것을 값으로 보고 status 문구까지 못 간다.
+     */
+    fun extractTarget(eventName: String, dataJson: String): Pair<String, ScopeRef>? {
+        if (eventName != EVENT_CALL_START) return null
+        val payload = parse(eventName, dataJson) ?: return null
+        val toolCallId = payload.text("toolCallId") ?: return null
+        val target = payload.path("target").takeIf { it.isObject } ?: return null
+        // `query` 는 **버린다.** id 가 없어 링크가 안 되고, 질의 글자는 이미 라벨에 들어 있다
+        // (「전사 검색 · "배포"」). 링크가 되는 것만 굳힌다.
+        val kind = when (target.path("kind").asText()) {
+            "note" -> ScopeRefKind.NOTE
+            "project" -> ScopeRefKind.PROJECT
+            else -> return null
+        }
+        val id = target.path("id").takeIf { it.isTextual }?.asText()?.takeIf { it.isNotBlank() } ?: return null
+        return toolCallId to ScopeRef(kind, id, null)
+    }
+
+    fun extractLabel(eventName: String, dataJson: String): Pair<String, String>? {
+        if (eventName != EVENT_CALL_START) return null
+        val payload = parse(eventName, dataJson) ?: return null
+        val toolCallId = payload.text("toolCallId") ?: return null
+        val label = payload.text("summary")?.takeIf { it.isNotBlank() } ?: return null
+        return toolCallId to label
     }
 
     /**
@@ -130,7 +185,7 @@ class ToolApprovalEventHandler(
         chatId: String,
         requestedBy: String,
         payload: JsonNode,
-        appendTool: (String, String, String?, String?, String?) -> Unit,
+        appendTool: (String, String, String?, String?, String?, List<ScopeRef>?) -> Unit,
     ) {
         val approvalId = payload.text("approvalId")
         val decision = payload.text("decision")
@@ -163,22 +218,33 @@ class ToolApprovalEventHandler(
         }
         val verb = if (decision == ToolApprovalStatus.APPROVED) "승인" else "거절"
         val content = "${requestedBy}님이 $verb" + (row?.summary?.let { " → $it" } ?: "")
-        appendTool(content, row?.tool ?: UNKNOWN_TOOL, decision.name, null, null)
+        appendTool(content, row?.tool ?: UNKNOWN_TOOL, decision.name, null, null, null)
     }
 
     private fun teeResult(
         chatId: String,
         payload: JsonNode,
         toolCallIdToTool: Map<String, String>,
+        toolCallIdToLabel: Map<String, String>,
+        toolCallIdToTarget: Map<String, ScopeRef>,
         fallbackTool: String?,
-        appendTool: (String, String, String?, String?, String?) -> Unit,
+        appendTool: (String, String, String?, String?, String?, List<ScopeRef>?) -> Unit,
     ) {
         val status = payload.text("status")
         if (status == null) {
             log.warn("tool_call_result 필수 필드 누락 — 무시: chatId={}", chatId)
             return
         }
+        // ★ **끝났다고 화면의 글자가 바뀌면 안 된다.** 도는 동안 서 있던 것은
+        // `tool_call_start` 의 한 줄(「회의록 읽기」)인데, 히스토리로 넘어가면 이 행이 그
+        // 자리를 대신한다. 여기서 다른 문구를 지어내면 사용자 눈에는 **읽던 글자가 딴것으로
+        // 치환된다.**
+        //
+        // 조회 도구의 result 에는 summary 가 **안 실린다** — ai 가 모델용 덤프를 걷은 뒤로
+        // 그것이 조회의 기본 경로다. 결과가 할 말이 있으면(쓰기 도구) 그쪽이 이긴다. 그것도
+        // 시작 라벨도 없을 때만 status 로 떨어진다.
         val content = payload.text("summary")
+            ?: payload.text("toolCallId")?.let { toolCallIdToLabel[it] }
             ?: if (status == "success") "도구 실행 성공" else "도구 실행 실패"
         // tool_call_result는 계약상 toolCallId로 tool_call_start(조회 도구)/tool_approval_request(쓰기
         // 도구)와 짝을 이룬다 — relay가 그 두 이벤트 수신 시 채워 둔 스트림-스코프 맵에서 조회한다.
@@ -188,7 +254,9 @@ class ToolApprovalEventHandler(
         // 그때 쓰는 것이 [fallbackTool] — 그 재개가 승인한 도구 이름이다.
         val toolCallId = payload.text("toolCallId")
         val toolName = toolCallId?.let { toolCallIdToTool[it] } ?: fallbackTool ?: UNKNOWN_TOOL
-        appendTool(content, toolName, null, status, payload.text("url"))
+        // 이 단계가 향한 곳. 없으면 null 이고, 그때는 흐를 때도 칩이 없었다.
+        val refs = toolCallId?.let { toolCallIdToTarget[it] }?.let { listOf(it) }
+        appendTool(content, toolName, null, status, payload.text("url"), refs)
     }
 
     /**

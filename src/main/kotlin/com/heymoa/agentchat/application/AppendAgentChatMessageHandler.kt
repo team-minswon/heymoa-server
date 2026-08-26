@@ -44,9 +44,10 @@ class AppendAgentChatMessageHandler(private val agentChatMessageRepository: Agen
         toolDecision: String?,
         toolStatus: String?,
         toolUrl: String?,
+        refs: List<ScopeRef>? = null,
     ) {
         agentChatMessageRepository.save(
-            AgentChatMessage.createTool(chatId, turnId, content, toolName, toolDecision, toolStatus, toolUrl),
+            AgentChatMessage.createTool(chatId, turnId, content, toolName, toolDecision, toolStatus, toolUrl, refs),
         )
     }
 }
