@@ -2,10 +2,24 @@ package com.heymoa.contextclassification.infra
 
 import com.heymoa.contextclassification.application.RelayContextOutboxService
 import org.slf4j.LoggerFactory
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 
+/**
+ * outbox 를 읽어 후보 변경 이벤트를 발행한다.
+ *
+ * 소비자(`NoteTopicEventListener`)가 같은 릴리스에 있으므로 **기본값이 켜짐이다.** 끄면 REST 정본은
+ * 그대로 남고 event 만 멈추며, 미발행 outbox 는 DB 에 쌓여 있다가 다시 켜는 순간 흘러간다. 발행이
+ * 프로덕션에서 잘못 도는 것이 확인되면 재배포 없이 이 값으로 멈춘다.
+ */
 @Component
+@ConditionalOnProperty(
+    prefix = "context-classification.outbox-relay",
+    name = ["enabled"],
+    havingValue = "true",
+    matchIfMissing = true,
+)
 class ContextOutboxRelayScheduler(private val relayService: RelayContextOutboxService) {
     private val log = LoggerFactory.getLogger(javaClass)
 
