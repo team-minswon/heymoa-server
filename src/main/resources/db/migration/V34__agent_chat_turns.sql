@@ -17,13 +17,7 @@ CREATE TABLE agent_chat_turns
   -- 정하고 응답에서 파생한다. 저장하면 정책이 바뀔 때 옛 행이 옛 정책으로 굳는다.
   failure_code VARCHAR(40),
   -- 이 턴이 번호 블록을 떼기 직전의 대화 커서. 재진입이 여기서부터 이어받는다.
-  -- 이 이슈는 자리까지다 -- 값을 실제로 발급하고 소비하는 것은 APP-485 다.
   start_seq    BIGINT                      NOT NULL,
-  -- 델타의 누적본. **이 이슈는 컬럼만 만들고 안 쓴다.**
-  -- APP-485 가 이것을 걷는다(좌표 없는 글자 덩어리라 번호 붙은 프레임과 한 스트림에 못 섞인다).
-  -- 그 근거는 번호가 생긴 뒤에야 성립하는데, 여기서 안 만들면 그쪽 마이그레이션이
-  -- 없는 컬럼을 지우게 된다.
-  partial_text TEXT,
   created_at   TIMESTAMP(6) WITH TIME ZONE NOT NULL,
   -- 마지막 진전 시각. 워치독의 유일한 근거다 -- "총 실행 시간"이 아니다.
   -- 그래야 오래 도는 정상 턴과 멈춘 좀비가 갈린다.
@@ -33,9 +27,6 @@ CREATE TABLE agent_chat_turns
 );
 
 -- 대화당 도는 턴 하나. 도는 중에 또 보내면 409 로 막힌다.
---
--- WAITING_APPROVAL 을 지금은 아무도 세팅하지 않는다(APP-487 에서 붙는다). 그래도 미리 넣는다 --
--- 나중에 부분 인덱스를 갈면 **그 사이 진입한 턴이 제약 없이 샌다.**
 CREATE UNIQUE INDEX uq_agent_chat_turns_live
   ON agent_chat_turns (chat_id)
   WHERE status IN ('IN_PROGRESS', 'WAITING_APPROVAL');
@@ -49,8 +40,8 @@ CREATE INDEX ix_agent_chat_turns_stale
 CREATE INDEX ix_agent_chat_turns_chat_created
   ON agent_chat_turns (chat_id, created_at DESC);
 
--- ── 2. 대화 스코프 커서의 자리 ───────────────────────────────
--- seq 의 고수위. **이 이슈는 자리와 기본값까지다** -- 발급도 소비도 APP-485 것이다.
+-- ── 2. 대화 스코프 커서 ──────────────────────────────────────
+-- seq 의 고수위. 턴이 여기서 번호 블록을 떼어 간다.
 ALTER TABLE agent_chats
   ADD COLUMN last_seq BIGINT NOT NULL DEFAULT 0;
 
