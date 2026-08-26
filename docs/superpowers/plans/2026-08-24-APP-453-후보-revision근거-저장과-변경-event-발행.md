@@ -345,6 +345,31 @@ rule `api-contract` 이 "URL path 에 나가는 식별자는 TSID 13자"인데 `
 | 계약 `RunKey` 스키마 | `minLength 1 / maxLength 64` | `13 / 13` |
 | `V31` `run_key`·`source_run_key` | `VARCHAR(64)` | `VARCHAR(13)` |
 
+#### 강제하는 자리는 셋이다
+
+같은 pattern 을 세 층이 각각 지킨다. 하나만 두면 나머지 층으로 들어오는 경로가 열린다.
+
+| 층 | 어디 | 무엇을 막나 |
+|---|---|---|
+| HTTP | `InternalContextClassificationController.TSID` (`@Pattern`) | 잘못된 키를 **400** 으로 끊는다. 컨트롤러 진입 전이다 |
+| 애플리케이션 | `StartContextClassificationRunHandler.RUN_KEY` | run insert **앞**이라 잘못된 키로 원장에 행이 안 생긴다. 컨트롤러를 안 거치는 호출(테스트·내부)도 막는다 |
+| 저장 | `V31` `run_key VARCHAR(13)` · `source_run_key VARCHAR(13)` | 위 둘을 뚫고 온 값이 있으면 DB 가 거절한다 |
+
+계약 스키마(`context-classification-schemas.yml` 의 `RunKey`)는 이 셋을 문서에 비추는 자리다.
+`Tsid` 스키마와 같은 pattern 이지만 **별도 이름으로 둔다** — `runKey` 는 ai 가 만드는 멱등 키라
+server 가 발급하는 TSID 와 출처가 다르고, 나중에 한쪽만 바뀔 수 있다.
+
+#### 문자 집합을 조심할 것
+
+Crockford base32 에서 `I`·`L`·`O`·`U` 를 뺀 32자다. 옮겨 적을 때 헷갈리는 글자를 뺀 것이라
+**니모닉을 13자로 잘라 쓰는 방식이 통하지 않는다.** 이 작업에서 실제로 `RUN`(U), `VALID`(I·L),
+`DELETE`(L), `NOTE`(O) 가 전부 걸렸다. 테스트는 `TSID.Factory.getTsid().toString()` 로 만든다.
+
+#### 되돌리는 비용
+
+pattern 세 자리와 컬럼 폭 두 자리만 넓히면 된다. **저장된 값은 그대로 두어도 넓은 형식에
+포함되므로 데이터 마이그레이션이 필요 없다.**
+
 **`V31` 을 새 마이그레이션 없이 제자리에서 고쳤다.** 이 스택은 아직 병합·배포 전이라 Flyway
 체크섬이 굳지 않았고, 폭만 줄이는 `ALTER` 를 영구히 남길 이유가 없다. **대신 이 브랜치를
 받은 로컬 DB 는 체크섬 충돌이 나므로 스키마를 지우고 다시 올려야 한다.**
