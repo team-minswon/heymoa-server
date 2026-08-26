@@ -162,7 +162,15 @@ class AgentChatSseClient(
         // isTextual로 걸러 malformed 프레임이 성공으로 둔갑하지 않게 한다.
         objectMapper.readTree(payload).path("content").takeIf { it.isTextual }?.asText()
     }.getOrNull()
-        ?.takeIf { it.isNotEmpty() }
+        // ★ **`isNotEmpty` 가 아니라 `isNotBlank` 다.** 답변 행의 불변식이
+        // `require(content.isNotBlank())`(`AgentChatMessage:69`)인데 여기만 느슨하면,
+        // `"   "` 가 **여기를 통과한 뒤 저장에서 던진다.** 그때는 이미 턴이 `COMPLETED` 로
+        // 굳은 뒤라 `settleTurn` 의 `settleIfLive` 가 0행이고, **종료 프레임이 영영 안 나간다** —
+        // 붙어 있는 스트림이 30분(`SSE_TIMEOUT`)을 매달린 채 구독 슬롯을 문다.
+        //
+        // 여기서 걸러야 `message_end에 유효한 content가 없습니다` 예외로 떨어져
+        // 정상 실패 경로(`turn_failed`)를 탄다. `thinkingText` 는 이미 `isNotBlank` 다.
+        ?.takeIf { it.isNotBlank() }
 
     /**
      * SSE 전용 factory. read timeout이 일반 REST보다 길어야 해서 auto-config된 것을 안 쓴다.
