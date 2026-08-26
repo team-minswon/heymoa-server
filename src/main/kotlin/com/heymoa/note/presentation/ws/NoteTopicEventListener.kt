@@ -1,8 +1,6 @@
 package com.heymoa.note.presentation.ws
 
 import com.fasterxml.jackson.databind.ObjectMapper
-import com.heymoa.note.application.event.NoteChatLockEvent
-import com.heymoa.note.application.event.NoteChatStreamEvent
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.application.event.NoteMeetingStartedEvent
 import com.heymoa.note.application.event.NoteRecordingStartedEvent
@@ -66,26 +64,6 @@ class NoteTopicMessageMapper(private val objectMapper: ObjectMapper) {
             transcriptionSessionId = event.transcriptionSessionId,
         )
 
-        is NoteChatStreamEvent -> when (event.name) {
-            "token" -> objectMapper.readValue(event.data, ChatTokenPayload::class.java)
-                .let { NoteTopicMessage.ChatToken(delta = it.delta) }
-
-            "message_end" -> objectMapper.readValue(event.data, ChatMessageEndPayload::class.java)
-                .let { NoteTopicMessage.ChatMessageEnd(messageId = it.messageId, content = it.content) }
-
-            else -> error("지원하지 않는 노트 챗 토픽 이벤트입니다: ${event.name}")
-        }
-
-        is NoteChatLockEvent -> NoteTopicMessage.ChatLock(
-            chatId = event.chatId,
-            locked = event.lockedByUserId != null,
-            lockedByUserId = event.lockedByUserId,
-        )
-
         else -> error("지원하지 않는 노트 토픽 이벤트입니다: ${event.javaClass.simpleName}")
     }
-
-    private data class ChatTokenPayload(val delta: String)
-
-    private data class ChatMessageEndPayload(val messageId: String, val content: String)
 }

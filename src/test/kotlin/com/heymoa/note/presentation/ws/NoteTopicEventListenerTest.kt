@@ -1,8 +1,6 @@
 package com.heymoa.note.presentation.ws
 
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
-import com.heymoa.note.application.event.NoteChatLockEvent
-import com.heymoa.note.application.event.NoteChatStreamEvent
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.application.event.NoteRecordingStartedEvent
 import com.heymoa.note.application.event.NoteTranscriptFinalEvent
@@ -47,23 +45,6 @@ class NoteTopicEventListenerTest :
                 mapper.from(NoteRecordingStartedEvent(NOTE_ID, SESSION_ID)) shouldBe
                     NoteTopicMessage.RecordingStarted(transcriptionSessionId = SESSION_ID)
             }
-
-            it("챗 token과 message_end JSON을 타입 메시지로 바꾼다") {
-                mapper.from(NoteChatStreamEvent(NOTE_ID, "token", """{"delta":"안"}""")) shouldBe
-                    NoteTopicMessage.ChatToken(delta = "안")
-                mapper.from(
-                    NoteChatStreamEvent(
-                        NOTE_ID,
-                        "message_end",
-                        """{"messageId":"m1","content":"안녕하세요"}""",
-                    ),
-                ) shouldBe NoteTopicMessage.ChatMessageEnd("chat.message_end", "m1", "안녕하세요")
-            }
-
-            it("잠금 해제를 nullable 사용자로 표현한다") {
-                mapper.from(NoteChatLockEvent(NOTE_ID, CHAT_ID, null)) shouldBe
-                    NoteTopicMessage.ChatLock(chatId = CHAT_ID, locked = false, lockedByUserId = null)
-            }
         }
 
         describe("토픽으로 발행하면") {
@@ -98,6 +79,5 @@ class NoteTopicEventListenerTest :
         private const val SESSION_ID = "0HZX2K7M9Q4AB"
         private const val SEGMENT_ID = "0HZX2K7M9Q4AC"
         private const val UTTERANCE_ID = "0HZX2K7M9Q4AD"
-        private const val CHAT_ID = "0HZX2K7M9Q4AE"
     }
 }
