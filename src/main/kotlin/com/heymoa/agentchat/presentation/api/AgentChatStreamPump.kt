@@ -38,6 +38,10 @@ internal fun pump(
     replay: List<AgentChatEvent> = emptyList(),
     drainThrough: Long = Long.MIN_VALUE,
     keepOpen: Boolean = true,
+    // 검사만 줄인다. **유휴 하트비트가 실제로 나가는지**를 보려면 10초를 기다릴 수 없다 —
+    // `origin/dev` 에는 `SseHeartbeatTest` 가 그 행동을 봤는데, 하트비트를 이 pump 안으로
+    // 옮기면서 그 검사가 **대체 없이 사라졌다.**
+    heartbeatInterval: Duration = HEARTBEAT_INTERVAL,
 ) {
     subscription.use {
         // 재생이 먼저다. 구독은 이미 붙어 있고, 겹치는 것은 아래 드레인이 버린다.
@@ -67,7 +71,7 @@ internal fun pump(
             return
         }
         while (true) {
-            val event = it.poll(HEARTBEAT_INTERVAL)
+            val event = it.poll(heartbeatInterval)
             // **재생이 이미 덮은 번호를 버린다.** 구독이 재생보다 먼저 붙으므로 큐에는
             // 브라우저의 낡은 커서부터가 차 있고, 안 버리면 답의 꼬리가 두 벌 그려진다.
             if (event != null && event.seq <= drainThrough) continue

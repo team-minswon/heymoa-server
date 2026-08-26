@@ -357,6 +357,22 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             .andExpect(content().string(containsString(turnId)))
             .andExpect(content().string(containsString("event:token")))
             .andExpect(content().string(containsString("event:message_end")))
+            .also {
+                // ★ **위 단언은 이 검사가 스스로 넣은 프레임을 본다.** `eventBuffer.subscribe` 를
+                // 목으로 세우면서 `turn_started` 를 직접 넣어 뒀으므로, 컨트롤러가 그것을
+                // **발행하지 않아도** 선에는 나간다 — 실제로 발행을 통째로 막아 봐도 초록이었다.
+                //
+                // **`turnId` 를 선에 실어 주는 유일한 자리다.** 빠지면 화면이 중지 버튼을 못
+                // 그리고, 승인 카드로 잠긴 대화를 푸는 수단이 사라진다. 그래서 프레임이 아니라
+                // **발행 자체**를 본다.
+                verify(exactly = 1) {
+                    eventPublishHandler.publish(
+                        chatId,
+                        "turn_started",
+                        match { it.contains(turnId) && it.contains("startSeq") },
+                    )
+                }
+            }
             .andDo(
                 document(
                     identifier = "sendAgentChatMessage_Success",
@@ -590,6 +606,16 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
         // 굳힌 쪽만 쏜다 — 두 벌이 되면 화면에 실패가 둘 뜬다.
         verify(exactly = 1) {
             turnRepository.settle(turnId, AgentChatTurnStatus.FAILED, TurnFailureCode.CAPACITY_EXCEEDED, any())
+        }
+        // ★ **굳히는 것만으로는 부족하다.** 위 본문 단언도 이 검사가 넣은 프레임을 본다.
+        // 발행이 빠지면 턴은 DB 에서 FAILED 인데 **선에는 아무것도 안 간다** — 붙어 있는
+        // 구독이 절대 상한(30분)까지 하트비트만 받으며 스피너를 돈다.
+        verify(exactly = 1) {
+            eventPublishHandler.publish(
+                chatId,
+                "turn_failed",
+                match { it.contains(turnId) && it.contains("CAPACITY_EXCEEDED") },
+            )
         }
     }
 
