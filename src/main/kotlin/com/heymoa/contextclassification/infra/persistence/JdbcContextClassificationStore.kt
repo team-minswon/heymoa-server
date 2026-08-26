@@ -262,6 +262,16 @@ class JdbcContextClassificationStore(
                 now(),
                 candidateId,
             )
+            // head 만 올리면 revision 행이 옛 값으로 남는다. 이후 AMEND/CORRECT 의 outbox 가
+            // 그 행을 revisionSnapshot 으로 읽어 실제보다 작은 lastEvidenceSequence 를 발행한다.
+            jdbcTemplate.update(
+                """UPDATE context_candidate_revisions
+                      SET last_evidence_sequence = GREATEST(last_evidence_sequence, ?), updated_at = ?
+                    WHERE id = ?""",
+                sequence,
+                now(),
+                candidate.third,
+            )
         }
     }
 

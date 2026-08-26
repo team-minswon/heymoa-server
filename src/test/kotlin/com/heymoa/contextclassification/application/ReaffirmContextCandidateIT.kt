@@ -57,6 +57,15 @@ class ReaffirmContextCandidateIT(
             ),
         ).isEqualTo(2)
         assertThat(long("SELECT last_evidence_sequence FROM context_candidates WHERE id = ?", candidateId)).isEqualTo(2)
+        // head 만 올리고 revision 행을 두면, 이후 AMEND/CORRECT 의 outbox 가 그 행을 읽어
+        // 실제보다 작은 lastEvidenceSequence 를 발행한다.
+        assertThat(
+            long(
+                """SELECT last_evidence_sequence FROM context_candidate_revisions
+                     WHERE candidate_id = ? AND revision_no = 1""",
+                candidateId,
+            ),
+        ).isEqualTo(2)
         assertThat(
             long("SELECT ai_semantic_revision_count FROM context_candidates WHERE id = ?", candidateId),
         ).isZero()
