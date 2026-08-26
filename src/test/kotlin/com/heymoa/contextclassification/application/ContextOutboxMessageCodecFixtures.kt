@@ -5,6 +5,7 @@ package com.heymoa.contextclassification.application
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.heymoa.support.fixture.TestTsid
 import java.time.Instant
 
 internal const val EVENT_ID = "0HZX2K7M9Q4AB"
@@ -40,7 +41,7 @@ internal fun batchRow(payload: String, occurredAt: Instant) = ContextOutboxRow(
 )
 
 internal fun operationPayload() =
-    """{"outboxEventId":"$EVENT_ID","operationEvent":{"runKey":"0J00000000RN1","outputOrdinal":0},"workspaceId":"0HZX2K7M9Q4AF","projectId":"0HZX2K7M9Q4AG","noteId":"$NOTE_ID","operation":"CREATE","fromRevision":null,"toRevision":{"candidateId":"0HZX2K7M9Q4AH","revision":1,"kind":"DECISION","status":"OPEN","closeReason":null,"content":"결정","origin":"AI_CLASSIFIER","actorType":"AI","actorId":null,"sourceRunKey":"0J00000000RN1","workspaceId":"0HZX2K7M9Q4AF","projectId":"0HZX2K7M9Q4AG","noteId":"$NOTE_ID","createdSequence":1,"lastEvidenceSequence":1,"aiSemanticRevisionCount":0,"revisionSource":"LIVE","createdAt":"2026-08-25T00:00:00Z"},"resolution":null,"evidenceLinks":[{"evidenceLinkId":"0HZX2K7M9Q4AJ","candidateId":"0HZX2K7M9Q4AH","candidateRevision":1,"segmentId":"0HZX2K7M9Q4AK","sequence":1,"role":"SUPPORTS","source":"BATCH","line":1,"startOffset":0,"endOffset":2,"renderedTextHash":"${"a".repeat(
+    """{"outboxEventId":"$EVENT_ID","operationEvent":{"runKey":"0J00000000RN1","outputOrdinal":0},"workspaceId":"0HZX2K7M9Q4AF","projectId":"0HZX2K7M9Q4AG","noteId":"$NOTE_ID","operation":"CREATE","fromRevision":null,"toRevision":{"candidateId":"0HZX2K7M9Q4AH","revision":1,"kind":"DECISION","status":"OPEN","closeReason":null,"content":"결정","origin":"AI_CLASSIFIER","actorType":"AI","actorId":null,"sourceRunKey":"0J00000000RN1","workspaceId":"0HZX2K7M9Q4AF","projectId":"0HZX2K7M9Q4AG","noteId":"$NOTE_ID","createdSequence":1,"lastEvidenceSequence":1,"aiSemanticRevisionCount":0,"revisionSource":"LIVE","resolvesCandidateId":null,"createdAt":"2026-08-25T00:00:00Z"},"resolution":null,"evidenceLinks":[{"evidenceLinkId":"0HZX2K7M9Q4AJ","candidateId":"0HZX2K7M9Q4AH","candidateRevision":1,"segmentId":"0HZX2K7M9Q4AK","sequence":1,"role":"SUPPORTS","source":"BATCH","line":1,"startOffset":0,"endOffset":2,"renderedTextHash":"${"a".repeat(
         64,
     )}"}],"contextAnchorLinks":[],"appliedAt":"2026-08-25T00:00:00Z"}"""
 
@@ -54,7 +55,7 @@ internal fun revisionOperationPayload(mapper: ObjectMapper, operation: String): 
     root.put("operation", operation)
     val toRevision = root.get("toRevision") as ObjectNode
     val fromRevision = toRevision.deepCopy()
-    fromRevision.put("sourceRunKey", "previous-run")
+    fromRevision.put("sourceRunKey", TestTsid.of("previous-run"))
     root.replace("fromRevision", fromRevision)
     toRevision.put("revision", 2)
     toRevision.put("aiSemanticRevisionCount", 1)
@@ -91,6 +92,7 @@ internal fun resolvePayload(mapper: ObjectMapper): ObjectNode {
     resultRevision.put("status", "OPEN")
     resultRevision.putNull("closeReason")
     resultRevision.put("aiSemanticRevisionCount", 0)
+    resultRevision.put("resolvesCandidateId", "0HZX2K7M9Q4AH")
     val result = mapper.createObjectNode()
     result.put("resultOrdinal", 0)
     result.replace("revision", resultRevision)

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.support.acceptance.AbstractAcceptanceTest
 import com.heymoa.support.acceptance.ContextCandidateSteps
+import com.heymoa.support.fixture.TestTsid
 import com.heymoa.support.stomp.NoteTopicSocket
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.RepeatedTest
@@ -142,7 +143,7 @@ class ContextCandidateRecoveryAcceptanceTest(
     private fun batchEvent(socket: NoteTopicSocket, runKey: String): JsonNode = socket.await(
         predicate = {
             it.path("type").asText() == "context.classification.batch.applied" &&
-                it.at("/range/runKey").asText() == runKey
+                it.at("/range/runKey").asText() == TestTsid.of(runKey)
         },
     )
 

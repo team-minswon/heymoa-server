@@ -21,6 +21,7 @@ import com.heymoa.contextclassification.domain.ContextClassificationRunStatus
 import com.heymoa.contextclassification.domain.ContextEvidenceRole
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TestTsid
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
@@ -134,21 +135,17 @@ class GetContextCandidatesServiceIT(
                 Triple(2L, source.segmentIds[1], ContextEvidenceRole.SUPPORTS),
                 Triple(3L, source.segmentIds[2], ContextEvidenceRole.REFERENCES),
             )
-        assertThat(result.appliedRanges.map { it.runKey }).containsExactly(
-            "amend",
-            "close",
-            "head",
-            "normal-empty",
-            "partial",
-        )
-        assertThat(result.appliedRanges.map { it.applyStatus }).containsExactly(
-            ContextClassificationRunStatus.APPLIED,
-            ContextClassificationRunStatus.APPLIED,
-            ContextClassificationRunStatus.APPLIED,
-            ContextClassificationRunStatus.APPLIED,
-            ContextClassificationRunStatus.PARTIAL_RECORDED,
-        )
-        assertThat(result.appliedRanges.single { it.runKey == "normal-empty" }).extracting(
+        assertThat(result.appliedRanges.associate { it.runKey to it.applyStatus })
+            .containsExactlyInAnyOrderEntriesOf(
+                mapOf(
+                    TestTsid.of("amend") to ContextClassificationRunStatus.APPLIED,
+                    TestTsid.of("close") to ContextClassificationRunStatus.APPLIED,
+                    TestTsid.of("head") to ContextClassificationRunStatus.APPLIED,
+                    TestTsid.of("normal-empty") to ContextClassificationRunStatus.APPLIED,
+                    TestTsid.of("partial") to ContextClassificationRunStatus.PARTIAL_RECORDED,
+                ),
+            )
+        assertThat(result.appliedRanges.single { it.runKey == TestTsid.of("normal-empty") }).extracting(
             { it.fromStartedAtMs },
             { it.toEndedAtMs },
             { it.appliedAt },
@@ -227,7 +224,7 @@ class GetContextCandidatesServiceIT(
         return applyService(
             ApplyContextClassificationCommand(
                 noteId = source.noteId,
-                runKey = runKey,
+                runKey = TestTsid.of(runKey),
                 payloadHash = runKey.padEnd(64, '0'),
                 snapshotKey = snapshot.snapshotKey,
                 fromSequence = 1,

@@ -141,7 +141,7 @@ class ContextClassificationAtomicityIT(
         assertThat(row["type"]).isEqualTo("CONTEXT_CLASSIFICATION_BATCH_APPLIED")
         assertThat(row["event_version"]).isEqualTo(1)
         assertThat(row["payload"].toString())
-            .contains("\"runKey\":\"empty-applied\"")
+            .contains("\"runKey\":\"${TestTsid.of("empty-applied")}\"")
             .contains("\"applyStatus\":\"APPLIED\"")
             .contains("\"fromSequence\":1")
             .contains("\"toSequence\":1")

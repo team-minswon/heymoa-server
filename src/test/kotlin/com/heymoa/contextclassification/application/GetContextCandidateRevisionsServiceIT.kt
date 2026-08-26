@@ -20,6 +20,7 @@ import com.heymoa.contextclassification.domain.ContextEvidenceRole
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TestTsid
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
@@ -192,7 +193,7 @@ class GetContextCandidateRevisionsServiceIT(
         return applyService(
             ApplyContextClassificationCommand(
                 noteId = source.noteId,
-                runKey = runKey,
+                runKey = TestTsid.of(runKey),
                 payloadHash = runKey.padEnd(64, '0'),
                 snapshotKey = snapshot.snapshotKey,
                 fromSequence = 1,

@@ -8,6 +8,7 @@ import com.heymoa.contextclassification.application.RelayContextOutboxService
 import com.heymoa.contextclassification.presentation.api.dto.ApplyRunPayloadCodec
 import com.heymoa.note.presentation.ws.NoteTopicSubscriptionInterceptor
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TestTsid
 import com.heymoa.support.stomp.NoteTopicSocket
 import com.heymoa.support.stomp.TranscriptionSocketClient
 import com.heymoa.transcription.domain.TranscriptSegment
@@ -145,7 +146,7 @@ class ContextCandidateSteps(
         return given()
             .header(INTERNAL_TOKEN_HEADER, internalToken)
             .body(objectMapper.writeValueAsString(body))
-            .put("/internal/v1/notes/${준비.노트ID}/classification-runs/$runKey")
+            .put("/internal/v1/notes/${준비.노트ID}/classification-runs/${TestTsid.of(runKey)}")
             .then()
             .statusCode(200)
             .extract()
