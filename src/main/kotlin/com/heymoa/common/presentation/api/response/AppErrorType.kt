@@ -70,13 +70,17 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
 
     // agent chat
     AGENT_CHAT_NOT_FOUND(HttpStatus.NOT_FOUND, "채팅 세션을 찾을 수 없습니다."),
+
+    // 없는 id 와 남의 워크스페이스 id 를 **같은 값으로 접는다.** 갈라 답하면 존재가 샌다 —
+    // 어느 id 가 빠졌는지는 이 문구에도 로그에도 안 싣는다.
+    SCOPE_OUT_OF_WORKSPACE(HttpStatus.BAD_REQUEST, "이 워크스페이스에서 찾을 수 없는 범위가 있습니다."),
+    AGENT_CHAT_TURN_IN_PROGRESS(HttpStatus.CONFLICT, "이미 답변을 만들고 있습니다."),
+    AGENT_CHAT_TURN_NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 턴을 찾을 수 없습니다."),
+    AGENT_CHAT_CAPACITY_EXCEEDED(HttpStatus.SERVICE_UNAVAILABLE, "지금은 연결이 많아 스트림을 열 수 없습니다."),
     APPROVAL_NOT_FOUND(HttpStatus.NOT_FOUND, "승인 요청을 찾을 수 없습니다."),
     NOT_APPROVAL_OWNER(HttpStatus.FORBIDDEN, "승인 권한이 없습니다."),
 
-    // note shared chat
-    MEETING_NOT_ACTIVE(HttpStatus.CONFLICT, "진행 중인 회의에서만 공유 챗봇을 사용할 수 있습니다."),
-    CHAT_LOCKED(HttpStatus.CONFLICT, "다른 멤버가 입력 중입니다."),
-
+    // 실시간 맥락 분류 (PRO-33)
     CONTEXT_SNAPSHOT_RANGE_INVALID(HttpStatus.UNPROCESSABLE_ENTITY, "문맥 구간이 올바르지 않습니다."),
     CONTEXT_SNAPSHOT_STALE(HttpStatus.CONFLICT, "분석 입력이 최신이 아닙니다."),
     CONTEXT_APPLY_INVALID(HttpStatus.UNPROCESSABLE_ENTITY, "적용할 수 없는 요청입니다."),

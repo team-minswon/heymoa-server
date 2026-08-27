@@ -12,8 +12,6 @@ import com.heymoa.contextclassification.domain.ContextCandidateKind
 import com.heymoa.contextclassification.domain.ContextCandidateStatus
 import com.heymoa.contextclassification.domain.ContextClassificationRunStatus
 import com.heymoa.contextclassification.domain.ContextEvidenceRole
-import com.heymoa.note.application.event.NoteChatLockEvent
-import com.heymoa.note.application.event.NoteChatStreamEvent
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.application.event.NoteRecordingStartedEvent
 import com.heymoa.note.application.event.NoteTranscriptFinalEvent
@@ -59,23 +57,6 @@ class NoteTopicEventListenerTest :
                 )
                 mapper.from(NoteRecordingStartedEvent(NOTE_ID, SESSION_ID)) shouldBe
                     NoteTopicMessage.RecordingStarted(transcriptionSessionId = SESSION_ID)
-            }
-
-            it("챗 token과 message_end JSON을 타입 메시지로 바꾼다") {
-                mapper.from(NoteChatStreamEvent(NOTE_ID, "token", """{"delta":"안"}""")) shouldBe
-                    NoteTopicMessage.ChatToken(delta = "안")
-                mapper.from(
-                    NoteChatStreamEvent(
-                        NOTE_ID,
-                        "message_end",
-                        """{"messageId":"m1","content":"안녕하세요"}""",
-                    ),
-                ) shouldBe NoteTopicMessage.ChatMessageEnd("chat.message_end", "m1", "안녕하세요")
-            }
-
-            it("잠금 해제를 nullable 사용자로 표현한다") {
-                mapper.from(NoteChatLockEvent(NOTE_ID, CHAT_ID, null)) shouldBe
-                    NoteTopicMessage.ChatLock(chatId = CHAT_ID, locked = false, lockedByUserId = null)
             }
 
             it("후보 변경 event를 REST와 같은 13개 field message로 바꾼다") {

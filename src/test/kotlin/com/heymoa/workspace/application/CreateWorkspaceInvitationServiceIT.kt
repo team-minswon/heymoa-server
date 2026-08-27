@@ -4,7 +4,6 @@ import com.heymoa.notification.domain.NotificationType
 import com.heymoa.notification.infra.persistence.NotificationJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.RecordingInvitationEmailSender
-import com.heymoa.support.RecordingInvitationEmailSenderConfig
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.workspace.application.dto.CreateWorkspaceInvitationCommand
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
@@ -22,11 +21,9 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Qualifier
-import org.springframework.context.annotation.Import
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 
-@Import(RecordingInvitationEmailSenderConfig::class)
 class CreateWorkspaceInvitationServiceIT(
     private val createWorkspaceInvitationService: CreateWorkspaceInvitationService,
     private val notificationJpaRepository: NotificationJpaRepository,

@@ -1,7 +1,6 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.dto.CreateAgentChatCommand
-import com.heymoa.agentchat.domain.AgentChatScope
 import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
@@ -20,19 +19,21 @@ class CreateAgentChatServiceIT(
 ) : AbstractIntegrationTest() {
     private fun fixture() = fixtures.memberWithNote()
 
+    /**
+     * ★ **새 대화를 만들어도 앞 대화가 그대로 있다.** 「워크스페이스당 활성 대화 하나」가
+     * 걷히면서 비활성 전환도 함께 사라졌다 — **범위가 대화마다 다르면 대화도 여럿이어야 한다.**
+     */
     @Test
-    fun `새 대화 시작은 같은 대상의 기존 활성 세션만 비활성 전환한다`() {
+    fun `새 대화를 만들어도 앞 대화가 그대로 있다`() {
         val f = fixture()
-        val workspaceChat =
-            service(f.userId, CreateAgentChatCommand(AgentChatScope.WORKSPACE, f.workspaceId, null, null))
-        val noteChat = service(f.userId, CreateAgentChatCommand(AgentChatScope.NOTE, null, f.noteId, null))
-        val secondNoteChat = service(f.userId, CreateAgentChatCommand(AgentChatScope.NOTE, null, f.noteId, null))
+        val first = service(f.userId, f.workspaceId, CreateAgentChatCommand(null))
 
-        val rows = agentChatJpaRepository.findAll().associateBy { it.id }
-        assertThat(rows.getValue(workspaceChat.chatId).active).isTrue() // 다른 대상 무영향
-        assertThat(rows.getValue(noteChat.chatId).active).isFalse() // 같은 대상만 전환
-        assertThat(rows.getValue(secondNoteChat.chatId).active).isTrue()
-        assertThat(secondNoteChat.workspaceId).isEqualTo(f.workspaceId) // note scope도 workspace 저장
+        val second = service(f.userId, f.workspaceId, CreateAgentChatCommand(null))
+
+        val ids = agentChatJpaRepository.findAll()
+            .filter { it.userId == f.userId && it.workspaceId == f.workspaceId }
+            .map { it.id }
+        assertThat(ids).containsExactlyInAnyOrder(first.chatId, second.chatId)
     }
 
     @Test
@@ -40,45 +41,42 @@ class CreateAgentChatServiceIT(
         val f = fixture()
         val outsider = fixture()
         assertThatThrownBy {
-            service(outsider.userId, CreateAgentChatCommand(AgentChatScope.WORKSPACE, f.workspaceId, null, null))
+            service(outsider.userId, f.workspaceId, CreateAgentChatCommand(null))
         }.isInstanceOf(WorkspaceNotFoundException::class.java)
     }
 
+    /** 없는 워크스페이스와 남의 워크스페이스를 **같은 오류로 접는다** — 갈라 답하면 존재가 샌다. */
     @Test
-    fun `scope와 대상 식별자가 어긋나면 거부한다`() {
+    fun `없는 워크스페이스도 같은 404다`() {
         val f = fixture()
         assertThatThrownBy {
-            service(f.userId, CreateAgentChatCommand(AgentChatScope.WORKSPACE, null, null, null))
-        }.isInstanceOf(IllegalArgumentException::class.java)
-        assertThatThrownBy {
-            service(f.userId, CreateAgentChatCommand(AgentChatScope.NOTE, null, null, null))
-        }.isInstanceOf(IllegalArgumentException::class.java)
+            service(f.userId, "0000000000000", CreateAgentChatCommand(null))
+        }.isInstanceOf(WorkspaceNotFoundException::class.java)
     }
 
+    /**
+     * ★ **동시 3건이 대화 3개를 만드는 것이 이제 정답이다.** 실패도 재시도도 없다 —
+     * 그 재시도 루프가 존재하던 이유가 부분 유니크 인덱스 하나였고 그것이 사라졌다.
+     */
     @Test
-    fun `같은 대상에 동시 생성 요청이 셋 겹쳐도 전부 성공하고 활성 세션은 하나만 남는다`() {
+    fun `동시에 여러 번 만들면 그만큼 만들어진다`() {
         val f = fixture()
         val start = CountDownLatch(1)
-        val executor = Executors.newFixedThreadPool(3)
+        val executor = Executors.newFixedThreadPool(4)
         try {
-            val futures = (1..3).map {
+            val futures = (1..4).map {
                 executor.submit(
                     Callable {
                         start.await()
-                        runCatching {
-                            service(f.userId, CreateAgentChatCommand(AgentChatScope.NOTE, null, f.noteId, null))
-                        }
+                        runCatching { service(f.userId, f.workspaceId, CreateAgentChatCommand(null)) }
                     },
                 )
             }
             start.countDown()
             val results = futures.map { it.get() }
 
-            assertThat(results).allMatch { it.isSuccess } // 재시도끼리 재충돌해도 반복 재시도로 전부 성공
-
-            val activeChats = agentChatJpaRepository.findAll()
-                .filter { it.userId == f.userId && it.noteId == f.noteId && it.active }
-            assertThat(activeChats).hasSize(1)
+            assertThat(results).allMatch { it.isSuccess }
+            assertThat(results.map { it.getOrThrow().chatId }.toSet()).hasSize(4)
         } finally {
             executor.shutdownNow()
         }

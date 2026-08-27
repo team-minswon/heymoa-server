@@ -167,12 +167,6 @@ channels:
         $ref: '#/components/messages/NoteRecordingStartedEvent'
       NoteRecordingStoppedEvent:
         $ref: '#/components/messages/NoteRecordingStoppedEvent'
-      NoteChatTokenEvent:
-        $ref: '#/components/messages/NoteChatTokenEvent'
-      NoteChatMessageEndEvent:
-        $ref: '#/components/messages/NoteChatMessageEndEvent'
-      NoteChatLockEvent:
-        $ref: '#/components/messages/NoteChatLockEvent'
       ContextCandidateChanged:
         $ref: '#/components/messages/ContextCandidateChanged'
       ContextClassificationBatchApplied:
@@ -255,9 +249,6 @@ operations:
       - $ref: '#/channels/noteTopic/messages/NoteMeetingEndedEvent'
       - $ref: '#/channels/noteTopic/messages/NoteRecordingStartedEvent'
       - $ref: '#/channels/noteTopic/messages/NoteRecordingStoppedEvent'
-      - $ref: '#/channels/noteTopic/messages/NoteChatTokenEvent'
-      - $ref: '#/channels/noteTopic/messages/NoteChatMessageEndEvent'
-      - $ref: '#/channels/noteTopic/messages/NoteChatLockEvent'
       - $ref: '#/channels/noteTopic/messages/ContextCandidateChanged'
       - $ref: '#/channels/noteTopic/messages/ContextClassificationBatchApplied'
 components:
@@ -705,74 +696,6 @@ components:
           payload:
             type: recording.stopped
             transcriptionSessionId: 0HZX2K7M9Q4AB
-    NoteChatTokenEvent:
-      name: NoteChatTokenEvent
-      title: 공유 챗 응답 token
-      payload:
-        type: object
-        additionalProperties: false
-        required: [type, delta]
-        properties:
-          type:
-            type: string
-            enum: [chat.token]
-          delta:
-            type: string
-            minLength: 1
-      examples:
-        - name: token
-          payload:
-            type: chat.token
-            delta: 안녕하세요
-    NoteChatMessageEndEvent:
-      name: NoteChatMessageEndEvent
-      title: 공유 챗 응답 완료
-      payload:
-        type: object
-        additionalProperties: false
-        required: [type, messageId, content]
-        properties:
-          type:
-            type: string
-            enum: [chat.message_end]
-          messageId:
-            type: string
-            minLength: 1
-          content:
-            type: string
-            minLength: 1
-      examples:
-        - name: messageEnd
-          payload:
-            type: chat.message_end
-            messageId: m1
-            content: 안녕하세요
-    NoteChatLockEvent:
-      name: NoteChatLockEvent
-      title: 공유 챗 편집 잠금 상태
-      payload:
-        type: object
-        additionalProperties: false
-        required: [type, chatId, locked, lockedByUserId]
-        properties:
-          type:
-            type: string
-            enum: [chat.lock]
-          chatId:
-            $ref: '#/components/schemas/Tsid'
-          locked:
-            type: boolean
-          lockedByUserId:
-            type: string
-            nullable: true
-            pattern: '^[0-9A-HJKMNP-TV-Z]{13}$'
-      examples:
-        - name: released
-          payload:
-            type: chat.lock
-            chatId: 0HZX2K7M9Q4AF
-            locked: false
-            lockedByUserId: null
     ContextCandidateChanged:
       name: ContextCandidateChanged
       title: 후보 revision 변경

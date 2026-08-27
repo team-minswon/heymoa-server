@@ -119,7 +119,7 @@ class Note private constructor(
         meetingEndedAt = endedAt
     }
 
-    /** ACTIVE 판정 단일 출처 — 공유 챗봇 게이트(APP-105)·web 표시가 이 결과만 소비한다. */
+    /** ACTIVE 판정 단일 출처 — web 표시가 이 결과만 소비한다. */
     fun isMeetingActive(): Boolean = meetingStatus == MeetingStatus.IN_PROGRESS
 
     companion object {

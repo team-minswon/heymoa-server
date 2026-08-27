@@ -32,6 +32,10 @@ analysis:
 agent-chat:
   approval-watchdog:
     enabled: false
+  # 끄지 않으면 백그라운드 tick 이 검사와 경합한다 -- updated_at 을 일부러 과거로 만든 검사가
+  # 전체 실행 1분 뒤에 돌면 tick 이 먼저 턴을 걷어 반환값·이벤트 단언이 간헐적으로 깨진다.
+  turn-watchdog:
+    enabled: false
 
 context-classification:
   # 중계는 테스트에서 스케줄로 돌지 않는다. 유스케이스를 직접 부른다 — 5초 tick 이 끼어들면

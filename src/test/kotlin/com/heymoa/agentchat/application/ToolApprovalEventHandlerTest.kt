@@ -1,6 +1,7 @@
 package com.heymoa.agentchat.application
 
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import io.kotest.core.spec.style.DescribeSpec
@@ -31,14 +32,33 @@ class ToolApprovalEventHandlerTest :
             teed = mutableListOf()
         }
 
-        val record: (String, String, String?, String?, String?) -> Unit =
-            { content, tool, decision, status, url -> teed += listOf(content, tool, decision, status, url) }
+        val turnId = "0K9GVJT2C4TRN"
 
-        fun handle(event: String, json: String, toolCallIdToTool: Map<String, String> = emptyMap()) =
-            handler.handle(chatId, userId, "테스트", event, json, toolCallIdToTool, record)
+        val record: (String, String, String?, String?, String?, List<ScopeRef>?) -> Unit =
+            { content, tool, decision, status, url, _ -> teed += listOf(content, tool, decision, status, url) }
+
+        fun handle(
+            event: String,
+            json: String,
+            toolCallIdToTool: Map<String, String> = emptyMap(),
+            toolCallIdToArgs: Map<String, String> = emptyMap(),
+        ) = handler.handle(
+            chatId,
+            turnId,
+            userId,
+            "테스트",
+            event,
+            json,
+            toolCallIdToTool,
+            toolCallIdToArgs,
+            emptyMap(),
+            emptyMap(),
+            null,
+            record,
+        )
 
         fun approval(status: ToolApprovalStatus, ownerChatId: String = chatId) =
-            ToolApproval.create(approvalId, ownerChatId, userId, "linear.createIssue", "이슈 생성").apply {
+            ToolApproval.create(approvalId, ownerChatId, turnId, userId, "linear.createIssue", "이슈 생성", null).apply {
                 if (status != ToolApprovalStatus.PENDING) resolve(status)
             }
 

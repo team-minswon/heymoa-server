@@ -33,6 +33,9 @@ object OpenApi3Normalizer {
     private const val INTERNAL_PATH_PREFIX = "/internal/"
     private const val EVENT_STREAM_MEDIA_TYPE = "text/event-stream"
     private const val REF = "${'$'}ref"
+
+    /** 경로 + 해시로 지어낸 스키마 이름. 끝의 긴 숫자가 그 표시다. */
+    private val GENERATED_NAME = Regex(""".*\d{6,}""")
     private val documentSuffix = Regex("_(Success|Unauthorized|Forbidden|BadRequest|[A-Z][A-Za-z0-9]*Exception)$")
 
     @JvmStatic
@@ -54,6 +57,7 @@ object OpenApi3Normalizer {
         normalizeEventStreamSchemas(root)
         extractAppErrorSchema(root)
         normalizeEnvelopeErrorSchemas(root)
+        requireNamedSchemas(root)
 
         Files.createDirectories(target.parent)
         yamlMapper.writeValue(target.toFile(), root)
@@ -201,6 +205,30 @@ object OpenApi3Normalizer {
 
     private fun stringEnum(vararg values: String) = jsonMapper.createObjectNode().put("type", "string").apply {
         putArray("enum").also { enum -> values.forEach(enum::add) }
+    }
+
+    /**
+     * 계약에 **지어낸 스키마 이름이 남았으면 여기서 멈춘다.**
+     *
+     * `restdocs-api-spec`은 schema 이름을 못 찾으면 경로 + 해시로 짓는다
+     * (`v1-agent-chats-chatId-messages-553441631`). 그대로 나가면 계약을 읽는 쪽이 그
+     * 이름으로 타입을 만들고, 경로가 바뀌면 이름도 같이 바뀐다.
+     *
+     * **성공 테스트만 이름을 줘도 안 된다** — 같은 path/method의 resource를 합칠 때
+     * 이름이 갈리면 자동 이름으로 떨어진다. 그 operation의 오류 테스트에도 똑같이 준다.
+     *
+     * 이 판정을 생성 시점에 두는 이유는 **여기가 실제 계약을 보는 유일한 자리**이기
+     * 때문이다. 테스트에도 같은 규칙이 있었지만 자기가 만든 fixture만 봐서, 실제 계약에
+     * 남은 해시 둘을 못 잡았다.
+     */
+    private fun requireNamedSchemas(root: ObjectNode) {
+        val schemas = root.at("/components/schemas")
+        if (!schemas.isObject) return
+        val generated = schemas.fieldNames().asSequence().filter { GENERATED_NAME.matches(it) }.toList()
+        check(generated.isEmpty()) {
+            "이름 없는 요청·응답 스키마가 있습니다: $generated — " +
+                "그 operation의 모든 DocsTest에 requestSchema(Schema(\"…\"))를 주세요."
+        }
     }
 
     private fun readResources(snippets: Path): List<ResourceMetadata> {
@@ -947,7 +975,23 @@ object OpenApi3Normalizer {
         copyAttribute(attributes, DocsAttribute.MAX_LENGTH, schema, "maxLength")
         copyAttribute(attributes, DocsAttribute.MINIMUM, schema, "minimum")
         copyAttribute(attributes, DocsAttribute.MAXIMUM, schema, "maximum")
+        copyAttribute(attributes, DocsAttribute.MAX_ITEMS, schema, "maxItems")
+        applyItemSchema(schema, attributes)
         if (schema.path("format").asText() in setOf("int32", "int64")) schema.put("type", "integer")
+    }
+
+    /**
+     * 배열 원소 스키마를 통째로 다시 쓴다. restdocs-api-spec 은 예시 payload 만 보고
+     * `items` 를 `oneOf[object|boolean|string|number]` 로 만드는데, 그대로 두면 생성
+     * 클라이언트가 `unknown[]` 을 만들어 **런타임이 거부하는 값을 타입이 통과시킨다.**
+     */
+    private fun applyItemSchema(schema: ObjectNode, attributes: JsonNode) {
+        if (!attributes.has(DocsAttribute.ITEM_TYPE)) return
+        val items = jsonMapper.createObjectNode()
+        items.put("type", attributes.path(DocsAttribute.ITEM_TYPE).asText())
+        copyAttribute(attributes, DocsAttribute.ITEM_PATTERN, items, "pattern")
+        copyAttribute(attributes, DocsAttribute.ITEM_EXAMPLE, items, "example")
+        schema.set<ObjectNode>("items", items)
     }
 
     private fun copyAttribute(source: JsonNode, sourceName: String, target: ObjectNode, targetName: String) {

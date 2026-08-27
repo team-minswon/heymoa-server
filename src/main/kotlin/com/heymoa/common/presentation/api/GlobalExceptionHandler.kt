@@ -1,10 +1,12 @@
 package com.heymoa.common.presentation.api
 
 import com.heymoa.agentchat.application.exception.AgentChatNotFoundException
+import com.heymoa.agentchat.application.exception.AgentChatSubscriptionRejectedException
+import com.heymoa.agentchat.application.exception.AgentChatTurnInProgressException
+import com.heymoa.agentchat.application.exception.AgentChatTurnNotFoundException
 import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
-import com.heymoa.agentchat.application.exception.ChatLockedException
-import com.heymoa.agentchat.application.exception.MeetingNotActiveException
 import com.heymoa.agentchat.application.exception.NotApprovalOwnerException
+import com.heymoa.agentchat.application.exception.ScopeOutOfWorkspaceException
 import com.heymoa.analysis.application.exception.AnalysisInProgressException
 import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
@@ -12,6 +14,7 @@ import com.heymoa.analysis.application.exception.MeetingNotEndedException
 import com.heymoa.analysis.application.exception.MeetingNotStartedException
 import com.heymoa.auth.application.exception.InvalidRefreshTokenException
 import com.heymoa.common.domain.BaseException
+import com.heymoa.common.presentation.api.response.AppErrorDetail
 import com.heymoa.common.presentation.api.response.AppErrorType
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.contextclassification.application.ContextApplyInvalidException
@@ -49,6 +52,7 @@ import com.heymoa.workspace.application.exception.LastWorkspaceAdminException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.application.exception.WorkspaceMemberNotFoundException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
+import jakarta.servlet.http.HttpServletRequest
 import org.slf4j.LoggerFactory
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
@@ -56,8 +60,10 @@ import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException
 import org.springframework.web.method.annotation.HandlerMethodValidationException
 import org.springframework.web.servlet.resource.NoResourceFoundException
+import org.springframework.web.util.DisconnectedClientHelper
 
 @RestControllerAdvice
 class GlobalExceptionHandler {
@@ -110,11 +116,13 @@ class GlobalExceptionHandler {
             is IntegrationNotFoundException -> AppErrorType.INTEGRATION_NOT_FOUND
             is OAuthRefreshRequiredException -> AppErrorType.OAUTH_REAUTH_REQUIRED
             is AgentChatNotFoundException -> AppErrorType.AGENT_CHAT_NOT_FOUND
+            is ScopeOutOfWorkspaceException -> AppErrorType.SCOPE_OUT_OF_WORKSPACE
+            is AgentChatTurnInProgressException -> AppErrorType.AGENT_CHAT_TURN_IN_PROGRESS
+            is AgentChatTurnNotFoundException -> AppErrorType.AGENT_CHAT_TURN_NOT_FOUND
+            is AgentChatSubscriptionRejectedException -> AppErrorType.AGENT_CHAT_CAPACITY_EXCEEDED
             is NotificationNotFoundException -> AppErrorType.NOTIFICATION_NOT_FOUND
             is ApprovalNotFoundException -> AppErrorType.APPROVAL_NOT_FOUND
             is NotApprovalOwnerException -> AppErrorType.NOT_APPROVAL_OWNER
-            is MeetingNotActiveException -> AppErrorType.MEETING_NOT_ACTIVE
-            is ChatLockedException -> AppErrorType.CHAT_LOCKED
             is ContextSnapshotRangeInvalidException -> AppErrorType.CONTEXT_SNAPSHOT_RANGE_INVALID
             is ContextSnapshotStaleException -> AppErrorType.CONTEXT_SNAPSHOT_STALE
             is ContextApplyInvalidException, is PayloadHashException -> AppErrorType.CONTEXT_APPLY_INVALID
@@ -123,7 +131,19 @@ class GlobalExceptionHandler {
             is ContextRunNotFoundException -> AppErrorType.CONTEXT_RUN_NOT_FOUND
             else -> AppErrorType.BAD_REQUEST
         }
-        val response = AppResponse.error(errorType)
+        val response = when (e) {
+            // **409 는 실패가 아니라 재진입 신호다.** 도는 턴의 id 를 함께 안 실으면 이것을 받은
+            // 화면이 곧바로 히스토리를 한 번 더 쳐서 같은 것을 알아낸다.
+            //
+            // 공용 오류 봉투에 필드를 더하지 않고 `details` 를 쓴다 — 엔드포인트 하나 때문에
+            // 모든 응답이 빈 필드를 하나씩 이고 다니게 할 이유가 없다.
+            is AgentChatTurnInProgressException ->
+                e.activeTurnId
+                    ?.let { AppResponse.error(errorType, listOf(AppErrorDetail("activeTurnId", it))) }
+                    ?: AppResponse.error(errorType)
+
+            else -> AppResponse.error(errorType)
+        }
         return ResponseEntity(response, errorType.status)
     }
 
@@ -168,6 +188,42 @@ class GlobalExceptionHandler {
         val errorType = AppErrorType.NOT_FOUND
         val response = AppResponse.error(errorType)
         return ResponseEntity(response, errorType.status)
+    }
+
+    /**
+     * ★ **비동기 응답을 더 쓸 수 없다.** SSE 스트림이 여기로 온다.
+     *
+     * 캐치올(`Exception::class`)이 잡고 있었다. 그래서 두 가지가 같이 일어났다 —
+     * 스택 45줄이 ERROR 로 찍혀 **이 서비스의 오류율이 「사람이 탭을 몇 번 닫았나」를
+     * 재게 됐고**, 핸들러가 `AppResponse` JSON 봉투를 이미 `text/event-stream` 인, 그것도
+     * 죽은 응답에 쓰려다 또 실패해 `HttpMessageNotWritableException` 이 WARN 으로 한 줄
+     * 더 붙었다. 끊김 한 번에 두 줄이었다.
+     *
+     * **`Unit` 을 돌려준다.** 스프링이 「응답은 이미 처리됐다」로 보고 아무것도 안 쓴다 —
+     * 상대가 없는데 500 본문을 만들 이유가 없다.
+     *
+     * ### 왜 전부 INFO 로 내리지 않나
+     *
+     * 스프링은 이 **타입 자체**를 끊김으로 친다(`DisconnectedClientHelper` 의 목록에
+     * 이름이 들어 있다). 하지만 던지는 자리가 셋이다 — 컨테이너의 끊김 통지,
+     * `ServletOutputStream` 쓰기 실패, 응답 오류. 「더 쓸 수 없다」는 공통이지만
+     * **「사람이 탭을 닫았다」는 그중 하나**다. 뿌리를 보고 확실할 때만 그렇게 적는다.
+     * 모르는 것을 안다고 적으면 다음 사람이 그 문장을 믿고 엉뚱한 데를 본다.
+     *
+     * 확실한 쪽도 **DEBUG 로 내리지 않는다.** 운영은 `root: INFO` 라 DEBUG 는 한 줄도
+     * 안 나간다 — 끊김이 갑자기 늘어도(프록시 타임아웃, 재연결 폭주) 아무도 모른다.
+     */
+    @ExceptionHandler(AsyncRequestNotUsableException::class)
+    fun handleAsyncRequestNotUsable(e: AsyncRequestNotUsableException, request: HttpServletRequest) {
+        val cause = e.cause
+        val where = "${request.method} ${request.requestURI}"
+        if (cause != null && DisconnectedClientHelper.isClientDisconnectedException(cause)) {
+            // **원인을 그대로 싣는다.** 「끊겼다」로 문장을 닫으면 프록시 타임아웃과
+            // 탭 닫기를 못 가른다. `broken pipe` 냐 `connection reset` 이냐가 그 답이다.
+            log.info("스트림이 끊겼습니다: {} - {}", where, cause.message)
+            return
+        }
+        log.warn("비동기 응답을 쓸 수 없습니다: {} - {}", where, e.message, e)
     }
 
     @ExceptionHandler(Exception::class)

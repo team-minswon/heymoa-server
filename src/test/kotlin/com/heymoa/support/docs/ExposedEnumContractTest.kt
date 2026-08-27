@@ -1,8 +1,9 @@
 package com.heymoa.support.docs
 
 import com.heymoa.agentchat.domain.AgentChatMessageRole
-import com.heymoa.agentchat.domain.AgentChatScope
-import com.heymoa.agentchat.domain.NoteSharedChatMessageRole
+import com.heymoa.agentchat.domain.AgentChatTurnStatus
+import com.heymoa.agentchat.domain.ScopeRefKind
+import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.domain.MeetingItemKind
 import com.heymoa.contextclassification.application.dto.ContextCandidateOperation
@@ -53,8 +54,8 @@ class ExposedEnumContractTest {
             "MEETING_PAUSED",
         )
         assertThat(names<ToolProvider>()).containsExactly("LINEAR", "GITHUB")
-        assertThat(names<AgentChatMessageRole>()).containsExactly("USER", "ASSISTANT", "TOOL")
-        assertThat(names<NoteSharedChatMessageRole>()).containsExactly("USER", "ASSISTANT", "TOOL")
+        // APP-498: THINKING 추가 — 생각이 히스토리에 남는다 (03-계약 §5). 의도된 계약 변경
+        assertThat(names<AgentChatMessageRole>()).containsExactly("USER", "ASSISTANT", "TOOL", "THINKING")
         assertThat(names<WorkspaceMemberRole>()).containsExactly("ADMIN", "MEMBER")
         // APP-148: 이메일 초대 1일 만료로 EXPIRED 추가 — 의도된 계약 변경 (웹 상태 라벨도 함께 반영)
         assertThat(names<WorkspaceInvitationStatus>())
@@ -89,8 +90,26 @@ class ExposedEnumContractTest {
             )
         assertThat(names<ContextLineSource>()).containsExactly("WINDOW", "BATCH")
         assertThat(names<ContextShortlistChannel>()).containsExactly("RECENT", "KIND_LEXICAL", "HYBRID")
-        // scope만 소문자로 직렬화된다(AgentChatResponse.from, ?scope= 파라미터) — 노출 형태로 못박는다.
-        assertThat(names<AgentChatScope>().map { it.lowercase() }).containsExactly("workspace", "note")
+        // 범위는 요청·응답 양쪽에서 대문자 그대로 나간다. 대화의 성격을 말하던 AgentChatScope 는
+        // V30 과 함께 사라졌다 — 대화가 회의록을 소유하지 않으므로 가를 것이 없다.
+        assertThat(names<ScopeRefKind>()).containsExactly("NOTE", "PROJECT")
+        // 턴 상태는 히스토리 응답의 activeTurn·lastTurn 으로 나간다. WAITING_APPROVAL 은 아직
+        // 아무도 세팅하지 않지만(APP-487) 인덱스와 계약에 처음부터 있다 — 나중에 더하면
+        // 부분 인덱스를 가는 사이 진입한 턴이 제약 없이 샌다.
+        assertThat(names<AgentChatTurnStatus>())
+            .containsExactly("IN_PROGRESS", "WAITING_APPROVAL", "COMPLETED", "FAILED", "CANCELLED")
+        // 「다시 시도」 버튼의 근거. ai 의 error.code 를 그대로 안 쓰는 이유는 그쪽 코드 공간이
+        // 프롬프트·모델·도구가 늘 때마다 같이 늘어서 화면 분기의 근거로 못 쓰기 때문이다.
+        assertThat(names<TurnFailureCode>()).containsExactly(
+            "TURN_TIMEOUT",
+            "UPSTREAM_ERROR",
+            "UPSTREAM_REJECTED",
+            // legacy — 승인 만료로 끝난 턴. 새로 만들어지는 경로가 없지만 옛 행이 갖고 있다.
+            "APPROVAL_EXPIRED",
+            "STREAM_INTERRUPTED",
+            "CAPACITY_EXCEEDED",
+            "INTERNAL_ERROR",
+        )
     }
 
     private inline fun <reified T : Enum<T>> names(): List<String> = enumValues<T>().map { it.name }

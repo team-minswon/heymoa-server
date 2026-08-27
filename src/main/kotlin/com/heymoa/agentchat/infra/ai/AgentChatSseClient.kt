@@ -2,7 +2,9 @@ package com.heymoa.agentchat.infra.ai
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.agentchat.application.exception.AgentChatStreamException
+import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.agentchat.infra.ai.dto.AgentChatMessageApiRequest
+import com.heymoa.agentchat.infra.ai.dto.ResumeApprovalApiRequest
 import com.heymoa.analysis.infra.ai.AnalysisProperties
 import org.springframework.http.MediaType
 import org.springframework.http.client.ClientHttpRequestFactory
@@ -34,14 +36,59 @@ class AgentChatSseClient(
         request: AgentChatMessageApiRequest,
         onLine: () -> Unit = {},
         onEvent: (String, String) -> Unit,
-    ): String? = restClient.post()
-        .uri("/internal/v1/agent-chats/{chatId}/messages", chatId)
-        .accept(MediaType.TEXT_EVENT_STREAM)
-        .contentType(MediaType.APPLICATION_JSON)
-        .body(request)
+    ): String? = consume(
+        restClient.post()
+            .uri("/internal/v1/agent-chats/{chatId}/messages", chatId)
+            .accept(MediaType.TEXT_EVENT_STREAM)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(request),
+        onLine,
+        onEvent,
+    )
+
+    /**
+     * 중단된 도구 실행을 재개하고 **답의 나머지 절반을 같은 모양의 SSE 로 받는다.**
+     *
+     * 예전에는 별도 클라이언트가 204 만 받았고 재개 프레임은 **1차 스트림으로** 왔다. 그러면
+     * 승인 대기 동안 그 연결이 살아 있어야 하는데, **사람을 기다리는 시간은 연결이 버티는
+     * 시간보다 길다** (APP-487).
+     *
+     * `stream` 과 같은 factory 를 쓴다 — 재개도 스트림이라 **이벤트 간격만큼 기다려야 한다.**
+     * 옛 클라이언트의 10초 read timeout 이면 첫 토큰 전에 끊긴다.
+     */
+    fun resume(
+        chatId: String,
+        approvalId: String,
+        request: ResumeApprovalApiRequest,
+        onLine: () -> Unit = {},
+        onEvent: (String, String) -> Unit,
+    ): String? = consume(
+        restClient.post()
+            .uri("/internal/v1/agent-chats/{chatId}/approvals/{approvalId}/resolve", chatId, approvalId)
+            .accept(MediaType.TEXT_EVENT_STREAM)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(request),
+        onLine,
+        onEvent,
+    )
+
+    private fun consume(
+        spec: RestClient.RequestBodySpec,
+        onLine: () -> Unit,
+        onEvent: (String, String) -> Unit,
+    ): String? = spec
         .exchange { _, response ->
             if (!response.statusCode.is2xxSuccessful) {
-                throw AgentChatStreamException("heymoa-ai가 SSE 대신 ${response.statusCode} 를 반환했습니다.")
+                // **스트림이 열리기 전에 받은 상태 코드다.** 4xx 는 같은 요청을 다시 보내도 또
+                // 거절되므로 재시도 불가로 굳힌다 — 화면이 「다시 시도」를 안 그린다.
+                throw AgentChatStreamException(
+                    "heymoa-ai가 SSE 대신 ${response.statusCode} 를 반환했습니다.",
+                    failureCode = if (response.statusCode.is4xxClientError) {
+                        TurnFailureCode.UPSTREAM_REJECTED
+                    } else {
+                        TurnFailureCode.UPSTREAM_ERROR
+                    },
+                )
             }
             parse(response.body, onLine, onEvent)
         }
@@ -81,7 +128,7 @@ class AgentChatSseClient(
         input.bufferedReader().useLines { lines ->
             for (line in lines) {
                 // 이름 있는 이벤트가 아니라 입력 행마다 호출자에게 제어를 넘긴다 — comment(`: ping`)만
-                // 흐르는 스트림에서는 onEvent가 불리지 않아 취소·잠금 갱신이 통째로 멈춘다.
+                // 흐르는 스트림에서는 onEvent가 불리지 않아 취소 확인이 통째로 멈춘다.
                 // 호출자가 던지는 예외는 그대로 전파되어 중계를 끊는다.
                 onLine()
                 when {
@@ -102,7 +149,10 @@ class AgentChatSseClient(
         flushFrame()
 
         if (!terminated) {
-            throw AgentChatStreamException("SSE 스트림이 종료 이벤트(message_end/error) 없이 끊겼습니다.")
+            throw AgentChatStreamException(
+                "SSE 스트림이 종료 이벤트(message_end/error) 없이 끊겼습니다.",
+                failureCode = TurnFailureCode.STREAM_INTERRUPTED,
+            )
         }
         return finalContent
     }
@@ -112,7 +162,15 @@ class AgentChatSseClient(
         // isTextual로 걸러 malformed 프레임이 성공으로 둔갑하지 않게 한다.
         objectMapper.readTree(payload).path("content").takeIf { it.isTextual }?.asText()
     }.getOrNull()
-        ?.takeIf { it.isNotEmpty() }
+        // ★ **`isNotEmpty` 가 아니라 `isNotBlank` 다.** 답변 행의 불변식이
+        // `require(content.isNotBlank())`(`AgentChatMessage:69`)인데 여기만 느슨하면,
+        // `"   "` 가 **여기를 통과한 뒤 저장에서 던진다.** 그때는 이미 턴이 `COMPLETED` 로
+        // 굳은 뒤라 `settleTurn` 의 `settleIfLive` 가 0행이고, **종료 프레임이 영영 안 나간다** —
+        // 붙어 있는 스트림이 30분(`SSE_TIMEOUT`)을 매달린 채 구독 슬롯을 문다.
+        //
+        // 여기서 걸러야 `message_end에 유효한 content가 없습니다` 예외로 떨어져
+        // 정상 실패 경로(`turn_failed`)를 탄다. `thinkingText` 는 이미 `isNotBlank` 다.
+        ?.takeIf { it.isNotBlank() }
 
     /**
      * SSE 전용 factory. read timeout이 일반 REST보다 길어야 해서 auto-config된 것을 안 쓴다.
