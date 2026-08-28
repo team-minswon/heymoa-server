@@ -226,6 +226,19 @@ class ApplyContextClassificationRunHandler(
                 command.rawDeltaSaturated,
                 command.semanticUnitSaturated,
             )
+            val firstBatchSegment = snapshot.batch.first()
+            val lastBatchSegment = snapshot.batch.last()
+            store.saveBatchOutbox(
+                run.id,
+                status,
+                command.fromSequence,
+                command.toSequence,
+                firstBatchSegment.startedAtMs,
+                lastBatchSegment.endedAtMs,
+                command.rawDeltaSaturated,
+                command.semanticUnitSaturated,
+                appliedAt,
+            )
         }
         val result = ContextClassificationRunResult(
             command.runKey,

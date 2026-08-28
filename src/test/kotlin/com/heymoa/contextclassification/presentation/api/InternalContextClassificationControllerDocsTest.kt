@@ -32,6 +32,7 @@ import com.heymoa.support.docs.docsParameter
 import com.heymoa.support.docs.tsidParameter
 import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
+import io.mockk.verify
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired

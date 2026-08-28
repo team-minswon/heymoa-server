@@ -37,6 +37,12 @@ agent-chat:
   turn-watchdog:
     enabled: false
 
+context-classification:
+  # 중계는 테스트에서 스케줄로 돌지 않는다. 유스케이스를 직접 부른다 — 5초 tick 이 끼어들면
+  # 테스트가 자기 중계 이전에 발행된 event 를 보게 된다
+  outbox-relay:
+    enabled: false
+
 integration:
   encryption:
     key: test-integration-encryption-key

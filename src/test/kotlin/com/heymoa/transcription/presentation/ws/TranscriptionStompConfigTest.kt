@@ -4,10 +4,14 @@ import com.heymoa.common.presentation.api.security.AuthProperties
 import com.heymoa.note.presentation.ws.NoteTopicProperties
 import com.heymoa.note.presentation.ws.NoteTopicSubscriptionInterceptor
 import com.heymoa.transcription.infra.TranscriptionProperties
+import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.context.annotation.Bean
+import org.springframework.messaging.simp.config.MessageBrokerRegistry
+import org.springframework.messaging.simp.config.SimpleBrokerRegistration
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler
 import java.time.Duration
 import java.util.concurrent.ThreadPoolExecutor
@@ -55,6 +59,22 @@ class TranscriptionStompConfigTest {
         } finally {
             executor.shutdown()
         }
+    }
+
+    @Test
+    fun `broker publish 순서를 보존한다`() {
+        val registry = mockk<MessageBrokerRegistry>()
+        val broker = mockk<SimpleBrokerRegistration>()
+        every { registry.enableSimpleBroker("/queue", "/topic") } returns broker
+        every { broker.setTaskScheduler(any()) } returns broker
+        every { broker.setHeartbeatValue(any()) } returns broker
+        every { registry.setApplicationDestinationPrefixes("/app") } returns registry
+        every { registry.setUserDestinationPrefix("/user") } returns registry
+        every { registry.setPreservePublishOrder(true) } returns registry
+
+        config().configureMessageBroker(registry)
+
+        verify(exactly = 1) { registry.setPreservePublishOrder(true) }
     }
 
     private fun config() = TranscriptionStompConfig(

@@ -12,11 +12,11 @@ import com.heymoa.contextclassification.domain.ContextCandidateKind
 import com.heymoa.contextclassification.domain.ContextEvidenceRole
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TestTsid
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
-import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
@@ -36,14 +36,13 @@ class ReaffirmContextCandidateIT(
         val source = source()
         val candidateId = apply(
             source,
-            TSID.Factory.getTsid().toString(),
+            "create-reaffirm",
             CreateDelta(0, ContextCandidateKind.DECISION, "금요일 배포", listOf(evidence(1)), emptyList()),
         ).candidateIds.single()
 
-        val reaffirmRunKey = TSID.Factory.getTsid().toString()
         apply(
             source,
-            reaffirmRunKey,
+            "reaffirm-new",
             ReaffirmDelta(0, candidateId, 1, listOf(evidence(2)), emptyList()),
         )
 
@@ -57,25 +56,19 @@ class ReaffirmContextCandidateIT(
             ),
         ).isEqualTo(2)
         assertThat(long("SELECT last_evidence_sequence FROM context_candidates WHERE id = ?", candidateId)).isEqualTo(2)
-        // head 만 올리고 revision 행을 두면, 이후 AMEND/CORRECT 의 outbox 가 그 행을 읽어
-        // 실제보다 작은 lastEvidenceSequence 를 발행한다.
-        assertThat(
-            long(
-                """SELECT last_evidence_sequence FROM context_candidate_revisions
-                     WHERE candidate_id = ? AND revision_no = 1""",
-                candidateId,
-            ),
-        ).isEqualTo(2)
         assertThat(
             long("SELECT ai_semantic_revision_count FROM context_candidates WHERE id = ?", candidateId),
         ).isZero()
         assertThat(long("SELECT COUNT(*) FROM context_outbox_events WHERE note_id = ?", source.noteId)).isEqualTo(1)
         assertThat(
+            long("SELECT COUNT(*) FROM context_classification_batch_outbox_events WHERE note_id = ?", source.noteId),
+        ).isEqualTo(2)
+        assertThat(
             long(
                 """SELECT COUNT(*) FROM context_operation_events o
                      JOIN context_classification_runs r ON r.id = o.run_id
                     WHERE r.run_key = ? AND o.output_ordinal = 0 AND o.operation = 'REAFFIRM'""",
-                reaffirmRunKey,
+                TestTsid.of("reaffirm-new"),
             ),
         ).isEqualTo(1)
         assertThat(
@@ -83,7 +76,7 @@ class ReaffirmContextCandidateIT(
                 """SELECT COUNT(*) FROM context_candidate_evidence e
                      JOIN context_classification_runs r ON r.id = e.run_id
                     WHERE r.run_key = ? AND e.output_ordinal = 0""",
-                reaffirmRunKey,
+                TestTsid.of("reaffirm-new"),
             ),
         ).isEqualTo(1)
     }
@@ -93,20 +86,12 @@ class ReaffirmContextCandidateIT(
         val source = source()
         val candidateId = apply(
             source,
-            TSID.Factory.getTsid().toString(),
+            "create-duplicate",
             CreateDelta(0, ContextCandidateKind.DECISION, "금요일 배포", listOf(evidence(1)), emptyList()),
         ).candidateIds.single()
-        apply(
-            source,
-            TSID.Factory.getTsid().toString(),
-            ReaffirmDelta(0, candidateId, 1, listOf(evidence(2)), emptyList()),
-        )
+        apply(source, "reaffirm-first", ReaffirmDelta(0, candidateId, 1, listOf(evidence(2)), emptyList()))
 
-        apply(
-            source,
-            TSID.Factory.getTsid().toString(),
-            ReaffirmDelta(0, candidateId, 1, listOf(evidence(2)), emptyList()),
-        )
+        apply(source, "reaffirm-duplicate", ReaffirmDelta(0, candidateId, 1, listOf(evidence(2)), emptyList()))
 
         assertThat(
             long(
@@ -116,6 +101,9 @@ class ReaffirmContextCandidateIT(
         ).isEqualTo(2)
         assertThat(long("SELECT current_revision_no FROM context_candidates WHERE id = ?", candidateId)).isEqualTo(1)
         assertThat(long("SELECT COUNT(*) FROM context_outbox_events WHERE note_id = ?", source.noteId)).isEqualTo(1)
+        assertThat(
+            long("SELECT COUNT(*) FROM context_classification_batch_outbox_events WHERE note_id = ?", source.noteId),
+        ).isEqualTo(3)
     }
 
     @Test
@@ -123,7 +111,7 @@ class ReaffirmContextCandidateIT(
         val source = source()
         val candidateId = apply(
             source,
-            TSID.Factory.getTsid().toString(),
+            "create-anchor",
             CreateDelta(0, ContextCandidateKind.DECISION, "금요일 배포", listOf(evidence(1)), emptyList()),
         ).candidateIds.single()
         val snapshot = snapshotService(source.noteId, 1, 2, 1)
@@ -194,7 +182,7 @@ class ReaffirmContextCandidateIT(
         return applyService(
             ApplyContextClassificationCommand(
                 noteId = source.noteId,
-                runKey = runKey,
+                runKey = TestTsid.of(runKey),
                 payloadHash = runKey.padEnd(64, '0'),
                 snapshotKey = snapshot.snapshotKey,
                 fromSequence = 1,

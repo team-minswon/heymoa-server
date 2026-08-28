@@ -9,7 +9,7 @@ import com.heymoa.contextclassification.domain.ContextCandidateKind
 import com.heymoa.contextclassification.domain.ContextEvidenceRole
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.support.AbstractIntegrationTest
-import io.hypersistence.tsid.TSID
+import com.heymoa.support.fixture.TestTsid
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -36,7 +36,7 @@ class ApplyContextClassificationRunServiceIT(
 
     private fun command(noteId: String) = ApplyContextClassificationCommand(
         noteId = noteId,
-        runKey = TSID.Factory.getTsid().toString(),
+        runKey = TestTsid.of("missing-note-apply"),
         payloadHash = "a".repeat(64),
         snapshotKey = "b".repeat(64),
         fromSequence = 1,

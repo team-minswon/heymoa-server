@@ -17,6 +17,8 @@ import org.springframework.web.socket.WebSocketHttpHeaders
 import org.springframework.web.socket.client.standard.StandardWebSocketClient
 import org.springframework.web.socket.messaging.WebSocketStompClient
 import java.lang.reflect.Type
+import java.time.Duration
+import java.util.ArrayDeque
 import java.util.UUID
 import java.util.concurrent.BlockingQueue
 import java.util.concurrent.CompletableFuture
@@ -87,8 +89,102 @@ class TranscriptionSocketClient(mapper: ObjectMapper, private val environment: E
         return ready.get(3, TimeUnit.SECONDS)
     }
 
+    /** 같은 인증 handshake로 Note topic SUBSCRIBE frame을 전송한 소켓을 반환한다. */
+    fun subscribeNoteTopic(noteId: String, cookie: String): NoteTopicSocket {
+        val productMessages = LinkedBlockingQueue<JsonNode>()
+        val controlMessages = LinkedBlockingQueue<JsonNode>()
+        val ready = CompletableFuture<NoteTopicSocket>()
+        val headers = WebSocketHttpHeaders().apply {
+            origin = ALLOWED_ORIGIN
+            add(HttpHeaders.COOKIE, cookie)
+        }
+        val handler = object : StompSessionHandlerAdapter() {
+            override fun afterConnected(session: StompSession, connectedHeaders: StompHeaders) {
+                session.subscribe(
+                    "/topic/notes/$noteId",
+                    noteTopicFrameHandler(productMessages, controlMessages),
+                )
+                ready.complete(NoteTopicSocket(session, productMessages, controlMessages))
+            }
+
+            override fun handleTransportError(session: StompSession, exception: Throwable) {
+                ready.completeExceptionally(exception)
+            }
+        }
+        client.connectAsync(
+            "ws://localhost:${environment.getRequiredProperty("local.server.port")}/ws/transcriptions",
+            headers,
+            StompHeaders(),
+            handler,
+        ).get(3, TimeUnit.SECONDS)
+        return ready.get(3, TimeUnit.SECONDS)
+    }
+
+    private fun noteTopicFrameHandler(
+        productMessages: BlockingQueue<JsonNode>,
+        controlMessages: BlockingQueue<JsonNode>,
+    ) = object : StompFrameHandler {
+        override fun getPayloadType(headers: StompHeaders): Type = JsonNode::class.java
+
+        override fun handleFrame(headers: StompHeaders, payload: Any?) {
+            val message = payload as JsonNode
+            val target = if (message.path("type").asText() == "test.note-topic.ready") {
+                controlMessages
+            } else {
+                productMessages
+            }
+            target.add(message)
+        }
+    }
+
     companion object {
         const val ALLOWED_ORIGIN = "http://localhost:3000"
+    }
+}
+
+/** 실제 Note topic frame을 보존하며 조건에 맞는 event를 기다리는 테스트 소켓. */
+class NoteTopicSocket internal constructor(
+    private val session: StompSession,
+    private val productMessages: BlockingQueue<JsonNode>,
+    private val controlMessages: BlockingQueue<JsonNode>,
+) : AutoCloseable {
+    private val backlog = ArrayDeque<JsonNode>()
+
+    fun await(predicate: (JsonNode) -> Boolean, timeout: Duration = Duration.ofSeconds(3)): JsonNode {
+        val deadline = System.nanoTime() + timeout.toNanos()
+        while (System.nanoTime() < deadline) {
+            backlog.firstOrNull(predicate)?.let {
+                backlog.remove(it)
+                return it
+            }
+            val remaining = deadline - System.nanoTime()
+            if (remaining <= 0) break
+            val message = productMessages.poll(
+                minOf(remaining, TimeUnit.MILLISECONDS.toNanos(100)),
+                TimeUnit.NANOSECONDS,
+            )
+                ?: continue
+            if (predicate(message)) return message
+            backlog.addLast(message)
+        }
+        error("조건에 맞는 Note topic event를 받지 못했습니다.")
+    }
+
+    fun poll(timeout: Duration = Duration.ofMillis(300)): JsonNode? =
+        backlog.pollFirst() ?: productMessages.poll(timeout.toNanos(), TimeUnit.NANOSECONDS)
+
+    fun pollControl(predicate: (JsonNode) -> Boolean, timeout: Duration): JsonNode? {
+        val deadline = System.nanoTime() + timeout.toNanos()
+        while (System.nanoTime() < deadline) {
+            val remaining = deadline - System.nanoTime()
+            val message = controlMessages.poll(remaining, TimeUnit.NANOSECONDS) ?: return null
+            if (predicate(message)) return message
+        }
+        return null
+    }
+
+    override fun close() {
+        if (session.isConnected) session.disconnect()
     }
 }
 

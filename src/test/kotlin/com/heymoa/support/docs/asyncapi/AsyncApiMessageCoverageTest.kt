@@ -2,11 +2,15 @@ package com.heymoa.support.docs.asyncapi
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
+import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.transcription.domain.CaptureContract
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import java.io.File
 
 /**
@@ -24,7 +28,13 @@ import java.io.File
  */
 class AsyncApiMessageCoverageTest :
     DescribeSpec({
-        val root = ObjectMapper(YAMLFactory()).readTree(File("asyncapi.yml"))
+        val yamlMapper = ObjectMapper(YAMLFactory())
+        val root = yamlMapper.readTree(File("asyncapi.yml"))
+        val restSchemas = yamlMapper.readTree(
+            File("src/test/resources/openapi/context-classification-schemas.yml")
+                .readText()
+                .replace("__REF__", "${'$'}ref"),
+        )
 
         // payload가 아예 없는 브라우저 → 서버 command. `StopCommand` 는 finalChunkSeq 를 싣게
         // 되어 여기서 빠졌고, `CommitCommand` 는 계약에서 통째로 사라졌다 (APP-416). 검증할 스키마가 없어 대조 대상이 아니고,
@@ -72,7 +82,100 @@ class AsyncApiMessageCoverageTest :
                 }
             }
         }
+
+        describe("context candidate 전달 계약은") {
+            it("REST fixture와 candidate evidence range schema 전체가 같다") {
+                // 참조되는 쪽(RunKey)까지 넣는다. $ref 문자열만 대조하면 가리키는 스키마가 갈라져도
+                // 두 계약이 같아 보인다 — 실제로 runKey 가 opaque 로 남아 있는 것을 못 잡았다.
+                listOf(
+                    "ContextCandidateRevision",
+                    "ContextCandidateEvidence",
+                    "ContextClassificationAppliedRange",
+                    "RunKey",
+                ).forEach { schemaName ->
+                    withClue("REST와 AsyncAPI의 $schemaName schema가 다릅니다.") {
+                        root.at("/components/schemas/$schemaName") shouldBe restSchemas.path(schemaName)
+                    }
+                }
+            }
+
+            it("released TSID pattern을 공유한다") {
+                root.at("/components/schemas/Tsid/pattern").asText() shouldBe DocsFixtures.TSID_PATTERN
+            }
+
+            it("best-effort와 REST recovery 및 정렬·dedup key를 숨기지 않는다") {
+                val description = root.at("/operations/sendNoteTopicEvent/description").asText()
+
+                listOf(
+                    "guarantee: best-effort",
+                    "outbox order: (occurredAt, eventId)",
+                    "RESOLVE fan-out order: changeOrdinal",
+                    "RESOLVE changes are synchronously published in ascending changeOrdinal order",
+                    "public message identity: (eventId, changeOrdinal)",
+                    "candidate state dedup: (candidateId, revision)",
+                    "batch dedup: eventId",
+                    "recovery: GET /v1/notes/{noteId}/context-candidates",
+                ).forEach(description::shouldContain)
+                description.shouldNotContain("at-least-once")
+            }
+
+            it("REST와 같은 candidate evidence range 필드 및 enum을 유지한다") {
+                val schemas = root.at("/components/schemas")
+                schemas.at("/ContextCandidateChangedPayload/required").texts() shouldContainExactly
+                    listOf("type", "eventId", "changeOrdinal", "occurredAt", "candidate")
+                schemas.at("/ContextClassificationBatchAppliedPayload/required").texts() shouldContainExactly
+                    listOf("type", "eventId", "occurredAt", "range")
+                schemas.at("/ContextCandidateRevision/required").texts() shouldContainExactly listOf(
+                    "candidateId",
+                    "revision",
+                    "operation",
+                    "revisionSource",
+                    "kind",
+                    "status",
+                    "closeReason",
+                    "content",
+                    "createdSequence",
+                    "lastEvidenceSequence",
+                    "aiSemanticRevisionCount",
+                    "resolvesCandidateId",
+                    "evidence",
+                )
+                schemas.at("/ContextCandidateEvidence/required").texts() shouldContainExactly listOf(
+                    "segmentId",
+                    "sequence",
+                    "startedAtMs",
+                    "endedAtMs",
+                    "text",
+                    "role",
+                )
+                schemas.at("/ContextClassificationAppliedRange/required").texts() shouldContainExactly listOf(
+                    "runKey",
+                    "applyStatus",
+                    "fromSequence",
+                    "toSequence",
+                    "fromStartedAtMs",
+                    "toEndedAtMs",
+                    "rawDeltaSaturated",
+                    "semanticUnitSaturated",
+                    "appliedAt",
+                )
+                schemas.at("/ContextCandidateRevision/properties/operation/enum").texts() shouldContainExactly
+                    listOf("CREATE", "AMEND", "CORRECT", "RETRACT", "RESOLVE")
+                schemas.at("/ContextCandidateRevision/properties/revisionSource/enum").texts() shouldContainExactly
+                    listOf("LIVE")
+                schemas.at("/ContextCandidateRevision/oneOf").size() shouldBe 3
+                schemas.at("/ContextCandidateRevision/properties/resolvesCandidateId/nullable").asBoolean() shouldBe
+                    true
+            }
+
+            it("batch example의 저장 시각과 range appliedAt이 같다") {
+                val payload = root.at("/components/messages/ContextClassificationBatchApplied/examples/0/payload")
+                payload.path("occurredAt").asText() shouldBe payload.at("/range/appliedAt").asText()
+            }
+        }
     })
+
+private fun com.fasterxml.jackson.databind.JsonNode.texts(): List<String> = map { it.asText() }
 
 /**
  * 주석에 이름만 적어 두고 통과시키는 우회를 막는다.
