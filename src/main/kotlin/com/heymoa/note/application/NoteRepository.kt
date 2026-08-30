@@ -9,6 +9,9 @@ interface NoteRepository {
 
     fun findByIdForUpdate(id: String): Note?
 
+    /** **id 순으로 잠근다.** 여러 회의를 한 번에 잡는 자리에서 순서가 엇갈리면 서로 물린다. */
+    fun findAllByIdInForUpdate(ids: Collection<String>): List<Note>
+
     fun existsByProjectId(projectId: String): Boolean
 
     fun delete(note: Note)

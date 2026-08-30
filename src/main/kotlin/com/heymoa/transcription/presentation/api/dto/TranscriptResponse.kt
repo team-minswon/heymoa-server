@@ -30,6 +30,9 @@ data class TranscriptResponse(
         val speakingMs: Long,
         val segmentCount: Int,
         val representativeSegmentId: String,
+        /** 붙은 참여 기록. 계정 여부와 상관없이 붙은 사람을 가리키는 값이다 */
+        val assignedParticipantId: String?,
+        /** 겸용. web이 전환하면 APP-496이 뗀다 — 임시 참여자가 붙으면 `null`이다 */
         val assignedUserId: String?,
         val assignedName: String?,
         val confirmed: Boolean,
@@ -43,6 +46,14 @@ data class TranscriptResponse(
         val endedAtMs: Long,
         /** 겹침이 0이면 `null`. PRO-32 가 채운다. */
         val speakerLabel: String?,
+        /**
+         * **이 발화에만** 사람이 붙인 참여 기록. `null` 이면 [speakerLabel] 의 지정을 따른다.
+         *
+         * 라벨은 맞는데 그 줄 하나만 남의 말로 붙은 경우를 위한 값이다. 값이 있으면 화면은
+         * `diarization.speakers[]` 의 이름 대신 이쪽을 쓴다 — 더 좁은 범위를 사람이 나중에
+         * 골랐다는 뜻이라서다.
+         */
+        val assignedParticipantId: String?,
     )
 
     data class GapResponse(
@@ -75,6 +86,7 @@ data class TranscriptResponse(
                         it.speakingMs,
                         it.segmentCount,
                         it.representativeSegmentId,
+                        it.assignedParticipantId,
                         it.assignedUserId,
                         it.assignedName,
                         it.confirmed,
@@ -89,6 +101,7 @@ data class TranscriptResponse(
                     startedAtMs = it.startedAtMs,
                     endedAtMs = it.endedAtMs,
                     speakerLabel = it.speakerLabel,
+                    assignedParticipantId = it.assignedParticipantId,
                 )
             },
             gaps = transcript.gaps.map {

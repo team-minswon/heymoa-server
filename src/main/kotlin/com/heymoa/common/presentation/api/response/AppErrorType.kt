@@ -30,6 +30,10 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     INVITATION_ACCESS_DENIED(HttpStatus.FORBIDDEN, "초대를 처리할 권한이 없습니다."),
     INVITATION_EXPIRED(HttpStatus.CONFLICT, "만료된 초대입니다."),
     INVITATION_EMAIL_MISMATCH(HttpStatus.FORBIDDEN, "초대 대상 이메일이 아닙니다."),
+    WORKSPACE_GUEST_NOT_FOUND(HttpStatus.NOT_FOUND, "임시 참여자를 찾을 수 없습니다."),
+
+    // 연동이 회의를 잠그는 사이 그 사람이 다른 회의에 추가됐다. 다시 부르면 그 회의까지 잠근다
+    CONCURRENT_GUEST_LINK(HttpStatus.CONFLICT, "연동 중에 회의가 바뀌었습니다. 다시 시도해 주세요."),
 
     // project
     PROJECT_NOT_FOUND(HttpStatus.NOT_FOUND, "프로젝트를 찾을 수 없습니다."),
@@ -42,13 +46,19 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     NOT_WORKSPACE_MEMBER(HttpStatus.BAD_REQUEST, "워크스페이스 멤버만 참여자로 등록할 수 있습니다."),
 
     // diarization
-    // 부른 사람이 참석자가 아니다. 회의에 없던 사람은 대표 발화를 봐도 짐작할 근거가 없다
-    NOT_NOTE_PARTICIPANT(HttpStatus.FORBIDDEN, "회의 참석자만 화자를 확인할 수 있습니다."),
+    // 그 라벨이 이 회의의 화자 분리 결과에 없다. 부르는 사람의 참석 여부와는 무관하다
     SPEAKER_LABEL_NOT_FOUND(HttpStatus.NOT_FOUND, "그 화자를 찾을 수 없습니다."),
 
     // 연결 대상이 참여자가 아니다. 위와 가르는 이유는 **사용자가 할 일이 다르기 때문**이다
-    PARTICIPANT_NOT_IN_NOTE(HttpStatus.UNPROCESSABLE_ENTITY, "이 회의의 참석자가 아닙니다."),
+    // 「참여 기록이 이 회의 것이 아니다」와 「계정이 워크스페이스 멤버도 참여자도 아니다」를
+    // 한 오류로 쓴다. 화면이 할 일이 같다 — 그 사람은 못 고르니 후보를 다시 읽는다
+    PARTICIPANT_NOT_IN_NOTE(HttpStatus.UNPROCESSABLE_ENTITY, "이 회의의 화자로 지정할 수 없는 대상입니다."),
     DIARIZATION_NOT_MAPPED(HttpStatus.CONFLICT, "화자 분리가 아직 끝나지 않았습니다."),
+
+    // 발화 단위 화자 지정(V41). **`SPEAKER_LABEL_NOT_FOUND` 와 가른다** — 저쪽은 「그 화자가
+    // 없다」이고 이쪽은 「그 발화가 이 회의의 것이 아니다」라, 화면이 할 수 있는 일이 다르다
+    TRANSCRIPT_SEGMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "그 발화를 찾을 수 없습니다."),
+    SEGMENT_NOT_DIARIZED(HttpStatus.CONFLICT, "화자가 나뉘지 않은 발화입니다."),
 
     // transcription
     TRANSCRIPTION_SESSION_NOT_FOUND(HttpStatus.NOT_FOUND, "전사 세션을 찾을 수 없습니다."),

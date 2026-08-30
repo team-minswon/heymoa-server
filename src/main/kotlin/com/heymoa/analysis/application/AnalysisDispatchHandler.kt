@@ -111,7 +111,12 @@ class AnalysisDispatchHandler(
 
         // 화자가 붙었으면 이름(또는 라벨)을 함께 싣는다 (APP-421). 안 실으면 모델이
         // 「제가 할게요」의 「제가」에 앞 문맥의 이름을 끌어다 붙인다
-        val speakers = speakerContext.of(job.noteId)
+        // 발화 단위로 고친 담당자도 함께 넘긴다 — 화면에서 고친 이름이 요약에만 옛 이름으로
+        // 박히면, 되짚을 근거가 있는 쪽(전사)과 없는 쪽(요약)이 서로 다른 말을 한다.
+        val speakers = speakerContext.of(
+            job.noteId,
+            segments.mapNotNullTo(mutableSetOf()) { it.assignedParticipantId },
+        )
         val request = CreateAnalysisApiRequest(
             analysisId = job.analysisId,
             noteId = job.noteId,
@@ -125,7 +130,7 @@ class AnalysisDispatchHandler(
                     text = it.text,
                     startMs = it.startedAtMs,
                     endMs = it.endedAtMs,
-                    speaker = speakers.nameOf(it.speakerLabel),
+                    speaker = speakers.nameOf(it.speakerLabel, it.assignedParticipantId),
                 )
             },
             candidateLedger = candidateLedger,

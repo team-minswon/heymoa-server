@@ -1,6 +1,6 @@
 package com.heymoa.note.application
 
-import com.heymoa.note.application.dto.NoteUserInfo
+import com.heymoa.note.application.dto.NoteParticipantInfo
 import com.heymoa.note.application.dto.ReplaceNoteParticipantsCommand
 import com.heymoa.note.application.exception.NotWorkspaceMemberException
 import com.heymoa.note.domain.NoteParticipant
@@ -22,6 +22,11 @@ import org.springframework.transaction.annotation.Transactional
  * **회의 상태로 막지 않는다.** 참여자는 라이프사이클이 아니라 메타데이터이고 수정이 되돌릴 수
  * 있어서, IN_PROGRESS든 ENDED든 언제나 편집할 수 있다. 삭제(APP-335)가 IN_PROGRESS를 막은 것과
  * 다른 판단이다.
+ *
+ * **다루는 것은 계정 참여자뿐이다 (APP-490).** 요청·응답 모양은 그대로지만 뜻이 좁아졌다 —
+ * 임시 참여자는 이 전체 교체에 실리지 않고 [CreateNoteGuestParticipantService]가 따로 맡는다.
+ * 한 요청에 섞으면 멤버 하나를 빼고 넣을 때마다 임시 참여자가 함께 지워지고, 그 참여 기록에
+ * 붙어 있던 화자 연결이 `ON DELETE CASCADE` 로 같이 날아간다.
  */
 @Service
 class ReplaceNoteParticipantsService(
@@ -33,7 +38,7 @@ class ReplaceNoteParticipantsService(
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Transactional
-    operator fun invoke(command: ReplaceNoteParticipantsCommand): List<NoteUserInfo> {
+    operator fun invoke(command: ReplaceNoteParticipantsCommand): List<NoteParticipantInfo> {
         val project = noteAccessHandler.requireNoteProjectForUpdate(command.userId, command.noteId)
         val requested = command.participantUserIds.toSet()
 
@@ -41,11 +46,26 @@ class ReplaceNoteParticipantsService(
         // 멤버 수가 팀 규모라 지금은 이게 가장 싸다. 수천 명이 되면 IN 절 조회로 바꾼다.
         val memberIds = workspaceMemberQueryDao.findAllByWorkspaceId(project.workspaceId)
             .mapTo(mutableSetOf()) { it.userId }
-        val notMembers = requested.filterNot { it in memberIds }
-        if (notMembers.isNotEmpty()) throw NotWorkspaceMemberException("워크스페이스 멤버가 아닌 참여자: $notMembers")
 
+        // mapNotNullTo 로 임시 참여자를 걸러 낸다. 섞으면 requested 에 없는 임시 참여자가
+        // 전부 removed 로 잡혀 매 저장마다 지워진다.
         val currentUserIds = noteParticipantRepository.findAllByNoteId(command.noteId)
-            .mapTo(mutableSetOf()) { it.userId }
+            .mapNotNullTo(mutableSetOf()) { it.userId }
+
+        // **이미 이 회의의 참여자면 멤버가 아니어도 남길 수 있다.**
+        //
+        // 멤버를 내보내도 참여 기록은 남는다 — 그 회의록은 그 사람이 실제로 참여한 기록이고
+        // 전사의 화자 연결이 그 위에 선다. 그런데 이건 **전체 교체**라 남길 사람도 요청에
+        // 실어야 하고, 「현재 멤버」만 통과시키면 나간 사람이 낀 회의록은 참여자를 아무것도
+        // 못 고치게 된다 — 다른 멤버 하나 더하는 저장까지 거절된다.
+        //
+        // **새로 붙이는 길은 여전히 막혀 있다.** 조건이 「이미 참여자」라, 참여자가 아니었던
+        // 회의록에는 나간 사람을 넣을 수 없다.
+        val allowed = memberIds + currentUserIds
+        val notAllowed = requested.filterNot { it in allowed }
+        if (notAllowed.isNotEmpty()) {
+            throw NotWorkspaceMemberException("워크스페이스 멤버도 참여자도 아닌 대상: $notAllowed")
+        }
         val removed = currentUserIds - requested
         val added = requested - currentUserIds
 
@@ -53,7 +73,7 @@ class ReplaceNoteParticipantsService(
         // 않는다. 전체 교체 시절 필요했던 flush 가 여기서 사라진 이유다.
         if (removed.isNotEmpty()) noteParticipantRepository.deleteAllByNoteIdAndUserIdIn(command.noteId, removed)
         if (added.isNotEmpty()) {
-            noteParticipantRepository.saveAll(added.map { NoteParticipant.of(command.noteId, it) })
+            noteParticipantRepository.saveAll(added.map { NoteParticipant.member(command.noteId, it) })
         }
 
         log.info(

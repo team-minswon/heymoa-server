@@ -26,9 +26,10 @@ import com.heymoa.contextclassification.application.ContextSnapshotStaleExceptio
 import com.heymoa.contextclassification.application.ContextTerminalReplayException
 import com.heymoa.contextclassification.presentation.api.dto.PayloadHashException
 import com.heymoa.diarization.application.exception.DiarizationNotMappedException
-import com.heymoa.diarization.application.exception.NotNoteParticipantException
 import com.heymoa.diarization.application.exception.ParticipantNotInNoteException
+import com.heymoa.diarization.application.exception.SegmentNotDiarizedException
 import com.heymoa.diarization.application.exception.SpeakerLabelNotFoundException
+import com.heymoa.diarization.application.exception.TranscriptSegmentNotFoundException
 import com.heymoa.integration.application.exception.IntegrationNotFoundException
 import com.heymoa.integration.application.exception.OAuthRefreshRequiredException
 import com.heymoa.note.application.exception.MeetingInProgressException
@@ -42,6 +43,7 @@ import com.heymoa.transcription.application.exception.ActiveTranscriptionSession
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
 import com.heymoa.user.application.exception.UserNotFoundException
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
+import com.heymoa.workspace.application.exception.ConcurrentGuestLinkException
 import com.heymoa.workspace.application.exception.DuplicatePendingInvitationException
 import com.heymoa.workspace.application.exception.InvitationAccessDeniedException
 import com.heymoa.workspace.application.exception.InvitationEmailMismatchException
@@ -50,6 +52,7 @@ import com.heymoa.workspace.application.exception.InvitationNotFoundException
 import com.heymoa.workspace.application.exception.InvitationNotPendingException
 import com.heymoa.workspace.application.exception.LastWorkspaceAdminException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
+import com.heymoa.workspace.application.exception.WorkspaceGuestNotFoundException
 import com.heymoa.workspace.application.exception.WorkspaceMemberNotFoundException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import jakarta.servlet.http.HttpServletRequest
@@ -88,6 +91,8 @@ class GlobalExceptionHandler {
             is WorkspaceNotFoundException -> AppErrorType.WORKSPACE_NOT_FOUND
             is WorkspaceAccessDeniedException -> AppErrorType.WORKSPACE_ACCESS_DENIED
             is WorkspaceMemberNotFoundException -> AppErrorType.WORKSPACE_MEMBER_NOT_FOUND
+            is WorkspaceGuestNotFoundException -> AppErrorType.WORKSPACE_GUEST_NOT_FOUND
+            is ConcurrentGuestLinkException -> AppErrorType.CONCURRENT_GUEST_LINK
             is LastWorkspaceAdminException -> AppErrorType.LAST_WORKSPACE_ADMIN
             is AlreadyWorkspaceMemberException -> AppErrorType.ALREADY_WORKSPACE_MEMBER
             is DuplicatePendingInvitationException -> AppErrorType.DUPLICATE_PENDING_INVITATION
@@ -100,10 +105,11 @@ class GlobalExceptionHandler {
             is ProjectHasNotesException -> AppErrorType.PROJECT_HAS_NOTES
             is NoteNotFoundException -> AppErrorType.NOTE_NOT_FOUND
             is NotMeetingStarterException -> AppErrorType.NOT_MEETING_STARTER
-            is NotNoteParticipantException -> AppErrorType.NOT_NOTE_PARTICIPANT
             is SpeakerLabelNotFoundException -> AppErrorType.SPEAKER_LABEL_NOT_FOUND
             is ParticipantNotInNoteException -> AppErrorType.PARTICIPANT_NOT_IN_NOTE
             is DiarizationNotMappedException -> AppErrorType.DIARIZATION_NOT_MAPPED
+            is TranscriptSegmentNotFoundException -> AppErrorType.TRANSCRIPT_SEGMENT_NOT_FOUND
+            is SegmentNotDiarizedException -> AppErrorType.SEGMENT_NOT_DIARIZED
             is MeetingInProgressException -> AppErrorType.MEETING_IN_PROGRESS
             is NotWorkspaceMemberException -> AppErrorType.NOT_WORKSPACE_MEMBER
             is TranscriptionSessionNotFoundException -> AppErrorType.TRANSCRIPTION_SESSION_NOT_FOUND

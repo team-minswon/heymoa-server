@@ -44,7 +44,10 @@ class CloseStaleTranscriptionSessionsService(
     operator fun invoke() {
         val now = clock.instant()
         val deadline = now.minus(properties.watchdog.staleAfter)
-        val stale = sessionRepository.findActiveStale(deadline)
+        // **회의 id 순으로 돈다.** 한 트랜잭션에서 회의를 여럿 잠그는 자리라, 순서가 없으면
+        // 같은 회의 둘을 다른 순서로 잡는 다른 경로(연동)와 서로 물린다. 조회가 순서를
+        // 보장하지 않으므로 여기서 정렬한다 — 전역 순서는 한 곳만 지켜서는 성립하지 않는다.
+        val stale = sessionRepository.findActiveStale(deadline).sortedBy { it.noteId }
         stale.forEach { snapshot ->
             val sessionId = requireNotNull(snapshot.id)
             val note = noteRepository.findByIdForUpdate(snapshot.noteId) ?: return@forEach
@@ -52,6 +55,12 @@ class CloseStaleTranscriptionSessionsService(
             // 잡은 사이에 정상 종료가 먼저 닫았을 수 있다
             if (session.status != TranscriptionSessionStatus.ACTIVE) return@forEach
             if (note.meetingStatus == MeetingStatus.ENDED) return@forEach
+            // **stale 판정도 잠금 아래에서 다시 한다.** 목록은 잠그기 전에 떴다 — 그 사이
+            // 클라이언트가 돌아와 청크를 보내면 `lastChunkAt` 이 갱신되는데, 상태만 다시 보면
+            // 여전히 `ACTIVE` 라 **정상 녹음을 끊는다.** 잠글 것이 많을수록 이 창이 넓어진다.
+            // 조회의 `coalesce(lastChunkAt, startedAt) < deadline` 과 같은 식이어야 한다.
+            val lastSignal = session.lastChunkAt ?: session.startedAt
+            if (lastSignal == null || !lastSignal.isBefore(deadline)) return@forEach
 
             session.interrupt(TranscriptionSessionEndReason.CLIENT_DISCONNECTED, now)
             note.pauseMeeting()

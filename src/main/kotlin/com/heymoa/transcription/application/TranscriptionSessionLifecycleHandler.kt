@@ -103,10 +103,15 @@ class TranscriptionSessionLifecycleHandler(
         finalChunkSeq: Int?,
         seal: RecordingSeal,
     ) {
+        // **잠그는 순서는 `회의 → 세션` 이다.** 반대로 잡으면 워치독·복구와 엇갈린다 — 저쪽은
+        // 노트를 잠그고 그다음 세션을 기다린다. 여기가 희생되면 예외가 삼켜져 **오디오 길이와
+        // 봉인이 조용히 저장되지 않는다.** 노트 id 는 잠그지 않고 읽어서 얻는다(`complete` 와
+        // 같은 방법이다).
+        val noteId = sessionRepository.findById(sessionId)?.noteId ?: return
+        val note = noteRepository.findByIdForUpdate(noteId) ?: return
         val session = sessionRepository.findByIdForUpdate(sessionId) ?: return
         session.recordAudio(audioSamples, captureSpanSamples)
         if (finalChunkSeq != null) session.recordFinalChunkSeq(finalChunkSeq)
-        val note = noteRepository.findByIdForUpdate(session.noteId) ?: return
         // 소리가 하나라도 남았으면 노트에 표시한다. 이 값이 false 면 PRO-32 가 조립할 것이 없다.
         if (audioSamples > 0) note.markAudioRetained()
         note.seal(seal)

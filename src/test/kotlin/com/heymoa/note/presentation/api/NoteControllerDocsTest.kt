@@ -10,6 +10,7 @@ import com.heymoa.note.application.GetNotesService
 import com.heymoa.note.application.UpdateNoteService
 import com.heymoa.note.application.dto.CreateNoteCommand
 import com.heymoa.note.application.dto.NoteListProjection
+import com.heymoa.note.application.dto.NoteParticipantInfo
 import com.heymoa.note.application.dto.NoteResult
 import com.heymoa.note.application.dto.NoteUserInfo
 import com.heymoa.note.application.dto.UpdateNoteCommand
@@ -534,20 +535,56 @@ class NoteControllerDocsTest : AbstractDocsTest() {
             .docsField(JsonFieldType.STRING, nullable = true, contractRequired = true, example = PARTICIPANT_IMAGE),
     )
 
+    /**
+     * 계정 참여자와 계정 없는 임시 참여자가 한 배열에 섞입니다. 예제도 그렇게 두었기 때문에
+     * `userId`·`guestId`·`email`·`image`가 원소마다 있고 없고 하는데, REST Docs는 **배열 원소
+     * 일부가 null이면 그 경로를 「없다」로 판정**합니다. 그래서 스니펫 검증상 optional이지만
+     * 실제 응답은 키를 빼지 않고 `null`을 내보내므로 계약에서는 required입니다.
+     */
     private fun participantFields(prefix: String): List<FieldDescriptor> = listOf(
         fieldWithPath("$prefix.participants")
-            .description("회의 참여자 목록. 워크스페이스 멤버만 등록되며 이름 오름차순이다. 없으면 빈 배열")
+            .description("회의 참여자 목록. 워크스페이스 멤버와 계정 없는 임시 참여자가 섞여 이름 오름차순이다. 없으면 빈 배열")
             .docsField(JsonFieldType.ARRAY),
-        tsidField("$prefix.participants[].userId", "참여자의 13자리 TSID", DocsFixtures.MEMBER_ID),
+        tsidField(
+            "$prefix.participants[].participantId",
+            "참여 기록의 13자리 TSID. 화자 지정이 가리키는 값이다",
+            DocsFixtures.PARTICIPANT_ID,
+        ),
+        tsidField(
+            "$prefix.participants[].userId",
+            "계정 참여자의 13자리 TSID (임시 참여자면 null)",
+            DocsFixtures.MEMBER_ID,
+            optional = true,
+            nullable = true,
+            contractRequired = true,
+        ),
+        tsidField(
+            "$prefix.participants[].guestId",
+            "임시 참여자의 13자리 TSID (계정 참여자면 null)",
+            DocsFixtures.GUEST_ID,
+            optional = true,
+            nullable = true,
+            contractRequired = true,
+        ),
         fieldWithPath("$prefix.participants[].name")
-            .description("참여자 이름")
+            .description("참여자 이름. 계정 이름이거나 임시 참여자 이름이며 항상 있다")
             .docsField(JsonFieldType.STRING, example = DocsFixtures.MEMBER_NAME),
-        fieldWithPath("$prefix.participants[].email")
-            .description("참여자 이메일")
-            .docsField(JsonFieldType.STRING, example = DocsFixtures.MEMBER_EMAIL),
-        fieldWithPath("$prefix.participants[].image")
-            .description("참여자 프로필 이미지 URL (없으면 null)")
-            .docsField(JsonFieldType.STRING, nullable = true, example = PARTICIPANT_IMAGE),
+        fieldWithPath("$prefix.participants[].email").optional()
+            .description("참여자 이메일 (임시 참여자면 null)")
+            .docsField(
+                JsonFieldType.STRING,
+                nullable = true,
+                contractRequired = true,
+                example = DocsFixtures.MEMBER_EMAIL,
+            ),
+        fieldWithPath("$prefix.participants[].image").optional()
+            .description("참여자 프로필 이미지 URL (없거나 임시 참여자면 null)")
+            .docsField(
+                JsonFieldType.STRING,
+                nullable = true,
+                contractRequired = true,
+                example = PARTICIPANT_IMAGE,
+            ),
     )
 
     private fun nullableInstantField(path: String, description: String): FieldDescriptor = fieldWithPath(path)
@@ -602,7 +639,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         6_500,
         DocsFixtures.OCCURRED_AT,
         meetingStartedBy(),
-        listOf(participant()),
+        participants(),
     )
 
     private fun notStartedNoteResult() = NoteResult(
@@ -616,7 +653,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         0,
         null,
         null,
-        listOf(participant()),
+        participants(),
     )
 
     private fun noteProjection() = NoteListProjection(
@@ -631,16 +668,37 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         6_500,
         DocsFixtures.OCCURRED_AT,
         meetingStartedBy(),
-        listOf(participant()),
+        participants(),
     )
 
-    /** 시작자와 참여자가 같은 타입이라 fixture도 하나면 됩니다. */
-    private fun meetingStartedBy() = participant()
-
-    private fun participant() = NoteUserInfo(
+    /**
+     * 시작자와 참여자는 **다른 타입**입니다. 시작자는 언제나 계정이고 참여자만 계정이 없을 수
+     * 있어서, 하나로 두면 시작자 쪽 계약에 `null`일 수 있다는 거짓말이 실립니다.
+     */
+    private fun meetingStartedBy() = NoteUserInfo(
         DocsFixtures.MEMBER_ID,
         DocsFixtures.MEMBER_NAME,
         DocsFixtures.MEMBER_EMAIL,
         PARTICIPANT_IMAGE,
+    )
+
+    /** 계정 참여자와 임시 참여자를 함께 둡니다 — 한 배열에 섞이는 것이 이 계약의 요점입니다. */
+    private fun participants() = listOf(
+        NoteParticipantInfo(
+            participantId = DocsFixtures.PARTICIPANT_ID,
+            userId = DocsFixtures.MEMBER_ID,
+            guestId = null,
+            name = DocsFixtures.MEMBER_NAME,
+            email = DocsFixtures.MEMBER_EMAIL,
+            image = PARTICIPANT_IMAGE,
+        ),
+        NoteParticipantInfo(
+            participantId = DocsFixtures.GUEST_PARTICIPANT_ID,
+            userId = null,
+            guestId = DocsFixtures.GUEST_ID,
+            name = DocsFixtures.GUEST_NAME,
+            email = null,
+            image = null,
+        ),
     )
 }

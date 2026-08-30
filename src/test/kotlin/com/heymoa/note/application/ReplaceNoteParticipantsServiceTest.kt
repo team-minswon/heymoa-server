@@ -1,6 +1,6 @@
 package com.heymoa.note.application
 
-import com.heymoa.note.application.dto.NoteUserInfo
+import com.heymoa.note.application.dto.NoteParticipantInfo
 import com.heymoa.note.application.dto.ReplaceNoteParticipantsCommand
 import com.heymoa.note.application.exception.NotWorkspaceMemberException
 import com.heymoa.note.domain.NoteParticipant
@@ -21,6 +21,7 @@ private const val WORKSPACE_ID = "0HZX2K7M9Q4AA"
 private const val NOTE_ID = "0HZX2K7M9Q4AB"
 private const val CALLER_ID = "0HZX2K7M9Q4AC"
 private const val MEMBER_ID = "0HZX2K7M9Q4AD"
+private const val PARTICIPANT_ID = "0HZX2K7M9Q4AP"
 private const val OUTSIDER_ID = "0HZX2K7M9Q4AE"
 
 private fun member(userId: String) = WorkspaceMemberProjection(
@@ -42,7 +43,7 @@ class ReplaceNoteParticipantsServiceTest :
 
         fun currentIs(vararg userIds: String) {
             every { participantRepository.findAllByNoteId(NOTE_ID) } returns
-                userIds.map { NoteParticipant.of(NOTE_ID, it) }
+                userIds.map { NoteParticipant.member(NOTE_ID, it) }
         }
 
         beforeEach {
@@ -109,7 +110,14 @@ class ReplaceNoteParticipantsServiceTest :
 
             it("요청한 목록을 그대로 돌려준다") {
                 every { participantHandler.resolve(NOTE_ID) } returns listOf(
-                    NoteUserInfo(MEMBER_ID, "이름", "a@example.com", null),
+                    NoteParticipantInfo(
+                        participantId = PARTICIPANT_ID,
+                        userId = MEMBER_ID,
+                        guestId = null,
+                        name = "이름",
+                        email = "a@example.com",
+                        image = null,
+                    ),
                 )
 
                 val result = service(ReplaceNoteParticipantsCommand(CALLER_ID, NOTE_ID, listOf(MEMBER_ID)))
