@@ -11,9 +11,9 @@
 | API | JUnit 5 | `AbstractApiTest` | **`ApiTest`** |
 | **인수** | JUnit 5 | `AbstractAcceptanceTest` | **`AcceptanceTest`** |
 
-- 통합 테스트는 대상 클래스명 + **`IT`** (`OAuth2LoginService` → `OAuth2LoginServiceIT`).
-- API는 대상 클래스명 + **`ApiTest`** (`WorkspaceController` → `WorkspaceControllerApiTest`).
-- 인수 테스트는 **흐름 이름** + `AcceptanceTest` (`WorkspaceInvitationAcceptanceTest`). 대상이 클래스가 아니라 시나리오라 컨트롤러명을 붙이지 않습니다.
+- 통합 테스트는 대상 클래스명 + **`IT`**입니다. 예를 들어 `SendInviteService`의 통합 테스트는 `SendInviteServiceIT`입니다.
+- API는 대상 클래스명 + **`ApiTest`**입니다. 예를 들어 `ArticleController`면 `ArticleControllerApiTest`입니다.
+- 인수 테스트는 **흐름 이름** + `AcceptanceTest`입니다. 예를 들어 주문 취소 흐름이면 `OrderCancelAcceptanceTest`입니다. 대상이 클래스가 아니라 시나리오라 컨트롤러명을 붙이지 않습니다.
 - `*IntegrationTest` 접미어나 대상 클래스명을 뺀 축약형을 쓰지 않습니다. `*Spec`도 쓰지 않습니다.
 
 ## API와 인수 테스트를 가르는 기준
@@ -97,8 +97,7 @@ ktlint의 `function-naming`·`property-naming`(과 `support/acceptance/`에서�
 
 조합이 안 맞으면 조각을 조립하세요. 테스트가 워크스페이스나 프로젝트를 이름으로 잡아야 하거나,
 노트를 여러 개 만들거나, 멤버십을 일부러 만들지 않아야 할 때가 있습니다
-(`RecoverTranscriptionSessionsHandlerIT`는 검증 대상이 멤버십을 안 봅니다). 조각이 있는 이유가
-그것입니다.
+— 검증 대상이 멤버십을 안 보는 테스트가 그렇습니다. 조각이 있는 이유가 그것입니다.
 
 **테스트 파일 안에 `saveXxx` 헬퍼를 새로 만들지 마세요.** 이름만 다른 같은 체인이 파일마다
 생기고, 그 사이의 차이(`saveAndFlush` vs `save`, 이름 문자열)는 **어느 테스트도 단언하지
@@ -115,8 +114,8 @@ ktlint의 `function-naming`·`property-naming`(과 `support/acceptance/`에서�
 실패하며, 돌면 실제 API 비용이 나갑니다. 외부 연동은 `MockWebServer`로 검증합니다.
 
 `IT`는 "느린 것"이지 "`AbstractIntegrationTest`를 상속한 것"이 아닙니다. 실제 소켓만 쓰고
-DB가 필요 없으면 기반 클래스 없이 `IT`입니다(`HeymoaAiApiIT`). PostgreSQL을 억지로 붙이지
-않습니다.
+DB가 필요 없으면 기반 클래스 없이 `IT`입니다 — 외부 API를 실제 소켓으로 부르는 통합 테스트가
+그렇습니다. PostgreSQL을 억지로 붙이지 않습니다.
 
 ## 외부 HTTP는 MockWebServer만
 

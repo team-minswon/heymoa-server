@@ -1,12 +1,97 @@
-# heymoa-server 에이전트용 안내
+# heymoa-server
 
-HeyMoa의 백엔드. Kotlin + Spring Boot이고 시스템의 유일한 public edge입니다.
+HeyMoa의 백엔드. Kotlin 2.3 + Spring Boot 3.5 + JPA/Querydsl입니다.
+HeyMoa는 회의를 기록하고 참여하며 대화를 실제 업무로 연결하는 참여형 AI Agent이고,
+server는 **유일한 public edge**입니다 — web이 부르고, ai를 부르고, 채팅 SSE를 passthrough합니다.
 
-| 무엇 | 어디 |
+## 규칙은 `.claude/rules/`에 있습니다
+
+[`harness/rules/`](harness/rules/)를 가리키는 심링크입니다. **Claude Code는 매 세션
+자동으로 로드하지만 codex는 안 읽습니다** — codex에서 일한다면 해당하는 것을 직접 여세요.
+
+| rule | 언제 걸리나 |
 |---|---|
-| 구조·명령어·커밋과 PR 형식 | [`CLAUDE.md`](CLAUDE.md) |
-| 항상 걸리는 규칙 | [`.claude/rules/`](.claude/rules/) |
-| 부를 때 읽는 절차 | [`.claude/skills/`](.claude/skills/) |
+| [`architecture`](.claude/rules/architecture.md) | Service·Handler·Dao를 만들거나 고칠 때, 엔티티를 건드릴 때 |
+| [`exception-handling`](.claude/rules/exception-handling.md) | 예외를 던지거나 오류 응답을 만들 때 |
+| [`logging`](.claude/rules/logging.md) | 로그를 남길 때 |
+| [`api-contract`](.claude/rules/api-contract.md) | DTO·식별자·REST/WebSocket 계약을 건드릴 때 |
+| [`data-migration`](.claude/rules/data-migration.md) | Flyway 마이그레이션을 추가할 때 |
+| [`testing`](.claude/rules/testing.md) | 테스트를 쓸 때. 어느 층에 둘지, 무엇으로 쓸지 |
+| [`docs-layout`](.claude/rules/docs-layout.md) | 문서를 쓸 때. plan을 어디에 어떤 이름으로 |
+| [`issue-tracking`](.claude/rules/issue-tracking.md) | 작업을 시작하고 끝낼 때. Linear 상태와 댓글 |
+
+절차는 [`.claude/skills/`](.claude/skills/)에 있고 부를 때만 읽습니다 — `pr-flow`와
+`code-review`입니다. **hook은 없습니다.** 지키는 것은 읽는 쪽에 맡깁니다.
+
+## 명령어
+
+```bash
+./gradlew spotlessCheck build     # 커밋 전. ktlint가 build를 게이트한다
+./gradlew clean openapi3          # REST 계약 생성 → build/api-spec/openapi3.yml
+npx --yes @asyncapi/cli validate asyncapi.yml   # WebSocket 계약 검증
+```
+
+**CI는 2026-08-01부터 잠정 중단입니다**(Actions 사용량 한도). 자동으로 도는 것이 없어
+로컬 `./gradlew spotlessCheck build`가 **유일한 게이트**입니다. 안 돌리고 올리면 PR에
+빨간불조차 안 뜹니다. asyncapi 검증도 수동입니다.
+
+`clean`을 빼면 삭제된 경로가 계약에 되살아납니다. 이유와 미러 절차는 skill
+[`pr-flow`](.claude/skills/pr-flow/SKILL.md)에 있습니다.
+
+## 커밋과 PR
+
+`dev`가 기본이고 작업은 `feature/app-{Linear번호}-{설명}`에서 해서 **PR로 병합**합니다.
+
+**커밋 제목과 PR 제목은 형식이 다릅니다.** 자주 틀리는 자리입니다.
+
+| | 형식 | 예 |
+|---|---|---|
+| 커밋 | conventional prefix + 한글 요약 | `feat: 회의 종료 서비스와 분석 잡 생성 추가` |
+| PR | `[APP-{번호}] 제목` (prefix 없음) | `[APP-201] 에이전트 하네스 구축` |
+
+절차 전체는 skill [`pr-flow`](.claude/skills/pr-flow/SKILL.md)에 있습니다.
+
+## 어디에 무엇이 있나
+
+도메인별로 자르고, 그 안에서 계층을 자릅니다.
+
+```
+src/main/kotlin/com/heymoa/<도메인>/
+  presentation/api/       Controller
+  presentation/api/dto/   요청·응답 DTO
+  presentation/ws/        WebSocket Controller · 인터셉터
+  application/            Service(유스케이스 하나) · Handler(공유 조율) · Dao(조회)
+  application/dto/        Command · Result · Projection
+  domain/                 엔티티 · 도메인 규칙
+  infra/                  Properties · Config · 스케줄러
+  infra/persistence/      Repository · Dao 구현
+  infra/<외부명>/          외부 연동
+```
+
+도메인은 `note` `analysis` `transcription` `auth` `notification` `integration` `agentchat`
+`agentcontext` `workspace` `user` `project`이고, 가로지르는 것은 `common`입니다.
+
+| 경로 | 무엇 |
+|---|---|
+| `asyncapi.yml` | WebSocket 계약 **원본**. 루트에 하나 |
+| `build/api-spec/openapi3.yml` | REST 계약 **생성물**. 커밋하지 않습니다 |
+| `src/test/kotlin/com/heymoa/support/` | `AbstractIntegrationTest` · `AbstractApiTest` |
+| `src/test/kotlin/com/heymoa/support/acceptance/` | `AbstractAcceptanceTest`와 흐름 단계(`*Steps`). 본체는 `src/test/kotlin/com/heymoa/acceptance/` |
+| `src/test/kotlin/com/heymoa/support/fixture/` | 엔티티 저장 fixture(`Fixtures`) |
+| `src/test/kotlin/com/heymoa/support/mockserver/` | 공유 `MockWebServer` |
+| `src/test/kotlin/com/heymoa/support/stomp/` | 전사 STOMP 테스트 클라이언트 |
+| `src/test/kotlin/com/heymoa/support/docs/` | 문서화 테스트 지원 코드 |
+
+이것들을 어떻게 쓰는지는 rule [`testing`](.claude/rules/testing.md)이 정합니다.
+
+## 읽을 문서
+
+| 무엇을 바꾸나 | 먼저 읽을 것 |
+|---|---|
+| REST 문서화 테스트·지원 코드 | [`src/test/.../support/docs/AGENTS.md`](src/test/kotlin/com/heymoa/support/docs/AGENTS.md) |
+| WebSocket 계약·DTO | [`src/test/.../support/docs/asyncapi/AGENTS.md`](src/test/kotlin/com/heymoa/support/docs/asyncapi/AGENTS.md) |
+| 공용 계약이 어디가 원본인가 | docs repo(`../docs`) `main`의 `INDEX.md` → 현재 단계 폴더의 `interfaces/api-registry.md` |
+| 하네스 자체 | [`harness/README.md`](harness/README.md) |
 
 ## 코드 리뷰
 
@@ -14,7 +99,7 @@ HeyMoa의 백엔드. Kotlin + Spring Boot이고 시스템의 유일한 public ed
 심각도 라벨, 먼저 보는 렌즈, 지적 형식, 그림을 쓸 자리까지 거기서 정합니다.
 **리뷰를 시작하기 전에 그 파일을 여세요.**
 
-여기 사본을 두지 않습니다. v002 전까지 렌즈 표가 양쪽에 있었고 한쪽에만 항목이 추가되어,
+여기 사본을 두지 않습니다. 예전에 렌즈 표가 양쪽에 있었고 한쪽에만 항목이 추가되어,
 codex와 리뷰 subagent가 같은 diff를 다르게 봤습니다.
 
 ## 한국어
