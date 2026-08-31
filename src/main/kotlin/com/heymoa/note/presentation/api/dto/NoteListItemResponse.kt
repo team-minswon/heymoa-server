@@ -16,7 +16,7 @@ data class NoteListItemResponse(
     val recordedDurationMs: Long,
     val activeSessionStartedAt: Instant?,
     val meetingStartedBy: NoteUserResponse?,
-    val participants: List<NoteUserResponse>,
+    val participants: List<NoteParticipantResponse>,
 ) {
     companion object {
         fun from(projection: NoteListProjection): NoteListItemResponse = NoteListItemResponse(
@@ -31,7 +31,7 @@ data class NoteListItemResponse(
             projection.recordedDurationMs,
             projection.activeSessionStartedAt,
             projection.meetingStartedBy?.let { NoteUserResponse.from(it) },
-            projection.participants.map(NoteUserResponse::from),
+            projection.participants.map(NoteParticipantResponse::from),
         )
     }
 }

@@ -43,7 +43,7 @@ class SpeakerControllerApiTest(
         val fixture = fixtures.memberWithNote()
         noteId = fixture.noteId
         caller = fixture.user
-        participantRepository.saveAll(listOf(NoteParticipant.of(noteId, fixture.userId)))
+        participantRepository.saveAll(listOf(NoteParticipant.member(noteId, fixture.userId)))
         val job = jobRepository.save(
             DiarizationJob.create(noteId).apply {
                 startAssembling("t", Instant.parse("2026-08-01T01:00:00Z"))
@@ -90,16 +90,17 @@ class SpeakerControllerApiTest(
     }
 
     @Test
-    fun `한 사람을 다른 화자에 붙이면 이전 화자에서 떨어진다`() {
-        // **한 사람이 두 화자일 수 없다.** 이게 응답을 목록 전체로 내는 이유다
+    fun `한 사람이 여러 화자를 맡을 수 있다`() {
+        // **V41 이 유니크를 뗐다.** pyannote 가 한 사람을 둘로 쪼갠 회의에서, 「이 둘은 같은
+        // 사람」이 사람이 할 수 있는 유일한 정정이다. 예전에는 두 번째를 붙이면 첫 번째가 비었다
         val (_, userId) = prepareMappedNote()
         assign("A", userId).statusCode(200)
 
         assign("B", userId)
             .statusCode(200)
             .body("data.speakers.find { it.label == 'B' }.assignedUserId", equalTo(userId))
-            .body("data.speakers.find { it.label == 'A' }.assignedUserId", nullValue())
-            // A 는 「참석자 아님」이 아니라 「봤지만 비었다」로 남는다 — 행이 있으니 confirmed
+            // 앞 화자가 그대로 남는다 — 예전에는 여기가 null 이었다
+            .body("data.speakers.find { it.label == 'A' }.assignedUserId", equalTo(userId))
             .body("data.speakers.find { it.label == 'A' }.confirmed", equalTo(true))
     }
 

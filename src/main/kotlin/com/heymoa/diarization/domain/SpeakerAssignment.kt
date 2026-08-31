@@ -15,6 +15,10 @@ import jakarta.persistence.Table
  *
  * 되돌릴 값을 따로 두면 「아직 안 봤다」와 「봤는데 모르는 사람이다」가 같은 값이 되어
  * **남은 화자를 셀 수 없게 된다** — 그러면 배너가 입을 다물 방법이 없다.
+ *
+ * **한 사람이 여러 화자를 맡을 수 있다.** V41 이 `(note_id, participant_id)` 유니크를 뗐다 —
+ * pyannote 가 한 사람을 둘로 쪼갠 회의에서 그것이 유일한 정정이라서다. 그래서 참여 기록으로
+ * 이 표를 찾을 때는 **여러 행이 나올 수 있다.**
  */
 @Entity
 @Table(name = "speaker_assignments")
@@ -44,9 +48,6 @@ class SpeakerAssignment private constructor(
         this.participantId = participantId
         this.editedByUserId = editedByUserId
     }
-
-    /** 이 화자에서 사람을 뗀다. 다른 화자에 그 사람을 붙일 때 부른다. */
-    fun detach(editedByUserId: String) = assignTo(null, editedByUserId)
 
     companion object {
         fun create(noteId: String, speakerLabel: String, participantId: String?, editedByUserId: String) =

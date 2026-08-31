@@ -6,17 +6,23 @@ import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
 import org.springframework.restdocs.request.ParameterDescriptor
 import org.springframework.restdocs.request.RequestDocumentation.parameterWithName
 
+/**
+ * [nullable]은 값이 `null`일 수 있다는 뜻이고 [optional]과 별개다. 참여자 응답의 `userId`처럼
+ * **TSID이면서 null일 수 있는** 필드가 생겨 더했다 — 계정 없는 참여자에는 그 값이 없다.
+ */
 fun tsidField(
     path: String,
     description: String,
     example: String,
     optional: Boolean = false,
+    nullable: Boolean = false,
     contractRequired: Boolean = false,
 ): FieldDescriptor = fieldWithPath(path)
     .description(description)
     .docsField(
         type = JsonFieldType.STRING,
         optional = optional,
+        nullable = nullable,
         contractRequired = contractRequired,
         example = example,
         pattern = DocsFixtures.TSID_PATTERN,

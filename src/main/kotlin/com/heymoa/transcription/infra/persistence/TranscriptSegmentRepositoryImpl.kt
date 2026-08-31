@@ -13,4 +13,10 @@ class TranscriptSegmentRepositoryImpl(private val transcriptSegmentJpaRepository
 
     override fun findAllByNoteIdOrderByStartedAtMs(noteId: String): List<TranscriptSegment> =
         transcriptSegmentJpaRepository.findAllByNoteIdOrderByStartedAtMs(noteId)
+
+    override fun findByNoteIdAndId(noteId: String, id: String): TranscriptSegment? =
+        transcriptSegmentJpaRepository.findByNoteIdAndId(noteId, id)
+
+    override fun findByNoteIdAndIdForUpdate(noteId: String, id: String): TranscriptSegment? =
+        transcriptSegmentJpaRepository.findByNoteIdAndIdForUpdate(noteId, id)
 }

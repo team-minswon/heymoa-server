@@ -7,7 +7,9 @@ import com.heymoa.diarization.application.DiarizationViewHandler
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.domain.DiarizationTurn
+import com.heymoa.note.application.dto.CreateNoteGuestParticipantCommand
 import com.heymoa.note.application.dto.ReplaceNoteParticipantsCommand
+import com.heymoa.note.application.exception.NotWorkspaceMemberException
 import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
@@ -16,7 +18,10 @@ import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.application.dto.NoteTranscript
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
+import com.heymoa.workspace.application.RemoveWorkspaceMemberService
+import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.time.Instant
@@ -41,8 +46,12 @@ class ReplaceNoteParticipantsServiceIT(
     private val segmentRepository: TranscriptSegmentRepository,
     private val sessionRepository: TranscriptionSessionRepository,
     private val participantRepository: NoteParticipantRepository,
+    private val createGuestParticipant: CreateNoteGuestParticipantService,
+    private val removeWorkspaceMember: RemoveWorkspaceMemberService,
+    private val participantHandler: NoteParticipantHandler,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
+    private lateinit var fixture: com.heymoa.support.fixture.MemberWithNote
     private lateinit var noteId: String
     private lateinit var callerId: String
     private lateinit var secondId: String
@@ -54,7 +63,7 @@ class ReplaceNoteParticipantsServiceIT(
      */
     @BeforeEach
     fun prepare() {
-        val fixture = fixtures.memberWithNote()
+        fixture = fixtures.memberWithNote(role = WorkspaceMemberRole.ADMIN)
         noteId = fixture.noteId
         callerId = fixture.userId
         secondId = requireNotNull(fixtures.addMember(fixture.workspace, "둘").id)
@@ -88,11 +97,11 @@ class ReplaceNoteParticipantsServiceIT(
         }
 
         participantRepository.saveAll(
-            listOf(NoteParticipant.of(noteId, callerId), NoteParticipant.of(noteId, secondId)),
+            listOf(NoteParticipant.member(noteId, callerId), NoteParticipant.member(noteId, secondId)),
         )
-        assignNoteSpeaker(callerId, noteId, "A", callerId)
-        assignNoteSpeaker(callerId, noteId, "B", secondId)
-        assignNoteSpeaker(callerId, noteId, "C", null)
+        assignNoteSpeaker(callerId, noteId, "A", targetUserId = callerId)
+        assignNoteSpeaker(callerId, noteId, "B", targetUserId = secondId)
+        assignNoteSpeaker(callerId, noteId, "C", targetUserId = null)
     }
 
     private fun speakers(): Map<String, NoteTranscript.Diarization.Speaker> =
@@ -100,6 +109,56 @@ class ReplaceNoteParticipantsServiceIT(
 
     private fun replaceWith(vararg userIds: String) =
         replaceParticipants(ReplaceNoteParticipantsCommand(callerId, noteId, userIds.toList()))
+
+    // ── 워크스페이스를 떠난 참여자 ────────────────────────────────────────────
+    //
+    // 멤버를 내보내도 **참여 기록은 남는다.** 그 회의록은 그 사람이 실제로 참여한 기록이고,
+    // 전사의 화자 연결이 그 위에 서 있다. 그래서 그 뒤로도 참여자를 고칠 수 있어야 한다.
+
+    /**
+     * **전체 교체라 남길 사람도 요청에 실어야 한다.** 「현재 멤버」만 통과시키면 나간 사람이
+     * 낀 회의록은 참여자를 **아무것도 못 고친다** — 다른 멤버 하나 추가하는 저장까지 거절된다.
+     */
+    @Test
+    fun `나간 사람을 그대로 두고 다른 멤버를 더할 수 있다`() {
+        removeWorkspaceMember(fixture.workspaceId, callerId, secondId)
+
+        replaceParticipants(
+            ReplaceNoteParticipantsCommand(callerId, noteId, listOf(callerId, secondId, thirdId)),
+        )
+
+        val participants = participantHandler.resolve(noteId)
+        assertThat(participants.mapNotNull { it.userId })
+            .containsExactlyInAnyOrder(callerId, secondId, thirdId)
+        // 나간 사람의 화자 연결도 그대로다
+        assertThat(speakers().getValue("B").assignedUserId).isEqualTo(secondId)
+    }
+
+    /** 뺄 수는 있어야 한다 — 그것이 이 기능을 연 이유다. */
+    @Test
+    fun `나간 사람을 뺄 수 있다`() {
+        removeWorkspaceMember(fixture.workspaceId, callerId, secondId)
+
+        replaceParticipants(ReplaceNoteParticipantsCommand(callerId, noteId, listOf(callerId)))
+
+        assertThat(participantHandler.resolve(noteId).mapNotNull { it.userId })
+            .containsExactly(callerId)
+    }
+
+    /**
+     * **참여자가 아니었으면 여전히 못 붙인다.** 열린 것은 「이미 이 회의의 참여자」뿐이고
+     * 「워크스페이스를 떠난 사람 아무나」가 아니다.
+     */
+    @Test
+    fun `참여자가 아니었던 사람은 나간 뒤에도 붙일 수 없다`() {
+        removeWorkspaceMember(fixture.workspaceId, callerId, thirdId)
+
+        assertThatThrownBy {
+            replaceParticipants(
+                ReplaceNoteParticipantsCommand(callerId, noteId, listOf(callerId, thirdId)),
+            )
+        }.isInstanceOf(NotWorkspaceMemberException::class.java)
+    }
 
     @Test
     fun `참여자를 한 명 추가해도 기존 화자 매핑이 그대로 남는다`() {
@@ -153,7 +212,7 @@ class ReplaceNoteParticipantsServiceIT(
     fun `추가한 참여자를 곧바로 화자에 연결할 수 있다`() {
         replaceWith(callerId, secondId, thirdId)
 
-        assignNoteSpeaker(callerId, noteId, "C", thirdId)
+        assignNoteSpeaker(callerId, noteId, "C", targetUserId = thirdId)
 
         val speakers = speakers()
         assertThat(speakers.getValue("C").assignedUserId).isEqualTo(thirdId)
@@ -187,5 +246,57 @@ class ReplaceNoteParticipantsServiceIT(
         assertThat(speakers.getValue("C").assignedUserId).isNull()
         assertThat(speakers.getValue("A").confirmed).isFalse()
         assertThat(speakers.getValue("B").confirmed).isFalse()
+    }
+
+    private fun addGuest(displayName: String): String {
+        val participants =
+            createGuestParticipant(CreateNoteGuestParticipantCommand(callerId, noteId, displayName)).participants
+        return requireNotNull(participants.single { it.name == displayName }.guestId)
+    }
+
+    /**
+     * **계정 참여자 전체 교체가 임시 참여자를 안 건드린다** (APP-490).
+     *
+     * 이 요청이 뜻을 좁힌 것이 여기서 드러난다. 한 요청에 섞였다면 요청 목록에 없는 임시
+     * 참여자가 매번 `removed` 로 잡혀, 멤버를 하나 바꿀 때마다 조용히 지워졌을 것이다.
+     */
+    @Test
+    fun `계정 참여자를 더하거나 빼도 임시 참여자는 남는다`() {
+        val guestId = addGuest("박서준")
+
+        replaceWith(callerId, thirdId)
+
+        val participants = participantHandler.resolve(noteId)
+        assertThat(participants.mapNotNull { it.guestId }).containsExactly(guestId)
+        assertThat(participants.mapNotNull { it.userId }).containsExactlyInAnyOrder(callerId, thirdId)
+    }
+
+    /** 「전원 빼기」는 계정 참여자에만 걸린다. 임시 참여자를 빼는 것은 다른 엔드포인트다. */
+    @Test
+    fun `참여자를 전원 빼도 임시 참여자는 남는다`() {
+        val guestId = addGuest("박서준")
+
+        replaceWith()
+
+        val participants = participantHandler.resolve(noteId)
+        assertThat(participants.mapNotNull { it.guestId }).containsExactly(guestId)
+        assertThat(participants.mapNotNull { it.userId }).isEmpty()
+    }
+
+    /**
+     * 임시 참여자에 **붙은 화자 연결**이 살아남는지는 여기서 못 지킨다 —
+     * `AssignNoteSpeakerService`가 아직 계정 식별자로 대상을 받아 임시 참여자를 가리킬 수 없다.
+     * 그 검증은 계약이 참여 기록 식별자로 바뀌는 APP-491 에서 붙는다.
+     */
+    @Test
+    fun `임시 참여자가 있어도 계정 참여자의 화자 매핑은 그대로다`() {
+        addGuest("박서준")
+
+        replaceWith(callerId, secondId, thirdId)
+
+        val speakers = speakers()
+        assertThat(speakers.getValue("A").assignedUserId).isEqualTo(callerId)
+        assertThat(speakers.getValue("B").assignedUserId).isEqualTo(secondId)
+        assertThat(speakers.getValue("C").confirmed).isTrue()
     }
 }

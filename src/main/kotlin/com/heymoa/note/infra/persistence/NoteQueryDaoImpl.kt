@@ -14,6 +14,8 @@ import com.heymoa.note.domain.QNoteParticipant.Companion.noteParticipant
 import com.heymoa.transcription.domain.QTranscriptionSession.Companion.transcriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.heymoa.user.domain.QUser.Companion.user
+import com.heymoa.workspace.domain.QWorkspaceGuest.Companion.workspaceGuest
+import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
 import java.time.Duration
@@ -69,23 +71,34 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
     /**
      * 워크스페이스 멤버 목록이 아니라 `users`와 조인한다. 워크스페이스를 떠난 사람도 그 회의에
      * 있었던 것은 사실이므로, 멤버십으로 거르면 지난 회의의 참여 기록이 조용히 사라진다.
+     *
+     * **`leftJoin` 둘이다 (APP-490).** 참여 기록의 주인은 계정과 임시 참여자 중 하나이고, 어느
+     * 쪽이든 반대쪽 조인은 안 맞는다. `join`이면 임시 참여자가 **에러도 로그도 없이 목록에서
+     * 빠진다** — 만들기는 성공하고 화면에만 안 나오는, 사람이 눈으로 봐야만 잡히는 실패다.
      */
     override fun findParticipantsByNoteIds(noteIds: List<String>): List<NoteParticipantProjection> {
         if (noteIds.isEmpty()) return emptyList()
+        val displayName = Expressions.stringTemplate("coalesce({0}, {1})", user.name, workspaceGuest.displayName)
         return queryFactory
             .select(
                 QNoteParticipantProjection(
+                    noteParticipant.id,
                     noteParticipant.noteId,
                     user.id,
+                    workspaceGuest.id,
                     user.name,
+                    workspaceGuest.displayName,
                     user.email,
                     user.image,
                 ),
             )
             .from(noteParticipant)
-            .join(user).on(user.id.eq(noteParticipant.userId))
+            .leftJoin(user).on(user.id.eq(noteParticipant.userId))
+            .leftJoin(workspaceGuest).on(workspaceGuest.id.eq(noteParticipant.guestId))
             .where(noteParticipant.noteId.`in`(noteIds))
-            .orderBy(user.name.asc(), user.id.asc())
+            // 계정 참여자와 임시 참여자가 한 목록에 섞이므로 채워진 쪽 이름으로 정렬한다.
+            // user.name 만 쓰면 임시 참여자가 전부 NULL 이라 한 덩어리로 몰린다.
+            .orderBy(displayName.asc(), noteParticipant.id.asc())
             .fetch()
     }
 

@@ -99,17 +99,24 @@ class TranscriptControllerDocsTest : AbstractDocsTest() {
                                     "가장 긴 발화. 목소리를 기억 못 해도 말투로 짚을 수 있다",
                                     DocsFixtures.SEGMENT_ID,
                                 ),
-                                fieldWithPath("data.diarization.speakers[].assignedUserId")
-                                    .description("연결된 참석자의 userId. 저장은 participant_id 지만 계약은 userId 로 말한다")
-                                    .docsField(
-                                        JsonFieldType.STRING,
-                                        optional = true,
-                                        nullable = true,
-                                        contractRequired = true,
-                                        example = DocsFixtures.MEMBER_ID,
-                                    ),
+                                tsidField(
+                                    "data.diarization.speakers[].assignedParticipantId",
+                                    "연결된 참여 기록. 계정 여부와 상관없이 붙은 사람을 가리킨다. null + confirmed 는 「참석자 중에 없다」",
+                                    DocsFixtures.PARTICIPANT_ID,
+                                    optional = true,
+                                    nullable = true,
+                                    contractRequired = true,
+                                ),
+                                tsidField(
+                                    "data.diarization.speakers[].assignedUserId",
+                                    "겸용. 연결된 참석자의 userId 로, 임시 참여자가 붙으면 null 이다 - 이 값만 보고 미지정으로 읽으면 안 된다",
+                                    DocsFixtures.MEMBER_ID,
+                                    optional = true,
+                                    nullable = true,
+                                    contractRequired = true,
+                                ),
                                 fieldWithPath("data.diarization.speakers[].assignedName")
-                                    .description("연결된 참석자 이름")
+                                    .description("연결된 사람의 이름. 계정 이름이거나 임시 참여자 이름이다")
                                     .docsField(
                                         JsonFieldType.STRING,
                                         optional = true,
@@ -164,6 +171,14 @@ class TranscriptControllerDocsTest : AbstractDocsTest() {
                                         contractRequired = true,
                                         example = "A",
                                     ),
+                                tsidField(
+                                    "data.segments[].assignedParticipantId",
+                                    "이 발화에만 사람이 붙인 참여 기록. null 이면 speakerLabel 의 지정을 따른다",
+                                    DocsFixtures.PARTICIPANT_ID,
+                                    optional = true,
+                                    nullable = true,
+                                    contractRequired = true,
+                                ),
                                 fieldWithPath("data.gaps")
                                     .description("소리가 빈 구간. 겹칠 수 있고 셋 다 유도값이다")
                                     .docsField(JsonFieldType.ARRAY),
@@ -285,6 +300,7 @@ class TranscriptControllerDocsTest : AbstractDocsTest() {
                     speakingMs = 940_000,
                     segmentCount = 128,
                     representativeSegmentId = DocsFixtures.SEGMENT_ID,
+                    assignedParticipantId = DocsFixtures.PARTICIPANT_ID,
                     assignedUserId = DocsFixtures.MEMBER_ID,
                     assignedName = DocsFixtures.MEMBER_NAME,
                     confirmed = true,
@@ -299,6 +315,7 @@ class TranscriptControllerDocsTest : AbstractDocsTest() {
                 "안녕하세요.",
                 0,
                 1_200,
+                null,
                 null,
             ),
         ),

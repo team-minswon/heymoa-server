@@ -52,7 +52,8 @@ private fun badRequest(body: String): HttpClientErrorException = HttpClientError
 
 private val speakerContext = mockk<SpeakerContextHandler> {
     // 화자가 없는 회의가 기본이다 — 담당자를 못 뽑는 상태
-    every { of(any()) } returns SpeakerContextHandler.SpeakerContext(SpeakerContextHandler.State.NONE, emptyMap())
+    every { of(any(), any()) } returns
+        SpeakerContextHandler.SpeakerContext(SpeakerContextHandler.State.NONE, emptyMap())
 }
 
 class AnalysisDispatchHandlerTest :
@@ -82,7 +83,7 @@ class AnalysisDispatchHandlerTest :
         )
         val job = AnalysisJobResult("0K9GVJT2C4Q1Z", "0HZX2K7M9Q4AB", AnalysisJobStatus.PENDING)
         val segments = listOf(
-            TranscriptSegmentProjection("0SEG000000001", "0SES000000001", 1, "안건 공유", 0, 1200, null),
+            TranscriptSegmentProjection("0SEG000000001", "0SES000000001", 1, "안건 공유", 0, 1200, null, null),
         )
 
         beforeEach {
@@ -111,6 +112,41 @@ class AnalysisDispatchHandlerTest :
                 captured.captured.segments.single().startMs shouldBe 0L
                 captured.captured.segments.single().endMs shouldBe 1200L
                 verify(exactly = 1) { statusHandler.markRunning("0K9GVJT2C4Q1Z") }
+            }
+        }
+
+        // **발화 단위로 고친 담당자가 요약에도 가야 한다** (V41). 전사 화면과 복사본은 개별
+        // 지정을 따르는데 여기만 라벨을 따르면, 사람이 화면에서 고친 담당자가 요약에만 옛
+        // 이름으로 박힌다 — 되짚을 근거가 있는 쪽과 없는 쪽이 서로 다른 말을 한다.
+        describe("발화에 개별 화자 지정이 있으면") {
+            it("라벨의 이름이 아니라 그 사람 이름을 싣는다") {
+                val overridden = listOf(
+                    TranscriptSegmentProjection(
+                        "0SEG000000001",
+                        "0SES000000001",
+                        1,
+                        "안건 공유",
+                        0,
+                        1200,
+                        "A",
+                        "0PAR000000001",
+                    ),
+                )
+                every { speakerContext.of("0HZX2K7M9Q4AB", setOf("0PAR000000001")) } returns
+                    SpeakerContextHandler.SpeakerContext(
+                        SpeakerContextHandler.State.NAMED,
+                        mapOf("A" to "김민수"),
+                        mapOf("0PAR000000001" to "박서준"),
+                    )
+                val captured = slot<CreateAnalysisApiRequest>()
+                every { transcriptQueryDao.findAllByNoteId("0HZX2K7M9Q4AB") } returns overridden
+                every { api.createAnalysis(capture(captured)) } returns
+                    AnalysisAcceptedApiResponse("0K9GVJT2C4Q1Z", "ACCEPTED")
+                every { statusHandler.markRunning("0K9GVJT2C4Q1Z") } just Runs
+
+                handler.dispatch(job)
+
+                captured.captured.segments.single().speaker shouldBe "박서준"
             }
         }
 

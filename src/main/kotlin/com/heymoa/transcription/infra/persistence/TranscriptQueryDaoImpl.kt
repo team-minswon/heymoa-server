@@ -1,5 +1,6 @@
 package com.heymoa.transcription.infra.persistence
 
+import com.heymoa.diarization.domain.QSegmentSpeakerAssignment.Companion.segmentSpeakerAssignment
 import com.heymoa.transcription.application.TranscriptQueryDao
 import com.heymoa.transcription.application.dto.QTranscriptSegmentProjection
 import com.heymoa.transcription.application.dto.TranscriptSegmentProjection
@@ -22,11 +23,16 @@ class TranscriptQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Transc
         transcriptSegment.startedAtMs,
         transcriptSegment.endedAtMs,
         transcriptSegment.speakerLabel,
+        segmentSpeakerAssignment.participantId,
     )
 
     override fun findAllByNoteId(noteId: String): List<TranscriptSegmentProjection> = queryFactory
         .select(projection)
         .from(transcriptSegment)
+        // **`leftJoin` 이다.** 개별 지정은 대부분의 발화에 없다 — inner 로 조이면 전사가
+        // 사람이 손댄 몇 줄로 줄어든다.
+        .leftJoin(segmentSpeakerAssignment)
+        .on(segmentSpeakerAssignment.segmentId.eq(transcriptSegment.id))
         .where(transcriptSegment.noteId.eq(noteId))
         .orderBy(transcriptSegment.startedAtMs.asc(), transcriptSegment.sequence.asc())
         .fetch()

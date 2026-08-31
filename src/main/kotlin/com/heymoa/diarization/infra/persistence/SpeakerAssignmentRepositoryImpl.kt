@@ -7,14 +7,14 @@ import com.heymoa.diarization.domain.QSpeakerAssignment.Companion.speakerAssignm
 import com.heymoa.diarization.domain.SpeakerAssignment
 import com.heymoa.note.domain.QNoteParticipant.Companion.noteParticipant
 import com.heymoa.user.domain.QUser.Companion.user
+import com.heymoa.workspace.domain.QWorkspaceGuest.Companion.workspaceGuest
+import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.stereotype.Repository
 
 interface SpeakerAssignmentJpaRepository : JpaRepository<SpeakerAssignment, String> {
     fun findByNoteIdAndSpeakerLabel(noteId: String, speakerLabel: String): SpeakerAssignment?
-
-    fun findByNoteIdAndParticipantId(noteId: String, participantId: String): SpeakerAssignment?
 }
 
 @Repository
@@ -27,18 +27,36 @@ class SpeakerAssignmentRepositoryImpl(
     override fun findByNoteIdAndSpeakerLabel(noteId: String, speakerLabel: String): SpeakerAssignment? =
         jpa.findByNoteIdAndSpeakerLabel(noteId, speakerLabel)
 
-    override fun findByNoteIdAndParticipantId(noteId: String, participantId: String): SpeakerAssignment? =
-        jpa.findByNoteIdAndParticipantId(noteId, participantId)
+    override fun repointParticipant(fromParticipantId: String, toParticipantId: String): Long = queryFactory
+        .update(speakerAssignment)
+        .set(speakerAssignment.participantId, toParticipantId)
+        .where(speakerAssignment.participantId.eq(fromParticipantId))
+        .execute()
 
     /**
-     * **`leftJoin` 이다.** 「참석자 중에 없다」로 확정한 행은 `participant_id` 가 `null` 인데,
+     * **전부 `leftJoin` 이다.** 「참석자 중에 없다」로 확정한 행은 `participant_id` 가 `null` 인데,
      * inner 로 조이면 그 행이 사라져 **「아직 안 봤다」와 구분이 안 된다.**
+     *
+     * 임시 참여자 조인이 하나 더 붙었다 (APP-491). **이걸 빼면 임시 참여자가 붙은 화자도
+     * 이름이 `null` 로 나와** 「이름 안 붙임」과 화면에서 섞인다 — 사람이 이미 답한 화자가
+     * 다시 「아직 안 봤다」로 세어지는 셈이다.
      */
-    override fun findAssignedByNoteId(noteId: String): List<AssignedSpeakerProjection> = queryFactory
-        .select(QAssignedSpeakerProjection(speakerAssignment.speakerLabel, user.id, user.name))
-        .from(speakerAssignment)
-        .leftJoin(noteParticipant).on(noteParticipant.id.eq(speakerAssignment.participantId))
-        .leftJoin(user).on(user.id.eq(noteParticipant.userId))
-        .where(speakerAssignment.noteId.eq(noteId))
-        .fetch()
+    override fun findAssignedByNoteId(noteId: String): List<AssignedSpeakerProjection> {
+        val assignedName = Expressions.stringTemplate("coalesce({0}, {1})", user.name, workspaceGuest.displayName)
+        return queryFactory
+            .select(
+                QAssignedSpeakerProjection(
+                    speakerAssignment.speakerLabel,
+                    speakerAssignment.participantId,
+                    user.id,
+                    assignedName,
+                ),
+            )
+            .from(speakerAssignment)
+            .leftJoin(noteParticipant).on(noteParticipant.id.eq(speakerAssignment.participantId))
+            .leftJoin(user).on(user.id.eq(noteParticipant.userId))
+            .leftJoin(workspaceGuest).on(workspaceGuest.id.eq(noteParticipant.guestId))
+            .where(speakerAssignment.noteId.eq(noteId))
+            .fetch()
+    }
 }

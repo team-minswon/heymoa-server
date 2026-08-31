@@ -30,6 +30,7 @@ import java.time.Instant
 class SpeakerContextHandlerIT(
     private val handler: SpeakerContextHandler,
     private val assignNoteSpeaker: AssignNoteSpeakerService,
+    private val assignSegmentSpeaker: AssignSegmentSpeakerService,
     private val jobRepository: DiarizationJobRepository,
     private val turnRepository: DiarizationTurnRepository,
     private val segmentRepository: TranscriptSegmentRepository,
@@ -39,6 +40,7 @@ class SpeakerContextHandlerIT(
 ) : AbstractIntegrationTest() {
     private lateinit var noteId: String
     private lateinit var caller: User
+    private lateinit var firstSegmentId: String
 
     /** 화자 둘(A·B)이 붙은 회의. 참석자는 부른 사람 하나이고 아직 아무도 확인 안 했다. */
     @Transactional
@@ -46,7 +48,7 @@ class SpeakerContextHandlerIT(
         val fixture = fixtures.memberWithNote()
         noteId = fixture.noteId
         caller = fixture.user
-        participantRepository.saveAll(listOf(NoteParticipant.of(noteId, fixture.userId)))
+        participantRepository.saveAll(listOf(NoteParticipant.member(noteId, fixture.userId)))
         val jobId = requireNotNull(
             jobRepository.save(
                 DiarizationJob.create(noteId).apply {
@@ -66,8 +68,13 @@ class SpeakerContextHandlerIT(
                 DiarizationTurn.create(jobId, noteId, "B", 5_000, 9_000),
             ),
         )
-        segmentRepository.save(TranscriptSegment.create(sessionId, noteId, 1, "가", 0, 4_000))
-            .apply { assignSpeaker("A") }
+        // **라벨을 붙인 뒤에 저장한다.** `save(...).apply { assignSpeaker(...) }` 는 저장 뒤에
+        // 엔티티만 고치는 것이라, 이 테스트의 트랜잭션 밖에서 읽는 서비스에는 라벨이 안 보인다.
+        firstSegmentId = requireNotNull(
+            segmentRepository
+                .save(TranscriptSegment.create(sessionId, noteId, 1, "가", 0, 4_000).apply { assignSpeaker("A") })
+                .id,
+        )
         segmentRepository.save(TranscriptSegment.create(sessionId, noteId, 2, "나", 5_000, 9_000))
             .apply { assignSpeaker("B") }
     }
@@ -120,13 +127,36 @@ class SpeakerContextHandlerIT(
     fun `한 명만 확인해도 NAMED 다`() {
         prepareMappedNote()
 
-        assignNoteSpeaker(requireNotNull(caller.id), noteId, "A", requireNotNull(caller.id))
+        assignNoteSpeaker(requireNotNull(caller.id), noteId, "A", targetUserId = requireNotNull(caller.id))
 
         val context = handler.of(noteId)
         assertThat(context.state).isEqualTo(SpeakerContextHandler.State.NAMED)
         assertThat(context.nameOf("A")).isEqualTo(caller.name)
         // 확인 안 한 화자는 라벨 그대로다. 여기가 이름으로 바뀌면 모델이 지어낸 것이 된다
         assertThat(context.nameOf("B")).isEqualTo("화자 B")
+    }
+
+    /**
+     * **라벨엔 아무도 안 붙었는데 발화 한 줄만 고친 회의도 `NAMED` 다** (V41).
+     *
+     * 그 한 줄을 고친 것도 사람이 답한 것이라, `LABELED` 로 두면 요약이 「아직 아무도 확인 안
+     * 했다」로 읽는다. 그 사람은 **어느 라벨에도 안 붙어 있어** 화자 목록으로는 이름을 못
+     * 찾으므로 참여자 목록에서 가져온다 — 그 경로가 실제로 도는지가 여기서만 보인다.
+     */
+    @Test
+    fun `발화 하나만 지정해도 NAMED 다`() {
+        prepareMappedNote()
+        val callerId = requireNotNull(caller.id)
+        val participantId = requireNotNull(participantRepository.findByNoteIdAndUserId(noteId, callerId)?.id)
+
+        assignSegmentSpeaker(callerId, noteId, firstSegmentId, targetParticipantId = participantId)
+
+        val context = handler.of(noteId, setOf(participantId))
+        assertThat(context.state).isEqualTo(SpeakerContextHandler.State.NAMED)
+        // 라벨 쪽은 아무도 안 붙었으므로 그대로 라벨이다
+        assertThat(context.nameOf("A")).isEqualTo("화자 A")
+        // 그 줄만은 사람 이름이다 — 화자 목록엔 없고 참여자 목록에서 온다
+        assertThat(context.nameOf("A", participantId)).isEqualTo(caller.name)
     }
 
     /**
@@ -137,7 +167,7 @@ class SpeakerContextHandlerIT(
     fun `참석자 아님으로 확정한 화자는 이름이 안 붙는다`() {
         prepareMappedNote()
 
-        assignNoteSpeaker(requireNotNull(caller.id), noteId, "A", null)
+        assignNoteSpeaker(requireNotNull(caller.id), noteId, "A", targetUserId = null)
 
         val context = handler.of(noteId)
         assertThat(context.state).isEqualTo(SpeakerContextHandler.State.LABELED)

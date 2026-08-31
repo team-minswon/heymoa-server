@@ -4,7 +4,7 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
 import com.heymoa.note.application.ReplaceNoteParticipantsService
-import com.heymoa.note.application.dto.NoteUserInfo
+import com.heymoa.note.application.dto.NoteParticipantInfo
 import com.heymoa.note.application.dto.ReplaceNoteParticipantsCommand
 import com.heymoa.note.application.exception.NotWorkspaceMemberException
 import com.heymoa.note.application.exception.NoteNotFoundException
@@ -40,8 +40,11 @@ class NoteParticipantControllerDocsTest : AbstractDocsTest() {
         const val PARTICIPANT_IMAGE = "https://cdn.example.com/avatars/hong.png"
         const val SUMMARY = "노트 참여자 교체"
         const val DESCRIPTION =
-            "노트의 참여자를 요청한 목록으로 통째로 교체한다. 부분 추가·삭제가 아니며, 빈 배열이면 참여자를 전원 지운다. " +
-                "워크스페이스 멤버만 참여자가 될 수 있고, 회의 상태와 무관하게 언제나 호출할 수 있다."
+            "노트의 **계정 참여자**를 요청한 목록으로 통째로 교체한다. 부분 추가·삭제가 아니며, 빈 배열이면 계정 참여자를 전원 지운다. " +
+                "워크스페이스 멤버 또는 이미 이 회의의 참여자만 이 목록에 들어갈 수 있다 - 멤버를 내보내도 참여 기록은 " +
+                "남으므로, 전체 교체에서 그 사람을 함께 실어 유지할 수 있다. 참여자가 아니었던 사람은 넣을 수 없다. " +
+                "회의 상태와 무관하게 언제나 호출할 수 있다. " +
+                "계정 없는 임시 참여자는 이 요청이 건드리지 않으므로 응답에 그대로 남는다 - 그쪽은 /v1/notes/{noteId}/participants/guests 가 맡는다."
     }
 
     @MockkBean
@@ -50,12 +53,16 @@ class NoteParticipantControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `참여자를 교체한다`() {
-        every { replaceNoteParticipantsService(command()) } returns listOf(participant())
+        every { replaceNoteParticipantsService(command()) } returns participants()
 
         performReplace()
             .andExpect(status().isOk)
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
             .andExpect(jsonPath("$.data.participants[0].userId").value(DocsFixtures.MEMBER_ID))
+            // **교체가 임시 참여자를 안 건드린다**는 것이 이 엔드포인트의 좁아진 뜻이다.
+            // `doesNotExist()`를 쓰면 Spring이 null을 「없음」으로 쳐서 계약과 반대인 단언이 통과한다.
+            .andExpect(jsonPath("$.data.participants[1].guestId").value(DocsFixtures.GUEST_ID))
+            .andExpect(jsonPath("$.data.participants[1].userId").isEmpty)
             .andDo(
                 document(
                     identifier = "replaceNoteParticipants_Success",
@@ -147,11 +154,24 @@ class NoteParticipantControllerDocsTest : AbstractDocsTest() {
         listOf(DocsFixtures.MEMBER_ID),
     )
 
-    private fun participant() = NoteUserInfo(
-        DocsFixtures.MEMBER_ID,
-        DocsFixtures.MEMBER_NAME,
-        DocsFixtures.MEMBER_EMAIL,
-        PARTICIPANT_IMAGE,
+    /** 교체된 계정 참여자와, 이 요청이 안 건드린 임시 참여자. */
+    private fun participants() = listOf(
+        NoteParticipantInfo(
+            participantId = DocsFixtures.PARTICIPANT_ID,
+            userId = DocsFixtures.MEMBER_ID,
+            guestId = null,
+            name = DocsFixtures.MEMBER_NAME,
+            email = DocsFixtures.MEMBER_EMAIL,
+            image = PARTICIPANT_IMAGE,
+        ),
+        NoteParticipantInfo(
+            participantId = DocsFixtures.GUEST_PARTICIPANT_ID,
+            userId = null,
+            guestId = DocsFixtures.GUEST_ID,
+            name = DocsFixtures.GUEST_NAME,
+            email = null,
+            image = null,
+        ),
     )
 
     private fun noteIdParameter() = tsidParameter("noteId", "노트의 13자리 TSID", DocsFixtures.NOTE_ID)
@@ -166,17 +186,47 @@ class NoteParticipantControllerDocsTest : AbstractDocsTest() {
 
     private fun participantFields(): List<FieldDescriptor> = listOf(
         fieldWithPath("data.participants")
-            .description("교체 후의 참여자 목록. 이름 오름차순이다")
+            .description("교체 후의 참여자 목록. 계정 참여자와 임시 참여자가 섞여 이름 오름차순이다")
             .docsField(JsonFieldType.ARRAY),
-        tsidField("data.participants[].userId", "참여자의 13자리 TSID", DocsFixtures.MEMBER_ID),
+        tsidField(
+            "data.participants[].participantId",
+            "참여 기록의 13자리 TSID. 화자 지정이 가리키는 값이다",
+            DocsFixtures.PARTICIPANT_ID,
+        ),
+        tsidField(
+            "data.participants[].userId",
+            "계정 참여자의 13자리 TSID (임시 참여자면 null)",
+            DocsFixtures.MEMBER_ID,
+            optional = true,
+            nullable = true,
+            contractRequired = true,
+        ),
+        tsidField(
+            "data.participants[].guestId",
+            "임시 참여자의 13자리 TSID (계정 참여자면 null)",
+            DocsFixtures.GUEST_ID,
+            optional = true,
+            nullable = true,
+            contractRequired = true,
+        ),
         fieldWithPath("data.participants[].name")
-            .description("참여자 이름")
+            .description("참여자 이름. 계정 이름이거나 임시 참여자 이름이며 항상 있다")
             .docsField(JsonFieldType.STRING, example = DocsFixtures.MEMBER_NAME),
-        fieldWithPath("data.participants[].email")
-            .description("참여자 이메일")
-            .docsField(JsonFieldType.STRING, example = DocsFixtures.MEMBER_EMAIL),
-        fieldWithPath("data.participants[].image")
-            .description("참여자 프로필 이미지 URL (없으면 null)")
-            .docsField(JsonFieldType.STRING, nullable = true, example = PARTICIPANT_IMAGE),
+        fieldWithPath("data.participants[].email").optional()
+            .description("참여자 이메일 (임시 참여자면 null)")
+            .docsField(
+                JsonFieldType.STRING,
+                nullable = true,
+                contractRequired = true,
+                example = DocsFixtures.MEMBER_EMAIL,
+            ),
+        fieldWithPath("data.participants[].image").optional()
+            .description("참여자 프로필 이미지 URL (없거나 임시 참여자면 null)")
+            .docsField(
+                JsonFieldType.STRING,
+                nullable = true,
+                contractRequired = true,
+                example = PARTICIPANT_IMAGE,
+            ),
     )
 }

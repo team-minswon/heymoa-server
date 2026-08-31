@@ -8,6 +8,12 @@ object DocsFixtures {
     const val WORKSPACE_ID = "0HZX2K7M9Q4AD"
     const val PROJECT_ID = "0HZX2K7M9Q4AE"
     const val NOTE_ID = "0HZX2K7M9Q4AF"
+
+    // 참여 기록 id와 그 주인의 id는 **다른 값**이다. 같은 상수를 쓰면 둘을 뒤바꿔 읽는
+    // 실수가 테스트에서 안 잡힌다 — 화자 지정이 가리키는 것은 참여 기록 쪽이다.
+    const val PARTICIPANT_ID = "0HZX2K7M9Q4AP"
+    const val GUEST_PARTICIPANT_ID = "0HZX2K7M9Q4AQ"
+    const val GUEST_ID = "0HZX2K7M9Q4AR"
     const val SESSION_ID = "0HZX2K7M9Q4AG"
     const val SEGMENT_ID = "0HZX2K7M9Q4AH"
     const val ANALYSIS_ID = "0K9GVJT2C4Q1Z"
@@ -16,6 +22,7 @@ object DocsFixtures {
     const val INVITATION_ID = "0HZX2K7M9Q4AK"
     const val MEMBER_NAME = "홍길동"
     const val MEMBER_EMAIL = "hong@example.com"
+    const val GUEST_NAME = "박서준"
     const val WORKSPACE_NAME = "제품 팀"
     const val WORKSPACE_DESCRIPTION = "제품을 만드는 팀의 워크스페이스"
     const val PROJECT_NAME = "모바일 앱"
