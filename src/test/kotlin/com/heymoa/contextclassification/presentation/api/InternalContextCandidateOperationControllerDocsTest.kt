@@ -6,7 +6,6 @@ import com.epages.restdocs.apispec.Schema
 import com.heymoa.contextclassification.application.GetContextCandidateOperationsService
 import com.heymoa.contextclassification.application.dto.ContextCandidateDeliveryEvidence
 import com.heymoa.contextclassification.application.dto.ContextCandidateOperationProjection
-import com.heymoa.contextclassification.application.dto.ContextOperationCursor
 import com.heymoa.contextclassification.application.dto.ContextOperationRevisionProjection
 import com.heymoa.contextclassification.domain.ContextCandidateCloseReason
 import com.heymoa.contextclassification.domain.ContextCandidateKind
@@ -37,7 +36,6 @@ import org.springframework.restdocs.request.RequestDocumentation.pathParameters
 import org.springframework.restdocs.request.RequestDocumentation.queryParameters
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
-import java.time.Instant
 
 @WebMvcTest(InternalContextCandidateOperationController::class)
 class InternalContextCandidateOperationControllerDocsTest : AbstractDocsTest() {
@@ -353,10 +351,9 @@ class InternalContextCandidateOperationControllerDocsTest : AbstractDocsTest() {
             "heymoa-ai가 후보 색인을 증분으로 쌓는 피드. 커서 이후의 operation을 오래된 순으로 준다. " +
                 "각 행은 불변이라 같은 커서는 언제 읽어도 같은 내용을 낸다. X-Internal-Token 공유 시크릿 필요."
         private const val CANDIDATE_ID = "0K9GVJT2C4Q2A"
-        private const val RUN_ID = "0K9GVJT2C4Q2B"
-        private val SINCE_CURSOR = ContextOperationCursor(Instant.parse("2026-08-25T01:02:03.123456Z"), RUN_ID, 0)
-        private val CREATE_CURSOR = ContextOperationCursor(Instant.parse("2026-08-25T01:02:04.123456Z"), RUN_ID, 1)
-        private val REAFFIRM_CURSOR = ContextOperationCursor(Instant.parse("2026-08-25T01:02:05.123456Z"), RUN_ID, 2)
+        private const val SINCE_CURSOR = 1024L
+        private const val CREATE_CURSOR = 1025L
+        private const val REAFFIRM_CURSOR = 1026L
         private val SINCE_EXAMPLE = ContextOperationCursorCodec.encode(SINCE_CURSOR)
     }
 }

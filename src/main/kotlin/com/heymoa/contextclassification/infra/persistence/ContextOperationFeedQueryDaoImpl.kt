@@ -3,7 +3,6 @@ package com.heymoa.contextclassification.infra.persistence
 import com.heymoa.contextclassification.application.ContextOperationFeedQueryDao
 import com.heymoa.contextclassification.application.dto.ContextCandidateDeliveryEvidence
 import com.heymoa.contextclassification.application.dto.ContextCandidateOperationProjection
-import com.heymoa.contextclassification.application.dto.ContextOperationCursor
 import com.heymoa.contextclassification.application.dto.ContextOperationRevisionProjection
 import com.heymoa.contextclassification.domain.ContextCandidateCloseReason
 import com.heymoa.contextclassification.domain.ContextCandidateKind
@@ -14,29 +13,21 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.core.ResultSetExtractor
 import org.springframework.stereotype.Repository
 import java.sql.ResultSet
-import java.time.Instant
-import java.time.OffsetDateTime
-import java.time.ZoneOffset
 
+// Querydsl 을 쓰지 않는 이유: 이 표들(context_operation_events·revisions·evidence)은 JPA
+// 엔티티가 아니라 Q 타입이 없다. 도메인 전체가 JdbcTemplate 관례다 (JdbcContextClassificationStore
+// · ContextCandidateViewerQueryDaoImpl).
 @Repository
 class ContextOperationFeedQueryDaoImpl(private val jdbcTemplate: JdbcTemplate) : ContextOperationFeedQueryDao {
     override fun findOperationsAfter(
         noteId: String,
-        after: ContextOperationCursor?,
+        after: Long?,
         limit: Int,
     ): List<ContextCandidateOperationProjection> {
         val operations = if (after == null) {
             jdbcTemplate.query(FIRST_PAGE_SQL, OPERATION_ROW, noteId, limit)
         } else {
-            jdbcTemplate.query(
-                NEXT_PAGE_SQL,
-                OPERATION_ROW,
-                noteId,
-                after.createdAt.atOffset(ZoneOffset.UTC),
-                after.runId,
-                after.outputOrdinal,
-                limit,
-            )
+            jdbcTemplate.query(NEXT_PAGE_SQL, OPERATION_ROW, noteId, after, limit)
         }
         if (operations.isEmpty()) return emptyList()
 
@@ -47,7 +38,7 @@ class ContextOperationFeedQueryDaoImpl(private val jdbcTemplate: JdbcTemplate) :
             val operationRevisions = revisions[key].orEmpty()
             val operationEvidence = addedEvidence[key].orEmpty()
             ContextCandidateOperationProjection(
-                cursor = ContextOperationCursor(operation.createdAt, operation.runId, operation.outputOrdinal),
+                cursor = operation.feedSeq,
                 operation = operation.operation,
                 candidateId = operation.questionCandidateId
                     ?: operationEvidence.firstOrNull()?.candidateId
@@ -124,10 +115,10 @@ class ContextOperationFeedQueryDaoImpl(private val jdbcTemplate: JdbcTemplate) :
     private fun pairPlaceholders(count: Int) = (1..count).joinToString(", ") { "(?, ?)" }
 
     private data class OperationRow(
+        val feedSeq: Long,
         val runId: String,
         val outputOrdinal: Int,
         val operation: ContextOperationType,
-        val createdAt: Instant,
         val questionCandidateId: String?,
     )
 
@@ -162,10 +153,10 @@ class ContextOperationFeedQueryDaoImpl(private val jdbcTemplate: JdbcTemplate) :
     companion object {
         private val OPERATION_ROW = { rs: ResultSet, _: Int ->
             OperationRow(
+                feedSeq = rs.getLong("feed_seq"),
                 runId = rs.getString("run_id"),
                 outputOrdinal = rs.getInt("output_ordinal"),
                 operation = ContextOperationType.valueOf(rs.getString("operation")),
-                createdAt = requireNotNull(rs.getObject("created_at", OffsetDateTime::class.java)).toInstant(),
                 questionCandidateId = rs.getString("question_candidate_id"),
             )
         }
@@ -181,14 +172,14 @@ class ContextOperationFeedQueryDaoImpl(private val jdbcTemplate: JdbcTemplate) :
         """
 
         private const val PAGE_SELECT = """
-            SELECT e.run_id, e.output_ordinal, e.operation, e.created_at, res.question_candidate_id
+            SELECT e.feed_seq, e.run_id, e.output_ordinal, e.operation, res.question_candidate_id
               FROM context_operation_events e
               LEFT JOIN context_resolutions res
                 ON res.run_id = e.run_id AND res.output_ordinal = e.output_ordinal
         """
 
         private const val PAGE_ORDER = """
-             ORDER BY e.created_at, e.run_id, e.output_ordinal
+             ORDER BY e.feed_seq
              LIMIT ?
         """
 
@@ -202,7 +193,7 @@ class ContextOperationFeedQueryDaoImpl(private val jdbcTemplate: JdbcTemplate) :
         private const val NEXT_PAGE_SQL = """
             $PAGE_SELECT
              WHERE e.note_id = ?
-               AND (e.created_at, e.run_id, e.output_ordinal) > (?, ?, ?)
+               AND e.feed_seq > ?
                $MATERIAL_FILTER
             $PAGE_ORDER
         """
