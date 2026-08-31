@@ -556,13 +556,14 @@ class JdbcContextClassificationStore(
 
     private fun ensureOperation(runId: String, outputOrdinal: Int, operation: String) {
         jdbcTemplate.update(
-            """INSERT INTO context_operation_events (run_id, output_ordinal, operation, created_at)
-               VALUES (?, ?, ?, ?)
+            """INSERT INTO context_operation_events (run_id, output_ordinal, operation, created_at, note_id)
+               SELECT ?, ?, ?, ?, r.note_id FROM context_classification_runs r WHERE r.id = ?
                ON CONFLICT (run_id, output_ordinal) DO NOTHING""",
             runId,
             outputOrdinal,
             operation,
             now(),
+            runId,
         )
         if (operation(runId, outputOrdinal) != operation) throw ContextApplyInvalidException()
     }

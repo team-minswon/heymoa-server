@@ -38,9 +38,10 @@ internal class RelayContextOutboxFixtures(
         val eventId = TSID.Factory.getTsid().toString()
         val now = OffsetDateTime.now(ZoneOffset.UTC)
         jdbcTemplate.update(
-            "INSERT INTO context_operation_events (run_id, output_ordinal, operation, created_at) VALUES (?, 0, 'CREATE', ?)",
+            "INSERT INTO context_operation_events (run_id, output_ordinal, operation, created_at, note_id) VALUES (?, 0, 'CREATE', ?, ?)",
             run.id,
             now,
+            noteId,
         )
         jdbcTemplate.update(
             """INSERT INTO context_outbox_events
@@ -64,9 +65,10 @@ internal class RelayContextOutboxFixtures(
         val missingSegmentId = TSID.Factory.getTsid().toString()
         val now = OffsetDateTime.now(ZoneOffset.UTC).withNano(0)
         jdbcTemplate.update(
-            "INSERT INTO context_operation_events (run_id, output_ordinal, operation, created_at) VALUES (?, 0, 'CREATE', ?)",
+            "INSERT INTO context_operation_events (run_id, output_ordinal, operation, created_at, note_id) VALUES (?, 0, 'CREATE', ?, ?)",
             run.id,
             now,
+            noteId,
         )
         val payload = projectionPoisonPayload(
             eventId,
