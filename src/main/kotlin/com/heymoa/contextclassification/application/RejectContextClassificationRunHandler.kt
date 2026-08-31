@@ -15,7 +15,11 @@ class RejectContextClassificationRunHandler(
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    operator fun invoke(runKey: String, rejection: ContextTerminalRejection): ContextTerminalReplayException {
+    operator fun invoke(
+        runKey: String,
+        rejection: ContextTerminalRejection,
+        reason: ContextApplyRejectReason? = null,
+    ): ContextTerminalReplayException {
         val run = checkNotNull(repository.findByRunKeyForUpdate(runKey))
         if (run.status == ContextClassificationRunStatus.IN_PROGRESS) {
             val body = objectMapper.writeValueAsString(
@@ -28,16 +32,19 @@ class RejectContextClassificationRunHandler(
                 rejection.httpStatus,
                 rejection.errorCode,
                 body,
+                reason?.name,
             )
             // 거절은 ai 가 재시도할지 포기할지를 가르는 지점이다. GlobalExceptionHandler 는
-            // 예외 이름만 남기므로 여기서 어느 노트·run 인지를 남긴다.
+            // 예외 이름만 남기므로 여기서 어느 노트·run 인지를 남긴다. reason 은 응답에 안
+            // 싣는 사유 식별자다 (APP-507) — 이 로그와 저장 행이 유일한 관측 지점이다.
             log.warn(
-                "문맥 분류 run 거절: noteId={}, runKey={}, rejection={}, httpStatus={}, errorCode={}",
+                "문맥 분류 run 거절: noteId={}, runKey={}, rejection={}, httpStatus={}, errorCode={}, reason={}",
                 run.noteId,
                 runKey,
                 rejection.name,
                 rejection.httpStatus,
                 rejection.errorCode,
+                reason?.name,
             )
         }
         return run.terminalReplayException()

@@ -15,7 +15,9 @@ class ApplyContextClassificationRunService(
     private val objectMapper: ObjectMapper,
 ) {
     operator fun invoke(command: ApplyContextClassificationCommand): ContextClassificationRunResult {
-        if (command.calculatedPayloadHash != command.payloadHash) throw ContextApplyInvalidException()
+        if (command.calculatedPayloadHash != command.payloadHash) {
+            throw ContextApplyInvalidException(ContextApplyRejectReason.PAYLOAD_HASH_MISMATCH)
+        }
         val run = startRunHandler(command.noteId, command.runKey, command.payloadHash)
         if (run.status != ContextClassificationRunStatus.IN_PROGRESS) return run.replay()
         return try {
@@ -23,7 +25,7 @@ class ApplyContextClassificationRunService(
         } catch (exception: ContextSnapshotStaleException) {
             throw rejectRunHandler(command.runKey, ContextTerminalRejection.STALE)
         } catch (exception: ContextApplyInvalidException) {
-            throw rejectRunHandler(command.runKey, ContextTerminalRejection.INVALID)
+            throw rejectRunHandler(command.runKey, ContextTerminalRejection.INVALID, exception.reason)
         }
     }
 

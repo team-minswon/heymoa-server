@@ -74,6 +74,11 @@ class ContextClassificationRun private constructor() : AuditableEntity() {
     var terminalBody: String? = null
         protected set
 
+    /** 거절 사유 식별자(APP-507). 응답에는 안 싣고 로그·이 컬럼에만 남는다. */
+    @Column(length = 64)
+    var rejectionReason: String? = null
+        protected set
+
     fun complete(
         status: ContextClassificationRunStatus,
         snapshotKey: String,
@@ -96,12 +101,19 @@ class ContextClassificationRun private constructor() : AuditableEntity() {
         this.terminalBody = terminalBody
     }
 
-    fun reject(status: ContextClassificationRunStatus, httpStatus: Int, errorCode: String, terminalBody: String) {
+    fun reject(
+        status: ContextClassificationRunStatus,
+        httpStatus: Int,
+        errorCode: String,
+        terminalBody: String,
+        rejectionReason: String?,
+    ) {
         check(this.status == ContextClassificationRunStatus.IN_PROGRESS)
         this.status = status
         terminalHttpStatus = httpStatus
         terminalErrorCode = errorCode
         this.terminalBody = terminalBody
+        this.rejectionReason = rejectionReason
         appliedCount = 0
         appliedSemanticUnitCount = 0
         appliedAt = null
