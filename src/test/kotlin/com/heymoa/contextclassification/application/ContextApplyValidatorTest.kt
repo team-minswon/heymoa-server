@@ -29,6 +29,47 @@ class ContextApplyValidatorTest {
     }
 
     @Test
+    fun `window 줄을 SUPPORTS로 인용하면 EVIDENCE_SOURCE_MISMATCH로 거절한다`() {
+        val (command, material) = windowContract()
+        val windowSupports = command.copy(
+            deltas = listOf(
+                CreateDelta(
+                    0,
+                    ContextCandidateKind.DECISION,
+                    "결정",
+                    listOf(
+                        ContextEvidence(ContextEvidenceRole.SUPPORTS, 1),
+                        ContextEvidence(ContextEvidenceRole.SUPPORTS, 3),
+                    ),
+                    emptyList(),
+                ),
+            ),
+        )
+
+        assertThatThrownBy { validator(windowSupports, material) }
+            .isInstanceOf(ContextApplyInvalidException::class.java)
+            .hasFieldOrPropertyWithValue("reason", ContextApplyRejectReason.EVIDENCE_SOURCE_MISMATCH)
+    }
+
+    @Test
+    fun `payloadHash가 계산값과 다르면 PAYLOAD_HASH_MISMATCH로 거절한다`() {
+        assertThatThrownBy { validator(command().copy(calculatedPayloadHash = "c".repeat(64)), material()) }
+            .isInstanceOf(ContextApplyInvalidException::class.java)
+            .hasFieldOrPropertyWithValue("reason", ContextApplyRejectReason.PAYLOAD_HASH_MISMATCH)
+    }
+
+    @Test
+    fun `segment 원문과 다른 renderedTextHash는 RENDERED_HASH_MISMATCH로 거절한다`() {
+        val command = command().copy(
+            renderedLineMap = listOf(RenderedContextLine(1, ContextLineSource.BATCH, SEGMENT_ID, 1, 0, 3, sha("딴판"))),
+        )
+
+        assertThatThrownBy { validator(command, material()) }
+            .isInstanceOf(ContextApplyInvalidException::class.java)
+            .hasFieldOrPropertyWithValue("reason", ContextApplyRejectReason.RENDERED_HASH_MISMATCH)
+    }
+
+    @Test
     fun `delta와 drop ordinal 합집합이 rawDeltaCount와 다르면 거절한다`() {
         assertThatThrownBy { validator(command().copy(rawDeltaCount = 2), material()) }
             .isInstanceOf(ContextApplyInvalidException::class.java)

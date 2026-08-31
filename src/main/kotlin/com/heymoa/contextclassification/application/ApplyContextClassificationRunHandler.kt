@@ -78,14 +78,16 @@ class ApplyContextClassificationRunHandler(
                 snapshot.batch,
             )
         } catch (_: ContextSnapshotRangeInvalidException) {
-            throw ContextApplyInvalidException()
+            throw ContextApplyInvalidException(ContextApplyRejectReason.SNAPSHOT_RANGE_INVALID)
         }
         if (snapshotKeyCalculator(snapshot) != command.snapshotKey) throw ContextSnapshotStaleException()
 
         applyValidator(command, snapshot)
 
         val lines = command.renderedLineMap.associateBy { it.line }
-        if (lines.size != command.renderedLineMap.size) throw ContextApplyInvalidException()
+        if (lines.size != command.renderedLineMap.size) {
+            throw ContextApplyInvalidException(ContextApplyRejectReason.LINE_NUMBER_DUPLICATED)
+        }
         val candidateIds = mutableListOf<String>()
         var appliedCount = 0
         val appliedAt = clock.instant().truncatedTo(ChronoUnit.MILLIS)

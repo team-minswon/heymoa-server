@@ -6,6 +6,7 @@ import com.epages.restdocs.apispec.Schema
 import com.heymoa.common.presentation.api.security.InternalTokenAuthenticationFilter
 import com.heymoa.contextclassification.application.ApplyContextClassificationRunService
 import com.heymoa.contextclassification.application.ContextApplyInvalidException
+import com.heymoa.contextclassification.application.ContextApplyRejectReason
 import com.heymoa.contextclassification.application.ContextClassificationRunResult
 import com.heymoa.contextclassification.application.ContextRunKeyNoteMismatchException
 import com.heymoa.contextclassification.application.ContextRunKeyPayloadMismatchException
@@ -430,7 +431,11 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
 
     @Test
     fun `불변식 위반 apply는 422를 응답한다`() {
-        documentApplyError(ContextApplyInvalidException(), 422, "CONTEXT_APPLY_INVALID")
+        documentApplyError(
+            ContextApplyInvalidException(ContextApplyRejectReason.EVIDENCE_SOURCE_MISMATCH),
+            422,
+            "CONTEXT_APPLY_INVALID",
+        )
     }
 
     @Test
