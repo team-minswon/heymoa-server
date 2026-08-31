@@ -15,6 +15,7 @@ import com.heymoa.contextclassification.domain.ContextCandidateKind
 import com.heymoa.contextclassification.domain.ContextCandidateStatus
 import com.heymoa.contextclassification.domain.ContextClassificationRunStatus
 import com.heymoa.contextclassification.domain.ContextEvidenceRole
+import com.heymoa.contextclassification.domain.ContextOperationType
 import com.heymoa.contextclassification.presentation.api.dto.ContextClassificationApplyStatus
 import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.note.domain.MeetingStatus
@@ -75,6 +76,9 @@ class ExposedEnumContractTest {
         assertThat(names<ContextCandidateOperation>())
             .containsExactly("CREATE", "AMEND", "CORRECT", "RETRACT", "RESOLVE")
             .doesNotContain("REAFFIRM")
+        // APP-497: operation 피드는 viewer 채널과 달리 REAFFIRM 을 싣는다 — 그래서 enum 이 갈린다.
+        assertThat(names<ContextOperationType>())
+            .containsExactly("CREATE", "AMEND", "CORRECT", "RETRACT", "RESOLVE", "REAFFIRM")
         assertThat(names<ContextCandidateRevisionSource>()).containsExactly("LIVE")
         assertThat(names<ContextEvidenceRole>())
             .containsExactly("SUPPORTS", "REFUTES", "CONDITIONS", "RETRACTS", "REFERENCES")
