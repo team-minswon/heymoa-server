@@ -2,6 +2,7 @@ package com.heymoa.contextclassification.infra.persistence
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.contextclassification.application.ContextApplyInvalidException
+import com.heymoa.contextclassification.application.ContextApplyRejectReason
 import com.heymoa.contextclassification.application.ContextCandidateContentValidator
 import com.heymoa.contextclassification.application.ContextClassificationStore
 import com.heymoa.contextclassification.application.ContextSnapshotStaleException
@@ -38,7 +39,7 @@ class JdbcContextClassificationStore(
         val candidateId = id()
         val createdSequence = evidence.filter { it.role.name == "SUPPORTS" }
             .minOfOrNull { line(lines, it.line).sequence }
-            ?: throw ContextApplyInvalidException()
+            ?: throw ContextApplyInvalidException(ContextApplyRejectReason.STORE_SUPPORTS_EVIDENCE_MISSING)
         val evidenceSequence = evidence.maxOf { line(lines, it.line).sequence }
         val now = now()
         jdbcTemplate.update(
@@ -108,7 +109,7 @@ class JdbcContextClassificationStore(
                 )
             },
             candidateId,
-        ).firstOrNull() ?: throw ContextApplyInvalidException()
+        ).firstOrNull() ?: throw ContextApplyInvalidException(ContextApplyRejectReason.STORE_TARGET_MISSING)
         if (candidate.revisionNo != expectedRevision || candidate.status != "OPEN") {
             throw ContextSnapshotStaleException()
         }
@@ -202,7 +203,7 @@ class JdbcContextClassificationStore(
                 WHERE c.id = ? FOR UPDATE""",
             { rs, _ -> Triple(rs.getLong(1), rs.getString(2), rs.getString(3)) },
             candidateId,
-        ).firstOrNull() ?: throw ContextApplyInvalidException()
+        ).firstOrNull() ?: throw ContextApplyInvalidException(ContextApplyRejectReason.STORE_REAFFIRM_TARGET_MISSING)
         if (candidate.first != expectedRevision || candidate.second != "OPEN") {
             throw ContextSnapshotStaleException()
         }
@@ -565,7 +566,11 @@ class JdbcContextClassificationStore(
             now(),
             runId,
         )
-        if (operation(runId, outputOrdinal) != operation) throw ContextApplyInvalidException()
+        if (operation(runId, outputOrdinal) !=
+            operation
+        ) {
+            throw ContextApplyInvalidException(ContextApplyRejectReason.STORE_OPERATION_TYPE_CONFLICT)
+        }
     }
 
     private fun insertRevisionLink(
@@ -668,7 +673,7 @@ class JdbcContextClassificationStore(
     }
 
     private fun line(lines: Map<Int, RenderedContextLine>, line: Int): RenderedContextLine =
-        lines[line] ?: throw ContextApplyInvalidException()
+        lines[line] ?: throw ContextApplyInvalidException(ContextApplyRejectReason.STORE_LINE_UNKNOWN)
 
     /**
      * 근거 line 의 출처 규칙은 여기 한 곳에만 있다. REFERENCES 를 뺀 나머지 role 은 BATCH line 만
@@ -677,13 +682,21 @@ class JdbcContextClassificationStore(
      */
     private fun evidenceLine(lines: Map<Int, RenderedContextLine>, item: ContextEvidence): RenderedContextLine {
         val line = line(lines, item.line)
-        if (item.role.name != "REFERENCES" && line.source.name != "BATCH") throw ContextApplyInvalidException()
+        if (item.role.name != "REFERENCES" &&
+            line.source.name != "BATCH"
+        ) {
+            throw ContextApplyInvalidException(ContextApplyRejectReason.STORE_EVIDENCE_SOURCE_MISMATCH)
+        }
         return line
     }
 
     private fun anchorLine(lines: Map<Int, RenderedContextLine>, lineNumber: Int): RenderedContextLine {
         val line = line(lines, lineNumber)
-        if (line.source.name != "WINDOW") throw ContextApplyInvalidException()
+        if (line.source.name !=
+            "WINDOW"
+        ) {
+            throw ContextApplyInvalidException(ContextApplyRejectReason.STORE_ANCHOR_SOURCE_INVALID)
+        }
         return line
     }
 

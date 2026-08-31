@@ -23,7 +23,7 @@ data class ContextClassificationRunResult(
 
 class ContextSnapshotStaleException : BaseException()
 
-class ContextApplyInvalidException : BaseException()
+class ContextApplyInvalidException(val reason: ContextApplyRejectReason) : BaseException(reason.name)
 
 class ContextTerminalReplayException(val httpStatus: Int, val responseBody: String) : BaseException()
 

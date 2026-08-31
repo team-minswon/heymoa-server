@@ -9,12 +9,12 @@ import java.text.Normalizer
 class ContextCandidateContentValidator {
     operator fun invoke(content: String): String {
         val normalized = Normalizer.normalize(content, Normalizer.Form.NFC)
-        if (
-            normalized.isEmpty() ||
-            normalized.codePointCount(0, normalized.length) > MAX_CODE_POINTS ||
-            ENCODING.countTokens(normalized) > MAX_TOKENS
-        ) {
-            throw ContextApplyInvalidException()
+        if (normalized.isEmpty()) throw ContextApplyInvalidException(ContextApplyRejectReason.CONTENT_EMPTY)
+        if (normalized.codePointCount(0, normalized.length) > MAX_CODE_POINTS) {
+            throw ContextApplyInvalidException(ContextApplyRejectReason.CONTENT_LENGTH_EXCEEDED)
+        }
+        if (ENCODING.countTokens(normalized) > MAX_TOKENS) {
+            throw ContextApplyInvalidException(ContextApplyRejectReason.CONTENT_TOKENS_EXCEEDED)
         }
         return normalized
     }

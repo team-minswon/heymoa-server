@@ -51,8 +51,10 @@ class ContextClassificationAtomicityIT(
         assertThat(count("context_candidate_revisions")).isZero()
         assertThat(count("context_outbox_events")).isZero()
         assertThat(count("context_classification_batch_outbox_events")).isZero()
-        assertThat(runRepository.findByRunKey(TestTsid.of("rollback-run"))?.status)
-            .isEqualTo(ContextClassificationRunStatus.REJECTED_INVALID)
+        val run = runRepository.findByRunKey(TestTsid.of("rollback-run"))
+        assertThat(run?.status).isEqualTo(ContextClassificationRunStatus.REJECTED_INVALID)
+        // 사유 식별자가 행에 남아 로그가 유실돼도 지난 거절을 되짚을 수 있다 (APP-507).
+        assertThat(run?.rejectionReason).isEqualTo(ContextApplyRejectReason.EVIDENCE_COUNT_INVALID.name)
     }
 
     @Test
@@ -68,6 +70,7 @@ class ContextClassificationAtomicityIT(
 
         assertThatThrownBy { applyService(command) }
             .isInstanceOf(ContextApplyInvalidException::class.java)
+            .hasFieldOrPropertyWithValue("reason", ContextApplyRejectReason.PAYLOAD_HASH_MISMATCH)
 
         assertThat(runRepository.findByRunKey(TestTsid.of("hash-rejected-before-tx1"))).isNull()
         assertThat(count("context_candidates")).isZero()
