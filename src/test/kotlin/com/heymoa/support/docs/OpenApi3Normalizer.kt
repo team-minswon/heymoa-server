@@ -48,6 +48,7 @@ object OpenApi3Normalizer {
         val root = yamlMapper.readTree(source.toFile()) as ObjectNode
         val resources = readResources(snippets)
 
+        requireConsistentOperationDocs(resources)
         normalizeInfo(root)
         addCommonComponents(root)
         normalizeOperations(root, resources)
@@ -231,6 +232,29 @@ object OpenApi3Normalizer {
         }
     }
 
+    /**
+     * 같은 operation의 resource끼리 tag·summary·description이 다르면 여기서 멈춘다.
+     *
+     * `restdocs-api-spec`은 같은 path/method의 resource들을 병합할 때 어느 문구가 살아남는지를
+     * snippet 열거 순서로 정한다. 그 순서는 보장이 없어서, 테스트가 추가되거나 환경이 바뀌면
+     * 무관한 operation의 문구가 뒤집혀 계약 미러 diff에 잡음이 섞인다 (APP-515).
+     *
+     * 결정적으로 하나를 골라 조용히 덮지 않는 이유: 문구가 갈렸다는 것 자체가
+     * "같은 operation의 모든 테스트에서 동일하게 유지한다"(support/docs/AGENTS.md) 위반이고,
+     * 골라 주면 그 위반이 계속 쌓인다.
+     */
+    private fun requireConsistentOperationDocs(resources: List<ResourceMetadata>) {
+        val conflicts = resources.groupBy { it.key }
+            .filterValues { group -> group.distinctBy { Triple(it.tags, it.summary, it.description) }.size > 1 }
+        check(conflicts.isEmpty()) {
+            val detail = conflicts.entries.joinToString("\n") { (key, group) ->
+                "  ${key.method.uppercase()} ${key.path} — ${group.map { it.operationId }.sorted().joinToString()}"
+            }
+            "같은 operation의 DocsTest끼리 tag·summary·description이 다릅니다:\n$detail\n" +
+                "그 operation의 모든 테스트에서 동일하게 맞춰 주세요."
+        }
+    }
+
     private fun readResources(snippets: Path): List<ResourceMetadata> {
         if (!Files.exists(snippets)) return emptyList()
 
@@ -248,6 +272,9 @@ object OpenApi3Normalizer {
                             method = request.path("method").asText().lowercase(),
                         ),
                         status = response.path("status").asText(),
+                        tags = resource.path("tags").map { it.asText() },
+                        summary = resource.path("summary").asText(),
+                        description = resource.path("description").asText(),
                         requestFields = readDescriptors(request.path("requestFields")),
                         responseFields = readDescriptors(response.path("responseFields")),
                         pathParameters = readDescriptors(request.path("pathParameters")),
@@ -1037,6 +1064,9 @@ object OpenApi3Normalizer {
         val operationId: String,
         val key: OperationKey,
         val status: String,
+        val tags: List<String>,
+        val summary: String,
+        val description: String,
         val requestFields: List<DescriptorMetadata>,
         val responseFields: List<DescriptorMetadata>,
         val pathParameters: List<DescriptorMetadata>,

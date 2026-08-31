@@ -69,6 +69,21 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
     @Autowired
     private lateinit var payloadCodec: ApplyRunPayloadCodec
 
+    // 같은 operation의 모든 테스트에서 동일해야 합니다.
+    private val snapshotDescription =
+        "일관된 batch·context·후보 head를 조회합니다. 잘못된 snapshot 범위는 400, " +
+            "연속 범위 위반은 422로 거절하고, 노트가 없으면 404로 중단합니다."
+
+    // 같은 operation의 모든 테스트에서 동일해야 합니다.
+    private val applyDescription =
+        "runKey 멱등 경계에서 후보 ledger와 outbox를 원자적으로 저장합니다. 노트가 없으면 404로 중단하고, " +
+            "JSON object가 아닌 요청은 400으로 거절하며, apply 오류는 안정된 code로 구분합니다."
+
+    // 같은 operation의 모든 테스트에서 동일해야 합니다.
+    private val recoveryDescription =
+        "PUT 결과가 불명일 때 IN_PROGRESS 또는 terminal 결과를 회수합니다. 없는 runKey는 404로 구분하고, " +
+            "저장된 terminal 오류는 같은 body로 재생합니다."
+
     @Test
     fun `분류 snapshot을 조회한다`() {
         every { snapshotService(DocsFixtures.NOTE_ID, 1, 2, 1) } returns snapshot(1, 2, 1)
@@ -98,7 +113,7 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
                     identifier = "getContextClassificationSnapshot_Success",
                     resourceDetails = resource(
                         "분류 snapshot 조회",
-                        "일관된 batch·context·후보 head를 조회합니다.",
+                        snapshotDescription,
                         "ContextClassificationSnapshotResponse",
                     ),
                     snippets = arrayOf(
@@ -237,7 +252,7 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
                     identifier = "applyContextClassificationRun_Success",
                     resourceDetails = resource(
                         "분류 run 적용",
-                        "runKey 멱등 경계에서 후보 ledger와 outbox를 원자적으로 저장합니다.",
+                        applyDescription,
                         "ContextClassificationRunResponse",
                     )
                         .requestSchema(Schema("ApplyRunRequest")),
@@ -309,7 +324,7 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
                     identifier = "getContextClassificationRun_Success",
                     resourceDetails = resource(
                         "분류 run 복구 조회",
-                        "PUT 결과가 불명일 때 IN_PROGRESS 또는 terminal 결과를 회수합니다.",
+                        recoveryDescription,
                         "ContextClassificationRunResponse",
                     ),
                     snippets = arrayOf(
@@ -351,7 +366,7 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
             .andDo(
                 document(
                     "getContextClassificationSnapshot_ContextSnapshotRangeInvalidException",
-                    resourceDetails = resource("분류 snapshot 조회", "잘못된 연속 범위를 거절합니다.", "AppErrorResponse"),
+                    resourceDetails = resource("분류 snapshot 조회", snapshotDescription, "AppErrorResponse"),
                     snippets = arrayOf(
                         pathParameters(tsidParameter("noteId", "노트 식별자", DocsFixtures.NOTE_ID)),
                         queryParameters(
@@ -381,7 +396,7 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
             .andDo(
                 document(
                     "getContextClassificationSnapshot_NoteNotFoundException",
-                    resourceDetails = resource("분류 snapshot 조회", "노트가 없으면 snapshot을 중단합니다.", "AppErrorResponse"),
+                    resourceDetails = resource("분류 snapshot 조회", snapshotDescription, "AppErrorResponse"),
                     snippets = arrayOf(
                         pathParameters(tsidParameter("noteId", "노트 식별자", DocsFixtures.NOTE_ID)),
                         queryParameters(
@@ -409,7 +424,7 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
             .andDo(
                 document(
                     "getContextClassificationSnapshot_BadRequest",
-                    resourceDetails = resource("분류 snapshot 조회", "잘못된 snapshot 범위를 거절합니다.", "AppErrorResponse"),
+                    resourceDetails = resource("분류 snapshot 조회", snapshotDescription, "AppErrorResponse"),
                     snippets = arrayOf(
                         pathParameters(tsidParameter("noteId", "노트 식별자", DocsFixtures.NOTE_ID)),
                         queryParameters(
@@ -463,7 +478,7 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
             .andDo(
                 document(
                     "applyContextClassificationRun_NoteNotFoundException",
-                    resourceDetails = resource("분류 run 적용", "노트가 없으면 apply를 중단합니다.", "AppErrorResponse"),
+                    resourceDetails = resource("분류 run 적용", applyDescription, "AppErrorResponse"),
                     snippets = arrayOf(
                         pathParameters(
                             tsidParameter("noteId", "노트 식별자", DocsFixtures.NOTE_ID),
@@ -489,7 +504,7 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
             .andDo(
                 document(
                     "applyContextClassificationRun_BadRequest",
-                    resourceDetails = resource("분류 run 적용", "JSON object가 아닌 apply 요청을 거절합니다.", "AppErrorResponse"),
+                    resourceDetails = resource("분류 run 적용", applyDescription, "AppErrorResponse"),
                     snippets = arrayOf(
                         pathParameters(
                             tsidParameter("noteId", "노트 식별자", DocsFixtures.NOTE_ID),
@@ -515,7 +530,7 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
             .andDo(
                 document(
                     "getContextClassificationRun_ContextRunNotFoundException",
-                    resourceDetails = resource("분류 run 복구 조회", "없는 runKey를 구분합니다.", "AppErrorResponse"),
+                    resourceDetails = resource("분류 run 복구 조회", recoveryDescription, "AppErrorResponse"),
                     snippets = arrayOf(
                         pathParameters(
                             tsidParameter("noteId", "노트 식별자", DocsFixtures.NOTE_ID),
@@ -578,7 +593,7 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
             .andDo(
                 document(
                     "getContextClassificationRun_$identifierSuffix",
-                    resourceDetails = resource("분류 run 복구 조회", "저장된 terminal 오류를 그대로 재생합니다.", "AppErrorResponse"),
+                    resourceDetails = resource("분류 run 복구 조회", recoveryDescription, "AppErrorResponse"),
                     snippets = arrayOf(
                         pathParameters(
                             tsidParameter("noteId", "노트 식별자", DocsFixtures.NOTE_ID),
@@ -608,7 +623,7 @@ class InternalContextClassificationControllerDocsTest : AbstractDocsTest() {
             .andDo(
                 document(
                     "applyContextClassificationRun_${exception.javaClass.simpleName}",
-                    resourceDetails = resource("분류 run 적용", "apply 오류를 안정된 code로 구분합니다.", "AppErrorResponse"),
+                    resourceDetails = resource("분류 run 적용", applyDescription, "AppErrorResponse"),
                     snippets = arrayOf(
                         pathParameters(
                             tsidParameter("noteId", "노트 식별자", DocsFixtures.NOTE_ID),
