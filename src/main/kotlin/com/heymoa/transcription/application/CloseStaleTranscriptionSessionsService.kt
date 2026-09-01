@@ -19,13 +19,16 @@ import java.time.Clock
  * 안 온다. 그러면 세션이 `ACTIVE` 로 남고, 노트당 열린 세션은 하나이며 새 세션은 `READY` 여야
  * 하므로 **사용자가 돌아와도 다시 시작을 못 한다.** 서버 재시작이나 회의 종료 전까지 잠긴다.
  *
- * 기존 정리 경로 셋이 이 경우를 못 잡는다.
+ * 다른 정리 경로가 이 경우를 못 잡는다.
  *
  * ```
- * STOMP 소켓 끊김   → disconnect 이벤트          소켓이 살아 있으면 안 온다
- * 서버 재시작       → RecoverTranscriptionSessions  기동할 때 한 번뿐
+ * STOMP 소켓 끊김   → disconnect 이벤트                소켓이 살아 있으면 안 온다
  * 회의 종료         → OpenTranscriptionSessionCleanup  사용자가 눌러야 한다
+ * 다시 시작         → StartTranscriptionSession        사용자가 눌러야 한다
  * ```
+ *
+ * **아무도 안 누를 때 세션을 닫는 유일한 자리다.** 기동할 때 열린 세션을 전부 닫던 경로가
+ * 있었지만, 인스턴스가 둘이 되면 남의 세션까지 죽여서 지웠다(APP-531).
  *
  * 닫은 세션은 **항상 `TRUNCATED`** 다 — `stop` 을 못 받았다는 뜻이기 때문이다. 받았으면 정상
  * 종료 경로가 먼저 닫았을 것이다.

@@ -25,8 +25,6 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
         statuses: Collection<TranscriptionSessionStatus>,
     ): TranscriptionSession?
 
-    fun findAllByStatusIn(statuses: Collection<TranscriptionSessionStatus>): List<TranscriptionSession>
-
     fun findAllByNoteIdOrderByStartedAtAsc(noteId: String): List<TranscriptionSession>
 
     /**
