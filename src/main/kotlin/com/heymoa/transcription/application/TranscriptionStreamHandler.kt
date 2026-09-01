@@ -864,6 +864,9 @@ class TranscriptionStreamHandler(
         // 있었는데, 그것을 근거로 삼으면 여기 판단이 틀린 전제 위에 서게 됩니다.
         context.hasActivePartial = false
         context.reconnecting = false
+        // **연달아 3회가 상한이지 평생 3회가 아니다.** 업체 스트림 상한(APP-479)은 긴 회의라면
+        // 반드시 닿으므로, 안 되돌리면 긴 회의가 네 번째 상한에서 죽는다.
+        context.reconnectAttempts = 0
         emitCaptureStateLocked(context, TranscriptionStreamEvent.CaptureState.State.LIVE)
         metrics.providerReconnectSucceeded()
         log.info(
