@@ -25,9 +25,9 @@ import java.util.UUID
  * ## 조각을 먼저, 조합은 나중에
  *
  * [workspace]·[user]·[member]·[project]·[note]가 조각이고 [memberWithNote]·[noteOnly]가 조합이다.
- * **조합만 두지 않는 이유**가 있다 — `RecoverTranscriptionSessionsHandlerIT`는 멤버십을 아예 보지
- * 않는 핸들러를 검증하므로 `WorkspaceMember`를 만들지 않는다. 공용 fixture가 항상 전부 만들면
- * 그 테스트에 없어도 되는 insert가 붙는다. 필요한 것만 골라 쓸 수 있어야 한다.
+ * **조합만 두지 않는 이유**가 있다 — 멤버십을 아예 보지 않는 대상을 검증하는 테스트는
+ * `WorkspaceMember`를 만들지 않는다. 공용 fixture가 항상 전부 만들면 그 테스트에 없어도 되는
+ * insert가 붙는다. 필요한 것만 골라 쓸 수 있어야 한다.
  *
  * 이메일은 매번 새 UUID다 — `users.email`이 유니크라 같은 값을 두 번 쓰면 두 번째 저장이 깨진다.
  */

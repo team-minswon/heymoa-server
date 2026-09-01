@@ -94,6 +94,13 @@ class TranscriptionSession private constructor(
         status == TranscriptionSessionStatus.READY && !readyExpiresAt.isAfter(now)
 
     /**
+     * 조각이 [deadline] 이전에 끊긴 `ACTIVE` 세션인지. `findActiveStale` 의 SQL 과 **같은 판정**이다 —
+     * 목록으로 뜬 뒤 잠그기 전에 클라이언트가 돌아올 수 있으므로, 잠근 뒤 이것으로 다시 본다.
+     */
+    fun isStale(deadline: Instant): Boolean = status == TranscriptionSessionStatus.ACTIVE &&
+        (lastChunkAt ?: startedAt)?.isBefore(deadline) == true
+
+    /**
      * [noteOffsetMs] 는 이 노트에서 **앞선 세션들의 길이 합**이다. 중지한 시간은 안 들어간다 —
      * 회의 축에서 제외이기 때문이다. 여기서 확정해 두면 이 세션이 저장하는 모든 발화가
      * 같은 원점을 쓴다.

@@ -16,8 +16,8 @@ server:
 
 spring:
   lifecycle:
-    # SSE는 최대 30분까지 열려 있으므로 전부 기다릴 수는 없다. 여기서 끊고 나머지는
-    # RecoverTranscriptionSessionsHandler가 다음 기동에 정리한다.
+    # SSE는 최대 30분까지 열려 있으므로 전부 기다릴 수는 없다. 여기서 끊고 남은 세션은
+    # 조각이 끊긴 채로 남아 CloseStaleTranscriptionSessions 워치독이 정리한다.
     # compose의 stop_grace_period(30s)보다 짧아야 Docker의 SIGKILL 전에 끝난다.
     timeout-per-shutdown-phase: 20s
   datasource:

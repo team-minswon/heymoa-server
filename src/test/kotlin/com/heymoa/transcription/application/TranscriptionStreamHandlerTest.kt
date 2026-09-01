@@ -510,16 +510,34 @@ class TranscriptionStreamHandlerTest :
                 events.filterIsInstance<TranscriptionStreamEvent.Error>().size shouldBe 0
             }
 
-            it("연속 재연결이 상한을 넘으면 한 번만 중단한다") {
+            // 「연속」은 재연결이 **연달아 실패**하는 것이다. 성공하면 상한이 초기화되므로
+            // 이 케이스가 상한에 닿으려면 새 스트림을 못 여는 상태여야 한다.
+            it("재연결이 연달아 실패해 상한을 넘으면 한 번만 중단한다") {
                 val fixture = fixture()
                 val events = fixture.connect()
+                every { fixture.client.connect(any(), any(), any()) } throws RuntimeException("provider down")
+
                 repeat(4) {
-                    fixture.reconnectTo()
                     fixture.callback.captured(SonioxRealtimeTranscriptionEvent.Closed(1011, ""))
                 }
 
                 events.filterIsInstance<TranscriptionStreamEvent.Error>().size shouldBe 1
                 verify(exactly = 1) { fixture.lifecycle.interrupt(any(), any()) }
+            }
+
+            // 업체 스트림 상한(APP-479)은 긴 회의라면 반드시 닿는다. 성공해도 카운터가 안
+            // 돌아오면 긴 회의가 첫 번째가 아니라 **네 번째** 상한에서 죽는다.
+            it("재연결에 성공하면 상한이 초기화되어 네 번째 재연결도 살아남는다") {
+                val fixture = fixture()
+                val events = fixture.connect()
+
+                repeat(4) {
+                    fixture.reconnectTo()
+                    fixture.callback.captured(SonioxRealtimeTranscriptionEvent.Closed(1011, ""))
+                }
+
+                verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any()) }
+                events.filterIsInstance<TranscriptionStreamEvent.Error>().size shouldBe 0
             }
 
             // **프로세스가 죽는 원인의 대부분은 배포다** (APP-416). flush 가 없으면 배포할 때마다
