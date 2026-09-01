@@ -990,7 +990,8 @@ class TranscriptionStreamHandler(
         // 우리가 할 일이 없으므로 WARN 이다 — 섞으면 ERROR 가 잡음이 되어 안 보게 된다.
         val ours = reason == TranscriptionSessionEndReason.INTERNAL_ERROR ||
             reason == TranscriptionSessionEndReason.STT_PROVIDER_ERROR ||
-            reason == TranscriptionSessionEndReason.READY_TIMEOUT
+            reason == TranscriptionSessionEndReason.READY_TIMEOUT ||
+            reason == TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
         when {
             ours && exception != null -> log.error(message, *arguments, exception)
             ours -> log.error(message, *arguments)

@@ -51,6 +51,8 @@ class ExposedEnumContractTest {
             "STT_PROVIDER_ERROR",
             "INTERNAL_ERROR",
             "MEETING_ENDED",
+            // APP-531: 워치독이 CLIENT_DISCONNECTED 대신 쓰는 사유 — 원인을 주장하지 않는다. 의도된 계약 변경
+            "HEARTBEAT_TIMEOUT",
             // legacy — APP-218에서 생산 경로가 사라졌지만 과거 행이 갖고 있어 값은 남는다.
             "MEETING_PAUSED",
         )

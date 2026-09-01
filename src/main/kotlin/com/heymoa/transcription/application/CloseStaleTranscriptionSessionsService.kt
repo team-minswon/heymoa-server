@@ -62,7 +62,7 @@ class CloseStaleTranscriptionSessionsService(
             val lastSignal = session.lastChunkAt ?: session.startedAt
             if (lastSignal == null || !lastSignal.isBefore(deadline)) return@forEach
 
-            session.interrupt(TranscriptionSessionEndReason.CLIENT_DISCONNECTED, now)
+            session.interrupt(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, now)
             note.pauseMeeting()
             // stop 을 못 받았으므로 끝을 못 받은 것이다
             note.seal(RecordingSeal.TRUNCATED)
