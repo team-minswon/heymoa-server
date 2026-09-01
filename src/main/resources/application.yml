@@ -105,10 +105,13 @@ transcription:
     # 쉬지 않고 말하면 업체가 끊을 이유를 못 찾아 발화가 끝없이 길어진다. 여기서 조인다.
     # `전사 stream 완료` 의 longestUtteranceMs 를 보고 조정한다
     # 소리가 안 갈 때 연결을 붙잡는다 (APP-479). 업체 상한이 20초다
+    # max-idle 은 `watchdog.stale-after` 와 짝이다. 워치독이 세션을 닫아도 이 안의 스트림은
+    # 안 닫히므로(워치독은 DB 만 만진다), 더 길게 잡으면 이미 죽은 세션을 업체에 붙잡아 둔
+    # 채로 돈을 낸다. 둘을 같이 움직인다
     keepalive:
       enabled: true
       idle-after: 8s
-      max-idle: 5m
+      max-idle: 60s
     endpoint-detection:
       latency-adjustment-level: 2
       sensitivity: 0.3

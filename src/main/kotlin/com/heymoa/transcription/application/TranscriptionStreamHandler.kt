@@ -255,6 +255,9 @@ class TranscriptionStreamHandler(
      *
      * **[TranscriptionProperties.KeepaliveProperties.maxIdle] 을 넘으면 그만 보낸다** —
      * 업체가 스트림 전체 길이로 과금하므로 끊긴 회의를 영영 붙잡으면 돈만 나간다.
+     *
+     * 그 값은 `transcription.watchdog.stale-after` 와 **같이 움직여야 한다.** 워치독은 DB 만
+     * 만지고 이 안의 스트림은 안 닫으므로, maxIdle 이 더 길면 이미 닫힌 세션을 붙잡는다.
      */
     fun sendKeepalives() {
         val now = System.nanoTime()
