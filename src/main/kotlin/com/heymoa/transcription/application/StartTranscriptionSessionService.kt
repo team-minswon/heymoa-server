@@ -10,7 +10,6 @@ import com.heymoa.transcription.application.dto.TranscriptionSessionResult
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
-import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.infra.TranscriptionProperties
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
@@ -37,22 +36,28 @@ class StartTranscriptionSessionService(
         }
         val meetingStarts = note.meetingStartedById == null
         val now = clock.instant()
+        // 조각이 끊긴 지 오래된 세션도 여기서 걷는다. 기동 복구가 열린 세션을 전부 닫던 자리를
+        // 대신하는 갈래다 — 그쪽은 남의 인스턴스 것까지 죽여서 지웠다. 워치독도 같은 판정으로
+        // 닫지만 주기가 있어서, 사용자가 바로 다시 시작할 때는 이 자리가 먼저 걷는다.
+        val staleDeadline = now.minus(transcriptionProperties.watchdog.staleAfter)
         transcriptionSessionRepository.findOpenByNoteIdForUpdate(command.noteId)?.let { open ->
-            if (open.isReadyExpired(now)) {
-                open.interrupt(TranscriptionSessionEndReason.READY_TIMEOUT, now)
-                note.pauseMeeting()
-                transcriptionSessionRepository.flush()
-                log.info(
-                    "만료된 전사 세션 정리: userId={}, noteId={}, sessionId={}, previousStatus={}, endReason={}",
-                    command.userId,
-                    command.noteId,
-                    open.id,
-                    TranscriptionSessionStatus.READY,
-                    TranscriptionSessionEndReason.READY_TIMEOUT,
-                )
-            } else {
-                throw ActiveTranscriptionSessionException()
+            val previousStatus = open.status
+            val reason = when {
+                open.isReadyExpired(now) -> TranscriptionSessionEndReason.READY_TIMEOUT
+                open.isStale(staleDeadline) -> TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
+                else -> throw ActiveTranscriptionSessionException()
             }
+            open.interrupt(reason, now)
+            note.pauseMeeting()
+            transcriptionSessionRepository.flush()
+            log.info(
+                "만료된 전사 세션 정리: userId={}, noteId={}, sessionId={}, previousStatus={}, endReason={}",
+                command.userId,
+                command.noteId,
+                open.id,
+                previousStatus,
+                reason,
+            )
         }
         note.startMeetingBy(command.userId)
         val session = TranscriptionSession.create(
