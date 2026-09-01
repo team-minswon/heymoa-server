@@ -286,7 +286,10 @@ class TranscriptionStreamHandler(
 
     /**
      * 워치독이 읽을 시각을 남깁니다. **눌러서 씁니다** — 조각이 초당 10개라 그대로 쓰면
-     * 세션 하나가 초당 10번의 UPDATE 를 냅니다. 워치독 임계가 분 단위라 이 정도면 충분합니다.
+     * 세션 하나가 초당 10번의 UPDATE 를 냅니다.
+     *
+     * [TOUCH_INTERVAL_NANOS] 를 늘리려면 `transcription.watchdog.stale-after` 를 같이 봐야
+     * 합니다. 이 간격이 그 임계의 하한을 정합니다 — 살아 있는 세션도 이만큼은 뒤처집니다.
      */
     private fun touchChunk(context: RuntimeContext) {
         val now = System.nanoTime()

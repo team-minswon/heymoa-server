@@ -116,8 +116,12 @@ transcription:
   watchdog:
     enabled: true
     interval: 1m
-    # 브라우저 재연결 시간보다 넉넉해야 한다. 짧으면 잠깐 끊긴 회의를 멋대로 끝낸다
-    stale-after: 5m
+    # 이 값은 「서버가 죽은 뒤 브라우저가 다시 열 수 있게 되기까지」이기도 하다 (APP-535).
+    # 옛 세션이 ACTIVE 로 남아 있는 동안 startSession 이 거절되기 때문이다.
+    # 하한은 `last_chunk_at` 이 살아 있는 세션에서도 뒤처지는 폭 — 눌러 쓰기 15s
+    # (TranscriptionStreamHandler.TOUCH_INTERVAL_NANOS) + 업체 재연결 중 frame 을 버리는
+    # 구간 최대 5s (soniox.connect-timeout) = 20s. 60s 는 그 3배다.
+    stale-after: 60s
   audio:
     # 비어 있으면 적재를 안 한다. 운영은 compose.yml 이 AUDIO_S3_BUCKET 을 넣는다
     bucket: ${AUDIO_S3_BUCKET:}
