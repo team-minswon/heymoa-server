@@ -6,6 +6,7 @@ import com.heymoa.support.mockserver.MockServerInitializer
 import com.heymoa.support.mockserver.MockServerResetExtension
 import com.heymoa.support.postgres.PostgresContainerInitializer
 import com.heymoa.support.postgres.PostgresDataCleanupExtension
+import com.heymoa.support.postgres.TranscriptAnalysisPublishDrainExtension
 import com.heymoa.support.soniox.MockSonioxInitializer
 import com.heymoa.support.soniox.MockSonioxResetExtension
 import com.heymoa.support.valkey.ValkeyContainerInitializer
@@ -45,6 +46,7 @@ import org.springframework.test.context.TestConstructor
     ],
 )
 @ExtendWith(
+    TranscriptAnalysisPublishDrainExtension::class,
     PostgresDataCleanupExtension::class,
     MockSonioxResetExtension::class,
     MockServerResetExtension::class,
