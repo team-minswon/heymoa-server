@@ -1,6 +1,6 @@
 package com.heymoa.contextclassification.application
 
-/** apply 거절(422) 의 사유. 응답에는 싣지 않고 로그와 run 행에만 남긴다. */
+/** apply 거절(422) 의 사유. 오류 응답에는 싣지 않고 로그와 run 행에 남기며, run 조회 응답의 `rejectionReason` 으로 읽는다. */
 enum class ContextApplyRejectReason {
     SEQUENCE_RANGE_INVALID,
     DELTA_COUNT_EXCEEDED,

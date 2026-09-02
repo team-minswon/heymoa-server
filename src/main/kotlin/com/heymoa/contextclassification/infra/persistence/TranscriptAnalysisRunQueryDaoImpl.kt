@@ -27,6 +27,7 @@ class TranscriptAnalysisRunQueryDaoImpl(private val queryFactory: JPAQueryFactor
             runId = run.id,
             noteId = run.noteId,
             status = run.status(summary.changeCount),
+            rejectionReason = run.rejectionReason,
             appliedOperationCount = summary.changeCount,
             appliedSemanticUnitCount = summary.semanticUnitCount,
             appliedAt = run.completedAt.takeIf { run.rejectionReason == null },

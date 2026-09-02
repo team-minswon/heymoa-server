@@ -266,7 +266,7 @@ class ApplyTranscriptAnalysisRunServiceIT(
     }
 
     @Test
-    fun `거절된 run 은 사유를 남기고 재전송과 조회에서 같은 사유로 거절된다`() {
+    fun `거절된 run 은 사유를 남기고 재전송은 같은 사유로 거절되며 조회는 사유를 돌려준다`() {
         val (noteId, segments) = note()
         val command = command(
             noteId,
@@ -285,8 +285,10 @@ class ApplyTranscriptAnalysisRunServiceIT(
             .isInstanceOf(ContextApplyInvalidException::class.java)
             .hasMessage(ContextApplyRejectReason.TARGET_UNKNOWN.name)
         assertThatThrownBy { applyService(command) }.hasMessage(ContextApplyRejectReason.TARGET_UNKNOWN.name)
-        assertThatThrownBy { getRunService(noteId, TestTsid.of("run-x")) }
-            .hasMessage(ContextApplyRejectReason.TARGET_UNKNOWN.name)
+        val rejected = getRunService(noteId, TestTsid.of("run-x"))
+        assertThat(rejected.status).isEqualTo(TranscriptAnalysisRunStatus.REJECTED_INVALID)
+        assertThat(rejected.rejectionReason).isEqualTo(ContextApplyRejectReason.TARGET_UNKNOWN.name)
+        assertThat(rejected.appliedAt).isNull()
         assertThat(proposalQueryDao.findOpenHeads(noteId)).isEmpty()
     }
 
