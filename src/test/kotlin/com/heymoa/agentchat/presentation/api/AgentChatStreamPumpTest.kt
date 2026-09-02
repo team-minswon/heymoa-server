@@ -19,6 +19,7 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -334,6 +335,22 @@ class AgentChatStreamPumpTest {
         val emitter = mockk<SseEmitter>(relaxed = true)
         val subscription = mockk<AgentChatEventBuffer.Subscription>(relaxed = true)
         val beats = CountDownLatch(2)
+        // 검증이 도는 동안에도 펌프는 20ms 마다 `send` 를 계속 부른다. 목을 다시 조회하면
+        // 그 기록 목록을 순회하는 중에 append 가 끼어들 수 있어, **여기서 프레임을 떠서**
+        // 그것만 단언한다.
+        val frames = CopyOnWriteArrayList<SseEmitter.SseEventBuilder>()
+
+        // ★ **세는 것과 단언하는 것을 같게 둔다.** `poll` 에서 세면 안 된다 — `send` 는 `poll` 이
+        // **리턴한 뒤**에 일어나므로(`AgentChatStreamPump` 의 주 루프), 래치가 0이 되는 순간
+        // 보장되는 `send` 는 **한 건뿐**이다. 둘째는 펌프 스레드가 리턴해서 `send` 를 부르기까지의
+        // 몇 마이크로초를 검사 스레드보다 먼저 이겨야 나간다. 부하가 없으면 거의 이기고 CI 에서는
+        // 진다 — 「가끔 실패」의 정체가 그것이고, 타임아웃을 늘려도 안 고쳐진다(래치는 40ms 에
+        // 풀리고 경합은 그 뒤에 벌어진다).
+        every { emitter.send(any<SseEmitter.SseEventBuilder>()) } answers {
+            frames += firstArg<SseEmitter.SseEventBuilder>()
+            beats.countDown()
+        }
+
         // ★ **목도 진짜처럼 기다려야 한다.** 곧바로 null 을 주면 pump 가 빈 루프를 **초당 1.7만
         // 번** 돌고, 그 안의 `emitter.send` 는 relaxed 목이라 호출을 **전부 기록한다** — 남은
         // 스위트가 도는 내내 기록이 쌓여 힙이 얼마든 `Java heap space` 로 죽는다. 실제
@@ -342,7 +359,6 @@ class AgentChatStreamPumpTest {
         // pump 의 주 루프는 인터럽트 플래그를 보지 않는다.
         every { subscription.poll(any()) } answers {
             Thread.sleep(firstArg<Duration>().toMillis())
-            beats.countDown()
             null
         }
 
@@ -352,6 +368,6 @@ class AgentChatStreamPumpTest {
         assertThat(beats.await(2, TimeUnit.SECONDS)).isTrue()
 
         // 사건이 아니라 **주석**이 나간다 — `frameOf(null)` 이 id 줄 없는 keepalive 를 만든다.
-        verify(atLeast = 2) { emitter.send(any<SseEmitter.SseEventBuilder>()) }
+        assertThat(frames.take(2)).hasSize(2)
     }
 }
