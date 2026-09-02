@@ -1,6 +1,7 @@
 package com.heymoa.contextclassification.application
 
 import com.heymoa.contextclassification.application.dto.ApplyTranscriptAnalysisRunCommand
+import com.heymoa.contextclassification.application.dto.TranscriptAnalysisRunCompletedEvent
 import com.heymoa.contextclassification.application.dto.TranscriptAnalysisRunResult
 import com.heymoa.contextclassification.application.exception.ContextApplyInvalidException
 import com.heymoa.contextclassification.application.exception.TranscriptAnalysisRunNoteMismatchException
@@ -26,6 +27,7 @@ import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.exception.NoteNotFoundException
 import io.hypersistence.tsid.TSID
 import org.slf4j.LoggerFactory
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.text.Normalizer
@@ -42,6 +44,7 @@ class ApplyTranscriptAnalysisRunHandler(
     private val contentValidator: ProposalContentValidator,
     private val properties: TranscriptAnalysisApplyProperties,
     private val metrics: TranscriptAnalysisMetrics,
+    private val eventPublisher: ApplicationEventPublisher,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -93,6 +96,7 @@ class ApplyTranscriptAnalysisRunHandler(
             }
         }
         run.complete(clock.instant())
+        eventPublisher.publishEvent(TranscriptAnalysisRunCompletedEvent(command.noteId, run.id))
         val result = runQueryDao.findResult(run)
         metrics.applied(System.nanoTime() - startedNanos)
         log.info(

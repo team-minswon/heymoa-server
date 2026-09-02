@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.heymoa.common.presentation.api.security.InternalTokenAuthenticationFilter.Companion.INTERNAL_TOKEN_HEADER
-import com.heymoa.contextclassification.application.PublishTranscriptAnalysisRunService
+import com.heymoa.contextclassification.application.TranscriptAnalysisRunRepository
 import com.heymoa.note.presentation.ws.NoteTopicSubscriptionInterceptor
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid
@@ -35,7 +35,7 @@ class ContextCandidateSteps(
     private val sessionRepository: TranscriptionSessionJpaRepository,
     private val segmentRepository: TranscriptSegmentJpaRepository,
     private val objectMapper: ObjectMapper,
-    private val relay: PublishTranscriptAnalysisRunService,
+    private val runRepository: TranscriptAnalysisRunRepository,
     private val subscriptions: NoteTopicSubscriptionInterceptor,
     private val workspaceSteps: WorkspaceSteps,
     @param:Value("\${internal-api.token}") private val internalToken: String,
@@ -97,7 +97,7 @@ class ContextCandidateSteps(
             "deltas" to deltas,
             "drops" to emptyList<Any>(),
         )
-        return given()
+        val result = given()
             .header(INTERNAL_TOKEN_HEADER, internalToken)
             .body(objectMapper.writeValueAsString(body))
             .put("/internal/v1/notes/${준비.노트ID}/transcript-analysis-runs/${TestTsid.of(runId)}")
@@ -107,6 +107,21 @@ class ContextCandidateSteps(
             .body()
             .asString()
             .let(objectMapper::readTree)
+        발행을_기다린다(TestTsid.of(runId))
+        return result
+    }
+
+    /**
+     * 커밋 직후 kick 이 다른 스레드에서 발행하므로 돌아올 때 이미 나간 상태로 맞춘다. "구독 전에
+     * 나간 것은 replay 되지 않는다" 같은 흐름이 이 순서를 전제한다.
+     */
+    private fun 발행을_기다린다(runId: String) {
+        val deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos()
+        while (System.nanoTime() < deadline) {
+            if (runRepository.findById(runId)?.publishedAt != null) return
+            Thread.sleep(20)
+        }
+        error("run 이 발행되지 않았습니다: runId=$runId")
     }
 
     fun 후보_목록을_조회한다(사용자: User, 노트ID: String): ValidatableResponse = auth.로그인한(사용자)
@@ -116,8 +131,6 @@ class ContextCandidateSteps(
     fun 후보_history를_조회한다(사용자: User, 노트ID: String, 후보ID: String): ValidatableResponse = auth.로그인한(사용자)
         .get("/v1/notes/$노트ID/proposals/$후보ID/revisions")
         .then()
-
-    fun 중계한다(limit: Int = 100) = relay(limit)
 
     fun 토픽_멤버십을_재검증한다() = subscriptions.revalidateSubscriptions()
 

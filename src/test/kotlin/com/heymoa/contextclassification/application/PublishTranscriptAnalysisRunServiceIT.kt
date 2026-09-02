@@ -25,8 +25,10 @@ import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.event.ApplicationEvents
 import org.springframework.test.context.event.RecordApplicationEvents
+import java.time.Duration
 import java.time.Instant
 
 @RecordApplicationEvents
@@ -35,6 +37,7 @@ class PublishTranscriptAnalysisRunServiceIT(
     private val publishService: PublishTranscriptAnalysisRunService,
     private val viewerQueryDao: ProposalViewerQueryDao,
     private val runJpaRepository: TranscriptAnalysisRunJpaRepository,
+    private val jdbcTemplate: JdbcTemplate,
     private val fixtures: Fixtures,
     private val sessionRepository: TranscriptionSessionJpaRepository,
     private val segmentRepository: TranscriptSegmentJpaRepository,
@@ -71,6 +74,7 @@ class PublishTranscriptAnalysisRunServiceIT(
             ),
         )
 
+        unpublish(noteId)
         publishService(100)
 
         val changed = events.stream(ProposalChangedEvent::class.java).toList()
@@ -126,6 +130,7 @@ class PublishTranscriptAnalysisRunServiceIT(
             ),
         )
 
+        unpublish(noteId)
         publishService(100)
 
         val created = events.stream(ProposalChangedEvent::class.java).toList().single()
@@ -147,11 +152,22 @@ class PublishTranscriptAnalysisRunServiceIT(
         )
         applyService(dropped)
 
+        unpublish(noteId)
         publishService(100)
 
         assertThat(events.stream(ProposalChangedEvent::class.java).toList()).isEmpty()
         assertThat(events.stream(TranscriptAnalysisRunAppliedEvent::class.java).toList()).isEmpty()
         assertThat(checkNotNull(runJpaRepository.findById(dropped.runId).get()).publishedAt).isNotNull()
+    }
+
+    /** 커밋 직후 kick 이 먼저 표시하므로, 스위퍼 자체를 보려면 그것을 기다렸다가 다시 대기로 돌린다. */
+    private fun unpublish(noteId: String) {
+        val deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos()
+        while (runJpaRepository.findAll().any { it.noteId == noteId && it.publishedAt == null }) {
+            check(System.nanoTime() < deadline) { "kick 이 발행하지 않았습니다." }
+            Thread.sleep(20)
+        }
+        jdbcTemplate.update("UPDATE transcript_analysis_runs SET published_at = NULL WHERE note_id = ?", noteId)
     }
 
     private fun note(): Pair<String, List<String>> {

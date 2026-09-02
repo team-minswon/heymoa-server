@@ -24,7 +24,6 @@ class ContextCandidateDeliveryAcceptanceTest(
             후보.후보를_적용한다(준비, "accept-create", 0, 3, listOf(createDelta(준비, "출시일을 확정했습니다.", 1)))
             val 정본 = 후보.후보_목록을_조회한다(준비.멤버, 준비.노트ID).statusCode(200).extract().body().jsonPath()
 
-            후보.중계한다()
             val 변경 = proposalEvent(토픽)
             val 범위 = runEvent(토픽, "accept-create")
 
@@ -45,7 +44,6 @@ class ContextCandidateDeliveryAcceptanceTest(
 
         후보.토픽을_구독한다(준비.멤버, 준비.노트ID).use { 토픽 ->
             후보.후보를_적용한다(준비, "dedup-create", 0, 3, listOf(createDelta(준비, "첫 결정", 1)))
-            후보.중계한다()
             val revision1 = proposalEvent(토픽)
             val run1 = runEvent(토픽, "dedup-create")
             val proposalId = revision1.at("/proposal/proposalId").asText()
@@ -57,7 +55,6 @@ class ContextCandidateDeliveryAcceptanceTest(
                 6,
                 listOf(changeDelta(준비, "AMEND", proposalId, 1, "수정한 결정", listOf("SUPPORTS" to 4))),
             )
-            후보.중계한다()
             val revision2 = proposalEvent(토픽)
             val run2 = runEvent(토픽, "dedup-amend")
 
