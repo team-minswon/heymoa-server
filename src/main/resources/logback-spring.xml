@@ -4,35 +4,22 @@
   <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
 
   <!--
-    prod는 콘솔에 더해 파일로도 남긴다. 배포가 컨테이너를 교체하므로 json-file 드라이버가
-    들고 있던 로그는 배포 시점에 사라진다. 장애 원인을 배포 이후에 찾으려면 컨테이너
-    밖(호스트 바인드 마운트)에 남아 있어야 한다.
-    상한 세 가지가 동시에 걸리고 먼저 걸리는 쪽이 이긴다. 파일 50MB, 보관 14일, 합계 1GB.
+    🔴 2026-09-02 — prod 파일 appender를 지웠다. 여기 있던 근거가 "배포가 컨테이너를
+    교체하므로 로그가 컨테이너 **밖**(호스트 바인드 마운트)에 남아 있어야 한다"였는데,
+    ECS Fargate로 가면서 **그 호스트가 없다**(APP-534).
+
+    Fargate에서 이 appender는 태스크 임시 저장소에 쓴다. 읽을 방법이 없고, 태스크가
+    죽으면 사라지고, `totalSizeCap 1GB`가 **조립 임시 파일과 같은 20 GiB를 나눠 쓴다** —
+    합본 조립이 회의 시간당 약 290MB를 쓰는 그 저장소다. 읽을 수 없는 로그가 병목을
+    먹는 셈이라 걷어낸다.
+
+    보존은 OTLP 하나가 담당한다. agent가 logback appender를 자동으로 물고, MDC는
+    `OTEL_INSTRUMENTATION_LOGBACK_APPENDER_EXPERIMENTAL_CAPTURE_MDC_ATTRIBUTES=*`로
+    로그 **속성**이 되어 Loki에서도 requestId·trace_id로 걸린다(APP-405).
+
+    되살릴 일이 있으면 git 이력에 있다.
   -->
-  <springProfile name="prod">
-    <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
-      <file>${LOG_DIR:-/var/log/heymoa}/app.log</file>
-      <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
-        <fileNamePattern>${LOG_DIR:-/var/log/heymoa}/app.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
-        <maxFileSize>50MB</maxFileSize>
-        <maxHistory>14</maxHistory>
-        <totalSizeCap>1GB</totalSizeCap>
-      </rollingPolicy>
-      <encoder>
-        <pattern>${FILE_LOG_PATTERN}</pattern>
-        <charset>UTF-8</charset>
-      </encoder>
-    </appender>
-
-    <root level="INFO">
-      <appender-ref ref="CONSOLE"/>
-      <appender-ref ref="FILE"/>
-    </root>
-  </springProfile>
-
-  <springProfile name="!prod">
-    <root level="INFO">
-      <appender-ref ref="CONSOLE"/>
-    </root>
-  </springProfile>
+  <root level="INFO">
+    <appender-ref ref="CONSOLE"/>
+  </root>
 </configuration>
