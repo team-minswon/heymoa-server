@@ -116,10 +116,10 @@ class ContextCandidateSteps(
      * 나간 것은 replay 되지 않는다" 같은 흐름이 이 순서를 전제한다.
      */
     private fun 발행을_기다린다(runId: String) {
-        val deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos()
+        val deadline = System.nanoTime() + PUBLISH_TIMEOUT.toNanos()
         while (System.nanoTime() < deadline) {
             if (runRepository.findById(runId)?.publishedAt != null) return
-            Thread.sleep(20)
+            Thread.sleep(PUBLISH_POLL_MILLIS)
         }
         error("run 이 발행되지 않았습니다: runId=$runId")
     }
@@ -135,6 +135,12 @@ class ContextCandidateSteps(
     fun 토픽_멤버십을_재검증한다() = subscriptions.revalidateSubscriptions()
 
     fun 추방한다(준비: 후보원장준비) = workspaceSteps.추방한다(준비.관리자, 준비.워크스페이스, 준비.멤버)
+
+    private companion object {
+        /** kick 이 다른 스레드에서 발행을 끝내기까지 기다리는 상한. 브로커 대기(RecordingBrokerChannel)와 같은 값이다. */
+        val PUBLISH_TIMEOUT: Duration = Duration.ofSeconds(5)
+        const val PUBLISH_POLL_MILLIS = 20L
+    }
 }
 
 data class 후보원장준비(val 관리자: User, val 멤버: User, val 워크스페이스: Workspace, val 노트ID: String, val 세그먼트: List<전사구간>)

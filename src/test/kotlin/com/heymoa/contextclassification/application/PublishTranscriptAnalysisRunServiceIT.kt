@@ -168,10 +168,10 @@ class PublishTranscriptAnalysisRunServiceIT(
 
     /** 커밋 직후 kick 이 먼저 표시하므로, 스위퍼 자체를 보려면 그것을 기다렸다가 다시 대기로 돌린다. */
     private fun unpublish(noteId: String) {
-        val deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos()
+        val deadline = System.nanoTime() + KICK_TIMEOUT.toNanos()
         while (runJpaRepository.findAll().any { it.noteId == noteId && it.publishedAt == null }) {
             check(System.nanoTime() < deadline) { "kick 이 발행하지 않았습니다." }
-            Thread.sleep(20)
+            Thread.sleep(KICK_POLL_MILLIS)
         }
         jdbcTemplate.update("UPDATE transcript_analysis_runs SET published_at = NULL WHERE note_id = ?", noteId)
     }
@@ -213,4 +213,9 @@ class PublishTranscriptAnalysisRunServiceIT(
     ) = ProposalDelta(operation, target, kind, content, results, citations, "{}", "{}")
 
     private fun supports(segmentId: String) = listOf(Citation(segmentId, ContextEvidenceRole.SUPPORTS, "{}"))
+
+    private companion object {
+        val KICK_TIMEOUT: Duration = Duration.ofSeconds(5)
+        const val KICK_POLL_MILLIS = 20L
+    }
 }

@@ -4,6 +4,7 @@ import com.heymoa.contextclassification.application.dto.ProposalChangedEvent
 import com.heymoa.contextclassification.application.dto.TranscriptAnalysisRunAppliedEvent
 import com.heymoa.contextclassification.domain.TranscriptAnalysisRun
 import com.heymoa.contextclassification.infra.persistence.PostgresAdvisoryRelayLease
+import com.heymoa.note.application.event.NoteTopicEvent
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
@@ -44,7 +45,7 @@ class PublishTranscriptAnalysisRunService(
         }
     }
 
-    private fun project(run: TranscriptAnalysisRun): List<Any> {
+    private fun project(run: TranscriptAnalysisRun): List<NoteTopicEvent> {
         val occurredAt = checkNotNull(run.completedAt)
         val changed = proposalQueryDao.findChangeIdsByRunId(run.id).flatMap { changeId ->
             viewerQueryDao.findRevisionsOfChange(changeId).map { ProposalChangedEvent(run.noteId, occurredAt, it) }
