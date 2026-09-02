@@ -24,7 +24,6 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.verify
-import org.springframework.messaging.simp.SimpMessagingTemplate
 import org.springframework.transaction.event.TransactionPhase
 import org.springframework.transaction.event.TransactionalEventListener
 import java.time.Instant
@@ -104,19 +103,18 @@ class NoteTopicEventListenerTest :
         }
 
         describe("토픽으로 발행하면") {
-            it("노트 destination으로 보내고 발행 실패를 원래 흐름에 전파하지 않는다") {
-                val messagingTemplate = mockk<SimpMessagingTemplate>()
-                every { messagingTemplate.convertAndSend(any<String>(), any<Any>()) } just Runs
-                val listener = NoteTopicEventListener(messagingTemplate, mapper)
+            // destination 문자열(`/topic/notes/{id}`)은 이제 릴레이 안에 있다. 그것을 지키는 책임은
+            // `NoteTopicRelayIT` 의 `다른 노트의 프레임은 안 섞인다` 가 이어받았다.
+            it("노트 id를 실어 릴레이로 보내고 발행 실패를 원래 흐름에 전파하지 않는다") {
+                val relay = mockk<NoteTopicRelay>()
+                every { relay.publish(any(), any()) } just Runs
+                val listener = NoteTopicEventListener(relay, mapper)
 
                 listener.publish(NoteMeetingEndedEvent(NOTE_ID))
 
-                verify(exactly = 1) {
-                    messagingTemplate.convertAndSend("/topic/notes/$NOTE_ID", NoteTopicMessage.MeetingEnded())
-                }
+                verify(exactly = 1) { relay.publish(NOTE_ID, NoteTopicMessage.MeetingEnded()) }
 
-                every { messagingTemplate.convertAndSend(any<String>(), any<Any>()) } throws
-                    IllegalStateException("broker down")
+                every { relay.publish(any(), any()) } throws IllegalStateException("valkey down")
                 listener.publish(NoteMeetingEndedEvent(NOTE_ID))
             }
 
@@ -130,10 +128,9 @@ class NoteTopicEventListenerTest :
             }
 
             it("후보 context event 전송 실패도 원래 relay 흐름에 전파하지 않는다") {
-                val messagingTemplate = mockk<SimpMessagingTemplate>()
-                every { messagingTemplate.convertAndSend(any<String>(), any<Any>()) } throws
-                    IllegalStateException("broker down")
-                val listener = NoteTopicEventListener(messagingTemplate, mapper)
+                val relay = mockk<NoteTopicRelay>()
+                every { relay.publish(any(), any()) } throws IllegalStateException("valkey down")
+                val listener = NoteTopicEventListener(relay, mapper)
 
                 listener.publish(
                     NoteContextCandidateChangedEvent(
@@ -147,8 +144,8 @@ class NoteTopicEventListenerTest :
             }
 
             it("batch 저장 시각 불변식 위반은 broker 장애처럼 삼키지 않는다") {
-                val messagingTemplate = mockk<SimpMessagingTemplate>()
-                val listener = NoteTopicEventListener(messagingTemplate, mapper)
+                val relay = mockk<NoteTopicRelay>()
+                val listener = NoteTopicEventListener(relay, mapper)
                 val event = NoteContextClassificationBatchAppliedEvent(
                     eventId = EVENT_ID,
                     noteId = NOTE_ID,
@@ -167,7 +164,7 @@ class NoteTopicEventListenerTest :
                 )
 
                 shouldThrow<IllegalStateException> { listener.publish(event) }
-                verify(exactly = 0) { messagingTemplate.convertAndSend(any<String>(), any<Any>()) }
+                verify(exactly = 0) { relay.publish(any(), any()) }
             }
         }
     }) {
