@@ -112,32 +112,29 @@ class AssignNoteSpeakerServiceIT(
             assertThat(assignedParticipantId).isEqualTo(guestParticipantId)
             assertThat(assignedName).isEqualTo("박서준")
             assertThat(confirmed).isTrue()
-            // **겸용 필드는 빈다.** 임시 참여자에는 계정이 없다. 조인을 빼먹었다면 이름도
-            // 함께 null 이 되어 「이름 안 붙임」과 구분이 안 됐을 자리다.
-            assertThat(assignedUserId).isNull()
         }
     }
 
     @Test
-    fun `계정 참여자를 붙이면 겸용 필드와 새 필드가 같은 사람을 가리킨다`() {
+    fun `계정 참여자를 붙이면 참여 기록과 이름이 함께 나온다`() {
         assignNoteSpeaker(callerId, noteId, "A", targetParticipantId = callerParticipantId)
 
         with(speakers().getValue("A")) {
             assertThat(assignedParticipantId).isEqualTo(callerParticipantId)
-            assertThat(assignedUserId).isEqualTo(callerId)
             assertThat(assignedName).isEqualTo("테스트")
         }
     }
 
-    /** 겸용 경로. server 를 먼저 배포해도 옛 web 의 화자 지정이 깨지면 안 된다. */
+    /**
+     * **요청의 `userId` 는 안 뗐다.** 겸용으로 두었던 값이지만 APP-490 이 영구적인 뜻을
+     * 줬다 — 아직 참여자가 아닌 멤버를 가리키는 유일한 열쇠다. 응답만 정리했다(APP-496).
+     */
     @Test
-    fun `옛 userId 경로로 붙여도 새 필드가 함께 채워진다`() {
+    fun `계정으로 가리켜도 참여 기록으로 붙는다`() {
         assignNoteSpeaker(callerId, noteId, "A", targetUserId = callerId)
 
-        with(speakers().getValue("A")) {
-            assertThat(assignedParticipantId).isEqualTo(callerParticipantId)
-            assertThat(assignedUserId).isEqualTo(callerId)
-        }
+        assertThat(speakers().getValue("A").assignedParticipantId)
+            .isEqualTo(callerParticipantId)
     }
 
     /**

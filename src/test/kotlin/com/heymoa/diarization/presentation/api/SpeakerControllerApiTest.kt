@@ -17,6 +17,7 @@ import com.heymoa.user.domain.User
 import io.restassured.RestAssured.given
 import io.restassured.http.ContentType
 import org.hamcrest.Matchers.equalTo
+import org.hamcrest.Matchers.notNullValue
 import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 import org.springframework.transaction.annotation.Transactional
@@ -83,7 +84,7 @@ class SpeakerControllerApiTest(
         assign("A", userId)
             .statusCode(200)
             .body("data.speakers.size()", equalTo(2))
-            .body("data.speakers.find { it.label == 'A' }.assignedUserId", equalTo(userId))
+            .body("data.speakers.find { it.label == 'A' }.assignedParticipantId", notNullValue())
             .body("data.speakers.find { it.label == 'A' }.confirmed", equalTo(true))
             // 아직 안 본 화자는 confirmed 가 false 다 — 「참석자 아님」과 갈린다
             .body("data.speakers.find { it.label == 'B' }.confirmed", equalTo(false))
@@ -98,10 +99,16 @@ class SpeakerControllerApiTest(
 
         assign("B", userId)
             .statusCode(200)
-            .body("data.speakers.find { it.label == 'B' }.assignedUserId", equalTo(userId))
+            .body("data.speakers.find { it.label == 'B' }.assignedParticipantId", notNullValue())
             // 앞 화자가 그대로 남는다 — 예전에는 여기가 null 이었다
-            .body("data.speakers.find { it.label == 'A' }.assignedUserId", equalTo(userId))
+            .body("data.speakers.find { it.label == 'A' }.assignedParticipantId", notNullValue())
             .body("data.speakers.find { it.label == 'A' }.confirmed", equalTo(true))
+            // **둘이 같은 사람이다.** 라벨만 다르고 참여 기록은 하나다
+            .body(
+                "data.speakers.findAll { it.assignedParticipantId != null }" +
+                    ".assignedParticipantId.unique().size()",
+                equalTo(1),
+            )
     }
 
     @Test
@@ -110,7 +117,8 @@ class SpeakerControllerApiTest(
 
         assign("A", null)
             .statusCode(200)
-            .body("data.speakers.find { it.label == 'A' }.assignedUserId", nullValue())
+            .body("data.speakers.find { it.label == 'A' }.assignedParticipantId", nullValue())
+            .body("data.speakers.find { it.label == 'A' }.assignedName", nullValue())
             .body("data.speakers.find { it.label == 'A' }.confirmed", equalTo(true))
     }
 

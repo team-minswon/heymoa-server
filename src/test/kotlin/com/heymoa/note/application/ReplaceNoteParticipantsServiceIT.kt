@@ -107,6 +107,18 @@ class ReplaceNoteParticipantsServiceIT(
     private fun speakers(): Map<String, NoteTranscript.Diarization.Speaker> =
         diarizationView.of(noteId).speakers.associateBy { it.label }
 
+    /**
+     * **화자에 붙은 사람을 계정으로 되짚는다.** 응답이 참여 기록만 말하게 되면서(APP-496)
+     * 계정 식별자를 직접 안 준다. 이 테스트들이 확인하려는 것은 「그 사람이 그대로인가」라
+     * 한 단계를 거쳐 같은 질문을 유지한다.
+     */
+    private fun assignedUserOf(label: String): String? {
+        val participantId = speakers().getValue(label).assignedParticipantId ?: return null
+        return participantHandler.resolve(noteId)
+            .firstOrNull { it.participantId == participantId }
+            ?.userId
+    }
+
     private fun replaceWith(vararg userIds: String) =
         replaceParticipants(ReplaceNoteParticipantsCommand(callerId, noteId, userIds.toList()))
 
@@ -131,7 +143,7 @@ class ReplaceNoteParticipantsServiceIT(
         assertThat(participants.mapNotNull { it.userId })
             .containsExactlyInAnyOrder(callerId, secondId, thirdId)
         // 나간 사람의 화자 연결도 그대로다
-        assertThat(speakers().getValue("B").assignedUserId).isEqualTo(secondId)
+        assertThat(assignedUserOf("B")).isEqualTo(secondId)
     }
 
     /** 뺄 수는 있어야 한다 — 그것이 이 기능을 연 이유다. */
@@ -165,8 +177,8 @@ class ReplaceNoteParticipantsServiceIT(
         replaceWith(callerId, secondId, thirdId)
 
         val speakers = speakers()
-        assertThat(speakers.getValue("A").assignedUserId).isEqualTo(callerId)
-        assertThat(speakers.getValue("B").assignedUserId).isEqualTo(secondId)
+        assertThat(assignedUserOf("A")).isEqualTo(callerId)
+        assertThat(assignedUserOf("B")).isEqualTo(secondId)
         assertThat(speakers.getValue("B").assignedName).isEqualTo("둘")
         assertThat(speakers.values).allMatch { it.confirmed }
     }
@@ -176,8 +188,8 @@ class ReplaceNoteParticipantsServiceIT(
         replaceWith(secondId, callerId)
 
         val speakers = speakers()
-        assertThat(speakers.getValue("A").assignedUserId).isEqualTo(callerId)
-        assertThat(speakers.getValue("B").assignedUserId).isEqualTo(secondId)
+        assertThat(assignedUserOf("A")).isEqualTo(callerId)
+        assertThat(assignedUserOf("B")).isEqualTo(secondId)
     }
 
     @Test
@@ -185,8 +197,8 @@ class ReplaceNoteParticipantsServiceIT(
         replaceWith(callerId)
 
         val speakers = speakers()
-        assertThat(speakers.getValue("A").assignedUserId).isEqualTo(callerId)
-        assertThat(speakers.getValue("B").assignedUserId).isNull()
+        assertThat(assignedUserOf("A")).isEqualTo(callerId)
+        assertThat(assignedUserOf("B")).isNull()
         assertThat(speakers.getValue("B").confirmed).isFalse()
     }
 
@@ -200,9 +212,9 @@ class ReplaceNoteParticipantsServiceIT(
         replaceWith(callerId, thirdId)
 
         val speakers = speakers()
-        assertThat(speakers.getValue("A").assignedUserId).isEqualTo(callerId)
+        assertThat(assignedUserOf("A")).isEqualTo(callerId)
         assertThat(speakers.getValue("A").assignedName).isEqualTo("테스트")
-        assertThat(speakers.getValue("B").assignedUserId).isNull()
+        assertThat(assignedUserOf("B")).isNull()
         assertThat(speakers.getValue("B").confirmed).isFalse()
         assertThat(speakers.getValue("C").confirmed).isTrue()
     }
@@ -215,10 +227,10 @@ class ReplaceNoteParticipantsServiceIT(
         assignNoteSpeaker(callerId, noteId, "C", targetUserId = thirdId)
 
         val speakers = speakers()
-        assertThat(speakers.getValue("C").assignedUserId).isEqualTo(thirdId)
+        assertThat(assignedUserOf("C")).isEqualTo(thirdId)
         assertThat(speakers.getValue("C").assignedName).isEqualTo("셋")
-        assertThat(speakers.getValue("A").assignedUserId).isEqualTo(callerId)
-        assertThat(speakers.getValue("B").assignedUserId).isEqualTo(secondId)
+        assertThat(assignedUserOf("A")).isEqualTo(callerId)
+        assertThat(assignedUserOf("B")).isEqualTo(secondId)
     }
 
     /**
@@ -231,9 +243,9 @@ class ReplaceNoteParticipantsServiceIT(
         replaceWith(callerId, secondId)
 
         val speakers = speakers()
-        assertThat(speakers.getValue("B").assignedUserId).isNull()
+        assertThat(assignedUserOf("B")).isNull()
         assertThat(speakers.getValue("B").confirmed).isFalse()
-        assertThat(speakers.getValue("A").assignedUserId).isEqualTo(callerId)
+        assertThat(assignedUserOf("A")).isEqualTo(callerId)
     }
 
     /** `participant_id IS NULL` 은 사람이 확정한 답이라 참여자를 어떻게 바꿔도 지워지면 안 된다. */
@@ -243,7 +255,7 @@ class ReplaceNoteParticipantsServiceIT(
 
         val speakers = speakers()
         assertThat(speakers.getValue("C").confirmed).isTrue()
-        assertThat(speakers.getValue("C").assignedUserId).isNull()
+        assertThat(assignedUserOf("C")).isNull()
         assertThat(speakers.getValue("A").confirmed).isFalse()
         assertThat(speakers.getValue("B").confirmed).isFalse()
     }
@@ -295,8 +307,8 @@ class ReplaceNoteParticipantsServiceIT(
         replaceWith(callerId, secondId, thirdId)
 
         val speakers = speakers()
-        assertThat(speakers.getValue("A").assignedUserId).isEqualTo(callerId)
-        assertThat(speakers.getValue("B").assignedUserId).isEqualTo(secondId)
+        assertThat(assignedUserOf("A")).isEqualTo(callerId)
+        assertThat(assignedUserOf("B")).isEqualTo(secondId)
         assertThat(speakers.getValue("C").confirmed).isTrue()
     }
 }

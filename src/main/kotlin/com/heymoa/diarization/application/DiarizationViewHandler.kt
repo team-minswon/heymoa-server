@@ -45,7 +45,6 @@ class DiarizationViewHandler(
                 // **가장 긴 발화가 대표다.** 목소리를 기억 못 해도 말투로 짚을 수 있다
                 representativeSegmentId = segments.maxByOrNull { it.endedAtMs - it.startedAtMs }?.id.orEmpty(),
                 assignedParticipantId = assigned[label]?.participantId,
-                assignedUserId = assigned[label]?.userId,
                 assignedName = assigned[label]?.name,
                 // **행이 있다는 것 자체가 「사람이 답했다」이다.** 「참석자 아님」도 확정이다
                 confirmed = assigned.containsKey(label),
