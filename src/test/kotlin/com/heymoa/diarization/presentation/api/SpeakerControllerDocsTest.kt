@@ -88,8 +88,6 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
         assign("""{"participantId":"${DocsFixtures.PARTICIPANT_ID}"}""")
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.speakers[0].assignedParticipantId").value(DocsFixtures.PARTICIPANT_ID))
-            // 겸용 기간에는 둘 다 나가고 **같은 사람을 가리킨다**
-            .andExpect(jsonPath("$.data.speakers[0].assignedUserId").value(DocsFixtures.MEMBER_ID))
             .andDo(
                 document(
                     identifier = "assignNoteSpeaker_Success",
@@ -123,10 +121,9 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
         assign("""{"participantId":"${DocsFixtures.GUEST_PARTICIPANT_ID}"}""")
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.speakers[0].assignedParticipantId").value(DocsFixtures.GUEST_PARTICIPANT_ID))
+            // **임시 참여자도 이름이 나온다.** 조인을 빼먹으면 여기가 null 이 되어
+            // 「이름 안 붙임」과 화면에서 섞인다.
             .andExpect(jsonPath("$.data.speakers[0].assignedName").value(DocsFixtures.GUEST_NAME))
-            // **이름은 나오는데 `assignedUserId` 는 비어 있다.** 이 값만 보고 「붙은 사람이
-            // 없다」로 읽으면 사람이 이미 답한 화자가 다시 「아직 안 봤다」로 세어진다.
-            .andExpect(jsonPath("$.data.speakers[0].assignedUserId").isEmpty)
             .andExpect(jsonPath("$.data.speakers[0].confirmed").value(true))
     }
 
@@ -153,7 +150,9 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
 
         assign("""{"userId":"${DocsFixtures.MEMBER_ID}"}""")
             .andExpect(status().isOk)
-            .andExpect(jsonPath("$.data.speakers[0].assignedUserId").value(DocsFixtures.MEMBER_ID))
+            // **요청은 계정으로 가리켜도 응답은 참여 기록으로 답한다.** 요청의 `userId` 는
+            // 남았고(아직 참여자가 아닌 멤버를 가리키는 열쇠다) 응답 쪽만 정리했다(APP-496).
+            .andExpect(jsonPath("$.data.speakers[0].assignedParticipantId").value(DocsFixtures.PARTICIPANT_ID))
     }
 
     @Test
@@ -198,7 +197,6 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
             // `doesNotExist()` 를 쓰면 안 된다 — Spring 이 `null` 을 「없음」으로 쳐서
             // **계약과 반대인 단언이 통과한다.** 실제 payload 에는 키가 있고 값이 null 이다.
             .andExpect(jsonPath("$.data.speakers[0].assignedParticipantId").isEmpty)
-            .andExpect(jsonPath("$.data.speakers[0].assignedUserId").isEmpty)
             .andExpect(jsonPath("$.data.speakers[0].confirmed").value(true))
     }
 
@@ -500,14 +498,6 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
             nullable = true,
             contractRequired = true,
         ),
-        tsidField(
-            "data.speakers[].assignedUserId",
-            "겸용. 연결된 참석자의 userId 로, **임시 참여자가 붙으면 null 이다** - 이 값만 보고 미지정으로 읽으면 안 된다",
-            DocsFixtures.MEMBER_ID,
-            optional = true,
-            nullable = true,
-            contractRequired = true,
-        ),
         fieldWithPath("data.speakers[].assignedName")
             .description("연결된 사람의 이름. 계정 이름이거나 임시 참여자 이름이다")
             .docsField(
@@ -535,8 +525,6 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
                     guest -> DocsFixtures.GUEST_PARTICIPANT_ID
                     else -> DocsFixtures.PARTICIPANT_ID
                 },
-                // 임시 참여자는 계정이 없어 겸용 필드가 빈다. 이름은 그래도 나온다.
-                assignedUserId = if (assigned && !guest) DocsFixtures.MEMBER_ID else null,
                 assignedName = when {
                     !assigned -> null
                     guest -> DocsFixtures.GUEST_NAME

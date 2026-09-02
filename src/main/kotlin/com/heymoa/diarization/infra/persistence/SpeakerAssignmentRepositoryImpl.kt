@@ -48,7 +48,6 @@ class SpeakerAssignmentRepositoryImpl(
                 QAssignedSpeakerProjection(
                     speakerAssignment.speakerLabel,
                     speakerAssignment.participantId,
-                    user.id,
                     assignedName,
                 ),
             )

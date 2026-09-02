@@ -107,14 +107,6 @@ class TranscriptControllerDocsTest : AbstractDocsTest() {
                                     nullable = true,
                                     contractRequired = true,
                                 ),
-                                tsidField(
-                                    "data.diarization.speakers[].assignedUserId",
-                                    "겸용. 연결된 참석자의 userId 로, 임시 참여자가 붙으면 null 이다 - 이 값만 보고 미지정으로 읽으면 안 된다",
-                                    DocsFixtures.MEMBER_ID,
-                                    optional = true,
-                                    nullable = true,
-                                    contractRequired = true,
-                                ),
                                 fieldWithPath("data.diarization.speakers[].assignedName")
                                     .description("연결된 사람의 이름. 계정 이름이거나 임시 참여자 이름이다")
                                     .docsField(
@@ -301,7 +293,6 @@ class TranscriptControllerDocsTest : AbstractDocsTest() {
                     segmentCount = 128,
                     representativeSegmentId = DocsFixtures.SEGMENT_ID,
                     assignedParticipantId = DocsFixtures.PARTICIPANT_ID,
-                    assignedUserId = DocsFixtures.MEMBER_ID,
                     assignedName = DocsFixtures.MEMBER_NAME,
                     confirmed = true,
                 ),

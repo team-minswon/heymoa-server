@@ -43,8 +43,6 @@ data class NoteTranscript(
             val representativeSegmentId: String,
             /** 붙은 참여 기록. `null` 은 「참석자 중에 없다」이고, 미결정은 [confirmed]가 가른다. */
             val assignedParticipantId: String?,
-            /** 겸용 (APP-496이 뗀다). 임시 참여자가 붙으면 `null`이다. */
-            val assignedUserId: String?,
             val assignedName: String?,
             val confirmed: Boolean,
         )

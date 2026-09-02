@@ -32,8 +32,6 @@ data class TranscriptResponse(
         val representativeSegmentId: String,
         /** 붙은 참여 기록. 계정 여부와 상관없이 붙은 사람을 가리키는 값이다 */
         val assignedParticipantId: String?,
-        /** 겸용. web이 전환하면 APP-496이 뗀다 — 임시 참여자가 붙으면 `null`이다 */
-        val assignedUserId: String?,
         val assignedName: String?,
         val confirmed: Boolean,
     )
@@ -87,7 +85,6 @@ data class TranscriptResponse(
                         it.segmentCount,
                         it.representativeSegmentId,
                         it.assignedParticipantId,
-                        it.assignedUserId,
                         it.assignedName,
                         it.confirmed,
                     )
