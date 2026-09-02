@@ -1,0 +1,149 @@
+name: Deploy
+
+# **배포는 사람이 누릅니다.** 이미지가 쌓이는 것은 자동(`ci.yml`의 `image` 잡)이고,
+# 나가는 것은 손입니다. 되돌리기도 같은 칸에 옛 SHA를 넣는 것이라 절차가 하나뿐입니다.
+#
+# 이 워크플로가 하는 일은 셋입니다.
+#   ① ECR에 그 SHA의 이미지가 있는지 확인한다
+#   ② 지금 리비전을 복사해 **이미지만 바꿔** 새 리비전을 등록한다
+#   ③ 서비스를 그 리비전으로 갱신하고 결과를 기다린다
+#
+# `--force-new-deployment`를 안 씁니다. 태그가 커밋 SHA라 이미지 URI가 매번 달라지고,
+# 그러면 task definition 자체가 달라져 `update-service`만으로 새 배포가 뜹니다.
+# 그 플래그는 task definition이 **안** 바뀔 때(같은 리비전 재시도) 쓰는 것입니다.
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "배포할 커밋 SHA 40자. ECR에 그 태그의 이미지가 있어야 합니다"
+        required: true
+        type: string
+
+# **배포는 겹치면 안 됩니다.** 취소도 안 합니다 — 진행 중인 배포를 중간에 끊으면
+# 서비스가 어느 리비전인지 모르는 상태로 남습니다.
+concurrency:
+  group: deploy-heymoa-server
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  deploy:
+    name: Deploy to Fargate
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+
+    permissions:
+      id-token: write # OIDC. 저장된 AWS 키가 없습니다
+      contents: read
+
+    env:
+      AWS_REGION: ap-northeast-2
+      DEPLOY_ROLE: arn:aws:iam::110080810555:role/heymoa-server-deploy-role
+      ECR_REPOSITORY: heymoa-server
+      CLUSTER: heymoa
+      SERVICE: heymoa-server
+      TASK_FAMILY: heymoa-server
+
+    steps:
+      # 오타 하나가 「이미지 없음」이 아니라 「엉뚱한 태그 등록」으로 끝나지 않게 미리 봅니다.
+      - name: Validate the SHA
+        run: |
+          sha="${{ inputs.sha }}"
+          if ! printf '%s' "${sha}" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::커밋 SHA 40자(소문자 hex)여야 합니다: ${sha}"
+            exit 1
+          fi
+
+      - name: Assume AWS role
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.DEPLOY_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # 없는 이미지로 리비전을 등록하면 태스크가 `CannotPullContainerError`로 죽고
+      # 서킷 브레이커가 3회를 세는 동안 시간만 씁니다. 여기서 먼저 끊습니다.
+      - name: Fail unless the image exists
+        run: |
+          if ! aws ecr describe-images \
+              --repository-name "${ECR_REPOSITORY}" \
+              --image-ids imageTag="${{ inputs.sha }}" >/dev/null 2>&1; then
+            echo "::error::ECR에 이미지가 없습니다: ${ECR_REPOSITORY}:${{ inputs.sha }}"
+            echo "::error::그 커밋의 CI가 초록이었는지 보세요 — 빨간불 커밋은 이미지가 안 생깁니다."
+            exit 1
+          fi
+
+      # **이미지만 바꿉니다.** 지금 붙어 있는 리비전을 통째로 읽어 read-only 필드만 걷어내고
+      # `image`를 갈아 끼웁니다. 시크릿·환경변수·크기·역할을 여기서 다시 적지 않는 것이
+      # 중요합니다 — 적으면 콘솔에서 고친 값이 배포 때마다 조용히 되돌아갑니다.
+      - name: Register a new revision
+        id: register
+        run: |
+          aws ecs describe-task-definition --task-definition "${TASK_FAMILY}" \
+            --query taskDefinition > current.json
+
+          image="$(jq -r '.containerDefinitions[0].image' current.json)"
+          new_image="${image%:*}:${{ inputs.sha }}"
+
+          jq --arg img "${new_image}" '
+            del(.taskDefinitionArn, .revision, .status, .requiresAttributes,
+                .compatibilities, .registeredAt, .registeredBy, .deregisteredAt)
+            | .containerDefinitions[0].image = $img
+          ' current.json > next.json
+
+          rev="$(aws ecs register-task-definition --cli-input-json file://next.json \
+            --query 'taskDefinition.revision' --output text)"
+
+          echo "이전 이미지: ${image##*/}"
+          echo "새 이미지:   ${new_image##*/}"
+          echo "새 리비전:   ${TASK_FAMILY}:${rev}"
+          echo "revision=${rev}" >> "${GITHUB_OUTPUT}"
+          echo "previous_image=${image}" >> "${GITHUB_OUTPUT}"
+
+      - name: Update the service
+        run: |
+          aws ecs update-service \
+            --cluster "${CLUSTER}" --service "${SERVICE}" \
+            --task-definition "${TASK_FAMILY}:${{ steps.register.outputs.revision }}" \
+            --query 'service.deployments[0].{td:taskDefinition,rollout:rolloutState}' --output json
+
+      # `aws ecs wait services-stable`을 안 씁니다. 그건 실패해도 10분을 채우고 나서야
+      # 알려주는데, 서킷 브레이커가 켜져 있어 ECS는 훨씬 일찍 `FAILED`를 압니다.
+      # 전환 창에서 10분을 모르고 서 있는 것이 이 열 줄보다 비쌉니다.
+      - name: Wait for the rollout
+        run: |
+          for _ in $(seq 1 60); do
+            read -r state reason <<< "$(aws ecs describe-services \
+              --cluster "${CLUSTER}" --services "${SERVICE}" \
+              --query 'services[0].deployments[0].[rolloutState,rolloutStateReason]' \
+              --output text)"
+            echo "$(date -u +%H:%M:%S) ${state} — ${reason}"
+            case "${state}" in
+              COMPLETED) echo "떴습니다."; exit 0 ;;
+              FAILED)
+                echo "::error::배포 실패 — ${reason}"
+                echo "::error::서킷 브레이커가 켜져 있어 직전 COMPLETED 리비전으로 되돌아갑니다."
+                echo "::error::되돌아갈 배포가 없으면 정지합니다. 로그는 Grafana에서 보세요:"
+                echo "::error::{service_name=\"heymoa-server\", cloud_region=\"ap-northeast-2\"}"
+                exit 1 ;;
+            esac
+            sleep 15
+          done
+          echo "::error::15분 안에 안 끝났습니다. 서비스 이벤트를 직접 보세요."
+          exit 1
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### 배포"
+            echo ""
+            echo "| | |"
+            echo "|---|---|"
+            echo "| 커밋 | \`${{ inputs.sha }}\` |"
+            echo "| 리비전 | \`${TASK_FAMILY}:${{ steps.register.outputs.revision }}\` |"
+            echo "| 직전 이미지 | \`${{ steps.register.outputs.previous_image }}\` |"
+            echo ""
+            echo "되돌리려면 **이 워크플로를 직전 SHA로 다시 돌립니다.** 리비전은 쌓이기만 하므로"
+            echo "옛 이미지는 ECR 수명주기(30개)가 지울 때까지 그대로 있습니다."
+          } >> "${GITHUB_STEP_SUMMARY}"
