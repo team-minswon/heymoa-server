@@ -6,6 +6,7 @@ import com.heymoa.contextclassification.application.exception.ContextApplyInvali
 import com.heymoa.contextclassification.application.exception.TranscriptAnalysisRunNoteMismatchException
 import com.heymoa.contextclassification.domain.ContextCandidateKind
 import com.heymoa.contextclassification.domain.ContextCandidateSemanticKey
+import com.heymoa.contextclassification.domain.ContextCandidateStatus
 import com.heymoa.contextclassification.domain.ContextEvidenceRole
 import com.heymoa.contextclassification.domain.ContextOutboxEvent
 import com.heymoa.contextclassification.domain.Proposal
@@ -61,7 +62,7 @@ class ApplyTranscriptAnalysisRunHandler(
             return runQueryDao.findResult(run)
         }
 
-        val heads = proposalQueryDao.findOpenHeads(command.noteId).associateBy { it.key.proposalId }
+        val heads = proposalQueryDao.findHeads(command.noteId).associateBy { it.key.proposalId }
         val sequences = citedSegmentQueryDao.findSequences(command.noteId, citedSegmentIds(command))
         validate(command, heads, sequences)
 
@@ -124,9 +125,6 @@ class ApplyTranscriptAnalysisRunHandler(
         heads: Map<String, Proposal>,
         sequences: Map<String, Long>,
     ) {
-        if (command.fromSequence < 1 || command.toSequence < command.fromSequence) {
-            invalid(ContextApplyRejectReason.SEQUENCE_RANGE_INVALID)
-        }
         if (command.deltas.size + command.drops.size > ApplyLimits.MAX_DELTAS) {
             invalid(ContextApplyRejectReason.DELTA_COUNT_EXCEEDED)
         }
@@ -160,6 +158,7 @@ class ApplyTranscriptAnalysisRunHandler(
         metadata(delta.proposalMetadata)
         val head = delta.target?.let { target ->
             val head = heads[target.proposalId] ?: invalid(ContextApplyRejectReason.TARGET_UNKNOWN)
+            if (head.status != ContextCandidateStatus.OPEN) invalid(ContextApplyRejectReason.TARGET_NOT_OPEN)
             if (head.key.revision != target.revision) invalid(ContextApplyRejectReason.TARGET_REVISION_MISMATCH)
             if (operation.target == TargetRule.OPEN_QUESTION && head.kind != ContextCandidateKind.QUESTION) {
                 invalid(ContextApplyRejectReason.TARGET_NOT_QUESTION)

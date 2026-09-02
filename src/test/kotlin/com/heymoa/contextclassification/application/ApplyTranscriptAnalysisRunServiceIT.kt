@@ -3,6 +3,7 @@ package com.heymoa.contextclassification.application
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.contextclassification.application.dto.ApplyTranscriptAnalysisRunCommand
 import com.heymoa.contextclassification.application.exception.ContextApplyInvalidException
+import com.heymoa.contextclassification.application.exception.TranscriptAnalysisRunNotFoundException
 import com.heymoa.contextclassification.domain.ContextCandidateKind
 import com.heymoa.contextclassification.domain.ContextCandidateStatus
 import com.heymoa.contextclassification.domain.ContextEvidenceRole
@@ -207,6 +208,46 @@ class ApplyTranscriptAnalysisRunServiceIT(
         )
             .isEqualTo(reaffirmed)
         assertThat(getRunService(noteId, TestTsid.of("run-2"))).isEqualTo(second)
+
+        assertThatThrownBy {
+            applyService(
+                command(
+                    noteId,
+                    "run-closed",
+                    5,
+                    5,
+                    delta(
+                        AmendOperation,
+                        target = question.key.next(),
+                        content = "닫힌 질문",
+                        citations = supports(segments[4]),
+                    ),
+                ),
+            )
+        }.hasMessage(ContextApplyRejectReason.TARGET_NOT_OPEN.name)
+    }
+
+    @Test
+    fun `순서가 뒤집힌 구간은 run 을 만들기 전에 거절한다`() {
+        val (noteId, segments) = note()
+        assertThatThrownBy {
+            applyService(
+                command(
+                    noteId,
+                    "run-rev",
+                    2,
+                    1,
+                    delta(
+                        CreateOperation,
+                        kind = ContextCandidateKind.ISSUE,
+                        content = "x",
+                        citations = supports(segments[0]),
+                    ),
+                ),
+            )
+        }.hasMessage(ContextApplyRejectReason.SEQUENCE_RANGE_INVALID.name)
+        assertThatThrownBy { getRunService(noteId, TestTsid.of("run-rev")) }
+            .isInstanceOf(TranscriptAnalysisRunNotFoundException::class.java)
     }
 
     @Test

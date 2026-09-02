@@ -12,6 +12,9 @@ class ApplyTranscriptAnalysisRunService(
     private val rejectRunHandler: RejectTranscriptAnalysisRunHandler,
 ) {
     operator fun invoke(command: ApplyTranscriptAnalysisRunCommand): TranscriptAnalysisRunResult {
+        if (command.fromSequence < 1 || command.toSequence < command.fromSequence) {
+            throw ContextApplyInvalidException(ContextApplyRejectReason.SEQUENCE_RANGE_INVALID)
+        }
         startRunHandler(command)
         return try {
             applyRunHandler(command)
