@@ -4,6 +4,8 @@ import com.heymoa.support.mockserver.MockServerInitializer
 import com.heymoa.support.mockserver.MockServerResetExtension
 import com.heymoa.support.postgres.PostgresContainerInitializer
 import com.heymoa.support.postgres.PostgresDataCleanupExtension
+import com.heymoa.support.valkey.ValkeyContainerInitializer
+import com.heymoa.support.ws.RecordingBrokerChannelConfig
 import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
@@ -22,8 +24,14 @@ import org.springframework.test.context.TestConstructor
  */
 @SpringBootTest
 @ActiveProfiles("test")
-@ContextConfiguration(initializers = [PostgresContainerInitializer::class, MockServerInitializer::class])
+@ContextConfiguration(
+    initializers = [
+        PostgresContainerInitializer::class,
+        MockServerInitializer::class,
+        ValkeyContainerInitializer::class,
+    ],
+)
 @ExtendWith(PostgresDataCleanupExtension::class, MockServerResetExtension::class)
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
-@Import(RecordingInvitationEmailSenderConfig::class)
+@Import(RecordingInvitationEmailSenderConfig::class, RecordingBrokerChannelConfig::class)
 abstract class AbstractIntegrationTest

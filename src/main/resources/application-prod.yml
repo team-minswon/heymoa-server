@@ -65,3 +65,16 @@ auth:
   refresh-token:
     cookie:
       domain: .heymoa.app
+
+# ElastiCache Valkey 9.1 (APP-527). **TLS 와 AUTH 가 필수다** — 끄면 붙지 않는다.
+# `REDIS_PASSWORD` 는 `deploy.sh` 가 시크릿 `heymoa/valkey/auth` 에서 읽어 넣는다.
+#
+# ⚠️ 장애 조치 때 primary DNS 가 바뀐다. `master.` 엔드포인트를 쓰고 DNS 를 다시 풀게 둔다.
+spring:
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD}
+      ssl:
+        enabled: true

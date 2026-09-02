@@ -15,23 +15,19 @@ import com.heymoa.note.application.event.NoteTranscriptFinalEvent
 import com.heymoa.note.application.event.NoteTranscriptPartialEvent
 import com.heymoa.note.presentation.ws.dto.NoteTopicMessage
 import org.slf4j.LoggerFactory
-import org.springframework.messaging.simp.SimpMessagingTemplate
 import org.springframework.stereotype.Component
 import org.springframework.transaction.event.TransactionPhase
 import org.springframework.transaction.event.TransactionalEventListener
 
 @Component
-class NoteTopicEventListener(
-    private val messagingTemplate: SimpMessagingTemplate,
-    private val mapper: NoteTopicMessageMapper,
-) {
+class NoteTopicEventListener(private val relay: NoteTopicRelay, private val mapper: NoteTopicMessageMapper) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     fun publish(event: NoteTopicEvent) {
         val message = mapper.from(event)
         runCatching {
-            messagingTemplate.convertAndSend("/topic/notes/${event.noteId}", message)
+            relay.publish(event.noteId, message)
         }.onFailure {
             when (event) {
                 is NoteContextCandidateChangedEvent ->
