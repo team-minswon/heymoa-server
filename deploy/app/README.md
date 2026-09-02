@@ -1,9 +1,16 @@
 # HeyMoa API 배포
 
-EC2에서는 Docker가 애플리케이션을 빌드하고 실행한다. EC2 호스트에 JDK나 Gradle을
-설치하지 않는다. `deploy.sh`가 Secrets Manager에서 앱 설정과 RDS 자격증명을 읽어
-환경변수로 주입하고, Docker의 builder 단계가 `bootJar`를 만든 뒤 JRE 실행 이미지를
-생성한다.
+**EC2는 더 이상 빌드하지 않는다** (APP-532). GitHub Actions가 `dev`·`main`에 들어온
+커밋을 이미지로 구워 ECR에 올리고, EC2는 그것을 받아 띄우기만 한다. `deploy.sh`가
+Secrets Manager에서 앱 설정과 RDS 자격증명을 읽어 환경변수로 주입한다.
+
+```
+Actions   →  ECR: heymoa-server:<커밋SHA>
+EC2       →  git pull → 그 SHA의 이미지를 pull → up -d
+```
+
+**돌아가는 코드와 이미지가 정의상 같다.** `deploy.sh`가 체크아웃된 `HEAD`로 태그를
+만들기 때문이다. 되돌리기는 「옛 커밋으로 체크아웃하고 다시 배포」 하나다.
 
 ## 사전 조건
 
@@ -281,17 +288,22 @@ git pull --ff-only origin dev
 스크립트가 실행하는 핵심 명령은 다음과 같다.
 
 ```bash
-docker compose \
-  -f deploy/app/compose.yml \
-  up -d --build api-server
+aws ecr get-login-password --region ap-northeast-2 \
+  | docker login --username AWS --password-stdin 110080810555.dkr.ecr.ap-northeast-2.amazonaws.com
+export APP_IMAGE=110080810555.dkr.ecr.ap-northeast-2.amazonaws.com/heymoa-server:$(git rev-parse HEAD)
+docker compose -f deploy/app/compose.yml pull api-server
+docker compose -f deploy/app/compose.yml up -d api-server
 ```
 
 이 명령만 직접 실행하면 두 Secret에서 가져오는 앱 설정과 `DB_USERNAME`·`DB_PASSWORD`가
 셸 환경에 없어서 `is required`로 실패한다. 실제 배포에는 항상 `deploy.sh`를 사용한다.
 
-`--build`가 Docker 내부에서 최신 소스로 JAR와 이미지를 다시 만든다. 빌드가 성공하면
-Compose가 기존 컨테이너를 새 이미지로 교체한다. 빌드가 실패하면 새 이미지로 교체하지
-않으므로 기존 컨테이너는 계속 실행된다.
+**`pull`을 `up`과 따로 부른다.** `up`에 맡기면 이미지가 없어도 이미 있는 것으로 진행할
+여지가 있고, 그러면 옛 코드가 도는 채로 배포가 성공했다고 보고한다. `deploy.sh`는 pull이
+실패하면 거기서 죽는다.
+
+⚠️ **이미지가 없는 커밋이면 배포가 안 된다.** CD가 아직 도는 중이거나, 그 커밋이
+`dev`·`main`에 없는 경우다 (예: 로컬 브랜치를 박스에서 체크아웃). Actions 탭을 본다.
 
 Secret이 회전된 경우에도 `deploy.sh`를 다시 실행해야 한다. `docker restart`만 하면 기존
 컨테이너에 저장된 환경변수가 유지되어 새 Secret이 반영되지 않는다.

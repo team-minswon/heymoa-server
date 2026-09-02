@@ -1,10 +1,12 @@
 services:
   api-server:
     container_name: heymoa-app
-    build:
-      context: ../..
-      dockerfile: deploy/app/Dockerfile
-    image: heymoa-app:local
+    # **박스에서 안 빌드한다** (APP-532). `deploy.sh` 가 체크아웃된 커밋의 SHA 로 태그를
+    # 만들어 넣으므로, **돌아가는 코드와 돌아가는 이미지가 정의상 같다.** 되돌리기는
+    # 「옛 커밋으로 체크아웃하고 다시 배포」 하나뿐이다 — 옛 이미지가 그 태그로 ECR 에 있다.
+    #
+    # `:?` 다. 비면 예전 `heymoa-app:local` 로 조용히 돌아가는 것이 최악이라 크게 죽는다.
+    image: ${APP_IMAGE:?APP_IMAGE is required}
     restart: unless-stopped
     # Docker 기본 유예는 10초다. Spring의 graceful shutdown(20s)이 끝나기 전에 SIGKILL이
     # 날아가면 graceful 설정이 무의미해지므로 그보다 길게 잡는다.
