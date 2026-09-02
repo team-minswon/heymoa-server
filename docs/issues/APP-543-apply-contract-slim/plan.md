@@ -94,6 +94,18 @@ spec 을 코드와 대조해 어긋난 것은 없다. 한 가지 spec 에 없던
 - 검증: 미러 diff 에 apply·run·스냅샷·피드·public 후보 경로와 노트 토픽 메시지만 있고 다른 경로 diff 가 0 인지 눈으로 확인
 - 되돌리기: docs 미러 revert
 
+## 실제로 간 길 (2026-09-02)
+
+순서 2·3·5 는 한 커밋(`727f20d6`)으로 함께 갔다. 옛 요청 모양을 새 표 위에 잠시 얹는 일이 버릴 코드라 나누지 않았다.
+사용자와 조각 단위로 뜯어보며 정한 것이 spec 과 다른 자리는 ③ 댓글과 같다.
+
+- 저장은 JdbcTemplate 이 아니라 JPA 엔티티 + Querydsl 이다. `proposals`·`proposal_citations` 는 다른 표처럼 TSID `id` PK 를 두고 자연키는 UNIQUE, `updated_at` 을 둔다(`AuditableEntity`)
+- 연산은 `domain/operation/` 에 규칙과 효과를 가진 모듈 하나씩(`ProposalOperations` 등록부). 핸들러에 연산 `when` 이 없다
+- metadata 는 경계에서 JSON 객체인지만 보고 문자열로 흐른다(`@JdbcTypeCode(SqlTypes.JSON)` + `String`). jsonb 가 공백을 정규화하므로 되읽은 값을 문자열로 비교하면 안 된다
+- outbox 는 payload 를 버리고 `change_id` 만 남긴다. 릴레이가 원장에서 투영하고 batch outbox 표는 V43 에서 합쳤다. APP-546 에 남는 것은 커밋 직후 발행과 표 제거뿐이다
+- 거절 사유는 23개. 상한값 둘(metadata 크기·스냅샷 창)과 릴레이 배치 크기는 설정으로 뺐다
+- `context_outbox_events.change_id` 는 NOT NULL 이 아니다(run 행이 NULL)
+
 ## 마지막 관문
 
 6 뒤에 `./gradlew spotlessCheck build` 를 통째로 한 번. CI 가 멈춰 있어(2026-08-01 부터) **이것이 유일한 자동 관문**이다 — PR 에 빨간불조차 안 뜬다. 그 다음 `./gradlew clean openapi3` 를 다시 돌려 6 의 미러와 같은지 대조하고, `npx --yes @asyncapi/cli validate asyncapi.yml`.
