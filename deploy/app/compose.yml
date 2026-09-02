@@ -1,3 +1,15 @@
+# 🔴 2026-09-02 — **EC2 배포는 은퇴했다.** 트래픽은 ECS Fargate 가 받는다(APP-534, 19:18 전환).
+# 이 파일은 지우지 않고 **되돌리기 참고본**으로 둔다. 되돌리기는 ALB 리스너 기본 동작을
+# `heymoa-app-tg` 로 되돌리는 것 하나이고, 그때 받아 주는 것이 지금 이 박스에서 도는
+# 컨테이너다. 그래서 **컨테이너는 계속 켜 둔다.**
+#
+# ⚠️ 이 파일로 **지금의 dev 를 배포하면 기동에 실패한다.** `application-prod.yml` 이
+# `${REDIS_HOST}` 를 필수로 요구하는데 여기 `REDIS_*` 가 없다(APP-533). 되돌리기는
+# 리스너를 넘기는 것이지 다시 배포하는 것이 아니므로 **안 채운다** — 채우면 은퇴한 경로를
+# 살아 있는 것처럼 보이게 만든다.
+#
+# EC2 를 실제로 지우는 것은 9단계이고, 되돌릴 창을 남기려고 미뤄 둔다.
+
 services:
   api-server:
     container_name: heymoa-app
@@ -63,8 +75,11 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: https://otlp-gateway-prod-ap-northeast-0.grafana.net/otlp
       # gRPC가 아니다. Grafana Cloud의 OTLP 게이트웨이는 http/protobuf만 받는다.
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
-      # 값은 base64("인스턴스ID:glc_토큰")이다. glc_ 토큰을 그대로 넣으면 401이 난다.
-      OTEL_EXPORTER_OTLP_HEADERS: Authorization=Basic ${GRAFANA_CLOUD_OTLP_TOKEN:?GRAFANA_CLOUD_OTLP_TOKEN is required}
+      # 2026-09-02에 `GRAFANA_CLOUD_OTLP_TOKEN`을 시크릿에서 지웠다. 여기서 `Authorization=Basic `
+      # 을 붙여 조립하던 것을 그만두고 **완성된 헤더 문자열 하나**를 시크릿에 둔다 —
+      # ECS task definition은 값을 그대로 주입할 뿐 조립할 자리가 없어서다(APP-534).
+      # 값은 `Authorization=Basic base64("인스턴스ID:glc_토큰")` 전체다.
+      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:?OTEL_EXPORTER_OTLP_HEADERS is required}
       # temporality는 기본값(cumulative)을 쓴다. `delta`로 두면 agent 자체 메트릭
       # (`processedLogs`, `otel.sdk.metric_reader.collection.duration`)이 게이트웨이가
       # 거부하는 조합으로 나가고 — `invalid temporality and type combination` —

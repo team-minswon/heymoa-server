@@ -71,7 +71,7 @@ Secret의 모든 키를 환경변수로 export하고 compose가 그것을 읽는
 | `PYANNOTE_API_KEY` `PYANNOTE_WEBHOOK_SECRET` | 화자 분리(APP-419). 비우면 화자 분리가 안 돈다. secret 은 webhook 본문 서명 검증에만 쓴다 |
 | `INTEGRATION_TOKEN_ENCRYPTION_KEY` `INTEGRATION_TOKEN_ENCRYPTION_SALT` `INTEGRATION_OAUTH_STATE_KEY` `INTERNAL_API_TOKEN` `OAUTH2_LINEAR_CLIENT_ID` `OAUTH2_LINEAR_CLIENT_SECRET` `OAUTH2_GITHUB_CLIENT_ID` `OAUTH2_GITHUB_CLIENT_SECRET` | 도구 연동(APP-68). **8개 전부 필수** — 없으면 컨테이너가 기동에 실패한다 |
 | `ANALYSIS_AI_BASE_URL` `ANALYSIS_AI_CALLBACK_BASE_URL` | heymoa-ai 별도 EC2(APP-190). **둘 다 필수** |
-| `GRAFANA_CLOUD_OTLP_TOKEN` | 관측(APP-254). **필수.** 값은 `base64("인스턴스ID:glc_토큰")`이고 `glc_` 토큰 자체가 아니다 |
+| `OTEL_EXPORTER_OTLP_HEADERS` | 관측(APP-254). **필수.** 값은 `Authorization=Basic base64("인스턴스ID:glc_토큰")` **전체**다 — `glc_` 토큰 자체가 아니고, `Authorization=Basic ` 접두도 값에 들어 있다. 2026-09-02에 `GRAFANA_CLOUD_OTLP_TOKEN`을 대체했다 |
 | `INVITATION_EMAIL_ENABLED` | 초대 이메일 SES 발송(APP-148). `true`가 아니면 초대는 만들어지지만 메일이 안 간다(no-op 발송자). **AWS 액세스 키를 함께 넣지 않는다** — 자격증명은 EC2 Role에서 온다(아래 "IAM Role" 참고). SES가 샌드박스인 동안은 인증된 수신자에게만 도착한다 |
 
 `DB_USERNAME`·`DB_PASSWORD`는 **여기 넣지 않는다.** RDS 관리형 Secret이 7일마다 회전하므로
