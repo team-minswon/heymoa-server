@@ -135,8 +135,8 @@ HTTP 버전 협상과 커넥션, 실제 직렬화를 원리적으로 못 봅니�
 
 ## 무엇이 보이고 무엇이 안 보이나
 
-CI는 2026-08-01부터 잠정 중단입니다(Actions 비용). 자동으로 도는 것이 없으니 아래 셋은 로컬
-`./gradlew spotlessCheck build`가 유일한 감지기입니다.
+CI는 2026-09-01에 되살아났습니다(APP-532) — PR과 `dev`·`main` push에서 `spotlessCheck build`가
+돕니다. **그것이 아래를 덮어주지는 않습니다.**
 
 spotless target은 `src/**/*.kt`와 `*.gradle.kts`뿐입니다. 아래는 **어떤 도구도 안 봅니다.**
 
@@ -207,5 +207,5 @@ Querydsl KSP 생성물은 `annotatedBy("com.querydsl.core.annotations.Generated"
 ./gradlew spotlessCheck build
 ```
 
-ktlint가 `build`를 게이트합니다. CI가 멈춰 있어 이것을 안 돌리면 아무도 안 잡아줍니다.
-PR에 빨간불조차 안 뜹니다.
+ktlint가 `build`를 게이트합니다. CI가 PR에서 같은 것을 돌지만(APP-532) **먼저 로컬에서
+돌리세요** — CI가 잡으면 이미 올린 뒤이고, 되돌리는 커밋이 하나 더 남습니다.

@@ -31,9 +31,11 @@ server는 **유일한 public edge**입니다 — web이 부르고, ai를 부르�
 npx --yes @asyncapi/cli validate asyncapi.yml   # WebSocket 계약 검증
 ```
 
-**CI는 2026-08-01부터 잠정 중단입니다**(Actions 사용량 한도). 자동으로 도는 것이 없어
-로컬 `./gradlew spotlessCheck build`가 **유일한 게이트**입니다. 안 돌리고 올리면 PR에
-빨간불조차 안 뜹니다. asyncapi 검증도 수동입니다.
+**CI가 2026-09-01에 되살아났습니다**(APP-532). PR과 `dev`·`main` push에서
+`spotlessCheck build`가 돕니다. 그래도 **로컬에서 먼저 돌리세요** — CI는 그물이지
+게이트가 아닙니다. asyncapi 검증은 여전히 수동입니다.
+
+`cd.yml`이 `dev`·`main` push에서 이미지를 구워 ECR에 올립니다. 배포는 아직 손입니다.
 
 `clean`을 빼면 삭제된 경로가 계약에 되살아납니다. 이유와 미러 절차는 skill
 [`pr-flow`](.claude/skills/pr-flow/SKILL.md)에 있습니다.
