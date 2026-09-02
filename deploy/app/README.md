@@ -1,60 +1,45 @@
 # HeyMoa API 배포
 
-**EC2는 더 이상 빌드하지 않는다** (APP-532). GitHub Actions가 `dev`·`main`에 들어온
-커밋을 이미지로 구워 ECR에 올리고, EC2는 그것을 받아 띄우기만 한다. `deploy.sh`가
-Secrets Manager에서 앱 설정과 RDS 자격증명을 읽어 환경변수로 주입한다.
+> 🔴 **2026-09-02 — EC2 배포는 없어졌다.** 서버는 ECS Fargate 에서 돈다(APP-534).
+> `deploy/app/compose.yml` 과 `deploy.sh` 는 지웠고 EC2 인스턴스도 종료했다.
+> 그 절차가 필요하면 git 이력에 있다 — `git log -- deploy/app/compose.yml`.
+>
+> **이 문서에 남은 것은 배포 수단이 바뀌어도 그대로인 것들이다** — 시크릿을 다루는 법,
+> 오디오 S3, 관측. 배포 절차 자체는 아래로 갔다.
+
+## 지금 배포하는 법
+
+**손으로 누른다.** GitHub Actions 의 `Deploy` 워크플로에 배포할 커밋 SHA 40자를 넣는다.
 
 ```
-Actions   →  ECR: heymoa-server:<커밋SHA>
-EC2       →  git pull → 그 SHA의 이미지를 pull → up -d
+Actions → Deploy → Run workflow → sha: <커밋 SHA>
 ```
 
-**돌아가는 코드와 이미지가 정의상 같다.** `deploy.sh`가 체크아웃된 `HEAD`로 태그를
-만들기 때문이다. 되돌리기는 「옛 커밋으로 체크아웃하고 다시 배포」 하나다.
+하는 일은 셋이다. ECR 에 그 SHA 이미지가 있는지 보고 → 지금 리비전을 복사해 `image` 만
+바꿔 등록하고 → 서비스를 갱신한다. **되돌리기는 같은 칸에 직전 SHA 를 넣는 것**이라
+절차가 하나뿐이다.
 
-## 사전 조건
+이미지는 `dev`·`main` push 때 `ci.yml` 의 `image` 잡이 굽는다. **테스트가 초록인 커밋만**
+이미지가 되므로, 태그 목록이 곧 되돌릴 수 있는 지점의 목록이다.
 
-EC2에 다음 명령이 설치되어 있어야 한다.
+⚠️ **배포마다 정지 창이 있다.** `minimumHealthyPercent: 0` 이라 옛 태스크가 완전히 사라져야
+새것이 뜬다. 실측 7분 26초였고 `deregistration_delay` 를 60으로 내려 줄였다. 없애려면
+APP-541 뒤에 `100/200` 으로 되돌려야 한다. 전문은
+`docs/projects/PRO-43-서버-이중화/spec/APP-534/spec.md`(docs 레포).
 
-```bash
-docker --version
-docker compose version
-aws --version
-jq --version
-```
-
-EC2에 연결된 IAM Role(`heymoa-ec2-role`)에는 **앱 설정 Secret과 RDS Secret 둘 다**에 대한
-`secretsmanager:GetSecretValue` 권한이 있어야 한다. EC2에 AWS Access Key를 저장하거나
-`aws configure`를 실행하지 않는다.
-
-**AWS SDK를 쓰는 기능의 권한은 전부 이 Role에 붙인다.** 앱은 자격증명을 명시하지 않고 SDK
-기본 체인에 맡기므로, EC2에서는 인스턴스 메타데이터(IMDS)에서 임시 자격증명을 받아 쓴다.
-지금 붙어 있는 것은 둘이다.
-
-| 인라인 정책 | 무엇 |
-|---|---|
-| `heymoa-server-secret-read` | Secrets Manager 읽기 |
-| `heymoa-ses-send` | 초대 이메일 발송(APP-148) |
-
-둘 다 아래 "앱 설정 Secret"의 `put-role-policy` 절에서 붙인다. **정책을 붙이지 않고
-`INVITATION_EMAIL_ENABLED=true`로 배포하면** 초대는 만들어지는데 SES 호출만 403으로 죽어
-메일이 안 간다.
-
-IAM Role 적용 여부는 다음 명령으로 확인한다.
-
-```bash
-aws sts get-caller-identity
-```
+`Dockerfile` 은 이 디렉터리에 그대로 있다 — `ci.yml` 이 그것으로 이미지를 굽는다.
 
 ## 앱 설정 Secret (APP-260)
 
-앱 설정은 Secrets Manager의 **`heymoa/server/prod`** 에 JSON 하나로 둔다. `deploy.sh`가 이
-Secret의 모든 키를 환경변수로 export하고 compose가 그것을 읽는다. 예전에는 저장소 루트의
+앱 설정은 Secrets Manager의 **`heymoa/server/prod`** 에 JSON 하나로 둔다. ECS 태스크 정의가
+`secrets[].valueFrom` 으로 **키마다 하나씩** 가리킨다(`heymoa/server/prod-vqXAje:KEY::`).
+값은 태스크가 뜰 때 해석되므로 **바꾼 값은 새 태스크가 떠야 반영된다.** 예전에는 저장소 루트의
 `.env.prod` 파일이 이 자리였다 — 파일은 EC2를 잃으면 같이 잃고, 두 서비스의 설정 보관
 방식이 달라 heymoa-ai(`heymoa/ai/prod`)와 절차가 갈라졌다.
 
 현재 필요한 키는 다음과 같다. **값은 전부 JSON 문자열이고 개행이 없어야 한다.** 숫자도
-따옴표로 감싼다(`"DB_PORT": "5432"`). `deploy.sh`가 배포 전에 둘 다 검사해서 막는다.
+따옴표로 감싼다(`"DB_PORT": "5432"`). ⚠️ **이제 이것을 배포 전에 검사해 주는 것이 없다** —
+`deploy.sh` 가 하던 일이고, 태스크 정의는 값을 그대로 주입한다.
 
 특히 **JSON `null`을 넣으면 안 된다.** 값이 `null`이면 변환이 `KEY=null`이라는 *문자열*을
 만들고, compose의 `${VAR:?}`는 값이 들어왔다고 보고 통과시킨다. `INTERNAL_API_TOKEN`이
@@ -71,11 +56,12 @@ Secret의 모든 키를 환경변수로 export하고 compose가 그것을 읽는
 | `PYANNOTE_API_KEY` `PYANNOTE_WEBHOOK_SECRET` | 화자 분리(APP-419). 비우면 화자 분리가 안 돈다. secret 은 webhook 본문 서명 검증에만 쓴다 |
 | `INTEGRATION_TOKEN_ENCRYPTION_KEY` `INTEGRATION_TOKEN_ENCRYPTION_SALT` `INTEGRATION_OAUTH_STATE_KEY` `INTERNAL_API_TOKEN` `OAUTH2_LINEAR_CLIENT_ID` `OAUTH2_LINEAR_CLIENT_SECRET` `OAUTH2_GITHUB_CLIENT_ID` `OAUTH2_GITHUB_CLIENT_SECRET` | 도구 연동(APP-68). **8개 전부 필수** — 없으면 컨테이너가 기동에 실패한다 |
 | `ANALYSIS_AI_BASE_URL` `ANALYSIS_AI_CALLBACK_BASE_URL` | heymoa-ai 별도 EC2(APP-190). **둘 다 필수** |
-| `GRAFANA_CLOUD_OTLP_TOKEN` | 관측(APP-254). **필수.** 값은 `base64("인스턴스ID:glc_토큰")`이고 `glc_` 토큰 자체가 아니다 |
-| `INVITATION_EMAIL_ENABLED` | 초대 이메일 SES 발송(APP-148). `true`가 아니면 초대는 만들어지지만 메일이 안 간다(no-op 발송자). **AWS 액세스 키를 함께 넣지 않는다** — 자격증명은 EC2 Role에서 온다(아래 "IAM Role" 참고). SES가 샌드박스인 동안은 인증된 수신자에게만 도착한다 |
+| `OTEL_EXPORTER_OTLP_HEADERS` | 관측(APP-254). **필수.** 값은 `Authorization=Basic base64("인스턴스ID:glc_토큰")` **전체**다 — `glc_` 토큰 자체가 아니고, `Authorization=Basic ` 접두도 값에 들어 있다. 2026-09-02에 `GRAFANA_CLOUD_OTLP_TOKEN`을 대체했다 |
+| `INVITATION_EMAIL_ENABLED` | 초대 이메일 SES 발송(APP-148). `true`가 아니면 초대는 만들어지지만 메일이 안 간다(no-op 발송자). **AWS 액세스 키를 함께 넣지 않는다** — 자격증명은 태스크 역할 `heymoa-ecs-task-role` 에서 온다. SES가 샌드박스인 동안은 인증된 수신자에게만 도착한다 |
 
 `DB_USERNAME`·`DB_PASSWORD`는 **여기 넣지 않는다.** RDS 관리형 Secret이 7일마다 회전하므로
-복사해두면 회전 즉시 낡는다. `deploy.sh`가 매 배포에 `rds!db-...`에서 직접 읽는다.
+복사해두면 회전 즉시 낡는다. **태스크 정의가 `rds!db-...` 를 직접 가리킨다** — `username`·
+`password` 두 키를 `secrets` 에 따로 둔다.
 
 ### Secret을 다루는 두 가지 원칙
 
@@ -118,10 +104,11 @@ unset NEW_VALUE
 **대상 키를 `null`로 덮어쓴다.** Secrets Manager는 그것을 그대로 저장하고, 다음 배포에서
 빈 값으로 앱이 뜬다.
 
-바꾼 뒤에는 `deploy.sh`를 다시 실행해야 반영된다. `docker restart`는 기존 컨테이너의
-환경변수를 그대로 유지한다.
+바꾼 뒤에는 **새 태스크가 떠야 반영된다.** 코드가 그대로면
+`aws ecs update-service --cluster heymoa --service heymoa-server --force-new-deployment` 다 —
+태스크 정의가 안 바뀌므로 이때가 그 플래그를 쓰는 자리다.
 
-### 최초 생성 — 인스턴스를 재생성했거나 Secret을 새로 만들 때만
+### 최초 생성 — Secret을 새로 만들 때만
 
 dotenv를 JSON으로 바꿔 그대로 흘려보낸다. 중간 파일을 만들지 않으므로 지울 것도 없다.
 
@@ -164,11 +151,11 @@ aws secretsmanager get-secret-value --region ap-northeast-2 \
 grep -cvE '^\s*(#|$)' .env.prod
 ```
 
-IAM은 운영자 세션에서 붙인다. **EC2 안에서 실행하면 `AccessDenied`가 난다** — 인스턴스
+IAM은 운영자 세션에서 붙인다. **태스크 안에서 실행하면 `AccessDenied`가 난다** — 인스턴스
 Role에는 `iam:PutRolePolicy`가 없고, 자기 자신에게 권한을 주는 것도 옳지 않다.
 
 ```bash
-aws iam put-role-policy --role-name heymoa-ec2-role \
+aws iam put-role-policy --role-name heymoa-ecs-task-role \
   --policy-name heymoa-server-secret-read \
   --policy-document '{
     "Version":"2012-10-17",
@@ -186,7 +173,7 @@ aws iam put-role-policy --role-name heymoa-ec2-role \
 초대 이메일(APP-148)을 켤 환경이면 SES 정책도 같이 붙인다. 같은 운영자 세션에서 실행한다.
 
 ```bash
-aws iam put-role-policy --role-name heymoa-ec2-role \
+aws iam put-role-policy --role-name heymoa-ecs-task-role \
   --policy-name heymoa-ses-send \
   --policy-document '{
     "Version":"2012-10-17",
@@ -205,7 +192,7 @@ aws iam put-role-policy --role-name heymoa-ec2-role \
 **`Resource`를 자격증명 하나로 좁히지 않는다.** SES 계정에 기본 구성 세트가 지정돼 있으면
 발송 한 번이 리소스 두 개(도메인 자격증명 + 구성 세트)에 대해 권한 검사를 받고, 하나만
 허용하면 `AccessDeniedException`으로 떨어진다. 앱 로그는 PII 보호로 `errorCode`만 남겨
-**어느 리소스가 막혔는지 안 보이므로**, 403이 나면 EC2에서 직접 쏴서 전체 메시지를 본다.
+**어느 리소스가 막혔는지 안 보이므로**, 403이 나면 태스크 역할을 가장해 직접 쏴서 전체 메시지를 본다.
 
 ```bash
 aws sesv2 send-email --region ap-northeast-2 --from-email-address no-reply@heymoa.app \
@@ -216,21 +203,9 @@ aws sesv2 send-email --region ap-northeast-2 --from-email-address no-reply@heymo
 정책 저장 후 전파에 수십 초가 걸린다. 바로 재시도해서 같은 403을 보고 정책이 틀렸다고
 오진하지 않는다.
 
-**컨테이너가 IMDS에 닿는지도 새 환경에서 한 번 확인한다.** 앱은 자격증명을 SDK 기본 체인에
-맡기고 컨테이너는 브리지 네트워크에 뜨는데, 인스턴스의 IMDSv2 응답 hop limit이 기본값 `1`이면
-브리지를 한 번 거치는 사이 TTL이 소진돼 **컨테이너만 자격증명을 못 받는다.** 호스트에서
-`aws sts get-caller-identity`가 되는데 컨테이너 안에서만 실패하면 이것이다.
-
-```bash
-docker exec heymoa-app curl -s -m 2 -X PUT http://169.254.169.254/latest/api/token \
-  -H 'X-aws-ec2-metadata-token-ttl-seconds: 60'
-```
-
-토큰이 나오면 정상이고, 비면 인스턴스 메타데이터 옵션의 `HttpPutResponseHopLimit`을 `2`로
-올린다. 현재 프로덕션은 SES 발송이 실제로 되므로 이 조건을 이미 만족한다.
-
-`curl`은 런타임 이미지에 들어 있다 — `eclipse-temurin:21-jre`의 amd64·arm64 양쪽에서 확인했다
-(curl 8.18.0). 진단용 컨테이너를 따로 띄울 필요가 없다.
+> 🔴 2026-09-02 — 여기 있던 **IMDS hop limit** 항목을 지웠다. EC2 브리지 네트워크를
+> 한 번 거치느라 컨테이너만 자격증명을 못 받던 문제이고, Fargate 는 태스크 역할을
+> `ECS_CONTAINER_CREDENTIALS_RELATIVE_URI` 로 직접 받아 해당이 없다.
 
 `INTEGRATION_TOKEN_ENCRYPTION_KEY`는 임의의 비밀 문자열, `INTEGRATION_TOKEN_ENCRYPTION_SALT`는
 **16진수(hex) 문자열**이어야 한다(예: `openssl rand -hex 8`). `INTEGRATION_OAUTH_STATE_KEY`는 HMAC 서명 키다.
@@ -238,137 +213,33 @@ docker exec heymoa-app curl -s -m 2 -X PUT http://169.254.169.254/latest/api/tok
 `OAUTH2_LINEAR_*`/`OAUTH2_GITHUB_*`는 각 provider OAuth 앱의 client id/secret이며, provider 콘솔에
 redirect URI `{api-base-url}/v1/integrations/{LINEAR|GITHUB}/callback`를 등록해야 한다.
 
-`ANALYSIS_AI_BASE_URL`은 heymoa-ai가 떠 있는 EC2의 **사설(private) IP**에 `:8000`을 붙인 값이다
-(예: `http://10.30.x.x:8000`). `ANALYSIS_AI_CALLBACK_BASE_URL`은 반대 방향으로, heymoa-ai가 분석
-결과 콜백과 컨텍스트 조회 API를 호출할 때 쓰는 **이 서버 자신의 사설 IP**다(예: `http://10.30.12.229:8080`).
-둘 다 퍼블릭 IP나 도메인이 아니라 VPC 내부 사설 IP를 쓴다 — 두 EC2 사이에는 인터넷 게이트웨이를
-거치지 않는다. 이 값이 바뀌는 경우(heymoa-ai EC2 재생성 등)는 [문제 확인](#문제-확인)의
-`analysis.ai` 관련 오류를 참고한다.
+`ANALYSIS_AI_BASE_URL`은 heymoa-ai 가 떠 있는 EC2 의 **사설 IP**에 `:8000` 을 붙인 값이다
+(예: `http://10.30.x.x:8000`). ai 가 아직 EC2 라 IP 가 안 바뀌므로 그대로 둔다. Fargate 태스크가
+여기 닿으려면 `heymoa-ai-sg` 인바운드 8000 에 `heymoa-ecs-task-sg` 가 있어야 한다
+(`sgr-0830c7e6246240a3b`).
+
+`ANALYSIS_AI_CALLBACK_BASE_URL`은 반대 방향으로, heymoa-ai 가 분석 결과 콜백과 컨텍스트 조회
+API 를 호출할 때 쓰는 **이 서버 자신의 주소**다. 🔴 2026-09-02 에 사설 IP 에서
+`https://api.heymoa.app` 으로 바꿨다 — **Fargate 태스크는 재기동마다 사설 IP 가 바뀌어
+가리킬 고정 주소가 없다**(APP-536).
+
+⚠️ **이 값은 heymoa-ai 의 `SERVER_BASE_URL` 과 scheme·host·port 가 정확히 같아야 한다.**
+ai 가 콜백 주소의 신뢰 origin 을 그것으로 판정한다(APP-160). 어긋나면 분석 요청이 400 으로
+전부 거절된다. **둘은 항상 같이 바꾼다.**
 
 `OPENAI_API_KEY`와 `TZ`는 현재 API 운영 설정에서 사용하지 않는다.
 
-```bash
-chmod 700 deploy/app/deploy.sh
+## 앱이 도는 곳
+
+ECS Fargate. 클러스터 `heymoa`, 서비스 `heymoa-server`, 태스크 정의 `heymoa-server:N`.
+로그와 지표는 Grafana Cloud 로 간다 — 컨테이너에 `awslogs` 를 안 붙였다.
+
+```logql
+{service_name="heymoa-server", cloud_region="ap-northeast-2"}
 ```
 
-## 최초 배포
-
-명령은 저장소 루트에서 실행한다.
-
-```bash
-cd /home/ubuntu/heymoa-server
-git switch dev
-git pull --ff-only origin dev
-./deploy/app/deploy.sh
-```
-
-저장소 위치가 다르면 첫 번째 `cd`만 실제 경로에 맞춘다. `deploy.sh`는 자신의 위치를
-기준으로 저장소 루트를 찾으므로 절대 경로로 실행해도 된다.
-
-기본 AWS 리전과 두 Secret ID는 스크립트에 설정되어 있다. 다른 값을 사용할 때만 실행
-환경변수로 덮어쓴다.
-
-```bash
-AWS_REGION=ap-northeast-2 \
-APP_SECRET_ID='heymoa/server/staging' \
-DB_SECRET_ID='rds!db-다른-secret-id' \
-./deploy/app/deploy.sh
-```
-
-## 새 버전 배포
-
-반복 배포도 같은 순서로 진행한다.
-
-```bash
-cd /home/ubuntu/heymoa-server
-git pull --ff-only origin dev
-./deploy/app/deploy.sh
-```
-
-스크립트가 실행하는 핵심 명령은 다음과 같다.
-
-```bash
-aws ecr get-login-password --region ap-northeast-2 \
-  | docker login --username AWS --password-stdin 110080810555.dkr.ecr.ap-northeast-2.amazonaws.com
-export APP_IMAGE=110080810555.dkr.ecr.ap-northeast-2.amazonaws.com/heymoa-server:$(git rev-parse HEAD)
-docker compose -f deploy/app/compose.yml pull api-server
-docker compose -f deploy/app/compose.yml up -d api-server
-```
-
-이 명령만 직접 실행하면 두 Secret에서 가져오는 앱 설정과 `DB_USERNAME`·`DB_PASSWORD`가
-셸 환경에 없어서 `is required`로 실패한다. 실제 배포에는 항상 `deploy.sh`를 사용한다.
-
-**`pull`을 `up`과 따로 부른다.** `up`에 맡기면 이미지가 없어도 이미 있는 것으로 진행할
-여지가 있고, 그러면 옛 코드가 도는 채로 배포가 성공했다고 보고한다. `deploy.sh`는 pull이
-실패하면 거기서 죽는다.
-
-⚠️ **이미지가 없는 커밋이면 배포가 안 된다.** CD가 아직 도는 중이거나, 그 커밋이
-`dev`·`main`에 없는 경우다 (예: 로컬 브랜치를 박스에서 체크아웃). Actions 탭을 본다.
-
-Secret이 회전된 경우에도 `deploy.sh`를 다시 실행해야 한다. `docker restart`만 하면 기존
-컨테이너에 저장된 환경변수가 유지되어 새 Secret이 반영되지 않는다.
-
-## 상태와 로그 확인
-
-실행 상태:
-
-```bash
-docker ps --filter name=heymoa-app
-```
-
-최근 로그:
-
-```bash
-docker logs --tail 200 heymoa-app
-```
-
-실시간 로그:
-
-```bash
-docker logs --tail 200 --follow heymoa-app
-```
-
-`docker logs`는 **현재 컨테이너의 로그만** 보여준다. 배포는 컨테이너를 교체하므로 이전
-배포의 로그는 여기서 사라진다. 배포 이전 기록은 호스트의 파일을 본다.
-
-```bash
-sudo tail -n 200 -f /var/log/heymoa/app.log
-sudo zgrep 'ERROR' /var/log/heymoa/app.*.log.gz
-```
-
-`prod` 프로파일에서 logback이 `/var/log/heymoa`에 롤링 저장한다(파일 50MB, 보관 14일,
-합계 1GB 중 먼저 걸리는 상한 적용, 지난 파일은 `.gz` 압축). 이 디렉터리는 컨테이너에
-바인드 마운트되어 있어 컨테이너를 지워도 남는다. 저장 위치를 바꾸려면 `LOG_DIR`
-환경변수와 `compose.yml`의 볼륨 경로를 같이 바꾼다.
-
-애플리케이션과 DB 연결 상태:
-
-```bash
-curl --fail --silent --show-error \
-  http://127.0.0.1:8081/actuator/health
-```
-
-정상이면 `status`가 `UP`인 JSON이 반환된다. actuator의 `8081`은 ALB가 대상 그룹
-헬스체크를 보내는 포트라 **루프백에 묶지 않는다.** 인터넷에서 접근되지 않는 것은 EC2 보안
-그룹이 담당한다 — 인바운드는 `heymoa-alb-sg`(ALB)에서만 허용하고, 그 외 원본은 전부 막는다.
-루프백에 묶으면 ALB가 닿지 못해 대상이 영구히 `unhealthy`가 된다.
-
-애플리케이션 API의 `8080`은 heymoa-ai가 콜백·컨텍스트 조회로 호출해야 해서
-**루프백에 묶지 않는다.** 인터넷에서 접근되지 않는 것은 EC2 보안 그룹이 담당한다 —
-인바운드는 `heymoa-ai-sg`(heymoa-ai EC2)와 `heymoa-alb-sg`(ALB)에서만 허용하고, 그 외
-원본은 전부 막는다.
-
-**두 포트 다 보안 그룹이 유일한 방어선이다.** 이 규칙이 없는 상태로 배포하면 API와
-actuator가 서브넷 전체에 열린다.
-
-컨테이너 내부 셸:
-
-```bash
-docker exec -it heymoa-app sh
-```
-
-컨테이너 환경변수에는 Secret이 포함되므로 전체 환경변수를 출력하거나
-`docker inspect` 결과를 공유하지 않는다.
+`cloud_region` 은 Fargate 에만 붙는다. 상태는 `aws ecs describe-services` 와 대상 그룹
+`heymoa-app-fargate-tg` 의 헬스로 본다.
 
 ## 오디오 S3 — `heymoa-audio` (APP-416)
 
@@ -397,7 +268,7 @@ notes/{noteId}/merged/{jobId}.flac
 수명주기 필터의 `Prefix`는 순수 접두어 매칭이라 `notes/*/merged/` 같은 중간 와일드카드가 없다.
 **그래서 태그를 쓸 계획이었다. 아직 안 붙인다** — 수명주기가 보류라 붙일 이유가 없다.
 
-### IAM — `heymoa-ec2-role` 인라인 `heymoa-s3-audio`
+### IAM — `heymoa-ecs-task-role` 인라인 `heymoa-s3-audio`
 
 SES·Secrets Manager와 같은 방식이다. **자격증명을 compose에 넣지 않는다.**
 
@@ -433,7 +304,7 @@ SES·Secrets Manager와 같은 방식이다. **자격증명을 compose에 넣지
 
 ### presigned URL은 인프라가 아니다
 
-런타임 코드다. SDK가 **인스턴스 Role의 임시 자격증명**으로 서명하므로, 유효기간을 길게 잡아도
+런타임 코드다. SDK가 **태스크 역할의 임시 자격증명**으로 서명하므로, 유효기간을 길게 잡아도
 **그 자격증명이 만료되면 URL이 먼저 죽는다.** 실효 수명은 `min(설정한 만료, 자격증명 잔여)`다.
 
 **유효기간 값을 여기 적지 않는다** — 코드(`AssembleDiarizationJobService`)가 원본이고,
@@ -465,27 +336,17 @@ heymoa-alb (internet-facing) :443 HTTPS
 
 인증·서명 검증은 앱 안의 일이라 여기 적지 않는다 — `PyannoteWebhookVerifier` 가 원본이다.
 
-### 🔴 디스크가 빠듯하다 (2026-08-18 실측)
+### 🔴 조립 임시 공간 — 디스크에서 태스크 크기로 옮겨졌다
 
-```
-/dev/root   19G   14G 사용   5.1G 남음   (73%)      gp3 20 GiB
+EC2 시절에는 root 20 GiB 가 73% 차 있었고 조립이 **회의 시간당 약 290 MB** 를 임시로 써서
+「root 가 차면 API 도 멈춘다」가 위험이었다.
 
-/home                 3.6G
-Docker Build Cache    3.9G   ← 3.2G 회수 가능
-Docker Images         1.2G
-```
+Fargate 로 오면서 **성질이 바뀌었다.** 태스크 임시 저장소는 기본 20 GiB 이고 태스크마다
+새로 받는다 — 쌓이지 않는다. Docker 빌드 캐시도 없다(빌드는 러너에서 한다). 대신
+**한 태스크가 동시에 조립할 수 있는 양**이 상한이 됐다. `DIARIZATION_TMP_DIR=/var/tmp/diarization`
+이고 볼륨이 아니라 태스크 저장소를 그대로 쓴다.
 
-조립은 **회의 시간당 약 290 MB**를 임시로 쓴다. **root가 차면 조립만 실패하는 게 아니라
-API도 멈춘다.**
-
-```bash
-sudo docker builder prune -f     # 3.2 GB 회수. 빌드마다 다시 쌓이므로 임시방편이다
-```
-
-**아직 안 늘렸다.** 지금 조립은 compose 의 이름 있는 볼륨 `diarization-tmp`
-(`/var/tmp/diarization`)를 쓰는데, 그 볼륨도 결국 root 디스크(`/var/lib/docker`)에 산다 —
-**옮긴 것이 아니라 API 와 같은 디스크를 계속 쓴다.** 볼륨을 키우거나(20 → 30 GiB) 별도
-EBS 를 붙여 그 마운트 지점을 옮겨야 실제로 갈린다.
+**아직 안 쟀다** — 동시 회의 수 × 시간당 290 MB 가 20 GiB 에 언제 닿는지.
 
 ### S3 게이트웨이 엔드포인트가 앱 서브넷에 안 걸려 있다
 
@@ -498,11 +359,11 @@ EBS 를 붙여 그 마운트 지점을 옮겨야 실제로 갈린다.
 
 ### 확인
 
-EC2에서 — **인스턴스 Role로 도는지**부터 본다.
+**태스크 역할로 도는지**부터 본다.
 
 ```bash
 aws sts get-caller-identity --query Arn --output text
-#   .../assumed-role/heymoa-ec2-role/i-...  이어야 한다
+#   .../assumed-role/heymoa-ecs-task-role/<태스크 id>  이어야 한다
 
 echo probe > /tmp/_probe
 aws s3api put-object --bucket heymoa-audio --key _smoke/probe \
@@ -538,10 +399,11 @@ Grafana Cloud에서:
 - **Explore → Tempo → Search** — Service Name 드롭다운에 `heymoa-server`. 여기가 제일 빨리 반응한다
 - 트레이스 스팬 상세 → 그 요청의 로그로 이동되면 상관까지 정상
 
-EC2에서 전송 실패를 보려면 앱 로그를 본다. agent는 실패를 자기 stdout에 찍는다.
+전송 실패는 agent 가 자기 stdout 에 찍는다. **그 stdout 도 OTLP 로 나가므로** 전송이 아예
+안 되면 그 로그도 안 온다 — 그때는 ECS 태스크 중지 사유와 이벤트를 본다.
 
-```bash
-docker logs --since 10m heymoa-app 2>&1 | grep -i 'otel\|otlp\|Failed to export'
+```logql
+{service_name="heymoa-server", cloud_region="ap-northeast-2"} |~ "otel|otlp|Failed to export"
 ```
 
 | 증상 | 원인 |
@@ -549,7 +411,7 @@ docker logs --since 10m heymoa-app 2>&1 | grep -i 'otel\|otlp\|Failed to export'
 | `401`/`403` | 토큰이 `base64("인스턴스ID:glc_토큰")` 형태가 아니다. `glc_`를 그대로 넣었거나 조직 ID(`o`)를 인스턴스 ID로 썼다 |
 | `404` | 엔드포인트 끝에 `/otlp`가 빠졌다 |
 | 연결 자체 실패 | `OTEL_EXPORTER_OTLP_PROTOCOL`이 `grpc`다. 게이트웨이는 `http/protobuf`만 받는다 |
-| 에러는 없는데 안 보임 | 스팬이 아예 안 생긴 것이다. 트래픽을 보냈는지, agent가 붙었는지(`docker exec heymoa-app ls /opt/otel`) 확인한다 |
+| 에러는 없는데 안 보임 | 스팬이 아예 안 생긴 것이다. 트래픽을 보냈는지, agent 가 붙었는지(태스크 정의의 `-javaagent:/opt/otel/javaagent.jar`) 확인한다 |
 | `400 invalid temporality and type combination` | `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE`를 건드렸다. 기본값(cumulative)을 쓴다 |
 
 ⚠️ **메트릭 400은 조용하지 않지만 치명적이다.** OTLP는 메트릭을 배치 하나로 보내므로,
@@ -637,83 +499,8 @@ bucket은 (라우트 × 메서드 × 응답코드) 조합마다 18 series를 만
 
 이 수치를 남기는 이유는 **로그량이 트래픽이 아니라 예외 루프에 좌우된다**는 것을 보여주기
 때문이다. 지금 하루 8KB~1.7MB는 작아 보이지만, 인증·연동에서 재시도 루프가 하나 생기면
-자릿수가 바로 바뀐다. `/var/log/heymoa`가 갑자기 커지면 트래픽이 아니라 예외를 먼저 본다.
+자릿수가 바로 바뀐다. 로그량이 갑자기 뛰면 트래픽이 아니라 예외를 먼저 본다.
 
 (원래 CloudWatch 절에 있던 값이다. CloudWatch는 APP-256·APP-275에서 걷어냈지만 이 관찰은
 수집처와 무관하게 유효해서 옮겨 적는다.)
 
-## 재시작과 중지
-
-같은 이미지와 같은 Secret 값으로 단순 재시작:
-
-```bash
-docker restart heymoa-app
-```
-
-컨테이너 중지:
-
-```bash
-docker stop heymoa-app
-```
-
-중지된 컨테이너 시작:
-
-```bash
-docker start heymoa-app
-```
-
-코드나 앱 설정 Secret, DB Secret이 변경되었다면 `docker restart` 대신 반드시 새 배포를
-실행한다.
-
-```bash
-git pull --ff-only origin dev
-./deploy/app/deploy.sh
-```
-
-## 문제 확인
-
-컨테이너가 반복 재시작하면 먼저 상태와 로그를 확인한다.
-
-```bash
-docker ps --all --filter name=heymoa-app
-docker logs --tail 300 heymoa-app
-```
-
-Secret 조회만 확인할 때는 값을 화면에 출력하지 않고 ARN만 조회한다. 둘 다 읽히는지 본다.
-
-```bash
-for secret_id in 'heymoa/server/prod' 'rds!db-6e699368-28b6-44df-a65c-203c66dc1d32'; do
-  aws secretsmanager get-secret-value \
-    --region ap-northeast-2 \
-    --secret-id "${secret_id}" \
-    --query ARN \
-    --output text \
-    --no-cli-pager
-done
-```
-
-값을 보지 않고 어떤 키가 들어 있는지만 확인할 때는 키 목록만 뽑는다.
-
-```bash
-aws secretsmanager get-secret-value \
-  --region ap-northeast-2 \
-  --secret-id heymoa/server/prod \
-  --query SecretString --output text --no-cli-pager | jq -r 'keys[]'
-```
-
-주요 실패 원인은 다음과 같다.
-
-- `AccessDeniedException`: EC2 IAM Role의 Secret 읽기 권한 확인. 앱 설정 Secret을 새로
-  만들었다면 인라인 정책(`heymoa-server-secret-read`)의 리소스 ARN 끝에 `-*`가 있는지 본다
-- `Required command not found`: EC2에 표시된 명령 설치
-- `Secret values must not contain newlines`: 해당 키의 값에서 개행을 없애고 Secret을 다시 쓴다
-- Compose의 `is required` 오류: 앱 설정 Secret에 그 키가 있는지 위 키 목록 명령으로 확인
-- DB 연결 실패: RDS Security Group, Secret 상태, `DB_NAME=postgres` 확인
-- Docker 빌드 중 메모리 부족: 기존 불필요 컨테이너와 이미지 사용량 확인
-- 분석 요청이 안 나가거나(`analysis.ai.base-url` 오류) 콜백이 안 옴: 앱 설정 Secret의
-  `ANALYSIS_AI_BASE_URL`·`ANALYSIS_AI_CALLBACK_BASE_URL`이 heymoa-ai EC2의 실제 사설
-  IP로 설정됐는지 확인. heymoa-ai EC2를 재생성했다면 사설 IP가 바뀌었을 수 있다
-- heymoa-ai 쪽에서 `/internal/**` 호출이 401: 이 서버의 `INTERNAL_API_TOKEN`과
-  heymoa-ai `.env`의 `INTERNAL_TOKEN`이 같은 값인지 확인(변수명은 repo마다 다르다)
-- heymoa-ai에서 이 서버로 연결 자체가 안 됨: `heymoa-app-sg` 인바운드에 8080이
-  `heymoa-ai-sg` 원본으로 등록됐는지 확인
