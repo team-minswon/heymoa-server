@@ -38,16 +38,15 @@ class RelayContextOutboxService(
     }
 
     private fun project(event: ContextOutboxEvent): List<Any> {
-        val eventId = checkNotNull(event.id)
         val run = checkNotNull(runRepository.findById(event.runId))
         val occurredAt = checkNotNull(run.completedAt)
         val changeId = event.changeId
             ?: return listOfNotNull(
                 runQueryDao.findAppliedRanges(event.noteId).firstOrNull { it.runId == event.runId }
-                    ?.let { TranscriptAnalysisRunAppliedEvent(eventId, event.noteId, occurredAt, it) },
+                    ?.let { TranscriptAnalysisRunAppliedEvent(event.noteId, occurredAt, it) },
             )
-        return viewerQueryDao.findRevisionsOfChange(changeId).mapIndexed { ordinal, revision ->
-            ProposalChangedEvent(eventId, event.noteId, ordinal, occurredAt, revision)
+        return viewerQueryDao.findRevisionsOfChange(changeId).map { revision ->
+            ProposalChangedEvent(event.noteId, occurredAt, revision)
         }
     }
 }

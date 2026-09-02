@@ -73,14 +73,10 @@ class RelayContextOutboxServiceIT(
         relayService(100)
 
         val changed = events.stream(ProposalChangedEvent::class.java).toList()
-        assertThat(
-            changed.map {
-                Triple(it.proposal.proposalId, it.proposal.revision, it.changeOrdinal)
-            },
-        ).containsExactly(
-            Triple(question, 1L, 0),
-            Triple(question, 2L, 0),
-            Triple(changed[2].proposal.proposalId, 1L, 1),
+        assertThat(changed.map { it.proposal.proposalId to it.proposal.revision }).containsExactly(
+            question to 1L,
+            question to 2L,
+            changed[2].proposal.proposalId to 1L,
         )
         assertThat(changed[1].proposal.status).isEqualTo(ContextCandidateStatus.CLOSED)
         assertThat(changed[2].proposal.operation).isEqualTo(ContextCandidateOperation.RESOLVE)

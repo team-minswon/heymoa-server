@@ -32,7 +32,6 @@ class ContextCandidateDeliveryAcceptanceTest(
                 .isEqualTo(objectMapper.valueToTree<JsonNode>(정본.getMap<String, Any?>("data.proposals[0]")))
             assertThat(범위.path("range"))
                 .isEqualTo(objectMapper.valueToTree<JsonNode>(정본.getMap<String, Any?>("data.runs[0]")))
-            assertThat(변경.path("changeOrdinal").asInt()).isZero()
             assertThat(변경.at("/proposal/revisionSource").asText()).isEqualTo("LIVE")
             assertThat(변경.at("/proposal/closeReason").isNull).isTrue()
             assertThat(변경.at("/proposal/resolvesProposalId").isNull).isTrue()
@@ -63,7 +62,7 @@ class ContextCandidateDeliveryAcceptanceTest(
             val run2 = runEvent(토픽, "dedup-amend")
 
             val publicUnique = listOf(revision2, revision2, revision1).distinctBy {
-                it.path("eventId").asText() to it.path("changeOrdinal").asInt()
+                it.at("/proposal/proposalId").asText() to it.at("/proposal/revision").asLong()
             }
             val reduced = publicUnique.groupBy { it.at("/proposal/proposalId").asText() }
                 .mapValues { (_, events) -> events.maxBy { it.at("/proposal/revision").asLong() } }
@@ -72,7 +71,7 @@ class ContextCandidateDeliveryAcceptanceTest(
             assertThat(publicUnique).hasSize(2)
             assertThat(reduced.path("proposal")).isEqualTo(restSnapshot(준비).at("/data/proposals/0"))
             assertThat(reduced.at("/proposal/revision").asLong()).isEqualTo(2)
-            assertThat(listOf(run2, run2, run1).distinctBy { it.path("eventId").asText() }).hasSize(2)
+            assertThat(listOf(run2, run2, run1).distinctBy { it.at("/range/runId").asText() }).hasSize(2)
         }
     }
 

@@ -30,7 +30,6 @@ class NoteTopicEventListenerFailureTest :
                 shouldNotThrowAny {
                     listener.publish(
                         TranscriptAnalysisRunAppliedEvent(
-                            eventId = EVENT_ID,
                             noteId = NOTE_ID,
                             occurredAt = OCCURRED_AT,
                             range = TranscriptAnalysisRunRangeProjection(
@@ -74,7 +73,6 @@ class NoteTopicEventListenerFailureTest :
         private const val SESSION_ID = "0HZX2K7M9Q4AB"
         private const val SEGMENT_ID = "0HZX2K7M9Q4AC"
         private const val UTTERANCE_ID = "0HZX2K7M9Q4AD"
-        private const val EVENT_ID = "0HZX2K7M9Q4AF"
         private val OCCURRED_AT = Instant.parse("2026-08-25T01:02:03.456789Z")
     }
 }
