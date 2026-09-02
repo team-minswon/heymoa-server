@@ -2,8 +2,8 @@ package com.heymoa.note.presentation.ws.dto
 
 import com.fasterxml.jackson.annotation.JsonSubTypes
 import com.fasterxml.jackson.annotation.JsonTypeInfo
-import com.heymoa.contextclassification.presentation.api.dto.ContextCandidateRevisionResponse
-import com.heymoa.contextclassification.presentation.api.dto.ContextClassificationAppliedRangeResponse
+import com.heymoa.contextclassification.presentation.api.dto.ProposalRevisionResponse
+import com.heymoa.contextclassification.presentation.api.dto.TranscriptAnalysisRunRangeResponse
 
 /**
  * 이제 이 타입이 Valkey 채널을 지나므로 **역직렬화도 된다**(APP-533). `EXISTING_PROPERTY` 라
@@ -22,11 +22,8 @@ import com.heymoa.contextclassification.presentation.api.dto.ContextClassificati
     JsonSubTypes.Type(NoteTopicMessage.MeetingEnded::class, name = "meeting.ended"),
     JsonSubTypes.Type(NoteTopicMessage.RecordingStarted::class, name = "recording.started"),
     JsonSubTypes.Type(NoteTopicMessage.RecordingStopped::class, name = "recording.stopped"),
-    JsonSubTypes.Type(NoteTopicMessage.ContextCandidateChanged::class, name = "context.candidate.changed"),
-    JsonSubTypes.Type(
-        NoteTopicMessage.ContextClassificationBatchApplied::class,
-        name = "context.classification.batch.applied",
-    ),
+    JsonSubTypes.Type(NoteTopicMessage.ProposalChanged::class, name = "proposal.changed"),
+    JsonSubTypes.Type(NoteTopicMessage.TranscriptAnalysisRunApplied::class, name = "transcript-analysis-run.applied"),
 )
 sealed interface NoteTopicMessage {
     val type: String
@@ -60,18 +57,18 @@ sealed interface NoteTopicMessage {
     data class RecordingStopped(override val type: String = "recording.stopped", val transcriptionSessionId: String) :
         NoteTopicMessage
 
-    data class ContextCandidateChanged(
-        override val type: String = "context.candidate.changed",
+    data class ProposalChanged(
+        override val type: String = "proposal.changed",
         val eventId: String,
         val changeOrdinal: Int,
         val occurredAt: String,
-        val candidate: ContextCandidateRevisionResponse,
+        val proposal: ProposalRevisionResponse,
     ) : NoteTopicMessage
 
-    data class ContextClassificationBatchApplied(
-        override val type: String = "context.classification.batch.applied",
+    data class TranscriptAnalysisRunApplied(
+        override val type: String = "transcript-analysis-run.applied",
         val eventId: String,
         val occurredAt: String,
-        val range: ContextClassificationAppliedRangeResponse,
+        val range: TranscriptAnalysisRunRangeResponse,
     ) : NoteTopicMessage
 }

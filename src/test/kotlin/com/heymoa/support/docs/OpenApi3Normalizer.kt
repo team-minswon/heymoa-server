@@ -19,7 +19,7 @@ object OpenApi3Normalizer {
     private val httpMethods = setOf("get", "post", "put", "patch", "delete")
     private val analysisCallbackKey = OperationKey("/internal/v1/callbacks/analyses/{analysisId}", "post")
     private val contextSnapshotKey =
-        OperationKey("/internal/v1/notes/{noteId}/classification-snapshot", "get")
+        OperationKey("/internal/v1/notes/{noteId}/transcript-analysis-snapshot", "get")
     private val publicOperations = setOf(
         OperationKey("/v1/auth/refresh", "post"),
         OperationKey("/v1/auth/logout", "post"),
@@ -74,12 +74,10 @@ object OpenApi3Normalizer {
         val contractSchemas = yamlMapper.readTree(source) as ObjectNode
         val schemas = root.objectNode("components").objectNode("schemas")
         contractSchemas.properties().forEach { (name, schema) -> schemas.set<JsonNode>(name, schema) }
-        normalizeContextSnapshotResponse(schemas.path("ContextClassificationSnapshotResponse"))
-        normalizeContextRunResponse(schemas.path("ContextClassificationRunResponse"))
-        normalizeContextCandidateSnapshotResponse(schemas.path("ContextCandidateSnapshotResponse"))
-        normalizeContextCandidateRevisionHistoryResponse(
-            schemas.path("ContextCandidateRevisionHistoryResponse"),
-        )
+        normalizeContextSnapshotResponse(schemas.path("TranscriptAnalysisSnapshotResponse"))
+        normalizeContextRunResponse(schemas.path("TranscriptAnalysisRunResponse"))
+        normalizeContextCandidateSnapshotResponse(schemas.path("ProposalsResponse"))
+        normalizeContextCandidateRevisionHistoryResponse(schemas.path("ProposalRevisionHistoryResponse"))
     }
 
     private fun normalizeContextSnapshotQuery(root: ObjectNode) {
@@ -99,28 +97,14 @@ object OpenApi3Normalizer {
         data.set<ObjectNode>("properties", properties)
         data.put("additionalProperties", false)
         data.putArray("required").also { required ->
-            listOf(
-                "schemaVersion",
-                "snapshotKey",
-                "noteId",
-                "meetingEnded",
-                "maxSequence",
-                "boundarySequence",
-                "batch",
-                "beforeSequence",
-                "candidates",
-            ).forEach(required::add)
+            listOf("noteId", "meetingEnded", "maxSequence", "boundarySequence", "batch", "beforeSequence", "proposals")
+                .forEach(required::add)
         }
-        properties.set<ObjectNode>("snapshotKey", refSchema("Sha256"))
         properties.set<ObjectNode>("noteId", refSchema("Tsid"))
         properties.set<ObjectNode>("batch", refSchema("SnapshotBatch"))
         properties.set<ObjectNode>("beforeSequence", arrayOfRef("SnapshotSegment"))
-        properties.set<ObjectNode>("candidates", arrayOfRef("CandidateHead"))
+        properties.set<ObjectNode>("proposals", arrayOfRef("ProposalHead"))
         properties.set<ObjectNode>("maxSequence", integerSchema("int64").put("minimum", 0))
-        properties.set<ObjectNode>(
-            "schemaVersion",
-            integerSchema().apply { putArray("enum").add(1) },
-        )
         properties.set<ObjectNode>("meetingEnded", jsonMapper.createObjectNode().put("type", "boolean"))
         properties.set<ObjectNode>(
             "boundarySequence",
@@ -134,27 +118,13 @@ object OpenApi3Normalizer {
         data.set<ObjectNode>("properties", properties)
         data.put("additionalProperties", false)
         data.putArray("required").also { required ->
-            listOf(
-                "runKey",
-                "payloadHash",
-                "conflictingPayloadHash",
-                "status",
-                "appliedOperationCount",
-                "appliedSemanticUnitCount",
-                "appliedAt",
-            ).forEach(required::add)
+            listOf("runId", "status", "appliedOperationCount", "appliedSemanticUnitCount", "appliedAt")
+                .forEach(required::add)
         }
-        properties.set<ObjectNode>("runKey", refSchema("RunKey"))
-        properties.set<ObjectNode>("payloadHash", refSchema("Sha256"))
-        properties.set<ObjectNode>("conflictingPayloadHash", refSchema("Sha256").put("nullable", true))
+        properties.set<ObjectNode>("runId", refSchema("RunId"))
         properties.set<ObjectNode>(
             "status",
-            stringEnum(
-                "IN_PROGRESS",
-                "APPLIED",
-                "PARTIAL_RECORDED",
-                "REJECTED_OUTPUT",
-            ),
+            stringEnum("IN_PROGRESS", "APPLIED", "PARTIAL_RECORDED", "REJECTED_OUTPUT", "REJECTED_INVALID"),
         )
         properties.set<ObjectNode>("appliedOperationCount", boundedCountSchema())
         properties.set<ObjectNode>("appliedSemanticUnitCount", boundedCountSchema())
@@ -164,17 +134,17 @@ object OpenApi3Normalizer {
     private fun normalizeContextCandidateSnapshotResponse(schema: JsonNode) {
         val data = schema.path("properties").path("data") as? ObjectNode ?: return
         data.put("additionalProperties", false)
-        data.putArray("required").add("candidates").add("appliedRanges")
+        data.putArray("required").add("proposals").add("runs")
         data.putObject("properties").apply {
             set<ObjectNode>(
-                "candidates",
-                arrayOfRef("ContextCandidateRevision")
-                    .put("description", "(createdSequence, candidateId) 오름차순. OPEN/CLOSED를 모두 포함한다."),
+                "proposals",
+                arrayOfRef("ProposalRevision")
+                    .put("description", "(createdSequence, proposalId) 오름차순. OPEN/CLOSED 를 모두 포함한다."),
             )
             set<ObjectNode>(
-                "appliedRanges",
-                arrayOfRef("ContextClassificationAppliedRange")
-                    .put("description", "(fromSequence, toSequence, runKey) 오름차순. successful run 전체다."),
+                "runs",
+                arrayOfRef("TranscriptAnalysisRunRange")
+                    .put("description", "(fromSequence, toSequence, runId) 오름차순. 적용된 run 전체다."),
             )
         }
     }
@@ -182,13 +152,10 @@ object OpenApi3Normalizer {
     private fun normalizeContextCandidateRevisionHistoryResponse(schema: JsonNode) {
         val data = schema.path("properties").path("data") as? ObjectNode ?: return
         data.put("additionalProperties", false)
-        data.putArray("required").add("candidateId").add("revisions")
+        data.putArray("required").add("proposalId").add("revisions")
         data.putObject("properties").apply {
-            set<ObjectNode>("candidateId", refSchema("Tsid"))
-            set<ObjectNode>(
-                "revisions",
-                arrayOfRef("ContextCandidateRevision").put("description", "revision 오름차순"),
-            )
+            set<ObjectNode>("proposalId", refSchema("Tsid"))
+            set<ObjectNode>("revisions", arrayOfRef("ProposalRevision").put("description", "판 오름차순"))
         }
     }
 
