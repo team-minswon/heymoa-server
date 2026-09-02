@@ -1,0 +1,87 @@
+name: CD
+
+# dev·main 에 들어온 것을 이미지로 굽고 ECR 에 올립니다. **배포는 아직 손입니다** —
+# 이 워크플로가 하는 일은 「되돌릴 수 있는 이미지를 남기는 것」까지입니다 (APP-532).
+on:
+  push:
+    branches:
+      - dev
+      - main
+  workflow_dispatch:
+
+permissions:
+  id-token: write # OIDC. 저장된 AWS 키가 없습니다
+  contents: read
+
+# 같은 브랜치의 앞 빌드를 취소하지 않습니다. 커밋마다 이미지가 하나씩 남는 것이
+# 이 이슈의 전부라, 취소하면 그 커밋으로 되돌릴 수 없게 됩니다.
+concurrency:
+  group: cd-image-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-northeast-2
+  ECR_REPOSITORY: heymoa-server
+  DEPLOY_ROLE: arn:aws:iam::110080810555:role/heymoa-server-deploy-role
+
+jobs:
+  image:
+    name: Build and push image
+    # 프로덕션이 t4g(ARM)이고 Fargate 도 ARM 으로 갑니다. x86 이미지를 올리면
+    # `exec format error` 로 죽습니다. private 저장소에서도 이 러너를 쓸 수 있고
+    # 플랜의 무료 분에 그대로 들어갑니다 (2026-01-29 부터).
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Assume AWS role
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.DEPLOY_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log in to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # 저장소가 `IMMUTABLE`이라 같은 태그를 두 번 올리면 실패합니다. 재실행이 정확히
+      # 그 모양이라 미리 봅니다. **덮어쓰기를 켜는 것이 아니라 건너뜁니다** — 커밋 하나에
+      # 이미지 하나라는 것이 되돌리기의 근거입니다.
+      - name: Skip if this commit already has an image
+        id: exists
+        run: |
+          if aws ecr describe-images \
+              --repository-name "${ECR_REPOSITORY}" \
+              --image-ids imageTag="${GITHUB_SHA}" >/dev/null 2>&1; then
+            echo "이미 있습니다: ${GITHUB_SHA}"
+            echo "found=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "found=false" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Set up Buildx
+        if: steps.exists.outputs.found == 'false'
+        uses: docker/setup-buildx-action@v3
+
+      # `provenance: false` 입니다. 기본값으로 두면 buildx 가 이미지 인덱스와 **태그 없는**
+      # attestation manifest 를 같이 올리는데, 저장소 수명주기 규칙 1번이 「태그 없는 것은
+      # 1일 뒤 삭제」라 그 자식을 지워 **태그는 남고 내용이 깨질** 수 있습니다.
+      # 증명이 필요 없으므로 아예 안 만듭니다.
+      - name: Build and push
+        if: steps.exists.outputs.found == 'false'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/app/Dockerfile
+          push: true
+          provenance: false
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }}
+
+      - name: Summary
+        run: |
+          echo "### 이미지" >> "${GITHUB_STEP_SUMMARY}"
+          echo '```' >> "${GITHUB_STEP_SUMMARY}"
+          echo "${{ steps.ecr.outputs.registry }}/${ECR_REPOSITORY}:${GITHUB_SHA}" >> "${GITHUB_STEP_SUMMARY}"
+          echo '```' >> "${GITHUB_STEP_SUMMARY}"

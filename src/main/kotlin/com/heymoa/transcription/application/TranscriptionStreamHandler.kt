@@ -255,6 +255,9 @@ class TranscriptionStreamHandler(
      *
      * **[TranscriptionProperties.KeepaliveProperties.maxIdle] 을 넘으면 그만 보낸다** —
      * 업체가 스트림 전체 길이로 과금하므로 끊긴 회의를 영영 붙잡으면 돈만 나간다.
+     *
+     * 그 값은 `transcription.watchdog.stale-after` 와 **같이 움직여야 한다.** 워치독은 DB 만
+     * 만지고 이 안의 스트림은 안 닫으므로, maxIdle 이 더 길면 이미 닫힌 세션을 붙잡는다.
      */
     fun sendKeepalives() {
         val now = System.nanoTime()
@@ -286,7 +289,10 @@ class TranscriptionStreamHandler(
 
     /**
      * 워치독이 읽을 시각을 남깁니다. **눌러서 씁니다** — 조각이 초당 10개라 그대로 쓰면
-     * 세션 하나가 초당 10번의 UPDATE 를 냅니다. 워치독 임계가 분 단위라 이 정도면 충분합니다.
+     * 세션 하나가 초당 10번의 UPDATE 를 냅니다.
+     *
+     * [TOUCH_INTERVAL_NANOS] 를 늘리려면 `transcription.watchdog.stale-after` 를 같이 봐야
+     * 합니다. 이 간격이 그 임계의 하한을 정합니다 — 살아 있는 세션도 이만큼은 뒤처집니다.
      */
     private fun touchChunk(context: RuntimeContext) {
         val now = System.nanoTime()
@@ -864,6 +870,9 @@ class TranscriptionStreamHandler(
         // 있었는데, 그것을 근거로 삼으면 여기 판단이 틀린 전제 위에 서게 됩니다.
         context.hasActivePartial = false
         context.reconnecting = false
+        // **연달아 3회가 상한이지 평생 3회가 아니다.** 업체 스트림 상한(APP-479)은 긴 회의라면
+        // 반드시 닿으므로, 안 되돌리면 긴 회의가 네 번째 상한에서 죽는다.
+        context.reconnectAttempts = 0
         emitCaptureStateLocked(context, TranscriptionStreamEvent.CaptureState.State.LIVE)
         metrics.providerReconnectSucceeded()
         log.info(

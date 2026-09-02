@@ -22,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.event.ApplicationEvents
 import org.springframework.test.context.event.RecordApplicationEvents
 import java.time.Clock
+import java.time.Instant
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -52,6 +53,33 @@ class StartTranscriptionSessionServiceIT(
     fun `활성 가능 세션이 있으면 새 세션을 거부한다`() {
         val fixture = saveFixture()
         service(command(fixture))
+
+        assertThatThrownBy { service(command(fixture)) }
+            .isInstanceOf(ActiveTranscriptionSessionException::class.java)
+    }
+
+    // 기동 복구가 사라진 자리를 여기가 대신한다. 서버가 죽어 남은 세션을 다음 시작이 걷는다.
+    @Test
+    fun `조각이 끊긴 지 오래된 세션은 걷고 새 세션을 연다`() {
+        val fixture = saveFixture()
+        val started = service(command(fixture))
+        staleActive(started.sessionId, lastChunkAt = clock.instant().minusSeconds(600))
+
+        val result = service(command(fixture))
+
+        assertThat(result.status).isEqualTo(TranscriptionSessionStatus.READY)
+        assertThat(result.sessionId).isNotEqualTo(started.sessionId)
+        val closed = requireNotNull(sessionJpaRepository.findById(started.sessionId).orElse(null))
+        assertThat(closed.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
+        assertThat(closed.endReason).isEqualTo(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT)
+    }
+
+    // 위 갈래가 살아 있는 녹음까지 걷으면 정상 회의를 끊는다.
+    @Test
+    fun `조각이 최근에 온 세션은 여전히 거부한다`() {
+        val fixture = saveFixture()
+        val started = service(command(fixture))
+        staleActive(started.sessionId, lastChunkAt = clock.instant().minusSeconds(5))
 
         assertThatThrownBy { service(command(fixture)) }
             .isInstanceOf(ActiveTranscriptionSessionException::class.java)
@@ -169,6 +197,13 @@ class StartTranscriptionSessionServiceIT(
         } finally {
             executor.shutdownNow()
         }
+    }
+
+    private fun staleActive(sessionId: String, lastChunkAt: Instant) {
+        val session = requireNotNull(sessionJpaRepository.findById(sessionId).orElse(null))
+        session.activate(lastChunkAt, noteOffsetMs = 0, sampleRate = 16_000, channelCount = 1)
+        session.touchChunk(lastChunkAt)
+        sessionJpaRepository.saveAndFlush(session)
     }
 
     private fun saveFixture() = fixtures.memberWithNote()

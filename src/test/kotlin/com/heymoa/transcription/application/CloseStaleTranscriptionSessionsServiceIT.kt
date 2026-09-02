@@ -7,6 +7,7 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptionSession
+import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import org.assertj.core.api.Assertions.assertThat
@@ -36,6 +37,16 @@ class CloseStaleTranscriptionSessionsServiceIT(
         assertThat(closed.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
         val note = requireNotNull(noteJpaRepository.findById(closed.noteId).orElse(null))
         assertThat(note.meetingStatus).isEqualTo(MeetingStatus.PAUSED)
+    }
+
+    @Test
+    fun `워치독이 닫은 세션은 HEARTBEAT_TIMEOUT 으로 남는다`() {
+        val session = saveActiveSession(lastChunkAt = clock.instant().minusSeconds(600))
+
+        service()
+
+        val closed = requireNotNull(sessionJpaRepository.findById(requireNotNull(session.id)).orElse(null))
+        assertThat(closed.endReason).isEqualTo(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT)
     }
 
     // stop 을 못 받았다는 뜻이다. 받았으면 정상 종료 경로가 먼저 닫았을 것이다.

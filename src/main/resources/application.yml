@@ -105,10 +105,13 @@ transcription:
     # 쉬지 않고 말하면 업체가 끊을 이유를 못 찾아 발화가 끝없이 길어진다. 여기서 조인다.
     # `전사 stream 완료` 의 longestUtteranceMs 를 보고 조정한다
     # 소리가 안 갈 때 연결을 붙잡는다 (APP-479). 업체 상한이 20초다
+    # max-idle 은 `watchdog.stale-after` 와 짝이다. 워치독이 세션을 닫아도 이 안의 스트림은
+    # 안 닫히므로(워치독은 DB 만 만진다), 더 길게 잡으면 이미 죽은 세션을 업체에 붙잡아 둔
+    # 채로 돈을 낸다. 둘을 같이 움직인다
     keepalive:
       enabled: true
       idle-after: 8s
-      max-idle: 5m
+      max-idle: 60s
     endpoint-detection:
       latency-adjustment-level: 2
       sensitivity: 0.3
@@ -116,8 +119,12 @@ transcription:
   watchdog:
     enabled: true
     interval: 1m
-    # 브라우저 재연결 시간보다 넉넉해야 한다. 짧으면 잠깐 끊긴 회의를 멋대로 끝낸다
-    stale-after: 5m
+    # 이 값은 「서버가 죽은 뒤 브라우저가 다시 열 수 있게 되기까지」이기도 하다 (APP-535).
+    # 옛 세션이 ACTIVE 로 남아 있는 동안 startSession 이 거절되기 때문이다.
+    # 하한은 `last_chunk_at` 이 살아 있는 세션에서도 뒤처지는 폭 — 눌러 쓰기 15s
+    # (TranscriptionStreamHandler.TOUCH_INTERVAL_NANOS) + 업체 재연결 중 frame 을 버리는
+    # 구간 최대 5s (soniox.connect-timeout) = 20s. 60s 는 그 3배다.
+    stale-after: 60s
   audio:
     # 비어 있으면 적재를 안 한다. 운영은 compose.yml 이 AUDIO_S3_BUCKET 을 넣는다
     bucket: ${AUDIO_S3_BUCKET:}

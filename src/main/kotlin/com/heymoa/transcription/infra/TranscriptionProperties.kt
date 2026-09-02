@@ -53,8 +53,13 @@ data class TranscriptionProperties(
     /**
      * 조각이 끊긴 세션을 닫는 주기 작업 (APP-417).
      *
-     * [staleAfter] 는 **브라우저 재연결 시간보다 넉넉해야 한다** — 짧으면 잠깐 끊긴 회의를
-     * 멋대로 끝내고, 길면 노트가 그만큼 잠겨 있는다.
+     * [staleAfter] 는 **브라우저 재연결 시간보다 넉넉하면 안 된다** — 브라우저가 다시 열려면
+     * 옛 세션이 먼저 걷혀야 하기 때문이다 (APP-535). 예전 주석이 그 반대로 적혀 있었는데,
+     * 재연결이 없던 시절엔 「길수록 안전」이 맞았다. 지금은 길수록 노트가 잠겨 있는다.
+     *
+     * 하한은 살아 있는 세션에서도 `last_chunk_at` 이 뒤처지는 폭이다 — 눌러 쓰기 15s
+     * (`TranscriptionStreamHandler.TOUCH_INTERVAL_NANOS`) + 업체 재연결 중 frame 을 버리는
+     * 구간 최대 [SonioxProperties.connectTimeout].
      */
     data class WatchdogProperties(val enabled: Boolean, val interval: Duration, val staleAfter: Duration)
 

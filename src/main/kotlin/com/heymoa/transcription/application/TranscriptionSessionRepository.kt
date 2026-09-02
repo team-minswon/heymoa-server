@@ -13,8 +13,6 @@ interface TranscriptionSessionRepository {
 
     fun findOpenByNoteIdForUpdate(noteId: String): TranscriptionSession?
 
-    fun findAllOpen(): List<TranscriptionSession>
-
     /** 조각이 [deadline] 이후로 안 온 ACTIVE 세션. 워치독이 읽는다. */
     fun findActiveStale(deadline: java.time.Instant): List<TranscriptionSession>
 
