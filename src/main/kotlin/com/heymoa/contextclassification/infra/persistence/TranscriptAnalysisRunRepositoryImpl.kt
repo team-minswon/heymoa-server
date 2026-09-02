@@ -2,6 +2,7 @@ package com.heymoa.contextclassification.infra.persistence
 
 import com.heymoa.contextclassification.application.TranscriptAnalysisRunRepository
 import com.heymoa.contextclassification.domain.TranscriptAnalysisRun
+import org.springframework.data.domain.Pageable
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
 import java.time.Clock
@@ -23,4 +24,7 @@ class TranscriptAnalysisRunRepositoryImpl(
     override fun findById(id: String): TranscriptAnalysisRun? = jpaRepository.findByIdOrNull(id)
 
     override fun findByIdForUpdate(id: String): TranscriptAnalysisRun? = jpaRepository.findByIdForUpdate(id)
+
+    override fun claimUnpublished(limit: Int): List<TranscriptAnalysisRun> =
+        jpaRepository.findUnpublished(Pageable.ofSize(limit))
 }

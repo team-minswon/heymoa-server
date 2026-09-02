@@ -230,15 +230,14 @@ operations:
 
       proposal WebSocket 전달은 빠른 알림일 뿐 transport replay를 제공하지 않는다.
       guarantee: best-effort
-      outbox order: (occurredAt, eventId)
-      RESOLVE fan-out order: changeOrdinal
-      RESOLVE changes are synchronously published in ascending changeOrdinal order before broker delivery.
-      public message identity: (eventId, changeOrdinal)
+      publish order: run completion order, then change order within the run, run message last
+      RESOLVE fan-out order: send order (closed target revision first, then result revisions)
+      public message identity: proposal (proposalId, revision), run runId
       proposal state dedup: (proposalId, revision)
-      batch dedup: eventId
+      batch dedup: runId
       recovery: GET /v1/notes/{noteId}/proposals
       client는 중복·역순 event를 위 key로 흡수하고 revision gap 또는 reconnect를 발견하면 REST snapshot을
-      다시 읽어 수렴한다. 서버 relay는 DB advisory transaction lock과 저장 순서로 outbox를 직렬화하고,
+      다시 읽어 수렴한다. 서버는 DB advisory transaction lock과 저장 순서로 발행을 직렬화하고,
       STOMP broker는 preservePublishOrder를 사용하지만 WebSocket 전달 성공 자체는 보장하지 않는다.
     channel:
       $ref: '#/channels/noteTopic'
@@ -705,8 +704,6 @@ components:
         - name: resolveResult
           payload:
             type: proposal.changed
-            eventId: 0K9GVJT2C4Q1Z
-            changeOrdinal: 1
             occurredAt: '2026-08-25T01:02:03.456Z'
             proposal:
               proposalId: 0HZX2K7M9Q4AF
@@ -737,7 +734,6 @@ components:
         - name: partialRecorded
           payload:
             type: transcript-analysis-run.applied
-            eventId: 0HZX2K7M9Q4AN
             occurredAt: '2026-08-25T01:02:03.456Z'
             range:
               runId: 0J00000000RN1
@@ -772,17 +768,11 @@ components:
     ProposalChangedPayload:
       type: object
       additionalProperties: false
-      required: [type, eventId, changeOrdinal, occurredAt, proposal]
+      required: [type, occurredAt, proposal]
       properties:
         type:
           type: string
           const: proposal.changed
-        eventId:
-          $ref: '#/components/schemas/Tsid'
-        changeOrdinal:
-          type: integer
-          minimum: 0
-          maximum: 3
         occurredAt:
           $ref: '#/components/schemas/UtcMillisTimestamp'
         proposal:
@@ -790,13 +780,11 @@ components:
     TranscriptAnalysisRunAppliedPayload:
       type: object
       additionalProperties: false
-      required: [type, eventId, occurredAt, range]
+      required: [type, occurredAt, range]
       properties:
         type:
           type: string
           const: transcript-analysis-run.applied
-        eventId:
-          $ref: '#/components/schemas/Tsid'
         occurredAt:
           $ref: '#/components/schemas/UtcMillisTimestamp'
         range:

@@ -59,15 +59,12 @@ sealed interface NoteTopicMessage {
 
     data class ProposalChanged(
         override val type: String = "proposal.changed",
-        val eventId: String,
-        val changeOrdinal: Int,
         val occurredAt: String,
         val proposal: ProposalRevisionResponse,
     ) : NoteTopicMessage
 
     data class TranscriptAnalysisRunApplied(
         override val type: String = "transcript-analysis-run.applied",
-        val eventId: String,
         val occurredAt: String,
         val range: TranscriptAnalysisRunRangeResponse,
     ) : NoteTopicMessage

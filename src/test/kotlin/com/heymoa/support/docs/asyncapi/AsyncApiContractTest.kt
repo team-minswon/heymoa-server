@@ -27,8 +27,6 @@ class AsyncApiContractTest {
     @Test
     fun `nested enum pattern range와 oneOf를 재귀 검증한다`() {
         val invalidType = candidateExample().also { it.put("type", "context.proposal.invalid") }
-        val invalidEventId = candidateExample().also { it.put("eventId", "invalid") }
-        val invalidOrdinal = candidateExample().also { it.put("changeOrdinal", 4) }
         val invalidNullable = candidateExample().also { candidate(it).putNull("content") }
         val invalidStatusMatrix = candidateExample().also {
             candidate(it).put("status", "OPEN").put("closeReason", "RETRACTED")
@@ -38,8 +36,6 @@ class AsyncApiContractTest {
         }
 
         assertInvalid("ProposalChanged", invalidType)
-        assertInvalid("ProposalChanged", invalidEventId)
-        assertInvalid("ProposalChanged", invalidOrdinal)
         assertInvalid("ProposalChanged", invalidNullable)
         assertInvalid("ProposalChanged", invalidStatusMatrix)
         assertInvalid("ProposalChanged", invalidEvidenceRole)
