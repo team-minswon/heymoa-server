@@ -53,6 +53,14 @@ class ProposalQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Proposal
         return queryFactory.selectFrom(proposalChange).where(proposalChange.id.`in`(changeIds)).fetch()
     }
 
+    override fun findChangeIdsByRunId(runId: String): List<Long> = queryFactory
+        .select(proposalChange.id)
+        .from(proposalChange)
+        .where(proposalChange.runId.eq(runId))
+        .orderBy(proposalChange.id.asc())
+        .fetch()
+        .map { checkNotNull(it) }
+
     override fun findCitations(proposalIds: Collection<String>): List<ProposalCitationRowProjection> {
         if (proposalIds.isEmpty()) return emptyList()
         return queryFactory

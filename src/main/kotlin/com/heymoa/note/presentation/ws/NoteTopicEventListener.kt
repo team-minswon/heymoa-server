@@ -32,19 +32,20 @@ class NoteTopicEventListener(private val relay: NoteTopicRelay, private val mapp
             when (event) {
                 is ProposalChangedEvent ->
                     log.warn(
-                        "노트 명제 event 발행 실패: noteId={}, type={}, eventId={}, errorType={}",
+                        "노트 명제 event 발행 실패: noteId={}, type={}, proposalId={}, revision={}, errorType={}",
                         event.noteId,
                         "proposal.changed",
-                        event.eventId,
+                        event.proposal.proposalId,
+                        event.proposal.revision,
                         it.javaClass.simpleName,
                     )
 
                 is TranscriptAnalysisRunAppliedEvent ->
                     log.warn(
-                        "노트 명제 event 발행 실패: noteId={}, type={}, eventId={}, errorType={}",
+                        "노트 명제 event 발행 실패: noteId={}, type={}, runId={}, errorType={}",
                         event.noteId,
                         "transcript-analysis-run.applied",
-                        event.eventId,
+                        event.range.runId,
                         it.javaClass.simpleName,
                     )
 
@@ -92,8 +93,6 @@ class NoteTopicMessageMapper(private val objectMapper: ObjectMapper) {
         )
 
         is ProposalChangedEvent -> NoteTopicMessage.ProposalChanged(
-            eventId = event.eventId,
-            changeOrdinal = event.changeOrdinal,
             occurredAt = formatContextTimestamp(event.occurredAt),
             proposal = ProposalRevisionResponse.from(event.proposal),
         )
@@ -104,7 +103,6 @@ class NoteTopicMessageMapper(private val objectMapper: ObjectMapper) {
                 "batch event occurredAt과 적용 범위 appliedAt이 다릅니다."
             }
             NoteTopicMessage.TranscriptAnalysisRunApplied(
-                eventId = event.eventId,
                 occurredAt = range.appliedAt,
                 range = range,
             )

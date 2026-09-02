@@ -108,12 +108,11 @@ class AsyncApiMessageCoverageTest :
 
                 listOf(
                     "guarantee: best-effort",
-                    "outbox order: (occurredAt, eventId)",
-                    "RESOLVE fan-out order: changeOrdinal",
-                    "RESOLVE changes are synchronously published in ascending changeOrdinal order",
-                    "public message identity: (eventId, changeOrdinal)",
+                    "publish order: run completion order, then change order within the run, run message last",
+                    "RESOLVE fan-out order: send order",
+                    "public message identity: proposal (proposalId, revision), run runId",
                     "proposal state dedup: (proposalId, revision)",
-                    "batch dedup: eventId",
+                    "batch dedup: runId",
                     "recovery: GET /v1/notes/{noteId}/proposals",
                 ).forEach(description::shouldContain)
                 description.shouldNotContain("at-least-once")
@@ -122,9 +121,9 @@ class AsyncApiMessageCoverageTest :
             it("REST와 같은 proposal citation range 필드 및 enum을 유지한다") {
                 val schemas = root.at("/components/schemas")
                 schemas.at("/ProposalChangedPayload/required").texts() shouldContainExactly
-                    listOf("type", "eventId", "changeOrdinal", "occurredAt", "proposal")
+                    listOf("type", "occurredAt", "proposal")
                 schemas.at("/TranscriptAnalysisRunAppliedPayload/required").texts() shouldContainExactly
-                    listOf("type", "eventId", "occurredAt", "range")
+                    listOf("type", "occurredAt", "range")
                 schemas.at("/ProposalRevision/required").texts() shouldContainExactly listOf(
                     "proposalId",
                     "revision",

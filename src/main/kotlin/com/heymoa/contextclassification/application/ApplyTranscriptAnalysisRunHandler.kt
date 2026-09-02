@@ -1,6 +1,7 @@
 package com.heymoa.contextclassification.application
 
 import com.heymoa.contextclassification.application.dto.ApplyTranscriptAnalysisRunCommand
+import com.heymoa.contextclassification.application.dto.TranscriptAnalysisRunCompletedEvent
 import com.heymoa.contextclassification.application.dto.TranscriptAnalysisRunResult
 import com.heymoa.contextclassification.application.exception.ContextApplyInvalidException
 import com.heymoa.contextclassification.application.exception.TranscriptAnalysisRunNoteMismatchException
@@ -8,11 +9,9 @@ import com.heymoa.contextclassification.domain.ContextCandidateKind
 import com.heymoa.contextclassification.domain.ContextCandidateSemanticKey
 import com.heymoa.contextclassification.domain.ContextCandidateStatus
 import com.heymoa.contextclassification.domain.ContextEvidenceRole
-import com.heymoa.contextclassification.domain.ContextOutboxEvent
 import com.heymoa.contextclassification.domain.Proposal
 import com.heymoa.contextclassification.domain.ProposalChange
 import com.heymoa.contextclassification.domain.ProposalCitation
-import com.heymoa.contextclassification.domain.TranscriptAnalysisRunStatus
 import com.heymoa.contextclassification.domain.operation.ApplyLimits
 import com.heymoa.contextclassification.domain.operation.Citation
 import com.heymoa.contextclassification.domain.operation.CitationRule
@@ -28,6 +27,7 @@ import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.exception.NoteNotFoundException
 import io.hypersistence.tsid.TSID
 import org.slf4j.LoggerFactory
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.text.Normalizer
@@ -39,12 +39,12 @@ class ApplyTranscriptAnalysisRunHandler(
     private val runRepository: TranscriptAnalysisRunRepository,
     private val runQueryDao: TranscriptAnalysisRunQueryDao,
     private val proposalRepository: ProposalRepository,
-    private val outboxRepository: ContextOutboxEventRepository,
     private val proposalQueryDao: ProposalQueryDao,
     private val citedSegmentQueryDao: CitedSegmentQueryDao,
     private val contentValidator: ProposalContentValidator,
     private val properties: TranscriptAnalysisApplyProperties,
     private val metrics: TranscriptAnalysisMetrics,
+    private val eventPublisher: ApplicationEventPublisher,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -83,9 +83,6 @@ class ApplyTranscriptAnalysisRunHandler(
                 LedgerPlanContext(checkNotNull(change.id), head, ::newProposalId, sequences::getValue),
             )
             plan.proposals.forEach(proposalRepository::saveProposal)
-            if (plan.proposals.isNotEmpty()) {
-                outboxRepository.save(ContextOutboxEvent.forChange(command.noteId, run.id, checkNotNull(change.id)))
-            }
             plan.citations.forEach { planned ->
                 proposalRepository.saveCitationIfAbsent(
                     ProposalCitation.of(
@@ -99,10 +96,8 @@ class ApplyTranscriptAnalysisRunHandler(
             }
         }
         run.complete(clock.instant())
+        eventPublisher.publishEvent(TranscriptAnalysisRunCompletedEvent(command.noteId, run.id))
         val result = runQueryDao.findResult(run)
-        if (result.status != TranscriptAnalysisRunStatus.REJECTED_OUTPUT) {
-            outboxRepository.save(ContextOutboxEvent.forRun(command.noteId, run.id))
-        }
         metrics.applied(System.nanoTime() - startedNanos)
         log.info(
             "전사 분석 적용 완료: noteId={}, runId={}, status={}, appliedCount={}, dropCount={}, noteLockMs={}, totalMs={}",

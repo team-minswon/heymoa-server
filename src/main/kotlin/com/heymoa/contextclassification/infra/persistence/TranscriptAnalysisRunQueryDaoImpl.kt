@@ -3,6 +3,8 @@ package com.heymoa.contextclassification.infra.persistence
 import com.heymoa.contextclassification.application.TranscriptAnalysisRunQueryDao
 import com.heymoa.contextclassification.application.dto.QProposalChangeSummaryProjection
 import com.heymoa.contextclassification.application.dto.QProposalOriginProjection
+import com.heymoa.contextclassification.application.dto.QTranscriptAnalysisPublishBacklogProjection
+import com.heymoa.contextclassification.application.dto.TranscriptAnalysisPublishBacklogProjection
 import com.heymoa.contextclassification.application.dto.TranscriptAnalysisRunRangeProjection
 import com.heymoa.contextclassification.application.dto.TranscriptAnalysisRunResult
 import com.heymoa.contextclassification.domain.QProposal.Companion.proposal
@@ -79,6 +81,23 @@ class TranscriptAnalysisRunQueryDaoImpl(private val queryFactory: JPAQueryFactor
             )
         }
     }
+
+    override fun findPublishBacklog(): TranscriptAnalysisPublishBacklogProjection = checkNotNull(
+        queryFactory
+            .select(
+                QTranscriptAnalysisPublishBacklogProjection(
+                    transcriptAnalysisRun.count(),
+                    transcriptAnalysisRun.completedAt.min(),
+                ),
+            )
+            .from(transcriptAnalysisRun)
+            .where(
+                transcriptAnalysisRun.completedAt.isNotNull,
+                transcriptAnalysisRun.rejectionReason.isNull,
+                transcriptAnalysisRun.publishedAt.isNull,
+            )
+            .fetchOne(),
+    )
 
     private fun summarize(runs: List<TranscriptAnalysisRun>): Map<String, RunSummary> {
         val changes = queryFactory

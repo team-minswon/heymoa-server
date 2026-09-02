@@ -63,8 +63,6 @@ class NoteTopicWebSocketDocsTest {
             transcriptionSessionId = DocsFixtures.SESSION_ID,
         ),
         "ProposalChanged" to NoteTopicMessage.ProposalChanged(
-            eventId = DocsFixtures.ANALYSIS_ID,
-            changeOrdinal = 1,
             occurredAt = "2026-08-25T01:02:03.456Z",
             proposal = ProposalRevisionResponse(
                 proposalId = DocsFixtures.NOTE_ID,
@@ -92,7 +90,6 @@ class NoteTopicWebSocketDocsTest {
             ),
         ),
         "TranscriptAnalysisRunApplied" to NoteTopicMessage.TranscriptAnalysisRunApplied(
-            eventId = DocsFixtures.MEETING_ITEM_ID,
             occurredAt = "2026-08-25T01:02:03.456Z",
             range = TranscriptAnalysisRunRangeResponse(
                 runId = "0J0000000RN42",

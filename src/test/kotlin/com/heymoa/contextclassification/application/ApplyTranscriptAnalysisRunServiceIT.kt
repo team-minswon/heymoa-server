@@ -18,7 +18,6 @@ import com.heymoa.contextclassification.domain.operation.ProposalDraft
 import com.heymoa.contextclassification.domain.operation.ProposalOperation
 import com.heymoa.contextclassification.domain.operation.ReaffirmOperation
 import com.heymoa.contextclassification.domain.operation.ResolveOperation
-import com.heymoa.contextclassification.infra.persistence.ContextOutboxEventJpaRepository
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
@@ -43,7 +42,7 @@ class ApplyTranscriptAnalysisRunServiceIT(
     private val segmentRepository: TranscriptSegmentJpaRepository,
     private val objectMapper: ObjectMapper,
     private val noteRepository: NoteRepository,
-    private val outboxJpaRepository: ContextOutboxEventJpaRepository,
+    private val runRepository: TranscriptAnalysisRunRepository,
 ) : AbstractIntegrationTest() {
     @Test
     fun `같은 runId 가 동시에 두 번 오면 한 번만 적용되고 둘 다 같은 결과를 받는다`() {
@@ -94,7 +93,7 @@ class ApplyTranscriptAnalysisRunServiceIT(
     }
 
     @Test
-    fun `명제가 달린 노트도 지울 수 있고 원장과 outbox 가 함께 사라진다`() {
+    fun `명제가 달린 노트도 지울 수 있고 원장과 run 이 함께 사라진다`() {
         val (noteId, segments) = note()
         applyService(
             command(
@@ -110,12 +109,12 @@ class ApplyTranscriptAnalysisRunServiceIT(
                 ),
             ),
         )
-        assertThat(outboxJpaRepository.findAll().filter { it.noteId == noteId }).hasSize(2)
+        assertThat(runRepository.findById(TestTsid.of("run-del"))).isNotNull
 
         noteRepository.delete(checkNotNull(noteRepository.findById(noteId)))
 
         assertThat(proposalQueryDao.findHeads(noteId)).isEmpty()
-        assertThat(outboxJpaRepository.findAll().filter { it.noteId == noteId }).isEmpty()
+        assertThat(runRepository.findById(TestTsid.of("run-del"))).isNull()
     }
 
     @Test
