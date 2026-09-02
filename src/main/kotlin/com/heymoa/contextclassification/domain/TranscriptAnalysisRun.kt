@@ -35,6 +35,11 @@ class TranscriptAnalysisRun private constructor(
     var completedAt: Instant? = null
         protected set
 
+    /** 노트 토픽으로 나간 시각. 비어 있으면 발행 대기다. 거절된 run 은 낼 것이 없어 비어 있어도 대기가 아니다. */
+    @Column(name = "published_at")
+    var publishedAt: Instant? = null
+        protected set
+
     val completed: Boolean
         get() = completedAt != null
 
@@ -55,6 +60,12 @@ class TranscriptAnalysisRun private constructor(
         check(completedAt == null) { "이미 끝난 run 입니다." }
         rejectionReason = reason
         completedAt = at.truncatedTo(ChronoUnit.MILLIS)
+    }
+
+    fun publish(at: Instant) {
+        check(completedAt != null && rejectionReason == null) { "발행할 수 없는 run 입니다." }
+        check(publishedAt == null) { "이미 발행한 run 입니다." }
+        publishedAt = at
     }
 
     companion object {

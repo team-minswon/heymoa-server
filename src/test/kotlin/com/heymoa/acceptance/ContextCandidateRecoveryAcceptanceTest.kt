@@ -23,7 +23,6 @@ class ContextCandidateRecoveryAcceptanceTest(
         val 첫토픽 = 후보.토픽을_구독한다(준비.멤버, 준비.노트ID)
 
         후보.후보를_적용한다(준비, "recovery-create", 0, 3, listOf(createDelta(준비, "첫 결정", 1)))
-        후보.중계한다()
         val revision1 = proposalEvent(첫토픽)
         runEvent(첫토픽, "recovery-create")
         val proposalId = revision1.at("/proposal/proposalId").asText()
@@ -36,7 +35,6 @@ class ContextCandidateRecoveryAcceptanceTest(
             6,
             listOf(changeDelta(준비, "AMEND", proposalId, 1, "두 번째 결정", listOf("SUPPORTS" to 4))),
         )
-        후보.중계한다()
 
         후보.토픽을_구독한다(준비.멤버, 준비.노트ID).use { 새토픽 ->
             assertThat(새토픽.poll(Duration.ofMillis(300))).isNull()
@@ -49,7 +47,6 @@ class ContextCandidateRecoveryAcceptanceTest(
                 9,
                 listOf(changeDelta(준비, "CORRECT", proposalId, 2, "세 번째 결정", listOf("SUPPORTS" to 7, "REFUTES" to 8))),
             )
-            후보.중계한다()
             val revision3 = proposalEvent(새토픽)
 
             assertThat(revision3.at("/proposal/revision").asLong()).isEqualTo(3)
@@ -63,13 +60,11 @@ class ContextCandidateRecoveryAcceptanceTest(
 
         후보.토픽을_구독한다(준비.멤버, 준비.노트ID).use { 토픽 ->
             후보.후보를_적용한다(준비, "reaffirm-create", 0, 3, listOf(createDelta(준비, "첫 결정", 1)))
-            후보.중계한다()
             val create = proposalEvent(토픽)
             runEvent(토픽, "reaffirm-create")
             val proposalId = create.at("/proposal/proposalId").asText()
 
             후보.후보를_적용한다(준비, "reaffirm-existing", 3, 6, listOf(reaffirmDelta(준비, proposalId, 1, 4)))
-            후보.중계한다()
             val run = runEvent(토픽, "reaffirm-existing")
 
             assertThat(토픽.poll(Duration.ofMillis(300))).isNull()
@@ -93,7 +88,6 @@ class ContextCandidateRecoveryAcceptanceTest(
 
         후보.토픽을_구독한다(준비.멤버, 준비.노트ID).use { 토픽 ->
             후보.후보를_적용한다(준비, "membership-create", 0, 3, listOf(createDelta(준비, "첫 결정", 1)))
-            후보.중계한다()
             val create = proposalEvent(토픽)
             runEvent(토픽, "membership-create")
             val proposalId = create.at("/proposal/proposalId").asText()
@@ -118,7 +112,6 @@ class ContextCandidateRecoveryAcceptanceTest(
                 6,
                 listOf(changeDelta(준비, "AMEND", proposalId, 1, "두 번째 결정", listOf("SUPPORTS" to 4))),
             )
-            후보.중계한다()
 
             assertThat(토픽.poll(Duration.ofMillis(300))).isNull()
         }

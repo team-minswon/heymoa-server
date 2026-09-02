@@ -60,16 +60,12 @@ class NoteTopicEventListenerTest :
 
             it("후보 변경 event를 REST와 같은 13개 field message로 바꾼다") {
                 val event = ProposalChangedEvent(
-                    eventId = EVENT_ID,
                     noteId = NOTE_ID,
-                    changeOrdinal = 2,
                     occurredAt = OCCURRED_AT,
                     proposal = resolvedResultCandidate(),
                 )
 
                 mapper.from(event) shouldBe NoteTopicMessage.ProposalChanged(
-                    eventId = EVENT_ID,
-                    changeOrdinal = 2,
                     occurredAt = "2026-08-25T01:02:03.456Z",
                     proposal = com.heymoa.contextclassification.presentation.api.dto.ProposalRevisionResponse
                         .from(event.proposal),
@@ -78,7 +74,6 @@ class NoteTopicEventListenerTest :
 
             it("batch event의 저장 시각과 range appliedAt을 같은 값으로 보낸다") {
                 val event = TranscriptAnalysisRunAppliedEvent(
-                    eventId = EVENT_ID,
                     noteId = NOTE_ID,
                     occurredAt = OCCURRED_AT,
                     range = TranscriptAnalysisRunRangeProjection(
@@ -97,7 +92,6 @@ class NoteTopicEventListenerTest :
                 val message = mapper.from(event) as NoteTopicMessage.TranscriptAnalysisRunApplied
                 message.occurredAt shouldBe "2026-08-25T01:02:03.456Z"
                 message.occurredAt shouldBe message.range.appliedAt
-                message.eventId shouldBe EVENT_ID
                 message.range.runId shouldBe "0J0000000RN42"
             }
         }
@@ -134,9 +128,7 @@ class NoteTopicEventListenerTest :
 
                 listener.publish(
                     ProposalChangedEvent(
-                        eventId = EVENT_ID,
                         noteId = NOTE_ID,
-                        changeOrdinal = 0,
                         occurredAt = OCCURRED_AT,
                         proposal = resolvedResultCandidate(),
                     ),
@@ -147,7 +139,6 @@ class NoteTopicEventListenerTest :
                 val relay = mockk<NoteTopicRelay>()
                 val listener = NoteTopicEventListener(relay, mapper)
                 val event = TranscriptAnalysisRunAppliedEvent(
-                    eventId = EVENT_ID,
                     noteId = NOTE_ID,
                     occurredAt = OCCURRED_AT,
                     range = TranscriptAnalysisRunRangeProjection(
@@ -174,7 +165,6 @@ class NoteTopicEventListenerTest :
         private const val SEGMENT_ID = "0HZX2K7M9Q4AC"
         private const val UTTERANCE_ID = "0HZX2K7M9Q4AD"
         private const val CHAT_ID = "0HZX2K7M9Q4AE"
-        private const val EVENT_ID = "0HZX2K7M9Q4AF"
         private const val CANDIDATE_ID = "0HZX2K7M9Q4AG"
         private const val QUESTION_ID = "0HZX2K7M9Q4AH"
         private val OCCURRED_AT = Instant.parse("2026-08-25T01:02:03.456789Z")
