@@ -1,6 +1,6 @@
 package com.heymoa.contextclassification.infra
 
-import com.heymoa.contextclassification.application.RelayContextOutboxService
+import com.heymoa.contextclassification.application.PublishTranscriptAnalysisRunService
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.scheduling.annotation.Scheduled
@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component
     matchIfMissing = true,
 )
 class ContextOutboxRelayScheduler(
-    private val relayService: RelayContextOutboxService,
+    private val relayService: PublishTranscriptAnalysisRunService,
     private val properties: ContextOutboxRelayProperties,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)

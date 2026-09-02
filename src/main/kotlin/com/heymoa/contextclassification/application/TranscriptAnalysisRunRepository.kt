@@ -9,4 +9,7 @@ interface TranscriptAnalysisRunRepository {
     fun findById(id: String): TranscriptAnalysisRun?
 
     fun findByIdForUpdate(id: String): TranscriptAnalysisRun?
+
+    /** 발행 대기 run 을 끝난 순으로 최대 [limit]건 잠가서. 다른 트랜잭션이 잠근 행은 건너뛴다. */
+    fun claimUnpublished(limit: Int): List<TranscriptAnalysisRun>
 }

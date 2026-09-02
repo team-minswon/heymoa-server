@@ -20,6 +20,9 @@ interface ProposalQueryDao {
 
     fun findChangesByIds(changeIds: Collection<Long>): List<ProposalChange>
 
+    /** run 이 만든 변경의 id. 저장 순. */
+    fun findChangeIdsByRunId(runId: String): List<Long>
+
     /** 판들의 인용을 전사 줄과 함께. 줄 순서. */
     fun findCitations(proposalIds: Collection<String>): List<ProposalCitationRowProjection>
 

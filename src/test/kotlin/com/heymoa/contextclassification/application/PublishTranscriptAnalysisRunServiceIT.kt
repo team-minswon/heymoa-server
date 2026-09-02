@@ -8,13 +8,14 @@ import com.heymoa.contextclassification.domain.ContextCandidateOperation
 import com.heymoa.contextclassification.domain.ContextCandidateStatus
 import com.heymoa.contextclassification.domain.ContextEvidenceRole
 import com.heymoa.contextclassification.domain.ProposalKey
+import com.heymoa.contextclassification.domain.TranscriptAnalysisDropReason
 import com.heymoa.contextclassification.domain.operation.Citation
 import com.heymoa.contextclassification.domain.operation.CreateOperation
 import com.heymoa.contextclassification.domain.operation.ProposalDelta
 import com.heymoa.contextclassification.domain.operation.ProposalDraft
 import com.heymoa.contextclassification.domain.operation.ReaffirmOperation
 import com.heymoa.contextclassification.domain.operation.ResolveOperation
-import com.heymoa.contextclassification.infra.persistence.ContextOutboxEventJpaRepository
+import com.heymoa.contextclassification.infra.persistence.TranscriptAnalysisRunJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid
@@ -29,11 +30,11 @@ import org.springframework.test.context.event.RecordApplicationEvents
 import java.time.Instant
 
 @RecordApplicationEvents
-class RelayContextOutboxServiceIT(
+class PublishTranscriptAnalysisRunServiceIT(
     private val applyService: ApplyTranscriptAnalysisRunService,
-    private val relayService: RelayContextOutboxService,
+    private val publishService: PublishTranscriptAnalysisRunService,
     private val viewerQueryDao: ProposalViewerQueryDao,
-    private val outboxJpaRepository: ContextOutboxEventJpaRepository,
+    private val runJpaRepository: TranscriptAnalysisRunJpaRepository,
     private val fixtures: Fixtures,
     private val sessionRepository: TranscriptionSessionJpaRepository,
     private val segmentRepository: TranscriptSegmentJpaRepository,
@@ -70,7 +71,7 @@ class RelayContextOutboxServiceIT(
             ),
         )
 
-        relayService(100)
+        publishService(100)
 
         val changed = events.stream(ProposalChangedEvent::class.java).toList()
         assertThat(changed.map { it.proposal.proposalId to it.proposal.revision }).containsExactly(
@@ -86,10 +87,10 @@ class RelayContextOutboxServiceIT(
         assertThat(applied.map { it.range.runId to it.range.toSequence })
             .containsExactly(TestTsid.of("r1") to 2L, TestTsid.of("r2") to 3L)
         assertThat(applied.map { it.occurredAt }).containsExactlyElementsOf(applied.map { it.range.appliedAt })
-        assertThat(outboxJpaRepository.findAll().filter { it.noteId == noteId }).allMatch { it.publishedAt != null }
+        assertThat(runJpaRepository.findAll().filter { it.noteId == noteId }).allMatch { it.publishedAt != null }
 
         events.clear()
-        relayService(100)
+        publishService(100)
         assertThat(events.stream(ProposalChangedEvent::class.java).toList()).isEmpty()
     }
 
@@ -125,12 +126,32 @@ class RelayContextOutboxServiceIT(
             ),
         )
 
-        relayService(100)
+        publishService(100)
 
         val created = events.stream(ProposalChangedEvent::class.java).toList().single()
         assertThat(created.proposal.citations.map { it.sequence }).containsExactly(1)
         assertThat(created.proposal.lastCitedSequence).isEqualTo(1)
         assertThat(viewerQueryDao.findAllByNoteId(noteId).proposals.single().lastCitedSequence).isEqualTo(2)
+    }
+
+    @Test
+    fun `낼 것이 없는 run 도 표시되어 다시 집히지 않는다`(events: ApplicationEvents) {
+        val (noteId, _) = note()
+        val dropped = ApplyTranscriptAnalysisRunCommand(
+            noteId,
+            TestTsid.of("r-drop"),
+            1,
+            1,
+            emptyList(),
+            listOf(TranscriptAnalysisDropReason.SCHEMA_INVALID),
+        )
+        applyService(dropped)
+
+        publishService(100)
+
+        assertThat(events.stream(ProposalChangedEvent::class.java).toList()).isEmpty()
+        assertThat(events.stream(TranscriptAnalysisRunAppliedEvent::class.java).toList()).isEmpty()
+        assertThat(checkNotNull(runJpaRepository.findById(dropped.runId).get()).publishedAt).isNotNull()
     }
 
     private fun note(): Pair<String, List<String>> {

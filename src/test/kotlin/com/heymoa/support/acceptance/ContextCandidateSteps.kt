@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.heymoa.common.presentation.api.security.InternalTokenAuthenticationFilter.Companion.INTERNAL_TOKEN_HEADER
-import com.heymoa.contextclassification.application.RelayContextOutboxService
+import com.heymoa.contextclassification.application.PublishTranscriptAnalysisRunService
 import com.heymoa.note.presentation.ws.NoteTopicSubscriptionInterceptor
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid
@@ -35,7 +35,7 @@ class ContextCandidateSteps(
     private val sessionRepository: TranscriptionSessionJpaRepository,
     private val segmentRepository: TranscriptSegmentJpaRepository,
     private val objectMapper: ObjectMapper,
-    private val relay: RelayContextOutboxService,
+    private val relay: PublishTranscriptAnalysisRunService,
     private val subscriptions: NoteTopicSubscriptionInterceptor,
     private val workspaceSteps: WorkspaceSteps,
     @param:Value("\${internal-api.token}") private val internalToken: String,
