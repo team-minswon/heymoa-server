@@ -83,15 +83,15 @@ class AsyncApiMessageCoverageTest :
             }
         }
 
-        describe("context candidate 전달 계약은") {
-            it("REST fixture와 candidate evidence range schema 전체가 같다") {
+        describe("proposal 전달 계약은") {
+            it("REST fixture와 proposal citation range schema 전체가 같다") {
                 // 참조되는 쪽(RunKey)까지 넣는다. $ref 문자열만 대조하면 가리키는 스키마가 갈라져도
                 // 두 계약이 같아 보인다 — 실제로 runKey 가 opaque 로 남아 있는 것을 못 잡았다.
                 listOf(
-                    "ContextCandidateRevision",
-                    "ContextCandidateEvidence",
-                    "ContextClassificationAppliedRange",
-                    "RunKey",
+                    "ProposalRevision",
+                    "ProposalCitation",
+                    "TranscriptAnalysisRunRange",
+                    "RunId",
                 ).forEach { schemaName ->
                     withClue("REST와 AsyncAPI의 $schemaName schema가 다릅니다.") {
                         root.at("/components/schemas/$schemaName") shouldBe restSchemas.path(schemaName)
@@ -112,21 +112,21 @@ class AsyncApiMessageCoverageTest :
                     "RESOLVE fan-out order: changeOrdinal",
                     "RESOLVE changes are synchronously published in ascending changeOrdinal order",
                     "public message identity: (eventId, changeOrdinal)",
-                    "candidate state dedup: (candidateId, revision)",
+                    "proposal state dedup: (proposalId, revision)",
                     "batch dedup: eventId",
-                    "recovery: GET /v1/notes/{noteId}/context-candidates",
+                    "recovery: GET /v1/notes/{noteId}/proposals",
                 ).forEach(description::shouldContain)
                 description.shouldNotContain("at-least-once")
             }
 
-            it("REST와 같은 candidate evidence range 필드 및 enum을 유지한다") {
+            it("REST와 같은 proposal citation range 필드 및 enum을 유지한다") {
                 val schemas = root.at("/components/schemas")
-                schemas.at("/ContextCandidateChangedPayload/required").texts() shouldContainExactly
-                    listOf("type", "eventId", "changeOrdinal", "occurredAt", "candidate")
-                schemas.at("/ContextClassificationBatchAppliedPayload/required").texts() shouldContainExactly
+                schemas.at("/ProposalChangedPayload/required").texts() shouldContainExactly
+                    listOf("type", "eventId", "changeOrdinal", "occurredAt", "proposal")
+                schemas.at("/TranscriptAnalysisRunAppliedPayload/required").texts() shouldContainExactly
                     listOf("type", "eventId", "occurredAt", "range")
-                schemas.at("/ContextCandidateRevision/required").texts() shouldContainExactly listOf(
-                    "candidateId",
+                schemas.at("/ProposalRevision/required").texts() shouldContainExactly listOf(
+                    "proposalId",
                     "revision",
                     "operation",
                     "revisionSource",
@@ -137,10 +137,10 @@ class AsyncApiMessageCoverageTest :
                     "createdSequence",
                     "lastEvidenceSequence",
                     "aiSemanticRevisionCount",
-                    "resolvesCandidateId",
-                    "evidence",
+                    "resolvesProposalId",
+                    "citations",
                 )
-                schemas.at("/ContextCandidateEvidence/required").texts() shouldContainExactly listOf(
+                schemas.at("/ProposalCitation/required").texts() shouldContainExactly listOf(
                     "segmentId",
                     "sequence",
                     "startedAtMs",
@@ -148,8 +148,8 @@ class AsyncApiMessageCoverageTest :
                     "text",
                     "role",
                 )
-                schemas.at("/ContextClassificationAppliedRange/required").texts() shouldContainExactly listOf(
-                    "runKey",
+                schemas.at("/TranscriptAnalysisRunRange/required").texts() shouldContainExactly listOf(
+                    "runId",
                     "applyStatus",
                     "fromSequence",
                     "toSequence",
@@ -159,17 +159,17 @@ class AsyncApiMessageCoverageTest :
                     "semanticUnitSaturated",
                     "appliedAt",
                 )
-                schemas.at("/ContextCandidateRevision/properties/operation/enum").texts() shouldContainExactly
+                schemas.at("/ProposalRevision/properties/operation/enum").texts() shouldContainExactly
                     listOf("CREATE", "AMEND", "CORRECT", "RETRACT", "RESOLVE")
-                schemas.at("/ContextCandidateRevision/properties/revisionSource/enum").texts() shouldContainExactly
+                schemas.at("/ProposalRevision/properties/revisionSource/enum").texts() shouldContainExactly
                     listOf("LIVE")
-                schemas.at("/ContextCandidateRevision/oneOf").size() shouldBe 3
-                schemas.at("/ContextCandidateRevision/properties/resolvesCandidateId/nullable").asBoolean() shouldBe
+                schemas.at("/ProposalRevision/oneOf").size() shouldBe 3
+                schemas.at("/ProposalRevision/properties/resolvesProposalId/nullable").asBoolean() shouldBe
                     true
             }
 
             it("batch example의 저장 시각과 range appliedAt이 같다") {
-                val payload = root.at("/components/messages/ContextClassificationBatchApplied/examples/0/payload")
+                val payload = root.at("/components/messages/TranscriptAnalysisRunApplied/examples/0/payload")
                 payload.path("occurredAt").asText() shouldBe payload.at("/range/appliedAt").asText()
             }
         }

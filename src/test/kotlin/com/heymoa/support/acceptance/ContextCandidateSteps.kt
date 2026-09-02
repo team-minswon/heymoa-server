@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.heymoa.common.presentation.api.security.InternalTokenAuthenticationFilter.Companion.INTERNAL_TOKEN_HEADER
 import com.heymoa.contextclassification.application.RelayContextOutboxService
-import com.heymoa.contextclassification.presentation.api.dto.ApplyRunPayloadCodec
 import com.heymoa.note.presentation.ws.NoteTopicSubscriptionInterceptor
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid
@@ -23,7 +22,6 @@ import io.restassured.response.ValidatableResponse
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.messaging.simp.SimpMessagingTemplate
 import org.springframework.stereotype.Component
-import java.security.MessageDigest
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
@@ -36,7 +34,6 @@ class ContextCandidateSteps(
     private val messagingTemplate: SimpMessagingTemplate,
     private val sessionRepository: TranscriptionSessionJpaRepository,
     private val segmentRepository: TranscriptSegmentJpaRepository,
-    private val payloadCodec: ApplyRunPayloadCodec,
     private val objectMapper: ObjectMapper,
     private val relay: RelayContextOutboxService,
     private val subscriptions: NoteTopicSubscriptionInterceptor,
@@ -89,64 +86,21 @@ class ContextCandidateSteps(
 
     fun 후보를_적용한다(
         준비: 후보원장준비,
-        runKey: String,
+        runId: String,
         afterSequence: Long,
         toSequence: Long,
         deltas: List<Map<String, Any?>>,
     ): JsonNode {
-        val contextFromSequence = if (afterSequence == 0L) null else maxOf(1L, afterSequence + 1L - 40L)
-        val snapshotRequest = given()
-            .header(INTERNAL_TOKEN_HEADER, internalToken)
-            .queryParam("afterSequence", afterSequence)
-            .queryParam("toSequence", toSequence)
-        contextFromSequence?.let { snapshotRequest.queryParam("contextFromSequence", it) }
-        val snapshot = snapshotRequest
-            .get("/internal/v1/notes/${준비.노트ID}/classification-snapshot")
-            .then()
-            .statusCode(200)
-            .extract()
-            .body()
-            .asString()
-            .let(objectMapper::readTree)
-        val batch = snapshot.at("/data/batch")
-        val body = linkedMapOf<String, Any?>(
-            "schemaVersion" to 1,
-            "snapshotKey" to snapshot.at("/data/snapshotKey").asText(),
-            "payloadHash" to "0".repeat(64),
-            "fromSequence" to batch.path("fromSequence").asLong(),
-            "toSequence" to batch.path("toSequence").asLong(),
-            "contextFromSequence" to contextFromSequence,
-            "modelVersion" to "acceptance-model",
-            "promptVersion" to "acceptance-prompt",
-            "tokenizerVersion" to "tiktoken:0.13.0:o200k_base",
-            "shortlistVersion" to "v1",
-            "renderedLineMap" to renderedLines(
-                snapshot.at("/data/beforeSequence"),
-                batch.path("segments"),
-            ),
-            "shortlist" to snapshot.at("/data/candidates").map {
-                mapOf(
-                    "ordinal" to it.path("ordinal").asInt(),
-                    "candidateId" to it.path("candidateId").asText(),
-                    "channel" to "RECENT",
-                )
-            },
-            "rawDeltaCount" to deltas.size,
-            "semanticUnitCount" to deltas.size,
+        val body = mapOf(
+            "fromSequence" to afterSequence + 1,
+            "toSequence" to toSequence,
             "deltas" to deltas,
             "drops" to emptyList<Any>(),
-            "partialInvalid" to false,
-            "rawDeltaSaturated" to false,
-            "semanticUnitSaturated" to false,
-            "runStartedAt" to "2026-08-25T01:02:03.000Z",
-            "runCompletedAt" to "2026-08-25T01:02:04.000Z",
-        ).let { objectMapper.valueToTree<ObjectNode>(it) }
-        body.put("payloadHash", payloadCodec.canonicalize(objectMapper.writeValueAsString(body)).sha256)
-
+        )
         return given()
             .header(INTERNAL_TOKEN_HEADER, internalToken)
             .body(objectMapper.writeValueAsString(body))
-            .put("/internal/v1/notes/${준비.노트ID}/classification-runs/${TestTsid.of(runKey)}")
+            .put("/internal/v1/notes/${준비.노트ID}/transcript-analysis-runs/${TestTsid.of(runId)}")
             .then()
             .statusCode(200)
             .extract()
@@ -156,11 +110,11 @@ class ContextCandidateSteps(
     }
 
     fun 후보_목록을_조회한다(사용자: User, 노트ID: String): ValidatableResponse = auth.로그인한(사용자)
-        .get("/v1/notes/$노트ID/context-candidates")
+        .get("/v1/notes/$노트ID/proposals")
         .then()
 
     fun 후보_history를_조회한다(사용자: User, 노트ID: String, 후보ID: String): ValidatableResponse = auth.로그인한(사용자)
-        .get("/v1/notes/$노트ID/context-candidates/$후보ID/revisions")
+        .get("/v1/notes/$노트ID/proposals/$후보ID/revisions")
         .then()
 
     fun 중계한다(limit: Int = 100) = relay(limit)
@@ -168,24 +122,6 @@ class ContextCandidateSteps(
     fun 토픽_멤버십을_재검증한다() = subscriptions.revalidateSubscriptions()
 
     fun 추방한다(준비: 후보원장준비) = workspaceSteps.추방한다(준비.관리자, 준비.워크스페이스, 준비.멤버)
-
-    private fun renderedLines(window: JsonNode, batch: JsonNode): List<Map<String, Any>> =
-        (window.map { "WINDOW" to it } + batch.map { "BATCH" to it }).mapIndexed { index, (source, segment) ->
-            val text = segment.path("text").asText()
-            mapOf(
-                "line" to index + 1,
-                "source" to source,
-                "segmentId" to segment.path("segmentId").asText(),
-                "sequence" to segment.path("sequence").asLong(),
-                "startOffset" to 0,
-                "endOffset" to text.codePointCount(0, text.length),
-                "renderedTextHash" to sha256(text),
-            )
-        }
-
-    private fun sha256(value: String): String = MessageDigest.getInstance("SHA-256")
-        .digest(value.toByteArray(Charsets.UTF_8))
-        .joinToString("") { "%02x".format(it) }
 }
 
 data class 후보원장준비(val 관리자: User, val 멤버: User, val 워크스페이스: Workspace, val 노트ID: String, val 세그먼트: List<전사구간>)
