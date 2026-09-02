@@ -17,7 +17,7 @@ data class ContextOutboxRow(
     val occurredAt: Instant,
 )
 
-enum class ContextOutboxFailureCode { PAYLOAD_DECODE_FAILED, TRANSCRIPT_PROJECTION_FAILED }
+enum class ContextOutboxFailureCode { PAYLOAD_DECODE_FAILED }
 
 interface ContextOutboxDeliveryRepository {
     fun lockPending(limit: Int): List<ContextOutboxRow>

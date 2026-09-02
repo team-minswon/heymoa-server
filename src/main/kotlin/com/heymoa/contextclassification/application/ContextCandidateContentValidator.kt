@@ -1,10 +1,12 @@
 package com.heymoa.contextclassification.application
 
-import com.knuddels.jtokkit.Encodings
-import com.knuddels.jtokkit.api.EncodingType
 import org.springframework.stereotype.Component
 import java.text.Normalizer
 
+/**
+ * 명제 content 의 상한은 코드포인트 하나다. 토큰 예산은 ai 가 자기 토크나이저로 세므로 서버가
+ * 같은 것을 다시 세지 않는다 (APP-543).
+ */
 @Component
 class ContextCandidateContentValidator {
     operator fun invoke(content: String): String {
@@ -13,16 +15,10 @@ class ContextCandidateContentValidator {
         if (normalized.codePointCount(0, normalized.length) > MAX_CODE_POINTS) {
             throw ContextApplyInvalidException(ContextApplyRejectReason.CONTENT_LENGTH_EXCEEDED)
         }
-        if (ENCODING.countTokens(normalized) > MAX_TOKENS) {
-            throw ContextApplyInvalidException(ContextApplyRejectReason.CONTENT_TOKENS_EXCEEDED)
-        }
         return normalized
     }
 
     companion object {
-        private const val MAX_CODE_POINTS = 500
-        private const val MAX_TOKENS = 512
-        private val ENCODING =
-            Encodings.newLazyEncodingRegistry().getEncoding(EncodingType.O200K_BASE)
+        const val MAX_CODE_POINTS = 500
     }
 }

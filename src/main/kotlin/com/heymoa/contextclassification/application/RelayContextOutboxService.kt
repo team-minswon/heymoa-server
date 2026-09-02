@@ -12,8 +12,6 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
-class OutboxProjectionException : RuntimeException("transcript projection이 일치하지 않습니다")
-
 @Service
 class RelayContextOutboxService(
     private val repository: ContextOutboxDeliveryRepository,
@@ -48,10 +46,9 @@ class RelayContextOutboxService(
                 repository.markPublished(row, clock.instant())
                 published++
             } catch (_: OutboxDecodeException) {
-                fail(row, ContextOutboxFailureCode.PAYLOAD_DECODE_FAILED)
-                failed++
-            } catch (_: OutboxProjectionException) {
-                fail(row, ContextOutboxFailureCode.TRANSCRIPT_PROJECTION_FAILED)
+                // JSON 자체가 깨진 행만 격리한다. 값의 불변식은 apply 가 이미 지켰으므로 다시 보지 않는다.
+                repository.markFailed(row, clock.instant(), ContextOutboxFailureCode.PAYLOAD_DECODE_FAILED)
+                log.warn("context outbox 격리: eventId={}, noteId={}, source={}", row.id, row.noteId, row.source)
                 failed++
             }
         }
@@ -73,22 +70,28 @@ class RelayContextOutboxService(
         val requestedSegmentIds = delivery.changes.flatMap { change ->
             change.evidenceLinks.map { it.segmentId }
         }.distinct()
-        val metadata = viewerQueryDao.findTranscriptDisplayMetadata(delivery.noteId, requestedSegmentIds)
-        if (metadata.size != requestedSegmentIds.size || metadata.map { it.segmentId }.toSet().size != metadata.size) {
-            throw OutboxProjectionException()
-        }
-        val metadataById = metadata.associateBy { it.segmentId }
+        val metadataById = viewerQueryDao.findTranscriptDisplayMetadata(delivery.noteId, requestedSegmentIds)
+            .associateBy { it.segmentId }
         return delivery.changes.map { change ->
-            val evidence = change.evidenceLinks.map { link ->
-                val display = metadataById[link.segmentId] ?: throw OutboxProjectionException()
-                if (display.sequence != link.sequence) throw OutboxProjectionException()
-                ContextCandidateEvidenceProjection(
-                    link.segmentId,
-                    link.sequence,
-                    link.role,
-                    display.text,
-                    display.startedAtMs,
-                    display.endedAtMs,
+            // 세그먼트가 사라진 근거(회의 삭제 연쇄 등)는 메시지에서 빼고, 순서는 전사 정본의 것을 쓴다.
+            val evidence = change.evidenceLinks.mapNotNull { link ->
+                metadataById[link.segmentId]?.let { display ->
+                    ContextCandidateEvidenceProjection(
+                        link.segmentId,
+                        display.sequence,
+                        link.role,
+                        display.text,
+                        display.startedAtMs,
+                        display.endedAtMs,
+                    )
+                }
+            }
+            if (evidence.size != change.evidenceLinks.size) {
+                log.warn(
+                    "context outbox 근거 일부 누락: eventId={}, candidateId={}, missing={}",
+                    delivery.eventId,
+                    change.candidateId,
+                    change.evidenceLinks.size - evidence.size,
                 )
             }
             NoteContextCandidateChangedEvent(
@@ -113,16 +116,5 @@ class RelayContextOutboxService(
                 ),
             )
         }
-    }
-
-    private fun fail(row: ContextOutboxRow, code: ContextOutboxFailureCode) {
-        repository.markFailed(row, clock.instant(), code)
-        log.warn(
-            "context outbox 격리: eventId={}, noteId={}, source={}, failureCode={}",
-            row.id,
-            row.noteId,
-            row.source,
-            code,
-        )
     }
 }

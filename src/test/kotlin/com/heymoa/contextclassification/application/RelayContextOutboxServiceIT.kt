@@ -59,19 +59,20 @@ class RelayContextOutboxServiceIT(
     }
 
     @Test
-    fun `누락 transcript projection은 격리하고 뒤의 정상 batch는 발행한다`() {
-        val projectionPoisonId = outbox.saveProjectionPoisonOperation()
+    fun `사라진 세그먼트를 가리키는 근거는 빼고 발행한다 — 격리하지 않는다`() {
+        val missingSegmentOperationId = outbox.saveProjectionPoisonOperation()
         val batchId = outbox.saveBatch("relay-after-projection-poison")
 
         relayService(10)
 
         assertThat(collector.events.map { it.eventId }).containsExactly(batchId)
-        assertThat(outbox.terminal("context_outbox_events", projectionPoisonId))
-            .containsExactly(null, "TRANSCRIPT_PROJECTION_FAILED")
+        assertThat(collector.candidateEvents.map { it.eventId }).containsExactly(missingSegmentOperationId)
+        assertThat(collector.candidateEvents.single().candidate.evidenceLinks).isEmpty()
+        assertThat(outbox.terminal("context_outbox_events", missingSegmentOperationId).first()).isNotNull()
     }
 
     @Test
-    fun `payload sequence mismatch는 projection poison으로 격리하고 같은 run batch는 계속 발행한다`() {
+    fun `payload의 sequence가 어긋나도 전사 정본의 sequence로 발행한다`() {
         val source = outbox.source()
         outbox.apply(
             source,
@@ -84,9 +85,9 @@ class RelayContextOutboxServiceIT(
 
         relayService(10)
 
-        assertThat(outbox.terminal("context_outbox_events", operationId))
-            .containsExactly(null, "TRANSCRIPT_PROJECTION_FAILED")
+        assertThat(outbox.terminal("context_outbox_events", operationId).first()).isNotNull()
         assertThat(collector.events.map { it.eventId }).containsExactly(batchId)
+        assertThat(collector.candidateEvents.single().candidate.evidenceLinks.single().sequence).isEqualTo(1L)
         val delivered = collector.eventOrder.size
         relayService(10)
         assertThat(collector.eventOrder).hasSize(delivered)

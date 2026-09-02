@@ -60,7 +60,6 @@ enum class ContextApplyRejectReason {
     TARGET_NOT_OPEN,
     CONTENT_EMPTY,
     CONTENT_LENGTH_EXCEEDED,
-    CONTENT_TOKENS_EXCEEDED,
     CONTENT_UNCHANGED,
 
     // evidence · anchor
