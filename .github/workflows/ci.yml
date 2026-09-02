@@ -36,9 +36,13 @@ concurrency:
 jobs:
   build:
     name: Build and format
-    # GitHub 호스티드는 private 저장소에서 **2 vCPU 고정**입니다(플랜과 무관합니다 — 플랜이
-    # 정하는 것은 무료 분 한도이고, 더 큰 러너는 Team 이상입니다). 첫 실행이 8분 24초였습니다.
-    runs-on: self-hosted
+    # 🔴 2026-09-02 — self-hosted 에서 되돌렸습니다. 옮긴 이유가 「호스티드는 private 에서
+    # 2 vCPU 고정」이었는데, **실측이 그 기대를 뒤집었습니다** — CI 8:24 → 10:11, CD 4:40 → 4:55.
+    # 러너 박스도 2 vCPU 버스터블이라 이길 근거가 없었고, 러너가 하나라 잡들이 직렬로 섰습니다.
+    #
+    # `ubuntu-24.04-arm` 은 이 저장소에서 이미 돌던 라벨입니다(`7821e313`). ARM 이어야 하는
+    # 이유는 아래 `image` 잡의 가드에 적혀 있습니다.
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
 
     permissions:
@@ -103,11 +107,10 @@ jobs:
     name: Build and push image
     # 🔴 **이 두 줄이 파일을 합친 이유입니다.**
     # `needs` — 테스트가 초록불인 커밋만 이미지가 됩니다.
-    # `if` — PR에서는 안 굽습니다. 올릴 데가 없는 이미지고, 러너가 하나뿐이라
-    #        그만큼 다음 사람 빌드를 세웁니다.
+    # `if` — PR에서는 안 굽습니다. 올릴 데가 없는 이미지입니다.
     needs: build
     if: github.event_name != 'pull_request'
-    runs-on: self-hosted
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
 
     permissions:
