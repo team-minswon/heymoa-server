@@ -6,17 +6,16 @@ import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.domain.MeetingItemKind
-import com.heymoa.contextclassification.application.dto.ContextCandidateOperation
-import com.heymoa.contextclassification.application.dto.ContextCandidateRevisionSource
-import com.heymoa.contextclassification.application.dto.ContextLineSource
-import com.heymoa.contextclassification.application.dto.ContextShortlistChannel
 import com.heymoa.contextclassification.domain.ContextCandidateCloseReason
 import com.heymoa.contextclassification.domain.ContextCandidateKind
+import com.heymoa.contextclassification.domain.ContextCandidateOperation
+import com.heymoa.contextclassification.domain.ContextCandidateRevisionSource
 import com.heymoa.contextclassification.domain.ContextCandidateStatus
-import com.heymoa.contextclassification.domain.ContextClassificationRunStatus
 import com.heymoa.contextclassification.domain.ContextEvidenceRole
-import com.heymoa.contextclassification.domain.ContextOperationType
-import com.heymoa.contextclassification.presentation.api.dto.ContextClassificationApplyStatus
+import com.heymoa.contextclassification.domain.TranscriptAnalysisDropReason
+import com.heymoa.contextclassification.domain.TranscriptAnalysisRunStatus
+import com.heymoa.contextclassification.domain.operation.ProposalOperations
+import com.heymoa.contextclassification.presentation.api.dto.TranscriptAnalysisApplyStatus
 import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.notification.domain.NotificationType
@@ -79,23 +78,25 @@ class ExposedEnumContractTest {
             .containsExactly("CREATE", "AMEND", "CORRECT", "RETRACT", "RESOLVE")
             .doesNotContain("REAFFIRM")
         // APP-497: operation 피드는 viewer 채널과 달리 REAFFIRM 을 싣는다 — 그래서 enum 이 갈린다.
-        assertThat(names<ContextOperationType>())
+        assertThat(ProposalOperations.all.map { it.name })
             .containsExactly("CREATE", "AMEND", "CORRECT", "RETRACT", "RESOLVE", "REAFFIRM")
         assertThat(names<ContextCandidateRevisionSource>()).containsExactly("LIVE")
         assertThat(names<ContextEvidenceRole>())
             .containsExactly("SUPPORTS", "REFUTES", "CONDITIONS", "RETRACTS", "REFERENCES")
-        assertThat(names<ContextClassificationApplyStatus>()).containsExactly("APPLIED", "PARTIAL_RECORDED")
-        assertThat(names<ContextClassificationRunStatus>())
+        assertThat(names<TranscriptAnalysisApplyStatus>()).containsExactly("APPLIED", "PARTIAL_RECORDED")
+        assertThat(names<TranscriptAnalysisDropReason>()).containsExactly(
+            "SCHEMA_INVALID", "UNKNOWN_LINE", "INVALID_LINE_SOURCE", "UNKNOWN_ORDINAL", "CLOSED_TARGET",
+            "INVALID_TARGET_KIND", "INVALID_TARGET_REVISION", "DUPLICATE_TARGET", "INVALID_EVIDENCE_ROLE",
+            "OPERATION_INVARIANT", "SEMANTIC_UNIT_LIMIT",
+        )
+        assertThat(names<TranscriptAnalysisRunStatus>())
             .containsExactly(
                 "IN_PROGRESS",
                 "APPLIED",
                 "PARTIAL_RECORDED",
                 "REJECTED_OUTPUT",
-                "REJECTED_STALE",
                 "REJECTED_INVALID",
             )
-        assertThat(names<ContextLineSource>()).containsExactly("WINDOW", "BATCH")
-        assertThat(names<ContextShortlistChannel>()).containsExactly("RECENT", "KIND_LEXICAL", "HYBRID")
         // 범위는 요청·응답 양쪽에서 대문자 그대로 나간다. 대화의 성격을 말하던 AgentChatScope 는
         // V30 과 함께 사라졌다 — 대화가 회의록을 소유하지 않으므로 가를 것이 없다.
         assertThat(names<ScopeRefKind>()).containsExactly("NOTE", "PROJECT")

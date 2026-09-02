@@ -95,9 +95,7 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
 
     // 실시간 맥락 분류 (PRO-33)
     CONTEXT_SNAPSHOT_RANGE_INVALID(HttpStatus.UNPROCESSABLE_ENTITY, "문맥 구간이 올바르지 않습니다."),
-    CONTEXT_SNAPSHOT_STALE(HttpStatus.CONFLICT, "분석 입력이 최신이 아닙니다."),
     CONTEXT_APPLY_INVALID(HttpStatus.UNPROCESSABLE_ENTITY, "적용할 수 없는 요청입니다."),
-    CONTEXT_RUN_KEY_PAYLOAD_MISMATCH(HttpStatus.CONFLICT, "같은 실행 키에 다른 요청이 왔습니다."),
     CONTEXT_RUN_KEY_NOTE_MISMATCH(HttpStatus.CONFLICT, "다른 회의의 실행 키입니다."),
     CONTEXT_RUN_NOT_FOUND(HttpStatus.NOT_FOUND, "분석 실행을 찾을 수 없습니다."),
 }

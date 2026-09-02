@@ -38,7 +38,6 @@ val restdocsApiSpecVersion = "0.19.4"
 val mockWebServerVersion = "4.12.0"
 val awsSdkVersion = "2.31.24"
 val jsonCanonicalizationVersion = "1.1"
-val jtokkitVersion = "1.1.0"
 
 dependencies {
     // spring
@@ -88,7 +87,6 @@ dependencies {
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
     implementation("io.github.erdtman:java-json-canonicalization:$jsonCanonicalizationVersion")
-    implementation("com.knuddels:jtokkit:$jtokkitVersion")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.security:spring-security-test")
     testImplementation("org.springframework.restdocs:spring-restdocs-mockmvc")

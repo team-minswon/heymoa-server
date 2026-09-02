@@ -1,10 +1,10 @@
 package com.heymoa.note.presentation.ws
 
 import com.fasterxml.jackson.databind.ObjectMapper
-import com.heymoa.contextclassification.application.dto.NoteContextCandidateChangedEvent
-import com.heymoa.contextclassification.application.dto.NoteContextClassificationBatchAppliedEvent
-import com.heymoa.contextclassification.presentation.api.dto.ContextCandidateRevisionResponse
-import com.heymoa.contextclassification.presentation.api.dto.ContextClassificationAppliedRangeResponse
+import com.heymoa.contextclassification.application.dto.ProposalChangedEvent
+import com.heymoa.contextclassification.application.dto.TranscriptAnalysisRunAppliedEvent
+import com.heymoa.contextclassification.presentation.api.dto.ProposalRevisionResponse
+import com.heymoa.contextclassification.presentation.api.dto.TranscriptAnalysisRunRangeResponse
 import com.heymoa.contextclassification.presentation.api.dto.formatContextTimestamp
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.application.event.NoteMeetingStartedEvent
@@ -30,20 +30,20 @@ class NoteTopicEventListener(private val relay: NoteTopicRelay, private val mapp
             relay.publish(event.noteId, message)
         }.onFailure {
             when (event) {
-                is NoteContextCandidateChangedEvent ->
+                is ProposalChangedEvent ->
                     log.warn(
-                        "노트 후보 event 발행 실패: noteId={}, type={}, eventId={}, errorType={}",
+                        "노트 명제 event 발행 실패: noteId={}, type={}, eventId={}, errorType={}",
                         event.noteId,
-                        "context.candidate.changed",
+                        "proposal.changed",
                         event.eventId,
                         it.javaClass.simpleName,
                     )
 
-                is NoteContextClassificationBatchAppliedEvent ->
+                is TranscriptAnalysisRunAppliedEvent ->
                     log.warn(
-                        "노트 후보 event 발행 실패: noteId={}, type={}, eventId={}, errorType={}",
+                        "노트 명제 event 발행 실패: noteId={}, type={}, eventId={}, errorType={}",
                         event.noteId,
-                        "context.classification.batch.applied",
+                        "transcript-analysis-run.applied",
                         event.eventId,
                         it.javaClass.simpleName,
                     )
@@ -91,19 +91,19 @@ class NoteTopicMessageMapper(private val objectMapper: ObjectMapper) {
             transcriptionSessionId = event.transcriptionSessionId,
         )
 
-        is NoteContextCandidateChangedEvent -> NoteTopicMessage.ContextCandidateChanged(
+        is ProposalChangedEvent -> NoteTopicMessage.ProposalChanged(
             eventId = event.eventId,
             changeOrdinal = event.changeOrdinal,
             occurredAt = formatContextTimestamp(event.occurredAt),
-            candidate = ContextCandidateRevisionResponse.from(event.candidate),
+            proposal = ProposalRevisionResponse.from(event.proposal),
         )
 
-        is NoteContextClassificationBatchAppliedEvent -> {
-            val range = ContextClassificationAppliedRangeResponse.from(event.range)
+        is TranscriptAnalysisRunAppliedEvent -> {
+            val range = TranscriptAnalysisRunRangeResponse.from(event.range)
             check(range.appliedAt == formatContextTimestamp(event.occurredAt)) {
                 "batch event occurredAt과 적용 범위 appliedAt이 다릅니다."
             }
-            NoteTopicMessage.ContextClassificationBatchApplied(
+            NoteTopicMessage.TranscriptAnalysisRunApplied(
                 eventId = event.eventId,
                 occurredAt = range.appliedAt,
                 range = range,

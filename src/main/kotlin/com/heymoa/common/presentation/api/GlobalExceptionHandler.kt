@@ -18,14 +18,10 @@ import com.heymoa.common.domain.BaseException
 import com.heymoa.common.presentation.api.response.AppErrorDetail
 import com.heymoa.common.presentation.api.response.AppErrorType
 import com.heymoa.common.presentation.api.response.AppResponse
-import com.heymoa.contextclassification.application.ContextApplyInvalidException
-import com.heymoa.contextclassification.application.ContextRunKeyNoteMismatchException
-import com.heymoa.contextclassification.application.ContextRunKeyPayloadMismatchException
-import com.heymoa.contextclassification.application.ContextRunNotFoundException
-import com.heymoa.contextclassification.application.ContextSnapshotRangeInvalidException
-import com.heymoa.contextclassification.application.ContextSnapshotStaleException
-import com.heymoa.contextclassification.application.ContextTerminalReplayException
-import com.heymoa.contextclassification.presentation.api.dto.PayloadHashException
+import com.heymoa.contextclassification.application.exception.ContextApplyInvalidException
+import com.heymoa.contextclassification.application.exception.TranscriptAnalysisRunNotFoundException
+import com.heymoa.contextclassification.application.exception.TranscriptAnalysisRunNoteMismatchException
+import com.heymoa.contextclassification.application.exception.TranscriptAnalysisSnapshotRangeInvalidException
 import com.heymoa.diarization.application.exception.DiarizationNotMappedException
 import com.heymoa.diarization.application.exception.ParticipantNotInNoteException
 import com.heymoa.diarization.application.exception.SegmentNotDiarizedException
@@ -131,12 +127,10 @@ class GlobalExceptionHandler {
             is NotificationNotFoundException -> AppErrorType.NOTIFICATION_NOT_FOUND
             is ApprovalNotFoundException -> AppErrorType.APPROVAL_NOT_FOUND
             is NotApprovalOwnerException -> AppErrorType.NOT_APPROVAL_OWNER
-            is ContextSnapshotRangeInvalidException -> AppErrorType.CONTEXT_SNAPSHOT_RANGE_INVALID
-            is ContextSnapshotStaleException -> AppErrorType.CONTEXT_SNAPSHOT_STALE
-            is ContextApplyInvalidException, is PayloadHashException -> AppErrorType.CONTEXT_APPLY_INVALID
-            is ContextRunKeyPayloadMismatchException -> AppErrorType.CONTEXT_RUN_KEY_PAYLOAD_MISMATCH
-            is ContextRunKeyNoteMismatchException -> AppErrorType.CONTEXT_RUN_KEY_NOTE_MISMATCH
-            is ContextRunNotFoundException -> AppErrorType.CONTEXT_RUN_NOT_FOUND
+            is TranscriptAnalysisSnapshotRangeInvalidException -> AppErrorType.CONTEXT_SNAPSHOT_RANGE_INVALID
+            is ContextApplyInvalidException -> AppErrorType.CONTEXT_APPLY_INVALID
+            is TranscriptAnalysisRunNoteMismatchException -> AppErrorType.CONTEXT_RUN_KEY_NOTE_MISMATCH
+            is TranscriptAnalysisRunNotFoundException -> AppErrorType.CONTEXT_RUN_NOT_FOUND
             else -> AppErrorType.BAD_REQUEST
         }
         val response = when (e) {
@@ -241,13 +235,5 @@ class GlobalExceptionHandler {
         val errorType = AppErrorType.INTERNAL_SERVER_ERROR
         val response = AppResponse.error(errorType)
         return ResponseEntity(response, errorType.status)
-    }
-
-    @ExceptionHandler(ContextTerminalReplayException::class)
-    fun handleContextTerminalReplayException(e: ContextTerminalReplayException): ResponseEntity<String> {
-        log.warn("Context terminal 응답 replay: httpStatus={}", e.httpStatus)
-        return ResponseEntity.status(e.httpStatus)
-            .contentType(MediaType.APPLICATION_JSON)
-            .body(e.responseBody)
     }
 }
