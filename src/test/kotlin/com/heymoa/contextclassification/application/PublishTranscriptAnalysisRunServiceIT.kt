@@ -23,6 +23,7 @@ import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
+import io.micrometer.core.instrument.Metrics
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
@@ -75,7 +76,10 @@ class PublishTranscriptAnalysisRunServiceIT(
         )
 
         unpublish(noteId)
+        assertThat(gauge(TranscriptAnalysisMetrics.PUBLISH_PENDING)).isEqualTo(2.0)
+        assertThat(gauge(TranscriptAnalysisMetrics.PUBLISH_OLDEST_AGE)).isGreaterThanOrEqualTo(0.0)
         publishService(100)
+        assertThat(gauge(TranscriptAnalysisMetrics.PUBLISH_PENDING)).isZero()
 
         val changed = events.stream(ProposalChangedEvent::class.java).toList()
         assertThat(changed.map { it.proposal.proposalId to it.proposal.revision }).containsExactly(
@@ -159,6 +163,8 @@ class PublishTranscriptAnalysisRunServiceIT(
         assertThat(events.stream(TranscriptAnalysisRunAppliedEvent::class.java).toList()).isEmpty()
         assertThat(checkNotNull(runJpaRepository.findById(dropped.runId).get()).publishedAt).isNotNull()
     }
+
+    private fun gauge(name: String): Double = checkNotNull(Metrics.globalRegistry.find(name).gauge()).value()
 
     /** 커밋 직후 kick 이 먼저 표시하므로, 스위퍼 자체를 보려면 그것을 기다렸다가 다시 대기로 돌린다. */
     private fun unpublish(noteId: String) {
