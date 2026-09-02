@@ -248,6 +248,22 @@ class ApplyTranscriptAnalysisRunServiceIT(
         }.hasMessage(ContextApplyRejectReason.SEQUENCE_RANGE_INVALID.name)
         assertThatThrownBy { getRunService(noteId, TestTsid.of("run-rev")) }
             .isInstanceOf(TranscriptAnalysisRunNotFoundException::class.java)
+        assertThatThrownBy {
+            applyService(
+                command(
+                    noteId,
+                    "run-beyond",
+                    5,
+                    6,
+                    delta(
+                        CreateOperation,
+                        kind = ContextCandidateKind.ISSUE,
+                        content = "x",
+                        citations = supports(segments[4]),
+                    ),
+                ),
+            )
+        }.hasMessage(ContextApplyRejectReason.SEQUENCE_RANGE_INVALID.name)
     }
 
     @Test

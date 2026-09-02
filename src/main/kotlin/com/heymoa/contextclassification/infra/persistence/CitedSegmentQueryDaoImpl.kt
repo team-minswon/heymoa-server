@@ -20,6 +20,12 @@ class CitedSegmentQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Cite
             .associate { it.segmentId to it.sequence }
     }
 
+    override fun countInRange(noteId: String, fromSequence: Long, toSequence: Long): Long = queryFactory
+        .select(transcriptSegment.count())
+        .from(transcriptSegment)
+        .where(transcriptSegment.noteId.eq(noteId), transcriptSegment.sequence.between(fromSequence, toSequence))
+        .fetchOne() ?: 0L
+
     override fun findDisplay(noteId: String, segmentIds: Collection<String>): List<CitedSegmentDisplayProjection> {
         if (segmentIds.isEmpty()) return emptyList()
         return queryFactory

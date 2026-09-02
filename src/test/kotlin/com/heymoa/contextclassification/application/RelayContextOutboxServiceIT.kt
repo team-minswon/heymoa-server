@@ -12,6 +12,7 @@ import com.heymoa.contextclassification.domain.operation.Citation
 import com.heymoa.contextclassification.domain.operation.CreateOperation
 import com.heymoa.contextclassification.domain.operation.ProposalDelta
 import com.heymoa.contextclassification.domain.operation.ProposalDraft
+import com.heymoa.contextclassification.domain.operation.ReaffirmOperation
 import com.heymoa.contextclassification.domain.operation.ResolveOperation
 import com.heymoa.contextclassification.infra.persistence.ContextOutboxEventJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
@@ -94,6 +95,46 @@ class RelayContextOutboxServiceIT(
         events.clear()
         relayService(100)
         assertThat(events.stream(ProposalChangedEvent::class.java).toList()).isEmpty()
+    }
+
+    @Test
+    fun `릴레이 전에 REAFFIRM 이 끼어도 변경 이벤트는 그 변경 시점의 인용만 싣는다`(events: ApplicationEvents) {
+        val (noteId, segments) = note()
+        applyService(
+            command(
+                noteId,
+                "r1",
+                1,
+                1,
+                delta(
+                    CreateOperation,
+                    kind = ContextCandidateKind.DECISION,
+                    content = "결정",
+                    citations = supports(segments[0]),
+                ),
+            ),
+        )
+        val proposal = viewerQueryDao.findAllByNoteId(noteId).proposals.single()
+        applyService(
+            command(
+                noteId,
+                "r2",
+                2,
+                2,
+                delta(
+                    ReaffirmOperation,
+                    target = ProposalKey(proposal.proposalId, 1),
+                    citations = supports(segments[1]),
+                ),
+            ),
+        )
+
+        relayService(100)
+
+        val created = events.stream(ProposalChangedEvent::class.java).toList().single()
+        assertThat(created.proposal.citations.map { it.sequence }).containsExactly(1)
+        assertThat(created.proposal.lastCitedSequence).isEqualTo(1)
+        assertThat(viewerQueryDao.findAllByNoteId(noteId).proposals.single().lastCitedSequence).isEqualTo(2)
     }
 
     private fun note(): Pair<String, List<String>> {

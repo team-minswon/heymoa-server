@@ -29,10 +29,13 @@ class ProposalViewerQueryDaoImpl(
     }
 
     override fun findRevisionsOfChange(changeId: Long): List<ProposalRevisionProjection> =
-        project(proposalQueryDao.findByOriginChangeId(changeId))
+        project(proposalQueryDao.findByOriginChangeId(changeId), asOfChangeId = changeId)
 
-    /** [proposals] 는 명제·판 순이어야 한다. head 의 lastCitedSequence 는 그 아래 판의 인용까지 본다. */
-    private fun project(proposals: List<Proposal>): List<ProposalRevisionProjection> {
+    /**
+     * [proposals] 는 명제·판 순이어야 한다. head 의 lastCitedSequence 는 그 아래 판의 인용까지 본다.
+     * [asOfChangeId] 를 주면 그 변경까지의 인용만 본다 — 같은 outbox 행이 언제 중계돼도 같은 내용이어야 한다.
+     */
+    private fun project(proposals: List<Proposal>, asOfChangeId: Long? = null): List<ProposalRevisionProjection> {
         if (proposals.isEmpty()) return emptyList()
         val changes = proposalQueryDao.findChangesByIds(
             proposals.map {
@@ -47,6 +50,7 @@ class ProposalViewerQueryDaoImpl(
         return proposals.map { revision ->
             val change = changes.getValue(revision.originChangeId)
             val own = citations[revision.key.proposalId].orEmpty()
+                .filter { asOfChangeId == null || it.originChangeId <= asOfChangeId }
             ProposalRevisionProjection(
                 proposalId = revision.key.proposalId,
                 revision = revision.key.revision,

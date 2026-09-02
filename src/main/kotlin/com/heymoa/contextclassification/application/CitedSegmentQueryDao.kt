@@ -7,4 +7,6 @@ interface CitedSegmentQueryDao {
     fun findSequences(noteId: String, segmentIds: Collection<String>): Map<String, Long>
 
     fun findDisplay(noteId: String, segmentIds: Collection<String>): List<CitedSegmentDisplayProjection>
+
+    fun countInRange(noteId: String, fromSequence: Long, toSequence: Long): Long
 }

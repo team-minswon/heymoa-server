@@ -62,6 +62,10 @@ class ApplyTranscriptAnalysisRunHandler(
             return runQueryDao.findResult(run)
         }
 
+        val batchSize = command.toSequence - command.fromSequence + 1
+        if (citedSegmentQueryDao.countInRange(command.noteId, command.fromSequence, command.toSequence) != batchSize) {
+            invalid(ContextApplyRejectReason.SEQUENCE_RANGE_INVALID)
+        }
         val heads = proposalQueryDao.findHeads(command.noteId).associateBy { it.key.proposalId }
         val sequences = citedSegmentQueryDao.findSequences(command.noteId, citedSegmentIds(command))
         validate(command, heads, sequences)
