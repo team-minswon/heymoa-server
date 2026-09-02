@@ -8,6 +8,7 @@ import com.heymoa.support.postgres.PostgresContainerInitializer
 import com.heymoa.support.postgres.PostgresDataCleanupExtension
 import com.heymoa.support.soniox.MockSonioxInitializer
 import com.heymoa.support.soniox.MockSonioxResetExtension
+import com.heymoa.support.valkey.ValkeyContainerInitializer
 import com.heymoa.user.domain.User
 import io.restassured.RestAssured
 import io.restassured.builder.RequestSpecBuilder
@@ -40,6 +41,7 @@ import org.springframework.test.context.TestConstructor
         PostgresContainerInitializer::class,
         MockSonioxInitializer::class,
         MockServerInitializer::class,
+        ValkeyContainerInitializer::class,
     ],
 )
 @ExtendWith(
