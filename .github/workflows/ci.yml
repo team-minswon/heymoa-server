@@ -26,7 +26,9 @@ concurrency:
 jobs:
   build:
     name: Build and format
-    runs-on: ubuntu-latest
+    # GitHub 호스티드는 private 저장소에서 **2 vCPU 고정**입니다(플랜과 무관합니다 — 플랜이
+    # 정하는 것은 무료 분 한도이고, 더 큰 러너는 Team 이상입니다). 첫 실행이 8분 24초였습니다.
+    runs-on: self-hosted
     timeout-minutes: 15
 
     steps:

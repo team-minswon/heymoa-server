@@ -27,13 +27,23 @@ env:
 jobs:
   image:
     name: Build and push image
-    # 프로덕션이 t4g(ARM)이고 Fargate 도 ARM 으로 갑니다. x86 이미지를 올리면
-    # `exec format error` 로 죽습니다. private 저장소에서도 이 러너를 쓸 수 있고
-    # 플랜의 무료 분에 그대로 들어갑니다 (2026-01-29 부터).
-    runs-on: ubuntu-24.04-arm
+    runs-on: self-hosted
     timeout-minutes: 30
 
     steps:
+      # 🔴 **러너가 ARM 이 아니면 여기서 죽습니다.** 프로덕션이 t4g(ARM)이고 Fargate 도
+      # ARM 으로 가는데, x86 러너에서 구우면 x86 이미지가 나와 태스크가
+      # `exec format error` 로 죽습니다. 그 실패는 **컨테이너 로그에 안 남으므로**
+      # (`logConfiguration` 을 안 켰습니다) 여기서 크게 죽는 편이 낫습니다.
+      - name: Fail unless the runner is ARM64
+        run: |
+          arch="$(uname -m)"
+          echo "runner arch: ${arch}"
+          if [ "${arch}" != "aarch64" ] && [ "${arch}" != "arm64" ]; then
+            echo "::error::ARM64 러너가 아닙니다 (${arch}). x86 이미지는 Fargate 에서 exec format error 로 죽습니다."
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
 
       - name: Assume AWS role
