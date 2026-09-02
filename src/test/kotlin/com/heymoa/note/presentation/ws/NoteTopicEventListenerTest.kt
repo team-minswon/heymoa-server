@@ -1,17 +1,17 @@
 package com.heymoa.note.presentation.ws
 
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
-import com.heymoa.contextclassification.application.dto.ContextCandidateEvidenceProjection
-import com.heymoa.contextclassification.application.dto.ContextCandidateOperation
-import com.heymoa.contextclassification.application.dto.ContextCandidateRevisionProjection
-import com.heymoa.contextclassification.application.dto.ContextCandidateRevisionSource
-import com.heymoa.contextclassification.application.dto.ContextClassificationAppliedRangeProjection
-import com.heymoa.contextclassification.application.dto.NoteContextCandidateChangedEvent
-import com.heymoa.contextclassification.application.dto.NoteContextClassificationBatchAppliedEvent
+import com.heymoa.contextclassification.application.dto.ProposalChangedEvent
+import com.heymoa.contextclassification.application.dto.ProposalCitationProjection
+import com.heymoa.contextclassification.application.dto.ProposalRevisionProjection
+import com.heymoa.contextclassification.application.dto.TranscriptAnalysisRunAppliedEvent
+import com.heymoa.contextclassification.application.dto.TranscriptAnalysisRunRangeProjection
 import com.heymoa.contextclassification.domain.ContextCandidateKind
+import com.heymoa.contextclassification.domain.ContextCandidateOperation
+import com.heymoa.contextclassification.domain.ContextCandidateRevisionSource
 import com.heymoa.contextclassification.domain.ContextCandidateStatus
-import com.heymoa.contextclassification.domain.ContextClassificationRunStatus
 import com.heymoa.contextclassification.domain.ContextEvidenceRole
+import com.heymoa.contextclassification.domain.TranscriptAnalysisRunStatus
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.application.event.NoteRecordingStartedEvent
 import com.heymoa.note.application.event.NoteTranscriptFinalEvent
@@ -59,46 +59,46 @@ class NoteTopicEventListenerTest :
             }
 
             it("후보 변경 event를 REST와 같은 13개 field message로 바꾼다") {
-                val event = NoteContextCandidateChangedEvent(
+                val event = ProposalChangedEvent(
                     eventId = EVENT_ID,
                     noteId = NOTE_ID,
                     changeOrdinal = 2,
                     occurredAt = OCCURRED_AT,
-                    candidate = resolvedResultCandidate(),
+                    proposal = resolvedResultCandidate(),
                 )
 
-                mapper.from(event) shouldBe NoteTopicMessage.ContextCandidateChanged(
+                mapper.from(event) shouldBe NoteTopicMessage.ProposalChanged(
                     eventId = EVENT_ID,
                     changeOrdinal = 2,
                     occurredAt = "2026-08-25T01:02:03.456Z",
-                    candidate = com.heymoa.contextclassification.presentation.api.dto.ContextCandidateRevisionResponse
-                        .from(event.candidate),
+                    proposal = com.heymoa.contextclassification.presentation.api.dto.ProposalRevisionResponse
+                        .from(event.proposal),
                 )
             }
 
             it("batch event의 저장 시각과 range appliedAt을 같은 값으로 보낸다") {
-                val event = NoteContextClassificationBatchAppliedEvent(
+                val event = TranscriptAnalysisRunAppliedEvent(
                     eventId = EVENT_ID,
                     noteId = NOTE_ID,
                     occurredAt = OCCURRED_AT,
-                    range = ContextClassificationAppliedRangeProjection(
-                        runKey = "0J0000000RN42",
+                    range = TranscriptAnalysisRunRangeProjection(
+                        runId = "0J0000000RN42",
                         fromSequence = 25,
                         toSequence = 32,
                         fromStartedAtMs = 10_000,
                         toEndedAtMs = 20_000,
-                        applyStatus = ContextClassificationRunStatus.PARTIAL_RECORDED,
+                        applyStatus = TranscriptAnalysisRunStatus.PARTIAL_RECORDED,
                         rawDeltaSaturated = true,
                         semanticUnitSaturated = false,
                         appliedAt = OCCURRED_AT,
                     ),
                 )
 
-                val message = mapper.from(event) as NoteTopicMessage.ContextClassificationBatchApplied
+                val message = mapper.from(event) as NoteTopicMessage.TranscriptAnalysisRunApplied
                 message.occurredAt shouldBe "2026-08-25T01:02:03.456Z"
                 message.occurredAt shouldBe message.range.appliedAt
                 message.eventId shouldBe EVENT_ID
-                message.range.runKey shouldBe "0J0000000RN42"
+                message.range.runId shouldBe "0J0000000RN42"
             }
         }
 
@@ -133,12 +133,12 @@ class NoteTopicEventListenerTest :
                 val listener = NoteTopicEventListener(relay, mapper)
 
                 listener.publish(
-                    NoteContextCandidateChangedEvent(
+                    ProposalChangedEvent(
                         eventId = EVENT_ID,
                         noteId = NOTE_ID,
                         changeOrdinal = 0,
                         occurredAt = OCCURRED_AT,
-                        candidate = resolvedResultCandidate(),
+                        proposal = resolvedResultCandidate(),
                     ),
                 )
             }
@@ -146,17 +146,17 @@ class NoteTopicEventListenerTest :
             it("batch 저장 시각 불변식 위반은 broker 장애처럼 삼키지 않는다") {
                 val relay = mockk<NoteTopicRelay>()
                 val listener = NoteTopicEventListener(relay, mapper)
-                val event = NoteContextClassificationBatchAppliedEvent(
+                val event = TranscriptAnalysisRunAppliedEvent(
                     eventId = EVENT_ID,
                     noteId = NOTE_ID,
                     occurredAt = OCCURRED_AT,
-                    range = ContextClassificationAppliedRangeProjection(
-                        runKey = "0J0000000RN42",
+                    range = TranscriptAnalysisRunRangeProjection(
+                        runId = "0J0000000RN42",
                         fromSequence = 25,
                         toSequence = 32,
                         fromStartedAtMs = 10_000,
                         toEndedAtMs = 20_000,
-                        applyStatus = ContextClassificationRunStatus.APPLIED,
+                        applyStatus = TranscriptAnalysisRunStatus.APPLIED,
                         rawDeltaSaturated = false,
                         semanticUnitSaturated = false,
                         appliedAt = OCCURRED_AT.plusSeconds(1),
@@ -179,8 +179,8 @@ class NoteTopicEventListenerTest :
         private const val QUESTION_ID = "0HZX2K7M9Q4AH"
         private val OCCURRED_AT = Instant.parse("2026-08-25T01:02:03.456789Z")
 
-        private fun resolvedResultCandidate() = ContextCandidateRevisionProjection(
-            candidateId = CANDIDATE_ID,
+        private fun resolvedResultCandidate() = ProposalRevisionProjection(
+            proposalId = CANDIDATE_ID,
             revision = 1,
             kind = ContextCandidateKind.DECISION,
             status = ContextCandidateStatus.OPEN,
@@ -188,20 +188,22 @@ class NoteTopicEventListenerTest :
             content = "출시일을 확정했습니다.",
             operation = ContextCandidateOperation.RESOLVE,
             revisionSource = ContextCandidateRevisionSource.LIVE,
-            evidenceLinks = listOf(
-                ContextCandidateEvidenceProjection(
+            citations = listOf(
+                ProposalCitationProjection(
                     segmentId = SEGMENT_ID,
                     sequence = 8,
                     role = ContextEvidenceRole.SUPPORTS,
                     text = "출시일은 9월 1일입니다.",
                     startedAtMs = 5_000,
                     endedAtMs = 8_000,
+                    metadata = "{}",
                 ),
             ),
-            createdSequence = 8,
-            lastEvidenceSequence = 8,
+            originSequence = 8,
+            lastCitedSequence = 8,
             aiSemanticRevisionCount = 0,
-            resolvesCandidateId = QUESTION_ID,
+            resolvesProposalId = QUESTION_ID,
+            metadata = "{}",
         )
     }
 }

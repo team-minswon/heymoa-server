@@ -1,9 +1,9 @@
 package com.heymoa.note.presentation.ws
 
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
-import com.heymoa.contextclassification.application.dto.ContextClassificationAppliedRangeProjection
-import com.heymoa.contextclassification.application.dto.NoteContextClassificationBatchAppliedEvent
-import com.heymoa.contextclassification.domain.ContextClassificationRunStatus
+import com.heymoa.contextclassification.application.dto.TranscriptAnalysisRunAppliedEvent
+import com.heymoa.contextclassification.application.dto.TranscriptAnalysisRunRangeProjection
+import com.heymoa.contextclassification.domain.TranscriptAnalysisRunStatus
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.application.event.NoteTranscriptFinalEvent
 import com.heymoa.note.presentation.ws.dto.NoteTopicMessage
@@ -29,17 +29,17 @@ class NoteTopicEventListenerFailureTest :
 
                 shouldNotThrowAny {
                     listener.publish(
-                        NoteContextClassificationBatchAppliedEvent(
+                        TranscriptAnalysisRunAppliedEvent(
                             eventId = EVENT_ID,
                             noteId = NOTE_ID,
                             occurredAt = OCCURRED_AT,
-                            range = ContextClassificationAppliedRangeProjection(
-                                runKey = "0J0000000RN42",
+                            range = TranscriptAnalysisRunRangeProjection(
+                                runId = "0J0000000RN42",
                                 fromSequence = 25,
                                 toSequence = 32,
                                 fromStartedAtMs = 10_000,
                                 toEndedAtMs = 20_000,
-                                applyStatus = ContextClassificationRunStatus.APPLIED,
+                                applyStatus = TranscriptAnalysisRunStatus.APPLIED,
                                 rawDeltaSaturated = false,
                                 semanticUnitSaturated = false,
                                 appliedAt = OCCURRED_AT,
@@ -62,7 +62,7 @@ class NoteTopicEventListenerFailureTest :
                 }
 
                 verify(exactly = 1) {
-                    relay.publish(NOTE_ID, any<NoteTopicMessage.ContextClassificationBatchApplied>())
+                    relay.publish(NOTE_ID, any<NoteTopicMessage.TranscriptAnalysisRunApplied>())
                 }
                 verify(exactly = 1) { relay.publish(NOTE_ID, any<NoteTopicMessage.TranscriptFinal>()) }
                 verify(exactly = 1) { relay.publish(NOTE_ID, any<NoteTopicMessage.MeetingEnded>()) }

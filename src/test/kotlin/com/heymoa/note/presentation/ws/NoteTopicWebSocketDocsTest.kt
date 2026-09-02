@@ -1,15 +1,15 @@
 package com.heymoa.note.presentation.ws
 
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
-import com.heymoa.contextclassification.application.dto.ContextCandidateOperation
-import com.heymoa.contextclassification.application.dto.ContextCandidateRevisionSource
 import com.heymoa.contextclassification.domain.ContextCandidateKind
+import com.heymoa.contextclassification.domain.ContextCandidateOperation
+import com.heymoa.contextclassification.domain.ContextCandidateRevisionSource
 import com.heymoa.contextclassification.domain.ContextCandidateStatus
 import com.heymoa.contextclassification.domain.ContextEvidenceRole
-import com.heymoa.contextclassification.presentation.api.dto.ContextCandidateEvidenceResponse
-import com.heymoa.contextclassification.presentation.api.dto.ContextCandidateRevisionResponse
-import com.heymoa.contextclassification.presentation.api.dto.ContextClassificationAppliedRangeResponse
-import com.heymoa.contextclassification.presentation.api.dto.ContextClassificationApplyStatus
+import com.heymoa.contextclassification.presentation.api.dto.ProposalCitationResponse
+import com.heymoa.contextclassification.presentation.api.dto.ProposalRevisionResponse
+import com.heymoa.contextclassification.presentation.api.dto.TranscriptAnalysisApplyStatus
+import com.heymoa.contextclassification.presentation.api.dto.TranscriptAnalysisRunRangeResponse
 import com.heymoa.note.presentation.ws.dto.NoteTopicMessage
 import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.asyncapi.AsyncApiContract
@@ -62,12 +62,12 @@ class NoteTopicWebSocketDocsTest {
         "NoteRecordingStoppedEvent" to NoteTopicMessage.RecordingStopped(
             transcriptionSessionId = DocsFixtures.SESSION_ID,
         ),
-        "ContextCandidateChanged" to NoteTopicMessage.ContextCandidateChanged(
+        "ProposalChanged" to NoteTopicMessage.ProposalChanged(
             eventId = DocsFixtures.ANALYSIS_ID,
             changeOrdinal = 1,
             occurredAt = "2026-08-25T01:02:03.456Z",
-            candidate = ContextCandidateRevisionResponse(
-                candidateId = DocsFixtures.NOTE_ID,
+            proposal = ProposalRevisionResponse(
+                proposalId = DocsFixtures.NOTE_ID,
                 revision = 1,
                 operation = ContextCandidateOperation.RESOLVE,
                 revisionSource = ContextCandidateRevisionSource.LIVE,
@@ -78,9 +78,9 @@ class NoteTopicWebSocketDocsTest {
                 createdSequence = 8,
                 lastEvidenceSequence = 8,
                 aiSemanticRevisionCount = 0,
-                resolvesCandidateId = DocsFixtures.PROJECT_ID,
-                evidence = listOf(
-                    ContextCandidateEvidenceResponse(
+                resolvesProposalId = DocsFixtures.PROJECT_ID,
+                citations = listOf(
+                    ProposalCitationResponse(
                         segmentId = DocsFixtures.SEGMENT_ID,
                         sequence = 8,
                         startedAtMs = 5_000,
@@ -91,12 +91,12 @@ class NoteTopicWebSocketDocsTest {
                 ),
             ),
         ),
-        "ContextClassificationBatchApplied" to NoteTopicMessage.ContextClassificationBatchApplied(
+        "TranscriptAnalysisRunApplied" to NoteTopicMessage.TranscriptAnalysisRunApplied(
             eventId = DocsFixtures.MEETING_ITEM_ID,
             occurredAt = "2026-08-25T01:02:03.456Z",
-            range = ContextClassificationAppliedRangeResponse(
-                runKey = "0J0000000RN42",
-                applyStatus = ContextClassificationApplyStatus.PARTIAL_RECORDED,
+            range = TranscriptAnalysisRunRangeResponse(
+                runId = "0J0000000RN42",
+                applyStatus = TranscriptAnalysisApplyStatus.PARTIAL_RECORDED,
                 fromSequence = 25,
                 toSequence = 32,
                 fromStartedAtMs = 10_000,

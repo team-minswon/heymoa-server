@@ -1,12 +1,9 @@
-Sha256: &sha256
-  type: string
-  pattern: '^[0-9a-f]{64}$'
 Tsid: &tsid
   type: string
   pattern: '^[0-9A-HJKMNP-TV-Z]{13}$'
   minLength: 13
   maxLength: 13
-RunKey:
+RunId:
   type: string
   pattern: '^[0-9A-HJKMNP-TV-Z]{13}$'
   minLength: 13
@@ -16,10 +13,10 @@ UtcMillisTimestamp: &utcMillis
   type: string
   format: date-time
   pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$'
-CandidateKind: &candidateKind
+ProposalKind: &proposalKind
   type: string
   enum: [AGENDA, DECISION, ACTION_ITEM, ISSUE, QUESTION, STATUS_REPORT, INSIGHT]
-ContextCandidateEvidence:
+ProposalCitation:
   type: object
   additionalProperties: false
   required: [segmentId, sequence, startedAtMs, endedAtMs, text, role]
@@ -30,12 +27,12 @@ ContextCandidateEvidence:
     endedAtMs: {type: integer, format: int64, minimum: 0}
     text: {type: string}
     role: {type: string, enum: [SUPPORTS, REFUTES, CONDITIONS, RETRACTS, REFERENCES]}
-ContextCandidateRevision:
+ProposalRevision:
   type: object
   additionalProperties: false
-  required: [candidateId, revision, operation, revisionSource, kind, status, closeReason, content, createdSequence, lastEvidenceSequence, aiSemanticRevisionCount, resolvesCandidateId, evidence]
+  required: [proposalId, revision, operation, revisionSource, kind, status, closeReason, content, createdSequence, lastEvidenceSequence, aiSemanticRevisionCount, resolvesProposalId, citations]
   properties:
-    candidateId: {__REF__: '#/components/schemas/Tsid'}
+    proposalId: {__REF__: '#/components/schemas/Tsid'}
     revision: {type: integer, format: int64, minimum: 1}
     operation:
       type: string
@@ -45,32 +42,32 @@ ContextCandidateRevision:
       type: string
       enum: [LIVE]
       description: v1 생산값은 LIVE다. POSTPROCESS는 실제 producer 이슈와 web parser의 선행 수용이 준비된 뒤 additive change로 추가한다.
-    kind: {__REF__: '#/components/schemas/CandidateKind'}
+    kind: {__REF__: '#/components/schemas/ProposalKind'}
     status: {type: string, enum: [OPEN, CLOSED]}
     closeReason: {type: string, nullable: true, enum: [RETRACTED, RESOLVED, null]}
     content:
       type: string
       minLength: 1
       maxLength: 500
-      description: NFC이며 classifier tiktoken:0.13.0:o200k_base 기준 512 tokens 이하다
+      description: NFC이며 code point 500 이하다
     createdSequence: {type: integer, format: int64, minimum: 1}
     lastEvidenceSequence: {type: integer, format: int64, minimum: 1}
     aiSemanticRevisionCount: {type: integer, format: int32, minimum: 0}
-    resolvesCandidateId:
+    resolvesProposalId:
       type: string
       nullable: true
       pattern: '^[0-9A-HJKMNP-TV-Z]{13}$'
       minLength: 13
       maxLength: 13
-      description: RESOLVE result면 닫힌 Question candidate ID, 아니면 null
-    evidence: {type: array, items: {__REF__: '#/components/schemas/ContextCandidateEvidence'}}
+      description: RESOLVE result면 닫힌 Question proposal ID, 아니면 null
+    citations: {type: array, items: {__REF__: '#/components/schemas/ProposalCitation'}}
   oneOf:
-    - title: OpenCandidate
+    - title: OpenProposal
       required: [status, closeReason]
       properties:
         status: {type: string, enum: [OPEN]}
         closeReason: {nullable: true, enum: [null]}
-    - title: RetractedCandidate
+    - title: RetractedProposal
       required: [status, closeReason]
       properties:
         status: {type: string, enum: [CLOSED]}
@@ -81,12 +78,12 @@ ContextCandidateRevision:
         kind: {type: string, enum: [QUESTION]}
         status: {type: string, enum: [CLOSED]}
         closeReason: {type: string, enum: [RESOLVED]}
-ContextClassificationAppliedRange:
+TranscriptAnalysisRunRange:
   type: object
   additionalProperties: false
-  required: [runKey, applyStatus, fromSequence, toSequence, fromStartedAtMs, toEndedAtMs, rawDeltaSaturated, semanticUnitSaturated, appliedAt]
+  required: [runId, applyStatus, fromSequence, toSequence, fromStartedAtMs, toEndedAtMs, rawDeltaSaturated, semanticUnitSaturated, appliedAt]
   properties:
-    runKey: {__REF__: '#/components/schemas/RunKey'}
+    runId: {__REF__: '#/components/schemas/RunId'}
     applyStatus: {type: string, enum: [APPLIED, PARTIAL_RECORDED]}
     fromSequence: {type: integer, format: int64, minimum: 1}
     toSequence: {type: integer, format: int64, minimum: 1}
@@ -121,15 +118,14 @@ SnapshotBatch:
     fromSequence: {type: integer, format: int64, minimum: 1}
     toSequence: {type: integer, format: int64, minimum: 1}
     segments: {type: array, minItems: 1, items: {__REF__: '#/components/schemas/SnapshotSegment'}}
-CandidateHead:
+ProposalHead:
   type: object
   additionalProperties: false
-  required: [candidateId, ordinal, revision, kind, status, closeReason, content, createdSequence, lastEvidenceSequence, aiSemanticRevisionCount]
+  required: [proposalId, revision, kind, status, closeReason, content, createdSequence, lastEvidenceSequence, aiSemanticRevisionCount]
   properties:
-    candidateId: {__REF__: '#/components/schemas/Tsid'}
-    ordinal: {type: integer, minimum: 1}
+    proposalId: {__REF__: '#/components/schemas/Tsid'}
     revision: {type: integer, format: int64, minimum: 1}
-    kind: {__REF__: '#/components/schemas/CandidateKind'}
+    kind: {__REF__: '#/components/schemas/ProposalKind'}
     status: {type: string, enum: [OPEN, CLOSED]}
     closeReason: {type: string, enum: [RETRACTED, RESOLVED], nullable: true}
     content: {type: string, minLength: 1, maxLength: 500}
@@ -137,12 +133,12 @@ CandidateHead:
     lastEvidenceSequence: {type: integer, format: int64, minimum: 1}
     aiSemanticRevisionCount: {type: integer, minimum: 0}
   oneOf:
-    - title: OpenCandidate
+    - title: OpenProposal
       required: [status, closeReason]
       properties:
         status: {type: string, enum: [OPEN]}
         closeReason: {nullable: true, enum: [null]}
-    - title: RetractedCandidate
+    - title: RetractedProposal
       required: [status, closeReason]
       properties:
         status: {type: string, enum: [CLOSED]}
@@ -153,162 +149,3 @@ CandidateHead:
         kind: {type: string, enum: [QUESTION]}
         status: {type: string, enum: [CLOSED]}
         closeReason: {type: string, enum: [RESOLVED]}
-RenderedLine:
-  type: object
-  additionalProperties: false
-  required: [line, source, segmentId, sequence, startOffset, endOffset, renderedTextHash]
-  properties:
-    line: {type: integer, minimum: 1}
-    source: {type: string, enum: [WINDOW, BATCH]}
-    segmentId: {__REF__: '#/components/schemas/Tsid'}
-    sequence: {type: integer, format: int64, minimum: 1}
-    startOffset: {type: integer, minimum: 0}
-    endOffset: {type: integer, minimum: 1}
-    renderedTextHash: {__REF__: '#/components/schemas/Sha256'}
-ShortlistedCandidate:
-  type: object
-  additionalProperties: false
-  required: [ordinal, candidateId, channel]
-  properties:
-    ordinal: {type: integer, minimum: 1}
-    candidateId: {__REF__: '#/components/schemas/Tsid'}
-    channel: {type: string, enum: [RECENT, KIND_LEXICAL, HYBRID]}
-Evidence:
-  type: object
-  additionalProperties: false
-  required: [role, line]
-  properties:
-    role: {type: string, enum: [SUPPORTS, REFUTES, CONDITIONS, RETRACTS, REFERENCES]}
-    line: {type: integer, minimum: 1}
-ContextAnchors:
-  type: array
-  maxItems: 3
-  items: {type: integer, minimum: 1}
-CreateDelta:
-  type: object
-  additionalProperties: false
-  required: [outputOrdinal, operation, resultKind, content, evidence, contextAnchors]
-  properties:
-    outputOrdinal: {type: integer, minimum: 0, maximum: 6}
-    operation: {type: string, enum: [CREATE]}
-    resultKind: {__REF__: '#/components/schemas/CandidateKind'}
-    content: {type: string, minLength: 1, maxLength: 500}
-    evidence: {type: array, minItems: 1, maxItems: 3, items: {__REF__: '#/components/schemas/Evidence'}}
-    contextAnchors: {__REF__: '#/components/schemas/ContextAnchors'}
-AmendDelta:
-  type: object
-  additionalProperties: false
-  required: [outputOrdinal, operation, targetCandidateId, expectedTargetRevision, content, evidence, contextAnchors]
-  properties:
-    outputOrdinal: {type: integer, minimum: 0, maximum: 6}
-    operation: {type: string, enum: [AMEND]}
-    targetCandidateId: {__REF__: '#/components/schemas/Tsid'}
-    expectedTargetRevision: {type: integer, format: int64, minimum: 1}
-    content: {type: string, minLength: 1, maxLength: 500}
-    evidence: {type: array, minItems: 1, maxItems: 3, items: {__REF__: '#/components/schemas/Evidence'}}
-    contextAnchors: {__REF__: '#/components/schemas/ContextAnchors'}
-CorrectDelta:
-  type: object
-  additionalProperties: false
-  required: [outputOrdinal, operation, targetCandidateId, expectedTargetRevision, content, evidence, contextAnchors]
-  properties:
-    outputOrdinal: {type: integer, minimum: 0, maximum: 6}
-    operation: {type: string, enum: [CORRECT]}
-    targetCandidateId: {__REF__: '#/components/schemas/Tsid'}
-    expectedTargetRevision: {type: integer, format: int64, minimum: 1}
-    content: {type: string, minLength: 1, maxLength: 500}
-    evidence: {type: array, minItems: 2, maxItems: 3, items: {__REF__: '#/components/schemas/Evidence'}}
-    contextAnchors: {__REF__: '#/components/schemas/ContextAnchors'}
-RetractDelta:
-  type: object
-  additionalProperties: false
-  required: [outputOrdinal, operation, targetCandidateId, expectedTargetRevision, evidence, contextAnchors]
-  properties:
-    outputOrdinal: {type: integer, minimum: 0, maximum: 6}
-    operation: {type: string, enum: [RETRACT]}
-    targetCandidateId: {__REF__: '#/components/schemas/Tsid'}
-    expectedTargetRevision: {type: integer, format: int64, minimum: 1}
-    evidence: {type: array, minItems: 1, maxItems: 3, items: {__REF__: '#/components/schemas/Evidence'}}
-    contextAnchors: {__REF__: '#/components/schemas/ContextAnchors'}
-ResolveResult:
-  type: object
-  additionalProperties: false
-  required: [resultOrdinal, resultKind, content, evidence, contextAnchors]
-  properties:
-    resultOrdinal: {type: integer, minimum: 0, maximum: 2}
-    resultKind: {type: string, enum: [AGENDA, DECISION, ACTION_ITEM, ISSUE, STATUS_REPORT, INSIGHT]}
-    content: {type: string, minLength: 1, maxLength: 500}
-    evidence: {type: array, minItems: 1, maxItems: 3, items: {__REF__: '#/components/schemas/Evidence'}}
-    contextAnchors: {__REF__: '#/components/schemas/ContextAnchors'}
-ResolveDelta:
-  type: object
-  additionalProperties: false
-  required: [outputOrdinal, operation, targetCandidateId, expectedTargetRevision, results]
-  properties:
-    outputOrdinal: {type: integer, minimum: 0, maximum: 6}
-    operation: {type: string, enum: [RESOLVE]}
-    targetCandidateId: {__REF__: '#/components/schemas/Tsid'}
-    expectedTargetRevision: {type: integer, format: int64, minimum: 1}
-    results: {type: array, minItems: 1, maxItems: 3, items: {__REF__: '#/components/schemas/ResolveResult'}}
-ReaffirmDelta:
-  type: object
-  additionalProperties: false
-  required: [outputOrdinal, operation, targetCandidateId, expectedTargetRevision, evidence, contextAnchors]
-  properties:
-    outputOrdinal: {type: integer, minimum: 0, maximum: 6}
-    operation: {type: string, enum: [REAFFIRM]}
-    targetCandidateId: {__REF__: '#/components/schemas/Tsid'}
-    expectedTargetRevision: {type: integer, format: int64, minimum: 1}
-    evidence: {type: array, minItems: 1, maxItems: 3, items: {__REF__: '#/components/schemas/Evidence'}}
-    contextAnchors: {__REF__: '#/components/schemas/ContextAnchors'}
-ResolvedDelta:
-  oneOf:
-    - {__REF__: '#/components/schemas/CreateDelta'}
-    - {__REF__: '#/components/schemas/AmendDelta'}
-    - {__REF__: '#/components/schemas/CorrectDelta'}
-    - {__REF__: '#/components/schemas/RetractDelta'}
-    - {__REF__: '#/components/schemas/ResolveDelta'}
-    - {__REF__: '#/components/schemas/ReaffirmDelta'}
-  discriminator:
-    propertyName: operation
-    mapping:
-      CREATE: '#/components/schemas/CreateDelta'
-      AMEND: '#/components/schemas/AmendDelta'
-      CORRECT: '#/components/schemas/CorrectDelta'
-      RETRACT: '#/components/schemas/RetractDelta'
-      RESOLVE: '#/components/schemas/ResolveDelta'
-      REAFFIRM: '#/components/schemas/ReaffirmDelta'
-DroppedDelta:
-  type: object
-  additionalProperties: false
-  required: [outputOrdinal, reason, rawDelta]
-  properties:
-    outputOrdinal: {type: integer, minimum: 0, maximum: 6}
-    reason: {__REF__: '#/components/schemas/DropReason'}
-    rawDelta: {}
-ApplyRunRequest:
-  type: object
-  additionalProperties: false
-  required: [schemaVersion, snapshotKey, payloadHash, fromSequence, toSequence, contextFromSequence, modelVersion, promptVersion, tokenizerVersion, shortlistVersion, renderedLineMap, shortlist, rawDeltaCount, semanticUnitCount, deltas, drops, partialInvalid, rawDeltaSaturated, semanticUnitSaturated, runStartedAt, runCompletedAt]
-  properties:
-    schemaVersion: {type: integer, enum: [1]}
-    snapshotKey: {__REF__: '#/components/schemas/Sha256'}
-    payloadHash: {__REF__: '#/components/schemas/Sha256'}
-    fromSequence: {type: integer, format: int64, minimum: 1}
-    toSequence: {type: integer, format: int64, minimum: 1}
-    contextFromSequence: {type: integer, format: int64, minimum: 1, nullable: true}
-    modelVersion: {type: string, minLength: 1}
-    promptVersion: {type: string, minLength: 1}
-    tokenizerVersion: {type: string, minLength: 1}
-    shortlistVersion: {type: string, enum: [v1]}
-    renderedLineMap: {type: array, items: {__REF__: '#/components/schemas/RenderedLine'}}
-    shortlist: {type: array, maxItems: 12, items: {__REF__: '#/components/schemas/ShortlistedCandidate'}}
-    rawDeltaCount: {type: integer, minimum: 0, maximum: 7}
-    semanticUnitCount: {type: integer, minimum: 0, maximum: 7}
-    deltas: {type: array, maxItems: 7, items: {__REF__: '#/components/schemas/ResolvedDelta'}}
-    drops: {type: array, maxItems: 7, items: {__REF__: '#/components/schemas/DroppedDelta'}}
-    partialInvalid: {type: boolean}
-    rawDeltaSaturated: {type: boolean}
-    semanticUnitSaturated: {type: boolean}
-    runStartedAt: {__REF__: '#/components/schemas/UtcMillisTimestamp'}
-    runCompletedAt: {__REF__: '#/components/schemas/UtcMillisTimestamp'}
