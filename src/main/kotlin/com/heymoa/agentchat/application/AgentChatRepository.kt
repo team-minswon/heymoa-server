@@ -6,6 +6,8 @@ import java.time.Instant
 interface AgentChatRepository {
     fun save(chat: AgentChat): AgentChat
 
+    fun findById(id: String): AgentChat?
+
     fun findByIdAndUserId(id: String, userId: String): AgentChat?
 
     /**

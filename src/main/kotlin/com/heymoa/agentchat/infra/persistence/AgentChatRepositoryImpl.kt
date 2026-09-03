@@ -11,6 +11,8 @@ import java.time.Instant
 class AgentChatRepositoryImpl(private val jpaRepository: AgentChatJpaRepository) : AgentChatRepository {
     override fun save(chat: AgentChat): AgentChat = jpaRepository.save(chat)
 
+    override fun findById(id: String): AgentChat? = jpaRepository.findByIdOrNull(id)
+
     override fun findByIdAndUserId(id: String, userId: String): AgentChat? = jpaRepository.findByIdAndUserId(id, userId)
 
     @Transactional
