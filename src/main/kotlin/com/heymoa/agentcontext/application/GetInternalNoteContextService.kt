@@ -5,8 +5,8 @@ import com.heymoa.analysis.application.AnalysisCandidateLedgerSnapshotFactory
 import com.heymoa.analysis.application.AnalysisJobQueryDao
 import com.heymoa.analysis.application.dto.AnalysisResultView
 import com.heymoa.analysis.domain.MeetingItemKind
-import com.heymoa.contextclassification.application.AnalysisCandidateLedgerQueryDao
 import com.heymoa.note.application.exception.NoteNotFoundException
+import com.heymoa.proposal.application.AnalysisCandidateLedgerQueryDao
 import com.heymoa.transcription.application.TranscriptQueryDao
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service

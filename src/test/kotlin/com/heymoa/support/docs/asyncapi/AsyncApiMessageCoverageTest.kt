@@ -31,7 +31,7 @@ class AsyncApiMessageCoverageTest :
         val yamlMapper = ObjectMapper(YAMLFactory())
         val root = yamlMapper.readTree(File("asyncapi.yml"))
         val restSchemas = yamlMapper.readTree(
-            File("src/test/resources/openapi/context-classification-schemas.yml")
+            File("src/test/resources/openapi/proposal-schemas.yml")
                 .readText()
                 .replace("__REF__", "${'$'}ref"),
         )

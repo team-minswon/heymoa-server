@@ -1,7 +1,7 @@
 package com.heymoa.analysis.application
 
-import com.heymoa.contextclassification.application.AnalysisCandidateLedgerQueryDao
-import com.heymoa.contextclassification.application.dto.AnalysisCandidateLedger
+import com.heymoa.proposal.application.AnalysisCandidateLedgerQueryDao
+import com.heymoa.proposal.application.dto.AnalysisCandidateLedger
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 

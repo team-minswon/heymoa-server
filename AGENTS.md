@@ -71,7 +71,7 @@ src/main/kotlin/com/heymoa/<도메인>/
 ```
 
 도메인은 `note` `analysis` `transcription` `auth` `notification` `integration` `agentchat`
-`agentcontext` `workspace` `user` `project`이고, 가로지르는 것은 `common`입니다.
+`agentcontext` `proposal` `workspace` `user` `project`이고, 가로지르는 것은 `common`입니다.
 
 | 경로 | 무엇 |
 |---|---|

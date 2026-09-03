@@ -2,14 +2,14 @@ package com.heymoa.agentcontext.presentation.api.dto
 
 import com.fasterxml.jackson.annotation.JsonInclude
 import com.heymoa.agentcontext.application.dto.InternalNoteContextResult
-import com.heymoa.contextclassification.application.dto.AnalysisCandidateEvidenceLink
-import com.heymoa.contextclassification.application.dto.AnalysisCandidateLedger
-import com.heymoa.contextclassification.application.dto.AnalysisCandidateLedgerEntry
-import com.heymoa.contextclassification.domain.ContextCandidateCloseReason
-import com.heymoa.contextclassification.domain.ContextCandidateKind
-import com.heymoa.contextclassification.domain.ContextCandidateStatus
-import com.heymoa.contextclassification.domain.ContextEvidenceRole
 import com.heymoa.note.domain.MeetingStatus
+import com.heymoa.proposal.application.dto.AnalysisCandidateEvidenceLink
+import com.heymoa.proposal.application.dto.AnalysisCandidateLedger
+import com.heymoa.proposal.application.dto.AnalysisCandidateLedgerEntry
+import com.heymoa.proposal.domain.CitationRole
+import com.heymoa.proposal.domain.ProposalCloseReason
+import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.proposal.domain.ProposalStatus
 
 data class InternalNoteContextResponse(
     val noteId: String,
@@ -29,9 +29,9 @@ data class InternalNoteContextResponse(
     data class CandidateLedgerEntryResponse(
         val candidateId: String,
         val revision: Long,
-        val kind: ContextCandidateKind,
-        val status: ContextCandidateStatus,
-        val closeReason: ContextCandidateCloseReason?,
+        val kind: ProposalKind,
+        val status: ProposalStatus,
+        val closeReason: ProposalCloseReason?,
         val content: String,
         val evidenceLinks: List<CandidateEvidenceLinkResponse>,
         val createdSequence: Long?,
@@ -39,7 +39,7 @@ data class InternalNoteContextResponse(
         val aiSemanticRevisionCount: Int?,
     )
 
-    data class CandidateEvidenceLinkResponse(val segmentId: String, val sequence: Long, val role: ContextEvidenceRole)
+    data class CandidateEvidenceLinkResponse(val segmentId: String, val sequence: Long, val role: CitationRole)
 
     companion object {
         fun from(result: InternalNoteContextResult): InternalNoteContextResponse = InternalNoteContextResponse(

@@ -6,19 +6,19 @@ import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.domain.MeetingItemKind
-import com.heymoa.contextclassification.domain.ContextCandidateCloseReason
-import com.heymoa.contextclassification.domain.ContextCandidateKind
-import com.heymoa.contextclassification.domain.ContextCandidateOperation
-import com.heymoa.contextclassification.domain.ContextCandidateRevisionSource
-import com.heymoa.contextclassification.domain.ContextCandidateStatus
-import com.heymoa.contextclassification.domain.ContextEvidenceRole
-import com.heymoa.contextclassification.domain.TranscriptAnalysisDropReason
-import com.heymoa.contextclassification.domain.TranscriptAnalysisRunStatus
-import com.heymoa.contextclassification.domain.operation.ProposalOperations
-import com.heymoa.contextclassification.presentation.api.dto.TranscriptAnalysisApplyStatus
 import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.notification.domain.NotificationType
+import com.heymoa.proposal.domain.CitationRole
+import com.heymoa.proposal.domain.ProposalCloseReason
+import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.proposal.domain.ProposalOperationKind
+import com.heymoa.proposal.domain.ProposalRevisionSource
+import com.heymoa.proposal.domain.ProposalStatus
+import com.heymoa.proposal.domain.TranscriptAnalysisDropReason
+import com.heymoa.proposal.domain.TranscriptAnalysisRunStatus
+import com.heymoa.proposal.domain.operation.ProposalOperations
+import com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisApplyStatus
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.heymoa.workspace.domain.WorkspaceInvitationStatus
@@ -63,7 +63,7 @@ class ExposedEnumContractTest {
         assertThat(names<WorkspaceInvitationStatus>())
             .containsExactly("PENDING", "ACCEPTED", "DECLINED", "CANCELED", "EXPIRED")
         assertThat(names<NotificationType>()).containsExactly("WORKSPACE_INVITATION")
-        assertThat(names<ContextCandidateKind>()).containsExactly(
+        assertThat(names<ProposalKind>()).containsExactly(
             "AGENDA",
             "DECISION",
             "ACTION_ITEM",
@@ -72,16 +72,16 @@ class ExposedEnumContractTest {
             "STATUS_REPORT",
             "INSIGHT",
         )
-        assertThat(names<ContextCandidateStatus>()).containsExactly("OPEN", "CLOSED")
-        assertThat(names<ContextCandidateCloseReason>()).containsExactly("RETRACTED", "RESOLVED")
-        assertThat(names<ContextCandidateOperation>())
+        assertThat(names<ProposalStatus>()).containsExactly("OPEN", "CLOSED")
+        assertThat(names<ProposalCloseReason>()).containsExactly("RETRACTED", "RESOLVED")
+        assertThat(names<ProposalOperationKind>())
             .containsExactly("CREATE", "AMEND", "CORRECT", "RETRACT", "RESOLVE")
             .doesNotContain("REAFFIRM")
         // APP-497: operation 피드는 viewer 채널과 달리 REAFFIRM 을 싣는다 — 그래서 enum 이 갈린다.
         assertThat(ProposalOperations.all.map { it.name })
             .containsExactly("CREATE", "AMEND", "CORRECT", "RETRACT", "RESOLVE", "REAFFIRM")
-        assertThat(names<ContextCandidateRevisionSource>()).containsExactly("LIVE")
-        assertThat(names<ContextEvidenceRole>())
+        assertThat(names<ProposalRevisionSource>()).containsExactly("LIVE")
+        assertThat(names<CitationRole>())
             .containsExactly("SUPPORTS", "REFUTES", "CONDITIONS", "RETRACTS", "REFERENCES")
         assertThat(names<TranscriptAnalysisApplyStatus>()).containsExactly("APPLIED", "PARTIAL_RECORDED")
         assertThat(names<TranscriptAnalysisDropReason>()).containsExactly(

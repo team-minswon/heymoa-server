@@ -40,10 +40,10 @@ agent-chat:
   turn-stream:
     heartbeat-interval: PT1S
 
-context-classification:
+transcript-analysis:
   # 발행은 apply 커밋 직후 kick 으로만 돈다. tick 은 사실상 안 돌게 주기를 길게 둔다 — 끼어들면
   # 스위퍼를 직접 부르는 테스트가 자기 호출 이전에 발행된 event 를 보게 된다
-  outbox-relay:
+  publish:
     enabled: true
     interval: PT1H
 

@@ -1,7 +1,7 @@
 package com.heymoa.agentcontext.application.dto
 
-import com.heymoa.contextclassification.application.dto.AnalysisCandidateLedger
 import com.heymoa.note.domain.MeetingStatus
+import com.heymoa.proposal.application.dto.AnalysisCandidateLedger
 
 data class InternalNoteContextResult(
     val noteId: String,

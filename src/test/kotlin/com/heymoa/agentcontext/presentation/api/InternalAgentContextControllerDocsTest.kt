@@ -7,12 +7,12 @@ import com.heymoa.agentcontext.application.GetInternalNoteContextService
 import com.heymoa.agentcontext.application.GetInternalWorkspaceNotesService
 import com.heymoa.agentcontext.application.dto.InternalNoteContextResult
 import com.heymoa.agentcontext.application.dto.InternalWorkspaceNoteProjection
-import com.heymoa.contextclassification.application.dto.AnalysisCandidateLedger
-import com.heymoa.contextclassification.application.dto.AnalysisCandidateLedgerEntry
-import com.heymoa.contextclassification.domain.ContextCandidateKind
-import com.heymoa.contextclassification.domain.ContextCandidateStatus
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.domain.MeetingStatus
+import com.heymoa.proposal.application.dto.AnalysisCandidateLedger
+import com.heymoa.proposal.application.dto.AnalysisCandidateLedgerEntry
+import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.proposal.domain.ProposalStatus
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
@@ -116,8 +116,8 @@ class InternalAgentContextControllerDocsTest : AbstractDocsTest() {
                     AnalysisCandidateLedgerEntry(
                         candidateId = "0K9GVJT2C4Q2B",
                         revision = 9,
-                        kind = ContextCandidateKind.DECISION,
-                        status = ContextCandidateStatus.OPEN,
+                        kind = ProposalKind.DECISION,
+                        status = ProposalStatus.OPEN,
                         closeReason = null,
                         content = "목요일에 배포한다",
                         evidenceLinks = emptyList(),
