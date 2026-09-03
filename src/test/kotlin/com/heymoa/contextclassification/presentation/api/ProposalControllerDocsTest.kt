@@ -130,7 +130,7 @@ class ProposalControllerDocsTest : AbstractDocsTest() {
                                 fieldWithPath("data.revisions").description("판 오름차순 이력").docsField(JsonFieldType.ARRAY),
                                 *revisionFields(
                                     "data.revisions[]",
-                                    "이 판 시점의 마지막 인용 sequence. 판은 불변이라 뒤의 REAFFIRM 이 바꾸지 않는다",
+                                    "이 판까지의 인용 중 마지막 sequence. REAFFIRM 이 같은 판에 인용을 더하면 올라간다",
                                 ).toTypedArray(),
                             ).toTypedArray(),
                         ),

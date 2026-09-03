@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
 import com.heymoa.analysis.domain.MeetingItemEvidence
 import com.heymoa.analysis.domain.MeetingItemKind
+import com.heymoa.contextclassification.application.ContextApplyRejectReason
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.deleteIfExists
@@ -118,13 +119,25 @@ object OpenApi3Normalizer {
         data.set<ObjectNode>("properties", properties)
         data.put("additionalProperties", false)
         data.putArray("required").also { required ->
-            listOf("runId", "status", "appliedOperationCount", "appliedSemanticUnitCount", "appliedAt")
+            listOf(
+                "runId",
+                "status",
+                "rejectionReason",
+                "appliedOperationCount",
+                "appliedSemanticUnitCount",
+                "appliedAt",
+            )
                 .forEach(required::add)
         }
         properties.set<ObjectNode>("runId", refSchema("RunId"))
         properties.set<ObjectNode>(
             "status",
             stringEnum("IN_PROGRESS", "APPLIED", "PARTIAL_RECORDED", "REJECTED_OUTPUT", "REJECTED_INVALID"),
+        )
+        properties.set<ObjectNode>(
+            "rejectionReason",
+            stringEnum(*ContextApplyRejectReason.entries.map { it.name }.toTypedArray())
+                .put("nullable", true).apply { withArray("enum").addNull() },
         )
         properties.set<ObjectNode>("appliedOperationCount", boundedCountSchema())
         properties.set<ObjectNode>("appliedSemanticUnitCount", boundedCountSchema())

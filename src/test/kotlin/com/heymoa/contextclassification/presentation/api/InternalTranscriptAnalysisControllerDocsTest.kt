@@ -66,7 +66,7 @@ class InternalTranscriptAnalysisControllerDocsTest : AbstractDocsTest() {
             "거절된 run 은 같은 사유로 다시 거절합니다. 노트가 없으면 404, 모양이 다르면 400, 값이 계약을 어기면 422입니다."
 
     private val recoveryDescription =
-        "PUT 결과가 불명일 때 run 의 결과를 회수합니다. 없는 runId 는 404, 거절된 run 은 PUT 과 같은 422입니다."
+        "PUT 결과가 불명일 때 run 의 결과를 회수합니다. 없는 runId 는 404, 거절된 run 은 REJECTED_INVALID 와 rejectionReason 을 실은 200 입니다."
 
     @Test
     fun `전사 분석 스냅샷을 조회한다`() {
@@ -356,10 +356,28 @@ class InternalTranscriptAnalysisControllerDocsTest : AbstractDocsTest() {
     }
 
     @Test
-    fun `거절된 run 복구 조회는 PUT 과 같은 422 를 응답한다`() {
-        every { runService(DocsFixtures.NOTE_ID, RUN_ID) } throws
-            ContextApplyInvalidException(ContextApplyRejectReason.TARGET_UNKNOWN)
-        documentRunError("ContextApplyInvalidException", 422, "CONTEXT_APPLY_INVALID")
+    fun `거절된 run 복구 조회는 사유를 실어 200 을 응답한다`() {
+        every { runService(DocsFixtures.NOTE_ID, RUN_ID) } returns result(TranscriptAnalysisRunStatus.REJECTED_INVALID)
+
+        mockMvc.perform(
+            get("/internal/v1/notes/{noteId}/transcript-analysis-runs/{runId}", DocsFixtures.NOTE_ID, RUN_ID)
+                .header(InternalTokenAuthenticationFilter.INTERNAL_TOKEN_HEADER, INTERNAL_TOKEN)
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.status").value("REJECTED_INVALID"))
+            .andExpect(jsonPath("$.data.rejectionReason").value("TARGET_UNKNOWN"))
+            .andExpect(jsonPath("$.data.appliedAt").value(null))
+            .andDo(
+                document(
+                    identifier = "getTranscriptAnalysisRun_Rejected",
+                    resourceDetails = resource("전사 분석 run 복구 조회", recoveryDescription, "TranscriptAnalysisRunResponse"),
+                    snippets = arrayOf(
+                        pathParameters(noteId(), runId()),
+                        responseFields(*AppResponseDocumentation.successResponseFields(*runFields()).toTypedArray()),
+                    ),
+                ),
+            )
     }
 
     private fun documentSnapshotError(suffix: String, httpStatus: Int, errorCode: String, after: String, to: String) {
@@ -444,6 +462,15 @@ class InternalTranscriptAnalysisControllerDocsTest : AbstractDocsTest() {
         fieldWithPath(
             "data.status",
         ).description("IN_PROGRESS · APPLIED · PARTIAL_RECORDED · REJECTED_OUTPUT · REJECTED_INVALID"),
+        fieldWithPath("data.rejectionReason").description("거절 사유 식별자. REJECTED_INVALID 일 때만, 아니면 null")
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                nullable = true,
+                enumValues = ContextApplyRejectReason.entries.map {
+                    it.name
+                },
+            ),
         fieldWithPath("data.appliedOperationCount").description("적용된 판정 수"),
         fieldWithPath("data.appliedSemanticUnitCount").description("적용된 의미 단위 수"),
         fieldWithPath("data.appliedAt").description("적용 시각. 진행 중이면 null").optional(),
@@ -477,17 +504,12 @@ class InternalTranscriptAnalysisControllerDocsTest : AbstractDocsTest() {
         runId = RUN_ID,
         noteId = DocsFixtures.NOTE_ID,
         status = status,
-        appliedOperationCount = if (status == TranscriptAnalysisRunStatus.IN_PROGRESS) 0 else 1,
-        appliedSemanticUnitCount = if (status == TranscriptAnalysisRunStatus.IN_PROGRESS) 0 else 1,
-        appliedAt = if (status ==
-            TranscriptAnalysisRunStatus.IN_PROGRESS
-        ) {
-            null
-        } else {
-            Instant.parse("2026-08-21T01:02:04Z")
-        },
+        rejectionReason = if (status == TranscriptAnalysisRunStatus.REJECTED_INVALID) "TARGET_UNKNOWN" else null,
+        appliedOperationCount = if (status == TranscriptAnalysisRunStatus.APPLIED) 1 else 0,
+        appliedSemanticUnitCount = if (status == TranscriptAnalysisRunStatus.APPLIED) 1 else 0,
+        appliedAt = if (status == TranscriptAnalysisRunStatus.APPLIED) Instant.parse("2026-08-21T01:02:04Z") else null,
         dropCount = 0,
-        proposalIds = if (status == TranscriptAnalysisRunStatus.IN_PROGRESS) emptyList() else listOf(PROPOSAL_ID),
+        proposalIds = if (status == TranscriptAnalysisRunStatus.APPLIED) listOf(PROPOSAL_ID) else emptyList(),
     )
 
     private fun resource(summary: String, description: String, responseSchema: String) = resourceDetails()
