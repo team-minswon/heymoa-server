@@ -5,9 +5,8 @@ interface ProposalOperation {
     val name: String
     val fields: Set<DeltaField>
     val target: TargetRule
-    val contentMustChange: Boolean
     val results: IntRange
-    val citations: CitationRule
+    val citations: IntRange
 
     fun plan(delta: ProposalDelta, context: LedgerPlanContext): LedgerPlan
 }

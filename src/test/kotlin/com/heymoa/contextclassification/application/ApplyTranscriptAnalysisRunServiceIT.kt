@@ -12,6 +12,7 @@ import com.heymoa.contextclassification.domain.TranscriptAnalysisDropReason
 import com.heymoa.contextclassification.domain.TranscriptAnalysisRunStatus
 import com.heymoa.contextclassification.domain.operation.AmendOperation
 import com.heymoa.contextclassification.domain.operation.Citation
+import com.heymoa.contextclassification.domain.operation.CorrectOperation
 import com.heymoa.contextclassification.domain.operation.CreateOperation
 import com.heymoa.contextclassification.domain.operation.ProposalDelta
 import com.heymoa.contextclassification.domain.operation.ProposalDraft
@@ -36,6 +37,7 @@ import java.util.concurrent.Executors
 class ApplyTranscriptAnalysisRunServiceIT(
     private val applyService: ApplyTranscriptAnalysisRunService,
     private val getRunService: GetTranscriptAnalysisRunService,
+    private val getChangesService: GetProposalChangesService,
     private val proposalQueryDao: ProposalQueryDao,
     private val fixtures: Fixtures,
     private val sessionRepository: TranscriptionSessionJpaRepository,
@@ -326,6 +328,135 @@ class ApplyTranscriptAnalysisRunServiceIT(
             ),
         )
         assertThat(applied.status).isEqualTo(TranscriptAnalysisRunStatus.APPLIED)
+    }
+
+    @Test
+    fun `role 조합이 표와 어긋나도 거절하지 않고 원장에 남아 피드로 돌아온다`() {
+        val (noteId, segments) = note()
+        val first = applyService(
+            command(
+                noteId,
+                "run-loose-1",
+                1,
+                2,
+                delta(
+                    CreateOperation,
+                    kind = ContextCandidateKind.DECISION,
+                    content = "결정",
+                    citations = listOf(Citation(segments[0], ContextEvidenceRole.CONDITIONS, empty())),
+                ),
+                delta(CreateOperation, kind = ContextCandidateKind.ISSUE, content = "인용 없음"),
+                delta(
+                    CreateOperation,
+                    kind = ContextCandidateKind.QUESTION,
+                    content = "질문?",
+                    citations = supports(segments[1]),
+                ),
+            ),
+        )
+        assertThat(first.status).isEqualTo(TranscriptAnalysisRunStatus.APPLIED)
+        val heads = heads2(noteId)
+
+        val second = applyService(
+            command(
+                noteId,
+                "run-loose-2",
+                3,
+                4,
+                delta(
+                    CorrectOperation,
+                    target = heads.getValue(ContextCandidateKind.DECISION).key,
+                    content = "정정",
+                    citations = listOf(Citation(segments[2], ContextEvidenceRole.REFUTES, empty())),
+                ),
+                delta(
+                    AmendOperation,
+                    target = heads.getValue(ContextCandidateKind.ISSUE).key,
+                    content = "인용 없음",
+                    citations = supports(segments[3]),
+                ),
+                delta(
+                    ResolveOperation,
+                    target = heads.getValue(ContextCandidateKind.QUESTION).key,
+                    results = listOf(ProposalDraft(ContextCandidateKind.QUESTION, "되묻기?", emptyList(), empty())),
+                ),
+            ),
+        )
+        assertThat(second.status).isEqualTo(TranscriptAnalysisRunStatus.APPLIED)
+        assertThat(second.appliedOperationCount).isEqualTo(3)
+
+        val changes = getChangesService(noteId, null, 10)
+        assertThat(changes.map { it.operation })
+            .containsExactly("CREATE", "CREATE", "CREATE", "CORRECT", "AMEND", "RESOLVE")
+        val corrected = changes.single { it.operation == "CORRECT" }.revisions.single()
+        assertThat(corrected.citations.map { it.role }).containsExactly(ContextEvidenceRole.REFUTES)
+        assertThat(changes.single { it.operation == "AMEND" }.revisions.single().content).isEqualTo("인용 없음")
+        assertThat(changes.single { it.operation == "RESOLVE" }.revisions.map { it.kind })
+            .containsExactly(ContextCandidateKind.QUESTION, ContextCandidateKind.QUESTION)
+    }
+
+    @Test
+    fun `명제가 태어난 sequence 는 배치 안 인용의 최소이고 인용이 없으면 배치 시작이다`() {
+        val (noteId, segments) = note()
+        applyService(
+            command(
+                noteId,
+                "run-origin",
+                3,
+                4,
+                delta(
+                    CreateOperation,
+                    kind = ContextCandidateKind.DECISION,
+                    content = "배치 앞을 참고한 결정",
+                    citations = listOf(
+                        Citation(segments[0], ContextEvidenceRole.REFERENCES, empty()),
+                        Citation(segments[3], ContextEvidenceRole.SUPPORTS, empty()),
+                        Citation(segments[2], ContextEvidenceRole.CONDITIONS, empty()),
+                    ),
+                ),
+                delta(CreateOperation, kind = ContextCandidateKind.ISSUE, content = "인용 없는 이슈"),
+            ),
+        )
+        val heads = heads2(noteId)
+        assertThat(heads.getValue(ContextCandidateKind.DECISION).originSequence).isEqualTo(3)
+        assertThat(heads.getValue(ContextCandidateKind.ISSUE).originSequence).isEqualTo(3)
+    }
+
+    @Test
+    fun `RESOLVE 대상이 QUESTION 이 아니면 거절한다`() {
+        val (noteId, segments) = note()
+        applyService(
+            command(
+                noteId,
+                "run-q-1",
+                1,
+                1,
+                delta(
+                    CreateOperation,
+                    kind = ContextCandidateKind.DECISION,
+                    content = "결정",
+                    citations = supports(segments[0]),
+                ),
+            ),
+        )
+        val decision = heads2(noteId).getValue(ContextCandidateKind.DECISION)
+        assertThatThrownBy {
+            applyService(
+                command(
+                    noteId,
+                    "run-q-2",
+                    2,
+                    2,
+                    delta(
+                        ResolveOperation,
+                        target = decision.key,
+                        results = listOf(
+                            ProposalDraft(ContextCandidateKind.INSIGHT, "답", supports(segments[1]), empty()),
+                        ),
+                    ),
+                ),
+            )
+        }.hasMessage(ContextApplyRejectReason.TARGET_NOT_QUESTION.name)
     }
 
     private fun note(): Pair<String, List<String>> {

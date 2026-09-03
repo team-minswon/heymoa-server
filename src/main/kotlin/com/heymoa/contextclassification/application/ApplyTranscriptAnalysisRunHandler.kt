@@ -14,8 +14,6 @@ import com.heymoa.contextclassification.domain.ProposalChange
 import com.heymoa.contextclassification.domain.ProposalCitation
 import com.heymoa.contextclassification.domain.operation.ApplyLimits
 import com.heymoa.contextclassification.domain.operation.Citation
-import com.heymoa.contextclassification.domain.operation.CitationRule
-import com.heymoa.contextclassification.domain.operation.CitationRuleViolation
 import com.heymoa.contextclassification.domain.operation.CreateOperation
 import com.heymoa.contextclassification.domain.operation.DeltaField
 import com.heymoa.contextclassification.domain.operation.LedgerPlanContext
@@ -30,7 +28,6 @@ import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
-import java.text.Normalizer
 import java.time.Clock
 
 @Component
@@ -80,7 +77,13 @@ class ApplyTranscriptAnalysisRunHandler(
             )
             val plan = delta.operation.plan(
                 delta,
-                LedgerPlanContext(checkNotNull(change.id), head, ::newProposalId, sequences::getValue),
+                LedgerPlanContext(
+                    checkNotNull(change.id),
+                    head,
+                    ::newProposalId,
+                    sequences::getValue,
+                    command.fromSequence,
+                ),
             )
             plan.proposals.forEach(proposalRepository::saveProposal)
             plan.citations.forEach { planned ->
@@ -155,21 +158,15 @@ class ApplyTranscriptAnalysisRunHandler(
         }
         metadata(delta.metadata)
         metadata(delta.proposalMetadata)
-        val head = delta.target?.let { target ->
+        delta.target?.let { target ->
             val head = heads[target.proposalId] ?: invalid(ContextApplyRejectReason.TARGET_UNKNOWN)
             if (head.status != ContextCandidateStatus.OPEN) invalid(ContextApplyRejectReason.TARGET_NOT_OPEN)
             if (head.key.revision != target.revision) invalid(ContextApplyRejectReason.TARGET_REVISION_MISMATCH)
             if (operation.target == TargetRule.OPEN_QUESTION && head.kind != ContextCandidateKind.QUESTION) {
                 invalid(ContextApplyRejectReason.TARGET_NOT_QUESTION)
             }
-            head
         }
-        if (DeltaField.CONTENT in operation.fields) {
-            val content = contentValidator(checkNotNull(delta.content))
-            if (operation.contentMustChange && content == nfc(checkNotNull(head).content)) {
-                invalid(ContextApplyRejectReason.CONTENT_UNCHANGED)
-            }
-        }
+        if (DeltaField.CONTENT in operation.fields) contentValidator(checkNotNull(delta.content))
         if (DeltaField.CITATIONS in
             operation.fields
         ) {
@@ -182,7 +179,6 @@ class ApplyTranscriptAnalysisRunHandler(
     }
 
     private fun result(draft: ProposalDraft, sequences: Map<String, Long>, command: ApplyTranscriptAnalysisRunCommand) {
-        if (draft.kind == ContextCandidateKind.QUESTION) invalid(ContextApplyRejectReason.RESULT_KIND_QUESTION)
         contentValidator(draft.content)
         metadata(draft.proposalMetadata)
         citations(draft.citations, CreateOperation.citations, sequences, command)
@@ -190,16 +186,11 @@ class ApplyTranscriptAnalysisRunHandler(
 
     private fun citations(
         citations: List<Citation>,
-        rule: CitationRule,
+        range: IntRange,
         sequences: Map<String, Long>,
         command: ApplyTranscriptAnalysisRunCommand,
     ) {
-        when (rule.check(citations.map { it.role })) {
-            CitationRuleViolation.COUNT -> invalid(ContextApplyRejectReason.CITATION_COUNT_INVALID)
-            CitationRuleViolation.ROLE_NOT_ALLOWED -> invalid(ContextApplyRejectReason.CITATION_ROLE_NOT_ALLOWED)
-            CitationRuleViolation.ROLE_MISSING -> invalid(ContextApplyRejectReason.CITATION_ROLE_MISSING)
-            null -> Unit
-        }
+        if (citations.size !in range) invalid(ContextApplyRejectReason.CITATION_COUNT_INVALID)
         if (citations.distinctBy { it.segmentId to it.role }.size != citations.size) {
             invalid(ContextApplyRejectReason.CITATION_DUPLICATED)
         }
@@ -220,8 +211,6 @@ class ApplyTranscriptAnalysisRunHandler(
             invalid(ContextApplyRejectReason.METADATA_TOO_LARGE)
         }
     }
-
-    private fun nfc(value: String) = Normalizer.normalize(value, Normalizer.Form.NFC)
 
     private fun invalid(reason: ContextApplyRejectReason): Nothing = throw ContextApplyInvalidException(reason)
 }

@@ -210,7 +210,9 @@ class InternalTranscriptAnalysisControllerDocsTest : AbstractDocsTest() {
                                 .docsField(JsonFieldType.NUMBER, format = "int64", minimum = 1),
                             fieldWithPath(
                                 "deltas[].citations",
-                            ).description("인용. RESOLVE 는 results 안에 둔다").optional().docsField(JsonFieldType.ARRAY),
+                            ).description(
+                                "인용 0~3개. role 조합은 검증하지 않는다. RESOLVE 는 results 안에 둔다",
+                            ).optional().docsField(JsonFieldType.ARRAY),
                             fieldWithPath("deltas[].citations[].segmentId").description("이 노트의 세그먼트")
                                 .docsField(
                                     JsonFieldType.STRING,
@@ -231,7 +233,7 @@ class InternalTranscriptAnalysisControllerDocsTest : AbstractDocsTest() {
                             fieldWithPath(
                                 "deltas[].results",
                             ).description("RESOLVE 의 결과 명제 1~3개").optional().docsField(JsonFieldType.ARRAY),
-                            fieldWithPath("deltas[].results[].resultKind").description("결과 명제 종류. QUESTION 불가")
+                            fieldWithPath("deltas[].results[].resultKind").description("결과 명제 종류")
                                 .docsField(
                                     JsonFieldType.STRING,
                                     enumValues = ContextCandidateKind.entries.map {
@@ -243,7 +245,7 @@ class InternalTranscriptAnalysisControllerDocsTest : AbstractDocsTest() {
                             ).description("결과 명제 본문").docsField(JsonFieldType.STRING, minLength = 1, maxLength = 500),
                             fieldWithPath(
                                 "deltas[].results[].citations",
-                            ).description("결과 명제의 인용. CREATE 규칙").docsField(JsonFieldType.ARRAY),
+                            ).description("결과 명제의 인용 0~3개").docsField(JsonFieldType.ARRAY),
                             fieldWithPath("deltas[].results[].citations[].segmentId").description("이 노트의 세그먼트"),
                             fieldWithPath("deltas[].results[].citations[].role").description("인용 역할"),
                             subsectionWithPath(

@@ -6,9 +6,8 @@ object ResolveOperation : ProposalOperation {
     override val name = "RESOLVE"
     override val fields = setOf(DeltaField.TARGET, DeltaField.RESULTS)
     override val target = TargetRule.OPEN_QUESTION
-    override val contentMustChange = false
-    override val results = 1..3
-    override val citations = CitationRule.NONE
+    override val results = 1..ApplyLimits.MAX_RESULTS
+    override val citations = 0..0
 
     override fun plan(delta: ProposalDelta, context: LedgerPlanContext): LedgerPlan {
         val closed = context.requireHead()
