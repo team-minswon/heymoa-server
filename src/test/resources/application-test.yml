@@ -36,6 +36,9 @@ agent-chat:
   # 전체 실행 1분 뒤에 돌면 tick 이 먼저 턴을 걷어 반환값·이벤트 단언이 간헐적으로 깨진다.
   turn-watchdog:
     enabled: false
+  # 10초 무음을 기다릴 수 없다. 하트비트가 실제로 나가는지는 간격을 줄여 본다.
+  turn-stream:
+    heartbeat-interval: PT1S
 
 context-classification:
   # 중계는 테스트에서 스케줄로 돌지 않는다. 유스케이스를 직접 부른다 — 5초 tick 이 끼어들면
