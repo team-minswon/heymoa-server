@@ -1,0 +1,86 @@
+package com.heymoa.agentchat.infra.ai
+
+import com.heymoa.agentchat.application.exception.AgentChatStreamException
+import com.heymoa.agentchat.application.exception.AgentChatUpstreamRejectedException
+import com.heymoa.agentchat.domain.TurnFailureCode
+import com.heymoa.agentchat.infra.ai.dto.AgentChatMessageApiRequest
+import com.heymoa.agentchat.infra.ai.dto.ResumeApprovalApiRequest
+import com.heymoa.analysis.infra.ai.AnalysisProperties
+import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
+import org.springframework.http.client.ClientHttpRequestFactory
+import org.springframework.http.client.SimpleClientHttpRequestFactory
+import org.springframework.stereotype.Component
+import org.springframework.web.client.ResourceAccessException
+import org.springframework.web.client.RestClient
+
+/**
+ * heymoa-ai 에 턴 시작·승인 재개를 넘긴다. **`202` 만 본다** — 프레임은 응답이 아니라 Valkey Stream 으로 온다.
+ * heymoa-ai 는 analysis 와 같은 서비스라 base-url 은 [AnalysisProperties.ai] 를 공유한다.
+ */
+@Component
+class AgentChatAiClient(restClientBuilder: RestClient.Builder, properties: AnalysisProperties) {
+    private val restClient = restClientBuilder
+        .baseUrl(properties.ai.baseUrl.toString())
+        .requestFactory(requestFactory())
+        .build()
+
+    fun start(chatId: String, request: AgentChatMessageApiRequest) = post(
+        restClient.post()
+            .uri("/internal/v1/agent-chats/{chatId}/messages", chatId)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(request),
+        notFoundIsRejection = false,
+    )
+
+    /** `404` 는 「멈춰 선 자리가 이 승인이 아니다」다. 호출부가 claim 을 되돌린다. */
+    fun resume(chatId: String, approvalId: String, request: ResumeApprovalApiRequest) = post(
+        restClient.post()
+            .uri("/internal/v1/agent-chats/{chatId}/approvals/{approvalId}/resolve", chatId, approvalId)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(request),
+        notFoundIsRejection = true,
+    )
+
+    private fun post(spec: RestClient.RequestBodySpec, notFoundIsRejection: Boolean) {
+        val status = try {
+            requireNotNull(spec.exchange { _, response -> response.statusCode })
+        } catch (e: ResourceAccessException) {
+            // 연결 거부·DNS 실패·타임아웃. 일시적인 upstream 장애라 재시도 가능으로 굳힌다.
+            throw AgentChatStreamException("heymoa-ai 에 닿지 못했습니다.", e, TurnFailureCode.UPSTREAM_ERROR)
+        }
+        when {
+            status.is2xxSuccessful -> Unit
+
+            notFoundIsRejection && status.value() == HttpStatus.NOT_FOUND.value() ->
+                throw AgentChatUpstreamRejectedException()
+
+            // 같은 요청은 또 거절된다 — 화면이 「다시 시도」를 안 그린다.
+            status.is4xxClientError ->
+                throw AgentChatStreamException(
+                    "heymoa-ai 가 거절했습니다: $status",
+                    failureCode = TurnFailureCode.UPSTREAM_REJECTED,
+                )
+
+            else -> throw AgentChatStreamException(
+                "heymoa-ai 가 $status 를 반환했습니다.",
+                failureCode = TurnFailureCode.UPSTREAM_ERROR,
+            )
+        }
+    }
+
+    /**
+     * **[SimpleClientHttpRequestFactory] 가 HTTP/1.1 전용이라는 점이 여기서는 필수 조건이다 (APP-217).**
+     * heymoa-ai 는 uvicorn(h11)이라 HTTP/2 를 못 받는데, JDK `HttpClient` 의 기본값은 HTTP/2 여서 평문 대상에
+     * h2c 업그레이드를 시도하며 요청 본문을 빠뜨린다. 되돌리면 [AgentChatAiClientIT] 가 깨진다.
+     */
+    private fun requestFactory(): ClientHttpRequestFactory = SimpleClientHttpRequestFactory().apply {
+        setConnectTimeout(TIMEOUT_MS)
+        // 스키마 검증과 태스크 등록뿐이라 짧다. 프레임을 기다리는 자리가 아니다.
+        setReadTimeout(TIMEOUT_MS)
+    }
+
+    companion object {
+        private const val TIMEOUT_MS = 5_000
+    }
+}

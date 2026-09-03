@@ -44,8 +44,6 @@ class ToolApprovalResolutionHandlerIT(
     private val agentChatJpaRepository: AgentChatJpaRepository,
     private val memberJpaRepository: WorkspaceMemberJpaRepository,
     private val fixtures: Fixtures,
-    private val eventPublishHandler: AgentChatEventPublishHandler,
-    private val eventLog: AgentChatEventLog,
 ) : AbstractIntegrationTest() {
     @Test
     fun `게이트를 통과하면 claim 과 턴 되돌리기가 함께 끝난다`() {
@@ -232,29 +230,6 @@ class ToolApprovalResolutionHandlerIT(
     }
 
     private fun approval(): ToolApproval = requireNotNull(toolApprovalJpaRepository.findByIdOrNull(APPROVAL_ID))
-
-    /**
-     * ★ **번호가 두 스트림에 걸쳐 이어진다.** 번호가 대화 스코프라서다 — 1차에서 앞부분,
-     * 승인 대기, 2차에서 그 뒤. **커서 하나로 전부 덮이고 턴 id 를 몰라도 된다.**
-     * 턴 스코프였다면 이 이음매에 구멍이 났다.
-     */
-    @Test
-    fun `번호가 승인 앞뒤로 이어진다`() {
-        val (f, chatId, turnId) = waitingApproval()
-        eventPublishHandler.publish(chatId, "token", """{"delta":"앞"}""")
-        eventPublishHandler.publish(chatId, "tool_approval_request", """{"approvalId":"$APPROVAL_ID"}""")
-        val beforeApproval = requireNotNull(eventLog.maxSeq(chatId))
-
-        handler.validateAndClaim(f.userId, chatId, APPROVAL_ID)
-        eventPublishHandler.publish(chatId, "token", """{"delta":"뒤"}""")
-        eventPublishHandler.flushPending(chatId)
-
-        // 승인 뒤 번호가 앞보다 크고, 커서 하나로 그 사이가 전부 덮인다.
-        assertThat(requireNotNull(eventLog.maxSeq(chatId))).isGreaterThan(beforeApproval)
-        assertThat(eventLog.readAfter(chatId, beforeApproval).events.map { it.data })
-            .anyMatch { it.contains("뒤") }
-        assertThat(turnId).isNotBlank()
-    }
 
     /**
      * ★ **막다른 골목이 아니다.** 만료가 없으므로 답 안 한 카드가 그 대화를 잠그는데,

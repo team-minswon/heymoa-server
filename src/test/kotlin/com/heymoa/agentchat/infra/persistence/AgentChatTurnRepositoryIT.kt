@@ -38,8 +38,7 @@ class AgentChatTurnRepositoryIT(
         return requireNotNull(agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, "대화")).id)
     }
 
-    private fun startTurn(chatId: String, startSeq: Long = 0): String =
-        requireNotNull(repository.save(AgentChatTurn.start(chatId, startSeq)).id)
+    private fun startTurn(chatId: String): String = requireNotNull(repository.save(AgentChatTurn.start(chatId)).id)
 
     /**
      * `WAITING_APPROVAL`로 가는 정식 경로가 아직 없다(APP-487이 낸다). 그때까지 상태를 직접
@@ -96,33 +95,6 @@ class AgentChatTurnRepositoryIT(
         assertThat(repository.settle(turnId, AgentChatTurnStatus.CANCELLED, null, Instant.now())).isTrue()
     }
 
-    /** 0행이 곧 「밖에서 끝났다」다. 릴레이가 이 값을 보고 스스로 나간다 — 쿼리를 더 안 쓴다. */
-    @Test
-    fun `확정된 턴은 touch 가 0행이다`() {
-        val turnId = startTurn(newChatId())
-        assertThat(repository.touch(turnId, Instant.now())).isEqualTo(1)
-
-        repository.settle(turnId, AgentChatTurnStatus.COMPLETED, null, Instant.now())
-
-        assertThat(repository.touch(turnId, Instant.now())).isZero()
-    }
-
-    /**
-     * 엔티티를 고쳐 저장하면 안 되는 이유가 여기 있다 — `@LastModifiedDate`는 **필드가 바뀔 때만**
-     * 돈다. 같은 값으로 다시 저장하면 UPDATE 자체가 안 나가 `updated_at`이 안 밀리고, 워치독이
-     * 「마지막 진전 이후」를 재는 근거가 통째로 사라진다.
-     */
-    @Test
-    fun `touch 는 바뀐 필드가 없어도 updated_at 을 민다`() {
-        val turnId = startTurn(newChatId())
-        val before = requireNotNull(repository.findById(turnId)).updatedAt
-        val later = before.plusSeconds(5)
-
-        repository.touch(turnId, later)
-
-        assertThat(requireNotNull(repository.findById(turnId)).updatedAt).isAfter(before)
-    }
-
     @Test
     fun `대화당 도는 턴은 하나다`() {
         val chatId = newChatId()
@@ -142,31 +114,16 @@ class AgentChatTurnRepositoryIT(
         assertThat(repository.findLiveByChatId(chatId)?.id).isEqualTo(second)
     }
 
-    /** 판정 기준은 「마지막 진전 이후 경과」다. 총 실행 시간이면 오래 도는 정상 턴을 죽인다. */
+    /** 워치독이 매 tick 보는 집합. 승인 대기는 사람을 기다리는 것이라 안 들어간다. */
     @Test
-    fun `워치독은 진전 없는 것만 걷는다`() {
-        val stale = startTurn(newChatId())
-        val fresh = startTurn(newChatId())
-        val now = Instant.now()
-        repository.touch(stale, now.minusSeconds(600))
-        repository.touch(fresh, now)
+    fun `findAllInProgress 는 IN_PROGRESS 만 준다`() {
+        val running = startTurn(newChatId())
+        val waiting = startTurn(newChatId())
+        forceStatus(waiting, AgentChatTurnStatus.WAITING_APPROVAL)
+        val done = startTurn(newChatId())
+        repository.settle(done, AgentChatTurnStatus.COMPLETED, null, Instant.now())
 
-        val swept = repository.failStale(now.minusSeconds(300), now)
-
-        assertThat(swept.map { it.id }).containsExactly(stale)
-        val row = requireNotNull(repository.findById(stale))
-        assertThat(row.status).isEqualTo(AgentChatTurnStatus.FAILED)
-        assertThat(row.failureCode).isEqualTo(TurnFailureCode.TURN_TIMEOUT)
-        assertThat(requireNotNull(repository.findById(fresh)).status).isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
-    }
-
-    /** 사람이 30분 뒤에 눌러도 정상이다. 부분 인덱스가 `IN_PROGRESS`만 잡는다. */
-    @Test
-    fun `승인 대기는 워치독 대상이 아니다`() {
-        val turnId = startTurn(newChatId())
-        forceStatus(turnId, AgentChatTurnStatus.WAITING_APPROVAL)
-
-        assertThat(repository.failStale(Instant.now(), Instant.now())).isEmpty()
+        assertThat(repository.findAllInProgress().map { it.id }).contains(running).doesNotContain(waiting, done)
     }
 
     /** 화면이 「앞 답이 실패했다」 배너를 그리는 근거다. */
