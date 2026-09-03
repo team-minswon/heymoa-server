@@ -4,6 +4,8 @@ import com.heymoa.agentchat.application.dto.AgentChatHistoryResult
 import com.heymoa.agentchat.application.dto.AgentChatMessageResult
 import com.heymoa.agentchat.application.dto.PendingApproval
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
+import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -13,9 +15,11 @@ class GetAgentChatMessagesService(
     private val turnRepository: AgentChatTurnRepository,
     private val agentChatMessageQueryDao: AgentChatMessageQueryDao,
     private val scopeRefResolver: ScopeRefResolver,
-    private val eventLog: AgentChatEventLog,
+    private val reader: AgentChatStreamReader,
     private val toolApprovalRepository: ToolApprovalRepository,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     /**
      * **범위를 읽을 때 다시 확인한다.** 대화가 회의록을 참조하지 않게 되면서 노트 삭제가
      * 채팅에 안 닿는다 — JSONB 에 죽은 id 가 남고, 그것을 화면이 못 그리게 여기서 제목을 지운다.
@@ -45,14 +49,8 @@ class GetAgentChatMessagesService(
             messages = messages.zip(resolved) { projection, scope -> AgentChatMessageResult.from(projection, scope) },
             activeTurn = activeTurn,
             lastTurn = lastTurn,
-            // ★ **도는 턴이 있으면 그 턴의 시작 경계다.** 답이 흐르는 중에 새로고침하면
-            // `messages` 에 그 답이 아직 없으므로(끝나야 저장된다), 로그의 마지막 번호를 주면
-            // **이미 흘러간 토큰 뒤**를 가리켜 재생이 답의 앞부분을 통째로 건너뛴다.
-            //
-            // ⚠️ 도는 턴이 없을 때도 **`agent_chats.last_seq` 를 쓰면 안 된다.** 그것은 블록
-            // 천장이라 지금 블록의 남은 이벤트가 그 아래에 있고, 내려주면 브라우저 커서가
-            // **미래를 가리킨 채** 그것들을 「이보다 큰 것만」 필터로 에러 없이 전부 버린다.
-            cursor = activeTurn?.startSeq ?: eventLog.maxSeq(chatId) ?: 0,
+            // 카드까지의 행은 정산이 이미 넣었다. 그 뒤부터 재생해야 THINKING·TOOL 이 두 벌로 안 그려진다.
+            cursor = activeTurn?.let { cursorOf(requireNotNull(it.id)) },
             // **승인 대기일 때만 카드를 싣는다.** 만료를 안 두므로 중지된 옛 턴의 `PENDING`
             // 행이 저절로 사라지지 않고, 상태로 안 가르면 그것이 새 턴 위에 「눌러도 404 인
             // 카드」로 뜬다.
@@ -61,5 +59,13 @@ class GetAgentChatMessagesService(
                 ?.let { toolApprovalRepository.findPendingByTurnId(requireNotNull(it.id)) }
                 ?.let { PendingApproval(it.id, it.tool, it.summary, it.args) },
         )
+    }
+
+    /** 마지막 승인 카드의 entry id. Redis 예외면 null — 처음부터 재생하고 겹치면 web 이 히스토리로 접는다. */
+    private fun cursorOf(turnId: String): String? = runCatching {
+        reader.readAll(turnId).lastOrNull { it.name == ToolApprovalEventHandler.EVENT_APPROVAL_REQUEST }?.id
+    }.getOrElse {
+        log.warn("턴 스트림을 읽지 못해 커서 없이 답합니다: turnId={}, reason={}", turnId, it.javaClass.simpleName)
+        null
     }
 }

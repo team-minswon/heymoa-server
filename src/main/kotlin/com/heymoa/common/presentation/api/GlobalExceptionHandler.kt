@@ -1,6 +1,7 @@
 package com.heymoa.common.presentation.api
 
 import com.heymoa.agentchat.application.exception.AgentChatNotFoundException
+import com.heymoa.agentchat.application.exception.AgentChatStreamGoneException
 import com.heymoa.agentchat.application.exception.AgentChatSubscriptionRejectedException
 import com.heymoa.agentchat.application.exception.AgentChatTurnInProgressException
 import com.heymoa.agentchat.application.exception.AgentChatTurnNotFoundException
@@ -126,6 +127,7 @@ class GlobalExceptionHandler {
             is AgentChatTurnInProgressException -> AppErrorType.AGENT_CHAT_TURN_IN_PROGRESS
             is AgentChatTurnNotFoundException -> AppErrorType.AGENT_CHAT_TURN_NOT_FOUND
             is AgentChatSubscriptionRejectedException -> AppErrorType.AGENT_CHAT_CAPACITY_EXCEEDED
+            is AgentChatStreamGoneException -> AppErrorType.AGENT_CHAT_STREAM_GONE
             is NotificationNotFoundException -> AppErrorType.NOTIFICATION_NOT_FOUND
             is ApprovalNotFoundException -> AppErrorType.APPROVAL_NOT_FOUND
             is NotApprovalOwnerException -> AppErrorType.NOT_APPROVAL_OWNER

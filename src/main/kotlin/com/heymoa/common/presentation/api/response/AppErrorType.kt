@@ -87,6 +87,9 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     AGENT_CHAT_TURN_IN_PROGRESS(HttpStatus.CONFLICT, "이미 답변을 만들고 있습니다."),
     AGENT_CHAT_TURN_NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 턴을 찾을 수 없습니다."),
     AGENT_CHAT_CAPACITY_EXCEEDED(HttpStatus.SERVICE_UNAVAILABLE, "지금은 연결이 많아 스트림을 열 수 없습니다."),
+
+    // 턴은 끝났고 스트림은 TTL 로 사라졌다. 답은 히스토리에 있으니 그것을 다시 읽으면 된다
+    AGENT_CHAT_STREAM_GONE(HttpStatus.GONE, "스트림이 사라졌습니다. 히스토리를 다시 읽어 주세요."),
     APPROVAL_NOT_FOUND(HttpStatus.NOT_FOUND, "승인 요청을 찾을 수 없습니다."),
     NOT_APPROVAL_OWNER(HttpStatus.FORBIDDEN, "승인 권한이 없습니다."),
 
