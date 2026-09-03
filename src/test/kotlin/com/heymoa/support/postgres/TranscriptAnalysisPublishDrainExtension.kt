@@ -1,6 +1,6 @@
 package com.heymoa.support.postgres
 
-import com.heymoa.contextclassification.application.TranscriptAnalysisRunQueryDao
+import com.heymoa.proposal.application.TranscriptAnalysisRunQueryDao
 import org.junit.jupiter.api.extension.BeforeEachCallback
 import org.junit.jupiter.api.extension.ExtensionContext
 import org.springframework.beans.factory.getBean

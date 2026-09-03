@@ -3,10 +3,10 @@ package com.heymoa.analysis.application
 import com.heymoa.analysis.domain.AnalysisJob
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.infra.persistence.AnalysisJobJpaRepository
-import com.heymoa.contextclassification.application.dto.AnalysisCandidateLedger
-import com.heymoa.contextclassification.application.dto.AnalysisCandidateLedgerEntry
-import com.heymoa.contextclassification.domain.ContextCandidateKind
-import com.heymoa.contextclassification.domain.ContextCandidateStatus
+import com.heymoa.proposal.application.dto.AnalysisCandidateLedger
+import com.heymoa.proposal.application.dto.AnalysisCandidateLedgerEntry
+import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.proposal.domain.ProposalStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.mockserver.MockServers
@@ -216,8 +216,8 @@ class RetryStaleAnalysisJobsServiceIT(
     private fun candidate(candidateId: String, revision: Long) = AnalysisCandidateLedgerEntry(
         candidateId = candidateId,
         revision = revision,
-        kind = ContextCandidateKind.DECISION,
-        status = ContextCandidateStatus.OPEN,
+        kind = ProposalKind.DECISION,
+        status = ProposalStatus.OPEN,
         closeReason = null,
         content = "후보 $candidateId",
         evidenceLinks = emptyList(),

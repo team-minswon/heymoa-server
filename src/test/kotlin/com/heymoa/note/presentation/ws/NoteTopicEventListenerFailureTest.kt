@@ -1,12 +1,12 @@
 package com.heymoa.note.presentation.ws
 
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
-import com.heymoa.contextclassification.application.dto.TranscriptAnalysisRunAppliedEvent
-import com.heymoa.contextclassification.application.dto.TranscriptAnalysisRunRangeProjection
-import com.heymoa.contextclassification.domain.TranscriptAnalysisRunStatus
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.application.event.NoteTranscriptFinalEvent
 import com.heymoa.note.presentation.ws.dto.NoteTopicMessage
+import com.heymoa.proposal.application.dto.TranscriptAnalysisRunAppliedEvent
+import com.heymoa.proposal.application.dto.TranscriptAnalysisRunRangeProjection
+import com.heymoa.proposal.domain.TranscriptAnalysisRunStatus
 import io.kotest.assertions.throwables.shouldNotThrowAny
 import io.kotest.core.spec.style.DescribeSpec
 import io.mockk.every

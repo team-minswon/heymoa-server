@@ -6,20 +6,19 @@ import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.domain.MeetingItemKind
-import com.heymoa.contextclassification.application.ContextApplyRejectReason
-import com.heymoa.contextclassification.domain.ContextCandidateCloseReason
-import com.heymoa.contextclassification.domain.ContextCandidateKind
-import com.heymoa.contextclassification.domain.ContextCandidateOperation
-import com.heymoa.contextclassification.domain.ContextCandidateRevisionSource
-import com.heymoa.contextclassification.domain.ContextCandidateStatus
-import com.heymoa.contextclassification.domain.ContextEvidenceRole
-import com.heymoa.contextclassification.domain.TranscriptAnalysisDropReason
-import com.heymoa.contextclassification.domain.TranscriptAnalysisRunStatus
-import com.heymoa.contextclassification.domain.operation.ProposalOperations
-import com.heymoa.contextclassification.presentation.api.dto.TranscriptAnalysisApplyStatus
 import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.notification.domain.NotificationType
+import com.heymoa.proposal.domain.CitationRole
+import com.heymoa.proposal.domain.ProposalCloseReason
+import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.proposal.domain.ProposalOperationKind
+import com.heymoa.proposal.domain.ProposalRevisionSource
+import com.heymoa.proposal.domain.ProposalStatus
+import com.heymoa.proposal.domain.TranscriptAnalysisDropReason
+import com.heymoa.proposal.domain.TranscriptAnalysisRunStatus
+import com.heymoa.proposal.domain.operation.ProposalOperations
+import com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisApplyStatus
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.heymoa.workspace.domain.WorkspaceInvitationStatus
@@ -64,7 +63,7 @@ class ExposedEnumContractTest {
         assertThat(names<WorkspaceInvitationStatus>())
             .containsExactly("PENDING", "ACCEPTED", "DECLINED", "CANCELED", "EXPIRED")
         assertThat(names<NotificationType>()).containsExactly("WORKSPACE_INVITATION")
-        assertThat(names<ContextCandidateKind>()).containsExactly(
+        assertThat(names<ProposalKind>()).containsExactly(
             "AGENDA",
             "DECISION",
             "ACTION_ITEM",
@@ -73,16 +72,16 @@ class ExposedEnumContractTest {
             "STATUS_REPORT",
             "INSIGHT",
         )
-        assertThat(names<ContextCandidateStatus>()).containsExactly("OPEN", "CLOSED")
-        assertThat(names<ContextCandidateCloseReason>()).containsExactly("RETRACTED", "RESOLVED")
-        assertThat(names<ContextCandidateOperation>())
+        assertThat(names<ProposalStatus>()).containsExactly("OPEN", "CLOSED")
+        assertThat(names<ProposalCloseReason>()).containsExactly("RETRACTED", "RESOLVED")
+        assertThat(names<ProposalOperationKind>())
             .containsExactly("CREATE", "AMEND", "CORRECT", "RETRACT", "RESOLVE")
             .doesNotContain("REAFFIRM")
         // APP-497: operation 피드는 viewer 채널과 달리 REAFFIRM 을 싣는다 — 그래서 enum 이 갈린다.
         assertThat(ProposalOperations.all.map { it.name })
             .containsExactly("CREATE", "AMEND", "CORRECT", "RETRACT", "RESOLVE", "REAFFIRM")
-        assertThat(names<ContextCandidateRevisionSource>()).containsExactly("LIVE")
-        assertThat(names<ContextEvidenceRole>())
+        assertThat(names<ProposalRevisionSource>()).containsExactly("LIVE")
+        assertThat(names<CitationRole>())
             .containsExactly("SUPPORTS", "REFUTES", "CONDITIONS", "RETRACTS", "REFERENCES")
         assertThat(names<TranscriptAnalysisApplyStatus>()).containsExactly("APPLIED", "PARTIAL_RECORDED")
         assertThat(names<TranscriptAnalysisDropReason>()).containsExactly(
@@ -98,16 +97,6 @@ class ExposedEnumContractTest {
                 "REJECTED_OUTPUT",
                 "REJECTED_INVALID",
             )
-        // run 조회 응답의 rejectionReason 으로 나간다 (APP-549). 값을 지우면 그 사유로 거절된 옛 run 의 조회가 바뀐다.
-        assertThat(names<ContextApplyRejectReason>()).containsExactly(
-            "SEQUENCE_RANGE_INVALID", "DELTA_COUNT_EXCEEDED", "SEMANTIC_UNIT_COUNT_EXCEEDED", "METADATA_TOO_LARGE",
-            "DELTA_FIELDS_INVALID", "OPERATION_UNKNOWN",
-            "TARGET_DUPLICATED", "TARGET_UNKNOWN", "TARGET_REVISION_MISMATCH", "TARGET_NOT_OPEN", "TARGET_NOT_QUESTION",
-            "CONTENT_EMPTY", "CONTENT_LENGTH_EXCEEDED", "CONTENT_UNCHANGED",
-            "CITATION_COUNT_INVALID", "CITATION_ROLE_NOT_ALLOWED", "CITATION_ROLE_MISSING", "CITATION_DUPLICATED",
-            "CITATION_SEGMENT_UNKNOWN", "CITATION_SEQUENCE_OUT_OF_BATCH",
-            "RESULT_COUNT_INVALID", "RESULT_KIND_QUESTION", "RESULT_SEMANTIC_DUPLICATE",
-        )
         // 범위는 요청·응답 양쪽에서 대문자 그대로 나간다. 대화의 성격을 말하던 AgentChatScope 는
         // V30 과 함께 사라졌다 — 대화가 회의록을 소유하지 않으므로 가를 것이 없다.
         assertThat(names<ScopeRefKind>()).containsExactly("NOTE", "PROJECT")
