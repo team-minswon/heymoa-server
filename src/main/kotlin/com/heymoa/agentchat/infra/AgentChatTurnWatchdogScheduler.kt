@@ -6,11 +6,11 @@ import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 
 /**
- * 좀비 턴 정리 유스케이스를 주기 실행하는 인프라 어댑터.
+ * 워치독을 주기 실행하는 인프라 어댑터.
  *
- * tick 주기는 **회복 지연 허용치**만 본다 — 얼마나 오래 스피너가 도는지는
- * [FailStaleAgentChatTurnsService.STALE_WINDOW] 가 정하고, 여기는 그 뒤 얼마나 빨리
- * 알아채는지다.
+ * 1초인 이유: 브라우저가 없을 때 `message_end` 를 정산하는 손이 이것뿐이라, 이 주기가 곧
+ * 「탭을 닫은 답이 히스토리에 나타나기까지」다. 비용은 인스턴스당 SELECT 하나 + 도는 턴 수만큼
+ * `XREVRANGE` 다.
  */
 @Component
 @ConditionalOnProperty(
@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component
     matchIfMissing = true,
 )
 class AgentChatTurnWatchdogScheduler(private val failStaleAgentChatTurnsService: FailStaleAgentChatTurnsService) {
-    @Scheduled(fixedDelayString = "\${agent-chat.turn-watchdog.interval:PT1M}")
+    @Scheduled(fixedDelayString = "\${agent-chat.turn-watchdog.interval:PT1S}")
     fun run() {
         failStaleAgentChatTurnsService()
     }

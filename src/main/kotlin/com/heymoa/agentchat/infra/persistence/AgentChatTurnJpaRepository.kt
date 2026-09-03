@@ -13,6 +13,8 @@ interface AgentChatTurnJpaRepository : JpaRepository<AgentChatTurn, String> {
     /** 대화당 최대 하나다 — `uq_agent_chat_turns_live`가 그것을 보장한다. */
     fun findFirstByChatIdAndStatusIn(chatId: String, statuses: Collection<AgentChatTurnStatus>): AgentChatTurn?
 
+    fun findAllByStatus(status: AgentChatTurnStatus): List<AgentChatTurn>
+
     /** `ix_agent_chat_turns_chat_created`를 탄다. */
     fun findFirstByChatIdOrderByCreatedAtDescIdDesc(chatId: String): AgentChatTurn?
 

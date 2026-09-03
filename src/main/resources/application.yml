@@ -93,7 +93,7 @@ agent-chat:
   # 승인 만료가 사라져(APP-487) approval-watchdog 이 통째로 갔다. 승인은 사람이 답할 때까지
   # 살고, 답 없는 대기를 끝내는 것은 「중지」 하나다.
   turn-watchdog:
-    interval: PT1M
+    interval: PT1S
     enabled: true
 
 internal-transcript-sync:

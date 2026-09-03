@@ -22,6 +22,9 @@ class AgentChatTurnRepositoryImpl(private val jpaRepository: AgentChatTurnJpaRep
     override fun findLatestByChatId(chatId: String): AgentChatTurn? =
         jpaRepository.findFirstByChatIdOrderByCreatedAtDescIdDesc(chatId)
 
+    override fun findAllInProgress(): List<AgentChatTurn> =
+        jpaRepository.findAllByStatus(AgentChatTurnStatus.IN_PROGRESS)
+
     @Transactional
     override fun touch(id: String, now: Instant): Int = jpaRepository.touchIfInProgress(id, now)
 

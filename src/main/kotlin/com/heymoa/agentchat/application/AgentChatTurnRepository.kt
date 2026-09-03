@@ -24,6 +24,9 @@ interface AgentChatTurnRepository {
      */
     fun findLatestByChatId(chatId: String): AgentChatTurn?
 
+    /** 워치독이 매 tick 보는 것. `ix_agent_chat_turns_stale` 의 부분 인덱스 조건과 같은 집합이다. */
+    fun findAllInProgress(): List<AgentChatTurn>
+
     /**
      * "아직 살아 있다"만 찍는다. `IN_PROGRESS`일 때만 도는 조건부 UPDATE라 이미 확정된 턴을
      * 되살리지 않는다.
