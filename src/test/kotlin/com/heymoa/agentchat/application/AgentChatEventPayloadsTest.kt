@@ -19,8 +19,8 @@ import org.slf4j.LoggerFactory
  * 여기서 안 거르면 그대로 굳어 공개 응답에 실린다 — 계약을 벗어난 형태에서 무엇이 버려지고
  * 무엇이 통과하는지를 못박는다.
  *
- * DB가 필요 없는 파싱이라 단위 테스트다. 릴레이 배선(tee가 실제로 도는가)은
- * [RelayAgentChatMessageServiceIT]가 덮는다.
+ * DB가 필요 없는 파싱이라 단위 테스트다. 정산 배선(행이 실제로 생기는가)은
+ * [SettleAgentChatTurnHandlerIT]가 덮는다.
  */
 class AgentChatEventPayloadsTest :
     DescribeSpec({
