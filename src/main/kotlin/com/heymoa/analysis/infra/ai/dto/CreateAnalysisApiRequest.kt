@@ -1,6 +1,6 @@
 package com.heymoa.analysis.infra.ai.dto
 
-import com.heymoa.contextclassification.application.dto.AnalysisCandidateLedger
+import com.heymoa.proposal.application.dto.AnalysisCandidateLedger
 
 data class CreateAnalysisApiRequest(
     val analysisId: String,

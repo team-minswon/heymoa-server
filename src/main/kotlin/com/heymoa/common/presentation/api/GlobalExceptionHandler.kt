@@ -18,10 +18,6 @@ import com.heymoa.common.domain.BaseException
 import com.heymoa.common.presentation.api.response.AppErrorDetail
 import com.heymoa.common.presentation.api.response.AppErrorType
 import com.heymoa.common.presentation.api.response.AppResponse
-import com.heymoa.contextclassification.application.exception.ContextApplyInvalidException
-import com.heymoa.contextclassification.application.exception.TranscriptAnalysisRunNotFoundException
-import com.heymoa.contextclassification.application.exception.TranscriptAnalysisRunNoteMismatchException
-import com.heymoa.contextclassification.application.exception.TranscriptAnalysisSnapshotRangeInvalidException
 import com.heymoa.diarization.application.exception.DiarizationNotMappedException
 import com.heymoa.diarization.application.exception.ParticipantNotInNoteException
 import com.heymoa.diarization.application.exception.SegmentNotDiarizedException
@@ -36,6 +32,10 @@ import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.notification.application.exception.NotificationNotFoundException
 import com.heymoa.project.application.exception.ProjectHasNotesException
 import com.heymoa.project.application.exception.ProjectNotFoundException
+import com.heymoa.proposal.application.exception.TranscriptAnalysisApplyInvalidException
+import com.heymoa.proposal.application.exception.TranscriptAnalysisRunNotFoundException
+import com.heymoa.proposal.application.exception.TranscriptAnalysisRunNoteMismatchException
+import com.heymoa.proposal.application.exception.TranscriptAnalysisSnapshotRangeInvalidException
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
 import com.heymoa.user.application.exception.UserNotFoundException
@@ -128,7 +128,7 @@ class GlobalExceptionHandler {
             is ApprovalNotFoundException -> AppErrorType.APPROVAL_NOT_FOUND
             is NotApprovalOwnerException -> AppErrorType.NOT_APPROVAL_OWNER
             is TranscriptAnalysisSnapshotRangeInvalidException -> AppErrorType.CONTEXT_SNAPSHOT_RANGE_INVALID
-            is ContextApplyInvalidException -> AppErrorType.CONTEXT_APPLY_INVALID
+            is TranscriptAnalysisApplyInvalidException -> AppErrorType.CONTEXT_APPLY_INVALID
             is TranscriptAnalysisRunNoteMismatchException -> AppErrorType.CONTEXT_RUN_KEY_NOTE_MISMATCH
             is TranscriptAnalysisRunNotFoundException -> AppErrorType.CONTEXT_RUN_NOT_FOUND
             else -> AppErrorType.BAD_REQUEST

@@ -1,21 +1,21 @@
 package com.heymoa.note.presentation.ws
 
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
-import com.heymoa.contextclassification.application.dto.ProposalChangedEvent
-import com.heymoa.contextclassification.application.dto.ProposalCitationProjection
-import com.heymoa.contextclassification.application.dto.ProposalRevisionProjection
-import com.heymoa.contextclassification.application.dto.TranscriptAnalysisRunAppliedEvent
-import com.heymoa.contextclassification.application.dto.TranscriptAnalysisRunRangeProjection
-import com.heymoa.contextclassification.domain.ContextCandidateKind
-import com.heymoa.contextclassification.domain.ContextCandidateOperation
-import com.heymoa.contextclassification.domain.ContextCandidateRevisionSource
-import com.heymoa.contextclassification.domain.ContextCandidateStatus
-import com.heymoa.contextclassification.domain.ContextEvidenceRole
-import com.heymoa.contextclassification.domain.TranscriptAnalysisRunStatus
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.application.event.NoteRecordingStartedEvent
 import com.heymoa.note.application.event.NoteTranscriptFinalEvent
 import com.heymoa.note.presentation.ws.dto.NoteTopicMessage
+import com.heymoa.proposal.application.dto.ProposalChangedEvent
+import com.heymoa.proposal.application.dto.ProposalCitationProjection
+import com.heymoa.proposal.application.dto.ProposalRevisionProjection
+import com.heymoa.proposal.application.dto.TranscriptAnalysisRunAppliedEvent
+import com.heymoa.proposal.application.dto.TranscriptAnalysisRunRangeProjection
+import com.heymoa.proposal.domain.CitationRole
+import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.proposal.domain.ProposalOperationKind
+import com.heymoa.proposal.domain.ProposalRevisionSource
+import com.heymoa.proposal.domain.ProposalStatus
+import com.heymoa.proposal.domain.TranscriptAnalysisRunStatus
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -67,7 +67,7 @@ class NoteTopicEventListenerTest :
 
                 mapper.from(event) shouldBe NoteTopicMessage.ProposalChanged(
                     occurredAt = "2026-08-25T01:02:03.456Z",
-                    proposal = com.heymoa.contextclassification.presentation.api.dto.ProposalRevisionResponse
+                    proposal = com.heymoa.proposal.presentation.api.dto.ProposalRevisionResponse
                         .from(event.proposal),
                 )
             }
@@ -172,17 +172,17 @@ class NoteTopicEventListenerTest :
         private fun resolvedResultCandidate() = ProposalRevisionProjection(
             proposalId = CANDIDATE_ID,
             revision = 1,
-            kind = ContextCandidateKind.DECISION,
-            status = ContextCandidateStatus.OPEN,
+            kind = ProposalKind.DECISION,
+            status = ProposalStatus.OPEN,
             closeReason = null,
             content = "출시일을 확정했습니다.",
-            operation = ContextCandidateOperation.RESOLVE,
-            revisionSource = ContextCandidateRevisionSource.LIVE,
+            operation = ProposalOperationKind.RESOLVE,
+            revisionSource = ProposalRevisionSource.LIVE,
             citations = listOf(
                 ProposalCitationProjection(
                     segmentId = SEGMENT_ID,
                     sequence = 8,
-                    role = ContextEvidenceRole.SUPPORTS,
+                    role = CitationRole.SUPPORTS,
                     text = "출시일은 9월 1일입니다.",
                     startedAtMs = 5_000,
                     endedAtMs = 8_000,

@@ -2,7 +2,7 @@ package com.heymoa.analysis.infra.persistence
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.analysis.application.AnalysisCandidateLedgerSnapshotRepository
-import com.heymoa.contextclassification.application.dto.AnalysisCandidateLedger
+import com.heymoa.proposal.application.dto.AnalysisCandidateLedger
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
 import java.sql.Timestamp

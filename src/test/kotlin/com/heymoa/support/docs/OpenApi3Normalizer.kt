@@ -7,7 +7,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
 import com.heymoa.analysis.domain.MeetingItemEvidence
 import com.heymoa.analysis.domain.MeetingItemKind
-import com.heymoa.contextclassification.application.ContextApplyRejectReason
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.deleteIfExists
@@ -55,7 +54,7 @@ object OpenApi3Normalizer {
         normalizeOperations(root, resources)
         normalizeAnalysisCallbackSchema(root)
         normalizeAnalysisCandidateLedgerSchemas(root)
-        normalizeContextClassificationSchemas(root)
+        normalizeProposalSchemas(root)
         normalizeEventStreamSchemas(root)
         extractAppErrorSchema(root)
         normalizeEnvelopeErrorSchemas(root)
@@ -66,19 +65,19 @@ object OpenApi3Normalizer {
         if (source != target) source.deleteIfExists()
     }
 
-    private fun normalizeContextClassificationSchemas(root: ObjectNode) {
+    private fun normalizeProposalSchemas(root: ObjectNode) {
         normalizeContextSnapshotQuery(root)
         val stream = checkNotNull(
-            OpenApi3Normalizer::class.java.getResourceAsStream("/openapi/context-classification-schemas.yml"),
+            OpenApi3Normalizer::class.java.getResourceAsStream("/openapi/proposal-schemas.yml"),
         )
         val source = stream.bufferedReader().use { it.readText() }.replace("__REF__", REF)
         val contractSchemas = yamlMapper.readTree(source) as ObjectNode
         val schemas = root.objectNode("components").objectNode("schemas")
         contractSchemas.properties().forEach { (name, schema) -> schemas.set<JsonNode>(name, schema) }
         normalizeContextSnapshotResponse(schemas.path("TranscriptAnalysisSnapshotResponse"))
-        normalizeContextRunResponse(schemas.path("TranscriptAnalysisRunResponse"))
-        normalizeContextCandidateSnapshotResponse(schemas.path("ProposalsResponse"))
-        normalizeContextCandidateRevisionHistoryResponse(schemas.path("ProposalRevisionHistoryResponse"))
+        normalizeTranscriptAnalysisRunResponse(schemas.path("TranscriptAnalysisRunResponse"))
+        normalizeTranscriptAnalysisSnapshotResponse(schemas.path("ProposalsResponse"))
+        normalizeProposalRevisionHistoryResponse(schemas.path("ProposalRevisionHistoryResponse"))
     }
 
     private fun normalizeContextSnapshotQuery(root: ObjectNode) {
@@ -113,7 +112,7 @@ object OpenApi3Normalizer {
         )
     }
 
-    private fun normalizeContextRunResponse(schema: JsonNode) {
+    private fun normalizeTranscriptAnalysisRunResponse(schema: JsonNode) {
         val data = schema.path("properties").path("data") as? ObjectNode ?: return
         val properties = jsonMapper.createObjectNode()
         data.set<ObjectNode>("properties", properties)
@@ -136,15 +135,15 @@ object OpenApi3Normalizer {
         )
         properties.set<ObjectNode>(
             "rejectionReason",
-            stringEnum(*ContextApplyRejectReason.entries.map { it.name }.toTypedArray())
-                .put("nullable", true).apply { withArray("enum").addNull() },
+            jsonMapper.createObjectNode().put("type", "string").put("nullable", true)
+                .put("description", "거절 사유 식별자. 값 집합은 서버가 정하고 계약이 아니다"),
         )
         properties.set<ObjectNode>("appliedOperationCount", boundedCountSchema())
         properties.set<ObjectNode>("appliedSemanticUnitCount", boundedCountSchema())
         properties.set<ObjectNode>("appliedAt", refSchema("UtcMillisTimestamp").put("nullable", true))
     }
 
-    private fun normalizeContextCandidateSnapshotResponse(schema: JsonNode) {
+    private fun normalizeTranscriptAnalysisSnapshotResponse(schema: JsonNode) {
         val data = schema.path("properties").path("data") as? ObjectNode ?: return
         data.put("additionalProperties", false)
         data.putArray("required").add("proposals").add("runs")
@@ -162,7 +161,7 @@ object OpenApi3Normalizer {
         }
     }
 
-    private fun normalizeContextCandidateRevisionHistoryResponse(schema: JsonNode) {
+    private fun normalizeProposalRevisionHistoryResponse(schema: JsonNode) {
         val data = schema.path("properties").path("data") as? ObjectNode ?: return
         data.put("additionalProperties", false)
         data.putArray("required").add("proposalId").add("revisions")

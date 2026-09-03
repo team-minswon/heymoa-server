@@ -1,16 +1,16 @@
 package com.heymoa.note.presentation.ws
 
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
-import com.heymoa.contextclassification.domain.ContextCandidateKind
-import com.heymoa.contextclassification.domain.ContextCandidateOperation
-import com.heymoa.contextclassification.domain.ContextCandidateRevisionSource
-import com.heymoa.contextclassification.domain.ContextCandidateStatus
-import com.heymoa.contextclassification.domain.ContextEvidenceRole
-import com.heymoa.contextclassification.presentation.api.dto.ProposalCitationResponse
-import com.heymoa.contextclassification.presentation.api.dto.ProposalRevisionResponse
-import com.heymoa.contextclassification.presentation.api.dto.TranscriptAnalysisApplyStatus
-import com.heymoa.contextclassification.presentation.api.dto.TranscriptAnalysisRunRangeResponse
 import com.heymoa.note.presentation.ws.dto.NoteTopicMessage
+import com.heymoa.proposal.domain.CitationRole
+import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.proposal.domain.ProposalOperationKind
+import com.heymoa.proposal.domain.ProposalRevisionSource
+import com.heymoa.proposal.domain.ProposalStatus
+import com.heymoa.proposal.presentation.api.dto.ProposalCitationResponse
+import com.heymoa.proposal.presentation.api.dto.ProposalRevisionResponse
+import com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisApplyStatus
+import com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisRunRangeResponse
 import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.asyncapi.AsyncApiContract
 import org.junit.jupiter.api.Test
@@ -67,10 +67,10 @@ class NoteTopicWebSocketDocsTest {
             proposal = ProposalRevisionResponse(
                 proposalId = DocsFixtures.NOTE_ID,
                 revision = 1,
-                operation = ContextCandidateOperation.RESOLVE,
-                revisionSource = ContextCandidateRevisionSource.LIVE,
-                kind = ContextCandidateKind.DECISION,
-                status = ContextCandidateStatus.OPEN,
+                operation = ProposalOperationKind.RESOLVE,
+                revisionSource = ProposalRevisionSource.LIVE,
+                kind = ProposalKind.DECISION,
+                status = ProposalStatus.OPEN,
                 closeReason = null,
                 content = "출시일을 확정했습니다.",
                 createdSequence = 8,
@@ -84,7 +84,7 @@ class NoteTopicWebSocketDocsTest {
                         startedAtMs = 5_000,
                         endedAtMs = 8_000,
                         text = "출시일은 9월 1일입니다.",
-                        role = ContextEvidenceRole.SUPPORTS,
+                        role = CitationRole.SUPPORTS,
                     ),
                 ),
             ),

@@ -1,6 +1,6 @@
 package com.heymoa.analysis.application
 
-import com.heymoa.contextclassification.application.dto.AnalysisCandidateLedger
+import com.heymoa.proposal.application.dto.AnalysisCandidateLedger
 
 interface AnalysisCandidateLedgerSnapshotRepository {
     fun findByAnalysisId(analysisId: String): AnalysisCandidateLedger?

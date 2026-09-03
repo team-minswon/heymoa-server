@@ -2,8 +2,8 @@ package com.heymoa.note.presentation.ws.dto
 
 import com.fasterxml.jackson.annotation.JsonSubTypes
 import com.fasterxml.jackson.annotation.JsonTypeInfo
-import com.heymoa.contextclassification.presentation.api.dto.ProposalRevisionResponse
-import com.heymoa.contextclassification.presentation.api.dto.TranscriptAnalysisRunRangeResponse
+import com.heymoa.proposal.presentation.api.dto.ProposalRevisionResponse
+import com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisRunRangeResponse
 
 /**
  * 이제 이 타입이 Valkey 채널을 지나므로 **역직렬화도 된다**(APP-533). `EXISTING_PROPERTY` 라

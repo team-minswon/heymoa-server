@@ -2,12 +2,12 @@ package com.heymoa.analysis.infra.ai
 
 import com.heymoa.analysis.infra.ai.dto.CreateAnalysisApiRequest
 import com.heymoa.analysis.infra.ai.dto.SegmentPayload
-import com.heymoa.contextclassification.application.dto.AnalysisCandidateEvidenceLink
-import com.heymoa.contextclassification.application.dto.AnalysisCandidateLedger
-import com.heymoa.contextclassification.application.dto.AnalysisCandidateLedgerEntry
-import com.heymoa.contextclassification.domain.ContextCandidateKind
-import com.heymoa.contextclassification.domain.ContextCandidateStatus
-import com.heymoa.contextclassification.domain.ContextEvidenceRole
+import com.heymoa.proposal.application.dto.AnalysisCandidateEvidenceLink
+import com.heymoa.proposal.application.dto.AnalysisCandidateLedger
+import com.heymoa.proposal.application.dto.AnalysisCandidateLedgerEntry
+import com.heymoa.proposal.domain.CitationRole
+import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.proposal.domain.ProposalStatus
 import com.jayway.jsonpath.JsonPath
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -76,12 +76,12 @@ class HeymoaAiApiIT {
                         AnalysisCandidateLedgerEntry(
                             candidateId = "0K9GVJT2C4Q2B",
                             revision = 9,
-                            kind = ContextCandidateKind.DECISION,
-                            status = ContextCandidateStatus.OPEN,
+                            kind = ProposalKind.DECISION,
+                            status = ProposalStatus.OPEN,
                             closeReason = null,
                             content = "목요일에 배포한다",
                             evidenceLinks = listOf(
-                                AnalysisCandidateEvidenceLink("0SEG000000001", 1, ContextEvidenceRole.SUPPORTS),
+                                AnalysisCandidateEvidenceLink("0SEG000000001", 1, CitationRole.SUPPORTS),
                             ),
                             createdSequence = 1,
                             lastEvidenceSequence = 1,

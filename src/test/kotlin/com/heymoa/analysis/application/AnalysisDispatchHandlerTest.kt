@@ -7,8 +7,8 @@ import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.analysis.infra.ai.HeymoaAiApi
 import com.heymoa.analysis.infra.ai.dto.AnalysisAcceptedApiResponse
 import com.heymoa.analysis.infra.ai.dto.CreateAnalysisApiRequest
-import com.heymoa.contextclassification.application.dto.AnalysisCandidateLedger
 import com.heymoa.diarization.application.SpeakerContextHandler
+import com.heymoa.proposal.application.dto.AnalysisCandidateLedger
 import com.heymoa.transcription.application.TranscriptQueryDao
 import com.heymoa.transcription.application.dto.TranscriptSegmentProjection
 import io.kotest.assertions.throwables.shouldNotThrowAny
