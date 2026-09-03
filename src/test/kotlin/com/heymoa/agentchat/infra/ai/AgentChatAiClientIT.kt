@@ -1,0 +1,119 @@
+package com.heymoa.agentchat.infra.ai
+
+import com.heymoa.agentchat.application.exception.AgentChatStreamException
+import com.heymoa.agentchat.application.exception.AgentChatUpstreamRejectedException
+import com.heymoa.agentchat.domain.TurnFailureCode
+import com.heymoa.agentchat.infra.ai.dto.AgentChatMessageApiRequest
+import com.heymoa.agentchat.infra.ai.dto.ResumeApprovalApiRequest
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.mockserver.MockServers
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.SocketPolicy
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.Test
+
+/** `202` 만 보는 클라이언트. 프레임은 응답이 아니라 스트림으로 온다. */
+class AgentChatAiClientIT(private val client: AgentChatAiClient) : AbstractIntegrationTest() {
+    private val server get() = MockServers.ai
+
+    private fun request() = AgentChatMessageApiRequest(
+        message = "안녕",
+        workspaceId = "0HZX2K7M9Q4AB",
+        noteIds = emptyList(),
+        projectIds = emptyList(),
+        requestedBy = "테스트",
+        turnId = "0K9TURN00001Z",
+        toolCredentials = mapOf("linear" to "lin-at-1"),
+    )
+
+    private fun resumeRequest() = ResumeApprovalApiRequest(
+        decision = "APPROVED",
+        message = "안녕",
+        workspaceId = "0HZX2K7M9Q4AB",
+        noteIds = emptyList(),
+        projectIds = emptyList(),
+        requestedBy = "테스트",
+        turnId = "0K9TURN00001Z",
+        toolCredentials = emptyMap(),
+    )
+
+    private fun failureCodeOf(block: () -> Unit): TurnFailureCode =
+        runCatching(block).exceptionOrNull().let { (it as AgentChatStreamException).failureCode }
+
+    /** 응답만 enqueue 하고 넘어가면 본문이 통째로 비어도 초록이다. 도착한 요청을 연다. */
+    @Test
+    fun `202 를 받으면 조용히 돌아오고 본문에 계약 필드가 실린다`() {
+        server.enqueue(MockResponse().setResponseCode(202))
+
+        client.start("0HZX2K7M9Q4AB", request())
+
+        val recorded = server.takeRequest()
+        assertThat(recorded.method).isEqualTo("POST")
+        assertThat(recorded.path).isEqualTo("/internal/v1/agent-chats/0HZX2K7M9Q4AB/messages")
+        assertThat(recorded.getHeader("Content-Type")).contains("application/json")
+        // h2c 업그레이드를 시도하면 이 헤더가 붙고 본문이 빠진다 (APP-217).
+        assertThat(recorded.getHeader("Upgrade")).isNull()
+        assertThat(recorded.body.readUtf8())
+            .contains("\"message\":\"안녕\"")
+            .contains("\"turnId\":\"0K9TURN00001Z\"")
+            .contains("\"toolCredentials\":{\"linear\":\"lin-at-1\"}")
+    }
+
+    @Test
+    fun `4xx 는 UPSTREAM_REJECTED 다`() {
+        server.enqueue(MockResponse().setResponseCode(400))
+
+        assertThat(
+            failureCodeOf {
+                client.start("0HZX2K7M9Q4AB", request())
+            },
+        ).isEqualTo(TurnFailureCode.UPSTREAM_REJECTED)
+    }
+
+    @Test
+    fun `5xx 는 UPSTREAM_ERROR 다`() {
+        server.enqueue(MockResponse().setResponseCode(503))
+
+        assertThat(failureCodeOf { client.start("0HZX2K7M9Q4AB", request()) }).isEqualTo(TurnFailureCode.UPSTREAM_ERROR)
+    }
+
+    @Test
+    fun `연결이 끊기면 UPSTREAM_ERROR 다`() {
+        // 요청을 읽고 끊는다. keep-alive 로 재사용된 연결은 DISCONNECT_AT_START 를 안 탄다.
+        // JDK 클라이언트가 POST 를 한 번 재시도하므로 둘을 넣는다.
+        repeat(2) { server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)) }
+
+        assertThat(failureCodeOf { client.start("0HZX2K7M9Q4AB", request()) }).isEqualTo(TurnFailureCode.UPSTREAM_ERROR)
+    }
+
+    @Test
+    fun `재개는 승인 경로로 가고 202 면 돌아온다`() {
+        server.enqueue(MockResponse().setResponseCode(202))
+
+        client.resume("0HZX2K7M9Q4AB", "0K9GVJT2C4Q1Z", resumeRequest())
+
+        val recorded = server.takeRequest()
+        assertThat(recorded.path).isEqualTo("/internal/v1/agent-chats/0HZX2K7M9Q4AB/approvals/0K9GVJT2C4Q1Z/resolve")
+        assertThat(
+            recorded.body.readUtf8(),
+        ).contains("\"decision\":\"APPROVED\"").contains("\"turnId\":\"0K9TURN00001Z\"")
+    }
+
+    /** 「멈춰 선 자리가 이 승인이 아니다」. 호출부가 claim 을 되돌리고 404 로 답한다. */
+    @Test
+    fun `재개에 404 면 거절 예외다`() {
+        server.enqueue(MockResponse().setResponseCode(404))
+
+        assertThatThrownBy { client.resume("0HZX2K7M9Q4AB", "0K9GVJT2C4Q1Z", resumeRequest()) }
+            .isInstanceOf(AgentChatUpstreamRejectedException::class.java)
+    }
+
+    @Test
+    fun `재개에 그 밖의 4xx 는 UPSTREAM_REJECTED 다`() {
+        server.enqueue(MockResponse().setResponseCode(422))
+
+        assertThat(failureCodeOf { client.resume("0HZX2K7M9Q4AB", "0K9GVJT2C4Q1Z", resumeRequest()) })
+            .isEqualTo(TurnFailureCode.UPSTREAM_REJECTED)
+    }
+}

@@ -23,7 +23,6 @@ class GetAgentChatsServiceIT(
     private val agentChatJpaRepository: AgentChatJpaRepository,
     private val startHandler: StartAgentChatTurnHandler,
     private val turnRepository: AgentChatTurnRepository,
-    private val seqAllocator: AgentChatSeqAllocator,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     /**
@@ -40,28 +39,6 @@ class GetAgentChatsServiceIT(
         startHandler.start(f.userId, old, "이어 쓴 질문", emptyList())
 
         assertThat(service(f.userId, f.workspaceId).first().chatId).isEqualTo(old)
-    }
-
-    /**
-     * ⚠️ **번호 블록을 떼는 UPDATE 로는 부족하다.** 블록이 1,000이라 **첫 턴에서 뗀 블록을 그
-     * 뒤 턴들이 재사용**하고 그동안 `allocateSeqBlock` 이 아예 안 돈다 — A 를 쓰고 B 를 쓰고
-     * 다시 A 에 질문하면 A 가 B 아래에 남는다. APP-485 가 「블록을 뗄 때가 곧 활동이 있을
-     * 때」라고 적었지만 그것이 **턴 시작이 아니었다.**
-     */
-    @Test
-    fun `블록이 남아 있어도 두 번째 턴이 대화를 위로 올린다`() {
-        val f = fixtures.memberWithNote()
-        val a = newChat(f)
-        val b = newChat(f)
-        // A 가 첫 턴에서 블록을 뗀다. 그 뒤 턴들은 재사용하므로 UPDATE 가 안 돈다.
-        val firstTurn = startHandler.start(f.userId, a, "첫 질문", emptyList()).turnId
-        seqAllocator.next(a)
-        turnRepository.settle(firstTurn, AgentChatTurnStatus.COMPLETED, null, Instant.now())
-        startHandler.start(f.userId, b, "B 질문", emptyList())
-
-        startHandler.start(f.userId, a, "두 번째 질문", emptyList())
-
-        assertThat(service(f.userId, f.workspaceId).first().chatId).isEqualTo(a)
     }
 
     @Test

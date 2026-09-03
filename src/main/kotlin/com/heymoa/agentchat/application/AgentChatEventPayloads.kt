@@ -39,6 +39,15 @@ class AgentChatEventPayloads(private val objectMapper: ObjectMapper) {
         ?.takeIf { it.isNotBlank() }
 
     /**
+     * `message_end.content`. **`isNotBlank` 다** — 답변 행의 불변식이 `isNotBlank` 라 여기만
+     * 느슨하면 공백 답이 정산 안에서 던져 턴이 굳지 못한다. 없거나 비면 null 이고 정산이 실패로 접는다.
+     */
+    fun content(dataJson: String): String? = parse(EVENT_MESSAGE_END, dataJson)?.path("content")
+        ?.takeIf { it.isTextual }
+        ?.asText()
+        ?.takeIf { it.isNotBlank() }
+
+    /**
      * `message_end.refs`. **에이전트가 실제로 본 회의록**이다.
      *
      * 모르는 `kind` 는 버린다 — ai 가 종류를 늘려도 server 배포가 안 묶이고, 화면이 못 그리는

@@ -21,7 +21,6 @@ class AgentChatTurnCreationHandler(
     private val agentChatRepository: AgentChatRepository,
     private val turnRepository: AgentChatTurnRepository,
     private val messageRepository: AgentChatMessageRepository,
-    private val eventLog: AgentChatEventLog,
     private val clock: Clock,
 ) {
     /**
@@ -37,23 +36,14 @@ class AgentChatTurnCreationHandler(
         // 트랜잭션이 죽어서 「어느 턴이 도나」를 그 자리에서 못 물어본다.
         turnRepository.findLiveByChatId(chatId)?.let { throw AgentChatTurnInProgressException(it.id) }
 
-        // **이 턴이 시작되기 직전의 경계를 굳혀 둔다.** 답이 흐르는 중에 새로고침하면
-        // 히스토리에는 그 답이 아직 없으므로(끝나야 저장된다) 커서가 이 값이어야 한다 —
-        // 로그의 마지막 번호를 주면 이미 흘러간 토큰 뒤를 가리켜 답의 앞부분이 사라진다.
-        //
-        // 앞 턴은 여기 오기 전에 이미 확정됐고(안 그러면 위에서 409다) 종료 프레임은 발행
-        // 즉시 굳으므로, 이 값이 앞 턴의 꼬리보다 뒤로 갈 일이 없다.
-        val turn = turnRepository.save(AgentChatTurn.start(chatId, startSeq = eventLog.maxSeq(chatId) ?: 0))
+        val turn = turnRepository.save(AgentChatTurn.start(chatId))
         val turnId = requireNotNull(turn.id)
         messageRepository.save(AgentChatMessage.createUser(chatId, turnId, message, scope))
         chat.titleFromFirstQuestion(message)
         // ★ **목록 정렬이 참이 되는 자리다.** 메시지도 턴도 다른 표라 대화 행을 건드리는 것이
         // 없으면 정렬이 조용히 생성 역순이 되고, 그 거짓이 **화면상 멀쩡하다.**
-        //
-        // 번호 블록을 떼는 UPDATE 에 기대면 안 된다 — 블록이 1,000이라 첫 턴에서 뗀 것을
-        // 그 뒤 턴들이 재사용하고 그동안 아예 안 돈다 (APP-488).
         agentChatRepository.touch(chatId, clock.instant())
 
-        return StartedTurn(turnId, turn.startSeq)
+        return StartedTurn(turnId)
     }
 }

@@ -12,7 +12,9 @@ import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
 import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.AgentChatFrames
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TurnStreams
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import org.assertj.core.api.Assertions.assertThat
@@ -29,9 +31,7 @@ class GetAgentChatMessagesServiceIT(
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
     private val startHandler: StartAgentChatTurnHandler,
     private val turnRepository: AgentChatTurnRepository,
-    private val seqAllocator: AgentChatSeqAllocator,
-    private val eventPublishHandler: AgentChatEventPublishHandler,
-    private val eventLog: AgentChatEventLog,
+    private val streams: TurnStreams,
     private val toolApprovalJpaRepository: com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository,
 ) : AbstractIntegrationTest() {
     private fun fixture() = fixtures.memberWithNote()
@@ -226,123 +226,53 @@ class GetAgentChatMessagesServiceIT(
             .isInstanceOf(AgentChatNotFoundException::class.java)
     }
 
-    /**
-     * ⚠️ **`agent_chats.last_seq` 는 블록 천장이지 마지막 발급값이 아니다.** 그것을 커서로
-     * 내려주면 브라우저가 **미래를 가리킨 채** 지금 블록의 남은 이벤트를 「이보다 큰 것만」
-     * 필터로 **에러 없이 전부 버린다** — 답의 뒷부분이 조용히 사라진다.
-     */
+    /** 카드가 없으면 처음부터 재생한다. DB 행과 겹칠 것이 없다. */
     @Test
-    fun `커서는 블록 천장이 아니라 굳은 마지막 번호다`() {
-        val f = fixture()
-        val chatId = newChatId(f.userId, f.workspaceId)
-        // 블록을 뗀다 — last_seq 가 1000 으로 뛴다.
-        seqAllocator.next(chatId)
-        eventPublishHandler.publish(chatId, "message_end", """{"messageId":"m1"}""")
-
-        val cursor = requireNotNull(service(f.userId, chatId).cursor)
-
-        assertThat(cursor).isLessThan(AgentChatSeqAllocator.SEQ_BLOCK_SIZE)
-        assertThat(cursor).isEqualTo(requireNotNull(eventLog.maxSeq(chatId)))
-        assertThat(requireNotNull(agentChatJpaRepository.findById(chatId).orElse(null)).lastSeq)
-            .isEqualTo(AgentChatSeqAllocator.SEQ_BLOCK_SIZE)
-    }
-
-    /**
-     * ★ **`null` 이 아니라 0 이다.** 그것은 「처음부터 다시」가 아니라 **「받을 백로그가 없다」**는
-     * 뜻이다 — 번호가 1부터라 `after=0` 은 「전부 달라」이고 빈 로그에는 줄 것이 없다.
-     */
-    @Test
-    fun `대화가 조용했으면 커서가 0 이다`() {
-        val f = fixture()
-        val chatId = newChatId(f.userId, f.workspaceId)
-
-        assertThat(service(f.userId, chatId).cursor).isZero()
-    }
-
-    /**
-     * ★ **답이 흐르는 중에 새로고침하는 자리.** `agent_chat_messages` 에는 그 답이 아직
-     * 없는데(끝나야 저장된다) 로그의 마지막 번호를 커서로 주면 **이미 흘러간 토큰 뒤**를
-     * 가리켜, 재생이 답의 앞부분을 통째로 건너뛴다 — 화면에는 답이 중간부터 나온다.
-     *
-     * 도는 턴이 있으면 커서는 **그 턴의 시작 경계**다.
-     */
-    @Test
-    fun `도는 턴이 있으면 커서가 그 턴의 시작 경계다`() {
-        val f = fixture()
-        val chatId = newChatId(f.userId, f.workspaceId)
-        // 앞 턴이 끝난 자리. 종료 프레임은 발행 즉시 굳는다.
-        eventPublishHandler.publish(chatId, "message_end", """{"messageId":"m1"}""")
-        val boundary = requireNotNull(eventLog.maxSeq(chatId))
-
-        // 새 턴이 돌기 시작하고 토큰이 굳는다.
-        startHandler.start(f.userId, chatId, "질문", emptyList())
-        eventPublishHandler.publish(chatId, "token", """{"delta":"안"}""")
-        eventPublishHandler.flushPending(chatId)
-
-        val cursor = requireNotNull(service(f.userId, chatId).cursor)
-
-        assertThat(cursor).isEqualTo(boundary)
-        // 굳은 마지막 번호는 이미 그보다 앞서 있다 — 그것을 줬으면 토큰을 건너뛴다.
-        assertThat(requireNotNull(eventLog.maxSeq(chatId))).isGreaterThan(cursor)
-    }
-
-    /** 앞 턴이 끝났으면 그 답이 히스토리에 있으므로 커서가 굳은 마지막 번호다. */
-    @Test
-    fun `도는 턴이 없으면 커서가 굳은 마지막 번호다`() {
+    fun `도는 턴에 카드가 없으면 커서가 null 이다`() {
         val f = fixture()
         val chatId = newChatId(f.userId, f.workspaceId)
         val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
-        eventPublishHandler.publish(chatId, "token", """{"delta":"안"}""")
+        streams.xadd(turnId, AgentChatFrames.token("안"))
+
+        assertThat(service(f.userId, chatId).cursor).isNull()
+    }
+
+    /** 카드까지의 행은 정산이 이미 넣었다. 그 뒤부터 받아야 THINKING·TOOL 이 두 벌로 안 그려진다. */
+    @Test
+    fun `도는 턴에 카드가 있으면 커서가 마지막 카드의 id 다`() {
+        val f = fixture()
+        val chatId = newChatId(f.userId, f.workspaceId)
+        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        streams.xadd(turnId, AgentChatFrames.toolApprovalRequest("0K9GVJT2C4AP0", "tc-1", "linear.create_issue"))
+        val last = streams.xadd(turnId, AgentChatFrames.toolApprovalRequest(APPROVAL_ID, "tc-2", "linear.create_issue"))
+        streams.xadd(turnId, AgentChatFrames.token("뒤"))
+
+        assertThat(service(f.userId, chatId).cursor).isEqualTo(last)
+    }
+
+    @Test
+    fun `도는 턴이 없으면 커서가 null 이다`() {
+        val f = fixture()
+        val chatId = newChatId(f.userId, f.workspaceId)
+        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        streams.xadd(turnId, AgentChatFrames.toolApprovalRequest(APPROVAL_ID, "tc-1", "linear.create_issue"))
         turnRepository.settle(turnId, AgentChatTurnStatus.COMPLETED, null, Instant.now())
-        eventPublishHandler.publish(chatId, "message_end", """{"messageId":"m1"}""")
 
-        assertThat(service(f.userId, chatId).cursor).isEqualTo(eventLog.maxSeq(chatId))
+        assertThat(service(f.userId, chatId).cursor).isNull()
     }
 
-    /** 대화의 첫 턴은 앞에 아무것도 없다. 0 이 그 뜻이고, 재생이 처음부터 온다. */
+    /** 처음부터 재생하면 된다. 겹치면 web 이 히스토리로 접는다 — 히스토리가 안 나가는 쪽이 더 나쁘다. */
     @Test
-    fun `첫 턴의 시작 경계는 0 이다`() {
+    fun `Redis 가 던지면 커서가 null 이고 히스토리는 나간다`() {
         val f = fixture()
         val chatId = newChatId(f.userId, f.workspaceId)
-        startHandler.start(f.userId, chatId, "질문", emptyList())
+        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        streams.corrupt(turnId)
 
-        assertThat(service(f.userId, chatId).cursor).isEqualTo(0L)
-    }
+        val history = service(f.userId, chatId)
 
-    /**
-     * 발행만 하고 아직 안 굳은 프레임은 커서에 안 든다. **커서가 앞서 나가면** 브라우저가
-     * 그 사이 프레임을 이미 받은 것으로 치고 버린다.
-     */
-    @Test
-    fun `굳지 않은 프레임은 커서에 안 든다`() {
-        val f = fixture()
-        val chatId = newChatId(f.userId, f.workspaceId)
-        eventPublishHandler.publish(chatId, "token", """{"delta":"안"}""")
-
-        assertThat(service(f.userId, chatId).cursor).isZero()
-
-        eventPublishHandler.flushPending(chatId)
-
-        assertThat(service(f.userId, chatId).cursor).isEqualTo(1L)
-    }
-
-    /**
-     * 번호가 대화 스코프라 다른 대화의 발행이 이 대화의 커서를 안 민다. **전역 번호면**
-     * 무관한 대화의 활동이 커서를 밀어 이 대화가 늘 뒤처져 보인다.
-     *
-     * 대화 둘이 **워크스페이스가 다른** 이유: 워크스페이스당 활성 대화가 하나라
-     * (`uq_agent_chats_active`) 같은 자리에 둘을 못 세운다.
-     */
-    @Test
-    fun `다른 대화의 발행이 커서를 안 민다`() {
-        val f = fixture()
-        val g = fixture()
-        val mine = newChatId(f.userId, f.workspaceId)
-        val other = newChatId(g.userId, g.workspaceId)
-        eventPublishHandler.publish(mine, "message_end", """{"messageId":"m1"}""")
-        repeat(5) { eventPublishHandler.publish(other, "message_end", """{"messageId":"m2"}""") }
-
-        assertThat(service(f.userId, mine).cursor).isEqualTo(1L)
+        assertThat(history.cursor).isNull()
+        assertThat(history.activeTurn?.id).isEqualTo(turnId)
     }
 
     /**
