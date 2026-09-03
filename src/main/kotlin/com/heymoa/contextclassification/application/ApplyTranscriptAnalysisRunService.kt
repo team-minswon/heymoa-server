@@ -3,6 +3,7 @@ package com.heymoa.contextclassification.application
 import com.heymoa.contextclassification.application.dto.ApplyTranscriptAnalysisRunCommand
 import com.heymoa.contextclassification.application.dto.TranscriptAnalysisRunResult
 import com.heymoa.contextclassification.application.exception.ContextApplyInvalidException
+import com.heymoa.contextclassification.domain.ContextApplyRejectReason
 import org.springframework.stereotype.Service
 
 @Service

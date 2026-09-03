@@ -1,6 +1,7 @@
 package com.heymoa.contextclassification.application
 
 import com.heymoa.contextclassification.application.exception.ContextApplyInvalidException
+import com.heymoa.contextclassification.domain.ContextApplyRejectReason
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatCode
 import org.assertj.core.api.Assertions.assertThatThrownBy

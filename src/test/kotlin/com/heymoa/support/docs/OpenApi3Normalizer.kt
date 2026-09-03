@@ -7,7 +7,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
 import com.heymoa.analysis.domain.MeetingItemEvidence
 import com.heymoa.analysis.domain.MeetingItemKind
-import com.heymoa.contextclassification.application.ContextApplyRejectReason
+import com.heymoa.contextclassification.domain.ContextApplyRejectReason
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.deleteIfExists

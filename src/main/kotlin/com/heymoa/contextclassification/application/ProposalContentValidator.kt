@@ -1,6 +1,7 @@
 package com.heymoa.contextclassification.application
 
 import com.heymoa.contextclassification.application.exception.ContextApplyInvalidException
+import com.heymoa.contextclassification.domain.ContextApplyRejectReason
 import org.springframework.stereotype.Component
 import java.text.Normalizer
 

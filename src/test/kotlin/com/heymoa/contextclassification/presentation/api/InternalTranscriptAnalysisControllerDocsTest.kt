@@ -7,7 +7,6 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetai
 import com.epages.restdocs.apispec.Schema
 import com.heymoa.common.presentation.api.security.InternalTokenAuthenticationFilter
 import com.heymoa.contextclassification.application.ApplyTranscriptAnalysisRunService
-import com.heymoa.contextclassification.application.ContextApplyRejectReason
 import com.heymoa.contextclassification.application.GetTranscriptAnalysisRunService
 import com.heymoa.contextclassification.application.GetTranscriptAnalysisSnapshotService
 import com.heymoa.contextclassification.application.dto.ProposalHeadProjection
@@ -18,6 +17,7 @@ import com.heymoa.contextclassification.application.exception.ContextApplyInvali
 import com.heymoa.contextclassification.application.exception.TranscriptAnalysisRunNotFoundException
 import com.heymoa.contextclassification.application.exception.TranscriptAnalysisRunNoteMismatchException
 import com.heymoa.contextclassification.application.exception.TranscriptAnalysisSnapshotRangeInvalidException
+import com.heymoa.contextclassification.domain.ContextApplyRejectReason
 import com.heymoa.contextclassification.domain.ContextCandidateKind
 import com.heymoa.contextclassification.domain.ContextCandidateStatus
 import com.heymoa.contextclassification.domain.TranscriptAnalysisRunStatus

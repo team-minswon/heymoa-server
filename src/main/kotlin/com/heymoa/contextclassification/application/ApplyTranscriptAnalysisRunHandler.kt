@@ -5,7 +5,7 @@ import com.heymoa.contextclassification.application.dto.TranscriptAnalysisRunCom
 import com.heymoa.contextclassification.application.dto.TranscriptAnalysisRunResult
 import com.heymoa.contextclassification.application.exception.ContextApplyInvalidException
 import com.heymoa.contextclassification.application.exception.TranscriptAnalysisRunNoteMismatchException
-import com.heymoa.contextclassification.domain.ContextCandidateKind
+import com.heymoa.contextclassification.domain.ContextApplyRejectReason
 import com.heymoa.contextclassification.domain.ContextCandidateSemanticKey
 import com.heymoa.contextclassification.domain.ContextCandidateStatus
 import com.heymoa.contextclassification.domain.ContextEvidenceRole
@@ -14,12 +14,9 @@ import com.heymoa.contextclassification.domain.ProposalChange
 import com.heymoa.contextclassification.domain.ProposalCitation
 import com.heymoa.contextclassification.domain.operation.ApplyLimits
 import com.heymoa.contextclassification.domain.operation.Citation
-import com.heymoa.contextclassification.domain.operation.CreateOperation
-import com.heymoa.contextclassification.domain.operation.DeltaField
 import com.heymoa.contextclassification.domain.operation.LedgerPlanContext
 import com.heymoa.contextclassification.domain.operation.ProposalDelta
 import com.heymoa.contextclassification.domain.operation.ProposalDraft
-import com.heymoa.contextclassification.domain.operation.TargetRule
 import com.heymoa.contextclassification.infra.TranscriptAnalysisApplyProperties
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.exception.NoteNotFoundException
@@ -144,35 +141,17 @@ class ApplyTranscriptAnalysisRunHandler(
         sequences: Map<String, Long>,
         command: ApplyTranscriptAnalysisRunCommand,
     ) {
-        val operation = delta.operation
-        val present = setOfNotNull(
-            DeltaField.TARGET.takeIf { delta.target != null },
-            DeltaField.KIND.takeIf { delta.kind != null },
-            DeltaField.CONTENT.takeIf { delta.content != null },
-            DeltaField.RESULTS.takeIf { delta.results.isNotEmpty() },
-            DeltaField.CITATIONS.takeIf { delta.citations.isNotEmpty() },
-        )
-        val optional = setOf(DeltaField.RESULTS, DeltaField.CITATIONS)
-        if ((present - operation.fields).isNotEmpty() || (operation.fields - present - optional).isNotEmpty()) {
-            invalid(ContextApplyRejectReason.DELTA_FIELDS_INVALID)
-        }
-        metadata(delta.metadata)
-        metadata(delta.proposalMetadata)
-        delta.target?.let { target ->
+        val head = delta.target?.let { target ->
             val head = heads[target.proposalId] ?: invalid(ContextApplyRejectReason.TARGET_UNKNOWN)
             if (head.status != ContextCandidateStatus.OPEN) invalid(ContextApplyRejectReason.TARGET_NOT_OPEN)
             if (head.key.revision != target.revision) invalid(ContextApplyRejectReason.TARGET_REVISION_MISMATCH)
-            if (operation.target == TargetRule.OPEN_QUESTION && head.kind != ContextCandidateKind.QUESTION) {
-                invalid(ContextApplyRejectReason.TARGET_NOT_QUESTION)
-            }
+            head
         }
-        if (DeltaField.CONTENT in operation.fields) contentValidator(checkNotNull(delta.content))
-        if (DeltaField.CITATIONS in
-            operation.fields
-        ) {
-            citations(delta.citations, operation.citations, sequences, command)
-        }
-        if (delta.results.size !in operation.results) invalid(ContextApplyRejectReason.RESULT_COUNT_INVALID)
+        delta.operation.validate(delta, head)?.let(::invalid)
+        metadata(delta.metadata)
+        metadata(delta.proposalMetadata)
+        delta.content?.let(contentValidator::invoke)
+        citations(delta.citations, sequences, command)
         delta.results.forEach { result(it, sequences, command) }
         val keys = delta.results.map { ContextCandidateSemanticKey.of(it.kind, it.content) }
         if (ContextCandidateSemanticKey.hasDuplicate(keys)) invalid(ContextApplyRejectReason.RESULT_SEMANTIC_DUPLICATE)
@@ -181,16 +160,14 @@ class ApplyTranscriptAnalysisRunHandler(
     private fun result(draft: ProposalDraft, sequences: Map<String, Long>, command: ApplyTranscriptAnalysisRunCommand) {
         contentValidator(draft.content)
         metadata(draft.proposalMetadata)
-        citations(draft.citations, CreateOperation.citations, sequences, command)
+        citations(draft.citations, sequences, command)
     }
 
     private fun citations(
         citations: List<Citation>,
-        range: IntRange,
         sequences: Map<String, Long>,
         command: ApplyTranscriptAnalysisRunCommand,
     ) {
-        if (citations.size !in range) invalid(ContextApplyRejectReason.CITATION_COUNT_INVALID)
         if (citations.distinctBy { it.segmentId to it.role }.size != citations.size) {
             invalid(ContextApplyRejectReason.CITATION_DUPLICATED)
         }

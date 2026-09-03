@@ -6,7 +6,7 @@ import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.domain.MeetingItemKind
-import com.heymoa.contextclassification.application.ContextApplyRejectReason
+import com.heymoa.contextclassification.domain.ContextApplyRejectReason
 import com.heymoa.contextclassification.domain.ContextCandidateCloseReason
 import com.heymoa.contextclassification.domain.ContextCandidateKind
 import com.heymoa.contextclassification.domain.ContextCandidateOperation

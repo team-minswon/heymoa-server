@@ -2,8 +2,8 @@ package com.heymoa.contextclassification.presentation.api.dto
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory
 import com.fasterxml.jackson.databind.node.ObjectNode
-import com.heymoa.contextclassification.application.ContextApplyRejectReason
 import com.heymoa.contextclassification.application.exception.ContextApplyInvalidException
+import com.heymoa.contextclassification.domain.ContextApplyRejectReason
 import com.heymoa.contextclassification.domain.ContextCandidateKind
 import com.heymoa.contextclassification.domain.ProposalKey
 import com.heymoa.contextclassification.domain.operation.ProposalDelta

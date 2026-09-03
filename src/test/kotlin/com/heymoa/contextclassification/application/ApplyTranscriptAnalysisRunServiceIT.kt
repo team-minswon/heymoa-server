@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.contextclassification.application.dto.ApplyTranscriptAnalysisRunCommand
 import com.heymoa.contextclassification.application.exception.ContextApplyInvalidException
 import com.heymoa.contextclassification.application.exception.TranscriptAnalysisRunNotFoundException
+import com.heymoa.contextclassification.domain.ContextApplyRejectReason
 import com.heymoa.contextclassification.domain.ContextCandidateKind
 import com.heymoa.contextclassification.domain.ContextCandidateStatus
 import com.heymoa.contextclassification.domain.ContextEvidenceRole
