@@ -464,15 +464,9 @@ class InternalTranscriptAnalysisControllerDocsTest : AbstractDocsTest() {
         fieldWithPath(
             "data.status",
         ).description("IN_PROGRESS · APPLIED · PARTIAL_RECORDED · REJECTED_OUTPUT · REJECTED_INVALID"),
-        fieldWithPath("data.rejectionReason").description("거절 사유 식별자. REJECTED_INVALID 일 때만, 아니면 null")
-            .docsField(
-                JsonFieldType.STRING,
-                optional = true,
-                nullable = true,
-                enumValues = ContextApplyRejectReason.entries.map {
-                    it.name
-                },
-            ),
+        fieldWithPath("data.rejectionReason")
+            .description("거절 사유 식별자. REJECTED_INVALID 일 때만, 아니면 null. 값 집합은 서버가 정하고 계약이 아니다")
+            .docsField(JsonFieldType.STRING, optional = true, nullable = true),
         fieldWithPath("data.appliedOperationCount").description("적용된 판정 수"),
         fieldWithPath("data.appliedSemanticUnitCount").description("적용된 의미 단위 수"),
         fieldWithPath("data.appliedAt").description("적용 시각. 진행 중이면 null").optional(),

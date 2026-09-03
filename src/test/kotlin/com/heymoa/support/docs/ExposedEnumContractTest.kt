@@ -6,7 +6,6 @@ import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.domain.MeetingItemKind
-import com.heymoa.contextclassification.domain.ContextApplyRejectReason
 import com.heymoa.contextclassification.domain.ContextCandidateCloseReason
 import com.heymoa.contextclassification.domain.ContextCandidateKind
 import com.heymoa.contextclassification.domain.ContextCandidateOperation
@@ -98,16 +97,6 @@ class ExposedEnumContractTest {
                 "REJECTED_OUTPUT",
                 "REJECTED_INVALID",
             )
-        // run 조회 응답의 rejectionReason 으로 나간다 (APP-549). 값을 지우면 그 사유로 거절된 옛 run 의 조회가 바뀐다.
-        assertThat(names<ContextApplyRejectReason>()).containsExactly(
-            "SEQUENCE_RANGE_INVALID", "DELTA_COUNT_EXCEEDED", "SEMANTIC_UNIT_COUNT_EXCEEDED", "METADATA_TOO_LARGE",
-            "DELTA_FIELDS_INVALID", "OPERATION_UNKNOWN",
-            "TARGET_DUPLICATED", "TARGET_UNKNOWN", "TARGET_REVISION_MISMATCH", "TARGET_NOT_OPEN", "TARGET_NOT_QUESTION",
-            "CONTENT_EMPTY", "CONTENT_LENGTH_EXCEEDED",
-            "CITATION_COUNT_INVALID", "CITATION_DUPLICATED",
-            "CITATION_SEGMENT_UNKNOWN", "CITATION_SEQUENCE_OUT_OF_BATCH",
-            "RESULT_COUNT_INVALID", "RESULT_SEMANTIC_DUPLICATE",
-        )
         // 범위는 요청·응답 양쪽에서 대문자 그대로 나간다. 대화의 성격을 말하던 AgentChatScope 는
         // V30 과 함께 사라졌다 — 대화가 회의록을 소유하지 않으므로 가를 것이 없다.
         assertThat(names<ScopeRefKind>()).containsExactly("NOTE", "PROJECT")

@@ -7,7 +7,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
 import com.heymoa.analysis.domain.MeetingItemEvidence
 import com.heymoa.analysis.domain.MeetingItemKind
-import com.heymoa.contextclassification.domain.ContextApplyRejectReason
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.deleteIfExists
@@ -136,8 +135,8 @@ object OpenApi3Normalizer {
         )
         properties.set<ObjectNode>(
             "rejectionReason",
-            stringEnum(*ContextApplyRejectReason.entries.map { it.name }.toTypedArray())
-                .put("nullable", true).apply { withArray("enum").addNull() },
+            jsonMapper.createObjectNode().put("type", "string").put("nullable", true)
+                .put("description", "거절 사유 식별자. 값 집합은 서버가 정하고 계약이 아니다"),
         )
         properties.set<ObjectNode>("appliedOperationCount", boundedCountSchema())
         properties.set<ObjectNode>("appliedSemanticUnitCount", boundedCountSchema())
