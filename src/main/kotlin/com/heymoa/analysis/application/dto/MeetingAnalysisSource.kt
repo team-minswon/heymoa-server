@@ -24,7 +24,11 @@ data class MeetingAnalysisSource(
         val labelAssignments: List<LabelAssignment>,
         val segmentAssignments: List<SegmentAssignment>,
         val participants: List<Participant>,
-    )
+    ) {
+        /** 종결 순서의 저장 출처 유무입니다. 미종결 실행과 준비 여부는 판단하지 않습니다. */
+        val applyOrderKnown: Boolean
+            get() = runs.all { it.completedAt == null || it.completionOrder != null }
+    }
 
     data class Run(
         val runId: String,

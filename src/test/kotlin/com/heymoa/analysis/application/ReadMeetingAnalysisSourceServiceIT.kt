@@ -83,6 +83,7 @@ class ReadMeetingAnalysisSourceServiceIT(
 
         assertThat(service(legacy.userId, legacy.noteId).contents.diarization?.speakerSourceSegmentIds).isNull()
         assertThat(service(empty.userId, empty.noteId).contents.diarization?.speakerSourceSegmentIds).isEmpty()
+        assertThat(service(empty.userId, empty.noteId).contents.applyOrderKnown).isTrue()
     }
 
     @Test
@@ -126,6 +127,22 @@ class ReadMeetingAnalysisSourceServiceIT(
         assertThat(ordered.first().toSequence).isEqualTo(99L)
         assertThat(ordered.first().rejectionReason).isNotNull()
         assertThat(source.runs.single { it.runId == legacyId }.completionOrder).isNull()
+        assertThat(source.applyOrderKnown).isFalse()
+    }
+
+    @Test
+    fun `아직 종결하지 않은 실행은 종결 순서 출처 부재로 세지 않습니다`() {
+        val fixture = fixtures.memberWithNote()
+        TransactionTemplate(transactionManager).executeWithoutResult {
+            runs.saveIfAbsent(
+                TranscriptAnalysisRun.start(TestTsid.of("pending-order"), fixture.noteId, 1, 1, emptyList()),
+            )
+        }
+
+        val source = service(fixture.userId, fixture.noteId).contents
+        assertThat(source.runs.single().status).isEqualTo(TranscriptAnalysisRunStatus.IN_PROGRESS)
+        assertThat(source.runs.single().completionOrder).isNull()
+        assertThat(source.applyOrderKnown).isTrue()
     }
 
     @Test
@@ -174,5 +191,6 @@ class ReadMeetingAnalysisSourceServiceIT(
         assertThat(fresh.contents.utterances.single().speakerLabel).isEqualTo("A")
         assertThat(fresh.contents.diarization?.speakerSourceSegmentIds).containsExactly(segmentId)
         assertThat(fresh.contents.runs.single().completionOrder).isEqualTo(1L)
+        assertThat(fresh.contents.applyOrderKnown).isTrue()
     }
 }
