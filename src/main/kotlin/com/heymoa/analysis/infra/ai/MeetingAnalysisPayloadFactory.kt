@@ -3,13 +3,14 @@ package com.heymoa.analysis.infra.ai
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.analysis.application.dto.MeetingAnalysisSource
+import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.domain.MeetingStatus
 import org.springframework.stereotype.Component
 
 @Component
 class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private val properties: AnalysisProperties) {
-    fun create(requestId: String, source: MeetingAnalysisSource): String {
+    fun create(requestId: String, source: MeetingAnalysisSource, review: MeetingReviewSnapshot? = null): String {
         val facts = source.contents
         val ended = source.meetingStatus == MeetingStatus.ENDED
         val names = facts.participants.associate { it.participantId to it.name }
@@ -70,6 +71,33 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
             ),
         )
         // nullable 필드는 부재와 구분합니다. Map의 null을 포함한 트리를 그대로 보관합니다.
-        return mapper.writeValueAsString(mapper.valueToTree<JsonNode>(body))
+        val tree = mapper.valueToTree<JsonNode>(body)
+        if (review != null) {
+            val snapshot = mapOf(
+                "id" to review.id,
+                "revision" to review.revision,
+                "items" to review.items.map {
+                    mapOf(
+                        "reference" to mapOf("type" to "REVIEW", "itemId" to it.itemId, "revision" to it.revision),
+                        "kind" to it.kind,
+                        "content" to it.content,
+                        "included" to it.included,
+                        "citations" to
+                            it.citations.map { citation ->
+                                mapOf(
+                                    "segmentId" to citation.segmentId,
+                                    "role" to citation.role,
+                                )
+                            },
+                        "originalProposalRef" to it.originalProposalRef?.let { original ->
+                            mapOf("proposalId" to original.proposalId, "revision" to original.revision)
+                        },
+                    )
+                },
+            )
+            (tree["inputs"] as com.fasterxml.jackson.databind.node.ObjectNode)
+                .set<JsonNode>("reviewSnapshot", mapper.valueToTree(snapshot))
+        }
+        return mapper.writeValueAsString(tree)
     }
 }

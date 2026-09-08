@@ -47,7 +47,13 @@ class MeetingAnalysisResultValidator {
     }
 
     private fun validateBody(inputs: JsonNode, region: String, body: JsonNode) {
-        val references = inputs.field("proposals").list().map { it.field("reference") }.toSet()
+        val review = inputs.path("reviewSnapshot")
+        val references = if (review.isObject) {
+            review.field("items").list().filter { it.field("included").booleanValue() }
+                .map { it.field("reference") }.toSet()
+        } else {
+            inputs.field("proposals").list().map { it.field("reference") }.toSet()
+        }
         val segments = inputs.field("utterances").list().map { it.field("id").text() }.toSet()
         fun reference(ref: JsonNode) = valid(ref in references)
         fun citations(value: JsonNode) {
