@@ -69,3 +69,11 @@
 ## 안 하는 것
 
 관계 kind별 의미 분기, AI 모델 입력 해시, 원장 HUMAN revision, 새 범용 workflow/outbox/worker, 과거 미승인 원본의 승인 일괄 승격, 없는 실명·기한·출처 보충은 추가하지 않는다.
+
+## 1단계 검증 checkpoint
+
+설명 판과 승인 원본 저장·RR 조회를 구현했습니다. 최초 관련 ProjectControllerApiTest/ProjectRepositoryIT/ReadProjectKnowledgeServiceIT 15개가 통과했고, 끝점 revision 불일치와 과거 관계의 외부 프로젝트 참조 거절을 보강한 조회 IT 7개도 통과했습니다. Gradle 선택 실행에 따라 기존 Kotest 단위 묶음이 함께 실행됐으며 전체 gate는 아직 실행하지 않았습니다.
+
+근거 ID 목록은 기존 문자열 배열 매핑과 동일한 PostgreSQL text[]로 저장합니다. List<String> JSON 매핑을 함께 등록했을 때 기존 transcript_analysis_runs.drop_reasons의 스키마 검증이 JSON으로 오인되는 실패를 재현해 이 저장 표현으로 수정했습니다. 기존 전사 표와 계약은 변경하지 않았습니다.
+
+다음 DTO checkpoint는 목록·상세뿐 아니라 concept-summary의 상태, 현재 원본 판과 마지막 성공의 생성 기준 판, 결과 버전 및 stale 봉투를 함께 포함합니다. 요약 요청·성공 보관이 연결되기 전에는 가상의 성공/빈 상태를 실제 제공자 계약으로 발표하지 않습니다. 현재 공개 승인 쓰기·지식 HTTP·AI 요청 연결은 아직 구현하지 않았습니다.

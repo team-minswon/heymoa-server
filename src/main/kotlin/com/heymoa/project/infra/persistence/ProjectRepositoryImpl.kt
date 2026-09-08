@@ -14,5 +14,8 @@ class ProjectRepositoryImpl(private val projectJpaRepository: ProjectJpaReposito
     override fun findByIdAndWorkspaceId(id: String, workspaceId: String): Project? =
         projectJpaRepository.findByIdAndWorkspaceId(id, workspaceId)
 
+    override fun findByIdAndWorkspaceIdForUpdate(id: String, workspaceId: String): Project? =
+        projectJpaRepository.findByIdAndWorkspaceIdForUpdate(id, workspaceId)
+
     override fun delete(project: Project) = projectJpaRepository.delete(project)
 }

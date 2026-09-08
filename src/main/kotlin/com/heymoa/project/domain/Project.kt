@@ -2,6 +2,7 @@ package com.heymoa.project.domain
 
 import com.heymoa.common.domain.singleLine
 import com.heymoa.common.infra.persistence.AuditableEntity
+import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import io.hypersistence.tsid.TSID
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
@@ -30,13 +31,31 @@ class Project private constructor(
     var description: String? = normalizeDescription(description)
         protected set
 
+    @Column(nullable = false)
+    var descriptionRevision: Long = 0
+        protected set
+
+    @Column(nullable = false)
+    var approvalVersion: Long = 0
+        protected set
+
     init {
         require(TSID.isValid(workspaceId)) { "워크스페이스 ID는 13자리여야 합니다." }
     }
 
     fun update(name: String, description: String?) {
-        this.name = normalizeName(name)
-        this.description = normalizeDescription(description)
+        val nextName = normalizeName(name)
+        val nextDescription = normalizeDescription(description)
+        if (this.description != nextDescription) descriptionRevision++
+        this.name = nextName
+        this.description = nextDescription
+    }
+
+    fun advanceApproval(expected: Long) {
+        if (approvalVersion != expected) {
+            throw ProjectKnowledgeConflictException()
+        }
+        approvalVersion++
     }
 
     companion object {

@@ -38,6 +38,8 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     // project
     PROJECT_NOT_FOUND(HttpStatus.NOT_FOUND, "프로젝트를 찾을 수 없습니다."),
     PROJECT_HAS_NOTES(HttpStatus.CONFLICT, "노트가 있는 프로젝트는 삭제할 수 없습니다."),
+    PROJECT_KNOWLEDGE_CONFLICT(HttpStatus.CONFLICT, "프로젝트 승인 기준이 변경되었습니다. 다시 조회해 주세요."),
+    PROJECT_KNOWLEDGE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "승인 원본을 일관되게 읽을 수 없습니다."),
 
     // note
     NOTE_NOT_FOUND(HttpStatus.NOT_FOUND, "노트를 찾을 수 없습니다."),

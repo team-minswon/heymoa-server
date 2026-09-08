@@ -25,7 +25,7 @@ class UpdateProjectServiceTest :
         describe("프로젝트를 수정하면") {
             it("경로 워크스페이스에 프로젝트가 없으면 찾을 수 없음으로 처리한다") {
                 every { accessHandler.requireMember(workspaceId, userId) } returns mockk()
-                every { repository.findByIdAndWorkspaceId(projectId, workspaceId) } returns null
+                every { repository.findByIdAndWorkspaceIdForUpdate(projectId, workspaceId) } returns null
 
                 shouldThrow<ProjectNotFoundException> {
                     service(UpdateProjectCommand(userId, workspaceId, projectId, "변경", null))
