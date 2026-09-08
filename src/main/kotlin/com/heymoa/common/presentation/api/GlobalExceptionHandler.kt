@@ -11,6 +11,7 @@ import com.heymoa.agentchat.application.exception.ScopeOutOfWorkspaceException
 import com.heymoa.analysis.application.exception.AnalysisInProgressException
 import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
+import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
 import com.heymoa.analysis.application.exception.MeetingNotEndedException
 import com.heymoa.analysis.application.exception.MeetingNotStartedException
 import com.heymoa.auth.application.exception.InvalidRefreshTokenException
@@ -116,6 +117,7 @@ class GlobalExceptionHandler {
             is MeetingNotEndedException -> AppErrorType.MEETING_NOT_ENDED
             is AnalysisInProgressException -> AppErrorType.ANALYSIS_IN_PROGRESS
             is AnalysisJobNotFoundException -> AppErrorType.ANALYSIS_JOB_NOT_FOUND
+            is MeetingAnalysisRequestConflictException -> AppErrorType.MEETING_ANALYSIS_CONFLICT
             is IntegrationNotFoundException -> AppErrorType.INTEGRATION_NOT_FOUND
             is OAuthRefreshRequiredException -> AppErrorType.OAUTH_REAUTH_REQUIRED
             is AgentChatNotFoundException -> AppErrorType.AGENT_CHAT_NOT_FOUND

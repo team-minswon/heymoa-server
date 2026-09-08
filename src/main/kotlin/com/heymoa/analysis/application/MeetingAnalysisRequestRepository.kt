@@ -1,0 +1,9 @@
+package com.heymoa.analysis.application
+
+import com.heymoa.analysis.domain.MeetingAnalysisRequest
+
+interface MeetingAnalysisRequestRepository {
+    fun findById(id: String): MeetingAnalysisRequest?
+    fun findByIdForUpdate(id: String): MeetingAnalysisRequest?
+    fun save(request: MeetingAnalysisRequest): MeetingAnalysisRequest
+}

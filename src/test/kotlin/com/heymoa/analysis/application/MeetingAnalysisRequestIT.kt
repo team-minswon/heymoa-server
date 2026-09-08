@@ -1,0 +1,273 @@
+package com.heymoa.analysis.application
+
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.node.ObjectNode
+import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
+import com.heymoa.analysis.application.exception.MeetingAnalysisResultInvalidException
+import com.heymoa.note.application.NoteRepository
+import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
+import com.heymoa.proposal.application.TranscriptAnalysisRunRepository
+import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
+import com.heymoa.proposal.domain.CitationRole
+import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.proposal.domain.TranscriptAnalysisRun
+import com.heymoa.proposal.domain.operation.Citation
+import com.heymoa.proposal.domain.operation.CreateOperation
+import com.heymoa.proposal.domain.operation.ProposalDelta
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.TestTsid
+import com.heymoa.support.fixture.meetingAnalysisResponse
+import com.heymoa.support.mockserver.MockServers
+import com.heymoa.transcription.application.TranscriptSegmentRepository
+import com.heymoa.transcription.application.TranscriptionSessionRepository
+import com.heymoa.transcription.domain.TranscriptSegment
+import com.heymoa.transcription.domain.TranscriptionSession
+import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
+import okhttp3.mockwebserver.MockResponse
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.Test
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
+import java.time.Instant
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+class MeetingAnalysisRequestIT(
+    private val capture: CaptureMeetingAnalysisRequestService,
+    private val dispatch: DispatchMeetingAnalysisRequestHandler,
+    private val receive: ReceiveMeetingAnalysisCallbackService,
+    private val record: RecordMeetingAnalysisResponseHandler,
+    private val requests: MeetingAnalysisRequestRepository,
+    private val fixtures: Fixtures,
+    private val notes: NoteRepository,
+    private val segments: TranscriptSegmentRepository,
+    private val sessions: TranscriptionSessionRepository,
+    private val runs: TranscriptAnalysisRunRepository,
+    private val mapper: ObjectMapper,
+    private val apply: ApplyTranscriptAnalysisRunService,
+    private val transactionManager: PlatformTransactionManager,
+) : AbstractIntegrationTest() {
+    @Test
+    fun `원본 변경 후 재접수와 HTTP 재전달은 처음 저장한 본문을 유지합니다`() {
+        val fixture = fixtures.memberWithNote()
+        val id = TestTsid.of("request")
+        val first = capture(fixture.userId, fixture.noteId, id)
+        val session = sessions.save(TranscriptionSession.create(fixture.noteId, Instant.now()))
+        segments.save(TranscriptSegment.create(requireNotNull(session.id), fixture.noteId, 1, "늦은 원본", 0, 1_000))
+        assertThat(capture(fixture.userId, fixture.noteId, id)).isEqualTo(first)
+        repeat(2) {
+            MockServers.ai.enqueue(
+                MockResponse().setResponseCode(
+                    202,
+                ).setHeader("Content-Type", "application/json").setBody(response(first, false).toString()),
+            )
+            dispatch(id)
+            val sent = requireNotNull(MockServers.ai.takeRequest(5, TimeUnit.SECONDS))
+            assertThat(sent.path).isEqualTo("/internal/v1/meeting-analyses")
+            assertThat(sent.body.readUtf8()).isEqualTo(first)
+        }
+        assertThat(requests.findById(id)?.callbackBody).isNull()
+    }
+
+    @Test
+    fun `빈 종료 이력과 과거 null 종결의 순서 출처를 명시하며 원본을 누락하지 않습니다`() {
+        val fixture = fixtures.memberWithNote()
+        val note = requireNotNull(notes.findById(fixture.noteId))
+        note.startMeetingBy(fixture.userId)
+        note.endMeetingBy(fixture.userId, Instant.now())
+        notes.save(note)
+        val empty = mapper.readTree(capture(fixture.userId, fixture.noteId, TestTsid.of("empty")))
+        val read = empty["inputs"]["read"]
+        assertThat(read["applyOrderKnown"].booleanValue()).isTrue()
+        assertThat(read["boundarySequence"].longValue()).isZero()
+        assertThat(read.has("transcriptRevision") && read["transcriptRevision"].isNull).isTrue()
+        assertThat(read.has("speakerSourceSegmentIds") && read["speakerSourceSegmentIds"].isNull).isTrue()
+        TransactionTemplate(transactionManager).executeWithoutResult {
+            val runId = TestTsid.of("legacy")
+            runs.saveIfAbsent(TranscriptAnalysisRun.start(runId, fixture.noteId, 1, 1, emptyList()))
+            requireNotNull(runs.findByIdForUpdate(runId)).reject("과거 실패", Instant.now())
+        }
+        val legacy = mapper.readTree(capture(fixture.userId, fixture.noteId, TestTsid.of("legacy-request")))
+        assertThat(legacy["inputs"]["read"]["applyOrderKnown"].booleanValue()).isFalse()
+        assertThat(legacy["inputs"]["read"]["applies"].single()["status"].textValue()).isEqualTo("REJECTED_INVALID")
+    }
+
+    @Test
+    fun `HTTP 종결 200은 callback 본문 수신을 대신하지 않습니다`() {
+        val fixture = fixtures.memberWithNote()
+        val id = TestTsid.of("terminal")
+        val body = capture(fixture.userId, fixture.noteId, id)
+        MockServers.ai.enqueue(
+            MockResponse().setResponseCode(
+                200,
+            ).setHeader("Content-Type", "application/json").setBody(response(body, true).toString()),
+        )
+        dispatch(id)
+        assertThat(requireNotNull(MockServers.ai.takeRequest(5, TimeUnit.SECONDS)).body.readUtf8()).isEqualTo(body)
+        assertThat(requests.findById(id)?.runId).isEqualTo(TestTsid.of("ai-run"))
+        assertThat(requests.findById(id)?.callbackBody).isNull()
+    }
+
+    @Test
+    fun `선행 callback의 실패 본문을 중복과 늦은 접수 응답이 덮지 않습니다`() {
+        val fixture = fixtures.memberWithNote()
+        val id = TestTsid.of("callback-first")
+        val body = capture(fixture.userId, fixture.noteId, id)
+        val callback = response(body, true)
+        receive(id, callback)
+        receive(id, callback.deepCopy())
+        record(id, response(body, false))
+        assertThat(mapper.readTree(requests.findById(id)?.callbackBody)).isEqualTo(callback)
+        callback.put("inputVersion", "different")
+        assertThatThrownBy { receive(id, callback) }.isInstanceOf(MeetingAnalysisRequestConflictException::class.java)
+        assertThat(requests.findById(id)?.inputVersion).isEqualTo("input-version")
+    }
+
+    @Test
+    fun `callback 트랜잭션 실패는 실행 연결과 종결 본문을 함께 롤백합니다`() {
+        val fixture = fixtures.memberWithNote()
+        val id = TestTsid.of("rollback")
+        val body = capture(fixture.userId, fixture.noteId, id)
+        assertThatThrownBy {
+            TransactionTemplate(transactionManager).executeWithoutResult {
+                receive(id, response(body, true))
+                error("저장 이후 실패 주입")
+            }
+        }.isInstanceOf(IllegalStateException::class.java)
+        assertThat(requests.findById(id)?.runId).isNull()
+        assertThat(requests.findById(id)?.callbackBody).isNull()
+        receive(id, response(body, true))
+        assertThat(requests.findById(id)?.callbackBody).isNotNull()
+    }
+
+    @Test
+    fun `실패 영역과 빈 성공 영역을 독립 보관하고 외부 참조는 거부합니다`() {
+        val fixture = fixtures.memberWithNote()
+        val id = TestTsid.of("partial")
+        val body = capture(fixture.userId, fixture.noteId, id)
+        val callback = response(body, true)
+        val relations = callback["regions"][0] as ObjectNode
+        relations.remove("error")
+        relations.put("status", "SUCCEEDED").put("resultVersion", TestTsid.of("relations"))
+        relations.set<JsonNode>("result", mapper.readTree("""{"contexts":[],"relations":[]}"""))
+        val invalid = callback.deepCopy()
+        (invalid["regions"][0]["result"] as ObjectNode).set<JsonNode>(
+            "contexts",
+            mapper.readTree(
+                """[{"proposal":{"proposalId":"0000000000001","revision":1},"explanation":"근거","citations":[],"judgment":"PROPOSED"}]""",
+            ),
+        )
+        assertThatThrownBy { receive(id, invalid) }.isInstanceOf(MeetingAnalysisResultInvalidException::class.java)
+        assertThat(requests.findById(id)?.callbackBody).isNull()
+        receive(id, callback)
+        assertThat(
+            mapper.readTree(requests.findById(id)?.callbackBody)["regions"][0]["status"].textValue(),
+        ).isEqualTo("SUCCEEDED")
+        assertThat(
+            mapper.readTree(requests.findById(id)?.callbackBody)["regions"][1]["status"].textValue(),
+        ).isEqualTo("FAILED")
+    }
+
+    @Test
+    fun `다른 회의에 같은 요청 ID를 재사용하거나 권한 없이 원본을 읽지 못합니다`() {
+        val fixture = fixtures.memberWithNote()
+        val outsider = fixtures.memberWithNote()
+        val id = TestTsid.of("scope")
+        capture(fixture.userId, fixture.noteId, id)
+        assertThatThrownBy {
+            capture(outsider.userId, outsider.noteId, id)
+        }.isInstanceOf(MeetingAnalysisRequestConflictException::class.java)
+        assertThatThrownBy { capture(outsider.userId, fixture.noteId, TestTsid.of("forbidden")) }
+            .isInstanceOf(WorkspaceNotFoundException::class.java)
+    }
+
+    @Test
+    fun `실제 명제 참조와 근거를 전송하고 새 관계 kind를 그대로 보존합니다`() {
+        val fixture = fixtures.memberWithNote()
+        val session = sessions.save(TranscriptionSession.create(fixture.noteId, Instant.now()))
+        val segment = segments.save(
+            TranscriptSegment.create(requireNotNull(session.id), fixture.noteId, 1, "원본 발화", 0, 1_000),
+        )
+        val citation = Citation(
+            requireNotNull(segment.id),
+            CitationRole.SUPPORTS,
+            "{}",
+        )
+        val deltas = listOf(
+            ProposalKind.DECISION,
+            ProposalKind.ACTION_ITEM,
+        ).map {
+            ProposalDelta(
+                CreateOperation,
+                null,
+                it,
+                "저장 내용",
+                emptyList(),
+                listOf(citation),
+                "{}",
+                "{}",
+            )
+        }
+        apply(
+            ApplyTranscriptAnalysisRunCommand(
+                fixture.noteId,
+                TestTsid.of("source-run"),
+                1,
+                1,
+                deltas,
+                emptyList(),
+            ),
+        )
+        val id = TestTsid.of("future-kind")
+        val body = capture(fixture.userId, fixture.noteId, id)
+        val input = mapper.readTree(body)["inputs"]
+        assertThat(input["proposals"].size()).isEqualTo(2)
+        assertThat(input["proposals"][0]["citations"][0]["segmentId"].textValue()).isEqualTo(segment.id)
+        assertThat(input["read"]["applyOrderKnown"].booleanValue()).isTrue()
+        val callback = response(body, true)
+        val region = callback["regions"][0] as ObjectNode
+        region.remove("error")
+        region.put("status", "SUCCEEDED").put("resultVersion", TestTsid.of("future-result"))
+        val result = region.putObject("result")
+        result.putArray("contexts")
+        val relation = result.putArray("relations").addObject()
+        relation.set<JsonNode>("source", input["proposals"][0]["reference"])
+        relation.set<JsonNode>("target", input["proposals"][1]["reference"])
+        relation.put("kind", "FUTURE_AI_KIND").put("definitionVersion", 7).put("label", "생성 당시 이름")
+            .put("judgment", "PROPOSED").put("reason", "원본에 근거한 제안")
+        relation.putArray("citations").add(segment.id)
+        receive(id, callback)
+        assertThat(
+            mapper.readTree(requests.findById(id)?.callbackBody)["regions"][0]["result"]["relations"][0],
+        ).isEqualTo(relation)
+    }
+
+    private fun response(requestBody: String, terminal: Boolean): ObjectNode =
+        meetingAnalysisResponse(mapper, requestBody, terminal)
+
+    @Test
+    fun `같은 요청의 동시 접수는 하나의 보관 본문으로 수렴합니다`() {
+        val fixture = fixtures.memberWithNote()
+        val id = TestTsid.of("concurrent-capture")
+        val start = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val calls = (1..2).map {
+                pool.submit<String> {
+                    start.await()
+                    capture(fixture.userId, fixture.noteId, id)
+                }
+            }
+            start.countDown()
+            val bodies = calls.map { it.get(10, TimeUnit.SECONDS) }
+            assertThat(bodies.distinct()).hasSize(1)
+            assertThat(requests.findById(id)?.requestBody).isEqualTo(bodies.first())
+        } finally {
+            pool.shutdown()
+        }
+    }
+}
