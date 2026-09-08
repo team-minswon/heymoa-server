@@ -95,7 +95,7 @@ class ApplyTranscriptAnalysisRunHandler(
                 )
             }
         }
-        run.complete(clock.instant())
+        run.complete(clock.instant(), runRepository.nextCompletionOrder(command.noteId))
         eventPublisher.publishEvent(TranscriptAnalysisRunCompletedEvent(command.noteId, run.id))
         val result = runQueryDao.findResult(run)
         metrics.applied(System.nanoTime() - startedNanos)

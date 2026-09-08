@@ -35,6 +35,11 @@ class TranscriptAnalysisRun private constructor(
     var completedAt: Instant? = null
         protected set
 
+    /** 실제 종결 트랜잭션의 회의별 순서입니다. 과거 출처 부재는 null로 보존합니다. */
+    @Column
+    var completionOrder: Long? = null
+        protected set
+
     /** 노트 토픽으로 나간 시각. 비어 있으면 발행 대기다. 거절된 run 은 낼 것이 없어 비어 있어도 대기가 아니다. */
     @Column(name = "published_at")
     var publishedAt: Instant? = null
@@ -51,13 +56,17 @@ class TranscriptAnalysisRun private constructor(
         else -> TranscriptAnalysisRunStatus.APPLIED
     }
 
-    fun complete(at: Instant) {
+    fun complete(at: Instant, order: Long? = null) {
         check(completedAt == null) { "이미 끝난 run 입니다." }
+        require(order == null || order > 0) { "종결 순서는 양수여야 합니다." }
+        completionOrder = order
         completedAt = at.truncatedTo(ChronoUnit.MILLIS)
     }
 
-    fun reject(reason: String, at: Instant) {
+    fun reject(reason: String, at: Instant, order: Long? = null) {
         check(completedAt == null) { "이미 끝난 run 입니다." }
+        require(order == null || order > 0) { "종결 순서는 양수여야 합니다." }
+        completionOrder = order
         rejectionReason = reason
         completedAt = at.truncatedTo(ChronoUnit.MILLIS)
     }
