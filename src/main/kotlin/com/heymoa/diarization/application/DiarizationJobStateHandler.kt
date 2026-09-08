@@ -54,7 +54,9 @@ class DiarizationJobStateHandler(
     /** 사람이 이름을 달 차례로 보낸다. **실패해도 여기로 온다** — 안 그러면 회의가 영영 멈춘다. */
     @Transactional
     fun finish(jobId: String, outcome: DiarizationOutcome, reason: String? = null) {
-        jobRepository.findById(jobId)?.awaitReview(outcome, reason)
+        val job = jobRepository.findByIdForUpdate(jobId) ?: return
+        // 수신 성공과 같은 잠금 아래 재확인합니다. 늦은 실패로 처리 출처를 지우지 않습니다.
+        if (!job.hasResult()) job.awaitReview(outcome, reason)
     }
 
     private companion object {

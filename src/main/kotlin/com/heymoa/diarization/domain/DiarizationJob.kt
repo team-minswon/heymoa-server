@@ -8,6 +8,8 @@ import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Table
+import org.hibernate.annotations.JdbcTypeCode
+import org.hibernate.type.SqlTypes
 import java.time.Instant
 
 /**
@@ -70,6 +72,19 @@ class DiarizationJob private constructor(
     var failureReason: String? = null
         protected set
 
+    /** null은 처리 출처 부재, 빈 목록은 실제로 검사한 전사가 없음을 뜻합니다. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    var mappingResult: List<DiarizationSegmentMapping>? = null
+        protected set
+
+    fun completeMapping(result: List<DiarizationSegmentMapping>) {
+        check(!hasResult()) { "종결된 화자 처리 결과를 덮을 수 없습니다." }
+        require(result.map { it.segmentId }.distinct().size == result.size) { "처리 대상 전사가 중복됐습니다." }
+        awaitReview(DiarizationOutcome.SUCCEEDED)
+        mappingResult = result.toList()
+    }
+
     /** 조립을 시작한다. lease 는 CAS 로 이미 잡혀 있다. */
     fun startAssembling(owner: String, expiresAt: Instant) {
         stage = DiarizationStage.ASSEMBLING
@@ -112,6 +127,7 @@ class DiarizationJob private constructor(
         stage = DiarizationStage.AWAITING_REVIEW
         this.outcome = outcome
         this.failureReason = failureReason
+        mappingResult = null
         releaseLease()
     }
 
