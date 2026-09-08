@@ -34,9 +34,9 @@ class MeetingAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
     @MockkBean
     private lateinit var receive: ReceiveMeetingAnalysisCallbackService
 
-    private val description = "보관한 새 원본 요청의 관계·평가 종결 결과를 저장합니다. " +
+    private val description = "보관한 원본 또는 검토본 요청의 관계·평가 종결 결과를 저장합니다. " +
         "저장 커밋 후 204, 같은 결과 재전달은 204, 식별자·기존 결과 충돌은 409입니다. " +
-        "현재는 이전 실행 참조 없는 전체 영역 요청을 받습니다."
+        "부분 재생성은 같은 입력의 이전 종결 실행과 미요청 성공 영역의 원래 참조를 대조합니다."
     private val mapper = jacksonObjectMapper()
 
     @Test
@@ -52,7 +52,14 @@ class MeetingAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
         perform(true)
     }
 
-    private fun perform(conflict: Boolean) {
+    @Test
+    fun `부분 재생성의 이전 성공 참조를 문서화합니다`() {
+        every { receive(DocsFixtures.ANALYSIS_ID, any()) } just Runs
+        perform(false, true)
+        verify(exactly = 1) { receive(DocsFixtures.ANALYSIS_ID, any()) }
+    }
+
+    private fun perform(conflict: Boolean, partial: Boolean = false) {
         val request = """
             {"requestId":"${DocsFixtures.ANALYSIS_ID}","requestedRegions":["RELATIONS","EVALUATION"],
              "inputs":{"noteId":"${DocsFixtures.NOTE_ID}","projectId":"${DocsFixtures.PROJECT_ID}"}}
@@ -62,6 +69,16 @@ class MeetingAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
         relation.remove("error")
         relation.put("status", "SUCCEEDED").put("resultVersion", DocsFixtures.ANALYSIS_ID)
         relation.set<JsonNode>("result", mapper.readTree("""{"contexts":[],"relations":[]}"""))
+        if (partial) {
+            body.put("previousRunId", DocsFixtures.NOTE_ID)
+            body.putArray("requestedRegions").add("RELATIONS")
+            body.putArray("regions").add(relation)
+            body.putArray("retainedResults").addObject().apply {
+                put("region", "EVALUATION")
+                put("runId", DocsFixtures.NOTE_ID)
+                put("resultVersion", DocsFixtures.PROJECT_ID)
+            }
+        }
         mockMvc.perform(
             post("/internal/v1/callbacks/meeting-analyses/{requestId}", DocsFixtures.ANALYSIS_ID)
                 .header("X-Internal-Token", "test-internal-token")
@@ -69,7 +86,14 @@ class MeetingAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
         ).andExpect(if (conflict) status().isConflict else status().isNoContent)
             .andDo(
                 document(
-                    identifier = "meetingAnalysisCallback_" + if (conflict) "Conflict" else "Success",
+                    identifier = "meetingAnalysisCallback_" +
+                        if (conflict) {
+                            "Conflict"
+                        } else if (partial) {
+                            "Partial_Success"
+                        } else {
+                            "Success"
+                        },
                     resourceDetails = resourceDetails().tag("AnalysisCallback").summary("회의 분석 종결 callback")
                         .description(description).requestSchema(Schema("MeetingAnalysisCallbackRequest")),
                     snippets = arrayOf(
@@ -84,7 +108,7 @@ class MeetingAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
                                 .docsField(JsonFieldType.STRING, minLength = 1),
                             tsidField(
                                 "previousRunId",
-                                "이전 실행. 현재 새 원본 요청에서는 null",
+                                "같은 입력의 이전 실행. 새 입력 요청에서는 null",
                                 DocsFixtures.ANALYSIS_ID,
                                 optional = true,
                                 nullable = true,
@@ -124,8 +148,19 @@ class MeetingAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
                                 .description("오류 설명")
                                 .type(JsonFieldType.STRING).optional(),
                             fieldWithPath("retainedResults")
-                                .description("이전 성공 결과 참조. 현재 새 원본 요청은 빈 배열입니다")
+                                .description("미요청 영역의 원래 성공 결과 참조. 새 입력 요청은 빈 배열입니다")
                                 .type(JsonFieldType.ARRAY),
+                            fieldWithPath("retainedResults[].region")
+                                .description("미요청 성공 영역")
+                                .docsField(JsonFieldType.STRING, enumValues = listOf("RELATIONS", "EVALUATION"))
+                                .optional(),
+                            tsidField("retainedResults[].runId", "최초 성공 실행", DocsFixtures.NOTE_ID, optional = true),
+                            tsidField(
+                                "retainedResults[].resultVersion",
+                                "최초 성공 결과 버전",
+                                DocsFixtures.PROJECT_ID,
+                                optional = true,
+                            ),
                         ),
                     ),
                 ),

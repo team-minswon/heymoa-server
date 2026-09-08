@@ -1,5 +1,6 @@
 package com.heymoa.analysis.application
 
+import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
@@ -21,6 +22,7 @@ class CaptureMeetingAnalysisRequestHandler(
     private val payloads: MeetingAnalysisPayloadFactory,
     private val mapper: ObjectMapper,
     private val reviews: MeetingReviewRepository,
+    private val previousResults: MeetingAnalysisPreviousResultHandler,
 ) {
     @Transactional(isolation = Isolation.REPEATABLE_READ, propagation = Propagation.REQUIRES_NEW)
     operator fun invoke(
@@ -28,11 +30,32 @@ class CaptureMeetingAnalysisRequestHandler(
         noteId: String,
         requestId: String,
         expectedReviewVersion: Long? = null,
+        previousRequestId: String? = null,
+        requestedRegions: List<String> = listOf("RELATIONS", "EVALUATION"),
     ): String {
         access.requireNoteMember(userId, noteId)
+        val regions = listOf("RELATIONS", "EVALUATION").filter { it in requestedRegions }
+        if (regions.isEmpty() || regions.size != requestedRegions.size ||
+            (previousRequestId == null && regions.size != 2)
+        ) {
+            throw MeetingAnalysisRequestConflictException()
+        }
+        val previous = previousRequestId?.let { id ->
+            val stored = requests.findById(id) ?: throw MeetingAnalysisRequestConflictException()
+            if (stored.noteId != noteId || stored.requestedBy != userId || stored.callbackBody == null) {
+                throw MeetingAnalysisRequestConflictException()
+            }
+            stored
+        }
         requests.findById(requestId)?.let {
             if (it.noteId != noteId || it.requestedBy != userId) throw MeetingAnalysisRequestConflictException()
-            val stored = mapper.readTree(it.requestBody).path("inputs").path("reviewSnapshot").path("revision")
+            val storedBody = mapper.readTree(it.requestBody)
+            if (storedBody.path("previousRunId").textValue() != previous?.runId ||
+                storedBody.path("requestedRegions") != mapper.valueToTree<JsonNode>(regions)
+            ) {
+                throw MeetingAnalysisRequestConflictException()
+            }
+            val stored = storedBody.path("inputs").path("reviewSnapshot").path("revision")
             val storedVersion = if (stored.isMissingNode) null else stored.longValue()
             if (storedVersion != expectedReviewVersion) throw MeetingAnalysisRequestConflictException()
             return it.requestBody
@@ -54,8 +77,22 @@ class CaptureMeetingAnalysisRequestHandler(
             }
             MeetingReviewSnapshot.of(current)
         }
-        val body = payloads.create(requestId, source, review)
-        requests.save(MeetingAnalysisRequest.create(requestId, noteId, userId, mapper.writeValueAsString(source), body))
+        val tree = mapper.readTree(
+            payloads.create(requestId, source, review),
+        ) as com.fasterxml.jackson.databind.node.ObjectNode
+        val sourceBody = mapper.writeValueAsString(source)
+        if (previous != null) {
+            if (mapper.readTree(previous.sourceSnapshot) != mapper.readTree(sourceBody) ||
+                mapper.readTree(previous.requestBody)["inputs"] != tree["inputs"]
+            ) {
+                throw MeetingAnalysisRequestConflictException()
+            }
+            previousResults.retained(mapper.readTree(previous.callbackBody), regions)
+            tree.put("previousRunId", previous.runId)
+        }
+        tree.set<JsonNode>("requestedRegions", mapper.valueToTree(regions))
+        val body = mapper.writeValueAsString(tree)
+        requests.save(MeetingAnalysisRequest.create(requestId, noteId, userId, sourceBody, body))
         return body
     }
 }

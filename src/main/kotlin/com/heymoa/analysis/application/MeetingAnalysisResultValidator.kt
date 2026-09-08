@@ -7,15 +7,18 @@ import org.springframework.stereotype.Component
 
 /** 저장 입력의 식별자·참조·영역만 검증합니다. 관계 의미와 평가 판단은 AI가 소유합니다. */
 @Component
-class MeetingAnalysisResultValidator {
+class MeetingAnalysisResultValidator(private val previousResults: MeetingAnalysisPreviousResultHandler) {
     fun validate(request: JsonNode, result: JsonNode, terminal: Boolean) {
         val inputs = request.field("inputs")
+        val requested = request.field("requestedRegions").list().map { it.text() }
+        val previous = previousResults.callback(request)
         if (result.field("requestId") != request.field("requestId") ||
             result.field("noteId") != inputs.field("noteId") ||
             result.field("projectId") != inputs.field("projectId") ||
             result.field("requestedRegions") != request.field("requestedRegions") ||
-            !result.field("previousRunId").isNull ||
-            result.field("retainedResults").list().isNotEmpty()
+            result.field("previousRunId") != request.field("previousRunId") ||
+            result.field("retainedResults") != previousResults.retained(previous, requested) ||
+            (previous != null && result.field("inputVersion") != previous.field("inputVersion"))
         ) {
             throw MeetingAnalysisRequestConflictException()
         }
@@ -24,7 +27,7 @@ class MeetingAnalysisResultValidator {
         val status = result.field("status").text()
         valid(if (terminal) status == "TERMINAL" else status in setOf("ACCEPTED", "RUNNING", "TERMINAL"))
         val regions = result.field("regions").list()
-        valid(regions.map { it.field("region").text() } == listOf("RELATIONS", "EVALUATION"))
+        valid(regions.map { it.field("region").text() } == requested)
         for (region in regions) {
             when (region.field("status").text()) {
                 "FAILED" -> {

@@ -50,6 +50,7 @@ class MeetingReviewServiceIT(
     private val proposals: ProposalViewerQueryDao,
     private val apply: ApplyTranscriptAnalysisRunService,
     private val mapper: ObjectMapper,
+    private val diarizationJobs: com.heymoa.diarization.application.DiarizationJobRepository,
 ) : AbstractIntegrationTest() {
     @Test
     fun `사람 추가와 담당 기한 원문을 원장 변경 없이 보존합니다`() {
@@ -127,8 +128,24 @@ class MeetingReviewServiceIT(
         val review = create(f.userId, f.noteId)
         val item = review.items.single()
         assertThat(item.itemId).isNotEqualTo(item.originalProposalRef?.proposalId)
+        diarizationJobs.save(
+            com.heymoa.diarization.domain.DiarizationJob.create(f.noteId).apply {
+                completeMapping(
+                    listOf(com.heymoa.diarization.domain.DiarizationSegmentMapping(requireNotNull(segment.id), null)),
+                )
+            },
+        )
         val oldId = TSID.Factory.getTsid().toString()
         val oldBody = capture(f.userId, f.noteId, oldId, review.revision)
+        System.getenv("APP460_CONTRACT_EXPORT_DIR")?.let { directory ->
+            val path = java.nio.file.Path.of(directory)
+            java.nio.file.Files.createDirectories(path)
+            java.nio.file.Files.writeString(path.resolve("review-meeting.json"), oldBody)
+            java.nio.file.Files.writeString(
+                path.resolve("review-meeting.source.json"),
+                requireNotNull(requests.findById(oldId)).sourceSnapshot,
+            )
+        }
         val changed = update(
             f.userId,
             f.noteId,
