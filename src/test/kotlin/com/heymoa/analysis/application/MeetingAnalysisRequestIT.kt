@@ -49,6 +49,7 @@ class MeetingAnalysisRequestIT(
     private val runs: TranscriptAnalysisRunRepository,
     private val mapper: ObjectMapper,
     private val apply: ApplyTranscriptAnalysisRunService,
+    private val diarizationJobs: com.heymoa.diarization.application.DiarizationJobRepository,
     private val transactionManager: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
     @Test
@@ -80,18 +81,24 @@ class MeetingAnalysisRequestIT(
         note.startMeetingBy(fixture.userId)
         note.endMeetingBy(fixture.userId, Instant.now())
         notes.save(note)
-        val empty = mapper.readTree(capture(fixture.userId, fixture.noteId, TestTsid.of("empty")))
+        val empty = mapper.readTree(
+            capture(fixture.userId, fixture.noteId, TestTsid.of("empty")),
+        )
+        exportRequest("empty-meeting.json", empty.toString())
         val read = empty["inputs"]["read"]
         assertThat(read["applyOrderKnown"].booleanValue()).isTrue()
         assertThat(read["boundarySequence"].longValue()).isZero()
         assertThat(read.has("transcriptRevision") && read["transcriptRevision"].isNull).isTrue()
         assertThat(read.has("speakerSourceSegmentIds") && read["speakerSourceSegmentIds"].isNull).isTrue()
         TransactionTemplate(transactionManager).executeWithoutResult {
-            val runId = TestTsid.of("legacy")
+            val runId = io.hypersistence.tsid.TSID.Factory.getTsid().toString()
             runs.saveIfAbsent(TranscriptAnalysisRun.start(runId, fixture.noteId, 1, 1, emptyList()))
             requireNotNull(runs.findByIdForUpdate(runId)).reject("과거 실패", Instant.now())
         }
-        val legacy = mapper.readTree(capture(fixture.userId, fixture.noteId, TestTsid.of("legacy-request")))
+        val legacy = mapper.readTree(
+            capture(fixture.userId, fixture.noteId, TestTsid.of("legacy-request")),
+        )
+        exportRequest("unknown-order.json", legacy.toString())
         assertThat(legacy["inputs"]["read"]["applyOrderKnown"].booleanValue()).isFalse()
         assertThat(legacy["inputs"]["read"]["applies"].single()["status"].textValue()).isEqualTo("REJECTED_INVALID")
     }
@@ -188,9 +195,20 @@ class MeetingAnalysisRequestIT(
     @Test
     fun `실제 명제 참조와 근거를 전송하고 새 관계 kind를 그대로 보존합니다`() {
         val fixture = fixtures.memberWithNote()
+        val note = requireNotNull(notes.findById(fixture.noteId))
+        note.startMeetingBy(fixture.userId)
+        note.endMeetingBy(fixture.userId, Instant.now())
+        notes.save(note)
         val session = sessions.save(TranscriptionSession.create(fixture.noteId, Instant.now()))
         val segment = segments.save(
             TranscriptSegment.create(requireNotNull(session.id), fixture.noteId, 1, "원본 발화", 0, 1_000),
+        )
+        diarizationJobs.save(
+            com.heymoa.diarization.domain.DiarizationJob.create(fixture.noteId).apply {
+                completeMapping(
+                    listOf(com.heymoa.diarization.domain.DiarizationSegmentMapping(requireNotNull(segment.id), null)),
+                )
+            },
         )
         val citation = Citation(
             requireNotNull(segment.id),
@@ -222,8 +240,9 @@ class MeetingAnalysisRequestIT(
                 emptyList(),
             ),
         )
-        val id = TestTsid.of("future-kind")
+        val id = io.hypersistence.tsid.TSID.Factory.getTsid().toString()
         val body = capture(fixture.userId, fixture.noteId, id)
+        exportRequest("proposals-meeting.json", body)
         val input = mapper.readTree(body)["inputs"]
         assertThat(input["proposals"].size()).isEqualTo(2)
         assertThat(input["proposals"][0]["citations"][0]["segmentId"].textValue()).isEqualTo(segment.id)
@@ -248,6 +267,13 @@ class MeetingAnalysisRequestIT(
 
     private fun response(requestBody: String, terminal: Boolean): ObjectNode =
         meetingAnalysisResponse(mapper, requestBody, terminal)
+
+    private fun exportRequest(name: String, body: String) {
+        val directory = System.getenv("APP460_CONTRACT_EXPORT_DIR") ?: return
+        val path = java.nio.file.Path.of(directory)
+        java.nio.file.Files.createDirectories(path)
+        java.nio.file.Files.writeString(path.resolve(name), body)
+    }
 
     @Test
     fun `같은 요청의 동시 접수는 하나의 보관 본문으로 수렴합니다`() {
