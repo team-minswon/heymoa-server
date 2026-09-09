@@ -1,7 +1,7 @@
 # analysis 회의 단위 확정과 지식 그래프·agent 조회 반영
 
 - 이슈: [APP-462](https://linear.app/minswon/issue/APP-462)
-- spec: docs `origin/docs/app-462/approved-knowledge:projects/PRO-34-회의-결과-확정과-프로젝트-연결/spec/APP-462/spec.md` @ `4d8cac8`
+- spec: docs `origin/docs/app-462/approved-knowledge:projects/PRO-34-회의-결과-확정과-프로젝트-연결/spec/APP-462/spec.md` @ `691556f`
 - AI 계약: docs `origin/docs/app-461/project-analysis:contracts/specs/openapi3-ai.yml` @ `fd30f0c`, AI `7c9d66ef`
 - APP 브랜치: `feature/app-462-approved-knowledge` ← `origin/feature/app-460-analysis-review @ eca02a99`
 - 병합: APP-460 선행 변경과 통합 검증 후 PR로 조율한다. 현재 dev에는 승인 모델이 없다.
@@ -247,3 +247,20 @@ AI 소비자 요청으로 4a 저장 단위 export를 추가했습니다. `Projec
 AI가 전후 요청 원문을 실제 HTTP+PG에서 실행한 뒤 반환한 after.callback/receipt/terminal-receipt 원문을 `project-revision-comparison-exchange` fixture에 추가했습니다. 기존 성공 비교 HTTP 테스트를 두 교환에 적용해 2개 검증과 spotlessCheck가 통과했습니다. 승인 판 3·항목 revision 2를 포함한 보관 요청을 서버 PG에 복원하고 callback HTTP 두 번 204, 승인 항목의 옛 revision 1/외부 근거/제외 항목 거절, 보관 본문 유지와 늦은 receipt의 실행 소속 보존을 확인했습니다. receipt는 실제 Record Handler로 기록했으며 AI로 다시 전송한 검증은 아닙니다.
 
 서버 산출물은 `/tmp/pro-34-app462-revision-callback-http/{callback.json,server-receipt.json}`입니다. requestId 0RJCD833DJR1J / runId 0RJCES6Z87WB9, callback SHA-256은 9d84306522195aa7baec1da2f64e641ae4454ca1cbc508f9ce4cc6b6b13c307e입니다. AI 원문·서버 export·PG 보관 callback의 바이트가 일치하고 원래 요청도 그대로입니다. 수신 fixture의 승인 항목/관계/근거는 각 0건이며 approvalVersion=3을 유지합니다. 이는 수정 후 요청의 수신 경계 증명이고, 전체 승인 상태를 복원하거나 승인 효과를 다시 적용한 검증은 아닙니다. 제품 코드·wire·기존 동결 교환 파일은 변경하지 않았습니다.
+
+
+## 4b 승인 직전 비교 근거의 잠금과 CAS
+
+이 단위는 spec 691556f의 승인 근거 대조를 구현합니다. 재확정 정책과 관계/효과 검토 저장이 닫히기 전 public 승인 접수 및 완료 기록은 연결하지 않습니다. 이 선행 검사는 자체 승인 쓰기가 없으므로 재확정 정책과 독립적입니다.
+
+| 파일 | 현재 | 변경 |
+|---|---|---|
+| application/dto/MeetingApprovalBasisCommand.kt | 없음 | 권한 주체·범위와 명시한 설명/승인/검토/비교 실행·결과 판의 내부 명령 |
+| application/ReadMeetingApprovalBasisHandler.kt | 없음 | 상위 RR 트랜잭션 필수, 프로젝트→회의→검토본→비교 요청 잠금, 권한/소속 및 판 대조 |
+| infra/ai/ProjectComparisonApprovalReader.kt | 없음 | 보관 callback의 성공 여부 및 run/input/result 판 복원. 실패/미수신은 충돌, 손상된 본문은 조회 오류 |
+| infra/ai/ProjectComparisonRequestReader.kt | 보관 참조 범위 읽기 | 전송 envelope를 제외한 입력 JSON의 저장 사실 동등성 대조 |
+| application/ReadMeetingApprovalBasisHandlerIT.kt | 없음 | 빈 회의의 실제 Capture/보관 결과로 현재 근거 확인, 오래된 판/원본/권한/실패/손상 거절과 무변경 |
+
+기존 Writer로 같은 읽기의 원본을 직렬화한 뒤 Reader에서 inputs만 대조합니다. 서버 의미 계산이나 AI hash를 만들지 않습니다. 성공 callback이 있어도 명시한 결과 판과 실제 입력이 달라지면 통과시키지 않습니다. 입력 비교를 통과했다는 사실만으로 필수 회의 관계·사람의 검토 완료를 합성하지 않습니다.
+
+검증은 `./gradlew -Pkotlin.daemon.jvmargs=-Xmx2g test --init-script /tmp/app462-junit-only.init.gradle --tests '*ReadMeetingApprovalBasisHandlerIT' --tests '*CaptureProjectComparisonRequestServiceIT' --tests '*ProjectComparisonCallbackExchangeApiTest'`와 `./gradlew spotlessCheck`입니다. 임시 init은 기존 JUnit 관련 검사만 선택하며 커밋하지 않습니다. public 계약과 DB schema 변경이 없는 단위라 전체 build/계약 생성은 반복하지 않습니다. 전체 승인 연결 이후 마지막 관문을 수행합니다.
