@@ -177,6 +177,37 @@ class ApproveMeetingReviewServiceIT(
     }
 
     @Test
+    fun `효과로 흡수된 검토 항목과 그 대상 사이의 재언급 관계는 저장하지 않고 승인합니다`() {
+        val result = approve(
+            command(
+                additions = listOf(ProjectApprovalAddition(support(action, segmentIds[0]), null, null)),
+                updates = listOf(mentionUpdate()),
+                relations = listOf(relation(review(mention), approved(existing), listOf(segmentIds[1]))),
+            ),
+        )
+        assertThat(result.approvalVersion).isEqualTo(2)
+        assertThat(result.relationIds).isEmpty()
+        assertThat(result.items.single { it.review == mention }.approved).isEqualTo(existing.copy(revision = 2))
+        assertThat(relations.count()).isZero()
+        assertThat(approvals.count()).isEqualTo(1)
+    }
+
+    @Test
+    fun `해소한 뒤 양 끝이 같은 승인 항목인 관계는 거절하고 전체를 롤백합니다`() {
+        assertThatThrownBy {
+            approve(
+                command(
+                    additions = listOf(ProjectApprovalAddition(support(action, segmentIds[0]), null, null)),
+                    updates = listOf(mentionUpdate()),
+                    relations = listOf(relation(approved(existing), approved(existing), emptyList())),
+                ),
+            )
+        }.isInstanceOf(ProjectKnowledgeConflictException::class.java)
+        assertThat(requireNotNull(knowledge.findItem(f.projectId, existing.itemId)).revision).isEqualTo(1)
+        assertThat(approvals.count()).isZero()
+    }
+
+    @Test
     fun `포함된 검토 항목의 판정이 빠지거나 겹치면 아무것도 쓰지 않습니다`() {
         val missing = command(additions = listOf(ProjectApprovalAddition(support(action, segmentIds[0]), null, null)))
         val duplicated = command(

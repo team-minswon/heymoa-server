@@ -73,6 +73,7 @@ class ApproveMeetingReviewHandler(
         private val evidenceBySegment = mutableMapOf<String, String>()
         private val resolved = mutableMapOf<KnowledgeReference, KnowledgeReference>()
         private val advanced = mutableMapOf<KnowledgeReference, KnowledgeReference>()
+        private val absorbed = mutableSetOf<KnowledgeReference>()
         val relationIds = mutableListOf<String>()
         val evidenceIds get() = evidenceBySegment.values.toList()
 
@@ -115,13 +116,20 @@ class ApproveMeetingReviewHandler(
             )
             val revised = writeItem(projectId, update.target, next)
             advanced[update.target] = revised
-            update.support.forEach { resolved[it.review] = revised }
+            update.support.forEach {
+                resolved[it.review] = revised
+                absorbed += it.review
+            }
         }
 
         fun applyRelations() = command.relations.forEach { relation ->
             val source = endpoint(relation.source)
             val target = endpoint(relation.target)
-            if (source == target) throw ProjectKnowledgeConflictException()
+            if (source == target) {
+                // update 의 support 로 흡수된 검토 항목과 그 대상 사이의 관계(재언급)는 update 의 근거로 이미 기록됐다.
+                if (relation.source.isAbsorbed() || relation.target.isAbsorbed()) return@forEach
+                throw ProjectKnowledgeConflictException()
+            }
             val citations = relation.citations.map { evidence(it, null) }
             val saved = writeRelation(
                 ApprovedKnowledgeRelation.create(
@@ -134,6 +142,9 @@ class ApproveMeetingReviewHandler(
         }
 
         fun items() = resolved.map { (review, approved) -> MeetingApprovedItem(review, approved) }
+
+        private fun MeetingApprovalReference.isAbsorbed() =
+            type == KnowledgeReferenceType.REVIEW && reference in absorbed
 
         private fun endpoint(reference: MeetingApprovalReference) = when (reference.type) {
             KnowledgeReferenceType.REVIEW -> resolved[reference.reference]
