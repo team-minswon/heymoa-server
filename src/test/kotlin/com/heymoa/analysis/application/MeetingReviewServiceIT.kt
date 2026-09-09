@@ -255,7 +255,7 @@ class MeetingReviewServiceIT(
         assertThatThrownBy { add(requireNotNull(other.id), f.noteId, review.revision, ProposalKind.ISSUE, "추가") }
             .isInstanceOf(NotMeetingStarterException::class.java)
         assertThatThrownBy { add(f.userId, f.noteId, review.revision, ProposalKind.ISSUE, " ") }
-            .isInstanceOf(MeetingReviewInvalidException::class.java)
+            .isInstanceOf(IllegalArgumentException::class.java)
         assertThatThrownBy {
             add(
                 f.userId,

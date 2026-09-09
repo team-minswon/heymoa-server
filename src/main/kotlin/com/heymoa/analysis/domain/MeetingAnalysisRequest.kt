@@ -32,7 +32,7 @@ class MeetingAnalysisRequest private constructor(
         if ((this.runId != null && this.runId != runId) ||
             (this.inputVersion != null && this.inputVersion != inputVersion)
         ) {
-            throw MeetingAnalysisRequestConflictException()
+            throw MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.EXECUTION_REBOUND)
         }
         this.runId = runId
         this.inputVersion = inputVersion

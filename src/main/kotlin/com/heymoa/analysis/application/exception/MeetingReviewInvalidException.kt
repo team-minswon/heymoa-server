@@ -1,10 +1,9 @@
 package com.heymoa.analysis.application.exception
 
+import com.heymoa.analysis.domain.MeetingReviewRejectReason
 import com.heymoa.common.domain.BaseException
 
-class MeetingReviewInvalidException(reasons: List<String> = emptyList()) :
-    BaseException(
-        "검토 항목 내용 또는 근거가 유효하지 않습니다." + reasons.joinToString(", ", ": ").takeIf {
-            reasons.isNotEmpty()
-        }.orEmpty(),
-    )
+class MeetingReviewInvalidException(val reasons: List<MeetingReviewRejectReason>) :
+    BaseException(reasons.joinToString(",") { it.name }) {
+    constructor(reason: MeetingReviewRejectReason) : this(listOf(reason))
+}

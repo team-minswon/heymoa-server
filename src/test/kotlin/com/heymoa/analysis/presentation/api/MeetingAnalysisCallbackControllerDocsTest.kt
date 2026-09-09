@@ -7,6 +7,8 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.heymoa.analysis.application.ReceiveMeetingAnalysisCallbackService
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
+import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
+import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.docsField
@@ -30,7 +32,10 @@ import org.springframework.restdocs.request.RequestDocumentation.pathParameters
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
 @WebMvcTest(MeetingAnalysisCallbackController::class)
-@org.springframework.context.annotation.Import(MeetingAnalysisCallbackReader::class)
+@org.springframework.context.annotation.Import(
+    MeetingAnalysisCallbackReader::class,
+    MeetingAnalysisResponseReader::class,
+)
 class MeetingAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
     @MockkBean
     private lateinit var receive: ReceiveMeetingAnalysisCallbackService
@@ -49,7 +54,8 @@ class MeetingAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
 
     @Test
     fun `저장된 실행과 다른 callback은 충돌을 반환합니다`() {
-        every { receive(DocsFixtures.ANALYSIS_ID, any()) } throws MeetingAnalysisRequestConflictException()
+        every { receive(DocsFixtures.ANALYSIS_ID, any()) } throws
+            MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.CALLBACK_BODY_DIFFERENT)
         perform(true)
     }
 

@@ -1,6 +1,7 @@
 package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
+import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
 import com.heymoa.analysis.domain.MeetingAnalysisReceipt
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingRegionStatus
@@ -15,15 +16,25 @@ class MeetingAnalysisPreviousResultHandler(
 ) {
     fun callback(previousRunId: String?): MeetingAnalysisReceipt? {
         if (previousRunId == null) return null
-        val previous = requests.findByRunId(previousRunId) ?: throw MeetingAnalysisRequestConflictException()
-        return reader.readStored(previous.callbackBody ?: throw MeetingAnalysisRequestConflictException())
+        val previous = requests.findByRunId(previousRunId)
+            ?: throw MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.PREVIOUS_RUN_UNKNOWN)
+        return reader.readStored(
+            previous.callbackBody
+                ?: throw MeetingAnalysisRequestConflictException(
+                    MeetingAnalysisConflictReason.PREVIOUS_CALLBACK_MISSING,
+                ),
+        )
     }
 
     fun retained(
         previous: MeetingAnalysisReceipt?,
         requested: List<MeetingAnalysisRegion>,
     ): List<MeetingRetainedResult> = MeetingAnalysisRegion.entries.filterNot { it in requested }.map { region ->
-        if (previous == null) throw MeetingAnalysisRequestConflictException()
+        if (previous ==
+            null
+        ) {
+            throw MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.RETAINED_UNAVAILABLE)
+        }
         val success = previous.regions.singleOrNull {
             it.region == region && it.status == MeetingRegionStatus.SUCCEEDED
         }
@@ -31,7 +42,7 @@ class MeetingAnalysisPreviousResultHandler(
             MeetingRetainedResult(region, previous.runId, requireNotNull(success.resultVersion))
         } else {
             previous.retainedResults.singleOrNull { it.region == region }
-                ?: throw MeetingAnalysisRequestConflictException()
+                ?: throw MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.RETAINED_UNAVAILABLE)
         }
     }
 }

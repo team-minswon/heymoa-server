@@ -3,6 +3,7 @@ package com.heymoa.analysis.application
 import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
 import com.heymoa.analysis.application.exception.MeetingReviewInvalidException
 import com.heymoa.analysis.domain.MeetingReviewItem
+import com.heymoa.analysis.domain.MeetingReviewRejectReason
 import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.analysis.infra.MeetingReviewLifecycleLog
 import com.heymoa.proposal.domain.ProposalKind
@@ -31,7 +32,7 @@ class AddMeetingReviewItemService(
         val review = access.lockReview(userId, noteId)
         review.requireVersion(expectedReviewVersion)
         if (citations.any { segments.findByNoteIdAndId(noteId, it.segmentId) == null }) {
-            throw MeetingReviewInvalidException()
+            throw MeetingReviewInvalidException(MeetingReviewRejectReason.CITATION_SEGMENT_UNKNOWN)
         }
         review.add(
             expectedReviewVersion,

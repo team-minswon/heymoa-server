@@ -7,6 +7,7 @@ import com.heymoa.analysis.application.dto.MeetingAnalysisInputScope
 import com.heymoa.analysis.application.exception.MeetingAnalysisResultInvalidException
 import com.heymoa.analysis.domain.MeetingAnalysisReference
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
+import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
 import com.heymoa.analysis.domain.MeetingReferenceType
 import org.springframework.stereotype.Component
 
@@ -29,7 +30,7 @@ class MeetingAnalysisRequestReader(mapper: ObjectMapper) {
             input.utterances.map { it.id }.toSet(),
         )
     } catch (_: JsonProcessingException) {
-        throw MeetingAnalysisResultInvalidException()
+        throw MeetingAnalysisResultInvalidException(MeetingAnalysisRejectReason.FORMAT_INVALID)
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -75,7 +76,7 @@ class MeetingAnalysisRequestReader(mapper: ObjectMapper) {
             type == MeetingReferenceType.REVIEW.name && proposalId == null && itemId != null ->
                 MeetingAnalysisReference(MeetingReferenceType.REVIEW, itemId, revision)
 
-            else -> throw MeetingAnalysisResultInvalidException()
+            else -> throw MeetingAnalysisResultInvalidException(MeetingAnalysisRejectReason.REFERENCE_SHAPE_INVALID)
         }
     }
 }

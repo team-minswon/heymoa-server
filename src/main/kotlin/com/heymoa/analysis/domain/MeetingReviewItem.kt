@@ -1,7 +1,5 @@
 package com.heymoa.analysis.domain
 
-import com.heymoa.analysis.application.exception.MeetingReviewInvalidException
-import com.heymoa.common.domain.reject
 import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
 
@@ -19,12 +17,11 @@ data class MeetingReviewItem(
     val dueText: String? = null,
 ) {
     init {
-        reject(
-            "내용 공백" to content.isBlank(),
-            "담당 공백" to (assigneeText?.isBlank() == true),
-            "기한 공백" to (dueText?.isBlank() == true),
-            "인용 중복" to (citations.distinct().size != citations.size),
-        ) { MeetingReviewInvalidException(it) }
+        // 사용자 입력은 DTO 가 먼저 막는다. 여기는 코드가 잘못 만든 항목을 잡는 가드다.
+        require(content.isNotBlank()) { "검토 항목 내용이 비어 있습니다." }
+        require(assigneeText?.isBlank() != true) { "담당 원문이 비어 있습니다." }
+        require(dueText?.isBlank() != true) { "기한 원문이 비어 있습니다." }
+        require(citations.distinct().size == citations.size) { "인용이 중복됩니다." }
     }
 }
 
