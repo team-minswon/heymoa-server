@@ -73,7 +73,7 @@ class ApproveMeetingReviewServiceIT(
     @BeforeEach
     fun prepare() {
         f = fixtures.memberWithNote()
-        approval = fixtures.meetingApproval(f)
+        approval = fixtures.meetingApproval(f, fixtures.note(f.project, "이전 회의"))
         f.note.startMeetingBy(f.userId)
         f.note.endMeetingBy(f.userId, Instant.now())
         notes.save(f.note)

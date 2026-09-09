@@ -56,7 +56,7 @@ class ReadMeetingAnalysisSourceServiceIT(
         segments.save(segment)
         jobs.save(
             DiarizationJob.create(fixture.noteId).apply {
-                completeMapping(listOf(DiarizationSegmentMapping(segmentId, "A")))
+                completeMapping(listOf(DiarizationSegmentMapping(segmentId, "A")), Instant.now())
             },
         )
 
@@ -79,7 +79,7 @@ class ReadMeetingAnalysisSourceServiceIT(
         val legacy = fixtures.memberWithNote()
         jobs.save(DiarizationJob.create(legacy.noteId).apply { awaitReview(DiarizationOutcome.SUCCEEDED) })
         val empty = fixtures.memberWithNote()
-        jobs.save(DiarizationJob.create(empty.noteId).apply { completeMapping(emptyList()) })
+        jobs.save(DiarizationJob.create(empty.noteId).apply { completeMapping(emptyList(), Instant.now()) })
 
         assertThat(service(legacy.userId, legacy.noteId).contents.diarization?.speakerSourceSegmentIds).isNull()
         assertThat(service(empty.userId, empty.noteId).contents.diarization?.speakerSourceSegmentIds).isEmpty()
@@ -161,7 +161,7 @@ class ReadMeetingAnalysisSourceServiceIT(
                     val segment = requireNotNull(segments.findByNoteIdAndId(fixture.noteId, segmentId))
                     segment.assignSpeaker("A")
                     requireNotNull(jobs.findByProviderJobIdForUpdate("snapshot"))
-                        .completeMapping(listOf(DiarizationSegmentMapping(segmentId, "A")))
+                        .completeMapping(listOf(DiarizationSegmentMapping(segmentId, "A")), Instant.now())
                 }
                 apply(
                     ApplyTranscriptAnalysisRunCommand(

@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
+import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -140,7 +141,7 @@ class DiarizationJobStateHandlerIT(
             val success = pool.submit {
                 TransactionTemplate(transactionManager).executeWithoutResult {
                     val current = requireNotNull(jobRepository.findByProviderJobIdForUpdate("race-source"))
-                    current.completeMapping(emptyList())
+                    current.completeMapping(emptyList(), Instant.now())
                     locked.countDown()
                     check(release.await(10, TimeUnit.SECONDS))
                 }

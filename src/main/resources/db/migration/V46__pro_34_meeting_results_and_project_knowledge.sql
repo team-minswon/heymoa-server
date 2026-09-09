@@ -362,6 +362,8 @@ CREATE TABLE project_summary_statement_sources
   revision      BIGINT,
   item_id       VARCHAR(13),
   item_revision BIGINT,
+  created_at    TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+  updated_at    TIMESTAMP(6) WITH TIME ZONE NOT NULL,
 
   CONSTRAINT pk_project_summary_statement_sources PRIMARY KEY (id),
   CONSTRAINT fk_project_summary_statement_sources_statement

@@ -83,7 +83,7 @@ class WriteApprovedKnowledgeRelationHandlerIT(
             relation(target = target.copy(revision = 2)),
             relation(source = retired),
             relation(target = retired),
-            relation(evidenceIds = listOf(evidence(other))),
+            relation(evidenceIds = listOf(evidence(other, fixtures.meetingApproval(other).id))),
         )
         attempts.forEach { candidate ->
             assertThatThrownBy {
@@ -155,7 +155,7 @@ class WriteApprovedKnowledgeRelationHandlerIT(
         return KnowledgeReference(requireNotNull(saved.id), saved.revision)
     }
 
-    private fun evidence(owner: MemberWithNote): String {
+    private fun evidence(owner: MemberWithNote, approvalId: String = approval.id): String {
         val session = sessions.save(TranscriptionSession.create(owner.noteId, Instant.now()))
         val segment = segments.save(
             TranscriptSegment.create(requireNotNull(session.id), owner.noteId, 1, "실제 저장 근거", 0, 100),
@@ -164,7 +164,7 @@ class WriteApprovedKnowledgeRelationHandlerIT(
             knowledge.saveEvidence(
                 ApprovedKnowledgeEvidence.create(
                     owner.projectId,
-                    requireNotNull(fixtures.meetingApproval(owner).id),
+                    approvalId,
                     owner.noteId,
                     requireNotNull(segment.id),
                     segment.text,

@@ -213,6 +213,7 @@ class MeetingAnalysisRequestIT(
             com.heymoa.diarization.domain.DiarizationJob.create(fixture.noteId).apply {
                 completeMapping(
                     listOf(com.heymoa.diarization.domain.DiarizationSegmentMapping(requireNotNull(segment.id), null)),
+                    Instant.now(),
                 )
             },
         )

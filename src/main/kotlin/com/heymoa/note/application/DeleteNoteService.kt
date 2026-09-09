@@ -1,9 +1,7 @@
 package com.heymoa.note.application
 
 import com.heymoa.note.application.exception.MeetingInProgressException
-import com.heymoa.note.application.exception.NoteApprovedException
 import com.heymoa.note.domain.MeetingStatus
-import com.heymoa.project.application.MeetingApprovalRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -17,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional
 class DeleteNoteService(
     private val noteAccessHandler: NoteAccessHandler,
     private val noteRepository: NoteRepository,
-    private val approvals: MeetingApprovalRepository,
+    private val guard: NoteDeletionGuard,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -27,7 +25,7 @@ class DeleteNoteService(
         // 상태 확인과 삭제 사이에 회의가 시작되는 경합이 직렬화된다.
         val note = noteAccessHandler.requireNoteMemberForUpdate(userId, noteId)
         if (note.meetingStatus == MeetingStatus.IN_PROGRESS) throw MeetingInProgressException()
-        if (approvals.existsByNoteId(noteId)) throw NoteApprovedException()
+        guard.check(noteId)
         noteRepository.delete(note)
         log.info("노트 삭제 완료: userId={}, noteId={}, meetingStatus={}", userId, noteId, note.meetingStatus)
     }

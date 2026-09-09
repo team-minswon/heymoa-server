@@ -159,7 +159,7 @@ class WriteApprovedKnowledgeItemHandlerIT(
     fun `기존 근거 제거와 업무 상태 제거 및 오래된 판을 원자적으로 거부합니다`() {
         val before = read(f.userId, f.workspaceId, f.projectId)
         val attempts = listOf(
-            reference to original.copy(evidenceIds = emptyList()),
+            reference to original.copy(evidenceIds = emptySet()),
             reference.copy(revision = 2) to original.copy(content = "오래된 수정"),
             reference to original.copy(taskStatus = null),
         )
@@ -222,7 +222,7 @@ class WriteApprovedKnowledgeItemHandlerIT(
                     "새 승인 이름",
                     9,
                     "새 승인 이유",
-                    evidenceIds = original.evidenceIds,
+                    evidenceIds = original.evidenceIds.toList(),
                 ),
             )
         }
