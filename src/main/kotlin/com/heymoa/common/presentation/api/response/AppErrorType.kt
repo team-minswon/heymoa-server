@@ -76,6 +76,9 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     ANALYSIS_JOB_NOT_FOUND(HttpStatus.NOT_FOUND, "분석 잡을 찾을 수 없습니다."),
     MEETING_ANALYSIS_REQUEST_NOT_FOUND(HttpStatus.NOT_FOUND, "보관한 분석 요청을 찾을 수 없습니다."),
     MEETING_ANALYSIS_CONFLICT(HttpStatus.CONFLICT, "저장된 분석 요청 또는 결과와 일치하지 않습니다."),
+    ACTION_CONTEXT_CONFLICT(HttpStatus.CONFLICT, "재분석할 검토 항목과 일치하지 않습니다."),
+    ACTION_CONTEXT_LIMIT_EXCEEDED(HttpStatus.UNPROCESSABLE_ENTITY, "직접 근거가 읽기 한도를 초과합니다."),
+    ACTION_CONTEXT_SOURCE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "재분석 근거를 일관되게 읽을 수 없습니다."),
 
     // integration
     INTEGRATION_NOT_FOUND(HttpStatus.NOT_FOUND, "연동을 찾을 수 없습니다."),

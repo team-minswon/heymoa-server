@@ -312,3 +312,16 @@ Handler는 생성된 도메인 관계를 받아 저장 사실만 대조합니다
 
 
 4b 관련 PG·HTTP 12개가 통과한 뒤 검토 편집과의 잠금 유지 fixture를 추가했습니다. 최종 신규 PG 8개는 설명/승인/검토/실행/결과 판 충돌, 전사 추가, 전송 주소 제외, 시작자 권한, 미수신/실패/손상 및 필수 nullable 누락·숫자 상태 거절, 상위 트랜잭션 필수 및 반환 후 잠금 유지를 검증합니다. 결과 Reader의 내부 DTO가 보관 형식 불변식을 검사하고 Handler는 현재 저장 사실과 판만 대조합니다. 필수 회의 관계와 사람의 관계/효과 선택, 멱등 승인 기록·실제 적용·public 접수는 이 선행 검증의 완료 범위가 아닙니다. 재확정 정책에 대한 사용자 답변은 아직 없으며 최초 확정만 허용한다는 제안도 확정하지 않았습니다. 삭제 정책·AI wire·동결 교환 원문은 그대로입니다.
+
+
+## 독립 조회 단위 — 액션 아이템 제한 문맥 조회 (2026-09-09)
+
+승인 흐름과 분리해 `feature/app-462-action-context-read`에서 구현합니다. 승인 API 잔여 범위와 합쳐 완료로 표시하지 않습니다.
+
+1. `ActionContextQueryDao`/`Impl` — 직접 인용 ID 조회와 note/sequence 범위의 주변 조회. SQL limit, 본문 maxCharacters+1 projection, 발화별 지정 → 라벨 지정 우선순위 join.
+2. `ReadActionContextService` — 권한·소속·검토 항목 exact revision·포함된 ACTION_ITEM 대조, code point 예산, 주변 prefix 잘림. RR 읽기 하나.
+3. `ActionContextController`/`Request`/`Response` — Bean Validation과 TSID 변환, required nullable 항상 직렬화, history/meetingTime은 제공 불가 null.
+4. 공통 오류 — `ACTION_CONTEXT_CONFLICT`(409)·`ACTION_CONTEXT_LIMIT_EXCEEDED`(422)·`ACTION_CONTEXT_SOURCE_UNAVAILABLE`(503), 그리고 기존 검토 경로에도 적용되는 `MEETING_REVIEW_NOT_FOUND`(404).
+5. 검증 — `ActionContextControllerApiTest`·`ReadActionContextServiceIT`·`ActionContextControllerDocsTest`. export는 `APP462_ACTION_CONTEXT_EXPORT_DIR`가 있을 때만 씁니다.
+
+계약 미러는 docs `docs/app-462/action-context-read` 브랜치의 spec 절 "액션 아이템 제한 문맥 조회"와 `openapi3-server.yml`(59경로)입니다.
