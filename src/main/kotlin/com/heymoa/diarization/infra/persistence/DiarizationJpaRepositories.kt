@@ -10,6 +10,10 @@ import org.springframework.data.repository.query.Param
 import java.time.Instant
 
 interface DiarizationJobJpaRepository : JpaRepository<DiarizationJob, String> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select j from DiarizationJob j where j.id = :id")
+    fun findByIdForUpdate(@Param("id") id: String): DiarizationJob?
+
     fun findByNoteId(noteId: String): DiarizationJob?
 
     fun findByProviderJobId(providerJobId: String): DiarizationJob?

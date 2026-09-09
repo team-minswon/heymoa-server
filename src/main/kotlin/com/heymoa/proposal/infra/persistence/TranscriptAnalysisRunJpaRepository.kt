@@ -12,6 +12,12 @@ import org.springframework.data.jpa.repository.QueryHints
 import java.time.Instant
 
 interface TranscriptAnalysisRunJpaRepository : JpaRepository<TranscriptAnalysisRun, String> {
+    @Query("select r.noteId from TranscriptAnalysisRun r where r.id = :id")
+    fun findNoteIdById(id: String): String?
+
+    @Query("select coalesce(max(r.completionOrder), 0) + 1 from TranscriptAnalysisRun r where r.noteId = :noteId")
+    fun nextCompletionOrder(noteId: String): Long
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from TranscriptAnalysisRun r where r.id = :id")
     fun findByIdForUpdate(id: String): TranscriptAnalysisRun?

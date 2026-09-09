@@ -45,10 +45,11 @@ class ReceiveDiarizationResultService(
             return true
         }
 
-        val turns = result.output?.diarization.orEmpty()
+        // 상태만 받은 응답은 실제 빈 결과의 증거가 아닙니다. 워치독이 결과를 다시 조회합니다.
+        val turns = result.output?.diarization ?: return false
         if (turns.isEmpty()) {
-            // 발화 0건 회의다. 실패가 아니다
-            job.awaitReview(DiarizationOutcome.SUCCEEDED)
+            val mapped = mapSpeakers.map(requireNotNull(job.id), job.noteId)
+            job.completeMapping(mapped.segments)
             log.info("화자 분리 완료 (turn 없음): jobId={}", job.id)
             return true
         }
@@ -77,13 +78,13 @@ class ReceiveDiarizationResultService(
         )
         // **저장한 다음에 붙인다.** 매핑이 turn 을 다시 읽으므로 순서가 뒤바뀌면 0건이 나온다
         val mapped = mapSpeakers.map(requireNotNull(job.id), job.noteId)
-        job.awaitReview(DiarizationOutcome.SUCCEEDED)
+        job.completeMapping(mapped.segments)
         log.info(
             "화자 분리 완료: jobId={}, turns={}/{}, mappedSegments={}",
             job.id,
             saved.size,
             turns.size,
-            mapped,
+            mapped.mappedCount,
         )
         return true
     }

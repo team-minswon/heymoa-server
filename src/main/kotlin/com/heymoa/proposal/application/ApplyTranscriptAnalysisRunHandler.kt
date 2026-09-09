@@ -35,7 +35,6 @@ class ApplyTranscriptAnalysisRunHandler(
     private val proposalRepository: ProposalRepository,
     private val proposalQueryDao: ProposalQueryDao,
     private val citedSegmentQueryDao: CitedSegmentQueryDao,
-    private val contentValidator: ProposalContentValidator,
     private val properties: TranscriptAnalysisApplyProperties,
     private val metrics: TranscriptAnalysisMetrics,
     private val eventPublisher: ApplicationEventPublisher,
@@ -95,7 +94,7 @@ class ApplyTranscriptAnalysisRunHandler(
                 )
             }
         }
-        run.complete(clock.instant())
+        run.complete(clock.instant(), runRepository.nextCompletionOrder(command.noteId))
         eventPublisher.publishEvent(TranscriptAnalysisRunCompletedEvent(command.noteId, run.id))
         val result = runQueryDao.findResult(run)
         metrics.applied(System.nanoTime() - startedNanos)
@@ -150,7 +149,6 @@ class ApplyTranscriptAnalysisRunHandler(
         delta.operation.validate(delta, head)?.let(::invalid)
         metadata(delta.metadata)
         metadata(delta.proposalMetadata)
-        delta.content?.let(contentValidator::invoke)
         citations(delta.citations, sequences, command)
         delta.results.forEach { result(it, sequences, command) }
         val keys = delta.results.map { ProposalSemanticKey.of(it.kind, it.content) }
@@ -158,7 +156,6 @@ class ApplyTranscriptAnalysisRunHandler(
     }
 
     private fun result(draft: ProposalDraft, sequences: Map<String, Long>, command: ApplyTranscriptAnalysisRunCommand) {
-        contentValidator(draft.content)
         metadata(draft.proposalMetadata)
         citations(draft.citations, sequences, command)
     }

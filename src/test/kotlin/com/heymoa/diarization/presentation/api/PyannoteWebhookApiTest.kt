@@ -4,13 +4,16 @@ import com.heymoa.diarization.application.DiarizationJobRepository
 import com.heymoa.diarization.application.DiarizationTurnRepository
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
+import com.heymoa.diarization.domain.DiarizationSegmentMapping
 import com.heymoa.diarization.domain.DiarizationStage
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.application.AudioObjectRepository
+import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
+import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import io.restassured.RestAssured
 import io.restassured.http.ContentType
@@ -34,6 +37,7 @@ class PyannoteWebhookApiTest(
     private val clock: Clock,
     private val sessionRepository: TranscriptionSessionRepository,
     private val audioObjectRepository: AudioObjectRepository,
+    private val segmentRepository: TranscriptSegmentRepository,
     @Value("\${diarization.pyannote.webhook-secret}") private val secret: String,
 ) : AbstractApiTest() {
     /**
@@ -124,6 +128,7 @@ class PyannoteWebhookApiTest(
         val reloaded = requireNotNull(jobRepository.findByNoteId(job.noteId))
         assertThat(reloaded.stage).isEqualTo(DiarizationStage.AWAITING_REVIEW)
         assertThat(reloaded.outcome).isEqualTo(DiarizationOutcome.FAILED)
+        assertThat(reloaded.mappingResult).isNull()
     }
 
     @Test
@@ -146,6 +151,7 @@ class PyannoteWebhookApiTest(
         assertThat(reloaded.stage).isEqualTo(DiarizationStage.AWAITING_REVIEW)
         assertThat(reloaded.outcome).isEqualTo(DiarizationOutcome.SUCCEEDED)
         assertThat(turnRepository.countByJobId(requireNotNull(job.id))).isZero()
+        assertThat(reloaded.mappingResult).isEmpty()
     }
 
     @Test
@@ -160,5 +166,59 @@ class PyannoteWebhookApiTest(
         // 멱등 가드를 지우면 여기가 2 가 된다. 빈 결과로는 그것이 안 보였다
         assertThat(turnRepository.countByJobId(requireNotNull(job.id))).isEqualTo(1)
         assertThat(jobRepository.findByNoteId(job.noteId)?.outcome).isEqualTo(DiarizationOutcome.SUCCEEDED)
+    }
+
+    @Test
+    fun `성공 뒤 전사가 추가돼도 재전달이 처리 대상을 넓히지 않습니다`() {
+        val job = submittedJob("p-source")
+        val sessionId = requireNotNull(sessionRepository.findOpenByNoteId(job.noteId)?.id)
+        val first = segmentRepository.save(TranscriptSegment.create(sessionId, job.noteId, 1, "첫 발화", 0, 1_000))
+        val body = """{"jobId":"p-source","status":"succeeded",""" +
+            """"output":{"diarization":[{"speaker":"SPEAKER_00","start":0.0,"end":3.0}]}}"""
+
+        send(body).statusCode(200)
+        val original = requireNotNull(jobRepository.findByNoteId(job.noteId)?.mappingResult)
+        assertThat(original).containsExactly(DiarizationSegmentMapping(requireNotNull(first.id), "A"))
+        val later = segmentRepository.save(TranscriptSegment.create(sessionId, job.noteId, 2, "늦은 발화", 1_000, 2_000))
+
+        send(body).statusCode(200)
+
+        assertThat(jobRepository.findByNoteId(job.noteId)?.mappingResult).isEqualTo(original)
+        assertThat(segmentRepository.findByNoteIdAndId(job.noteId, requireNotNull(later.id))?.speakerLabel).isNull()
+    }
+
+    @Test
+    fun `빈 업체 결과도 실제 읽은 전사를 미확인 라벨로 보관합니다`() {
+        val job = submittedJob("p-empty-source")
+        val sessionId = requireNotNull(sessionRepository.findOpenByNoteId(job.noteId)?.id)
+        val segment = segmentRepository.save(TranscriptSegment.create(sessionId, job.noteId, 1, "발화", 0, 1_000))
+
+        send("""{"jobId":"p-empty-source","status":"succeeded","output":{"diarization":[]}}""").statusCode(200)
+
+        assertThat(jobRepository.findByNoteId(job.noteId)?.mappingResult)
+            .containsExactly(DiarizationSegmentMapping(requireNotNull(segment.id), null))
+    }
+
+    @Test
+    fun `결과 본문 없는 성공 신호를 실제 빈 대상으로 저장하지 않습니다`() {
+        val job = submittedJob("p-status-only")
+
+        send("""{"jobId":"p-status-only","status":"succeeded"}""").statusCode(200)
+
+        val reloaded = requireNotNull(jobRepository.findByNoteId(job.noteId))
+        assertThat(reloaded.outcome).isNull()
+        assertThat(reloaded.mappingResult).isNull()
+        assertThat(reloaded.stage).isEqualTo(DiarizationStage.SUBMITTED)
+    }
+
+    @Test
+    fun `출처 없는 과거 성공에 재전달로 대상을 채우지 않습니다`() {
+        val job = submittedJob("p-legacy")
+        job.awaitReview(DiarizationOutcome.SUCCEEDED)
+        jobRepository.save(job)
+
+        send("""{"jobId":"p-legacy","status":"succeeded","output":{"diarization":[]}}""").statusCode(200)
+
+        assertThat(jobRepository.findByNoteId(job.noteId)?.mappingResult).isNull()
     }
 }

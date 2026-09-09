@@ -1,5 +1,6 @@
 package com.heymoa.diarization.application
 
+import com.heymoa.diarization.domain.DiarizationSegmentMapping
 import com.heymoa.diarization.domain.SpeakerOverlap
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.TranscriptSegment
@@ -24,16 +25,15 @@ class MapSpeakersToSegmentsHandler(
     private val log = LoggerFactory.getLogger(javaClass)
 
     /**
-     * @return 화자가 붙은 발화 수. 0 이면 겹친 것이 하나도 없었다는 뜻이다.
+     * @return 실제 읽은 전사 전체의 검사 결과와 화자가 붙은 발화 수입니다.
      */
     @Transactional
-    fun map(diarizationJobId: String, noteId: String): Int {
+    fun map(diarizationJobId: String, noteId: String): Result {
         val turns = turnRepository.findAllByJobId(diarizationJobId).map {
             SpeakerOverlap.Turn(it.speakerLabel, it.startedAtMs, it.endedAtMs)
         }
-        if (turns.isEmpty()) return 0
-
         val segments = segmentRepository.findAllByNoteIdOrderByStartedAtMs(noteId)
+        val results = mutableListOf<DiarizationSegmentMapping>()
         var mapped = 0
         var contested = 0
         var widened = 0
@@ -41,7 +41,9 @@ class MapSpeakersToSegmentsHandler(
             val end = probeEnd(segments, index, segment).also { if (it != segment.endedAtMs) widened++ }
             // **겹침 0 이면 안 붙인다.** 가까운 화자를 끌어오지 않는다 —
             // 비어 있는 것이 틀린 이름보다 낫다
-            val label = SpeakerOverlap.winner(segment.startedAtMs, end, turns) ?: continue
+            val label = SpeakerOverlap.winner(segment.startedAtMs, end, turns)
+            results += DiarizationSegmentMapping(requireNotNull(segment.id), label)
+            if (label == null) continue
             segment.assignSpeaker(label)
             mapped++
             if (SpeakerOverlap.contested(segment.startedAtMs, end, turns)) contested++
@@ -59,8 +61,10 @@ class MapSpeakersToSegmentsHandler(
             contested,
             widened,
         )
-        return mapped
+        return Result(mapped, results)
     }
+
+    data class Result(val mappedCount: Int, val segments: List<DiarizationSegmentMapping>)
 
     /**
      * 겹침을 볼 때 쓸 발화 끝. **저장값은 안 고친다** — 진짜 끝을 모르는데 쓰면 자막이

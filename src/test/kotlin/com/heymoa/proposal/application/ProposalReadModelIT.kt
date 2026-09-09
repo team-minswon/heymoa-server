@@ -2,6 +2,7 @@ package com.heymoa.proposal.application
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
+import com.heymoa.proposal.application.dto.TranscriptAnalysisSnapshotQuery
 import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.proposal.domain.ProposalOperationKind
@@ -131,7 +132,7 @@ class ProposalReadModelIT(
         ).isEqualTo(objectMapper.readTree(metadata))
         assertThat(feedQueryDao.findChangesAfter(noteId, feed[3].cursor, 10)).hasSize(1)
 
-        val snapshot = snapshotService(noteId, 3, 5, 1)
+        val snapshot = snapshotService(noteId, TranscriptAnalysisSnapshotQuery(3, 5, 1))
         assertThat(snapshot.contextWindow.map { it.sequence }).containsExactly(1, 2, 3)
         assertThat(snapshot.batch.map { it.sequence }).containsExactly(4, 5)
         assertThat(snapshot.proposals.map { it.proposalId to it.lastCitedSequence })

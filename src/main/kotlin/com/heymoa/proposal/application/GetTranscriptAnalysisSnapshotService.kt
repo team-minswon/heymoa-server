@@ -3,6 +3,7 @@ package com.heymoa.proposal.application
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.proposal.application.dto.ProposalHeadProjection
 import com.heymoa.proposal.application.dto.TranscriptAnalysisSnapshot
+import com.heymoa.proposal.application.dto.TranscriptAnalysisSnapshotQuery
 import com.heymoa.proposal.application.dto.TranscriptSnapshotSegment
 import com.heymoa.proposal.application.exception.TranscriptAnalysisSnapshotRangeInvalidException
 import com.heymoa.proposal.infra.TranscriptAnalysisSnapshotProperties
@@ -18,19 +19,13 @@ class GetTranscriptAnalysisSnapshotService(
     private val proposalQueryDao: ProposalQueryDao,
     private val properties: TranscriptAnalysisSnapshotProperties,
 ) {
-    operator fun invoke(
-        noteId: String,
-        afterSequence: Long,
-        toSequence: Long,
-        contextFromSequence: Long?,
-    ): TranscriptAnalysisSnapshot {
+    operator fun invoke(noteId: String, query: TranscriptAnalysisSnapshotQuery): TranscriptAnalysisSnapshot {
+        val (afterSequence, toSequence, contextFromSequence) = query
         val state = snapshotQueryDao.findNoteState(noteId) ?: throw NoteNotFoundException()
         val segments = snapshotQueryDao.findSegments(noteId, contextFromSequence ?: afterSequence + 1, toSequence)
         val contextWindow = segments.filter { it.sequence <= afterSequence }
         val batch = segments.filter { it.sequence > afterSequence }
         if (
-            afterSequence < 0 || toSequence <= afterSequence ||
-            (contextFromSequence != null && (contextFromSequence < 1 || contextFromSequence > afterSequence)) ||
             contextWindow.size > properties.maxContextSegments ||
             !isExactRange(contextWindow, contextFromSequence, afterSequence) ||
             !isExactRange(batch, afterSequence + 1, toSequence) ||
