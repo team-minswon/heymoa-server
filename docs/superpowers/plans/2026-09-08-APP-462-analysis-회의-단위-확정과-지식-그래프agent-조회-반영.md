@@ -264,3 +264,6 @@ AI가 전후 요청 원문을 실제 HTTP+PG에서 실행한 뒤 반환한 after
 기존 Writer로 같은 읽기의 원본을 직렬화한 뒤 Reader에서 inputs만 대조합니다. 서버 의미 계산이나 AI hash를 만들지 않습니다. 성공 callback이 있어도 명시한 결과 판과 실제 입력이 달라지면 통과시키지 않습니다. 입력 비교를 통과했다는 사실만으로 필수 회의 관계·사람의 검토 완료를 합성하지 않습니다.
 
 검증은 `./gradlew -Pkotlin.daemon.jvmargs=-Xmx2g test --init-script /tmp/app462-junit-only.init.gradle --tests '*ReadMeetingApprovalBasisHandlerIT' --tests '*CaptureProjectComparisonRequestServiceIT' --tests '*ProjectComparisonCallbackExchangeApiTest'`와 `./gradlew spotlessCheck`입니다. 임시 init은 기존 JUnit 관련 검사만 선택하며 커밋하지 않습니다. public 계약과 DB schema 변경이 없는 단위라 전체 build/계약 생성은 반복하지 않습니다. 전체 승인 연결 이후 마지막 관문을 수행합니다.
+
+
+4b 관련 PG·HTTP 12개가 통과한 뒤 검토 편집과의 잠금 유지 fixture를 추가했습니다. 최종 신규 PG 8개는 설명/승인/검토/실행/결과 판 충돌, 전사 추가, 전송 주소 제외, 시작자 권한, 미수신/실패/손상 및 필수 nullable 누락·숫자 상태 거절, 상위 트랜잭션 필수 및 반환 후 잠금 유지를 검증합니다. 결과 Reader의 내부 DTO가 보관 형식 불변식을 검사하고 Handler는 현재 저장 사실과 판만 대조합니다. 필수 회의 관계와 사람의 관계/효과 선택, 멱등 승인 기록·실제 적용·public 접수는 이 선행 검증의 완료 범위가 아닙니다. 재확정 정책에 대한 사용자 답변은 아직 없으며 최초 확정만 허용한다는 제안도 확정하지 않았습니다. 삭제 정책·AI wire·동결 교환 원문은 그대로입니다.

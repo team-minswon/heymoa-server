@@ -26,6 +26,14 @@ class ProjectComparisonRequestReader(private val mapper: ObjectMapper) {
         throw ProjectKnowledgeUnavailableException()
     }
 
+    fun sameInputs(storedBody: String, currentBody: String): Boolean = try {
+        val stored = reader.readValue<ProjectComparisonAnalysisApiRequest>(storedBody)
+        val current = reader.readValue<ProjectComparisonAnalysisApiRequest>(currentBody)
+        stored.inputs == current.inputs
+    } catch (_: JsonProcessingException) {
+        throw ProjectKnowledgeUnavailableException()
+    }
+
     @JsonIgnoreProperties(ignoreUnknown = true)
     private data class Meeting(val utterances: List<Utterance>, val reviewSnapshot: Review)
 
