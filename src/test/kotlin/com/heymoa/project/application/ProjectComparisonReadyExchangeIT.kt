@@ -10,6 +10,8 @@ import com.heymoa.note.application.NoteRepository
 import com.heymoa.project.application.dto.CaptureProjectComparisonCommand
 import com.heymoa.project.domain.ApprovedKnowledgeEvidence
 import com.heymoa.project.domain.ApprovedKnowledgeItem
+import com.heymoa.project.domain.ApprovedKnowledgeRelation
+import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
 import com.heymoa.proposal.application.TranscriptAnalysisRunRepository
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
@@ -36,6 +38,8 @@ import java.time.Instant
 
 class ProjectComparisonReadyExchangeIT(
     private val capture: CaptureProjectComparisonRequestService,
+    private val writeItem: WriteApprovedKnowledgeItemHandler,
+    private val readKnowledge: ReadProjectKnowledgeService,
     private val createReview: CreateMeetingReviewService,
     private val applyRun: ApplyTranscriptAnalysisRunService,
     private val receiveSpeakers: ReceiveDiarizationResultService,
@@ -146,6 +150,110 @@ class ProjectComparisonReadyExchangeIT(
                         "speakerResult" to "실제 빈 turn 결과를 수신해 전체 전사를 읽고 null 매핑과 성공을 함께 저장했습니다.",
                         "approvedItemId" to item.id,
                         "evidenceId" to evidence.id,
+                    ),
+                ),
+            )
+        }
+
+        val beforeReference = KnowledgeReference(requireNotNull(item.id), item.revision)
+        val historicalRelationId = requireNotNull(
+            TransactionTemplate(transactions).execute {
+                val project = requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId))
+                val target = knowledge.saveItem(
+                    ApprovedKnowledgeItem.create(
+                        f.projectId,
+                        ProposalKind.INSIGHT,
+                        "결정 근거는 후속 회의의 검토에 사용됩니다.",
+                        evidenceIds = listOf(requireNotNull(evidence.id)),
+                    ),
+                )
+                val relation = knowledge.saveRelation(
+                    ApprovedKnowledgeRelation.create(
+                        f.projectId,
+                        beforeReference,
+                        KnowledgeReference(requireNotNull(target.id), target.revision),
+                        "CONTEXT_FOR",
+                        "검토 문맥",
+                        1,
+                        "승인 저장 단위의 합성 관계입니다.",
+                        evidenceIds = listOf(requireNotNull(evidence.id)),
+                    ),
+                )
+                project.advanceApproval(1)
+                requireNotNull(relation.id)
+            },
+        )
+        val beforeRequestId = TSID.Factory.getTsid().toString()
+        val beforeBody = capture(
+            CaptureProjectComparisonCommand(
+                f.userId, f.workspaceId, f.projectId, beforeRequestId, 0, 2, f.noteId, review.id, review.revision,
+            ),
+        )
+        val beforeKnowledge = readKnowledge(f.userId, f.workspaceId, f.projectId, 2)
+        val afterReference = requireNotNull(
+            TransactionTemplate(transactions).execute {
+                val project = requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId))
+                val changed = writeItem(
+                    f.projectId,
+                    beforeReference,
+                    item.values().copy(content = "다음 회의부터 결정 근거를 남깁니다."),
+                )
+                project.advanceApproval(2)
+                changed
+            },
+        )
+        val afterRequestId = TSID.Factory.getTsid().toString()
+        val afterBody = capture(
+            CaptureProjectComparisonCommand(
+                f.userId, f.workspaceId, f.projectId, afterRequestId, 0, 3, f.noteId, review.id, review.revision,
+            ),
+        )
+        val afterKnowledge = readKnowledge(f.userId, f.workspaceId, f.projectId, 3)
+        val retired = afterKnowledge.relations.single { it.id == historicalRelationId }
+        assertThat(retired).isEqualTo(beforeKnowledge.relations.single().copy(current = false))
+        val afterInput = mapper.readTree(afterBody)["inputs"]
+        assertThat(afterInput["meeting"]).isEqualTo(mapper.readTree(beforeBody)["inputs"]["meeting"])
+        assertThat(afterInput["project"]["approvalVersion"].longValue()).isEqualTo(3)
+        assertThat(afterInput["project"]["relations"]).isEmpty()
+        assertThat(
+            afterInput["project"]["items"].single {
+                it["reference"]["itemId"].textValue() == item.id
+            }["reference"]["revision"].longValue(),
+        ).isEqualTo(afterReference.revision)
+        assertThat(requests.findById(afterRequestId)?.requestBody).isEqualTo(afterBody)
+        assertThat(requests.findById(beforeRequestId)?.requestBody).isEqualTo(beforeBody)
+        System.getenv("APP462_REVISION_COMPARISON_EXPORT_DIR")?.let { directory ->
+            val root = Files.createDirectories(Path.of(directory))
+            Files.writeString(root.resolve("request.json"), afterBody)
+            Files.writeString(root.resolve("before-request.json"), beforeBody)
+            Files.writeString(
+                root.resolve("manifest.json"),
+                mapper.writerWithDefaultPrettyPrinter().writeValueAsString(
+                    mapOf(
+                        "scope" to "revision-write-storage-unit",
+                        "wholeApprovalApiCompleted" to false,
+                        "requestId" to afterRequestId,
+                        "beforeRequestId" to beforeRequestId,
+                        "projectId" to f.projectId,
+                        "noteId" to f.noteId,
+                        "beforeApprovalVersion" to beforeKnowledge.approvalVersion,
+                        "approvalVersion" to afterKnowledge.approvalVersion,
+                        "beforeReference" to beforeReference,
+                        "afterReference" to afterReference,
+                        "beforeReferences" to beforeKnowledge.items.map { it.reference },
+                        "afterReferences" to afterKnowledge.items.map { it.reference },
+                        "retiredRelationIds" to listOf(historicalRelationId),
+                        "retiredRelations" to listOf(retired),
+                        "sha256" to MessageDigest.getInstance("SHA-256").digest(afterBody.toByteArray())
+                            .joinToString("") { "%02x".format(it) },
+                        "beforeSha256" to MessageDigest.getInstance("SHA-256").digest(beforeBody.toByteArray())
+                            .joinToString("") { "%02x".format(it) },
+                        "applyRunId" to runId,
+                        "completionOrder" to run.completionOrder,
+                        "speakerSourceSegmentIds" to listOf(segmentId),
+                        "capture" to "CaptureProjectComparisonRequestService",
+                        "write" to "WriteApprovedKnowledgeItemHandler",
+                        "approvalVersionAdvance" to "저장 fixture가 같은 프로젝트 잠금 트랜잭션에서 수행했습니다.",
                     ),
                 ),
             )

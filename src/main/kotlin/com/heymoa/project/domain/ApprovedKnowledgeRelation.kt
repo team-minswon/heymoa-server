@@ -20,15 +20,23 @@ class ApprovedKnowledgeRelation private constructor(
     @Column(nullable = false) val definitionVersion: Long,
     @Column(columnDefinition = "TEXT", nullable = false) val reason: String,
     @Column(columnDefinition = "TEXT") val conditions: String?,
-    @Column(nullable = false) val current: Boolean,
+    current: Boolean,
     @JdbcTypeCode(SqlTypes.ARRAY) @Column(columnDefinition = "text[]", nullable = false) val evidenceIds: List<String>,
 ) : AuditableEntity() {
     @Id @Tsid
     @Column(length = 13)
     val id: String? = null
 
+    @Column(nullable = false)
+    var current: Boolean = current
+        protected set
+
+    fun retire() {
+        current = false
+    }
+
     init {
-        require(Regex("^[A-Z][A-Z0-9_]*$").matches(kind))
+        require(kind.isNotBlank())
         require(label.isNotBlank() && reason.isNotBlank() && definitionVersion > 0)
         require(conditions?.isNotBlank() != false)
         require(evidenceIds.distinct().size == evidenceIds.size)

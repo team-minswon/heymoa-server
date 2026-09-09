@@ -209,3 +209,34 @@ ProjectComparisonRequestReader는 보관 요청을 검토 항목별 포함 여�
 기존 교환 원문 네 파일은 변경하지 않습니다. 별도 요청 ID로 보관 입력에 두 번째 합성 전사를 추가하고 검토 항목의 인용은 유지한 HTTP/PG 회귀에서, 관계와 support가 두 번째 전사를 참조할 때 수정 전 400을 재현했습니다. 이는 서버 저장 경계 회귀이며 새 AI 실행 또는 전체 준비 사실의 검증으로 보지 않습니다. 외부 전사·다른 revision·제외 항목의 거절도 유지합니다.
 
 수정 후 HTTP/PG·Reader·Docs 관련 249개와 spotlessCheck, clean openapi3가 통과했습니다. 생성 계약 58경로와 필드 구조는 그대로이며 비교 성공 결과의 citations 설명 세 곳만 정정했습니다. 필수 nullable result/error 회귀와 원본 callback 재전달도 통과했습니다. 전체 build는 이번 checkpoint에서 반복하지 않았습니다.
+
+### 지식 조회와 callback 식별자 경계
+
+프로젝트 지식 조회의 경로·query 및 프로젝트 callback의 경로 식별자는 기존 TSID 타입으로 파싱합니다. 직접 만든 정규식은 제거하고 문자열 wire는 유지합니다. 범위를 넘는 식별자는 DB 조회 전에 400으로 반환하며 변환 실패 로그에는 원문 대신 예외 종류만 기록합니다. 승인 관계 kind는 열린 문자열의 빈 값만 거부하며 도메인에서 별도 명명 정규식을 강제하지 않습니다.
+
+관련 HTTP/PG·Reader·Docs 30개와 spotlessCheck가 통과했습니다. 기존 비교·요약 원문 교환 fixture는 수정하지 않았습니다. 전체 승인 효과·public 통합과 원본 삭제 정책은 이 변경의 완료 범위가 아닙니다.
+
+조회 DTO의 책임도 분리합니다. 목록/상세 요청 DTO가 limit 범위, cursor와 approvalVersion 동반 여부, 생략한 영역의 cursor 모순을 검사한 뒤 application Query로 변환합니다. 서비스는 presentation DTO를 의존하지 않고, 권한·승인 판·실제 저장 cursor 소속만 대조합니다. DTO 오류가 있을 때 저장 조회 서비스를 호출하지 않는 HTTP 회귀를 검증합니다. 독립 관계/근거 페이지와 기본값·현재 항목/오래된 요약 계약은 유지합니다.
+
+DTO 분리 후 관련 HTTP/Reader/Docs 26개와 clean 문서화·계약 255개가 통과했습니다. 생성 계약 58경로는 기존 owner 미러와 바이트가 같고 SHA-256은 5de6d9ba72727b7a3a613a9b2f3ed6eeb8235e5252b5266bae50bd2d59ec5a6b입니다. 현재 APP-460의 공통 수정과 public 검토 단위는 별도 워크트리이며 통합 생성은 이후에 합니다.
+
+
+## 4a 승인 항목 revision과 과거 관계 보존
+
+먼저 승인 쓰기의 저장 단위를 구현합니다. 공개 승인 접수와 callback 효과 선택은 뒤에 연결하며 이 저장 단위를 사용자 승인 완료로 표시하지 않습니다.
+
+- `ApprovedKnowledgeItem`은 명시적으로 전달된 최종 값만 적용하고 실제 변경일 때 revision을 올립니다. 변경 전 내용·현재성·업무 상태·담당/기한·근거를 `ApprovedKnowledgeItemRevision`으로 보존합니다. 값의 불변식은 도메인이 검사합니다.
+- V56은 항목 revision 이력 표만 추가합니다. 과거 값이나 승인 시각을 추정해 채우지 않으며 기존 근거 FK/미정 삭제 정책을 바꾸지 않습니다.
+- `WriteApprovedKnowledgeItemHandler`는 상위 승인 트랜잭션의 프로젝트 잠금 아래 실행하는 저장 경계입니다. 실제 프로젝트·근거 소속을 대조하고, 항목 도메인의 revision CAS·기존 근거 보존 아래 이전 값 저장·현재 값 변경·옛 끝점을 참조하는 현재 관계의 이력 전환을 원자적으로 수행합니다. 권한·검토본·비교 결과 CAS와 멱등 승인 기록은 상위 승인 유스케이스에서 연결합니다.
+- 관계를 이력으로 전환해도 source/target revision, kind, label, definitionVersion, 조건·근거는 바꾸지 않습니다. 새 판의 관계를 만들려면 별도 명시 승인이 필요합니다. AI 소비자와 확인한 경계이며 기존 전송 형식은 바꾸지 않습니다.
+- 다음 비교/요약은 기존 `ProjectKnowledgeSnapshot.current()` 경계를 사용합니다. 읽기 Handler가 현재 관계의 정확한 끝점 판을 검증하므로 불일치 행을 조용히 버리고 complete=true로 보내지 않습니다. 정상 이력 관계는 저장/상세에서 유지하고 모델 입력에서 제외합니다.
+
+관련 PG 검증은 내용/상태/담당 해제와 근거 추가, 변경 전 값과 관계 끝점 보존, 동일 값 무변경, 오래된 revision 거절, 중간 실패의 전체 롤백을 봅니다. 이 검증 뒤 실제 승인 기록과 다음 비교 export를 연결합니다. 현재 단위로 전체 승인 또는 제품 통합 완료를 주장하지 않습니다.
+
+
+4a 관련 PG·HTTP 24개가 통과했습니다. 신규 저장 경계 8개는 이전 값·관계 끝점 보존, 명시한 새 관계만 다음 분석 입력에 포함, 같은 값 무변경, 다른 프로젝트 항목·근거 거절, 오래된 revision/업무 상태/근거 제거 거절, 실제 flush 이후 롤백, 프로젝트 잠금 아래 동시 쓰기의 단일 성공, 기존 트랜잭션 필수 조건을 검증합니다. 최종 책임 점검에서 기존 근거 보존을 Handler에서 항목 도메인으로 옮긴 뒤 신규 8개를 다시 실행해 통과했습니다. 이전 고정 AI 교환 fixture는 변경하지 않았으며 이 저장 단위의 fixture를 전체 승인 교환으로 내보내지 않습니다. 상위 승인 기록·권한·검토본/결과 CAS·public 연결과 approval → next comparison export는 아직 남아 있습니다.
+
+
+AI 소비자 요청으로 4a 저장 단위 export를 추가했습니다. `ProjectComparisonReadyExchangeIT`가 실제 화자 처리/분석 반영/검토본을 만든 뒤, 프로젝트 잠금 아래 항목 쓰기 Handler와 승인 판 증가를 실행하고 기존 Capture 서비스로 전후 요청을 보관합니다. fixture의 승인 판 증가는 상위 전체 승인 API 구현을 뜻하지 않습니다. 확장 PG 검증 1개와 spotlessCheck가 통과했습니다.
+
+산출물은 `/tmp/pro-34-app462-revision-comparison-exchange/{request.json,before-request.json,manifest.json}`이며 같은 바이트를 `src/test/resources/fixtures/project-revision-comparison-exchange/`에 보존했습니다. requestId는 0RJCD833DJR1J, projectId는 0RJCD816C4W3J, 승인 판은 2→3, 항목 0RJCD82DG4W4G는 revision 1→2입니다. 관계 0RJCD82VW4W7N은 끝점을 유지한 current=false 이력으로 남습니다. 다음 비교 요청 SHA-256은 e126bff62868119c1192c99455113d0721274805fbc13191de4182ed8871b219이며 전후 회의 입력은 동일합니다. AI 실행·callback은 소비자 대조 후 별도로 기록합니다.

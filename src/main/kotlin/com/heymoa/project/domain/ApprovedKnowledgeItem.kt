@@ -1,6 +1,8 @@
 package com.heymoa.project.domain
 
 import com.heymoa.common.infra.persistence.AuditableEntity
+import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
+import com.heymoa.project.application.exception.ProjectKnowledgeItemInvalidException
 import com.heymoa.proposal.domain.ProposalKind
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
@@ -17,25 +19,67 @@ import org.hibernate.type.SqlTypes
 class ApprovedKnowledgeItem private constructor(
     @Column(length = 13, nullable = false, updatable = false) val projectId: String,
     @Enumerated(EnumType.STRING) @Column(length = 24, nullable = false) val kind: ProposalKind,
-    @Column(columnDefinition = "TEXT", nullable = false) val content: String,
-    @Column(nullable = false) val current: Boolean,
-    @Enumerated(EnumType.STRING) @Column(length = 16) val taskStatus: KnowledgeTaskStatus?,
-    @Column(columnDefinition = "TEXT") val assigneeText: String?,
-    @Column(columnDefinition = "TEXT") val dueText: String?,
-    @JdbcTypeCode(SqlTypes.ARRAY) @Column(columnDefinition = "text[]", nullable = false)
-    val evidenceIds: List<String>,
+    content: String,
+    current: Boolean,
+    taskStatus: KnowledgeTaskStatus?,
+    assigneeText: String?,
+    dueText: String?,
+    evidenceIds: List<String>,
 ) : AuditableEntity() {
     @Id @Tsid
     @Column(length = 13)
     val id: String? = null
 
     @Column(nullable = false)
-    val revision: Long = 1
+    var revision: Long = 1
+        protected set
+
+    @Column(columnDefinition = "TEXT", nullable = false)
+    var content: String = content
+        protected set
+
+    @Column(nullable = false)
+    var current: Boolean = current
+        protected set
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 16)
+    var taskStatus: KnowledgeTaskStatus? = taskStatus
+        protected set
+
+    @Column(columnDefinition = "TEXT")
+    var assigneeText: String? = assigneeText
+        protected set
+
+    @Column(columnDefinition = "TEXT")
+    var dueText: String? = dueText
+        protected set
+
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(columnDefinition = "text[]", nullable = false)
+    var evidenceIds: List<String> = evidenceIds.toList()
+        protected set
 
     init {
-        require(content.isNotBlank())
-        require((kind == ProposalKind.ACTION_ITEM) == (taskStatus != null))
-        require(evidenceIds.distinct().size == evidenceIds.size)
+        values().requireKind(kind)
+    }
+
+    fun values() =
+        ApprovedKnowledgeItemValues(content, current, taskStatus, assigneeText, dueText, evidenceIds.toList())
+
+    fun revise(expectedRevision: Long, next: ApprovedKnowledgeItemValues): Boolean {
+        if (revision != expectedRevision) throw ProjectKnowledgeConflictException()
+        next.requireKind(kind)
+        if (!next.evidenceIds.containsAll(evidenceIds)) throw ProjectKnowledgeItemInvalidException()
+        if (values() == next) return false
+        content = next.content
+        current = next.current
+        taskStatus = next.taskStatus
+        assigneeText = next.assigneeText
+        dueText = next.dueText
+        evidenceIds = next.evidenceIds.toList()
+        revision++
+        return true
     }
 
     companion object {
