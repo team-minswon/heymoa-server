@@ -10,4 +10,5 @@ enum class MeetingApprovalConflictReason {
     COMPARISON_RESULT_MISSING,
     COMPARISON_RESULT_MISMATCH,
     SOURCE_CHANGED,
+    CONCURRENT_APPROVAL,
 }

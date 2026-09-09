@@ -1,159 +1,34 @@
 package com.heymoa.project.application
 
-import com.heymoa.analysis.application.MeetingReviewRepository
-import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
-import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.project.application.dto.ApproveMeetingReviewCommand
-import com.heymoa.project.application.dto.KnowledgeReferenceType
-import com.heymoa.project.application.dto.MeetingApprovalBasis
-import com.heymoa.project.application.dto.MeetingApprovalReference
-import com.heymoa.project.application.dto.ProjectApprovalSupport
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
-import com.heymoa.project.domain.ApprovedKnowledgeEvidence
-import com.heymoa.project.domain.ApprovedKnowledgeItem
-import com.heymoa.project.domain.ApprovedKnowledgeRelation
-import com.heymoa.project.domain.KnowledgeReference
-import com.heymoa.project.domain.KnowledgeTaskStatus
+import com.heymoa.project.domain.MeetingApprovalConflictReason
 import com.heymoa.project.domain.MeetingApprovalResult
-import com.heymoa.project.domain.MeetingApprovedItem
-import com.heymoa.proposal.domain.ProposalKey
-import com.heymoa.proposal.domain.ProposalKind
 import org.slf4j.LoggerFactory
+import org.springframework.dao.ConcurrencyFailureException
 import org.springframework.stereotype.Service
-import org.springframework.transaction.annotation.Isolation
-import org.springframework.transaction.annotation.Transactional
 
 /**
- * 회의 단위 확정입니다. 같은 요청은 저장한 결과로 수렴하고, 최초 확정은 프로젝트 → 회의 → 검토본 → 비교 요청
- * 잠금 아래 근거·항목·효과·관계·승인 기록을 한 트랜잭션으로 씁니다. 재확정은 지원하지 않습니다.
+ * 회의 단위 확정입니다. 본체는 [ApproveMeetingReviewHandler] 의 RR 트랜잭션이고, 같은 프로젝트의 승인이 겹쳐
+ * 잠금 조회가 직렬화 실패로 끝나면 새 스냅샷으로 한 번 다시 시도한 뒤 충돌(409)로 답합니다.
  */
 @Service
-class ApproveMeetingReviewService(
-    private val readBasis: ReadMeetingApprovalBasisHandler,
-    private val reviews: MeetingReviewRepository,
-    private val knowledge: ApprovedKnowledgeRepository,
-    private val writeItem: WriteApprovedKnowledgeItemHandler,
-    private val writeRelation: WriteApprovedKnowledgeRelationHandler,
-    private val complete: CompleteMeetingApprovalHandler,
-) {
+class ApproveMeetingReviewService(private val approve: ApproveMeetingReviewHandler) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    @Transactional(isolation = Isolation.REPEATABLE_READ)
-    operator fun invoke(command: ApproveMeetingReviewCommand): MeetingApprovalResult {
-        readBasis.replay(command.basis, command.requestId, command.requestBody)?.let { return it }
-        val basis = readBasis(command.basis)
-        val approval = Approval(command, basis)
-        approval.applyAdditions()
-        approval.applyUpdates()
-        approval.applyRelations()
-        val review = reviews.findByNoteIdForUpdate(command.basis.noteId) ?: throw MeetingReviewNotFoundException()
-        val result = complete(
-            basis.project, review, command.basis.approvalVersion, command.requestId, command.basis.requestedBy,
-            command.requestBody, approval.items(), approval.relationIds, approval.evidenceIds,
-        )
-        log.info(
-            "회의 승인 완료: noteId={}, projectId={}, approvalVersion={}, items={}, relations={}, evidence={}",
+    operator fun invoke(command: ApproveMeetingReviewCommand): MeetingApprovalResult = try {
+        approve(command)
+    } catch (error: ConcurrencyFailureException) {
+        log.warn(
+            "회의 승인 경합 재시도: noteId={}, projectId={}, reason={}",
             command.basis.noteId,
             command.basis.projectId,
-            result.approvalVersion,
-            result.items.size,
-            result.relationIds.size,
-            result.evidenceIds.size,
+            error.javaClass.simpleName,
         )
-        return result
-    }
-
-    private inner class Approval(private val command: ApproveMeetingReviewCommand, basis: MeetingApprovalBasis) {
-        private val projectId = command.basis.projectId
-        private val noteId = command.basis.noteId
-        private val included: Map<KnowledgeReference, MeetingReviewItem> =
-            basis.review.items.filter { it.included }.associateBy { KnowledgeReference(it.itemId, it.revision) }
-        private val utterances = basis.source.contents.utterances.associateBy { it.segmentId }
-        private val evidenceBySegment = mutableMapOf<String, String>()
-        private val resolved = mutableMapOf<KnowledgeReference, KnowledgeReference>()
-        private val advanced = mutableMapOf<KnowledgeReference, KnowledgeReference>()
-        val relationIds = mutableListOf<String>()
-        val evidenceIds get() = evidenceBySegment.values.toList()
-
-        init {
-            val decided = command.effects.additions.map { it.source.review } +
-                command.effects.updates.flatMap { update -> update.support.map { it.review } }
-            if (decided.size != decided.toSet().size || decided.toSet() != included.keys) {
-                throw ProjectKnowledgeConflictException()
-            }
-        }
-
-        fun applyAdditions() = command.effects.additions.forEach { addition ->
-            val item = requireNotNull(included[addition.source.review])
-            val saved = knowledge.saveItem(
-                ApprovedKnowledgeItem.create(
-                    projectId,
-                    item.kind,
-                    item.content,
-                    true,
-                    if (item.kind == ProposalKind.ACTION_ITEM) KnowledgeTaskStatus.OPEN else null,
-                    addition.assigneeText ?: item.assigneeText,
-                    addition.dueText ?: item.dueText,
-                    evidence(addition.source),
-                ),
-            )
-            resolved[addition.source.review] = KnowledgeReference(requireNotNull(saved.id), saved.revision)
-        }
-
-        fun applyUpdates() = command.effects.updates.forEach { update ->
-            val existing =
-                knowledge.findItem(projectId, update.target.itemId) ?: throw ProjectKnowledgeConflictException()
-            val current = existing.values()
-            val next = current.copy(
-                content = update.content ?: current.content,
-                current = update.current ?: current.current,
-                taskStatus = update.taskStatus ?: current.taskStatus,
-                assigneeText = if (update.assignee != null) update.assignee.value else current.assigneeText,
-                dueText = if (update.due != null) update.due.value else current.dueText,
-                evidenceIds = (current.evidenceIds + update.support.flatMap { evidence(it) }).distinct(),
-            )
-            val revised = writeItem(projectId, update.target, next)
-            advanced[update.target] = revised
-            update.support.forEach { resolved[it.review] = revised }
-        }
-
-        fun applyRelations() = command.relations.forEach { relation ->
-            val source = endpoint(relation.source)
-            val target = endpoint(relation.target)
-            if (source == target) throw ProjectKnowledgeConflictException()
-            val citations = relation.citations.map { evidence(it, null) }
-            val saved = writeRelation(
-                ApprovedKnowledgeRelation.create(
-                    projectId, source, target, relation.kind, relation.label,
-                    relation.definitionVersion, relation.reason, relation.conditions,
-                    evidenceIds = (citations + relation.approvedEvidence).distinct(),
-                ),
-            )
-            relationIds.add(requireNotNull(saved.id))
-        }
-
-        fun items() = resolved.map { (review, approved) -> MeetingApprovedItem(review, approved) }
-
-        private fun endpoint(reference: MeetingApprovalReference) = when (reference.type) {
-            KnowledgeReferenceType.REVIEW -> resolved[reference.reference]
-                ?: throw ProjectKnowledgeConflictException()
-
-            KnowledgeReferenceType.APPROVED -> advanced[reference.reference] ?: reference.reference
-        }
-
-        private fun evidence(support: ProjectApprovalSupport): List<String> {
-            val origin = requireNotNull(included[support.review]).originalProposalRef
-                ?.let { ProposalKey(it.proposalId, it.revision) }
-            return support.citations.map { evidence(it, origin) }
-        }
-
-        private fun evidence(segmentId: String, origin: ProposalKey?): String = evidenceBySegment.getOrPut(segmentId) {
-            val utterance = utterances[segmentId] ?: throw ProjectKnowledgeConflictException()
-            requireNotNull(
-                knowledge.saveEvidence(
-                    ApprovedKnowledgeEvidence.create(projectId, noteId, segmentId, utterance.text, origin),
-                ).id,
-            )
+        try {
+            approve(command)
+        } catch (_: ConcurrencyFailureException) {
+            throw ProjectKnowledgeConflictException(listOf(MeetingApprovalConflictReason.CONCURRENT_APPROVAL))
         }
     }
 }

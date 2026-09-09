@@ -32,6 +32,7 @@ import jakarta.validation.constraints.NotEmpty
  * 회의 확정 요청. 사람이 비교 제안 중 고른 것을 비교 결과와 같은 모양(relations·updates·additions)으로 보낸다.
  *
  * 형식만 여기서 본다. 참조가 실제 검토본·승인 원본에 있는지, 판이 맞는지는 서비스가 잠금 아래에서 본다.
+ * 효과의 검토 참조는 REVIEW, 대상은 APPROVED 이고 관계 끝점은 둘 다 허용한다(비교 결과와 같은 규칙).
  * 식별자 목록은 `List<@Tsid String>` 이 validator 에 안 걸려 `@AssertTrue` 로 원소를 직접 본다.
  */
 data class MeetingApprovalRequest(
@@ -47,6 +48,10 @@ data class MeetingApprovalRequest(
     @field:Valid val updates: List<Update>,
     @field:Valid val additions: List<Addition>,
 ) {
+    @JsonIgnore
+    @AssertTrue(message = "같은 승인 항목에 효과를 두 번 줄 수 없습니다.")
+    fun isUpdateTargetsDistinct() = updates.map { it.target.itemId }.distinct().size == updates.size
+
     data class Comparison(
         @field:Tsid val requestId: String,
         @field:Tsid val runId: String,
@@ -62,6 +67,10 @@ data class MeetingApprovalRequest(
     }
 
     data class Support(@field:Valid val item: Reference, @field:NotEmpty val citations: List<String>) {
+        @JsonIgnore
+        @AssertTrue(message = "검토 항목 참조는 REVIEW 여야 합니다.")
+        fun isItemReview() = item.type == KnowledgeReferenceType.REVIEW
+
         @JsonIgnore
         @AssertTrue(message = "인용 발화 ID 형식이 아닙니다.")
         fun isCitationsTsid() = citations.all { TSID.isValid(it) }
@@ -129,6 +138,10 @@ data class MeetingApprovalRequest(
         @JsonGetter("dueText")
         @JsonInclude(JsonInclude.Include.NON_NULL)
         fun dueTextNode(): JsonNode? = due?.node()
+
+        @JsonIgnore
+        @AssertTrue(message = "효과 대상은 APPROVED 여야 합니다.")
+        fun isTargetApproved() = target.type == KnowledgeReferenceType.APPROVED
 
         @JsonIgnore
         @AssertTrue(message = "내용은 비울 수 없습니다.")
