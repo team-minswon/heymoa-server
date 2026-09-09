@@ -38,6 +38,8 @@ import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.notification.application.exception.NotificationNotFoundException
 import com.heymoa.project.application.exception.ProjectHasNotesException
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
+import com.heymoa.project.application.exception.ProjectKnowledgeItemNotFoundException
+import com.heymoa.project.application.exception.ProjectKnowledgePageInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
 import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.proposal.application.exception.TranscriptAnalysisApplyInvalidException
@@ -108,6 +110,8 @@ class GlobalExceptionHandler {
             is InvitationEmailMismatchException -> AppErrorType.INVITATION_EMAIL_MISMATCH
             is ProjectNotFoundException -> AppErrorType.PROJECT_NOT_FOUND
             is ProjectHasNotesException -> AppErrorType.PROJECT_HAS_NOTES
+            is ProjectKnowledgeItemNotFoundException -> AppErrorType.NOT_FOUND
+            is ProjectKnowledgePageInvalidException -> AppErrorType.BAD_REQUEST
             is ProjectKnowledgeConflictException -> AppErrorType.PROJECT_KNOWLEDGE_CONFLICT
             is ProjectKnowledgeUnavailableException -> AppErrorType.PROJECT_KNOWLEDGE_UNAVAILABLE
             is NoteNotFoundException -> AppErrorType.NOTE_NOT_FOUND
@@ -199,7 +203,10 @@ class GlobalExceptionHandler {
         return ResponseEntity.badRequest().body(response)
     }
 
-    @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException::class)
+    @ExceptionHandler(
+        org.springframework.web.bind.MissingServletRequestParameterException::class,
+        org.springframework.web.method.annotation.MethodArgumentTypeMismatchException::class,
+    )
     fun handleRequestParameterException(e: Exception): ResponseEntity<AppResponse<Unit>> {
         log.warn("요청 경로 형식 오류: exceptionType={}", e.javaClass.simpleName)
         return ResponseEntity.badRequest().body(AppResponse.error(AppErrorType.BAD_REQUEST))

@@ -1,0 +1,264 @@
+package com.heymoa.project.presentation.api
+
+import com.heymoa.project.application.ApprovedKnowledgeRepository
+import com.heymoa.project.application.ProjectConceptSummaryRepository
+import com.heymoa.project.application.ProjectRepository
+import com.heymoa.project.domain.ApprovedKnowledgeEvidence
+import com.heymoa.project.domain.ApprovedKnowledgeItem
+import com.heymoa.project.domain.ApprovedKnowledgeRelation
+import com.heymoa.project.domain.KnowledgeReference
+import com.heymoa.project.domain.ProjectConceptSummary
+import com.heymoa.project.domain.ProjectSummaryContent
+import com.heymoa.project.domain.ProjectSummaryGeneration
+import com.heymoa.project.domain.ProjectSummarySuccess
+import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.support.AbstractApiTest
+import com.heymoa.support.fixture.Fixtures
+import com.heymoa.transcription.application.TranscriptSegmentRepository
+import com.heymoa.transcription.application.TranscriptionSessionRepository
+import com.heymoa.transcription.domain.TranscriptSegment
+import com.heymoa.transcription.domain.TranscriptionSession
+import io.hypersistence.tsid.TSID
+import io.restassured.RestAssured.given
+import org.assertj.core.api.Assertions.assertThat
+import org.hamcrest.Matchers.equalTo
+import org.hamcrest.Matchers.nullValue
+import org.junit.jupiter.api.Test
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
+import java.time.Instant
+
+class ProjectKnowledgeControllerApiTest(
+    private val fixtures: Fixtures,
+    private val projects: ProjectRepository,
+    private val knowledge: ApprovedKnowledgeRepository,
+    private val summaries: ProjectConceptSummaryRepository,
+    private val sessions: TranscriptionSessionRepository,
+    private val segments: TranscriptSegmentRepository,
+    private val transactions: PlatformTransactionManager,
+) : AbstractApiTest() {
+    @Test
+    fun `목록은 같은 승인 판으로 이어 읽고 변경된 판과 외부 cursor를 거부합니다`() {
+        val f = fixtures.memberWithNote()
+        val items = (1..3).map {
+            knowledge.saveItem(
+                ApprovedKnowledgeItem.create(
+                    f.projectId,
+                    ProposalKind.DECISION,
+                    "승인 $it",
+                    current =
+                    it != 3,
+                ),
+            )
+        }.sortedBy { it.id }
+        TransactionTemplate(transactions).executeWithoutResult {
+            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval(0)
+        }
+        val path = "/internal/v1/projects/${f.projectId}/knowledge/items"
+        val first = given().header("X-Internal-Token", "test-internal-token")
+            .queryParams("workspaceId", f.workspaceId, "requestedBy", f.userId, "limit", 1).get(path)
+            .then().statusCode(200).body("data.approvalVersion", equalTo(1)).body("data.hasMore", equalTo(true))
+            .body("data.items[0].reference.type", equalTo("APPROVED"))
+            .extract().path<String>("data.nextAfterId")
+        assertThat(first).isEqualTo(items[0].id)
+        given().header("X-Internal-Token", "test-internal-token")
+            .queryParams(
+                "workspaceId",
+                f.workspaceId,
+                "requestedBy",
+                f.userId,
+                "afterItemId",
+                first,
+                "approvalVersion",
+                1,
+            )
+            .get(path).then().statusCode(200).body("data.items.size()", equalTo(1)).body("data.hasMore", equalTo(false))
+            .body("data.nextAfterId", nullValue())
+        given().header("X-Internal-Token", "test-internal-token")
+            .queryParams("workspaceId", f.workspaceId, "requestedBy", f.userId, "currentOnly", false)
+            .get(path).then().statusCode(200).body("data.items.size()", equalTo(3))
+        given().header("X-Internal-Token", "test-internal-token")
+            .queryParams(
+                "workspaceId",
+                f.workspaceId,
+                "requestedBy",
+                f.userId,
+                "afterItemId",
+                TSID.Factory.getTsid().toString(),
+                "approvalVersion",
+                1,
+            )
+            .get(path).then().statusCode(400)
+        TransactionTemplate(transactions).executeWithoutResult {
+            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval(1)
+        }
+        given().header("X-Internal-Token", "test-internal-token")
+            .queryParams(
+                "workspaceId",
+                f.workspaceId,
+                "requestedBy",
+                f.userId,
+                "afterItemId",
+                first,
+                "approvalVersion",
+                1,
+            )
+            .get(path).then().statusCode(409).body("error.code", equalTo("PROJECT_KNOWLEDGE_CONFLICT"))
+    }
+
+    @Test
+    fun `상세 관계와 근거는 서로 독립된 전체 집합에서 이어 읽습니다`() {
+        val f = fixtures.memberWithNote()
+        val session = sessions.save(TranscriptionSession.create(f.noteId, Instant.now()))
+        val proof = (1..3).map { sequence ->
+            val segment = segments.save(
+                TranscriptSegment.create(
+                    requireNotNull(session.id),
+                    f.noteId,
+                    sequence.toLong(),
+                    "근거 $sequence",
+                    0,
+                    100,
+                ),
+            )
+            knowledge.saveEvidence(
+                ApprovedKnowledgeEvidence.create(f.projectId, f.noteId, requireNotNull(segment.id), segment.text),
+            )
+        }.sortedBy { it.id }
+        val item = knowledge.saveItem(
+            ApprovedKnowledgeItem.create(
+                f.projectId,
+                ProposalKind.DECISION,
+                "승인",
+                evidenceIds = listOf(requireNotNull(proof[0].id)),
+            ),
+        )
+        val target = knowledge.saveItem(ApprovedKnowledgeItem.create(f.projectId, ProposalKind.INSIGHT, "연결 대상"))
+        val relations = (1..2).map { i ->
+            knowledge.saveRelation(
+                ApprovedKnowledgeRelation.create(
+                    f.projectId,
+                    KnowledgeReference(
+                        requireNotNull(item.id),
+                        1,
+                    ),
+                    KnowledgeReference(requireNotNull(target.id), 1),
+                    "NEW_KIND", "당시 이름", 4, "관계 이유", "승인 조건", evidenceIds = listOf(requireNotNull(proof[i].id)),
+                ),
+            )
+        }.sortedBy { it.id }
+        TransactionTemplate(transactions).executeWithoutResult {
+            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval(0)
+        }
+        val path = "/internal/v1/projects/${f.projectId}/knowledge/items/${item.id}"
+        given().header("X-Internal-Token", "test-internal-token")
+            .queryParams("workspaceId", f.workspaceId, "requestedBy", f.userId, "relationLimit", 1, "evidenceLimit", 1)
+            .get(path).then().statusCode(200).body("data.relations.hasMore", equalTo(true))
+            .body("data.relations.items[0].conditions", equalTo("승인 조건"))
+            .body("data.evidence.hasMore", equalTo(true)).body("data.evidence.nextAfterId", equalTo(proof[0].id))
+        given().header("X-Internal-Token", "test-internal-token")
+            .queryParams(
+                "workspaceId", f.workspaceId, "requestedBy", f.userId, "approvalVersion", 1,
+                "afterEvidenceId", proof[0].id, "relationLimit", 0,
+            )
+            .get(path).then().statusCode(200).body("data.relations", nullValue())
+            .body("data.evidence.items.size()", equalTo(2)).body("data.evidence.hasMore", equalTo(false))
+        given().header("X-Internal-Token", "test-internal-token")
+            .queryParams(
+                "workspaceId", f.workspaceId, "requestedBy", f.userId, "approvalVersion", 1,
+                "afterRelationId", relations[0].id, "evidenceLimit", 0,
+            )
+            .get(path).then().statusCode(200).body("data.evidence", nullValue())
+            .body("data.relations.items[0].id", equalTo(relations[1].id)).body("data.relations.hasMore", equalTo(false))
+        given().header("X-Internal-Token", "test-internal-token")
+            .queryParams(
+                "workspaceId",
+                f.workspaceId,
+                "requestedBy",
+                f.userId,
+                "approvalVersion",
+                1,
+                "afterRelationId",
+                proof[0].id,
+            )
+            .get(path).then().statusCode(400)
+        val other = fixtures.memberWithNote()
+        given().header("X-Internal-Token", "test-internal-token")
+            .queryParams("workspaceId", other.workspaceId, "requestedBy", other.userId)
+            .get(path).then().statusCode(404)
+    }
+
+    @Test
+    fun `요약은 생성과 실패 중에도 이전 성공의 출처와 오래됨을 보존합니다`() {
+        val f = fixtures.memberWithNote()
+        val path = "/internal/v1/projects/${f.projectId}/knowledge/concept-summary"
+        fun get() = given().header("X-Internal-Token", "test-internal-token")
+            .queryParams("workspaceId", f.workspaceId, "requestedBy", f.userId).get(path).then().statusCode(200)
+        get().body("data.status", equalTo("NOT_REQUESTED")).body("data.stale", nullValue())
+        assertThat(summaries.findByProjectId(f.projectId)).isNull()
+        val first = TSID.Factory.getTsid().toString()
+        val second = TSID.Factory.getTsid().toString()
+        val result =
+            ProjectSummarySuccess(
+                first,
+                TSID.Factory.getTsid().toString(),
+                "actual-input",
+                TSID.Factory.getTsid().toString(),
+                0,
+                0,
+                ProjectSummaryContent(
+                    listOf(
+                        ProjectSummaryContent.Statement(
+                            "PURPOSE_SCOPE",
+                            "목적",
+                            "프로젝트 설명",
+                            listOf(
+                                ProjectSummaryContent.Source("DESCRIPTION", 0, null, emptyList()),
+                            ),
+                        ),
+                    ),
+                    "승인 원본 기준",
+                    null,
+                ),
+            )
+        TransactionTemplate(transactions).executeWithoutResult {
+            projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)
+            summaries.save(
+                ProjectConceptSummary.create(f.projectId).apply {
+                    begin(ProjectSummaryGeneration(first, 0, 0))
+                    succeed(result)
+                },
+            )
+        }
+        get().body("data.stale", equalTo(false)).body("data.result.resultVersion", equalTo(result.resultVersion))
+        TransactionTemplate(transactions).executeWithoutResult {
+            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).update("프로젝트", "바뀐 설명")
+            requireNotNull(summaries.findByProjectId(f.projectId)).begin(ProjectSummaryGeneration(second, 1, 0))
+        }
+        get().body("data.status", equalTo("GENERATING")).body("data.descriptionRevision", equalTo(1))
+            .body("data.generation.descriptionRevision", equalTo(1)).body("data.result.descriptionRevision", equalTo(0))
+            .body("data.stale", equalTo(true))
+        TransactionTemplate(transactions).executeWithoutResult {
+            projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)
+            requireNotNull(summaries.findByProjectId(f.projectId)).apply {
+                succeed(result)
+                fail(second, "MODEL_FAILED")
+            }
+        }
+        get().body("data.status", equalTo("FAILED")).body("data.generation.errorCode", equalTo("MODEL_FAILED"))
+            .body("data.result.resultVersion", equalTo(result.resultVersion)).body("data.stale", equalTo(true))
+        val third = TSID.Factory.getTsid().toString()
+        TransactionTemplate(transactions).executeWithoutResult {
+            projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)
+            requireNotNull(summaries.findByProjectId(f.projectId)).apply {
+                begin(ProjectSummaryGeneration(third, 1, 0))
+                unavailable(third, "근거 부족")
+            }
+        }
+        get().body("data.status", equalTo("UNAVAILABLE")).body("data.generation.unavailableReason", equalTo("근거 부족"))
+            .body("data.result.resultVersion", equalTo(result.resultVersion))
+        val other = fixtures.memberWithNote()
+        given().header("X-Internal-Token", "test-internal-token")
+            .queryParams("workspaceId", f.workspaceId, "requestedBy", other.userId).get(path).then().statusCode(404)
+    }
+}

@@ -1,0 +1,742 @@
+package com.heymoa.project.presentation.api
+
+import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
+import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
+import com.epages.restdocs.apispec.Schema
+import com.heymoa.project.application.GetProjectKnowledgeService
+import com.heymoa.project.application.ListProjectKnowledgeService
+import com.heymoa.project.application.ReadProjectConceptSummaryService
+import com.heymoa.project.application.dto.ProjectConceptSummaryResult
+import com.heymoa.project.application.dto.ProjectKnowledgeDetailResult
+import com.heymoa.project.application.dto.ProjectKnowledgeListResult
+import com.heymoa.project.application.dto.ProjectKnowledgePage
+import com.heymoa.project.application.dto.ProjectKnowledgeSnapshot
+import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
+import com.heymoa.project.application.exception.ProjectKnowledgeItemNotFoundException
+import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
+import com.heymoa.project.domain.KnowledgeReference
+import com.heymoa.project.domain.KnowledgeTaskStatus
+import com.heymoa.project.domain.ProjectConceptSummaryStatus
+import com.heymoa.project.domain.ProjectSummaryContent
+import com.heymoa.project.domain.ProjectSummaryGeneration
+import com.heymoa.project.domain.ProjectSummarySuccess
+import com.heymoa.proposal.domain.ProposalKey
+import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.support.docs.AbstractDocsTest
+import com.heymoa.support.docs.AppResponseDocumentation
+import com.heymoa.support.docs.DocsFixtures
+import com.heymoa.support.docs.docsField
+import com.heymoa.support.docs.docsParameter
+import com.heymoa.support.docs.tsidField
+import com.heymoa.support.docs.tsidParameter
+import com.ninjasquad.springmockk.MockkBean
+import io.mockk.every
+import io.mockk.verify
+import org.junit.jupiter.api.Test
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
+import org.springframework.http.MediaType
+import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
+import org.springframework.restdocs.payload.FieldDescriptor
+import org.springframework.restdocs.payload.JsonFieldType
+import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
+import org.springframework.restdocs.payload.PayloadDocumentation.responseFields
+import org.springframework.restdocs.request.RequestDocumentation.parameterWithName
+import org.springframework.restdocs.request.RequestDocumentation.pathParameters
+import org.springframework.restdocs.request.RequestDocumentation.queryParameters
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+
+@WebMvcTest(ProjectKnowledgeController::class)
+class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
+    @MockkBean private lateinit var list: ListProjectKnowledgeService
+
+    @MockkBean private lateinit var detail: GetProjectKnowledgeService
+
+    @MockkBean private lateinit var summary: ReadProjectConceptSummaryService
+
+    private val project = DocsFixtures.PROJECT_ID
+    private val workspace = DocsFixtures.WORKSPACE_ID
+    private val user = DocsFixtures.MEMBER_ID
+    private val itemId = DocsFixtures.MEETING_ITEM_ID
+    private val base = "/internal/v1/projects/{projectId}/knowledge"
+    private val item = ProjectKnowledgeSnapshot.Item(
+        KnowledgeReference(itemId, 2),
+        ProposalKind.ACTION_ITEM,
+        "확정된 할 일",
+        true,
+        KnowledgeTaskStatus.OPEN,
+        "디자인 팀",
+        "다음 회의 전",
+        listOf(DocsFixtures.SEGMENT_ID),
+    )
+
+    @Test
+    fun `승인 지식 목록의 항목과 이어 읽기 계약을 생성합니다`() {
+        every { list(user, workspace, project, null, null, 50, true) } returns
+            ProjectKnowledgeListResult(4, ProjectKnowledgePage(listOf(item), true, itemId))
+        mockMvc.perform(
+            get("$base/items", project).header("X-Internal-Token", "test-internal-token")
+                .param("workspaceId", workspace).param("requestedBy", user),
+        )
+            .andExpect(status().isOk).andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+            .andExpect(jsonPath("$.data.items[0].reference.itemId").value(itemId))
+            .andDo(
+                document(
+                    "listProjectKnowledge_Success",
+                    resourceDetails = operationDetails("listProjectKnowledge")
+                        .responseSchema(Schema("ProjectKnowledgeListResponse")),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("projectId", "선택 프로젝트", project)),
+                        queryParameters(
+                            *scopeParameters(),
+                            tsidParameter("afterItemId", "같은 승인 판의 마지막 항목", itemId).docsParameter(optional = true),
+                            parameterWithName("limit")
+                                .description("페이지 크기, 기본 50")
+                                .docsParameter(
+                                    optional = true,
+                                    minimum = 1,
+                                    maximum = 100,
+                                    format = "int32",
+                                    example = 50,
+                                ),
+
+                            parameterWithName("currentOnly")
+                                .description("기본 true. false는 과거 항목도 포함합니다")
+                                .docsParameter(
+                                    optional = true,
+                                    example = "true",
+                                    enumValues = listOf("true", "false"),
+                                ),
+                        ),
+
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                number("data.approvalVersion", "이 페이지의 승인 기준 판", 0),
+                                fieldWithPath("data.items")
+                                    .description("승인 항목")
+                                    .type(JsonFieldType.ARRAY),
+                                *itemFields("data.items[]"),
+                                *pageFields("data"),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+        verify(exactly = 1) { list(user, workspace, project, null, null, 50, true) }
+    }
+
+    @Test
+    fun `상세 관계와 근거의 독립 페이지 및 원문을 생성합니다`() {
+        val relation = ProjectKnowledgeSnapshot.Relation(
+            DocsFixtures.ANALYSIS_ID, item.reference,
+            KnowledgeReference(
+                DocsFixtures.OTHER_MEMBER_ID,
+                1,
+            ),
+            "NEW_KIND",
+            "생성 당시 이름",
+            3,
+            "승인 이유",
+            "승인 조건",
+            true,
+            item.evidence,
+        )
+        val evidence = ProjectKnowledgeSnapshot.Evidence(
+            DocsFixtures.SEGMENT_ID,
+            DocsFixtures.NOTE_ID,
+            DocsFixtures.SEGMENT_ID,
+
+            "전사 근거 원문",
+            ProposalKey(DocsFixtures.PARTICIPANT_ID, 1),
+        )
+        every { detail(user, workspace, project, itemId, null, null, null, 50, 50) } returns
+            ProjectKnowledgeDetailResult(
+                4,
+                item,
+                ProjectKnowledgePage(
+                    listOf(relation),
+                    true,
+                    relation.id,
+                ),
+                ProjectKnowledgePage(
+                    listOf(evidence),
+                    true,
+                    evidence.id,
+                ),
+            )
+        mockMvc.perform(
+            get(
+                "$base/items/{itemId}",
+                project,
+                itemId,
+            ).header(
+                "X-Internal-Token",
+                "test-internal-token",
+            )
+                .param("workspaceId", workspace).param("requestedBy", user),
+        )
+            .andExpect(status().isOk).andExpect(jsonPath("$.data.relations.items[0].conditions").value("승인 조건"))
+            .andDo(
+                document(
+                    "getProjectKnowledge_Success",
+                    resourceDetails = operationDetails("getProjectKnowledge")
+                        .responseSchema(Schema("ProjectKnowledgeDetailResponse")),
+                    snippets = arrayOf(
+                        pathParameters(
+                            tsidParameter(
+                                "projectId",
+                                "선택 프로젝트",
+                                project,
+                            ),
+                            tsidParameter(
+                                "itemId",
+                                "승인 항목",
+                                itemId,
+                            ),
+                        ),
+
+                        queryParameters(
+                            *scopeParameters(),
+                            tsidParameter(
+                                "afterRelationId",
+                                "관계 마지막 ID. approvalVersion 필요",
+                                relation.id,
+                            ).docsParameter(optional = true),
+
+                            tsidParameter(
+                                "afterEvidenceId",
+                                "근거 마지막 ID. approvalVersion 필요",
+                                evidence.id,
+                            ).docsParameter(optional = true),
+
+                            parameterWithName("relationLimit")
+                                .description("관계 페이지 크기, 기본 50. 0은 생략하며 afterRelationId와 함께 쓰지 않습니다")
+                                .docsParameter(
+                                    optional = true,
+                                    minimum = 0,
+                                    maximum = 100,
+                                    format = "int32",
+                                    example = 50,
+                                ),
+
+                            parameterWithName("evidenceLimit")
+                                .description("근거 페이지 크기, 기본 50. 0은 생략하며 afterEvidenceId와 함께 쓰지 않습니다")
+                                .docsParameter(
+                                    optional = true,
+                                    minimum = 0,
+                                    maximum = 100,
+                                    format = "int32",
+                                    example = 50,
+                                ),
+                        ),
+
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                number("data.approvalVersion", "같은 읽기의 승인 판", 0),
+                                fieldWithPath("data.item")
+                                    .description("승인 항목")
+                                    .type(JsonFieldType.OBJECT),
+                                *itemFields("data.item"),
+
+                                obj("data.relations", "관계 페이지. 생략 시 null", true),
+                                fieldWithPath("data.relations.items")
+                                    .description("직접 승인 관계")
+                                    .type(JsonFieldType.ARRAY),
+                                tsidField("data.relations.items[].id", "승인 관계 ID", relation.id),
+                                *referenceFields("data.relations.items[].source"),
+                                *referenceFields("data.relations.items[].target"),
+
+                                string(
+                                    "data.relations.items[].kind",
+                                    "열린 관계 종류",
+                                ),
+                                string(
+                                    "data.relations.items[].label",
+                                    "생성 당시 표시 이름",
+                                ),
+
+                                number(
+                                    "data.relations.items[].definitionVersion",
+                                    "관계 정의 판",
+                                    1,
+                                ),
+                                string(
+                                    "data.relations.items[].reason",
+                                    "승인 이유",
+                                ),
+
+                                string(
+                                    "data.relations.items[].conditions",
+                                    "승인 조건 원문",
+                                    true,
+                                ),
+                                bool(
+                                    "data.relations.items[].current",
+                                    "현재 유효성",
+                                ),
+
+                                ids("data.relations.items[].evidence", "관계 근거 ID"), *pageFields("data.relations"),
+                                obj("data.evidence", "근거 페이지. 생략 시 null", true),
+                                fieldWithPath("data.evidence.items")
+                                    .description("전체 직접 근거 중 이 페이지")
+                                    .type(JsonFieldType.ARRAY),
+                                tsidField("data.evidence.items[].id", "저장 근거 ID", evidence.id),
+                                tsidField("data.evidence.items[].noteId", "원본 회의", evidence.noteId),
+                                tsidField("data.evidence.items[].segmentId", "원본 전사", evidence.segmentId),
+                                string(
+                                    "data.evidence.items[].text",
+                                    "원본 전사 본문",
+                                ),
+                                obj(
+                                    "data.evidence.items[].originalProposalRef",
+                                    "선택 원장 출처",
+                                    true,
+                                ),
+
+                                tsidField(
+                                    "data.evidence.items[].originalProposalRef.proposalId",
+                                    "원장 명제",
+                                    DocsFixtures.PARTICIPANT_ID,
+                                ),
+
+                                number(
+                                    "data.evidence.items[].originalProposalRef.revision",
+                                    "원장 출처 판",
+                                    1,
+                                ),
+                                *pageFields("data.evidence"),
+
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+        verify(exactly = 1) { detail(user, workspace, project, itemId, null, null, null, 50, 50) }
+    }
+
+    @Test
+    fun `요약은 현재 기준과 마지막 성공의 생성 기준을 나눠 문서화합니다`() {
+        val source = ProjectSummaryContent.Source("APPROVED", null, item.reference, item.evidence)
+        val description = ProjectSummaryContent.Source("DESCRIPTION", 1, null, emptyList())
+        val body = ProjectSummaryContent(
+            listOf(
+                ProjectSummaryContent.Statement(
+                    "PURPOSE_SCOPE",
+                    "목적",
+                    "승인 원본의 설명",
+                    listOf(
+                        source,
+                        description,
+                    ),
+                ),
+            ),
+            "승인 명제와 설명",
+            null,
+        )
+        val success = ProjectSummarySuccess(
+            DocsFixtures.NOTE_ID,
+            DocsFixtures.SESSION_ID,
+            "input-version",
+            DocsFixtures.MEETING_ITEM_ID,
+            1,
+            3,
+            body,
+        )
+        every { summary(user, workspace, project, null) } returns ProjectConceptSummaryResult(
+            project,
+            2,
+            4,
+            ProjectConceptSummaryStatus.FAILED,
+            ProjectSummaryGeneration(
+                DocsFixtures.ANALYSIS_ID,
+                2,
+                4,
+                "MODEL_FAILED",
+            ),
+            success,
+            true,
+        )
+        mockMvc.perform(
+            get("$base/concept-summary", project).header("X-Internal-Token", "test-internal-token")
+                .param("workspaceId", workspace).param("requestedBy", user),
+        )
+            .andExpect(status().isOk).andExpect(jsonPath("$.data.stale").value(true))
+            .andDo(
+                document(
+                    "getProjectConceptSummary_Success",
+                    resourceDetails = operationDetails("getProjectConceptSummary")
+                        .responseSchema(Schema("ProjectConceptSummaryResponse")),
+                    snippets = arrayOf(
+                        pathParameters(
+                            tsidParameter(
+                                "projectId",
+                                "선택 프로젝트",
+                                project,
+                            ),
+                        ),
+                        queryParameters(*scopeParameters()),
+
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                tsidField(
+                                    "data.projectId",
+                                    "선택 프로젝트",
+                                    project,
+                                ),
+                                number(
+                                    "data.descriptionRevision",
+                                    "현재 설명 판",
+                                    0,
+                                ),
+
+                                number("data.approvalVersion", "현재 승인 판", 0),
+                                fieldWithPath("data.status")
+                                    .description("최신 요청의 상태")
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        enumValues = ProjectConceptSummaryStatus.entries.map { it.name },
+                                    ),
+
+                                obj(
+                                    "data.generation",
+                                    "최신 요청. 미접수 시 null",
+                                    true,
+                                ),
+                                tsidField(
+                                    "data.generation.requestId",
+                                    "최신 요청",
+                                    DocsFixtures.ANALYSIS_ID,
+                                ),
+
+                                number(
+                                    "data.generation.descriptionRevision",
+                                    "요청 설명 판",
+                                    0,
+                                ),
+                                number(
+                                    "data.generation.approvalVersion",
+                                    "요청 승인 판",
+                                    0,
+                                ),
+
+                                string(
+                                    "data.generation.errorCode",
+                                    "실패 코드",
+                                    true,
+                                ),
+                                string(
+                                    "data.generation.unavailableReason",
+                                    "근거 부족 원문",
+                                    true,
+                                ),
+
+                                obj(
+                                    "data.result",
+                                    "마지막 성공. 없으면 null",
+                                    true,
+                                ),
+                                tsidField(
+                                    "data.result.requestId",
+                                    "성공 요청",
+                                    success.requestId,
+                                ),
+
+                                tsidField(
+                                    "data.result.runId",
+                                    "성공 AI 실행",
+                                    success.runId,
+                                ),
+                                string(
+                                    "data.result.inputVersion",
+                                    "AI 입력 버전",
+                                ),
+
+                                tsidField(
+                                    "data.result.resultVersion",
+                                    "AI 결과 버전",
+                                    success.resultVersion,
+                                ),
+                                number(
+                                    "data.result.descriptionRevision",
+                                    "성공 생성 설명 판",
+                                    0,
+                                ),
+
+                                number(
+                                    "data.result.approvalVersion",
+                                    "성공 생성 승인 판",
+                                    0,
+                                ),
+                                obj("data.result.summary", "성공 요약 본문"),
+                                fieldWithPath("data.result.summary.statements")
+                                    .description("근거가 연결된 설명")
+                                    .type(JsonFieldType.ARRAY),
+
+                                string(
+                                    "data.result.summary.statements[].section",
+                                    "AI 요약 섹션",
+                                ),
+                                string(
+                                    "data.result.summary.statements[].title",
+                                    "설명 제목",
+                                ),
+
+                                string("data.result.summary.statements[].explanation", "파생 설명 본문"),
+                                fieldWithPath("data.result.summary.statements[].sources")
+                                    .description("생성 당시 근거")
+                                    .type(JsonFieldType.ARRAY),
+
+                                fieldWithPath("data.result.summary.statements[].sources[].type")
+                                    .description("원본 종류")
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        enumValues = listOf(
+                                            "DESCRIPTION",
+                                            "APPROVED",
+                                        ),
+                                    ),
+
+                                fieldWithPath("data.result.summary.statements[].sources[].revision")
+                                    .description("DESCRIPTION 설명 판, 그 외 null")
+                                    .docsField(
+                                        JsonFieldType.NUMBER,
+                                        nullable = true,
+                                        optional = true,
+                                        contractRequired = true,
+                                        minimum = 0,
+                                    ),
+
+                                *referenceFields("data.result.summary.statements[].sources[].item", true),
+                                ids(
+                                    "data.result.summary.statements[].sources[].evidence",
+                                    "APPROVED 실제 근거 ID. 설명 출처는 빈 배열",
+                                ),
+                                string(
+                                    "data.result.summary.criteria",
+                                    "생성 기준 설명",
+                                ),
+                                string(
+                                    "data.result.summary.unavailableReason",
+                                    "성공 요약에서는 null",
+                                    true,
+                                ),
+
+                                fieldWithPath("data.stale")
+                                    .description("마지막 성공의 두 기준 판이 현재와 다르면 true. 성공 없으면 null")
+                                    .docsField(
+                                        JsonFieldType.BOOLEAN,
+                                        nullable = true,
+                                    ),
+
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+        verify(exactly = 1) { summary(user, workspace, project, null) }
+    }
+
+    @Test
+    fun `목록 승인 판 충돌과 원본 불일치의 오류 계약을 생성합니다`() {
+        every { list(user, workspace, project, 3, null, 50, true) } throws ProjectKnowledgeConflictException()
+        documentListError("ProjectKnowledgeConflictException", 409, "PROJECT_KNOWLEDGE_CONFLICT")
+        every { list(user, workspace, project, 3, null, 50, true) } throws ProjectKnowledgeUnavailableException()
+        documentListError("ProjectKnowledgeUnavailableException", 503, "PROJECT_KNOWLEDGE_UNAVAILABLE")
+    }
+
+    @Test
+    fun `목록 크기 검증 실패는 저장 조회를 호출하지 않습니다`() {
+        mockMvc.perform(
+            get("$base/items", project).header("X-Internal-Token", "test-internal-token")
+                .param("workspaceId", workspace).param("requestedBy", user).param("limit", "0"),
+        )
+            .andExpect(status().isBadRequest)
+        verify(exactly = 0) { list(any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `필수 runtime 값 누락과 잘못된 판 타입은 요청 오류입니다`() {
+        mockMvc.perform(
+            get("$base/items", project).header("X-Internal-Token", "test-internal-token")
+                .param("workspaceId", workspace),
+        )
+            .andExpect(status().isBadRequest)
+        mockMvc.perform(
+            get("$base/items", project).header("X-Internal-Token", "test-internal-token")
+                .param("workspaceId", workspace).param("requestedBy", user).param("approvalVersion", "not-number"),
+        )
+            .andExpect(status().isBadRequest)
+        verify(exactly = 0) { list(any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `상세와 요약의 기준 판 충돌을 각각 문서화합니다`() {
+        every { detail(user, workspace, project, itemId, null, null, null, 50, 50) } throws
+            ProjectKnowledgeConflictException()
+        documentReadError("getProjectKnowledge", "items/{itemId}", "ProjectKnowledgeConflictException", 409)
+        every { detail(user, workspace, project, itemId, null, null, null, 50, 50) } throws
+            ProjectKnowledgeItemNotFoundException()
+        documentReadError("getProjectKnowledge", "items/{itemId}", "ProjectKnowledgeItemNotFoundException", 404)
+        every { summary(user, workspace, project, null) } throws ProjectKnowledgeConflictException()
+        documentReadError("getProjectConceptSummary", "concept-summary", "ProjectKnowledgeConflictException", 409)
+    }
+
+    private fun documentReadError(operation: String, suffix: String, error: String, code: Int) {
+        val parameters = mutableListOf(tsidParameter("projectId", "선택 프로젝트", project))
+        val arguments = mutableListOf(project)
+        if (suffix.contains("{itemId}")) {
+            parameters.add(tsidParameter("itemId", "승인 항목", itemId))
+            arguments.add(itemId)
+        }
+        mockMvc.perform(
+            get("$base/$suffix", *arguments.toTypedArray())
+                .header(
+                    "X-Internal-Token",
+                    "test-internal-token",
+                ).param("workspaceId", workspace).param("requestedBy", user),
+        )
+            .andExpect(status().`is`(code))
+            .andDo(
+                document(
+                    "${operation}_$error",
+                    resourceDetails = operationDetails(operation)
+                        .responseSchema(Schema("AppErrorResponse")),
+                    snippets = arrayOf(
+                        pathParameters(*parameters.toTypedArray()),
+                        queryParameters(*scopeParameters()),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    private fun documentListError(suffix: String, code: Int, error: String) {
+        mockMvc.perform(
+            get("$base/items", project).header("X-Internal-Token", "test-internal-token")
+                .param("workspaceId", workspace).param("requestedBy", user).param("approvalVersion", "3"),
+        )
+            .andExpect(status().`is`(code)).andExpect(jsonPath("$.error.code").value(error))
+            .andDo(
+                document(
+                    "listProjectKnowledge_$suffix",
+                    resourceDetails = operationDetails("listProjectKnowledge")
+                        .responseSchema(Schema("AppErrorResponse")),
+                    snippets = arrayOf(
+                        pathParameters(
+                            tsidParameter(
+                                "projectId",
+                                "선택 프로젝트",
+                                project,
+                            ),
+                        ),
+                        queryParameters(*scopeParameters()),
+
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    private fun operationDetails(operation: String) = resourceDetails().tag("ProjectKnowledge")
+        .summary(
+            when (operation) {
+                "listProjectKnowledge" -> "프로젝트 승인 항목 목록"
+                "getProjectKnowledge" -> "승인 항목과 직접 관계·근거 조회"
+                else -> "프로젝트 개념 요약 조회"
+            },
+        )
+        .description(
+            when (operation) {
+                "listProjectKnowledge" -> "권한·프로젝트 소속을 확인합니다. ID 오름차순이며 이어 읽기의 승인 판 변경은 409입니다."
+                "getProjectKnowledge" -> "관계·전체 직접 근거는 독립 페이지입니다. limit=0 봉투는 null입니다. 승인 판 변경은 409입니다."
+                else -> "무변경 조회입니다. 최신 요청 상태와 마지막 성공을 분리하며 성공 기준 판이 현재와 다르면 stale=true입니다."
+            },
+        )
+
+    private fun scopeParameters() = arrayOf(
+        tsidParameter("workspaceId", "runtime workspace. 실제 소속을 서버에서 대조합니다", workspace),
+        tsidParameter("requestedBy", "runtime 요청자. 현재 멤버 권한을 서버에서 대조합니다", user),
+        parameterWithName("approvalVersion")
+            .description("최초에는 생략 가능. 이어 읽기는 동일 판 필수, 변경은 409")
+            .docsParameter(
+                optional = true,
+                minimum = 0,
+                example = 4,
+                format = "int64",
+            ),
+
+    )
+
+    private fun itemFields(prefix: String): Array<FieldDescriptor> = arrayOf(
+        *referenceFields("$prefix.reference"),
+        fieldWithPath("$prefix.kind")
+            .description("승인 항목 종류")
+            .docsField(
+                JsonFieldType.STRING,
+                enumValues = ProposalKind.entries.map { it.name },
+            ),
+
+        string("$prefix.content", "승인 내용"),
+        bool("$prefix.current", "현재 유효 여부. 업무 상태와 별개"),
+        fieldWithPath("$prefix.taskStatus")
+            .description("업무만 OPEN/COMPLETED/CANCELLED, 그 외 null")
+            .docsField(
+                JsonFieldType.STRING,
+                nullable = true,
+                enumValues = KnowledgeTaskStatus.entries.map { it.name },
+            ),
+
+        string(
+            "$prefix.assigneeText",
+            "승인 담당 원문",
+            true,
+        ),
+        string(
+            "$prefix.dueText",
+            "승인 기한 원문",
+            true,
+        ),
+        ids(
+            "$prefix.evidence",
+            "저장 근거 ID",
+        ),
+
+    )
+    private fun referenceFields(prefix: String, nullable: Boolean = false): Array<FieldDescriptor> = arrayOf(
+        obj(prefix, "승인 항목 참조", nullable),
+        fieldWithPath("$prefix.type")
+            .description("승인 항목 참조 종류")
+            .docsField(
+                JsonFieldType.STRING,
+                enumValues = listOf("APPROVED"),
+            ),
+
+        tsidField("$prefix.itemId", "원장과 별개인 승인 항목 ID", itemId),
+        number("$prefix.revision", "참조 승인 항목 판", 1),
+    )
+    private fun pageFields(prefix: String): Array<FieldDescriptor> = arrayOf(
+        bool("$prefix.hasMore", "이 봉투에 남은 항목 존재 여부"),
+        tsidField("$prefix.nextAfterId", "더 읽을 때 마지막 실제 ID, 끝이면 null", itemId, nullable = true),
+    )
+    private fun obj(path: String, description: String, nullable: Boolean = false) = fieldWithPath(path)
+        .description(description)
+        .docsField(JsonFieldType.OBJECT, optional = nullable, contractRequired = nullable, nullable = nullable)
+    private fun string(path: String, description: String, nullable: Boolean = false) = fieldWithPath(path)
+        .description(description)
+        .docsField(JsonFieldType.STRING, optional = nullable, contractRequired = nullable, nullable = nullable)
+    private fun number(path: String, description: String, minimum: Int) = fieldWithPath(path)
+        .description(description)
+        .docsField(JsonFieldType.NUMBER, format = "int64", minimum = minimum)
+    private fun bool(path: String, description: String) = fieldWithPath(path)
+        .description(description)
+        .type(JsonFieldType.BOOLEAN)
+    private fun ids(path: String, description: String) = fieldWithPath(path)
+        .description(description)
+        .docsField(
+            JsonFieldType.ARRAY,
+            itemType = "string",
+            itemPattern = DocsFixtures.TSID_PATTERN,
+            itemExample = DocsFixtures.SEGMENT_ID,
+        )
+}

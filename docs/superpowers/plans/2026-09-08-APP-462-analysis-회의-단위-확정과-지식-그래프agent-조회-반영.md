@@ -77,3 +77,21 @@
 근거 ID 목록은 기존 문자열 배열 매핑과 동일한 PostgreSQL text[]로 저장합니다. List<String> JSON 매핑을 함께 등록했을 때 기존 transcript_analysis_runs.drop_reasons의 스키마 검증이 JSON으로 오인되는 실패를 재현해 이 저장 표현으로 수정했습니다. 기존 전사 표와 계약은 변경하지 않았습니다.
 
 다음 DTO checkpoint는 목록·상세뿐 아니라 concept-summary의 상태, 현재 원본 판과 마지막 성공의 생성 기준 판, 결과 버전 및 stale 봉투를 함께 포함합니다. 요약 요청·성공 보관이 연결되기 전에는 가상의 성공/빈 상태를 실제 제공자 계약으로 발표하지 않습니다. 현재 공개 승인 쓰기·지식 HTTP·AI 요청 연결은 아직 구현하지 않았습니다.
+
+## 2단계 파일별 보강
+
+ListProjectKnowledgeService/GetProjectKnowledgeService는 기존 RR 원본 Handler를 재사용해 목록·상세 페이지와 after ID 소속을 대조합니다. ProjectKnowledgeController/Response는 APPROVED 참조와 원문을 presentation에서 직렬화합니다. 잘못된 페이지 조합은 400, 항목 소속 없음은 404, 승인 판 변경은 409입니다.
+
+ProjectConceptSummary와 V52는 프로젝트별 최신 접수 상태·마지막 성공을 별도 JSON 값으로 보관합니다. 생성/종결 메서드는 실제 요청 ID와 기준 판을 받아 늦은 이전 종결을 무시하고, 실패·근거 부족에서 이전 성공을 유지합니다. ReadProjectConceptSummaryService는 같은 RR에서 권한·프로젝트 두 판·보관 상태를 읽습니다. 이 단위는 요청/AI callback HTTP 연결을 만들지 않으며 GET은 무변경 조회입니다.
+
+ProjectKnowledgeControllerApiTest는 실제 PG 목록/상세 독립 이어 읽기, 권한/다른 프로젝트 cursor, 판 변경, 요약 생성·실패·늦은 결과·stale를 확인합니다. ProjectKnowledgeControllerDocsTest는 실제 DTO 세 경로와 오류를 기술합니다. 관련 검사 뒤 clean openapi3 한 번으로 생성 계약을 만들고 owner docs mirror로 전달합니다.
+
+## 2단계 검증 checkpoint
+
+실제 PG HTTP 3개 흐름과 DTO/오류 문서화·노출 enum 검증을 통과했습니다. 전체 테스트는 clean openapi3 중 1,470개/실패 0개였고, 이후 operation 설명 정합성 실패를 문서화 코드에서 고쳤습니다. 최종 생성은 clean test --tests "*DocsTest" openapi3로 모든 문서화 스니펫을 새로 만들며 제품 전체 테스트를 불필요하게 반복하지 않습니다.
+
+필수 requestedBy 누락과 approvalVersion 타입 오류가 공통 예외 처리에서 500으로 떨어지는 실패를 재현하여 400으로 매핑했습니다. 새 페이지 조합 오류는 BAD_REQUEST, 항목 소속 없음은 NOT_FOUND, 승인 판 변경은 PROJECT_KNOWLEDGE_CONFLICT(409), 원본 참조 불일치는 PROJECT_KNOWLEDGE_UNAVAILABLE(503)입니다.
+
+조회 HTTP와 요약 상태 저장은 완성했지만 프로젝트 분석 요청/AI callback 쓰기와 생성 요청은 아직 연결하지 않았습니다. APP-460 public/watchdog, APP-462 전체 승인·프로젝트 분석 왕복, AI provider/web 통합을 다음 범위로 유지합니다. 병합하지 않았습니다.
+
+최종 문서화 생성 실행은 756 tests/실패 0으로 통과했습니다. 생성 계약은 57경로이며 docs main의 53경로에서 삭제 0, APP-460 callback 1개와 APP-462 내부 조회 3개만 추가됐습니다. 기존 public 경로와 public 도달 schema는 구조 대조 결과 모두 동일하여 web 생성 사본 변경은 없습니다.

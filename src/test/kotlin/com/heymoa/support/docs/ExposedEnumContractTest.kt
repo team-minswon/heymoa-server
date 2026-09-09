@@ -14,6 +14,8 @@ import com.heymoa.analysis.domain.MeetingRelationJudgment
 import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.notification.domain.NotificationType
+import com.heymoa.project.domain.KnowledgeTaskStatus
+import com.heymoa.project.domain.ProjectConceptSummaryStatus
 import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalCloseReason
 import com.heymoa.proposal.domain.ProposalKind
@@ -50,6 +52,9 @@ class ExposedEnumContractTest {
         assertThat(names<MeetingEvaluationAxis>())
             .containsExactly("DECISION_CLARITY", "ACTION_SPECIFICITY", "REMAINING_QUESTIONS")
 
+        assertThat(names<KnowledgeTaskStatus>()).containsExactly("OPEN", "COMPLETED", "CANCELLED")
+        assertThat(names<ProjectConceptSummaryStatus>())
+            .containsExactly("NOT_REQUESTED", "GENERATING", "SUCCEEDED", "UNAVAILABLE", "FAILED")
         assertThat(names<MeetingStatus>()).containsExactly("NOT_STARTED", "IN_PROGRESS", "PAUSED", "ENDED")
         assertThat(names<AnalysisJobStatus>()).containsExactly("PENDING", "RUNNING", "SUCCEEDED", "FAILED")
         // APP-394: 선언 순서가 요약 응답의 섹션 순서다 — 순서를 바꾸면 화면 순서가 바뀐다.
