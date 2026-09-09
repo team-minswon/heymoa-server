@@ -240,3 +240,10 @@ DTO 분리 후 관련 HTTP/Reader/Docs 26개와 clean 문서화·계약 255개�
 AI 소비자 요청으로 4a 저장 단위 export를 추가했습니다. `ProjectComparisonReadyExchangeIT`가 실제 화자 처리/분석 반영/검토본을 만든 뒤, 프로젝트 잠금 아래 항목 쓰기 Handler와 승인 판 증가를 실행하고 기존 Capture 서비스로 전후 요청을 보관합니다. fixture의 승인 판 증가는 상위 전체 승인 API 구현을 뜻하지 않습니다. 확장 PG 검증 1개와 spotlessCheck가 통과했습니다.
 
 산출물은 `/tmp/pro-34-app462-revision-comparison-exchange/{request.json,before-request.json,manifest.json}`이며 같은 바이트를 `src/test/resources/fixtures/project-revision-comparison-exchange/`에 보존했습니다. requestId는 0RJCD833DJR1J, projectId는 0RJCD816C4W3J, 승인 판은 2→3, 항목 0RJCD82DG4W4G는 revision 1→2입니다. 관계 0RJCD82VW4W7N은 끝점을 유지한 current=false 이력으로 남습니다. 다음 비교 요청 SHA-256은 e126bff62868119c1192c99455113d0721274805fbc13191de4182ed8871b219이며 전후 회의 입력은 동일합니다. AI 실행·callback은 소비자 대조 후 별도로 기록합니다.
+
+
+### 4a 수정 후 비교 callback 수신 교환
+
+AI가 전후 요청 원문을 실제 HTTP+PG에서 실행한 뒤 반환한 after.callback/receipt/terminal-receipt 원문을 `project-revision-comparison-exchange` fixture에 추가했습니다. 기존 성공 비교 HTTP 테스트를 두 교환에 적용해 2개 검증과 spotlessCheck가 통과했습니다. 승인 판 3·항목 revision 2를 포함한 보관 요청을 서버 PG에 복원하고 callback HTTP 두 번 204, 승인 항목의 옛 revision 1/외부 근거/제외 항목 거절, 보관 본문 유지와 늦은 receipt의 실행 소속 보존을 확인했습니다. receipt는 실제 Record Handler로 기록했으며 AI로 다시 전송한 검증은 아닙니다.
+
+서버 산출물은 `/tmp/pro-34-app462-revision-callback-http/{callback.json,server-receipt.json}`입니다. requestId 0RJCD833DJR1J / runId 0RJCES6Z87WB9, callback SHA-256은 9d84306522195aa7baec1da2f64e641ae4454ca1cbc508f9ce4cc6b6b13c307e입니다. AI 원문·서버 export·PG 보관 callback의 바이트가 일치하고 원래 요청도 그대로입니다. 수신 fixture의 승인 항목/관계/근거는 각 0건이며 approvalVersion=3을 유지합니다. 이는 수정 후 요청의 수신 경계 증명이고, 전체 승인 상태를 복원하거나 승인 효과를 다시 적용한 검증은 아닙니다. 제품 코드·wire·기존 동결 교환 파일은 변경하지 않았습니다.

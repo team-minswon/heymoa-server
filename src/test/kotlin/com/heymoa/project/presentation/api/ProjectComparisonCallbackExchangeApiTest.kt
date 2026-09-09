@@ -12,7 +12,8 @@ import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
-import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.jdbc.core.JdbcTemplate
 import java.nio.file.Files
 import java.nio.file.Path
@@ -25,8 +26,10 @@ class ProjectComparisonCallbackExchangeApiTest(
     private val mapper: ObjectMapper,
     private val jdbc: JdbcTemplate,
 ) : AbstractApiTest() {
-    @Test
-    fun `실제 성공 비교 원문은 과거 요청에만 보관하고 승인 지식에 반영하지 않습니다`() {
+    @ParameterizedTest
+    @ValueSource(strings = ["project-ready-comparison-exchange", "project-revision-comparison-exchange"])
+    fun `실제 성공 비교 원문은 과거 요청에만 보관하고 승인 지식에 반영하지 않습니다`(exchange: String) {
+        fun fixture(name: String) = requireNotNull(javaClass.getResource("/fixtures/$exchange/$name.json")).readText()
         val body = fixture("request")
         val input = mapper.readValue(body, ProjectComparisonAnalysisApiRequest::class.java)
         val project = input.inputs.project
@@ -54,7 +57,12 @@ class ProjectComparisonCallbackExchangeApiTest(
         save(input.requestId, body)
         val callback = fixture("callback")
         val original = mapper.readTree(callback) as ObjectNode
+        val targetRevision = original["result"]["updates"][0]["target"]["revision"].longValue()
         val invalid = listOf(
+            original.deepCopy().apply {
+                (get("result")["updates"][0]["target"] as ObjectNode)
+                    .put("revision", if (targetRevision == 1L) 2L else 1L)
+            },
             original.deepCopy().apply { (get("result")["relations"][0]["source"] as ObjectNode).put("revision", 2) },
             original.deepCopy().apply {
                 (get("result")["relations"][0] as ObjectNode).putArray("approvedEvidence").add(input.requestId)
@@ -124,7 +132,12 @@ class ProjectComparisonCallbackExchangeApiTest(
             project.projectId,
         )
         assertThat(summaryCount).isZero()
-        System.getenv("APP462_READY_CALLBACK_EXPORT_DIR")?.let { directory ->
+        val exportEnv = if (exchange == "project-revision-comparison-exchange") {
+            "APP462_REVISION_CALLBACK_EXPORT_DIR"
+        } else {
+            "APP462_READY_CALLBACK_EXPORT_DIR"
+        }
+        System.getenv(exportEnv)?.let { directory ->
             val root = Files.createDirectories(Path.of(directory))
             Files.writeString(root.resolve("callback.json"), callback)
             Files.writeString(
@@ -132,6 +145,11 @@ class ProjectComparisonCallbackExchangeApiTest(
                 mapper.writerWithDefaultPrettyPrinter().writeValueAsString(
                     mapOf(
                         "requestId" to input.requestId,
+                        "projectId" to project.projectId,
+                        "runId" to stored.runId,
+                        "inputVersion" to stored.inputVersion,
+                        "storedRequestBody" to stored.requestBody,
+                        "approvedReferences" to project.items.map { it.reference },
                         "storedCallbackBody" to stored.callbackBody,
                         "responses" to responses.map { mapOf("status" to it.statusCode, "body" to it.asString()) },
                         "approvalVersion" to project.approvalVersion,
@@ -152,8 +170,4 @@ class ProjectComparisonCallbackExchangeApiTest(
             projectId,
         )
     }
-
-    private fun fixture(name: String) = requireNotNull(
-        javaClass.getResource("/fixtures/project-ready-comparison-exchange/$name.json"),
-    ).readText()
 }
