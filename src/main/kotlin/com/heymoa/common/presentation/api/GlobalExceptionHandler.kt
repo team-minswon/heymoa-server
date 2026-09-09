@@ -13,6 +13,7 @@ import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestNotFoundException
+import com.heymoa.analysis.application.exception.MeetingAnalysisResultInvalidException
 import com.heymoa.analysis.application.exception.MeetingNotEndedException
 import com.heymoa.analysis.application.exception.MeetingNotStartedException
 import com.heymoa.analysis.application.exception.MeetingReviewConflictException
@@ -121,6 +122,7 @@ class GlobalExceptionHandler {
             is MeetingReviewConflictException -> AppErrorType.MEETING_REVIEW_CONFLICT
             is MeetingReviewNotFoundException -> AppErrorType.MEETING_REVIEW_NOT_FOUND
             is MeetingReviewInvalidException -> AppErrorType.BAD_REQUEST
+            is MeetingAnalysisResultInvalidException -> AppErrorType.BAD_REQUEST
             is MeetingNotEndedException -> AppErrorType.MEETING_NOT_ENDED
             is AnalysisInProgressException -> AppErrorType.ANALYSIS_IN_PROGRESS
             is AnalysisJobNotFoundException -> AppErrorType.ANALYSIS_JOB_NOT_FOUND

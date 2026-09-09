@@ -25,7 +25,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 
-class MeetingAnalysisReviewExchangeApiTest(
+class MeetingAnalysisCallbackControllerReviewExchangeApiTest(
     private val fixtures: Fixtures,
     private val jdbc: JdbcTemplate,
     private val proposals: ProposalRepository,

@@ -3,7 +3,7 @@ package com.heymoa.analysis.presentation.api.dto
 import com.fasterxml.jackson.annotation.JsonIgnore
 import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.analysis.domain.MeetingRelationJudgment
-import com.heymoa.common.presentation.api.validation.Tsid
+import io.hypersistence.tsid.TSID
 import jakarta.validation.Valid
 import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.Min
@@ -18,12 +18,18 @@ data class MeetingRelationsResultRequest(
     data class Context(
         @field:Valid val proposal: MeetingAnalysisReferenceRequest,
         @field:NotBlank(message = "EXPLANATION_BLANK") val explanation: String,
-        val citations: List<
-            @Tsid(message = "CITATION_ID_INVALID")
-            String,
-            >,
+        val citations: List<String>,
         val judgment: MeetingRelationJudgment,
     ) {
+        /**
+         * `List<@Tsid String>` 은 코틀린이 타입 인자 애노테이션을 바이트코드에 안 남겨 validator 가 안 문다
+         * (`AgentChatRequests` 참고). null 원소도 여기서 잡는다 — Jackson 코틀린 모듈은 `[null]` 을 통과시킨다.
+         */
+        @JsonIgnore
+        @AssertTrue(message = "CITATION_ID_INVALID")
+        @Suppress("SENSELESS_COMPARISON")
+        fun isCitationsTsid() = citations.all { it != null && TSID.isValid(it) }
+
         @JsonIgnore
         @AssertTrue(message = "CITATION_DUPLICATED")
         fun isCitationsDistinct() = citations.distinct().size == citations.size
@@ -43,10 +49,7 @@ data class MeetingRelationsResultRequest(
         @field:Min(1, message = "DEFINITION_VERSION_INVALID") val definitionVersion: Long,
         @field:NotBlank(message = "REASON_BLANK") val reason: String,
         val judgment: MeetingRelationJudgment,
-        val citations: List<
-            @Tsid(message = "CITATION_ID_INVALID")
-            String,
-            >,
+        val citations: List<String>,
     ) {
         @JsonIgnore
         @AssertTrue(message = "SELF_RELATION")
@@ -55,6 +58,15 @@ data class MeetingRelationsResultRequest(
         @JsonIgnore
         @AssertTrue(message = "ENDPOINT_TYPE_MISMATCH")
         fun isSameEndpointType() = source.original == target.original
+
+        /**
+         * `List<@Tsid String>` 은 코틀린이 타입 인자 애노테이션을 바이트코드에 안 남겨 validator 가 안 문다
+         * (`AgentChatRequests` 참고). null 원소도 여기서 잡는다 — Jackson 코틀린 모듈은 `[null]` 을 통과시킨다.
+         */
+        @JsonIgnore
+        @AssertTrue(message = "CITATION_ID_INVALID")
+        @Suppress("SENSELESS_COMPARISON")
+        fun isCitationsTsid() = citations.all { it != null && TSID.isValid(it) }
 
         @JsonIgnore
         @AssertTrue(message = "CITATION_DUPLICATED")
