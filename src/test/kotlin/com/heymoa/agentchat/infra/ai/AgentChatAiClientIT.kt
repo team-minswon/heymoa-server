@@ -23,6 +23,7 @@ class AgentChatAiClientIT(private val client: AgentChatAiClient) : AbstractInteg
         noteIds = emptyList(),
         projectIds = emptyList(),
         requestedBy = "테스트",
+        requestedByUserId = "0K9USER00001Z",
         turnId = "0K9TURN00001Z",
         toolCredentials = mapOf("linear" to "lin-at-1"),
     )
@@ -34,6 +35,7 @@ class AgentChatAiClientIT(private val client: AgentChatAiClient) : AbstractInteg
         noteIds = emptyList(),
         projectIds = emptyList(),
         requestedBy = "테스트",
+        requestedByUserId = "0K9USER00001Z",
         turnId = "0K9TURN00001Z",
         toolCredentials = emptyMap(),
     )
@@ -57,6 +59,9 @@ class AgentChatAiClientIT(private val client: AgentChatAiClient) : AbstractInteg
         assertThat(recorded.body.readUtf8())
             .contains("\"message\":\"안녕\"")
             .contains("\"turnId\":\"0K9TURN00001Z\"")
+            // 표시 이름과 멤버 확인용 식별자는 다른 값이고 둘 다 실려야 한다 (APP-568).
+            .contains("\"requestedBy\":\"테스트\"")
+            .contains("\"requestedByUserId\":\"0K9USER00001Z\"")
             .contains("\"toolCredentials\":{\"linear\":\"lin-at-1\"}")
     }
 

@@ -14,6 +14,12 @@ data class AgentChatMessageApiRequest(
     val projectIds: List<String>,
     val requestedBy: String,
     /**
+     * 묻는 사람의 식별자. **`requestedBy` 와 쓰임이 다르다** — 저쪽은 프롬프트에 넣는 표시 이름이고
+     * 이것은 ai 가 server 의 내부 조회를 되부를 때 실어야 하는 값이다. 그 조회들은 이 값을
+     * `WorkspaceAccessHandler.requireMember` 하나에만 써서 묻는 사람이 그 워크스페이스 멤버인지 본다.
+     */
+    val requestedByUserId: String,
+    /**
      * server 가 이 실행에 붙인 턴 id. **ai 는 검사하지 않고 로그와 trace 를 잇는 데만 쓴다** —
      * 한 사고를 두 레포의 로그에서 같은 열쇠로 찾기 위한 것이다 (APP-482).
      */

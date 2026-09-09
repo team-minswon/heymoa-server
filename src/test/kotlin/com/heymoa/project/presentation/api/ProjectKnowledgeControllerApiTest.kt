@@ -348,4 +348,159 @@ class ProjectKnowledgeControllerApiTest(
         }
         actual
     }
+
+    @Test
+    fun `관계 확장은 홉 수만큼 넓히고 상한을 넘으면 잘림과 멈춘 홉을 싣습니다`() {
+        val f = fixtures.memberWithNote()
+        val approval = fixtures.meetingApproval(f)
+        val chain = (1..3).map {
+            knowledge.saveItem(ApprovedKnowledgeItem.create(f.projectId, ProposalKind.DECISION, "명제 $it"))
+        }
+        val firstRelation = requireNotNull(fixtures.approvedRelation(f.projectId, approval.id, chain[0], chain[1]).id)
+        val secondRelation =
+            requireNotNull(fixtures.approvedRelation(f.projectId, approval.id, chain[1], chain[2], "BLOCKS").id)
+        TransactionTemplate(transactions).executeWithoutResult {
+            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval(0)
+        }
+        val path = "/internal/v1/projects/${f.projectId}/knowledge/relations"
+        val start = requireNotNull(chain[0].id)
+
+        val oneHopItemIds = given().header("X-Internal-Token", "test-internal-token")
+            .queryParams("workspaceId", f.workspaceId, "requestedBy", f.userId, "approvalVersion", 1)
+            .queryParams("itemId", start, "hops", 1, "limit", 50)
+            .get(path).then().statusCode(200)
+            .body("data.approvalVersion", equalTo(1))
+            .body("data.truncated", equalTo(false))
+            .body("data.truncatedAtHop", nullValue())
+            .body("data.relations.size()", equalTo(1))
+            .body("data.relations[0].hop", equalTo(1))
+            .body("data.relations[0].id", equalTo(firstRelation))
+            .extract().path<List<String>>("data.items.reference.itemId")
+        assertThat(oneHopItemIds).containsExactlyInAnyOrder(start, requireNotNull(chain[1].id))
+
+        given().header("X-Internal-Token", "test-internal-token")
+            .queryParams("workspaceId", f.workspaceId, "requestedBy", f.userId, "approvalVersion", 1)
+            .queryParams("itemId", start, "hops", 2, "limit", 50)
+            .get(path).then().statusCode(200)
+            .body("data.relations.size()", equalTo(2))
+            .body("data.relations.find { it.id == '$firstRelation' }.hop", equalTo(1))
+            .body("data.relations.find { it.id == '$secondRelation' }.hop", equalTo(2))
+            .body("data.items.size()", equalTo(3))
+            // 근거는 이 조회가 싣지 않는다. 필요하면 항목 상세가 낸다.
+            .body("data.relations[0].evidence", nullValue())
+            .body("data.items[0].evidence", nullValue())
+
+        given().header("X-Internal-Token", "test-internal-token")
+            .queryParams("workspaceId", f.workspaceId, "requestedBy", f.userId, "approvalVersion", 1)
+            .queryParams("itemId", start, "hops", 2, "limit", 1)
+            .get(path).then().statusCode(200)
+            .body("data.relations.size()", equalTo(1))
+            .body("data.truncated", equalTo(true))
+            .body("data.truncatedAtHop", equalTo(2))
+    }
+
+    @Test
+    fun `관계 확장은 방향으로 거르고 판이 바뀌거나 남의 항목이 섞이면 전부 거절합니다`() {
+        val f = fixtures.memberWithNote()
+        val approval = fixtures.meetingApproval(f)
+        val cause = knowledge.saveItem(ApprovedKnowledgeItem.create(f.projectId, ProposalKind.DECISION, "cause"))
+        val effect = knowledge.saveItem(ApprovedKnowledgeItem.create(f.projectId, ProposalKind.DECISION, "effect"))
+        fixtures.approvedRelation(f.projectId, approval.id, cause, effect)
+        TransactionTemplate(transactions).executeWithoutResult {
+            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval(0)
+        }
+        val path = "/internal/v1/projects/${f.projectId}/knowledge/relations"
+        val causeId = requireNotNull(cause.id)
+        val effectId = requireNotNull(effect.id)
+
+        // queryParams 를 두 번 부르면 값이 덮이지 않고 같은 이름으로 둘 다 실린다. 매번 새로 만든다.
+        fun query(vararg overrides: Pair<String, Any>) = mapOf(
+            "workspaceId" to f.workspaceId,
+            "requestedBy" to f.userId,
+            "approvalVersion" to 1,
+            "itemId" to causeId,
+            "hops" to 1,
+            "limit" to 50,
+        ) + overrides
+
+        fun call(vararg overrides: Pair<String, Any>) =
+            given().header("X-Internal-Token", "test-internal-token").queryParams(query(*overrides)).get(path).then()
+
+        call("itemId" to effectId, "direction" to "OUTGOING")
+            .statusCode(200).body("data.relations.size()", equalTo(0))
+        call("itemId" to effectId, "direction" to "INCOMING")
+            .statusCode(200).body("data.relations.size()", equalTo(1))
+        call("itemId" to effectId, "kind" to "NOT_THERE")
+            .statusCode(200).body("data.relations.size()", equalTo(0))
+
+        // 하나만 이 프로젝트 밖이어도 부분 성공이 아니다.
+        call("itemId" to listOf(causeId, TSID.Factory.getTsid().toString())).statusCode(404)
+
+        // 설정 상한을 넘는 홉은 형식 오류와 같은 400 이고 새 오류 코드가 없다.
+        call("hops" to 99).statusCode(400).body("error.code", equalTo("BAD_REQUEST"))
+        call("hops" to 0).statusCode(400)
+        call("itemId" to listOf(causeId, causeId)).statusCode(400)
+        given().header("X-Internal-Token", "test-internal-token")
+            .queryParams("workspaceId", f.workspaceId, "requestedBy", f.userId, "approvalVersion", 1)
+            .queryParams("hops", 1, "limit", 50)
+            .get(path).then().statusCode(400)
+
+        call("approvalVersion" to 0).statusCode(409).body("error.code", equalTo("PROJECT_KNOWLEDGE_CONFLICT"))
+        // 인자가 틀렸으면 판보다 먼저 답한다. 형식 오류가 이미 조회 앞에서 400 이라 같은 자리에 둔다.
+        call("approvalVersion" to 0, "hops" to 99).statusCode(400).body("error.code", equalTo("BAD_REQUEST"))
+    }
+
+    @Test
+    fun `관계 확장은 순환에서 멈추고 지난 관계는 요청할 때만 냅니다`() {
+        val f = fixtures.memberWithNote()
+        val approval = fixtures.meetingApproval(f)
+        val ring = (1..3).map {
+            knowledge.saveItem(ApprovedKnowledgeItem.create(f.projectId, ProposalKind.DECISION, "고리 $it"))
+        }
+        // A → B → C → A. 홉을 크게 줘도 관계 셋에서 끝나야 한다.
+        fixtures.approvedRelation(f.projectId, approval.id, ring[0], ring[1])
+        fixtures.approvedRelation(f.projectId, approval.id, ring[1], ring[2])
+        fixtures.approvedRelation(f.projectId, approval.id, ring[2], ring[0])
+        val retired = fixtures.approvedRelation(f.projectId, approval.id, ring[0], ring[2], "RETIRED")
+        TransactionTemplate(transactions).executeWithoutResult {
+            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval(0)
+        }
+        retireRelation(f.projectId, requireNotNull(retired.id))
+        val path = "/internal/v1/projects/${f.projectId}/knowledge/relations"
+        val base = mapOf(
+            "workspaceId" to f.workspaceId,
+            "requestedBy" to f.userId,
+            "approvalVersion" to 1,
+            "itemId" to requireNotNull(ring[0].id),
+            "limit" to 50,
+        )
+
+        given().header("X-Internal-Token", "test-internal-token").queryParams(base + ("hops" to 3))
+            .get(path).then().statusCode(200)
+            .body("data.relations.size()", equalTo(3))
+            .body("data.items.size()", equalTo(3))
+            .body("data.truncated", equalTo(false))
+        // 지난 관계는 기본으로 안 나오고 요청하면 나온다.
+        given().header("X-Internal-Token", "test-internal-token")
+            .queryParams(base + mapOf("hops" to 1, "currentOnly" to false))
+            .get(path).then().statusCode(200).body("data.relations.size()", equalTo(3))
+        given().header("X-Internal-Token", "test-internal-token").queryParams(base + ("hops" to 1))
+            .get(path).then().statusCode(200).body("data.relations.size()", equalTo(2))
+
+        // 예산 셋을 각각 넘긴다.
+        given().header("X-Internal-Token", "test-internal-token").queryParams(base + ("hops" to 99))
+            .get(path).then().statusCode(400)
+        given().header("X-Internal-Token", "test-internal-token")
+            .queryParams(base + mapOf("hops" to 1, "limit" to 9999))
+            .get(path).then().statusCode(400)
+        given().header("X-Internal-Token", "test-internal-token")
+            .queryParams(base + mapOf("hops" to 1, "itemId" to (1..50).map { TSID.Factory.getTsid().toString() }))
+            .get(path).then().statusCode(400)
+    }
+
+    /** 지난 판으로 밀어 둔 관계 하나. `currentOnly` 가 실제로 무엇을 거르는지 보려면 필요하다. */
+    private fun retireRelation(projectId: String, relationId: String) =
+        TransactionTemplate(transactions).executeWithoutResult {
+            knowledge.findCurrentRelations(projectId).first { it.id == relationId }.retire()
+        }
 }
