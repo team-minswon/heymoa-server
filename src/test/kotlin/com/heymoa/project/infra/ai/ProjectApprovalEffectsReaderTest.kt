@@ -2,7 +2,7 @@ package com.heymoa.project.infra.ai
 
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
-import com.heymoa.project.application.dto.ProjectApprovalTextChange
+import com.heymoa.analysis.application.dto.ReviewTextChange
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
 import jakarta.validation.Validation
 import org.assertj.core.api.Assertions.assertThat
@@ -40,8 +40,8 @@ class ProjectApprovalEffectsReaderTest {
         val changed = mapper.readTree(body) as ObjectNode
         (changed["result"]["updates"][0] as ObjectNode).putNull("assigneeText").putNull("dueText")
         val update = reader.read(changed.toString()).updates.single()
-        assertThat(update.assignee).isEqualTo(ProjectApprovalTextChange(null))
-        assertThat(update.due).isEqualTo(ProjectApprovalTextChange(null))
+        assertThat(update.assignee).isEqualTo(ReviewTextChange(null))
+        assertThat(update.due).isEqualTo(ReviewTextChange(null))
     }
 
     @Test
@@ -52,8 +52,8 @@ class ProjectApprovalEffectsReaderTest {
         val update = reader.read(changed.toString()).updates.single()
         assertThat(update.content).isEqualTo("보강한 내용")
         assertThat(update.current).isFalse()
-        assertThat(update.assignee).isEqualTo(ProjectApprovalTextChange("확인한 담당 표현"))
-        assertThat(update.due).isEqualTo(ProjectApprovalTextChange(null))
+        assertThat(update.assignee).isEqualTo(ReviewTextChange("확인한 담당 표현"))
+        assertThat(update.due).isEqualTo(ReviewTextChange(null))
     }
 
     @Test

@@ -5,11 +5,11 @@ import com.fasterxml.jackson.core.JsonProcessingException
 import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.heymoa.analysis.application.dto.ReviewTextChange
 import com.heymoa.project.application.dto.KnowledgeReferenceType
 import com.heymoa.project.application.dto.ProjectApprovalAddition
 import com.heymoa.project.application.dto.ProjectApprovalEffects
 import com.heymoa.project.application.dto.ProjectApprovalSupport
-import com.heymoa.project.application.dto.ProjectApprovalTextChange
 import com.heymoa.project.application.dto.ProjectApprovalUpdate
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
@@ -105,6 +105,6 @@ class ProjectApprovalEffectsReader(mapper: ObjectMapper, private val completion:
             return textValue()
         }
 
-        fun JsonNode.change() = ProjectApprovalTextChange(if (isNull) null else text())
+        fun JsonNode.change() = ReviewTextChange(if (isNull) null else text())
     }
 }

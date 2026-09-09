@@ -6,18 +6,16 @@ import com.heymoa.common.presentation.api.security.UserPrincipal
 import com.heymoa.project.application.ApproveMeetingReviewService
 import com.heymoa.project.presentation.api.dto.MeetingApprovalRequest
 import com.heymoa.project.presentation.api.dto.MeetingApprovalResponse
+import io.hypersistence.tsid.TSID
 import jakarta.validation.Valid
-import jakarta.validation.constraints.Size
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
-import org.springframework.validation.annotation.Validated
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
-@Validated
 class ApproveMeetingReviewController(
     private val approveMeetingReview: ApproveMeetingReviewService,
     private val mapper: ObjectMapper,
@@ -31,10 +29,10 @@ class ApproveMeetingReviewController(
     @PostMapping("/v1/notes/{noteId}/approval")
     fun approve(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) noteId: String,
+        @PathVariable noteId: TSID,
         @RequestBody @Valid request: MeetingApprovalRequest,
     ): ResponseEntity<AppResponse<MeetingApprovalResponse>> {
-        val command = request.toCommand(principal.userId, noteId, mapper.writeValueAsString(request))
+        val command = request.toCommand(principal.userId, noteId.toString(), mapper.writeValueAsString(request))
         return ResponseEntity.ok(AppResponse.success(MeetingApprovalResponse.from(approveMeetingReview(command))))
     }
 }

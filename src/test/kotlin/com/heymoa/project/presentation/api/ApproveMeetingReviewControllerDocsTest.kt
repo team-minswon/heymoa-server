@@ -139,8 +139,7 @@ class ApproveMeetingReviewControllerDocsTest : AbstractDocsTest() {
                 putArray("citations").add(DocsFixtures.SEGMENT_ID)
             }
             put("content", "보강한 결정").put("current", true).put("taskStatus", "OPEN")
-            putObject("assignee").put("value", "담당 원문")
-            putObject("due").putNull("value")
+            put("assigneeText", "담당 원문").putNull("dueText")
         }
         withArray("additions").addObject().apply {
             putObject("source").apply {
@@ -193,8 +192,8 @@ class ApproveMeetingReviewControllerDocsTest : AbstractDocsTest() {
                     },
                 ),
         )
-        change("updates[].assignee", "담당 원문")
-        change("updates[].due", "기한 원문")
+        add(text("updates[].assigneeText", "담당 원문. 생략은 미변경, null 은 해제", required = false, nullable = true))
+        add(text("updates[].dueText", "기한 원문. 생략은 미변경, null 은 해제", required = false, nullable = true))
         add(fieldWithPath("additions").description("새 승인 항목으로 만들 검토 항목. 없으면 빈 배열").docsField(JsonFieldType.ARRAY))
         add(fieldWithPath("additions[].source").description("검토 출처").docsField(JsonFieldType.OBJECT))
         support("additions[].source")
@@ -215,14 +214,6 @@ class ApproveMeetingReviewControllerDocsTest : AbstractDocsTest() {
     private fun MutableList<FieldDescriptor>.support(path: String) {
         reference("$path.item", "검토 항목 참조. type 은 REVIEW")
         add(ids("$path.citations", "회의 원본 발화 ID. 하나 이상"))
-    }
-
-    private fun MutableList<FieldDescriptor>.change(path: String, noun: String) {
-        add(
-            fieldWithPath(path).description("$noun 변경. 생략은 미변경, value null 은 해제")
-                .docsField(JsonFieldType.OBJECT, optional = true),
-        )
-        add(text("$path.value", "$noun. null 은 해제", required = false, nullable = true))
     }
 
     private fun version(path: String, description: String, minimum: Int) = fieldWithPath(path).description(description)
