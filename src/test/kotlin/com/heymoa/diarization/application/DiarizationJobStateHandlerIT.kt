@@ -155,7 +155,7 @@ class DiarizationJobStateHandlerIT(
             release.countDown()
             success.get(10, TimeUnit.SECONDS)
             failure.get(10, TimeUnit.SECONDS)
-            val reloaded = requireNotNull(jobRepository.findById(jobId))
+            val reloaded = requireNotNull(jobRepository.findByNoteId(job.noteId))
             assertThat(reloaded.outcome).isEqualTo(DiarizationOutcome.SUCCEEDED)
             assertThat(reloaded.mappingResult).isEmpty()
         } finally {

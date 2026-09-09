@@ -16,14 +16,14 @@ class WriteApprovedKnowledgeItemHandler(private val knowledge: ApprovedKnowledge
         projectId: String,
         reference: KnowledgeReference,
         values: ApprovedKnowledgeItemValues,
+        approvalId: String,
     ): KnowledgeReference {
         val item = knowledge.findItem(projectId, reference.itemId) ?: throw ProjectKnowledgeConflictException()
         if (values.evidenceIds.any { knowledge.findEvidence(projectId, it) == null }) {
             throw ProjectKnowledgeConflictException()
         }
-        val previous = ApprovedKnowledgeItemRevision.capture(item)
         if (!item.revise(reference.revision, values)) return reference
-        knowledge.saveRevision(previous)
+        knowledge.saveRevision(ApprovedKnowledgeItemRevision.capture(item, approvalId))
         knowledge.findCurrentRelations(projectId)
             .filter { it.source == reference || it.target == reference }
             .forEach { it.retire() }

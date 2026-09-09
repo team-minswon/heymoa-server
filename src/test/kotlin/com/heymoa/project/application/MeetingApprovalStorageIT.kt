@@ -9,6 +9,7 @@ import com.heymoa.analysis.application.exception.MeetingReviewConflictException
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.project.application.dto.MeetingApprovalBasisCommand
+import com.heymoa.project.application.dto.MeetingApprovalResult
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.domain.ApprovedKnowledgeItem
 import com.heymoa.project.domain.KnowledgeReference
@@ -31,7 +32,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class MeetingApprovalStorageIT(
-    private val complete: CompleteMeetingApprovalHandler,
+    private val record: RecordMeetingApprovalHandler,
     private val basisHandler: ReadMeetingApprovalBasisHandler,
     private val approvals: MeetingApprovalJpaRepository,
     private val projects: ProjectRepository,
@@ -74,7 +75,7 @@ class MeetingApprovalStorageIT(
         TransactionTemplate(transactions).executeWithoutResult {
             assertThat(basisHandler.replay(basis, requestId, "선택한 승인 요청")).isEqualTo(result)
         }
-        assertThat(approvals.findByNoteId(f.noteId)?.result).isEqualTo(result)
+        assertThat(approvals.findByNoteId(f.noteId)?.approvalVersion).isEqualTo(result.approvalVersion)
         assertThat(approvals.count()).isEqualTo(1)
     }
 
@@ -126,7 +127,7 @@ class MeetingApprovalStorageIT(
             }
         }.isInstanceOf(ProjectKnowledgeConflictException::class.java)
         assertThat(approvals.count()).isZero()
-        assertThat(reviews.findByNoteId(f.noteId)?.approvalRequestId).isNull()
+        assertThat(reviews.findByNoteId(f.noteId)?.approvalId).isNull()
         assertThat(projects.findByIdAndWorkspaceId(f.projectId, f.workspaceId)?.approvalVersion).isZero()
         assertThat(save().approvalVersion).isEqualTo(1)
     }
@@ -157,15 +158,16 @@ class MeetingApprovalStorageIT(
 
     private fun save() = requireNotNull(TransactionTemplate(transactions).execute { record(requestId) })
 
-    private fun record(request: String): com.heymoa.project.domain.MeetingApprovalResult {
+    private fun record(request: String): MeetingApprovalResult {
         basisHandler.replay(basis, request, "선택한 승인 요청")?.let { return it }
         val project = requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId))
         val review = requireNotNull(reviews.findByNoteIdForUpdate(f.noteId))
+        val approval = record.open(project, 0, request, f.noteId, f.userId, "선택한 승인 요청")
         val item = knowledge.saveItem(ApprovedKnowledgeItem.create(f.projectId, ProposalKind.INSIGHT, "승인한 내용"))
-        return complete(
-            project, review, 0, request, f.userId, "선택한 승인 요청",
+        return record.close(
+            approval,
+            review,
             listOf(MeetingApprovedItem(reviewItem, KnowledgeReference(requireNotNull(item.id), 1))),
-            emptyList(), emptyList(),
         )
     }
 

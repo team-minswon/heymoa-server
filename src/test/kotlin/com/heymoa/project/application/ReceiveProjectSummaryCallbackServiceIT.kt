@@ -39,6 +39,7 @@ class ReceiveProjectSummaryCallbackServiceIT(
     private val receipts: ProjectAnalysisResponseReader,
     private val requests: ProjectAnalysisRequestRepository,
     private val summaries: ProjectConceptSummaryRepository,
+    private val summaryViews: ProjectConceptSummaryQueryDao,
     private val update: UpdateProjectService,
     private val fixtures: Fixtures,
     private val mapper: ObjectMapper,
@@ -54,10 +55,17 @@ class ReceiveProjectSummaryCallbackServiceIT(
     @Test
     fun `승인 항목과 근거는 보관한 판으로 검증하며 외부 근거를 섞은 결과를 거절합니다`() {
         val f = fixtures.memberWithNote()
+        val approval = fixtures.meetingApproval(f)
         val session = sessions.save(TranscriptionSession.create(f.noteId, Instant.now()))
         val segment = segments.save(TranscriptSegment.create(requireNotNull(session.id), f.noteId, 1, "승인 근거", 0, 100))
         val evidence = knowledge.saveEvidence(
-            ApprovedKnowledgeEvidence.create(f.projectId, f.noteId, requireNotNull(segment.id), segment.text),
+            ApprovedKnowledgeEvidence.create(
+                f.projectId,
+                approval.id,
+                f.noteId,
+                requireNotNull(segment.id),
+                segment.text,
+            ),
         )
         val item = knowledge.saveItem(
             ApprovedKnowledgeItem.create(
@@ -72,7 +80,7 @@ class ReceiveProjectSummaryCallbackServiceIT(
         }
         knowledge.saveRelation(
             ApprovedKnowledgeRelation.create(
-                f.projectId,
+                f.projectId, approval.id,
                 KnowledgeReference(
                     requireNotNull(item.id),
                     1,
@@ -104,7 +112,7 @@ class ReceiveProjectSummaryCallbackServiceIT(
         assertThat(requests.findById(id)?.runId).isNull()
         receive(id, callback)
         receive(id, callback)
-        val stored = summaries.findByProjectId(
+        val stored = summaryViews.find(
             f.projectId,
         )?.lastSuccess?.summary?.statements?.single()?.sources?.single()
         assertThat(stored?.item?.itemId).isEqualTo(item.id)
@@ -128,7 +136,7 @@ class ReceiveProjectSummaryCallbackServiceIT(
         }
         record(id, receipts.read(receipt.toString()))
         assertThat(summaries.findByProjectId(f.projectId)?.status).isEqualTo(ProjectConceptSummaryStatus.SUCCEEDED)
-        assertThat(summaries.findByProjectId(f.projectId)?.lastSuccess?.runId).isEqualTo(callback["runId"].textValue())
+        assertThat(summaryViews.find(f.projectId)?.lastSuccess?.runId).isEqualTo(callback["runId"].textValue())
         assertThat(mapper.readTree(requests.findById(id)?.callbackBody)).isEqualTo(callback)
         val conflict = callback.deepCopy().put("inputVersion", "different-input")
         assertThatThrownBy { receive(id, conflict) }.isInstanceOf(ProjectKnowledgeConflictException::class.java)
@@ -156,15 +164,15 @@ class ReceiveProjectSummaryCallbackServiceIT(
         val first = TSID.Factory.getTsid().toString()
         capture(f.userId, f.workspaceId, f.projectId, first, 1, 0)
         receive(first, success(first, f.projectId))
-        val previous = summaries.findByProjectId(f.projectId)?.lastSuccess
+        val previous = summaryViews.find(f.projectId)?.lastSuccess
         val late = TSID.Factory.getTsid().toString()
         capture(f.userId, f.workspaceId, f.projectId, late, 1, 0)
         val failed = TSID.Factory.getTsid().toString()
         capture(f.userId, f.workspaceId, f.projectId, failed, 1, 0)
         receive(late, success(late, f.projectId))
         assertThat(requests.findById(late)?.callbackBody).isNotNull()
-        assertThat(summaries.findByProjectId(f.projectId)?.lastSuccess).isEqualTo(previous)
-        assertThat(summaries.findByProjectId(f.projectId)?.generation?.requestId).isEqualTo(failed)
+        assertThat(summaryViews.find(f.projectId)?.lastSuccess).isEqualTo(previous)
+        assertThat(summaryViews.find(f.projectId)?.generation?.requestId).isEqualTo(failed)
         receive(
             failed,
             success(failed, f.projectId).apply {
@@ -178,7 +186,7 @@ class ReceiveProjectSummaryCallbackServiceIT(
             },
         )
         assertThat(summaries.findByProjectId(f.projectId)?.status).isEqualTo(ProjectConceptSummaryStatus.FAILED)
-        assertThat(summaries.findByProjectId(f.projectId)?.lastSuccess).isEqualTo(previous)
+        assertThat(summaryViews.find(f.projectId)?.lastSuccess).isEqualTo(previous)
         val unavailable = TSID.Factory.getTsid().toString()
         capture(f.userId, f.workspaceId, f.projectId, unavailable, 1, 0)
         receive(
@@ -190,7 +198,7 @@ class ReceiveProjectSummaryCallbackServiceIT(
             },
         )
         assertThat(summaries.findByProjectId(f.projectId)?.status).isEqualTo(ProjectConceptSummaryStatus.UNAVAILABLE)
-        assertThat(summaries.findByProjectId(f.projectId)?.lastSuccess).isEqualTo(previous)
+        assertThat(summaryViews.find(f.projectId)?.lastSuccess).isEqualTo(previous)
     }
 
     @Test
@@ -216,7 +224,7 @@ class ReceiveProjectSummaryCallbackServiceIT(
             assertThat(outcomes.filterNotNull().single()).isInstanceOf(ProjectKnowledgeConflictException::class.java)
             val stored = mapper.readTree(requests.findById(id)?.callbackBody)
             assertThat(stored).isIn(first, second)
-            assertThat(summaries.findByProjectId(f.projectId)?.lastSuccess?.resultVersion)
+            assertThat(summaryViews.find(f.projectId)?.lastSuccess?.resultVersion)
                 .isEqualTo(stored["resultVersion"].textValue())
         } finally {
             pool.shutdownNow()

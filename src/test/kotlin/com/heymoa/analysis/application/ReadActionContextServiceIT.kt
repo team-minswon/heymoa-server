@@ -62,14 +62,19 @@ class ReadActionContextServiceIT(
     }
 
     @Test
-    fun `누락한 직접 인용은 빈 성공 대신 출처 오류입니다`() {
+    fun `다른 회의의 전사를 인용하면 빈 성공 대신 출처 오류입니다`() {
         val query = prepare()
+        val other = fixtures.noteOnly()
+        val otherSession = sessions.save(TranscriptionSession.create(requireNotNull(other.id), Instant.now()))
+        val foreign = segments.save(
+            TranscriptSegment.create(requireNotNull(otherSession.id), requireNotNull(other.id), 1, "남의 회의", 0, 100),
+        )
         val review = requireNotNull(reviews.findByNoteId(query.noteId))
         val item = review.items.single()
         review.replace(
             1,
             1,
-            item.copy(citations = listOf(ReviewCitation(TSID.Factory.getTsid().toString(), CitationRole.SUPPORTS))),
+            item.copy(citations = listOf(ReviewCitation(requireNotNull(foreign.id), CitationRole.SUPPORTS))),
         )
         reviews.save(review)
         assertThatThrownBy {

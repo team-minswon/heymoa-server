@@ -48,6 +48,20 @@ class ProjectComparisonCallbackExchangeApiTest(
             project.descriptionRevision,
             project.approvalVersion,
         )
+        jdbc.update(
+            "INSERT INTO notes(id, project_id, title, meeting_status, meeting_started_by_user_id, meeting_ended_at, " +
+                "audio_retained, created_at, updated_at) VALUES (?, ?, ?, 'ENDED', ?, now(), false, now(), now())",
+            input.inputs.meeting["noteId"].textValue(),
+            project.projectId,
+            "비교 교환 회의",
+            user.id,
+        )
+        jdbc.update(
+            "INSERT INTO meeting_reviews(id, note_id, revision, created_at, updated_at) VALUES (?, ?, ?, now(), now())",
+            review["id"].textValue(),
+            input.inputs.meeting["noteId"].textValue(),
+            review["revision"].longValue(),
+        )
         fun save(id: String, raw: String) = requests.save(
             ProjectAnalysisRequest.create(
                 id, project.projectId, requireNotNull(user.id), ProjectAnalysisPurpose.COMPARISON,

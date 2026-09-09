@@ -7,14 +7,16 @@ import com.heymoa.project.application.dto.ApproveMeetingReviewCommand
 import com.heymoa.project.application.dto.KnowledgeReferenceType
 import com.heymoa.project.application.dto.MeetingApprovalBasis
 import com.heymoa.project.application.dto.MeetingApprovalReference
+import com.heymoa.project.application.dto.MeetingApprovalResult
 import com.heymoa.project.application.dto.ProjectApprovalSupport
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.domain.ApprovedKnowledgeEvidence
 import com.heymoa.project.domain.ApprovedKnowledgeItem
+import com.heymoa.project.domain.ApprovedKnowledgeItemRevision
 import com.heymoa.project.domain.ApprovedKnowledgeRelation
 import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.KnowledgeTaskStatus
-import com.heymoa.project.domain.MeetingApprovalResult
+import com.heymoa.project.domain.MeetingApproval
 import com.heymoa.project.domain.MeetingApprovedItem
 import com.heymoa.proposal.domain.ProposalKey
 import com.heymoa.proposal.domain.ProposalKind
@@ -35,7 +37,7 @@ class ApproveMeetingReviewHandler(
     private val knowledge: ApprovedKnowledgeRepository,
     private val writeItem: WriteApprovedKnowledgeItemHandler,
     private val writeRelation: WriteApprovedKnowledgeRelationHandler,
-    private val complete: CompleteMeetingApprovalHandler,
+    private val record: RecordMeetingApprovalHandler,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -43,15 +45,20 @@ class ApproveMeetingReviewHandler(
     operator fun invoke(command: ApproveMeetingReviewCommand): MeetingApprovalResult {
         readBasis.replay(command.basis, command.requestId, command.requestBody)?.let { return it }
         val basis = readBasis(command.basis)
-        val approval = Approval(command, basis)
+        val recorded = record.open(
+            basis.project,
+            command.basis.approvalVersion,
+            command.requestId,
+            command.basis.noteId,
+            command.basis.requestedBy,
+            command.requestBody,
+        )
+        val approval = Approval(command, basis, recorded)
         approval.applyAdditions()
         approval.applyUpdates()
         approval.applyRelations()
         val review = reviews.findByNoteIdForUpdate(command.basis.noteId) ?: throw MeetingReviewNotFoundException()
-        val result = complete(
-            basis.project, review, command.basis.approvalVersion, command.requestId, command.basis.requestedBy,
-            command.requestBody, approval.items(), approval.relationIds, approval.evidenceIds,
-        )
+        val result = record.close(recorded, review, approval.items())
         log.info(
             "회의 승인 완료: noteId={}, projectId={}, approvalVersion={}, items={}, relations={}, evidence={}",
             command.basis.noteId,
@@ -64,7 +71,12 @@ class ApproveMeetingReviewHandler(
         return result
     }
 
-    private inner class Approval(private val command: ApproveMeetingReviewCommand, basis: MeetingApprovalBasis) {
+    private inner class Approval(
+        private val command: ApproveMeetingReviewCommand,
+        basis: MeetingApprovalBasis,
+        recorded: MeetingApproval,
+    ) {
+        private val approvalId = recorded.id
         private val projectId = command.basis.projectId
         private val noteId = command.basis.noteId
         private val included: Map<KnowledgeReference, MeetingReviewItem> =
@@ -74,8 +86,6 @@ class ApproveMeetingReviewHandler(
         private val resolved = mutableMapOf<KnowledgeReference, KnowledgeReference>()
         private val advanced = mutableMapOf<KnowledgeReference, KnowledgeReference>()
         private val absorbed = mutableSetOf<KnowledgeReference>()
-        val relationIds = mutableListOf<String>()
-        val evidenceIds get() = evidenceBySegment.values.toList()
 
         init {
             val decided = command.effects.additions.map { it.source.review } +
@@ -99,6 +109,7 @@ class ApproveMeetingReviewHandler(
                     evidence(addition.source),
                 ),
             )
+            knowledge.saveRevision(ApprovedKnowledgeItemRevision.capture(saved, approvalId))
             resolved[addition.source.review] = KnowledgeReference(requireNotNull(saved.id), saved.revision)
         }
 
@@ -114,7 +125,7 @@ class ApproveMeetingReviewHandler(
                 dueText = if (update.due != null) update.due.value else current.dueText,
                 evidenceIds = (current.evidenceIds + update.support.flatMap { evidence(it) }).distinct(),
             )
-            val revised = writeItem(projectId, update.target, next)
+            val revised = writeItem(projectId, update.target, next, approvalId)
             advanced[update.target] = revised
             update.support.forEach {
                 resolved[it.review] = revised
@@ -131,14 +142,13 @@ class ApproveMeetingReviewHandler(
                 throw ProjectKnowledgeConflictException()
             }
             val citations = relation.citations.map { evidence(it, null) }
-            val saved = writeRelation(
+            writeRelation(
                 ApprovedKnowledgeRelation.create(
-                    projectId, source, target, relation.kind, relation.label,
+                    projectId, approvalId, source, target, relation.kind, relation.label,
                     relation.definitionVersion, relation.reason, relation.conditions,
                     evidenceIds = (citations + relation.approvedEvidence).distinct(),
                 ),
             )
-            relationIds.add(requireNotNull(saved.id))
         }
 
         fun items() = resolved.map { (review, approved) -> MeetingApprovedItem(review, approved) }
@@ -163,7 +173,7 @@ class ApproveMeetingReviewHandler(
             val utterance = utterances[segmentId] ?: throw ProjectKnowledgeConflictException()
             requireNotNull(
                 knowledge.saveEvidence(
-                    ApprovedKnowledgeEvidence.create(projectId, noteId, segmentId, utterance.text, origin),
+                    ApprovedKnowledgeEvidence.create(projectId, approvalId, noteId, segmentId, utterance.text, origin),
                 ).id,
             )
         }

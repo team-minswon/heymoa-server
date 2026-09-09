@@ -21,6 +21,7 @@ import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
@@ -63,10 +64,17 @@ class ReadProjectKnowledgeServiceIT(
     @Test
     fun `열린 관계와 승인 조건 원문을 실제 근거와 같은 원본에서 읽습니다`() {
         val f = fixtures.memberWithNote()
+        val approval = fixtures.meetingApproval(f)
         val session = sessions.save(TranscriptionSession.create(f.noteId, Instant.now()))
         val segment = segments.save(TranscriptSegment.create(requireNotNull(session.id), f.noteId, 1, "실제 합의", 0, 100))
         val evidence = knowledge.saveEvidence(
-            ApprovedKnowledgeEvidence.create(f.projectId, f.noteId, requireNotNull(segment.id), segment.text),
+            ApprovedKnowledgeEvidence.create(
+                f.projectId,
+                approval.id,
+                f.noteId,
+                requireNotNull(segment.id),
+                segment.text,
+            ),
         )
         val proof = listOf(requireNotNull(evidence.id))
         val decision = knowledge.saveItem(
@@ -85,7 +93,7 @@ class ReadProjectKnowledgeServiceIT(
         )
         knowledge.saveRelation(
             ApprovedKnowledgeRelation.create(
-                f.projectId,
+                f.projectId, approval.id,
                 KnowledgeReference(
                     requireNotNull(task.id),
                     1,
@@ -107,68 +115,18 @@ class ReadProjectKnowledgeServiceIT(
     }
 
     @Test
-    fun `잘못된 근거를 버리고 완전한 빈 원본으로 반환하지 않습니다`() {
+    fun `없는 근거를 가리키는 항목은 DB 제약이 거절합니다`() {
         val f = fixtures.memberWithNote()
-        TransactionTemplate(transactions).executeWithoutResult {
-            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval(0)
-        }
-        knowledge.saveItem(
-            ApprovedKnowledgeItem.create(
-                f.projectId,
-                ProposalKind.INSIGHT,
-                "근거 누락",
-                evidenceIds = listOf(TSID.Factory.getTsid().toString()),
-            ),
-        )
-        assertThatThrownBy { read(f.userId, f.workspaceId, f.projectId) }
-            .isInstanceOf(ProjectKnowledgeUnavailableException::class.java)
-    }
-
-    @Test
-    fun `현재 관계의 끝점 판 불일치를 원본에서 숨기지 않습니다`() {
-        val f = fixtures.memberWithNote()
-        val item = knowledge.saveItem(ApprovedKnowledgeItem.create(f.projectId, ProposalKind.DECISION, "승인 결정"))
-        TransactionTemplate(transactions).executeWithoutResult {
-            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval(0)
-        }
-        knowledge.saveRelation(
-            ApprovedKnowledgeRelation.create(
-                f.projectId,
-                KnowledgeReference(requireNotNull(item.id), 2),
-                KnowledgeReference(requireNotNull(item.id), 1),
-                "UNKNOWN_RELATION",
-                "저장 이름",
-                1,
-                "저장 이유",
-            ),
-        )
-        assertThatThrownBy { read(f.userId, f.workspaceId, f.projectId) }
-            .isInstanceOf(ProjectKnowledgeUnavailableException::class.java)
-    }
-
-    @Test
-    fun `과거 관계도 다른 프로젝트 항목을 끝점으로 섞지 않습니다`() {
-        val f = fixtures.memberWithNote()
-        val other = fixtures.memberWithNote()
-        val item = knowledge.saveItem(ApprovedKnowledgeItem.create(f.projectId, ProposalKind.DECISION, "승인 결정"))
-        val foreign = knowledge.saveItem(ApprovedKnowledgeItem.create(other.projectId, ProposalKind.DECISION, "외부 결정"))
-        TransactionTemplate(transactions).executeWithoutResult {
-            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval(0)
-        }
-        knowledge.saveRelation(
-            ApprovedKnowledgeRelation.create(
-                f.projectId,
-                KnowledgeReference(requireNotNull(item.id), 1),
-                KnowledgeReference(requireNotNull(foreign.id), 1),
-                "UNKNOWN_RELATION",
-                "저장 이름",
-                1,
-                "저장 이유",
-                current = false,
-            ),
-        )
-        assertThatThrownBy { read(f.userId, f.workspaceId, f.projectId) }
-            .isInstanceOf(ProjectKnowledgeUnavailableException::class.java)
+        assertThatThrownBy {
+            knowledge.saveItem(
+                ApprovedKnowledgeItem.create(
+                    f.projectId,
+                    ProposalKind.INSIGHT,
+                    "근거 누락",
+                    evidenceIds = listOf(TSID.Factory.getTsid().toString()),
+                ),
+            )
+        }.isInstanceOf(DataIntegrityViolationException::class.java)
     }
 
     @Test

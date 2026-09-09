@@ -8,8 +8,6 @@ import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Table
-import org.hibernate.annotations.JdbcTypeCode
-import org.hibernate.type.SqlTypes
 
 enum class ProjectConceptSummaryStatus { NOT_REQUESTED, GENERATING, SUCCEEDED, UNAVAILABLE, FAILED }
 
@@ -22,45 +20,52 @@ class ProjectConceptSummary private constructor(@Id @Column(length = 13, updatab
     var status: ProjectConceptSummaryStatus = ProjectConceptSummaryStatus.NOT_REQUESTED
         protected set
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb")
-    var generation: ProjectSummaryGeneration? = null
+    @Column(length = 13)
+    var generationRequestId: String? = null
         protected set
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb")
-    var lastSuccess: ProjectSummarySuccess? = null
+    @Column(columnDefinition = "TEXT")
+    var generationErrorCode: String? = null
         protected set
 
-    fun begin(request: ProjectSummaryGeneration) {
-        if (generation?.requestId == request.requestId) {
-            if (generation?.descriptionRevision != request.descriptionRevision ||
-                generation?.approvalVersion != request.approvalVersion
-            ) {
-                throw ProjectKnowledgeConflictException()
-            }
-            return
-        }
-        require(request.descriptionRevision >= 0 && request.approvalVersion >= 0)
-        require(request.errorCode == null && request.unavailableReason == null)
-        generation = request
+    @Column(columnDefinition = "TEXT")
+    var generationUnavailableReason: String? = null
+        protected set
+
+    @Column(length = 13)
+    var successRequestId: String? = null
+        protected set
+
+    @Column(columnDefinition = "TEXT")
+    var successResultVersion: String? = null
+        protected set
+
+    @Column(columnDefinition = "TEXT")
+    var successCriteria: String? = null
+        protected set
+
+    fun begin(requestId: String) {
+        if (generationRequestId == requestId) return
+        generationRequestId = requestId
+        generationErrorCode = null
+        generationUnavailableReason = null
         status = ProjectConceptSummaryStatus.GENERATING
     }
 
-    fun succeed(result: ProjectSummarySuccess) {
-        val active = generation ?: return
-        if (active.requestId != result.requestId) return
+    fun succeed(requestId: String, resultVersion: String, criteria: String) {
+        if (generationRequestId != requestId) return
         if (status != ProjectConceptSummaryStatus.GENERATING) {
-            if (status == ProjectConceptSummaryStatus.SUCCEEDED && lastSuccess == result) return
+            if (status == ProjectConceptSummaryStatus.SUCCEEDED && successRequestId == requestId &&
+                successResultVersion == resultVersion
+            ) {
+                return
+            }
             throw ProjectKnowledgeConflictException()
         }
-        if (active.descriptionRevision != result.descriptionRevision ||
-            active.approvalVersion != result.approvalVersion
-        ) {
-            throw ProjectKnowledgeConflictException()
-        }
-        require(result.summary.statements.isNotEmpty() && result.summary.unavailableReason == null)
-        lastSuccess = result
+        require(criteria.isNotBlank())
+        successRequestId = requestId
+        successResultVersion = resultVersion
+        successCriteria = criteria
         status = ProjectConceptSummaryStatus.SUCCEEDED
     }
 
@@ -77,36 +82,26 @@ class ProjectConceptSummary private constructor(@Id @Column(length = 13, updatab
                 if (reason != null) {
                     unavailable(request.id, reason)
                 } else {
-                    succeed(
-                        ProjectSummarySuccess(
-                            request.id,
-                            requireNotNull(request.runId),
-                            requireNotNull(request.inputVersion),
-                            completion.resultVersion,
-                            request.descriptionRevision,
-                            request.approvalVersion,
-                            completion.content,
-                        ),
-                    )
+                    require(completion.content.statements.isNotEmpty())
+                    succeed(request.id, completion.resultVersion, completion.content.criteria)
                 }
             }
         }
     }
 
     private fun finishWithoutResult(requestId: String, errorCode: String?, reason: String?) {
-        val active = generation ?: return
-        if (active.requestId != requestId) return
+        if (generationRequestId != requestId) return
         require((errorCode?.isNotBlank() == true) xor (reason?.isNotBlank() == true))
         val next = when (errorCode) {
             null -> ProjectConceptSummaryStatus.UNAVAILABLE
             else -> ProjectConceptSummaryStatus.FAILED
         }
-        val ended = active.copy(errorCode = errorCode, unavailableReason = reason)
         if (status != ProjectConceptSummaryStatus.GENERATING) {
-            if (status == next && generation == ended) return
+            if (status == next && generationErrorCode == errorCode && generationUnavailableReason == reason) return
             throw ProjectKnowledgeConflictException()
         }
-        generation = ended
+        generationErrorCode = errorCode
+        generationUnavailableReason = reason
         status = next
     }
 

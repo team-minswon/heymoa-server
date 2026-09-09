@@ -8,11 +8,13 @@ import org.springframework.stereotype.Repository
 
 interface MeetingApprovalJpaRepository : JpaRepository<MeetingApproval, String> {
     fun findByNoteId(noteId: String): MeetingApproval?
+    fun existsByNoteId(noteId: String): Boolean
 }
 
 @Repository
 class MeetingApprovalRepositoryImpl(private val approvals: MeetingApprovalJpaRepository) : MeetingApprovalRepository {
     override fun findById(id: String): MeetingApproval? = approvals.findByIdOrNull(id)
     override fun findByNoteId(noteId: String): MeetingApproval? = approvals.findByNoteId(noteId)
+    override fun existsByNoteId(noteId: String): Boolean = approvals.existsByNoteId(noteId)
     override fun save(approval: MeetingApproval): MeetingApproval = approvals.save(approval)
 }

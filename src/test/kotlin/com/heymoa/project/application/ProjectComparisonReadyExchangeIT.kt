@@ -58,6 +58,7 @@ class ProjectComparisonReadyExchangeIT(
     @Test
     fun `실제 처리 출처와 반영 순서 및 검토 인용과 승인 근거로 비교 요청을 내보냅니다`() {
         val f = fixtures.memberWithNote()
+        val approval = fixtures.meetingApproval(f)
         f.note.startMeetingBy(f.userId)
         f.note.endMeetingBy(f.userId, Instant.now())
         notes.save(f.note)
@@ -99,7 +100,7 @@ class ProjectComparisonReadyExchangeIT(
         ).isTrue()
         val review = createReview(f.userId, f.noteId)
         val evidence = knowledge.saveEvidence(
-            ApprovedKnowledgeEvidence.create(f.projectId, f.noteId, segmentId, segment.text),
+            ApprovedKnowledgeEvidence.create(f.projectId, approval.id, f.noteId, segmentId, segment.text),
         )
         val item = knowledge.saveItem(
             ApprovedKnowledgeItem.create(
@@ -169,7 +170,7 @@ class ProjectComparisonReadyExchangeIT(
                 )
                 val relation = knowledge.saveRelation(
                     ApprovedKnowledgeRelation.create(
-                        f.projectId,
+                        f.projectId, approval.id,
                         beforeReference,
                         KnowledgeReference(requireNotNull(target.id), target.revision),
                         "CONTEXT_FOR",
@@ -197,6 +198,7 @@ class ProjectComparisonReadyExchangeIT(
                     f.projectId,
                     beforeReference,
                     item.values().copy(content = "다음 회의부터 결정 근거를 남깁니다."),
+                    approval.id,
                 )
                 project.advanceApproval(2)
                 changed

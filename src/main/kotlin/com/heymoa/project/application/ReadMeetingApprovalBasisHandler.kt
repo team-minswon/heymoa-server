@@ -8,10 +8,10 @@ import com.heymoa.analysis.domain.MeetingRelationsReadiness
 import com.heymoa.common.domain.reject
 import com.heymoa.project.application.dto.MeetingApprovalBasis
 import com.heymoa.project.application.dto.MeetingApprovalBasisCommand
+import com.heymoa.project.application.dto.MeetingApprovalResult
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.project.domain.MeetingApprovalConflictReason
-import com.heymoa.project.domain.MeetingApprovalResult
 import com.heymoa.project.domain.Project
 import com.heymoa.project.domain.ProjectAnalysisPurpose
 import com.heymoa.project.infra.ai.ProjectComparisonApprovalReader
@@ -36,13 +36,15 @@ class ReadMeetingApprovalBasisHandler(
     private val writer: ProjectComparisonRequestWriter,
     private val results: ProjectComparisonApprovalReader,
     private val approvals: MeetingApprovalRepository,
+    private val recorded: MeetingApprovalResultQueryDao,
 ) {
     /** 같은 요청 재전송이면 저장한 결과를 돌려줍니다. 다른 본문·다른 요청 ID 의 재확정은 충돌입니다. */
     @Transactional(propagation = Propagation.MANDATORY)
     fun replay(command: MeetingApprovalBasisCommand, requestId: String, requestBody: String): MeetingApprovalResult? {
         lock(command)
         val existing = approvals.findByNoteId(command.noteId) ?: approvals.findById(requestId) ?: return null
-        return existing.replay(requestId, command.projectId, command.noteId, command.requestedBy, requestBody)
+        existing.replay(requestId, command.projectId, command.noteId, command.requestedBy, requestBody)
+        return requireNotNull(recorded.find(existing.id))
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

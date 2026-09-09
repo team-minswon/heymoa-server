@@ -5,7 +5,6 @@ import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.project.domain.ProjectAnalysisPurpose
 import com.heymoa.project.domain.ProjectAnalysisRequest
 import com.heymoa.project.domain.ProjectConceptSummary
-import com.heymoa.project.domain.ProjectSummaryGeneration
 import com.heymoa.project.infra.ProjectAnalysisLifecycleLog
 import com.heymoa.project.infra.ai.ProjectSummaryRequestWriter
 import com.heymoa.workspace.application.WorkspaceAccessHandler
@@ -62,7 +61,7 @@ class CaptureProjectSummaryRequestHandler(
             ),
         )
         val summary = summaries.findByProjectId(projectId) ?: ProjectConceptSummary.create(projectId)
-        summary.begin(ProjectSummaryGeneration(requestId, descriptionRevision, approvalVersion))
+        summary.begin(requestId)
         summaries.save(summary)
         lifecycle.captured(requestId, projectId)
         return body

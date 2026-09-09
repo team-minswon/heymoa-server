@@ -2,14 +2,15 @@ package com.heymoa.diarization.domain
 
 import com.heymoa.common.infra.persistence.AuditableEntity
 import io.hypersistence.utils.hibernate.id.Tsid
+import jakarta.persistence.CollectionTable
 import jakarta.persistence.Column
+import jakarta.persistence.ElementCollection
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
+import jakarta.persistence.JoinColumn
 import jakarta.persistence.Table
-import org.hibernate.annotations.JdbcTypeCode
-import org.hibernate.type.SqlTypes
 import java.time.Instant
 
 /**
@@ -72,17 +73,24 @@ class DiarizationJob private constructor(
     var failureReason: String? = null
         protected set
 
-    /** null은 처리 출처 부재, 빈 목록은 실제로 검사한 전사가 없음을 뜻합니다. */
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb")
-    var mappingResult: List<DiarizationSegmentMapping>? = null
+    @Column
+    var mappedAt: Instant? = null
         protected set
 
-    fun completeMapping(result: List<DiarizationSegmentMapping>) {
+    @ElementCollection
+    @CollectionTable(name = "diarization_segment_mappings", joinColumns = [JoinColumn(name = "job_id")])
+    protected val mappings: MutableList<DiarizationSegmentMapping> = mutableListOf()
+
+    /** null은 처리 출처 부재, 빈 목록은 실제로 검사한 전사가 없음을 뜻합니다. */
+    val mappingResult: List<DiarizationSegmentMapping>?
+        get() = if (mappedAt == null) null else mappings.toList()
+
+    fun completeMapping(result: List<DiarizationSegmentMapping>, at: Instant = Instant.now()) {
         check(!hasResult()) { "종결된 화자 처리 결과를 덮을 수 없습니다." }
         require(result.map { it.segmentId }.distinct().size == result.size) { "처리 대상 전사가 중복됐습니다." }
         awaitReview(DiarizationOutcome.SUCCEEDED)
-        mappingResult = result.toList()
+        mappings.addAll(result)
+        mappedAt = at
     }
 
     /** 조립을 시작한다. lease 는 CAS 로 이미 잡혀 있다. */
@@ -127,7 +135,8 @@ class DiarizationJob private constructor(
         stage = DiarizationStage.AWAITING_REVIEW
         this.outcome = outcome
         this.failureReason = failureReason
-        mappingResult = null
+        mappings.clear()
+        mappedAt = null
         releaseLease()
     }
 

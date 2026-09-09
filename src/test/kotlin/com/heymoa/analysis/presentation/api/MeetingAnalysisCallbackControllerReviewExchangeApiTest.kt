@@ -7,9 +7,6 @@ import com.heymoa.analysis.application.ReadMeetingAnalysisSourceService
 import com.heymoa.analysis.application.RecordMeetingAnalysisResponseHandler
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
-import com.heymoa.analysis.domain.MeetingReviewItem
-import com.heymoa.analysis.domain.ReviewCitation
-import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.proposal.application.ProposalRepository
 import com.heymoa.proposal.application.TranscriptAnalysisRunRepository
 import com.heymoa.proposal.domain.CitationRole
@@ -126,39 +123,49 @@ class MeetingAnalysisCallbackControllerReviewExchangeApiTest(
                 }
             }
         }
-        val mapping = facts["utterances"].map {
-            mapOf("segmentId" to it["segmentId"].textValue(), "speakerLabel" to null)
-        }
         jdbc.update(
-            "INSERT INTO diarization_jobs(id, note_id, stage, outcome, mapping_result, created_at, updated_at) " +
-                "VALUES (?, ?, 'AWAITING_REVIEW', 'SUCCEEDED', ?::jsonb, now(), now())",
+            "INSERT INTO diarization_jobs(id, note_id, stage, outcome, mapped_at, created_at, updated_at) " +
+                "VALUES (?, ?, 'AWAITING_REVIEW', 'SUCCEEDED', now(), now(), now())",
             facts["diarization"]["jobId"].textValue(),
             noteId,
-            mapper.writeValueAsString(mapping),
         )
-        val items = review["items"].map { item ->
-            val original = item["originalProposalRef"]
-            MeetingReviewItem(
-                item["reference"]["itemId"].textValue(),
-                item["reference"]["revision"].longValue(),
-                ProposalKind.valueOf(item["kind"].textValue()),
-                item["content"].textValue(),
-                item["included"].booleanValue(),
-                item["citations"].map {
-                    ReviewCitation(it["segmentId"].textValue(), CitationRole.valueOf(it["role"].textValue()))
-                },
-                ReviewOriginalProposalRef(original["proposalId"].textValue(), original["revision"].longValue()),
-                null,
+        facts["utterances"].forEach {
+            jdbc.update(
+                "INSERT INTO diarization_segment_mappings(job_id, segment_id, speaker_label) VALUES (?, ?, NULL)",
+                facts["diarization"]["jobId"].textValue(),
+                it["segmentId"].textValue(),
             )
         }
         jdbc.update(
-            "INSERT INTO meeting_reviews(id, note_id, revision, items, created_at, updated_at) " +
-                "VALUES (?, ?, ?, ?::jsonb, now(), now())",
+            "INSERT INTO meeting_reviews(id, note_id, revision, created_at, updated_at) VALUES (?, ?, ?, now(), now())",
             review["id"].textValue(),
             noteId,
             review["revision"].longValue(),
-            mapper.writeValueAsString(items),
         )
+        review["items"].forEach { item ->
+            val original = item["originalProposalRef"]
+            jdbc.update(
+                "INSERT INTO meeting_review_items(item_id, review_id, revision, kind, content, included, " +
+                    "proposal_id, proposal_revision, authored_by_user_id, edited, created_at, updated_at) " +
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, false, now(), now())",
+                item["reference"]["itemId"].textValue(),
+                review["id"].textValue(),
+                item["reference"]["revision"].longValue(),
+                item["kind"].textValue(),
+                item["content"].textValue(),
+                item["included"].booleanValue(),
+                original["proposalId"].textValue(),
+                original["revision"].longValue(),
+            )
+            item["citations"].forEach {
+                jdbc.update(
+                    "INSERT INTO meeting_review_item_citations(item_id, segment_id, role) VALUES (?, ?, ?)",
+                    item["reference"]["itemId"].textValue(),
+                    it["segmentId"].textValue(),
+                    it["role"].textValue(),
+                )
+            }
+        }
         assertThat(mapper.readTree(mapper.writeValueAsString(sourceReader(member.userId, noteId)))).isEqualTo(source)
         requests.save(
             MeetingAnalysisRequest.create(
