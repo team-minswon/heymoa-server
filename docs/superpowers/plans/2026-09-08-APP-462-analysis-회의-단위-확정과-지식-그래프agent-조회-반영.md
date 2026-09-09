@@ -325,3 +325,28 @@ Handler는 생성된 도메인 관계를 받아 저장 사실만 대조합니다
 5. 검증 — `ActionContextControllerApiTest`·`ReadActionContextServiceIT`·`ActionContextControllerDocsTest`. export는 `APP462_ACTION_CONTEXT_EXPORT_DIR`가 있을 때만 씁니다.
 
 계약 미러는 docs `docs/app-462/action-context-read` 브랜치의 spec 절 "액션 아이템 제한 문맥 조회"와 `openapi3-server.yml`(59경로)입니다.
+
+
+## 승인 public API — 회의 단위 확정 (2026-09-09)
+
+조각 다섯 개(`ReadMeetingApprovalReplayHandler`·`ReadMeetingApprovalBasisHandler`·`WriteApprovedKnowledgeItemHandler`·`WriteApprovedKnowledgeRelationHandler`·`CompleteMeetingApprovalHandler`)를 한 트랜잭션에서 잇는 유스케이스 하나를 만듭니다. 새 표·마이그레이션은 없습니다.
+
+**요청 모양은 AI 비교 결과와 같습니다.** 사람이 비교 제안 중 고른 것을 `relations`·`updates`·`additions` 그대로 돌려보냅니다. 기존 presentation DTO(`ProjectComparisonResultRequest.Relation`·`ProjectApprovalUpdateRequest`·`ProjectApprovalAdditionRequest`)로 형식을 검사하고, 생략/명시 null 은 `ProjectApprovalEffectsReader` 를 원문 JsonNode 로 다시 읽어 보존합니다. 서버는 AI 가 제안한 것인지 대조하지 않습니다 — 실제 참조·근거·판만 검증합니다.
+
+순서 (각 단계가 앞 단계의 결과를 씁니다):
+
+1. `ProjectApprovalEffectsReader` 에 `readEffects(JsonNode)` 를 분리합니다. `read(body)` 는 그것을 `result` 노드로 부릅니다.
+2. application dto: `ApproveMeetingReviewCommand`(basis + requestId + 원문 + relations + `ProjectApprovalEffects`), `MeetingApprovalRelation`, `MeetingApprovalReference(type, reference)`.
+3. `ApproveMeetingReviewService` (RR 트랜잭션 하나):
+   - replay → 있으면 저장 결과 반환
+   - basis CAS → 프로젝트·회의·검토본·비교 요청 잠금
+   - 판정 완료 검사: 포함된 검토 항목 집합 == additions.source ∪ updates.support 의 검토 참조 집합, 중복 없음. 아니면 409
+   - 근거: 인용 segmentId 는 회의 원본 발화에 있어야 하며(아니면 409) `ApprovedKnowledgeEvidence` 로 저장. 같은 segment 는 이 승인 안에서 한 번만 만듭니다
+   - additions → 새 승인 항목(kind·content 는 검토 항목, ACTION_ITEM 은 taskStatus OPEN, 담당·기한은 요청 값 우선 아니면 검토 값)
+   - updates → 기존 항목 values 에 근거 추가·명시 변경을 합쳐 `WriteApprovedKnowledgeItemHandler`. 결과 revision 을 support 의 검토 참조와 대상 참조 둘 다에 매핑
+   - relations → REVIEW 끝점은 매핑으로, APPROVED 끝점은 같은 승인에서 판이 오른 경우 새 판으로 해소. `WriteApprovedKnowledgeRelationHandler`
+   - `CompleteMeetingApprovalHandler` → 승인 판 증가·승인 기록·검토본 동결
+4. presentation: `MeetingApprovalRequest`(+Reader)·`MeetingApprovalResponse`·`ApproveMeetingReviewController` `POST /v1/notes/{noteId}/approval`. 요청자는 cookie principal, 원문 문자열을 멱등 대조에 그대로 씁니다.
+5. 검증: `ApproveMeetingReviewServiceIT`(실제 PG: 최초 승인·재전송·판정 누락/중복·인용 불일치·같은 승인 안 판 상승 관계), `ApproveMeetingReviewControllerApiTest`(200·409·403), `ApproveMeetingReviewControllerDocsTest`.
+
+안 하는 것: 접수 경합 재시도 wrapper(최초 확정 경합은 409 로 끝내고 클라이언트가 다시 읽습니다), 재확정, 삭제 정책, 요약 자동 생성.

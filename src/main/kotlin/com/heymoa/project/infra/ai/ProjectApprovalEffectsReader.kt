@@ -27,15 +27,22 @@ class ProjectApprovalEffectsReader(mapper: ObjectMapper, private val completion:
     fun read(body: String): ProjectApprovalEffects {
         completion.read(body) ?: throw ProjectKnowledgeConflictException()
         return try {
-            val result = reader.readValue<Envelope>(body).result
-            ProjectApprovalEffects(result.updates.map { it.toEffect() }, result.additions.map { it.toEffect() })
+            readEffects(reader.readValue<Envelope>(body).result)
         } catch (_: JsonProcessingException) {
             throw ProjectKnowledgeUnavailableException()
         }
     }
 
+    /** 생략과 명시 null 을 구분해 읽습니다. 형식 검사는 부르는 쪽이 먼저 합니다. */
+    fun readEffects(effects: JsonNode): ProjectApprovalEffects = try {
+        val result = reader.forType(Effects::class.java).readValue<Effects>(effects)
+        ProjectApprovalEffects(result.updates.map { it.toEffect() }, result.additions.map { it.toEffect() })
+    } catch (_: JsonProcessingException) {
+        throw ProjectKnowledgeUnavailableException()
+    }
+
     @JsonIgnoreProperties(ignoreUnknown = true)
-    private data class Envelope(val result: Effects)
+    private data class Envelope(val result: JsonNode)
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     private data class Effects(val updates: List<Update>, val additions: List<Addition>)

@@ -12,7 +12,7 @@ import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
 
 internal object ProjectComparisonDocumentation {
     fun fields(): List<FieldDescriptor> = buildList {
-        for (path in listOf("relations", "updates", "additions", "limitations", "unresolved")) {
+        for (path in listOf("limitations", "unresolved")) {
             add(
                 fieldWithPath("result.$path").description("비교 결과 $path")
                     .docsField(
@@ -23,13 +23,26 @@ internal object ProjectComparisonDocumentation {
                     ),
             )
         }
-        reference("result.relations[].source", ProjectComparisonReferenceType.REVIEW)
-        reference("result.relations[].target", ProjectComparisonReferenceType.APPROVED)
+        addAll(selectionFields("result.", "비교 결과"))
+        reference("result.unresolved[].item", ProjectComparisonReferenceType.REVIEW)
+        text("result.unresolved[].reason", "미해결 사유")
+    }
+
+    /** 관계·효과 필드입니다. 비교 callback 의 `result.` 아래와 승인 요청의 루트가 같은 모양을 씁니다. */
+    fun selectionFields(prefix: String, noun: String): List<FieldDescriptor> = buildList {
+        for (path in listOf("relations", "updates", "additions")) {
+            add(
+                fieldWithPath("$prefix$path").description("$noun $path")
+                    .docsField(JsonFieldType.ARRAY, optional = true, contractRequired = true),
+            )
+        }
+        reference("${prefix}relations[].source", ProjectComparisonReferenceType.REVIEW)
+        reference("${prefix}relations[].target", ProjectComparisonReferenceType.APPROVED)
         for (name in listOf("kind", "label", "reason")) {
-            text("result.relations[].$name", "생성 당시 관계 $name")
+            text("${prefix}relations[].$name", "생성 당시 관계 $name")
         }
         add(
-            fieldWithPath("result.relations[].definitionVersion").description("생성 당시 정의 버전")
+            fieldWithPath("${prefix}relations[].definitionVersion").description("생성 당시 정의 버전")
                 .docsField(
                     JsonFieldType.NUMBER,
                     optional = true,
@@ -39,7 +52,7 @@ internal object ProjectComparisonDocumentation {
                 ),
         )
         add(
-            fieldWithPath("result.relations[].judgment").description("검토 판단 상태")
+            fieldWithPath("${prefix}relations[].judgment").description("검토 판단 상태")
                 .docsField(
                     JsonFieldType.STRING,
                     optional = true,
@@ -48,35 +61,33 @@ internal object ProjectComparisonDocumentation {
                 ),
         )
         text(
-            "result.relations[].conditions",
+            "${prefix}relations[].conditions",
             "조건. 미지정은 null",
             nullable = true,
         )
-        ids("result.relations[].citations", "보관된 회의 입력 전체에 존재하는 전사 근거")
-        ids("result.relations[].approvedEvidence", "승인 항목의 근거")
-        reference("result.updates[].target", ProjectComparisonReferenceType.APPROVED)
+        ids("${prefix}relations[].citations", "보관된 회의 입력 전체에 존재하는 전사 근거")
+        ids("${prefix}relations[].approvedEvidence", "승인 항목의 근거")
+        reference("${prefix}updates[].target", ProjectComparisonReferenceType.APPROVED)
         add(
-            fieldWithPath("result.updates[].support").description("효과를 뒷받침하는 검토 항목. 하나 이상")
+            fieldWithPath("${prefix}updates[].support").description("효과를 뒷받침하는 검토 항목. 하나 이상")
                 .docsField(
                     JsonFieldType.ARRAY,
                     optional = true,
                     contractRequired = true,
                 ),
         )
-        support("result.updates[].support[]")
-        support("result.additions[].source")
-        reference("result.unresolved[].item", ProjectComparisonReferenceType.REVIEW)
-        text("result.unresolved[].reason", "미해결 사유")
-        text("result.updates[].content", "승인 후 내용. 생략은 미변경, null과 빈 문자열은 거절", required = false)
+        support("${prefix}updates[].support[]")
+        support("${prefix}additions[].source")
+        text("${prefix}updates[].content", "승인 후 내용. 생략은 미변경, null과 빈 문자열은 거절", required = false)
         add(
-            fieldWithPath("result.updates[].current").description("승인 후 현재성. 생략은 미변경, null 거절")
+            fieldWithPath("${prefix}updates[].current").description("승인 후 현재성. 생략은 미변경, null 거절")
                 .docsField(
                     JsonFieldType.BOOLEAN,
                     optional = true,
                 ),
         )
         add(
-            fieldWithPath("result.updates[].taskStatus").description("승인 후 업무 상태. 생략은 미변경, null 거절")
+            fieldWithPath("${prefix}updates[].taskStatus").description("승인 후 업무 상태. 생략은 미변경, null 거절")
                 .docsField(
                     JsonFieldType.STRING,
                     optional = true,
@@ -85,13 +96,13 @@ internal object ProjectComparisonDocumentation {
         )
         for (effect in listOf("updates", "additions")) {
             text(
-                "result.$effect[].assigneeText",
+                "$prefix$effect[].assigneeText",
                 "담당 원문. 생략은 미변경, null은 해제",
                 required = false,
                 nullable = true,
             )
             text(
-                "result.$effect[].dueText",
+                "$prefix$effect[].dueText",
                 "기한 원문. 생략은 미변경, null은 해제",
                 required = false,
                 nullable = true,
