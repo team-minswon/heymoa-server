@@ -1,9 +1,11 @@
 package com.heymoa.project.presentation.api.dto
 
+import com.fasterxml.jackson.core.JsonProcessingException
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
 import com.heymoa.analysis.application.dto.ReviewTextChange
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 
 class MeetingApprovalRequestTest {
@@ -25,5 +27,15 @@ class MeetingApprovalRequestTest {
         val again = mapper.readTree(mapper.writeValueAsString(update))
         assertThat(again.has("assigneeText")).isFalse()
         assertThat(again["dueText"].isNull).isTrue()
+    }
+
+    @Test
+    fun `내용의 명시 null 은 생략과 달리 거절합니다`() {
+        val id = "0HZXEQ5Q4V8K1"
+        assertThatThrownBy {
+            mapper.readValue<MeetingApprovalRequest.Update>(
+                """{"target":{"type":"APPROVED","itemId":"$id","revision":1},"support":[],"content":null}""",
+            )
+        }.isInstanceOf(JsonProcessingException::class.java)
     }
 }

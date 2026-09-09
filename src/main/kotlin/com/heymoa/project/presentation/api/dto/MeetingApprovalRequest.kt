@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonGetter
 import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonInclude
 import com.fasterxml.jackson.annotation.JsonSetter
+import com.fasterxml.jackson.annotation.Nulls
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.NullNode
 import com.fasterxml.jackson.databind.node.TextNode
@@ -98,15 +99,15 @@ data class MeetingApprovalRequest(
     }
 
     /**
-     * 담당·기한은 생략이 미변경, null 이 해제다. Jackson 은 생략과 null 을 못 가르므로 setter 로 받는다.
+     * 내용·현재성·업무 상태는 생략만 미변경이고 명시 null 은 400 이다. 담당·기한은 생략이 미변경, null 이 해제다. Jackson 은 생략과 null 을 못 가르므로 setter 로 받는다.
      * 재전송 대조가 이 DTO 를 다시 직렬화한 본문을 쓰므로 받은 모양 그대로(생략은 생략, null 은 null) 내보낸다.
      */
     class Update(
         @field:Valid val target: Reference,
         @field:NotEmpty @field:Valid val support: List<Support>,
-        val content: String? = null,
-        val current: Boolean? = null,
-        val taskStatus: KnowledgeTaskStatus? = null,
+        @param:JsonSetter(nulls = Nulls.FAIL) val content: String? = null,
+        @param:JsonSetter(nulls = Nulls.FAIL) val current: Boolean? = null,
+        @param:JsonSetter(nulls = Nulls.FAIL) val taskStatus: KnowledgeTaskStatus? = null,
     ) {
         private var assignee: ReviewTextChange? = null
         private var due: ReviewTextChange? = null
