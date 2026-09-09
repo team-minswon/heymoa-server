@@ -68,13 +68,13 @@ class ApprovedKnowledgeItem private constructor(
         require(values().matchesKind(kind)) { "ACTION_ITEM 만 업무 상태를 가집니다." }
     }
 
-    fun values() = ApprovedKnowledgeItemValues(content, current, taskStatus, assigneeText, dueText, evidenceIds)
+    fun values() = ApprovedKnowledgeItemValues(content, current, taskStatus, assigneeText, dueText, evidence.toSet())
 
     fun revise(expectedRevision: Long, next: ApprovedKnowledgeItemValues): Boolean {
         if (revision != expectedRevision) throw ProjectKnowledgeConflictException()
         if (!next.matchesKind(kind)) throw ProjectKnowledgeItemInvalidException()
         require(next.evidenceIds.containsAll(evidenceIds)) { "기존 근거는 뺄 수 없습니다." }
-        if (values() == next.copy(evidenceIds = next.evidenceIds.sorted())) return false
+        if (values() == next) return false
         content = next.content
         current = next.current
         taskStatus = next.taskStatus

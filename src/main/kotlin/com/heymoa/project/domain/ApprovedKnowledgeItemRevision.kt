@@ -40,7 +40,7 @@ class ApprovedKnowledgeItemRevision private constructor(
     protected val evidence: MutableSet<String> = evidenceIds.toMutableSet()
 
     val snapshot: ApprovedKnowledgeItemValues
-        get() = ApprovedKnowledgeItemValues(content, current, taskStatus, assigneeText, dueText, evidence.sorted())
+        get() = ApprovedKnowledgeItemValues(content, current, taskStatus, assigneeText, dueText, evidence.toSet())
 
     companion object {
         fun capture(item: ApprovedKnowledgeItem, approvalId: String) = ApprovedKnowledgeItemRevision(

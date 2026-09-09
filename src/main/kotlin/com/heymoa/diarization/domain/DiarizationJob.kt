@@ -85,7 +85,7 @@ class DiarizationJob private constructor(
     val mappingResult: List<DiarizationSegmentMapping>?
         get() = if (mappedAt == null) null else mappings.toList()
 
-    fun completeMapping(result: List<DiarizationSegmentMapping>, at: Instant = Instant.now()) {
+    fun completeMapping(result: List<DiarizationSegmentMapping>, at: Instant) {
         check(!hasResult()) { "종결된 화자 처리 결과를 덮을 수 없습니다." }
         require(result.map { it.segmentId }.distinct().size == result.size) { "처리 대상 전사가 중복됐습니다." }
         awaitReview(DiarizationOutcome.SUCCEEDED)
