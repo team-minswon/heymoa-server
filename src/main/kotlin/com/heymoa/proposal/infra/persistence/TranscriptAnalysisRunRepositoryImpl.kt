@@ -25,6 +25,10 @@ class TranscriptAnalysisRunRepositoryImpl(
 
     override fun findByIdForUpdate(id: String): TranscriptAnalysisRun? = jpaRepository.findByIdForUpdate(id)
 
+    override fun findNoteIdById(id: String): String? = jpaRepository.findNoteIdById(id)
+
+    override fun nextCompletionOrder(noteId: String): Long = jpaRepository.nextCompletionOrder(noteId)
+
     override fun claimUnpublished(limit: Int): List<TranscriptAnalysisRun> =
         jpaRepository.findUnpublished(Pageable.ofSize(limit))
 }

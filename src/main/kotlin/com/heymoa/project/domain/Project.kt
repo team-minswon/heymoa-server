@@ -2,6 +2,7 @@ package com.heymoa.project.domain
 
 import com.heymoa.common.domain.singleLine
 import com.heymoa.common.infra.persistence.AuditableEntity
+import io.hypersistence.tsid.TSID
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
@@ -30,7 +31,7 @@ class Project private constructor(
         protected set
 
     init {
-        require(workspaceId.length == 13) { "워크스페이스 ID는 13자리여야 합니다." }
+        require(TSID.isValid(workspaceId)) { "워크스페이스 ID는 13자리여야 합니다." }
     }
 
     fun update(name: String, description: String?) {

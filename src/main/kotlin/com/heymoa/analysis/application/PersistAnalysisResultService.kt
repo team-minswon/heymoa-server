@@ -1,14 +1,11 @@
 package com.heymoa.analysis.application
 
+import com.heymoa.analysis.application.dto.PersistAnalysisResultCommand
 import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
 import com.heymoa.analysis.domain.AnalysisJob
 import com.heymoa.analysis.domain.MeetingItem
 import com.heymoa.analysis.domain.MeetingItemEvidence
 import com.heymoa.analysis.domain.MeetingItemSourceCandidate
-import com.heymoa.analysis.presentation.api.dto.AnalysisCallbackRequest
-import com.heymoa.analysis.presentation.api.dto.AnalysisFailedCallback
-import com.heymoa.analysis.presentation.api.dto.AnalysisSucceededCallback
-import com.heymoa.analysis.presentation.api.dto.CandidateRevisionReferencePayload
 import com.heymoa.transcription.application.TranscriptQueryDao
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -24,13 +21,13 @@ class PersistAnalysisResultService(
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Transactional
-    operator fun invoke(analysisId: String, request: AnalysisCallbackRequest) {
+    operator fun invoke(analysisId: String, request: PersistAnalysisResultCommand) {
         val job = analysisJobRepository.findByIdForUpdate(analysisId) ?: throw AnalysisJobNotFoundException()
         when (request) {
-            is AnalysisSucceededCallback -> persistSucceeded(analysisId, job, request)
+            is PersistAnalysisResultCommand.Succeeded -> persistSucceeded(analysisId, job, request)
 
-            is AnalysisFailedCallback -> {
-                job.markFailed(request.error.code, request.error.message)
+            is PersistAnalysisResultCommand.Failed -> {
+                job.markFailed(request.code, request.message)
                 // 성공과 같은 INFO다. AI가 코드로 알려 준 확정 FAILED는 되돌릴 것이 없는 도메인
                 // 상태 전이이고, rule logging의 WARN 칸은 "되돌릴 수 있는 이상"이다. 레벨이
                 // 같아야 outcome= 라벨로 성공/실패 비율을 뽑을 수 있다.
@@ -38,7 +35,7 @@ class PersistAnalysisResultService(
                     "분석 결과 저장: analysisId={}, noteId={}, outcome=FAILED, errorCode={}",
                     analysisId,
                     job.noteId,
-                    request.error.code,
+                    request.code,
                 )
             }
         }
@@ -52,7 +49,11 @@ class PersistAnalysisResultService(
      * `findByIdForUpdate`가 잡은 **같은 트랜잭션 안에서** 확인해야 두 콜백이 겹쳐 들어와도 한쪽이
      * 락을 기다렸다가 이미 종료된 것을 본다.
      */
-    private fun persistSucceeded(analysisId: String, job: AnalysisJob, request: AnalysisSucceededCallback) {
+    private fun persistSucceeded(
+        analysisId: String,
+        job: AnalysisJob,
+        request: PersistAnalysisResultCommand.Succeeded,
+    ) {
         if (job.isTerminal()) {
             log.info(
                 "이미 종료된 잡의 중복 callback을 무시한다: analysisId={}, noteId={}, status={}",
@@ -163,11 +164,11 @@ class PersistAnalysisResultService(
 
     private data class CandidatePair(val candidateId: String, val revision: Long)
 
-    private data class OrderedSource(val source: CandidateRevisionReferencePayload, val order: Int)
+    private data class OrderedSource(val source: PersistAnalysisResultCommand.Candidate, val order: Int)
 
     private data class ItemToPersist(
         val item: MeetingItem,
         val evidence: List<String>,
-        val sources: List<CandidateRevisionReferencePayload>,
+        val sources: List<PersistAnalysisResultCommand.Candidate>,
     )
 }

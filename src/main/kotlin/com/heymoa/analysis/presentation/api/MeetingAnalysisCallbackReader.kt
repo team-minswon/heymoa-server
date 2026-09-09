@@ -1,0 +1,63 @@
+package com.heymoa.analysis.presentation.api
+
+import com.fasterxml.jackson.core.JsonProcessingException
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.module.kotlin.readValue
+import com.heymoa.analysis.application.dto.MeetingAnalysisResult
+import com.heymoa.analysis.application.dto.ReceiveMeetingAnalysisCommand
+import com.heymoa.analysis.application.exception.MeetingAnalysisResultInvalidException
+import com.heymoa.analysis.application.exception.rejectReasons
+import com.heymoa.analysis.domain.MeetingAnalysisRegion
+import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
+import com.heymoa.analysis.domain.MeetingAnalysisStatus
+import com.heymoa.analysis.domain.MeetingRegionStatus
+import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
+import com.heymoa.analysis.infra.ai.meetingAnalysisReader
+import com.heymoa.analysis.presentation.api.dto.MeetingEvaluationResultRequest
+import com.heymoa.analysis.presentation.api.dto.MeetingRelationsResultRequest
+import com.heymoa.common.domain.reject
+import com.heymoa.common.presentation.api.validation.check
+import jakarta.validation.Validator
+import org.springframework.stereotype.Component
+
+/** 종결 callback 을 읽습니다. 영수증은 [MeetingAnalysisResponseReader] 가, 영역 결과는 결과 DTO 의 validator 규칙이 봅니다. */
+@Component
+class MeetingAnalysisCallbackReader(
+    mapper: ObjectMapper,
+    private val receipts: MeetingAnalysisResponseReader,
+    private val validator: Validator,
+) {
+    private val relations = mapper.meetingAnalysisReader(MeetingRelationsResultRequest::class.java)
+    private val evaluation = mapper.meetingAnalysisReader(MeetingEvaluationResultRequest::class.java)
+
+    fun read(body: String): ReceiveMeetingAnalysisCommand {
+        val payload = receipts.payload(body)
+        reject(
+            MeetingAnalysisRejectReason.NOT_TERMINAL to (payload.status != MeetingAnalysisStatus.TERMINAL),
+            MeetingAnalysisRejectReason.RESULT_MISSING to
+                payload.regions.any { it.status == MeetingRegionStatus.SUCCEEDED && it.result == null },
+        ) { MeetingAnalysisResultInvalidException(it) }
+        val results = payload.results().mapValues { (region, result) -> result(region, result) }
+        return ReceiveMeetingAnalysisCommand(payload.toReceipt(), results, body)
+    }
+
+    private fun result(
+        region: MeetingAnalysisRegion,
+        node: com.fasterxml.jackson.databind.JsonNode,
+    ): MeetingAnalysisResult {
+        val request = try {
+            when (region) {
+                MeetingAnalysisRegion.RELATIONS -> relations.readValue<MeetingRelationsResultRequest>(node)
+                MeetingAnalysisRegion.EVALUATION -> evaluation.readValue<MeetingEvaluationResultRequest>(node)
+            }
+        } catch (_: JsonProcessingException) {
+            throw MeetingAnalysisResultInvalidException(MeetingAnalysisRejectReason.FORMAT_INVALID)
+        }
+        validator.check(request) { MeetingAnalysisResultInvalidException(rejectReasons(it)) }
+        return when (request) {
+            is MeetingRelationsResultRequest -> request.toResult()
+            is MeetingEvaluationResultRequest -> request.toResult()
+            else -> throw MeetingAnalysisResultInvalidException(MeetingAnalysisRejectReason.FORMAT_INVALID)
+        }
+    }
+}

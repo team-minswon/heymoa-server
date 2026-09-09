@@ -8,6 +8,8 @@ interface DiarizationJobRepository {
 
     fun findById(id: String): DiarizationJob?
 
+    fun findByIdForUpdate(id: String): DiarizationJob?
+
     fun findByNoteId(noteId: String): DiarizationJob?
 
     fun findByProviderJobId(providerJobId: String): DiarizationJob?

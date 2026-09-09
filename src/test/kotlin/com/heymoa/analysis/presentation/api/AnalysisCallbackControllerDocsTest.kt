@@ -33,7 +33,7 @@ class AnalysisCallbackControllerDocsTest : AbstractDocsTest() {
 
     @Test
     fun `성공 callback을 수신한다`() {
-        val captured = slot<com.heymoa.analysis.presentation.api.dto.AnalysisCallbackRequest>()
+        val captured = slot<com.heymoa.analysis.application.dto.PersistAnalysisResultCommand>()
         every { service(DocsFixtures.ANALYSIS_ID, capture(captured)) } just Runs
 
         val body = """

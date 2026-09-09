@@ -31,7 +31,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 import java.time.Instant
 
 class PersistAnalysisResultServiceIT(
-    private val service: PersistAnalysisResultService,
+    private val persist: PersistAnalysisResultService,
     private val analysisJobJpaRepository: AnalysisJobJpaRepository,
     private val meetingItemJpaRepository: MeetingItemJpaRepository,
     private val meetingItemEvidenceJpaRepository: MeetingItemEvidenceJpaRepository,
@@ -41,6 +41,9 @@ class PersistAnalysisResultServiceIT(
     private val jdbcTemplate: JdbcTemplate,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
+    private fun service(id: String, request: com.heymoa.analysis.presentation.api.dto.AnalysisCallbackRequest) =
+        persist(id, request.toCommand())
+
     @Test
     fun `SUCCEEDED callback의 항목과 근거를 저장하고 상태를 전이한다`() {
         val job = savePendingJob()
