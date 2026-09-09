@@ -193,7 +193,7 @@ ProjectComparisonReadyExchangeIT는 후속 성공 비교 교환을 위한 별도
 
 AI 실제 원문 교환의 성공 결과를 미승인 요청에 보관합니다. 비교 DTO는 성공·실패를 함께 표현하고 관계/명시 효과/미해결 항목을 읽습니다. presentation에서 고정 값 형식과 필수/생략/null을 검사하고, application에는 검토 참조·승인 참조와 각각의 근거 사용 목록만 전달합니다. 변경 값의 생략/명시 null과 생성 당시 관계 이름·정의 버전은 callback 원문으로 보존합니다. 이 단위는 승인 효과를 적용하거나 원장·승인 지식을 변경하지 않습니다.
 
-ProjectComparisonRequestReader는 보관 요청을 검토 항목별 포함 여부·revision·인용, 승인 항목별 revision·근거, 전체 전사 ID의 읽기 DTO로 복원합니다. ReceiveProjectComparisonCallbackService는 기존 프로젝트 → 요청 잠금/멱등 경계를 유지하며 그 요청의 출처 범위에 대한 참조만 대조합니다. 관계 kind의 허용 의미·방향 판단을 서버에 추가하지 않고 type=REVIEW→APPROVED라는 전송 형식과 저장 출처만 확인합니다. 새 DB 표/컬럼, 범용 Validator는 없습니다.
+ProjectComparisonRequestReader는 보관 요청을 검토 항목별 포함 여부·revision, 승인 항목별 revision·근거, 전체 전사 ID의 읽기 DTO로 복원합니다. ReceiveProjectComparisonCallbackService는 기존 프로젝트 → 요청 잠금/멱등 경계를 유지하며 그 요청의 출처 범위에 대한 참조만 대조합니다. 관계 kind의 허용 의미·방향 판단을 서버에 추가하지 않고 type=REVIEW→APPROVED라는 전송 형식과 저장 출처만 확인합니다. 새 DB 표/컬럼, 범용 Validator는 없습니다.
 
 실제 성공 callback을 무수정 fixture로 보존하고 서버 HTTP+PG에서 두 번 204, 늦은 receipt, 근거·revision·포함 항목 변조 롤백, 현재 원본 판 변경 후 과거 요청 보관과 승인 지식 무변경을 검증합니다. DTO는 내용/current/taskStatus의 생략 허용·명시 null 거절과 담당/기한의 명시 null 보존을 확인합니다. 성공 교환 뒤에 별도 승인 트랜잭션을 연결하며 원본 삭제 정책은 미정 그대로입니다.
 
@@ -201,3 +201,11 @@ ProjectComparisonRequestReader는 보관 요청을 검토 항목별 포함 여�
 3e 검증은 실제 성공 callback HTTP·PG 1개와 기존 요약/실패 HTTP 2개, nullable 필수·명시 효과 Reader 회귀를 포함하여 최종 문서화/수신/normalizer/enum 269개가 통과했습니다. clean 이후 Kotlin 컴파일러 메모리 부족으로 중단되어 실행 옵션 `-Pkotlin.daemon.jvmargs=-Xmx2g`만 추가해 재개했습니다. 저장소 빌드 설정은 바꾸지 않았고 전체 build는 반복하지 않았습니다. 생성 계약은 58경로 중 프로젝트 internal callback만 변경되며 public 도달 schema 62개는 동일합니다. restdocs가 병합한 결과 필드의 목적·성공/실패 분기만 전용 schema normalizer로 복원했습니다. 생성 YAML을 JSON Schema로 nullable 변환하여 실제 callback 세 개와 합성 요약 실패, 필수 필드 누락/효과 null/문자열 boolean 거절을 대조했습니다.
 
 성공 서버 교환 파일은 `/tmp/pro-34-app462-ready-comparison-callback-http/{callback.json,server-receipt.json}`입니다. 원본 callback SHA-256은 `de0b981994273f267230f2328012106957ecc1ddd70aaf9ac664b551e70dd0a7`이며 원본 AI 바이트·서버 export·보관 callback이 같습니다. 보관 요청을 복원한 수신 fixture이고 승인 표는 모두 0건을 유지합니다. 승인 통합·실모델 품질 검증으로 확대하지 않습니다.
+
+### 3e 소비자 경계 정정: REVIEW 전사 인용
+
+24b85e96의 검토 항목별 기존 인용 대조는 AI 계약보다 좁았습니다. REVIEW는 보관 요청의 포함된 itemId/revision인지 확인하고, 관계 citations와 효과 support.citations는 보관된 회의 입력 전체 전사 ID에 대조합니다. 해당 검토 항목에 이미 붙은 인용일 필요는 없습니다. APPROVED의 approvedEvidence는 기존대로 해당 승인 항목의 근거에 대조합니다. 전사가 검토 항목을 의미상 뒷받침하는지는 AI 책임입니다.
+
+기존 교환 원문 네 파일은 변경하지 않습니다. 별도 요청 ID로 보관 입력에 두 번째 합성 전사를 추가하고 검토 항목의 인용은 유지한 HTTP/PG 회귀에서, 관계와 support가 두 번째 전사를 참조할 때 수정 전 400을 재현했습니다. 이는 서버 저장 경계 회귀이며 새 AI 실행 또는 전체 준비 사실의 검증으로 보지 않습니다. 외부 전사·다른 revision·제외 항목의 거절도 유지합니다.
+
+수정 후 HTTP/PG·Reader·Docs 관련 249개와 spotlessCheck, clean openapi3가 통과했습니다. 생성 계약 58경로와 필드 구조는 그대로이며 비교 성공 결과의 citations 설명 세 곳만 정정했습니다. 필수 nullable result/error 회귀와 원본 callback 재전달도 통과했습니다. 전체 build는 이번 checkpoint에서 반복하지 않았습니다.

@@ -16,10 +16,9 @@ class ProjectComparisonRequestReader(private val mapper: ObjectMapper) {
         val input = reader.readValue<ProjectComparisonAnalysisApiRequest>(body).inputs
         val meeting = mapper.treeToValue(input.meeting, Meeting::class.java)
         ProjectComparisonSourceScope(
-            meeting.reviewSnapshot.items.filter { it.included }.associate {
-                KnowledgeReference(it.reference.itemId, it.reference.revision) to
-                    it.citations.map { cite -> cite.segmentId }.toSet()
-            },
+            meeting.reviewSnapshot.items.filter { it.included }.map {
+                KnowledgeReference(it.reference.itemId, it.reference.revision)
+            }.toSet(),
             input.project.items.filter { it.current }.associate { it.reference.toReference() to it.evidence.toSet() },
             meeting.utterances.map { it.id }.toSet(),
         )
@@ -37,11 +36,8 @@ class ProjectComparisonRequestReader(private val mapper: ObjectMapper) {
     private data class Review(val items: List<Item>)
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    private data class Item(val reference: Reference, val included: Boolean, val citations: List<Citation>)
+    private data class Item(val reference: Reference, val included: Boolean)
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     private data class Reference(val itemId: String, val revision: Long)
-
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    private data class Citation(val segmentId: String)
 }

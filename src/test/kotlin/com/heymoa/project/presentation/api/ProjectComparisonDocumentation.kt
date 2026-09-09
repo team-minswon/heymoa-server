@@ -52,7 +52,7 @@ internal object ProjectComparisonDocumentation {
             "조건. 미지정은 null",
             nullable = true,
         )
-        ids("result.relations[].citations", "검토 항목의 전사 근거")
+        ids("result.relations[].citations", "보관된 회의 입력 전체에 존재하는 전사 근거")
         ids("result.relations[].approvedEvidence", "승인 항목의 근거")
         reference("result.updates[].target", ProjectComparisonReferenceType.APPROVED)
         add(
@@ -150,7 +150,7 @@ internal object ProjectComparisonDocumentation {
             )
         }
         reference("$path.item", ProjectComparisonReferenceType.REVIEW)
-        ids("$path.citations", "검토 항목의 실제 전사 근거. 하나 이상")
+        ids("$path.citations", "보관된 회의 입력 전체에 존재하는 전사 근거. 하나 이상")
     }
 
     private fun MutableList<FieldDescriptor>.ids(path: String, description: String) {

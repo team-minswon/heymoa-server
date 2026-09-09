@@ -77,6 +77,23 @@ class ProjectComparisonCallbackExchangeApiTest(
             .body(original.deepCopy().put("requestId", excludedId).toString())
             .post("/internal/v1/callbacks/project-analyses/$excludedId").then().statusCode(400)
         assertThat(requests.findById(excludedId)?.callbackBody).isNull()
+        // 항목의 기존 인용에 없더라도 보관된 회의 입력에 있는 전사는 참조할 수 있습니다.
+        val extendedId = io.hypersistence.tsid.TSID.Factory.getTsid().toString()
+        val secondSegmentId = io.hypersistence.tsid.TSID.Factory.getTsid().toString()
+        val extendedInput = (mapper.readTree(body) as ObjectNode).put("requestId", extendedId)
+        val utterances = extendedInput["inputs"]["meeting"]["utterances"] as
+            com.fasterxml.jackson.databind.node.ArrayNode
+        utterances.add((utterances[0] as ObjectNode).deepCopy().put("id", secondSegmentId))
+        save(extendedId, extendedInput.toString())
+        val extendedCallback = original.deepCopy().put("requestId", extendedId)
+            .put("runId", io.hypersistence.tsid.TSID.Factory.getTsid().toString())
+        (extendedCallback["result"]["relations"][0] as ObjectNode)
+            .putArray("citations").add(secondSegmentId)
+        (extendedCallback["result"]["updates"][0]["support"][0] as ObjectNode)
+            .putArray("citations").add(secondSegmentId)
+        given().header("X-Internal-Token", "test-internal-token").body(extendedCallback.toString())
+            .post("/internal/v1/callbacks/project-analyses/$extendedId").then().statusCode(204)
+        assertThat(requests.findById(extendedId)?.callbackBody).isEqualTo(extendedCallback.toString())
         // 현재 판이 변해도 원본은 저장 요청의 판으로만 검증합니다.
         jdbc.update("UPDATE projects SET description_revision=description_revision+1 WHERE id=?", project.projectId)
         val before = approvedCounts(project.projectId)

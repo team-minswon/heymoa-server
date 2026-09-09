@@ -8,12 +8,12 @@ data class ProjectComparisonClaims(val review: List<Claim>, val approved: List<C
 }
 
 data class ProjectComparisonSourceScope(
-    val review: Map<KnowledgeReference, Set<String>>,
+    val review: Set<KnowledgeReference>,
     val approved: Map<KnowledgeReference, Set<String>>,
     val segments: Set<String>,
 ) {
     fun contains(claims: ProjectComparisonClaims): Boolean = claims.review.all {
-        review[it.reference]?.containsAll(it.evidence) == true && segments.containsAll(it.evidence)
+        it.reference in review && segments.containsAll(it.evidence)
     } && claims.approved.all {
         approved[it.reference]?.containsAll(it.evidence) == true
     }
