@@ -2,7 +2,9 @@ package com.heymoa.project.application
 
 import com.heymoa.analysis.application.MeetingReviewAccessHandler
 import com.heymoa.analysis.application.ReadMeetingAnalysisSourceHandler
+import com.heymoa.analysis.application.ReadMeetingRelationsReadinessHandler
 import com.heymoa.analysis.application.ReadMeetingReviewSnapshotHandler
+import com.heymoa.analysis.domain.MeetingRelationsReadiness
 import com.heymoa.common.domain.reject
 import com.heymoa.project.application.dto.MeetingApprovalBasis
 import com.heymoa.project.application.dto.MeetingApprovalBasisCommand
@@ -27,6 +29,7 @@ class ReadMeetingApprovalBasisHandler(
     private val meetingAccess: MeetingReviewAccessHandler,
     private val meetings: ReadMeetingAnalysisSourceHandler,
     private val reviews: ReadMeetingReviewSnapshotHandler,
+    private val relations: ReadMeetingRelationsReadinessHandler,
     private val requests: ProjectAnalysisRequestRepository,
     private val knowledge: ReadProjectKnowledgeHandler,
     private val inputs: ProjectComparisonRequestReader,
@@ -62,6 +65,8 @@ class ReadMeetingApprovalBasisHandler(
             MeetingApprovalConflictReason.COMPARISON_REQUEST_UNKNOWN to (request == null),
         ) { ProjectKnowledgeConflictException(it) }
         requireNotNull(request)
+        val readiness = relations(command.noteId, review.revision)
+        reject(readiness to (readiness != MeetingRelationsReadiness.READY)) { ProjectKnowledgeConflictException(it) }
         val result = request.callbackBody?.let(results::read)
         reject(
             MeetingApprovalConflictReason.COMPARISON_REQUEST_MISMATCH to (

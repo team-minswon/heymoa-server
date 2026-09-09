@@ -1,5 +1,8 @@
 package com.heymoa.support.fixture
 
+import com.heymoa.analysis.domain.MeetingAnalysisRequest
+import com.heymoa.analysis.domain.MeetingRegionStatus
+import com.heymoa.analysis.infra.persistence.MeetingAnalysisRequestJpaRepository
 import com.heymoa.note.domain.Note
 import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.project.domain.Project
@@ -11,6 +14,7 @@ import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
 import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
+import io.hypersistence.tsid.TSID
 import org.springframework.stereotype.Component
 import java.util.UUID
 
@@ -38,6 +42,7 @@ class Fixtures(
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
     private val projectJpaRepository: ProjectJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
+    private val meetingAnalysisRequestJpaRepository: MeetingAnalysisRequestJpaRepository,
 ) {
     // ── 조각 ──────────────────────────────────────────────
 
@@ -60,6 +65,43 @@ class Fixtures(
 
     fun note(project: Project, title: String = "회의"): Note =
         noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), title))
+
+    /**
+     * 회의 분석 요청 하나. 요청 본문은 [MeetingAnalysisRequestReader] 가, callback 은 [MeetingAnalysisResponseReader] 가
+     * 읽을 최소 모양이다. `callback = false` 면 종결 전 요청이다. RELATIONS 만 [relations] 로 바꿀 수 있다.
+     */
+    fun meetingAnalysis(
+        note: Note,
+        userId: String,
+        reviewRevision: Long? = null,
+        relations: MeetingRegionStatus = MeetingRegionStatus.SUCCEEDED,
+        callback: Boolean = true,
+    ): MeetingAnalysisRequest {
+        val noteId = requireNotNull(note.id)
+        val requestId = TSID.Factory.getTsid().toString()
+        val review =
+            reviewRevision?.let { """"reviewSnapshot":{"id":"${TSID.Factory.getTsid()}","revision":$it,"items":[]},""" }
+                ?: ""
+        val body = """{"requestId":"$requestId","previousRunId":null,"requestedRegions":["RELATIONS","EVALUATION"],""" +
+            """"inputs":{"noteId":"$noteId","projectId":"${note.projectId}",$review"proposals":[],"utterances":[]}}"""
+        val relationsRegion = if (relations == MeetingRegionStatus.SUCCEEDED) {
+            """{"region":"RELATIONS","status":"SUCCEEDED","resultVersion":"${TSID.Factory.getTsid()}"}"""
+        } else {
+            """{"region":"RELATIONS","status":"FAILED","error":{"code":"MODEL","message":"fixture"}}"""
+        }
+        val runId = TSID.Factory.getTsid().toString()
+        val receipt =
+            """{"requestId":"$requestId","runId":"$runId","noteId":"$noteId","projectId":"${note.projectId}",""" +
+                """"inputVersion":"fixture-input","previousRunId":null,"status":"TERMINAL",""" +
+                """"requestedRegions":["RELATIONS","EVALUATION"],"regions":[$relationsRegion,""" +
+                """{"region":"EVALUATION","status":"SUCCEEDED","resultVersion":"${TSID.Factory.getTsid()}"}],"retainedResults":[]}"""
+        val request = MeetingAnalysisRequest.create(requestId, noteId, userId, "{}", body)
+        if (callback) {
+            request.bindExecution(runId, "fixture-input")
+            request.storeCallback(receipt)
+        }
+        return meetingAnalysisRequestJpaRepository.saveAndFlush(request)
+    }
 
     // ── 조합 ──────────────────────────────────────────────
 

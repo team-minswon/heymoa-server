@@ -75,6 +75,7 @@ class ApproveMeetingReviewControllerApiTest(
                 ),
             ),
         )
+        fixtures.meetingAnalysis(f.note, f.userId, review.revision)
         val comparisonId = id()
         val runId = id()
         val resultVersion = id()

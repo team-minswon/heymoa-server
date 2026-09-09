@@ -112,6 +112,7 @@ class ApproveMeetingReviewServiceIT(
                 ),
             ),
         )
+        fixtures.meetingAnalysis(f.note, f.userId, review.revision)
         action = KnowledgeReference(review.items[0].itemId, 1)
         mention = KnowledgeReference(review.items[1].itemId, 1)
         val comparisonId = id()

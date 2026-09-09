@@ -65,6 +65,7 @@ class ReadMeetingApprovalBasisHandlerIT(
         f.note.endMeetingBy(f.userId, Instant.now())
         notes.save(f.note)
         val review = createReview(f.userId, f.noteId)
+        fixtures.meetingAnalysis(f.note, f.userId, review.revision)
         command = MeetingApprovalBasisCommand(
             f.userId, f.workspaceId, f.projectId, f.noteId, 0, 0, review.id, review.revision,
             TSID.Factory.getTsid().toString(), TSID.Factory.getTsid().toString(), TSID.Factory.getTsid().toString(),
