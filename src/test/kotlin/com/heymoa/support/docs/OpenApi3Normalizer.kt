@@ -53,6 +53,7 @@ object OpenApi3Normalizer {
         addCommonComponents(root)
         normalizeOperations(root, resources)
         normalizeAnalysisCallbackSchema(root)
+        ProjectAnalysisCallbackSchemas.normalize(root)
         normalizeAnalysisCandidateLedgerSchemas(root)
         normalizeProposalSchemas(root)
         normalizeEventStreamSchemas(root)

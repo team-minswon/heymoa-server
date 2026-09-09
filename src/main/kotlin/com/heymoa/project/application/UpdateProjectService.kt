@@ -18,7 +18,7 @@ class UpdateProjectService(
     @Transactional
     operator fun invoke(command: UpdateProjectCommand): ProjectResult {
         workspaceAccessHandler.requireMember(command.workspaceId, command.userId)
-        val project = projectRepository.findByIdAndWorkspaceId(command.projectId, command.workspaceId)
+        val project = projectRepository.findByIdAndWorkspaceIdForUpdate(command.projectId, command.workspaceId)
             ?: throw ProjectNotFoundException()
         project.update(command.name, command.description)
         val result = ProjectResult.from(project)
