@@ -5,6 +5,10 @@ import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.infra.persistence.MeetingAnalysisRequestJpaRepository
 import com.heymoa.note.domain.Note
 import com.heymoa.note.infra.persistence.NoteJpaRepository
+import com.heymoa.project.application.ApprovedKnowledgeRepository
+import com.heymoa.project.domain.ApprovedKnowledgeItem
+import com.heymoa.project.domain.ApprovedKnowledgeRelation
+import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.MeetingApproval
 import com.heymoa.project.domain.Project
 import com.heymoa.project.infra.persistence.MeetingApprovalJpaRepository
@@ -46,6 +50,7 @@ class Fixtures(
     private val noteJpaRepository: NoteJpaRepository,
     private val meetingAnalysisRequestJpaRepository: MeetingAnalysisRequestJpaRepository,
     private val meetingApprovalJpaRepository: MeetingApprovalJpaRepository,
+    private val approvedKnowledgeRepository: ApprovedKnowledgeRepository,
 ) {
     // ── 조각 ──────────────────────────────────────────────
 
@@ -120,6 +125,29 @@ class Fixtures(
             f.userId,
             requestBody,
             approvalVersion,
+        ),
+    )
+
+    /**
+     * 승인 항목 둘을 잇는 관계. 판은 둘 다 1 이다 — 관계 자체를 보는 검사는 항목 판을 안 읽는다.
+     * 판이 걸린 검사는 [ApprovedKnowledgeRelation.create] 를 직접 부른다.
+     */
+    fun approvedRelation(
+        projectId: String,
+        approvalId: String,
+        source: ApprovedKnowledgeItem,
+        target: ApprovedKnowledgeItem,
+        kind: String = "CAUSES",
+    ): ApprovedKnowledgeRelation = approvedKnowledgeRepository.saveRelation(
+        ApprovedKnowledgeRelation.create(
+            projectId,
+            approvalId,
+            KnowledgeReference(requireNotNull(source.id), 1),
+            KnowledgeReference(requireNotNull(target.id), 1),
+            kind,
+            "관계 이름",
+            1,
+            "관계 이유",
         ),
     )
 

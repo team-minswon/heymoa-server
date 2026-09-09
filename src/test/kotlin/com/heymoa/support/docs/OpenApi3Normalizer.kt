@@ -998,6 +998,10 @@ object OpenApi3Normalizer {
         items.put("type", attributes.path(DocsAttribute.ITEM_TYPE).asText())
         copyAttribute(attributes, DocsAttribute.ITEM_PATTERN, items, "pattern")
         copyAttribute(attributes, DocsAttribute.ITEM_EXAMPLE, items, "example")
+        // 응답 필드는 descriptor 타입이 이미 array 를 준다. **query 파라미터는 못 준다** —
+        // restdocs-api-spec 의 parameter 타입에 array 가 없어서, 반복 파라미터가 단일 문자열로
+        // 생성되고 계약을 읽는 쪽이 목록을 표현할 수 없게 된다.
+        schema.put("type", "array")
         schema.set<ObjectNode>("items", items)
     }
 
@@ -1031,6 +1035,12 @@ object OpenApi3Normalizer {
             parameter.put("required", location == "path" || !descriptor.optional)
             val schema = parameter.objectNode("schema")
             applyAttributes(schema, descriptor)
+            // 반복 query 파라미터는 `a=1&a=2` 로 나간다. 기본값과 같지만 계약에 적어야 생성기가
+            // 배열을 그 형태로 직렬화한다.
+            if (schema.path("type").asText() == "array" && location == "query") {
+                parameter.put("style", "form")
+                parameter.put("explode", true)
+            }
             descriptor.attributes.get(DocsAttribute.EXAMPLE)?.let { parameter.set<JsonNode>("example", it) }
             schema.remove("example")
         }

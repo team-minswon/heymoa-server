@@ -44,6 +44,7 @@ class SendAgentChatMessageService(
                 turnId,
                 chat.workspaceId,
                 scope,
+                userId,
                 requestedBy,
                 message,
                 credentials.credentials,

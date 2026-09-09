@@ -3,6 +3,7 @@ package com.heymoa.project.presentation.api
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
+import com.heymoa.project.application.ExpandProjectKnowledgeRelationsService
 import com.heymoa.project.application.GetProjectKnowledgeService
 import com.heymoa.project.application.ListProjectKnowledgeService
 import com.heymoa.project.application.ReadProjectConceptSummaryService
@@ -15,8 +16,13 @@ import com.heymoa.project.application.dto.ProjectKnowledgeListQuery
 import com.heymoa.project.application.dto.ProjectKnowledgeListResult
 import com.heymoa.project.application.dto.ProjectKnowledgePage
 import com.heymoa.project.application.dto.ProjectKnowledgeRelation
+import com.heymoa.project.application.dto.ProjectKnowledgeRelationsQuery
+import com.heymoa.project.application.dto.ProjectKnowledgeRelationsResult
+import com.heymoa.project.application.dto.RelationDirection
+import com.heymoa.project.application.dto.TraversedKnowledgeRelation
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeItemNotFoundException
+import com.heymoa.project.application.exception.ProjectKnowledgeTraversalInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
 import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.KnowledgeTaskStatus
@@ -57,6 +63,8 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
 
     @MockkBean private lateinit var detail: GetProjectKnowledgeService
 
+    @MockkBean private lateinit var expand: ExpandProjectKnowledgeRelationsService
+
     @MockkBean private lateinit var summary: ReadProjectConceptSummaryService
 
     private val project = DocsFixtures.PROJECT_ID
@@ -72,6 +80,30 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
         KnowledgeTaskStatus.OPEN,
         "디자인 팀",
         "다음 회의 전",
+        listOf(DocsFixtures.SEGMENT_ID),
+    )
+
+    /** 확장 예시의 반대쪽 끝점. **관계의 양 끝이 `items` 에 다 있어야 한다** — 소비자가 끝점이 빠진 응답을 거절한다. */
+    private val endpointItem = ProjectKnowledgeItem(
+        KnowledgeReference(DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID, 1),
+        ProposalKind.DECISION,
+        "확정된 결정",
+        true,
+        null,
+        null,
+        null,
+        listOf(DocsFixtures.SEGMENT_ID),
+    )
+    private val traversed = ProjectKnowledgeRelation(
+        DocsFixtures.KNOWLEDGE_RELATION_ID,
+        item.reference,
+        KnowledgeReference(DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID, 1),
+        "NEW_KIND",
+        "생성 당시 이름",
+        4,
+        "관계 이유",
+        "관계 조건",
+        true,
         listOf(DocsFixtures.SEGMENT_ID),
     )
 
@@ -671,18 +703,227 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
             )
     }
 
+    @Test
+    fun `관계 확장의 홉과 잘림 계약을 생성합니다`() {
+        every { expand(user, workspace, project, relationsQuery()) } returns
+            ProjectKnowledgeRelationsResult(
+                4,
+                listOf(TraversedKnowledgeRelation(1, traversed)),
+                listOf(item, endpointItem),
+                true,
+                2,
+            )
+        mockMvc.perform(
+            get("$base/relations", project).header("X-Internal-Token", "test-internal-token")
+                .param("workspaceId", workspace).param("requestedBy", user).param("approvalVersion", "4")
+                .param("itemId", itemId).param("direction", "BOTH").param("kind", "NEW_KIND")
+                .param("hops", "2").param("limit", "50").param("currentOnly", "true"),
+        )
+            .andExpect(status().isOk).andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+            .andExpect(jsonPath("$.data.relations[0].hop").value(1))
+            .andExpect(jsonPath("$.data.truncatedAtHop").value(2))
+            // 관계의 양 끝점이 모두 items 에 있어야 한다.
+            .andExpect(jsonPath("$.data.items[0].reference.itemId").value(itemId))
+            .andExpect(jsonPath("$.data.items[1].reference.itemId").value(DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID))
+            .andDo(
+                document(
+                    "expandProjectKnowledgeRelations_Success",
+                    resourceDetails = operationDetails("expandProjectKnowledgeRelations")
+                        .responseSchema(Schema("ProjectKnowledgeRelationsResponse")),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("projectId", "선택 프로젝트", project)),
+                        queryParameters(*traversalParameters()),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                number("data.approvalVersion", "이 결과의 승인 기준 판", 0),
+                                fieldWithPath("data.relations")
+                                    .description("닿은 관계. 홉이 붙고 근거는 없습니다")
+                                    .type(JsonFieldType.ARRAY),
+                                *traversedRelationFields("data.relations[]"),
+                                fieldWithPath("data.items")
+                                    .description("돌려준 관계의 끝점 항목. 근거는 없습니다")
+                                    .type(JsonFieldType.ARRAY),
+                                *traversedItemFields("data.items[]"),
+                                bool("data.truncated", "상한에 걸려 멈췄는지. 이어 읽을 페이지라는 뜻이 아닙니다"),
+                                fieldWithPath("data.truncatedAtHop")
+                                    .description("멈춘 홉. 안 잘렸으면 null")
+                                    .docsField(
+                                        JsonFieldType.NUMBER,
+                                        optional = true,
+                                        contractRequired = true,
+                                        nullable = true,
+                                        format = "int32",
+                                        minimum = 1,
+                                    ),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+        verify(exactly = 1) { expand(user, workspace, project, relationsQuery()) }
+    }
+
+    @Test
+    fun `관계 확장의 판 충돌과 없는 항목을 문서화합니다`() {
+        every { expand(user, workspace, project, relationsQuery()) } throws ProjectKnowledgeConflictException()
+        documentRelationsError("ProjectKnowledgeConflictException", 409, "PROJECT_KNOWLEDGE_CONFLICT")
+        every { expand(user, workspace, project, relationsQuery()) } throws ProjectKnowledgeItemNotFoundException()
+        documentRelationsError("ProjectKnowledgeItemNotFoundException", 404, "NOT_FOUND")
+    }
+
+    @Test
+    fun `관계 확장은 설정 상한을 넘으면 요청 오류입니다`() {
+        every { expand(user, workspace, project, relationsQuery()) } throws
+            ProjectKnowledgeTraversalInvalidException()
+        documentRelationsError("BadRequest", 400, "BAD_REQUEST")
+    }
+
+    @Test
+    fun `관계 확장의 필수 값 누락과 중복 항목은 저장 조회를 호출하지 않습니다`() {
+        for (missing in listOf("approvalVersion", "itemId", "hops", "limit")) {
+            val parameters = mutableMapOf(
+                "approvalVersion" to "4",
+                "itemId" to itemId,
+                "hops" to "2",
+                "limit" to "50",
+            )
+            parameters.remove(missing)
+            val request = get("$base/relations", project).header("X-Internal-Token", "test-internal-token")
+                .param("workspaceId", workspace).param("requestedBy", user)
+            parameters.forEach { (name, value) -> request.param(name, value) }
+            mockMvc.perform(request).andExpect(status().isBadRequest)
+        }
+        mockMvc.perform(
+            get("$base/relations", project).header("X-Internal-Token", "test-internal-token")
+                .param("workspaceId", workspace).param("requestedBy", user).param("approvalVersion", "4")
+                .param("itemId", itemId).param("itemId", itemId).param("hops", "2").param("limit", "50"),
+        )
+            .andExpect(status().isBadRequest)
+        verify(exactly = 0) { expand(any(), any(), any(), any()) }
+    }
+
+    private fun documentRelationsError(error: String, code: Int, errorCode: String) {
+        mockMvc.perform(
+            get("$base/relations", project).header("X-Internal-Token", "test-internal-token")
+                .param("workspaceId", workspace).param("requestedBy", user).param("approvalVersion", "4")
+                .param("itemId", itemId).param("direction", "BOTH").param("kind", "NEW_KIND")
+                .param("hops", "2").param("limit", "50").param("currentOnly", "true"),
+        )
+            .andExpect(status().`is`(code)).andExpect(jsonPath("$.error.code").value(errorCode))
+            .andDo(
+                document(
+                    "expandProjectKnowledgeRelations_$error",
+                    resourceDetails = operationDetails("expandProjectKnowledgeRelations")
+                        .responseSchema(Schema("AppErrorResponse")),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("projectId", "선택 프로젝트", project)),
+                        queryParameters(*traversalParameters()),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+    }
+
+    private fun relationsQuery() = ProjectKnowledgeRelationsQuery(
+        4,
+        listOf(itemId),
+        RelationDirection.BOTH,
+        listOf("NEW_KIND"),
+        2,
+        50,
+        true,
+    )
+
+    private fun traversalParameters() = arrayOf(
+        tsidParameter("workspaceId", "runtime workspace. 실제 소속을 서버에서 대조합니다", workspace),
+        tsidParameter("requestedBy", "runtime 요청자. 현재 멤버 권한을 서버에서 대조합니다", user),
+        parameterWithName("approvalVersion")
+            .description("필수입니다. 판 고정이 이 조회의 계약이고 변경은 409")
+            .docsParameter(minimum = 0, example = 4, format = "int64"),
+        parameterWithName("itemId")
+            .description("확장을 시작할 항목. `itemId=A&itemId=B` 로 반복합니다. 판은 안 받습니다")
+            .docsParameter(
+                itemType = "string",
+                itemPattern = DocsFixtures.TSID_PATTERN,
+                itemExample = itemId,
+                example = itemId,
+            ),
+        parameterWithName("direction")
+            .description("확장 방향. 기본 BOTH")
+            .docsParameter(
+                optional = true,
+                example = "BOTH",
+                enumValues = RelationDirection.entries.map { it.name },
+            ),
+        parameterWithName("kind")
+            .description("관계 종류 필터. `kind=A&kind=B` 로 반복합니다. 서버는 뜻을 해석하지 않습니다")
+            .docsParameter(optional = true, itemType = "string", itemExample = "NEW_KIND", example = "NEW_KIND"),
+        parameterWithName("hops")
+            .description("넓힐 단계 수. 필수이며 설정 상한을 넘으면 400")
+            .docsParameter(minimum = 1, example = 2, format = "int32"),
+        parameterWithName("limit")
+            .description("돌려줄 관계 수 상한. 필수이며 설정 상한을 넘으면 400")
+            .docsParameter(minimum = 1, example = 50, format = "int32"),
+        parameterWithName("currentOnly")
+            .description("기본 true. false는 지난 관계도 포함합니다")
+            .docsParameter(optional = true, example = "true", enumValues = listOf("true", "false")),
+    )
+
+    private fun traversedRelationFields(prefix: String): Array<FieldDescriptor> = arrayOf(
+        fieldWithPath("$prefix.hop")
+            .description("이 관계에 처음 닿은 단계. 1부터")
+            .docsField(JsonFieldType.NUMBER, format = "int32", minimum = 1),
+        tsidField("$prefix.id", "승인 관계 ID", DocsFixtures.KNOWLEDGE_RELATION_ID),
+        *referenceFields("$prefix.source"),
+        *referenceFields("$prefix.target"),
+        string("$prefix.kind", "관계 종류. 열린 문자열입니다"),
+        string("$prefix.label", "생성 당시 관계 이름"),
+        number("$prefix.definitionVersion", "관계 정의 판", 1),
+        string("$prefix.reason", "관계 이유"),
+        string("$prefix.conditions", "관계 조건", true),
+        bool("$prefix.current", "현재 유효 여부"),
+    )
+
+    private fun traversedItemFields(prefix: String): Array<FieldDescriptor> = arrayOf(
+        *referenceFields("$prefix.reference"),
+        fieldWithPath("$prefix.kind")
+            .description("승인 항목 종류")
+            .docsField(JsonFieldType.STRING, enumValues = ProposalKind.entries.map { it.name }),
+        string("$prefix.content", "승인 내용"),
+        bool("$prefix.current", "현재 유효 여부. 업무 상태와 별개"),
+        // 배열 원소 하나라도 값이 null 이면 REST Docs 가 그 경로를 없는 것으로 본다. 실제 응답에는
+        // 키가 null 로 실리므로 계약에서는 required 로 남긴다.
+        fieldWithPath("$prefix.taskStatus")
+            .description("업무만 OPEN/COMPLETED/CANCELLED, 그 외 null")
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                contractRequired = true,
+                nullable = true,
+                enumValues = KnowledgeTaskStatus.entries.map { it.name },
+            ),
+        string("$prefix.assigneeText", "승인 담당 원문", true),
+        string("$prefix.dueText", "승인 기한 원문", true),
+    )
+
     private fun operationDetails(operation: String) = resourceDetails().tag("ProjectKnowledge")
         .summary(
             when (operation) {
                 "listProjectKnowledge" -> "프로젝트 승인 항목 목록"
                 "getProjectKnowledge" -> "승인 항목과 직접 관계·근거 조회"
+                "expandProjectKnowledgeRelations" -> "승인 관계 홉 제한 확장 조회"
                 else -> "프로젝트 개념 요약 조회"
             },
         )
         .description(
             when (operation) {
                 "listProjectKnowledge" -> "권한·프로젝트 소속을 확인합니다. ID 오름차순이며 이어 읽기의 승인 판 변경은 409입니다."
+
                 "getProjectKnowledge" -> "관계·전체 직접 근거는 독립 페이지입니다. limit=0 봉투는 null입니다. 승인 판 변경은 409입니다."
+
+                "expandProjectKnowledgeRelations" ->
+                    "항목 묶음에서 홉만큼 넓혀 관계와 끝점을 냅니다. 근거와 이어 읽기는 없고, 상한을 넘으면 잘림과 멈춘 홉을 싣습니다."
+
                 else -> "무변경 조회입니다. 최신 요청 상태와 마지막 성공을 분리하며 성공 기준 판이 현재와 다르면 stale=true입니다."
             },
         )
