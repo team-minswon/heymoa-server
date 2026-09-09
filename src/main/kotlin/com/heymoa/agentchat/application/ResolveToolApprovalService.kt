@@ -36,6 +36,7 @@ class ResolveToolApprovalService(
                 decision,
                 chat.workspaceId,
                 claimed.scope,
+                userId,
                 requestedBy,
                 claimed.message,
                 credentials.credentials,

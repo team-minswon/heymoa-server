@@ -14,3 +14,13 @@ data class ProjectKnowledgeDetailQuery(
     val relationLimit: Int = 50,
     val evidenceLimit: Int = 50,
 )
+
+data class ProjectKnowledgeRelationsQuery(
+    val approvalVersion: Long,
+    val itemIds: List<String>,
+    val direction: RelationDirection,
+    val kinds: List<String>,
+    val hops: Int,
+    val limit: Int,
+    val currentOnly: Boolean,
+)

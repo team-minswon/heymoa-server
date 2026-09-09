@@ -3,9 +3,63 @@ package com.heymoa.project.application
 import com.heymoa.project.application.dto.ProjectKnowledgeEvidence
 import com.heymoa.project.application.dto.ProjectKnowledgeItem
 import com.heymoa.project.application.dto.ProjectKnowledgeRelation
+import com.heymoa.project.application.dto.RelationDirection
 
 interface ProjectKnowledgeQueryDao {
     fun items(projectId: String): List<ProjectKnowledgeItem>
+
+    /** 항목 ID 오름차순 한 페이지. `after` 다음부터 `limit` 개를 DB 에서 자른다. */
+    fun itemPage(projectId: String, currentOnly: Boolean, after: String?, limit: Int): List<ProjectKnowledgeItem>
+
+    /** 커서가 그 조회가 보는 집합 안에 있나. 없는 커서를 첫 페이지로 흘려보내지 않기 위한 확인이다. */
+    fun itemExists(projectId: String, itemId: String, currentOnly: Boolean): Boolean
+
     fun relations(projectId: String): List<ProjectKnowledgeRelation>
+
+    /** 그 항목에 닿은 관계의 한 페이지. 방향을 가리지 않는다. */
+    fun relationsOfItem(projectId: String, itemId: String, after: String?, limit: Int): List<ProjectKnowledgeRelation>
+
+    fun relationOfItemExists(projectId: String, itemId: String, relationId: String): Boolean
+
     fun evidence(projectId: String): List<ProjectKnowledgeEvidence>
+
+    /**
+     * 그 항목 자신의 근거와, 그 항목에 닿은 **모든** 관계의 근거를 합친 ID 집합.
+     *
+     * **ID 를 먼저 모은다.** 합집합을 근거 표의 `WHERE` 에 서브쿼리로 걸면 플래너가 그 조건을 필터로
+     * 밀어, 프로젝트의 근거를 ID 순으로 전부 훑으며 맞는 것을 고른다. 만 개 규모에서 실측으로 확인했다.
+     */
+    fun evidenceIdsOfItem(projectId: String, itemId: String): Set<String>
+
+    /** 준 ID 의 근거를 ID 오름차순 한 페이지로. [evidenceIdsOfItem] 이 모은 집합을 받는다. */
+    fun evidenceByIds(
+        projectId: String,
+        evidenceIds: Collection<String>,
+        after: String?,
+        limit: Int,
+    ): List<ProjectKnowledgeEvidence>
+
+    /** 준 ID 중 이 프로젝트에 실제로 있는 것. frontier 에 섞인 남의 항목을 가려낸다. */
+    fun existingItemIds(projectId: String, itemIds: Collection<String>): Set<String>
+
+    /**
+     * 준 ID 의 항목. 판 여부를 가리지 않는다 — 상세 조회는 지난 판의 항목도 내고, 확장 조회의
+     * 끝점도 마찬가지다. **부르는 쪽이 ID 수를 제한한다** — 확장의 끝점은 관계 수의 두 배 이하이고
+     * 그 관계 수는 `project-knowledge.traversal` 이 묶는다.
+     */
+    fun itemsByIds(
+        projectId: String,
+        itemIds: Collection<String>,
+        withEvidence: Boolean = true,
+    ): List<ProjectKnowledgeItem>
+
+    /** 준 항목들이 그 방향의 끝점인 관계를 ID 오름차순으로 `limit` 개까지. 확장 한 홉이다. */
+    fun relationsTouching(
+        projectId: String,
+        itemIds: Collection<String>,
+        direction: RelationDirection,
+        kinds: Collection<String>,
+        currentOnly: Boolean,
+        limit: Int,
+    ): List<ProjectKnowledgeRelation>
 }

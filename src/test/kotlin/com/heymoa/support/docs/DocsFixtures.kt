@@ -18,6 +18,10 @@ object DocsFixtures {
     const val SEGMENT_ID = "0HZX2K7M9Q4AH"
     const val ANALYSIS_ID = "0K9GVJT2C4Q1Z"
     const val MEETING_ITEM_ID = "0HZX2K7M9Q4AN"
+
+    /** 승인 관계 하나와 그 반대쪽 끝점 항목. 관계 예시가 양 끝을 다 실어야 해서 항목이 둘 필요하다. */
+    const val KNOWLEDGE_RELATION_ID = "0K9GVJT2C4Q20"
+    const val OTHER_KNOWLEDGE_ITEM_ID = "0K9GVJT2C4Q21"
     const val NOTIFICATION_ID = "0HZX2K7M9Q4AJ"
     const val INVITATION_ID = "0HZX2K7M9Q4AK"
     const val MEMBER_NAME = "홍길동"

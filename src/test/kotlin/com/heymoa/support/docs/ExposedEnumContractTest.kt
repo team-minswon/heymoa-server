@@ -15,6 +15,7 @@ import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.notification.domain.NotificationType
 import com.heymoa.project.application.dto.KnowledgeReferenceType
+import com.heymoa.project.application.dto.RelationDirection
 import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.project.domain.ProjectAnalysisOutcome
 import com.heymoa.project.domain.ProjectAnalysisPurpose
@@ -65,6 +66,7 @@ class ExposedEnumContractTest {
             names<ProjectSummarySection>(),
         ).containsExactly("PURPOSE_SCOPE", "CONCEPTS", "DIRECTION", "OPEN_QUESTIONS")
         assertThat(names<ProjectAnalysisRunStatus>()).containsExactly("ACCEPTED", "RUNNING", "TERMINAL")
+        assertThat(names<RelationDirection>()).containsExactly("OUTGOING", "INCOMING", "BOTH")
         assertThat(names<KnowledgeReferenceType>()).containsExactly("REVIEW", "APPROVED")
         assertThat(names<ProjectRelationJudgment>()).containsExactly("PROPOSED", "UNCERTAIN")
         assertThat(names<ProjectAnalysisOutcome>()).containsExactly("PENDING", "SUCCEEDED", "FAILED")

@@ -102,6 +102,13 @@ analysis:
     interval: PT1M
     enabled: true
 
+project-knowledge:
+  # 승인 관계 확장 조회의 예산. 홉 하나가 질의 하나라 지연이 홉 수에 비례한다.
+  traversal:
+    max-hops: 3
+    max-frontier: 20
+    max-relations: 100
+
 agent-chat:
   # 승인 만료가 사라져(APP-487) approval-watchdog 이 통째로 갔다. 승인은 사람이 답할 때까지
   # 살고, 답 없는 대기를 끝내는 것은 「중지」 하나다.
