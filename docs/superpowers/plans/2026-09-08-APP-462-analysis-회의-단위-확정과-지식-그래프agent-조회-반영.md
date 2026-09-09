@@ -249,6 +249,21 @@ AI가 전후 요청 원문을 실제 HTTP+PG에서 실행한 뒤 반환한 after
 서버 산출물은 `/tmp/pro-34-app462-revision-callback-http/{callback.json,server-receipt.json}`입니다. requestId 0RJCD833DJR1J / runId 0RJCES6Z87WB9, callback SHA-256은 9d84306522195aa7baec1da2f64e641ae4454ca1cbc508f9ce4cc6b6b13c307e입니다. AI 원문·서버 export·PG 보관 callback의 바이트가 일치하고 원래 요청도 그대로입니다. 수신 fixture의 승인 항목/관계/근거는 각 0건이며 approvalVersion=3을 유지합니다. 이는 수정 후 요청의 수신 경계 증명이고, 전체 승인 상태를 복원하거나 승인 효과를 다시 적용한 검증은 아닙니다. 제품 코드·wire·기존 동결 교환 파일은 변경하지 않았습니다.
 
 
+## 4c 명시한 승인 관계의 저장 경계
+
+spec `docs/app-462/approved-knowledge`의 `projects/PRO-34-회의-결과-확정과-프로젝트-연결/spec/APP-462/spec.md` @ `691556f`에 정한 정확한 끝점 판·현재성·근거 소속을 관계 저장 시에도 지킵니다. 재확정 정책과 독립적인 저장 단위이며 public 승인 접수나 사람의 선택 완료를 대신하지 않습니다.
+
+| 파일 | 현재 | 변경 |
+|---|---|---|
+| application/WriteApprovedKnowledgeRelationHandler.kt | 없음 | 상위 프로젝트 잠금 트랜잭션 아래 양 끝점의 실제 project/revision/current와 근거 소속을 대조한 뒤 명시한 관계를 저장합니다. |
+| domain/ApprovedKnowledgeRelation.kt | 내부 require 기반 형식 검사 | 정상 승인 입력으로 발생할 수 있는 잘못된 관계 값은 전용 BaseException으로 거절합니다. 열린 kind·표시 이름·정의 버전·조건을 보존합니다. |
+| application/exception/ProjectKnowledgeRelationInvalidException.kt | 없음 | 잘못된 관계 값의 400 기본 매핑입니다. 소속·판 충돌은 기존 ProjectKnowledgeConflictException을 사용합니다. |
+| application/WriteApprovedKnowledgeRelationHandlerIT.kt | 없음 | 다른 프로젝트/오래된 판/비현재 끝점/외부 근거를 거절하고, 항목 쓰기와의 원자적 롤백·명시한 새 판 연결·필수 상위 트랜잭션을 실제 PG로 확인합니다. |
+
+Handler는 생성된 도메인 관계를 받아 저장 사실만 대조합니다. DTO 형식과 TSID 파싱을 복제하거나 kind별 의미 검증을 추가하지 않습니다. 기존 repository를 사용하며 새 schema·API·pool·이벤트는 없습니다. 승인 요청 멱등은 상위 유스케이스 책임으로 남기며 같은 관계를 자동 병합하지 않습니다.
+
+검증은 기존 JUnit 선택 init을 사용한 `./gradlew -Pkotlin.daemon.jvmargs=-Xmx2g test --init-script /tmp/app462-junit-only.init.gradle --tests '*WriteApprovedKnowledgeRelationHandlerIT' --tests '*WriteApprovedKnowledgeItemHandlerIT'`와 `./gradlew spotlessCheck`입니다. DB 변경이 없어 이 단위 revert로 복구할 수 있습니다. 전체 build는 최종 승인 연결의 마지막 관문에서 수행합니다.
+
 ## 4b 승인 직전 비교 근거의 잠금과 CAS
 
 이 단위는 spec 691556f의 승인 근거 대조를 구현합니다. 재확정 정책과 관계/효과 검토 저장이 닫히기 전 public 승인 접수 및 완료 기록은 연결하지 않습니다. 이 선행 검사는 자체 승인 쓰기가 없으므로 재확정 정책과 독립적입니다.
