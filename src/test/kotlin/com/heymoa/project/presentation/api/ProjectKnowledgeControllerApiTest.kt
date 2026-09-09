@@ -1,5 +1,6 @@
 package com.heymoa.project.presentation.api
 
+import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.heymoa.project.application.ApprovedKnowledgeRepository
 import com.heymoa.project.application.ProjectConceptSummaryRepository
 import com.heymoa.project.application.ProjectRepository
@@ -20,12 +21,16 @@ import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import io.hypersistence.tsid.TSID
 import io.restassured.RestAssured.given
+import io.restassured.filter.Filter
 import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
+import java.net.URI
+import java.nio.file.Files
+import java.nio.file.Path
 import java.time.Instant
 
 class ProjectKnowledgeControllerApiTest(
@@ -55,13 +60,13 @@ class ProjectKnowledgeControllerApiTest(
             requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval(0)
         }
         val path = "/internal/v1/projects/${f.projectId}/knowledge/items"
-        val first = given().header("X-Internal-Token", "test-internal-token")
+        val first = given().filter(export("list-first")).header("X-Internal-Token", "test-internal-token")
             .queryParams("workspaceId", f.workspaceId, "requestedBy", f.userId, "limit", 1).get(path)
             .then().statusCode(200).body("data.approvalVersion", equalTo(1)).body("data.hasMore", equalTo(true))
             .body("data.items[0].reference.type", equalTo("APPROVED"))
             .extract().path<String>("data.nextAfterId")
         assertThat(first).isEqualTo(items[0].id)
-        given().header("X-Internal-Token", "test-internal-token")
+        given().filter(export("list-next")).header("X-Internal-Token", "test-internal-token")
             .queryParams(
                 "workspaceId",
                 f.workspaceId,
@@ -143,7 +148,10 @@ class ProjectKnowledgeControllerApiTest(
                         1,
                     ),
                     KnowledgeReference(requireNotNull(target.id), 1),
-                    "NEW_KIND", "당시 이름", 4, "관계 이유", "승인 조건", evidenceIds = listOf(requireNotNull(proof[i].id)),
+                    "NEW_KIND", "당시 이름", 4, "관계 이유", "승인 조건", current = i == 1,
+                    evidenceIds = listOf(
+                        requireNotNull(proof[i].id),
+                    ),
                 ),
             )
         }.sortedBy { it.id }
@@ -151,25 +159,26 @@ class ProjectKnowledgeControllerApiTest(
             requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval(0)
         }
         val path = "/internal/v1/projects/${f.projectId}/knowledge/items/${item.id}"
-        given().header("X-Internal-Token", "test-internal-token")
+        given().filter(export("detail-first")).header("X-Internal-Token", "test-internal-token")
             .queryParams("workspaceId", f.workspaceId, "requestedBy", f.userId, "relationLimit", 1, "evidenceLimit", 1)
             .get(path).then().statusCode(200).body("data.relations.hasMore", equalTo(true))
             .body("data.relations.items[0].conditions", equalTo("승인 조건"))
             .body("data.evidence.hasMore", equalTo(true)).body("data.evidence.nextAfterId", equalTo(proof[0].id))
-        given().header("X-Internal-Token", "test-internal-token")
+        given().filter(export("detail-evidence-only")).header("X-Internal-Token", "test-internal-token")
             .queryParams(
                 "workspaceId", f.workspaceId, "requestedBy", f.userId, "approvalVersion", 1,
                 "afterEvidenceId", proof[0].id, "relationLimit", 0,
             )
             .get(path).then().statusCode(200).body("data.relations", nullValue())
             .body("data.evidence.items.size()", equalTo(2)).body("data.evidence.hasMore", equalTo(false))
-        given().header("X-Internal-Token", "test-internal-token")
+        given().filter(export("detail-relations-only")).header("X-Internal-Token", "test-internal-token")
             .queryParams(
                 "workspaceId", f.workspaceId, "requestedBy", f.userId, "approvalVersion", 1,
                 "afterRelationId", relations[0].id, "evidenceLimit", 0,
             )
             .get(path).then().statusCode(200).body("data.evidence", nullValue())
             .body("data.relations.items[0].id", equalTo(relations[1].id)).body("data.relations.hasMore", equalTo(false))
+            .body("data.relations.items[0].current", equalTo(false))
         given().header("X-Internal-Token", "test-internal-token")
             .queryParams(
                 "workspaceId",
@@ -192,8 +201,9 @@ class ProjectKnowledgeControllerApiTest(
     fun `요약은 생성과 실패 중에도 이전 성공의 출처와 오래됨을 보존합니다`() {
         val f = fixtures.memberWithNote()
         val path = "/internal/v1/projects/${f.projectId}/knowledge/concept-summary"
-        fun get() = given().header("X-Internal-Token", "test-internal-token")
-            .queryParams("workspaceId", f.workspaceId, "requestedBy", f.userId).get(path).then().statusCode(200)
+        fun get(exportName: String? = null) =
+            given().filter(export(exportName)).header("X-Internal-Token", "test-internal-token")
+                .queryParams("workspaceId", f.workspaceId, "requestedBy", f.userId).get(path).then().statusCode(200)
         get().body("data.status", equalTo("NOT_REQUESTED")).body("data.stale", nullValue())
         assertThat(summaries.findByProjectId(f.projectId)).isNull()
         val first = TSID.Factory.getTsid().toString()
@@ -245,7 +255,9 @@ class ProjectKnowledgeControllerApiTest(
                 fail(second, "MODEL_FAILED")
             }
         }
-        get().body("data.status", equalTo("FAILED")).body("data.generation.errorCode", equalTo("MODEL_FAILED"))
+        get(
+            "summary-failed",
+        ).body("data.status", equalTo("FAILED")).body("data.generation.errorCode", equalTo("MODEL_FAILED"))
             .body("data.result.resultVersion", equalTo(result.resultVersion)).body("data.stale", equalTo(true))
         val third = TSID.Factory.getTsid().toString()
         TransactionTemplate(transactions).executeWithoutResult {
@@ -260,5 +272,27 @@ class ProjectKnowledgeControllerApiTest(
         val other = fixtures.memberWithNote()
         given().header("X-Internal-Token", "test-internal-token")
             .queryParams("workspaceId", f.workspaceId, "requestedBy", other.userId).get(path).then().statusCode(404)
+    }
+
+    private fun export(name: String?): Filter = Filter { request, response, context ->
+        val actual = context.next(request, response)
+        val directory = System.getenv("APP462_KNOWLEDGE_EXPORT_DIR")
+        if (name != null && directory != null) {
+            val root = Files.createDirectories(Path.of(directory))
+            val uri = URI(request.uri)
+            val metadata = mapOf(
+                "method" to request.method,
+                "path" to uri.path,
+                "query" to request.queryParams,
+                "rawQuery" to uri.rawQuery,
+                "status" to actual.statusCode,
+            )
+            Files.writeString(
+                root.resolve("$name.request.json"),
+                jacksonObjectMapper().writerWithDefaultPrettyPrinter().writeValueAsString(metadata),
+            )
+            Files.write(root.resolve("$name.response.json"), actual.asByteArray())
+        }
+        actual
     }
 }

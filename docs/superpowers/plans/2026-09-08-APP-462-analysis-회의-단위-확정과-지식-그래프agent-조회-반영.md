@@ -95,3 +95,7 @@ ProjectKnowledgeControllerApiTest는 실제 PG 목록/상세 독립 이어 읽�
 조회 HTTP와 요약 상태 저장은 완성했지만 프로젝트 분석 요청/AI callback 쓰기와 생성 요청은 아직 연결하지 않았습니다. APP-460 public/watchdog, APP-462 전체 승인·프로젝트 분석 왕복, AI provider/web 통합을 다음 범위로 유지합니다. 병합하지 않았습니다.
 
 최종 문서화 생성 실행은 756 tests/실패 0으로 통과했습니다. 생성 계약은 57경로이며 docs main의 53경로에서 삭제 0, APP-460 callback 1개와 APP-462 내부 조회 3개만 추가됐습니다. 기존 public 경로와 public 도달 schema는 구조 대조 결과 모두 동일하여 web 생성 사본 변경은 없습니다.
+
+## 실제 조회 응답 교환
+
+APP462_KNOWLEDGE_EXPORT_DIR를 지정한 ProjectKnowledgeControllerApiTest 3개가 통과했고 /tmp/pro-34-app462-knowledge-exchange-e292fc4f에 요청/query와 실제 HTTP 응답 바이트 6쌍을 내보냈습니다. 목록 첫/후속, 상세 첫/근거만/관계만, 마지막 성공과 최신 실패 요약입니다. current=false 관계도 포함합니다. 토큰/헤더는 내보내지 않습니다. 요약 상태는 합성 저장 fixture이며 AI 생성 왕복을 주장하지 않습니다.
