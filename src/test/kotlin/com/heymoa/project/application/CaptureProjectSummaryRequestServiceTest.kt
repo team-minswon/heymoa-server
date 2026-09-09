@@ -13,7 +13,7 @@ import java.sql.SQLException
 class CaptureProjectSummaryRequestServiceTest :
     DescribeSpec({
         describe("요약 최초 저장 재시도") {
-            for (key in listOf("project_analysis_requests_pkey", "project_concept_summaries_pkey")) {
+            for (key in listOf("pk_project_analysis_requests", "pk_project_concept_summaries")) {
                 it("$key 중복은 새 트랜잭션으로 한 번 재접수합니다") {
                     val capture = mockk<CaptureProjectSummaryRequestHandler>()
                     val cause = ConstraintViolationException("duplicate", SQLException(), key)
@@ -29,7 +29,7 @@ class CaptureProjectSummaryRequestServiceTest :
                 val cause = ConstraintViolationException(
                     "foreign key",
                     SQLException(),
-                    "project_analysis_requests_project_id_fkey",
+                    "fk_project_analysis_requests_project",
                 )
                 val failure = DataIntegrityViolationException("foreign key", cause)
                 every { capture(any(), any(), any(), any(), any(), any()) } throws failure

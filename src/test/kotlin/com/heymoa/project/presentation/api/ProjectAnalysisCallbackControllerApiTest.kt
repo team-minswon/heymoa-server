@@ -3,6 +3,7 @@ package com.heymoa.project.presentation.api
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.heymoa.project.application.ProjectAnalysisRequestRepository
+import com.heymoa.project.application.ProjectConceptSummaryQueryDao
 import com.heymoa.project.application.ProjectConceptSummaryRepository
 import com.heymoa.project.application.RecordProjectAnalysisResponseHandler
 import com.heymoa.project.domain.ProjectAnalysisPurpose
@@ -28,6 +29,7 @@ class ProjectAnalysisCallbackControllerApiTest(
     private val receipts: ProjectAnalysisResponseReader,
     private val requests: ProjectAnalysisRequestRepository,
     private val summaries: ProjectConceptSummaryRepository,
+    private val summaryViews: ProjectConceptSummaryQueryDao,
     private val fixtures: Fixtures,
     private val mapper: ObjectMapper,
     private val jdbc: JdbcTemplate,
@@ -64,6 +66,20 @@ class ProjectAnalysisCallbackControllerApiTest(
             project.descriptionRevision,
             project.approvalVersion,
         )
+        jdbc.update(
+            "INSERT INTO notes(id, project_id, title, meeting_status, meeting_started_by_user_id, meeting_ended_at, " +
+                "audio_retained, created_at, updated_at) VALUES (?, ?, ?, 'ENDED', ?, now(), false, now(), now())",
+            input.inputs.meeting["noteId"].textValue(),
+            project.projectId,
+            "비교 교환 회의",
+            user.id,
+        )
+        jdbc.update(
+            "INSERT INTO meeting_reviews(id, note_id, revision, created_at, updated_at) VALUES (?, ?, ?, now(), now())",
+            review["id"].textValue(),
+            input.inputs.meeting["noteId"].textValue(),
+            review["revision"].longValue(),
+        )
         requests.save(
             ProjectAnalysisRequest.create(
                 input.requestId, project.projectId, requireNotNull(user.id),
@@ -71,8 +87,18 @@ class ProjectAnalysisCallbackControllerApiTest(
                 input.inputs.meeting["noteId"].textValue(), review["id"].textValue(), review["revision"].longValue(),
             ),
         )
-        val generation = ProjectSummaryGeneration("0RJATGCFKFR6Z", project.descriptionRevision, project.approvalVersion)
-        summaries.save(ProjectConceptSummary.create(project.projectId).apply { begin(generation) })
+        requests.save(
+            ProjectAnalysisRequest.create(
+                "0RJATGCFKFR6Z",
+                project.projectId,
+                requireNotNull(user.id),
+                ProjectAnalysisPurpose.CONCEPT_SUMMARY,
+                project.descriptionRevision,
+                project.approvalVersion,
+                "{}",
+            ),
+        )
+        summaries.save(ProjectConceptSummary.create(project.projectId).apply { begin("0RJATGCFKFR6Z") })
         val callback = fixture("callback")
         val invalid = mapper.readTree(callback).deepCopy<ObjectNode>().put("outcome", "SUCCEEDED")
         given().header("X-Internal-Token", "test-internal-token").body(invalid.toString())
@@ -100,7 +126,8 @@ class ProjectAnalysisCallbackControllerApiTest(
         assertThat(stored.requestBody).isEqualTo(body)
         assertThat(stored.callbackBody).isEqualTo(callback)
         assertThat(mapper.readTree(stored.callbackBody)["error"]["code"].textValue()).isEqualTo("NOT_READY")
-        assertThat(summaries.findByProjectId(project.projectId)?.generation).isEqualTo(generation)
+        assertThat(summaryViews.find(project.projectId)?.generation)
+            .isEqualTo(ProjectSummaryGeneration("0RJATGCFKFR6Z", project.descriptionRevision, project.approvalVersion))
         assertThat(
             summaries.findByProjectId(project.projectId)?.status,
         ).isEqualTo(ProjectConceptSummaryStatus.GENERATING)
@@ -164,7 +191,7 @@ class ProjectAnalysisCallbackControllerApiTest(
         )
         summaries.save(
             ProjectConceptSummary.create(project.projectId).apply {
-                begin(ProjectSummaryGeneration(input.requestId, project.descriptionRevision, project.approvalVersion))
+                begin(input.requestId)
             },
         )
         record(
@@ -192,7 +219,7 @@ class ProjectAnalysisCallbackControllerApiTest(
         )
         assertThat(requests.findById(input.requestId)?.requestBody).isEqualTo(body)
         assertThat(requests.findById(input.requestId)?.callbackBody).isEqualTo(callback)
-        val stored = summaries.findByProjectId(project.projectId)
+        val stored = summaryViews.find(project.projectId)
         assertThat(stored?.status).isEqualTo(ProjectConceptSummaryStatus.SUCCEEDED)
         assertThat(stored?.lastSuccess?.resultVersion).isEqualTo("0RJATYBKBNZWN")
         assertThat(stored?.lastSuccess?.summary?.statements?.single()?.sources?.single()?.revision).isEqualTo(1L)

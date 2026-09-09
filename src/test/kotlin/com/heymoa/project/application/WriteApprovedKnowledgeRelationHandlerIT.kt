@@ -6,6 +6,7 @@ import com.heymoa.project.domain.ApprovedKnowledgeItem
 import com.heymoa.project.domain.ApprovedKnowledgeRelation
 import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.KnowledgeTaskStatus
+import com.heymoa.project.domain.MeetingApproval
 import com.heymoa.project.infra.persistence.ApprovedKnowledgeItemRevisionJpaRepository
 import com.heymoa.project.infra.persistence.ApprovedKnowledgeRelationJpaRepository
 import com.heymoa.proposal.domain.ProposalKind
@@ -29,6 +30,7 @@ class WriteApprovedKnowledgeRelationHandlerIT(
     private val write: WriteApprovedKnowledgeRelationHandler,
     private val writeItem: WriteApprovedKnowledgeItemHandler,
     private val knowledge: ApprovedKnowledgeRepository,
+    private val knowledgeView: ProjectKnowledgeQueryDao,
     private val projects: ProjectRepository,
     private val relations: ApprovedKnowledgeRelationJpaRepository,
     private val revisions: ApprovedKnowledgeItemRevisionJpaRepository,
@@ -38,12 +40,14 @@ class WriteApprovedKnowledgeRelationHandlerIT(
     private val transactions: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
     private lateinit var f: MemberWithNote
+    private lateinit var approval: MeetingApproval
     private lateinit var source: KnowledgeReference
     private lateinit var target: KnowledgeReference
 
     @BeforeEach
     fun prepare() {
         f = fixtures.memberWithNote()
+        approval = fixtures.meetingApproval(f)
         source = item(f.projectId)
         target = item(f.projectId)
     }
@@ -55,14 +59,14 @@ class WriteApprovedKnowledgeRelationHandlerIT(
             lockProject()
             write(relation(evidenceIds = listOf(evidence)))
         }
-        val stored = relations.findById(requireNotNull(saved?.id)).orElseThrow()
+        val stored = knowledgeView.relations(f.projectId).single { it.id == saved?.id }
         assertThat(stored.source).isEqualTo(source)
         assertThat(stored.target).isEqualTo(target)
         assertThat(stored.kind).isEqualTo("새 관계 종류")
         assertThat(stored.label).isEqualTo("승인 당시 이름")
         assertThat(stored.definitionVersion).isEqualTo(7)
         assertThat(stored.conditions).isEqualTo("승인한 조건")
-        assertThat(stored.evidenceIds).containsExactly(evidence)
+        assertThat(stored.evidence).containsExactly(evidence)
         assertThat(knowledge.findItem(f.projectId, source.itemId)?.taskStatus).isEqualTo(KnowledgeTaskStatus.OPEN)
         assertThat(knowledge.findItem(f.projectId, target.itemId)?.revision).isEqualTo(1)
     }
@@ -101,7 +105,7 @@ class WriteApprovedKnowledgeRelationHandlerIT(
         val next = TransactionTemplate(transactions).execute {
             lockProject()
             val item = requireNotNull(knowledge.findItem(f.projectId, source.itemId))
-            val reference = writeItem(f.projectId, source, item.values().copy(content = "명시한 보강 내용"))
+            val reference = writeItem(f.projectId, source, item.values().copy(content = "명시한 보강 내용"), approval.id)
             write(relation(source = reference))
         }!!
         val retired = relations.findById(requireNotNull(original.id)).orElseThrow()
@@ -118,7 +122,7 @@ class WriteApprovedKnowledgeRelationHandlerIT(
             TransactionTemplate(transactions).executeWithoutResult {
                 lockProject()
                 val item = requireNotNull(knowledge.findItem(f.projectId, source.itemId))
-                val next = writeItem(f.projectId, source, item.values().copy(content = "롤백할 변경"))
+                val next = writeItem(f.projectId, source, item.values().copy(content = "롤백할 변경"), approval.id)
                 write(relation(source = next))
                 relations.flush()
                 throw ProjectKnowledgeConflictException()
@@ -160,6 +164,7 @@ class WriteApprovedKnowledgeRelationHandlerIT(
             knowledge.saveEvidence(
                 ApprovedKnowledgeEvidence.create(
                     owner.projectId,
+                    requireNotNull(fixtures.meetingApproval(owner).id),
                     owner.noteId,
                     requireNotNull(segment.id),
                     segment.text,
@@ -174,7 +179,7 @@ class WriteApprovedKnowledgeRelationHandlerIT(
         kind: String = "새 관계 종류",
         evidenceIds: List<String> = emptyList(),
     ) = ApprovedKnowledgeRelation.create(
-        f.projectId, source, target, kind, "승인 당시 이름", 7, "승인한 이유", "승인한 조건",
+        f.projectId, approval.id, source, target, kind, "승인 당시 이름", 7, "승인한 이유", "승인한 조건",
         evidenceIds = evidenceIds,
     )
 }

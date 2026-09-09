@@ -7,10 +7,10 @@ import com.fasterxml.jackson.databind.node.ObjectNode
 import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.project.application.ApproveMeetingReviewService
 import com.heymoa.project.application.dto.KnowledgeReferenceType
+import com.heymoa.project.application.dto.MeetingApprovalResult
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.KnowledgeTaskStatus
-import com.heymoa.project.domain.MeetingApprovalResult
 import com.heymoa.project.domain.MeetingApprovedItem
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation

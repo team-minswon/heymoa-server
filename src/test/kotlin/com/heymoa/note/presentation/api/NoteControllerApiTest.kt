@@ -23,6 +23,21 @@ class NoteControllerApiTest(private val fixtures: Fixtures) : AbstractApiTest() 
     }
 
     @Test
+    fun `승인 근거가 된 회의는 삭제를 거부하고 노트를 남긴다`() {
+        val f = fixtures.memberWithNote()
+        val approved = fixtures.meetingApproval(f)
+
+        given().cookie(cookieName(), accessToken(f.user))
+            .delete("/v1/notes/${approved.noteId}")
+            .then().statusCode(409)
+            .body("error.code", equalTo("NOTE_APPROVED"))
+
+        given().cookie(cookieName(), accessToken(f.user))
+            .get("/v1/notes/${approved.noteId}")
+            .then().statusCode(200)
+    }
+
+    @Test
     fun `잘못된 제목과 경로 ID를 거부한다`() {
         val fixture = saveFixture()
 

@@ -3,12 +3,15 @@ package com.heymoa.analysis.domain
 import com.heymoa.analysis.application.exception.MeetingReviewConflictException
 import com.heymoa.common.infra.persistence.AuditableEntity
 import io.hypersistence.utils.hibernate.id.Tsid
+import jakarta.persistence.CascadeType
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
+import jakarta.persistence.FetchType
 import jakarta.persistence.Id
+import jakarta.persistence.JoinColumn
+import jakarta.persistence.OneToMany
+import jakarta.persistence.OrderBy
 import jakarta.persistence.Table
-import org.hibernate.annotations.JdbcTypeCode
-import org.hibernate.type.SqlTypes
 
 @Entity
 @Table(name = "meeting_reviews")
@@ -25,13 +28,17 @@ class MeetingReview private constructor(
         protected set
 
     @Column(length = 13)
-    var approvalRequestId: String? = null
+    var approvalId: String? = null
         protected set
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb", nullable = false)
-    var items: List<MeetingReviewItem> = items.toList()
-        protected set
+    @OneToMany(cascade = [CascadeType.ALL], orphanRemoval = true, fetch = FetchType.EAGER)
+    @JoinColumn(name = "review_id", nullable = false, updatable = false)
+    @OrderBy("itemId ASC")
+    protected val records: MutableList<MeetingReviewItemRecord> =
+        items.map { MeetingReviewItemRecord.of(it) }.toMutableList()
+
+    val items: List<MeetingReviewItem>
+        get() = records.map { it.toItem() }
 
     fun requireVersion(expected: Long) {
         if (revision != expected) throw MeetingReviewConflictException()
@@ -40,29 +47,29 @@ class MeetingReview private constructor(
     fun add(expected: Long, item: MeetingReviewItem) {
         requireEditable()
         requireVersion(expected)
-        check(items.none { it.itemId == item.itemId })
-        items = items + item
+        check(records.none { it.itemId == item.itemId })
+        records += MeetingReviewItemRecord.of(item)
         revision++
     }
 
     fun replace(expected: Long, expectedItem: Long, replacement: MeetingReviewItem) {
         requireEditable()
         requireVersion(expected)
-        val current = items.single { it.itemId == replacement.itemId }
+        val record = records.single { it.itemId == replacement.itemId }
+        val current = record.toItem()
         if (current.revision != expectedItem) throw MeetingReviewConflictException()
         if (current == replacement) return
-        items =
-            items.map { if (it.itemId == replacement.itemId) replacement.copy(revision = current.revision + 1) else it }
+        record.update(replacement.copy(revision = current.revision + 1))
         revision++
     }
 
     fun approve(requestId: String) {
         requireEditable()
-        approvalRequestId = requestId
+        approvalId = requestId
     }
 
     private fun requireEditable() {
-        if (approvalRequestId != null) throw MeetingReviewConflictException()
+        if (approvalId != null) throw MeetingReviewConflictException()
     }
 
     companion object {

@@ -1,8 +1,8 @@
 package com.heymoa.project.application
 
 import com.heymoa.project.application.dto.ApproveMeetingReviewCommand
+import com.heymoa.project.application.dto.MeetingApprovalResult
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
-import com.heymoa.project.domain.MeetingApprovalResult
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe

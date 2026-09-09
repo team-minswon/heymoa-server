@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional
 class ReadProjectConceptSummaryService(
     private val access: WorkspaceAccessHandler,
     private val projects: ProjectRepository,
-    private val summaries: ProjectConceptSummaryRepository,
+    private val summaries: ProjectConceptSummaryQueryDao,
 ) {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, propagation = Propagation.REQUIRES_NEW)
     operator fun invoke(
@@ -30,7 +30,7 @@ class ReadProjectConceptSummaryService(
         ) {
             throw ProjectKnowledgeConflictException()
         }
-        val stored = summaries.findByProjectId(projectId)
+        val stored = summaries.find(projectId)
         val success = stored?.lastSuccess
         return ProjectConceptSummaryResult(
             projectId,

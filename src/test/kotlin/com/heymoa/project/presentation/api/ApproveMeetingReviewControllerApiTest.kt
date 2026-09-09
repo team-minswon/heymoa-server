@@ -148,7 +148,7 @@ class ApproveMeetingReviewControllerApiTest(
         request(f.user, body + ("reviewRevision" to 0)).post(path()).then().statusCode(400)
             .body("error.code", equalTo("BAD_REQUEST"))
         assertThat(approvals.count()).isZero()
-        assertThat(reviews.findByNoteId(f.noteId)?.approvalRequestId).isNull()
+        assertThat(reviews.findByNoteId(f.noteId)?.approvalId).isNull()
     }
 
     private fun request(user: User, body: Map<String, Any?>) = given()

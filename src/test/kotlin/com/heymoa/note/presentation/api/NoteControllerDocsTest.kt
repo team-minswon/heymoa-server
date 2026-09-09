@@ -15,6 +15,7 @@ import com.heymoa.note.application.dto.NoteResult
 import com.heymoa.note.application.dto.NoteUserInfo
 import com.heymoa.note.application.dto.UpdateNoteCommand
 import com.heymoa.note.application.exception.MeetingInProgressException
+import com.heymoa.note.application.exception.NoteApprovedException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.project.application.exception.ProjectNotFoundException
@@ -373,6 +374,21 @@ class NoteControllerDocsTest : AbstractDocsTest() {
             409,
             "MEETING_IN_PROGRESS",
             "deleteNote_MeetingInProgressException",
+            "노트 삭제",
+            "노트를 삭제한다. 전사·요약·채팅이 함께 사라지며 되돌릴 수 없다.",
+            pathParameters = listOf(noteIdParameter()),
+        )
+    }
+
+    @Test
+    @WithMockMember
+    fun `승인 근거가 된 회의는 삭제할 수 없다`() {
+        every { deleteNoteService(any(), any()) } throws NoteApprovedException()
+
+        performDeleteNote().andDocumentError(
+            409,
+            "NOTE_APPROVED",
+            "deleteNote_NoteApprovedException",
             "노트 삭제",
             "노트를 삭제한다. 전사·요약·채팅이 함께 사라지며 되돌릴 수 없다.",
             pathParameters = listOf(noteIdParameter()),

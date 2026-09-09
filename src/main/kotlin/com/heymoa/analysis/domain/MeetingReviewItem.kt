@@ -2,6 +2,10 @@ package com.heymoa.analysis.domain
 
 import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
+import jakarta.persistence.Column
+import jakarta.persistence.Embeddable
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
 
 data class MeetingReviewItem(
     val itemId: String,
@@ -26,5 +30,14 @@ data class MeetingReviewItem(
     }
 }
 
-data class ReviewCitation(val segmentId: String, val role: CitationRole)
-data class ReviewOriginalProposalRef(val proposalId: String, val revision: Long)
+@Embeddable
+data class ReviewCitation(
+    @Column(name = "segment_id", length = 13, nullable = false) val segmentId: String,
+    @Enumerated(EnumType.STRING) @Column(name = "role", length = 16, nullable = false) val role: CitationRole,
+)
+
+@Embeddable
+data class ReviewOriginalProposalRef(
+    @Column(name = "proposal_id", length = 13) val proposalId: String,
+    @Column(name = "proposal_revision") val revision: Long,
+)

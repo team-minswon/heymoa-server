@@ -1,9 +1,8 @@
 package com.heymoa.project.application.dto
 
 import com.heymoa.project.domain.KnowledgeReference
-import com.querydsl.core.annotations.QueryProjection
 
-data class ProjectKnowledgeRelation @QueryProjection constructor(
+data class ProjectKnowledgeRelation(
     val id: String,
     val source: KnowledgeReference,
     val target: KnowledgeReference,

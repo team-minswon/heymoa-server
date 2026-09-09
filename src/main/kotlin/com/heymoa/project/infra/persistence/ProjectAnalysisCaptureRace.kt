@@ -4,7 +4,7 @@ import org.hibernate.exception.ConstraintViolationException
 import org.springframework.dao.DataIntegrityViolationException
 
 object ProjectAnalysisCaptureRace {
-    private val insertKeys = setOf("project_analysis_requests_pkey", "project_concept_summaries_pkey")
+    private val insertKeys = setOf("pk_project_analysis_requests", "pk_project_concept_summaries")
 
     fun matches(error: DataIntegrityViolationException): Boolean = generateSequence<Throwable>(error) { it.cause }
         .filterIsInstance<ConstraintViolationException>()

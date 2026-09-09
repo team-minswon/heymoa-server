@@ -8,6 +8,7 @@ import com.heymoa.project.domain.ApprovedKnowledgeItemValues
 import com.heymoa.project.domain.ApprovedKnowledgeRelation
 import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.KnowledgeTaskStatus
+import com.heymoa.project.domain.MeetingApproval
 import com.heymoa.project.infra.ai.ProjectAnalysisProjectInput
 import com.heymoa.project.infra.persistence.ApprovedKnowledgeItemRevisionJpaRepository
 import com.heymoa.proposal.domain.ProposalKind
@@ -42,6 +43,7 @@ class WriteApprovedKnowledgeItemHandlerIT(
     private val transactions: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
     private lateinit var f: MemberWithNote
+    private lateinit var approval: MeetingApproval
     private lateinit var item: ApprovedKnowledgeItem
     private lateinit var original: ApprovedKnowledgeItemValues
     private lateinit var reference: KnowledgeReference
@@ -50,6 +52,7 @@ class WriteApprovedKnowledgeItemHandlerIT(
     @BeforeEach
     fun prepare() {
         f = fixtures.memberWithNote()
+        approval = fixtures.meetingApproval(f)
         val session = sessions.save(TranscriptionSession.create(f.noteId, Instant.now()))
         val proofs = (1..2).map { sequence ->
             val segment = segments.save(
@@ -64,7 +67,13 @@ class WriteApprovedKnowledgeItemHandlerIT(
             )
             requireNotNull(
                 knowledge.saveEvidence(
-                    ApprovedKnowledgeEvidence.create(f.projectId, f.noteId, requireNotNull(segment.id), segment.text),
+                    ApprovedKnowledgeEvidence.create(
+                        f.projectId,
+                        approval.id,
+                        f.noteId,
+                        requireNotNull(segment.id),
+                        segment.text,
+                    ),
                 ).id,
             )
         }
@@ -85,7 +94,7 @@ class WriteApprovedKnowledgeItemHandlerIT(
         val decision = knowledge.saveItem(ApprovedKnowledgeItem.create(f.projectId, ProposalKind.DECISION, "기존 결정"))
         knowledge.saveRelation(
             ApprovedKnowledgeRelation.create(
-                f.projectId, reference, KnowledgeReference(requireNotNull(decision.id), 1),
+                f.projectId, approval.id, reference, KnowledgeReference(requireNotNull(decision.id), 1),
                 "열린 연결 종류", "생성 당시 표시", 7, "승인한 이유", "당시 조건", evidenceIds = proofs.take(1),
             ),
         )
@@ -105,13 +114,14 @@ class WriteApprovedKnowledgeItemHandlerIT(
         )
         val result = TransactionTemplate(transactions).execute {
             requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId))
-            write(f.projectId, reference, next)
+            write(f.projectId, reference, next, approval.id)
         }
         assertThat(result).isEqualTo(reference.copy(revision = 2))
         assertThat(requireNotNull(knowledge.findItem(f.projectId, reference.itemId)).values()).isEqualTo(next)
         val savedHistory = revisions.findAllByItemIdOrderByRevision(reference.itemId).single()
-        assertThat(savedHistory.revision).isEqualTo(1)
-        assertThat(savedHistory.snapshot).isEqualTo(original)
+        assertThat(savedHistory.revision).isEqualTo(2)
+        assertThat(savedHistory.approvalId).isEqualTo(approval.id)
+        assertThat(savedHistory.snapshot).isEqualTo(next)
         val after = read(f.userId, f.workspaceId, f.projectId)
         assertThat(after.relations.single()).isEqualTo(before.relations.single().copy(current = false))
         val input = ProjectAnalysisProjectInput.from(after)
@@ -124,7 +134,7 @@ class WriteApprovedKnowledgeItemHandlerIT(
     fun `같은 최종 값은 항목 판과 관계 및 이력을 바꾸지 않습니다`() {
         TransactionTemplate(transactions).executeWithoutResult {
             requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId))
-            assertThat(write(f.projectId, reference, original)).isEqualTo(reference)
+            assertThat(write(f.projectId, reference, original, approval.id)).isEqualTo(reference)
         }
         assertThat(revisions.findAllByItemIdOrderByRevision(reference.itemId)).isEmpty()
         assertThat(read(f.userId, f.workspaceId, f.projectId).relations.single().current).isTrue()
@@ -136,7 +146,7 @@ class WriteApprovedKnowledgeItemHandlerIT(
         assertThatThrownBy {
             TransactionTemplate(transactions).executeWithoutResult {
                 requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId))
-                write(f.projectId, reference, original.copy(current = false))
+                write(f.projectId, reference, original.copy(current = false), approval.id)
                 revisions.flush()
                 throw ProjectKnowledgeConflictException()
             }
@@ -157,7 +167,7 @@ class WriteApprovedKnowledgeItemHandlerIT(
             assertThatThrownBy {
                 TransactionTemplate(transactions).executeWithoutResult {
                     requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId))
-                    write(f.projectId, ref, next)
+                    write(f.projectId, ref, next, approval.id)
                 }
             }.isInstanceOfAny(
                 ProjectKnowledgeConflictException::class.java,
@@ -180,7 +190,7 @@ class WriteApprovedKnowledgeItemHandlerIT(
                     try {
                         TransactionTemplate(transactions).executeWithoutResult {
                             requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId))
-                            write(f.projectId, reference, original.copy(content = "승인 변경 $n"))
+                            write(f.projectId, reference, original.copy(content = "승인 변경 $n"), approval.id)
                         }
                         true
                     } catch (_: ProjectKnowledgeConflictException) {
@@ -202,10 +212,10 @@ class WriteApprovedKnowledgeItemHandlerIT(
         val before = read(f.userId, f.workspaceId, f.projectId).relations.single()
         TransactionTemplate(transactions).executeWithoutResult {
             requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId))
-            val next = write(f.projectId, reference, original.copy(content = "명시 승인 변경"))
+            val next = write(f.projectId, reference, original.copy(content = "명시 승인 변경"), approval.id)
             knowledge.saveRelation(
                 ApprovedKnowledgeRelation.create(
-                    f.projectId,
+                    f.projectId, approval.id,
                     next,
                     before.target,
                     "새 열린 종류",
@@ -228,13 +238,20 @@ class WriteApprovedKnowledgeItemHandlerIT(
     @Test
     fun `다른 프로젝트 항목과 근거는 현재 프로젝트 쓰기에 섞이지 않습니다`() {
         val other = fixtures.memberWithNote()
+        val otherApproval = fixtures.meetingApproval(other)
         val otherItem = knowledge.saveItem(ApprovedKnowledgeItem.create(other.projectId, ProposalKind.INSIGHT, "외부 항목"))
         val otherSession = sessions.save(TranscriptionSession.create(other.noteId, Instant.now()))
         val segment = segments.save(
             TranscriptSegment.create(requireNotNull(otherSession.id), other.noteId, 1, "외부 근거", 0, 100),
         )
         val evidence = knowledge.saveEvidence(
-            ApprovedKnowledgeEvidence.create(other.projectId, other.noteId, requireNotNull(segment.id), segment.text),
+            ApprovedKnowledgeEvidence.create(
+                other.projectId,
+                otherApproval.id,
+                other.noteId,
+                requireNotNull(segment.id),
+                segment.text,
+            ),
         )
         val before = read(f.userId, f.workspaceId, f.projectId)
         val attempts = listOf(
@@ -245,7 +262,7 @@ class WriteApprovedKnowledgeItemHandlerIT(
             assertThatThrownBy {
                 TransactionTemplate(transactions).executeWithoutResult {
                     requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId))
-                    write(f.projectId, ref, next)
+                    write(f.projectId, ref, next, approval.id)
                 }
             }.isInstanceOf(ProjectKnowledgeConflictException::class.java)
         }
@@ -255,7 +272,7 @@ class WriteApprovedKnowledgeItemHandlerIT(
 
     @Test
     fun `승인 트랜잭션 없이 저장 Handler를 실행하지 않습니다`() {
-        assertThatThrownBy { write(f.projectId, reference, original.copy(content = "변경")) }
+        assertThatThrownBy { write(f.projectId, reference, original.copy(content = "변경"), approval.id) }
             .isInstanceOf(IllegalTransactionStateException::class.java)
     }
 }
