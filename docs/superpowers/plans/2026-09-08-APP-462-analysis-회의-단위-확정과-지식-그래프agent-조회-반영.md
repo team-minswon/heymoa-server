@@ -249,6 +249,12 @@ AI가 전후 요청 원문을 실제 HTTP+PG에서 실행한 뒤 반환한 after
 서버 산출물은 `/tmp/pro-34-app462-revision-callback-http/{callback.json,server-receipt.json}`입니다. requestId 0RJCD833DJR1J / runId 0RJCES6Z87WB9, callback SHA-256은 9d84306522195aa7baec1da2f64e641ae4454ca1cbc508f9ce4cc6b6b13c307e입니다. AI 원문·서버 export·PG 보관 callback의 바이트가 일치하고 원래 요청도 그대로입니다. 수신 fixture의 승인 항목/관계/근거는 각 0건이며 approvalVersion=3을 유지합니다. 이는 수정 후 요청의 수신 경계 증명이고, 전체 승인 상태를 복원하거나 승인 효과를 다시 적용한 검증은 아닙니다. 제품 코드·wire·기존 동결 교환 파일은 변경하지 않았습니다.
 
 
+## 4e 승인 효과의 보관 본문 읽기
+
+spec `3eb72dd`의 명시 효과와 생략/해제 구분을 승인 적용용 타입으로 복원합니다. `ProjectApprovalEffectsReader`는 기존 성공 envelope Reader를 재사용하고 보관 result의 additions/updates를 내부 타입으로 변환합니다. 전송 DTO를 application으로 끌어오지 않습니다. 담당/기한 생략은 변경 없음, 명시 null은 해제로 보존합니다. 기존 callback 저장 검증과 의미 판단을 재구현하지 않으며 손상된 보관 형식은 조회 오류로 거절합니다.
+
+`application/dto/ProjectApprovalEffects.kt`는 승인 적용에 필요한 추가/변경/근거와 nullable 값 변경을 표현합니다. `infra/ai/ProjectApprovalEffectsReader.kt`의 private 저장 DTO가 태그·값 형식과 생략을 처리합니다. 실제 동결 callback과 생략/명시 null·잘못된 태그·필수 필드 누락 회귀를 `ProjectApprovalEffectsReaderTest`로 검증합니다. 이 읽기 단위는 선택 없는 자동 적용·새 public 계약·AI wire 변경을 만들지 않습니다. 관련 검사와 spotlessCheck 뒤 사람의 명시 선택 적용을 연결합니다.
+
 ## 4d 최초 승인 기록과 검토본 확정
 
 사용자가 최초 확정과 동일 요청 재전송을 선택했습니다. spec `docs/app-462/approved-knowledge` @ `3eb72dd`의 최초 확정 경계를 구현합니다. 먼저 상위 승인 트랜잭션에서 함께 사용할 저장·재전송 단위를 검증한 뒤 사람의 선택 적용과 public 경로를 연결합니다.
