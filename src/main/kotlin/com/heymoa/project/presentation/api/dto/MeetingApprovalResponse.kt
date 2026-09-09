@@ -1,7 +1,7 @@
 package com.heymoa.project.presentation.api.dto
 
+import com.heymoa.project.application.dto.MeetingApprovalResult
 import com.heymoa.project.domain.KnowledgeReference
-import com.heymoa.project.domain.MeetingApprovalResult
 
 data class MeetingApprovalResponse(
     val approvalVersion: Long,

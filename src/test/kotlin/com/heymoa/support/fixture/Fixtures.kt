@@ -5,7 +5,9 @@ import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.infra.persistence.MeetingAnalysisRequestJpaRepository
 import com.heymoa.note.domain.Note
 import com.heymoa.note.infra.persistence.NoteJpaRepository
+import com.heymoa.project.domain.MeetingApproval
 import com.heymoa.project.domain.Project
+import com.heymoa.project.infra.persistence.MeetingApprovalJpaRepository
 import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
@@ -43,6 +45,7 @@ class Fixtures(
     private val projectJpaRepository: ProjectJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
     private val meetingAnalysisRequestJpaRepository: MeetingAnalysisRequestJpaRepository,
+    private val meetingApprovalJpaRepository: MeetingApprovalJpaRepository,
 ) {
     // ── 조각 ──────────────────────────────────────────────
 
@@ -101,6 +104,20 @@ class Fixtures(
             request.storeCallback(receipt)
         }
         return meetingAnalysisRequestJpaRepository.saveAndFlush(request)
+    }
+
+    fun meetingApproval(f: MemberWithNote, approvalVersion: Long = 1, requestBody: String = "{}"): MeetingApproval {
+        val previous = note(f.project, "이전 회의")
+        return meetingApprovalJpaRepository.saveAndFlush(
+            MeetingApproval.create(
+                TSID.Factory.getTsid().toString(),
+                f.projectId,
+                requireNotNull(previous.id),
+                f.userId,
+                requestBody,
+                approvalVersion,
+            ),
+        )
     }
 
     // ── 조합 ──────────────────────────────────────────────

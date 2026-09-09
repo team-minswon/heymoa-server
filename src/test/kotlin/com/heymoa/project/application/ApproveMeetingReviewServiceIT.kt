@@ -6,6 +6,7 @@ import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.project.application.ProjectKnowledgeQueryDao
 import com.heymoa.project.application.dto.ApproveMeetingReviewCommand
 import com.heymoa.project.application.dto.CaptureProjectComparisonCommand
 import com.heymoa.project.application.dto.KnowledgeReferenceType
@@ -21,6 +22,7 @@ import com.heymoa.project.domain.ApprovedKnowledgeEvidence
 import com.heymoa.project.domain.ApprovedKnowledgeItem
 import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.KnowledgeTaskStatus
+import com.heymoa.project.domain.MeetingApproval
 import com.heymoa.project.infra.persistence.ApprovedKnowledgeRelationJpaRepository
 import com.heymoa.project.infra.persistence.MeetingApprovalJpaRepository
 import com.heymoa.project.presentation.api.ProjectAnalysisCallbackReader
@@ -48,6 +50,7 @@ class ApproveMeetingReviewServiceIT(
     private val receive: ReceiveProjectComparisonCallbackService,
     private val callbackReader: ProjectAnalysisCallbackReader,
     private val knowledge: ApprovedKnowledgeRepository,
+    private val knowledgeView: ProjectKnowledgeQueryDao,
     private val relations: ApprovedKnowledgeRelationJpaRepository,
     private val approvals: MeetingApprovalJpaRepository,
     private val projects: ProjectRepository,
@@ -60,6 +63,7 @@ class ApproveMeetingReviewServiceIT(
     private val transactions: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
     private lateinit var f: MemberWithNote
+    private lateinit var approval: MeetingApproval
     private lateinit var segmentIds: List<String>
     private lateinit var existing: KnowledgeReference
     private lateinit var action: KnowledgeReference
@@ -69,6 +73,7 @@ class ApproveMeetingReviewServiceIT(
     @BeforeEach
     fun prepare() {
         f = fixtures.memberWithNote()
+        approval = fixtures.meetingApproval(f)
         f.note.startMeetingBy(f.userId)
         f.note.endMeetingBy(f.userId, Instant.now())
         notes.save(f.note)
@@ -88,7 +93,7 @@ class ApproveMeetingReviewServiceIT(
             )
         }
         val evidence = knowledge.saveEvidence(
-            ApprovedKnowledgeEvidence.create(f.projectId, f.noteId, segmentIds[0], "발언 1"),
+            ApprovedKnowledgeEvidence.create(f.projectId, approval.id, f.noteId, segmentIds[0], "발언 1"),
         )
         val item = knowledge.saveItem(
             ApprovedKnowledgeItem.create(
@@ -166,15 +171,15 @@ class ApproveMeetingReviewServiceIT(
         assertThat(revised.revision).isEqualTo(2)
         assertThat(revised.evidenceIds).hasSize(2)
         assertThat(result.items.single { it.review == mention }.approved).isEqualTo(existing.copy(revision = 2))
-        val relation = relations.findById(result.relationIds.single()).orElseThrow()
+        val relation = knowledgeView.relations(f.projectId).single { it.id == result.relationIds.single() }
         assertThat(relation.source).isEqualTo(result.items.single { it.review == action }.approved)
         assertThat(relation.target).isEqualTo(existing.copy(revision = 2))
         assertThat(relation.current).isTrue()
-        assertThat(relation.evidenceIds).containsExactly(created.evidenceIds.single())
-        assertThat(reviews.findByNoteId(f.noteId)?.approvalRequestId).isEqualTo(command.requestId)
+        assertThat(relation.evidence).containsExactly(created.evidenceIds.single())
+        assertThat(reviews.findByNoteId(f.noteId)?.approvalId).isEqualTo(command.requestId)
         assertThat(projects.findByIdAndWorkspaceId(f.projectId, f.workspaceId)?.approvalVersion).isEqualTo(2)
         assertThat(approve(command)).isEqualTo(result)
-        assertThat(approvals.count()).isEqualTo(1)
+        assertThat(approvals.findByNoteId(f.noteId)).isNotNull()
     }
 
     @Test
@@ -190,7 +195,7 @@ class ApproveMeetingReviewServiceIT(
         assertThat(result.relationIds).isEmpty()
         assertThat(result.items.single { it.review == mention }.approved).isEqualTo(existing.copy(revision = 2))
         assertThat(relations.count()).isZero()
-        assertThat(approvals.count()).isEqualTo(1)
+        assertThat(approvals.findByNoteId(f.noteId)).isNotNull()
     }
 
     @Test
@@ -205,7 +210,7 @@ class ApproveMeetingReviewServiceIT(
             )
         }.isInstanceOf(ProjectKnowledgeConflictException::class.java)
         assertThat(requireNotNull(knowledge.findItem(f.projectId, existing.itemId)).revision).isEqualTo(1)
-        assertThat(approvals.count()).isZero()
+        assertThat(approvals.findByNoteId(f.noteId)).isNull()
     }
 
     @Test
@@ -221,8 +226,8 @@ class ApproveMeetingReviewServiceIT(
         listOf(missing, duplicated).forEach {
             assertThatThrownBy { approve(it) }.isInstanceOf(ProjectKnowledgeConflictException::class.java)
         }
-        assertThat(approvals.count()).isZero()
-        assertThat(reviews.findByNoteId(f.noteId)?.approvalRequestId).isNull()
+        assertThat(approvals.findByNoteId(f.noteId)).isNull()
+        assertThat(reviews.findByNoteId(f.noteId)?.approvalId).isNull()
         assertThat(projects.findByIdAndWorkspaceId(f.projectId, f.workspaceId)?.approvalVersion).isEqualTo(1)
     }
 
@@ -242,7 +247,7 @@ class ApproveMeetingReviewServiceIT(
         }
         assertThat(relations.count()).isZero()
         assertThat(requireNotNull(knowledge.findItem(f.projectId, existing.itemId)).revision).isEqualTo(1)
-        assertThat(approvals.count()).isZero()
+        assertThat(approvals.findByNoteId(f.noteId)).isNull()
     }
 
     private fun command(

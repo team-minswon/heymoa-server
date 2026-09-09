@@ -3,6 +3,7 @@ package com.heymoa.diarization.infra.persistence
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationTurn
 import jakarta.persistence.LockModeType
+import org.springframework.data.jpa.repository.EntityGraph
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Query
@@ -14,6 +15,7 @@ interface DiarizationJobJpaRepository : JpaRepository<DiarizationJob, String> {
     @Query("select j from DiarizationJob j where j.id = :id")
     fun findByIdForUpdate(@Param("id") id: String): DiarizationJob?
 
+    @EntityGraph(attributePaths = ["mappings"])
     fun findByNoteId(noteId: String): DiarizationJob?
 
     fun findByProviderJobId(providerJobId: String): DiarizationJob?

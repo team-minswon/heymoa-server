@@ -5,14 +5,15 @@ import com.heymoa.project.application.exception.ProjectKnowledgeConflictExceptio
 import com.heymoa.project.application.exception.ProjectKnowledgeItemInvalidException
 import com.heymoa.proposal.domain.ProposalKind
 import io.hypersistence.utils.hibernate.id.Tsid
+import jakarta.persistence.CollectionTable
 import jakarta.persistence.Column
+import jakarta.persistence.ElementCollection
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
+import jakarta.persistence.JoinColumn
 import jakarta.persistence.Table
-import org.hibernate.annotations.JdbcTypeCode
-import org.hibernate.type.SqlTypes
 
 @Entity
 @Table(name = "approved_knowledge_items")
@@ -55,29 +56,32 @@ class ApprovedKnowledgeItem private constructor(
     var dueText: String? = dueText
         protected set
 
-    @JdbcTypeCode(SqlTypes.ARRAY)
-    @Column(columnDefinition = "text[]", nullable = false)
-    var evidenceIds: List<String> = evidenceIds.toList()
-        protected set
+    @ElementCollection
+    @CollectionTable(name = "approved_knowledge_item_evidence", joinColumns = [JoinColumn(name = "item_id")])
+    @Column(name = "evidence_id", length = 13, nullable = false)
+    protected val evidence: MutableSet<String> = evidenceIds.toMutableSet()
+
+    val evidenceIds: List<String>
+        get() = evidence.sorted()
 
     init {
         require(values().matchesKind(kind)) { "ACTION_ITEM 만 업무 상태를 가집니다." }
     }
 
-    fun values() =
-        ApprovedKnowledgeItemValues(content, current, taskStatus, assigneeText, dueText, evidenceIds.toList())
+    fun values() = ApprovedKnowledgeItemValues(content, current, taskStatus, assigneeText, dueText, evidenceIds)
 
     fun revise(expectedRevision: Long, next: ApprovedKnowledgeItemValues): Boolean {
         if (revision != expectedRevision) throw ProjectKnowledgeConflictException()
         if (!next.matchesKind(kind)) throw ProjectKnowledgeItemInvalidException()
         require(next.evidenceIds.containsAll(evidenceIds)) { "기존 근거는 뺄 수 없습니다." }
-        if (values() == next) return false
+        if (values() == next.copy(evidenceIds = next.evidenceIds.sorted())) return false
         content = next.content
         current = next.current
         taskStatus = next.taskStatus
         assigneeText = next.assigneeText
         dueText = next.dueText
-        evidenceIds = next.evidenceIds.toList()
+        evidence.clear()
+        evidence.addAll(next.evidenceIds)
         revision++
         return true
     }

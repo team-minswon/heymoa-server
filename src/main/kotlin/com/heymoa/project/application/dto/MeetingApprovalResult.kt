@@ -1,4 +1,6 @@
-package com.heymoa.project.domain
+package com.heymoa.project.application.dto
+
+import com.heymoa.project.domain.MeetingApprovedItem
 
 data class MeetingApprovalResult(
     val approvalVersion: Long,
@@ -6,5 +8,3 @@ data class MeetingApprovalResult(
     val relationIds: List<String>,
     val evidenceIds: List<String>,
 )
-
-data class MeetingApprovedItem(val review: KnowledgeReference, val approved: KnowledgeReference)

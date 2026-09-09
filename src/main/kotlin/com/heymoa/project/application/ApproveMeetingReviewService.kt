@@ -1,9 +1,9 @@
 package com.heymoa.project.application
 
 import com.heymoa.project.application.dto.ApproveMeetingReviewCommand
+import com.heymoa.project.application.dto.MeetingApprovalResult
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.domain.MeetingApprovalConflictReason
-import com.heymoa.project.domain.MeetingApprovalResult
 import org.slf4j.LoggerFactory
 import org.springframework.dao.ConcurrencyFailureException
 import org.springframework.stereotype.Service

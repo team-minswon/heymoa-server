@@ -8,6 +8,7 @@ import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.project.domain.ProjectAnalysisRejectReason
 import com.heymoa.project.domain.ProjectSummaryCompletion
 import com.heymoa.project.domain.ProjectSummarySourceType
+import com.heymoa.project.domain.ProjectSummaryStatement
 import com.heymoa.project.infra.ProjectAnalysisLifecycleLog
 import com.heymoa.project.infra.ai.ProjectSummaryRequestReader
 import org.springframework.stereotype.Service
@@ -18,6 +19,7 @@ class ReceiveProjectSummaryCallbackService(
     private val requests: ProjectAnalysisRequestRepository,
     private val projects: ProjectRepository,
     private val summaries: ProjectConceptSummaryRepository,
+    private val statements: ProjectSummaryStatementRepository,
     private val inputs: ProjectSummaryRequestReader,
     private val lifecycle: ProjectAnalysisLifecycleLog,
 ) {
@@ -56,13 +58,16 @@ class ReceiveProjectSummaryCallbackService(
         }
         val summary = summaries.findByProjectId(projectId) ?: throw ProjectKnowledgeUnavailableException()
         request.storeCallback(command.callbackBody)
+        if (completion is ProjectSummaryCompletion.Succeeded) {
+            statements.saveAll(completion.content.statements.map { ProjectSummaryStatement.of(requestId, it) })
+        }
         summary.finish(request, completion)
         lifecycle.completed(
             requestId,
             projectId,
             command.execution.runId,
             summary.status,
-            summary.generation?.requestId == requestId,
+            summary.generationRequestId == requestId,
         )
     }
 }

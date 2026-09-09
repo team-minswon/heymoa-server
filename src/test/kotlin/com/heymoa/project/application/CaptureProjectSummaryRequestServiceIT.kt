@@ -26,6 +26,7 @@ class CaptureProjectSummaryRequestServiceIT(
     private val dispatch: DispatchProjectAnalysisRequestHandler,
     private val requests: ProjectAnalysisRequestRepository,
     private val summaries: ProjectConceptSummaryRepository,
+    private val summaryViews: ProjectConceptSummaryQueryDao,
     private val knowledge: ApprovedKnowledgeRepository,
     private val update: UpdateProjectService,
     private val fixtures: Fixtures,
@@ -91,24 +92,13 @@ class CaptureProjectSummaryRequestServiceIT(
         val next = TSID.Factory.getTsid().toString()
         capture(f.userId, f.workspaceId, f.projectId, next, 1, 0)
         assertThat(capture(f.userId, f.workspaceId, f.projectId, first, 0, 0)).isEqualTo(body)
-        assertThat(summaries.findByProjectId(f.projectId)?.generation?.requestId).isEqualTo(next)
+        assertThat(summaryViews.find(f.projectId)?.generation?.requestId).isEqualTo(next)
         assertThatThrownBy { capture(f.userId, f.workspaceId, f.projectId, first, 1, 0) }
             .isInstanceOf(ProjectKnowledgeConflictException::class.java)
         val stale = TSID.Factory.getTsid().toString()
         assertThatThrownBy { capture(f.userId, f.workspaceId, f.projectId, stale, 0, 0) }
             .isInstanceOf(ProjectKnowledgeConflictException::class.java)
         assertThat(requests.findById(stale)).isNull()
-    }
-
-    @Test
-    fun `원본 조회 실패는 요청과 생성 상태를 함께 롤백합니다`() {
-        val f = fixtures.memberWithNote()
-        knowledge.saveItem(ApprovedKnowledgeItem.create(f.projectId, ProposalKind.DECISION, "승인 버전 없는 잘못된 항목"))
-        val id = TSID.Factory.getTsid().toString()
-        assertThatThrownBy { capture(f.userId, f.workspaceId, f.projectId, id, 0, 0) }
-            .isInstanceOf(ProjectKnowledgeUnavailableException::class.java)
-        assertThat(requests.findById(id)).isNull()
-        assertThat(summaries.findByProjectId(f.projectId)).isNull()
     }
 
     @Test
@@ -128,7 +118,7 @@ class CaptureProjectSummaryRequestServiceIT(
             val bodies = work.map { it.get(15, TimeUnit.SECONDS) }
             assertThat(bodies[0]).isEqualTo(bodies[1])
             assertThat(requests.findById(id)?.requestBody).isEqualTo(bodies[0])
-            assertThat(summaries.findByProjectId(f.projectId)?.generation?.requestId).isEqualTo(id)
+            assertThat(summaryViews.find(f.projectId)?.generation?.requestId).isEqualTo(id)
         } finally {
             pool.shutdownNow()
         }

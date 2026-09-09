@@ -5,10 +5,12 @@ import com.heymoa.project.domain.ApprovedKnowledgeEvidence
 import com.heymoa.project.domain.ApprovedKnowledgeItem
 import com.heymoa.project.domain.ApprovedKnowledgeItemRevision
 import com.heymoa.project.domain.ApprovedKnowledgeRelation
+import org.springframework.data.jpa.repository.EntityGraph
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.stereotype.Repository
 
 interface ApprovedKnowledgeItemJpaRepository : JpaRepository<ApprovedKnowledgeItem, String> {
+    @EntityGraph(attributePaths = ["evidence"])
     fun findByProjectIdAndId(projectId: String, id: String): ApprovedKnowledgeItem?
 }
 interface ApprovedKnowledgeRelationJpaRepository : JpaRepository<ApprovedKnowledgeRelation, String> {

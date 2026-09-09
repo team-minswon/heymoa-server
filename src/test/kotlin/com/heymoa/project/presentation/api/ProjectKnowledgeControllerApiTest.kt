@@ -2,16 +2,22 @@ package com.heymoa.project.presentation.api
 
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.heymoa.project.application.ApprovedKnowledgeRepository
+import com.heymoa.project.application.ProjectAnalysisRequestRepository
 import com.heymoa.project.application.ProjectConceptSummaryRepository
 import com.heymoa.project.application.ProjectRepository
+import com.heymoa.project.application.ProjectSummaryStatementRepository
 import com.heymoa.project.domain.ApprovedKnowledgeEvidence
 import com.heymoa.project.domain.ApprovedKnowledgeItem
 import com.heymoa.project.domain.ApprovedKnowledgeRelation
 import com.heymoa.project.domain.KnowledgeReference
+import com.heymoa.project.domain.ProjectAnalysisExecution
+import com.heymoa.project.domain.ProjectAnalysisPurpose
+import com.heymoa.project.domain.ProjectAnalysisRequest
 import com.heymoa.project.domain.ProjectConceptSummary
 import com.heymoa.project.domain.ProjectSummaryContent
-import com.heymoa.project.domain.ProjectSummaryGeneration
-import com.heymoa.project.domain.ProjectSummarySuccess
+import com.heymoa.project.domain.ProjectSummarySection
+import com.heymoa.project.domain.ProjectSummarySourceType
+import com.heymoa.project.domain.ProjectSummaryStatement
 import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
@@ -38,6 +44,8 @@ class ProjectKnowledgeControllerApiTest(
     private val projects: ProjectRepository,
     private val knowledge: ApprovedKnowledgeRepository,
     private val summaries: ProjectConceptSummaryRepository,
+    private val requests: ProjectAnalysisRequestRepository,
+    private val statements: ProjectSummaryStatementRepository,
     private val sessions: TranscriptionSessionRepository,
     private val segments: TranscriptSegmentRepository,
     private val transactions: PlatformTransactionManager,
@@ -130,6 +138,7 @@ class ProjectKnowledgeControllerApiTest(
     @Test
     fun `상세 관계와 근거는 서로 독립된 전체 집합에서 이어 읽습니다`() {
         val f = fixtures.memberWithNote()
+        val approval = fixtures.meetingApproval(f)
         val session = sessions.save(TranscriptionSession.create(f.noteId, Instant.now()))
         val proof = (1..3).map { sequence ->
             val segment = segments.save(
@@ -143,7 +152,13 @@ class ProjectKnowledgeControllerApiTest(
                 ),
             )
             knowledge.saveEvidence(
-                ApprovedKnowledgeEvidence.create(f.projectId, f.noteId, requireNotNull(segment.id), segment.text),
+                ApprovedKnowledgeEvidence.create(
+                    f.projectId,
+                    approval.id,
+                    f.noteId,
+                    requireNotNull(segment.id),
+                    segment.text,
+                ),
             )
         }.sortedBy { it.id }
         val item = knowledge.saveItem(
@@ -158,7 +173,7 @@ class ProjectKnowledgeControllerApiTest(
         val relations = (1..2).map { i ->
             knowledge.saveRelation(
                 ApprovedKnowledgeRelation.create(
-                    f.projectId,
+                    f.projectId, approval.id,
                     KnowledgeReference(
                         requireNotNull(item.id),
                         1,
@@ -224,23 +239,42 @@ class ProjectKnowledgeControllerApiTest(
         assertThat(summaries.findByProjectId(f.projectId)).isNull()
         val first = TSID.Factory.getTsid().toString()
         val second = TSID.Factory.getTsid().toString()
-        val result =
-            ProjectSummarySuccess(
-                first,
-                TSID.Factory.getTsid().toString(),
-                "actual-input",
-                TSID.Factory.getTsid().toString(),
+        val resultVersion = TSID.Factory.getTsid().toString()
+        fun request(id: String, descriptionRevision: Long) = requests.save(
+            ProjectAnalysisRequest.create(
+                id,
+                f.projectId,
+                f.userId,
+                ProjectAnalysisPurpose.CONCEPT_SUMMARY,
+                descriptionRevision,
                 0,
-                0,
-                ProjectSummaryContent(
-                    listOf(
+                "{}",
+            ),
+        )
+        TransactionTemplate(transactions).executeWithoutResult {
+            projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)
+            request(first, 0).bindExecution(
+                ProjectAnalysisExecution(
+                    first,
+                    TSID.Factory.getTsid().toString(),
+                    f.projectId,
+                    "actual-input",
+                    ProjectAnalysisPurpose.CONCEPT_SUMMARY,
+                    null,
+                    null,
+                ),
+            )
+            statements.saveAll(
+                listOf(
+                    ProjectSummaryStatement.of(
+                        first,
                         ProjectSummaryContent.Statement(
-                            com.heymoa.project.domain.ProjectSummarySection.PURPOSE_SCOPE,
+                            ProjectSummarySection.PURPOSE_SCOPE,
                             "목적",
                             "프로젝트 설명",
                             listOf(
                                 ProjectSummaryContent.Source(
-                                    com.heymoa.project.domain.ProjectSummarySourceType.DESCRIPTION,
+                                    ProjectSummarySourceType.DESCRIPTION,
                                     0,
                                     null,
                                     emptyList(),
@@ -248,23 +282,20 @@ class ProjectKnowledgeControllerApiTest(
                             ),
                         ),
                     ),
-                    "승인 원본 기준",
-                    null,
                 ),
             )
-        TransactionTemplate(transactions).executeWithoutResult {
-            projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)
             summaries.save(
                 ProjectConceptSummary.create(f.projectId).apply {
-                    begin(ProjectSummaryGeneration(first, 0, 0))
-                    succeed(result)
+                    begin(first)
+                    succeed(first, resultVersion, "승인 원본 기준")
                 },
             )
         }
-        get().body("data.stale", equalTo(false)).body("data.result.resultVersion", equalTo(result.resultVersion))
+        get().body("data.stale", equalTo(false)).body("data.result.resultVersion", equalTo(resultVersion))
         TransactionTemplate(transactions).executeWithoutResult {
             requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).update("프로젝트", "바뀐 설명")
-            requireNotNull(summaries.findByProjectId(f.projectId)).begin(ProjectSummaryGeneration(second, 1, 0))
+            request(second, 1)
+            requireNotNull(summaries.findByProjectId(f.projectId)).begin(second)
         }
         get().body("data.status", equalTo("GENERATING")).body("data.descriptionRevision", equalTo(1))
             .body("data.generation.descriptionRevision", equalTo(1)).body("data.result.descriptionRevision", equalTo(0))
@@ -272,24 +303,25 @@ class ProjectKnowledgeControllerApiTest(
         TransactionTemplate(transactions).executeWithoutResult {
             projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)
             requireNotNull(summaries.findByProjectId(f.projectId)).apply {
-                succeed(result)
+                succeed(first, resultVersion, "승인 원본 기준")
                 fail(second, "MODEL_FAILED")
             }
         }
         get(
             "summary-failed",
         ).body("data.status", equalTo("FAILED")).body("data.generation.errorCode", equalTo("MODEL_FAILED"))
-            .body("data.result.resultVersion", equalTo(result.resultVersion)).body("data.stale", equalTo(true))
+            .body("data.result.resultVersion", equalTo(resultVersion)).body("data.stale", equalTo(true))
         val third = TSID.Factory.getTsid().toString()
         TransactionTemplate(transactions).executeWithoutResult {
             projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)
+            request(third, 1)
             requireNotNull(summaries.findByProjectId(f.projectId)).apply {
-                begin(ProjectSummaryGeneration(third, 1, 0))
+                begin(third)
                 unavailable(third, "근거 부족")
             }
         }
         get().body("data.status", equalTo("UNAVAILABLE")).body("data.generation.unavailableReason", equalTo("근거 부족"))
-            .body("data.result.resultVersion", equalTo(result.resultVersion))
+            .body("data.result.resultVersion", equalTo(resultVersion))
         val other = fixtures.memberWithNote()
         given().header("X-Internal-Token", "test-internal-token")
             .queryParams("workspaceId", f.workspaceId, "requestedBy", other.userId).get(path).then().statusCode(404)

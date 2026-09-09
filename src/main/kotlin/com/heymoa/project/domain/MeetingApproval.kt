@@ -2,12 +2,13 @@ package com.heymoa.project.domain
 
 import com.heymoa.common.infra.persistence.AuditableEntity
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
+import jakarta.persistence.CollectionTable
 import jakarta.persistence.Column
+import jakarta.persistence.ElementCollection
 import jakarta.persistence.Entity
 import jakarta.persistence.Id
+import jakarta.persistence.JoinColumn
 import jakarta.persistence.Table
-import org.hibernate.annotations.JdbcTypeCode
-import org.hibernate.type.SqlTypes
 
 @Entity
 @Table(name = "meeting_approvals")
@@ -17,22 +18,26 @@ class MeetingApproval private constructor(
     @Column(length = 13, nullable = false, updatable = false) val noteId: String,
     @Column(length = 13, nullable = false, updatable = false) val approvedBy: String,
     @Column(columnDefinition = "TEXT", nullable = false, updatable = false) val requestBody: String,
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb", nullable = false, updatable = false) val result: MeetingApprovalResult,
+    @Column(nullable = false, updatable = false) val approvalVersion: Long,
 ) : AuditableEntity() {
-    fun replay(
-        requestId: String,
-        projectId: String,
-        noteId: String,
-        approvedBy: String,
-        body: String,
-    ): MeetingApprovalResult {
+    @ElementCollection
+    @CollectionTable(name = "meeting_approval_items", joinColumns = [JoinColumn(name = "approval_id")])
+    protected val approved: MutableSet<MeetingApprovedItem> = mutableSetOf()
+
+    val items: List<MeetingApprovedItem>
+        get() = approved.sortedBy { it.review.itemId }
+
+    fun record(items: List<MeetingApprovedItem>) {
+        check(approved.isEmpty()) { "승인 대응은 한 번만 적습니다." }
+        approved.addAll(items)
+    }
+
+    fun replay(requestId: String, projectId: String, noteId: String, approvedBy: String, body: String) {
         if (id != requestId || this.projectId != projectId || this.noteId != noteId ||
             this.approvedBy != approvedBy || requestBody != body
         ) {
             throw ProjectKnowledgeConflictException()
         }
-        return result
     }
 
     companion object {
@@ -42,7 +47,7 @@ class MeetingApproval private constructor(
             noteId: String,
             approvedBy: String,
             requestBody: String,
-            result: MeetingApprovalResult,
-        ) = MeetingApproval(id, projectId, noteId, approvedBy, requestBody, result)
+            approvalVersion: Long,
+        ) = MeetingApproval(id, projectId, noteId, approvedBy, requestBody, approvalVersion)
     }
 }
