@@ -1,6 +1,6 @@
 package com.heymoa.analysis.application
 
-import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
+import com.heymoa.analysis.application.exception.MeetingAnalysisRequestNotFoundException
 import com.heymoa.analysis.infra.ai.HeymoaAiApi
 import org.springframework.stereotype.Component
 
@@ -12,7 +12,7 @@ class DispatchMeetingAnalysisRequestHandler(
     private val reader: com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader,
 ) {
     operator fun invoke(requestId: String) {
-        val body = requests.findById(requestId)?.requestBody ?: throw AnalysisJobNotFoundException()
+        val body = requests.findById(requestId)?.requestBody ?: throw MeetingAnalysisRequestNotFoundException()
         val response = api.createMeetingAnalysis(body)
         record(requestId, reader.read(response))
     }

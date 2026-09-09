@@ -1,6 +1,7 @@
 package com.heymoa.analysis.domain
 
 import com.heymoa.analysis.application.exception.MeetingReviewInvalidException
+import com.heymoa.common.domain.reject
 import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
 
@@ -18,11 +19,12 @@ data class MeetingReviewItem(
     val dueText: String? = null,
 ) {
     init {
-        if (content.isBlank() || assigneeText?.isBlank() == true || dueText?.isBlank() == true ||
-            citations.distinct().size != citations.size
-        ) {
-            throw MeetingReviewInvalidException()
-        }
+        reject(
+            "내용 공백" to content.isBlank(),
+            "담당 공백" to (assigneeText?.isBlank() == true),
+            "기한 공백" to (dueText?.isBlank() == true),
+            "인용 중복" to (citations.distinct().size != citations.size),
+        ) { MeetingReviewInvalidException(it) }
     }
 }
 

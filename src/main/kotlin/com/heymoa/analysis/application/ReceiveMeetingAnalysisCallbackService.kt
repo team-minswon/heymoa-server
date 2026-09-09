@@ -1,8 +1,8 @@
 package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.dto.ReceiveMeetingAnalysisCommand
-import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
+import com.heymoa.analysis.application.exception.MeetingAnalysisRequestNotFoundException
 import com.heymoa.analysis.application.exception.MeetingAnalysisResultInvalidException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -14,7 +14,7 @@ class ReceiveMeetingAnalysisCallbackService(
 ) {
     @Transactional
     operator fun invoke(requestId: String, command: ReceiveMeetingAnalysisCommand) {
-        val request = requests.findByIdForUpdate(requestId) ?: throw AnalysisJobNotFoundException()
+        val request = requests.findByIdForUpdate(requestId) ?: throw MeetingAnalysisRequestNotFoundException()
         val scope = source.match(request, command.receipt)
         if (command.results.values.any {
                 !scope.references.containsAll(it.references) || !scope.segments.containsAll(it.citations)

@@ -41,7 +41,7 @@ class Proposal private constructor(
     @Column(length = 13, nullable = false, updatable = false)
     val id: String? = null
 
-    @Column(length = 500, nullable = false, updatable = false)
+    @Column(length = ProposalContent.MAX_CODE_POINTS, nullable = false, updatable = false)
     val content: String = ProposalContent.normalize(content)
 
     init {

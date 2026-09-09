@@ -31,12 +31,24 @@ class MeetingReviewController(
     private val update: UpdateMeetingReviewItemService,
 ) {
     @PostMapping
-    fun createMeetingReview(@AuthenticationPrincipal principal: UserPrincipal, @PathVariable noteId: TSID) =
-        AppResponse.success(MeetingReviewResponse.from(noteId.toString(), create(principal.userId, noteId.toString())))
+    fun createMeetingReview(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable noteId: TSID,
+    ): ResponseEntity<AppResponse<MeetingReviewResponse>> = ResponseEntity.ok(
+        AppResponse.success(
+            MeetingReviewResponse.from(noteId.toString(), create(principal.userId, noteId.toString())),
+        ),
+    )
 
     @GetMapping
-    fun getMeetingReview(@AuthenticationPrincipal principal: UserPrincipal, @PathVariable noteId: TSID) =
-        AppResponse.success(MeetingReviewResponse.from(noteId.toString(), get(principal.userId, noteId.toString())))
+    fun getMeetingReview(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable noteId: TSID,
+    ): ResponseEntity<AppResponse<MeetingReviewResponse>> = ResponseEntity.ok(
+        AppResponse.success(
+            MeetingReviewResponse.from(noteId.toString(), get(principal.userId, noteId.toString())),
+        ),
+    )
 
     @PostMapping("/items")
     fun createMeetingReviewItem(
@@ -65,10 +77,12 @@ class MeetingReviewController(
         @PathVariable noteId: TSID,
         @PathVariable itemId: TSID,
         @Valid @RequestBody request: UpdateMeetingReviewItemRequest,
-    ) = AppResponse.success(
-        MeetingReviewResponse.from(
-            noteId.toString(),
-            update(principal.userId, noteId.toString(), itemId.toString(), request.toCommand()),
+    ): ResponseEntity<AppResponse<MeetingReviewResponse>> = ResponseEntity.ok(
+        AppResponse.success(
+            MeetingReviewResponse.from(
+                noteId.toString(),
+                update(principal.userId, noteId.toString(), itemId.toString(), request.toCommand()),
+            ),
         ),
     )
 }

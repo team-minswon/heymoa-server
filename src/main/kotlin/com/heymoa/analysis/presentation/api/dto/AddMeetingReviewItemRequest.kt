@@ -1,7 +1,7 @@
 package com.heymoa.analysis.presentation.api.dto
 
-import com.heymoa.analysis.application.exception.MeetingReviewInvalidException
 import com.heymoa.analysis.domain.ReviewCitation
+import com.heymoa.common.domain.InvalidTsidException
 import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
 import io.hypersistence.tsid.TSID
@@ -19,7 +19,7 @@ data class AddMeetingReviewItemRequest(
 ) {
     data class CitationRequest(val segmentId: String, val role: CitationRole) {
         init {
-            if (!TSID.isValid(segmentId)) throw MeetingReviewInvalidException()
+            if (!TSID.isValid(segmentId)) throw InvalidTsidException()
         }
 
         fun toCitation() = ReviewCitation(segmentId, role)
