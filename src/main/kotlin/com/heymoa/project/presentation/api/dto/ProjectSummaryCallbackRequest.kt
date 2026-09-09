@@ -28,7 +28,11 @@ data class ProjectSummaryCallbackRequest(
             ProjectSummaryCallbackOutcome.SUCCEEDED -> resultVersion != null && result != null && error == null
             ProjectSummaryCallbackOutcome.FAILED -> resultVersion == null && result == null && error != null
         }
-        if (!validOutcome) throw ProjectAnalysisResultInvalidException()
+        if (purpose != ProjectAnalysisPurpose.CONCEPT_SUMMARY ||
+            !validOutcome
+        ) {
+            throw ProjectAnalysisResultInvalidException()
+        }
     }
 
     fun toCommand(callbackBody: String) = ReceiveProjectSummaryCommand(

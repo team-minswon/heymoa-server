@@ -1,9 +1,6 @@
 package com.heymoa.analysis.application
 
-import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
-import com.heymoa.analysis.application.exception.MeetingReviewConflictException
-import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
 import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
@@ -13,7 +10,6 @@ import com.heymoa.analysis.infra.ai.MeetingAnalysisRequestReader
 import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
 import com.heymoa.common.domain.reject
 import com.heymoa.note.application.NoteAccessHandler
-import com.heymoa.proposal.domain.ProposalCloseReason
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Propagation
@@ -30,7 +26,7 @@ class CaptureMeetingAnalysisRequestHandler(
     private val requests: MeetingAnalysisRequestRepository,
     private val payloads: MeetingAnalysisPayloadFactory,
     private val bodies: MeetingAnalysisRequestReader,
-    private val reviews: MeetingReviewRepository,
+    private val readReview: ReadMeetingReviewSnapshotHandler,
     private val previousResults: MeetingAnalysisPreviousResultHandler,
     private val responses: MeetingAnalysisResponseReader,
     private val lifecycle: MeetingAnalysisLifecycleLog,
@@ -73,22 +69,7 @@ class CaptureMeetingAnalysisRequestHandler(
             return stored.requestBody
         }
         val source = reader(userId, noteId)
-        val review = expectedReviewVersion?.let { expected ->
-            val current = reviews.findByNoteId(noteId) ?: throw MeetingReviewNotFoundException()
-            current.requireVersion(expected)
-            val originals = source.contents.proposals.associateBy { it.proposalId }
-            current.items.forEach { item ->
-                item.originalProposalRef?.let { original ->
-                    val head = originals[original.proposalId]
-                    if (head?.revision != original.revision ||
-                        (item.included && head.closeReason == ProposalCloseReason.RETRACTED)
-                    ) {
-                        throw MeetingReviewConflictException()
-                    }
-                }
-            }
-            MeetingReviewSnapshot.of(current)
-        }
+        val review = expectedReviewVersion?.let { expected -> readReview(noteId, expected, source) }
         val body = payloads.create(requestId, source, review, requestedRegions, previous?.runId)
         if (previous != null) {
             reject(

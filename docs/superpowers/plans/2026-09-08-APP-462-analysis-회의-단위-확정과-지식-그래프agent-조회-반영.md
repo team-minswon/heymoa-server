@@ -161,3 +161,17 @@ ProjectSummaryCallbackControllerDocsTest는 실제 Reader를 사용하는 슬라
 
 
 최종 clean 문서화·계약 생성은 765 tests / 실패 0으로 통과했습니다. 생성 계약은 58경로이며 기존 57경로의 operation은 모두 동일하고 프로젝트 분석 callback 한 경로만 추가됐습니다. public에서 도달하는 62개 schema도 동일합니다. 조건부 결과 객체의 필수 필드·근거 ID 배열 원소 타입·internal token·204/400/401/404/409/503을 생성물에서 대조했고 owner docs mirror와 바이트를 일치시켰습니다. public 계약 변화가 없어 web 사본·생성 클라이언트 변경은 없습니다. 현재 코드와 docs는 미커밋·미push이며 승인 원본 회의 삭제 정책은 여전히 미정입니다.
+
+
+## 3c 비교 요청 저장·전송 단위
+
+다음 단위는 비교 입력과 receipt 연결까지이며 비교 callback·승인 효과 적용은 뒤에 연결합니다. 프로젝트 → 회의 → 검토본 잠금 아래 같은 RR의 현재 승인 원본, 전체 회의 원본, 지정한 검토본 ID/revision을 보관합니다. 원장 head와 검토 항목 provenance의 불일치는 기존 APP-460과 같이 충돌로 남깁니다. 동일 requestId는 저장한 목적·요청자·회의·검토본·두 프로젝트 판과 대조한 뒤 최초 원문으로 수렴합니다.
+
+ProjectAnalysisRequest와 V55에 nullable noteId/reviewId/reviewRevision을 추가합니다. 기존 요약 행은 null 그대로 유지하고 인공 값을 채우지 않습니다. 비교 request의 noteId로 receipt를 대조하며 현재 요약 callback Reader는 비교 목적을 명시적으로 거부합니다. 비교 요청은 아직 public/자동 실행에 연결하지 않습니다.
+
+공유 프로젝트 입력 형식은 ProjectAnalysisProjectInput으로 옮겨 summary/comparison Writer가 같은 필드 매핑을 사용합니다. 기존 MeetingAnalysisPayloadFactory는 inputs 생성 경계를 노출하여 비교 Writer가 같은 실제 화자 출처·applyOrderKnown·원본·검토본을 재사용합니다. JSON은 infra 안에 두며 application은 내부 source/review DTO만 전달합니다. 비교 capture Handler/Service와 Command를 별도 파일로 두고 원본 head 대조는 회의 검토본 읽기 Handler로 공유합니다.
+
+검증은 비교 접수 PG·MockWebServer에서 원본 전체/검토본 연결, 같은 ID 재전달, 프로젝트·회의·검토본 CAS/권한, receipt noteId 불일치와 요약 상태 무변경을 확인합니다. APP-460 검토본/요청과 기존 요약의 관련 회귀를 함께 실행하고 전체 테스트는 반복하지 않습니다. 실제 AI DTO에는 export 원문을 변경 없이 대조하도록 공유합니다.
+
+
+3c 검증은 비교 접수/전송과 기존 회의 검토·요약 관련 28개, 후속 권한/목적 차단·기존 회의 요청/실제 교환 회귀 19개가 통과했습니다(중복 제외 41개). 전체 테스트는 반복하지 않았습니다. 비교 원문 /tmp/pro-34-app462-comparison-exchange/comparison-meeting.json은 실제 AI CreateProjectAnalysisRequest.model_validate_json에 바이트 변경 없이 통과했습니다. manifest.json은 이 원문의 SHA-256과 DTO 검증 범위를 기록합니다. 화자 출처가 없는 fixture는 null 그대로이며 AI 실행 준비 성공·모델 호출·비교 callback 저장은 주장하지 않습니다.

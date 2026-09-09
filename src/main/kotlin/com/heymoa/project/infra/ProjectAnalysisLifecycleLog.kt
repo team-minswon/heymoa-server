@@ -1,5 +1,6 @@
 package com.heymoa.project.infra
 
+import com.heymoa.project.domain.ProjectAnalysisPurpose
 import com.heymoa.project.domain.ProjectConceptSummaryStatus
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
@@ -10,8 +11,17 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 class ProjectAnalysisLifecycleLog {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    fun captured(analysisRequestId: String, projectId: String) = afterCommit {
-        log.info("프로젝트 요약 요청 저장 완료: analysisRequestId={}, projectId={}", analysisRequestId, projectId)
+    fun captured(
+        analysisRequestId: String,
+        projectId: String,
+        purpose: ProjectAnalysisPurpose = ProjectAnalysisPurpose.CONCEPT_SUMMARY,
+    ) = afterCommit {
+        log.info(
+            "프로젝트 분석 요청 저장 완료: analysisRequestId={}, projectId={}, purpose={}",
+            analysisRequestId,
+            projectId,
+            purpose,
+        )
     }
 
     fun bound(analysisRequestId: String, projectId: String, runId: String) = afterCommit {

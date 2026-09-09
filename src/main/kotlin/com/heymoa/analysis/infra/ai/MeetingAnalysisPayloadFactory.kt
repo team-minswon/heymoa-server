@@ -17,7 +17,18 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
         review: MeetingReviewSnapshot? = null,
         requestedRegions: List<MeetingAnalysisRegion> = MeetingAnalysisRegion.entries,
         previousRunId: String? = null,
-    ): String {
+    ): String = mapper.writeValueAsString(
+        mapOf(
+            "requestId" to requestId,
+            "previousRunId" to previousRunId,
+            "requestedRegions" to requestedRegions,
+            "callbackUrl" to "${properties.ai.callbackBaseUrl}/internal/v1/callbacks/meeting-analyses/$requestId",
+            "inputs" to inputs(source, review),
+        ),
+    )
+
+    /** 회의 분석과 프로젝트 비교가 같은 `inputs` 를 쓴다. nullable 필드는 부재와 구분해 null 을 그대로 둔다. */
+    fun inputs(source: MeetingAnalysisSource, review: MeetingReviewSnapshot? = null): JsonNode {
         val facts = source.contents
         val ended = source.meetingStatus == MeetingStatus.ENDED
         val names = facts.participants.associate { it.participantId to it.name }
@@ -49,35 +60,28 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
             )
         }
         val body = mapOf(
-            "requestId" to requestId,
-            "previousRunId" to previousRunId,
-            "requestedRegions" to requestedRegions,
-            "callbackUrl" to "${properties.ai.callbackBaseUrl}/internal/v1/callbacks/meeting-analyses/$requestId",
-            "inputs" to mapOf(
-                "noteId" to source.noteId,
-                "projectId" to source.projectId,
-                "read" to mapOf(
-                    "transcriptRevision" to null, "speakerRevision" to null, "speakerSourceRevision" to null,
-                    "boundarySequence" to if (ended) facts.utterances.maxOfOrNull { it.sequence } ?: 0L else null,
-                    "meetingEnded" to ended, "complete" to true, "consistent" to true,
-                    "speakersProcessed" to (facts.diarization?.outcome == DiarizationOutcome.SUCCEEDED),
-                    "speakerSourceSegmentIds" to facts.diarization?.speakerSourceSegmentIds,
-                    "applyOrderKnown" to facts.applyOrderKnown,
-                    "applies" to facts.runs.map {
-                        mapOf(
-                            "runId" to it.runId,
-                            "fromSequence" to it.fromSequence,
-                            "toSequence" to it.toSequence,
-                            "status" to it.status,
-                        )
-                    },
-                ),
-                "proposals" to proposals,
-                "utterances" to utterances,
-                "speakers" to speakers.map { (id, name) -> mapOf("id" to id, "name" to name) },
+            "noteId" to source.noteId,
+            "projectId" to source.projectId,
+            "read" to mapOf(
+                "transcriptRevision" to null, "speakerRevision" to null, "speakerSourceRevision" to null,
+                "boundarySequence" to if (ended) facts.utterances.maxOfOrNull { it.sequence } ?: 0L else null,
+                "meetingEnded" to ended, "complete" to true, "consistent" to true,
+                "speakersProcessed" to (facts.diarization?.outcome == DiarizationOutcome.SUCCEEDED),
+                "speakerSourceSegmentIds" to facts.diarization?.speakerSourceSegmentIds,
+                "applyOrderKnown" to facts.applyOrderKnown,
+                "applies" to facts.runs.map {
+                    mapOf(
+                        "runId" to it.runId,
+                        "fromSequence" to it.fromSequence,
+                        "toSequence" to it.toSequence,
+                        "status" to it.status,
+                    )
+                },
             ),
+            "proposals" to proposals,
+            "utterances" to utterances,
+            "speakers" to speakers.map { (id, name) -> mapOf("id" to id, "name" to name) },
         )
-        // nullable 필드는 부재와 구분합니다. Map의 null을 포함한 트리를 그대로 보관합니다.
         val tree = mapper.valueToTree<JsonNode>(body)
         if (review != null) {
             val snapshot = mapOf(
@@ -102,10 +106,10 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
                     )
                 },
             )
-            (tree["inputs"] as com.fasterxml.jackson.databind.node.ObjectNode)
+            (tree as com.fasterxml.jackson.databind.node.ObjectNode)
                 .set<JsonNode>("reviewSnapshot", mapper.valueToTree(snapshot))
         }
-        return mapper.writeValueAsString(tree)
+        return tree
     }
 
     /** 보관용 원본 스냅샷. 같은 원본인지 [sameSource] 로 비교한다. */

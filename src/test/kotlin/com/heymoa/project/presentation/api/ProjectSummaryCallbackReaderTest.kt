@@ -28,6 +28,7 @@ class ProjectSummaryCallbackReaderTest {
         val original = mapper.readTree(body) as ObjectNode
         val cases = listOf(
             original.deepCopy().put("status", "RUNNING"),
+            original.deepCopy().put("purpose", "COMPARISON"),
             original.deepCopy().put("outcome", "UNKNOWN"),
             original.deepCopy().put("unexpected", true),
             original.deepCopy().put("inputVersion", 123),
