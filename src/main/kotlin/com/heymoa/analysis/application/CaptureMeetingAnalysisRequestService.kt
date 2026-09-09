@@ -1,5 +1,6 @@
 package com.heymoa.analysis.application
 
+import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 
@@ -14,7 +15,7 @@ class CaptureMeetingAnalysisRequestService(
         requestId: String,
         expectedReviewVersion: Long? = null,
         previousRequestId: String? = null,
-        requestedRegions: List<String> = listOf("RELATIONS", "EVALUATION"),
+        requestedRegions: List<MeetingAnalysisRegion> = MeetingAnalysisRegion.entries,
     ): String = try {
         capture(userId, noteId, requestId, expectedReviewVersion, previousRequestId, requestedRegions)
     } catch (error: DataIntegrityViolationException) {

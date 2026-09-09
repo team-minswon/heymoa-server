@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
+import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
@@ -66,7 +67,8 @@ class MeetingAnalysisRegenerationIT(
         var previousId = firstId
         repeat(2) {
             val id = TSID.Factory.getTsid().toString()
-            val body = capture(f.userId, f.noteId, id, review.revision, previousId, listOf("EVALUATION"))
+            val body =
+                capture(f.userId, f.noteId, id, review.revision, previousId, listOf(MeetingAnalysisRegion.EVALUATION))
             assertThat(mapper.readTree(body)["inputs"]).isEqualTo(mapper.readTree(firstBody)["inputs"])
             val callback = meetingAnalysisResponse(mapper, body, true).apply {
                 put("runId", TSID.Factory.getTsid().toString())
@@ -87,10 +89,12 @@ class MeetingAnalysisRegenerationIT(
             record(id, callback)
             assertThat(mapper.readTree(requireNotNull(requests.findById(id)?.callbackBody))["retainedResults"].single())
                 .isEqualTo(original)
-            assertThat(capture(f.userId, f.noteId, id, review.revision, previousId, listOf("EVALUATION")))
+            assertThat(
+                capture(f.userId, f.noteId, id, review.revision, previousId, listOf(MeetingAnalysisRegion.EVALUATION)),
+            )
                 .isEqualTo(body)
             assertThatThrownBy {
-                capture(f.userId, f.noteId, id, review.revision, previousId, listOf("RELATIONS"))
+                capture(f.userId, f.noteId, id, review.revision, previousId, listOf(MeetingAnalysisRegion.RELATIONS))
             }.isInstanceOf(MeetingAnalysisRequestConflictException::class.java)
             previousId = id
         }
@@ -102,7 +106,12 @@ class MeetingAnalysisRegenerationIT(
         val firstId = TSID.Factory.getTsid().toString()
         val firstBody = capture(f.userId, f.noteId, firstId)
         assertThatThrownBy {
-            capture(f.userId, f.noteId, TSID.Factory.getTsid().toString(), requestedRegions = listOf("EVALUATION"))
+            capture(
+                f.userId,
+                f.noteId,
+                TSID.Factory.getTsid().toString(),
+                requestedRegions = listOf(MeetingAnalysisRegion.EVALUATION),
+            )
         }.isInstanceOf(MeetingAnalysisRequestConflictException::class.java)
         assertThatThrownBy {
             capture(f.userId, f.noteId, TSID.Factory.getTsid().toString(), previousRequestId = firstId)
@@ -114,7 +123,7 @@ class MeetingAnalysisRegenerationIT(
                 f.noteId,
                 TSID.Factory.getTsid().toString(),
                 previousRequestId = firstId,
-                requestedRegions = listOf("EVALUATION"),
+                requestedRegions = listOf(MeetingAnalysisRegion.EVALUATION),
             )
         }.isInstanceOf(MeetingAnalysisRequestConflictException::class.java)
         val both = capture(f.userId, f.noteId, TSID.Factory.getTsid().toString(), previousRequestId = firstId)

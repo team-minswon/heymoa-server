@@ -1,53 +1,68 @@
 package com.heymoa.analysis.presentation.api.dto
 
-import com.heymoa.analysis.application.exception.MeetingAnalysisResultInvalidException
-import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
+import com.fasterxml.jackson.annotation.JsonIgnore
+import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.analysis.domain.MeetingRelationJudgment
-import com.heymoa.analysis.domain.MeetingRelationsResult
-import com.heymoa.common.domain.reject
+import com.heymoa.common.presentation.api.validation.Tsid
+import jakarta.validation.Valid
+import jakarta.validation.constraints.AssertTrue
+import jakarta.validation.constraints.Min
+import jakarta.validation.constraints.NotBlank
 
-data class MeetingRelationsResultRequest(val contexts: List<Context>, val relations: List<Relation>) {
+data class MeetingRelationsResultRequest(
+    @field:Valid val contexts: List<Context>,
+    @field:Valid val relations: List<Relation>,
+) {
     fun toResult() = MeetingRelationsResult(contexts.map { it.toContext() }, relations.map { it.toRelation() })
 
     data class Context(
-        val proposal: MeetingAnalysisReferenceRequest,
-        val explanation: String,
-        val citations: List<String>,
+        @field:Valid val proposal: MeetingAnalysisReferenceRequest,
+        @field:NotBlank(message = "EXPLANATION_BLANK") val explanation: String,
+        val citations: List<
+            @Tsid(message = "CITATION_ID_INVALID")
+            String,
+            >,
         val judgment: MeetingRelationJudgment,
     ) {
-        init {
-            reject(
-                MeetingAnalysisRejectReason.EXPLANATION_BLANK to explanation.isBlank(),
-                *citationRules(citations, judgment),
-            ) { MeetingAnalysisResultInvalidException(it) }
-        }
+        @JsonIgnore
+        @AssertTrue(message = "CITATION_DUPLICATED")
+        fun isCitationsDistinct() = citations.distinct().size == citations.size
+
+        @JsonIgnore
+        @AssertTrue(message = "PROPOSED_WITHOUT_CITATION")
+        fun isProposedCited() = judgment != MeetingRelationJudgment.PROPOSED || citations.isNotEmpty()
 
         fun toContext() = MeetingRelationsResult.Context(proposal.toReference(), explanation, citations, judgment)
     }
 
     data class Relation(
-        val source: MeetingAnalysisReferenceRequest,
-        val target: MeetingAnalysisReferenceRequest,
-        val kind: String,
-        val label: String,
-        val definitionVersion: Long,
-        val reason: String,
+        @field:Valid val source: MeetingAnalysisReferenceRequest,
+        @field:Valid val target: MeetingAnalysisReferenceRequest,
+        @field:NotBlank(message = "KIND_BLANK") val kind: String,
+        @field:NotBlank(message = "LABEL_BLANK") val label: String,
+        @field:Min(1, message = "DEFINITION_VERSION_INVALID") val definitionVersion: Long,
+        @field:NotBlank(message = "REASON_BLANK") val reason: String,
         val judgment: MeetingRelationJudgment,
-        val citations: List<String>,
+        val citations: List<
+            @Tsid(message = "CITATION_ID_INVALID")
+            String,
+            >,
     ) {
-        init {
-            val from = source.toReference()
-            val to = target.toReference()
-            reject(
-                MeetingAnalysisRejectReason.SELF_RELATION to (from.id == to.id),
-                MeetingAnalysisRejectReason.ENDPOINT_TYPE_MISMATCH to (from.type != to.type),
-                MeetingAnalysisRejectReason.KIND_BLANK to kind.isBlank(),
-                MeetingAnalysisRejectReason.LABEL_BLANK to label.isBlank(),
-                MeetingAnalysisRejectReason.DEFINITION_VERSION_INVALID to (definitionVersion <= 0),
-                MeetingAnalysisRejectReason.REASON_BLANK to reason.isBlank(),
-                *citationRules(citations, judgment),
-            ) { MeetingAnalysisResultInvalidException(it) }
-        }
+        @JsonIgnore
+        @AssertTrue(message = "SELF_RELATION")
+        fun isNotSelfRelation() = source.id == null || source.id != target.id
+
+        @JsonIgnore
+        @AssertTrue(message = "ENDPOINT_TYPE_MISMATCH")
+        fun isSameEndpointType() = source.original == target.original
+
+        @JsonIgnore
+        @AssertTrue(message = "CITATION_DUPLICATED")
+        fun isCitationsDistinct() = citations.distinct().size == citations.size
+
+        @JsonIgnore
+        @AssertTrue(message = "PROPOSED_WITHOUT_CITATION")
+        fun isProposedCited() = judgment != MeetingRelationJudgment.PROPOSED || citations.isNotEmpty()
 
         fun toRelation() = MeetingRelationsResult.Relation(
             source.toReference(),

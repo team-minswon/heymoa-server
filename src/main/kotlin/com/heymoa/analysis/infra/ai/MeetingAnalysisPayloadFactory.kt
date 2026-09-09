@@ -4,13 +4,20 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.analysis.application.dto.MeetingAnalysisSource
 import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
+import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.domain.MeetingStatus
 import org.springframework.stereotype.Component
 
 @Component
 class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private val properties: AnalysisProperties) {
-    fun create(requestId: String, source: MeetingAnalysisSource, review: MeetingReviewSnapshot? = null): String {
+    fun create(
+        requestId: String,
+        source: MeetingAnalysisSource,
+        review: MeetingReviewSnapshot? = null,
+        requestedRegions: List<MeetingAnalysisRegion> = MeetingAnalysisRegion.entries,
+        previousRunId: String? = null,
+    ): String {
         val facts = source.contents
         val ended = source.meetingStatus == MeetingStatus.ENDED
         val names = facts.participants.associate { it.participantId to it.name }
@@ -43,8 +50,8 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
         }
         val body = mapOf(
             "requestId" to requestId,
-            "previousRunId" to null,
-            "requestedRegions" to listOf("RELATIONS", "EVALUATION"),
+            "previousRunId" to previousRunId,
+            "requestedRegions" to requestedRegions,
             "callbackUrl" to "${properties.ai.callbackBaseUrl}/internal/v1/callbacks/meeting-analyses/$requestId",
             "inputs" to mapOf(
                 "noteId" to source.noteId,
@@ -100,4 +107,11 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
         }
         return mapper.writeValueAsString(tree)
     }
+
+    /** 보관용 원본 스냅샷. 같은 원본인지 [sameSource] 로 비교한다. */
+    fun sourceSnapshot(source: MeetingAnalysisSource): String = mapper.writeValueAsString(source)
+
+    /** 두 쪽 다 직렬화 뒤 트리로 비교한다. `valueToTree` 는 정수 노드 타입이 달라져 같은 값을 다르게 본다. */
+    fun sameSource(storedSnapshot: String, source: MeetingAnalysisSource): Boolean =
+        mapper.readTree(storedSnapshot) == mapper.readTree(sourceSnapshot(source))
 }

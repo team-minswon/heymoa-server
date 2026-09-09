@@ -1,4 +1,6 @@
-package com.heymoa.analysis.domain
+package com.heymoa.analysis.application.dto
+
+import com.heymoa.analysis.domain.MeetingRelationJudgment
 
 data class MeetingRelationsResult(val contexts: List<Context>, val relations: List<Relation>) : MeetingAnalysisResult {
     override val references get() =

@@ -1,11 +1,11 @@
 package com.heymoa.analysis.application
 
+import com.heymoa.analysis.application.dto.MeetingAnalysisReceipt
+import com.heymoa.analysis.application.dto.MeetingRetainedResult
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
 import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
-import com.heymoa.analysis.domain.MeetingAnalysisReceipt
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingRegionStatus
-import com.heymoa.analysis.domain.MeetingRetainedResult
 import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
 import org.springframework.stereotype.Component
 

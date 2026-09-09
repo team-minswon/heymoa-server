@@ -1,14 +1,12 @@
 package com.heymoa.analysis.presentation.api.dto
 
-import com.heymoa.analysis.application.exception.MeetingReviewInvalidException
-import com.heymoa.analysis.domain.MeetingReviewRejectReason
+import com.fasterxml.jackson.annotation.JsonIgnore
 import com.heymoa.analysis.domain.ReviewCitation
-import com.heymoa.common.domain.InvalidTsidException
-import com.heymoa.common.domain.reject
+import com.heymoa.common.presentation.api.validation.Tsid
 import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
-import io.hypersistence.tsid.TSID
 import jakarta.validation.Valid
+import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
 
@@ -20,20 +18,19 @@ data class AddMeetingReviewItemRequest(
     val assigneeText: String? = null,
     val dueText: String? = null,
 ) {
-    init {
-        reject(
-            MeetingReviewRejectReason.ASSIGNEE_BLANK to (assigneeText?.isBlank() == true),
-            MeetingReviewRejectReason.DUE_BLANK to (dueText?.isBlank() == true),
-            MeetingReviewRejectReason.CITATION_DUPLICATED to
-                (citations.map { it.segmentId }.distinct().size != citations.size),
-        ) { MeetingReviewInvalidException(it) }
-    }
+    @JsonIgnore
+    @AssertTrue(message = "담당 원문은 비울 수 없습니다.")
+    fun isAssigneePresentOrAbsent() = assigneeText?.isBlank() != true
 
-    data class CitationRequest(val segmentId: String, val role: CitationRole) {
-        init {
-            if (!TSID.isValid(segmentId)) throw InvalidTsidException()
-        }
+    @JsonIgnore
+    @AssertTrue(message = "기한 원문은 비울 수 없습니다.")
+    fun isDuePresentOrAbsent() = dueText?.isBlank() != true
 
+    @JsonIgnore
+    @AssertTrue(message = "같은 발화를 두 번 인용할 수 없습니다.")
+    fun isCitationsDistinct() = citations.map { it.segmentId }.distinct().size == citations.size
+
+    data class CitationRequest(@field:Tsid val segmentId: String, val role: CitationRole) {
         fun toCitation() = ReviewCitation(segmentId, role)
     }
 }

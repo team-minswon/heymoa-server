@@ -1,7 +1,7 @@
 package com.heymoa.analysis.application
 
+import com.heymoa.analysis.application.dto.MeetingAnalysisReceipt
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestNotFoundException
-import com.heymoa.analysis.domain.MeetingAnalysisReceipt
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 

@@ -1,27 +1,28 @@
 package com.heymoa.analysis.presentation.api.dto
 
+import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonProperty
-import com.heymoa.analysis.application.exception.MeetingAnalysisResultInvalidException
-import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
+import com.heymoa.analysis.application.dto.MeetingEvaluationResult
 import com.heymoa.analysis.domain.MeetingEvaluationAxis
-import com.heymoa.analysis.domain.MeetingEvaluationResult
-import com.heymoa.common.domain.reject
+import com.heymoa.common.presentation.api.validation.Tsid
+import jakarta.validation.Valid
+import jakarta.validation.constraints.AssertTrue
+import jakarta.validation.constraints.NotBlank
 
 data class MeetingEvaluationResultRequest(
-    val observations: List<Observation>,
-    val scope: String,
-    val criteria: String,
+    @field:Valid val observations: List<Observation>,
+    @field:NotBlank(message = "SCOPE_BLANK") val scope: String,
+    @field:NotBlank(message = "CRITERIA_BLANK") val criteria: String,
     @param:JsonProperty(required = true) val unavailableReason: String?,
 ) {
-    init {
-        reject(
-            MeetingAnalysisRejectReason.SCOPE_BLANK to scope.isBlank(),
-            MeetingAnalysisRejectReason.CRITERIA_BLANK to criteria.isBlank(),
-            MeetingAnalysisRejectReason.UNAVAILABLE_REASON_BLANK to (unavailableReason?.isBlank() == true),
-            MeetingAnalysisRejectReason.OBSERVATIONS_UNAVAILABLE_MISMATCH to
-                (observations.isEmpty() != (unavailableReason != null)),
-        ) { MeetingAnalysisResultInvalidException(it) }
-    }
+    @JsonIgnore
+    @AssertTrue(message = "UNAVAILABLE_REASON_BLANK")
+    fun isUnavailableReasonPresentOrAbsent() = unavailableReason?.isBlank() != true
+
+    /** 관찰이 없으면 평가 불가 이유가 있어야 하고, 관찰이 있으면 이유가 없어야 한다. */
+    @JsonIgnore
+    @AssertTrue(message = "OBSERVATIONS_UNAVAILABLE_MISMATCH")
+    fun isObservationsConsistent() = observations.isEmpty() == (unavailableReason != null)
 
     fun toResult() = MeetingEvaluationResult(
         observations.map {
@@ -34,20 +35,21 @@ data class MeetingEvaluationResultRequest(
 
     data class Observation(
         val axis: MeetingEvaluationAxis,
-        val observation: String,
-        val suggestion: String,
-        val proposals: List<MeetingAnalysisReferenceRequest>,
-        val citations: List<String>,
+        @field:NotBlank(message = "OBSERVATION_BLANK") val observation: String,
+        @field:NotBlank(message = "SUGGESTION_BLANK") val suggestion: String,
+        @field:Valid val proposals: List<MeetingAnalysisReferenceRequest>,
+        val citations: List<
+            @Tsid(message = "CITATION_ID_INVALID")
+            String,
+            >,
     ) {
-        init {
-            reject(
-                MeetingAnalysisRejectReason.OBSERVATION_BLANK to observation.isBlank(),
-                MeetingAnalysisRejectReason.SUGGESTION_BLANK to suggestion.isBlank(),
-                MeetingAnalysisRejectReason.OBSERVATION_WITHOUT_EVIDENCE to
-                    (proposals.isEmpty() && citations.isEmpty()),
-                *citationRules(citations),
-            ) { MeetingAnalysisResultInvalidException(it) }
-        }
+        @JsonIgnore
+        @AssertTrue(message = "OBSERVATION_WITHOUT_EVIDENCE")
+        fun isEvidenced() = proposals.isNotEmpty() || citations.isNotEmpty()
+
+        @JsonIgnore
+        @AssertTrue(message = "CITATION_DUPLICATED")
+        fun isCitationsDistinct() = citations.distinct().size == citations.size
 
         fun toObservation() = MeetingEvaluationResult.Observation(
             axis,

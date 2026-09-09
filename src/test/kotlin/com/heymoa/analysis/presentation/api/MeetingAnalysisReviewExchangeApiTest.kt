@@ -5,6 +5,7 @@ import com.heymoa.analysis.application.CaptureMeetingAnalysisRequestService
 import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
 import com.heymoa.analysis.application.ReadMeetingAnalysisSourceService
 import com.heymoa.analysis.application.RecordMeetingAnalysisResponseHandler
+import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.ReviewCitation
@@ -203,7 +204,7 @@ class MeetingAnalysisReviewExchangeApiTest(
                     mapper.readTree(expected)["requestId"].textValue(),
                     review["revision"].longValue(),
                     requestId,
-                    listOf("EVALUATION"),
+                    listOf(MeetingAnalysisRegion.EVALUATION),
                 )
                 assertThat(mapper.readTree(requestBody)["inputs"]).isEqualTo(initial["inputs"])
                 assertThat(requestBody).isEqualTo(expected)

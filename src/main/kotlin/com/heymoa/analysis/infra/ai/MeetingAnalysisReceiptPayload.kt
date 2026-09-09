@@ -1,55 +1,59 @@
 package com.heymoa.analysis.infra.ai
 
+import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.fasterxml.jackson.annotation.JsonSetter
 import com.fasterxml.jackson.annotation.Nulls
 import com.fasterxml.jackson.databind.JsonNode
-import com.heymoa.analysis.application.exception.MeetingAnalysisResultInvalidException
-import com.heymoa.analysis.domain.MeetingAnalysisReceipt
+import com.heymoa.analysis.application.dto.MeetingAnalysisReceipt
+import com.heymoa.analysis.application.dto.MeetingRegionError
+import com.heymoa.analysis.application.dto.MeetingRegionReceipt
+import com.heymoa.analysis.application.dto.MeetingRetainedResult
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
-import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
 import com.heymoa.analysis.domain.MeetingAnalysisStatus
-import com.heymoa.analysis.domain.MeetingRegionError
-import com.heymoa.analysis.domain.MeetingRegionReceipt
 import com.heymoa.analysis.domain.MeetingRegionStatus
-import com.heymoa.analysis.domain.MeetingRetainedResult
-import com.heymoa.common.domain.reject
-import io.hypersistence.tsid.TSID
+import com.heymoa.common.presentation.api.validation.Tsid
+import jakarta.validation.Valid
+import jakarta.validation.constraints.AssertTrue
+import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.NotEmpty
 
 /**
  * AI 실행 영수증의 전송 형태. AI 접수 응답, 종결 callback, 보관한 callback 원문 세 경로가 같은 모양이라 한 벌만 둔다.
- * 형식 검사는 여기서 끝나고 [toReceipt] 이후는 사실만 남는다.
+ * 형식 규칙은 validator 애노테이션이고 메시지가 [com.heymoa.analysis.domain.MeetingAnalysisRejectReason] 코드다.
  */
 data class MeetingAnalysisReceiptPayload(
-    val requestId: String,
-    val runId: String,
-    val noteId: String,
-    val projectId: String,
-    val inputVersion: String,
-    @param:JsonProperty(required = true) val previousRunId: String?,
+    @field:Tsid(message = "IDENTIFIER_INVALID") val requestId: String,
+    @field:Tsid(message = "IDENTIFIER_INVALID") val runId: String,
+    @field:Tsid(message = "IDENTIFIER_INVALID") val noteId: String,
+    @field:Tsid(message = "IDENTIFIER_INVALID") val projectId: String,
+    @field:NotBlank(message = "INPUT_VERSION_BLANK") val inputVersion: String,
+    @param:JsonProperty(required = true) @field:Tsid(message = "PREVIOUS_RUN_INVALID") val previousRunId: String?,
     val status: MeetingAnalysisStatus,
-    val requestedRegions: List<MeetingAnalysisRegion>,
-    val regions: List<Region>,
-    val retainedResults: List<Retained>,
+    @field:NotEmpty(message = "REQUESTED_REGIONS_EMPTY") val requestedRegions: List<MeetingAnalysisRegion>,
+    @field:Valid val regions: List<Region>,
+    @field:Valid val retainedResults: List<Retained>,
 ) {
-    init {
-        reject(
-            MeetingAnalysisRejectReason.IDENTIFIER_INVALID to
-                listOf(requestId, runId, noteId, projectId).any { !TSID.isValid(it) },
-            MeetingAnalysisRejectReason.PREVIOUS_RUN_INVALID to (previousRunId?.let { !TSID.isValid(it) } == true),
-            MeetingAnalysisRejectReason.INPUT_VERSION_BLANK to inputVersion.isBlank(),
-            MeetingAnalysisRejectReason.REQUESTED_REGIONS_EMPTY to requestedRegions.isEmpty(),
-            MeetingAnalysisRejectReason.REQUESTED_REGIONS_DUPLICATED to
-                (requestedRegions.distinct().size != requestedRegions.size),
-            MeetingAnalysisRejectReason.REGIONS_MISMATCH to (regions.map { it.region } != requestedRegions),
-            MeetingAnalysisRejectReason.TERMINAL_WITH_PENDING to
-                (status == MeetingAnalysisStatus.TERMINAL && regions.any { it.status == MeetingRegionStatus.PENDING }),
-            MeetingAnalysisRejectReason.RETAINED_DUPLICATED to
-                (retainedResults.map { it.region }.distinct().size != retainedResults.size),
-            MeetingAnalysisRejectReason.RETAINED_OVERLAPS_REQUESTED to
-                retainedResults.any { it.region in requestedRegions },
-        ) { MeetingAnalysisResultInvalidException(it) }
-    }
+    @JsonIgnore
+    @AssertTrue(message = "REQUESTED_REGIONS_DUPLICATED")
+    fun isRequestedRegionsDistinct() = requestedRegions.distinct().size == requestedRegions.size
+
+    @JsonIgnore
+    @AssertTrue(message = "REGIONS_MISMATCH")
+    fun isRegionsMatchingRequested() = regions.map { it.region } == requestedRegions
+
+    @JsonIgnore
+    @AssertTrue(message = "TERMINAL_WITH_PENDING")
+    fun isTerminalSettled() =
+        status != MeetingAnalysisStatus.TERMINAL || regions.none { it.status == MeetingRegionStatus.PENDING }
+
+    @JsonIgnore
+    @AssertTrue(message = "RETAINED_DUPLICATED")
+    fun isRetainedDistinct() = retainedResults.map { it.region }.distinct().size == retainedResults.size
+
+    @JsonIgnore
+    @AssertTrue(message = "RETAINED_OVERLAPS_REQUESTED")
+    fun isRetainedOutsideRequested() = retainedResults.none { it.region in requestedRegions }
 
     fun toReceipt() = MeetingAnalysisReceipt(
         requestId, runId, noteId, projectId, inputVersion, previousRunId, status, requestedRegions,
@@ -74,49 +78,43 @@ data class MeetingAnalysisReceiptPayload(
     data class Region(
         val region: MeetingAnalysisRegion,
         val status: MeetingRegionStatus,
-        val resultVersion: String? = null,
-        val error: Error? = null,
+        @field:Tsid(message = "SUCCEEDED_WITHOUT_VERSION") val resultVersion: String? = null,
+        @field:Valid val error: Error? = null,
         @param:JsonSetter(nulls = Nulls.FAIL) val result: JsonNode? = null,
     ) {
-        init {
-            reject(
-                MeetingAnalysisRejectReason.PENDING_WITH_PAYLOAD to
-                    (status == MeetingRegionStatus.PENDING && (resultVersion != null || error != null)),
-                MeetingAnalysisRejectReason.SUCCEEDED_WITHOUT_VERSION to
-                    (
-                        status == MeetingRegionStatus.SUCCEEDED && (
-                            resultVersion == null || !TSID.isValid(
-                                resultVersion,
-                            )
-                            )
-                        ),
-                MeetingAnalysisRejectReason.SUCCEEDED_WITH_ERROR to
-                    (status == MeetingRegionStatus.SUCCEEDED && error != null),
-                MeetingAnalysisRejectReason.FAILED_WITH_VERSION to
-                    (status == MeetingRegionStatus.FAILED && resultVersion != null),
-                MeetingAnalysisRejectReason.FAILED_WITHOUT_ERROR to
-                    (status == MeetingRegionStatus.FAILED && error == null),
-                MeetingAnalysisRejectReason.RESULT_ON_NON_SUCCESS to
-                    (status != MeetingRegionStatus.SUCCEEDED && result != null),
-            ) { MeetingAnalysisResultInvalidException(it) }
-        }
+        @JsonIgnore
+        @AssertTrue(message = "PENDING_WITH_PAYLOAD")
+        fun isPendingBare() = status != MeetingRegionStatus.PENDING || (resultVersion == null && error == null)
+
+        @JsonIgnore
+        @AssertTrue(message = "SUCCEEDED_WITHOUT_VERSION")
+        fun isSucceededVersioned() = status != MeetingRegionStatus.SUCCEEDED || resultVersion != null
+
+        @JsonIgnore
+        @AssertTrue(message = "SUCCEEDED_WITH_ERROR")
+        fun isSucceededErrorFree() = status != MeetingRegionStatus.SUCCEEDED || error == null
+
+        @JsonIgnore
+        @AssertTrue(message = "FAILED_WITH_VERSION")
+        fun isFailedUnversioned() = status != MeetingRegionStatus.FAILED || resultVersion == null
+
+        @JsonIgnore
+        @AssertTrue(message = "FAILED_WITHOUT_ERROR")
+        fun isFailedWithError() = status != MeetingRegionStatus.FAILED || error != null
+
+        @JsonIgnore
+        @AssertTrue(message = "RESULT_ON_NON_SUCCESS")
+        fun isResultOnlyOnSuccess() = status == MeetingRegionStatus.SUCCEEDED || result == null
     }
 
-    data class Error(val code: String, val message: String) {
-        init {
-            reject(
-                MeetingAnalysisRejectReason.ERROR_CODE_BLANK to code.isBlank(),
-                MeetingAnalysisRejectReason.ERROR_MESSAGE_BLANK to message.isBlank(),
-            ) { MeetingAnalysisResultInvalidException(it) }
-        }
-    }
+    data class Error(
+        @field:NotBlank(message = "ERROR_CODE_BLANK") val code: String,
+        @field:NotBlank(message = "ERROR_MESSAGE_BLANK") val message: String,
+    )
 
-    data class Retained(val region: MeetingAnalysisRegion, val runId: String, val resultVersion: String) {
-        init {
-            reject(
-                MeetingAnalysisRejectReason.RETAINED_RUN_INVALID to !TSID.isValid(runId),
-                MeetingAnalysisRejectReason.RETAINED_VERSION_INVALID to !TSID.isValid(resultVersion),
-            ) { MeetingAnalysisResultInvalidException(it) }
-        }
-    }
+    data class Retained(
+        val region: MeetingAnalysisRegion,
+        @field:Tsid(message = "RETAINED_RUN_INVALID") val runId: String,
+        @field:Tsid(message = "RETAINED_VERSION_INVALID") val resultVersion: String,
+    )
 }

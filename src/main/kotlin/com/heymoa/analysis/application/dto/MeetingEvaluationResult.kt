@@ -1,6 +1,6 @@
-package com.heymoa.analysis.domain
+package com.heymoa.analysis.application.dto
 
-enum class MeetingEvaluationAxis { DECISION_CLARITY, ACTION_SPECIFICITY, REMAINING_QUESTIONS }
+import com.heymoa.analysis.domain.MeetingEvaluationAxis
 
 data class MeetingEvaluationResult(
     val observations: List<Observation>,

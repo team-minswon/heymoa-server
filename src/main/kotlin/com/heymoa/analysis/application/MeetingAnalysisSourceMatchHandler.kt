@@ -1,9 +1,9 @@
 package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.dto.MeetingAnalysisInputScope
+import com.heymoa.analysis.application.dto.MeetingAnalysisReceipt
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
 import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
-import com.heymoa.analysis.domain.MeetingAnalysisReceipt
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.infra.ai.MeetingAnalysisRequestReader
 import com.heymoa.common.domain.reject
