@@ -24,6 +24,10 @@ class MeetingReview private constructor(
     var revision: Long = 1
         protected set
 
+    @Column(length = 13)
+    var approvalRequestId: String? = null
+        protected set
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb", nullable = false)
     var items: List<MeetingReviewItem> = items.toList()
@@ -34,6 +38,7 @@ class MeetingReview private constructor(
     }
 
     fun add(expected: Long, item: MeetingReviewItem) {
+        requireEditable()
         requireVersion(expected)
         check(items.none { it.itemId == item.itemId })
         items = items + item
@@ -41,6 +46,7 @@ class MeetingReview private constructor(
     }
 
     fun replace(expected: Long, expectedItem: Long, replacement: MeetingReviewItem) {
+        requireEditable()
         requireVersion(expected)
         val current = items.single { it.itemId == replacement.itemId }
         if (current.revision != expectedItem) throw MeetingReviewConflictException()
@@ -48,6 +54,15 @@ class MeetingReview private constructor(
         items =
             items.map { if (it.itemId == replacement.itemId) replacement.copy(revision = current.revision + 1) else it }
         revision++
+    }
+
+    fun approve(requestId: String) {
+        requireEditable()
+        approvalRequestId = requestId
+    }
+
+    private fun requireEditable() {
+        if (approvalRequestId != null) throw MeetingReviewConflictException()
     }
 
     companion object {

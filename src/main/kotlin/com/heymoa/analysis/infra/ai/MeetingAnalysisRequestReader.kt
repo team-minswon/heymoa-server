@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component
 
 @Component
 class MeetingAnalysisRequestReader(mapper: ObjectMapper) {
-    private val reader = mapper.meetingAnalysisReader(Request::class.java)
+    private val reader = mapper.heymoaAiReader(Request::class.java)
     private val tree = mapper.readerFor(JsonNode::class.java)
 
     fun read(body: String): MeetingAnalysisInputScope = try {

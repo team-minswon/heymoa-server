@@ -6,7 +6,7 @@ import com.fasterxml.jackson.databind.cfg.CoercionAction
 import com.fasterxml.jackson.databind.cfg.CoercionInputShape
 import com.fasterxml.jackson.databind.type.LogicalType
 
-internal fun ObjectMapper.meetingAnalysisReader(type: Class<*>) = copy().apply {
+fun ObjectMapper.heymoaAiReader(type: Class<*>) = copy().apply {
     for (logical in listOf(LogicalType.Textual, LogicalType.Integer, LogicalType.Boolean)) {
         for (shape in listOf(
             CoercionInputShape.Integer,

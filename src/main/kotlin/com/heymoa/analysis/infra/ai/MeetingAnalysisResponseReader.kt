@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component
 /** AI 접수 응답과 보관한 callback 원문을 영수증으로 읽습니다. 형식은 Jackson 이, 규칙은 validator 가 봅니다. */
 @Component
 class MeetingAnalysisResponseReader(mapper: ObjectMapper, private val validator: Validator) {
-    private val reader = mapper.meetingAnalysisReader(MeetingAnalysisReceiptPayload::class.java)
+    private val reader = mapper.heymoaAiReader(MeetingAnalysisReceiptPayload::class.java)
 
     fun read(body: String): MeetingAnalysisReceipt = payload(body).toReceipt()
     fun readStored(body: String): MeetingAnalysisReceipt = read(body)
