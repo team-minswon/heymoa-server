@@ -1,5 +1,6 @@
 package com.heymoa.project.domain
 
+import com.heymoa.common.infra.persistence.AuditableEntity
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.AttributeOverride
 import jakarta.persistence.AttributeOverrides
@@ -27,7 +28,7 @@ class ProjectSummaryStatementSource private constructor(
     )
     val item: KnowledgeReference?,
     evidence: List<String>,
-) {
+) : AuditableEntity() {
     @Id @Tsid
     @Column(length = 13)
     val id: String? = null

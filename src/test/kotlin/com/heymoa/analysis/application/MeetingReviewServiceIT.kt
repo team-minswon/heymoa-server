@@ -138,6 +138,7 @@ class MeetingReviewServiceIT(
             com.heymoa.diarization.domain.DiarizationJob.create(f.noteId).apply {
                 completeMapping(
                     listOf(com.heymoa.diarization.domain.DiarizationSegmentMapping(requireNotNull(segment.id), null)),
+                    Instant.now(),
                 )
             },
         )

@@ -8,6 +8,7 @@ import com.heymoa.transcription.domain.CaptureContract
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
 
 /**
  * 업체 결과를 받아 turn 으로 남긴다 (APP-419). webhook 과 워치독이 **같은 문으로** 들어온다.
@@ -21,6 +22,7 @@ class ReceiveDiarizationResultService(
     private val turnRepository: DiarizationTurnRepository,
     private val planFactory: MergePlanFactory,
     private val mapSpeakers: MapSpeakersToSegmentsHandler,
+    private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -49,7 +51,7 @@ class ReceiveDiarizationResultService(
         val turns = result.output?.diarization ?: return false
         if (turns.isEmpty()) {
             val mapped = mapSpeakers.map(requireNotNull(job.id), job.noteId)
-            job.completeMapping(mapped.segments)
+            job.completeMapping(mapped.segments, clock.instant())
             log.info("화자 분리 완료 (turn 없음): jobId={}", job.id)
             return true
         }
@@ -78,7 +80,7 @@ class ReceiveDiarizationResultService(
         )
         // **저장한 다음에 붙인다.** 매핑이 turn 을 다시 읽으므로 순서가 뒤바뀌면 0건이 나온다
         val mapped = mapSpeakers.map(requireNotNull(job.id), job.noteId)
-        job.completeMapping(mapped.segments)
+        job.completeMapping(mapped.segments, clock.instant())
         log.info(
             "화자 분리 완료: jobId={}, turns={}/{}, mappedSegments={}",
             job.id,

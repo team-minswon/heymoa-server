@@ -32,7 +32,7 @@ class MeetingApproval private constructor(
         approved.addAll(items)
     }
 
-    fun replay(requestId: String, projectId: String, noteId: String, approvedBy: String, body: String) {
+    fun requireSameRequest(requestId: String, projectId: String, noteId: String, approvedBy: String, body: String) {
         if (id != requestId || this.projectId != projectId || this.noteId != noteId ||
             this.approvedBy != approvedBy || requestBody != body
         ) {

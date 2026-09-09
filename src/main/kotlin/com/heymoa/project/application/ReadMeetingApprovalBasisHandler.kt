@@ -43,7 +43,7 @@ class ReadMeetingApprovalBasisHandler(
     fun replay(command: MeetingApprovalBasisCommand, requestId: String, requestBody: String): MeetingApprovalResult? {
         lock(command)
         val existing = approvals.findByNoteId(command.noteId) ?: approvals.findById(requestId) ?: return null
-        existing.replay(requestId, command.projectId, command.noteId, command.requestedBy, requestBody)
+        existing.requireSameRequest(requestId, command.projectId, command.noteId, command.requestedBy, requestBody)
         return requireNotNull(recorded.find(existing.id))
     }
 

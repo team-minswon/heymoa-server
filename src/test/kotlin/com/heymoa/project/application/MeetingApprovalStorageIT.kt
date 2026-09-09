@@ -162,13 +162,10 @@ class MeetingApprovalStorageIT(
         basisHandler.replay(basis, request, "선택한 승인 요청")?.let { return it }
         val project = requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId))
         val review = requireNotNull(reviews.findByNoteIdForUpdate(f.noteId))
-        val approval = record.open(project, 0, request, f.noteId, f.userId, "선택한 승인 요청")
-        val item = knowledge.saveItem(ApprovedKnowledgeItem.create(f.projectId, ProposalKind.INSIGHT, "승인한 내용"))
-        return record.close(
-            approval,
-            review,
-            listOf(MeetingApprovedItem(reviewItem, KnowledgeReference(requireNotNull(item.id), 1))),
-        )
+        return record(project, review, 0, request, f.userId, "선택한 승인 요청") {
+            val item = knowledge.saveItem(ApprovedKnowledgeItem.create(f.projectId, ProposalKind.INSIGHT, "승인한 내용"))
+            listOf(MeetingApprovedItem(reviewItem, KnowledgeReference(requireNotNull(item.id), 1)))
+        }
     }
 
     private fun id() = TSID.Factory.getTsid().toString()

@@ -9,12 +9,11 @@ data class ApprovedKnowledgeItemValues(
     val taskStatus: KnowledgeTaskStatus?,
     val assigneeText: String?,
     val dueText: String?,
-    val evidenceIds: List<String>,
+    val evidenceIds: Set<String>,
 ) {
     init {
         require(content.isNotEmpty()) { "승인 항목 내용은 비어 있을 수 없습니다." }
         require(assigneeText?.isBlank() != true && dueText?.isBlank() != true) { "담당·기한 원문은 공백일 수 없습니다." }
-        require(evidenceIds.distinct().size == evidenceIds.size) { "근거 ID 가 중복됩니다." }
     }
 
     /** ACTION_ITEM 만 업무 상태를 가진다. */

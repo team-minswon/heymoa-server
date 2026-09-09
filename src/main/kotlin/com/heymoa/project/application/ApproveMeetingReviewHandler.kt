@@ -16,7 +16,6 @@ import com.heymoa.project.domain.ApprovedKnowledgeItemRevision
 import com.heymoa.project.domain.ApprovedKnowledgeRelation
 import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.KnowledgeTaskStatus
-import com.heymoa.project.domain.MeetingApproval
 import com.heymoa.project.domain.MeetingApprovedItem
 import com.heymoa.proposal.domain.ProposalKey
 import com.heymoa.proposal.domain.ProposalKind
@@ -45,20 +44,21 @@ class ApproveMeetingReviewHandler(
     operator fun invoke(command: ApproveMeetingReviewCommand): MeetingApprovalResult {
         readBasis.replay(command.basis, command.requestId, command.requestBody)?.let { return it }
         val basis = readBasis(command.basis)
-        val recorded = record.open(
+        val review = reviews.findByNoteIdForUpdate(command.basis.noteId) ?: throw MeetingReviewNotFoundException()
+        val result = record(
             basis.project,
+            review,
             command.basis.approvalVersion,
             command.requestId,
-            command.basis.noteId,
             command.basis.requestedBy,
             command.requestBody,
-        )
-        val approval = Approval(command, basis, recorded)
-        approval.applyAdditions()
-        approval.applyUpdates()
-        approval.applyRelations()
-        val review = reviews.findByNoteIdForUpdate(command.basis.noteId) ?: throw MeetingReviewNotFoundException()
-        val result = record.close(recorded, review, approval.items())
+        ) { approvalId ->
+            val approval = Approval(command, basis, approvalId)
+            approval.applyAdditions()
+            approval.applyUpdates()
+            approval.applyRelations()
+            approval.items()
+        }
         log.info(
             "회의 승인 완료: noteId={}, projectId={}, approvalVersion={}, items={}, relations={}, evidence={}",
             command.basis.noteId,
@@ -74,9 +74,8 @@ class ApproveMeetingReviewHandler(
     private inner class Approval(
         private val command: ApproveMeetingReviewCommand,
         basis: MeetingApprovalBasis,
-        recorded: MeetingApproval,
+        private val approvalId: String,
     ) {
-        private val approvalId = recorded.id
         private val projectId = command.basis.projectId
         private val noteId = command.basis.noteId
         private val included: Map<KnowledgeReference, MeetingReviewItem> =
@@ -123,7 +122,7 @@ class ApproveMeetingReviewHandler(
                 taskStatus = update.taskStatus ?: current.taskStatus,
                 assigneeText = if (update.assignee != null) update.assignee.value else current.assigneeText,
                 dueText = if (update.due != null) update.due.value else current.dueText,
-                evidenceIds = (current.evidenceIds + update.support.flatMap { evidence(it) }).distinct(),
+                evidenceIds = current.evidenceIds + update.support.flatMap { evidence(it) },
             )
             val revised = writeItem(projectId, update.target, next, approvalId)
             advanced[update.target] = revised

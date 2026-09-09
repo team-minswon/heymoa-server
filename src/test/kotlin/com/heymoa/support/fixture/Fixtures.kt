@@ -106,19 +106,22 @@ class Fixtures(
         return meetingAnalysisRequestJpaRepository.saveAndFlush(request)
     }
 
-    fun meetingApproval(f: MemberWithNote, approvalVersion: Long = 1, requestBody: String = "{}"): MeetingApproval {
-        val previous = note(f.project, "이전 회의")
-        return meetingApprovalJpaRepository.saveAndFlush(
-            MeetingApproval.create(
-                TSID.Factory.getTsid().toString(),
-                f.projectId,
-                requireNotNull(previous.id),
-                f.userId,
-                requestBody,
-                approvalVersion,
-            ),
-        )
-    }
+    /** 회의 하나의 승인 기록. 회의당 승인은 하나이므로 그 회의를 직접 승인하는 테스트는 [note] 를 따로 준다. */
+    fun meetingApproval(
+        f: MemberWithNote,
+        note: Note = f.note,
+        approvalVersion: Long = 1,
+        requestBody: String = "{}",
+    ): MeetingApproval = meetingApprovalJpaRepository.saveAndFlush(
+        MeetingApproval.create(
+            TSID.Factory.getTsid().toString(),
+            f.projectId,
+            requireNotNull(note.id),
+            f.userId,
+            requestBody,
+            approvalVersion,
+        ),
+    )
 
     // ── 조합 ──────────────────────────────────────────────
 
