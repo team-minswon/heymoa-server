@@ -249,6 +249,24 @@ AI가 전후 요청 원문을 실제 HTTP+PG에서 실행한 뒤 반환한 after
 서버 산출물은 `/tmp/pro-34-app462-revision-callback-http/{callback.json,server-receipt.json}`입니다. requestId 0RJCD833DJR1J / runId 0RJCES6Z87WB9, callback SHA-256은 9d84306522195aa7baec1da2f64e641ae4454ca1cbc508f9ce4cc6b6b13c307e입니다. AI 원문·서버 export·PG 보관 callback의 바이트가 일치하고 원래 요청도 그대로입니다. 수신 fixture의 승인 항목/관계/근거는 각 0건이며 approvalVersion=3을 유지합니다. 이는 수정 후 요청의 수신 경계 증명이고, 전체 승인 상태를 복원하거나 승인 효과를 다시 적용한 검증은 아닙니다. 제품 코드·wire·기존 동결 교환 파일은 변경하지 않았습니다.
 
 
+## 4d 최초 승인 기록과 검토본 확정
+
+사용자가 최초 확정과 동일 요청 재전송을 선택했습니다. spec `docs/app-462/approved-knowledge` @ `3eb72dd`의 최초 확정 경계를 구현합니다. 먼저 상위 승인 트랜잭션에서 함께 사용할 저장·재전송 단위를 검증한 뒤 사람의 선택 적용과 public 경로를 연결합니다.
+
+| 파일 | 변경 |
+|---|---|
+| domain/MeetingApproval.kt, domain/MeetingApprovalResult.kt | 요청 ID·회의 유일성, 승인자/요청과 원래 결과 참조를 보관합니다. 같은 요청의 내용 변경은 충돌로 거절합니다. |
+| application/MeetingApprovalRepository.kt, infra/persistence/MeetingApprovalRepositoryImpl.kt | 회의/요청 ID로 승인 기록을 읽고 저장합니다. |
+| application/ReadMeetingApprovalReplayHandler.kt | 상위 트랜잭션에서 권한·프로젝트/회의 잠금 후 기존 승인 기록을 대조합니다. 재전송에 이후 프로젝트 판 CAS를 다시 적용하지 않습니다. |
+| application/CompleteMeetingApprovalHandler.kt | 상위 프로젝트·검토본 잠금 아래 판 증가·검토본 확정·승인 기록을 저장합니다. 항목/관계 적용과 같은 트랜잭션을 요구합니다. |
+| analysis/domain/MeetingReview.kt | 최초 승인 요청 ID를 보존하고 확정 후 add/replace를 도메인에서 거절합니다. |
+| V57__meeting_approvals.sql | 승인 기록과 검토본 확정 표시를 추가합니다. origin/dev 최댓값은 V45, 현재 PRO 단위는 V56까지이므로 충돌 없이 V57을 사용합니다. 과거 확정 사실을 합성하지 않습니다. |
+| application/MeetingApprovalStorageIT.kt | 실제 PG에서 최초 기록·같은 요청/변경 요청·다른 요청의 재확정·권한 거절·확정 후 편집 거절·실제 flush 이후 롤백과 동시 최초 승인을 검증합니다. |
+
+기존 item/relation Writer와 상위 RR 트랜잭션을 공유하고 별도 pool·worker·outbox를 만들지 않습니다. 새 기록은 롤백 시 보존할 원본이 아니라 같은 트랜잭션의 결과이며, 배포 되돌림 시 이미 저장한 승인 기록과 확정 표시를 삭제하지 않습니다. 공개 계약의 DTO/DocsTest와 사람의 명시 선택 적용은 이 저장 검증 뒤 이어 작성합니다.
+
+검증: `./gradlew -Pkotlin.daemon.jvmargs=-Xmx2g test --init-script /tmp/app462-junit-only.init.gradle --tests '*MeetingApprovalStorageIT' --tests '*WriteApprovedKnowledge*IT' --tests '*ReadMeetingApprovalBasisHandlerIT'` 및 `./gradlew spotlessCheck`. 전체 관문은 승인 API 연결 후 한 번 수행합니다.
+
 ## 4c 명시한 승인 관계의 저장 경계
 
 spec `docs/app-462/approved-knowledge`의 `projects/PRO-34-회의-결과-확정과-프로젝트-연결/spec/APP-462/spec.md` @ `691556f`에 정한 정확한 끝점 판·현재성·근거 소속을 관계 저장 시에도 지킵니다. 재확정 정책과 독립적인 저장 단위이며 public 승인 접수나 사람의 선택 완료를 대신하지 않습니다.
