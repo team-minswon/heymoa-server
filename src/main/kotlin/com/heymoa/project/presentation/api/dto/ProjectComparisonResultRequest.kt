@@ -2,6 +2,7 @@ package com.heymoa.project.presentation.api.dto
 
 import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonProperty
+import com.heymoa.project.application.dto.KnowledgeReferenceType
 import com.heymoa.project.application.dto.ProjectComparisonClaims
 import com.heymoa.project.domain.ProjectRelationJudgment
 import io.hypersistence.tsid.TSID
@@ -51,8 +52,8 @@ data class ProjectComparisonResultRequest(
     ) {
         @JsonIgnore
         @AssertTrue(message = "ENDPOINT_TYPE_MISMATCH")
-        fun isEndpointsTyped() = source.type == ProjectComparisonReferenceType.REVIEW &&
-            target.type == ProjectComparisonReferenceType.APPROVED
+        fun isEndpointsTyped() =
+            source.type == KnowledgeReferenceType.REVIEW && target.type == KnowledgeReferenceType.APPROVED
 
         @JsonIgnore
         @AssertTrue(message = "CONDITIONS_BLANK")
@@ -81,6 +82,6 @@ data class ProjectComparisonResultRequest(
     ) {
         @JsonIgnore
         @AssertTrue(message = "ENDPOINT_TYPE_MISMATCH")
-        fun isItemReview() = item.type == ProjectComparisonReferenceType.REVIEW
+        fun isItemReview() = item.type == KnowledgeReferenceType.REVIEW
     }
 }

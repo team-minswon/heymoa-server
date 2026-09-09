@@ -3,6 +3,7 @@ package com.heymoa.project.presentation.api.dto
 import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonSetter
 import com.fasterxml.jackson.annotation.Nulls
+import com.heymoa.project.application.dto.KnowledgeReferenceType
 import com.heymoa.project.domain.KnowledgeTaskStatus
 import io.hypersistence.tsid.TSID
 import jakarta.validation.Valid
@@ -15,7 +16,7 @@ data class ProjectReviewSupportRequest(
 ) {
     @JsonIgnore
     @AssertTrue(message = "ENDPOINT_TYPE_MISMATCH")
-    fun isItemReview() = item.type == ProjectComparisonReferenceType.REVIEW
+    fun isItemReview() = item.type == KnowledgeReferenceType.REVIEW
 
     @JsonIgnore
     @AssertTrue(message = "CITATION_ID_INVALID")
@@ -40,7 +41,7 @@ data class ProjectApprovalUpdateRequest(
 ) {
     @JsonIgnore
     @AssertTrue(message = "ENDPOINT_TYPE_MISMATCH")
-    fun isTargetApproved() = target.type == ProjectComparisonReferenceType.APPROVED
+    fun isTargetApproved() = target.type == KnowledgeReferenceType.APPROVED
 
     @JsonIgnore
     @AssertTrue(message = "CONTENT_BLANK")

@@ -8,9 +8,9 @@ import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.project.application.dto.ApproveMeetingReviewCommand
 import com.heymoa.project.application.dto.CaptureProjectComparisonCommand
+import com.heymoa.project.application.dto.KnowledgeReferenceType
 import com.heymoa.project.application.dto.MeetingApprovalBasisCommand
 import com.heymoa.project.application.dto.MeetingApprovalReference
-import com.heymoa.project.application.dto.MeetingApprovalReferenceType
 import com.heymoa.project.application.dto.MeetingApprovalRelation
 import com.heymoa.project.application.dto.ProjectApprovalAddition
 import com.heymoa.project.application.dto.ProjectApprovalEffects
@@ -226,9 +226,9 @@ class ApproveMeetingReviewServiceIT(
     private fun mentionUpdate() =
         ProjectApprovalUpdate(existing, listOf(support(mention, segmentIds[1])), null, null, null, null, null)
     private fun review(reference: KnowledgeReference) =
-        MeetingApprovalReference(MeetingApprovalReferenceType.REVIEW, reference)
+        MeetingApprovalReference(KnowledgeReferenceType.REVIEW, reference)
     private fun approved(reference: KnowledgeReference) =
-        MeetingApprovalReference(MeetingApprovalReferenceType.APPROVED, reference)
+        MeetingApprovalReference(KnowledgeReferenceType.APPROVED, reference)
 
     private fun relation(source: MeetingApprovalReference, target: MeetingApprovalReference, citations: List<String>) =
         MeetingApprovalRelation(source, target, "DEPENDS_ON", "의존", 1, "회의에서 확인", null, citations, emptyList())

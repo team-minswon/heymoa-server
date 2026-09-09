@@ -4,9 +4,9 @@ import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.project.application.dto.ApproveMeetingReviewCommand
+import com.heymoa.project.application.dto.KnowledgeReferenceType
 import com.heymoa.project.application.dto.MeetingApprovalBasis
 import com.heymoa.project.application.dto.MeetingApprovalReference
-import com.heymoa.project.application.dto.MeetingApprovalReferenceType
 import com.heymoa.project.application.dto.ProjectApprovalSupport
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.domain.ApprovedKnowledgeEvidence
@@ -29,7 +29,6 @@ import org.springframework.transaction.annotation.Transactional
  */
 @Service
 class ApproveMeetingReviewService(
-    private val replay: ReadMeetingApprovalReplayHandler,
     private val readBasis: ReadMeetingApprovalBasisHandler,
     private val reviews: MeetingReviewRepository,
     private val knowledge: ApprovedKnowledgeRepository,
@@ -41,7 +40,7 @@ class ApproveMeetingReviewService(
 
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     operator fun invoke(command: ApproveMeetingReviewCommand): MeetingApprovalResult {
-        replay(command.basis, command.requestId, command.requestBody)?.let { return it }
+        readBasis.replay(command.basis, command.requestId, command.requestBody)?.let { return it }
         val basis = readBasis(command.basis)
         val approval = Approval(command, basis)
         approval.applyAdditions()
@@ -119,10 +118,13 @@ class ApproveMeetingReviewService(
         }
 
         fun applyRelations() = command.relations.forEach { relation ->
+            val source = endpoint(relation.source)
+            val target = endpoint(relation.target)
+            if (source == target) throw ProjectKnowledgeConflictException()
             val citations = relation.citations.map { evidence(it, null) }
             val saved = writeRelation(
                 ApprovedKnowledgeRelation.create(
-                    projectId, endpoint(relation.source), endpoint(relation.target), relation.kind, relation.label,
+                    projectId, source, target, relation.kind, relation.label,
                     relation.definitionVersion, relation.reason, relation.conditions,
                     evidenceIds = (citations + relation.approvedEvidence).distinct(),
                 ),
@@ -133,10 +135,10 @@ class ApproveMeetingReviewService(
         fun items() = resolved.map { (review, approved) -> MeetingApprovedItem(review, approved) }
 
         private fun endpoint(reference: MeetingApprovalReference) = when (reference.type) {
-            MeetingApprovalReferenceType.REVIEW -> resolved[reference.reference]
+            KnowledgeReferenceType.REVIEW -> resolved[reference.reference]
                 ?: throw ProjectKnowledgeConflictException()
 
-            MeetingApprovalReferenceType.APPROVED -> advanced[reference.reference] ?: reference.reference
+            KnowledgeReferenceType.APPROVED -> advanced[reference.reference] ?: reference.reference
         }
 
         private fun evidence(support: ProjectApprovalSupport): List<String> {

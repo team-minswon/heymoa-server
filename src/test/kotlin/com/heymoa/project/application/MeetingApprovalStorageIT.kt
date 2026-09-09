@@ -32,7 +32,7 @@ import java.util.concurrent.TimeUnit
 
 class MeetingApprovalStorageIT(
     private val complete: CompleteMeetingApprovalHandler,
-    private val replay: ReadMeetingApprovalReplayHandler,
+    private val basisHandler: ReadMeetingApprovalBasisHandler,
     private val approvals: MeetingApprovalJpaRepository,
     private val projects: ProjectRepository,
     private val reviews: MeetingReviewRepository,
@@ -72,7 +72,7 @@ class MeetingApprovalStorageIT(
             requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval(1)
         }
         TransactionTemplate(transactions).executeWithoutResult {
-            assertThat(replay(basis, requestId, "선택한 승인 요청")).isEqualTo(result)
+            assertThat(basisHandler.replay(basis, requestId, "선택한 승인 요청")).isEqualTo(result)
         }
         assertThat(approvals.findByNoteId(f.noteId)?.result).isEqualTo(result)
         assertThat(approvals.count()).isEqualTo(1)
@@ -99,7 +99,7 @@ class MeetingApprovalStorageIT(
         save()
         listOf(id() to "선택한 승인 요청", requestId to "다른 승인 선택").forEach { (request, body) ->
             assertThatThrownBy {
-                TransactionTemplate(transactions).executeWithoutResult { replay(basis, request, body) }
+                TransactionTemplate(transactions).executeWithoutResult { basisHandler.replay(basis, request, body) }
             }.isInstanceOf(ProjectKnowledgeConflictException::class.java)
         }
         assertThat(approvals.count()).isEqualTo(1)
@@ -111,7 +111,7 @@ class MeetingApprovalStorageIT(
         val peer = fixtures.addMember(f.workspace)
         assertThatThrownBy {
             TransactionTemplate(transactions).executeWithoutResult {
-                replay(basis.copy(requestedBy = requireNotNull(peer.id)), requestId, "선택한 승인 요청")
+                basisHandler.replay(basis.copy(requestedBy = requireNotNull(peer.id)), requestId, "선택한 승인 요청")
             }
         }.isInstanceOf(NotMeetingStarterException::class.java)
     }
@@ -158,7 +158,7 @@ class MeetingApprovalStorageIT(
     private fun save() = requireNotNull(TransactionTemplate(transactions).execute { record(requestId) })
 
     private fun record(request: String): com.heymoa.project.domain.MeetingApprovalResult {
-        replay(basis, request, "선택한 승인 요청")?.let { return it }
+        basisHandler.replay(basis, request, "선택한 승인 요청")?.let { return it }
         val project = requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId))
         val review = requireNotNull(reviews.findByNoteIdForUpdate(f.noteId))
         val item = knowledge.saveItem(ApprovedKnowledgeItem.create(f.projectId, ProposalKind.INSIGHT, "승인한 내용"))

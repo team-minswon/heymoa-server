@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.JsonProcessingException
 import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.heymoa.project.application.dto.KnowledgeReferenceType
 import com.heymoa.project.application.dto.ProjectApprovalAddition
 import com.heymoa.project.application.dto.ProjectApprovalEffects
 import com.heymoa.project.application.dto.ProjectApprovalSupport
@@ -27,30 +28,21 @@ class ProjectApprovalEffectsReader(mapper: ObjectMapper, private val completion:
     fun read(body: String): ProjectApprovalEffects {
         completion.read(body) ?: throw ProjectKnowledgeConflictException()
         return try {
-            readEffects(reader.readValue<Envelope>(body).result)
+            val result = reader.readValue<Envelope>(body).result
+            ProjectApprovalEffects(result.updates.map { it.toEffect() }, result.additions.map { it.toEffect() })
         } catch (_: JsonProcessingException) {
             throw ProjectKnowledgeUnavailableException()
         }
     }
 
-    /** 생략과 명시 null 을 구분해 읽습니다. 형식 검사는 부르는 쪽이 먼저 합니다. */
-    fun readEffects(effects: JsonNode): ProjectApprovalEffects = try {
-        val result = reader.forType(Effects::class.java).readValue<Effects>(effects)
-        ProjectApprovalEffects(result.updates.map { it.toEffect() }, result.additions.map { it.toEffect() })
-    } catch (_: JsonProcessingException) {
-        throw ProjectKnowledgeUnavailableException()
-    }
-
     @JsonIgnoreProperties(ignoreUnknown = true)
-    private data class Envelope(val result: JsonNode)
+    private data class Envelope(val result: Effects)
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     private data class Effects(val updates: List<Update>, val additions: List<Addition>)
 
-    private enum class ReferenceType { REVIEW, APPROVED }
-
-    private data class Reference(val type: ReferenceType, val itemId: String, val revision: Long) {
-        fun toReference(expected: ReferenceType): KnowledgeReference {
+    private data class Reference(val type: KnowledgeReferenceType, val itemId: String, val revision: Long) {
+        fun toReference(expected: KnowledgeReferenceType): KnowledgeReference {
             if (type != expected || !TSID.isValid(itemId) || revision <= 0) throw ProjectKnowledgeUnavailableException()
             return KnowledgeReference(itemId, revision)
         }
@@ -63,7 +55,7 @@ class ProjectApprovalEffectsReader(mapper: ObjectMapper, private val completion:
             ) {
                 throw ProjectKnowledgeUnavailableException()
             }
-            return ProjectApprovalSupport(item.toReference(ReferenceType.REVIEW), citations)
+            return ProjectApprovalSupport(item.toReference(KnowledgeReferenceType.REVIEW), citations)
         }
     }
 
@@ -87,7 +79,7 @@ class ProjectApprovalEffectsReader(mapper: ObjectMapper, private val completion:
                     ?: throw ProjectKnowledgeUnavailableException()
             }
             return ProjectApprovalUpdate(
-                target.toReference(ReferenceType.APPROVED),
+                target.toReference(KnowledgeReferenceType.APPROVED),
                 support.map { it.toSupport() },
                 content?.text(),
                 current?.booleanValue(),

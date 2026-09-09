@@ -9,6 +9,8 @@ import com.heymoa.project.application.dto.MeetingApprovalBasisCommand
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.project.domain.MeetingApprovalConflictReason
+import com.heymoa.project.domain.MeetingApprovalResult
+import com.heymoa.project.domain.Project
 import com.heymoa.project.domain.ProjectAnalysisPurpose
 import com.heymoa.project.infra.ai.ProjectComparisonApprovalReader
 import com.heymoa.project.infra.ai.ProjectComparisonRequestReader
@@ -30,19 +32,25 @@ class ReadMeetingApprovalBasisHandler(
     private val inputs: ProjectComparisonRequestReader,
     private val writer: ProjectComparisonRequestWriter,
     private val results: ProjectComparisonApprovalReader,
+    private val approvals: MeetingApprovalRepository,
 ) {
+    /** 같은 요청 재전송이면 저장한 결과를 돌려줍니다. 다른 본문·다른 요청 ID 의 재확정은 충돌입니다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun replay(command: MeetingApprovalBasisCommand, requestId: String, requestBody: String): MeetingApprovalResult? {
+        lock(command)
+        val existing = approvals.findByNoteId(command.noteId) ?: approvals.findById(requestId) ?: return null
+        return existing.replay(requestId, command.projectId, command.noteId, command.requestedBy, requestBody)
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     operator fun invoke(command: MeetingApprovalBasisCommand): MeetingApprovalBasis {
-        access.requireMember(command.workspaceId, command.requestedBy)
-        val project = projects.findByIdAndWorkspaceIdForUpdate(command.projectId, command.workspaceId)
-            ?: throw ProjectNotFoundException()
+        val project = lock(command)
         reject(
             MeetingApprovalConflictReason.PROJECT_VERSION_CHANGED to (
                 project.descriptionRevision != command.descriptionRevision ||
                     project.approvalVersion != command.approvalVersion
                 ),
         ) { ProjectKnowledgeConflictException(it) }
-        meetingAccess.lockNote(command.requestedBy, command.noteId)
         val source = meetings(command.requestedBy, command.noteId)
         reject(
             MeetingApprovalConflictReason.NOTE_PROJECT_MISMATCH to (source.projectId != command.projectId),
@@ -77,5 +85,14 @@ class ReadMeetingApprovalBasisHandler(
             MeetingApprovalConflictReason.SOURCE_CHANGED to !inputs.sameInputs(request.requestBody, currentBody),
         ) { ProjectKnowledgeConflictException(it) }
         return MeetingApprovalBasis(project, source, review, request)
+    }
+
+    /** 권한 → 프로젝트 행 → 회의 순서로 잠급니다. 재전송과 최초 확정이 같은 순서를 밟아야 교착이 없습니다. */
+    private fun lock(command: MeetingApprovalBasisCommand): Project {
+        access.requireMember(command.workspaceId, command.requestedBy)
+        val project = projects.findByIdAndWorkspaceIdForUpdate(command.projectId, command.workspaceId)
+            ?: throw ProjectNotFoundException()
+        meetingAccess.lockNote(command.requestedBy, command.noteId)
+        return project
     }
 }

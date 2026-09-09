@@ -6,12 +6,12 @@ import com.epages.restdocs.apispec.Schema
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.project.application.ApproveMeetingReviewService
+import com.heymoa.project.application.dto.KnowledgeReferenceType
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.domain.KnowledgeReference
+import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.project.domain.MeetingApprovalResult
 import com.heymoa.project.domain.MeetingApprovedItem
-import com.heymoa.project.infra.ai.ProjectApprovalEffectsReader
-import com.heymoa.project.infra.ai.ProjectComparisonApprovalReader
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
@@ -24,7 +24,6 @@ import io.mockk.every
 import io.mockk.verify
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
-import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post
 import org.springframework.restdocs.payload.FieldDescriptor
@@ -38,11 +37,6 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
 @WebMvcTest(ApproveMeetingReviewController::class)
-@Import(
-    MeetingApprovalRequestReader::class,
-    ProjectApprovalEffectsReader::class,
-    ProjectComparisonApprovalReader::class,
-)
 class ApproveMeetingReviewControllerDocsTest : AbstractDocsTest() {
     @MockkBean
     private lateinit var approve: ApproveMeetingReviewService
@@ -66,8 +60,10 @@ class ApproveMeetingReviewControllerDocsTest : AbstractDocsTest() {
         verify(exactly = 1) {
             approve(
                 match {
-                    it.requestId == DocsFixtures.ANALYSIS_ID && it.effects.additions.size == 1 &&
-                        it.relations.size == 1
+                    it.requestId == DocsFixtures.ANALYSIS_ID && it.relations.size == 1 &&
+                        it.effects.updates.single().assignee?.value == "담당 원문" &&
+                        it.effects.updates.single().due?.value == null &&
+                        it.effects.additions.single().assigneeText == "담당 원문"
                 },
             )
         }
@@ -101,7 +97,7 @@ class ApproveMeetingReviewControllerDocsTest : AbstractDocsTest() {
         ).andExpect(status().`is`(httpStatus)).also { result ->
             val snippets = mutableListOf<Snippet>(
                 pathParameters(tsidParameter("noteId", "확정할 회의", DocsFixtures.NOTE_ID)),
-                requestFields(requestFields() + ProjectComparisonDocumentation.selectionFields("", "고른")),
+                requestFields(requestFields()),
             )
             val details = resourceDetails().tag("MeetingApproval").summary("회의 승인").description(description)
                 .requestSchema(Schema("MeetingApprovalRequest"))
@@ -131,7 +127,7 @@ class ApproveMeetingReviewControllerDocsTest : AbstractDocsTest() {
         withArray("relations").addObject().apply {
             putObject("source").put("type", "REVIEW").put("itemId", DocsFixtures.MEETING_ITEM_ID).put("revision", 1)
             putObject("target").put("type", "APPROVED").put("itemId", DocsFixtures.PROJECT_ID).put("revision", 1)
-            put("kind", "DEPENDS_ON").put("label", "의존").put("definitionVersion", 1).put("judgment", "PROPOSED")
+            put("kind", "DEPENDS_ON").put("label", "의존").put("definitionVersion", 1)
             put("reason", "회의에서 확인한 의존").putNull("conditions")
             putArray("citations").add(DocsFixtures.SEGMENT_ID)
             putArray("approvedEvidence")
@@ -143,7 +139,8 @@ class ApproveMeetingReviewControllerDocsTest : AbstractDocsTest() {
                 putArray("citations").add(DocsFixtures.SEGMENT_ID)
             }
             put("content", "보강한 결정").put("current", true).put("taskStatus", "OPEN")
-            put("assigneeText", "담당 원문").putNull("dueText")
+            putObject("assignee").put("value", "담당 원문")
+            putObject("due").putNull("value")
         }
         withArray("additions").addObject().apply {
             putObject("source").apply {
@@ -154,22 +151,96 @@ class ApproveMeetingReviewControllerDocsTest : AbstractDocsTest() {
         }
     }
 
-    private fun requestFields(): List<FieldDescriptor> = listOf(
-        tsidField("requestId", "승인 요청 식별자. 같은 ID 와 같은 본문의 재전송은 저장 결과로 수렴", DocsFixtures.ANALYSIS_ID),
-        tsidField("workspaceId", "워크스페이스", DocsFixtures.WORKSPACE_ID),
-        tsidField("projectId", "회의가 속한 프로젝트", DocsFixtures.PROJECT_ID),
-        version("descriptionRevision", "비교 시점의 프로젝트 설명 판", 0),
-        version("approvalVersion", "비교 시점의 프로젝트 승인 판", 0),
-        tsidField("reviewId", "확정할 검토본", DocsFixtures.NOTE_ID),
-        version("reviewRevision", "검토본의 현재 판", 1),
-        fieldWithPath("comparison").description("승인 근거로 쓰는 비교 실행").docsField(JsonFieldType.OBJECT),
-        tsidField("comparison.requestId", "비교 요청", DocsFixtures.ANALYSIS_ID),
-        tsidField("comparison.runId", "비교 AI 실행", DocsFixtures.SESSION_ID),
-        tsidField("comparison.resultVersion", "비교 성공 결과 판", DocsFixtures.SEGMENT_ID),
-    )
+    private fun requestFields(): List<FieldDescriptor> = buildList {
+        add(tsidField("requestId", "승인 요청 식별자. 같은 ID 와 같은 본문의 재전송은 저장 결과로 수렴", DocsFixtures.ANALYSIS_ID))
+        add(tsidField("workspaceId", "워크스페이스", DocsFixtures.WORKSPACE_ID))
+        add(tsidField("projectId", "회의가 속한 프로젝트", DocsFixtures.PROJECT_ID))
+        add(version("descriptionRevision", "비교 시점의 프로젝트 설명 판", 0))
+        add(version("approvalVersion", "비교 시점의 프로젝트 승인 판", 0))
+        add(tsidField("reviewId", "확정할 검토본", DocsFixtures.NOTE_ID))
+        add(version("reviewRevision", "검토본의 현재 판", 1))
+        add(fieldWithPath("comparison").description("승인 근거로 쓰는 비교 실행").docsField(JsonFieldType.OBJECT))
+        add(tsidField("comparison.requestId", "비교 요청", DocsFixtures.ANALYSIS_ID))
+        add(tsidField("comparison.runId", "비교 AI 실행", DocsFixtures.SESSION_ID))
+        add(tsidField("comparison.resultVersion", "비교 성공 결과 판", DocsFixtures.SEGMENT_ID))
+        add(fieldWithPath("relations").description("고른 관계. 없으면 빈 배열").docsField(JsonFieldType.ARRAY))
+        reference("relations[].source", "관계 시작점")
+        reference("relations[].target", "관계 끝점. 시작점과 같은 항목이면 409")
+        add(text("relations[].kind", "관계 종류. 열린 문자열"))
+        add(text("relations[].label", "생성 당시 표시 이름"))
+        add(version("relations[].definitionVersion", "생성 당시 정의 버전", 1))
+        add(text("relations[].reason", "승인한 이유"))
+        add(text("relations[].conditions", "조건. 없으면 null", required = false, nullable = true))
+        add(ids("relations[].citations", "회의 원본 발화 ID. 없으면 빈 배열", required = false))
+        add(ids("relations[].approvedEvidence", "기존 승인 근거 ID. 없으면 빈 배열", required = false))
+        add(fieldWithPath("updates").description("기존 승인 항목에 적용할 효과. 없으면 빈 배열").docsField(JsonFieldType.ARRAY))
+        reference("updates[].target", "효과를 받을 승인 항목. 요청한 판이 현재 판이어야 함")
+        add(fieldWithPath("updates[].support").description("효과를 뒷받침하는 검토 항목. 하나 이상").docsField(JsonFieldType.ARRAY))
+        support("updates[].support[]")
+        add(text("updates[].content", "승인 후 내용. 생략은 미변경", required = false))
+        add(
+            fieldWithPath(
+                "updates[].current",
+            ).description("승인 후 현재성. 생략은 미변경").docsField(JsonFieldType.BOOLEAN, optional = true),
+        )
+        add(
+            fieldWithPath("updates[].taskStatus").description("승인 후 업무 상태. 생략은 미변경")
+                .docsField(
+                    JsonFieldType.STRING,
+                    optional = true,
+                    enumValues = KnowledgeTaskStatus.entries.map {
+                        it.name
+                    },
+                ),
+        )
+        change("updates[].assignee", "담당 원문")
+        change("updates[].due", "기한 원문")
+        add(fieldWithPath("additions").description("새 승인 항목으로 만들 검토 항목. 없으면 빈 배열").docsField(JsonFieldType.ARRAY))
+        add(fieldWithPath("additions[].source").description("검토 출처").docsField(JsonFieldType.OBJECT))
+        support("additions[].source")
+        add(text("additions[].assigneeText", "담당 원문. 생략이나 null 이면 검토 항목 값", required = false, nullable = true))
+        add(text("additions[].dueText", "기한 원문. 생략이나 null 이면 검토 항목 값", required = false, nullable = true))
+    }
+
+    private fun MutableList<FieldDescriptor>.reference(path: String, description: String) {
+        add(fieldWithPath(path).description(description).docsField(JsonFieldType.OBJECT))
+        add(
+            fieldWithPath("$path.type").description("REVIEW 는 이번 검토본, APPROVED 는 기존 승인 항목")
+                .docsField(JsonFieldType.STRING, enumValues = KnowledgeReferenceType.entries.map { it.name }),
+        )
+        add(tsidField("$path.itemId", "항목 ID", DocsFixtures.MEETING_ITEM_ID))
+        add(version("$path.revision", "요청 시점의 항목 판", 1))
+    }
+
+    private fun MutableList<FieldDescriptor>.support(path: String) {
+        reference("$path.item", "검토 항목 참조. type 은 REVIEW")
+        add(ids("$path.citations", "회의 원본 발화 ID. 하나 이상"))
+    }
+
+    private fun MutableList<FieldDescriptor>.change(path: String, noun: String) {
+        add(
+            fieldWithPath(path).description("$noun 변경. 생략은 미변경, value null 은 해제")
+                .docsField(JsonFieldType.OBJECT, optional = true),
+        )
+        add(text("$path.value", "$noun. null 은 해제", required = false, nullable = true))
+    }
 
     private fun version(path: String, description: String, minimum: Int) = fieldWithPath(path).description(description)
         .docsField(JsonFieldType.NUMBER, minimum = minimum, format = "int64")
+
+    private fun text(path: String, description: String, required: Boolean = true, nullable: Boolean = false) =
+        fieldWithPath(path).description(description)
+            .docsField(JsonFieldType.STRING, optional = !required, nullable = nullable, minLength = 1)
+
+    private fun ids(path: String, description: String, required: Boolean = true) =
+        fieldWithPath(path).description(description)
+            .docsField(
+                JsonFieldType.ARRAY,
+                optional = !required,
+                itemType = "string",
+                itemPattern = "^[0-9A-HJKMNP-TV-Z]{13}$",
+                itemExample = DocsFixtures.SEGMENT_ID,
+            )
 
     private fun responseFields(): Array<FieldDescriptor> = arrayOf(
         fieldWithPath("data.approvalVersion").description("확정 뒤 프로젝트 승인 판")
