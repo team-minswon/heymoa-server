@@ -219,11 +219,16 @@ class ProjectKnowledgeControllerApiTest(
                 ProjectSummaryContent(
                     listOf(
                         ProjectSummaryContent.Statement(
-                            "PURPOSE_SCOPE",
+                            com.heymoa.project.domain.ProjectSummarySection.PURPOSE_SCOPE,
                             "목적",
                             "프로젝트 설명",
                             listOf(
-                                ProjectSummaryContent.Source("DESCRIPTION", 0, null, emptyList()),
+                                ProjectSummaryContent.Source(
+                                    com.heymoa.project.domain.ProjectSummarySourceType.DESCRIPTION,
+                                    0,
+                                    null,
+                                    emptyList(),
+                                ),
                             ),
                         ),
                     ),

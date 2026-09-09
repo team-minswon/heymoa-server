@@ -27,7 +27,7 @@
 | project/application/dto/ProjectKnowledgeSnapshot, ReadProjectKnowledgeHandler/Service, QueryDao | 없음 | 권한 및 workspace 대조, 같은 RR 전체 원본 조회, 실제 참조 일치 검증 |
 | project/presentation/api/ProjectKnowledgeController·DTO 및 조회 Service | 없음 | 내부 항목 목록/상세의 승인 버전과 독립 관계·근거 페이지 |
 | project/application/CaptureProjectAnalysisRequestHandler/Service, domain/ProjectAnalysisRequest | 없음 | 같은 읽기의 원본·검토본과 정확한 요청 본문 저장 |
-| project/infra/ai/ProjectAnalysisPayloadFactory, 기존 HeymoaAiApi | 회의 분석 전송만 존재 | 프로젝트 비교·요약 목적별 불변 본문 전송 |
+| project/infra/ai/ProjectSummaryRequestWriter, 기존 HeymoaAiApi | 회의 분석 전송만 존재 | 프로젝트 비교·요약 목적별 불변 본문 전송 |
 | project/application/ProjectAnalysisResultValidator·Record/Receive, callback Controller/DTO | 없음 | 목적·실행·입력·출처·명시 효과 형식 대조와 미승인 callback 보관 |
 | db/migration/V51 이후 | dev 최댓값 V45, APP-460 V46~50 | 설명/승인 판·승인 표, 프로젝트 분석 요청 보관을 추가 |
 
@@ -99,3 +99,65 @@ ProjectKnowledgeControllerApiTest는 실제 PG 목록/상세 독립 이어 읽�
 ## 실제 조회 응답 교환
 
 APP462_KNOWLEDGE_EXPORT_DIR를 지정한 ProjectKnowledgeControllerApiTest 3개가 통과했고 /tmp/pro-34-app462-knowledge-exchange-e292fc4f에 요청/query와 실제 HTTP 응답 바이트 6쌍을 내보냈습니다. 목록 첫/후속, 상세 첫/근거만/관계만, 마지막 성공과 최신 실패 요약입니다. current=false 관계도 포함합니다. 토큰/헤더는 내보내지 않습니다. 요약 상태는 합성 저장 fixture이며 AI 생성 왕복을 주장하지 않습니다.
+
+## 3a 요약 접수·전송·종결 저장
+
+먼저 CONCEPT_SUMMARY만 연결합니다. ProjectAnalysisRequest와 V53은 목적·프로젝트/요청자·원본 두 판·불변 요청 본문·AI 실행/입력/종결 본문을 저장합니다. 향후 COMPARISON도 같은 요청 저장을 쓰되, 이번 서비스는 회의 입력이나 비교 효과를 임의로 만들지 않습니다.
+
+CaptureProjectSummaryRequestHandler는 프로젝트 행 잠금과 RR 아래 실제 current 승인 원본을 읽고 요청과 ProjectConceptSummary.begin을 함께 저장합니다. 같은 요청 ID는 저장 본문으로 수렴하며 begin을 다시 하지 않습니다. 최초 생성 경합 또는 RR 충돌은 전체 트랜잭션을 새 읽기로 한 번 재시도합니다. 권한·프로젝트·요청자·기대 설명/승인 판이 다른 ID 재사용은 거절합니다. 외부 호출은 커밋 후 기존 HeymoaAiApi를 통해 저장 본문으로 수행합니다.
+
+ProjectSummaryRequestWriter는 APP-461 입력 DTO를 따릅니다. 관계 current는 조회 값이며 생성 입력에는 포함하지 않고 실제 current 관계만 전달합니다. 모델 입력 해시/의미 판정은 만들지 않습니다. RecordProjectAnalysisResponseHandler는 실행 식별자만 고정하며 TERMINAL 200을 본문 저장으로 대체하지 않습니다.
+
+ReceiveProjectSummaryCallbackService는 프로젝트 → 요청 잠금 순서로 종결을 대조하고 요청 callback과 요약 상태를 같은 트랜잭션에 저장합니다. 이전 요청의 늦은 결과도 그 요청에 보관하되 최신 생성 상태를 덮지 않습니다. 성공 출처는 보관 입력의 DESCRIPTION revision 또는 APPROVED item/revision·근거 ID 범위와 대조합니다. 실패/근거 부족은 마지막 성공을 유지합니다. HTTP callback 공개와 생성 계약은 저장/전송 단위 검증 뒤 다음 checkpoint로 연결합니다.
+
+관련 PG/MockWebServer 검증은 실제 전송 본문, 같은 ID/동시 접수, 원본 CAS, callback 선행·지연 receipt·중복·변조, 오래된 요청 종결·이전 성공 유지·트랜잭션 롤백에 둡니다. 전체 테스트를 매 커밋 반복하지 않습니다.
+
+## 3a 책임 경계 수정
+
+사용자 검토에 따라 ProjectSummaryResultValidator를 제거합니다. 검증기를 여러 개로 나누는 대신 전송 형태는 ProjectAnalysisApiResponse / ProjectSummaryCallbackRequest가 표현하고, 요청 소속과 실행 고정은 ProjectAnalysisRequest.bindExecution이 지킵니다. 결과는 ProjectSummaryCompletion의 성공/실패 타입으로 전달하며 요약 상태 전이는 ProjectConceptSummary.finish가 맡습니다. 각 문장·출처·결과는 자신의 필수값과 조합만 지키며 전체 요청·저장소를 알지 않습니다. 수신 서비스는 보관 입력의 revision/항목/근거 소속만 대조합니다.
+
+요청 생성의 Map 조립도 ProjectSummaryAnalysisApiRequest로 바꿉니다. 기존 저장 본문의 필드 및 공개 조회 응답은 유지하고 보관 원문을 다시 조립해 전송하지 않습니다. String TSID 저장/외부 계약을 유지하며 실행 ID 검사에는 기존 TSID 라이브러리를 사용합니다. callback 재전달 비교는 저장소의 JSON 값 동등성 조회가 담당하며 원문은 TEXT로 보존합니다. JSON 필드 순서나 정수 노드 표현 차이를 충돌로 만들지 않습니다.
+
+AI 7e57497은 실제 조회 교환 파일 6개를 원문 그대로 소비했고 431de879에서 대화 도구까지 연결했다고 보고했습니다. 요약 교환의 원본 요청·AI receipt/callback/terminal receipt는 src/test/resources/fixtures/project-summary-exchange에 원문 및 해시로 보존합니다. 실제 AI FastAPI/PG와 합성 모델이 생성한 파일이며 서버 검증은 원본 요청에 해당하는 합성 DB 사실을 복원한 서비스 저장 경계입니다. callback HTTP route 및 전체 제품 통합 완료를 주장하지 않습니다.
+
+변경 후 요약 접수 PG 4개, 수신 PG 6개(실제 AI 교환 1개 포함), 전송 DTO 3개, 기존 지식 조회 PG HTTP 3개와 문서화 7개가 통과했습니다. 전체 테스트는 반복하지 않았습니다.
+
+유지보수 경계도 분리합니다. ProjectConceptSummary에는 상태 전이를 두고, 생성 기록·성공 기록·요약 본문·종결 결과는 각각의 도메인 파일에 둡니다. callback 접수 DTO, 결과 DTO, JSON 읽기 설정은 각각 ProjectSummaryCallbackRequest, ProjectSummaryResultRequest, ProjectSummaryCallbackReader가 맡습니다. 결과 본문의 문장/출처처럼 같은 계약에 속한 구성요소는 함께 둡니다. Reader는 설정된 ObjectReader를 재사용하며 업무 규칙이나 저장소를 알지 않습니다. 서버 AppErrorType과 목적·상태·출처 enum은 유지합니다. AI error.code는 실제 계약이 열린 문자열이므로 enum으로 제한하거나 미지의 값을 치환하지 않고 원문을 보존합니다.
+
+Reader/Writer는 실제 입출력 경계로 연결합니다. ProjectSummaryRequestWriter는 내부 승인 스냅샷을 전송 본문으로 만들고 ProjectSummaryRequestReader는 같은 DTO 계약으로 보관 본문을 내부 ProjectKnowledgeSnapshot으로 복원합니다. 생성 입력에 포함되는 관계는 current 관계라는 계약에 따라 읽으며 조회용 관계 원본을 재판정하지 않습니다. ProjectSummaryCallbackReader는 callback 전송 형식을 읽고 원문과 일치하는 ReceiveProjectSummaryCommand를 반환합니다. application은 ObjectMapper/JsonNode나 전송 DTO를 직접 사용하지 않습니다. 저장 callback의 JSON 값 동등성은 ProjectAnalysisRequestRepository가 PG에서 확인하고 동일 요청의 원문은 그대로 남깁니다. 통합 fixture는 열린 관계·당시 label/version·조건·근거가 Writer/Reader를 왕복해 내부 원본과 일치하는지 확인합니다.
+
+
+## 2026-09-09 규칙 재점검
+
+현재 APP-462 변경과 그 호출 경계에 architecture, exception-handling, logging, api-contract, data-migration, testing, docs-layout, issue-tracking 규칙을 다시 대조했습니다. 전반 준수 완료로 판정하지 않습니다.
+
+- 관측성: 요약 접수·실행 연결·종결 저장 로그를 실제 커밋 이후에 기록합니다. 롤백 때 완료 로그가 남지 않는 PG 검증을 추가했습니다. 외부 HTTP는 기존 OutboundHttpLoggingInterceptor를 재사용합니다. 외부 응답 및 JSON 파싱 예외가 사용자 본문을 로그로 운반하지 않도록 원인 예외를 그대로 전달하지 않고 기존 503/400 오류로 변환합니다.
+- DB 경합: DataIntegrityViolationException 전체를 재시도하던 범위를 요청 PK와 요약 PK의 최초 저장 충돌로 제한했습니다. FK 등 다른 무결성 실패는 재시도하지 않습니다. 프로젝트 → 요청 잠금 순서와 callback·요약 원자 저장을 유지합니다.
+- 삭제 회귀: 회의 없는 프로젝트도 요약 기록 때문에 삭제가 실패하는 FK 오류를 실제 PG에서 재현했습니다. V54는 프로젝트 소유 요약·분석 요청 FK에만 CASCADE를 추가합니다. 기존 V51/V52는 수정하지 않으며, 삭제 후 복원에는 백업이 필요함을 SQL에 기록합니다. origin/dev 최댓값 V45와 선행 APP-460 V46–V50, APP-462 V51–V54의 적층 관계를 확인했습니다.
+- 조회 계층: 엔티티 전체 조회 후 변환을 Q DTO 직접 투영으로 변경했습니다. 중첩 DTO에 대한 현재 KSP 생성 오류를 확인하여 Item/Relation/Evidence를 각각 ProjectKnowledgeItem/Relation/Evidence 파일로 분리했습니다. JSON 출처는 같은 컬럼 경로를 읽으며 null을 유지합니다.
+- 계약: 닫힌 요약 section/source type은 도메인 enum을 응답에 직접 사용하고 노출 값 테스트를 유지합니다. TSID는 저장·전송 시 13자리 문자열이라는 기존 규칙을 따르며, 생성은 @Tsid, AI 실행 값은 기존 라이브러리로 검증합니다. AI error.code와 관계 kind는 열린 계약이므로 enum으로 축소하지 않습니다.
+
+남은 판단과 작업:
+
+1. 승인 근거인 회의 삭제는 현재 FK 오류로 막히며 spec에 보존/삭제 정책이 없습니다. 명시적 차단 또는 근거 보존 후 삭제 중 사용자 결정을 요청했습니다. 근거 FK를 임의로 CASCADE로 바꾸지 않습니다.
+2. 목록·상세는 전체 승인 snapshot을 먼저 읽고 메모리에서 페이지를 나눕니다. 근거별 note/segment/proposal 조회도 있어 데이터 증가 시 비용이 커집니다. Q DTO 수정만으로 DB 페이지 제한이나 이 조회 비용이 해결되었다고 주장하지 않습니다.
+3. public 생성, 비교 callback, 전체 승인, APP-460 public/watchdog 및 제품 전체 통합은 별도 남은 구현입니다. 이번 점검은 현재 APP-462 변경 및 호출 경계이며, 선행 PRO-34 모든 변경의 전체 재검토를 완료한 것은 아닙니다.
+
+현재 수정은 사용자 검토용 미커밋·미push입니다. 관련 PG·HTTP·문서화·로그·오류·enum 검증 뒤 전체 gate는 최종 단계에서 실행합니다.
+
+
+## 3b 요약 callback HTTP 연결
+
+ProjectSummaryCallbackController는 기존 내부 경로 /internal/v1/callbacks/project-analyses/{requestId}를 사용하고, 인증은 기존 /internal/** token 체인에 맡깁니다. 원문은 ProjectSummaryCallbackReader로 읽고 ReceiveProjectSummaryCallbackService의 저장 커밋이 완료된 뒤 204를 반환합니다. 서비스에 JSON 직렬화나 HTTP 응답 책임을 넣지 않습니다. 현재 CONCEPT_SUMMARY만 지원합니다.
+
+실제 AI 교환 fixture 검증은 ReceiveProjectSummaryCallbackServiceIT에서 ProjectSummaryCallbackControllerApiTest로 옮겼습니다. 같은 원문으로 두 번 204, 출처 revision 불일치 400의 무변경, 다른 입력 버전 재전달 409, 늦은 terminal receipt와 최초 보관 원문 유지를 HTTP+PG에서 확인합니다. APP462_SUMMARY_CALLBACK_EXPORT_DIR 지정 시 합성 callback과 실제 server 응답·보관 값을 토큰 없이 내보냅니다. 서비스 IT는 독립적으로 승인 근거 대조·동시 종결·롤백·이전 성공 보존을 검증합니다.
+
+ProjectSummaryCallbackControllerDocsTest는 실제 Reader를 사용하는 슬라이스로 성공, 형식 400의 서비스 미호출, 인증 401의 서비스 미호출, 저장 경계 404/409/503을 문서화합니다. 신규 enum은 ExposedEnumContractTest에서 고정합니다. 생성 계약과 APP-462 spec은 docs/app-462/approved-knowledge 소유 경로만 갱신하며 다른 담당 브랜치는 수정하지 않습니다.
+
+
+3b 전체 gate는 clean openapi3 build로 1,495 tests / 실패 0 / 오류 0 / 생략 0을 확인했습니다. 이후 생성물 대조에서 callback의 스칼라 근거 배열 원소 타입 및 결과 객체 내부 필수 필드를 보강했습니다. 이 보완은 DocsTest descriptor만 바꾸며 전체 제품 테스트를 반복하지 않고 clean 문서화·계약 생성을 다시 수행합니다.
+
+실제 server 교환 산출물은 /tmp/pro-34-app462-summary-callback-http/callback.json 및 server-receipt.json입니다. callback은 AI 교환 fixture와 바이트가 같고, 서버 응답은 두 번 모두 204/빈 본문, 저장 결과는 SUCCEEDED입니다. 서버 receipt에는 원본 요청·callback 보관 값과 마지막 성공의 runId/resultVersion 및 callback SHA-256을 포함하며 토큰은 내보내지 않습니다.
+
+
+최종 clean 문서화·계약 생성은 765 tests / 실패 0으로 통과했습니다. 생성 계약은 58경로이며 기존 57경로의 operation은 모두 동일하고 프로젝트 분석 callback 한 경로만 추가됐습니다. public에서 도달하는 62개 schema도 동일합니다. 조건부 결과 객체의 필수 필드·근거 ID 배열 원소 타입·internal token·204/400/401/404/409/503을 생성물에서 대조했고 owner docs mirror와 바이트를 일치시켰습니다. public 계약 변화가 없어 web 사본·생성 클라이언트 변경은 없습니다. 현재 코드와 docs는 미커밋·미push이며 승인 원본 회의 삭제 정책은 여전히 미정입니다.

@@ -15,7 +15,12 @@ import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.notification.domain.NotificationType
 import com.heymoa.project.domain.KnowledgeTaskStatus
+import com.heymoa.project.domain.ProjectAnalysisPurpose
 import com.heymoa.project.domain.ProjectConceptSummaryStatus
+import com.heymoa.project.domain.ProjectSummarySection
+import com.heymoa.project.domain.ProjectSummarySourceType
+import com.heymoa.project.presentation.api.dto.ProjectSummaryCallbackOutcome
+import com.heymoa.project.presentation.api.dto.ProjectSummaryCallbackStatus
 import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalCloseReason
 import com.heymoa.proposal.domain.ProposalKind
@@ -53,6 +58,13 @@ class ExposedEnumContractTest {
             .containsExactly("DECISION_CLARITY", "ACTION_SPECIFICITY", "REMAINING_QUESTIONS")
 
         assertThat(names<KnowledgeTaskStatus>()).containsExactly("OPEN", "COMPLETED", "CANCELLED")
+        assertThat(names<ProjectAnalysisPurpose>()).containsExactly("COMPARISON", "CONCEPT_SUMMARY")
+        assertThat(
+            names<ProjectSummarySection>(),
+        ).containsExactly("PURPOSE_SCOPE", "CONCEPTS", "DIRECTION", "OPEN_QUESTIONS")
+        assertThat(names<ProjectSummaryCallbackStatus>()).containsExactly("TERMINAL")
+        assertThat(names<ProjectSummaryCallbackOutcome>()).containsExactly("SUCCEEDED", "FAILED")
+        assertThat(names<ProjectSummarySourceType>()).containsExactly("DESCRIPTION", "APPROVED")
         assertThat(names<ProjectConceptSummaryStatus>())
             .containsExactly("NOT_REQUESTED", "GENERATING", "SUCCEEDED", "UNAVAILABLE", "FAILED")
         assertThat(names<MeetingStatus>()).containsExactly("NOT_STARTED", "IN_PROGRESS", "PAUSED", "ENDED")

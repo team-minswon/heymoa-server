@@ -36,6 +36,7 @@ import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.application.exception.NotWorkspaceMemberException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.notification.application.exception.NotificationNotFoundException
+import com.heymoa.project.application.exception.ProjectAnalysisResultInvalidException
 import com.heymoa.project.application.exception.ProjectHasNotesException
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeItemNotFoundException
@@ -110,6 +111,7 @@ class GlobalExceptionHandler {
             is InvitationEmailMismatchException -> AppErrorType.INVITATION_EMAIL_MISMATCH
             is ProjectNotFoundException -> AppErrorType.PROJECT_NOT_FOUND
             is ProjectHasNotesException -> AppErrorType.PROJECT_HAS_NOTES
+            is ProjectAnalysisResultInvalidException -> AppErrorType.BAD_REQUEST
             is ProjectKnowledgeItemNotFoundException -> AppErrorType.NOT_FOUND
             is ProjectKnowledgePageInvalidException -> AppErrorType.BAD_REQUEST
             is ProjectKnowledgeConflictException -> AppErrorType.PROJECT_KNOWLEDGE_CONFLICT

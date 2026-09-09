@@ -2,6 +2,8 @@ package com.heymoa.project.presentation.api.dto
 
 import com.heymoa.project.application.dto.ProjectConceptSummaryResult
 import com.heymoa.project.domain.ProjectConceptSummaryStatus
+import com.heymoa.project.domain.ProjectSummarySection
+import com.heymoa.project.domain.ProjectSummarySourceType
 
 data class ProjectConceptSummaryResponse(
     val projectId: String,
@@ -34,13 +36,13 @@ data class ProjectConceptSummaryResponse(
         val unavailableReason: String?,
     )
     data class StatementResponse(
-        val section: String,
+        val section: ProjectSummarySection,
         val title: String,
         val explanation: String,
         val sources: List<SourceResponse>,
     )
     data class SourceResponse(
-        val type: String,
+        val type: ProjectSummarySourceType,
         val revision: Long?,
         val item: ApprovedKnowledgeReferenceResponse?,
         val evidence: List<String>,

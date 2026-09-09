@@ -13,33 +13,6 @@ import org.hibernate.type.SqlTypes
 
 enum class ProjectConceptSummaryStatus { NOT_REQUESTED, GENERATING, SUCCEEDED, UNAVAILABLE, FAILED }
 
-data class ProjectSummaryGeneration(
-    val requestId: String,
-    val descriptionRevision: Long,
-    val approvalVersion: Long,
-    val errorCode: String? = null,
-    val unavailableReason: String? = null,
-)
-
-data class ProjectSummarySuccess(
-    val requestId: String,
-    val runId: String,
-    val inputVersion: String,
-    val resultVersion: String,
-    val descriptionRevision: Long,
-    val approvalVersion: Long,
-    val summary: ProjectSummaryContent,
-)
-
-data class ProjectSummaryContent(
-    val statements: List<Statement>,
-    val criteria: String,
-    val unavailableReason: String?,
-) {
-    data class Statement(val section: String, val title: String, val explanation: String, val sources: List<Source>)
-    data class Source(val type: String, val revision: Long?, val item: KnowledgeReference?, val evidence: List<String>)
-}
-
 @Entity
 @Table(name = "project_concept_summaries")
 class ProjectConceptSummary private constructor(@Id @Column(length = 13, updatable = false) val projectId: String) :
@@ -95,16 +68,38 @@ class ProjectConceptSummary private constructor(@Id @Column(length = 13, updatab
 
     fun unavailable(requestId: String, reason: String) = finishWithoutResult(requestId, null, reason)
 
+    fun finish(request: ProjectAnalysisRequest, completion: ProjectSummaryCompletion) {
+        when (completion) {
+            is ProjectSummaryCompletion.Failed -> fail(request.id, completion.code)
+
+            is ProjectSummaryCompletion.Succeeded -> {
+                val reason = completion.content.unavailableReason
+                if (reason != null) {
+                    unavailable(request.id, reason)
+                } else {
+                    succeed(
+                        ProjectSummarySuccess(
+                            request.id,
+                            requireNotNull(request.runId),
+                            requireNotNull(request.inputVersion),
+                            completion.resultVersion,
+                            request.descriptionRevision,
+                            request.approvalVersion,
+                            completion.content,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
     private fun finishWithoutResult(requestId: String, errorCode: String?, reason: String?) {
         val active = generation ?: return
         if (active.requestId != requestId) return
         require((errorCode?.isNotBlank() == true) xor (reason?.isNotBlank() == true))
-        val next = if (errorCode ==
-            null
-        ) {
-            ProjectConceptSummaryStatus.UNAVAILABLE
-        } else {
-            ProjectConceptSummaryStatus.FAILED
+        val next = when (errorCode) {
+            null -> ProjectConceptSummaryStatus.UNAVAILABLE
+            else -> ProjectConceptSummaryStatus.FAILED
         }
         val ended = active.copy(errorCode = errorCode, unavailableReason = reason)
         if (status != ProjectConceptSummaryStatus.GENERATING) {

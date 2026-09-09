@@ -1,0 +1,55 @@
+package com.heymoa.project.presentation.api
+
+import com.fasterxml.jackson.databind.node.ObjectNode
+import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.heymoa.project.application.exception.ProjectAnalysisResultInvalidException
+import com.heymoa.project.domain.ProjectSummaryCompletion
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.Test
+
+class ProjectSummaryCallbackReaderTest {
+    private val mapper = jacksonObjectMapper()
+    private val callbackReader = ProjectSummaryCallbackReader(mapper)
+    private val body = requireNotNull(
+        javaClass.getResource("/fixtures/project-summary-exchange/callback.json"),
+    ).readText()
+
+    @Test
+    fun `실제 AI callback은 고정 타입과 성공 결과로 읽습니다`() {
+        val command = callbackReader.read(body)
+        assertThat(command.execution.runId).isEqualTo("0RJATYBDYGMNQ")
+        assertThat(command.completion).isInstanceOf(ProjectSummaryCompletion.Succeeded::class.java)
+        assertThat(command.callbackBody).isEqualTo(body)
+    }
+
+    @Test
+    fun `알 수 없는 상태와 필드 누락은 업무 처리 전에 거절합니다`() {
+        val original = mapper.readTree(body) as ObjectNode
+        val cases = listOf(
+            original.deepCopy().put("status", "RUNNING"),
+            original.deepCopy().put("outcome", "UNKNOWN"),
+            original.deepCopy().put("unexpected", true),
+            original.deepCopy().put("inputVersion", 123),
+            original.deepCopy().put("outcome", 0),
+            original.deepCopy().apply { remove("resultVersion") },
+            original.deepCopy().apply { (get("result") as ObjectNode).putNull("statements") },
+        )
+        cases.forEach { invalid ->
+            assertThatThrownBy { callbackReader.read(invalid.toString()) }
+                .isInstanceOf(ProjectAnalysisResultInvalidException::class.java)
+        }
+    }
+
+    @Test
+    fun `출처 revision을 누락하거나 소수를 보내도 정수로 추정하지 않습니다`() {
+        val original = mapper.readTree(body) as ObjectNode
+        for (revision in listOf("null", "1.5")) {
+            val invalid = original.deepCopy()
+            (invalid["result"]["statements"][0]["sources"][0] as ObjectNode)
+                .set<ObjectNode>("revision", mapper.readTree(revision))
+            assertThatThrownBy { callbackReader.read(invalid.toString()) }
+                .isInstanceOf(ProjectAnalysisResultInvalidException::class.java)
+        }
+    }
+}

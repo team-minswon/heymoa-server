@@ -1,0 +1,38 @@
+package com.heymoa.project.infra.persistence
+
+import com.heymoa.project.application.ProjectAnalysisRequestRepository
+import com.heymoa.project.domain.ProjectAnalysisRequest
+import jakarta.persistence.LockModeType
+import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Lock
+import org.springframework.data.jpa.repository.Query
+import org.springframework.data.repository.findByIdOrNull
+import org.springframework.stereotype.Repository
+
+interface ProjectAnalysisRequestJpaRepository : JpaRepository<ProjectAnalysisRequest, String> {
+    @Query("select r.projectId from ProjectAnalysisRequest r where r.id = :id")
+    fun findProjectIdById(id: String): String?
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from ProjectAnalysisRequest r where r.id = :id")
+    fun findByIdForUpdate(id: String): ProjectAnalysisRequest?
+
+    @Query(
+        value = """
+            select coalesce(cast(callback_body as jsonb) = cast(:body as jsonb), false)
+            from project_analysis_requests where id = :id
+        """,
+        nativeQuery = true,
+    )
+    fun matchesCallback(id: String, body: String): Boolean?
+}
+
+@Repository
+class ProjectAnalysisRequestRepositoryImpl(private val jpa: ProjectAnalysisRequestJpaRepository) :
+    ProjectAnalysisRequestRepository {
+    override fun findProjectIdById(id: String): String? = jpa.findProjectIdById(id)
+    override fun findById(id: String): ProjectAnalysisRequest? = jpa.findByIdOrNull(id)
+    override fun findByIdForUpdate(id: String): ProjectAnalysisRequest? = jpa.findByIdForUpdate(id)
+    override fun matchesCallback(id: String, body: String): Boolean = jpa.matchesCallback(id, body) == true
+    override fun save(request: ProjectAnalysisRequest): ProjectAnalysisRequest = jpa.save(request)
+}

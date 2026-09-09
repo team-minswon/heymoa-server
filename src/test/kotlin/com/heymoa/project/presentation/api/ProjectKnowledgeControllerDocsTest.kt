@@ -8,9 +8,11 @@ import com.heymoa.project.application.ListProjectKnowledgeService
 import com.heymoa.project.application.ReadProjectConceptSummaryService
 import com.heymoa.project.application.dto.ProjectConceptSummaryResult
 import com.heymoa.project.application.dto.ProjectKnowledgeDetailResult
+import com.heymoa.project.application.dto.ProjectKnowledgeEvidence
+import com.heymoa.project.application.dto.ProjectKnowledgeItem
 import com.heymoa.project.application.dto.ProjectKnowledgeListResult
 import com.heymoa.project.application.dto.ProjectKnowledgePage
-import com.heymoa.project.application.dto.ProjectKnowledgeSnapshot
+import com.heymoa.project.application.dto.ProjectKnowledgeRelation
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeItemNotFoundException
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
@@ -60,7 +62,7 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
     private val user = DocsFixtures.MEMBER_ID
     private val itemId = DocsFixtures.MEETING_ITEM_ID
     private val base = "/internal/v1/projects/{projectId}/knowledge"
-    private val item = ProjectKnowledgeSnapshot.Item(
+    private val item = ProjectKnowledgeItem(
         KnowledgeReference(itemId, 2),
         ProposalKind.ACTION_ITEM,
         "확정된 할 일",
@@ -128,7 +130,7 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
 
     @Test
     fun `상세 관계와 근거의 독립 페이지 및 원문을 생성합니다`() {
-        val relation = ProjectKnowledgeSnapshot.Relation(
+        val relation = ProjectKnowledgeRelation(
             DocsFixtures.ANALYSIS_ID, item.reference,
             KnowledgeReference(
                 DocsFixtures.OTHER_MEMBER_ID,
@@ -142,7 +144,7 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
             true,
             item.evidence,
         )
-        val evidence = ProjectKnowledgeSnapshot.Evidence(
+        val evidence = ProjectKnowledgeEvidence(
             DocsFixtures.SEGMENT_ID,
             DocsFixtures.NOTE_ID,
             DocsFixtures.SEGMENT_ID,
@@ -317,12 +319,22 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
 
     @Test
     fun `요약은 현재 기준과 마지막 성공의 생성 기준을 나눠 문서화합니다`() {
-        val source = ProjectSummaryContent.Source("APPROVED", null, item.reference, item.evidence)
-        val description = ProjectSummaryContent.Source("DESCRIPTION", 1, null, emptyList())
+        val source = ProjectSummaryContent.Source(
+            com.heymoa.project.domain.ProjectSummarySourceType.APPROVED,
+            null,
+            item.reference,
+            item.evidence,
+        )
+        val description = ProjectSummaryContent.Source(
+            com.heymoa.project.domain.ProjectSummarySourceType.DESCRIPTION,
+            1,
+            null,
+            emptyList(),
+        )
         val body = ProjectSummaryContent(
             listOf(
                 ProjectSummaryContent.Statement(
-                    "PURPOSE_SCOPE",
+                    com.heymoa.project.domain.ProjectSummarySection.PURPOSE_SCOPE,
                     "목적",
                     "승인 원본의 설명",
                     listOf(

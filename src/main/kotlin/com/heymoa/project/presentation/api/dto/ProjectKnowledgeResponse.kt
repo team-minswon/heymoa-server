@@ -1,9 +1,11 @@
 package com.heymoa.project.presentation.api.dto
 
 import com.heymoa.project.application.dto.ProjectKnowledgeDetailResult
+import com.heymoa.project.application.dto.ProjectKnowledgeEvidence
+import com.heymoa.project.application.dto.ProjectKnowledgeItem
 import com.heymoa.project.application.dto.ProjectKnowledgeListResult
 import com.heymoa.project.application.dto.ProjectKnowledgePage
-import com.heymoa.project.application.dto.ProjectKnowledgeSnapshot
+import com.heymoa.project.application.dto.ProjectKnowledgeRelation
 import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.proposal.domain.ProposalKind
@@ -25,7 +27,7 @@ data class ProjectKnowledgeItemResponse(
     val evidence: List<String>,
 ) {
     companion object {
-        fun from(item: ProjectKnowledgeSnapshot.Item) = ProjectKnowledgeItemResponse(
+        fun from(item: ProjectKnowledgeItem) = ProjectKnowledgeItemResponse(
             ApprovedKnowledgeReferenceResponse.from(item.reference),
             item.kind,
             item.content,
@@ -51,7 +53,7 @@ data class ProjectKnowledgeRelationResponse(
     val evidence: List<String>,
 ) {
     companion object {
-        fun from(relation: ProjectKnowledgeSnapshot.Relation) = ProjectKnowledgeRelationResponse(
+        fun from(relation: ProjectKnowledgeRelation) = ProjectKnowledgeRelationResponse(
             relation.id, ApprovedKnowledgeReferenceResponse.from(relation.source),
             ApprovedKnowledgeReferenceResponse.from(relation.target),
             relation.kind, relation.label, relation.definitionVersion, relation.reason,
@@ -69,7 +71,7 @@ data class ProjectKnowledgeEvidenceResponse(
 ) {
     data class OriginalProposalReferenceResponse(val proposalId: String, val revision: Long)
     companion object {
-        fun from(evidence: ProjectKnowledgeSnapshot.Evidence) = ProjectKnowledgeEvidenceResponse(
+        fun from(evidence: ProjectKnowledgeEvidence) = ProjectKnowledgeEvidenceResponse(
             evidence.id,
             evidence.noteId,
             evidence.segmentId,
