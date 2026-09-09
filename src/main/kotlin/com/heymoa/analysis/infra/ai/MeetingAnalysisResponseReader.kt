@@ -7,6 +7,7 @@ import com.heymoa.analysis.application.dto.MeetingAnalysisReceipt
 import com.heymoa.analysis.application.exception.MeetingAnalysisResultInvalidException
 import com.heymoa.analysis.application.exception.rejectReasons
 import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
+import com.heymoa.analysis.infra.ai.dto.MeetingAnalysisReceiptPayload
 import com.heymoa.common.presentation.api.validation.check
 import jakarta.validation.Validator
 import org.springframework.stereotype.Component

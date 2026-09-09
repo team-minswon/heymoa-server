@@ -1,4 +1,4 @@
-package com.heymoa.analysis.infra.ai
+package com.heymoa.analysis.infra.ai.dto
 
 import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonProperty

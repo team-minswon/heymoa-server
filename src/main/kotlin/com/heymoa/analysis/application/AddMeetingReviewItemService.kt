@@ -30,7 +30,6 @@ class AddMeetingReviewItemService(
         dueText: String? = null,
     ): MeetingReviewSnapshot {
         val review = access.lockReview(userId, noteId)
-        review.requireVersion(expectedReviewVersion)
         if (citations.any { segments.findByNoteIdAndId(noteId, it.segmentId) == null }) {
             throw MeetingReviewInvalidException(MeetingReviewRejectReason.CITATION_SEGMENT_UNKNOWN)
         }
