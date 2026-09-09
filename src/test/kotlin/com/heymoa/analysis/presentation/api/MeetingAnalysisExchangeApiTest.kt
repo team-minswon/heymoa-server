@@ -15,6 +15,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 class MeetingAnalysisExchangeApiTest(
     private val requests: MeetingAnalysisRequestRepository,
     private val record: RecordMeetingAnalysisResponseHandler,
+    private val responseReader: com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader,
     private val fixtures: Fixtures,
     private val jdbc: JdbcTemplate,
     private val mapper: ObjectMapper,
@@ -49,7 +50,7 @@ class MeetingAnalysisExchangeApiTest(
             given().header("X-Internal-Token", "test-internal-token").body(callbackBody)
                 .post("/internal/v1/callbacks/meeting-analyses/$requestId").then().statusCode(204)
         }
-        record(requestId, receipt)
+        record(requestId, responseReader.read(receipt.toString()))
         val stored = requireNotNull(requests.findById(requestId))
         assertThat(stored.requestBody).isEqualTo(requestBody)
         assertThat(stored.callbackBody).isEqualTo(callbackBody)

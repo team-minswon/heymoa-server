@@ -8,17 +8,9 @@ package com.heymoa.support.fixture
  * 그대로 성립한다.
  */
 object TestTsid {
-    /** Crockford base32 — I·L·O·U를 뺀 32자. 계약의 `^[0-9A-HJKMNP-TV-Z]{13}$`와 같은 집합이다. */
-    private const val ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
-
     fun of(name: String): String {
         var hash = -0x340d631b7bdddcdbL
         name.forEach { hash = (hash xor it.code.toLong()) * 0x100000001b3L }
-        return buildString {
-            repeat(13) { position ->
-                append(ALPHABET[(hash ushr (position % 12 * 5) and 0x1FL).toInt()])
-                if (position % 4 == 3) hash = hash * 6364136223846793005L + 1442695040888963407L
-            }
-        }
+        return io.hypersistence.tsid.TSID.from(hash).toString()
     }
 }

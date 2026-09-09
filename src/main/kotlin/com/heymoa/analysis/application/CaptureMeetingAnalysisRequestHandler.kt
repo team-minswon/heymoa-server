@@ -23,6 +23,7 @@ class CaptureMeetingAnalysisRequestHandler(
     private val mapper: ObjectMapper,
     private val reviews: MeetingReviewRepository,
     private val previousResults: MeetingAnalysisPreviousResultHandler,
+    private val responses: com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader,
 ) {
     @Transactional(isolation = Isolation.REPEATABLE_READ, propagation = Propagation.REQUIRES_NEW)
     operator fun invoke(
@@ -87,7 +88,10 @@ class CaptureMeetingAnalysisRequestHandler(
             ) {
                 throw MeetingAnalysisRequestConflictException()
             }
-            previousResults.retained(mapper.readTree(previous.callbackBody), regions)
+            previousResults.retained(
+                responses.readStored(requireNotNull(previous.callbackBody)),
+                regions.map { com.heymoa.analysis.domain.MeetingAnalysisRegion.valueOf(it) },
+            )
             tree.put("previousRunId", previous.runId)
         }
         tree.set<JsonNode>("requestedRegions", mapper.valueToTree(regions))

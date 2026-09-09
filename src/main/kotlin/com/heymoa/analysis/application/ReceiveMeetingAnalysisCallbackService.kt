@@ -1,27 +1,38 @@
 package com.heymoa.analysis.application
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
+import com.heymoa.analysis.application.dto.ReceiveMeetingAnalysisCommand
 import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
+import com.heymoa.analysis.application.exception.MeetingAnalysisResultInvalidException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 @Service
 class ReceiveMeetingAnalysisCallbackService(
     private val requests: MeetingAnalysisRequestRepository,
-    private val mapper: ObjectMapper,
-    private val validator: MeetingAnalysisResultValidator,
+    private val source: MeetingAnalysisSourceMatchHandler,
 ) {
     @Transactional
-    operator fun invoke(requestId: String, callback: JsonNode) {
+    operator fun invoke(requestId: String, command: ReceiveMeetingAnalysisCommand) {
         val request = requests.findByIdForUpdate(requestId) ?: throw AnalysisJobNotFoundException()
-        validator.validate(mapper.readTree(request.requestBody), callback, terminal = true)
-        request.bindExecution(callback["runId"].textValue(), callback["inputVersion"].textValue())
-        request.callbackBody?.let {
-            if (mapper.readTree(it) != callback) throw MeetingAnalysisRequestConflictException()
+        val scope = source.match(request, command.receipt)
+        if (command.results.values.any {
+                !scope.references.containsAll(it.references) || !scope.segments.containsAll(it.citations)
+            }
+        ) {
+            throw MeetingAnalysisResultInvalidException()
+        }
+        request.bindExecution(command.receipt.runId, command.receipt.inputVersion)
+        if (request.callbackBody != null) {
+            if (!requests.matchesCallback(
+                    requestId,
+                    command.callbackBody,
+                )
+            ) {
+                throw MeetingAnalysisRequestConflictException()
+            }
             return
         }
-        request.storeCallback(mapper.writeValueAsString(callback))
+        request.storeCallback(command.callbackBody)
     }
 }

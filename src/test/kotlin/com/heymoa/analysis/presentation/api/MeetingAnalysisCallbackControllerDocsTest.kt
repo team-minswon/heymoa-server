@@ -30,6 +30,7 @@ import org.springframework.restdocs.request.RequestDocumentation.pathParameters
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
 @WebMvcTest(MeetingAnalysisCallbackController::class)
+@org.springframework.context.annotation.Import(MeetingAnalysisCallbackReader::class)
 class MeetingAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
     @MockkBean
     private lateinit var receive: ReceiveMeetingAnalysisCallbackService

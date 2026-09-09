@@ -9,10 +9,11 @@ class DispatchMeetingAnalysisRequestHandler(
     private val requests: MeetingAnalysisRequestRepository,
     private val api: HeymoaAiApi,
     private val record: RecordMeetingAnalysisResponseHandler,
+    private val reader: com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader,
 ) {
     operator fun invoke(requestId: String) {
         val body = requests.findById(requestId)?.requestBody ?: throw AnalysisJobNotFoundException()
         val response = api.createMeetingAnalysis(body)
-        record(requestId, response)
+        record(requestId, reader.read(response))
     }
 }

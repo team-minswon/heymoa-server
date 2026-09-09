@@ -5,6 +5,7 @@ import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.analysis.domain.ReviewOriginalProposalRef
+import com.heymoa.analysis.infra.MeetingReviewLifecycleLog
 import com.heymoa.proposal.application.ProposalViewerQueryDao
 import io.hypersistence.tsid.TSID
 import org.springframework.stereotype.Service
@@ -15,6 +16,7 @@ class CreateMeetingReviewService(
     private val access: MeetingReviewAccessHandler,
     private val reviews: MeetingReviewRepository,
     private val proposals: ProposalViewerQueryDao,
+    private val lifecycle: MeetingReviewLifecycleLog,
 ) {
     @Transactional
     operator fun invoke(userId: String, noteId: String): MeetingReviewSnapshot {
@@ -32,6 +34,8 @@ class CreateMeetingReviewService(
                 null,
             )
         }
-        return MeetingReviewSnapshot.of(reviews.save(MeetingReview.create(noteId, items)))
+        val snapshot = MeetingReviewSnapshot.of(reviews.save(MeetingReview.create(noteId, items)))
+        lifecycle.saved(noteId, snapshot.id, snapshot.revision)
+        return snapshot
     }
 }

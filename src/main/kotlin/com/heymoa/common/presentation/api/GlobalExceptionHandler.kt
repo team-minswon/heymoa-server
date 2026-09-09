@@ -14,6 +14,9 @@ import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
 import com.heymoa.analysis.application.exception.MeetingNotEndedException
 import com.heymoa.analysis.application.exception.MeetingNotStartedException
+import com.heymoa.analysis.application.exception.MeetingReviewConflictException
+import com.heymoa.analysis.application.exception.MeetingReviewInvalidException
+import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
 import com.heymoa.auth.application.exception.InvalidRefreshTokenException
 import com.heymoa.common.domain.BaseException
 import com.heymoa.common.presentation.api.response.AppErrorDetail
@@ -114,6 +117,9 @@ class GlobalExceptionHandler {
             is ActiveTranscriptionSessionException -> AppErrorType.ACTIVE_TRANSCRIPTION_SESSION
             is MeetingAlreadyEndedException -> AppErrorType.MEETING_ALREADY_ENDED
             is MeetingNotStartedException -> AppErrorType.MEETING_NOT_STARTED
+            is MeetingReviewConflictException -> AppErrorType.MEETING_REVIEW_CONFLICT
+            is MeetingReviewNotFoundException -> AppErrorType.MEETING_REVIEW_NOT_FOUND
+            is MeetingReviewInvalidException -> AppErrorType.BAD_REQUEST
             is MeetingNotEndedException -> AppErrorType.MEETING_NOT_ENDED
             is AnalysisInProgressException -> AppErrorType.ANALYSIS_IN_PROGRESS
             is AnalysisJobNotFoundException -> AppErrorType.ANALYSIS_JOB_NOT_FOUND
@@ -183,6 +189,12 @@ class GlobalExceptionHandler {
         val response = AppResponse.error(AppErrorType.BAD_REQUEST)
 
         return ResponseEntity.badRequest().body(response)
+    }
+
+    @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException::class)
+    fun handleRequestParameterException(e: Exception): ResponseEntity<AppResponse<Unit>> {
+        log.warn("요청 경로 형식 오류: exceptionType={}", e.javaClass.simpleName)
+        return ResponseEntity.badRequest().body(AppResponse.error(AppErrorType.BAD_REQUEST))
     }
 
     @ExceptionHandler(NoResourceFoundException::class)

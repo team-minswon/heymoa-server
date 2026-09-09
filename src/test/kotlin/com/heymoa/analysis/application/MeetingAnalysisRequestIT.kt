@@ -39,8 +39,10 @@ import java.util.concurrent.TimeUnit
 class MeetingAnalysisRequestIT(
     private val capture: CaptureMeetingAnalysisRequestService,
     private val dispatch: DispatchMeetingAnalysisRequestHandler,
-    private val receive: ReceiveMeetingAnalysisCallbackService,
-    private val record: RecordMeetingAnalysisResponseHandler,
+    private val receiver: ReceiveMeetingAnalysisCallbackService,
+    private val callbackReader: com.heymoa.analysis.presentation.api.MeetingAnalysisCallbackReader,
+    private val recorder: RecordMeetingAnalysisResponseHandler,
+    private val responseReader: com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader,
     private val requests: MeetingAnalysisRequestRepository,
     private val fixtures: Fixtures,
     private val notes: NoteRepository,
@@ -52,6 +54,10 @@ class MeetingAnalysisRequestIT(
     private val diarizationJobs: com.heymoa.diarization.application.DiarizationJobRepository,
     private val transactionManager: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
+    private fun receive(id: String, body: JsonNode) = receiver(id, callbackReader.read(body.toString()))
+
+    private fun record(id: String, body: JsonNode) = recorder(id, responseReader.readStored(body.toString()))
+
     @Test
     fun `원본 변경 후 재접수와 HTTP 재전달은 처음 저장한 본문을 유지합니다`() {
         val fixture = fixtures.memberWithNote()

@@ -41,7 +41,8 @@ class MeetingReviewServiceIT(
     private val update: UpdateMeetingReviewItemService,
     private val get: GetMeetingReviewService,
     private val capture: CaptureMeetingAnalysisRequestService,
-    private val receive: ReceiveMeetingAnalysisCallbackService,
+    private val receiver: ReceiveMeetingAnalysisCallbackService,
+    private val callbackReader: com.heymoa.analysis.presentation.api.MeetingAnalysisCallbackReader,
     private val requests: MeetingAnalysisRequestRepository,
     private val fixtures: Fixtures,
     private val notes: NoteRepository,
@@ -52,6 +53,8 @@ class MeetingReviewServiceIT(
     private val mapper: ObjectMapper,
     private val diarizationJobs: com.heymoa.diarization.application.DiarizationJobRepository,
 ) : AbstractIntegrationTest() {
+    private fun receive(id: String, body: JsonNode) = receiver(id, callbackReader.read(body.toString()))
+
     @Test
     fun `사람 추가와 담당 기한 원문을 원장 변경 없이 보존합니다`() {
         val f = fixtures.memberWithNote()

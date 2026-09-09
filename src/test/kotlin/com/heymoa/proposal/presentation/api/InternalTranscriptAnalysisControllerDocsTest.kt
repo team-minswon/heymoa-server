@@ -13,6 +13,7 @@ import com.heymoa.proposal.application.GetTranscriptAnalysisSnapshotService
 import com.heymoa.proposal.application.dto.ProposalHeadProjection
 import com.heymoa.proposal.application.dto.TranscriptAnalysisRunResult
 import com.heymoa.proposal.application.dto.TranscriptAnalysisSnapshot
+import com.heymoa.proposal.application.dto.TranscriptAnalysisSnapshotQuery
 import com.heymoa.proposal.application.dto.TranscriptSnapshotSegment
 import com.heymoa.proposal.application.exception.TranscriptAnalysisApplyInvalidException
 import com.heymoa.proposal.application.exception.TranscriptAnalysisRunNotFoundException
@@ -70,7 +71,8 @@ class InternalTranscriptAnalysisControllerDocsTest : AbstractDocsTest() {
 
     @Test
     fun `전사 분석 스냅샷을 조회한다`() {
-        every { snapshotService(DocsFixtures.NOTE_ID, 1, 2, 1) } returns snapshot(1, 2, 1)
+        every { snapshotService(DocsFixtures.NOTE_ID, TranscriptAnalysisSnapshotQuery(1, 2, 1)) } returns
+            snapshot(1, 2, 1)
 
         mockMvc.perform(
             get("/internal/v1/notes/{noteId}/transcript-analysis-snapshot", DocsFixtures.NOTE_ID)
@@ -291,7 +293,7 @@ class InternalTranscriptAnalysisControllerDocsTest : AbstractDocsTest() {
 
     @Test
     fun `스냅샷 범위가 연속이 아니면 422 를 응답한다`() {
-        every { snapshotService(DocsFixtures.NOTE_ID, 0, 1, null) } throws
+        every { snapshotService(DocsFixtures.NOTE_ID, TranscriptAnalysisSnapshotQuery(0, 1, null)) } throws
             TranscriptAnalysisSnapshotRangeInvalidException()
         documentSnapshotError(
             "TranscriptAnalysisSnapshotRangeInvalidException",
@@ -304,7 +306,8 @@ class InternalTranscriptAnalysisControllerDocsTest : AbstractDocsTest() {
 
     @Test
     fun `없는 노트의 스냅샷은 404 를 응답한다`() {
-        every { snapshotService(DocsFixtures.NOTE_ID, 0, 1, null) } throws NoteNotFoundException()
+        every { snapshotService(DocsFixtures.NOTE_ID, TranscriptAnalysisSnapshotQuery(0, 1, null)) } throws
+            NoteNotFoundException()
         documentSnapshotError("NoteNotFoundException", 404, "NOTE_NOT_FOUND", "0", "1")
     }
 

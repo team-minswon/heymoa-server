@@ -33,6 +33,7 @@ class MeetingAnalysisReviewExchangeApiTest(
     private val sourceReader: ReadMeetingAnalysisSourceService,
     private val capture: CaptureMeetingAnalysisRequestService,
     private val record: RecordMeetingAnalysisResponseHandler,
+    private val responseReader: com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader,
     private val mapper: ObjectMapper,
     private val transactions: org.springframework.transaction.PlatformTransactionManager,
 ) : AbstractApiTest() {
@@ -178,7 +179,7 @@ class MeetingAnalysisReviewExchangeApiTest(
                 given().header("X-Internal-Token", "test-internal-token").body(callbackBody)
                     .post("/internal/v1/callbacks/meeting-analyses/$requestId").then().statusCode(204)
             }
-            record(requestId, mapper.readTree(resource("$name.receipt.json")))
+            record(requestId, responseReader.read(resource("$name.receipt.json")))
             assertThat(requests.findById(requestId)?.callbackBody).isEqualTo(callbackBody)
             if (index == 0) {
                 firstRun = callback["runId"].textValue()

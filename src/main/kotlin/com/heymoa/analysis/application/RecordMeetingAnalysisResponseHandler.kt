@@ -1,22 +1,20 @@
 package com.heymoa.analysis.application
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
+import com.heymoa.analysis.domain.MeetingAnalysisReceipt
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 
 @Component
 class RecordMeetingAnalysisResponseHandler(
     private val requests: MeetingAnalysisRequestRepository,
-    private val mapper: ObjectMapper,
-    private val validator: MeetingAnalysisResultValidator,
+    private val source: MeetingAnalysisSourceMatchHandler,
 ) {
     @Transactional
-    operator fun invoke(requestId: String, response: JsonNode) {
+    operator fun invoke(requestId: String, response: MeetingAnalysisReceipt) {
         val request = requests.findByIdForUpdate(requestId) ?: throw AnalysisJobNotFoundException()
-        validator.validate(mapper.readTree(request.requestBody), response, terminal = false)
-        request.bindExecution(response["runId"].textValue(), response["inputVersion"].textValue())
+        source.match(request, response)
+        request.bindExecution(response.runId, response.inputVersion)
         // 200 TERMINAL도 callback 본문 저장을 대신하지 않습니다.
     }
 }

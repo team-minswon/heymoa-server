@@ -11,7 +11,6 @@ import jakarta.persistence.Id
 import jakarta.persistence.Table
 import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
-import java.text.Normalizer
 
 /** 명제의 판 하나. 고치면 다음 판을 새로 넣고 이 행은 바뀌지 않는다. */
 @Entity
@@ -43,10 +42,9 @@ class Proposal private constructor(
     val id: String? = null
 
     @Column(length = 500, nullable = false, updatable = false)
-    val content: String = Normalizer.normalize(content, Normalizer.Form.NFC)
+    val content: String = ProposalContent.normalize(content)
 
     init {
-        require(this.content.isNotEmpty()) { "content 가 비어 있습니다." }
         require(
             when (status) {
                 ProposalStatus.OPEN -> closeReason == null

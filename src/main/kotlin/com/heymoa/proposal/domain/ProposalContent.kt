@@ -1,13 +1,10 @@
-package com.heymoa.proposal.application
+package com.heymoa.proposal.domain
 
 import com.heymoa.proposal.application.exception.TranscriptAnalysisApplyInvalidException
-import com.heymoa.proposal.domain.TranscriptAnalysisRejectReason
-import org.springframework.stereotype.Component
 import java.text.Normalizer
 
-@Component
-class ProposalContentValidator {
-    operator fun invoke(content: String): String {
+object ProposalContent {
+    fun normalize(content: String): String {
         val normalized = Normalizer.normalize(content, Normalizer.Form.NFC)
         if (normalized.isEmpty()) {
             throw TranscriptAnalysisApplyInvalidException(
@@ -20,8 +17,6 @@ class ProposalContentValidator {
         return normalized
     }
 
-    companion object {
-        /** `proposals.content VARCHAR(500)` 과 같은 값. */
-        const val MAX_CODE_POINTS = 500
-    }
+    /** `proposals.content VARCHAR(500)`과 같은 값입니다. */
+    const val MAX_CODE_POINTS = 500
 }

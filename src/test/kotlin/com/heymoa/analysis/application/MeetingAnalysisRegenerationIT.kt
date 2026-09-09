@@ -25,13 +25,19 @@ class MeetingAnalysisRegenerationIT(
     private val create: CreateMeetingReviewService,
     private val add: AddMeetingReviewItemService,
     private val capture: CaptureMeetingAnalysisRequestService,
-    private val receive: ReceiveMeetingAnalysisCallbackService,
-    private val record: RecordMeetingAnalysisResponseHandler,
+    private val receiver: ReceiveMeetingAnalysisCallbackService,
+    private val callbackReader: com.heymoa.analysis.presentation.api.MeetingAnalysisCallbackReader,
+    private val recorder: RecordMeetingAnalysisResponseHandler,
+    private val responseReader: com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader,
     private val requests: MeetingAnalysisRequestRepository,
     private val sessions: TranscriptionSessionRepository,
     private val segments: TranscriptSegmentRepository,
     private val mapper: ObjectMapper,
 ) : AbstractIntegrationTest() {
+    private fun receive(id: String, body: JsonNode) = receiver(id, callbackReader.read(body.toString()))
+
+    private fun record(id: String, body: JsonNode) = recorder(id, responseReader.readStored(body.toString()))
+
     @Test
     fun `연속 평가 재생성에도 관계 성공의 최초 실행 참조를 보존합니다`() {
         val f = fixtures.memberWithNote()
