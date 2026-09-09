@@ -32,6 +32,15 @@ class ProjectAnalysisCallbackControllerApiTest(
     private val jdbc: JdbcTemplate,
 ) : AbstractApiTest() {
     @Test
+    fun `TSID 범위를 넘는 callback 경로는 저장 조회 전에 거부합니다`() {
+        val body = requireNotNull(
+            javaClass.getResource("/fixtures/project-comparison-exchange/callback.json"),
+        ).readText()
+        given().header("X-Internal-Token", "test-internal-token").body(body)
+            .post("/internal/v1/callbacks/project-analyses/ZZZZZZZZZZZZZ").then().statusCode(400)
+    }
+
+    @Test
     fun `실제 비교 준비 실패 원문을 보관하고 늦은 접수 응답과 재전달에도 요약을 유지합니다`() {
         fun fixture(name: String) = requireNotNull(
             javaClass.getResource("/fixtures/project-comparison-exchange/$name.json"),

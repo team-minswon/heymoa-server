@@ -1,7 +1,7 @@
 package com.heymoa.project.application
 
+import com.heymoa.project.application.dto.ProjectKnowledgeListQuery
 import com.heymoa.project.application.dto.ProjectKnowledgeListResult
-import com.heymoa.project.application.exception.ProjectKnowledgePageInvalidException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Propagation
@@ -14,17 +14,13 @@ class ListProjectKnowledgeService(private val read: ReadProjectKnowledgeHandler)
         requestedBy: String,
         workspaceId: String,
         projectId: String,
-        approvalVersion: Long? = null,
-        afterItemId: String? = null,
-        limit: Int = 50,
-        currentOnly: Boolean = true,
+        query: ProjectKnowledgeListQuery,
     ): ProjectKnowledgeListResult {
-        if (afterItemId != null && approvalVersion == null) throw ProjectKnowledgePageInvalidException()
-        val snapshot = read(requestedBy, workspaceId, projectId, approvalVersion)
-        val items = snapshot.items.filter { !currentOnly || it.current }
+        val snapshot = read(requestedBy, workspaceId, projectId, query.approvalVersion)
+        val items = snapshot.items.filter { !query.currentOnly || it.current }
         return ProjectKnowledgeListResult(
             snapshot.approvalVersion,
-            knowledgePage(items, limit, afterItemId) {
+            knowledgePage(items, query.limit, query.afterItemId) {
                 it.reference.itemId
             },
         )

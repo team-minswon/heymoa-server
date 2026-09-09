@@ -7,9 +7,11 @@ import com.heymoa.project.application.GetProjectKnowledgeService
 import com.heymoa.project.application.ListProjectKnowledgeService
 import com.heymoa.project.application.ReadProjectConceptSummaryService
 import com.heymoa.project.application.dto.ProjectConceptSummaryResult
+import com.heymoa.project.application.dto.ProjectKnowledgeDetailQuery
 import com.heymoa.project.application.dto.ProjectKnowledgeDetailResult
 import com.heymoa.project.application.dto.ProjectKnowledgeEvidence
 import com.heymoa.project.application.dto.ProjectKnowledgeItem
+import com.heymoa.project.application.dto.ProjectKnowledgeListQuery
 import com.heymoa.project.application.dto.ProjectKnowledgeListResult
 import com.heymoa.project.application.dto.ProjectKnowledgePage
 import com.heymoa.project.application.dto.ProjectKnowledgeRelation
@@ -75,7 +77,7 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
 
     @Test
     fun `승인 지식 목록의 항목과 이어 읽기 계약을 생성합니다`() {
-        every { list(user, workspace, project, null, null, 50, true) } returns
+        every { list(user, workspace, project, ProjectKnowledgeListQuery()) } returns
             ProjectKnowledgeListResult(4, ProjectKnowledgePage(listOf(item), true, itemId))
         mockMvc.perform(
             get("$base/items", project).header("X-Internal-Token", "test-internal-token")
@@ -125,7 +127,7 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
                     ),
                 ),
             )
-        verify(exactly = 1) { list(user, workspace, project, null, null, 50, true) }
+        verify(exactly = 1) { list(user, workspace, project, ProjectKnowledgeListQuery()) }
     }
 
     @Test
@@ -152,7 +154,7 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
             "전사 근거 원문",
             ProposalKey(DocsFixtures.PARTICIPANT_ID, 1),
         )
-        every { detail(user, workspace, project, itemId, null, null, null, 50, 50) } returns
+        every { detail(user, workspace, project, itemId, ProjectKnowledgeDetailQuery()) } returns
             ProjectKnowledgeDetailResult(
                 4,
                 item,
@@ -314,7 +316,7 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
                     ),
                 ),
             )
-        verify(exactly = 1) { detail(user, workspace, project, itemId, null, null, null, 50, 50) }
+        verify(exactly = 1) { detail(user, workspace, project, itemId, ProjectKnowledgeDetailQuery()) }
     }
 
     @Test
@@ -551,9 +553,11 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
 
     @Test
     fun `목록 승인 판 충돌과 원본 불일치의 오류 계약을 생성합니다`() {
-        every { list(user, workspace, project, 3, null, 50, true) } throws ProjectKnowledgeConflictException()
+        every { list(user, workspace, project, ProjectKnowledgeListQuery(approvalVersion = 3)) } throws
+            ProjectKnowledgeConflictException()
         documentListError("ProjectKnowledgeConflictException", 409, "PROJECT_KNOWLEDGE_CONFLICT")
-        every { list(user, workspace, project, 3, null, 50, true) } throws ProjectKnowledgeUnavailableException()
+        every { list(user, workspace, project, ProjectKnowledgeListQuery(approvalVersion = 3)) } throws
+            ProjectKnowledgeUnavailableException()
         documentListError("ProjectKnowledgeUnavailableException", 503, "PROJECT_KNOWLEDGE_UNAVAILABLE")
     }
 
@@ -564,7 +568,24 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
                 .param("workspaceId", workspace).param("requestedBy", user).param("limit", "0"),
         )
             .andExpect(status().isBadRequest)
-        verify(exactly = 0) { list(any(), any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { list(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `cursor와 판 또는 생략 영역이 모순되면 저장 조회를 호출하지 않습니다`() {
+        mockMvc.perform(
+            get("$base/items", project).header("X-Internal-Token", "test-internal-token")
+                .param("workspaceId", workspace).param("requestedBy", user).param("afterItemId", itemId),
+        ).andExpect(status().isBadRequest)
+        for ((cursor, limit) in listOf("afterRelationId" to "relationLimit", "afterEvidenceId" to "evidenceLimit")) {
+            mockMvc.perform(
+                get("$base/items/{itemId}", project, itemId).header("X-Internal-Token", "test-internal-token")
+                    .param("workspaceId", workspace).param("requestedBy", user)
+                    .param("approvalVersion", "1").param(cursor, itemId).param(limit, "0"),
+            ).andExpect(status().isBadRequest)
+        }
+        verify(exactly = 0) { list(any(), any(), any(), any()) }
+        verify(exactly = 0) { detail(any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -579,15 +600,15 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
                 .param("workspaceId", workspace).param("requestedBy", user).param("approvalVersion", "not-number"),
         )
             .andExpect(status().isBadRequest)
-        verify(exactly = 0) { list(any(), any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { list(any(), any(), any(), any()) }
     }
 
     @Test
     fun `상세와 요약의 기준 판 충돌을 각각 문서화합니다`() {
-        every { detail(user, workspace, project, itemId, null, null, null, 50, 50) } throws
+        every { detail(user, workspace, project, itemId, ProjectKnowledgeDetailQuery()) } throws
             ProjectKnowledgeConflictException()
         documentReadError("getProjectKnowledge", "items/{itemId}", "ProjectKnowledgeConflictException", 409)
-        every { detail(user, workspace, project, itemId, null, null, null, 50, 50) } throws
+        every { detail(user, workspace, project, itemId, ProjectKnowledgeDetailQuery()) } throws
             ProjectKnowledgeItemNotFoundException()
         documentReadError("getProjectKnowledge", "items/{itemId}", "ProjectKnowledgeItemNotFoundException", 404)
         every { summary(user, workspace, project, null) } throws ProjectKnowledgeConflictException()
