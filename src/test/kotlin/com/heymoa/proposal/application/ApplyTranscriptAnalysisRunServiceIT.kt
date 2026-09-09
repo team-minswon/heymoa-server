@@ -11,6 +11,7 @@ import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.proposal.domain.ProposalStatus
 import com.heymoa.proposal.domain.TranscriptAnalysisDropReason
 import com.heymoa.proposal.domain.TranscriptAnalysisRejectReason
+import com.heymoa.proposal.domain.TranscriptAnalysisRun
 import com.heymoa.proposal.domain.TranscriptAnalysisRunStatus
 import com.heymoa.proposal.domain.operation.AmendOperation
 import com.heymoa.proposal.domain.operation.Citation
@@ -31,9 +32,12 @@ import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaReposit
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class ApplyTranscriptAnalysisRunServiceIT(
     private val applyService: ApplyTranscriptAnalysisRunService,
@@ -46,7 +50,58 @@ class ApplyTranscriptAnalysisRunServiceIT(
     private val objectMapper: ObjectMapper,
     private val noteRepository: NoteRepository,
     private val runRepository: TranscriptAnalysisRunRepository,
+    private val transactionManager: PlatformTransactionManager,
+    private val applyHandler: ApplyTranscriptAnalysisRunHandler,
 ) : AbstractIntegrationTest() {
+    @Test
+    fun `성공과 거절의 실제 종결 순서를 보존하고 재전달로 바꾸지 않습니다`() {
+        val (noteId) = note()
+        val first = command(noteId, "order-first", 1, 1)
+        val rejected = command(noteId, "order-rejected", 1, 99)
+        val last = command(noteId, "order-last", 1, 1)
+        applyService(first)
+        assertThatThrownBy { applyService(rejected) }.isInstanceOf(TranscriptAnalysisApplyInvalidException::class.java)
+        applyService(last)
+        applyService(first)
+        assertThat(runRepository.findById(first.runId)?.completionOrder).isEqualTo(1L)
+        assertThat(runRepository.findById(rejected.runId)?.completionOrder).isEqualTo(2L)
+        assertThat(runRepository.findById(last.runId)?.completionOrder).isEqualTo(3L)
+    }
+
+    @Test
+    fun `동시 종결도 서로 다른 회의별 순서를 갖습니다`() {
+        val (noteId) = note()
+        val commands = listOf(command(noteId, "concurrent-a", 1, 1), command(noteId, "concurrent-b", 1, 1))
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            commands.map { command -> pool.submit { applyService(command) } }.forEach { it.get(10, TimeUnit.SECONDS) }
+        } finally {
+            pool.shutdown()
+        }
+        assertThat(commands.map { runRepository.findById(it.runId)?.completionOrder })
+            .containsExactlyInAnyOrder(1L, 2L)
+    }
+
+    @Test
+    fun `롤백된 반영은 종결 순서도 남기지 않습니다`() {
+        val (noteId) = note()
+        val command = command(noteId, "order-rollback", 1, 1)
+        TransactionTemplate(transactionManager).executeWithoutResult {
+            runRepository.saveIfAbsent(TranscriptAnalysisRun.start(command.runId, noteId, 1, 1, emptyList()))
+        }
+        assertThatThrownBy {
+            TransactionTemplate(transactionManager).executeWithoutResult {
+                applyHandler(command)
+                error("종결 저장 실패 주입")
+            }
+        }.isInstanceOf(IllegalStateException::class.java)
+        val old = requireNotNull(runRepository.findById(command.runId))
+        assertThat(old.completedAt).isNull()
+        assertThat(old.completionOrder).isNull()
+        applyService(command)
+        assertThat(runRepository.findById(command.runId)?.completionOrder).isEqualTo(1L)
+    }
+
     @Test
     fun `같은 runId 가 동시에 두 번 오면 한 번만 적용되고 둘 다 같은 결과를 받는다`() {
         val (noteId, segments) = note()

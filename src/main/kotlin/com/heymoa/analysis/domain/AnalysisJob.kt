@@ -1,6 +1,7 @@
 package com.heymoa.analysis.domain
 
 import com.heymoa.common.infra.persistence.AuditableEntity
+import io.hypersistence.tsid.TSID
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
@@ -38,7 +39,7 @@ class AnalysisJob private constructor(
         protected set
 
     init {
-        require(noteId.length == 13) { "노트 ID는 13자리여야 합니다." }
+        require(TSID.isValid(noteId)) { "노트 ID는 13자리여야 합니다." }
     }
 
     // 멱등: 종료(SUCCEEDED/FAILED) 상태면 no-op(콜백이 이미 완결). 그 외에는 RUNNING.

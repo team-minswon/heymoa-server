@@ -6,10 +6,15 @@ import com.heymoa.diarization.domain.DiarizationStage
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /**
  * **`SKIP LOCKED` 가 있어야** 서버 두 대가 같은 잡을 안 집는다. 그리고 **만료된 lease 를
@@ -21,6 +26,7 @@ class DiarizationJobStateHandlerIT(
     private val fixtures: Fixtures,
     private val clock: Clock,
     private val jdbcTemplate: org.springframework.jdbc.core.JdbcTemplate,
+    private val transactionManager: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
     private fun readyJob(): DiarizationJob =
         jobRepository.save(DiarizationJob.create(requireNotNull(fixtures.noteOnly().id)))
@@ -118,5 +124,44 @@ class DiarizationJobStateHandlerIT(
         val reloaded = requireNotNull(jobRepository.findById(claimed.jobId))
         assertThat(reloaded.stage).isEqualTo(DiarizationStage.AWAITING_REVIEW)
         assertThat(reloaded.leaseOwner).isNull()
+        assertThat(reloaded.mappingResult).isNull()
+    }
+
+    @Test
+    fun `처리 성공 저장과 경합한 늦은 실패가 성공과 출처를 덮지 않습니다`() {
+        val job = readyJob()
+        val jobId = requireNotNull(job.id)
+        handler.recordSubmitted(jobId, "race-source")
+        val locked = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val failureStarted = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val success = pool.submit {
+                TransactionTemplate(transactionManager).executeWithoutResult {
+                    val current = requireNotNull(jobRepository.findByProviderJobIdForUpdate("race-source"))
+                    current.completeMapping(emptyList())
+                    locked.countDown()
+                    check(release.await(10, TimeUnit.SECONDS))
+                }
+            }
+            assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue()
+            val failure = pool.submit {
+                failureStarted.countDown()
+                handler.finish(jobId, DiarizationOutcome.FAILED, "늦은 실패")
+            }
+            assertThat(failureStarted.await(10, TimeUnit.SECONDS)).isTrue()
+            assertThatThrownBy { failure.get(250, TimeUnit.MILLISECONDS) }.isInstanceOf(TimeoutException::class.java)
+            release.countDown()
+            success.get(10, TimeUnit.SECONDS)
+            failure.get(10, TimeUnit.SECONDS)
+            val reloaded = requireNotNull(jobRepository.findById(jobId))
+            assertThat(reloaded.outcome).isEqualTo(DiarizationOutcome.SUCCEEDED)
+            assertThat(reloaded.mappingResult).isEmpty()
+        } finally {
+            release.countDown()
+            pool.shutdown()
+            check(pool.awaitTermination(10, TimeUnit.SECONDS))
+        }
     }
 }

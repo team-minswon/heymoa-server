@@ -1,0 +1,100 @@
+package com.heymoa.analysis.presentation.api
+
+import com.heymoa.proposal.domain.CitationRole
+import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.support.docs.AppResponseDocumentation
+import com.heymoa.support.docs.DocsFixtures
+import com.heymoa.support.docs.docsField
+import com.heymoa.support.docs.tsidField
+import org.springframework.restdocs.payload.JsonFieldType
+import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
+
+internal object MeetingReviewDocumentation {
+    fun response() = AppResponseDocumentation.successResponseFields(
+        tsidField("data.noteId", "회의 식별자", DocsFixtures.NOTE_ID),
+        tsidField("data.reviewId", "별도 검토본 식별자", DocsFixtures.ANALYSIS_ID),
+        number("data.reviewVersion", "검토본 CAS 버전"),
+        fieldWithPath("data.items").description("저장된 검토 항목. 제외 항목도 포함합니다").type(JsonFieldType.ARRAY),
+        tsidField("data.items[].itemId", "서버 발급 검토 항목 ID", DocsFixtures.MEETING_ITEM_ID),
+        number("data.items[].revision", "항목 CAS 버전"),
+        fieldWithPath("data.items[].kind").description("항목 종류")
+            .docsField(JsonFieldType.STRING, enumValues = ProposalKind.entries.map { it.name }),
+        fieldWithPath("data.items[].content").description("검토한 내용").docsField(JsonFieldType.STRING, minLength = 1),
+        fieldWithPath("data.items[].included").description("검토 대상 포함 여부").type(JsonFieldType.BOOLEAN),
+        fieldWithPath("data.items[].edited").description("사람이 수정한 항목 여부").type(JsonFieldType.BOOLEAN),
+        text("data.items[].assigneeText", "담당 원문. 미지정은 null", nullable = true),
+        text("data.items[].dueText", "기한 원문. 미지정은 null", nullable = true),
+        tsidField(
+            "data.items[].authoredByUserId",
+            "사람 추가 항목의 작성자. 원본 복사 항목은 null",
+            DocsFixtures.MEMBER_ID,
+            nullable = true,
+            optional = true,
+            contractRequired = true,
+        ),
+        fieldWithPath("data.items[].citations").description("이 항목에 저장된 전사 참조")
+            .type(JsonFieldType.ARRAY),
+        tsidField("data.items[].citations[].segmentId", "같은 회의의 전사 ID", DocsFixtures.SEGMENT_ID),
+        fieldWithPath("data.items[].citations[].role").description("저장된 인용 역할")
+            .docsField(JsonFieldType.STRING, enumValues = CitationRole.entries.map { it.name }),
+        fieldWithPath("data.items[].originalProposalRef").description("원본 명제 출처. 사람 추가는 null")
+            .docsField(JsonFieldType.OBJECT, nullable = true),
+        tsidField(
+            "data.items[].originalProposalRef.proposalId",
+            "원본 명제 ID",
+            DocsFixtures.SESSION_ID,
+            optional = true,
+            contractRequired = true,
+        ),
+        fieldWithPath("data.items[].originalProposalRef.revision").description("원본 명제 판")
+            .docsField(JsonFieldType.NUMBER, format = "int64", minimum = 1, optional = true, contractRequired = true),
+    )
+
+    fun add() = listOf(
+        number("expectedReviewVersion", "읽은 검토본 버전"),
+        fieldWithPath("kind").description("추가할 항목 종류")
+            .docsField(JsonFieldType.STRING, enumValues = ProposalKind.entries.map { it.name }),
+        text("content", "사람이 작성한 내용"),
+        text("assigneeText", "담당 원문. 추정 정규화하지 않습니다", optional = true, nullable = true),
+        text("dueText", "기한 원문. 추정 정규화하지 않습니다", optional = true, nullable = true),
+        fieldWithPath("citations").description("선택한 같은 회의 전사. 생략 시 빈 목록")
+            .docsField(JsonFieldType.ARRAY, optional = true),
+        tsidField(
+            "citations[].segmentId",
+            "같은 회의 전사 ID",
+            DocsFixtures.SEGMENT_ID,
+            optional = true,
+            contractRequired = true,
+        ),
+        fieldWithPath("citations[].role").description("인용 역할")
+            .docsField(
+                JsonFieldType.STRING,
+                enumValues = CitationRole.entries.map { it.name },
+                optional = true,
+                contractRequired = true,
+            ),
+    )
+
+    fun update() = listOf(
+        number("expectedReviewVersion", "읽은 검토본 버전"),
+        number("expectedItemRevision", "읽은 항목 버전"),
+        text("content", "생략 시 유지. null과 빈 내용은 거절합니다", optional = true),
+        fieldWithPath("included").description("포함/제외. 생략 시 유지, null은 거절합니다")
+            .docsField(JsonFieldType.BOOLEAN, optional = true),
+        text("assigneeText", "생략 시 유지, null은 해제, 빈 문자열은 거절합니다", optional = true, nullable = true),
+        text("dueText", "생략 시 유지, null은 해제, 빈 문자열은 거절합니다", optional = true, nullable = true),
+    )
+
+    private fun number(path: String, description: String) = fieldWithPath(path).description(description)
+        .docsField(JsonFieldType.NUMBER, format = "int64", minimum = 1)
+
+    private fun text(path: String, description: String, optional: Boolean = false, nullable: Boolean = false) =
+        fieldWithPath(path).description(description)
+            .docsField(
+                JsonFieldType.STRING,
+                optional = optional || nullable,
+                nullable = nullable,
+                contractRequired = nullable && !optional,
+                minLength = 1,
+            )
+}

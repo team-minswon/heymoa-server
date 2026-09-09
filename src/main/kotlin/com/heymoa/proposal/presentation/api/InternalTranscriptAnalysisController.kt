@@ -4,13 +4,13 @@ import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
 import com.heymoa.proposal.application.GetTranscriptAnalysisRunService
 import com.heymoa.proposal.application.GetTranscriptAnalysisSnapshotService
+import com.heymoa.proposal.application.dto.TranscriptAnalysisSnapshotQuery
 import com.heymoa.proposal.presentation.api.dto.ApplyTranscriptAnalysisRunRequest
 import com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisRunResponse
 import com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisSnapshotResponse
+import io.hypersistence.tsid.TSID
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Min
-import jakarta.validation.constraints.Pattern
-import jakarta.validation.constraints.Size
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -27,36 +27,37 @@ class InternalTranscriptAnalysisController(
 ) {
     @GetMapping("/internal/v1/notes/{noteId}/transcript-analysis-snapshot")
     fun snapshot(
-        @PathVariable @Size(min = 13, max = 13) noteId: String,
+        @PathVariable noteId: TSID,
         @RequestParam @Min(0) afterSequence: Long,
         @RequestParam @Min(1) toSequence: Long,
         @RequestParam(required = false) @Min(1) contextFromSequence: Long?,
     ): ResponseEntity<AppResponse<TranscriptAnalysisSnapshotResponse>> = ResponseEntity.ok(
         AppResponse.success(
             TranscriptAnalysisSnapshotResponse.from(
-                snapshotService(noteId, afterSequence, toSequence, contextFromSequence),
+                snapshotService(
+                    noteId.toString(),
+                    TranscriptAnalysisSnapshotQuery(afterSequence, toSequence, contextFromSequence),
+                ),
             ),
         ),
     )
 
     @PutMapping("/internal/v1/notes/{noteId}/transcript-analysis-runs/{runId}")
     fun apply(
-        @PathVariable @Size(min = 13, max = 13) noteId: String,
-        @PathVariable @Pattern(regexp = TSID) runId: String,
+        @PathVariable noteId: TSID,
+        @PathVariable runId: TSID,
         @Valid @RequestBody request: ApplyTranscriptAnalysisRunRequest,
     ): ResponseEntity<AppResponse<TranscriptAnalysisRunResponse>> = ResponseEntity.ok(
-        AppResponse.success(TranscriptAnalysisRunResponse.from(applyService(request.toCommand(noteId, runId)))),
+        AppResponse.success(
+            TranscriptAnalysisRunResponse.from(applyService(request.toCommand(noteId.toString(), runId.toString()))),
+        ),
     )
 
     @GetMapping("/internal/v1/notes/{noteId}/transcript-analysis-runs/{runId}")
     fun run(
-        @PathVariable @Size(min = 13, max = 13) noteId: String,
-        @PathVariable @Pattern(regexp = TSID) runId: String,
+        @PathVariable noteId: TSID,
+        @PathVariable runId: TSID,
     ): ResponseEntity<AppResponse<TranscriptAnalysisRunResponse>> = ResponseEntity.ok(
-        AppResponse.success(TranscriptAnalysisRunResponse.from(runService(noteId, runId))),
+        AppResponse.success(TranscriptAnalysisRunResponse.from(runService(noteId.toString(), runId.toString()))),
     )
-
-    companion object {
-        const val TSID = "^[0-9A-HJKMNP-TV-Z]{13}$"
-    }
 }

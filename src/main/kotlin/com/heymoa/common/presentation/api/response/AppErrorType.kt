@@ -67,9 +67,13 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     // analysis
     MEETING_ALREADY_ENDED(HttpStatus.CONFLICT, "이미 종료된 회의입니다."),
     MEETING_NOT_STARTED(HttpStatus.CONFLICT, "아직 시작하지 않은 회의입니다."),
+    MEETING_REVIEW_CONFLICT(HttpStatus.CONFLICT, "검토본이 변경되었습니다. 다시 읽은 뒤 저장해 주세요."),
+    MEETING_REVIEW_NOT_FOUND(HttpStatus.NOT_FOUND, "검토본 또는 항목을 찾을 수 없습니다."),
     MEETING_NOT_ENDED(HttpStatus.CONFLICT, "회의가 아직 종료되지 않았습니다."),
     ANALYSIS_IN_PROGRESS(HttpStatus.CONFLICT, "이미 진행 중인 분석이 있습니다."),
     ANALYSIS_JOB_NOT_FOUND(HttpStatus.NOT_FOUND, "분석 잡을 찾을 수 없습니다."),
+    MEETING_ANALYSIS_REQUEST_NOT_FOUND(HttpStatus.NOT_FOUND, "보관한 분석 요청을 찾을 수 없습니다."),
+    MEETING_ANALYSIS_CONFLICT(HttpStatus.CONFLICT, "저장된 분석 요청 또는 결과와 일치하지 않습니다."),
 
     // integration
     INTEGRATION_NOT_FOUND(HttpStatus.NOT_FOUND, "연동을 찾을 수 없습니다."),

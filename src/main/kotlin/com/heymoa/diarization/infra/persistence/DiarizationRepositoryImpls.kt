@@ -13,6 +13,8 @@ class DiarizationJobRepositoryImpl(private val jpa: DiarizationJobJpaRepository)
 
     override fun findById(id: String): DiarizationJob? = jpa.findById(id).orElse(null)
 
+    override fun findByIdForUpdate(id: String): DiarizationJob? = jpa.findByIdForUpdate(id)
+
     override fun findByNoteId(noteId: String): DiarizationJob? = jpa.findByNoteId(noteId)
 
     override fun findByProviderJobId(providerJobId: String): DiarizationJob? = jpa.findByProviderJobId(providerJobId)

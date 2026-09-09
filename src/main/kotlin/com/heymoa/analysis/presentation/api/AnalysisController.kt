@@ -8,7 +8,7 @@ import com.heymoa.analysis.presentation.api.dto.AnalysisResponse
 import com.heymoa.analysis.presentation.api.dto.AnalysisResultResponse
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
-import jakarta.validation.constraints.Size
+import io.hypersistence.tsid.TSID
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
@@ -26,9 +26,9 @@ class AnalysisController(
     @PostMapping("/v1/notes/{noteId}/meeting-end")
     fun endMeeting(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) noteId: String,
+        @PathVariable noteId: TSID,
     ): ResponseEntity<AppResponse<AnalysisResponse>> {
-        val result = endMeetingService(principal.userId, noteId)
+        val result = endMeetingService(principal.userId, noteId.toString())
         analysisDispatchHandler.dispatchAsync(result)
         return ResponseEntity.accepted().body(AppResponse.success(AnalysisResponse.from(result)))
     }
@@ -36,9 +36,9 @@ class AnalysisController(
     @PostMapping("/v1/notes/{noteId}/analyses")
     fun requestAnalysis(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) noteId: String,
+        @PathVariable noteId: TSID,
     ): ResponseEntity<AppResponse<AnalysisResponse>> {
-        val result = requestAnalysisService(principal.userId, noteId)
+        val result = requestAnalysisService(principal.userId, noteId.toString())
         analysisDispatchHandler.dispatchAsync(result)
         return ResponseEntity.accepted().body(AppResponse.success(AnalysisResponse.from(result)))
     }
@@ -46,9 +46,9 @@ class AnalysisController(
     @GetMapping("/v1/notes/{noteId}/analyses/latest")
     fun getLatestAnalysis(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) noteId: String,
+        @PathVariable noteId: TSID,
     ): ResponseEntity<AppResponse<AnalysisResultResponse>> {
-        val view = getLatestAnalysisService(principal.userId, noteId)
+        val view = getLatestAnalysisService(principal.userId, noteId.toString())
         return ResponseEntity.ok(AppResponse.success(AnalysisResultResponse.from(view)))
     }
 }
