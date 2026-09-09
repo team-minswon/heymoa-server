@@ -264,6 +264,8 @@ Handler는 생성된 도메인 관계를 받아 저장 사실만 대조합니다
 
 검증은 기존 JUnit 선택 init을 사용한 `./gradlew -Pkotlin.daemon.jvmargs=-Xmx2g test --init-script /tmp/app462-junit-only.init.gradle --tests '*WriteApprovedKnowledgeRelationHandlerIT' --tests '*WriteApprovedKnowledgeItemHandlerIT'`와 `./gradlew spotlessCheck`입니다. DB 변경이 없어 이 단위 revert로 복구할 수 있습니다. 전체 build는 최종 승인 연결의 마지막 관문에서 수행합니다.
 
+4c 신규 관계 저장 PG 6개와 기존 항목 저장 PG 8개, spotlessCheck가 통과했습니다. 열린 관계 값 보존·업무 상태 무변경, 양 끝점의 프로젝트/현재성/정확한 revision, 외부 근거 거절, 새 판 연결과 과거 관계 보존, 실제 flush 뒤 전체 롤백, 상위 트랜잭션 필수를 확인했습니다. 이 Handler는 상위 승인 트랜잭션의 권한·프로젝트 잠금·판 검사를 전제로 하며 사람의 선택·승인 기록·멱등 접수·public API를 구현한 것은 아닙니다. schema·wire·동결 교환 fixture는 변경하지 않았습니다.
+
 ## 4b 승인 직전 비교 근거의 잠금과 CAS
 
 이 단위는 spec 691556f의 승인 근거 대조를 구현합니다. 재확정 정책과 관계/효과 검토 저장이 닫히기 전 public 승인 접수 및 완료 기록은 연결하지 않습니다. 이 선행 검사는 자체 승인 쓰기가 없으므로 재확정 정책과 독립적입니다.

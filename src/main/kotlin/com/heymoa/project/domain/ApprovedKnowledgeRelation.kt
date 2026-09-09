@@ -1,6 +1,7 @@
 package com.heymoa.project.domain
 
 import com.heymoa.common.infra.persistence.AuditableEntity
+import com.heymoa.project.application.exception.ProjectKnowledgeRelationInvalidException
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
@@ -36,10 +37,11 @@ class ApprovedKnowledgeRelation private constructor(
     }
 
     init {
-        require(kind.isNotBlank())
-        require(label.isNotBlank() && reason.isNotBlank() && definitionVersion > 0)
-        require(conditions?.isNotBlank() != false)
-        require(evidenceIds.distinct().size == evidenceIds.size)
+        if (kind.isBlank() || label.isBlank() || reason.isBlank() || definitionVersion <= 0 ||
+            conditions?.isBlank() == true || evidenceIds.distinct().size != evidenceIds.size
+        ) {
+            throw ProjectKnowledgeRelationInvalidException()
+        }
     }
 
     companion object {
