@@ -2,4 +2,5 @@ package com.heymoa.project.application.exception
 
 import com.heymoa.common.domain.BaseException
 
-class ProjectKnowledgeConflictException : BaseException()
+class ProjectKnowledgeConflictException(reasons: List<Enum<*>> = emptyList()) :
+    BaseException(reasons.joinToString(",") { it.name }.ifEmpty { null })

@@ -3,10 +3,12 @@ package com.heymoa.project.application
 import com.heymoa.analysis.application.MeetingReviewAccessHandler
 import com.heymoa.analysis.application.ReadMeetingAnalysisSourceHandler
 import com.heymoa.analysis.application.ReadMeetingReviewSnapshotHandler
+import com.heymoa.common.domain.reject
 import com.heymoa.project.application.dto.MeetingApprovalBasis
 import com.heymoa.project.application.dto.MeetingApprovalBasisCommand
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectNotFoundException
+import com.heymoa.project.domain.MeetingApprovalConflictReason
 import com.heymoa.project.domain.ProjectAnalysisPurpose
 import com.heymoa.project.infra.ai.ProjectComparisonApprovalReader
 import com.heymoa.project.infra.ai.ProjectComparisonRequestReader
@@ -34,35 +36,46 @@ class ReadMeetingApprovalBasisHandler(
         access.requireMember(command.workspaceId, command.requestedBy)
         val project = projects.findByIdAndWorkspaceIdForUpdate(command.projectId, command.workspaceId)
             ?: throw ProjectNotFoundException()
-        if (project.descriptionRevision != command.descriptionRevision ||
-            project.approvalVersion != command.approvalVersion
-        ) {
-            throw ProjectKnowledgeConflictException()
-        }
+        reject(
+            MeetingApprovalConflictReason.PROJECT_VERSION_CHANGED to (
+                project.descriptionRevision != command.descriptionRevision ||
+                    project.approvalVersion != command.approvalVersion
+                ),
+        ) { ProjectKnowledgeConflictException(it) }
         meetingAccess.lockNote(command.requestedBy, command.noteId)
         val source = meetings(command.requestedBy, command.noteId)
-        if (source.projectId != command.projectId) throw ProjectKnowledgeConflictException()
+        reject(
+            MeetingApprovalConflictReason.NOTE_PROJECT_MISMATCH to (source.projectId != command.projectId),
+        ) { ProjectKnowledgeConflictException(it) }
         val review = reviews(command.noteId, command.reviewRevision, source)
-        if (review.id != command.reviewId) throw ProjectKnowledgeConflictException()
-        val request =
-            requests.findByIdForUpdate(command.comparisonRequestId) ?: throw ProjectKnowledgeConflictException()
-        if (request.purpose != ProjectAnalysisPurpose.COMPARISON || request.projectId != command.projectId ||
-            request.noteId != command.noteId || request.reviewId != command.reviewId ||
-            request.reviewRevision != command.reviewRevision ||
-            request.descriptionRevision != command.descriptionRevision ||
-            request.approvalVersion != command.approvalVersion || request.runId != command.comparisonRunId
-        ) {
-            throw ProjectKnowledgeConflictException()
-        }
-        val result = request.callbackBody?.let(results::read) ?: throw ProjectKnowledgeConflictException()
-        if (result.runId != request.runId || result.inputVersion != request.inputVersion ||
-            result.resultVersion != command.comparisonResultVersion
-        ) {
-            throw ProjectKnowledgeConflictException()
-        }
+        val request = requests.findByIdForUpdate(command.comparisonRequestId)
+        reject(
+            MeetingApprovalConflictReason.REVIEW_ID_MISMATCH to (review.id != command.reviewId),
+            MeetingApprovalConflictReason.COMPARISON_REQUEST_UNKNOWN to (request == null),
+        ) { ProjectKnowledgeConflictException(it) }
+        requireNotNull(request)
+        val result = request.callbackBody?.let(results::read)
+        reject(
+            MeetingApprovalConflictReason.COMPARISON_REQUEST_MISMATCH to (
+                request.purpose != ProjectAnalysisPurpose.COMPARISON || request.projectId != command.projectId ||
+                    request.noteId != command.noteId || request.reviewId != command.reviewId ||
+                    request.reviewRevision != command.reviewRevision ||
+                    request.descriptionRevision != command.descriptionRevision ||
+                    request.approvalVersion != command.approvalVersion || request.runId != command.comparisonRunId
+                ),
+            MeetingApprovalConflictReason.COMPARISON_RESULT_MISSING to (result == null),
+            MeetingApprovalConflictReason.COMPARISON_RESULT_MISMATCH to (
+                result != null && (
+                    result.runId != request.runId || result.inputVersion != request.inputVersion ||
+                        result.resultVersion != command.comparisonResultVersion
+                    )
+                ),
+        ) { ProjectKnowledgeConflictException(it) }
         val snapshot = knowledge(command.requestedBy, command.workspaceId, command.projectId, command.approvalVersion)
         val currentBody = writer.write(request.id, snapshot, source, review)
-        if (!inputs.sameInputs(request.requestBody, currentBody)) throw ProjectKnowledgeConflictException()
+        reject(
+            MeetingApprovalConflictReason.SOURCE_CHANGED to !inputs.sameInputs(request.requestBody, currentBody),
+        ) { ProjectKnowledgeConflictException(it) }
         return MeetingApprovalBasis(project, source, review, request)
     }
 }
