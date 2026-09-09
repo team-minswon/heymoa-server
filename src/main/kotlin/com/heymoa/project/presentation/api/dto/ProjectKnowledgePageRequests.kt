@@ -2,8 +2,8 @@ package com.heymoa.project.presentation.api.dto
 
 import com.heymoa.project.application.dto.ProjectKnowledgeDetailQuery
 import com.heymoa.project.application.dto.ProjectKnowledgeListQuery
-import com.heymoa.project.application.exception.ProjectKnowledgePageInvalidException
 import io.hypersistence.tsid.TSID
+import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
 
@@ -13,10 +13,11 @@ data class ProjectKnowledgeListRequest(
     @field:Min(1) @field:Max(100) val limit: Int = 50,
     val currentOnly: Boolean = true,
 ) {
-    fun toQuery(): ProjectKnowledgeListQuery {
-        if (afterItemId != null && approvalVersion == null) throw ProjectKnowledgePageInvalidException()
-        return ProjectKnowledgeListQuery(approvalVersion, afterItemId?.toString(), limit, currentOnly)
-    }
+    /** 커서는 같은 승인 판 안에서만 뜻이 있다. */
+    @AssertTrue(message = "커서로 이어 읽으려면 승인 판이 필요합니다.")
+    fun isCursorVersioned() = afterItemId == null || approvalVersion != null
+
+    fun toQuery() = ProjectKnowledgeListQuery(approvalVersion, afterItemId?.toString(), limit, currentOnly)
 }
 
 data class ProjectKnowledgeDetailRequest(
@@ -26,18 +27,18 @@ data class ProjectKnowledgeDetailRequest(
     @field:Min(0) @field:Max(100) val relationLimit: Int = 50,
     @field:Min(0) @field:Max(100) val evidenceLimit: Int = 50,
 ) {
-    fun toQuery(): ProjectKnowledgeDetailQuery {
-        if ((afterRelationId != null && (approvalVersion == null || relationLimit == 0)) ||
-            (afterEvidenceId != null && (approvalVersion == null || evidenceLimit == 0))
-        ) {
-            throw ProjectKnowledgePageInvalidException()
-        }
-        return ProjectKnowledgeDetailQuery(
-            approvalVersion,
-            afterRelationId?.toString(),
-            afterEvidenceId?.toString(),
-            relationLimit,
-            evidenceLimit,
-        )
-    }
+    /** 커서는 같은 승인 판 안에서, 그리고 그 목록을 실제로 읽을 때만 뜻이 있다. */
+    @AssertTrue(message = "관계 커서로 이어 읽으려면 승인 판과 0 보다 큰 관계 한도가 필요합니다.")
+    fun isRelationCursorReadable() = afterRelationId == null || (approvalVersion != null && relationLimit > 0)
+
+    @AssertTrue(message = "근거 커서로 이어 읽으려면 승인 판과 0 보다 큰 근거 한도가 필요합니다.")
+    fun isEvidenceCursorReadable() = afterEvidenceId == null || (approvalVersion != null && evidenceLimit > 0)
+
+    fun toQuery() = ProjectKnowledgeDetailQuery(
+        approvalVersion,
+        afterRelationId?.toString(),
+        afterEvidenceId?.toString(),
+        relationLimit,
+        evidenceLimit,
+    )
 }
