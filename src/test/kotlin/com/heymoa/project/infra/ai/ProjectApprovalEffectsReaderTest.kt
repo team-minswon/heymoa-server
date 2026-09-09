@@ -4,13 +4,20 @@ import com.fasterxml.jackson.databind.node.ObjectNode
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.heymoa.project.application.dto.ProjectApprovalTextChange
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
+import jakarta.validation.Validation
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 
 class ProjectApprovalEffectsReaderTest {
     private val mapper = jacksonObjectMapper()
-    private val reader = ProjectApprovalEffectsReader(mapper, ProjectComparisonApprovalReader(mapper))
+    private val reader =
+        ProjectApprovalEffectsReader(
+            mapper,
+            ProjectComparisonApprovalReader(
+                ProjectAnalysisResponseReader(mapper, Validation.buildDefaultValidatorFactory().validator),
+            ),
+        )
     private val body = requireNotNull(
         javaClass.getResource("/fixtures/project-ready-comparison-exchange/callback.json"),
     ).readText()

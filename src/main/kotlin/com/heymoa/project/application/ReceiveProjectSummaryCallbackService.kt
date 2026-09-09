@@ -5,6 +5,7 @@ import com.heymoa.project.application.exception.ProjectAnalysisResultInvalidExce
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
 import com.heymoa.project.application.exception.ProjectNotFoundException
+import com.heymoa.project.domain.ProjectAnalysisRejectReason
 import com.heymoa.project.domain.ProjectSummaryCompletion
 import com.heymoa.project.domain.ProjectSummarySourceType
 import com.heymoa.project.infra.ProjectAnalysisLifecycleLog
@@ -46,7 +47,11 @@ class ReceiveProjectSummaryCallbackService(
                         item != null && item.current && item.evidence.containsAll(ref.evidence)
                     }
                 }
-                if (!belongs) throw ProjectAnalysisResultInvalidException()
+                if (!belongs) {
+                    throw ProjectAnalysisResultInvalidException(
+                        ProjectAnalysisRejectReason.SOURCE_OUT_OF_SCOPE,
+                    )
+                }
             }
         }
         val summary = summaries.findByProjectId(projectId) ?: throw ProjectKnowledgeUnavailableException()

@@ -9,10 +9,11 @@ import com.heymoa.project.application.ReceiveProjectSummaryCallbackService
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
 import com.heymoa.project.application.exception.ProjectNotFoundException
+import com.heymoa.project.domain.ProjectAnalysisOutcome
+import com.heymoa.project.domain.ProjectAnalysisRunStatus
 import com.heymoa.project.domain.ProjectSummarySection
 import com.heymoa.project.domain.ProjectSummarySourceType
-import com.heymoa.project.presentation.api.dto.ProjectAnalysisCallbackOutcome
-import com.heymoa.project.presentation.api.dto.ProjectAnalysisCallbackStatus
+import com.heymoa.project.infra.ai.ProjectAnalysisResponseReader
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
@@ -40,7 +41,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
 @WebMvcTest(ProjectAnalysisCallbackController::class)
-@Import(ProjectSummaryCallbackReader::class, ProjectAnalysisCallbackReader::class)
+@Import(ProjectAnalysisCallbackReader::class, ProjectAnalysisResponseReader::class)
 class ProjectAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
     @MockkBean
     private lateinit var receive: ReceiveProjectSummaryCallbackService
@@ -156,9 +157,12 @@ class ProjectAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
                 },
             ),
         fieldWithPath("status").description("종결 상태")
-            .docsField(JsonFieldType.STRING, enumValues = ProjectAnalysisCallbackStatus.entries.map { it.name }),
+            .docsField(JsonFieldType.STRING, enumValues = listOf(ProjectAnalysisRunStatus.TERMINAL.name)),
         fieldWithPath("outcome").description("실행 결과")
-            .docsField(JsonFieldType.STRING, enumValues = ProjectAnalysisCallbackOutcome.entries.map { it.name }),
+            .docsField(
+                JsonFieldType.STRING,
+                enumValues = listOf(ProjectAnalysisOutcome.SUCCEEDED.name, ProjectAnalysisOutcome.FAILED.name),
+            ),
         tsidField(
             "resultVersion",
             "성공 결과 버전. 실패 시 null",

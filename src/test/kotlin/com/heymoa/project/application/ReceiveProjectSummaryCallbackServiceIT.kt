@@ -11,9 +11,9 @@ import com.heymoa.project.domain.ApprovedKnowledgeItem
 import com.heymoa.project.domain.ApprovedKnowledgeRelation
 import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.ProjectConceptSummaryStatus
-import com.heymoa.project.infra.ai.ProjectAnalysisApiResponse
+import com.heymoa.project.infra.ai.ProjectAnalysisResponseReader
 import com.heymoa.project.infra.ai.ProjectSummaryRequestReader
-import com.heymoa.project.presentation.api.ProjectSummaryCallbackReader
+import com.heymoa.project.presentation.api.ProjectAnalysisCallbackReader
 import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
@@ -36,12 +36,13 @@ class ReceiveProjectSummaryCallbackServiceIT(
     private val capture: CaptureProjectSummaryRequestService,
     private val receive: ReceiveProjectSummaryCallbackService,
     private val record: RecordProjectAnalysisResponseHandler,
+    private val receipts: ProjectAnalysisResponseReader,
     private val requests: ProjectAnalysisRequestRepository,
     private val summaries: ProjectConceptSummaryRepository,
     private val update: UpdateProjectService,
     private val fixtures: Fixtures,
     private val mapper: ObjectMapper,
-    private val callbackReader: ProjectSummaryCallbackReader,
+    private val callbackReader: ProjectAnalysisCallbackReader,
     private val knowledge: ApprovedKnowledgeRepository,
     private val projects: ProjectRepository,
     private val sessions: TranscriptionSessionRepository,
@@ -125,7 +126,7 @@ class ReceiveProjectSummaryCallbackServiceIT(
             put("outcome", "PENDING")
             putNull("resultVersion")
         }
-        record(id, mapper.treeToValue(receipt, ProjectAnalysisApiResponse::class.java).execution())
+        record(id, receipts.read(receipt.toString()))
         assertThat(summaries.findByProjectId(f.projectId)?.status).isEqualTo(ProjectConceptSummaryStatus.SUCCEEDED)
         assertThat(summaries.findByProjectId(f.projectId)?.lastSuccess?.runId).isEqualTo(callback["runId"].textValue())
         assertThat(mapper.readTree(requests.findById(id)?.callbackBody)).isEqualTo(callback)
@@ -223,7 +224,11 @@ class ReceiveProjectSummaryCallbackServiceIT(
     }
 
     private fun receive(requestId: String, callback: JsonNode) {
-        val command = callbackReader.read(callback.toString())
+        val command = (
+            callbackReader.read(
+                callback.toString(),
+            ) as ProjectAnalysisCallbackReader.Callback.Summary
+            ).command
         receive.invoke(requestId, command)
     }
 

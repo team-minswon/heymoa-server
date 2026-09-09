@@ -12,7 +12,7 @@ import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
 import com.heymoa.analysis.domain.MeetingAnalysisStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
-import com.heymoa.analysis.infra.ai.meetingAnalysisReader
+import com.heymoa.analysis.infra.ai.heymoaAiReader
 import com.heymoa.analysis.presentation.api.dto.MeetingEvaluationResultRequest
 import com.heymoa.analysis.presentation.api.dto.MeetingRelationsResultRequest
 import com.heymoa.common.domain.reject
@@ -27,8 +27,8 @@ class MeetingAnalysisCallbackReader(
     private val receipts: MeetingAnalysisResponseReader,
     private val validator: Validator,
 ) {
-    private val relations = mapper.meetingAnalysisReader(MeetingRelationsResultRequest::class.java)
-    private val evaluation = mapper.meetingAnalysisReader(MeetingEvaluationResultRequest::class.java)
+    private val relations = mapper.heymoaAiReader(MeetingRelationsResultRequest::class.java)
+    private val evaluation = mapper.heymoaAiReader(MeetingEvaluationResultRequest::class.java)
 
     fun read(body: String): ReceiveMeetingAnalysisCommand {
         val payload = receipts.payload(body)

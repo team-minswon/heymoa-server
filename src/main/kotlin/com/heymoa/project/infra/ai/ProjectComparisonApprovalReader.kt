@@ -1,61 +1,29 @@
 package com.heymoa.project.infra.ai
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties
-import com.fasterxml.jackson.annotation.JsonProperty
-import com.fasterxml.jackson.core.JsonProcessingException
-import com.fasterxml.jackson.databind.DeserializationFeature
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.project.application.dto.ProjectComparisonApprovalResult
+import com.heymoa.project.application.exception.ProjectAnalysisResultInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
-import io.hypersistence.tsid.TSID
+import com.heymoa.project.domain.ProjectAnalysisOutcome
 import org.springframework.stereotype.Component
 
+/** 보관한 비교 callback 원문에서 승인 근거가 될 성공 실행을 읽습니다. 보관 원문이 영수증 규칙을 못 지키면 복구 불가입니다. */
 @Component
-class ProjectComparisonApprovalReader(mapper: ObjectMapper) {
-    private val reader = mapper.readerFor(Completion::class.java)
-        .with(DeserializationFeature.FAIL_ON_NUMBERS_FOR_ENUMS)
-
+class ProjectComparisonApprovalReader(private val receipts: ProjectAnalysisResponseReader) {
     fun read(body: String): ProjectComparisonApprovalResult? {
-        val completion = try {
-            reader.readValue<Completion>(body)
-        } catch (_: JsonProcessingException) {
+        val payload = try {
+            receipts.payload(body)
+        } catch (_: ProjectAnalysisResultInvalidException) {
             throw ProjectKnowledgeUnavailableException()
         }
-        return when (completion.outcome) {
-            Outcome.FAILED -> null
+        return when (payload.outcome) {
+            ProjectAnalysisOutcome.SUCCEEDED ->
+                ProjectComparisonApprovalResult(
+                    payload.runId,
+                    payload.inputVersion,
+                    requireNotNull(payload.resultVersion),
+                )
 
-            Outcome.SUCCEEDED -> ProjectComparisonApprovalResult(
-                completion.runId,
-                completion.inputVersion,
-                requireNotNull(completion.resultVersion),
-            )
-        }
-    }
-
-    private enum class Outcome { SUCCEEDED, FAILED }
-    private enum class Status { TERMINAL }
-
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    private data class Completion(
-        val runId: String,
-        val inputVersion: String,
-        val status: Status,
-        val outcome: Outcome,
-        @param:JsonProperty(required = true) val resultVersion: String?,
-        @param:JsonProperty(required = true) val result: JsonNode?,
-        @param:JsonProperty(required = true) val error: JsonNode?,
-    ) {
-        init {
-            val validOutcome = when (outcome) {
-                Outcome.SUCCEEDED -> resultVersion != null && TSID.isValid(resultVersion) &&
-                    result?.isObject == true && error?.isNull != false
-
-                Outcome.FAILED -> resultVersion == null && result?.isNull != false && error?.isObject == true
-            }
-            if (!TSID.isValid(runId) || inputVersion.isBlank() || !validOutcome) {
-                throw ProjectKnowledgeUnavailableException()
-            }
+            else -> null
         }
     }
 }

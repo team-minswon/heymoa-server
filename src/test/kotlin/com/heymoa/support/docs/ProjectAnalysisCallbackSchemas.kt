@@ -2,8 +2,8 @@ package com.heymoa.support.docs
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.ObjectNode
+import com.heymoa.project.domain.ProjectAnalysisOutcome
 import com.heymoa.project.domain.ProjectAnalysisPurpose
-import com.heymoa.project.presentation.api.dto.ProjectAnalysisCallbackOutcome
 
 /** 한 operation으로 합쳐진 descriptor를 실제 목적·결과의 합 타입으로 복원합니다. */
 internal object ProjectAnalysisCallbackSchemas {
@@ -14,14 +14,14 @@ internal object ProjectAnalysisCallbackSchemas {
         val union = envelope.objectNode().put("title", "ProjectAnalysisCallbackRequest")
         val alternatives = union.putArray("oneOf")
         for (purpose in ProjectAnalysisPurpose.entries) {
-            for (outcome in ProjectAnalysisCallbackOutcome.entries) {
+            for (outcome in ProjectAnalysisOutcome.entries.filter { it != ProjectAnalysisOutcome.PENDING }) {
                 val variant = envelope.deepCopy()
                 val name = "Project" + when (purpose) {
                     ProjectAnalysisPurpose.COMPARISON -> "Comparison"
                     ProjectAnalysisPurpose.CONCEPT_SUMMARY -> "Summary"
                 } + when (outcome) {
-                    ProjectAnalysisCallbackOutcome.SUCCEEDED -> "SucceededCallback"
-                    ProjectAnalysisCallbackOutcome.FAILED -> "FailedCallback"
+                    ProjectAnalysisOutcome.FAILED -> "FailedCallback"
+                    else -> "SucceededCallback"
                 }
                 variant.put("title", name)
                 val properties = variant.path("properties") as ObjectNode
@@ -34,13 +34,13 @@ internal object ProjectAnalysisCallbackSchemas {
                 }
                 nullOnly(properties.path("previousRunId") as ObjectNode)
                 when (outcome) {
-                    ProjectAnalysisCallbackOutcome.FAILED -> {
+                    ProjectAnalysisOutcome.FAILED -> {
                         nullOnly(properties.path("result") as ObjectNode)
                         nullOnly(properties.path("resultVersion") as ObjectNode)
                         (properties.path("error") as ObjectNode).put("nullable", false)
                     }
 
-                    ProjectAnalysisCallbackOutcome.SUCCEEDED -> {
+                    else -> {
                         val names = when (purpose) {
                             ProjectAnalysisPurpose.COMPARISON -> listOf(
                                 "relations",

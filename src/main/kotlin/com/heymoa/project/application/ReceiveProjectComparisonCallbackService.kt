@@ -5,6 +5,7 @@ import com.heymoa.project.application.exception.ProjectAnalysisResultInvalidExce
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.project.domain.ProjectAnalysisPurpose
+import com.heymoa.project.domain.ProjectAnalysisRejectReason
 import com.heymoa.project.infra.ProjectAnalysisLifecycleLog
 import com.heymoa.project.infra.ai.ProjectComparisonRequestReader
 import org.springframework.stereotype.Service
@@ -30,7 +31,14 @@ class ReceiveProjectComparisonCallbackService(
             return
         }
         command.claims?.let {
-            if (!inputs.read(request.requestBody).contains(it)) throw ProjectAnalysisResultInvalidException()
+            if (!inputs.read(
+                    request.requestBody,
+                ).contains(
+                    it,
+                )
+            ) {
+                throw ProjectAnalysisResultInvalidException(ProjectAnalysisRejectReason.CLAIM_OUT_OF_SCOPE)
+            }
         }
         request.storeCallback(command.callbackBody)
         lifecycle.comparisonCompleted(requestId, projectId, command.execution.runId, command.claims != null)

@@ -3,13 +3,17 @@ package com.heymoa.project.presentation.api
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.heymoa.project.application.exception.ProjectAnalysisResultInvalidException
+import com.heymoa.project.infra.ai.ProjectAnalysisResponseReader
+import jakarta.validation.Validation
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.catchThrowable
 import org.junit.jupiter.api.Test
 
 class ProjectAnalysisCallbackReaderTest {
     private val mapper = jacksonObjectMapper()
-    private val reader = ProjectAnalysisCallbackReader(mapper, ProjectSummaryCallbackReader(mapper))
+    private val validator = Validation.buildDefaultValidatorFactory().validator
+    private val reader =
+        ProjectAnalysisCallbackReader(mapper, ProjectAnalysisResponseReader(mapper, validator), validator)
     private val body = requireNotNull(
         javaClass.getResource("/fixtures/project-comparison-exchange/callback.json"),
     ).readText()
@@ -54,8 +58,12 @@ class ProjectAnalysisCallbackReaderTest {
         val success = requireNotNull(
             javaClass.getResource("/fixtures/project-ready-comparison-exchange/callback.json"),
         ).readText()
-        for (raw in listOf(body, success)) {
-            for (field in listOf("result", "error", "resultVersion", "previousRunId")) {
+        // 실패 callback 의 result 는 명시 null 이라 생략과 같이 본다. 성공은 result 가 있어야 한다.
+        for ((raw, fields) in mapOf(
+            body to listOf("error", "resultVersion", "previousRunId"),
+            success to listOf("result", "error", "resultVersion", "previousRunId"),
+        )) {
+            for (field in fields) {
                 val invalid = (mapper.readTree(raw) as ObjectNode).apply { remove(field) }
                 assertThat(catchThrowable { reader.read(invalid.toString()) }).describedAs(field)
                     .isInstanceOf(ProjectAnalysisResultInvalidException::class.java)
@@ -80,7 +88,6 @@ class ProjectAnalysisCallbackReaderTest {
             original.deepCopy().put("resultVersion", "0RJBD7YTCJM4M"),
             original.deepCopy().apply { putObject("result") },
             original.deepCopy().put("result", false),
-            original.deepCopy().apply { remove("result") },
             original.deepCopy().putNull("error"),
             original.deepCopy().put("noteId", 123),
             original.deepCopy().put("unexpected", true),

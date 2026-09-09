@@ -10,7 +10,7 @@ import com.heymoa.project.domain.ProjectAnalysisRequest
 import com.heymoa.project.domain.ProjectConceptSummary
 import com.heymoa.project.domain.ProjectConceptSummaryStatus
 import com.heymoa.project.domain.ProjectSummaryGeneration
-import com.heymoa.project.infra.ai.ProjectAnalysisApiResponse
+import com.heymoa.project.infra.ai.ProjectAnalysisResponseReader
 import com.heymoa.project.infra.ai.ProjectComparisonAnalysisApiRequest
 import com.heymoa.project.infra.ai.ProjectSummaryAnalysisApiRequest
 import com.heymoa.support.AbstractApiTest
@@ -25,6 +25,7 @@ import java.security.MessageDigest
 
 class ProjectAnalysisCallbackControllerApiTest(
     private val record: RecordProjectAnalysisResponseHandler,
+    private val receipts: ProjectAnalysisResponseReader,
     private val requests: ProjectAnalysisRequestRepository,
     private val summaries: ProjectConceptSummaryRepository,
     private val fixtures: Fixtures,
@@ -89,7 +90,7 @@ class ProjectAnalysisCallbackControllerApiTest(
         for (receipt in listOf("receipt", "terminal-receipt")) {
             record(
                 input.requestId,
-                mapper.readValue(fixture(receipt), ProjectAnalysisApiResponse::class.java).execution(),
+                receipts.read(fixture(receipt)),
             )
         }
         val conflict = mapper.readTree(callback).deepCopy<ObjectNode>().put("inputVersion", "different-input")
@@ -168,7 +169,7 @@ class ProjectAnalysisCallbackControllerApiTest(
         )
         record(
             input.requestId,
-            mapper.readValue(fixture("receipt"), ProjectAnalysisApiResponse::class.java).execution(),
+            receipts.read(fixture("receipt")),
         )
         val callback = fixture("callback")
         val invalid = mapper.readTree(callback).deepCopy<com.fasterxml.jackson.databind.node.ObjectNode>()
@@ -187,7 +188,7 @@ class ProjectAnalysisCallbackControllerApiTest(
         }
         record(
             input.requestId,
-            mapper.readValue(fixture("terminal-receipt"), ProjectAnalysisApiResponse::class.java).execution(),
+            receipts.read(fixture("terminal-receipt")),
         )
         assertThat(requests.findById(input.requestId)?.requestBody).isEqualTo(body)
         assertThat(requests.findById(input.requestId)?.callbackBody).isEqualTo(callback)

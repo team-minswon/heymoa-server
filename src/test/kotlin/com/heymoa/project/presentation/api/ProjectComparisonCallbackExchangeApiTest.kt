@@ -6,7 +6,7 @@ import com.heymoa.project.application.ProjectAnalysisRequestRepository
 import com.heymoa.project.application.RecordProjectAnalysisResponseHandler
 import com.heymoa.project.domain.ProjectAnalysisPurpose
 import com.heymoa.project.domain.ProjectAnalysisRequest
-import com.heymoa.project.infra.ai.ProjectAnalysisApiResponse
+import com.heymoa.project.infra.ai.ProjectAnalysisResponseReader
 import com.heymoa.project.infra.ai.ProjectComparisonAnalysisApiRequest
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
@@ -22,6 +22,7 @@ import java.security.MessageDigest
 class ProjectComparisonCallbackExchangeApiTest(
     private val requests: ProjectAnalysisRequestRepository,
     private val record: RecordProjectAnalysisResponseHandler,
+    private val receipts: ProjectAnalysisResponseReader,
     private val fixtures: Fixtures,
     private val mapper: ObjectMapper,
     private val jdbc: JdbcTemplate,
@@ -111,7 +112,7 @@ class ProjectComparisonCallbackExchangeApiTest(
                 .then().statusCode(204).body(org.hamcrest.Matchers.emptyString()).extract().response()
         }
         for (name in listOf("receipt", "terminal-receipt")) {
-            record(input.requestId, mapper.readValue(fixture(name), ProjectAnalysisApiResponse::class.java).execution())
+            record(input.requestId, receipts.read(fixture(name)))
         }
         val conflict = original.deepCopy().put("resultVersion", input.requestId)
         given().header("X-Internal-Token", "test-internal-token").body(conflict.toString())

@@ -1,8 +1,8 @@
 package com.heymoa.project.presentation.api
 
 import com.heymoa.project.domain.KnowledgeTaskStatus
+import com.heymoa.project.domain.ProjectRelationJudgment
 import com.heymoa.project.presentation.api.dto.ProjectComparisonReferenceType
-import com.heymoa.project.presentation.api.dto.ProjectRelationJudgment
 import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.tsidField
