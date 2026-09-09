@@ -6,6 +6,8 @@ import com.heymoa.analysis.application.exception.MeetingAnalysisRequestNotFoundE
 import com.heymoa.analysis.application.exception.MeetingAnalysisResultInvalidException
 import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
 import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
+import com.heymoa.analysis.domain.MeetingRegionStatus
+import com.heymoa.analysis.infra.MeetingAnalysisLifecycleLog
 import com.heymoa.common.domain.reject
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -14,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional
 class ReceiveMeetingAnalysisCallbackService(
     private val requests: MeetingAnalysisRequestRepository,
     private val source: MeetingAnalysisSourceMatchHandler,
+    private val lifecycle: MeetingAnalysisLifecycleLog,
 ) {
     @Transactional
     operator fun invoke(requestId: String, command: ReceiveMeetingAnalysisCommand) {
@@ -33,5 +36,12 @@ class ReceiveMeetingAnalysisCallbackService(
             return
         }
         request.storeCallback(command.callbackBody)
+        lifecycle.completed(
+            requestId,
+            request.noteId,
+            command.receipt.runId,
+            command.receipt.regions.count { it.status == MeetingRegionStatus.SUCCEEDED },
+            command.receipt.regions.count { it.status == MeetingRegionStatus.FAILED },
+        )
     }
 }

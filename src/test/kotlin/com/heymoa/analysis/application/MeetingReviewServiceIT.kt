@@ -9,6 +9,7 @@ import com.heymoa.analysis.application.exception.MeetingAnalysisResultInvalidExc
 import com.heymoa.analysis.application.exception.MeetingReviewConflictException
 import com.heymoa.analysis.application.exception.MeetingReviewInvalidException
 import com.heymoa.analysis.domain.ReviewCitation
+import com.heymoa.note.application.DeleteNoteService
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
@@ -52,6 +53,8 @@ class MeetingReviewServiceIT(
     private val apply: ApplyTranscriptAnalysisRunService,
     private val mapper: ObjectMapper,
     private val diarizationJobs: com.heymoa.diarization.application.DiarizationJobRepository,
+    private val deleteNote: DeleteNoteService,
+    private val reviews: MeetingReviewRepository,
 ) : AbstractIntegrationTest() {
     private fun receive(id: String, body: JsonNode) = receiver(id, callbackReader.read(body.toString()))
 
@@ -254,7 +257,8 @@ class MeetingReviewServiceIT(
         assertThat(get(requireNotNull(other.id), f.noteId)).isEqualTo(review)
         assertThatThrownBy { add(requireNotNull(other.id), f.noteId, review.revision, ProposalKind.ISSUE, "추가") }
             .isInstanceOf(NotMeetingStarterException::class.java)
-        assertThatThrownBy { add(f.userId, f.noteId, review.revision, ProposalKind.ISSUE, " ") }
+        // 공백만인 입력은 DTO 가 400 으로 막는다(ApiTest). 도메인 가드는 빈 문자열만 잡는다.
+        assertThatThrownBy { add(f.userId, f.noteId, review.revision, ProposalKind.ISSUE, "") }
             .isInstanceOf(IllegalArgumentException::class.java)
         assertThatThrownBy {
             add(
@@ -267,5 +271,52 @@ class MeetingReviewServiceIT(
             )
         }
             .isInstanceOf(MeetingReviewInvalidException::class.java)
+    }
+
+    @Test
+    fun `공백만인 원장 명제도 검토본으로 복사합니다`() {
+        val f = fixtures.memberWithNote()
+        f.note.startMeetingBy(f.userId)
+        f.note.endMeetingBy(f.userId, Instant.now())
+        notes.save(f.note)
+        val session = sessions.save(TranscriptionSession.create(f.noteId, Instant.now()))
+        val segment = segments.save(TranscriptSegment.create(requireNotNull(session.id), f.noteId, 1, "원본", 0, 1_000))
+        apply(
+            ApplyTranscriptAnalysisRunCommand(
+                f.noteId,
+                TSID.Factory.getTsid().toString(),
+                1,
+                1,
+                listOf(
+                    ProposalDelta(
+                        CreateOperation,
+                        null,
+                        ProposalKind.DECISION,
+                        " \n",
+                        emptyList(),
+                        listOf(Citation(requireNotNull(segment.id), CitationRole.SUPPORTS, "{}")),
+                        "{}",
+                        "{}",
+                    ),
+                ),
+                emptyList(),
+            ),
+        )
+        assertThat(create(f.userId, f.noteId).items.single().content).isEqualTo(" \n")
+    }
+
+    @Test
+    fun `검토본과 분석 요청이 있는 노트도 삭제되고 자식이 같이 지워집니다`() {
+        val f = fixtures.memberWithNote()
+        f.note.startMeetingBy(f.userId)
+        f.note.endMeetingBy(f.userId, Instant.now())
+        notes.save(f.note)
+        val review = create(f.userId, f.noteId)
+        val requestId = TSID.Factory.getTsid().toString()
+        capture(f.userId, f.noteId, requestId, review.revision)
+        deleteNote(f.userId, f.noteId)
+        assertThat(notes.findById(f.noteId)).isNull()
+        assertThat(reviews.findByNoteId(f.noteId)).isNull()
+        assertThat(requests.findById(requestId)).isNull()
     }
 }

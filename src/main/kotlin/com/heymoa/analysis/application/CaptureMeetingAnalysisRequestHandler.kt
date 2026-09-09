@@ -7,6 +7,7 @@ import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
 import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
+import com.heymoa.analysis.infra.MeetingAnalysisLifecycleLog
 import com.heymoa.analysis.infra.ai.MeetingAnalysisPayloadFactory
 import com.heymoa.analysis.infra.ai.MeetingAnalysisRequestReader
 import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
@@ -32,6 +33,7 @@ class CaptureMeetingAnalysisRequestHandler(
     private val reviews: MeetingReviewRepository,
     private val previousResults: MeetingAnalysisPreviousResultHandler,
     private val responses: MeetingAnalysisResponseReader,
+    private val lifecycle: MeetingAnalysisLifecycleLog,
 ) {
     @Transactional(isolation = Isolation.REPEATABLE_READ, propagation = Propagation.REQUIRES_NEW)
     operator fun invoke(
@@ -98,6 +100,7 @@ class CaptureMeetingAnalysisRequestHandler(
             previousResults.retained(responses.readStored(requireNotNull(previous.callbackBody)), requestedRegions)
         }
         requests.save(MeetingAnalysisRequest.create(requestId, noteId, userId, payloads.sourceSnapshot(source), body))
+        lifecycle.captured(requestId, noteId, requestedRegions.size, previous?.runId)
         return body
     }
 }
