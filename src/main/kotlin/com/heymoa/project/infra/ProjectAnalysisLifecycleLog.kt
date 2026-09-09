@@ -45,14 +45,16 @@ class ProjectAnalysisLifecycleLog {
         )
     }
 
-    fun comparisonFailed(analysisRequestId: String, projectId: String, runId: String) = afterCommit {
-        log.info(
-            "프로젝트 비교 실패 저장 완료: analysisRequestId={}, projectId={}, runId={}",
-            analysisRequestId,
-            projectId,
-            runId,
-        )
-    }
+    fun comparisonCompleted(analysisRequestId: String, projectId: String, runId: String, succeeded: Boolean) =
+        afterCommit {
+            log.info(
+                "프로젝트 비교 종결 저장 완료: analysisRequestId={}, projectId={}, runId={}, succeeded={}",
+                analysisRequestId,
+                projectId,
+                runId,
+                succeeded,
+            )
+        }
 
     private fun afterCommit(write: () -> Unit) {
         TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {

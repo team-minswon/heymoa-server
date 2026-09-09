@@ -21,6 +21,8 @@ import com.heymoa.project.domain.ProjectSummarySection
 import com.heymoa.project.domain.ProjectSummarySourceType
 import com.heymoa.project.presentation.api.dto.ProjectAnalysisCallbackOutcome
 import com.heymoa.project.presentation.api.dto.ProjectAnalysisCallbackStatus
+import com.heymoa.project.presentation.api.dto.ProjectComparisonReferenceType
+import com.heymoa.project.presentation.api.dto.ProjectRelationJudgment
 import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalCloseReason
 import com.heymoa.proposal.domain.ProposalKind
@@ -63,6 +65,8 @@ class ExposedEnumContractTest {
             names<ProjectSummarySection>(),
         ).containsExactly("PURPOSE_SCOPE", "CONCEPTS", "DIRECTION", "OPEN_QUESTIONS")
         assertThat(names<ProjectAnalysisCallbackStatus>()).containsExactly("TERMINAL")
+        assertThat(names<ProjectComparisonReferenceType>()).containsExactly("REVIEW", "APPROVED")
+        assertThat(names<ProjectRelationJudgment>()).containsExactly("PROPOSED", "UNCERTAIN")
         assertThat(names<ProjectAnalysisCallbackOutcome>()).containsExactly("SUCCEEDED", "FAILED")
         assertThat(names<ProjectSummarySourceType>()).containsExactly("DESCRIPTION", "APPROVED")
         assertThat(names<ProjectConceptSummaryStatus>())
