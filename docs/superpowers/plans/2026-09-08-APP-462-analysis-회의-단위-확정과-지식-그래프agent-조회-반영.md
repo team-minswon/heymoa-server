@@ -175,3 +175,16 @@ ProjectAnalysisRequest와 V55에 nullable noteId/reviewId/reviewRevision을 추�
 
 
 3c 검증은 비교 접수/전송과 기존 회의 검토·요약 관련 28개, 후속 권한/목적 차단·기존 회의 요청/실제 교환 회귀 19개가 통과했습니다(중복 제외 41개). 전체 테스트는 반복하지 않았습니다. 비교 원문 /tmp/pro-34-app462-comparison-exchange/comparison-meeting.json은 실제 AI CreateProjectAnalysisRequest.model_validate_json에 바이트 변경 없이 통과했습니다. manifest.json은 이 원문의 SHA-256과 DTO 검증 범위를 기록합니다. 화자 출처가 없는 fixture는 null 그대로이며 AI 실행 준비 성공·모델 호출·비교 callback 저장은 주장하지 않습니다.
+
+
+## 3d 비교 실패 종결 수신
+
+실제 AI 교환이 FAILED/NOT_READY로 끝난 원문을 보존하는 최소 단위입니다. 공용 프로젝트 callback 경로는 목적별 Reader/수신 서비스를 분기합니다. 요약은 기존 성공·실패 처리를 유지하고 비교는 이번 단위에서 실패만 받습니다. 비교 성공은 아직 거절하여 검증하지 않은 효과를 보관하거나 승인하지 않습니다.
+
+ProjectComparisonFailureCallbackRequest는 종결·실패·null result/resultVersion 및 오류 필수값만 검사합니다. JSON 강제 변환 정책은 presentation 한곳에서 공유합니다. ReceiveProjectComparisonFailureService는 프로젝트 → 요청 잠금 아래 저장 원본의 purpose/project/note/run/input을 대조하고 callback 원문을 저장합니다. 새 표·컬럼·상태 머신은 만들지 않습니다. 커밋 이후 실패 보관 로그만 남기며 열린 AI 오류와 원문은 로그로 내보내지 않습니다. 요약 상태·승인 판·검토본을 수정하지 않습니다.
+
+실제 AI 원본 callback/receipt를 fixture로 보존하고 HTTP+PG에서 선행 callback/늦은 receipt, 두 번 204, 변조 409, 성공 비교 거절 및 요약 상태 무변경을 검증합니다. 기존 요약 API/서비스 회귀와 관련 DocsTest를 실행하고 같은 경로의 생성 계약·owner spec만 갱신합니다. 원본 회의 삭제 정책은 미정 그대로입니다.
+
+ProjectComparisonReadyExchangeIT는 후속 성공 비교 교환을 위한 별도 PG 원본을 만듭니다. ApplyTranscriptAnalysisRunService로 인용 있는 명제를 반영하여 실제 completionOrder를 발급하고, ReceiveDiarizationResultService로 합성 빈 turn 결과를 받아 전체 전사를 읽고 null 매핑과 성공을 같은 트랜잭션에 저장합니다. 검토본은 이 원장의 인용을 가져오고 승인 항목과 근거는 저장 모델로 생성하여 승인 판 1에서 읽습니다. 기존 NOT_READY export를 수정하지 않고 APP462_READY_COMPARISON_EXPORT_DIR에 request.json과 SHA-256·실제 종결 순서를 담은 manifest.json을 내보냅니다. AI가 이 원문의 run/range로 진행 이력을 구성하며 server는 준비 판정이나 출처 추정을 하지 않습니다.
+
+검증에서 명시 null 결과와 필드 누락을 구분하지 못한 JSON 경계를 재현하여 필수 DTO 필드로 고쳤습니다. 최종 Reader·실제 HTTP 관련 7개와 clean 문서화·기존 요약 수신·계약 252개 검증이 통과했습니다. 준비 export PG 검증 1개도 통과했습니다. 초기 실행에 Kotest 524개가 자동 포함되어 후속 실행은 임시 Gradle init의 JUnit 엔진 필터로 해당 테스트에 한정했습니다. 생성 계약은 58경로 중 internal 프로젝트 callback 한 경로만 바뀌며 public 도달 schema 62개는 동일합니다. 전체 build는 이번 checkpoint에서 반복하지 않았습니다.

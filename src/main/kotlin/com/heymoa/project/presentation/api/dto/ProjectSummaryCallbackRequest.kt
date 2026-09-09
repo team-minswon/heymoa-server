@@ -6,9 +6,6 @@ import com.heymoa.project.domain.ProjectAnalysisExecution
 import com.heymoa.project.domain.ProjectAnalysisPurpose
 import com.heymoa.project.domain.ProjectSummaryCompletion
 
-enum class ProjectSummaryCallbackStatus { TERMINAL }
-enum class ProjectSummaryCallbackOutcome { SUCCEEDED, FAILED }
-
 data class ProjectSummaryCallbackRequest(
     val requestId: String,
     val runId: String,
@@ -17,16 +14,16 @@ data class ProjectSummaryCallbackRequest(
     val inputVersion: String,
     val previousRunId: String?,
     val purpose: ProjectAnalysisPurpose,
-    val status: ProjectSummaryCallbackStatus,
-    val outcome: ProjectSummaryCallbackOutcome,
+    val status: ProjectAnalysisCallbackStatus,
+    val outcome: ProjectAnalysisCallbackOutcome,
     val resultVersion: String?,
     val result: ProjectSummaryResultRequest?,
-    val error: Error?,
+    val error: ProjectAnalysisErrorRequest?,
 ) {
     init {
         val validOutcome = when (outcome) {
-            ProjectSummaryCallbackOutcome.SUCCEEDED -> resultVersion != null && result != null && error == null
-            ProjectSummaryCallbackOutcome.FAILED -> resultVersion == null && result == null && error != null
+            ProjectAnalysisCallbackOutcome.SUCCEEDED -> resultVersion != null && result != null && error == null
+            ProjectAnalysisCallbackOutcome.FAILED -> resultVersion == null && result == null && error != null
         }
         if (purpose != ProjectAnalysisPurpose.CONCEPT_SUMMARY ||
             !validOutcome
@@ -38,19 +35,13 @@ data class ProjectSummaryCallbackRequest(
     fun toCommand(callbackBody: String) = ReceiveProjectSummaryCommand(
         ProjectAnalysisExecution(requestId, runId, projectId, inputVersion, purpose, noteId, previousRunId),
         when (outcome) {
-            ProjectSummaryCallbackOutcome.SUCCEEDED -> ProjectSummaryCompletion.Succeeded(
+            ProjectAnalysisCallbackOutcome.SUCCEEDED -> ProjectSummaryCompletion.Succeeded(
                 requireNotNull(resultVersion),
                 requireNotNull(result).toContent(),
             )
 
-            ProjectSummaryCallbackOutcome.FAILED -> ProjectSummaryCompletion.Failed(requireNotNull(error).code)
+            ProjectAnalysisCallbackOutcome.FAILED -> ProjectSummaryCompletion.Failed(requireNotNull(error).code)
         },
         callbackBody,
     )
-
-    data class Error(val code: String, val message: String) {
-        init {
-            if (code.isBlank() || message.isBlank()) throw ProjectAnalysisResultInvalidException()
-        }
-    }
 }

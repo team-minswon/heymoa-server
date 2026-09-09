@@ -4,14 +4,15 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
 import com.fasterxml.jackson.databind.node.ObjectNode
+import com.heymoa.project.application.ReceiveProjectComparisonFailureService
 import com.heymoa.project.application.ReceiveProjectSummaryCallbackService
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
 import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.project.domain.ProjectSummarySection
 import com.heymoa.project.domain.ProjectSummarySourceType
-import com.heymoa.project.presentation.api.dto.ProjectSummaryCallbackOutcome
-import com.heymoa.project.presentation.api.dto.ProjectSummaryCallbackStatus
+import com.heymoa.project.presentation.api.dto.ProjectAnalysisCallbackOutcome
+import com.heymoa.project.presentation.api.dto.ProjectAnalysisCallbackStatus
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
@@ -38,15 +39,18 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
-@WebMvcTest(ProjectSummaryCallbackController::class)
-@Import(ProjectSummaryCallbackReader::class)
-class ProjectSummaryCallbackControllerDocsTest : AbstractDocsTest() {
+@WebMvcTest(ProjectAnalysisCallbackController::class)
+@Import(ProjectSummaryCallbackReader::class, ProjectAnalysisCallbackReader::class)
+class ProjectAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
     @MockkBean
     private lateinit var receive: ReceiveProjectSummaryCallbackService
 
-    private val description = "CONCEPT_SUMMARY 종결 결과를 보관 요청에 연결합니다. 저장 커밋 후 204이며 같은 결과 재전달도 204입니다. " +
+    @MockkBean
+    private lateinit var failures: ReceiveProjectComparisonFailureService
+
+    private val description = "요약 종결 또는 비교 실패 결과를 보관 요청에 연결합니다. 저장 커밋 후 204이며 같은 결과 재전달도 204입니다. " +
         "요청·실행·기존 결과 불일치는 409, 잘못된 결과 형식이나 출처는 400입니다. " +
-        "오래된 요청의 결과는 보관하되 최신 생성 상태를 덮지 않습니다. COMPARISON 수신은 아직 지원하지 않습니다."
+        "오래된 요청의 결과는 보관하되 최신 생성 상태를 덮지 않습니다. COMPARISON은 FAILED만 수신하며 성공 효과는 아직 지원하지 않습니다."
 
     @Test
     fun `설명 및 승인 근거를 포함한 성공 종결을 문서화합니다`() {
@@ -108,8 +112,8 @@ class ProjectSummaryCallbackControllerDocsTest : AbstractDocsTest() {
             pathParameters(tsidParameter("requestId", "보관 요청 식별자", DocsFixtures.ANALYSIS_ID)),
             requestFields(fields()),
         )
-        val details = resourceDetails().tag("ProjectAnalysisCallback").summary("프로젝트 요약 종결 callback")
-            .description(description).requestSchema(Schema("ProjectSummaryCallbackRequest"))
+        val details = resourceDetails().tag("ProjectAnalysisCallback").summary("프로젝트 분석 종결 callback")
+            .description(description).requestSchema(Schema("ProjectAnalysisCallbackRequest"))
         if (errorCode == null) {
             result.andExpect(content().string(""))
         } else {
@@ -125,18 +129,23 @@ class ProjectSummaryCallbackControllerDocsTest : AbstractDocsTest() {
         tsidField("requestId", "경로와 같은 보관 요청", DocsFixtures.ANALYSIS_ID),
         tsidField("runId", "AI 실행", DocsFixtures.NOTE_ID),
         tsidField("projectId", "보관 원본의 프로젝트", DocsFixtures.PROJECT_ID),
-        fieldWithPath("noteId").description("요약 요청에서는 null")
+        fieldWithPath("noteId").description("요약 요청에서는 null, 비교는 보관 요청의 회의 ID")
             .docsField(JsonFieldType.STRING, optional = true, nullable = true, contractRequired = true),
         fieldWithPath("inputVersion").description("AI가 발급한 입력 버전")
             .docsField(JsonFieldType.STRING, minLength = 1),
-        fieldWithPath("previousRunId").description("요약 요청에서는 null")
+        fieldWithPath("previousRunId").description("현재 요약·비교 요청에서는 null")
             .docsField(JsonFieldType.STRING, optional = true, nullable = true, contractRequired = true),
-        fieldWithPath("purpose").description("보관 요청의 목적. 현재 요약만 지원합니다")
-            .docsField(JsonFieldType.STRING, enumValues = listOf("CONCEPT_SUMMARY")),
+        fieldWithPath("purpose").description("보관 요청의 목적. 비교는 실패 종결만 지원합니다")
+            .docsField(
+                JsonFieldType.STRING,
+                enumValues = com.heymoa.project.domain.ProjectAnalysisPurpose.entries.map {
+                    it.name
+                },
+            ),
         fieldWithPath("status").description("종결 상태")
-            .docsField(JsonFieldType.STRING, enumValues = ProjectSummaryCallbackStatus.entries.map { it.name }),
+            .docsField(JsonFieldType.STRING, enumValues = ProjectAnalysisCallbackStatus.entries.map { it.name }),
         fieldWithPath("outcome").description("실행 결과")
-            .docsField(JsonFieldType.STRING, enumValues = ProjectSummaryCallbackOutcome.entries.map { it.name }),
+            .docsField(JsonFieldType.STRING, enumValues = ProjectAnalysisCallbackOutcome.entries.map { it.name }),
         tsidField(
             "resultVersion",
             "성공 결과 버전. 실패 시 null",
