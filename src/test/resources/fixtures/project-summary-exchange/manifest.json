@@ -1,0 +1,18 @@
+{
+  "request.json": {
+    "source": "/tmp/pro-34-app462-summary-exchange/description-summary.request.json",
+    "sha256": "e32f8771a2649d5a29d07f8f510670a3314b61b015a73974206ee70caef60a5a"
+  },
+  "callback.json": {
+    "source": "/tmp/pro-34-ai-summary-exchange/description-summary.callback.json",
+    "sha256": "16e29b18316e9600475f44b26498cb780459d2285582be921aa1f56de9d55028"
+  },
+  "receipt.json": {
+    "source": "/tmp/pro-34-ai-summary-exchange/description-summary.receipt.json",
+    "sha256": "750484751c1c4fcd76551edd0e42b6f5adb422325f3f4de869332f65baee6400"
+  },
+  "terminal-receipt.json": {
+    "source": "/tmp/pro-34-ai-summary-exchange/description-summary.terminal-receipt.json",
+    "sha256": "5d744d0549962ced94904411cd63fb447fe6386c0ebf21c34bcd8819b071bdf3"
+  }
+}
