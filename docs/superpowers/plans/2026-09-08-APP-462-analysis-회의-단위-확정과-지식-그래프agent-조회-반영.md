@@ -255,6 +255,8 @@ spec `3eb72dd`의 명시 효과와 생략/해제 구분을 승인 적용용 타�
 
 `application/dto/ProjectApprovalEffects.kt`는 승인 적용에 필요한 추가/변경/근거와 nullable 값 변경을 표현합니다. `infra/ai/ProjectApprovalEffectsReader.kt`의 private 저장 DTO가 태그·값 형식과 생략을 처리합니다. 실제 동결 callback과 생략/명시 null·잘못된 태그·필수 필드 누락 회귀를 `ProjectApprovalEffectsReaderTest`로 검증합니다. 이 읽기 단위는 선택 없는 자동 적용·새 public 계약·AI wire 변경을 만들지 않습니다. 관련 검사와 spotlessCheck 뒤 사람의 명시 선택 적용을 연결합니다.
 
+4e 효과 Reader와 기존 callback Reader 관련 8개 및 spotlessCheck가 통과했습니다. 실제 동결 성공 callback의 근거 추가를 값 변경 없이 복원하고, 담당·기한 생략과 명시 null·명시 값을 구분했습니다. content/current/taskStatus의 null, 잘못된 값 타입·참조 태그·필수 support 누락은 보관 조회 오류로 거절합니다. public 승인 접수와 사람의 선택 적용은 아직 연결하지 않았으며 기존 callback 원문은 수정하지 않았습니다.
+
 ## 4d 최초 승인 기록과 검토본 확정
 
 사용자가 최초 확정과 동일 요청 재전송을 선택했습니다. spec `docs/app-462/approved-knowledge` @ `3eb72dd`의 최초 확정 경계를 구현합니다. 먼저 상위 승인 트랜잭션에서 함께 사용할 저장·재전송 단위를 검증한 뒤 사람의 선택 적용과 public 경로를 연결합니다.
