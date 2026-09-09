@@ -191,6 +191,24 @@ class ActionContextControllerApiTest(
         request().get(path()).then().statusCode(503).body("error.code", equalTo("ACTION_CONTEXT_SOURCE_UNAVAILABLE"))
     }
 
+    @Test
+    fun `예산으로 빠지는 주변 발화의 손상된 출처는 성공 응답을 막지 않습니다`() {
+        val other = fixtures.memberWithNote()
+        val participant = participants.saveAll(listOf(NoteParticipant.member(other.noteId, other.userId))).single()
+        overrides.save(
+            SegmentSpeakerAssignment.create(
+                f.noteId,
+                requireNotNull(stored[6].id),
+                requireNotNull(participant.id),
+                f.userId,
+            ),
+        )
+        // 항목 6 + 직접 4 + 주변 3·4·6 각 4 = 22. 손상된 7번 발화는 예산에서 먼저 빠집니다.
+        request().queryParam("maxCharacters", 22).get(path()).then().statusCode(200)
+            .body("data.utterances.sequence", equalTo(listOf(3, 4, 5, 6)))
+            .body("data.truncated", equalTo(true))
+    }
+
     private fun request(revision: Int = 2) = given().header("X-Internal-Token", "test-internal-token")
         .queryParams(
             "workspaceId",

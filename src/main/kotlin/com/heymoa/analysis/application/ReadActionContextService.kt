@@ -74,9 +74,9 @@ class ReadActionContextService(
         )
         val selected = mutableListOf<ActionContextSegment>()
         for (segment in surrounding.take(available)) {
-            checkSource(query.noteId, segment)
             val cost = characters(segment)
             if (characters + cost > query.maxCharacters) break
+            checkSource(query.noteId, segment)
             selected.add(segment)
             characters += cost
         }
