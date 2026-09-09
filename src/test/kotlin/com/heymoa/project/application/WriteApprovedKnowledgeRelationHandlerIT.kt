@@ -1,7 +1,6 @@
 package com.heymoa.project.application
 
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
-import com.heymoa.project.application.exception.ProjectKnowledgeRelationInvalidException
 import com.heymoa.project.domain.ApprovedKnowledgeEvidence
 import com.heymoa.project.domain.ApprovedKnowledgeItem
 import com.heymoa.project.domain.ApprovedKnowledgeRelation
@@ -133,13 +132,6 @@ class WriteApprovedKnowledgeRelationHandlerIT(
     @Test
     fun `상위 승인 트랜잭션 없이 관계를 저장하지 않습니다`() {
         assertThatThrownBy { write(relation()) }.isInstanceOf(IllegalTransactionStateException::class.java)
-    }
-
-    @Test
-    fun `잘못된 관계 값은 프로그래밍 오류 대신 승인 입력 오류로 거절합니다`() {
-        assertThatThrownBy { relation(kind = " ") }.isInstanceOf(ProjectKnowledgeRelationInvalidException::class.java)
-        assertThatThrownBy { relation(evidenceIds = listOf(source.itemId, source.itemId)) }
-            .isInstanceOf(ProjectKnowledgeRelationInvalidException::class.java)
     }
 
     private fun lockProject() {

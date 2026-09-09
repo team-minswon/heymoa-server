@@ -39,6 +39,7 @@ import com.heymoa.notification.application.exception.NotificationNotFoundExcepti
 import com.heymoa.project.application.exception.ProjectAnalysisResultInvalidException
 import com.heymoa.project.application.exception.ProjectHasNotesException
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
+import com.heymoa.project.application.exception.ProjectKnowledgeItemInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeItemNotFoundException
 import com.heymoa.project.application.exception.ProjectKnowledgePageInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
@@ -114,6 +115,7 @@ class GlobalExceptionHandler {
             is ProjectAnalysisResultInvalidException -> AppErrorType.BAD_REQUEST
             is ProjectKnowledgeItemNotFoundException -> AppErrorType.NOT_FOUND
             is ProjectKnowledgePageInvalidException -> AppErrorType.BAD_REQUEST
+            is ProjectKnowledgeItemInvalidException -> AppErrorType.BAD_REQUEST
             is ProjectKnowledgeConflictException -> AppErrorType.PROJECT_KNOWLEDGE_CONFLICT
             is ProjectKnowledgeUnavailableException -> AppErrorType.PROJECT_KNOWLEDGE_UNAVAILABLE
             is NoteNotFoundException -> AppErrorType.NOTE_NOT_FOUND

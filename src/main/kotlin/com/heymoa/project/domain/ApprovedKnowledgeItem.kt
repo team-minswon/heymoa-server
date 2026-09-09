@@ -61,7 +61,7 @@ class ApprovedKnowledgeItem private constructor(
         protected set
 
     init {
-        values().requireKind(kind)
+        require(values().matchesKind(kind)) { "ACTION_ITEM 만 업무 상태를 가집니다." }
     }
 
     fun values() =
@@ -69,8 +69,8 @@ class ApprovedKnowledgeItem private constructor(
 
     fun revise(expectedRevision: Long, next: ApprovedKnowledgeItemValues): Boolean {
         if (revision != expectedRevision) throw ProjectKnowledgeConflictException()
-        next.requireKind(kind)
-        if (!next.evidenceIds.containsAll(evidenceIds)) throw ProjectKnowledgeItemInvalidException()
+        if (!next.matchesKind(kind)) throw ProjectKnowledgeItemInvalidException()
+        require(next.evidenceIds.containsAll(evidenceIds)) { "기존 근거는 뺄 수 없습니다." }
         if (values() == next) return false
         content = next.content
         current = next.current

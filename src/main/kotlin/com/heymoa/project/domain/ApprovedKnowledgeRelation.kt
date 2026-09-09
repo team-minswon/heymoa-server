@@ -1,7 +1,6 @@
 package com.heymoa.project.domain
 
 import com.heymoa.common.infra.persistence.AuditableEntity
-import com.heymoa.project.application.exception.ProjectKnowledgeRelationInvalidException
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
@@ -37,11 +36,10 @@ class ApprovedKnowledgeRelation private constructor(
     }
 
     init {
-        if (kind.isBlank() || label.isBlank() || reason.isBlank() || definitionVersion <= 0 ||
-            conditions?.isBlank() == true || evidenceIds.distinct().size != evidenceIds.size
-        ) {
-            throw ProjectKnowledgeRelationInvalidException()
-        }
+        require(kind.isNotBlank() && label.isNotBlank() && reason.isNotBlank()) { "관계 종류·이름·이유는 비울 수 없습니다." }
+        require(definitionVersion > 0) { "정의 버전은 1 이상입니다." }
+        require(conditions?.isBlank() != true) { "조건은 공백일 수 없습니다." }
+        require(evidenceIds.distinct().size == evidenceIds.size) { "근거 ID 가 중복됩니다." }
     }
 
     companion object {

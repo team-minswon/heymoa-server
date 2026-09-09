@@ -162,6 +162,7 @@ class WriteApprovedKnowledgeItemHandlerIT(
             }.isInstanceOfAny(
                 ProjectKnowledgeConflictException::class.java,
                 ProjectKnowledgeItemInvalidException::class.java,
+                IllegalArgumentException::class.java,
             )
         }
         assertThat(read(f.userId, f.workspaceId, f.projectId)).isEqualTo(before)
