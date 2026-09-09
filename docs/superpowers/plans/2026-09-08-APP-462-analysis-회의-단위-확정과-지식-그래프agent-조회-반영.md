@@ -267,6 +267,8 @@ AI가 전후 요청 원문을 실제 HTTP+PG에서 실행한 뒤 반환한 after
 
 검증: `./gradlew -Pkotlin.daemon.jvmargs=-Xmx2g test --init-script /tmp/app462-junit-only.init.gradle --tests '*MeetingApprovalStorageIT' --tests '*WriteApprovedKnowledge*IT' --tests '*ReadMeetingApprovalBasisHandlerIT'` 및 `./gradlew spotlessCheck`. 전체 관문은 승인 API 연결 후 한 번 수행합니다.
 
+4d 저장 단위와 기존 CAS/Writer 관련 PG 28개 및 spotlessCheck가 통과했습니다. 새 6개는 최초 기록/현재 판 변경 뒤 동일 응답, 확정 후 추가·수정 거절, 다른 요청 ID/다른 선택 거절, 재전송 권한 재확인, 실제 flush 뒤 기록·항목·판·확정 표시 롤백, 동시 최초 요청의 단일 확정을 확인합니다. 이 저장 테스트는 합성 승인 결과로 최종 기록 경계를 검증하며 비교 효과 선택·필수 회의 관계 성공·public 승인 API를 증명하지 않습니다.
+
 ## 4c 명시한 승인 관계의 저장 경계
 
 spec `docs/app-462/approved-knowledge`의 `projects/PRO-34-회의-결과-확정과-프로젝트-연결/spec/APP-462/spec.md` @ `691556f`에 정한 정확한 끝점 판·현재성·근거 소속을 관계 저장 시에도 지킵니다. 재확정 정책과 독립적인 저장 단위이며 public 승인 접수나 사람의 선택 완료를 대신하지 않습니다.
