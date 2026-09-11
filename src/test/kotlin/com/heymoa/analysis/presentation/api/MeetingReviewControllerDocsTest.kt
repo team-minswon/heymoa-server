@@ -4,13 +4,11 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
 import com.heymoa.analysis.application.AddMeetingReviewItemService
-import com.heymoa.analysis.application.CreateMeetingReviewService
 import com.heymoa.analysis.application.GetMeetingReviewService
 import com.heymoa.analysis.application.UpdateMeetingReviewItemService
 import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
 import com.heymoa.analysis.application.dto.ReviewTextChange
 import com.heymoa.analysis.application.dto.UpdateMeetingReviewItemCommand
-import com.heymoa.analysis.application.exception.MeetingNotEndedException
 import com.heymoa.analysis.application.exception.MeetingReviewConflictException
 import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
 import com.heymoa.analysis.domain.MeetingReviewItem
@@ -43,8 +41,6 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 @WebMvcTest(MeetingReviewController::class)
 @WithMockMember
 class MeetingReviewControllerDocsTest : AbstractDocsTest() {
-    @MockkBean private lateinit var create: CreateMeetingReviewService
-
     @MockkBean private lateinit var get: GetMeetingReviewService
 
     @MockkBean private lateinit var add: AddMeetingReviewItemService
@@ -75,12 +71,6 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
         ReviewTextChange(null),
         ReviewTextChange("다음 회의 전"),
     )
-
-    @Test fun `검토본 생성과 재접수 응답을 문서화합니다`() {
-        every { create(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) } returns snapshot
-        perform("createMeetingReview", HttpMethod.POST, expected = 200)
-        verify(exactly = 1) { create(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) }
-    }
 
     @Test fun `멤버의 저장 검토본 조회를 문서화합니다`() {
         every { get(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) } returns snapshot
@@ -124,11 +114,6 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
         verify(exactly = 1) {
             update(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID, DocsFixtures.MEETING_ITEM_ID, command)
         }
-    }
-
-    @Test fun `종료 전 생성은 충돌로 응답합니다`() {
-        every { create(any(), any()) } throws MeetingNotEndedException()
-        perform("createMeetingReview", HttpMethod.POST, expected = 409, failure = "MeetingNotEndedException")
     }
 
     @Test fun `미생성 검토본은 찾을 수 없음으로 응답합니다`() {
@@ -186,7 +171,8 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
         ).contentType(MediaType.APPLICATION_JSON)
         body?.let { builder.content(it) }
         val details = resourceDetails().tag("MeetingReview").summary(operation).description(
-            "종료된 회의의 별도 검토본 저장·조회입니다. 생성·추가·편집은 회의 시작자, 조회는 멤버에게 허용합니다. " +
+            "종료된 회의의 별도 검토본 저장·조회입니다. 검토본은 회의 분석 성공 콜백이 만듭니다. " +
+                "추가·편집은 회의 시작자, 조회는 멤버에게 허용합니다. " +
                 "버전 충돌 시 GET으로 다시 읽습니다. 준비·관계·승인 상태는 이 응답에 포함하지 않습니다.",
         ).responseSchema(Schema(if (failure == null) "MeetingReviewResponse" else "AppErrorResponse"))
         val snippets = mutableListOf<Snippet>(

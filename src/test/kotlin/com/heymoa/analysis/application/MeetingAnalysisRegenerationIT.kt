@@ -23,7 +23,7 @@ import java.time.Instant
 class MeetingAnalysisRegenerationIT(
     private val fixtures: Fixtures,
     private val notes: NoteRepository,
-    private val create: CreateMeetingReviewService,
+    private val create: CreateMeetingReviewHandler,
     private val add: AddMeetingReviewItemService,
     private val capture: CaptureMeetingAnalysisRequestService,
     private val receiver: ReceiveMeetingAnalysisCallbackService,

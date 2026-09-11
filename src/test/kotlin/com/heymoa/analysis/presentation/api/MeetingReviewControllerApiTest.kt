@@ -1,7 +1,7 @@
 package com.heymoa.analysis.presentation.api
 
 import com.heymoa.analysis.application.AddMeetingReviewItemService
-import com.heymoa.analysis.application.CreateMeetingReviewService
+import com.heymoa.analysis.application.CreateMeetingReviewHandler
 import com.heymoa.analysis.application.GetMeetingReviewService
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.proposal.domain.ProposalKind
@@ -15,27 +15,10 @@ import java.time.Instant
 class MeetingReviewControllerApiTest(
     private val fixtures: Fixtures,
     private val notes: NoteRepository,
-    private val create: CreateMeetingReviewService,
+    private val create: CreateMeetingReviewHandler,
     private val add: AddMeetingReviewItemService,
     private val get: GetMeetingReviewService,
 ) : AbstractApiTest() {
-    @Test
-    fun `검토본 생성 재접수는 같은 저장본을 반환합니다`() {
-        val f = fixtures.memberWithNote()
-        f.note.startMeetingBy(f.userId)
-        f.note.endMeetingBy(f.userId, Instant.now())
-        notes.save(f.note)
-        val path = "/v1/notes/${f.noteId}/meeting-review"
-        val responses = List(2) {
-            given().cookie(cookieName(), accessToken(f.user)).post(path)
-                .then().statusCode(200).extract().jsonPath().getMap<String, Any>("data")
-        }
-        assertThat(responses[1]).isEqualTo(responses[0])
-        assertThat(responses[0]["noteId"]).isEqualTo(f.noteId)
-        assertThat(responses[0]["items"]).isEqualTo(emptyList<Any>())
-        assertThat(responses[0]["reviewVersion"]).isEqualTo(1)
-    }
-
     @Test
     fun `멤버 조회는 검토본을 만들지 않고 다른 프로젝트 접근을 허용하지 않습니다`() {
         val f = fixtures.memberWithNote()

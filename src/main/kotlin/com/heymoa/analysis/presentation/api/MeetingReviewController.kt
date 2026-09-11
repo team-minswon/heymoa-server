@@ -1,7 +1,6 @@
 package com.heymoa.analysis.presentation.api
 
 import com.heymoa.analysis.application.AddMeetingReviewItemService
-import com.heymoa.analysis.application.CreateMeetingReviewService
 import com.heymoa.analysis.application.GetMeetingReviewService
 import com.heymoa.analysis.application.UpdateMeetingReviewItemService
 import com.heymoa.analysis.presentation.api.dto.AddMeetingReviewItemRequest
@@ -25,21 +24,10 @@ import org.springframework.web.bind.annotation.RestController
 @RestController
 @RequestMapping("/v1/notes/{noteId}/meeting-review")
 class MeetingReviewController(
-    private val create: CreateMeetingReviewService,
     private val get: GetMeetingReviewService,
     private val add: AddMeetingReviewItemService,
     private val update: UpdateMeetingReviewItemService,
 ) {
-    @PostMapping
-    fun createMeetingReview(
-        @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable noteId: TSID,
-    ): ResponseEntity<AppResponse<MeetingReviewResponse>> = ResponseEntity.ok(
-        AppResponse.success(
-            MeetingReviewResponse.from(noteId.toString(), create(principal.userId, noteId.toString())),
-        ),
-    )
-
     @GetMapping
     fun getMeetingReview(
         @AuthenticationPrincipal principal: UserPrincipal,

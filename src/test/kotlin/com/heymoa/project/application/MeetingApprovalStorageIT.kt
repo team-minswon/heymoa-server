@@ -1,7 +1,7 @@
 package com.heymoa.project.application
 
 import com.heymoa.analysis.application.AddMeetingReviewItemService
-import com.heymoa.analysis.application.CreateMeetingReviewService
+import com.heymoa.analysis.application.CreateMeetingReviewHandler
 import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.analysis.application.UpdateMeetingReviewItemService
 import com.heymoa.analysis.application.dto.UpdateMeetingReviewItemCommand
@@ -38,7 +38,7 @@ class MeetingApprovalStorageIT(
     private val projects: ProjectRepository,
     private val reviews: MeetingReviewRepository,
     private val tasks: ProjectTaskJpaRepository,
-    private val createReview: CreateMeetingReviewService,
+    private val createReview: CreateMeetingReviewHandler,
     private val add: AddMeetingReviewItemService,
     private val update: UpdateMeetingReviewItemService,
     private val notes: NoteRepository,

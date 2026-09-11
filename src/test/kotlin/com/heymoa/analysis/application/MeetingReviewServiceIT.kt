@@ -37,7 +37,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class MeetingReviewServiceIT(
-    private val create: CreateMeetingReviewService,
+    private val create: CreateMeetingReviewHandler,
     private val add: AddMeetingReviewItemService,
     private val update: UpdateMeetingReviewItemService,
     private val get: GetMeetingReviewService,
