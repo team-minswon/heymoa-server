@@ -11,10 +11,10 @@ import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.project.application.dto.MeetingApprovalBasisCommand
 import com.heymoa.project.application.dto.MeetingApprovalResult
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
-import com.heymoa.project.domain.ApprovedKnowledgeItem
 import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.MeetingApprovedItem
 import com.heymoa.project.infra.persistence.MeetingApprovalJpaRepository
+import com.heymoa.project.infra.persistence.ProjectTaskJpaRepository
 import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
@@ -37,7 +37,7 @@ class MeetingApprovalStorageIT(
     private val approvals: MeetingApprovalJpaRepository,
     private val projects: ProjectRepository,
     private val reviews: MeetingReviewRepository,
-    private val knowledge: ApprovedKnowledgeRepository,
+    private val tasks: ProjectTaskJpaRepository,
     private val createReview: CreateMeetingReviewService,
     private val add: AddMeetingReviewItemService,
     private val update: UpdateMeetingReviewItemService,
@@ -69,6 +69,7 @@ class MeetingApprovalStorageIT(
     fun `최초 저장과 동일 요청은 같은 결과이며 이후 프로젝트 판 변경도 응답을 바꾸지 않습니다`() {
         val result = save()
         assertThat(result.approvalVersion).isEqualTo(1)
+        assertThat(result.items).containsExactly(MeetingApprovedItem(reviewItem, reviewItem))
         TransactionTemplate(transactions).executeWithoutResult {
             requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval(1)
         }
@@ -118,7 +119,7 @@ class MeetingApprovalStorageIT(
     }
 
     @Test
-    fun `실제 저장 후 실패하면 승인 기록 항목 프로젝트 판과 확정 표시가 모두 롤백됩니다`() {
+    fun `실제 저장 후 실패하면 승인 기록 할 일 프로젝트 판과 확정 표시가 모두 롤백됩니다`() {
         assertThatThrownBy {
             TransactionTemplate(transactions).executeWithoutResult {
                 record(requestId)
@@ -127,6 +128,7 @@ class MeetingApprovalStorageIT(
             }
         }.isInstanceOf(ProjectKnowledgeConflictException::class.java)
         assertThat(approvals.count()).isZero()
+        assertThat(tasks.count()).isZero()
         assertThat(reviews.findByNoteId(f.noteId)?.approvalId).isNull()
         assertThat(projects.findByIdAndWorkspaceId(f.projectId, f.workspaceId)?.approvalVersion).isZero()
         assertThat(save().approvalVersion).isEqualTo(1)
@@ -162,9 +164,8 @@ class MeetingApprovalStorageIT(
         basisHandler.replay(basis, request, "선택한 승인 요청")?.let { return it }
         val project = requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId))
         val review = requireNotNull(reviews.findByNoteIdForUpdate(f.noteId))
-        return record(project, review, 0, request, f.userId, "선택한 승인 요청") {
-            val item = knowledge.saveItem(ApprovedKnowledgeItem.create(f.projectId, ProposalKind.INSIGHT, "승인한 내용"))
-            listOf(MeetingApprovedItem(reviewItem, KnowledgeReference(requireNotNull(item.id), 1)))
+        return record(project, review, 0, request, f.userId, "선택한 승인 요청") { approvalId ->
+            fixtures.task(f.projectId, "승인한 할 일", approvalId = approvalId)
         }
     }
 

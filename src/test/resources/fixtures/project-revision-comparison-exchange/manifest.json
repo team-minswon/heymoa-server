@@ -1,5 +1,5 @@
 {
-  "scope" : "revision-write-storage-unit",
+  "scope" : "task-revision-storage-unit",
   "wholeApprovalApiCompleted" : false,
   "requestId" : "0RJCD833DJR1J",
   "beforeRequestId" : "0RJCD82WSJR2V",
@@ -8,52 +8,82 @@
   "beforeApprovalVersion" : 2,
   "approvalVersion" : 3,
   "beforeReference" : {
-    "itemId" : "0RJCD82DG4W4G",
+    "itemId" : "0RJCD82VR4W4R",
     "revision" : 1
   },
   "afterReference" : {
-    "itemId" : "0RJCD82DG4W4G",
+    "itemId" : "0RJCD82VR4W4R",
     "revision" : 2
   },
-  "beforeReferences" : [ {
-    "itemId" : "0RJCD82DG4W4G",
-    "revision" : 1
-  }, {
-    "itemId" : "0RJCD82VR4W4R",
-    "revision" : 1
-  } ],
-  "afterReferences" : [ {
-    "itemId" : "0RJCD82DG4W4G",
-    "revision" : 2
-  }, {
-    "itemId" : "0RJCD82VR4W4R",
-    "revision" : 1
-  } ],
-  "retiredRelationIds" : [ "0RJCD82VW4W7N" ],
-  "retiredRelations" : [ {
-    "id" : "0RJCD82VW4W7N",
-    "source" : {
+  "beforeReferences" : [
+    {
       "itemId" : "0RJCD82DG4W4G",
       "revision" : 1
     },
-    "target" : {
+    {
       "itemId" : "0RJCD82VR4W4R",
       "revision" : 1
+    }
+  ],
+  "afterReferences" : [
+    {
+      "itemId" : "0RJCD82DG4W4G",
+      "revision" : 1
     },
-    "kind" : "CONTEXT_FOR",
-    "label" : "검토 문맥",
-    "definitionVersion" : 1,
-    "reason" : "승인 저장 단위의 합성 관계입니다.",
-    "conditions" : null,
-    "current" : false,
-    "evidence" : [ "0RJCD82D04W6H" ]
-  } ],
-  "sha256" : "e126bff62868119c1192c99455113d0721274805fbc13191de4182ed8871b219",
-  "beforeSha256" : "ba515905441c9cbcb2c16b5464699e6ed6176b9a70b6e2c4b2db0cded3d71269",
+    {
+      "itemId" : "0RJCD82VR4W4R",
+      "revision" : 2
+    }
+  ],
+  "relationId" : "0RJCD82VW4W7N",
+  "beforeRelations" : [
+    {
+      "id" : "0RJCD82VW4W7N",
+      "source" : {
+        "itemId" : "0RJCD82DG4W4G",
+        "revision" : 1
+      },
+      "target" : {
+        "itemId" : "0RJCD82VR4W4R",
+        "revision" : 1
+      },
+      "kind" : "CONTEXT_FOR",
+      "label" : "관계 이름",
+      "definitionVersion" : 1,
+      "reason" : "관계 이유",
+      "conditions" : null,
+      "current" : true,
+      "evidence" : []
+    }
+  ],
+  "afterRelations" : [
+    {
+      "id" : "0RJCD82VW4W7N",
+      "source" : {
+        "itemId" : "0RJCD82DG4W4G",
+        "revision" : 1
+      },
+      "target" : {
+        "itemId" : "0RJCD82VR4W4R",
+        "revision" : 2
+      },
+      "kind" : "CONTEXT_FOR",
+      "label" : "관계 이름",
+      "definitionVersion" : 1,
+      "reason" : "관계 이유",
+      "conditions" : null,
+      "current" : true,
+      "evidence" : []
+    }
+  ],
+  "sha256" : "9df801d732d78f0cb69fb10f028239eca1849ffa4690d3f54feb6efb378e799e",
+  "beforeSha256" : "69a6feb39a21c0a65d9c2e3bb8181aab20bd00d9c62919f4ce95b0cd5a5c5367",
   "applyRunId" : "0RJCD81AXJR4Q",
   "completionOrder" : 1,
-  "speakerSourceSegmentIds" : [ "0RJCD81AC4W7Y" ],
+  "speakerSourceSegmentIds" : [
+    "0RJCD81AC4W7Y"
+  ],
   "capture" : "CaptureProjectComparisonRequestService",
-  "write" : "WriteApprovedKnowledgeItemHandler",
+  "write" : "ProjectTask.revise",
   "approvalVersionAdvance" : "저장 fixture가 같은 프로젝트 잠금 트랜잭션에서 수행했습니다."
 }

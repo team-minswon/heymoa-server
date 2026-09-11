@@ -12,6 +12,7 @@ import jakarta.persistence.JoinColumn
 import jakarta.persistence.OneToMany
 import jakarta.persistence.OrderBy
 import jakarta.persistence.Table
+import java.time.Instant
 
 @Entity
 @Table(name = "meeting_reviews")
@@ -66,6 +67,17 @@ class MeetingReview private constructor(
     fun approve(requestId: String) {
         requireEditable()
         approvalId = requestId
+    }
+
+    /** 확정 트랜잭션이 편입한 할 일을 검토 항목에 잇는다. 동결 전에만 부른다. */
+    fun linkTask(itemId: String, taskId: String, taskRevision: Long) {
+        requireEditable()
+        records.single { it.itemId == itemId }.linkTask(taskId, taskRevision)
+    }
+
+    /** 노드의 현재성만 끝낸다. 동결 규칙의 유일한 예외다 — 내용은 동결 뒤 바뀌지 않는다. */
+    fun endItem(itemId: String, at: Instant, approvalId: String) {
+        records.single { it.itemId == itemId }.end(at, approvalId)
     }
 
     private fun requireEditable() {

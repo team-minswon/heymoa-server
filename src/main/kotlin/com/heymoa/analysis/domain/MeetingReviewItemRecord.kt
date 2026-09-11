@@ -15,6 +15,7 @@ import jakarta.persistence.JoinColumn
 import jakarta.persistence.Table
 import org.hibernate.annotations.Fetch
 import org.hibernate.annotations.FetchMode
+import java.time.Instant
 
 @Entity
 @Table(name = "meeting_review_items")
@@ -53,6 +54,34 @@ class MeetingReviewItemRecord private constructor(
     @Column(columnDefinition = "TEXT")
     var dueText: String? = item.dueText
         protected set
+
+    /** 확정이 이 항목을 편입한 할 일과 그 판. 할 일 항목이거나 할 일 변경의 지지 항목일 때만 있다. */
+    @Column(length = 13)
+    var taskId: String? = null
+        protected set
+
+    var taskRevision: Long? = null
+        protected set
+
+    /** 지식 노드의 현재성이 끝난 시각. 동결 뒤에도 바뀔 수 있는 값은 이것과 [endedByApprovalId] 뿐이다. */
+    var endedAt: Instant? = null
+        protected set
+
+    @Column(length = 13)
+    var endedByApprovalId: String? = null
+        protected set
+
+    fun linkTask(taskId: String, taskRevision: Long) {
+        this.taskId = taskId
+        this.taskRevision = taskRevision
+    }
+
+    /** 이미 끝난 노드는 처음 끝낸 확정을 유지한다. */
+    fun end(at: Instant, approvalId: String) {
+        if (endedAt != null) return
+        endedAt = at
+        endedByApprovalId = approvalId
+    }
 
     fun toItem() = MeetingReviewItem(
         itemId,

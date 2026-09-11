@@ -112,7 +112,17 @@ class ReadMeetingApprovalBasisHandlerIT(
             assertThat(result.review.id).isEqualTo(command.reviewId)
             assertThat(result.comparison.callbackBody).isEqualTo(callback)
         }
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM approved_knowledge_items", Long::class.java)).isZero()
+        val written = listOf("project_tasks", "knowledge_relations").map {
+            jdbc.queryForObject("SELECT count(*) FROM $it WHERE project_id=?", Long::class.java, f.projectId)
+        }
+        assertThat(written).containsOnly(0L)
+        assertThat(
+            jdbc.queryForObject(
+                "SELECT approval_id FROM meeting_reviews WHERE id=?",
+                String::class.java,
+                command.reviewId,
+            ),
+        ).isNull()
         assertThat(requests.findById(command.comparisonRequestId)?.requestBody).isEqualTo(requestBody)
     }
 

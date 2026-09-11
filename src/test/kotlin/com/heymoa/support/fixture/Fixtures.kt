@@ -1,18 +1,25 @@
 package com.heymoa.support.fixture
 
+import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingRegionStatus
+import com.heymoa.analysis.domain.MeetingReview
+import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.infra.persistence.MeetingAnalysisRequestJpaRepository
 import com.heymoa.note.domain.Note
 import com.heymoa.note.infra.persistence.NoteJpaRepository
-import com.heymoa.project.application.ApprovedKnowledgeRepository
-import com.heymoa.project.domain.ApprovedKnowledgeItem
-import com.heymoa.project.domain.ApprovedKnowledgeRelation
+import com.heymoa.project.application.ProjectKnowledgeRepository
+import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeReference
+import com.heymoa.project.domain.KnowledgeRelation
+import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.project.domain.MeetingApproval
 import com.heymoa.project.domain.Project
+import com.heymoa.project.domain.ProjectTask
+import com.heymoa.project.domain.ProjectTaskRevision
 import com.heymoa.project.infra.persistence.MeetingApprovalJpaRepository
 import com.heymoa.project.infra.persistence.ProjectJpaRepository
+import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
 import com.heymoa.workspace.domain.Workspace
@@ -50,7 +57,8 @@ class Fixtures(
     private val noteJpaRepository: NoteJpaRepository,
     private val meetingAnalysisRequestJpaRepository: MeetingAnalysisRequestJpaRepository,
     private val meetingApprovalJpaRepository: MeetingApprovalJpaRepository,
-    private val approvedKnowledgeRepository: ApprovedKnowledgeRepository,
+    private val meetingReviewRepository: MeetingReviewRepository,
+    private val projectKnowledgeRepository: ProjectKnowledgeRepository,
 ) {
     // ── 조각 ──────────────────────────────────────────────
 
@@ -129,26 +137,45 @@ class Fixtures(
     )
 
     /**
-     * 승인 항목 둘을 잇는 관계. 판은 둘 다 1 이다 — 관계 자체를 보는 검사는 항목 판을 안 읽는다.
-     * 판이 걸린 검사는 [ApprovedKnowledgeRelation.create] 를 직접 부른다.
+     * 확정된 검토본 하나와 그 포함 항목들. 할 일이 아닌 항목이 그대로 프로젝트 지식 노드가 된다.
+     * 회의당 확정은 하나이므로 노드를 여러 회의에 두려면 [note] 를 따로 준다. 인용은 없다.
      */
-    fun approvedRelation(
+    fun approvedNodes(
+        f: MemberWithNote,
+        vararg items: Pair<ProposalKind, String>,
+        note: Note = f.note,
+        approval: MeetingApproval = meetingApproval(f, note),
+    ): List<KnowledgeReference> {
+        val reviewItems = items.map { (kind, content) ->
+            MeetingReviewItem(TSID.Factory.getTsid().toString(), 1, kind, content, true, emptyList(), null, null)
+        }
+        val review = MeetingReview.create(requireNotNull(note.id), reviewItems)
+        review.approve(approval.id)
+        meetingReviewRepository.save(review)
+        return reviewItems.map { KnowledgeReference(it.itemId, it.revision) }
+    }
+
+    /** 프로젝트 할 일 하나. 판 1 이력도 함께 남긴다. */
+    fun task(
+        projectId: String,
+        content: String = "할 일",
+        taskStatus: KnowledgeTaskStatus = KnowledgeTaskStatus.OPEN,
+        approvalId: String? = null,
+    ): ProjectTask {
+        val task = projectKnowledgeRepository.saveTask(ProjectTask.create(projectId, content, taskStatus))
+        projectKnowledgeRepository.saveTaskRevision(ProjectTaskRevision.capture(task, approvalId))
+        return task
+    }
+
+    /** 두 끝점을 잇는 관계. 끝점 판은 조회가 채우므로 여기서는 종류와 ID 만 준다. */
+    fun knowledgeRelation(
         projectId: String,
         approvalId: String,
-        source: ApprovedKnowledgeItem,
-        target: ApprovedKnowledgeItem,
+        source: KnowledgeEndpoint,
+        target: KnowledgeEndpoint,
         kind: String = "CAUSES",
-    ): ApprovedKnowledgeRelation = approvedKnowledgeRepository.saveRelation(
-        ApprovedKnowledgeRelation.create(
-            projectId,
-            approvalId,
-            KnowledgeReference(requireNotNull(source.id), 1),
-            KnowledgeReference(requireNotNull(target.id), 1),
-            kind,
-            "관계 이름",
-            1,
-            "관계 이유",
-        ),
+    ): KnowledgeRelation = projectKnowledgeRepository.saveRelation(
+        KnowledgeRelation.create(projectId, approvalId, source, target, kind, "관계 이름", 1, "관계 이유"),
     )
 
     // ── 조합 ──────────────────────────────────────────────

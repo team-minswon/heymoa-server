@@ -178,11 +178,8 @@ class ProjectComparisonCallbackExchangeApiTest(
         }
     }
 
-    private fun approvedCounts(projectId: String) = listOf("items", "relations", "evidence").associateWith {
-        jdbc.queryForObject(
-            "SELECT count(*) FROM approved_knowledge_$it WHERE project_id=?",
-            Long::class.java,
-            projectId,
-        )
-    }
+    private fun approvedCounts(projectId: String) =
+        listOf("meeting_approvals", "project_tasks", "knowledge_relations").associateWith {
+            jdbc.queryForObject("SELECT count(*) FROM $it WHERE project_id=?", Long::class.java, projectId)
+        }
 }
