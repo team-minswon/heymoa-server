@@ -1,17 +1,21 @@
--- 회의 분석 요청·검토본·승인 지식·승인 기록·프로젝트 요약·비교 요청.
+-- 회의 분석 요청·검토본·승인 기록·지식 관계·할 일·프로젝트 요약·사전 안건.
+--
+-- 프로젝트 지식을 따로 복사하지 않는다. 확정된 검토본의 포함 항목 중 할 일이 아닌 것이 곧 지식 노드이고,
+-- 현재성은 그 행의 종료 칼럼으로 끝난다. 할 일은 바뀌는 업무 대상이라 표와 판 이력을 따로 둔다.
+-- 근거는 발화 id 만 가리킨다 — 회의가 끝나면 발화 텍스트가 바뀌지 않는다(TranscriptSegment.text).
 --
 -- 노트의 자식은 노트와, 프로젝트의 자식은 프로젝트와 함께 지운다.
--- 승인 근거와 승인 기록의 note_id 만 RESTRICT 다 — 승인이 난 회의의 삭제는 관계 공백을 재연결하는
--- 구조가 생길 때까지 막는다(DeleteNoteService 가 409).
+-- 승인 기록의 note_id 만 RESTRICT 다 — 확정된 회의의 노드·할 일 출처·근거를 지키는 DB 가드이고,
+-- 앱에서는 ApprovedNoteDeletionGuard 가 먼저 409 를 낸다. 인용·관계 근거의 발화 FK 도 삭제를 막는다.
+-- 관계 끝점은 노드(검토 항목)나 할 일이라 한 FK 로 걸 수 없어, 존재·프로젝트 소속은 도메인이 편입 때 확인한다.
 -- 값 규칙(enum 값 집합, 판 > 0, 종류별 필수 열)은 DB 가 아니라 도메인이 지킨다.
 --
 -- 되돌리기: 기존 행을 덮는 문장이 없다. 아래 표를 지우고 열을 빼면 V45 상태다.
---   DROP TABLE meeting_review_item_citations, meeting_review_items, meeting_reviews,
---     meeting_approval_items, approved_knowledge_item_revision_evidence, approved_knowledge_relation_evidence,
---     approved_knowledge_item_evidence, approved_knowledge_item_revisions, approved_knowledge_evidence,
---     approved_knowledge_relations, approved_knowledge_items, meeting_approvals,
+--   DROP TABLE knowledge_relation_evidence, knowledge_relations, meeting_review_item_citations, meeting_review_items,
+--     meeting_reviews, project_task_revisions, project_tasks, meeting_approvals,
 --     project_summary_statement_source_evidence, project_summary_statement_sources, project_summary_statements,
---     project_concept_summaries, project_analysis_requests, meeting_analysis_requests, diarization_segment_mappings;
+--     project_concept_summaries, project_analysis_requests, meeting_analysis_requests, diarization_segment_mappings,
+--     note_agendas;
 --   ALTER TABLE projects DROP COLUMN description_revision, DROP COLUMN approval_version;
 --   DROP INDEX uk_transcript_analysis_runs_note_completion_order;
 --   ALTER TABLE transcript_analysis_runs DROP COLUMN completion_order;
@@ -49,7 +53,6 @@ CREATE TABLE meeting_analysis_requests
   id              VARCHAR(13)                 NOT NULL,
   note_id         VARCHAR(13)                 NOT NULL,
   requested_by    VARCHAR(13)                 NOT NULL,
-  source_snapshot TEXT                        NOT NULL,
   request_body    TEXT                        NOT NULL,
   run_id          VARCHAR(13),
   input_version   TEXT,
@@ -85,154 +88,48 @@ CREATE TABLE meeting_approvals
   CONSTRAINT uk_meeting_approvals_note UNIQUE (note_id)
 );
 
-CREATE TABLE approved_knowledge_items
+-- 할 일의 현재 행. 판마다 project_task_revisions 에 한 행이 더해진다.
+CREATE TABLE project_tasks
+(
+  id                   VARCHAR(13)                 NOT NULL,
+  project_id           VARCHAR(13)                 NOT NULL,
+  revision             BIGINT                      NOT NULL,
+  content              TEXT                        NOT NULL,
+  task_status          VARCHAR(16)                 NOT NULL,
+  assignee_type        VARCHAR(16),
+  assignee_id          VARCHAR(13),
+  assignee_label       VARCHAR(8),
+  due_date             DATE,
+  created_at           TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+  updated_at           TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+
+  CONSTRAINT pk_project_tasks PRIMARY KEY (id),
+  CONSTRAINT fk_project_tasks_project FOREIGN KEY (project_id) REFERENCES projects (id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_project_tasks_project ON project_tasks (project_id, id);
+
+CREATE TABLE project_task_revisions
 (
   id            VARCHAR(13)                 NOT NULL,
-  project_id    VARCHAR(13)                 NOT NULL,
+  task_id       VARCHAR(13)                 NOT NULL,
   revision      BIGINT                      NOT NULL,
-  kind          VARCHAR(24)                 NOT NULL,
+  approval_id   VARCHAR(13),
+  changed_by    VARCHAR(13),
   content       TEXT                        NOT NULL,
-  current       BOOLEAN                     NOT NULL,
-  task_status   VARCHAR(16),
-  assignee_text TEXT,
-  due_text      TEXT,
+  task_status   VARCHAR(16)                 NOT NULL,
+  assignee_type        VARCHAR(16),
+  assignee_id          VARCHAR(13),
+  assignee_label       VARCHAR(8),
+  due_date             DATE,
   created_at    TIMESTAMP(6) WITH TIME ZONE NOT NULL,
   updated_at    TIMESTAMP(6) WITH TIME ZONE NOT NULL,
 
-  CONSTRAINT pk_approved_knowledge_items PRIMARY KEY (id),
-  CONSTRAINT fk_approved_knowledge_items_project FOREIGN KEY (project_id) REFERENCES projects (id) ON DELETE CASCADE
+  CONSTRAINT pk_project_task_revisions PRIMARY KEY (id),
+  CONSTRAINT fk_project_task_revisions_task FOREIGN KEY (task_id) REFERENCES project_tasks (id) ON DELETE CASCADE,
+  CONSTRAINT fk_project_task_revisions_approval FOREIGN KEY (approval_id) REFERENCES meeting_approvals (id),
+  CONSTRAINT uk_project_task_revisions_revision UNIQUE (task_id, revision)
 );
-
-CREATE INDEX idx_approved_knowledge_items_project ON approved_knowledge_items (project_id, id);
-
-CREATE TABLE approved_knowledge_relations
-(
-  id                 VARCHAR(13)                 NOT NULL,
-  project_id         VARCHAR(13)                 NOT NULL,
-  approval_id        VARCHAR(13)                 NOT NULL,
-  source_item_id     VARCHAR(13)                 NOT NULL,
-  source_revision    BIGINT                      NOT NULL,
-  target_item_id     VARCHAR(13)                 NOT NULL,
-  target_revision    BIGINT                      NOT NULL,
-  kind               TEXT                        NOT NULL,
-  label              TEXT                        NOT NULL,
-  definition_version BIGINT                      NOT NULL,
-  reason             TEXT                        NOT NULL,
-  conditions         TEXT,
-  current            BOOLEAN                     NOT NULL,
-  created_at         TIMESTAMP(6) WITH TIME ZONE NOT NULL,
-  updated_at         TIMESTAMP(6) WITH TIME ZONE NOT NULL,
-
-  CONSTRAINT pk_approved_knowledge_relations PRIMARY KEY (id),
-  CONSTRAINT fk_approved_knowledge_relations_project FOREIGN KEY (project_id) REFERENCES projects (id) ON DELETE CASCADE,
-  CONSTRAINT fk_approved_knowledge_relations_approval FOREIGN KEY (approval_id) REFERENCES meeting_approvals (id),
-  CONSTRAINT fk_approved_knowledge_relations_source FOREIGN KEY (source_item_id) REFERENCES approved_knowledge_items (id),
-  CONSTRAINT fk_approved_knowledge_relations_target FOREIGN KEY (target_item_id) REFERENCES approved_knowledge_items (id)
-);
-
-CREATE INDEX idx_approved_knowledge_relations_project ON approved_knowledge_relations (project_id, id);
-CREATE INDEX idx_approved_knowledge_relations_source ON approved_knowledge_relations (project_id, source_item_id);
-CREATE INDEX idx_approved_knowledge_relations_target ON approved_knowledge_relations (project_id, target_item_id);
-CREATE INDEX idx_approved_knowledge_relations_approval ON approved_knowledge_relations (approval_id);
-
-CREATE TABLE approved_knowledge_evidence
-(
-  id                VARCHAR(13)                 NOT NULL,
-  project_id        VARCHAR(13)                 NOT NULL,
-  approval_id       VARCHAR(13)                 NOT NULL,
-  note_id           VARCHAR(13)                 NOT NULL,
-  segment_id        VARCHAR(13)                 NOT NULL,
-  text              TEXT                        NOT NULL,
-  proposal_id       VARCHAR(13),
-  proposal_revision BIGINT,
-  created_at        TIMESTAMP(6) WITH TIME ZONE NOT NULL,
-  updated_at        TIMESTAMP(6) WITH TIME ZONE NOT NULL,
-
-  CONSTRAINT pk_approved_knowledge_evidence PRIMARY KEY (id),
-  CONSTRAINT fk_approved_knowledge_evidence_project FOREIGN KEY (project_id) REFERENCES projects (id) ON DELETE CASCADE,
-  CONSTRAINT fk_approved_knowledge_evidence_approval FOREIGN KEY (approval_id) REFERENCES meeting_approvals (id),
-  CONSTRAINT fk_approved_knowledge_evidence_note FOREIGN KEY (note_id) REFERENCES notes (id) ON DELETE RESTRICT,
-  CONSTRAINT fk_approved_knowledge_evidence_segment FOREIGN KEY (segment_id) REFERENCES transcript_segments (id) ON DELETE RESTRICT,
-  CONSTRAINT fk_approved_knowledge_evidence_proposal
-    FOREIGN KEY (proposal_id, proposal_revision) REFERENCES proposals (proposal_id, revision)
-);
-
-CREATE INDEX idx_approved_knowledge_evidence_project ON approved_knowledge_evidence (project_id, id);
-CREATE INDEX idx_approved_knowledge_evidence_approval ON approved_knowledge_evidence (approval_id);
-
-CREATE TABLE approved_knowledge_item_revisions
-(
-  id            VARCHAR(13)                 NOT NULL,
-  item_id       VARCHAR(13)                 NOT NULL,
-  revision      BIGINT                      NOT NULL,
-  approval_id   VARCHAR(13)                 NOT NULL,
-  kind          VARCHAR(24)                 NOT NULL,
-  content       TEXT                        NOT NULL,
-  current       BOOLEAN                     NOT NULL,
-  task_status   VARCHAR(16),
-  assignee_text TEXT,
-  due_text      TEXT,
-  created_at    TIMESTAMP(6) WITH TIME ZONE NOT NULL,
-  updated_at    TIMESTAMP(6) WITH TIME ZONE NOT NULL,
-
-  CONSTRAINT pk_approved_knowledge_item_revisions PRIMARY KEY (id),
-  CONSTRAINT fk_approved_knowledge_item_revisions_item
-    FOREIGN KEY (item_id) REFERENCES approved_knowledge_items (id) ON DELETE CASCADE,
-  CONSTRAINT fk_approved_knowledge_item_revisions_approval FOREIGN KEY (approval_id) REFERENCES meeting_approvals (id),
-  CONSTRAINT uk_approved_knowledge_item_revisions_revision UNIQUE (item_id, revision)
-);
-
-CREATE TABLE approved_knowledge_item_evidence
-(
-  item_id     VARCHAR(13) NOT NULL,
-  evidence_id VARCHAR(13) NOT NULL,
-
-  CONSTRAINT pk_approved_knowledge_item_evidence PRIMARY KEY (item_id, evidence_id),
-  CONSTRAINT fk_approved_knowledge_item_evidence_item
-    FOREIGN KEY (item_id) REFERENCES approved_knowledge_items (id) ON DELETE CASCADE,
-  CONSTRAINT fk_approved_knowledge_item_evidence_evidence
-    FOREIGN KEY (evidence_id) REFERENCES approved_knowledge_evidence (id)
-);
-
-CREATE TABLE approved_knowledge_relation_evidence
-(
-  relation_id VARCHAR(13) NOT NULL,
-  evidence_id VARCHAR(13) NOT NULL,
-
-  CONSTRAINT pk_approved_knowledge_relation_evidence PRIMARY KEY (relation_id, evidence_id),
-  CONSTRAINT fk_approved_knowledge_relation_evidence_relation
-    FOREIGN KEY (relation_id) REFERENCES approved_knowledge_relations (id) ON DELETE CASCADE,
-  CONSTRAINT fk_approved_knowledge_relation_evidence_evidence
-    FOREIGN KEY (evidence_id) REFERENCES approved_knowledge_evidence (id)
-);
-
-CREATE TABLE approved_knowledge_item_revision_evidence
-(
-  revision_id VARCHAR(13) NOT NULL,
-  evidence_id VARCHAR(13) NOT NULL,
-
-  CONSTRAINT pk_approved_knowledge_item_revision_evidence PRIMARY KEY (revision_id, evidence_id),
-  CONSTRAINT fk_approved_knowledge_item_revision_evidence_revision
-    FOREIGN KEY (revision_id) REFERENCES approved_knowledge_item_revisions (id) ON DELETE CASCADE,
-  CONSTRAINT fk_approved_knowledge_item_revision_evidence_evidence
-    FOREIGN KEY (evidence_id) REFERENCES approved_knowledge_evidence (id)
-);
-
-CREATE TABLE meeting_approval_items
-(
-  approval_id          VARCHAR(13) NOT NULL,
-  review_item_id       VARCHAR(13) NOT NULL,
-  review_item_revision BIGINT      NOT NULL,
-  item_id              VARCHAR(13) NOT NULL,
-  item_revision        BIGINT      NOT NULL,
-
-  CONSTRAINT pk_meeting_approval_items PRIMARY KEY (approval_id, review_item_id),
-  CONSTRAINT fk_meeting_approval_items_approval
-    FOREIGN KEY (approval_id) REFERENCES meeting_approvals (id) ON DELETE CASCADE,
-  CONSTRAINT fk_meeting_approval_items_item FOREIGN KEY (item_id) REFERENCES approved_knowledge_items (id)
-);
-
-CREATE INDEX idx_meeting_approval_items_item ON meeting_approval_items (item_id);
 
 CREATE TABLE meeting_reviews
 (
@@ -249,30 +146,41 @@ CREATE TABLE meeting_reviews
   CONSTRAINT uk_meeting_reviews_note UNIQUE (note_id)
 );
 
+-- 확정된 검토본의 포함 항목(할 일 제외)이 지식 노드다. 동결 뒤 바뀌는 것은 종료 두 칼럼과,
+-- 확정 트랜잭션이 채우는 할 일 대응(task_id·task_revision)뿐이다.
 CREATE TABLE meeting_review_items
 (
-  item_id             VARCHAR(13)                 NOT NULL,
-  review_id           VARCHAR(13)                 NOT NULL,
-  revision            BIGINT                      NOT NULL,
-  kind                VARCHAR(24)                 NOT NULL,
-  content             TEXT                        NOT NULL,
-  included            BOOLEAN                     NOT NULL,
-  proposal_id         VARCHAR(13),
-  proposal_revision   BIGINT,
-  authored_by_user_id VARCHAR(13),
-  edited              BOOLEAN                     NOT NULL,
-  assignee_text       TEXT,
-  due_text            TEXT,
-  created_at          TIMESTAMP(6) WITH TIME ZONE NOT NULL,
-  updated_at          TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+  item_id              VARCHAR(13)                 NOT NULL,
+  review_id            VARCHAR(13)                 NOT NULL,
+  revision             BIGINT                      NOT NULL,
+  kind                 VARCHAR(24)                 NOT NULL,
+  content              TEXT                        NOT NULL,
+  included             BOOLEAN                     NOT NULL,
+  proposal_id          VARCHAR(13),
+  proposal_revision    BIGINT,
+  authored_by_user_id  VARCHAR(13),
+  edited               BOOLEAN                     NOT NULL,
+  assignee_type        VARCHAR(16),
+  assignee_id          VARCHAR(13),
+  assignee_label       VARCHAR(8),
+  due_date             DATE,
+  task_id              VARCHAR(13),
+  task_revision        BIGINT,
+  ended_at             TIMESTAMP(6) WITH TIME ZONE,
+  ended_by_approval_id VARCHAR(13),
+  created_at           TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+  updated_at           TIMESTAMP(6) WITH TIME ZONE NOT NULL,
 
   CONSTRAINT pk_meeting_review_items PRIMARY KEY (item_id),
   CONSTRAINT fk_meeting_review_items_review FOREIGN KEY (review_id) REFERENCES meeting_reviews (id) ON DELETE CASCADE,
   CONSTRAINT fk_meeting_review_items_proposal
-    FOREIGN KEY (proposal_id, proposal_revision) REFERENCES proposals (proposal_id, revision)
+    FOREIGN KEY (proposal_id, proposal_revision) REFERENCES proposals (proposal_id, revision),
+  CONSTRAINT fk_meeting_review_items_task FOREIGN KEY (task_id) REFERENCES project_tasks (id),
+  CONSTRAINT fk_meeting_review_items_ended_by FOREIGN KEY (ended_by_approval_id) REFERENCES meeting_approvals (id)
 );
 
 CREATE INDEX idx_meeting_review_items_review ON meeting_review_items (review_id);
+CREATE INDEX idx_meeting_review_items_task ON meeting_review_items (task_id);
 
 CREATE TABLE meeting_review_item_citations
 (
@@ -286,6 +194,45 @@ CREATE TABLE meeting_review_item_citations
   CONSTRAINT fk_meeting_review_item_citations_segment FOREIGN KEY (segment_id) REFERENCES transcript_segments (id)
 );
 
+-- 지식 관계. 끝점은 종류(NODE·TASK)와 id 이고 판은 두지 않는다 — 조회가 끝점의 현재 판으로 채운다.
+CREATE TABLE knowledge_relations
+(
+  id                   VARCHAR(13)                 NOT NULL,
+  project_id           VARCHAR(13)                 NOT NULL,
+  approval_id          VARCHAR(13)                 NOT NULL,
+  source_kind          VARCHAR(8)                  NOT NULL,
+  source_id            VARCHAR(13)                 NOT NULL,
+  target_kind          VARCHAR(8)                  NOT NULL,
+  target_id            VARCHAR(13)                 NOT NULL,
+  kind                 TEXT                        NOT NULL,
+  label                TEXT                        NOT NULL,
+  definition_version   BIGINT                      NOT NULL,
+  reason               TEXT                        NOT NULL,
+  conditions           TEXT,
+  created_at           TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+  updated_at           TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+
+  CONSTRAINT pk_knowledge_relations PRIMARY KEY (id),
+  CONSTRAINT fk_knowledge_relations_project FOREIGN KEY (project_id) REFERENCES projects (id) ON DELETE CASCADE,
+  CONSTRAINT fk_knowledge_relations_approval FOREIGN KEY (approval_id) REFERENCES meeting_approvals (id)
+);
+
+CREATE INDEX idx_knowledge_relations_project ON knowledge_relations (project_id, id);
+CREATE INDEX idx_knowledge_relations_source ON knowledge_relations (project_id, source_id);
+CREATE INDEX idx_knowledge_relations_target ON knowledge_relations (project_id, target_id);
+CREATE INDEX idx_knowledge_relations_approval ON knowledge_relations (approval_id);
+
+CREATE TABLE knowledge_relation_evidence
+(
+  relation_id VARCHAR(13) NOT NULL,
+  segment_id  VARCHAR(13) NOT NULL,
+
+  CONSTRAINT pk_knowledge_relation_evidence PRIMARY KEY (relation_id, segment_id),
+  CONSTRAINT fk_knowledge_relation_evidence_relation
+    FOREIGN KEY (relation_id) REFERENCES knowledge_relations (id) ON DELETE CASCADE,
+  CONSTRAINT fk_knowledge_relation_evidence_segment FOREIGN KEY (segment_id) REFERENCES transcript_segments (id)
+);
+
 CREATE TABLE project_analysis_requests
 (
   id                   VARCHAR(13)                 NOT NULL,
@@ -295,9 +242,6 @@ CREATE TABLE project_analysis_requests
   description_revision BIGINT                      NOT NULL,
   approval_version     BIGINT                      NOT NULL,
   request_body         TEXT                        NOT NULL,
-  note_id              VARCHAR(13),
-  review_id            VARCHAR(13),
-  review_revision      BIGINT,
   run_id               VARCHAR(13),
   input_version        TEXT,
   callback_body        TEXT,
@@ -305,9 +249,7 @@ CREATE TABLE project_analysis_requests
   updated_at           TIMESTAMP(6) WITH TIME ZONE NOT NULL,
 
   CONSTRAINT pk_project_analysis_requests PRIMARY KEY (id),
-  CONSTRAINT fk_project_analysis_requests_project FOREIGN KEY (project_id) REFERENCES projects (id) ON DELETE CASCADE,
-  CONSTRAINT fk_project_analysis_requests_note FOREIGN KEY (note_id) REFERENCES notes (id) ON DELETE CASCADE,
-  CONSTRAINT fk_project_analysis_requests_review FOREIGN KEY (review_id) REFERENCES meeting_reviews (id) ON DELETE CASCADE
+  CONSTRAINT fk_project_analysis_requests_project FOREIGN KEY (project_id) REFERENCES projects (id) ON DELETE CASCADE
 );
 
 CREATE INDEX idx_project_analysis_requests_project ON project_analysis_requests (project_id);
@@ -354,6 +296,7 @@ CREATE TABLE project_summary_statements
 
 CREATE INDEX idx_project_summary_statements_request ON project_summary_statements (request_id);
 
+-- 출처 항목은 노드나 할 일이라 FK 를 걸지 않는다. 판은 요약 요청 입력과 대조한 그 시점 값이다.
 CREATE TABLE project_summary_statement_sources
 (
   id            VARCHAR(13) NOT NULL,
@@ -367,20 +310,35 @@ CREATE TABLE project_summary_statement_sources
 
   CONSTRAINT pk_project_summary_statement_sources PRIMARY KEY (id),
   CONSTRAINT fk_project_summary_statement_sources_statement
-    FOREIGN KEY (statement_id) REFERENCES project_summary_statements (id) ON DELETE CASCADE,
-  CONSTRAINT fk_project_summary_statement_sources_item FOREIGN KEY (item_id) REFERENCES approved_knowledge_items (id)
+    FOREIGN KEY (statement_id) REFERENCES project_summary_statements (id) ON DELETE CASCADE
 );
 
 CREATE INDEX idx_project_summary_statement_sources_statement ON project_summary_statement_sources (statement_id);
 
 CREATE TABLE project_summary_statement_source_evidence
 (
-  source_id   VARCHAR(13) NOT NULL,
-  evidence_id VARCHAR(13) NOT NULL,
+  source_id  VARCHAR(13) NOT NULL,
+  segment_id VARCHAR(13) NOT NULL,
 
-  CONSTRAINT pk_project_summary_statement_source_evidence PRIMARY KEY (source_id, evidence_id),
+  CONSTRAINT pk_project_summary_statement_source_evidence PRIMARY KEY (source_id, segment_id),
   CONSTRAINT fk_project_summary_statement_source_evidence_source
     FOREIGN KEY (source_id) REFERENCES project_summary_statement_sources (id) ON DELETE CASCADE,
-  CONSTRAINT fk_project_summary_statement_source_evidence_evidence
-    FOREIGN KEY (evidence_id) REFERENCES approved_knowledge_evidence (id)
+  CONSTRAINT fk_project_summary_statement_source_evidence_segment
+    FOREIGN KEY (segment_id) REFERENCES transcript_segments (id)
 );
+
+-- 회의 전·중에 사람이 만드는 사전 안건. 회의 분석 요청의 입력으로만 쓰고 검토본·지식에 들어가지 않는다. 회의가 끝나면 앱이 쓰기를 막는다.
+CREATE TABLE note_agendas
+(
+  id         VARCHAR(13)                 NOT NULL,
+  note_id    VARCHAR(13)                 NOT NULL,
+  content    VARCHAR(1000)               NOT NULL,
+  created_by VARCHAR(13)                 NOT NULL,
+  created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+  updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+
+  CONSTRAINT pk_note_agendas PRIMARY KEY (id),
+  CONSTRAINT fk_note_agendas_note FOREIGN KEY (note_id) REFERENCES notes (id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_note_agendas_note ON note_agendas (note_id, id);

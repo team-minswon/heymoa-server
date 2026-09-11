@@ -7,4 +7,5 @@ data class InternalNoteHeaderProjection @QueryProjection constructor(
     val noteId: String,
     val title: String,
     val meetingStatus: MeetingStatus,
+    val projectId: String,
 )

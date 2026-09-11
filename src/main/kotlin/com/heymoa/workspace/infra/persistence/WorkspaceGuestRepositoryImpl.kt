@@ -12,6 +12,9 @@ class WorkspaceGuestRepositoryImpl(private val workspaceGuestJpaRepository: Work
 
     override fun findById(guestId: String): WorkspaceGuest? = workspaceGuestJpaRepository.findByIdOrNull(guestId)
 
+    override fun findAllByIdIn(guestIds: Collection<String>): List<WorkspaceGuest> =
+        workspaceGuestJpaRepository.findAllById(guestIds)
+
     override fun findByIdForUpdate(guestId: String): WorkspaceGuest? =
         workspaceGuestJpaRepository.findByIdForUpdate(guestId)
 

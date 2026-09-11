@@ -13,6 +13,14 @@ data class InternalNoteContextResult(
 ) {
     data class TranscriptLine(val text: String, val startMs: Long)
 
-    /** `meeting_items`를 kind별로 렌더한 markdown. 항목이 없는 섹션은 빈 문자열이다. */
-    data class AnalysisSummary(val overview: String, val actionItems: String, val decisions: String)
+    /**
+     * kind별로 렌더한 markdown. 항목이 없는 섹션은 빈 문자열이다. 구형 노트는 `meeting_items`, 새 흐름 노트는 검토본에서 온다.
+     * [pendingApproval] 은 확정 전 검토본에서 온 요약이면 참이다 — 프로젝트 지식이 아닌 승인 전 내용이다.
+     */
+    data class AnalysisSummary(
+        val overview: String,
+        val actionItems: String,
+        val decisions: String,
+        val pendingApproval: Boolean = false,
+    )
 }

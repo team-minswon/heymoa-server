@@ -1,18 +1,27 @@
 package com.heymoa.support.fixture
 
+import com.heymoa.analysis.application.CreateMeetingReviewHandler
+import com.heymoa.analysis.application.MeetingReviewRepository
+import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingRegionStatus
+import com.heymoa.analysis.domain.MeetingReview
+import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.infra.persistence.MeetingAnalysisRequestJpaRepository
 import com.heymoa.note.domain.Note
 import com.heymoa.note.infra.persistence.NoteJpaRepository
-import com.heymoa.project.application.ApprovedKnowledgeRepository
-import com.heymoa.project.domain.ApprovedKnowledgeItem
-import com.heymoa.project.domain.ApprovedKnowledgeRelation
+import com.heymoa.project.application.ProjectKnowledgeRepository
+import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeReference
+import com.heymoa.project.domain.KnowledgeRelation
+import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.project.domain.MeetingApproval
 import com.heymoa.project.domain.Project
+import com.heymoa.project.domain.ProjectTask
+import com.heymoa.project.domain.ProjectTaskRevision
 import com.heymoa.project.infra.persistence.MeetingApprovalJpaRepository
 import com.heymoa.project.infra.persistence.ProjectJpaRepository
+import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
 import com.heymoa.workspace.domain.Workspace
@@ -22,6 +31,8 @@ import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
 import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import io.hypersistence.tsid.TSID
 import org.springframework.stereotype.Component
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 import java.util.UUID
 
 /**
@@ -50,7 +61,10 @@ class Fixtures(
     private val noteJpaRepository: NoteJpaRepository,
     private val meetingAnalysisRequestJpaRepository: MeetingAnalysisRequestJpaRepository,
     private val meetingApprovalJpaRepository: MeetingApprovalJpaRepository,
-    private val approvedKnowledgeRepository: ApprovedKnowledgeRepository,
+    private val meetingReviewRepository: MeetingReviewRepository,
+    private val createMeetingReview: CreateMeetingReviewHandler,
+    private val transactionManager: PlatformTransactionManager,
+    private val projectKnowledgeRepository: ProjectKnowledgeRepository,
 ) {
     // ── 조각 ──────────────────────────────────────────────
 
@@ -74,6 +88,10 @@ class Fixtures(
     fun note(project: Project, title: String = "회의"): Note =
         noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), title))
 
+    // 분석 성공 콜백이 만드는 검토본 1판을 그 노트의 원장 명제로 만듭니다. 이미 있으면 그대로입니다.
+    fun meetingReview(noteId: String): MeetingReviewSnapshot =
+        requireNotNull(TransactionTemplate(transactionManager).execute { createMeetingReview.ensure(noteId) })
+
     /**
      * 회의 분석 요청 하나. 요청 본문은 [MeetingAnalysisRequestReader] 가, callback 은 [MeetingAnalysisResponseReader] 가
      * 읽을 최소 모양이다. `callback = false` 면 종결 전 요청이다. RELATIONS 만 [relations] 로 바꿀 수 있다.
@@ -81,19 +99,28 @@ class Fixtures(
     fun meetingAnalysis(
         note: Note,
         userId: String,
-        reviewRevision: Long? = null,
         relations: MeetingRegionStatus = MeetingRegionStatus.SUCCEEDED,
         callback: Boolean = true,
+        relationsResult: String? = null,
+        summaryResult: String? = null,
     ): MeetingAnalysisRequest {
         val noteId = requireNotNull(note.id)
         val requestId = TSID.Factory.getTsid().toString()
-        val review =
-            reviewRevision?.let { """"reviewSnapshot":{"id":"${TSID.Factory.getTsid()}","revision":$it,"items":[]},""" }
-                ?: ""
-        val body = """{"requestId":"$requestId","previousRunId":null,"requestedRegions":["RELATIONS","EVALUATION"],""" +
-            """"inputs":{"noteId":"$noteId","projectId":"${note.projectId}",$review"proposals":[],"utterances":[]}}"""
+        val regions = if (summaryResult ==
+            null
+        ) {
+            """["RELATIONS","EVALUATION"]"""
+        } else {
+            """["RELATIONS","EVALUATION","SUMMARY"]"""
+        }
+        val summaryRegion = summaryResult?.let {
+            """,{"region":"SUMMARY","status":"SUCCEEDED","resultVersion":"${TSID.Factory.getTsid()}","result":$it}"""
+        }.orEmpty()
+        val body = """{"requestId":"$requestId","previousRunId":null,"requestedRegions":$regions,""" +
+            """"inputs":{"noteId":"$noteId","projectId":"${note.projectId}","proposals":[],"utterances":[]}}"""
         val relationsRegion = if (relations == MeetingRegionStatus.SUCCEEDED) {
-            """{"region":"RELATIONS","status":"SUCCEEDED","resultVersion":"${TSID.Factory.getTsid()}"}"""
+            """{"region":"RELATIONS","status":"SUCCEEDED","resultVersion":"${TSID.Factory.getTsid()}"""" +
+                (relationsResult?.let { ""","result":$it""" } ?: "") + "}"
         } else {
             """{"region":"RELATIONS","status":"FAILED","error":{"code":"MODEL","message":"fixture"}}"""
         }
@@ -101,9 +128,9 @@ class Fixtures(
         val receipt =
             """{"requestId":"$requestId","runId":"$runId","noteId":"$noteId","projectId":"${note.projectId}",""" +
                 """"inputVersion":"fixture-input","previousRunId":null,"status":"TERMINAL",""" +
-                """"requestedRegions":["RELATIONS","EVALUATION"],"regions":[$relationsRegion,""" +
-                """{"region":"EVALUATION","status":"SUCCEEDED","resultVersion":"${TSID.Factory.getTsid()}"}],"retainedResults":[]}"""
-        val request = MeetingAnalysisRequest.create(requestId, noteId, userId, "{}", body)
+                """"requestedRegions":$regions,"regions":[$relationsRegion,""" +
+                """{"region":"EVALUATION","status":"SUCCEEDED","resultVersion":"${TSID.Factory.getTsid()}"}$summaryRegion],"retainedResults":[]}"""
+        val request = MeetingAnalysisRequest.create(requestId, noteId, userId, body)
         if (callback) {
             request.bindExecution(runId, "fixture-input")
             request.storeCallback(receipt)
@@ -129,26 +156,49 @@ class Fixtures(
     )
 
     /**
-     * 승인 항목 둘을 잇는 관계. 판은 둘 다 1 이다 — 관계 자체를 보는 검사는 항목 판을 안 읽는다.
-     * 판이 걸린 검사는 [ApprovedKnowledgeRelation.create] 를 직접 부른다.
+     * 확정된 검토본 하나와 그 포함 항목들. 할 일이 아닌 항목이 그대로 프로젝트 지식 노드가 된다.
+     * 회의당 확정은 하나이므로 노드를 여러 회의에 두려면 [note] 를 따로 준다. 인용은 없다.
      */
-    fun approvedRelation(
+    fun approvedNodes(
+        f: MemberWithNote,
+        vararg items: Pair<ProposalKind, String>,
+        note: Note = f.note,
+        approval: MeetingApproval = meetingApproval(f, note),
+    ): List<KnowledgeReference> {
+        val reviewItems = items.map { (kind, content) ->
+            MeetingReviewItem(TSID.Factory.getTsid().toString(), 1, kind, content, true, emptyList(), null, null)
+        }
+        val review = MeetingReview.create(requireNotNull(note.id), reviewItems)
+        review.approve(approval.id)
+        meetingReviewRepository.save(review)
+        return reviewItems.map { KnowledgeReference(it.itemId, it.revision) }
+    }
+
+    /** 프로젝트 할 일 하나. 판 1 이력도 함께 남긴다. 확정 기록이 없으면 사람이 만든 할 일이다. */
+    fun task(
+        projectId: String,
+        content: String = "할 일",
+        taskStatus: KnowledgeTaskStatus = KnowledgeTaskStatus.OPEN,
+        approvalId: String? = null,
+        changedBy: String = io.hypersistence.tsid.TSID.Factory.getTsid().toString(),
+        assignee: com.heymoa.analysis.domain.Assignee? = null,
+    ): ProjectTask {
+        val task = projectKnowledgeRepository.saveTask(ProjectTask.create(projectId, content, taskStatus, assignee))
+        val revision = approvalId?.let { ProjectTaskRevision.byApproval(task, it) }
+            ?: ProjectTaskRevision.byMember(task, changedBy)
+        projectKnowledgeRepository.saveTaskRevision(revision)
+        return task
+    }
+
+    /** 두 끝점을 잇는 관계. 끝점 판은 조회가 채우므로 여기서는 종류와 ID 만 준다. */
+    fun knowledgeRelation(
         projectId: String,
         approvalId: String,
-        source: ApprovedKnowledgeItem,
-        target: ApprovedKnowledgeItem,
+        source: KnowledgeEndpoint,
+        target: KnowledgeEndpoint,
         kind: String = "CAUSES",
-    ): ApprovedKnowledgeRelation = approvedKnowledgeRepository.saveRelation(
-        ApprovedKnowledgeRelation.create(
-            projectId,
-            approvalId,
-            KnowledgeReference(requireNotNull(source.id), 1),
-            KnowledgeReference(requireNotNull(target.id), 1),
-            kind,
-            "관계 이름",
-            1,
-            "관계 이유",
-        ),
+    ): KnowledgeRelation = projectKnowledgeRepository.saveRelation(
+        KnowledgeRelation.create(projectId, approvalId, source, target, kind, "관계 이름", 1, "관계 이유"),
     )
 
     // ── 조합 ──────────────────────────────────────────────

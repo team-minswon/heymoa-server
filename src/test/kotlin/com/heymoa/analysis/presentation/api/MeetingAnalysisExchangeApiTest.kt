@@ -45,7 +45,7 @@ class MeetingAnalysisExchangeApiTest(
             projectId,
             "계약 교환 합성 회의",
         )
-        requests.save(MeetingAnalysisRequest.create(requestId, noteId, fixture.userId, "{}", requestBody))
+        requests.save(MeetingAnalysisRequest.create(requestId, noteId, fixture.userId, requestBody))
         repeat(2) {
             given().header("X-Internal-Token", "test-internal-token").body(callbackBody)
                 .post("/internal/v1/callbacks/meeting-analyses/$requestId").then().statusCode(204)

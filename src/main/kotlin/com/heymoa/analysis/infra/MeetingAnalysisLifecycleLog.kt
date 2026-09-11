@@ -10,14 +10,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 class MeetingAnalysisLifecycleLog {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    fun captured(requestId: String, noteId: String, regions: Int, previousRunId: String?) = afterCommit {
-        log.info(
-            "회의 분석 요청 보관 완료: analysisRequestId={}, noteId={}, regions={}, previousRunId={}",
-            requestId,
-            noteId,
-            regions,
-            previousRunId,
-        )
+    fun captured(requestId: String, noteId: String) = afterCommit {
+        log.info("회의 분석 요청 보관 완료: analysisRequestId={}, noteId={}", requestId, noteId)
     }
 
     fun bound(requestId: String, noteId: String, runId: String) = afterCommit {

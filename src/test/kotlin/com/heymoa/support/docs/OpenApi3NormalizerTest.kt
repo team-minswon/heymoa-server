@@ -39,7 +39,7 @@ class OpenApi3NormalizerTest {
     }
 
     @Test
-    fun `analysis 후보 원장과 callback 출처 pair를 공유 schema로 고정한다`() {
+    fun `analysis 후보 원장과 출처 pair를 공유 schema로 고정한다`() {
         val source = tempDir.resolve("openapi3.yaml")
         val snippets = tempDir.resolve("snippets")
         val target = tempDir.resolve("openapi3.yml")
@@ -49,17 +49,9 @@ class OpenApi3NormalizerTest {
             """
             openapi: 3.0.1
             info: {title: API, version: 0}
-            paths:
-              /internal/v1/callbacks/analyses/{analysisId}:
-                post:
-                  requestBody:
-                    content:
-                      application/json:
-                        schema: {${'$'}ref: '#/components/schemas/AnalysisResultCallback'}
-                  responses: {'204': {description: '204'}}
+            paths: {}
             components:
               schemas:
-                AnalysisResultCallback: {type: object}
                 InternalNoteContextResponse:
                   type: object
                   properties:
@@ -79,14 +71,6 @@ class OpenApi3NormalizerTest {
         OpenApi3Normalizer.normalize(source, snippets, target)
 
         val schemas = yamlMapper.readTree(target.toFile()).at("/components/schemas")
-        assertThat(schemas.at("/AnalysisSucceededCallback/required").map(JsonNode::asText))
-            .contains("analysisId")
-        assertThat(schemas.at("/AnalysisSucceededCallback/properties/analysisId/${'$'}ref").asText())
-            .isEqualTo("#/components/schemas/Tsid")
-        assertThat(schemas.at("/AnalysisFailedCallback/required").map(JsonNode::asText))
-            .contains("analysisId")
-        assertThat(schemas.at("/AnalysisFailedCallback/properties/analysisId/${'$'}ref").asText())
-            .isEqualTo("#/components/schemas/Tsid")
         val ledgerEntry = schemas.path("AnalysisCandidateLedgerEntry")
         assertThat(ledgerEntry.path("required").map { it.asText() }).containsExactly(
             "candidateId",
@@ -129,7 +113,6 @@ class OpenApi3NormalizerTest {
         assertThat(schemas.at("/AnalysisItem/properties/sourceCandidates/items/${'$'}ref").asText())
             .isEqualTo("#/components/schemas/CandidateRevisionReference")
         assertThat(schemas.at("/CandidateRevisionReference/properties/revision/minimum").asInt()).isEqualTo(1)
-        assertThat(schemas.at("/MeetingItem/required").map { it.asText() }).doesNotContain("sourceCandidates")
     }
 
     @Test

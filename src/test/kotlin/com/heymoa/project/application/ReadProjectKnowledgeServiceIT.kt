@@ -1,14 +1,16 @@
 package com.heymoa.project.application
 
+import com.heymoa.analysis.application.MeetingReviewRepository
+import com.heymoa.analysis.domain.MeetingReview
+import com.heymoa.analysis.domain.MeetingReviewItem
+import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.project.application.dto.UpdateProjectCommand
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
-import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
 import com.heymoa.project.application.exception.ProjectNotFoundException
-import com.heymoa.project.domain.ApprovedKnowledgeEvidence
-import com.heymoa.project.domain.ApprovedKnowledgeItem
-import com.heymoa.project.domain.ApprovedKnowledgeRelation
-import com.heymoa.project.domain.KnowledgeReference
-import com.heymoa.project.domain.KnowledgeTaskStatus
+import com.heymoa.project.domain.KnowledgeEndpoint
+import com.heymoa.project.domain.KnowledgeEndpointKind
+import com.heymoa.project.domain.KnowledgeRelation
+import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
@@ -21,7 +23,6 @@ import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
-import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
@@ -34,7 +35,8 @@ class ReadProjectKnowledgeServiceIT(
     private val read: ReadProjectKnowledgeService,
     private val handler: ReadProjectKnowledgeHandler,
     private val projects: ProjectRepository,
-    private val knowledge: ApprovedKnowledgeRepository,
+    private val knowledge: ProjectKnowledgeRepository,
+    private val reviews: MeetingReviewRepository,
     private val update: UpdateProjectService,
     private val fixtures: Fixtures,
     private val sessions: TranscriptionSessionRepository,
@@ -62,71 +64,46 @@ class ReadProjectKnowledgeServiceIT(
     }
 
     @Test
-    fun `열린 관계와 승인 조건 원문을 실제 근거와 같은 원본에서 읽습니다`() {
+    fun `노드와 할 일과 관계가 같은 발화를 인용하면 근거 한 줄로 합쳐 읽습니다`() {
         val f = fixtures.memberWithNote()
         val approval = fixtures.meetingApproval(f)
         val session = sessions.save(TranscriptionSession.create(f.noteId, Instant.now()))
         val segment = segments.save(TranscriptSegment.create(requireNotNull(session.id), f.noteId, 1, "실제 합의", 0, 100))
-        val evidence = knowledge.saveEvidence(
-            ApprovedKnowledgeEvidence.create(
-                f.projectId,
-                approval.id,
-                f.noteId,
-                requireNotNull(segment.id),
-                segment.text,
-            ),
-        )
-        val proof = listOf(requireNotNull(evidence.id))
-        val decision = knowledge.saveItem(
-            ApprovedKnowledgeItem.create(f.projectId, ProposalKind.DECISION, "승인 결정", evidenceIds = proof),
-        )
-        val task = knowledge.saveItem(
-            ApprovedKnowledgeItem.create(
-                f.projectId,
-                ProposalKind.ACTION_ITEM,
-                "승인 업무",
-                taskStatus = KnowledgeTaskStatus.OPEN,
-                assigneeText = "담당 팀",
-                dueText = "다음 회의 전",
-                evidenceIds = proof,
-            ),
+        val segmentId = requireNotNull(segment.id)
+        val proof = listOf(ReviewCitation(segmentId, CitationRole.SUPPORTS))
+        val task = fixtures.task(f.projectId, "승인 업무", approvalId = approval.id)
+        val taskId = requireNotNull(task.id)
+        fun reviewItem(kind: ProposalKind, content: String) =
+            MeetingReviewItem(TSID.Factory.getTsid().toString(), 1, kind, content, true, proof, null, null)
+        val decision = reviewItem(ProposalKind.DECISION, "승인 결정")
+        val action = reviewItem(ProposalKind.ACTION_ITEM, "승인 업무")
+        reviews.save(
+            MeetingReview.create(f.noteId, listOf(decision, action)).apply {
+                linkTask(action.itemId, taskId, task.revision)
+                approve(approval.id)
+            },
         )
         knowledge.saveRelation(
-            ApprovedKnowledgeRelation.create(
+            KnowledgeRelation.create(
                 f.projectId, approval.id,
-                KnowledgeReference(
-                    requireNotNull(task.id),
-                    1,
-                ),
-                KnowledgeReference(requireNotNull(decision.id), 1),
-                "FUTURE_CONNECTION", "당시 표시 이름", 3, "승인 이유", "조건을 따로 보존합니다", evidenceIds = proof,
+                KnowledgeEndpoint(KnowledgeEndpointKind.TASK, taskId),
+                KnowledgeEndpoint(KnowledgeEndpointKind.NODE, decision.itemId),
+                "FUTURE_CONNECTION", "당시 표시 이름", 3, "승인 이유", "조건을 따로 보존합니다", listOf(segmentId),
             ),
         )
         TransactionTemplate(transactions).executeWithoutResult {
-            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval(0)
+            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval()
         }
         val result = read(f.userId, f.workspaceId, f.projectId).current()
         assertThat(result.approvalVersion).isEqualTo(1)
-        assertThat(result.items).hasSize(2)
+        // 할 일로 편입된 검토 항목은 노드가 아닙니다. 노드 하나와 할 일 하나입니다.
+        assertThat(result.items.map { it.reference.itemId }).containsExactlyInAnyOrder(decision.itemId, taskId)
+        assertThat(result.items).allSatisfy { assertThat(it.evidence).containsExactly(segmentId) }
+        assertThat(result.relations.single().source.itemId).isEqualTo(taskId)
         assertThat(result.relations.single().kind).isEqualTo("FUTURE_CONNECTION")
         assertThat(result.relations.single().conditions).isEqualTo("조건을 따로 보존합니다")
         assertThat(result.evidence.single().text).isEqualTo("실제 합의")
         assertThat(result.evidence.single().originalProposalRef).isNull()
-    }
-
-    @Test
-    fun `없는 근거를 가리키는 항목은 DB 제약이 거절합니다`() {
-        val f = fixtures.memberWithNote()
-        assertThatThrownBy {
-            knowledge.saveItem(
-                ApprovedKnowledgeItem.create(
-                    f.projectId,
-                    ProposalKind.INSIGHT,
-                    "근거 누락",
-                    evidenceIds = listOf(TSID.Factory.getTsid().toString()),
-                ),
-            )
-        }.isInstanceOf(DataIntegrityViolationException::class.java)
     }
 
     @Test
@@ -142,8 +119,8 @@ class ReadProjectKnowledgeServiceIT(
                     TransactionTemplate(transactions).executeWithoutResult {
                         requireNotNull(
                             projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId),
-                        ).advanceApproval(0)
-                        knowledge.saveItem(ApprovedKnowledgeItem.create(f.projectId, ProposalKind.DECISION, "후속 승인"))
+                        ).advanceApproval()
+                        fixtures.task(f.projectId, "후속 승인")
                     }
                 }.get(10, TimeUnit.SECONDS)
                 assertThat(handler(f.userId, f.workspaceId, f.projectId)).isEqualTo(before)

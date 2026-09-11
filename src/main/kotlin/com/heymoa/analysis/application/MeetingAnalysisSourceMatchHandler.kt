@@ -9,24 +9,18 @@ import com.heymoa.analysis.infra.ai.MeetingAnalysisRequestReader
 import com.heymoa.common.domain.reject
 import org.springframework.stereotype.Component
 
+/** 영수증이 보관한 요청의 실행인지 봅니다. 요청은 이전 실행을 재사용하지 않으므로 이전 실행·재사용 결과가 실려 오면 어긋난 것입니다. */
 @Component
-class MeetingAnalysisSourceMatchHandler(
-    private val reader: MeetingAnalysisRequestReader,
-    private val previousResults: MeetingAnalysisPreviousResultHandler,
-) {
+class MeetingAnalysisSourceMatchHandler(private val reader: MeetingAnalysisRequestReader) {
     fun match(request: MeetingAnalysisRequest, receipt: MeetingAnalysisReceipt): MeetingAnalysisInputScope {
         val scope = reader.read(request.requestBody)
-        val previous = previousResults.callback(scope.previousRunId)
         reject(
             MeetingAnalysisConflictReason.REQUEST_ID to (receipt.requestId != scope.requestId),
             MeetingAnalysisConflictReason.NOTE to (receipt.noteId != scope.noteId),
             MeetingAnalysisConflictReason.PROJECT to (receipt.projectId != scope.projectId),
             MeetingAnalysisConflictReason.REQUESTED_REGIONS to (receipt.requestedRegions != scope.requestedRegions),
-            MeetingAnalysisConflictReason.PREVIOUS_RUN to (receipt.previousRunId != scope.previousRunId),
-            MeetingAnalysisConflictReason.RETAINED_RESULTS to
-                (receipt.retainedResults != previousResults.retained(previous, scope.requestedRegions)),
-            MeetingAnalysisConflictReason.INPUT_VERSION to
-                (previous != null && receipt.inputVersion != previous.inputVersion),
+            MeetingAnalysisConflictReason.PREVIOUS_RUN to (receipt.previousRunId != null),
+            MeetingAnalysisConflictReason.RETAINED_RESULTS to receipt.hasRetainedResults,
         ) { MeetingAnalysisRequestConflictException(it) }
         return scope
     }

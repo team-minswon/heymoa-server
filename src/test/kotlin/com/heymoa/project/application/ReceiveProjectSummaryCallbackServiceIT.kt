@@ -3,17 +3,21 @@ package com.heymoa.project.application
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
+import com.heymoa.analysis.application.MeetingReviewRepository
+import com.heymoa.analysis.domain.MeetingReview
+import com.heymoa.analysis.domain.MeetingReviewItem
+import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.project.application.dto.UpdateProjectCommand
 import com.heymoa.project.application.exception.ProjectAnalysisResultInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
-import com.heymoa.project.domain.ApprovedKnowledgeEvidence
-import com.heymoa.project.domain.ApprovedKnowledgeItem
-import com.heymoa.project.domain.ApprovedKnowledgeRelation
-import com.heymoa.project.domain.KnowledgeReference
+import com.heymoa.project.domain.KnowledgeEndpoint
+import com.heymoa.project.domain.KnowledgeEndpointKind
+import com.heymoa.project.domain.KnowledgeRelation
 import com.heymoa.project.domain.ProjectConceptSummaryStatus
 import com.heymoa.project.infra.ai.ProjectAnalysisResponseReader
 import com.heymoa.project.infra.ai.ProjectSummaryRequestReader
 import com.heymoa.project.presentation.api.ProjectAnalysisCallbackReader
+import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
@@ -44,7 +48,8 @@ class ReceiveProjectSummaryCallbackServiceIT(
     private val fixtures: Fixtures,
     private val mapper: ObjectMapper,
     private val callbackReader: ProjectAnalysisCallbackReader,
-    private val knowledge: ApprovedKnowledgeRepository,
+    private val knowledge: ProjectKnowledgeRepository,
+    private val reviews: MeetingReviewRepository,
     private val projects: ProjectRepository,
     private val sessions: TranscriptionSessionRepository,
     private val segments: TranscriptSegmentRepository,
@@ -57,36 +62,30 @@ class ReceiveProjectSummaryCallbackServiceIT(
         val f = fixtures.memberWithNote()
         val approval = fixtures.meetingApproval(f)
         val session = sessions.save(TranscriptionSession.create(f.noteId, Instant.now()))
-        val segment = segments.save(TranscriptSegment.create(requireNotNull(session.id), f.noteId, 1, "승인 근거", 0, 100))
-        val evidence = knowledge.saveEvidence(
-            ApprovedKnowledgeEvidence.create(
-                f.projectId,
-                approval.id,
-                f.noteId,
-                requireNotNull(segment.id),
-                segment.text,
-            ),
+        val evidenceId = requireNotNull(
+            segments.save(TranscriptSegment.create(requireNotNull(session.id), f.noteId, 1, "승인 근거", 0, 100)).id,
         )
-        val item = knowledge.saveItem(
-            ApprovedKnowledgeItem.create(
-                f.projectId,
-                ProposalKind.DECISION,
-                "승인 결정",
-                evidenceIds = listOf(requireNotNull(evidence.id)),
-            ),
+        val item = MeetingReviewItem(
+            TSID.Factory.getTsid().toString(),
+            1,
+            ProposalKind.DECISION,
+            "승인 결정",
+            true,
+            listOf(ReviewCitation(evidenceId, CitationRole.SUPPORTS)),
+            null,
+            null,
         )
+        reviews.save(MeetingReview.create(f.noteId, listOf(item)).apply { approve(approval.id) })
+        val task = fixtures.task(f.projectId, approvalId = approval.id)
         TransactionTemplate(transactions).executeWithoutResult {
-            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval(0)
+            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval()
         }
         knowledge.saveRelation(
-            ApprovedKnowledgeRelation.create(
+            KnowledgeRelation.create(
                 f.projectId, approval.id,
-                KnowledgeReference(
-                    requireNotNull(item.id),
-                    1,
-                ),
-                KnowledgeReference(requireNotNull(item.id), 1),
-                "FUTURE_RELATION", "당시 이름", 3, "당시 근거", "승인된 조건", evidenceIds = listOf(requireNotNull(evidence.id)),
+                KnowledgeEndpoint(KnowledgeEndpointKind.NODE, item.itemId),
+                KnowledgeEndpoint(KnowledgeEndpointKind.TASK, requireNotNull(task.id)),
+                "FUTURE_RELATION", "당시 이름", 3, "당시 근거", "승인된 조건", listOf(evidenceId),
             ),
         )
         val id = TSID.Factory.getTsid().toString()
@@ -99,9 +98,9 @@ class ReceiveProjectSummaryCallbackServiceIT(
         val source = mapper.createObjectNode().put("type", "APPROVED").apply {
             set<ObjectNode>(
                 "item",
-                mapper.createObjectNode().put("type", "APPROVED").put("itemId", item.id).put("revision", 1L),
+                mapper.createObjectNode().put("type", "APPROVED").put("itemId", item.itemId).put("revision", 1L),
             )
-            putArray("evidence").add(evidence.id)
+            putArray("evidence").add(evidenceId)
         }
         statement.putArray("sources").add(source)
         val invalid = callback.deepCopy()
@@ -115,8 +114,8 @@ class ReceiveProjectSummaryCallbackServiceIT(
         val stored = summaryViews.find(
             f.projectId,
         )?.lastSuccess?.summary?.statements?.single()?.sources?.single()
-        assertThat(stored?.item?.itemId).isEqualTo(item.id)
-        assertThat(stored?.evidence).containsExactly(evidence.id)
+        assertThat(stored?.item?.itemId).isEqualTo(item.itemId)
+        assertThat(stored?.evidence).containsExactly(evidenceId)
     }
 
     @Test
@@ -232,11 +231,9 @@ class ReceiveProjectSummaryCallbackServiceIT(
     }
 
     private fun receive(requestId: String, callback: JsonNode) {
-        val command = (
-            callbackReader.read(
-                callback.toString(),
-            ) as ProjectAnalysisCallbackReader.Callback.Summary
-            ).command
+        val command = callbackReader.read(
+            callback.toString(),
+        )
         receive.invoke(requestId, command)
     }
 
