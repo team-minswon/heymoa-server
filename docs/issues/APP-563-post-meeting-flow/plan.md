@@ -128,6 +128,9 @@ UNCERTAIN 은 검토 화면 표시로만 둔다.
 
 ### 2-4. 계기·흐름 상태·재요청
 
+두 번에 나눈다. **2-4a** 는 화자 분리 완료 이벤트와 커밋 뒤 자동 요청(`RequestMeetingAnalysisHandler`·리스너, 테스트 프로필에서는
+`analysis.auto-request: false`)이고, **2-4b** 가 콜백 수신 때 검토본 생성·공개 생성 경로 제거·흐름 상태·재요청이다.
+
 - 바꾸는 것: spec 「계기와 전송」「흐름 상태」「분석 결과와 검토본」의 검토본 생성.
   - `ReceiveDiarizationResultService` 가 `completeMapping` 한 트랜잭션에서 화자 분리 완료 이벤트를 낸다. `awaitReview(FAILED)` 는 내지 않는다
   - analysis 도메인 리스너가 화자 분리 완료 이벤트와, 화자 분리 잡이 없는 노트의 회의 종료 이벤트를 `AFTER_COMMIT` 에서 받아

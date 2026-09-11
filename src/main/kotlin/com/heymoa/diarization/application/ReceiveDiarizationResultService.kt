@@ -1,11 +1,13 @@
 package com.heymoa.diarization.application
 
+import com.heymoa.diarization.application.event.DiarizationCompletedEvent
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.domain.DiarizationTurn
 import com.heymoa.diarization.domain.SpeakerLabel
 import com.heymoa.diarization.infra.pyannote.dto.DiarizationApiResult
 import com.heymoa.transcription.domain.CaptureContract
 import org.slf4j.LoggerFactory
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -22,6 +24,7 @@ class ReceiveDiarizationResultService(
     private val turnRepository: DiarizationTurnRepository,
     private val planFactory: MergePlanFactory,
     private val mapSpeakers: MapSpeakersToSegmentsHandler,
+    private val events: ApplicationEventPublisher,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -52,6 +55,7 @@ class ReceiveDiarizationResultService(
         if (turns.isEmpty()) {
             val mapped = mapSpeakers.map(requireNotNull(job.id), job.noteId)
             job.completeMapping(mapped.segments, clock.instant())
+            events.publishEvent(DiarizationCompletedEvent(job.noteId))
             log.info("화자 분리 완료 (turn 없음): jobId={}", job.id)
             return true
         }
@@ -81,6 +85,7 @@ class ReceiveDiarizationResultService(
         // **저장한 다음에 붙인다.** 매핑이 turn 을 다시 읽으므로 순서가 뒤바뀌면 0건이 나온다
         val mapped = mapSpeakers.map(requireNotNull(job.id), job.noteId)
         job.completeMapping(mapped.segments, clock.instant())
+        events.publishEvent(DiarizationCompletedEvent(job.noteId))
         log.info(
             "화자 분리 완료: jobId={}, turns={}/{}, mappedSegments={}",
             job.id,
