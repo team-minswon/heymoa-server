@@ -3,7 +3,9 @@ package com.heymoa.analysis.presentation.api
 import com.fasterxml.jackson.core.JsonProcessingException
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
+import com.heymoa.analysis.application.MeetingRelationsResultReader
 import com.heymoa.analysis.application.dto.MeetingAnalysisResult
+import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.analysis.application.dto.ReceiveMeetingAnalysisCommand
 import com.heymoa.analysis.application.exception.MeetingAnalysisResultInvalidException
 import com.heymoa.analysis.application.exception.rejectReasons
@@ -26,9 +28,16 @@ class MeetingAnalysisCallbackReader(
     mapper: ObjectMapper,
     private val receipts: MeetingAnalysisResponseReader,
     private val validator: Validator,
-) {
+) : MeetingRelationsResultReader {
     private val relations = mapper.heymoaAiReader(MeetingRelationsResultRequest::class.java)
     private val evaluation = mapper.heymoaAiReader(MeetingEvaluationResultRequest::class.java)
+
+    override fun relations(callbackBody: String): MeetingRelationsResult? {
+        val node = receipts.payload(callbackBody).regions
+            .singleOrNull { it.region == MeetingAnalysisRegion.RELATIONS && it.status == MeetingRegionStatus.SUCCEEDED }
+            ?.result ?: return null
+        return result(MeetingAnalysisRegion.RELATIONS, node) as MeetingRelationsResult
+    }
 
     fun read(body: String): ReceiveMeetingAnalysisCommand {
         val payload = receipts.payload(body)

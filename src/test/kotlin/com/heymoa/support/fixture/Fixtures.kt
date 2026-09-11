@@ -92,6 +92,7 @@ class Fixtures(
         reviewRevision: Long? = null,
         relations: MeetingRegionStatus = MeetingRegionStatus.SUCCEEDED,
         callback: Boolean = true,
+        relationsResult: String? = null,
     ): MeetingAnalysisRequest {
         val noteId = requireNotNull(note.id)
         val requestId = TSID.Factory.getTsid().toString()
@@ -101,7 +102,8 @@ class Fixtures(
         val body = """{"requestId":"$requestId","previousRunId":null,"requestedRegions":["RELATIONS","EVALUATION"],""" +
             """"inputs":{"noteId":"$noteId","projectId":"${note.projectId}",$review"proposals":[],"utterances":[]}}"""
         val relationsRegion = if (relations == MeetingRegionStatus.SUCCEEDED) {
-            """{"region":"RELATIONS","status":"SUCCEEDED","resultVersion":"${TSID.Factory.getTsid()}"}"""
+            """{"region":"RELATIONS","status":"SUCCEEDED","resultVersion":"${TSID.Factory.getTsid()}"""" +
+                (relationsResult?.let { ""","result":$it""" } ?: "") + "}"
         } else {
             """{"region":"RELATIONS","status":"FAILED","error":{"code":"MODEL","message":"fixture"}}"""
         }

@@ -8,7 +8,7 @@ import com.heymoa.analysis.application.dto.UpdateMeetingReviewItemCommand
 import com.heymoa.analysis.application.exception.MeetingReviewConflictException
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.exception.NotMeetingStarterException
-import com.heymoa.project.application.dto.MeetingApprovalBasisCommand
+import com.heymoa.project.application.dto.ApproveMeetingReviewCommand
 import com.heymoa.project.application.dto.MeetingApprovalResult
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.domain.KnowledgeReference
@@ -46,8 +46,7 @@ class MeetingApprovalStorageIT(
     private val transactions: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
     private lateinit var f: MemberWithNote
-    private lateinit var basis: MeetingApprovalBasisCommand
-    private lateinit var requestId: String
+    private lateinit var command: ApproveMeetingReviewCommand
     private lateinit var reviewItem: KnowledgeReference
 
     @BeforeEach
@@ -59,9 +58,14 @@ class MeetingApprovalStorageIT(
         val empty = createReview(f.userId, f.noteId)
         val review = add(f.userId, f.noteId, empty.revision, ProposalKind.INSIGHT, "사람의 검토 항목")
         reviewItem = KnowledgeReference(review.items.single().itemId, 1)
-        requestId = id()
-        basis = MeetingApprovalBasisCommand(
-            f.userId, f.workspaceId, f.projectId, f.noteId, 0, 0, review.id, review.revision, id(), id(), id(),
+        command = ApproveMeetingReviewCommand(
+            f.userId,
+            f.noteId,
+            id(),
+            review.id,
+            review.revision,
+            emptyList(),
+            "선택한 승인 요청",
         )
     }
 
@@ -71,10 +75,10 @@ class MeetingApprovalStorageIT(
         assertThat(result.approvalVersion).isEqualTo(1)
         assertThat(result.items).containsExactly(MeetingApprovedItem(reviewItem, reviewItem))
         TransactionTemplate(transactions).executeWithoutResult {
-            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval(1)
+            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval()
         }
         TransactionTemplate(transactions).executeWithoutResult {
-            assertThat(basisHandler.replay(basis, requestId, "선택한 승인 요청")).isEqualTo(result)
+            assertThat(basisHandler.replay(command)).isEqualTo(result)
         }
         assertThat(approvals.findByNoteId(f.noteId)?.approvalVersion).isEqualTo(result.approvalVersion)
         assertThat(approvals.count()).isEqualTo(1)
@@ -83,25 +87,25 @@ class MeetingApprovalStorageIT(
     @Test
     fun `확정한 검토본은 항목 추가와 기존 항목 수정을 모두 거절합니다`() {
         save()
-        assertThatThrownBy { add(f.userId, f.noteId, basis.reviewRevision, ProposalKind.INSIGHT, "추가") }
+        assertThatThrownBy { add(f.userId, f.noteId, command.reviewRevision, ProposalKind.INSIGHT, "추가") }
             .isInstanceOf(MeetingReviewConflictException::class.java)
         assertThatThrownBy {
             update(
                 f.userId,
                 f.noteId,
                 reviewItem.itemId,
-                UpdateMeetingReviewItemCommand(basis.reviewRevision, 1, content = "확정 뒤 변경"),
+                UpdateMeetingReviewItemCommand(command.reviewRevision, 1, content = "확정 뒤 변경"),
             )
         }.isInstanceOf(MeetingReviewConflictException::class.java)
         assertThat(reviews.findByNoteId(f.noteId)?.items?.single()?.content).isEqualTo("사람의 검토 항목")
     }
 
     @Test
-    fun `다른 요청 ID의 재확정과 같은 ID의 선택 변경은 거절합니다`() {
+    fun `다른 요청 ID의 재확정과 같은 ID의 본문 변경은 거절합니다`() {
         save()
-        listOf(id() to "선택한 승인 요청", requestId to "다른 승인 선택").forEach { (request, body) ->
+        listOf(command.copy(requestId = id()), command.copy(requestBody = "다른 승인 선택")).forEach { other ->
             assertThatThrownBy {
-                TransactionTemplate(transactions).executeWithoutResult { basisHandler.replay(basis, request, body) }
+                TransactionTemplate(transactions).executeWithoutResult { basisHandler.replay(other) }
             }.isInstanceOf(ProjectKnowledgeConflictException::class.java)
         }
         assertThat(approvals.count()).isEqualTo(1)
@@ -113,7 +117,7 @@ class MeetingApprovalStorageIT(
         val peer = fixtures.addMember(f.workspace)
         assertThatThrownBy {
             TransactionTemplate(transactions).executeWithoutResult {
-                basisHandler.replay(basis.copy(requestedBy = requireNotNull(peer.id)), requestId, "선택한 승인 요청")
+                basisHandler.replay(command.copy(requestedBy = requireNotNull(peer.id)))
             }
         }.isInstanceOf(NotMeetingStarterException::class.java)
     }
@@ -122,7 +126,7 @@ class MeetingApprovalStorageIT(
     fun `실제 저장 후 실패하면 승인 기록 할 일 프로젝트 판과 확정 표시가 모두 롤백됩니다`() {
         assertThatThrownBy {
             TransactionTemplate(transactions).executeWithoutResult {
-                record(requestId)
+                record(command)
                 approvals.flush()
                 throw ProjectKnowledgeConflictException()
             }
@@ -139,7 +143,7 @@ class MeetingApprovalStorageIT(
         val pool = Executors.newFixedThreadPool(2)
         val start = CountDownLatch(1)
         try {
-            val futures = listOf(requestId, id()).map { request ->
+            val futures = listOf(command, command.copy(requestId = id())).map { request ->
                 pool.submit<Boolean> {
                     start.await()
                     try {
@@ -158,13 +162,14 @@ class MeetingApprovalStorageIT(
         }
     }
 
-    private fun save() = requireNotNull(TransactionTemplate(transactions).execute { record(requestId) })
+    private fun save() = requireNotNull(TransactionTemplate(transactions).execute { record(command) })
 
-    private fun record(request: String): MeetingApprovalResult {
-        basisHandler.replay(basis, request, "선택한 승인 요청")?.let { return it }
+    /** 확정 트랜잭션의 저장 부분만 흉내 낸다. 분석 결과 대조는 [ApproveMeetingReviewServiceIT] 가 본다. */
+    private fun record(request: ApproveMeetingReviewCommand): MeetingApprovalResult {
+        basisHandler.replay(request)?.let { return it }
         val project = requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId))
         val review = requireNotNull(reviews.findByNoteIdForUpdate(f.noteId))
-        return record(project, review, 0, request, f.userId, "선택한 승인 요청") { approvalId ->
+        return record(project, review, request.requestId, f.userId, request.requestBody) { approvalId ->
             fixtures.task(f.projectId, "승인한 할 일", approvalId = approvalId)
         }
     }
