@@ -178,6 +178,17 @@ spec `a549e0f` 의 `PersonAssigneeBody`·`SpeakerLabelAssigneeBody`·`CalendarDa
 - 지우는 테스트: 부분 재생성 IT, 검토본 교환 API 테스트와 그 fixture, 검토본 스냅샷을 싣는 요청을 보던 검토 서비스 IT 사례
 - 검증: `./gradlew test --tests '*MeetingAnalysis*' --tests '*MeetingReview*' --tests '*Approv*' --tests '*RequestMeetingAnalysis*'`
 
+### 2-7a. 분석 요청 입력
+
+APP-569 `a549e0f` 제안 파일 이름대로 요청을 바꾼다. AI 는 이 필드들을 필수로 받는다.
+
+- 최상위: `workspaceId`(노트의 프로젝트의 워크스페이스)·`requestedBy`(요청 보관자, 자동 계기는 회의 시작자). 결과를 바꾸지 않아 `inputs` 밖
+- `inputs`: `analysisDate`(회의 종료 시각의 `Asia/Seoul` 날짜)·`approvalVersion`(같은 읽기의 프로젝트 판)·`participants`
+  (참여 행의 계정 또는 임시 참여자와 이름, `{type, id, name}`)·`agendas`(2-6 전까지 빈 목록)·발화마다 `startedAtMs`
+- 화자 id 는 지정과 무관하게 `label:{라벨}` 이고, 라벨 없는 발화는 null 이다. `speakers` 의 이름은 라벨 지정 참여자의 이름
+- 요청 영역에 SUMMARY 를 더한다. 콜백의 SUMMARY 결과는 모양을 보지 않고 원문으로만 보관한다(읽는 쪽은 2-8)
+- 검증: `./gradlew test --tests '*MeetingAnalysis*' --tests '*RequestMeetingAnalysis*' --tests '*ExposedEnumContract*'`
+
 ## 2단계 남은 조각
 
 spec 이 `docs/app-563/post-meeting-flow @ 2d08d80` 에서 간소화안으로 바뀌었다 — 확정 전 비교와 확정 뒤 재점검이 없고, 사람이 검토에서

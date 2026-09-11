@@ -12,6 +12,9 @@ import java.time.Instant
 data class MeetingAnalysisSource(
     val noteId: String,
     val projectId: String,
+    val workspaceId: String,
+    /** 같은 읽기의 프로젝트 판. AI 가 자기 지식 색인 판과 비교해 다시 읽을지 정한다. */
+    val approvalVersion: Long,
     val meetingStatus: MeetingStatus,
     val meetingEndedAt: Instant?,
     val contents: Contents,
@@ -50,5 +53,7 @@ data class MeetingAnalysisSource(
 
     data class LabelAssignment(val label: String, val participantId: String?, val editedByUserId: String)
     data class SegmentAssignment(val segmentId: String, val participantId: String, val editedByUserId: String)
-    data class Participant(val participantId: String, val name: String)
+
+    /** 그 회의의 참여 행. 주인은 계정([userId])과 임시 참여자([guestId]) 중 하나다. */
+    data class Participant(val participantId: String, val name: String, val userId: String?, val guestId: String?)
 }

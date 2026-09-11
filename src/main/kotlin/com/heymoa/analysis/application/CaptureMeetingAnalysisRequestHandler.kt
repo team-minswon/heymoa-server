@@ -32,7 +32,7 @@ class CaptureMeetingAnalysisRequestHandler(
             }
             return stored.requestBody
         }
-        val body = payloads.create(requestId, reader(userId, noteId))
+        val body = payloads.create(requestId, reader(userId, noteId), userId)
         requests.save(MeetingAnalysisRequest.create(requestId, noteId, userId, body))
         lifecycle.captured(requestId, noteId)
         return body

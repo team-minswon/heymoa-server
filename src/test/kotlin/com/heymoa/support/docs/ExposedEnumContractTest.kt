@@ -54,7 +54,7 @@ import org.junit.jupiter.api.Test
 class ExposedEnumContractTest {
     @Test
     fun `외부에 노출되는 도메인 enum의 값 집합은 계약이다`() {
-        assertThat(names<MeetingAnalysisRegion>()).containsExactly("RELATIONS", "EVALUATION")
+        assertThat(names<MeetingAnalysisRegion>()).containsExactly("RELATIONS", "EVALUATION", "SUMMARY")
         assertThat(names<MeetingAnalysisStatus>()).containsExactly("ACCEPTED", "RUNNING", "TERMINAL")
         assertThat(names<MeetingRegionStatus>()).containsExactly("PENDING", "SUCCEEDED", "FAILED")
         assertThat(names<MeetingRelationJudgment>()).containsExactly("PROPOSED", "UNCERTAIN")

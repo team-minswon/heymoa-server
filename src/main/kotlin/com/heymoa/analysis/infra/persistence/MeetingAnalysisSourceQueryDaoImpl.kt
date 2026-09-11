@@ -81,7 +81,9 @@ class MeetingAnalysisSourceQueryDaoImpl(
             },
             labels,
             overrides,
-            participants.resolve(noteId).map { MeetingAnalysisSource.Participant(it.participantId, it.name) },
+            participants.resolve(noteId).map {
+                MeetingAnalysisSource.Participant(it.participantId, it.name, it.userId, it.guestId)
+            },
         )
     }
 }

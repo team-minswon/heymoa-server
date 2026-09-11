@@ -46,7 +46,9 @@ class MeetingAnalysisCallbackReader(
             MeetingAnalysisRejectReason.RESULT_MISSING to
                 payload.regions.any { it.status == MeetingRegionStatus.SUCCEEDED && it.result == null },
         ) { MeetingAnalysisResultInvalidException(it) }
-        val results = payload.results().mapValues { (region, result) -> result(region, result) }
+        // ponytail: SUMMARY 는 모양을 보지 않고 콜백 원문으로만 보관한다. 노트 맥락(2-8)이 원문에서 꺼낸다 — 쓰는 쪽이 생기면 리더를 붙인다
+        val results = payload.results().filterKeys { it != MeetingAnalysisRegion.SUMMARY }
+            .mapValues { (region, result) -> result(region, result) }
         return ReceiveMeetingAnalysisCommand(payload.toReceipt(), results, body)
     }
 
@@ -58,6 +60,7 @@ class MeetingAnalysisCallbackReader(
             when (region) {
                 MeetingAnalysisRegion.RELATIONS -> relations.readValue<MeetingRelationsResultRequest>(node)
                 MeetingAnalysisRegion.EVALUATION -> evaluation.readValue<MeetingEvaluationResultRequest>(node)
+                MeetingAnalysisRegion.SUMMARY -> error("SUMMARY 결과는 읽지 않습니다.")
             }
         } catch (_: JsonProcessingException) {
             throw MeetingAnalysisResultInvalidException(MeetingAnalysisRejectReason.FORMAT_INVALID)

@@ -125,14 +125,17 @@ class MeetingAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
                                 .description("종결 실행만 수신합니다")
                                 .docsField(JsonFieldType.STRING, enumValues = listOf("TERMINAL")),
                             fieldWithPath("requestedRegions")
-                                .description("RELATIONS, EVALUATION 순서의 요청 영역")
+                                .description("RELATIONS, EVALUATION, SUMMARY 순서의 요청 영역")
                                 .type(JsonFieldType.ARRAY),
                             fieldWithPath("regions")
                                 .description("각 요청 영역의 성공 결과 또는 오류")
                                 .type(JsonFieldType.ARRAY),
                             fieldWithPath("regions[].region")
                                 .description("영역")
-                                .docsField(JsonFieldType.STRING, enumValues = listOf("RELATIONS", "EVALUATION")),
+                                .docsField(
+                                    JsonFieldType.STRING,
+                                    enumValues = listOf("RELATIONS", "EVALUATION", "SUMMARY"),
+                                ),
                             fieldWithPath("regions[].status")
                                 .description("영역별 종결 상태")
                                 .docsField(JsonFieldType.STRING, enumValues = listOf("SUCCEEDED", "FAILED")),
@@ -159,7 +162,10 @@ class MeetingAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
                                 .type(JsonFieldType.ARRAY),
                             fieldWithPath("retainedResults[].region")
                                 .description("미요청 성공 영역")
-                                .docsField(JsonFieldType.STRING, enumValues = listOf("RELATIONS", "EVALUATION"))
+                                .docsField(
+                                    JsonFieldType.STRING,
+                                    enumValues = listOf("RELATIONS", "EVALUATION", "SUMMARY"),
+                                )
                                 .optional(),
                             tsidField("retainedResults[].runId", "최초 성공 실행", DocsFixtures.NOTE_ID, optional = true),
                             tsidField(

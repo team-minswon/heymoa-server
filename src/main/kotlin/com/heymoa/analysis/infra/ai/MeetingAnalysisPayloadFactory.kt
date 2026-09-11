@@ -2,29 +2,37 @@ package com.heymoa.analysis.infra.ai
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.analysis.application.dto.MeetingAnalysisSource
+import com.heymoa.analysis.domain.AssigneeType
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.domain.MeetingStatus
 import org.springframework.stereotype.Component
+import java.time.ZoneId
 
 @Component
 class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private val properties: AnalysisProperties) {
-    /** 요청은 매번 모든 영역이고 이전 실행을 재사용하지 않는다. nullable 필드는 부재와 구분해 null 을 그대로 둔다. */
-    fun create(requestId: String, source: MeetingAnalysisSource): String {
+    private val analysisZone = ZoneId.of("Asia/Seoul")
+
+    /**
+     * 요청은 매번 모든 영역이고 이전 실행을 재사용하지 않는다. nullable 필드는 부재와 구분해 null 을 그대로 둔다.
+     * [requestedBy] 와 `workspaceId` 는 AI 가 서버 내부 지식 조회에 쓰는 권한 문맥이라 결과를 바꾸지 않아 `inputs` 밖에 둔다.
+     */
+    fun create(requestId: String, source: MeetingAnalysisSource, requestedBy: String): String {
         val facts = source.contents
         val ended = source.meetingStatus == MeetingStatus.ENDED
         val names = facts.participants.associate { it.participantId to it.name }
         val labels = facts.labelAssignments.associate { it.label to it.participantId }
         val speakers = linkedMapOf<String, String?>()
         val utterances = facts.utterances.map { utterance ->
-            val participant = utterance.assignedParticipantId ?: labels[utterance.speakerLabel]
-            val speaker = participant?.let { "participant:$it" } ?: utterance.speakerLabel?.let { "label:$it" }
-            if (speaker != null) speakers[speaker] = participant?.let { names[it] }
+            // 화자 id 는 지정과 무관하게 라벨이다. AI 담당이 라벨을 가리키면 서버가 조회 때 그 노트의 화자 지정으로 푼다
+            val speaker = utterance.speakerLabel?.let { "label:$it" }
+            if (speaker != null) speakers[speaker] = labels[utterance.speakerLabel]?.let { names[it] }
             mapOf(
                 "id" to utterance.segmentId,
                 "sequence" to utterance.sequence,
                 "text" to utterance.text,
                 "speakerId" to speaker,
+                "startedAtMs" to utterance.startedAtMs,
             )
         }
         val proposals = facts.proposals.map { proposal ->
@@ -63,10 +71,21 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
             "proposals" to proposals,
             "utterances" to utterances,
             "speakers" to speakers.map { (id, name) -> mapOf("id" to id, "name" to name) },
+            "analysisDate" to source.meetingEndedAt?.atZone(analysisZone)?.toLocalDate()?.toString(),
+            "approvalVersion" to source.approvalVersion,
+            "participants" to facts.participants.mapNotNull { participant ->
+                val owner = participant.userId?.let { AssigneeType.USER to it }
+                    ?: participant.guestId?.let { AssigneeType.GUEST to it }
+                owner?.let { (type, id) -> mapOf("type" to type, "id" to id, "name" to participant.name) }
+            }.distinct(),
+            // 사전 안건은 2-6 이 채운다
+            "agendas" to emptyList<Map<String, String>>(),
         )
         return mapper.writeValueAsString(
             mapOf(
                 "requestId" to requestId,
+                "workspaceId" to source.workspaceId,
+                "requestedBy" to requestedBy,
                 "previousRunId" to null,
                 "requestedRegions" to MeetingAnalysisRegion.entries,
                 "callbackUrl" to "${properties.ai.callbackBaseUrl}/internal/v1/callbacks/meeting-analyses/$requestId",

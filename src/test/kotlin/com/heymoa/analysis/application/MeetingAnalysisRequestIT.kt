@@ -37,6 +37,9 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class MeetingAnalysisRequestIT(
+    private val noteParticipants: com.heymoa.note.application.NoteParticipantRepository,
+    private val speakerLabels: com.heymoa.diarization.application.SpeakerAssignmentRepository,
+    private val projectRepository: com.heymoa.project.application.ProjectRepository,
     private val capture: CaptureMeetingAnalysisRequestService,
     private val dispatch: DispatchMeetingAnalysisRequestHandler,
     private val receiver: ReceiveMeetingAnalysisCallbackService,
@@ -270,6 +273,57 @@ class MeetingAnalysisRequestIT(
         assertThat(
             mapper.readTree(requests.findById(id)?.callbackBody)["regions"][0]["result"]["relations"][0],
         ).isEqualTo(relation)
+    }
+
+    @Test
+    fun `화자 id 는 지정과 무관하게 라벨이고 참여자·기준 날짜·프로젝트 판·권한 문맥을 싣습니다`() {
+        val fixture = fixtures.memberWithNote()
+        val note = requireNotNull(notes.findById(fixture.noteId))
+        note.startMeetingBy(fixture.userId)
+        note.endMeetingBy(fixture.userId, Instant.now())
+        notes.save(note)
+        val session = sessions.save(TranscriptionSession.create(fixture.noteId, Instant.now()))
+        segments.save(
+            TranscriptSegment.create(requireNotNull(session.id), fixture.noteId, 1, "라벨 발화", 1_500, 2_000).apply {
+                assignSpeaker("S1")
+            },
+        )
+        val participant = noteParticipants.saveAll(
+            listOf(com.heymoa.note.domain.NoteParticipant.member(fixture.noteId, fixture.userId)),
+        ).single()
+        speakerLabels.save(
+            com.heymoa.diarization.domain.SpeakerAssignment.create(
+                fixture.noteId,
+                "S1",
+                participant.id,
+                fixture.userId,
+            ),
+        )
+
+        val body = mapper.readTree(capture(fixture.userId, fixture.noteId, TestTsid.of("label-first")))
+
+        assertThat(body["workspaceId"].textValue()).isEqualTo(fixture.workspaceId)
+        assertThat(body["requestedBy"].textValue()).isEqualTo(fixture.userId)
+        assertThat(
+            body["requestedRegions"].map {
+                it.textValue()
+            },
+        ).containsExactly("RELATIONS", "EVALUATION", "SUMMARY")
+        val input = body["inputs"]
+        val utterance = input["utterances"].single()
+        assertThat(utterance["speakerId"].textValue()).isEqualTo("label:S1")
+        assertThat(utterance["startedAtMs"].longValue()).isEqualTo(1_500)
+        assertThat(input["speakers"].single()["name"].textValue()).isEqualTo(fixture.user.name)
+        val person = input["participants"].single()
+        assertThat(person["type"].textValue()).isEqualTo("USER")
+        assertThat(person["id"].textValue()).isEqualTo(fixture.userId)
+        assertThat(person["name"].textValue()).isEqualTo(fixture.user.name)
+        assertThat(input["agendas"].isArray && input["agendas"].isEmpty).isTrue()
+        val endedAt = requireNotNull(requireNotNull(notes.findById(fixture.noteId)).meetingEndedAt)
+        assertThat(input["analysisDate"].textValue())
+            .isEqualTo(endedAt.atZone(java.time.ZoneId.of("Asia/Seoul")).toLocalDate().toString())
+        assertThat(input["approvalVersion"].longValue())
+            .isEqualTo(requireNotNull(projectRepository.findById(fixture.projectId)).approvalVersion)
     }
 
     private fun response(requestBody: String, terminal: Boolean): ObjectNode =
