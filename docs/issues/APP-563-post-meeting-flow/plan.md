@@ -231,6 +231,14 @@ APP-569 `a549e0f` 의 `MeetingRelationsBody` 셋을 받는다. 서버는 관계 
 - 확정 IT 는 실제 원장 명제를 만들고 검토 항목이 그 판을 기억하게 다시 쓴다
 - 검증: `./gradlew test --tests '*Approv*' --tests '*MeetingAnalysis*' --tests '*ReceiveMeetingAnalysisCallback*' --tests '*MeetingReview*'`
 
+### 2-7-4. action-context 제거
+
+`GET /internal/v1/notes/{noteId}/review-items/{itemId}/action-context` 는 부르는 곳이 없다(heymoa-ai 포함). spec 성공 기준에서 빼고
+(`docs/app-563/post-meeting-flow @ b0c6b68`) 경로 전체를 지운다(사용자 결정).
+
+- 컨트롤러·서비스·조회 DAO·지표·요청·응답 DTO, 예외 셋과 오류 코드 `ACTION_CONTEXT_*` 셋, 테스트 셋
+- 검증: `./gradlew spotlessCheck build` 와 `clean openapi3` — 내부 경로 하나와 오류 코드 셋이 계약에서 빠진다
+
 ## 2단계 남은 조각
 
 spec 이 `docs/app-563/post-meeting-flow @ 2d08d80` 에서 간소화안으로 바뀌었다 — 확정 전 비교와 확정 뒤 재점검이 없고, 사람이 검토에서

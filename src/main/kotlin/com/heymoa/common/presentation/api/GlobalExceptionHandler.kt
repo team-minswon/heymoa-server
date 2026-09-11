@@ -8,9 +8,6 @@ import com.heymoa.agentchat.application.exception.AgentChatTurnNotFoundException
 import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
 import com.heymoa.agentchat.application.exception.NotApprovalOwnerException
 import com.heymoa.agentchat.application.exception.ScopeOutOfWorkspaceException
-import com.heymoa.analysis.application.exception.ActionContextConflictException
-import com.heymoa.analysis.application.exception.ActionContextLimitExceededException
-import com.heymoa.analysis.application.exception.ActionContextSourceUnavailableException
 import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
@@ -98,9 +95,6 @@ class GlobalExceptionHandler {
         }
 
         val errorType = when (e) {
-            is ActionContextConflictException -> AppErrorType.ACTION_CONTEXT_CONFLICT
-            is ActionContextLimitExceededException -> AppErrorType.ACTION_CONTEXT_LIMIT_EXCEEDED
-            is ActionContextSourceUnavailableException -> AppErrorType.ACTION_CONTEXT_SOURCE_UNAVAILABLE
             is InvalidRefreshTokenException -> AppErrorType.INVALID_REFRESH_TOKEN
             is UserNotFoundException -> AppErrorType.USER_NOT_FOUND
             is WorkspaceNotFoundException -> AppErrorType.WORKSPACE_NOT_FOUND
