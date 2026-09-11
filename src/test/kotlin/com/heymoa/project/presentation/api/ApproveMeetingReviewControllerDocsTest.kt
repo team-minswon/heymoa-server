@@ -42,7 +42,8 @@ class ApproveMeetingReviewControllerDocsTest : AbstractDocsTest() {
     private lateinit var approve: ApproveMeetingReviewService
 
     private val description = "회의 시작자가 검토본을 확정합니다. 비교 제안 중 고른 관계·효과를 비교 결과와 같은 모양으로 보내면 " +
-        "승인 항목·근거·관계·승인 기록을 한 트랜잭션으로 저장하고 검토본을 동결합니다. 같은 requestId 와 같은 본문의 재전송은 " +
+        "할 일·노드 종료·관계·승인 기록을 한 트랜잭션으로 쓰고 검토본을 동결합니다. 할 일이 아닌 포함 항목은 확정된 검토 항목 " +
+        "자체가 지식 노드입니다. 같은 requestId 와 같은 본문의 재전송은 " +
         "저장한 결과로 수렴합니다. 포함된 검토 항목은 additions 나 updates.support 에 정확히 한 번 나와야 합니다. " +
         "프로젝트 판·검토본 판·비교 실행 결과·원본이 달라졌거나, 지금 검토본 판으로 돌린 회의 안 관계 분석의 성공 결과가 없거나, " +
         "판정이 빠지면 409, 회의 시작자가 아니면 403, 형식 오류는 400 입니다."
@@ -172,7 +173,7 @@ class ApproveMeetingReviewControllerDocsTest : AbstractDocsTest() {
         add(text("relations[].reason", "승인한 이유"))
         add(text("relations[].conditions", "조건. 없으면 null", required = false, nullable = true))
         add(ids("relations[].citations", "회의 원본 발화 ID. 없으면 빈 배열", required = false))
-        add(ids("relations[].approvedEvidence", "기존 승인 근거 ID. 없으면 빈 배열", required = false))
+        add(ids("relations[].approvedEvidence", "이 프로젝트 지식이 인용한 근거 발화 ID. 없으면 빈 배열", required = false))
         add(fieldWithPath("updates").description("기존 승인 항목에 적용할 효과. 없으면 빈 배열").docsField(JsonFieldType.ARRAY))
         reference("updates[].target", "효과를 받을 승인 항목. 요청한 판이 현재 판이어야 함")
         add(fieldWithPath("updates[].support").description("효과를 뒷받침하는 검토 항목. 하나 이상").docsField(JsonFieldType.ARRAY))

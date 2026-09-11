@@ -317,7 +317,7 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
                                 fieldWithPath("data.evidence.items")
                                     .description("전체 직접 근거 중 이 페이지")
                                     .type(JsonFieldType.ARRAY),
-                                tsidField("data.evidence.items[].id", "저장 근거 ID", evidence.id),
+                                tsidField("data.evidence.items[].id", "근거 발화 ID. segmentId 와 같습니다", evidence.id),
                                 tsidField("data.evidence.items[].noteId", "원본 회의", evidence.noteId),
                                 tsidField("data.evidence.items[].segmentId", "원본 전사", evidence.segmentId),
                                 string(
@@ -973,7 +973,7 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
         ),
         ids(
             "$prefix.evidence",
-            "저장 근거 ID",
+            "근거 발화 ID. segmentId 와 같습니다",
         ),
 
     )
