@@ -37,7 +37,11 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class MeetingAnalysisRequestIT(
-    private val capture: CaptureMeetingAnalysisRequestService,
+    private val noteAgendas: com.heymoa.note.application.NoteAgendaRepository,
+    private val noteParticipants: com.heymoa.note.application.NoteParticipantRepository,
+    private val speakerLabels: com.heymoa.diarization.application.SpeakerAssignmentRepository,
+    private val projectRepository: com.heymoa.project.application.ProjectRepository,
+    private val capture: CaptureMeetingAnalysisRequestHandler,
     private val dispatch: DispatchMeetingAnalysisRequestHandler,
     private val receiver: ReceiveMeetingAnalysisCallbackService,
     private val callbackReader: com.heymoa.analysis.presentation.api.MeetingAnalysisCallbackReader,
@@ -56,16 +60,13 @@ class MeetingAnalysisRequestIT(
 ) : AbstractIntegrationTest() {
     private fun receive(id: String, body: JsonNode) = receiver(id, callbackReader.read(body.toString()))
 
-    private fun record(id: String, body: JsonNode) = recorder(id, responseReader.readStored(body.toString()))
+    private fun record(id: String, body: JsonNode) = recorder(id, responseReader.read(body.toString()))
 
     @Test
-    fun `원본 변경 후 재접수와 HTTP 재전달은 처음 저장한 본문을 유지합니다`() {
+    fun `HTTP 재전달은 처음 저장한 본문을 그대로 보냅니다`() {
         val fixture = fixtures.memberWithNote()
         val id = TestTsid.of("request")
         val first = capture(fixture.userId, fixture.noteId, id)
-        val session = sessions.save(TranscriptionSession.create(fixture.noteId, Instant.now()))
-        segments.save(TranscriptSegment.create(requireNotNull(session.id), fixture.noteId, 1, "늦은 원본", 0, 1_000))
-        assertThat(capture(fixture.userId, fixture.noteId, id)).isEqualTo(first)
         repeat(2) {
             MockServers.ai.enqueue(
                 MockResponse().setResponseCode(
@@ -186,14 +187,9 @@ class MeetingAnalysisRequestIT(
     }
 
     @Test
-    fun `다른 회의에 같은 요청 ID를 재사용하거나 권한 없이 원본을 읽지 못합니다`() {
+    fun `권한 없이 원본을 읽어 요청을 보관하지 못합니다`() {
         val fixture = fixtures.memberWithNote()
         val outsider = fixtures.memberWithNote()
-        val id = TestTsid.of("scope")
-        capture(fixture.userId, fixture.noteId, id)
-        assertThatThrownBy {
-            capture(outsider.userId, outsider.noteId, id)
-        }.isInstanceOf(MeetingAnalysisRequestConflictException::class.java)
         assertThatThrownBy { capture(outsider.userId, fixture.noteId, TestTsid.of("forbidden")) }
             .isInstanceOf(WorkspaceNotFoundException::class.java)
     }
@@ -272,6 +268,61 @@ class MeetingAnalysisRequestIT(
         ).isEqualTo(relation)
     }
 
+    @Test
+    fun `화자 id 는 지정과 무관하게 라벨이고 참여자·사전 안건·기준 날짜·프로젝트 판·권한 문맥을 싣습니다`() {
+        val fixture = fixtures.memberWithNote()
+        val note = requireNotNull(notes.findById(fixture.noteId))
+        note.startMeetingBy(fixture.userId)
+        note.endMeetingBy(fixture.userId, Instant.now())
+        notes.save(note)
+        val session = sessions.save(TranscriptionSession.create(fixture.noteId, Instant.now()))
+        segments.save(
+            TranscriptSegment.create(requireNotNull(session.id), fixture.noteId, 1, "라벨 발화", 1_500, 2_000).apply {
+                assignSpeaker("S1")
+            },
+        )
+        val participant = noteParticipants.saveAll(
+            listOf(com.heymoa.note.domain.NoteParticipant.member(fixture.noteId, fixture.userId)),
+        ).single()
+        speakerLabels.save(
+            com.heymoa.diarization.domain.SpeakerAssignment.create(
+                fixture.noteId,
+                "S1",
+                participant.id,
+                fixture.userId,
+            ),
+        )
+
+        val agenda = noteAgendas.save(com.heymoa.note.domain.NoteAgenda.create(fixture.noteId, fixture.userId, "배포 일정"))
+
+        val body = mapper.readTree(capture(fixture.userId, fixture.noteId, TestTsid.of("label-first")))
+
+        assertThat(body["workspaceId"].textValue()).isEqualTo(fixture.workspaceId)
+        assertThat(body["requestedBy"].textValue()).isEqualTo(fixture.userId)
+        assertThat(
+            body["requestedRegions"].map {
+                it.textValue()
+            },
+        ).containsExactly("RELATIONS", "EVALUATION", "SUMMARY")
+        val input = body["inputs"]
+        val utterance = input["utterances"].single()
+        assertThat(utterance["speakerId"].textValue()).isEqualTo("label:S1")
+        assertThat(utterance["startedAtMs"].longValue()).isEqualTo(1_500)
+        assertThat(input["speakers"].single()["name"].textValue()).isEqualTo(fixture.user.name)
+        val person = input["participants"].single()
+        assertThat(person["type"].textValue()).isEqualTo("USER")
+        assertThat(person["id"].textValue()).isEqualTo(fixture.userId)
+        assertThat(person["name"].textValue()).isEqualTo(fixture.user.name)
+        val agendaInput = input["agendas"].single()
+        assertThat(agendaInput["agendaId"].textValue()).isEqualTo(agenda.id)
+        assertThat(agendaInput["content"].textValue()).isEqualTo("배포 일정")
+        val endedAt = requireNotNull(requireNotNull(notes.findById(fixture.noteId)).meetingEndedAt)
+        assertThat(input["analysisDate"].textValue())
+            .isEqualTo(endedAt.atZone(java.time.ZoneId.of("Asia/Seoul")).toLocalDate().toString())
+        assertThat(input["approvalVersion"].longValue())
+            .isEqualTo(requireNotNull(projectRepository.findById(fixture.projectId)).approvalVersion)
+    }
+
     private fun response(requestBody: String, terminal: Boolean): ObjectNode =
         meetingAnalysisResponse(mapper, requestBody, terminal)
 
@@ -280,27 +331,5 @@ class MeetingAnalysisRequestIT(
         val path = java.nio.file.Path.of(directory)
         java.nio.file.Files.createDirectories(path)
         java.nio.file.Files.writeString(path.resolve(name), body)
-    }
-
-    @Test
-    fun `같은 요청의 동시 접수는 하나의 보관 본문으로 수렴합니다`() {
-        val fixture = fixtures.memberWithNote()
-        val id = TestTsid.of("concurrent-capture")
-        val start = CountDownLatch(1)
-        val pool = Executors.newFixedThreadPool(2)
-        try {
-            val calls = (1..2).map {
-                pool.submit<String> {
-                    start.await()
-                    capture(fixture.userId, fixture.noteId, id)
-                }
-            }
-            start.countDown()
-            val bodies = calls.map { it.get(10, TimeUnit.SECONDS) }
-            assertThat(bodies.distinct()).hasSize(1)
-            assertThat(requests.findById(id)?.requestBody).isEqualTo(bodies.first())
-        } finally {
-            pool.shutdown()
-        }
     }
 }

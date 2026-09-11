@@ -32,8 +32,8 @@ class ProjectSummaryRequestReader(mapper: ObjectMapper) {
                     content = it.content,
                     current = it.current,
                     taskStatus = it.taskStatus,
-                    assigneeText = it.assigneeText,
-                    dueText = it.dueText,
+                    assignee = it.assignee?.toResolved(),
+                    due = it.due,
                     evidence = it.evidence,
                 )
             },

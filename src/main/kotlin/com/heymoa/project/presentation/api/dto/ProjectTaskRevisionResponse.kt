@@ -1,0 +1,31 @@
+package com.heymoa.project.presentation.api.dto
+
+import com.heymoa.analysis.presentation.api.dto.AssigneeResponse
+import com.heymoa.project.application.dto.ProjectTaskRevisionResult
+import com.heymoa.project.domain.KnowledgeTaskStatus
+import java.time.Instant
+import java.time.LocalDate
+
+data class ProjectTaskRevisionResponse(
+    val revision: Long,
+    val content: String,
+    val taskStatus: KnowledgeTaskStatus,
+    val assignee: AssigneeResponse?,
+    val due: LocalDate?,
+    val approvalId: String?,
+    val changedBy: String?,
+    val changedAt: Instant,
+) {
+    companion object {
+        fun from(result: ProjectTaskRevisionResult) = ProjectTaskRevisionResponse(
+            result.revision,
+            result.content,
+            result.taskStatus,
+            result.assignee?.let(AssigneeResponse::from),
+            result.due,
+            result.approvalId,
+            result.changedBy,
+            result.changedAt,
+        )
+    }
+}

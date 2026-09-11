@@ -13,7 +13,6 @@ class MeetingAnalysisRequest private constructor(
     @Id @Column(length = 13) val id: String,
     @Column(length = 13, nullable = false, updatable = false) val noteId: String,
     @Column(length = 13, nullable = false, updatable = false) val requestedBy: String,
-    @Column(columnDefinition = "TEXT", nullable = false, updatable = false) val sourceSnapshot: String,
     @Column(columnDefinition = "TEXT", nullable = false, updatable = false) val requestBody: String,
 ) : AuditableEntity() {
     @Column(length = 13)
@@ -44,7 +43,7 @@ class MeetingAnalysisRequest private constructor(
     }
 
     companion object {
-        fun create(id: String, noteId: String, requestedBy: String, source: String, body: String) =
-            MeetingAnalysisRequest(id, noteId, requestedBy, source, body)
+        fun create(id: String, noteId: String, requestedBy: String, body: String) =
+            MeetingAnalysisRequest(id, noteId, requestedBy, body)
     }
 }

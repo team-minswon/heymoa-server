@@ -94,10 +94,8 @@ analysis:
   ai:
     base-url: http://localhost:8000
     callback-base-url: http://localhost:8080
-  watchdog:
-    timeout: PT10M
-    interval: PT1M
-    enabled: true
+  # 분석 요청 뒤 콜백이 이만큼 안 오면 흐름 상태가 분석 실패다. 값은 dev 실제 회의의 경과 시간을 보고 정한다
+  request-timeout: PT30M
 
 project-knowledge:
   # 승인 관계 확장 조회의 예산. 홉 하나가 질의 하나라 지연이 홉 수에 비례한다.

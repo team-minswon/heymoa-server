@@ -7,6 +7,8 @@ import com.heymoa.analysis.domain.MeetingItemKind
 import com.heymoa.analysis.infra.persistence.AnalysisJobJpaRepository
 import com.heymoa.analysis.infra.persistence.MeetingItemJpaRepository
 import com.heymoa.note.application.exception.NoteNotFoundException
+import com.heymoa.project.domain.KnowledgeTaskStatus
+import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.domain.CaptureContract
@@ -14,6 +16,7 @@ import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
+import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -26,6 +29,10 @@ class GetInternalNoteContextServiceIT(
     private val transcriptionSessionJpaRepository: TranscriptionSessionJpaRepository,
     private val transcriptSegmentJpaRepository: TranscriptSegmentJpaRepository,
     private val fixtures: Fixtures,
+    private val reviews: com.heymoa.analysis.application.MeetingReviewRepository,
+    private val notes: com.heymoa.note.application.NoteRepository,
+    private val approve: com.heymoa.project.application.ApproveMeetingReviewService,
+    private val updateTask: com.heymoa.project.application.UpdateProjectTaskService,
 ) : AbstractIntegrationTest() {
     private fun fixture() = fixtures.memberWithNote()
 
@@ -116,6 +123,86 @@ class GetInternalNoteContextServiceIT(
             .isInstanceOf(NoteNotFoundException::class.java)
     }
 
+    @Test
+    fun `새 흐름 노트는 확정 전 검토본의 포함 항목과 SUMMARY 를 승인 전 표시와 함께 싣는다`() {
+        val fixture = fixture()
+        reviews.save(
+            com.heymoa.analysis.domain.MeetingReview.create(
+                fixture.noteId,
+                listOf(
+                    reviewItem(ProposalKind.DECISION, "목요일에 배포한다", fixture.userId),
+                    reviewItem(ProposalKind.ACTION_ITEM, "체크리스트를 만든다", fixture.userId),
+                    reviewItem(ProposalKind.ISSUE, "뺀 이슈", fixture.userId, included = false),
+                ),
+            ),
+        )
+        fixtures.meetingAnalysis(fixture.note, fixture.userId, summaryResult = SUMMARY)
+
+        val analysis = requireNotNull(service(fixture.noteId).analysis)
+
+        assertThat(analysis.pendingApproval).isTrue()
+        assertThat(analysis.overview).isEqualTo("배포 준비를 정리했다\n목요일 배포로 정했다")
+        assertThat(analysis.decisions).isEqualTo("- 목요일에 배포한다")
+        assertThat(analysis.actionItems).isEqualTo("- 체크리스트를 만든다")
+    }
+
+    @Test
+    fun `확정 뒤에는 동결 항목과 승격된 할 일의 현재 상태를 싣는다`() {
+        val fixture = fixture()
+        fixture.note.startMeetingBy(fixture.userId)
+        fixture.note.endMeetingBy(fixture.userId, Instant.now())
+        notes.save(fixture.note)
+        val review = reviews.save(
+            com.heymoa.analysis.domain.MeetingReview.create(
+                fixture.noteId,
+                listOf(reviewItem(ProposalKind.ACTION_ITEM, "체크리스트를 만든다", fixture.userId)),
+            ),
+        )
+        fixtures.meetingAnalysis(fixture.note, fixture.userId, relationsResult = """{"contexts":[],"relations":[]}""")
+        val result = approve(
+            com.heymoa.project.application.dto.ApproveMeetingReviewCommand(
+                fixture.userId,
+                fixture.noteId,
+                TSID.Factory.getTsid().toString(),
+                requireNotNull(review.id),
+                review.revision,
+                emptyList(),
+                "확정",
+            ),
+        )
+        val task = result.items.single().approved
+        updateTask(
+            com.heymoa.project.application.dto.UpdateProjectTaskCommand(
+                fixture.userId,
+                fixture.workspaceId,
+                fixture.projectId,
+                task.itemId,
+                task.revision,
+                "체크리스트를 만든다",
+                KnowledgeTaskStatus.COMPLETED,
+                null,
+                null,
+            ),
+        )
+
+        val analysis = requireNotNull(service(fixture.noteId).analysis)
+
+        assertThat(analysis.pendingApproval).isFalse()
+        assertThat(analysis.actionItems).isEqualTo("- 체크리스트를 만든다 (완료)")
+    }
+
+    private fun reviewItem(kind: ProposalKind, content: String, userId: String, included: Boolean = true) =
+        com.heymoa.analysis.domain.MeetingReviewItem(
+            TSID.Factory.getTsid().toString(),
+            1,
+            kind,
+            content,
+            included,
+            emptyList(),
+            null,
+            userId,
+        )
+
     private fun saveSucceededJob(noteId: String) {
         val job = analysisJobJpaRepository.saveAndFlush(AnalysisJob.create(noteId).apply { markSucceeded() })
         val analysisId = requireNotNull(job.id)
@@ -127,5 +214,11 @@ class GetInternalNoteContextServiceIT(
                 MeetingItem.create(analysisId, noteId, MeetingItemKind.DECISION, 0, "결제부터 본다"),
             ),
         )
+    }
+
+    private companion object {
+        const val SUMMARY =
+            """{"clusters":[],"headline":{"text":"배포 준비를 정리했다","clusters":[1]},""" +
+                """"lead":[{"text":"목요일 배포로 정했다","clusters":[1]}],"paragraphs":[]}"""
     }
 }

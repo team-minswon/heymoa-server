@@ -73,13 +73,9 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     MEETING_REVIEW_CONFLICT(HttpStatus.CONFLICT, "검토본이 변경되었습니다. 다시 읽은 뒤 저장해 주세요."),
     MEETING_REVIEW_NOT_FOUND(HttpStatus.NOT_FOUND, "검토본 또는 항목을 찾을 수 없습니다."),
     MEETING_NOT_ENDED(HttpStatus.CONFLICT, "회의가 아직 종료되지 않았습니다."),
-    ANALYSIS_IN_PROGRESS(HttpStatus.CONFLICT, "이미 진행 중인 분석이 있습니다."),
     ANALYSIS_JOB_NOT_FOUND(HttpStatus.NOT_FOUND, "분석 잡을 찾을 수 없습니다."),
     MEETING_ANALYSIS_REQUEST_NOT_FOUND(HttpStatus.NOT_FOUND, "보관한 분석 요청을 찾을 수 없습니다."),
     MEETING_ANALYSIS_CONFLICT(HttpStatus.CONFLICT, "저장된 분석 요청 또는 결과와 일치하지 않습니다."),
-    ACTION_CONTEXT_CONFLICT(HttpStatus.CONFLICT, "재분석할 검토 항목과 일치하지 않습니다."),
-    ACTION_CONTEXT_LIMIT_EXCEEDED(HttpStatus.UNPROCESSABLE_ENTITY, "직접 근거가 읽기 한도를 초과합니다."),
-    ACTION_CONTEXT_SOURCE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "재분석 근거를 일관되게 읽을 수 없습니다."),
 
     // integration
     INTEGRATION_NOT_FOUND(HttpStatus.NOT_FOUND, "연동을 찾을 수 없습니다."),

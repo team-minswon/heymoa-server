@@ -19,12 +19,7 @@ class ApproveMeetingReviewService(private val approve: ApproveMeetingReviewHandl
     operator fun invoke(command: ApproveMeetingReviewCommand): MeetingApprovalResult = try {
         approve(command)
     } catch (error: ConcurrencyFailureException) {
-        log.warn(
-            "회의 승인 경합 재시도: noteId={}, projectId={}, reason={}",
-            command.basis.noteId,
-            command.basis.projectId,
-            error.javaClass.simpleName,
-        )
+        log.warn("회의 승인 경합 재시도: noteId={}, reason={}", command.noteId, error.javaClass.simpleName)
         try {
             approve(command)
         } catch (_: ConcurrencyFailureException) {

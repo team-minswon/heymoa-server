@@ -2,14 +2,18 @@ package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
 import com.heymoa.analysis.application.dto.UpdateMeetingReviewItemCommand
+import com.heymoa.analysis.application.exception.MeetingReviewInvalidException
 import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
+import com.heymoa.analysis.domain.MeetingReviewRejectReason
 import com.heymoa.analysis.infra.MeetingReviewLifecycleLog
+import com.heymoa.proposal.domain.ProposalKind
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 @Service
 class UpdateMeetingReviewItemService(
     private val access: MeetingReviewAccessHandler,
+    private val assignees: AssigneeHandler,
     private val lifecycle: MeetingReviewLifecycleLog,
 ) {
     @Transactional
@@ -21,11 +25,18 @@ class UpdateMeetingReviewItemService(
     ): MeetingReviewSnapshot {
         val review = access.lockReview(userId, noteId)
         val item = review.items.singleOrNull { it.itemId == itemId } ?: throw MeetingReviewNotFoundException()
+        val assignee = command.assignee?.value
+        if (item.kind != ProposalKind.ACTION_ITEM && (assignee != null || command.due?.value != null)) {
+            throw MeetingReviewInvalidException(MeetingReviewRejectReason.ASSIGNEE_ON_NON_TASK)
+        }
+        if (assignee != null && !assignees.assignableOnNote(userId, noteId, assignee)) {
+            throw MeetingReviewInvalidException(MeetingReviewRejectReason.ASSIGNEE_UNKNOWN)
+        }
         val changed = item.copy(
             content = command.content ?: item.content,
             included = command.included ?: item.included,
-            assigneeText = if (command.assignee != null) command.assignee.value else item.assigneeText,
-            dueText = if (command.due != null) command.due.value else item.dueText,
+            assignee = if (command.assignee != null) assignee else item.assignee,
+            due = if (command.due != null) command.due.value else item.due,
         )
         val before = review.revision
         review.replace(

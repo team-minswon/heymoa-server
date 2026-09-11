@@ -11,6 +11,7 @@ class GetInternalWorkspaceNotesServiceIT(
     private val service: GetInternalWorkspaceNotesService,
     private val analysisJobJpaRepository: AnalysisJobJpaRepository,
     private val fixtures: Fixtures,
+    private val reviews: com.heymoa.analysis.application.MeetingReviewRepository,
 ) : AbstractIntegrationTest() {
     private fun fixture() = fixtures.memberWithNote()
 
@@ -28,6 +29,14 @@ class GetInternalWorkspaceNotesServiceIT(
         assertThat(notes[0].noteId).isEqualTo(fixture.noteId)
         assertThat(notes[0].hasAnalysis).isTrue()
         assertThat(notes.map { it.noteId }).doesNotContain(other.noteId)
+    }
+
+    @Test
+    fun `검토본이 있는 새 흐름 노트도 hasAnalysis가 true다`() {
+        val fixture = fixture()
+        reviews.save(com.heymoa.analysis.domain.MeetingReview.create(fixture.noteId, emptyList()))
+
+        assertThat(service(fixture.workspaceId).single().hasAnalysis).isTrue()
     }
 
     @Test

@@ -1,7 +1,8 @@
 package com.heymoa.common.presentation.api.security
 
-import com.heymoa.analysis.application.PersistAnalysisResultService
-import com.heymoa.analysis.presentation.api.AnalysisCallbackController
+import com.heymoa.analysis.application.ReceiveMeetingAnalysisCallbackService
+import com.heymoa.analysis.presentation.api.MeetingAnalysisCallbackController
+import com.heymoa.analysis.presentation.api.MeetingAnalysisCallbackReader
 import com.heymoa.common.presentation.api.security.InternalTokenAuthenticationFilter.Companion.INTERNAL_TOKEN_HEADER
 import com.heymoa.support.docs.AbstractWebTest
 import com.heymoa.support.docs.DocsFixtures
@@ -11,6 +12,7 @@ import com.ninjasquad.springmockk.MockkBean
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
+import io.mockk.mockk
 import io.mockk.verify
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -25,13 +27,16 @@ import org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
 
 /**
- * `/internal` 하위 전 경로의 기본값이 **차단**인지 본다. 분석 콜백으로 검증하는 이유: 이 경로는 컨트롤러가
- * 검증을 호출하지 않아 실제로 무방비였다 — 메서드별 검증이 "빠뜨리면 열리는" 구조라는 증거다.
+ * `/internal` 하위 전 경로의 기본값이 **차단**인지 봅니다. 분석 콜백 컨트롤러는 검증을 직접 부르지 않으므로,
+ * 필터가 빠지면 이 경로가 그대로 열립니다.
  */
-@WebMvcTest(controllers = [AnalysisCallbackController::class, UserController::class])
+@WebMvcTest(controllers = [MeetingAnalysisCallbackController::class, UserController::class])
 class InternalTokenAuthenticationFilterTest : AbstractWebTest() {
     @MockkBean
-    private lateinit var service: PersistAnalysisResultService
+    private lateinit var service: ReceiveMeetingAnalysisCallbackService
+
+    @MockkBean
+    private lateinit var reader: MeetingAnalysisCallbackReader
 
     @MockkBean
     private lateinit var getCurrentUserInfoService: GetCurrentUserInfoService
@@ -63,6 +68,7 @@ class InternalTokenAuthenticationFilterTest : AbstractWebTest() {
 
     @Test
     fun `토큰이 맞으면 통과한다`() {
+        every { reader.read(any()) } returns mockk()
         every { service(DocsFixtures.ANALYSIS_ID, any()) } just Runs
 
         mockMvc.perform(callback().header(INTERNAL_TOKEN_HEADER, TEST_TOKEN))
@@ -81,9 +87,9 @@ class InternalTokenAuthenticationFilterTest : AbstractWebTest() {
         verify(exactly = 0) { getCurrentUserInfoService(any()) }
     }
 
-    private fun callback() = post("/internal/v1/callbacks/analyses/{analysisId}", DocsFixtures.ANALYSIS_ID)
+    private fun callback() = post("/internal/v1/callbacks/meeting-analyses/{requestId}", DocsFixtures.ANALYSIS_ID)
         .contentType(MediaType.APPLICATION_JSON)
-        .content("""{"status":"SUCCEEDED","analysisId":"${DocsFixtures.ANALYSIS_ID}","sections":[]}""")
+        .content("{}")
 
     companion object {
         /** application-test.yml의 internal-api.token */

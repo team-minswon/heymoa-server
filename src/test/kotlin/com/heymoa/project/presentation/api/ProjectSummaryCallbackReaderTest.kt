@@ -11,7 +11,7 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 
 class ProjectSummaryCallbackReaderTest {
-    private fun read(body: String) = (reader.read(body) as ProjectAnalysisCallbackReader.Callback.Summary).command
+    private fun read(body: String) = reader.read(body)
 
     private val mapper = jacksonObjectMapper()
     private val validator = Validation.buildDefaultValidatorFactory().validator

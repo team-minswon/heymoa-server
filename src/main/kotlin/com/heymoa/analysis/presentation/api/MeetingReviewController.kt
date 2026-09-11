@@ -1,9 +1,11 @@
 package com.heymoa.analysis.presentation.api
 
 import com.heymoa.analysis.application.AddMeetingReviewItemService
-import com.heymoa.analysis.application.CreateMeetingReviewService
+import com.heymoa.analysis.application.AssigneeHandler
 import com.heymoa.analysis.application.GetMeetingReviewService
+import com.heymoa.analysis.application.MeetingReviewSuggestionHandler
 import com.heymoa.analysis.application.UpdateMeetingReviewItemService
+import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
 import com.heymoa.analysis.presentation.api.dto.AddMeetingReviewItemRequest
 import com.heymoa.analysis.presentation.api.dto.MeetingReviewResponse
 import com.heymoa.analysis.presentation.api.dto.UpdateMeetingReviewItemRequest
@@ -25,30 +27,18 @@ import org.springframework.web.bind.annotation.RestController
 @RestController
 @RequestMapping("/v1/notes/{noteId}/meeting-review")
 class MeetingReviewController(
-    private val create: CreateMeetingReviewService,
     private val get: GetMeetingReviewService,
     private val add: AddMeetingReviewItemService,
     private val update: UpdateMeetingReviewItemService,
+    private val assignees: AssigneeHandler,
+    private val suggestions: MeetingReviewSuggestionHandler,
 ) {
-    @PostMapping
-    fun createMeetingReview(
-        @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable noteId: TSID,
-    ): ResponseEntity<AppResponse<MeetingReviewResponse>> = ResponseEntity.ok(
-        AppResponse.success(
-            MeetingReviewResponse.from(noteId.toString(), create(principal.userId, noteId.toString())),
-        ),
-    )
-
     @GetMapping
     fun getMeetingReview(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable noteId: TSID,
-    ): ResponseEntity<AppResponse<MeetingReviewResponse>> = ResponseEntity.ok(
-        AppResponse.success(
-            MeetingReviewResponse.from(noteId.toString(), get(principal.userId, noteId.toString())),
-        ),
-    )
+    ): ResponseEntity<AppResponse<MeetingReviewResponse>> =
+        ResponseEntity.ok(AppResponse.success(response(noteId, get(principal.userId, noteId.toString()))))
 
     @PostMapping("/items")
     fun createMeetingReviewItem(
@@ -63,12 +53,10 @@ class MeetingReviewController(
             request.kind,
             request.content,
             request.citations.map { it.toCitation() },
-            request.assigneeText,
-            request.dueText,
+            request.assignee?.toAssignee(noteId.toString()),
+            request.due,
         )
-        return ResponseEntity.status(
-            HttpStatus.CREATED,
-        ).body(AppResponse.success(MeetingReviewResponse.from(noteId.toString(), snapshot)))
+        return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(response(noteId, snapshot)))
     }
 
     @PatchMapping("/items/{itemId}")
@@ -77,12 +65,23 @@ class MeetingReviewController(
         @PathVariable noteId: TSID,
         @PathVariable itemId: TSID,
         @Valid @RequestBody request: UpdateMeetingReviewItemRequest,
-    ): ResponseEntity<AppResponse<MeetingReviewResponse>> = ResponseEntity.ok(
-        AppResponse.success(
-            MeetingReviewResponse.from(
-                noteId.toString(),
-                update(principal.userId, noteId.toString(), itemId.toString(), request.toCommand()),
-            ),
-        ),
-    )
+    ): ResponseEntity<AppResponse<MeetingReviewResponse>> {
+        val snapshot =
+            update(principal.userId, noteId.toString(), itemId.toString(), request.toCommand(noteId.toString()))
+        return ResponseEntity.ok(AppResponse.success(response(noteId, snapshot)))
+    }
+
+    private fun response(noteId: TSID, snapshot: MeetingReviewSnapshot): MeetingReviewResponse {
+        val id = noteId.toString()
+        val suggested = suggestions.suggestions(id, snapshot.items)
+        val suggestedAssignees = suggested.values.flatMap {
+            it.taskChanges
+        }.mapNotNull { it.assignee?.value?.toAssignee(id) }
+        return MeetingReviewResponse.from(
+            id,
+            snapshot,
+            assignees.resolve(snapshot.items.mapNotNull { it.assignee } + suggestedAssignees),
+            suggested,
+        )
+    }
 }

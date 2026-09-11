@@ -1,5 +1,6 @@
 package com.heymoa.project.presentation.api.dto
 
+import com.heymoa.analysis.presentation.api.dto.AssigneeResponse
 import com.heymoa.project.application.dto.ProjectKnowledgeDetailResult
 import com.heymoa.project.application.dto.ProjectKnowledgeEvidence
 import com.heymoa.project.application.dto.ProjectKnowledgeItem
@@ -9,6 +10,7 @@ import com.heymoa.project.application.dto.ProjectKnowledgeRelation
 import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.proposal.domain.ProposalKind
+import java.time.LocalDate
 
 data class ApprovedKnowledgeReferenceResponse(val itemId: String, val revision: Long, val type: String = "APPROVED") {
     companion object {
@@ -22,8 +24,8 @@ data class ProjectKnowledgeItemResponse(
     val content: String,
     val current: Boolean,
     val taskStatus: KnowledgeTaskStatus?,
-    val assigneeText: String?,
-    val dueText: String?,
+    val assignee: AssigneeResponse?,
+    val due: LocalDate?,
     val evidence: List<String>,
 ) {
     companion object {
@@ -33,8 +35,8 @@ data class ProjectKnowledgeItemResponse(
             item.content,
             item.current,
             item.taskStatus,
-            item.assigneeText,
-            item.dueText,
+            item.assignee?.let(AssigneeResponse::from),
+            item.due,
             item.evidence,
         )
     }

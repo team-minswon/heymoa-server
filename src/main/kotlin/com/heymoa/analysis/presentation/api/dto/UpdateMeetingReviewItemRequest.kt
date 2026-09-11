@@ -3,10 +3,12 @@ package com.heymoa.analysis.presentation.api.dto
 import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonSetter
 import com.fasterxml.jackson.annotation.Nulls
-import com.heymoa.analysis.application.dto.ReviewTextChange
+import com.heymoa.analysis.application.dto.AssigneeChange
+import com.heymoa.analysis.application.dto.DueChange
 import com.heymoa.analysis.application.dto.UpdateMeetingReviewItemCommand
 import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.Min
+import java.time.LocalDate
 
 class UpdateMeetingReviewItemRequest(
     @field:Min(1) val expectedReviewVersion: Long,
@@ -14,18 +16,22 @@ class UpdateMeetingReviewItemRequest(
     @param:JsonSetter(nulls = Nulls.FAIL) val content: String? = null,
     @param:JsonSetter(nulls = Nulls.FAIL) val included: Boolean? = null,
 ) {
-    private var assignee: ReviewTextChange? = null
-    private var due: ReviewTextChange? = null
+    private var assigneeGiven = false
+    private var assignee: AssigneeRequest? = null
+    private var dueGiven = false
+    private var due: LocalDate? = null
 
-    /** 생략은 유지, null 은 해제. Jackson 은 생략과 null 을 못 가르므로 setter 로 받는다. 공백은 validator 가 거절한다. */
-    @JsonSetter("assigneeText")
-    fun setAssignee(value: String?) {
-        assignee = ReviewTextChange(value)
+    /** 생략은 유지, null 은 해제. Jackson 은 생략과 null 을 못 가르므로 setter 로 받는다. */
+    @JsonSetter("assignee")
+    fun setAssignee(value: AssigneeRequest?) {
+        assigneeGiven = true
+        assignee = value
     }
 
-    @JsonSetter("dueText")
-    fun setDue(value: String?) {
-        due = ReviewTextChange(value)
+    @JsonSetter("due")
+    fun setDue(value: LocalDate?) {
+        dueGiven = true
+        due = value
     }
 
     @JsonIgnore
@@ -33,19 +39,15 @@ class UpdateMeetingReviewItemRequest(
     fun isContentPresentOrAbsent() = content?.isBlank() != true
 
     @JsonIgnore
-    @AssertTrue(message = "담당 원문은 비울 수 없습니다.")
-    fun isAssigneePresentOrAbsent() = assignee?.value?.isBlank() != true
+    @AssertTrue(message = "사람 담당은 id, 회의 라벨 담당은 label 만 가집니다.")
+    fun isAssigneeShapeValid() = assignee?.isShapeValid() != false
 
-    @JsonIgnore
-    @AssertTrue(message = "기한 원문은 비울 수 없습니다.")
-    fun isDuePresentOrAbsent() = due?.value?.isBlank() != true
-
-    fun toCommand() = UpdateMeetingReviewItemCommand(
+    fun toCommand(noteId: String) = UpdateMeetingReviewItemCommand(
         expectedReviewVersion,
         expectedItemRevision,
         content,
         included,
-        assignee,
-        due,
+        if (assigneeGiven) AssigneeChange(assignee?.toAssignee(noteId)) else null,
+        if (dueGiven) DueChange(due) else null,
     )
 }

@@ -4,19 +4,30 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
 import com.heymoa.analysis.application.AddMeetingReviewItemService
-import com.heymoa.analysis.application.CreateMeetingReviewService
+import com.heymoa.analysis.application.AssigneeHandler
 import com.heymoa.analysis.application.GetMeetingReviewService
+import com.heymoa.analysis.application.MeetingReviewSuggestionHandler
 import com.heymoa.analysis.application.UpdateMeetingReviewItemService
+import com.heymoa.analysis.application.dto.AssigneeChange
+import com.heymoa.analysis.application.dto.DueChange
+import com.heymoa.analysis.application.dto.MeetingAnalysisReference
+import com.heymoa.analysis.application.dto.MeetingAssigneeReference
+import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
-import com.heymoa.analysis.application.dto.ReviewTextChange
+import com.heymoa.analysis.application.dto.MeetingReviewSuggestions
+import com.heymoa.analysis.application.dto.ResolvedAssignee
 import com.heymoa.analysis.application.dto.UpdateMeetingReviewItemCommand
-import com.heymoa.analysis.application.exception.MeetingNotEndedException
 import com.heymoa.analysis.application.exception.MeetingReviewConflictException
 import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
+import com.heymoa.analysis.domain.Assignee
+import com.heymoa.analysis.domain.AssigneeType
+import com.heymoa.analysis.domain.MeetingRelationJudgment
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.note.application.exception.NotMeetingStarterException
+import com.heymoa.project.domain.KnowledgeReference
+import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.docs.AbstractDocsTest
@@ -27,6 +38,7 @@ import com.heymoa.support.docs.tsidParameter
 import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
 import io.mockk.verify
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
 import org.springframework.http.HttpMethod
@@ -39,18 +51,22 @@ import org.springframework.restdocs.snippet.Snippet
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.time.LocalDate
 
 @WebMvcTest(MeetingReviewController::class)
 @WithMockMember
 class MeetingReviewControllerDocsTest : AbstractDocsTest() {
-    @MockkBean private lateinit var create: CreateMeetingReviewService
-
     @MockkBean private lateinit var get: GetMeetingReviewService
 
     @MockkBean private lateinit var add: AddMeetingReviewItemService
 
     @MockkBean private lateinit var update: UpdateMeetingReviewItemService
 
+    @MockkBean private lateinit var assignees: AssigneeHandler
+
+    @MockkBean private lateinit var suggestions: MeetingReviewSuggestionHandler
+
+    private val due = LocalDate.parse("2026-09-18")
     private val snapshot = MeetingReviewSnapshot(
         DocsFixtures.ANALYSIS_ID,
         2,
@@ -58,28 +74,67 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
             MeetingReviewItem(
                 DocsFixtures.MEETING_ITEM_ID, 1, ProposalKind.ACTION_ITEM, "검토한 업무", true,
                 listOf(ReviewCitation(DocsFixtures.SEGMENT_ID, CitationRole.SUPPORTS)),
-                ReviewOriginalProposalRef(DocsFixtures.SESSION_ID, 1), null, false, null, "다음 회의 전",
+                ReviewOriginalProposalRef(
+                    DocsFixtures.SESSION_ID,
+                    1,
+                ),
+                null, false, Assignee.user(DocsFixtures.MEMBER_ID), due,
             ),
         ),
     )
     private val addBody = """{"expectedReviewVersion":1,"kind":"ACTION_ITEM","content":"검토한 업무",
-        "assigneeText":null,"dueText":"다음 회의 전",
+        "assignee":{"type":"USER","id":"${DocsFixtures.MEMBER_ID}"},"due":"2026-09-18",
         "citations":[{"segmentId":"${DocsFixtures.SEGMENT_ID}","role":"SUPPORTS"}]}"""
     private val updateBody = """{"expectedReviewVersion":1,"expectedItemRevision":1,"content":"검토한 업무",
-        "included":true,"assigneeText":null,"dueText":"다음 회의 전"}"""
+        "included":true,"assignee":null,"due":"2026-09-18"}"""
     private val command = UpdateMeetingReviewItemCommand(
         1,
         1,
         "검토한 업무",
         true,
-        ReviewTextChange(null),
-        ReviewTextChange("다음 회의 전"),
+        AssigneeChange(null),
+        DueChange(due),
     )
 
-    @Test fun `검토본 생성과 재접수 응답을 문서화합니다`() {
-        every { create(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) } returns snapshot
-        perform("createMeetingReview", HttpMethod.POST, expected = 200)
-        verify(exactly = 1) { create(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) }
+    @BeforeEach
+    fun resolveAssignees() {
+        val reference = MeetingAnalysisReference(DocsFixtures.SESSION_ID, 1)
+        every { suggestions.suggestions(any(), any()) } returns mapOf(
+            DocsFixtures.MEETING_ITEM_ID to MeetingReviewSuggestions(
+                listOf(
+                    MeetingRelationsResult.ProjectRelation(
+                        reference,
+                        KnowledgeReference(DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID, 1),
+                        "REPLACES",
+                        "대체",
+                        1,
+                        MeetingRelationJudgment.PROPOSED,
+                        true,
+                        "이번 회의에서 결정을 바꿨습니다",
+                        null,
+                        listOf(DocsFixtures.SEGMENT_ID),
+                        emptyList(),
+                    ),
+                ),
+                listOf(
+                    MeetingRelationsResult.TaskChange(
+                        reference,
+                        KnowledgeReference(DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID, 2),
+                        KnowledgeTaskStatus.COMPLETED,
+                        MeetingRelationsResult.Value(
+                            MeetingAssigneeReference.Participant(Assignee.user(DocsFixtures.MEMBER_ID)),
+                        ),
+                        MeetingRelationsResult.Value(due),
+                        "회의에서 끝났다고 말했습니다",
+                        listOf(DocsFixtures.SEGMENT_ID),
+                    ),
+                ),
+            ),
+        )
+        every { assignees.resolve(any()) } returns mapOf(
+            Assignee.user(DocsFixtures.MEMBER_ID) to
+                ResolvedAssignee.Person(AssigneeType.USER, DocsFixtures.MEMBER_ID, "민수"),
+        )
     }
 
     @Test fun `멤버의 저장 검토본 조회를 문서화합니다`() {
@@ -97,8 +152,8 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
                 ProposalKind.ACTION_ITEM,
                 "검토한 업무",
                 listOf(ReviewCitation(DocsFixtures.SEGMENT_ID, CitationRole.SUPPORTS)),
-                null,
-                "다음 회의 전",
+                Assignee.user(DocsFixtures.MEMBER_ID),
+                due,
             )
         } returns snapshot
         perform("createMeetingReviewItem", HttpMethod.POST, "/items", addBody, 201)
@@ -110,8 +165,8 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
                 ProposalKind.ACTION_ITEM,
                 "검토한 업무",
                 listOf(ReviewCitation(DocsFixtures.SEGMENT_ID, CitationRole.SUPPORTS)),
-                null,
-                "다음 회의 전",
+                Assignee.user(DocsFixtures.MEMBER_ID),
+                due,
             )
         }
     }
@@ -124,11 +179,6 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
         verify(exactly = 1) {
             update(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID, DocsFixtures.MEETING_ITEM_ID, command)
         }
-    }
-
-    @Test fun `종료 전 생성은 충돌로 응답합니다`() {
-        every { create(any(), any()) } throws MeetingNotEndedException()
-        perform("createMeetingReview", HttpMethod.POST, expected = 409, failure = "MeetingNotEndedException")
     }
 
     @Test fun `미생성 검토본은 찾을 수 없음으로 응답합니다`() {
@@ -186,7 +236,8 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
         ).contentType(MediaType.APPLICATION_JSON)
         body?.let { builder.content(it) }
         val details = resourceDetails().tag("MeetingReview").summary(operation).description(
-            "종료된 회의의 별도 검토본 저장·조회입니다. 생성·추가·편집은 회의 시작자, 조회는 멤버에게 허용합니다. " +
+            "종료된 회의의 별도 검토본 저장·조회입니다. 검토본은 회의 분석 성공 콜백이 만듭니다. " +
+                "추가·편집은 회의 시작자, 조회는 멤버에게 허용합니다. " +
                 "버전 충돌 시 GET으로 다시 읽습니다. 준비·관계·승인 상태는 이 응답에 포함하지 않습니다.",
         ).responseSchema(Schema(if (failure == null) "MeetingReviewResponse" else "AppErrorResponse"))
         val snippets = mutableListOf<Snippet>(

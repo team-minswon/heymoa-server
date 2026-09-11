@@ -9,7 +9,7 @@ import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 
-enum class ProjectAnalysisPurpose { COMPARISON, CONCEPT_SUMMARY }
+enum class ProjectAnalysisPurpose { CONCEPT_SUMMARY }
 
 @Entity
 @Table(name = "project_analysis_requests")
@@ -22,20 +22,7 @@ class ProjectAnalysisRequest private constructor(
     @Column(nullable = false, updatable = false) val descriptionRevision: Long,
     @Column(nullable = false, updatable = false) val approvalVersion: Long,
     @Column(columnDefinition = "TEXT", nullable = false, updatable = false) val requestBody: String,
-    @Column(length = 13, updatable = false) val noteId: String?,
-    @Column(length = 13, updatable = false) val reviewId: String?,
-    @Column(updatable = false) val reviewRevision: Long?,
 ) : AuditableEntity() {
-    init {
-        require(
-            if (purpose == ProjectAnalysisPurpose.COMPARISON) {
-                noteId != null && reviewId != null && (reviewRevision?.let { it > 0 } == true)
-            } else {
-                noteId == null && reviewId == null && reviewRevision == null
-            },
-        )
-    }
-
     @Column(length = 13)
     var runId: String? = null
         protected set
@@ -50,7 +37,7 @@ class ProjectAnalysisRequest private constructor(
 
     fun bindExecution(execution: ProjectAnalysisExecution) {
         if (execution.requestId != id || execution.projectId != projectId || execution.purpose != purpose ||
-            execution.noteId != noteId || execution.previousRunId != null
+            execution.previousRunId != null
         ) {
             throw ProjectKnowledgeConflictException()
         }
@@ -78,12 +65,6 @@ class ProjectAnalysisRequest private constructor(
             descriptionRevision: Long,
             approvalVersion: Long,
             body: String,
-            noteId: String? = null,
-            reviewId: String? = null,
-            reviewRevision: Long? = null,
-        ) = ProjectAnalysisRequest(
-            id, projectId, requestedBy, purpose, descriptionRevision, approvalVersion, body,
-            noteId, reviewId, reviewRevision,
-        )
+        ) = ProjectAnalysisRequest(id, projectId, requestedBy, purpose, descriptionRevision, approvalVersion, body)
     }
 }

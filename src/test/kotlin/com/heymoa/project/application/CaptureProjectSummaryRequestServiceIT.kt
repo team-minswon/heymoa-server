@@ -4,9 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.project.application.dto.UpdateProjectCommand
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
-import com.heymoa.project.domain.ApprovedKnowledgeItem
 import com.heymoa.project.domain.ProjectConceptSummaryStatus
-import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.mockserver.MockServers
@@ -27,7 +25,6 @@ class CaptureProjectSummaryRequestServiceIT(
     private val requests: ProjectAnalysisRequestRepository,
     private val summaries: ProjectConceptSummaryRepository,
     private val summaryViews: ProjectConceptSummaryQueryDao,
-    private val knowledge: ApprovedKnowledgeRepository,
     private val update: UpdateProjectService,
     private val fixtures: Fixtures,
     private val mapper: ObjectMapper,
