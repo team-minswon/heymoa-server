@@ -1,9 +1,7 @@
 package com.heymoa.analysis.infra.ai
 
-import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.analysis.application.dto.MeetingAnalysisSource
-import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.domain.MeetingStatus
@@ -11,24 +9,8 @@ import org.springframework.stereotype.Component
 
 @Component
 class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private val properties: AnalysisProperties) {
-    fun create(
-        requestId: String,
-        source: MeetingAnalysisSource,
-        review: MeetingReviewSnapshot? = null,
-        requestedRegions: List<MeetingAnalysisRegion> = MeetingAnalysisRegion.entries,
-        previousRunId: String? = null,
-    ): String = mapper.writeValueAsString(
-        mapOf(
-            "requestId" to requestId,
-            "previousRunId" to previousRunId,
-            "requestedRegions" to requestedRegions,
-            "callbackUrl" to "${properties.ai.callbackBaseUrl}/internal/v1/callbacks/meeting-analyses/$requestId",
-            "inputs" to inputs(source, review),
-        ),
-    )
-
-    /** 회의 분석과 프로젝트 비교가 같은 `inputs` 를 쓴다. nullable 필드는 부재와 구분해 null 을 그대로 둔다. */
-    fun inputs(source: MeetingAnalysisSource, review: MeetingReviewSnapshot? = null): JsonNode {
+    /** 요청은 매번 모든 영역이고 이전 실행을 재사용하지 않는다. nullable 필드는 부재와 구분해 null 을 그대로 둔다. */
+    fun create(requestId: String, source: MeetingAnalysisSource): String {
         val facts = source.contents
         val ended = source.meetingStatus == MeetingStatus.ENDED
         val names = facts.participants.associate { it.participantId to it.name }
@@ -59,7 +41,7 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
                 },
             )
         }
-        val body = mapOf(
+        val inputs = mapOf(
             "noteId" to source.noteId,
             "projectId" to source.projectId,
             "read" to mapOf(
@@ -82,40 +64,14 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
             "utterances" to utterances,
             "speakers" to speakers.map { (id, name) -> mapOf("id" to id, "name" to name) },
         )
-        val tree = mapper.valueToTree<JsonNode>(body)
-        if (review != null) {
-            val snapshot = mapOf(
-                "id" to review.id,
-                "revision" to review.revision,
-                "items" to review.items.map {
-                    mapOf(
-                        "reference" to mapOf("type" to "REVIEW", "itemId" to it.itemId, "revision" to it.revision),
-                        "kind" to it.kind,
-                        "content" to it.content,
-                        "included" to it.included,
-                        "citations" to
-                            it.citations.map { citation ->
-                                mapOf(
-                                    "segmentId" to citation.segmentId,
-                                    "role" to citation.role,
-                                )
-                            },
-                        "originalProposalRef" to it.originalProposalRef?.let { original ->
-                            mapOf("proposalId" to original.proposalId, "revision" to original.revision)
-                        },
-                    )
-                },
-            )
-            (tree as com.fasterxml.jackson.databind.node.ObjectNode)
-                .set<JsonNode>("reviewSnapshot", mapper.valueToTree(snapshot))
-        }
-        return tree
+        return mapper.writeValueAsString(
+            mapOf(
+                "requestId" to requestId,
+                "previousRunId" to null,
+                "requestedRegions" to MeetingAnalysisRegion.entries,
+                "callbackUrl" to "${properties.ai.callbackBaseUrl}/internal/v1/callbacks/meeting-analyses/$requestId",
+                "inputs" to inputs,
+            ),
+        )
     }
-
-    /** 보관용 원본 스냅샷. 같은 원본인지 [sameSource] 로 비교한다. */
-    fun sourceSnapshot(source: MeetingAnalysisSource): String = mapper.writeValueAsString(source)
-
-    /** 두 쪽 다 직렬화 뒤 트리로 비교한다. `valueToTree` 는 정수 노드 타입이 달라져 같은 값을 다르게 본다. */
-    fun sameSource(storedSnapshot: String, source: MeetingAnalysisSource): Boolean =
-        mapper.readTree(storedSnapshot) == mapper.readTree(sourceSnapshot(source))
 }

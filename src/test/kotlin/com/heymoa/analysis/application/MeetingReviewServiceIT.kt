@@ -1,12 +1,8 @@
 package com.heymoa.analysis.application
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.node.ObjectNode
 import com.heymoa.analysis.application.dto.AssigneeChange
 import com.heymoa.analysis.application.dto.DueChange
 import com.heymoa.analysis.application.dto.UpdateMeetingReviewItemCommand
-import com.heymoa.analysis.application.exception.MeetingAnalysisResultInvalidException
 import com.heymoa.analysis.application.exception.MeetingReviewConflictException
 import com.heymoa.analysis.application.exception.MeetingReviewInvalidException
 import com.heymoa.analysis.domain.Assignee
@@ -24,7 +20,6 @@ import com.heymoa.proposal.domain.operation.CreateOperation
 import com.heymoa.proposal.domain.operation.ProposalDelta
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
-import com.heymoa.support.fixture.meetingAnalysisResponse
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
@@ -45,8 +40,6 @@ class MeetingReviewServiceIT(
     private val update: UpdateMeetingReviewItemService,
     private val get: GetMeetingReviewService,
     private val capture: CaptureMeetingAnalysisRequestService,
-    private val receiver: ReceiveMeetingAnalysisCallbackService,
-    private val callbackReader: com.heymoa.analysis.presentation.api.MeetingAnalysisCallbackReader,
     private val requests: MeetingAnalysisRequestRepository,
     private val fixtures: Fixtures,
     private val notes: NoteRepository,
@@ -54,13 +47,9 @@ class MeetingReviewServiceIT(
     private val sessions: TranscriptionSessionRepository,
     private val proposals: ProposalViewerQueryDao,
     private val apply: ApplyTranscriptAnalysisRunService,
-    private val mapper: ObjectMapper,
-    private val diarizationJobs: com.heymoa.diarization.application.DiarizationJobRepository,
     private val deleteNote: DeleteNoteService,
     private val reviews: MeetingReviewRepository,
 ) : AbstractIntegrationTest() {
-    private fun receive(id: String, body: JsonNode) = receiver(id, callbackReader.read(body.toString()))
-
     @Test
     fun `사람 추가와 담당 기한을 원장 변경 없이 보존합니다`() {
         val f = fixtures.memberWithNote()
@@ -97,128 +86,6 @@ class MeetingReviewServiceIT(
         assertThat(cleared.items.single().assignee).isNull()
         assertThat(cleared.items.single().due).isEqualTo(LocalDate.parse("2026-09-18"))
         assertThat(proposals.findAllByNoteId(f.noteId).proposals).isEmpty()
-        val body = mapper.readTree(capture(f.userId, f.noteId, TSID.Factory.getTsid().toString(), cleared.revision))
-        val wire = body["inputs"]["reviewSnapshot"]["items"].single()
-        assertThat(wire["reference"]["type"].textValue()).isEqualTo("REVIEW")
-        assertThat(wire.has("originalProposalRef") && wire["originalProposalRef"].isNull).isTrue()
-    }
-
-    @Test
-    fun `별도 검토 항목을 제외해도 원장과 이전 요청을 덮지 않습니다`() {
-        val f = fixtures.memberWithNote()
-        f.note.startMeetingBy(f.userId)
-        f.note.endMeetingBy(f.userId, Instant.now())
-        notes.save(f.note)
-        val session = sessions.save(TranscriptionSession.create(f.noteId, Instant.now()))
-        val segment = segments.save(
-            TranscriptSegment.create(requireNotNull(session.id), f.noteId, 1, "실제 원본", 0, 1_000),
-        )
-        apply(
-            ApplyTranscriptAnalysisRunCommand(
-                f.noteId,
-                TSID.Factory.getTsid().toString(),
-                1,
-                1,
-                listOf(
-                    ProposalDelta(
-                        CreateOperation,
-                        null,
-                        ProposalKind.DECISION,
-                        "원장 내용",
-                        emptyList(),
-                        listOf(Citation(requireNotNull(segment.id), CitationRole.SUPPORTS, "{}")),
-                        "{}",
-                        "{}",
-                    ),
-                ),
-                emptyList(),
-            ),
-        )
-        val review = create(f.userId, f.noteId)
-        val item = review.items.single()
-        assertThat(item.itemId).isNotEqualTo(item.originalProposalRef?.proposalId)
-        diarizationJobs.save(
-            com.heymoa.diarization.domain.DiarizationJob.create(f.noteId).apply {
-                completeMapping(
-                    listOf(com.heymoa.diarization.domain.DiarizationSegmentMapping(requireNotNull(segment.id), null)),
-                    Instant.now(),
-                )
-            },
-        )
-        val oldId = TSID.Factory.getTsid().toString()
-        val oldBody = capture(f.userId, f.noteId, oldId, review.revision)
-        System.getenv("APP460_CONTRACT_EXPORT_DIR")?.let { directory ->
-            val path = java.nio.file.Path.of(directory)
-            java.nio.file.Files.createDirectories(path)
-            java.nio.file.Files.writeString(path.resolve("review-meeting.json"), oldBody)
-            java.nio.file.Files.writeString(
-                path.resolve("review-meeting.source.json"),
-                requireNotNull(requests.findById(oldId)).sourceSnapshot,
-            )
-        }
-        val changed = update(
-            f.userId,
-            f.noteId,
-            item.itemId,
-            UpdateMeetingReviewItemCommand(
-                review.revision,
-                item.revision,
-                content = "사람이 바꾼 내용",
-                included = false,
-            ),
-        )
-        val oldCallback = meetingAnalysisResponse(mapper, oldBody, true)
-        val relations = oldCallback["regions"][0] as ObjectNode
-        relations.remove("error")
-        relations.put("status", "SUCCEEDED").put("resultVersion", TSID.Factory.getTsid().toString())
-        val result = relations.putObject("result")
-        result.putArray("relations")
-        result.putArray("contexts").addObject().apply {
-            set<JsonNode>("proposal", mapper.readTree(oldBody)["inputs"]["reviewSnapshot"]["items"][0]["reference"])
-            put("explanation", "이전 검토본의 맥락")
-            put("judgment", "PROPOSED")
-            putArray("citations").add(segment.id)
-        }
-        receive(oldId, oldCallback)
-        assertThat(get(f.userId, f.noteId)).isEqualTo(changed)
-        assertThat(proposals.findAllByNoteId(f.noteId).proposals.single().content).isEqualTo("원장 내용")
-        val newId = TSID.Factory.getTsid().toString()
-        val newBody = capture(f.userId, f.noteId, newId, changed.revision)
-        val invalid = oldCallback.deepCopy().put("requestId", newId)
-        assertThatThrownBy { receive(newId, invalid) }.isInstanceOf(MeetingAnalysisResultInvalidException::class.java)
-        assertThat(requests.findById(newId)?.callbackBody).isNull()
-        assertThat(
-            mapper.readTree(newBody)["inputs"]["reviewSnapshot"]["items"][0]["included"].booleanValue(),
-        ).isFalse()
-        val original = requireNotNull(item.originalProposalRef)
-        val amendment = apply(
-            ApplyTranscriptAnalysisRunCommand(
-                f.noteId,
-                TSID.Factory.getTsid().toString(),
-                1,
-                1,
-                listOf(
-                    ProposalDelta(
-                        com.heymoa.proposal.domain.operation.AmendOperation,
-                        com.heymoa.proposal.domain.ProposalKey(original.proposalId, original.revision),
-                        null,
-                        "새 원장 판",
-                        emptyList(),
-                        listOf(Citation(requireNotNull(segment.id), CitationRole.SUPPORTS, "{}")),
-                        "{}",
-                        "{}",
-                    ),
-                ),
-                emptyList(),
-            ),
-        )
-        assertThat(amendment.appliedOperationCount).isEqualTo(1)
-        val staleId = TSID.Factory.getTsid().toString()
-        assertThatThrownBy { capture(f.userId, f.noteId, staleId, changed.revision) }
-            .isInstanceOf(MeetingReviewConflictException::class.java)
-        assertThat(requests.findById(staleId)).isNull()
-        assertThat(get(f.userId, f.noteId)).isEqualTo(changed)
-        assertThat(capture(f.userId, f.noteId, oldId, review.revision)).isEqualTo(oldBody)
     }
 
     @Test
@@ -317,7 +184,7 @@ class MeetingReviewServiceIT(
         notes.save(f.note)
         val review = create(f.userId, f.noteId)
         val requestId = TSID.Factory.getTsid().toString()
-        capture(f.userId, f.noteId, requestId, review.revision)
+        capture(f.userId, f.noteId, requestId)
         deleteNote(f.userId, f.noteId)
         assertThat(notes.findById(f.noteId)).isNull()
         assertThat(reviews.findByNoteId(f.noteId)).isNull()

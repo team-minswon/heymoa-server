@@ -166,6 +166,18 @@ spec `a549e0f` 의 `PersonAssigneeBody`·`SpeakerLabelAssigneeBody`·`CalendarDa
 - 검증: `./gradlew test --tests '*MeetingReview*' --tests '*ProjectTask*' --tests '*Approv*' --tests '*ActionContext*' --tests '*ProjectKnowledge*' --tests '*ProjectSummary*' --tests '*AssigneeHandler*'`
   과 `clean openapi3` — 담당·기한 필드 모양이 바뀐다
 
+### 2-7-0. 부분 재생성 제거
+
+새 흐름은 재요청도 새 요청 ID 로 모든 영역을 보내므로 이전 실행을 재사용하는 부분 재생성을 지운다(사용자 결정). 2-7a 가 요청 입력을
+바꾸면 부분 재생성의 교환 fixture 바이트 대조가 모두 깨지는데, 쓰지 않는 경로라 고쳐 둘 이유가 없다.
+
+- 요청 보관은 `(userId, noteId, requestId)` 만 받는다. `previousRequestId`·`expectedReviewVersion`·`requestedRegions` 인자,
+  검토본 스냅샷 입력, 이전 실행 결과 재사용 대조, 원본 스냅샷 보관·대조(`source_snapshot` 칼럼, V46 제자리)를 없앤다
+- 콜백 대조는 `previousRunId` 가 null 이고 `retainedResults` 가 비어 있어야 한다. 두 필드는 AI 계약상 필수라 읽기는 남긴다
+- 확정의 검토본 판 대조(`ReadMeetingReviewSnapshotHandler`)는 확정이 쓰므로 남긴다
+- 지우는 테스트: 부분 재생성 IT, 검토본 교환 API 테스트와 그 fixture, 검토본 스냅샷을 싣는 요청을 보던 검토 서비스 IT 사례
+- 검증: `./gradlew test --tests '*MeetingAnalysis*' --tests '*MeetingReview*' --tests '*Approv*' --tests '*RequestMeetingAnalysis*'`
+
 ## 2단계 남은 조각
 
 spec 이 `docs/app-563/post-meeting-flow @ 2d08d80` 에서 간소화안으로 바뀌었다 — 확정 전 비교와 확정 뒤 재점검이 없고, 사람이 검토에서

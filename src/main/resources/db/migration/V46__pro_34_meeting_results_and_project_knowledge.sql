@@ -52,7 +52,6 @@ CREATE TABLE meeting_analysis_requests
   id              VARCHAR(13)                 NOT NULL,
   note_id         VARCHAR(13)                 NOT NULL,
   requested_by    VARCHAR(13)                 NOT NULL,
-  source_snapshot TEXT                        NOT NULL,
   request_body    TEXT                        NOT NULL,
   run_id          VARCHAR(13),
   input_version   TEXT,
