@@ -71,6 +71,21 @@ spec 은 코드 대조와 heymoa-ai 세션과의 경계 확인으로 여러 번 
 - 바꾸는 것: `./gradlew clean openapi3` 로 계약을 만들어 docs `contracts/specs/openapi3-server.yml` 과 diff 한다. 1단계는 경로·스키마 차이가 없어야 한다(설명 문구 제외).
 - 검증: 위 diff. `clean` 을 빼지 않는다
 
+## 2단계 순서
+
+1단계 뒤 사용자가 조각 단위로 보류를 푼다. 푼 순서대로 여기 더한다.
+
+### 2-1. 구형 분석 생성 경로 제거
+
+- 바꾸는 것: spec 「구형 분석 생성 제거」의 없앨 것 — `EndMeetingService` 의 `AnalysisJob` 생성, `AnalysisController` 의 구형 요청과
+  `dispatchAsync`, `RequestAnalysisService`·`AnalysisDispatchHandler`·`AnalysisCallbackController`·`PersistAnalysisResultService`·
+  `RetryStaleAnalysisJobsService`·`AnalysisWatchdogScheduler`, `AnalysisProperties.watchdog` 과 설정 블록, `HeymoaAiApi` 의 구형 호출.
+  남길 것 — `GET /v1/notes/{noteId}/analyses/latest`, `findLatestSucceededResultByNoteId`, `analysis_jobs` 행, `ai.callbackBaseUrl`.
+  이 조각 뒤로는 새 회의에 분석이 붙지 않는다. 새 흐름의 계기가 들어올 때까지 `pro-34` 안에서만 그렇다
+- 검증: `./gradlew test --tests '*Analysis*' --tests '*EndMeeting*' --tests '*InternalToken*' --tests '*InternalNoteContext*'` 과
+  `./gradlew clean openapi3` 대조 — 경로 둘(`POST /v1/notes/{noteId}/analyses`, `/internal/v1/callbacks/analyses/{analysisId}`)만 빠진다
+- 되돌리기: revert 로 끝난다. heymoa-ai 의 구형 경로 제거(APP-569)와 순서가 무관하다 — 서버가 먼저 부르지 않게 될 뿐이다
+
 ## 마지막 관문
 
 `./gradlew spotlessCheck build` 를 1단계 끝에 한 번 통째로 돌린다. APP → PRO 는 PR 없이 합치므로 여기서 안 걸리면 PRO → `dev` PR
