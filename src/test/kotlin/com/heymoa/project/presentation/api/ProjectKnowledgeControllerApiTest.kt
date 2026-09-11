@@ -179,17 +179,20 @@ class ProjectKnowledgeControllerApiTest(
             null,
             null,
         )
-        reviews.save(MeetingReview.create(f.noteId, listOf(item, target)).apply { approve(approval.id) })
+        // 관계의 현재성은 끝점에서 계산한다. 끝난 노드에 닿은 관계가 지난 관계다.
+        val retired = target.copy(itemId = TSID.Factory.getTsid().toString(), content = "지난 대상")
+        reviews.save(MeetingReview.create(f.noteId, listOf(item, target, retired)).apply { approve(approval.id) })
         val relations = (1..2).map { i ->
             knowledge.saveRelation(
                 KnowledgeRelation.create(
-                    f.projectId, approval.id, node(item.itemId), node(target.itemId),
+                    f.projectId, approval.id, node(item.itemId), node(if (i == 2) retired.itemId else target.itemId),
                     "NEW_KIND", "당시 이름", 4, "관계 이유", "승인 조건", listOf(proof[i]),
-                ).apply { if (i == 2) end(Instant.now(), approval.id) },
+                ),
             )
         }.sortedBy { it.id }
         TransactionTemplate(transactions).executeWithoutResult {
             requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval(0)
+            requireNotNull(knowledge.findNode(f.projectId, retired.itemId)).end(Instant.now(), approval.id)
         }
         val path = "/internal/v1/projects/${f.projectId}/knowledge/items/${item.itemId}"
         // 근거는 노드 자신의 인용 하나와 이 노드에 닿은 관계 둘의 근거를 합친 셋입니다.
@@ -263,7 +266,6 @@ class ProjectKnowledgeControllerApiTest(
                     f.projectId,
                     "actual-input",
                     ProjectAnalysisPurpose.CONCEPT_SUMMARY,
-                    null,
                     null,
                 ),
             )
@@ -374,7 +376,7 @@ class ProjectKnowledgeControllerApiTest(
             requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval(0)
             // 관계는 끝점 판을 저장하지 않습니다. 할 일 판을 올려 두면 조회가 현재 판으로 채워야 합니다.
             val task = requireNotNull(knowledge.findTask(f.projectId, taskId))
-            task.revise(1, task.values().copy(content = "명제 3 수정"), Instant.now(), approval.id)
+            task.revise(1, task.values().copy(content = "명제 3 수정"))
         }
         val path = "/internal/v1/projects/${f.projectId}/knowledge/relations"
         val start = chain[0].id
@@ -477,18 +479,18 @@ class ProjectKnowledgeControllerApiTest(
             ProposalKind.DECISION to "고리 1",
             ProposalKind.DECISION to "고리 2",
             ProposalKind.DECISION to "고리 3",
+            ProposalKind.DECISION to "지난 결론",
             approval = approval,
         ).map { node(it.itemId) }
         // A → B → C → A. 홉을 크게 줘도 관계 셋에서 끝나야 한다.
         fixtures.knowledgeRelation(f.projectId, approval.id, ring[0], ring[1])
         fixtures.knowledgeRelation(f.projectId, approval.id, ring[1], ring[2])
         fixtures.knowledgeRelation(f.projectId, approval.id, ring[2], ring[0])
-        val retiredId = fixtures.knowledgeRelation(f.projectId, approval.id, ring[0], ring[2], "RETIRED").id
+        fixtures.knowledgeRelation(f.projectId, approval.id, ring[0], ring[3], "RETIRED")
         TransactionTemplate(transactions).executeWithoutResult {
             requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval(0)
-            // `currentOnly` 가 실제로 무엇을 거르는지 보려면 끝난 관계가 하나 필요합니다.
-            knowledge.findCurrentRelationsTouching(f.projectId, ring[0].id).single { it.id == retiredId }
-                .end(Instant.now(), approval.id)
+            // `currentOnly` 가 무엇을 거르는지 보려면 지난 관계가 하나 필요합니다. 끝점 노드를 끝내면 관계도 지난 관계입니다.
+            requireNotNull(knowledge.findNode(f.projectId, ring[3].id)).end(Instant.now(), approval.id)
         }
         val path = "/internal/v1/projects/${f.projectId}/knowledge/relations"
         val base = mapOf(

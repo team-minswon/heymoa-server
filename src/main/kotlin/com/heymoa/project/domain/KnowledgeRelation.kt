@@ -12,8 +12,8 @@ import jakarta.persistence.Entity
 import jakarta.persistence.Id
 import jakarta.persistence.JoinColumn
 import jakarta.persistence.Table
-import java.time.Instant
 
+/** 확정이 분석 결과에서 저장한 관계. 바뀌지 않고, 두 끝점이 현재면 현재다 — 현재성은 조회가 끝점에서 계산한다. */
 @Entity
 @Table(name = "knowledge_relations")
 class KnowledgeRelation private constructor(
@@ -42,13 +42,6 @@ class KnowledgeRelation private constructor(
     @Column(length = 13)
     val id: String? = null
 
-    var endedAt: Instant? = null
-        protected set
-
-    @Column(length = 13)
-    var endedByApprovalId: String? = null
-        protected set
-
     @ElementCollection
     @CollectionTable(name = "knowledge_relation_evidence", joinColumns = [JoinColumn(name = "relation_id")])
     @Column(name = "segment_id", length = 13, nullable = false)
@@ -63,13 +56,6 @@ class KnowledgeRelation private constructor(
         require(conditions?.isBlank() != true) { "조건은 공백일 수 없습니다." }
         require(evidenceSegmentIds.distinct().size == evidenceSegmentIds.size) { "근거 발화가 중복됩니다." }
         require(source != target) { "관계의 두 끝점이 같습니다." }
-    }
-
-    /** 이미 끝난 관계는 처음 끝낸 확정을 유지한다. */
-    fun end(at: Instant, approvalId: String) {
-        if (endedAt != null) return
-        endedAt = at
-        endedByApprovalId = approvalId
     }
 
     fun touches(endpointId: String) = source.id == endpointId || target.id == endpointId

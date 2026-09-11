@@ -98,14 +98,11 @@ CREATE TABLE project_tasks
   task_status          VARCHAR(16)                 NOT NULL,
   assignee_text        TEXT,
   due_text             TEXT,
-  ended_at             TIMESTAMP(6) WITH TIME ZONE,
-  ended_by_approval_id VARCHAR(13),
   created_at           TIMESTAMP(6) WITH TIME ZONE NOT NULL,
   updated_at           TIMESTAMP(6) WITH TIME ZONE NOT NULL,
 
   CONSTRAINT pk_project_tasks PRIMARY KEY (id),
-  CONSTRAINT fk_project_tasks_project FOREIGN KEY (project_id) REFERENCES projects (id) ON DELETE CASCADE,
-  CONSTRAINT fk_project_tasks_ended_by FOREIGN KEY (ended_by_approval_id) REFERENCES meeting_approvals (id)
+  CONSTRAINT fk_project_tasks_project FOREIGN KEY (project_id) REFERENCES projects (id) ON DELETE CASCADE
 );
 
 CREATE INDEX idx_project_tasks_project ON project_tasks (project_id, id);
@@ -121,7 +118,6 @@ CREATE TABLE project_task_revisions
   task_status   VARCHAR(16)                 NOT NULL,
   assignee_text TEXT,
   due_text      TEXT,
-  ended         BOOLEAN                     NOT NULL,
   created_at    TIMESTAMP(6) WITH TIME ZONE NOT NULL,
   updated_at    TIMESTAMP(6) WITH TIME ZONE NOT NULL,
 
@@ -207,15 +203,12 @@ CREATE TABLE knowledge_relations
   definition_version   BIGINT                      NOT NULL,
   reason               TEXT                        NOT NULL,
   conditions           TEXT,
-  ended_at             TIMESTAMP(6) WITH TIME ZONE,
-  ended_by_approval_id VARCHAR(13),
   created_at           TIMESTAMP(6) WITH TIME ZONE NOT NULL,
   updated_at           TIMESTAMP(6) WITH TIME ZONE NOT NULL,
 
   CONSTRAINT pk_knowledge_relations PRIMARY KEY (id),
   CONSTRAINT fk_knowledge_relations_project FOREIGN KEY (project_id) REFERENCES projects (id) ON DELETE CASCADE,
-  CONSTRAINT fk_knowledge_relations_approval FOREIGN KEY (approval_id) REFERENCES meeting_approvals (id),
-  CONSTRAINT fk_knowledge_relations_ended_by FOREIGN KEY (ended_by_approval_id) REFERENCES meeting_approvals (id)
+  CONSTRAINT fk_knowledge_relations_approval FOREIGN KEY (approval_id) REFERENCES meeting_approvals (id)
 );
 
 CREATE INDEX idx_knowledge_relations_project ON knowledge_relations (project_id, id);
@@ -243,9 +236,6 @@ CREATE TABLE project_analysis_requests
   description_revision BIGINT                      NOT NULL,
   approval_version     BIGINT                      NOT NULL,
   request_body         TEXT                        NOT NULL,
-  note_id              VARCHAR(13),
-  review_id            VARCHAR(13),
-  review_revision      BIGINT,
   run_id               VARCHAR(13),
   input_version        TEXT,
   callback_body        TEXT,
@@ -253,9 +243,7 @@ CREATE TABLE project_analysis_requests
   updated_at           TIMESTAMP(6) WITH TIME ZONE NOT NULL,
 
   CONSTRAINT pk_project_analysis_requests PRIMARY KEY (id),
-  CONSTRAINT fk_project_analysis_requests_project FOREIGN KEY (project_id) REFERENCES projects (id) ON DELETE CASCADE,
-  CONSTRAINT fk_project_analysis_requests_note FOREIGN KEY (note_id) REFERENCES notes (id) ON DELETE CASCADE,
-  CONSTRAINT fk_project_analysis_requests_review FOREIGN KEY (review_id) REFERENCES meeting_reviews (id) ON DELETE CASCADE
+  CONSTRAINT fk_project_analysis_requests_project FOREIGN KEY (project_id) REFERENCES projects (id) ON DELETE CASCADE
 );
 
 CREATE INDEX idx_project_analysis_requests_project ON project_analysis_requests (project_id);

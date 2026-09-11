@@ -10,10 +10,9 @@ import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.time.Clock
 
 /**
- * 사람이 할 일의 값을 통째로 바꿉니다. 기대 판이 다르거나 회의가 끝낸 할 일이면 충돌입니다.
+ * 사람이 할 일의 값을 통째로 바꿉니다. 기대 판이 다르면 충돌입니다.
  * 값이 같으면 판도 이력도 프로젝트 판도 그대로 둡니다.
  */
 @Service
@@ -21,7 +20,6 @@ class UpdateProjectTaskService(
     private val access: WorkspaceAccessHandler,
     private val projects: ProjectRepository,
     private val knowledge: ProjectKnowledgeRepository,
-    private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -32,8 +30,8 @@ class UpdateProjectTaskService(
             ?: throw ProjectNotFoundException()
         val task =
             knowledge.findTask(command.projectId, command.taskId) ?: throw ProjectKnowledgeItemNotFoundException()
-        val next = ProjectTask.Values(command.content, true, command.taskStatus, command.assigneeText, command.dueText)
-        if (task.revise(command.expectedRevision, next, clock.instant(), null)) {
+        val next = ProjectTask.Values(command.content, command.taskStatus, command.assigneeText, command.dueText)
+        if (task.revise(command.expectedRevision, next)) {
             knowledge.saveTaskRevision(ProjectTaskRevision.byMember(task, command.userId))
             project.advanceApproval()
             log.info(

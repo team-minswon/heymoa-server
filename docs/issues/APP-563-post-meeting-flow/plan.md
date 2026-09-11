@@ -120,9 +120,27 @@ UNCERTAIN 은 검토 화면 표시로만 둔다.
     검토 항목의 `originalProposalRef` 로 찾고, 할 일 항목이면 방금 만든 할 일이 끝점이다. 프로젝트 노드·할 일 끝점은 AI 계약이 정해진 뒤 2-7 에서 더한다
   - COMPARISON 목적과 그 보관·전송·수신·리더·요청 작성기, 확정 효과 DTO(additions·updates·relations), 관계 종료 칼럼·전파,
     할 일 종료(`ended_at`·`ended_by_approval_id`·이력 `ended`, `revise` 의 current)를 지운다. 관계·노드 조회의 현재 판정은 끝점 현재성으로 계산한다
+- 2-3b 에서 할 일은 종료하지 않고 상태로 마치므로 할 일 응답의 `current` 와 이력 응답의 `ended` 도 뺀다. 관계 조회의 `current` 는
+  남기되 끝점 노드의 종료로 계산하고, 확장 조회의 `currentOnly` 는 끝난 노드 끝점이 없는 관계만 거른다
 - 검증: `./gradlew test --tests '*Approve*' --tests '*ProjectKnowledge*' --tests '*ProjectAnalysisCallback*' --tests '*ProjectSummary*' --tests '*MeetingApproval*' --tests '*ProjectTask*'`
-  과 `clean openapi3` — 비교 콜백 스키마·확정 본문이 바뀌고, 지식 응답에서 관계 종료 필드가 빠진다
+  과 `clean openapi3` — 프로젝트 분석 콜백 스키마가 요약 성공·실패 둘로 줄고, 확정 본문이 바뀌고, 할 일 응답에서 `current`·`ended` 가 빠진다
 - 되돌리기: revert. V46 제자리 수정이라 로컬 DB 는 다시 만든다
+
+### 2-4. 계기·흐름 상태·재요청
+
+- 바꾸는 것: spec 「계기와 전송」「흐름 상태」「분석 결과와 검토본」의 검토본 생성.
+  - `ReceiveDiarizationResultService` 가 `completeMapping` 한 트랜잭션에서 화자 분리 완료 이벤트를 낸다. `awaitReview(FAILED)` 는 내지 않는다
+  - analysis 도메인 리스너가 화자 분리 완료 이벤트와, 화자 분리 잡이 없는 노트의 회의 종료 이벤트를 `AFTER_COMMIT` 에서 받아
+    남아 있는 `analysisDispatchExecutor` 로 넘긴다. 회의 시작자로 요청 행을 보관(`CaptureMeetingAnalysisRequestService`)하고 보낸다
+    (`DispatchMeetingAnalysisRequestHandler`). 구형 `analysis_jobs` 행이 있거나 최신 요청이 종결 전이면 건너뛴다. 스위퍼는 없다
+  - `CreateMeetingReviewService` 를 핸들러로 내리고 `ReceiveMeetingAnalysisCallbackService` 가 RELATIONS 성공 콜백을 저장하는 트랜잭션에서
+    검토본을 만든다. 공개 `POST …/meeting-review` 를 없앤다
+  - 흐름 상태 조회와 분석 재요청 공개 경로 둘. 상태는 spec 표 순서로 조회 때 계산하고, 분석 상한은 설정 하나다. 재요청은 회의 시작자만,
+    분석 실패·요청 전에서만 새 요청 ID 로 보관·전송한다
+- 테스트 영향: 검토본 생성 서비스를 부르던 `MeetingReviewServiceIT`·`MeetingAnalysisRegenerationIT`·`MeetingReviewController*Test`·
+  `MeetingApprovalStorageIT` 는 핸들러나 콜백 수신으로 검토본을 만든다
+- 검증: `./gradlew test --tests '*MeetingReview*' --tests '*MeetingAnalysis*' --tests '*Diarization*' --tests '*EndMeeting*' --tests '*Approv*'`
+  과 `clean openapi3` — `POST …/meeting-review` 가 빠지고 흐름 상태·재요청 경로가 더해진다
 
 ## 2단계 남은 조각
 

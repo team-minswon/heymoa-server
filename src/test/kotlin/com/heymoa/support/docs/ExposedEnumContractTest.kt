@@ -14,7 +14,6 @@ import com.heymoa.analysis.domain.MeetingRelationJudgment
 import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.notification.domain.NotificationType
-import com.heymoa.project.application.dto.KnowledgeReferenceType
 import com.heymoa.project.application.dto.RelationDirection
 import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.project.domain.ProjectAnalysisOutcome
@@ -61,13 +60,12 @@ class ExposedEnumContractTest {
             .containsExactly("DECISION_CLARITY", "ACTION_SPECIFICITY", "REMAINING_QUESTIONS")
 
         assertThat(names<KnowledgeTaskStatus>()).containsExactly("OPEN", "COMPLETED", "CANCELLED")
-        assertThat(names<ProjectAnalysisPurpose>()).containsExactly("COMPARISON", "CONCEPT_SUMMARY")
+        assertThat(names<ProjectAnalysisPurpose>()).containsExactly("CONCEPT_SUMMARY")
         assertThat(
             names<ProjectSummarySection>(),
         ).containsExactly("PURPOSE_SCOPE", "CONCEPTS", "DIRECTION", "OPEN_QUESTIONS")
         assertThat(names<ProjectAnalysisRunStatus>()).containsExactly("ACCEPTED", "RUNNING", "TERMINAL")
         assertThat(names<RelationDirection>()).containsExactly("OUTGOING", "INCOMING", "BOTH")
-        assertThat(names<KnowledgeReferenceType>()).containsExactly("REVIEW", "APPROVED")
         assertThat(names<ProjectRelationJudgment>()).containsExactly("PROPOSED", "UNCERTAIN")
         assertThat(names<ProjectAnalysisOutcome>()).containsExactly("PENDING", "SUCCEEDED", "FAILED")
         assertThat(names<ProjectSummarySourceType>()).containsExactly("DESCRIPTION", "APPROVED")

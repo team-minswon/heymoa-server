@@ -10,7 +10,6 @@ data class ProjectTaskRevisionResult @QueryProjection constructor(
     val taskStatus: KnowledgeTaskStatus,
     val assigneeText: String?,
     val dueText: String?,
-    val ended: Boolean,
     val approvalId: String?,
     val changedBy: String?,
     val changedAt: Instant,

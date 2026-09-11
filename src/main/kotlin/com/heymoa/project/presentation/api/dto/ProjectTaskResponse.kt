@@ -10,7 +10,6 @@ data class ProjectTaskResponse(
     val taskStatus: KnowledgeTaskStatus,
     val assigneeText: String?,
     val dueText: String?,
-    val current: Boolean,
 ) {
     companion object {
         fun from(result: ProjectTaskResult) = ProjectTaskResponse(
@@ -20,7 +19,6 @@ data class ProjectTaskResponse(
             result.taskStatus,
             result.assigneeText,
             result.dueText,
-            result.current,
         )
     }
 }

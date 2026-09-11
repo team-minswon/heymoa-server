@@ -92,7 +92,6 @@ class ApproveMeetingReviewHandler(
             throw ProjectKnowledgeConflictException(listOf(MeetingApprovalConflictReason.NODE_NOT_CURRENT))
         }
         node.end(at, approvalId)
-        knowledge.findCurrentRelationsTouching(projectId, nodeId).forEach { it.end(at, approvalId) }
     }
 
     /**

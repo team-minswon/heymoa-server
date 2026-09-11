@@ -25,14 +25,13 @@ class ProjectTaskRevision private constructor(
     val taskStatus: KnowledgeTaskStatus,
     @Column(columnDefinition = "TEXT", updatable = false) val assigneeText: String?,
     @Column(columnDefinition = "TEXT", updatable = false) val dueText: String?,
-    @Column(nullable = false, updatable = false) val ended: Boolean,
 ) : AuditableEntity() {
     @Id @Tsid
     @Column(length = 13)
     val id: String? = null
 
     companion object {
-        /** 회의 편입이 만들거나 바꾼 판. */
+        /** 회의 확정이 만든 판. */
         fun byApproval(task: ProjectTask, approvalId: String) = capture(task, approvalId, null)
 
         /** 사람이 프로젝트에서 만들거나 바꾼 판. */
@@ -47,7 +46,6 @@ class ProjectTaskRevision private constructor(
             task.taskStatus,
             task.assigneeText,
             task.dueText,
-            !task.current,
         )
     }
 }

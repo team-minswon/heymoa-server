@@ -14,7 +14,6 @@ import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.KnowledgeRelation
 import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.project.domain.ProjectTask
-import com.heymoa.project.infra.persistence.KnowledgeRelationJpaRepository
 import com.heymoa.project.infra.persistence.MeetingApprovalJpaRepository
 import com.heymoa.project.infra.persistence.ProjectTaskJpaRepository
 import com.heymoa.project.infra.persistence.ProjectTaskRevisionJpaRepository
@@ -40,7 +39,6 @@ class ApproveMeetingReviewServiceIT(
     private val knowledgeView: ProjectKnowledgeQueryDao,
     private val tasks: ProjectTaskJpaRepository,
     private val taskRevisions: ProjectTaskRevisionJpaRepository,
-    private val relations: KnowledgeRelationJpaRepository,
     private val approvals: MeetingApprovalJpaRepository,
     private val projects: ProjectRepository,
     private val reviews: MeetingReviewRepository,
@@ -115,14 +113,13 @@ class ApproveMeetingReviewServiceIT(
         assertThat(result.approvalVersion).isEqualTo(before + 1)
         val taskRef = result.items.single { it.review.itemId == action.itemId }.approved
         assertThat(requireNotNull(knowledge.findTask(f.projectId, taskRef.itemId)).values())
-            .isEqualTo(ProjectTask.Values("새 업무", true, KnowledgeTaskStatus.OPEN, "민수", null))
+            .isEqualTo(ProjectTask.Values("새 업무", KnowledgeTaskStatus.OPEN, "민수", null))
         assertThat(taskRevisions.findAll().filter { it.taskId == taskRef.itemId }.map { it.approvalId })
             .containsExactly(command.requestId)
         assertThat(result.items.map { it.review.itemId }).containsExactlyInAnyOrder(action.itemId, decision.itemId)
         assertThat(requireNotNull(knowledge.findNode(f.projectId, existing.itemId)).endedByApprovalId)
             .isEqualTo(command.requestId)
-        assertThat(relations.findById(requireNotNull(previousRelation.id)).orElseThrow().endedByApprovalId)
-            .isEqualTo(command.requestId)
+        assertThat(knowledgeView.relations(f.projectId).single { it.id == previousRelation.id }.current).isFalse()
         val stored = knowledgeView.relations(f.projectId).filter { it.id in result.relationIds }
         assertThat(stored).singleElement().satisfies({
             assertThat(it.source).isEqualTo(taskRef)

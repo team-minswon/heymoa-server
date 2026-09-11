@@ -231,11 +231,9 @@ class ReceiveProjectSummaryCallbackServiceIT(
     }
 
     private fun receive(requestId: String, callback: JsonNode) {
-        val command = (
-            callbackReader.read(
-                callback.toString(),
-            ) as ProjectAnalysisCallbackReader.Callback.Summary
-            ).command
+        val command = callbackReader.read(
+            callback.toString(),
+        )
         receive.invoke(requestId, command)
     }
 

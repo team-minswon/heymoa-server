@@ -23,6 +23,7 @@ import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment
 import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.core.types.dsl.Expressions
+import com.querydsl.jpa.JPAExpressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
 
@@ -56,9 +57,7 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory) : Project
             .join(meetingApproval).on(meetingApproval.id.eq(meetingReview.approvalId))
             .where(nodeScope(projectId), node.itemId.eq(itemId), if (currentOnly) node.endedAt.isNull else null)
             .fetchFirst() != null ||
-            query.selectOne().from(task)
-                .where(task.projectId.eq(projectId), task.id.eq(itemId), if (currentOnly) task.endedAt.isNull else null)
-                .fetchFirst() != null
+            query.selectOne().from(task).where(task.projectId.eq(projectId), task.id.eq(itemId)).fetchFirst() != null
 
     override fun existingItemIds(projectId: String, itemIds: Collection<String>): Set<String> {
         if (itemIds.isEmpty()) return emptySet()
@@ -154,13 +153,11 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory) : Project
                     task.taskStatus,
                     task.assigneeText,
                     task.dueText,
-                    task.endedAt,
                 ),
             )
             .from(task)
             .where(
                 task.projectId.eq(projectId),
-                if (currentOnly) task.endedAt.isNull else null,
                 after?.let { task.id.gt(it) },
                 ids?.let { task.id.`in`(it) },
             )
@@ -172,7 +169,7 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory) : Project
                 KnowledgeReference(row.id, row.revision),
                 ProposalKind.ACTION_ITEM,
                 row.content,
-                row.endedAt == null,
+                true,
                 row.taskStatus,
                 row.assigneeText,
                 row.dueText,
@@ -210,7 +207,7 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory) : Project
         return relationsWhere(
             r.projectId.eq(projectId),
             endpoint,
-            if (currentOnly) r.endedAt.isNull else null,
+            if (currentOnly) endpointsCurrent() else null,
             if (kinds.isEmpty()) null else r.kind.`in`(kinds),
             limit = limit,
             // 확장 조회는 근거를 안 싣는다. 읽어 놓고 버리면 홉마다 조인 질의가 하나씩 헛돈다.
@@ -240,6 +237,15 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory) : Project
             .fetchFirst() != null
     }
 
+    /** 관계는 두 끝점이 현재면 현재다. 할 일은 끝나지 않으므로 끝난 노드 끝점이 없는지만 본다. */
+    private fun endpointsCurrent(): BooleanExpression {
+        val r = relation
+        val ended = QMeetingReviewItemRecord("endedNode")
+        return JPAExpressions.selectOne().from(ended)
+            .where(ended.itemId.eq(r.source.id).or(ended.itemId.eq(r.target.id)), ended.endedAt.isNotNull)
+            .notExists()
+    }
+
     /** 방향을 가리지 않고 그 항목이 끝점인 관계. 두 인덱스를 각각 타고 합쳐진다. */
     private fun touches(itemId: String): BooleanExpression {
         val r = relation
@@ -263,13 +269,13 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory) : Project
         val select = query.select(
             QKnowledgeRelationRow(
                 r.id, r.source.kind, r.source.id, r.target.kind, r.target.id,
-                r.kind, r.label, r.definitionVersion, r.reason, r.conditions, r.endedAt,
+                r.kind, r.label, r.definitionVersion, r.reason, r.conditions,
             ),
         ).from(r).where(*where).orderBy(r.id.asc())
         val rows = (if (limit == null) select else select.limit(limit.toLong())).fetch()
         val evidenceIds =
             if (withEvidence) relationEvidence(rows.map { it.id }, evidenceScope) else emptyMap()
-        val revisions = endpointRevisions(rows)
+        val (revisions, endedNodes) = endpointStates(rows)
         return rows.map { row ->
             ProjectKnowledgeRelation(
                 row.id,
@@ -280,21 +286,21 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory) : Project
                 row.definitionVersion,
                 row.reason,
                 row.conditions,
-                row.endedAt == null,
+                row.sourceId !in endedNodes && row.targetId !in endedNodes,
                 evidenceIds[row.id].orEmpty().sorted(),
             )
         }
     }
 
-    private fun endpointRevisions(rows: List<KnowledgeRelationRow>): Map<String, Long> {
+    /** 끝점마다 조회 시점의 판과, 끝난 노드 끝점의 ID 집합. 관계의 현재성은 끝난 노드에 닿지 않았는지로 정한다. */
+    private fun endpointStates(rows: List<KnowledgeRelationRow>): Pair<Map<String, Long>, Set<String>> {
         val ends = rows.flatMap { listOf(it.sourceKind to it.sourceId, it.targetKind to it.targetId) }
         val nodeIds = ends.filter { it.first == KnowledgeEndpointKind.NODE }.map { it.second }.toSet()
         val taskIds = ends.filter { it.first == KnowledgeEndpointKind.TASK }.map { it.second }.toSet()
         val nodes = if (nodeIds.isEmpty()) {
             emptyList()
         } else {
-            query.select(node.itemId, node.revision).from(node).where(node.itemId.`in`(nodeIds)).fetch()
-                .map { requireNotNull(it.get(node.itemId)) to requireNotNull(it.get(node.revision)) }
+            query.select(node.itemId, node.revision, node.endedAt).from(node).where(node.itemId.`in`(nodeIds)).fetch()
         }
         val tasks = if (taskIds.isEmpty()) {
             emptyList()
@@ -302,7 +308,10 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory) : Project
             query.select(task.id, task.revision).from(task).where(task.id.`in`(taskIds)).fetch()
                 .map { requireNotNull(it.get(task.id)) to requireNotNull(it.get(task.revision)) }
         }
-        return (nodes + tasks).toMap()
+        val revisions =
+            nodes.map { requireNotNull(it.get(node.itemId)) to requireNotNull(it.get(node.revision)) } + tasks
+        val ended = nodes.filter { it.get(node.endedAt) != null }.map { requireNotNull(it.get(node.itemId)) }.toSet()
+        return revisions.toMap() to ended
     }
 
     /** [scope] 가 있으면 [ids] 대신 그 조건으로 읽는다. 둘 다 비면 읽을 것이 없다. */

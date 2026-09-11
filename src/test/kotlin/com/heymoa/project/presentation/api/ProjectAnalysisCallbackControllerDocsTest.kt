@@ -4,7 +4,6 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
 import com.fasterxml.jackson.databind.node.ObjectNode
-import com.heymoa.project.application.ReceiveProjectComparisonCallbackService
 import com.heymoa.project.application.ReceiveProjectSummaryCallbackService
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
@@ -46,25 +45,9 @@ class ProjectAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
     @MockkBean
     private lateinit var receive: ReceiveProjectSummaryCallbackService
 
-    @MockkBean
-    private lateinit var failures: ReceiveProjectComparisonCallbackService
-
-    private val description = "요약·비교 종결 결과를 보관 요청에 연결합니다. 저장 커밋 후 204이며 같은 결과 재전달도 204입니다. " +
+    private val description = "개념 요약 종결 결과를 보관 요청에 연결합니다. 저장 커밋 후 204이며 같은 결과 재전달도 204입니다. " +
         "요청·실행·기존 결과 불일치는 409, 잘못된 결과 형식이나 출처는 400입니다. " +
-        "오래된 요청의 결과는 보관하되 최신 생성 상태를 덮지 않습니다. 비교 성공도 미승인 제안으로만 보관하며 승인 지식은 수정하지 않습니다."
-
-    @Test
-    fun `비교 성공의 관계와 명시 효과를 문서화합니다`() {
-        every { failures(DocsFixtures.ANALYSIS_ID, any()) } just Runs
-        val body = objectMapper.readTree(
-            requireNotNull(
-                javaClass.getResource("/fixtures/project-ready-comparison-exchange/callback.json"),
-            ).readText(),
-        ) as ObjectNode
-        body.put("requestId", DocsFixtures.ANALYSIS_ID)
-        perform("Comparison_Success", body)
-        verify(exactly = 1) { failures(DocsFixtures.ANALYSIS_ID, match { it.callbackBody == body.toString() }) }
-    }
+        "오래된 요청의 결과는 보관하되 최신 생성 상태를 덮지 않습니다."
 
     @Test
     fun `설명 및 승인 근거를 포함한 성공 종결을 문서화합니다`() {
@@ -124,7 +107,7 @@ class ProjectAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
         val result = mockMvc.perform(request).andExpect(status().`is`(httpStatus))
         val snippets = mutableListOf<Snippet>(
             pathParameters(tsidParameter("requestId", "보관 요청 식별자", DocsFixtures.ANALYSIS_ID)),
-            requestFields(fields() + ProjectComparisonDocumentation.fields()),
+            requestFields(fields()),
         )
         val details = resourceDetails().tag("ProjectAnalysisCallback").summary("프로젝트 분석 종결 callback")
             .description(description).requestSchema(Schema("ProjectAnalysisCallbackRequest"))
@@ -143,11 +126,11 @@ class ProjectAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
         tsidField("requestId", "경로와 같은 보관 요청", DocsFixtures.ANALYSIS_ID),
         tsidField("runId", "AI 실행", DocsFixtures.NOTE_ID),
         tsidField("projectId", "보관 원본의 프로젝트", DocsFixtures.PROJECT_ID),
-        fieldWithPath("noteId").description("요약 요청에서는 null, 비교는 보관 요청의 회의 ID")
+        fieldWithPath("noteId").description("개념 요약은 회의에 속하지 않아 항상 null")
             .docsField(JsonFieldType.STRING, optional = true, nullable = true, contractRequired = true),
         fieldWithPath("inputVersion").description("AI가 발급한 입력 버전")
             .docsField(JsonFieldType.STRING, minLength = 1),
-        fieldWithPath("previousRunId").description("현재 요약·비교 요청에서는 null")
+        fieldWithPath("previousRunId").description("현재 요약 요청에서는 null")
             .docsField(JsonFieldType.STRING, optional = true, nullable = true, contractRequired = true),
         fieldWithPath("purpose").description("보관 요청의 목적")
             .docsField(

@@ -17,15 +17,7 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory) : ProjectTaskQ
 
     override fun tasks(projectId: String): List<ProjectTaskResult> = query
         .select(
-            QProjectTaskResult(
-                task.id,
-                task.revision,
-                task.content,
-                task.taskStatus,
-                task.assigneeText,
-                task.dueText,
-                task.endedAt.isNull,
-            ),
+            QProjectTaskResult(task.id, task.revision, task.content, task.taskStatus, task.assigneeText, task.dueText),
         )
         .from(task)
         .where(task.projectId.eq(projectId))
@@ -40,7 +32,6 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory) : ProjectTaskQ
                 revision.taskStatus,
                 revision.assigneeText,
                 revision.dueText,
-                revision.ended,
                 revision.approvalId,
                 revision.changedBy,
                 revision.createdAt,

@@ -9,7 +9,7 @@ import java.time.Instant
 /**
  * 프로젝트 지식 조회가 표에서 그대로 뽑는 한 줄들.
  *
- * **근거와 끝점 판은 여기 없다.** 근거는 인용·조인 표에 있어 행 하나로 안 나오고, 관계 끝점의 판은 노드·할 일
+ * **근거와 끝점 판·현재성은 여기 없다.** 근거는 인용·조인 표에 있어 행 하나로 안 나오고, 관계 끝점의 판과 종료는 노드·할 일
  * 표에 있다. 조회가 따로 읽어 붙이므로 밖에 나가는 `ProjectKnowledge*` 와 모양이 다르고 이름도 다르다.
  *
  * **`@QueryProjection` 을 쓰는 이유**는 raw `Tuple` 이면 select 목록과 꺼내는 자리가 따로 바뀔 수
@@ -30,7 +30,6 @@ data class ProjectTaskRow @QueryProjection constructor(
     val taskStatus: KnowledgeTaskStatus,
     val assigneeText: String?,
     val dueText: String?,
-    val endedAt: Instant?,
 )
 
 data class KnowledgeRelationRow @QueryProjection constructor(
@@ -44,7 +43,6 @@ data class KnowledgeRelationRow @QueryProjection constructor(
     val definitionVersion: Long,
     val reason: String,
     val conditions: String?,
-    val endedAt: Instant?,
 )
 
 data class KnowledgeEvidenceRow @QueryProjection constructor(

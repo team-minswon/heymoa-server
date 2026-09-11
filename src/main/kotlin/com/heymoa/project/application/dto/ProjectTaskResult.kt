@@ -11,7 +11,6 @@ data class ProjectTaskResult @QueryProjection constructor(
     val taskStatus: KnowledgeTaskStatus,
     val assigneeText: String?,
     val dueText: String?,
-    val current: Boolean,
 ) {
     companion object {
         fun from(task: ProjectTask) = ProjectTaskResult(
@@ -21,7 +20,6 @@ data class ProjectTaskResult @QueryProjection constructor(
             task.taskStatus,
             task.assigneeText,
             task.dueText,
-            task.current,
         )
     }
 }

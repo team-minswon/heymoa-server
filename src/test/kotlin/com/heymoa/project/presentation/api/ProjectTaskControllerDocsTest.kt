@@ -165,7 +165,6 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
                 KnowledgeTaskStatus.OPEN,
                 "민수",
                 "다음 주 금요일",
-                false,
                 null,
                 member,
                 Instant.parse(DocsFixtures.OCCURRED_AT.toString()),
@@ -345,9 +344,6 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
         taskStatusField("$prefix.taskStatus"),
         assigneeTextField("$prefix.assigneeText", optional = true, contractRequired = true),
         dueTextField("$prefix.dueText", optional = true, contractRequired = true),
-        fieldWithPath("$prefix.current")
-            .description("회의 확정이 끝내지 않은 할 일이면 true")
-            .docsField(JsonFieldType.BOOLEAN, example = true),
     )
 
     private fun revisionResponseFields(prefix: String): List<FieldDescriptor> = listOf(
@@ -360,9 +356,6 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
         taskStatusField("$prefix.taskStatus"),
         assigneeTextField("$prefix.assigneeText", optional = true, contractRequired = true),
         dueTextField("$prefix.dueText", optional = true, contractRequired = true),
-        fieldWithPath("$prefix.ended")
-            .description("그 판에서 할 일이 끝났으면 true")
-            .docsField(JsonFieldType.BOOLEAN, example = false),
         tsidField(
             "$prefix.approvalId",
             "이 판을 만든 회의 확정 기록. 사람이 바꾼 판이면 null",
@@ -426,7 +419,6 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
         KnowledgeTaskStatus.OPEN,
         "민수",
         "다음 주 금요일",
-        true,
     )
 
     private fun createCommand() =
