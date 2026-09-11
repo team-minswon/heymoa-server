@@ -2,7 +2,7 @@ package com.heymoa.analysis.presentation.api
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
-import com.heymoa.analysis.application.CaptureMeetingAnalysisRequestService
+import com.heymoa.analysis.application.CaptureMeetingAnalysisRequestHandler
 import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
@@ -13,7 +13,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
 class MeetingAnalysisResultBoundaryApiTest(
-    private val capture: CaptureMeetingAnalysisRequestService,
+    private val capture: CaptureMeetingAnalysisRequestHandler,
     private val requests: MeetingAnalysisRequestRepository,
     private val fixtures: Fixtures,
     private val mapper: ObjectMapper,

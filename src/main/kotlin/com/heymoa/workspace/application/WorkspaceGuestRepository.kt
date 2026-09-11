@@ -7,6 +7,8 @@ interface WorkspaceGuestRepository {
 
     fun findById(guestId: String): WorkspaceGuest?
 
+    fun findAllByIdIn(guestIds: Collection<String>): List<WorkspaceGuest>
+
     /**
      * 이 임시 참여자를 **잠그고** 읽는다. 연동과 삭제가 쓴다.
      *

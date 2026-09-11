@@ -1,15 +1,18 @@
 package com.heymoa.project.presentation.api
 
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
-import com.heymoa.project.application.ApprovedKnowledgeRepository
+import com.heymoa.analysis.application.MeetingReviewRepository
+import com.heymoa.analysis.domain.MeetingReview
+import com.heymoa.analysis.domain.MeetingReviewItem
+import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.project.application.ProjectAnalysisRequestRepository
 import com.heymoa.project.application.ProjectConceptSummaryRepository
+import com.heymoa.project.application.ProjectKnowledgeRepository
 import com.heymoa.project.application.ProjectRepository
 import com.heymoa.project.application.ProjectSummaryStatementRepository
-import com.heymoa.project.domain.ApprovedKnowledgeEvidence
-import com.heymoa.project.domain.ApprovedKnowledgeItem
-import com.heymoa.project.domain.ApprovedKnowledgeRelation
-import com.heymoa.project.domain.KnowledgeReference
+import com.heymoa.project.domain.KnowledgeEndpoint
+import com.heymoa.project.domain.KnowledgeEndpointKind
+import com.heymoa.project.domain.KnowledgeRelation
 import com.heymoa.project.domain.ProjectAnalysisExecution
 import com.heymoa.project.domain.ProjectAnalysisPurpose
 import com.heymoa.project.domain.ProjectAnalysisRequest
@@ -18,6 +21,7 @@ import com.heymoa.project.domain.ProjectSummaryContent
 import com.heymoa.project.domain.ProjectSummarySection
 import com.heymoa.project.domain.ProjectSummarySourceType
 import com.heymoa.project.domain.ProjectSummaryStatement
+import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
@@ -42,7 +46,8 @@ import java.time.Instant
 class ProjectKnowledgeControllerApiTest(
     private val fixtures: Fixtures,
     private val projects: ProjectRepository,
-    private val knowledge: ApprovedKnowledgeRepository,
+    private val knowledge: ProjectKnowledgeRepository,
+    private val reviews: MeetingReviewRepository,
     private val summaries: ProjectConceptSummaryRepository,
     private val requests: ProjectAnalysisRequestRepository,
     private val statements: ProjectSummaryStatementRepository,
@@ -67,29 +72,29 @@ class ProjectKnowledgeControllerApiTest(
     }
 
     @Test
-    fun `목록은 같은 승인 판으로 이어 읽고 변경된 판과 외부 cursor를 거부합니다`() {
+    fun `목록은 노드와 할 일을 같은 승인 판으로 이어 읽고 변경된 판과 외부 cursor를 거부합니다`() {
         val f = fixtures.memberWithNote()
-        val items = (1..3).map {
-            knowledge.saveItem(
-                ApprovedKnowledgeItem.create(
-                    f.projectId,
-                    ProposalKind.DECISION,
-                    "승인 $it",
-                    current =
-                    it != 3,
-                ),
-            )
-        }.sortedBy { it.id }
+        val approval = fixtures.meetingApproval(f)
+        val nodes = fixtures.approvedNodes(
+            f,
+            ProposalKind.DECISION to "승인 1",
+            ProposalKind.DECISION to "승인 2",
+            approval = approval,
+        )
+        val taskId = requireNotNull(fixtures.task(f.projectId, "승인 3", approvalId = approval.id).id)
         TransactionTemplate(transactions).executeWithoutResult {
-            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval(0)
+            requireNotNull(knowledge.findNode(f.projectId, nodes[1].itemId)).end(Instant.now(), approval.id)
+            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval()
         }
+        // 현재 항목은 노드 하나와 할 일 하나입니다. 두 표를 ID 순으로 합친 한 목록으로 이어 읽어야 합니다.
+        val current = listOf(nodes[0].itemId, taskId).sorted()
         val path = "/internal/v1/projects/${f.projectId}/knowledge/items"
         val first = given().filter(export("list-first")).header("X-Internal-Token", "test-internal-token")
             .queryParams("workspaceId", f.workspaceId, "requestedBy", f.userId, "limit", 1).get(path)
             .then().statusCode(200).body("data.approvalVersion", equalTo(1)).body("data.hasMore", equalTo(true))
             .body("data.items[0].reference.type", equalTo("APPROVED"))
             .extract().path<String>("data.nextAfterId")
-        assertThat(first).isEqualTo(items[0].id)
+        assertThat(first).isEqualTo(current[0])
         given().filter(export("list-next")).header("X-Internal-Token", "test-internal-token")
             .queryParams(
                 "workspaceId",
@@ -102,6 +107,7 @@ class ProjectKnowledgeControllerApiTest(
                 1,
             )
             .get(path).then().statusCode(200).body("data.items.size()", equalTo(1)).body("data.hasMore", equalTo(false))
+            .body("data.items[0].reference.itemId", equalTo(current[1]))
             .body("data.nextAfterId", nullValue())
         given().header("X-Internal-Token", "test-internal-token")
             .queryParams("workspaceId", f.workspaceId, "requestedBy", f.userId, "currentOnly", false)
@@ -119,7 +125,7 @@ class ProjectKnowledgeControllerApiTest(
             )
             .get(path).then().statusCode(400)
         TransactionTemplate(transactions).executeWithoutResult {
-            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval(1)
+            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval()
         }
         given().header("X-Internal-Token", "test-internal-token")
             .queryParams(
@@ -151,54 +157,54 @@ class ProjectKnowledgeControllerApiTest(
                     100,
                 ),
             )
-            knowledge.saveEvidence(
-                ApprovedKnowledgeEvidence.create(
-                    f.projectId,
-                    approval.id,
-                    f.noteId,
-                    requireNotNull(segment.id),
-                    segment.text,
-                ),
-            )
-        }.sortedBy { it.id }
-        val item = knowledge.saveItem(
-            ApprovedKnowledgeItem.create(
-                f.projectId,
-                ProposalKind.DECISION,
-                "승인",
-                evidenceIds = listOf(requireNotNull(proof[0].id)),
-            ),
+            requireNotNull(segment.id)
+        }.sorted()
+        val item = MeetingReviewItem(
+            TSID.Factory.getTsid().toString(),
+            1,
+            ProposalKind.DECISION,
+            "승인",
+            true,
+            listOf(ReviewCitation(proof[0], CitationRole.SUPPORTS)),
+            null,
+            null,
         )
-        val target = knowledge.saveItem(ApprovedKnowledgeItem.create(f.projectId, ProposalKind.INSIGHT, "연결 대상"))
+        val target = MeetingReviewItem(
+            TSID.Factory.getTsid().toString(),
+            1,
+            ProposalKind.INSIGHT,
+            "연결 대상",
+            true,
+            emptyList(),
+            null,
+            null,
+        )
+        // 관계의 현재성은 끝점에서 계산한다. 끝난 노드에 닿은 관계가 지난 관계다.
+        val retired = target.copy(itemId = TSID.Factory.getTsid().toString(), content = "지난 대상")
+        reviews.save(MeetingReview.create(f.noteId, listOf(item, target, retired)).apply { approve(approval.id) })
         val relations = (1..2).map { i ->
             knowledge.saveRelation(
-                ApprovedKnowledgeRelation.create(
-                    f.projectId, approval.id,
-                    KnowledgeReference(
-                        requireNotNull(item.id),
-                        1,
-                    ),
-                    KnowledgeReference(requireNotNull(target.id), 1),
-                    "NEW_KIND", "당시 이름", 4, "관계 이유", "승인 조건", current = i == 1,
-                    evidenceIds = listOf(
-                        requireNotNull(proof[i].id),
-                    ),
+                KnowledgeRelation.create(
+                    f.projectId, approval.id, node(item.itemId), node(if (i == 2) retired.itemId else target.itemId),
+                    "NEW_KIND", "당시 이름", 4, "관계 이유", "승인 조건", listOf(proof[i]),
                 ),
             )
         }.sortedBy { it.id }
         TransactionTemplate(transactions).executeWithoutResult {
-            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval(0)
+            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval()
+            requireNotNull(knowledge.findNode(f.projectId, retired.itemId)).end(Instant.now(), approval.id)
         }
-        val path = "/internal/v1/projects/${f.projectId}/knowledge/items/${item.id}"
+        val path = "/internal/v1/projects/${f.projectId}/knowledge/items/${item.itemId}"
+        // 근거는 노드 자신의 인용 하나와 이 노드에 닿은 관계 둘의 근거를 합친 셋입니다.
         given().filter(export("detail-first")).header("X-Internal-Token", "test-internal-token")
             .queryParams("workspaceId", f.workspaceId, "requestedBy", f.userId, "relationLimit", 1, "evidenceLimit", 1)
             .get(path).then().statusCode(200).body("data.relations.hasMore", equalTo(true))
             .body("data.relations.items[0].conditions", equalTo("승인 조건"))
-            .body("data.evidence.hasMore", equalTo(true)).body("data.evidence.nextAfterId", equalTo(proof[0].id))
+            .body("data.evidence.hasMore", equalTo(true)).body("data.evidence.nextAfterId", equalTo(proof[0]))
         given().filter(export("detail-evidence-only")).header("X-Internal-Token", "test-internal-token")
             .queryParams(
                 "workspaceId", f.workspaceId, "requestedBy", f.userId, "approvalVersion", 1,
-                "afterEvidenceId", proof[0].id, "relationLimit", 0,
+                "afterEvidenceId", proof[0], "relationLimit", 0,
             )
             .get(path).then().statusCode(200).body("data.relations", nullValue())
             .body("data.evidence.items.size()", equalTo(2)).body("data.evidence.hasMore", equalTo(false))
@@ -219,7 +225,7 @@ class ProjectKnowledgeControllerApiTest(
                 "approvalVersion",
                 1,
                 "afterRelationId",
-                proof[0].id,
+                proof[0],
             )
             .get(path).then().statusCode(400)
         val other = fixtures.memberWithNote()
@@ -260,7 +266,6 @@ class ProjectKnowledgeControllerApiTest(
                     f.projectId,
                     "actual-input",
                     ProjectAnalysisPurpose.CONCEPT_SUMMARY,
-                    null,
                     null,
                 ),
             )
@@ -349,21 +354,32 @@ class ProjectKnowledgeControllerApiTest(
         actual
     }
 
+    private fun node(itemId: String) = KnowledgeEndpoint(KnowledgeEndpointKind.NODE, itemId)
+
     @Test
     fun `관계 확장은 홉 수만큼 넓히고 상한을 넘으면 잘림과 멈춘 홉을 싣습니다`() {
         val f = fixtures.memberWithNote()
         val approval = fixtures.meetingApproval(f)
-        val chain = (1..3).map {
-            knowledge.saveItem(ApprovedKnowledgeItem.create(f.projectId, ProposalKind.DECISION, "명제 $it"))
-        }
-        val firstRelation = requireNotNull(fixtures.approvedRelation(f.projectId, approval.id, chain[0], chain[1]).id)
+        val nodes = fixtures.approvedNodes(
+            f,
+            ProposalKind.DECISION to "명제 1",
+            ProposalKind.DECISION to "명제 2",
+            approval = approval,
+        )
+        val taskId = requireNotNull(fixtures.task(f.projectId, "명제 3").id)
+        // 끝을 할 일로 둡니다. 노드와 할 일 두 표에서 끝점을 채우는지 봅니다.
+        val chain = nodes.map { node(it.itemId) } + KnowledgeEndpoint(KnowledgeEndpointKind.TASK, taskId)
+        val firstRelation = requireNotNull(fixtures.knowledgeRelation(f.projectId, approval.id, chain[0], chain[1]).id)
         val secondRelation =
-            requireNotNull(fixtures.approvedRelation(f.projectId, approval.id, chain[1], chain[2], "BLOCKS").id)
+            requireNotNull(fixtures.knowledgeRelation(f.projectId, approval.id, chain[1], chain[2], "BLOCKS").id)
         TransactionTemplate(transactions).executeWithoutResult {
-            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval(0)
+            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval()
+            // 관계는 끝점 판을 저장하지 않습니다. 할 일 판을 올려 두면 조회가 현재 판으로 채워야 합니다.
+            val task = requireNotNull(knowledge.findTask(f.projectId, taskId))
+            task.revise(1, task.values().copy(content = "명제 3 수정"))
         }
         val path = "/internal/v1/projects/${f.projectId}/knowledge/relations"
-        val start = requireNotNull(chain[0].id)
+        val start = chain[0].id
 
         val oneHopItemIds = given().header("X-Internal-Token", "test-internal-token")
             .queryParams("workspaceId", f.workspaceId, "requestedBy", f.userId, "approvalVersion", 1)
@@ -376,7 +392,7 @@ class ProjectKnowledgeControllerApiTest(
             .body("data.relations[0].hop", equalTo(1))
             .body("data.relations[0].id", equalTo(firstRelation))
             .extract().path<List<String>>("data.items.reference.itemId")
-        assertThat(oneHopItemIds).containsExactlyInAnyOrder(start, requireNotNull(chain[1].id))
+        assertThat(oneHopItemIds).containsExactlyInAnyOrder(start, chain[1].id)
 
         given().header("X-Internal-Token", "test-internal-token")
             .queryParams("workspaceId", f.workspaceId, "requestedBy", f.userId, "approvalVersion", 1)
@@ -385,7 +401,9 @@ class ProjectKnowledgeControllerApiTest(
             .body("data.relations.size()", equalTo(2))
             .body("data.relations.find { it.id == '$firstRelation' }.hop", equalTo(1))
             .body("data.relations.find { it.id == '$secondRelation' }.hop", equalTo(2))
+            .body("data.relations.find { it.id == '$secondRelation' }.target.revision", equalTo(2))
             .body("data.items.size()", equalTo(3))
+            .body("data.items.find { it.reference.itemId == '$taskId' }.kind", equalTo("ACTION_ITEM"))
             // 근거는 이 조회가 싣지 않는다. 필요하면 항목 상세가 낸다.
             .body("data.relations[0].evidence", nullValue())
             .body("data.items[0].evidence", nullValue())
@@ -403,15 +421,17 @@ class ProjectKnowledgeControllerApiTest(
     fun `관계 확장은 방향으로 거르고 판이 바뀌거나 남의 항목이 섞이면 전부 거절합니다`() {
         val f = fixtures.memberWithNote()
         val approval = fixtures.meetingApproval(f)
-        val cause = knowledge.saveItem(ApprovedKnowledgeItem.create(f.projectId, ProposalKind.DECISION, "cause"))
-        val effect = knowledge.saveItem(ApprovedKnowledgeItem.create(f.projectId, ProposalKind.DECISION, "effect"))
-        fixtures.approvedRelation(f.projectId, approval.id, cause, effect)
+        val (causeId, effectId) = fixtures.approvedNodes(
+            f,
+            ProposalKind.DECISION to "cause",
+            ProposalKind.DECISION to "effect",
+            approval = approval,
+        ).map { it.itemId }
+        fixtures.knowledgeRelation(f.projectId, approval.id, node(causeId), node(effectId))
         TransactionTemplate(transactions).executeWithoutResult {
-            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval(0)
+            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval()
         }
         val path = "/internal/v1/projects/${f.projectId}/knowledge/relations"
-        val causeId = requireNotNull(cause.id)
-        val effectId = requireNotNull(effect.id)
 
         // queryParams 를 두 번 부르면 값이 덮이지 않고 같은 이름으로 둘 다 실린다. 매번 새로 만든다.
         fun query(vararg overrides: Pair<String, Any>) = mapOf(
@@ -454,24 +474,30 @@ class ProjectKnowledgeControllerApiTest(
     fun `관계 확장은 순환에서 멈추고 지난 관계는 요청할 때만 냅니다`() {
         val f = fixtures.memberWithNote()
         val approval = fixtures.meetingApproval(f)
-        val ring = (1..3).map {
-            knowledge.saveItem(ApprovedKnowledgeItem.create(f.projectId, ProposalKind.DECISION, "고리 $it"))
-        }
+        val ring = fixtures.approvedNodes(
+            f,
+            ProposalKind.DECISION to "고리 1",
+            ProposalKind.DECISION to "고리 2",
+            ProposalKind.DECISION to "고리 3",
+            ProposalKind.DECISION to "지난 결론",
+            approval = approval,
+        ).map { node(it.itemId) }
         // A → B → C → A. 홉을 크게 줘도 관계 셋에서 끝나야 한다.
-        fixtures.approvedRelation(f.projectId, approval.id, ring[0], ring[1])
-        fixtures.approvedRelation(f.projectId, approval.id, ring[1], ring[2])
-        fixtures.approvedRelation(f.projectId, approval.id, ring[2], ring[0])
-        val retired = fixtures.approvedRelation(f.projectId, approval.id, ring[0], ring[2], "RETIRED")
+        fixtures.knowledgeRelation(f.projectId, approval.id, ring[0], ring[1])
+        fixtures.knowledgeRelation(f.projectId, approval.id, ring[1], ring[2])
+        fixtures.knowledgeRelation(f.projectId, approval.id, ring[2], ring[0])
+        fixtures.knowledgeRelation(f.projectId, approval.id, ring[0], ring[3], "RETIRED")
         TransactionTemplate(transactions).executeWithoutResult {
-            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval(0)
+            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval()
+            // `currentOnly` 가 무엇을 거르는지 보려면 지난 관계가 하나 필요합니다. 끝점 노드를 끝내면 관계도 지난 관계입니다.
+            requireNotNull(knowledge.findNode(f.projectId, ring[3].id)).end(Instant.now(), approval.id)
         }
-        retireRelation(f.projectId, requireNotNull(retired.id))
         val path = "/internal/v1/projects/${f.projectId}/knowledge/relations"
         val base = mapOf(
             "workspaceId" to f.workspaceId,
             "requestedBy" to f.userId,
             "approvalVersion" to 1,
-            "itemId" to requireNotNull(ring[0].id),
+            "itemId" to ring[0].id,
             "limit" to 50,
         )
 
@@ -497,10 +523,4 @@ class ProjectKnowledgeControllerApiTest(
             .queryParams(base + mapOf("hops" to 1, "itemId" to (1..50).map { TSID.Factory.getTsid().toString() }))
             .get(path).then().statusCode(400)
     }
-
-    /** 지난 판으로 밀어 둔 관계 하나. `currentOnly` 가 실제로 무엇을 거르는지 보려면 필요하다. */
-    private fun retireRelation(projectId: String, relationId: String) =
-        TransactionTemplate(transactions).executeWithoutResult {
-            knowledge.findCurrentRelations(projectId).first { it.id == relationId }.retire()
-        }
 }

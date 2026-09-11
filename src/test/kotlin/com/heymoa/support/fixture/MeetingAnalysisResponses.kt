@@ -17,9 +17,9 @@ fun meetingAnalysisResponse(mapper: ObjectMapper, requestBody: String, terminal:
         set<JsonNode>("requestedRegions", request["requestedRegions"])
         putArray("retainedResults")
         val regions = putArray("regions")
-        listOf("RELATIONS", "EVALUATION").forEach { region ->
+        request["requestedRegions"].forEach { region ->
             regions.addObject().apply {
-                put("region", region)
+                put("region", region.textValue())
                 put("status", if (terminal) "FAILED" else "PENDING")
                 if (terminal) putObject("error").put("code", "SOURCE_BINDING_UNAVAILABLE").put("message", "출처 부재")
             }

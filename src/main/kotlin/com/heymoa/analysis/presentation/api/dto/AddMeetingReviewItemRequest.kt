@@ -9,23 +9,16 @@ import jakarta.validation.Valid
 import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
+import java.time.LocalDate
 
 data class AddMeetingReviewItemRequest(
     @field:Min(1) val expectedReviewVersion: Long,
     val kind: ProposalKind,
     @field:NotBlank val content: String,
     @field:Valid val citations: List<CitationRequest> = emptyList(),
-    val assigneeText: String? = null,
-    val dueText: String? = null,
+    @field:Valid val assignee: AssigneeRequest? = null,
+    val due: LocalDate? = null,
 ) {
-    @JsonIgnore
-    @AssertTrue(message = "담당 원문은 비울 수 없습니다.")
-    fun isAssigneePresentOrAbsent() = assigneeText?.isBlank() != true
-
-    @JsonIgnore
-    @AssertTrue(message = "기한 원문은 비울 수 없습니다.")
-    fun isDuePresentOrAbsent() = dueText?.isBlank() != true
-
     @JsonIgnore
     @AssertTrue(message = "같은 발화를 두 번 인용할 수 없습니다.")
     fun isCitationsDistinct() = citations.map { it.segmentId }.distinct().size == citations.size

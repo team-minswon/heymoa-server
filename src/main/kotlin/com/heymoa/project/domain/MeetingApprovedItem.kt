@@ -1,23 +1,4 @@
 package com.heymoa.project.domain
 
-import jakarta.persistence.AttributeOverride
-import jakarta.persistence.AttributeOverrides
-import jakarta.persistence.Column
-import jakarta.persistence.Embeddable
-import jakarta.persistence.Embedded
-
-@Embeddable
-data class MeetingApprovedItem(
-    @Embedded
-    @AttributeOverrides(
-        AttributeOverride(name = "itemId", column = Column(name = "review_item_id", length = 13, nullable = false)),
-        AttributeOverride(name = "revision", column = Column(name = "review_item_revision", nullable = false)),
-    )
-    val review: KnowledgeReference,
-    @Embedded
-    @AttributeOverrides(
-        AttributeOverride(name = "itemId", column = Column(name = "item_id", length = 13, nullable = false)),
-        AttributeOverride(name = "revision", column = Column(name = "item_revision", nullable = false)),
-    )
-    val approved: KnowledgeReference,
-)
+/** 확정 결과에서 검토 항목이 무엇이 됐는지. 노드는 자기 자신, 할 일 항목은 편입된 할 일의 판이다. */
+data class MeetingApprovedItem(val review: KnowledgeReference, val approved: KnowledgeReference)

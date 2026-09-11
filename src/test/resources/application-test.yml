@@ -26,8 +26,8 @@ auth:
     hash-secret: test-refresh-token-secret-12345678901234567890
 
 analysis:
-  watchdog:
-    enabled: false
+  # 회의 종료 테스트가 뒤에서 heymoa-ai 를 부르지 않게 끈다. 계기는 핸들러를 직접 불러 검증한다
+  auto-request: false
 
 agent-chat:
   approval-watchdog:

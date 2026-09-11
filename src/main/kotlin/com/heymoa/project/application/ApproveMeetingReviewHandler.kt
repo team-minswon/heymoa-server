@@ -1,179 +1,155 @@
 package com.heymoa.project.application
 
 import com.heymoa.analysis.application.MeetingReviewRepository
+import com.heymoa.analysis.application.dto.MeetingAnalysisReference
+import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
+import com.heymoa.analysis.domain.MeetingRelationJudgment
+import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
+import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.project.application.dto.ApproveMeetingReviewCommand
-import com.heymoa.project.application.dto.KnowledgeReferenceType
-import com.heymoa.project.application.dto.MeetingApprovalBasis
-import com.heymoa.project.application.dto.MeetingApprovalReference
 import com.heymoa.project.application.dto.MeetingApprovalResult
-import com.heymoa.project.application.dto.ProjectApprovalSupport
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
-import com.heymoa.project.domain.ApprovedKnowledgeEvidence
-import com.heymoa.project.domain.ApprovedKnowledgeItem
-import com.heymoa.project.domain.ApprovedKnowledgeItemRevision
-import com.heymoa.project.domain.ApprovedKnowledgeRelation
-import com.heymoa.project.domain.KnowledgeReference
-import com.heymoa.project.domain.KnowledgeTaskStatus
-import com.heymoa.project.domain.MeetingApprovedItem
-import com.heymoa.proposal.domain.ProposalKey
+import com.heymoa.project.domain.KnowledgeEndpoint
+import com.heymoa.project.domain.KnowledgeEndpointKind
+import com.heymoa.project.domain.KnowledgeRelation
+import com.heymoa.project.domain.MeetingApprovalConflictReason
+import com.heymoa.project.domain.ProjectTask
+import com.heymoa.project.domain.ProjectTaskRevision
 import com.heymoa.proposal.domain.ProposalKind
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
+import java.time.Instant
 
 /**
- * 회의 단위 확정의 트랜잭션 본체입니다. 같은 요청은 저장한 결과로 수렴하고, 최초 확정은 프로젝트 → 회의 → 검토본 →
- * 비교 요청 잠금 아래 근거·항목·효과·관계·승인 기록을 한 트랜잭션으로 씁니다. 재확정은 지원하지 않습니다.
+ * 회의 확정의 트랜잭션 본체입니다. 같은 요청은 저장한 결과로 수렴하고, 최초 확정은 프로젝트 → 회의 → 검토본 잠금 아래
+ * 할 일 승격·종료할 노드·분석 관계·확정 기록을 한 트랜잭션으로 씁니다. 재확정은 지원하지 않습니다.
  * 경합(직렬화 실패)은 [ApproveMeetingReviewService] 가 트랜잭션 밖에서 받습니다.
+ *
+ * 프로젝트 지식을 복사하지 않습니다. 할 일이 아닌 포함 항목은 확정되는 순간 그 자체로 지식 노드이고, 이전 회의의
+ * 노드는 사람이 고른 것만 현재성을 끝냅니다.
  */
 @Component
 class ApproveMeetingReviewHandler(
     private val readBasis: ReadMeetingApprovalBasisHandler,
     private val reviews: MeetingReviewRepository,
-    private val knowledge: ApprovedKnowledgeRepository,
-    private val writeItem: WriteApprovedKnowledgeItemHandler,
-    private val writeRelation: WriteApprovedKnowledgeRelationHandler,
+    private val knowledge: ProjectKnowledgeRepository,
     private val record: RecordMeetingApprovalHandler,
+    private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     operator fun invoke(command: ApproveMeetingReviewCommand): MeetingApprovalResult {
-        readBasis.replay(command.basis, command.requestId, command.requestBody)?.let { return it }
-        val basis = readBasis(command.basis)
-        val review = reviews.findByNoteIdForUpdate(command.basis.noteId) ?: throw MeetingReviewNotFoundException()
-        val result = record(
-            basis.project,
-            review,
-            command.basis.approvalVersion,
-            command.requestId,
-            command.basis.requestedBy,
-            command.requestBody,
-        ) { approvalId ->
-            val approval = Approval(command, basis, approvalId)
-            approval.applyAdditions()
-            approval.applyUpdates()
-            approval.applyRelations()
-            approval.items()
+        readBasis.replay(command)?.let { return it }
+        val basis = readBasis(command)
+        val projectId = requireNotNull(basis.project.id)
+        val review = reviews.findByNoteIdForUpdate(command.noteId) ?: throw MeetingReviewNotFoundException()
+        val result = record(basis.project, review, command.requestId, command.requestedBy, command.requestBody) {
+            val now = clock.instant()
+            val included = basis.review.items.filter { item -> item.included }
+            val endpoints = included.associate { item -> item.itemId to promote(projectId, review, item, it) }
+            command.endNodeIds.forEach { nodeId -> end(projectId, nodeId, now, it) }
+            saveRelations(projectId, it, basis.relations, included, endpoints)
         }
         log.info(
-            "회의 승인 완료: noteId={}, projectId={}, approvalVersion={}, items={}, relations={}, evidence={}",
-            command.basis.noteId,
-            command.basis.projectId,
+            "회의 확정 완료: noteId={}, projectId={}, approvalVersion={}, items={}, endedNodes={}, relations={}",
+            command.noteId,
+            projectId,
             result.approvalVersion,
             result.items.size,
+            command.endNodeIds.size,
             result.relationIds.size,
-            result.evidenceIds.size,
         )
         return result
     }
 
-    private inner class Approval(
-        private val command: ApproveMeetingReviewCommand,
-        basis: MeetingApprovalBasis,
-        private val approvalId: String,
+    /** 할 일 항목은 할 일로 승격해 그 할 일이, 나머지는 검토 항목 자신이 관계 끝점이 됩니다. */
+    private fun promote(
+        projectId: String,
+        review: MeetingReview,
+        item: MeetingReviewItem,
+        approvalId: String,
+    ): KnowledgeEndpoint {
+        if (item.kind != ProposalKind.ACTION_ITEM) return KnowledgeEndpoint(KnowledgeEndpointKind.NODE, item.itemId)
+        val task = knowledge.saveTask(
+            ProjectTask.create(projectId, item.content, assignee = item.assignee, due = item.due),
+        )
+        knowledge.saveTaskRevision(ProjectTaskRevision.byApproval(task, approvalId))
+        val taskId = requireNotNull(task.id)
+        review.linkTask(item.itemId, taskId, task.revision)
+        return KnowledgeEndpoint(KnowledgeEndpointKind.TASK, taskId)
+    }
+
+    private fun end(projectId: String, nodeId: String, at: Instant, approvalId: String) {
+        val node = knowledge.findNode(projectId, nodeId)
+        if (node == null || node.endedAt != null) {
+            throw ProjectKnowledgeConflictException(listOf(MeetingApprovalConflictReason.NODE_NOT_CURRENT))
+        }
+        node.end(at, approvalId)
+    }
+
+    /**
+     * 분석이 제안한(PROPOSED) 관계 중 끝점이 풀리는 것만 저장합니다. 회의 안 관계는 두 끝점이 포함된 검토 항목이어야 하고, 프로젝트
+     * 관계는 출발이 포함된 검토 항목이고 도착이 이 프로젝트의 노드나 할 일이어야 합니다. 원장 명제 참조는 검토 항목이 기억한 원장 판으로
+     * 찾습니다. 사람이 뺐거나 판이 달라진 항목에 닿는 관계는 버립니다.
+     */
+    private fun saveRelations(
+        projectId: String,
+        approvalId: String,
+        result: MeetingRelationsResult,
+        included: List<MeetingReviewItem>,
+        endpoints: Map<String, KnowledgeEndpoint>,
     ) {
-        private val projectId = command.basis.projectId
-        private val noteId = command.basis.noteId
-        private val included: Map<KnowledgeReference, MeetingReviewItem> =
-            basis.review.items.filter { it.included }.associateBy { KnowledgeReference(it.itemId, it.revision) }
-        private val utterances = basis.source.contents.utterances.associateBy { it.segmentId }
-        private val evidenceBySegment = mutableMapOf<String, String>()
-        private val resolved = mutableMapOf<KnowledgeReference, KnowledgeReference>()
-        private val advanced = mutableMapOf<KnowledgeReference, KnowledgeReference>()
-        private val absorbed = mutableSetOf<KnowledgeReference>()
+        fun endpoint(reference: MeetingAnalysisReference): KnowledgeEndpoint? = included.singleOrNull {
+            it.originalProposalRef == ReviewOriginalProposalRef(reference.proposalId, reference.revision)
+        }?.let { endpoints[it.itemId] }
 
-        init {
-            val decided = command.effects.additions.map { it.source.review } +
-                command.effects.updates.flatMap { update -> update.support.map { it.review } }
-            if (decided.size != decided.toSet().size || decided.toSet() != included.keys) {
-                throw ProjectKnowledgeConflictException()
-            }
-        }
-
-        fun applyAdditions() = command.effects.additions.forEach { addition ->
-            val item = requireNotNull(included[addition.source.review])
-            val saved = knowledge.saveItem(
-                ApprovedKnowledgeItem.create(
+        result.relations.filter { it.judgment == MeetingRelationJudgment.PROPOSED }.forEach { relation ->
+            val source = endpoint(relation.source) ?: return@forEach
+            val target = endpoint(relation.target) ?: return@forEach
+            if (source == target) return@forEach
+            knowledge.saveRelation(
+                KnowledgeRelation.create(
                     projectId,
-                    item.kind,
-                    item.content,
-                    true,
-                    if (item.kind == ProposalKind.ACTION_ITEM) KnowledgeTaskStatus.OPEN else null,
-                    addition.assigneeText ?: item.assigneeText,
-                    addition.dueText ?: item.dueText,
-                    evidence(addition.source),
-                ),
-            )
-            knowledge.saveRevision(ApprovedKnowledgeItemRevision.capture(saved, approvalId))
-            resolved[addition.source.review] = KnowledgeReference(requireNotNull(saved.id), saved.revision)
-        }
-
-        fun applyUpdates() = command.effects.updates.forEach { update ->
-            val existing =
-                knowledge.findItem(projectId, update.target.itemId) ?: throw ProjectKnowledgeConflictException()
-            val current = existing.values()
-            val next = current.copy(
-                content = update.content ?: current.content,
-                current = update.current ?: current.current,
-                taskStatus = update.taskStatus ?: current.taskStatus,
-                assigneeText = if (update.assignee != null) update.assignee.value else current.assigneeText,
-                dueText = if (update.due != null) update.due.value else current.dueText,
-                evidenceIds = current.evidenceIds + update.support.flatMap { evidence(it) },
-            )
-            val revised = writeItem(projectId, update.target, next, approvalId)
-            advanced[update.target] = revised
-            update.support.forEach {
-                resolved[it.review] = revised
-                absorbed += it.review
-            }
-        }
-
-        fun applyRelations() = command.relations.forEach { relation ->
-            val source = endpoint(relation.source)
-            val target = endpoint(relation.target)
-            if (source == target) {
-                // update 의 support 로 흡수된 검토 항목과 그 대상 사이의 관계(재언급)는 update 의 근거로 이미 기록됐다.
-                if (relation.source.isAbsorbed() || relation.target.isAbsorbed()) return@forEach
-                throw ProjectKnowledgeConflictException()
-            }
-            val citations = relation.citations.map { evidence(it, null) }
-            writeRelation(
-                ApprovedKnowledgeRelation.create(
-                    projectId, approvalId, source, target, relation.kind, relation.label,
-                    relation.definitionVersion, relation.reason, relation.conditions,
-                    evidenceIds = (citations + relation.approvedEvidence).distinct(),
+                    approvalId,
+                    source,
+                    target,
+                    relation.kind,
+                    relation.label,
+                    relation.definitionVersion,
+                    relation.reason,
+                    evidenceSegmentIds = relation.citations.distinct(),
                 ),
             )
         }
-
-        fun items() = resolved.map { (review, approved) -> MeetingApprovedItem(review, approved) }
-
-        private fun MeetingApprovalReference.isAbsorbed() =
-            type == KnowledgeReferenceType.REVIEW && reference in absorbed
-
-        private fun endpoint(reference: MeetingApprovalReference) = when (reference.type) {
-            KnowledgeReferenceType.REVIEW -> resolved[reference.reference]
-                ?: throw ProjectKnowledgeConflictException()
-
-            KnowledgeReferenceType.APPROVED -> advanced[reference.reference] ?: reference.reference
-        }
-
-        private fun evidence(support: ProjectApprovalSupport): List<String> {
-            val origin = requireNotNull(included[support.review]).originalProposalRef
-                ?.let { ProposalKey(it.proposalId, it.revision) }
-            return support.citations.map { evidence(it, origin) }
-        }
-
-        private fun evidence(segmentId: String, origin: ProposalKey?): String = evidenceBySegment.getOrPut(segmentId) {
-            val utterance = utterances[segmentId] ?: throw ProjectKnowledgeConflictException()
-            requireNotNull(
-                knowledge.saveEvidence(
-                    ApprovedKnowledgeEvidence.create(projectId, approvalId, noteId, segmentId, utterance.text, origin),
-                ).id,
+        result.projectRelations.filter { it.judgment == MeetingRelationJudgment.PROPOSED }.forEach { relation ->
+            val source = endpoint(relation.source) ?: return@forEach
+            val targetId = relation.target.itemId
+            val target =
+                knowledge.findNode(projectId, targetId)?.let { KnowledgeEndpoint(KnowledgeEndpointKind.NODE, targetId) }
+                    ?: knowledge.findTask(projectId, targetId)?.let {
+                        KnowledgeEndpoint(KnowledgeEndpointKind.TASK, targetId)
+                    }
+                    ?: return@forEach
+            if (source == target) return@forEach
+            knowledge.saveRelation(
+                KnowledgeRelation.create(
+                    projectId,
+                    approvalId,
+                    source,
+                    target,
+                    relation.kind,
+                    relation.label,
+                    relation.definitionVersion,
+                    relation.reason,
+                    relation.conditions,
+                    relation.citations.distinct(),
+                ),
             )
         }
     }

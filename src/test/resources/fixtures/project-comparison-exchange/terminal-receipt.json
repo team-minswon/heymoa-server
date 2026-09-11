@@ -1,1 +1,0 @@
-{"requestId":"0RJBD7YXREG5V","runId":"0RJBE9AHP1QE5","projectId":"0RJBD7YT4JM4V","noteId":"0RJBD7YTCJM4M","inputVersion":"b46fab7f18a1a86cd907087fdc26bac7e556240a61bfbdac00609e31c50c86a2","previousRunId":null,"purpose":"COMPARISON","status":"TERMINAL","outcome":"FAILED","resultVersion":null,"error":{"code":"NOT_READY","message":"화자 처리가 아직 준비되지 않았습니다."}}

@@ -1,3 +1,3 @@
 package com.heymoa.analysis.domain
 
-enum class MeetingAnalysisRegion { RELATIONS, EVALUATION }
+enum class MeetingAnalysisRegion { RELATIONS, EVALUATION, SUMMARY }

@@ -1,58 +1,74 @@
 package com.heymoa.project.infra.persistence
 
+import com.heymoa.analysis.application.AssigneeHandler
+import com.heymoa.analysis.domain.QMeetingReview.Companion.meetingReview
+import com.heymoa.analysis.domain.QMeetingReviewItemRecord
+import com.heymoa.analysis.domain.QReviewCitation
+import com.heymoa.note.domain.QNote.Companion.note
 import com.heymoa.project.application.ProjectKnowledgeQueryDao
+import com.heymoa.project.application.dto.KnowledgeRelationRow
 import com.heymoa.project.application.dto.ProjectKnowledgeEvidence
 import com.heymoa.project.application.dto.ProjectKnowledgeItem
 import com.heymoa.project.application.dto.ProjectKnowledgeRelation
-import com.heymoa.project.application.dto.QApprovedKnowledgeEvidenceRow
-import com.heymoa.project.application.dto.QApprovedKnowledgeItemRow
-import com.heymoa.project.application.dto.QApprovedKnowledgeRelationRow
+import com.heymoa.project.application.dto.QKnowledgeEvidenceRow
+import com.heymoa.project.application.dto.QKnowledgeNodeRow
+import com.heymoa.project.application.dto.QKnowledgeRelationRow
+import com.heymoa.project.application.dto.QProjectTaskRow
 import com.heymoa.project.application.dto.RelationDirection
+import com.heymoa.project.domain.KnowledgeEndpointKind
 import com.heymoa.project.domain.KnowledgeReference
-import com.heymoa.project.domain.QApprovedKnowledgeEvidence.Companion.approvedKnowledgeEvidence
-import com.heymoa.project.domain.QApprovedKnowledgeItem.Companion.approvedKnowledgeItem
-import com.heymoa.project.domain.QApprovedKnowledgeRelation.Companion.approvedKnowledgeRelation
-import com.heymoa.proposal.domain.ProposalKey
+import com.heymoa.project.domain.QKnowledgeRelation.Companion.knowledgeRelation
+import com.heymoa.project.domain.QMeetingApproval.Companion.meetingApproval
+import com.heymoa.project.domain.QProjectTask.Companion.projectTask
+import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment
 import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.core.types.dsl.Expressions
+import com.querydsl.jpa.JPAExpressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
 
+/**
+ * 프로젝트 지식은 표 하나가 아니다. **노드**는 확정된 검토본의 포함 항목 중 할 일이 아닌 것이고, **할 일**은
+ * `project_tasks` 다. 둘 다 TSID 라 ID 가 겹치지 않아, 두 질의를 ID 순으로 합쳐 한 목록으로 낸다.
+ */
 @Repository
-class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory) : ProjectKnowledgeQueryDao {
-    override fun items(projectId: String): List<ProjectKnowledgeItem> {
-        val i = approvedKnowledgeItem
-        return itemsWhere(i.projectId.eq(projectId), limit = null, evidenceScope = i.projectId.eq(projectId))
-    }
+class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private val assignees: AssigneeHandler) :
+    ProjectKnowledgeQueryDao {
+    private val node = QMeetingReviewItemRecord("node")
+    private val citation = QReviewCitation("citation")
+    private val task = projectTask
+    private val relation = knowledgeRelation
+
+    override fun items(projectId: String): List<ProjectKnowledgeItem> =
+        merge(nodes(projectId, currentOnly = false), tasks(projectId, currentOnly = false), limit = null)
 
     override fun itemPage(
         projectId: String,
         currentOnly: Boolean,
         after: String?,
         limit: Int,
-    ): List<ProjectKnowledgeItem> {
-        val i = approvedKnowledgeItem
-        return itemsWhere(
-            i.projectId.eq(projectId),
-            if (currentOnly) i.current.isTrue else null,
-            after?.let { i.id.gt(it) },
-            limit = limit,
-        )
-    }
+    ): List<ProjectKnowledgeItem> = merge(
+        nodes(projectId, currentOnly, after = after, limit = limit),
+        tasks(projectId, currentOnly, after = after, limit = limit),
+        limit,
+    )
 
-    override fun itemExists(projectId: String, itemId: String, currentOnly: Boolean): Boolean {
-        val i = approvedKnowledgeItem
-        return query.selectOne().from(i)
-            .where(i.projectId.eq(projectId), i.id.eq(itemId), if (currentOnly) i.current.isTrue else null)
-            .fetchFirst() != null
-    }
+    override fun itemExists(projectId: String, itemId: String, currentOnly: Boolean): Boolean =
+        query.selectOne().from(meetingReview).join(meetingReview.records, node)
+            .join(meetingApproval).on(meetingApproval.id.eq(meetingReview.approvalId))
+            .where(nodeScope(projectId), node.itemId.eq(itemId), if (currentOnly) node.endedAt.isNull else null)
+            .fetchFirst() != null ||
+            query.selectOne().from(task).where(task.projectId.eq(projectId), task.id.eq(itemId)).fetchFirst() != null
 
     override fun existingItemIds(projectId: String, itemIds: Collection<String>): Set<String> {
         if (itemIds.isEmpty()) return emptySet()
-        val i = approvedKnowledgeItem
-        return query.select(i.id).from(i)
-            .where(i.projectId.eq(projectId), i.id.`in`(itemIds)).fetch()
-            .filterNotNull().toSet()
+        val nodeIds = query.select(node.itemId).from(meetingReview).join(meetingReview.records, node)
+            .join(meetingApproval).on(meetingApproval.id.eq(meetingReview.approvalId))
+            .where(nodeScope(projectId), node.itemId.`in`(itemIds)).fetch()
+        val taskIds = query.select(task.id).from(task)
+            .where(task.projectId.eq(projectId), task.id.`in`(itemIds)).fetch()
+        return (nodeIds + taskIds).filterNotNull().toSet()
     }
 
     override fun itemsByIds(
@@ -61,9 +77,120 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory) : Project
         withEvidence: Boolean,
     ): List<ProjectKnowledgeItem> {
         if (itemIds.isEmpty()) return emptyList()
-        val i = approvedKnowledgeItem
-        return itemsWhere(i.projectId.eq(projectId), i.id.`in`(itemIds), limit = null, withEvidence = withEvidence)
+        return merge(
+            nodes(projectId, currentOnly = false, ids = itemIds, withEvidence = withEvidence),
+            tasks(projectId, currentOnly = false, ids = itemIds, withEvidence = withEvidence),
+            limit = null,
+        )
     }
+
+    private fun merge(nodes: List<ProjectKnowledgeItem>, tasks: List<ProjectKnowledgeItem>, limit: Int?) =
+        (nodes + tasks).sortedBy { it.reference.itemId }.let { if (limit == null) it else it.take(limit) }
+
+    /** 노드의 범위. 확정된 검토본(`approval_id` 가 있음)의 포함 항목 중 할 일이 아닌 것이다. */
+    private fun nodeScope(projectId: String): BooleanExpression = meetingApproval.projectId.eq(projectId)
+        .and(node.included.isTrue)
+        .and(node.kind.ne(ProposalKind.ACTION_ITEM))
+
+    private fun nodes(
+        projectId: String,
+        currentOnly: Boolean,
+        after: String? = null,
+        limit: Int? = null,
+        ids: Collection<String>? = null,
+        withEvidence: Boolean = true,
+    ): List<ProjectKnowledgeItem> {
+        val select = query
+            .select(QKnowledgeNodeRow(node.itemId, node.revision, node.kind, node.content, node.endedAt))
+            .from(meetingReview).join(meetingReview.records, node)
+            .join(meetingApproval).on(meetingApproval.id.eq(meetingReview.approvalId))
+            .where(
+                nodeScope(projectId),
+                if (currentOnly) node.endedAt.isNull else null,
+                after?.let { node.itemId.gt(it) },
+                ids?.let { node.itemId.`in`(it) },
+            )
+            .orderBy(node.itemId.asc())
+        val rows = (if (limit == null) select else select.limit(limit.toLong())).fetch()
+        // 프로젝트 전체를 읽을 때는 행 ID 대신 범위 조건으로 근거를 읽는다. IN 목록이 프로젝트 크기만큼 길어지지 않게.
+        val wholeProject = ids == null && limit == null
+        val evidenceScope = if (wholeProject) nodeScope(projectId) else node.itemId.`in`(rows.map { it.itemId })
+        val evidence = if (withEvidence && rows.isNotEmpty()) nodeEvidence(evidenceScope) else emptyMap()
+        return rows.map { row ->
+            ProjectKnowledgeItem(
+                KnowledgeReference(row.itemId, row.revision),
+                row.kind,
+                row.content,
+                row.endedAt == null,
+                null,
+                null,
+                null,
+                evidence[row.itemId].orEmpty(),
+            )
+        }
+    }
+
+    private fun nodeEvidence(where: BooleanExpression): Map<String, List<String>> =
+        query.select(node.itemId, citation.segmentId)
+            .from(meetingReview).join(meetingReview.records, node).join(node.citations, citation)
+            .join(meetingApproval).on(meetingApproval.id.eq(meetingReview.approvalId))
+            .where(where).fetch()
+            .groupBy({ requireNotNull(it.get(node.itemId)) }, { requireNotNull(it.get(citation.segmentId)) })
+            .mapValues { (_, segments) -> segments.distinct().sorted() }
+
+    private fun tasks(
+        projectId: String,
+        currentOnly: Boolean,
+        after: String? = null,
+        limit: Int? = null,
+        ids: Collection<String>? = null,
+        withEvidence: Boolean = true,
+    ): List<ProjectKnowledgeItem> {
+        val select = query
+            .select(
+                QProjectTaskRow(
+                    task.id,
+                    task.revision,
+                    task.content,
+                    task.taskStatus,
+                    task.assignee,
+                    task.due,
+                ),
+            )
+            .from(task)
+            .where(
+                task.projectId.eq(projectId),
+                after?.let { task.id.gt(it) },
+                ids?.let { task.id.`in`(it) },
+            )
+            .orderBy(task.id.asc())
+        val rows = (if (limit == null) select else select.limit(limit.toLong())).fetch()
+        val evidence = if (withEvidence && rows.isNotEmpty()) taskEvidence(rows.map { it.id }) else emptyMap()
+        val resolved = assignees.resolve(rows.mapNotNull { it.assignee })
+        return rows.map { row ->
+            ProjectKnowledgeItem(
+                KnowledgeReference(row.id, row.revision),
+                ProposalKind.ACTION_ITEM,
+                row.content,
+                true,
+                row.taskStatus,
+                row.assignee?.let(resolved::get),
+                row.due,
+                evidence[row.id].orEmpty(),
+            )
+        }
+    }
+
+    // ponytail: 할 일 ID 를 IN 으로 건다. 프로젝트 전체를 읽는 스냅샷에서 할 일이 수만 개가 되면
+    // PostgreSQL 바인드 파라미터 상한에 닿는다. 그때 task.projectId 조인 조건으로 바꾼다.
+
+    /** 할 일의 근거는 그 할 일로 편입된 검토 항목들이 인용한 발화다. */
+    private fun taskEvidence(taskIds: List<String>): Map<String, List<String>> =
+        query.select(node.taskId, citation.segmentId)
+            .from(node).join(node.citations, citation)
+            .where(node.taskId.`in`(taskIds)).fetch()
+            .groupBy({ requireNotNull(it.get(node.taskId)) }, { requireNotNull(it.get(citation.segmentId)) })
+            .mapValues { (_, segments) -> segments.distinct().sorted() }
 
     override fun relationsTouching(
         projectId: String,
@@ -74,16 +201,16 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory) : Project
         limit: Int,
     ): List<ProjectKnowledgeRelation> {
         if (itemIds.isEmpty()) return emptyList()
-        val r = approvedKnowledgeRelation
+        val r = relation
         val endpoint = when (direction) {
-            RelationDirection.OUTGOING -> r.source.itemId.`in`(itemIds)
-            RelationDirection.INCOMING -> r.target.itemId.`in`(itemIds)
-            RelationDirection.BOTH -> r.source.itemId.`in`(itemIds).or(r.target.itemId.`in`(itemIds))
+            RelationDirection.OUTGOING -> r.source.id.`in`(itemIds)
+            RelationDirection.INCOMING -> r.target.id.`in`(itemIds)
+            RelationDirection.BOTH -> r.source.id.`in`(itemIds).or(r.target.id.`in`(itemIds))
         }
         return relationsWhere(
             r.projectId.eq(projectId),
             endpoint,
-            if (currentOnly) r.current.isTrue else null,
+            if (currentOnly) endpointsCurrent() else null,
             if (kinds.isEmpty()) null else r.kind.`in`(kinds),
             limit = limit,
             // 확장 조회는 근거를 안 싣는다. 읽어 놓고 버리면 홉마다 조인 질의가 하나씩 헛돈다.
@@ -91,60 +218,8 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory) : Project
         )
     }
 
-    /**
-     * [evidenceScope] 는 근거를 **행 ID 대신 이 조건으로** 읽게 한다. 프로젝트 전체를 읽는 자리가
-     * 쓴다 — 항목 수만큼 바인드 파라미터를 만들면 프로젝트가 커질수록 IN 목록이 길어지고,
-     * PostgreSQL 의 statement 당 파라미터 상한에 걸린다.
-     */
-    private fun itemsWhere(
-        vararg where: BooleanExpression?,
-        limit: Int?,
-        withEvidence: Boolean = true,
-        evidenceScope: BooleanExpression? = null,
-    ): List<ProjectKnowledgeItem> {
-        val i = approvedKnowledgeItem
-        val select = query
-            .select(
-                QApprovedKnowledgeItemRow(
-                    i.id,
-                    i.revision,
-                    i.kind,
-                    i.content,
-                    i.current,
-                    i.taskStatus,
-                    i.assigneeText,
-                    i.dueText,
-                ),
-            )
-            .from(i).where(*where).orderBy(i.id.asc())
-        val rows = (if (limit == null) select else select.limit(limit.toLong())).fetch()
-        val evidenceIds =
-            if (withEvidence) itemEvidence(rows.map { it.itemId }, evidenceScope) else emptyMap()
-        return rows.map { row ->
-            ProjectKnowledgeItem(
-                KnowledgeReference(row.itemId, row.revision),
-                row.kind,
-                row.content,
-                row.current,
-                row.taskStatus,
-                row.assigneeText,
-                row.dueText,
-                evidenceIds[row.itemId].orEmpty().sorted(),
-            )
-        }
-    }
-
-    private fun itemEvidence(ids: List<String>, scope: BooleanExpression?): Map<String, List<String>> {
-        if (ids.isEmpty()) return emptyMap()
-        val i = approvedKnowledgeItem
-        val evidence = Expressions.stringPath("evidence")
-        return query.select(i.id, evidence).from(i).join(i.evidence, evidence)
-            .where(scope ?: i.id.`in`(ids)).fetch()
-            .groupBy({ requireNotNull(it.get(i.id)) }, { requireNotNull(it.get(evidence)) })
-    }
-
     override fun relations(projectId: String): List<ProjectKnowledgeRelation> {
-        val r = approvedKnowledgeRelation
+        val r = relation
         return relationsWhere(r.projectId.eq(projectId), limit = null, evidenceScope = r.projectId.eq(projectId))
     }
 
@@ -154,75 +229,120 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory) : Project
         after: String?,
         limit: Int,
     ): List<ProjectKnowledgeRelation> {
-        val r = approvedKnowledgeRelation
+        val r = relation
         return relationsWhere(r.projectId.eq(projectId), touches(itemId), after?.let { r.id.gt(it) }, limit = limit)
     }
 
     override fun relationOfItemExists(projectId: String, itemId: String, relationId: String): Boolean {
-        val r = approvedKnowledgeRelation
+        val r = relation
         return query.selectOne().from(r)
             .where(r.projectId.eq(projectId), r.id.eq(relationId), touches(itemId))
             .fetchFirst() != null
     }
 
-    /** 방향을 가리지 않고 그 항목이 끝점인 관계. 두 인덱스를 각각 타고 합쳐진다. */
-    private fun touches(itemId: String): BooleanExpression {
-        val r = approvedKnowledgeRelation
-        return r.source.itemId.eq(itemId).or(r.target.itemId.eq(itemId))
+    /** 관계는 두 끝점이 현재면 현재다. 할 일은 끝나지 않으므로 끝난 노드 끝점이 없는지만 본다. */
+    private fun endpointsCurrent(): BooleanExpression {
+        val r = relation
+        val ended = QMeetingReviewItemRecord("endedNode")
+        return JPAExpressions.selectOne().from(ended)
+            .where(ended.itemId.eq(r.source.id).or(ended.itemId.eq(r.target.id)), ended.endedAt.isNotNull)
+            .notExists()
     }
 
-    /** [evidenceScope] 의 뜻은 [itemsWhere] 와 같다. */
+    /** 방향을 가리지 않고 그 항목이 끝점인 관계. 두 인덱스를 각각 타고 합쳐진다. */
+    private fun touches(itemId: String): BooleanExpression {
+        val r = relation
+        return r.source.id.eq(itemId).or(r.target.id.eq(itemId))
+    }
+
+    /**
+     * [evidenceScope] 는 근거를 **행 ID 대신 이 조건으로** 읽게 한다. 프로젝트 전체를 읽는 자리가 쓴다 — 관계 수만큼
+     * 바인드 파라미터를 만들면 프로젝트가 커질수록 IN 목록이 길어진다.
+     *
+     * **끝점 판은 조회 시점의 현재 판이다.** 관계에는 판을 저장하지 않는다. 노드는 동결 판이라 바뀌지 않고, 할 일은
+     * 판이 올라도 끝나지 않은 관계가 늘 현재 판을 가리키게 한다.
+     */
     private fun relationsWhere(
         vararg where: BooleanExpression?,
         limit: Int?,
         withEvidence: Boolean = true,
         evidenceScope: BooleanExpression? = null,
     ): List<ProjectKnowledgeRelation> {
-        val r = approvedKnowledgeRelation
+        val r = relation
         val select = query.select(
-            QApprovedKnowledgeRelationRow(
-                r.id, r.source.itemId, r.source.revision, r.target.itemId, r.target.revision,
-                r.kind, r.label, r.definitionVersion, r.reason, r.conditions, r.current,
+            QKnowledgeRelationRow(
+                r.id, r.source.kind, r.source.id, r.target.kind, r.target.id,
+                r.kind, r.label, r.definitionVersion, r.reason, r.conditions,
             ),
         ).from(r).where(*where).orderBy(r.id.asc())
         val rows = (if (limit == null) select else select.limit(limit.toLong())).fetch()
         val evidenceIds =
             if (withEvidence) relationEvidence(rows.map { it.id }, evidenceScope) else emptyMap()
+        val (revisions, endedNodes) = endpointStates(rows)
         return rows.map { row ->
             ProjectKnowledgeRelation(
                 row.id,
-                KnowledgeReference(row.sourceItemId, row.sourceRevision),
-                KnowledgeReference(row.targetItemId, row.targetRevision),
+                KnowledgeReference(row.sourceId, requireNotNull(revisions[row.sourceId])),
+                KnowledgeReference(row.targetId, requireNotNull(revisions[row.targetId])),
                 row.kind,
                 row.label,
                 row.definitionVersion,
                 row.reason,
                 row.conditions,
-                row.current,
+                row.sourceId !in endedNodes && row.targetId !in endedNodes,
                 evidenceIds[row.id].orEmpty().sorted(),
             )
         }
     }
 
+    /** 끝점마다 조회 시점의 판과, 끝난 노드 끝점의 ID 집합. 관계의 현재성은 끝난 노드에 닿지 않았는지로 정한다. */
+    private fun endpointStates(rows: List<KnowledgeRelationRow>): Pair<Map<String, Long>, Set<String>> {
+        val ends = rows.flatMap { listOf(it.sourceKind to it.sourceId, it.targetKind to it.targetId) }
+        val nodeIds = ends.filter { it.first == KnowledgeEndpointKind.NODE }.map { it.second }.toSet()
+        val taskIds = ends.filter { it.first == KnowledgeEndpointKind.TASK }.map { it.second }.toSet()
+        val nodes = if (nodeIds.isEmpty()) {
+            emptyList()
+        } else {
+            query.select(node.itemId, node.revision, node.endedAt).from(node).where(node.itemId.`in`(nodeIds)).fetch()
+        }
+        val tasks = if (taskIds.isEmpty()) {
+            emptyList()
+        } else {
+            query.select(task.id, task.revision).from(task).where(task.id.`in`(taskIds)).fetch()
+                .map { requireNotNull(it.get(task.id)) to requireNotNull(it.get(task.revision)) }
+        }
+        val revisions =
+            nodes.map { requireNotNull(it.get(node.itemId)) to requireNotNull(it.get(node.revision)) } + tasks
+        val ended = nodes.filter { it.get(node.endedAt) != null }.map { requireNotNull(it.get(node.itemId)) }.toSet()
+        return revisions.toMap() to ended
+    }
+
+    /** [scope] 가 있으면 [ids] 대신 그 조건으로 읽는다. 둘 다 비면 읽을 것이 없다. */
     private fun relationEvidence(ids: List<String>, scope: BooleanExpression?): Map<String, List<String>> {
-        if (ids.isEmpty()) return emptyMap()
-        val r = approvedKnowledgeRelation
+        if (ids.isEmpty() && scope == null) return emptyMap()
+        val r = relation
         val evidence = Expressions.stringPath("evidence")
         return query.select(r.id, evidence).from(r).join(r.evidence, evidence)
             .where(scope ?: r.id.`in`(ids)).fetch()
             .groupBy({ requireNotNull(it.get(r.id)) }, { requireNotNull(it.get(evidence)) })
     }
 
-    override fun evidence(projectId: String): List<ProjectKnowledgeEvidence> =
-        evidenceWhere(approvedKnowledgeEvidence.projectId.eq(projectId), limit = null)
+    /**
+     * 프로젝트 지식이 인용한 발화 전부. 근거 ID 는 발화 ID 이고 발화당 한 줄이다 — 같은 발화를 여러 항목이
+     * 인용해도 한 번만 나온다.
+     */
+    override fun evidence(projectId: String): List<ProjectKnowledgeEvidence> {
+        val cited = nodeEvidence(nodeScope(projectId)).values.flatten() +
+            tasks(projectId, currentOnly = false).flatMap { it.evidence } +
+            relationEvidence(emptyList(), relation.projectId.eq(projectId)).values.flatten()
+        return segments(cited.toSet(), projectId, after = null, limit = null)
+    }
 
     override fun evidenceIdsOfItem(projectId: String, itemId: String): Set<String> {
-        val i = approvedKnowledgeItem
-        val r = approvedKnowledgeRelation
-        val fromItem = Expressions.stringPath("itemEvidence")
+        val own = nodeEvidence(nodeScope(projectId).and(node.itemId.eq(itemId))).values.flatten() +
+            taskEvidence(listOf(itemId)).values.flatten()
+        val r = relation
         val fromRelation = Expressions.stringPath("relationEvidence")
-        val own = query.select(fromItem).from(i).join(i.evidence, fromItem)
-            .where(i.projectId.eq(projectId), i.id.eq(itemId)).fetch()
         val cited = query.select(fromRelation).from(r).join(r.evidence, fromRelation)
             .where(r.projectId.eq(projectId), touches(itemId)).fetch()
         return (own + cited).filterNotNull().toSet()
@@ -235,36 +355,22 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory) : Project
         limit: Int,
     ): List<ProjectKnowledgeEvidence> {
         if (evidenceIds.isEmpty()) return emptyList()
-        val e = approvedKnowledgeEvidence
-        return evidenceWhere(
-            e.projectId.eq(projectId),
-            e.id.`in`(evidenceIds),
-            after?.let { e.id.gt(it) },
-            limit = limit,
-        )
+        return segments(evidenceIds, projectId, after, limit)
     }
 
-    private fun evidenceWhere(vararg where: BooleanExpression?, limit: Int?): List<ProjectKnowledgeEvidence> {
-        val e = approvedKnowledgeEvidence
-        val select = query.select(
-            QApprovedKnowledgeEvidenceRow(
-                e.id,
-                e.noteId,
-                e.segmentId,
-                e.text,
-                e.originalProposalRef.proposalId,
-                e.originalProposalRef.revision,
-            ),
-        ).from(e).where(*where).orderBy(e.id.asc())
+    private fun segments(
+        segmentIds: Collection<String>,
+        projectId: String,
+        after: String?,
+        limit: Int?,
+    ): List<ProjectKnowledgeEvidence> {
+        if (segmentIds.isEmpty()) return emptyList()
+        val s = transcriptSegment
+        val select = query.select(QKnowledgeEvidenceRow(s.id, s.noteId, s.text))
+            .from(s).join(note).on(note.id.eq(s.noteId))
+            .where(note.projectId.eq(projectId), s.id.`in`(segmentIds), after?.let { s.id.gt(it) })
+            .orderBy(s.id.asc())
         val rows = (if (limit == null) select else select.limit(limit.toLong())).fetch()
-        return rows.map { row ->
-            ProjectKnowledgeEvidence(
-                row.id,
-                row.noteId,
-                row.segmentId,
-                row.text,
-                row.proposalId?.let { ProposalKey(it, requireNotNull(row.proposalRevision)) },
-            )
-        }
+        return rows.map { ProjectKnowledgeEvidence(it.segmentId, it.noteId, it.segmentId, it.text, null) }
     }
 }

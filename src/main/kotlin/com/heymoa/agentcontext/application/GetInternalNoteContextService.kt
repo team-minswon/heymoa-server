@@ -3,10 +3,17 @@ package com.heymoa.agentcontext.application
 import com.heymoa.agentcontext.application.dto.InternalNoteContextResult
 import com.heymoa.analysis.application.AnalysisCandidateLedgerSnapshotFactory
 import com.heymoa.analysis.application.AnalysisJobQueryDao
+import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
+import com.heymoa.analysis.application.MeetingReviewRepository
+import com.heymoa.analysis.application.MeetingSummaryReader
 import com.heymoa.analysis.application.dto.AnalysisResultView
 import com.heymoa.analysis.domain.MeetingItemKind
 import com.heymoa.note.application.exception.NoteNotFoundException
+import com.heymoa.project.application.MeetingApprovalResultQueryDao
+import com.heymoa.project.application.ProjectKnowledgeRepository
+import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.proposal.application.AnalysisCandidateLedgerQueryDao
+import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.transcription.application.TranscriptQueryDao
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -18,6 +25,11 @@ class GetInternalNoteContextService(
     private val internalAgentContextQueryDao: InternalAgentContextQueryDao,
     private val transcriptQueryDao: TranscriptQueryDao,
     private val analysisJobQueryDao: AnalysisJobQueryDao,
+    private val reviews: MeetingReviewRepository,
+    private val requests: MeetingAnalysisRequestRepository,
+    private val summaries: MeetingSummaryReader,
+    private val approvals: MeetingApprovalResultQueryDao,
+    private val knowledge: ProjectKnowledgeRepository,
     private val candidateLedgerQueryDao: AnalysisCandidateLedgerQueryDao,
     private val candidateLedgerSnapshotFactory: AnalysisCandidateLedgerSnapshotFactory,
 ) {
@@ -29,15 +41,9 @@ class GetInternalNoteContextService(
         val transcript = transcriptQueryDao.findAllByNoteId(noteId).map {
             InternalNoteContextResult.TranscriptLine(text = it.text, startMs = it.startedAtMs)
         }
-        // 요약은 성공한 분석만 노출한다 — 최신 잡이 재분석(진행 중/실패)이어도 이전 성공 요약을 유지한다.
-        val analysis = analysisJobQueryDao.findLatestSucceededResultByNoteId(noteId)
-            ?.let {
-                InternalNoteContextResult.AnalysisSummary(
-                    overview = it.renderMarkdown(MeetingItemKind.OVERVIEW),
-                    actionItems = it.renderMarkdown(MeetingItemKind.ACTION_ITEM),
-                    decisions = it.renderMarkdown(MeetingItemKind.DECISION),
-                )
-            }
+        // 구형 분석이 성공한 노트는 그 결과를, 새 흐름 노트는 검토본을 싣는다. 검토본은 분석이 성공해야 생긴다.
+        val analysis = analysisJobQueryDao.findLatestSucceededResultByNoteId(noteId)?.let { legacy(it) }
+            ?: current(note.projectId, noteId)
         val candidateLedger = runCatching {
             candidateLedgerSnapshotFactory(noteId, candidateLedgerQueryDao.findCurrentByNoteId(noteId))
         }.onFailure { e ->
@@ -51,6 +57,40 @@ class GetInternalNoteContextService(
             analysis = analysis,
             candidateLedger = candidateLedger,
         )
+    }
+
+    private fun legacy(view: AnalysisResultView) = InternalNoteContextResult.AnalysisSummary(
+        overview = view.renderMarkdown(MeetingItemKind.OVERVIEW),
+        actionItems = view.renderMarkdown(MeetingItemKind.ACTION_ITEM),
+        decisions = view.renderMarkdown(MeetingItemKind.DECISION),
+    )
+
+    /**
+     * 확정 전에는 검토본의 현재 포함 항목을 승인 전으로, 확정 뒤에는 동결 항목을 싣고 할 일은 승격된 할 일의 현재 상태로 씁니다.
+     * 개요는 최신 분석 요청의 SUMMARY 서술이고, 없으면 빈 문자열입니다.
+     */
+    private fun current(projectId: String, noteId: String): InternalNoteContextResult.AnalysisSummary? {
+        val review = reviews.findByNoteId(noteId) ?: return null
+        val included = review.items.filter { it.included }
+        val approvalId = review.approvalId
+        val promoted = approvalId?.let(approvals::find)?.items.orEmpty()
+            .associate { it.review.itemId to it.approved.itemId }
+        val actionItems = included.filter { it.kind == ProposalKind.ACTION_ITEM }.joinToString("\n") { item ->
+            val task = promoted[item.itemId]?.let { knowledge.findTask(projectId, it) }
+            if (task == null) "- ${item.content}" else "- ${task.content} (${task.taskStatus.label()})"
+        }
+        return InternalNoteContextResult.AnalysisSummary(
+            overview = requests.findLatestByNoteId(noteId)?.callbackBody?.let(summaries::overview).orEmpty(),
+            actionItems = actionItems,
+            decisions = included.filter { it.kind == ProposalKind.DECISION }.joinToString("\n") { "- ${it.content}" },
+            pendingApproval = approvalId == null,
+        )
+    }
+
+    private fun KnowledgeTaskStatus.label() = when (this) {
+        KnowledgeTaskStatus.OPEN -> "진행 중"
+        KnowledgeTaskStatus.COMPLETED -> "완료"
+        KnowledgeTaskStatus.CANCELLED -> "취소"
     }
 
     /**

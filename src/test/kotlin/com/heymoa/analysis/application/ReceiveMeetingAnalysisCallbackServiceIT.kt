@@ -1,0 +1,196 @@
+package com.heymoa.analysis.application
+
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.node.ObjectNode
+import com.heymoa.analysis.application.exception.MeetingAnalysisResultInvalidException
+import com.heymoa.analysis.domain.Assignee
+import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
+import com.heymoa.analysis.presentation.api.MeetingAnalysisCallbackReader
+import com.heymoa.note.application.NoteRepository
+import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
+import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
+import com.heymoa.proposal.domain.CitationRole
+import com.heymoa.proposal.domain.ProposalKey
+import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.proposal.domain.operation.AmendOperation
+import com.heymoa.proposal.domain.operation.Citation
+import com.heymoa.proposal.domain.operation.CreateOperation
+import com.heymoa.proposal.domain.operation.ProposalDelta
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.meetingAnalysisResponse
+import com.heymoa.transcription.application.TranscriptSegmentRepository
+import com.heymoa.transcription.application.TranscriptionSessionRepository
+import com.heymoa.transcription.domain.TranscriptSegment
+import com.heymoa.transcription.domain.TranscriptionSession
+import io.hypersistence.tsid.TSID
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.Test
+import java.time.Instant
+import java.time.LocalDate
+
+class ReceiveMeetingAnalysisCallbackServiceIT(
+    private val receive: ReceiveMeetingAnalysisCallbackService,
+    private val callbackReader: MeetingAnalysisCallbackReader,
+    private val capture: CaptureMeetingAnalysisRequestHandler,
+    private val requests: MeetingAnalysisRequestRepository,
+    private val reviews: MeetingReviewRepository,
+    private val fixtures: Fixtures,
+    private val notes: NoteRepository,
+    private val sessions: TranscriptionSessionRepository,
+    private val segments: TranscriptSegmentRepository,
+    private val apply: ApplyTranscriptAnalysisRunService,
+    private val mapper: ObjectMapper,
+) : AbstractIntegrationTest() {
+    @Test
+    fun `성공 콜백의 할 일 담당·기한이 검토본 1판에 들어갑니다`() {
+        val meeting = meeting()
+        val speaker = """{"type":"SPEAKER","speakerId":"label:S1"}"""
+        val body = callback(meeting, listOf(assignment(meeting.action, speaker, "\"2026-09-18\"")))
+
+        receive(meeting.requestId, callbackReader.read(body))
+
+        val items = requireNotNull(reviews.findByNoteId(meeting.noteId)).items
+        val action = items.single { it.kind == ProposalKind.ACTION_ITEM }
+        assertThat(action.assignee).isEqualTo(Assignee.speaker(meeting.noteId, "S1"))
+        assertThat(action.due).isEqualTo(LocalDate.parse("2026-09-18"))
+        assertThat(items.single { it.kind == ProposalKind.DECISION }.assignee).isNull()
+    }
+
+    @Test
+    fun `할 일이 아닌 명제의 담당·요청 밖 화자·프로젝트에 없는 대상은 콜백을 거절합니다`() {
+        val meeting = meeting()
+        val outsider = """{"type":"SPEAKER","speakerId":"label:S9"}"""
+        val cases = mapOf(
+            MeetingAnalysisRejectReason.ASSIGNMENT_NOT_TASK to
+                callback(meeting, listOf(assignment(meeting.decision, "null", "\"2026-09-18\""))),
+            MeetingAnalysisRejectReason.ASSIGNEE_OUT_OF_SCOPE to
+                callback(meeting, listOf(assignment(meeting.action, outsider, "null"))),
+            MeetingAnalysisRejectReason.TARGET_OUT_OF_SCOPE to
+                callback(meeting, projectRelations = listOf(projectRelation(meeting))),
+        )
+
+        cases.forEach { (reason, body) ->
+            assertThatThrownBy { receive(meeting.requestId, callbackReader.read(body)) }
+                .isInstanceOfSatisfying(MeetingAnalysisResultInvalidException::class.java) {
+                    assertThat(it.reasons).containsExactly(reason)
+                }
+        }
+        assertThat(requests.findById(meeting.requestId)?.callbackBody).isNull()
+        assertThat(reviews.findByNoteId(meeting.noteId)).isNull()
+    }
+
+    @Test
+    fun `재요청 뒤 늦게 온 옛 요청의 성공 콜백은 보관만 하고 검토본은 최신 요청의 콜백이 만듭니다`() {
+        val meeting = meeting()
+        val retryId = TSID.Factory.getTsid().toString()
+        val retry = meeting.copy(requestId = retryId, requestBody = capture(meeting.userId, meeting.noteId, retryId))
+        val speaker = """{"type":"SPEAKER","speakerId":"label:S1"}"""
+        val late = callback(meeting, listOf(assignment(meeting.action, speaker, "null")))
+        val latest = callback(
+            retry,
+            listOf(assignment(retry.action, "null", "\"2026-09-25\"")),
+            runId = TSID.Factory.getTsid().toString(),
+        )
+
+        receive(meeting.requestId, callbackReader.read(late))
+
+        assertThat(requests.findById(meeting.requestId)?.callbackBody).isNotNull()
+        assertThat(reviews.findByNoteId(meeting.noteId)).isNull()
+
+        receive(retryId, callbackReader.read(latest))
+
+        val action = requireNotNull(reviews.findByNoteId(meeting.noteId)).items.single {
+            it.kind == ProposalKind.ACTION_ITEM
+        }
+        assertThat(action.assignee).isNull()
+        assertThat(action.due).isEqualTo(LocalDate.parse("2026-09-25"))
+    }
+
+    @Test
+    fun `요청 뒤 늦은 실행이 명제 판을 올려도 같은 명제의 담당·기한이 검토본에 들어갑니다`() {
+        val meeting = meeting()
+        val target = ProposalKey(meeting.action["proposalId"].textValue(), meeting.action["revision"].longValue())
+        val amend = ProposalDelta(AmendOperation, target, null, "고친 내용", emptyList(), emptyList(), "{}", "{}")
+        val runId = TSID.Factory.getTsid().toString()
+        apply(ApplyTranscriptAnalysisRunCommand(meeting.noteId, runId, 1, 1, listOf(amend), emptyList()))
+        val speaker = """{"type":"SPEAKER","speakerId":"label:S1"}"""
+        val body = callback(meeting, listOf(assignment(meeting.action, speaker, "\"2026-09-18\"")))
+
+        receive(meeting.requestId, callbackReader.read(body))
+
+        val action = requireNotNull(reviews.findByNoteId(meeting.noteId)).items.single {
+            it.kind == ProposalKind.ACTION_ITEM
+        }
+        assertThat(action.originalProposalRef?.revision).isEqualTo(target.revision + 1)
+        assertThat(action.assignee).isEqualTo(Assignee.speaker(meeting.noteId, "S1"))
+        assertThat(action.due).isEqualTo(LocalDate.parse("2026-09-18"))
+    }
+
+    private data class Meeting(
+        val userId: String,
+        val noteId: String,
+        val requestId: String,
+        val requestBody: String,
+        val segmentId: String,
+        val action: JsonNode,
+        val decision: JsonNode,
+    )
+
+    /** 라벨 S1 발화 하나에 할 일·결정 명제가 걸린 종료 회의와 그 분석 요청. */
+    private fun meeting(): Meeting {
+        val f = fixtures.memberWithNote()
+        f.note.startMeetingBy(f.userId)
+        f.note.endMeetingBy(f.userId, Instant.now())
+        notes.save(f.note)
+        val session = sessions.save(TranscriptionSession.create(f.noteId, Instant.now()))
+        val segment = TranscriptSegment.create(requireNotNull(session.id), f.noteId, 1, "금요일까지 합니다", 0, 1_000)
+        val segmentId = requireNotNull(segments.save(segment.apply { assignSpeaker("S1") }).id)
+        val deltas = listOf(ProposalKind.ACTION_ITEM, ProposalKind.DECISION).map { kind ->
+            val citation = Citation(segmentId, CitationRole.SUPPORTS, "{}")
+            ProposalDelta(CreateOperation, null, kind, "저장 내용", emptyList(), listOf(citation), "{}", "{}")
+        }
+        apply(ApplyTranscriptAnalysisRunCommand(f.noteId, TSID.Factory.getTsid().toString(), 1, 1, deltas, emptyList()))
+        val requestId = TSID.Factory.getTsid().toString()
+        val body = capture(f.userId, f.noteId, requestId)
+        val proposals = mapper.readTree(body)["inputs"]["proposals"]
+        fun reference(kind: ProposalKind) = proposals.single { it["kind"].textValue() == kind.name }["reference"]
+        return Meeting(
+            f.userId,
+            f.noteId,
+            requestId,
+            body,
+            segmentId,
+            reference(ProposalKind.ACTION_ITEM),
+            reference(ProposalKind.DECISION),
+        )
+    }
+
+    private fun callback(
+        meeting: Meeting,
+        assignments: List<String> = emptyList(),
+        projectRelations: List<String> = emptyList(),
+        runId: String? = null,
+    ): String {
+        val body = meetingAnalysisResponse(mapper, meeting.requestBody, true)
+        runId?.let { body.put("runId", it) }
+        val region = body["regions"][0] as ObjectNode
+        region.remove("error")
+        region.put("status", "SUCCEEDED").put("resultVersion", TSID.Factory.getTsid().toString())
+        val result = """{"contexts":[],"relations":[],"assignments":[${assignments.joinToString(",")}],""" +
+            """"projectRelations":[${projectRelations.joinToString(",")}],"taskChanges":[]}"""
+        region.set<JsonNode>("result", mapper.readTree(result))
+        return body.toString()
+    }
+
+    private fun assignment(proposal: JsonNode, assignee: String, due: String) =
+        """{"proposal":$proposal,"assignee":$assignee,"assigneeCandidates":[],""" +
+            """"due":$due,"dueCandidates":[],"citations":[]}"""
+
+    private fun projectRelation(meeting: Meeting) = """{"source":${meeting.action},""" +
+        """"target":{"type":"APPROVED","itemId":"${TSID.Factory.getTsid()}","revision":1},""" +
+        """"kind":"REPLACES","label":"대체","definitionVersion":1,"judgment":"PROPOSED","endsTarget":true,""" +
+        """"reason":"회의에서 바꿈","conditions":null,"citations":["${meeting.segmentId}"],"approvedEvidence":[]}"""
+}

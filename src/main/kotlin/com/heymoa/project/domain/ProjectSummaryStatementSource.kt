@@ -38,7 +38,7 @@ class ProjectSummaryStatementSource private constructor(
         name = "project_summary_statement_source_evidence",
         joinColumns = [JoinColumn(name = "source_id")],
     )
-    @Column(name = "evidence_id", length = 13, nullable = false)
+    @Column(name = "segment_id", length = 13, nullable = false)
     protected val evidenceRows: MutableSet<String> = evidence.toMutableSet()
 
     val evidence: List<String>

@@ -2,8 +2,6 @@ package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.analysis.application.exception.MeetingNotStartedException
-import com.heymoa.analysis.domain.AnalysisJobStatus
-import com.heymoa.analysis.infra.persistence.AnalysisJobJpaRepository
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.domain.MeetingStatus
@@ -36,7 +34,6 @@ import java.util.concurrent.TimeUnit
 class EndMeetingServiceIT(
     private val service: EndMeetingService,
     private val lifecycleHandler: TranscriptionSessionLifecycleHandler,
-    private val analysisJobJpaRepository: AnalysisJobJpaRepository,
     private val sessionJpaRepository: TranscriptionSessionJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
     private val fixtures: Fixtures,
@@ -79,18 +76,13 @@ class EndMeetingServiceIT(
     }
 
     @Test
-    fun `회의를 종료하면 노트가 ENDED가 되고 PENDING 잡이 생성된다`() {
+    fun `회의를 종료하면 노트가 ENDED가 되고 종료 이벤트를 발행한다`() {
         val fixture = saveFixture()
         startAndPause(fixture)
 
-        val result = service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id))
+        service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id))
 
-        assertThat(result.noteId).isEqualTo(fixture.note.id)
-        assertThat(result.status).isEqualTo(AnalysisJobStatus.PENDING)
-        val note = noteJpaRepository.findById(requireNotNull(fixture.note.id)).orElseThrow()
-        assertThat(note.meetingStatus).isEqualTo(MeetingStatus.ENDED)
-        val job = analysisJobJpaRepository.findById(result.analysisId).orElseThrow()
-        assertThat(job.status).isEqualTo(AnalysisJobStatus.PENDING)
+        assertThat(findNote(fixture).meetingStatus).isEqualTo(MeetingStatus.ENDED)
         assertThat(applicationEvents.stream(NoteMeetingEndedEvent::class.java).map { it.noteId })
             .containsExactly(fixture.note.id)
     }
@@ -111,8 +103,6 @@ class EndMeetingServiceIT(
 
         assertThatThrownBy { service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id)) }
             .isInstanceOf(MeetingNotStartedException::class.java)
-
-        assertThat(analysisJobJpaRepository.count()).isZero()
     }
 
     @Test
@@ -136,7 +126,6 @@ class EndMeetingServiceIT(
         assertThat(sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow().status)
             .isEqualTo(TranscriptionSessionStatus.COMPLETED)
         assertThat(findNote(fixture).meetingStatus).isEqualTo(MeetingStatus.ENDED)
-        assertThat(analysisJobJpaRepository.count()).isEqualTo(1)
     }
 
     @Test
@@ -155,7 +144,6 @@ class EndMeetingServiceIT(
         assertThat(sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow().status)
             .isEqualTo(TranscriptionSessionStatus.COMPLETED)
         assertThat(findNote(fixture).meetingStatus).isEqualTo(MeetingStatus.ENDED)
-        assertThat(analysisJobJpaRepository.count()).isEqualTo(1)
     }
 
     @Test
@@ -185,7 +173,7 @@ class EndMeetingServiceIT(
     }
 
     @Test
-    fun `세션 완료와 회의 종료가 동시에 실행돼도 교착 없이 한 번만 분석 잡을 만든다`() {
+    fun `세션 완료와 회의 종료가 동시에 실행돼도 교착 없이 회의를 종료한다`() {
         val fixture = saveFixture()
         startMeeting(fixture)
         val session = TranscriptionSession.create(
@@ -220,7 +208,6 @@ class EndMeetingServiceIT(
                 service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id))
             }
             assertThat(findNote(fixture).meetingStatus).isEqualTo(MeetingStatus.ENDED)
-            assertThat(analysisJobJpaRepository.count()).isEqualTo(1)
         } finally {
             executor.shutdownNow()
         }

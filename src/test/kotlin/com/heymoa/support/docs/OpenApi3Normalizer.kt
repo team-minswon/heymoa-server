@@ -5,8 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ArrayNode
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
-import com.heymoa.analysis.domain.MeetingItemEvidence
-import com.heymoa.analysis.domain.MeetingItemKind
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.deleteIfExists
@@ -17,7 +15,6 @@ object OpenApi3Normalizer {
     private val yamlMapper = ObjectMapper(YAMLFactory())
     private val jsonMapper = ObjectMapper()
     private val httpMethods = setOf("get", "post", "put", "patch", "delete")
-    private val analysisCallbackKey = OperationKey("/internal/v1/callbacks/analyses/{analysisId}", "post")
     private val contextSnapshotKey =
         OperationKey("/internal/v1/notes/{noteId}/transcript-analysis-snapshot", "get")
     private val publicOperations = setOf(
@@ -52,7 +49,6 @@ object OpenApi3Normalizer {
         normalizeInfo(root)
         addCommonComponents(root)
         normalizeOperations(root, resources)
-        normalizeAnalysisCallbackSchema(root)
         ProjectAnalysisCallbackSchemas.normalize(root)
         normalizeAnalysisCandidateLedgerSchemas(root)
         normalizeProposalSchemas(root)
@@ -444,116 +440,6 @@ object OpenApi3Normalizer {
     private fun schemaRef(name: String): ObjectNode =
         jsonMapper.createObjectNode().put(REF, "#/components/schemas/$name")
 
-    // 콜백 요청은 status로 구분되는 SUCCEEDED|FAILED 두 payload다. restdocs-api-spec은 한 operation의
-    // 여러 문서 리소스를 하나의 request schema로 병합하므로, 계약이 실제 oneOf를 표현하도록 여기서 후처리한다.
-    private fun normalizeAnalysisCallbackSchema(root: ObjectNode) {
-        val schemas = (root.path("components") as? ObjectNode)?.objectNode("schemas") ?: return
-        if (!schemas.has("AnalysisResultCallback")) return
-
-        schemas.set<ObjectNode>("AnalysisSucceededCallback", analysisSucceededCallbackSchema())
-        schemas.set<ObjectNode>("AnalysisSection", analysisSectionSchema())
-        schemas.set<ObjectNode>("MeetingItem", meetingItemSchema())
-        schemas.set<ObjectNode>("CandidateRevisionReference", candidateRevisionReferenceSchema())
-        schemas.set<ObjectNode>("AnalysisFailedCallback", analysisFailedCallbackSchema())
-        schemas.set<ObjectNode>("AnalysisResultCallback", analysisResultCallbackSchema())
-
-        val schemaNode = root.path("paths")
-            .path(analysisCallbackKey.path)
-            .path(analysisCallbackKey.method)
-            .path("requestBody")
-            .path("content")
-            .path("application/json")
-            .path("schema") as? ObjectNode ?: return
-        schemaNode.removeAll()
-        schemaNode.put("${'$'}ref", "#/components/schemas/AnalysisResultCallback")
-    }
-
-    private fun analysisResultCallbackSchema(): ObjectNode = jsonMapper.createObjectNode().apply {
-        put("title", "AnalysisResultCallback")
-        putArray("oneOf").apply {
-            addObject().put("${'$'}ref", "#/components/schemas/AnalysisSucceededCallback")
-            addObject().put("${'$'}ref", "#/components/schemas/AnalysisFailedCallback")
-        }
-        putObject("discriminator").apply {
-            put("propertyName", "status")
-            putObject("mapping").apply {
-                put("SUCCEEDED", "#/components/schemas/AnalysisSucceededCallback")
-                put("FAILED", "#/components/schemas/AnalysisFailedCallback")
-            }
-        }
-    }
-
-    private fun analysisSucceededCallbackSchema(): ObjectNode = jsonMapper.createObjectNode().apply {
-        put("title", "AnalysisSucceededCallback")
-        put("type", "object")
-        putArray("required").add("analysisId").add("status").add("sections")
-        putObject("properties").apply {
-            set<ObjectNode>(
-                "analysisId",
-                refSchema("Tsid").put("description", "분석 Job을 특정하는 것은 경로 변수다. 이 필드는 읽지 않고 대조용으로만 온다"),
-            )
-            putObject("status").apply {
-                put("type", "string")
-                put("description", "SUCCEEDED 고정")
-                putArray("enum").add("SUCCEEDED")
-                put("example", "SUCCEEDED")
-            }
-            putObject("sections").apply {
-                put("type", "array")
-                put("description", "OVERVIEW · ACTION_ITEM · DECISION 세 섹션. 뽑을 것이 없어도 빠지지 않는다")
-                putObject("items").put("${'$'}ref", "#/components/schemas/AnalysisSection")
-            }
-        }
-    }
-
-    // 섹션과 항목은 콜백 안에서만 쓰이는 모양이라 여기서 같이 만든다. DocsTest가 내는 것은
-    // 평평한 필드 목록이라 `$ref`로 묶인 중첩 스키마가 안 나온다.
-    private fun analysisSectionSchema(): ObjectNode = jsonMapper.createObjectNode().apply {
-        put("title", "AnalysisSection")
-        put("type", "object")
-        putArray("required").add("kind").add("items")
-        putObject("properties").apply {
-            putObject("kind").apply {
-                put("type", "string")
-                put("description", "항목 종류")
-                putArray("enum").apply { MeetingItemKind.entries.forEach { add(it.name) } }
-                put("example", "OVERVIEW")
-            }
-            putObject("items").apply {
-                put("type", "array")
-                put("description", "그 섹션의 항목. 뽑을 것이 없었으면 빈 배열")
-                putObject("items").put("${'$'}ref", "#/components/schemas/MeetingItem")
-            }
-        }
-    }
-
-    private fun meetingItemSchema(): ObjectNode = jsonMapper.createObjectNode().apply {
-        put("title", "MeetingItem")
-        put("type", "object")
-        putArray("required").add("content").add("evidence")
-        putObject("properties").apply {
-            putObject("content")
-                .put("type", "string")
-                .put("minLength", 1)
-                .put("description", "항목 본문 한 줄. 빈 항목은 저장하지 않고 버린다")
-                .put("example", "결제 실패율이 3%로 올랐다")
-            putObject("evidence").apply {
-                put("type", "array")
-                put("description", "이 항목이 나온 전사 세그먼트 id. 못 찾았으면 빈 배열")
-                put("maxItems", MeetingItemEvidence.MAX_POSITION + 1)
-                putObject("items")
-                    .put("type", "string")
-                    .put("pattern", DocsFixtures.TSID_PATTERN)
-                    .put("example", DocsFixtures.SEGMENT_ID)
-            }
-            putObject("sourceCandidates").apply {
-                put("type", "array")
-                put("description", "요청 원장에서 채택한 후보 revision. 생략 또는 빈 배열은 채택 없음이다")
-                putObject("items").put("${'$'}ref", "#/components/schemas/CandidateRevisionReference")
-            }
-        }
-    }
-
     private fun candidateRevisionReferenceSchema(): ObjectNode = jsonMapper.createObjectNode().apply {
         put("title", "CandidateRevisionReference")
         put("type", "object")
@@ -577,6 +463,7 @@ object OpenApi3Normalizer {
         schemas.set<ObjectNode>("AnalysisCandidateEvidenceLink", analysisCandidateEvidenceLinkSchema())
         schemas.set<ObjectNode>("AnalysisCandidateLedgerEntry", analysisCandidateLedgerEntrySchema())
         schemas.set<ObjectNode>("AnalysisCandidateLedger", analysisCandidateLedgerSchema())
+        schemas.set<ObjectNode>("CandidateRevisionReference", candidateRevisionReferenceSchema())
 
         val contextData = schemas.path("InternalNoteContextResponse").path("properties").path("data") as? ObjectNode
         val contextProperties = contextData?.path("properties") as? ObjectNode
@@ -686,38 +573,6 @@ object OpenApi3Normalizer {
             set<ObjectNode>("segmentId", refSchema("Tsid"))
             set<ObjectNode>("sequence", integerSchema("int64").put("minimum", 1))
             set<ObjectNode>("role", stringEnum("SUPPORTS", "REFUTES", "CONDITIONS", "RETRACTS", "REFERENCES"))
-        }
-    }
-
-    private fun analysisFailedCallbackSchema(): ObjectNode = jsonMapper.createObjectNode().apply {
-        put("title", "AnalysisFailedCallback")
-        put("type", "object")
-        putArray("required").add("analysisId").add("status").add("error")
-        putObject("properties").apply {
-            set<ObjectNode>(
-                "analysisId",
-                refSchema("Tsid").put("description", "분석 Job을 특정하는 것은 경로 변수다. 이 필드는 읽지 않고 대조용으로만 온다"),
-            )
-            putObject("status").apply {
-                put("type", "string")
-                put("description", "FAILED 고정")
-                putArray("enum").add("FAILED")
-                put("example", "FAILED")
-            }
-            putObject("error").apply {
-                put("type", "object")
-                putArray("required").add("code").add("message")
-                putObject("properties").apply {
-                    putObject("code")
-                        .put("type", "string")
-                        .put("description", "기계 판독용 에러 코드")
-                        .put("example", "ANALYSIS_TIMEOUT")
-                    putObject("message")
-                        .put("type", "string")
-                        .put("description", "에러 메시지")
-                        .put("example", "분석이 제한 시간을 초과했습니다.")
-                }
-            }
         }
     }
 

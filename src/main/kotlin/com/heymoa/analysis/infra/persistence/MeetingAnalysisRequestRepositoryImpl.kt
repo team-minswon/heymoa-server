@@ -9,7 +9,6 @@ import org.springframework.stereotype.Repository
 class MeetingAnalysisRequestRepositoryImpl(private val jpa: MeetingAnalysisRequestJpaRepository) :
     MeetingAnalysisRequestRepository {
     override fun findById(id: String): MeetingAnalysisRequest? = jpa.findByIdOrNull(id)
-    override fun findByRunId(runId: String): MeetingAnalysisRequest? = jpa.findByRunId(runId)
     override fun findLatestByNoteId(noteId: String): MeetingAnalysisRequest? =
         jpa.findFirstByNoteIdOrderByCreatedAtDescIdDesc(noteId)
     override fun findByIdForUpdate(id: String): MeetingAnalysisRequest? = jpa.findByIdForUpdate(id)

@@ -36,7 +36,7 @@ data class ProjectAnalysisReceiptPayload(
 
     @JsonIgnore
     @AssertTrue(message = "NOTE_PURPOSE_MISMATCH")
-    fun isNoteMatchingPurpose() = (purpose == ProjectAnalysisPurpose.COMPARISON) == (noteId != null)
+    fun isNoteAbsent() = noteId == null
 
     @JsonIgnore
     @AssertTrue(message = "PENDING_WITH_PAYLOAD")
@@ -71,8 +71,7 @@ data class ProjectAnalysisReceiptPayload(
     @AssertTrue(message = "RESULT_ON_NON_SUCCESS")
     fun isResultOnlyOnSuccess() = outcome == ProjectAnalysisOutcome.SUCCEEDED || resultNode() == null
 
-    fun execution() =
-        ProjectAnalysisExecution(requestId, runId, projectId, inputVersion, purpose, noteId, previousRunId)
+    fun execution() = ProjectAnalysisExecution(requestId, runId, projectId, inputVersion, purpose, previousRunId)
 
     data class Error(
         @field:NotBlank(message = "ERROR_CODE_BLANK") val code: String,

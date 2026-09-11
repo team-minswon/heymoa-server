@@ -14,7 +14,6 @@ interface MeetingAnalysisRequestJpaRepository : JpaRepository<MeetingAnalysisReq
     )
     fun matchesCallback(id: String, body: String): Boolean
 
-    fun findByRunId(runId: String): MeetingAnalysisRequest?
     fun findFirstByNoteIdOrderByCreatedAtDescIdDesc(noteId: String): MeetingAnalysisRequest?
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

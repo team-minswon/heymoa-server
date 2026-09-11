@@ -8,10 +8,6 @@ import com.heymoa.agentchat.application.exception.AgentChatTurnNotFoundException
 import com.heymoa.agentchat.application.exception.ApprovalNotFoundException
 import com.heymoa.agentchat.application.exception.NotApprovalOwnerException
 import com.heymoa.agentchat.application.exception.ScopeOutOfWorkspaceException
-import com.heymoa.analysis.application.exception.ActionContextConflictException
-import com.heymoa.analysis.application.exception.ActionContextLimitExceededException
-import com.heymoa.analysis.application.exception.ActionContextSourceUnavailableException
-import com.heymoa.analysis.application.exception.AnalysisInProgressException
 import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
@@ -37,6 +33,8 @@ import com.heymoa.integration.application.exception.OAuthRefreshRequiredExceptio
 import com.heymoa.note.application.exception.MeetingInProgressException
 import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.application.exception.NotWorkspaceMemberException
+import com.heymoa.note.application.exception.NoteAgendaFrozenException
+import com.heymoa.note.application.exception.NoteAgendaNotFoundException
 import com.heymoa.note.application.exception.NoteApprovedException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.notification.application.exception.NotificationNotFoundException
@@ -99,9 +97,6 @@ class GlobalExceptionHandler {
         }
 
         val errorType = when (e) {
-            is ActionContextConflictException -> AppErrorType.ACTION_CONTEXT_CONFLICT
-            is ActionContextLimitExceededException -> AppErrorType.ACTION_CONTEXT_LIMIT_EXCEEDED
-            is ActionContextSourceUnavailableException -> AppErrorType.ACTION_CONTEXT_SOURCE_UNAVAILABLE
             is InvalidRefreshTokenException -> AppErrorType.INVALID_REFRESH_TOKEN
             is UserNotFoundException -> AppErrorType.USER_NOT_FOUND
             is WorkspaceNotFoundException -> AppErrorType.WORKSPACE_NOT_FOUND
@@ -126,6 +121,8 @@ class GlobalExceptionHandler {
             is ProjectKnowledgeConflictException -> AppErrorType.PROJECT_KNOWLEDGE_CONFLICT
             is ProjectKnowledgeUnavailableException -> AppErrorType.PROJECT_KNOWLEDGE_UNAVAILABLE
             is NoteNotFoundException -> AppErrorType.NOTE_NOT_FOUND
+            is NoteAgendaNotFoundException -> AppErrorType.NOT_FOUND
+            is NoteAgendaFrozenException -> AppErrorType.MEETING_ALREADY_ENDED
             is NotMeetingStarterException -> AppErrorType.NOT_MEETING_STARTER
             is SpeakerLabelNotFoundException -> AppErrorType.SPEAKER_LABEL_NOT_FOUND
             is ParticipantNotInNoteException -> AppErrorType.PARTICIPANT_NOT_IN_NOTE
@@ -144,7 +141,6 @@ class GlobalExceptionHandler {
             is MeetingReviewInvalidException -> AppErrorType.BAD_REQUEST
             is MeetingAnalysisResultInvalidException -> AppErrorType.BAD_REQUEST
             is MeetingNotEndedException -> AppErrorType.MEETING_NOT_ENDED
-            is AnalysisInProgressException -> AppErrorType.ANALYSIS_IN_PROGRESS
             is AnalysisJobNotFoundException -> AppErrorType.ANALYSIS_JOB_NOT_FOUND
             is MeetingAnalysisRequestNotFoundException -> AppErrorType.MEETING_ANALYSIS_REQUEST_NOT_FOUND
             is MeetingAnalysisRequestConflictException -> AppErrorType.MEETING_ANALYSIS_CONFLICT

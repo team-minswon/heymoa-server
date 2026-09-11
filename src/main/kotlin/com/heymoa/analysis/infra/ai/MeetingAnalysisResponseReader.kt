@@ -18,7 +18,6 @@ class MeetingAnalysisResponseReader(mapper: ObjectMapper, private val validator:
     private val reader = mapper.heymoaAiReader(MeetingAnalysisReceiptPayload::class.java)
 
     fun read(body: String): MeetingAnalysisReceipt = payload(body).toReceipt()
-    fun readStored(body: String): MeetingAnalysisReceipt = read(body)
 
     fun payload(body: String): MeetingAnalysisReceiptPayload {
         val payload = try {

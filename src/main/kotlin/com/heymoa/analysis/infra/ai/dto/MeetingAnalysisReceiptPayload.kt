@@ -6,9 +6,7 @@ import com.fasterxml.jackson.annotation.JsonSetter
 import com.fasterxml.jackson.annotation.Nulls
 import com.fasterxml.jackson.databind.JsonNode
 import com.heymoa.analysis.application.dto.MeetingAnalysisReceipt
-import com.heymoa.analysis.application.dto.MeetingRegionError
 import com.heymoa.analysis.application.dto.MeetingRegionReceipt
-import com.heymoa.analysis.application.dto.MeetingRetainedResult
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
@@ -28,11 +26,12 @@ data class MeetingAnalysisReceiptPayload(
     @field:Tsid(message = "IDENTIFIER_INVALID") val noteId: String,
     @field:Tsid(message = "IDENTIFIER_INVALID") val projectId: String,
     @field:NotBlank(message = "INPUT_VERSION_BLANK") val inputVersion: String,
-    @param:JsonProperty(required = true) @field:Tsid(message = "PREVIOUS_RUN_INVALID") val previousRunId: String?,
+    @param:JsonProperty(required = true) val previousRunId: String?,
     val status: MeetingAnalysisStatus,
     @field:NotEmpty(message = "REQUESTED_REGIONS_EMPTY") val requestedRegions: List<MeetingAnalysisRegion>,
     @field:Valid val regions: List<Region>,
-    @field:Valid val retainedResults: List<Retained>,
+    /** 서버는 이전 실행 재사용을 요청하지 않아 값이 있으면 대조에서 거절한다. 모양은 보지 않는다. */
+    val retainedResults: List<JsonNode>,
 ) {
     @JsonIgnore
     @AssertTrue(message = "REQUESTED_REGIONS_DUPLICATED")
@@ -47,27 +46,16 @@ data class MeetingAnalysisReceiptPayload(
     fun isTerminalSettled() =
         status != MeetingAnalysisStatus.TERMINAL || regions.none { it.status == MeetingRegionStatus.PENDING }
 
-    @JsonIgnore
-    @AssertTrue(message = "RETAINED_DUPLICATED")
-    fun isRetainedDistinct() = retainedResults.map { it.region }.distinct().size == retainedResults.size
-
-    @JsonIgnore
-    @AssertTrue(message = "RETAINED_OVERLAPS_REQUESTED")
-    fun isRetainedOutsideRequested() = retainedResults.none { it.region in requestedRegions }
-
     fun toReceipt() = MeetingAnalysisReceipt(
-        requestId, runId, noteId, projectId, inputVersion, previousRunId, status, requestedRegions,
-        regions.map {
-            MeetingRegionReceipt(
-                it.region,
-                it.status,
-                it.resultVersion,
-                it.error?.let { e ->
-                    MeetingRegionError(e.code, e.message)
-                },
-            )
-        },
-        retainedResults.map { MeetingRetainedResult(it.region, it.runId, it.resultVersion) },
+        requestId,
+        runId,
+        noteId,
+        projectId,
+        inputVersion,
+        previousRunId,
+        requestedRegions,
+        regions.map { MeetingRegionReceipt(it.region, it.status) },
+        retainedResults.isNotEmpty(),
     )
 
     /** 성공 영역의 결과 본문. callback 에만 실린다. */
@@ -110,11 +98,5 @@ data class MeetingAnalysisReceiptPayload(
     data class Error(
         @field:NotBlank(message = "ERROR_CODE_BLANK") val code: String,
         @field:NotBlank(message = "ERROR_MESSAGE_BLANK") val message: String,
-    )
-
-    data class Retained(
-        val region: MeetingAnalysisRegion,
-        @field:Tsid(message = "RETAINED_RUN_INVALID") val runId: String,
-        @field:Tsid(message = "RETAINED_VERSION_INVALID") val resultVersion: String,
     )
 }
