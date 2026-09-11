@@ -25,10 +25,6 @@ auth:
   refresh-token:
     hash-secret: test-refresh-token-secret-12345678901234567890
 
-analysis:
-  watchdog:
-    enabled: false
-
 agent-chat:
   approval-watchdog:
     enabled: false

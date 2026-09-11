@@ -94,10 +94,6 @@ analysis:
   ai:
     base-url: http://localhost:8000
     callback-base-url: http://localhost:8080
-  watchdog:
-    timeout: PT10M
-    interval: PT1M
-    enabled: true
 
 project-knowledge:
   # 승인 관계 확장 조회의 예산. 홉 하나가 질의 하나라 지연이 홉 수에 비례한다.

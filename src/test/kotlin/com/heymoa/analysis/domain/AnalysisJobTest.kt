@@ -47,16 +47,6 @@ class AnalysisJobTest :
             }
         }
 
-        describe("markWatchdogRetried를 호출하면") {
-            it("retriedByWatchdog 플래그를 세운다") {
-                val job = AnalysisJob.create("0HZX2K7M9Q4AB")
-
-                job.markWatchdogRetried()
-
-                job.retriedByWatchdog shouldBe true
-            }
-        }
-
         describe("markSucceeded를 호출하면") {
             it("PENDING에서 SUCCEEDED로 전이한다") {
                 val job = AnalysisJob.create("0HZX2K7M9Q4AB")
@@ -75,8 +65,6 @@ class AnalysisJobTest :
                 job.status shouldBe AnalysisJobStatus.SUCCEEDED
             }
 
-            // 멱등 가드는 여기 없다. 항목 INSERT를 함께 막아야 하므로 PersistAnalysisResultService가
-            // 같은 트랜잭션 안에서 isTerminal()로 지킨다 — 그 검증은 PersistAnalysisResultServiceIT에 있다.
             it("이미 SUCCEEDED여도 상태를 유지한다") {
                 val job = AnalysisJob.create("0HZX2K7M9Q4AB")
                 job.markSucceeded()

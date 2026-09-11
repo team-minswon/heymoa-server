@@ -1,10 +1,7 @@
 package com.heymoa.analysis.presentation.api
 
-import com.heymoa.analysis.application.AnalysisDispatchHandler
 import com.heymoa.analysis.application.EndMeetingService
 import com.heymoa.analysis.application.GetLatestAnalysisService
-import com.heymoa.analysis.application.RequestAnalysisService
-import com.heymoa.analysis.presentation.api.dto.AnalysisResponse
 import com.heymoa.analysis.presentation.api.dto.AnalysisResultResponse
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
@@ -19,30 +16,18 @@ import org.springframework.web.bind.annotation.RestController
 @RestController
 class AnalysisController(
     private val endMeetingService: EndMeetingService,
-    private val requestAnalysisService: RequestAnalysisService,
-    private val analysisDispatchHandler: AnalysisDispatchHandler,
     private val getLatestAnalysisService: GetLatestAnalysisService,
 ) {
     @PostMapping("/v1/notes/{noteId}/meeting-end")
     fun endMeeting(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable noteId: TSID,
-    ): ResponseEntity<AppResponse<AnalysisResponse>> {
-        val result = endMeetingService(principal.userId, noteId.toString())
-        analysisDispatchHandler.dispatchAsync(result)
-        return ResponseEntity.accepted().body(AppResponse.success(AnalysisResponse.from(result)))
+    ): ResponseEntity<Void> {
+        endMeetingService(principal.userId, noteId.toString())
+        return ResponseEntity.noContent().build()
     }
 
-    @PostMapping("/v1/notes/{noteId}/analyses")
-    fun requestAnalysis(
-        @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable noteId: TSID,
-    ): ResponseEntity<AppResponse<AnalysisResponse>> {
-        val result = requestAnalysisService(principal.userId, noteId.toString())
-        analysisDispatchHandler.dispatchAsync(result)
-        return ResponseEntity.accepted().body(AppResponse.success(AnalysisResponse.from(result)))
-    }
-
+    /** 지난 노트의 구형 분석 결과를 읽는다. 새로 만드는 경로는 없다. */
     @GetMapping("/v1/notes/{noteId}/analyses/latest")
     fun getLatestAnalysis(
         @AuthenticationPrincipal principal: UserPrincipal,

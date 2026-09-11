@@ -82,8 +82,10 @@ spec 은 코드 대조와 heymoa-ai 세션과의 경계 확인으로 여러 번 
   `RetryStaleAnalysisJobsService`·`AnalysisWatchdogScheduler`, `AnalysisProperties.watchdog` 과 설정 블록, `HeymoaAiApi` 의 구형 호출.
   남길 것 — `GET /v1/notes/{noteId}/analyses/latest`, `findLatestSucceededResultByNoteId`, `analysis_jobs` 행, `ai.callbackBaseUrl`.
   이 조각 뒤로는 새 회의에 분석이 붙지 않는다. 새 흐름의 계기가 들어올 때까지 `pro-34` 안에서만 그렇다
+  회의 종료 응답은 분석 잡 id 가 없어져 `202 AnalysisResponse` 에서 `204` 로 바뀐다. heymoa-web 은 고려하지 않는다(사용자 결정)
 - 검증: `./gradlew test --tests '*Analysis*' --tests '*EndMeeting*' --tests '*InternalToken*' --tests '*InternalNoteContext*'` 과
-  `./gradlew clean openapi3` 대조 — 경로 둘(`POST /v1/notes/{noteId}/analyses`, `/internal/v1/callbacks/analyses/{analysisId}`)만 빠진다
+  `./gradlew clean openapi3` 대조 — 경로 둘(`POST /v1/notes/{noteId}/analyses`, `/internal/v1/callbacks/analyses/{analysisId}`)과
+  `AnalysisResponse` 스키마가 빠지고 회의 종료 응답이 `204` 가 된다
 - 되돌리기: revert 로 끝난다. heymoa-ai 의 구형 경로 제거(APP-569)와 순서가 무관하다 — 서버가 먼저 부르지 않게 될 뿐이다
 
 ## 마지막 관문

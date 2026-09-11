@@ -11,7 +11,6 @@ import com.heymoa.agentchat.application.exception.ScopeOutOfWorkspaceException
 import com.heymoa.analysis.application.exception.ActionContextConflictException
 import com.heymoa.analysis.application.exception.ActionContextLimitExceededException
 import com.heymoa.analysis.application.exception.ActionContextSourceUnavailableException
-import com.heymoa.analysis.application.exception.AnalysisInProgressException
 import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
@@ -144,7 +143,6 @@ class GlobalExceptionHandler {
             is MeetingReviewInvalidException -> AppErrorType.BAD_REQUEST
             is MeetingAnalysisResultInvalidException -> AppErrorType.BAD_REQUEST
             is MeetingNotEndedException -> AppErrorType.MEETING_NOT_ENDED
-            is AnalysisInProgressException -> AppErrorType.ANALYSIS_IN_PROGRESS
             is AnalysisJobNotFoundException -> AppErrorType.ANALYSIS_JOB_NOT_FOUND
             is MeetingAnalysisRequestNotFoundException -> AppErrorType.MEETING_ANALYSIS_REQUEST_NOT_FOUND
             is MeetingAnalysisRequestConflictException -> AppErrorType.MEETING_ANALYSIS_CONFLICT

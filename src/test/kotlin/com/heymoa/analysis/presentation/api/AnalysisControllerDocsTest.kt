@@ -3,16 +3,11 @@ package com.heymoa.analysis.presentation.api
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
-import com.heymoa.analysis.application.AnalysisDispatchHandler
 import com.heymoa.analysis.application.EndMeetingService
 import com.heymoa.analysis.application.GetLatestAnalysisService
-import com.heymoa.analysis.application.RequestAnalysisService
-import com.heymoa.analysis.application.dto.AnalysisJobResult
 import com.heymoa.analysis.application.dto.AnalysisResultView
-import com.heymoa.analysis.application.exception.AnalysisInProgressException
 import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
-import com.heymoa.analysis.application.exception.MeetingNotEndedException
 import com.heymoa.analysis.application.exception.MeetingNotStartedException
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.domain.MeetingItemKind
@@ -57,12 +52,6 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
     private lateinit var endMeetingService: EndMeetingService
 
     @MockkBean
-    private lateinit var requestAnalysisService: RequestAnalysisService
-
-    @MockkBean
-    private lateinit var analysisDispatchHandler: AnalysisDispatchHandler
-
-    @MockkBean
     private lateinit var getLatestAnalysisService: GetLatestAnalysisService
 
     @Test
@@ -91,29 +80,16 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
-    fun `회의를 종료하고 분석을 시작한다`() {
-        every { endMeetingService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) } returns analysisJobResult()
-        every { analysisDispatchHandler.dispatchAsync(analysisJobResult()) } just Runs
+    fun `회의를 종료한다`() {
+        every { endMeetingService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) } just Runs
 
         performEndMeeting()
-            .andExpect(status().isAccepted)
-            .andExpect(jsonPath("$.data.analysisId").value(DocsFixtures.ANALYSIS_ID))
+            .andExpect(status().isNoContent)
             .andDo(
                 document(
                     identifier = "endMeeting_Success",
-                    resourceDetails = analysisResource(
-                        "회의 종료",
-                        "노트의 회의를 종료하고 분석을 시작한다. PAUSED 회의도 이 API로 종료하며 별도 pause/resume HTTP API는 없다.",
-                        responseSchema = "AnalysisResponse",
-                    ),
-                    snippets = arrayOf(
-                        pathParameters(noteIdParameter()),
-                        responseFields(
-                            *AppResponseDocumentation.successResponseFields(
-                                *analysisResponseFields("data").toTypedArray(),
-                            ).toTypedArray(),
-                        ),
-                    ),
+                    resourceDetails = analysisResource("회의 종료", END_MEETING_DESCRIPTION),
+                    snippets = arrayOf(pathParameters(noteIdParameter())),
                 ),
             )
 
@@ -145,62 +121,7 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
                 case.code,
                 "endMeeting_${case.suffix}",
                 "회의 종료",
-                "노트의 회의를 종료하고 분석을 시작한다. PAUSED 회의도 이 API로 종료하며 별도 pause/resume HTTP API는 없다.",
-                pathParameters = listOf(noteIdParameter()),
-            )
-        }
-    }
-
-    @Test
-    @WithMockMember
-    fun `재분석을 요청한다`() {
-        every { requestAnalysisService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) } returns analysisJobResult()
-        every { analysisDispatchHandler.dispatchAsync(analysisJobResult()) } just Runs
-
-        performRequestAnalysis()
-            .andExpect(status().isAccepted)
-            .andExpect(jsonPath("$.data.analysisId").value(DocsFixtures.ANALYSIS_ID))
-            .andDo(
-                document(
-                    identifier = "requestAnalysis_Success",
-                    resourceDetails = analysisResource(
-                        "재분석 요청",
-                        "종료된 회의의 노트를 다시 분석한다.",
-                        responseSchema = "AnalysisResponse",
-                    ),
-                    snippets = arrayOf(
-                        pathParameters(noteIdParameter()),
-                        responseFields(
-                            *AppResponseDocumentation.successResponseFields(
-                                *analysisResponseFields("data").toTypedArray(),
-                            ).toTypedArray(),
-                        ),
-                    ),
-                ),
-            )
-
-        verify(exactly = 1) { requestAnalysisService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) }
-    }
-
-    @Test
-    @WithMockMember
-    fun `재분석 요청의 핵심 예외를 구분해 응답한다`() {
-        val cases = listOf(
-            ErrorCase(MeetingNotEndedException(), 409, "MEETING_NOT_ENDED", "MeetingNotEndedException"),
-            ErrorCase(AnalysisInProgressException(), 409, "ANALYSIS_IN_PROGRESS", "AnalysisInProgressException"),
-            ErrorCase(NoteNotFoundException(), 404, "NOTE_NOT_FOUND", "NoteNotFoundException"),
-            ErrorCase(ProjectNotFoundException(), 404, "PROJECT_NOT_FOUND", "ProjectNotFoundException"),
-            ErrorCase(WorkspaceNotFoundException(), 404, "WORKSPACE_NOT_FOUND", "WorkspaceNotFoundException"),
-        )
-
-        cases.forEach { case ->
-            every { requestAnalysisService(any(), any()) } throws case.exception
-            performRequestAnalysis().andDocumentError(
-                case.status,
-                case.code,
-                "requestAnalysis_${case.suffix}",
-                "재분석 요청",
-                "종료된 회의의 노트를 다시 분석한다.",
+                END_MEETING_DESCRIPTION,
                 pathParameters = listOf(noteIdParameter()),
             )
         }
@@ -316,10 +237,6 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
         post("/v1/notes/{noteId}/meeting-end", DocsFixtures.NOTE_ID).accept(MediaType.APPLICATION_JSON),
     )
 
-    private fun performRequestAnalysis(): ResultActions = mockMvc.perform(
-        post("/v1/notes/{noteId}/analyses", DocsFixtures.NOTE_ID).accept(MediaType.APPLICATION_JSON),
-    )
-
     private fun ResultActions.andDocumentError(
         status: Int,
         code: String,
@@ -353,18 +270,6 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
             requestSchema?.let { requestSchema(Schema(it)) }
             responseSchema?.let { responseSchema(Schema(it)) }
         }
-
-    private fun analysisResponseFields(prefix: String) = listOf(
-        tsidField("$prefix.analysisId", "분석 잡의 13자리 TSID", DocsFixtures.ANALYSIS_ID),
-        tsidField("$prefix.noteId", "노트의 13자리 TSID", DocsFixtures.NOTE_ID),
-        fieldWithPath("$prefix.status")
-            .description("분석 잡 상태")
-            .docsField(
-                JsonFieldType.STRING,
-                example = "PENDING",
-                enumValues = AnalysisJobStatus.entries.map { it.name },
-            ),
-    )
 
     private fun analysisResultResponseFields(prefix: String) = listOf(
         tsidField("$prefix.analysisId", "분석 잡의 13자리 TSID", DocsFixtures.ANALYSIS_ID),
@@ -526,11 +431,10 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
 
     private fun noteIdParameter() = tsidParameter("noteId", "노트의 13자리 TSID", DocsFixtures.NOTE_ID)
 
-    private fun analysisJobResult() = AnalysisJobResult(
-        DocsFixtures.ANALYSIS_ID,
-        DocsFixtures.NOTE_ID,
-        AnalysisJobStatus.PENDING,
-    )
-
     private data class ErrorCase(val exception: RuntimeException, val status: Int, val code: String, val suffix: String)
+
+    companion object {
+        private const val END_MEETING_DESCRIPTION =
+            "노트의 회의를 종료한다. PAUSED 회의도 이 API로 종료하며 별도 pause/resume HTTP API는 없다."
+    }
 }
