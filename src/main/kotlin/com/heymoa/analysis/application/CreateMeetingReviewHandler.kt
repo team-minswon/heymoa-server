@@ -32,7 +32,7 @@ class CreateMeetingReviewHandler(
         assignments: List<MeetingRelationsResult.Assignment> = emptyList(),
     ): MeetingReviewSnapshot {
         reviews.findByNoteId(noteId)?.let { return MeetingReviewSnapshot.of(it) }
-        val byProposal = assignments.associateBy { it.proposal.id to it.proposal.revision }
+        val byProposal = assignments.associateBy { it.proposal.proposalId to it.proposal.revision }
         val items = proposals.findAllByNoteId(noteId).proposals.map { proposal ->
             val assignment = byProposal[proposal.proposalId to proposal.revision]
                 ?.takeIf { proposal.kind == ProposalKind.ACTION_ITEM }

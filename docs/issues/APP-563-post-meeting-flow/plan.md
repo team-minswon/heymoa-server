@@ -222,6 +222,15 @@ APP-569 `a549e0f` 의 `MeetingRelationsBody` 셋을 받는다. 서버는 관계 
   아무도 읽지 않는 영수증·원본 필드, 쓰지 않는 거절 사유. RELATIONS 성공 판정은 영수증 한 곳으로 모은다
 - 검증: 분석·검토·확정·구형 조회·노트 맥락 테스트와 `./gradlew spotlessCheck build`
 
+### 2-7-3. 검토 항목 참조 제거
+
+요청이 검토본을 싣지 않으므로 분석 결과의 참조는 원장 명제 `{proposalId, revision}` 뿐이다. 검토 항목(REVIEW) 참조는 수신 범위에서 늘
+거절되고 확정에서 풀 일이 없다.
+
+- `MeetingReferenceType`, 참조 요청의 두 모양, 끝점 종류 일치 규칙(`ENDPOINT_TYPE_MISMATCH`), 확정의 REVIEW 해석 분기를 지운다
+- 확정 IT 는 실제 원장 명제를 만들고 검토 항목이 그 판을 기억하게 다시 쓴다
+- 검증: `./gradlew test --tests '*Approv*' --tests '*MeetingAnalysis*' --tests '*ReceiveMeetingAnalysisCallback*' --tests '*MeetingReview*'`
+
 ## 2단계 남은 조각
 
 spec 이 `docs/app-563/post-meeting-flow @ 2d08d80` 에서 간소화안으로 바뀌었다 — 확정 전 비교와 확정 뒤 재점검이 없고, 사람이 검토에서

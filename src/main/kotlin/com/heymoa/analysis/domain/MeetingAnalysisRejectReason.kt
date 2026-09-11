@@ -36,7 +36,6 @@ enum class MeetingAnalysisRejectReason {
 
     EXPLANATION_BLANK,
     SELF_RELATION,
-    ENDPOINT_TYPE_MISMATCH,
     KIND_BLANK,
     LABEL_BLANK,
     DEFINITION_VERSION_INVALID,

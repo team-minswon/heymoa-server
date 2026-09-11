@@ -6,6 +6,7 @@ import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.ReviewCitation
+import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.project.application.dto.ApproveMeetingReviewCommand
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
@@ -18,8 +19,15 @@ import com.heymoa.project.domain.ProjectTask
 import com.heymoa.project.infra.persistence.MeetingApprovalJpaRepository
 import com.heymoa.project.infra.persistence.ProjectTaskJpaRepository
 import com.heymoa.project.infra.persistence.ProjectTaskRevisionJpaRepository
+import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
+import com.heymoa.proposal.application.ProposalViewerQueryDao
+import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
+import com.heymoa.proposal.application.dto.ProposalRevisionProjection
 import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.proposal.domain.operation.Citation
+import com.heymoa.proposal.domain.operation.CreateOperation
+import com.heymoa.proposal.domain.operation.ProposalDelta
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
@@ -47,6 +55,8 @@ class ApproveMeetingReviewServiceIT(
     private val sessions: TranscriptionSessionRepository,
     private val segments: TranscriptSegmentRepository,
     private val fixtures: Fixtures,
+    private val apply: ApplyTranscriptAnalysisRunService,
+    private val ledger: ProposalViewerQueryDao,
 ) : AbstractIntegrationTest() {
     private lateinit var f: MemberWithNote
     private lateinit var segmentIds: List<String>
@@ -89,9 +99,24 @@ class ApproveMeetingReviewServiceIT(
                 ).id,
             )
         }
-        action = item(ProposalKind.ACTION_ITEM, "새 업무", segmentIds[0], true, assignee = Assignee.user(f.userId))
-        decision = item(ProposalKind.DECISION, "바뀐 결정", segmentIds[1], true)
-        excluded = item(ProposalKind.INSIGHT, "뺀 항목", segmentIds[1], false)
+        apply(
+            ApplyTranscriptAnalysisRunCommand(
+                f.noteId,
+                TSID.Factory.getTsid().toString(),
+                1,
+                2,
+                listOf(
+                    delta(ProposalKind.ACTION_ITEM, "새 업무", segmentIds[0]),
+                    delta(ProposalKind.DECISION, "바뀐 결정", segmentIds[1]),
+                    delta(ProposalKind.INSIGHT, "뺀 항목", segmentIds[1]),
+                ),
+                emptyList(),
+            ),
+        )
+        val originals = ledger.findAllByNoteId(f.noteId).proposals.associateBy { it.content }
+        action = item(originals.getValue("새 업무"), segmentIds[0], true, assignee = Assignee.user(f.userId))
+        decision = item(originals.getValue("바뀐 결정"), segmentIds[1], true)
+        excluded = item(originals.getValue("뺀 항목"), segmentIds[1], false)
         review = reviews.save(MeetingReview.create(f.noteId, listOf(action, decision, excluded)))
         fixtures.meetingAnalysis(
             f.note,
@@ -200,24 +225,35 @@ class ApproveMeetingReviewServiceIT(
         """{"source":${reference(source)},"target":${reference(target)},"kind":"DEPENDS_ON","label":"의존",""" +
             """"definitionVersion":1,"reason":"회의에서 확인","judgment":"$judgment","citations":["$segmentId"]}"""
 
-    private fun reference(item: MeetingReviewItem) =
-        """{"type":"REVIEW","itemId":"${item.itemId}","revision":${item.revision}}"""
+    private fun reference(item: MeetingReviewItem) = requireNotNull(item.originalProposalRef).let {
+        """{"proposalId":"${it.proposalId}","revision":${it.revision}}"""
+    }
 
     private fun item(
-        kind: ProposalKind,
-        content: String,
+        original: ProposalRevisionProjection,
         segmentId: String,
         included: Boolean,
         assignee: Assignee? = null,
     ) = MeetingReviewItem(
         TSID.Factory.getTsid().toString(),
         1,
-        kind,
-        content,
+        original.kind,
+        original.content,
         included,
         listOf(ReviewCitation(segmentId, CitationRole.SUPPORTS)),
+        ReviewOriginalProposalRef(original.proposalId, original.revision),
         null,
-        f.userId,
         assignee = assignee,
+    )
+
+    private fun delta(kind: ProposalKind, content: String, segmentId: String) = ProposalDelta(
+        CreateOperation,
+        null,
+        kind,
+        content,
+        emptyList(),
+        listOf(Citation(segmentId, CitationRole.SUPPORTS, "{}")),
+        "{}",
+        "{}",
     )
 }

@@ -4,7 +4,6 @@ import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.analysis.application.dto.MeetingAnalysisReference
 import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
-import com.heymoa.analysis.domain.MeetingReferenceType
 import com.heymoa.analysis.domain.MeetingRelationJudgment
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
@@ -107,12 +106,7 @@ class ApproveMeetingReviewHandler(
         endpoints: Map<String, KnowledgeEndpoint>,
     ) {
         fun endpoint(reference: MeetingAnalysisReference): KnowledgeEndpoint? = included.singleOrNull {
-            when (reference.type) {
-                MeetingReferenceType.ORIGINAL ->
-                    it.originalProposalRef == ReviewOriginalProposalRef(reference.id, reference.revision)
-
-                MeetingReferenceType.REVIEW -> it.itemId == reference.id && it.revision == reference.revision
-            }
+            it.originalProposalRef == ReviewOriginalProposalRef(reference.proposalId, reference.revision)
         }?.let { endpoints[it.itemId] }
 
         result.relations.filter { it.judgment == MeetingRelationJudgment.PROPOSED }.forEach { relation ->

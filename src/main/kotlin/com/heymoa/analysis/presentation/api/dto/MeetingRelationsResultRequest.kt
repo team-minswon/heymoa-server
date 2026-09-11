@@ -65,11 +65,7 @@ data class MeetingRelationsResultRequest(
     ) {
         @JsonIgnore
         @AssertTrue(message = "SELF_RELATION")
-        fun isNotSelfRelation() = source.id == null || source.id != target.id
-
-        @JsonIgnore
-        @AssertTrue(message = "ENDPOINT_TYPE_MISMATCH")
-        fun isSameEndpointType() = source.original == target.original
+        fun isNotSelfRelation() = source.proposalId != target.proposalId
 
         @JsonIgnore
         @AssertTrue(message = "CITATION_ID_INVALID")

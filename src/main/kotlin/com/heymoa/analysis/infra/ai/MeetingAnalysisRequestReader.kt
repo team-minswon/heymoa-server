@@ -10,7 +10,6 @@ import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.AssigneeType
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
-import com.heymoa.analysis.domain.MeetingReferenceType
 import com.heymoa.proposal.domain.ProposalKind
 import org.springframework.stereotype.Component
 
@@ -59,7 +58,7 @@ class MeetingAnalysisRequestReader(mapper: ObjectMapper) {
     private data class Proposal(val reference: Reference, val kind: ProposalKind)
 
     private data class Reference(val proposalId: String, val revision: Long) {
-        fun toReference() = MeetingAnalysisReference(MeetingReferenceType.ORIGINAL, proposalId, revision)
+        fun toReference() = MeetingAnalysisReference(proposalId, revision)
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
