@@ -189,6 +189,19 @@ APP-569 `a549e0f` 제안 파일 이름대로 요청을 바꾼다. AI 는 이 필
 - 요청 영역에 SUMMARY 를 더한다. 콜백의 SUMMARY 결과는 모양을 보지 않고 원문으로만 보관한다(읽는 쪽은 2-8)
 - 검증: `./gradlew test --tests '*MeetingAnalysis*' --tests '*RequestMeetingAnalysis*' --tests '*ExposedEnumContract*'`
 
+### 2-7b. RELATIONS 결과 수신
+
+APP-569 `a549e0f` 의 `MeetingRelationsBody` 셋을 받는다. 서버는 관계 종류를 해석하지 않는다.
+
+- 리더: `assignments`·`projectRelations`·`taskChanges` 를 읽는다. 담당 참조는 화자(`SPEAKER` + `speakerId`)·참여자
+  (`PARTICIPANT` + `participantType`·`id`)이고, 값과 후보를 함께 내면 거절한다. 셋이 없는 이전 콜백은 빈 목록으로 읽는다
+- 수신 대조: 담당은 할 일 명제에만, 화자는 요청 `speakers` 에, 사람은 요청 `participants` 에 있어야 한다. 프로젝트 관계의 도착은 이
+  프로젝트의 노드나 할 일, 할 일 변경의 대상은 이 프로젝트의 할 일이어야 한다. 어기면 콜백 전체를 거절한다
+- 검토본 1판: 할 일 항목의 담당·기한을 분석 값으로 채운다. 화자 `label:{라벨}` 은 회의 라벨 담당, 참여자는 사람 담당이다
+- 확정: 제안(PROPOSED) 프로젝트 관계 중 출발이 포함 항목이고 도착이 이 프로젝트의 노드·할 일인 것을 이번 회의 인용과 함께 저장한다.
+  `endsTarget` 은 저장하지 않는다(끝낼 노드는 사람이 확정 본문으로 고른다)
+- 검증: `./gradlew test --tests '*MeetingAnalysis*' --tests '*ReceiveMeetingAnalysisCallback*' --tests '*Approv*' --tests '*MeetingReview*'`
+
 ## 2단계 남은 조각
 
 spec 이 `docs/app-563/post-meeting-flow @ 2d08d80` 에서 간소화안으로 바뀌었다 — 확정 전 비교와 확정 뒤 재점검이 없고, 사람이 검토에서

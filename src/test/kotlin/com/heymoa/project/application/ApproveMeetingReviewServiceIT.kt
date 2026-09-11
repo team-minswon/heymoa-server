@@ -168,6 +168,31 @@ class ApproveMeetingReviewServiceIT(
         "확정 본문",
     )
 
+    @Test
+    fun `확정은 이번 회의 명제에서 프로젝트의 기존 노드로 가는 분석 관계도 저장한다`() {
+        fixtures.meetingAnalysis(
+            f.note,
+            f.userId,
+            relationsResult = """{"contexts":[],"relations":[],""" +
+                """"projectRelations":[${projectRelation(decision, existing, segmentIds[1])}]}""",
+        )
+
+        val result = approve(command())
+
+        val stored = knowledgeView.relations(f.projectId).filter { it.id in result.relationIds }
+        assertThat(stored).singleElement().satisfies({
+            assertThat(it.source).isEqualTo(KnowledgeReference(decision.itemId, decision.revision))
+            assertThat(it.target).isEqualTo(existing)
+            assertThat(it.evidence).containsExactly(segmentIds[1])
+        })
+    }
+
+    private fun projectRelation(source: MeetingReviewItem, target: KnowledgeReference, segmentId: String) =
+        """{"source":${reference(source)},""" +
+            """"target":{"type":"APPROVED","itemId":"${target.itemId}","revision":${target.revision}},""" +
+            """"kind":"REPLACES","label":"대체","definitionVersion":1,"judgment":"PROPOSED","endsTarget":true,""" +
+            """"reason":"회의에서 바꿈","conditions":null,"citations":["$segmentId"],"approvedEvidence":[]}"""
+
     private fun relationsResult(vararg relations: String) =
         """{"contexts":[],"relations":[${relations.joinToString(",")}]}"""
 

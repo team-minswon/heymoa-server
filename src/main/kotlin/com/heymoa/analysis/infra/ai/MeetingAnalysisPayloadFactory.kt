@@ -2,6 +2,7 @@ package com.heymoa.analysis.infra.ai
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.analysis.application.dto.MeetingAnalysisSource
+import com.heymoa.analysis.application.dto.MeetingAssigneeReference
 import com.heymoa.analysis.domain.AssigneeType
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.diarization.domain.DiarizationOutcome
@@ -25,7 +26,7 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
         val speakers = linkedMapOf<String, String?>()
         val utterances = facts.utterances.map { utterance ->
             // 화자 id 는 지정과 무관하게 라벨이다. AI 담당이 라벨을 가리키면 서버가 조회 때 그 노트의 화자 지정으로 푼다
-            val speaker = utterance.speakerLabel?.let { "label:$it" }
+            val speaker = utterance.speakerLabel?.let { "${MeetingAssigneeReference.LABEL_PREFIX}$it" }
             if (speaker != null) speakers[speaker] = labels[utterance.speakerLabel]?.let { names[it] }
             mapOf(
                 "id" to utterance.segmentId,

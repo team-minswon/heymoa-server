@@ -1,5 +1,6 @@
 package com.heymoa.analysis.application
 
+import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
@@ -8,6 +9,7 @@ import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.analysis.infra.MeetingReviewLifecycleLog
 import com.heymoa.proposal.application.ProposalViewerQueryDao
 import com.heymoa.proposal.domain.ProposalCloseReason
+import com.heymoa.proposal.domain.ProposalKind
 import io.hypersistence.tsid.TSID
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
@@ -31,19 +33,28 @@ class CreateMeetingReviewHandler(
         return ensure(noteId)
     }
 
+    /** 할 일 항목 1판의 담당·기한은 분석이 낸 값입니다. 후보는 검토본에 싣지 않습니다. */
     @Transactional(propagation = Propagation.MANDATORY)
-    fun ensure(noteId: String): MeetingReviewSnapshot {
+    fun ensure(
+        noteId: String,
+        assignments: List<MeetingRelationsResult.Assignment> = emptyList(),
+    ): MeetingReviewSnapshot {
         reviews.findByNoteId(noteId)?.let { return MeetingReviewSnapshot.of(it) }
-        val items = proposals.findAllByNoteId(noteId).proposals.map {
+        val byProposal = assignments.associateBy { it.proposal.id to it.proposal.revision }
+        val items = proposals.findAllByNoteId(noteId).proposals.map { proposal ->
+            val assignment = byProposal[proposal.proposalId to proposal.revision]
+                ?.takeIf { proposal.kind == ProposalKind.ACTION_ITEM }
             MeetingReviewItem(
                 TSID.Factory.getTsid().toString(),
                 1,
-                it.kind,
-                it.content,
-                it.closeReason != ProposalCloseReason.RETRACTED,
-                it.citations.map { citation -> ReviewCitation(citation.segmentId, citation.role) },
-                ReviewOriginalProposalRef(it.proposalId, it.revision),
+                proposal.kind,
+                proposal.content,
+                proposal.closeReason != ProposalCloseReason.RETRACTED,
+                proposal.citations.map { citation -> ReviewCitation(citation.segmentId, citation.role) },
+                ReviewOriginalProposalRef(proposal.proposalId, proposal.revision),
                 null,
+                assignee = assignment?.assignee?.toAssignee(noteId),
+                due = assignment?.due,
             )
         }
         val snapshot = MeetingReviewSnapshot.of(reviews.save(MeetingReview.create(noteId, items)))

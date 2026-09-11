@@ -12,7 +12,7 @@ import org.assertj.core.api.Assertions.catchThrowable
 import org.junit.jupiter.api.Test
 
 class MeetingAnalysisCallbackReaderTest {
-    private val mapper = jacksonObjectMapper()
+    private val mapper = jacksonObjectMapper().findAndRegisterModules()
     private val validator = Validation.buildDefaultValidatorFactory().validator
     private val reader =
         MeetingAnalysisCallbackReader(mapper, MeetingAnalysisResponseReader(mapper, validator), validator)
@@ -39,6 +39,27 @@ class MeetingAnalysisCallbackReaderTest {
         assertThat(thrown.reasons).containsExactlyInAnyOrder(
             MeetingAnalysisRejectReason.EXPLANATION_BLANK,
             MeetingAnalysisRejectReason.PROPOSED_WITHOUT_CITATION,
+        )
+    }
+
+    @Test
+    fun `담당 참조 모양과 값·후보 동시 제시를 거절합니다`() {
+        val body = callback()
+        val result = body["regions"][0]["result"] as ObjectNode
+        result.putArray("assignments").addObject().apply {
+            putObject("proposal").put("proposalId", id()).put("revision", 1)
+            putObject("assignee").put("type", "SPEAKER")
+            putArray("assigneeCandidates")
+            put("due", "2026-09-18")
+            putArray("dueCandidates").add("2026-09-19")
+            putArray("citations")
+        }
+        val thrown = reader.runCatching {
+            read(body.toString())
+        }.exceptionOrNull() as MeetingAnalysisResultInvalidException
+        assertThat(thrown.reasons).containsExactlyInAnyOrder(
+            MeetingAnalysisRejectReason.ASSIGNEE_SHAPE_INVALID,
+            MeetingAnalysisRejectReason.CANDIDATES_WITH_VALUE,
         )
     }
 

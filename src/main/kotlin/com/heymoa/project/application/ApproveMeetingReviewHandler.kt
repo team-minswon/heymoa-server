@@ -95,8 +95,9 @@ class ApproveMeetingReviewHandler(
     }
 
     /**
-     * 분석이 제안한(PROPOSED) 회의 안 관계 중 두 끝점이 포함된 검토 항목으로 풀리는 것만 저장합니다. 원장 명제 참조는
-     * 검토 항목이 기억한 원장 판으로 찾습니다. 사람이 뺐거나 판이 달라진 항목에 닿는 관계는 버립니다.
+     * 분석이 제안한(PROPOSED) 관계 중 끝점이 풀리는 것만 저장합니다. 회의 안 관계는 두 끝점이 포함된 검토 항목이어야 하고, 프로젝트
+     * 관계는 출발이 포함된 검토 항목이고 도착이 이 프로젝트의 노드나 할 일이어야 합니다. 원장 명제 참조는 검토 항목이 기억한 원장 판으로
+     * 찾습니다. 사람이 뺐거나 판이 달라진 항목에 닿는 관계는 버립니다.
      */
     private fun saveRelations(
         projectId: String,
@@ -129,6 +130,31 @@ class ApproveMeetingReviewHandler(
                     relation.definitionVersion,
                     relation.reason,
                     evidenceSegmentIds = relation.citations.distinct(),
+                ),
+            )
+        }
+        result.projectRelations.filter { it.judgment == MeetingRelationJudgment.PROPOSED }.forEach { relation ->
+            val source = endpoint(relation.source) ?: return@forEach
+            val targetId = relation.target.itemId
+            val target =
+                knowledge.findNode(projectId, targetId)?.let { KnowledgeEndpoint(KnowledgeEndpointKind.NODE, targetId) }
+                    ?: knowledge.findTask(projectId, targetId)?.let {
+                        KnowledgeEndpoint(KnowledgeEndpointKind.TASK, targetId)
+                    }
+                    ?: return@forEach
+            if (source == target) return@forEach
+            knowledge.saveRelation(
+                KnowledgeRelation.create(
+                    projectId,
+                    approvalId,
+                    source,
+                    target,
+                    relation.kind,
+                    relation.label,
+                    relation.definitionVersion,
+                    relation.reason,
+                    relation.conditions,
+                    relation.citations.distinct(),
                 ),
             )
         }
