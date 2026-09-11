@@ -78,7 +78,7 @@ class ReceiveProjectSummaryCallbackServiceIT(
         reviews.save(MeetingReview.create(f.noteId, listOf(item)).apply { approve(approval.id) })
         val task = fixtures.task(f.projectId, approvalId = approval.id)
         TransactionTemplate(transactions).executeWithoutResult {
-            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval(0)
+            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval()
         }
         knowledge.saveRelation(
             KnowledgeRelation.create(

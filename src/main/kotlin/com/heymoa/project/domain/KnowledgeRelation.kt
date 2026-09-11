@@ -58,8 +58,6 @@ class KnowledgeRelation private constructor(
         require(source != target) { "관계의 두 끝점이 같습니다." }
     }
 
-    fun touches(endpointId: String) = source.id == endpointId || target.id == endpointId
-
     companion object {
         fun create(
             projectId: String,

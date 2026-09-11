@@ -92,7 +92,7 @@ class ReadProjectKnowledgeServiceIT(
             ),
         )
         TransactionTemplate(transactions).executeWithoutResult {
-            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval(0)
+            requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)).advanceApproval()
         }
         val result = read(f.userId, f.workspaceId, f.projectId).current()
         assertThat(result.approvalVersion).isEqualTo(1)
@@ -119,7 +119,7 @@ class ReadProjectKnowledgeServiceIT(
                     TransactionTemplate(transactions).executeWithoutResult {
                         requireNotNull(
                             projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId),
-                        ).advanceApproval(0)
+                        ).advanceApproval()
                         fixtures.task(f.projectId, "후속 승인")
                     }
                 }.get(10, TimeUnit.SECONDS)

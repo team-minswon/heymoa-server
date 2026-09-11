@@ -2,7 +2,6 @@ package com.heymoa.project.domain
 
 import com.heymoa.common.domain.singleLine
 import com.heymoa.common.infra.persistence.AuditableEntity
-import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import io.hypersistence.tsid.TSID
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
@@ -51,14 +50,7 @@ class Project private constructor(
         this.description = nextDescription
     }
 
-    fun advanceApproval(expected: Long) {
-        if (approvalVersion != expected) {
-            throw ProjectKnowledgeConflictException()
-        }
-        approvalVersion++
-    }
-
-    /** 사람의 할 일 변경. 대상 할 일의 판 CAS 가 경합을 막으므로 프로젝트 판은 기대값 없이 올립니다. */
+    /** 확정과 사람의 할 일 변경이 올립니다. 부르는 쪽이 프로젝트 행을 잠근 뒤라 기대값을 받지 않습니다. */
     fun advanceApproval() {
         approvalVersion++
     }

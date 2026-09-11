@@ -56,7 +56,7 @@ class MeetingReviewItemRecord private constructor(
     var due: LocalDate? = item.due
         protected set
 
-    /** 확정이 이 항목을 편입한 할 일과 그 판. 할 일 항목이거나 할 일 변경의 지지 항목일 때만 있다. */
+    /** 확정이 이 할 일 항목을 편입한 할 일과 그 판. */
     @Column(length = 13)
     var taskId: String? = null
         protected set
