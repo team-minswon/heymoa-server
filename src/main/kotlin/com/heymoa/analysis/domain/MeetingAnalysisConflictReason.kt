@@ -21,4 +21,5 @@ enum class MeetingAnalysisConflictReason {
     CALLBACK_BODY_DIFFERENT,
     PREVIOUS_RUN_UNKNOWN,
     RETAINED_UNAVAILABLE,
+    FLOW_NOT_RETRYABLE,
 }

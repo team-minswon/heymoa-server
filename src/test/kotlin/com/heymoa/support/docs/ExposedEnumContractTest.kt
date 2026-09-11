@@ -5,6 +5,7 @@ import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.analysis.domain.AnalysisJobStatus
+import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisStatus
 import com.heymoa.analysis.domain.MeetingEvaluationAxis
@@ -58,6 +59,15 @@ class ExposedEnumContractTest {
         assertThat(names<MeetingRelationJudgment>()).containsExactly("PROPOSED", "UNCERTAIN")
         assertThat(names<MeetingEvaluationAxis>())
             .containsExactly("DECISION_CLARITY", "ACTION_SPECIFICITY", "REMAINING_QUESTIONS")
+        assertThat(names<MeetingAnalysisFlowStatus>()).containsExactly(
+            "NOT_APPLICABLE",
+            "DIARIZING",
+            "NOT_REQUESTED",
+            "ANALYZING",
+            "ANALYSIS_FAILED",
+            "REVIEWABLE",
+            "CONFIRMED",
+        )
 
         assertThat(names<KnowledgeTaskStatus>()).containsExactly("OPEN", "COMPLETED", "CANCELLED")
         assertThat(names<ProjectAnalysisPurpose>()).containsExactly("CONCEPT_SUMMARY")

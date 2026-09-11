@@ -139,8 +139,10 @@ UNCERTAIN 은 검토 화면 표시로만 둔다.
     (`DispatchMeetingAnalysisRequestHandler`). 구형 `analysis_jobs` 행이 있거나 최신 요청이 종결 전이면 건너뛴다. 스위퍼는 없다
   - `CreateMeetingReviewService` 를 핸들러로 내리고 `ReceiveMeetingAnalysisCallbackService` 가 RELATIONS 성공 콜백을 저장하는 트랜잭션에서
     검토본을 만든다. 공개 `POST …/meeting-review` 를 없앤다
-  - 흐름 상태 조회와 분석 재요청 공개 경로 둘. 상태는 spec 표 순서로 조회 때 계산하고, 분석 상한은 설정 하나다. 재요청은 회의 시작자만,
-    분석 실패·요청 전에서만 새 요청 ID 로 보관·전송한다
+  - 흐름 상태 조회 `GET /v1/notes/{noteId}/analyses/flow` 와 분석 재요청 `POST /v1/notes/{noteId}/analyses`(`202`). 기존 노트 하위 경로의
+    명사형 컬렉션(`/analyses/latest`)에 맞췄다(사용자 결정). 상태는 spec 표 순서로 조회 때 계산하고, 분석 상한은 `analysis.request-timeout` 하나다.
+    재요청은 회의 시작자만, 분석 실패·요청 전에서만 새 요청 ID 로 보관하고 같은 스레드에서 보낸다. 화자 분리 실패 노트의 재요청은 화자 분리
+    복구 없이 분석만 요청한다(spec 「계기와 전송」의 복구 흐름은 뒤로 미룬다)
 - 테스트 영향: 검토본 생성 서비스를 부르던 `MeetingReviewServiceIT`·`MeetingAnalysisRegenerationIT`·`MeetingReviewController*Test`·
   `MeetingApprovalStorageIT` 는 핸들러나 콜백 수신으로 검토본을 만든다
 - 검증: `./gradlew test --tests '*MeetingReview*' --tests '*MeetingAnalysis*' --tests '*Diarization*' --tests '*EndMeeting*' --tests '*Approv*'`
@@ -157,7 +159,7 @@ spec 이 `docs/app-563/post-meeting-flow @ 2d08d80` 에서 간소화안으로 �
 | 2-4 계기·흐름 상태·재요청 | 화자 분리 완료·회의 종료 이벤트로 요청 보관·전송, 성공 콜백에서 검토본 생성(공개 생성 경로 제거), 흐름 상태 조회, 분석 재요청, 분석 상한 설정 |
 | 2-5 담당·기한 구조화 | 사람·회의 라벨·없음과 날짜, 조회 때 한 번 풀이 — 검토 항목·할 일·지식 조회·action-context |
 | 2-6 사전 안건 | 노트 사전 안건 CRUD, 회의 종료 뒤 동결, 분석 입력 |
-| 2-7 분석 입력·결과 리더 | 회의 종료 날짜·`approvalVersion`·라벨 화자·참여자·사전 안건 입력, RELATIONS 의 담당·기한·대체·기존 할 일 변경 제안과 SUMMARY 수신, 검토 조회 제안 표시. APP-569 spec SHA 를 받은 뒤 |
+| 2-7 분석 입력·결과 리더 | APP-569 spec `a549e0f` 이름대로. 요청 최상위 `workspaceId`·`requestedBy`, `inputs` 의 `analysisDate`(회의 종료 날짜)·`approvalVersion`·`participants`·`agendas`, 발화마다 `startedAtMs`(`TranscriptSegmentProjection.startedAtMs`). RELATIONS 의 `assignments`·`projectRelations`(`endsTarget`)·`taskChanges`(`status`·`assignee`·`due`) 와 SUMMARY 수신, 검토 조회 제안 표시 |
 | 2-8 챗봇 노트 맥락 | 검토본·확정 결과로 원천 전환, 승인 전 표시 |
 
 ## 안 하는 것
