@@ -210,7 +210,7 @@ class ProjectComparisonReadyExchangeIT(
                         approval.id,
                     ),
                 ).isTrue()
-                knowledge.saveTaskRevision(ProjectTaskRevision.capture(changed, approval.id))
+                knowledge.saveTaskRevision(ProjectTaskRevision.byApproval(changed, requireNotNull(approval.id)))
                 project.advanceApproval(2)
                 KnowledgeReference(taskId, changed.revision)
             },

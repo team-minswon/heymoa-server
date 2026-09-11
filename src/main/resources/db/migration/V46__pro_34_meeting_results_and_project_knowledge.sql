@@ -116,6 +116,7 @@ CREATE TABLE project_task_revisions
   task_id       VARCHAR(13)                 NOT NULL,
   revision      BIGINT                      NOT NULL,
   approval_id   VARCHAR(13),
+  changed_by    VARCHAR(13),
   content       TEXT                        NOT NULL,
   task_status   VARCHAR(16)                 NOT NULL,
   assignee_text TEXT,

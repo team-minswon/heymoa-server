@@ -88,16 +88,54 @@ spec 은 코드 대조와 heymoa-ai 세션과의 경계 확인으로 여러 번 
   `AnalysisResponse` 스키마가 빠지고 회의 종료 응답이 `204` 가 된다
 - 되돌리기: revert 로 끝난다. heymoa-ai 의 구형 경로 제거(APP-569)와 순서가 무관하다 — 서버가 먼저 부르지 않게 될 뿐이다
 
+### 2-2. 사람의 할 일 생성·수정·목록·이력
+
+- 바꾸는 것: spec 「할 일」의 공개 경로 넷 — 프로젝트 할 일 목록·생성·수정(판 CAS)·이력. 워크스페이스 멤버 누구나, 삭제 없이 취소 상태.
+  생성·값이 바뀐 수정은 프로젝트를 잠그고 `approvalVersion` 을 올린다. 값이 같은 수정은 판도 이력도 늘리지 않는다.
+  이력 행은 확정 기록 또는 바꾼 사람 중 하나를 갖는다(`project_task_revisions.changed_by`, V46 제자리 수정).
+  회의가 끝낸 할 일은 사람이 고치지 못한다(충돌)
+- 담당·기한은 지금 원문 두 칸 그대로 둔다. 구조화는 「담당과 기한」 조각에서 할 일·검토 항목·AI 계약을 한꺼번에 바꾼다
+- 안 하는 것: 내부 할 일 조회(AI 필드 모양이 APP-569 spec 을 기다린다), 판 이후 변경분 조회와 판 번호 스탬프(heymoa-ai 재검토 중)
+- 검증: `./gradlew test --tests '*ProjectTask*' --tests '*ApproveMeetingReview*' --tests '*ProjectKnowledge*'` 과 `clean openapi3` —
+  할 일 경로 넷만 더해진다
+
 ## 마지막 관문
 
 `./gradlew spotlessCheck build` 를 1단계 끝에 한 번 통째로 돌린다. APP → PRO 는 PR 없이 합치므로 여기서 안 걸리면 PRO → `dev` PR
 까지 아무 데서도 안 걸린다. 합치기 전에 heymoa-ai 세션에 바뀐 값의 뜻(근거 id, 노드 revision, 관계 끝점 revision, 할 일 current)을
 정리해 보낸다.
 
-## 안 하는 것 (2단계로 보류)
+### 2-3. 확정 간소화
 
-- 할 일 직접 생성·수정 API와 이력 조회, 사전 안건 — 사용자 결정으로 보류
-- 담당·기한 구조화와 확정·조회 풀이, 화자 분리 완료 계기와 킥+스위퍼, 확정 축소와 재점검 편입, 흐름 상태·재요청, 챗봇 노트 맥락 전환,
-  구형 분석 생성 제거 — spec 그대로, 1단계 뒤 순서를 다시 쓴다
+- 바꾸는 것: spec 「확정」「확정 전 비교 제거」.
+  - 본문을 요청 ID·검토본 ID·검토본 판·종료할 노드 id 목록으로 바꾼다. 워크스페이스·프로젝트는 노트에서 읽고, 잠금 순서(권한 → 프로젝트 → 노트)는 그대로 둔다.
+  - 기준 검사는 회의 시작자·종료 → 최신 분석 요청의 성공 콜백 → 검토본 판 CAS → 종료할 노드가 현재 노드인지 뿐이다.
+    `ReadMeetingRelationsReadinessHandler`·비교 대조·원본 대조(`SOURCE_CHANGED`)를 지운다.
+  - 한 트랜잭션에서 동결 → 포함된 할 일 항목마다 할 일 생성(`linkTask`) → 종료할 노드 종료 → 관계 저장 → 판 +1.
+  - 관계는 최신 성공 분석 콜백의 RELATIONS 관계 중 두 끝점이 포함된 검토 항목으로 풀리는 것만 쓴다. 원장 명제 참조(proposalId·판)는
+    검토 항목의 `originalProposalRef` 로 찾고, 할 일 항목이면 방금 만든 할 일이 끝점이다. 프로젝트 노드·할 일 끝점은 AI 계약이 정해진 뒤 2-7 에서 더한다
+  - COMPARISON 목적과 그 보관·전송·수신·리더·요청 작성기, 확정 효과 DTO(additions·updates·relations), 관계 종료 칼럼·전파,
+    할 일 종료(`ended_at`·`ended_by_approval_id`·이력 `ended`, `revise` 의 current)를 지운다. 관계·노드 조회의 현재 판정은 끝점 현재성으로 계산한다
+- 검증: `./gradlew test --tests '*Approve*' --tests '*ProjectKnowledge*' --tests '*ProjectAnalysisCallback*' --tests '*ProjectSummary*' --tests '*MeetingApproval*' --tests '*ProjectTask*'`
+  과 `clean openapi3` — 비교 콜백 스키마·확정 본문이 바뀌고, 지식 응답에서 관계 종료 필드가 빠진다
+- 되돌리기: revert. V46 제자리 수정이라 로컬 DB 는 다시 만든다
+
+## 2단계 남은 조각
+
+spec 이 `docs/app-563/post-meeting-flow @ 2d08d80` 에서 간소화안으로 바뀌었다 — 확정 전 비교와 확정 뒤 재점검이 없고, 사람이 검토에서
+대체와 기존 할 일 변경을 고르며, 확정 한 번이 할 일 승격·노드 종료·분석 관계 저장을 쓴다. 조각마다 풀어 주실 때 plan 절을 더한다.
+
+| 조각 | 무엇 |
+|---|---|
+| 2-3 확정 간소화 | COMPARISON 요청·수신·리더 제거, 확정 본문을 종료할 노드 목록으로 교체, 확정이 할 일 승격·노드 종료·분석 관계 저장, 관계 종료 칼럼·전파와 할 일 종료 제거, `SOURCE_CHANGED`·`REVIEW_STALE` 제거 |
+| 2-4 계기·흐름 상태·재요청 | 화자 분리 완료·회의 종료 이벤트로 요청 보관·전송, 성공 콜백에서 검토본 생성(공개 생성 경로 제거), 흐름 상태 조회, 분석 재요청, 분석 상한 설정 |
+| 2-5 담당·기한 구조화 | 사람·회의 라벨·없음과 날짜, 조회 때 한 번 풀이 — 검토 항목·할 일·지식 조회·action-context |
+| 2-6 사전 안건 | 노트 사전 안건 CRUD, 회의 종료 뒤 동결, 분석 입력 |
+| 2-7 분석 입력·결과 리더 | 회의 종료 날짜·`approvalVersion`·라벨 화자·참여자·사전 안건 입력, RELATIONS 의 담당·기한·대체·기존 할 일 변경 제안과 SUMMARY 수신, 검토 조회 제안 표시. APP-569 spec SHA 를 받은 뒤 |
+| 2-8 챗봇 노트 맥락 | 검토본·확정 결과로 원천 전환, 승인 전 표시 |
+
+## 안 하는 것
+
+- 실시간 전사 분석 입력의 사전 안건 — 별도 이슈
 - heymoa-ai 의 판정·색인·`openapi3-ai.yml` 반영 — [APP-569](https://linear.app/minswon/issue/APP-569)
 - 검토·저장·할 일·사전 안건 화면 — [APP-464](https://linear.app/minswon/issue/APP-464)

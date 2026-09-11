@@ -155,15 +155,18 @@ class Fixtures(
         return reviewItems.map { KnowledgeReference(it.itemId, it.revision) }
     }
 
-    /** 프로젝트 할 일 하나. 판 1 이력도 함께 남긴다. */
+    /** 프로젝트 할 일 하나. 판 1 이력도 함께 남긴다. 확정 기록이 없으면 사람이 만든 할 일이다. */
     fun task(
         projectId: String,
         content: String = "할 일",
         taskStatus: KnowledgeTaskStatus = KnowledgeTaskStatus.OPEN,
         approvalId: String? = null,
+        changedBy: String = io.hypersistence.tsid.TSID.Factory.getTsid().toString(),
     ): ProjectTask {
         val task = projectKnowledgeRepository.saveTask(ProjectTask.create(projectId, content, taskStatus))
-        projectKnowledgeRepository.saveTaskRevision(ProjectTaskRevision.capture(task, approvalId))
+        val revision = approvalId?.let { ProjectTaskRevision.byApproval(task, it) }
+            ?: ProjectTaskRevision.byMember(task, changedBy)
+        projectKnowledgeRepository.saveTaskRevision(revision)
         return task
     }
 

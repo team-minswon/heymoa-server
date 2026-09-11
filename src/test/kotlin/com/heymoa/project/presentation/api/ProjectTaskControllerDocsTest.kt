@@ -1,0 +1,451 @@
+package com.heymoa.project.presentation.api
+
+import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
+import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
+import com.epages.restdocs.apispec.Schema
+import com.heymoa.project.application.CreateProjectTaskService
+import com.heymoa.project.application.GetProjectTaskRevisionsService
+import com.heymoa.project.application.GetProjectTasksService
+import com.heymoa.project.application.UpdateProjectTaskService
+import com.heymoa.project.application.dto.CreateProjectTaskCommand
+import com.heymoa.project.application.dto.ProjectTaskResult
+import com.heymoa.project.application.dto.ProjectTaskRevisionResult
+import com.heymoa.project.application.dto.UpdateProjectTaskCommand
+import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
+import com.heymoa.project.application.exception.ProjectKnowledgeItemNotFoundException
+import com.heymoa.project.domain.KnowledgeTaskStatus
+import com.heymoa.support.docs.AbstractDocsTest
+import com.heymoa.support.docs.AppResponseDocumentation
+import com.heymoa.support.docs.DocsFixtures
+import com.heymoa.support.docs.WithMockMember
+import com.heymoa.support.docs.docsField
+import com.heymoa.support.docs.instantField
+import com.heymoa.support.docs.tsidField
+import com.heymoa.support.docs.tsidParameter
+import com.ninjasquad.springmockk.MockkBean
+import io.mockk.every
+import org.junit.jupiter.api.Test
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
+import org.springframework.http.MediaType
+import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
+import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post
+import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.put
+import org.springframework.restdocs.payload.FieldDescriptor
+import org.springframework.restdocs.payload.JsonFieldType
+import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
+import org.springframework.restdocs.payload.PayloadDocumentation.requestFields
+import org.springframework.restdocs.payload.PayloadDocumentation.responseFields
+import org.springframework.restdocs.request.ParameterDescriptor
+import org.springframework.restdocs.request.RequestDocumentation.pathParameters
+import org.springframework.restdocs.snippet.Snippet
+import org.springframework.test.web.servlet.ResultActions
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.time.Instant
+
+@WebMvcTest(ProjectTaskController::class)
+class ProjectTaskControllerDocsTest : AbstractDocsTest() {
+    @MockkBean private lateinit var getTasks: GetProjectTasksService
+
+    @MockkBean private lateinit var createTask: CreateProjectTaskService
+
+    @MockkBean private lateinit var updateTask: UpdateProjectTaskService
+
+    @MockkBean private lateinit var getRevisions: GetProjectTaskRevisionsService
+
+    private val workspace = DocsFixtures.WORKSPACE_ID
+    private val project = DocsFixtures.PROJECT_ID
+    private val member = DocsFixtures.MEMBER_ID
+    private val taskId = DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID
+    private val tasks = "/v1/workspaces/{workspaceId}/projects/{projectId}/tasks"
+    private val task = "$tasks/{taskId}"
+    private val listDescription = "프로젝트의 할 일 전체를 ID 오름차순으로 조회한다."
+    private val createDescription = "워크스페이스 멤버가 프로젝트에 할 일을 만든다. 판 1 이력이 남고 프로젝트 승인 판이 오른다."
+    private val updateDescription = "할 일의 값을 통째로 바꾼다. 읽은 판이 낡았으면 409 이고, 값이 같으면 판이 오르지 않는다. " +
+        "바뀌면 이력이 남고 프로젝트 승인 판이 오른다."
+    private val revisionsDescription = "할 일의 판 이력을 판 오름차순으로 조회한다."
+
+    @Test
+    @WithMockMember
+    fun `할 일 목록을 조회한다`() {
+        every { getTasks(member, workspace, project) } returns listOf(taskResult())
+
+        mockMvc.perform(get(tasks, workspace, project).accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.tasks[0].taskId").value(taskId))
+            .andDo(
+                document(
+                    identifier = "getProjectTasks_Success",
+                    resourceDetails = taskResource(
+                        "할 일 목록 조회",
+                        listDescription,
+                        responseSchema = "ProjectTaskListResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(*projectPathParameters().toTypedArray()),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                fieldWithPath("data.tasks").description("할 일 목록").docsField(JsonFieldType.ARRAY),
+                                *taskResponseFields("data.tasks[]").toTypedArray(),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `할 일을 만든다`() {
+        every { createTask(createCommand()) } returns taskResult()
+
+        performCreate(validCreateRequest())
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.data.revision").value(1))
+            .andDo(
+                document(
+                    identifier = "createProjectTask_Success",
+                    resourceDetails = taskResource(
+                        "할 일 생성",
+                        createDescription,
+                        "CreateProjectTaskRequest",
+                        "ProjectTaskResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(*projectPathParameters().toTypedArray()),
+                        requestFields(*createRequestFields().toTypedArray()),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                *taskResponseFields("data").toTypedArray(),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `할 일을 고친다`() {
+        every { updateTask(updateCommand()) } returns
+            taskResult().copy(revision = 2, taskStatus = KnowledgeTaskStatus.COMPLETED)
+
+        performUpdate(validUpdateRequest())
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.revision").value(2))
+            .andDo(
+                document(
+                    identifier = "updateProjectTask_Success",
+                    resourceDetails = taskResource(
+                        "할 일 수정",
+                        updateDescription,
+                        "UpdateProjectTaskRequest",
+                        "ProjectTaskResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(*taskPathParameters().toTypedArray()),
+                        requestFields(*updateRequestFields().toTypedArray()),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                *taskResponseFields("data").toTypedArray(),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `할 일 이력을 조회한다`() {
+        every { getRevisions(member, workspace, project, taskId) } returns listOf(
+            ProjectTaskRevisionResult(
+                1,
+                "배포 체크리스트를 만든다",
+                KnowledgeTaskStatus.OPEN,
+                "민수",
+                "다음 주 금요일",
+                false,
+                null,
+                member,
+                Instant.parse(DocsFixtures.OCCURRED_AT.toString()),
+            ),
+        )
+
+        mockMvc.perform(get("$task/revisions", workspace, project, taskId).accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.revisions[0].changedBy").value(member))
+            .andDo(
+                document(
+                    identifier = "getProjectTaskRevisions_Success",
+                    resourceDetails = taskResource(
+                        "할 일 이력 조회",
+                        revisionsDescription,
+                        responseSchema = "ProjectTaskRevisionListResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(*taskPathParameters().toTypedArray()),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                fieldWithPath("data.revisions").description("판 오름차순 이력").docsField(JsonFieldType.ARRAY),
+                                *revisionResponseFields("data.revisions[]").toTypedArray(),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `할 일 수정의 충돌과 없음을 구분해 응답한다`() {
+        every { updateTask(any()) } throws ProjectKnowledgeConflictException()
+        performUpdate(validUpdateRequest()).andDocumentError(
+            409,
+            "PROJECT_KNOWLEDGE_CONFLICT",
+            "updateProjectTask_ProjectKnowledgeConflictException",
+            "할 일 수정",
+            updateDescription,
+            "UpdateProjectTaskRequest",
+            taskPathParameters(),
+            updateRequestFields(),
+        )
+
+        every { updateTask(any()) } throws ProjectKnowledgeItemNotFoundException()
+        performUpdate(validUpdateRequest()).andDocumentError(
+            404,
+            "NOT_FOUND",
+            "updateProjectTask_ProjectKnowledgeItemNotFoundException",
+            "할 일 수정",
+            updateDescription,
+            "UpdateProjectTaskRequest",
+            taskPathParameters(),
+            updateRequestFields(),
+        )
+
+        every { getRevisions(any(), any(), any(), any()) } throws ProjectKnowledgeItemNotFoundException()
+        mockMvc.perform(get("$task/revisions", workspace, project, taskId).accept(MediaType.APPLICATION_JSON))
+            .andDocumentError(
+                404,
+                "NOT_FOUND",
+                "getProjectTaskRevisions_ProjectKnowledgeItemNotFoundException",
+                "할 일 이력 조회",
+                revisionsDescription,
+                pathParameters = taskPathParameters(),
+            )
+    }
+
+    @Test
+    @WithMockMember
+    fun `할 일 본문이 유효하지 않으면 잘못된 요청을 응답한다`() {
+        performCreate("""{"content":" ","assigneeText":null,"dueText":null}""").andDocumentError(
+            400,
+            "BAD_REQUEST",
+            "createProjectTask_BadRequest",
+            "할 일 생성",
+            createDescription,
+            "CreateProjectTaskRequest",
+            projectPathParameters(),
+            createRequestFields(),
+        )
+
+        performUpdate(
+            """{"revision":1,"content":"배포 체크리스트를 만든다","taskStatus":"OPEN","assigneeText":"  ","dueText":null}""",
+        ).andDocumentError(
+            400,
+            "BAD_REQUEST",
+            "updateProjectTask_BadRequest",
+            "할 일 수정",
+            updateDescription,
+            "UpdateProjectTaskRequest",
+            taskPathParameters(),
+            updateRequestFields(),
+        )
+    }
+
+    private fun performCreate(content: String): ResultActions = mockMvc.perform(
+        post(tasks, workspace, project)
+            .contentType(MediaType.APPLICATION_JSON)
+            .accept(MediaType.APPLICATION_JSON)
+            .content(content),
+    )
+
+    private fun performUpdate(content: String): ResultActions = mockMvc.perform(
+        put(task, workspace, project, taskId)
+            .contentType(MediaType.APPLICATION_JSON)
+            .accept(MediaType.APPLICATION_JSON)
+            .content(content),
+    )
+
+    private fun ResultActions.andDocumentError(
+        status: Int,
+        code: String,
+        identifier: String,
+        summary: String,
+        description: String,
+        requestSchema: String? = null,
+        pathParameters: List<ParameterDescriptor> = emptyList(),
+        requestFields: List<FieldDescriptor> = emptyList(),
+    ): ResultActions = andExpect(status().`is`(status))
+        .andExpect(jsonPath("$.error.code").value(code))
+        .andDo(
+            document(
+                identifier = identifier,
+                resourceDetails = taskResource(summary, description, requestSchema, "AppErrorResponse"),
+                snippets = buildList<Snippet> {
+                    if (pathParameters.isNotEmpty()) add(pathParameters(*pathParameters.toTypedArray()))
+                    if (requestFields.isNotEmpty()) add(requestFields(*requestFields.toTypedArray()))
+                    add(responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()))
+                }.toTypedArray(),
+            ),
+        )
+
+    private fun taskResource(
+        summary: String,
+        description: String,
+        requestSchema: String? = null,
+        responseSchema: String? = null,
+    ) = resourceDetails()
+        .tag("Projects")
+        .summary(summary)
+        .description(description)
+        .apply {
+            requestSchema?.let { requestSchema(Schema(it)) }
+            responseSchema?.let { responseSchema(Schema(it)) }
+        }
+
+    private fun createRequestFields(): List<FieldDescriptor> = listOf(
+        fieldWithPath("content")
+            .description("할 일 내용")
+            .docsField(JsonFieldType.STRING, example = "배포 체크리스트를 만든다", minLength = 1),
+        assigneeTextField("assigneeText", optional = true),
+        dueTextField("dueText", optional = true),
+    )
+
+    private fun updateRequestFields(): List<FieldDescriptor> = listOf(
+        fieldWithPath("revision")
+            .description("읽은 할 일 판. 그 사이 판이 올랐으면 409")
+            .docsField(JsonFieldType.NUMBER, example = 1, format = "int64", minimum = 1),
+        fieldWithPath("content")
+            .description("할 일 내용")
+            .docsField(JsonFieldType.STRING, example = "배포 체크리스트를 만든다", minLength = 1),
+        taskStatusField("taskStatus"),
+        assigneeTextField("assigneeText", optional = true),
+        dueTextField("dueText", optional = true),
+    )
+
+    private fun taskResponseFields(prefix: String): List<FieldDescriptor> = listOf(
+        tsidField("$prefix.taskId", "할 일의 13자리 TSID", taskId),
+        fieldWithPath("$prefix.revision")
+            .description("할 일 판")
+            .docsField(JsonFieldType.NUMBER, example = 1, format = "int64", minimum = 1),
+        fieldWithPath("$prefix.content")
+            .description("할 일 내용")
+            .docsField(JsonFieldType.STRING, example = "배포 체크리스트를 만든다"),
+        taskStatusField("$prefix.taskStatus"),
+        assigneeTextField("$prefix.assigneeText", optional = true, contractRequired = true),
+        dueTextField("$prefix.dueText", optional = true, contractRequired = true),
+        fieldWithPath("$prefix.current")
+            .description("회의 확정이 끝내지 않은 할 일이면 true")
+            .docsField(JsonFieldType.BOOLEAN, example = true),
+    )
+
+    private fun revisionResponseFields(prefix: String): List<FieldDescriptor> = listOf(
+        fieldWithPath("$prefix.revision")
+            .description("이 이력의 판")
+            .docsField(JsonFieldType.NUMBER, example = 1, format = "int64", minimum = 1),
+        fieldWithPath("$prefix.content")
+            .description("그 판의 할 일 내용")
+            .docsField(JsonFieldType.STRING, example = "배포 체크리스트를 만든다"),
+        taskStatusField("$prefix.taskStatus"),
+        assigneeTextField("$prefix.assigneeText", optional = true, contractRequired = true),
+        dueTextField("$prefix.dueText", optional = true, contractRequired = true),
+        fieldWithPath("$prefix.ended")
+            .description("그 판에서 할 일이 끝났으면 true")
+            .docsField(JsonFieldType.BOOLEAN, example = false),
+        tsidField(
+            "$prefix.approvalId",
+            "이 판을 만든 회의 확정 기록. 사람이 바꾼 판이면 null",
+            DocsFixtures.ANALYSIS_ID,
+            optional = true,
+            nullable = true,
+            contractRequired = true,
+        ),
+        tsidField(
+            "$prefix.changedBy",
+            "이 판을 만든 사람의 사용자 ID. 회의 확정이 만든 판이면 null",
+            member,
+            optional = true,
+            nullable = true,
+            contractRequired = true,
+        ),
+        instantField("$prefix.changedAt", "이 판을 저장한 시각"),
+    )
+
+    private fun taskStatusField(path: String) = fieldWithPath(path)
+        .description("할 일 상태. 삭제 대신 CANCELLED 로 둔다")
+        .docsField(
+            JsonFieldType.STRING,
+            example = "OPEN",
+            enumValues = KnowledgeTaskStatus.entries.map { it.name },
+        )
+
+    private fun assigneeTextField(path: String, optional: Boolean, contractRequired: Boolean = false) =
+        fieldWithPath(path)
+            .description("담당 원문. 없으면 null, 있으면 공백만일 수 없다")
+            .docsField(
+                JsonFieldType.STRING,
+                optional = optional,
+                nullable = true,
+                contractRequired = contractRequired,
+                example = "민수",
+            )
+
+    private fun dueTextField(path: String, optional: Boolean, contractRequired: Boolean = false) = fieldWithPath(path)
+        .description("기한 원문. 없으면 null, 있으면 공백만일 수 없다")
+        .docsField(
+            JsonFieldType.STRING,
+            optional = optional,
+            nullable = true,
+            contractRequired = contractRequired,
+            example = "다음 주 금요일",
+        )
+
+    private fun projectPathParameters() = listOf(
+        tsidParameter("workspaceId", "워크스페이스의 13자리 TSID", workspace),
+        tsidParameter("projectId", "프로젝트의 13자리 TSID", project),
+    )
+
+    private fun taskPathParameters() = projectPathParameters() +
+        tsidParameter("taskId", "할 일의 13자리 TSID", taskId)
+
+    private fun taskResult() = ProjectTaskResult(
+        taskId,
+        1,
+        "배포 체크리스트를 만든다",
+        KnowledgeTaskStatus.OPEN,
+        "민수",
+        "다음 주 금요일",
+        true,
+    )
+
+    private fun createCommand() =
+        CreateProjectTaskCommand(member, workspace, project, "배포 체크리스트를 만든다", "민수", "다음 주 금요일")
+
+    private fun updateCommand() = UpdateProjectTaskCommand(
+        member,
+        workspace,
+        project,
+        taskId,
+        1,
+        "배포 체크리스트를 만든다",
+        KnowledgeTaskStatus.COMPLETED,
+        "민수",
+        "다음 주 금요일",
+    )
+
+    private fun validCreateRequest() = """{"content":"배포 체크리스트를 만든다","assigneeText":"민수","dueText":"다음 주 금요일"}"""
+
+    private fun validUpdateRequest() =
+        """{"revision":1,"content":"배포 체크리스트를 만든다","taskStatus":"COMPLETED","assigneeText":"민수","dueText":"다음 주 금요일"}"""
+}

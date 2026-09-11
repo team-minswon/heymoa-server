@@ -111,7 +111,7 @@ class ApproveMeetingReviewHandler(
                         dueText = addition.dueText ?: item.dueText,
                     ),
                 )
-                knowledge.saveTaskRevision(ProjectTaskRevision.capture(task, approvalId))
+                knowledge.saveTaskRevision(ProjectTaskRevision.byApproval(task, approvalId))
                 val reference = KnowledgeReference(requireNotNull(task.id), task.revision)
                 review.linkTask(item.itemId, reference.itemId, reference.revision)
                 resolve(addition.source.review, reference, KnowledgeEndpointKind.TASK)
@@ -136,7 +136,7 @@ class ApproveMeetingReviewHandler(
                 dueText = if (update.due != null) update.due.value else current.dueText,
             )
             if (task.revise(update.target.revision, next, now, approvalId)) {
-                knowledge.saveTaskRevision(ProjectTaskRevision.capture(task, approvalId))
+                knowledge.saveTaskRevision(ProjectTaskRevision.byApproval(task, approvalId))
                 if (!task.current) endRelations(requireNotNull(task.id))
             }
             val revised = KnowledgeReference(requireNotNull(task.id), task.revision)

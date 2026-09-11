@@ -58,6 +58,11 @@ class Project private constructor(
         approvalVersion++
     }
 
+    /** 사람의 할 일 변경. 대상 할 일의 판 CAS 가 경합을 막으므로 프로젝트 판은 기대값 없이 올립니다. */
+    fun advanceApproval() {
+        approvalVersion++
+    }
+
     companion object {
         const val MAX_NAME_LENGTH = 100
         const val MAX_DESCRIPTION_LENGTH = 1_000
