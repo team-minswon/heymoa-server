@@ -78,7 +78,7 @@ class ApproveMeetingReviewHandler(
     ): KnowledgeEndpoint {
         if (item.kind != ProposalKind.ACTION_ITEM) return KnowledgeEndpoint(KnowledgeEndpointKind.NODE, item.itemId)
         val task = knowledge.saveTask(
-            ProjectTask.create(projectId, item.content, assigneeText = item.assigneeText, dueText = item.dueText),
+            ProjectTask.create(projectId, item.content, assignee = item.assignee, due = item.due),
         )
         knowledge.saveTaskRevision(ProjectTaskRevision.byApproval(task, approvalId))
         val taskId = requireNotNull(task.id)

@@ -3,6 +3,9 @@ package com.heymoa.project.presentation.api
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
+import com.heymoa.analysis.application.dto.ResolvedAssignee
+import com.heymoa.analysis.domain.Assignee
+import com.heymoa.analysis.domain.AssigneeType
 import com.heymoa.project.application.CreateProjectTaskService
 import com.heymoa.project.application.GetProjectTaskRevisionsService
 import com.heymoa.project.application.GetProjectTasksService
@@ -18,7 +21,9 @@ import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.WithMockMember
+import com.heymoa.support.docs.assigneeFields
 import com.heymoa.support.docs.docsField
+import com.heymoa.support.docs.dueField
 import com.heymoa.support.docs.instantField
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
@@ -42,6 +47,7 @@ import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Instant
+import java.time.LocalDate
 
 @WebMvcTest(ProjectTaskController::class)
 class ProjectTaskControllerDocsTest : AbstractDocsTest() {
@@ -64,6 +70,7 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
     private val updateDescription = "할 일의 값을 통째로 바꾼다. 읽은 판이 낡았으면 409 이고, 값이 같으면 판이 오르지 않는다. " +
         "바뀌면 이력이 남고 프로젝트 승인 판이 오른다."
     private val revisionsDescription = "할 일의 판 이력을 판 오름차순으로 조회한다."
+    private val due = LocalDate.parse("2026-09-18")
 
     @Test
     @WithMockMember
@@ -163,8 +170,8 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
                 1,
                 "배포 체크리스트를 만든다",
                 KnowledgeTaskStatus.OPEN,
-                "민수",
-                "다음 주 금요일",
+                ResolvedAssignee.Person(AssigneeType.USER, member, "민수"),
+                due,
                 null,
                 member,
                 Instant.parse(DocsFixtures.OCCURRED_AT.toString()),
@@ -237,7 +244,7 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `할 일 본문이 유효하지 않으면 잘못된 요청을 응답한다`() {
-        performCreate("""{"content":" ","assigneeText":null,"dueText":null}""").andDocumentError(
+        performCreate("""{"content":" ","assignee":null,"due":null}""").andDocumentError(
             400,
             "BAD_REQUEST",
             "createProjectTask_BadRequest",
@@ -249,7 +256,8 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
         )
 
         performUpdate(
-            """{"revision":1,"content":"배포 체크리스트를 만든다","taskStatus":"OPEN","assigneeText":"  ","dueText":null}""",
+            """{"revision":1,"content":"배포 체크리스트를 만든다","taskStatus":"OPEN",""" +
+                """"assignee":{"type":"SPEAKER_LABEL","label":"S1"},"due":null}""",
         ).andDocumentError(
             400,
             "BAD_REQUEST",
@@ -317,8 +325,13 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
         fieldWithPath("content")
             .description("할 일 내용")
             .docsField(JsonFieldType.STRING, example = "배포 체크리스트를 만든다", minLength = 1),
-        assigneeTextField("assigneeText", optional = true),
-        dueTextField("dueText", optional = true),
+        *assigneeFields(
+            "assignee",
+            "할 일 담당. 사람 {type: USER|GUEST, id} 만 고릅니다. 없으면 null",
+            request = true,
+            keys = listOf("id"),
+        ),
+        dueField("due", request = true),
     )
 
     private fun updateRequestFields(): List<FieldDescriptor> = listOf(
@@ -329,8 +342,13 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
             .description("할 일 내용")
             .docsField(JsonFieldType.STRING, example = "배포 체크리스트를 만든다", minLength = 1),
         taskStatusField("taskStatus"),
-        assigneeTextField("assigneeText", optional = true),
-        dueTextField("dueText", optional = true),
+        *assigneeFields(
+            "assignee",
+            "할 일 담당. 사람은 {type, id}, 읽은 회의 라벨을 유지하려면 {type: SPEAKER_LABEL, noteId, label}. 없으면 null",
+            request = true,
+            keys = listOf("id", "noteId", "label"),
+        ),
+        dueField("due", request = true),
     )
 
     private fun taskResponseFields(prefix: String): List<FieldDescriptor> = listOf(
@@ -342,8 +360,8 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
             .description("할 일 내용")
             .docsField(JsonFieldType.STRING, example = "배포 체크리스트를 만든다"),
         taskStatusField("$prefix.taskStatus"),
-        assigneeTextField("$prefix.assigneeText", optional = true, contractRequired = true),
-        dueTextField("$prefix.dueText", optional = true, contractRequired = true),
+        *assigneeFields("$prefix.assignee", "할 일 담당. 회의 라벨은 조회 시점 화자 지정으로 풉니다. 없으면 null"),
+        dueField("$prefix.due"),
     )
 
     private fun revisionResponseFields(prefix: String): List<FieldDescriptor> = listOf(
@@ -354,8 +372,8 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
             .description("그 판의 할 일 내용")
             .docsField(JsonFieldType.STRING, example = "배포 체크리스트를 만든다"),
         taskStatusField("$prefix.taskStatus"),
-        assigneeTextField("$prefix.assigneeText", optional = true, contractRequired = true),
-        dueTextField("$prefix.dueText", optional = true, contractRequired = true),
+        *assigneeFields("$prefix.assignee", "할 일 담당. 회의 라벨은 조회 시점 화자 지정으로 풉니다. 없으면 null"),
+        dueField("$prefix.due"),
         tsidField(
             "$prefix.approvalId",
             "이 판을 만든 회의 확정 기록. 사람이 바꾼 판이면 null",
@@ -383,27 +401,6 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
             enumValues = KnowledgeTaskStatus.entries.map { it.name },
         )
 
-    private fun assigneeTextField(path: String, optional: Boolean, contractRequired: Boolean = false) =
-        fieldWithPath(path)
-            .description("담당 원문. 없으면 null, 있으면 공백만일 수 없다")
-            .docsField(
-                JsonFieldType.STRING,
-                optional = optional,
-                nullable = true,
-                contractRequired = contractRequired,
-                example = "민수",
-            )
-
-    private fun dueTextField(path: String, optional: Boolean, contractRequired: Boolean = false) = fieldWithPath(path)
-        .description("기한 원문. 없으면 null, 있으면 공백만일 수 없다")
-        .docsField(
-            JsonFieldType.STRING,
-            optional = optional,
-            nullable = true,
-            contractRequired = contractRequired,
-            example = "다음 주 금요일",
-        )
-
     private fun projectPathParameters() = listOf(
         tsidParameter("workspaceId", "워크스페이스의 13자리 TSID", workspace),
         tsidParameter("projectId", "프로젝트의 13자리 TSID", project),
@@ -417,12 +414,12 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
         1,
         "배포 체크리스트를 만든다",
         KnowledgeTaskStatus.OPEN,
-        "민수",
-        "다음 주 금요일",
+        ResolvedAssignee.Person(AssigneeType.USER, member, "민수"),
+        due,
     )
 
     private fun createCommand() =
-        CreateProjectTaskCommand(member, workspace, project, "배포 체크리스트를 만든다", "민수", "다음 주 금요일")
+        CreateProjectTaskCommand(member, workspace, project, "배포 체크리스트를 만든다", Assignee.user(member), due)
 
     private fun updateCommand() = UpdateProjectTaskCommand(
         member,
@@ -432,12 +429,13 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
         1,
         "배포 체크리스트를 만든다",
         KnowledgeTaskStatus.COMPLETED,
-        "민수",
-        "다음 주 금요일",
+        Assignee.user(member),
+        due,
     )
 
-    private fun validCreateRequest() = """{"content":"배포 체크리스트를 만든다","assigneeText":"민수","dueText":"다음 주 금요일"}"""
+    private fun validCreateRequest() =
+        """{"content":"배포 체크리스트를 만든다","assignee":{"type":"USER","id":"$member"},"due":"2026-09-18"}"""
 
-    private fun validUpdateRequest() =
-        """{"revision":1,"content":"배포 체크리스트를 만든다","taskStatus":"COMPLETED","assigneeText":"민수","dueText":"다음 주 금요일"}"""
+    private fun validUpdateRequest() = """{"revision":1,"content":"배포 체크리스트를 만든다","taskStatus":"COMPLETED",""" +
+        """"assignee":{"type":"USER","id":"$member"},"due":"2026-09-18"}"""
 }

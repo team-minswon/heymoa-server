@@ -4,6 +4,7 @@ import com.heymoa.project.application.dto.ProjectKnowledgeSnapshot
 import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.proposal.domain.ProposalKind
+import java.time.LocalDate
 
 data class ProjectAnalysisProjectInput(
     val projectId: String,
@@ -22,8 +23,8 @@ data class ProjectAnalysisProjectInput(
         val content: String,
         val current: Boolean,
         val taskStatus: KnowledgeTaskStatus?,
-        val assigneeText: String?,
-        val dueText: String?,
+        val assignee: ProjectAssigneeBody?,
+        val due: LocalDate?,
         val evidence: List<String>,
     )
     data class Relation(
@@ -64,8 +65,8 @@ data class ProjectAnalysisProjectInput(
                         it.content,
                         it.current,
                         it.taskStatus,
-                        it.assigneeText,
-                        it.dueText,
+                        it.assignee?.let(ProjectAssigneeBody::from),
+                        it.due,
                         it.evidence,
                     )
                 },

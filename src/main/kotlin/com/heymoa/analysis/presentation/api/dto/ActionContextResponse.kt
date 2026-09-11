@@ -2,12 +2,15 @@ package com.heymoa.analysis.presentation.api.dto
 
 import com.fasterxml.jackson.annotation.JsonInclude
 import com.heymoa.analysis.application.dto.ActionContext
+import com.heymoa.analysis.application.dto.ResolvedAssignee
+import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
 import java.time.Instant
+import java.time.LocalDate
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
 data class ActionContextResponse(
@@ -31,8 +34,8 @@ data class ActionContextResponse(
         val included: Boolean,
         val citations: List<Citation>,
         val originalProposalRef: OriginalProposal?,
-        val assigneeText: String?,
-        val dueText: String?,
+        val assignee: AssigneeResponse?,
+        val due: LocalDate?,
     )
 
     data class Citation(val segmentId: String, val role: CitationRole)
@@ -50,8 +53,8 @@ data class ActionContextResponse(
     )
 
     companion object {
-        fun from(result: ActionContext) = ActionContextResponse(
-            result.projectId, result.noteId, result.reviewId, result.reviewRevision, item(result.item),
+        fun from(result: ActionContext, assignees: Map<Assignee, ResolvedAssignee>) = ActionContextResponse(
+            result.projectId, result.noteId, result.reviewId, result.reviewRevision, item(result.item, assignees),
             result.segments.map { Utterance(it.segmentId, it.sequence, it.text) },
             result.segments.map {
                 SegmentBinding(it.segmentId, it.speakerLabel, it.confirmed, it.participantId, it.userId, it.name)
@@ -59,10 +62,10 @@ data class ActionContextResponse(
             history = null, meetingTime = null, truncated = result.truncated,
         )
 
-        private fun item(item: MeetingReviewItem) = Item(
+        private fun item(item: MeetingReviewItem, assignees: Map<Assignee, ResolvedAssignee>) = Item(
             item.itemId, item.revision, item.kind, item.content, item.included,
             item.citations.map { citation(it) }, item.originalProposalRef?.let { original(it) },
-            item.assigneeText, item.dueText,
+            item.assignee?.let(assignees::get)?.let(AssigneeResponse::from), item.due,
         )
 
         private fun citation(value: ReviewCitation) = Citation(value.segmentId, value.role)

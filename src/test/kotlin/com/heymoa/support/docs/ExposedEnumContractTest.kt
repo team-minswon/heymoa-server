@@ -5,6 +5,7 @@ import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.analysis.domain.AnalysisJobStatus
+import com.heymoa.analysis.domain.AssigneeType
 import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisStatus
@@ -70,6 +71,7 @@ class ExposedEnumContractTest {
         )
 
         assertThat(names<KnowledgeTaskStatus>()).containsExactly("OPEN", "COMPLETED", "CANCELLED")
+        assertThat(names<AssigneeType>()).containsExactly("USER", "GUEST", "SPEAKER_LABEL")
         assertThat(names<ProjectAnalysisPurpose>()).containsExactly("CONCEPT_SUMMARY")
         assertThat(
             names<ProjectSummarySection>(),

@@ -5,6 +5,6 @@ data class UpdateMeetingReviewItemCommand(
     val expectedItemRevision: Long,
     val content: String? = null,
     val included: Boolean? = null,
-    val assignee: ReviewTextChange? = null,
-    val due: ReviewTextChange? = null,
+    val assignee: AssigneeChange? = null,
+    val due: DueChange? = null,
 )

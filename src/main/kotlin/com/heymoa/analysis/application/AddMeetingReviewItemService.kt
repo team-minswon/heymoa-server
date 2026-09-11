@@ -2,6 +2,7 @@ package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
 import com.heymoa.analysis.application.exception.MeetingReviewInvalidException
+import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.MeetingReviewRejectReason
 import com.heymoa.analysis.domain.ReviewCitation
@@ -11,11 +12,13 @@ import com.heymoa.transcription.application.TranscriptSegmentRepository
 import io.hypersistence.tsid.TSID
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.LocalDate
 
 @Service
 class AddMeetingReviewItemService(
     private val access: MeetingReviewAccessHandler,
     private val segments: TranscriptSegmentRepository,
+    private val assignees: AssigneeHandler,
     private val lifecycle: MeetingReviewLifecycleLog,
 ) {
     @Transactional
@@ -26,12 +29,18 @@ class AddMeetingReviewItemService(
         kind: ProposalKind,
         content: String,
         citations: List<ReviewCitation> = emptyList(),
-        assigneeText: String? = null,
-        dueText: String? = null,
+        assignee: Assignee? = null,
+        due: LocalDate? = null,
     ): MeetingReviewSnapshot {
         val review = access.lockReview(userId, noteId)
         if (citations.any { segments.findByNoteIdAndId(noteId, it.segmentId) == null }) {
             throw MeetingReviewInvalidException(MeetingReviewRejectReason.CITATION_SEGMENT_UNKNOWN)
+        }
+        if (kind != ProposalKind.ACTION_ITEM && (assignee != null || due != null)) {
+            throw MeetingReviewInvalidException(MeetingReviewRejectReason.ASSIGNEE_ON_NON_TASK)
+        }
+        if (assignee != null && !assignees.assignableOnNote(userId, noteId, assignee)) {
+            throw MeetingReviewInvalidException(MeetingReviewRejectReason.ASSIGNEE_UNKNOWN)
         }
         review.add(
             expectedReviewVersion,
@@ -44,8 +53,8 @@ class AddMeetingReviewItemService(
                 citations.toList(),
                 null,
                 userId,
-                assigneeText = assigneeText,
-                dueText = dueText,
+                assignee = assignee,
+                due = due,
             ),
         )
         val snapshot = MeetingReviewSnapshot.of(review)

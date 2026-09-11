@@ -1,19 +1,23 @@
 package com.heymoa.project.presentation.api.dto
 
+import com.fasterxml.jackson.annotation.JsonIgnore
+import com.heymoa.analysis.domain.AssigneeType
+import com.heymoa.analysis.presentation.api.dto.AssigneeRequest
 import com.heymoa.project.application.dto.CreateProjectTaskCommand
+import jakarta.validation.Valid
+import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.NotBlank
-import jakarta.validation.constraints.Pattern
+import java.time.LocalDate
 
 data class CreateProjectTaskRequest(
     @field:NotBlank val content: String,
-    @field:Pattern(regexp = NOT_BLANK) val assigneeText: String? = null,
-    @field:Pattern(regexp = NOT_BLANK) val dueText: String? = null,
+    @field:Valid val assignee: AssigneeRequest? = null,
+    val due: LocalDate? = null,
 ) {
-    fun toCommand(userId: String, workspaceId: String, projectId: String) =
-        CreateProjectTaskCommand(userId, workspaceId, projectId, content, assigneeText, dueText)
+    @JsonIgnore
+    @AssertTrue(message = "프로젝트에서 고르는 담당은 사람(USER·GUEST)만 됩니다.")
+    fun isAssigneePerson() = assignee?.type != AssigneeType.SPEAKER_LABEL
 
-    companion object {
-        /** 담당·기한 원문은 없거나, 있으면 공백만이 아니어야 합니다. */
-        const val NOT_BLANK = "(?s).*\\S.*"
-    }
+    fun toCommand(userId: String, workspaceId: String, projectId: String) =
+        CreateProjectTaskCommand(userId, workspaceId, projectId, content, assignee?.toPerson(), due)
 }

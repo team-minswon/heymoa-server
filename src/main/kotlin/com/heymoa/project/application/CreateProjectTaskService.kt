@@ -1,7 +1,9 @@
 package com.heymoa.project.application
 
+import com.heymoa.analysis.application.AssigneeHandler
 import com.heymoa.project.application.dto.CreateProjectTaskCommand
 import com.heymoa.project.application.dto.ProjectTaskResult
+import com.heymoa.project.application.exception.ProjectKnowledgeItemInvalidException
 import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.project.domain.ProjectTask
 import com.heymoa.project.domain.ProjectTaskRevision
@@ -15,6 +17,7 @@ class CreateProjectTaskService(
     private val access: WorkspaceAccessHandler,
     private val projects: ProjectRepository,
     private val knowledge: ProjectKnowledgeRepository,
+    private val assignees: AssigneeHandler,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -23,13 +26,11 @@ class CreateProjectTaskService(
         access.requireMember(command.workspaceId, command.userId)
         val project = projects.findByIdAndWorkspaceIdForUpdate(command.projectId, command.workspaceId)
             ?: throw ProjectNotFoundException()
+        command.assignee?.let {
+            if (!assignees.assignable(command.workspaceId, null, it)) throw ProjectKnowledgeItemInvalidException()
+        }
         val task = knowledge.saveTask(
-            ProjectTask.create(
-                command.projectId,
-                command.content,
-                assigneeText = command.assigneeText,
-                dueText = command.dueText,
-            ),
+            ProjectTask.create(command.projectId, command.content, assignee = command.assignee, due = command.due),
         )
         knowledge.saveTaskRevision(ProjectTaskRevision.byMember(task, command.userId))
         project.advanceApproval()
@@ -40,6 +41,6 @@ class CreateProjectTaskService(
             task.id,
             project.approvalVersion,
         )
-        return ProjectTaskResult.from(task)
+        return ProjectTaskResult.from(task, assignees.resolve(listOfNotNull(task.assignee)))
     }
 }

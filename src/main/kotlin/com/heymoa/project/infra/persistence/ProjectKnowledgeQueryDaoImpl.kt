@@ -1,5 +1,6 @@
 package com.heymoa.project.infra.persistence
 
+import com.heymoa.analysis.application.AssigneeHandler
 import com.heymoa.analysis.domain.QMeetingReview.Companion.meetingReview
 import com.heymoa.analysis.domain.QMeetingReviewItemRecord
 import com.heymoa.analysis.domain.QReviewCitation
@@ -32,7 +33,8 @@ import org.springframework.stereotype.Repository
  * `project_tasks` 다. 둘 다 TSID 라 ID 가 겹치지 않아, 두 질의를 ID 순으로 합쳐 한 목록으로 낸다.
  */
 @Repository
-class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory) : ProjectKnowledgeQueryDao {
+class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private val assignees: AssigneeHandler) :
+    ProjectKnowledgeQueryDao {
     private val node = QMeetingReviewItemRecord("node")
     private val citation = QReviewCitation("citation")
     private val task = projectTask
@@ -151,8 +153,8 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory) : Project
                     task.revision,
                     task.content,
                     task.taskStatus,
-                    task.assigneeText,
-                    task.dueText,
+                    task.assignee,
+                    task.due,
                 ),
             )
             .from(task)
@@ -164,6 +166,7 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory) : Project
             .orderBy(task.id.asc())
         val rows = (if (limit == null) select else select.limit(limit.toLong())).fetch()
         val evidence = if (withEvidence && rows.isNotEmpty()) taskEvidence(rows.map { it.id }) else emptyMap()
+        val resolved = assignees.resolve(rows.mapNotNull { it.assignee })
         return rows.map { row ->
             ProjectKnowledgeItem(
                 KnowledgeReference(row.id, row.revision),
@@ -171,8 +174,8 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory) : Project
                 row.content,
                 true,
                 row.taskStatus,
-                row.assigneeText,
-                row.dueText,
+                row.assignee?.let(resolved::get),
+                row.due,
                 evidence[row.id].orEmpty(),
             )
         }

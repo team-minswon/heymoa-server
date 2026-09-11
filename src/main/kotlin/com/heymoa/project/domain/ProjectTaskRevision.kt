@@ -1,13 +1,16 @@
 package com.heymoa.project.domain
 
+import com.heymoa.analysis.domain.Assignee
 import com.heymoa.common.infra.persistence.AuditableEntity
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
+import jakarta.persistence.Embedded
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Table
+import java.time.LocalDate
 
 /**
  * 할 일 한 판의 스냅샷. 추가만 합니다. 판을 만든 출처는 확정 기록([approvalId])이나 바꾼 사람([changedBy]) 중
@@ -23,8 +26,8 @@ class ProjectTaskRevision private constructor(
     @Column(columnDefinition = "TEXT", nullable = false, updatable = false) val content: String,
     @Enumerated(EnumType.STRING) @Column(length = 16, nullable = false, updatable = false)
     val taskStatus: KnowledgeTaskStatus,
-    @Column(columnDefinition = "TEXT", updatable = false) val assigneeText: String?,
-    @Column(columnDefinition = "TEXT", updatable = false) val dueText: String?,
+    @Embedded val assignee: Assignee?,
+    @Column(name = "due_date", updatable = false) val due: LocalDate?,
 ) : AuditableEntity() {
     @Id @Tsid
     @Column(length = 13)
@@ -44,8 +47,8 @@ class ProjectTaskRevision private constructor(
             changedBy,
             task.content,
             task.taskStatus,
-            task.assigneeText,
-            task.dueText,
+            task.assignee,
+            task.due,
         )
     }
 }

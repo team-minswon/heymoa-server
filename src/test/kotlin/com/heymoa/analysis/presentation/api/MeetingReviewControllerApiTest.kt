@@ -3,14 +3,17 @@ package com.heymoa.analysis.presentation.api
 import com.heymoa.analysis.application.AddMeetingReviewItemService
 import com.heymoa.analysis.application.CreateMeetingReviewHandler
 import com.heymoa.analysis.application.GetMeetingReviewService
+import com.heymoa.analysis.domain.Assignee
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
+import io.hypersistence.tsid.TSID
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Instant
+import java.time.LocalDate
 
 class MeetingReviewControllerApiTest(
     private val fixtures: Fixtures,
@@ -40,7 +43,7 @@ class MeetingReviewControllerApiTest(
     }
 
     @Test
-    fun `사람 추가는 원본 없음과 원문을 보존하고 오래된 CAS와 비시작자 쓰기를 거절합니다`() {
+    fun `사람 추가는 원본 없음과 담당 기한을 보존하고 오래된 CAS와 비시작자 쓰기를 거절합니다`() {
         val f = fixtures.memberWithNote()
         f.note.startMeetingBy(f.userId)
         f.note.endMeetingBy(f.userId, Instant.now())
@@ -48,16 +51,17 @@ class MeetingReviewControllerApiTest(
         create(f.userId, f.noteId)
         val path = "/v1/notes/${f.noteId}/meeting-review/items"
         val body = """{"expectedReviewVersion":1,"kind":"ACTION_ITEM","content":"직접 추가",
-            "assigneeText":"담당 팀","dueText":"다음 회의 전"}"""
+            "assignee":{"type":"USER","id":"${f.userId}"},"due":"2026-09-18"}"""
         val other = fixtures.addMember(f.workspace)
         given().cookie(cookieName(), accessToken(other)).body(body).post(path).then().statusCode(403)
         given().cookie(cookieName(), accessToken(f.user)).body(body).post(path).then().statusCode(201)
             .body("data.reviewVersion", org.hamcrest.Matchers.equalTo(2))
+            .body("data.items[0].assignee.name", org.hamcrest.Matchers.equalTo(f.user.name))
         val item = get(f.userId, f.noteId).items.single()
         assertThat(item.originalProposalRef).isNull()
         assertThat(item.authoredByUserId).isEqualTo(f.userId)
-        assertThat(item.assigneeText).isEqualTo("담당 팀")
-        assertThat(item.dueText).isEqualTo("다음 회의 전")
+        assertThat(item.assignee).isEqualTo(Assignee.user(f.userId))
+        assertThat(item.due).isEqualTo(LocalDate.parse("2026-09-18"))
         given().cookie(cookieName(), accessToken(f.user)).body(body).post(path).then().statusCode(409)
             .body("error.code", org.hamcrest.Matchers.equalTo("MEETING_REVIEW_CONFLICT"))
         assertThat(get(f.userId, f.noteId).items).hasSize(1)
@@ -76,8 +80,8 @@ class MeetingReviewControllerApiTest(
             review.revision,
             ProposalKind.ACTION_ITEM,
             "기존 내용",
-            assigneeText = "담당 팀",
-            dueText = "다음 회의 전",
+            assignee = Assignee.user(f.userId),
+            due = LocalDate.parse("2026-09-18"),
         )
         val itemId = added.items.single().itemId
         val path = "/v1/notes/${f.noteId}/meeting-review/items/$itemId"
@@ -85,24 +89,28 @@ class MeetingReviewControllerApiTest(
             "\"content\":null",
             "\"included\":null",
             "\"content\":\" \"",
-            "\"assigneeText\":\" \"",
-            "\"dueText\":\" \"",
+            "\"assignee\":{\"type\":\"USER\"}",
+            "\"assignee\":{\"type\":\"USER\",\"id\":\"${TSID.Factory.getTsid()}\"}",
+            "\"due\":\"다음 회의 전\"",
         )) {
             val body = """{"expectedReviewVersion":2,"expectedItemRevision":1,$change}"""
             given().cookie(cookieName(), accessToken(f.user)).body(body).patch(path).then().statusCode(400)
             assertThat(get(f.userId, f.noteId)).isEqualTo(added)
         }
-        val clear = """{"expectedReviewVersion":2,"expectedItemRevision":1,"assigneeText":null,"included":false}"""
+        val clear = """{"expectedReviewVersion":2,"expectedItemRevision":1,"assignee":null,"included":false}"""
         given().cookie(cookieName(), accessToken(f.user)).body(clear).patch(path).then().statusCode(200)
         val changed = get(f.userId, f.noteId)
         assertThat(changed.revision).isEqualTo(3)
         assertThat(changed.items.single().revision).isEqualTo(2)
-        assertThat(changed.items.single().assigneeText).isNull()
-        assertThat(changed.items.single().dueText).isEqualTo("다음 회의 전")
+        assertThat(changed.items.single().assignee).isNull()
+        assertThat(changed.items.single().due).isEqualTo(LocalDate.parse("2026-09-18"))
         assertThat(changed.items.single().included).isFalse()
         given().cookie(cookieName(), accessToken(f.user)).body(clear).patch(path).then().statusCode(409)
-        val restore = """{"expectedReviewVersion":3,"expectedItemRevision":2,"included":true}"""
+        val restore = """{"expectedReviewVersion":3,"expectedItemRevision":2,"included":true,
+            "assignee":{"type":"SPEAKER_LABEL","label":"S1"}}"""
         given().cookie(cookieName(), accessToken(f.user)).body(restore).patch(path).then().statusCode(200)
+            .body("data.items[0].assignee.noteId", org.hamcrest.Matchers.equalTo(f.noteId))
+            .body("data.items[0].assignee.label", org.hamcrest.Matchers.equalTo("S1"))
         assertThat(get(f.userId, f.noteId).items.single().included).isTrue()
     }
 }

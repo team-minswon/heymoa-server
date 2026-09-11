@@ -3,11 +3,13 @@ package com.heymoa.analysis.application
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
-import com.heymoa.analysis.application.dto.ReviewTextChange
+import com.heymoa.analysis.application.dto.AssigneeChange
+import com.heymoa.analysis.application.dto.DueChange
 import com.heymoa.analysis.application.dto.UpdateMeetingReviewItemCommand
 import com.heymoa.analysis.application.exception.MeetingAnalysisResultInvalidException
 import com.heymoa.analysis.application.exception.MeetingReviewConflictException
 import com.heymoa.analysis.application.exception.MeetingReviewInvalidException
+import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.note.application.DeleteNoteService
 import com.heymoa.note.application.NoteRepository
@@ -32,6 +34,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import java.time.Instant
+import java.time.LocalDate
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -59,7 +62,7 @@ class MeetingReviewServiceIT(
     private fun receive(id: String, body: JsonNode) = receiver(id, callbackReader.read(body.toString()))
 
     @Test
-    fun `사람 추가와 담당 기한 원문을 원장 변경 없이 보존합니다`() {
+    fun `사람 추가와 담당 기한을 원장 변경 없이 보존합니다`() {
         val f = fixtures.memberWithNote()
         f.note.startMeetingBy(f.userId)
         f.note.endMeetingBy(f.userId, Instant.now())
@@ -77,8 +80,8 @@ class MeetingReviewServiceIT(
             UpdateMeetingReviewItemCommand(
                 added.revision,
                 item.revision,
-                assignee = ReviewTextChange("담당 팀"),
-                due = ReviewTextChange("다음 회의 전"),
+                assignee = AssigneeChange(Assignee.user(f.userId)),
+                due = DueChange(LocalDate.parse("2026-09-18")),
             ),
         )
         val cleared = update(
@@ -88,11 +91,11 @@ class MeetingReviewServiceIT(
             UpdateMeetingReviewItemCommand(
                 assigned.revision,
                 assigned.items.single().revision,
-                assignee = ReviewTextChange(null),
+                assignee = AssigneeChange(null),
             ),
         )
-        assertThat(cleared.items.single().assigneeText).isNull()
-        assertThat(cleared.items.single().dueText).isEqualTo("다음 회의 전")
+        assertThat(cleared.items.single().assignee).isNull()
+        assertThat(cleared.items.single().due).isEqualTo(LocalDate.parse("2026-09-18"))
         assertThat(proposals.findAllByNoteId(f.noteId).proposals).isEmpty()
         val body = mapper.readTree(capture(f.userId, f.noteId, TSID.Factory.getTsid().toString(), cleared.revision))
         val wire = body["inputs"]["reviewSnapshot"]["items"].single()

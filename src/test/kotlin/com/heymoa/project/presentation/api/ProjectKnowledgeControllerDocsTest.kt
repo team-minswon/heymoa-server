@@ -3,6 +3,8 @@ package com.heymoa.project.presentation.api
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
+import com.heymoa.analysis.application.dto.ResolvedAssignee
+import com.heymoa.analysis.domain.AssigneeType
 import com.heymoa.project.application.ExpandProjectKnowledgeRelationsService
 import com.heymoa.project.application.GetProjectKnowledgeService
 import com.heymoa.project.application.ListProjectKnowledgeService
@@ -35,8 +37,10 @@ import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
+import com.heymoa.support.docs.assigneeFields
 import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.docsParameter
+import com.heymoa.support.docs.dueField
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
 import com.ninjasquad.springmockk.MockkBean
@@ -56,6 +60,7 @@ import org.springframework.restdocs.request.RequestDocumentation.queryParameters
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.time.LocalDate
 
 @WebMvcTest(ProjectKnowledgeController::class)
 class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
@@ -78,8 +83,8 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
         "확정된 할 일",
         true,
         KnowledgeTaskStatus.OPEN,
-        "디자인 팀",
-        "다음 회의 전",
+        ResolvedAssignee.Person(AssigneeType.USER, DocsFixtures.MEMBER_ID, "민수"),
+        LocalDate.parse("2026-09-18"),
         listOf(DocsFixtures.SEGMENT_ID),
     )
 
@@ -902,8 +907,8 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
                 nullable = true,
                 enumValues = KnowledgeTaskStatus.entries.map { it.name },
             ),
-        string("$prefix.assigneeText", "승인 담당 원문", true),
-        string("$prefix.dueText", "승인 기한 원문", true),
+        *assigneeFields("$prefix.assignee", "할 일 담당. 회의 라벨은 조회 시점 화자 지정으로 풉니다. 할 일이 아니면 null"),
+        dueField("$prefix.due", "할 일 기한. 할 일이 아니면 null"),
     )
 
     private fun operationDetails(operation: String) = resourceDetails().tag("ProjectKnowledge")
@@ -961,16 +966,8 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
                 enumValues = KnowledgeTaskStatus.entries.map { it.name },
             ),
 
-        string(
-            "$prefix.assigneeText",
-            "승인 담당 원문",
-            true,
-        ),
-        string(
-            "$prefix.dueText",
-            "승인 기한 원문",
-            true,
-        ),
+        *assigneeFields("$prefix.assignee", "할 일 담당. 회의 라벨은 조회 시점 화자 지정으로 풉니다. 할 일이 아니면 null"),
+        dueField("$prefix.due", "할 일 기한. 할 일이 아니면 null"),
         ids(
             "$prefix.evidence",
             "근거 발화 ID. segmentId 와 같습니다",

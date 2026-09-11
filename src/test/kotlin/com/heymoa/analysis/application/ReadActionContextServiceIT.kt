@@ -50,18 +50,6 @@ class ReadActionContextServiceIT(
     }
 
     @Test
-    fun `현재 담당과 기한 원문도 Unicode 문자 예산에 포함합니다`() {
-        val query = prepare()
-        val review = requireNotNull(reviews.findByNoteId(query.noteId))
-        review.replace(1, 1, review.items.single().copy(assigneeText = "😀", dueText = "내일"))
-        reviews.save(review)
-        val updated = query.copy(revision = 2)
-        assertThat(read(updated.copy(maxCharacters = 6)).item.assigneeText).isEqualTo("😀")
-        assertThatThrownBy { read(updated.copy(maxCharacters = 5)) }
-            .isInstanceOf(ActionContextLimitExceededException::class.java)
-    }
-
-    @Test
     fun `다른 회의의 전사를 인용하면 빈 성공 대신 출처 오류입니다`() {
         val query = prepare()
         val other = fixtures.noteOnly()

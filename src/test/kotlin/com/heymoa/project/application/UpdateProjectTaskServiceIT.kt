@@ -1,8 +1,12 @@
 package com.heymoa.project.application
 
+import com.heymoa.analysis.application.dto.ResolvedAssignee
+import com.heymoa.analysis.domain.Assignee
+import com.heymoa.analysis.domain.AssigneeType
 import com.heymoa.project.application.dto.CreateProjectTaskCommand
 import com.heymoa.project.application.dto.UpdateProjectTaskCommand
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
+import com.heymoa.project.application.exception.ProjectKnowledgeItemInvalidException
 import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
@@ -41,7 +45,7 @@ class UpdateProjectTaskServiceIT(
         val taskId = requireNotNull(fixtures.task(f.projectId, "초안").id)
         val before = approvalVersion(f)
 
-        val result = update(command(f, taskId, 1, KnowledgeTaskStatus.COMPLETED, "민수"))
+        val result = update(command(f, taskId, 1, KnowledgeTaskStatus.COMPLETED, Assignee.user(f.userId)))
 
         assertThat(result.revision).isEqualTo(2)
         assertThat(approvalVersion(f)).isEqualTo(before + 1)
@@ -49,7 +53,8 @@ class UpdateProjectTaskServiceIT(
         assertThat(history.map { it.revision }).containsExactly(1L, 2L)
         assertThat(history.last().changedBy).isEqualTo(f.userId)
         assertThat(history.last().taskStatus).isEqualTo(KnowledgeTaskStatus.COMPLETED)
-        assertThat(history.last().assigneeText).isEqualTo("민수")
+        assertThat(history.last().assignee)
+            .isEqualTo(ResolvedAssignee.Person(AssigneeType.USER, f.userId, f.user.name))
     }
 
     @Test
@@ -79,6 +84,18 @@ class UpdateProjectTaskServiceIT(
         assertThat(revisions(f.userId, f.workspaceId, f.projectId, taskId).map { it.revision }).containsExactly(1L, 2L)
     }
 
+    @Test
+    fun `워크스페이스 밖 사람을 담당으로 고르면 거절하고 판을 올리지 않는다`() {
+        val f = fixtures.memberWithNote()
+        val taskId = requireNotNull(fixtures.task(f.projectId, "초안").id)
+        val stranger = Assignee.user(fixtures.memberWithNote().userId)
+
+        assertThatThrownBy { update(command(f, taskId, 1, KnowledgeTaskStatus.OPEN, stranger)) }
+            .isInstanceOf(ProjectKnowledgeItemInvalidException::class.java)
+
+        assertThat(revisions(f.userId, f.workspaceId, f.projectId, taskId)).hasSize(1)
+    }
+
     private fun approvalVersion(f: MemberWithNote) = requireNotNull(projects.findById(f.projectId)).approvalVersion
 
     private fun command(
@@ -86,6 +103,6 @@ class UpdateProjectTaskServiceIT(
         taskId: String,
         revision: Long,
         status: KnowledgeTaskStatus,
-        assignee: String?,
+        assignee: Assignee?,
     ) = UpdateProjectTaskCommand(f.userId, f.workspaceId, f.projectId, taskId, revision, "초안", status, assignee, null)
 }

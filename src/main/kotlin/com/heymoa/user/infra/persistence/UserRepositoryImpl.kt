@@ -10,4 +10,5 @@ class UserRepositoryImpl(private val userJpaRepository: UserJpaRepository) : Use
     override fun save(user: User): User = userJpaRepository.save(user)
     override fun findById(id: String): User? = userJpaRepository.findByIdOrNull(id)
     override fun findByEmail(email: String): User? = userJpaRepository.findByEmailIgnoreCase(email)
+    override fun findAllByIdIn(ids: Collection<String>): List<User> = userJpaRepository.findAllById(ids)
 }

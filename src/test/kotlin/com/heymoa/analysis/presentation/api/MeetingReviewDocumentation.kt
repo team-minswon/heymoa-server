@@ -4,7 +4,9 @@ import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
+import com.heymoa.support.docs.assigneeFields
 import com.heymoa.support.docs.docsField
+import com.heymoa.support.docs.dueField
 import com.heymoa.support.docs.tsidField
 import org.springframework.restdocs.payload.JsonFieldType
 import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
@@ -22,8 +24,8 @@ internal object MeetingReviewDocumentation {
         fieldWithPath("data.items[].content").description("검토한 내용").docsField(JsonFieldType.STRING, minLength = 1),
         fieldWithPath("data.items[].included").description("검토 대상 포함 여부").type(JsonFieldType.BOOLEAN),
         fieldWithPath("data.items[].edited").description("사람이 수정한 항목 여부").type(JsonFieldType.BOOLEAN),
-        text("data.items[].assigneeText", "담당 원문. 미지정은 null", nullable = true),
-        text("data.items[].dueText", "기한 원문. 미지정은 null", nullable = true),
+        *assigneeFields("data.items[].assignee", "할 일 담당. 회의 라벨은 조회 시점 화자 지정으로 풉니다. 없으면 null"),
+        dueField("data.items[].due"),
         tsidField(
             "data.items[].authoredByUserId",
             "사람 추가 항목의 작성자. 원본 복사 항목은 null",
@@ -55,8 +57,13 @@ internal object MeetingReviewDocumentation {
         fieldWithPath("kind").description("추가할 항목 종류")
             .docsField(JsonFieldType.STRING, enumValues = ProposalKind.entries.map { it.name }),
         text("content", "사람이 작성한 내용"),
-        text("assigneeText", "담당 원문. 추정 정규화하지 않습니다", optional = true, nullable = true),
-        text("dueText", "기한 원문. 추정 정규화하지 않습니다", optional = true, nullable = true),
+        *assigneeFields(
+            "assignee",
+            "할 일 담당. 사람은 {type: USER|GUEST, id}, 회의 라벨은 {type: SPEAKER_LABEL, label}",
+            request = true,
+            keys = listOf("id", "label"),
+        ),
+        dueField("due", "할 일 기한 날짜", request = true),
         fieldWithPath("citations").description("선택한 같은 회의 전사. 생략 시 빈 목록")
             .docsField(JsonFieldType.ARRAY, optional = true),
         tsidField(
@@ -81,8 +88,13 @@ internal object MeetingReviewDocumentation {
         text("content", "생략 시 유지. null과 빈 내용은 거절합니다", optional = true),
         fieldWithPath("included").description("포함/제외. 생략 시 유지, null은 거절합니다")
             .docsField(JsonFieldType.BOOLEAN, optional = true),
-        text("assigneeText", "생략 시 유지, null은 해제, 빈 문자열은 거절합니다", optional = true, nullable = true),
-        text("dueText", "생략 시 유지, null은 해제, 빈 문자열은 거절합니다", optional = true, nullable = true),
+        *assigneeFields(
+            "assignee",
+            "생략 시 유지, null은 해제. 모양은 추가와 같습니다",
+            request = true,
+            keys = listOf("id", "label"),
+        ),
+        dueField("due", "생략 시 유지, null은 해제", request = true),
     )
 
     private fun number(path: String, description: String) = fieldWithPath(path).description(description)

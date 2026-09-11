@@ -55,7 +55,7 @@ class ReadActionContextService(
         }
         val ids = item.citations.map { it.segmentId }.toSet()
         if (ids.isEmpty()) throw ActionContextConflictException()
-        val itemCharacters = size(item.content) + size(item.assigneeText) + size(item.dueText)
+        val itemCharacters = size(item.content)
         if (ids.size > query.maxSegments || itemCharacters > query.maxCharacters) {
             throw ActionContextLimitExceededException()
         }
@@ -98,5 +98,5 @@ class ReadActionContextService(
     }
 
     private fun characters(segment: ActionContextSegment) = size(segment.text) + (segment.name?.let(::size) ?: 0)
-    private fun size(text: String?) = text?.codePointCount(0, text.length) ?: 0
+    private fun size(text: String) = text.codePointCount(0, text.length)
 }

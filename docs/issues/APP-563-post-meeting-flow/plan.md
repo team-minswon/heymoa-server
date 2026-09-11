@@ -148,6 +148,24 @@ UNCERTAIN 은 검토 화면 표시로만 둔다.
 - 검증: `./gradlew test --tests '*MeetingReview*' --tests '*MeetingAnalysis*' --tests '*Diarization*' --tests '*EndMeeting*' --tests '*Approv*'`
   과 `clean openapi3` — `POST …/meeting-review` 가 빠지고 흐름 상태·재요청 경로가 더해진다
 
+### 2-5. 담당·기한 구조화
+
+한 커밋이다. 저장 모양이 바뀌면 검토 항목·할 일·지식 조회·action-context·개념 요약 입력이 한꺼번에 컴파일 경계를 넘는다. 모양은 APP-569
+spec `a549e0f` 의 `PersonAssigneeBody`·`SpeakerLabelAssigneeBody`·`CalendarDate` 와 같다.
+
+- 저장: 검토 항목·할 일·할 일 이력의 `assignee_text`·`due_text` 를 `assignee_type`(USER·GUEST·SPEAKER_LABEL)·`assignee_id`
+  (사람 id, 회의 라벨이면 노트 id)·`assignee_label`·`due_date DATE` 로 바꾼다(V46 제자리). 도메인은 담당 값 객체 하나와 `LocalDate`
+- 입력: 검토 항목 추가·수정은 사람(`USER`·`GUEST` + id)·회의 라벨(`SPEAKER_LABEL` + label, 노트는 경로의 노트)·없음, 기한은 날짜.
+  할 일이 아닌 항목의 담당·기한과 워크스페이스 밖 사람은 400. 수정의 생략은 유지, null 은 해제
+- 할 일 API: 생성은 사람·없음만 받는다. 수정은 읽은 회의 라벨(`{type, noteId, label}`)을 그대로 보내 유지할 수 있고, 새로 고르는 것은 사람뿐이다
+- 조회 풀이: 담당 풀이 핸들러가 사람 담당에는 조회 시점 이름을 붙이고, 회의 라벨 담당은 그 노트에서 그 라벨의 발화마다 발화별 지정 →
+  라벨 지정 순으로 참여자를 찾아 모두 한 참여자면 그 계정·임시 참여자로, 아니면 노트·라벨 그대로 내린다. 응답은 사람 `{type, id, name}`,
+  라벨 `{type, noteId, label}`
+- 확정은 검토 항목의 담당·기한을 그대로 할 일로 옮긴다(확정 때 풀이 없음)
+- action-context 의 문자 한도는 내용·전사·발화별 이름만 센다. 담당·기한은 구조값이라 뺐다
+- 검증: `./gradlew test --tests '*MeetingReview*' --tests '*ProjectTask*' --tests '*Approv*' --tests '*ActionContext*' --tests '*ProjectKnowledge*' --tests '*ProjectSummary*' --tests '*AssigneeHandler*'`
+  과 `clean openapi3` — 담당·기한 필드 모양이 바뀐다
+
 ## 2단계 남은 조각
 
 spec 이 `docs/app-563/post-meeting-flow @ 2d08d80` 에서 간소화안으로 바뀌었다 — 확정 전 비교와 확정 뒤 재점검이 없고, 사람이 검토에서

@@ -4,13 +4,18 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
 import com.heymoa.analysis.application.AddMeetingReviewItemService
+import com.heymoa.analysis.application.AssigneeHandler
 import com.heymoa.analysis.application.GetMeetingReviewService
 import com.heymoa.analysis.application.UpdateMeetingReviewItemService
+import com.heymoa.analysis.application.dto.AssigneeChange
+import com.heymoa.analysis.application.dto.DueChange
 import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
-import com.heymoa.analysis.application.dto.ReviewTextChange
+import com.heymoa.analysis.application.dto.ResolvedAssignee
 import com.heymoa.analysis.application.dto.UpdateMeetingReviewItemCommand
 import com.heymoa.analysis.application.exception.MeetingReviewConflictException
 import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
+import com.heymoa.analysis.domain.Assignee
+import com.heymoa.analysis.domain.AssigneeType
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.analysis.domain.ReviewOriginalProposalRef
@@ -25,6 +30,7 @@ import com.heymoa.support.docs.tsidParameter
 import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
 import io.mockk.verify
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
 import org.springframework.http.HttpMethod
@@ -37,6 +43,7 @@ import org.springframework.restdocs.snippet.Snippet
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.time.LocalDate
 
 @WebMvcTest(MeetingReviewController::class)
 @WithMockMember
@@ -47,6 +54,9 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
 
     @MockkBean private lateinit var update: UpdateMeetingReviewItemService
 
+    @MockkBean private lateinit var assignees: AssigneeHandler
+
+    private val due = LocalDate.parse("2026-09-18")
     private val snapshot = MeetingReviewSnapshot(
         DocsFixtures.ANALYSIS_ID,
         2,
@@ -54,23 +64,35 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
             MeetingReviewItem(
                 DocsFixtures.MEETING_ITEM_ID, 1, ProposalKind.ACTION_ITEM, "검토한 업무", true,
                 listOf(ReviewCitation(DocsFixtures.SEGMENT_ID, CitationRole.SUPPORTS)),
-                ReviewOriginalProposalRef(DocsFixtures.SESSION_ID, 1), null, false, null, "다음 회의 전",
+                ReviewOriginalProposalRef(
+                    DocsFixtures.SESSION_ID,
+                    1,
+                ),
+                null, false, Assignee.user(DocsFixtures.MEMBER_ID), due,
             ),
         ),
     )
     private val addBody = """{"expectedReviewVersion":1,"kind":"ACTION_ITEM","content":"검토한 업무",
-        "assigneeText":null,"dueText":"다음 회의 전",
+        "assignee":{"type":"USER","id":"${DocsFixtures.MEMBER_ID}"},"due":"2026-09-18",
         "citations":[{"segmentId":"${DocsFixtures.SEGMENT_ID}","role":"SUPPORTS"}]}"""
     private val updateBody = """{"expectedReviewVersion":1,"expectedItemRevision":1,"content":"검토한 업무",
-        "included":true,"assigneeText":null,"dueText":"다음 회의 전"}"""
+        "included":true,"assignee":null,"due":"2026-09-18"}"""
     private val command = UpdateMeetingReviewItemCommand(
         1,
         1,
         "검토한 업무",
         true,
-        ReviewTextChange(null),
-        ReviewTextChange("다음 회의 전"),
+        AssigneeChange(null),
+        DueChange(due),
     )
+
+    @BeforeEach
+    fun resolveAssignees() {
+        every { assignees.resolve(any()) } returns mapOf(
+            Assignee.user(DocsFixtures.MEMBER_ID) to
+                ResolvedAssignee.Person(AssigneeType.USER, DocsFixtures.MEMBER_ID, "민수"),
+        )
+    }
 
     @Test fun `멤버의 저장 검토본 조회를 문서화합니다`() {
         every { get(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) } returns snapshot
@@ -87,8 +109,8 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
                 ProposalKind.ACTION_ITEM,
                 "검토한 업무",
                 listOf(ReviewCitation(DocsFixtures.SEGMENT_ID, CitationRole.SUPPORTS)),
-                null,
-                "다음 회의 전",
+                Assignee.user(DocsFixtures.MEMBER_ID),
+                due,
             )
         } returns snapshot
         perform("createMeetingReviewItem", HttpMethod.POST, "/items", addBody, 201)
@@ -100,8 +122,8 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
                 ProposalKind.ACTION_ITEM,
                 "검토한 업무",
                 listOf(ReviewCitation(DocsFixtures.SEGMENT_ID, CitationRole.SUPPORTS)),
-                null,
-                "다음 회의 전",
+                Assignee.user(DocsFixtures.MEMBER_ID),
+                due,
             )
         }
     }

@@ -1,10 +1,12 @@
 package com.heymoa.project.presentation.api.dto
 
+import com.heymoa.analysis.presentation.api.dto.AssigneeResponse
 import com.heymoa.project.application.dto.ProjectKnowledgeItem
 import com.heymoa.project.application.dto.ProjectKnowledgeRelationsResult
 import com.heymoa.project.application.dto.TraversedKnowledgeRelation
 import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.proposal.domain.ProposalKind
+import java.time.LocalDate
 
 /** 몇 번째 홉에서 닿았는지가 붙은 관계. 근거는 싣지 않는다 — 필요하면 항목 상세가 낸다. */
 data class TraversedRelationResponse(
@@ -44,8 +46,8 @@ data class TraversedItemResponse(
     val content: String,
     val current: Boolean,
     val taskStatus: KnowledgeTaskStatus?,
-    val assigneeText: String?,
-    val dueText: String?,
+    val assignee: AssigneeResponse?,
+    val due: LocalDate?,
 ) {
     companion object {
         fun from(item: ProjectKnowledgeItem) = TraversedItemResponse(
@@ -54,8 +56,8 @@ data class TraversedItemResponse(
             item.content,
             item.current,
             item.taskStatus,
-            item.assigneeText,
-            item.dueText,
+            item.assignee?.let(AssigneeResponse::from),
+            item.due,
         )
     }
 }

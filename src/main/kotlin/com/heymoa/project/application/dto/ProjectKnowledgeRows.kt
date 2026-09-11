@@ -1,10 +1,12 @@
 package com.heymoa.project.application.dto
 
+import com.heymoa.analysis.domain.Assignee
 import com.heymoa.project.domain.KnowledgeEndpointKind
 import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.proposal.domain.ProposalKind
 import com.querydsl.core.annotations.QueryProjection
 import java.time.Instant
+import java.time.LocalDate
 
 /**
  * 프로젝트 지식 조회가 표에서 그대로 뽑는 한 줄들.
@@ -28,8 +30,8 @@ data class ProjectTaskRow @QueryProjection constructor(
     val revision: Long,
     val content: String,
     val taskStatus: KnowledgeTaskStatus,
-    val assigneeText: String?,
-    val dueText: String?,
+    val assignee: Assignee?,
+    val due: LocalDate?,
 )
 
 data class KnowledgeRelationRow @QueryProjection constructor(

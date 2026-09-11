@@ -16,6 +16,7 @@ import jakarta.persistence.Table
 import org.hibernate.annotations.Fetch
 import org.hibernate.annotations.FetchMode
 import java.time.Instant
+import java.time.LocalDate
 
 @Entity
 @Table(name = "meeting_review_items")
@@ -47,12 +48,12 @@ class MeetingReviewItemRecord private constructor(
     var edited: Boolean = item.edited
         protected set
 
-    @Column(columnDefinition = "TEXT")
-    var assigneeText: String? = item.assigneeText
+    @Embedded
+    var assignee: Assignee? = item.assignee
         protected set
 
-    @Column(columnDefinition = "TEXT")
-    var dueText: String? = item.dueText
+    @Column(name = "due_date")
+    var due: LocalDate? = item.due
         protected set
 
     /** 확정이 이 항목을 편입한 할 일과 그 판. 할 일 항목이거나 할 일 변경의 지지 항목일 때만 있다. */
@@ -93,8 +94,8 @@ class MeetingReviewItemRecord private constructor(
         originalProposalRef,
         authoredByUserId,
         edited,
-        assigneeText,
-        dueText,
+        assignee,
+        due,
     )
 
     fun update(next: MeetingReviewItem) {
@@ -107,8 +108,8 @@ class MeetingReviewItemRecord private constructor(
         citations.clear()
         citations.addAll(next.citations)
         edited = next.edited
-        assigneeText = next.assigneeText
-        dueText = next.dueText
+        assignee = next.assignee
+        due = next.due
     }
 
     companion object {

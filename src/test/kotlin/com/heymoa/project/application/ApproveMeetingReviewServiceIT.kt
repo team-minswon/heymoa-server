@@ -1,6 +1,7 @@
 package com.heymoa.project.application
 
 import com.heymoa.analysis.application.MeetingReviewRepository
+import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
@@ -88,7 +89,7 @@ class ApproveMeetingReviewServiceIT(
                 ).id,
             )
         }
-        action = item(ProposalKind.ACTION_ITEM, "새 업무", segmentIds[0], true, assignee = "민수")
+        action = item(ProposalKind.ACTION_ITEM, "새 업무", segmentIds[0], true, assignee = Assignee.user(f.userId))
         decision = item(ProposalKind.DECISION, "바뀐 결정", segmentIds[1], true)
         excluded = item(ProposalKind.INSIGHT, "뺀 항목", segmentIds[1], false)
         review = reviews.save(MeetingReview.create(f.noteId, listOf(action, decision, excluded)))
@@ -113,7 +114,7 @@ class ApproveMeetingReviewServiceIT(
         assertThat(result.approvalVersion).isEqualTo(before + 1)
         val taskRef = result.items.single { it.review.itemId == action.itemId }.approved
         assertThat(requireNotNull(knowledge.findTask(f.projectId, taskRef.itemId)).values())
-            .isEqualTo(ProjectTask.Values("새 업무", KnowledgeTaskStatus.OPEN, "민수", null))
+            .isEqualTo(ProjectTask.Values("새 업무", KnowledgeTaskStatus.OPEN, Assignee.user(f.userId), null))
         assertThat(taskRevisions.findAll().filter { it.taskId == taskRef.itemId }.map { it.approvalId })
             .containsExactly(command.requestId)
         assertThat(result.items.map { it.review.itemId }).containsExactlyInAnyOrder(action.itemId, decision.itemId)
@@ -182,7 +183,7 @@ class ApproveMeetingReviewServiceIT(
         content: String,
         segmentId: String,
         included: Boolean,
-        assignee: String? = null,
+        assignee: Assignee? = null,
     ) = MeetingReviewItem(
         TSID.Factory.getTsid().toString(),
         1,
@@ -192,6 +193,6 @@ class ApproveMeetingReviewServiceIT(
         listOf(ReviewCitation(segmentId, CitationRole.SUPPORTS)),
         null,
         f.userId,
-        assigneeText = assignee,
+        assignee = assignee,
     )
 }

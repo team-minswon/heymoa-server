@@ -3,14 +3,17 @@ package com.heymoa.analysis.presentation.api
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
+import com.heymoa.analysis.application.AssigneeHandler
 import com.heymoa.analysis.application.ReadActionContextService
 import com.heymoa.analysis.application.dto.ActionContext
 import com.heymoa.analysis.application.dto.ActionContextQuery
 import com.heymoa.analysis.application.dto.ActionContextSegment
+import com.heymoa.analysis.application.dto.ResolvedAssignee
 import com.heymoa.analysis.application.exception.ActionContextConflictException
 import com.heymoa.analysis.application.exception.ActionContextLimitExceededException
 import com.heymoa.analysis.application.exception.ActionContextSourceUnavailableException
 import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
+import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.analysis.domain.ReviewOriginalProposalRef
@@ -21,8 +24,10 @@ import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
+import com.heymoa.support.docs.assigneeFields
 import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.docsParameter
+import com.heymoa.support.docs.dueField
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
 import com.ninjasquad.springmockk.MockkBean
@@ -39,10 +44,13 @@ import org.springframework.restdocs.request.RequestDocumentation.pathParameters
 import org.springframework.restdocs.request.RequestDocumentation.queryParameters
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.time.LocalDate
 
 @WebMvcTest(ActionContextController::class)
 class ActionContextControllerDocsTest : AbstractDocsTest() {
     @MockkBean private lateinit var read: ReadActionContextService
+
+    @MockkBean private lateinit var assignees: AssigneeHandler
 
     private val note = DocsFixtures.NOTE_ID
     private val item = DocsFixtures.MEETING_ITEM_ID
@@ -55,6 +63,9 @@ class ActionContextControllerDocsTest : AbstractDocsTest() {
     @Test
     fun `제한 전사와 별도 화자 연결 사실의 내부 조회 계약을 생성합니다`() {
         val query = ActionContextQuery(user, workspace, project, note, item, 2, 2, 40, 20_000)
+        every { assignees.resolve(any()) } returns mapOf(
+            Assignee.speaker(note, "S1") to ResolvedAssignee.SpeakerLabel(note, "S1"),
+        )
         every { read(query) } returns ActionContext(
             project,
             note,
@@ -69,6 +80,8 @@ class ActionContextControllerDocsTest : AbstractDocsTest() {
                 listOf(ReviewCitation(segment, CitationRole.SUPPORTS)),
                 ReviewOriginalProposalRef(item, 1),
                 user,
+                assignee = Assignee.speaker(note, "S1"),
+                due = LocalDate.parse("2026-09-18"),
             ),
             listOf(ActionContextSegment(segment, 5, "직접 인용 원문", "S1", true, user, note, user, "확인된 이름")),
             false,
@@ -157,7 +170,7 @@ class ActionContextControllerDocsTest : AbstractDocsTest() {
             ),
         parameterWithName("maxSegments").description("직접 근거를 포함한 최대 전사 수. 기본 40")
             .docsParameter(optional = true, minimum = 1, maximum = ActionContextRequest.MAX_SEGMENTS, format = "int32"),
-        parameterWithName("maxCharacters").description("내용·담당·기한 원문·전사·발화별 이름의 Unicode code point 한도. 기본 20000")
+        parameterWithName("maxCharacters").description("내용·전사·발화별 이름의 Unicode code point 한도. 기본 20000")
             .docsParameter(
                 optional = true,
                 minimum = 1,
@@ -183,7 +196,8 @@ class ActionContextControllerDocsTest : AbstractDocsTest() {
             .docsField(JsonFieldType.OBJECT, nullable = true),
         tsidField("data.item.originalProposalRef.proposalId", "원장 명제", item).optional(),
         number("data.item.originalProposalRef.revision", "원장 판").optional(),
-        text("data.item.assigneeText", "현재 검토 담당 표현", true), text("data.item.dueText", "현재 검토 기한 표현", true),
+        *assigneeFields("data.item.assignee", "현재 검토 담당. 회의 라벨은 조회 시점 화자 지정으로 풉니다"),
+        dueField("data.item.due", "현재 검토 기한"),
         fieldWithPath("data.utterances").description("직접 근거와 제한 주변. 중복 없이 sequence 오름차순").type(JsonFieldType.ARRAY),
         tsidField("data.utterances[].id", "전사", segment), number("data.utterances[].sequence", "저장 순서"),
         text("data.utterances[].text", "원문. 문장 중간을 잘라 반환하지 않습니다"),
