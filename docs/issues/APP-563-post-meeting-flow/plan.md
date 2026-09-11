@@ -202,6 +202,15 @@ APP-569 `a549e0f` 의 `MeetingRelationsBody` 셋을 받는다. 서버는 관계 
   `endsTarget` 은 저장하지 않는다(끝낼 노드는 사람이 확정 본문으로 고른다)
 - 검증: `./gradlew test --tests '*MeetingAnalysis*' --tests '*ReceiveMeetingAnalysisCallback*' --tests '*Approv*' --tests '*MeetingReview*'`
 
+### 2-7-1. 확정의 원장 대조 제거
+
+확정은 검토본 판만 대조한다(사용자 결정, spec 의 "원본 대조를 두지 않는다"와 같다). 검토본을 만들 때 기억한 원장 명제 판이 앞서
+나갔거나 포함 항목의 명제가 철회됐다는 이유로 거절하던 `ReadMeetingReviewSnapshotHandler` 를 지운다. 회의 종료 뒤 늦은 실시간 분석
+실행이 원장을 바꾸면 다시 읽기·항목 수정·재요청 어느 것으로도 풀 수 없어 그 노트를 영구히 확정할 수 없었다.
+
+- 확정 기준 읽기는 검토본을 `findByNoteIdForUpdate` + `requireVersion` 으로만 읽는다. 원장 대조에만 쓰던 분석 원본 읽기도 뺀다
+- 검증: `./gradlew test --tests '*Approv*' --tests '*MeetingApproval*'`
+
 ## 2단계 남은 조각
 
 spec 이 `docs/app-563/post-meeting-flow @ 2d08d80` 에서 간소화안으로 바뀌었다 — 확정 전 비교와 확정 뒤 재점검이 없고, 사람이 검토에서

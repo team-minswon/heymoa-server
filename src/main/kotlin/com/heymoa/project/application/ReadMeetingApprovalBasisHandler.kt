@@ -3,8 +3,9 @@ package com.heymoa.project.application
 import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
 import com.heymoa.analysis.application.MeetingRelationsResultReader
 import com.heymoa.analysis.application.MeetingReviewAccessHandler
-import com.heymoa.analysis.application.ReadMeetingAnalysisSourceHandler
-import com.heymoa.analysis.application.ReadMeetingReviewSnapshotHandler
+import com.heymoa.analysis.application.MeetingReviewRepository
+import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
+import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
 import com.heymoa.common.domain.reject
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.exception.NoteNotFoundException
@@ -26,8 +27,7 @@ class ReadMeetingApprovalBasisHandler(
     private val notes: NoteRepository,
     private val projects: ProjectRepository,
     private val meetingAccess: MeetingReviewAccessHandler,
-    private val meetings: ReadMeetingAnalysisSourceHandler,
-    private val reviews: ReadMeetingReviewSnapshotHandler,
+    private val reviews: MeetingReviewRepository,
     private val analyses: MeetingAnalysisRequestRepository,
     private val results: MeetingRelationsResultReader,
     private val approvals: MeetingApprovalRepository,
@@ -48,11 +48,16 @@ class ReadMeetingApprovalBasisHandler(
         return requireNotNull(recorded.find(existing.id))
     }
 
-    /** 검토본 판과 최신 분석 요청의 RELATIONS 성공만 봅니다. 분석 뒤 검토본을 고쳤다는 이유로 거절하지 않습니다. */
+    /**
+     * 검토본 판과 최신 분석 요청의 RELATIONS 성공만 봅니다. 분석 뒤 검토본을 고쳤거나 원장 명제가 검토본 뒤에 바뀌었다는
+     * 이유로 거절하지 않습니다.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     operator fun invoke(command: ApproveMeetingReviewCommand): MeetingApprovalBasis {
         val project = lock(command)
-        val review = reviews(command.noteId, command.reviewRevision, meetings(command.requestedBy, command.noteId))
+        val current = reviews.findByNoteIdForUpdate(command.noteId) ?: throw MeetingReviewNotFoundException()
+        current.requireVersion(command.reviewRevision)
+        val review = MeetingReviewSnapshot.of(current)
         val relations = analyses.findLatestByNoteId(command.noteId)?.callbackBody?.let(results::relations)
         reject(
             MeetingApprovalConflictReason.REVIEW_ID_MISMATCH to (review.id != command.reviewId),
