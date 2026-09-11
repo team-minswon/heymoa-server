@@ -13,18 +13,13 @@ import com.heymoa.proposal.domain.TranscriptAnalysisRunStatus
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid
-import com.heymoa.transcription.application.TranscriptQueryDao
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.ninjasquad.springmockk.SpykBean
-import io.mockk.clearMocks
-import io.mockk.every
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
-import org.springframework.test.util.AopTestUtils
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
@@ -43,16 +38,15 @@ class ReadMeetingAnalysisSourceHandlerIT(
     private val runs: TranscriptAnalysisRunRepository,
     private val jdbc: org.springframework.jdbc.core.JdbcTemplate,
 ) : AbstractIntegrationTest() {
-    /** 요청 보관과 같은 격리 수준의 트랜잭션에서 원본을 읽습니다. */
-    private fun read(userId: String, noteId: String) = requireNotNull(
+    /** 요청 보관과 같은 격리 수준의 트랜잭션에서 원본을 읽습니다. [beforeRead] 는 같은 트랜잭션에서 읽기 전에 돕니다. */
+    private fun read(userId: String, noteId: String, beforeRead: () -> Unit = {}) = requireNotNull(
         TransactionTemplate(transactionManager).apply {
             isolationLevel = TransactionDefinition.ISOLATION_REPEATABLE_READ
-        }.execute { reader(userId, noteId) },
+        }.execute {
+            beforeRead()
+            reader(userId, noteId)
+        },
     )
-
-    // 전사 읽기와 다음 SELECT 사이에 실제 커밋을 넣어 격리 수준의 회귀를 검증합니다.
-    @SpykBean
-    private lateinit var transcriptDao: TranscriptQueryDao
 
     @Test
     fun `현재 raw 라벨이 성공 결과와 다르면 출처를 제공하지 않습니다`() {
@@ -153,7 +147,7 @@ class ReadMeetingAnalysisSourceHandlerIT(
     }
 
     @Test
-    fun `전사를 읽은 뒤 다른 트랜잭션이 성공해도 옛 원본에 새 반영 사실을 붙이지 않습니다`() {
+    fun `원본 트랜잭션이 스냅샷을 잡은 뒤 다른 트랜잭션이 성공해도 옛 원본에 새 반영 사실을 붙이지 않습니다`() {
         val fixture = fixtures.memberWithNote()
         val sessionId = requireNotNull(sessions.save(TranscriptionSession.create(fixture.noteId, Instant.now())).id)
         val segmentId = requireNotNull(
@@ -161,39 +155,38 @@ class ReadMeetingAnalysisSourceHandlerIT(
         )
         jobs.save(DiarizationJob.create(fixture.noteId).apply { recordSubmitted("snapshot", Instant.now()) })
         val pool = Executors.newSingleThreadExecutor()
-        every { transcriptDao.findAllByNoteId(fixture.noteId) } answers {
-            val read = callOriginal()
-            pool.submit {
-                TransactionTemplate(transactionManager).executeWithoutResult {
-                    val segment = requireNotNull(segments.findByNoteIdAndId(fixture.noteId, segmentId))
-                    segment.assignSpeaker("A")
-                    requireNotNull(jobs.findByProviderJobIdForUpdate("snapshot"))
-                        .completeMapping(listOf(DiarizationSegmentMapping(segmentId, "A")), Instant.now())
-                }
-                apply(
-                    ApplyTranscriptAnalysisRunCommand(
-                        fixture.noteId,
-                        TestTsid.of("after-source"),
-                        1,
-                        1,
-                        emptyList(),
-                        emptyList(),
-                    ),
-                )
-            }.get(10, TimeUnit.SECONDS)
-            read
-        }
-        try {
-            val old = read(fixture.userId, fixture.noteId)
-            assertThat(old.contents.utterances.single().speakerLabel).isNull()
-            assertThat(old.contents.diarization?.outcome).isNull()
-            assertThat(old.contents.diarization?.speakerSourceSegmentIds).isNull()
-            assertThat(old.contents.runs).isEmpty()
+        val old = try {
+            read(fixture.userId, fixture.noteId) {
+                // REPEATABLE_READ 는 첫 질의에서 스냅샷을 잡습니다. 그 뒤의 커밋이 원본 읽기에 섞이면 격리가 깨진 것입니다
+                jdbc.queryForObject("SELECT 1", Int::class.java)
+                pool.submit {
+                    TransactionTemplate(transactionManager).executeWithoutResult {
+                        val segment = requireNotNull(segments.findByNoteIdAndId(fixture.noteId, segmentId))
+                        segment.assignSpeaker("A")
+                        requireNotNull(jobs.findByProviderJobIdForUpdate("snapshot"))
+                            .completeMapping(listOf(DiarizationSegmentMapping(segmentId, "A")), Instant.now())
+                    }
+                    apply(
+                        ApplyTranscriptAnalysisRunCommand(
+                            fixture.noteId,
+                            TestTsid.of("after-source"),
+                            1,
+                            1,
+                            emptyList(),
+                            emptyList(),
+                        ),
+                    )
+                }.get(10, TimeUnit.SECONDS)
+            }
         } finally {
-            clearMocks(AopTestUtils.getUltimateTargetObject<TranscriptQueryDao>(transcriptDao), answers = true)
             pool.shutdown()
             check(pool.awaitTermination(10, TimeUnit.SECONDS))
         }
+        assertThat(old.contents.utterances.single().speakerLabel).isNull()
+        assertThat(old.contents.diarization?.outcome).isNull()
+        assertThat(old.contents.diarization?.speakerSourceSegmentIds).isNull()
+        assertThat(old.contents.runs).isEmpty()
+
         val fresh = read(fixture.userId, fixture.noteId)
         assertThat(fresh.contents.utterances.single().speakerLabel).isEqualTo("A")
         assertThat(fresh.contents.diarization?.speakerSourceSegmentIds).containsExactly(segmentId)
