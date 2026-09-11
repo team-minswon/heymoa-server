@@ -3,14 +3,12 @@ package com.heymoa.project.infra.persistence
 import com.heymoa.analysis.domain.MeetingReviewItemRecord
 import com.heymoa.analysis.domain.QMeetingReview.Companion.meetingReview
 import com.heymoa.analysis.domain.QMeetingReviewItemRecord
-import com.heymoa.note.domain.QNote.Companion.note
 import com.heymoa.project.application.ProjectKnowledgeRepository
 import com.heymoa.project.domain.KnowledgeRelation
 import com.heymoa.project.domain.ProjectTask
 import com.heymoa.project.domain.ProjectTaskRevision
 import com.heymoa.project.domain.QMeetingApproval.Companion.meetingApproval
 import com.heymoa.proposal.domain.ProposalKind
-import com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.stereotype.Repository
@@ -45,14 +43,6 @@ class ProjectKnowledgeRepositoryImpl(
 
     override fun findTask(projectId: String, taskId: String): ProjectTask? =
         tasks.findByProjectIdAndId(projectId, taskId)
-
-    override fun segmentsInProject(projectId: String, segmentIds: Collection<String>): Set<String> {
-        if (segmentIds.isEmpty()) return emptySet()
-        val s = transcriptSegment
-        return query.select(s.id).from(s).join(note).on(note.id.eq(s.noteId))
-            .where(note.projectId.eq(projectId), s.id.`in`(segmentIds))
-            .fetch().filterNotNull().toSet()
-    }
 
     override fun saveTask(task: ProjectTask): ProjectTask = tasks.save(task)
 

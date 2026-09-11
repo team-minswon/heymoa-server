@@ -88,14 +88,14 @@ class Fixtures(
     fun note(project: Project, title: String = "회의"): Note =
         noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), title))
 
-    /**
-     * 회의 분석 요청 하나. 요청 본문은 [MeetingAnalysisRequestReader] 가, callback 은 [MeetingAnalysisResponseReader] 가
-     * 읽을 최소 모양이다. `callback = false` 면 종결 전 요청이다. RELATIONS 만 [relations] 로 바꿀 수 있다.
-     */
     // 분석 성공 콜백이 만드는 검토본 1판을 그 노트의 원장 명제로 만듭니다. 이미 있으면 그대로입니다.
     fun meetingReview(noteId: String): MeetingReviewSnapshot =
         requireNotNull(TransactionTemplate(transactionManager).execute { createMeetingReview.ensure(noteId) })
 
+    /**
+     * 회의 분석 요청 하나. 요청 본문은 [MeetingAnalysisRequestReader] 가, callback 은 [MeetingAnalysisResponseReader] 가
+     * 읽을 최소 모양이다. `callback = false` 면 종결 전 요청이다. RELATIONS 만 [relations] 로 바꿀 수 있다.
+     */
     fun meetingAnalysis(
         note: Note,
         userId: String,
@@ -181,8 +181,9 @@ class Fixtures(
         taskStatus: KnowledgeTaskStatus = KnowledgeTaskStatus.OPEN,
         approvalId: String? = null,
         changedBy: String = io.hypersistence.tsid.TSID.Factory.getTsid().toString(),
+        assignee: com.heymoa.analysis.domain.Assignee? = null,
     ): ProjectTask {
-        val task = projectKnowledgeRepository.saveTask(ProjectTask.create(projectId, content, taskStatus))
+        val task = projectKnowledgeRepository.saveTask(ProjectTask.create(projectId, content, taskStatus, assignee))
         val revision = approvalId?.let { ProjectTaskRevision.byApproval(task, it) }
             ?: ProjectTaskRevision.byMember(task, changedBy)
         projectKnowledgeRepository.saveTaskRevision(revision)

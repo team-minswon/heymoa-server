@@ -10,9 +10,6 @@ interface ProjectKnowledgeRepository {
     /** 이 프로젝트에 편입된 지식 노드. 확정된 검토본의 포함 항목 중 할 일이 아닌 것이다. */
     fun findNode(projectId: String, itemId: String): MeetingReviewItemRecord?
     fun findTask(projectId: String, taskId: String): ProjectTask?
-
-    /** 준 발화 중 이 프로젝트의 노트에 속한 것. */
-    fun segmentsInProject(projectId: String, segmentIds: Collection<String>): Set<String>
     fun saveTask(task: ProjectTask): ProjectTask
     fun saveTaskRevision(revision: ProjectTaskRevision): ProjectTaskRevision
     fun saveRelation(relation: KnowledgeRelation): KnowledgeRelation

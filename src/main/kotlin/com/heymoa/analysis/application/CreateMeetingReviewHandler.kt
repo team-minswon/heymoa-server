@@ -25,16 +25,19 @@ class CreateMeetingReviewHandler(
     private val proposals: ProposalViewerQueryDao,
     private val lifecycle: MeetingReviewLifecycleLog,
 ) {
-    /** 할 일 항목 1판의 담당·기한은 분석이 낸 값입니다. 후보는 검토본에 싣지 않습니다. */
+    /**
+     * 할 일 항목 1판의 담당·기한은 분석이 낸 값입니다. 후보는 검토본에 싣지 않습니다.
+     * 요청 뒤 늦은 실행이 명제 판을 올려도 같은 명제에 붙도록 판 없이 명제 ID 로 맞춥니다.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     fun ensure(
         noteId: String,
         assignments: List<MeetingRelationsResult.Assignment> = emptyList(),
     ): MeetingReviewSnapshot {
         reviews.findByNoteId(noteId)?.let { return MeetingReviewSnapshot.of(it) }
-        val byProposal = assignments.associateBy { it.proposal.proposalId to it.proposal.revision }
+        val byProposal = assignments.associateBy { it.proposal.proposalId }
         val items = proposals.findAllByNoteId(noteId).proposals.map { proposal ->
-            val assignment = byProposal[proposal.proposalId to proposal.revision]
+            val assignment = byProposal[proposal.proposalId]
                 ?.takeIf { proposal.kind == ProposalKind.ACTION_ITEM }
             MeetingReviewItem(
                 TSID.Factory.getTsid().toString(),

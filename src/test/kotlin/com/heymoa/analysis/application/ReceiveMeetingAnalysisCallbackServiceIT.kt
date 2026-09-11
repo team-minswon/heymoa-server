@@ -11,7 +11,9 @@ import com.heymoa.note.application.NoteRepository
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
 import com.heymoa.proposal.domain.CitationRole
+import com.heymoa.proposal.domain.ProposalKey
 import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.proposal.domain.operation.AmendOperation
 import com.heymoa.proposal.domain.operation.Citation
 import com.heymoa.proposal.domain.operation.CreateOperation
 import com.heymoa.proposal.domain.operation.ProposalDelta
@@ -105,6 +107,26 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
         }
         assertThat(action.assignee).isNull()
         assertThat(action.due).isEqualTo(LocalDate.parse("2026-09-25"))
+    }
+
+    @Test
+    fun `요청 뒤 늦은 실행이 명제 판을 올려도 같은 명제의 담당·기한이 검토본에 들어갑니다`() {
+        val meeting = meeting()
+        val target = ProposalKey(meeting.action["proposalId"].textValue(), meeting.action["revision"].longValue())
+        val amend = ProposalDelta(AmendOperation, target, null, "고친 내용", emptyList(), emptyList(), "{}", "{}")
+        val runId = TSID.Factory.getTsid().toString()
+        apply(ApplyTranscriptAnalysisRunCommand(meeting.noteId, runId, 1, 1, listOf(amend), emptyList()))
+        val speaker = """{"type":"SPEAKER","speakerId":"label:S1"}"""
+        val body = callback(meeting, listOf(assignment(meeting.action, speaker, "\"2026-09-18\"")))
+
+        receive(meeting.requestId, callbackReader.read(body))
+
+        val action = requireNotNull(reviews.findByNoteId(meeting.noteId)).items.single {
+            it.kind == ProposalKind.ACTION_ITEM
+        }
+        assertThat(action.originalProposalRef?.revision).isEqualTo(target.revision + 1)
+        assertThat(action.assignee).isEqualTo(Assignee.speaker(meeting.noteId, "S1"))
+        assertThat(action.due).isEqualTo(LocalDate.parse("2026-09-18"))
     }
 
     private data class Meeting(

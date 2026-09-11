@@ -24,6 +24,10 @@ data class MeetingRelationsResultRequest(
     @field:Valid val projectRelations: List<ProjectRelation> = emptyList(),
     @field:Valid val taskChanges: List<TaskChange> = emptyList(),
 ) {
+    @JsonIgnore
+    @AssertTrue(message = "ASSIGNMENT_DUPLICATED")
+    fun isAssignmentsDistinct() = assignments.distinctBy { it.proposal.proposalId }.size == assignments.size
+
     fun toResult() = MeetingRelationsResult(
         contexts.map { it.toContext() },
         relations.map { it.toRelation() },

@@ -332,7 +332,7 @@ CREATE TABLE note_agendas
 (
   id         VARCHAR(13)                 NOT NULL,
   note_id    VARCHAR(13)                 NOT NULL,
-  content    TEXT                        NOT NULL,
+  content    VARCHAR(1000)               NOT NULL,
   created_by VARCHAR(13)                 NOT NULL,
   created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL,
   updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL,

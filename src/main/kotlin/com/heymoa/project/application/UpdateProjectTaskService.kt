@@ -1,6 +1,8 @@
 package com.heymoa.project.application
 
 import com.heymoa.analysis.application.AssigneeHandler
+import com.heymoa.analysis.application.dto.ResolvedAssignee
+import com.heymoa.analysis.domain.Assignee
 import com.heymoa.project.application.dto.ProjectTaskResult
 import com.heymoa.project.application.dto.UpdateProjectTaskCommand
 import com.heymoa.project.application.exception.ProjectKnowledgeItemInvalidException
@@ -33,13 +35,15 @@ class UpdateProjectTaskService(
             ?: throw ProjectNotFoundException()
         val task =
             knowledge.findTask(command.projectId, command.taskId) ?: throw ProjectKnowledgeItemNotFoundException()
-        command.assignee?.let {
-            if (it != task.assignee && !assignees.assignable(command.workspaceId, null, it)) {
-                throw ProjectKnowledgeItemInvalidException()
-            }
+        val stored = task.assignee
+        val assignee = keepLabel(stored, command.assignee)
+        val next = ProjectTask.Values(command.content, command.taskStatus, assignee, command.due)
+        // 판 충돌을 담당 검사보다 먼저 봅니다. 검사가 실패하면 트랜잭션이 되돌려 바꾼 값은 남지 않습니다
+        val changed = task.revise(command.expectedRevision, next)
+        if (assignee != null && assignee != stored && !assignees.assignable(command.workspaceId, null, assignee)) {
+            throw ProjectKnowledgeItemInvalidException()
         }
-        val next = ProjectTask.Values(command.content, command.taskStatus, command.assignee, command.due)
-        if (task.revise(command.expectedRevision, next)) {
+        if (changed) {
             knowledge.saveTaskRevision(ProjectTaskRevision.byMember(task, command.userId))
             project.advanceApproval()
             log.info(
@@ -52,5 +56,12 @@ class UpdateProjectTaskService(
             )
         }
         return ProjectTaskResult.from(task, assignees.resolve(listOfNotNull(task.assignee)))
+    }
+
+    /** 회의 라벨 담당은 조회에서 사람으로 풀려 나갑니다. 읽은 그 사람을 그대로 보내면 저장된 라벨을 유지합니다. */
+    private fun keepLabel(stored: Assignee?, sent: Assignee?): Assignee? {
+        if (stored == null || stored.person || sent == null || !sent.person) return sent
+        val resolved = assignees.resolve(listOf(stored))[stored] as? ResolvedAssignee.Person
+        return if (resolved != null && resolved.type == sent.type && resolved.id == sent.id) stored else sent
     }
 }

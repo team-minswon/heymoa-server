@@ -19,7 +19,7 @@ class NoteAgenda private constructor(
     @Column(length = 13)
     val id: String? = null
 
-    @Column(columnDefinition = "TEXT", nullable = false)
+    @Column(length = MAX_CONTENT_LENGTH, nullable = false)
     var content: String = content
         protected set
 
@@ -33,6 +33,8 @@ class NoteAgenda private constructor(
     }
 
     companion object {
+        const val MAX_CONTENT_LENGTH = 1_000
+
         fun create(noteId: String, createdBy: String, content: String) = NoteAgenda(noteId, createdBy, content)
     }
 }

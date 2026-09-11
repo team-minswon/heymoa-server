@@ -10,6 +10,7 @@ import com.heymoa.note.application.UpdateNoteAgendaService
 import com.heymoa.note.application.dto.NoteAgendaResult
 import com.heymoa.note.application.exception.NoteAgendaFrozenException
 import com.heymoa.note.application.exception.NoteAgendaNotFoundException
+import com.heymoa.note.domain.NoteAgenda
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
@@ -175,6 +176,13 @@ class NoteAgendaControllerDocsTest : AbstractDocsTest() {
             post(agendas, note).contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
                 .content("""{"content":" "}"""),
         ).andDocumentError(400, "BAD_REQUEST", "createNoteAgenda_BadRequest", "사전 안건 생성", listOf(noteParameter()))
+
+        for (content in listOf("　", "가".repeat(NoteAgenda.MAX_CONTENT_LENGTH + 1))) {
+            mockMvc.perform(
+                post(agendas, note).contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                    .content("""{"content":"$content"}"""),
+            ).andExpect(status().isBadRequest)
+        }
     }
 
     private fun performWrite(

@@ -2,6 +2,7 @@ package com.heymoa.analysis.application
 
 import com.heymoa.analysis.infra.AnalysisDispatchExecutorConfig.Companion.ANALYSIS_DISPATCH_EXECUTOR
 import com.heymoa.analysis.infra.ai.AnalysisProperties
+import com.heymoa.common.domain.BaseException
 import com.heymoa.diarization.application.DiarizationJobRepository
 import com.heymoa.diarization.application.event.DiarizationCompletedEvent
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
@@ -39,9 +40,20 @@ class RequestMeetingAnalysisOnMeetingSettled(
     private fun submit(noteId: String) {
         if (!properties.autoRequest) return
         try {
-            executor.execute { handler.request(noteId) }
+            executor.execute { request(noteId) }
         } catch (error: TaskRejectedException) {
             log.warn("회의 분석 요청을 넘기지 못했습니다: noteId={}, reason={}", noteId, error.javaClass.simpleName)
+        }
+    }
+
+    /** executor 스레드에서 난 예외는 기본 핸들러가 stderr 로만 찍어 로그 수집에 남지 않으므로 여기서 남깁니다. */
+    private fun request(noteId: String) {
+        try {
+            handler.request(noteId)
+        } catch (error: BaseException) {
+            log.warn("회의 분석 자동 요청 실패: noteId={}, reason={}", noteId, error.javaClass.simpleName)
+        } catch (error: RuntimeException) {
+            log.error("회의 분석 자동 요청 실패: noteId={}", noteId, error)
         }
     }
 }
