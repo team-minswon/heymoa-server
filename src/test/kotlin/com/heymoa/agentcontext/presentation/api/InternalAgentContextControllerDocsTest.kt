@@ -91,7 +91,7 @@ class InternalAgentContextControllerDocsTest : AbstractDocsTest() {
                                         example = "2026-07-22T00:00:00Z",
                                     ),
                                 fieldWithPath("data.notes[].hasAnalysis")
-                                    .description("성공한 분석(요약) 존재 여부 — 깊이 읽을 노트 선별용")
+                                    .description("구형 성공 분석이나 검토본(새 흐름 분석 성공) 존재 여부 — 깊이 읽을 노트 선별용")
                                     .docsField(JsonFieldType.BOOLEAN, example = true),
                             ).toTypedArray(),
                         ),
@@ -164,7 +164,7 @@ class InternalAgentContextControllerDocsTest : AbstractDocsTest() {
                                 fieldWithPath("data.transcript[].startMs").description("발화 시작 시각 (ms)")
                                     .docsField(JsonFieldType.NUMBER, format = "int64", example = 0),
                                 fieldWithPath("data.analysis").optional()
-                                    .description("요약 3종 — 성공한 분석이 없으면 null")
+                                    .description("요약 3종 — 구형 성공 분석도 검토본도 없으면 null")
                                     .docsField(JsonFieldType.OBJECT, nullable = true, contractRequired = true),
                                 fieldWithPath("data.analysis.overview").optional().description("회의 개요 (markdown)")
                                     .docsField(JsonFieldType.STRING, contractRequired = true, example = "배포 이슈 논의…"),
@@ -181,6 +181,9 @@ class InternalAgentContextControllerDocsTest : AbstractDocsTest() {
                                         contractRequired = true,
                                         example = "- 다음 주 배포로 정했다",
                                     ),
+                                fieldWithPath("data.analysis.pendingApproval").optional()
+                                    .description("확정 전 검토본에서 온 요약이면 true — 프로젝트 지식이 아닌 승인 전 내용")
+                                    .docsField(JsonFieldType.BOOLEAN, contractRequired = true, example = false),
                                 fieldWithPath("data.candidateLedger").optional()
                                     .description("실시간 후보 원장의 현재 snapshot. 조회 실패면 null")
                                     .docsField(JsonFieldType.OBJECT, nullable = true, contractRequired = true),

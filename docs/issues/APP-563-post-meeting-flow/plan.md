@@ -261,6 +261,19 @@ spec 「사전 안건」 그대로다. 노트에 붙고, 노트 멤버가 회의
 - 분석 입력: 원본 읽기가 같은 스냅샷에서 안건을 읽어 요청 `inputs.agendas` 에 `{agendaId, content}` 로 싣는다
 - 검증: `./gradlew test --tests '*NoteAgenda*' --tests '*MeetingAnalysisRequest*'` 와 `clean openapi3` — 노트 사전 안건 경로 넷이 더해진다
 
+### 2-8. 챗봇 노트 맥락
+
+spec 「챗봇 노트 맥락」 그대로다. `GET /internal/v1/notes/{noteId}/context` 의 `analysis{overview, actionItems, decisions}` 모양은 두고 원천만
+바꾸며, 승인 전 여부 `pendingApproval` 하나를 더한다.
+
+- 구형 분석이 성공한 노트: 지금처럼 구형 결과(`pendingApproval=false`)
+- 검토본이 있는 노트: 개요는 최신 분석 요청의 SUMMARY 헤드라인·리드 문장, 결정은 포함된 결정 항목. 할 일은 확정 전이면 포함된 할 일 항목,
+  확정 뒤면 승격된 할 일의 현재 상태(진행 중·완료·취소). `pendingApproval` 은 확정 전이면 true
+- 분석 전 노트: `analysis` 는 null
+- 워크스페이스 노트 목록의 `hasAnalysis` 는 구형 성공 분석이나 검토본이 있으면 true
+- 검증: `./gradlew test --tests '*InternalNoteContext*' --tests '*InternalWorkspaceNotes*' --tests '*InternalAgentContext*'` 와 `clean openapi3`
+  — 노트 맥락 응답에 `pendingApproval` 이 더해진다
+
 ## 2단계 남은 조각
 
 spec 이 `docs/app-563/post-meeting-flow @ 2d08d80` 에서 간소화안으로 바뀌었다 — 확정 전 비교와 확정 뒤 재점검이 없고, 사람이 검토에서

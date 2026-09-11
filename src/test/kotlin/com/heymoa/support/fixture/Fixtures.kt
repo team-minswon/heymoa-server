@@ -102,10 +102,21 @@ class Fixtures(
         relations: MeetingRegionStatus = MeetingRegionStatus.SUCCEEDED,
         callback: Boolean = true,
         relationsResult: String? = null,
+        summaryResult: String? = null,
     ): MeetingAnalysisRequest {
         val noteId = requireNotNull(note.id)
         val requestId = TSID.Factory.getTsid().toString()
-        val body = """{"requestId":"$requestId","previousRunId":null,"requestedRegions":["RELATIONS","EVALUATION"],""" +
+        val regions = if (summaryResult ==
+            null
+        ) {
+            """["RELATIONS","EVALUATION"]"""
+        } else {
+            """["RELATIONS","EVALUATION","SUMMARY"]"""
+        }
+        val summaryRegion = summaryResult?.let {
+            """,{"region":"SUMMARY","status":"SUCCEEDED","resultVersion":"${TSID.Factory.getTsid()}","result":$it}"""
+        }.orEmpty()
+        val body = """{"requestId":"$requestId","previousRunId":null,"requestedRegions":$regions,""" +
             """"inputs":{"noteId":"$noteId","projectId":"${note.projectId}","proposals":[],"utterances":[]}}"""
         val relationsRegion = if (relations == MeetingRegionStatus.SUCCEEDED) {
             """{"region":"RELATIONS","status":"SUCCEEDED","resultVersion":"${TSID.Factory.getTsid()}"""" +
@@ -117,8 +128,8 @@ class Fixtures(
         val receipt =
             """{"requestId":"$requestId","runId":"$runId","noteId":"$noteId","projectId":"${note.projectId}",""" +
                 """"inputVersion":"fixture-input","previousRunId":null,"status":"TERMINAL",""" +
-                """"requestedRegions":["RELATIONS","EVALUATION"],"regions":[$relationsRegion,""" +
-                """{"region":"EVALUATION","status":"SUCCEEDED","resultVersion":"${TSID.Factory.getTsid()}"}],"retainedResults":[]}"""
+                """"requestedRegions":$regions,"regions":[$relationsRegion,""" +
+                """{"region":"EVALUATION","status":"SUCCEEDED","resultVersion":"${TSID.Factory.getTsid()}"}$summaryRegion],"retainedResults":[]}"""
         val request = MeetingAnalysisRequest.create(requestId, noteId, userId, body)
         if (callback) {
             request.bindExecution(runId, "fixture-input")

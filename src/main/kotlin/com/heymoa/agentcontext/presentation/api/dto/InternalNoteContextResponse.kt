@@ -22,7 +22,12 @@ data class InternalNoteContextResponse(
 ) {
     data class TranscriptLineResponse(val text: String, val startMs: Long)
 
-    data class AnalysisSummaryResponse(val overview: String, val actionItems: String, val decisions: String)
+    data class AnalysisSummaryResponse(
+        val overview: String,
+        val actionItems: String,
+        val decisions: String,
+        val pendingApproval: Boolean,
+    )
 
     data class CandidateLedgerResponse(val snapshotKey: String, val candidates: List<CandidateLedgerEntryResponse>)
 
@@ -47,7 +52,9 @@ data class InternalNoteContextResponse(
             title = result.title,
             meetingStatus = result.meetingStatus,
             transcript = result.transcript.map { TranscriptLineResponse(it.text, it.startMs) },
-            analysis = result.analysis?.let { AnalysisSummaryResponse(it.overview, it.actionItems, it.decisions) },
+            analysis = result.analysis?.let {
+                AnalysisSummaryResponse(it.overview, it.actionItems, it.decisions, it.pendingApproval)
+            },
             candidateLedger = result.candidateLedger?.toResponse(),
         )
 

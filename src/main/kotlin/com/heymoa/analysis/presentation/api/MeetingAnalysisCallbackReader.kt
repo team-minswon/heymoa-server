@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
 import com.heymoa.analysis.application.MeetingRelationsResultReader
+import com.heymoa.analysis.application.MeetingSummaryReader
 import com.heymoa.analysis.application.dto.MeetingAnalysisResult
 import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.analysis.application.dto.ReceiveMeetingAnalysisCommand
@@ -28,7 +29,8 @@ class MeetingAnalysisCallbackReader(
     mapper: ObjectMapper,
     private val receipts: MeetingAnalysisResponseReader,
     private val validator: Validator,
-) : MeetingRelationsResultReader {
+) : MeetingRelationsResultReader,
+    MeetingSummaryReader {
     private val relations = mapper.heymoaAiReader(MeetingRelationsResultRequest::class.java)
     private val evaluation = mapper.heymoaAiReader(MeetingEvaluationResultRequest::class.java)
 
@@ -37,6 +39,15 @@ class MeetingAnalysisCallbackReader(
             .singleOrNull { it.region == MeetingAnalysisRegion.RELATIONS && it.status == MeetingRegionStatus.SUCCEEDED }
             ?.result ?: return null
         return result(MeetingAnalysisRegion.RELATIONS, node) as MeetingRelationsResult
+    }
+
+    override fun overview(callbackBody: String): String? {
+        val summary = receipts.payload(callbackBody).regions
+            .singleOrNull { it.region == MeetingAnalysisRegion.SUMMARY && it.status == MeetingRegionStatus.SUCCEEDED }
+            ?.result ?: return null
+        val lines = listOfNotNull(summary.path("headline").path("text").textValue()) +
+            summary.path("lead").mapNotNull { it.path("text").textValue() }
+        return lines.joinToString("\n")
     }
 
     fun read(body: String): ReceiveMeetingAnalysisCommand {
