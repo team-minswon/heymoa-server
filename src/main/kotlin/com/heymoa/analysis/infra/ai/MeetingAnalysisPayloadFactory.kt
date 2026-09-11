@@ -79,8 +79,7 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
                     ?: participant.guestId?.let { AssigneeType.GUEST to it }
                 owner?.let { (type, id) -> mapOf("type" to type, "id" to id, "name" to participant.name) }
             }.distinct(),
-            // 사전 안건은 2-6 이 채운다
-            "agendas" to emptyList<Map<String, String>>(),
+            "agendas" to facts.agendas.map { mapOf("agendaId" to it.agendaId, "content" to it.content) },
         )
         return mapper.writeValueAsString(
             mapOf(

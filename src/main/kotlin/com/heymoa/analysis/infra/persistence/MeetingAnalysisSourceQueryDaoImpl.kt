@@ -7,6 +7,7 @@ import com.heymoa.diarization.domain.DiarizationSegmentMapping
 import com.heymoa.diarization.domain.QDiarizationJob.Companion.diarizationJob
 import com.heymoa.diarization.domain.QDiarizationSegmentMapping
 import com.heymoa.diarization.domain.QSpeakerAssignment.Companion.speakerAssignment
+import com.heymoa.note.application.NoteAgendaRepository
 import com.heymoa.note.application.NoteParticipantHandler
 import com.heymoa.proposal.application.ProposalQueryDao
 import com.heymoa.proposal.application.ProposalViewerQueryDao
@@ -22,6 +23,7 @@ class MeetingAnalysisSourceQueryDaoImpl(
     private val proposalViewer: ProposalViewerQueryDao,
     private val proposalDao: ProposalQueryDao,
     private val participants: NoteParticipantHandler,
+    private val agendas: NoteAgendaRepository,
 ) : MeetingAnalysisSourceQueryDao {
     override fun findByNoteId(noteId: String): MeetingAnalysisSource.Contents {
         val utterances = transcriptDao.findAllByNoteId(noteId).sortedBy { it.sequence }
@@ -70,6 +72,7 @@ class MeetingAnalysisSourceQueryDaoImpl(
             participants.resolve(noteId).map {
                 MeetingAnalysisSource.Participant(it.participantId, it.name, it.userId, it.guestId)
             },
+            agendas.findAllByNoteId(noteId).map { MeetingAnalysisSource.Agenda(requireNotNull(it.id), it.content) },
         )
     }
 }

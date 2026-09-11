@@ -37,6 +37,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class MeetingAnalysisRequestIT(
+    private val noteAgendas: com.heymoa.note.application.NoteAgendaRepository,
     private val noteParticipants: com.heymoa.note.application.NoteParticipantRepository,
     private val speakerLabels: com.heymoa.diarization.application.SpeakerAssignmentRepository,
     private val projectRepository: com.heymoa.project.application.ProjectRepository,
@@ -268,7 +269,7 @@ class MeetingAnalysisRequestIT(
     }
 
     @Test
-    fun `화자 id 는 지정과 무관하게 라벨이고 참여자·기준 날짜·프로젝트 판·권한 문맥을 싣습니다`() {
+    fun `화자 id 는 지정과 무관하게 라벨이고 참여자·사전 안건·기준 날짜·프로젝트 판·권한 문맥을 싣습니다`() {
         val fixture = fixtures.memberWithNote()
         val note = requireNotNull(notes.findById(fixture.noteId))
         note.startMeetingBy(fixture.userId)
@@ -292,6 +293,8 @@ class MeetingAnalysisRequestIT(
             ),
         )
 
+        val agenda = noteAgendas.save(com.heymoa.note.domain.NoteAgenda.create(fixture.noteId, fixture.userId, "배포 일정"))
+
         val body = mapper.readTree(capture(fixture.userId, fixture.noteId, TestTsid.of("label-first")))
 
         assertThat(body["workspaceId"].textValue()).isEqualTo(fixture.workspaceId)
@@ -310,7 +313,9 @@ class MeetingAnalysisRequestIT(
         assertThat(person["type"].textValue()).isEqualTo("USER")
         assertThat(person["id"].textValue()).isEqualTo(fixture.userId)
         assertThat(person["name"].textValue()).isEqualTo(fixture.user.name)
-        assertThat(input["agendas"].isArray && input["agendas"].isEmpty).isTrue()
+        val agendaInput = input["agendas"].single()
+        assertThat(agendaInput["agendaId"].textValue()).isEqualTo(agenda.id)
+        assertThat(agendaInput["content"].textValue()).isEqualTo("배포 일정")
         val endedAt = requireNotNull(requireNotNull(notes.findById(fixture.noteId)).meetingEndedAt)
         assertThat(input["analysisDate"].textValue())
             .isEqualTo(endedAt.atZone(java.time.ZoneId.of("Asia/Seoul")).toLocalDate().toString())

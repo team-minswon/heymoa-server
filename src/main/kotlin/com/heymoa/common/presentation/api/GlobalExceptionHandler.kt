@@ -33,6 +33,8 @@ import com.heymoa.integration.application.exception.OAuthRefreshRequiredExceptio
 import com.heymoa.note.application.exception.MeetingInProgressException
 import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.application.exception.NotWorkspaceMemberException
+import com.heymoa.note.application.exception.NoteAgendaFrozenException
+import com.heymoa.note.application.exception.NoteAgendaNotFoundException
 import com.heymoa.note.application.exception.NoteApprovedException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.notification.application.exception.NotificationNotFoundException
@@ -119,6 +121,8 @@ class GlobalExceptionHandler {
             is ProjectKnowledgeConflictException -> AppErrorType.PROJECT_KNOWLEDGE_CONFLICT
             is ProjectKnowledgeUnavailableException -> AppErrorType.PROJECT_KNOWLEDGE_UNAVAILABLE
             is NoteNotFoundException -> AppErrorType.NOTE_NOT_FOUND
+            is NoteAgendaNotFoundException -> AppErrorType.NOT_FOUND
+            is NoteAgendaFrozenException -> AppErrorType.MEETING_ALREADY_ENDED
             is NotMeetingStarterException -> AppErrorType.NOT_MEETING_STARTER
             is SpeakerLabelNotFoundException -> AppErrorType.SPEAKER_LABEL_NOT_FOUND
             is ParticipantNotInNoteException -> AppErrorType.PARTICIPANT_NOT_IN_NOTE

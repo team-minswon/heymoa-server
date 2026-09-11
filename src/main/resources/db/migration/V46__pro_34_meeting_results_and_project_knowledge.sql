@@ -1,4 +1,4 @@
--- 회의 분석 요청·검토본·승인 기록·지식 관계·할 일·프로젝트 요약.
+-- 회의 분석 요청·검토본·승인 기록·지식 관계·할 일·프로젝트 요약·사전 안건.
 --
 -- 프로젝트 지식을 따로 복사하지 않는다. 확정된 검토본의 포함 항목 중 할 일이 아닌 것이 곧 지식 노드이고,
 -- 현재성은 그 행의 종료 칼럼으로 끝난다. 할 일은 바뀌는 업무 대상이라 표와 판 이력을 따로 둔다.
@@ -14,7 +14,8 @@
 --   DROP TABLE knowledge_relation_evidence, knowledge_relations, meeting_review_item_citations, meeting_review_items,
 --     meeting_reviews, project_task_revisions, project_tasks, meeting_approvals,
 --     project_summary_statement_source_evidence, project_summary_statement_sources, project_summary_statements,
---     project_concept_summaries, project_analysis_requests, meeting_analysis_requests, diarization_segment_mappings;
+--     project_concept_summaries, project_analysis_requests, meeting_analysis_requests, diarization_segment_mappings,
+--     note_agendas;
 --   ALTER TABLE projects DROP COLUMN description_revision, DROP COLUMN approval_version;
 --   DROP INDEX uk_transcript_analysis_runs_note_completion_order;
 --   ALTER TABLE transcript_analysis_runs DROP COLUMN completion_order;
@@ -325,3 +326,19 @@ CREATE TABLE project_summary_statement_source_evidence
   CONSTRAINT fk_project_summary_statement_source_evidence_segment
     FOREIGN KEY (segment_id) REFERENCES transcript_segments (id)
 );
+
+-- 회의 전·중에 사람이 만드는 사전 안건. 회의 분석 요청의 입력으로만 쓰고 검토본·지식에 들어가지 않는다. 회의가 끝나면 앱이 쓰기를 막는다.
+CREATE TABLE note_agendas
+(
+  id         VARCHAR(13)                 NOT NULL,
+  note_id    VARCHAR(13)                 NOT NULL,
+  content    TEXT                        NOT NULL,
+  created_by VARCHAR(13)                 NOT NULL,
+  created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+  updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+
+  CONSTRAINT pk_note_agendas PRIMARY KEY (id),
+  CONSTRAINT fk_note_agendas_note FOREIGN KEY (note_id) REFERENCES notes (id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_note_agendas_note ON note_agendas (note_id, id);

@@ -250,6 +250,17 @@ APP-569 `a549e0f` 의 `MeetingRelationsBody` 셋을 받는다. 서버는 관계 
 - 사람이 추가한 항목은 원장 명제가 없어 제안이 없다
 - 검증: `./gradlew test --tests '*MeetingReview*'` 와 `clean openapi3` — 검토 응답에 두 목록이 더해진다
 
+### 2-6. 사전 안건
+
+spec 「사전 안건」 그대로다. 노트에 붙고, 노트 멤버가 회의 전·중에 만들고 고치고 지우며, 회의가 끝나면 동결한다. 회의 분석 요청의
+입력으로만 쓰이고 검토본·지식 노드·관계 끝점이 되지 않는다.
+
+- 저장: `note_agendas`(id·노트·내용·만든 사람, 노트 삭제 시 함께 삭제). V46 제자리. 판(CAS)은 두지 않는다
+- API: `GET·POST /v1/notes/{noteId}/agendas`, `PUT·DELETE /v1/notes/{noteId}/agendas/{agendaId}`. 쓰기는 회의 종료와 같은 노트 행
+  잠금을 잡고, 회의가 끝났으면 `MEETING_ALREADY_ENDED`(409) 다. 없는 안건은 404
+- 분석 입력: 원본 읽기가 같은 스냅샷에서 안건을 읽어 요청 `inputs.agendas` 에 `{agendaId, content}` 로 싣는다
+- 검증: `./gradlew test --tests '*NoteAgenda*' --tests '*MeetingAnalysisRequest*'` 와 `clean openapi3` — 노트 사전 안건 경로 넷이 더해진다
+
 ## 2단계 남은 조각
 
 spec 이 `docs/app-563/post-meeting-flow @ 2d08d80` 에서 간소화안으로 바뀌었다 — 확정 전 비교와 확정 뒤 재점검이 없고, 사람이 검토에서
