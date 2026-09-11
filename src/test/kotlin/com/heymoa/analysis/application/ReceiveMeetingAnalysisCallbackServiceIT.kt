@@ -80,7 +80,35 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
         assertThat(reviews.findByNoteId(meeting.noteId)).isNull()
     }
 
+    @Test
+    fun `재요청 뒤 늦게 온 옛 요청의 성공 콜백은 보관만 하고 검토본은 최신 요청의 콜백이 만듭니다`() {
+        val meeting = meeting()
+        val retryId = TSID.Factory.getTsid().toString()
+        val retry = meeting.copy(requestId = retryId, requestBody = capture(meeting.userId, meeting.noteId, retryId))
+        val speaker = """{"type":"SPEAKER","speakerId":"label:S1"}"""
+        val late = callback(meeting, listOf(assignment(meeting.action, speaker, "null")))
+        val latest = callback(
+            retry,
+            listOf(assignment(retry.action, "null", "\"2026-09-25\"")),
+            runId = TSID.Factory.getTsid().toString(),
+        )
+
+        receive(meeting.requestId, callbackReader.read(late))
+
+        assertThat(requests.findById(meeting.requestId)?.callbackBody).isNotNull()
+        assertThat(reviews.findByNoteId(meeting.noteId)).isNull()
+
+        receive(retryId, callbackReader.read(latest))
+
+        val action = requireNotNull(reviews.findByNoteId(meeting.noteId)).items.single {
+            it.kind == ProposalKind.ACTION_ITEM
+        }
+        assertThat(action.assignee).isNull()
+        assertThat(action.due).isEqualTo(LocalDate.parse("2026-09-25"))
+    }
+
     private data class Meeting(
+        val userId: String,
         val noteId: String,
         val requestId: String,
         val requestBody: String,
@@ -108,6 +136,7 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
         val proposals = mapper.readTree(body)["inputs"]["proposals"]
         fun reference(kind: ProposalKind) = proposals.single { it["kind"].textValue() == kind.name }["reference"]
         return Meeting(
+            f.userId,
             f.noteId,
             requestId,
             body,
@@ -121,8 +150,10 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
         meeting: Meeting,
         assignments: List<String> = emptyList(),
         projectRelations: List<String> = emptyList(),
+        runId: String? = null,
     ): String {
         val body = meetingAnalysisResponse(mapper, meeting.requestBody, true)
+        runId?.let { body.put("runId", it) }
         val region = body["regions"][0] as ObjectNode
         region.remove("error")
         region.put("status", "SUCCEEDED").put("resultVersion", TSID.Factory.getTsid().toString())

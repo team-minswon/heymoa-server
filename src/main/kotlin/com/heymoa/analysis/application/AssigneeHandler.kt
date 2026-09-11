@@ -55,11 +55,15 @@ class AssigneeHandler(
         }.toMap()
     }
 
-    /** 사람 담당이 그 워크스페이스의 멤버·임시 참여자인지, 회의 라벨이 그 노트의 것인지 봅니다. */
+    /** 사람 담당이 그 워크스페이스의 멤버·임시 참여자인지, 회의 라벨이 그 노트에서 발화한 라벨인지 봅니다. */
     fun assignable(workspaceId: String, noteId: String?, assignee: Assignee): Boolean = when (assignee.type) {
         AssigneeType.USER -> members.findByWorkspaceIdAndUserId(workspaceId, assignee.id) != null
+
         AssigneeType.GUEST -> guests.findAllByWorkspaceIdAndIdIn(workspaceId, listOf(assignee.id)).isNotEmpty()
-        AssigneeType.SPEAKER_LABEL -> assignee.id == noteId
+
+        AssigneeType.SPEAKER_LABEL ->
+            noteId != null && assignee.id == noteId &&
+                sources.findByNoteId(noteId).utterances.any { it.speakerLabel == assignee.label }
     }
 
     /** 검토 항목의 담당. 노트가 속한 워크스페이스로 [assignable] 을 봅니다. */

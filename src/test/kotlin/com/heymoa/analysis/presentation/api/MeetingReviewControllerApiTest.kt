@@ -7,6 +7,10 @@ import com.heymoa.note.application.NoteRepository
 import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.transcription.application.TranscriptSegmentRepository
+import com.heymoa.transcription.application.TranscriptionSessionRepository
+import com.heymoa.transcription.domain.TranscriptSegment
+import com.heymoa.transcription.domain.TranscriptionSession
 import io.hypersistence.tsid.TSID
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
@@ -19,6 +23,8 @@ class MeetingReviewControllerApiTest(
     private val notes: NoteRepository,
     private val add: AddMeetingReviewItemService,
     private val get: GetMeetingReviewService,
+    private val sessions: TranscriptionSessionRepository,
+    private val segments: TranscriptSegmentRepository,
 ) : AbstractApiTest() {
     @Test
     fun `멤버 조회는 검토본을 만들지 않고 다른 프로젝트 접근을 허용하지 않습니다`() {
@@ -71,6 +77,9 @@ class MeetingReviewControllerApiTest(
         f.note.startMeetingBy(f.userId)
         f.note.endMeetingBy(f.userId, Instant.now())
         notes.save(f.note)
+        val session = sessions.save(TranscriptionSession.create(f.noteId, Instant.now()))
+        val segment = TranscriptSegment.create(requireNotNull(session.id), f.noteId, 1, "금요일까지 합니다", 0, 1_000)
+        segments.save(segment.apply { assignSpeaker("S1") })
         val review = fixtures.meetingReview(f.noteId)
         val added = add(
             f.userId,
@@ -89,6 +98,7 @@ class MeetingReviewControllerApiTest(
             "\"content\":\" \"",
             "\"assignee\":{\"type\":\"USER\"}",
             "\"assignee\":{\"type\":\"USER\",\"id\":\"${TSID.Factory.getTsid()}\"}",
+            "\"assignee\":{\"type\":\"SPEAKER_LABEL\",\"label\":\"ZZ\"}",
             "\"due\":\"다음 회의 전\"",
         )) {
             val body = """{"expectedReviewVersion":2,"expectedItemRevision":1,$change}"""
