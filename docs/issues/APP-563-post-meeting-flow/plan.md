@@ -239,6 +239,17 @@ APP-569 `a549e0f` 의 `MeetingRelationsBody` 셋을 받는다. 서버는 관계 
 - 컨트롤러·서비스·조회 DAO·지표·요청·응답 DTO, 예외 셋과 오류 코드 `ACTION_CONTEXT_*` 셋, 테스트 셋
 - 검증: `./gradlew spotlessCheck build` 와 `clean openapi3` — 내부 경로 하나와 오류 코드 셋이 계약에서 빠진다
 
+### 2-7c. 검토 조회의 분석 제안
+
+검토 조회·항목 추가·수정 응답이 검토 항목마다 최신 분석의 대체·기존 할 일 변경 제안을 싣는다. 제안은 표로 풀지 않고 최신 분석 요청의
+성공 콜백 원문을 읽는다(spec 「분석 결과와 검토본」).
+
+- 대체(`replacements`): 그 항목의 원장 명제에서 나간 제안(PROPOSED) 프로젝트 관계 중 `endsTarget` 인 것. 받으려면 확정의 끝낼 노드로 준다
+- 기존 할 일 변경(`taskChanges`): 그 명제의 변경 제안. 상태·담당·기한은 null 이면 그대로, 담당·기한의 `value` 가 null 이면 해제다.
+  제안 담당은 조회 때 풀고, 풀리지 않으면 해제로 보이지 않게 담당 변경을 뺀다. 받으려면 할 일 API 로 고친다
+- 사람이 추가한 항목은 원장 명제가 없어 제안이 없다
+- 검증: `./gradlew test --tests '*MeetingReview*'` 와 `clean openapi3` — 검토 응답에 두 목록이 더해진다
+
 ## 2단계 남은 조각
 
 spec 이 `docs/app-563/post-meeting-flow @ 2d08d80` 에서 간소화안으로 바뀌었다 — 확정 전 비교와 확정 뒤 재점검이 없고, 사람이 검토에서

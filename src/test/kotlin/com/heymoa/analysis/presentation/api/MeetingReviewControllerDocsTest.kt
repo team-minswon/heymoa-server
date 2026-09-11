@@ -6,20 +6,28 @@ import com.epages.restdocs.apispec.Schema
 import com.heymoa.analysis.application.AddMeetingReviewItemService
 import com.heymoa.analysis.application.AssigneeHandler
 import com.heymoa.analysis.application.GetMeetingReviewService
+import com.heymoa.analysis.application.MeetingReviewSuggestionHandler
 import com.heymoa.analysis.application.UpdateMeetingReviewItemService
 import com.heymoa.analysis.application.dto.AssigneeChange
 import com.heymoa.analysis.application.dto.DueChange
+import com.heymoa.analysis.application.dto.MeetingAnalysisReference
+import com.heymoa.analysis.application.dto.MeetingAssigneeReference
+import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
+import com.heymoa.analysis.application.dto.MeetingReviewSuggestions
 import com.heymoa.analysis.application.dto.ResolvedAssignee
 import com.heymoa.analysis.application.dto.UpdateMeetingReviewItemCommand
 import com.heymoa.analysis.application.exception.MeetingReviewConflictException
 import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
 import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.AssigneeType
+import com.heymoa.analysis.domain.MeetingRelationJudgment
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.note.application.exception.NotMeetingStarterException
+import com.heymoa.project.domain.KnowledgeReference
+import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.docs.AbstractDocsTest
@@ -56,6 +64,8 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
 
     @MockkBean private lateinit var assignees: AssigneeHandler
 
+    @MockkBean private lateinit var suggestions: MeetingReviewSuggestionHandler
+
     private val due = LocalDate.parse("2026-09-18")
     private val snapshot = MeetingReviewSnapshot(
         DocsFixtures.ANALYSIS_ID,
@@ -88,6 +98,39 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
 
     @BeforeEach
     fun resolveAssignees() {
+        val reference = MeetingAnalysisReference(DocsFixtures.SESSION_ID, 1)
+        every { suggestions.suggestions(any(), any()) } returns mapOf(
+            DocsFixtures.MEETING_ITEM_ID to MeetingReviewSuggestions(
+                listOf(
+                    MeetingRelationsResult.ProjectRelation(
+                        reference,
+                        KnowledgeReference(DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID, 1),
+                        "REPLACES",
+                        "대체",
+                        1,
+                        MeetingRelationJudgment.PROPOSED,
+                        true,
+                        "이번 회의에서 결정을 바꿨습니다",
+                        null,
+                        listOf(DocsFixtures.SEGMENT_ID),
+                        emptyList(),
+                    ),
+                ),
+                listOf(
+                    MeetingRelationsResult.TaskChange(
+                        reference,
+                        KnowledgeReference(DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID, 2),
+                        KnowledgeTaskStatus.COMPLETED,
+                        MeetingRelationsResult.Value(
+                            MeetingAssigneeReference.Participant(Assignee.user(DocsFixtures.MEMBER_ID)),
+                        ),
+                        MeetingRelationsResult.Value(due),
+                        "회의에서 끝났다고 말했습니다",
+                        listOf(DocsFixtures.SEGMENT_ID),
+                    ),
+                ),
+            ),
+        )
         every { assignees.resolve(any()) } returns mapOf(
             Assignee.user(DocsFixtures.MEMBER_ID) to
                 ResolvedAssignee.Person(AssigneeType.USER, DocsFixtures.MEMBER_ID, "민수"),

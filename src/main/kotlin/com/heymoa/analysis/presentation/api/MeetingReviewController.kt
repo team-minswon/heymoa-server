@@ -3,6 +3,7 @@ package com.heymoa.analysis.presentation.api
 import com.heymoa.analysis.application.AddMeetingReviewItemService
 import com.heymoa.analysis.application.AssigneeHandler
 import com.heymoa.analysis.application.GetMeetingReviewService
+import com.heymoa.analysis.application.MeetingReviewSuggestionHandler
 import com.heymoa.analysis.application.UpdateMeetingReviewItemService
 import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
 import com.heymoa.analysis.presentation.api.dto.AddMeetingReviewItemRequest
@@ -30,6 +31,7 @@ class MeetingReviewController(
     private val add: AddMeetingReviewItemService,
     private val update: UpdateMeetingReviewItemService,
     private val assignees: AssigneeHandler,
+    private val suggestions: MeetingReviewSuggestionHandler,
 ) {
     @GetMapping
     fun getMeetingReview(
@@ -69,9 +71,17 @@ class MeetingReviewController(
         return ResponseEntity.ok(AppResponse.success(response(noteId, snapshot)))
     }
 
-    private fun response(noteId: TSID, snapshot: MeetingReviewSnapshot) = MeetingReviewResponse.from(
-        noteId.toString(),
-        snapshot,
-        assignees.resolve(snapshot.items.mapNotNull { it.assignee }),
-    )
+    private fun response(noteId: TSID, snapshot: MeetingReviewSnapshot): MeetingReviewResponse {
+        val id = noteId.toString()
+        val suggested = suggestions.suggestions(id, snapshot.items)
+        val suggestedAssignees = suggested.values.flatMap {
+            it.taskChanges
+        }.mapNotNull { it.assignee?.value?.toAssignee(id) }
+        return MeetingReviewResponse.from(
+            id,
+            snapshot,
+            assignees.resolve(snapshot.items.mapNotNull { it.assignee } + suggestedAssignees),
+            suggested,
+        )
+    }
 }

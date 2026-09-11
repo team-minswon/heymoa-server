@@ -1,5 +1,6 @@
 package com.heymoa.analysis.presentation.api
 
+import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.docs.AppResponseDocumentation
@@ -50,6 +51,38 @@ internal object MeetingReviewDocumentation {
         ),
         fieldWithPath("data.items[].originalProposalRef.revision").description("원본 명제 판")
             .docsField(JsonFieldType.NUMBER, format = "int64", minimum = 1, optional = true, contractRequired = true),
+        fieldWithPath("data.items[].replacements")
+            .description("최신 분석이 제안한 대체(끝낼 옛 노드). 받으려면 확정 본문 endNodeIds 에 target.itemId 를 넣습니다")
+            .type(JsonFieldType.ARRAY),
+        fieldWithPath("data.items[].replacements[].target").description("끝내자고 제안한 이 프로젝트의 지식 노드")
+            .type(JsonFieldType.OBJECT),
+        tsidField("data.items[].replacements[].target.itemId", "지식 노드 ID", DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID),
+        number("data.items[].replacements[].target.revision", "지식 노드 판"),
+        text("data.items[].replacements[].kind", "AI 관계 종류. 서버는 해석하지 않습니다"),
+        text("data.items[].replacements[].label", "관계 이름"),
+        text("data.items[].replacements[].reason", "제안 이유"),
+        fieldWithPath("data.items[].taskChanges")
+            .description("최신 분석이 제안한 기존 할 일 변경. 받으려면 할 일 API 로 고칩니다")
+            .type(JsonFieldType.ARRAY),
+        fieldWithPath("data.items[].taskChanges[].target").description("바꾸자고 제안한 이 프로젝트의 할 일")
+            .type(JsonFieldType.OBJECT),
+        tsidField("data.items[].taskChanges[].target.itemId", "할 일 ID", DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID),
+        number("data.items[].taskChanges[].target.revision", "할 일 판"),
+        fieldWithPath("data.items[].taskChanges[].status").description("바꿀 상태. null 이면 그대로")
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                nullable = true,
+                contractRequired = true,
+                enumValues = KnowledgeTaskStatus.entries.map { it.name },
+            ),
+        fieldWithPath("data.items[].taskChanges[].assignee").description("담당 변경. null 이면 담당은 그대로")
+            .docsField(JsonFieldType.OBJECT, optional = true, nullable = true, contractRequired = true),
+        *assigneeFields("data.items[].taskChanges[].assignee.value", "바꿀 담당. null 이면 해제"),
+        fieldWithPath("data.items[].taskChanges[].due").description("기한 변경. null 이면 기한은 그대로")
+            .docsField(JsonFieldType.OBJECT, optional = true, nullable = true, contractRequired = true),
+        dueField("data.items[].taskChanges[].due.value", "바꿀 기한. null 이면 해제"),
+        text("data.items[].taskChanges[].reason", "제안 이유"),
     )
 
     fun add() = listOf(
