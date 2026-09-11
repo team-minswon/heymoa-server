@@ -1,7 +1,6 @@
 package com.heymoa.analysis.presentation.api
 
 import com.heymoa.analysis.application.AddMeetingReviewItemService
-import com.heymoa.analysis.application.CreateMeetingReviewHandler
 import com.heymoa.analysis.application.GetMeetingReviewService
 import com.heymoa.analysis.domain.Assignee
 import com.heymoa.note.application.NoteRepository
@@ -18,7 +17,6 @@ import java.time.LocalDate
 class MeetingReviewControllerApiTest(
     private val fixtures: Fixtures,
     private val notes: NoteRepository,
-    private val create: CreateMeetingReviewHandler,
     private val add: AddMeetingReviewItemService,
     private val get: GetMeetingReviewService,
 ) : AbstractApiTest() {
@@ -34,7 +32,7 @@ class MeetingReviewControllerApiTest(
         f.note.startMeetingBy(f.userId)
         f.note.endMeetingBy(f.userId, Instant.now())
         notes.save(f.note)
-        val review = create(f.userId, f.noteId)
+        val review = fixtures.meetingReview(f.noteId)
         val member = fixtures.addMember(f.workspace)
         val outsider = fixtures.memberWithNote()
         given().cookie(cookieName(), accessToken(member)).get(path).then().statusCode(200)
@@ -48,7 +46,7 @@ class MeetingReviewControllerApiTest(
         f.note.startMeetingBy(f.userId)
         f.note.endMeetingBy(f.userId, Instant.now())
         notes.save(f.note)
-        create(f.userId, f.noteId)
+        fixtures.meetingReview(f.noteId)
         val path = "/v1/notes/${f.noteId}/meeting-review/items"
         val body = """{"expectedReviewVersion":1,"kind":"ACTION_ITEM","content":"직접 추가",
             "assignee":{"type":"USER","id":"${f.userId}"},"due":"2026-09-18"}"""
@@ -73,7 +71,7 @@ class MeetingReviewControllerApiTest(
         f.note.startMeetingBy(f.userId)
         f.note.endMeetingBy(f.userId, Instant.now())
         notes.save(f.note)
-        val review = create(f.userId, f.noteId)
+        val review = fixtures.meetingReview(f.noteId)
         val added = add(
             f.userId,
             f.noteId,

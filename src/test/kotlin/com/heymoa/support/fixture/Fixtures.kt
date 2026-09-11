@@ -1,6 +1,8 @@
 package com.heymoa.support.fixture
 
+import com.heymoa.analysis.application.CreateMeetingReviewHandler
 import com.heymoa.analysis.application.MeetingReviewRepository
+import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.domain.MeetingReview
@@ -29,6 +31,8 @@ import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
 import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import io.hypersistence.tsid.TSID
 import org.springframework.stereotype.Component
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 import java.util.UUID
 
 /**
@@ -58,6 +62,8 @@ class Fixtures(
     private val meetingAnalysisRequestJpaRepository: MeetingAnalysisRequestJpaRepository,
     private val meetingApprovalJpaRepository: MeetingApprovalJpaRepository,
     private val meetingReviewRepository: MeetingReviewRepository,
+    private val createMeetingReview: CreateMeetingReviewHandler,
+    private val transactionManager: PlatformTransactionManager,
     private val projectKnowledgeRepository: ProjectKnowledgeRepository,
 ) {
     // ── 조각 ──────────────────────────────────────────────
@@ -86,6 +92,10 @@ class Fixtures(
      * 회의 분석 요청 하나. 요청 본문은 [MeetingAnalysisRequestReader] 가, callback 은 [MeetingAnalysisResponseReader] 가
      * 읽을 최소 모양이다. `callback = false` 면 종결 전 요청이다. RELATIONS 만 [relations] 로 바꿀 수 있다.
      */
+    // 분석 성공 콜백이 만드는 검토본 1판을 그 노트의 원장 명제로 만듭니다. 이미 있으면 그대로입니다.
+    fun meetingReview(noteId: String): MeetingReviewSnapshot =
+        requireNotNull(TransactionTemplate(transactionManager).execute { createMeetingReview.ensure(noteId) })
+
     fun meetingAnalysis(
         note: Note,
         userId: String,

@@ -19,7 +19,7 @@ import java.time.LocalDate
 data class MeetingRelationsResultRequest(
     @field:Valid val contexts: List<Context>,
     @field:Valid val relations: List<Relation>,
-    /** 뒤의 셋은 이전 AI 가 싣지 않았다. 없으면 빈 목록으로 읽는다. */
+    /** 뒤의 셋은 없으면 빈 목록으로 읽는다. */
     @field:Valid val assignments: List<Assignment> = emptyList(),
     @field:Valid val projectRelations: List<ProjectRelation> = emptyList(),
     @field:Valid val taskChanges: List<TaskChange> = emptyList(),

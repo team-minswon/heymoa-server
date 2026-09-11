@@ -20,7 +20,7 @@ class MeetingAnalysisSourceMatchHandler(private val reader: MeetingAnalysisReque
             MeetingAnalysisConflictReason.PROJECT to (receipt.projectId != scope.projectId),
             MeetingAnalysisConflictReason.REQUESTED_REGIONS to (receipt.requestedRegions != scope.requestedRegions),
             MeetingAnalysisConflictReason.PREVIOUS_RUN to (receipt.previousRunId != null),
-            MeetingAnalysisConflictReason.RETAINED_RESULTS to receipt.retainedResults.isNotEmpty(),
+            MeetingAnalysisConflictReason.RETAINED_RESULTS to receipt.hasRetainedResults,
         ) { MeetingAnalysisRequestConflictException(it) }
         return scope
     }

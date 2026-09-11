@@ -8,7 +8,8 @@ import org.springframework.stereotype.Component
 /**
  * 회의 분석 요청 행을 보관하고 heymoa-ai 로 보냅니다. 화자 분리 완료·회의 종료의 커밋 뒤 계기가 [request] 를, 재요청이 [requestNow] 를 부릅니다.
  *
- * 전송이 실패하면 요청 행이 runId 없이 남아 흐름 상태가 분석 실패로 보이고, 회의 시작자가 재요청합니다. 스위퍼는 없습니다.
+ * 전송이 실패하면 요청 행이 콜백 없이 남아 분석 상한이 지나면 흐름 상태가 분석 실패가 되고, 회의 시작자가 재요청합니다.
+ * 스위퍼는 없습니다.
  */
 @Component
 class RequestMeetingAnalysisHandler(

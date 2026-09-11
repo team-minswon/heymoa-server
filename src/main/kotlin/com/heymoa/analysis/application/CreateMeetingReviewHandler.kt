@@ -21,18 +21,10 @@ import org.springframework.transaction.annotation.Transactional
  */
 @Component
 class CreateMeetingReviewHandler(
-    private val access: MeetingReviewAccessHandler,
     private val reviews: MeetingReviewRepository,
     private val proposals: ProposalViewerQueryDao,
     private val lifecycle: MeetingReviewLifecycleLog,
 ) {
-    /** 회의 시작자 확인과 노트 잠금 뒤 만듭니다. 테스트와 내부 조율이 사람을 대신해 부를 때 씁니다. */
-    @Transactional
-    operator fun invoke(userId: String, noteId: String): MeetingReviewSnapshot {
-        access.lockNote(userId, noteId)
-        return ensure(noteId)
-    }
-
     /** 할 일 항목 1판의 담당·기한은 분석이 낸 값입니다. 후보는 검토본에 싣지 않습니다. */
     @Transactional(propagation = Propagation.MANDATORY)
     fun ensure(

@@ -49,12 +49,7 @@ class ReceiveMeetingAnalysisCallbackService(
         }
         request.storeCallback(command.callbackBody)
         // 검토 가능해지는 순간 검토본이 있어야 한다. RELATIONS 가 실패한 콜백은 분석 실패라 만들지 않는다
-        if (command.receipt.regions.any {
-                it.region == MeetingAnalysisRegion.RELATIONS && it.status == MeetingRegionStatus.SUCCEEDED
-            }
-        ) {
-            reviews.ensure(request.noteId, relations?.assignments.orEmpty())
-        }
+        if (command.receipt.relationsSucceeded) reviews.ensure(request.noteId, relations?.assignments.orEmpty())
         lifecycle.completed(
             requestId,
             request.noteId,

@@ -211,6 +211,17 @@ APP-569 `a549e0f` 의 `MeetingRelationsBody` 셋을 받는다. 서버는 관계 
 - 확정 기준 읽기는 검토본을 `findByNoteIdForUpdate` + `requireVersion` 으로만 읽는다. 원장 대조에만 쓰던 분석 원본 읽기도 뺀다
 - 검증: `./gradlew test --tests '*Approv*' --tests '*MeetingApproval*'`
 
+### 2-7-2. 분석 도메인의 쓰지 않는 코드 정리
+
+분석 도메인 흐름을 전면 재검토해 운영에서 부르지 않는 코드와 새 흐름에서 생길 수 없는 분기를 지운다(사용자 결정). 동작은 바뀌지 않는다.
+
+- 구형 레인: 후보 원장 캡처 체인과 저장소, 구형 항목 저장소, 구형 콜백 DTO·저장 커맨드·AI 오류 DTO, `AnalysisJob` 의 워치독 필드와
+  종료 상태 가드. 구형 표는 구형 노트 표시·대상 아님 판정·챗봇이 읽어 남긴다
+- 새 흐름: 같은 요청 ID 재보관 수렴과 그 사유, 테스트만 부르던 `CaptureMeetingAnalysisRequestService`·`ReadMeetingAnalysisSourceService`·
+  `CreateMeetingReviewHandler.invoke`, `findByRunId`, `readStored` 별칭, 두 번 보던 `autoRequest`, 영수증의 재사용 결과 세부 검증과
+  아무도 읽지 않는 영수증·원본 필드, 쓰지 않는 거절 사유. RELATIONS 성공 판정은 영수증 한 곳으로 모은다
+- 검증: 분석·검토·확정·구형 조회·노트 맥락 테스트와 `./gradlew spotlessCheck build`
+
 ## 2단계 남은 조각
 
 spec 이 `docs/app-563/post-meeting-flow @ 2d08d80` 에서 간소화안으로 바뀌었다 — 확정 전 비교와 확정 뒤 재점검이 없고, 사람이 검토에서

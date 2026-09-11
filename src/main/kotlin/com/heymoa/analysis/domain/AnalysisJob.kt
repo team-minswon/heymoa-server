@@ -10,6 +10,7 @@ import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 
+/** 구형 분석 잡. 새로 만들지 않고 구형 노트의 결과 표시와 대상 아님 판정만 읽는다. */
 @Entity
 @Table(name = "analysis_jobs")
 class AnalysisJob private constructor(
@@ -34,17 +35,12 @@ class AnalysisJob private constructor(
     var errorMessage: String? = null
         protected set
 
-    @Column(name = "retried_by_watchdog", nullable = false)
-    var retriedByWatchdog: Boolean = false
-        protected set
-
     init {
         require(TSID.isValid(noteId)) { "노트 ID는 13자리여야 합니다." }
     }
 
-    // 종료(SUCCEEDED/FAILED) 상태면 되돌리지 않습니다.
     fun markRunning() {
-        if (!isTerminal()) status = AnalysisJobStatus.RUNNING
+        status = AnalysisJobStatus.RUNNING
     }
 
     fun markSucceeded() {
@@ -52,13 +48,10 @@ class AnalysisJob private constructor(
     }
 
     fun markFailed(code: String, message: String) {
-        if (isTerminal()) return
         errorCode = code
         errorMessage = message
         status = AnalysisJobStatus.FAILED
     }
-
-    fun isTerminal(): Boolean = status == AnalysisJobStatus.SUCCEEDED || status == AnalysisJobStatus.FAILED
 
     companion object {
         fun create(noteId: String): AnalysisJob = AnalysisJob(noteId)

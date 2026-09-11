@@ -1,7 +1,6 @@
 package com.heymoa.project.application
 
 import com.heymoa.analysis.application.AddMeetingReviewItemService
-import com.heymoa.analysis.application.CreateMeetingReviewHandler
 import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.analysis.application.UpdateMeetingReviewItemService
 import com.heymoa.analysis.application.dto.UpdateMeetingReviewItemCommand
@@ -38,7 +37,6 @@ class MeetingApprovalStorageIT(
     private val projects: ProjectRepository,
     private val reviews: MeetingReviewRepository,
     private val tasks: ProjectTaskJpaRepository,
-    private val createReview: CreateMeetingReviewHandler,
     private val add: AddMeetingReviewItemService,
     private val update: UpdateMeetingReviewItemService,
     private val notes: NoteRepository,
@@ -55,7 +53,7 @@ class MeetingApprovalStorageIT(
         f.note.startMeetingBy(f.userId)
         f.note.endMeetingBy(f.userId, Instant.now())
         notes.save(f.note)
-        val empty = createReview(f.userId, f.noteId)
+        val empty = fixtures.meetingReview(f.noteId)
         val review = add(f.userId, f.noteId, empty.revision, ProposalKind.INSIGHT, "사람의 검토 항목")
         reviewItem = KnowledgeReference(review.items.single().itemId, 1)
         command = ApproveMeetingReviewCommand(

@@ -40,7 +40,7 @@ class MeetingAnalysisRequestIT(
     private val noteParticipants: com.heymoa.note.application.NoteParticipantRepository,
     private val speakerLabels: com.heymoa.diarization.application.SpeakerAssignmentRepository,
     private val projectRepository: com.heymoa.project.application.ProjectRepository,
-    private val capture: CaptureMeetingAnalysisRequestService,
+    private val capture: CaptureMeetingAnalysisRequestHandler,
     private val dispatch: DispatchMeetingAnalysisRequestHandler,
     private val receiver: ReceiveMeetingAnalysisCallbackService,
     private val callbackReader: com.heymoa.analysis.presentation.api.MeetingAnalysisCallbackReader,
@@ -59,16 +59,13 @@ class MeetingAnalysisRequestIT(
 ) : AbstractIntegrationTest() {
     private fun receive(id: String, body: JsonNode) = receiver(id, callbackReader.read(body.toString()))
 
-    private fun record(id: String, body: JsonNode) = recorder(id, responseReader.readStored(body.toString()))
+    private fun record(id: String, body: JsonNode) = recorder(id, responseReader.read(body.toString()))
 
     @Test
-    fun `원본 변경 후 재접수와 HTTP 재전달은 처음 저장한 본문을 유지합니다`() {
+    fun `HTTP 재전달은 처음 저장한 본문을 그대로 보냅니다`() {
         val fixture = fixtures.memberWithNote()
         val id = TestTsid.of("request")
         val first = capture(fixture.userId, fixture.noteId, id)
-        val session = sessions.save(TranscriptionSession.create(fixture.noteId, Instant.now()))
-        segments.save(TranscriptSegment.create(requireNotNull(session.id), fixture.noteId, 1, "늦은 원본", 0, 1_000))
-        assertThat(capture(fixture.userId, fixture.noteId, id)).isEqualTo(first)
         repeat(2) {
             MockServers.ai.enqueue(
                 MockResponse().setResponseCode(
@@ -189,14 +186,9 @@ class MeetingAnalysisRequestIT(
     }
 
     @Test
-    fun `다른 회의에 같은 요청 ID를 재사용하거나 권한 없이 원본을 읽지 못합니다`() {
+    fun `권한 없이 원본을 읽어 요청을 보관하지 못합니다`() {
         val fixture = fixtures.memberWithNote()
         val outsider = fixtures.memberWithNote()
-        val id = TestTsid.of("scope")
-        capture(fixture.userId, fixture.noteId, id)
-        assertThatThrownBy {
-            capture(outsider.userId, outsider.noteId, id)
-        }.isInstanceOf(MeetingAnalysisRequestConflictException::class.java)
         assertThatThrownBy { capture(outsider.userId, fixture.noteId, TestTsid.of("forbidden")) }
             .isInstanceOf(WorkspaceNotFoundException::class.java)
     }
@@ -334,27 +326,5 @@ class MeetingAnalysisRequestIT(
         val path = java.nio.file.Path.of(directory)
         java.nio.file.Files.createDirectories(path)
         java.nio.file.Files.writeString(path.resolve(name), body)
-    }
-
-    @Test
-    fun `같은 요청의 동시 접수는 하나의 보관 본문으로 수렴합니다`() {
-        val fixture = fixtures.memberWithNote()
-        val id = TestTsid.of("concurrent-capture")
-        val start = CountDownLatch(1)
-        val pool = Executors.newFixedThreadPool(2)
-        try {
-            val calls = (1..2).map {
-                pool.submit<String> {
-                    start.await()
-                    capture(fixture.userId, fixture.noteId, id)
-                }
-            }
-            start.countDown()
-            val bodies = calls.map { it.get(10, TimeUnit.SECONDS) }
-            assertThat(bodies.distinct()).hasSize(1)
-            assertThat(requests.findById(id)?.requestBody).isEqualTo(bodies.first())
-        } finally {
-            pool.shutdown()
-        }
     }
 }

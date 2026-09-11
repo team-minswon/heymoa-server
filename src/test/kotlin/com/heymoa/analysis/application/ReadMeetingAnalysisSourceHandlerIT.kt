@@ -26,13 +26,14 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.test.util.AopTestUtils
 import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-class ReadMeetingAnalysisSourceServiceIT(
-    private val service: ReadMeetingAnalysisSourceService,
+class ReadMeetingAnalysisSourceHandlerIT(
+    private val reader: ReadMeetingAnalysisSourceHandler,
     private val fixtures: Fixtures,
     private val jobs: DiarizationJobRepository,
     private val segments: TranscriptSegmentRepository,
@@ -42,6 +43,13 @@ class ReadMeetingAnalysisSourceServiceIT(
     private val runs: TranscriptAnalysisRunRepository,
     private val jdbc: org.springframework.jdbc.core.JdbcTemplate,
 ) : AbstractIntegrationTest() {
+    /** 요청 보관과 같은 격리 수준의 트랜잭션에서 원본을 읽습니다. */
+    private fun read(userId: String, noteId: String) = requireNotNull(
+        TransactionTemplate(transactionManager).apply {
+            isolationLevel = TransactionDefinition.ISOLATION_REPEATABLE_READ
+        }.execute { reader(userId, noteId) },
+    )
+
     // 전사 읽기와 다음 SELECT 사이에 실제 커밋을 넣어 격리 수준의 회귀를 검증합니다.
     @SpykBean
     private lateinit var transcriptDao: TranscriptQueryDao
@@ -60,16 +68,16 @@ class ReadMeetingAnalysisSourceServiceIT(
             },
         )
 
-        assertThat(service(fixture.userId, fixture.noteId).contents.diarization?.speakerSourceSegmentIds)
+        assertThat(read(fixture.userId, fixture.noteId).contents.diarization?.speakerSourceSegmentIds)
             .containsExactly(segmentId)
         segments.save(TranscriptSegment.create(sessionId, fixture.noteId, 2, "늦은 발화", 1_000, 2_000))
         // 새 발화를 이전 성공 대상에 합치지 않습니다. 전체 집합의 대조는 AI가 합니다.
-        assertThat(service(fixture.userId, fixture.noteId).contents.diarization?.speakerSourceSegmentIds)
+        assertThat(read(fixture.userId, fixture.noteId).contents.diarization?.speakerSourceSegmentIds)
             .containsExactly(segmentId)
         segment.assignSpeaker("B")
         segments.save(segment)
 
-        val source = service(fixture.userId, fixture.noteId)
+        val source = read(fixture.userId, fixture.noteId)
         assertThat(source.contents.diarization?.speakerSourceSegmentIds).isNull()
         assertThat(source.contents.utterances.map { it.sequence }).containsExactly(1L, 2L)
     }
@@ -81,9 +89,9 @@ class ReadMeetingAnalysisSourceServiceIT(
         val empty = fixtures.memberWithNote()
         jobs.save(DiarizationJob.create(empty.noteId).apply { completeMapping(emptyList(), Instant.now()) })
 
-        assertThat(service(legacy.userId, legacy.noteId).contents.diarization?.speakerSourceSegmentIds).isNull()
-        assertThat(service(empty.userId, empty.noteId).contents.diarization?.speakerSourceSegmentIds).isEmpty()
-        assertThat(service(empty.userId, empty.noteId).contents.applyOrderKnown).isTrue()
+        assertThat(read(legacy.userId, legacy.noteId).contents.diarization?.speakerSourceSegmentIds).isNull()
+        assertThat(read(empty.userId, empty.noteId).contents.diarization?.speakerSourceSegmentIds).isEmpty()
+        assertThat(read(empty.userId, empty.noteId).contents.applyOrderKnown).isTrue()
     }
 
     @Test
@@ -91,7 +99,7 @@ class ReadMeetingAnalysisSourceServiceIT(
         val fixture = fixtures.memberWithNote()
         val outsider = fixtures.memberWithNote()
 
-        assertThatThrownBy { service(outsider.userId, fixture.noteId) }
+        assertThatThrownBy { read(outsider.userId, fixture.noteId) }
             .isInstanceOf(com.heymoa.workspace.application.exception.WorkspaceNotFoundException::class.java)
     }
 
@@ -117,7 +125,7 @@ class ReadMeetingAnalysisSourceServiceIT(
             fixture.noteId,
         )
 
-        val source = service(fixture.userId, fixture.noteId).contents
+        val source = read(fixture.userId, fixture.noteId).contents
         val ordered = source.runs.filter { it.completionOrder != null }
         assertThat(ordered.map { it.runId }).containsExactly(failedId, successId)
         assertThat(ordered.map { it.status }).containsExactly(
@@ -125,7 +133,6 @@ class ReadMeetingAnalysisSourceServiceIT(
             TranscriptAnalysisRunStatus.APPLIED,
         )
         assertThat(ordered.first().toSequence).isEqualTo(99L)
-        assertThat(ordered.first().rejectionReason).isNotNull()
         assertThat(source.runs.single { it.runId == legacyId }.completionOrder).isNull()
         assertThat(source.applyOrderKnown).isFalse()
     }
@@ -139,7 +146,7 @@ class ReadMeetingAnalysisSourceServiceIT(
             )
         }
 
-        val source = service(fixture.userId, fixture.noteId).contents
+        val source = read(fixture.userId, fixture.noteId).contents
         assertThat(source.runs.single().status).isEqualTo(TranscriptAnalysisRunStatus.IN_PROGRESS)
         assertThat(source.runs.single().completionOrder).isNull()
         assertThat(source.applyOrderKnown).isTrue()
@@ -177,7 +184,7 @@ class ReadMeetingAnalysisSourceServiceIT(
             read
         }
         try {
-            val old = service(fixture.userId, fixture.noteId)
+            val old = read(fixture.userId, fixture.noteId)
             assertThat(old.contents.utterances.single().speakerLabel).isNull()
             assertThat(old.contents.diarization?.outcome).isNull()
             assertThat(old.contents.diarization?.speakerSourceSegmentIds).isNull()
@@ -187,7 +194,7 @@ class ReadMeetingAnalysisSourceServiceIT(
             pool.shutdown()
             check(pool.awaitTermination(10, TimeUnit.SECONDS))
         }
-        val fresh = service(fixture.userId, fixture.noteId)
+        val fresh = read(fixture.userId, fixture.noteId)
         assertThat(fresh.contents.utterances.single().speakerLabel).isEqualTo("A")
         assertThat(fresh.contents.diarization?.speakerSourceSegmentIds).containsExactly(segmentId)
         assertThat(fresh.contents.runs.single().completionOrder).isEqualTo(1L)

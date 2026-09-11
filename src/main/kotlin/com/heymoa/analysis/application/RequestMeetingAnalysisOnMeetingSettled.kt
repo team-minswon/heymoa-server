@@ -33,7 +33,7 @@ class RequestMeetingAnalysisOnMeetingSettled(
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     fun onMeetingEnded(event: NoteMeetingEndedEvent) {
-        if (properties.autoRequest && diarizations.findByNoteId(event.noteId) == null) submit(event.noteId)
+        if (diarizations.findByNoteId(event.noteId) == null) submit(event.noteId)
     }
 
     private fun submit(noteId: String) {

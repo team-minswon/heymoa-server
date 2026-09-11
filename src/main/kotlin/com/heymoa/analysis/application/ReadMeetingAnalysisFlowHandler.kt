@@ -33,10 +33,7 @@ class ReadMeetingAnalysisFlowHandler(
         val latest = requests.findLatestByNoteId(noteId)
         val callback = latest?.callbackBody
         if (callback != null) {
-            val relationsSucceeded = receipts.readStored(callback).regions.any {
-                it.region == MeetingAnalysisRegion.RELATIONS && it.status == MeetingRegionStatus.SUCCEEDED
-            }
-            return if (relationsSucceeded) {
+            return if (receipts.read(callback).relationsSucceeded) {
                 MeetingAnalysisFlowStatus.REVIEWABLE
             } else {
                 MeetingAnalysisFlowStatus.ANALYSIS_FAILED

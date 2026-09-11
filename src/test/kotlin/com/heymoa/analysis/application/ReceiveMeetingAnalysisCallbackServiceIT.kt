@@ -32,7 +32,7 @@ import java.time.LocalDate
 class ReceiveMeetingAnalysisCallbackServiceIT(
     private val receive: ReceiveMeetingAnalysisCallbackService,
     private val callbackReader: MeetingAnalysisCallbackReader,
-    private val capture: CaptureMeetingAnalysisRequestService,
+    private val capture: CaptureMeetingAnalysisRequestHandler,
     private val requests: MeetingAnalysisRequestRepository,
     private val reviews: MeetingReviewRepository,
     private val fixtures: Fixtures,

@@ -44,7 +44,7 @@ class MeetingAnalysisRequestReader(mapper: ObjectMapper) {
         val inputs: Inputs,
     )
 
-    /** `speakers`·`participants` 가 없는 요청(2-7a 이전 보관 본문)은 빈 목록으로 읽는다. */
+    /** `speakers`·`participants` 가 없으면 빈 목록으로 읽는다. */
     @JsonIgnoreProperties(ignoreUnknown = true)
     private data class Inputs(
         val noteId: String,

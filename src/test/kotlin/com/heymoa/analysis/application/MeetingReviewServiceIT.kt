@@ -35,11 +35,10 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class MeetingReviewServiceIT(
-    private val create: CreateMeetingReviewHandler,
     private val add: AddMeetingReviewItemService,
     private val update: UpdateMeetingReviewItemService,
     private val get: GetMeetingReviewService,
-    private val capture: CaptureMeetingAnalysisRequestService,
+    private val capture: CaptureMeetingAnalysisRequestHandler,
     private val requests: MeetingAnalysisRequestRepository,
     private val fixtures: Fixtures,
     private val notes: NoteRepository,
@@ -56,7 +55,7 @@ class MeetingReviewServiceIT(
         f.note.startMeetingBy(f.userId)
         f.note.endMeetingBy(f.userId, Instant.now())
         notes.save(f.note)
-        val first = create(f.userId, f.noteId)
+        val first = fixtures.meetingReview(f.noteId)
         val added = add(f.userId, f.noteId, first.revision, ProposalKind.ACTION_ITEM, "직접 추가한 내용")
         val item = added.items.single()
         assertThat(item.originalProposalRef).isNull()
@@ -94,7 +93,7 @@ class MeetingReviewServiceIT(
         f.note.startMeetingBy(f.userId)
         f.note.endMeetingBy(f.userId, Instant.now())
         notes.save(f.note)
-        val review = create(f.userId, f.noteId)
+        val review = fixtures.meetingReview(f.noteId)
         val start = CountDownLatch(1)
         val pool = Executors.newFixedThreadPool(2)
         try {
@@ -123,7 +122,7 @@ class MeetingReviewServiceIT(
         f.note.startMeetingBy(f.userId)
         f.note.endMeetingBy(f.userId, Instant.now())
         notes.save(f.note)
-        val review = create(f.userId, f.noteId)
+        val review = fixtures.meetingReview(f.noteId)
         val other = fixtures.addMember(f.workspace)
         assertThat(get(requireNotNull(other.id), f.noteId)).isEqualTo(review)
         assertThatThrownBy { add(requireNotNull(other.id), f.noteId, review.revision, ProposalKind.ISSUE, "추가") }
@@ -173,7 +172,7 @@ class MeetingReviewServiceIT(
                 emptyList(),
             ),
         )
-        assertThat(create(f.userId, f.noteId).items.single().content).isEqualTo(" \n")
+        assertThat(fixtures.meetingReview(f.noteId).items.single().content).isEqualTo(" \n")
     }
 
     @Test
@@ -182,7 +181,7 @@ class MeetingReviewServiceIT(
         f.note.startMeetingBy(f.userId)
         f.note.endMeetingBy(f.userId, Instant.now())
         notes.save(f.note)
-        val review = create(f.userId, f.noteId)
+        val review = fixtures.meetingReview(f.noteId)
         val requestId = TSID.Factory.getTsid().toString()
         capture(f.userId, f.noteId, requestId)
         deleteNote(f.userId, f.noteId)
