@@ -42,12 +42,15 @@ class Project private constructor(
         require(TSID.isValid(workspaceId)) { "워크스페이스 ID는 13자리여야 합니다." }
     }
 
-    fun update(name: String, description: String?) {
+    /** 설명이 바뀌면 판을 올리고 true 를 돌려줍니다. 이름만 바뀌면 판은 그대로입니다. */
+    fun update(name: String, description: String?): Boolean {
         val nextName = normalizeName(name)
         val nextDescription = normalizeDescription(description)
-        if (this.description != nextDescription) descriptionRevision++
+        val changed = this.description != nextDescription
+        if (changed) descriptionRevision++
         this.name = nextName
         this.description = nextDescription
+        return changed
     }
 
     /** 확정과 사람의 할 일 변경이 올립니다. 부르는 쪽이 프로젝트 행을 잠근 뒤라 기대값을 받지 않습니다. */

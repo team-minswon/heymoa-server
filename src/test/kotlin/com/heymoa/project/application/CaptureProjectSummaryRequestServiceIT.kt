@@ -1,7 +1,6 @@
 package com.heymoa.project.application
 
 import com.fasterxml.jackson.databind.ObjectMapper
-import com.heymoa.project.application.dto.UpdateProjectCommand
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
 import com.heymoa.project.domain.ProjectConceptSummaryStatus
@@ -25,7 +24,6 @@ class CaptureProjectSummaryRequestServiceIT(
     private val requests: ProjectAnalysisRequestRepository,
     private val summaries: ProjectConceptSummaryRepository,
     private val summaryViews: ProjectConceptSummaryQueryDao,
-    private val update: UpdateProjectService,
     private val fixtures: Fixtures,
     private val mapper: ObjectMapper,
 ) : AbstractIntegrationTest() {
@@ -52,7 +50,7 @@ class CaptureProjectSummaryRequestServiceIT(
     @Test
     fun `보관한 원본을 그대로 전송하고 종결 접수 응답만으로 요약을 성공 처리하지 않습니다`() {
         val f = fixtures.memberWithNote()
-        update(UpdateProjectCommand(f.userId, f.workspaceId, f.projectId, "프로젝트", "회의에서 합의한 업무를 추적합니다."))
+        fixtures.description(f.projectId, "회의에서 합의한 업무를 추적합니다.")
         val id = TSID.Factory.getTsid().toString()
         val body = capture(f.userId, f.workspaceId, f.projectId, id, 1, 0)
         assertThat(mapper.readTree(body)["inputs"].fieldNames().asSequence().toList()).containsExactly("project")
@@ -86,7 +84,7 @@ class CaptureProjectSummaryRequestServiceIT(
         val f = fixtures.memberWithNote()
         val first = TSID.Factory.getTsid().toString()
         val body = capture(f.userId, f.workspaceId, f.projectId, first, 0, 0)
-        update(UpdateProjectCommand(f.userId, f.workspaceId, f.projectId, "프로젝트", "변경된 설명"))
+        fixtures.description(f.projectId, "변경된 설명")
         val next = TSID.Factory.getTsid().toString()
         capture(f.userId, f.workspaceId, f.projectId, next, 1, 0)
         assertThat(capture(f.userId, f.workspaceId, f.projectId, first, 0, 0)).isEqualTo(body)

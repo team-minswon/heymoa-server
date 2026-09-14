@@ -3,12 +3,14 @@ package com.heymoa.project.application
 import com.heymoa.analysis.application.AssigneeHandler
 import com.heymoa.project.application.dto.CreateProjectTaskCommand
 import com.heymoa.project.application.dto.ProjectTaskResult
+import com.heymoa.project.application.event.ProjectKnowledgeChangedEvent
 import com.heymoa.project.application.exception.ProjectKnowledgeItemInvalidException
 import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.project.domain.ProjectTask
 import com.heymoa.project.domain.ProjectTaskRevision
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.slf4j.LoggerFactory
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -18,6 +20,7 @@ class CreateProjectTaskService(
     private val projects: ProjectRepository,
     private val knowledge: ProjectKnowledgeRepository,
     private val assignees: AssigneeHandler,
+    private val events: ApplicationEventPublisher,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -34,6 +37,7 @@ class CreateProjectTaskService(
         )
         knowledge.saveTaskRevision(ProjectTaskRevision.byMember(task, command.userId))
         project.advanceApproval()
+        events.publishEvent(ProjectKnowledgeChangedEvent(command.projectId, command.userId))
         log.info(
             "할 일 생성 완료: userId={}, projectId={}, taskId={}, approvalVersion={}",
             command.userId,
