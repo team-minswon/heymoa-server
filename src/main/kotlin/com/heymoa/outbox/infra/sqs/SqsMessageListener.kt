@@ -5,6 +5,7 @@ import com.heymoa.outbox.application.MessageConsumer
 import com.heymoa.outbox.application.OutboxMessage
 import org.slf4j.LoggerFactory
 import org.springframework.context.SmartLifecycle
+import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Component
 import software.amazon.awssdk.services.sqs.SqsClient
 import software.amazon.awssdk.services.sqs.model.Message
@@ -25,7 +26,7 @@ import java.util.concurrent.TimeUnit
  */
 @Component
 class SqsMessageListener(
-    private val client: SqsClient,
+    @param:Lazy private val client: SqsClient,
     private val queueUrls: SqsQueueUrls,
     private val properties: SqsProperties,
     private val objectMapper: ObjectMapper,

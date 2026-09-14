@@ -3,6 +3,7 @@ package com.heymoa.outbox.infra.sqs
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.context.annotation.Lazy
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider
 import software.amazon.awssdk.regions.Region
@@ -23,7 +24,14 @@ import java.time.Duration
 @Configuration
 @EnableConfigurationProperties(SqsProperties::class)
 class SqsConfig {
+    /**
+     * **`@Lazy` 다.** 실제 클라이언트는 Apache HTTP 클라이언트와 커넥션 풀을 든다. 검사는
+     * Spring 컨텍스트를 여러 벌 캐시해 두므로, 즉시 만들면 **안 쓰는 클라이언트가 컨텍스트
+     * 수만큼** 뜬다. 큐를 안 쓰는 환경에서는 끝까지 안 만들어진다 -- S3·SES 어댑터가 `by lazy`
+     * 로 하는 것과 같다.
+     */
     @Bean
+    @Lazy
     fun sqsClient(properties: SqsProperties): SqsClient = build(properties)
 
     companion object {

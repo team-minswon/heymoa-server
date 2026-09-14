@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.outbox.application.MessageProducer
 import com.heymoa.outbox.application.ProduceMessageCommand
 import org.slf4j.LoggerFactory
+import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Component
 import software.amazon.awssdk.services.sqs.SqsClient
 
@@ -19,7 +20,7 @@ import software.amazon.awssdk.services.sqs.SqsClient
  */
 @Component
 class SqsMessageProducer(
-    private val client: SqsClient,
+    @param:Lazy private val client: SqsClient,
     private val queueUrls: SqsQueueUrls,
     private val objectMapper: ObjectMapper,
 ) : MessageProducer {

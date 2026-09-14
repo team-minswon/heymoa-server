@@ -2,6 +2,7 @@ package com.heymoa.outbox.infra.sqs
 
 import com.heymoa.outbox.application.UnknownDestinationException
 import org.slf4j.LoggerFactory
+import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Component
 import software.amazon.awssdk.services.sqs.SqsClient
 import java.util.concurrent.ConcurrentHashMap
@@ -16,7 +17,7 @@ import java.util.concurrent.ConcurrentHashMap
  * 이름으로 URL 을 얻으려면 `sqs:GetQueueUrl` 이 필요하다. 그 권한이 없으면 여기서 터진다.
  */
 @Component
-class SqsQueueUrls(private val client: SqsClient, private val properties: SqsProperties) {
+class SqsQueueUrls(@param:Lazy private val client: SqsClient, private val properties: SqsProperties) {
     private val log = LoggerFactory.getLogger(javaClass)
     private val cache = ConcurrentHashMap<String, String>()
 
