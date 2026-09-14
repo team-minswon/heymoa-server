@@ -87,6 +87,9 @@ class CreateWorkspaceInvitationService(
         outboxEventRepository.save(
             OutboxEvent.of(
                 eventType = WorkspaceOutboxEvent.MEMBER_INVITED.name,
+                // 직렬화 단위는 워크스페이스다. 지금 나가는 큐는 Standard 라 안 쓰이지만,
+                // **비워 두면 FIFO 로 옮길 때 그 값을 어디서 가져올지 다시 정해야 한다**
+                groupKey = command.workspaceId,
                 aggregateId = invitationId,
                 payload = mapOf("invitationId" to invitationId),
             ),

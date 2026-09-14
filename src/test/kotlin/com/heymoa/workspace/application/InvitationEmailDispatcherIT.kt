@@ -78,10 +78,14 @@ class InvitationEmailDispatcherIT(
 
     @Test
     fun `초대를 만들면 발송 의도가 같은 트랜잭션에 남는다`() {
-        invite()
+        val (workspaceId, _, _) = invite()
 
         assertThat(pendingCount()).isEqualTo(1)
         assertThat(recordingSender.lastEmail).isNull()
+        // 직렬화 단위(FIFO MessageGroupId)는 워크스페이스다. 처리 대상과 다른 값이다
+        assertThat(
+            jdbcTemplate.queryForObject("SELECT group_key FROM outbox_events", String::class.java),
+        ).isEqualTo(workspaceId)
     }
 
     @Test
