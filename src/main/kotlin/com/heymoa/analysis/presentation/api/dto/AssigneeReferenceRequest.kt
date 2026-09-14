@@ -12,10 +12,10 @@ data class AssigneeReferenceRequest(
     val type: String,
     val speakerId: String? = null,
     val participantType: AssigneeType? = null,
-    @field:Tsid(message = "REFERENCE_ID_INVALID") val id: String? = null,
+    @field:Tsid val id: String? = null,
 ) {
     @JsonIgnore
-    @AssertTrue(message = "ASSIGNEE_SHAPE_INVALID")
+    @AssertTrue
     fun isShapeValid() = when (type) {
         SPEAKER -> !speakerId.isNullOrBlank() && participantType == null && id == null
 

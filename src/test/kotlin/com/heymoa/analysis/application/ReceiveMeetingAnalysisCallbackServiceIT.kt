@@ -3,11 +3,13 @@ package com.heymoa.analysis.application
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
-import com.heymoa.analysis.application.exception.MeetingAnalysisResultInvalidException
 import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
 import com.heymoa.analysis.presentation.api.MeetingAnalysisCallbackReader
+import com.heymoa.common.domain.AiResultInvalidException
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.project.application.ProjectKnowledgeRepository
+import com.heymoa.project.domain.ProjectTask
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
 import com.heymoa.proposal.domain.CitationRole
@@ -43,14 +45,47 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
     private val segments: TranscriptSegmentRepository,
     private val apply: ApplyTranscriptAnalysisRunService,
     private val mapper: ObjectMapper,
+    private val knowledge: ProjectKnowledgeRepository,
 ) : AbstractIntegrationTest() {
+    @Test
+    fun `대체 제안이 할 일을 가리키면 콜백을 거절합니다`() {
+        val meeting = meeting()
+        val task = requireNotNull(knowledge.saveTask(ProjectTask.create(meeting.projectId, "기존 할 일")).id)
+        val body = callback(meeting, projectRelations = listOf(projectRelation(meeting, target = task)))
+
+        assertThatThrownBy { receive(meeting.requestId, callbackReader.read(meeting.requestId, body)) }
+            .isInstanceOfSatisfying(AiResultInvalidException::class.java) {
+                assertThat(it.rules).containsExactly(MeetingAnalysisRejectReason.TARGET_OUT_OF_SCOPE)
+            }
+        assertThat(requests.findById(meeting.requestId)?.callbackBody).isNull()
+    }
+
+    @Test
+    fun `SUMMARY 가 요청에 없는 명제를 가리키면 콜백을 거절합니다`() {
+        val meeting = meeting()
+        val outsider = """{"proposalId":"${TSID.Factory.getTsid()}","revision":1}"""
+        val summary = """{"clusters":[{"ordinal":1,"agenda":null,"center":null,""" +
+            """"members":[{"proposal":$outsider,"kind":"DECISION","uncertain":false}],"relations":[],"also":[],""" +
+            """"signals":{"proposals":1,"conclusions":1,"open":0,"agendaSequence":null}}],""" +
+            """"headline":null,"lead":[],"paragraphs":[{"ordinal":1,"topic":"주제",""" +
+            """"slots":{"decisions":[],"actions":[],"issues":[],"observations":[]},"sentences":[],"open":[]}]}"""
+        val body = callback(meeting, summary = summary)
+
+        assertThatThrownBy { receive(meeting.requestId, callbackReader.read(meeting.requestId, body)) }
+            .isInstanceOfSatisfying(AiResultInvalidException::class.java) {
+                assertThat(it.rules).containsExactly(MeetingAnalysisRejectReason.REFERENCE_OUT_OF_SCOPE)
+            }
+        assertThat(requests.findById(meeting.requestId)?.callbackBody).isNull()
+        assertThat(reviews.findByNoteId(meeting.noteId)).isNull()
+    }
+
     @Test
     fun `성공 콜백의 할 일 담당·기한이 검토본 1판에 들어갑니다`() {
         val meeting = meeting()
         val speaker = """{"type":"SPEAKER","speakerId":"label:S1"}"""
         val body = callback(meeting, listOf(assignment(meeting.action, speaker, "\"2026-09-18\"")))
 
-        receive(meeting.requestId, callbackReader.read(body))
+        receive(meeting.requestId, callbackReader.read(meeting.requestId, body))
 
         val items = requireNotNull(reviews.findByNoteId(meeting.noteId)).items
         val action = items.single { it.kind == ProposalKind.ACTION_ITEM }
@@ -73,9 +108,9 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
         )
 
         cases.forEach { (reason, body) ->
-            assertThatThrownBy { receive(meeting.requestId, callbackReader.read(body)) }
-                .isInstanceOfSatisfying(MeetingAnalysisResultInvalidException::class.java) {
-                    assertThat(it.reasons).containsExactly(reason)
+            assertThatThrownBy { receive(meeting.requestId, callbackReader.read(meeting.requestId, body)) }
+                .isInstanceOfSatisfying(AiResultInvalidException::class.java) {
+                    assertThat(it.rules).containsExactly(reason)
                 }
         }
         assertThat(requests.findById(meeting.requestId)?.callbackBody).isNull()
@@ -95,12 +130,12 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
             runId = TSID.Factory.getTsid().toString(),
         )
 
-        receive(meeting.requestId, callbackReader.read(late))
+        receive(meeting.requestId, callbackReader.read(meeting.requestId, late))
 
         assertThat(requests.findById(meeting.requestId)?.callbackBody).isNotNull()
         assertThat(reviews.findByNoteId(meeting.noteId)).isNull()
 
-        receive(retryId, callbackReader.read(latest))
+        receive(retryId, callbackReader.read(retryId, latest))
 
         val action = requireNotNull(reviews.findByNoteId(meeting.noteId)).items.single {
             it.kind == ProposalKind.ACTION_ITEM
@@ -119,7 +154,7 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
         val speaker = """{"type":"SPEAKER","speakerId":"label:S1"}"""
         val body = callback(meeting, listOf(assignment(meeting.action, speaker, "\"2026-09-18\"")))
 
-        receive(meeting.requestId, callbackReader.read(body))
+        receive(meeting.requestId, callbackReader.read(meeting.requestId, body))
 
         val action = requireNotNull(reviews.findByNoteId(meeting.noteId)).items.single {
             it.kind == ProposalKind.ACTION_ITEM
@@ -131,6 +166,7 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
 
     private data class Meeting(
         val userId: String,
+        val projectId: String,
         val noteId: String,
         val requestId: String,
         val requestBody: String,
@@ -159,6 +195,7 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
         fun reference(kind: ProposalKind) = proposals.single { it["kind"].textValue() == kind.name }["reference"]
         return Meeting(
             f.userId,
+            f.projectId,
             f.noteId,
             requestId,
             body,
@@ -173,6 +210,7 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
         assignments: List<String> = emptyList(),
         projectRelations: List<String> = emptyList(),
         runId: String? = null,
+        summary: String? = null,
     ): String {
         val body = meetingAnalysisResponse(mapper, meeting.requestBody, true)
         runId?.let { body.put("runId", it) }
@@ -182,6 +220,12 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
         val result = """{"contexts":[],"relations":[],"assignments":[${assignments.joinToString(",")}],""" +
             """"projectRelations":[${projectRelations.joinToString(",")}],"taskChanges":[]}"""
         region.set<JsonNode>("result", mapper.readTree(result))
+        summary?.let {
+            val summaryRegion = body["regions"].single { r -> r["region"].textValue() == "SUMMARY" } as ObjectNode
+            summaryRegion.remove("error")
+            summaryRegion.put("status", "SUCCEEDED").put("resultVersion", TSID.Factory.getTsid().toString())
+            summaryRegion.set<JsonNode>("result", mapper.readTree(it))
+        }
         return body.toString()
     }
 
@@ -189,8 +233,9 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
         """{"proposal":$proposal,"assignee":$assignee,"assigneeCandidates":[],""" +
             """"due":$due,"dueCandidates":[],"citations":[]}"""
 
-    private fun projectRelation(meeting: Meeting) = """{"source":${meeting.action},""" +
-        """"target":{"type":"APPROVED","itemId":"${TSID.Factory.getTsid()}","revision":1},""" +
-        """"kind":"REPLACES","label":"대체","definitionVersion":1,"judgment":"PROPOSED","endsTarget":true,""" +
-        """"reason":"회의에서 바꿈","conditions":null,"citations":["${meeting.segmentId}"]}"""
+    private fun projectRelation(meeting: Meeting, target: String = TSID.Factory.getTsid().toString()) =
+        """{"source":${meeting.action},""" +
+            """"target":{"type":"APPROVED","itemId":"$target","revision":1},""" +
+            """"kind":"REPLACES","label":"대체","definitionVersion":1,"judgment":"PROPOSED","endsTarget":true,""" +
+            """"reason":"회의에서 바꿈","conditions":null,"citations":["${meeting.segmentId}"]}"""
 }

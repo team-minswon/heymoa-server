@@ -25,7 +25,7 @@ data class MeetingRelationsResultRequest(
     @field:Valid val taskChanges: List<TaskChange> = emptyList(),
 ) {
     @JsonIgnore
-    @AssertTrue(message = "ASSIGNMENT_DUPLICATED")
+    @AssertTrue
     fun isAssignmentsDistinct() = assignments.distinctBy { it.proposal.proposalId }.size == assignments.size
 
     fun toResult() = MeetingRelationsResult(
@@ -38,20 +38,20 @@ data class MeetingRelationsResultRequest(
 
     data class Context(
         @field:Valid val proposal: MeetingAnalysisReferenceRequest,
-        @field:NotBlank(message = "EXPLANATION_BLANK") val explanation: String,
+        @field:NotBlank val explanation: String,
         val citations: List<String>,
         val judgment: MeetingRelationJudgment,
     ) {
         @JsonIgnore
-        @AssertTrue(message = "CITATION_ID_INVALID")
+        @AssertTrue
         fun isCitationsTsid() = tsids(citations)
 
         @JsonIgnore
-        @AssertTrue(message = "CITATION_DUPLICATED")
+        @AssertTrue
         fun isCitationsDistinct() = citations.distinct().size == citations.size
 
         @JsonIgnore
-        @AssertTrue(message = "PROPOSED_WITHOUT_CITATION")
+        @AssertTrue
         fun isProposedCited() = judgment != MeetingRelationJudgment.PROPOSED || citations.isNotEmpty()
 
         fun toContext() = MeetingRelationsResult.Context(proposal.toReference(), explanation, citations, judgment)
@@ -60,27 +60,27 @@ data class MeetingRelationsResultRequest(
     data class Relation(
         @field:Valid val source: MeetingAnalysisReferenceRequest,
         @field:Valid val target: MeetingAnalysisReferenceRequest,
-        @field:NotBlank(message = "KIND_BLANK") val kind: String,
-        @field:NotBlank(message = "LABEL_BLANK") val label: String,
-        @field:Min(1, message = "DEFINITION_VERSION_INVALID") val definitionVersion: Long,
-        @field:NotBlank(message = "REASON_BLANK") val reason: String,
+        @field:NotBlank val kind: String,
+        @field:NotBlank val label: String,
+        @field:Min(1) val definitionVersion: Long,
+        @field:NotBlank val reason: String,
         val judgment: MeetingRelationJudgment,
         val citations: List<String>,
     ) {
         @JsonIgnore
-        @AssertTrue(message = "SELF_RELATION")
+        @AssertTrue
         fun isNotSelfRelation() = source.proposalId != target.proposalId
 
         @JsonIgnore
-        @AssertTrue(message = "CITATION_ID_INVALID")
+        @AssertTrue
         fun isCitationsTsid() = tsids(citations)
 
         @JsonIgnore
-        @AssertTrue(message = "CITATION_DUPLICATED")
+        @AssertTrue
         fun isCitationsDistinct() = citations.distinct().size == citations.size
 
         @JsonIgnore
-        @AssertTrue(message = "PROPOSED_WITHOUT_CITATION")
+        @AssertTrue
         fun isProposedCited() = judgment != MeetingRelationJudgment.PROPOSED || citations.isNotEmpty()
 
         fun toRelation() = MeetingRelationsResult.Relation(
@@ -105,21 +105,21 @@ data class MeetingRelationsResultRequest(
         val citations: List<String>,
     ) {
         @JsonIgnore
-        @AssertTrue(message = "CANDIDATE_NULL")
+        @AssertTrue
         @Suppress("SENSELESS_COMPARISON")
         fun isCandidatesPresent() = assigneeCandidates.all { it != null } && dueCandidates.all { it != null }
 
         @JsonIgnore
-        @AssertTrue(message = "CANDIDATES_WITH_VALUE")
+        @AssertTrue
         fun isCandidatesOnlyWithoutValue() =
             (assignee == null || assigneeCandidates.isEmpty()) && (due == null || dueCandidates.isEmpty())
 
         @JsonIgnore
-        @AssertTrue(message = "CITATION_ID_INVALID")
+        @AssertTrue
         fun isCitationsTsid() = tsids(citations)
 
         @JsonIgnore
-        @AssertTrue(message = "CITATION_DUPLICATED")
+        @AssertTrue
         fun isCitationsDistinct() = citations.distinct().size == citations.size
 
         fun toAssignment() = MeetingRelationsResult.Assignment(
@@ -136,29 +136,29 @@ data class MeetingRelationsResultRequest(
     data class ProjectRelation(
         @field:Valid val source: MeetingAnalysisReferenceRequest,
         @field:Valid val target: ApprovedReferenceRequest,
-        @field:NotBlank(message = "KIND_BLANK") val kind: String,
-        @field:NotBlank(message = "LABEL_BLANK") val label: String,
-        @field:Min(1, message = "DEFINITION_VERSION_INVALID") val definitionVersion: Long,
+        @field:NotBlank val kind: String,
+        @field:NotBlank val label: String,
+        @field:Min(1) val definitionVersion: Long,
         val judgment: MeetingRelationJudgment,
         val endsTarget: Boolean,
-        @field:NotBlank(message = "REASON_BLANK") val reason: String,
+        @field:NotBlank val reason: String,
         @param:JsonProperty(required = true) val conditions: String?,
         val citations: List<String>,
     ) {
         @JsonIgnore
-        @AssertTrue(message = "CONDITIONS_BLANK")
+        @AssertTrue
         fun isConditionsPresentOrAbsent() = conditions?.isBlank() != true
 
         @JsonIgnore
-        @AssertTrue(message = "CITATION_ID_INVALID")
+        @AssertTrue
         fun isCitationsTsid() = tsids(citations)
 
         @JsonIgnore
-        @AssertTrue(message = "CITATION_DUPLICATED")
+        @AssertTrue
         fun isCitationsDistinct() = citations.distinct().size == citations.size
 
         @JsonIgnore
-        @AssertTrue(message = "PROPOSED_WITHOUT_CITATION")
+        @AssertTrue
         fun isProposedCited() = judgment != MeetingRelationJudgment.PROPOSED || citations.isNotEmpty()
 
         fun toProjectRelation() = MeetingRelationsResult.ProjectRelation(
@@ -182,15 +182,15 @@ data class MeetingRelationsResultRequest(
         val status: KnowledgeTaskStatus? = null,
         @field:Valid val assignee: AssigneeValue? = null,
         val due: DueValue? = null,
-        @field:NotBlank(message = "REASON_BLANK") val reason: String,
+        @field:NotBlank val reason: String,
         val citations: List<String>,
     ) {
         @JsonIgnore
-        @AssertTrue(message = "CITATION_ID_INVALID")
+        @AssertTrue
         fun isCitationsTsid() = tsids(citations)
 
         @JsonIgnore
-        @AssertTrue(message = "CITATION_DUPLICATED")
+        @AssertTrue
         fun isCitationsDistinct() = citations.distinct().size == citations.size
 
         fun toTaskChange() = MeetingRelationsResult.TaskChange(

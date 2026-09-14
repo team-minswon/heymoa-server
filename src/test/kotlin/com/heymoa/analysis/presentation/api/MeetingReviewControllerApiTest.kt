@@ -3,8 +3,16 @@ package com.heymoa.analysis.presentation.api
 import com.heymoa.analysis.application.AddMeetingReviewItemService
 import com.heymoa.analysis.application.GetMeetingReviewService
 import com.heymoa.analysis.domain.Assignee
+import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
+import com.heymoa.proposal.application.ProposalViewerQueryDao
+import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
+import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.proposal.domain.operation.Citation
+import com.heymoa.proposal.domain.operation.CreateOperation
+import com.heymoa.proposal.domain.operation.ProposalDelta
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.application.TranscriptSegmentRepository
@@ -25,7 +33,78 @@ class MeetingReviewControllerApiTest(
     private val get: GetMeetingReviewService,
     private val sessions: TranscriptionSessionRepository,
     private val segments: TranscriptSegmentRepository,
+    private val proposals: ProposalViewerQueryDao,
+    private val apply: ApplyTranscriptAnalysisRunService,
 ) : AbstractApiTest() {
+    @Test
+    fun `분석 제안의 선택을 저장하면 다른 멤버의 조회에도 대상 내용과 선택이 실리고 null 은 선택을 지웁니다`() {
+        val f = fixtures.memberWithNote()
+        val old = fixtures.approvedNodes(
+            f,
+            ProposalKind.DECISION to "옛 결정",
+            note = fixtures.note(f.project, "이전 회의"),
+        ).single()
+        f.note.startMeetingBy(f.userId)
+        f.note.endMeetingBy(f.userId, Instant.now())
+        notes.save(f.note)
+        val session = sessions.save(TranscriptionSession.create(f.noteId, Instant.now()))
+        val segment = TranscriptSegment.create(requireNotNull(session.id), f.noteId, 1, "결정을 바꿉니다", 0, 1_000)
+        val segmentId = requireNotNull(segments.save(segment).id)
+        val citation = Citation(segmentId, CitationRole.SUPPORTS, "{}")
+        val delta =
+            ProposalDelta(
+                CreateOperation,
+                null,
+                ProposalKind.DECISION,
+                "새 결정",
+                emptyList(),
+                listOf(citation),
+                "{}",
+                "{}",
+            )
+        apply(
+            ApplyTranscriptAnalysisRunCommand(
+                f.noteId,
+                TSID.Factory.getTsid().toString(),
+                1,
+                1,
+                listOf(delta),
+                emptyList(),
+            ),
+        )
+        val proposal = proposals.findAllByNoteId(f.noteId).proposals.single()
+        fixtures.meetingAnalysis(
+            f.note,
+            f.userId,
+            relationsResult = """{"contexts":[],"relations":[],"projectRelations":[{""" +
+                """"source":{"proposalId":"${proposal.proposalId}","revision":${proposal.revision}},""" +
+                """"target":{"type":"APPROVED","itemId":"${old.itemId}","revision":1},""" +
+                """"kind":"REPLACES","label":"대체","definitionVersion":1,"judgment":"PROPOSED","endsTarget":true,""" +
+                """"reason":"회의에서 바꿈","conditions":null,"citations":["$segmentId"]}]}""",
+        )
+        val review = fixtures.meetingReview(f.noteId)
+        val itemId = review.items.single().itemId
+        val itemRevision = review.items.single().revision
+        val path = "/v1/notes/${f.noteId}/meeting-review"
+        val choose = """{"expectedReviewVersion":${review.revision},"expectedItemRevision":$itemRevision,""" +
+            """"decisions":[{"targetId":"${old.itemId}","decision":"END"}]}"""
+
+        given().cookie(cookieName(), accessToken(f.user)).body(choose).patch("$path/items/$itemId").then()
+            .statusCode(200)
+            .body("data.items[0].replacements[0].decision", org.hamcrest.Matchers.equalTo("END"))
+
+        given().cookie(cookieName(), accessToken(fixtures.addMember(f.workspace))).get(path).then().statusCode(200)
+            .body("data.items[0].replacements[0].target.itemId", org.hamcrest.Matchers.equalTo(old.itemId))
+            .body("data.items[0].replacements[0].target.content", org.hamcrest.Matchers.equalTo("옛 결정"))
+            .body("data.items[0].replacements[0].target.noteTitle", org.hamcrest.Matchers.equalTo("이전 회의"))
+            .body("data.items[0].replacements[0].decision", org.hamcrest.Matchers.equalTo("END"))
+        val clear = """{"expectedReviewVersion":${review.revision + 1},"expectedItemRevision":${itemRevision + 1},""" +
+            """"decisions":[{"targetId":"${old.itemId}","decision":null}]}"""
+        given().cookie(cookieName(), accessToken(f.user)).body(clear).patch("$path/items/$itemId").then()
+            .statusCode(200)
+            .body("data.items[0].replacements[0].decision", org.hamcrest.Matchers.nullValue())
+    }
+
     @Test
     fun `멤버 조회는 검토본을 만들지 않고 다른 프로젝트 접근을 허용하지 않습니다`() {
         val f = fixtures.memberWithNote()
@@ -43,6 +122,32 @@ class MeetingReviewControllerApiTest(
         val outsider = fixtures.memberWithNote()
         given().cookie(cookieName(), accessToken(member)).get(path).then().statusCode(200)
             .body("data.reviewId", org.hamcrest.Matchers.equalTo(review.id))
+        given().cookie(cookieName(), accessToken(outsider.user)).get(path).then().statusCode(404)
+    }
+
+    @Test
+    fun `요약 조회는 최신 분석 요청의 SUMMARY 영역 상태를 가르고 멤버가 아니면 찾을 수 없음으로 답합니다`() {
+        val f = fixtures.memberWithNote()
+        val path = "/v1/notes/${f.noteId}/meeting-review/summary"
+        given().cookie(cookieName(), accessToken(f.user)).get(path).then().statusCode(200)
+            .body("data.status", org.hamcrest.Matchers.equalTo("NOT_AVAILABLE"))
+            .body("data.topics.size()", org.hamcrest.Matchers.equalTo(0))
+
+        fixtures.meetingAnalysis(f.note, f.userId, relationsResult = RELATIONS, summary = MeetingRegionStatus.FAILED)
+        given().cookie(cookieName(), accessToken(f.user)).get(path).then().statusCode(200)
+            .body("data.status", org.hamcrest.Matchers.equalTo("FAILED"))
+            .body("data.headline", org.hamcrest.Matchers.nullValue())
+
+        fixtures.meetingReview(f.noteId)
+        fixtures.meetingAnalysis(f.note, f.userId, relationsResult = RELATIONS, summaryResult = SUMMARY)
+        given().cookie(cookieName(), accessToken(fixtures.addMember(f.workspace))).get(path).then().statusCode(200)
+            .body("data.status", org.hamcrest.Matchers.equalTo("SUCCEEDED"))
+            .body("data.resultVersion", org.hamcrest.Matchers.notNullValue())
+            .body("data.headline.text", org.hamcrest.Matchers.equalTo("회의를 정리했다"))
+            .body("data.headline.topics", org.hamcrest.Matchers.contains(1))
+            .body("data.topics[0].title", org.hamcrest.Matchers.equalTo("일정"))
+
+        val outsider = fixtures.memberWithNote()
         given().cookie(cookieName(), accessToken(outsider.user)).get(path).then().statusCode(404)
     }
 
@@ -92,7 +197,12 @@ class MeetingReviewControllerApiTest(
         )
         val itemId = added.items.single().itemId
         val path = "/v1/notes/${f.noteId}/meeting-review/items/$itemId"
+        val target = TSID.Factory.getTsid()
         for (change in listOf(
+            "\"decisions\":null",
+            "\"decisions\":[{\"targetId\":\"not-a-tsid\",\"decision\":\"END\"}]",
+            "\"decisions\":[{\"targetId\":\"$target\"}]",
+            "\"decisions\":[{\"targetId\":\"$target\",\"decision\":\"END\"},{\"targetId\":\"$target\",\"decision\":\"KEEP\"}]",
             "\"content\":null",
             "\"included\":null",
             "\"content\":\" \"",
@@ -120,5 +230,16 @@ class MeetingReviewControllerApiTest(
             .body("data.items[0].assignee.noteId", org.hamcrest.Matchers.equalTo(f.noteId))
             .body("data.items[0].assignee.label", org.hamcrest.Matchers.equalTo("S1"))
         assertThat(get(f.userId, f.noteId).items.single().included).isTrue()
+    }
+
+    private companion object {
+        const val RELATIONS = """{"contexts":[],"relations":[]}"""
+        const val SUMMARY =
+            """{"clusters":[{"ordinal":1,"agenda":null,"center":null,"members":[],"relations":[],"also":[],""" +
+                """"signals":{"proposals":0,"conclusions":0,"open":0,"agendaSequence":null}}],""" +
+                """"headline":{"text":"회의를 정리했다","clusters":[1]},""" +
+                """"lead":[{"text":"일정을 정했다","clusters":[1]}],""" +
+                """"paragraphs":[{"ordinal":1,"topic":"일정","slots":{"decisions":[],"actions":[],"issues":[],""" +
+                """"observations":[]},"sentences":[],"open":[]}]}"""
     }
 }

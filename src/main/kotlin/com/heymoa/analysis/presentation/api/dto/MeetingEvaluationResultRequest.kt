@@ -11,17 +11,17 @@ import jakarta.validation.constraints.NotBlank
 
 data class MeetingEvaluationResultRequest(
     @field:Valid val observations: List<Observation>,
-    @field:NotBlank(message = "SCOPE_BLANK") val scope: String,
-    @field:NotBlank(message = "CRITERIA_BLANK") val criteria: String,
+    @field:NotBlank val scope: String,
+    @field:NotBlank val criteria: String,
     @param:JsonProperty(required = true) val unavailableReason: String?,
 ) {
     @JsonIgnore
-    @AssertTrue(message = "UNAVAILABLE_REASON_BLANK")
+    @AssertTrue
     fun isUnavailableReasonPresentOrAbsent() = unavailableReason?.isBlank() != true
 
     /** 관찰이 없으면 평가 불가 이유가 있어야 하고, 관찰이 있으면 이유가 없어야 한다. */
     @JsonIgnore
-    @AssertTrue(message = "OBSERVATIONS_UNAVAILABLE_MISMATCH")
+    @AssertTrue
     fun isObservationsConsistent() = observations.isEmpty() == (unavailableReason != null)
 
     fun toResult() = MeetingEvaluationResult(
@@ -35,13 +35,13 @@ data class MeetingEvaluationResultRequest(
 
     data class Observation(
         val axis: MeetingEvaluationAxis,
-        @field:NotBlank(message = "OBSERVATION_BLANK") val observation: String,
-        @field:NotBlank(message = "SUGGESTION_BLANK") val suggestion: String,
+        @field:NotBlank val observation: String,
+        @field:NotBlank val suggestion: String,
         @field:Valid val proposals: List<MeetingAnalysisReferenceRequest>,
         val citations: List<String>,
     ) {
         @JsonIgnore
-        @AssertTrue(message = "OBSERVATION_WITHOUT_EVIDENCE")
+        @AssertTrue
         fun isEvidenced() = proposals.isNotEmpty() || citations.isNotEmpty()
 
         /**
@@ -49,12 +49,12 @@ data class MeetingEvaluationResultRequest(
          * (`AgentChatRequests` 참고). null 원소도 여기서 잡는다 — Jackson 코틀린 모듈은 `[null]` 을 통과시킨다.
          */
         @JsonIgnore
-        @AssertTrue(message = "CITATION_ID_INVALID")
+        @AssertTrue
         @Suppress("SENSELESS_COMPARISON")
         fun isCitationsTsid() = citations.all { it != null && TSID.isValid(it) }
 
         @JsonIgnore
-        @AssertTrue(message = "CITATION_DUPLICATED")
+        @AssertTrue
         fun isCitationsDistinct() = citations.distinct().size == citations.size
 
         fun toObservation() = MeetingEvaluationResult.Observation(

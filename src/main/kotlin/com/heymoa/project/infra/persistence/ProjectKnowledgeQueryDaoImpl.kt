@@ -6,11 +6,13 @@ import com.heymoa.analysis.domain.QMeetingReviewItemRecord
 import com.heymoa.analysis.domain.QReviewCitation
 import com.heymoa.note.domain.QNote.Companion.note
 import com.heymoa.project.application.ProjectKnowledgeQueryDao
+import com.heymoa.project.application.dto.KnowledgeNodeOrigin
 import com.heymoa.project.application.dto.KnowledgeRelationRow
 import com.heymoa.project.application.dto.ProjectKnowledgeEvidence
 import com.heymoa.project.application.dto.ProjectKnowledgeItem
 import com.heymoa.project.application.dto.ProjectKnowledgeRelation
 import com.heymoa.project.application.dto.QKnowledgeEvidenceRow
+import com.heymoa.project.application.dto.QKnowledgeNodeOrigin
 import com.heymoa.project.application.dto.QKnowledgeNodeRow
 import com.heymoa.project.application.dto.QKnowledgeRelationRow
 import com.heymoa.project.application.dto.QProjectTaskRow
@@ -82,6 +84,26 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
             tasks(projectId, currentOnly = false, ids = itemIds, withEvidence = withEvidence),
             limit = null,
         )
+    }
+
+    override fun nodeOrigins(projectId: String, itemIds: Collection<String>): List<KnowledgeNodeOrigin> {
+        if (itemIds.isEmpty()) return emptyList()
+        return query.select(
+            QKnowledgeNodeOrigin(
+                node.itemId,
+                node.revision,
+                node.kind,
+                node.content,
+                meetingReview.noteId,
+                note.title,
+                meetingApproval.createdAt,
+                node.endedAt,
+            ),
+        ).from(meetingReview).join(meetingReview.records, node)
+            .join(meetingApproval).on(meetingApproval.id.eq(meetingReview.approvalId))
+            .join(note).on(note.id.eq(meetingReview.noteId))
+            .where(nodeScope(projectId), node.itemId.`in`(itemIds))
+            .fetch()
     }
 
     private fun merge(nodes: List<ProjectKnowledgeItem>, tasks: List<ProjectKnowledgeItem>, limit: Int?) =

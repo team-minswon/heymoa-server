@@ -32,6 +32,10 @@ data class MeetingRelationsResult(
                 taskChanges.mapNotNull { it.assignee?.value }
             ).toSet()
 
+    /** 회의 안 관계의 키. SUMMARY 가 이 키로 관계를 가리킨다. */
+    val relationKeys: Set<MeetingRelationKey>
+        get() = relations.map { MeetingRelationKey(it.source, it.target, it.kind) }.toSet()
+
     data class Context(
         val proposal: MeetingAnalysisReference,
         val explanation: String,

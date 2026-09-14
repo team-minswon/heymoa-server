@@ -14,27 +14,27 @@ import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotEmpty
 
-/** 요약 성공 결과의 전송 형태. 형식 규칙은 validator 애노테이션이고 메시지가 사유 코드다. 출처가 보관 입력에 있는지는 서비스가 본다. */
+/** 요약 성공 결과의 전송 형태. 형식 규칙은 validator 애노테이션이고, 깨지면 그 필드 경로가 거절 로그에 남는다. 출처가 보관 입력에 있는지는 서비스가 본다. */
 data class ProjectSummaryResultRequest(
     @field:Valid val statements: List<Statement>,
-    @field:NotBlank(message = "CRITERIA_BLANK") val criteria: String,
+    @field:NotBlank val criteria: String,
     val unavailableReason: String?,
 ) {
     @JsonIgnore
-    @AssertTrue(message = "UNAVAILABLE_REASON_BLANK")
+    @AssertTrue
     fun isUnavailableReasonPresentOrAbsent() = unavailableReason?.isBlank() != true
 
     @JsonIgnore
-    @AssertTrue(message = "STATEMENTS_UNAVAILABLE_MISMATCH")
+    @AssertTrue
     fun isStatementsOrUnavailable() = statements.isEmpty() == (unavailableReason != null)
 
     fun toContent() = ProjectSummaryContent(statements.map { it.toStatement() }, criteria, unavailableReason)
 
     data class Statement(
         val section: ProjectSummarySection,
-        @field:NotBlank(message = "TITLE_BLANK") val title: String,
-        @field:NotBlank(message = "EXPLANATION_BLANK") val explanation: String,
-        @field:NotEmpty(message = "SOURCES_MISSING") @field:Valid val sources: List<Source>,
+        @field:NotBlank val title: String,
+        @field:NotBlank val explanation: String,
+        @field:NotEmpty @field:Valid val sources: List<Source>,
     ) {
         fun toStatement() = ProjectSummaryContent.Statement(section, title, explanation, sources.map { it.toSource() })
     }
@@ -47,17 +47,14 @@ data class ProjectSummaryResultRequest(
     sealed interface Source {
         fun toSource(): ProjectSummaryContent.Source
 
-        data class Description(@field:Min(0, message = "SOURCE_REVISION_INVALID") val revision: Long) : Source {
+        data class Description(@field:Min(0) val revision: Long) : Source {
             override fun toSource() =
                 ProjectSummaryContent.Source(ProjectSummarySourceType.DESCRIPTION, revision, null, emptyList())
         }
 
-        data class Approved(
-            @field:Valid val item: Reference,
-            @field:NotEmpty(message = "SOURCE_EVIDENCE_MISSING") val evidence: List<String>,
-        ) : Source {
+        data class Approved(@field:Valid val item: Reference, @field:NotEmpty val evidence: List<String>) : Source {
             @JsonIgnore
-            @AssertTrue(message = "SOURCE_EVIDENCE_DUPLICATED")
+            @AssertTrue
             fun isEvidenceDistinct() = evidence.distinct().size == evidence.size
 
             override fun toSource() =
@@ -67,11 +64,11 @@ data class ProjectSummaryResultRequest(
 
     data class Reference(
         val type: ProjectSummarySourceType,
-        @field:Tsid(message = "REFERENCE_ID_INVALID") val itemId: String,
-        @field:Min(1, message = "REFERENCE_REVISION_INVALID") val revision: Long,
+        @field:Tsid val itemId: String,
+        @field:Min(1) val revision: Long,
     ) {
         @JsonIgnore
-        @AssertTrue(message = "SOURCE_TYPE_MISMATCH")
+        @AssertTrue
         fun isApproved() = type == ProjectSummarySourceType.APPROVED
 
         fun toReference() = KnowledgeReference(itemId, revision)

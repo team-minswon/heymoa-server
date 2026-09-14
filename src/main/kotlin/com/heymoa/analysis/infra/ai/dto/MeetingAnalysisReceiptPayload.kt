@@ -17,28 +17,28 @@ import jakarta.validation.constraints.NotEmpty
 
 /**
  * AI 실행 영수증의 전송 형태. AI 접수 응답, 종결 callback, 보관한 callback 원문 세 경로가 같은 모양이라 한 벌만 둔다.
- * 형식 규칙은 validator 애노테이션이고 메시지가 [com.heymoa.analysis.domain.MeetingAnalysisRejectReason] 코드다.
+ * 형식 규칙은 validator 애노테이션이고, 깨지면 그 필드 경로가 거절 로그에 남는다.
  */
 data class MeetingAnalysisReceiptPayload(
-    @field:Tsid(message = "IDENTIFIER_INVALID") val requestId: String,
-    @field:Tsid(message = "IDENTIFIER_INVALID") val runId: String,
-    @field:Tsid(message = "IDENTIFIER_INVALID") val noteId: String,
-    @field:Tsid(message = "IDENTIFIER_INVALID") val projectId: String,
-    @field:NotBlank(message = "INPUT_VERSION_BLANK") val inputVersion: String,
+    @field:Tsid val requestId: String,
+    @field:Tsid val runId: String,
+    @field:Tsid val noteId: String,
+    @field:Tsid val projectId: String,
+    @field:NotBlank val inputVersion: String,
     val status: MeetingAnalysisStatus,
-    @field:NotEmpty(message = "REQUESTED_REGIONS_EMPTY") val requestedRegions: List<MeetingAnalysisRegion>,
+    @field:NotEmpty val requestedRegions: List<MeetingAnalysisRegion>,
     @field:Valid val regions: List<Region>,
 ) {
     @JsonIgnore
-    @AssertTrue(message = "REQUESTED_REGIONS_DUPLICATED")
+    @AssertTrue
     fun isRequestedRegionsDistinct() = requestedRegions.distinct().size == requestedRegions.size
 
     @JsonIgnore
-    @AssertTrue(message = "REGIONS_MISMATCH")
+    @AssertTrue
     fun isRegionsMatchingRequested() = regions.map { it.region } == requestedRegions
 
     @JsonIgnore
-    @AssertTrue(message = "TERMINAL_WITH_PENDING")
+    @AssertTrue
     fun isTerminalSettled() =
         status != MeetingAnalysisStatus.TERMINAL || regions.none { it.status == MeetingRegionStatus.PENDING }
 
@@ -60,37 +60,34 @@ data class MeetingAnalysisReceiptPayload(
     data class Region(
         val region: MeetingAnalysisRegion,
         val status: MeetingRegionStatus,
-        @field:Tsid(message = "SUCCEEDED_WITHOUT_VERSION") val resultVersion: String? = null,
+        @field:Tsid val resultVersion: String? = null,
         @field:Valid val error: Error? = null,
         @param:JsonSetter(nulls = Nulls.FAIL) val result: JsonNode? = null,
     ) {
         @JsonIgnore
-        @AssertTrue(message = "PENDING_WITH_PAYLOAD")
+        @AssertTrue
         fun isPendingBare() = status != MeetingRegionStatus.PENDING || (resultVersion == null && error == null)
 
         @JsonIgnore
-        @AssertTrue(message = "SUCCEEDED_WITHOUT_VERSION")
+        @AssertTrue
         fun isSucceededVersioned() = status != MeetingRegionStatus.SUCCEEDED || resultVersion != null
 
         @JsonIgnore
-        @AssertTrue(message = "SUCCEEDED_WITH_ERROR")
+        @AssertTrue
         fun isSucceededErrorFree() = status != MeetingRegionStatus.SUCCEEDED || error == null
 
         @JsonIgnore
-        @AssertTrue(message = "FAILED_WITH_VERSION")
+        @AssertTrue
         fun isFailedUnversioned() = status != MeetingRegionStatus.FAILED || resultVersion == null
 
         @JsonIgnore
-        @AssertTrue(message = "FAILED_WITHOUT_ERROR")
+        @AssertTrue
         fun isFailedWithError() = status != MeetingRegionStatus.FAILED || error != null
 
         @JsonIgnore
-        @AssertTrue(message = "RESULT_ON_NON_SUCCESS")
+        @AssertTrue
         fun isResultOnlyOnSuccess() = status == MeetingRegionStatus.SUCCEEDED || result == null
     }
 
-    data class Error(
-        @field:NotBlank(message = "ERROR_CODE_BLANK") val code: String,
-        @field:NotBlank(message = "ERROR_MESSAGE_BLANK") val message: String,
-    )
+    data class Error(@field:NotBlank val code: String, @field:NotBlank val message: String)
 }
