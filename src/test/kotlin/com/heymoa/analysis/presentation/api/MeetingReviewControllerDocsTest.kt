@@ -11,6 +11,7 @@ import com.heymoa.analysis.application.MeetingReviewSuggestionHandler
 import com.heymoa.analysis.application.ReplacementTargetHandler
 import com.heymoa.analysis.application.UpdateMeetingReviewItemService
 import com.heymoa.analysis.application.dto.AssigneeChange
+import com.heymoa.analysis.application.dto.DecisionChange
 import com.heymoa.analysis.application.dto.DueChange
 import com.heymoa.analysis.application.dto.MeetingAnalysisReference
 import com.heymoa.analysis.application.dto.MeetingAssigneeReference
@@ -27,7 +28,9 @@ import com.heymoa.analysis.domain.AssigneeType
 import com.heymoa.analysis.domain.MeetingRelationJudgment
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.MeetingReviewSummaryStatus
+import com.heymoa.analysis.domain.MeetingSuggestionDecision
 import com.heymoa.analysis.domain.ReviewCitation
+import com.heymoa.analysis.domain.ReviewDecision
 import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.application.exception.NoteNotFoundException
@@ -91,6 +94,7 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
                     1,
                 ),
                 null, false, Assignee.user(DocsFixtures.MEMBER_ID), due,
+                listOf(ReviewDecision(DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID, MeetingSuggestionDecision.KEEP)),
             ),
         ),
     )
@@ -98,7 +102,8 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
         "assignee":{"type":"USER","id":"${DocsFixtures.MEMBER_ID}"},"due":"2026-09-18",
         "citations":[{"segmentId":"${DocsFixtures.SEGMENT_ID}","role":"SUPPORTS"}]}"""
     private val updateBody = """{"expectedReviewVersion":1,"expectedItemRevision":1,"content":"검토한 업무",
-        "included":true,"assignee":null,"due":"2026-09-18"}"""
+        "included":true,"assignee":null,"due":"2026-09-18",
+        "decisions":[{"targetId":"${DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID}","decision":"KEEP"}]}"""
     private val command = UpdateMeetingReviewItemCommand(
         1,
         1,
@@ -106,6 +111,7 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
         true,
         AssigneeChange(null),
         DueChange(due),
+        listOf(DecisionChange(DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID, MeetingSuggestionDecision.KEEP)),
     )
 
     @BeforeEach

@@ -1,14 +1,14 @@
-package com.heymoa.analysis.infra.ai
+package com.heymoa.common.infra.ai
 
 import com.fasterxml.jackson.core.JsonProcessingException
 import com.fasterxml.jackson.databind.JsonMappingException
 import com.heymoa.common.domain.AiResultInvalidException
-import com.heymoa.common.presentation.api.validation.violatedPaths
 import jakarta.validation.Validator
 
 /**
  * heymoa-ai 가 보낸 결과를 받습니다. Jackson 이 못 읽거나 validator 규칙이 깨지면 그 필드 경로를 든
- * [AiResultInvalidException] 입니다. [at] 은 경로 앞에 붙일 자리(영역 이름 같은 것)입니다.
+ * [AiResultInvalidException] 입니다. [at] 은 경로 앞에 붙일 자리(영역 이름 같은 것)입니다. validator 경로에서
+ * `@AssertTrue` 메서드는 `is` 를 뗀 이름이고, 값은 담지 않습니다.
  */
 fun <T : Any> receivedAiResult(analysisRequestId: String, validator: Validator, at: String = "", read: () -> T): T {
     val value = try {
@@ -16,7 +16,7 @@ fun <T : Any> receivedAiResult(analysisRequestId: String, validator: Validator, 
     } catch (failure: JsonProcessingException) {
         throw AiResultInvalidException(analysisRequestId, fields = listOf(at + failure.fieldPath()))
     }
-    val fields = validator.violatedPaths(value)
+    val fields = validator.validate(value).map { it.propertyPath.toString() }.distinct().sorted()
     if (fields.isNotEmpty()) throw AiResultInvalidException(analysisRequestId, fields = fields.map { at + it })
     return value
 }

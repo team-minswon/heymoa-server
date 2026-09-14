@@ -76,8 +76,11 @@ class MeetingReviewServiceIT(
             .isEqualTo(stored.decisions)
         assertThat(update(s.userId, s.noteId, stored.itemId, command(saved.revision, stored, end)).revision)
             .isEqualTo(saved.revision)
+        val keep = listOf(DecisionChange(s.replaced, MeetingSuggestionDecision.KEEP))
+        val kept = update(s.userId, s.noteId, stored.itemId, command(saved.revision, stored, keep))
+        assertThat(kept.items.single { it.itemId == stored.itemId }.decisions)
+            .containsExactly(ReviewDecision(s.replaced, MeetingSuggestionDecision.KEEP))
         assertThatThrownBy {
-            val keep = listOf(DecisionChange(s.replaced, MeetingSuggestionDecision.KEEP))
             update(s.userId, s.noteId, stored.itemId, command(s.review.revision, s.decision, keep))
         }.isInstanceOf(MeetingReviewConflictException::class.java)
     }
@@ -85,14 +88,26 @@ class MeetingReviewServiceIT(
     @Test
     fun `제안에 없는 대상과 제안 종류에 맞지 않는 선택은 거절하고 반영 선택은 할 일을 바꾸지 않으며 null 은 선택을 지웁니다`() {
         val s = suggestedMeeting()
-        val cases = mapOf(
-            MeetingReviewRejectReason.DECISION_TARGET_UNKNOWN to DecisionChange(s.task, MeetingSuggestionDecision.KEEP),
-            MeetingReviewRejectReason.DECISION_NOT_ALLOWED to
+        val cases = listOf(
+            Triple(
+                s.decision,
+                MeetingReviewRejectReason.DECISION_TARGET_UNKNOWN,
+                DecisionChange(s.task, MeetingSuggestionDecision.KEEP),
+            ),
+            Triple(
+                s.decision,
+                MeetingReviewRejectReason.DECISION_NOT_ALLOWED,
                 DecisionChange(s.replaced, MeetingSuggestionDecision.APPLIED),
+            ),
+            Triple(
+                s.action,
+                MeetingReviewRejectReason.DECISION_NOT_ALLOWED,
+                DecisionChange(s.task, MeetingSuggestionDecision.END),
+            ),
         )
-        cases.forEach { (reason, change) ->
+        cases.forEach { (item, reason, change) ->
             assertThatThrownBy {
-                update(s.userId, s.noteId, s.decision.itemId, command(s.review.revision, s.decision, listOf(change)))
+                update(s.userId, s.noteId, item.itemId, command(s.review.revision, item, listOf(change)))
             }.isInstanceOfSatisfying(MeetingReviewInvalidException::class.java) {
                 assertThat(it.reasons).containsExactly(reason)
             }

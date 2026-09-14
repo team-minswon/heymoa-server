@@ -11,6 +11,7 @@ import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.MeetingSuggestionDecision
 import com.heymoa.analysis.domain.ReviewCitation
+import com.heymoa.analysis.domain.ReviewDecision
 import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.project.application.dto.ApproveMeetingReviewCommand
@@ -210,6 +211,23 @@ class ApproveMeetingReviewServiceIT(
     }
 
     @Test
+    fun `저장된 END 가 현재 대체 제안에 없거나 끝낼 노드가 없으면 불변식 위반으로 아무것도 쓰지 않는다`() {
+        val notSuggested = saveEndDirectly(decision, existing.itemId)
+
+        assertThatThrownBy { approve(command(revision = notSuggested)) }.isInstanceOf(IllegalStateException::class.java)
+
+        val missing = KnowledgeReference(TSID.Factory.getTsid().toString(), 1)
+        analyzeWithReplacements(decision to missing)
+        val missingNode = saveEndDirectly(decision, missing.itemId)
+
+        assertThatThrownBy { approve(command(revision = missingNode)) }.isInstanceOf(IllegalStateException::class.java)
+
+        assertThat(approvals.findByNoteId(f.noteId)).isNull()
+        assertThat(tasks.findAll().map { it.content }).containsExactly("기존 업무")
+        assertThat(requireNotNull(knowledge.findNode(f.projectId, existing.itemId)).endedAt).isNull()
+    }
+
+    @Test
     fun `최신 분석 요청의 RELATIONS 가 성공하지 않았으면 확정하지 않는다`() {
         fixtures.meetingAnalysis(f.note, f.userId, relations = MeetingRegionStatus.FAILED)
 
@@ -268,6 +286,15 @@ class ApproveMeetingReviewServiceIT(
                 },
             ),
         )
+
+    /** 선택 검증을 거치지 않고 저장한 `END`. 정상 흐름에서는 생기지 않는 상태를 만들고 새 검토본 판을 돌려준다. */
+    private fun saveEndDirectly(item: MeetingReviewItem, targetId: String): Long {
+        val stored = requireNotNull(reviews.findByNoteId(f.noteId))
+        val current = stored.items.single { it.itemId == item.itemId }
+        val ended = current.copy(decisions = listOf(ReviewDecision(targetId, MeetingSuggestionDecision.END)))
+        stored.replace(stored.revision, current.revision, ended)
+        return reviews.save(stored).revision
+    }
 
     private fun choose(
         item: MeetingReviewItem,

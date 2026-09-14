@@ -125,6 +125,66 @@ class MeetingReviewSummaryFactoryTest :
                 topic.sentences.single().relations shouldContainExactly listOf(keyOfItems)
             }
 
+            it("안건·함께 붙은 항목·리드·할 일·이슈·관찰·열린 항목의 참조를 각자의 자리로 푼다") {
+                fun ref(n: Int) = MeetingAnalysisReference("0K9GVJT2C4Q%02d".format(n), 1)
+                fun item(n: Int) = "0K9GVJT2C4J%02d".format(n)
+                val items = (1..10).map { reviewItem(item(it), ref(it), ProposalKind.INSIGHT) }
+                val result = MeetingSummaryResult(
+                    listOf(
+                        MeetingSummaryResult.Cluster(
+                            1,
+                            ref(1),
+                            ref(2),
+                            emptyList(),
+                            emptyList(),
+                            listOf(ref(3)),
+                            MeetingSummaryResult.Signals(9, 3, 1, 4),
+                        ),
+                    ),
+                    null,
+                    listOf(MeetingSummaryResult.LeadSentence("리드", listOf(1))),
+                    listOf(
+                        MeetingSummaryResult.Paragraph(
+                            1,
+                            "주제",
+                            MeetingSummaryResult.Slots(
+                                emptyList(),
+                                listOf(MeetingSummaryResult.ActionSlot(ref(4), listOf(ref(5)))),
+                                listOf(MeetingSummaryResult.IssueSlot(ref(6), listOf(ref(7)), listOf(ref(8)))),
+                                listOf(ref(9)),
+                            ),
+                            emptyList(),
+                            listOf(ref(10)),
+                        ),
+                    ),
+                )
+
+                val summary = factory.create(succeeded(result), items)
+
+                summary.lead shouldContainExactly listOf(MeetingReviewSummary.LeadSentence("리드", listOf(1)))
+                val topic = summary.topics.single()
+                topic.agendaItemId shouldBe item(1)
+                topic.centerItemId shouldBe item(2)
+                topic.alsoItemIds shouldContainExactly listOf(item(3))
+                topic.outline shouldBe MeetingReviewSummary.Outline(
+                    emptyList(),
+                    listOf(MeetingReviewSummary.ActionItemEntry(item(4), listOf(item(5)))),
+                    listOf(MeetingReviewSummary.IssueEntry(item(6), listOf(item(7)), listOf(item(8)))),
+                    listOf(item(9)),
+                )
+                topic.openItemIds shouldContainExactly listOf(item(10))
+                topic.signals shouldBe MeetingReviewSummary.Signals(9, 3, 1, 4)
+            }
+
+            it("RELATIONS 결과에 없는 관계 키와 대기 중인 영역은 불변식 위반이다") {
+                shouldThrow<IllegalStateException> {
+                    factory.create(succeeded(summary(), MeetingRelationsResult(emptyList(), emptyList())), reviewItems)
+                }
+                shouldThrow<IllegalStateException> {
+                    factory.create(MeetingSummaryRegion(MeetingRegionStatus.PENDING, null, null, null), reviewItems)
+                }
+            }
+
             it("검토 항목으로 풀리지 않는 참조는 불변식 위반이다") {
                 val outsider = MeetingAnalysisReference("0K9GVJT2C4P09", 1)
                 shouldThrow<IllegalStateException> {

@@ -18,7 +18,7 @@ data class MeetingSummaryResultRequest(
     val lead: List<LeadSentence>,
     @field:Valid val paragraphs: List<Paragraph>,
 ) {
-    /** 클러스터와 문단은 같은 번호 집합이고, 헤드라인·리드는 있는 번호만 가리킨다. */
+    /** 클러스터와 문단은 같은 번호 집합이고, 헤드라인·리드는 있는 번호만 가리키며, 클러스터가 없으면 헤드라인도 없다. */
     @JsonIgnore
     @AssertTrue
     fun isOrdinalsPaired(): Boolean {
@@ -26,7 +26,8 @@ data class MeetingSummaryResultRequest(
         val pointed = headline?.clusters.orEmpty() + lead.flatMap { it.clusters }
         return ordinals.distinct().size == ordinals.size &&
             paragraphs.map { it.ordinal }.sorted() == ordinals.sorted() &&
-            ordinals.containsAll(pointed)
+            ordinals.containsAll(pointed) &&
+            (ordinals.isNotEmpty() || headline == null)
     }
 
     fun toResult() = MeetingSummaryResult(

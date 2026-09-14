@@ -3,6 +3,9 @@ package com.heymoa.analysis.infra.ai
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
 import com.heymoa.analysis.infra.ai.dto.MeetingAnalysisReceiptPayload
+import com.heymoa.common.infra.ai.heymoaAiReader
+import com.heymoa.common.infra.ai.receivedAiResult
+import com.heymoa.common.infra.ai.storedAiResult
 import jakarta.validation.Validator
 import org.springframework.stereotype.Component
 

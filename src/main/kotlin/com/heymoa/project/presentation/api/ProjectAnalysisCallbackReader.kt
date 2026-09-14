@@ -2,10 +2,10 @@ package com.heymoa.project.presentation.api
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
-import com.heymoa.analysis.infra.ai.heymoaAiReader
-import com.heymoa.analysis.infra.ai.receivedAiResult
 import com.heymoa.common.domain.AiResultInvalidException
 import com.heymoa.common.domain.reject
+import com.heymoa.common.infra.ai.heymoaAiReader
+import com.heymoa.common.infra.ai.receivedAiResult
 import com.heymoa.project.application.dto.ReceiveProjectSummaryCommand
 import com.heymoa.project.domain.ProjectAnalysisOutcome
 import com.heymoa.project.domain.ProjectAnalysisRejectReason

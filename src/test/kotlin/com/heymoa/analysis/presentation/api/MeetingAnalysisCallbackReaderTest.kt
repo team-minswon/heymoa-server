@@ -49,12 +49,29 @@ class MeetingAnalysisCallbackReaderTest {
                 it.putArray("paragraphs")
                 it.putArray("lead")
             },
+            {
+                it.putArray("clusters")
+                it.putArray("paragraphs")
+                it.putArray("lead")
+                (it["headline"] as ObjectNode).putArray("clusters")
+            },
         )
         breaks.forEach { breakSummary ->
             val body = summaryCallback()
             breakSummary(body["regions"][1]["result"] as ObjectNode)
             assertThat(rejected(body).fields).containsExactly("SUMMARY.ordinalsPaired")
         }
+    }
+
+    @Test
+    fun `목록에 null 원소가 오면 500 이 아니라 그 원소 경로로 거절합니다`() {
+        val lead = summaryCallback()
+        (lead["regions"][1]["result"]["lead"] as ArrayNode).addNull()
+        val members = summaryCallback()
+        (members["regions"][1]["result"]["clusters"][0]["members"] as ArrayNode).insertNull(0)
+
+        assertThat(rejected(lead).fields).containsExactly("SUMMARY.lead[1]")
+        assertThat(rejected(members).fields).containsExactly("SUMMARY.clusters[0].members[0]")
     }
 
     @Test

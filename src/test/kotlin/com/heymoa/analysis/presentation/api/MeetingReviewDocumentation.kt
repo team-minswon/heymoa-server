@@ -26,8 +26,11 @@ internal object MeetingReviewDocumentation {
         fieldWithPath("data.items[].content").description("검토한 내용").docsField(JsonFieldType.STRING, minLength = 1),
         fieldWithPath("data.items[].included").description("검토 대상 포함 여부").type(JsonFieldType.BOOLEAN),
         fieldWithPath("data.items[].edited").description("사람이 수정한 항목 여부").type(JsonFieldType.BOOLEAN),
-        *assigneeFields("data.items[].assignee", "할 일 담당. 회의 라벨은 조회 시점 화자 지정으로 풉니다. 없으면 null"),
-        dueField("data.items[].due"),
+        *assigneeFields(
+            "data.items[].assignee",
+            "담당. 할 일·이슈·질문 항목만 가집니다. 회의 라벨은 조회 시점 화자 지정으로 풉니다. 없으면 null",
+        ),
+        dueField("data.items[].due", "기한 날짜. 할 일·이슈·질문 항목만 가집니다. 없으면 null"),
         tsidField(
             "data.items[].authoredByUserId",
             "사람 추가 항목의 작성자. 원본 복사 항목은 null",
@@ -59,15 +62,18 @@ internal object MeetingReviewDocumentation {
             .type(JsonFieldType.OBJECT),
         tsidField("data.items[].replacements[].target.itemId", "지식 노드 ID", DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID),
         number("data.items[].replacements[].target.revision", "지식 노드 판"),
-        fieldWithPath("data.items[].replacements[].target.kind").description("지식 노드 종류")
-            .docsField(JsonFieldType.STRING, enumValues = ProposalKind.entries.map { it.name }),
+        fieldWithPath("data.items[].replacements[].target.kind").description("지식 노드 종류. 할 일은 노드가 아니라 없습니다")
+            .docsField(
+                JsonFieldType.STRING,
+                enumValues = ProposalKind.entries.filter { it != ProposalKind.ACTION_ITEM }.map { it.name },
+            ),
         text("data.items[].replacements[].target.content", "지식 노드 내용"),
         tsidField("data.items[].replacements[].target.noteId", "그 노드를 확정한 회의", DocsFixtures.NOTE_ID),
         text("data.items[].replacements[].target.noteTitle", "그 회의의 제목"),
         fieldWithPath("data.items[].replacements[].target.approvedAt").description("그 노드를 확정한 시각")
             .docsField(JsonFieldType.STRING, format = "date-time"),
         fieldWithPath("data.items[].replacements[].target.endedAt")
-            .description("그사이 다른 확정이 이 노드를 끝냈으면 그 시각. 현재 노드면 null")
+            .description("이 노드가 끝났으면 그 시각. 확정 전에는 다른 확정이 끝낸 것이고, 확정 뒤 조회면 이 확정이 끝낸 것도 포함합니다. 현재 노드면 null")
             .docsField(
                 JsonFieldType.STRING,
                 format = "date-time",
@@ -119,11 +125,12 @@ internal object MeetingReviewDocumentation {
         text("content", "사람이 작성한 내용"),
         *assigneeFields(
             "assignee",
-            "할 일 담당. 사람은 {type: USER|GUEST, id}, 회의 라벨은 {type: SPEAKER_LABEL, label}",
+            "담당. 할 일·이슈·질문만 받고 그 밖의 kind 에 주면 400 입니다. " +
+                "사람은 {type: USER|GUEST, id}, 회의 라벨은 {type: SPEAKER_LABEL, label}",
             request = true,
             keys = listOf("id", "label"),
         ),
-        dueField("due", "할 일 기한 날짜", request = true),
+        dueField("due", "기한 날짜. 할 일·이슈·질문만 받고 그 밖의 kind 에 주면 400 입니다", request = true),
         fieldWithPath("citations").description("선택한 같은 회의 전사. 생략 시 빈 목록")
             .docsField(JsonFieldType.ARRAY, optional = true),
         tsidField(
@@ -150,7 +157,7 @@ internal object MeetingReviewDocumentation {
             .docsField(JsonFieldType.BOOLEAN, optional = true),
         *assigneeFields(
             "assignee",
-            "생략 시 유지, null은 해제. 모양은 추가와 같습니다",
+            "생략 시 유지, null은 해제. 모양과 받는 kind 는 추가와 같습니다",
             request = true,
             keys = listOf("id", "label"),
         ),

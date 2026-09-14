@@ -1,8 +1,8 @@
 package com.heymoa.project.infra.ai
 
 import com.fasterxml.jackson.databind.ObjectMapper
-import com.heymoa.analysis.infra.ai.heymoaAiReader
-import com.heymoa.analysis.infra.ai.receivedAiResult
+import com.heymoa.common.infra.ai.heymoaAiReader
+import com.heymoa.common.infra.ai.receivedAiResult
 import com.heymoa.project.domain.ProjectAnalysisExecution
 import com.heymoa.project.infra.ai.dto.ProjectAnalysisReceiptPayload
 import jakarta.validation.Validator

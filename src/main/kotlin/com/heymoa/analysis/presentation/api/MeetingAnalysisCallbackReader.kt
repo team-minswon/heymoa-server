@@ -16,14 +16,14 @@ import com.heymoa.analysis.domain.MeetingAnalysisStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
 import com.heymoa.analysis.infra.ai.dto.MeetingAnalysisReceiptPayload
-import com.heymoa.analysis.infra.ai.heymoaAiReader
-import com.heymoa.analysis.infra.ai.receivedAiResult
-import com.heymoa.analysis.infra.ai.storedAiResult
 import com.heymoa.analysis.presentation.api.dto.MeetingEvaluationResultRequest
 import com.heymoa.analysis.presentation.api.dto.MeetingRelationsResultRequest
 import com.heymoa.analysis.presentation.api.dto.MeetingSummaryResultRequest
 import com.heymoa.common.domain.AiResultInvalidException
 import com.heymoa.common.domain.reject
+import com.heymoa.common.infra.ai.heymoaAiReader
+import com.heymoa.common.infra.ai.receivedAiResult
+import com.heymoa.common.infra.ai.storedAiResult
 import jakarta.validation.Validator
 import org.springframework.stereotype.Component
 
