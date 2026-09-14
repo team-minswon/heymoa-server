@@ -1,5 +1,6 @@
 package com.heymoa.workspace.application
 
+import com.heymoa.outbox.application.PublishOutboxHandler
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.RecordingInvitationEmailSender
 import com.heymoa.user.domain.User
@@ -20,9 +21,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.jdbc.core.JdbcTemplate
-import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -36,12 +35,12 @@ class AcceptWorkspaceInvitationByTokenServiceIT(
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
     private val userJpaRepository: UserJpaRepository,
     private val recordingSender: RecordingInvitationEmailSender,
-    @Qualifier("invitationEmailExecutor") private val emailExecutor: ThreadPoolTaskExecutor,
+    private val publishOutboxHandler: PublishOutboxHandler,
     private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
     @BeforeEach
     fun resetRecorder() {
-        awaitExecutorIdle()
+        drainOutbox()
         recordingSender.reset()
     }
 
@@ -160,22 +159,17 @@ class AcceptWorkspaceInvitationByTokenServiceIT(
     }
 
     private fun awaitSentEmail(): com.heymoa.workspace.application.InvitationEmail {
-        val deadline = System.currentTimeMillis() + 5_000
-        while (System.currentTimeMillis() < deadline) {
-            recordingSender.lastEmail?.let { return it }
-            Thread.sleep(50)
-        }
-        throw AssertionError("5초 안에 발송 핸들러가 호출되지 않았습니다")
+        drainOutbox()
+        return requireNotNull(recordingSender.lastEmail) { "발송 핸들러가 호출되지 않았습니다" }
     }
 
-    private fun awaitExecutorIdle() {
-        val deadline = System.currentTimeMillis() + 5_000
-        while (System.currentTimeMillis() < deadline) {
-            val pool = emailExecutor.threadPoolExecutor
-            if (pool.queue.isEmpty() && pool.activeCount == 0) return
-            Thread.sleep(20)
-        }
-        throw AssertionError("5초 안에 발송 executor가 비지 않았습니다")
+    /**
+     * 발송은 아웃박스 poller 가 한다. 주기를 기다리지 않고 **여기서 직접 비운다** --
+     * 검사가 시계에 안 매달린다.
+     */
+    private fun drainOutbox() {
+        repeat(100) { if (!publishOutboxHandler.publishNext()) return }
+        throw AssertionError("아웃박스가 100건 안에 안 비었습니다")
     }
 
     private fun forceExpire(invitationId: String) {

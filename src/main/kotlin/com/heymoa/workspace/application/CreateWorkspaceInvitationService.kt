@@ -1,15 +1,16 @@
 package com.heymoa.workspace.application
 
 import com.heymoa.notification.application.AppendNotificationHandler
+import com.heymoa.outbox.application.OutboxEventRepository
+import com.heymoa.outbox.domain.OutboxEvent
 import com.heymoa.user.application.UserRepository
 import com.heymoa.workspace.application.dto.CreateWorkspaceInvitationCommand
-import com.heymoa.workspace.application.dto.WorkspaceInvitationCreatedEvent
 import com.heymoa.workspace.application.dto.WorkspaceInvitationResult
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
 import com.heymoa.workspace.application.exception.DuplicatePendingInvitationException
 import com.heymoa.workspace.domain.WorkspaceInvitation
+import com.heymoa.workspace.domain.WorkspaceOutboxEvent
 import org.slf4j.LoggerFactory
-import org.springframework.context.ApplicationEventPublisher
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -20,12 +21,11 @@ import java.time.Duration
 class CreateWorkspaceInvitationService(
     private val workspaceAccessHandler: WorkspaceAccessHandler,
     private val userRepository: UserRepository,
-    private val workspaceRepository: WorkspaceRepository,
     private val workspaceMemberRepository: WorkspaceMemberRepository,
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
     private val appendNotificationHandler: AppendNotificationHandler,
     private val invitationTokenCodec: InvitationTokenCodec,
-    private val eventPublisher: ApplicationEventPublisher,
+    private val outboxEventRepository: OutboxEventRepository,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -57,6 +57,8 @@ class CreateWorkspaceInvitationService(
             workspaceInvitationRepository.save(existing)
         }
 
+        // 이 토큰은 버려진다 -- 링크에 실릴 토큰은 보내는 쪽이 발급한다(InvitationEmailDispatcher).
+        // 여기서 발급하는 것은 token_digest 가 NOT NULL 이기 때문이다
         val issued = invitationTokenCodec.issue()
         val expiresAt = clock.instant().plus(EXPIRY)
         val invitation = try {
@@ -80,16 +82,16 @@ class CreateWorkspaceInvitationService(
             appendNotificationHandler.appendWorkspaceInvitation(requireNotNull(invitee.id), invitationId)
         }
 
-        val workspace = requireNotNull(workspaceRepository.findById(command.workspaceId)) { "워크스페이스가 없습니다." }
-        val inviter = requireNotNull(userRepository.findById(command.inviterUserId)) { "초대자 정보가 없습니다." }
-        eventPublisher.publishEvent(
-            WorkspaceInvitationCreatedEvent(
-                invitationId = invitationId,
-                inviteeEmail = email,
-                workspaceName = workspace.name,
-                inviterName = inviter.name,
-                token = issued.token,
-                expiresAt = expiresAt,
+        // **같은 트랜잭션이다.** 초대가 커밋되면 발송 의도도 같이 커밋된다 -- 초대만 남고
+        // 메일이 사라지는 창이 없다. 보내는 것은 poller 다
+        outboxEventRepository.save(
+            OutboxEvent.of(
+                eventType = WorkspaceOutboxEvent.MEMBER_INVITED.name,
+                // 직렬화 단위는 워크스페이스다. 지금 나가는 큐는 Standard 라 안 쓰이지만,
+                // **비워 두면 FIFO 로 옮길 때 그 값을 어디서 가져올지 다시 정해야 한다**
+                groupKey = command.workspaceId,
+                aggregateId = invitationId,
+                payload = mapOf("invitationId" to invitationId),
             ),
         )
 

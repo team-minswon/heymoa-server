@@ -1,6 +1,5 @@
 package com.heymoa.note.presentation.ws
 
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.application.event.NoteRecordingStartedEvent
 import com.heymoa.note.application.event.NoteTranscriptFinalEvent
@@ -30,7 +29,7 @@ import java.time.Instant
 
 class NoteTopicEventListenerTest :
     DescribeSpec({
-        val mapper = NoteTopicMessageMapper(jacksonObjectMapper())
+        val mapper = NoteTopicMessageMapper()
 
         describe("노트 토픽 메시지로 변환하면") {
             it("전사 final과 recording session 식별자를 유지한다") {

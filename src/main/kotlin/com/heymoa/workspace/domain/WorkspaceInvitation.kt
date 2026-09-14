@@ -21,8 +21,7 @@ class WorkspaceInvitation private constructor(
     val inviterUserId: String,
     inviteeUserId: String?,
     inviteeEmail: String,
-    @Column(length = 64, nullable = false, updatable = false)
-    val tokenDigest: String,
+    tokenDigest: String,
     @Column(nullable = false, updatable = false)
     val expiresAt: Instant,
     @Enumerated(EnumType.STRING)
@@ -36,6 +35,15 @@ class WorkspaceInvitation private constructor(
 
     @Column(length = 255, nullable = false, updatable = false)
     val inviteeEmail: String = normalizeEmail(inviteeEmail)
+
+    /**
+     * **발송 직전에 다시 쓴다.** 평문 토큰은 링크에만 존재하고 DB 에는 digest 만 남으므로,
+     * 발송을 나중에 하는 쪽이 링크를 재구성할 방법이 없다 -- 그래서 보내는 쪽이 발급한다.
+     * 재시도하면 새 토큰이 나가고 앞 링크는 죽는다. 마지막 메일만 유효한 것이 맞다.
+     */
+    @Column(length = 64, nullable = false)
+    var tokenDigest: String = tokenDigest
+        protected set
 
     // 미가입자 초대는 null로 시작해 토큰 수락 시점에 연결된다
     @Column(length = 13)
@@ -71,6 +79,11 @@ class WorkspaceInvitation private constructor(
         if (status != WorkspaceInvitationStatus.PENDING) {
             throw InvitationNotPendingException()
         }
+    }
+
+    fun reissueToken(digest: String) {
+        check(status == WorkspaceInvitationStatus.PENDING) { "PENDING 상태의 초대만 처리할 수 있습니다." }
+        tokenDigest = digest
     }
 
     fun assignInvitee(userId: String) {

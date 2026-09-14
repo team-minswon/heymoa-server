@@ -6,7 +6,6 @@ import com.heymoa.diarization.application.exception.SpeakerLabelNotFoundExceptio
 import com.heymoa.diarization.domain.SpeakerAssignment
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.NoteParticipantJoinHandler
-import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.transcription.application.dto.NoteTranscript
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -28,7 +27,6 @@ import org.springframework.transaction.annotation.Transactional
 @Service
 class AssignNoteSpeakerService(
     private val noteAccessHandler: NoteAccessHandler,
-    private val participantRepository: NoteParticipantRepository,
     private val participantJoinHandler: NoteParticipantJoinHandler,
     private val assignmentRepository: SpeakerAssignmentRepository,
     private val segmentAssignmentRepository: SegmentSpeakerAssignmentRepository,
