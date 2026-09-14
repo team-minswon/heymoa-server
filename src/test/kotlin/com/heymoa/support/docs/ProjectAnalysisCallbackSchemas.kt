@@ -24,7 +24,6 @@ internal object ProjectAnalysisCallbackSchemas {
             val properties = variant.path("properties") as ObjectNode
             (properties.path("outcome") as ObjectNode).putArray("enum").add(outcome.name)
             nullOnly(properties.path("noteId") as ObjectNode)
-            nullOnly(properties.path("previousRunId") as ObjectNode)
             when (outcome) {
                 ProjectAnalysisOutcome.FAILED -> {
                     nullOnly(properties.path("result") as ObjectNode)

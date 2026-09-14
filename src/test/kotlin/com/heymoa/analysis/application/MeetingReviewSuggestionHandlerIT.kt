@@ -80,7 +80,7 @@ class MeetingReviewSuggestionHandlerIT(
     private fun relation(source: ProposalRevisionProjection, target: String, endsTarget: Boolean, segmentId: String) =
         """{"source":${reference(source)},"target":{"type":"APPROVED","itemId":"$target","revision":1},""" +
             """"kind":"REPLACES","label":"대체","definitionVersion":1,"judgment":"PROPOSED","endsTarget":$endsTarget,""" +
-            """"reason":"회의에서 바꿈","conditions":null,"citations":["$segmentId"],"approvedEvidence":[]}"""
+            """"reason":"회의에서 바꿈","conditions":null,"citations":["$segmentId"]}"""
 
     private fun taskChange(proposal: ProposalRevisionProjection, target: String, segmentId: String) =
         """{"proposal":${reference(proposal)},"target":{"type":"APPROVED","itemId":"$target","revision":1},""" +

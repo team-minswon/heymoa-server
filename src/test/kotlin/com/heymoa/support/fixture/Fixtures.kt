@@ -116,7 +116,7 @@ class Fixtures(
         val summaryRegion = summaryResult?.let {
             """,{"region":"SUMMARY","status":"SUCCEEDED","resultVersion":"${TSID.Factory.getTsid()}","result":$it}"""
         }.orEmpty()
-        val body = """{"requestId":"$requestId","previousRunId":null,"requestedRegions":$regions,""" +
+        val body = """{"requestId":"$requestId","requestedRegions":$regions,""" +
             """"inputs":{"noteId":"$noteId","projectId":"${note.projectId}","proposals":[],"utterances":[]}}"""
         val relationsRegion = if (relations == MeetingRegionStatus.SUCCEEDED) {
             """{"region":"RELATIONS","status":"SUCCEEDED","resultVersion":"${TSID.Factory.getTsid()}"""" +
@@ -127,9 +127,9 @@ class Fixtures(
         val runId = TSID.Factory.getTsid().toString()
         val receipt =
             """{"requestId":"$requestId","runId":"$runId","noteId":"$noteId","projectId":"${note.projectId}",""" +
-                """"inputVersion":"fixture-input","previousRunId":null,"status":"TERMINAL",""" +
+                """"inputVersion":"fixture-input","status":"TERMINAL",""" +
                 """"requestedRegions":$regions,"regions":[$relationsRegion,""" +
-                """{"region":"EVALUATION","status":"SUCCEEDED","resultVersion":"${TSID.Factory.getTsid()}"}$summaryRegion],"retainedResults":[]}"""
+                """{"region":"EVALUATION","status":"SUCCEEDED","resultVersion":"${TSID.Factory.getTsid()}"}$summaryRegion]}"""
         val request = MeetingAnalysisRequest.create(requestId, noteId, userId, body)
         if (callback) {
             request.bindExecution(runId, "fixture-input")

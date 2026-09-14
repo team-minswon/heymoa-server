@@ -192,5 +192,5 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
     private fun projectRelation(meeting: Meeting) = """{"source":${meeting.action},""" +
         """"target":{"type":"APPROVED","itemId":"${TSID.Factory.getTsid()}","revision":1},""" +
         """"kind":"REPLACES","label":"대체","definitionVersion":1,"judgment":"PROPOSED","endsTarget":true,""" +
-        """"reason":"회의에서 바꿈","conditions":null,"citations":["${meeting.segmentId}"],"approvedEvidence":[]}"""
+        """"reason":"회의에서 바꿈","conditions":null,"citations":["${meeting.segmentId}"]}"""
 }

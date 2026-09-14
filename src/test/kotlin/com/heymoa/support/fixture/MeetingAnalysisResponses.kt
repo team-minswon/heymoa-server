@@ -12,10 +12,8 @@ fun meetingAnalysisResponse(mapper: ObjectMapper, requestBody: String, terminal:
         put("projectId", request["inputs"]["projectId"].textValue())
         put("runId", TestTsid.of("ai-run"))
         put("inputVersion", "input-version")
-        putNull("previousRunId")
         put("status", if (terminal) "TERMINAL" else "ACCEPTED")
         set<JsonNode>("requestedRegions", request["requestedRegions"])
-        putArray("retainedResults")
         val regions = putArray("regions")
         request["requestedRegions"].forEach { region ->
             regions.addObject().apply {

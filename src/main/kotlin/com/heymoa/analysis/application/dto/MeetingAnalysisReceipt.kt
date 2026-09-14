@@ -10,11 +10,8 @@ data class MeetingAnalysisReceipt(
     val noteId: String,
     val projectId: String,
     val inputVersion: String,
-    val previousRunId: String?,
     val requestedRegions: List<MeetingAnalysisRegion>,
     val regions: List<MeetingRegionReceipt>,
-    /** AI 가 이전 실행 결과를 재사용했다고 알렸는가. 서버는 재사용을 요청하지 않는다. */
-    val hasRetainedResults: Boolean,
 ) {
     /** RELATIONS 가 성공했으면 검토본을 만들고 검토할 수 있다. */
     val relationsSucceeded: Boolean

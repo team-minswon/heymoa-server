@@ -23,7 +23,6 @@ data class ProjectAnalysisReceiptPayload(
     @field:Tsid(message = "IDENTIFIER_INVALID") val projectId: String,
     @param:JsonProperty(required = true) @field:Tsid(message = "IDENTIFIER_INVALID") val noteId: String?,
     @field:NotBlank(message = "INPUT_VERSION_BLANK") val inputVersion: String,
-    @param:JsonProperty(required = true) @field:Tsid(message = "PREVIOUS_RUN_INVALID") val previousRunId: String?,
     val purpose: ProjectAnalysisPurpose,
     val status: ProjectAnalysisRunStatus,
     val outcome: ProjectAnalysisOutcome,
@@ -71,7 +70,7 @@ data class ProjectAnalysisReceiptPayload(
     @AssertTrue(message = "RESULT_ON_NON_SUCCESS")
     fun isResultOnlyOnSuccess() = outcome == ProjectAnalysisOutcome.SUCCEEDED || resultNode() == null
 
-    fun execution() = ProjectAnalysisExecution(requestId, runId, projectId, inputVersion, purpose, previousRunId)
+    fun execution() = ProjectAnalysisExecution(requestId, runId, projectId, inputVersion, purpose)
 
     data class Error(
         @field:NotBlank(message = "ERROR_CODE_BLANK") val code: String,
