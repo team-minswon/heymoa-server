@@ -33,6 +33,7 @@ import org.springframework.test.context.TestConstructor
     ],
 )
 @ExtendWith(
+    AnalysisDispatchDrainExtension::class,
     TranscriptAnalysisPublishDrainExtension::class,
     PostgresDataCleanupExtension::class,
     MockServerResetExtension::class,

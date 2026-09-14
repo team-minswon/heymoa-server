@@ -7,7 +7,6 @@ import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.ReviewCitation
-import com.heymoa.project.application.dto.UpdateProjectCommand
 import com.heymoa.project.application.exception.ProjectAnalysisResultInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.domain.KnowledgeEndpoint
@@ -44,7 +43,6 @@ class ReceiveProjectSummaryCallbackServiceIT(
     private val requests: ProjectAnalysisRequestRepository,
     private val summaries: ProjectConceptSummaryRepository,
     private val summaryViews: ProjectConceptSummaryQueryDao,
-    private val update: UpdateProjectService,
     private val fixtures: Fixtures,
     private val mapper: ObjectMapper,
     private val callbackReader: ProjectAnalysisCallbackReader,
@@ -121,7 +119,7 @@ class ReceiveProjectSummaryCallbackServiceIT(
     @Test
     fun `접수 응답보다 먼저 온 성공과 재전달은 같은 결과를 보존합니다`() {
         val f = fixtures.memberWithNote()
-        update(UpdateProjectCommand(f.userId, f.workspaceId, f.projectId, "프로젝트", "저장한 설명"))
+        fixtures.description(f.projectId)
         val id = TSID.Factory.getTsid().toString()
         capture(f.userId, f.workspaceId, f.projectId, id, 1, 0)
         val callback = success(id, f.projectId)
@@ -145,7 +143,7 @@ class ReceiveProjectSummaryCallbackServiceIT(
     @Test
     fun `잘못된 출처는 실행 바인딩과 본문 및 요약을 남기지 않습니다`() {
         val f = fixtures.memberWithNote()
-        update(UpdateProjectCommand(f.userId, f.workspaceId, f.projectId, "프로젝트", "저장한 설명"))
+        fixtures.description(f.projectId)
         val id = TSID.Factory.getTsid().toString()
         capture(f.userId, f.workspaceId, f.projectId, id, 1, 0)
         val callback = success(id, f.projectId)
@@ -159,7 +157,7 @@ class ReceiveProjectSummaryCallbackServiceIT(
     @Test
     fun `최신 실패와 생성 불가는 이전 성공을 보존하고 옛 성공은 최신 생성 상태를 바꾸지 않습니다`() {
         val f = fixtures.memberWithNote()
-        update(UpdateProjectCommand(f.userId, f.workspaceId, f.projectId, "프로젝트", "저장한 설명"))
+        fixtures.description(f.projectId)
         val first = TSID.Factory.getTsid().toString()
         capture(f.userId, f.workspaceId, f.projectId, first, 1, 0)
         receive(first, success(first, f.projectId))
@@ -203,7 +201,7 @@ class ReceiveProjectSummaryCallbackServiceIT(
     @Test
     fun `동시 종결은 한 결과만 보관하고 다른 본문은 충돌로 거절합니다`() {
         val f = fixtures.memberWithNote()
-        update(UpdateProjectCommand(f.userId, f.workspaceId, f.projectId, "프로젝트", "저장한 설명"))
+        fixtures.description(f.projectId)
         val id = TSID.Factory.getTsid().toString()
         capture(f.userId, f.workspaceId, f.projectId, id, 1, 0)
         val first = success(id, f.projectId)
