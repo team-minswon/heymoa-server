@@ -1,14 +1,9 @@
 spring:
   profiles:
     default: local
-  autoconfigure:
-    exclude:
-      # **`starter-sqs` 가 autoconfigure 를 통째로 끌고 온다.** 그 안의 S3 자동설정이
-      # `@ConditionalOnClass(S3Client)` 인데 이 레포에 SDK 의 s3 가 있어 그냥 뜬다.
-      # S3 어댑터들은 클라이언트를 자기 안에서 만드므로 그 빈은 아무도 안 쓰고, 대신
-      # 컨텍스트마다 하나씩 생기고 리전을 스스로 찾다 기동을 깰 수 있다. SES 는
-      # `SesClient`(v1) 를 보는데 우리는 `SesV2Client` 라 애초에 안 뜬다
-      - io.awspring.cloud.autoconfigure.s3.S3AutoConfiguration
+  # `spring-cloud-aws-starter-sqs` 는 core · sqs · autoconfigure · starter 넷만 끌고 온다.
+  # S3·SES 자동설정은 autoconfigure jar 안에 있지만 각자 모듈(`-s3` · `-ses`)의 클래스를
+  # 조건으로 걸어서 안 뜬다 -- 그 모듈을 넣기 전까지는 막을 것이 없다
   cloud:
     aws:
       region:
