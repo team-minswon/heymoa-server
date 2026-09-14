@@ -41,14 +41,8 @@ class RefreshTokensService(
             ?: throw InvalidRefreshTokenException("리프레시 토큰에 해당하는 세션을 찾을 수 없습니다.")
 
         session.requireUsable(now)
-        val hardLimit = session.createdAt.plus(authProperties.refreshToken.absoluteTtl)
-        if (hardLimit <= now) {
-            throw InvalidRefreshTokenException(
-                "절대 수명을 넘긴 세션으로 재발급을 시도했습니다. userId=${session.userId} sessionId=${session.id} createdAt=${session.createdAt}",
-            )
-        }
 
-        val expiresAt = minOf(now.plus(authProperties.refreshToken.ttl), hardLimit)
+        val expiresAt = now.plus(authProperties.refreshToken.ttl)
         session.extend(expiresAt, command.ipAddress, command.userAgent)
 
         log.debug("리프레시 토큰 재발급 완료: userId={}, sessionId={}", session.userId, session.id)

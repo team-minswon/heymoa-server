@@ -7,7 +7,6 @@ import com.heymoa.common.presentation.api.security.AuthProperties
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.comparables.shouldBeGreaterThan
-import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import io.mockk.clearMocks
 import io.mockk.every
@@ -35,10 +34,9 @@ class RefreshTokensServiceTest :
             clearMocks(sessionRepository, tokenProvider, refreshTokenGenerator)
             every { authProperties.refreshToken } returns refreshProperties
             every { refreshProperties.ttl } returns Duration.ofDays(30)
-            every { refreshProperties.absoluteTtl } returns Duration.ofDays(90)
         }
 
-        // createdAt 은 저장될 때 채워진다. 여기서는 저장이 없으니 직접 둔다 — 절대 상한의 기준점이다.
+        // createdAt 은 저장될 때 채워진다. 여기서는 저장이 없으니 직접 둔다.
         fun session(
             previousToken: String? = null,
             createdAt: Instant = Instant.now().minus(Duration.ofDays(1)),
@@ -92,24 +90,13 @@ class RefreshTokensServiceTest :
                 session.previousToken shouldBe "previous-hash"
             }
 
-            it("절대 상한을 넘어서는 연장하지 않는다") {
-                val createdAt = Instant.now().minus(Duration.ofDays(89))
-                val session = session(createdAt = createdAt)
+            it("로그인한 지 아무리 오래됐어도 연장한다") {
+                val session = session(createdAt = Instant.now().minus(Duration.ofDays(400)))
                 presentsCurrentToken(session)
 
                 service(RefreshTokensCommand("raw-token", null, null))
 
-                session.expiresAt shouldBe createdAt.plus(Duration.ofDays(90))
-                session.expiresAt shouldBeLessThan Instant.now().plus(Duration.ofDays(2))
-            }
-
-            it("절대 상한을 넘긴 세션은 거부한다") {
-                val session = session(createdAt = Instant.now().minus(Duration.ofDays(91)))
-                presentsCurrentToken(session)
-
-                shouldThrow<InvalidRefreshTokenException> {
-                    service(RefreshTokensCommand("raw-token", null, null))
-                }
+                session.expiresAt shouldBeGreaterThan Instant.now().plus(Duration.ofDays(29))
             }
         }
 
