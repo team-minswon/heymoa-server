@@ -47,6 +47,17 @@ transcript-analysis:
     enabled: true
     interval: PT1H
 
+aws:
+  sqs:
+    region: ap-northeast-2
+    # **검사 기본은 큐 없음이다.** 큐를 쓰는 검사만 자기 컨테이너를 띄워 이 값을 덮는다
+    queues: {}
+    listener:
+      enabled: false
+      wait-time: PT1S
+      batch: 1
+      error-backoff: PT1S
+
 outbox:
   # 검사는 PublishOutboxHandler 를 직접 불러 비운다. 주기가 끼어들면 자기 호출 이전에 나간
   # 메일을 보게 되므로 사실상 안 돌게 둔다
