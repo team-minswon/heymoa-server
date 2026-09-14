@@ -1,0 +1,121 @@
+package com.heymoa.workspace.application
+
+import com.heymoa.outbox.application.PublishOutboxHandler
+import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.RecordingInvitationEmailSender
+import com.heymoa.support.fixture.Fixtures
+import com.heymoa.workspace.application.dto.CreateWorkspaceInvitationCommand
+import com.heymoa.workspace.domain.WorkspaceMemberRole
+import com.ninjasquad.springmockk.SpykBean
+import io.mockk.every
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.springframework.jdbc.core.JdbcTemplate
+
+/**
+ * 초대 저장과 발송이 갈린 뒤의 불변식을 본다.
+ *
+ * 갈랐기 때문에 새로 생긴 물음 셋 -- 발송 의도가 초대와 **같은 트랜잭션**에 남는가,
+ * 발송이 밀린 사이 **죽은 초대**의 링크를 보내지 않는가, 발송이 실패해도 **다시 나가는가**.
+ */
+class InvitationEmailDispatcherIT(
+    private val createWorkspaceInvitationService: CreateWorkspaceInvitationService,
+    private val cancelWorkspaceInvitationService: CancelWorkspaceInvitationService,
+    private val publishOutboxHandler: PublishOutboxHandler,
+    private val recordingSender: RecordingInvitationEmailSender,
+    private val invitationTokenCodec: InvitationTokenCodec,
+    private val jdbcTemplate: JdbcTemplate,
+    private val fixtures: Fixtures,
+) : AbstractIntegrationTest() {
+    @SpykBean
+    private lateinit var sendInvitationEmailHandler: SendInvitationEmailHandler
+
+    @BeforeEach
+    fun reset() = recordingSender.reset()
+
+    private data class Invited(val workspaceId: String, val invitationId: String, val inviterId: String)
+
+    private fun invite(): Invited {
+        val workspace = fixtures.workspace()
+        val workspaceId = requireNotNull(workspace.id)
+        val inviterId = requireNotNull(fixtures.addMember(workspace, "초대자", WorkspaceMemberRole.ADMIN).id)
+        val result = createWorkspaceInvitationService(
+            CreateWorkspaceInvitationCommand(
+                workspaceId = workspaceId,
+                inviterUserId = inviterId,
+                email = "invitee@heymoa.com",
+                role = WorkspaceMemberRole.MEMBER,
+            ),
+        )
+        return Invited(workspaceId, result.invitationId, inviterId)
+    }
+
+    private fun drainOutbox() {
+        repeat(100) { if (!publishOutboxHandler.publishNext()) return }
+        throw AssertionError("아웃박스가 100건 안에 안 비었습니다")
+    }
+
+    private fun pendingCount(): Int = jdbcTemplate.queryForObject(
+        "SELECT count(*) FROM outbox_events WHERE published_at IS NULL",
+        Int::class.java,
+    )!!
+
+    private fun tokenDigest(invitationId: String): String = jdbcTemplate.queryForObject(
+        "SELECT token_digest FROM workspace_invitations WHERE id = ?",
+        String::class.java,
+        invitationId,
+    )!!
+
+    @Test
+    fun `초대를 만들면 발송 의도가 같은 트랜잭션에 남는다`() {
+        invite()
+
+        assertThat(pendingCount()).isEqualTo(1)
+        assertThat(recordingSender.lastEmail).isNull()
+    }
+
+    @Test
+    fun `발송 시점에 토큰을 다시 발급하고 그 링크가 DB 의 digest 와 맞는다`() {
+        val (_, invitationId, _) = invite()
+        val digestAtCreation = tokenDigest(invitationId)
+
+        drainOutbox()
+
+        val email = requireNotNull(recordingSender.lastEmail)
+        val sentToken = email.acceptUrl.substringAfter("token=")
+        assertThat(tokenDigest(invitationId))
+            .isEqualTo(invitationTokenCodec.digest(sentToken))
+            .isNotEqualTo(digestAtCreation)
+    }
+
+    @Test
+    fun `발송 전에 취소되면 링크를 안 보낸다`() {
+        val (workspaceId, invitationId, inviterId) = invite()
+        cancelWorkspaceInvitationService(workspaceId, invitationId, inviterId)
+
+        drainOutbox()
+
+        assertThat(recordingSender.lastEmail).isNull()
+        assertThat(pendingCount()).isZero()
+    }
+
+    @Test
+    fun `발송이 실패하면 시도만 오르고 다음에 다시 나간다`() {
+        every { sendInvitationEmailHandler.send(any()) } throws IllegalStateException("SES 불가")
+        invite()
+
+        publishOutboxHandler.publishNext()
+
+        assertThat(pendingCount()).isEqualTo(1)
+        assertThat(
+            jdbcTemplate.queryForObject("SELECT max(attempts) FROM outbox_events", Int::class.java),
+        ).isEqualTo(1)
+
+        every { sendInvitationEmailHandler.send(any()) } answers { callOriginal() }
+        drainOutbox()
+
+        assertThat(recordingSender.lastEmail).isNotNull()
+        assertThat(pendingCount()).isZero()
+    }
+}

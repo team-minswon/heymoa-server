@@ -1,5 +1,6 @@
 package com.heymoa.acceptance
 
+import com.heymoa.outbox.application.PublishOutboxHandler
 import com.heymoa.support.RecordingInvitationEmailSender
 import com.heymoa.support.acceptance.AbstractAcceptanceTest
 import com.heymoa.support.acceptance.WorkspaceSteps
@@ -9,7 +10,6 @@ import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.hasItem
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Qualifier
-import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 
 /**
  * 미가입자를 이메일로 초대하고 → 그 사람이 가입한 뒤 → 메일 링크의 토큰으로 합류하기까지 (APP-148).
@@ -21,7 +21,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 class InvitationEmailAcceptanceTest(
     private val 워크스페이스: WorkspaceSteps,
     private val recordingSender: RecordingInvitationEmailSender,
-    @Qualifier("invitationEmailExecutor") private val emailExecutor: ThreadPoolTaskExecutor,
+    private val publishOutboxHandler: PublishOutboxHandler,
 ) : AbstractAcceptanceTest() {
     @Test
     fun `미가입자 초대 이메일 링크로 가입 후 합류한다`() {
@@ -55,23 +55,17 @@ class InvitationEmailAcceptanceTest(
             .body("error.code", equalTo("INVITATION_NOT_PENDING"))
     }
 
-    /** 발송은 전용 executor에서 비동기로 돈다 — 큐가 빌 때까지 기다린다. */
+    /**
+     * 발송은 아웃박스 poller 가 한다. 주기를 기다리지 않고 **여기서 직접 비운다** --
+     * 검사가 시계에 안 매달린다.
+     */
     private fun 발송이_끝나기를_기다린다() {
-        val deadline = System.currentTimeMillis() + 5_000
-        while (System.currentTimeMillis() < deadline) {
-            val pool = emailExecutor.threadPoolExecutor
-            if (pool.queue.isEmpty() && pool.activeCount == 0) return
-            Thread.sleep(20)
-        }
-        throw AssertionError("5초 안에 발송 executor가 비지 않았습니다")
+        repeat(100) { if (!publishOutboxHandler.publishNext()) return }
+        throw AssertionError("아웃박스가 100건 안에 안 비었습니다")
     }
 
     private fun 발송된_이메일(): InvitationEmail {
-        val deadline = System.currentTimeMillis() + 5_000
-        while (System.currentTimeMillis() < deadline) {
-            recordingSender.lastEmail?.let { return it }
-            Thread.sleep(50)
-        }
-        throw AssertionError("5초 안에 발송 핸들러가 호출되지 않았습니다")
+        발송이_끝나기를_기다린다()
+        return requireNotNull(recordingSender.lastEmail) { "발송 핸들러가 호출되지 않았습니다" }
     }
 }

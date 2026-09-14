@@ -1,0 +1,99 @@
+package com.heymoa.workspace.application
+
+import com.heymoa.outbox.application.OutboxDispatcher
+import com.heymoa.outbox.domain.OutboxEvent
+import com.heymoa.outbox.domain.OutboxEventType
+import com.heymoa.user.application.UserRepository
+import com.heymoa.workspace.domain.WorkspaceInvitationStatus
+import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Value
+import org.springframework.stereotype.Component
+import software.amazon.awssdk.awscore.exception.AwsServiceException
+import software.amazon.awssdk.core.exception.SdkException
+
+/**
+ * 아웃박스 행 하나를 초대 메일 한 통으로 바꾼다.
+ *
+ * 행에 실린 것은 `invitationId` 하나뿐이고 **입력은 전부 여기서 다시 읽는다**(claim-check).
+ * 그래서 재시도할 때 낡은 워크스페이스 이름이 나가지 않고, 실패한 메시지가 DLQ 나 로그에
+ * 수신자 주소를 남기지도 않는다.
+ */
+@Component
+class InvitationEmailDispatcher(
+    private val workspaceInvitationRepository: WorkspaceInvitationRepository,
+    private val workspaceRepository: WorkspaceRepository,
+    private val userRepository: UserRepository,
+    private val invitationTokenCodec: InvitationTokenCodec,
+    private val sendInvitationEmailHandler: SendInvitationEmailHandler,
+    @Value("\${app.web.base-url}") private val webBaseUrl: String,
+) : OutboxDispatcher {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    override val eventType = OutboxEventType.MEMBER_INVITED
+
+    override fun dispatch(event: OutboxEvent) {
+        val invitationId = event.aggregateId
+        val invitation = workspaceInvitationRepository.findById(invitationId)
+        if (invitation == null) {
+            log.warn("초대가 없어 메일을 건너뛴다: invitationId={}", invitationId)
+            return
+        }
+        // 발행이 밀린 사이 취소·수락·만료됐을 수 있다. 죽은 초대의 링크를 보내지 않는다
+        if (invitation.status != WorkspaceInvitationStatus.PENDING) {
+            log.info("PENDING 이 아니라 메일을 건너뛴다: invitationId={}, status={}", invitationId, invitation.status)
+            return
+        }
+
+        val issued = invitationTokenCodec.issue()
+        invitation.reissueToken(issued.digest)
+
+        val workspace = requireNotNull(workspaceRepository.findById(invitation.workspaceId)) { "워크스페이스가 없습니다." }
+        val inviter = requireNotNull(userRepository.findById(invitation.inviterUserId)) { "초대자 정보가 없습니다." }
+
+        try {
+            sendInvitationEmailHandler.send(
+                InvitationEmail(
+                    invitationId = invitationId,
+                    to = invitation.inviteeEmail,
+                    workspaceName = workspace.name,
+                    inviterName = inviter.name,
+                    acceptUrl = "$webBaseUrl/invite?token=${issued.token}",
+                    expiresAt = invitation.expiresAt,
+                ),
+            )
+        } catch (e: Exception) {
+            logSendFailure(invitationId, e)
+            throw e
+        }
+    }
+
+    /**
+     * **SES 거부 메시지에는 수신자 이메일이 들어갈 수 있습니다**(미인증 identity 목록 등).
+     * 예상된 실패라 스택도 원문도 없이 구조화 필드만 남깁니다. 재시도와 격리는 아웃박스가
+     * 맡으므로 여기서는 남기기만 하고 다시 던집니다.
+     */
+    private fun logSendFailure(invitationId: String, e: Exception) {
+        when (e) {
+            is AwsServiceException -> log.warn(
+                "초대 이메일 발송 실패: invitationId={}, exception={}, statusCode={}, errorCode={}, awsRequestId={}",
+                invitationId,
+                e.javaClass.simpleName,
+                e.statusCode(),
+                e.awsErrorDetails()?.errorCode(),
+                e.requestId(),
+            )
+
+            // 타임아웃·자격 증명 같은 클라이언트 예외도 예상된 외부 호출 실패입니다 --
+            // 스택 없이 원인 클래스만 남깁니다
+            is SdkException -> log.warn(
+                "초대 이메일 발송 실패: invitationId={}, exception={}, cause={}",
+                invitationId,
+                e.javaClass.simpleName,
+                e.cause?.javaClass?.simpleName ?: "-",
+            )
+
+            // 예상 못 한 실패는 스택을 남깁니다 (로깅 규칙)
+            else -> log.warn("초대 이메일 발송 실패: invitationId={}", invitationId, e)
+        }
+    }
+}

@@ -1,15 +1,16 @@
 package com.heymoa.workspace.application
 
 import com.heymoa.notification.application.AppendNotificationHandler
+import com.heymoa.outbox.application.OutboxEventRepository
+import com.heymoa.outbox.domain.OutboxEvent
+import com.heymoa.outbox.domain.OutboxEventType
 import com.heymoa.user.application.UserRepository
 import com.heymoa.workspace.application.dto.CreateWorkspaceInvitationCommand
-import com.heymoa.workspace.application.dto.WorkspaceInvitationCreatedEvent
 import com.heymoa.workspace.application.dto.WorkspaceInvitationResult
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
 import com.heymoa.workspace.application.exception.DuplicatePendingInvitationException
 import com.heymoa.workspace.domain.WorkspaceInvitation
 import org.slf4j.LoggerFactory
-import org.springframework.context.ApplicationEventPublisher
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -25,7 +26,7 @@ class CreateWorkspaceInvitationService(
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
     private val appendNotificationHandler: AppendNotificationHandler,
     private val invitationTokenCodec: InvitationTokenCodec,
-    private val eventPublisher: ApplicationEventPublisher,
+    private val outboxMessageRepository: OutboxEventRepository,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -57,6 +58,8 @@ class CreateWorkspaceInvitationService(
             workspaceInvitationRepository.save(existing)
         }
 
+        // 이 토큰은 버려진다 -- 링크에 실릴 토큰은 보내는 쪽이 발급한다(InvitationEmailDispatcher).
+        // 여기서 발급하는 것은 token_digest 가 NOT NULL 이기 때문이다
         val issued = invitationTokenCodec.issue()
         val expiresAt = clock.instant().plus(EXPIRY)
         val invitation = try {
@@ -80,17 +83,10 @@ class CreateWorkspaceInvitationService(
             appendNotificationHandler.appendWorkspaceInvitation(requireNotNull(invitee.id), invitationId)
         }
 
-        val workspace = requireNotNull(workspaceRepository.findById(command.workspaceId)) { "워크스페이스가 없습니다." }
-        val inviter = requireNotNull(userRepository.findById(command.inviterUserId)) { "초대자 정보가 없습니다." }
-        eventPublisher.publishEvent(
-            WorkspaceInvitationCreatedEvent(
-                invitationId = invitationId,
-                inviteeEmail = email,
-                workspaceName = workspace.name,
-                inviterName = inviter.name,
-                token = issued.token,
-                expiresAt = expiresAt,
-            ),
+        // **같은 트랜잭션이다.** 초대가 커밋되면 발송 의도도 같이 커밋된다 -- 초대만 남고
+        // 메일이 사라지는 창이 없다. 보내는 것은 poller 다
+        outboxMessageRepository.save(
+            OutboxEvent.of(eventType = OutboxEventType.MEMBER_INVITED, aggregateId = invitationId),
         )
 
         log.info("워크스페이스 초대 생성: workspaceId={}, invitationId={}", command.workspaceId, invitationId)
