@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
-import com.heymoa.analysis.application.exception.MeetingAnalysisResultInvalidException
+import com.heymoa.common.domain.AiResultInvalidException
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
 import com.heymoa.proposal.application.TranscriptAnalysisRunRepository
@@ -58,9 +58,10 @@ class MeetingAnalysisRequestIT(
     private val diarizationJobs: com.heymoa.diarization.application.DiarizationJobRepository,
     private val transactionManager: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
-    private fun receive(id: String, body: JsonNode) = receiver(id, callbackReader.read(body.toString()))
+    private fun receive(id: String, body: JsonNode) = receiver(id, callbackReader.read(id, body.toString()))
 
-    private fun record(id: String, body: JsonNode) = recorder(id, responseReader.read(body.toString()))
+    private fun record(id: String, body: JsonNode) =
+        recorder(id, responseReader.received(id, body.toString()).toReceipt())
 
     @Test
     fun `HTTP 재전달은 처음 저장한 본문을 그대로 보냅니다`() {
@@ -175,7 +176,7 @@ class MeetingAnalysisRequestIT(
                 """[{"proposal":{"proposalId":"0000000000001","revision":1},"explanation":"근거","citations":[],"judgment":"PROPOSED"}]""",
             ),
         )
-        assertThatThrownBy { receive(id, invalid) }.isInstanceOf(MeetingAnalysisResultInvalidException::class.java)
+        assertThatThrownBy { receive(id, invalid) }.isInstanceOf(AiResultInvalidException::class.java)
         assertThat(requests.findById(id)?.callbackBody).isNull()
         receive(id, callback)
         assertThat(

@@ -68,7 +68,7 @@ class InternalTokenAuthenticationFilterTest : AbstractWebTest() {
 
     @Test
     fun `토큰이 맞으면 통과한다`() {
-        every { reader.read(any()) } returns mockk()
+        every { reader.read(any(), any()) } returns mockk()
         every { service(DocsFixtures.ANALYSIS_ID, any()) } just Runs
 
         mockMvc.perform(callback().header(INTERNAL_TOKEN_HEADER, TEST_TOKEN))

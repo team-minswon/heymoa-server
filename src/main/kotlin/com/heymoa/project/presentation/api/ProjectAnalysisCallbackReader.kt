@@ -1,14 +1,12 @@
 package com.heymoa.project.presentation.api
 
-import com.fasterxml.jackson.core.JsonProcessingException
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
-import com.heymoa.analysis.infra.ai.heymoaAiReader
+import com.heymoa.common.domain.AiResultInvalidException
 import com.heymoa.common.domain.reject
-import com.heymoa.common.presentation.api.validation.check
+import com.heymoa.common.infra.ai.heymoaAiReader
+import com.heymoa.common.infra.ai.receivedAiResult
 import com.heymoa.project.application.dto.ReceiveProjectSummaryCommand
-import com.heymoa.project.application.exception.ProjectAnalysisResultInvalidException
-import com.heymoa.project.application.exception.projectRejectReasons
 import com.heymoa.project.domain.ProjectAnalysisOutcome
 import com.heymoa.project.domain.ProjectAnalysisRejectReason
 import com.heymoa.project.domain.ProjectAnalysisRunStatus
@@ -28,35 +26,36 @@ class ProjectAnalysisCallbackReader(
 ) {
     private val summaries = mapper.heymoaAiReader(ProjectSummaryResultRequest::class.java)
 
-    fun read(body: String): ReceiveProjectSummaryCommand {
-        val payload = receipts.payload(body)
+    fun read(analysisRequestId: String, body: String): ReceiveProjectSummaryCommand {
+        val payload = receipts.payload(analysisRequestId, body)
         reject(
             ProjectAnalysisRejectReason.NOT_TERMINAL to (payload.status != ProjectAnalysisRunStatus.TERMINAL),
             ProjectAnalysisRejectReason.RESULT_MISSING to
                 (payload.outcome == ProjectAnalysisOutcome.SUCCEEDED && payload.resultNode() == null),
-        ) { ProjectAnalysisResultInvalidException(it) }
-        return ReceiveProjectSummaryCommand(payload.execution(), completion(payload), body)
+        ) { AiResultInvalidException(analysisRequestId, rules = it) }
+        return ReceiveProjectSummaryCommand(payload.execution(), completion(analysisRequestId, payload), body)
     }
 
-    private fun completion(payload: ProjectAnalysisReceiptPayload): ProjectSummaryCompletion = when (payload.outcome) {
+    private fun completion(
+        analysisRequestId: String,
+        payload: ProjectAnalysisReceiptPayload,
+    ): ProjectSummaryCompletion = when (payload.outcome) {
         ProjectAnalysisOutcome.SUCCEEDED -> ProjectSummaryCompletion.Succeeded(
             requireNotNull(payload.resultVersion),
-            result(requireNotNull(payload.resultNode())).toContent(),
+            result(analysisRequestId, requireNotNull(payload.resultNode())).toContent(),
         )
 
         ProjectAnalysisOutcome.FAILED -> ProjectSummaryCompletion.Failed(requireNotNull(payload.error).code)
 
         ProjectAnalysisOutcome.PENDING ->
-            throw ProjectAnalysisResultInvalidException(ProjectAnalysisRejectReason.NOT_TERMINAL)
+            throw AiResultInvalidException(
+                analysisRequestId,
+                rules = listOf(ProjectAnalysisRejectReason.NOT_TERMINAL),
+            )
     }
 
-    private fun result(node: JsonNode): ProjectSummaryResultRequest {
-        val request = try {
+    private fun result(analysisRequestId: String, node: JsonNode): ProjectSummaryResultRequest =
+        receivedAiResult(analysisRequestId, validator, "result.") {
             summaries.readValue<ProjectSummaryResultRequest>(node)
-        } catch (_: JsonProcessingException) {
-            throw ProjectAnalysisResultInvalidException(ProjectAnalysisRejectReason.FORMAT_INVALID)
         }
-        validator.check(request) { ProjectAnalysisResultInvalidException(projectRejectReasons(it)) }
-        return request
-    }
 }

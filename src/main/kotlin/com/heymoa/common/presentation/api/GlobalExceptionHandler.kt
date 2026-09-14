@@ -12,13 +12,13 @@ import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestNotFoundException
-import com.heymoa.analysis.application.exception.MeetingAnalysisResultInvalidException
 import com.heymoa.analysis.application.exception.MeetingNotEndedException
 import com.heymoa.analysis.application.exception.MeetingNotStartedException
 import com.heymoa.analysis.application.exception.MeetingReviewConflictException
 import com.heymoa.analysis.application.exception.MeetingReviewInvalidException
 import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
 import com.heymoa.auth.application.exception.InvalidRefreshTokenException
+import com.heymoa.common.domain.AiResultInvalidException
 import com.heymoa.common.domain.BaseException
 import com.heymoa.common.presentation.api.response.AppErrorDetail
 import com.heymoa.common.presentation.api.response.AppErrorType
@@ -38,7 +38,6 @@ import com.heymoa.note.application.exception.NoteAgendaNotFoundException
 import com.heymoa.note.application.exception.NoteApprovedException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.notification.application.exception.NotificationNotFoundException
-import com.heymoa.project.application.exception.ProjectAnalysisResultInvalidException
 import com.heymoa.project.application.exception.ProjectHasNotesException
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeItemInvalidException
@@ -114,7 +113,7 @@ class GlobalExceptionHandler {
             is InvitationEmailMismatchException -> AppErrorType.INVITATION_EMAIL_MISMATCH
             is ProjectNotFoundException -> AppErrorType.PROJECT_NOT_FOUND
             is ProjectHasNotesException -> AppErrorType.PROJECT_HAS_NOTES
-            is ProjectAnalysisResultInvalidException -> AppErrorType.BAD_REQUEST
+            is AiResultInvalidException -> AppErrorType.BAD_REQUEST
             is ProjectKnowledgeItemNotFoundException -> AppErrorType.NOT_FOUND
             is ProjectKnowledgePageInvalidException -> AppErrorType.BAD_REQUEST
             is ProjectKnowledgeItemInvalidException -> AppErrorType.BAD_REQUEST
@@ -139,7 +138,6 @@ class GlobalExceptionHandler {
             is MeetingReviewConflictException -> AppErrorType.MEETING_REVIEW_CONFLICT
             is MeetingReviewNotFoundException -> AppErrorType.MEETING_REVIEW_NOT_FOUND
             is MeetingReviewInvalidException -> AppErrorType.BAD_REQUEST
-            is MeetingAnalysisResultInvalidException -> AppErrorType.BAD_REQUEST
             is MeetingNotEndedException -> AppErrorType.MEETING_NOT_ENDED
             is AnalysisJobNotFoundException -> AppErrorType.ANALYSIS_JOB_NOT_FOUND
             is MeetingAnalysisRequestNotFoundException -> AppErrorType.MEETING_ANALYSIS_REQUEST_NOT_FOUND

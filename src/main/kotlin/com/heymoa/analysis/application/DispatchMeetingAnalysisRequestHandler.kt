@@ -14,6 +14,6 @@ class DispatchMeetingAnalysisRequestHandler(
     operator fun invoke(requestId: String) {
         val body = requests.findById(requestId)?.requestBody ?: throw MeetingAnalysisRequestNotFoundException()
         val response = api.createMeetingAnalysis(body)
-        record(requestId, reader.read(response))
+        record(requestId, reader.received(requestId, response).toReceipt())
     }
 }

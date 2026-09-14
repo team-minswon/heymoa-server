@@ -15,7 +15,8 @@ class MeetingAnalysisCallbackController(
 ) {
     @PostMapping("/internal/v1/callbacks/meeting-analyses/{requestId}")
     fun receive(@PathVariable requestId: TSID, @RequestBody body: String): ResponseEntity<Unit> {
-        receive(requestId.toString(), reader.read(body))
+        val id = requestId.toString()
+        receive(id, reader.read(id, body))
         return ResponseEntity.noContent().build()
     }
 }

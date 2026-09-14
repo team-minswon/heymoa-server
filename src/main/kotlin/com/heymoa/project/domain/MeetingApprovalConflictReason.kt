@@ -4,6 +4,5 @@ package com.heymoa.project.domain
 enum class MeetingApprovalConflictReason {
     REVIEW_ID_MISMATCH,
     ANALYSIS_NOT_READY,
-    NODE_NOT_CURRENT,
     CONCURRENT_APPROVAL,
 }

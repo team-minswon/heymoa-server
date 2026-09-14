@@ -36,8 +36,8 @@ class AddMeetingReviewItemService(
         if (citations.any { segments.findByNoteIdAndId(noteId, it.segmentId) == null }) {
             throw MeetingReviewInvalidException(MeetingReviewRejectReason.CITATION_SEGMENT_UNKNOWN)
         }
-        if (kind != ProposalKind.ACTION_ITEM && (assignee != null || due != null)) {
-            throw MeetingReviewInvalidException(MeetingReviewRejectReason.ASSIGNEE_ON_NON_TASK)
+        if (!MeetingReviewItem.acceptsAssignee(kind) && (assignee != null || due != null)) {
+            throw MeetingReviewInvalidException(MeetingReviewRejectReason.ASSIGNEE_NOT_ALLOWED)
         }
         if (assignee != null && !assignees.assignableOnNote(userId, noteId, assignee)) {
             throw MeetingReviewInvalidException(MeetingReviewRejectReason.ASSIGNEE_UNKNOWN)

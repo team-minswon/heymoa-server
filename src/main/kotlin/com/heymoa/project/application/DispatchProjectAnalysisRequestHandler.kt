@@ -1,7 +1,7 @@
 package com.heymoa.project.application
 
 import com.heymoa.analysis.infra.ai.HeymoaAiApi
-import com.heymoa.project.application.exception.ProjectAnalysisResultInvalidException
+import com.heymoa.common.domain.AiResultInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
 import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.project.infra.ai.ProjectAnalysisResponseReader
@@ -30,10 +30,15 @@ class DispatchProjectAnalysisRequestHandler(
             throw ProjectKnowledgeUnavailableException()
         }
         val execution = try {
-            responses.read(response)
-        } catch (error: ProjectAnalysisResultInvalidException) {
+            responses.read(requestId, response)
+        } catch (error: AiResultInvalidException) {
             // 접수 응답이 영수증 규칙을 못 지키면 AI 쪽 결함이라 요청자에게는 외부 실패로 답합니다.
-            log.warn("프로젝트 분석 접수 응답 형식 오류: analysisRequestId={}, reasons={}", requestId, error.message)
+            log.warn(
+                "프로젝트 분석 접수 응답 거절: analysisRequestId={}, rules={}, fields={}",
+                requestId,
+                error.rules,
+                error.fields,
+            )
             throw ProjectKnowledgeUnavailableException()
         }
         record(requestId, execution)

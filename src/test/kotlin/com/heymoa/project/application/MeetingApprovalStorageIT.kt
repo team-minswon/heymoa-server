@@ -62,7 +62,6 @@ class MeetingApprovalStorageIT(
             id(),
             review.id,
             review.revision,
-            emptyList(),
             "선택한 승인 요청",
         )
     }

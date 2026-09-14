@@ -81,7 +81,7 @@ class ProjectAnalysisCallbackControllerApiTest(
         )
         record(
             input.requestId,
-            receipts.read(fixture("receipt")),
+            receipts.read(input.requestId, fixture("receipt")),
         )
         val callback = fixture("callback")
         val invalid = mapper.readTree(callback).deepCopy<com.fasterxml.jackson.databind.node.ObjectNode>()
@@ -100,7 +100,7 @@ class ProjectAnalysisCallbackControllerApiTest(
         }
         record(
             input.requestId,
-            receipts.read(fixture("terminal-receipt")),
+            receipts.read(input.requestId, fixture("terminal-receipt")),
         )
         assertThat(requests.findById(input.requestId)?.requestBody).isEqualTo(body)
         assertThat(requests.findById(input.requestId)?.callbackBody).isEqualTo(callback)
