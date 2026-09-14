@@ -1,6 +1,7 @@
 package com.heymoa.support.postgres
 
 import com.heymoa.proposal.application.TranscriptAnalysisRunQueryDao
+import com.heymoa.proposal.infra.TranscriptAnalysisPublishScheduler
 import org.junit.jupiter.api.extension.BeforeEachCallback
 import org.junit.jupiter.api.extension.ExtensionContext
 import org.springframework.beans.factory.getBean
@@ -14,10 +15,15 @@ import java.time.Duration
  * 읽는 동안 다음 검사의 TRUNCATE 가 들어오면 서로 기다려 deadlock 이 되고, Postgres 가 어느
  * 쪽을 죽일지는 정해져 있지 않다 — 스위퍼가 죽으면 그 run 은 다음 tick(테스트에서는 한 시간)까지
  * 발행되지 않는다. 대기가 0 이면 마지막 스위퍼가 커밋한 것이다.
+ *
+ * 발행을 끈 컨텍스트에는 기다릴 kick 이 없다. 거기서는 대기가 0 이 될 일도 없으므로 건너뛴다.
  */
 class TranscriptAnalysisPublishDrainExtension : BeforeEachCallback {
     override fun beforeEach(context: ExtensionContext) {
-        val runQueryDao = SpringExtension.getApplicationContext(context).getBean<TranscriptAnalysisRunQueryDao>()
+        val applicationContext = SpringExtension.getApplicationContext(context)
+        if (applicationContext.getBeanNamesForType(TranscriptAnalysisPublishScheduler::class.java).isEmpty()) return
+
+        val runQueryDao = applicationContext.getBean<TranscriptAnalysisRunQueryDao>()
         val deadline = System.nanoTime() + DRAIN_TIMEOUT.toNanos()
         while (runQueryDao.findPublishBacklog().pending > 0 && System.nanoTime() < deadline) {
             Thread.sleep(POLL_MILLIS)

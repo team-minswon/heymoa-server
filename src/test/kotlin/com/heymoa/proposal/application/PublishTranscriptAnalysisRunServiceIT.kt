@@ -26,19 +26,25 @@ import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaReposit
 import io.micrometer.core.instrument.Metrics
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.test.context.TestPropertySource
 import org.springframework.test.context.event.ApplicationEvents
 import org.springframework.test.context.event.RecordApplicationEvents
-import java.time.Duration
 import java.time.Instant
 
+/**
+ * **kick 을 끈다.** 여기서 보는 것은 스위퍼를 직접 불렀을 때의 결과인데, kick 이 켜져 있으면
+ * apply 커밋 직후 스케줄러 스레드가 먼저 발행해 버려 그것을 되돌리고 시작해야 한다. 그 되돌리기가
+ * kick 이 끝나기를 기다리는 일이라, 붐비는 러너에서 kick 이 스레드를 못 잡으면 검사가 깨졌다.
+ *
+ * kick 자체는 [com.heymoa.proposal.infra.TranscriptAnalysisPublishSchedulerIT] 가 본다.
+ */
 @RecordApplicationEvents
+@TestPropertySource(properties = ["transcript-analysis.publish.enabled=false"])
 class PublishTranscriptAnalysisRunServiceIT(
     private val applyService: ApplyTranscriptAnalysisRunService,
     private val publishService: PublishTranscriptAnalysisRunService,
     private val viewerQueryDao: ProposalViewerQueryDao,
     private val runJpaRepository: TranscriptAnalysisRunJpaRepository,
-    private val jdbcTemplate: JdbcTemplate,
     private val fixtures: Fixtures,
     private val sessionRepository: TranscriptionSessionJpaRepository,
     private val segmentRepository: TranscriptSegmentJpaRepository,
@@ -75,7 +81,6 @@ class PublishTranscriptAnalysisRunServiceIT(
             ),
         )
 
-        unpublish(noteId)
         assertThat(gauge(TranscriptAnalysisMetrics.PUBLISH_PENDING)).isEqualTo(2.0)
         assertThat(gauge(TranscriptAnalysisMetrics.PUBLISH_OLDEST_AGE)).isGreaterThanOrEqualTo(0.0)
         publishService(100)
@@ -134,7 +139,6 @@ class PublishTranscriptAnalysisRunServiceIT(
             ),
         )
 
-        unpublish(noteId)
         publishService(100)
 
         val created = events.stream(ProposalChangedEvent::class.java).toList().single()
@@ -156,7 +160,6 @@ class PublishTranscriptAnalysisRunServiceIT(
         )
         applyService(dropped)
 
-        unpublish(noteId)
         publishService(100)
 
         assertThat(events.stream(ProposalChangedEvent::class.java).toList()).isEmpty()
@@ -165,16 +168,6 @@ class PublishTranscriptAnalysisRunServiceIT(
     }
 
     private fun gauge(name: String): Double = checkNotNull(Metrics.globalRegistry.find(name).gauge()).value()
-
-    /** 커밋 직후 kick 이 먼저 표시하므로, 스위퍼 자체를 보려면 그것을 기다렸다가 다시 대기로 돌린다. */
-    private fun unpublish(noteId: String) {
-        val deadline = System.nanoTime() + KICK_TIMEOUT.toNanos()
-        while (runJpaRepository.findAll().any { it.noteId == noteId && it.publishedAt == null }) {
-            check(System.nanoTime() < deadline) { "kick 이 발행하지 않았습니다." }
-            Thread.sleep(KICK_POLL_MILLIS)
-        }
-        jdbcTemplate.update("UPDATE transcript_analysis_runs SET published_at = NULL WHERE note_id = ?", noteId)
-    }
 
     private fun note(): Pair<String, List<String>> {
         val noteId = requireNotNull(fixtures.noteOnly().id)
@@ -213,10 +206,4 @@ class PublishTranscriptAnalysisRunServiceIT(
     ) = ProposalDelta(operation, target, kind, content, results, citations, "{}", "{}")
 
     private fun supports(segmentId: String) = listOf(Citation(segmentId, CitationRole.SUPPORTS, "{}"))
-
-    private companion object {
-        /** kick 이 **도느냐**만 본다. 얼마나 빠른지를 재는 값이 아니다 — 5 초는 CI 에서 모자랐다. */
-        val KICK_TIMEOUT: Duration = Duration.ofSeconds(30)
-        const val KICK_POLL_MILLIS = 20L
-    }
 }
