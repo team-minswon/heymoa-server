@@ -1,6 +1,5 @@
 package com.heymoa.note.presentation.ws
 
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.application.event.NoteTranscriptFinalEvent
 import com.heymoa.note.presentation.ws.dto.NoteTopicMessage
@@ -24,7 +23,7 @@ class NoteTopicEventListenerFailureTest :
                 every { relay.publish(any(), any()) } throws IllegalStateException("valkey down")
                 val listener = NoteTopicEventListener(
                     relay,
-                    NoteTopicMessageMapper(jacksonObjectMapper()),
+                    NoteTopicMessageMapper(),
                 )
 
                 shouldNotThrowAny {

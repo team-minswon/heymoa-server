@@ -2,7 +2,6 @@ package com.heymoa.diarization.application
 
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.NoteParticipantJoinHandler
-import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.project.domain.Project
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.TranscriptSegment
@@ -28,7 +27,6 @@ class AssignSegmentSpeakerServiceTest :
     DescribeSpec({
         lateinit var accessHandler: NoteAccessHandler
         lateinit var joinHandler: NoteParticipantJoinHandler
-        lateinit var participantRepository: NoteParticipantRepository
         lateinit var segmentRepository: TranscriptSegmentRepository
         lateinit var assignmentRepository: SegmentSpeakerAssignmentRepository
         lateinit var service: AssignSegmentSpeakerService
@@ -36,12 +34,10 @@ class AssignSegmentSpeakerServiceTest :
         beforeEach {
             accessHandler = mockk(relaxed = true)
             joinHandler = mockk()
-            participantRepository = mockk()
             segmentRepository = mockk()
             assignmentRepository = mockk(relaxed = true)
             service = AssignSegmentSpeakerService(
                 accessHandler,
-                participantRepository,
                 joinHandler,
                 segmentRepository,
                 assignmentRepository,

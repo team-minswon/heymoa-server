@@ -47,6 +47,12 @@ transcript-analysis:
     enabled: true
     interval: PT1H
 
+outbox:
+  # 검사는 PublishOutboxHandler 를 직접 불러 비운다. 주기가 끼어들면 자기 호출 이전에 나간
+  # 메일을 보게 되므로 사실상 안 돌게 둔다
+  publish:
+    interval: PT1H
+
 integration:
   encryption:
     key: test-integration-encryption-key
