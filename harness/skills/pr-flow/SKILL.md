@@ -7,14 +7,16 @@ metadata:
 
 # PR을 올리고 병합하는 절차
 
-heymoa-web과 달리 **이 레포는 PR로 병합합니다.** CI는 잠정 중단이라(2026-08-01, Actions 비용)
-게이트가 로컬뿐입니다 — 안 돌리고 올리면 빨간불조차 안 뜨고 그대로 병합됩니다.
+heymoa-web과 달리 **이 레포는 PR로 병합합니다.** CI는 2026-09-01에 되살아났습니다(APP-532) —
+PR과 `dev`·`main` push에서 `spotlessCheck build`가 돕니다. 그래도 로컬에서 먼저 돌리세요.
+CI는 그물이지 게이트가 아닙니다.
 
 ## 브랜치와 커밋
 
 - 기본 브랜치는 `dev`입니다. 작업은 `feature/app-{Linear번호}-{설명}`에서 합니다.
 - 커밋 제목은 **conventional prefix + 한글 요약**입니다 (`feat: 회의 종료 서비스와 분석 잡 생성 추가`, `fix:`, `test:`, `style:`, `docs:`).
 - **PR 제목은 `[APP-{번호}] 제목`입니다.** conventional prefix는 커밋에만 붙이고 PR 제목에는 붙이지 않습니다. 두 형식이 다른 것이 자주 틀리는 자리입니다.
+- **`dev`에 남는 이름은 PR 제목입니다.** 브랜치의 커밋 제목이 아닙니다 — squash가 어느 쪽을 가져가는지는 §5.
 
 ## 0. 워크트리를 팝니다
 
@@ -47,7 +49,7 @@ PR은 워크트리에서 push하고, 병합 뒤 정리는 메인 트리에서 �
 ./gradlew spotlessCheck build
 ```
 
-ktlint가 `build`를 게이트합니다. **CI가 멈춰 있어 이것이 유일한 게이트입니다.**
+ktlint가 `build`를 게이트합니다.
 
 WebSocket 계약을 건드렸으면 함께 돌립니다.
 
@@ -113,9 +115,47 @@ Checklist / Notes)를 따릅니다.
 병합되면 Linear 이슈를 Done으로 옮기고 완료 댓글을 답니다
 (rule [`issue-tracking`](../../rules/issue-tracking.md) ⑤).
 
+## 5. 병합합니다
+
+squash로 병합하고 **제목을 직접 넘깁니다.**
+
+```bash
+gh pr merge <번호> --squash --subject "[APP-{번호}] {PR 제목} (#<번호>)"
+```
+
+`--subject` 없이 병합하면 GitHub이 **PR의 커밋 수에 따라 다른 것**을 가져갑니다.
+
+| PR의 커밋 | 기본 제목 |
+|---|---|
+| 둘 이상 | PR 제목 + `(#N)` |
+| **하나** | **그 커밋 메시지** — `fix: ...`가 그대로 `dev`에 남습니다 |
+
+그래서 커밋 하나짜리 PR만 이력에서 형식이 어긋납니다. #211·#213·#215·#216 넷이 이렇게
+들어갔고 나중에 되썼습니다.
+
+### 이미 들어간 제목을 고칠 때
+
+**워킹 트리를 안 건드리는 방법**을 씁니다. 다른 세션이 같은 트리에서 일하고 있을 수 있고,
+`git rebase`는 깨끗한 트리를 요구해서 못 씁니다.
+
+```bash
+git branch backup/<태그> <브랜치>                          # 되돌릴 자리
+NEW=$(git commit-tree <old>^{tree} -p <parent>)           # 작성자·날짜는 GIT_AUTHOR_* 로 넘깁니다
+git update-ref refs/heads/<브랜치> $NEW <old>
+git diff <old> $NEW                                       # 비어 있어야 합니다
+git push --force-with-lease=<브랜치>:<old> origin <브랜치>
+```
+
+`commit-tree`는 인덱스도 워킹 트리도 안 봅니다 — 트리가 그대로라 다른 세션의 미커밋 변경이
+살아 있습니다.
+
+**`dev`로의 force push는 배포를 건드리지 않습니다.** `deploy.yml`은 `workflow_dispatch`
+전용이라 push로는 안 돕니다. CI만 다시 돕니다.
+
 ## 자주 틀리는 것
 
 - 커밋은 `feat:`, PR 제목은 `[APP-N]`. 섞어 쓰는 일이 잦습니다.
+- `gh pr merge --squash`를 `--subject` 없이 돌리기. 커밋이 하나면 `dev` 이력에 `fix:`가 남습니다.
 - build 산출물(`build/api-spec/openapi3.yml`)을 커밋하기. `.gitignore`가 막지만 경로를 우회하면 들어갑니다.
 - 계약만 바꾸고 미러를 안 옮기기. web이 조용히 낡습니다.
 - Verification을 안 돌리고 체크하기.
