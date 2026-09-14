@@ -26,8 +26,12 @@ class SessionTest :
                 it("기본 상태가 활성화 상태여야 한다") {
                     session.userId shouldBe userId
                     session.token shouldBe initialToken
-                    // ... 생략
                     session.revokedAt.shouldBeNull()
+                }
+
+                it("회전한 적이 없으면 직전 토큰을 받지도 치유하지도 않는다") {
+                    session.acceptsPreviousToken(now) shouldBe false
+                    session.acceptsPreviousTokenForHeal(now) shouldBe false
                 }
             }
 
@@ -44,8 +48,16 @@ class SessionTest :
                 val newUserAgent = "Chrome/100.0"
 
                 val previousTokenExpiresAt = now.plusSeconds(60)
+                val previousTokenHealUntil = now.plus(24, ChronoUnit.HOURS)
 
-                session.rotate(newToken, newExpiresAt, previousTokenExpiresAt, newIpAddress, newUserAgent)
+                session.rotate(
+                    newToken,
+                    newExpiresAt,
+                    previousTokenExpiresAt,
+                    previousTokenHealUntil,
+                    newIpAddress,
+                    newUserAgent,
+                )
 
                 it("새로운 인증 토큰과 접속 기기 정보로 변경된다") {
                     session.token shouldBe newToken
@@ -58,6 +70,44 @@ class SessionTest :
                     session.previousToken shouldBe initialToken
                     session.acceptsPreviousToken(now) shouldBe true
                     session.acceptsPreviousToken(previousTokenExpiresAt.plusSeconds(1)) shouldBe false
+                }
+
+                it("유예가 끝나도 복구 기한 안에서는 직전 토큰을 치유 대상으로 본다") {
+                    session.acceptsPreviousTokenForHeal(previousTokenExpiresAt.plusSeconds(1)) shouldBe true
+                    session.acceptsPreviousTokenForHeal(previousTokenHealUntil.plusSeconds(1)) shouldBe false
+                }
+            }
+
+            context("배달되지 못한 현재 토큰을 다시 발급하면") {
+                val session = Session(
+                    userId = userId,
+                    token = initialToken,
+                    expiresAt = initialExpiresAt,
+                ).apply {
+                    rotate(
+                        "undelivered-token",
+                        now.plus(2, ChronoUnit.HOURS),
+                        now.minusSeconds(1),
+                        now.plus(24, ChronoUnit.HOURS),
+                        null,
+                        null,
+                    )
+                }
+
+                val reissuedExpiresAt = now.plus(3, ChronoUnit.HOURS)
+                val regainedGrace = now.plusSeconds(60)
+
+                session.reissueUndelivered("reissued-token", reissuedExpiresAt, regainedGrace)
+
+                it("현재 토큰만 바뀌고 직전 토큰은 그대로다") {
+                    session.token shouldBe "reissued-token"
+                    session.expiresAt shouldBe reissuedExpiresAt
+                    session.previousToken shouldBe initialToken
+                }
+
+                it("유예를 다시 켠다") {
+                    session.acceptsPreviousToken(now) shouldBe true
+                    session.acceptsPreviousToken(regainedGrace.plusSeconds(1)) shouldBe false
                 }
             }
 

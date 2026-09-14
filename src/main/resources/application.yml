@@ -46,6 +46,8 @@ auth:
   refresh-token:
     ttl: 30d
     rotation-grace: 60s
+    # 관측된 최대 복귀 지연(9시간)과 절전 하룻밤을 덮는 값. 복구 warn 이 0 에 수렴하면 줄인다.
+    heal-window: 24h
     hash-secret: ${REFRESH_TOKEN_HASH_SECRET}
     cookie:
       name: refresh_token

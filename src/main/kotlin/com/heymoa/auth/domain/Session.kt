@@ -51,6 +51,14 @@ class Session(
     var previousTokenExpiresAt: Instant? = null
         protected set
 
+    /**
+     * 회전 응답이 브라우저에 닿지 못했을 때 직전 토큰으로 되돌아올 수 있는 기한 (APP-599).
+     * 유예가 경쟁을 흡수하는 창이라면 이것은 유실을 복구하는 창이다. 유예보다 훨씬 길다.
+     */
+    @Column
+    var previousTokenHealUntil: Instant? = null
+        protected set
+
     @Column
     var ipAddress: String? = ipAddress
         protected set
@@ -63,15 +71,30 @@ class Session(
         token: String,
         expiresAt: Instant,
         previousTokenExpiresAt: Instant,
+        previousTokenHealUntil: Instant?,
         ipAddress: String?,
         userAgent: String?,
     ) {
         this.previousToken = this.token
         this.previousTokenExpiresAt = previousTokenExpiresAt
+        this.previousTokenHealUntil = previousTokenHealUntil
         this.token = token
         this.expiresAt = expiresAt
         this.ipAddress = ipAddress
         this.userAgent = userAgent
+    }
+
+    /**
+     * 배달되지 못한 현재 토큰을 버리고 새로 발급한다.
+     *
+     * previousToken은 그대로다 — 클라이언트가 실제로 든 것이 그것이라, 이 응답마저 유실돼도
+     * 다음에 같은 자리로 온다. rotate()처럼 previous를 덮으면 그 클라이언트는 두 세대 뒤가 된다.
+     * 유예는 다시 켠다 — 다른 채널이 유예 안에 같은 토큰으로 오면 access만 받아야 이 토큰이 산다.
+     */
+    fun reissueUndelivered(token: String, expiresAt: Instant, previousTokenExpiresAt: Instant) {
+        this.token = token
+        this.expiresAt = expiresAt
+        this.previousTokenExpiresAt = previousTokenExpiresAt
     }
 
     fun revoke(now: Instant) {
@@ -80,4 +103,7 @@ class Session(
 
     /** 직전 토큰을 아직 받아 줘도 되는가. 회전한 적이 없으면 false다. */
     fun acceptsPreviousToken(now: Instant): Boolean = previousTokenExpiresAt?.isAfter(now) == true
+
+    /** 유예는 지났지만 직전 토큰으로 새 쌍을 내줘도 되는가. 회전한 적이 없으면 false다. */
+    fun acceptsPreviousTokenForHeal(now: Instant): Boolean = previousTokenHealUntil?.isAfter(now) == true
 }
