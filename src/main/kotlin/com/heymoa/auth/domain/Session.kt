@@ -18,6 +18,7 @@ class Session(
     ipAddress: String? = null,
     userAgent: String? = null,
     previousToken: String? = null,
+    previousTokenExpiresAt: Instant? = null,
 ) : AuditableEntity() {
     @Id
     @Tsid
@@ -57,8 +58,9 @@ class Session(
     var previousToken: String? = previousToken
         protected set
 
+    /** 회전하던 시절의 경쟁 유예. 이 시각까지는 직전 값을 든 요청이 아직 날아오는 중일 수 있다. */
     @Column
-    var previousTokenExpiresAt: Instant? = null
+    var previousTokenExpiresAt: Instant? = previousTokenExpiresAt
         protected set
 
     @Column
@@ -79,6 +81,12 @@ class Session(
         this.ipAddress = ipAddress
         this.userAgent = userAgent
     }
+
+    /**
+     * 현재 토큰이 제시됐다고 곧바로 별칭을 거두지 않는다. 배포 직전 회전이 현재 값을 심었어도,
+     * 다른 탭이 그 전에 보낸 요청은 직전 값을 들고 뒤늦게 도착한다. 그 경쟁 유예가 지난 뒤에만 거둔다.
+     */
+    fun canForgetPreviousToken(now: Instant): Boolean = previousTokenExpiresAt?.isAfter(now) != true
 
     fun forgetPreviousToken() {
         this.previousToken = null

@@ -42,6 +42,7 @@ class RefreshTokensServiceTest :
         // createdAt 은 저장될 때 채워진다. 여기서는 저장이 없으니 직접 둔다 — 절대 상한의 기준점이다.
         fun session(
             previousToken: String? = null,
+            previousTokenExpiresAt: Instant? = Instant.now().minusSeconds(1),
             createdAt: Instant = Instant.now().minus(Duration.ofDays(1)),
             expiresAt: Instant = Instant.now().plusSeconds(3_600),
         ) = Session(
@@ -49,6 +50,7 @@ class RefreshTokensServiceTest :
             token = "current-hash",
             expiresAt = expiresAt,
             previousToken = previousToken,
+            previousTokenExpiresAt = previousTokenExpiresAt,
         ).also { ReflectionTestUtils.setField(it, "createdAt", createdAt) }
 
         fun presentsCurrentToken(session: Session) {
@@ -83,7 +85,7 @@ class RefreshTokensServiceTest :
                 verify(exactly = 0) { refreshTokenGenerator.generate() }
             }
 
-            it("남아 있던 직전 토큰 별칭을 거둔다") {
+            it("경쟁 유예가 지난 직전 토큰 별칭을 거둔다") {
                 val session = session(previousToken = "previous-hash")
                 presentsCurrentToken(session)
 
@@ -91,6 +93,19 @@ class RefreshTokensServiceTest :
 
                 // 쿠키 저장소는 브라우저당 하나다. 현재 값을 든 브라우저는 직전 값을 들고 있지 않다.
                 session.previousToken.shouldBeNull()
+            }
+
+            it("경쟁 유예 안이면 별칭을 아직 거두지 않는다") {
+                // 배포 직전 회전이 현재 값을 심었어도, 다른 탭이 먼저 보낸 요청은 직전 값을 들고 뒤늦게 온다.
+                val session = session(
+                    previousToken = "previous-hash",
+                    previousTokenExpiresAt = Instant.now().plusSeconds(60),
+                )
+                presentsCurrentToken(session)
+
+                service(RefreshTokensCommand("raw-token", null, null))
+
+                session.previousToken shouldBe "previous-hash"
             }
 
             it("절대 상한을 넘어서는 연장하지 않는다") {

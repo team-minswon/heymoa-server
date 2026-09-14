@@ -47,7 +47,7 @@ class RefreshTokensService(
             )
         }
 
-        if (session.token == hashedRefreshToken) {
+        if (session.token == hashedRefreshToken && session.canForgetPreviousToken(now)) {
             // 현재 값을 든 브라우저는 직전 값을 들고 있지 않다. 별칭을 거둔다.
             session.forgetPreviousToken()
         }
