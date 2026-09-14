@@ -57,7 +57,7 @@ class InvitationEmailDispatcherIT(
     }
 
     private fun pendingCount(): Int = jdbcTemplate.queryForObject(
-        "SELECT count(*) FROM outbox_events WHERE published_at IS NULL",
+        "SELECT count(*) FROM outbox_events WHERE status = 'PENDING'",
         Int::class.java,
     )!!
 
@@ -109,10 +109,12 @@ class InvitationEmailDispatcherIT(
 
         assertThat(pendingCount()).isEqualTo(1)
         assertThat(
-            jdbcTemplate.queryForObject("SELECT max(attempts) FROM outbox_events", Int::class.java),
+            jdbcTemplate.queryForObject("SELECT max(retry_count) FROM outbox_events", Int::class.java),
         ).isEqualTo(1)
 
         every { sendInvitationEmailHandler.send(any()) } answers { callOriginal() }
+        // 실패가 다음 차례를 뒤로 민다. 검사가 그 시간을 기다리지 않게 앞당긴다
+        jdbcTemplate.update("UPDATE outbox_events SET next_attempt_at = now() WHERE status = 'PENDING'")
         drainOutbox()
 
         assertThat(recordingSender.lastEmail).isNotNull()

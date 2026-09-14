@@ -3,13 +3,13 @@ package com.heymoa.workspace.application
 import com.heymoa.notification.application.AppendNotificationHandler
 import com.heymoa.outbox.application.OutboxEventRepository
 import com.heymoa.outbox.domain.OutboxEvent
-import com.heymoa.outbox.domain.OutboxEventType
 import com.heymoa.user.application.UserRepository
 import com.heymoa.workspace.application.dto.CreateWorkspaceInvitationCommand
 import com.heymoa.workspace.application.dto.WorkspaceInvitationResult
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
 import com.heymoa.workspace.application.exception.DuplicatePendingInvitationException
 import com.heymoa.workspace.domain.WorkspaceInvitation
+import com.heymoa.workspace.domain.WorkspaceOutboxEvent
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
@@ -26,7 +26,7 @@ class CreateWorkspaceInvitationService(
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
     private val appendNotificationHandler: AppendNotificationHandler,
     private val invitationTokenCodec: InvitationTokenCodec,
-    private val outboxMessageRepository: OutboxEventRepository,
+    private val outboxEventRepository: OutboxEventRepository,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -85,8 +85,12 @@ class CreateWorkspaceInvitationService(
 
         // **같은 트랜잭션이다.** 초대가 커밋되면 발송 의도도 같이 커밋된다 -- 초대만 남고
         // 메일이 사라지는 창이 없다. 보내는 것은 poller 다
-        outboxMessageRepository.save(
-            OutboxEvent.of(eventType = OutboxEventType.MEMBER_INVITED, aggregateId = invitationId),
+        outboxEventRepository.save(
+            OutboxEvent.of(
+                eventType = WorkspaceOutboxEvent.MEMBER_INVITED.name,
+                aggregateId = invitationId,
+                payload = mapOf("invitationId" to invitationId),
+            ),
         )
 
         log.info("워크스페이스 초대 생성: workspaceId={}, invitationId={}", command.workspaceId, invitationId)

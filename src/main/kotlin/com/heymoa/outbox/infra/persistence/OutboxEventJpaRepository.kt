@@ -7,7 +7,7 @@ import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 import java.time.Instant
 
-interface OutboxEventJpaRepository : JpaRepository<OutboxEvent, String> {
+interface OutboxEventJpaRepository : JpaRepository<OutboxEvent, Long> {
     /**
      * **`SKIP LOCKED` 는 JPQL 에 없다.** 그것을 포기하면 발행하는 인스턴스 둘이 같은 행에
      * 줄을 서서 앞이 커밋할 때까지 뒤가 통째로 멈춘다.
@@ -15,17 +15,23 @@ interface OutboxEventJpaRepository : JpaRepository<OutboxEvent, String> {
     @Query(
         value = """
             SELECT id FROM outbox_events
-             WHERE published_at IS NULL
-               AND created_at < :createdBefore
-             ORDER BY created_at, id
+             WHERE status = 'PENDING'
+               AND next_attempt_at <= :now
+             ORDER BY next_attempt_at, id
              LIMIT :limit
                FOR UPDATE SKIP LOCKED
         """,
         nativeQuery = true,
     )
-    fun claimPendingIds(@Param("createdBefore") createdBefore: Instant, @Param("limit") limit: Int): List<String>
+    fun claimPendingIds(@Param("now") now: Instant, @Param("limit") limit: Int): List<Long>
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("delete from OutboxEvent m where m.publishedAt is not null and m.createdAt < :createdBefore")
+    @Query(
+        """
+        delete from OutboxEvent e
+         where e.status = com.heymoa.outbox.domain.OutboxEventStatus.PUBLISHED
+           and e.createdAt < :createdBefore
+        """,
+    )
     fun deletePublishedBefore(@Param("createdBefore") createdBefore: Instant): Int
 }

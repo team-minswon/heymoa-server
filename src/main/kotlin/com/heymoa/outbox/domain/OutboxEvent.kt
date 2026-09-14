@@ -1,20 +1,26 @@
 package com.heymoa.outbox.domain
 
 import com.heymoa.common.infra.persistence.AuditableEntity
-import io.hypersistence.utils.hibernate.id.Tsid
+import io.hypersistence.utils.hibernate.type.json.JsonType
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
+import jakarta.persistence.GeneratedValue
+import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
 import jakarta.persistence.Table
+import org.hibernate.annotations.Type
+import java.time.Duration
 import java.time.Instant
 
 /**
  * 발행할 메시지 하나. **비즈니스 커밋과 같은 트랜잭션에 적히는 것**이 이 표의 전부다 --
  * 커밋과 발행을 원자적으로 묶을 수 없으니 발행 의도를 행으로 남긴다.
  *
- * 본문 열이 없다. 받는 쪽이 [eventType] 과 [aggregateId] 로 행을 찾아 입력을 스스로 읽는다.
+ * [eventType] 이 enum 이 아니라 문자열인 것은 **이 표가 가로지르는 것**이기 때문이다. 공용
+ * enum 을 두면 모든 도메인이 거기에 자기 이벤트를 등록하러 오고, 의존이 거꾸로 흐른다.
+ * 값 집합은 각 도메인이 자기 enum 으로 들고 `name` 을 넘긴다.
  *
  * [id] 가 그대로 FIFO 의 `MessageDeduplicationId` 다. poller 가 보내고 표시하기 전에 죽어
  * 같은 행을 다시 보내도 5분 창 안이면 SQS 가 거른다.
@@ -22,26 +28,37 @@ import java.time.Instant
 @Entity
 @Table(name = "outbox_events")
 class OutboxEvent private constructor(
-    @Enumerated(EnumType.STRING)
-    @Column(length = 48, nullable = false, updatable = false)
-    val eventType: OutboxEventType,
+    @Column(nullable = false, updatable = false)
+    val eventType: String,
     /** FIFO 의 `MessageGroupId`. 직렬화 단위이고 처리 대상([aggregateId])과 다른 값이다. */
-    @Column(length = 13, updatable = false)
+    @Column(updatable = false)
     val groupKey: String?,
-    @Column(length = 13, nullable = false, updatable = false)
+    @Column(nullable = false, updatable = false)
     val aggregateId: String,
+    /** 보낼 본문. **식별자만 싣는다** -- 2KB 를 넘기면 DB 가 거부한다. */
+    @Type(JsonType::class)
+    @Column(columnDefinition = "jsonb", nullable = false, updatable = false)
+    val payload: Map<String, Any?>,
 ) : AuditableEntity() {
     @Id
-    @Tsid
-    @Column(length = 13, nullable = false, updatable = false)
-    val id: String? = null
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    val id: Long? = null
 
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    var attempts: Int = 0
+    var status: OutboxEventStatus = OutboxEventStatus.PENDING
         protected set
 
-    @Column(columnDefinition = "TEXT")
+    @Column(nullable = false)
+    var retryCount: Int = 0
+        protected set
+
+    @Column
     var lastError: String? = null
+        protected set
+
+    @Column(nullable = false)
+    var nextAttemptAt: Instant = Instant.EPOCH
         protected set
 
     @Column
@@ -49,23 +66,51 @@ class OutboxEvent private constructor(
         protected set
 
     fun markPublished(at: Instant) {
+        status = OutboxEventStatus.PUBLISHED
         publishedAt = at
         lastError = null
     }
 
     /**
+     * 다음 시도를 뒤로 민다. **재시도로 안 센다** -- 이 인스턴스가 그 이벤트를 모를 뿐이고
+     * (배포 중 옛 인스턴스가 새 이벤트를 만난다) 잘못된 행이 아니다.
+     */
+    fun deferUntil(at: Instant) {
+        nextAttemptAt = at
+    }
+
+    /**
+     * 상한을 넘기면 [OutboxEventStatus.FAILED] 로 격리한다. 그 전까지는 지수 백오프로 미룬다 --
+     * **백오프 없이 상한만 두면 외부가 잠깐 흔들려도 멀쩡한 행이 전부 주차된다.**
+     *
      * @param reason 예외 **이름**처럼 안전한 단서만 받는다. 예외 메시지를 그대로 넣지 않는다 --
      *   외부 응답 원문이 섞여 들어와 그대로 DB 에 남는다.
      */
-    fun markFailed(reason: String?) {
-        attempts += 1
+    fun markFailed(reason: String?, now: Instant) {
+        retryCount += 1
         lastError = reason?.take(MAX_REASON_LENGTH)
+        if (retryCount >= MAX_RETRY) {
+            status = OutboxEventStatus.FAILED
+            return
+        }
+        nextAttemptAt = now.plus(backoff(retryCount))
     }
 
     companion object {
         private const val MAX_REASON_LENGTH = 200
 
-        fun of(eventType: OutboxEventType, aggregateId: String, groupKey: String? = null) =
-            OutboxEvent(eventType, groupKey, aggregateId)
+        /** 백오프가 상한에 닿기까지 대략 30분이다. 그만큼 못 보냈으면 일시 장애가 아니다. */
+        const val MAX_RETRY = 10
+
+        private val BASE_BACKOFF: Duration = Duration.ofSeconds(10)
+        private val MAX_BACKOFF: Duration = Duration.ofMinutes(10)
+
+        private fun backoff(retryCount: Int): Duration =
+            minOf(BASE_BACKOFF.multipliedBy(1L shl (retryCount - 1).coerceAtMost(MAX_SHIFT)), MAX_BACKOFF)
+
+        private const val MAX_SHIFT = 20
+
+        fun of(eventType: String, aggregateId: String, groupKey: String? = null, payload: Map<String, Any?>) =
+            OutboxEvent(eventType, groupKey, aggregateId, payload)
     }
 }

@@ -2,9 +2,9 @@ package com.heymoa.workspace.application
 
 import com.heymoa.outbox.application.OutboxDispatcher
 import com.heymoa.outbox.domain.OutboxEvent
-import com.heymoa.outbox.domain.OutboxEventType
 import com.heymoa.user.application.UserRepository
 import com.heymoa.workspace.domain.WorkspaceInvitationStatus
+import com.heymoa.workspace.domain.WorkspaceOutboxEvent
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
@@ -29,7 +29,7 @@ class InvitationEmailDispatcher(
 ) : OutboxDispatcher {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    override val eventType = OutboxEventType.MEMBER_INVITED
+    override val eventType = WorkspaceOutboxEvent.MEMBER_INVITED.name
 
     override fun dispatch(event: OutboxEvent) {
         val invitationId = event.aggregateId

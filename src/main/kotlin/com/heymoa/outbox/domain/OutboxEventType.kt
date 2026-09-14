@@ -1,8 +1,0 @@
-package com.heymoa.outbox.domain
-
-enum class OutboxEventType {
-    MEMBER_INVITED,
-    DIARIZATION_ASSEMBLY_REQUESTED,
-    DIARIZATION_SUBMIT_REQUESTED,
-    MEETING_ANALYSIS_REQUESTED,
-}

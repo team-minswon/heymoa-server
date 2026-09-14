@@ -7,7 +7,7 @@ package com.heymoa.outbox.application
  * 목적지와 본문을 정하는 것은 [OutboxDispatcher] 의 몫이다 -- 여기는 「어떻게 보내나」만 안다.
  * 브로커를 안 지나는 이벤트(초대 메일은 SES 로 바로 간다)는 이 경계를 지나지 않는다.
  *
- * 구현은 PRO-47-I03 이 낸다.
+ * 구현은 APP-589 가 낸다.
  */
 interface MessageProducer {
     fun send(command: ProduceMessageCommand)

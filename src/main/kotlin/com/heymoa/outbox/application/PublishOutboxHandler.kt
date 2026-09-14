@@ -1,10 +1,11 @@
 package com.heymoa.outbox.application
 
-import com.heymoa.outbox.domain.OutboxEventType
+import com.heymoa.outbox.domain.OutboxEventStatus
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
+import java.time.Duration
 
 @Component
 class PublishOutboxHandler(
@@ -13,7 +14,21 @@ class PublishOutboxHandler(
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
-    private val byType: Map<OutboxEventType, OutboxDispatcher> = dispatchers.associateBy { it.eventType }
+
+    /**
+     * `eventType` 이 문자열이라 **둘이 같은 값을 선언해도 컴파일이 안 잡는다.** `associateBy`
+     * 는 조용히 하나를 버리고, 그러면 한쪽 도메인의 발행이 영영 안 나간다. 기동에서 터뜨린다.
+     */
+    private val byType: Map<String, OutboxDispatcher> = dispatchers
+        .groupBy { it.eventType }
+        .also { grouped ->
+            val duplicated = grouped.filterValues { it.size > 1 }
+            require(duplicated.isEmpty()) {
+                val detail = duplicated.map { (type, ds) -> "$type=${ds.map { d -> d.javaClass.simpleName }}" }
+                "아웃박스 디스패처의 eventType 이 겹칩니다: $detail"
+            }
+        }
+        .mapValues { (_, ds) -> ds.single() }
 
     /**
      * **한 트랜잭션에 한 건**이다. 집기와 내보내기가 같은 트랜잭션 안에 있어야 `SKIP LOCKED` 의
@@ -27,36 +42,44 @@ class PublishOutboxHandler(
      */
     @Transactional
     fun publishNext(): Boolean {
-        val event = repository.claimPending(clock.instant(), 1).firstOrNull() ?: return false
+        val now = clock.instant()
+        val event = repository.claimPending(now, 1).firstOrNull() ?: return false
+
         val dispatcher = byType[event.eventType]
         if (dispatcher == null) {
-            // 배포 중에 옛 인스턴스가 모르는 이벤트를 만날 수 있다. 남겨 두면 새 인스턴스가 집는다
+            // 배포 중에 옛 인스턴스가 모르는 이벤트를 만날 수 있다. **재시도로 세지 않는다** --
+            // 잘못된 행이 아니라 이 인스턴스가 모를 뿐이고 새 인스턴스가 집으면 된다.
+            // 미루기만 하고 true 를 돌려 뒤에 밀린 것들이 같이 막히지 않게 한다
+            event.deferUntil(now.plus(UNKNOWN_EVENT_BACKOFF))
             log.warn("아웃박스 디스패처 없음: id={}, eventType={}", event.id, event.eventType)
-            return false
+            return true
         }
+
         try {
             dispatcher.dispatch(event)
-            event.markPublished(clock.instant())
+            event.markPublished(now)
         } catch (e: Exception) {
-            // **롤백하지 않는다.** 롤백하면 attempts 도 같이 날아가 실패가 안 남는다
+            // **롤백하지 않는다.** 롤백하면 retryCount 도 같이 날아가 실패가 안 남는다
             //
             // **예외를 통째로 안 남긴다.** 여기는 모든 도메인의 실패가 지나는 자리라 그 예외가
             // 무엇을 안고 오는지 모른다 -- SES 거부 메시지에 수신자 주소가 들어오는 것처럼.
             // 무엇이 터졌는지는 던진 디스패처가 자기 어휘로 남긴다
-            event.markFailed(e.javaClass.simpleName)
-            if (event.attempts >= WARN_AFTER) {
-                log.warn(
-                    "아웃박스 발행이 거듭 실패한다: id={}, eventType={}, attempts={}, exception={}",
+            event.markFailed(e.javaClass.simpleName, now)
+            if (event.status == OutboxEventStatus.FAILED) {
+                log.error(
+                    "아웃박스 발행을 격리한다: id={}, eventType={}, retryCount={}, exception={}",
                     event.id,
                     event.eventType,
-                    event.attempts,
+                    event.retryCount,
                     e.javaClass.simpleName,
                 )
             } else {
-                log.info(
-                    "아웃박스 발행 실패, 재시도 예정: id={}, attempts={}, exception={}",
+                log.warn(
+                    "아웃박스 발행 실패, 재시도 예정: id={}, eventType={}, retryCount={}, nextAttemptAt={}, exception={}",
                     event.id,
-                    event.attempts,
+                    event.eventType,
+                    event.retryCount,
+                    event.nextAttemptAt,
                     e.javaClass.simpleName,
                 )
             }
@@ -65,6 +88,6 @@ class PublishOutboxHandler(
     }
 
     private companion object {
-        const val WARN_AFTER = 5
+        val UNKNOWN_EVENT_BACKOFF: Duration = Duration.ofMinutes(1)
     }
 }
