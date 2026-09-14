@@ -55,6 +55,17 @@ class WorkspaceInvitation private constructor(
     var status: WorkspaceInvitationStatus = WorkspaceInvitationStatus.PENDING
         protected set
 
+    /**
+     * 메일이 실제로 나간 시각. **중복 수신을 막는 유일한 근거다.**
+     *
+     * [status] 로는 못 막는다 -- 메일을 보내도 초대는 `PENDING` 이고 그게 맞다(아직 아무도
+     * 수락 안 했다). Standard 큐는 같은 메시지를 두 번 배달하는 것이 정상이라, 이 값이 없으면
+     * 소비자가 토큰을 두 번 재발급해서 **먼저 간 메일의 링크가 죽는다.**
+     */
+    @Column
+    var emailSentAt: Instant? = null
+        protected set
+
     fun accept() = transitionTo(WorkspaceInvitationStatus.ACCEPTED)
 
     fun decline() = transitionTo(WorkspaceInvitationStatus.DECLINED)
@@ -79,6 +90,15 @@ class WorkspaceInvitation private constructor(
         if (status != WorkspaceInvitationStatus.PENDING) {
             throw InvitationNotPendingException()
         }
+    }
+
+    /**
+     * **SES 가 성공으로 돌아온 뒤에만 부른다.** 보내기 전에 찍으면 실패한 메일이 보낸 것으로
+     * 남아 재배달이 와도 안 나간다.
+     */
+    fun markEmailSent(now: Instant) {
+        check(status == WorkspaceInvitationStatus.PENDING) { "PENDING 상태의 초대만 처리할 수 있습니다." }
+        emailSentAt = now
     }
 
     fun reissueToken(digest: String) {
