@@ -5,6 +5,7 @@ import com.heymoa.analysis.application.dto.ResolvedAssignee
 import com.heymoa.analysis.domain.Assignee
 import com.heymoa.project.application.dto.ProjectTaskResult
 import com.heymoa.project.application.dto.UpdateProjectTaskCommand
+import com.heymoa.project.application.event.ProjectKnowledgeChangedEvent
 import com.heymoa.project.application.exception.ProjectKnowledgeItemInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeItemNotFoundException
 import com.heymoa.project.application.exception.ProjectNotFoundException
@@ -12,6 +13,7 @@ import com.heymoa.project.domain.ProjectTask
 import com.heymoa.project.domain.ProjectTaskRevision
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.slf4j.LoggerFactory
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -25,6 +27,7 @@ class UpdateProjectTaskService(
     private val projects: ProjectRepository,
     private val knowledge: ProjectKnowledgeRepository,
     private val assignees: AssigneeHandler,
+    private val events: ApplicationEventPublisher,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -46,6 +49,7 @@ class UpdateProjectTaskService(
         if (changed) {
             knowledge.saveTaskRevision(ProjectTaskRevision.byMember(task, command.userId))
             project.advanceApproval()
+            events.publishEvent(ProjectKnowledgeChangedEvent(command.projectId, command.userId))
             log.info(
                 "할 일 수정 완료: userId={}, projectId={}, taskId={}, revision={}, approvalVersion={}",
                 command.userId,

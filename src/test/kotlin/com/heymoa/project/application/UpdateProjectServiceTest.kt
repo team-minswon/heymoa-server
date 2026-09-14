@@ -13,7 +13,7 @@ class UpdateProjectServiceTest :
     DescribeSpec({
         val accessHandler = mockk<WorkspaceAccessHandler>()
         val repository = mockk<ProjectRepository>()
-        val service = UpdateProjectService(accessHandler, repository)
+        val service = UpdateProjectService(accessHandler, repository, mockk())
         val userId = "0HZX2K7M9Q4AC"
         val workspaceId = "0HZX2K7M9Q4AB"
         val projectId = "0HZX2K7M9Q4AD"
