@@ -218,7 +218,11 @@ class GetInternalNoteContextServiceIT(
 
     private companion object {
         const val SUMMARY =
-            """{"clusters":[],"headline":{"text":"배포 준비를 정리했다","clusters":[1]},""" +
-                """"lead":[{"text":"목요일 배포로 정했다","clusters":[1]}],"paragraphs":[]}"""
+            """{"clusters":[{"ordinal":1,"agenda":null,"center":null,"members":[],"relations":[],"also":[],""" +
+                """"signals":{"proposals":0,"conclusions":0,"open":0,"agendaSequence":null}}],""" +
+                """"headline":{"text":"배포 준비를 정리했다","clusters":[1]},""" +
+                """"lead":[{"text":"목요일 배포로 정했다","clusters":[1]}],""" +
+                """"paragraphs":[{"ordinal":1,"topic":"배포","slots":{"decisions":[],"actions":[],"issues":[],""" +
+                """"observations":[]},"sentences":[],"open":[]}]}"""
     }
 }

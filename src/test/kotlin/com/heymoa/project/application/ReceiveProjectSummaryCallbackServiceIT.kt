@@ -7,7 +7,7 @@ import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.ReviewCitation
-import com.heymoa.project.application.exception.ProjectAnalysisResultInvalidException
+import com.heymoa.common.domain.AiResultInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeEndpointKind
@@ -105,7 +105,7 @@ class ReceiveProjectSummaryCallbackServiceIT(
         (invalid["result"]["statements"][0]["sources"][0] as ObjectNode).putArray(
             "evidence",
         ).add(TSID.Factory.getTsid().toString())
-        assertThatThrownBy { receive(id, invalid) }.isInstanceOf(ProjectAnalysisResultInvalidException::class.java)
+        assertThatThrownBy { receive(id, invalid) }.isInstanceOf(AiResultInvalidException::class.java)
         assertThat(requests.findById(id)?.runId).isNull()
         receive(id, callback)
         receive(id, callback)
@@ -131,7 +131,7 @@ class ReceiveProjectSummaryCallbackServiceIT(
             put("outcome", "PENDING")
             putNull("resultVersion")
         }
-        record(id, receipts.read(receipt.toString()))
+        record(id, receipts.read(id, receipt.toString()))
         assertThat(summaries.findByProjectId(f.projectId)?.status).isEqualTo(ProjectConceptSummaryStatus.SUCCEEDED)
         assertThat(summaryViews.find(f.projectId)?.lastSuccess?.runId).isEqualTo(callback["runId"].textValue())
         assertThat(mapper.readTree(requests.findById(id)?.callbackBody)).isEqualTo(callback)
@@ -148,7 +148,7 @@ class ReceiveProjectSummaryCallbackServiceIT(
         capture(f.userId, f.workspaceId, f.projectId, id, 1, 0)
         val callback = success(id, f.projectId)
         (callback["result"]["statements"][0]["sources"][0] as ObjectNode).put("revision", 2)
-        assertThatThrownBy { receive(id, callback) }.isInstanceOf(ProjectAnalysisResultInvalidException::class.java)
+        assertThatThrownBy { receive(id, callback) }.isInstanceOf(AiResultInvalidException::class.java)
         assertThat(requests.findById(id)?.runId).isNull()
         assertThat(requests.findById(id)?.callbackBody).isNull()
         assertThat(summaries.findByProjectId(f.projectId)?.status).isEqualTo(ProjectConceptSummaryStatus.GENERATING)
@@ -230,6 +230,7 @@ class ReceiveProjectSummaryCallbackServiceIT(
 
     private fun receive(requestId: String, callback: JsonNode) {
         val command = callbackReader.read(
+            requestId,
             callback.toString(),
         )
         receive.invoke(requestId, command)

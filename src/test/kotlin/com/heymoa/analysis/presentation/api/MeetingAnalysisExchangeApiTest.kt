@@ -50,7 +50,7 @@ class MeetingAnalysisExchangeApiTest(
             given().header("X-Internal-Token", "test-internal-token").body(callbackBody)
                 .post("/internal/v1/callbacks/meeting-analyses/$requestId").then().statusCode(204)
         }
-        record(requestId, responseReader.read(receipt.toString()))
+        record(requestId, responseReader.received(requestId, receipt.toString()).toReceipt())
         val stored = requireNotNull(requests.findById(requestId))
         assertThat(stored.requestBody).isEqualTo(requestBody)
         assertThat(stored.callbackBody).isEqualTo(callbackBody)

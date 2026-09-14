@@ -1,6 +1,7 @@
 package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.dto.MeetingAnalysisSource
+import com.heymoa.common.domain.AiResultInvalidException
 import com.heymoa.diarization.application.DiarizationJobRepository
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.application.NoteRepository
@@ -53,6 +54,14 @@ class RequestMeetingAnalysisHandler(
         capture(requestedBy, noteId, requestId)
         try {
             dispatch(requestId)
+        } catch (error: AiResultInvalidException) {
+            log.warn(
+                "회의 분석 접수 응답 거절: noteId={}, requestId={}, rules={}, fields={}",
+                noteId,
+                requestId,
+                error.rules,
+                error.fields,
+            )
         } catch (error: RuntimeException) {
             log.warn("회의 분석 전송 실패: noteId={}, requestId={}, reason={}", noteId, requestId, error.javaClass.simpleName)
         }

@@ -4,12 +4,12 @@ import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.analysis.application.dto.ReceiveMeetingAnalysisCommand
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestNotFoundException
-import com.heymoa.analysis.application.exception.MeetingAnalysisResultInvalidException
 import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.infra.MeetingAnalysisLifecycleLog
+import com.heymoa.common.domain.AiResultInvalidException
 import com.heymoa.common.domain.reject
 import com.heymoa.project.application.ProjectKnowledgeRepository
 import org.springframework.stereotype.Service
@@ -39,7 +39,7 @@ class ReceiveMeetingAnalysisCallbackService(
                 relations?.assignees.orEmpty().any { !scope.covers(it) },
             MeetingAnalysisRejectReason.TARGET_OUT_OF_SCOPE to
                 (relations != null && !targetsInProject(scope.projectId, relations)),
-        ) { MeetingAnalysisResultInvalidException(it) }
+        ) { AiResultInvalidException(requestId, rules = it) }
         request.bindExecution(command.receipt.runId, command.receipt.inputVersion)
         if (request.callbackBody != null) {
             if (!requests.matchesCallback(requestId, command.callbackBody)) {
@@ -63,10 +63,13 @@ class ReceiveMeetingAnalysisCallbackService(
         )
     }
 
-    /** 프로젝트 관계의 도착은 이 프로젝트의 노드나 할 일, 할 일 변경의 대상은 이 프로젝트의 할 일이어야 합니다. */
+    /**
+     * 프로젝트 관계의 도착은 이 프로젝트의 노드나 할 일이고, 끝내자는 제안이면 노드여야 합니다. 할 일은 끝나지 않습니다.
+     * 할 일 변경의 대상은 이 프로젝트의 할 일이어야 합니다.
+     */
     private fun targetsInProject(projectId: String, relations: MeetingRelationsResult) =
         relations.projectRelations.all {
             knowledge.findNode(projectId, it.target.itemId) != null ||
-                knowledge.findTask(projectId, it.target.itemId) != null
+                (!it.endsTarget && knowledge.findTask(projectId, it.target.itemId) != null)
         } && relations.taskChanges.all { knowledge.findTask(projectId, it.target.itemId) != null }
 }

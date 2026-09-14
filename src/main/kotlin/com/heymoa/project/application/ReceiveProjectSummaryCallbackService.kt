@@ -1,7 +1,7 @@
 package com.heymoa.project.application
 
+import com.heymoa.common.domain.AiResultInvalidException
 import com.heymoa.project.application.dto.ReceiveProjectSummaryCommand
-import com.heymoa.project.application.exception.ProjectAnalysisResultInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
 import com.heymoa.project.application.exception.ProjectNotFoundException
@@ -50,8 +50,9 @@ class ReceiveProjectSummaryCallbackService(
                     }
                 }
                 if (!belongs) {
-                    throw ProjectAnalysisResultInvalidException(
-                        ProjectAnalysisRejectReason.SOURCE_OUT_OF_SCOPE,
+                    throw AiResultInvalidException(
+                        requestId,
+                        rules = listOf(ProjectAnalysisRejectReason.SOURCE_OUT_OF_SCOPE),
                     )
                 }
             }

@@ -16,7 +16,8 @@ class ProjectAnalysisCallbackController(
 ) {
     @PostMapping("/internal/v1/callbacks/project-analyses/{requestId}", consumes = [MediaType.APPLICATION_JSON_VALUE])
     fun receive(@PathVariable requestId: TSID, @RequestBody body: String): ResponseEntity<Unit> {
-        receive(requestId.toString(), reader.read(body))
+        val id = requestId.toString()
+        receive(id, reader.read(id, body))
         return ResponseEntity.noContent().build()
     }
 }
