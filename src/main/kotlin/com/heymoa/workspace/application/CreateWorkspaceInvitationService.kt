@@ -93,6 +93,7 @@ class CreateWorkspaceInvitationService(
                 aggregateId = invitationId,
                 // 소비자는 aggregateId 만 읽는다. 같은 값을 두 곳에 넣지 않는다
                 payload = emptyMap(),
+                now = clock.instant(),
             ),
         )
 
