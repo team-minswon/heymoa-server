@@ -48,9 +48,8 @@ auth:
       http-only: true
   refresh-token:
     ttl: 30d
-    rotation-grace: 60s
-    # 관측된 최대 복귀 지연(9시간)과 절전 하룻밤을 덮는 값. 복구 warn 이 0 에 수렴하면 줄인다.
-    heal-window: 24h
+    # 로그인부터의 상한. 토큰 값이 안 바뀌므로(APP-624) 이것이 새어 나간 값의 최대 수명이다.
+    absolute-ttl: 90d
     hash-secret: ${REFRESH_TOKEN_HASH_SECRET}
     cookie:
       name: refresh_token

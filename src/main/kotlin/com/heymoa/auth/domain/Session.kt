@@ -17,12 +17,20 @@ class Session(
     expiresAt: Instant,
     ipAddress: String? = null,
     userAgent: String? = null,
+    previousToken: String? = null,
 ) : AuditableEntity() {
     @Id
     @Tsid
     @Column(length = 13, nullable = false, updatable = false)
     val id: String? = null
 
+    /**
+     * 리프레시 토큰의 해시. **로그인 때 정해지면 로그아웃까지 바뀌지 않는다** (APP-624).
+     *
+     * 회전하던 동안 같은 클래스의 로그인 끊김이 네 번 났다(APP-286·344·347·599). 전부 회전이
+     * 이 값을 바꾸는데 그 응답이 브라우저에 닿지 않아서였다. 값이 안 바뀌면 사라진 응답의 대가는
+     * access token 하나다.
+     */
     @Column(nullable = false, unique = true)
     var token: String = token
         protected set
@@ -38,23 +46,23 @@ class Session(
         protected set
 
     /**
-     * 직전 토큰의 해시. 회전 직후 짧은 유예 동안만 살아 있다.
+     * 회전하던 시절에 남은 직전 토큰의 해시. 회전 응답을 잃은 브라우저가 이 값을 들고 있으므로
+     * 같은 세션의 **별칭**으로 받는다. **세션이 사는 동안 거두지 않는다** — 현재 토큰이 왔다고
+     * 지우면, 그 전에 다른 탭이 보낸 직전 값 요청이 뒤늦게 도착하거나 직전 값 응답이 현재 값
+     * 응답보다 늦게 도착해 브라우저를 지워진 값으로 되돌린다. DB 락은 HTTP 응답 순서를 지켜
+     * 주지 않는다.
      *
-     * 회전이 유예 없는 1회용이면 같은 토큰으로 거의 동시에 온 두 번째 요청이 세션을 못 찾는다.
-     * 그건 탈취가 아니라 경쟁이라, 여기서 흡수한다 (APP-347).
+     * 아래 세 열은 2차에서 함께 지운다. 그때까지 스키마 검증(`ddl-auto: validate`)이 통과하도록
+     * 매핑만 남긴다.
      */
     @Column
-    var previousToken: String? = null
+    var previousToken: String? = previousToken
         protected set
 
     @Column
     var previousTokenExpiresAt: Instant? = null
         protected set
 
-    /**
-     * 회전 응답이 브라우저에 닿지 못했을 때 직전 토큰으로 되돌아올 수 있는 기한 (APP-599).
-     * 유예가 경쟁을 흡수하는 창이라면 이것은 유실을 복구하는 창이다. 유예보다 훨씬 길다.
-     */
     @Column
     var previousTokenHealUntil: Instant? = null
         protected set
@@ -67,43 +75,14 @@ class Session(
     var userAgent: String? = userAgent
         protected set
 
-    fun rotate(
-        token: String,
-        expiresAt: Instant,
-        previousTokenExpiresAt: Instant,
-        previousTokenHealUntil: Instant?,
-        ipAddress: String?,
-        userAgent: String?,
-    ) {
-        this.previousToken = this.token
-        this.previousTokenExpiresAt = previousTokenExpiresAt
-        this.previousTokenHealUntil = previousTokenHealUntil
-        this.token = token
+    /** 갱신으로 이어 쓴다. 토큰 값은 건드리지 않는다. */
+    fun extend(expiresAt: Instant, ipAddress: String?, userAgent: String?) {
         this.expiresAt = expiresAt
         this.ipAddress = ipAddress
         this.userAgent = userAgent
     }
 
-    /**
-     * 배달되지 못한 현재 토큰을 버리고 새로 발급한다.
-     *
-     * previousToken은 그대로다 — 클라이언트가 실제로 든 것이 그것이라, 이 응답마저 유실돼도
-     * 다음에 같은 자리로 온다. rotate()처럼 previous를 덮으면 그 클라이언트는 두 세대 뒤가 된다.
-     * 유예는 다시 켠다 — 다른 채널이 유예 안에 같은 토큰으로 오면 access만 받아야 이 토큰이 산다.
-     */
-    fun reissueUndelivered(token: String, expiresAt: Instant, previousTokenExpiresAt: Instant) {
-        this.token = token
-        this.expiresAt = expiresAt
-        this.previousTokenExpiresAt = previousTokenExpiresAt
-    }
-
     fun revoke(now: Instant) {
         this.revokedAt = now
     }
-
-    /** 직전 토큰을 아직 받아 줘도 되는가. 회전한 적이 없으면 false다. */
-    fun acceptsPreviousToken(now: Instant): Boolean = previousTokenExpiresAt?.isAfter(now) == true
-
-    /** 유예는 지났지만 직전 토큰으로 새 쌍을 내줘도 되는가. 회전한 적이 없으면 false다. */
-    fun acceptsPreviousTokenForHeal(now: Instant): Boolean = previousTokenHealUntil?.isAfter(now) == true
 }

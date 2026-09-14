@@ -6,15 +6,12 @@ import com.heymoa.auth.infra.persistence.SessionJpaRepository
 import com.heymoa.common.presentation.api.security.AuthProperties
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
-import com.heymoa.user.domain.User
-import com.heymoa.user.infra.persistence.UserJpaRepository
-import com.heymoa.workspace.domain.Workspace
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.equalTo
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpHeaders
+import java.time.Duration
 import java.time.Instant
 
 class AuthControllerApiTest(
@@ -23,64 +20,105 @@ class AuthControllerApiTest(
     private val refreshTokenGenerator: RefreshTokenGenerator,
     private val authProperties: AuthProperties,
 ) : AbstractApiTest() {
-    @Test
-    fun `유효한 리프레시 쿠키는 세션을 회전하고 인증 쿠키를 다시 발급한다`() {
-        val user = fixtures.user("테스트 사용자")
-        val rawToken = "refresh-raw-token"
-        val session = sessionJpaRepository.saveAndFlush(
-            Session(
-                userId = requireNotNull(user.id),
-                token = refreshTokenGenerator.hash(rawToken),
-                expiresAt = Instant.now().plusSeconds(3_600),
-            ),
-        )
+    private val refreshCookieName get() = authProperties.refreshToken.cookie.name
+    private val accessCookieName get() = authProperties.accessToken.cookie.name
 
-        val cookies = given()
-            .cookie(authProperties.refreshToken.cookie.name, rawToken)
-            .header(HttpHeaders.USER_AGENT, "test-agent")
-            .post("/v1/auth/refresh")
-            .then()
-            .statusCode(200)
-            .extract().headers().getValues(HttpHeaders.SET_COOKIE)
+    private fun refresh(rawToken: String) = given()
+        .cookie(refreshCookieName, rawToken)
+        .header(HttpHeaders.USER_AGENT, "test-agent")
+        .post("/v1/auth/refresh")
 
-        assertThat(cookies).anyMatch { it.startsWith("${authProperties.accessToken.cookie.name}=") }
-        assertThat(cookies).anyMatch { it.startsWith("${authProperties.refreshToken.cookie.name}=") }
-        val rotated = sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow()
-        assertThat(rotated.token).isNotEqualTo(refreshTokenGenerator.hash(rawToken))
-        assertThat(rotated.userAgent).isEqualTo("test-agent")
-    }
+    private fun List<String>.refreshCookie() = first { it.startsWith("$refreshCookieName=") }
 
-    @Test
-    fun `회전 유예 안에서는 직전 리프레시 쿠키로도 access token을 받는다`() {
-        val user = fixtures.user("테스트 사용자")
-        val rawToken = "grace-raw-token"
+    private fun String.cookieValue() = substringAfter("=").substringBefore(";")
+
+    private fun String.maxAge() = substringAfter("Max-Age=").substringBefore(";").toLong()
+
+    private fun sessionOf(user: com.heymoa.user.domain.User, rawToken: String, previousRaw: String? = null) =
         sessionJpaRepository.saveAndFlush(
             Session(
                 userId = requireNotNull(user.id),
                 token = refreshTokenGenerator.hash(rawToken),
                 expiresAt = Instant.now().plusSeconds(3_600),
+                previousToken = previousRaw?.let { refreshTokenGenerator.hash(it) },
             ),
         )
-        val refreshCookieName = authProperties.refreshToken.cookie.name
 
-        // 첫 요청이 회전을 이긴다.
-        given()
-            .cookie(refreshCookieName, rawToken)
-            .post("/v1/auth/refresh")
-            .then()
-            .statusCode(200)
+    @Test
+    fun `유효한 리프레시 쿠키는 같은 값의 리프레시 쿠키를 남은 수명으로 다시 내리고 access 쿠키를 새로 발급한다`() {
+        val user = fixtures.user("테스트 사용자")
+        val rawToken = "refresh-raw-token"
+        val session = sessionOf(user, rawToken)
 
-        // 같은(=이미 회전된) 토큰을 든 두 번째 요청. 경쟁에서 진 탭이 이 경로로 온다.
-        val cookies = given()
-            .cookie(refreshCookieName, rawToken)
-            .post("/v1/auth/refresh")
+        val cookies = refresh(rawToken)
             .then()
             .statusCode(200)
             .extract().headers().getValues(HttpHeaders.SET_COOKIE)
 
-        assertThat(cookies).anyMatch { it.startsWith("${authProperties.accessToken.cookie.name}=") }
-        // 리프레시 쿠키를 안 덮어야 이긴 쪽이 심은 새 토큰이 살아남는다.
-        assertThat(cookies).noneMatch { it.startsWith("$refreshCookieName=") }
+        assertThat(cookies).anyMatch { it.startsWith("$accessCookieName=") }
+        val refreshCookie = cookies.refreshCookie()
+        // 값은 그대로다. 이 응답이 브라우저에 닿지 않아도 브라우저가 든 쿠키는 여전히 이 세션이다.
+        assertThat(refreshCookie.cookieValue()).isEqualTo(rawToken)
+        // 브라우저 쿠키의 수명이 DB 슬라이딩과 같이 밀린다.
+        assertThat(refreshCookie.maxAge()).isGreaterThan(Duration.ofDays(29).seconds)
+        val extended = sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow()
+        assertThat(extended.token).isEqualTo(refreshTokenGenerator.hash(rawToken))
+        assertThat(extended.expiresAt).isAfter(Instant.now().plus(Duration.ofDays(29)))
+        assertThat(extended.userAgent).isEqualTo("test-agent")
+    }
+
+    @Test
+    fun `리프레시 응답을 잃어도 같은 쿠키로 다시 받는다`() {
+        val user = fixtures.user("테스트 사용자")
+        val rawToken = "lost-response-token"
+        sessionOf(user, rawToken)
+
+        // 첫 응답은 브라우저에 닿지 않았다고 치고, 브라우저는 같은 쿠키로 다시 온다.
+        refresh(rawToken).then().statusCode(200)
+        val cookies = refresh(rawToken)
+            .then()
+            .statusCode(200)
+            .extract().headers().getValues(HttpHeaders.SET_COOKIE)
+
+        assertThat(cookies.refreshCookie().cookieValue()).isEqualTo(rawToken)
+    }
+
+    @Test
+    fun `배포 전 회전으로 남은 직전 토큰도 같은 값으로 이어 쓴다`() {
+        val user = fixtures.user("테스트 사용자")
+        val currentRaw = "undelivered-current"
+        val staleRaw = "stale-previous"
+        val session = sessionOf(user, currentRaw, previousRaw = staleRaw)
+
+        val cookies = refresh(staleRaw)
+            .then()
+            .statusCode(200)
+            .extract().headers().getValues(HttpHeaders.SET_COOKIE)
+
+        assertThat(cookies.refreshCookie().cookieValue()).isEqualTo(staleRaw)
+        val kept = sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow()
+        // 이 브라우저가 든 것은 직전 값이다. 별칭을 거두지 않는다.
+        assertThat(kept.previousToken).isEqualTo(refreshTokenGenerator.hash(staleRaw))
+        assertThat(kept.token).isEqualTo(refreshTokenGenerator.hash(currentRaw))
+    }
+
+    @Test
+    fun `현재 토큰이 다녀간 뒤에도 직전 토큰으로 같은 값을 다시 받는다`() {
+        val user = fixtures.user("테스트 사용자")
+        val currentRaw = "delivered-current"
+        val staleRaw = "in-flight-previous"
+        val session = sessionOf(user, currentRaw, previousRaw = staleRaw)
+
+        refresh(currentRaw).then().statusCode(200)
+
+        // 현재 값이 심기기 전에 다른 탭이 보낸 요청이 뒤늦게 도착한다. 별칭을 지웠다면 여기서 로그아웃이다.
+        val cookies = refresh(staleRaw)
+            .then()
+            .statusCode(200)
+            .extract().headers().getValues(HttpHeaders.SET_COOKIE)
+        assertThat(cookies.refreshCookie().cookieValue()).isEqualTo(staleRaw)
+        assertThat(sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow().previousToken)
+            .isEqualTo(refreshTokenGenerator.hash(staleRaw))
     }
 
     @Test
@@ -93,19 +131,13 @@ class AuthControllerApiTest(
     }
 
     @Test
-    fun `로그아웃은 세션을 폐기하고 인증 쿠키를 만료한다`() {
+    fun `로그아웃한 세션은 같은 쿠키로 다시 갱신할 수 없다`() {
         val user = fixtures.user("테스트 사용자")
         val rawToken = "logout-raw-token"
-        val session = sessionJpaRepository.saveAndFlush(
-            Session(
-                userId = requireNotNull(user.id),
-                token = refreshTokenGenerator.hash(rawToken),
-                expiresAt = Instant.now().plusSeconds(3_600),
-            ),
-        )
+        val session = sessionOf(user, rawToken)
 
         val cookies = given()
-            .cookie(authProperties.refreshToken.cookie.name, rawToken)
+            .cookie(refreshCookieName, rawToken)
             .post("/v1/auth/logout")
             .then()
             .statusCode(200)
@@ -113,6 +145,10 @@ class AuthControllerApiTest(
 
         assertThat(sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow().revokedAt).isNotNull()
         assertThat(cookies).hasSize(2).allMatch { it.contains("Max-Age=0") }
+        refresh(rawToken)
+            .then()
+            .statusCode(401)
+            .body("error.code", equalTo("INVALID_REFRESH_TOKEN"))
     }
 
     @Test
@@ -125,58 +161,14 @@ class AuthControllerApiTest(
     }
 
     @Test
-    fun `유예를 넘긴 직전 리프레시 쿠키도 복구 기한 안이면 새 쿠키 쌍을 받는다`() {
-        val user = fixtures.user("테스트 사용자")
-        val staleRaw = "stale-raw-token"
-        val undeliveredRaw = "undelivered-raw-token"
-        // 회전은 됐지만 그 응답이 브라우저에 닿지 않았고, 유예 60초도 지났다.
-        val session = sessionJpaRepository.saveAndFlush(
-            Session(
-                userId = requireNotNull(user.id),
-                token = refreshTokenGenerator.hash(staleRaw),
-                expiresAt = Instant.now().plusSeconds(3_600),
-            ).apply {
-                rotate(
-                    token = refreshTokenGenerator.hash(undeliveredRaw),
-                    expiresAt = Instant.now().plusSeconds(3_600),
-                    previousTokenExpiresAt = Instant.now().minusSeconds(1),
-                    previousTokenHealUntil = Instant.now().plusSeconds(3_600),
-                    ipAddress = null,
-                    userAgent = null,
-                )
-            },
-        )
-
-        val cookies = given()
-            .cookie(authProperties.refreshToken.cookie.name, staleRaw)
-            .post("/v1/auth/refresh")
-            .then()
-            .statusCode(200)
-            .extract().headers().getValues(HttpHeaders.SET_COOKIE)
-
-        assertThat(cookies).anyMatch { it.startsWith("${authProperties.accessToken.cookie.name}=") }
-        assertThat(cookies).anyMatch { it.startsWith("${authProperties.refreshToken.cookie.name}=") }
-        val healed = sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow()
-        assertThat(healed.token).isNotEqualTo(refreshTokenGenerator.hash(undeliveredRaw))
-        // 클라이언트가 실제로 든 토큰은 그대로 직전 토큰이다 — 이 응답도 유실되면 같은 자리로 온다.
-        assertThat(healed.previousToken).isEqualTo(refreshTokenGenerator.hash(staleRaw))
-    }
-
-    @Test
     fun `깨진 access 쿠키가 같이 와도 리프레시는 된다`() {
         val user = fixtures.user("테스트 사용자")
         val rawToken = "refresh-with-broken-access"
-        sessionJpaRepository.saveAndFlush(
-            Session(
-                userId = requireNotNull(user.id),
-                token = refreshTokenGenerator.hash(rawToken),
-                expiresAt = Instant.now().plusSeconds(3_600),
-            ),
-        )
+        sessionOf(user, rawToken)
 
         given()
-            .cookie(authProperties.refreshToken.cookie.name, rawToken)
-            .cookie(authProperties.accessToken.cookie.name, "x.y.z")
+            .cookie(refreshCookieName, rawToken)
+            .cookie(accessCookieName, "x.y.z")
             .post("/v1/auth/refresh")
             .then()
             .statusCode(200)
