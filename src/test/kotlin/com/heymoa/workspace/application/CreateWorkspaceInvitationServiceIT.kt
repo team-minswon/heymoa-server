@@ -114,6 +114,21 @@ class CreateWorkspaceInvitationServiceIT(
     }
 
     @Test
+    fun `초대를 저장하면 발송 의도가 같은 트랜잭션에 남고 메일은 아직 안 나간다`() {
+        val f = fixture()
+
+        createWorkspaceInvitationService(f.command(email = "stranger@heymoa.com"))
+
+        assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM outbox_events WHERE status = 'PENDING'",
+                Int::class.java,
+            ),
+        ).isEqualTo(1)
+        assertThat(recordingSender.lastEmail).isNull()
+    }
+
+    @Test
     fun `초대를 저장하면 커밋 후 발송 핸들러가 토큰 링크를 받는다`() {
         val f = fixture()
 
