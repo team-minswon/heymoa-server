@@ -12,16 +12,8 @@ data class AuthProperties(
 ) {
     data class AccessTokenProperties(val secret: String, val ttl: Duration, val cookie: CookieProperties)
 
-    /**
-     * [ttl]은 마지막 갱신부터의 수명(슬라이딩), [absoluteTtl]은 로그인부터의 상한입니다. 토큰 값이
-     * 로그인부터 로그아웃까지 같으므로(APP-624) 상한이 없으면 한 번 새어 나간 값이 영원히 삽니다.
-     */
-    data class RefreshTokenProperties(
-        val ttl: Duration,
-        val absoluteTtl: Duration,
-        val hashSecret: String,
-        val cookie: CookieProperties,
-    )
+    /** [ttl]은 로그인부터가 아니라 마지막 갱신부터입니다. */
+    data class RefreshTokenProperties(val ttl: Duration, val hashSecret: String, val cookie: CookieProperties)
 
     data class CookieProperties(
         val name: String,

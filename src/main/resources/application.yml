@@ -47,9 +47,8 @@ auth:
       secure: true
       http-only: true
   refresh-token:
+    # 로그인부터가 아니라 마지막 사용부터다
     ttl: 30d
-    # 로그인부터의 상한. 토큰 값이 안 바뀌므로(APP-624) 이것이 새어 나간 값의 최대 수명이다.
-    absolute-ttl: 90d
     hash-secret: ${REFRESH_TOKEN_HASH_SECRET}
     cookie:
       name: refresh_token
