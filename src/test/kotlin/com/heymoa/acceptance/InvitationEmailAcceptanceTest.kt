@@ -9,7 +9,6 @@ import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.hasItem
 import org.junit.jupiter.api.Test
-import org.springframework.beans.factory.annotation.Qualifier
 
 /**
  * 미가입자를 이메일로 초대하고 → 그 사람이 가입한 뒤 → 메일 링크의 토큰으로 합류하기까지 (APP-148).

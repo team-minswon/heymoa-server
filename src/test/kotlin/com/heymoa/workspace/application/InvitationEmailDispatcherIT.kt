@@ -148,6 +148,28 @@ class InvitationEmailDispatcherIT(
         ).isEqualTo(1)
     }
 
+    /** 초대는 시간이 지났다고 스스로 EXPIRED 가 되지 않는다. 그래서 상태만 봐서는 부족하다. */
+    @Test
+    fun `발송이 유효기간을 넘기면 죽은 링크를 안 보낸다`() {
+        val (_, invitationId, _) = invite()
+        jdbcTemplate.update(
+            "UPDATE workspace_invitations SET expires_at = now() - interval '1 hour' WHERE id = ?",
+            invitationId,
+        )
+
+        drainOutbox()
+
+        assertThat(recordingSender.lastEmail).isNull()
+        assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT status FROM workspace_invitations WHERE id = ?",
+                String::class.java,
+                invitationId,
+            ),
+        ).isEqualTo("PENDING")
+        assertThat(pendingCount()).isZero()
+    }
+
     @Test
     fun `스로틀은 4xx 여도 재시도한다`() {
         every { sendInvitationEmailHandler.send(any()) } throws awsRejection(429)

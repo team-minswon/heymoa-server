@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
 import software.amazon.awssdk.awscore.exception.AwsServiceException
 import software.amazon.awssdk.core.exception.SdkException
+import java.time.Clock
 
 /**
  * 아웃박스 행 하나를 초대 메일 한 통으로 바꾼다.
@@ -26,6 +27,7 @@ class InvitationEmailDispatcher(
     private val invitationTokenCodec: InvitationTokenCodec,
     private val sendInvitationEmailHandler: SendInvitationEmailHandler,
     @Value("\${app.web.base-url}") private val webBaseUrl: String,
+    private val clock: Clock,
 ) : OutboxDispatcher {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -33,14 +35,23 @@ class InvitationEmailDispatcher(
 
     override fun dispatch(event: OutboxEvent) {
         val invitationId = event.aggregateId
-        val invitation = workspaceInvitationRepository.findById(invitationId)
+        // **행을 잠그고 읽는다.** 아웃박스 행의 SKIP LOCKED 는 초대 행을 안 지킨다 -- 읽은 뒤
+        // 취소가 커밋되면 토큰 갱신의 UPDATE 가 모든 열을 쓰면서(@DynamicUpdate 가 없다)
+        // 읽어둔 PENDING 까지 되살려, 취소한 초대의 링크가 살아난다
+        val invitation = workspaceInvitationRepository.findByIdForUpdate(invitationId)
         if (invitation == null) {
             log.warn("초대가 없어 메일을 건너뛴다: invitationId={}", invitationId)
             return
         }
-        // 발행이 밀린 사이 취소·수락·만료됐을 수 있다. 죽은 초대의 링크를 보내지 않는다
+        // 발행이 밀린 사이 취소·수락됐을 수 있다. 죽은 초대의 링크를 보내지 않는다
         if (invitation.status != WorkspaceInvitationStatus.PENDING) {
             log.info("PENDING 이 아니라 메일을 건너뛴다: invitationId={}, status={}", invitationId, invitation.status)
+            return
+        }
+        // **PENDING 만으로는 부족하다.** 초대는 시간이 지났다고 스스로 EXPIRED 가 되지 않고
+        // 누가 건드릴 때만 전이한다. 안 보면 이미 죽은 링크를 메일로 보낸다
+        if (invitation.isExpired(clock.instant())) {
+            log.info("만료돼 메일을 건너뛴다: invitationId={}", invitationId)
             return
         }
 
