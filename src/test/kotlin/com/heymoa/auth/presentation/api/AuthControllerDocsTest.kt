@@ -35,6 +35,8 @@ import org.springframework.restdocs.payload.PayloadDocumentation.responseFields
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.time.Duration
+import java.time.Instant
 
 @WebMvcTest(AuthController::class)
 @Import(AuthCookieWriter::class)
@@ -57,7 +59,8 @@ class AuthControllerDocsTest : AbstractDocsTest() {
             )
         } returns RefreshTokensResult(
             accessToken = DocsFixtures.ACCESS_TOKEN,
-            refreshToken = "rotated-${DocsFixtures.REFRESH_TOKEN}",
+            refreshToken = DocsFixtures.REFRESH_TOKEN,
+            refreshTokenExpiresAt = Instant.now().plus(Duration.ofDays(30)),
         )
 
         mockMvc.perform(
@@ -76,7 +79,8 @@ class AuthControllerDocsTest : AbstractDocsTest() {
             .andExpect { result ->
                 assertThat(result.response.getHeaders(HttpHeaders.SET_COOKIE))
                     .anyMatch { it.startsWith("access_token=${DocsFixtures.ACCESS_TOKEN}") }
-                    .anyMatch { it.startsWith("refresh_token=rotated-${DocsFixtures.REFRESH_TOKEN}") }
+                    // 값은 요청 쿠키 그대로다. 갱신은 Max-Age 만 민다 (APP-624).
+                    .anyMatch { it.startsWith("refresh_token=${DocsFixtures.REFRESH_TOKEN}") }
             }
             .andDo(
                 document(

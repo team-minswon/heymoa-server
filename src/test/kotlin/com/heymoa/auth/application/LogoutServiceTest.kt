@@ -35,23 +35,15 @@ class LogoutServiceTest :
                 session.revokedAt.shouldNotBeNull()
             }
 
-            // 회전 응답을 잃은 브라우저는 직전 토큰을 들고 로그아웃한다. 여기서 못 찾으면 세션이
-            // 살아남아, 보관된 직전 토큰으로 다시 치유될 수 있다.
+            // 배포 전 회전 응답을 잃은 브라우저는 직전 토큰을 들고 로그아웃한다. 여기서 못 찾으면
+            // 세션이 살아남아 그 별칭으로 계속 갱신된다.
             it("직전 토큰으로 로그아웃해도 그 세션을 폐기한다") {
                 val session = Session(
                     userId = "0HZX2K7M9Q4AC",
-                    token = "previous-hash",
+                    token = "current-hash",
                     expiresAt = Instant.now().plusSeconds(3_600),
-                ).apply {
-                    rotate(
-                        token = "current-hash",
-                        expiresAt = Instant.now().plusSeconds(3_600),
-                        previousTokenExpiresAt = Instant.now().minusSeconds(1),
-                        previousTokenHealUntil = Instant.now().plusSeconds(3_600),
-                        ipAddress = null,
-                        userAgent = null,
-                    )
-                }
+                    previousToken = "previous-hash",
+                )
                 every { refreshTokenGenerator.hash("stale-token") } returns "previous-hash"
                 every { sessionRepository.findByTokenForUpdate("previous-hash") } returns null
                 every { sessionRepository.findByPreviousTokenForUpdate("previous-hash") } returns session

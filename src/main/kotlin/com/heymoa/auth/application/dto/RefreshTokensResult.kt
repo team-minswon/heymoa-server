@@ -1,7 +1,9 @@
 package com.heymoa.auth.application.dto
 
+import java.time.Instant
+
 /**
- * `refreshToken`이 null이면 회전 유예 안의 재발급입니다 — access token만 새로 나가고
- * 리프레시 쿠키는 건드리지 않습니다. 경쟁에서 이긴 요청이 이미 심어 둔 것을 덮으면 안 됩니다.
+ * `refreshToken`은 요청이 보낸 원문 그대로입니다. 값은 바뀌지 않고 쿠키의 Max-Age 만
+ * `refreshTokenExpiresAt` 까지로 밀립니다 (APP-624).
  */
-data class RefreshTokensResult(val accessToken: String, val refreshToken: String?)
+data class RefreshTokensResult(val accessToken: String, val refreshToken: String, val refreshTokenExpiresAt: Instant)

@@ -13,17 +13,12 @@ data class AuthProperties(
     data class AccessTokenProperties(val secret: String, val ttl: Duration, val cookie: CookieProperties)
 
     /**
-     * [rotationGrace]는 회전 직후 직전 토큰을 계속 받아 주는 창입니다. 동시에 들어온 재발급
-     * 요청이 하나만 이기는 것은 정상이고, 진 쪽을 침해로 보면 로그인이 풀립니다 (APP-347).
+     * [ttl]은 마지막 갱신부터의 수명(슬라이딩), [absoluteTtl]은 로그인부터의 상한입니다. 토큰 값이
+     * 로그인부터 로그아웃까지 같으므로(APP-624) 상한이 없으면 한 번 새어 나간 값이 영원히 삽니다.
      */
     data class RefreshTokenProperties(
         val ttl: Duration,
-        val rotationGrace: Duration,
-        /**
-         * 유예 밖에서도 직전 토큰으로 새 쌍을 내주는 창입니다 (APP-599). 회전 응답이 브라우저에
-         * 닿지 못한 세션이 access token 만료 뒤 돌아오는 시간을 덮어야 합니다.
-         */
-        val healWindow: Duration,
+        val absoluteTtl: Duration,
         val hashSecret: String,
         val cookie: CookieProperties,
     )

@@ -16,6 +16,8 @@ import org.springframework.web.bind.annotation.CookieValue
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RestController
+import java.time.Duration
+import java.time.Instant
 
 @RestController
 class AuthController(
@@ -44,13 +46,15 @@ class AuthController(
             HttpHeaders.SET_COOKIE,
             authCookieWriter.createAccessTokenCookie(result.accessToken).toString(),
         )
-        // 회전 유예 안의 재발급이면 null입니다. 이미 심긴 리프레시 쿠키를 덮지 않습니다.
-        result.refreshToken?.let { refreshToken ->
-            servletResponse.addHeader(
-                HttpHeaders.SET_COOKIE,
-                authCookieWriter.createRefreshTokenCookie(refreshToken).toString(),
-            )
-        }
+        // 값은 그대로, Max-Age 만 남은 수명으로 민다. 이 응답이 브라우저에 닿지 않아도
+        // 브라우저가 든 쿠키는 여전히 이 세션이다 (APP-624).
+        servletResponse.addHeader(
+            HttpHeaders.SET_COOKIE,
+            authCookieWriter.createRefreshTokenCookie(
+                refreshToken = result.refreshToken,
+                maxAge = Duration.between(Instant.now(), result.refreshTokenExpiresAt),
+            ).toString(),
+        )
 
         val response = RefreshTokensResponse(message = "토큰이 갱신되었습니다.")
         val body = AppResponse.success(response)

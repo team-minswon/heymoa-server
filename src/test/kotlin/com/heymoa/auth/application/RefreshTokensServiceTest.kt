@@ -7,11 +7,14 @@ import com.heymoa.common.presentation.api.security.AuthProperties
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.comparables.shouldBeGreaterThan
+import io.kotest.matchers.comparables.shouldBeLessThan
+import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import org.springframework.test.util.ReflectionTestUtils
 import java.time.Duration
 import java.time.Instant
 
@@ -33,181 +36,107 @@ class RefreshTokensServiceTest :
             clearMocks(sessionRepository, tokenProvider, refreshTokenGenerator)
             every { authProperties.refreshToken } returns refreshProperties
             every { refreshProperties.ttl } returns Duration.ofDays(30)
-            every { refreshProperties.rotationGrace } returns Duration.ofSeconds(60)
-            every { refreshProperties.healWindow } returns Duration.ofHours(24)
+            every { refreshProperties.absoluteTtl } returns Duration.ofDays(90)
         }
 
-        describe("유효한 리프레시 토큰을 갱신하면") {
-            it("세션 토큰과 접속 정보를 회전하고 새 토큰을 반환한다") {
-                val session = Session(
-                    userId = "0HZX2K7M9Q4AC",
-                    token = "old-hash",
-                    expiresAt = Instant.now().plusSeconds(3_600),
-                )
-                every { refreshTokenGenerator.hash("raw-token") } returns "old-hash"
-                every { sessionRepository.findByTokenForUpdate("old-hash") } returns session
-                every { refreshTokenGenerator.generate() } returns "next-raw-token"
-                every { refreshTokenGenerator.hash("next-raw-token") } returns "next-hash"
-                every { tokenProvider.issueAccessToken(session.userId) } returns "next-access-token"
-
-                val result = service(
-                    RefreshTokensCommand("raw-token", "127.0.0.1", "test-agent"),
-                )
-
-                result.accessToken shouldBe "next-access-token"
-                result.refreshToken shouldBe "next-raw-token"
-                session.token shouldBe "next-hash"
-                // 직전 해시를 남겨야 경쟁에서 진 요청이 같은 세션임을 판정할 수 있다.
-                session.previousToken shouldBe "old-hash"
-                session.previousTokenExpiresAt!! shouldBeGreaterThan Instant.now().plusSeconds(30)
-                // 회전 응답이 유실되면 이 기한 안에서만 직전 토큰으로 되돌아올 수 있다.
-                session.previousTokenHealUntil!! shouldBeGreaterThan Instant.now().plus(Duration.ofHours(23))
-                session.ipAddress shouldBe "127.0.0.1"
-                session.userAgent shouldBe "test-agent"
-                session.expiresAt shouldBeGreaterThan Instant.now().plus(Duration.ofDays(29))
-                verify(exactly = 1) { sessionRepository.findByTokenForUpdate("old-hash") }
-            }
-        }
-
-        // previous와 current를 다른 해시로 둔다. 같은 값으로 두면 「직전 토큰으로 왔는데
-        // 현재 토큰과 구분되는가」를 검사가 못 본다.
-        fun rotatedSession(
-            previousTokenExpiresAt: Instant,
-            previousTokenHealUntil: Instant? = Instant.now().plus(Duration.ofHours(24)),
+        // createdAt 은 저장될 때 채워진다. 여기서는 저장이 없으니 직접 둔다 — 절대 상한의 기준점이다.
+        fun session(
+            previousToken: String? = null,
+            createdAt: Instant = Instant.now().minus(Duration.ofDays(1)),
+            expiresAt: Instant = Instant.now().plusSeconds(3_600),
         ) = Session(
             userId = "0HZX2K7M9Q4AC",
-            token = "previous-hash",
-            expiresAt = Instant.now().plusSeconds(3_600),
-        ).apply {
-            rotate(
-                token = "current-hash",
-                expiresAt = Instant.now().plusSeconds(3_600),
-                previousTokenExpiresAt = previousTokenExpiresAt,
-                previousTokenHealUntil = previousTokenHealUntil,
-                ipAddress = null,
-                userAgent = null,
-            )
+            token = "current-hash",
+            expiresAt = expiresAt,
+            previousToken = previousToken,
+        ).also { ReflectionTestUtils.setField(it, "createdAt", createdAt) }
+
+        fun presentsCurrentToken(session: Session) {
+            every { refreshTokenGenerator.hash("raw-token") } returns "current-hash"
+            every { sessionRepository.findByTokenForUpdate("current-hash") } returns session
+            every { tokenProvider.issueAccessToken(session.userId) } returns "next-access-token"
         }
 
-        fun presentsPreviousToken(raw: String, session: Session) {
-            every { refreshTokenGenerator.hash(raw) } returns "previous-hash"
+        fun presentsPreviousToken(session: Session) {
+            every { refreshTokenGenerator.hash("stale-token") } returns "previous-hash"
             every { sessionRepository.findByTokenForUpdate("previous-hash") } returns null
             every { sessionRepository.findByPreviousTokenForUpdate("previous-hash") } returns session
             every { tokenProvider.issueAccessToken(session.userId) } returns "next-access-token"
         }
 
-        describe("회전 유예 안에서 직전 토큰으로 다시 요청하면") {
-            it("회전하지 않고 access token만 새로 준다") {
-                val session = rotatedSession(Instant.now().plusSeconds(60))
-                presentsPreviousToken("raced-token", session)
+        describe("현재 토큰으로 갱신하면") {
+            it("토큰 값은 그대로 두고 같은 원문과 새 access token 을 돌려준다") {
+                val session = session()
+                presentsCurrentToken(session)
 
-                val result = service(RefreshTokensCommand("raced-token", null, null))
+                val result = service(RefreshTokensCommand("raw-token", "127.0.0.1", "test-agent"))
 
                 result.accessToken shouldBe "next-access-token"
-                // null이어야 컨트롤러가 리프레시 쿠키를 안 덮는다 — 경쟁에서 이긴 쪽이 이미 심었다.
-                result.refreshToken shouldBe null
+                // 받은 원문을 그대로 돌려줘야 컨트롤러가 같은 값으로 Max-Age 만 민다. 이 응답이
+                // 사라져도 브라우저가 든 쿠키는 여전히 이 세션이다.
+                result.refreshToken shouldBe "raw-token"
                 session.token shouldBe "current-hash"
+                session.ipAddress shouldBe "127.0.0.1"
+                session.userAgent shouldBe "test-agent"
+                session.expiresAt shouldBeGreaterThan Instant.now().plus(Duration.ofDays(29))
+                result.refreshTokenExpiresAt shouldBe session.expiresAt
                 verify(exactly = 0) { refreshTokenGenerator.generate() }
             }
 
-            it("폐기된 세션이면 유예 안이어도 거부한다") {
-                val session = rotatedSession(Instant.now().plusSeconds(60))
-                    .apply { revoke(Instant.now()) }
-                presentsPreviousToken("revoked-raced", session)
+            it("남아 있던 직전 토큰 별칭을 거둔다") {
+                val session = session(previousToken = "previous-hash")
+                presentsCurrentToken(session)
+
+                service(RefreshTokensCommand("raw-token", null, null))
+
+                // 쿠키 저장소는 브라우저당 하나다. 현재 값을 든 브라우저는 직전 값을 들고 있지 않다.
+                session.previousToken.shouldBeNull()
+            }
+
+            it("절대 상한을 넘어서는 연장하지 않는다") {
+                val createdAt = Instant.now().minus(Duration.ofDays(89))
+                val session = session(createdAt = createdAt)
+                presentsCurrentToken(session)
+
+                service(RefreshTokensCommand("raw-token", null, null))
+
+                session.expiresAt shouldBe createdAt.plus(Duration.ofDays(90))
+                session.expiresAt shouldBeLessThan Instant.now().plus(Duration.ofDays(2))
+            }
+
+            it("절대 상한을 넘긴 세션은 거부한다") {
+                val session = session(createdAt = Instant.now().minus(Duration.ofDays(91)))
+                presentsCurrentToken(session)
 
                 shouldThrow<InvalidRefreshTokenException> {
-                    service(RefreshTokensCommand("revoked-raced", null, null))
+                    service(RefreshTokensCommand("raw-token", null, null))
                 }
             }
         }
 
-        describe("유예를 넘긴 직전 토큰으로 요청하면") {
-            it("복구 기한 안이면 새 쌍으로 치유하고 직전 토큰은 그대로 둔다") {
-                val session = rotatedSession(Instant.now().minusSeconds(1))
-                presentsPreviousToken("stale-token", session)
-                every { refreshTokenGenerator.generate() } returns "healed-raw-token"
-                every { refreshTokenGenerator.hash("healed-raw-token") } returns "healed-hash"
+        describe("배포 전 회전으로 남은 직전 토큰으로 갱신하면") {
+            it("회전하지 않고 같은 원문을 돌려주며 별칭을 유지한다") {
+                val session = session(previousToken = "previous-hash")
+                presentsPreviousToken(session)
 
                 val result = service(RefreshTokensCommand("stale-token", null, null))
 
                 result.accessToken shouldBe "next-access-token"
-                result.refreshToken shouldBe "healed-raw-token"
-                session.token shouldBe "healed-hash"
-                // 클라이언트가 실제로 든 것은 직전 토큰이다. 이 응답도 유실되면 같은 자리로 다시 온다.
+                result.refreshToken shouldBe "stale-token"
+                session.token shouldBe "current-hash"
+                // 이 브라우저가 든 것은 직전 값이다. 이 응답이 사라져도 같은 값으로 다시 온다.
                 session.previousToken shouldBe "previous-hash"
-                // 유예를 다시 켠다 — 60초 안에 다른 채널이 같은 토큰으로 오면 access만 받아야 이 쿠키가 산다.
-                session.acceptsPreviousToken(Instant.now()) shouldBe true
                 session.expiresAt shouldBeGreaterThan Instant.now().plus(Duration.ofDays(29))
+                verify(exactly = 0) { refreshTokenGenerator.generate() }
             }
 
-            it("치유 응답을 잃어도 같은 직전 토큰으로 다시 치유된다") {
-                val session = rotatedSession(Instant.now().minusSeconds(1))
-                // 첫 치유는 있었지만 그 응답이 유실됐고, 유예도 다시 지났다.
-                session.reissueUndelivered(
-                    token = "lost-hash",
-                    expiresAt = Instant.now().plusSeconds(3_600),
-                    previousTokenExpiresAt = Instant.now().minusSeconds(1),
-                )
-                presentsPreviousToken("stale-token", session)
-                every { refreshTokenGenerator.generate() } returns "healed-again-raw"
-                every { refreshTokenGenerator.hash("healed-again-raw") } returns "healed-again-hash"
-
-                val result = service(RefreshTokensCommand("stale-token", null, null))
-
-                result.refreshToken shouldBe "healed-again-raw"
-                session.token shouldBe "healed-again-hash"
-                session.previousToken shouldBe "previous-hash"
-            }
-
-            it("치유 직후 60초 안의 두 번째 요청은 access만 받고 첫 치유의 토큰은 산다") {
-                val session = rotatedSession(Instant.now().minusSeconds(1))
-                presentsPreviousToken("stale-token", session)
-                every { refreshTokenGenerator.generate() } returns "healed-raw-token"
-                every { refreshTokenGenerator.hash("healed-raw-token") } returns "healed-hash"
-
-                service(RefreshTokensCommand("stale-token", null, null))
-                val second = service(RefreshTokensCommand("stale-token", null, null))
-
-                second.refreshToken shouldBe null
-                session.token shouldBe "healed-hash"
-                verify(exactly = 1) { refreshTokenGenerator.generate() }
-            }
-
-            it("복구 기한을 넘겼으면 거부한다") {
-                val session = rotatedSession(
-                    previousTokenExpiresAt = Instant.now().minusSeconds(1),
-                    previousTokenHealUntil = Instant.now().minusSeconds(1),
-                )
-                presentsPreviousToken("stale-token", session)
+            it("폐기된 세션이면 거부한다") {
+                val session = session(previousToken = "previous-hash").apply { revoke(Instant.now()) }
+                presentsPreviousToken(session)
 
                 shouldThrow<InvalidRefreshTokenException> {
                     service(RefreshTokensCommand("stale-token", null, null))
                 }
-                verify(exactly = 0) { refreshTokenGenerator.generate() }
-            }
-
-            it("복구 기한이 없는 옛 세션이면 거부한다") {
-                val session = rotatedSession(
-                    previousTokenExpiresAt = Instant.now().minusSeconds(1),
-                    previousTokenHealUntil = null,
-                )
-                presentsPreviousToken("stale-token", session)
-
-                shouldThrow<InvalidRefreshTokenException> {
-                    service(RefreshTokensCommand("stale-token", null, null))
-                }
-                verify(exactly = 0) { refreshTokenGenerator.generate() }
-            }
-
-            it("폐기된 세션이면 복구 기한 안이어도 거부한다") {
-                val session = rotatedSession(Instant.now().minusSeconds(1))
-                    .apply { revoke(Instant.now()) }
-                presentsPreviousToken("stale-token", session)
-
-                shouldThrow<InvalidRefreshTokenException> {
-                    service(RefreshTokensCommand("stale-token", null, null))
-                }
-                verify(exactly = 0) { refreshTokenGenerator.generate() }
             }
         }
 
@@ -230,33 +159,21 @@ class RefreshTokensServiceTest :
             }
 
             it("폐기된 세션이면 거부한다") {
-                val session = Session(
-                    "0HZX2K7M9Q4AC",
-                    "revoked-hash",
-                    Instant.now().plusSeconds(3_600),
-                ).apply { revoke(Instant.now()) }
-                every { refreshTokenGenerator.hash("revoked") } returns "revoked-hash"
-                every { sessionRepository.findByTokenForUpdate("revoked-hash") } returns session
+                val session = session().apply { revoke(Instant.now()) }
+                presentsCurrentToken(session)
 
                 shouldThrow<InvalidRefreshTokenException> {
-                    service(RefreshTokensCommand("revoked", null, null))
+                    service(RefreshTokensCommand("raw-token", null, null))
                 }
-                verify(exactly = 0) { refreshTokenGenerator.generate() }
             }
 
             it("만료된 세션이면 거부한다") {
-                val session = Session(
-                    "0HZX2K7M9Q4AC",
-                    "expired-hash",
-                    Instant.now().minusSeconds(1),
-                )
-                every { refreshTokenGenerator.hash("expired") } returns "expired-hash"
-                every { sessionRepository.findByTokenForUpdate("expired-hash") } returns session
+                val session = session(expiresAt = Instant.now().minusSeconds(1))
+                presentsCurrentToken(session)
 
                 shouldThrow<InvalidRefreshTokenException> {
-                    service(RefreshTokensCommand("expired", null, null))
+                    service(RefreshTokensCommand("raw-token", null, null))
                 }
-                verify(exactly = 0) { refreshTokenGenerator.generate() }
             }
         }
     })
