@@ -1,7 +1,9 @@
 package com.heymoa.outbox.infra.sqs
 
+import com.heymoa.outbox.application.Destination
 import com.heymoa.outbox.application.MessageConsumer
 import com.heymoa.outbox.application.OutboxMessage
+import com.heymoa.outbox.application.exception.UnknownEventTypeException
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -29,7 +31,7 @@ class SqsMessageListenerTest :
 
         describe("봉투를 받으면") {
             it("같은 큐·같은 종류의 소비자에게 넘긴다") {
-                val consumer = Recording(SqsMessageListener.OUTBOUND, "MEMBER_INVITED")
+                val consumer = Recording(Destination.OUTBOUND, "MEMBER_INVITED")
                 val listener = SqsMessageListener(listOf(consumer))
 
                 listener.outbound(message("MEMBER_INVITED"))
@@ -38,14 +40,14 @@ class SqsMessageListenerTest :
             }
 
             it("모르는 종류는 삼키지 않고 던진다") {
-                val listener = SqsMessageListener(listOf(Recording(SqsMessageListener.OUTBOUND, "MEMBER_INVITED")))
+                val listener = SqsMessageListener(listOf(Recording(Destination.OUTBOUND, "MEMBER_INVITED")))
 
                 // 삼키면 조용히 지워진다. 던져야 재배달되고 끝내 DLQ 로 간다
                 shouldThrow<UnknownEventTypeException> { listener.outbound(message("알-수-없는-것")) }
             }
 
             it("다른 큐의 소비자는 안 쓴다") {
-                val media = Recording(SqsMessageListener.MEDIA, "MEMBER_INVITED")
+                val media = Recording(Destination.MEDIA, "MEMBER_INVITED")
                 val listener = SqsMessageListener(listOf(media))
 
                 shouldThrow<UnknownEventTypeException> { listener.outbound(message("MEMBER_INVITED")) }
@@ -59,8 +61,8 @@ class SqsMessageListenerTest :
                 shouldThrow<IllegalArgumentException> {
                     SqsMessageListener(
                         listOf(
-                            Recording(SqsMessageListener.OUTBOUND, "MEMBER_INVITED"),
-                            Recording(SqsMessageListener.OUTBOUND, "MEMBER_INVITED"),
+                            Recording(Destination.OUTBOUND, "MEMBER_INVITED"),
+                            Recording(Destination.OUTBOUND, "MEMBER_INVITED"),
                         ),
                     )
                 }
