@@ -59,14 +59,20 @@ class InvitationEmailConsumerIT(
         assertThat(emailSentAt(invitationId)).isNotNull()
     }
 
+    /**
+     * SES 가 접수하고 응답만 늦으면 메일은 이미 도착해 있다. 그때 실패한 시도가 digest 를
+     * 갈아 두면 **도착한 링크까지 죽는다.**
+     */
     @Test
-    fun `발송이 실패하면 email_sent_at 이 안 남아 다음 배달이 다시 보낸다`() {
+    fun `발송이 실패하면 digest 도 email_sent_at 도 안 남아 다음 배달이 다시 보낸다`() {
         val invitationId = invite()
+        val digestBefore = tokenDigest(invitationId)
         every { sendInvitationEmailHandler.send(any()) } throws IllegalStateException("SES 불가")
 
         assertThatThrownBy { invitationEmailConsumer.consume(envelope(invitationId)) }
             .isInstanceOf(IllegalStateException::class.java)
         assertThat(emailSentAt(invitationId)).isNull()
+        assertThat(tokenDigest(invitationId)).isEqualTo(digestBefore)
 
         // 재배달 -- 이번엔 나간다
         every { sendInvitationEmailHandler.send(any()) } answers { callOriginal() }

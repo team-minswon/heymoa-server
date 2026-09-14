@@ -3,6 +3,7 @@ package com.heymoa.outbox.infra.sqs
 import com.heymoa.outbox.application.Destination
 import com.heymoa.outbox.application.MessageConsumer
 import com.heymoa.outbox.application.OutboxMessage
+import com.heymoa.outbox.application.exception.UnknownEventTypeException
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe

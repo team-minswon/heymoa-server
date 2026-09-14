@@ -14,8 +14,10 @@ class SqsMessageProducer(private val sqsTemplate: SqsTemplate, private val prope
     override fun send(command: ProduceMessageCommand) {
         val queue = properties.queueName(command.destination)
         val message = command.message
+        log.info("큐 발행 시작: queue={}, eventType={}, eventId={}", queue, message.eventType, message.eventId)
+        val startedAt = System.currentTimeMillis()
 
-        sqsTemplate.send { to ->
+        val result = sqsTemplate.send { to ->
             to.queue(queue).payload(message)
             if (queue.endsWith(FIFO_SUFFIX)) {
                 // 헤더 이름으로 넣으면 일반 메시지 속성이 되고 템플릿이 임의 UUID 를 붙인다 --
@@ -25,7 +27,13 @@ class SqsMessageProducer(private val sqsTemplate: SqsTemplate, private val prope
             }
         }
 
-        log.info("큐로 보냈습니다: queue={}, eventType={}, eventId={}", queue, message.eventType, message.eventId)
+        log.info(
+            "큐 발행 완료: queue={}, eventId={}, messageId={}, elapsedMs={}",
+            queue,
+            message.eventId,
+            result.messageId(),
+            System.currentTimeMillis() - startedAt,
+        )
     }
 
     private companion object {

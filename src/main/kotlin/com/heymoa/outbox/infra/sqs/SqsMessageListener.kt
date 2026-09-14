@@ -3,6 +3,7 @@ package com.heymoa.outbox.infra.sqs
 import com.heymoa.outbox.application.Destination
 import com.heymoa.outbox.application.MessageConsumer
 import com.heymoa.outbox.application.OutboxMessage
+import com.heymoa.outbox.application.exception.UnknownEventTypeException
 import io.awspring.cloud.sqs.annotation.SqsListener
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -27,11 +28,10 @@ class SqsMessageListener(consumers: List<MessageConsumer>) {
             found.single()
         }
 
+    // 큐를 더 받으려면 메서드를 더한다 -- `@SqsListener` 가 컴파일 시점 애너테이션이라
+    // 설정을 돌며 만들 수가 없다. `heymoa-media` 는 소비자가 생기는 APP-591 이 연다
     @SqsListener("\${aws.sqs.queues.outbound}")
     fun outbound(message: OutboxMessage) = dispatch(Destination.OUTBOUND, message)
-
-    @SqsListener("\${aws.sqs.queues.media}")
-    fun media(message: OutboxMessage) = dispatch(Destination.MEDIA, message)
 
     private fun dispatch(destination: String, message: OutboxMessage) {
         val consumer = byKey[destination to message.eventType]

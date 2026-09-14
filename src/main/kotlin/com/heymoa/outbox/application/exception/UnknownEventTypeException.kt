@@ -1,4 +1,4 @@
-package com.heymoa.outbox.infra.sqs
+package com.heymoa.outbox.application.exception
 
 import com.heymoa.common.domain.BaseException
 

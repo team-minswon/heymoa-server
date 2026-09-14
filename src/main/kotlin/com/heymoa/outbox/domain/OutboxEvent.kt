@@ -87,11 +87,11 @@ class OutboxEvent private constructor(
      *   외부 응답 원문이 섞여 들어와 그대로 DB 에 남는다.
      * @param retryable 다시 시도할 값이 있나. `false` 면 상한과 무관하게 곧바로 격리한다.
      */
-    fun markFailed(reason: String?, now: Instant, retryable: Boolean = true) {
+    fun markFailed(reason: String?, now: Instant) {
         retryCount += 1
         lastError = reason?.take(MAX_REASON_LENGTH)
         // 다시 시도할 값이 없으면 상한을 기다리지 않는다. 여섯 시간을 태워도 답이 같다
-        if (!retryable || retryCount >= MAX_RETRY) {
+        if (retryCount >= MAX_RETRY) {
             status = OutboxEventStatus.FAILED
             return
         }
@@ -111,9 +111,7 @@ class OutboxEvent private constructor(
         private val MAX_BACKOFF: Duration = Duration.ofMinutes(10)
 
         private fun backoff(retryCount: Int): Duration =
-            minOf(BASE_BACKOFF.multipliedBy(1L shl (retryCount - 1).coerceAtMost(MAX_SHIFT)), MAX_BACKOFF)
-
-        private const val MAX_SHIFT = 20
+            minOf(BASE_BACKOFF.multipliedBy(1L shl (retryCount - 1)), MAX_BACKOFF)
 
         fun of(eventType: String, aggregateId: String, groupKey: String? = null, payload: Map<String, Any?>) =
             OutboxEvent(eventType, groupKey, aggregateId, payload)

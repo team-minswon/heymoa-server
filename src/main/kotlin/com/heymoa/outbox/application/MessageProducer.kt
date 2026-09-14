@@ -34,7 +34,7 @@ data class ProduceMessageCommand(
 /**
  * 큐에 실리는 봉투. **식별자만 싣는다**(claim-check) -- 본문은 DLQ 보존 기간과 로그에 남는다.
  *
- * [eventId] 가 있어야 받는 쪽이 이미 처리했는지를 안다. Standard 큐라 중복 수신이 정상이다.
+ * Standard 큐라 중복 수신이 정상이고, 그것을 가르는 것은 받는 쪽의 몫이다.
  */
 data class OutboxMessage(
     val eventId: Long,

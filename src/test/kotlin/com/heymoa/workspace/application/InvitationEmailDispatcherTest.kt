@@ -40,11 +40,5 @@ class InvitationEmailDispatcherTest :
                 sent.captured.message.eventId shouldBe 42L
                 sent.captured.message.aggregateId shouldBe "0HZX2K7M9Q4AA"
             }
-
-            it("SES 예외 판정을 더는 들지 않는다") {
-                // 이 자리가 보는 것은 이제 SQS 발행 실패이고 대개 일시적이다.
-                // SES 의 영구 실패는 재배달 상한을 넘겨 DLQ 가 든다
-                InvitationEmailDispatcher(mockk()).isRetryable(IllegalStateException()) shouldBe true
-            }
         }
     })

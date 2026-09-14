@@ -70,9 +70,6 @@ class InvitationEmailConsumer(
         val workspace = requireNotNull(workspaceRepository.findById(invitation.workspaceId)) { "워크스페이스가 없습니다." }
         val inviter = requireNotNull(userRepository.findById(invitation.inviterUserId)) { "초대자 정보가 없습니다." }
 
-        // 트랜잭션이 롤백되면 같이 돌아가지만 그것만 믿지 않는다 -- 부르는 쪽이 트랜잭션을
-        // 안 걸면 바꾼 digest 가 그대로 남는다
-        val deliveredDigest = invitation.tokenDigest
         val issued = invitationTokenCodec.issue()
         invitation.reissueToken(issued.digest)
 
@@ -88,7 +85,7 @@ class InvitationEmailConsumer(
                 ),
             )
         } catch (e: Exception) {
-            invitation.reissueToken(deliveredDigest)
+            // 던지면 트랜잭션이 롤백돼 재발급한 digest 도 같이 돌아간다 -- 이미 도착한 링크가 산다
             logSendFailure(invitationId, e)
             throw e
         }
@@ -119,8 +116,7 @@ class InvitationEmailConsumer(
                 e.cause?.javaClass?.simpleName ?: "-",
             )
 
-            // 예상 못 한 것만 스택을 남깁니다
-            else -> log.warn("초대 이메일 발송 실패: invitationId={}", invitationId, e)
+            else -> log.error("초대 이메일 발송 실패: invitationId={}", invitationId, e)
         }
     }
 }

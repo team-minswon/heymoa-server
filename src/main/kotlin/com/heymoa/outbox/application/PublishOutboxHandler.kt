@@ -35,7 +35,7 @@ class PublishOutboxHandler(
      * 잠금이 내보내는 동안 유지된다 -- 집고 나서 트랜잭션을 닫으면 그 사이 다른 인스턴스가
      * 같은 행을 집어 두 번 나간다.
      *
-     * 배치로 묶지 않는 이유는 그 반대다. 100건을 한 트랜잭션에 묶으면 외부 왕복 100번 동안
+     * 배치로 묶지 않는 이유는 그 반대다. 여러 건을 한 트랜잭션에 묶으면 그 왕복 전부 동안
      * DB 커넥션 하나를 붙잡는다.
      *
      * @return 집은 것이 있으면 true
@@ -64,15 +64,13 @@ class PublishOutboxHandler(
             // **예외를 통째로 안 남긴다.** 여기는 모든 도메인의 실패가 지나는 자리라 그 예외가
             // 무엇을 안고 오는지 모른다 -- SES 거부 메시지에 수신자 주소가 들어오는 것처럼.
             // 무엇이 터졌는지는 던진 디스패처가 자기 어휘로 남긴다
-            val retryable = dispatcher.isRetryable(e)
-            event.markFailed(e.javaClass.simpleName, now, retryable)
+            event.markFailed(e.javaClass.simpleName, now)
             if (event.status == OutboxEventStatus.FAILED) {
                 log.error(
-                    "아웃박스 발행을 격리한다: id={}, eventType={}, retryCount={}, retryable={}, exception={}",
+                    "아웃박스 발행을 격리한다: id={}, eventType={}, retryCount={}, exception={}",
                     event.id,
                     event.eventType,
                     event.retryCount,
-                    retryable,
                     e.javaClass.simpleName,
                 )
             } else {

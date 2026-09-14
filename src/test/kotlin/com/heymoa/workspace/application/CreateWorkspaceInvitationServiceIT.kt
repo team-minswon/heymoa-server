@@ -2,10 +2,10 @@ package com.heymoa.workspace.application
 
 import com.heymoa.notification.domain.NotificationType
 import com.heymoa.notification.infra.persistence.NotificationJpaRepository
-import com.heymoa.outbox.application.PublishOutboxHandler
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.RecordingInvitationEmailSender
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.outbox.OutboxDrain
 import com.heymoa.workspace.application.dto.CreateWorkspaceInvitationCommand
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
 import com.heymoa.workspace.application.exception.DuplicatePendingInvitationException
@@ -28,7 +28,7 @@ class CreateWorkspaceInvitationServiceIT(
     private val notificationJpaRepository: NotificationJpaRepository,
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
     private val recordingSender: RecordingInvitationEmailSender,
-    private val publishOutboxHandler: PublishOutboxHandler,
+    private val outboxDrain: OutboxDrain,
     private val jdbcTemplate: JdbcTemplate,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
@@ -39,17 +39,8 @@ class CreateWorkspaceInvitationServiceIT(
     fun resetRecorder() {
         // 이전 테스트가 큐에 남긴 발송 작업이 reset 뒤에 도착해 기록을 오염시키지 않게,
         // executor가 빌 때까지 기다린 뒤 지운다
-        drainOutbox()
+        outboxDrain()
         recordingSender.reset()
-    }
-
-    /**
-     * 발송은 아웃박스 poller 가 한다. 주기를 기다리지 않고 **여기서 직접 비운다** --
-     * 검사가 시계에 안 매달린다.
-     */
-    private fun drainOutbox() {
-        repeat(100) { if (!publishOutboxHandler.publishNext()) return }
-        throw AssertionError("아웃박스가 100건 안에 안 비었습니다")
     }
 
     @Test
@@ -198,7 +189,7 @@ class CreateWorkspaceInvitationServiceIT(
     }
 
     private fun awaitSentEmail(): InvitationEmail {
-        drainOutbox()
+        outboxDrain()
         return requireNotNull(recordingSender.lastEmail) { "발송 핸들러가 호출되지 않았습니다" }
     }
 

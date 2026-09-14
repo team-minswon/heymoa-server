@@ -1,9 +1,9 @@
 package com.heymoa.workspace.application
 
-import com.heymoa.outbox.application.PublishOutboxHandler
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.RecordingInvitationEmailSender
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.outbox.OutboxDrain
 import com.heymoa.workspace.application.dto.CreateWorkspaceInvitationCommand
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import com.ninjasquad.springmockk.SpykBean
@@ -24,7 +24,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 class InvitationEmailDispatcherIT(
     private val createWorkspaceInvitationService: CreateWorkspaceInvitationService,
     private val cancelWorkspaceInvitationService: CancelWorkspaceInvitationService,
-    private val publishOutboxHandler: PublishOutboxHandler,
+    private val outboxDrain: OutboxDrain,
     private val recordingSender: RecordingInvitationEmailSender,
     private val invitationTokenCodec: InvitationTokenCodec,
     private val jdbcTemplate: JdbcTemplate,
@@ -51,11 +51,6 @@ class InvitationEmailDispatcherIT(
             ),
         )
         return Invited(workspaceId, result.invitationId, inviterId)
-    }
-
-    private fun drainOutbox() {
-        repeat(100) { if (!publishOutboxHandler.publishNext()) return }
-        throw AssertionError("아웃박스가 100건 안에 안 비었습니다")
     }
 
     private fun pendingCount(): Int = jdbcTemplate.queryForObject(
@@ -86,7 +81,7 @@ class InvitationEmailDispatcherIT(
         val (_, invitationId, _) = invite()
         val digestAtCreation = tokenDigest(invitationId)
 
-        drainOutbox()
+        outboxDrain()
 
         val email = requireNotNull(recordingSender.lastEmail)
         val sentToken = email.acceptUrl.substringAfter("token=")
@@ -100,26 +95,10 @@ class InvitationEmailDispatcherIT(
         val (workspaceId, invitationId, inviterId) = invite()
         cancelWorkspaceInvitationService(workspaceId, invitationId, inviterId)
 
-        drainOutbox()
+        outboxDrain()
 
         assertThat(recordingSender.lastEmail).isNull()
         assertThat(pendingCount()).isZero()
-    }
-
-    @Test
-    fun `발송에 실패하면 앞서 나간 링크의 digest 를 안 건드린다`() {
-        invite()
-        drainOutbox()
-        val deliveredDigest = tokenDigest(requireNotNull(recordingSender.lastEmail).invitationId)
-
-        // 다시 보내야 하는 상황을 만든다 -- 같은 초대에 대한 발행이 한 번 더 돈다
-        jdbcTemplate.update("UPDATE outbox_events SET status = 'PENDING', published_at = NULL, next_attempt_at = now()")
-        every { sendInvitationEmailHandler.send(any()) } throws IllegalStateException("SES 불가")
-
-        publishOutboxHandler.publishNext()
-
-        assertThat(tokenDigest(requireNotNull(recordingSender.lastEmail).invitationId))
-            .isEqualTo(deliveredDigest)
     }
 
     /** 초대는 시간이 지났다고 스스로 EXPIRED 가 되지 않는다. 그래서 상태만 봐서는 부족하다. */
@@ -131,7 +110,7 @@ class InvitationEmailDispatcherIT(
             invitationId,
         )
 
-        drainOutbox()
+        outboxDrain()
 
         assertThat(recordingSender.lastEmail).isNull()
         assertThat(

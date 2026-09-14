@@ -13,12 +13,4 @@ interface OutboxDispatcher {
     val eventType: String
 
     fun dispatch(event: OutboxEvent)
-
-    /**
-     * 이 예외로 **다시 시도할 값이 있나.** 없으면 아웃박스가 재시도를 안 태우고 바로 격리한다.
-     *
-     * 기본은 `true` 다 -- 모르는 예외를 영구 실패로 단정하면 일시 장애 한 번에 메일이 죽는다.
-     * 판정은 그 예외를 아는 도메인만 할 수 있으므로 필요한 디스패처가 덮어쓴다.
-     */
-    fun isRetryable(e: Exception): Boolean = true
 }
