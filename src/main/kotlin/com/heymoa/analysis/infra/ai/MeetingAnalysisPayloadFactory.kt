@@ -86,7 +86,6 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
                 "requestId" to requestId,
                 "workspaceId" to source.workspaceId,
                 "requestedBy" to requestedBy,
-                "previousRunId" to null,
                 "requestedRegions" to MeetingAnalysisRegion.entries,
                 "callbackUrl" to "${properties.ai.callbackBaseUrl}/internal/v1/callbacks/meeting-analyses/$requestId",
                 "inputs" to inputs,

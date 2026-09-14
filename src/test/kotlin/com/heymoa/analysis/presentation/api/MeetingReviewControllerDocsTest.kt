@@ -113,7 +113,6 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
                         "이번 회의에서 결정을 바꿨습니다",
                         null,
                         listOf(DocsFixtures.SEGMENT_ID),
-                        emptyList(),
                     ),
                 ),
                 listOf(
