@@ -63,6 +63,18 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      # 같은 버전의 마이그레이션이 둘이면 Flyway 는 기동 때 죽습니다. 여기서 먼저 끊습니다.
+      # 번호는 시각(`V{yyyyMMdd}_{HHmm}__`)이라 겹칠 일이 드물지만, 브랜치 둘이 같은 분에
+      # 만들거나 옛 순번을 그대로 쓰면 겹칩니다 (harness/rules/data-migration.md).
+      - name: Check migration versions
+        run: |
+          dup="$(ls src/main/resources/db/migration | sed -nE 's/^V([0-9_.]+)__.*/\1/p' \
+            | tr _ . | sort | uniq -d)"
+          if [ -n "${dup}" ]; then
+            echo "::error::같은 버전의 마이그레이션이 둘입니다: ${dup}"
+            exit 1
+          fi
+
       - name: Check formatting
         run: ./gradlew spotlessCheck
 

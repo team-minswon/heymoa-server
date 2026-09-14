@@ -14,7 +14,7 @@ rule [`docs-layout`](rules/docs-layout.md)이 하네스 안에 설계 문서를 
 | [`exception-handling`](rules/exception-handling.md) | 의도한 실패는 `BaseException`, `require`·`check`의 자리, `AppErrorType`을 묶고 가르는 기준, `details` |
 | [`logging`](rules/logging.md) | 로거 선언, 메시지 형식, INFO·WARN·ERROR 기준 |
 | [`api-contract`](rules/api-contract.md) | DTO는 presentation, 외부 식별자는 TSID, 계약은 코드에서 나온다, docs repo 미러 |
-| [`data-migration`](rules/data-migration.md) | 값을 덮기 전에 원본, 되돌릴 계획, V 번호, `baseline-on-migrate` |
+| [`data-migration`](rules/data-migration.md) | 값을 덮기 전에 원본, 되돌릴 계획, 시각 번호와 out-of-order, `baseline-on-migrate` |
 | [`testing`](rules/testing.md) | 스택·명명, 외부 HTTP는 `MockWebServer`만, 어떤 도구도 안 보는 경로, 커밋 전 명령 |
 | [`docs-layout`](rules/docs-layout.md) | plan을 어디에 어떤 이름으로 쓰나, spec은 왜 여기 없나 |
 | [`issue-tracking`](rules/issue-tracking.md) | 이슈 생성 시 채울 것, 상태 전이, 댓글을 다는 다섯 순간 |

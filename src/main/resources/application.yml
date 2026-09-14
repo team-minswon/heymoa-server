@@ -15,6 +15,9 @@ spring:
     enabled: true
     locations: classpath:db/migration
     baseline-on-migrate: true
+    # 번호가 시각이라 먼저 만든 브랜치가 나중에 머지되면 낮은 번호가 늦게 온다.
+    # 기본값은 그것을 거부한다 (harness/rules/data-migration.md).
+    out-of-order: true
   jpa:
     open-in-view: false
     properties:
