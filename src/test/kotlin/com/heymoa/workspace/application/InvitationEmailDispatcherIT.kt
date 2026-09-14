@@ -135,6 +135,27 @@ class InvitationEmailDispatcherIT(
     }
 
     /**
+     * **SES 가 접수하고 응답만 늦으면 메일은 이미 도착해 있다.** 그때 다음 시도가 또
+     * 재발급했다가 발송에 실패하면 도착한 링크까지 죽고, 상한을 다 쓰면 받은 메일이 전부
+     * 무효가 된다. 실패한 시도는 digest 를 안 건드려야 한다.
+     */
+    @Test
+    fun `발송에 실패하면 앞서 나간 링크의 digest 를 안 건드린다`() {
+        invite()
+        drainOutbox()
+        val deliveredDigest = tokenDigest(requireNotNull(recordingSender.lastEmail).invitationId)
+
+        // 다시 보내야 하는 상황을 만든다 -- 같은 초대에 대한 발행이 한 번 더 돈다
+        jdbcTemplate.update("UPDATE outbox_events SET status = 'PENDING', published_at = NULL, next_attempt_at = now()")
+        every { sendInvitationEmailHandler.send(any()) } throws IllegalStateException("SES 불가")
+
+        publishOutboxHandler.publishNext()
+
+        assertThat(tokenDigest(requireNotNull(recordingSender.lastEmail).invitationId))
+            .isEqualTo(deliveredDigest)
+    }
+
+    /**
      * 미인증 identity·suppression·잘못된 주소는 AWS 가 4xx 로 거절한다. **같은 입력으로 다시
      * 보내도 같은 답**이라 상한까지 태울 값이 없다 -- 그 사이 뒤에 밀린 멀쩡한 메일이 기다린다.
      */

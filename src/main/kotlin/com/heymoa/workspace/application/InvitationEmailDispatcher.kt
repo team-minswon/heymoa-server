@@ -55,11 +55,16 @@ class InvitationEmailDispatcher(
             return
         }
 
-        val issued = invitationTokenCodec.issue()
-        invitation.reissueToken(issued.digest)
-
         val workspace = requireNotNull(workspaceRepository.findById(invitation.workspaceId)) { "워크스페이스가 없습니다." }
         val inviter = requireNotNull(userRepository.findById(invitation.inviterUserId)) { "초대자 정보가 없습니다." }
+
+        // **실패하면 되돌린다.** 아웃박스는 실패해도 롤백하지 않으므로(retry_count 가 같이
+        // 날아간다) 바꾼 digest 가 그대로 커밋된다. SES 가 첫 메일을 접수하고 응답만 늦어
+        // 예외가 났다면 그 메일은 이미 도착해 있는데, 다음 시도가 또 재발급했다가 발송에
+        // 실패하면 **도착한 링크까지 죽는다** -- 상한을 다 쓰면 받은 메일 전부가 무효다.
+        val deliveredDigest = invitation.tokenDigest
+        val issued = invitationTokenCodec.issue()
+        invitation.reissueToken(issued.digest)
 
         try {
             sendInvitationEmailHandler.send(
@@ -73,6 +78,7 @@ class InvitationEmailDispatcher(
                 ),
             )
         } catch (e: Exception) {
+            invitation.reissueToken(deliveredDigest)
             logSendFailure(invitationId, e)
             throw e
         }
