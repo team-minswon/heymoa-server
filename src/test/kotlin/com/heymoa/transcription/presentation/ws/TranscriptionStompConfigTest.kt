@@ -26,8 +26,13 @@ class TranscriptionStompConfigTest {
         assertThat(bean.name + bean.value).containsExactly("transcriptionStompTaskScheduler")
     }
 
+    /**
+     * **크기 값 자체는 안 본다.** 선언을 되읽는 거울이라 고치면 검사도 같이 고치게 된다.
+     * 지키는 것은 둘이다 — 이 빈이 heartbeat 풀과 다른 것, 그리고 **하나가 아닌 것.**
+     * 1이면 긴 작업 하나가 앱 전체의 주기 작업을 막는다.
+     */
     @Test
-    fun `일반 scheduled 작업은 heartbeat와 별도인 pool 2 scheduler를 사용한다`() {
+    fun `일반 scheduled 작업은 heartbeat 와 다른 풀을 쓰고 그 풀이 하나가 아니다`() {
         val config = config()
         val method = TranscriptionStompConfig::class.java.declaredMethods.single {
             val bean = it.getAnnotation(Bean::class.java)
@@ -38,7 +43,7 @@ class TranscriptionStompConfigTest {
         val scheduler = method.invoke(config) as ThreadPoolTaskScheduler
         scheduler.initialize()
         try {
-            assertThat(scheduler.scheduledThreadPoolExecutor.corePoolSize).isEqualTo(2)
+            assertThat(scheduler.scheduledThreadPoolExecutor.corePoolSize).isGreaterThan(1)
         } finally {
             scheduler.shutdown()
         }
