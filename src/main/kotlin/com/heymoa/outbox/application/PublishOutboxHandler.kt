@@ -64,13 +64,15 @@ class PublishOutboxHandler(
             // **예외를 통째로 안 남긴다.** 여기는 모든 도메인의 실패가 지나는 자리라 그 예외가
             // 무엇을 안고 오는지 모른다 -- SES 거부 메시지에 수신자 주소가 들어오는 것처럼.
             // 무엇이 터졌는지는 던진 디스패처가 자기 어휘로 남긴다
-            event.markFailed(e.javaClass.simpleName, now)
+            val retryable = dispatcher.isRetryable(e)
+            event.markFailed(e.javaClass.simpleName, now, retryable)
             if (event.status == OutboxEventStatus.FAILED) {
                 log.error(
-                    "아웃박스 발행을 격리한다: id={}, eventType={}, retryCount={}, exception={}",
+                    "아웃박스 발행을 격리한다: id={}, eventType={}, retryCount={}, retryable={}, exception={}",
                     event.id,
                     event.eventType,
                     event.retryCount,
+                    retryable,
                     e.javaClass.simpleName,
                 )
             } else {

@@ -2,7 +2,6 @@ package com.heymoa.outbox.infra.persistence
 
 import com.heymoa.outbox.domain.OutboxEvent
 import org.springframework.data.jpa.repository.JpaRepository
-import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 import java.time.Instant
@@ -24,14 +23,4 @@ interface OutboxEventJpaRepository : JpaRepository<OutboxEvent, Long> {
         nativeQuery = true,
     )
     fun claimPendingIds(@Param("now") now: Instant, @Param("limit") limit: Int): List<Long>
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(
-        """
-        delete from OutboxEvent e
-         where e.status = com.heymoa.outbox.domain.OutboxEventStatus.PUBLISHED
-           and e.createdAt < :createdBefore
-        """,
-    )
-    fun deletePublishedBefore(@Param("createdBefore") createdBefore: Instant): Int
 }

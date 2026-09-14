@@ -80,10 +80,6 @@ outbox:
     interval: PT10S
     # 한 tick 에 내보내는 최대 건수. 한 건이 한 트랜잭션이라 이 값이 곧 tick 당 최대 왕복 수다.
     batch: 100
-  # 보낸 행을 지우기까지의 기간. 안 지우면 표가 무한히 자란다.
-  retention: P30D
-  cleanup:
-    cron: "0 30 4 * * *"
 
 transcript-analysis:
   apply:

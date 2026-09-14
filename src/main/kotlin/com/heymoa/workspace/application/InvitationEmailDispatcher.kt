@@ -68,6 +68,20 @@ class InvitationEmailDispatcher(
     }
 
     /**
+     * AWS 가 4xx 로 거절한 것은 **같은 입력으로 다시 보내도 같은 답입니다** -- 미인증 identity,
+     * suppression list, 정지된 계정, 잘못된 주소. 여섯 시간을 태워도 안 나가고, 그 사이 뒤에
+     * 밀린 멀쩡한 메일이 같은 poller 를 기다립니다.
+     *
+     * 스로틀만 4xx 안에서 예외입니다 -- `TooManyRequests` 는 기다리면 풀립니다. 5xx 와 SDK
+     * 클라이언트 예외(타임아웃·연결)는 전부 재시도합니다.
+     */
+    override fun isRetryable(e: Exception): Boolean = when {
+        e !is AwsServiceException -> true
+        e.isThrottlingException() -> true
+        else -> e.statusCode() !in 400..499
+    }
+
+    /**
      * **SES 거부 메시지에는 수신자 이메일이 들어갈 수 있습니다**(미인증 identity 목록 등).
      * 예상된 실패라 스택도 원문도 없이 구조화 필드만 남깁니다. 재시도와 격리는 아웃박스가
      * 맡으므로 여기서는 남기기만 하고 다시 던집니다.

@@ -85,11 +85,13 @@ class OutboxEvent private constructor(
      *
      * @param reason 예외 **이름**처럼 안전한 단서만 받는다. 예외 메시지를 그대로 넣지 않는다 --
      *   외부 응답 원문이 섞여 들어와 그대로 DB 에 남는다.
+     * @param retryable 다시 시도할 값이 있나. `false` 면 상한과 무관하게 곧바로 격리한다.
      */
-    fun markFailed(reason: String?, now: Instant) {
+    fun markFailed(reason: String?, now: Instant, retryable: Boolean = true) {
         retryCount += 1
         lastError = reason?.take(MAX_REASON_LENGTH)
-        if (retryCount >= MAX_RETRY) {
+        // 다시 시도할 값이 없으면 상한을 기다리지 않는다. 여섯 시간을 태워도 답이 같다
+        if (!retryable || retryCount >= MAX_RETRY) {
             status = OutboxEventStatus.FAILED
             return
         }
@@ -99,7 +101,10 @@ class OutboxEvent private constructor(
     companion object {
         private const val MAX_REASON_LENGTH = 200
 
-        /** 백오프가 상한에 닿기까지 대략 30분이다. 그만큼 못 보냈으면 일시 장애가 아니다. */
+        /**
+         * 시도 열 번이면 첫 실패로부터 40분쯤이다(백오프 상한은 일곱 번째, 10분쯤에 닿는다).
+         * 그만큼 못 보냈으면 일시 장애가 아니라 사람이 볼 것이다.
+         */
         const val MAX_RETRY = 10
 
         private val BASE_BACKOFF: Duration = Duration.ofSeconds(10)

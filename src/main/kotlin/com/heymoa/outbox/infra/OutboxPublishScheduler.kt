@@ -1,22 +1,16 @@
 package com.heymoa.outbox.infra
 
-import com.heymoa.outbox.application.OutboxEventRepository
 import com.heymoa.outbox.application.PublishOutboxHandler
 import com.heymoa.outbox.infra.OutboxSchedulerConfig.Companion.OUTBOX_SCHEDULER
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
-import java.time.Clock
-import java.time.Duration
 
 @Component
 class OutboxPublishScheduler(
     private val publishOutboxHandler: PublishOutboxHandler,
-    private val repository: OutboxEventRepository,
-    private val clock: Clock,
     @Value("\${outbox.publish.batch:100}") private val batch: Int,
-    @Value("\${outbox.retention:P30D}") private val retention: Duration,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -37,11 +31,5 @@ class OutboxPublishScheduler(
             if (!publishOutboxHandler.publishNext()) return
         }
         log.info("아웃박스 발행 배치가 찼다: batch={}", batch)
-    }
-
-    @Scheduled(cron = "\${outbox.cleanup.cron:0 30 4 * * *}", scheduler = OUTBOX_SCHEDULER)
-    fun cleanup() {
-        val deleted = repository.deletePublishedBefore(clock.instant().minus(retention))
-        if (deleted > 0) log.info("아웃박스 정리: deleted={}", deleted)
     }
 }

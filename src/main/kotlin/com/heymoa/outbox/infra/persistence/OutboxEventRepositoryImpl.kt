@@ -21,7 +21,4 @@ class OutboxEventRepositoryImpl(private val jpa: OutboxEventJpaRepository) : Out
     @Transactional(propagation = Propagation.MANDATORY)
     override fun claimPending(now: Instant, limit: Int): List<OutboxEvent> =
         jpa.findAllById(jpa.claimPendingIds(now, limit)).sortedWith(compareBy({ it.nextAttemptAt }, { it.id }))
-
-    @Transactional
-    override fun deletePublishedBefore(createdBefore: Instant): Int = jpa.deletePublishedBefore(createdBefore)
 }

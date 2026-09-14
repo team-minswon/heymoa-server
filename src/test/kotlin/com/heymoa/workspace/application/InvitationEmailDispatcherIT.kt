@@ -12,6 +12,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
+import software.amazon.awssdk.awscore.exception.AwsServiceException
 
 /**
  * 초대 저장과 발송이 갈린 뒤의 불변식을 본다.
@@ -60,6 +61,14 @@ class InvitationEmailDispatcherIT(
         "SELECT count(*) FROM outbox_events WHERE status = 'PENDING'",
         Int::class.java,
     )!!
+
+    private fun statusOf(): String = jdbcTemplate.queryForObject(
+        "SELECT status FROM outbox_events",
+        String::class.java,
+    )!!
+
+    private fun awsRejection(statusCode: Int): AwsServiceException =
+        AwsServiceException.builder().statusCode(statusCode).message("거절").build()
 
     private fun tokenDigest(invitationId: String): String = jdbcTemplate.queryForObject(
         "SELECT token_digest FROM workspace_invitations WHERE id = ?",
@@ -119,5 +128,33 @@ class InvitationEmailDispatcherIT(
 
         assertThat(recordingSender.lastEmail).isNotNull()
         assertThat(pendingCount()).isZero()
+    }
+
+    /**
+     * 미인증 identity·suppression·잘못된 주소는 AWS 가 4xx 로 거절한다. **같은 입력으로 다시
+     * 보내도 같은 답**이라 상한까지 태울 값이 없다 -- 그 사이 뒤에 밀린 멀쩡한 메일이 기다린다.
+     */
+    @Test
+    fun `AWS 가 4xx 로 거절하면 재시도하지 않고 한 번에 격리한다`() {
+        every { sendInvitationEmailHandler.send(any()) } throws awsRejection(400)
+        invite()
+
+        publishOutboxHandler.publishNext()
+
+        assertThat(statusOf()).isEqualTo("FAILED")
+        assertThat(pendingCount()).isZero()
+        assertThat(
+            jdbcTemplate.queryForObject("SELECT max(retry_count) FROM outbox_events", Int::class.java),
+        ).isEqualTo(1)
+    }
+
+    @Test
+    fun `스로틀은 4xx 여도 재시도한다`() {
+        every { sendInvitationEmailHandler.send(any()) } throws awsRejection(429)
+        invite()
+
+        publishOutboxHandler.publishNext()
+
+        assertThat(statusOf()).isEqualTo("PENDING")
     }
 }

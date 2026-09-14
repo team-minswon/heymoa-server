@@ -52,8 +52,6 @@ outbox:
   # 메일을 보게 되므로 사실상 안 돌게 둔다
   publish:
     interval: PT1H
-  cleanup:
-    cron: "0 0 0 1 1 *"
 
 integration:
   encryption:

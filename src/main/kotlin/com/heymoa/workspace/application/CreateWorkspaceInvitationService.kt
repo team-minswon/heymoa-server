@@ -21,7 +21,6 @@ import java.time.Duration
 class CreateWorkspaceInvitationService(
     private val workspaceAccessHandler: WorkspaceAccessHandler,
     private val userRepository: UserRepository,
-    private val workspaceRepository: WorkspaceRepository,
     private val workspaceMemberRepository: WorkspaceMemberRepository,
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
     private val appendNotificationHandler: AppendNotificationHandler,
