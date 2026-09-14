@@ -68,7 +68,7 @@ class MeetingReview private constructor(
         approvalId = requestId
     }
 
-    /** 확정 트랜잭션이 편입한 할 일을 검토 항목에 잇는다. 동결 전에만 부른다. */
+    /** 확정 트랜잭션이 승격한 할 일을 검토 항목에 잇는다. 동결 전에만 부른다. */
     fun linkTask(itemId: String, taskId: String, taskRevision: Long) {
         requireEditable()
         records.single { it.itemId == itemId }.linkTask(taskId, taskRevision)

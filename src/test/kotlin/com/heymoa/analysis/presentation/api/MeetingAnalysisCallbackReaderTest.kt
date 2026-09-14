@@ -87,9 +87,8 @@ class MeetingAnalysisCallbackReaderTest {
 
     private fun callback(): ObjectNode = mapper.createObjectNode().apply {
         put("requestId", id()).put("runId", id()).put("noteId", id()).put("projectId", id())
-        put("inputVersion", "v1").putNull("previousRunId").put("status", "TERMINAL")
+        put("inputVersion", "v1").put("status", "TERMINAL")
         putArray("requestedRegions").add("RELATIONS")
-        putArray("retainedResults")
         putArray("regions").addObject().apply {
             put("region", "RELATIONS").put("status", "SUCCEEDED").put("resultVersion", id())
             putObject("result").apply {

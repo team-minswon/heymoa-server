@@ -130,8 +130,6 @@ class ProjectAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
             .docsField(JsonFieldType.STRING, optional = true, nullable = true, contractRequired = true),
         fieldWithPath("inputVersion").description("AI가 발급한 입력 버전")
             .docsField(JsonFieldType.STRING, minLength = 1),
-        fieldWithPath("previousRunId").description("현재 요약 요청에서는 null")
-            .docsField(JsonFieldType.STRING, optional = true, nullable = true, contractRequired = true),
         fieldWithPath("purpose").description("보관 요청의 목적")
             .docsField(
                 JsonFieldType.STRING,

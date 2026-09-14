@@ -72,7 +72,6 @@ data class MeetingRelationsResult(
         val reason: String,
         val conditions: String?,
         val citations: List<String>,
-        val approvedEvidence: List<String>,
     )
 
     /** 적지 않은 필드는 미변경이고, [Value] 의 값이 null 이면 해제다. 사람이 할 일 API 로 반영한다. */

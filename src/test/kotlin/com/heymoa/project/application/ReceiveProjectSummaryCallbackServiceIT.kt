@@ -240,7 +240,7 @@ class ReceiveProjectSummaryCallbackServiceIT(
     private fun success(requestId: String, projectId: String): ObjectNode = mapper.valueToTree(
         mapOf(
             "requestId" to requestId, "projectId" to projectId, "runId" to TSID.Factory.getTsid().toString(),
-            "noteId" to null, "inputVersion" to "synthetic-input", "previousRunId" to null,
+            "noteId" to null, "inputVersion" to "synthetic-input",
             "purpose" to "CONCEPT_SUMMARY", "status" to "TERMINAL", "outcome" to "SUCCEEDED",
             "resultVersion" to TSID.Factory.getTsid().toString(), "error" to null,
             "result" to mapOf(
