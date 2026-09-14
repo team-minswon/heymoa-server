@@ -1,47 +1,42 @@
 package com.heymoa.outbox.infra.sqs
 
+import com.heymoa.outbox.application.Destination
 import com.heymoa.outbox.application.MessageConsumer
 import com.heymoa.outbox.application.OutboxMessage
+import com.heymoa.outbox.application.exception.UnknownEventTypeException
 import io.awspring.cloud.sqs.annotation.SqsListener
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 
 /**
- * 큐에서 봉투를 받아 [MessageConsumer] 에게 넘긴다. 폴링·동시성·visibility 연장·삭제는
- * Spring Cloud AWS 의 리스너 컨테이너가 든다.
+ * 큐에서 봉투를 받아 [MessageConsumer] 에게 넘긴다. 폴링·동시성·삭제는 리스너 컨테이너가 든다.
  *
- * **큐마다 메서드 하나다.** 한 큐에 이벤트 종류가 섞이지만 SQS 는 종류로 배정해 주지 않으므로
- * 받은 뒤에 [MessageConsumer.eventType] 으로 고른다.
- *
- * **던지면 안 지운다.** 컨테이너가 ack 를 안 하고, visibility 가 지나면 다시 배달되며,
- * `maxReceiveCount` 를 넘기면 DLQ 로 간다.
+ * **처리 중 visibility 를 밀어 주지는 않는다** -- Standard 경로에는 그 장치가 없다. 소비자는
+ * 큐의 visibility 안에 끝내야 한다.
  */
 @Component
 @ConditionalOnProperty("aws.sqs.listener.enabled", havingValue = "true", matchIfMissing = true)
 class SqsMessageListener(consumers: List<MessageConsumer>) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** 논리 큐 → (이벤트 종류 → 소비자). 같은 자리에 둘이면 조용히 하나가 버려지므로 기동에서 터뜨린다. */
-    private val byDestination: Map<String, Map<String, MessageConsumer>> = consumers
-        .groupBy { it.destination }
-        .mapValues { (destination, list) ->
-            val duplicated = list.groupBy { it.eventType }.filterValues { it.size > 1 }
-            require(duplicated.isEmpty()) { "큐 $destination 의 소비자 eventType 이 겹칩니다: ${duplicated.keys}" }
-            list.associateBy { it.eventType }
+    /** 겹치면 `associateBy` 가 조용히 하나를 버려 그 이벤트가 영영 안 처리된다. 기동에서 터뜨린다. */
+    private val byKey: Map<Pair<String, String>, MessageConsumer> = consumers
+        .groupBy { it.destination to it.eventType }
+        .mapValues { (key, found) ->
+            require(found.size == 1) { "소비자가 겹칩니다: $key" }
+            found.single()
         }
 
+    // 큐를 더 받으려면 메서드를 더한다 -- `@SqsListener` 가 컴파일 시점 애너테이션이라
+    // 설정을 돌며 만들 수가 없다. `heymoa-media` 는 소비자가 생기는 APP-591 이 연다
     @SqsListener("\${aws.sqs.queues.outbound}")
-    fun outbound(message: OutboxMessage) = dispatch(OUTBOUND, message)
-
-    @SqsListener("\${aws.sqs.queues.media}")
-    fun media(message: OutboxMessage) = dispatch(MEDIA, message)
+    fun outbound(message: OutboxMessage) = dispatch(Destination.OUTBOUND, message)
 
     private fun dispatch(destination: String, message: OutboxMessage) {
-        val consumer = byDestination[destination]?.get(message.eventType)
-            ?: throw UnknownEventTypeException(
-                "큐 $destination 에 소비자가 없는 이벤트 종류입니다: ${message.eventType}",
-            )
+        val consumer = byKey[destination to message.eventType]
+            // 삼키면 조용히 지워진다. 던져야 재배달되고 끝내 DLQ 로 간다
+            ?: throw UnknownEventTypeException("$destination 에 소비자가 없습니다: ${message.eventType}")
 
         consumer.consume(message)
         log.info(
@@ -50,10 +45,5 @@ class SqsMessageListener(consumers: List<MessageConsumer>) {
             message.eventType,
             message.eventId,
         )
-    }
-
-    companion object {
-        const val OUTBOUND = "outbound"
-        const val MEDIA = "media"
     }
 }

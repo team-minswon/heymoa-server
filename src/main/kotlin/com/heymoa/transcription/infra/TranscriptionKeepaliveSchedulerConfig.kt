@@ -12,10 +12,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler
  * 길어지면 받을 스레드가 없다. 그동안 keepalive 가 못 돌면 업체가 소켓을 닫고 **조립을 시킨
  * 사람이 아니라 그때 말하고 있던 남의 회의**가 끊긴다.
  *
- * 나머지 주기 작업은 늦어도 다음 주기가 줍는 백스톱이라 공용 풀에 남긴다 — 지연이 곧 손실이
- * 아니다.
- *
- * 스레드 하나면 된다. 이 작업은 살아 있는 세션을 한 번 훑어 21바이트를 보내는 것이 전부다.
+ * 스레드 하나면 된다 — 살아 있는 세션을 한 번 훑어 한 줄을 보내는 것이 전부다.
  */
 @Configuration
 class TranscriptionKeepaliveSchedulerConfig {

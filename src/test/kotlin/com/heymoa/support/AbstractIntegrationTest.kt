@@ -5,6 +5,7 @@ import com.heymoa.support.mockserver.MockServerResetExtension
 import com.heymoa.support.postgres.PostgresContainerInitializer
 import com.heymoa.support.postgres.PostgresDataCleanupExtension
 import com.heymoa.support.postgres.TranscriptAnalysisPublishDrainExtension
+import com.heymoa.support.sqs.DirectMessageProducerConfig
 import com.heymoa.support.valkey.ValkeyContainerInitializer
 import com.heymoa.support.ws.RecordingBrokerChannelConfig
 import org.junit.jupiter.api.extension.ExtendWith
@@ -39,5 +40,9 @@ import org.springframework.test.context.TestConstructor
     MockServerResetExtension::class,
 )
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
-@Import(RecordingInvitationEmailSenderConfig::class, RecordingBrokerChannelConfig::class)
+@Import(
+    RecordingInvitationEmailSenderConfig::class,
+    RecordingBrokerChannelConfig::class,
+    DirectMessageProducerConfig::class,
+)
 abstract class AbstractIntegrationTest
