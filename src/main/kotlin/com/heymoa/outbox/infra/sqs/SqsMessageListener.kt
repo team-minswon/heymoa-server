@@ -43,7 +43,9 @@ class SqsMessageListener(
             list.associateBy { it.eventType }
         }
 
-    private val executor = Executors.newVirtualThreadPerTaskExecutor()
+    // 꺼져 있으면 끝까지 안 만든다. 검사는 컨텍스트를 여러 벌 캐시하고 그것들은 JVM 이 끝날
+    // 때까지 안 닫히므로, 즉시 만들면 안 쓰는 것이 컨텍스트 수만큼 남는다
+    private val executor by lazy { Executors.newVirtualThreadPerTaskExecutor() }
 
     /** long polling 대기에 왕복 여유를 더한 값. 대기보다 짧으면 정상 수신이 실패로 잡힌다. */
     private val receiveTimeout: Duration = properties.listener.waitTime.plus(RECEIVE_MARGIN)
@@ -70,6 +72,7 @@ class SqsMessageListener(
     }
 
     override fun stop() {
+        if (!running) return
         running = false
         executor.shutdownNow()
         // 처리 중이던 메시지는 지워지지 않으므로 visibility 가 지나면 다시 배달된다

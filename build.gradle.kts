@@ -125,6 +125,11 @@ spotless {
 tasks.named<Test>("test") {
     useJUnitPlatform()
 
+    // **기본값은 머신 메모리의 1/4 이다.** 이 스위트는 Spring 컨텍스트를 여러 벌 캐시하고
+    // 그것들이 JVM 이 끝날 때까지 안 닫히므로, 클래스패스가 조금만 늘어도 컨텍스트를 하나 더
+    // 만들다 OutOfMemoryError 로 죽는다. 러너마다 메모리가 달라 고정값 대신 비율로 준다.
+    jvmArgs("-XX:MaxRAMPercentage=50")
+
     // WebSocket 계약 테스트가 루트 asyncapi.yml을 직접 읽는다. 입력으로 선언하지 않으면
     // 계약만 고쳤을 때 :test가 UP-TO-DATE로 건너뛰어, 정작 필요한 순간에 안 돈다.
     inputs.file(rootProject.file("asyncapi.yml")).withPropertyName("asyncApiContract")
