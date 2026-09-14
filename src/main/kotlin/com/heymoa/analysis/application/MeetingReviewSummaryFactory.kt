@@ -19,24 +19,21 @@ import org.springframework.stereotype.Component
  */
 @Component
 class MeetingReviewSummaryFactory {
-    fun create(
-        region: MeetingSummaryRegion?,
-        relations: MeetingRelationsResult?,
-        reviewItems: List<MeetingReviewItem>,
-    ): MeetingReviewSummary = when (region?.status) {
-        null -> MeetingReviewSummary.notAvailable()
+    fun create(region: MeetingSummaryRegion?, reviewItems: List<MeetingReviewItem>): MeetingReviewSummary =
+        when (region?.status) {
+            null -> MeetingReviewSummary.notAvailable()
 
-        MeetingRegionStatus.FAILED -> MeetingReviewSummary.failed()
+            MeetingRegionStatus.FAILED -> MeetingReviewSummary.failed()
 
-        MeetingRegionStatus.PENDING -> error("종결 callback 에 대기 중인 SUMMARY 영역이 있습니다.")
+            MeetingRegionStatus.PENDING -> error("종결 callback 에 대기 중인 SUMMARY 영역이 있습니다.")
 
-        MeetingRegionStatus.SUCCEEDED -> assemble(
-            checkNotNull(region.result) { "성공한 SUMMARY 영역에 결과가 없습니다." },
-            checkNotNull(region.resultVersion) { "성공한 SUMMARY 영역에 결과 판이 없습니다." },
-            checkNotNull(relations) { "SUMMARY 가 성공했는데 RELATIONS 결과가 없습니다." },
-            reviewItems,
-        )
-    }
+            MeetingRegionStatus.SUCCEEDED -> assemble(
+                checkNotNull(region.result) { "성공한 SUMMARY 영역에 결과가 없습니다." },
+                checkNotNull(region.resultVersion) { "성공한 SUMMARY 영역에 결과 판이 없습니다." },
+                checkNotNull(region.relations) { "SUMMARY 가 성공했는데 RELATIONS 결과가 없습니다." },
+                reviewItems,
+            )
+        }
 
     private fun assemble(
         summary: MeetingSummaryResult,

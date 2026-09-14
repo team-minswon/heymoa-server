@@ -16,17 +16,15 @@ class GetMeetingReviewSummaryService(
     private val requests: MeetingAnalysisRequestRepository,
     private val reviews: MeetingReviewRepository,
     private val summaries: MeetingSummaryReader,
-    private val results: MeetingRelationsResultReader,
     private val factory: MeetingReviewSummaryFactory,
 ) {
     @Transactional(readOnly = true)
     operator fun invoke(userId: String, noteId: String): MeetingReviewSummary {
         access.requireNoteMember(userId, noteId)
-        val callback = requests.findLatestByNoteId(noteId)?.callbackBody
-            ?: return factory.create(null, null, emptyList())
+        val callback = requests.findLatestByNoteId(noteId)?.callbackBody ?: return factory.create(null, emptyList())
         val region = summaries.summary(callback)
-        if (region?.status != MeetingRegionStatus.SUCCEEDED) return factory.create(region, null, emptyList())
+        if (region?.status != MeetingRegionStatus.SUCCEEDED) return factory.create(region, emptyList())
         val review = checkNotNull(reviews.findByNoteId(noteId)) { "SUMMARY 가 성공한 노트에 검토본이 없습니다: noteId=$noteId" }
-        return factory.create(region, results.relations(callback), review.items)
+        return factory.create(region, review.items)
     }
 }

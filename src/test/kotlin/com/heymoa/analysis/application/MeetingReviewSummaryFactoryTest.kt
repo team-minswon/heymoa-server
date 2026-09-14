@@ -80,15 +80,14 @@ class MeetingReviewSummaryFactoryTest :
             ),
         )
 
-        fun succeeded(result: MeetingSummaryResult) =
-            MeetingSummaryRegion(MeetingRegionStatus.SUCCEEDED, "0K9GVJT2C4V01", result)
+        fun succeeded(result: MeetingSummaryResult, relationsResult: MeetingRelationsResult? = relations) =
+            MeetingSummaryRegion(MeetingRegionStatus.SUCCEEDED, "0K9GVJT2C4V01", result, relationsResult)
 
         describe("영역 상태") {
             it("SUMMARY 영역이 없으면 NOT_AVAILABLE, 실패면 FAILED 이고 둘 다 주제가 비어 있다") {
-                factory.create(null, null, emptyList()).status shouldBe MeetingReviewSummaryStatus.NOT_AVAILABLE
+                factory.create(null, emptyList()).status shouldBe MeetingReviewSummaryStatus.NOT_AVAILABLE
                 val failed = factory.create(
-                    MeetingSummaryRegion(MeetingRegionStatus.FAILED, null, null),
-                    null,
+                    MeetingSummaryRegion(MeetingRegionStatus.FAILED, null, null, null),
                     emptyList(),
                 )
                 failed.status shouldBe MeetingReviewSummaryStatus.FAILED
@@ -98,7 +97,7 @@ class MeetingReviewSummaryFactoryTest :
 
         describe("성공한 SUMMARY") {
             it("클러스터와 문단을 주제 하나로 합치고 명제 참조를 검토 항목 ID 로 푼다") {
-                val result = factory.create(succeeded(summary()), relations, reviewItems)
+                val result = factory.create(succeeded(summary()), reviewItems)
 
                 result.resultVersion shouldBe "0K9GVJT2C4V01"
                 result.headline shouldBe MeetingReviewSummary.Headline("배포를 정했다", listOf(1))
@@ -113,7 +112,7 @@ class MeetingReviewSummaryFactoryTest :
             }
 
             it("관계와 문장 관계를 검토 항목으로 풀고 관계에는 RELATIONS 결과의 이름·이유·판정·근거를 붙인다") {
-                val topic = factory.create(succeeded(summary()), relations, reviewItems).topics.single()
+                val topic = factory.create(succeeded(summary()), reviewItems).topics.single()
 
                 val keyOfItems = MeetingReviewSummary.RelationKey(insightItem, decisionItem, "SUPPORTS_DECISION")
                 topic.relations.single() shouldBe MeetingReviewSummary.Relation(
@@ -129,15 +128,15 @@ class MeetingReviewSummaryFactoryTest :
             it("검토 항목으로 풀리지 않는 참조는 불변식 위반이다") {
                 val outsider = MeetingAnalysisReference("0K9GVJT2C4P09", 1)
                 shouldThrow<IllegalStateException> {
-                    factory.create(succeeded(summary(member = outsider)), relations, reviewItems)
+                    factory.create(succeeded(summary(member = outsider)), reviewItems)
                 }
             }
 
             it("짝인 문단이 없는 클러스터와 RELATIONS 결과 없는 성공은 불변식 위반이다") {
                 shouldThrow<IllegalStateException> {
-                    factory.create(succeeded(summary(paragraphOrdinal = 2)), relations, reviewItems)
+                    factory.create(succeeded(summary(paragraphOrdinal = 2)), reviewItems)
                 }
-                shouldThrow<IllegalStateException> { factory.create(succeeded(summary()), null, reviewItems) }
+                shouldThrow<IllegalStateException> { factory.create(succeeded(summary(), null), reviewItems) }
             }
         }
     })

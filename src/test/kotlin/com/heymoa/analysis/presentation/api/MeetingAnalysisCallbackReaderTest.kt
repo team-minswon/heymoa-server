@@ -35,6 +35,7 @@ class MeetingAnalysisCallbackReaderTest {
 
         assertThat(summary.references.map { it.proposalId }).containsExactlyInAnyOrder(decision, insight)
         assertThat(reader.summary(body)?.status).isEqualTo(MeetingRegionStatus.SUCCEEDED)
+        assertThat(reader.summary(body)?.relations).isNotNull()
         assertThat(reader.overview(body)).isEqualTo("배포를 정했다\n목요일 배포로 정했다")
     }
 

@@ -15,6 +15,7 @@ import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
 import com.heymoa.analysis.domain.MeetingAnalysisStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
+import com.heymoa.analysis.infra.ai.dto.MeetingAnalysisReceiptPayload
 import com.heymoa.analysis.infra.ai.heymoaAiReader
 import com.heymoa.analysis.infra.ai.receivedAiResult
 import com.heymoa.analysis.infra.ai.storedAiResult
@@ -41,26 +42,33 @@ class MeetingAnalysisCallbackReader(
     private val evaluation = mapper.heymoaAiReader(MeetingEvaluationResultRequest::class.java)
     private val summary = mapper.heymoaAiReader(MeetingSummaryResultRequest::class.java)
 
-    override fun relations(callbackBody: String): MeetingRelationsResult? {
-        val node = receipts.stored(callbackBody).regions
-            .singleOrNull { it.region == MeetingAnalysisRegion.RELATIONS && it.status == MeetingRegionStatus.SUCCEEDED }
-            ?.result ?: return null
-        return storedAiResult { relations.readValue<MeetingRelationsResultRequest>(node) }.toResult()
-    }
+    override fun relations(callbackBody: String): MeetingRelationsResult? =
+        relationsOf(receipts.stored(callbackBody).regions)
 
+    /** 원문을 한 번 읽어 SUMMARY 가 성공했으면 조립에 쓸 같은 callback 의 RELATIONS 결과도 함께 담습니다. */
     override fun summary(callbackBody: String): MeetingSummaryRegion? {
-        val region = receipts.stored(callbackBody).regions
-            .singleOrNull { it.region == MeetingAnalysisRegion.SUMMARY } ?: return null
-        val result = region.result?.let { node ->
-            storedAiResult { summary.readValue<MeetingSummaryResultRequest>(node) }.toResult()
-        }
-        return MeetingSummaryRegion(region.status, region.resultVersion, result)
+        val regions = receipts.stored(callbackBody).regions
+        val region = regions.singleOrNull { it.region == MeetingAnalysisRegion.SUMMARY } ?: return null
+        val result = region.result?.let(::summaryOf)
+        return MeetingSummaryRegion(region.status, region.resultVersion, result, result?.let { relationsOf(regions) })
     }
 
     override fun overview(callbackBody: String): String? {
-        val result = summary(callbackBody)?.result ?: return null
+        val node = succeeded(receipts.stored(callbackBody).regions, MeetingAnalysisRegion.SUMMARY) ?: return null
+        val result = summaryOf(node)
         return (listOfNotNull(result.headline?.text) + result.lead.map { it.text }).joinToString("\n")
     }
+
+    private fun relationsOf(regions: List<MeetingAnalysisReceiptPayload.Region>): MeetingRelationsResult? =
+        succeeded(regions, MeetingAnalysisRegion.RELATIONS)?.let { node ->
+            storedAiResult { relations.readValue<MeetingRelationsResultRequest>(node) }.toResult()
+        }
+
+    private fun summaryOf(node: JsonNode): MeetingSummaryResult =
+        storedAiResult { summary.readValue<MeetingSummaryResultRequest>(node) }.toResult()
+
+    private fun succeeded(regions: List<MeetingAnalysisReceiptPayload.Region>, region: MeetingAnalysisRegion) =
+        regions.singleOrNull { it.region == region && it.status == MeetingRegionStatus.SUCCEEDED }?.result
 
     /**
      * 영역마다 결과 DTO 로 읽은 뒤 영역 사이 규칙을 봅니다. SUMMARY 는 같은 callback 의 RELATIONS 결과 위에서만 뜻이 있어,

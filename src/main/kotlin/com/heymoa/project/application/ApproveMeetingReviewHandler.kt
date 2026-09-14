@@ -8,6 +8,7 @@ import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
 import com.heymoa.analysis.domain.MeetingRelationJudgment
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
+import com.heymoa.analysis.domain.MeetingReviewItemRecord
 import com.heymoa.analysis.domain.MeetingSuggestionDecision
 import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.project.application.dto.ApproveMeetingReviewCommand
@@ -25,7 +26,6 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
-import java.time.Instant
 
 /**
  * 회의 확정의 트랜잭션 본체입니다. 같은 요청은 저장한 결과로 수렴하고, 최초 확정은 프로젝트 → 회의 → 검토본 잠금 아래
@@ -54,12 +54,11 @@ class ApproveMeetingReviewHandler(
         val projectId = requireNotNull(basis.project.id)
         val review = reviews.findByNoteIdForUpdate(command.noteId) ?: throw MeetingReviewNotFoundException()
         val included = basis.review.items.filter { item -> item.included }
-        val endNodeIds = chosenEnds(included, basis.relations)
-        var ended = 0
+        val ends = endTargets(projectId, included, basis.relations)
         val result = record(basis.project, review, command.requestId, command.requestedBy, command.requestBody) {
             val now = clock.instant()
             val endpoints = included.associate { item -> item.itemId to promote(projectId, review, item, it) }
-            endNodeIds.forEach { nodeId -> if (end(projectId, nodeId, now, it)) ended++ }
+            ends.forEach { node -> node.end(now, it) }
             saveRelations(projectId, it, basis.relations, included, endpoints)
         }
         // 개념 요약은 승인 사실의 파생 설명이라 확정 조건이 아닙니다. 커밋 뒤 계기가 다시 요청합니다
@@ -70,23 +69,34 @@ class ApproveMeetingReviewHandler(
             projectId,
             result.approvalVersion,
             result.items.size,
-            ended,
+            ends.count { it.endedByApprovalId == command.requestId },
             result.relationIds.size,
         )
         return result
     }
 
     /**
-     * 포함된 검토 항목의 현재 대체 제안 중 사람이 끝내기로 저장한 대상입니다. 제외된 항목은 노드가 되지 않아 대체할 것이 없고,
-     * 현재 제안에 없는 대상의 선택은 쓰지 않습니다.
+     * 포함된 검토 항목에서 사람이 끝내기(END)로 저장한 노드입니다. 제외된 항목은 노드가 되지 않아 대체할 것이 없습니다.
+     * 선택은 저장 때 그 항목의 현재 대체 제안만 받았고 검토본이 생긴 뒤에는 분석을 다시 요청할 수 없으므로, 제안에 없는 대상이나
+     * 이 프로젝트에 없는 노드는 불변식 위반입니다. 다른 확정이 먼저 끝낸 노드는 [MeetingReviewItemRecord.end] 가 건너뜁니다.
      */
-    private fun chosenEnds(included: List<MeetingReviewItem>, relations: MeetingRelationsResult): Set<String> {
+    private fun endTargets(
+        projectId: String,
+        included: List<MeetingReviewItem>,
+        relations: MeetingRelationsResult,
+    ): List<MeetingReviewItemRecord> {
         val suggested = suggestions.suggestionsOf(relations, included)
         return included.flatMap { item ->
             val replaced = suggested[item.itemId]?.replacements.orEmpty().map { it.target.itemId }.toSet()
-            item.decisions.filter { it.decision == MeetingSuggestionDecision.END && it.targetId in replaced }
-                .map { it.targetId }
-        }.toSet()
+            item.decisions.filter { it.decision == MeetingSuggestionDecision.END }.map { decision ->
+                check(decision.targetId in replaced) {
+                    "끝내기로 저장한 대상이 현재 대체 제안에 없습니다: itemId=${item.itemId}, targetId=${decision.targetId}"
+                }
+                decision.targetId
+            }
+        }.distinct().map { nodeId ->
+            checkNotNull(knowledge.findNode(projectId, nodeId)) { "끝낼 노드가 이 프로젝트에 없습니다: nodeId=$nodeId" }
+        }
     }
 
     /** 할 일 항목은 할 일로 승격해 그 할 일이, 나머지는 검토 항목 자신이 관계 끝점이 됩니다. */
@@ -104,17 +114,6 @@ class ApproveMeetingReviewHandler(
         val taskId = requireNotNull(task.id)
         review.linkTask(item.itemId, taskId, task.revision)
         return KnowledgeEndpoint(KnowledgeEndpointKind.TASK, taskId)
-    }
-
-    /**
-     * 노드를 끝내고 끝냈으면 true 입니다. 다른 확정이 먼저 끝낸 노드는 처음 끝낸 확정을 유지하고 건너뜁니다. 대상은 수신이 이
-     * 프로젝트의 노드로 확인했으므로 없으면 불변식 위반입니다.
-     */
-    private fun end(projectId: String, nodeId: String, at: Instant, approvalId: String): Boolean {
-        val node = checkNotNull(knowledge.findNode(projectId, nodeId)) { "끝낼 노드가 이 프로젝트에 없습니다: nodeId=$nodeId" }
-        if (node.endedAt != null) return false
-        node.end(at, approvalId)
-        return true
     }
 
     /**

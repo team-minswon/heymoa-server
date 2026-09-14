@@ -108,9 +108,8 @@ data class MeetingReviewItemResponse(
                 item.authoredByUserId, item.edited,
                 item.assignee?.let(assignees::get)?.let(AssigneeResponse::from), item.due,
                 suggestions?.replacements.orEmpty().map {
-                    val origin = checkNotNull(targets[it.target.itemId]) { "대체 대상의 내용을 읽지 않았습니다." }
                     ReplacementResponse(
-                        replacementTarget(origin),
+                        replacementTarget(targets.getValue(it.target.itemId)),
                         it.kind,
                         it.label,
                         it.reason,

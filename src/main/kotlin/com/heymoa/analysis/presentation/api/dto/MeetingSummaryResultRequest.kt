@@ -110,10 +110,8 @@ data class MeetingSummaryResultRequest(
             sentences.map { s ->
                 MeetingSummaryResult.Sentence(
                     s.text,
-                    s.proposals.map {
-                        it.toReference()
-                    },
-                    s.relations.map { it.toKey() },
+                    s.proposals.map(MeetingAnalysisReferenceRequest::toReference),
+                    s.relations.map(RelationKey::toKey),
                 )
             },
             open.map { it.toReference() },
