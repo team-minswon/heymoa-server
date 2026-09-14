@@ -686,6 +686,7 @@ class TranscriptionStreamHandlerTest :
                 finalDrainTimeout = drainTimeout,
                 keepalive = TranscriptionProperties.KeepaliveProperties(
                     enabled = true,
+                    interval = Duration.ofSeconds(3),
                     idleAfter = keepaliveIdleAfter,
                     maxIdle = keepaliveMaxIdle,
                 ),

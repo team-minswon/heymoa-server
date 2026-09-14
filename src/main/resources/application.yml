@@ -131,6 +131,10 @@ transcription:
     # 채로 돈을 낸다. 둘을 같이 움직인다
     keepalive:
       enabled: true
+      # 훑는 주기. 임계와 다른 값이어야 최악의 간격이 주기의 두 배가 되지 않는다.
+      # 최악은 idle-after + interval 이고 업체 상한(20초) 안에 들어가야 한다
+      interval: 3s
+      # 이만큼 쉰 세션에만 보낸다. 업체 쪽 동작을 정하는 값이라 interval 과 무관하다
       idle-after: 8s
       max-idle: 60s
     endpoint-detection:
