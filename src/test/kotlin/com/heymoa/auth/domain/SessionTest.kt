@@ -49,22 +49,6 @@ class SessionTest :
                 }
             }
 
-            context("직전 토큰 별칭을 거두면") {
-                val session = Session(
-                    userId = userId,
-                    token = initialToken,
-                    expiresAt = initialExpiresAt,
-                    previousToken = "left-over-alias",
-                )
-
-                session.forgetPreviousToken()
-
-                it("별칭이 사라지고 현재 토큰은 그대로다") {
-                    session.previousToken.shouldBeNull()
-                    session.token shouldBe initialToken
-                }
-            }
-
             context("세션을 강제 만료 처리하면") {
                 val session = Session(
                     userId = userId,

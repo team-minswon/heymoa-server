@@ -34,20 +34,15 @@ class AuthControllerApiTest(
 
     private fun String.maxAge() = substringAfter("Max-Age=").substringBefore(";").toLong()
 
-    private fun sessionOf(
-        user: com.heymoa.user.domain.User,
-        rawToken: String,
-        previousRaw: String? = null,
-        previousGraceUntil: Instant = Instant.now().minusSeconds(1),
-    ) = sessionJpaRepository.saveAndFlush(
-        Session(
-            userId = requireNotNull(user.id),
-            token = refreshTokenGenerator.hash(rawToken),
-            expiresAt = Instant.now().plusSeconds(3_600),
-            previousToken = previousRaw?.let { refreshTokenGenerator.hash(it) },
-            previousTokenExpiresAt = previousRaw?.let { previousGraceUntil },
-        ),
-    )
+    private fun sessionOf(user: com.heymoa.user.domain.User, rawToken: String, previousRaw: String? = null) =
+        sessionJpaRepository.saveAndFlush(
+            Session(
+                userId = requireNotNull(user.id),
+                token = refreshTokenGenerator.hash(rawToken),
+                expiresAt = Instant.now().plusSeconds(3_600),
+                previousToken = previousRaw?.let { refreshTokenGenerator.hash(it) },
+            ),
+        )
 
     @Test
     fun `유효한 리프레시 쿠키는 같은 값의 리프레시 쿠키를 남은 수명으로 다시 내리고 access 쿠키를 새로 발급한다`() {
@@ -108,36 +103,22 @@ class AuthControllerApiTest(
     }
 
     @Test
-    fun `배포 직전 회전의 경쟁 유예 안에서는 현재 토큰 뒤에 온 직전 토큰도 받는다`() {
+    fun `현재 토큰이 다녀간 뒤에도 직전 토큰으로 같은 값을 다시 받는다`() {
         val user = fixtures.user("테스트 사용자")
-        val currentRaw = "just-delivered-current"
+        val currentRaw = "delivered-current"
         val staleRaw = "in-flight-previous"
-        sessionOf(user, currentRaw, previousRaw = staleRaw, previousGraceUntil = Instant.now().plusSeconds(60))
+        val session = sessionOf(user, currentRaw, previousRaw = staleRaw)
 
         refresh(currentRaw).then().statusCode(200)
 
-        // 다른 탭이 현재 값이 심기기 전에 보낸 요청이 뒤늦게 도착한다.
+        // 현재 값이 심기기 전에 다른 탭이 보낸 요청이 뒤늦게 도착한다. 별칭을 지웠다면 여기서 로그아웃이다.
         val cookies = refresh(staleRaw)
             .then()
             .statusCode(200)
             .extract().headers().getValues(HttpHeaders.SET_COOKIE)
         assertThat(cookies.refreshCookie().cookieValue()).isEqualTo(staleRaw)
-    }
-
-    @Test
-    fun `경쟁 유예가 지난 뒤 현재 토큰이 오면 직전 토큰 별칭을 거둔다`() {
-        val user = fixtures.user("테스트 사용자")
-        val currentRaw = "delivered-current"
-        val staleRaw = "forgotten-previous"
-        val session = sessionOf(user, currentRaw, previousRaw = staleRaw)
-
-        refresh(currentRaw).then().statusCode(200)
-
-        assertThat(sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow().previousToken).isNull()
-        refresh(staleRaw)
-            .then()
-            .statusCode(401)
-            .body("error.code", equalTo("INVALID_REFRESH_TOKEN"))
+        assertThat(sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow().previousToken)
+            .isEqualTo(refreshTokenGenerator.hash(staleRaw))
     }
 
     @Test

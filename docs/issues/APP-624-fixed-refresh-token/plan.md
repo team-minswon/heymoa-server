@@ -20,10 +20,10 @@
 
 | 파일 | 지금 | 뒤 |
 |---|---|---|
-| `auth/domain/Session.kt` | `rotate`·`reissueUndelivered`·`acceptsPreviousToken*` | `extend`·`forgetPreviousToken`. 생성자에 `previousToken`(전환기 별칭). previous 3열 매핑은 남긴다 |
-| `auth/application/RefreshTokensService.kt` | 회전 / 유예 / 복구창 세 경로 | 현재·직전 어느 값이든 같은 경로: 폐기·만료·절대 상한 검사 → 슬라이딩 → 현재면 별칭 거둠 → 같은 원문 반환 |
+| `auth/domain/Session.kt` | `rotate`·`reissueUndelivered`·`acceptsPreviousToken*` | `extend`. 생성자에 `previousToken`(전환기 별칭, 세션이 사는 동안 유지). previous 3열 매핑은 남긴다 |
+| `auth/application/RefreshTokensService.kt` | 회전 / 유예 / 복구창 세 경로 | 현재·직전 어느 값이든 같은 경로: 폐기·만료·절대 상한 검사 → 슬라이딩 → 같은 원문 반환. 별칭은 거두지 않는다(Codex P2 두 번 — 진행 중 요청과 응답 순서 역전) |
 | `auth/application/dto/RefreshTokensResult.kt` | `refreshToken: String?` | `refreshToken: String`, `refreshTokenExpiresAt: Instant` |
-| `auth/presentation/api/AuthCookieWriter.kt` | refresh 쿠키 Max-Age 고정 ttl | `maxAge` 파라미터(기본 ttl) |
+| `auth/presentation/api/AuthCookieWriter.kt` | refresh 쿠키 Max-Age 고정 ttl | `maxAge` 를 받는 오버로드(기본 파라미터는 mockk 가 mock 위에서 평가해 NPE) |
 | `auth/presentation/api/AuthController.kt` | refresh 쿠키를 조건부로 내림 | 항상 같은 값으로, Max-Age = 남은 수명 |
 | `common/.../AuthProperties.kt` · `application.yml` | `rotation-grace`·`heal-window` | `absolute-ttl` |
 | 테스트 넷 | 회전·유예·복구 검사 | 같은 값 재발급·Max-Age·응답 유실 뒤 재요청·별칭 전환·절대 상한·로그아웃 뒤 거부로 교체 |

@@ -13,11 +13,11 @@ class AuthCookieWriter(private val authProperties: AuthProperties) {
         maxAge = authProperties.accessToken.ttl,
     )
 
+    fun createRefreshTokenCookie(refreshToken: String): ResponseCookie =
+        createRefreshTokenCookie(refreshToken, authProperties.refreshToken.ttl)
+
     /** 갱신은 값은 그대로 두고 남은 수명만큼의 [maxAge] 로 다시 내린다 (APP-624). */
-    fun createRefreshTokenCookie(
-        refreshToken: String,
-        maxAge: Duration = authProperties.refreshToken.ttl,
-    ): ResponseCookie = createCookie(
+    fun createRefreshTokenCookie(refreshToken: String, maxAge: Duration): ResponseCookie = createCookie(
         cookie = authProperties.refreshToken.cookie,
         value = refreshToken,
         maxAge = maxAge,

@@ -34,7 +34,8 @@ class RefreshTokensService(
         val now = Instant.now()
         val hashedRefreshToken = refreshTokenGenerator.hash(rawRefreshToken)
 
-        // 직전 토큰은 회전하던 시절 응답을 잃은 브라우저가 든 값이다. 같은 세션의 별칭으로 받는다.
+        // 직전 토큰은 회전하던 시절 응답을 잃은 브라우저가 든 값이다. 같은 세션의 별칭으로 받고,
+        // 세션이 사는 동안 거두지 않는다 (Session.previousToken).
         val session = sessionRepository.findByTokenForUpdate(hashedRefreshToken)
             ?: sessionRepository.findByPreviousTokenForUpdate(hashedRefreshToken)
             ?: throw InvalidRefreshTokenException("리프레시 토큰에 해당하는 세션을 찾을 수 없습니다.")
@@ -47,10 +48,6 @@ class RefreshTokensService(
             )
         }
 
-        if (session.token == hashedRefreshToken && session.canForgetPreviousToken(now)) {
-            // 현재 값을 든 브라우저는 직전 값을 들고 있지 않다. 별칭을 거둔다.
-            session.forgetPreviousToken()
-        }
         val expiresAt = minOf(now.plus(authProperties.refreshToken.ttl), hardLimit)
         session.extend(expiresAt, command.ipAddress, command.userAgent)
 

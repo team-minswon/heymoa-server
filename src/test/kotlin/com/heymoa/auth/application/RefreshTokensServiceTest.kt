@@ -8,7 +8,6 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.comparables.shouldBeLessThan
-import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import io.mockk.clearMocks
 import io.mockk.every
@@ -42,7 +41,6 @@ class RefreshTokensServiceTest :
         // createdAt 은 저장될 때 채워진다. 여기서는 저장이 없으니 직접 둔다 — 절대 상한의 기준점이다.
         fun session(
             previousToken: String? = null,
-            previousTokenExpiresAt: Instant? = Instant.now().minusSeconds(1),
             createdAt: Instant = Instant.now().minus(Duration.ofDays(1)),
             expiresAt: Instant = Instant.now().plusSeconds(3_600),
         ) = Session(
@@ -50,7 +48,6 @@ class RefreshTokensServiceTest :
             token = "current-hash",
             expiresAt = expiresAt,
             previousToken = previousToken,
-            previousTokenExpiresAt = previousTokenExpiresAt,
         ).also { ReflectionTestUtils.setField(it, "createdAt", createdAt) }
 
         fun presentsCurrentToken(session: Session) {
@@ -85,26 +82,13 @@ class RefreshTokensServiceTest :
                 verify(exactly = 0) { refreshTokenGenerator.generate() }
             }
 
-            it("경쟁 유예가 지난 직전 토큰 별칭을 거둔다") {
+            it("직전 토큰 별칭이 남아 있어도 거두지 않는다") {
                 val session = session(previousToken = "previous-hash")
                 presentsCurrentToken(session)
 
                 service(RefreshTokensCommand("raw-token", null, null))
 
-                // 쿠키 저장소는 브라우저당 하나다. 현재 값을 든 브라우저는 직전 값을 들고 있지 않다.
-                session.previousToken.shouldBeNull()
-            }
-
-            it("경쟁 유예 안이면 별칭을 아직 거두지 않는다") {
-                // 배포 직전 회전이 현재 값을 심었어도, 다른 탭이 먼저 보낸 요청은 직전 값을 들고 뒤늦게 온다.
-                val session = session(
-                    previousToken = "previous-hash",
-                    previousTokenExpiresAt = Instant.now().plusSeconds(60),
-                )
-                presentsCurrentToken(session)
-
-                service(RefreshTokensCommand("raw-token", null, null))
-
+                // 지우면 그 전에 다른 탭이 보낸 직전 값 요청이 뒤늦게 도착해 401 로 끝난다.
                 session.previousToken shouldBe "previous-hash"
             }
 
