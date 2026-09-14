@@ -7,7 +7,6 @@ import com.heymoa.diarization.application.exception.TranscriptSegmentNotFoundExc
 import com.heymoa.diarization.domain.SegmentSpeakerAssignment
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.NoteParticipantJoinHandler
-import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -26,7 +25,6 @@ import org.springframework.transaction.annotation.Transactional
 @Service
 class AssignSegmentSpeakerService(
     private val noteAccessHandler: NoteAccessHandler,
-    private val participantRepository: NoteParticipantRepository,
     private val participantJoinHandler: NoteParticipantJoinHandler,
     private val segmentRepository: TranscriptSegmentRepository,
     private val assignmentRepository: SegmentSpeakerAssignmentRepository,

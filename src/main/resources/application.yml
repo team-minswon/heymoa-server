@@ -75,6 +75,15 @@ invitation:
     from: no-reply@heymoa.app
     region: ap-northeast-2
 
+outbox:
+  publish:
+    # 아웃박스를 훑어 내보내는 주기. **커밋 직후 깨우는 경로를 두지 않으므로 이 값이 곧 발송
+    # 지연의 상한**이다. 깨우는 경로는 executor 하나이거나 요청 스레드에서 외부 왕복을 기다리는
+    # 것 둘 중 하나인데, 주기를 짧게 잡으면 둘 다 없이 끝난다.
+    interval: PT10S
+    # 한 tick 에 내보내는 최대 건수. 한 건이 한 트랜잭션이라 이 값이 곧 tick 당 최대 왕복 수다.
+    batch: 100
+
 transcript-analysis:
   apply:
     # delta·판·인용에 붙는 metadata 하나의 상한. 서버는 안을 해석하지 않고 크기만 본다.
