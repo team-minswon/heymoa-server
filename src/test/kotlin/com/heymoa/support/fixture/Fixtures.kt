@@ -85,6 +85,14 @@ class Fixtures(
     fun project(workspace: Workspace, name: String = "출시"): Project =
         projectJpaRepository.saveAndFlush(Project.create(requireNotNull(workspace.id), name))
 
+    /**
+     * 설명을 붙여 설명 판을 하나 올립니다. `UpdateProjectService` 로 같은 전제를 만들면 개념 요약 계기가 같이 돌아,
+     * 요약 요청 행과 heymoa-ai 왕복이 검사와 경쟁합니다.
+     */
+    fun description(projectId: String, description: String = "저장한 설명"): Project = projectJpaRepository.saveAndFlush(
+        projectJpaRepository.findById(projectId).orElseThrow().apply { update(name, description) },
+    )
+
     fun note(project: Project, title: String = "회의"): Note =
         noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), title))
 
