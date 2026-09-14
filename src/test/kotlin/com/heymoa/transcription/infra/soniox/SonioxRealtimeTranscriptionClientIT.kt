@@ -124,6 +124,7 @@ class SonioxRealtimeTranscriptionClientIT {
             finalDrainTimeout = Duration.ofSeconds(10),
             keepalive = TranscriptionProperties.KeepaliveProperties(
                 enabled = true,
+                interval = Duration.ofSeconds(3),
                 idleAfter = Duration.ofSeconds(8),
                 maxIdle = Duration.ofMinutes(5),
             ),
