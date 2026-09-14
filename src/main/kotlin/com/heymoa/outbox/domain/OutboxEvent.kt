@@ -39,6 +39,7 @@ class OutboxEvent private constructor(
     @Type(JsonType::class)
     @Column(columnDefinition = "jsonb", nullable = false, updatable = false)
     val payload: Map<String, Any?>,
+    now: Instant,
 ) : AuditableEntity() {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -57,8 +58,12 @@ class OutboxEvent private constructor(
     var lastError: String? = null
         protected set
 
+    /**
+     * poller 가 **이 값으로 정렬한다.** 그래서 만들 때부터 실제 시각이어야 한다 -- 상수를
+     * 넣으면 백오프로 밀린 행이 그 뒤에 들어온 신규 행에 영원히 추월당한다.
+     */
     @Column(nullable = false)
-    var nextAttemptAt: Instant = Instant.EPOCH
+    var nextAttemptAt: Instant = now
         protected set
 
     @Column
@@ -113,7 +118,12 @@ class OutboxEvent private constructor(
         private fun backoff(retryCount: Int): Duration =
             minOf(BASE_BACKOFF.multipliedBy(1L shl (retryCount - 1)), MAX_BACKOFF)
 
-        fun of(eventType: String, aggregateId: String, groupKey: String? = null, payload: Map<String, Any?>) =
-            OutboxEvent(eventType, groupKey, aggregateId, payload)
+        fun of(
+            eventType: String,
+            aggregateId: String,
+            groupKey: String? = null,
+            payload: Map<String, Any?>,
+            now: Instant,
+        ) = OutboxEvent(eventType, groupKey, aggregateId, payload, now)
     }
 }

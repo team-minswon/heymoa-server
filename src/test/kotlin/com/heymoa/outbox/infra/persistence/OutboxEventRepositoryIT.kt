@@ -25,8 +25,12 @@ class OutboxEventRepositoryIT(
     private val repository: OutboxEventRepository,
     private val transactionTemplate: TransactionTemplate,
 ) : AbstractIntegrationTest() {
-    private fun save(aggregateId: String = "AGG0000000001", type: String = "TEST_EVENT") = requireNotNull(
-        repository.save(OutboxEvent.of(type, aggregateId, payload = mapOf("id" to aggregateId))).id,
+    private fun save(
+        aggregateId: String = "AGG0000000001",
+        type: String = "TEST_EVENT",
+        now: Instant = Instant.now(),
+    ) = requireNotNull(
+        repository.save(OutboxEvent.of(type, aggregateId, payload = mapOf("id" to aggregateId), now = now)).id,
     )
 
     private fun <T> inTx(block: () -> T): T = transactionTemplate.execute { block() }!!
@@ -70,6 +74,22 @@ class OutboxEventRepositoryIT(
 
         val far = now.plusSeconds(86_400)
         assertThat(inTx { repository.claimPending(far, 10) }).isEmpty()
+    }
+
+    /**
+     * 백오프가 끝난 행은 **그 사이 들어온 신규 행보다 먼저** 집힌다. `nextAttemptAt` 이 정렬
+     * 키라, 만들 때 넣는 값이 실제 시각이 아니면 신규가 늘 앞에 서서 밀린 행이 굶는다.
+     */
+    @Test
+    fun `밀린 행이 나중에 들어온 신규 행에 안 밀린다`() {
+        val t0 = Instant.now()
+        val failed = save(now = t0)
+        inTx { repository.claimPending(t0, 10).single().markFailed("Boom", t0) }
+        val fresh = save("AGG0000000002", now = t0.plusSeconds(60))
+
+        val claimed = inTx { repository.claimPending(t0.plusSeconds(120), 10) }
+
+        assertThat(claimed.map { it.id }).containsExactly(failed, fresh)
     }
 
     @Test
