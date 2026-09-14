@@ -11,8 +11,9 @@
 -- 값 규칙(enum 값 집합, 판 > 0, 종류별 필수 열)은 DB 가 아니라 도메인이 지킨다.
 --
 -- 되돌리기: 기존 행을 덮는 문장이 없다. 아래 표를 지우고 열을 빼면 V45 상태다.
---   DROP TABLE knowledge_relation_evidence, knowledge_relations, meeting_review_item_citations, meeting_review_items,
---     meeting_reviews, project_task_revisions, project_tasks, meeting_approvals,
+--   DROP TABLE knowledge_relation_evidence, knowledge_relations, meeting_review_item_decisions,
+--     meeting_review_item_citations, meeting_review_items, meeting_reviews, project_task_revisions, project_tasks,
+--     meeting_approvals,
 --     project_summary_statement_source_evidence, project_summary_statement_sources, project_summary_statements,
 --     project_concept_summaries, project_analysis_requests, meeting_analysis_requests, diarization_segment_mappings,
 --     note_agendas;
@@ -192,6 +193,18 @@ CREATE TABLE meeting_review_item_citations
   CONSTRAINT fk_meeting_review_item_citations_item
     FOREIGN KEY (item_id) REFERENCES meeting_review_items (item_id) ON DELETE CASCADE,
   CONSTRAINT fk_meeting_review_item_citations_segment FOREIGN KEY (segment_id) REFERENCES transcript_segments (id)
+);
+
+-- 분석 제안에 사람이 고른 선택. 제안은 callback 원문에만 있어 대상(대체는 노드, 할 일 변경은 할 일) id 로 가리킨다.
+CREATE TABLE meeting_review_item_decisions
+(
+  item_id   VARCHAR(13) NOT NULL,
+  target_id VARCHAR(13) NOT NULL,
+  decision  VARCHAR(16) NOT NULL,
+
+  CONSTRAINT pk_meeting_review_item_decisions PRIMARY KEY (item_id, target_id),
+  CONSTRAINT fk_meeting_review_item_decisions_item
+    FOREIGN KEY (item_id) REFERENCES meeting_review_items (item_id) ON DELETE CASCADE
 );
 
 -- 지식 관계. 끝점은 종류(NODE·TASK)와 id 이고 판은 두지 않는다 — 조회가 끝점의 현재 판으로 채운다.

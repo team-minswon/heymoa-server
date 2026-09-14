@@ -119,7 +119,12 @@ class MeetingReviewControllerApiTest(
         )
         val itemId = added.items.single().itemId
         val path = "/v1/notes/${f.noteId}/meeting-review/items/$itemId"
+        val target = TSID.Factory.getTsid()
         for (change in listOf(
+            "\"decisions\":null",
+            "\"decisions\":[{\"targetId\":\"not-a-tsid\",\"decision\":\"END\"}]",
+            "\"decisions\":[{\"targetId\":\"$target\"}]",
+            "\"decisions\":[{\"targetId\":\"$target\",\"decision\":\"END\"},{\"targetId\":\"$target\",\"decision\":\"KEEP\"}]",
             "\"content\":null",
             "\"included\":null",
             "\"content\":\" \"",

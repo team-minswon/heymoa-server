@@ -1,5 +1,6 @@
 package com.heymoa.analysis.presentation.api
 
+import com.heymoa.analysis.domain.MeetingSuggestionDecision
 import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
@@ -61,6 +62,11 @@ internal object MeetingReviewDocumentation {
         text("data.items[].replacements[].kind", "AI 관계 종류. 서버는 해석하지 않습니다"),
         text("data.items[].replacements[].label", "관계 이름"),
         text("data.items[].replacements[].reason", "제안 이유"),
+        decision(
+            "data.items[].replacements[].decision",
+            "사람이 저장한 선택. 끝내기 END·유지 KEEP, 안 골랐으면 null",
+            listOf(MeetingSuggestionDecision.END, MeetingSuggestionDecision.KEEP),
+        ),
         fieldWithPath("data.items[].taskChanges")
             .description("최신 분석이 제안한 기존 할 일 변경. 받으려면 할 일 API 로 고칩니다")
             .type(JsonFieldType.ARRAY),
@@ -83,6 +89,11 @@ internal object MeetingReviewDocumentation {
             .docsField(JsonFieldType.OBJECT, optional = true, nullable = true, contractRequired = true),
         dueField("data.items[].taskChanges[].due.value", "바꿀 기한. null 이면 해제"),
         text("data.items[].taskChanges[].reason", "제안 이유"),
+        decision(
+            "data.items[].taskChanges[].decision",
+            "사람이 저장한 선택. 할 일 API 로 반영했으면 APPLIED·유지 KEEP, 안 골랐으면 null. APPLIED 는 기록일 뿐 할 일을 바꾸지 않습니다",
+            listOf(MeetingSuggestionDecision.APPLIED, MeetingSuggestionDecision.KEEP),
+        ),
     )
 
     fun add() = listOf(
@@ -128,7 +139,35 @@ internal object MeetingReviewDocumentation {
             keys = listOf("id", "label"),
         ),
         dueField("due", "생략 시 유지, null은 해제", request = true),
+        fieldWithPath("decisions").description("분석 제안에 대한 선택. 생략 시 모두 유지하고 준 대상만 바꿉니다. null은 거절합니다")
+            .docsField(JsonFieldType.ARRAY, optional = true),
+        tsidField(
+            "decisions[].targetId",
+            "대체 제안은 대상 노드 ID, 기존 할 일 변경 제안은 대상 할 일 ID. 같은 대상을 두 번 줄 수 없습니다",
+            DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID,
+            optional = true,
+            contractRequired = true,
+        ),
+        fieldWithPath("decisions[].decision")
+            .description("대체는 END·KEEP, 기존 할 일 변경은 APPLIED·KEEP. null 이면 선택을 지웁니다")
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                nullable = true,
+                contractRequired = true,
+                enumValues = MeetingSuggestionDecision.entries.map { it.name },
+            ),
     )
+
+    private fun decision(path: String, description: String, values: List<MeetingSuggestionDecision>) =
+        fieldWithPath(path).description(description)
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                nullable = true,
+                contractRequired = true,
+                enumValues = values.map { it.name },
+            )
 
     private fun number(path: String, description: String) = fieldWithPath(path).description(description)
         .docsField(JsonFieldType.NUMBER, format = "int64", minimum = 1)
