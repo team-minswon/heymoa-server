@@ -3,11 +3,13 @@ package com.heymoa.analysis.presentation.api
 import com.heymoa.analysis.application.AddMeetingReviewItemService
 import com.heymoa.analysis.application.AssigneeHandler
 import com.heymoa.analysis.application.GetMeetingReviewService
+import com.heymoa.analysis.application.GetMeetingReviewSummaryService
 import com.heymoa.analysis.application.MeetingReviewSuggestionHandler
 import com.heymoa.analysis.application.UpdateMeetingReviewItemService
 import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
 import com.heymoa.analysis.presentation.api.dto.AddMeetingReviewItemRequest
 import com.heymoa.analysis.presentation.api.dto.MeetingReviewResponse
+import com.heymoa.analysis.presentation.api.dto.MeetingReviewSummaryResponse
 import com.heymoa.analysis.presentation.api.dto.UpdateMeetingReviewItemRequest
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
@@ -32,6 +34,7 @@ class MeetingReviewController(
     private val update: UpdateMeetingReviewItemService,
     private val assignees: AssigneeHandler,
     private val suggestions: MeetingReviewSuggestionHandler,
+    private val getSummary: GetMeetingReviewSummaryService,
 ) {
     @GetMapping
     fun getMeetingReview(
@@ -39,6 +42,16 @@ class MeetingReviewController(
         @PathVariable noteId: TSID,
     ): ResponseEntity<AppResponse<MeetingReviewResponse>> =
         ResponseEntity.ok(AppResponse.success(response(noteId, get(principal.userId, noteId.toString()))))
+
+    @GetMapping("/summary")
+    fun getMeetingReviewSummary(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable noteId: TSID,
+    ): ResponseEntity<AppResponse<MeetingReviewSummaryResponse>> {
+        val id = noteId.toString()
+        val summary = getSummary(principal.userId, id)
+        return ResponseEntity.ok(AppResponse.success(MeetingReviewSummaryResponse.from(id, summary)))
+    }
 
     @PostMapping("/items")
     fun createMeetingReviewItem(

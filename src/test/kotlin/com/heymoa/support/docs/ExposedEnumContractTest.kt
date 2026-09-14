@@ -13,6 +13,7 @@ import com.heymoa.analysis.domain.MeetingEvaluationAxis
 import com.heymoa.analysis.domain.MeetingItemKind
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.domain.MeetingRelationJudgment
+import com.heymoa.analysis.domain.MeetingReviewSummaryStatus
 import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.notification.domain.NotificationType
@@ -69,6 +70,7 @@ class ExposedEnumContractTest {
             "REVIEWABLE",
             "CONFIRMED",
         )
+        assertThat(names<MeetingReviewSummaryStatus>()).containsExactly("SUCCEEDED", "FAILED", "NOT_AVAILABLE")
 
         assertThat(names<KnowledgeTaskStatus>()).containsExactly("OPEN", "COMPLETED", "CANCELLED")
         assertThat(names<AssigneeType>()).containsExactly("USER", "GUEST", "SPEAKER_LABEL")

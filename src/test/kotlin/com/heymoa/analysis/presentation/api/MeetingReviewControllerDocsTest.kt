@@ -6,6 +6,7 @@ import com.epages.restdocs.apispec.Schema
 import com.heymoa.analysis.application.AddMeetingReviewItemService
 import com.heymoa.analysis.application.AssigneeHandler
 import com.heymoa.analysis.application.GetMeetingReviewService
+import com.heymoa.analysis.application.GetMeetingReviewSummaryService
 import com.heymoa.analysis.application.MeetingReviewSuggestionHandler
 import com.heymoa.analysis.application.UpdateMeetingReviewItemService
 import com.heymoa.analysis.application.dto.AssigneeChange
@@ -65,6 +66,8 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
     @MockkBean private lateinit var assignees: AssigneeHandler
 
     @MockkBean private lateinit var suggestions: MeetingReviewSuggestionHandler
+
+    @MockkBean private lateinit var getSummary: GetMeetingReviewSummaryService
 
     private val due = LocalDate.parse("2026-09-18")
     private val snapshot = MeetingReviewSnapshot(

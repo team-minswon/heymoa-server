@@ -102,7 +102,8 @@ class Fixtures(
 
     /**
      * 회의 분석 요청 하나. 요청 본문은 [MeetingAnalysisRequestReader] 가, callback 은 [MeetingAnalysisResponseReader] 가
-     * 읽을 최소 모양이다. `callback = false` 면 종결 전 요청이다. RELATIONS 만 [relations] 로 바꿀 수 있다.
+     * 읽을 최소 모양이다. `callback = false` 면 종결 전 요청이다. RELATIONS 는 [relations] 로, SUMMARY 는 [summary] 로 상태를
+     * 바꿀 수 있고, [summary] 가 null 이면 SUMMARY 를 요청하지 않은 것이다.
      */
     fun meetingAnalysis(
         note: Note,
@@ -111,19 +112,24 @@ class Fixtures(
         callback: Boolean = true,
         relationsResult: String? = null,
         summaryResult: String? = null,
+        summary: MeetingRegionStatus? = summaryResult?.let { MeetingRegionStatus.SUCCEEDED },
     ): MeetingAnalysisRequest {
         val noteId = requireNotNull(note.id)
         val requestId = TSID.Factory.getTsid().toString()
-        val regions = if (summaryResult ==
-            null
-        ) {
+        val regions = if (summary == null) {
             """["RELATIONS","EVALUATION"]"""
         } else {
             """["RELATIONS","EVALUATION","SUMMARY"]"""
         }
-        val summaryRegion = summaryResult?.let {
-            """,{"region":"SUMMARY","status":"SUCCEEDED","resultVersion":"${TSID.Factory.getTsid()}","result":$it}"""
-        }.orEmpty()
+        val summaryRegion = when (summary) {
+            null -> ""
+
+            MeetingRegionStatus.SUCCEEDED ->
+                """,{"region":"SUMMARY","status":"SUCCEEDED","resultVersion":"${TSID.Factory.getTsid()}",""" +
+                    """"result":${requireNotNull(summaryResult)}}"""
+
+            else -> """,{"region":"SUMMARY","status":"FAILED","error":{"code":"MODEL","message":"fixture"}}"""
+        }
         val body = """{"requestId":"$requestId","requestedRegions":$regions,""" +
             """"inputs":{"noteId":"$noteId","projectId":"${note.projectId}","proposals":[],"utterances":[]}}"""
         val relationsRegion = if (relations == MeetingRegionStatus.SUCCEEDED) {

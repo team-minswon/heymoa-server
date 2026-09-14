@@ -3,6 +3,7 @@ package com.heymoa.analysis.presentation.api
 import com.heymoa.analysis.application.AddMeetingReviewItemService
 import com.heymoa.analysis.application.GetMeetingReviewService
 import com.heymoa.analysis.domain.Assignee
+import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.AbstractApiTest
@@ -43,6 +44,32 @@ class MeetingReviewControllerApiTest(
         val outsider = fixtures.memberWithNote()
         given().cookie(cookieName(), accessToken(member)).get(path).then().statusCode(200)
             .body("data.reviewId", org.hamcrest.Matchers.equalTo(review.id))
+        given().cookie(cookieName(), accessToken(outsider.user)).get(path).then().statusCode(404)
+    }
+
+    @Test
+    fun `요약 조회는 최신 분석 요청의 SUMMARY 영역 상태를 가르고 멤버가 아니면 찾을 수 없음으로 답합니다`() {
+        val f = fixtures.memberWithNote()
+        val path = "/v1/notes/${f.noteId}/meeting-review/summary"
+        given().cookie(cookieName(), accessToken(f.user)).get(path).then().statusCode(200)
+            .body("data.status", org.hamcrest.Matchers.equalTo("NOT_AVAILABLE"))
+            .body("data.topics.size()", org.hamcrest.Matchers.equalTo(0))
+
+        fixtures.meetingAnalysis(f.note, f.userId, relationsResult = RELATIONS, summary = MeetingRegionStatus.FAILED)
+        given().cookie(cookieName(), accessToken(f.user)).get(path).then().statusCode(200)
+            .body("data.status", org.hamcrest.Matchers.equalTo("FAILED"))
+            .body("data.headline", org.hamcrest.Matchers.nullValue())
+
+        fixtures.meetingReview(f.noteId)
+        fixtures.meetingAnalysis(f.note, f.userId, relationsResult = RELATIONS, summaryResult = SUMMARY)
+        given().cookie(cookieName(), accessToken(fixtures.addMember(f.workspace))).get(path).then().statusCode(200)
+            .body("data.status", org.hamcrest.Matchers.equalTo("SUCCEEDED"))
+            .body("data.resultVersion", org.hamcrest.Matchers.notNullValue())
+            .body("data.headline.text", org.hamcrest.Matchers.equalTo("회의를 정리했다"))
+            .body("data.headline.topics", org.hamcrest.Matchers.contains(1))
+            .body("data.topics[0].title", org.hamcrest.Matchers.equalTo("일정"))
+
+        val outsider = fixtures.memberWithNote()
         given().cookie(cookieName(), accessToken(outsider.user)).get(path).then().statusCode(404)
     }
 
@@ -120,5 +147,16 @@ class MeetingReviewControllerApiTest(
             .body("data.items[0].assignee.noteId", org.hamcrest.Matchers.equalTo(f.noteId))
             .body("data.items[0].assignee.label", org.hamcrest.Matchers.equalTo("S1"))
         assertThat(get(f.userId, f.noteId).items.single().included).isTrue()
+    }
+
+    private companion object {
+        const val RELATIONS = """{"contexts":[],"relations":[]}"""
+        const val SUMMARY =
+            """{"clusters":[{"ordinal":1,"agenda":null,"center":null,"members":[],"relations":[],"also":[],""" +
+                """"signals":{"proposals":0,"conclusions":0,"open":0,"agendaSequence":null}}],""" +
+                """"headline":{"text":"회의를 정리했다","clusters":[1]},""" +
+                """"lead":[{"text":"일정을 정했다","clusters":[1]}],""" +
+                """"paragraphs":[{"ordinal":1,"topic":"일정","slots":{"decisions":[],"actions":[],"issues":[],""" +
+                """"observations":[]},"sentences":[],"open":[]}]}"""
     }
 }
