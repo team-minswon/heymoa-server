@@ -4,5 +4,5 @@ package com.heymoa.analysis.domain
 enum class MeetingReviewRejectReason {
     CITATION_SEGMENT_UNKNOWN,
     ASSIGNEE_UNKNOWN,
-    ASSIGNEE_ON_NON_TASK,
+    ASSIGNEE_NOT_ALLOWED,
 }

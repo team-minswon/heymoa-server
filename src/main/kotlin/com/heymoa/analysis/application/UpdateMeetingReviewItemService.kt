@@ -4,9 +4,9 @@ import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
 import com.heymoa.analysis.application.dto.UpdateMeetingReviewItemCommand
 import com.heymoa.analysis.application.exception.MeetingReviewInvalidException
 import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
+import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.MeetingReviewRejectReason
 import com.heymoa.analysis.infra.MeetingReviewLifecycleLog
-import com.heymoa.proposal.domain.ProposalKind
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -26,8 +26,8 @@ class UpdateMeetingReviewItemService(
         val review = access.lockReview(userId, noteId)
         val item = review.items.singleOrNull { it.itemId == itemId } ?: throw MeetingReviewNotFoundException()
         val assignee = command.assignee?.value
-        if (item.kind != ProposalKind.ACTION_ITEM && (assignee != null || command.due?.value != null)) {
-            throw MeetingReviewInvalidException(MeetingReviewRejectReason.ASSIGNEE_ON_NON_TASK)
+        if (!MeetingReviewItem.acceptsAssignee(item.kind) && (assignee != null || command.due?.value != null)) {
+            throw MeetingReviewInvalidException(MeetingReviewRejectReason.ASSIGNEE_NOT_ALLOWED)
         }
         if (assignee != null && !assignees.assignableOnNote(userId, noteId, assignee)) {
             throw MeetingReviewInvalidException(MeetingReviewRejectReason.ASSIGNEE_UNKNOWN)

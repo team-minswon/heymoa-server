@@ -1,5 +1,6 @@
 package com.heymoa.project.application
 
+import com.heymoa.analysis.application.AddMeetingReviewItemService
 import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.MeetingRegionStatus
@@ -41,6 +42,7 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.time.Instant
+import java.time.LocalDate
 
 class ApproveMeetingReviewServiceIT(
     private val approve: ApproveMeetingReviewService,
@@ -57,6 +59,7 @@ class ApproveMeetingReviewServiceIT(
     private val fixtures: Fixtures,
     private val apply: ApplyTranscriptAnalysisRunService,
     private val ledger: ProposalViewerQueryDao,
+    private val add: AddMeetingReviewItemService,
 ) : AbstractIntegrationTest() {
     private lateinit var f: MemberWithNote
     private lateinit var segmentIds: List<String>
@@ -180,18 +183,42 @@ class ApproveMeetingReviewServiceIT(
         assertThat(reviews.findByNoteId(f.noteId)?.approvalId).isNull()
     }
 
+    @Test
+    fun `이슈에 담당·기한을 두고 확정해도 할 일이 생기지 않고 내부 지식 조회의 그 노드에는 담당·기한이 없다`() {
+        val added = add(
+            f.userId,
+            f.noteId,
+            review.revision,
+            ProposalKind.ISSUE,
+            "남은 이슈",
+            assignee = Assignee.user(f.userId),
+            due = LocalDate.parse("2026-09-30"),
+        )
+        val issue = added.items.single { it.kind == ProposalKind.ISSUE }
+
+        approve(command(revision = added.revision))
+
+        assertThat(tasks.findAll().map { it.content }).containsExactlyInAnyOrder("기존 업무", "새 업무")
+        assertThat(requireNotNull(knowledge.findNode(f.projectId, issue.itemId)).assignee)
+            .isEqualTo(Assignee.user(f.userId))
+        val node = knowledgeView.itemsByIds(f.projectId, listOf(issue.itemId)).single()
+        assertThat(node.assignee).isNull()
+        assertThat(node.due).isNull()
+    }
+
     private fun approvalVersion() =
         requireNotNull(projects.findByIdAndWorkspaceId(f.projectId, f.workspaceId)).approvalVersion
 
-    private fun command(endNodeIds: List<String> = emptyList()) = ApproveMeetingReviewCommand(
-        f.userId,
-        f.noteId,
-        TSID.Factory.getTsid().toString(),
-        requireNotNull(review.id),
-        review.revision,
-        endNodeIds,
-        "확정 본문",
-    )
+    private fun command(endNodeIds: List<String> = emptyList(), revision: Long = review.revision) =
+        ApproveMeetingReviewCommand(
+            f.userId,
+            f.noteId,
+            TSID.Factory.getTsid().toString(),
+            requireNotNull(review.id),
+            revision,
+            endNodeIds,
+            "확정 본문",
+        )
 
     @Test
     fun `확정은 이번 회의 명제에서 프로젝트의 기존 노드로 가는 분석 관계도 저장한다`() {

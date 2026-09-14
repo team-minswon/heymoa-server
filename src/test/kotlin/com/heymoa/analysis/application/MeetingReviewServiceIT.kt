@@ -6,6 +6,7 @@ import com.heymoa.analysis.application.dto.UpdateMeetingReviewItemCommand
 import com.heymoa.analysis.application.exception.MeetingReviewConflictException
 import com.heymoa.analysis.application.exception.MeetingReviewInvalidException
 import com.heymoa.analysis.domain.Assignee
+import com.heymoa.analysis.domain.MeetingReviewRejectReason
 import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.note.application.DeleteNoteService
 import com.heymoa.note.application.NoteRepository
@@ -85,6 +86,41 @@ class MeetingReviewServiceIT(
         assertThat(cleared.items.single().assignee).isNull()
         assertThat(cleared.items.single().due).isEqualTo(LocalDate.parse("2026-09-18"))
         assertThat(proposals.findAllByNoteId(f.noteId).proposals).isEmpty()
+    }
+
+    @Test
+    fun `이슈·질문은 담당·기한을 받고 할 일·이슈·질문이 아닌 항목의 담당·기한은 거절합니다`() {
+        val f = fixtures.memberWithNote()
+        f.note.startMeetingBy(f.userId)
+        f.note.endMeetingBy(f.userId, Instant.now())
+        notes.save(f.note)
+        val review = fixtures.meetingReview(f.noteId)
+        val due = LocalDate.parse("2026-09-30")
+        val issue = add(
+            f.userId,
+            f.noteId,
+            review.revision,
+            ProposalKind.ISSUE,
+            "남은 이슈",
+            assignee = Assignee.user(f.userId),
+            due = due,
+        )
+        val question = add(f.userId, f.noteId, issue.revision, ProposalKind.QUESTION, "열린 질문")
+        val questionItem = question.items.single { it.kind == ProposalKind.QUESTION }
+
+        val assigned = update(
+            f.userId,
+            f.noteId,
+            questionItem.itemId,
+            UpdateMeetingReviewItemCommand(question.revision, questionItem.revision, due = DueChange(due)),
+        )
+
+        assertThat(assigned.items.single { it.kind == ProposalKind.ISSUE }.assignee).isEqualTo(Assignee.user(f.userId))
+        assertThat(assigned.items.single { it.kind == ProposalKind.QUESTION }.due).isEqualTo(due)
+        assertThatThrownBy { add(f.userId, f.noteId, assigned.revision, ProposalKind.DECISION, "결정", due = due) }
+            .isInstanceOfSatisfying(MeetingReviewInvalidException::class.java) {
+                assertThat(it.reasons).containsExactly(MeetingReviewRejectReason.ASSIGNEE_NOT_ALLOWED)
+            }
     }
 
     @Test
