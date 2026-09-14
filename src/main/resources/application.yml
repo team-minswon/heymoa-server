@@ -13,6 +13,10 @@ spring:
     aws:
       region:
         static: ${AWS_REGION:ap-northeast-2}
+      sqs:
+        # **기본값은 `CREATE` 다.** 없는 큐를 조용히 만들어 버려서, 이름을 오타 내면 아무도
+        # 안 읽는 빈 큐가 생기고 메시지가 거기로 사라진다. 큐는 사람이 만든다
+        queue-not-found-strategy: FAIL
   http:
     client:
       connect-timeout: 3s

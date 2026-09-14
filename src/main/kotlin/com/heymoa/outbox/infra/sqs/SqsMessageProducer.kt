@@ -24,9 +24,10 @@ class SqsMessageProducer(private val sqsTemplate: SqsTemplate, private val prope
         sqsTemplate.send { to ->
             to.queue(queue).payload(message)
             if (queue.endsWith(FIFO_SUFFIX)) {
-                // 같은 행을 두 번 보내도 5분 창 안이면 SQS 가 거른다
-                to.header(DEDUPLICATION_ID, message.eventId.toString())
-                command.groupKey?.let { to.header(GROUP_ID, it) }
+                // **전용 메서드를 쓴다.** 헤더 이름으로 넣으면 일반 메시지 속성이 되고,
+                // 템플릿은 그룹이 없다고 보고 임의 UUID 를 붙인다 -- 직렬화도 중복 제거도 안 된다
+                to.messageDeduplicationId(message.eventId.toString())
+                command.groupKey?.let { to.messageGroupId(it) }
             }
         }
 
@@ -36,7 +37,5 @@ class SqsMessageProducer(private val sqsTemplate: SqsTemplate, private val prope
 
     companion object {
         private const val FIFO_SUFFIX = ".fifo"
-        private const val DEDUPLICATION_ID = "message-deduplication-id"
-        private const val GROUP_ID = "message-group-id"
     }
 }
