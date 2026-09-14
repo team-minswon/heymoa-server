@@ -1,6 +1,22 @@
 spring:
   profiles:
     default: local
+  autoconfigure:
+    exclude:
+      # **`starter-sqs` 가 autoconfigure 를 통째로 끌고 온다.** 그 안의 S3 자동설정이
+      # `@ConditionalOnClass(S3Client)` 인데 이 레포에 SDK 의 s3 가 있어 그냥 뜬다.
+      # S3 어댑터들은 클라이언트를 자기 안에서 만드므로 그 빈은 아무도 안 쓰고, 대신
+      # 컨텍스트마다 하나씩 생기고 리전을 스스로 찾다 기동을 깰 수 있다. SES 는
+      # `SesClient`(v1) 를 보는데 우리는 `SesV2Client` 라 애초에 안 뜬다
+      - io.awspring.cloud.autoconfigure.s3.S3AutoConfiguration
+  cloud:
+    aws:
+      region:
+        static: ${AWS_REGION:ap-northeast-2}
+      sqs:
+        # **기본값은 `CREATE` 다.** 없는 큐를 조용히 만들어 버려서, 이름을 오타 내면 아무도
+        # 안 읽는 빈 큐가 생기고 메시지가 거기로 사라진다. 큐는 사람이 만든다
+        queue-not-found-strategy: FAIL
   http:
     client:
       connect-timeout: 3s
@@ -244,3 +260,12 @@ logging:
     # IP·User-Agent는 MDC에 있지만 패턴에 안 넣는다 — 모든 줄에 붙이면 부피가 다시 늘고
     # IP는 개인정보에 가깝다. 필요한 자리에서만 꺼내 쓴다.
     level: "%5p [%X{requestId:-}]"
+
+aws:
+  sqs:
+    # 논리 이름 → 실제 큐 이름. 큐·DLQ·IAM 은 APP-589 가 만들어 두었다
+    queues:
+      outbound: ${SQS_QUEUE_OUTBOUND:heymoa-outbound}
+      media: ${SQS_QUEUE_MEDIA:heymoa-media}
+    listener:
+      enabled: true

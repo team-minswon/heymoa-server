@@ -36,7 +36,10 @@ val ktlintVersion = "1.8.0"
 val hypersistenceUtilsVersion = "3.15.4"
 val restdocsApiSpecVersion = "0.19.4"
 val mockWebServerVersion = "4.12.0"
-val awsSdkVersion = "2.31.24"
+// spring-cloud-aws 3.4.2 의 BOM 이 핀하는 값과 같다. 둘이 다르면 Gradle 이 높은 쪽을
+// 고르므로 눈에 안 보이게 올라간다 -- 여기서 맞춰 둔다
+val awsSdkVersion = "2.31.78"
+val springCloudAwsVersion = "3.4.2"
 val jsonCanonicalizationVersion = "1.1"
 
 dependencies {
@@ -66,6 +69,11 @@ dependencies {
     implementation(platform("software.amazon.awssdk:bom:$awsSdkVersion"))
     implementation("software.amazon.awssdk:sesv2")
     implementation("software.amazon.awssdk:s3")
+
+    // SQS 만 spring-cloud-aws 를 쓴다. SES·S3 는 raw SDK 그대로다 -- 이쪽 SES 모듈은 아직
+    // v1(`SesClient`) 이고 우리는 `SesV2Client` 를 쓴다
+    implementation(platform("io.awspring.cloud:spring-cloud-aws-dependencies:$springCloudAwsVersion"))
+    implementation("io.awspring.cloud:spring-cloud-aws-starter-sqs")
 
     implementation("org.flywaydb:flyway-core")
     implementation("org.flywaydb:flyway-database-postgresql")
@@ -123,6 +131,12 @@ spotless {
 
 tasks.named<Test>("test") {
     useJUnitPlatform()
+
+    // **안 주면 Gradle 워커가 512m 을 박는다.** 빈 프로젝트로 재현해 확인했다. 이 스위트는
+    // Spring 컨텍스트를 여러 벌 캐시하고 그것들이 JVM 이 끝날 때까지 안 닫히므로, 클래스패스가
+    // 조금만 늘어도 컨텍스트를 하나 더 만들다 OutOfMemoryError 로 죽는다.
+    // `-XX:MaxRAMPercentage` 로는 안 된다 -- 워커가 주는 `-Xmx` 가 이긴다.
+    maxHeapSize = "2g"
 
     // WebSocket 계약 테스트가 루트 asyncapi.yml을 직접 읽는다. 입력으로 선언하지 않으면
     // 계약만 고쳤을 때 :test가 UP-TO-DATE로 건너뛰어, 정작 필요한 순간에 안 돈다.
