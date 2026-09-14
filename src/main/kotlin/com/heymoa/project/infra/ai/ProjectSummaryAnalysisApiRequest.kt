@@ -9,5 +9,5 @@ data class ProjectSummaryAnalysisApiRequest(
     val purpose: ProjectAnalysisPurpose = ProjectAnalysisPurpose.CONCEPT_SUMMARY,
     val previousRunId: String? = null,
 ) {
-    data class Inputs(val project: ProjectAnalysisProjectInput, val meeting: Nothing? = null)
+    data class Inputs(val project: ProjectAnalysisProjectInput)
 }
