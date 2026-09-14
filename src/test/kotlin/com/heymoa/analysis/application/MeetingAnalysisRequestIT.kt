@@ -323,6 +323,25 @@ class MeetingAnalysisRequestIT(
             .isEqualTo(requireNotNull(projectRepository.findById(fixture.projectId)).approvalVersion)
     }
 
+    @Test
+    fun `화자 분리 잡 없이 끝난 회의는 화자 정보 없이 요청합니다`() {
+        val fixture = fixtures.memberWithNote()
+        val note = requireNotNull(notes.findById(fixture.noteId))
+        note.startMeetingBy(fixture.userId)
+        note.endMeetingBy(fixture.userId, Instant.now())
+        notes.save(note)
+        val session = sessions.save(TranscriptionSession.create(fixture.noteId, Instant.now()))
+        segments.save(TranscriptSegment.create(requireNotNull(session.id), fixture.noteId, 1, "화자 없는 발화", 0, 1_000))
+
+        val input = mapper.readTree(capture(fixture.userId, fixture.noteId, TestTsid.of("no-speakers")))["inputs"]
+
+        fun JsonNode.absent(field: String) = path(field).let { it.isNull || it.isMissingNode }
+        assertThat(input["read"]["speakersProcessed"].booleanValue()).isFalse()
+        assertThat(input["read"].absent("speakerSourceSegmentIds")).isTrue()
+        assertThat(input["utterances"].single().absent("speakerId")).isTrue()
+        assertThat(input["speakers"]).isEmpty()
+    }
+
     private fun response(requestBody: String, terminal: Boolean): ObjectNode =
         meetingAnalysisResponse(mapper, requestBody, terminal)
 
