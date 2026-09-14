@@ -1,6 +1,7 @@
 package com.heymoa.outbox.infra.sqs
 
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.heymoa.outbox.application.Destination
 import com.heymoa.outbox.application.OutboxMessage
 import com.heymoa.outbox.application.ProduceMessageCommand
 import com.heymoa.support.sqs.MiniStackContainer
@@ -169,7 +170,7 @@ class SqsRoundTripIT {
     )
 
     companion object {
-        private const val DESTINATION = "outbound"
+        private const val DESTINATION = Destination.OUTBOUND
         private val TIMEOUT: Duration = Duration.ofSeconds(30)
 
         /** 컨테이너가 만드는 큐의 visibility(1초)보다 넉넉히 길다. 재배달이 있었다면 이 사이에 온다. */

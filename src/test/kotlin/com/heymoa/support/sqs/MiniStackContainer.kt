@@ -10,14 +10,9 @@ import software.amazon.awssdk.services.sqs.model.QueueAttributeName
 import java.net.URI
 
 /**
- * SQS 왕복을 실제 소켓으로 보는 컨테이너.
+ * SQS 왕복을 실제 소켓으로 보는 컨테이너. 고른 근거는 docs 의 「통합 테스트」에 있다.
  *
- * **LocalStack 이 아니다.** 최신 LocalStack 은 `LOCALSTACK_AUTH_TOKEN` 없이 종료되고
- * (exit 55), 토큰 없이 뜨는 `4` 태그는 2026-02 에 멈췄다. MiniStack 은 MIT 이고 같은 포트·
- * 같은 계정 번호·같은 `_localstack/health` 를 쓴다. 고른 근거는 docs 의 「통합 테스트」에 있다.
- *
- * **ElasticMQ 도 아니다.** `GetQueueUrl` 이 컨테이너 내부 포트(`:9324`)를 돌려줘서, 이름으로
- * 큐를 찾는 `@SqsListener` 가 못 닿는 URL 을 받는다.
+ * **태그를 정확히 박는다.** 신생 프로젝트라 움직이는 `latest` 를 쓰지 않는다.
  */
 object MiniStackContainer {
     private const val PORT = 4566

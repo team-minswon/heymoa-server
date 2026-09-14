@@ -57,8 +57,8 @@ class CreateWorkspaceInvitationService(
             workspaceInvitationRepository.save(existing)
         }
 
-        // 이 토큰은 버려진다 -- 링크에 실릴 토큰은 보내는 쪽이 발급한다(InvitationEmailDispatcher).
-        // 여기서 발급하는 것은 token_digest 가 NOT NULL 이기 때문이다
+        // 이 토큰은 버려진다 -- 링크에 실릴 토큰은 InvitationEmailConsumer 가 발송 직전에
+        // 발급한다. 여기서 만드는 것은 token_digest 가 NOT NULL 이기 때문이다
         val issued = invitationTokenCodec.issue()
         val expiresAt = clock.instant().plus(EXPIRY)
         val invitation = try {
@@ -91,7 +91,8 @@ class CreateWorkspaceInvitationService(
                 // **비워 두면 FIFO 로 옮길 때 그 값을 어디서 가져올지 다시 정해야 한다**
                 groupKey = command.workspaceId,
                 aggregateId = invitationId,
-                payload = mapOf("invitationId" to invitationId),
+                // 소비자는 aggregateId 만 읽는다. 같은 값을 두 곳에 넣지 않는다
+                payload = emptyMap(),
             ),
         )
 

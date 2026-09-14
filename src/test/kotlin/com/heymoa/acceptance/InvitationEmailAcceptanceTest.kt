@@ -1,9 +1,9 @@
 package com.heymoa.acceptance
 
-import com.heymoa.outbox.application.PublishOutboxHandler
 import com.heymoa.support.RecordingInvitationEmailSender
 import com.heymoa.support.acceptance.AbstractAcceptanceTest
 import com.heymoa.support.acceptance.WorkspaceSteps
+import com.heymoa.support.outbox.OutboxDrain
 import com.heymoa.workspace.application.InvitationEmail
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.hamcrest.Matchers.equalTo
@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test
 class InvitationEmailAcceptanceTest(
     private val 워크스페이스: WorkspaceSteps,
     private val recordingSender: RecordingInvitationEmailSender,
-    private val publishOutboxHandler: PublishOutboxHandler,
+    private val 아웃박스를_비운다: OutboxDrain,
 ) : AbstractAcceptanceTest() {
     @Test
     fun `미가입자 초대 이메일 링크로 가입 후 합류한다`() {
@@ -28,7 +28,7 @@ class InvitationEmailAcceptanceTest(
         val 제품팀 = 워크스페이스.워크스페이스를_만든다("제품팀")
         워크스페이스.참여시킨다(제품팀, 관리자, WorkspaceMemberRole.ADMIN)
         // 앞선 테스트가 큐에 남긴 발송이 reset 뒤에 도착해 엉뚱한 토큰을 집어가지 않게 먼저 비운다
-        발송이_끝나기를_기다린다()
+        아웃박스를_비운다()
         recordingSender.reset()
 
         // 가입하지 않은 이메일이어도 초대는 만들어진다 — 그것이 이 기능의 전부다
@@ -54,17 +54,8 @@ class InvitationEmailAcceptanceTest(
             .body("error.code", equalTo("INVITATION_NOT_PENDING"))
     }
 
-    /**
-     * 발송은 아웃박스 poller 가 한다. 주기를 기다리지 않고 **여기서 직접 비운다** --
-     * 검사가 시계에 안 매달린다.
-     */
-    private fun 발송이_끝나기를_기다린다() {
-        repeat(100) { if (!publishOutboxHandler.publishNext()) return }
-        throw AssertionError("아웃박스가 100건 안에 안 비었습니다")
-    }
-
     private fun 발송된_이메일(): InvitationEmail {
-        발송이_끝나기를_기다린다()
+        아웃박스를_비운다()
         return requireNotNull(recordingSender.lastEmail) { "발송 핸들러가 호출되지 않았습니다" }
     }
 }
