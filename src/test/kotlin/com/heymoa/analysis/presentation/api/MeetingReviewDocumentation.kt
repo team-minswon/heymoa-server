@@ -53,7 +53,7 @@ internal object MeetingReviewDocumentation {
         fieldWithPath("data.items[].originalProposalRef.revision").description("원본 명제 판")
             .docsField(JsonFieldType.NUMBER, format = "int64", minimum = 1, optional = true, contractRequired = true),
         fieldWithPath("data.items[].replacements")
-            .description("최신 분석이 제안한 대체(끝낼 옛 노드). 받으려면 확정 본문 endNodeIds 에 target.itemId 를 넣습니다")
+            .description("최신 분석이 제안한 대체(끝낼 옛 노드). 끝내려면 decisions 로 END 를 저장하고, 확정은 포함 항목의 END 대상만 끝냅니다")
             .type(JsonFieldType.ARRAY),
         fieldWithPath("data.items[].replacements[].target").description("끝내자고 제안한 이 프로젝트의 지식 노드와 그 출처")
             .type(JsonFieldType.OBJECT),

@@ -1,21 +1,21 @@
 package com.heymoa.project.application
 
 import com.heymoa.analysis.application.MeetingReviewRepository
+import com.heymoa.analysis.application.MeetingReviewSuggestionHandler
 import com.heymoa.analysis.application.dto.MeetingAnalysisReference
 import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
 import com.heymoa.analysis.domain.MeetingRelationJudgment
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
+import com.heymoa.analysis.domain.MeetingSuggestionDecision
 import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.project.application.dto.ApproveMeetingReviewCommand
 import com.heymoa.project.application.dto.MeetingApprovalResult
 import com.heymoa.project.application.event.ProjectKnowledgeChangedEvent
-import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeEndpointKind
 import com.heymoa.project.domain.KnowledgeRelation
-import com.heymoa.project.domain.MeetingApprovalConflictReason
 import com.heymoa.project.domain.ProjectTask
 import com.heymoa.project.domain.ProjectTaskRevision
 import com.heymoa.proposal.domain.ProposalKind
@@ -33,13 +33,14 @@ import java.time.Instant
  * 경합(직렬화 실패)은 [ApproveMeetingReviewService] 가 트랜잭션 밖에서 받습니다.
  *
  * 프로젝트 지식을 복사하지 않습니다. 할 일이 아닌 포함 항목은 확정되는 순간 그 자체로 지식 노드이고, 이전 회의의
- * 노드는 사람이 고른 것만 현재성을 끝냅니다.
+ * 노드는 사람이 검토에서 끝내기(END)로 저장한 것만 현재성을 끝냅니다.
  */
 @Component
 class ApproveMeetingReviewHandler(
     private val readBasis: ReadMeetingApprovalBasisHandler,
     private val reviews: MeetingReviewRepository,
     private val knowledge: ProjectKnowledgeRepository,
+    private val suggestions: MeetingReviewSuggestionHandler,
     private val record: RecordMeetingApprovalHandler,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
@@ -52,11 +53,13 @@ class ApproveMeetingReviewHandler(
         val basis = readBasis(command)
         val projectId = requireNotNull(basis.project.id)
         val review = reviews.findByNoteIdForUpdate(command.noteId) ?: throw MeetingReviewNotFoundException()
+        val included = basis.review.items.filter { item -> item.included }
+        val endNodeIds = chosenEnds(included, basis.relations)
+        var ended = 0
         val result = record(basis.project, review, command.requestId, command.requestedBy, command.requestBody) {
             val now = clock.instant()
-            val included = basis.review.items.filter { item -> item.included }
             val endpoints = included.associate { item -> item.itemId to promote(projectId, review, item, it) }
-            command.endNodeIds.forEach { nodeId -> end(projectId, nodeId, now, it) }
+            endNodeIds.forEach { nodeId -> if (end(projectId, nodeId, now, it)) ended++ }
             saveRelations(projectId, it, basis.relations, included, endpoints)
         }
         // 개념 요약은 승인 사실의 파생 설명이라 확정 조건이 아닙니다. 커밋 뒤 계기가 다시 요청합니다
@@ -67,10 +70,23 @@ class ApproveMeetingReviewHandler(
             projectId,
             result.approvalVersion,
             result.items.size,
-            command.endNodeIds.size,
+            ended,
             result.relationIds.size,
         )
         return result
+    }
+
+    /**
+     * 포함된 검토 항목의 현재 대체 제안 중 사람이 끝내기로 저장한 대상입니다. 제외된 항목은 노드가 되지 않아 대체할 것이 없고,
+     * 현재 제안에 없는 대상의 선택은 쓰지 않습니다.
+     */
+    private fun chosenEnds(included: List<MeetingReviewItem>, relations: MeetingRelationsResult): Set<String> {
+        val suggested = suggestions.suggestionsOf(relations, included)
+        return included.flatMap { item ->
+            val replaced = suggested[item.itemId]?.replacements.orEmpty().map { it.target.itemId }.toSet()
+            item.decisions.filter { it.decision == MeetingSuggestionDecision.END && it.targetId in replaced }
+                .map { it.targetId }
+        }.toSet()
     }
 
     /** 할 일 항목은 할 일로 승격해 그 할 일이, 나머지는 검토 항목 자신이 관계 끝점이 됩니다. */
@@ -90,12 +106,15 @@ class ApproveMeetingReviewHandler(
         return KnowledgeEndpoint(KnowledgeEndpointKind.TASK, taskId)
     }
 
-    private fun end(projectId: String, nodeId: String, at: Instant, approvalId: String) {
-        val node = knowledge.findNode(projectId, nodeId)
-        if (node == null || node.endedAt != null) {
-            throw ProjectKnowledgeConflictException(listOf(MeetingApprovalConflictReason.NODE_NOT_CURRENT))
-        }
+    /**
+     * 노드를 끝내고 끝냈으면 true 입니다. 다른 확정이 먼저 끝낸 노드는 처음 끝낸 확정을 유지하고 건너뜁니다. 대상은 수신이 이
+     * 프로젝트의 노드로 확인했으므로 없으면 불변식 위반입니다.
+     */
+    private fun end(projectId: String, nodeId: String, at: Instant, approvalId: String): Boolean {
+        val node = checkNotNull(knowledge.findNode(projectId, nodeId)) { "끝낼 노드가 이 프로젝트에 없습니다: nodeId=$nodeId" }
+        if (node.endedAt != null) return false
         node.end(at, approvalId)
+        return true
     }
 
     /**

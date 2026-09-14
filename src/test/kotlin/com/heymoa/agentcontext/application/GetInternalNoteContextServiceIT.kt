@@ -166,7 +166,6 @@ class GetInternalNoteContextServiceIT(
                 TSID.Factory.getTsid().toString(),
                 requireNotNull(review.id),
                 review.revision,
-                emptyList(),
                 "확정",
             ),
         )

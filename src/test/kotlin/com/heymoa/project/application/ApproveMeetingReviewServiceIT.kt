@@ -2,10 +2,14 @@ package com.heymoa.project.application
 
 import com.heymoa.analysis.application.AddMeetingReviewItemService
 import com.heymoa.analysis.application.MeetingReviewRepository
+import com.heymoa.analysis.application.UpdateMeetingReviewItemService
+import com.heymoa.analysis.application.dto.DecisionChange
+import com.heymoa.analysis.application.dto.UpdateMeetingReviewItemCommand
 import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
+import com.heymoa.analysis.domain.MeetingSuggestionDecision
 import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.note.application.NoteRepository
@@ -16,6 +20,7 @@ import com.heymoa.project.domain.KnowledgeEndpointKind
 import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.KnowledgeRelation
 import com.heymoa.project.domain.KnowledgeTaskStatus
+import com.heymoa.project.domain.MeetingApproval
 import com.heymoa.project.domain.ProjectTask
 import com.heymoa.project.infra.persistence.MeetingApprovalJpaRepository
 import com.heymoa.project.infra.persistence.ProjectTaskJpaRepository
@@ -41,6 +46,8 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 import java.time.LocalDate
 
@@ -60,10 +67,14 @@ class ApproveMeetingReviewServiceIT(
     private val apply: ApplyTranscriptAnalysisRunService,
     private val ledger: ProposalViewerQueryDao,
     private val add: AddMeetingReviewItemService,
+    private val update: UpdateMeetingReviewItemService,
+    private val transactionManager: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
     private lateinit var f: MemberWithNote
     private lateinit var segmentIds: List<String>
+    private lateinit var previous: MeetingApproval
     private lateinit var existing: KnowledgeReference
+    private lateinit var other: KnowledgeReference
     private lateinit var previousRelation: KnowledgeRelation
     private lateinit var review: MeetingReview
     private lateinit var action: MeetingReviewItem
@@ -74,9 +85,16 @@ class ApproveMeetingReviewServiceIT(
     fun prepare() {
         f = fixtures.memberWithNote()
         val previousNote = fixtures.note(f.project, "이전 회의")
-        val previous = fixtures.meetingApproval(f, previousNote)
-        existing = fixtures.approvedNodes(f, ProposalKind.DECISION to "기존 결정", note = previousNote, approval = previous)
-            .single()
+        previous = fixtures.meetingApproval(f, previousNote)
+        val nodes = fixtures.approvedNodes(
+            f,
+            ProposalKind.DECISION to "기존 결정",
+            ProposalKind.ISSUE to "기존 이슈",
+            note = previousNote,
+            approval = previous,
+        )
+        existing = nodes[0]
+        other = nodes[1]
         val previousTask = fixtures.task(f.projectId, "기존 업무")
         previousRelation = fixtures.knowledgeRelation(
             f.projectId,
@@ -133,9 +151,11 @@ class ApproveMeetingReviewServiceIT(
     }
 
     @Test
-    fun `확정하면 할 일을 승격하고 고른 옛 노드를 끝내며 분석 관계를 저장하고 같은 요청은 같은 결과로 수렴한다`() {
+    fun `확정하면 할 일을 승격하고 END 로 저장한 옛 노드를 끝내며 분석 관계를 저장하고 같은 요청은 같은 결과로 수렴한다`() {
         val before = approvalVersion()
-        val command = command(endNodeIds = listOf(existing.itemId))
+        analyzeWithReplacements(decision to existing)
+        val chosen = choose(decision, existing, MeetingSuggestionDecision.END)
+        val command = command(revision = chosen.revision)
 
         val result = approve(command)
 
@@ -149,10 +169,11 @@ class ApproveMeetingReviewServiceIT(
         assertThat(requireNotNull(knowledge.findNode(f.projectId, existing.itemId)).endedByApprovalId)
             .isEqualTo(command.requestId)
         assertThat(knowledgeView.relations(f.projectId).single { it.id == previousRelation.id }.current).isFalse()
-        val stored = knowledgeView.relations(f.projectId).filter { it.id in result.relationIds }
+        val stored = knowledgeView.relations(f.projectId).filter { it.id in result.relationIds && it.source == taskRef }
         assertThat(stored).singleElement().satisfies({
             assertThat(it.source).isEqualTo(taskRef)
-            assertThat(it.target).isEqualTo(KnowledgeReference(decision.itemId, decision.revision))
+            val chosenDecision = chosen.items.single { item -> item.itemId == decision.itemId }
+            assertThat(it.target).isEqualTo(KnowledgeReference(decision.itemId, chosenDecision.revision))
             assertThat(it.evidence).containsExactly(segmentIds[0])
         })
         assertThat(reviews.findByNoteId(f.noteId)?.approvalId).isEqualTo(command.requestId)
@@ -161,16 +182,31 @@ class ApproveMeetingReviewServiceIT(
     }
 
     @Test
-    fun `끝낼 노드가 이 프로젝트의 현재 노드가 아니면 아무것도 쓰지 않는다`() {
-        val before = approvalVersion()
+    fun `제외된 항목의 END 와 KEEP 으로 고른 대상은 끝내지 않는다`() {
+        analyzeWithReplacements(decision to existing, excluded to other)
+        val kept = choose(decision, existing, MeetingSuggestionDecision.KEEP)
+        val chosen = choose(excluded, other, MeetingSuggestionDecision.END, reviewVersion = kept.revision)
 
-        assertThatThrownBy { approve(command(endNodeIds = listOf(TSID.Factory.getTsid().toString()))) }
-            .isInstanceOf(ProjectKnowledgeConflictException::class.java)
+        approve(command(revision = chosen.revision))
 
-        assertThat(approvals.findByNoteId(f.noteId)).isNull()
-        assertThat(tasks.count()).isEqualTo(1)
-        assertThat(approvalVersion()).isEqualTo(before)
         assertThat(requireNotNull(knowledge.findNode(f.projectId, existing.itemId)).endedAt).isNull()
+        assertThat(requireNotNull(knowledge.findNode(f.projectId, other.itemId)).endedAt).isNull()
+    }
+
+    @Test
+    fun `다른 확정이 먼저 끝낸 노드에 END 가 저장돼 있어도 확정은 성공하고 처음 끝낸 확정을 유지한다`() {
+        analyzeWithReplacements(decision to existing)
+        val chosen = choose(decision, existing, MeetingSuggestionDecision.END)
+        TransactionTemplate(transactionManager).executeWithoutResult {
+            requireNotNull(knowledge.findNode(f.projectId, existing.itemId)).end(Instant.now(), previous.id)
+        }
+
+        val result = approve(command(revision = chosen.revision))
+
+        assertThat(approvals.findByNoteId(f.noteId)?.id).isNotNull()
+        assertThat(result.items).isNotEmpty()
+        assertThat(requireNotNull(knowledge.findNode(f.projectId, existing.itemId)).endedByApprovalId)
+            .isEqualTo(previous.id)
     }
 
     @Test
@@ -209,19 +245,48 @@ class ApproveMeetingReviewServiceIT(
     private fun approvalVersion() =
         requireNotNull(projects.findByIdAndWorkspaceId(f.projectId, f.workspaceId)).approvalVersion
 
-    private fun command(endNodeIds: List<String> = emptyList(), revision: Long = review.revision) =
-        ApproveMeetingReviewCommand(
+    private fun command(revision: Long = review.revision) = ApproveMeetingReviewCommand(
+        f.userId,
+        f.noteId,
+        TSID.Factory.getTsid().toString(),
+        requireNotNull(review.id),
+        revision,
+        "확정 본문",
+    )
+
+    /** 준비 때의 회의 안 관계에 더해, 출발 항목의 명제에서 옛 노드를 끝내자는 대체 제안을 싣은 최신 분석 요청. */
+    private fun analyzeWithReplacements(vararg replacements: Pair<MeetingReviewItem, KnowledgeReference>) =
+        fixtures.meetingAnalysis(
+            f.note,
             f.userId,
-            f.noteId,
-            TSID.Factory.getTsid().toString(),
-            requireNotNull(review.id),
-            revision,
-            endNodeIds,
-            "확정 본문",
+            relationsResult = relationsResult(
+                relation(action, decision, "PROPOSED", segmentIds[0]),
+                relation(decision, excluded, "PROPOSED", segmentIds[1]),
+                relation(decision, action, "UNCERTAIN", segmentIds[1]),
+                projectRelations = replacements.map { (source, target) ->
+                    projectRelation(source, target, segmentIds[1])
+                },
+            ),
         )
 
+    private fun choose(
+        item: MeetingReviewItem,
+        target: KnowledgeReference,
+        decision: MeetingSuggestionDecision,
+        reviewVersion: Long = review.revision,
+    ) = update(
+        f.userId,
+        f.noteId,
+        item.itemId,
+        UpdateMeetingReviewItemCommand(
+            reviewVersion,
+            item.revision,
+            decisions = listOf(DecisionChange(target.itemId, decision)),
+        ),
+    )
+
     @Test
-    fun `확정은 이번 회의 명제에서 프로젝트의 기존 노드로 가는 분석 관계도 저장한다`() {
+    fun `확정은 이번 회의 명제에서 프로젝트의 기존 노드로 가는 분석 관계를 저장하고 고르지 않은 대체는 끝내지 않는다`() {
         fixtures.meetingAnalysis(
             f.note,
             f.userId,
@@ -237,6 +302,7 @@ class ApproveMeetingReviewServiceIT(
             assertThat(it.target).isEqualTo(existing)
             assertThat(it.evidence).containsExactly(segmentIds[1])
         })
+        assertThat(requireNotNull(knowledge.findNode(f.projectId, existing.itemId)).endedAt).isNull()
     }
 
     private fun projectRelation(source: MeetingReviewItem, target: KnowledgeReference, segmentId: String) =
@@ -245,8 +311,9 @@ class ApproveMeetingReviewServiceIT(
             """"kind":"REPLACES","label":"대체","definitionVersion":1,"judgment":"PROPOSED","endsTarget":true,""" +
             """"reason":"회의에서 바꿈","conditions":null,"citations":["$segmentId"]}"""
 
-    private fun relationsResult(vararg relations: String) =
-        """{"contexts":[],"relations":[${relations.joinToString(",")}]}"""
+    private fun relationsResult(vararg relations: String, projectRelations: List<String> = emptyList()) =
+        """{"contexts":[],"relations":[${relations.joinToString(",")}],""" +
+            """"projectRelations":[${projectRelations.joinToString(",")}]}"""
 
     private fun relation(source: MeetingReviewItem, target: MeetingReviewItem, judgment: String, segmentId: String) =
         """{"source":${reference(source)},"target":${reference(target)},"kind":"DEPENDS_ON","label":"의존",""" +

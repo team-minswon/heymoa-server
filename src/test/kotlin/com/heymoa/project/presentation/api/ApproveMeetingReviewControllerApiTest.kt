@@ -73,7 +73,6 @@ class ApproveMeetingReviewControllerApiTest(
             "requestId" to id(),
             "reviewId" to review.id,
             "reviewRevision" to review.revision,
-            "endNodeIds" to emptyList<String>(),
         )
     }
 
@@ -88,7 +87,7 @@ class ApproveMeetingReviewControllerApiTest(
         val second = request(f.user, body).post(path()).then().statusCode(200).extract().body().asString()
         assertThat(second).isEqualTo(first)
         assertThat(approvals.count()).isEqualTo(1)
-        request(f.user, body + ("endNodeIds" to listOf(id()))).post(path()).then().statusCode(409)
+        request(f.user, body + ("reviewRevision" to 99)).post(path()).then().statusCode(409)
             .body("error.code", equalTo("PROJECT_KNOWLEDGE_CONFLICT"))
     }
 
@@ -99,7 +98,7 @@ class ApproveMeetingReviewControllerApiTest(
             .body("error.code", equalTo("NOT_MEETING_STARTER"))
         request(f.user, body + ("reviewRevision" to 0)).post(path()).then().statusCode(400)
             .body("error.code", equalTo("BAD_REQUEST"))
-        request(f.user, body + ("endNodeIds" to listOf("short"))).post(path()).then().statusCode(400)
+        request(f.user, body + ("requestId" to "short")).post(path()).then().statusCode(400)
             .body("error.code", equalTo("BAD_REQUEST"))
         assertThat(approvals.count()).isZero()
         assertThat(reviews.findByNoteId(f.noteId)?.approvalId).isNull()
