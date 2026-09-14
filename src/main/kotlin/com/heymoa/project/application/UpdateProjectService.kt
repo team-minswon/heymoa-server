@@ -23,9 +23,7 @@ class UpdateProjectService(
         workspaceAccessHandler.requireMember(command.workspaceId, command.userId)
         val project = projectRepository.findByIdAndWorkspaceIdForUpdate(command.projectId, command.workspaceId)
             ?: throw ProjectNotFoundException()
-        val descriptionRevision = project.descriptionRevision
-        project.update(command.name, command.description)
-        if (project.descriptionRevision != descriptionRevision) {
+        if (project.update(command.name, command.description)) {
             events.publishEvent(ProjectKnowledgeChangedEvent(command.projectId, command.userId))
         }
         val result = ProjectResult.from(project)
