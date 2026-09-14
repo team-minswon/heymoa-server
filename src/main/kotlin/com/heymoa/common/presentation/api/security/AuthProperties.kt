@@ -19,6 +19,11 @@ data class AuthProperties(
     data class RefreshTokenProperties(
         val ttl: Duration,
         val rotationGrace: Duration,
+        /**
+         * 유예 밖에서도 직전 토큰으로 새 쌍을 내주는 창입니다 (APP-599). 회전 응답이 브라우저에
+         * 닿지 못한 세션이 access token 만료 뒤 돌아오는 시간을 덮어야 합니다.
+         */
+        val healWindow: Duration,
         val hashSecret: String,
         val cookie: CookieProperties,
     )

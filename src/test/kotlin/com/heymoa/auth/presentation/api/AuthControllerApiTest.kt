@@ -123,4 +123,62 @@ class AuthControllerApiTest(
             .statusCode(200)
             .body("success", equalTo(true))
     }
+
+    @Test
+    fun `유예를 넘긴 직전 리프레시 쿠키도 복구 기한 안이면 새 쿠키 쌍을 받는다`() {
+        val user = fixtures.user("테스트 사용자")
+        val staleRaw = "stale-raw-token"
+        val undeliveredRaw = "undelivered-raw-token"
+        // 회전은 됐지만 그 응답이 브라우저에 닿지 않았고, 유예 60초도 지났다.
+        val session = sessionJpaRepository.saveAndFlush(
+            Session(
+                userId = requireNotNull(user.id),
+                token = refreshTokenGenerator.hash(staleRaw),
+                expiresAt = Instant.now().plusSeconds(3_600),
+            ).apply {
+                rotate(
+                    token = refreshTokenGenerator.hash(undeliveredRaw),
+                    expiresAt = Instant.now().plusSeconds(3_600),
+                    previousTokenExpiresAt = Instant.now().minusSeconds(1),
+                    previousTokenHealUntil = Instant.now().plusSeconds(3_600),
+                    ipAddress = null,
+                    userAgent = null,
+                )
+            },
+        )
+
+        val cookies = given()
+            .cookie(authProperties.refreshToken.cookie.name, staleRaw)
+            .post("/v1/auth/refresh")
+            .then()
+            .statusCode(200)
+            .extract().headers().getValues(HttpHeaders.SET_COOKIE)
+
+        assertThat(cookies).anyMatch { it.startsWith("${authProperties.accessToken.cookie.name}=") }
+        assertThat(cookies).anyMatch { it.startsWith("${authProperties.refreshToken.cookie.name}=") }
+        val healed = sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow()
+        assertThat(healed.token).isNotEqualTo(refreshTokenGenerator.hash(undeliveredRaw))
+        // 클라이언트가 실제로 든 토큰은 그대로 직전 토큰이다 — 이 응답도 유실되면 같은 자리로 온다.
+        assertThat(healed.previousToken).isEqualTo(refreshTokenGenerator.hash(staleRaw))
+    }
+
+    @Test
+    fun `깨진 access 쿠키가 같이 와도 리프레시는 된다`() {
+        val user = fixtures.user("테스트 사용자")
+        val rawToken = "refresh-with-broken-access"
+        sessionJpaRepository.saveAndFlush(
+            Session(
+                userId = requireNotNull(user.id),
+                token = refreshTokenGenerator.hash(rawToken),
+                expiresAt = Instant.now().plusSeconds(3_600),
+            ),
+        )
+
+        given()
+            .cookie(authProperties.refreshToken.cookie.name, rawToken)
+            .cookie(authProperties.accessToken.cookie.name, "x.y.z")
+            .post("/v1/auth/refresh")
+            .then()
+            .statusCode(200)
+    }
 }
