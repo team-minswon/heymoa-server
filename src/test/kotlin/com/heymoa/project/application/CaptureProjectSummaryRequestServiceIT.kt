@@ -55,13 +55,12 @@ class CaptureProjectSummaryRequestServiceIT(
         update(UpdateProjectCommand(f.userId, f.workspaceId, f.projectId, "프로젝트", "회의에서 합의한 업무를 추적합니다."))
         val id = TSID.Factory.getTsid().toString()
         val body = capture(f.userId, f.workspaceId, f.projectId, id, 1, 0)
-        // AI 계약의 개념 요약 입력은 project 하나이고 모르는 필드를 거절합니다
         assertThat(mapper.readTree(body)["inputs"].fieldNames().asSequence().toList()).containsExactly("project")
         val runId = TSID.Factory.getTsid().toString()
         val receipt = mapper.writeValueAsString(
             mapOf(
                 "requestId" to id, "runId" to runId, "projectId" to f.projectId, "noteId" to null,
-                "inputVersion" to "synthetic-input", "previousRunId" to null, "purpose" to "CONCEPT_SUMMARY",
+                "inputVersion" to "synthetic-input", "purpose" to "CONCEPT_SUMMARY",
                 "status" to "TERMINAL", "outcome" to "SUCCEEDED",
                 "resultVersion" to TSID.Factory.getTsid().toString(), "error" to null,
             ),

@@ -1,18 +1,18 @@
 {
   "request.json": {
     "source": "/tmp/pro-34-app462-summary-exchange/description-summary.request.json",
-    "sha256": "e32f8771a2649d5a29d07f8f510670a3314b61b015a73974206ee70caef60a5a"
+    "sha256": "40633db3a09754c8d1746d8080f05c573c4836a46446b848723cd7a87ff6f695"
   },
   "callback.json": {
     "source": "/tmp/pro-34-ai-summary-exchange/description-summary.callback.json",
-    "sha256": "16e29b18316e9600475f44b26498cb780459d2285582be921aa1f56de9d55028"
+    "sha256": "cce5d78b4fc88bb244729ebf3e5f9b0ca89a186481d73a87f7b7e140eef9f02b"
   },
   "receipt.json": {
     "source": "/tmp/pro-34-ai-summary-exchange/description-summary.receipt.json",
-    "sha256": "750484751c1c4fcd76551edd0e42b6f5adb422325f3f4de869332f65baee6400"
+    "sha256": "bed5d752773a7bb0f1f9b7a3852bd9748b56132056dbbd23a3b2f3ad7a4f91c8"
   },
   "terminal-receipt.json": {
     "source": "/tmp/pro-34-ai-summary-exchange/description-summary.terminal-receipt.json",
-    "sha256": "5d744d0549962ced94904411cd63fb447fe6386c0ebf21c34bcd8819b071bdf3"
+    "sha256": "c0bd3a8fbc958a4570a97213b7f2ccec7b2f073f7ce48449621faf4ba86406b3"
   }
 }

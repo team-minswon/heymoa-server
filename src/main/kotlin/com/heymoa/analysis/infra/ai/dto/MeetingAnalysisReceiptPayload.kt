@@ -1,7 +1,6 @@
 package com.heymoa.analysis.infra.ai.dto
 
 import com.fasterxml.jackson.annotation.JsonIgnore
-import com.fasterxml.jackson.annotation.JsonProperty
 import com.fasterxml.jackson.annotation.JsonSetter
 import com.fasterxml.jackson.annotation.Nulls
 import com.fasterxml.jackson.databind.JsonNode
@@ -26,12 +25,9 @@ data class MeetingAnalysisReceiptPayload(
     @field:Tsid(message = "IDENTIFIER_INVALID") val noteId: String,
     @field:Tsid(message = "IDENTIFIER_INVALID") val projectId: String,
     @field:NotBlank(message = "INPUT_VERSION_BLANK") val inputVersion: String,
-    @param:JsonProperty(required = true) val previousRunId: String?,
     val status: MeetingAnalysisStatus,
     @field:NotEmpty(message = "REQUESTED_REGIONS_EMPTY") val requestedRegions: List<MeetingAnalysisRegion>,
     @field:Valid val regions: List<Region>,
-    /** 서버는 이전 실행 재사용을 요청하지 않아 값이 있으면 대조에서 거절한다. 모양은 보지 않는다. */
-    val retainedResults: List<JsonNode>,
 ) {
     @JsonIgnore
     @AssertTrue(message = "REQUESTED_REGIONS_DUPLICATED")
@@ -52,10 +48,8 @@ data class MeetingAnalysisReceiptPayload(
         noteId,
         projectId,
         inputVersion,
-        previousRunId,
         requestedRegions,
         regions.map { MeetingRegionReceipt(it.region, it.status) },
-        retainedResults.isNotEmpty(),
     )
 
     /** 성공 영역의 결과 본문. callback 에만 실린다. */

@@ -36,9 +36,7 @@ class ProjectAnalysisRequest private constructor(
         protected set
 
     fun bindExecution(execution: ProjectAnalysisExecution) {
-        if (execution.requestId != id || execution.projectId != projectId || execution.purpose != purpose ||
-            execution.previousRunId != null
-        ) {
+        if (execution.requestId != id || execution.projectId != projectId || execution.purpose != purpose) {
             throw ProjectKnowledgeConflictException()
         }
         val (runId, inputVersion) = execution.runId to execution.inputVersion

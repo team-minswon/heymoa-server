@@ -6,5 +6,4 @@ data class ProjectAnalysisExecution(
     val projectId: String,
     val inputVersion: String,
     val purpose: ProjectAnalysisPurpose,
-    val previousRunId: String?,
 )

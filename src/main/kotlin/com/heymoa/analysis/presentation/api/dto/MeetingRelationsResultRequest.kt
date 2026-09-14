@@ -144,7 +144,6 @@ data class MeetingRelationsResultRequest(
         @field:NotBlank(message = "REASON_BLANK") val reason: String,
         @param:JsonProperty(required = true) val conditions: String?,
         val citations: List<String>,
-        val approvedEvidence: List<String>,
     ) {
         @JsonIgnore
         @AssertTrue(message = "CONDITIONS_BLANK")
@@ -152,7 +151,7 @@ data class MeetingRelationsResultRequest(
 
         @JsonIgnore
         @AssertTrue(message = "CITATION_ID_INVALID")
-        fun isCitationsTsid() = tsids(citations) && tsids(approvedEvidence)
+        fun isCitationsTsid() = tsids(citations)
 
         @JsonIgnore
         @AssertTrue(message = "CITATION_DUPLICATED")
@@ -173,7 +172,6 @@ data class MeetingRelationsResultRequest(
             reason,
             conditions,
             citations,
-            approvedEvidence,
         )
     }
 

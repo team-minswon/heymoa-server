@@ -266,7 +266,6 @@ class ProjectKnowledgeControllerApiTest(
                     f.projectId,
                     "actual-input",
                     ProjectAnalysisPurpose.CONCEPT_SUMMARY,
-                    null,
                 ),
             )
             statements.saveAll(

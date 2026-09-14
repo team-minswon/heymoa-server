@@ -335,10 +335,9 @@ class MeetingAnalysisRequestIT(
 
         val input = mapper.readTree(capture(fixture.userId, fixture.noteId, TestTsid.of("no-speakers")))["inputs"]
 
-        fun JsonNode.absent(field: String) = path(field).let { it.isNull || it.isMissingNode }
         assertThat(input["read"]["speakersProcessed"].booleanValue()).isFalse()
-        assertThat(input["read"].absent("speakerSourceSegmentIds")).isTrue()
-        assertThat(input["utterances"].single().absent("speakerId")).isTrue()
+        assertThat(input["read"].path("speakerSourceSegmentIds").isNull).isTrue()
+        assertThat(input["utterances"].single().path("speakerId").isNull).isTrue()
         assertThat(input["speakers"]).isEmpty()
     }
 
