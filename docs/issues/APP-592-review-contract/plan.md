@@ -29,7 +29,15 @@ web 검토 화면이 공개 계약만으로 요약·그래프를 그리고, 대�
 | `src/main/kotlin/com/heymoa/analysis/application/dto/MeetingSummaryRegion.kt` | (신규) | 보관 원문의 SUMMARY 영역 상태·결과 판·결과 |
 | `src/main/kotlin/com/heymoa/analysis/presentation/api/MeetingAnalysisCallbackReader.kt` | SUMMARY 를 걸러 내고 `overview` 는 JSON 트리에서 글만 꺼낸다 | SUMMARY 도 결과 DTO 로 읽고, RELATIONS 없는 SUMMARY 성공·RELATIONS 에 없는 관계 키를 거절한다. `summary(callbackBody)` 를 열고 `overview` 가 그것을 쓴다 |
 | `src/main/kotlin/com/heymoa/analysis/application/MeetingSummaryReader.kt` | `overview` 하나 | `summary` 를 더한다 |
-| `src/main/kotlin/com/heymoa/analysis/domain/MeetingAnalysisRejectReason.kt` | 수신 거절 사유 | SUMMARY 짝·관계 키·RELATIONS 없음 사유를 더한다 |
+| `src/main/kotlin/com/heymoa/common/domain/AiResultInvalidException.kt` | (신규) | AI 결과 거절 공통 예외. 분석 요청 ID·깨진 불변식·깨진 필드 경로가 메시지 |
+| `src/main/kotlin/com/heymoa/analysis/infra/ai/AiResultReading.kt` | (신규) | 받은 결과 읽기(검사·400)와 저장본 읽기(불변식 위반·500), 필드 경로 뽑기 |
+| `src/main/kotlin/com/heymoa/common/presentation/api/validation/Validation.kt` | 위반 메시지(사유 코드)를 넘기는 `check` | 위반한 속성 경로를 돌려주는 함수 |
+| `src/main/kotlin/com/heymoa/analysis/domain/MeetingAnalysisRejectReason.kt` | 필드마다 붙은 수신 거절 사유 | 서버가 기대는 불변식만 |
+| `src/main/kotlin/com/heymoa/project/domain/ProjectAnalysisRejectReason.kt` | 같음 | 같음 |
+| `src/main/kotlin/com/heymoa/analysis/application/exception/MeetingAnalysisResultInvalidException.kt`·`MeetingAnalysisRejectReasons.kt`, `project/application/exception/ProjectAnalysisResultInvalidException.kt`·`ProjectAnalysisRejectReasons.kt` | 도메인별 예외와 코드 변환 | 삭제 |
+| AI 결과 DTO 9개(`*ResultRequest`·`*ReceiptPayload`·참조 요청) | `message = "CODE"` | 코드 없이 규칙만 |
+| `MeetingAnalysisResponseReader`·`MeetingAnalysisRequestReader`·`ProjectAnalysisResponseReader`·`ProjectAnalysisCallbackReader`·`ProjectSummaryRequestReader` | 형식 오류를 도메인별 예외로 | 받은 것은 공통 예외, 저장본은 불변식 위반 |
+| `MeetingAnalysisCallbackController`·`ProjectAnalysisCallbackController`·`DispatchMeetingAnalysisRequestHandler`·`DispatchProjectAnalysisRequestHandler`·`RequestMeetingAnalysisHandler`·`ReadMeetingAnalysisFlowHandler`·`ReceiveProjectSummaryCallbackService`·`GlobalExceptionHandler` | 요청 ID 없이 읽음, 도메인별 예외 | 요청 ID 를 넘기고 공통 예외로 |
 | `src/main/kotlin/com/heymoa/analysis/application/ReceiveMeetingAnalysisCallbackService.kt` | `targetsInProject` 가 도착이 노드나 할 일인지만 본다 | `endsTarget` 이면 노드만 받는다 |
 | `src/main/kotlin/com/heymoa/analysis/domain/MeetingReviewSummaryStatus.kt` | (신규) | `SUCCEEDED`·`FAILED`·`NOT_AVAILABLE` |
 | `src/main/kotlin/com/heymoa/analysis/application/dto/MeetingReviewSummary.kt` | (신규) | 화면 어휘로 조립한 요약 값 |
@@ -95,14 +103,21 @@ Kotest 단위 테스트로 가지를 다 볼 수 있다.
 단계마다 바뀐 파일을 사용자에게 보여 주고 확인받은 뒤 다음 단계로 간다. 테스트는 코드 대신 무엇을 테스트했는지
 목록으로 교차 확인한다.
 
-### 1. SUMMARY 수신 검증과 대체 도착 규칙
+### 1. SUMMARY 수신 검증과 AI 결과 거절 정리
 
 - 바꾸는 것: `MeetingSummaryResultRequest`·`MeetingSummaryResult`·`MeetingSummaryRegion`, 리더의 SUMMARY 읽기와
   영역 사이 규칙 둘, `MeetingSummaryReader.summary`, `overview` 를 형식 있는 결과로, 거절 사유 셋,
   `targetsInProject` 의 `endsTarget` 규칙. `GetInternalNoteContextServiceIT.SUMMARY` 를 짝이 맞게 고친다
 - 규칙 자리: 클러스터·문단 `ordinal` 집합 일치, 헤드라인·리드 번호 존재, 클러스터 없으면 헤드라인 null 은 DTO
   `@AssertTrue`. RELATIONS 없는 SUMMARY 성공과 관계 키 존재는 리더 `read` 의 `reject`
-- 검증: `./gradlew test --tests 'MeetingAnalysisCallbackReaderTest' --tests 'ReceiveMeetingAnalysisCallbackServiceIT' --tests '*MeetingAnalysisResultBoundary*' --tests 'MeetingAnalysisExchangeApiTest' --tests 'GetInternalNoteContextServiceIT'`
+- SUMMARY DTO 는 서버가 기대지 않는 필드 규칙(공백·최솟값·빈 목록)을 두지 않고 `ordinal` 짝만 본다
+- AI 결과 거절을 `AiResultInvalidException`(분석 요청 ID·깨진 불변식·깨진 필드 경로) 하나로 모은다. 회의·프로젝트
+  사유 enum 을 불변식만 남기고, DTO 의 `message` 코드와 `rejectReasons`·`projectRejectReasons`·도메인별 예외 둘을
+  지운다. 받은 결과는 검사해 400, 서버가 쓴 요청 본문과 저장한 callback 원문은 다시 읽다 실패하면 불변식 위반(500)이다.
+  컨트롤러와 dispatch 가 분석 요청 ID 를 리더에 넘기고, 회의 접수 응답 거절은 `RequestMeetingAnalysisHandler` 가
+  따로 잡아 규칙·경로를 남긴다. 필드 값과 Jackson 원래 메시지는 남기지 않는다
+- 검증: `./gradlew test --tests '*MeetingAnalysis*' --tests '*ProjectAnalysis*' --tests '*ProjectSummary*' --tests 'GetInternalNoteContextServiceIT'` —
+  거절 로그 한 줄에 분석 요청 ID·규칙·경로가 있고 값은 없는지, 저장본 재읽기 실패가 500 인지
 - 되돌리기: 이 커밋만 revert 하면 수신이 SUMMARY 를 다시 건너뛴다
 
 ### 2. 회의 요약 조회
