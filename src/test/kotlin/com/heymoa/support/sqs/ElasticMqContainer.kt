@@ -25,7 +25,12 @@ object ElasticMqContainer {
 
     fun endpoint(): String = "http://${CONTAINER.host}:${CONTAINER.getMappedPort(PORT)}"
 
-    fun properties(queues: Map<String, String>, waitTime: Duration = Duration.ofSeconds(1)) = SqsProperties(
+    /**
+     * **대기를 줄이지 않는다.** 운영 기본값(20초)과 같게 둬야 「클라이언트 호출 상한이 long
+     * polling 대기보다 짧아 정상 수신이 실패로 잡히는」 자리를 검사가 지난다. 메시지가 있으면
+     * long poll 은 즉시 돌아오므로 검사가 느려지지도 않는다.
+     */
+    fun properties(queues: Map<String, String>, waitTime: Duration = Duration.ofSeconds(20)) = SqsProperties(
         region = "ap-northeast-2",
         queues = queues,
         endpoint = endpoint(),

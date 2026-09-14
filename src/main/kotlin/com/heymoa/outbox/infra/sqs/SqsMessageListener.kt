@@ -8,6 +8,7 @@ import org.springframework.context.SmartLifecycle
 import org.springframework.stereotype.Component
 import software.amazon.awssdk.services.sqs.SqsClient
 import software.amazon.awssdk.services.sqs.model.Message
+import java.time.Duration
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -42,6 +43,9 @@ class SqsMessageListener(
         }
 
     private val executor = Executors.newVirtualThreadPerTaskExecutor()
+
+    /** long polling 대기에 왕복 여유를 더한 값. 대기보다 짧으면 정상 수신이 실패로 잡힌다. */
+    private val receiveTimeout: Duration = properties.listener.waitTime.plus(RECEIVE_MARGIN)
 
     @Volatile
     private var running = false
@@ -88,6 +92,13 @@ class SqsMessageListener(
             request.queueUrl(url)
                 .maxNumberOfMessages(properties.listener.batch)
                 .waitTimeSeconds(properties.listener.waitTime.toSeconds().toInt())
+                // **클라이언트 기본 상한을 여기서만 늘린다.** 기본값은 발행(트랜잭션 안에서
+                // 도는 왕복) 기준이라 long polling 대기보다 짧다. 그대로 두면 **빈 큐의
+                // 정상 long poll 이 타임아웃으로 잡혀** 폴링 실패로 세고 백오프까지 탄다 --
+                // 오류처럼 안 보이고 리스너만 느려진다
+                .overrideConfiguration { override ->
+                    override.apiCallAttemptTimeout(receiveTimeout).apiCallTimeout(receiveTimeout)
+                }
         }.messages()
 
         received.forEach { message -> handle(destination, url, message) }
@@ -131,5 +142,6 @@ class SqsMessageListener(
 
     companion object {
         private const val SHUTDOWN_WAIT_SECONDS = 5L
+        private val RECEIVE_MARGIN: Duration = Duration.ofSeconds(10)
     }
 }

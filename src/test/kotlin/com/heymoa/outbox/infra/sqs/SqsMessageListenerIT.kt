@@ -39,8 +39,11 @@ class SqsMessageListenerIT {
         fun succeedFromNow() = failing.set(false)
 
         override fun consume(message: OutboxMessage) {
+            // **플래그를 먼저 읽는다.** seen 에 먼저 넣으면 검사 스레드가 그것을 보고
+            // succeedFromNow() 를 부른 뒤에 여기서 읽게 돼, 실패시키려던 첫 소비가 성공한다
+            val shouldFail = failing.get()
             seen += message
-            if (failing.get()) throw IllegalStateException("소비 실패")
+            if (shouldFail) throw IllegalStateException("소비 실패")
         }
     }
 
