@@ -6,15 +6,19 @@ import com.epages.restdocs.apispec.Schema
 import com.heymoa.analysis.application.AddMeetingReviewItemService
 import com.heymoa.analysis.application.AssigneeHandler
 import com.heymoa.analysis.application.GetMeetingReviewService
+import com.heymoa.analysis.application.GetMeetingReviewSummaryService
 import com.heymoa.analysis.application.MeetingReviewSuggestionHandler
+import com.heymoa.analysis.application.ReplacementTargetHandler
 import com.heymoa.analysis.application.UpdateMeetingReviewItemService
 import com.heymoa.analysis.application.dto.AssigneeChange
+import com.heymoa.analysis.application.dto.DecisionChange
 import com.heymoa.analysis.application.dto.DueChange
 import com.heymoa.analysis.application.dto.MeetingAnalysisReference
 import com.heymoa.analysis.application.dto.MeetingAssigneeReference
 import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
 import com.heymoa.analysis.application.dto.MeetingReviewSuggestions
+import com.heymoa.analysis.application.dto.MeetingReviewSummary
 import com.heymoa.analysis.application.dto.ResolvedAssignee
 import com.heymoa.analysis.application.dto.UpdateMeetingReviewItemCommand
 import com.heymoa.analysis.application.exception.MeetingReviewConflictException
@@ -23,9 +27,14 @@ import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.AssigneeType
 import com.heymoa.analysis.domain.MeetingRelationJudgment
 import com.heymoa.analysis.domain.MeetingReviewItem
+import com.heymoa.analysis.domain.MeetingReviewSummaryStatus
+import com.heymoa.analysis.domain.MeetingSuggestionDecision
 import com.heymoa.analysis.domain.ReviewCitation
+import com.heymoa.analysis.domain.ReviewDecision
 import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.note.application.exception.NotMeetingStarterException
+import com.heymoa.note.application.exception.NoteNotFoundException
+import com.heymoa.project.application.dto.KnowledgeNodeOrigin
 import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.proposal.domain.CitationRole
@@ -35,6 +44,7 @@ import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.WithMockMember
 import com.heymoa.support.docs.tsidParameter
+import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
 import io.mockk.verify
@@ -51,6 +61,7 @@ import org.springframework.restdocs.snippet.Snippet
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.time.Instant
 import java.time.LocalDate
 
 @WebMvcTest(MeetingReviewController::class)
@@ -66,6 +77,10 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
 
     @MockkBean private lateinit var suggestions: MeetingReviewSuggestionHandler
 
+    @MockkBean private lateinit var getSummary: GetMeetingReviewSummaryService
+
+    @MockkBean private lateinit var replacementTargets: ReplacementTargetHandler
+
     private val due = LocalDate.parse("2026-09-18")
     private val snapshot = MeetingReviewSnapshot(
         DocsFixtures.ANALYSIS_ID,
@@ -79,6 +94,7 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
                     1,
                 ),
                 null, false, Assignee.user(DocsFixtures.MEMBER_ID), due,
+                listOf(ReviewDecision(DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID, MeetingSuggestionDecision.KEEP)),
             ),
         ),
     )
@@ -86,7 +102,8 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
         "assignee":{"type":"USER","id":"${DocsFixtures.MEMBER_ID}"},"due":"2026-09-18",
         "citations":[{"segmentId":"${DocsFixtures.SEGMENT_ID}","role":"SUPPORTS"}]}"""
     private val updateBody = """{"expectedReviewVersion":1,"expectedItemRevision":1,"content":"검토한 업무",
-        "included":true,"assignee":null,"due":"2026-09-18"}"""
+        "included":true,"assignee":null,"due":"2026-09-18",
+        "decisions":[{"targetId":"${DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID}","decision":"KEEP"}]}"""
     private val command = UpdateMeetingReviewItemCommand(
         1,
         1,
@@ -94,6 +111,7 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
         true,
         AssigneeChange(null),
         DueChange(due),
+        listOf(DecisionChange(DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID, MeetingSuggestionDecision.KEEP)),
     )
 
     @BeforeEach
@@ -128,6 +146,18 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
                         listOf(DocsFixtures.SEGMENT_ID),
                     ),
                 ),
+            ),
+        )
+        every { replacementTargets.targets(any(), any()) } returns mapOf(
+            DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID to KnowledgeNodeOrigin(
+                DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID,
+                1,
+                ProposalKind.DECISION,
+                "배포는 금요일에 한다",
+                DocsFixtures.NOTE_ID,
+                "지난 주간 회의",
+                Instant.parse("2026-09-10T01:00:00Z"),
+                null,
             ),
         )
         every { assignees.resolve(any()) } returns mapOf(
@@ -218,6 +248,88 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
         )
         verify(exactly = 0) { add(any(), any(), any(), any(), any(), any(), any(), any()) }
     }
+
+    @Test fun `멤버의 회의 요약 조회를 문서화합니다`() {
+        every { getSummary(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) } returns summary()
+        performSummary(200).andExpect(jsonPath("$.data.status").value("SUCCEEDED"))
+        verify(exactly = 1) { getSummary(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) }
+    }
+
+    @Test fun `없는 노트의 요약은 찾을 수 없음으로 응답합니다`() {
+        every { getSummary(any(), any()) } throws NoteNotFoundException()
+        performSummary(404, "NoteNotFoundException").andExpect(jsonPath("$.error.code").value("NOTE_NOT_FOUND"))
+    }
+
+    @Test fun `멤버가 아닌 사용자의 요약 조회는 찾을 수 없음으로 응답합니다`() {
+        every { getSummary(any(), any()) } throws WorkspaceNotFoundException()
+        performSummary(404, "WorkspaceNotFoundException")
+            .andExpect(jsonPath("$.error.code").value("WORKSPACE_NOT_FOUND"))
+    }
+
+    private fun summary(): MeetingReviewSummary {
+        val item = DocsFixtures.MEETING_ITEM_ID
+        val key = MeetingReviewSummary.RelationKey(item, item, "RESOLVES")
+        return MeetingReviewSummary(
+            MeetingReviewSummaryStatus.SUCCEEDED,
+            DocsFixtures.ANALYSIS_ID,
+            MeetingReviewSummary.Headline("배포 일정을 목요일로 정했습니다", listOf(1)),
+            listOf(MeetingReviewSummary.LeadSentence("배포 준비와 남은 이슈를 정리했습니다", listOf(1))),
+            listOf(
+                MeetingReviewSummary.Topic(
+                    1,
+                    "배포 일정",
+                    item,
+                    item,
+                    listOf(MeetingReviewSummary.Member(item, ProposalKind.DECISION, false)),
+                    listOf(item),
+                    listOf(
+                        MeetingReviewSummary.Relation(
+                            key,
+                            "해결",
+                            "결정이 이슈를 풀었습니다",
+                            MeetingRelationJudgment.PROPOSED,
+                            listOf(DocsFixtures.SEGMENT_ID),
+                        ),
+                    ),
+                    listOf(MeetingReviewSummary.Sentence("목요일에 배포하기로 했습니다", listOf(item), listOf(key))),
+                    MeetingReviewSummary.Outline(
+                        listOf(MeetingReviewSummary.DecisionEntry(item, listOf(item))),
+                        listOf(MeetingReviewSummary.ActionItemEntry(item, listOf(item))),
+                        listOf(MeetingReviewSummary.IssueEntry(item, listOf(item), listOf(item))),
+                        listOf(item),
+                    ),
+                    listOf(item),
+                    MeetingReviewSummary.Signals(3, 2, 1, 4),
+                ),
+            ),
+        )
+    }
+
+    private fun performSummary(expected: Int, failure: String? = null) = mockMvc.perform(
+        request(HttpMethod.GET, "/v1/notes/{noteId}/meeting-review/summary", DocsFixtures.NOTE_ID),
+    ).andExpect(status().`is`(expected))
+        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+        .andDo(
+            document(
+                identifier = "getMeetingReviewSummary_${failure ?: "Success"}",
+                resourceDetails = resourceDetails().tag("MeetingReview").summary("회의 요약 조회").description(
+                    "노트의 최신 분석 요청이 받은 SUMMARY 결과를 화면 어휘로 다시 조립합니다. 명제 참조는 전부 검토 항목 ID 로 " +
+                        "풀립니다. 노트 멤버가 읽습니다. 분석 전이거나 SUMMARY 가 없어도 200 이고 status 로 가릅니다.",
+                ).responseSchema(
+                    Schema(if (failure == null) "MeetingReviewSummaryResponse" else "AppErrorResponse"),
+                ),
+                snippets = arrayOf(
+                    pathParameters(tsidParameter("noteId", "회의 식별자", DocsFixtures.NOTE_ID)),
+                    responseFields(
+                        if (failure == null) {
+                            MeetingReviewSummaryDocumentation.response()
+                        } else {
+                            AppResponseDocumentation.errorResponseFields()
+                        },
+                    ),
+                ),
+            ),
+        )
 
     private fun perform(
         operation: String,

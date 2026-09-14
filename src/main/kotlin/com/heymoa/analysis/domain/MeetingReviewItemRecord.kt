@@ -44,6 +44,12 @@ class MeetingReviewItemRecord private constructor(
     @CollectionTable(name = "meeting_review_item_citations", joinColumns = [JoinColumn(name = "item_id")])
     protected val citations: MutableSet<ReviewCitation> = item.citations.toMutableSet()
 
+    /** 인용과 같은 이유로 EAGER 다 — 검토본은 조회·수정·확정이 항목과 선택을 늘 함께 쓴다. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @Fetch(FetchMode.SUBSELECT)
+    @CollectionTable(name = "meeting_review_item_decisions", joinColumns = [JoinColumn(name = "item_id")])
+    protected val decisions: MutableSet<ReviewDecision> = item.decisions.toMutableSet()
+
     @Column(nullable = false)
     var edited: Boolean = item.edited
         protected set
@@ -96,6 +102,7 @@ class MeetingReviewItemRecord private constructor(
         edited,
         assignee,
         due,
+        decisions.sortedBy { it.targetId },
     )
 
     fun update(next: MeetingReviewItem) {
@@ -110,6 +117,8 @@ class MeetingReviewItemRecord private constructor(
         edited = next.edited
         assignee = next.assignee
         due = next.due
+        decisions.clear()
+        decisions.addAll(next.decisions)
     }
 
     companion object {

@@ -1,27 +1,29 @@
 package com.heymoa.analysis.infra.ai
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
-import com.fasterxml.jackson.core.JsonProcessingException
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.analysis.application.dto.MeetingAnalysisInputScope
 import com.heymoa.analysis.application.dto.MeetingAnalysisReference
-import com.heymoa.analysis.application.exception.MeetingAnalysisResultInvalidException
 import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.AssigneeType
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
-import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
+import com.heymoa.common.infra.ai.heymoaAiReader
+import com.heymoa.common.infra.ai.storedAiResult
 import com.heymoa.proposal.domain.ProposalKind
 import org.springframework.stereotype.Component
 
-/** 보관한 요청 본문에서 콜백을 대조할 범위(영역·명제 참조·발화·화자·참여자)만 읽습니다. */
+/**
+ * 보관한 요청 본문에서 콜백을 대조할 범위(영역·명제 참조·발화·화자·참여자)만 읽습니다. 서버가 쓴 본문이라 못 읽으면 AI 결과 거절이
+ * 아니라 서버 불변식 위반입니다.
+ */
 @Component
 class MeetingAnalysisRequestReader(mapper: ObjectMapper) {
     private val reader = mapper.heymoaAiReader(Request::class.java)
 
-    fun read(body: String): MeetingAnalysisInputScope = try {
-        val request = reader.readValue<Request>(body)
+    fun read(body: String): MeetingAnalysisInputScope {
+        val request = storedAiResult { reader.readValue<Request>(body) }
         val input = request.inputs
-        MeetingAnalysisInputScope(
+        return MeetingAnalysisInputScope(
             request.requestId,
             input.noteId,
             input.projectId,
@@ -32,8 +34,6 @@ class MeetingAnalysisRequestReader(mapper: ObjectMapper) {
             input.participants.map { Assignee(it.type, it.id) }.toSet(),
             input.proposals.filter { it.kind == ProposalKind.ACTION_ITEM }.map { it.reference.toReference() }.toSet(),
         )
-    } catch (_: JsonProcessingException) {
-        throw MeetingAnalysisResultInvalidException(MeetingAnalysisRejectReason.FORMAT_INVALID)
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

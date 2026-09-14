@@ -2,7 +2,7 @@ package com.heymoa.project.presentation.api
 
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
-import com.heymoa.project.application.exception.ProjectAnalysisResultInvalidException
+import com.heymoa.common.domain.AiResultInvalidException
 import com.heymoa.project.domain.ProjectSummaryCompletion
 import com.heymoa.project.infra.ai.ProjectAnalysisResponseReader
 import jakarta.validation.Validation
@@ -11,7 +11,7 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 
 class ProjectSummaryCallbackReaderTest {
-    private fun read(body: String) = reader.read(body)
+    private fun read(body: String) = reader.read(REQUEST_ID, body)
 
     private val mapper = jacksonObjectMapper()
     private val validator = Validation.buildDefaultValidatorFactory().validator
@@ -44,7 +44,9 @@ class ProjectSummaryCallbackReaderTest {
         )
         cases.forEach { invalid ->
             assertThatThrownBy { read(invalid.toString()) }
-                .isInstanceOf(ProjectAnalysisResultInvalidException::class.java)
+                .isInstanceOfSatisfying(AiResultInvalidException::class.java) {
+                    assertThat(it.analysisRequestId).isEqualTo(REQUEST_ID)
+                }
         }
     }
 
@@ -56,7 +58,13 @@ class ProjectSummaryCallbackReaderTest {
             (invalid["result"]["statements"][0]["sources"][0] as ObjectNode)
                 .set<ObjectNode>("revision", mapper.readTree(revision))
             assertThatThrownBy { read(invalid.toString()) }
-                .isInstanceOf(ProjectAnalysisResultInvalidException::class.java)
+                .isInstanceOfSatisfying(AiResultInvalidException::class.java) {
+                    assertThat(it.fields.single()).startsWith("result.statements[0].sources[0].revision")
+                }
         }
+    }
+
+    private companion object {
+        const val REQUEST_ID = "0RJATYBDYGMNA"
     }
 }

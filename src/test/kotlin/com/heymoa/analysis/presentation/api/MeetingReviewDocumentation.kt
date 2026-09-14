@@ -1,5 +1,6 @@
 package com.heymoa.analysis.presentation.api
 
+import com.heymoa.analysis.domain.MeetingSuggestionDecision
 import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
@@ -25,8 +26,11 @@ internal object MeetingReviewDocumentation {
         fieldWithPath("data.items[].content").description("검토한 내용").docsField(JsonFieldType.STRING, minLength = 1),
         fieldWithPath("data.items[].included").description("검토 대상 포함 여부").type(JsonFieldType.BOOLEAN),
         fieldWithPath("data.items[].edited").description("사람이 수정한 항목 여부").type(JsonFieldType.BOOLEAN),
-        *assigneeFields("data.items[].assignee", "할 일 담당. 회의 라벨은 조회 시점 화자 지정으로 풉니다. 없으면 null"),
-        dueField("data.items[].due"),
+        *assigneeFields(
+            "data.items[].assignee",
+            "담당. 할 일·이슈·질문 항목만 가집니다. 회의 라벨은 조회 시점 화자 지정으로 풉니다. 없으면 null",
+        ),
+        dueField("data.items[].due", "기한 날짜. 할 일·이슈·질문 항목만 가집니다. 없으면 null"),
         tsidField(
             "data.items[].authoredByUserId",
             "사람 추가 항목의 작성자. 원본 복사 항목은 null",
@@ -52,15 +56,39 @@ internal object MeetingReviewDocumentation {
         fieldWithPath("data.items[].originalProposalRef.revision").description("원본 명제 판")
             .docsField(JsonFieldType.NUMBER, format = "int64", minimum = 1, optional = true, contractRequired = true),
         fieldWithPath("data.items[].replacements")
-            .description("최신 분석이 제안한 대체(끝낼 옛 노드). 받으려면 확정 본문 endNodeIds 에 target.itemId 를 넣습니다")
+            .description("최신 분석이 제안한 대체(끝낼 옛 노드). 끝내려면 decisions 로 END 를 저장하고, 확정은 포함 항목의 END 대상만 끝냅니다")
             .type(JsonFieldType.ARRAY),
-        fieldWithPath("data.items[].replacements[].target").description("끝내자고 제안한 이 프로젝트의 지식 노드")
+        fieldWithPath("data.items[].replacements[].target").description("끝내자고 제안한 이 프로젝트의 지식 노드와 그 출처")
             .type(JsonFieldType.OBJECT),
         tsidField("data.items[].replacements[].target.itemId", "지식 노드 ID", DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID),
         number("data.items[].replacements[].target.revision", "지식 노드 판"),
+        fieldWithPath("data.items[].replacements[].target.kind").description("지식 노드 종류. 할 일은 노드가 아니라 없습니다")
+            .docsField(
+                JsonFieldType.STRING,
+                enumValues = ProposalKind.entries.filter { it != ProposalKind.ACTION_ITEM }.map { it.name },
+            ),
+        text("data.items[].replacements[].target.content", "지식 노드 내용"),
+        tsidField("data.items[].replacements[].target.noteId", "그 노드를 확정한 회의", DocsFixtures.NOTE_ID),
+        text("data.items[].replacements[].target.noteTitle", "그 회의의 제목"),
+        fieldWithPath("data.items[].replacements[].target.approvedAt").description("그 노드를 확정한 시각")
+            .docsField(JsonFieldType.STRING, format = "date-time"),
+        fieldWithPath("data.items[].replacements[].target.endedAt")
+            .description("이 노드가 끝났으면 그 시각. 확정 전에는 다른 확정이 끝낸 것이고, 확정 뒤 조회면 이 확정이 끝낸 것도 포함합니다. 현재 노드면 null")
+            .docsField(
+                JsonFieldType.STRING,
+                format = "date-time",
+                optional = true,
+                nullable = true,
+                contractRequired = true,
+            ),
         text("data.items[].replacements[].kind", "AI 관계 종류. 서버는 해석하지 않습니다"),
         text("data.items[].replacements[].label", "관계 이름"),
         text("data.items[].replacements[].reason", "제안 이유"),
+        decision(
+            "data.items[].replacements[].decision",
+            "사람이 저장한 선택. 끝내기 END·유지 KEEP, 안 골랐으면 null",
+            listOf(MeetingSuggestionDecision.END, MeetingSuggestionDecision.KEEP),
+        ),
         fieldWithPath("data.items[].taskChanges")
             .description("최신 분석이 제안한 기존 할 일 변경. 받으려면 할 일 API 로 고칩니다")
             .type(JsonFieldType.ARRAY),
@@ -83,6 +111,11 @@ internal object MeetingReviewDocumentation {
             .docsField(JsonFieldType.OBJECT, optional = true, nullable = true, contractRequired = true),
         dueField("data.items[].taskChanges[].due.value", "바꿀 기한. null 이면 해제"),
         text("data.items[].taskChanges[].reason", "제안 이유"),
+        decision(
+            "data.items[].taskChanges[].decision",
+            "사람이 저장한 선택. 할 일 API 로 반영했으면 APPLIED·유지 KEEP, 안 골랐으면 null. APPLIED 는 기록일 뿐 할 일을 바꾸지 않습니다",
+            listOf(MeetingSuggestionDecision.APPLIED, MeetingSuggestionDecision.KEEP),
+        ),
     )
 
     fun add() = listOf(
@@ -92,11 +125,12 @@ internal object MeetingReviewDocumentation {
         text("content", "사람이 작성한 내용"),
         *assigneeFields(
             "assignee",
-            "할 일 담당. 사람은 {type: USER|GUEST, id}, 회의 라벨은 {type: SPEAKER_LABEL, label}",
+            "담당. 할 일·이슈·질문만 받고 그 밖의 kind 에 주면 400 입니다. " +
+                "사람은 {type: USER|GUEST, id}, 회의 라벨은 {type: SPEAKER_LABEL, label}",
             request = true,
             keys = listOf("id", "label"),
         ),
-        dueField("due", "할 일 기한 날짜", request = true),
+        dueField("due", "기한 날짜. 할 일·이슈·질문만 받고 그 밖의 kind 에 주면 400 입니다", request = true),
         fieldWithPath("citations").description("선택한 같은 회의 전사. 생략 시 빈 목록")
             .docsField(JsonFieldType.ARRAY, optional = true),
         tsidField(
@@ -123,12 +157,40 @@ internal object MeetingReviewDocumentation {
             .docsField(JsonFieldType.BOOLEAN, optional = true),
         *assigneeFields(
             "assignee",
-            "생략 시 유지, null은 해제. 모양은 추가와 같습니다",
+            "생략 시 유지, null은 해제. 모양과 받는 kind 는 추가와 같습니다",
             request = true,
             keys = listOf("id", "label"),
         ),
         dueField("due", "생략 시 유지, null은 해제", request = true),
+        fieldWithPath("decisions").description("분석 제안에 대한 선택. 생략 시 모두 유지하고 준 대상만 바꿉니다. null은 거절합니다")
+            .docsField(JsonFieldType.ARRAY, optional = true),
+        tsidField(
+            "decisions[].targetId",
+            "대체 제안은 대상 노드 ID, 기존 할 일 변경 제안은 대상 할 일 ID. 같은 대상을 두 번 줄 수 없습니다",
+            DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID,
+            optional = true,
+            contractRequired = true,
+        ),
+        fieldWithPath("decisions[].decision")
+            .description("대체는 END·KEEP, 기존 할 일 변경은 APPLIED·KEEP. null 이면 선택을 지웁니다")
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                nullable = true,
+                contractRequired = true,
+                enumValues = MeetingSuggestionDecision.entries.map { it.name },
+            ),
     )
+
+    private fun decision(path: String, description: String, values: List<MeetingSuggestionDecision>) =
+        fieldWithPath(path).description(description)
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                nullable = true,
+                contractRequired = true,
+                enumValues = values.map { it.name },
+            )
 
     private fun number(path: String, description: String) = fieldWithPath(path).description(description)
         .docsField(JsonFieldType.NUMBER, format = "int64", minimum = 1)
