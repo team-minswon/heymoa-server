@@ -25,7 +25,8 @@ class TranscriptAnalysisPublishDrainExtension : BeforeEachCallback {
     }
 
     private companion object {
-        val DRAIN_TIMEOUT: Duration = Duration.ofSeconds(5)
+        /** 넘기면 **조용히 포기하고** 위의 deadlock 을 연다. 5 초는 CI 에서 모자랐다. */
+        val DRAIN_TIMEOUT: Duration = Duration.ofSeconds(30)
         const val POLL_MILLIS = 20L
     }
 }

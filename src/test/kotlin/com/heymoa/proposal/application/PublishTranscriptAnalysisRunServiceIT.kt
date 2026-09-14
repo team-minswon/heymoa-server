@@ -215,7 +215,8 @@ class PublishTranscriptAnalysisRunServiceIT(
     private fun supports(segmentId: String) = listOf(Citation(segmentId, CitationRole.SUPPORTS, "{}"))
 
     private companion object {
-        val KICK_TIMEOUT: Duration = Duration.ofSeconds(5)
+        /** kick 이 **도느냐**만 본다. 얼마나 빠른지를 재는 값이 아니다 — 5 초는 CI 에서 모자랐다. */
+        val KICK_TIMEOUT: Duration = Duration.ofSeconds(30)
         const val KICK_POLL_MILLIS = 20L
     }
 }
