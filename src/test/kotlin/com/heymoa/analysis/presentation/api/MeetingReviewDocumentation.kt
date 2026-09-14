@@ -55,10 +55,26 @@ internal object MeetingReviewDocumentation {
         fieldWithPath("data.items[].replacements")
             .description("최신 분석이 제안한 대체(끝낼 옛 노드). 받으려면 확정 본문 endNodeIds 에 target.itemId 를 넣습니다")
             .type(JsonFieldType.ARRAY),
-        fieldWithPath("data.items[].replacements[].target").description("끝내자고 제안한 이 프로젝트의 지식 노드")
+        fieldWithPath("data.items[].replacements[].target").description("끝내자고 제안한 이 프로젝트의 지식 노드와 그 출처")
             .type(JsonFieldType.OBJECT),
         tsidField("data.items[].replacements[].target.itemId", "지식 노드 ID", DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID),
         number("data.items[].replacements[].target.revision", "지식 노드 판"),
+        fieldWithPath("data.items[].replacements[].target.kind").description("지식 노드 종류")
+            .docsField(JsonFieldType.STRING, enumValues = ProposalKind.entries.map { it.name }),
+        text("data.items[].replacements[].target.content", "지식 노드 내용"),
+        tsidField("data.items[].replacements[].target.noteId", "그 노드를 확정한 회의", DocsFixtures.NOTE_ID),
+        text("data.items[].replacements[].target.noteTitle", "그 회의의 제목"),
+        fieldWithPath("data.items[].replacements[].target.approvedAt").description("그 노드를 확정한 시각")
+            .docsField(JsonFieldType.STRING, format = "date-time"),
+        fieldWithPath("data.items[].replacements[].target.endedAt")
+            .description("그사이 다른 확정이 이 노드를 끝냈으면 그 시각. 현재 노드면 null")
+            .docsField(
+                JsonFieldType.STRING,
+                format = "date-time",
+                optional = true,
+                nullable = true,
+                contractRequired = true,
+            ),
         text("data.items[].replacements[].kind", "AI 관계 종류. 서버는 해석하지 않습니다"),
         text("data.items[].replacements[].label", "관계 이름"),
         text("data.items[].replacements[].reason", "제안 이유"),

@@ -8,6 +8,7 @@ import com.heymoa.analysis.application.AssigneeHandler
 import com.heymoa.analysis.application.GetMeetingReviewService
 import com.heymoa.analysis.application.GetMeetingReviewSummaryService
 import com.heymoa.analysis.application.MeetingReviewSuggestionHandler
+import com.heymoa.analysis.application.ReplacementTargetHandler
 import com.heymoa.analysis.application.UpdateMeetingReviewItemService
 import com.heymoa.analysis.application.dto.AssigneeChange
 import com.heymoa.analysis.application.dto.DueChange
@@ -27,6 +28,7 @@ import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.note.application.exception.NotMeetingStarterException
+import com.heymoa.project.application.dto.KnowledgeNodeOrigin
 import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.proposal.domain.CitationRole
@@ -52,6 +54,7 @@ import org.springframework.restdocs.snippet.Snippet
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.time.Instant
 import java.time.LocalDate
 
 @WebMvcTest(MeetingReviewController::class)
@@ -68,6 +71,8 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
     @MockkBean private lateinit var suggestions: MeetingReviewSuggestionHandler
 
     @MockkBean private lateinit var getSummary: GetMeetingReviewSummaryService
+
+    @MockkBean private lateinit var replacementTargets: ReplacementTargetHandler
 
     private val due = LocalDate.parse("2026-09-18")
     private val snapshot = MeetingReviewSnapshot(
@@ -131,6 +136,18 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
                         listOf(DocsFixtures.SEGMENT_ID),
                     ),
                 ),
+            ),
+        )
+        every { replacementTargets.targets(any(), any()) } returns mapOf(
+            DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID to KnowledgeNodeOrigin(
+                DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID,
+                1,
+                ProposalKind.DECISION,
+                "배포는 금요일에 한다",
+                DocsFixtures.NOTE_ID,
+                "지난 주간 회의",
+                Instant.parse("2026-09-10T01:00:00Z"),
+                null,
             ),
         )
         every { assignees.resolve(any()) } returns mapOf(

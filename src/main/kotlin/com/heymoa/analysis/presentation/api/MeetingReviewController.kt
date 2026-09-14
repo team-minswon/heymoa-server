@@ -5,6 +5,7 @@ import com.heymoa.analysis.application.AssigneeHandler
 import com.heymoa.analysis.application.GetMeetingReviewService
 import com.heymoa.analysis.application.GetMeetingReviewSummaryService
 import com.heymoa.analysis.application.MeetingReviewSuggestionHandler
+import com.heymoa.analysis.application.ReplacementTargetHandler
 import com.heymoa.analysis.application.UpdateMeetingReviewItemService
 import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
 import com.heymoa.analysis.presentation.api.dto.AddMeetingReviewItemRequest
@@ -35,6 +36,7 @@ class MeetingReviewController(
     private val assignees: AssigneeHandler,
     private val suggestions: MeetingReviewSuggestionHandler,
     private val getSummary: GetMeetingReviewSummaryService,
+    private val replacementTargets: ReplacementTargetHandler,
 ) {
     @GetMapping
     fun getMeetingReview(
@@ -95,6 +97,7 @@ class MeetingReviewController(
             snapshot,
             assignees.resolve(snapshot.items.mapNotNull { it.assignee } + suggestedAssignees),
             suggested,
+            replacementTargets.targets(id, suggested.values),
         )
     }
 }
