@@ -51,6 +51,9 @@ npx --yes @asyncapi/cli validate asyncapi.yml   # WebSocket 계약 검증
 | 커밋 | conventional prefix + 한글 요약 | `feat: 회의 종료 서비스와 분석 잡 생성 추가` |
 | PR | `[APP-{번호}] 제목` (prefix 없음) | `[APP-201] 에이전트 하네스 구축` |
 
+**`dev` 이력에 남는 것은 PR 제목입니다.** squash 병합은 커밋이 하나뿐인 PR에서만 커밋
+메시지를 가져가므로, `gh pr merge --squash --subject "[APP-{번호}] ... (#N)"`으로 넘깁니다.
+
 절차 전체는 skill [`pr-flow`](.claude/skills/pr-flow/SKILL.md)에 있습니다.
 
 ## 어디에 무엇이 있나
