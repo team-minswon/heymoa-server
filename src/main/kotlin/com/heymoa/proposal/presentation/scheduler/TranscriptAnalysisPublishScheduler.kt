@@ -1,7 +1,8 @@
-package com.heymoa.proposal.infra
+package com.heymoa.proposal.presentation.scheduler
 
 import com.heymoa.proposal.application.PublishTranscriptAnalysisRunService
 import com.heymoa.proposal.application.dto.TranscriptAnalysisRunCompletedEvent
+import com.heymoa.proposal.infra.TranscriptAnalysisPublishProperties
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty

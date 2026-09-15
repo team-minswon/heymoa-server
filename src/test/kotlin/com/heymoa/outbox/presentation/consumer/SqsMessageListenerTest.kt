@@ -1,4 +1,4 @@
-package com.heymoa.outbox.infra.sqs
+package com.heymoa.outbox.presentation.consumer
 
 import com.heymoa.outbox.application.Destination
 import com.heymoa.outbox.application.MessageConsumer
@@ -10,7 +10,7 @@ import io.kotest.matchers.shouldBe
 
 /**
  * 소비자를 고르는 분기만 본다. **컨테이너가 필요 없는 층이다** -- 폴링·삭제·재배달은
- * 프레임워크가 들고 [SqsRoundTripIT] 가 실제 소켓으로 확인한다.
+ * 프레임워크가 들고 [com.heymoa.outbox.infra.sqs.SqsRoundTripIT] 가 실제 소켓으로 확인한다.
  */
 class SqsMessageListenerTest :
     DescribeSpec({

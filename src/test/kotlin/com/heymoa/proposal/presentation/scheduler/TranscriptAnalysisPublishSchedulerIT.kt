@@ -1,4 +1,4 @@
-package com.heymoa.proposal.infra
+package com.heymoa.proposal.presentation.scheduler
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
