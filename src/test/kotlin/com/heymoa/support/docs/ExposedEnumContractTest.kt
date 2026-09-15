@@ -136,7 +136,7 @@ class ExposedEnumContractTest {
         assertThat(names<TranscriptAnalysisDropReason>()).containsExactly(
             "SCHEMA_INVALID", "UNKNOWN_LINE", "INVALID_LINE_SOURCE", "UNKNOWN_ORDINAL", "CLOSED_TARGET",
             "INVALID_TARGET_KIND", "INVALID_TARGET_REVISION", "DUPLICATE_TARGET", "INVALID_EVIDENCE_ROLE",
-            "OPERATION_INVARIANT", "SEMANTIC_UNIT_LIMIT",
+            "OPERATION_INVARIANT", "SEMANTIC_UNIT_LIMIT", "AGENDA_OUT_OF_WINDOW",
         )
         assertThat(names<TranscriptAnalysisRunStatus>())
             .containsExactly(

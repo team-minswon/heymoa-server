@@ -12,4 +12,5 @@ enum class TranscriptAnalysisDropReason {
     INVALID_EVIDENCE_ROLE,
     OPERATION_INVARIANT,
     SEMANTIC_UNIT_LIMIT,
+    AGENDA_OUT_OF_WINDOW,
 }
