@@ -91,8 +91,16 @@ data class TranscriptionProperties(
     data class KeepaliveProperties(
         val enabled: Boolean,
         /**
-         * 이만큼 소리가 안 오면 보낸다. 스케줄 주기도 같은 값이라 **최악의 간격은 두 배**다 —
-         * 업체 상한 20초 안에 들어가야 하므로 8초를 넘기지 않는다.
+         * **얼마나 자주 볼까.** 이 값이 [idleAfter] 와 달라야 한다 -- 같으면 임계를 막 넘긴
+         * 세션이 한 주기를 더 기다려 최악의 간격이 두 배가 된다.
+         *
+         * 최악의 간격은 `idleAfter + interval` 이고 그것이 업체 상한 안에 들어가야 한다.
+         * 보내는 것이 21바이트라 짧게 잡는 비용이 사실상 없다.
+         */
+        val interval: Duration,
+        /**
+         * **이만큼 소리가 안 오면 보낸다.** 업체 쪽 동작을 정하는 값이라 [interval] 을 줄여도
+         * 이건 그대로다 -- 여전히 이만큼 쉰 세션에만 나간다.
          */
         val idleAfter: Duration,
         /**

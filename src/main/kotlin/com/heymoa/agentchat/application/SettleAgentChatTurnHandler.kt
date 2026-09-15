@@ -1,6 +1,7 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.dto.StreamFrame
+import com.heymoa.agentchat.application.dto.TurnRow
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.TurnFailureCode
@@ -31,6 +32,7 @@ class SettleAgentChatTurnHandler(
     private val agentChatRepository: AgentChatRepository,
     private val userNameHandler: UserNameHandler,
     private val toolApprovalEventHandler: ToolApprovalEventHandler,
+    private val turnRows: TurnRows,
     private val appendAgentChatMessageHandler: AppendAgentChatMessageHandler,
     private val payloads: AgentChatEventPayloads,
     private val metrics: AgentChatMetrics,
@@ -111,86 +113,42 @@ class SettleAgentChatTurnHandler(
         content: String?,
         refs: List<ScopeRef>,
     ): Boolean {
-        val toolCallIdToTool = mutableMapOf<String, String>()
-        val toolCallIdToArgs = mutableMapOf<String, String>()
-        val toolCallIdToLabel = mutableMapOf<String, String>()
-        val toolCallIdToTarget = mutableMapOf<String, ScopeRef>()
-        frames.filter { it.name in ToolApprovalEventHandler.TOOL_CALL_ID_SOURCE_EVENTS }.forEach { frame ->
-            toolApprovalEventHandler.extractToolCallId(frame.name, frame.data)?.let { (id, tool) ->
-                toolCallIdToTool[id] =
-                    tool
-            }
-            toolApprovalEventHandler.extractArgs(frame.name, frame.data)?.let { (id, args) ->
-                toolCallIdToArgs[id] =
-                    args
-            }
-            toolApprovalEventHandler.extractLabel(frame.name, frame.data)?.let { (id, label) ->
-                toolCallIdToLabel[id] =
-                    label
-            }
-            toolApprovalEventHandler.extractTarget(frame.name, frame.data)?.let { (id, target) ->
-                toolCallIdToTarget[id] =
-                    target
-            }
+        // 도구 귀속은 **턴 전체**에서 걷는다 — 재개 구간에는 `tool_call_start` 가 안 온다.
+        // 히스토리 GET 이 도는 턴을 재구성할 때 같은 것을 쓴다 (`GetAgentChatMessagesService`).
+        val context = toolApprovalEventHandler.contextOf(chatId, frames, segment)
+        val requesterId by lazy {
+            requireNotNull(agentChatRepository.findById(chatId)) { "대화가 없습니다: $chatId" }.userId
         }
-        // 재개 구간에는 `tool_call_start` 가 안 온다. 결과의 도구 귀속은 그 구간을 연 카드의 도구다.
-        val fallbackTool = frames.lastOrNull {
-            it.name == ToolApprovalEventHandler.EVENT_APPROVAL_REQUEST &&
-                it !in segment
-        }
-            ?.let { toolApprovalEventHandler.extractToolCallId(it.name, it.data)?.second }
-        val requester by lazy {
-            val userId = requireNotNull(agentChatRepository.findById(chatId)) { "대화가 없습니다: $chatId" }.userId
-            userId to userNameHandler.requireName(userId)
-        }
-
-        var registered = false
-        segment.forEach { frame ->
-            when (frame.name) {
-                TurnFrames.EVENT_THINKING_DELTA -> payloads.thinkingText(frame.data)
-                    ?.let { appendAgentChatMessageHandler.appendThinking(chatId, turnId, it) }
-
-                in ToolApprovalEventHandler.APPROVAL_EVENTS -> {
-                    val (userId, requestedBy) = requester
-                    val approvalId = toolApprovalEventHandler.handle(
-                        chatId,
-                        turnId,
-                        userId,
-                        requestedBy,
-                        frame.name,
-                        frame.data,
-                        toolCallIdToTool,
-                        toolCallIdToArgs,
-                        toolCallIdToLabel,
-                        toolCallIdToTarget,
-                        fallbackTool,
-                    ) { text, toolName, decision, toolStatus, url, targets ->
-                        appendAgentChatMessageHandler.appendTool(
-                            chatId,
-                            turnId,
-                            text,
-                            toolName,
-                            decision,
-                            toolStatus,
-                            url,
-                            targets,
-                        )
-                    }
-                    if (frame === segment.last() && approvalId != null) registered = true
-                }
-            }
-        }
-        if (status == AgentChatTurnStatus.WAITING_APPROVAL && !registered) {
-            log.warn("승인 등록에 실패해 카드를 안 세웁니다: chatId={}, turnId={}", chatId, turnId)
-            return false
-        }
-
+        val requesterName by lazy { userNameHandler.requireName(requesterId) }
         val answer = when (status) {
             AgentChatTurnStatus.COMPLETED -> content
             AgentChatTurnStatus.CANCELLED, AgentChatTurnStatus.FAILED -> TurnFrames.partialAnswerOf(segment)
             else -> null
         }
-        answer?.let { appendAgentChatMessageHandler.appendAssistant(chatId, turnId, it, refs) }
+
+        // **행을 먼저 만든다.** 아래 확정이 먼저 돌면 [TurnRows] 가 그것을 재수신으로 보고 건너뛴다.
+        val rows = turnRows.of(chatId, segment, context, answer, refs) { requesterName }
+
+        if (status == AgentChatTurnStatus.WAITING_APPROVAL) {
+            // 구간의 꼬리가 그 카드다 — `segmentOf` 가 카드를 경계로 자른다.
+            if (toolApprovalEventHandler.register(chatId, turnId, requesterId, segment.last(), context) == null) {
+                log.warn("승인 등록에 실패해 카드를 안 세웁니다: chatId={}, turnId={}", chatId, turnId)
+                return false
+            }
+        }
+        segment.filter { it.name == ToolApprovalEventHandler.EVENT_APPROVAL_RESOLVED }
+            .forEach { toolApprovalEventHandler.resolve(chatId, it) }
+
+        rows.forEach { row ->
+            when (row) {
+                is TurnRow.Thinking -> appendAgentChatMessageHandler.appendThinking(chatId, turnId, row.content)
+
+                is TurnRow.Tool -> appendAgentChatMessageHandler.appendTool(chatId, turnId, row)
+
+                is TurnRow.Assistant ->
+                    appendAgentChatMessageHandler.appendAssistant(chatId, turnId, row.content, row.refs)
+            }
+        }
         return true
     }
 

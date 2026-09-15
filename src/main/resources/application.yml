@@ -1,6 +1,17 @@
 spring:
   profiles:
     default: local
+  # `spring-cloud-aws-starter-sqs` 는 core · sqs · autoconfigure · starter 넷만 끌고 온다.
+  # S3·SES 자동설정은 autoconfigure jar 안에 있지만 각자 모듈(`-s3` · `-ses`)의 클래스를
+  # 조건으로 걸어서 안 뜬다 -- 그 모듈을 넣기 전까지는 막을 것이 없다
+  cloud:
+    aws:
+      region:
+        static: ${AWS_REGION:ap-northeast-2}
+      sqs:
+        # **기본값은 `CREATE` 다.** 없는 큐를 조용히 만들어 버려서, 이름을 오타 내면 아무도
+        # 안 읽는 빈 큐가 생기고 메시지가 거기로 사라진다. 큐는 사람이 만든다
+        queue-not-found-strategy: FAIL
   http:
     client:
       connect-timeout: 3s
@@ -75,6 +86,14 @@ invitation:
     from: no-reply@heymoa.app
     region: ap-northeast-2
 
+outbox:
+  publish:
+    # 아웃박스를 훑어 내보내는 주기. 커밋 직후 깨우는 경로를 두지 않는 대신 이 값을 짧게 잡는다.
+    # 밀린 행이 있으면 실제 지연은 이보다 길다.
+    interval: PT10S
+    # 한 tick 에 내보내는 최대 건수. 한 건이 한 트랜잭션이라 이 값이 곧 tick 당 최대 왕복 수다.
+    batch: 100
+
 transcript-analysis:
   apply:
     # delta·판·인용에 붙는 metadata 하나의 상한. 서버는 안을 해석하지 않고 크기만 본다.
@@ -134,6 +153,10 @@ transcription:
     # 채로 돈을 낸다. 둘을 같이 움직인다
     keepalive:
       enabled: true
+      # 훑는 주기. 임계와 다른 값이어야 최악의 간격이 주기의 두 배가 되지 않는다.
+      # 최악은 idle-after + interval 이고 업체 상한(20초) 안에 들어가야 한다
+      interval: 3s
+      # 이만큼 쉰 세션에만 보낸다. 업체 쪽 동작을 정하는 값이라 interval 과 무관하다
       idle-after: 8s
       max-idle: 60s
     endpoint-detection:
@@ -234,3 +257,12 @@ logging:
     # IP·User-Agent는 MDC에 있지만 패턴에 안 넣는다 — 모든 줄에 붙이면 부피가 다시 늘고
     # IP는 개인정보에 가깝다. 필요한 자리에서만 꺼내 쓴다.
     level: "%5p [%X{requestId:-}]"
+
+aws:
+  sqs:
+    # 논리 이름 → 실제 큐 이름. 큐·DLQ·IAM 은 APP-589 가 만들어 두었다
+    queues:
+      outbound: ${SQS_QUEUE_OUTBOUND:heymoa-outbound}
+      media: ${SQS_QUEUE_MEDIA:heymoa-media}
+    listener:
+      enabled: true

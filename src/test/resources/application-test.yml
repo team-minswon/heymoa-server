@@ -47,6 +47,12 @@ transcript-analysis:
     enabled: true
     interval: PT1H
 
+outbox:
+  # 검사는 PublishOutboxHandler 를 직접 불러 비운다. 주기가 끼어들면 자기 호출 이전에 나간
+  # 메일을 보게 되므로 사실상 안 돌게 둔다
+  publish:
+    interval: PT1H
+
 integration:
   encryption:
     key: test-integration-encryption-key
@@ -86,3 +92,12 @@ diarization:
   # 워치독은 테스트에서 스케줄로 돌지 않는다. 유스케이스를 직접 부른다
   watchdog:
     enabled: false
+
+aws:
+  sqs:
+    queues:
+      outbound: test-outbound
+      media: test-media
+    listener:
+      # 컨텍스트마다 큐를 폴링하면 AWS 를 실제로 부른다. 왕복은 컨테이너 IT 가 본다
+      enabled: false

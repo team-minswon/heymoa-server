@@ -163,11 +163,12 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
 
     private val historyDescription =
         "채팅 세션의 표시용 메시지를 시간순 조회한다. TOOL 메시지는 승인/도구 실행 기록(toolEvent)을 포함한다. " +
-            "cursor 는 도는 턴의 스트림에 붙을 때 after 로 넣는 재생 시작점이다."
+            "**도는 턴이 있으면 아직 안 굳은 구간도 행으로 실어 준다** — 밀린 것을 한 덩어리로 받는 자리다. " +
+            "cursor 는 그 구간의 끝이고, 스트림은 그 뒤 새 것만 준다."
 
     private val approvalDescription =
         "승인 카드에 대한 응답. **202 로 턴 id 를 돌려준다** — 답의 나머지 절반은 같은 턴의 스트림으로 온다. " +
-            "GET /messages 의 cursor(카드의 entryId) 를 after 로 넣어 다시 붙는다. " +
+            "GET /messages 의 cursor 를 after 로 넣어 다시 붙는다 — 승인 대기 중이면 그 값이 카드의 entryId 다. " +
             "본문은 decision 한 필드뿐이고 질문과 범위는 그 턴의 USER 행에서 다시 읽는다. " +
             "그 승인을 부른 본인만 호출할 수 있다 — 아니면 403. " +
             "승인 요청이 없거나 이미 처리됐거나 heymoa-ai 가 멈춰 선 자리가 그 승인이 아니면 404, " +
@@ -662,9 +663,10 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                                 // nullable≠optional — 값이 null 이어도 키는 항상 있으므로 계약은 required 다.
                                 fieldWithPath("data.cursor").description(
                                     "도는 턴의 스트림에 붙을 때 GET …/turns/{turnId}/events?after= 에 **그대로** 넣는 재생 시작점. " +
-                                        "**DB 행과 안 겹치는 자리다** — 도는 턴에 승인 카드가 있었으면 마지막 카드의 entryId 이고 " +
-                                        "(카드까지의 행은 이미 히스토리에 있다), 그 밖에는 null 이라 처음부터 재생한다. " +
-                                        "불투명한 문자열이고 크기 비교를 하지 않는다",
+                                        "**messages 가 어디까지 실렸는지와 한 몸이다** — 도는 턴의 안 굳은 구간은 이미 messages 에 " +
+                                        "있으므로 이 값이 그 구간의 마지막 프레임이고, 스트림은 그 뒤 새 것만 준다. " +
+                                        "승인 대기 중이면 마지막 카드의 entryId 다(카드 뒤에는 아무것도 없다). " +
+                                        "도는 턴이 없으면 null 이다. 불투명한 문자열이고 크기 비교를 하지 않는다",
                                 ).optional().docsField(
                                     JsonFieldType.STRING,
                                     nullable = true,

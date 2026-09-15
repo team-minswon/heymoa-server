@@ -2,7 +2,6 @@ package com.heymoa.diarization.application
 
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.NoteParticipantJoinHandler
-import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.project.domain.Project
 import com.heymoa.transcription.application.dto.NoteTranscript
 import io.kotest.core.spec.style.DescribeSpec
@@ -31,7 +30,6 @@ class AssignNoteSpeakerServiceTest :
     DescribeSpec({
         lateinit var accessHandler: NoteAccessHandler
         lateinit var joinHandler: NoteParticipantJoinHandler
-        lateinit var participantRepository: NoteParticipantRepository
         lateinit var assignmentRepository: SpeakerAssignmentRepository
         lateinit var segmentAssignmentRepository: SegmentSpeakerAssignmentRepository
         lateinit var diarizationView: DiarizationViewHandler
@@ -40,13 +38,11 @@ class AssignNoteSpeakerServiceTest :
         beforeEach {
             accessHandler = mockk(relaxed = true)
             joinHandler = mockk()
-            participantRepository = mockk()
             assignmentRepository = mockk(relaxed = true)
             segmentAssignmentRepository = mockk(relaxed = true)
             diarizationView = mockk()
             service = AssignNoteSpeakerService(
                 accessHandler,
-                participantRepository,
                 joinHandler,
                 assignmentRepository,
                 segmentAssignmentRepository,

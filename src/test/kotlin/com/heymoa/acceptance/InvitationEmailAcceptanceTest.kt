@@ -3,13 +3,12 @@ package com.heymoa.acceptance
 import com.heymoa.support.RecordingInvitationEmailSender
 import com.heymoa.support.acceptance.AbstractAcceptanceTest
 import com.heymoa.support.acceptance.WorkspaceSteps
+import com.heymoa.support.outbox.OutboxDrain
 import com.heymoa.workspace.application.InvitationEmail
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.hasItem
 import org.junit.jupiter.api.Test
-import org.springframework.beans.factory.annotation.Qualifier
-import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 
 /**
  * 미가입자를 이메일로 초대하고 → 그 사람이 가입한 뒤 → 메일 링크의 토큰으로 합류하기까지 (APP-148).
@@ -21,7 +20,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 class InvitationEmailAcceptanceTest(
     private val 워크스페이스: WorkspaceSteps,
     private val recordingSender: RecordingInvitationEmailSender,
-    @Qualifier("invitationEmailExecutor") private val emailExecutor: ThreadPoolTaskExecutor,
+    private val 아웃박스를_비운다: OutboxDrain,
 ) : AbstractAcceptanceTest() {
     @Test
     fun `미가입자 초대 이메일 링크로 가입 후 합류한다`() {
@@ -29,7 +28,7 @@ class InvitationEmailAcceptanceTest(
         val 제품팀 = 워크스페이스.워크스페이스를_만든다("제품팀")
         워크스페이스.참여시킨다(제품팀, 관리자, WorkspaceMemberRole.ADMIN)
         // 앞선 테스트가 큐에 남긴 발송이 reset 뒤에 도착해 엉뚱한 토큰을 집어가지 않게 먼저 비운다
-        발송이_끝나기를_기다린다()
+        아웃박스를_비운다()
         recordingSender.reset()
 
         // 가입하지 않은 이메일이어도 초대는 만들어진다 — 그것이 이 기능의 전부다
@@ -55,23 +54,8 @@ class InvitationEmailAcceptanceTest(
             .body("error.code", equalTo("INVITATION_NOT_PENDING"))
     }
 
-    /** 발송은 전용 executor에서 비동기로 돈다 — 큐가 빌 때까지 기다린다. */
-    private fun 발송이_끝나기를_기다린다() {
-        val deadline = System.currentTimeMillis() + 5_000
-        while (System.currentTimeMillis() < deadline) {
-            val pool = emailExecutor.threadPoolExecutor
-            if (pool.queue.isEmpty() && pool.activeCount == 0) return
-            Thread.sleep(20)
-        }
-        throw AssertionError("5초 안에 발송 executor가 비지 않았습니다")
-    }
-
     private fun 발송된_이메일(): InvitationEmail {
-        val deadline = System.currentTimeMillis() + 5_000
-        while (System.currentTimeMillis() < deadline) {
-            recordingSender.lastEmail?.let { return it }
-            Thread.sleep(50)
-        }
-        throw AssertionError("5초 안에 발송 핸들러가 호출되지 않았습니다")
+        아웃박스를_비운다()
+        return requireNotNull(recordingSender.lastEmail) { "발송 핸들러가 호출되지 않았습니다" }
     }
 }

@@ -64,12 +64,6 @@ class TranscriptionStompConfig(
         setThreadNamePrefix("transcription-stomp-heartbeat-")
     }
 
-    @Bean("taskScheduler")
-    fun applicationTaskScheduler(): ThreadPoolTaskScheduler = ThreadPoolTaskScheduler().apply {
-        poolSize = 2
-        setThreadNamePrefix("application-scheduler-")
-    }
-
     @Bean("noteTopicRevalidationScheduler")
     fun noteTopicRevalidationScheduler(): ThreadPoolTaskScheduler = ThreadPoolTaskScheduler().apply {
         poolSize = 1

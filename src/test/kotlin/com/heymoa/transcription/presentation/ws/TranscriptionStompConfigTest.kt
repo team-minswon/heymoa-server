@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Test
 import org.springframework.context.annotation.Bean
 import org.springframework.messaging.simp.config.MessageBrokerRegistry
 import org.springframework.messaging.simp.config.SimpleBrokerRegistration
-import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler
 import java.time.Duration
 import java.util.concurrent.ThreadPoolExecutor
 
@@ -24,24 +23,6 @@ class TranscriptionStompConfigTest {
             .getAnnotation(Bean::class.java)
 
         assertThat(bean.name + bean.value).containsExactly("transcriptionStompTaskScheduler")
-    }
-
-    @Test
-    fun `일반 scheduled 작업은 heartbeat와 별도인 pool 2 scheduler를 사용한다`() {
-        val config = config()
-        val method = TranscriptionStompConfig::class.java.declaredMethods.single {
-            val bean = it.getAnnotation(Bean::class.java)
-            bean != null && "taskScheduler" in bean.name + bean.value
-        }
-
-        assertThat(method.name).isEqualTo("applicationTaskScheduler")
-        val scheduler = method.invoke(config) as ThreadPoolTaskScheduler
-        scheduler.initialize()
-        try {
-            assertThat(scheduler.scheduledThreadPoolExecutor.corePoolSize).isEqualTo(2)
-        } finally {
-            scheduler.shutdown()
-        }
     }
 
     @Test

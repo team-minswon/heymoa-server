@@ -331,6 +331,43 @@ class OpenApi3NormalizerTest {
      * 이름이 없으면 계약을 읽는 쪽이 그 이름으로 타입을 만들고, 경로가 바뀌면 이름도
      * 같이 바뀐다. 조용히 넘기는 것보다 여기서 멈추는 쪽이 싸다.
      */
+    // 이름만 참조하고 스키마를 안 심으면 계약 파일은 멀쩡해 보인다. 깨지는 곳은 읽는 쪽이고,
+    // `pnpm orval`이 INVALID_REFERENCE로 멈추며 생성 클라이언트가 통째로 사라진다.
+    @Test
+    fun `정의 없는 스키마를 참조하면 계약 생성을 멈춘다`() {
+        val source = tempDir.resolve("openapi3.yaml")
+        val snippets = tempDir.resolve("snippets")
+        val target = tempDir.resolve("openapi3.yml")
+        Files.createDirectories(snippets)
+        Files.writeString(
+            source,
+            """
+            openapi: 3.0.1
+            info: {title: API, version: 0}
+            paths:
+              /v1/things:
+                get:
+                  operationId: getThing_Success
+                  responses:
+                    '200':
+                      description: '200'
+                      content:
+                        application/json:
+                          schema: {${'$'}ref: '#/components/schemas/ThingResponse'}
+            components:
+              schemas:
+                ThingResponse:
+                  type: object
+                  properties:
+                    digest: {${'$'}ref: '#/components/schemas/NeverDefined'}
+            """.trimIndent(),
+        )
+
+        assertThatThrownBy { OpenApi3Normalizer.normalize(source, snippets, target) }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("NeverDefined")
+    }
+
     @Test
     fun `지어낸 스키마 이름이 남으면 계약 생성을 멈춘다`() {
         val source = tempDir.resolve("openapi3.yaml")

@@ -9,6 +9,7 @@ import com.heymoa.support.postgres.PostgresDataCleanupExtension
 import com.heymoa.support.postgres.TranscriptAnalysisPublishDrainExtension
 import com.heymoa.support.soniox.MockSonioxInitializer
 import com.heymoa.support.soniox.MockSonioxResetExtension
+import com.heymoa.support.sqs.DirectMessageProducerConfig
 import com.heymoa.support.valkey.ValkeyContainerInitializer
 import com.heymoa.user.domain.User
 import io.restassured.RestAssured
@@ -53,7 +54,7 @@ import org.springframework.test.context.TestConstructor
     MockServerResetExtension::class,
 )
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
-@Import(RecordingInvitationEmailSenderConfig::class)
+@Import(RecordingInvitationEmailSenderConfig::class, DirectMessageProducerConfig::class)
 abstract class AbstractApiTest {
     @LocalServerPort
     var port: Int = 0

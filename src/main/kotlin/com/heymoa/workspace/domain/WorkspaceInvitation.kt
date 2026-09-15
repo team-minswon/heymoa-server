@@ -21,8 +21,7 @@ class WorkspaceInvitation private constructor(
     val inviterUserId: String,
     inviteeUserId: String?,
     inviteeEmail: String,
-    @Column(length = 64, nullable = false, updatable = false)
-    val tokenDigest: String,
+    tokenDigest: String,
     @Column(nullable = false, updatable = false)
     val expiresAt: Instant,
     @Enumerated(EnumType.STRING)
@@ -37,6 +36,15 @@ class WorkspaceInvitation private constructor(
     @Column(length = 255, nullable = false, updatable = false)
     val inviteeEmail: String = normalizeEmail(inviteeEmail)
 
+    /**
+     * **발송 직전에 다시 쓴다.** 평문 토큰은 링크에만 존재하고 DB 에는 digest 만 남으므로,
+     * 발송을 나중에 하는 쪽이 링크를 재구성할 방법이 없다 -- 그래서 보내는 쪽이 발급한다.
+     * 재시도하면 새 토큰이 나가고 앞 링크는 죽는다. 마지막 메일만 유효한 것이 맞다.
+     */
+    @Column(length = 64, nullable = false)
+    var tokenDigest: String = tokenDigest
+        protected set
+
     // 미가입자 초대는 null로 시작해 토큰 수락 시점에 연결된다
     @Column(length = 13)
     var inviteeUserId: String? = inviteeUserId
@@ -45,6 +53,17 @@ class WorkspaceInvitation private constructor(
     @Enumerated(EnumType.STRING)
     @Column(length = 20, nullable = false)
     var status: WorkspaceInvitationStatus = WorkspaceInvitationStatus.PENDING
+        protected set
+
+    /**
+     * 메일이 실제로 나간 시각. **중복 수신을 막는 유일한 근거다.**
+     *
+     * [status] 로는 못 막는다 -- 메일을 보내도 초대는 `PENDING` 이고 그게 맞다(아직 아무도
+     * 수락 안 했다). Standard 큐는 같은 메시지를 두 번 배달하는 것이 정상이라, 이 값이 없으면
+     * 소비자가 토큰을 두 번 재발급해서 **먼저 간 메일의 링크가 죽는다.**
+     */
+    @Column
+    var emailSentAt: Instant? = null
         protected set
 
     fun accept() = transitionTo(WorkspaceInvitationStatus.ACCEPTED)
@@ -71,6 +90,20 @@ class WorkspaceInvitation private constructor(
         if (status != WorkspaceInvitationStatus.PENDING) {
             throw InvitationNotPendingException()
         }
+    }
+
+    /**
+     * **SES 가 성공으로 돌아온 뒤에만 부른다.** 보내기 전에 찍으면 실패한 메일이 보낸 것으로
+     * 남아 재배달이 와도 안 나간다.
+     */
+    fun markEmailSent(now: Instant) {
+        check(status == WorkspaceInvitationStatus.PENDING) { "PENDING 상태의 초대만 처리할 수 있습니다." }
+        emailSentAt = now
+    }
+
+    fun reissueToken(digest: String) {
+        check(status == WorkspaceInvitationStatus.PENDING) { "PENDING 상태의 초대만 처리할 수 있습니다." }
+        tokenDigest = digest
     }
 
     fun assignInvitee(userId: String) {

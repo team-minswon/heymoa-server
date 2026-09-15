@@ -65,13 +65,21 @@ src/main/kotlin/com/heymoa/<도메인>/
   presentation/api/       Controller
   presentation/api/dto/   요청·응답 DTO
   presentation/ws/        WebSocket Controller · 인터셉터
+  presentation/scheduler/ @Scheduled 어댑터
+  presentation/consumer/  큐 리스너
   application/            Service(유스케이스 하나) · Handler(공유 조율) · Dao(조회)
   application/dto/        Command · Result · Projection
   domain/                 엔티티 · 도메인 규칙
-  infra/                  Properties · Config · 스케줄러
+  infra/                  Properties · Config
   infra/persistence/      Repository · Dao 구현
   infra/<외부명>/          외부 연동
 ```
+
+**`presentation`은 바깥이 우리를 부르는 자리, `infra`는 우리가 바깥을 부르는 자리입니다.**
+그래서 시계(`@Scheduled`)와 큐(`@SqsListener`)가 부르는 것도 `presentation`입니다 — Controller와
+같은 모양이고, 부르는 것이 사람이냐 시계냐만 다릅니다. 실제 처리는 `application`이 합니다.
+
+`PackageLayoutTest`가 애너테이션으로 이 배치를 지킵니다. 테스트 패키지도 같은 자리를 씁니다.
 
 도메인은 `note` `analysis` `transcription` `auth` `notification` `integration` `agentchat`
 `agentcontext` `proposal` `workspace` `user` `project`이고, 가로지르는 것은 `common`입니다.

@@ -1,6 +1,5 @@
 package com.heymoa.note.presentation.ws
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.application.event.NoteMeetingStartedEvent
 import com.heymoa.note.application.event.NoteRecordingStartedEvent
@@ -61,7 +60,7 @@ class NoteTopicEventListener(private val relay: NoteTopicRelay, private val mapp
 }
 
 @Component
-class NoteTopicMessageMapper(private val objectMapper: ObjectMapper) {
+class NoteTopicMessageMapper {
     fun from(event: NoteTopicEvent): NoteTopicMessage = when (event) {
         is NoteTranscriptPartialEvent -> NoteTopicMessage.TranscriptPartial(
             transcriptionSessionId = event.transcriptionSessionId,

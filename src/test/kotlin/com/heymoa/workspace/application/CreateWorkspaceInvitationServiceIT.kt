@@ -5,6 +5,7 @@ import com.heymoa.notification.infra.persistence.NotificationJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.RecordingInvitationEmailSender
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.outbox.OutboxDrain
 import com.heymoa.workspace.application.dto.CreateWorkspaceInvitationCommand
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
 import com.heymoa.workspace.application.exception.DuplicatePendingInvitationException
@@ -20,16 +21,14 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.jdbc.core.JdbcTemplate
-import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 
 class CreateWorkspaceInvitationServiceIT(
     private val createWorkspaceInvitationService: CreateWorkspaceInvitationService,
     private val notificationJpaRepository: NotificationJpaRepository,
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
     private val recordingSender: RecordingInvitationEmailSender,
-    @Qualifier("invitationEmailExecutor") private val emailExecutor: ThreadPoolTaskExecutor,
+    private val outboxDrain: OutboxDrain,
     private val jdbcTemplate: JdbcTemplate,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
@@ -40,18 +39,8 @@ class CreateWorkspaceInvitationServiceIT(
     fun resetRecorder() {
         // 이전 테스트가 큐에 남긴 발송 작업이 reset 뒤에 도착해 기록을 오염시키지 않게,
         // executor가 빌 때까지 기다린 뒤 지운다
-        awaitExecutorIdle()
+        outboxDrain()
         recordingSender.reset()
-    }
-
-    private fun awaitExecutorIdle() {
-        val deadline = System.currentTimeMillis() + 5_000
-        while (System.currentTimeMillis() < deadline) {
-            val pool = emailExecutor.threadPoolExecutor
-            if (pool.queue.isEmpty() && pool.activeCount == 0) return
-            Thread.sleep(20)
-        }
-        throw AssertionError("5초 안에 발송 executor가 비지 않았습니다")
     }
 
     @Test
@@ -122,6 +111,21 @@ class CreateWorkspaceInvitationServiceIT(
             .isEqualTo(WorkspaceInvitationStatus.EXPIRED)
         assertThat(requireNotNull(workspaceInvitationRepository.findById(second.invitationId)).status)
             .isEqualTo(WorkspaceInvitationStatus.PENDING)
+    }
+
+    @Test
+    fun `초대를 저장하면 발송 의도가 같은 트랜잭션에 남고 메일은 아직 안 나간다`() {
+        val f = fixture()
+
+        createWorkspaceInvitationService(f.command(email = "stranger@heymoa.com"))
+
+        assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM outbox_events WHERE status = 'PENDING'",
+                Int::class.java,
+            ),
+        ).isEqualTo(1)
+        assertThat(recordingSender.lastEmail).isNull()
     }
 
     @Test
@@ -199,14 +203,9 @@ class CreateWorkspaceInvitationServiceIT(
         return Fixture(workspace, inviterId, inviteeId)
     }
 
-    // 발송은 전용 executor에서 비동기로 돈다 — 커밋 직후 잠깐 기다린다
     private fun awaitSentEmail(): InvitationEmail {
-        val deadline = System.currentTimeMillis() + 5_000
-        while (System.currentTimeMillis() < deadline) {
-            recordingSender.lastEmail?.let { return it }
-            Thread.sleep(50)
-        }
-        throw AssertionError("5초 안에 발송 핸들러가 호출되지 않았습니다")
+        outboxDrain()
+        return requireNotNull(recordingSender.lastEmail) { "발송 핸들러가 호출되지 않았습니다" }
     }
 
     private fun forceExpire(invitationId: String) {
