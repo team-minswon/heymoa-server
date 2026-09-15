@@ -1,5 +1,6 @@
 package com.heymoa.agentchat.presentation.api
 
+import com.heymoa.agentchat.application.AgentChatTurnRepository
 import com.heymoa.agentchat.application.SettleAgentChatTurnHandler
 import com.heymoa.agentchat.application.dto.SETTLING_EVENTS
 import com.heymoa.agentchat.application.dto.STREAM_CLOSING_EVENTS
@@ -22,11 +23,14 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 먼저 돌면 DB 에도 화면에도 답이 없는 순간이 생긴다. 정산이 던져도 프레임은 보낸다. 워치독이 다시 한다.
  *
  * **끊긴 연결이 턴을 죽이지 않는다.** `send` 가 실패하면 이 펌프만 나간다. ai 는 계속 쓰고 브라우저는 다시 붙는다.
+ *
+ * 나가는 길은 둘이다 — 종료 프레임을 보거나, 조용한 채로 턴이 굳은 것을 보거나([closeIfSettled]).
  */
 @Component
 class AgentChatStreamPump(
     private val reader: AgentChatStreamReader,
     private val settleAgentChatTurnHandler: SettleAgentChatTurnHandler,
+    private val turnRepository: AgentChatTurnRepository,
     @Value("\${agent-chat.turn-stream.heartbeat-interval:PT10S}") private val heartbeatInterval: Duration,
     @Value("\${agent-chat.turn-stream.poll-interval:PT0.2S}") private val pollInterval: Duration,
 ) {
@@ -71,6 +75,7 @@ class AgentChatStreamPump(
             }
             if (frames.isNotEmpty()) continue
             if (Duration.ofNanos(System.nanoTime() - lastSentAt) >= heartbeatInterval) {
+                if (closeIfSettled(chatId, turnId, emitter)) return
                 if (!send(emitter, SseEmitter.event().comment("keepalive"))) return
                 lastSentAt = System.nanoTime()
             }
@@ -81,6 +86,32 @@ class AgentChatStreamPump(
                 return
             }
         }
+    }
+
+    /**
+     * 조용한데 턴이 이미 굳었으면 더 올 것이 없다. 닫았으면 true.
+     *
+     * 그런 자리가 둘이다 — 히스토리 GET 이 구간의 **마지막** 프레임을 커서로 주므로 그 커서로 다시
+     * 붙으면 뒤가 비어 있고(APP-632), 정산은 종료 프레임을 **커밋 뒤에** 써서 그 쓰기가 실패하면
+     * 프레임이 영영 없다. 후자는 그 시점에 턴이 이미 terminal 이라 워치독도 안 본다.
+     *
+     * 꼬리가 종료 프레임이면 커서 앞이라도 한 번 더 보낸다 — web 은 그것을 봐야 히스토리를 다시 읽는다.
+     * 없으면 그냥 닫고, web 이 재접속했다가 `reconcile` 로 푼다.
+     *
+     * **하트비트 주기에만 본다.** 그 시각이 곧 「이만큼 조용했다」라 노브를 하나 더 두지 않는다.
+     * 굳은 것을 못 봤으면 계속 연다 — 조회 한 번 실패로 도는 스트림을 닫으면 답이 화면에서 사라진다.
+     */
+    private fun closeIfSettled(chatId: String, turnId: String, emitter: SseEmitter): Boolean {
+        val tail = try {
+            if (turnRepository.findById(turnId)?.status?.terminal != true) return false
+            reader.tail(turnId)
+        } catch (e: Exception) {
+            log.warn("턴이 굳었는지 못 봤습니다: chatId={}, turnId={}, reason={}", chatId, turnId, e.javaClass.simpleName)
+            return false
+        }
+        tail?.takeIf { it.name in STREAM_CLOSING_EVENTS }?.let { send(emitter, frameOf(it)) }
+        runCatching { emitter.complete() }
+        return true
     }
 
     /** 전송 실패 = 브라우저가 끊겼다. 조용히 나간다. */
