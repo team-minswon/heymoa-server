@@ -111,34 +111,9 @@ class SettleAgentChatTurnHandler(
         content: String?,
         refs: List<ScopeRef>,
     ): Boolean {
-        val toolCallIdToTool = mutableMapOf<String, String>()
-        val toolCallIdToArgs = mutableMapOf<String, String>()
-        val toolCallIdToLabel = mutableMapOf<String, String>()
-        val toolCallIdToTarget = mutableMapOf<String, ScopeRef>()
-        frames.filter { it.name in ToolApprovalEventHandler.TOOL_CALL_ID_SOURCE_EVENTS }.forEach { frame ->
-            toolApprovalEventHandler.extractToolCallId(frame.name, frame.data)?.let { (id, tool) ->
-                toolCallIdToTool[id] =
-                    tool
-            }
-            toolApprovalEventHandler.extractArgs(frame.name, frame.data)?.let { (id, args) ->
-                toolCallIdToArgs[id] =
-                    args
-            }
-            toolApprovalEventHandler.extractLabel(frame.name, frame.data)?.let { (id, label) ->
-                toolCallIdToLabel[id] =
-                    label
-            }
-            toolApprovalEventHandler.extractTarget(frame.name, frame.data)?.let { (id, target) ->
-                toolCallIdToTarget[id] =
-                    target
-            }
-        }
-        // 재개 구간에는 `tool_call_start` 가 안 온다. 결과의 도구 귀속은 그 구간을 연 카드의 도구다.
-        val fallbackTool = frames.lastOrNull {
-            it.name == ToolApprovalEventHandler.EVENT_APPROVAL_REQUEST &&
-                it !in segment
-        }
-            ?.let { toolApprovalEventHandler.extractToolCallId(it.name, it.data)?.second }
+        // 맵과 도구 귀속은 **턴 전체**에서 걷는다 — 재개 구간에는 `tool_call_start` 가 안 온다.
+        // 히스토리 GET 이 도는 턴을 재구성할 때 같은 것을 쓴다 (`GetAgentChatMessagesService`).
+        val context = toolApprovalEventHandler.contextOf(frames, segment)
         val requester by lazy {
             val userId = requireNotNull(agentChatRepository.findById(chatId)) { "대화가 없습니다: $chatId" }.userId
             userId to userNameHandler.requireName(userId)
@@ -159,11 +134,11 @@ class SettleAgentChatTurnHandler(
                         requestedBy,
                         frame.name,
                         frame.data,
-                        toolCallIdToTool,
-                        toolCallIdToArgs,
-                        toolCallIdToLabel,
-                        toolCallIdToTarget,
-                        fallbackTool,
+                        context.tool,
+                        context.args,
+                        context.label,
+                        context.target,
+                        context.fallbackTool,
                     ) { text, toolName, decision, toolStatus, url, targets ->
                         appendAgentChatMessageHandler.appendTool(
                             chatId,
