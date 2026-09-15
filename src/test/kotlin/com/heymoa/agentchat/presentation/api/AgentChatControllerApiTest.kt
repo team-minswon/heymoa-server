@@ -26,6 +26,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.SocketPolicy
 import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.equalTo
+import org.hamcrest.Matchers.hasItem
 import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 import org.springframework.data.repository.findByIdOrNull
@@ -326,35 +327,42 @@ class AgentChatControllerApiTest(
         history(f, chatId).statusCode(200).body("data.activeTurn", nullValue())
     }
 
-    /** 14 */
+    /**
+     * 14 — ★ **밀린 것을 히스토리가 한 덩어리로 준다.** 안 그러면 재접속마다 그 턴이 쌓은
+     * 프레임을 하나씩 전부 다시 받는다. 커서가 마지막 프레임인 것과 한 몸이다.
+     */
     @Test
-    fun `도는 턴에 카드가 없으면 cursor 가 null 이고 activeTurn 이 있다`() {
+    fun `도는 턴이면 밀린 것이 실리고 cursor 가 마지막 프레임이다`() {
         val f = fixtures.memberWithNote()
         val chatId = chat(f)
         val turnId = turn(f, chatId)
-        streams.xadd(turnId, AgentChatFrames.token("안"))
+        streams.xadd(turnId, AgentChatFrames.thinking("전사를 봅니다."))
+        val last = streams.xadd(turnId, AgentChatFrames.token("안"))
 
         history(f, chatId)
             .statusCode(200)
             .body("data.activeTurn.turnId", equalTo(turnId))
-            .body("data.cursor", nullValue())
+            .body("data.cursor", equalTo(last))
+            .body("data.messages.findAll { it.role == 'THINKING' }.content", hasItem("전사를 봅니다."))
+            .body("data.messages.findAll { it.role == 'ASSISTANT' }.content", hasItem("안"))
     }
 
     /** 15 */
     @Test
-    fun `카드 뒤 재개 중이면 cursor 가 카드의 id 다`() {
+    fun `카드 뒤 재개 중이면 재개 구간이 실리고 cursor 가 그 끝이다`() {
         val f = fixtures.memberWithNote()
         val chatId = chat(f)
         val turnId = waitingApproval(f, chatId)
         streams.xadd(turnId, AgentChatFrames.thinking("생각"))
-        val cardId = streams.xadd(
-            turnId,
-            AgentChatFrames.toolApprovalRequest(APPROVAL_ID, "tc-w", "linear.create_issue"),
-        )
+        streams.xadd(turnId, AgentChatFrames.toolApprovalRequest(APPROVAL_ID, "tc-w", "linear.create_issue"))
         turnRepository.resumeFromApproval(turnId, Instant.now())
-        streams.xadd(turnId, AgentChatFrames.toolApprovalResolved(APPROVAL_ID, "APPROVED"))
+        val resolvedId = streams.xadd(turnId, AgentChatFrames.toolApprovalResolved(APPROVAL_ID, "APPROVED"))
 
-        history(f, chatId).statusCode(200).body("data.cursor", equalTo(cardId))
+        history(f, chatId)
+            .statusCode(200)
+            // 카드까지는 정산이 이미 DB 에 넣었다. 재구성은 그 뒤 구간만이고 커서도 거기서 끝난다.
+            .body("data.cursor", equalTo(resolvedId))
+            .body("data.messages.findAll { it.role == 'TOOL' }.toolEvent.decision", hasItem("APPROVED"))
     }
 
     /** 16 */
