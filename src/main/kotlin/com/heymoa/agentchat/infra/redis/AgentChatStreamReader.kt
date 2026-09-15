@@ -5,6 +5,9 @@ import org.slf4j.LoggerFactory
 import org.springframework.data.domain.Range
 import org.springframework.data.redis.connection.Limit
 import org.springframework.data.redis.connection.stream.MapRecord
+import org.springframework.data.redis.connection.stream.ReadOffset
+import org.springframework.data.redis.connection.stream.StreamOffset
+import org.springframework.data.redis.connection.stream.StreamReadOptions
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.stereotype.Component
 
@@ -15,20 +18,15 @@ import org.springframework.stereotype.Component
 class AgentChatStreamReader(private val redis: StringRedisTemplate) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** `XRANGE key (after + COUNT n`. [after] 는 **배타**다. 없으면 처음부터. */
-    fun range(turnId: String, after: String?, count: Int = DEFAULT_COUNT): List<StreamFrame> {
-        val lower = after?.let { Range.Bound.exclusive(it) } ?: Range.Bound.unbounded()
-        return redis.opsForStream<String, String>()
-            .range(
-                AgentChatStreamKeys.streamKey(turnId),
-                Range.of(lower, Range.Bound.unbounded()),
-                Limit.limit().count(count),
+    /** `XREAD COUNT n STREAMS key after`. **[after] 는 안 주고 그 뒤부터**다. 없으면 처음부터. */
+    fun range(turnId: String, after: String?, count: Int = DEFAULT_COUNT): List<StreamFrame> =
+        redis.opsForStream<String, String>()
+            .read(
+                StreamReadOptions.empty().count(count.toLong()),
+                StreamOffset.create(AgentChatStreamKeys.streamKey(turnId), ReadOffset.from(after ?: BEGINNING)),
             )
             .orEmpty()
-            // 드라이버가 배타 하한을 못 넘겼을 때의 마지막 방어다. 같은 프레임을 두 번 주면 안 된다.
-            .dropWhile { it.id.value == after }
             .mapNotNull(::frameOf)
-    }
 
     /** 정산용. `XRANGE key - +` 상한 없이. */
     fun readAll(turnId: String): List<StreamFrame> = redis.opsForStream<String, String>()
@@ -57,5 +55,8 @@ class AgentChatStreamReader(private val redis: StringRedisTemplate) {
 
     companion object {
         private const val DEFAULT_COUNT = 200
+
+        /** 어떤 entry id 보다도 작다 — 최소 유효 id 가 `0-1` 이다. */
+        private const val BEGINNING = "0-0"
     }
 }
