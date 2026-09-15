@@ -115,7 +115,7 @@ class SettleAgentChatTurnHandler(
     ): Boolean {
         // 도구 귀속은 **턴 전체**에서 걷는다 — 재개 구간에는 `tool_call_start` 가 안 온다.
         // 히스토리 GET 이 도는 턴을 재구성할 때 같은 것을 쓴다 (`GetAgentChatMessagesService`).
-        val context = toolApprovalEventHandler.contextOf(frames, segment)
+        val context = toolApprovalEventHandler.contextOf(chatId, frames, segment)
         val requesterId by lazy {
             requireNotNull(agentChatRepository.findById(chatId)) { "대화가 없습니다: $chatId" }.userId
         }

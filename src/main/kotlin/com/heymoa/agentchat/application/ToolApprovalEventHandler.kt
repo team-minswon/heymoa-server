@@ -124,7 +124,7 @@ class ToolApprovalEventHandler(
      * 턴 전체에서 모은 `toolCallId` 별 부속. **구간이 아니라 턴 전체를 본다** — 재개 구간에는
      * `tool_call_start` 가 안 오므로 앞 구간을 봐야 결과의 도구 이름이 나온다.
      */
-    fun contextOf(frames: List<StreamFrame>, segment: List<StreamFrame>): ToolContext {
+    fun contextOf(chatId: String, frames: List<StreamFrame>, segment: List<StreamFrame>): ToolContext {
         val tool = mutableMapOf<String, String>()
         val args = mutableMapOf<String, String>()
         val label = mutableMapOf<String, String>()
@@ -135,10 +135,24 @@ class ToolApprovalEventHandler(
             extractLabel(frame.name, frame.data)?.let { (id, value) -> label[id] = value }
             extractTarget(frame.name, frame.data)?.let { (id, value) -> target[id] = value }
         }
-        val fallbackTool = frames.lastOrNull { it.name == EVENT_APPROVAL_REQUEST && it !in segment }
-            ?.let { extractToolCallId(it.name, it.data)?.second }
-        return ToolContext(tool, args, label, target, fallbackTool)
+        return ToolContext(tool, args, label, target, fallbackToolOf(chatId, frames, segment))
     }
+
+    /**
+     * 재개 구간의 결과가 귀속될 도구. 그 구간을 연 카드의 도구다.
+     *
+     * 카드 프레임이 먼저다. **그런데 없을 수 있다** — 승인 대기에는 상한이 없는데 스트림 TTL 은
+     * 600초라, 10분 넘게 기다린 승인은 앞 구간이 통째로 걷힌 뒤에 재개된다. 그때는 재개를 연
+     * `tool_approval_resolved` 가 가리키는 승인 row 를 본다. 그 row 는 TTL 과 무관하다.
+     *
+     * **스트림에서 못 찾을 때만 DB 를 본다.** 대부분의 구간에는 카드가 있다.
+     */
+    private fun fallbackToolOf(chatId: String, frames: List<StreamFrame>, segment: List<StreamFrame>): String? =
+        frames.lastOrNull { it.name == EVENT_APPROVAL_REQUEST && it !in segment }
+            ?.let { extractToolCallId(it.name, it.data)?.second }
+            ?: segment.firstOrNull { it.name == EVENT_APPROVAL_RESOLVED }
+                ?.let { parse(it.name, it.data)?.text("approvalId") }
+                ?.let { approvalOf(chatId, it)?.tool }
 
     /**
      * tool_call_start/tool_approval_request 수신 시 스트림-스코프 맵(toolCallId→tool)을 채우는 용도 —

@@ -126,7 +126,7 @@ class GetAgentChatMessagesService(
         frames: List<StreamFrame>,
     ): List<AgentChatMessageResult> {
         val segment = TurnFrames.segmentOf(frames, AgentChatTurnStatus.IN_PROGRESS)
-        val context = toolApprovalEventHandler.contextOf(frames, segment)
+        val context = toolApprovalEventHandler.contextOf(chatId, frames, segment)
         // 답은 아직 자라는 중이다. 완료의 `message_end.content` 는 정산만 본다.
         val answer = TurnFrames.partialAnswerOf(segment)
         return turnRows.of(chatId, segment, context, answer) { userNameHandler.requireName(ownerId) }

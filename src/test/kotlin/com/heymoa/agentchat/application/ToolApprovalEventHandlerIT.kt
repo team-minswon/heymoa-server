@@ -335,6 +335,63 @@ class ToolApprovalEventHandlerIT(
         assertThat(found).isEqualTo("tc-1" to ScopeRef(ScopeRefKind.NOTE, "0HZX2K7M9Q4AF", null))
     }
 
+    /**
+     * 재개 구간에는 `tool_call_start` 가 안 오므로 결과의 도구 이름을 **그 구간을 연 카드**에서
+     * 빌려 온다. 카드가 스트림에 있을 때의 정상 경로다.
+     */
+    @Test
+    fun `재개 구간의 결과는 앞 구간 카드의 도구로 귀속된다`() {
+        saveUserId()
+        val card = frame(
+            ToolApprovalEventHandler.EVENT_APPROVAL_REQUEST,
+            """{"approvalId":"0K9GVJT2C4AP1","toolCallId":"tc-1","tool":"linear.create_issue"}""",
+        )
+        val result = frame(ToolApprovalEventHandler.EVENT_CALL_RESULT, """{"toolCallId":"tc-1","status":"success"}""")
+        val segment = listOf(result)
+
+        val context = handler.contextOf(chatId, listOf(card, result), segment)
+
+        assertThat(handler.rowOf(chatId, { "테스트" }, result, context)?.tool).isEqualTo("linear.create_issue")
+    }
+
+    /**
+     * ★ **승인 대기에는 상한이 없는데 스트림 TTL 은 600초다.**
+     *
+     * 10분 넘게 기다린 승인은 앞 구간이 통째로 걷힌 뒤에 재개된다 — 카드 프레임도
+     * `tool_call_start` 도 없다. 승인 row 를 안 보면 그 도구 행이 `unknown` 으로 **영구히 굳는다.**
+     */
+    @Test
+    fun `카드가 TTL 로 걷혀도 승인 row 에서 도구 이름을 찾는다`() {
+        val userId = saveUserId()
+        register(userId)
+        val resolved = frame(
+            ToolApprovalEventHandler.EVENT_APPROVAL_RESOLVED,
+            """{"approvalId":"0K9GVJT2C4AP1","decision":"APPROVED"}""",
+        )
+        val result = frame(ToolApprovalEventHandler.EVENT_CALL_RESULT, """{"toolCallId":"tc-1","status":"success"}""")
+        // 카드도 tool_call_start 도 없다. 남은 것은 재개 뒤 프레임뿐이다.
+        val segment = listOf(resolved, result)
+
+        val context = handler.contextOf(chatId, segment, segment)
+
+        assertThat(handler.rowOf(chatId, { "테스트" }, result, context)?.tool).isEqualTo("linear.create_issue")
+    }
+
+    @Test
+    fun `승인 row 도 없으면 unknown 으로 남는다`() {
+        saveUserId()
+        val resolved = frame(
+            ToolApprovalEventHandler.EVENT_APPROVAL_RESOLVED,
+            """{"approvalId":"0K9GVJT2C4AP0","decision":"APPROVED"}""",
+        )
+        val result = frame(ToolApprovalEventHandler.EVENT_CALL_RESULT, """{"toolCallId":"tc-1","status":"success"}""")
+        val segment = listOf(resolved, result)
+
+        val context = handler.contextOf(chatId, segment, segment)
+
+        assertThat(handler.rowOf(chatId, { "테스트" }, result, context)?.tool).isEqualTo("unknown")
+    }
+
     @Test
     fun `맵에 없는 toolCallId의 result는 unknown으로 fallback한다`() {
         saveUserId()
