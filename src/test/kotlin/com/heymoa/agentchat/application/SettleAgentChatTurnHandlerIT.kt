@@ -265,6 +265,26 @@ class SettleAgentChatTurnHandlerIT(
         assertThat(rows(t.chatId, AgentChatMessageRole.ASSISTANT).single().content).isEqualTo("만들었습니다")
     }
 
+    /** 10-1 */
+    @Test
+    fun `같은 승인의 확정이 두 번 와도 행은 한 번만 만든다`() {
+        val t = turn()
+        streams.xadd(t.turnId, *firstSegment(t))
+        handler.settle(t.chatId, t.turnId)
+        turnRepository.resumeFromApproval(t.turnId, Instant.now())
+        // ai 가 확정 프레임을 쓴 뒤 재개 응답이 유실되면 claim 이 풀리고 사용자가 다시 누른다.
+        streams.xadd(
+            t.turnId,
+            AgentChatFrames.toolApprovalResolved(APPROVAL_ID, "APPROVED"),
+            AgentChatFrames.toolApprovalResolved(APPROVAL_ID, "APPROVED"),
+            AgentChatFrames.messageEnd("만들었습니다"),
+        )
+
+        assertThat(handler.settle(t.chatId, t.turnId)).isTrue()
+
+        assertThat(rows(t.chatId, AgentChatMessageRole.TOOL).map { it.toolDecision }).containsExactly("APPROVED")
+    }
+
     /** 11 */
     @Test
     fun `승인이 둘이면 카드마다 WAITING 이고 마지막이 COMPLETED 이며 각 구간의 행이 한 번씩이다`() {

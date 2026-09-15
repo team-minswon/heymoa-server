@@ -54,6 +54,9 @@ class ToolApprovalEventHandler(
         }
     }
 
+    /** 이 프레임이 가리키는 승인. 필수 필드라 없으면 그 프레임은 어차피 행을 안 만든다. */
+    fun approvalIdOf(frame: StreamFrame): String? = parse(frame.name, frame.data)?.text("approvalId")
+
     /**
      * 승인 카드를 row 로 세운다. 새로 등록했으면 approvalId 를, 필드 누락·계약 위반·중복이면 null 을
      * 돌려준다 — 부르는 쪽이 그 값으로 「카드를 세웠나」를 판정한다.

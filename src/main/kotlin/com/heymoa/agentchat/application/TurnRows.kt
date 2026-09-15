@@ -32,7 +32,7 @@ class TurnRows(
         refs: List<ScopeRef> = emptyList(),
         requestedBy: () -> String,
     ): List<TurnRow> {
-        val rows = segment.mapNotNull { frame ->
+        val rows = deduped(segment).mapNotNull { frame ->
             when (frame.name) {
                 TurnFrames.EVENT_THINKING_DELTA ->
                     payloads.thinkingText(frame.data)?.let { TurnRow.Thinking(it, frame.at) }
@@ -45,5 +45,21 @@ class TurnRows(
         }
         // 답은 늘 마지막이다. 답이 있으면 구간도 비어 있지 않다 — 둘이 같은 프레임들에서 나온다.
         return answer?.let { rows + TurnRow.Assistant(it, refs, segment.last().at) } ?: rows
+    }
+
+    /**
+     * 같은 승인의 확정 프레임이 한 구간에 두 번 올 수 있다 — ai 가 그것을 쓴 뒤 재개 응답이
+     * 유실되면 [ResolveToolApprovalService] 가 claim 을 되돌리고 사용자가 다시 누른다. 행은 하나다.
+     *
+     * 확정을 [ToolApprovalEventHandler.resolve] 로 갈라 내기 전에는 첫 프레임이 승인 상태를
+     * 같이 바꿔서 둘째가 저절로 걸러졌다. 이제는 여기서 센다.
+     */
+    private fun deduped(segment: List<StreamFrame>): List<StreamFrame> {
+        val resolved = mutableSetOf<String>()
+        return segment.filter { frame ->
+            if (frame.name != ToolApprovalEventHandler.EVENT_APPROVAL_RESOLVED) return@filter true
+            val approvalId = toolApprovalEventHandler.approvalIdOf(frame) ?: return@filter true
+            resolved.add(approvalId)
+        }
     }
 }
