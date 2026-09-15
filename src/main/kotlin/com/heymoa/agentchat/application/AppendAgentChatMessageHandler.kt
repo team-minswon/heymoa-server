@@ -1,5 +1,6 @@
 package com.heymoa.agentchat.application
 
+import com.heymoa.agentchat.application.dto.TurnRow
 import com.heymoa.agentchat.domain.AgentChatMessage
 import com.heymoa.agentchat.domain.ScopeRef
 import org.springframework.stereotype.Component
@@ -36,18 +37,18 @@ class AppendAgentChatMessageHandler(private val agentChatMessageRepository: Agen
     }
 
     @Transactional
-    fun appendTool(
-        chatId: String,
-        turnId: String,
-        content: String,
-        toolName: String,
-        toolDecision: String?,
-        toolStatus: String?,
-        toolUrl: String?,
-        refs: List<ScopeRef>? = null,
-    ) {
+    fun appendTool(chatId: String, turnId: String, row: TurnRow.Tool) {
         agentChatMessageRepository.save(
-            AgentChatMessage.createTool(chatId, turnId, content, toolName, toolDecision, toolStatus, toolUrl, refs),
+            AgentChatMessage.createTool(
+                chatId,
+                turnId,
+                row.content,
+                row.tool,
+                row.decision,
+                row.status,
+                row.url,
+                row.refs,
+            ),
         )
     }
 }

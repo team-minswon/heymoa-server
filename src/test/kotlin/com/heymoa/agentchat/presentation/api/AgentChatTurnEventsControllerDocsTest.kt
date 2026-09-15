@@ -3,6 +3,7 @@ package com.heymoa.agentchat.presentation.api
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
+import com.heymoa.agentchat.application.AgentChatTurnRepository
 import com.heymoa.agentchat.application.AgentChatTurnStreamAccessHandler
 import com.heymoa.agentchat.application.SettleAgentChatTurnHandler
 import com.heymoa.agentchat.application.dto.StreamFrame
@@ -53,6 +54,10 @@ class AgentChatTurnEventsControllerDocsTest : AbstractDocsTest() {
 
     @MockkBean
     private lateinit var settleAgentChatTurnHandler: SettleAgentChatTurnHandler
+
+    /** 펌프가 조용할 때 「굳었나」를 묻는 자리. 여기서는 늘 「못 찾았다」 = 「아직 돈다」다. */
+    @MockkBean(relaxed = true)
+    private lateinit var turnRepository: AgentChatTurnRepository
 
     @MockkBean(name = "agentChatSubscriptionExecutor")
     private lateinit var subscriptionExecutor: TaskExecutor

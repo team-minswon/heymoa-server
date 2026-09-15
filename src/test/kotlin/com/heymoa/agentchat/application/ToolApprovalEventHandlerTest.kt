@@ -1,11 +1,10 @@
 package com.heymoa.agentchat.application
 
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
-import com.heymoa.agentchat.domain.ScopeRef
+import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import io.kotest.core.spec.style.DescribeSpec
-import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
@@ -14,48 +13,35 @@ import io.mockk.verify
 /**
  * payload는 heymoa-ai가 보낸 것이라 서버가 값을 통제하지 못한다. 계약을 벗어난 형태에서
  * 무엇이 무시되고 무엇이 통과하는지를 못박는다 — DB가 필요 없는 분기라 단위 테스트다.
- * DB 왕복이 필요한 등록·확정·만료는 [ToolApprovalEventHandlerIT]가 덮는다.
+ * DB 왕복이 필요한 등록·확정은 [ToolApprovalEventHandlerIT]가 덮는다.
  */
 class ToolApprovalEventHandlerTest :
     DescribeSpec({
         val chatId = "0K9GVJT2C4AP1"
         val approvalId = "0K9GVJT2C4AP2"
         val userId = "0K9GVJT2C4AP3"
+        val turnId = "0K9GVJT2C4TRN"
 
         lateinit var repository: ToolApprovalRepository
         lateinit var handler: ToolApprovalEventHandler
-        lateinit var teed: MutableList<List<String?>>
 
         beforeTest {
             repository = mockk(relaxed = true)
             handler = ToolApprovalEventHandler(repository, jacksonObjectMapper(), mockk(relaxed = true))
-            teed = mutableListOf()
         }
 
-        val turnId = "0K9GVJT2C4TRN"
+        fun frame(event: String, json: String) = StreamFrame("1-0", event, json)
 
-        val record: (String, String, String?, String?, String?, List<ScopeRef>?) -> Unit =
-            { content, tool, decision, status, url, _ -> teed += listOf(content, tool, decision, status, url) }
-
-        fun handle(
-            event: String,
-            json: String,
-            toolCallIdToTool: Map<String, String> = emptyMap(),
-            toolCallIdToArgs: Map<String, String> = emptyMap(),
-        ) = handler.handle(
+        fun register(json: String) = handler.register(
             chatId,
             turnId,
             userId,
-            "테스트",
-            event,
-            json,
-            toolCallIdToTool,
-            toolCallIdToArgs,
-            emptyMap(),
-            emptyMap(),
-            null,
-            record,
+            frame(ToolApprovalEventHandler.EVENT_APPROVAL_REQUEST, json),
+            ToolContext.EMPTY,
         )
+
+        fun rowOf(event: String, json: String, context: ToolContext = ToolContext.EMPTY) =
+            handler.rowOf(chatId, { "테스트" }, frame(event, json), context)
 
         fun approval(status: ToolApprovalStatus, ownerChatId: String = chatId) =
             ToolApproval.create(approvalId, ownerChatId, turnId, userId, "linear.createIssue", "이슈 생성", null).apply {
@@ -72,8 +58,8 @@ class ToolApprovalEventHandlerTest :
             // 여기서 못박는 것은 "object가 아닌 payload는 no-op"이라는 관찰 가능한 계약이다.
             listOf("[]", """[{"approvalId":"0K9GVJT2C4AP2"}]""", "5").forEach { json ->
                 it("무시한다: $json") {
-                    handle(ToolApprovalEventHandler.EVENT_APPROVAL_REQUEST, json) shouldBe null
-                    teed.shouldBeEmpty()
+                    register(json) shouldBe null
+                    rowOf(ToolApprovalEventHandler.EVENT_CALL_RESULT, json) shouldBe null
                     verify(exactly = 0) { repository.insertIfAbsent(any()) }
                 }
             }
@@ -91,86 +77,84 @@ class ToolApprovalEventHandlerTest :
                 "공백만" to """{"approvalId":"0K9GVJT2C4AP2","tool":"   "}""",
             ).forEach { (what, json) ->
                 it("누락으로 본다: tool이 $what") {
-                    handle(ToolApprovalEventHandler.EVENT_APPROVAL_REQUEST, json) shouldBe null
+                    register(json) shouldBe null
                     verify(exactly = 0) { repository.insertIfAbsent(any()) }
                 }
             }
 
             it("approvalId만 없어도 등록하지 않는다") {
                 // IT는 tool만 없는 쪽을 덮는다. 둘 중 하나만 빠져도 막혀야 한다.
-                handle(ToolApprovalEventHandler.EVENT_APPROVAL_REQUEST, """{"tool":"linear.createIssue"}""") shouldBe
-                    null
+                register("""{"tool":"linear.createIssue"}""") shouldBe null
                 verify(exactly = 0) { repository.insertIfAbsent(any()) }
+            }
+        }
+
+        describe("승인 카드는") {
+            it("행을 안 만든다 — 카드는 승인 row 지 메시지 행이 아니다") {
+                rowOf(
+                    ToolApprovalEventHandler.EVENT_APPROVAL_REQUEST,
+                    """{"approvalId":"$approvalId","tool":"linear.createIssue"}""",
+                ) shouldBe null
             }
         }
 
         describe("resolved의 decision이 APPROVED·REJECTED가 아니면") {
             // valueOf는 통과하지만 확정 결정이 아닌 값들이다. 이것을 걸러내지 않으면
             // ToolApproval.resolve의 check가 터져 중계 스트림이 끊긴다.
-            listOf("PENDING", "RESOLVING", "EXPIRED").forEach { decision ->
-                it("무시한다: $decision") {
-                    handle(
-                        ToolApprovalEventHandler.EVENT_APPROVAL_RESOLVED,
-                        """{"approvalId":"$approvalId","decision":"$decision"}""",
-                    )
+            listOf("PENDING", "RESOLVING", "EXPIRED", "YES").forEach { decision ->
+                it("행도 확정도 없다: $decision") {
+                    val json = """{"approvalId":"$approvalId","decision":"$decision"}"""
 
-                    teed.shouldBeEmpty()
+                    rowOf(ToolApprovalEventHandler.EVENT_APPROVAL_RESOLVED, json) shouldBe null
+                    handler.resolve(chatId, frame(ToolApprovalEventHandler.EVENT_APPROVAL_RESOLVED, json))
+
                     verify(exactly = 0) { repository.findById(any()) }
                 }
-            }
-
-            it("무시한다: enum에 없는 값") {
-                handle(
-                    ToolApprovalEventHandler.EVENT_APPROVAL_RESOLVED,
-                    """{"approvalId":"$approvalId","decision":"YES"}""",
-                )
-
-                teed.shouldBeEmpty()
-                verify(exactly = 0) { repository.findById(any()) }
             }
         }
 
         describe("resolved의 승인이 다른 챗 것이면") {
-            it("이 챗의 row로 취급하지 않고 tee만 한다") {
+            it("이 챗의 row로 취급하지 않고 행만 만든다") {
                 // chatId 검사가 없으면 챗 A의 스트림이 챗 B의 승인을 확정한다.
                 val other = approval(ToolApprovalStatus.PENDING, ownerChatId = "0K9GVJT2C4AP9")
                 every { repository.findById(approvalId) } returns other
+                val json = """{"approvalId":"$approvalId","decision":"APPROVED"}"""
 
-                handle(
-                    ToolApprovalEventHandler.EVENT_APPROVAL_RESOLVED,
-                    """{"approvalId":"$approvalId","decision":"APPROVED"}""",
-                )
+                val row = rowOf(ToolApprovalEventHandler.EVENT_APPROVAL_RESOLVED, json)
+                handler.resolve(chatId, frame(ToolApprovalEventHandler.EVENT_APPROVAL_RESOLVED, json))
 
                 other.status shouldBe ToolApprovalStatus.PENDING
                 // 남의 summary·tool도 새지 않는다 — row 없음과 같은 취급이다.
-                teed.single() shouldBe listOf("테스트님이 승인", "unknown", "APPROVED", null, null)
+                row?.content shouldBe "테스트님이 승인"
+                row?.tool shouldBe "unknown"
+                row?.decision shouldBe "APPROVED"
             }
         }
 
         describe("이미 REJECTED인 승인의 resolved 재수신은") {
-            it("중복 tee하지 않는다") {
+            it("행을 다시 만들지 않는다") {
                 // IT는 APPROVED 재수신만 덮는다. || 의 오른쪽이다.
                 every { repository.findById(approvalId) } returns approval(ToolApprovalStatus.REJECTED)
 
-                handle(
+                rowOf(
                     ToolApprovalEventHandler.EVENT_APPROVAL_RESOLVED,
                     """{"approvalId":"$approvalId","decision":"REJECTED"}""",
-                )
-
-                teed.shouldBeEmpty()
+                ) shouldBe null
             }
         }
 
         describe("result의 toolCallId가 문자열이 아니면") {
             it("unknown으로 fallback한다") {
-                handle(
+                val row = rowOf(
                     ToolApprovalEventHandler.EVENT_CALL_RESULT,
                     """{"status":"success","toolCallId":7,"summary":"됐다"}""",
-                    mapOf("7" to "linear.createIssue"),
+                    ToolContext.EMPTY.copy(tool = mapOf("7" to "linear.createIssue")),
                 )
 
                 // 숫자 7이 "7"로 변환돼 맵에 맞아 버리면 안 된다.
-                teed.single() shouldBe listOf("됐다", "unknown", null, "success", null)
+                row?.content shouldBe "됐다"
+                row?.tool shouldBe "unknown"
+                row?.status shouldBe "success"
             }
         }
 

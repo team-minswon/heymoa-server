@@ -13,7 +13,7 @@ import java.time.Instant
 class ToolApprovalRepositoryImpl(private val jpaRepository: ToolApprovalJpaRepository) : ToolApprovalRepository {
     /**
      * **`REQUIRES_NEW`다.** 노트 FK 위반이 날 수 있는데(삭제와의 경합), 호출부인
-     * `ToolApprovalEventHandler.handle`은 `@Transactional`이라 같은 트랜잭션에 얹으면 위반이
+     * `ToolApprovalEventHandler.register`는 `@Transactional`이라 같은 트랜잭션에 얹으면 위반이
      * 그 트랜잭션까지 rollback-only로 만들어 커밋에서 `UnexpectedRollbackException`이 나고
      * SSE 중계가 끊긴다. 별도 커넥션·트랜잭션이라야 호출부가 잡고 이어갈 수 있다.
      *

@@ -1,7 +1,10 @@
 package com.heymoa.agentchat.presentation.api
 
+import com.heymoa.agentchat.application.AgentChatTurnRepository
 import com.heymoa.agentchat.application.SettleAgentChatTurnHandler
 import com.heymoa.agentchat.application.dto.StreamFrame
+import com.heymoa.agentchat.domain.AgentChatTurn
+import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
 import io.mockk.Runs
 import io.mockk.every
@@ -9,6 +12,7 @@ import io.mockk.just
 import io.mockk.mockk
 import io.mockk.verify
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.data.redis.RedisSystemException
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
@@ -19,11 +23,22 @@ import java.time.Duration
 class AgentChatStreamPumpTest {
     private val reader = mockk<AgentChatStreamReader>()
     private val settle = mockk<SettleAgentChatTurnHandler>()
+
+    private val turnRepository = mockk<AgentChatTurnRepository>()
     private val emitter = mockk<SseEmitter>(relaxed = true)
-    private val pump = AgentChatStreamPump(reader, settle, Duration.ofMillis(100), Duration.ofMillis(10))
+    private val pump =
+        AgentChatStreamPump(reader, settle, turnRepository, Duration.ofMillis(100), Duration.ofMillis(10))
     private val sent = mutableListOf<String>()
 
+    /** 펌프가 도는 동안 턴 행은 **늘 있다** — 구독을 열기 전 검증이 이미 찾았다. 상태만 갈린다. */
+    @BeforeEach
+    fun givenLiveTurn() {
+        every { turnRepository.findById(TURN) } returns turnOf(AgentChatTurnStatus.IN_PROGRESS)
+    }
+
     private fun frame(id: String, name: String) = StreamFrame(id, name, "{}")
+
+    private fun turnOf(state: AgentChatTurnStatus) = mockk<AgentChatTurn> { every { status } returns state }
 
     private fun recordSends() {
         every { emitter.send(any<SseEmitter.SseEventBuilder>()) } answers {
@@ -77,6 +92,52 @@ class AgentChatStreamPumpTest {
     @Test
     fun `조용하면 하트비트를 보내고 전송이 실패하면 나간다`() {
         every { reader.range(TURN, null) } returns emptyList()
+        every { emitter.send(any<SseEmitter.SseEventBuilder>()) } answers {
+            sent += firstArg<SseEmitter.SseEventBuilder>().build().joinToString("") { it.data.toString() }
+            throw IOException("closed")
+        }
+
+        pump.run(CHAT, TURN, null, emitter)
+
+        assertThat(sent.single()).isEqualTo(":keepalive\n\n")
+        verify(exactly = 0) { emitter.complete() }
+    }
+
+    /**
+     * 히스토리 GET 이 구간의 마지막 프레임을 커서로 준다(APP-632). 그 커서로 다시 붙으면 뒤가
+     * 비어 있고, 종료 프레임은 이미 지나갔다. 여기서 안 닫으면 절대 상한 30분까지 매달린다.
+     */
+    @Test
+    fun `커서 뒤가 비었고 턴이 굳었으면 꼬리를 다시 보내고 닫는다`() {
+        every { reader.range(TURN, "9-0") } returns emptyList()
+        every { turnRepository.findById(TURN) } returns turnOf(AgentChatTurnStatus.COMPLETED)
+        every { reader.tail(TURN) } returns frame("9-0", "message_end")
+        recordSends()
+
+        pump.run(CHAT, TURN, "9-0", emitter)
+
+        assertThat(sent.single()).contains("id:9-0").contains("event:message_end")
+        verify(exactly = 1) { emitter.complete() }
+    }
+
+    /** 정산이 종료 프레임을 커밋 뒤에 쓴다 — 그 쓰기가 실패하면 꼬리가 종료 프레임이 아니다. */
+    @Test
+    fun `굳었는데 꼬리가 종료 프레임이 아니면 그냥 닫는다`() {
+        every { reader.range(TURN, "9-0") } returns emptyList()
+        every { turnRepository.findById(TURN) } returns turnOf(AgentChatTurnStatus.COMPLETED)
+        every { reader.tail(TURN) } returns frame("9-0", "token")
+        recordSends()
+
+        pump.run(CHAT, TURN, "9-0", emitter)
+
+        assertThat(sent).isEmpty()
+        verify(exactly = 1) { emitter.complete() }
+    }
+
+    @Test
+    fun `턴 조회가 던져도 스트림을 안 닫는다`() {
+        every { reader.range(TURN, null) } returns emptyList()
+        every { turnRepository.findById(TURN) } throws IllegalStateException("db down")
         every { emitter.send(any<SseEmitter.SseEventBuilder>()) } answers {
             sent += firstArg<SseEmitter.SseEventBuilder>().build().joinToString("") { it.data.toString() }
             throw IOException("closed")

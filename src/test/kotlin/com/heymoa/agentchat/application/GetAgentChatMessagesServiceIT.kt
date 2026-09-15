@@ -30,6 +30,7 @@ class GetAgentChatMessagesServiceIT(
     private val noteJpaRepository: NoteJpaRepository,
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
     private val startHandler: StartAgentChatTurnHandler,
+    private val settleHandler: SettleAgentChatTurnHandler,
     private val turnRepository: AgentChatTurnRepository,
     private val streams: TurnStreams,
     private val toolApprovalJpaRepository: com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository,
@@ -253,6 +254,39 @@ class GetAgentChatMessagesServiceIT(
         assertThat(history.messages.map { it.turnId }).containsOnly(turnId)
         assertThat(history.cursor).isEqualTo(last)
     }
+
+    /**
+     * ★ **정산 전에 보던 화면과 정산 뒤 화면이 같아야 한다.**
+     *
+     * 프레임을 행으로 옮기는 규칙이 두 곳에 있으면 어긋나는데 **그 어긋남은 오류를 안 낸다** —
+     * 사용자 눈에는 답이 끝나는 순간 글자가 바뀐 것으로 보일 뿐이다. 정산과 재구성이
+     * [TurnRows] 를 같이 쓰는 것이 그것을 막고, 다시 갈라지면 여기가 빨개진다.
+     *
+     * `createdAt` 만 뺀다 — 재구성은 프레임 시각이고 굳은 행은 감사 필드다.
+     */
+    @Test
+    fun `도는 턴의 행과 정산이 굳힌 행이 같다`() {
+        val f = fixture()
+        val chatId = newChatId(f.userId, f.workspaceId)
+        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        streams.xadd(turnId, AgentChatFrames.thinking("전사를 봅니다."))
+        streams.xadd(turnId, AgentChatFrames.toolCallStart("tc-1", "note.read", summary = "회의록 읽기"))
+        streams.xadd(turnId, AgentChatFrames.toolCallResult("tc-1", "success"))
+        val live = liveRows(f.userId, chatId)
+
+        streams.xadd(turnId, AgentChatFrames.messageEnd("끝났습니다"))
+        settleHandler.settle(chatId, turnId)
+
+        val settled = liveRows(f.userId, chatId)
+        // 답 행 하나가 는다. 그 앞은 글자 하나 안 달라져야 한다.
+        assertThat(settled.last().content).isEqualTo("끝났습니다")
+        assertThat(settled.dropLast(1))
+            .usingRecursiveFieldByFieldElementComparatorIgnoringFields("createdAt")
+            .containsExactlyElementsOf(live)
+    }
+
+    private fun liveRows(userId: String, chatId: String) =
+        service(userId, chatId).messages.filterNot { it.role == AgentChatMessageRole.USER }
 
     /** 도구 행도 같이 와야 한다. 답만 실으면 새로고침에서 도구 카드가 사라진다(APP-627). */
     @Test
