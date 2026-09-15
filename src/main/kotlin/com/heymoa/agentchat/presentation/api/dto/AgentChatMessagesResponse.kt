@@ -22,8 +22,10 @@ data class AgentChatMessagesResponse(
     val lastTurn: AgentChatTurnResponse?,
     /**
      * 도는 턴의 스트림에 붙을 때 `GET …/turns/{turnId}/events?after=` 에 **그대로** 넣는 재생 시작점.
-     * 승인 카드가 있었으면 마지막 카드의 entry id, 그 밖에는 `null`(처음부터). 불투명한 문자열이라 크기
-     * 비교를 하지 않는다.
+     *
+     * **[messages] 가 어디까지 실렸는지와 한 몸이다.** 도는 턴의 안 굳은 구간은 이미 [messages] 에
+     * 실려 있으므로 커서가 그 구간의 마지막 프레임이고, 스트림은 그 뒤 새 것만 준다. 승인 대기 중이면
+     * 마지막 카드의 id 다. 도는 턴이 없으면 `null`(처음부터). 불투명한 문자열이라 크기 비교를 하지 않는다.
      */
     val cursor: String?,
 ) {

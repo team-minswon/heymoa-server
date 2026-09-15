@@ -2,6 +2,7 @@ package com.heymoa.agentchat.application
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.ToolApproval
@@ -77,6 +78,70 @@ class ToolApprovalEventHandler(
                 )
         }
         return null
+    }
+
+    /**
+     * [handle] 과 **같은 규칙으로 행만 만든다** — 등록도 확정도 계측도 없다. 도는 턴을 히스토리가
+     * 재구성할 때 쓴다.
+     *
+     * `tool_approval_request` 는 여기서 아무것도 안 한다. 카드가 꼬리면 그 턴은 `WAITING_APPROVAL`
+     * 이고, 그때는 정산이 이미 행을 넣어 두어 재구성이 돌지 않는다.
+     */
+    fun derive(
+        chatId: String,
+        requestedBy: String,
+        eventName: String,
+        dataJson: String,
+        context: ToolContext,
+        appendTool: (
+            content: String,
+            toolName: String,
+            decision: String?,
+            status: String?,
+            url: String?,
+            refs: List<ScopeRef>?,
+        ) -> Unit,
+    ) {
+        val payload = parse(eventName, dataJson) ?: return
+        when (eventName) {
+            EVENT_APPROVAL_RESOLVED -> {
+                val decision = decisionOf(chatId, payload) ?: return
+                val row = payload.text("approvalId")
+                    ?.let { toolApprovalRepository.findById(it) }
+                    ?.takeIf { it.chatId == chatId }
+                teeResolved(requestedBy, decision, row?.tool, row?.summary, appendTool)
+            }
+
+            EVENT_CALL_RESULT -> teeResult(
+                chatId,
+                payload,
+                context.tool,
+                context.label,
+                context.target,
+                context.fallbackTool,
+                appendTool,
+            )
+        }
+    }
+
+    /**
+     * 턴 전체에서 모은 `toolCallId` 별 부속. **구간이 아니라 턴 전체를 본다** — 재개 구간에는
+     * `tool_call_start` 가 안 오므로 앞 구간을 봐야 결과의 도구 이름이 나온다.
+     */
+    fun contextOf(frames: List<StreamFrame>, segment: List<StreamFrame>): ToolContext {
+        val tool = mutableMapOf<String, String>()
+        val args = mutableMapOf<String, String>()
+        val label = mutableMapOf<String, String>()
+        val target = mutableMapOf<String, ScopeRef>()
+        frames.filter { it.name in TOOL_CALL_ID_SOURCE_EVENTS }.forEach { frame ->
+            extractToolCallId(frame.name, frame.data)?.let { (id, value) -> tool[id] = value }
+            extractArgs(frame.name, frame.data)?.let { (id, value) -> args[id] = value }
+            extractLabel(frame.name, frame.data)?.let { (id, value) -> label[id] = value }
+            extractTarget(frame.name, frame.data)?.let { (id, value) -> target[id] = value }
+        }
+        val fallbackTool = frames.lastOrNull { it.name == EVENT_APPROVAL_REQUEST && it !in segment }
+            ?.let { extractToolCallId(it.name, it.data)?.second }
+        return ToolContext(tool, args, label, target, fallbackTool)
     }
 
     /**
@@ -188,9 +253,7 @@ class ToolApprovalEventHandler(
         appendTool: (String, String, String?, String?, String?, List<ScopeRef>?) -> Unit,
     ) {
         val approvalId = payload.text("approvalId")
-        val decision = payload.text("decision")
-            ?.let { runCatching { ToolApprovalStatus.valueOf(it) }.getOrNull() }
-            ?.takeIf { it == ToolApprovalStatus.APPROVED || it == ToolApprovalStatus.REJECTED }
+        val decision = decisionOf(chatId, payload)
         if (approvalId == null || decision == null) {
             log.warn("tool_approval_resolved 필수 필드 누락 — 무시: chatId={}", chatId)
             return
@@ -216,10 +279,35 @@ class ToolApprovalEventHandler(
             // 믿게 하려고 넣은 지표가 스스로 거짓말을 한다.
             recordAfterCommit(decision, Duration.between(row.createdAt, Instant.now()))
         }
-        val verb = if (decision == ToolApprovalStatus.APPROVED) "승인" else "거절"
-        val content = "${requestedBy}님이 $verb" + (row?.summary?.let { " → $it" } ?: "")
-        appendTool(content, row?.tool ?: UNKNOWN_TOOL, decision.name, null, null, null)
+        teeResolved(requestedBy, decision, row?.tool, row?.summary, appendTool)
     }
+
+    /** 확정 행의 글자. 쓰는 쪽과 읽는 쪽이 **같은 문구**를 내야 새로고침에서 글자가 안 바뀐다. */
+    private fun teeResolved(
+        requestedBy: String,
+        decision: ToolApprovalStatus,
+        tool: String?,
+        summary: String?,
+        appendTool: (String, String, String?, String?, String?, List<ScopeRef>?) -> Unit,
+    ) {
+        val verb = if (decision == ToolApprovalStatus.APPROVED) "승인" else "거절"
+        appendTool(
+            "${requestedBy}님이 $verb" + (summary?.let { " → $it" } ?: ""),
+            tool ?: UNKNOWN_TOOL,
+            decision.name,
+            null,
+            null,
+            null,
+        )
+    }
+
+    private fun decisionOf(chatId: String, payload: JsonNode): ToolApprovalStatus? = payload.text("decision")
+        ?.let { runCatching { ToolApprovalStatus.valueOf(it) }.getOrNull() }
+        ?.takeIf { it == ToolApprovalStatus.APPROVED || it == ToolApprovalStatus.REJECTED }
+        ?: run {
+            log.warn("tool_approval_resolved 의 decision 이 계약 밖 — 무시: chatId={}", chatId)
+            null
+        }
 
     private fun teeResult(
         chatId: String,
@@ -297,3 +385,13 @@ class ToolApprovalEventHandler(
         private const val UNKNOWN_TOOL = "unknown"
     }
 }
+
+/** [ToolApprovalEventHandler.contextOf] 가 턴 전체에서 걷어 온 것. 행을 만드는 쪽이 이것만 들면 된다. */
+data class ToolContext(
+    val tool: Map<String, String>,
+    val args: Map<String, String>,
+    val label: Map<String, String>,
+    val target: Map<String, ScopeRef>,
+    /** 재개 구간의 결과가 귀속될 도구. 그 구간을 연 카드의 도구다. */
+    val fallbackTool: String?,
+)

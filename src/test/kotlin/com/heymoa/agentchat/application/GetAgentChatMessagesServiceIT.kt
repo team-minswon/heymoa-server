@@ -226,28 +226,66 @@ class GetAgentChatMessagesServiceIT(
             .isInstanceOf(AgentChatNotFoundException::class.java)
     }
 
-    /** 카드가 없으면 처음부터 재생한다. DB 행과 겹칠 것이 없다. */
+    /**
+     * ★ **밀린 것은 히스토리가 한 덩어리로 준다.** 그래서 커서가 마지막 프레임이다 — 이 둘은
+     * 한 몸이라 따로 못 움직인다. 커서만 옮기면 생각·도구가 어디에서도 안 오고, 행만 실으면
+     * 스트림이 같은 것을 또 보낸다.
+     */
     @Test
-    fun `도는 턴에 카드가 없으면 커서가 null 이다`() {
+    fun `도는 턴의 생각과 답 조각이 히스토리에 실린다`() {
         val f = fixture()
         val chatId = newChatId(f.userId, f.workspaceId)
         val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        streams.xadd(turnId, AgentChatFrames.messageStart())
+        streams.xadd(turnId, AgentChatFrames.thinking("전사를 봅니다."))
         streams.xadd(turnId, AgentChatFrames.token("안"))
+        val last = streams.xadd(turnId, AgentChatFrames.token("녕"))
 
-        assertThat(service(f.userId, chatId).cursor).isNull()
+        val history = service(f.userId, chatId)
+
+        assertThat(history.messages.map { it.role }).containsExactly(
+            AgentChatMessageRole.USER,
+            AgentChatMessageRole.THINKING,
+            AgentChatMessageRole.ASSISTANT,
+        )
+        assertThat(history.messages[1].content).isEqualTo("전사를 봅니다.")
+        assertThat(history.messages[2].content).isEqualTo("안녕")
+        assertThat(history.messages.map { it.turnId }).containsOnly(turnId)
+        assertThat(history.cursor).isEqualTo(last)
     }
 
-    /** 카드까지의 행은 정산이 이미 넣었다. 그 뒤부터 받아야 THINKING·TOOL 이 두 벌로 안 그려진다. */
+    /** 도구 행도 같이 와야 한다. 답만 실으면 새로고침에서 도구 카드가 사라진다(APP-627). */
     @Test
-    fun `도는 턴에 카드가 있으면 커서가 마지막 카드의 id 다`() {
+    fun `도는 턴의 도구 행이 히스토리에 실린다`() {
         val f = fixture()
         val chatId = newChatId(f.userId, f.workspaceId)
         val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
-        streams.xadd(turnId, AgentChatFrames.toolApprovalRequest("0K9GVJT2C4AP0", "tc-1", "linear.create_issue"))
-        val last = streams.xadd(turnId, AgentChatFrames.toolApprovalRequest(APPROVAL_ID, "tc-2", "linear.create_issue"))
-        streams.xadd(turnId, AgentChatFrames.token("뒤"))
+        streams.xadd(turnId, AgentChatFrames.toolCallStart("tc-1", "note.read", summary = "회의록 읽기"))
+        streams.xadd(turnId, AgentChatFrames.toolCallResult("tc-1", "success"))
 
-        assertThat(service(f.userId, chatId).cursor).isEqualTo(last)
+        val tool = service(f.userId, chatId).messages.single { it.role == AgentChatMessageRole.TOOL }
+
+        assertThat(tool.content).isEqualTo("회의록 읽기")
+        assertThat(tool.toolEvent?.tool).isEqualTo("note.read")
+        assertThat(tool.toolEvent?.status).isEqualTo("success")
+    }
+
+    /** 카드까지의 행은 정산이 이미 DB 에 넣었다. 그 뒤 구간만 재구성해야 두 벌이 안 된다. */
+    @Test
+    fun `카드 앞 구간은 다시 안 싣는다`() {
+        val f = fixture()
+        val chatId = newChatId(f.userId, f.workspaceId)
+        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        streams.xadd(turnId, AgentChatFrames.thinking("카드 앞"))
+        streams.xadd(turnId, AgentChatFrames.toolApprovalRequest(APPROVAL_ID, "tc-1", "linear.create_issue"))
+        streams.xadd(turnId, AgentChatFrames.thinking("카드 뒤"))
+        val last = streams.xadd(turnId, AgentChatFrames.token("답"))
+
+        val history = service(f.userId, chatId)
+
+        assertThat(history.messages.filter { it.role == AgentChatMessageRole.THINKING }.map { it.content })
+            .containsExactly("카드 뒤")
+        assertThat(history.cursor).isEqualTo(last)
     }
 
     @Test
