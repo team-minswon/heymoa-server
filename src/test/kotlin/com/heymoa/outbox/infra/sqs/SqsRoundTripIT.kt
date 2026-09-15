@@ -33,7 +33,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * **목으로는 못 보는 것만 여기 둔다** -- 봉투가 직렬화를 건너 그대로 돌아오나, 이름으로 큐를
  * 찾나, 실패했을 때 정말로 안 지워지고 다시 오나. 소비자를 고르는 분기는
- * [SqsMessageListenerTest] 가 컨테이너 없이 본다.
+ * [com.heymoa.outbox.presentation.consumer.SqsMessageListenerTest] 가 컨테이너 없이 본다.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SqsRoundTripIT {

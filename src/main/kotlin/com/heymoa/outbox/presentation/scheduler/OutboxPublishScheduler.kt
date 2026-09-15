@@ -1,4 +1,4 @@
-package com.heymoa.outbox.infra
+package com.heymoa.outbox.presentation.scheduler
 
 import com.heymoa.outbox.application.PublishOutboxHandler
 import com.heymoa.outbox.infra.OutboxSchedulerConfig.Companion.OUTBOX_SCHEDULER
