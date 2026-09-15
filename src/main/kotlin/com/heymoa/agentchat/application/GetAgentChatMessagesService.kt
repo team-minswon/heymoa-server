@@ -5,14 +5,17 @@ import com.heymoa.agentchat.application.dto.AgentChatMessageResult
 import com.heymoa.agentchat.application.dto.PendingApproval
 import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.application.dto.ToolEventResult
+import com.heymoa.agentchat.application.dto.TurnRow
 import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.domain.AgentChatTurn
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
+import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
 import com.heymoa.user.application.UserNameHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.Instant
 
 @Service
 class GetAgentChatMessagesService(
@@ -23,7 +26,7 @@ class GetAgentChatMessagesService(
     private val reader: AgentChatStreamReader,
     private val toolApprovalRepository: ToolApprovalRepository,
     private val toolApprovalEventHandler: ToolApprovalEventHandler,
-    private val payloads: AgentChatEventPayloads,
+    private val turnRows: TurnRows,
     private val userNameHandler: UserNameHandler,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -112,11 +115,9 @@ class GetAgentChatMessagesService(
     }
 
     /**
-     * 정산이 행을 만드는 규칙과 **같은 것을 쓴다** — 구간 경계는 [TurnFrames.segmentOf], 도구 귀속은
-     * [ToolApprovalEventHandler.contextOf], 답은 [TurnFrames.partialAnswerOf]. 규칙이 두 곳에 있으면
-     * 어긋나고 그 어긋남은 오류를 안 낸다.
-     *
-     * 이름 조회는 **승인 확정 프레임이 구간에 있을 때만** 한다. 대부분의 구간에는 없다.
+     * 정산이 행을 만드는 규칙과 **같은 것을 쓴다** — 구간 경계는 [TurnFrames.segmentOf], 행은
+     * [TurnRows.of]. 여기서 규칙을 다시 적으면 정산 전에 보던 화면과 새로고침한 화면이 갈리고,
+     * 그 어긋남은 오류를 안 낸다.
      */
     private fun rowsOf(
         chatId: String,
@@ -126,45 +127,33 @@ class GetAgentChatMessagesService(
     ): List<AgentChatMessageResult> {
         val segment = TurnFrames.segmentOf(frames, AgentChatTurnStatus.IN_PROGRESS)
         val context = toolApprovalEventHandler.contextOf(frames, segment)
-        val requester by lazy { userNameHandler.requireName(ownerId) }
-        val rows = mutableListOf<AgentChatMessageResult>()
-        segment.forEach { frame ->
-            when (frame.name) {
-                TurnFrames.EVENT_THINKING_DELTA -> payloads.thinkingText(frame.data)
-                    ?.let { rows += row(turnId, AgentChatMessageRole.THINKING, it, frame.at) }
-
-                in ToolApprovalEventHandler.APPROVAL_EVENTS ->
-                    toolApprovalEventHandler.derive(chatId, requester, frame.name, frame.data, context) {
-                            content,
-                            tool,
-                            decision,
-                            status,
-                            url,
-                            refs,
-                        ->
-                        rows += row(
-                            turnId,
-                            AgentChatMessageRole.TOOL,
-                            content,
-                            frame.at,
-                            refs.orEmpty(),
-                            ToolEventResult(tool, decision, status, url),
-                        )
-                    }
-            }
-        }
-        // 답은 늘 마지막이다. 아직 자라는 중이라 그 뒤에 올 것이 없다.
-        TurnFrames.partialAnswerOf(segment)
-            ?.let { rows += row(turnId, AgentChatMessageRole.ASSISTANT, it, frames.last().at) }
-        return rows
+        // 답은 아직 자라는 중이다. 완료의 `message_end.content` 는 정산만 본다.
+        val answer = TurnFrames.partialAnswerOf(segment)
+        return turnRows.of(chatId, segment, context, answer) { userNameHandler.requireName(ownerId) }
+            .map { it.toResult(turnId) }
     }
 
-    private fun row(
+    private fun TurnRow.toResult(turnId: String): AgentChatMessageResult = when (this) {
+        is TurnRow.Thinking -> result(turnId, AgentChatMessageRole.THINKING, content, at)
+
+        is TurnRow.Tool -> result(
+            turnId,
+            AgentChatMessageRole.TOOL,
+            content,
+            at,
+            refs.orEmpty(),
+            ToolEventResult(tool, decision, status, url),
+        )
+
+        is TurnRow.Assistant -> result(turnId, AgentChatMessageRole.ASSISTANT, content, at, refs)
+    }
+
+    private fun result(
         turnId: String,
         role: AgentChatMessageRole,
         content: String,
-        at: java.time.Instant,
-        scope: List<com.heymoa.agentchat.domain.ScopeRef> = emptyList(),
+        at: Instant,
+        scope: List<ScopeRef> = emptyList(),
         toolEvent: ToolEventResult? = null,
     ) = AgentChatMessageResult(turnId, role, content, scope, toolEvent, at)
 }

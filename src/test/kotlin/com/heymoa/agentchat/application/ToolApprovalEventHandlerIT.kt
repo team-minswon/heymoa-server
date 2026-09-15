@@ -1,5 +1,7 @@
 package com.heymoa.agentchat.application
 
+import com.heymoa.agentchat.application.dto.StreamFrame
+import com.heymoa.agentchat.application.dto.TurnRow
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
@@ -14,6 +16,7 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.repository.findByIdOrNull
+import java.time.Instant
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -21,7 +24,6 @@ import java.util.concurrent.Executors
 class ToolApprovalEventHandlerIT(
     private val handler: ToolApprovalEventHandler,
     private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
-    private val toolApprovalRepository: ToolApprovalRepository,
     private val fixtures: Fixtures,
     private val agentChatJpaRepository: AgentChatJpaRepository,
     private val startAgentChatTurnHandler: StartAgentChatTurnHandler,
@@ -32,41 +34,52 @@ class ToolApprovalEventHandlerIT(
     /** **그리고 실재하는 턴도 요구한다** — V33 이 `turn_id` 에 FK 를 걸었다. */
     private lateinit var turnId: String
 
-    /** appendTool 호출 기록 — (content, toolName, decision, status, url). */
-    private class Recorder {
-        val calls = mutableListOf<List<String?>>()
+    private fun frame(event: String, json: String) = StreamFrame(ENTRY_ID, event, json)
 
-        /** 이 단계가 향한 곳. 링크가 되는 것(회의록·프로젝트)만 실린다. */
-        val refs = mutableListOf<List<ScopeRef>?>()
-        val callback: (String, String, String?, String?, String?, List<ScopeRef>?) -> Unit =
-            { content, toolName, decision, status, url, targets ->
-                calls += listOf(content, toolName, decision, status, url)
-                refs += targets
-            }
+    private fun register(
+        userId: String,
+        approvalId: String = "0K9GVJT2C4AP1",
+        tool: String = "linear.create_issue",
+        json: String = """{"approvalId":"$approvalId","toolCallId":"tc-1",""" +
+            """"tool":"$tool","summary":"Linear 이슈 생성"}""",
+        context: ToolContext = ToolContext.EMPTY,
+    ): String? = handler.register(
+        chatId,
+        turnId,
+        userId,
+        frame(ToolApprovalEventHandler.EVENT_APPROVAL_REQUEST, json),
+        context,
+    )
+
+    private fun rowOf(event: String, json: String, context: ToolContext = ToolContext.EMPTY): TurnRow.Tool? =
+        handler.rowOf(chatId, { "테스트" }, frame(event, json), context)
+
+    /**
+     * 정산이 하는 순서다 — **행을 먼저 만들고 확정한다.** 뒤집으면 [ToolApprovalEventHandler.rowOf]
+     * 가 이미 확정된 것으로 보고 행을 건너뛴다.
+     */
+    private fun resolved(json: String): TurnRow.Tool? {
+        val row = rowOf(ToolApprovalEventHandler.EVENT_APPROVAL_RESOLVED, json)
+        handler.resolve(chatId, frame(ToolApprovalEventHandler.EVENT_APPROVAL_RESOLVED, json))
+        return row
     }
 
+    private fun toolRow(
+        content: String,
+        tool: String,
+        decision: String? = null,
+        status: String? = null,
+        url: String? = null,
+        refs: List<ScopeRef>? = null,
+    ) = TurnRow.Tool(content, tool, decision, status, url, refs, Instant.ofEpochMilli(1))
+
     @Test
-    fun `tool_approval_request는 PENDING row를 등록하고 tee하지 않는다`() {
+    fun `tool_approval_request는 PENDING row를 등록하고 행을 안 만든다`() {
         val userId = saveUserId()
-        val recorder = Recorder()
 
-        val registered = handler.handle(
-            chatId,
-            turnId,
-            userId,
-            "테스트",
-            "tool_approval_request",
-            """{"approvalId":"0K9GVJT2C4AP1","toolCallId":"tc-1",""" +
-                """"tool":"linear.create_issue","summary":"Linear 이슈 생성"}""",
-            emptyMap(),
-            emptyMap(),
-            emptyMap(),
-            emptyMap(),
-            null,
-            recorder.callback,
-        )
+        val registered = register(userId)
 
-        // 등록한 approvalId를 호출자(relay)에게 알려야 스트림 스코프로 모아 자기 것만 만료시킬 수 있다.
+        // 등록한 approvalId를 호출자(정산)에게 알려야 카드를 세웠는지 판정할 수 있다.
         assertThat(registered).isEqualTo("0K9GVJT2C4AP1")
         val row = requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP1"))
         assertThat(row.status).isEqualTo(ToolApprovalStatus.PENDING)
@@ -74,18 +87,22 @@ class ToolApprovalEventHandlerIT(
         assertThat(row.requestedByUserId).isEqualTo(userId)
         assertThat(row.tool).isEqualTo("linear.create_issue")
         assertThat(row.summary).isEqualTo("Linear 이슈 생성")
-        assertThat(recorder.calls).isEmpty()
+        assertThat(
+            rowOf(
+                ToolApprovalEventHandler.EVENT_APPROVAL_REQUEST,
+                """{"approvalId":"0K9GVJT2C4AP1","tool":"linear.create_issue"}""",
+            ),
+        ).isNull()
     }
 
     @Test
     fun `같은 approvalId 재수신은 무시한다`() {
         val userId = saveUserId()
-        val recorder = Recorder()
-        request(userId, recorder, tool = "linear.create_issue")
+        register(userId, tool = "linear.create_issue")
 
-        val reRegistered = request(userId, recorder, tool = "github.create_issue")
+        val reRegistered = register(userId, tool = "github.create_issue")
 
-        // 재수신은 등록이 아니므로 null — 남의(또는 이미 등록된) 승인을 내 만료 대상으로 가져가지 않는다.
+        // 재수신은 등록이 아니므로 null — 남의(또는 이미 등록된) 승인을 내 것으로 가져가지 않는다.
         assertThat(reRegistered).isNull()
         assertThat(toolApprovalJpaRepository.count()).isEqualTo(1)
         assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP1")).tool)
@@ -95,7 +112,7 @@ class ToolApprovalEventHandlerIT(
     @Test
     fun `같은 approvalId가 동시에 도착해도 예외 없이 한 건만 등록된다`() {
         // "조회로 확인하고 없으면 저장"이면 둘 다 검사를 통과해 PK가 충돌하고, JPA의 INSERT는 커밋
-        // 시점에 나가므로 그 예외가 relay까지 올라가 승인 대기 중인 스트림을 끊는다.
+        // 시점에 나가므로 그 예외가 정산까지 올라가 승인 대기 중인 스트림을 끊는다.
         val userId = saveUserId()
         val start = CountDownLatch(1)
         val executor = Executors.newFixedThreadPool(2)
@@ -104,7 +121,7 @@ class ToolApprovalEventHandlerIT(
                 executor.submit(
                     Callable {
                         start.await()
-                        runCatching { request(userId, Recorder()) }
+                        runCatching { register(userId) }
                     },
                 )
             }
@@ -112,7 +129,7 @@ class ToolApprovalEventHandlerIT(
             val results = futures.map { it.get() }
 
             assertThat(results).allMatch { it.isSuccess }
-            // 등록에 성공한 쪽만 approvalId를 받는다 — 진 쪽이 남의 승인을 만료 대상으로 가져가면 안 된다.
+            // 등록에 성공한 쪽만 approvalId를 받는다 — 진 쪽이 남의 승인을 자기 것으로 가져가면 안 된다.
             assertThat(results.map { it.getOrNull() }).containsExactlyInAnyOrder("0K9GVJT2C4AP1", null)
             assertThat(toolApprovalJpaRepository.count()).isEqualTo(1)
         } finally {
@@ -124,131 +141,68 @@ class ToolApprovalEventHandlerIT(
     fun `13자 TSID가 아닌 approvalId는 등록하지 않고 스트림을 죽이지 않는다`() {
         // 계약상 heymoa-ai가 13자 TSID로 발급한다. 어기면 등록만 건너뛰고 passthrough는 계속돼야 한다.
         val userId = saveUserId()
-        val recorder = Recorder()
 
-        val registered = request(userId, recorder, approvalId = "ap-9f1c2b")
+        val registered = register(userId, approvalId = "ap-9f1c2b")
 
         assertThat(registered).isNull()
         assertThat(toolApprovalJpaRepository.count()).isZero()
-        assertThat(recorder.calls).isEmpty()
     }
 
     @Test
-    fun `resolved는 row를 확정하고 요약을 붙인 content로 tee한다`() {
+    fun `resolved는 row를 확정하고 요약을 붙인 content로 행을 만든다`() {
         val userId = saveUserId()
-        val recorder = Recorder()
-        request(userId, recorder)
+        register(userId)
 
-        handler.handle(
-            chatId,
-            turnId,
-            userId,
-            "테스트",
-            "tool_approval_resolved",
-            """{"approvalId":"0K9GVJT2C4AP1","decision":"APPROVED"}""",
-            emptyMap(),
-            emptyMap(),
-            emptyMap(),
-            emptyMap(),
-            null,
-            recorder.callback,
-        )
+        val row = resolved("""{"approvalId":"0K9GVJT2C4AP1","decision":"APPROVED"}""")
 
         assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP1")).status)
             .isEqualTo(ToolApprovalStatus.APPROVED)
-        assertThat(recorder.calls).containsExactly(
-            listOf("테스트님이 승인 → Linear 이슈 생성", "linear.create_issue", "APPROVED", null, null),
+        assertThat(row).isEqualTo(
+            toolRow("테스트님이 승인 → Linear 이슈 생성", "linear.create_issue", decision = "APPROVED"),
         )
     }
 
     @Test
-    fun `row 없는 resolved는 tee만 하고 row를 만들지 않는다`() {
-        val userId = saveUserId()
-        val recorder = Recorder()
+    fun `row 없는 resolved는 행만 만들고 row를 만들지 않는다`() {
+        saveUserId()
 
-        handler.handle(
-            chatId,
-            turnId,
-            userId,
-            "테스트",
-            "tool_approval_resolved",
-            """{"approvalId":"0K9GVJT2C4AP0","decision":"REJECTED"}""",
-            emptyMap(),
-            emptyMap(),
-            emptyMap(),
-            emptyMap(),
-            null,
-            recorder.callback,
-        )
+        val row = resolved("""{"approvalId":"0K9GVJT2C4AP0","decision":"REJECTED"}""")
 
         assertThat(toolApprovalJpaRepository.count()).isZero()
-        assertThat(recorder.calls).containsExactly(listOf("테스트님이 거절", "unknown", "REJECTED", null, null))
+        assertThat(row).isEqualTo(toolRow("테스트님이 거절", "unknown", decision = "REJECTED"))
     }
 
     @Test
-    fun `이미 확정된 승인의 resolved 재수신은 중복 tee하지 않는다`() {
+    fun `이미 확정된 승인의 resolved 재수신은 행을 두 벌로 안 만든다`() {
         val userId = saveUserId()
-        val recorder = Recorder()
-        request(userId, recorder)
-        val resolved = """{"approvalId":"0K9GVJT2C4AP1","decision":"APPROVED"}"""
-        handler.handle(
-            chatId,
-            turnId,
-            userId,
-            "테스트",
-            "tool_approval_resolved",
-            resolved,
-            emptyMap(),
-            emptyMap(),
-            emptyMap(),
-            emptyMap(),
-            null,
-            recorder.callback,
-        )
+        register(userId)
+        val json = """{"approvalId":"0K9GVJT2C4AP1","decision":"APPROVED"}"""
+        assertThat(resolved(json)).isNotNull()
 
-        handler.handle(
-            chatId,
-            turnId,
-            userId,
-            "테스트",
-            "tool_approval_resolved",
-            resolved,
-            emptyMap(),
-            emptyMap(),
-            emptyMap(),
-            emptyMap(),
-            null,
-            recorder.callback,
-        )
+        assertThat(resolved(json)).isNull()
 
-        assertThat(recorder.calls).hasSize(1)
         assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP1")).status)
             .isEqualTo(ToolApprovalStatus.APPROVED)
     }
 
     @Test
-    fun `result는 toolCallId 맵에서 tool을 찾아 summary·status·url로 tee하고 row를 바꾸지 않는다`() {
+    fun `result는 toolCallId 맵에서 tool을 찾아 summary·status·url로 행을 만들고 row를 안 바꾼다`() {
         val userId = saveUserId()
-        val recorder = Recorder()
-        request(userId, recorder)
+        register(userId)
 
-        handler.handle(
-            chatId,
-            turnId,
-            userId,
-            "테스트",
-            "tool_call_result",
+        val row = rowOf(
+            ToolApprovalEventHandler.EVENT_CALL_RESULT,
             """{"toolCallId":"tc-1","status":"success","summary":"APP-12 생성됨","url":"https://linear.app/i/APP-12"}""",
-            mapOf("tc-1" to "linear.create_issue"),
-            emptyMap(),
-            emptyMap(),
-            emptyMap(),
-            null,
-            recorder.callback,
+            ToolContext.EMPTY.copy(tool = mapOf("tc-1" to "linear.create_issue")),
         )
 
-        assertThat(recorder.calls).containsExactly(
-            listOf("APP-12 생성됨", "linear.create_issue", null, "success", "https://linear.app/i/APP-12"),
+        assertThat(row).isEqualTo(
+            toolRow(
+                "APP-12 생성됨",
+                "linear.create_issue",
+                status = "success",
+                url = "https://linear.app/i/APP-12",
+            ),
         )
         assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP1")).status)
             .isEqualTo(ToolApprovalStatus.PENDING)
@@ -256,36 +210,24 @@ class ToolApprovalEventHandlerIT(
 
     @Test
     fun `조회 도구는 승인 row 없이 맵의 tool로 result가 귀속된다`() {
-        val userId = saveUserId()
-        val recorder = Recorder()
+        saveUserId()
 
-        handler.handle(
-            chatId,
-            turnId,
-            userId,
-            "테스트",
-            "tool_call_result",
+        val row = rowOf(
+            ToolApprovalEventHandler.EVENT_CALL_RESULT,
             """{"toolCallId":"tc-read","status":"success","summary":"이슈 3건 조회됨"}""",
-            mapOf("tc-read" to "linear.list_issues"),
-            emptyMap(),
-            emptyMap(),
-            emptyMap(),
-            null,
-            recorder.callback,
+            ToolContext.EMPTY.copy(tool = mapOf("tc-read" to "linear.list_issues")),
         )
 
         assertThat(toolApprovalJpaRepository.count()).isZero()
-        assertThat(recorder.calls).containsExactly(
-            listOf("이슈 3건 조회됨", "linear.list_issues", null, "success", null),
-        )
+        assertThat(row).isEqualTo(toolRow("이슈 3건 조회됨", "linear.list_issues", status = "success"))
     }
 
     /**
      * ★ **끝났다고 화면의 글자가 바뀌면 안 된다.**
      *
      * 도는 동안 화면에는 `tool_call_start` 의 한 줄(「회의록 읽기」)이 서 있다. 그런데
-     * 히스토리로 넘어가면 이 tee 가 굳힌 TOOL 행이 그 자리를 대신하고, 그 행의 content 가
-     * 「도구 실행 성공」이면 **사용자 눈에는 방금 읽던 글자가 딴것으로 치환된다.**
+     * 히스토리로 넘어가면 이 행이 그 자리를 대신하고, 그 행의 content 가 「도구 실행 성공」이면
+     * **사용자 눈에는 방금 읽던 글자가 딴것으로 치환된다.**
      *
      * 조회 도구의 `tool_call_result` 에는 summary 가 **안 실린다**(ai 가 모델용 덤프를 걷었다).
      * 그래서 이 갈래가 이제 조회의 기본 경로다 — 예외가 아니라.
@@ -293,28 +235,19 @@ class ToolApprovalEventHandlerIT(
      * 시작이 말한 것을 그대로 굳힌다. 없을 때만 status 기반 문구로 떨어진다.
      */
     @Test
-    fun `summary 없는 result는 시작이 말한 한 줄로 tee한다`() {
-        val userId = saveUserId()
-        val recorder = Recorder()
+    fun `summary 없는 result는 시작이 말한 한 줄로 행을 만든다`() {
+        saveUserId()
 
-        handler.handle(
-            chatId,
-            turnId,
-            userId,
-            "테스트",
-            "tool_call_result",
+        val row = rowOf(
+            ToolApprovalEventHandler.EVENT_CALL_RESULT,
             """{"toolCallId":"tc-read","status":"success"}""",
-            mapOf("tc-read" to "notes.read"),
-            emptyMap(),
-            mapOf("tc-read" to "회의록 읽기"),
-            emptyMap(),
-            null,
-            recorder.callback,
+            ToolContext.EMPTY.copy(
+                tool = mapOf("tc-read" to "notes.read"),
+                label = mapOf("tc-read" to "회의록 읽기"),
+            ),
         )
 
-        assertThat(recorder.calls).containsExactly(
-            listOf("회의록 읽기", "notes.read", null, "success", null),
-        )
+        assertThat(row).isEqualTo(toolRow("회의록 읽기", "notes.read", status = "success"))
     }
 
     /**
@@ -323,27 +256,18 @@ class ToolApprovalEventHandlerIT(
      */
     @Test
     fun `result에 summary가 있으면 시작 라벨을 안 쓴다`() {
-        val userId = saveUserId()
-        val recorder = Recorder()
+        saveUserId()
 
-        handler.handle(
-            chatId,
-            turnId,
-            userId,
-            "테스트",
-            "tool_call_result",
+        val row = rowOf(
+            ToolApprovalEventHandler.EVENT_CALL_RESULT,
             """{"toolCallId":"tc-w","status":"success","summary":"APP-1 이슈를 만들었습니다"}""",
-            mapOf("tc-w" to "linear.create_issue"),
-            emptyMap(),
-            mapOf("tc-w" to "Linear 이슈 만들기"),
-            emptyMap(),
-            null,
-            recorder.callback,
+            ToolContext.EMPTY.copy(
+                tool = mapOf("tc-w" to "linear.create_issue"),
+                label = mapOf("tc-w" to "Linear 이슈 만들기"),
+            ),
         )
 
-        assertThat(recorder.calls).containsExactly(
-            listOf("APP-1 이슈를 만들었습니다", "linear.create_issue", null, "success", null),
-        )
+        assertThat(row).isEqualTo(toolRow("APP-1 이슈를 만들었습니다", "linear.create_issue", status = "success"))
     }
 
     /**
@@ -357,49 +281,33 @@ class ToolApprovalEventHandlerIT(
      */
     @Test
     fun `시작이 가리킨 회의록이 TOOL 행의 refs로 굳는다`() {
-        val userId = saveUserId()
-        val recorder = Recorder()
+        saveUserId()
         val target = ScopeRef(ScopeRefKind.NOTE, "0HZX2K7M9Q4AF", "주간 배포 회의")
 
-        handler.handle(
-            chatId,
-            turnId,
-            userId,
-            "테스트",
-            "tool_call_result",
+        val row = rowOf(
+            ToolApprovalEventHandler.EVENT_CALL_RESULT,
             """{"toolCallId":"tc-read","status":"success"}""",
-            mapOf("tc-read" to "notes.read"),
-            emptyMap(),
-            mapOf("tc-read" to "회의록 읽기"),
-            mapOf("tc-read" to target),
-            null,
-            recorder.callback,
+            ToolContext.EMPTY.copy(
+                tool = mapOf("tc-read" to "notes.read"),
+                label = mapOf("tc-read" to "회의록 읽기"),
+                target = mapOf("tc-read" to target),
+            ),
         )
 
-        assertThat(recorder.refs).containsExactly(listOf(target))
+        assertThat(row?.refs).containsExactly(target)
     }
 
     @Test
     fun `가리킨 곳이 없으면 refs도 없다`() {
-        val userId = saveUserId()
-        val recorder = Recorder()
+        saveUserId()
 
-        handler.handle(
-            chatId,
-            turnId,
-            userId,
-            "테스트",
-            "tool_call_result",
+        val row = rowOf(
+            ToolApprovalEventHandler.EVENT_CALL_RESULT,
             """{"toolCallId":"tc-read","status":"success"}""",
-            mapOf("tc-read" to "linear.list_teams"),
-            emptyMap(),
-            emptyMap(),
-            emptyMap(),
-            null,
-            recorder.callback,
+            ToolContext.EMPTY.copy(tool = mapOf("tc-read" to "linear.list_teams")),
         )
 
-        assertThat(recorder.refs).containsExactly(null)
+        assertThat(row?.refs).isNull()
     }
 
     /**
@@ -429,48 +337,24 @@ class ToolApprovalEventHandlerIT(
 
     @Test
     fun `맵에 없는 toolCallId의 result는 unknown으로 fallback한다`() {
-        val userId = saveUserId()
-        val recorder = Recorder()
+        saveUserId()
 
-        handler.handle(
-            chatId,
-            turnId,
-            userId,
-            "테스트",
-            "tool_call_result",
+        val row = rowOf(
+            ToolApprovalEventHandler.EVENT_CALL_RESULT,
             """{"toolCallId":"tc-미등록","status":"success"}""",
-            mapOf("tc-1" to "linear.create_issue"),
-            emptyMap(),
-            emptyMap(),
-            emptyMap(),
-            null,
-            recorder.callback,
+            ToolContext.EMPTY.copy(tool = mapOf("tc-1" to "linear.create_issue")),
         )
 
-        assertThat(recorder.calls).containsExactly(listOf("도구 실행 성공", "unknown", null, "success", null))
+        assertThat(row).isEqualTo(toolRow("도구 실행 성공", "unknown", status = "success"))
     }
 
     @Test
-    fun `summary 없는 result는 status 기반 기본 문구로 tee한다`() {
-        val userId = saveUserId()
-        val recorder = Recorder()
+    fun `summary 없는 result는 status 기반 기본 문구로 행을 만든다`() {
+        saveUserId()
 
-        handler.handle(
-            chatId,
-            turnId,
-            userId,
-            "테스트",
-            "tool_call_result",
-            """{"toolCallId":"tc-1","status":"error"}""",
-            emptyMap(),
-            emptyMap(),
-            emptyMap(),
-            emptyMap(),
-            null,
-            recorder.callback,
-        )
+        val row = rowOf(ToolApprovalEventHandler.EVENT_CALL_RESULT, """{"toolCallId":"tc-1","status":"error"}""")
 
-        assertThat(recorder.calls).containsExactly(listOf("도구 실행 실패", "unknown", null, "error", null))
+        assertThat(row).isEqualTo(toolRow("도구 실행 실패", "unknown", status = "error"))
     }
 
     /**
@@ -481,8 +365,7 @@ class ToolApprovalEventHandlerIT(
     @Test
     fun `등록한 승인은 스트림이 끝나도 PENDING 으로 남는다`() {
         val userId = saveUserId()
-        val recorder = Recorder()
-        request(userId, recorder)
+        register(userId)
 
         assertThat(requireNotNull(toolApprovalJpaRepository.findByIdOrNull("0K9GVJT2C4AP1")).status)
             .isEqualTo(ToolApprovalStatus.PENDING)
@@ -491,80 +374,27 @@ class ToolApprovalEventHandlerIT(
     @Test
     fun `파싱 실패·필수 필드 누락은 warn 후 no-op이다`() {
         val userId = saveUserId()
-        val recorder = Recorder()
 
-        handler.handle(
-            chatId,
-            turnId,
-            userId,
-            "테스트",
-            "tool_approval_request",
-            "json 아님",
-            emptyMap(),
-            emptyMap(),
-            emptyMap(),
-            emptyMap(),
-            null,
-            recorder.callback,
-        )
-        handler.handle(
-            chatId,
-            turnId,
-            userId,
-            "테스트",
-            "tool_approval_request",
-            """{"approvalId":"0K9GVJT2C4AP1"}""",
-            emptyMap(),
-            emptyMap(),
-            emptyMap(),
-            emptyMap(),
-            null,
-            recorder.callback,
-        )
-        handler.handle(
-            chatId,
-            turnId,
-            userId,
-            "테스트",
-            "tool_approval_resolved",
-            """{"approvalId":"0K9GVJT2C4AP1"}""",
-            emptyMap(),
-            emptyMap(),
-            emptyMap(),
-            emptyMap(),
-            null,
-            recorder.callback,
-        )
-        handler.handle(
-            chatId,
-            turnId,
-            userId,
-            "테스트",
-            "tool_call_result",
-            """{"toolCallId":"tc-1"}""",
-            emptyMap(),
-            emptyMap(),
-            emptyMap(),
-            emptyMap(),
-            null,
-            recorder.callback,
-        )
+        register(userId, json = "json 아님")
+        register(userId, json = """{"approvalId":"0K9GVJT2C4AP1"}""")
+        val withoutDecision = resolved("""{"approvalId":"0K9GVJT2C4AP1"}""")
+        val withoutStatus = rowOf(ToolApprovalEventHandler.EVENT_CALL_RESULT, """{"toolCallId":"tc-1"}""")
 
         assertThat(toolApprovalJpaRepository.count()).isZero()
-        assertThat(recorder.calls).isEmpty()
+        assertThat(withoutDecision).isNull()
+        assertThat(withoutStatus).isNull()
     }
 
     @Test
     fun `사라진 채팅의 승인 요청은 등록하지 않는다`() {
         val userId = saveUserId()
-        val recorder = Recorder()
         // 대화가 지워진 뒤 도착한 요청을 넣으면, 아무도 안 가리키는 고아 행이 요청자 ID와
         // summary 를 담은 채 남는다. **이제 chat_id 에 진짜 FK 가 걸려 있어** 넣으려 해도
         // DB 가 막지만, 그 앞에서 거르는 것이 이 검사의 주제다.
         agentChatJpaRepository.deleteById(chatId)
         agentChatJpaRepository.flush()
 
-        val registered = request(userId, recorder)
+        val registered = register(userId)
 
         assertThat(registered).isNull()
         assertThat(toolApprovalJpaRepository.count()).isZero()
@@ -578,7 +408,7 @@ class ToolApprovalEventHandlerIT(
     @Test
     fun `대화를 지우면 승인도 같이 지워진다`() {
         val userId = saveUserId()
-        request(userId, Recorder())
+        register(userId)
         assertThat(toolApprovalJpaRepository.count()).isOne()
 
         agentChatJpaRepository.deleteById(chatId)
@@ -618,26 +448,6 @@ class ToolApprovalEventHandlerIT(
         assertThat(handler.extractToolCallId("tool_call_start", "json 아님")).isNull()
     }
 
-    private fun request(
-        userId: String,
-        recorder: Recorder,
-        approvalId: String = "0K9GVJT2C4AP1",
-        tool: String = "linear.create_issue",
-    ): String? = handler.handle(
-        chatId,
-        turnId,
-        userId,
-        "테스트",
-        "tool_approval_request",
-        """{"approvalId":"$approvalId","toolCallId":"tc-1","tool":"$tool","summary":"Linear 이슈 생성"}""",
-        emptyMap(),
-        emptyMap(),
-        emptyMap(),
-        emptyMap(),
-        null,
-        recorder.callback,
-    )
-
     private fun saveUserId(): String {
         val fixture = fixtures.memberWithNote()
         chatId = requireNotNull(
@@ -647,5 +457,10 @@ class ToolApprovalEventHandlerIT(
         )
         turnId = startAgentChatTurnHandler.start(fixture.userId, chatId, "질문", emptyList()).turnId
         return fixture.userId
+    }
+
+    companion object {
+        /** 프레임 시각이 곧 행의 시각이다. `1-0` 은 epoch + 1ms. */
+        private const val ENTRY_ID = "1-0"
     }
 }
