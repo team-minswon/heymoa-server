@@ -1,4 +1,4 @@
-package com.heymoa.diarization.infra
+package com.heymoa.diarization.presentation.scheduler
 
 import com.heymoa.diarization.application.AssembleDiarizationJobService
 import com.heymoa.diarization.application.RecoverStaleDiarizationJobsService
@@ -6,7 +6,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 
-/** 조립 유스케이스를 주기 실행하는 인프라 어댑터. */
+/** 조립 유스케이스를 주기 실행하는 어댑터. */
 @Component
 @ConditionalOnProperty(
     prefix = "diarization.watchdog",

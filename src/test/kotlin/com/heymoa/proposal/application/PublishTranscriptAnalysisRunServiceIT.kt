@@ -36,7 +36,7 @@ import java.time.Instant
  * apply 커밋 직후 스케줄러 스레드가 먼저 발행해 버려 그것을 되돌리고 시작해야 한다. 그 되돌리기가
  * kick 이 끝나기를 기다리는 일이라, 붐비는 러너에서 kick 이 스레드를 못 잡으면 검사가 깨졌다.
  *
- * kick 자체는 [com.heymoa.proposal.infra.TranscriptAnalysisPublishSchedulerIT] 가 본다.
+ * kick 자체는 [com.heymoa.proposal.presentation.scheduler.TranscriptAnalysisPublishSchedulerIT] 가 본다.
  */
 @RecordApplicationEvents
 @TestPropertySource(properties = ["transcript-analysis.publish.enabled=false"])

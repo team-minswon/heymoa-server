@@ -1,7 +1,7 @@
 package com.heymoa.support.postgres
 
 import com.heymoa.proposal.application.TranscriptAnalysisRunQueryDao
-import com.heymoa.proposal.infra.TranscriptAnalysisPublishScheduler
+import com.heymoa.proposal.presentation.scheduler.TranscriptAnalysisPublishScheduler
 import org.junit.jupiter.api.extension.BeforeEachCallback
 import org.junit.jupiter.api.extension.ExtensionContext
 import org.springframework.beans.factory.getBean

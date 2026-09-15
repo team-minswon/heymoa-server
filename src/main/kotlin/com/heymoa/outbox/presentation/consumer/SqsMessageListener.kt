@@ -1,4 +1,4 @@
-package com.heymoa.outbox.infra.sqs
+package com.heymoa.outbox.presentation.consumer
 
 import com.heymoa.outbox.application.Destination
 import com.heymoa.outbox.application.MessageConsumer

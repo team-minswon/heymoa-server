@@ -1,4 +1,4 @@
-package com.heymoa.transcription.infra
+package com.heymoa.transcription.presentation.scheduler
 
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.transcription.infra.TranscriptionKeepaliveSchedulerConfig.Companion.KEEPALIVE_SCHEDULER
