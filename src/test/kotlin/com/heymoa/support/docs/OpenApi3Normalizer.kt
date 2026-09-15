@@ -30,6 +30,7 @@ object OpenApi3Normalizer {
     private const val INTERNAL_PATH_PREFIX = "/internal/"
     private const val EVENT_STREAM_MEDIA_TYPE = "text/event-stream"
     private const val REF = "${'$'}ref"
+    private const val SCHEMA_REF_PREFIX = "#/components/schemas/"
 
     /** 경로 + 해시로 지어낸 스키마 이름. 끝의 긴 숫자가 그 표시다. */
     private val GENERATED_NAME = Regex(""".*\d{6,}""")
@@ -56,6 +57,7 @@ object OpenApi3Normalizer {
         extractAppErrorSchema(root)
         normalizeEnvelopeErrorSchemas(root)
         requireNamedSchemas(root)
+        requireResolvableRefs(root)
 
         Files.createDirectories(target.parent)
         yamlMapper.writeValue(target.toFile(), root)
@@ -209,6 +211,41 @@ object OpenApi3Normalizer {
     }
 
     /**
+     * **정의 없는 스키마를 참조하면 여기서 멈춘다.**
+     *
+     * 이름만 참조하고 스키마를 안 심으면 계약 파일은 멀쩡해 보이는데 읽는 쪽에서 깨진다 —
+     * `pnpm orval`이 `INVALID_REFERENCE`로 멈추고 web의 생성 클라이언트가 **통째로 사라진다.**
+     * `Sha256`이 실제로 그렇게 나갔고, 그 사이 web 사본은 그 스키마를 쓰는 가지를 통째로
+     * 빼는 것으로 넘어가 있었다.
+     *
+     * [requireNamedSchemas]는 **정의된 것의 이름**만 보므로 이 자리를 못 본다.
+     */
+    private fun requireResolvableRefs(root: ObjectNode) {
+        val schemas = root.at("/components/schemas")
+        if (!schemas.isObject) return
+        val defined = schemas.fieldNames().asSequence().toSet()
+        val missing = (referencedSchemaNames(root) - defined).sorted()
+        check(missing.isEmpty()) {
+            "정의 없는 스키마를 참조합니다: $missing — proposal-schemas.yml에 심거나 그 참조를 지우세요."
+        }
+    }
+
+    /** 문서 어디에서든 `#/components/schemas/…` 로 가리키는 이름들. */
+    private fun referencedSchemaNames(root: JsonNode): Set<String> {
+        val names = mutableSetOf<String>()
+
+        fun walk(node: JsonNode) {
+            node.path(REF).takeIf { it.isTextual }?.asText()
+                ?.takeIf { it.startsWith(SCHEMA_REF_PREFIX) }
+                ?.removePrefix(SCHEMA_REF_PREFIX)
+                ?.let(names::add)
+            node.forEach(::walk)
+        }
+        walk(root)
+        return names
+    }
+
+    /**
      * 같은 operation의 resource끼리 tag·summary·description이 다르면 여기서 멈춘다.
      *
      * `restdocs-api-spec`은 같은 path/method의 resource들을 병합할 때 어느 문구가 살아남는지를
@@ -356,8 +393,13 @@ object OpenApi3Normalizer {
         }
 
         // 더 이상 참조되지 않는 placeholder 스키마를 지운다 — 남기면 생성기가 죽은 모델을 만든다.
+        //
+        // **다른 자리가 아직 그 이름을 가리키면 안 지운다.** 지우는 순간 그쪽이 깨진 참조가 되고
+        // 계약 파일은 멀쩡해 보인다. 자동 생성 이름이라 남겨 두면 [requireNamedSchemas] 가 크게
+        // 잡아 준다 — 실제로 회의 분석 callback 의 409 가 SSE 와 같은 이름을 공유해 그렇게 샜다.
         val schemas = (root.path("components") as? ObjectNode)?.path("schemas") as? ObjectNode ?: return
-        replaced.forEach(schemas::remove)
+        val referenced = referencedSchemaNames(root)
+        replaced.filterNot(referenced::contains).forEach(schemas::remove)
     }
 
     /**

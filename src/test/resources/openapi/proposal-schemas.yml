@@ -9,6 +9,12 @@ RunId:
   minLength: 13
   maxLength: 13
   description: heymoa-ai 가 만드는 멱등 키다. URL path 에 나가는 외부 식별자라 TSID 13자다.
+Sha256:
+  type: string
+  pattern: '^[0-9a-f]{64}$'
+  minLength: 64
+  maxLength: 64
+  description: 소문자 16진수 64자 SHA-256 다이제스트. 입력이 같으면 값이 같아 멱등 판정에 쓴다.
 UtcMillisTimestamp: &utcMillis
   type: string
   format: date-time

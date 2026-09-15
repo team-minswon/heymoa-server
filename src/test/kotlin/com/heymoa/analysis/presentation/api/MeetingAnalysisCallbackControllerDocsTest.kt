@@ -76,8 +76,11 @@ class MeetingAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
             .andDo(
                 document(
                     identifier = "meetingAnalysisCallback_" + if (conflict) "Conflict" else "Success",
+                    // 409 의 응답 스키마를 안 주면 restdocs 가 경로+해시로 이름을 지어내고,
+                    // 그 이름이 같은 모양의 다른 operation 과 합쳐져 엉뚱한 곳을 가리킨다.
                     resourceDetails = resourceDetails().tag("AnalysisCallback").summary("회의 분석 종결 callback")
-                        .description(description).requestSchema(Schema("MeetingAnalysisCallbackRequest")),
+                        .description(description).requestSchema(Schema("MeetingAnalysisCallbackRequest"))
+                        .apply { if (conflict) responseSchema(Schema("AppErrorResponse")) },
                     snippets = arrayOf(
                         pathParameters(tsidParameter("requestId", "보관한 요청 식별자", DocsFixtures.ANALYSIS_ID)),
                         requestFields(
