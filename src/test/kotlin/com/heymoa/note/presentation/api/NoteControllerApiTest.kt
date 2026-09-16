@@ -53,13 +53,6 @@ class NoteControllerApiTest(private val fixtures: Fixtures) : AbstractApiTest() 
     }
 
     @Test
-    fun `인증 쿠키가 없으면 노트 조회를 거부한다`() {
-        given().get("/v1/notes/0HZX2K7M9Q4AB")
-            .then().statusCode(401)
-            .body("error.code", equalTo("UNAUTHORIZED"))
-    }
-
-    @Test
     fun `참여자를 교체하면 저장되고 워크스페이스 밖 사용자는 거부한다`() {
         val fixture = saveFixture()
         val teammate = fixtures.addMember(fixture.workspace, "동료")

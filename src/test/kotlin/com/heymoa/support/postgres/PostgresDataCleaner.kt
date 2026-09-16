@@ -9,10 +9,7 @@ import org.springframework.stereotype.Component
 class PostgresDataCleaner(private val jdbcTemplate: JdbcTemplate) {
     fun clear() {
         val tableNames = getTableNames()
-            .filterNot { tableName ->
-                tableName == "flyway_schema_history" ||
-                    tableName.uppercase().startsWith("BATCH_")
-            }
+            .filterNot { tableName -> tableName == "flyway_schema_history" }
 
         if (tableNames.isEmpty()) {
             return

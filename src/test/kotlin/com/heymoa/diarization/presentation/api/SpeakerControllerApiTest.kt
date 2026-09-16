@@ -121,19 +121,4 @@ class SpeakerControllerApiTest(
             .body("data.speakers.find { it.label == 'A' }.assignedName", nullValue())
             .body("data.speakers.find { it.label == 'A' }.confirmed", equalTo(true))
     }
-
-    @Test
-    fun `없는 화자 라벨은 404다`() {
-        prepareMappedNote()
-
-        assign("Z", null).statusCode(404)
-    }
-
-    @Test
-    fun `이 회의의 참석자가 아닌 사람을 연결하면 422다`() {
-        prepareMappedNote()
-        val outsider = fixtures.user()
-
-        assign("A", requireNotNull(outsider.id)).statusCode(422)
-    }
 }

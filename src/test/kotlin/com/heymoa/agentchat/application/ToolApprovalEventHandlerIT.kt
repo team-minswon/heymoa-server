@@ -463,22 +463,6 @@ class ToolApprovalEventHandlerIT(
         }.isInstanceOf(DataIntegrityViolationException::class.java)
     }
 
-    @Test
-    fun `extractToolCallId는 tool_call_start와 tool_approval_request의 toolCallId·tool을 추출한다`() {
-        assertThat(
-            handler.extractToolCallId("tool_call_start", """{"toolCallId":"tc-1","tool":"linear.list_issues"}"""),
-        )
-            .isEqualTo("tc-1" to "linear.list_issues")
-        assertThat(
-            handler.extractToolCallId(
-                "tool_approval_request",
-                """{"approvalId":"0K9GVJT2C4AP1","toolCallId":"tc-2","tool":"linear.create_issue"}""",
-            ),
-        ).isEqualTo("tc-2" to "linear.create_issue")
-        assertThat(handler.extractToolCallId("tool_call_start", """{"toolCallId":"tc-1"}""")).isNull()
-        assertThat(handler.extractToolCallId("tool_call_start", "json 아님")).isNull()
-    }
-
     private fun saveUserId(): String {
         val fixture = fixtures.memberWithNote()
         chatId = requireNotNull(

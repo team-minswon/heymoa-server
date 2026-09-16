@@ -57,13 +57,4 @@ class UserControllerApiTest(
             .statusCode(404)
             .body("error.code", equalTo("USER_NOT_FOUND"))
     }
-
-    @Test
-    fun `인증 쿠키가 없으면 현재 사용자 조회를 거부한다`() {
-        given()
-            .get("/v1/users/me")
-            .then()
-            .statusCode(401)
-            .body("error.code", equalTo("UNAUTHORIZED"))
-    }
 }

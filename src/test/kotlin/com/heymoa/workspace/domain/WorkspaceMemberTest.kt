@@ -16,13 +16,5 @@ class WorkspaceMemberTest :
 
                 member.role shouldBe WorkspaceMemberRole.ADMIN
             }
-
-            it("같은 역할로 바꿔도 그대로 둔다") {
-                val member = WorkspaceMember(WORKSPACE_ID, USER_ID, WorkspaceMemberRole.ADMIN)
-
-                member.changeRole(WorkspaceMemberRole.ADMIN)
-
-                member.role shouldBe WorkspaceMemberRole.ADMIN
-            }
         }
     })

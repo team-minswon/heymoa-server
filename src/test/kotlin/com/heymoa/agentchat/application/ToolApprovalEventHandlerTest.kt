@@ -170,6 +170,10 @@ class ToolApprovalEventHandlerTest :
                 handler.extractToolCallId(event, """{"toolCallId":"tc-1"}""") shouldBe null
                 handler.extractToolCallId(event, """{"toolCallId":"tc-1","tool":""}""") shouldBe null
                 handler.extractToolCallId(event, """{"toolCallId":"tc-1","tool":"x"}""") shouldBe ("tc-1" to "x")
+                handler.extractToolCallId(
+                    ToolApprovalEventHandler.EVENT_APPROVAL_REQUEST,
+                    """{"approvalId":"0K9GVJT2C4AP1","toolCallId":"tc-2","tool":"linear.create_issue"}""",
+                ) shouldBe ("tc-2" to "linear.create_issue")
             }
         }
     })

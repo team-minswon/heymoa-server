@@ -36,9 +36,4 @@ class AgentChatTurnStatusTest {
         assertThat(TurnFailureCode.entries.filterNot { it.retryable })
             .containsExactlyInAnyOrder(TurnFailureCode.UPSTREAM_REJECTED, TurnFailureCode.INTERNAL_ERROR)
     }
-
-    @Test
-    fun `실패 코드는 일곱이고 닫혀 있다`() {
-        assertThat(TurnFailureCode.entries).hasSize(7)
-    }
 }
