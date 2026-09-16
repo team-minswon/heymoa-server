@@ -26,6 +26,11 @@ auth:
     hash-secret: test-refresh-token-secret-12345678901234567890
 
 analysis:
+  ai:
+    # `base-url` 은 `MockServerInitializer` 가 공유 MockWebServer 주소로 덮는다.
+    # 콜백은 아무도 안 부르지만 `AiProperties` 가 non-null 이라 값이 있어야 바인딩된다
+    base-url: http://localhost:8000
+    callback-base-url: http://localhost:8080
   # 회의 종료 테스트가 뒤에서 heymoa-ai 를 부르지 않게 끈다. 계기는 핸들러를 직접 불러 검증한다
   auto-request: false
 

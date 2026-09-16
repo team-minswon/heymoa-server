@@ -1,6 +1,15 @@
+# 한 파일 네 문서입니다. 맨 위가 공통이고 `---` 아래 셋이 프로필별입니다.
+# 프로필이 정하는 것은 **무엇을 전제하는가**입니다.
+#
+#   local  이 기계에 DB 와 web 이 있다
+#   dev    랩(heymoa-lab). DB·주소·바깥이 전부 컨테이너다
+#   prod   ECS
+#
+# `spring.profiles.active` 는 이 첫 문서에만 둘 수 있습니다 -- `on-profile` 이 붙은 문서
+# 안에 쓰면 Boot 가 기동을 거부합니다. 환경변수 `SPRING_PROFILES_ACTIVE` 가 이 값을 이깁니다.
 spring:
   profiles:
-    default: local
+    active: local
   # `spring-cloud-aws-starter-sqs` 는 core · sqs · autoconfigure · starter 넷만 끌고 온다.
   # S3·SES 자동설정은 autoconfigure jar 안에 있지만 각자 모듈(`-s3` · `-ses`)의 클래스를
   # 조건으로 걸어서 안 뜬다 -- 그 모듈을 넣기 전까지는 막을 것이 없다
@@ -16,8 +25,7 @@ spring:
     client:
       connect-timeout: 3s
       read-timeout: 10s
-  # 노트 토픽 팬아웃이 여기를 지난다 (APP-533). 로컬·테스트는 평문이고,
-  # prod 는 `application-prod.yml` 이 TLS 와 AUTH 를 켠다.
+  # 노트 토픽 팬아웃이 여기를 지난다 (APP-533). 평문이고, prod 문서가 TLS 와 AUTH 를 켠다.
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -110,9 +118,10 @@ transcript-analysis:
     batch-size: 100
 
 analysis:
-  ai:
-    base-url: http://localhost:8000
-    callback-base-url: http://localhost:8080
+  # `ai.base-url` 과 `ai.callback-base-url` 은 여기 두지 않는다. 노트북 값을 공통에 두면
+  # 컨테이너에서 자기 자신을 가리키고도 조용히 뜬다 -- 프로필마다 준다. `AiProperties` 가
+  # non-null 이라 아무도 안 주면 바인딩에서 죽는다
+  #
   # 분석 요청 뒤 콜백이 이만큼 안 오면 흐름 상태가 분석 실패다. 값은 dev 실제 회의의 경과 시간을 보고 정한다
   request-timeout: PT30M
 
@@ -261,3 +270,186 @@ aws:
       # 끄면 리스너만 떼고 뜬다. SQS 가 안 닿을 때의 탈출구라 placeholder 를 안 건다 — 빈 문자열이
       # 들어오면 조용히 꺼진다. 끌 때는 환경변수 AWS_SQS_LISTENER_ENABLED 로 덮는다
       enabled: true
+
+# ────────────────────────────────────────────────────────────────────────────
+---
+# 여기의 `localhost` 는 이 기계입니다. 컨테이너 안에서 뜨면 자기 자신이라 아무 데도 안 닿습니다.
+spring:
+  config:
+    activate:
+      on-profile: local
+  datasource:
+    url: jdbc:postgresql://localhost:5432/heymoa
+    username: heymoa
+    password: heymoa
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    properties:
+      hibernate:
+        format_sql: true
+        highlight_sql: true
+
+app:
+  web:
+    base-url: http://localhost:3000
+  api:
+    base-url: http://localhost:8080
+
+analysis:
+  ai:
+    base-url: http://localhost:8000
+    callback-base-url: http://localhost:8080
+
+#logging:
+#  level:
+#    com.heymoa: DEBUG
+#    org.hibernate.SQL: DEBUG
+#    org.hibernate.orm.jdbc.bind: TRACE
+
+auth:
+  access-token:
+    secret: access-token-jwt-secret-12345678901234567890-!@#$%^&*()
+    cookie:
+      domain: localhost
+  refresh-token:
+    hash-secret: refresh-token-hash-secret-12345678901234567890-!@#$%^&*()
+    cookie:
+      domain: localhost
+
+integration:
+  encryption:
+    key: local-integration-encryption-key
+    salt: deadbeefcafebabe
+  state:
+    key: local-integration-state-key
+  providers:
+    linear:
+      client-id: local-linear-client
+      client-secret: local-linear-secret
+    github:
+      client-id: local-github-client
+      client-secret: local-github-secret
+
+internal-api:
+  token: local-internal-api-token
+
+# ────────────────────────────────────────────────────────────────────────────
+---
+# 주소·DB·시크릿을 **일부러 안 둡니다.** 환경이 안 주면 뜨다가 죽는 쪽이, 값이 있어서
+# 조용히 `localhost` 로 떨어지는 쪽보다 낫습니다 (APP-640).
+#
+# 이게 성립하려면 임베디드 DB 가 클래스패스에 없어야 합니다 -- h2 가 있으면 datasource 가
+# 비었을 때 Boot 가 안 죽고 `jdbc:h2:mem` 으로 떨어집니다. 그래서 h2 를 뺐습니다.
+spring:
+  config:
+    activate:
+      on-profile: dev
+
+management:
+  # 🔴 **포트를 가른다고 인증이 풀리지 않는다.** 자식 컨텍스트가 부모의
+  #    `springSecurityFilterChain` 을 `DelegatingFilterProxy` 로 다시 등록하므로,
+  #    `SecurityConfig` 가 그대로 붙어 8081 의 `/actuator/env` 도 401 이다.
+  #    여는 것은 `SecurityConfig.devActuatorSecurityFilterChain` 이고, 포트를 떼는 것은
+  #    **그 구멍을 인터넷에서 떼어 놓기 위해서**다 -- 랩 Caddy 는 actuator 경로를 통째로
+  #    server 로 보낸다.
+  server:
+    port: 8081
+  endpoints:
+    web:
+      exposure:
+        # env·configprops 는 **이름이 죽은 환경변수**를 찾으려고 연다. `printenv` 로는
+        # 스프링이 그 키를 알아들었는지 알 수 없다. 값은 안 연다 -- `show-values` 를 켜지
+        # 않으면 기본이 `NEVER` 라 전부 `******` 이고, 우리가 보려는 것은 키가 어느
+        # PropertySource 에서 왔는가다.
+        #
+        # ⚠️ **「그러니 새도 된다」는 아니다.** 값은 안 나가도 환경변수 **이름** 전부와
+        #    PropertySource 목록, `@ConfigurationProperties` 구조가 나간다 -- 정찰거리다.
+        #    랩은 이 포트를 호스트에 published 로 내놓고 있고, 루프백 바인딩은 Docker
+        #    Desktop 에서 경계가 아니다(랩 결정사항 여든아홉). 실제 방어는 **여는 것을
+        #    `SecurityConfig` 가 이름으로 네 개만 적어 둔 것**이다.
+        include: health,info,env,configprops
+
+# ────────────────────────────────────────────────────────────────────────────
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+  lifecycle:
+    # SSE는 최대 30분까지 열려 있으므로 전부 기다릴 수는 없다. 여기서 끊고 남은 세션은
+    # 조각이 끊긴 채로 남아 CloseStaleTranscriptionSessions 워치독이 정리한다.
+    # compose의 stop_grace_period(30s)보다 짧아야 Docker의 SIGKILL 전에 끝난다.
+    timeout-per-shutdown-phase: 20s
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+  # ElastiCache Valkey 9.1 (APP-527). **TLS 와 AUTH 가 필수다** — 끄면 붙지 않는다.
+  # `REDIS_PASSWORD` 는 ECS 태스크 정의가 시크릿 `heymoa/valkey/auth` 에서 읽어 넣는다.
+  #
+  # ⚠️ 장애 조치 때 primary DNS 가 바뀐다. `master.` 엔드포인트를 쓰고 DNS 를 다시 풀게 둔다.
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD}
+      ssl:
+        enabled: true
+
+app:
+  web:
+    base-url: https://heymoa.app
+  api:
+    base-url: https://api.heymoa.app
+
+analysis:
+  ai:
+    base-url: ${ANALYSIS_AI_BASE_URL}
+    callback-base-url: ${ANALYSIS_AI_CALLBACK_BASE_URL}
+
+server:
+  # 배포는 컨테이너를 교체한다. immediate이면 진행 중인 SSE·전사 세션이 그 자리에서 끊겨
+  # 정상 배포가 사용자에게 오류로 보인다. 새 요청만 막고 처리 중인 것은 마무리한다.
+  shutdown: graceful
+
+logging:
+  # 콘솔 로그 줄에 trace_id를 붙여 Grafana의 트레이스와 대조할 수 있게 한다.
+  # OTel Java agent가 MDC를 채우므로 이 프로퍼티만 주면 된다 — Spring Boot의 기본
+  # FILE_LOG_PATTERN·CONSOLE_LOG_PATTERN이 LOG_CORRELATION_PATTERN을 이미 품고 있어서
+  # 커스텀 logback 설정이 필요 없다.
+  #
+  # application.yml의 `pattern.level`이 넣는 requestId와 **나란히** 찍힌다. 둘은 범위가
+  # 다르다 — requestId는 이 서버의 요청 하나, trace_id는 heymoa-ai까지 이어지는 흐름
+  # 전체다. 그래서 하나로 합치지 않는다.
+  #
+  # prod에만 두는 이유는 agent가 없는 환경에서 빈 대괄호만 늘어나기 때문이다.
+  pattern:
+    correlation: "[%X{trace_id:-},%X{span_id:-}] "
+  level:
+    root: INFO
+    com.heymoa: INFO
+    org.hibernate.SQL: INFO
+    org.hibernate.orm.jdbc.bind: INFO
+
+management:
+  server:
+    port: 8081
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+auth:
+  access-token:
+    cookie:
+      domain: .heymoa.app
+  refresh-token:
+    cookie:
+      domain: .heymoa.app
