@@ -62,10 +62,7 @@ class GetAgentChatMessagesServiceIT(
      */
     @Test
     fun `메시지가 자기를 만든 턴을 든다`() {
-        val f = fixtures.memberWithNote()
-        val chatId = newChatId(f.userId, f.workspaceId)
-        // `start` 가 턴 행과 질문 행을 한 트랜잭션으로 넣는다.
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         agentChatMessageJpaRepository.saveAndFlush(
             AgentChatMessage.createThinking(chatId, turnId, "먼저 전사를 봅니다."),
         )
@@ -176,9 +173,7 @@ class GetAgentChatMessagesServiceIT(
      */
     @Test
     fun `도는 턴이 있으면 activeTurn 과 lastTurn 이 같은 행이다`() {
-        val f = fixtures.memberWithNote()
-        val chatId = newChatId(f.userId, f.workspaceId)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
 
         val history = service(f.userId, chatId)
 
@@ -188,9 +183,7 @@ class GetAgentChatMessagesServiceIT(
 
     @Test
     fun `턴이 끝나면 activeTurn 만 비고 lastTurn 은 남는다`() {
-        val f = fixtures.memberWithNote()
-        val chatId = newChatId(f.userId, f.workspaceId)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         turnRepository.settle(turnId, AgentChatTurnStatus.FAILED, TurnFailureCode.UPSTREAM_ERROR, Instant.now())
 
         val history = service(f.userId, chatId)
@@ -228,9 +221,7 @@ class GetAgentChatMessagesServiceIT(
      */
     @Test
     fun `도는 턴의 생각과 답 조각이 히스토리에 실린다`() {
-        val f = fixtures.memberWithNote()
-        val chatId = newChatId(f.userId, f.workspaceId)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         streams.xadd(turnId, AgentChatFrames.messageStart())
         streams.xadd(turnId, AgentChatFrames.thinking("전사를 봅니다."))
         streams.xadd(turnId, AgentChatFrames.token("안"))
@@ -260,9 +251,7 @@ class GetAgentChatMessagesServiceIT(
      */
     @Test
     fun `도는 턴의 행과 정산이 굳힌 행이 같다`() {
-        val f = fixtures.memberWithNote()
-        val chatId = newChatId(f.userId, f.workspaceId)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         streams.xadd(turnId, AgentChatFrames.thinking("전사를 봅니다."))
         streams.xadd(turnId, AgentChatFrames.toolCallStart("tc-1", "note.read", summary = "회의록 읽기"))
         streams.xadd(turnId, AgentChatFrames.toolCallResult("tc-1", "success"))
@@ -285,9 +274,7 @@ class GetAgentChatMessagesServiceIT(
     /** 도구 행도 같이 와야 한다. 답만 실으면 새로고침에서 도구 카드가 사라진다(APP-627). */
     @Test
     fun `도는 턴의 도구 행이 히스토리에 실린다`() {
-        val f = fixtures.memberWithNote()
-        val chatId = newChatId(f.userId, f.workspaceId)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         streams.xadd(turnId, AgentChatFrames.toolCallStart("tc-1", "note.read", summary = "회의록 읽기"))
         streams.xadd(turnId, AgentChatFrames.toolCallResult("tc-1", "success"))
 
@@ -301,9 +288,7 @@ class GetAgentChatMessagesServiceIT(
     /** 카드까지의 행은 정산이 이미 DB 에 넣었다. 그 뒤 구간만 재구성해야 두 벌이 안 된다. */
     @Test
     fun `카드 앞 구간은 다시 안 싣는다`() {
-        val f = fixtures.memberWithNote()
-        val chatId = newChatId(f.userId, f.workspaceId)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         streams.xadd(turnId, AgentChatFrames.thinking("카드 앞"))
         streams.xadd(turnId, AgentChatFrames.toolApprovalRequest(APPROVAL_ID, "tc-1", "linear.create_issue"))
         streams.xadd(turnId, AgentChatFrames.thinking("카드 뒤"))
@@ -318,9 +303,7 @@ class GetAgentChatMessagesServiceIT(
 
     @Test
     fun `도는 턴이 없으면 커서가 null 이다`() {
-        val f = fixtures.memberWithNote()
-        val chatId = newChatId(f.userId, f.workspaceId)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         streams.xadd(turnId, AgentChatFrames.toolApprovalRequest(APPROVAL_ID, "tc-1", "linear.create_issue"))
         turnRepository.settle(turnId, AgentChatTurnStatus.COMPLETED, null, Instant.now())
 
@@ -330,9 +313,7 @@ class GetAgentChatMessagesServiceIT(
     /** 처음부터 재생하면 된다. 겹치면 web 이 히스토리로 접는다 — 히스토리가 안 나가는 쪽이 더 나쁘다. */
     @Test
     fun `Redis 가 던지면 커서가 null 이고 히스토리는 나간다`() {
-        val f = fixtures.memberWithNote()
-        val chatId = newChatId(f.userId, f.workspaceId)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         streams.corrupt(turnId)
 
         val history = service(f.userId, chatId)
@@ -347,9 +328,7 @@ class GetAgentChatMessagesServiceIT(
      */
     @Test
     fun `승인 대기 중이면 카드가 인자와 함께 복원된다`() {
-        val f = fixtures.memberWithNote()
-        val chatId = newChatId(f.userId, f.workspaceId)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         saveApproval(chatId, turnId, f.userId, args = """{"title":"배포 게이트"}""")
         turnRepository.settle(turnId, AgentChatTurnStatus.WAITING_APPROVAL, null, Instant.now())
 
@@ -378,9 +357,7 @@ class GetAgentChatMessagesServiceIT(
 
     @Test
     fun `도는 턴이 승인 대기가 아니면 카드를 안 싣는다`() {
-        val f = fixtures.memberWithNote()
-        val chatId = newChatId(f.userId, f.workspaceId)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         saveApproval(chatId, turnId, f.userId, args = null)
 
         assertThat(service(f.userId, chatId).pendingApproval).isNull()
@@ -389,9 +366,7 @@ class GetAgentChatMessagesServiceIT(
     /** 인자 없는 도구와 옛 행은 비어 있고, 그때 카드는 요약만으로 묻는다. */
     @Test
     fun `인자 없는 도구의 카드는 요약만으로 뜬다`() {
-        val f = fixtures.memberWithNote()
-        val chatId = newChatId(f.userId, f.workspaceId)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         saveApproval(chatId, turnId, f.userId, args = null)
         turnRepository.settle(turnId, AgentChatTurnStatus.WAITING_APPROVAL, null, Instant.now())
 

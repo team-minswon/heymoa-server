@@ -73,9 +73,7 @@ class GetAgentChatsServiceIT(
 
     @Test
     fun `도는 턴이 있으면 배지가 붙는다`() {
-        val f = fixtures.memberWithNote()
-        val chatId = newChat(f)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
 
         val running = requireNotNull(service(f.userId, f.workspaceId).single().runningTurn)
 
@@ -86,9 +84,7 @@ class GetAgentChatsServiceIT(
     /** ★ 같은 낱말이지만 **재는 것이 다르다** — 저기는 「구독을 열까」, 여기는 「배지를 붙일까」. */
     @Test
     fun `승인 대기도 도는 턴으로 배지가 붙는다`() {
-        val f = fixtures.memberWithNote()
-        val chatId = newChat(f)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         turnRepository.settle(turnId, AgentChatTurnStatus.WAITING_APPROVAL, null, Instant.now())
 
         val running = requireNotNull(service(f.userId, f.workspaceId).single().runningTurn)
@@ -98,9 +94,7 @@ class GetAgentChatsServiceIT(
 
     @Test
     fun `확정된 턴에는 배지가 안 붙는다`() {
-        val f = fixtures.memberWithNote()
-        val chatId = newChat(f)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         turnRepository.settle(turnId, AgentChatTurnStatus.COMPLETED, null, Instant.now())
 
         assertThat(service(f.userId, f.workspaceId).single().runningTurn).isNull()

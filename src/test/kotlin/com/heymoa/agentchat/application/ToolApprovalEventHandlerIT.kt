@@ -464,12 +464,10 @@ class ToolApprovalEventHandlerIT(
     }
 
     private fun saveUserId(): String {
-        val fixture = fixtures.memberWithNote()
-        chatId = requireNotNull(
-            fixtures.agentChat(fixture.userId, fixture.workspaceId, "대화").id,
-        )
-        turnId = startAgentChatTurnHandler.start(fixture.userId, chatId, "질문", emptyList()).turnId
-        return fixture.userId
+        val t = fixtures.liveTurn()
+        chatId = t.chatId
+        turnId = t.turnId
+        return t.userId
     }
 
     companion object {

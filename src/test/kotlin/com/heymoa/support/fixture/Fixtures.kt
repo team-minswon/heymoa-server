@@ -1,6 +1,8 @@
 package com.heymoa.support.fixture
 
+import com.heymoa.agentchat.application.StartAgentChatTurnHandler
 import com.heymoa.agentchat.domain.AgentChat
+import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.analysis.application.CreateMeetingReviewHandler
 import com.heymoa.analysis.application.MeetingReviewRepository
@@ -84,6 +86,7 @@ class Fixtures(
     private val projectJpaRepository: ProjectJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
     private val agentChatJpaRepository: AgentChatJpaRepository,
+    private val startAgentChatTurn: StartAgentChatTurnHandler,
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
     private val invitationTokenCodec: InvitationTokenCodec,
     private val transcriptionSessionJpaRepository: TranscriptionSessionJpaRepository,
@@ -314,6 +317,24 @@ class Fixtures(
     fun noteOnly(): Note = note(project(workspace()))
 
     /**
+     * 대화 하나와 그 위에 선 턴 하나. 턴 행과 질문(USER) 행을 [StartAgentChatTurnHandler] 가
+     * **한 트랜잭션으로** 넣습니다 — 손으로 만들면 「시작된 턴」의 정의가 두 벌이 됩니다.
+     *
+     * **`StartAgentChatTurnHandlerIT` 와 `AgentChatTurnConcurrencyIT` 는 이것을 쓰지 않습니다** —
+     * 그 핸들러가 그 두 파일의 검증 대상이라, 전제로 쓰면 거울이 됩니다. 반대로 그 IT 가 있어서
+     * 나머지가 이 조합에 기대도 됩니다.
+     *
+     * 한 대화에 턴을 둘 세우려면 앞 턴이 먼저 굳어 있어야 합니다 —
+     * `AgentChatTurnCreationHandler` 가 살아 있는 턴을 거부합니다. 그 자리는 이 조합이 아니라
+     * 핸들러를 직접 부르십시오.
+     */
+    fun liveTurn(message: String = "질문", scope: List<ScopeRef> = emptyList()): LiveTurn {
+        val f = memberWithNote()
+        val chatId = requireNotNull(agentChat(f.userId, f.workspaceId).id)
+        return LiveTurn(f, chatId, startAgentChatTurn.start(f.userId, chatId, message, scope).turnId)
+    }
+
+    /**
      * `workspace → ADMIN 관리자 → 멤버 아닌 피초대자 → PENDING 초대`. 수락·거절·취소가 같이 씁니다.
      *
      * 거절은 관리자의 멤버 행을 안 보지만 그래도 만듭니다 — 취소가 `requireAdmin` 을 지나고,
@@ -349,6 +370,11 @@ class Fixtures(
  * 서비스 호출에는 ID가 필요하다. 예전 `MemberFixture`가 ID만 줘서 8개 파일이 각자 엔티티 버전을
  * 복붙했던 것이 이 타입이 생긴 이유다.
  */
+data class LiveTurn(val f: MemberWithNote, val chatId: String, val turnId: String) {
+    val userId: String get() = f.userId
+    val workspaceId: String get() = f.workspaceId
+}
+
 data class InvitedWorkspace(
     val workspace: Workspace,
     val admin: User,

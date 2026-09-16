@@ -14,6 +14,7 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.AgentChatFrames
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.fixture.LiveTurn
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.support.fixture.TurnStreams
 import org.assertj.core.api.Assertions.assertThat
@@ -39,15 +40,6 @@ class SettleAgentChatTurnHandlerIT(
     private val streams: TurnStreams,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
-    private data class Turn(val f: MemberWithNote, val chatId: String, val turnId: String)
-
-    private fun turn(): Turn {
-        val f = fixtures.memberWithNote()
-        val chatId =
-            requireNotNull(fixtures.agentChat(f.userId, f.workspaceId).id)
-        return Turn(f, chatId, startHandler.start(f.userId, chatId, "질문", emptyList()).turnId)
-    }
-
     private fun status(turnId: String) = requireNotNull(turnRepository.findById(turnId))
 
     private fun rows(chatId: String): List<AgentChatMessage> = messageJpaRepository.findAll()
@@ -59,7 +51,7 @@ class SettleAgentChatTurnHandlerIT(
     /** 1 */
     @Test
     fun `꼬리가 message_end 면 COMPLETED 로 굳히고 답·생각·도구 행을 만든다`() {
-        val t = turn()
+        val t = fixtures.liveTurn()
         streams.xadd(
             t.turnId,
             AgentChatFrames.messageStart(),
@@ -97,7 +89,7 @@ class SettleAgentChatTurnHandlerIT(
     /** 2 */
     @Test
     fun `같은 스트림에 두 번 부르면 둘째는 false 이고 행이 안 는다`() {
-        val t = turn()
+        val t = fixtures.liveTurn()
         streams.xadd(t.turnId, AgentChatFrames.thinking("생각"), AgentChatFrames.messageEnd("답"))
         assertThat(handler.settle(t.chatId, t.turnId)).isTrue()
         val before = rows(t.chatId).size
@@ -110,7 +102,7 @@ class SettleAgentChatTurnHandlerIT(
     /** 3 */
     @Test
     fun `동시에 둘이 정산해도 한쪽만 true 이고 행 한 벌이다`() {
-        val t = turn()
+        val t = fixtures.liveTurn()
         streams.xadd(
             t.turnId,
             AgentChatFrames.thinking("생각"),
@@ -131,7 +123,7 @@ class SettleAgentChatTurnHandlerIT(
     /** 4 */
     @Test
     fun `꼬리가 token 이고 강제가 없으면 아무것도 안 한다`() {
-        val t = turn()
+        val t = fixtures.liveTurn()
         streams.xadd(t.turnId, AgentChatFrames.token("안"))
 
         assertThat(handler.settle(t.chatId, t.turnId)).isFalse()
@@ -143,7 +135,7 @@ class SettleAgentChatTurnHandlerIT(
     /** 5 */
     @Test
     fun `취소로 굳히면 델타를 이어 붙인 부분 답이 남고 꼬리에 turn_cancelled 가 온다`() {
-        val t = turn()
+        val t = fixtures.liveTurn()
         streams.xadd(t.turnId, AgentChatFrames.token("안"), AgentChatFrames.token("녕"), AgentChatFrames.token("하"))
 
         assertThat(handler.settle(t.chatId, t.turnId, Forced.Cancelled)).isTrue()
@@ -158,7 +150,7 @@ class SettleAgentChatTurnHandlerIT(
     /** 6 */
     @Test
     fun `취소인데 token 이 없으면 답 행이 없다`() {
-        val t = turn()
+        val t = fixtures.liveTurn()
         streams.xadd(t.turnId, AgentChatFrames.messageStart(), AgentChatFrames.thinking("생각"))
 
         assertThat(handler.settle(t.chatId, t.turnId, Forced.Cancelled)).isTrue()
@@ -170,7 +162,7 @@ class SettleAgentChatTurnHandlerIT(
     /** 7 */
     @Test
     fun `꼬리가 error 면 UPSTREAM_ERROR 로 굳히고 부분 답을 남기며 turn_failed 를 쓴다`() {
-        val t = turn()
+        val t = fixtures.liveTurn()
         streams.xadd(t.turnId, AgentChatFrames.token("부분"), AgentChatFrames.error())
 
         assertThat(handler.settle(t.chatId, t.turnId)).isTrue()
@@ -190,7 +182,7 @@ class SettleAgentChatTurnHandlerIT(
     /** 8 */
     @Test
     fun `message_end 의 content 가 공백이면 실패로 굳힌다`() {
-        val t = turn()
+        val t = fixtures.liveTurn()
         streams.xadd(t.turnId, AgentChatFrames.token("안"), AgentChatFrames.messageEnd("   "))
 
         assertThat(handler.settle(t.chatId, t.turnId)).isTrue()
@@ -204,7 +196,7 @@ class SettleAgentChatTurnHandlerIT(
     /** 9 */
     @Test
     fun `꼬리가 카드면 WAITING_APPROVAL 로 굳히고 승인 행과 카드까지의 생각 행을 만든다`() {
-        val t = turn()
+        val t = fixtures.liveTurn()
         streams.xadd(t.turnId, *firstSegment(t))
 
         assertThat(handler.settle(t.chatId, t.turnId)).isTrue()
@@ -222,7 +214,7 @@ class SettleAgentChatTurnHandlerIT(
     /** 10 */
     @Test
     fun `재개 프레임을 붙여 다시 정산하면 카드 뒤 구간만 행이 되고 결과의 도구는 첫 구간 것이다`() {
-        val t = turn()
+        val t = fixtures.liveTurn()
         streams.xadd(t.turnId, *firstSegment(t))
         handler.settle(t.chatId, t.turnId)
         turnRepository.resumeFromApproval(t.turnId, Instant.now())
@@ -254,7 +246,7 @@ class SettleAgentChatTurnHandlerIT(
     /** 10-1 */
     @Test
     fun `같은 승인의 확정이 두 번 와도 행은 한 번만 만든다`() {
-        val t = turn()
+        val t = fixtures.liveTurn()
         streams.xadd(t.turnId, *firstSegment(t))
         handler.settle(t.chatId, t.turnId)
         turnRepository.resumeFromApproval(t.turnId, Instant.now())
@@ -274,7 +266,7 @@ class SettleAgentChatTurnHandlerIT(
     /** 11 */
     @Test
     fun `승인이 둘이면 카드마다 WAITING 이고 마지막이 COMPLETED 이며 각 구간의 행이 한 번씩이다`() {
-        val t = turn()
+        val t = fixtures.liveTurn()
         streams.xadd(t.turnId, *firstSegment(t))
         assertThat(handler.settle(t.chatId, t.turnId)).isTrue()
         assertThat(status(t.turnId).status).isEqualTo(AgentChatTurnStatus.WAITING_APPROVAL)
@@ -314,7 +306,7 @@ class SettleAgentChatTurnHandlerIT(
     /** 12 */
     @Test
     fun `카드에 approvalId 가 없으면 등록이 실패하고 턴은 그대로다`() {
-        val t = turn()
+        val t = fixtures.liveTurn()
         streams.xadd(
             t.turnId,
             AgentChatFrames.thinking("생각"),
@@ -331,7 +323,7 @@ class SettleAgentChatTurnHandlerIT(
     /** 13 */
     @Test
     fun `이미 CANCELLED 인 턴에 message_end 가 와도 답을 안 쓴다`() {
-        val t = turn()
+        val t = fixtures.liveTurn()
         streams.xadd(t.turnId, AgentChatFrames.token("안"))
         handler.settle(t.chatId, t.turnId, Forced.Cancelled)
         streams.xadd(t.turnId, AgentChatFrames.token("녕"), AgentChatFrames.messageEnd("안녕"))
@@ -348,7 +340,7 @@ class SettleAgentChatTurnHandlerIT(
      */
     @Test
     fun `정산 트랜잭션 안에서 행 쓰기가 던지면 롤백되고 turn_failed 도 없다`() {
-        val t = turn()
+        val t = fixtures.liveTurn()
         val tooLong = "x".repeat(101)
         streams.xadd(
             t.turnId,
@@ -368,7 +360,7 @@ class SettleAgentChatTurnHandlerIT(
     /** 15 */
     @Test
     fun `키가 없어도 강제 실패는 굳히고 turn_failed 로 키가 생긴다`() {
-        val t = turn()
+        val t = fixtures.liveTurn()
 
         assertThat(handler.settle(t.chatId, t.turnId, Forced.Failed(TurnFailureCode.TURN_TIMEOUT))).isTrue()
 
@@ -379,7 +371,7 @@ class SettleAgentChatTurnHandlerIT(
         assertThat(streams.names(t.turnId)).containsExactly("turn_failed")
     }
 
-    private fun firstSegment(t: Turn) = arrayOf(
+    private fun firstSegment(t: LiveTurn) = arrayOf(
         AgentChatFrames.messageStart(),
         AgentChatFrames.thinking("이슈를 만듭니다."),
         AgentChatFrames.toolCallStart("tc-w", "linear.create_issue", args = mapOf("title" to "배포 게이트")),

@@ -38,13 +38,6 @@ class FailStaleAgentChatTurnsServiceIT(
     private val fixtures: Fixtures,
     private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
-    private fun turn(): Pair<String, String> {
-        val f: MemberWithNote = fixtures.memberWithNote()
-        val chatId =
-            requireNotNull(fixtures.agentChat(f.userId, f.workspaceId).id)
-        return chatId to startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
-    }
-
     private fun row(turnId: String) = requireNotNull(turnRepository.findById(turnId))
 
     private fun contents(chatId: String, role: AgentChatMessageRole) =
@@ -59,7 +52,7 @@ class FailStaleAgentChatTurnsServiceIT(
     /** 1 */
     @Test
     fun `리더 없이 끝난 턴을 한 tick 에 굳힌다`() {
-        val (chatId, turnId) = turn()
+        val (_, chatId, turnId) = fixtures.liveTurn()
         streams.xadd(turnId, AgentChatFrames.token("안"), AgentChatFrames.messageEnd("안녕"))
 
         assertThat(service()).isEqualTo(1)
@@ -71,7 +64,7 @@ class FailStaleAgentChatTurnsServiceIT(
     /** 2 */
     @Test
     fun `꼬리가 6분 전 token 이면 타임아웃으로 굳히고 부분 답을 남긴다`() {
-        val (chatId, turnId) = turn()
+        val (_, chatId, turnId) = fixtures.liveTurn()
         val sixMinutesAgo = ago(Duration.ofMinutes(6)).toEpochMilli()
         streams.xaddAt(turnId, sixMinutesAgo, AgentChatFrames.token("부분"))
         streams.xaddAt(turnId, sixMinutesAgo + 1, AgentChatFrames.token(" 답"))
@@ -88,7 +81,7 @@ class FailStaleAgentChatTurnsServiceIT(
     /** 3 */
     @Test
     fun `꼬리가 1분 전 token 이면 그대로 둔다`() {
-        val (_, turnId) = turn()
+        val (_, _, turnId) = fixtures.liveTurn()
         streams.xaddAt(turnId, ago(Duration.ofMinutes(1)).toEpochMilli(), AgentChatFrames.token("안"))
 
         assertThat(service()).isZero()
@@ -99,7 +92,7 @@ class FailStaleAgentChatTurnsServiceIT(
     /** 4 */
     @Test
     fun `키가 없고 updated_at 이 6분 전이면 타임아웃으로 굳히고 새 키에 turn_failed 를 쓴다`() {
-        val (_, turnId) = turn()
+        val (_, _, turnId) = fixtures.liveTurn()
         touchUpdatedAt(turnId, ago(Duration.ofMinutes(6)))
 
         assertThat(service()).isEqualTo(1)
@@ -111,7 +104,7 @@ class FailStaleAgentChatTurnsServiceIT(
     /** 5 */
     @Test
     fun `키가 없고 updated_at 이 1분 전이면 그대로 둔다`() {
-        val (_, turnId) = turn()
+        val (_, _, turnId) = fixtures.liveTurn()
         touchUpdatedAt(turnId, ago(Duration.ofMinutes(1)))
 
         assertThat(service()).isZero()
@@ -123,7 +116,7 @@ class FailStaleAgentChatTurnsServiceIT(
     /** 6 — 사람을 기다리는 것은 정상이다. */
     @Test
     fun `승인 대기 턴은 카드가 6분 전이어도 안 본다`() {
-        val (_, turnId) = turn()
+        val (_, _, turnId) = fixtures.liveTurn()
         streams.xaddAt(
             turnId,
             ago(Duration.ofMinutes(6)).toEpochMilli(),
@@ -139,7 +132,7 @@ class FailStaleAgentChatTurnsServiceIT(
     /** 7 */
     @Test
     fun `꼬리가 카드면 승인 대기로 굳히고 승인 행을 만든다`() {
-        val (_, turnId) = turn()
+        val (_, _, turnId) = fixtures.liveTurn()
         streams.xadd(
             turnId,
             AgentChatFrames.toolCallStart("tc-w", "linear.create_issue", args = mapOf("title" to "배포")),
@@ -155,9 +148,9 @@ class FailStaleAgentChatTurnsServiceIT(
     /** 8 — 한 턴의 실패가 tick 을 죽이면 나머지 턴이 영영 안 굳는다. */
     @Test
     fun `턴 셋 중 하나가 던져도 나머지 둘은 정산된다`() {
-        val (_, broken) = turn()
-        val (_, first) = turn()
-        val (_, second) = turn()
+        val (_, _, broken) = fixtures.liveTurn()
+        val (_, _, first) = fixtures.liveTurn()
+        val (_, _, second) = fixtures.liveTurn()
         streams.corrupt(broken)
         streams.xadd(first, AgentChatFrames.messageEnd("하나"))
         streams.xadd(second, AgentChatFrames.messageEnd("둘"))
@@ -172,7 +165,7 @@ class FailStaleAgentChatTurnsServiceIT(
     /** 9 — 두 인스턴스가 같은 초에 봐도 한 번이다. */
     @Test
     fun `같은 tick 을 스레드 둘이 돌려도 행 한 벌이다`() {
-        val (chatId, turnId) = turn()
+        val (_, chatId, turnId) = fixtures.liveTurn()
         streams.xadd(turnId, AgentChatFrames.thinking("생각"), AgentChatFrames.messageEnd("답"))
         val tick = { service() }
 
