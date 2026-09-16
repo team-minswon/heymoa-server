@@ -19,6 +19,7 @@ import com.heymoa.project.presentation.api.ProjectAnalysisCallbackReader
 import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.TranscriptSegment
@@ -203,26 +204,14 @@ class ReceiveProjectSummaryCallbackServiceIT(
         capture(f.userId, f.workspaceId, f.projectId, id, 1, 0)
         val first = success(id, f.projectId)
         val second = first.deepCopy().put("resultVersion", TSID.Factory.getTsid().toString())
-        val start = CountDownLatch(1)
-        val pool = Executors.newFixedThreadPool(2)
-        try {
-            val work = listOf(first, second).map { callback ->
-                pool.submit<Throwable?> {
-                    start.await()
-                    runCatching { receive(id, callback) }.exceptionOrNull()
-                }
-            }
-            start.countDown()
-            val outcomes = work.map { it.get(15, TimeUnit.SECONDS) }
-            assertThat(outcomes.count { it == null }).isEqualTo(1)
-            assertThat(outcomes.filterNotNull().single()).isInstanceOf(ProjectKnowledgeConflictException::class.java)
-            val stored = mapper.readTree(requests.findById(id)?.callbackBody)
-            assertThat(stored).isIn(first, second)
-            assertThat(summaryViews.find(f.projectId)?.lastSuccess?.resultVersion)
-                .isEqualTo(stored["resultVersion"].textValue())
-        } finally {
-            pool.shutdownNow()
-        }
+        val outcomes = runConcurrently({ receive(id, first) }, { receive(id, second) })
+            .map { it.exceptionOrNull() }
+        assertThat(outcomes.count { it == null }).isEqualTo(1)
+        assertThat(outcomes.filterNotNull().single()).isInstanceOf(ProjectKnowledgeConflictException::class.java)
+        val stored = mapper.readTree(requests.findById(id)?.callbackBody)
+        assertThat(stored).isIn(first, second)
+        assertThat(summaryViews.find(f.projectId)?.lastSuccess?.resultVersion)
+            .isEqualTo(stored["resultVersion"].textValue())
     }
 
     private fun receive(requestId: String, callback: JsonNode) {

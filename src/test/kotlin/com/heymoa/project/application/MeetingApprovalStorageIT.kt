@@ -16,6 +16,7 @@ import com.heymoa.project.infra.persistence.MeetingApprovalJpaRepository
 import com.heymoa.project.infra.persistence.ProjectTaskJpaRepository
 import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import io.hypersistence.tsid.TSID
@@ -137,26 +138,15 @@ class MeetingApprovalStorageIT(
 
     @Test
     fun `서로 다른 최초 요청이 경합하면 회의 하나만 확정됩니다`() {
-        val pool = Executors.newFixedThreadPool(2)
-        val start = CountDownLatch(1)
-        try {
-            val futures = listOf(command, command.copy(requestId = id())).map { request ->
-                pool.submit<Boolean> {
-                    start.await()
-                    try {
-                        TransactionTemplate(transactions).executeWithoutResult { record(request) }
-                        true
-                    } catch (_: ProjectKnowledgeConflictException) {
-                        false
-                    }
-                }
-            }
-            start.countDown()
-            assertThat(futures.map { it.get(10, TimeUnit.SECONDS) }).containsExactlyInAnyOrder(true, false)
-            assertThat(approvals.count()).isEqualTo(1)
-        } finally {
-            pool.shutdownNow()
-        }
+        val results = runConcurrently(
+            { TransactionTemplate(transactions).executeWithoutResult { record(command) } },
+            { TransactionTemplate(transactions).executeWithoutResult { record(command.copy(requestId = id())) } },
+        )
+
+        assertThat(results.count { it.isSuccess }).isEqualTo(1)
+        assertThat(results.single { it.isFailure }.exceptionOrNull())
+            .isInstanceOf(ProjectKnowledgeConflictException::class.java)
+        assertThat(approvals.count()).isEqualTo(1)
     }
 
     private fun save() = requireNotNull(TransactionTemplate(transactions).execute { record(command) })

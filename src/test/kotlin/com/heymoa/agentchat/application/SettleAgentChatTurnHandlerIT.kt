@@ -13,6 +13,7 @@ import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.AgentChatFrames
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
@@ -119,22 +120,10 @@ class SettleAgentChatTurnHandlerIT(
             AgentChatFrames.token("안"),
             AgentChatFrames.messageEnd("답"),
         )
-        val gate = CountDownLatch(1)
-        val pool = Executors.newFixedThreadPool(2)
-        try {
-            val results = (1..2).map {
-                pool.submit(
-                    Callable {
-                        gate.await()
-                        handler.settle(t.chatId, t.turnId)
-                    },
-                )
-            }
-            gate.countDown()
-            assertThat(results.map { it.get(20, TimeUnit.SECONDS) }).containsExactlyInAnyOrder(true, false)
-        } finally {
-            pool.shutdownNow()
-        }
+        val settle = { handler.settle(t.chatId, t.turnId) }
+
+        assertThat(runConcurrently(settle, settle).map { it.getOrThrow() })
+            .containsExactlyInAnyOrder(true, false)
         assertThat(rows(t.chatId).map { it.role }).containsExactly(
             AgentChatMessageRole.USER,
             AgentChatMessageRole.THINKING,

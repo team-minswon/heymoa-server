@@ -2,6 +2,7 @@ package com.heymoa.acceptance
 
 import com.heymoa.support.acceptance.AbstractAcceptanceTest
 import com.heymoa.support.acceptance.AgentChatSteps
+import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.AgentChatFrames
 import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.equalTo
@@ -170,28 +171,15 @@ class AgentChatAcceptanceTest(private val 채팅: AgentChatSteps) : AbstractAcce
         채팅.ai가_받는다()
         val 턴ID = 채팅.질문한다(사용자, 대화ID, "안녕")
         채팅.프레임을_쓴다(턴ID, AgentChatFrames.thinking("생각"), AgentChatFrames.messageEnd("답"))
-        val gate = CountDownLatch(1)
-        val pool = Executors.newFixedThreadPool(3)
-        try {
-            val jobs = listOf(
-                Callable {
-                    gate.await()
-                    채팅.스트림을_연다(사용자, 대화ID, 턴ID).use { it.awaitEnd() }
-                },
-                Callable {
-                    gate.await()
-                    채팅.스트림을_연다(사용자, 대화ID, 턴ID).use { it.awaitEnd() }
-                },
-                Callable {
-                    gate.await()
-                    채팅.워치독을_한_번_돌린다() >= 0
-                },
-            ).map { pool.submit(it) }
-            gate.countDown()
-            assertThat(jobs.map { it.get(20, TimeUnit.SECONDS) }).containsOnly(true)
-        } finally {
-            pool.shutdownNow()
-        }
+        val 스트림을_끝까지_읽는다 = { 채팅.스트림을_연다(사용자, 대화ID, 턴ID).use { it.awaitEnd() } }
+
+        val 결과 = runConcurrently(
+            스트림을_끝까지_읽는다,
+            스트림을_끝까지_읽는다,
+            { 채팅.워치독을_한_번_돌린다() >= 0 },
+        )
+
+        assertThat(결과.map { it.getOrThrow() }).containsOnly(true)
 
         채팅.히스토리를_조회한다(사용자, 대화ID)
             .statusCode(200)

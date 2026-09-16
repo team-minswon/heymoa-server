@@ -9,6 +9,7 @@ import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.AgentChatFrames
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
@@ -176,22 +177,9 @@ class FailStaleAgentChatTurnsServiceIT(
     fun `같은 tick 을 스레드 둘이 돌려도 행 한 벌이다`() {
         val (chatId, turnId) = turn()
         streams.xadd(turnId, AgentChatFrames.thinking("생각"), AgentChatFrames.messageEnd("답"))
-        val gate = CountDownLatch(1)
-        val pool = Executors.newFixedThreadPool(2)
-        try {
-            val results = (1..2).map {
-                pool.submit(
-                    Callable {
-                        gate.await()
-                        service()
-                    },
-                )
-            }
-            gate.countDown()
-            assertThat(results.sumOf { it.get(20, TimeUnit.SECONDS) }).isEqualTo(1)
-        } finally {
-            pool.shutdownNow()
-        }
+        val tick = { service() }
+
+        assertThat(runConcurrently(tick, tick).sumOf { it.getOrThrow() }).isEqualTo(1)
         assertThat(messageJpaRepository.findAll().filter { it.chatId == chatId }.map { it.role })
             .containsExactly(AgentChatMessageRole.USER, AgentChatMessageRole.THINKING, AgentChatMessageRole.ASSISTANT)
     }

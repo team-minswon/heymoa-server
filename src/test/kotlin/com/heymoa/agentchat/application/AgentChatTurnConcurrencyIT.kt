@@ -5,6 +5,7 @@ import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import org.assertj.core.api.Assertions.assertThat
@@ -36,31 +37,18 @@ class AgentChatTurnConcurrencyIT(
     fun `첫 질문이 동시에 둘 들어와도 하나만 서고 다른 하나는 409다`() {
         val f = fixtures.memberWithNote()
         val chatId = newChat(f)
-        val gate = CountDownLatch(1)
-        val pool = Executors.newFixedThreadPool(2)
-        try {
-            val futures = (1..2).map {
-                pool.submit(
-                    Callable {
-                        gate.await()
-                        runCatching { startHandler.start(f.userId, chatId, "질문", emptyList()) }
-                    },
-                )
-            }
-            gate.countDown()
-            val results = futures.map { it.get(20, TimeUnit.SECONDS) }
+        val start = { startHandler.start(f.userId, chatId, "질문", emptyList()) }
 
-            assertThat(results.count { it.isSuccess }).isEqualTo(1)
-            // **500이 아니라 409여야 한다.** 그래야 화면이 재진입으로 읽는다.
-            val failure = results.single { it.isFailure }.exceptionOrNull()
-            assertThat(failure).isInstanceOf(AgentChatTurnInProgressException::class.java)
-            // 도는 턴이 있으므로 그 id 를 알려 줄 수 있어야 한다.
-            assertThat((failure as AgentChatTurnInProgressException).activeTurnId).isNotNull()
+        val results = runConcurrently(start, start)
 
-            // 막힌 쪽의 질문 행이 남으면 히스토리에 같은 질문이 두 번 그려진다.
-            assertThat(messageJpaRepository.findAll().filter { it.chatId == chatId }).hasSize(1)
-        } finally {
-            pool.shutdownNow()
-        }
+        assertThat(results.count { it.isSuccess }).isEqualTo(1)
+        // **500이 아니라 409여야 한다.** 그래야 화면이 재진입으로 읽는다.
+        val failure = results.single { it.isFailure }.exceptionOrNull()
+        assertThat(failure).isInstanceOf(AgentChatTurnInProgressException::class.java)
+        // 도는 턴이 있으므로 그 id 를 알려 줄 수 있어야 한다.
+        assertThat((failure as AgentChatTurnInProgressException).activeTurnId).isNotNull()
+
+        // 막힌 쪽의 질문 행이 남으면 히스토리에 같은 질문이 두 번 그려진다.
+        assertThat(messageJpaRepository.findAll().filter { it.chatId == chatId }).hasSize(1)
     }
 }

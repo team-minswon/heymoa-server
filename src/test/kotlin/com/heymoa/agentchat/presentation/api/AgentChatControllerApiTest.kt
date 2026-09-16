@@ -16,6 +16,7 @@ import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.integration.infra.TokenEncryptor
 import com.heymoa.integration.infra.persistence.ToolConnectionJpaRepository
 import com.heymoa.support.AbstractApiTest
+import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.AgentChatFrames
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
@@ -262,22 +263,10 @@ class AgentChatControllerApiTest(
         val chatId = chat(f)
         waitingApproval(f, chatId)
         ai.enqueue(accepted())
-        val gate = CountDownLatch(1)
-        val pool = Executors.newFixedThreadPool(2)
-        try {
-            val statuses = (1..2).map {
-                pool.submit(
-                    Callable {
-                        gate.await()
-                        resolve(f, chatId).extract().statusCode()
-                    },
-                )
-            }
-            gate.countDown()
-            assertThat(statuses.map { it.get(20, TimeUnit.SECONDS) }).containsExactlyInAnyOrder(202, 404)
-        } finally {
-            pool.shutdownNow()
-        }
+        val approve = { resolve(f, chatId).extract().statusCode() }
+
+        assertThat(runConcurrently(approve, approve).map { it.getOrThrow() })
+            .containsExactlyInAnyOrder(202, 404)
         assertThat(ai.takeRequest(5, TimeUnit.SECONDS)).isNotNull()
         assertThat(ai.takeRequest(300, TimeUnit.MILLISECONDS)).isNull()
     }
