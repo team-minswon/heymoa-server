@@ -46,12 +46,7 @@ class SpeakerControllerApiTest(
         caller = fixture.user
         participantRepository.saveAll(listOf(NoteParticipant.member(noteId, fixture.userId)))
         val job = jobRepository.save(
-            DiarizationJob.create(noteId).apply {
-                startAssembling("t", Instant.parse("2026-08-01T01:00:00Z"))
-                recordMerged("k", 16_000, false)
-                recordSubmitted("p-1", Instant.parse("2026-08-01T00:00:00Z"))
-                awaitReview(DiarizationOutcome.SUCCEEDED)
-            },
+            DiarizationJob.create(noteId).apply { awaitReview(DiarizationOutcome.SUCCEEDED) },
         )
         val jobId = requireNotNull(job.id)
         val sessionId = requireNotNull(

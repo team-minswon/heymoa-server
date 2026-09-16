@@ -78,12 +78,7 @@ class LinkWorkspaceGuestServiceIT(
         val noteId = requireNotNull(fixtures.note(admin.project, title).id)
         val jobId = requireNotNull(
             jobRepository.save(
-                DiarizationJob.create(noteId).apply {
-                    startAssembling("t", Instant.parse("2026-08-25T01:00:00Z"))
-                    recordMerged("k", 16_000, false)
-                    recordSubmitted("p-1", Instant.parse("2026-08-25T00:00:00Z"))
-                    awaitReview(DiarizationOutcome.SUCCEEDED)
-                },
+                DiarizationJob.create(noteId).apply { awaitReview(DiarizationOutcome.SUCCEEDED) },
             ).id,
         )
         val sessionId = requireNotNull(

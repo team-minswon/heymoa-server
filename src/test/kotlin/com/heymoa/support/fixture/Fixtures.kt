@@ -26,7 +26,10 @@ import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
+import com.heymoa.workspace.application.InvitationTokenCodec
+import com.heymoa.workspace.application.WorkspaceInvitationRepository
 import com.heymoa.workspace.domain.Workspace
+import com.heymoa.workspace.domain.WorkspaceInvitation
 import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
@@ -35,6 +38,7 @@ import io.hypersistence.tsid.TSID
 import org.springframework.stereotype.Component
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
+import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 
@@ -77,6 +81,8 @@ class Fixtures(
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
     private val projectJpaRepository: ProjectJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
+    private val workspaceInvitationRepository: WorkspaceInvitationRepository,
+    private val invitationTokenCodec: InvitationTokenCodec,
     private val transcriptionSessionJpaRepository: TranscriptionSessionJpaRepository,
     private val meetingAnalysisRequestJpaRepository: MeetingAnalysisRequestJpaRepository,
     private val meetingApprovalJpaRepository: MeetingApprovalJpaRepository,
@@ -90,8 +96,8 @@ class Fixtures(
     fun workspace(name: String = "제품팀", description: String? = null): Workspace =
         workspaceJpaRepository.saveAndFlush(Workspace.create(name, description))
 
-    fun user(name: String = "테스트", email: String = uniqueEmail()): User =
-        userJpaRepository.saveAndFlush(User(name, email, null))
+    fun user(name: String = "테스트", email: String = uniqueEmail(), image: String? = null): User =
+        userJpaRepository.saveAndFlush(User(name, email, image))
 
     fun member(
         workspace: Workspace,
@@ -114,6 +120,37 @@ class Fixtures(
 
     fun note(project: Project, title: String = "회의"): Note =
         noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), title))
+
+    /**
+     * PENDING 초대 하나입니다.
+     *
+     * **「이미 만료된 초대」는 [expiresAt] 을 과거로 줘서 만듭니다.** `expires_at` 이
+     * `updatable = false` 라 저장한 뒤에는 SQL 말고 길이 없고, 실제로 같은 `UPDATE` 문이 세
+     * 파일에 한 글자도 안 다르게 복붙돼 있었습니다.
+     *
+     * [inviteeEmail] 기본값이 매번 새 UUID 인 이유는
+     * `uk_workspace_invitations_pending (workspace_id, invitee_email) WHERE status = 'PENDING'`
+     * 입니다 — 같은 워크스페이스에 같은 주소로 PENDING 을 둘 만들 수 없습니다. 주소를 단언하거나
+     * 그 값으로 조회하는 자리만 값을 줍니다.
+     */
+    fun invitation(
+        workspace: Workspace,
+        inviterId: String,
+        inviteeId: String? = null,
+        inviteeEmail: String = uniqueEmail(),
+        role: WorkspaceMemberRole = WorkspaceMemberRole.MEMBER,
+        expiresAt: Instant = Instant.now().plus(Duration.ofDays(1)),
+    ): WorkspaceInvitation = workspaceInvitationRepository.save(
+        WorkspaceInvitation.create(
+            workspaceId = requireNotNull(workspace.id),
+            inviterUserId = inviterId,
+            inviteeUserId = inviteeId,
+            inviteeEmail = inviteeEmail,
+            tokenDigest = invitationTokenCodec.issue().digest,
+            expiresAt = expiresAt,
+            role = role,
+        ),
+    )
 
     /**
      * 발화의 FK 부모가 될 READY 세션 하나입니다. 분석·지식·검토 검사는 세션 자체를 안 보지만
@@ -262,7 +299,26 @@ class Fixtures(
     }
 
     /** 멤버 없이 `workspace → project → note`. 접근 권한을 보지 않는 테스트가 쓴다. */
-    fun noteOnly(title: String = "회의"): Note = note(project(workspace()), title)
+    fun noteOnly(): Note = note(project(workspace()))
+
+    /**
+     * `workspace → ADMIN 관리자 → 멤버 아닌 피초대자 → PENDING 초대`. 수락·거절·취소가 같이 씁니다.
+     *
+     * 거절은 관리자의 멤버 행을 안 보지만 그래도 만듭니다 — 취소가 `requireAdmin` 을 지나고,
+     * 셋이 같은 전제를 쓰는 값이 그 insert 하나보다 큽니다. 다른 역할이나 다른 주소가 필요하면
+     * [invitation] 을 조립하십시오.
+     */
+    fun pendingInvitation(expiresAt: Instant = Instant.now().plus(Duration.ofDays(1))): InvitedWorkspace {
+        val workspace = workspace("초대하는팀")
+        val admin = addMember(workspace, "관리자", WorkspaceMemberRole.ADMIN)
+        val invitee = user("피초대자")
+        return InvitedWorkspace(
+            workspace,
+            admin,
+            invitee,
+            invitation(workspace, requireNotNull(admin.id), requireNotNull(invitee.id), expiresAt = expiresAt),
+        )
+    }
 
     /** 기존 워크스페이스에 멤버를 하나 더 넣는다. */
     fun addMember(
@@ -281,6 +337,18 @@ class Fixtures(
  * 서비스 호출에는 ID가 필요하다. 예전 `MemberFixture`가 ID만 줘서 8개 파일이 각자 엔티티 버전을
  * 복붙했던 것이 이 타입이 생긴 이유다.
  */
+data class InvitedWorkspace(
+    val workspace: Workspace,
+    val admin: User,
+    val invitee: User,
+    val invitation: WorkspaceInvitation,
+) {
+    val workspaceId: String get() = requireNotNull(workspace.id)
+    val adminId: String get() = requireNotNull(admin.id)
+    val inviteeId: String get() = requireNotNull(invitee.id)
+    val invitationId: String get() = requireNotNull(invitation.id)
+}
+
 data class MemberWithNote(val workspace: Workspace, val user: User, val project: Project, val note: Note) {
     val workspaceId: String get() = requireNotNull(workspace.id)
     val userId: String get() = requireNotNull(user.id)

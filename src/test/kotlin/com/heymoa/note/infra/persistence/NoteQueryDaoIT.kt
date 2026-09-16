@@ -110,10 +110,8 @@ class NoteQueryDaoIT(
     fun `회의 시작자를 참여자와 같은 모양으로 조회하고 시작 전이면 null을 반환한다`() {
         val workspace = fixtures.workspace()
         val project = fixtures.project(workspace)
-        // 프로필 이미지를 단언하므로 이미지가 있는 유저를 직접 만든다 — fixture는 이미지를 안 채운다.
-        val starter = userJpaRepository.saveAndFlush(
-            User("시작자", "starter@example.com", "https://cdn.example.com/starter.png"),
-        )
+        // 이미지가 단언 대상이라 값을 준다.
+        val starter = fixtures.user("시작자", "starter@example.com", "https://cdn.example.com/starter.png")
         val startedNote = fixtures.note(project, "시작된 회의")
         startedNote.startMeetingBy(requireNotNull(starter.id))
         noteJpaRepository.saveAndFlush(startedNote)
