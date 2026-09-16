@@ -24,8 +24,8 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * 테스트 프로파일의 tick 주기는 한 시간이라, 여기서 몇 초 안에 오는 메시지는 커밋 직후 kick 이
- * 보낸 것이다. 스위퍼를 직접 부르지 않는다.
+ * 검사 프로파일에는 `@EnableScheduling` 이 없어 tick 이 아예 안 돈다. 여기서 오는 메시지는
+ * 커밋 직후 kick 이 보낸 것뿐이다. 스위퍼를 직접 부르지 않는다.
  */
 class TranscriptAnalysisPublishSchedulerIT(
     private val applyService: ApplyTranscriptAnalysisRunService,

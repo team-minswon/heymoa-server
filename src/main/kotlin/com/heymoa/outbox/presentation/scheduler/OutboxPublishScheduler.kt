@@ -17,11 +17,12 @@ class OutboxPublishScheduler(
     /**
      * 커밋 직후 깨우는 경로를 두지 않는다. 그 경로는 executor 하나이거나 요청 스레드에서
      * 외부 왕복을 기다리는 것 둘 중 하나인데, 주기를 짧게 잡으면 둘 다 없이 끝난다.
+     *
+     * `initialDelay` 가 없어 **기동 직후 한 번 바로 돈다.** 재시작으로 밀린 것을 기다리지 않고
+     * 비운다. 예전에는 이 tick 이 검사와 부딪혀 미뤄 뒀는데, 이제 검사에는 시계가 없다
+     * ([com.heymoa.common.infra.scheduling.SchedulingConfig]).
      */
     @Scheduled(
-        // **`initialDelay` 가 없으면 컨텍스트가 뜨자마자 한 번 돈다.** 검사는 주기를 길게 눌러
-        // 이 tick 을 안 돌게 두는데 그 한 번은 그래도 돌아, 표를 비우는 TRUNCATE 와 부딪힌다.
-        initialDelayString = "\${outbox.publish.interval:PT10S}",
         fixedDelayString = "\${outbox.publish.interval:PT10S}",
         scheduler = OUTBOX_SCHEDULER,
     )

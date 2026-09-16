@@ -14,9 +14,13 @@ import org.springframework.stereotype.Component
  *
  * **처리 중 visibility 를 밀어 주지는 않는다** -- Standard 경로에는 그 장치가 없다. 소비자는
  * 큐의 visibility 안에 끝내야 한다.
+ *
+ * **플래그는 운영 탈출구다.** 리스너 컨테이너가 기동에서 `GetQueueUrl` 을 기다려, SQS 가 안 닿으면
+ * 앱이 통째로 안 뜬다 ([com.heymoa.outbox.infra.sqs.SqsRoundTripIT]). 끄면 리스너만 떼고 띄운다.
+ * 검사에서 꺼 두는 것은 그 곁가지다.
  */
 @Component
-@ConditionalOnProperty("aws.sqs.listener.enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty("aws.sqs.listener.enabled", havingValue = "true")
 class SqsMessageListener(consumers: List<MessageConsumer>) {
     private val log = LoggerFactory.getLogger(javaClass)
 

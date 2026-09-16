@@ -39,7 +39,7 @@ import java.time.Instant
  * kick 자체는 [com.heymoa.proposal.presentation.scheduler.TranscriptAnalysisPublishSchedulerIT] 가 본다.
  */
 @RecordApplicationEvents
-@TestPropertySource(properties = ["transcript-analysis.publish.enabled=false"])
+@TestPropertySource(properties = ["transcript-analysis.publish.kick=false"])
 class PublishTranscriptAnalysisRunServiceIT(
     private val applyService: ApplyTranscriptAnalysisRunService,
     private val publishService: PublishTranscriptAnalysisRunService,

@@ -1,7 +1,6 @@
 package com.heymoa.agentchat.presentation.scheduler
 
 import com.heymoa.agentchat.application.FailStaleAgentChatTurnsService
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 
@@ -13,12 +12,6 @@ import org.springframework.stereotype.Component
  * `XREVRANGE` 다.
  */
 @Component
-@ConditionalOnProperty(
-    prefix = "agent-chat.turn-watchdog",
-    name = ["enabled"],
-    havingValue = "true",
-    matchIfMissing = true,
-)
 class AgentChatTurnWatchdogScheduler(private val failStaleAgentChatTurnsService: FailStaleAgentChatTurnsService) {
     @Scheduled(fixedDelayString = "\${agent-chat.turn-watchdog.interval:PT1S}")
     fun run() {

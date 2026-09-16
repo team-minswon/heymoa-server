@@ -61,7 +61,7 @@ data class TranscriptionProperties(
      * (`TranscriptionStreamHandler.TOUCH_INTERVAL_NANOS`) + 업체 재연결 중 frame 을 버리는
      * 구간 최대 [SonioxProperties.connectTimeout].
      */
-    data class WatchdogProperties(val enabled: Boolean, val interval: Duration, val staleAfter: Duration)
+    data class WatchdogProperties(val interval: Duration, val staleAfter: Duration)
 
     /**
      * 받아쓰기 업체 (APP-417).
@@ -89,7 +89,6 @@ data class TranscriptionProperties(
      * https://soniox.com/docs/stt/rt/connection-keepalive
      */
     data class KeepaliveProperties(
-        val enabled: Boolean,
         /**
          * **얼마나 자주 볼까.** 이 값이 [idleAfter] 와 달라야 한다 -- 같으면 임계를 막 넘긴
          * 세션이 한 주기를 더 기다려 최악의 간격이 두 배가 된다.

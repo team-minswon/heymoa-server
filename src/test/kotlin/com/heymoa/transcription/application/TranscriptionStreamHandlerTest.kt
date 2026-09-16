@@ -674,7 +674,6 @@ class TranscriptionStreamHandlerTest :
                 DataSize.ofMegabytes(1),
             ),
             watchdog = TranscriptionProperties.WatchdogProperties(
-                enabled = false,
                 interval = Duration.ofMinutes(1),
                 staleAfter = Duration.ofMinutes(5),
             ),
@@ -685,7 +684,6 @@ class TranscriptionStreamHandlerTest :
                 connectTimeout = Duration.ofSeconds(5),
                 finalDrainTimeout = drainTimeout,
                 keepalive = TranscriptionProperties.KeepaliveProperties(
-                    enabled = true,
                     interval = Duration.ofSeconds(3),
                     idleAfter = keepaliveIdleAfter,
                     maxIdle = keepaliveMaxIdle,
