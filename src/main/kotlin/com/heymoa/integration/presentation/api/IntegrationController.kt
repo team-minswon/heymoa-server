@@ -10,7 +10,6 @@ import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.integration.infra.IntegrationProperties
 import com.heymoa.integration.presentation.api.dto.ToolConnectionsResponse
 import jakarta.servlet.http.HttpServletRequest
-import jakarta.validation.constraints.Size
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
@@ -39,7 +38,7 @@ class IntegrationController(
     @GetMapping("/v1/workspaces/{workspaceId}/integrations/{provider}/authorize")
     fun authorize(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) workspaceId: String,
+        @PathVariable workspaceId: String,
         @PathVariable provider: String,
     ): ResponseEntity<Void> {
         val result = startToolConnectionService(workspaceId, principal.userId, parseProvider(provider))
@@ -92,7 +91,7 @@ class IntegrationController(
     @DeleteMapping("/v1/workspaces/{workspaceId}/integrations/{provider}")
     fun disconnect(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) workspaceId: String,
+        @PathVariable workspaceId: String,
         @PathVariable provider: String,
     ): ResponseEntity<Void> {
         disconnectToolService(workspaceId, principal.userId, parseProvider(provider))
@@ -102,7 +101,7 @@ class IntegrationController(
     @GetMapping("/v1/workspaces/{workspaceId}/integrations")
     fun list(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) workspaceId: String,
+        @PathVariable workspaceId: String,
     ): ResponseEntity<AppResponse<ToolConnectionsResponse>> {
         val integrations = ToolConnectionsResponse.from(getToolConnectionsService(workspaceId, principal.userId))
         return ResponseEntity.ok(AppResponse.success(integrations))

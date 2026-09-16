@@ -45,7 +45,6 @@ class AudioObject private constructor(
     val state: String = STATE_COMMITTED
 
     init {
-        require(transcriptionSessionId.length == 13) { "전사 세션 ID는 13자리여야 합니다." }
         require(objectSeq >= 0) { "오브젝트 순번은 음수일 수 없습니다." }
         require(s3Key.isNotBlank()) { "S3 키는 비어 있을 수 없습니다." }
         require(bytes > 0) { "오브젝트는 비어 있을 수 없습니다." }

@@ -1,7 +1,6 @@
 package com.heymoa.diarization.presentation.api.dto
 
 import jakarta.validation.constraints.AssertTrue
-import jakarta.validation.constraints.Size
 
 /**
  * 발화 하나의 화자 지정 요청.
@@ -14,9 +13,9 @@ import jakarta.validation.constraints.Size
  * [userId]와 [guestId]는 각각 계정과 임시 참여자로 **참여자가 아니면 참여자로 넣는다.**
  */
 data class AssignSegmentSpeakerRequest(
-    @field:Size(min = 13, max = 13) val participantId: String? = null,
-    @field:Size(min = 13, max = 13) val userId: String? = null,
-    @field:Size(min = 13, max = 13) val guestId: String? = null,
+    val participantId: String? = null,
+    val userId: String? = null,
+    val guestId: String? = null,
 ) {
     /** 둘 이상 보내면 거절한다. 서로 다른 사람을 가리키면 서버가 고를 근거가 없다. */
     @AssertTrue(message = "participantId·userId·guestId 중 하나만 보낼 수 있습니다.")

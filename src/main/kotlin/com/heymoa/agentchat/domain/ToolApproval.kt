@@ -13,8 +13,7 @@ import java.time.Instant
 
 /**
  * id는 AI(에이전트 서버)가 발급하는 approvalId다. 승인 API path와 히스토리 응답에 노출되는
- * 공개 식별자라 `.claude/rules/api-contract.md` "외부 식별자는 TSID"에 따라 13자 TSID다. 다만 발급 주체가 AI라 서버가 생성하지 않으므로
- * @Tsid를 쓰지 않고 길이만 검증한다.
+ * 공개 식별자이고, **발급 주체가 AI라 서버가 채번하지 않는다** — 그래서 `@Tsid` 를 안 쓴다.
  */
 @Entity
 @Table(name = "agent_chat_approvals")
@@ -62,9 +61,6 @@ class ToolApproval private constructor(
         protected set
 
     init {
-        require(id.length == 13) { "승인 ID는 13자리여야 합니다." }
-        require(chatId.length == 13) { "채팅 ID는 13자리여야 합니다." }
-        require(requestedByUserId.length == 13) { "요청자 ID는 13자리여야 합니다." }
         require(tool.isNotBlank() && tool.length <= 100) { "도구 이름은 1~100자여야 합니다." }
     }
 

@@ -1,13 +1,9 @@
 Tsid: &tsid
   type: string
   pattern: '^[0-9A-HJKMNP-TV-Z]{13}$'
-  minLength: 13
-  maxLength: 13
 RunId:
   type: string
   pattern: '^[0-9A-HJKMNP-TV-Z]{13}$'
-  minLength: 13
-  maxLength: 13
   description: heymoa-ai 가 만드는 멱등 키다. URL path 에 나가는 외부 식별자라 TSID 13자다.
 Sha256:
   type: string
@@ -63,8 +59,6 @@ ProposalRevision:
       type: string
       nullable: true
       pattern: '^[0-9A-HJKMNP-TV-Z]{13}$'
-      minLength: 13
-      maxLength: 13
       description: RESOLVE result면 닫힌 Question proposal ID, 아니면 null
     citations: {type: array, items: {__REF__: '#/components/schemas/ProposalCitation'}}
   oneOf:

@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonIgnore
 import com.heymoa.analysis.application.dto.MeetingAssigneeReference
 import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.AssigneeType
-import com.heymoa.common.presentation.api.validation.Tsid
 import jakarta.validation.constraints.AssertTrue
 
 /** AI 결과의 담당 참조. 말한 사람은 `{type: SPEAKER, speakerId}`, 말하지 않은 참여자는 `{type: PARTICIPANT, participantType, id}` 다. */
@@ -12,7 +11,7 @@ data class AssigneeReferenceRequest(
     val type: String,
     val speakerId: String? = null,
     val participantType: AssigneeType? = null,
-    @field:Tsid val id: String? = null,
+    val id: String? = null,
 ) {
     @JsonIgnore
     @AssertTrue

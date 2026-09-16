@@ -38,7 +38,7 @@ class NoteControllerApiTest(private val fixtures: Fixtures) : AbstractApiTest() 
     }
 
     @Test
-    fun `잘못된 제목과 경로 ID를 거부한다`() {
+    fun `잘못된 제목을 거부하고 형식이 아닌 경로 ID는 못 찾는다`() {
         val fixture = saveFixture()
 
         given().cookie(cookieName(), accessToken(fixture.user))
@@ -48,7 +48,8 @@ class NoteControllerApiTest(private val fixtures: Fixtures) : AbstractApiTest() 
 
         given().cookie(cookieName(), accessToken(fixture.user))
             .get("/v1/notes/short")
-            .then().statusCode(400)
+            .then().statusCode(404)
+            .body("error.code", equalTo("NOTE_NOT_FOUND"))
     }
 
     @Test

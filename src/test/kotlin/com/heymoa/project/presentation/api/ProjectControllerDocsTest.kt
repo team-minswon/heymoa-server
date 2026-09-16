@@ -244,45 +244,6 @@ class ProjectControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
-    fun `프로젝트 경로 식별자가 유효하지 않으면 잘못된 요청을 응답한다`() {
-        mockMvc.perform(
-            get("/v1/workspaces/{workspaceId}/projects", "short").accept(MediaType.APPLICATION_JSON),
-        ).andDocumentError(
-            400,
-            "BAD_REQUEST",
-            "getProjects_BadRequest",
-            "프로젝트 목록 조회",
-            "워크스페이스의 프로젝트 목록을 조회한다.",
-            pathParameters = listOf(workspaceIdParameter()),
-        )
-
-        mockMvc.perform(
-            get("/v1/workspaces/{workspaceId}/projects/{projectId}", DocsFixtures.WORKSPACE_ID, "short")
-                .accept(MediaType.APPLICATION_JSON),
-        ).andDocumentError(
-            400,
-            "BAD_REQUEST",
-            "getProject_BadRequest",
-            "프로젝트 조회",
-            "워크스페이스의 프로젝트를 조회한다.",
-            pathParameters = projectPathParameters(),
-        )
-
-        mockMvc.perform(
-            delete("/v1/workspaces/{workspaceId}/projects/{projectId}", DocsFixtures.WORKSPACE_ID, "short")
-                .accept(MediaType.APPLICATION_JSON),
-        ).andDocumentError(
-            400,
-            "BAD_REQUEST",
-            "deleteProject_BadRequest",
-            "프로젝트 삭제",
-            "관리자 권한으로 노트가 없는 프로젝트를 삭제한다.",
-            pathParameters = projectPathParameters(),
-        )
-    }
-
-    @Test
-    @WithMockMember
     fun `프로젝트 생성과 목록 조회에서 워크스페이스를 찾을 수 없으면 핵심 예외를 응답한다`() {
         every { createProjectService(any()) } throws WorkspaceNotFoundException()
         performCreateProject().andDocumentError(

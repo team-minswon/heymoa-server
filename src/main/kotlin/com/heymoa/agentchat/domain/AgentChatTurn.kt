@@ -48,10 +48,6 @@ class AgentChatTurn private constructor(
     var failureCode: TurnFailureCode? = null
         protected set
 
-    init {
-        require(chatId.length == 13) { "채팅 ID는 13자리여야 합니다." }
-    }
-
     companion object {
         fun start(chatId: String): AgentChatTurn = AgentChatTurn(chatId)
     }

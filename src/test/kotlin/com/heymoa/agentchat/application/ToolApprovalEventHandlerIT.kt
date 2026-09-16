@@ -138,17 +138,6 @@ class ToolApprovalEventHandlerIT(
     }
 
     @Test
-    fun `13자 TSID가 아닌 approvalId는 등록하지 않고 스트림을 죽이지 않는다`() {
-        // 계약상 heymoa-ai가 13자 TSID로 발급한다. 어기면 등록만 건너뛰고 passthrough는 계속돼야 한다.
-        val userId = saveUserId()
-
-        val registered = register(userId, approvalId = "ap-9f1c2b")
-
-        assertThat(registered).isNull()
-        assertThat(toolApprovalJpaRepository.count()).isZero()
-    }
-
-    @Test
     fun `resolved는 row를 확정하고 요약을 붙인 content로 행을 만든다`() {
         val userId = saveUserId()
         register(userId)

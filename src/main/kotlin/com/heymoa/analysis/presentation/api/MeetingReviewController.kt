@@ -14,7 +14,6 @@ import com.heymoa.analysis.presentation.api.dto.MeetingReviewSummaryResponse
 import com.heymoa.analysis.presentation.api.dto.UpdateMeetingReviewItemRequest
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
-import io.hypersistence.tsid.TSID
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -41,34 +40,33 @@ class MeetingReviewController(
     @GetMapping
     fun getMeetingReview(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable noteId: TSID,
+        @PathVariable noteId: String,
     ): ResponseEntity<AppResponse<MeetingReviewResponse>> =
-        ResponseEntity.ok(AppResponse.success(response(noteId, get(principal.userId, noteId.toString()))))
+        ResponseEntity.ok(AppResponse.success(response(noteId, get(principal.userId, noteId))))
 
     @GetMapping("/summary")
     fun getMeetingReviewSummary(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable noteId: TSID,
+        @PathVariable noteId: String,
     ): ResponseEntity<AppResponse<MeetingReviewSummaryResponse>> {
-        val id = noteId.toString()
-        val summary = getSummary(principal.userId, id)
-        return ResponseEntity.ok(AppResponse.success(MeetingReviewSummaryResponse.from(id, summary)))
+        val summary = getSummary(principal.userId, noteId)
+        return ResponseEntity.ok(AppResponse.success(MeetingReviewSummaryResponse.from(noteId, summary)))
     }
 
     @PostMapping("/items")
     fun createMeetingReviewItem(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable noteId: TSID,
+        @PathVariable noteId: String,
         @Valid @RequestBody request: AddMeetingReviewItemRequest,
     ): ResponseEntity<AppResponse<MeetingReviewResponse>> {
         val snapshot = add(
             principal.userId,
-            noteId.toString(),
+            noteId,
             request.expectedReviewVersion,
             request.kind,
             request.content,
             request.citations.map { it.toCitation() },
-            request.assignee?.toAssignee(noteId.toString()),
+            request.assignee?.toAssignee(noteId),
             request.due,
         )
         return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(response(noteId, snapshot)))
@@ -77,27 +75,26 @@ class MeetingReviewController(
     @PatchMapping("/items/{itemId}")
     fun updateMeetingReviewItem(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable noteId: TSID,
-        @PathVariable itemId: TSID,
+        @PathVariable noteId: String,
+        @PathVariable itemId: String,
         @Valid @RequestBody request: UpdateMeetingReviewItemRequest,
     ): ResponseEntity<AppResponse<MeetingReviewResponse>> {
         val snapshot =
-            update(principal.userId, noteId.toString(), itemId.toString(), request.toCommand(noteId.toString()))
+            update(principal.userId, noteId, itemId, request.toCommand(noteId))
         return ResponseEntity.ok(AppResponse.success(response(noteId, snapshot)))
     }
 
-    private fun response(noteId: TSID, snapshot: MeetingReviewSnapshot): MeetingReviewResponse {
-        val id = noteId.toString()
-        val suggested = suggestions.suggestions(id, snapshot.items)
+    private fun response(noteId: String, snapshot: MeetingReviewSnapshot): MeetingReviewResponse {
+        val suggested = suggestions.suggestions(noteId, snapshot.items)
         val suggestedAssignees = suggested.values.flatMap {
             it.taskChanges
-        }.mapNotNull { it.assignee?.value?.toAssignee(id) }
+        }.mapNotNull { it.assignee?.value?.toAssignee(noteId) }
         return MeetingReviewResponse.from(
-            id,
+            noteId,
             snapshot,
             assignees.resolve(snapshot.items.mapNotNull { it.assignee } + suggestedAssignees),
             suggested,
-            replacementTargets.targets(id, suggested.values),
+            replacementTargets.targets(noteId, suggested.values),
         )
     }
 }

@@ -10,7 +10,6 @@ import com.heymoa.workspace.presentation.api.dto.ChangeWorkspaceMemberRoleReques
 import com.heymoa.workspace.presentation.api.dto.WorkspaceMemberListResponse
 import com.heymoa.workspace.presentation.api.dto.WorkspaceMemberResponse
 import jakarta.validation.Valid
-import jakarta.validation.constraints.Size
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -30,7 +29,7 @@ class WorkspaceMemberController(
     @GetMapping("/v1/workspaces/{workspaceId}/members")
     fun getWorkspaceMembers(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) workspaceId: String,
+        @PathVariable workspaceId: String,
     ): ResponseEntity<AppResponse<WorkspaceMemberListResponse>> {
         val members = getWorkspaceMembersService(workspaceId, principal.userId)
         val response = WorkspaceMemberListResponse(members.map(WorkspaceMemberResponse::from))
@@ -40,8 +39,8 @@ class WorkspaceMemberController(
     @PatchMapping("/v1/workspaces/{workspaceId}/members/{userId}")
     fun changeWorkspaceMemberRole(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) workspaceId: String,
-        @PathVariable @Size(min = 13, max = 13) userId: String,
+        @PathVariable workspaceId: String,
+        @PathVariable userId: String,
         @RequestBody @Valid request: ChangeWorkspaceMemberRoleRequest,
     ): ResponseEntity<Unit> {
         changeWorkspaceMemberRoleService(workspaceId, principal.userId, userId, request.role)
@@ -51,8 +50,8 @@ class WorkspaceMemberController(
     @DeleteMapping("/v1/workspaces/{workspaceId}/members/{userId}")
     fun removeWorkspaceMember(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) workspaceId: String,
-        @PathVariable @Size(min = 13, max = 13) userId: String,
+        @PathVariable workspaceId: String,
+        @PathVariable userId: String,
     ): ResponseEntity<Unit> {
         removeWorkspaceMemberService(workspaceId, principal.userId, userId)
         return ResponseEntity.noContent().build()
@@ -62,7 +61,7 @@ class WorkspaceMemberController(
     @DeleteMapping("/v1/workspaces/{workspaceId}/members/me")
     fun leaveWorkspace(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) workspaceId: String,
+        @PathVariable workspaceId: String,
     ): ResponseEntity<Unit> {
         leaveWorkspaceService(workspaceId, principal.userId)
         return ResponseEntity.noContent().build()

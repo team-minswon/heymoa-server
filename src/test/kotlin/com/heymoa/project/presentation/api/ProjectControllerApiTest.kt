@@ -143,7 +143,7 @@ class ProjectControllerApiTest(
     }
 
     @Test
-    fun `잘못된 프로젝트 입력과 경로 ID를 거부한다`() {
+    fun `잘못된 프로젝트 입력을 거부하고 형식이 아닌 경로 ID는 못 찾는다`() {
         val fixture = saveFixture(WorkspaceMemberRole.MEMBER)
 
         given()
@@ -158,8 +158,8 @@ class ProjectControllerApiTest(
             .cookie(cookieName(), accessToken(fixture.user))
             .get("/v1/workspaces/123456789012/projects")
             .then()
-            .statusCode(400)
-            .body("error.code", equalTo("BAD_REQUEST"))
+            .statusCode(404)
+            .body("error.code", equalTo("WORKSPACE_NOT_FOUND"))
     }
 
     @Test

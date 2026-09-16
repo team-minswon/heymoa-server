@@ -12,7 +12,6 @@ import com.heymoa.project.presentation.api.dto.ProjectKnowledgeListRequest
 import com.heymoa.project.presentation.api.dto.ProjectKnowledgeListResponse
 import com.heymoa.project.presentation.api.dto.ProjectKnowledgeRelationsRequest
 import com.heymoa.project.presentation.api.dto.ProjectKnowledgeRelationsResponse
-import io.hypersistence.tsid.TSID
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Min
 import org.springframework.web.bind.annotation.GetMapping
@@ -30,16 +29,16 @@ class ProjectKnowledgeController(
 ) {
     @GetMapping("/internal/v1/projects/{projectId}/knowledge/items")
     fun list(
-        @PathVariable projectId: TSID,
-        @RequestParam workspaceId: TSID,
-        @RequestParam requestedBy: TSID,
+        @PathVariable projectId: String,
+        @RequestParam workspaceId: String,
+        @RequestParam requestedBy: String,
         @Valid @ModelAttribute request: ProjectKnowledgeListRequest,
     ) = AppResponse.success(
         ProjectKnowledgeListResponse.from(
             listKnowledge(
-                requestedBy.toString(),
-                workspaceId.toString(),
-                projectId.toString(),
+                requestedBy,
+                workspaceId,
+                projectId,
                 request.toQuery(),
             ),
         ),
@@ -47,18 +46,18 @@ class ProjectKnowledgeController(
 
     @GetMapping("/internal/v1/projects/{projectId}/knowledge/items/{itemId}")
     fun detail(
-        @PathVariable projectId: TSID,
-        @PathVariable itemId: TSID,
-        @RequestParam workspaceId: TSID,
-        @RequestParam requestedBy: TSID,
+        @PathVariable projectId: String,
+        @PathVariable itemId: String,
+        @RequestParam workspaceId: String,
+        @RequestParam requestedBy: String,
         @Valid @ModelAttribute request: ProjectKnowledgeDetailRequest,
     ) = AppResponse.success(
         ProjectKnowledgeDetailResponse.from(
             getKnowledge(
-                requestedBy.toString(),
-                workspaceId.toString(),
-                projectId.toString(),
-                itemId.toString(),
+                requestedBy,
+                workspaceId,
+                projectId,
+                itemId,
                 request.toQuery(),
             ),
         ),
@@ -66,16 +65,16 @@ class ProjectKnowledgeController(
 
     @GetMapping("/internal/v1/projects/{projectId}/knowledge/relations")
     fun relations(
-        @PathVariable projectId: TSID,
-        @RequestParam workspaceId: TSID,
-        @RequestParam requestedBy: TSID,
+        @PathVariable projectId: String,
+        @RequestParam workspaceId: String,
+        @RequestParam requestedBy: String,
         @Valid @ModelAttribute request: ProjectKnowledgeRelationsRequest,
     ) = AppResponse.success(
         ProjectKnowledgeRelationsResponse.from(
             expandRelations(
-                requestedBy.toString(),
-                workspaceId.toString(),
-                projectId.toString(),
+                requestedBy,
+                workspaceId,
+                projectId,
                 request.toQuery(),
             ),
         ),
@@ -83,13 +82,13 @@ class ProjectKnowledgeController(
 
     @GetMapping("/internal/v1/projects/{projectId}/knowledge/concept-summary")
     fun summary(
-        @PathVariable projectId: TSID,
-        @RequestParam workspaceId: TSID,
-        @RequestParam requestedBy: TSID,
+        @PathVariable projectId: String,
+        @RequestParam workspaceId: String,
+        @RequestParam requestedBy: String,
         @RequestParam(required = false) @Min(0) approvalVersion: Long?,
     ) = AppResponse.success(
         ProjectConceptSummaryResponse.from(
-            readSummary(requestedBy.toString(), workspaceId.toString(), projectId.toString(), approvalVersion),
+            readSummary(requestedBy, workspaceId, projectId, approvalVersion),
         ),
     )
 }

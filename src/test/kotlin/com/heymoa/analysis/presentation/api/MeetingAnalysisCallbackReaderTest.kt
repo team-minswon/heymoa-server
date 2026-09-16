@@ -98,10 +98,11 @@ class MeetingAnalysisCallbackReaderTest {
     fun `모양이 깨진 필드는 영역 이름을 붙인 경로로 전부 모읍니다`() {
         val body = callback()
         val context = body["regions"][0]["result"]["contexts"][0] as ObjectNode
-        context.put("explanation", " ").putArray("citations").add("ZZZZZZZZZZZZZ")
+        val cited = context["citations"][0].asText()
+        context.put("explanation", " ").putArray("citations").add(cited).add(cited)
 
         assertThat(rejected(body).fields).containsExactlyInAnyOrder(
-            "RELATIONS.contexts[0].citationsTsid",
+            "RELATIONS.contexts[0].citationsDistinct",
             "RELATIONS.contexts[0].explanation",
         )
     }

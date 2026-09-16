@@ -15,7 +15,6 @@ import com.heymoa.workspace.presentation.api.dto.WorkspaceInvitationActionRespon
 import com.heymoa.workspace.presentation.api.dto.WorkspaceInvitationListResponse
 import com.heymoa.workspace.presentation.api.dto.WorkspaceInvitationResponse
 import jakarta.validation.Valid
-import jakarta.validation.constraints.Size
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -38,7 +37,7 @@ class WorkspaceInvitationController(
     @PostMapping("/v1/workspaces/{workspaceId}/invitations")
     fun createWorkspaceInvitation(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) workspaceId: String,
+        @PathVariable workspaceId: String,
         @Valid @RequestBody request: CreateWorkspaceInvitationRequest,
     ): ResponseEntity<AppResponse<WorkspaceInvitationActionResponse>> {
         val result = createWorkspaceInvitationService(
@@ -56,7 +55,7 @@ class WorkspaceInvitationController(
     @GetMapping("/v1/workspaces/{workspaceId}/invitations")
     fun getWorkspaceInvitations(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) workspaceId: String,
+        @PathVariable workspaceId: String,
     ): ResponseEntity<AppResponse<WorkspaceInvitationListResponse>> {
         val invitations = getWorkspaceInvitationsService(workspaceId, principal.userId)
         val response = WorkspaceInvitationListResponse(invitations.map(WorkspaceInvitationResponse::from))
@@ -66,8 +65,8 @@ class WorkspaceInvitationController(
     @DeleteMapping("/v1/workspaces/{workspaceId}/invitations/{invitationId}")
     fun cancelWorkspaceInvitation(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) workspaceId: String,
-        @PathVariable @Size(min = 13, max = 13) invitationId: String,
+        @PathVariable workspaceId: String,
+        @PathVariable invitationId: String,
     ): ResponseEntity<AppResponse<WorkspaceInvitationActionResponse>> {
         val result = cancelWorkspaceInvitationService(workspaceId, invitationId, principal.userId)
         return ResponseEntity.ok(AppResponse.success(WorkspaceInvitationActionResponse.from(result)))
@@ -85,7 +84,7 @@ class WorkspaceInvitationController(
     @PostMapping("/v1/invitations/{invitationId}/accept")
     fun acceptWorkspaceInvitation(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) invitationId: String,
+        @PathVariable invitationId: String,
     ): ResponseEntity<AppResponse<WorkspaceInvitationActionResponse>> {
         val result = acceptWorkspaceInvitationService(invitationId, principal.userId)
         return ResponseEntity.ok(AppResponse.success(WorkspaceInvitationActionResponse.from(result)))
@@ -94,7 +93,7 @@ class WorkspaceInvitationController(
     @PostMapping("/v1/invitations/{invitationId}/decline")
     fun declineWorkspaceInvitation(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) invitationId: String,
+        @PathVariable invitationId: String,
     ): ResponseEntity<AppResponse<WorkspaceInvitationActionResponse>> {
         val result = declineWorkspaceInvitationService(invitationId, principal.userId)
         return ResponseEntity.ok(AppResponse.success(WorkspaceInvitationActionResponse.from(result)))

@@ -11,7 +11,7 @@ data class AssigneeRequest(val type: AssigneeType, val id: String? = null, val l
     @JsonIgnore
     @AssertTrue(message = "사람 담당은 id, 회의 라벨 담당은 label 만 가집니다.")
     fun isShapeValid() = when (type) {
-        AssigneeType.USER, AssigneeType.GUEST -> id != null && TSID.isValid(id) && label == null
+        AssigneeType.USER, AssigneeType.GUEST -> id != null && label == null
         AssigneeType.SPEAKER_LABEL -> id == null && !label.isNullOrBlank() && label.length <= MAX_LABEL_LENGTH
     }
 

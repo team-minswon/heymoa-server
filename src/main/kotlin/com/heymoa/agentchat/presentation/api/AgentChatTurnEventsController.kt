@@ -5,7 +5,6 @@ import com.heymoa.agentchat.application.exception.AgentChatSubscriptionRejectedE
 import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_SUBSCRIPTION_EXECUTOR
 import com.heymoa.common.presentation.api.security.UserPrincipal
 import jakarta.servlet.http.HttpServletResponse
-import jakarta.validation.constraints.Size
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.core.task.TaskExecutor
@@ -35,8 +34,8 @@ class AgentChatTurnEventsController(
     @GetMapping("/v1/agent-chats/{chatId}/turns/{turnId}/events", produces = [MediaType.TEXT_EVENT_STREAM_VALUE])
     fun subscribe(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) chatId: String,
-        @PathVariable @Size(min = 13, max = 13) turnId: String,
+        @PathVariable chatId: String,
+        @PathVariable turnId: String,
         @RequestParam(required = false) after: String?,
         @RequestHeader(name = "Last-Event-ID", required = false) lastEventId: String?,
         response: HttpServletResponse,

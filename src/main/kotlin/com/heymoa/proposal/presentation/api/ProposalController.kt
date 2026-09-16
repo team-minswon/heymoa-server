@@ -6,7 +6,6 @@ import com.heymoa.proposal.application.GetProposalRevisionsService
 import com.heymoa.proposal.application.GetProposalsService
 import com.heymoa.proposal.presentation.api.dto.ProposalRevisionHistoryResponse
 import com.heymoa.proposal.presentation.api.dto.ProposalsResponse
-import io.hypersistence.tsid.TSID
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
@@ -21,20 +20,20 @@ class ProposalController(
     @GetMapping("/v1/notes/{noteId}/proposals")
     fun getProposals(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable noteId: TSID,
+        @PathVariable noteId: String,
     ): ResponseEntity<AppResponse<ProposalsResponse>> = ResponseEntity.ok(
-        AppResponse.success(ProposalsResponse.from(getProposalsService(principal.userId, noteId.toString()))),
+        AppResponse.success(ProposalsResponse.from(getProposalsService(principal.userId, noteId))),
     )
 
     @GetMapping("/v1/notes/{noteId}/proposals/{proposalId}/revisions")
     fun getProposalRevisions(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable noteId: TSID,
-        @PathVariable proposalId: TSID,
+        @PathVariable noteId: String,
+        @PathVariable proposalId: String,
     ): ResponseEntity<AppResponse<ProposalRevisionHistoryResponse>> = ResponseEntity.ok(
         AppResponse.success(
             ProposalRevisionHistoryResponse.from(
-                getProposalRevisionsService(principal.userId, noteId.toString(), proposalId.toString()),
+                getProposalRevisionsService(principal.userId, noteId, proposalId),
             ),
         ),
     )

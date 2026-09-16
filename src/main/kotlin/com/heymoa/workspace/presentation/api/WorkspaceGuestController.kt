@@ -12,7 +12,6 @@ import com.heymoa.workspace.presentation.api.dto.LinkWorkspaceGuestRequest
 import com.heymoa.workspace.presentation.api.dto.WorkspaceGuestListResponse
 import com.heymoa.workspace.presentation.api.dto.WorkspaceGuestResponse
 import jakarta.validation.Valid
-import jakarta.validation.constraints.Size
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -33,7 +32,7 @@ class WorkspaceGuestController(
     @GetMapping("/v1/workspaces/{workspaceId}/guests")
     fun getWorkspaceGuests(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) workspaceId: String,
+        @PathVariable workspaceId: String,
     ): ResponseEntity<AppResponse<WorkspaceGuestListResponse>> {
         val guests = getWorkspaceGuestsService(workspaceId, principal.userId)
         val response = WorkspaceGuestListResponse(guests.map(WorkspaceGuestResponse::from))
@@ -47,8 +46,8 @@ class WorkspaceGuestController(
     @DeleteMapping("/v1/workspaces/{workspaceId}/guests/{guestId}")
     fun deleteWorkspaceGuest(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) workspaceId: String,
-        @PathVariable @Size(min = 13, max = 13) guestId: String,
+        @PathVariable workspaceId: String,
+        @PathVariable guestId: String,
     ): ResponseEntity<AppResponse<DeleteWorkspaceGuestResponse>> {
         val affectedNoteCount = deleteWorkspaceGuestService(workspaceId, principal.userId, guestId)
         return ResponseEntity.ok(AppResponse.success(DeleteWorkspaceGuestResponse(affectedNoteCount)))
@@ -63,8 +62,8 @@ class WorkspaceGuestController(
     @PostMapping("/v1/workspaces/{workspaceId}/guests/{guestId}/link-preview")
     fun previewWorkspaceGuestLink(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) workspaceId: String,
-        @PathVariable @Size(min = 13, max = 13) guestId: String,
+        @PathVariable workspaceId: String,
+        @PathVariable guestId: String,
         @Valid @RequestBody request: LinkWorkspaceGuestRequest,
     ): ResponseEntity<AppResponse<GuestLinkResponse>> {
         val result = previewWorkspaceGuestLinkService(
@@ -85,8 +84,8 @@ class WorkspaceGuestController(
     @PostMapping("/v1/workspaces/{workspaceId}/guests/{guestId}/link")
     fun linkWorkspaceGuest(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) workspaceId: String,
-        @PathVariable @Size(min = 13, max = 13) guestId: String,
+        @PathVariable workspaceId: String,
+        @PathVariable guestId: String,
         @Valid @RequestBody request: LinkWorkspaceGuestRequest,
     ): ResponseEntity<AppResponse<GuestLinkResponse>> {
         val result = linkWorkspaceGuestService(workspaceId, principal.userId, guestId, request.targetUserId)

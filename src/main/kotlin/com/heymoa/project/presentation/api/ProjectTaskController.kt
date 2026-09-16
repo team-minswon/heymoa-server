@@ -12,7 +12,6 @@ import com.heymoa.project.presentation.api.dto.ProjectTaskResponse
 import com.heymoa.project.presentation.api.dto.ProjectTaskRevisionListResponse
 import com.heymoa.project.presentation.api.dto.ProjectTaskRevisionResponse
 import com.heymoa.project.presentation.api.dto.UpdateProjectTaskRequest
-import io.hypersistence.tsid.TSID
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -34,37 +33,37 @@ class ProjectTaskController(
     @GetMapping("/v1/workspaces/{workspaceId}/projects/{projectId}/tasks")
     fun getProjectTasks(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable workspaceId: TSID,
-        @PathVariable projectId: TSID,
+        @PathVariable workspaceId: String,
+        @PathVariable projectId: String,
     ): ResponseEntity<AppResponse<ProjectTaskListResponse>> {
-        val tasks = getTasks(principal.userId, workspaceId.toString(), projectId.toString())
+        val tasks = getTasks(principal.userId, workspaceId, projectId)
         return ResponseEntity.ok(AppResponse.success(ProjectTaskListResponse(tasks.map(ProjectTaskResponse::from))))
     }
 
     @PostMapping("/v1/workspaces/{workspaceId}/projects/{projectId}/tasks")
     fun createProjectTask(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable workspaceId: TSID,
-        @PathVariable projectId: TSID,
+        @PathVariable workspaceId: String,
+        @PathVariable projectId: String,
         @Valid @RequestBody request: CreateProjectTaskRequest,
     ): ResponseEntity<AppResponse<ProjectTaskResponse>> {
-        val result = createTask(request.toCommand(principal.userId, workspaceId.toString(), projectId.toString()))
+        val result = createTask(request.toCommand(principal.userId, workspaceId, projectId))
         return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(ProjectTaskResponse.from(result)))
     }
 
     @PutMapping("/v1/workspaces/{workspaceId}/projects/{projectId}/tasks/{taskId}")
     fun updateProjectTask(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable workspaceId: TSID,
-        @PathVariable projectId: TSID,
-        @PathVariable taskId: TSID,
+        @PathVariable workspaceId: String,
+        @PathVariable projectId: String,
+        @PathVariable taskId: String,
         @Valid @RequestBody request: UpdateProjectTaskRequest,
     ): ResponseEntity<AppResponse<ProjectTaskResponse>> {
         val command = request.toCommand(
             principal.userId,
-            workspaceId.toString(),
-            projectId.toString(),
-            taskId.toString(),
+            workspaceId,
+            projectId,
+            taskId,
         )
         return ResponseEntity.ok(AppResponse.success(ProjectTaskResponse.from(updateTask(command))))
     }
@@ -72,11 +71,11 @@ class ProjectTaskController(
     @GetMapping("/v1/workspaces/{workspaceId}/projects/{projectId}/tasks/{taskId}/revisions")
     fun getProjectTaskRevisions(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable workspaceId: TSID,
-        @PathVariable projectId: TSID,
-        @PathVariable taskId: TSID,
+        @PathVariable workspaceId: String,
+        @PathVariable projectId: String,
+        @PathVariable taskId: String,
     ): ResponseEntity<AppResponse<ProjectTaskRevisionListResponse>> {
-        val revisions = getRevisions(principal.userId, workspaceId.toString(), projectId.toString(), taskId.toString())
+        val revisions = getRevisions(principal.userId, workspaceId, projectId, taskId)
         return ResponseEntity.ok(
             AppResponse.success(ProjectTaskRevisionListResponse(revisions.map(ProjectTaskRevisionResponse::from))),
         )

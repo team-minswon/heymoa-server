@@ -92,13 +92,11 @@ class ApproveMeetingReviewControllerApiTest(
     }
 
     @Test
-    fun `참석자와 잘못된 형식은 확정 저장 전에 거절한다`() {
+    fun `참석자와 잘못된 판은 확정 저장 전에 거절한다`() {
         val peer = fixtures.addMember(f.workspace)
         request(peer, body).post(path()).then().statusCode(403)
             .body("error.code", equalTo("NOT_MEETING_STARTER"))
         request(f.user, body + ("reviewRevision" to 0)).post(path()).then().statusCode(400)
-            .body("error.code", equalTo("BAD_REQUEST"))
-        request(f.user, body + ("requestId" to "short")).post(path()).then().statusCode(400)
             .body("error.code", equalTo("BAD_REQUEST"))
         assertThat(approvals.count()).isZero()
         assertThat(reviews.findByNoteId(f.noteId)?.approvalId).isNull()

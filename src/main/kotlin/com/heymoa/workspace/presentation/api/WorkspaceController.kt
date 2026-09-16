@@ -15,7 +15,6 @@ import com.heymoa.workspace.presentation.api.dto.UpdateWorkspaceResponse
 import com.heymoa.workspace.presentation.api.dto.WorkspaceListResponse
 import com.heymoa.workspace.presentation.api.dto.WorkspaceResponse
 import jakarta.validation.Valid
-import jakarta.validation.constraints.Size
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -65,7 +64,7 @@ class WorkspaceController(
     @GetMapping("/v1/workspaces/{workspaceId}")
     fun getWorkspace(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) workspaceId: String,
+        @PathVariable workspaceId: String,
     ): ResponseEntity<AppResponse<WorkspaceResponse>> {
         val result = getWorkspaceService(principal.userId, workspaceId)
         val response = WorkspaceResponse.from(result)

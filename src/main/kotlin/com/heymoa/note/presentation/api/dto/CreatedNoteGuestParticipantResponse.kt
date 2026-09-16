@@ -13,7 +13,7 @@ import com.heymoa.note.application.dto.CreatedNoteGuestParticipant
  * 위 한 값이다.
  */
 data class CreatedNoteGuestParticipantResponse(
-    /** 방금 만든 참여 기록의 13자리 TSID. 화자 지정이 가리키는 값이다. */
+    /** 화자 지정이 가리키는 값이다. */
     val participantId: String,
     val participants: List<NoteParticipantResponse>,
 ) {

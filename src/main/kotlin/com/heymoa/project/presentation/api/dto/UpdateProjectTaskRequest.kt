@@ -48,7 +48,7 @@ data class UpdateProjectTaskRequest(
         @AssertTrue(message = "사람 담당은 id, 회의 라벨 담당은 noteId·label 만 가집니다.")
         fun isShapeValid() = when (type) {
             AssigneeType.SPEAKER_LABEL ->
-                noteId != null && TSID.isValid(noteId) && AssigneeRequest(type, id, label).isShapeValid()
+                noteId != null && AssigneeRequest(type, id, label).isShapeValid()
 
             else -> AssigneeRequest(type, id, label).isShapeValid() && noteId == null
         }

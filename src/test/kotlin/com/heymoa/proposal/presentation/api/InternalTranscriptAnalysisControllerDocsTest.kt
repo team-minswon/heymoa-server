@@ -203,8 +203,6 @@ class InternalTranscriptAnalysisControllerDocsTest : AbstractDocsTest() {
                                 .docsField(
                                     JsonFieldType.STRING,
                                     pattern = DocsFixtures.TSID_PATTERN,
-                                    minLength = 13,
-                                    maxLength = 13,
                                 ),
                             fieldWithPath(
                                 "deltas[].expectedTargetRevision",
@@ -219,8 +217,6 @@ class InternalTranscriptAnalysisControllerDocsTest : AbstractDocsTest() {
                                 .docsField(
                                     JsonFieldType.STRING,
                                     pattern = DocsFixtures.TSID_PATTERN,
-                                    minLength = 13,
-                                    maxLength = 13,
                                 ),
                             fieldWithPath(
                                 "deltas[].citations[].role",
@@ -478,7 +474,7 @@ class InternalTranscriptAnalysisControllerDocsTest : AbstractDocsTest() {
     private fun noteId() = tsidParameter("noteId", "노트 식별자", DocsFixtures.NOTE_ID)
 
     private fun runId() = parameterWithName("runId").description("runId. heymoa-ai 가 시도마다 발급하는 TSID")
-        .docsParameter(pattern = DocsFixtures.TSID_PATTERN, minLength = 13, maxLength = 13)
+        .docsParameter(pattern = DocsFixtures.TSID_PATTERN)
 
     private fun snapshot(afterSequence: Long, toSequence: Long, contextFromSequence: Long?) =
         TranscriptAnalysisSnapshot(

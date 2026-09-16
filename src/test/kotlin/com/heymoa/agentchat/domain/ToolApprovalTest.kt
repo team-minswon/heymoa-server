@@ -31,27 +31,6 @@ class ToolApprovalTest :
                 approval.summary shouldBe null
             }
 
-            it("13자리가 아닌 approvalId를 거부한다") {
-                shouldThrow<IllegalArgumentException> {
-                    ToolApproval.create("", chatId, turnId, userId, tool, null, null)
-                }
-                shouldThrow<IllegalArgumentException> {
-                    ToolApproval.create("ap-9f1c2b", chatId, turnId, userId, tool, null, null)
-                }
-            }
-
-            it("13자리가 아닌 chatId를 거부한다") {
-                shouldThrow<IllegalArgumentException> {
-                    ToolApproval.create(approvalId, "short", turnId, userId, tool, null, null)
-                }
-            }
-
-            it("13자리가 아닌 requestedByUserId를 거부한다") {
-                shouldThrow<IllegalArgumentException> {
-                    ToolApproval.create(approvalId, chatId, turnId, "short", tool, null, null)
-                }
-            }
-
             it("빈 tool을 거부한다") {
                 shouldThrow<IllegalArgumentException> {
                     ToolApproval.create(approvalId, chatId, turnId, userId, "  ", null, null)

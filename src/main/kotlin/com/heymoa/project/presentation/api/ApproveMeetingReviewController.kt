@@ -6,7 +6,6 @@ import com.heymoa.common.presentation.api.security.UserPrincipal
 import com.heymoa.project.application.ApproveMeetingReviewService
 import com.heymoa.project.presentation.api.dto.MeetingApprovalRequest
 import com.heymoa.project.presentation.api.dto.MeetingApprovalResponse
-import io.hypersistence.tsid.TSID
 import jakarta.validation.Valid
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -29,10 +28,10 @@ class ApproveMeetingReviewController(
     @PostMapping("/v1/notes/{noteId}/approval")
     fun approve(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable noteId: TSID,
+        @PathVariable noteId: String,
         @RequestBody @Valid request: MeetingApprovalRequest,
     ): ResponseEntity<AppResponse<MeetingApprovalResponse>> {
-        val command = request.toCommand(principal.userId, noteId.toString(), mapper.writeValueAsString(request))
+        val command = request.toCommand(principal.userId, noteId, mapper.writeValueAsString(request))
         return ResponseEntity.ok(AppResponse.success(MeetingApprovalResponse.from(approveMeetingReview(command))))
     }
 }

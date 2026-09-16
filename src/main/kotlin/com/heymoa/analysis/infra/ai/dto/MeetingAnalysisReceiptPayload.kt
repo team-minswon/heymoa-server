@@ -9,7 +9,6 @@ import com.heymoa.analysis.application.dto.MeetingRegionReceipt
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
-import com.heymoa.common.presentation.api.validation.Tsid
 import jakarta.validation.Valid
 import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.NotBlank
@@ -20,10 +19,10 @@ import jakarta.validation.constraints.NotEmpty
  * 형식 규칙은 validator 애노테이션이고, 깨지면 그 필드 경로가 거절 로그에 남는다.
  */
 data class MeetingAnalysisReceiptPayload(
-    @field:Tsid val requestId: String,
-    @field:Tsid val runId: String,
-    @field:Tsid val noteId: String,
-    @field:Tsid val projectId: String,
+    val requestId: String,
+    val runId: String,
+    val noteId: String,
+    val projectId: String,
     @field:NotBlank val inputVersion: String,
     val status: MeetingAnalysisStatus,
     @field:NotEmpty val requestedRegions: List<MeetingAnalysisRegion>,
@@ -60,7 +59,7 @@ data class MeetingAnalysisReceiptPayload(
     data class Region(
         val region: MeetingAnalysisRegion,
         val status: MeetingRegionStatus,
-        @field:Tsid val resultVersion: String? = null,
+        val resultVersion: String? = null,
         @field:Valid val error: Error? = null,
         @param:JsonSetter(nulls = Nulls.FAIL) val result: JsonNode? = null,
     ) {

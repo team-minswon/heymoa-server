@@ -19,20 +19,6 @@ class MeetingAnalysisResultBoundaryApiTest(
     private val mapper: ObjectMapper,
 ) : AbstractApiTest() {
     @Test
-    fun `TSID 범위를 초과한 실행 식별자는 저장 전에 거부합니다`() {
-        val f = fixtures.memberWithNote()
-        val id = TSID.Factory.getTsid().toString()
-        val callback = meetingAnalysisResponse(mapper, capture(f.userId, f.noteId, id), true)
-        val invalid = "ZZZZZZZZZZZZZ"
-        assertThat(TSID.isValid(invalid)).isFalse()
-        callback.put("runId", invalid)
-        given().header("X-Internal-Token", "test-internal-token").body(callback.toString())
-            .post("/internal/v1/callbacks/meeting-analyses/$id").then().statusCode(400)
-        assertThat(requests.findById(id)?.runId).isNull()
-        assertThat(requests.findById(id)?.callbackBody).isNull()
-    }
-
-    @Test
     fun `알 수 없는 평가 축과 모순된 평가 불가 본문은 저장 전에 거부합니다`() {
         val f = fixtures.memberWithNote()
         val id = TSID.Factory.getTsid().toString()

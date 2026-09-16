@@ -44,15 +44,6 @@ data class MeetingEvaluationResultRequest(
         @AssertTrue
         fun isEvidenced() = proposals.isNotEmpty() || citations.isNotEmpty()
 
-        /**
-         * `List<@Tsid String>` 은 코틀린이 타입 인자 애노테이션을 바이트코드에 안 남겨 validator 가 안 문다
-         * (`AgentChatRequests` 참고). null 원소도 여기서 잡는다 — Jackson 코틀린 모듈은 `[null]` 을 통과시킨다.
-         */
-        @JsonIgnore
-        @AssertTrue
-        @Suppress("SENSELESS_COMPARISON")
-        fun isCitationsTsid() = citations.all { it != null && TSID.isValid(it) }
-
         @JsonIgnore
         @AssertTrue
         fun isCitationsDistinct() = citations.distinct().size == citations.size

@@ -22,12 +22,6 @@ class AgentChatMessageTest :
                     AgentChatMessage.createAssistant(chatId, null, "  ", emptyList())
                 }
             }
-
-            it("13자리가 아닌 채팅 ID를 거부한다") {
-                shouldThrow<IllegalArgumentException> {
-                    AgentChatMessage.createUser("short", null, "안녕", emptyList())
-                }
-            }
         }
 
         describe("createTool은") {

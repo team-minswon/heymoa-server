@@ -1,10 +1,9 @@
 package com.heymoa.analysis.presentation.api.dto
 
 import com.heymoa.analysis.application.dto.MeetingAnalysisReference
-import com.heymoa.common.presentation.api.validation.Tsid
 import jakarta.validation.constraints.Min
 
 /** 원장 명제 참조 `{proposalId, revision}`. */
-data class MeetingAnalysisReferenceRequest(@field:Tsid val proposalId: String, @field:Min(1) val revision: Long) {
+data class MeetingAnalysisReferenceRequest(val proposalId: String, @field:Min(1) val revision: Long) {
     fun toReference() = MeetingAnalysisReference(proposalId, revision)
 }

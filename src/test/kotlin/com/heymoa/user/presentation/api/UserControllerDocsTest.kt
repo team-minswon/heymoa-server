@@ -66,8 +66,6 @@ class UserControllerDocsTest : AbstractDocsTest() {
                                         type = JsonFieldType.STRING,
                                         example = DocsFixtures.MEMBER_ID,
                                         pattern = DocsFixtures.TSID_PATTERN,
-                                        minLength = 13,
-                                        maxLength = 13,
                                     ),
                                 fieldWithPath("data.name")
                                     .description("사용자 이름")

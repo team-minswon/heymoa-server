@@ -1,13 +1,12 @@
 package com.heymoa.project.presentation.api.dto
 
-import com.heymoa.common.presentation.api.validation.Tsid
 import com.heymoa.project.application.dto.ApproveMeetingReviewCommand
 import jakarta.validation.constraints.Min
 
 /** 회의 확정 요청. 확정할 검토본과 그 판을 보낸다. 끝낼 옛 노드는 검토에서 저장한 선택이 정한다. */
 data class MeetingApprovalRequest(
-    @field:Tsid val requestId: String,
-    @field:Tsid val reviewId: String,
+    val requestId: String,
+    val reviewId: String,
     @field:Min(1) val reviewRevision: Long,
 ) {
     fun toCommand(requestedBy: String, noteId: String, body: String) =

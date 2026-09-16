@@ -1,7 +1,6 @@
 package com.heymoa.analysis.domain
 
 import com.heymoa.common.infra.persistence.AuditableEntity
-import io.hypersistence.tsid.TSID
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
@@ -34,10 +33,6 @@ class AnalysisJob private constructor(
     @Column(name = "error_message", columnDefinition = "TEXT")
     var errorMessage: String? = null
         protected set
-
-    init {
-        require(TSID.isValid(noteId)) { "노트 ID는 13자리여야 합니다." }
-    }
 
     fun markRunning() {
         status = AnalysisJobStatus.RUNNING

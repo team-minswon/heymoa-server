@@ -61,10 +61,6 @@ class Note private constructor(
     var audioRetained: Boolean = false
         protected set
 
-    init {
-        require(projectId.length == 13) { "프로젝트 ID는 13자리여야 합니다." }
-    }
-
     /** 조각이 하나라도 내구 저장되면 켠다. 한 번 켜지면 안 꺼진다 — 소리는 안 사라진다. */
     fun markAudioRetained() {
         audioRetained = true
@@ -95,7 +91,6 @@ class Note private constructor(
         }
         val starter = meetingStartedById
         if (starter == null) {
-            require(userId.length == 13) { "유저 ID는 13자리여야 합니다." }
             meetingStartedById = userId
         } else if (starter != userId) {
             throw NotMeetingStarterException()

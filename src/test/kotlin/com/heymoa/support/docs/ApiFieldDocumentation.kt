@@ -26,8 +26,6 @@ fun tsidField(
         contractRequired = contractRequired,
         example = example,
         pattern = DocsFixtures.TSID_PATTERN,
-        minLength = 13,
-        maxLength = 13,
     )
 
 fun tsidParameter(name: String, description: String, example: String): ParameterDescriptor = parameterWithName(name)
@@ -35,8 +33,6 @@ fun tsidParameter(name: String, description: String, example: String): Parameter
     .docsParameter(
         example = example,
         pattern = DocsFixtures.TSID_PATTERN,
-        minLength = 13,
-        maxLength = 13,
     )
 
 fun instantField(path: String, description: String, nullable: Boolean = false): FieldDescriptor = fieldWithPath(path)

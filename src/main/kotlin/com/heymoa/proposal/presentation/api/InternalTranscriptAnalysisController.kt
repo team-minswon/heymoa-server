@@ -8,7 +8,6 @@ import com.heymoa.proposal.application.dto.TranscriptAnalysisSnapshotQuery
 import com.heymoa.proposal.presentation.api.dto.ApplyTranscriptAnalysisRunRequest
 import com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisRunResponse
 import com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisSnapshotResponse
-import io.hypersistence.tsid.TSID
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Min
 import org.springframework.http.ResponseEntity
@@ -27,7 +26,7 @@ class InternalTranscriptAnalysisController(
 ) {
     @GetMapping("/internal/v1/notes/{noteId}/transcript-analysis-snapshot")
     fun snapshot(
-        @PathVariable noteId: TSID,
+        @PathVariable noteId: String,
         @RequestParam @Min(0) afterSequence: Long,
         @RequestParam @Min(1) toSequence: Long,
         @RequestParam(required = false) @Min(1) contextFromSequence: Long?,
@@ -35,7 +34,7 @@ class InternalTranscriptAnalysisController(
         AppResponse.success(
             TranscriptAnalysisSnapshotResponse.from(
                 snapshotService(
-                    noteId.toString(),
+                    noteId,
                     TranscriptAnalysisSnapshotQuery(afterSequence, toSequence, contextFromSequence),
                 ),
             ),
@@ -44,20 +43,20 @@ class InternalTranscriptAnalysisController(
 
     @PutMapping("/internal/v1/notes/{noteId}/transcript-analysis-runs/{runId}")
     fun apply(
-        @PathVariable noteId: TSID,
-        @PathVariable runId: TSID,
+        @PathVariable noteId: String,
+        @PathVariable runId: String,
         @Valid @RequestBody request: ApplyTranscriptAnalysisRunRequest,
     ): ResponseEntity<AppResponse<TranscriptAnalysisRunResponse>> = ResponseEntity.ok(
         AppResponse.success(
-            TranscriptAnalysisRunResponse.from(applyService(request.toCommand(noteId.toString(), runId.toString()))),
+            TranscriptAnalysisRunResponse.from(applyService(request.toCommand(noteId, runId))),
         ),
     )
 
     @GetMapping("/internal/v1/notes/{noteId}/transcript-analysis-runs/{runId}")
     fun run(
-        @PathVariable noteId: TSID,
-        @PathVariable runId: TSID,
+        @PathVariable noteId: String,
+        @PathVariable runId: String,
     ): ResponseEntity<AppResponse<TranscriptAnalysisRunResponse>> = ResponseEntity.ok(
-        AppResponse.success(TranscriptAnalysisRunResponse.from(runService(noteId.toString(), runId.toString()))),
+        AppResponse.success(TranscriptAnalysisRunResponse.from(runService(noteId, runId))),
     )
 }

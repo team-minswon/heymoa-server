@@ -219,7 +219,7 @@ class WorkspaceControllerApiTest(
     }
 
     @Test
-    fun `잘못된 길이의 워크스페이스 ID를 거부한다`() {
+    fun `형식이 아닌 워크스페이스 ID는 못 찾는다`() {
         val myWorkspace = fixtures.workspace("내 워크스페이스")
         val user = fixtures.user("홍길동")
         fixtures.member(myWorkspace, user, WorkspaceMemberRole.ADMIN)
@@ -228,8 +228,8 @@ class WorkspaceControllerApiTest(
             .cookie(cookieName(), accessToken(user))
             .get("/v1/workspaces/short")
             .then()
-            .statusCode(400)
-            .body("error.code", equalTo("BAD_REQUEST"))
+            .statusCode(404)
+            .body("error.code", equalTo("WORKSPACE_NOT_FOUND"))
     }
 
     @Test

@@ -14,7 +14,6 @@ import com.heymoa.note.presentation.api.dto.NoteListResponse
 import com.heymoa.note.presentation.api.dto.NoteRequest
 import com.heymoa.note.presentation.api.dto.NoteResponse
 import jakarta.validation.Valid
-import jakarta.validation.constraints.Size
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -37,7 +36,7 @@ class NoteController(
     @PostMapping("/v1/projects/{projectId}/notes")
     fun createNote(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) projectId: String,
+        @PathVariable projectId: String,
         @Valid @RequestBody request: NoteRequest,
     ): ResponseEntity<AppResponse<NoteResponse>> {
         val command = CreateNoteCommand(principal.userId, projectId, request.title)
@@ -51,7 +50,7 @@ class NoteController(
     @GetMapping("/v1/projects/{projectId}/notes")
     fun getNotes(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) projectId: String,
+        @PathVariable projectId: String,
     ): ResponseEntity<AppResponse<NoteListResponse>> {
         val results = getNotesService(principal.userId, projectId)
         val notes = results.map(NoteListItemResponse::from)
@@ -64,7 +63,7 @@ class NoteController(
     @GetMapping("/v1/notes/{noteId}")
     fun getNote(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) noteId: String,
+        @PathVariable noteId: String,
     ): ResponseEntity<AppResponse<NoteResponse>> {
         val result = getNoteService(principal.userId, noteId)
         val response = NoteResponse.from(result)
@@ -76,7 +75,7 @@ class NoteController(
     @PatchMapping("/v1/notes/{noteId}")
     fun updateNote(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) noteId: String,
+        @PathVariable noteId: String,
         @Valid @RequestBody request: NoteRequest,
     ): ResponseEntity<AppResponse<NoteResponse>> {
         val command = UpdateNoteCommand(principal.userId, noteId, request.title)
@@ -90,7 +89,7 @@ class NoteController(
     @DeleteMapping("/v1/notes/{noteId}")
     fun deleteNote(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) noteId: String,
+        @PathVariable noteId: String,
     ): ResponseEntity<Void> {
         deleteNoteService(principal.userId, noteId)
 

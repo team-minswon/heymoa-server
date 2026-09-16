@@ -2,14 +2,12 @@ package com.heymoa.proposal.presentation.api.dto
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory
 import com.fasterxml.jackson.databind.node.ObjectNode
-import com.heymoa.common.domain.InvalidTsidException
 import com.heymoa.proposal.application.exception.TranscriptAnalysisApplyInvalidException
 import com.heymoa.proposal.domain.ProposalKey
 import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.proposal.domain.TranscriptAnalysisRejectReason
 import com.heymoa.proposal.domain.operation.ProposalDelta
 import com.heymoa.proposal.domain.operation.ProposalOperations
-import io.hypersistence.tsid.TSID
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Min
 
@@ -25,9 +23,6 @@ data class ProposalDeltaRequest(
     val metadata: ObjectNode = JsonNodeFactory.instance.objectNode(),
     val proposalMetadata: ObjectNode = JsonNodeFactory.instance.objectNode(),
 ) {
-    init {
-        if (targetProposalId != null && !TSID.isValid(targetProposalId)) throw InvalidTsidException()
-    }
 
     fun toDelta(): ProposalDelta = ProposalDelta(
         operation = ProposalOperations.byName(operation)

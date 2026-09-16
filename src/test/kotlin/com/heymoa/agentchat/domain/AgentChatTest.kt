@@ -32,13 +32,6 @@ class AgentChatTest :
         }
 
         describe("식별자 검증은") {
-            it("13자리가 아닌 userId를 거부한다") {
-                shouldThrow<IllegalArgumentException> { AgentChat.create("short", workspaceId, null) }
-            }
-
-            it("13자리가 아닌 workspaceId를 거부한다") {
-                shouldThrow<IllegalArgumentException> { AgentChat.create(userId, "short", null) }
-            }
         }
 
         describe("제목은") {

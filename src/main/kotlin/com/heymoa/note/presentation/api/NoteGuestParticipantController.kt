@@ -12,7 +12,6 @@ import com.heymoa.note.presentation.api.dto.NoteGuestParticipantsRequest
 import com.heymoa.note.presentation.api.dto.NoteParticipantListResponse
 import com.heymoa.note.presentation.api.dto.NoteParticipantResponse
 import jakarta.validation.Valid
-import jakarta.validation.constraints.Size
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -40,7 +39,7 @@ class NoteGuestParticipantController(
     @PostMapping("/v1/notes/{noteId}/participants/guests")
     fun createNoteGuestParticipant(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) noteId: String,
+        @PathVariable noteId: String,
         @Valid @RequestBody request: NoteGuestParticipantRequest,
     ): ResponseEntity<AppResponse<CreatedNoteGuestParticipantResponse>> {
         val command = CreateNoteGuestParticipantCommand(principal.userId, noteId, request.displayName)
@@ -53,7 +52,7 @@ class NoteGuestParticipantController(
     @PutMapping("/v1/notes/{noteId}/participants/guests")
     fun replaceNoteGuestParticipants(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) noteId: String,
+        @PathVariable noteId: String,
         @Valid @RequestBody request: NoteGuestParticipantsRequest,
     ): ResponseEntity<AppResponse<NoteParticipantListResponse>> {
         val command = ReplaceNoteGuestParticipantsCommand(principal.userId, noteId, request.guestIds)

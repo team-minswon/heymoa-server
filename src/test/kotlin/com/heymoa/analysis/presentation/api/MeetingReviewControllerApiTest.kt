@@ -111,7 +111,7 @@ class MeetingReviewControllerApiTest(
         val path = "/v1/notes/${f.noteId}/meeting-review"
         for (invalid in listOf("not-a-tsid", "ZZZZZZZZZZZZZ")) {
             given().cookie(cookieName(), accessToken(f.user))
-                .get("/v1/notes/$invalid/meeting-review").then().statusCode(400)
+                .get("/v1/notes/$invalid/meeting-review").then().statusCode(404)
         }
         given().cookie(cookieName(), accessToken(f.user)).get(path).then().statusCode(404)
         f.note.startMeetingBy(f.userId)
