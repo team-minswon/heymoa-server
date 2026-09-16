@@ -1,6 +1,6 @@
 package com.heymoa.project.application
 
-import com.heymoa.common.domain.AiResultInvalidException
+import com.heymoa.common.application.exception.AiResultInvalidException
 import com.heymoa.project.application.dto.ReceiveProjectSummaryCommand
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException

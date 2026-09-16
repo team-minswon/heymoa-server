@@ -3,7 +3,7 @@ package com.heymoa.auth.application
 import com.heymoa.auth.application.dto.RefreshTokensCommand
 import com.heymoa.auth.application.exception.InvalidRefreshTokenException
 import com.heymoa.auth.domain.Session
-import com.heymoa.common.presentation.api.security.AuthProperties
+import com.heymoa.common.infra.AuthProperties
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.comparables.shouldBeGreaterThan

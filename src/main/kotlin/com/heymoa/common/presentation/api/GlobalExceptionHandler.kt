@@ -18,7 +18,7 @@ import com.heymoa.analysis.application.exception.MeetingReviewConflictException
 import com.heymoa.analysis.application.exception.MeetingReviewInvalidException
 import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
 import com.heymoa.auth.application.exception.InvalidRefreshTokenException
-import com.heymoa.common.domain.AiResultInvalidException
+import com.heymoa.common.application.exception.AiResultInvalidException
 import com.heymoa.common.domain.BaseException
 import com.heymoa.common.presentation.api.response.AppErrorDetail
 import com.heymoa.common.presentation.api.response.AppErrorType

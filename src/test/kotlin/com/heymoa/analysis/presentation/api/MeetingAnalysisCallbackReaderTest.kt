@@ -9,7 +9,7 @@ import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.infra.ai.MeetingAnalysisResponseReader
-import com.heymoa.common.domain.AiResultInvalidException
+import com.heymoa.common.application.exception.AiResultInvalidException
 import io.hypersistence.tsid.TSID
 import jakarta.validation.Validation
 import org.assertj.core.api.Assertions.assertThat

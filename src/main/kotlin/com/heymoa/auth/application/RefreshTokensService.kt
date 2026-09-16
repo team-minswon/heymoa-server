@@ -4,7 +4,7 @@ import com.heymoa.auth.application.dto.RefreshTokensCommand
 import com.heymoa.auth.application.dto.RefreshTokensResult
 import com.heymoa.auth.application.exception.InvalidRefreshTokenException
 import com.heymoa.auth.domain.Session
-import com.heymoa.common.presentation.api.security.AuthProperties
+import com.heymoa.common.infra.AuthProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional

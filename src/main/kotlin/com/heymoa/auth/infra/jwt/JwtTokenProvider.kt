@@ -1,7 +1,7 @@
 package com.heymoa.auth.infra.jwt
 
 import com.heymoa.auth.application.TokenProvider
-import com.heymoa.common.presentation.api.security.AuthProperties
+import com.heymoa.common.infra.AuthProperties
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm
 import org.springframework.security.oauth2.jwt.JwsHeader
 import org.springframework.security.oauth2.jwt.JwtClaimsSet

@@ -1,7 +1,7 @@
 package com.heymoa.support
 
 import com.heymoa.auth.application.TokenProvider
-import com.heymoa.common.presentation.api.security.AuthProperties
+import com.heymoa.common.infra.AuthProperties
 import com.heymoa.support.mockserver.MockServerInitializer
 import com.heymoa.support.mockserver.MockServerResetExtension
 import com.heymoa.support.postgres.PostgresContainerInitializer

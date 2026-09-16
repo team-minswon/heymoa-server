@@ -4,7 +4,7 @@ import com.heymoa.auth.application.dto.OAuth2LoginCommand
 import com.heymoa.auth.application.dto.OAuth2LoginResult
 import com.heymoa.auth.domain.Account
 import com.heymoa.auth.domain.Session
-import com.heymoa.common.presentation.api.security.AuthProperties
+import com.heymoa.common.infra.AuthProperties
 import com.heymoa.user.application.UserRepository
 import com.heymoa.user.application.exception.UserNotFoundException
 import jakarta.transaction.Transactional

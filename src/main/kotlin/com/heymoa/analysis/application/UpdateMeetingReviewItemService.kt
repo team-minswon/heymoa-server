@@ -10,7 +10,7 @@ import com.heymoa.analysis.domain.MeetingReviewRejectReason
 import com.heymoa.analysis.domain.MeetingSuggestionDecision
 import com.heymoa.analysis.domain.ReviewDecision
 import com.heymoa.analysis.infra.MeetingReviewLifecycleLog
-import com.heymoa.common.domain.reject
+import com.heymoa.common.application.reject
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 

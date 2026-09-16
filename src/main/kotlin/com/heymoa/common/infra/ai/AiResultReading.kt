@@ -2,7 +2,7 @@ package com.heymoa.common.infra.ai
 
 import com.fasterxml.jackson.core.JsonProcessingException
 import com.fasterxml.jackson.databind.JsonMappingException
-import com.heymoa.common.domain.AiResultInvalidException
+import com.heymoa.common.application.exception.AiResultInvalidException
 import jakarta.validation.Validator
 
 /**
