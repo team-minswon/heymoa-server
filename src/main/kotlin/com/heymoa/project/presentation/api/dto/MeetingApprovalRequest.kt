@@ -6,8 +6,9 @@ import jakarta.validation.constraints.Min
 
 /** 회의 확정 요청. 확정할 검토본과 그 판을 보낸다. 끝낼 옛 노드는 검토에서 저장한 선택이 정한다. */
 data class MeetingApprovalRequest(
+    // 그대로 `meeting_approvals.id`(VARCHAR(13)) 가 된다. 조회가 막아 주지 않는 자리다.
     @field:Tsid val requestId: String,
-    @field:Tsid val reviewId: String,
+    val reviewId: String,
     @field:Min(1) val reviewRevision: Long,
 ) {
     fun toCommand(requestedBy: String, noteId: String, body: String) =

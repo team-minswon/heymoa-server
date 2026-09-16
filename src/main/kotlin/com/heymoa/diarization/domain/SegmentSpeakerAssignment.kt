@@ -45,8 +45,6 @@ class SegmentSpeakerAssignment private constructor(
         protected set
 
     fun assignTo(participantId: String, editedByUserId: String) {
-        require(participantId.length == 13) { "참여 기록 ID는 13자리여야 합니다." }
-        require(editedByUserId.length == 13) { "수정자 ID는 13자리여야 합니다." }
         this.participantId = participantId
         this.editedByUserId = editedByUserId
     }

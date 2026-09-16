@@ -154,9 +154,6 @@ class DiarizationJob private constructor(
     fun hasResult(): Boolean = outcome != null
 
     companion object {
-        fun create(noteId: String): DiarizationJob {
-            require(noteId.length == 13) { "노트 ID는 13자리여야 합니다." }
-            return DiarizationJob(noteId)
-        }
+        fun create(noteId: String): DiarizationJob = DiarizationJob(noteId)
     }
 }

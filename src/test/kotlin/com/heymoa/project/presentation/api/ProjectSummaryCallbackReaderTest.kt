@@ -2,7 +2,7 @@ package com.heymoa.project.presentation.api
 
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
-import com.heymoa.common.domain.AiResultInvalidException
+import com.heymoa.common.application.exception.AiResultInvalidException
 import com.heymoa.project.domain.ProjectSummaryCompletion
 import com.heymoa.project.infra.ai.ProjectAnalysisResponseReader
 import jakarta.validation.Validation

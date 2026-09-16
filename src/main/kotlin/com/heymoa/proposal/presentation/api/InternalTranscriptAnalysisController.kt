@@ -1,6 +1,7 @@
 package com.heymoa.proposal.presentation.api
 
 import com.heymoa.common.presentation.api.response.AppResponse
+import com.heymoa.common.presentation.api.validation.Tsid
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
 import com.heymoa.proposal.application.GetTranscriptAnalysisRunService
 import com.heymoa.proposal.application.GetTranscriptAnalysisSnapshotService
@@ -8,7 +9,6 @@ import com.heymoa.proposal.application.dto.TranscriptAnalysisSnapshotQuery
 import com.heymoa.proposal.presentation.api.dto.ApplyTranscriptAnalysisRunRequest
 import com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisRunResponse
 import com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisSnapshotResponse
-import io.hypersistence.tsid.TSID
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Min
 import org.springframework.http.ResponseEntity
@@ -27,37 +27,33 @@ class InternalTranscriptAnalysisController(
 ) {
     @GetMapping("/internal/v1/notes/{noteId}/transcript-analysis-snapshot")
     fun snapshot(
-        @PathVariable noteId: TSID,
+        @PathVariable noteId: String,
         @RequestParam @Min(0) afterSequence: Long,
         @RequestParam @Min(1) toSequence: Long,
         @RequestParam(required = false) @Min(1) contextFromSequence: Long?,
-    ): ResponseEntity<AppResponse<TranscriptAnalysisSnapshotResponse>> = ResponseEntity.ok(
-        AppResponse.success(
-            TranscriptAnalysisSnapshotResponse.from(
-                snapshotService(
-                    noteId.toString(),
-                    TranscriptAnalysisSnapshotQuery(afterSequence, toSequence, contextFromSequence),
-                ),
-            ),
-        ),
-    )
+    ): ResponseEntity<AppResponse<TranscriptAnalysisSnapshotResponse>> {
+        val query = TranscriptAnalysisSnapshotQuery(afterSequence, toSequence, contextFromSequence)
+        val result = snapshotService(noteId, query)
+        return ResponseEntity.ok(AppResponse.success(TranscriptAnalysisSnapshotResponse.from(result)))
+    }
 
     @PutMapping("/internal/v1/notes/{noteId}/transcript-analysis-runs/{runId}")
     fun apply(
-        @PathVariable noteId: TSID,
-        @PathVariable runId: TSID,
+        @PathVariable noteId: String,
+        // 그대로 `transcript_analysis_runs.id`(VARCHAR(13)) 가 된다. 조회가 막아 주지 않는 자리다.
+        @PathVariable @Tsid runId: String,
         @Valid @RequestBody request: ApplyTranscriptAnalysisRunRequest,
-    ): ResponseEntity<AppResponse<TranscriptAnalysisRunResponse>> = ResponseEntity.ok(
-        AppResponse.success(
-            TranscriptAnalysisRunResponse.from(applyService(request.toCommand(noteId.toString(), runId.toString()))),
-        ),
-    )
+    ): ResponseEntity<AppResponse<TranscriptAnalysisRunResponse>> {
+        val result = applyService(request.toCommand(noteId, runId))
+        return ResponseEntity.ok(AppResponse.success(TranscriptAnalysisRunResponse.from(result)))
+    }
 
     @GetMapping("/internal/v1/notes/{noteId}/transcript-analysis-runs/{runId}")
     fun run(
-        @PathVariable noteId: TSID,
-        @PathVariable runId: TSID,
-    ): ResponseEntity<AppResponse<TranscriptAnalysisRunResponse>> = ResponseEntity.ok(
-        AppResponse.success(TranscriptAnalysisRunResponse.from(runService(noteId.toString(), runId.toString()))),
-    )
+        @PathVariable noteId: String,
+        @PathVariable runId: String,
+    ): ResponseEntity<AppResponse<TranscriptAnalysisRunResponse>> {
+        val result = runService(noteId, runId)
+        return ResponseEntity.ok(AppResponse.success(TranscriptAnalysisRunResponse.from(result)))
+    }
 }

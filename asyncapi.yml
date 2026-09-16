@@ -749,14 +749,10 @@ components:
     Tsid:
       type: string
       pattern: '^[0-9A-HJKMNP-TV-Z]{13}$'
-      minLength: 13
-      maxLength: 13
       example: 0HZX2K7M9Q4AB
     RunId:
       type: string
       pattern: '^[0-9A-HJKMNP-TV-Z]{13}$'
-      minLength: 13
-      maxLength: 13
       description: heymoa-ai 가 만드는 멱등 키다. URL path 에 나가는 외부 식별자라 TSID 13자다.
     UtcMillisTimestamp:
       type: string
@@ -840,8 +836,6 @@ components:
           type: string
           nullable: true
           pattern: '^[0-9A-HJKMNP-TV-Z]{13}$'
-          minLength: 13
-          maxLength: 13
           description: RESOLVE result면 닫힌 Question proposal ID, 아니면 null
         citations:
           type: array

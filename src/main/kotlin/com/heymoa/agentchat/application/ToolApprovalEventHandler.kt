@@ -15,6 +15,7 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 
@@ -32,6 +33,7 @@ class ToolApprovalEventHandler(
     private val toolApprovalRepository: ToolApprovalRepository,
     private val objectMapper: ObjectMapper,
     private val metrics: AgentChatMetrics,
+    private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -114,13 +116,14 @@ class ToolApprovalEventHandler(
         val decision = decisionOf(chatId, payload) ?: return
         val approval = approvalOf(chatId, approvalId) ?: return
         if (approval.resolved) return
-        approval.resolve(decision)
+        val now = clock.instant()
+        approval.resolve(decision, now)
         // 대기 시간은 확정된 건에서만 잰다. row 가 없는 경로(재시작으로 등록 유실)는 시작 시각을
         // 모르므로 추정하지 않는다 — 0으로 채우면 분포가 왼쪽으로 무너진다.
         //
         // **커밋 뒤에 기록한다.** 정산은 승인 등록이 실패하면 통째로 롤백한다. 여기서 바로 세면
         // 롤백된 승인까지 확정 표본으로 남아, 관측을 믿게 하려고 넣은 지표가 스스로 거짓말을 한다.
-        recordAfterCommit(decision, Duration.between(approval.createdAt, Instant.now()))
+        recordAfterCommit(decision, Duration.between(approval.createdAt, now))
     }
 
     /**

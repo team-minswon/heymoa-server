@@ -144,7 +144,9 @@ class TranscriptionStreamHandlerTest :
                 ingest,
                 Clock.systemUTC(),
             )
-            return Fixture(handler, lifecycle, persistence, client, connection, eventPublisher, callback, order)
+            return Fixture(
+                handler, lifecycle, persistence, client, connection, eventPublisher, ingest, callback, order,
+            )
         }
 
         fun Fixture.connect(): MutableList<TranscriptionStreamEvent> {
@@ -194,6 +196,20 @@ class TranscriptionStreamHandlerTest :
                 (events.single() as TranscriptionStreamEvent.Error).code shouldBe
                     TranscriptionStreamEvent.Code.STT_CONNECTION_FAILED
                 verify { fixture.lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.STT_PROVIDER_ERROR) }
+            }
+
+            // **자리를 비우는 것과 던지는 것은 다른 일이다.** 활성화가 깨졌는데 `contexts` 에
+            // 남겨 두면 그 세션은 다시 붙을 수 없다 — 재시도가 전부 중복 연결로 거절된다.
+            it("활성화가 실패하면 provider 를 닫고 자리를 비워 다시 붙을 수 있게 한다") {
+                val fixture = fixture()
+                every { fixture.lifecycle.activate(userId, sessionId) } throws IllegalStateException("활성화 실패")
+
+                shouldThrow<IllegalStateException> { fixture.connect() }
+
+                verify { fixture.connection.close() }
+                every { fixture.lifecycle.activate(userId, sessionId) } returns
+                    ActivatedTranscriptionSession(sessionId, noteOffsetMs = 0)
+                fixture.connect().last() shouldBe TranscriptionStreamEvent.Connected(sessionId)
             }
 
             // 비확정은 다음 응답에서 통째로 바뀐다. 저장하면 어느 것도 최종이 아니다.
@@ -379,6 +395,23 @@ class TranscriptionStreamHandlerTest :
                 verify { fixture.lifecycle.sealAudio(sessionId, any(), any(), 0, RecordingSeal.COMPLETE) }
             }
 
+            // 완료 저장이 깨졌는데 `Completed` 를 보내면 브라우저는 끝난 줄 알고 떠나고 세션 행은
+            // ACTIVE 로 남는다. 그 상태는 워치독이 한참 뒤에야 줍는다.
+            it("완료 저장이 실패하면 INTERNAL_ERROR 를 보내고 중단으로 남긴다") {
+                val fixture = fixture(drainTimeout = Duration.ofSeconds(1))
+                val events = fixture.connect()
+                every { fixture.lifecycle.complete(sessionId) } throws IllegalStateException("완료 저장 실패")
+
+                val stopped = CompletableFuture.runAsync { fixture.handler.stop(sessionId, 0) }
+                Thread.sleep(50)
+                fixture.callback.captured(SonioxRealtimeTranscriptionEvent.Finished)
+                stopped.get(1, TimeUnit.SECONDS)
+
+                (events.last() as TranscriptionStreamEvent.Error).code shouldBe
+                    TranscriptionStreamEvent.Code.INTERNAL_ERROR
+                verify { fixture.lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.INTERNAL_ERROR) }
+            }
+
             // 봉인을 안 남기면 `audio_retained` 가 false 로 남아, S3 에 조각이 멀쩡히 있는데도
             // 화자 분리가 「소리가 없어 건너뜁니다」로 지나간다. 실제로 그렇게 새고 있었다.
             // `<end>` 는 침묵에서 나온다. 쉬지 않고 말하면 안 오고, 그 상태로 끊기면
@@ -456,6 +489,63 @@ class TranscriptionStreamHandlerTest :
                 // 브라우저가 마지막 번호를 못 알려 준 종료다 — 봉인이 TRUNCATED 로 갈린다
                 // 브라우저가 마지막 번호를 못 알려 준 종료다 — 끝을 못 받았으므로 TRUNCATED 다
                 verify { fixture.lifecycle.sealAudio(sessionId, any(), any(), null, RecordingSeal.TRUNCATED) }
+            }
+
+            // 계약이 끊기로 정한 두 자리다. 안 끊으면 세션은 살아 있는데 브라우저는 자기가
+            // 무엇을 잘못 보냈는지 모른 채 소리만 계속 보낸다.
+            it("좌표 없는 조각은 INVALID_AUDIO_FRAME 으로 중단한다") {
+                val fixture = fixture()
+                val events = fixture.connect()
+
+                fixture.handler.invalidAudioFrame(sessionId, "captureSamples 없음")
+
+                (events.last() as TranscriptionStreamEvent.Error).code shouldBe
+                    TranscriptionStreamEvent.Code.INVALID_AUDIO_FRAME
+                verify { fixture.lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_PROTOCOL_ERROR) }
+            }
+
+            it("지원하지 않는 STOMP message 는 INVALID_CLIENT_MESSAGE 로 중단한다") {
+                val fixture = fixture()
+                val events = fixture.connect()
+
+                fixture.handler.clientProtocolError(sessionId)
+
+                (events.last() as TranscriptionStreamEvent.Error).code shouldBe
+                    TranscriptionStreamEvent.Code.INVALID_CLIENT_MESSAGE
+                verify { fixture.lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_PROTOCOL_ERROR) }
+            }
+
+            // **Closed 콜백보다 이 경로가 먼저 닿을 수 있다.** 한쪽만 재연결로 보내면 frame
+            // 타이밍에 따라 절반만 고쳐지고, 나머지 절반은 멀쩡한 회의가 그냥 죽는다.
+            it("소켓에 쓰다 실패해도 세션을 유지하고 새 스트림으로 이어간다") {
+                val fixture = fixture()
+                val events = fixture.connect()
+                every { fixture.connection.sendAudio(any()) } throws IllegalStateException("소켓이 죽었다")
+                fixture.reconnectTo()
+
+                fixture.audio()
+
+                events.filterIsInstance<TranscriptionStreamEvent.Error>() shouldHaveSize 0
+                verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any()) }
+                fixture.order.count { it == "soniox-reconnect" } shouldBe 1
+            }
+
+            // 화면으로 가는 길이 끊겼는데 세션을 살려 두면, 아무도 안 보는 전사를 업체에
+            // 계속 시킨다 — 업체는 스트림 길이로 과금한다.
+            it("화면으로 보내다 실패하면 세션을 INTERNAL_ERROR 로 끝낸다") {
+                val fixture = fixture()
+                val events = mutableListOf<TranscriptionStreamEvent>()
+                // Connected 다음 이벤트(partial)를 내보내는 순간 소켓이 죽는다
+                fixture.handler.connect(userId, sessionId) {
+                    events += it
+                    if (events.size == 2) throw IllegalStateException("소켓이 죽었다")
+                }
+
+                fixture.tokens(token("안녕", isFinal = false))
+
+                (events.last() as TranscriptionStreamEvent.Error).code shouldBe
+                    TranscriptionStreamEvent.Code.INTERNAL_ERROR
+                verify { fixture.lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.INTERNAL_ERROR) }
             }
 
             it("provider 소켓이 닫히면 세션을 유지하고 새 스트림으로 이어간다") {
@@ -558,6 +648,19 @@ class TranscriptionStreamHandlerTest :
                 fixture.order.last() shouldBe "Ack"
             }
 
+            // **「보냈다」와 「내구 저장했다」는 다르다.** 못 올린 구간을 ACK 하면 브라우저가 그
+            // 조각을 버리고, 그러면 그 소리의 유일한 사본이 사라진다.
+            it("적재가 실패하면 ACK 를 안 보낸다") {
+                val fixture = fixture(ingestOn = true)
+                val events = fixture.connect()
+                every { fixture.ingest.ingest(any(), any(), any(), any()) } returns null
+                fixture.audio(ByteArray(3_200))
+
+                fixture.handler.flushOnShutdown()
+
+                events.filterIsInstance<TranscriptionStreamEvent.Ack>() shouldHaveSize 0
+            }
+
             it("같은 세션의 두 번째 연결을 거부한다") {
                 val fixture = fixture()
                 fixture.connect()
@@ -652,6 +755,7 @@ class TranscriptionStreamHandlerTest :
         val client: SonioxRealtimeTranscriptionClient,
         val connection: SonioxRealtimeTranscriptionConnection,
         val eventPublisher: ApplicationEventPublisher,
+        val ingest: AudioIngestHandler,
         val callback: io.mockk.CapturingSlot<(SonioxRealtimeTranscriptionEvent) -> Unit>,
         val order: MutableList<String>,
     ) {
@@ -674,7 +778,6 @@ class TranscriptionStreamHandlerTest :
                 DataSize.ofMegabytes(1),
             ),
             watchdog = TranscriptionProperties.WatchdogProperties(
-                enabled = false,
                 interval = Duration.ofMinutes(1),
                 staleAfter = Duration.ofMinutes(5),
             ),
@@ -685,7 +788,6 @@ class TranscriptionStreamHandlerTest :
                 connectTimeout = Duration.ofSeconds(5),
                 finalDrainTimeout = drainTimeout,
                 keepalive = TranscriptionProperties.KeepaliveProperties(
-                    enabled = true,
                     interval = Duration.ofSeconds(3),
                     idleAfter = keepaliveIdleAfter,
                     maxIdle = keepaliveMaxIdle,

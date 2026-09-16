@@ -102,9 +102,7 @@ class NoteDeleteCascadeIT(
     @Test
     fun `노트를 지워도 그 노트를 범위로 쓰던 대화와 승인은 남는다`() {
         val fixture = fixtures.memberWithNote()
-        val chat = agentChatJpaRepository.saveAndFlush(
-            AgentChat.create(fixture.userId, fixture.workspaceId, "대화"),
-        )
+        val chat = fixtures.agentChat(fixture.userId, fixture.workspaceId, "대화")
         val chatId = requireNotNull(chat.id)
         val approvalId = "0HZX2K7M9Q4AZ"
         // 감사 필드를 persist 시점에만 채우므로 merge가 되는 save 대신 실제 등록 경로를 쓴다.
@@ -125,9 +123,7 @@ class NoteDeleteCascadeIT(
     @Test
     fun `대화를 지우면 승인도 함께 사라진다`() {
         val fixture = fixtures.memberWithNote()
-        val chat = agentChatJpaRepository.saveAndFlush(
-            AgentChat.create(fixture.userId, fixture.workspaceId, "대화"),
-        )
+        val chat = fixtures.agentChat(fixture.userId, fixture.workspaceId, "대화")
         val chatId = requireNotNull(chat.id)
         val approvalId = "0HZX2K7M9Q4B0"
         toolApprovalRepository.insertIfAbsent(

@@ -65,7 +65,6 @@ class AgentChatMessage private constructor(
     val id: String? = null
 
     init {
-        require(chatId.length == 13) { "채팅 ID는 13자리여야 합니다." }
         require(content.isNotBlank()) { "메시지 내용은 비어 있을 수 없습니다." }
         when (role) {
             // ★ **`refs` 로 「이 단계가 향한 곳」을 든다.**

@@ -6,7 +6,7 @@ import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictE
 import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.infra.ai.MeetingAnalysisRequestReader
-import com.heymoa.common.domain.reject
+import com.heymoa.common.application.reject
 import org.springframework.stereotype.Component
 
 /** 영수증이 보관한 요청의 실행인지 봅니다. */

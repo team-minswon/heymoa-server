@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
-import com.heymoa.common.domain.AiResultInvalidException
+import com.heymoa.common.application.exception.AiResultInvalidException
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
 import com.heymoa.proposal.application.TranscriptAnalysisRunRepository
@@ -21,9 +21,7 @@ import com.heymoa.support.fixture.TestTsid
 import com.heymoa.support.fixture.meetingAnalysisResponse
 import com.heymoa.support.mockserver.MockServers
 import com.heymoa.transcription.application.TranscriptSegmentRepository
-import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
-import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import okhttp3.mockwebserver.MockResponse
 import org.assertj.core.api.Assertions.assertThat
@@ -32,8 +30,6 @@ import org.junit.jupiter.api.Test
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class MeetingAnalysisRequestIT(
@@ -51,7 +47,6 @@ class MeetingAnalysisRequestIT(
     private val fixtures: Fixtures,
     private val notes: NoteRepository,
     private val segments: TranscriptSegmentRepository,
-    private val sessions: TranscriptionSessionRepository,
     private val runs: TranscriptAnalysisRunRepository,
     private val mapper: ObjectMapper,
     private val apply: ApplyTranscriptAnalysisRunService,
@@ -202,7 +197,7 @@ class MeetingAnalysisRequestIT(
         note.startMeetingBy(fixture.userId)
         note.endMeetingBy(fixture.userId, Instant.now())
         notes.save(note)
-        val session = sessions.save(TranscriptionSession.create(fixture.noteId, Instant.now()))
+        val session = fixtures.session(fixture.noteId)
         val segment = segments.save(
             TranscriptSegment.create(requireNotNull(session.id), fixture.noteId, 1, "원본 발화", 0, 1_000),
         )
@@ -276,7 +271,7 @@ class MeetingAnalysisRequestIT(
         note.startMeetingBy(fixture.userId)
         note.endMeetingBy(fixture.userId, Instant.now())
         notes.save(note)
-        val session = sessions.save(TranscriptionSession.create(fixture.noteId, Instant.now()))
+        val session = fixtures.session(fixture.noteId)
         segments.save(
             TranscriptSegment.create(requireNotNull(session.id), fixture.noteId, 1, "라벨 발화", 1_500, 2_000).apply {
                 assignSpeaker("S1")
@@ -331,7 +326,7 @@ class MeetingAnalysisRequestIT(
         note.startMeetingBy(fixture.userId)
         note.endMeetingBy(fixture.userId, Instant.now())
         notes.save(note)
-        val session = sessions.save(TranscriptionSession.create(fixture.noteId, Instant.now()))
+        val session = fixtures.session(fixture.noteId)
         segments.save(TranscriptSegment.create(requireNotNull(session.id), fixture.noteId, 1, "화자 없는 발화", 0, 1_000))
 
         val input = mapper.readTree(capture(fixture.userId, fixture.noteId, TestTsid.of("no-speakers")))["inputs"]

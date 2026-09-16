@@ -1,9 +1,9 @@
 package com.heymoa.support.docs
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.heymoa.common.infra.AuthProperties
 import com.heymoa.common.presentation.api.GlobalExceptionHandler
 import com.heymoa.common.presentation.api.security.AppResponseWriter
-import com.heymoa.common.presentation.api.security.AuthProperties
 import com.heymoa.common.presentation.api.security.CookieBearerTokenResolver
 import com.heymoa.common.presentation.api.security.RestAccessDeniedHandler
 import com.heymoa.common.presentation.api.security.RestAuthenticationEntryPoint

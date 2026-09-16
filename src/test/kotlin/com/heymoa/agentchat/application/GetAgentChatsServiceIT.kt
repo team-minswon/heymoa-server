@@ -2,7 +2,6 @@ package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
-import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
@@ -20,7 +19,6 @@ import java.time.Instant
  */
 class GetAgentChatsServiceIT(
     private val service: GetAgentChatsService,
-    private val agentChatJpaRepository: AgentChatJpaRepository,
     private val startHandler: StartAgentChatTurnHandler,
     private val turnRepository: AgentChatTurnRepository,
     private val fixtures: Fixtures,
@@ -58,7 +56,7 @@ class GetAgentChatsServiceIT(
         val f = fixtures.memberWithNote()
         val mine = newChat(f)
         val neighbour = fixtures.addMember(f.workspace)
-        agentChatJpaRepository.saveAndFlush(AgentChat.create(requireNotNull(neighbour.id), f.workspaceId, "남의 것"))
+        fixtures.agentChat(requireNotNull(neighbour.id), f.workspaceId, "남의 것")
 
         assertThat(service(f.userId, f.workspaceId).map { it.chatId }).containsExactly(mine)
     }
@@ -75,9 +73,7 @@ class GetAgentChatsServiceIT(
 
     @Test
     fun `도는 턴이 있으면 배지가 붙는다`() {
-        val f = fixtures.memberWithNote()
-        val chatId = newChat(f)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
 
         val running = requireNotNull(service(f.userId, f.workspaceId).single().runningTurn)
 
@@ -88,9 +84,7 @@ class GetAgentChatsServiceIT(
     /** ★ 같은 낱말이지만 **재는 것이 다르다** — 저기는 「구독을 열까」, 여기는 「배지를 붙일까」. */
     @Test
     fun `승인 대기도 도는 턴으로 배지가 붙는다`() {
-        val f = fixtures.memberWithNote()
-        val chatId = newChat(f)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         turnRepository.settle(turnId, AgentChatTurnStatus.WAITING_APPROVAL, null, Instant.now())
 
         val running = requireNotNull(service(f.userId, f.workspaceId).single().runningTurn)
@@ -100,9 +94,7 @@ class GetAgentChatsServiceIT(
 
     @Test
     fun `확정된 턴에는 배지가 안 붙는다`() {
-        val f = fixtures.memberWithNote()
-        val chatId = newChat(f)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         turnRepository.settle(turnId, AgentChatTurnStatus.COMPLETED, null, Instant.now())
 
         assertThat(service(f.userId, f.workspaceId).single().runningTurn).isNull()
@@ -133,7 +125,7 @@ class GetAgentChatsServiceIT(
     @Test
     fun `제목이 비어도 기본 제목으로 나온다`() {
         val f = fixtures.memberWithNote()
-        agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, "   "))
+        fixtures.agentChat(f.userId, f.workspaceId, "   ")
 
         assertThat(service(f.userId, f.workspaceId).single().title).isEqualTo(AgentChat.DEFAULT_TITLE)
     }
@@ -146,6 +138,5 @@ class GetAgentChatsServiceIT(
         assertThat(fields).containsExactlyInAnyOrder("chatId", "title", "updatedAt", "runningTurn")
     }
 
-    private fun newChat(f: MemberWithNote): String =
-        requireNotNull(agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, null)).id)
+    private fun newChat(f: MemberWithNote): String = requireNotNull(fixtures.agentChat(f.userId, f.workspaceId).id)
 }

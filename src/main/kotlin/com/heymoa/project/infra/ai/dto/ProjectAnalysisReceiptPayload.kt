@@ -3,7 +3,6 @@ package com.heymoa.project.infra.ai.dto
 import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.fasterxml.jackson.databind.JsonNode
-import com.heymoa.common.presentation.api.validation.Tsid
 import com.heymoa.project.domain.ProjectAnalysisExecution
 import com.heymoa.project.domain.ProjectAnalysisOutcome
 import com.heymoa.project.domain.ProjectAnalysisPurpose
@@ -18,15 +17,15 @@ import jakarta.validation.constraints.NotBlank
  * 성공 결과 본문([result])의 모양은 목적별 결과 DTO 가 본다.
  */
 data class ProjectAnalysisReceiptPayload(
-    @field:Tsid val requestId: String,
-    @field:Tsid val runId: String,
-    @field:Tsid val projectId: String,
-    @param:JsonProperty(required = true) @field:Tsid val noteId: String?,
+    val requestId: String,
+    val runId: String,
+    val projectId: String,
+    @param:JsonProperty(required = true) val noteId: String?,
     @field:NotBlank val inputVersion: String,
     val purpose: ProjectAnalysisPurpose,
     val status: ProjectAnalysisRunStatus,
     val outcome: ProjectAnalysisOutcome,
-    @param:JsonProperty(required = true) @field:Tsid val resultVersion: String?,
+    @param:JsonProperty(required = true) val resultVersion: String?,
     val result: JsonNode? = null,
     @param:JsonProperty(required = true) @field:Valid val error: Error?,
 ) {

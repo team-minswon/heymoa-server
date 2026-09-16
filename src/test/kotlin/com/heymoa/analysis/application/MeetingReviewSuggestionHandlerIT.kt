@@ -14,9 +14,7 @@ import com.heymoa.proposal.domain.operation.ProposalDelta
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.application.TranscriptSegmentRepository
-import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
-import com.heymoa.transcription.domain.TranscriptionSession
 import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -26,7 +24,6 @@ class MeetingReviewSuggestionHandlerIT(
     private val suggestions: MeetingReviewSuggestionHandler,
     private val fixtures: Fixtures,
     private val notes: NoteRepository,
-    private val sessions: TranscriptionSessionRepository,
     private val segments: TranscriptSegmentRepository,
     private val apply: ApplyTranscriptAnalysisRunService,
     private val ledger: ProposalViewerQueryDao,
@@ -37,7 +34,7 @@ class MeetingReviewSuggestionHandlerIT(
         f.note.startMeetingBy(f.userId)
         f.note.endMeetingBy(f.userId, Instant.now())
         notes.save(f.note)
-        val session = sessions.save(TranscriptionSession.create(f.noteId, Instant.now()))
+        val session = fixtures.session(f.noteId)
         val segment = TranscriptSegment.create(requireNotNull(session.id), f.noteId, 1, "발언", 0, 1_000)
         val segmentId = requireNotNull(segments.save(segment).id)
         val deltas = listOf(

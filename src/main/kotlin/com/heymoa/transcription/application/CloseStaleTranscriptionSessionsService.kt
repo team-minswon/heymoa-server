@@ -5,7 +5,6 @@ import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.RecordingSeal
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
-import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.infra.TranscriptionProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -55,15 +54,12 @@ class CloseStaleTranscriptionSessionsService(
             val sessionId = requireNotNull(snapshot.id)
             val note = noteRepository.findByIdForUpdate(snapshot.noteId) ?: return@forEach
             val session = sessionRepository.findByIdForUpdate(sessionId) ?: return@forEach
-            // 잡은 사이에 정상 종료가 먼저 닫았을 수 있다
-            if (session.status != TranscriptionSessionStatus.ACTIVE) return@forEach
             if (note.meetingStatus == MeetingStatus.ENDED) return@forEach
-            // **stale 판정도 잠금 아래에서 다시 한다.** 목록은 잠그기 전에 떴다 — 그 사이
+            // **stale 판정을 잠금 아래에서 다시 한다.** 목록은 잠그기 전에 떴다 — 그 사이
             // 클라이언트가 돌아와 청크를 보내면 `lastChunkAt` 이 갱신되는데, 상태만 다시 보면
             // 여전히 `ACTIVE` 라 **정상 녹음을 끊는다.** 잠글 것이 많을수록 이 창이 넓어진다.
-            // 조회의 `coalesce(lastChunkAt, startedAt) < deadline` 과 같은 식이어야 한다.
-            val lastSignal = session.lastChunkAt ?: session.startedAt
-            if (lastSignal == null || !lastSignal.isBefore(deadline)) return@forEach
+            // 조회의 `coalesce(lastChunkAt, startedAt) < deadline` 과 어긋나지 않게 도메인에 맡긴다.
+            if (!session.isStale(deadline)) return@forEach
 
             session.interrupt(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, now)
             note.pauseMeeting()

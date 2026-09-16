@@ -44,7 +44,7 @@ class EndMeetingServiceIT(
 
     @Test
     fun `회의를 종료하면 종료 시각이 상태와 함께 기록된다`() {
-        val fixture = saveFixture()
+        val fixture = fixtures.memberWithNote()
         startAndPause(fixture)
         assertThat(findNote(fixture).meetingEndedAt).isNull()
 
@@ -59,7 +59,7 @@ class EndMeetingServiceIT(
 
     @Test
     fun `종료가 거부되면 상태도 종료 시각도 남지 않는다`() {
-        val fixture = saveFixture()
+        val fixture = fixtures.memberWithNote()
         startMeeting(fixture)
         val session = TranscriptionSession.create(
             requireNotNull(fixture.note.id),
@@ -77,7 +77,7 @@ class EndMeetingServiceIT(
 
     @Test
     fun `회의를 종료하면 노트가 ENDED가 되고 종료 이벤트를 발행한다`() {
-        val fixture = saveFixture()
+        val fixture = fixtures.memberWithNote()
         startAndPause(fixture)
 
         service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id))
@@ -89,7 +89,7 @@ class EndMeetingServiceIT(
 
     @Test
     fun `이미 종료된 회의는 거부한다`() {
-        val fixture = saveFixture()
+        val fixture = fixtures.memberWithNote()
         startAndPause(fixture)
         service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id))
 
@@ -99,7 +99,7 @@ class EndMeetingServiceIT(
 
     @Test
     fun `시작하지 않은 회의는 종료를 거부한다`() {
-        val fixture = saveFixture()
+        val fixture = fixtures.memberWithNote()
 
         assertThatThrownBy { service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id)) }
             .isInstanceOf(MeetingNotStartedException::class.java)
@@ -107,7 +107,7 @@ class EndMeetingServiceIT(
 
     @Test
     fun `ACTIVE 전사 세션이면 거부하고 완료 뒤 재시도하면 종료한다`() {
-        val fixture = saveFixture()
+        val fixture = fixtures.memberWithNote()
         startMeeting(fixture)
         val session = TranscriptionSession.create(
             requireNotNull(fixture.note.id),
@@ -130,7 +130,7 @@ class EndMeetingServiceIT(
 
     @Test
     fun `세션 완료가 먼저면 완료 상태를 유지하며 회의를 종료한다`() {
-        val fixture = saveFixture()
+        val fixture = fixtures.memberWithNote()
         startMeeting(fixture)
         val session = TranscriptionSession.create(
             requireNotNull(fixture.note.id),
@@ -148,7 +148,7 @@ class EndMeetingServiceIT(
 
     @Test
     fun `READY 전사 세션은 중단하고 종료를 진행한다`() {
-        val fixture = saveFixture()
+        val fixture = fixtures.memberWithNote()
         startMeeting(fixture)
         val ready = sessionJpaRepository.saveAndFlush(
             TranscriptionSession.create(requireNotNull(fixture.note.id), clock.instant().plusSeconds(60)),
@@ -163,7 +163,7 @@ class EndMeetingServiceIT(
 
     @Test
     fun `시작자가 아니면 종료를 거부한다`() {
-        val fixture = saveFixture()
+        val fixture = fixtures.memberWithNote()
         fixture.note.startMeetingBy(requireNotNull(fixture.user.id))
         noteJpaRepository.saveAndFlush(fixture.note)
         val other = fixtures.addMember(fixture.workspace, "참여자")
@@ -174,7 +174,7 @@ class EndMeetingServiceIT(
 
     @Test
     fun `세션 완료와 회의 종료가 동시에 실행돼도 교착 없이 회의를 종료한다`() {
-        val fixture = saveFixture()
+        val fixture = fixtures.memberWithNote()
         startMeeting(fixture)
         val session = TranscriptionSession.create(
             requireNotNull(fixture.note.id),
@@ -212,8 +212,6 @@ class EndMeetingServiceIT(
             executor.shutdownNow()
         }
     }
-
-    private fun saveFixture() = fixtures.memberWithNote()
 
     private fun startMeeting(fixture: MemberWithNote) {
         fixture.note.startMeetingBy(requireNotNull(fixture.user.id))

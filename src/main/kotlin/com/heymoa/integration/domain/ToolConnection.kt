@@ -54,10 +54,6 @@ class ToolConnection private constructor(
     var scope: String? = null
         protected set
 
-    init {
-        require(workspaceId.length == 13) { "워크스페이스 ID는 13자리여야 합니다." }
-    }
-
     /** 토큰 갱신(refresh). 연동 수행자는 바뀌지 않는다. */
     fun updateTokens(
         encryptedAccessToken: String,
@@ -80,7 +76,6 @@ class ToolConnection private constructor(
         accessTokenExpiresAt: Instant?,
         scope: String?,
     ) {
-        require(connectedByUserId.length == 13) { "유저 ID는 13자리여야 합니다." }
         this.connectedByUserId = connectedByUserId
         updateTokens(encryptedAccessToken, encryptedRefreshToken, accessTokenExpiresAt, scope)
     }

@@ -4,8 +4,8 @@ import com.heymoa.auth.application.OAuth2LoginService
 import com.heymoa.auth.application.dto.OAuth2LoginCommand
 import com.heymoa.auth.domain.AccountProvider
 import com.heymoa.auth.presentation.api.AuthCookieWriter
+import com.heymoa.common.infra.AuthProperties
 import com.heymoa.common.presentation.api.clientIpOf
-import com.heymoa.common.presentation.api.security.AuthProperties
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.HttpHeaders

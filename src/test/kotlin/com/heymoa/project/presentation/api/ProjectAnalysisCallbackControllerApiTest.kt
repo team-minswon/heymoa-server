@@ -33,12 +33,12 @@ class ProjectAnalysisCallbackControllerApiTest(
     private val jdbc: JdbcTemplate,
 ) : AbstractApiTest() {
     @Test
-    fun `TSID 범위를 넘는 callback 경로는 저장 조회 전에 거부합니다`() {
+    fun `없는 요청을 가리키는 callback 경로는 거부합니다`() {
         val body = requireNotNull(
             javaClass.getResource("/fixtures/project-summary-exchange/callback.json"),
         ).readText()
         given().header("X-Internal-Token", "test-internal-token").body(body)
-            .post("/internal/v1/callbacks/project-analyses/ZZZZZZZZZZZZZ").then().statusCode(400)
+            .post("/internal/v1/callbacks/project-analyses/ZZZZZZZZZZZZZ").then().statusCode(404)
     }
 
     @Test

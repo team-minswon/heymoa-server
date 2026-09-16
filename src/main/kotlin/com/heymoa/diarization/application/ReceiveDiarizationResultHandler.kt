@@ -8,7 +8,7 @@ import com.heymoa.diarization.infra.pyannote.dto.DiarizationApiResult
 import com.heymoa.transcription.domain.CaptureContract
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
-import org.springframework.stereotype.Service
+import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
@@ -17,9 +17,12 @@ import java.time.Clock
  *
  * **`provider_job_id` 가 멱등 키다.** 결과가 두 번 와도 turn 이 안 늘고, 그 사이에 사람이
  * 고친 화자 이름도 안 건드린다.
+ *
+ * **Service 가 아니라 Handler 다.** 들어오는 문이 둘이고 그중 하나가 워치독(Service)이라,
+ * Service 로 두면 `Service → Service` 직접 호출이 된다 (rule `architecture`). 둘이 같이 부른다.
  */
-@Service
-class ReceiveDiarizationResultService(
+@Component
+class ReceiveDiarizationResultHandler(
     private val jobRepository: DiarizationJobRepository,
     private val turnRepository: DiarizationTurnRepository,
     private val planFactory: MergePlanFactory,
@@ -30,7 +33,7 @@ class ReceiveDiarizationResultService(
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Transactional
-    operator fun invoke(result: DiarizationApiResult): Boolean {
+    fun receive(result: DiarizationApiResult): Boolean {
         val job = jobRepository.findByProviderJobIdForUpdate(result.jobId) ?: run {
             // 우리가 모르는 잡이다. 200 으로 답해 재전송을 멈춘다 — 재시도해도 결과가 같다
             log.warn("모르는 화자 분리 잡의 결과입니다: providerJobId={}", result.jobId)

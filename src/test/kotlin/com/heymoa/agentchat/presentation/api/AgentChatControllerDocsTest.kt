@@ -356,22 +356,18 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             )
     }
 
-    /** `List<@Size String>` 은 타입 인자 제약이라 조용히 안 물릴 수 있다. 실제로 400 이 나는지 본다. */
+    /**
+     * 범위 상한(20)과 null 원소는 **타입으로 못 막는 자리**라 검증이 본다. 항목의 모양은 안 본다 —
+     * 없는 노트·프로젝트는 접수 뒤 조회가 거른다.
+     */
     @Test
     @WithMockMember
-    fun `범위 상한을 넘거나 id 길이가 13이 아니면 접수 전에 400이다`() {
+    fun `범위 상한을 넘거나 항목이 null 이면 접수 전에 400이다`() {
         val tooMany = (1..21).joinToString(",") { """"${DocsFixtures.NOTE_ID}"""" }
         mockMvc.perform(
             post("/v1/agent-chats/{chatId}/messages", chatId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""{"message":"안녕","noteIds":[$tooMany]}"""),
-        )
-            .andExpect(status().isBadRequest)
-
-        mockMvc.perform(
-            post("/v1/agent-chats/{chatId}/messages", chatId)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("""{"message":"안녕","projectIds":["짧다"]}"""),
         )
             .andExpect(status().isBadRequest)
             .andDo(
@@ -614,8 +610,6 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                                     nullable = true,
                                     contractRequired = true,
                                     pattern = DocsFixtures.TSID_PATTERN,
-                                    minLength = 13,
-                                    maxLength = 13,
                                     example = turnId,
                                 ),
                                 fieldWithPath("data.messages[].role").description(

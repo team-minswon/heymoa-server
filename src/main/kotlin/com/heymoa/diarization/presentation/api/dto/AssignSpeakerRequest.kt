@@ -1,7 +1,6 @@
 package com.heymoa.diarization.presentation.api.dto
 
 import jakarta.validation.constraints.AssertTrue
-import jakarta.validation.constraints.Size
 
 /**
  * 화자 연결 요청 (APP-421 · APP-491).
@@ -21,9 +20,9 @@ import jakarta.validation.constraints.Size
  * 필요해졌다 — 아직 참여자가 아닌 사람에게는 가리킬 참여 기록이 **없다.**
  */
 data class AssignSpeakerRequest(
-    @field:Size(min = 13, max = 13) val participantId: String? = null,
-    @field:Size(min = 13, max = 13) val userId: String? = null,
-    @field:Size(min = 13, max = 13) val guestId: String? = null,
+    val participantId: String? = null,
+    val userId: String? = null,
+    val guestId: String? = null,
 ) {
     /**
      * 둘 이상 보내면 거절한다. 서로 다른 사람을 가리키면 어느 쪽이 맞는지 서버가 고를 근거가 없고,

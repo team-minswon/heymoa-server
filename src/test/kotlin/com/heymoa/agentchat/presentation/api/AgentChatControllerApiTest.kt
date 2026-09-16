@@ -2,13 +2,11 @@ package com.heymoa.agentchat.presentation.api
 
 import com.heymoa.agentchat.application.AgentChatTurnRepository
 import com.heymoa.agentchat.application.StartAgentChatTurnHandler
-import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
-import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.integration.domain.ToolConnection
@@ -16,6 +14,7 @@ import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.integration.infra.TokenEncryptor
 import com.heymoa.integration.infra.persistence.ToolConnectionJpaRepository
 import com.heymoa.support.AbstractApiTest
+import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.AgentChatFrames
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
@@ -39,7 +38,6 @@ import java.util.concurrent.TimeUnit
 
 /** 명령 셋 — 질문·승인·중지 — 과 히스토리. 프레임을 나르는 SSE 는 `AgentChatTurnEventsControllerApiTest` 가 본다. */
 class AgentChatControllerApiTest(
-    private val agentChatJpaRepository: AgentChatJpaRepository,
     private val messageJpaRepository: AgentChatMessageJpaRepository,
     private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
     private val toolConnectionJpaRepository: ToolConnectionJpaRepository,
@@ -51,8 +49,7 @@ class AgentChatControllerApiTest(
 ) : AbstractApiTest() {
     private val ai get() = MockServers.ai
 
-    private fun chat(f: MemberWithNote): String =
-        requireNotNull(agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, null)).id)
+    private fun chat(f: MemberWithNote): String = requireNotNull(fixtures.agentChat(f.userId, f.workspaceId).id)
 
     private fun turn(f: MemberWithNote, chatId: String): String =
         startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
@@ -262,22 +259,10 @@ class AgentChatControllerApiTest(
         val chatId = chat(f)
         waitingApproval(f, chatId)
         ai.enqueue(accepted())
-        val gate = CountDownLatch(1)
-        val pool = Executors.newFixedThreadPool(2)
-        try {
-            val statuses = (1..2).map {
-                pool.submit(
-                    Callable {
-                        gate.await()
-                        resolve(f, chatId).extract().statusCode()
-                    },
-                )
-            }
-            gate.countDown()
-            assertThat(statuses.map { it.get(20, TimeUnit.SECONDS) }).containsExactlyInAnyOrder(202, 404)
-        } finally {
-            pool.shutdownNow()
-        }
+        val approve = { resolve(f, chatId).extract().statusCode() }
+
+        assertThat(runConcurrently(approve, approve).map { it.getOrThrow() })
+            .containsExactlyInAnyOrder(202, 404)
         assertThat(ai.takeRequest(5, TimeUnit.SECONDS)).isNotNull()
         assertThat(ai.takeRequest(300, TimeUnit.MILLISECONDS)).isNull()
     }

@@ -1,6 +1,6 @@
 package com.heymoa.auth.presentation.api
 
-import com.heymoa.common.presentation.api.security.AuthProperties
+import com.heymoa.common.infra.AuthProperties
 import org.springframework.http.ResponseCookie
 import org.springframework.stereotype.Component
 import java.time.Duration

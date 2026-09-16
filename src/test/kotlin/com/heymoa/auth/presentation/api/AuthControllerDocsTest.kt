@@ -36,7 +36,6 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Duration
-import java.time.Instant
 
 @WebMvcTest(AuthController::class)
 @Import(AuthCookieWriter::class)
@@ -60,7 +59,7 @@ class AuthControllerDocsTest : AbstractDocsTest() {
         } returns RefreshTokensResult(
             accessToken = DocsFixtures.ACCESS_TOKEN,
             refreshToken = DocsFixtures.REFRESH_TOKEN,
-            refreshTokenExpiresAt = Instant.now().plus(Duration.ofDays(30)),
+            refreshTokenMaxAge = Duration.ofDays(30),
         )
 
         mockMvc.perform(

@@ -103,10 +103,7 @@ transcript-analysis:
     max-context-segments: 40
     max-context-code-points: 20000
   publish:
-    # 노트 토픽 발행 스위퍼. apply 커밋 직후 한 번(kick)과 아래 주기(tick)로 돈다. 끄면 둘 다 멈추고
-    # REST 정본은 남으며, 미발행 run 은 published_at 이 빈 채 쌓였다가 다시 켜면 흘러간다.
-    # 조건은 bean 생성 시점에만 보므로 끄려면 재시작해야 한다.
-    enabled: ${TRANSCRIPT_ANALYSIS_PUBLISH_ENABLED:true}
+    # 노트 토픽 발행 스위퍼. apply 커밋 직후 한 번(kick)과 아래 주기(tick)로 돈다.
     # kick 이 놓친 것(커밋 뒤 죽음, lock 경합)을 줍는 주기. 죽은 뒤 복구까지의 지연이기도 하다.
     interval: PT5S
     # 한 번에 집는 미발행 run 수. 유입이 이 값을 계속 넘으면 발행 완료 로그의 published 가 batchSize 에 붙는다.
@@ -131,7 +128,6 @@ agent-chat:
   # 살고, 답 없는 대기를 끝내는 것은 「중지」 하나다.
   turn-watchdog:
     interval: PT1S
-    enabled: true
 
 internal-transcript-sync:
   recently-ended-window: 30m
@@ -152,7 +148,6 @@ transcription:
     # 안 닫히므로(워치독은 DB 만 만진다), 더 길게 잡으면 이미 죽은 세션을 업체에 붙잡아 둔
     # 채로 돈을 낸다. 둘을 같이 움직인다
     keepalive:
-      enabled: true
       # 훑는 주기. 임계와 다른 값이어야 최악의 간격이 주기의 두 배가 되지 않는다.
       # 최악은 idle-after + interval 이고 업체 상한(20초) 안에 들어가야 한다
       interval: 3s
@@ -164,7 +159,6 @@ transcription:
       sensitivity: 0.3
       max-delay: 1500ms
   watchdog:
-    enabled: true
     interval: 1m
     # 이 값은 「서버가 죽은 뒤 브라우저가 다시 열 수 있게 되기까지」이기도 하다 (APP-535).
     # 옛 세션이 ACTIVE 로 남아 있는 동안 startSession 이 거절되기 때문이다.
@@ -206,7 +200,6 @@ diarization:
   # 조립 최장 시간보다 넉넉해야 한다. 짧으면 멀쩡히 돌고 있는 조립을 둘이 한다
   lease-duration: 15m
   watchdog:
-    enabled: true
     interval: 1m
     # 제출하고 이만큼 지나도록 webhook 이 안 오면 조회로 주워 온다
     poll-after: 10m
@@ -265,4 +258,6 @@ aws:
       outbound: ${SQS_QUEUE_OUTBOUND:heymoa-outbound}
       media: ${SQS_QUEUE_MEDIA:heymoa-media}
     listener:
+      # 끄면 리스너만 떼고 뜬다. SQS 가 안 닿을 때의 탈출구라 placeholder 를 안 건다 — 빈 문자열이
+      # 들어오면 조용히 꺼진다. 끌 때는 환경변수 AWS_SQS_LISTENER_ENABLED 로 덮는다
       enabled: true

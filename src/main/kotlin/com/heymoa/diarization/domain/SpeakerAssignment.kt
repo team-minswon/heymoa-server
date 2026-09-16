@@ -44,7 +44,6 @@ class SpeakerAssignment private constructor(
         protected set
 
     fun assignTo(participantId: String?, editedByUserId: String) {
-        require(editedByUserId.length == 13) { "수정자 ID는 13자리여야 합니다." }
         this.participantId = participantId
         this.editedByUserId = editedByUserId
     }

@@ -42,7 +42,6 @@ data class DiarizationProperties(
     }
 
     data class WatchdogProperties(
-        val enabled: Boolean,
         val interval: Duration,
         /** 제출하고 이만큼 지나도록 webhook 이 안 오면 조회로 주워 온다. */
         val pollAfter: Duration,

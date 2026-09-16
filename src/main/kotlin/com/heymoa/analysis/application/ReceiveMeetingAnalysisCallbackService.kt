@@ -9,8 +9,8 @@ import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.analysis.infra.MeetingAnalysisLifecycleLog
-import com.heymoa.common.domain.AiResultInvalidException
-import com.heymoa.common.domain.reject
+import com.heymoa.common.application.exception.AiResultInvalidException
+import com.heymoa.common.application.reject
 import com.heymoa.project.application.ProjectKnowledgeRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional

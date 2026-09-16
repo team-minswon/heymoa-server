@@ -2,7 +2,7 @@ package com.heymoa.support.acceptance
 
 import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.project.domain.Project
-import com.heymoa.project.infra.persistence.ProjectJpaRepository
+import com.heymoa.support.fixture.Fixtures
 import com.heymoa.user.domain.User
 import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.domain.WorkspaceMemberRole
@@ -14,13 +14,12 @@ import org.springframework.stereotype.Component
 class NoteSteps(
     private val auth: AcceptanceAuth,
     private val 워크스페이스단계: WorkspaceSteps,
-    private val projectJpaRepository: ProjectJpaRepository,
+    private val fixtures: Fixtures,
     private val noteJpaRepository: NoteJpaRepository,
 ) {
     // ── 준비 ──────────────────────────────────────────────
 
-    fun 프로젝트를_만든다(워크스페이스: Workspace, 이름: String): Project =
-        projectJpaRepository.saveAndFlush(Project.create(requireNotNull(워크스페이스.id), 이름))
+    fun 프로젝트를_만든다(워크스페이스: Workspace, 이름: String): Project = fixtures.project(워크스페이스, 이름)
 
     /**
      * 워크스페이스 · 멤버 · 프로젝트를 갖춘 노트 하나. 흐름의 시작점이 노트인 인수 테스트가 쓴다.

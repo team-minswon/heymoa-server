@@ -2,7 +2,6 @@ package com.heymoa.project.presentation.api.dto
 
 import com.heymoa.project.application.dto.ProjectKnowledgeRelationsQuery
 import com.heymoa.project.application.dto.RelationDirection
-import io.hypersistence.tsid.TSID
 import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotNull
@@ -15,7 +14,7 @@ import jakarta.validation.constraints.Size
  */
 data class ProjectKnowledgeRelationsRequest(
     @field:NotNull @field:Min(0) val approvalVersion: Long? = null,
-    @field:Size(min = 1, message = "확장할 항목이 필요합니다.") val itemId: List<TSID> = emptyList(),
+    @field:Size(min = 1, message = "확장할 항목이 필요합니다.") val itemId: List<String> = emptyList(),
     val direction: RelationDirection = RelationDirection.BOTH,
     val kind: List<String> = emptyList(),
     @field:NotNull @field:Min(1) val hops: Int? = null,
@@ -30,7 +29,7 @@ data class ProjectKnowledgeRelationsRequest(
 
     fun toQuery() = ProjectKnowledgeRelationsQuery(
         checkNotNull(approvalVersion),
-        itemId.map { it.toString() },
+        itemId,
         direction,
         kind,
         checkNotNull(hops),

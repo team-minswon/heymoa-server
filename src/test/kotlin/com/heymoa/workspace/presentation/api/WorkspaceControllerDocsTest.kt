@@ -207,22 +207,6 @@ class WorkspaceControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
-    fun `워크스페이스 식별자가 유효하지 않으면 잘못된 요청을 응답한다`() {
-        mockMvc.perform(get("/v1/workspaces/{workspaceId}", "short").accept(MediaType.APPLICATION_JSON))
-            .andExpect(status().isBadRequest)
-            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
-            .andDo(
-                documentError(
-                    identifier = "getWorkspace_BadRequest",
-                    summary = "워크스페이스 조회",
-                    description = "현재 사용자가 참여 중인 워크스페이스를 조회한다.",
-                    pathParameters = listOf(workspaceIdParameter()),
-                ),
-            )
-    }
-
-    @Test
-    @WithMockMember
     fun `워크스페이스를 찾을 수 없으면 핵심 예외를 응답한다`() {
         every {
             getWorkspaceService(DocsFixtures.MEMBER_ID, DocsFixtures.WORKSPACE_ID)
@@ -468,8 +452,6 @@ class WorkspaceControllerDocsTest : AbstractDocsTest() {
             JsonFieldType.STRING,
             example = DocsFixtures.WORKSPACE_ID,
             pattern = DocsFixtures.TSID_PATTERN,
-            minLength = 13,
-            maxLength = 13,
         )
 
     private fun workspaceIdParameter() = parameterWithName("workspaceId")
@@ -477,8 +459,6 @@ class WorkspaceControllerDocsTest : AbstractDocsTest() {
         .docsParameter(
             example = DocsFixtures.WORKSPACE_ID,
             pattern = DocsFixtures.TSID_PATTERN,
-            minLength = 13,
-            maxLength = 13,
         )
 
     private fun createWorkspaceResult() = CreateWorkspaceResult(

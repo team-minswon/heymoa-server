@@ -18,8 +18,6 @@ interface DiarizationJobJpaRepository : JpaRepository<DiarizationJob, String> {
     @EntityGraph(attributePaths = ["mappings"])
     fun findByNoteId(noteId: String): DiarizationJob?
 
-    fun findByProviderJobId(providerJobId: String): DiarizationJob?
-
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select j from DiarizationJob j where j.providerJobId = :providerJobId")
     fun findByProviderJobIdForUpdate(@Param("providerJobId") providerJobId: String): DiarizationJob?

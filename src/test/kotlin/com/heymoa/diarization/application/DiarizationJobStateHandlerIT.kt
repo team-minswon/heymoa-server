@@ -4,6 +4,7 @@ import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.domain.DiarizationStage
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -44,11 +45,9 @@ class DiarizationJobStateHandlerIT(
     @Test
     fun `두 스레드가 같은 잡을 안 집는다`() {
         readyJob()
-        val pool = Executors.newFixedThreadPool(2)
+        val claim = { handler.claim() }
 
-        val claims = (1..2).map { pool.submit<DiarizationJobStateHandler.Claimed?> { handler.claim() } }
-            .map { it.get(10, TimeUnit.SECONDS) }
-        pool.shutdown()
+        val claims = runConcurrently(claim, claim).map { it.getOrThrow() }
 
         // 하나는 집고 하나는 빈손이어야 한다. 둘 다 집으면 같은 회의를 두 번 제출한다
         assertThat(claims.filterNotNull()).hasSize(1)

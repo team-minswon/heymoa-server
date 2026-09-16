@@ -11,10 +11,19 @@ import com.heymoa.support.fixture.TestTsid
 import com.heymoa.support.stomp.NoteTopicSocket
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.RepeatedTest
+import org.junit.jupiter.api.Test
 import java.time.Duration
 
 class ProposalRecoveryAcceptanceTest(private val 후보: ProposalSteps, private val objectMapper: ObjectMapper) :
     AbstractAcceptanceTest() {
+    /**
+     * **여기만 반복한다.** 이 검사는 구독을 닫고 다시 여는 유일한 자리이고, 닫기는 STOMP
+     * `DISCONNECT` 가 서버에 닿는 시점에 달려 있어 회차마다 다른 순서로 돈다. 2·3회차는 앞
+     * 회차가 남긴 구독 상태 위에서 도는 셈이라, 해지가 새면 「replay 하지 않는다」가 그때
+     * 뒤집힌다. 형제 둘은 구독을 닫지 않아 반복이 새로 밟는 경로가 없어 `@Test` 로 내렸다.
+     *
+     * 반복이 실패를 낸 기록은 아직 없다. 한 번이라도 나면 그 회차 번호를 여기 적는다.
+     */
     @RepeatedTest(3)
     fun `재연결은 과거 event를 replay하지 않고 REST 뒤 새 판을 이어 받는다`() {
         val 준비 = 후보.후보원장을_준비한다()
@@ -52,7 +61,7 @@ class ProposalRecoveryAcceptanceTest(private val 후보: ProposalSteps, private 
         }
     }
 
-    @RepeatedTest(3)
+    @Test
     fun `REAFFIRM은 판 event 없이 run 과 REST 인용만 보강한다`() {
         val 준비 = 후보.후보원장을_준비한다()
 
@@ -80,7 +89,7 @@ class ProposalRecoveryAcceptanceTest(private val 후보: ProposalSteps, private 
         }
     }
 
-    @RepeatedTest(3)
+    @Test
     fun `멤버십을 잃으면 REST는 존재를 숨기고 기존 topic 구독도 끊긴다`() {
         val 준비 = 후보.후보원장을_준비한다()
 

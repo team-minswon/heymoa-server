@@ -16,9 +16,7 @@ import com.heymoa.proposal.domain.operation.ProposalDelta
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.application.TranscriptSegmentRepository
-import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
-import com.heymoa.transcription.domain.TranscriptionSession
 import io.hypersistence.tsid.TSID
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
@@ -31,7 +29,6 @@ class MeetingReviewControllerApiTest(
     private val notes: NoteRepository,
     private val add: AddMeetingReviewItemService,
     private val get: GetMeetingReviewService,
-    private val sessions: TranscriptionSessionRepository,
     private val segments: TranscriptSegmentRepository,
     private val proposals: ProposalViewerQueryDao,
     private val apply: ApplyTranscriptAnalysisRunService,
@@ -47,7 +44,7 @@ class MeetingReviewControllerApiTest(
         f.note.startMeetingBy(f.userId)
         f.note.endMeetingBy(f.userId, Instant.now())
         notes.save(f.note)
-        val session = sessions.save(TranscriptionSession.create(f.noteId, Instant.now()))
+        val session = fixtures.session(f.noteId)
         val segment = TranscriptSegment.create(requireNotNull(session.id), f.noteId, 1, "결정을 바꿉니다", 0, 1_000)
         val segmentId = requireNotNull(segments.save(segment).id)
         val citation = Citation(segmentId, CitationRole.SUPPORTS, "{}")
@@ -111,7 +108,7 @@ class MeetingReviewControllerApiTest(
         val path = "/v1/notes/${f.noteId}/meeting-review"
         for (invalid in listOf("not-a-tsid", "ZZZZZZZZZZZZZ")) {
             given().cookie(cookieName(), accessToken(f.user))
-                .get("/v1/notes/$invalid/meeting-review").then().statusCode(400)
+                .get("/v1/notes/$invalid/meeting-review").then().statusCode(404)
         }
         given().cookie(cookieName(), accessToken(f.user)).get(path).then().statusCode(404)
         f.note.startMeetingBy(f.userId)
@@ -182,7 +179,7 @@ class MeetingReviewControllerApiTest(
         f.note.startMeetingBy(f.userId)
         f.note.endMeetingBy(f.userId, Instant.now())
         notes.save(f.note)
-        val session = sessions.save(TranscriptionSession.create(f.noteId, Instant.now()))
+        val session = fixtures.session(f.noteId)
         val segment = TranscriptSegment.create(requireNotNull(session.id), f.noteId, 1, "금요일까지 합니다", 0, 1_000)
         segments.save(segment.apply { assignSpeaker("S1") })
         val review = fixtures.meetingReview(f.noteId)

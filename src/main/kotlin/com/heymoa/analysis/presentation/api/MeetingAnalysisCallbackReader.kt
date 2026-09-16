@@ -19,8 +19,8 @@ import com.heymoa.analysis.infra.ai.dto.MeetingAnalysisReceiptPayload
 import com.heymoa.analysis.presentation.api.dto.MeetingEvaluationResultRequest
 import com.heymoa.analysis.presentation.api.dto.MeetingRelationsResultRequest
 import com.heymoa.analysis.presentation.api.dto.MeetingSummaryResultRequest
-import com.heymoa.common.domain.AiResultInvalidException
-import com.heymoa.common.domain.reject
+import com.heymoa.common.application.exception.AiResultInvalidException
+import com.heymoa.common.application.reject
 import com.heymoa.common.infra.ai.heymoaAiReader
 import com.heymoa.common.infra.ai.receivedAiResult
 import com.heymoa.common.infra.ai.storedAiResult

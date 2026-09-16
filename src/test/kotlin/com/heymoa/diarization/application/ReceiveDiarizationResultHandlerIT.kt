@@ -20,8 +20,8 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 
-class ReceiveDiarizationResultServiceIT(
-    private val service: ReceiveDiarizationResultService,
+class ReceiveDiarizationResultHandlerIT(
+    private val handler: ReceiveDiarizationResultHandler,
     private val fixtures: Fixtures,
     private val jobs: DiarizationJobRepository,
     private val turns: DiarizationTurnRepository,
@@ -63,7 +63,7 @@ class ReceiveDiarizationResultServiceIT(
 
         assertThatThrownBy {
             TransactionTemplate(transactionManager).executeWithoutResult {
-                assertThat(service(response)).isTrue()
+                assertThat(handler.receive(response)).isTrue()
                 entityManager.flush()
                 assertThat(segments.findByNoteIdAndId(noteId, segmentId)?.speakerLabel).isEqualTo("A")
                 assertThat(jobs.findByNoteId(noteId)?.mappingResult).hasSize(1)

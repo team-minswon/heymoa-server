@@ -1,4 +1,6 @@
-package com.heymoa.common.domain
+package com.heymoa.common.application
+
+import com.heymoa.common.domain.BaseException
 
 /**
  * 깨진 규칙만 걸러 한 번에 던집니다. 규칙은 enum 사유이고 예외가 그 목록을 들고 갑니다.

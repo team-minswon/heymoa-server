@@ -1,3 +1,12 @@
+# **여기서는 아무것도 검증하지 않는다.** 이 표를 읽는 검사가 server 에 없다.
+#
+# 정본은 docs `projects/PRO-33-회의-중-맥락-연결/spec/APP-453/docs/payload-hash-v1.yml` 이고
+# 구현은 heymoa-ai 쪽이다 (`live` 스키마의 `payload_hash`). server 는 이 값을 밖으로 내보내지
+# 않는 것만 지킨다 — `InternalTranscriptAnalysisControllerDocsTest` 의 `payloadHash` 부재 단언.
+#
+# 형제 `contracts/meeting-analysis/*` 는 검사가 실제로 읽는다. 그래서 이 파일도 읽히는 것처럼
+# 보인다 — 그 오해를 끊으려고 이 머리말이 있다.
+
 schemaVersion: 1
 algorithm: SHA-256
 canonicalization: RFC-8785-JCS

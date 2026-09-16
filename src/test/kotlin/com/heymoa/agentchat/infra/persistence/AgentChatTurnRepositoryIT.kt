@@ -7,6 +7,7 @@ import com.heymoa.agentchat.domain.AgentChatTurn
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -35,7 +36,7 @@ class AgentChatTurnRepositoryIT(
 ) : AbstractIntegrationTest() {
     private fun newChatId(): String {
         val f = fixtures.memberWithNote()
-        return requireNotNull(agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, "대화")).id)
+        return requireNotNull(fixtures.agentChat(f.userId, f.workspaceId, "대화").id)
     }
 
     private fun startTurn(chatId: String): String = requireNotNull(repository.save(AgentChatTurn.start(chatId)).id)
@@ -65,25 +66,12 @@ class AgentChatTurnRepositoryIT(
     @Test
     fun `취소와 워치독이 동시에 닿아도 굳히는 쪽은 하나다`() {
         val turnId = startTurn(newChatId())
-        val gate = CountDownLatch(1)
-        val pool = Executors.newFixedThreadPool(2)
-        try {
-            val futures = listOf(
-                Callable {
-                    gate.await()
-                    repository.settle(turnId, AgentChatTurnStatus.CANCELLED, null, Instant.now())
-                },
-                Callable {
-                    gate.await()
-                    repository.settle(turnId, AgentChatTurnStatus.FAILED, TurnFailureCode.TURN_TIMEOUT, Instant.now())
-                },
-            ).map { pool.submit(it) }
-            gate.countDown()
+        val results = runConcurrently(
+            { repository.settle(turnId, AgentChatTurnStatus.CANCELLED, null, Instant.now()) },
+            { repository.settle(turnId, AgentChatTurnStatus.FAILED, TurnFailureCode.TURN_TIMEOUT, Instant.now()) },
+        )
 
-            assertThat(futures.count { it.get(10, TimeUnit.SECONDS) }).isEqualTo(1)
-        } finally {
-            pool.shutdownNow()
-        }
+        assertThat(results.count { it.getOrThrow() }).isEqualTo(1)
     }
 
     /** 승인 대기가 대화를 잠그는 유일한 탈출구다. `IN_PROGRESS`만 받으면 막다른 골목이 된다. */

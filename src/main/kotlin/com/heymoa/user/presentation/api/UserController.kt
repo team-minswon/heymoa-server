@@ -17,9 +17,6 @@ class UserController(private val getCurrentUserInfoService: GetCurrentUserInfoSe
         @AuthenticationPrincipal principal: UserPrincipal,
     ): ResponseEntity<AppResponse<CurrentUserInfoResponse>> {
         val projection = getCurrentUserInfoService(userId = principal.userId)
-        val response = CurrentUserInfoResponse.from(projection)
-        val body = AppResponse.success(response)
-
-        return ResponseEntity.ok(body)
+        return ResponseEntity.ok(AppResponse.success(CurrentUserInfoResponse.from(projection)))
     }
 }

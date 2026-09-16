@@ -2,7 +2,6 @@ package com.heymoa.project.domain
 
 import com.heymoa.common.domain.singleLine
 import com.heymoa.common.infra.persistence.AuditableEntity
-import io.hypersistence.tsid.TSID
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
@@ -37,10 +36,6 @@ class Project private constructor(
     @Column(nullable = false)
     var approvalVersion: Long = 0
         protected set
-
-    init {
-        require(TSID.isValid(workspaceId)) { "워크스페이스 ID는 13자리여야 합니다." }
-    }
 
     /** 설명이 바뀌면 판을 올리고 true 를 돌려줍니다. 이름만 바뀌면 판은 그대로입니다. */
     fun update(name: String, description: String?): Boolean {

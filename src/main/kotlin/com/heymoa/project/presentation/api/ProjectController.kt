@@ -12,7 +12,6 @@ import com.heymoa.project.application.dto.UpdateProjectCommand
 import com.heymoa.project.presentation.api.dto.ProjectListResponse
 import com.heymoa.project.presentation.api.dto.ProjectRequest
 import com.heymoa.project.presentation.api.dto.ProjectResponse
-import io.hypersistence.tsid.TSID
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -36,71 +35,59 @@ class ProjectController(
     @PostMapping("/v1/workspaces/{workspaceId}/projects")
     fun createProject(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable workspaceId: TSID,
+        @PathVariable workspaceId: String,
         @Valid @RequestBody request: ProjectRequest,
     ): ResponseEntity<AppResponse<ProjectResponse>> {
-        val command = CreateProjectCommand(principal.userId, workspaceId.toString(), request.name, request.description)
+        val command = CreateProjectCommand(principal.userId, workspaceId, request.name, request.description)
         val result = createProjectService(command)
-        val response = ProjectResponse.from(result)
-        val body = AppResponse.success(response)
-
-        return ResponseEntity.status(HttpStatus.CREATED).body(body)
+        return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(ProjectResponse.from(result)))
     }
 
     @GetMapping("/v1/workspaces/{workspaceId}/projects")
     fun getProjects(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable workspaceId: TSID,
+        @PathVariable workspaceId: String,
     ): ResponseEntity<AppResponse<ProjectListResponse>> {
-        val results = getProjectsService(principal.userId, workspaceId.toString())
+        val results = getProjectsService(principal.userId, workspaceId)
         val projects = results.map(ProjectResponse::from)
-        val response = ProjectListResponse(projects)
-        val body = AppResponse.success(response)
-
-        return ResponseEntity.ok(body)
+        return ResponseEntity.ok(AppResponse.success(ProjectListResponse(projects)))
     }
 
     @GetMapping("/v1/workspaces/{workspaceId}/projects/{projectId}")
     fun getProject(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable workspaceId: TSID,
-        @PathVariable projectId: TSID,
+        @PathVariable workspaceId: String,
+        @PathVariable projectId: String,
     ): ResponseEntity<AppResponse<ProjectResponse>> {
-        val result = getProjectService(principal.userId, workspaceId.toString(), projectId.toString())
-        val response = ProjectResponse.from(result)
-        val body = AppResponse.success(response)
-
-        return ResponseEntity.ok(body)
+        val result = getProjectService(principal.userId, workspaceId, projectId)
+        return ResponseEntity.ok(AppResponse.success(ProjectResponse.from(result)))
     }
 
     @PutMapping("/v1/workspaces/{workspaceId}/projects/{projectId}")
     fun updateProject(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable workspaceId: TSID,
-        @PathVariable projectId: TSID,
+        @PathVariable workspaceId: String,
+        @PathVariable projectId: String,
         @Valid @RequestBody request: ProjectRequest,
     ): ResponseEntity<AppResponse<ProjectResponse>> {
         val command = UpdateProjectCommand(
             principal.userId,
-            workspaceId.toString(),
-            projectId.toString(),
+            workspaceId,
+            projectId,
             request.name,
             request.description,
         )
         val result = updateProjectService(command)
-        val response = ProjectResponse.from(result)
-        val body = AppResponse.success(response)
-
-        return ResponseEntity.ok(body)
+        return ResponseEntity.ok(AppResponse.success(ProjectResponse.from(result)))
     }
 
     @DeleteMapping("/v1/workspaces/{workspaceId}/projects/{projectId}")
     fun deleteProject(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable workspaceId: TSID,
-        @PathVariable projectId: TSID,
+        @PathVariable workspaceId: String,
+        @PathVariable projectId: String,
     ): ResponseEntity<Void> {
-        deleteProjectService(principal.userId, workspaceId.toString(), projectId.toString())
+        deleteProjectService(principal.userId, workspaceId, projectId)
         return ResponseEntity.noContent().build()
     }
 }

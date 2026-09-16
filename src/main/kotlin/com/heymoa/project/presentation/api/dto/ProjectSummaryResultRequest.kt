@@ -3,7 +3,6 @@ package com.heymoa.project.presentation.api.dto
 import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonSubTypes
 import com.fasterxml.jackson.annotation.JsonTypeInfo
-import com.heymoa.common.presentation.api.validation.Tsid
 import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.ProjectSummaryContent
 import com.heymoa.project.domain.ProjectSummarySection
@@ -62,11 +61,7 @@ data class ProjectSummaryResultRequest(
         }
     }
 
-    data class Reference(
-        val type: ProjectSummarySourceType,
-        @field:Tsid val itemId: String,
-        @field:Min(1) val revision: Long,
-    ) {
+    data class Reference(val type: ProjectSummarySourceType, val itemId: String, @field:Min(1) val revision: Long) {
         @JsonIgnore
         @AssertTrue
         fun isApproved() = type == ProjectSummarySourceType.APPROVED

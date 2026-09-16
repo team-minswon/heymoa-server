@@ -1,12 +1,9 @@
 package com.heymoa.support.acceptance
 
+import com.heymoa.support.fixture.Fixtures
 import com.heymoa.user.domain.User
-import com.heymoa.user.infra.persistence.UserJpaRepository
 import com.heymoa.workspace.domain.Workspace
-import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
-import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
-import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import io.restassured.response.ValidatableResponse
 import org.springframework.stereotype.Component
 
@@ -18,28 +15,26 @@ import org.springframework.stereotype.Component
  * 읽는 순간 보여야 한다.
  */
 @Component
-class WorkspaceSteps(
-    private val auth: AcceptanceAuth,
-    private val workspaceJpaRepository: WorkspaceJpaRepository,
-    private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
-    private val userJpaRepository: UserJpaRepository,
-) {
+class WorkspaceSteps(private val auth: AcceptanceAuth, private val fixtures: Fixtures) {
     // ── 준비 ──────────────────────────────────────────────
 
-    fun 워크스페이스를_만든다(이름: String): Workspace = workspaceJpaRepository.saveAndFlush(Workspace.create(이름))
+    fun 워크스페이스를_만든다(이름: String): Workspace = fixtures.workspace(이름)
 
-    /** 자기 워크스페이스를 가진 사용자를 만들고 그 워크스페이스의 ADMIN으로 넣는다. */
+    /**
+     * 자기 워크스페이스를 가진 사용자를 만들고 그 워크스페이스의 ADMIN으로 넣는다.
+     *
+     * **`Fixtures.user` 로 통째 위임하지 않는다** — 개인 홈 워크스페이스와 그 ADMIN 참여가
+     * 사라진다. 세 줄이 각각 조각으로 내려갔을 뿐 이 조합은 여기에만 있다.
+     */
     fun 사용자를_만든다(이름: String, 이메일: String): User {
         val 개인_워크스페이스 = 워크스페이스를_만든다("$이름 홈")
-        val 사용자 = userJpaRepository.saveAndFlush(User(이름, 이메일, null))
+        val 사용자 = fixtures.user(이름, 이메일)
         참여시킨다(개인_워크스페이스, 사용자, WorkspaceMemberRole.ADMIN)
         return 사용자
     }
 
     fun 참여시킨다(워크스페이스: Workspace, 사용자: User, 역할: WorkspaceMemberRole) {
-        workspaceMemberJpaRepository.saveAndFlush(
-            WorkspaceMember(requireNotNull(워크스페이스.id), requireNotNull(사용자.id), 역할),
-        )
+        fixtures.member(워크스페이스, 사용자, 역할)
     }
 
     // ── 실행 ──────────────────────────────────────────────

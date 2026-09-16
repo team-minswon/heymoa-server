@@ -60,8 +60,6 @@ class DiarizationSteps(
     fun 업체에_제출된_잡을_만든다(노트ID: String, 업체잡ID: String) {
         jobRepository.save(
             DiarizationJob.create(노트ID).apply {
-                startAssembling("acceptance", clock.instant().plusSeconds(600))
-                recordMerged("notes/$노트ID/merged/x.flac", 16_000, false)
                 recordSubmitted(업체잡ID, clock.instant())
             },
         )

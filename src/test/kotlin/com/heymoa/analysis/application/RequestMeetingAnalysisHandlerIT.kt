@@ -8,9 +8,7 @@ import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.support.mockserver.MockServers
 import com.heymoa.transcription.application.TranscriptSegmentRepository
-import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
-import com.heymoa.transcription.domain.TranscriptionSession
 import io.hypersistence.tsid.TSID
 import okhttp3.mockwebserver.MockResponse
 import org.assertj.core.api.Assertions.assertThat
@@ -22,7 +20,6 @@ class RequestMeetingAnalysisHandlerIT(
     private val handler: RequestMeetingAnalysisHandler,
     private val requests: MeetingAnalysisRequestRepository,
     private val notes: NoteRepository,
-    private val sessions: TranscriptionSessionRepository,
     private val segments: TranscriptSegmentRepository,
     private val apply: ApplyTranscriptAnalysisRunService,
     private val fixtures: Fixtures,
@@ -55,7 +52,7 @@ class RequestMeetingAnalysisHandlerIT(
     @Test
     fun `종료 경계까지 발화가 반영되기 전에는 요청하지 않고 반영되면 요청한다`() {
         val f = endedMeeting()
-        val session = requireNotNull(sessions.save(TranscriptionSession.create(f.noteId, Instant.now())).id)
+        val session = requireNotNull(fixtures.session(f.noteId).id)
         segments.save(TranscriptSegment.create(session, f.noteId, 1, "발화", 0, 1_000))
 
         assertThat(handler.request(f.noteId)).isNull()

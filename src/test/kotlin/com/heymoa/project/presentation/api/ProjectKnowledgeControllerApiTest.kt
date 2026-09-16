@@ -26,9 +26,7 @@ import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.application.TranscriptSegmentRepository
-import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
-import com.heymoa.transcription.domain.TranscriptionSession
 import io.hypersistence.tsid.TSID
 import io.restassured.RestAssured.given
 import io.restassured.filter.Filter
@@ -51,26 +49,9 @@ class ProjectKnowledgeControllerApiTest(
     private val summaries: ProjectConceptSummaryRepository,
     private val requests: ProjectAnalysisRequestRepository,
     private val statements: ProjectSummaryStatementRepository,
-    private val sessions: TranscriptionSessionRepository,
     private val segments: TranscriptSegmentRepository,
     private val transactions: PlatformTransactionManager,
 ) : AbstractApiTest() {
-    @Test
-    fun `TSID 범위를 넘는 경로와 조회 식별자는 요청 경계에서 거부합니다`() {
-        val f = fixtures.memberWithNote()
-        val invalid = "ZZZZZZZZZZZZZ"
-        assertThat(TSID.isValid(invalid)).isFalse()
-        given().header("X-Internal-Token", "test-internal-token")
-            .queryParams("workspaceId", f.workspaceId, "requestedBy", f.userId)
-            .get("/internal/v1/projects/$invalid/knowledge/items").then().statusCode(400)
-        for (parameter in listOf("workspaceId", "requestedBy", "afterItemId")) {
-            val query = mutableMapOf("workspaceId" to f.workspaceId, "requestedBy" to f.userId)
-            query[parameter] = invalid
-            given().header("X-Internal-Token", "test-internal-token").queryParams(query)
-                .get("/internal/v1/projects/${f.projectId}/knowledge/items").then().statusCode(400)
-        }
-    }
-
     @Test
     fun `목록은 노드와 할 일을 같은 승인 판으로 이어 읽고 변경된 판과 외부 cursor를 거부합니다`() {
         val f = fixtures.memberWithNote()
@@ -145,7 +126,7 @@ class ProjectKnowledgeControllerApiTest(
     fun `상세 관계와 근거는 서로 독립된 전체 집합에서 이어 읽습니다`() {
         val f = fixtures.memberWithNote()
         val approval = fixtures.meetingApproval(f)
-        val session = sessions.save(TranscriptionSession.create(f.noteId, Instant.now()))
+        val session = fixtures.session(f.noteId)
         val proof = (1..3).map { sequence ->
             val segment = segments.save(
                 TranscriptSegment.create(

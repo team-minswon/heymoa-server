@@ -220,24 +220,6 @@ class TranscriptControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
-    fun `노트 식별자가 유효하지 않으면 잘못된 요청을 응답한다`() {
-        mockMvc.perform(get("/v1/notes/{noteId}/transcript", "short").accept(MediaType.APPLICATION_JSON))
-            .andExpect(status().isBadRequest)
-            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
-            .andDo(
-                document(
-                    identifier = "getNoteTranscript_BadRequest",
-                    resourceDetails = transcriptResource("AppErrorResponse"),
-                    snippets = arrayOf(
-                        pathParameters(noteIdParameter()),
-                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
-                    ),
-                ),
-            )
-    }
-
-    @Test
-    @WithMockMember
     fun `전사 조회의 찾을 수 없음 예외를 구분해 응답한다`() {
         val cases = listOf(
             Triple(NoteNotFoundException(), "NOTE_NOT_FOUND", "NoteNotFoundException"),

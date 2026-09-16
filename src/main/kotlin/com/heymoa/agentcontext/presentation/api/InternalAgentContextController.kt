@@ -5,7 +5,6 @@ import com.heymoa.agentcontext.application.GetInternalWorkspaceNotesService
 import com.heymoa.agentcontext.presentation.api.dto.InternalNoteContextResponse
 import com.heymoa.agentcontext.presentation.api.dto.InternalWorkspaceNotesResponse
 import com.heymoa.common.presentation.api.response.AppResponse
-import jakarta.validation.constraints.Size
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -20,16 +19,14 @@ class InternalAgentContextController(
 ) {
     @GetMapping("/internal/v1/workspaces/{workspaceId}/notes")
     fun workspaceNotes(
-        @PathVariable @Size(min = 13, max = 13) workspaceId: String,
+        @PathVariable workspaceId: String,
     ): ResponseEntity<AppResponse<InternalWorkspaceNotesResponse>> {
         val notes = InternalWorkspaceNotesResponse.from(getInternalWorkspaceNotesService(workspaceId))
         return ResponseEntity.ok(AppResponse.success(notes))
     }
 
     @GetMapping("/internal/v1/notes/{noteId}/context")
-    fun noteContext(
-        @PathVariable @Size(min = 13, max = 13) noteId: String,
-    ): ResponseEntity<AppResponse<InternalNoteContextResponse>> {
+    fun noteContext(@PathVariable noteId: String): ResponseEntity<AppResponse<InternalNoteContextResponse>> {
         val context = InternalNoteContextResponse.from(getInternalNoteContextService(noteId))
         return ResponseEntity.ok(AppResponse.success(context))
     }

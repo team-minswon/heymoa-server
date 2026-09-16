@@ -236,38 +236,6 @@ class NoteControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
-    fun `노트 경로 식별자가 유효하지 않으면 잘못된 요청을 응답한다`() {
-        mockMvc.perform(
-            get("/v1/projects/{projectId}/notes", "short").accept(MediaType.APPLICATION_JSON),
-        ).andDocumentError(
-            400,
-            "BAD_REQUEST",
-            "getNotes_BadRequest",
-            "노트 목록 조회",
-            "프로젝트의 노트 목록을 조회한다. 회의를 기록하기 시작한 시각 내림차순이고, 한 번도 기록하지 않은 노트는 만든 시각으로 선다.",
-            pathParameters = listOf(projectIdParameter()),
-        )
-        mockMvc.perform(get("/v1/notes/{noteId}", "short").accept(MediaType.APPLICATION_JSON))
-            .andDocumentError(
-                400,
-                "BAD_REQUEST",
-                "getNote_BadRequest",
-                "노트 조회",
-                "노트의 기본 정보를 조회한다.",
-                pathParameters = listOf(noteIdParameter()),
-            )
-        performDeleteNote(noteId = "short").andDocumentError(
-            400,
-            "BAD_REQUEST",
-            "deleteNote_BadRequest",
-            "노트 삭제",
-            "노트를 삭제한다. 전사·요약·채팅이 함께 사라지며 되돌릴 수 없다.",
-            pathParameters = listOf(noteIdParameter()),
-        )
-    }
-
-    @Test
-    @WithMockMember
     fun `프로젝트 노트 API의 찾을 수 없음 예외를 구분해 응답한다`() {
         val cases = listOf(
             Triple(ProjectNotFoundException(), "PROJECT_NOT_FOUND", "ProjectNotFoundException"),
@@ -537,8 +505,6 @@ class NoteControllerDocsTest : AbstractDocsTest() {
                 contractRequired = true,
                 example = DocsFixtures.MEMBER_ID,
                 pattern = DocsFixtures.TSID_PATTERN,
-                minLength = 13,
-                maxLength = 13,
             ),
         fieldWithPath("$prefix.meetingStartedBy.name").optional()
             .description("회의 시작자 이름")

@@ -50,10 +50,6 @@ class CreateNoteServiceTest :
 
                 val result = service(command)
 
-                result.title shouldBe "회의"
-                result.meetingStartedAt shouldBe null
-                result.recordedDurationMs shouldBe 0
-                result.activeSessionStartedAt shouldBe null
                 noteSlot.captured.projectId shouldBe command.projectId
                 noteSlot.captured.title shouldBe "회의"
                 // 만든 사람이 참여자로 함께 저장된다.

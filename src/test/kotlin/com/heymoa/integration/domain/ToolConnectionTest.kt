@@ -30,18 +30,6 @@ class ToolConnectionTest :
                 connection.scope shouldBe "read write"
             }
 
-            it("열세 자리가 아닌 워크스페이스 ID를 거부한다") {
-                shouldThrow<IllegalArgumentException> {
-                    ToolConnection.create("short", ToolProvider.GITHUB, userId, "a", null, null, null)
-                }
-            }
-
-            it("열세 자리가 아닌 유저 ID를 거부한다") {
-                shouldThrow<IllegalArgumentException> {
-                    ToolConnection.create(workspaceId, ToolProvider.GITHUB, "short", "a", null, null, null)
-                }
-            }
-
             it("빈 access token을 거부한다") {
                 shouldThrow<IllegalArgumentException> {
                     ToolConnection.create(workspaceId, ToolProvider.GITHUB, userId, "", null, null, null)

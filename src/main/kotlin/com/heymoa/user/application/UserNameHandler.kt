@@ -7,7 +7,4 @@ import org.springframework.stereotype.Component
 @Component
 class UserNameHandler(private val userRepository: UserRepository) {
     fun requireName(userId: String): String = userRepository.findById(userId)?.name ?: throw UserNotFoundException()
-
-    /** 존재하지 않으면 null. 표시용 부가 정보라 없어도 요청이 실패하지 않는 경로에서 쓴다. */
-    fun findName(userId: String): String? = userRepository.findById(userId)?.name
 }

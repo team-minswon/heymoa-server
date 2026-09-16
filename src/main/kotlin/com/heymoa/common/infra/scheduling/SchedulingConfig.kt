@@ -2,11 +2,11 @@ package com.heymoa.common.infra.scheduling
 
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.context.annotation.Profile
 import org.springframework.scheduling.annotation.EnableScheduling
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler
 
 @Configuration
-@EnableScheduling
 class SchedulingConfig {
     /**
      * 앱 전체의 `@Scheduled` 기본 풀이다. 빈 이름이 `taskScheduler` 라 Spring 기본 빈을 덮는다.
@@ -24,4 +24,18 @@ class SchedulingConfig {
         poolSize = 4
         setThreadNamePrefix("application-scheduler-")
     }
+
+    /**
+     * `@Scheduled` 를 실제로 등록하는 유일한 자리. **검사에서는 안 뜬다** — 시계가 검사 경계를
+     * 넘어 돌면 표를 비우는 TRUNCATE 와 부딪히고, 그 실패는 재현이 안 된다. 스케줄러마다 끄는
+     * 플래그를 두는 대신 여기 하나를 가른다.
+     *
+     * **풀은 그대로 남는다.** 위 `taskScheduler` 는 이 설정 밖에 있어서, 커밋 직후 kick 처럼
+     * 풀에 직접 얹는 경로는 검사에서도 그대로 돈다. 여기 같이 뒀으면 Spring Boot 의 대체 빈도
+     * 안 뜬다 — `TaskSchedulingAutoConfiguration` 이 `@Scheduled` 처리기의 존재를 조건으로 건다.
+     */
+    @Configuration
+    @Profile("!test")
+    @EnableScheduling
+    class Enable
 }

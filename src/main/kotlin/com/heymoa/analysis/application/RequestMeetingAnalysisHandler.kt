@@ -1,7 +1,7 @@
 package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.dto.MeetingAnalysisSource
-import com.heymoa.common.domain.AiResultInvalidException
+import com.heymoa.common.application.exception.AiResultInvalidException
 import com.heymoa.diarization.application.DiarizationJobRepository
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.application.NoteRepository

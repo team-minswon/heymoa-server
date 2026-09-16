@@ -9,7 +9,6 @@ import com.heymoa.analysis.presentation.api.dto.MeetingAnalysisFlowResponse
 import com.heymoa.analysis.presentation.api.dto.MeetingAnalysisRequestResponse
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
-import io.hypersistence.tsid.TSID
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -28,9 +27,9 @@ class AnalysisController(
     @PostMapping("/v1/notes/{noteId}/meeting-end")
     fun endMeeting(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable noteId: TSID,
+        @PathVariable noteId: String,
     ): ResponseEntity<Void> {
-        endMeetingService(principal.userId, noteId.toString())
+        endMeetingService(principal.userId, noteId)
         return ResponseEntity.noContent().build()
     }
 
@@ -38,30 +37,30 @@ class AnalysisController(
     @GetMapping("/v1/notes/{noteId}/analyses/flow")
     fun getAnalysisFlow(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable noteId: TSID,
+        @PathVariable noteId: String,
     ): ResponseEntity<AppResponse<MeetingAnalysisFlowResponse>> {
-        val status = getAnalysisFlowService(principal.userId, noteId.toString())
-        return ResponseEntity.ok(AppResponse.success(MeetingAnalysisFlowResponse(noteId.toString(), status)))
+        val status = getAnalysisFlowService(principal.userId, noteId)
+        return ResponseEntity.ok(AppResponse.success(MeetingAnalysisFlowResponse(noteId, status)))
     }
 
     /** 분석 실패·요청 전 노트의 분석을 회의 시작자가 다시 요청한다. 결과는 콜백으로 오므로 202 다. */
     @PostMapping("/v1/notes/{noteId}/analyses")
     fun requestAnalysis(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable noteId: TSID,
+        @PathVariable noteId: String,
     ): ResponseEntity<AppResponse<MeetingAnalysisRequestResponse>> {
-        val requestId = requestAnalysisService(principal.userId, noteId.toString())
+        val requestId = requestAnalysisService(principal.userId, noteId)
         return ResponseEntity.status(HttpStatus.ACCEPTED)
-            .body(AppResponse.success(MeetingAnalysisRequestResponse(noteId.toString(), requestId)))
+            .body(AppResponse.success(MeetingAnalysisRequestResponse(noteId, requestId)))
     }
 
     /** 지난 노트의 구형 분석 결과를 읽는다. 새로 만드는 경로는 없다. */
     @GetMapping("/v1/notes/{noteId}/analyses/latest")
     fun getLatestAnalysis(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable noteId: TSID,
+        @PathVariable noteId: String,
     ): ResponseEntity<AppResponse<AnalysisResultResponse>> {
-        val view = getLatestAnalysisService(principal.userId, noteId.toString())
+        val view = getLatestAnalysisService(principal.userId, noteId)
         return ResponseEntity.ok(AppResponse.success(AnalysisResultResponse.from(view)))
     }
 }

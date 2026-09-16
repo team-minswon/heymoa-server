@@ -28,11 +28,9 @@ class StartAgentChatTurnHandlerIT(
     private val agentChatMessageJpaRepository: AgentChatMessageJpaRepository,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
-    private fun fixture() = fixtures.memberWithNote()
 
     /** 제목은 언제나 기본값으로 시작한다 — 첫 질문이 채운다. */
-    private fun newChat(f: MemberWithNote): String =
-        requireNotNull(agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, null)).id)
+    private fun newChat(f: MemberWithNote): String = requireNotNull(fixtures.agentChat(f.userId, f.workspaceId).id)
 
     private fun chatOf(chatId: String) = requireNotNull(agentChatJpaRepository.findByIdOrNull(chatId))
 
@@ -46,7 +44,7 @@ class StartAgentChatTurnHandlerIT(
 
     @Test
     fun `턴 행과 질문 행이 함께 생긴다`() {
-        val f = fixture()
+        val f = fixtures.memberWithNote()
         val chatId = newChat(f)
 
         val started = handler.start(f.userId, chatId, "질문", emptyList())
@@ -61,7 +59,7 @@ class StartAgentChatTurnHandlerIT(
 
     @Test
     fun `이 턴에 붙인 범위가 질문 행에 함께 굳는다`() {
-        val f = fixture()
+        val f = fixtures.memberWithNote()
         val chatId = newChat(f)
         val scope = listOf(ScopeRef(ScopeRefKind.NOTE, f.noteId, "9월 킥오프"))
 
@@ -77,7 +75,7 @@ class StartAgentChatTurnHandlerIT(
      */
     @Test
     fun `도는 중에 또 보내면 409 이고 그 턴의 id 를 함께 준다`() {
-        val f = fixture()
+        val f = fixtures.memberWithNote()
         val chatId = newChat(f)
         val first = handler.start(f.userId, chatId, "첫 질문", emptyList())
 
@@ -91,7 +89,7 @@ class StartAgentChatTurnHandlerIT(
 
     @Test
     fun `409 일 때 두 번째 질문은 저장되지 않는다`() {
-        val f = fixture()
+        val f = fixtures.memberWithNote()
         val chatId = newChat(f)
         handler.start(f.userId, chatId, "첫 질문", emptyList())
 
@@ -102,7 +100,7 @@ class StartAgentChatTurnHandlerIT(
 
     @Test
     fun `앞 턴이 끝났으면 다음 질문이 통과한다`() {
-        val f = fixture()
+        val f = fixtures.memberWithNote()
         val chatId = newChat(f)
         settle(handler.start(f.userId, chatId, "첫 질문", emptyList()).turnId)
 
@@ -113,7 +111,7 @@ class StartAgentChatTurnHandlerIT(
 
     @Test
     fun `첫 질문이 대화 제목이 된다`() {
-        val f = fixture()
+        val f = fixtures.memberWithNote()
         val chatId = newChat(f)
 
         handler.start(f.userId, chatId, "이번 분기 목표가 뭐였지", emptyList())
@@ -124,7 +122,7 @@ class StartAgentChatTurnHandlerIT(
     /** 되돌리기가 자르기보다 먼저다. 뒤에 풀면 200자 경계에서 마커가 반쯤 잘린 채 남는다. */
     @Test
     fun `제목에 마커 표기가 안 보인다`() {
-        val f = fixture()
+        val f = fixtures.memberWithNote()
         val chatId = newChat(f)
 
         handler.start(f.userId, chatId, "@[9월 킥오프](noteId:${f.noteId}) 에서 뭐라고 했지", emptyList())
@@ -134,7 +132,7 @@ class StartAgentChatTurnHandlerIT(
 
     @Test
     fun `두 번째 질문은 제목을 안 바꾼다`() {
-        val f = fixture()
+        val f = fixtures.memberWithNote()
         val chatId = newChat(f)
         settle(handler.start(f.userId, chatId, "첫 질문", emptyList()).turnId)
 
@@ -145,7 +143,7 @@ class StartAgentChatTurnHandlerIT(
 
     @Test
     fun `제목은 한 줄로 접히고 상한에서 잘린다`() {
-        val f = fixture()
+        val f = fixtures.memberWithNote()
         val chatId = newChat(f)
 
         handler.start(f.userId, chatId, "첫 줄\n둘째 줄 " + "가".repeat(300), emptyList())
@@ -157,9 +155,9 @@ class StartAgentChatTurnHandlerIT(
     /** 사용자가 이미 제목을 정했으면 첫 질문이 덮지 않는다. */
     @Test
     fun `직접 지은 제목은 첫 질문이 안 덮는다`() {
-        val f = fixture()
+        val f = fixtures.memberWithNote()
         val chatId = requireNotNull(
-            agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, "내가 정한 제목")).id,
+            fixtures.agentChat(f.userId, f.workspaceId, "내가 정한 제목").id,
         )
 
         handler.start(f.userId, chatId, "첫 질문", emptyList())

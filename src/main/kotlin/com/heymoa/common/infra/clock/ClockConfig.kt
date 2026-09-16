@@ -1,4 +1,4 @@
-package com.heymoa.common.infra.time
+package com.heymoa.common.infra.clock
 
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration

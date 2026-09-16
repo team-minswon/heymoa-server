@@ -2,7 +2,6 @@ package com.heymoa.analysis.presentation.api.dto
 
 import com.fasterxml.jackson.annotation.JsonIgnore
 import com.heymoa.analysis.domain.ReviewCitation
-import com.heymoa.common.presentation.api.validation.Tsid
 import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
 import jakarta.validation.Valid
@@ -23,7 +22,7 @@ data class AddMeetingReviewItemRequest(
     @AssertTrue(message = "같은 발화를 두 번 인용할 수 없습니다.")
     fun isCitationsDistinct() = citations.map { it.segmentId }.distinct().size == citations.size
 
-    data class CitationRequest(@field:Tsid val segmentId: String, val role: CitationRole) {
+    data class CitationRequest(val segmentId: String, val role: CitationRole) {
         fun toCitation() = ReviewCitation(segmentId, role)
     }
 }

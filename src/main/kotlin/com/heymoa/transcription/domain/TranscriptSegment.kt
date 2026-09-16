@@ -67,8 +67,6 @@ class TranscriptSegment private constructor(
         protected set
 
     init {
-        require(transcriptionSessionId.length == 13) { "전사 세션 ID는 13자리여야 합니다." }
-        require(noteId.length == 13) { "노트 ID는 13자리여야 합니다." }
         require(sequence > 0) { "전사 순서는 양수여야 합니다." }
         require(this.text.isNotEmpty()) { "확정 전사 본문은 비어 있을 수 없습니다." }
         require(startedAtMs >= 0) { "시작 시각은 음수일 수 없습니다." }

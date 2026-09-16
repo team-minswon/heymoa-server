@@ -7,7 +7,7 @@ import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
 import com.heymoa.analysis.domain.ReviewCitation
-import com.heymoa.common.domain.AiResultInvalidException
+import com.heymoa.common.application.exception.AiResultInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeEndpointKind
@@ -19,11 +19,10 @@ import com.heymoa.project.presentation.api.ProjectAnalysisCallbackReader
 import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.application.TranscriptSegmentRepository
-import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
-import com.heymoa.transcription.domain.TranscriptionSession
 import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -49,7 +48,6 @@ class ReceiveProjectSummaryCallbackServiceIT(
     private val knowledge: ProjectKnowledgeRepository,
     private val reviews: MeetingReviewRepository,
     private val projects: ProjectRepository,
-    private val sessions: TranscriptionSessionRepository,
     private val segments: TranscriptSegmentRepository,
     private val transactions: PlatformTransactionManager,
     private val inputReader: ProjectSummaryRequestReader,
@@ -59,7 +57,7 @@ class ReceiveProjectSummaryCallbackServiceIT(
     fun `승인 항목과 근거는 보관한 판으로 검증하며 외부 근거를 섞은 결과를 거절합니다`() {
         val f = fixtures.memberWithNote()
         val approval = fixtures.meetingApproval(f)
-        val session = sessions.save(TranscriptionSession.create(f.noteId, Instant.now()))
+        val session = fixtures.session(f.noteId)
         val evidenceId = requireNotNull(
             segments.save(TranscriptSegment.create(requireNotNull(session.id), f.noteId, 1, "승인 근거", 0, 100)).id,
         )
@@ -206,26 +204,14 @@ class ReceiveProjectSummaryCallbackServiceIT(
         capture(f.userId, f.workspaceId, f.projectId, id, 1, 0)
         val first = success(id, f.projectId)
         val second = first.deepCopy().put("resultVersion", TSID.Factory.getTsid().toString())
-        val start = CountDownLatch(1)
-        val pool = Executors.newFixedThreadPool(2)
-        try {
-            val work = listOf(first, second).map { callback ->
-                pool.submit<Throwable?> {
-                    start.await()
-                    runCatching { receive(id, callback) }.exceptionOrNull()
-                }
-            }
-            start.countDown()
-            val outcomes = work.map { it.get(15, TimeUnit.SECONDS) }
-            assertThat(outcomes.count { it == null }).isEqualTo(1)
-            assertThat(outcomes.filterNotNull().single()).isInstanceOf(ProjectKnowledgeConflictException::class.java)
-            val stored = mapper.readTree(requests.findById(id)?.callbackBody)
-            assertThat(stored).isIn(first, second)
-            assertThat(summaryViews.find(f.projectId)?.lastSuccess?.resultVersion)
-                .isEqualTo(stored["resultVersion"].textValue())
-        } finally {
-            pool.shutdownNow()
-        }
+        val outcomes = runConcurrently({ receive(id, first) }, { receive(id, second) })
+            .map { it.exceptionOrNull() }
+        assertThat(outcomes.count { it == null }).isEqualTo(1)
+        assertThat(outcomes.filterNotNull().single()).isInstanceOf(ProjectKnowledgeConflictException::class.java)
+        val stored = mapper.readTree(requests.findById(id)?.callbackBody)
+        assertThat(stored).isIn(first, second)
+        assertThat(summaryViews.find(f.projectId)?.lastSuccess?.resultVersion)
+            .isEqualTo(stored["resultVersion"].textValue())
     }
 
     private fun receive(requestId: String, callback: JsonNode) {

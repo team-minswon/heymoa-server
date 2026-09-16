@@ -43,7 +43,6 @@ class NoteParticipant private constructor(
      */
     fun linkToAccount(userId: String) {
         require(guestId != null) { "임시 참여자 기록만 계정과 이을 수 있습니다." }
-        require(userId.length == 13) { "유저 ID는 13자리여야 합니다." }
         this.userId = userId
         this.guestId = null
     }
@@ -53,13 +52,9 @@ class NoteParticipant private constructor(
         // 지역 변수로 받아 검증합니다.
         val owningUserId = userId
         val owningGuestId = guestId
-
-        require(noteId.length == 13) { "노트 ID는 13자리여야 합니다." }
         require((owningUserId == null) != (owningGuestId == null)) {
             "참여 기록의 주인은 계정과 임시 참여자 중 하나여야 합니다."
         }
-        require(owningUserId == null || owningUserId.length == 13) { "유저 ID는 13자리여야 합니다." }
-        require(owningGuestId == null || owningGuestId.length == 13) { "임시 참여자 ID는 13자리여야 합니다." }
     }
 
     companion object {

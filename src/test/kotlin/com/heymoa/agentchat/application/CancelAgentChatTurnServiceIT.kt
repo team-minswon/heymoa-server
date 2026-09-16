@@ -2,10 +2,8 @@ package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.exception.AgentChatNotFoundException
 import com.heymoa.agentchat.application.exception.AgentChatTurnNotFoundException
-import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
-import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.AgentChatFrames
 import com.heymoa.support.fixture.Fixtures
@@ -23,18 +21,14 @@ class CancelAgentChatTurnServiceIT(
     private val service: CancelAgentChatTurnService,
     private val startHandler: StartAgentChatTurnHandler,
     private val turnRepository: AgentChatTurnRepository,
-    private val agentChatJpaRepository: AgentChatJpaRepository,
     private val streams: TurnStreams,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
-    private fun newChat(f: MemberWithNote): String =
-        requireNotNull(agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, null)).id)
+    private fun newChat(f: MemberWithNote): String = requireNotNull(fixtures.agentChat(f.userId, f.workspaceId).id)
 
     @Test
     fun `취소가 턴을 굳히고 취소 키를 세우고 turn_cancelled 를 쓴다`() {
-        val f = fixtures.memberWithNote()
-        val chatId = newChat(f)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         streams.xadd(turnId, AgentChatFrames.token("안"))
 
         service(f.userId, chatId, turnId)
@@ -47,9 +41,7 @@ class CancelAgentChatTurnServiceIT(
     /** 답이 막 끝난 순간에 누른 것은 경합이지 오류가 아니다. 취소 키도 안 세운다 — ai 는 이미 끝났다. */
     @Test
     fun `이미 끝난 턴에 눌러도 성공이고 아무것도 안 쓴다`() {
-        val f = fixtures.memberWithNote()
-        val chatId = newChat(f)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         turnRepository.settle(turnId, AgentChatTurnStatus.COMPLETED, null, Instant.now())
 
         service(f.userId, chatId, turnId)
@@ -61,9 +53,7 @@ class CancelAgentChatTurnServiceIT(
 
     @Test
     fun `실패로 굳은 턴을 취소가 덮어쓰지 않는다`() {
-        val f = fixtures.memberWithNote()
-        val chatId = newChat(f)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         turnRepository.settle(turnId, AgentChatTurnStatus.FAILED, TurnFailureCode.UPSTREAM_ERROR, Instant.now())
 
         service(f.userId, chatId, turnId)
@@ -76,9 +66,7 @@ class CancelAgentChatTurnServiceIT(
     /** 승인 대기가 대화를 잠그는 유일한 탈출구다. */
     @Test
     fun `승인 대기 중인 턴도 취소된다`() {
-        val f = fixtures.memberWithNote()
-        val chatId = newChat(f)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         turnRepository.settle(turnId, AgentChatTurnStatus.WAITING_APPROVAL, null, Instant.now())
 
         service(f.userId, chatId, turnId)

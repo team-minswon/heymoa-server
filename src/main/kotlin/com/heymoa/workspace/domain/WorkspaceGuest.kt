@@ -32,10 +32,6 @@ class WorkspaceGuest private constructor(
     var displayName: String = normalizeDisplayName(displayName)
         protected set
 
-    init {
-        require(workspaceId.length == 13) { "워크스페이스 ID는 13자리여야 합니다." }
-    }
-
     fun rename(displayName: String) {
         this.displayName = normalizeDisplayName(displayName)
     }

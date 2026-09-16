@@ -3,10 +3,8 @@ package com.heymoa.support.postgres
 import org.springframework.boot.test.util.TestPropertyValues
 import org.springframework.context.ApplicationContextInitializer
 import org.springframework.context.ConfigurableApplicationContext
-import org.springframework.stereotype.Component
 import org.testcontainers.postgresql.PostgreSQLContainer
 
-@Component
 class PostgresContainerInitializer : ApplicationContextInitializer<ConfigurableApplicationContext> {
     override fun initialize(context: ConfigurableApplicationContext) {
         val properties = mapOf<String, String>(

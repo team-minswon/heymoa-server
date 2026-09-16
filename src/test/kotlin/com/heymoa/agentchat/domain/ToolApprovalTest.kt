@@ -4,6 +4,7 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import java.time.Instant
 
 class ToolApprovalTest :
     DescribeSpec({
@@ -12,6 +13,7 @@ class ToolApprovalTest :
         val chatId = "0HZX2K7M9Q4AB"
         val userId = "0HZX2K7M9Q4AC"
         val tool = "send_email"
+        val resolvedAt: Instant = Instant.parse("2026-09-16T00:00:00Z")
 
         describe("create는") {
             it("PENDING 상태로 생성된다") {
@@ -31,27 +33,6 @@ class ToolApprovalTest :
                 approval.summary shouldBe null
             }
 
-            it("13자리가 아닌 approvalId를 거부한다") {
-                shouldThrow<IllegalArgumentException> {
-                    ToolApproval.create("", chatId, turnId, userId, tool, null, null)
-                }
-                shouldThrow<IllegalArgumentException> {
-                    ToolApproval.create("ap-9f1c2b", chatId, turnId, userId, tool, null, null)
-                }
-            }
-
-            it("13자리가 아닌 chatId를 거부한다") {
-                shouldThrow<IllegalArgumentException> {
-                    ToolApproval.create(approvalId, "short", turnId, userId, tool, null, null)
-                }
-            }
-
-            it("13자리가 아닌 requestedByUserId를 거부한다") {
-                shouldThrow<IllegalArgumentException> {
-                    ToolApproval.create(approvalId, chatId, turnId, "short", tool, null, null)
-                }
-            }
-
             it("빈 tool을 거부한다") {
                 shouldThrow<IllegalArgumentException> {
                     ToolApproval.create(approvalId, chatId, turnId, userId, "  ", null, null)
@@ -63,16 +44,16 @@ class ToolApprovalTest :
             it("PENDING을 APPROVED로 전이하고 resolvedAt을 기록한다") {
                 val approval = ToolApproval.create(approvalId, chatId, turnId, userId, tool, null, null)
 
-                approval.resolve(ToolApprovalStatus.APPROVED)
+                approval.resolve(ToolApprovalStatus.APPROVED, resolvedAt)
 
                 approval.status shouldBe ToolApprovalStatus.APPROVED
-                approval.resolvedAt.shouldNotBeNull()
+                approval.resolvedAt shouldBe resolvedAt
             }
 
             it("PENDING을 REJECTED로 전이한다") {
                 val approval = ToolApproval.create(approvalId, chatId, turnId, userId, tool, null, null)
 
-                approval.resolve(ToolApprovalStatus.REJECTED)
+                approval.resolve(ToolApprovalStatus.REJECTED, resolvedAt)
 
                 approval.status shouldBe ToolApprovalStatus.REJECTED
                 approval.resolvedAt.shouldNotBeNull()
@@ -80,10 +61,10 @@ class ToolApprovalTest :
 
             it("이미 확정된 승인을 다시 resolve하면 IllegalStateException을 던진다") {
                 val approval = ToolApproval.create(approvalId, chatId, turnId, userId, tool, null, null)
-                approval.resolve(ToolApprovalStatus.APPROVED)
+                approval.resolve(ToolApprovalStatus.APPROVED, resolvedAt)
 
                 shouldThrow<IllegalStateException> {
-                    approval.resolve(ToolApprovalStatus.REJECTED)
+                    approval.resolve(ToolApprovalStatus.REJECTED, resolvedAt)
                 }
             }
 
@@ -91,13 +72,13 @@ class ToolApprovalTest :
                 val approval = ToolApproval.create(approvalId, chatId, turnId, userId, tool, null, null)
 
                 shouldThrow<IllegalStateException> {
-                    approval.resolve(ToolApprovalStatus.PENDING)
+                    approval.resolve(ToolApprovalStatus.PENDING, resolvedAt)
                 }
                 shouldThrow<IllegalStateException> {
-                    approval.resolve(ToolApprovalStatus.RESOLVING)
+                    approval.resolve(ToolApprovalStatus.RESOLVING, resolvedAt)
                 }
                 shouldThrow<IllegalStateException> {
-                    approval.resolve(ToolApprovalStatus.PENDING)
+                    approval.resolve(ToolApprovalStatus.PENDING, resolvedAt)
                 }
                 approval.status shouldBe ToolApprovalStatus.PENDING
             }

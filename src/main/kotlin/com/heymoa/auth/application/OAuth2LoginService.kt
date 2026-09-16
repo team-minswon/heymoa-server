@@ -4,13 +4,13 @@ import com.heymoa.auth.application.dto.OAuth2LoginCommand
 import com.heymoa.auth.application.dto.OAuth2LoginResult
 import com.heymoa.auth.domain.Account
 import com.heymoa.auth.domain.Session
-import com.heymoa.common.presentation.api.security.AuthProperties
+import com.heymoa.common.infra.AuthProperties
 import com.heymoa.user.application.UserRepository
 import com.heymoa.user.application.exception.UserNotFoundException
 import jakarta.transaction.Transactional
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
-import java.time.Instant
+import java.time.Clock
 
 @Service
 class OAuth2LoginService(
@@ -21,6 +21,7 @@ class OAuth2LoginService(
     private val tokenProvider: TokenProvider,
     private val refreshTokenGenerator: RefreshTokenGenerator,
     private val provisionGoogleUserHandler: ProvisionGoogleUserHandler,
+    private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -56,7 +57,7 @@ class OAuth2LoginService(
         val session = Session(
             userId = userId,
             token = refreshTokenGenerator.hash(refreshToken),
-            expiresAt = Instant.now().plus(authProperties.refreshToken.ttl),
+            expiresAt = clock.instant().plus(authProperties.refreshToken.ttl),
             ipAddress = command.ipAddress,
             userAgent = command.userAgent,
         )

@@ -6,7 +6,7 @@ import com.heymoa.analysis.application.MeetingReviewAccessHandler
 import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
 import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
-import com.heymoa.common.domain.reject
+import com.heymoa.common.application.reject
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.project.application.dto.ApproveMeetingReviewCommand

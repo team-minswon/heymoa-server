@@ -8,7 +8,6 @@ import com.heymoa.note.presentation.api.dto.NoteParticipantListResponse
 import com.heymoa.note.presentation.api.dto.NoteParticipantResponse
 import com.heymoa.note.presentation.api.dto.NoteParticipantsRequest
 import jakarta.validation.Valid
-import jakarta.validation.constraints.Size
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.PathVariable
@@ -22,7 +21,7 @@ class NoteParticipantController(private val replaceNoteParticipantsService: Repl
     @PutMapping("/v1/notes/{noteId}/participants")
     fun replaceNoteParticipants(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) noteId: String,
+        @PathVariable noteId: String,
         @Valid @RequestBody request: NoteParticipantsRequest,
     ): ResponseEntity<AppResponse<NoteParticipantListResponse>> {
         val command = ReplaceNoteParticipantsCommand(principal.userId, noteId, request.userIds)

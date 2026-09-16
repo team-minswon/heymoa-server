@@ -40,12 +40,6 @@ class ProjectTest :
                 project.name shouldBe "제품 출시"
                 project.description shouldBe "첫 줄\n둘째 줄"
             }
-
-            it("열세 자리가 아닌 워크스페이스 ID를 거부한다") {
-                shouldThrow<IllegalArgumentException> {
-                    Project.create("short", "제품 출시")
-                }
-            }
         }
 
         describe("Project를 수정하면") {

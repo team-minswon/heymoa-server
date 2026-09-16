@@ -23,6 +23,7 @@ import com.heymoa.proposal.domain.operation.ProposalOperation
 import com.heymoa.proposal.domain.operation.ReaffirmOperation
 import com.heymoa.proposal.domain.operation.ResolveOperation
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid
 import com.heymoa.transcription.domain.TranscriptSegment
@@ -35,9 +36,6 @@ import org.junit.jupiter.api.Test
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
-import java.util.concurrent.Callable
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 
 class ApplyTranscriptAnalysisRunServiceIT(
     private val applyService: ApplyTranscriptAnalysisRunService,
@@ -72,12 +70,9 @@ class ApplyTranscriptAnalysisRunServiceIT(
     fun `동시 종결도 서로 다른 회의별 순서를 갖습니다`() {
         val (noteId) = note()
         val commands = listOf(command(noteId, "concurrent-a", 1, 1), command(noteId, "concurrent-b", 1, 1))
-        val pool = Executors.newFixedThreadPool(2)
-        try {
-            commands.map { command -> pool.submit { applyService(command) } }.forEach { it.get(10, TimeUnit.SECONDS) }
-        } finally {
-            pool.shutdown()
-        }
+        runConcurrently(*commands.map { command -> { applyService(command) } }.toTypedArray())
+            .forEach { it.getOrThrow() }
+
         assertThat(commands.map { runRepository.findById(it.runId)?.completionOrder })
             .containsExactlyInAnyOrder(1L, 2L)
     }
@@ -118,19 +113,10 @@ class ApplyTranscriptAnalysisRunServiceIT(
                     citations = supports(segments[0]),
                 ),
             )
-        val executor = Executors.newFixedThreadPool(2)
-        val results = try {
-            listOf(
-                executor.submit(
-                    Callable {
-                        applyService(command)
-                    },
-                ),
-                executor.submit(Callable { applyService(command) }),
-            ).map { it.get() }
-        } finally {
-            executor.shutdown()
-        }
+        val apply = { applyService(command) }
+
+        val results = runConcurrently(apply, apply).map { it.getOrThrow() }
+
         assertThat(results[0]).isEqualTo(results[1])
         assertThat(proposalQueryDao.findOpenHeads(noteId)).hasSize(1)
     }

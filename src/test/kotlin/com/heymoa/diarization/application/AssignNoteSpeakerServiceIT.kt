@@ -37,7 +37,6 @@ class AssignNoteSpeakerServiceIT(
     private val assignNoteSpeaker: AssignNoteSpeakerService,
     private val createGuestParticipant: CreateNoteGuestParticipantService,
     private val diarizationView: DiarizationViewHandler,
-    private val speakerContext: SpeakerContextHandler,
     private val participantHandler: NoteParticipantHandler,
     private val participantRepository: NoteParticipantRepository,
     private val jobRepository: DiarizationJobRepository,
@@ -62,12 +61,7 @@ class AssignNoteSpeakerServiceIT(
 
         val jobId = requireNotNull(
             jobRepository.save(
-                DiarizationJob.create(noteId).apply {
-                    startAssembling("t", Instant.parse("2026-08-25T01:00:00Z"))
-                    recordMerged("k", 16_000, false)
-                    recordSubmitted("p-1", Instant.parse("2026-08-25T00:00:00Z"))
-                    awaitReview(DiarizationOutcome.SUCCEEDED)
-                },
+                DiarizationJob.create(noteId).apply { awaitReview(DiarizationOutcome.SUCCEEDED) },
             ).id,
         )
         val sessionId = requireNotNull(
@@ -121,7 +115,7 @@ class AssignNoteSpeakerServiceIT(
 
         with(speakers().getValue("A")) {
             assertThat(assignedParticipantId).isEqualTo(callerParticipantId)
-            assertThat(assignedName).isEqualTo("테스트")
+            assertThat(assignedName).isEqualTo(workspaceFixture.user.name)
         }
     }
 
@@ -208,23 +202,6 @@ class AssignNoteSpeakerServiceIT(
                 targetUserId = callerId,
             )
         }.isInstanceOf(IllegalArgumentException::class.java)
-    }
-
-    /**
-     * **heymoa-ai 는 안 바뀐다.** 화자 이름이 문자열 지도로 넘어가서 임시 참여자의 이름이
-     * 기존 모양 그대로 흐른다 — 이 프로젝트가 ai 레포에 몫을 안 준 근거다.
-     */
-    @Test
-    fun `임시 참여자 이름이 분석 요청의 화자 지도에 그대로 실린다`() {
-        val guestParticipantId = addGuest("박서준")
-        assignNoteSpeaker(callerId, noteId, "B", targetParticipantId = guestParticipantId)
-
-        val context = speakerContext.of(noteId)
-
-        assertThat(context.state).isEqualTo(SpeakerContextHandler.State.NAMED)
-        assertThat(context.nameOf("B")).isEqualTo("박서준")
-        // 이름이 없는 화자는 라벨로 간다. 임시 참여자만 특별 취급하지 않는다.
-        assertThat(context.nameOf("A")).isEqualTo("화자 A")
     }
 
     /** 만든 임시 참여자가 참여자 목록에도 곧바로 보여야 화면이 후보로 세울 수 있다. */

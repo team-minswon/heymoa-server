@@ -30,10 +30,29 @@ enum class DiarizationStage {
      */
     AWAITING_REVIEW,
 
-    /** 이름을 달았거나 건너뛰었다. */
+    /**
+     * 이름을 달았거나 건너뛰었다.
+     *
+     * ⚠️ **서버 코드가 여기로 옮기지 않는다** (APP-639 조사). [DiarizationJob.confirm] 호출자가
+     * 0이고 `AssignNoteSpeakerService` 는 `DiarizationJob` 을 알지도 못한다. **빠진 배선이지
+     * 죽은 설계가 아니다** — PRO-32 prd 가 「이름을 달 때 `speaker_assignments` 와 확정됨을
+     * 같이 쓴다」로 정본을 적어 뒀다.
+     *
+     * 그래서 지우지 않았다. 지우면 **버그가 사양으로 굳고**, 「사람이 보고 안 달기로 했다」와
+     * 「아무도 아직 안 왔다」를 가르는 유일한 열이 사라진다 — 건너뛰기는
+     * `speaker_assignments` 행을 하나도 안 만든다.
+     *
+     * 값 자체는 실제로 쓰이고 있다. `heymoa-ai/infra/seed-pair.sh` 의 짝 실행 시드가 이 값을
+     * 생 SQL 로 직접 넣는다. **DB CHECK 에서 빼면 그 시드가 죽는다.**
+     */
     CONFIRMED,
     ;
 
-    /** 여기서 더 갈 데가 없나. 워치독이 건너뛸지 판단한다. */
+    /**
+     * 여기서 더 갈 데가 없나.
+     *
+     * **지금 부르는 곳이 없다.** 워치독이 쓴다고 적혀 있었는데 아니다 — `findStaleSubmitted`
+     * 가 `stage = SUBMITTED` 로 직접 거른다. 위 [CONFIRMED] 배선이 생기면 그때 쓸 자리가 된다.
+     */
     fun isTerminal(): Boolean = this == CONFIRMED
 }

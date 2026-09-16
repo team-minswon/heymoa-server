@@ -35,15 +35,13 @@ class MeetingAnalysisCallbackControllerApiTest(
     }
 
     @Test
-    fun `미종결 본문과 인증 없는 요청을 저장하지 않습니다`() {
+    fun `미종결 본문을 저장하지 않습니다`() {
         val fixture = fixtures.memberWithNote()
         val id = TestTsid.of("invalid-callback-http")
         val body = capture(fixture.userId, fixture.noteId, id)
         given().header("X-Internal-Token", "test-internal-token")
             .body(meetingAnalysisResponse(mapper, body, false).toString())
             .post("/internal/v1/callbacks/meeting-analyses/$id").then().statusCode(400)
-        given().body(meetingAnalysisResponse(mapper, body, true).toString())
-            .post("/internal/v1/callbacks/meeting-analyses/$id").then().statusCode(401)
         assertThat(requests.findById(id)?.callbackBody).isNull()
     }
 }

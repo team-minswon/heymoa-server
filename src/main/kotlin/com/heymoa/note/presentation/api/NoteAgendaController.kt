@@ -9,7 +9,6 @@ import com.heymoa.note.application.UpdateNoteAgendaService
 import com.heymoa.note.presentation.api.dto.NoteAgendaListResponse
 import com.heymoa.note.presentation.api.dto.NoteAgendaRequest
 import com.heymoa.note.presentation.api.dto.NoteAgendaResponse
-import io.hypersistence.tsid.TSID
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -34,40 +33,40 @@ class NoteAgendaController(
     @GetMapping
     fun getNoteAgendas(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable noteId: TSID,
+        @PathVariable noteId: String,
     ): ResponseEntity<AppResponse<NoteAgendaListResponse>> {
-        val agendas = getAgendas(principal.userId, noteId.toString()).map(NoteAgendaResponse::from)
+        val agendas = getAgendas(principal.userId, noteId).map(NoteAgendaResponse::from)
         return ResponseEntity.ok(AppResponse.success(NoteAgendaListResponse(agendas)))
     }
 
     @PostMapping
     fun createNoteAgenda(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable noteId: TSID,
+        @PathVariable noteId: String,
         @Valid @RequestBody request: NoteAgendaRequest,
     ): ResponseEntity<AppResponse<NoteAgendaResponse>> {
-        val agenda = createAgenda(principal.userId, noteId.toString(), request.content)
+        val agenda = createAgenda(principal.userId, noteId, request.content)
         return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(NoteAgendaResponse.from(agenda)))
     }
 
     @PutMapping("/{agendaId}")
     fun updateNoteAgenda(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable noteId: TSID,
-        @PathVariable agendaId: TSID,
+        @PathVariable noteId: String,
+        @PathVariable agendaId: String,
         @Valid @RequestBody request: NoteAgendaRequest,
     ): ResponseEntity<AppResponse<NoteAgendaResponse>> {
-        val agenda = updateAgenda(principal.userId, noteId.toString(), agendaId.toString(), request.content)
+        val agenda = updateAgenda(principal.userId, noteId, agendaId, request.content)
         return ResponseEntity.ok(AppResponse.success(NoteAgendaResponse.from(agenda)))
     }
 
     @DeleteMapping("/{agendaId}")
     fun deleteNoteAgenda(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable noteId: TSID,
-        @PathVariable agendaId: TSID,
+        @PathVariable noteId: String,
+        @PathVariable agendaId: String,
     ): ResponseEntity<Void> {
-        deleteAgenda(principal.userId, noteId.toString(), agendaId.toString())
+        deleteAgenda(principal.userId, noteId, agendaId)
         return ResponseEntity.noContent().build()
     }
 }

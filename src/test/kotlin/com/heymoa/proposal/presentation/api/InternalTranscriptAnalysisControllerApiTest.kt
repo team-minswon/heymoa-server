@@ -19,8 +19,25 @@ class InternalTranscriptAnalysisControllerApiTest(
     private val sessions: TranscriptionSessionRepository,
     private val segments: TranscriptSegmentRepository,
 ) : AbstractApiTest() {
+    /**
+     * **`runId` 는 조회 키가 아니라 그대로 `transcript_analysis_runs.id` 가 된다**(`VARCHAR(13)`).
+     * 형식을 여기서 안 보면 저장에서 터져 **400 이어야 할 것이 500 으로 나간다** — ai 가 무엇을
+     * 잘못 보냈는지 로그로 못 가린다.
+     */
     @Test
-    fun `본문의 잘못된 TSID는 run 접수 전에 거부합니다`() {
+    fun `저장될 runId 의 형식을 저장 전에 본다`() {
+        val f = fixtures.memberWithNote()
+
+        for (badId in listOf("0HZX2K7M9Q4ABXX", "짧다")) {
+            given().header("X-Internal-Token", "test-internal-token")
+                .body("""{"fromSequence":1,"toSequence":1,"deltas":[],"drops":[]}""")
+                .put("/internal/v1/notes/${f.noteId}/transcript-analysis-runs/$badId")
+                .then().statusCode(400)
+        }
+    }
+
+    @Test
+    fun `본문이 가리키는 명제와 발화가 없으면 run 을 세우지 않습니다`() {
         val f = fixtures.memberWithNote()
         val deltas = listOf(
             """{"operation":"CORRECT","targetProposalId":"ZZZZZZZZZZZZZ","expectedTargetRevision":1,"content":"수정"}""",
@@ -31,22 +48,9 @@ class InternalTranscriptAnalysisControllerApiTest(
             given().header("X-Internal-Token", "test-internal-token")
                 .body("""{"fromSequence":1,"toSequence":1,"deltas":[$delta],"drops":[]}""")
                 .put("/internal/v1/notes/${f.noteId}/transcript-analysis-runs/$id")
-                .then().statusCode(400)
-            assertThat(runs.findById(id)).isNull()
+                .then().statusCode(422)
+            // 행은 남는다. 같은 runId 로 다시 와도 같은 거절을 돌려줘야 해서 run 이 사유를 안고 굳는다.
+            assertThat(runs.findById(id)?.rejectionReason).isNotNull()
         }
-    }
-
-    @Test
-    fun `TSID 범위를 넘은 run ID는 접수 전에 거부합니다`() {
-        val f = fixtures.memberWithNote()
-        val session = sessions.save(TranscriptionSession.create(f.noteId, Instant.now()))
-        segments.save(TranscriptSegment.create(requireNotNull(session.id), f.noteId, 1, "합성 전사", 0, 1_000))
-        val invalid = "ZZZZZZZZZZZZZ"
-        assertThat(TSID.isValid(invalid)).isFalse()
-        given().header("X-Internal-Token", "test-internal-token")
-            .body("""{"fromSequence":1,"toSequence":1,"deltas":[],"drops":[]}""")
-            .put("/internal/v1/notes/${f.noteId}/transcript-analysis-runs/$invalid")
-            .then().statusCode(400)
-        assertThat(runs.findById(invalid)).isNull()
     }
 }

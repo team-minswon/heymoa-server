@@ -5,7 +5,6 @@ import com.fasterxml.jackson.annotation.JsonProperty
 import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.analysis.domain.MeetingRelationJudgment
 import com.heymoa.project.domain.KnowledgeTaskStatus
-import io.hypersistence.tsid.TSID
 import jakarta.validation.Valid
 import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.Min
@@ -13,8 +12,8 @@ import jakarta.validation.constraints.NotBlank
 import java.time.LocalDate
 
 /**
- * 인용 목록의 TSID·null 원소는 메서드 규칙으로 본다. `List<@Tsid String>` 은 코틀린이 타입 인자 애노테이션을 바이트코드에 안 남겨
- * validator 가 안 물고(`AgentChatRequests` 참고), Jackson 코틀린 모듈은 `[null]` 을 통과시킨다.
+ * 인용 목록의 null 원소는 메서드 규칙으로 본다 — Jackson 코틀린 모듈이 `[null]` 을 통과시켜서,
+ * 선언 타입만 믿고 읽으면 400 이어야 할 것이 500 이 된다.
  */
 data class MeetingRelationsResultRequest(
     @field:Valid val contexts: List<Context>,
@@ -42,9 +41,6 @@ data class MeetingRelationsResultRequest(
         val citations: List<String>,
         val judgment: MeetingRelationJudgment,
     ) {
-        @JsonIgnore
-        @AssertTrue
-        fun isCitationsTsid() = tsids(citations)
 
         @JsonIgnore
         @AssertTrue
@@ -70,10 +66,6 @@ data class MeetingRelationsResultRequest(
         @JsonIgnore
         @AssertTrue
         fun isNotSelfRelation() = source.proposalId != target.proposalId
-
-        @JsonIgnore
-        @AssertTrue
-        fun isCitationsTsid() = tsids(citations)
 
         @JsonIgnore
         @AssertTrue
@@ -116,10 +108,6 @@ data class MeetingRelationsResultRequest(
 
         @JsonIgnore
         @AssertTrue
-        fun isCitationsTsid() = tsids(citations)
-
-        @JsonIgnore
-        @AssertTrue
         fun isCitationsDistinct() = citations.distinct().size == citations.size
 
         fun toAssignment() = MeetingRelationsResult.Assignment(
@@ -148,10 +136,6 @@ data class MeetingRelationsResultRequest(
         @JsonIgnore
         @AssertTrue
         fun isConditionsPresentOrAbsent() = conditions?.isBlank() != true
-
-        @JsonIgnore
-        @AssertTrue
-        fun isCitationsTsid() = tsids(citations)
 
         @JsonIgnore
         @AssertTrue
@@ -185,9 +169,6 @@ data class MeetingRelationsResultRequest(
         @field:NotBlank val reason: String,
         val citations: List<String>,
     ) {
-        @JsonIgnore
-        @AssertTrue
-        fun isCitationsTsid() = tsids(citations)
 
         @JsonIgnore
         @AssertTrue
@@ -208,10 +189,5 @@ data class MeetingRelationsResultRequest(
 
         /** `value` 가 null 이면 해제다. */
         data class DueValue(@param:JsonProperty(required = true) val value: LocalDate?)
-    }
-
-    companion object {
-        @Suppress("SENSELESS_COMPARISON")
-        private fun tsids(ids: List<String>) = ids.all { it != null && TSID.isValid(it) }
     }
 }

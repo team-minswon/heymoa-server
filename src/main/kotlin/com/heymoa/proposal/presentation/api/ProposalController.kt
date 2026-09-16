@@ -6,7 +6,6 @@ import com.heymoa.proposal.application.GetProposalRevisionsService
 import com.heymoa.proposal.application.GetProposalsService
 import com.heymoa.proposal.presentation.api.dto.ProposalRevisionHistoryResponse
 import com.heymoa.proposal.presentation.api.dto.ProposalsResponse
-import io.hypersistence.tsid.TSID
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
@@ -21,21 +20,19 @@ class ProposalController(
     @GetMapping("/v1/notes/{noteId}/proposals")
     fun getProposals(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable noteId: TSID,
-    ): ResponseEntity<AppResponse<ProposalsResponse>> = ResponseEntity.ok(
-        AppResponse.success(ProposalsResponse.from(getProposalsService(principal.userId, noteId.toString()))),
-    )
+        @PathVariable noteId: String,
+    ): ResponseEntity<AppResponse<ProposalsResponse>> {
+        val result = getProposalsService(principal.userId, noteId)
+        return ResponseEntity.ok(AppResponse.success(ProposalsResponse.from(result)))
+    }
 
     @GetMapping("/v1/notes/{noteId}/proposals/{proposalId}/revisions")
     fun getProposalRevisions(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable noteId: TSID,
-        @PathVariable proposalId: TSID,
-    ): ResponseEntity<AppResponse<ProposalRevisionHistoryResponse>> = ResponseEntity.ok(
-        AppResponse.success(
-            ProposalRevisionHistoryResponse.from(
-                getProposalRevisionsService(principal.userId, noteId.toString(), proposalId.toString()),
-            ),
-        ),
-    )
+        @PathVariable noteId: String,
+        @PathVariable proposalId: String,
+    ): ResponseEntity<AppResponse<ProposalRevisionHistoryResponse>> {
+        val result = getProposalRevisionsService(principal.userId, noteId, proposalId)
+        return ResponseEntity.ok(AppResponse.success(ProposalRevisionHistoryResponse.from(result)))
+    }
 }

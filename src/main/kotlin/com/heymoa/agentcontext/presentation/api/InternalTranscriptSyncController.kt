@@ -7,7 +7,6 @@ import com.heymoa.agentcontext.presentation.api.dto.InternalTranscriptUpdatesRes
 import com.heymoa.common.presentation.api.response.AppResponse
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
-import jakarta.validation.constraints.Size
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -32,7 +31,7 @@ class InternalTranscriptSyncController(
     /** 정본이다. discovery 가 말한 `maxSequence` 보다 큰 `sequence` 가 함께 실려 나가는 것은 정상이다. */
     @GetMapping("/internal/v1/notes/{noteId}/transcript")
     fun segments(
-        @PathVariable @Size(min = 13, max = 13) noteId: String,
+        @PathVariable noteId: String,
         @RequestParam(defaultValue = "0") @Min(0) after: Long,
         @RequestParam(defaultValue = DEFAULT_LIMIT) @Min(1) @Max(MAX_LIMIT) limit: Int,
     ): ResponseEntity<AppResponse<InternalTranscriptSegmentsResponse>> {

@@ -10,7 +10,6 @@ import com.heymoa.diarization.presentation.api.dto.SegmentSpeakerResponse
 import com.heymoa.diarization.presentation.api.dto.SpeakerListResponse
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Pattern
-import jakarta.validation.constraints.Size
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.PathVariable
@@ -34,7 +33,7 @@ class SpeakerController(
     @PutMapping("/v1/notes/{noteId}/speakers/{label}")
     fun assign(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) noteId: String,
+        @PathVariable noteId: String,
         // **숫자로 시작할 수 있다.** 보통은 `SpeakerLabel` 이 `A`·`B` 로 옮겨 주지만, 모르는
         // 모양이 오면 받아낼 수 있는 글자만 남기는 경로가 있어 `9X` 같은 것이 저장될 수 있다.
         // 첫 글자를 문자로 강제하면 **분리는 됐는데 사람이 이름을 못 다는** 상태가 된다
@@ -63,8 +62,8 @@ class SpeakerController(
     @PutMapping("/v1/notes/{noteId}/segments/{segmentId}/speaker")
     fun assignSegment(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) noteId: String,
-        @PathVariable @Size(min = 13, max = 13) segmentId: String,
+        @PathVariable noteId: String,
+        @PathVariable segmentId: String,
         @RequestBody @Valid request: AssignSegmentSpeakerRequest,
     ): ResponseEntity<AppResponse<SegmentSpeakerResponse>> {
         val speaker = assignSegmentSpeaker(

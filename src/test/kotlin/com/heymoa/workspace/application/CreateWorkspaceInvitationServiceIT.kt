@@ -4,6 +4,7 @@ import com.heymoa.notification.domain.NotificationType
 import com.heymoa.notification.infra.persistence.NotificationJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.RecordingInvitationEmailSender
+import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.outbox.OutboxDrain
 import com.heymoa.workspace.application.dto.CreateWorkspaceInvitationCommand
@@ -15,8 +16,6 @@ import com.heymoa.workspace.domain.WorkspaceInvitationStatus
 import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
-import com.ninjasquad.springmockk.SpykBean
-import io.mockk.every
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
@@ -31,10 +30,8 @@ class CreateWorkspaceInvitationServiceIT(
     private val outboxDrain: OutboxDrain,
     private val jdbcTemplate: JdbcTemplate,
     private val fixtures: Fixtures,
+    private val workspaceInvitationRepository: WorkspaceInvitationRepository,
 ) : AbstractIntegrationTest() {
-    @SpykBean
-    private lateinit var workspaceInvitationRepository: WorkspaceInvitationRepository
-
     @BeforeEach
     fun resetRecorder() {
         // 이전 테스트가 큐에 남긴 발송 작업이 reset 뒤에 도착해 기록을 오염시키지 않게,
@@ -170,13 +167,20 @@ class CreateWorkspaceInvitationServiceIT(
             .isInstanceOf(DuplicatePendingInvitationException::class.java)
     }
 
+    /**
+     * **진짜로 둘을 동시에 태운다.** 목으로 `findPendingForUpdate` 를 null 로 만들면 경합을
+     * 흉내 내는 것이라, 정작 「부분 유니크 인덱스가 실제로 막는가」를 안 본다.
+     */
     @Test
     fun `동시 생성 경합이 유니크 제약에 걸리면 중복 초대 예외로 변환한다`() {
         val f = fixture()
-        createWorkspaceInvitationService(f.command(email = "invitee@heymoa.com"))
-        every { workspaceInvitationRepository.findPendingForUpdate(f.workspaceId, "invitee@heymoa.com") } returns null
+        val invite = { createWorkspaceInvitationService(f.command(email = "invitee@heymoa.com")) }
 
-        assertThatThrownBy { createWorkspaceInvitationService(f.command(email = "invitee@heymoa.com")) }
+        // 잠글 PENDING 행이 아직 없어 둘 다 검사를 통과한다. 막는 것은 인덱스뿐이다.
+        val results = runConcurrently(invite, invite)
+
+        assertThat(results.count { it.isSuccess }).isEqualTo(1)
+        assertThat(results.first { it.isFailure }.exceptionOrNull())
             .isInstanceOf(DuplicatePendingInvitationException::class.java)
     }
 

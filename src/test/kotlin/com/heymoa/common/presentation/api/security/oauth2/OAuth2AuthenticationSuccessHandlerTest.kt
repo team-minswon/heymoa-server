@@ -5,7 +5,7 @@ import com.heymoa.auth.application.dto.OAuth2LoginCommand
 import com.heymoa.auth.application.dto.OAuth2LoginResult
 import com.heymoa.auth.domain.AccountProvider
 import com.heymoa.auth.presentation.api.AuthCookieWriter
-import com.heymoa.common.presentation.api.security.AuthProperties
+import com.heymoa.common.infra.AuthProperties
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe

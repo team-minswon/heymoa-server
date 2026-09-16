@@ -259,60 +259,6 @@ class InternalAgentContextControllerDocsTest : AbstractDocsTest() {
             )
     }
 
-    @Test
-    fun `워크스페이스 식별자가 유효하지 않으면 잘못된 요청을 응답한다`() {
-        mockMvc.perform(
-            get("/internal/v1/workspaces/{workspaceId}/notes", "short")
-                .header(TOKEN_HEADER, INTERNAL_TOKEN)
-                .accept(MediaType.APPLICATION_JSON),
-        )
-            .andExpect(status().isBadRequest)
-            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
-            .andDo(
-                document(
-                    identifier = "getInternalWorkspaceNotes_BadRequest",
-                    resourceDetails = internalResource(
-                        "AI 내부 — 워크스페이스 노트 목록",
-                        "heymoa-ai의 agentic 검색 인덱스용 노트 목록. X-Internal-Token 공유 시크릿 필요 (+네트워크 차단은 추가 방어선).",
-                        responseSchema = "AppErrorResponse",
-                    ),
-                    snippets = arrayOf(
-                        pathParameters(tsidParameter("workspaceId", "워크스페이스 식별자", DocsFixtures.WORKSPACE_ID)),
-                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
-                    ),
-                ),
-            )
-
-        verify(exactly = 0) { getInternalWorkspaceNotesService(any()) }
-    }
-
-    @Test
-    fun `노트 식별자가 유효하지 않으면 잘못된 요청을 응답한다`() {
-        mockMvc.perform(
-            get("/internal/v1/notes/{noteId}/context", "short")
-                .header(TOKEN_HEADER, INTERNAL_TOKEN)
-                .accept(MediaType.APPLICATION_JSON),
-        )
-            .andExpect(status().isBadRequest)
-            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
-            .andDo(
-                document(
-                    identifier = "getInternalNoteContext_BadRequest",
-                    resourceDetails = internalResource(
-                        "AI 내부 — 노트 컨텍스트",
-                        "scope=note 챗봇 컨텍스트 주입용 전사+요약 통째 조회. heymoa-ai가 메시지 처리 시 당겨간다. X-Internal-Token 공유 시크릿 필요 (+네트워크 차단은 추가 방어선).",
-                        responseSchema = "AppErrorResponse",
-                    ),
-                    snippets = arrayOf(
-                        pathParameters(tsidParameter("noteId", "노트 식별자", DocsFixtures.NOTE_ID)),
-                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
-                    ),
-                ),
-            )
-
-        verify(exactly = 0) { getInternalNoteContextService(any()) }
-    }
-
     private fun internalResource(summary: String, description: String, responseSchema: String) = resourceDetails()
         .tag("InternalAgentContext")
         .summary(summary)

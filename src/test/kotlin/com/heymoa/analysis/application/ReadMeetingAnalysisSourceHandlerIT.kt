@@ -14,9 +14,7 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TestTsid
 import com.heymoa.transcription.application.TranscriptSegmentRepository
-import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
-import com.heymoa.transcription.domain.TranscriptionSession
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -32,7 +30,6 @@ class ReadMeetingAnalysisSourceHandlerIT(
     private val fixtures: Fixtures,
     private val jobs: DiarizationJobRepository,
     private val segments: TranscriptSegmentRepository,
-    private val sessions: TranscriptionSessionRepository,
     private val apply: ApplyTranscriptAnalysisRunService,
     private val transactionManager: PlatformTransactionManager,
     private val runs: TranscriptAnalysisRunRepository,
@@ -51,7 +48,7 @@ class ReadMeetingAnalysisSourceHandlerIT(
     @Test
     fun `현재 raw 라벨이 성공 결과와 다르면 출처를 제공하지 않습니다`() {
         val fixture = fixtures.memberWithNote()
-        val sessionId = requireNotNull(sessions.save(TranscriptionSession.create(fixture.noteId, Instant.now())).id)
+        val sessionId = requireNotNull(fixtures.session(fixture.noteId).id)
         val segment = segments.save(TranscriptSegment.create(sessionId, fixture.noteId, 1, "발화", 0, 1_000))
         val segmentId = requireNotNull(segment.id)
         segment.assignSpeaker("A")
@@ -100,7 +97,7 @@ class ReadMeetingAnalysisSourceHandlerIT(
     @Test
     fun `실패 구간과 같은 시각의 실제 종결 순서를 읽고 과거 순서 부재를 보존합니다`() {
         val fixture = fixtures.memberWithNote()
-        val sessionId = requireNotNull(sessions.save(TranscriptionSession.create(fixture.noteId, Instant.now())).id)
+        val sessionId = requireNotNull(fixtures.session(fixture.noteId).id)
         segments.save(TranscriptSegment.create(sessionId, fixture.noteId, 1, "발화", 0, 1_000))
         val failedId = "0000000000002"
         val successId = "0000000000001"
@@ -149,7 +146,7 @@ class ReadMeetingAnalysisSourceHandlerIT(
     @Test
     fun `원본 트랜잭션이 스냅샷을 잡은 뒤 다른 트랜잭션이 성공해도 옛 원본에 새 반영 사실을 붙이지 않습니다`() {
         val fixture = fixtures.memberWithNote()
-        val sessionId = requireNotNull(sessions.save(TranscriptionSession.create(fixture.noteId, Instant.now())).id)
+        val sessionId = requireNotNull(fixtures.session(fixture.noteId).id)
         val segmentId = requireNotNull(
             segments.save(TranscriptSegment.create(sessionId, fixture.noteId, 1, "발화", 0, 1_000)).id,
         )

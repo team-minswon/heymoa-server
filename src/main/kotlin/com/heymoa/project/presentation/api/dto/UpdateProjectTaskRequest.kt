@@ -6,7 +6,6 @@ import com.heymoa.analysis.domain.AssigneeType
 import com.heymoa.analysis.presentation.api.dto.AssigneeRequest
 import com.heymoa.project.application.dto.UpdateProjectTaskCommand
 import com.heymoa.project.domain.KnowledgeTaskStatus
-import io.hypersistence.tsid.TSID
 import jakarta.validation.Valid
 import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.Min
@@ -48,7 +47,7 @@ data class UpdateProjectTaskRequest(
         @AssertTrue(message = "사람 담당은 id, 회의 라벨 담당은 noteId·label 만 가집니다.")
         fun isShapeValid() = when (type) {
             AssigneeType.SPEAKER_LABEL ->
-                noteId != null && TSID.isValid(noteId) && AssigneeRequest(type, id, label).isShapeValid()
+                noteId != null && AssigneeRequest(type, id, label).isShapeValid()
 
             else -> AssigneeRequest(type, id, label).isShapeValid() && noteId == null
         }

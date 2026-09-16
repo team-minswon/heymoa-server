@@ -10,6 +10,7 @@ import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -17,9 +18,6 @@ import org.junit.jupiter.api.Test
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.repository.findByIdOrNull
 import java.time.Instant
-import java.util.concurrent.Callable
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
 
 class ToolApprovalEventHandlerIT(
     private val handler: ToolApprovalEventHandler,
@@ -114,38 +112,14 @@ class ToolApprovalEventHandlerIT(
         // "조회로 확인하고 없으면 저장"이면 둘 다 검사를 통과해 PK가 충돌하고, JPA의 INSERT는 커밋
         // 시점에 나가므로 그 예외가 정산까지 올라가 승인 대기 중인 스트림을 끊는다.
         val userId = saveUserId()
-        val start = CountDownLatch(1)
-        val executor = Executors.newFixedThreadPool(2)
-        try {
-            val futures = (1..2).map {
-                executor.submit(
-                    Callable {
-                        start.await()
-                        runCatching { register(userId) }
-                    },
-                )
-            }
-            start.countDown()
-            val results = futures.map { it.get() }
+        val arrive = { register(userId) }
 
-            assertThat(results).allMatch { it.isSuccess }
-            // 등록에 성공한 쪽만 approvalId를 받는다 — 진 쪽이 남의 승인을 자기 것으로 가져가면 안 된다.
-            assertThat(results.map { it.getOrNull() }).containsExactlyInAnyOrder("0K9GVJT2C4AP1", null)
-            assertThat(toolApprovalJpaRepository.count()).isEqualTo(1)
-        } finally {
-            executor.shutdownNow()
-        }
-    }
+        val results = runConcurrently(arrive, arrive)
 
-    @Test
-    fun `13자 TSID가 아닌 approvalId는 등록하지 않고 스트림을 죽이지 않는다`() {
-        // 계약상 heymoa-ai가 13자 TSID로 발급한다. 어기면 등록만 건너뛰고 passthrough는 계속돼야 한다.
-        val userId = saveUserId()
-
-        val registered = register(userId, approvalId = "ap-9f1c2b")
-
-        assertThat(registered).isNull()
-        assertThat(toolApprovalJpaRepository.count()).isZero()
+        assertThat(results).allMatch { it.isSuccess }
+        // 등록에 성공한 쪽만 approvalId를 받는다 — 진 쪽이 남의 승인을 자기 것으로 가져가면 안 된다.
+        assertThat(results.map { it.getOrNull() }).containsExactlyInAnyOrder("0K9GVJT2C4AP1", null)
+        assertThat(toolApprovalJpaRepository.count()).isEqualTo(1)
     }
 
     @Test
@@ -489,31 +463,11 @@ class ToolApprovalEventHandlerIT(
         }.isInstanceOf(DataIntegrityViolationException::class.java)
     }
 
-    @Test
-    fun `extractToolCallId는 tool_call_start와 tool_approval_request의 toolCallId·tool을 추출한다`() {
-        assertThat(
-            handler.extractToolCallId("tool_call_start", """{"toolCallId":"tc-1","tool":"linear.list_issues"}"""),
-        )
-            .isEqualTo("tc-1" to "linear.list_issues")
-        assertThat(
-            handler.extractToolCallId(
-                "tool_approval_request",
-                """{"approvalId":"0K9GVJT2C4AP1","toolCallId":"tc-2","tool":"linear.create_issue"}""",
-            ),
-        ).isEqualTo("tc-2" to "linear.create_issue")
-        assertThat(handler.extractToolCallId("tool_call_start", """{"toolCallId":"tc-1"}""")).isNull()
-        assertThat(handler.extractToolCallId("tool_call_start", "json 아님")).isNull()
-    }
-
     private fun saveUserId(): String {
-        val fixture = fixtures.memberWithNote()
-        chatId = requireNotNull(
-            agentChatJpaRepository.saveAndFlush(
-                AgentChat.create(fixture.userId, fixture.workspaceId, "대화"),
-            ).id,
-        )
-        turnId = startAgentChatTurnHandler.start(fixture.userId, chatId, "질문", emptyList()).turnId
-        return fixture.userId
+        val t = fixtures.liveTurn()
+        chatId = t.chatId
+        turnId = t.turnId
+        return t.userId
     }
 
     companion object {

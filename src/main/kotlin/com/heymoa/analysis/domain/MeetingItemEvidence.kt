@@ -1,7 +1,6 @@
 package com.heymoa.analysis.domain
 
 import com.heymoa.common.infra.persistence.AuditableEntity
-import io.hypersistence.tsid.TSID
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
@@ -31,8 +30,6 @@ class MeetingItemEvidence private constructor(
     val id: String? = null
 
     init {
-        require(TSID.isValid(meetingItemId)) { "항목 ID는 13자리여야 합니다." }
-        require(TSID.isValid(transcriptSegmentId)) { "전사 세그먼트 ID는 13자리여야 합니다." }
         require(position in 0..MAX_POSITION) { "근거 순서는 0~$MAX_POSITION 이어야 합니다." }
     }
 

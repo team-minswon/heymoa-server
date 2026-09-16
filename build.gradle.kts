@@ -40,7 +40,6 @@ val mockWebServerVersion = "4.12.0"
 // 고르므로 눈에 안 보이게 올라간다 -- 여기서 맞춰 둔다
 val awsSdkVersion = "2.31.78"
 val springCloudAwsVersion = "3.4.2"
-val jsonCanonicalizationVersion = "1.1"
 
 dependencies {
     // spring
@@ -50,6 +49,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
+    // 초대 메일 본문 템플릿 (`resources/templates/email/`)
+    implementation("org.springframework.boot:spring-boot-starter-thymeleaf")
 
     // db
     runtimeOnly("com.h2database:h2")
@@ -65,16 +66,13 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-oauth2-client")
     implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")
 
-    // flyway
     implementation(platform("software.amazon.awssdk:bom:$awsSdkVersion"))
     implementation("software.amazon.awssdk:sesv2")
     implementation("software.amazon.awssdk:s3")
-
-    // SQS 만 spring-cloud-aws 를 쓴다. SES·S3 는 raw SDK 그대로다 -- 이쪽 SES 모듈은 아직
-    // v1(`SesClient`) 이고 우리는 `SesV2Client` 를 쓴다
     implementation(platform("io.awspring.cloud:spring-cloud-aws-dependencies:$springCloudAwsVersion"))
     implementation("io.awspring.cloud:spring-cloud-aws-starter-sqs")
 
+    // flyway
     implementation("org.flywaydb:flyway-core")
     implementation("org.flywaydb:flyway-database-postgresql")
 
@@ -83,25 +81,21 @@ dependencies {
 
     // restassured
     testImplementation("io.rest-assured:rest-assured:$restassuredVersion")
-    testImplementation("io.rest-assured:kotlin-extensions:$restassuredVersion")
 
     // kotest, mockk, springMockk
     testImplementation("io.kotest:kotest-runner-junit5:$kotestVersion")
     testImplementation("io.kotest:kotest-assertions-core:$kotestVersion")
-    testImplementation("io.kotest:kotest-extensions-spring:$kotestVersion")
     testImplementation("io.mockk:mockk:$mockkVersion")
     testImplementation("com.ninja-squad:springmockk:$springMockkVersion")
 
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
-    implementation("io.github.erdtman:java-json-canonicalization:$jsonCanonicalizationVersion")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.security:spring-security-test")
     testImplementation("org.springframework.restdocs:spring-restdocs-mockmvc")
     testImplementation("com.epages:restdocs-api-spec-mockmvc:$restdocsApiSpecVersion")
     testImplementation("com.fasterxml.jackson.dataformat:jackson-dataformat-yaml")
     testImplementation("com.squareup.okhttp3:mockwebserver:$mockWebServerVersion")
-    testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
@@ -147,16 +141,7 @@ kover {
     reports {
         filters {
             excludes {
-                // 부트 진입점. 클래스 이름이 `HeymoaApplication*`으로 적혀 있었는데 실제 이름은
-                // `com.heymoa.Application`이라 **아무것도 걸러지지 않고 있었다.**
                 classes("com.heymoa.Application", "com.heymoa.ApplicationKt")
-
-                // Querydsl KSP 생성물(QNote·QNoteProjection 등). 손으로 쓰지 않는 코드라
-                // 커버리지 대상이 아니고, 실측상 미커버 348줄 중 104줄(30%)을 혼자 차지해
-                // 숫자를 왜곡했다.
-                //
-                // `Q*` 글롭을 쓰지 않는다 — 손으로 쓴 `QuerydslConfig`가 같이 걸린다.
-                // 생성기가 붙이는 애노테이션이 정확한 기준이다.
                 annotatedBy("com.querydsl.core.annotations.Generated")
             }
         }

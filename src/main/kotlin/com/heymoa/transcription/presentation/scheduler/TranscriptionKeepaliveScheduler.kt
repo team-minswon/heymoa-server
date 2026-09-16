@@ -2,7 +2,6 @@ package com.heymoa.transcription.presentation.scheduler
 
 import com.heymoa.transcription.application.TranscriptionStreamHandler
 import com.heymoa.transcription.infra.TranscriptionKeepaliveSchedulerConfig.Companion.KEEPALIVE_SCHEDULER
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 
@@ -13,12 +12,6 @@ import org.springframework.stereotype.Component
  * 주기와 임계는 [com.heymoa.transcription.infra.TranscriptionProperties.KeepaliveProperties] 가 소유한다.
  */
 @Component
-@ConditionalOnProperty(
-    prefix = "transcription.soniox.keepalive",
-    name = ["enabled"],
-    havingValue = "true",
-    matchIfMissing = true,
-)
 class TranscriptionKeepaliveScheduler(private val streamHandler: TranscriptionStreamHandler) {
     @Scheduled(
         fixedDelayString = "\${transcription.soniox.keepalive.interval:PT3S}",

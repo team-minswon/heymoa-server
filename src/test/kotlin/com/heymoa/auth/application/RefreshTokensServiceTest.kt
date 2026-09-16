@@ -3,7 +3,7 @@ package com.heymoa.auth.application
 import com.heymoa.auth.application.dto.RefreshTokensCommand
 import com.heymoa.auth.application.exception.InvalidRefreshTokenException
 import com.heymoa.auth.domain.Session
-import com.heymoa.common.presentation.api.security.AuthProperties
+import com.heymoa.common.infra.AuthProperties
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.comparables.shouldBeGreaterThan
@@ -13,6 +13,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.springframework.test.util.ReflectionTestUtils
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 
@@ -28,6 +29,7 @@ class RefreshTokensServiceTest :
             tokenProvider,
             refreshTokenGenerator,
             authProperties,
+            Clock.systemUTC(),
         )
 
         beforeEach {
@@ -76,7 +78,7 @@ class RefreshTokensServiceTest :
                 session.ipAddress shouldBe "127.0.0.1"
                 session.userAgent shouldBe "test-agent"
                 session.expiresAt shouldBeGreaterThan Instant.now().plus(Duration.ofDays(29))
-                result.refreshTokenExpiresAt shouldBe session.expiresAt
+                result.refreshTokenMaxAge shouldBe Duration.ofDays(30)
                 verify(exactly = 0) { refreshTokenGenerator.generate() }
             }
 

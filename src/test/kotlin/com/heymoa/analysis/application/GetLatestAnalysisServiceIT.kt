@@ -25,7 +25,7 @@ class GetLatestAnalysisServiceIT(
 ) : AbstractIntegrationTest() {
     @Test
     fun `PENDING 잡은 섹션이 비어 있다`() {
-        val f = saveFixture()
+        val f = fixtures.memberWithNote()
         analysisJobJpaRepository.saveAndFlush(AnalysisJob.create(requireNotNull(f.note.id)))
 
         val view = service(requireNotNull(f.user.id), requireNotNull(f.note.id))
@@ -36,7 +36,7 @@ class GetLatestAnalysisServiceIT(
 
     @Test
     fun `SUCCEEDED 잡은 항목을 고정된 섹션 순서로 반환한다`() {
-        val f = saveFixture()
+        val f = fixtures.memberWithNote()
         val job = AnalysisJob.create(requireNotNull(f.note.id))
         job.markSucceeded()
         analysisJobJpaRepository.saveAndFlush(job)
@@ -63,7 +63,7 @@ class GetLatestAnalysisServiceIT(
      */
     @Test
     fun `재요약이 도는 중에는 마지막 성공본에 진행 상태를 얹어 준다`() {
-        val f = saveFixture()
+        val f = fixtures.memberWithNote()
         val succeeded = saveSucceededJob(f.noteId, "개요")
         val running = AnalysisJob.create(f.noteId)
         running.markRunning()
@@ -80,7 +80,7 @@ class GetLatestAnalysisServiceIT(
 
     @Test
     fun `재요약이 실패해도 마지막 성공본이 그대로 보인다`() {
-        val f = saveFixture()
+        val f = fixtures.memberWithNote()
         val succeeded = saveSucceededJob(f.noteId, "개요")
         val failed = AnalysisJob.create(f.noteId)
         failed.markFailed("ANALYSIS_TIMEOUT", "분석이 제한 시간을 초과했습니다.")
@@ -97,7 +97,7 @@ class GetLatestAnalysisServiceIT(
     /** 성공본이 하나도 없으면 진행 중·실패한 잡 자체가 화면이다 — 첫 분석이 그렇다. */
     @Test
     fun `성공한 적이 없으면 실패한 잡을 그대로 돌려준다`() {
-        val f = saveFixture()
+        val f = fixtures.memberWithNote()
         val failed = AnalysisJob.create(f.noteId)
         failed.markFailed("ANALYSIS_TIMEOUT", "분석이 제한 시간을 초과했습니다.")
         analysisJobJpaRepository.saveAndFlush(failed)
@@ -115,7 +115,7 @@ class GetLatestAnalysisServiceIT(
      */
     @Test
     fun `조회 사이에 재요약이 성공하면 재요약 상태를 안 얹는다`() {
-        val f = saveFixture()
+        val f = fixtures.memberWithNote()
         val running =
             AnalysisResultView("0K9GVJT2C4Q1Z", f.noteId, AnalysisJobStatus.RUNNING, emptyList(), null, null)
         val succeeded = running.copy(status = AnalysisJobStatus.SUCCEEDED)
@@ -132,7 +132,7 @@ class GetLatestAnalysisServiceIT(
 
     @Test
     fun `분석 이력이 없으면 예외를 던진다`() {
-        val f = saveFixture()
+        val f = fixtures.memberWithNote()
 
         assertThatThrownBy { service(requireNotNull(f.user.id), requireNotNull(f.note.id)) }
             .isInstanceOf(AnalysisJobNotFoundException::class.java)
@@ -140,7 +140,7 @@ class GetLatestAnalysisServiceIT(
 
     @Test
     fun `타 워크스페이스 멤버는 접근이 거부된다`() {
-        val f = saveFixture()
+        val f = fixtures.memberWithNote()
         analysisJobJpaRepository.saveAndFlush(AnalysisJob.create(requireNotNull(f.note.id)))
         val outsider = saveOutsiderUser()
 
@@ -157,8 +157,6 @@ class GetLatestAnalysisServiceIT(
         )
         return job
     }
-
-    private fun saveFixture() = fixtures.memberWithNote()
 
     /** 멤버가 아닌 유저 — 다른 워크스페이스에 만들고 멤버십을 붙이지 않는다. */
     private fun saveOutsiderUser(): User = fixtures.user("외부인")

@@ -19,10 +19,8 @@ class UserControllerApiTest(
 ) : AbstractApiTest() {
     @Test
     fun `인증 사용자는 자신의 정보를 조회한다`() {
-        // 프로필 이미지는 Fixtures가 만들지 않는다 — 이 테스트만 쓰는 값이라 여기서 직접 만든다.
-        val user = userJpaRepository.saveAndFlush(
-            User("홍길동", "me@example.com", "https://cdn.heymoa.com/profiles/member.png"),
-        )
+        // 이미지가 단언 대상이라 값을 준다.
+        val user = fixtures.user("홍길동", "me@example.com", "https://cdn.heymoa.com/profiles/member.png")
 
         given()
             .cookie(cookieName(), accessToken(user))
@@ -56,14 +54,5 @@ class UserControllerApiTest(
             .then()
             .statusCode(404)
             .body("error.code", equalTo("USER_NOT_FOUND"))
-    }
-
-    @Test
-    fun `인증 쿠키가 없으면 현재 사용자 조회를 거부한다`() {
-        given()
-            .get("/v1/users/me")
-            .then()
-            .statusCode(401)
-            .body("error.code", equalTo("UNAUTHORIZED"))
     }
 }

@@ -85,10 +85,6 @@ class TranscriptionSession private constructor(
     var lastChunkAt: Instant? = null
         protected set
 
-    init {
-        require(noteId.length == 13) { "노트 ID는 13자리여야 합니다." }
-    }
-
     /** READY인 채로 [readyExpiresAt]에 도달했는지. 만료 시각 정각은 이미 만료다. */
     fun isReadyExpired(now: Instant): Boolean =
         status == TranscriptionSessionStatus.READY && !readyExpiresAt.isAfter(now)

@@ -1,4 +1,4 @@
-package com.heymoa.common.presentation.api.security
+package com.heymoa.common.infra
 
 import org.springframework.boot.context.properties.ConfigurationProperties
 import java.time.Duration

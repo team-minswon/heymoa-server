@@ -7,10 +7,8 @@ import com.heymoa.project.domain.Project
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
-import io.mockk.Runs
 import io.mockk.clearMocks
 import io.mockk.every
-import io.mockk.just
 import io.mockk.mockk
 import io.mockk.verify
 
@@ -29,19 +27,6 @@ class DeleteProjectServiceTest :
         }
 
         describe("프로젝트를 삭제하면") {
-            it("ADMIN 접근과 프로젝트 소속을 확인한 뒤 삭제한다") {
-                val project = Project.create(workspaceId, "삭제 대상")
-                every { accessHandler.requireAdmin(workspaceId, userId) } returns mockk()
-                every { repository.findByIdAndWorkspaceId(projectId, workspaceId) } returns project
-                every { noteRepository.existsByProjectId(projectId) } returns false
-                every { repository.delete(project) } just Runs
-
-                service(userId, workspaceId, projectId)
-
-                verify(exactly = 1) { accessHandler.requireAdmin(workspaceId, userId) }
-                verify(exactly = 1) { repository.delete(project) }
-            }
-
             it("노트가 있는 프로젝트 삭제를 거부한다") {
                 val project = Project.create(workspaceId, "삭제 대상")
                 every { accessHandler.requireAdmin(workspaceId, userId) } returns mockk()

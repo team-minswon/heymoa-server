@@ -40,8 +40,6 @@ class TranscriptionMetrics {
 
     fun commit() = registry.counter("transcription.commit").increment()
 
-    fun transcriptEmpty() = registry.counter("transcription.transcript.empty").increment()
-
     fun transcriptFailed() = registry.counter("transcription.transcript.failed").increment()
 
     fun stopDrainTimeout() = registry.counter("transcription.stop.drain.timeout").increment()

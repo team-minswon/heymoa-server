@@ -1,21 +1,16 @@
 package com.heymoa.user.infra.persistence
 
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.fixture.Fixtures
 import com.heymoa.user.application.UserDao
-import com.heymoa.user.domain.User
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
-class UserDaoIT(private val userDao: UserDao, private val userJpaRepository: UserJpaRepository) :
-    AbstractIntegrationTest() {
+class UserDaoIT(private val userDao: UserDao, private val fixtures: Fixtures) : AbstractIntegrationTest() {
     @Test
     fun `사용자 ID로 현재 사용자 정보만 조회한다`() {
-        val target = userJpaRepository.saveAndFlush(
-            User("홍길동", "target@example.com", "https://cdn.heymoa.com/profiles/member.png"),
-        )
-        userJpaRepository.saveAndFlush(
-            User("다른 사용자", "other@example.com", null),
-        )
+        val target = fixtures.user("홍길동", "target@example.com", "https://cdn.heymoa.com/profiles/member.png")
+        fixtures.user("다른 사용자", "other@example.com")
 
         val result = userDao.findCurrentUserInfo(requireNotNull(target.id))
 

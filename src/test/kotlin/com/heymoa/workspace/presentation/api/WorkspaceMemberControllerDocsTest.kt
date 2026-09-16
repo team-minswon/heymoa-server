@@ -146,20 +146,6 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
-    fun `워크스페이스 ID 형식이 잘못되면 멤버 목록 요청을 거부한다`() {
-        mockMvc.perform(
-            get("/v1/workspaces/{workspaceId}/members", "short-id")
-                .accept(MediaType.APPLICATION_JSON),
-        )
-            .andExpect(status().isBadRequest)
-            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
-            .andDo(errorDocument("getWorkspaceMembers_BadRequest", getMembersResource()))
-
-        verify(exactly = 0) { getWorkspaceMembersService(any(), any()) }
-    }
-
-    @Test
-    @WithMockMember
     fun `멤버의 역할을 바꾼다`() {
         every {
             changeWorkspaceMemberRoleService(

@@ -31,8 +31,6 @@ class RecoverStaleDiarizationJobsServiceIT(
         val note = fixtures.noteOnly()
         return jobRepository.save(
             DiarizationJob.create(requireNotNull(note.id)).apply {
-                startAssembling("t", submittedAt.plusSeconds(600))
-                recordMerged("notes/x/merged.flac", 16_000, false)
                 recordSubmitted(providerJobId, submittedAt)
             },
         )

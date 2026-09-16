@@ -2,14 +2,13 @@ package com.heymoa.project.presentation.api.dto
 
 import com.heymoa.project.application.dto.ProjectKnowledgeDetailQuery
 import com.heymoa.project.application.dto.ProjectKnowledgeListQuery
-import io.hypersistence.tsid.TSID
 import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
 
 data class ProjectKnowledgeListRequest(
     @field:Min(0) val approvalVersion: Long? = null,
-    val afterItemId: TSID? = null,
+    val afterItemId: String? = null,
     @field:Min(1) @field:Max(100) val limit: Int = 50,
     val currentOnly: Boolean = true,
 ) {
@@ -17,13 +16,13 @@ data class ProjectKnowledgeListRequest(
     @AssertTrue(message = "커서로 이어 읽으려면 승인 판이 필요합니다.")
     fun isCursorVersioned() = afterItemId == null || approvalVersion != null
 
-    fun toQuery() = ProjectKnowledgeListQuery(approvalVersion, afterItemId?.toString(), limit, currentOnly)
+    fun toQuery() = ProjectKnowledgeListQuery(approvalVersion, afterItemId, limit, currentOnly)
 }
 
 data class ProjectKnowledgeDetailRequest(
     @field:Min(0) val approvalVersion: Long? = null,
-    val afterRelationId: TSID? = null,
-    val afterEvidenceId: TSID? = null,
+    val afterRelationId: String? = null,
+    val afterEvidenceId: String? = null,
     @field:Min(0) @field:Max(100) val relationLimit: Int = 50,
     @field:Min(0) @field:Max(100) val evidenceLimit: Int = 50,
 ) {
@@ -36,8 +35,8 @@ data class ProjectKnowledgeDetailRequest(
 
     fun toQuery() = ProjectKnowledgeDetailQuery(
         approvalVersion,
-        afterRelationId?.toString(),
-        afterEvidenceId?.toString(),
+        afterRelationId,
+        afterEvidenceId,
         relationLimit,
         evidenceLimit,
     )

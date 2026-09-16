@@ -5,6 +5,7 @@ import com.heymoa.project.application.exception.ProjectKnowledgeConflictExceptio
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
 import com.heymoa.project.domain.ProjectConceptSummaryStatus
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.mockserver.MockServers
 import io.hypersistence.tsid.TSID
@@ -101,22 +102,12 @@ class CaptureProjectSummaryRequestServiceIT(
     fun `동시에 최초 요청을 접수해도 같은 보관 본문 한 개를 반환합니다`() {
         val f = fixtures.memberWithNote()
         val id = TSID.Factory.getTsid().toString()
-        val start = CountDownLatch(1)
-        val pool = Executors.newFixedThreadPool(2)
-        try {
-            val work = (1..2).map {
-                pool.submit<String> {
-                    start.await()
-                    capture(f.userId, f.workspaceId, f.projectId, id, 0, 0)
-                }
-            }
-            start.countDown()
-            val bodies = work.map { it.get(15, TimeUnit.SECONDS) }
-            assertThat(bodies[0]).isEqualTo(bodies[1])
-            assertThat(requests.findById(id)?.requestBody).isEqualTo(bodies[0])
-            assertThat(summaryViews.find(f.projectId)?.generation?.requestId).isEqualTo(id)
-        } finally {
-            pool.shutdownNow()
-        }
+        val submit = { capture(f.userId, f.workspaceId, f.projectId, id, 0, 0) }
+
+        val bodies = runConcurrently(submit, submit).map { it.getOrThrow() }
+
+        assertThat(bodies[0]).isEqualTo(bodies[1])
+        assertThat(requests.findById(id)?.requestBody).isEqualTo(bodies[0])
+        assertThat(summaryViews.find(f.projectId)?.generation?.requestId).isEqualTo(id)
     }
 }

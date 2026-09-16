@@ -17,7 +17,6 @@ data class Assignee(
     @Column(name = "assignee_label", length = 8) val label: String? = null,
 ) {
     init {
-        require(id.length == 13) { "담당 id 는 13자리여야 합니다." }
         require((type == AssigneeType.SPEAKER_LABEL) == (label != null)) { "회의 라벨 담당만 라벨을 가집니다." }
     }
 

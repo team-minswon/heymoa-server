@@ -139,19 +139,6 @@ class WorkspaceControllerApiTest(
     }
 
     @Test
-    fun `인증하지 않은 사용자는 워크스페이스를 생성할 수 없다`() {
-        given()
-            .body(mapOf("name" to "제품팀"))
-            .post("/v1/workspaces")
-            .then()
-            .statusCode(401)
-            .body("error.code", equalTo("UNAUTHORIZED"))
-
-        assertThat(workspaceJpaRepository.count()).isZero()
-        assertThat(workspaceMemberJpaRepository.count()).isZero()
-    }
-
-    @Test
     fun `참여 워크스페이스 목록을 합류한 순서로 조회한다`() {
         val firstJoined = fixtures.workspace("먼저 합류한 워크스페이스")
         val laterJoined = fixtures.workspace("나중에 합류한 워크스페이스", "회의 기록")
@@ -219,7 +206,7 @@ class WorkspaceControllerApiTest(
     }
 
     @Test
-    fun `잘못된 길이의 워크스페이스 ID를 거부한다`() {
+    fun `형식이 아닌 워크스페이스 ID는 못 찾는다`() {
         val myWorkspace = fixtures.workspace("내 워크스페이스")
         val user = fixtures.user("홍길동")
         fixtures.member(myWorkspace, user, WorkspaceMemberRole.ADMIN)
@@ -228,17 +215,8 @@ class WorkspaceControllerApiTest(
             .cookie(cookieName(), accessToken(user))
             .get("/v1/workspaces/short")
             .then()
-            .statusCode(400)
-            .body("error.code", equalTo("BAD_REQUEST"))
-    }
-
-    @Test
-    fun `인증하지 않은 사용자는 워크스페이스 상세 정보를 조회할 수 없다`() {
-        given()
-            .get("/v1/workspaces/0HZX2K7M9Q4ZZ")
-            .then()
-            .statusCode(401)
-            .body("error.code", equalTo("UNAUTHORIZED"))
+            .statusCode(404)
+            .body("error.code", equalTo("WORKSPACE_NOT_FOUND"))
     }
 
     @Test

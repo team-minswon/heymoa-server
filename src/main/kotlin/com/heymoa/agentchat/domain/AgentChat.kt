@@ -36,11 +36,6 @@ class AgentChat private constructor(
     var title: String = normalizeTitle(title)
         protected set
 
-    init {
-        require(userId.length == 13) { "유저 ID는 13자리여야 합니다." }
-        require(workspaceId.length == 13) { "워크스페이스 ID는 13자리여야 합니다." }
-    }
-
     fun updateTitle(title: String?) {
         this.title = normalizeTitle(title)
     }

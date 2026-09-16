@@ -1,7 +1,7 @@
 package com.heymoa.project.application
 
 import com.heymoa.analysis.infra.ai.HeymoaAiApi
-import com.heymoa.common.domain.AiResultInvalidException
+import com.heymoa.common.application.exception.AiResultInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
 import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.project.infra.ai.ProjectAnalysisResponseReader

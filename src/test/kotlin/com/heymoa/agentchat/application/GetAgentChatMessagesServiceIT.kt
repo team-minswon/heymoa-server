@@ -1,14 +1,12 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.exception.AgentChatNotFoundException
-import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatMessage
 import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.TurnFailureCode
-import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
 import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
@@ -24,7 +22,6 @@ import java.time.Instant
 
 class GetAgentChatMessagesServiceIT(
     private val service: GetAgentChatMessagesService,
-    private val agentChatJpaRepository: AgentChatJpaRepository,
     private val agentChatMessageJpaRepository: AgentChatMessageJpaRepository,
     private val fixtures: Fixtures,
     private val noteJpaRepository: NoteJpaRepository,
@@ -35,15 +32,14 @@ class GetAgentChatMessagesServiceIT(
     private val streams: TurnStreams,
     private val toolApprovalJpaRepository: com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository,
 ) : AbstractIntegrationTest() {
-    private fun fixture() = fixtures.memberWithNote()
 
     private fun newChatId(userId: String, workspaceId: String): String =
-        requireNotNull(agentChatJpaRepository.saveAndFlush(AgentChat.create(userId, workspaceId, "대화")).id)
+        requireNotNull(fixtures.agentChat(userId, workspaceId, "대화").id)
 
     @Test
     fun `채팅 메시지를 시간순으로 반환한다`() {
-        val f = fixture()
-        val chat = agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, "대화"))
+        val f = fixtures.memberWithNote()
+        val chat = fixtures.agentChat(f.userId, f.workspaceId, "대화")
         val chatId = requireNotNull(chat.id)
         agentChatMessageJpaRepository.saveAndFlush(AgentChatMessage.createUser(chatId, null, "질문", emptyList()))
         agentChatMessageJpaRepository.saveAndFlush(
@@ -66,10 +62,7 @@ class GetAgentChatMessagesServiceIT(
      */
     @Test
     fun `메시지가 자기를 만든 턴을 든다`() {
-        val f = fixture()
-        val chatId = newChatId(f.userId, f.workspaceId)
-        // `start` 가 턴 행과 질문 행을 한 트랜잭션으로 넣는다.
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         agentChatMessageJpaRepository.saveAndFlush(
             AgentChatMessage.createThinking(chatId, turnId, "먼저 전사를 봅니다."),
         )
@@ -83,7 +76,7 @@ class GetAgentChatMessagesServiceIT(
     /** 턴을 지워도 대화 기록은 남는다(`ON DELETE SET NULL`). 옛 행은 null 이다. */
     @Test
     fun `턴이 없는 옛 행은 turnId 가 null 이다`() {
-        val f = fixture()
+        val f = fixtures.memberWithNote()
         val chatId = newChatId(f.userId, f.workspaceId)
         agentChatMessageJpaRepository.saveAndFlush(AgentChatMessage.createUser(chatId, null, "질문", emptyList()))
 
@@ -92,8 +85,8 @@ class GetAgentChatMessagesServiceIT(
 
     @Test
     fun `TOOL 메시지는 toolEvent와 함께 조회된다`() {
-        val f = fixture()
-        val chat = agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, "대화"))
+        val f = fixtures.memberWithNote()
+        val chat = fixtures.agentChat(f.userId, f.workspaceId, "대화")
         val chatId = requireNotNull(chat.id)
         agentChatMessageJpaRepository.saveAndFlush(
             AgentChatMessage.createTool(
@@ -123,7 +116,7 @@ class GetAgentChatMessagesServiceIT(
      */
     @Test
     fun `범위 제목은 조회 시점에 다시 붙는다`() {
-        val f = fixture()
+        val f = fixtures.memberWithNote()
         val chatId = newChatId(f.userId, f.workspaceId)
         agentChatMessageJpaRepository.saveAndFlush(
             AgentChatMessage.createUser(chatId, null, "질문", listOf(ScopeRef(ScopeRefKind.NOTE, f.noteId, "저장 당시 제목"))),
@@ -139,7 +132,7 @@ class GetAgentChatMessagesServiceIT(
      */
     @Test
     fun `지워진 회의록은 제목이 빈 채로 온다`() {
-        val f = fixture()
+        val f = fixtures.memberWithNote()
         val chatId = newChatId(f.userId, f.workspaceId)
         agentChatMessageJpaRepository.saveAndFlush(
             AgentChatMessage.createUser(chatId, null, "질문", listOf(ScopeRef(ScopeRefKind.NOTE, f.noteId, "지워질 회의"))),
@@ -160,7 +153,7 @@ class GetAgentChatMessagesServiceIT(
      */
     @Test
     fun `워크스페이스에서 제거된 유저는 자기 대화도 못 읽는다`() {
-        val f = fixture()
+        val f = fixtures.memberWithNote()
         val chatId = newChatId(f.userId, f.workspaceId)
         agentChatMessageJpaRepository.saveAndFlush(
             AgentChatMessage.createUser(chatId, null, "질문", listOf(ScopeRef(ScopeRefKind.NOTE, f.noteId))),
@@ -180,9 +173,7 @@ class GetAgentChatMessagesServiceIT(
      */
     @Test
     fun `도는 턴이 있으면 activeTurn 과 lastTurn 이 같은 행이다`() {
-        val f = fixture()
-        val chatId = newChatId(f.userId, f.workspaceId)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
 
         val history = service(f.userId, chatId)
 
@@ -192,9 +183,7 @@ class GetAgentChatMessagesServiceIT(
 
     @Test
     fun `턴이 끝나면 activeTurn 만 비고 lastTurn 은 남는다`() {
-        val f = fixture()
-        val chatId = newChatId(f.userId, f.workspaceId)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         turnRepository.settle(turnId, AgentChatTurnStatus.FAILED, TurnFailureCode.UPSTREAM_ERROR, Instant.now())
 
         val history = service(f.userId, chatId)
@@ -206,7 +195,7 @@ class GetAgentChatMessagesServiceIT(
 
     @Test
     fun `턴이 하나도 없으면 둘 다 null 이다`() {
-        val f = fixture()
+        val f = fixtures.memberWithNote()
         val chatId = newChatId(f.userId, f.workspaceId)
 
         val history = service(f.userId, chatId)
@@ -217,11 +206,9 @@ class GetAgentChatMessagesServiceIT(
 
     @Test
     fun `다른 유저의 채팅은 접근이 거부된다`() {
-        val owner = fixture()
-        val chat = agentChatJpaRepository.saveAndFlush(
-            AgentChat.create(owner.userId, owner.workspaceId, "대화"),
-        )
-        val other = fixture()
+        val owner = fixtures.memberWithNote()
+        val chat = fixtures.agentChat(owner.userId, owner.workspaceId, "대화")
+        val other = fixtures.memberWithNote()
 
         assertThatThrownBy { service(other.userId, requireNotNull(chat.id)) }
             .isInstanceOf(AgentChatNotFoundException::class.java)
@@ -234,9 +221,7 @@ class GetAgentChatMessagesServiceIT(
      */
     @Test
     fun `도는 턴의 생각과 답 조각이 히스토리에 실린다`() {
-        val f = fixture()
-        val chatId = newChatId(f.userId, f.workspaceId)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         streams.xadd(turnId, AgentChatFrames.messageStart())
         streams.xadd(turnId, AgentChatFrames.thinking("전사를 봅니다."))
         streams.xadd(turnId, AgentChatFrames.token("안"))
@@ -266,9 +251,7 @@ class GetAgentChatMessagesServiceIT(
      */
     @Test
     fun `도는 턴의 행과 정산이 굳힌 행이 같다`() {
-        val f = fixture()
-        val chatId = newChatId(f.userId, f.workspaceId)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         streams.xadd(turnId, AgentChatFrames.thinking("전사를 봅니다."))
         streams.xadd(turnId, AgentChatFrames.toolCallStart("tc-1", "note.read", summary = "회의록 읽기"))
         streams.xadd(turnId, AgentChatFrames.toolCallResult("tc-1", "success"))
@@ -291,9 +274,7 @@ class GetAgentChatMessagesServiceIT(
     /** 도구 행도 같이 와야 한다. 답만 실으면 새로고침에서 도구 카드가 사라진다(APP-627). */
     @Test
     fun `도는 턴의 도구 행이 히스토리에 실린다`() {
-        val f = fixture()
-        val chatId = newChatId(f.userId, f.workspaceId)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         streams.xadd(turnId, AgentChatFrames.toolCallStart("tc-1", "note.read", summary = "회의록 읽기"))
         streams.xadd(turnId, AgentChatFrames.toolCallResult("tc-1", "success"))
 
@@ -307,9 +288,7 @@ class GetAgentChatMessagesServiceIT(
     /** 카드까지의 행은 정산이 이미 DB 에 넣었다. 그 뒤 구간만 재구성해야 두 벌이 안 된다. */
     @Test
     fun `카드 앞 구간은 다시 안 싣는다`() {
-        val f = fixture()
-        val chatId = newChatId(f.userId, f.workspaceId)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         streams.xadd(turnId, AgentChatFrames.thinking("카드 앞"))
         streams.xadd(turnId, AgentChatFrames.toolApprovalRequest(APPROVAL_ID, "tc-1", "linear.create_issue"))
         streams.xadd(turnId, AgentChatFrames.thinking("카드 뒤"))
@@ -324,9 +303,7 @@ class GetAgentChatMessagesServiceIT(
 
     @Test
     fun `도는 턴이 없으면 커서가 null 이다`() {
-        val f = fixture()
-        val chatId = newChatId(f.userId, f.workspaceId)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         streams.xadd(turnId, AgentChatFrames.toolApprovalRequest(APPROVAL_ID, "tc-1", "linear.create_issue"))
         turnRepository.settle(turnId, AgentChatTurnStatus.COMPLETED, null, Instant.now())
 
@@ -336,9 +313,7 @@ class GetAgentChatMessagesServiceIT(
     /** 처음부터 재생하면 된다. 겹치면 web 이 히스토리로 접는다 — 히스토리가 안 나가는 쪽이 더 나쁘다. */
     @Test
     fun `Redis 가 던지면 커서가 null 이고 히스토리는 나간다`() {
-        val f = fixture()
-        val chatId = newChatId(f.userId, f.workspaceId)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         streams.corrupt(turnId)
 
         val history = service(f.userId, chatId)
@@ -353,9 +328,7 @@ class GetAgentChatMessagesServiceIT(
      */
     @Test
     fun `승인 대기 중이면 카드가 인자와 함께 복원된다`() {
-        val f = fixture()
-        val chatId = newChatId(f.userId, f.workspaceId)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         saveApproval(chatId, turnId, f.userId, args = """{"title":"배포 게이트"}""")
         turnRepository.settle(turnId, AgentChatTurnStatus.WAITING_APPROVAL, null, Instant.now())
 
@@ -372,7 +345,7 @@ class GetAgentChatMessagesServiceIT(
      */
     @Test
     fun `중지된 옛 턴의 카드는 새 턴 위에 안 뜬다`() {
-        val f = fixture()
+        val f = fixtures.memberWithNote()
         val chatId = newChatId(f.userId, f.workspaceId)
         val oldTurn = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
         saveApproval(chatId, oldTurn, f.userId, args = null)
@@ -384,9 +357,7 @@ class GetAgentChatMessagesServiceIT(
 
     @Test
     fun `도는 턴이 승인 대기가 아니면 카드를 안 싣는다`() {
-        val f = fixture()
-        val chatId = newChatId(f.userId, f.workspaceId)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         saveApproval(chatId, turnId, f.userId, args = null)
 
         assertThat(service(f.userId, chatId).pendingApproval).isNull()
@@ -395,9 +366,7 @@ class GetAgentChatMessagesServiceIT(
     /** 인자 없는 도구와 옛 행은 비어 있고, 그때 카드는 요약만으로 묻는다. */
     @Test
     fun `인자 없는 도구의 카드는 요약만으로 뜬다`() {
-        val f = fixture()
-        val chatId = newChatId(f.userId, f.workspaceId)
-        val turnId = startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
+        val (f, chatId, turnId) = fixtures.liveTurn()
         saveApproval(chatId, turnId, f.userId, args = null)
         turnRepository.settle(turnId, AgentChatTurnStatus.WAITING_APPROVAL, null, Instant.now())
 

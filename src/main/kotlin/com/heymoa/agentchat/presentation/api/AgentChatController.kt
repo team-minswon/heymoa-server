@@ -16,7 +16,6 @@ import com.heymoa.agentchat.presentation.api.dto.SendAgentChatMessageRequest
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
 import jakarta.validation.Valid
-import jakarta.validation.constraints.Size
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -43,7 +42,7 @@ class AgentChatController(
     @PostMapping("/v1/workspaces/{workspaceId}/agent-chats")
     fun create(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) workspaceId: String,
+        @PathVariable workspaceId: String,
         @Valid @RequestBody request: CreateAgentChatRequest,
     ): ResponseEntity<AppResponse<AgentChatResponse>> {
         val result = createAgentChatService(principal.userId, workspaceId, request.toCommand())
@@ -54,7 +53,7 @@ class AgentChatController(
     @GetMapping("/v1/workspaces/{workspaceId}/agent-chats")
     fun chats(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) workspaceId: String,
+        @PathVariable workspaceId: String,
     ): ResponseEntity<AppResponse<AgentChatsResponse>> {
         val chats = AgentChatsResponse.from(getAgentChatsService(principal.userId, workspaceId))
         return ResponseEntity.ok(AppResponse.success(chats))
@@ -64,7 +63,7 @@ class AgentChatController(
     @PostMapping("/v1/agent-chats/{chatId}/messages")
     fun sendMessage(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) chatId: String,
+        @PathVariable chatId: String,
         @Valid @RequestBody request: SendAgentChatMessageRequest,
     ): ResponseEntity<AppResponse<AgentChatTurnStartedResponse>> {
         val turnId =
@@ -76,8 +75,8 @@ class AgentChatController(
     @PostMapping("/v1/agent-chats/{chatId}/turns/{turnId}/cancel")
     fun cancelTurn(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) chatId: String,
-        @PathVariable @Size(min = 13, max = 13) turnId: String,
+        @PathVariable chatId: String,
+        @PathVariable turnId: String,
     ): ResponseEntity<Unit> {
         cancelAgentChatTurnService(principal.userId, chatId, turnId)
         return ResponseEntity.noContent().build()
@@ -91,8 +90,8 @@ class AgentChatController(
     @PostMapping("/v1/agent-chats/{chatId}/approvals/{approvalId}/resolve")
     fun resolveApproval(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) chatId: String,
-        @PathVariable @Size(min = 13, max = 13) approvalId: String,
+        @PathVariable chatId: String,
+        @PathVariable approvalId: String,
         @Valid @RequestBody request: ResolveToolApprovalRequest,
     ): ResponseEntity<AppResponse<AgentChatTurnStartedResponse>> {
         val turnId = resolveToolApprovalService(principal.userId, chatId, approvalId, request.decision)
@@ -102,7 +101,7 @@ class AgentChatController(
     @GetMapping("/v1/agent-chats/{chatId}/messages")
     fun history(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) chatId: String,
+        @PathVariable chatId: String,
     ): ResponseEntity<AppResponse<AgentChatMessagesResponse>> {
         val messages = AgentChatMessagesResponse.from(getAgentChatMessagesService(principal.userId, chatId))
         return ResponseEntity.ok(AppResponse.success(messages))

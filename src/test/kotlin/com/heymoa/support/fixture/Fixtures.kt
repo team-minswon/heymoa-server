@@ -1,5 +1,9 @@
 package com.heymoa.support.fixture
 
+import com.heymoa.agentchat.application.StartAgentChatTurnHandler
+import com.heymoa.agentchat.domain.AgentChat
+import com.heymoa.agentchat.domain.ScopeRef
+import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.analysis.application.CreateMeetingReviewHandler
 import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
@@ -22,9 +26,14 @@ import com.heymoa.project.domain.ProjectTaskRevision
 import com.heymoa.project.infra.persistence.MeetingApprovalJpaRepository
 import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.transcription.domain.TranscriptionSession
+import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
+import com.heymoa.workspace.application.InvitationTokenCodec
+import com.heymoa.workspace.application.WorkspaceInvitationRepository
 import com.heymoa.workspace.domain.Workspace
+import com.heymoa.workspace.domain.WorkspaceInvitation
 import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import com.heymoa.workspace.infra.persistence.WorkspaceJpaRepository
@@ -33,24 +42,54 @@ import io.hypersistence.tsid.TSID
 import org.springframework.stereotype.Component
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
+import java.time.Duration
+import java.time.Instant
 import java.util.UUID
 
 /**
  * 통합·API 테스트가 공유하는 엔티티 저장 fixture.
  *
- * 이전에는 `workspace → user → member → project → note` 5단 체인이 **8개 파일에 바이트 단위로
- * 같은 본문**으로 복붙되어 있었고, 멤버 없는 3단 체인은 19개 파일에 `saveNoteFixture`/`saveNote`/
- * `saveNoteId`/인라인으로 이름만 다르게 흩어져 있었다. 차이(`"출시"` vs `"프로젝트"`,
- * `saveAndFlush` vs `save`)는 **어느 테스트도 단언하지 않았다.**
+ * ## 조각과 조합은 이름으로 갈린다
  *
- * ## 조각을 먼저, 조합은 나중에
+ * **조각은 행 하나를 만들고 엔티티 이름을 단수로 쓴다** — [workspace]·[user]·[member]·[project]·
+ * [note]·[session]. 인자는 자기가 못 만드는 전제(부모 FK)와 검사가 값을 단언하는 축뿐이다.
  *
- * [workspace]·[user]·[member]·[project]·[note]가 조각이고 [memberWithNote]·[noteOnly]가 조합이다.
+ * **조합은 행 여럿을 만들고 그 여럿이 이루는 상태를 이름으로 쓴다** — [memberWithNote]·[noteOnly]·
+ * [addMember]. 이름만 보고 insert 가 몇 줄인지 알 수 있어야 한다.
+ *
+ * 여기에 목록을 다시 적지 않는다. **시그니처가 원본이다** — 예전 목록은 두 번 낡았다.
+ *
  * **조합만 두지 않는 이유**가 있다 — 멤버십을 아예 보지 않는 대상을 검증하는 테스트는
  * `WorkspaceMember`를 만들지 않는다. 공용 fixture가 항상 전부 만들면 그 테스트에 없어도 되는
- * insert가 붙는다. 필요한 것만 골라 쓸 수 있어야 한다.
+ * insert가 붙는다. 조합이 안 맞으면 조각을 조립한다.
+ *
+ * ## 기본값에 묻어도 되는 축
+ *
+ * 값을 단언하는 자리는 **호출부에 값을 쓴다.** 단언은 없지만 대상 코드가 그 열을 읽는다면 인자로
+ * 연다 — 읽는 주체를 찾고 이 검사가 그 주체를 부르는지 본다. 둘 다 아닐 때만 기본값에 묻고,
+ * **왜 안 읽히는지를 그 함수 KDoc 에 한 줄 남긴다.**
+ *
+ * 그 한 줄을 못 쓰겠으면 「안 읽힌다」를 확인하지 못한 것이므로 기본값을 만들지 않는다. 기본값이
+ * 늘수록 「이 검사가 무엇을 전제하나」가 안 보이고, 그 손실을 갚는 것은 그 한 줄뿐이다.
+ *
+ * **반대 방향도 있다** — 기본값을 단언에 쓰면 그 값이 계약이 된다. 이름 정렬을 보는 검사가
+ * [user] 기본값을 단언에 실어, 기본값 한 글자가 관계없는 검사를 깨뜨릴 수 있는 상태였다.
+ * 값이 주제면 그 값을 검사 쪽에서 준다.
  *
  * 이메일은 매번 새 UUID다 — `users.email`이 유니크라 같은 값을 두 번 쓰면 두 번째 저장이 깨진다.
+ *
+ * ## 언제 이 파일을 가르나
+ *
+ * **줄 수도 주입 개수도 기준이 아니다.** 싱글턴 하나라 실행 비용이 0이고, 안 쓰는 함수는 안 읽힌다.
+ * 도메인별로 가르면 오히려 는다 — 새 조각은 여기서는 이 파일 한 곳이지만, 갈라 두면 **그 조각을
+ * 쓰는 검사마다 생성자 인자가 하나씩** 붙는다.
+ *
+ * 가를 조건은 하나다 — **프로덕션 유스케이스 핸들러를 셋 이상 주입받게 될 때.** 그때는 「저장
+ * fixture」가 아니라 「흐름 fixture」가 된 것이고, 검사의 전제가 프로덕션 조율 코드 셋에 매달린다.
+ *
+ * 지금은 **둘**이다 — [CreateMeetingReviewHandler] 와 [StartAgentChatTurnHandler]. 둘 다 자기
+ * 이름의 IT 가 따로 있어서 그 전제를 지킨다. `InvitationTokenCodec` 은 DB 도 협력자도 없는 순수
+ * 함수라 여기 안 센다.
  */
 @Component
 class Fixtures(
@@ -59,6 +98,11 @@ class Fixtures(
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
     private val projectJpaRepository: ProjectJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
+    private val agentChatJpaRepository: AgentChatJpaRepository,
+    private val startAgentChatTurn: StartAgentChatTurnHandler,
+    private val workspaceInvitationRepository: WorkspaceInvitationRepository,
+    private val invitationTokenCodec: InvitationTokenCodec,
+    private val transcriptionSessionJpaRepository: TranscriptionSessionJpaRepository,
     private val meetingAnalysisRequestJpaRepository: MeetingAnalysisRequestJpaRepository,
     private val meetingApprovalJpaRepository: MeetingApprovalJpaRepository,
     private val meetingReviewRepository: MeetingReviewRepository,
@@ -71,8 +115,8 @@ class Fixtures(
     fun workspace(name: String = "제품팀", description: String? = null): Workspace =
         workspaceJpaRepository.saveAndFlush(Workspace.create(name, description))
 
-    fun user(name: String = "테스트", email: String = uniqueEmail()): User =
-        userJpaRepository.saveAndFlush(User(name, email, null))
+    fun user(name: String = "테스트", email: String = uniqueEmail(), image: String? = null): User =
+        userJpaRepository.saveAndFlush(User(name, email, image))
 
     fun member(
         workspace: Workspace,
@@ -95,6 +139,62 @@ class Fixtures(
 
     fun note(project: Project, title: String = "회의"): Note =
         noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), title))
+
+    /**
+     * 개인 대화 하나입니다.
+     *
+     * 제목 기본값이 `null` 인 이유는 **첫 질문이 채우는 자리**라서입니다 — `AgentChat.create` 가
+     * 빈 제목을 `DEFAULT_TITLE` 로 정규화합니다. 제목이 단언 대상인 자리만 값을 줍니다.
+     */
+    fun agentChat(userId: String, workspaceId: String, title: String? = null): AgentChat =
+        agentChatJpaRepository.saveAndFlush(AgentChat.create(userId, workspaceId, title))
+
+    /**
+     * PENDING 초대 하나입니다.
+     *
+     * **「이미 만료된 초대」는 [expiresAt] 을 과거로 줘서 만듭니다.** `expires_at` 이
+     * `updatable = false` 라 저장한 뒤에는 SQL 말고 길이 없고, 실제로 같은 `UPDATE` 문이 세
+     * 파일에 한 글자도 안 다르게 복붙돼 있었습니다.
+     *
+     * [inviteeEmail] 기본값이 매번 새 UUID 인 이유는
+     * `uk_workspace_invitations_pending (workspace_id, invitee_email) WHERE status = 'PENDING'`
+     * 입니다 — 같은 워크스페이스에 같은 주소로 PENDING 을 둘 만들 수 없습니다. 주소를 단언하거나
+     * 그 값으로 조회하는 자리만 값을 줍니다.
+     */
+    fun invitation(
+        workspace: Workspace,
+        inviterId: String,
+        inviteeId: String? = null,
+        inviteeEmail: String = uniqueEmail(),
+        role: WorkspaceMemberRole = WorkspaceMemberRole.MEMBER,
+        expiresAt: Instant = Instant.now().plus(Duration.ofDays(1)),
+    ): WorkspaceInvitation = workspaceInvitationRepository.save(
+        WorkspaceInvitation.create(
+            workspaceId = requireNotNull(workspace.id),
+            inviterUserId = inviterId,
+            inviteeUserId = inviteeId,
+            inviteeEmail = inviteeEmail,
+            tokenDigest = invitationTokenCodec.issue().digest,
+            expiresAt = expiresAt,
+            role = role,
+        ),
+    )
+
+    /**
+     * 발화의 FK 부모가 될 READY 세션 하나입니다. 분석·지식·검토 검사는 세션 자체를 안 보지만
+     * 발화가 실제 행을 요구합니다.
+     *
+     * **노트당 한 번만 부를 수 있습니다** — `uk_transcription_sessions_note_open`
+     * (`V1__init.sql:123`)이 READY·ACTIVE 세션을 노트당 하나로 묶습니다. 회의를 이미 시작한
+     * 노트에도 못 씁니다.
+     *
+     * 만료와 시작을 인자로 열지 않습니다. 그 둘이 판정을 가르는 자리는 **값 자체가 단언**이라
+     * `TranscriptionSession.create` 를 직접 씁니다 — 여기 기본값으로 묻으면 무엇을 전제하는지가
+     * 호출부에서 사라집니다.
+     */
+    fun session(noteId: String): TranscriptionSession = transcriptionSessionJpaRepository.saveAndFlush(
+        TranscriptionSession.create(noteId, Instant.now().plusSeconds(600)),
+    )
 
     // 분석 성공 콜백이 만드는 검토본 1판을 그 노트의 원장 명제로 만듭니다. 이미 있으면 그대로입니다.
     fun meetingReview(noteId: String): MeetingReviewSnapshot =
@@ -227,7 +327,44 @@ class Fixtures(
     }
 
     /** 멤버 없이 `workspace → project → note`. 접근 권한을 보지 않는 테스트가 쓴다. */
-    fun noteOnly(title: String = "회의"): Note = note(project(workspace()), title)
+    fun noteOnly(): Note = note(project(workspace()))
+
+    /**
+     * 대화 하나와 그 위에 선 턴 하나. 턴 행과 질문(USER) 행을 [StartAgentChatTurnHandler] 가
+     * **한 트랜잭션으로** 넣습니다 — 손으로 만들면 「시작된 턴」의 정의가 두 벌이 됩니다.
+     *
+     * **`StartAgentChatTurnHandlerIT` 와 `AgentChatTurnConcurrencyIT` 는 이것을 쓰지 않습니다** —
+     * 그 핸들러가 그 두 파일의 검증 대상이라, 전제로 쓰면 거울이 됩니다. 반대로 그 IT 가 있어서
+     * 나머지가 이 조합에 기대도 됩니다.
+     *
+     * 한 대화에 턴을 둘 세우려면 앞 턴이 먼저 굳어 있어야 합니다 —
+     * `AgentChatTurnCreationHandler` 가 살아 있는 턴을 거부합니다. 그 자리는 이 조합이 아니라
+     * 핸들러를 직접 부르십시오.
+     */
+    fun liveTurn(message: String = "질문", scope: List<ScopeRef> = emptyList()): LiveTurn {
+        val f = memberWithNote()
+        val chatId = requireNotNull(agentChat(f.userId, f.workspaceId).id)
+        return LiveTurn(f, chatId, startAgentChatTurn.start(f.userId, chatId, message, scope).turnId)
+    }
+
+    /**
+     * `workspace → ADMIN 관리자 → 멤버 아닌 피초대자 → PENDING 초대`. 수락·거절·취소가 같이 씁니다.
+     *
+     * 거절은 관리자의 멤버 행을 안 보지만 그래도 만듭니다 — 취소가 `requireAdmin` 을 지나고,
+     * 셋이 같은 전제를 쓰는 값이 그 insert 하나보다 큽니다. 다른 역할이나 다른 주소가 필요하면
+     * [invitation] 을 조립하십시오.
+     */
+    fun pendingInvitation(expiresAt: Instant = Instant.now().plus(Duration.ofDays(1))): InvitedWorkspace {
+        val workspace = workspace("초대하는팀")
+        val admin = addMember(workspace, "관리자", WorkspaceMemberRole.ADMIN)
+        val invitee = user("피초대자")
+        return InvitedWorkspace(
+            workspace,
+            admin,
+            invitee,
+            invitation(workspace, requireNotNull(admin.id), requireNotNull(invitee.id), expiresAt = expiresAt),
+        )
+    }
 
     /** 기존 워크스페이스에 멤버를 하나 더 넣는다. */
     fun addMember(
@@ -246,6 +383,23 @@ class Fixtures(
  * 서비스 호출에는 ID가 필요하다. 예전 `MemberFixture`가 ID만 줘서 8개 파일이 각자 엔티티 버전을
  * 복붙했던 것이 이 타입이 생긴 이유다.
  */
+data class LiveTurn(val f: MemberWithNote, val chatId: String, val turnId: String) {
+    val userId: String get() = f.userId
+    val workspaceId: String get() = f.workspaceId
+}
+
+data class InvitedWorkspace(
+    val workspace: Workspace,
+    val admin: User,
+    val invitee: User,
+    val invitation: WorkspaceInvitation,
+) {
+    val workspaceId: String get() = requireNotNull(workspace.id)
+    val adminId: String get() = requireNotNull(admin.id)
+    val inviteeId: String get() = requireNotNull(invitee.id)
+    val invitationId: String get() = requireNotNull(invitation.id)
+}
+
 data class MemberWithNote(val workspace: Workspace, val user: User, val project: Project, val note: Note) {
     val workspaceId: String get() = requireNotNull(workspace.id)
     val userId: String get() = requireNotNull(user.id)

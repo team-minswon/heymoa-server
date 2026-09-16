@@ -16,8 +16,6 @@ import org.springframework.web.bind.annotation.CookieValue
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RestController
-import java.time.Duration
-import java.time.Instant
 
 @RestController
 class AuthController(
@@ -52,14 +50,11 @@ class AuthController(
             HttpHeaders.SET_COOKIE,
             authCookieWriter.createRefreshTokenCookie(
                 refreshToken = result.refreshToken,
-                maxAge = Duration.between(Instant.now(), result.refreshTokenExpiresAt),
+                maxAge = result.refreshTokenMaxAge,
             ).toString(),
         )
 
-        val response = RefreshTokensResponse(message = "토큰이 갱신되었습니다.")
-        val body = AppResponse.success(response)
-
-        return ResponseEntity.ok(body)
+        return ResponseEntity.ok(AppResponse.success(RefreshTokensResponse(message = "토큰이 갱신되었습니다.")))
     }
 
     @PostMapping("/v1/auth/logout")
@@ -82,9 +77,6 @@ class AuthController(
             refreshTokenCookie,
         )
 
-        val response = LogoutResponse(message = "성공적으로 로그아웃했습니다.")
-        val body = AppResponse.success(response)
-
-        return ResponseEntity.ok(body)
+        return ResponseEntity.ok(AppResponse.success(LogoutResponse(message = "성공적으로 로그아웃했습니다.")))
     }
 }

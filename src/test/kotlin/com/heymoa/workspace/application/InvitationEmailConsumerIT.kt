@@ -7,8 +7,6 @@ import com.heymoa.support.fixture.Fixtures
 import com.heymoa.workspace.application.dto.CreateWorkspaceInvitationCommand
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import com.heymoa.workspace.domain.WorkspaceOutboxEvent
-import com.ninjasquad.springmockk.SpykBean
-import io.mockk.every
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
@@ -30,9 +28,6 @@ class InvitationEmailConsumerIT(
     private val jdbcTemplate: JdbcTemplate,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
-    @SpykBean
-    private lateinit var sendInvitationEmailHandler: SendInvitationEmailHandler
-
     @BeforeEach
     fun reset() = recordingSender.reset()
 
@@ -106,14 +101,14 @@ class InvitationEmailConsumerIT(
     fun `발송이 실패하면 digest 도 email_sent_at 도 안 남아 다음 배달이 다시 보낸다`() {
         val invited = invite()
         val digestBefore = tokenDigest(invited.invitationId)
-        every { sendInvitationEmailHandler.send(any()) } throws IllegalStateException("SES 불가")
+        recordingSender.failNextSend(IllegalStateException("SES 불가"))
 
         assertThatThrownBy { invitationEmailConsumer.consume(envelope(invited.invitationId)) }
             .isInstanceOf(IllegalStateException::class.java)
         assertThat(emailSentAt(invited.invitationId)).isNull()
         assertThat(tokenDigest(invited.invitationId)).isEqualTo(digestBefore)
 
-        every { sendInvitationEmailHandler.send(any()) } answers { callOriginal() }
+        // 한 통짜리 실패라 여기서는 그냥 나간다 — 다음 배달이 다시 보낸다는 것이 요점이다
         invitationEmailConsumer.consume(envelope(invited.invitationId))
 
         assertThat(recordingSender.lastEmail).isNotNull()

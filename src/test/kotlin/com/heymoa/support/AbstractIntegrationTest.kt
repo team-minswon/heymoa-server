@@ -7,6 +7,7 @@ import com.heymoa.support.postgres.PostgresDataCleanupExtension
 import com.heymoa.support.postgres.TranscriptAnalysisPublishDrainExtension
 import com.heymoa.support.sqs.DirectMessageProducerConfig
 import com.heymoa.support.valkey.ValkeyContainerInitializer
+import com.heymoa.support.valkey.ValkeyDataCleanupExtension
 import com.heymoa.support.ws.RecordingBrokerChannelConfig
 import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.boot.test.context.SpringBootTest
@@ -37,6 +38,7 @@ import org.springframework.test.context.TestConstructor
     AnalysisDispatchDrainExtension::class,
     TranscriptAnalysisPublishDrainExtension::class,
     PostgresDataCleanupExtension::class,
+    ValkeyDataCleanupExtension::class,
     MockServerResetExtension::class,
 )
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)

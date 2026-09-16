@@ -88,23 +88,38 @@ ktlint의 `function-naming`·`property-naming`(과 `support/acceptance/`에서�
 ## 엔티티 저장은 공용 fixture로
 
 `support/fixture/Fixtures.kt`(`@Component`)에 조각과 조합이 있습니다. 생성자에
-`private val fixtures: Fixtures`를 추가하면 주입됩니다.
+`private val fixtures: Fixtures`를 추가하면 주입됩니다. **무엇이 있는지는 그 파일의 시그니처를
+보세요** — 여기에 목록을 두지 않습니다. 예전 목록은 두 번 낡았습니다.
 
-| | 무엇 |
-|---|---|
-| 조각 | `workspace()` `user(workspace)` `member(workspace, user, role)` `project(workspace)` `note(project)` `addMember(workspace)` |
-| 조합 | `memberWithNote()` — 5단 체인 · `noteOnly()` — 멤버 없는 3단 체인 |
+**조각과 조합은 이름으로 갈립니다.** 조각은 행 하나를 만들고 엔티티 이름을 단수로 씁니다
+(`workspace`, `note`, `session`). 조합은 행 여럿을 만들고 그 여럿이 이루는 상태를 이름으로
+씁니다(`memberWithNote`, `noteOnly`, `addMember`). **이름만 보고 insert가 몇 줄인지 알 수
+있어야 합니다.**
 
 조합이 안 맞으면 조각을 조립하세요. 테스트가 워크스페이스나 프로젝트를 이름으로 잡아야 하거나,
 노트를 여러 개 만들거나, 멤버십을 일부러 만들지 않아야 할 때가 있습니다
 — 검증 대상이 멤버십을 안 보는 테스트가 그렇습니다. 조각이 있는 이유가 그것입니다.
 
-**테스트 파일 안에 `saveXxx` 헬퍼를 새로 만들지 마세요.** 이름만 다른 같은 체인이 파일마다
+**테스트 파일 안에 엔티티 저장 체인을 새로 만들지 마세요.** 이름만 다른 같은 체인이 파일마다
 생기고, 그 사이의 차이(`saveAndFlush` vs `save`, 이름 문자열)는 **어느 테스트도 단언하지
 않으면서** 옮겨 쓸 때마다 판단을 요구합니다.
 
+**특히 공용 fixture를 그대로 되부르는 0인자 별칭을 만들지 마세요.**
+`private fun saveFixture() = fixtures.memberWithNote()`가 12개 파일에 생겼고, 같은 호출이
+`saveFixture`와 `fixture` 두 이름으로 갈렸을 뿐 아무것도 사지 못했습니다. 조각을 **조립하는**
+헬퍼는 괜찮습니다 — 인자를 받고 본문이 있는 것이 그것입니다.
+
+이 규약은 **DB 저장 체인**에 걸립니다. `*DocsTest`의 Command 조립처럼 DB를 안 건드리고 그 값이
+문서 스니펫의 단언 대상인 자리는 해당 없습니다.
+
 값을 단언하는 자리는 예외입니다. 이메일로 유저를 조회하는 서비스처럼 fixture의 기본값(UUID)이
-테스트를 깨뜨리는 곳은 값을 명시합니다.
+테스트를 깨뜨리는 곳은 값을 명시합니다. 단언은 없지만 대상 코드가 그 열을 읽는다면 인자로
+넘기고, 둘 다 아닐 때만 기본값에 맡깁니다 — 그리고 **왜 안 읽히는지를 fixture 쪽 KDoc에 한 줄**
+남깁니다. 그 한 줄을 못 쓰겠으면 「안 읽힌다」를 확인하지 못한 것입니다.
+
+**반대 방향도 막습니다.** fixture 기본값을 단언에 쓰면 그 값이 계약이 됩니다. 이름 정렬을 보는
+테스트가 `user()`의 기본값을 단언에 실어, 기본값 한 글자가 관계없는 테스트를 깨뜨릴 수 있는
+상태였습니다. 값이 주제면 그 값을 테스트 쪽에서 주세요.
 
 단위는 Kotest가 기본이지만 절대 규칙이 아닙니다. Spring 슬라이스나 설정 검증처럼 JUnit이
 자연스러운 자리는 JUnit을 씁니다. 억지로 변환하지 마세요.

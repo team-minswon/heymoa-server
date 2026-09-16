@@ -2,6 +2,7 @@ package com.heymoa.workspace.application
 
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.RecordingInvitationEmailSender
+import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.outbox.OutboxDrain
 import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
@@ -22,9 +23,6 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 
 class AcceptWorkspaceInvitationByTokenServiceIT(
     private val acceptWorkspaceInvitationByTokenService: AcceptWorkspaceInvitationByTokenService,
@@ -137,8 +135,8 @@ class AcceptWorkspaceInvitationByTokenServiceIT(
             { acceptWorkspaceInvitationService(invitationId, f.inviteeId) },
         )
 
-        assertThat(results.count { it == null }).isEqualTo(1)
-        assertThat(results.filterNotNull()).allMatch { it is InvitationNotPendingException }
+        assertThat(results.count { it.isSuccess }).isEqualTo(1)
+        assertThat(results.mapNotNull { it.exceptionOrNull() }).allMatch { it is InvitationNotPendingException }
         val members = workspaceMemberJpaRepository.findAll()
             .filter { it.workspaceId == f.workspaceId && it.userId == f.inviteeId }
         assertThat(members).hasSize(1)
@@ -168,29 +166,6 @@ class AcceptWorkspaceInvitationByTokenServiceIT(
             "UPDATE workspace_invitations SET expires_at = now() - interval '1 hour' WHERE id = ?",
             invitationId,
         )
-    }
-
-    private fun runConcurrently(vararg actions: () -> Unit): List<Throwable?> {
-        val executor = Executors.newFixedThreadPool(actions.size)
-        val ready = CountDownLatch(actions.size)
-        val start = CountDownLatch(1)
-        val futures = actions.map { action ->
-            executor.submit<Throwable?> {
-                ready.countDown()
-                start.await()
-                try {
-                    action()
-                    null
-                } catch (e: Throwable) {
-                    e
-                }
-            }
-        }
-        ready.await()
-        start.countDown()
-        val results = futures.map { it.get(10, TimeUnit.SECONDS) }
-        executor.shutdown()
-        return results
     }
 
     private fun fixture(): Fixture {

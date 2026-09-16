@@ -9,7 +9,6 @@ import com.heymoa.analysis.application.dto.DecisionChange
 import com.heymoa.analysis.application.dto.DueChange
 import com.heymoa.analysis.application.dto.UpdateMeetingReviewItemCommand
 import com.heymoa.analysis.domain.MeetingSuggestionDecision
-import com.heymoa.common.presentation.api.validation.Tsid
 import jakarta.validation.Valid
 import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.Min
@@ -67,7 +66,7 @@ class UpdateMeetingReviewItemRequest(
 
     /** 분석 제안 하나에 대한 선택. 대체 제안은 대상 노드 ID, 할 일 변경 제안은 대상 할 일 ID 로 가리킨다. null 이면 지운다. */
     data class DecisionRequest(
-        @field:Tsid val targetId: String,
+        val targetId: String,
         @param:JsonProperty(required = true) val decision: MeetingSuggestionDecision?,
     )
 }

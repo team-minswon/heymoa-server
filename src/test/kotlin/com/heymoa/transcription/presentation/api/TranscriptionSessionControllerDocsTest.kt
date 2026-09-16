@@ -177,39 +177,6 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
 
     @Test
     @WithMockMember
-    fun `전사 세션 경로가 유효하지 않으면 잘못된 요청을 응답한다`() {
-        mockMvc.perform(
-            get("/v1/transcription-sessions/{sessionId}", "short").accept(MediaType.APPLICATION_JSON),
-        ).andDocumentError(
-            400,
-            "BAD_REQUEST",
-            "getTranscriptionSession_BadRequest",
-            "전사 세션 조회",
-            "전사 세션의 현재 상태와 종료 정보를 조회한다. READY는 아직 연결 전이므로 startedAt·endedAt·endReason이 모두 null이다.",
-            pathParameters = listOf(sessionIdParameter()),
-        )
-    }
-
-    @Test
-    @WithMockMember
-    fun `현재 전사 세션의 노트 경로가 유효하지 않으면 잘못된 요청을 응답한다`() {
-        mockMvc.perform(
-            get("/v1/notes/{noteId}/transcription-sessions/current", "short")
-                .accept(MediaType.APPLICATION_JSON),
-        ).andDocumentError(
-            400,
-            "BAD_REQUEST",
-            "getCurrentTranscriptionSession_BadRequest",
-            "현재 전사 세션 조회",
-            "노트의 현재 전사 세션(만료되지 않은 READY 또는 ACTIVE)을 조회한다. READY의 startedAt은 null이고, 현재 세션이 없으면 data가 null이다.",
-            pathParameters = listOf(noteIdParameter()),
-        )
-
-        verify(exactly = 0) { getCurrentService(any(), any()) }
-    }
-
-    @Test
-    @WithMockMember
     fun `전사 세션 시작의 핵심 예외를 구분해 응답한다`() {
         val cases = listOf(
             ErrorCase(NotMeetingStarterException(), 403, "NOT_MEETING_STARTER", "NotMeetingStarterException"),

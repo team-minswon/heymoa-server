@@ -5,7 +5,6 @@ import com.heymoa.proposal.application.dto.TranscriptAnalysisRunCompletedEvent
 import com.heymoa.proposal.infra.TranscriptAnalysisPublishProperties
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler
 import org.springframework.stereotype.Component
@@ -20,15 +19,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 콜백 안에서는 REQUIRED 트랜잭션이 이미 끝난 트랜잭션에 합류해 커밋되지 않고, 브로커가 멎었을
  * 때 apply 응답이 그 타임아웃만큼 막힌다. tick 은 kick 이 놓친 것(커밋 뒤 죽음, lock 경합)을 줍는다.
  *
- * 한 빈에 둘을 두어 `enabled` 하나가 같이 가른다. 끄면 run 행이 미표시로 쌓였다가 켜면 흘러간다.
+ * 시계는 `SchedulingConfig.Enable` 이 가른다 — 검사에서는 tick 이 안 돌고 kick 만 돈다.
  */
 @Component
-@ConditionalOnProperty(
-    prefix = "transcript-analysis.publish",
-    name = ["enabled"],
-    havingValue = "true",
-    matchIfMissing = true,
-)
 class TranscriptAnalysisPublishScheduler(
     private val publishService: PublishTranscriptAnalysisRunService,
     private val properties: TranscriptAnalysisPublishProperties,
@@ -44,6 +37,7 @@ class TranscriptAnalysisPublishScheduler(
 
     @TransactionalEventListener
     fun onRunCompleted(event: TranscriptAnalysisRunCompletedEvent) {
+        if (!properties.kick) return
         if (!kickPending.compareAndSet(false, true)) return
         try {
             taskScheduler.execute {

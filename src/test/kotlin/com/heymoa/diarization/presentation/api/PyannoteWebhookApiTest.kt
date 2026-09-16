@@ -64,8 +64,6 @@ class PyannoteWebhookApiTest(
         )
         return jobRepository.save(
             DiarizationJob.create(noteId).apply {
-                startAssembling("t", clock.instant().plusSeconds(600))
-                recordMerged("notes/x/merged.flac", 16_000, false)
                 recordSubmitted(providerJobId, clock.instant())
             },
         )

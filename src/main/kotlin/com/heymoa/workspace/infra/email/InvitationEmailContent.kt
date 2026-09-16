@@ -2,72 +2,36 @@ package com.heymoa.workspace.infra.email
 
 import com.heymoa.common.domain.singleLine
 import com.heymoa.workspace.application.InvitationEmail
-import org.springframework.web.util.HtmlUtils
+import org.springframework.stereotype.Component
+import org.thymeleaf.context.Context
+import org.thymeleaf.spring6.SpringTemplateEngine
 import java.time.ZoneId
 
 /**
- * 초대 메일 제목·본문을 만든다. 워크스페이스 이름과 초대자 이름은 사용자 입력이라
- * HTML 본문에서는 이스케이프한다 — 메일 안에 공격자 마크업이 실리면 안 된다.
- *
- * **table 레이아웃과 인라인 스타일만 쓴다.** flex·grid·외부 스타일시트를 해석하지 않는
- * 클라이언트가 아직 많고(Outlook 계열), 거기서 레이아웃이 통째로 무너진다.
- *
- * 디스플레이 서체로 제품과 같은 EB Garamond를 지정하지만 메일은 웹폰트를 못 받으므로 실제로는
- * Georgia로 떨어진다 — 그 폴백까지가 의도한 모습이다. 로고 이미지를 쓰지 않는 것도 같은 계열의
- * 판단이다. 많은 클라이언트가 이미지를 기본 차단해서, 차단되면 머리가 빈칸이 된다.
+ * 초대 메일 제목·본문을 만든다. HTML 본문은 `templates/email/invitation.html` 이 그리고,
+ * 워크스페이스 이름과 초대자 이름은 사용자 입력이라 `th:text`·`th:href` 가 이스케이프한다 —
+ * 메일 안에 공격자 마크업이 실리면 안 된다.
  *
  * 평문 본문에서는 [singleLine]으로 이름을 한 줄로 접는다. APP-376부터 도메인이 저장 시점에 이미
  * 접지만 여기서도 접는 것은 **의도한 중복**이다 — 렌더러가 입력을 신뢰하지 않아야 나중에 다른
  * 경로(백필, 외부 동기화)로 들어온 값에도 안전하다. HTML 본문에는 안 쓴다. 거기서는 줄바꿈이
- * 그냥 공백이고 마크업은 `htmlEscape`가 막는다.
+ * 그냥 공백이고 마크업은 템플릿이 막는다.
  */
-object InvitationEmailContent {
-    /** 지금 제품이 한국어 사용자만 상대하므로 만료 시각도 KST로 읽는다. */
-    private val DISPLAY_ZONE = ZoneId.of("Asia/Seoul")
-
+@Component
+class InvitationEmailContent(private val templateEngine: SpringTemplateEngine) {
     /** 워크스페이스 이름 뒤에 "워크스페이스"를 붙이지 않는다 — 이름이 그 말로 끝나면 두 번 반복된다. */
     fun subject(email: InvitationEmail): String =
         "${singleLine(email.inviterName)}님이 ${singleLine(email.workspaceName)}에 초대했습니다"
 
     fun html(email: InvitationEmail): String {
-        val workspaceName = HtmlUtils.htmlEscape(email.workspaceName)
-        val inviterName = HtmlUtils.htmlEscape(email.inviterName)
-        val serif = "'EB Garamond',Georgia,serif"
-        val sans = "Inter,-apple-system,'Apple SD Gothic Neo',sans-serif"
-        return """
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f5f5">
-              <tr><td align="center" style="padding:44px 28px 40px">
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:420px">
-                  <tr><td align="center">
-                    <div style="font-family:$serif;font-size:16px;color:#a8a29e;letter-spacing:.02em">HeyMoa</div>
-                  </td></tr>
-                  <tr><td align="center" style="padding-top:30px">
-                    <div style="font-family:$serif;font-size:30px;line-height:1.35;color:#0c0a09">
-                      ${workspaceName}에<br>초대합니다
-                    </div>
-                  </td></tr>
-                  <tr><td align="center" style="padding-top:18px">
-                    <p style="margin:0;font-family:$sans;font-size:14px;line-height:1.8;color:#4e4e4e">
-                      ${inviterName}님이 회원님을 이 워크스페이스로 부릅니다.<br>수락하면 바로 합류합니다.
-                    </p>
-                  </td></tr>
-                  <tr><td align="center" style="padding-top:30px">
-                    <a href="${email.acceptUrl}"
-                       style="display:inline-block;background:#0c0a09;color:#ffffff;font-family:$sans;font-size:14px;font-weight:500;text-decoration:none;padding:13px 30px;border-radius:9999px">
-                      초대 수락하기</a>
-                  </td></tr>
-                  <tr><td align="center" style="padding-top:34px">
-                    <div style="width:34px;height:1px;background:#d6d3d1;margin:0 auto;line-height:1px">&nbsp;</div>
-                  </td></tr>
-                  <tr><td align="center" style="padding-top:16px">
-                    <p style="margin:0;font-family:$sans;font-size:12px;line-height:1.75;color:#777169">
-                      ${expiresAtText(email)}에 만료됩니다.<br>본인이 요청하지 않았다면 무시하세요.
-                    </p>
-                  </td></tr>
-                </table>
-              </td></tr>
-            </table>
-        """.trimIndent()
+        val context = Context().apply {
+            setVariable("workspaceName", email.workspaceName)
+            setVariable("inviterName", email.inviterName)
+            setVariable("acceptUrl", email.acceptUrl)
+            setVariable("expiresAt", expiresAtText(email))
+        }
+        // 앞머리의 파서 주석이 남기고 간 빈 줄을 턴다
+        return templateEngine.process(TEMPLATE, context).trim()
     }
 
     /**
@@ -103,5 +67,12 @@ object InvitationEmailContent {
         val hour = if (at.hour % 12 == 0) 12 else at.hour % 12
         val minute = if (at.minute == 0) "" else " ${at.minute}분"
         return "${at.monthValue}월 ${at.dayOfMonth}일 $meridiem ${hour}시$minute"
+    }
+
+    companion object {
+        const val TEMPLATE = "email/invitation"
+
+        /** 지금 제품이 한국어 사용자만 상대하므로 만료 시각도 KST로 읽는다. */
+        private val DISPLAY_ZONE = ZoneId.of("Asia/Seoul")
     }
 }

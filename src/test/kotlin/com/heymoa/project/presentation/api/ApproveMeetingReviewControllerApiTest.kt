@@ -13,9 +13,7 @@ import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.transcription.application.TranscriptSegmentRepository
-import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
-import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.user.domain.User
 import io.hypersistence.tsid.TSID
 import io.restassured.RestAssured.given
@@ -31,7 +29,6 @@ class ApproveMeetingReviewControllerApiTest(
     private val approvals: MeetingApprovalJpaRepository,
     private val reviews: MeetingReviewRepository,
     private val notes: NoteRepository,
-    private val sessions: TranscriptionSessionRepository,
     private val segments: TranscriptSegmentRepository,
     private val fixtures: Fixtures,
     private val mapper: ObjectMapper,
@@ -46,7 +43,7 @@ class ApproveMeetingReviewControllerApiTest(
         f.note.startMeetingBy(f.userId)
         f.note.endMeetingBy(f.userId, Instant.now())
         notes.save(f.note)
-        val session = sessions.save(TranscriptionSession.create(f.noteId, Instant.now()))
+        val session = fixtures.session(f.noteId)
         val segmentId = requireNotNull(
             segments.save(TranscriptSegment.create(requireNotNull(session.id), f.noteId, 1, "다음 주까지 정리", 0, 99)).id,
         )
@@ -92,16 +89,27 @@ class ApproveMeetingReviewControllerApiTest(
     }
 
     @Test
-    fun `참석자와 잘못된 형식은 확정 저장 전에 거절한다`() {
+    fun `참석자와 잘못된 판은 확정 저장 전에 거절한다`() {
         val peer = fixtures.addMember(f.workspace)
         request(peer, body).post(path()).then().statusCode(403)
             .body("error.code", equalTo("NOT_MEETING_STARTER"))
         request(f.user, body + ("reviewRevision" to 0)).post(path()).then().statusCode(400)
             .body("error.code", equalTo("BAD_REQUEST"))
-        request(f.user, body + ("requestId" to "short")).post(path()).then().statusCode(400)
-            .body("error.code", equalTo("BAD_REQUEST"))
         assertThat(approvals.count()).isZero()
         assertThat(reviews.findByNoteId(f.noteId)?.approvalId).isNull()
+    }
+
+    /**
+     * **`requestId` 는 조회 키가 아니라 그대로 `meeting_approvals.id` 가 된다**(`VARCHAR(13)`).
+     * 기존 행을 가리키는 `reviewId` 와 달리 클라이언트가 새로 발급하는 값이라, 형식을 여기서
+     * 안 보면 저장에서 터져 **400 이어야 할 것이 500 으로 나간다.**
+     */
+    @Test
+    fun `저장될 requestId 의 형식을 저장 전에 본다`() {
+        request(f.user, body + ("requestId" to "0HZX2K7M9Q4ABXX")).post(path()).then().statusCode(400)
+        request(f.user, body + ("requestId" to "짧다")).post(path()).then().statusCode(400)
+
+        assertThat(approvals.count()).isZero()
     }
 
     private fun request(user: User, body: Map<String, Any?>) = given()

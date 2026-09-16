@@ -4,7 +4,7 @@ import com.heymoa.auth.application.dto.OAuth2LoginCommand
 import com.heymoa.auth.domain.Account
 import com.heymoa.auth.domain.AccountProvider
 import com.heymoa.auth.domain.Session
-import com.heymoa.common.presentation.api.security.AuthProperties
+import com.heymoa.common.infra.AuthProperties
 import com.heymoa.user.application.UserRepository
 import com.heymoa.user.domain.User
 import io.kotest.core.spec.style.DescribeSpec
@@ -12,6 +12,7 @@ import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import java.time.Clock
 import java.time.Duration
 
 class OAuth2LoginServiceTest :
@@ -44,6 +45,7 @@ class OAuth2LoginServiceTest :
                 tokenProvider = tokenProvider,
                 refreshTokenGenerator = refreshTokenGenerator,
                 provisionGoogleUserHandler = provisionGoogleUserHandler,
+                clock = Clock.systemUTC(),
             )
 
             beforeEach {

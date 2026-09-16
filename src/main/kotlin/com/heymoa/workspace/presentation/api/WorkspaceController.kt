@@ -15,7 +15,6 @@ import com.heymoa.workspace.presentation.api.dto.UpdateWorkspaceResponse
 import com.heymoa.workspace.presentation.api.dto.WorkspaceListResponse
 import com.heymoa.workspace.presentation.api.dto.WorkspaceResponse
 import jakarta.validation.Valid
-import jakarta.validation.constraints.Size
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -44,10 +43,7 @@ class WorkspaceController(
             description = request.description,
         )
         val result = createWorkspaceService(command)
-        val response = CreateWorkspaceResponse.from(result)
-        val body = AppResponse.success(response)
-
-        return ResponseEntity.status(HttpStatus.CREATED).body(body)
+        return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(CreateWorkspaceResponse.from(result)))
     }
 
     @GetMapping("/v1/workspaces")
@@ -56,22 +52,16 @@ class WorkspaceController(
     ): ResponseEntity<AppResponse<WorkspaceListResponse>> {
         val results = getWorkspacesService(principal.userId)
         val workspaces = results.map(WorkspaceResponse::from)
-        val response = WorkspaceListResponse(workspaces)
-        val body = AppResponse.success(response)
-
-        return ResponseEntity.ok(body)
+        return ResponseEntity.ok(AppResponse.success(WorkspaceListResponse(workspaces)))
     }
 
     @GetMapping("/v1/workspaces/{workspaceId}")
     fun getWorkspace(
         @AuthenticationPrincipal principal: UserPrincipal,
-        @PathVariable @Size(min = 13, max = 13) workspaceId: String,
+        @PathVariable workspaceId: String,
     ): ResponseEntity<AppResponse<WorkspaceResponse>> {
         val result = getWorkspaceService(principal.userId, workspaceId)
-        val response = WorkspaceResponse.from(result)
-        val body = AppResponse.success(response)
-
-        return ResponseEntity.ok(body)
+        return ResponseEntity.ok(AppResponse.success(WorkspaceResponse.from(result)))
     }
 
     @PutMapping("/v1/workspaces/{workspaceId}")
@@ -87,9 +77,6 @@ class WorkspaceController(
             description = request.description,
         )
         val result = updateWorkspaceService(command)
-        val response = UpdateWorkspaceResponse.from(result)
-        val body = AppResponse.success(response)
-
-        return ResponseEntity.ok(body)
+        return ResponseEntity.ok(AppResponse.success(UpdateWorkspaceResponse.from(result)))
     }
 }

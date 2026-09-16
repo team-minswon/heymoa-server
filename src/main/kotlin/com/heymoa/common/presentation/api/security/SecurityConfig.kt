@@ -1,5 +1,6 @@
 package com.heymoa.common.presentation.api.security
 
+import com.heymoa.common.infra.AuthProperties
 import com.heymoa.common.presentation.api.security.oauth2.HttpCookieOAuth2AuthorizationRequestRepository
 import com.heymoa.common.presentation.api.security.oauth2.OAuth2AuthenticationFailureHandler
 import com.heymoa.common.presentation.api.security.oauth2.OAuth2AuthenticationSuccessHandler

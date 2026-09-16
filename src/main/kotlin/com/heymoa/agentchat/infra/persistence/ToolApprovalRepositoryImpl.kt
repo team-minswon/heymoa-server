@@ -7,10 +7,11 @@ import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
-import java.time.Instant
+import java.time.Clock
 
 @Repository
-class ToolApprovalRepositoryImpl(private val jpaRepository: ToolApprovalJpaRepository) : ToolApprovalRepository {
+class ToolApprovalRepositoryImpl(private val jpaRepository: ToolApprovalJpaRepository, private val clock: Clock) :
+    ToolApprovalRepository {
     /**
      * **`REQUIRES_NEW`다.** 노트 FK 위반이 날 수 있는데(삭제와의 경합), 호출부인
      * `ToolApprovalEventHandler.register`는 `@Transactional`이라 같은 트랜잭션에 얹으면 위반이
@@ -22,7 +23,7 @@ class ToolApprovalRepositoryImpl(private val jpaRepository: ToolApprovalJpaRepos
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     override fun insertIfAbsent(approval: ToolApproval): Boolean {
-        val now = Instant.now()
+        val now = clock.instant()
         return jpaRepository.insertIfAbsent(
             approval.id,
             approval.chatId,
@@ -42,8 +43,8 @@ class ToolApprovalRepositoryImpl(private val jpaRepository: ToolApprovalJpaRepos
         jpaRepository.findFirstByTurnIdAndStatusOrderByCreatedAtDesc(turnId, ToolApprovalStatus.PENDING)
 
     @Transactional
-    override fun claimForResolution(id: String): Boolean = jpaRepository.claimForResolution(id, Instant.now()) > 0
+    override fun claimForResolution(id: String): Boolean = jpaRepository.claimForResolution(id, clock.instant()) > 0
 
     @Transactional
-    override fun releaseClaim(id: String): Boolean = jpaRepository.releaseClaim(id, Instant.now()) > 0
+    override fun releaseClaim(id: String): Boolean = jpaRepository.releaseClaim(id, clock.instant()) > 0
 }

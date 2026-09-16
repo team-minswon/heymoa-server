@@ -1,6 +1,6 @@
 package com.heymoa.transcription.presentation.ws
 
-import com.heymoa.common.presentation.api.security.AuthProperties
+import com.heymoa.common.infra.AuthProperties
 import com.heymoa.note.presentation.ws.NoteTopicProperties
 import com.heymoa.note.presentation.ws.NoteTopicSubscriptionInterceptor
 import com.heymoa.transcription.infra.TranscriptionProperties

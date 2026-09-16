@@ -31,8 +31,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * 실제 소켓으로 SQS 왕복을 본다. DB 가 필요 없으므로 기반 클래스 없이 `IT` 다.
  *
- * **목으로는 못 보는 것만 여기 둔다** -- 봉투가 직렬화를 건너 그대로 돌아오나, 이름으로 큐를
- * 찾나, 실패했을 때 정말로 안 지워지고 다시 오나. 소비자를 고르는 분기는
+ * **목으로는 못 보는 것만 여기 둔다** -- 봉투가 직렬화를 건너 그대로 돌아오나, 실패했을 때
+ * 정말로 안 지워지고 다시 오나. 소비자를 고르는 분기는
  * [com.heymoa.outbox.presentation.consumer.SqsMessageListenerTest] 가 컨테이너 없이 본다.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -89,19 +89,6 @@ class SqsRoundTripIT {
         await().atMost(TIMEOUT).untilAsserted { assertThat(seen).hasSize(2) }
     }
 
-    @Test
-    fun `이름으로 큐를 찾는다`() {
-        val queue = "by-name"
-        MiniStackContainer.createQueue(client, queue)
-        val seen = ConcurrentLinkedQueue<OutboxMessage>()
-        listen(queue) { seen += it }
-
-        // URL 이 아니라 이름을 준다. 이름 해석에 `sqs:GetQueueUrl` 이 필요한 이유가 이것이다
-        template.send { to -> to.queue(queue).payload(message(eventId = 33)) }
-
-        await().atMost(TIMEOUT).untilAsserted { assertThat(seen).hasSize(1) }
-    }
-
     /**
      * **APP-589 가 정했던 성질이 여기서 뒤집혔다.** 그때는 큐를 못 써도 앱이 떴는데, 리스너
      * 컨테이너는 기동에서 `GetQueueUrl` 완료를 기다린다. SQS 가 안 닿거나 권한이 없으면
@@ -129,6 +116,7 @@ class SqsRoundTripIT {
         }
     }
 
+    /** URL 이 아니라 **이름**을 준다. 이름 해석에 `sqs:GetQueueUrl` 이 필요한 이유가 이것이다. */
     private fun send(queue: String, message: OutboxMessage) {
         val producer = SqsMessageProducer(template, SqsProperties(queues = mapOf(DESTINATION to queue)))
         producer.send(ProduceMessageCommand(destination = DESTINATION, message = message, groupKey = null))
