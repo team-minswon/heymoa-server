@@ -120,7 +120,7 @@ class AssignNoteSpeakerServiceIT(
 
         with(speakers().getValue("A")) {
             assertThat(assignedParticipantId).isEqualTo(callerParticipantId)
-            assertThat(assignedName).isEqualTo("테스트")
+            assertThat(assignedName).isEqualTo(workspaceFixture.user.name)
         }
     }
 

@@ -86,11 +86,16 @@ class CreateNoteGuestParticipantServiceIT(
      */
     @Test
     fun `계정 참여자와 임시 참여자가 이름순으로 섞인다`() {
-        participantRepository.saveAll(listOf(NoteParticipant.member(fixture.noteId, fixture.userId)))
+        // 정렬이 주제라 **세 이름을 전부 여기서 정한다.** `fixture.user` 의 이름은 Fixtures 기본값이고,
+        // 그것을 단언에 쓰면 기본값 한 글자가 이 검사의 계약이 된다.
+        val member = fixtures.addMember(fixture.workspace, "나래")
+        participantRepository.saveAll(
+            listOf(NoteParticipant.member(fixture.noteId, requireNotNull(member.id))),
+        )
         create("하동훈")
         val participants = create("가온")
 
-        assertThat(participants.map { it.name }).containsExactly("가온", "테스트", "하동훈")
+        assertThat(participants.map { it.name }).containsExactly("가온", "나래", "하동훈")
     }
 
     /** 동명이인이 정상 입력이다. 막으면 두 번째 사람을 못 만든다. */

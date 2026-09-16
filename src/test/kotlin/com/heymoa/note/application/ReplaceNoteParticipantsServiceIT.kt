@@ -213,7 +213,7 @@ class ReplaceNoteParticipantsServiceIT(
 
         val speakers = speakers()
         assertThat(assignedUserOf("A")).isEqualTo(callerId)
-        assertThat(speakers.getValue("A").assignedName).isEqualTo("테스트")
+        assertThat(speakers.getValue("A").assignedName).isEqualTo(fixture.user.name)
         assertThat(assignedUserOf("B")).isNull()
         assertThat(speakers.getValue("B").confirmed).isFalse()
         assertThat(speakers.getValue("C").confirmed).isTrue()

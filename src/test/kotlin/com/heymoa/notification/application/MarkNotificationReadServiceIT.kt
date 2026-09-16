@@ -84,7 +84,7 @@ class MarkNotificationReadServiceIT(
 
     // 멤버십은 만들지 않는다 — 알림 조회는 초대 행만 본다.
     private fun fixture(): Fixture {
-        val workspace = fixtures.workspace()
+        val workspace = fixtures.workspace("제품팀")
         val inviterId = requireNotNull(fixtures.user("초대자").id)
         val inviteeId = requireNotNull(fixtures.user("피초대자").id)
         return Fixture(workspace, inviterId, inviteeId)
