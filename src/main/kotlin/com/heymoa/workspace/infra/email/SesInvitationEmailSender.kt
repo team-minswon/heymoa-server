@@ -19,7 +19,10 @@ import java.time.Duration
  */
 @Component
 @ConditionalOnProperty("invitation.email.enabled", havingValue = "true")
-class SesInvitationEmailSender(private val properties: InvitationEmailProperties) : SendInvitationEmailHandler {
+class SesInvitationEmailSender(
+    private val properties: InvitationEmailProperties,
+    private val emailContent: InvitationEmailContent,
+) : SendInvitationEmailHandler {
     private val log = LoggerFactory.getLogger(javaClass)
 
     private val client: SesV2Client = SesV2Client.builder()
@@ -47,12 +50,12 @@ class SesInvitationEmailSender(private val properties: InvitationEmailProperties
                 .content { content ->
                     content.simple { simple ->
                         simple.subject {
-                            it.data(InvitationEmailContent.subject(email)).charset(Charsets.UTF_8.name())
+                            it.data(emailContent.subject(email)).charset(Charsets.UTF_8.name())
                         }.body { body ->
                             // html과 text를 함께 싣는다 — HTML을 안 그리는 클라이언트가 빈 메일을
                             // 받지 않고, 대체본이 있는 메일에 스팸 필터가 더 낮은 점수를 준다
-                            body.html { it.data(InvitationEmailContent.html(email)).charset(Charsets.UTF_8.name()) }
-                                .text { it.data(InvitationEmailContent.text(email)).charset(Charsets.UTF_8.name()) }
+                            body.html { it.data(emailContent.html(email)).charset(Charsets.UTF_8.name()) }
+                                .text { it.data(emailContent.text(email)).charset(Charsets.UTF_8.name()) }
                         }
                     }
                 }
