@@ -156,11 +156,14 @@ CI는 2026-09-01에 되살아났습니다(APP-532) — PR과 `dev`·`main` push�
 spotless target은 `src/**/*.kt`와 `*.gradle.kts`뿐입니다. 아래는 **어떤 도구도 안 봅니다.**
 
 - `deploy/` 아래 전부 (`compose.yml`·`deploy.sh`·`Dockerfile`)
-- `src/main/resources/application-prod.yml`
-- `logback-spring.xml`
 
-테스트도 전부 `@ActiveProfiles("test")`라 prod 프로파일은 한 번도 로드되지 않습니다.
 **`./gradlew spotlessCheck build` 초록불이 "검증 끝"이 아닙니다.**
+
+`application-prod.yml`과 `logback-spring.xml`이 여기 있었습니다. 둘 다 없어졌습니다 —
+prod 설정은 `application.yml` 안의 한 문서가 되었고 `ApplicationYamlTest`가 네 문서를 전부
+읽습니다(APP-640). 중복 키와 프로필 활성화 규칙, **dev 문서의** `management` 는 이제 검사가
+봅니다 — prod 문서의 값은 여전히 아무도 안 봅니다. 테스트는 전부 `@ActiveProfiles("test")`라 prod 문서가 **활성화되지는**
+않습니다.
 
 이 파일들에 "일반적으로 좋은 값"을 추정으로 넣지 않습니다. 넣었으면 배포 후 무엇을 보고
 확인할지를 PR의 Impact에 적습니다. 이런 파일의 오설정은 한 신호만 조용히 죽이고 나머지는

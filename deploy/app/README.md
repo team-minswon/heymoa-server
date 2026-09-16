@@ -387,10 +387,11 @@ Grafana Cloud OTLP 게이트웨이로 **직접** 보낸다. Collector(Alloy)를 
 경로가 아니다.**
 
 설정은 전부 `compose.yml`의 환경변수이고 코드 변경이 없다. agent가 logback appender를 자동
-주입하므로 OTLP 로그 전송을 위해 `logback-spring.xml`을 건드릴 필요도 없다.
+주입하므로 OTLP 로그 전송을 위해 커스텀 logback 설정이 필요 없다 — 그래서 `logback-spring.xml`
+자체가 없다(APP-640).
 
-`application-prod.yml`의 `logging.pattern.correlation` 한 줄이 파일·콘솔 로그에 `trace_id`를
-찍는다. ssh로 파일을 읽을 때 Grafana의 트레이스와 대조하는 유일한 연결 고리다.
+`application.yml` prod 문서의 `logging.pattern.correlation` 한 줄이 파일·콘솔 로그에
+`trace_id`를 찍는다. ssh로 파일을 읽을 때 Grafana의 트레이스와 대조하는 유일한 연결 고리다.
 
 ### 잘 들어가는지 확인
 

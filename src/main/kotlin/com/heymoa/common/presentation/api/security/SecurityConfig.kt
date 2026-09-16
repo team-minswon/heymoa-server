@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.actuate.autoconfigure.security.servlet.EndpointRequest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.context.annotation.Profile
 import org.springframework.core.annotation.Order
 import org.springframework.core.convert.converter.Converter
 import org.springframework.http.HttpMethod
@@ -20,6 +21,7 @@ import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.security.web.SecurityFilterChain
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter
 import org.springframework.security.web.savedrequest.NullRequestCache
+import org.springframework.security.web.util.matcher.RequestMatcher
 import org.springframework.web.cors.CorsConfiguration
 import org.springframework.web.cors.CorsConfigurationSource
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource
@@ -39,9 +41,36 @@ class SecurityConfig(
 
     @Bean
     @Order(0)
-    fun actuatorSecurityFilterChain(http: HttpSecurity): SecurityFilterChain {
+    @Profile("!dev")
+    fun actuatorSecurityFilterChain(http: HttpSecurity): SecurityFilterChain =
+        permitAllChain(http, EndpointRequest.to("health"))
+
+    /**
+     * 랩(`dev`)에서 설정 진단 두 개를 인증 없이 연다. **여는 것을 여기 이름으로 적는다.**
+     *
+     * `toAnyEndpoint()` 를 쓰지 않는다. 그건 「지금 web 에 노출된 것 전부」라서 문이
+     * `management.endpoints.web.exposure.include` 한 줄로 옮겨 간다 — 누가 디버깅하려고
+     * 거기에 `heapdump` 를 더하는 순간 **인증 없이 받아 갈 수 있는 힙 덤프**가 된다.
+     * 힙에는 JWT 시크릿·DB 암호·OAuth 시크릿이 그대로 있다. yml 한 줄이 그걸 정하면 안 된다.
+     * 여기 적힌 이름만 열리므로, 늘리려면 Kotlin 을 고쳐야 하고 그건 리뷰를 지난다.
+     *
+     * 값은 안 나간다 — `management.endpoint.env.show-values` 가 기본 `NEVER` 라 전부
+     * `******` 이고, 우리가 보려는 것은 **키가 어느 PropertySource 에서 왔는가**다.
+     * `printenv` 로는 스프링이 그 키를 알아들었는지 알 수 없다.
+     *
+     * 포트를 가른다고 이 체인을 피해 가지 않는다 — `ServletManagementChildContextConfiguration`
+     * 이 부모의 `springSecurityFilterChain` 을 자식 컨텍스트에 `DelegatingFilterProxy` 로
+     * 다시 등록한다. **그래서 이 빈 없이는 8081 의 `/actuator/env` 도 401 이다** (APP-640).
+     */
+    @Bean
+    @Order(0)
+    @Profile("dev")
+    fun devActuatorSecurityFilterChain(http: HttpSecurity): SecurityFilterChain =
+        permitAllChain(http, EndpointRequest.to("health", "info", "env", "configprops"))
+
+    private fun permitAllChain(http: HttpSecurity, endpoints: RequestMatcher): SecurityFilterChain {
         http {
-            securityMatcher(EndpointRequest.to("health"))
+            securityMatcher(endpoints)
             httpBasic { disable() }
             formLogin { disable() }
             logout { disable() }
