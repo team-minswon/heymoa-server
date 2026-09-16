@@ -21,7 +21,7 @@ import java.time.Duration
 @Service
 class RecoverStaleDiarizationJobsService(
     private val jobRepository: DiarizationJobRepository,
-    private val receiveDiarizationResult: ReceiveDiarizationResultService,
+    private val receiveDiarizationResult: ReceiveDiarizationResultHandler,
     private val state: DiarizationJobStateHandler,
     private val api: PyannoteApi,
     private val properties: DiarizationProperties,
@@ -57,7 +57,7 @@ class RecoverStaleDiarizationJobsService(
                 .onFailure { log.warn("화자 분리 결과 조회 실패: providerJobId={}", providerJobId, it) }
                 .onSuccess { result ->
                     // 아직 도는 중이면 다음 주기에 다시 본다
-                    if (result.isTerminal()) receiveDiarizationResult(result)
+                    if (result.isTerminal()) receiveDiarizationResult.receive(result)
                 }
         }
     }
