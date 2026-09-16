@@ -30,33 +30,28 @@ class InternalTranscriptAnalysisController(
         @RequestParam @Min(0) afterSequence: Long,
         @RequestParam @Min(1) toSequence: Long,
         @RequestParam(required = false) @Min(1) contextFromSequence: Long?,
-    ): ResponseEntity<AppResponse<TranscriptAnalysisSnapshotResponse>> = ResponseEntity.ok(
-        AppResponse.success(
-            TranscriptAnalysisSnapshotResponse.from(
-                snapshotService(
-                    noteId,
-                    TranscriptAnalysisSnapshotQuery(afterSequence, toSequence, contextFromSequence),
-                ),
-            ),
-        ),
-    )
+    ): ResponseEntity<AppResponse<TranscriptAnalysisSnapshotResponse>> {
+        val query = TranscriptAnalysisSnapshotQuery(afterSequence, toSequence, contextFromSequence)
+        val result = snapshotService(noteId, query)
+        return ResponseEntity.ok(AppResponse.success(TranscriptAnalysisSnapshotResponse.from(result)))
+    }
 
     @PutMapping("/internal/v1/notes/{noteId}/transcript-analysis-runs/{runId}")
     fun apply(
         @PathVariable noteId: String,
         @PathVariable runId: String,
         @Valid @RequestBody request: ApplyTranscriptAnalysisRunRequest,
-    ): ResponseEntity<AppResponse<TranscriptAnalysisRunResponse>> = ResponseEntity.ok(
-        AppResponse.success(
-            TranscriptAnalysisRunResponse.from(applyService(request.toCommand(noteId, runId))),
-        ),
-    )
+    ): ResponseEntity<AppResponse<TranscriptAnalysisRunResponse>> {
+        val result = applyService(request.toCommand(noteId, runId))
+        return ResponseEntity.ok(AppResponse.success(TranscriptAnalysisRunResponse.from(result)))
+    }
 
     @GetMapping("/internal/v1/notes/{noteId}/transcript-analysis-runs/{runId}")
     fun run(
         @PathVariable noteId: String,
         @PathVariable runId: String,
-    ): ResponseEntity<AppResponse<TranscriptAnalysisRunResponse>> = ResponseEntity.ok(
-        AppResponse.success(TranscriptAnalysisRunResponse.from(runService(noteId, runId))),
-    )
+    ): ResponseEntity<AppResponse<TranscriptAnalysisRunResponse>> {
+        val result = runService(noteId, runId)
+        return ResponseEntity.ok(AppResponse.success(TranscriptAnalysisRunResponse.from(result)))
+    }
 }

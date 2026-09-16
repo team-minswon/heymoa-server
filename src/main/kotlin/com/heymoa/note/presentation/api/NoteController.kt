@@ -41,10 +41,7 @@ class NoteController(
     ): ResponseEntity<AppResponse<NoteResponse>> {
         val command = CreateNoteCommand(principal.userId, projectId, request.title)
         val result = createNoteService(command)
-        val response = NoteResponse.from(result)
-        val body = AppResponse.success(response)
-
-        return ResponseEntity.status(HttpStatus.CREATED).body(body)
+        return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(NoteResponse.from(result)))
     }
 
     @GetMapping("/v1/projects/{projectId}/notes")
@@ -54,10 +51,7 @@ class NoteController(
     ): ResponseEntity<AppResponse<NoteListResponse>> {
         val results = getNotesService(principal.userId, projectId)
         val notes = results.map(NoteListItemResponse::from)
-        val response = NoteListResponse(notes)
-        val body = AppResponse.success(response)
-
-        return ResponseEntity.ok(body)
+        return ResponseEntity.ok(AppResponse.success(NoteListResponse(notes)))
     }
 
     @GetMapping("/v1/notes/{noteId}")
@@ -66,10 +60,7 @@ class NoteController(
         @PathVariable noteId: String,
     ): ResponseEntity<AppResponse<NoteResponse>> {
         val result = getNoteService(principal.userId, noteId)
-        val response = NoteResponse.from(result)
-        val body = AppResponse.success(response)
-
-        return ResponseEntity.ok(body)
+        return ResponseEntity.ok(AppResponse.success(NoteResponse.from(result)))
     }
 
     @PatchMapping("/v1/notes/{noteId}")
@@ -80,10 +71,7 @@ class NoteController(
     ): ResponseEntity<AppResponse<NoteResponse>> {
         val command = UpdateNoteCommand(principal.userId, noteId, request.title)
         val result = updateNoteService(command)
-        val response = NoteResponse.from(result)
-        val body = AppResponse.success(response)
-
-        return ResponseEntity.ok(body)
+        return ResponseEntity.ok(AppResponse.success(NoteResponse.from(result)))
     }
 
     @DeleteMapping("/v1/notes/{noteId}")

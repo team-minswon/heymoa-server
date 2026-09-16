@@ -43,10 +43,7 @@ class WorkspaceController(
             description = request.description,
         )
         val result = createWorkspaceService(command)
-        val response = CreateWorkspaceResponse.from(result)
-        val body = AppResponse.success(response)
-
-        return ResponseEntity.status(HttpStatus.CREATED).body(body)
+        return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(CreateWorkspaceResponse.from(result)))
     }
 
     @GetMapping("/v1/workspaces")
@@ -55,10 +52,7 @@ class WorkspaceController(
     ): ResponseEntity<AppResponse<WorkspaceListResponse>> {
         val results = getWorkspacesService(principal.userId)
         val workspaces = results.map(WorkspaceResponse::from)
-        val response = WorkspaceListResponse(workspaces)
-        val body = AppResponse.success(response)
-
-        return ResponseEntity.ok(body)
+        return ResponseEntity.ok(AppResponse.success(WorkspaceListResponse(workspaces)))
     }
 
     @GetMapping("/v1/workspaces/{workspaceId}")
@@ -67,10 +61,7 @@ class WorkspaceController(
         @PathVariable workspaceId: String,
     ): ResponseEntity<AppResponse<WorkspaceResponse>> {
         val result = getWorkspaceService(principal.userId, workspaceId)
-        val response = WorkspaceResponse.from(result)
-        val body = AppResponse.success(response)
-
-        return ResponseEntity.ok(body)
+        return ResponseEntity.ok(AppResponse.success(WorkspaceResponse.from(result)))
     }
 
     @PutMapping("/v1/workspaces/{workspaceId}")
@@ -86,9 +77,6 @@ class WorkspaceController(
             description = request.description,
         )
         val result = updateWorkspaceService(command)
-        val response = UpdateWorkspaceResponse.from(result)
-        val body = AppResponse.success(response)
-
-        return ResponseEntity.ok(body)
+        return ResponseEntity.ok(AppResponse.success(UpdateWorkspaceResponse.from(result)))
     }
 }

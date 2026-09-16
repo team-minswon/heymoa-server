@@ -48,8 +48,8 @@ class WorkspaceInvitationController(
                 role = request.role,
             ),
         )
-        val body = AppResponse.success(WorkspaceInvitationActionResponse.from(result))
-        return ResponseEntity.status(HttpStatus.CREATED).body(body)
+        val response = WorkspaceInvitationActionResponse.from(result)
+        return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(response))
     }
 
     @GetMapping("/v1/workspaces/{workspaceId}/invitations")

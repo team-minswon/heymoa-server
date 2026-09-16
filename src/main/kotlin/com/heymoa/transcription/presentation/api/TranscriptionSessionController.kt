@@ -30,9 +30,7 @@ class TranscriptionSessionController(
         val command = StartTranscriptionSessionCommand(principal.userId, noteId)
         val result = startService(command)
         val response = TranscriptionSessionResponse.from(result)
-        val body = AppResponse.success(response)
-
-        return ResponseEntity.status(HttpStatus.CREATED).body(body)
+        return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(response))
     }
 
     @GetMapping("/v1/transcription-sessions/{sessionId}")
@@ -41,10 +39,7 @@ class TranscriptionSessionController(
         @PathVariable sessionId: String,
     ): ResponseEntity<AppResponse<TranscriptionSessionResponse>> {
         val result = getService(principal.userId, sessionId)
-        val response = TranscriptionSessionResponse.from(result)
-        val body = AppResponse.success(response)
-
-        return ResponseEntity.ok(body)
+        return ResponseEntity.ok(AppResponse.success(TranscriptionSessionResponse.from(result)))
     }
 
     @GetMapping("/v1/notes/{noteId}/transcription-sessions/current")
@@ -53,9 +48,6 @@ class TranscriptionSessionController(
         @PathVariable noteId: String,
     ): ResponseEntity<AppResponse<CurrentTranscriptionSessionResponse?>> {
         val result = getCurrentService(principal.userId, noteId)
-        val response = result?.let(CurrentTranscriptionSessionResponse::from)
-        val body = AppResponse.success(response)
-
-        return ResponseEntity.ok(body)
+        return ResponseEntity.ok(AppResponse.success(result?.let(CurrentTranscriptionSessionResponse::from)))
     }
 }

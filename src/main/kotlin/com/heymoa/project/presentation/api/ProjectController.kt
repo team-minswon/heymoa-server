@@ -40,10 +40,7 @@ class ProjectController(
     ): ResponseEntity<AppResponse<ProjectResponse>> {
         val command = CreateProjectCommand(principal.userId, workspaceId, request.name, request.description)
         val result = createProjectService(command)
-        val response = ProjectResponse.from(result)
-        val body = AppResponse.success(response)
-
-        return ResponseEntity.status(HttpStatus.CREATED).body(body)
+        return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(ProjectResponse.from(result)))
     }
 
     @GetMapping("/v1/workspaces/{workspaceId}/projects")
@@ -53,10 +50,7 @@ class ProjectController(
     ): ResponseEntity<AppResponse<ProjectListResponse>> {
         val results = getProjectsService(principal.userId, workspaceId)
         val projects = results.map(ProjectResponse::from)
-        val response = ProjectListResponse(projects)
-        val body = AppResponse.success(response)
-
-        return ResponseEntity.ok(body)
+        return ResponseEntity.ok(AppResponse.success(ProjectListResponse(projects)))
     }
 
     @GetMapping("/v1/workspaces/{workspaceId}/projects/{projectId}")
@@ -66,10 +60,7 @@ class ProjectController(
         @PathVariable projectId: String,
     ): ResponseEntity<AppResponse<ProjectResponse>> {
         val result = getProjectService(principal.userId, workspaceId, projectId)
-        val response = ProjectResponse.from(result)
-        val body = AppResponse.success(response)
-
-        return ResponseEntity.ok(body)
+        return ResponseEntity.ok(AppResponse.success(ProjectResponse.from(result)))
     }
 
     @PutMapping("/v1/workspaces/{workspaceId}/projects/{projectId}")
@@ -87,10 +78,7 @@ class ProjectController(
             request.description,
         )
         val result = updateProjectService(command)
-        val response = ProjectResponse.from(result)
-        val body = AppResponse.success(response)
-
-        return ResponseEntity.ok(body)
+        return ResponseEntity.ok(AppResponse.success(ProjectResponse.from(result)))
     }
 
     @DeleteMapping("/v1/workspaces/{workspaceId}/projects/{projectId}")

@@ -21,20 +21,18 @@ class ProposalController(
     fun getProposals(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable noteId: String,
-    ): ResponseEntity<AppResponse<ProposalsResponse>> = ResponseEntity.ok(
-        AppResponse.success(ProposalsResponse.from(getProposalsService(principal.userId, noteId))),
-    )
+    ): ResponseEntity<AppResponse<ProposalsResponse>> {
+        val result = getProposalsService(principal.userId, noteId)
+        return ResponseEntity.ok(AppResponse.success(ProposalsResponse.from(result)))
+    }
 
     @GetMapping("/v1/notes/{noteId}/proposals/{proposalId}/revisions")
     fun getProposalRevisions(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable noteId: String,
         @PathVariable proposalId: String,
-    ): ResponseEntity<AppResponse<ProposalRevisionHistoryResponse>> = ResponseEntity.ok(
-        AppResponse.success(
-            ProposalRevisionHistoryResponse.from(
-                getProposalRevisionsService(principal.userId, noteId, proposalId),
-            ),
-        ),
-    )
+    ): ResponseEntity<AppResponse<ProposalRevisionHistoryResponse>> {
+        val result = getProposalRevisionsService(principal.userId, noteId, proposalId)
+        return ResponseEntity.ok(AppResponse.success(ProposalRevisionHistoryResponse.from(result)))
+    }
 }

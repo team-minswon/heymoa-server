@@ -14,6 +14,7 @@ import com.heymoa.project.presentation.api.dto.ProjectKnowledgeRelationsRequest
 import com.heymoa.project.presentation.api.dto.ProjectKnowledgeRelationsResponse
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Min
+import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.ModelAttribute
 import org.springframework.web.bind.annotation.PathVariable
@@ -33,16 +34,10 @@ class ProjectKnowledgeController(
         @RequestParam workspaceId: String,
         @RequestParam requestedBy: String,
         @Valid @ModelAttribute request: ProjectKnowledgeListRequest,
-    ) = AppResponse.success(
-        ProjectKnowledgeListResponse.from(
-            listKnowledge(
-                requestedBy,
-                workspaceId,
-                projectId,
-                request.toQuery(),
-            ),
-        ),
-    )
+    ): ResponseEntity<AppResponse<ProjectKnowledgeListResponse>> {
+        val result = listKnowledge(requestedBy, workspaceId, projectId, request.toQuery())
+        return ResponseEntity.ok(AppResponse.success(ProjectKnowledgeListResponse.from(result)))
+    }
 
     @GetMapping("/internal/v1/projects/{projectId}/knowledge/items/{itemId}")
     fun detail(
@@ -51,17 +46,10 @@ class ProjectKnowledgeController(
         @RequestParam workspaceId: String,
         @RequestParam requestedBy: String,
         @Valid @ModelAttribute request: ProjectKnowledgeDetailRequest,
-    ) = AppResponse.success(
-        ProjectKnowledgeDetailResponse.from(
-            getKnowledge(
-                requestedBy,
-                workspaceId,
-                projectId,
-                itemId,
-                request.toQuery(),
-            ),
-        ),
-    )
+    ): ResponseEntity<AppResponse<ProjectKnowledgeDetailResponse>> {
+        val result = getKnowledge(requestedBy, workspaceId, projectId, itemId, request.toQuery())
+        return ResponseEntity.ok(AppResponse.success(ProjectKnowledgeDetailResponse.from(result)))
+    }
 
     @GetMapping("/internal/v1/projects/{projectId}/knowledge/relations")
     fun relations(
@@ -69,16 +57,10 @@ class ProjectKnowledgeController(
         @RequestParam workspaceId: String,
         @RequestParam requestedBy: String,
         @Valid @ModelAttribute request: ProjectKnowledgeRelationsRequest,
-    ) = AppResponse.success(
-        ProjectKnowledgeRelationsResponse.from(
-            expandRelations(
-                requestedBy,
-                workspaceId,
-                projectId,
-                request.toQuery(),
-            ),
-        ),
-    )
+    ): ResponseEntity<AppResponse<ProjectKnowledgeRelationsResponse>> {
+        val result = expandRelations(requestedBy, workspaceId, projectId, request.toQuery())
+        return ResponseEntity.ok(AppResponse.success(ProjectKnowledgeRelationsResponse.from(result)))
+    }
 
     @GetMapping("/internal/v1/projects/{projectId}/knowledge/concept-summary")
     fun summary(
@@ -86,9 +68,8 @@ class ProjectKnowledgeController(
         @RequestParam workspaceId: String,
         @RequestParam requestedBy: String,
         @RequestParam(required = false) @Min(0) approvalVersion: Long?,
-    ) = AppResponse.success(
-        ProjectConceptSummaryResponse.from(
-            readSummary(requestedBy, workspaceId, projectId, approvalVersion),
-        ),
-    )
+    ): ResponseEntity<AppResponse<ProjectConceptSummaryResponse>> {
+        val result = readSummary(requestedBy, workspaceId, projectId, approvalVersion)
+        return ResponseEntity.ok(AppResponse.success(ProjectConceptSummaryResponse.from(result)))
+    }
 }

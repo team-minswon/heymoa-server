@@ -18,8 +18,6 @@ class TranscriptController(private val getNoteTranscriptService: GetNoteTranscri
         @PathVariable noteId: String,
     ): ResponseEntity<AppResponse<TranscriptResponse>> {
         val transcript = getNoteTranscriptService(principal.userId, noteId)
-        val body = AppResponse.success(TranscriptResponse.from(transcript))
-
-        return ResponseEntity.ok(body)
+        return ResponseEntity.ok(AppResponse.success(TranscriptResponse.from(transcript)))
     }
 }

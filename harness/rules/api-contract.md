@@ -13,6 +13,27 @@
 외부에 보이면 안 되는 값이 도메인 enum에 생기는 그 시점에 **그 enum만** 분리합니다. 그 전에는
 전반에 적용하지 않습니다 (YAGNI).
 
+## 컨트롤러 핸들러는 한 모양으로 씁니다
+
+```kotlin
+@PostMapping("/v1/projects/{projectId}/notes")
+fun createNote(
+    @AuthenticationPrincipal principal: UserPrincipal,
+    @PathVariable projectId: String,
+    @Valid @RequestBody request: NoteRequest,
+): ResponseEntity<AppResponse<NoteResponse>> {
+    val result = createNoteService(CreateNoteCommand(principal.userId, projectId, request.title))
+    return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(NoteResponse.from(result)))
+}
+```
+
+- **블록 본문 + `return`.** 표현식 본문(`= ResponseEntity.ok(`)은 인자가 여러 단 꺾여서 무엇을 돌려주는지 보려면 끝까지 내려가야 합니다. 한 줄에 끝나는 private 헬퍼는 예외입니다.
+- **반환 타입은 항상 `ResponseEntity<AppResponse<T>>`**. `/internal` 도 같습니다. 타입만 봐도 상태 코드를 아는 것이 요점입니다.
+- **포장을 변수로 빼지 않습니다.** `val body = AppResponse.success(response)` 는 한 줄 뒤에 한 번 쓰이고 이름이 값을 안 합니다. 120자를 넘으면 **변환**(`X.from(result)`·`X(list.map(..))`)을 `val response` 로 빼고, 포장은 반환문 안에 둡니다.
+- **상태는 넷입니다** — 200 `ok(...)` · 201 `status(HttpStatus.CREATED).body(...)` · 202 `status(HttpStatus.ACCEPTED).body(...)` · 204 `noContent().build()`. 업체가 재전송을 멈추게 하는 webhook 응답과 OAuth 리다이렉트는 프로토콜이 정하므로 여기 안 걸립니다.
+
+**`X.from(result)` 와 생성자를 통일하지 않습니다.** `from` 은 application `Result` 를 옮기는 자리고, `NoteAgendaListResponse(agendas)` 처럼 Result 없이 값을 조립하는 자리는 생성자입니다. 통일하면 인자를 그대로 받는 빈 팩토리만 늘어납니다.
+
 ## 외부 식별자는 TSID
 
 - URL path/query, API 요청·응답, 외부 이벤트에 나가는 식별자는 TSID입니다. 계약에서 **13자리 문자열(`String`)**로 다룹니다.

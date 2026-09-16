@@ -41,8 +41,10 @@ class MeetingReviewController(
     fun getMeetingReview(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable noteId: String,
-    ): ResponseEntity<AppResponse<MeetingReviewResponse>> =
-        ResponseEntity.ok(AppResponse.success(response(noteId, get(principal.userId, noteId))))
+    ): ResponseEntity<AppResponse<MeetingReviewResponse>> {
+        val result = get(principal.userId, noteId)
+        return ResponseEntity.ok(AppResponse.success(response(noteId, result)))
+    }
 
     @GetMapping("/summary")
     fun getMeetingReviewSummary(
