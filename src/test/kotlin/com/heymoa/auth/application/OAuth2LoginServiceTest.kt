@@ -12,6 +12,7 @@ import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import java.time.Clock
 import java.time.Duration
 
 class OAuth2LoginServiceTest :
@@ -44,6 +45,7 @@ class OAuth2LoginServiceTest :
                 tokenProvider = tokenProvider,
                 refreshTokenGenerator = refreshTokenGenerator,
                 provisionGoogleUserHandler = provisionGoogleUserHandler,
+                clock = Clock.systemUTC(),
             )
 
             beforeEach {

@@ -8,13 +8,14 @@ import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import java.time.Clock
 import java.time.Instant
 
 class LogoutServiceTest :
     DescribeSpec({
         val sessionRepository = mockk<SessionRepository>()
         val refreshTokenGenerator = mockk<RefreshTokenGenerator>()
-        val service = LogoutService(sessionRepository, refreshTokenGenerator)
+        val service = LogoutService(sessionRepository, refreshTokenGenerator, Clock.systemUTC())
 
         beforeEach {
             clearMocks(sessionRepository, refreshTokenGenerator)

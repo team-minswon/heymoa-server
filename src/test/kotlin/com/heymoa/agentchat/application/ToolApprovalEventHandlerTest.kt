@@ -9,6 +9,8 @@ import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import java.time.Clock
+import java.time.Instant
 
 /**
  * payload는 heymoa-ai가 보낸 것이라 서버가 값을 통제하지 못한다. 계약을 벗어난 형태에서
@@ -27,7 +29,8 @@ class ToolApprovalEventHandlerTest :
 
         beforeTest {
             repository = mockk(relaxed = true)
-            handler = ToolApprovalEventHandler(repository, jacksonObjectMapper(), mockk(relaxed = true))
+            handler =
+                ToolApprovalEventHandler(repository, jacksonObjectMapper(), mockk(relaxed = true), Clock.systemUTC())
         }
 
         fun frame(event: String, json: String) = StreamFrame("1-0", event, json)
@@ -45,7 +48,7 @@ class ToolApprovalEventHandlerTest :
 
         fun approval(status: ToolApprovalStatus, ownerChatId: String = chatId) =
             ToolApproval.create(approvalId, ownerChatId, turnId, userId, "linear.createIssue", "이슈 생성", null).apply {
-                if (status != ToolApprovalStatus.PENDING) resolve(status)
+                if (status != ToolApprovalStatus.PENDING) resolve(status, Instant.parse("2026-09-16T00:00:00Z"))
             }
 
         describe("payload가 JSON object가 아니면") {

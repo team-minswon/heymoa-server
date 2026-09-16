@@ -8,6 +8,8 @@ import com.heymoa.common.presentation.api.security.AuthProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 
 @Service
@@ -16,6 +18,7 @@ class RefreshTokensService(
     private val tokenProvider: TokenProvider,
     private val refreshTokenGenerator: RefreshTokenGenerator,
     private val authProperties: AuthProperties,
+    private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -31,7 +34,7 @@ class RefreshTokensService(
     operator fun invoke(command: RefreshTokensCommand): RefreshTokensResult {
         val rawRefreshToken = command.refreshToken
             ?: throw InvalidRefreshTokenException("리프레시 요청 쿠키에 리프레시 토큰이 없습니다.")
-        val now = Instant.now()
+        val now = clock.instant()
         val hashedRefreshToken = refreshTokenGenerator.hash(rawRefreshToken)
 
         // 직전 토큰은 회전하던 시절 응답을 잃은 브라우저가 든 값이다. 같은 세션의 별칭으로 받고,
@@ -50,7 +53,7 @@ class RefreshTokensService(
         return RefreshTokensResult(
             accessToken = tokenProvider.issueAccessToken(session.userId),
             refreshToken = rawRefreshToken,
-            refreshTokenExpiresAt = expiresAt,
+            refreshTokenMaxAge = Duration.between(now, expiresAt),
         )
     }
 

@@ -71,14 +71,14 @@ class ToolApproval private constructor(
      * **만료 상태가 없다.** 승인은 사람이 답할 때까지 살고, 답 없는 대기를 끝내는 것은 「중지」다
      * (APP-487).
      */
-    fun resolve(decision: ToolApprovalStatus) {
+    fun resolve(decision: ToolApprovalStatus, now: Instant) {
         val isValidDecision = decision == ToolApprovalStatus.APPROVED || decision == ToolApprovalStatus.REJECTED
         val isResolvable = status != ToolApprovalStatus.APPROVED && status != ToolApprovalStatus.REJECTED
         check(isResolvable && isValidDecision) {
             "PENDING·RESOLVING 상태에서만 APPROVED/REJECTED로 확정할 수 있습니다."
         }
         status = decision
-        resolvedAt = Instant.now()
+        resolvedAt = now
     }
 
     companion object {
