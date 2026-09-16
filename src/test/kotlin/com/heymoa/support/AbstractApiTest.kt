@@ -11,6 +11,7 @@ import com.heymoa.support.soniox.MockSonioxInitializer
 import com.heymoa.support.soniox.MockSonioxResetExtension
 import com.heymoa.support.sqs.DirectMessageProducerConfig
 import com.heymoa.support.valkey.ValkeyContainerInitializer
+import com.heymoa.support.valkey.ValkeyDataCleanupExtension
 import com.heymoa.user.domain.User
 import io.restassured.RestAssured
 import io.restassured.builder.RequestSpecBuilder
@@ -50,6 +51,7 @@ import org.springframework.test.context.TestConstructor
     AnalysisDispatchDrainExtension::class,
     TranscriptAnalysisPublishDrainExtension::class,
     PostgresDataCleanupExtension::class,
+    ValkeyDataCleanupExtension::class,
     MockSonioxResetExtension::class,
     MockServerResetExtension::class,
 )
