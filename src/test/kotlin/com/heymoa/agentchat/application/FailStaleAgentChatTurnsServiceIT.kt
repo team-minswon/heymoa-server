@@ -1,11 +1,9 @@
 package com.heymoa.agentchat.application
 
-import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
-import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
@@ -34,7 +32,6 @@ class FailStaleAgentChatTurnsServiceIT(
     private val service: FailStaleAgentChatTurnsService,
     private val startHandler: StartAgentChatTurnHandler,
     private val turnRepository: AgentChatTurnRepository,
-    private val agentChatJpaRepository: AgentChatJpaRepository,
     private val messageJpaRepository: AgentChatMessageJpaRepository,
     private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
     private val streams: TurnStreams,
@@ -44,7 +41,7 @@ class FailStaleAgentChatTurnsServiceIT(
     private fun turn(): Pair<String, String> {
         val f: MemberWithNote = fixtures.memberWithNote()
         val chatId =
-            requireNotNull(agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, null)).id)
+            requireNotNull(fixtures.agentChat(f.userId, f.workspaceId).id)
         return chatId to startHandler.start(f.userId, chatId, "질문", emptyList()).turnId
     }
 

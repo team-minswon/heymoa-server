@@ -2,10 +2,8 @@ package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.exception.AgentChatNotFoundException
 import com.heymoa.agentchat.application.exception.AgentChatTurnNotFoundException
-import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
-import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.AgentChatFrames
 import com.heymoa.support.fixture.Fixtures
@@ -23,12 +21,10 @@ class CancelAgentChatTurnServiceIT(
     private val service: CancelAgentChatTurnService,
     private val startHandler: StartAgentChatTurnHandler,
     private val turnRepository: AgentChatTurnRepository,
-    private val agentChatJpaRepository: AgentChatJpaRepository,
     private val streams: TurnStreams,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
-    private fun newChat(f: MemberWithNote): String =
-        requireNotNull(agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, null)).id)
+    private fun newChat(f: MemberWithNote): String = requireNotNull(fixtures.agentChat(f.userId, f.workspaceId).id)
 
     @Test
     fun `취소가 턴을 굳히고 취소 키를 세우고 turn_cancelled 를 쓴다`() {

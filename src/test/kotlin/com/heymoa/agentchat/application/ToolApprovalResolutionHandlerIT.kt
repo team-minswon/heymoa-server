@@ -212,8 +212,7 @@ class ToolApprovalResolutionHandlerIT(
         return Triple(f, chatId, turnId)
     }
 
-    private fun saveChat(f: MemberWithNote): String =
-        requireNotNull(agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, null)).id)
+    private fun saveChat(f: MemberWithNote): String = requireNotNull(fixtures.agentChat(f.userId, f.workspaceId).id)
 
     private fun savePendingApproval(userId: String, chatId: String, turnId: String?) {
         toolApprovalJpaRepository.saveAndFlush(

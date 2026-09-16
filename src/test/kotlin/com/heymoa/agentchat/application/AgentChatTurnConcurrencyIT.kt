@@ -1,8 +1,6 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.exception.AgentChatTurnInProgressException
-import com.heymoa.agentchat.domain.AgentChat
-import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
@@ -21,12 +19,10 @@ import java.util.concurrent.TimeUnit
  */
 class AgentChatTurnConcurrencyIT(
     private val startHandler: StartAgentChatTurnHandler,
-    private val agentChatJpaRepository: AgentChatJpaRepository,
     private val messageJpaRepository: AgentChatMessageJpaRepository,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
-    private fun newChat(f: MemberWithNote): String =
-        requireNotNull(agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, null)).id)
+    private fun newChat(f: MemberWithNote): String = requireNotNull(fixtures.agentChat(f.userId, f.workspaceId).id)
 
     /**
      * **응답을 못 받은 전송의 재시도**가 정확히 이 모양이다 — 같은 질문이 거의 동시에 두 번

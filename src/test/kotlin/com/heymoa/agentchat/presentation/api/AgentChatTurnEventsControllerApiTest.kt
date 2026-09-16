@@ -2,10 +2,8 @@ package com.heymoa.agentchat.presentation.api
 
 import com.heymoa.agentchat.application.AgentChatTurnRepository
 import com.heymoa.agentchat.application.StartAgentChatTurnHandler
-import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_SUBSCRIPTION_EXECUTOR
-import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.AgentChatFrames
 import com.heymoa.support.fixture.Fixtures
@@ -27,7 +25,6 @@ import java.time.Instant
  * 실제 소켓으로 연다 — 열어 둔 채 프레임을 쓰고, 중간에 끊는 것이 이 엔드포인트의 본질이다.
  */
 class AgentChatTurnEventsControllerApiTest(
-    private val agentChatJpaRepository: AgentChatJpaRepository,
     private val turnRepository: AgentChatTurnRepository,
     private val startHandler: StartAgentChatTurnHandler,
     private val streams: TurnStreams,
@@ -39,7 +36,7 @@ class AgentChatTurnEventsControllerApiTest(
     private fun turn(): Turn {
         val f = fixtures.memberWithNote()
         val chatId =
-            requireNotNull(agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, null)).id)
+            requireNotNull(fixtures.agentChat(f.userId, f.workspaceId).id)
         return Turn(f, chatId, startHandler.start(f.userId, chatId, "질문", emptyList()).turnId)
     }
 

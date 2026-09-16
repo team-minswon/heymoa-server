@@ -2,13 +2,11 @@ package com.heymoa.agentchat.presentation.api
 
 import com.heymoa.agentchat.application.AgentChatTurnRepository
 import com.heymoa.agentchat.application.StartAgentChatTurnHandler
-import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
-import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.integration.domain.ToolConnection
@@ -40,7 +38,6 @@ import java.util.concurrent.TimeUnit
 
 /** 명령 셋 — 질문·승인·중지 — 과 히스토리. 프레임을 나르는 SSE 는 `AgentChatTurnEventsControllerApiTest` 가 본다. */
 class AgentChatControllerApiTest(
-    private val agentChatJpaRepository: AgentChatJpaRepository,
     private val messageJpaRepository: AgentChatMessageJpaRepository,
     private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
     private val toolConnectionJpaRepository: ToolConnectionJpaRepository,
@@ -52,8 +49,7 @@ class AgentChatControllerApiTest(
 ) : AbstractApiTest() {
     private val ai get() = MockServers.ai
 
-    private fun chat(f: MemberWithNote): String =
-        requireNotNull(agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, null)).id)
+    private fun chat(f: MemberWithNote): String = requireNotNull(fixtures.agentChat(f.userId, f.workspaceId).id)
 
     private fun turn(f: MemberWithNote, chatId: String): String =
         startHandler.start(f.userId, chatId, "질문", emptyList()).turnId

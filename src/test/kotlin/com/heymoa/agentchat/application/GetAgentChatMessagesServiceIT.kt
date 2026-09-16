@@ -1,14 +1,12 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.exception.AgentChatNotFoundException
-import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatMessage
 import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.TurnFailureCode
-import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
 import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
@@ -24,7 +22,6 @@ import java.time.Instant
 
 class GetAgentChatMessagesServiceIT(
     private val service: GetAgentChatMessagesService,
-    private val agentChatJpaRepository: AgentChatJpaRepository,
     private val agentChatMessageJpaRepository: AgentChatMessageJpaRepository,
     private val fixtures: Fixtures,
     private val noteJpaRepository: NoteJpaRepository,
@@ -37,12 +34,12 @@ class GetAgentChatMessagesServiceIT(
 ) : AbstractIntegrationTest() {
 
     private fun newChatId(userId: String, workspaceId: String): String =
-        requireNotNull(agentChatJpaRepository.saveAndFlush(AgentChat.create(userId, workspaceId, "대화")).id)
+        requireNotNull(fixtures.agentChat(userId, workspaceId, "대화").id)
 
     @Test
     fun `채팅 메시지를 시간순으로 반환한다`() {
         val f = fixtures.memberWithNote()
-        val chat = agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, "대화"))
+        val chat = fixtures.agentChat(f.userId, f.workspaceId, "대화")
         val chatId = requireNotNull(chat.id)
         agentChatMessageJpaRepository.saveAndFlush(AgentChatMessage.createUser(chatId, null, "질문", emptyList()))
         agentChatMessageJpaRepository.saveAndFlush(
@@ -92,7 +89,7 @@ class GetAgentChatMessagesServiceIT(
     @Test
     fun `TOOL 메시지는 toolEvent와 함께 조회된다`() {
         val f = fixtures.memberWithNote()
-        val chat = agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, "대화"))
+        val chat = fixtures.agentChat(f.userId, f.workspaceId, "대화")
         val chatId = requireNotNull(chat.id)
         agentChatMessageJpaRepository.saveAndFlush(
             AgentChatMessage.createTool(
@@ -217,9 +214,7 @@ class GetAgentChatMessagesServiceIT(
     @Test
     fun `다른 유저의 채팅은 접근이 거부된다`() {
         val owner = fixtures.memberWithNote()
-        val chat = agentChatJpaRepository.saveAndFlush(
-            AgentChat.create(owner.userId, owner.workspaceId, "대화"),
-        )
+        val chat = fixtures.agentChat(owner.userId, owner.workspaceId, "대화")
         val other = fixtures.memberWithNote()
 
         assertThatThrownBy { service(other.userId, requireNotNull(chat.id)) }

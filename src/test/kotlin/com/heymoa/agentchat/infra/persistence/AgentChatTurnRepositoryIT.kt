@@ -36,7 +36,7 @@ class AgentChatTurnRepositoryIT(
 ) : AbstractIntegrationTest() {
     private fun newChatId(): String {
         val f = fixtures.memberWithNote()
-        return requireNotNull(agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, "대화")).id)
+        return requireNotNull(fixtures.agentChat(f.userId, f.workspaceId, "대화").id)
     }
 
     private fun startTurn(chatId: String): String = requireNotNull(repository.save(AgentChatTurn.start(chatId)).id)

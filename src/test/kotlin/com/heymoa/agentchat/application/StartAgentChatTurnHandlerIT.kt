@@ -30,8 +30,7 @@ class StartAgentChatTurnHandlerIT(
 ) : AbstractIntegrationTest() {
 
     /** 제목은 언제나 기본값으로 시작한다 — 첫 질문이 채운다. */
-    private fun newChat(f: MemberWithNote): String =
-        requireNotNull(agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, null)).id)
+    private fun newChat(f: MemberWithNote): String = requireNotNull(fixtures.agentChat(f.userId, f.workspaceId).id)
 
     private fun chatOf(chatId: String) = requireNotNull(agentChatJpaRepository.findByIdOrNull(chatId))
 
@@ -158,7 +157,7 @@ class StartAgentChatTurnHandlerIT(
     fun `직접 지은 제목은 첫 질문이 안 덮는다`() {
         val f = fixtures.memberWithNote()
         val chatId = requireNotNull(
-            agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, "내가 정한 제목")).id,
+            fixtures.agentChat(f.userId, f.workspaceId, "내가 정한 제목").id,
         )
 
         handler.start(f.userId, chatId, "첫 질문", emptyList())

@@ -1,5 +1,7 @@
 package com.heymoa.support.fixture
 
+import com.heymoa.agentchat.domain.AgentChat
+import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.analysis.application.CreateMeetingReviewHandler
 import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
@@ -81,6 +83,7 @@ class Fixtures(
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
     private val projectJpaRepository: ProjectJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
+    private val agentChatJpaRepository: AgentChatJpaRepository,
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
     private val invitationTokenCodec: InvitationTokenCodec,
     private val transcriptionSessionJpaRepository: TranscriptionSessionJpaRepository,
@@ -120,6 +123,15 @@ class Fixtures(
 
     fun note(project: Project, title: String = "회의"): Note =
         noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), title))
+
+    /**
+     * 개인 대화 하나입니다.
+     *
+     * 제목 기본값이 `null` 인 이유는 **첫 질문이 채우는 자리**라서입니다 — `AgentChat.create` 가
+     * 빈 제목을 `DEFAULT_TITLE` 로 정규화합니다. 제목이 단언 대상인 자리만 값을 줍니다.
+     */
+    fun agentChat(userId: String, workspaceId: String, title: String? = null): AgentChat =
+        agentChatJpaRepository.saveAndFlush(AgentChat.create(userId, workspaceId, title))
 
     /**
      * PENDING 초대 하나입니다.

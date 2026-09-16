@@ -1,7 +1,6 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.SettleAgentChatTurnHandler.Forced
-import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatMessage
 import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
@@ -9,7 +8,6 @@ import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
-import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
@@ -36,7 +34,6 @@ class SettleAgentChatTurnHandlerIT(
     private val handler: SettleAgentChatTurnHandler,
     private val startHandler: StartAgentChatTurnHandler,
     private val turnRepository: AgentChatTurnRepository,
-    private val agentChatJpaRepository: AgentChatJpaRepository,
     private val messageJpaRepository: AgentChatMessageJpaRepository,
     private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
     private val streams: TurnStreams,
@@ -47,7 +44,7 @@ class SettleAgentChatTurnHandlerIT(
     private fun turn(): Turn {
         val f = fixtures.memberWithNote()
         val chatId =
-            requireNotNull(agentChatJpaRepository.saveAndFlush(AgentChat.create(f.userId, f.workspaceId, null)).id)
+            requireNotNull(fixtures.agentChat(f.userId, f.workspaceId).id)
         return Turn(f, chatId, startHandler.start(f.userId, chatId, "질문", emptyList()).turnId)
     }
 
