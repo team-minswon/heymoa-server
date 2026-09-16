@@ -39,9 +39,7 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.transcription.application.TranscriptSegmentRepository
-import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
-import com.heymoa.transcription.domain.TranscriptionSession
 import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -62,7 +60,6 @@ class ApproveMeetingReviewServiceIT(
     private val projects: ProjectRepository,
     private val reviews: MeetingReviewRepository,
     private val notes: NoteRepository,
-    private val sessions: TranscriptionSessionRepository,
     private val segments: TranscriptSegmentRepository,
     private val fixtures: Fixtures,
     private val apply: ApplyTranscriptAnalysisRunService,
@@ -106,7 +103,7 @@ class ApproveMeetingReviewServiceIT(
         f.note.startMeetingBy(f.userId)
         f.note.endMeetingBy(f.userId, Instant.now())
         notes.save(f.note)
-        val session = sessions.save(TranscriptionSession.create(f.noteId, Instant.now()))
+        val session = fixtures.session(f.noteId)
         segmentIds = (1..2).map { n ->
             requireNotNull(
                 segments.save(

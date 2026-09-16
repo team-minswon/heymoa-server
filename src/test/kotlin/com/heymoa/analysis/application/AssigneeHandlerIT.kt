@@ -10,9 +10,7 @@ import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.application.TranscriptSegmentRepository
-import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
-import com.heymoa.transcription.domain.TranscriptionSession
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Instant
@@ -20,7 +18,6 @@ import java.time.Instant
 class AssigneeHandlerIT(
     private val assignees: AssigneeHandler,
     private val fixtures: Fixtures,
-    private val sessions: TranscriptionSessionRepository,
     private val segments: TranscriptSegmentRepository,
     private val participants: NoteParticipantRepository,
     private val labels: SpeakerAssignmentRepository,
@@ -28,7 +25,7 @@ class AssigneeHandlerIT(
     @Test
     fun `회의 라벨은 한 참여자로 지정됐을 때만 사람으로 풀리고 아니면 라벨 그대로입니다`() {
         val f = fixtures.memberWithNote()
-        val session = requireNotNull(sessions.save(TranscriptionSession.create(f.noteId, Instant.now())).id)
+        val session = requireNotNull(fixtures.session(f.noteId).id)
         listOf("S1", "S2").forEachIndexed { index, label ->
             segments.save(
                 TranscriptSegment.create(session, f.noteId, index + 1L, "발언", index * 100L, index * 100L + 99).apply {

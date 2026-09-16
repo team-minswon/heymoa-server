@@ -34,11 +34,10 @@ class GetInternalNoteContextServiceIT(
     private val approve: com.heymoa.project.application.ApproveMeetingReviewService,
     private val updateTask: com.heymoa.project.application.UpdateProjectTaskService,
 ) : AbstractIntegrationTest() {
-    private fun fixture() = fixtures.memberWithNote()
 
     @Test
     fun `전사를 시간순으로, 성공한 분석과 함께 반환한다`() {
-        val fixture = fixture()
+        val fixture = fixtures.memberWithNote()
         val session = TranscriptionSession.create(fixture.noteId, Instant.now().plusSeconds(600))
         session.activate(Instant.now(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
         transcriptionSessionJpaRepository.saveAndFlush(session)
@@ -68,7 +67,7 @@ class GetInternalNoteContextServiceIT(
      */
     @Test
     fun `항목 목록을 kind별 markdown 문자열로 렌더한다`() {
-        val fixture = fixture()
+        val fixture = fixtures.memberWithNote()
         saveSucceededJob(fixture.noteId)
 
         val analysis = requireNotNull(service(fixture.noteId).analysis)
@@ -81,7 +80,7 @@ class GetInternalNoteContextServiceIT(
     /** 항목이 하나도 없는 분석에서도 예외 없이 빈 문자열을 준다 — 예전 requireNotNull이 있던 자리다. */
     @Test
     fun `항목이 없는 성공 분석은 빈 문자열을 준다`() {
-        val fixture = fixture()
+        val fixture = fixtures.memberWithNote()
         analysisJobJpaRepository.saveAndFlush(AnalysisJob.create(fixture.noteId).apply { markSucceeded() })
 
         val analysis = requireNotNull(service(fixture.noteId).analysis)
@@ -93,7 +92,7 @@ class GetInternalNoteContextServiceIT(
 
     @Test
     fun `재분석이 실패해도 이전 성공 요약을 유지한다`() {
-        val fixture = fixture()
+        val fixture = fixtures.memberWithNote()
         saveSucceededJob(fixture.noteId)
         val retriedAndFailed = AnalysisJob.create(fixture.noteId)
         retriedAndFailed.markFailed("LLM_PROVIDER_ERROR", "장애")
@@ -106,7 +105,7 @@ class GetInternalNoteContextServiceIT(
 
     @Test
     fun `분석 전이거나 실패한 분석뿐이면 analysis가 null이다`() {
-        val fixture = fixture()
+        val fixture = fixtures.memberWithNote()
         val job = AnalysisJob.create(fixture.noteId)
         job.markFailed("LLM_PROVIDER_ERROR", "장애")
         analysisJobJpaRepository.saveAndFlush(job)
@@ -125,7 +124,7 @@ class GetInternalNoteContextServiceIT(
 
     @Test
     fun `새 흐름 노트는 확정 전 검토본의 포함 항목과 SUMMARY 를 승인 전 표시와 함께 싣는다`() {
-        val fixture = fixture()
+        val fixture = fixtures.memberWithNote()
         reviews.save(
             com.heymoa.analysis.domain.MeetingReview.create(
                 fixture.noteId,
@@ -148,7 +147,7 @@ class GetInternalNoteContextServiceIT(
 
     @Test
     fun `확정 뒤에는 동결 항목과 승격된 할 일의 현재 상태를 싣는다`() {
-        val fixture = fixture()
+        val fixture = fixtures.memberWithNote()
         fixture.note.startMeetingBy(fixture.userId)
         fixture.note.endMeetingBy(fixture.userId, Instant.now())
         notes.save(fixture.note)

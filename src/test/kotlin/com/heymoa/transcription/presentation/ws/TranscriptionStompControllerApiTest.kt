@@ -27,7 +27,7 @@ class TranscriptionStompControllerApiTest(
 ) : AbstractApiTest() {
     @Test
     fun `인증 쿠키가 없으면 STOMP handshake를 거부한다`() {
-        val fixture = saveFixture()
+        val fixture = fixtures.memberWithNote()
         val sessionId = createSession(fixture.note, accessToken(fixture.user))
 
         assertThatThrownBy { connect(sessionId, null, ALLOWED_ORIGIN) }
@@ -35,7 +35,7 @@ class TranscriptionStompControllerApiTest(
 
     @Test
     fun `허용되지 않은 Origin은 STOMP handshake를 거부한다`() {
-        val fixture = saveFixture()
+        val fixture = fixtures.memberWithNote()
         val token = accessToken(fixture.user)
         val sessionId = createSession(fixture.note, token)
 
@@ -44,8 +44,8 @@ class TranscriptionStompControllerApiTest(
 
     @Test
     fun `다른 워크스페이스 사용자의 세션 연결을 거부한다`() {
-        val owner = saveFixture()
-        val outsider = saveFixture()
+        val owner = fixtures.memberWithNote()
+        val outsider = fixtures.memberWithNote()
         val sessionId = createSession(owner.note, accessToken(owner.user))
         connect(sessionId, accessToken(outsider.user), ALLOWED_ORIGIN).use { rejected ->
             assertThat(rejected.await("error")["code"].asText()).isEqualTo("STT_CONNECTION_FAILED")
@@ -54,7 +54,7 @@ class TranscriptionStompControllerApiTest(
 
     @Test
     fun `같은 전사 세션의 두 번째 STOMP 연결만 거부한다`() {
-        val fixture = saveFixture()
+        val fixture = fixtures.memberWithNote()
         val token = accessToken(fixture.user)
         val sessionId = createSession(fixture.note, token)
         connect(sessionId, token, ALLOWED_ORIGIN).use { first ->
@@ -70,7 +70,7 @@ class TranscriptionStompControllerApiTest(
     @Test
     fun `잘못된 PCM body는 오류 event로 세션을 중단한다`() {
         listOf(byteArrayOf(0), byteArrayOf()).forEach { invalidAudio ->
-            val fixture = saveFixture()
+            val fixture = fixtures.memberWithNote()
             val token = accessToken(fixture.user)
             val sessionId = createSession(fixture.note, token)
             connect(sessionId, token, ALLOWED_ORIGIN).use { socket ->
@@ -85,7 +85,7 @@ class TranscriptionStompControllerApiTest(
 
     @Test
     fun `브라우저 disconnect는 저장된 final을 유지하고 세션을 중단한다`() {
-        val fixture = saveFixture()
+        val fixture = fixtures.memberWithNote()
         val token = accessToken(fixture.user)
         val sessionId = createSession(fixture.note, token)
         MockSoniox.server.enqueueTranscript(emptyList(), "저장된 전사")
@@ -107,7 +107,7 @@ class TranscriptionStompControllerApiTest(
 
     @Test
     fun `ElevenLabs failure는 오류 event로 세션을 중단한다`() {
-        val fixture = saveFixture()
+        val fixture = fixtures.memberWithNote()
         val token = accessToken(fixture.user)
         val sessionId = createSession(fixture.note, token)
 
@@ -120,8 +120,6 @@ class TranscriptionStompControllerApiTest(
             awaitStatus(sessionId, token, "INTERRUPTED", "STT_PROVIDER_ERROR")
         }
     }
-
-    private fun saveFixture() = fixtures.memberWithNote()
 
     private fun createSession(note: Note, token: String): String = given()
         .cookie(cookieName(), token)

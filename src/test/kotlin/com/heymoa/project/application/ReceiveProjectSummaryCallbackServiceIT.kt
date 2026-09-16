@@ -21,9 +21,7 @@ import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.application.TranscriptSegmentRepository
-import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
-import com.heymoa.transcription.domain.TranscriptionSession
 import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -49,7 +47,6 @@ class ReceiveProjectSummaryCallbackServiceIT(
     private val knowledge: ProjectKnowledgeRepository,
     private val reviews: MeetingReviewRepository,
     private val projects: ProjectRepository,
-    private val sessions: TranscriptionSessionRepository,
     private val segments: TranscriptSegmentRepository,
     private val transactions: PlatformTransactionManager,
     private val inputReader: ProjectSummaryRequestReader,
@@ -59,7 +56,7 @@ class ReceiveProjectSummaryCallbackServiceIT(
     fun `승인 항목과 근거는 보관한 판으로 검증하며 외부 근거를 섞은 결과를 거절합니다`() {
         val f = fixtures.memberWithNote()
         val approval = fixtures.meetingApproval(f)
-        val session = sessions.save(TranscriptionSession.create(f.noteId, Instant.now()))
+        val session = fixtures.session(f.noteId)
         val evidenceId = requireNotNull(
             segments.save(TranscriptSegment.create(requireNotNull(session.id), f.noteId, 1, "승인 근거", 0, 100)).id,
         )

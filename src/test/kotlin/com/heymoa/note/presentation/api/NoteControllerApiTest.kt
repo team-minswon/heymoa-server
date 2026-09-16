@@ -9,8 +9,8 @@ import org.junit.jupiter.api.Test
 class NoteControllerApiTest(private val fixtures: Fixtures) : AbstractApiTest() {
     @Test
     fun `다른 워크스페이스 사용자는 노트를 조회할 수 없다`() {
-        val owner = saveFixture()
-        val outsider = saveFixture()
+        val owner = fixtures.memberWithNote()
+        val outsider = fixtures.memberWithNote()
         val noteId = given().cookie(cookieName(), accessToken(owner.user))
             .body(mapOf("title" to "비공개 회의"))
             .post("/v1/projects/${owner.project.id}/notes")
@@ -39,7 +39,7 @@ class NoteControllerApiTest(private val fixtures: Fixtures) : AbstractApiTest() 
 
     @Test
     fun `잘못된 제목을 거부하고 형식이 아닌 경로 ID는 못 찾는다`() {
-        val fixture = saveFixture()
+        val fixture = fixtures.memberWithNote()
 
         given().cookie(cookieName(), accessToken(fixture.user))
             .body(mapOf("title" to "   "))
@@ -54,7 +54,7 @@ class NoteControllerApiTest(private val fixtures: Fixtures) : AbstractApiTest() 
 
     @Test
     fun `참여자를 교체하면 저장되고 워크스페이스 밖 사용자는 거부한다`() {
-        val fixture = saveFixture()
+        val fixture = fixtures.memberWithNote()
         val teammate = fixtures.addMember(fixture.workspace, "동료")
         val outsider = fixtures.user("외부인")
 
@@ -79,6 +79,4 @@ class NoteControllerApiTest(private val fixtures: Fixtures) : AbstractApiTest() 
             .then().statusCode(200)
             .body("data.participants[0].userId", equalTo(teammate.id))
     }
-
-    private fun saveFixture() = fixtures.memberWithNote()
 }

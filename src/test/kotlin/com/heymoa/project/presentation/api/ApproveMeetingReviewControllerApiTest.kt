@@ -13,9 +13,7 @@ import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.transcription.application.TranscriptSegmentRepository
-import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
-import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.user.domain.User
 import io.hypersistence.tsid.TSID
 import io.restassured.RestAssured.given
@@ -31,7 +29,6 @@ class ApproveMeetingReviewControllerApiTest(
     private val approvals: MeetingApprovalJpaRepository,
     private val reviews: MeetingReviewRepository,
     private val notes: NoteRepository,
-    private val sessions: TranscriptionSessionRepository,
     private val segments: TranscriptSegmentRepository,
     private val fixtures: Fixtures,
     private val mapper: ObjectMapper,
@@ -46,7 +43,7 @@ class ApproveMeetingReviewControllerApiTest(
         f.note.startMeetingBy(f.userId)
         f.note.endMeetingBy(f.userId, Instant.now())
         notes.save(f.note)
-        val session = sessions.save(TranscriptionSession.create(f.noteId, Instant.now()))
+        val session = fixtures.session(f.noteId)
         val segmentId = requireNotNull(
             segments.save(TranscriptSegment.create(requireNotNull(session.id), f.noteId, 1, "다음 주까지 정리", 0, 99)).id,
         )

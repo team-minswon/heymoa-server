@@ -22,7 +22,7 @@ class TranscriptionSessionControllerApiTest(
 ) : AbstractApiTest() {
     @Test
     fun `세션을 생성하면 READY 상태와 만료 시각을 반환한다`() {
-        val fixture = saveFixture()
+        val fixture = fixtures.memberWithNote()
 
         given().cookie(cookieName(), accessToken(fixture.user))
             .post("/v1/notes/${fixture.note.id}/transcription-sessions")
@@ -34,7 +34,7 @@ class TranscriptionSessionControllerApiTest(
 
     @Test
     fun `세션 상태를 조회하면 종료 상태와 사유를 반환한다`() {
-        val fixture = saveFixture()
+        val fixture = fixtures.memberWithNote()
         val now = Instant.parse("2026-07-13T00:00:00Z")
         val session = TranscriptionSession.create(
             requireNotNull(fixture.note.id),
@@ -53,7 +53,7 @@ class TranscriptionSessionControllerApiTest(
 
     @Test
     fun `노트의 현재 전사 세션을 조회한다`() {
-        val fixture = saveFixture()
+        val fixture = fixtures.memberWithNote()
         val session = TranscriptionSession.create(
             requireNotNull(fixture.note.id),
             Instant.now().plusSeconds(300),
@@ -69,7 +69,7 @@ class TranscriptionSessionControllerApiTest(
 
     @Test
     fun `만료된 READY 세션은 현재 세션으로 반환하지 않는다`() {
-        val fixture = saveFixture()
+        val fixture = fixtures.memberWithNote()
         val session = TranscriptionSession.create(
             requireNotNull(fixture.note.id),
             Instant.parse("2026-07-13T00:01:00Z"),
@@ -84,7 +84,7 @@ class TranscriptionSessionControllerApiTest(
 
     @Test
     fun `현재 전사 세션이 없으면 데이터가 null이다`() {
-        val fixture = saveFixture()
+        val fixture = fixtures.memberWithNote()
 
         given().cookie(cookieName(), accessToken(fixture.user))
             .get("/v1/notes/${fixture.note.id}/transcription-sessions/current")
@@ -94,8 +94,8 @@ class TranscriptionSessionControllerApiTest(
 
     @Test
     fun `현재 전사 세션이 없어도 비멤버는 다른 노트를 조회할 수 없다`() {
-        val owner = saveFixture()
-        val outsider = saveFixture()
+        val owner = fixtures.memberWithNote()
+        val outsider = fixtures.memberWithNote()
 
         given().cookie(cookieName(), accessToken(outsider.user))
             .get("/v1/notes/${owner.note.id}/transcription-sessions/current")
@@ -105,7 +105,7 @@ class TranscriptionSessionControllerApiTest(
 
     @Test
     fun `노트 전사는 여러 세션의 확정 구간을 반환한다`() {
-        val fixture = saveFixture()
+        val fixture = fixtures.memberWithNote()
         val now = Instant.parse("2026-07-13T00:00:00Z")
         val session = TranscriptionSession.create(
             requireNotNull(fixture.note.id),
@@ -127,8 +127,8 @@ class TranscriptionSessionControllerApiTest(
 
     @Test
     fun `비멤버는 다른 노트의 세션을 조회할 수 없다`() {
-        val owner = saveFixture()
-        val outsider = saveFixture()
+        val owner = fixtures.memberWithNote()
+        val outsider = fixtures.memberWithNote()
         val sessionId = given().cookie(cookieName(), accessToken(owner.user))
             .post("/v1/notes/${owner.note.id}/transcription-sessions")
             .then().statusCode(201).extract().path<String>("data.sessionId")
@@ -138,6 +138,4 @@ class TranscriptionSessionControllerApiTest(
             .then().statusCode(404)
             .body("error.code", equalTo("WORKSPACE_NOT_FOUND"))
     }
-
-    private fun saveFixture() = fixtures.memberWithNote()
 }

@@ -22,6 +22,8 @@ import com.heymoa.project.domain.ProjectTaskRevision
 import com.heymoa.project.infra.persistence.MeetingApprovalJpaRepository
 import com.heymoa.project.infra.persistence.ProjectJpaRepository
 import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.transcription.domain.TranscriptionSession
+import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import com.heymoa.user.domain.User
 import com.heymoa.user.infra.persistence.UserJpaRepository
 import com.heymoa.workspace.domain.Workspace
@@ -33,6 +35,7 @@ import io.hypersistence.tsid.TSID
 import org.springframework.stereotype.Component
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
+import java.time.Instant
 import java.util.UUID
 
 /**
@@ -59,6 +62,7 @@ class Fixtures(
     private val workspaceMemberJpaRepository: WorkspaceMemberJpaRepository,
     private val projectJpaRepository: ProjectJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
+    private val transcriptionSessionJpaRepository: TranscriptionSessionJpaRepository,
     private val meetingAnalysisRequestJpaRepository: MeetingAnalysisRequestJpaRepository,
     private val meetingApprovalJpaRepository: MeetingApprovalJpaRepository,
     private val meetingReviewRepository: MeetingReviewRepository,
@@ -95,6 +99,22 @@ class Fixtures(
 
     fun note(project: Project, title: String = "회의"): Note =
         noteJpaRepository.saveAndFlush(Note.create(requireNotNull(project.id), title))
+
+    /**
+     * 발화의 FK 부모가 될 READY 세션 하나입니다. 분석·지식·검토 검사는 세션 자체를 안 보지만
+     * 발화가 실제 행을 요구합니다.
+     *
+     * **노트당 한 번만 부를 수 있습니다** — `uk_transcription_sessions_note_open`
+     * (`V1__init.sql:123`)이 READY·ACTIVE 세션을 노트당 하나로 묶습니다. 회의를 이미 시작한
+     * 노트에도 못 씁니다.
+     *
+     * 만료와 시작을 인자로 열지 않습니다. 그 둘이 판정을 가르는 자리는 **값 자체가 단언**이라
+     * `TranscriptionSession.create` 를 직접 씁니다 — 여기 기본값으로 묻으면 무엇을 전제하는지가
+     * 호출부에서 사라집니다.
+     */
+    fun session(noteId: String): TranscriptionSession = transcriptionSessionJpaRepository.saveAndFlush(
+        TranscriptionSession.create(noteId, Instant.now().plusSeconds(600)),
+    )
 
     // 분석 성공 콜백이 만드는 검토본 1판을 그 노트의 원장 명제로 만듭니다. 이미 있으면 그대로입니다.
     fun meetingReview(noteId: String): MeetingReviewSnapshot =

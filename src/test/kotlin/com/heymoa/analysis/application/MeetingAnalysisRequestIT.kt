@@ -21,9 +21,7 @@ import com.heymoa.support.fixture.TestTsid
 import com.heymoa.support.fixture.meetingAnalysisResponse
 import com.heymoa.support.mockserver.MockServers
 import com.heymoa.transcription.application.TranscriptSegmentRepository
-import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
-import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import okhttp3.mockwebserver.MockResponse
 import org.assertj.core.api.Assertions.assertThat
@@ -49,7 +47,6 @@ class MeetingAnalysisRequestIT(
     private val fixtures: Fixtures,
     private val notes: NoteRepository,
     private val segments: TranscriptSegmentRepository,
-    private val sessions: TranscriptionSessionRepository,
     private val runs: TranscriptAnalysisRunRepository,
     private val mapper: ObjectMapper,
     private val apply: ApplyTranscriptAnalysisRunService,
@@ -200,7 +197,7 @@ class MeetingAnalysisRequestIT(
         note.startMeetingBy(fixture.userId)
         note.endMeetingBy(fixture.userId, Instant.now())
         notes.save(note)
-        val session = sessions.save(TranscriptionSession.create(fixture.noteId, Instant.now()))
+        val session = fixtures.session(fixture.noteId)
         val segment = segments.save(
             TranscriptSegment.create(requireNotNull(session.id), fixture.noteId, 1, "원본 발화", 0, 1_000),
         )
@@ -274,7 +271,7 @@ class MeetingAnalysisRequestIT(
         note.startMeetingBy(fixture.userId)
         note.endMeetingBy(fixture.userId, Instant.now())
         notes.save(note)
-        val session = sessions.save(TranscriptionSession.create(fixture.noteId, Instant.now()))
+        val session = fixtures.session(fixture.noteId)
         segments.save(
             TranscriptSegment.create(requireNotNull(session.id), fixture.noteId, 1, "라벨 발화", 1_500, 2_000).apply {
                 assignSpeaker("S1")
@@ -329,7 +326,7 @@ class MeetingAnalysisRequestIT(
         note.startMeetingBy(fixture.userId)
         note.endMeetingBy(fixture.userId, Instant.now())
         notes.save(note)
-        val session = sessions.save(TranscriptionSession.create(fixture.noteId, Instant.now()))
+        val session = fixtures.session(fixture.noteId)
         segments.save(TranscriptSegment.create(requireNotNull(session.id), fixture.noteId, 1, "화자 없는 발화", 0, 1_000))
 
         val input = mapper.readTree(capture(fixture.userId, fixture.noteId, TestTsid.of("no-speakers")))["inputs"]

@@ -26,7 +26,7 @@ class TranscriptionSessionLifecycleHandlerIT(
 ) : AbstractIntegrationTest() {
     @Test
     fun `이미 종료된 회의의 READY 세션은 활성화를 거부한다`() {
-        val fixture = saveFixture()
+        val fixture = fixtures.memberWithNote()
         fixture.note.startMeetingBy(requireNotNull(fixture.user.id))
         fixture.note.endMeetingBy(requireNotNull(fixture.user.id), clock.instant())
         noteJpaRepository.saveAndFlush(fixture.note)
@@ -109,9 +109,7 @@ class TranscriptionSessionLifecycleHandlerIT(
         assertThat(findSession(session).status).isEqualTo(TranscriptionSessionStatus.ACTIVE)
     }
 
-    private fun saveFixture() = fixtures.memberWithNote()
-
-    private fun saveStartedFixture(): MemberWithNote = saveFixture().also {
+    private fun saveStartedFixture(): MemberWithNote = fixtures.memberWithNote().also {
         it.note.startMeetingBy(requireNotNull(it.user.id))
         noteJpaRepository.saveAndFlush(it.note)
     }

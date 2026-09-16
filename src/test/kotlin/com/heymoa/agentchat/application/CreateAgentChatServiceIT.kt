@@ -15,7 +15,6 @@ class CreateAgentChatServiceIT(
     private val agentChatJpaRepository: AgentChatJpaRepository,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
-    private fun fixture() = fixtures.memberWithNote()
 
     /**
      * ★ **새 대화를 만들어도 앞 대화가 그대로 있다.** 「워크스페이스당 활성 대화 하나」가
@@ -23,7 +22,7 @@ class CreateAgentChatServiceIT(
      */
     @Test
     fun `새 대화를 만들어도 앞 대화가 그대로 있다`() {
-        val f = fixture()
+        val f = fixtures.memberWithNote()
         val first = service(f.userId, f.workspaceId, CreateAgentChatCommand(null))
 
         val second = service(f.userId, f.workspaceId, CreateAgentChatCommand(null))
@@ -36,8 +35,8 @@ class CreateAgentChatServiceIT(
 
     @Test
     fun `워크스페이스 비멤버는 세션을 만들 수 없다`() {
-        val f = fixture()
-        val outsider = fixture()
+        val f = fixtures.memberWithNote()
+        val outsider = fixtures.memberWithNote()
         assertThatThrownBy {
             service(outsider.userId, f.workspaceId, CreateAgentChatCommand(null))
         }.isInstanceOf(WorkspaceNotFoundException::class.java)
@@ -46,7 +45,7 @@ class CreateAgentChatServiceIT(
     /** 없는 워크스페이스와 남의 워크스페이스를 **같은 오류로 접는다** — 갈라 답하면 존재가 샌다. */
     @Test
     fun `없는 워크스페이스도 같은 404다`() {
-        val f = fixture()
+        val f = fixtures.memberWithNote()
         assertThatThrownBy {
             service(f.userId, "0000000000000", CreateAgentChatCommand(null))
         }.isInstanceOf(WorkspaceNotFoundException::class.java)
@@ -58,7 +57,7 @@ class CreateAgentChatServiceIT(
      */
     @Test
     fun `동시에 여러 번 만들면 그만큼 만들어진다`() {
-        val f = fixture()
+        val f = fixtures.memberWithNote()
         val create = { service(f.userId, f.workspaceId, CreateAgentChatCommand(null)) }
 
         val results = runConcurrently(create, create, create, create)

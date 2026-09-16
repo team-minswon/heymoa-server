@@ -26,9 +26,7 @@ import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.application.TranscriptSegmentRepository
-import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
-import com.heymoa.transcription.domain.TranscriptionSession
 import io.hypersistence.tsid.TSID
 import io.restassured.RestAssured.given
 import io.restassured.filter.Filter
@@ -51,7 +49,6 @@ class ProjectKnowledgeControllerApiTest(
     private val summaries: ProjectConceptSummaryRepository,
     private val requests: ProjectAnalysisRequestRepository,
     private val statements: ProjectSummaryStatementRepository,
-    private val sessions: TranscriptionSessionRepository,
     private val segments: TranscriptSegmentRepository,
     private val transactions: PlatformTransactionManager,
 ) : AbstractApiTest() {
@@ -129,7 +126,7 @@ class ProjectKnowledgeControllerApiTest(
     fun `상세 관계와 근거는 서로 독립된 전체 집합에서 이어 읽습니다`() {
         val f = fixtures.memberWithNote()
         val approval = fixtures.meetingApproval(f)
-        val session = sessions.save(TranscriptionSession.create(f.noteId, Instant.now()))
+        val session = fixtures.session(f.noteId)
         val proof = (1..3).map { sequence ->
             val segment = segments.save(
                 TranscriptSegment.create(

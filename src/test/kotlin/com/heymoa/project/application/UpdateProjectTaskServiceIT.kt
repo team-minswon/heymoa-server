@@ -16,9 +16,7 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.transcription.application.TranscriptSegmentRepository
-import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
-import com.heymoa.transcription.domain.TranscriptionSession
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -31,7 +29,6 @@ class UpdateProjectTaskServiceIT(
     private val revisions: GetProjectTaskRevisionsService,
     private val projects: ProjectRepository,
     private val knowledge: ProjectKnowledgeRepository,
-    private val sessions: TranscriptionSessionRepository,
     private val segments: TranscriptSegmentRepository,
     private val participants: NoteParticipantRepository,
     private val labels: SpeakerAssignmentRepository,
@@ -87,7 +84,7 @@ class UpdateProjectTaskServiceIT(
     @Test
     fun `사람으로 풀린 회의 라벨 담당을 읽은 대로 돌려보내면 라벨이 남고 판이 오르지 않는다`() {
         val f = fixtures.memberWithNote()
-        val session = requireNotNull(sessions.save(TranscriptionSession.create(f.noteId, Instant.now())).id)
+        val session = requireNotNull(fixtures.session(f.noteId).id)
         segments.save(TranscriptSegment.create(session, f.noteId, 1, "발언", 0, 99).apply { assignSpeaker("S1") })
         val participant = participants.saveAll(listOf(NoteParticipant.member(f.noteId, f.userId))).single()
         labels.save(SpeakerAssignment.create(f.noteId, "S1", participant.id, f.userId))

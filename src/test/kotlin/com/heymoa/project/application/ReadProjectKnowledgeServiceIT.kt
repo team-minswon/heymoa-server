@@ -16,9 +16,7 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.application.TranscriptSegmentRepository
-import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.TranscriptSegment
-import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
@@ -39,7 +37,6 @@ class ReadProjectKnowledgeServiceIT(
     private val reviews: MeetingReviewRepository,
     private val update: UpdateProjectService,
     private val fixtures: Fixtures,
-    private val sessions: TranscriptionSessionRepository,
     private val segments: TranscriptSegmentRepository,
     private val transactions: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
@@ -67,7 +64,7 @@ class ReadProjectKnowledgeServiceIT(
     fun `노드와 할 일과 관계가 같은 발화를 인용하면 근거 한 줄로 합쳐 읽습니다`() {
         val f = fixtures.memberWithNote()
         val approval = fixtures.meetingApproval(f)
-        val session = sessions.save(TranscriptionSession.create(f.noteId, Instant.now()))
+        val session = fixtures.session(f.noteId)
         val segment = segments.save(TranscriptSegment.create(requireNotNull(session.id), f.noteId, 1, "실제 합의", 0, 100))
         val segmentId = requireNotNull(segment.id)
         val proof = listOf(ReviewCitation(segmentId, CitationRole.SUPPORTS))
