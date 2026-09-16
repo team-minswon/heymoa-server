@@ -21,9 +21,10 @@ class AgentChatExecutorConfigIT(
     @Test
     fun `구독 풀이 차면 큐에 안 쌓고 즉시 거부한다`() {
         val release = CountDownLatch(1)
-        val started = CountDownLatch(AgentChatExecutorConfig.MAX_CONCURRENT_SUBSCRIPTIONS)
+        val cap = subscriptionExecutor.maxPoolSize
+        val started = CountDownLatch(cap)
         try {
-            repeat(AgentChatExecutorConfig.MAX_CONCURRENT_SUBSCRIPTIONS) {
+            repeat(cap) {
                 subscriptionExecutor.execute {
                     started.countDown()
                     release.await()

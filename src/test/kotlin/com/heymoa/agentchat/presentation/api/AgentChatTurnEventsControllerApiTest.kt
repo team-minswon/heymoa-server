@@ -4,7 +4,6 @@ import com.heymoa.agentchat.application.AgentChatTurnRepository
 import com.heymoa.agentchat.application.StartAgentChatTurnHandler
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
-import com.heymoa.agentchat.infra.AgentChatExecutorConfig
 import com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_SUBSCRIPTION_EXECUTOR
 import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.support.AbstractApiTest
@@ -22,9 +21,6 @@ import org.springframework.http.HttpStatus
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 import java.time.Duration
 import java.time.Instant
-import java.util.concurrent.Callable
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 
 /**
  * `GET …/turns/{turnId}/events`. 검증 → 폴링 → 정산 → 닫기가 한 요청 안에 다 들어가는 유일한 경로다.
@@ -251,39 +247,21 @@ class AgentChatTurnEventsControllerApiTest(
         }
     }
 
-    /** 14 */
-    @Test
-    fun `구독 상한을 넘기면 503 이다`() {
-        awaitNoActiveStreams()
-        val t = turn()
-        // 응답 헤더는 첫 전송(여기서는 1초 뒤 하트비트)에 나간다. 차례로 열면 64초다 — 한꺼번에 연다.
-        val pool = Executors.newFixedThreadPool(AgentChatExecutorConfig.MAX_CONCURRENT_SUBSCRIPTIONS)
-        val opened = try {
-            (1..AgentChatExecutorConfig.MAX_CONCURRENT_SUBSCRIPTIONS).map { pool.submit(Callable { open(t) }) }
-                .map { it.get(30, TimeUnit.SECONDS) }
-        } finally {
-            pool.shutdownNow()
-        }
-        try {
-            assertThat(opened.map { it.status }).containsOnly(200)
-
-            val rejected = open(t)
-
-            assertThat(rejected.status).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE.value())
-            assertThat(rejected.errorBody).contains("AGENT_CHAT_CAPACITY_EXCEEDED")
-        } finally {
-            opened.forEach { it.close() }
-        }
-        awaitNoActiveStreams()
-    }
-
-    /** 15 */
+    /**
+     * 15
+     *
+     * **연결 하나가 풀 슬롯 하나를 문다** — 상한이 실제로 걸리는 근거가 이것이다. 넘겼을 때의 거절은
+     * [com.heymoa.agentchat.infra.AgentChatExecutorConfigIT] 가 「풀이 거부한다」를,
+     * [AgentChatTurnEventsControllerDocsTest] 가 「거부가 503 이 된다」를 본다. **여기서 소켓을
+     * 상한만큼 또 열지 않는다** — 같은 것을 세 번째로 보면서 스위트에서 가장 느린 축이 됐었다.
+     */
     @Test
     fun `클라이언트가 끊으면 서버 스레드가 끝나고 턴은 그대로다`() {
         awaitNoActiveStreams()
         val t = turn()
         val stream = open(t)
         assertThat(stream.next(Duration.ofSeconds(5))).isNotNull()
+        assertThat(subscriptionExecutor.activeCount).isEqualTo(1)
 
         stream.close()
 
