@@ -3,7 +3,6 @@ package com.heymoa.analysis.presentation.api.dto
 import com.fasterxml.jackson.annotation.JsonIgnore
 import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.AssigneeType
-import io.hypersistence.tsid.TSID
 import jakarta.validation.constraints.AssertTrue
 
 /** 사람이 고른 담당. 사람은 `{type: USER|GUEST, id}`, 회의 라벨은 `{type: SPEAKER_LABEL, label}` 이고 노트는 경로가 정한다. */

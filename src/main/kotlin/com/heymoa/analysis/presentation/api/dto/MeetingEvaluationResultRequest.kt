@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.heymoa.analysis.application.dto.MeetingEvaluationResult
 import com.heymoa.analysis.domain.MeetingEvaluationAxis
-import io.hypersistence.tsid.TSID
 import jakarta.validation.Valid
 import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.NotBlank

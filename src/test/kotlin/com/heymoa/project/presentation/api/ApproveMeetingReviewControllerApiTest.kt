@@ -99,6 +99,19 @@ class ApproveMeetingReviewControllerApiTest(
         assertThat(reviews.findByNoteId(f.noteId)?.approvalId).isNull()
     }
 
+    /**
+     * **`requestId` 는 조회 키가 아니라 그대로 `meeting_approvals.id` 가 된다**(`VARCHAR(13)`).
+     * 기존 행을 가리키는 `reviewId` 와 달리 클라이언트가 새로 발급하는 값이라, 형식을 여기서
+     * 안 보면 저장에서 터져 **400 이어야 할 것이 500 으로 나간다.**
+     */
+    @Test
+    fun `저장될 requestId 의 형식을 저장 전에 본다`() {
+        request(f.user, body + ("requestId" to "0HZX2K7M9Q4ABXX")).post(path()).then().statusCode(400)
+        request(f.user, body + ("requestId" to "짧다")).post(path()).then().statusCode(400)
+
+        assertThat(approvals.count()).isZero()
+    }
+
     private fun request(user: User, body: Map<String, Any?>) = given()
         .cookie(cookieName(), accessToken(user))
         .contentType(ContentType.JSON).body(mapper.writeValueAsString(body))

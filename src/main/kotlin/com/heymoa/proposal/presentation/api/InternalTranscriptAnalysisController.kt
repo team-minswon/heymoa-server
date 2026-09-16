@@ -1,6 +1,7 @@
 package com.heymoa.proposal.presentation.api
 
 import com.heymoa.common.presentation.api.response.AppResponse
+import com.heymoa.common.presentation.api.validation.Tsid
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
 import com.heymoa.proposal.application.GetTranscriptAnalysisRunService
 import com.heymoa.proposal.application.GetTranscriptAnalysisSnapshotService
@@ -39,7 +40,8 @@ class InternalTranscriptAnalysisController(
     @PutMapping("/internal/v1/notes/{noteId}/transcript-analysis-runs/{runId}")
     fun apply(
         @PathVariable noteId: String,
-        @PathVariable runId: String,
+        // 그대로 `transcript_analysis_runs.id`(VARCHAR(13)) 가 된다. 조회가 막아 주지 않는 자리다.
+        @PathVariable @Tsid runId: String,
         @Valid @RequestBody request: ApplyTranscriptAnalysisRunRequest,
     ): ResponseEntity<AppResponse<TranscriptAnalysisRunResponse>> {
         val result = applyService(request.toCommand(noteId, runId))
