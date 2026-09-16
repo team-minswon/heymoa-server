@@ -30,9 +30,14 @@ analysis:
   auto-request: false
 
 agent-chat:
-  # 10초 무음을 기다릴 수 없다. 하트비트가 실제로 나가는지는 간격을 줄여 본다.
   turn-stream:
-    heartbeat-interval: PT1S
+    # 10초 무음을 기다릴 수 없다. 하트비트가 실제로 나가는지는 간격을 줄여 본다.
+    #
+    # **응답 헤더가 첫 전송에 나간다.** 프레임이 아직 없으면 그 첫 전송이 곧 하트비트라,
+    # 스트림을 여는 검사는 전부 이 간격만큼 기다렸다가 시작한다 — 1초일 때 그것만으로
+    # 5초가 넘었다. poll 보다 크게 둔다(폴링마다 주석이 나가면 읽는 쪽이 지저분해진다).
+    heartbeat-interval: PT0.2S
+    poll-interval: PT0.05S
 
 integration:
   encryption:
