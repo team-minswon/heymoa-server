@@ -3,14 +3,12 @@ package com.heymoa.agentchat.application
 import com.heymoa.agentchat.application.dto.CreateAgentChatCommand
 import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
-import java.util.concurrent.Callable
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
 
 class CreateAgentChatServiceIT(
     private val service: CreateAgentChatService,
@@ -61,24 +59,11 @@ class CreateAgentChatServiceIT(
     @Test
     fun `동시에 여러 번 만들면 그만큼 만들어진다`() {
         val f = fixture()
-        val start = CountDownLatch(1)
-        val executor = Executors.newFixedThreadPool(4)
-        try {
-            val futures = (1..4).map {
-                executor.submit(
-                    Callable {
-                        start.await()
-                        runCatching { service(f.userId, f.workspaceId, CreateAgentChatCommand(null)) }
-                    },
-                )
-            }
-            start.countDown()
-            val results = futures.map { it.get() }
+        val create = { service(f.userId, f.workspaceId, CreateAgentChatCommand(null)) }
 
-            assertThat(results).allMatch { it.isSuccess }
-            assertThat(results.map { it.getOrThrow().chatId }.toSet()).hasSize(4)
-        } finally {
-            executor.shutdownNow()
-        }
+        val results = runConcurrently(create, create, create, create)
+
+        assertThat(results).allMatch { it.isSuccess }
+        assertThat(results.map { it.getOrThrow().chatId }.toSet()).hasSize(4)
     }
 }

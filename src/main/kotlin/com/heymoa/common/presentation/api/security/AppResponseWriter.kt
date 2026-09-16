@@ -16,11 +16,6 @@ class AppResponseWriter(private val objectMapper: ObjectMapper) {
         write(response, errorResponse, errorType.status)
     }
 
-    fun <T> writeSuccess(response: HttpServletResponse, data: T, status: HttpStatus = HttpStatus.OK) {
-        val successResponse = AppResponse.success(data)
-        write(response, successResponse, status)
-    }
-
     private fun <T> write(response: HttpServletResponse, body: AppResponse<T>, status: HttpStatus) {
         val json = objectMapper.writeValueAsBytes(body)
         response.status = status.value()

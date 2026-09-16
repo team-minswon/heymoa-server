@@ -8,12 +8,16 @@ import java.time.Instant
 
 class InvitationEmailContentTest :
     DescribeSpec({
-        fun email(workspaceName: String = "제품팀", inviterName: String = "관리자") = InvitationEmail(
+        fun email(
+            workspaceName: String = "제품팀",
+            inviterName: String = "관리자",
+            acceptUrl: String = "https://heymoa.app/invite?token=abc",
+        ) = InvitationEmail(
             invitationId = "0HZXEC1MK6P2Z",
             to = "invitee@heymoa.app",
             workspaceName = workspaceName,
             inviterName = inviterName,
-            acceptUrl = "https://heymoa.app/invite?token=abc",
+            acceptUrl = acceptUrl,
             expiresAt = Instant.parse("2026-08-04T00:00:00Z"),
         )
 
@@ -33,6 +37,14 @@ class InvitationEmailContentTest :
             }
             it("수락 링크는 서버가 만든 값이라 그대로 남는다") {
                 InvitationEmailContent.html(email()) shouldContain "https://heymoa.app/invite?token=abc"
+            }
+            it("수락 링크에 따옴표가 섞여도 href 속성이 깨지지 않는다") {
+                // 지금은 토큰이 Base64 라 안 나지만, 그 안전은 이 파일 밖 사실(토큰 인코딩·base-url 설정)에
+                // 기대고 있다. 따옴표가 &quot; 로 닫히면 onclick 은 속성값 안의 죽은 글자로 남는다.
+                val html = InvitationEmailContent.html(email(acceptUrl = "https://heymoa.app/?t=a\" onclick=\"x()"))
+
+                html shouldNotContain "\" onclick=\""
+                html shouldContain "&quot; onclick=&quot;"
             }
         }
 

@@ -10,6 +10,7 @@ import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.infra.persistence.AgentChatJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -17,9 +18,6 @@ import org.junit.jupiter.api.Test
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.repository.findByIdOrNull
 import java.time.Instant
-import java.util.concurrent.Callable
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
 
 class ToolApprovalEventHandlerIT(
     private val handler: ToolApprovalEventHandler,
@@ -114,27 +112,14 @@ class ToolApprovalEventHandlerIT(
         // "조회로 확인하고 없으면 저장"이면 둘 다 검사를 통과해 PK가 충돌하고, JPA의 INSERT는 커밋
         // 시점에 나가므로 그 예외가 정산까지 올라가 승인 대기 중인 스트림을 끊는다.
         val userId = saveUserId()
-        val start = CountDownLatch(1)
-        val executor = Executors.newFixedThreadPool(2)
-        try {
-            val futures = (1..2).map {
-                executor.submit(
-                    Callable {
-                        start.await()
-                        runCatching { register(userId) }
-                    },
-                )
-            }
-            start.countDown()
-            val results = futures.map { it.get() }
+        val arrive = { register(userId) }
 
-            assertThat(results).allMatch { it.isSuccess }
-            // 등록에 성공한 쪽만 approvalId를 받는다 — 진 쪽이 남의 승인을 자기 것으로 가져가면 안 된다.
-            assertThat(results.map { it.getOrNull() }).containsExactlyInAnyOrder("0K9GVJT2C4AP1", null)
-            assertThat(toolApprovalJpaRepository.count()).isEqualTo(1)
-        } finally {
-            executor.shutdownNow()
-        }
+        val results = runConcurrently(arrive, arrive)
+
+        assertThat(results).allMatch { it.isSuccess }
+        // 등록에 성공한 쪽만 approvalId를 받는다 — 진 쪽이 남의 승인을 자기 것으로 가져가면 안 된다.
+        assertThat(results.map { it.getOrNull() }).containsExactlyInAnyOrder("0K9GVJT2C4AP1", null)
+        assertThat(toolApprovalJpaRepository.count()).isEqualTo(1)
     }
 
     @Test

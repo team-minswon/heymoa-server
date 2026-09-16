@@ -12,8 +12,6 @@ interface DiarizationJobRepository {
 
     fun findByNoteId(noteId: String): DiarizationJob?
 
-    fun findByProviderJobId(providerJobId: String): DiarizationJob?
-
     fun findByProviderJobIdForUpdate(providerJobId: String): DiarizationJob?
 
     /**

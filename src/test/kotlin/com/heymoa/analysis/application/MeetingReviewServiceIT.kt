@@ -27,6 +27,7 @@ import com.heymoa.proposal.domain.operation.Citation
 import com.heymoa.proposal.domain.operation.CreateOperation
 import com.heymoa.proposal.domain.operation.ProposalDelta
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.transcription.application.TranscriptSegmentRepository
@@ -39,9 +40,6 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import java.time.Instant
 import java.time.LocalDate
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 
 class MeetingReviewServiceIT(
     private val add: AddMeetingReviewItemService,
@@ -213,26 +211,14 @@ class MeetingReviewServiceIT(
         f.note.endMeetingBy(f.userId, Instant.now())
         notes.save(f.note)
         val review = fixtures.meetingReview(f.noteId)
-        val start = CountDownLatch(1)
-        val pool = Executors.newFixedThreadPool(2)
-        try {
-            val results = (1..2).map { index ->
-                pool.submit<Boolean> {
-                    start.await()
-                    try {
-                        add(f.userId, f.noteId, review.revision, ProposalKind.INSIGHT, "편집 $index")
-                        true
-                    } catch (_: MeetingReviewConflictException) {
-                        false
-                    }
-                }
-            }
-            start.countDown()
-            assertThat(results.map { it.get(10, TimeUnit.SECONDS) }).containsExactlyInAnyOrder(true, false)
-            assertThat(get(f.userId, f.noteId).items).hasSize(1)
-        } finally {
-            pool.shutdown()
-        }
+        val edit = { index: Int -> { add(f.userId, f.noteId, review.revision, ProposalKind.INSIGHT, "편집 $index") } }
+
+        val results = runConcurrently(edit(1), edit(2))
+
+        assertThat(results.map { it.isSuccess }).containsExactlyInAnyOrder(true, false)
+        assertThat(results.mapNotNull { it.exceptionOrNull() })
+            .allMatch { it is MeetingReviewConflictException }
+        assertThat(get(f.userId, f.noteId).items).hasSize(1)
     }
 
     @Test

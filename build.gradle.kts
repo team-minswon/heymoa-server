@@ -40,7 +40,6 @@ val mockWebServerVersion = "4.12.0"
 // 고르므로 눈에 안 보이게 올라간다 -- 여기서 맞춰 둔다
 val awsSdkVersion = "2.31.78"
 val springCloudAwsVersion = "3.4.2"
-val jsonCanonicalizationVersion = "1.1"
 
 dependencies {
     // spring
@@ -83,25 +82,21 @@ dependencies {
 
     // restassured
     testImplementation("io.rest-assured:rest-assured:$restassuredVersion")
-    testImplementation("io.rest-assured:kotlin-extensions:$restassuredVersion")
 
     // kotest, mockk, springMockk
     testImplementation("io.kotest:kotest-runner-junit5:$kotestVersion")
     testImplementation("io.kotest:kotest-assertions-core:$kotestVersion")
-    testImplementation("io.kotest:kotest-extensions-spring:$kotestVersion")
     testImplementation("io.mockk:mockk:$mockkVersion")
     testImplementation("com.ninja-squad:springmockk:$springMockkVersion")
 
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
-    implementation("io.github.erdtman:java-json-canonicalization:$jsonCanonicalizationVersion")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.security:spring-security-test")
     testImplementation("org.springframework.restdocs:spring-restdocs-mockmvc")
     testImplementation("com.epages:restdocs-api-spec-mockmvc:$restdocsApiSpecVersion")
     testImplementation("com.fasterxml.jackson.dataformat:jackson-dataformat-yaml")
     testImplementation("com.squareup.okhttp3:mockwebserver:$mockWebServerVersion")
-    testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

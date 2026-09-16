@@ -32,8 +32,11 @@ object InvitationEmailContent {
     fun html(email: InvitationEmail): String {
         val workspaceName = HtmlUtils.htmlEscape(email.workspaceName)
         val inviterName = HtmlUtils.htmlEscape(email.inviterName)
+        val acceptUrl = HtmlUtils.htmlEscape(email.acceptUrl)
         val serif = "'EB Garamond',Georgia,serif"
         val sans = "Inter,-apple-system,'Apple SD Gothic Neo',sans-serif"
+        val button = "display:inline-block;background:#0c0a09;color:#ffffff;font-family:$sans;" +
+            "font-size:14px;font-weight:500;text-decoration:none;padding:13px 30px;border-radius:9999px"
         return """
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f5f5">
               <tr><td align="center" style="padding:44px 28px 40px">
@@ -52,8 +55,8 @@ object InvitationEmailContent {
                     </p>
                   </td></tr>
                   <tr><td align="center" style="padding-top:30px">
-                    <a href="${email.acceptUrl}"
-                       style="display:inline-block;background:#0c0a09;color:#ffffff;font-family:$sans;font-size:14px;font-weight:500;text-decoration:none;padding:13px 30px;border-radius:9999px">
+                    <a href="$acceptUrl"
+                       style="$button">
                       초대 수락하기</a>
                   </td></tr>
                   <tr><td align="center" style="padding-top:34px">

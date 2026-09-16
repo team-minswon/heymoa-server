@@ -6,6 +6,7 @@ import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
@@ -23,9 +24,6 @@ import org.springframework.test.context.event.ApplicationEvents
 import org.springframework.test.context.event.RecordApplicationEvents
 import java.time.Clock
 import java.time.Instant
-import java.util.concurrent.Callable
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
 
 @RecordApplicationEvents
 class StartTranscriptionSessionServiceIT(
@@ -173,30 +171,17 @@ class StartTranscriptionSessionServiceIT(
     @Test
     fun `동시 생성 요청은 하나만 성공한다`() {
         val fixture = saveFixture()
-        val start = CountDownLatch(1)
-        val executor = Executors.newFixedThreadPool(2)
-        try {
-            val futures = (1..2).map {
-                executor.submit(
-                    Callable {
-                        start.await()
-                        runCatching { service(command(fixture)) }
-                    },
-                )
-            }
-            start.countDown()
-            val results = futures.map { it.get() }
+        val create = { service(command(fixture)) }
 
-            assertThat(results.count { it.isSuccess }).isEqualTo(1)
-            assertThat(results.count { it.exceptionOrNull() is ActiveTranscriptionSessionException }).isEqualTo(1)
-            assertThat(
-                sessionJpaRepository.findAll().count {
-                    it.status == TranscriptionSessionStatus.READY
-                },
-            ).isEqualTo(1)
-        } finally {
-            executor.shutdownNow()
-        }
+        val results = runConcurrently(create, create)
+
+        assertThat(results.count { it.isSuccess }).isEqualTo(1)
+        assertThat(results.count { it.exceptionOrNull() is ActiveTranscriptionSessionException }).isEqualTo(1)
+        assertThat(
+            sessionJpaRepository.findAll().count {
+                it.status == TranscriptionSessionStatus.READY
+            },
+        ).isEqualTo(1)
     }
 
     private fun staleActive(sessionId: String, lastChunkAt: Instant) {

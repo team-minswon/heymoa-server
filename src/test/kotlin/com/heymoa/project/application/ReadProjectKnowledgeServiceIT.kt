@@ -13,6 +13,7 @@ import com.heymoa.project.domain.KnowledgeRelation
 import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.application.TranscriptionSessionRepository
@@ -27,7 +28,6 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -127,27 +127,17 @@ class ReadProjectKnowledgeServiceIT(
             }
             assertThat(read(f.userId, f.workspaceId, f.projectId).items).hasSize(1)
         } finally {
-            pool.shutdown()
+            pool.shutdownNow()
         }
     }
 
     @Test
     fun `동시 설명 수정은 실제 저장 변경 횟수를 잃지 않습니다`() {
         val f = fixtures.memberWithNote()
-        val pool = Executors.newFixedThreadPool(2)
-        val start = CountDownLatch(1)
-        try {
-            val work = (1..2).map { n ->
-                pool.submit {
-                    start.await()
-                    update(UpdateProjectCommand(f.userId, f.workspaceId, f.projectId, "프로젝트", "설명 $n"))
-                }
-            }
-            start.countDown()
-            work.forEach { it.get(10, TimeUnit.SECONDS) }
-            assertThat(read(f.userId, f.workspaceId, f.projectId).descriptionRevision).isEqualTo(2)
-        } finally {
-            pool.shutdown()
-        }
+        val edit = { n: Int -> { update(UpdateProjectCommand(f.userId, f.workspaceId, f.projectId, "프로젝트", "설명 $n")) } }
+
+        runConcurrently(edit(1), edit(2)).forEach { it.getOrThrow() }
+
+        assertThat(read(f.userId, f.workspaceId, f.projectId).descriptionRevision).isEqualTo(2)
     }
 }

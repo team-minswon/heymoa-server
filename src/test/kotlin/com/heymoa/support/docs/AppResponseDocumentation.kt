@@ -54,16 +54,4 @@ object AppResponseDocumentation {
             contractRequired = true,
         ),
     )
-
-    fun validationErrorResponseFields(): List<FieldDescriptor> = errorResponseFields().map { descriptor ->
-        if (descriptor.path == "error.details") {
-            descriptor.attributes(
-                Attributes.key(DocsAttribute.EXAMPLE).value(
-                    listOf(mapOf("field" to "name", "message" to "이름은 필수입니다.")),
-                ),
-            )
-        } else {
-            descriptor
-        }
-    }
 }
