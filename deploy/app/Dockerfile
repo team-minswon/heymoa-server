@@ -55,6 +55,22 @@ COPY --from=builder \
     /workspace/build/libs/heymoa-server-0.0.1-SNAPSHOT.jar \
     /app/app.jar
 
+# 관측 소음 기본값 (APP-648). 태스크 정의의 환경변수가 이것을 덮으므로 운영에서 조정할
+# 여지는 남는다. **여기 두는 이유는 지금 서버의 OTel 설정이 git 에 하나도 없기 때문이다** —
+# 라이브 태스크 정의에만 있어서, 바꾸려면 추적되지 않는 수동 조작이 된다.
+#
+# 스케줄러 tick 하나가 스팬 4~5개로 번진다. 턴 워치독이 1초 주기라 도는 턴이 하나도 없어도
+# `run` → 리포지토리 → SELECT → commit 이 매초 두 대에서 나간다 — 10분에 4,792개였다.
+# 루트에서 끊으면 그 아래 JPA·SELECT 스팬도 같이 안 생긴다. **JDBC 계측은 그대로 두므로
+# 실제 요청의 쿼리는 보인다.**
+ENV OTEL_INSTRUMENTATION_SPRING_SCHEDULING_ENABLED=false
+#
+# **헬스체크(`/actuator/health`)는 여기서 못 뺀다.** 자바 에이전트에는 URL 제외 환경변수가
+# 없고, 유일한 길이 `OTEL_EXPERIMENTAL_CONFIG_FILE` 의 `rule_based_routing` 샘플러다.
+# 그런데 그 파일을 켜면 **환경변수 설정을 전부 대체**하는데, OTLP 헤더가 Secrets Manager 에서
+# 런타임에 오므로 정적 YAML 로 못 옮긴다. 10분에 720 스팬(server 의 3%)이라 그 위험을
+# 감수할 값이 아니다 — APP-648 에 남겨 둔다.
+
 # `-javaagent`를 JAVA_OPTS가 아니라 여기에 박는다. JAVA_OPTS로 넘기면 누군가 그 변수를
 # 덮어쓰는 순간 계측이 조용히 사라지고, 관측이 멈춘 것을 관측할 방법이 없다.
 ENTRYPOINT ["sh", "-c", "exec java -javaagent:/opt/otel/javaagent.jar ${JAVA_OPTS} -jar /app/app.jar"]
