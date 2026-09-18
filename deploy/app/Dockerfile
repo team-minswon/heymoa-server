@@ -61,9 +61,19 @@ COPY --from=builder \
 #
 # 스케줄러 tick 하나가 스팬 4~5개로 번진다. 턴 워치독이 1초 주기라 도는 턴이 하나도 없어도
 # `run` → 리포지토리 → SELECT → commit 이 매초 두 대에서 나간다 — 10분에 4,792개였다.
-# 루트에서 끊으면 그 아래 JPA·SELECT 스팬도 같이 안 생긴다. **JDBC 계측은 그대로 두므로
-# 실제 요청의 쿼리는 보인다.**
+#
+# ⚠ 처음에 「루트에서 끊으면 그 아래 JPA·SELECT 도 같이 안 생긴다」고 적었는데 **틀렸다.**
+# 자바 에이전트는 **부모가 없어도 자식 계측이 각자 루트를 만든다.** 실측에서 `run` 은
+# 1,198 → 0 이 됐지만 `findAllByStatus`·`SELECT …AgentChatTurn`·`SELECT postgres.agent_chat_turns`
+# 는 1,197 로 그대로였다. server 전체는 −8% 에 그쳤다 (APP-652).
 ENV OTEL_INSTRUMENTATION_SPRING_SCHEDULING_ENABLED=false
+#
+# 진짜 덩어리는 **이중 계측**이었다. 한 쿼리가 Hibernate 와 JDBC 양쪽에서 각각 스팬이 된다 —
+# `SELECT com.heymoa.*.domain.*` · `Session.find …` · `Transaction.commit` 이 Hibernate 쪽이고,
+# `SELECT postgres.<table>` 이 JDBC 쪽이다. 10분에 10,802개, server 스팬의 49% 다.
+# **Hibernate 쪽만 끈다. JDBC 가 남아 실제 쿼리는 계속 보이므로 정보 손실이 없다.**
+# JDBC 를 끄면 요청의 쿼리까지 사라지므로 그쪽은 안 건드린다.
+ENV OTEL_INSTRUMENTATION_HIBERNATE_ENABLED=false
 #
 # **헬스체크(`/actuator/health`)는 여기서 못 뺀다.** 자바 에이전트에는 URL 제외 환경변수가
 # 없고, 유일한 길이 `OTEL_EXPERIMENTAL_CONFIG_FILE` 의 `rule_based_routing` 샘플러다.
