@@ -3,6 +3,7 @@ package com.heymoa.common.infra.http
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.assertj.core.api.Assertions.assertThat
@@ -60,6 +61,8 @@ class OutboundHttpLoggingWiringIT {
 
         ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(RestClientAutoConfiguration::class.java))
+            .withBean(SimpleMeterRegistry::class.java)
+            .withBean(OutboundCallMetrics::class.java)
             .withBean(OutboundHttpLoggingInterceptor::class.java)
             .withUserConfiguration(OutboundHttpLoggingConfig::class.java)
             .run { context ->
