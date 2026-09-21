@@ -1,7 +1,6 @@
 package com.heymoa.outbox.domain
 
 import com.heymoa.common.infra.persistence.AuditableEntity
-import io.hypersistence.utils.hibernate.type.json.JsonType
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
@@ -10,7 +9,8 @@ import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
 import jakarta.persistence.Table
-import org.hibernate.annotations.Type
+import org.hibernate.annotations.JdbcTypeCode
+import org.hibernate.type.SqlTypes
 import java.time.Duration
 import java.time.Instant
 
@@ -35,8 +35,14 @@ class OutboxEvent private constructor(
     val groupKey: String?,
     @Column(nullable = false, updatable = false)
     val aggregateId: String,
-    /** 보낼 본문. **식별자만 싣는다** -- 2KB 를 넘기면 DB 가 거부한다. */
-    @Type(JsonType::class)
+    /**
+     * 보낼 본문. **식별자만 싣는다** -- 2KB 를 넘기면 DB 가 거부한다.
+     *
+     * 매핑이 hypersistence 의 `JsonType` 이 아닌 이유 -- 그것은 Jackson 2 에 묶여 있어
+     * Jackson 3 에서 `EntityManagerFactory` 자체가 안 뜬다. 이 저장소가 다른 곳에서 이미
+     * 쓰는 Hibernate 네이티브 매핑이다.
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb", nullable = false, updatable = false)
     val payload: Map<String, Any?>,
     now: Instant,
