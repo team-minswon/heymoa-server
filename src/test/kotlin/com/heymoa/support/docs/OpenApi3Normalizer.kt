@@ -1,10 +1,10 @@
 package com.heymoa.support.docs
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.node.ArrayNode
-import com.fasterxml.jackson.databind.node.ObjectNode
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.node.ArrayNode
+import tools.jackson.databind.node.ObjectNode
+import tools.jackson.dataformat.yaml.YAMLFactory
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.deleteIfExists
@@ -59,9 +59,27 @@ object OpenApi3Normalizer {
         requireNamedSchemas(root)
         requireResolvableRefs(root)
 
+        sortSchemas(root)
+
         Files.createDirectories(target.parent)
         yamlMapper.writeValue(target.toFile(), root)
         if (source != target) source.deleteIfExists()
+    }
+
+    /**
+     * `components.schemas` 를 이름순으로 고정합니다.
+     *
+     * **없으면 삽입 순서가 그대로 나가고, 그 순서는 도구 체인이 바뀌면 같이 바뀝니다.** 실제로
+     * Jackson 2 → 3 에서 내용은 한 줄도 안 달라졌는데 순서만 뒤집혀 **10,817줄짜리 가짜 diff** 가
+     * 나왔습니다. 미러를 갱신하는 사람이 그 안에서 진짜 변경을 골라낼 수 없습니다.
+     *
+     * OpenAPI 의 `schemas` 는 맵이라 순서에 의미가 없으므로 정렬이 계약을 바꾸지 않습니다.
+     */
+    private fun sortSchemas(root: ObjectNode) {
+        val schemas = root.at("/components/schemas") as? ObjectNode ?: return
+        val sorted = schemas.properties().sortedBy { it.key }
+        schemas.removeAll()
+        sorted.forEach { (name, schema) -> schemas.set(name, schema) }
     }
 
     private fun normalizeProposalSchemas(root: ObjectNode) {
@@ -72,7 +90,7 @@ object OpenApi3Normalizer {
         val source = stream.bufferedReader().use { it.readText() }.replace("__REF__", REF)
         val contractSchemas = yamlMapper.readTree(source) as ObjectNode
         val schemas = root.objectNode("components").objectNode("schemas")
-        contractSchemas.properties().forEach { (name, schema) -> schemas.set<JsonNode>(name, schema) }
+        contractSchemas.properties().forEach { (name, schema) -> schemas.set(name, schema) }
         normalizeContextSnapshotResponse(schemas.path("TranscriptAnalysisSnapshotResponse"))
         normalizeTranscriptAnalysisRunResponse(schemas.path("TranscriptAnalysisRunResponse"))
         normalizeTranscriptAnalysisSnapshotResponse(schemas.path("ProposalsResponse"))
@@ -84,28 +102,28 @@ object OpenApi3Normalizer {
         val parameters = operation.path("parameters") as? ArrayNode ?: return
         mapOf("afterSequence" to 0, "toSequence" to 1, "contextFromSequence" to 1).forEach { (name, minimum) ->
             val parameter = parameters.filterIsInstance<ObjectNode>()
-                .firstOrNull { it.path("name").asText() == name && it.path("in").asText() == "query" }
+                .firstOrNull { it.path("name").asString() == name && it.path("in").asString() == "query" }
                 ?: return@forEach
-            parameter.set<ObjectNode>("schema", integerSchema("int64").put("minimum", minimum))
+            parameter.set("schema", integerSchema("int64").put("minimum", minimum))
         }
     }
 
     private fun normalizeContextSnapshotResponse(schema: JsonNode) {
         val data = schema.path("properties").path("data") as? ObjectNode ?: return
         val properties = jsonMapper.createObjectNode()
-        data.set<ObjectNode>("properties", properties)
+        data.set("properties", properties)
         data.put("additionalProperties", false)
         data.putArray("required").also { required ->
             listOf("noteId", "meetingEnded", "maxSequence", "boundarySequence", "batch", "beforeSequence", "proposals")
                 .forEach(required::add)
         }
-        properties.set<ObjectNode>("noteId", refSchema("Tsid"))
-        properties.set<ObjectNode>("batch", refSchema("SnapshotBatch"))
-        properties.set<ObjectNode>("beforeSequence", arrayOfRef("SnapshotSegment"))
-        properties.set<ObjectNode>("proposals", arrayOfRef("ProposalHead"))
-        properties.set<ObjectNode>("maxSequence", integerSchema("int64").put("minimum", 0))
-        properties.set<ObjectNode>("meetingEnded", jsonMapper.createObjectNode().put("type", "boolean"))
-        properties.set<ObjectNode>(
+        properties.set("noteId", refSchema("Tsid"))
+        properties.set("batch", refSchema("SnapshotBatch"))
+        properties.set("beforeSequence", arrayOfRef("SnapshotSegment"))
+        properties.set("proposals", arrayOfRef("ProposalHead"))
+        properties.set("maxSequence", integerSchema("int64").put("minimum", 0))
+        properties.set("meetingEnded", jsonMapper.createObjectNode().put("type", "boolean"))
+        properties.set(
             "boundarySequence",
             integerSchema("int64").put("minimum", 0).put("nullable", true),
         )
@@ -114,7 +132,7 @@ object OpenApi3Normalizer {
     private fun normalizeTranscriptAnalysisRunResponse(schema: JsonNode) {
         val data = schema.path("properties").path("data") as? ObjectNode ?: return
         val properties = jsonMapper.createObjectNode()
-        data.set<ObjectNode>("properties", properties)
+        data.set("properties", properties)
         data.put("additionalProperties", false)
         data.putArray("required").also { required ->
             listOf(
@@ -127,19 +145,19 @@ object OpenApi3Normalizer {
             )
                 .forEach(required::add)
         }
-        properties.set<ObjectNode>("runId", refSchema("RunId"))
-        properties.set<ObjectNode>(
+        properties.set("runId", refSchema("RunId"))
+        properties.set(
             "status",
             stringEnum("IN_PROGRESS", "APPLIED", "PARTIAL_RECORDED", "REJECTED_OUTPUT", "REJECTED_INVALID"),
         )
-        properties.set<ObjectNode>(
+        properties.set(
             "rejectionReason",
             jsonMapper.createObjectNode().put("type", "string").put("nullable", true)
                 .put("description", "거절 사유 식별자. 값 집합은 서버가 정하고 계약이 아니다"),
         )
-        properties.set<ObjectNode>("appliedOperationCount", boundedCountSchema())
-        properties.set<ObjectNode>("appliedSemanticUnitCount", boundedCountSchema())
-        properties.set<ObjectNode>("appliedAt", refSchema("UtcMillisTimestamp").put("nullable", true))
+        properties.set("appliedOperationCount", boundedCountSchema())
+        properties.set("appliedSemanticUnitCount", boundedCountSchema())
+        properties.set("appliedAt", refSchema("UtcMillisTimestamp").put("nullable", true))
     }
 
     private fun normalizeTranscriptAnalysisSnapshotResponse(schema: JsonNode) {
@@ -147,12 +165,12 @@ object OpenApi3Normalizer {
         data.put("additionalProperties", false)
         data.putArray("required").add("proposals").add("runs")
         data.putObject("properties").apply {
-            set<ObjectNode>(
+            set(
                 "proposals",
                 arrayOfRef("ProposalRevision")
                     .put("description", "(createdSequence, proposalId) 오름차순. OPEN/CLOSED 를 모두 포함한다."),
             )
-            set<ObjectNode>(
+            set(
                 "runs",
                 arrayOfRef("TranscriptAnalysisRunRange")
                     .put("description", "(fromSequence, toSequence, runId) 오름차순. 적용된 run 전체다."),
@@ -165,8 +183,8 @@ object OpenApi3Normalizer {
         data.put("additionalProperties", false)
         data.putArray("required").add("proposalId").add("revisions")
         data.putObject("properties").apply {
-            set<ObjectNode>("proposalId", refSchema("Tsid"))
-            set<ObjectNode>("revisions", arrayOfRef("ProposalRevision").put("description", "판 오름차순"))
+            set("proposalId", refSchema("Tsid"))
+            set("revisions", arrayOfRef("ProposalRevision").put("description", "판 오름차순"))
         }
     }
 
@@ -175,7 +193,7 @@ object OpenApi3Normalizer {
     private fun refSchema(name: String) = jsonMapper.createObjectNode().put(REF, "#/components/schemas/$name")
 
     private fun arrayOfRef(name: String) = jsonMapper.createObjectNode().put("type", "array").apply {
-        set<ObjectNode>("items", refSchema(name))
+        set("items", refSchema(name))
     }
 
     private fun integerSchema(format: String? = null) = jsonMapper.createObjectNode().put("type", "integer").apply {
@@ -203,7 +221,7 @@ object OpenApi3Normalizer {
     private fun requireNamedSchemas(root: ObjectNode) {
         val schemas = root.at("/components/schemas")
         if (!schemas.isObject) return
-        val generated = schemas.fieldNames().asSequence().filter { GENERATED_NAME.matches(it) }.toList()
+        val generated = schemas.propertyNames().asSequence().filter { GENERATED_NAME.matches(it) }.toList()
         check(generated.isEmpty()) {
             "이름 없는 요청·응답 스키마가 있습니다: $generated — " +
                 "그 operation의 모든 DocsTest에 requestSchema(Schema(\"…\"))를 주세요."
@@ -223,7 +241,7 @@ object OpenApi3Normalizer {
     private fun requireResolvableRefs(root: ObjectNode) {
         val schemas = root.at("/components/schemas")
         if (!schemas.isObject) return
-        val defined = schemas.fieldNames().asSequence().toSet()
+        val defined = schemas.propertyNames().asSequence().toSet()
         val missing = (referencedSchemaNames(root) - defined).sorted()
         check(missing.isEmpty()) {
             "정의 없는 스키마를 참조합니다: $missing — proposal-schemas.yml에 심거나 그 참조를 지우세요."
@@ -235,7 +253,7 @@ object OpenApi3Normalizer {
         val names = mutableSetOf<String>()
 
         fun walk(node: JsonNode) {
-            node.path(REF).takeIf { it.isTextual }?.asText()
+            node.path(REF).takeIf { it.isString }?.asString()
                 ?.takeIf { it.startsWith(SCHEMA_REF_PREFIX) }
                 ?.removePrefix(SCHEMA_REF_PREFIX)
                 ?.let(names::add)
@@ -279,15 +297,15 @@ object OpenApi3Normalizer {
                     val request = resource.path("request")
                     val response = resource.path("response")
                     ResourceMetadata(
-                        operationId = resource.path("operationId").asText(),
+                        operationId = resource.path("operationId").asString(),
                         key = OperationKey(
-                            path = request.path("path").asText(),
-                            method = request.path("method").asText().lowercase(),
+                            path = request.path("path").asString(),
+                            method = request.path("method").asString().lowercase(),
                         ),
-                        status = response.path("status").asText(),
-                        tags = resource.path("tags").map { it.asText() },
-                        summary = resource.path("summary").asText(),
-                        description = resource.path("description").asText(),
+                        status = response.path("status").asString(),
+                        tags = resource.path("tags").values().map { it.asString() },
+                        summary = resource.path("summary").asString(),
+                        description = resource.path("description").asString(),
                         requestFields = readDescriptors(request.path("requestFields")),
                         responseFields = readDescriptors(response.path("responseFields")),
                         pathParameters = readDescriptors(request.path("pathParameters")),
@@ -298,12 +316,12 @@ object OpenApi3Normalizer {
         }
     }
 
-    private fun readDescriptors(node: JsonNode): List<DescriptorMetadata> = node.map { descriptor ->
+    private fun readDescriptors(node: JsonNode): List<DescriptorMetadata> = node.values().map { descriptor ->
         DescriptorMetadata(
-            path = descriptor.path("path").asText(descriptor.path("name").asText()),
-            description = descriptor.path("description").asText(),
+            path = descriptor.path("path").asText(descriptor.path("name").asString()),
+            description = descriptor.path("description").asString(),
             optional = descriptor.path("optional").asBoolean(false),
-            type = descriptor.path("type").asText(),
+            type = descriptor.path("type").asString(),
             attributes = descriptor.path("attributes"),
         )
     }
@@ -320,7 +338,7 @@ object OpenApi3Normalizer {
     private fun addCommonComponents(root: ObjectNode) {
         val components = root.objectNode("components")
         val schemas = components.objectNode("schemas")
-        schemas.set<ObjectNode>("AppErrorResponse", appErrorResponseSchema())
+        schemas.set("AppErrorResponse", appErrorResponseSchema())
 
         val securitySchemes = components.objectNode("securitySchemes")
         securitySchemes
@@ -359,7 +377,7 @@ object OpenApi3Normalizer {
                         putObject("schema").put("${'$'}ref", "#/components/schemas/AppErrorResponse")
                         putObject("examples")
                             .putObject("UNAUTHORIZED")
-                            .set<JsonNode>("value", unauthorizedExample)
+                            .set("value", unauthorizedExample)
                     }
             }
     }
@@ -382,7 +400,7 @@ object OpenApi3Normalizer {
                     val schema = response.path("content")
                         .path(EVENT_STREAM_MEDIA_TYPE)
                         .path("schema") as? ObjectNode ?: return@forEach
-                    (schema.path("${'$'}ref").takeIf { it.isTextual }?.asText())
+                    (schema.path("${'$'}ref").takeIf { it.isString }?.asString())
                         ?.substringAfterLast('/')
                         ?.let(replaced::add)
                     schema.removeAll()
@@ -416,16 +434,16 @@ object OpenApi3Normalizer {
 
         (error.path("properties").path("details") as? ObjectNode)?.let { details ->
             val items = details.path("items") as? ObjectNode ?: return@let
-            schemas.set<ObjectNode>("AppErrorDetail", items.deepCopy().put("title", "AppErrorDetail"))
-            details.set<ObjectNode>("items", schemaRef("AppErrorDetail"))
+            schemas.set("AppErrorDetail", items.deepCopy().put("title", "AppErrorDetail"))
+            details.set("items", schemaRef("AppErrorDetail"))
         }
         // nullable은 쓰는 쪽 계약이다. 컴포넌트 자체에 남기면 성공 응답의 nullable과 충돌해 보인다.
         val appError = error.deepCopy().apply {
             put("title", "AppError")
             remove("nullable")
         }
-        schemas.set<ObjectNode>("AppError", appError)
-        properties.set<ObjectNode>("error", schemaRef("AppError"))
+        schemas.set("AppError", appError)
+        properties.set("error", schemaRef("AppError"))
 
         // 오류 응답의 data는 항상 null이다.
         (properties.path("data") as? ObjectNode)?.let(::narrowToAlwaysNull)
@@ -467,14 +485,14 @@ object OpenApi3Normalizer {
      * 그 타입은 `never | null`, 즉 `null`로 정확히 접힌다.
      */
     private fun narrowToAlwaysNull(schema: ObjectNode) {
-        val description = schema.path("description").asText()
+        val description = schema.path("description").asString()
         schema.removeAll()
         schema.put("nullable", true)
         schema.putArray("enum").addNull()
         if (description.isNotBlank()) schema.put("description", description)
     }
 
-    private fun ObjectNode.isBareObject(): Boolean = path("type").asText() == "object" &&
+    private fun ObjectNode.isBareObject(): Boolean = path("type").asString() == "object" &&
         !has("properties") &&
         !has("additionalProperties") &&
         !has("allOf")
@@ -502,16 +520,16 @@ object OpenApi3Normalizer {
 
     private fun normalizeAnalysisCandidateLedgerSchemas(root: ObjectNode) {
         val schemas = root.objectNode("components").objectNode("schemas")
-        schemas.set<ObjectNode>("AnalysisCandidateEvidenceLink", analysisCandidateEvidenceLinkSchema())
-        schemas.set<ObjectNode>("AnalysisCandidateLedgerEntry", analysisCandidateLedgerEntrySchema())
-        schemas.set<ObjectNode>("AnalysisCandidateLedger", analysisCandidateLedgerSchema())
-        schemas.set<ObjectNode>("CandidateRevisionReference", candidateRevisionReferenceSchema())
+        schemas.set("AnalysisCandidateEvidenceLink", analysisCandidateEvidenceLinkSchema())
+        schemas.set("AnalysisCandidateLedgerEntry", analysisCandidateLedgerEntrySchema())
+        schemas.set("AnalysisCandidateLedger", analysisCandidateLedgerSchema())
+        schemas.set("CandidateRevisionReference", candidateRevisionReferenceSchema())
 
         val contextData = schemas.path("InternalNoteContextResponse").path("properties").path("data") as? ObjectNode
         val contextProperties = contextData?.path("properties") as? ObjectNode
-        contextProperties?.set<ObjectNode>("candidateLedger", schemaRef("AnalysisCandidateLedger"))
+        contextProperties?.set("candidateLedger", schemaRef("AnalysisCandidateLedger"))
         (contextData?.path("required") as? ArrayNode)?.let { required ->
-            val kept = required.filterNot { it.asText() == "candidateLedger" }
+            val kept = required.filterNot { it.asString() == "candidateLedger" }
             required.removeAll()
             kept.forEach(required::add)
         }
@@ -524,7 +542,7 @@ object OpenApi3Normalizer {
         (node.path("properties") as? ObjectNode)?.path("sourceCandidates")?.let { sourceCandidates ->
             if (sourceCandidates is ObjectNode) {
                 sourceCandidates.put("type", "array")
-                sourceCandidates.set<ObjectNode>("items", schemaRef("CandidateRevisionReference"))
+                sourceCandidates.set("items", schemaRef("CandidateRevisionReference"))
             }
         }
         node.properties().forEach { (_, child) -> replaceSourceCandidateArrays(child) }
@@ -536,8 +554,8 @@ object OpenApi3Normalizer {
         put("additionalProperties", false)
         putArray("required").add("snapshotKey").add("candidates")
         putObject("properties").apply {
-            set<ObjectNode>("snapshotKey", refSchema("Sha256"))
-            set<ObjectNode>("candidates", arrayOfRef("AnalysisCandidateLedgerEntry"))
+            set("snapshotKey", refSchema("Sha256"))
+            set("candidates", arrayOfRef("AnalysisCandidateLedgerEntry"))
         }
     }
 
@@ -560,22 +578,22 @@ object OpenApi3Normalizer {
             ).forEach(::add)
         }
         putObject("properties").apply {
-            set<ObjectNode>("candidateId", refSchema("Tsid"))
-            set<ObjectNode>("revision", integerSchema("int64").put("minimum", 1))
-            set<ObjectNode>(
+            set("candidateId", refSchema("Tsid"))
+            set("revision", integerSchema("int64").put("minimum", 1))
+            set(
                 "kind",
                 stringEnum("AGENDA", "DECISION", "ACTION_ITEM", "ISSUE", "QUESTION", "STATUS_REPORT", "INSIGHT"),
             )
-            set<ObjectNode>("status", stringEnum("OPEN", "CLOSED"))
-            set<ObjectNode>(
+            set("status", stringEnum("OPEN", "CLOSED"))
+            set(
                 "closeReason",
                 stringEnum("RETRACTED", "RESOLVED").put("nullable", true).apply { withArray("enum").addNull() },
             )
-            set<ObjectNode>("content", jsonMapper.createObjectNode().put("type", "string").put("maxLength", 500))
-            set<ObjectNode>("evidenceLinks", arrayOfRef("AnalysisCandidateEvidenceLink"))
-            set<ObjectNode>("createdSequence", integerSchema("int64").put("minimum", 1).put("nullable", true))
-            set<ObjectNode>("lastEvidenceSequence", integerSchema("int64").put("minimum", 1).put("nullable", true))
-            set<ObjectNode>("aiSemanticRevisionCount", integerSchema("int32").put("minimum", 0).put("nullable", true))
+            set("content", jsonMapper.createObjectNode().put("type", "string").put("maxLength", 500))
+            set("evidenceLinks", arrayOfRef("AnalysisCandidateEvidenceLink"))
+            set("createdSequence", integerSchema("int64").put("minimum", 1).put("nullable", true))
+            set("lastEvidenceSequence", integerSchema("int64").put("minimum", 1).put("nullable", true))
+            set("aiSemanticRevisionCount", integerSchema("int32").put("minimum", 0).put("nullable", true))
         }
         putArray("oneOf").apply {
             addObject().apply {
@@ -612,9 +630,9 @@ object OpenApi3Normalizer {
         put("additionalProperties", false)
         putArray("required").add("segmentId").add("sequence").add("role")
         putObject("properties").apply {
-            set<ObjectNode>("segmentId", refSchema("Tsid"))
-            set<ObjectNode>("sequence", integerSchema("int64").put("minimum", 1))
-            set<ObjectNode>("role", stringEnum("SUPPORTS", "REFUTES", "CONDITIONS", "RETRACTS", "REFERENCES"))
+            set("segmentId", refSchema("Tsid"))
+            set("sequence", integerSchema("int64").put("minimum", 1))
+            set("role", stringEnum("SUPPORTS", "REFUTES", "CONDITIONS", "RETRACTS", "REFERENCES"))
         }
     }
 
@@ -670,7 +688,7 @@ object OpenApi3Normalizer {
         key: OperationKey,
         resources: List<ResourceMetadata>,
     ) {
-        val currentId = operation.path("operationId").asText()
+        val currentId = operation.path("operationId").asString()
         val normalizedId = currentId.removeSuffix("_").replace(documentSuffix, "")
         operation.put("operationId", normalizedId)
 
@@ -699,12 +717,12 @@ object OpenApi3Normalizer {
         val parameters = operation.path("parameters") as? ArrayNode ?: return
         val cookieHeader = parameters
             .filterIsInstance<ObjectNode>()
-            .firstOrNull { it.path("name").asText().equals("Cookie", ignoreCase = true) }
+            .firstOrNull { it.path("name").asString().equals("Cookie", ignoreCase = true) }
             ?: return
 
         cookieHeader.put("name", "refresh_token")
         cookieHeader.put("in", "cookie")
-        val rawExample = cookieHeader.path("example").asText()
+        val rawExample = cookieHeader.path("example").asString()
         val example = rawExample
             .substringAfter("refresh_token=", rawExample)
             .ifBlank { DocsFixtures.REFRESH_TOKEN }
@@ -720,10 +738,10 @@ object OpenApi3Normalizer {
         examples.properties().forEach { (_, exampleNode) ->
             val example = exampleNode as? ObjectNode ?: return@forEach
             val value = example.path("value")
-            if (value.isTextual) {
-                runCatching { jsonMapper.readTree(value.asText()) }
+            if (value.isString) {
+                runCatching { jsonMapper.readTree(value.asString()) }
                     .getOrNull()
-                    ?.let { example.set<JsonNode>("value", it) }
+                    ?.let { example.set("value", it) }
             }
         }
     }
@@ -778,20 +796,20 @@ object OpenApi3Normalizer {
         val normalized = jsonMapper.createObjectNode()
 
         examples.properties().forEach { (_, exampleNode) ->
-            val example = exampleNode.deepCopy<ObjectNode>()
+            val example = exampleNode.deepCopy() as ObjectNode
             val rawValue = example.path("value")
-            val value = if (rawValue.isTextual) {
-                runCatching { jsonMapper.readTree(rawValue.asText()) }.getOrDefault(rawValue)
+            val value = if (rawValue.isString) {
+                runCatching { jsonMapper.readTree(rawValue.asString()) }.getOrDefault(rawValue)
             } else {
                 rawValue
             }
-            example.set<JsonNode>("value", value)
-            val key = value.path("error").path("code").asText().ifBlank { "SUCCESS" }
-            normalized.set<ObjectNode>(key, example)
+            example.set("value", value)
+            val key = value.path("error").path("code").asString().ifBlank { "SUCCESS" }
+            normalized.set(key, example)
         }
 
         examples.removeAll()
-        examples.setAll<ObjectNode>(normalized)
+        examples.setAll(normalized)
     }
 
     private fun applyFieldMetadata(root: ObjectNode, operation: ObjectNode, resource: ResourceMetadata) {
@@ -821,11 +839,11 @@ object OpenApi3Normalizer {
         val parentPath = segments.dropLast(1).joinToString(".")
         val parent = if (parentPath.isBlank()) schema else schemaAtPath(schema, parentPath) ?: return
         val required = parent.path("required") as? ArrayNode ?: parent.putArray("required")
-        if (required.none { it.asText() == fieldName }) required.add(fieldName)
+        if (required.none { it.asString() == fieldName }) required.add(fieldName)
     }
 
     private fun resolveSchema(root: ObjectNode, schemaNode: ObjectNode): ObjectNode? {
-        val reference = schemaNode.path("${'$'}ref").asText()
+        val reference = schemaNode.path("${'$'}ref").asString()
         if (reference.isBlank()) return schemaNode
         val pointer = reference.removePrefix("#")
         return root.at(pointer) as? ObjectNode
@@ -881,7 +899,7 @@ object OpenApi3Normalizer {
         copyAttribute(attributes, DocsAttribute.MAXIMUM, schema, "maximum")
         copyAttribute(attributes, DocsAttribute.MAX_ITEMS, schema, "maxItems")
         applyItemSchema(schema, attributes)
-        if (schema.path("format").asText() in setOf("int32", "int64")) schema.put("type", "integer")
+        if (schema.path("format").asString() in setOf("int32", "int64")) schema.put("type", "integer")
     }
 
     /**
@@ -892,18 +910,18 @@ object OpenApi3Normalizer {
     private fun applyItemSchema(schema: ObjectNode, attributes: JsonNode) {
         if (!attributes.has(DocsAttribute.ITEM_TYPE)) return
         val items = jsonMapper.createObjectNode()
-        items.put("type", attributes.path(DocsAttribute.ITEM_TYPE).asText())
+        items.put("type", attributes.path(DocsAttribute.ITEM_TYPE).asString())
         copyAttribute(attributes, DocsAttribute.ITEM_PATTERN, items, "pattern")
         copyAttribute(attributes, DocsAttribute.ITEM_EXAMPLE, items, "example")
         // 응답 필드는 descriptor 타입이 이미 array 를 준다. **query 파라미터는 못 준다** —
         // restdocs-api-spec 의 parameter 타입에 array 가 없어서, 반복 파라미터가 단일 문자열로
         // 생성되고 계약을 읽는 쪽이 목록을 표현할 수 없게 된다.
         schema.put("type", "array")
-        schema.set<ObjectNode>("items", items)
+        schema.set("items", items)
     }
 
     private fun copyAttribute(source: JsonNode, sourceName: String, target: ObjectNode, targetName: String) {
-        if (source.has(sourceName)) target.set<JsonNode>(targetName, source.path(sourceName))
+        if (source.has(sourceName)) target.set(targetName, source.path(sourceName))
     }
 
     private fun removeOptionalFromRequired(schema: ObjectNode, path: String) {
@@ -914,7 +932,7 @@ object OpenApi3Normalizer {
         val required = parent?.path("required") as? ArrayNode ?: return
 
         for (index in required.size() - 1 downTo 0) {
-            if (required[index].asText() == fieldName) required.remove(index)
+            if (required[index].asString() == fieldName) required.remove(index)
         }
     }
 
@@ -927,18 +945,18 @@ object OpenApi3Normalizer {
             val parameter = parameters
                 .filterIsInstance<ObjectNode>()
                 .firstOrNull {
-                    it.path("name").asText() == descriptor.path && it.path("in").asText() == location
+                    it.path("name").asString() == descriptor.path && it.path("in").asString() == location
                 } ?: return@forEach
             parameter.put("required", location == "path" || !descriptor.optional)
             val schema = parameter.objectNode("schema")
             applyAttributes(schema, descriptor)
             // 반복 query 파라미터는 `a=1&a=2` 로 나간다. 기본값과 같지만 계약에 적어야 생성기가
             // 배열을 그 형태로 직렬화한다.
-            if (schema.path("type").asText() == "array" && location == "query") {
+            if (schema.path("type").asString() == "array" && location == "query") {
                 parameter.put("style", "form")
                 parameter.put("explode", true)
             }
-            descriptor.attributes.get(DocsAttribute.EXAMPLE)?.let { parameter.set<JsonNode>("example", it) }
+            descriptor.attributes.get(DocsAttribute.EXAMPLE)?.let { parameter.set("example", it) }
             schema.remove("example")
         }
     }
