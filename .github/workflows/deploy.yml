@@ -5,7 +5,7 @@ name: Deploy
 #
 # 이 워크플로가 하는 일은 셋입니다.
 #   ① ECR에 그 SHA의 이미지가 있는지 확인한다
-#   ② 지금 리비전을 복사해 **이미지만 바꿔** 새 리비전을 등록한다
+#   ② `deploy/ecs/taskdef.json`의 **이미지만 바꿔** 새 리비전을 등록한다
 #   ③ 서비스를 그 리비전으로 갱신하고 결과를 기다린다
 #
 # `--force-new-deployment`를 안 씁니다. 태그가 커밋 SHA라 이미지 URI가 매번 달라지고,
@@ -55,6 +55,14 @@ jobs:
             exit 1
           fi
 
+      # **배포하는 이미지와 같은 커밋**의 태스크 정의를 씁니다. `github.ref`(=dev)를 받으면
+      # 옛 이미지를 새 정의로 띄우는 조합이 생깁니다 — 되돌리기가 특히 그렇습니다.
+      - name: Check out that commit
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
       - name: Assume AWS role
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -73,23 +81,62 @@ jobs:
             exit 1
           fi
 
-      # **이미지만 바꿉니다.** 지금 붙어 있는 리비전을 통째로 읽어 read-only 필드만 걷어내고
-      # `image`를 갈아 끼웁니다. 시크릿·환경변수·크기·역할을 여기서 다시 적지 않는 것이
-      # 중요합니다 — 적으면 콘솔에서 고친 값이 배포 때마다 조용히 되돌아갑니다.
+      # **`deploy/ecs/taskdef.json`이 정본입니다.** 예전에는 라이브 리비전을 통째로 읽어
+      # `image`만 갈아 끼웠습니다 — "콘솔에서 고친 값이 배포 때마다 되돌아가지 않게"가 그
+      # 이유였고, 그 대가가 **태스크 정의에 이력이 없는 것**이었습니다.
+      #
+      # APP-659에서 그 대가를 치렀습니다. 헬스체크 명령이 `curl`을 부르는데 새 베이스
+      # 이미지에 `curl`이 없어 배포가 통째로 롤백됐는데, **그 명령을 추적되는 자리에서
+      # 고칠 수가 없었습니다** — 라이브에만 있었으니까요. 그래서 이미지 쪽(Dockerfile)으로
+      # 우회했습니다.
+      #
+      # 이제 뒤집습니다. 콘솔 편집은 **덮입니다.** 그게 정본을 옮기는 목적입니다.
+      # 시크릿은 값이 아니라 ARN이라 커밋해도 비밀이 아니고, 오히려 이 앱이 무엇을
+      # 필요로 하는지가 문서화됩니다.
       - name: Register a new revision
         id: register
         run: |
-          aws ecs describe-task-definition --task-definition "${TASK_FAMILY}" \
+          # **서비스가 실제로 쓰는 리비전**을 읽습니다. family 만 주면 가장 최근 ACTIVE가
+          # 오는데, 배포가 실패해 서킷 브레이커가 되돌린 뒤에도 **그 실패한 리비전이
+          # ACTIVE로 남습니다** — APP-659의 td:20이 지금도 ACTIVE입니다.
+          # 그것을 폴백 기준으로 삼으면 롤백이 깨진 설정을 다시 배포합니다.
+          running_td="$(aws ecs describe-services --cluster "${CLUSTER}" --services "${SERVICE}" \
+            --query 'services[0].taskDefinition' --output text)"
+          echo "지금 도는 리비전: ${running_td##*/}"
+
+          aws ecs describe-task-definition --task-definition "${running_td}" \
             --query taskDefinition > current.json
 
           image="$(jq -r '.containerDefinitions[0].image' current.json)"
           new_image="${image%:*}:${{ inputs.sha }}"
 
-          jq --arg img "${new_image}" '
-            del(.taskDefinitionArn, .revision, .status, .requiresAttributes,
-                .compatibilities, .registeredAt, .registeredBy, .deregisteredAt)
-            | .containerDefinitions[0].image = $img
-          ' current.json > next.json
+          # **그 커밋에 이 파일이 없을 수 있습니다.** 이 변경 이전의 SHA가 전부 그렇고,
+          # 되돌리기는 바로 그 SHA를 넣는 절차입니다. 파일이 없다고 죽으면 **롤백 경로가
+          # 막힙니다** — 옛 방식(라이브 복사)으로 떨어집니다.
+          if [ -f deploy/ecs/taskdef.json ]; then
+            base=deploy/ecs/taskdef.json
+
+            # 라이브가 커밋본과 다르면 **알리기만 합니다. 막지 않습니다.**
+            # 왕복이 항등이 아니라(AWS가 기본값을 채워 돌려줍니다) 게이트로 두면
+            # 가짜 실패가 나고, 장애 중 콘솔로 급히 고쳐 둔 경우엔 **그 장애를 고치는
+            # 배포가 거부됩니다.**
+            if ! diff -q \
+              <(jq -S 'del(.taskDefinitionArn, .revision, .status, .requiresAttributes,
+                           .compatibilities, .registeredAt, .registeredBy, .deregisteredAt)
+                       | .containerDefinitions[0].image = "x"' current.json) \
+              <(jq -S '.containerDefinitions[0].image = "x"' "${base}") >/dev/null
+            then
+              echo "::notice::라이브 리비전이 deploy/ecs/taskdef.json 과 다릅니다 — 커밋본으로 덮습니다."
+            fi
+          else
+            echo "::notice::그 커밋에는 deploy/ecs/taskdef.json 이 없습니다 — 라이브 리비전을 복사합니다."
+            jq 'del(.taskDefinitionArn, .revision, .status, .requiresAttributes,
+                    .compatibilities, .registeredAt, .registeredBy, .deregisteredAt)' \
+              current.json > base.json
+            base=base.json
+          fi
+
+          jq --arg img "${new_image}" '.containerDefinitions[0].image = $img' "${base}" > next.json
 
           rev="$(aws ecs register-task-definition --cli-input-json file://next.json \
             --query 'taskDefinition.revision' --output text)"

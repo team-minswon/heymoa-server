@@ -1,0 +1,229 @@
+{
+  "containerDefinitions": [
+    {
+      "name": "heymoa-app",
+      "image": "110080810555.dkr.ecr.ap-northeast-2.amazonaws.com/heymoa-server:f759f3c392c9254db8760dff57fb73d9fa83667b",
+      "cpu": 0,
+      "portMappings": [
+        {
+          "containerPort": 8080,
+          "hostPort": 8080,
+          "protocol": "tcp",
+          "name": "http",
+          "appProtocol": "http"
+        },
+        {
+          "containerPort": 8081,
+          "hostPort": 8081,
+          "protocol": "tcp"
+        }
+      ],
+      "essential": true,
+      "environment": [
+        {
+          "name": "SERVER_PORT",
+          "value": "8080"
+        },
+        {
+          "name": "REDIS_HOST",
+          "value": "master.heymoa-valkey.d1trbd.apn2.cache.amazonaws.com"
+        },
+        {
+          "name": "OTEL_EXPORTER_OTLP_PROTOCOL",
+          "value": "http/protobuf"
+        },
+        {
+          "name": "OTEL_BLRP_MAX_QUEUE_SIZE",
+          "value": "8192"
+        },
+        {
+          "name": "DB_PORT",
+          "value": "5432"
+        },
+        {
+          "name": "SPRING_PROFILES_ACTIVE",
+          "value": "prod"
+        },
+        {
+          "name": "DIARIZATION_TMP_DIR",
+          "value": "/var/tmp/diarization"
+        },
+        {
+          "name": "OTEL_LOGS_EXPORTER",
+          "value": "otlp"
+        },
+        {
+          "name": "OTEL_INSTRUMENTATION_MICROMETER_ENABLED",
+          "value": "true"
+        },
+        {
+          "name": "OTEL_SERVICE_NAME",
+          "value": "heymoa-server"
+        },
+        {
+          "name": "OTEL_RESOURCE_ATTRIBUTES",
+          "value": "service.namespace=heymoa,deployment.environment=production,deployment.environment.name=production"
+        },
+        {
+          "name": "REDIS_PORT",
+          "value": "6379"
+        },
+        {
+          "name": "INVITATION_EMAIL_ENABLED",
+          "value": "true"
+        },
+        {
+          "name": "OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION",
+          "value": "BASE2_EXPONENTIAL_BUCKET_HISTOGRAM"
+        },
+        {
+          "name": "OTEL_INSTRUMENTATION_LOGBACK_APPENDER_EXPERIMENTAL_CAPTURE_MDC_ATTRIBUTES",
+          "value": "*"
+        },
+        {
+          "name": "OTEL_RESOURCE_PROVIDERS_AWS_ENABLED",
+          "value": "true"
+        },
+        {
+          "name": "OTEL_EXPORTER_OTLP_ENDPOINT",
+          "value": "https://otlp-gateway-prod-ap-northeast-0.grafana.net/otlp"
+        }
+      ],
+      "mountPoints": [],
+      "volumesFrom": [],
+      "secrets": [
+        {
+          "name": "OAUTH2_GOOGLE_CLIENT_ID",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:OAUTH2_GOOGLE_CLIENT_ID::"
+        },
+        {
+          "name": "OAUTH2_GOOGLE_CLIENT_SECRET",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:OAUTH2_GOOGLE_CLIENT_SECRET::"
+        },
+        {
+          "name": "OAUTH2_LINEAR_CLIENT_ID",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:OAUTH2_LINEAR_CLIENT_ID::"
+        },
+        {
+          "name": "OAUTH2_LINEAR_CLIENT_SECRET",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:OAUTH2_LINEAR_CLIENT_SECRET::"
+        },
+        {
+          "name": "OAUTH2_GITHUB_CLIENT_ID",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:OAUTH2_GITHUB_CLIENT_ID::"
+        },
+        {
+          "name": "OAUTH2_GITHUB_CLIENT_SECRET",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:OAUTH2_GITHUB_CLIENT_SECRET::"
+        },
+        {
+          "name": "ACCESS_TOKEN_SECRET",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:ACCESS_TOKEN_SECRET::"
+        },
+        {
+          "name": "REFRESH_TOKEN_HASH_SECRET",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:REFRESH_TOKEN_HASH_SECRET::"
+        },
+        {
+          "name": "INTEGRATION_TOKEN_ENCRYPTION_KEY",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:INTEGRATION_TOKEN_ENCRYPTION_KEY::"
+        },
+        {
+          "name": "INTEGRATION_TOKEN_ENCRYPTION_SALT",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:INTEGRATION_TOKEN_ENCRYPTION_SALT::"
+        },
+        {
+          "name": "INTEGRATION_OAUTH_STATE_KEY",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:INTEGRATION_OAUTH_STATE_KEY::"
+        },
+        {
+          "name": "INTERNAL_API_TOKEN",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:INTERNAL_API_TOKEN::"
+        },
+        {
+          "name": "SONIOX_API_KEY",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:SONIOX_API_KEY::"
+        },
+        {
+          "name": "PYANNOTE_API_KEY",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:PYANNOTE_API_KEY::"
+        },
+        {
+          "name": "PYANNOTE_WEBHOOK_SECRET",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:PYANNOTE_WEBHOOK_SECRET::"
+        },
+        {
+          "name": "AUDIO_S3_BUCKET",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:AUDIO_S3_BUCKET::"
+        },
+        {
+          "name": "DB_HOST",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:DB_HOST::"
+        },
+        {
+          "name": "DB_NAME",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:DB_NAME::"
+        },
+        {
+          "name": "ANALYSIS_AI_BASE_URL",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:ANALYSIS_AI_BASE_URL::"
+        },
+        {
+          "name": "ANALYSIS_AI_CALLBACK_BASE_URL",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:ANALYSIS_AI_CALLBACK_BASE_URL::"
+        },
+        {
+          "name": "OTEL_EXPORTER_OTLP_HEADERS",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/server/prod-vqXAje:OTEL_EXPORTER_OTLP_HEADERS::"
+        },
+        {
+          "name": "DB_USERNAME",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:rds!db-6e699368-28b6-44df-a65c-203c66dc1d32-GJTaOR:username::"
+        },
+        {
+          "name": "DB_PASSWORD",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:rds!db-6e699368-28b6-44df-a65c-203c66dc1d32-GJTaOR:password::"
+        },
+        {
+          "name": "REDIS_PASSWORD",
+          "valueFrom": "arn:aws:secretsmanager:ap-northeast-2:110080810555:secret:heymoa/valkey/auth-tJaKuV"
+        }
+      ],
+      "stopTimeout": 30,
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/heymoa-server",
+          "awslogs-region": "ap-northeast-2",
+          "awslogs-stream-prefix": "ecs"
+        }
+      },
+      "healthCheck": {
+        "command": [
+          "CMD-SHELL",
+          "curl -fsS http://127.0.0.1:8081/actuator/health/liveness || exit 1"
+        ],
+        "interval": 10,
+        "timeout": 5,
+        "retries": 3,
+        "startPeriod": 60
+      },
+      "systemControls": []
+    }
+  ],
+  "family": "heymoa-server",
+  "taskRoleArn": "arn:aws:iam::110080810555:role/heymoa-ecs-task-role",
+  "executionRoleArn": "arn:aws:iam::110080810555:role/heymoa-ecs-execution-role",
+  "networkMode": "awsvpc",
+  "volumes": [],
+  "placementConstraints": [],
+  "runtimePlatform": {
+    "cpuArchitecture": "ARM64",
+    "operatingSystemFamily": "LINUX"
+  },
+  "requiresCompatibilities": [
+    "FARGATE"
+  ],
+  "cpu": "1024",
+  "memory": "4096"
+}
