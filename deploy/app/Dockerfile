@@ -23,8 +23,14 @@ WORKDIR /app
 # 버전을 apt 가 주는 것으로 둔다. FLAC 인코더가 바뀌면 결과 크기가 달라지는데, 우리가
 # 그 크기로 판정하는 것은 **입력 PCM 의 바이트 수**(크기 검산)이지 인코딩 결과가 아니라
 # 여기 고정이 필요 없다. 베이스 이미지가 바뀌면 그때 같이 움직인다.
+#
+# curl — 태스크 정의의 healthCheck 가 `curl -fsS .../actuator/health` 다.
+# 🔴 **`eclipse-temurin:21-jre` 에는 있었고 `25-jre` 에는 없다.** 베이스를 올릴 때 이것이
+# 조용히 빠져서 새 태스크가 전부 `failed container health checks` 로 죽었다 (APP-659).
+# 앱은 정상 기동했고 헬스체크 명령만 실패한 것이라 로그에 아무 단서도 없었다.
+# wget 도 없으므로 대체재가 아니다.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg \
+    && apt-get install -y --no-install-recommends ffmpeg curl \
     && rm -rf /var/lib/apt/lists/*
 
 # 합본 임시 파일이 사는 곳. **root overlay 를 쓰면 조립 하나가 API 까지 멈춘다.**
