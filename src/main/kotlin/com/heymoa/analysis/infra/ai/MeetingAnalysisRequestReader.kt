@@ -1,7 +1,6 @@
 package com.heymoa.analysis.infra.ai
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.analysis.application.dto.MeetingAnalysisInputScope
 import com.heymoa.analysis.application.dto.MeetingAnalysisReference
 import com.heymoa.analysis.domain.Assignee
@@ -11,13 +10,14 @@ import com.heymoa.common.infra.ai.heymoaAiReader
 import com.heymoa.common.infra.ai.storedAiResult
 import com.heymoa.proposal.domain.ProposalKind
 import org.springframework.stereotype.Component
+import tools.jackson.databind.json.JsonMapper
 
 /**
  * 보관한 요청 본문에서 콜백을 대조할 범위(영역·명제 참조·발화·화자·참여자)만 읽습니다. 서버가 쓴 본문이라 못 읽으면 AI 결과 거절이
  * 아니라 서버 불변식 위반입니다.
  */
 @Component
-class MeetingAnalysisRequestReader(mapper: ObjectMapper) {
+class MeetingAnalysisRequestReader(mapper: JsonMapper) {
     private val reader = mapper.heymoaAiReader(Request::class.java)
 
     fun read(body: String): MeetingAnalysisInputScope {

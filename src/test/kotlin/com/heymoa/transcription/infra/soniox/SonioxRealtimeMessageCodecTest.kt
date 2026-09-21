@@ -1,12 +1,12 @@
 package com.heymoa.transcription.infra.soniox
 
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.heymoa.transcription.infra.TranscriptionProperties
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Duration
 
 class SonioxRealtimeMessageCodecTest :

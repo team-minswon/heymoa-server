@@ -1,6 +1,5 @@
 package com.heymoa.proposal.presentation.scheduler
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
 import com.heymoa.proposal.application.TranscriptAnalysisRunRepository
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
@@ -20,6 +19,7 @@ import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaReposit
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import tools.jackson.databind.ObjectMapper
 import java.time.Duration
 import java.time.Instant
 
@@ -69,7 +69,7 @@ class TranscriptAnalysisPublishSchedulerIT(
         val destination = "/topic/notes/$noteId"
         // 기본 5 초는 CI 에서 모자란다. 여기서 볼 것은 tick(한 시간)을 안 기다렸나 하나뿐이다.
         assertThat(recorded.awaitAtLeast(destination, 2, Duration.ofSeconds(30))).isTrue()
-        assertThat(recorded.on(destination).map { objectMapper.readTree(it).path("type").asText() })
+        assertThat(recorded.on(destination).map { objectMapper.readTree(it).path("type").asString() })
             .containsExactly("proposal.changed", "transcript-analysis-run.applied")
         assertThat(checkNotNull(runRepository.findById(runId)).publishedAt).isNotNull()
     }

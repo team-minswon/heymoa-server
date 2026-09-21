@@ -3,7 +3,6 @@ package com.heymoa.analysis.infra.ai.dto
 import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonSetter
 import com.fasterxml.jackson.annotation.Nulls
-import com.fasterxml.jackson.databind.JsonNode
 import com.heymoa.analysis.application.dto.MeetingAnalysisReceipt
 import com.heymoa.analysis.application.dto.MeetingRegionReceipt
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
@@ -13,6 +12,7 @@ import jakarta.validation.Valid
 import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotEmpty
+import tools.jackson.databind.JsonNode
 
 /**
  * AI 실행 영수증의 전송 형태. AI 접수 응답, 종결 callback, 보관한 callback 원문 세 경로가 같은 모양이라 한 벌만 둔다.

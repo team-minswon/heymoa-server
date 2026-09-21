@@ -1,6 +1,5 @@
 package com.heymoa.proposal.application
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
 import com.heymoa.proposal.application.dto.TranscriptAnalysisSnapshotQuery
 import com.heymoa.proposal.domain.CitationRole
@@ -24,6 +23,7 @@ import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import tools.jackson.databind.ObjectMapper
 import java.time.Instant
 
 class ProposalReadModelIT(

@@ -1,6 +1,5 @@
 package com.heymoa.agentchat.application
 
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
@@ -9,6 +8,7 @@ import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Clock
 import java.time.Instant
 
@@ -55,7 +55,7 @@ class ToolApprovalEventHandlerTest :
             // readTree는 배열·스칼라도 성공적으로 파싱하므로 "파싱 실패"만으로는 안 걸러진다.
             //
             // `parse`의 `isObject` 검사를 지워도 이 테스트는 통과한다 — 돌연변이로 확인했다.
-            // `text()`의 `isTextual` 가드가 이미 전부 막기 때문이다(배열·스칼라에 `path()`를
+            // `text()`의 `isString` 가드가 이미 전부 막기 때문이다(배열·스칼라에 `path()`를
             // 부르면 MissingNode다). 즉 `isObject`는 의도를 드러내는 중복 검사이고, 지웠을 때
             // 달라지는 것은 로그 문구뿐이다. 로그 텍스트를 단언해 억지로 잡지 않는다 —
             // 여기서 못박는 것은 "object가 아닌 payload는 no-op"이라는 관찰 가능한 계약이다.
@@ -69,8 +69,8 @@ class ToolApprovalEventHandlerTest :
         }
 
         describe("필드가 문자열이 아니거나 비어 있으면") {
-            // 계약은 문자열인데 AI가 숫자·객체·배열·빈 문자열을 보낼 수 있다. asText()는 숫자를
-            // "42"로 강제 변환하므로 isTextual 검사가 없으면 그대로 도구 이름이 된다.
+            // 계약은 문자열인데 AI가 숫자·객체·배열·빈 문자열을 보낼 수 있다. asString()은 숫자를
+            // "42"로 강제 변환하므로 isString 검사가 없으면 그대로 도구 이름이 된다.
             listOf(
                 "숫자" to """{"approvalId":"0K9GVJT2C4AP2","tool":42}""",
                 "객체" to """{"approvalId":"0K9GVJT2C4AP2","tool":{"name":"x"}}""",

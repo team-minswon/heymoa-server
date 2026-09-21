@@ -1,6 +1,5 @@
 package com.heymoa.diarization.presentation.api
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.diarization.application.ReceiveDiarizationResultHandler
 import com.heymoa.diarization.infra.DiarizationProperties
 import com.heymoa.diarization.infra.pyannote.PyannoteWebhookVerifier
@@ -12,6 +11,7 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RestController
+import tools.jackson.databind.ObjectMapper
 import java.time.Clock
 
 /**

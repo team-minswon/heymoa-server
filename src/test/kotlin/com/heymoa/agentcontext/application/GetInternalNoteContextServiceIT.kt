@@ -1,6 +1,5 @@
 package com.heymoa.agentcontext.application
 
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.heymoa.analysis.domain.AnalysisJob
 import com.heymoa.analysis.domain.MeetingItem
 import com.heymoa.analysis.domain.MeetingItemKind
@@ -20,6 +19,7 @@ import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Instant
 
 class GetInternalNoteContextServiceIT(

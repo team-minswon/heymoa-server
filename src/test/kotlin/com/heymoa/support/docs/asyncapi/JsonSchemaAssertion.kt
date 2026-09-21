@@ -1,6 +1,6 @@
 package com.heymoa.support.docs.asyncapi
 
-import com.fasterxml.jackson.databind.JsonNode
+import tools.jackson.databind.JsonNode
 import java.math.BigDecimal
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -28,11 +28,11 @@ internal class JsonSchemaAssertion(private val root: JsonNode) {
     private fun validateObject(actual: JsonNode, schema: JsonNode, path: String) {
         val properties = schema.path("properties")
         schema.path("required").takeIf(JsonNode::isArray)?.forEach { required ->
-            val field = required.asText()
+            val field = required.asString()
             requireSchema(actual.has(field)) { "$path.$field is required" }
         }
         if (schema.path("additionalProperties").isBoolean && !schema.path("additionalProperties").asBoolean()) {
-            actual.fieldNames().forEachRemaining { field ->
+            actual.propertyNames().forEach { field ->
                 requireSchema(properties.has(field)) { "$path.$field is not allowed" }
             }
         }
@@ -71,8 +71,8 @@ internal class JsonSchemaAssertion(private val root: JsonNode) {
     }
 
     private fun validateType(actual: JsonNode, schema: JsonNode, path: String) {
-        val valid = when (schema.path("type").asText()) {
-            "string" -> actual.isTextual
+        val valid = when (schema.path("type").asString()) {
+            "string" -> actual.isString
             "integer" -> actual.isIntegralNumber
             "number" -> actual.isNumber
             "object" -> actual.isObject
@@ -85,7 +85,7 @@ internal class JsonSchemaAssertion(private val root: JsonNode) {
     }
 
     private fun validateScalar(actual: JsonNode, schema: JsonNode, path: String) {
-        if (actual.isTextual) {
+        if (actual.isString) {
             val value = actual.textValue()
             val codePoints = value.codePointCount(0, value.length)
             schema.path("minLength").takeIf(JsonNode::isIntegralNumber)?.let {
@@ -94,10 +94,10 @@ internal class JsonSchemaAssertion(private val root: JsonNode) {
             schema.path("maxLength").takeIf(JsonNode::isIntegralNumber)?.let {
                 requireSchema(codePoints <= it.intValue()) { "$path is longer than ${it.intValue()}" }
             }
-            schema.path("pattern").takeIf(JsonNode::isTextual)?.let {
+            schema.path("pattern").takeIf(JsonNode::isString)?.let {
                 requireSchema(Regex(it.textValue()).matches(value)) { "$path does not match pattern" }
             }
-            when (schema.path("format").asText()) {
+            when (schema.path("format").asString()) {
                 "date-time" -> requireSchema(runCatching { OffsetDateTime.parse(value) }.isSuccess) {
                     "$path is not a date-time"
                 }
@@ -125,7 +125,7 @@ internal class JsonSchemaAssertion(private val root: JsonNode) {
     }
 
     private fun resolve(schema: JsonNode): JsonNode {
-        val reference = schema.path("\$ref").takeIf(JsonNode::isTextual)?.textValue() ?: return schema
+        val reference = schema.path("\$ref").takeIf(JsonNode::isString)?.textValue() ?: return schema
         requireSchema(reference.startsWith("#/")) { "external ref is not supported: $reference" }
         return root.at(reference.removePrefix("#")).also {
             requireSchema(!it.isMissingNode) { "unresolved ref: $reference" }

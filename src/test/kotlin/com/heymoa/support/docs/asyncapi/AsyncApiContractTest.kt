@@ -1,9 +1,9 @@
 package com.heymoa.support.docs.asyncapi
 
-import com.fasterxml.jackson.databind.node.ObjectNode
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
+import tools.jackson.databind.node.ObjectNode
+import tools.jackson.module.kotlin.jacksonObjectMapper
 
 class AsyncApiContractTest {
     private val objectMapper = jacksonObjectMapper()
@@ -110,10 +110,10 @@ class AsyncApiContractTest {
         assertInvalid("TranscriptAnalysisRunApplied", unknownRangeField)
     }
 
-    private fun candidateExample(): ObjectNode = contract.messageExample("ProposalChanged").deepCopy<ObjectNode>()
+    private fun candidateExample(): ObjectNode = contract.messageExample("ProposalChanged").deepCopy() as ObjectNode
 
     private fun batchExample(): ObjectNode =
-        contract.messageExample("TranscriptAnalysisRunApplied").deepCopy<ObjectNode>()
+        contract.messageExample("TranscriptAnalysisRunApplied").deepCopy() as ObjectNode
 
     private fun candidate(payload: ObjectNode): ObjectNode = payload.withObject("proposal")
 

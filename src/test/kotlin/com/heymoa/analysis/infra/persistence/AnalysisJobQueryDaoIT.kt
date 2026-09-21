@@ -1,6 +1,5 @@
 package com.heymoa.analysis.infra.persistence
 
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.heymoa.analysis.application.AnalysisJobQueryDao
 import com.heymoa.analysis.domain.AnalysisJob
 import com.heymoa.analysis.domain.AnalysisJobStatus
@@ -16,6 +15,7 @@ import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Instant
 
 class AnalysisJobQueryDaoIT(

@@ -1,8 +1,5 @@
 package com.heymoa.analysis.application
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.node.ObjectNode
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
 import com.heymoa.common.application.exception.AiResultInvalidException
 import com.heymoa.note.application.NoteRepository
@@ -29,6 +26,9 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.node.ObjectNode
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 
@@ -163,9 +163,9 @@ class MeetingAnalysisRequestIT(
         val relations = callback["regions"][0] as ObjectNode
         relations.remove("error")
         relations.put("status", "SUCCEEDED").put("resultVersion", TestTsid.of("relations"))
-        relations.set<JsonNode>("result", mapper.readTree("""{"contexts":[],"relations":[]}"""))
+        relations.set("result", mapper.readTree("""{"contexts":[],"relations":[]}"""))
         val invalid = callback.deepCopy()
-        (invalid["regions"][0]["result"] as ObjectNode).set<JsonNode>(
+        (invalid["regions"][0]["result"] as ObjectNode).set(
             "contexts",
             mapper.readTree(
                 """[{"proposal":{"proposalId":"0000000000001","revision":1},"explanation":"근거","citations":[],"judgment":"PROPOSED"}]""",
@@ -253,8 +253,8 @@ class MeetingAnalysisRequestIT(
         val result = region.putObject("result")
         result.putArray("contexts")
         val relation = result.putArray("relations").addObject()
-        relation.set<JsonNode>("source", input["proposals"][0]["reference"])
-        relation.set<JsonNode>("target", input["proposals"][1]["reference"])
+        relation.set("source", input["proposals"][0]["reference"])
+        relation.set("target", input["proposals"][1]["reference"])
         relation.put("kind", "FUTURE_AI_KIND").put("definitionVersion", 7).put("label", "생성 당시 이름")
             .put("judgment", "PROPOSED").put("reason", "원본에 근거한 제안")
         relation.putArray("citations").add(segment.id)
@@ -296,7 +296,7 @@ class MeetingAnalysisRequestIT(
         assertThat(body["workspaceId"].textValue()).isEqualTo(fixture.workspaceId)
         assertThat(body["requestedBy"].textValue()).isEqualTo(fixture.userId)
         assertThat(
-            body["requestedRegions"].map {
+            body["requestedRegions"].values().map {
                 it.textValue()
             },
         ).containsExactly("RELATIONS", "EVALUATION", "SUMMARY")

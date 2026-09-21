@@ -1,12 +1,12 @@
 package com.heymoa.support.docs
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.dataformat.yaml.YAMLFactory
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -72,7 +72,7 @@ class OpenApi3NormalizerTest {
 
         val schemas = yamlMapper.readTree(target.toFile()).at("/components/schemas")
         val ledgerEntry = schemas.path("AnalysisCandidateLedgerEntry")
-        assertThat(ledgerEntry.path("required").map { it.asText() }).containsExactly(
+        assertThat(ledgerEntry.path("required").values().map { it.asString() }).containsExactly(
             "candidateId",
             "revision",
             "kind",
@@ -85,32 +85,36 @@ class OpenApi3NormalizerTest {
             "aiSemanticRevisionCount",
         )
         assertThat(ledgerEntry.path("oneOf")).hasSize(3)
-        assertThat(ledgerEntry.at("/oneOf/0/properties/status/enum").map(JsonNode::asText))
+        assertThat(ledgerEntry.at("/oneOf/0/properties/status/enum").values().map(JsonNode::asString))
             .containsExactly("OPEN")
-        assertThat(ledgerEntry.at("/oneOf/0/properties/closeReason/enum").map { it.isNull })
+        assertThat(ledgerEntry.at("/oneOf/0/properties/closeReason/enum").values().map { it.isNull })
             .containsExactly(true)
-        assertThat(ledgerEntry.at("/oneOf/1/properties/status/enum").map(JsonNode::asText))
+        assertThat(ledgerEntry.at("/oneOf/1/properties/status/enum").values().map(JsonNode::asString))
             .containsExactly("CLOSED")
-        assertThat(ledgerEntry.at("/oneOf/1/properties/closeReason/enum").map(JsonNode::asText))
+        assertThat(ledgerEntry.at("/oneOf/1/properties/closeReason/enum").values().map(JsonNode::asString))
             .containsExactly("RETRACTED")
-        assertThat(ledgerEntry.at("/oneOf/2/properties/kind/enum").map(JsonNode::asText))
+        assertThat(ledgerEntry.at("/oneOf/2/properties/kind/enum").values().map(JsonNode::asString))
             .containsExactly("QUESTION")
-        assertThat(ledgerEntry.at("/oneOf/2/properties/status/enum").map(JsonNode::asText))
+        assertThat(ledgerEntry.at("/oneOf/2/properties/status/enum").values().map(JsonNode::asString))
             .containsExactly("CLOSED")
-        assertThat(ledgerEntry.at("/oneOf/2/properties/closeReason/enum").map(JsonNode::asText))
+        assertThat(ledgerEntry.at("/oneOf/2/properties/closeReason/enum").values().map(JsonNode::asString))
             .containsExactly("RESOLVED")
         assertThat(ledgerEntry.at("/properties/evidenceLinks").isObject).isTrue()
-        assertThat(schemas.at("/AnalysisCandidateEvidenceLink/properties/role/enum").map { it.asText() })
+        assertThat(schemas.at("/AnalysisCandidateEvidenceLink/properties/role/enum").values().map { it.asString() })
             .containsExactly("SUPPORTS", "REFUTES", "CONDITIONS", "RETRACTS", "REFERENCES")
-        assertThat(ledgerEntry.at("/properties/closeReason/enum").map { it.asText() })
-            .containsExactly("RETRACTED", "RESOLVED", "null")
+        // Jackson 3 의 NullNode.asString() 는 "null" 이 아니라 "" 다. 뜻(= enum 이 null 을 허용한다)을
+        // 잃지 않게 노드 종류로 읽는다.
         assertThat(
-            schemas.at("/InternalNoteContextResponse/properties/data/required").map { it.asText() },
+            ledgerEntry.at("/properties/closeReason/enum").values()
+                .map { if (it.isNull) "null" else it.asString() },
+        ).containsExactly("RETRACTED", "RESOLVED", "null")
+        assertThat(
+            schemas.at("/InternalNoteContextResponse/properties/data/required").values().map { it.asString() },
         ).doesNotContain("candidateLedger")
         assertThat(
-            schemas.at("/InternalNoteContextResponse/properties/data/properties/candidateLedger/${'$'}ref").asText(),
+            schemas.at("/InternalNoteContextResponse/properties/data/properties/candidateLedger/${'$'}ref").asString(),
         ).isEqualTo("#/components/schemas/AnalysisCandidateLedger")
-        assertThat(schemas.at("/AnalysisItem/properties/sourceCandidates/items/${'$'}ref").asText())
+        assertThat(schemas.at("/AnalysisItem/properties/sourceCandidates/items/${'$'}ref").asString())
             .isEqualTo("#/components/schemas/CandidateRevisionReference")
         assertThat(schemas.at("/CandidateRevisionReference/properties/revision/minimum").asInt()).isEqualTo(1)
     }
@@ -165,33 +169,33 @@ class OpenApi3NormalizerTest {
 
         val root = yamlMapper.readTree(target.toFile())
         val operation = root.at("/paths/~1v1~1users~1me/get")
-        assertThat(root.at("/info/title").asText()).isEqualTo("Heymoa API")
-        assertThat(root.at("/servers/0/url").asText()).isEqualTo("/")
-        assertThat(operation["operationId"].asText()).isEqualTo("getCurrentUser")
+        assertThat(root.at("/info/title").asString()).isEqualTo("Heymoa API")
+        assertThat(root.at("/servers/0/url").asString()).isEqualTo("/")
+        assertThat(operation["operationId"].asString()).isEqualTo("getCurrentUser")
         assertThat(operation.at("/security/0/accessCookie").isArray).isTrue()
-        assertThat(operation.at("/responses/401/${'$'}ref").asText())
+        assertThat(operation.at("/responses/401/${'$'}ref").asString())
             .isEqualTo("#/components/responses/Unauthorized")
-        assertThat(operation.at("/responses/404/description").asText()).isEqualTo("사용자를 찾을 수 없음")
+        assertThat(operation.at("/responses/404/description").asString()).isEqualTo("사용자를 찾을 수 없음")
         assertThat(
             operation.at(
                 "/responses/404/content/application~1json/examples/USER_NOT_FOUND/value/error/code",
-            ).asText(),
+            ).asString(),
         ).isEqualTo("USER_NOT_FOUND")
-        assertThat(root.at("/components/securitySchemes/accessCookie/in").asText()).isEqualTo("cookie")
-        assertThat(root.at("/components/securitySchemes/accessCookie/name").asText()).isEqualTo("access_token")
-        assertThat(root.at("/components/responses/Unauthorized/description").asText()).isEqualTo("인증 필요")
+        assertThat(root.at("/components/securitySchemes/accessCookie/in").asString()).isEqualTo("cookie")
+        assertThat(root.at("/components/securitySchemes/accessCookie/name").asString()).isEqualTo("access_token")
+        assertThat(root.at("/components/responses/Unauthorized/description").asString()).isEqualTo("인증 필요")
         assertThat(
             root.at(
                 "/components/responses/Unauthorized/content/application~1json/examples/UNAUTHORIZED/value/error/code",
-            ).asText(),
+            ).asString(),
         ).isEqualTo("UNAUTHORIZED")
-        assertThat(root.at("/components/schemas/AppErrorResponse/properties/error/${'$'}ref").asText())
+        assertThat(root.at("/components/schemas/AppErrorResponse/properties/error/${'$'}ref").asString())
             .isEqualTo("#/components/schemas/AppError")
-        assertThat(root.at("/components/schemas/AppError/required").map { it.asText() })
+        assertThat(root.at("/components/schemas/AppError/required").values().map { it.asString() })
             .contains("code", "message", "details")
-        assertThat(root.at("/components/schemas/AppError/properties/details/items/${'$'}ref").asText())
+        assertThat(root.at("/components/schemas/AppError/properties/details/items/${'$'}ref").asString())
             .isEqualTo("#/components/schemas/AppErrorDetail")
-        assertThat(root.at("/components/schemas/AppErrorDetail/required").map { it.asText() })
+        assertThat(root.at("/components/schemas/AppErrorDetail/required").values().map { it.asString() })
             .contains("field", "message")
         assertThat(source).doesNotExist()
     }
@@ -250,17 +254,17 @@ class OpenApi3NormalizerTest {
         val root = yamlMapper.readTree(target.toFile())
         val error = root.at("/components/schemas/CurrentUserResponse/properties/error")
         assertThat(error.at("/nullable").asBoolean()).isTrue()
-        assertThat(error.at("/description").asText()).isEqualTo("성공 시 null인 오류 정보")
+        assertThat(error.at("/description").asString()).isEqualTo("성공 시 null인 오류 정보")
         // enum: [null]이 있어야 null만 통과한다. type을 붙이면 생성기가 가짜 객체 타입을
         // 만들고, allOf로 AppError를 참조하면 실제 `error: null` 응답이 자기 계약을 위반한다.
-        assertThat(error.at("/enum").map { it.isNull }).containsExactly(true)
+        assertThat(error.at("/enum").values().map { it.isNull }).containsExactly(true)
         assertThat(error.has("type")).isFalse()
         assertThat(error.has("allOf")).isFalse()
         // 오류 응답의 data도 항상 null이다.
         val data = root.at("/components/schemas/AppErrorResponse/properties/data")
-        assertThat(data.at("/enum").map { it.isNull }).containsExactly(true)
+        assertThat(data.at("/enum").values().map { it.isNull }).containsExactly(true)
         assertThat(data.has("type")).isFalse()
-        assertThat(root.at("/components/schemas/CurrentUserResponse/required").map { it.asText() })
+        assertThat(root.at("/components/schemas/CurrentUserResponse/required").values().map { it.asString() })
             .contains("error")
     }
 
@@ -317,7 +321,7 @@ class OpenApi3NormalizerTest {
 
         val root = yamlMapper.readTree(target.toFile())
         assertThat(bareObjectPaths(root, "")).isEmpty()
-        assertThat(root.at("/components/schemas").fieldNames().asSequence().toList())
+        assertThat(root.at("/components/schemas").propertyNames().asSequence().toList())
             .allSatisfy { name -> assertThat(name).doesNotMatch(GENERATED_SCHEMA_NAME) }
     }
 
@@ -460,14 +464,14 @@ class OpenApi3NormalizerTest {
         val root = yamlMapper.readTree(target.toFile())
         val schema = root.at("/components/schemas/CurrentUserResponse")
         assertThat(schema.at("/properties/error/nullable").asBoolean()).isTrue()
-        assertThat(schema.at("/properties/data/properties/userId/example").asText()).isEqualTo("0HZX2K7M9Q4AC")
+        assertThat(schema.at("/properties/data/properties/userId/example").asString()).isEqualTo("0HZX2K7M9Q4AC")
         assertThat(schema.at("/properties/data/properties/userId/minLength").asInt()).isEqualTo(13)
         assertThat(schema.at("/properties/data/properties/userId/maxLength").asInt()).isEqualTo(13)
-        assertThat(schema.at("/properties/data/properties/userId/pattern").asText())
+        assertThat(schema.at("/properties/data/properties/userId/pattern").asString())
             .isEqualTo(DocsFixtures.TSID_PATTERN)
-        assertThat(schema.at("/properties/data/properties/status/enum").map { it.asText() })
+        assertThat(schema.at("/properties/data/properties/status/enum").values().map { it.asString() })
             .containsExactly("READY", "ACTIVE", "COMPLETED", "INTERRUPTED")
-        assertThat(schema.at("/properties/data/required").map { it.asText() }).doesNotContain("status")
+        assertThat(schema.at("/properties/data/required").values().map { it.asString() }).doesNotContain("status")
     }
 
     @Test
@@ -529,19 +533,19 @@ class OpenApi3NormalizerTest {
         OpenApi3Normalizer.normalize(source, snippets, target)
 
         val schema = yamlMapper.readTree(target.toFile()).at("/components/schemas/CreateWorkspaceRequest")
-        assertThat(schema.at("/properties/name/example").asText()).isEqualTo(DocsFixtures.WORKSPACE_NAME)
-        assertThat(schema.at("/properties/name/description").asText()).isEqualTo("워크스페이스 이름")
+        assertThat(schema.at("/properties/name/example").asString()).isEqualTo(DocsFixtures.WORKSPACE_NAME)
+        assertThat(schema.at("/properties/name/description").asString()).isEqualTo("워크스페이스 이름")
         assertThat(schema.at("/properties/name/maxLength").asInt()).isEqualTo(100)
         assertThat(schema.at("/properties/description/nullable").asBoolean()).isTrue()
         assertThat(schema.at("/properties/description/maxLength").asInt()).isEqualTo(1_000)
-        assertThat(schema.at("/required").map { it.asText() }).doesNotContain("description")
-        assertThat(schema.at("/properties/count/type").asText()).isEqualTo("integer")
-        assertThat(schema.at("/properties/count/format").asText()).isEqualTo("int32")
+        assertThat(schema.at("/required").values().map { it.asString() }).doesNotContain("description")
+        assertThat(schema.at("/properties/count/type").asString()).isEqualTo("integer")
+        assertThat(schema.at("/properties/count/format").asString()).isEqualTo("int32")
         val requestExample = yamlMapper.readTree(target.toFile()).at(
             "/paths/~1v1~1workspaces/post/requestBody/content/application~1json/examples/createWorkspace_Success/value",
         )
         assertThat(requestExample.isObject).isTrue()
-        assertThat(requestExample.path("name").asText()).isEqualTo(DocsFixtures.WORKSPACE_NAME)
+        assertThat(requestExample.path("name").asString()).isEqualTo(DocsFixtures.WORKSPACE_NAME)
     }
 
     @Test
@@ -587,11 +591,11 @@ class OpenApi3NormalizerTest {
         val root = yamlMapper.readTree(target.toFile())
         val operation = root.at("/paths/~1internal~1v1~1notes~1{noteId}~1context/get")
         assertThat(operation.at("/security/0/internalToken").isArray).isTrue()
-        assertThat(operation.at("/responses/401/${'$'}ref").asText())
+        assertThat(operation.at("/responses/401/${'$'}ref").asString())
             .isEqualTo("#/components/responses/Unauthorized")
-        assertThat(root.at("/components/securitySchemes/internalToken/name").asText())
+        assertThat(root.at("/components/securitySchemes/internalToken/name").asString())
             .isEqualTo("X-Internal-Token")
-        assertThat(root.at("/components/securitySchemes/internalToken/in").asText()).isEqualTo("header")
+        assertThat(root.at("/components/securitySchemes/internalToken/in").asString()).isEqualTo("header")
     }
 
     @Test
@@ -682,16 +686,16 @@ class OpenApi3NormalizerTest {
         assertThat(operation["security"]).isEmpty()
         // 공통 401을 안 붙일 뿐이다. 문서화된 401은 아래 테스트가 지킨다.
         assertThat(operation["responses"].has("401")).isFalse()
-        val statusParameter = operation["parameters"].single { it["name"].asText() == "status" }
+        val statusParameter = operation["parameters"].single { it["name"].asString() == "status" }
         assertThat(statusParameter["required"].asBoolean()).isFalse()
-        assertThat(statusParameter["example"].asText()).isEqualTo("ACTIVE")
-        assertThat(statusParameter.at("/schema/enum").map { it.asText() })
+        assertThat(statusParameter["example"].asString()).isEqualTo("ACTIVE")
+        assertThat(statusParameter.at("/schema/enum").values().map { it.asString() })
             .containsExactly("READY", "ACTIVE", "COMPLETED", "INTERRUPTED")
-        val refreshTokenCookie = operation["parameters"].single { it["name"].asText() == "refresh_token" }
-        assertThat(refreshTokenCookie["in"].asText()).isEqualTo("cookie")
+        val refreshTokenCookie = operation["parameters"].single { it["name"].asString() == "refresh_token" }
+        assertThat(refreshTokenCookie["in"].asString()).isEqualTo("cookie")
         assertThat(refreshTokenCookie["required"].asBoolean()).isFalse()
-        assertThat(refreshTokenCookie["example"].asText()).isEqualTo(DocsFixtures.REFRESH_TOKEN)
-        assertThat(operation["parameters"].none { it["name"].asText() == "Cookie" }).isTrue()
+        assertThat(refreshTokenCookie["example"].asString()).isEqualTo(DocsFixtures.REFRESH_TOKEN)
+        assertThat(operation["parameters"].none { it["name"].asString() == "Cookie" }).isTrue()
     }
 
     // 계약 전체에서 properties가 없는 `type: object`를 찾는다. 클라이언트 생성기가 이걸
@@ -699,7 +703,7 @@ class OpenApi3NormalizerTest {
     private fun bareObjectPaths(node: JsonNode, path: String): List<String> = when {
         node.isObject -> {
             val self = if (
-                node.path("type").asText() == "object" &&
+                node.path("type").asString() == "object" &&
                 !node.has("properties") &&
                 !node.has("additionalProperties") &&
                 !node.has("allOf") &&

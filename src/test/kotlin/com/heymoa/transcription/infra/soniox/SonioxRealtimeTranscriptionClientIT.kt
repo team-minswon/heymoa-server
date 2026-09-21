@@ -1,6 +1,5 @@
 package com.heymoa.transcription.infra.soniox
 
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.heymoa.support.soniox.MockSonioxRealtimeServer
 import com.heymoa.transcription.infra.TranscriptionProperties
 import io.kotest.matchers.shouldBe
@@ -9,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.boot.context.properties.bind.Bindable
 import org.springframework.util.unit.DataSize
+import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.net.URI
 import java.time.Duration
 import java.util.concurrent.LinkedBlockingQueue
@@ -36,9 +36,9 @@ class SonioxRealtimeTranscriptionClientIT {
         client().connect(sampleRate = 16_000, channelCount = 1) {}
 
         val config = server.takeConfig()
-        config.path("api_key").asText() shouldBe "test-key"
-        config.path("model").asText() shouldBe "stt-rt-v5"
-        config.path("audio_format").asText() shouldBe "pcm_s16le"
+        config.path("api_key").asString() shouldBe "test-key"
+        config.path("model").asString() shouldBe "stt-rt-v5"
+        config.path("audio_format").asString() shouldBe "pcm_s16le"
         config.path("sample_rate").asInt() shouldBe 16_000
         config.path("num_channels").asInt() shouldBe 1
         config.path("enable_endpoint_detection").asBoolean() shouldBe true

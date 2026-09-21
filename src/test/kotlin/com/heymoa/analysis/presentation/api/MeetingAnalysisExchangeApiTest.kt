@@ -1,6 +1,5 @@
 package com.heymoa.analysis.presentation.api
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
 import com.heymoa.analysis.application.RecordMeetingAnalysisResponseHandler
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
@@ -11,6 +10,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.jdbc.core.JdbcTemplate
+import tools.jackson.databind.ObjectMapper
 
 class MeetingAnalysisExchangeApiTest(
     private val requests: MeetingAnalysisRequestRepository,

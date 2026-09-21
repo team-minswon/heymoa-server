@@ -1,8 +1,8 @@
 package com.heymoa.note.presentation.ws.dto
 
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import tools.jackson.module.kotlin.jacksonObjectMapper
 
 /**
  * 이 타입이 Valkey 채널을 지나게 되면서 **역직렬화도** 필요해졌다 (APP-533).
@@ -43,8 +43,8 @@ class NoteTopicMessageSerdeTest :
                     ),
                 )
 
-                json.fieldNames().asSequence().toList() shouldBe listOf("type", "transcriptionSessionId")
-                json["type"].asText() shouldBe "recording.started"
+                json.propertyNames().asSequence().toList() shouldBe listOf("type", "transcriptionSessionId")
+                json["type"].asString() shouldBe "recording.started"
             }
 
             it("여덟 종의 `type` 값이 계약 그대로다") {

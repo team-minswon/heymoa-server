@@ -1,12 +1,12 @@
 package com.heymoa.analysis.application
 
-import com.fasterxml.jackson.databind.MapperFeature
-import com.fasterxml.jackson.databind.SerializationFeature
-import com.fasterxml.jackson.databind.json.JsonMapper
-import com.fasterxml.jackson.module.kotlin.kotlinModule
 import com.heymoa.proposal.application.dto.AnalysisCandidateLedger
 import com.heymoa.proposal.application.dto.AnalysisCandidateLedgerEntry
 import org.springframework.stereotype.Component
+import tools.jackson.databind.MapperFeature
+import tools.jackson.databind.SerializationFeature
+import tools.jackson.databind.json.JsonMapper
+import tools.jackson.module.kotlin.kotlinModule
 import java.security.MessageDigest
 import java.text.Normalizer
 

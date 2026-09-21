@@ -34,7 +34,7 @@ class TranscriptionStreamHandler(
     private val lifecycleHandler: TranscriptionSessionLifecycleHandler,
     private val persistTranscriptSegmentHandler: PersistTranscriptSegmentHandler,
     private val sonioxClient: SonioxRealtimeTranscriptionClient,
-    private val objectMapper: com.fasterxml.jackson.databind.ObjectMapper,
+    private val objectMapper: tools.jackson.databind.ObjectMapper,
     private val properties: TranscriptionProperties,
     private val metrics: TranscriptionMetrics,
     private val eventPublisher: ApplicationEventPublisher,

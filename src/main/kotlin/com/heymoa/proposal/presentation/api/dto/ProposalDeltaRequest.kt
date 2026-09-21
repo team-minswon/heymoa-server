@@ -1,7 +1,5 @@
 package com.heymoa.proposal.presentation.api.dto
 
-import com.fasterxml.jackson.databind.node.JsonNodeFactory
-import com.fasterxml.jackson.databind.node.ObjectNode
 import com.heymoa.proposal.application.exception.TranscriptAnalysisApplyInvalidException
 import com.heymoa.proposal.domain.ProposalKey
 import com.heymoa.proposal.domain.ProposalKind
@@ -10,6 +8,8 @@ import com.heymoa.proposal.domain.operation.ProposalDelta
 import com.heymoa.proposal.domain.operation.ProposalOperations
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Min
+import tools.jackson.databind.node.JsonNodeFactory
+import tools.jackson.databind.node.ObjectNode
 
 /** 연산마다 쓰는 필드가 다르다. 필수 필드 조합은 각 도메인 연산이 검사합니다. */
 data class ProposalDeltaRequest(

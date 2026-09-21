@@ -1,8 +1,5 @@
 package com.heymoa.analysis.application
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.node.ObjectNode
 import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
 import com.heymoa.analysis.presentation.api.MeetingAnalysisCallbackReader
@@ -28,6 +25,9 @@ import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.node.ObjectNode
 import java.time.Instant
 import java.time.LocalDate
 
@@ -216,12 +216,12 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
         region.put("status", "SUCCEEDED").put("resultVersion", TSID.Factory.getTsid().toString())
         val result = """{"contexts":[],"relations":[],"assignments":[${assignments.joinToString(",")}],""" +
             """"projectRelations":[${projectRelations.joinToString(",")}],"taskChanges":[]}"""
-        region.set<JsonNode>("result", mapper.readTree(result))
+        region.set("result", mapper.readTree(result))
         summary?.let {
             val summaryRegion = body["regions"].single { r -> r["region"].textValue() == "SUMMARY" } as ObjectNode
             summaryRegion.remove("error")
             summaryRegion.put("status", "SUCCEEDED").put("resultVersion", TSID.Factory.getTsid().toString())
-            summaryRegion.set<JsonNode>("result", mapper.readTree(it))
+            summaryRegion.set("result", mapper.readTree(it))
         }
         return body.toString()
     }

@@ -1,6 +1,5 @@
 package com.heymoa.project.presentation.api
 
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
@@ -36,6 +35,7 @@ import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
+import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path

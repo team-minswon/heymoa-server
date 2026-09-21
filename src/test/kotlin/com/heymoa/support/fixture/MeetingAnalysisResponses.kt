@@ -1,8 +1,8 @@
 package com.heymoa.support.fixture
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.node.ObjectNode
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.node.ObjectNode
 
 fun meetingAnalysisResponse(mapper: ObjectMapper, requestBody: String, terminal: Boolean): ObjectNode {
     val request = mapper.readTree(requestBody)
@@ -13,7 +13,7 @@ fun meetingAnalysisResponse(mapper: ObjectMapper, requestBody: String, terminal:
         put("runId", TestTsid.of("ai-run"))
         put("inputVersion", "input-version")
         put("status", if (terminal) "TERMINAL" else "ACCEPTED")
-        set<JsonNode>("requestedRegions", request["requestedRegions"])
+        set("requestedRegions", request["requestedRegions"])
         val regions = putArray("regions")
         request["requestedRegions"].forEach { region ->
             regions.addObject().apply {

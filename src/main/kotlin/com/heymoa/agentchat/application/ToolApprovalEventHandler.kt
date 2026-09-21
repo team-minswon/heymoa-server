@@ -1,7 +1,5 @@
 package com.heymoa.agentchat.application
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.application.dto.TurnRow
 import com.heymoa.agentchat.domain.ScopeRef
@@ -15,6 +13,8 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.ObjectMapper
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -192,12 +192,12 @@ class ToolApprovalEventHandler(
         val payload = parse(eventName, dataJson) ?: return null
         val toolCallId = payload.text("toolCallId") ?: return null
         val target = payload.path("target").takeIf { it.isObject } ?: return null
-        val kind = when (target.path("kind").asText()) {
+        val kind = when (target.path("kind").asString()) {
             "note" -> ScopeRefKind.NOTE
             "project" -> ScopeRefKind.PROJECT
             else -> return null
         }
-        val id = target.path("id").takeIf { it.isTextual }?.asText()?.takeIf { it.isNotBlank() } ?: return null
+        val id = target.path("id").takeIf { it.isString }?.asString()?.takeIf { it.isNotBlank() } ?: return null
         return toolCallId to ScopeRef(kind, id, null)
     }
 
@@ -318,7 +318,7 @@ class ToolApprovalEventHandler(
             }
 
     private fun JsonNode.text(field: String): String? =
-        path(field).takeIf { it.isTextual }?.asText()?.takeIf { it.isNotBlank() }
+        path(field).takeIf { it.isString }?.asString()?.takeIf { it.isNotBlank() }
 
     /** 사람이 답을 끝낸 승인. `RESOLVING` 은 중계가 도는 중이라 아직 아니다. */
     private val ToolApproval.resolved: Boolean

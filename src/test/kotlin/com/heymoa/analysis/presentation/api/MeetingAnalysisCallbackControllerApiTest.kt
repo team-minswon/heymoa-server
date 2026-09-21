@@ -1,6 +1,5 @@
 package com.heymoa.analysis.presentation.api
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.analysis.application.CaptureMeetingAnalysisRequestHandler
 import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
 import com.heymoa.support.AbstractApiTest
@@ -10,6 +9,7 @@ import com.heymoa.support.fixture.meetingAnalysisResponse
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import tools.jackson.databind.ObjectMapper
 
 class MeetingAnalysisCallbackControllerApiTest(
     private val capture: CaptureMeetingAnalysisRequestHandler,

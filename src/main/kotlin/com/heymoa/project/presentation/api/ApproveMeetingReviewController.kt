@@ -1,6 +1,5 @@
 package com.heymoa.project.presentation.api
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
 import com.heymoa.project.application.ApproveMeetingReviewService
@@ -13,6 +12,7 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
+import tools.jackson.databind.ObjectMapper
 
 @RestController
 class ApproveMeetingReviewController(

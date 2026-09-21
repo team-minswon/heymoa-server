@@ -1,7 +1,5 @@
 package com.heymoa.analysis.presentation.api
 
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.node.ObjectNode
 import com.heymoa.analysis.application.CaptureMeetingAnalysisRequestHandler
 import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
 import com.heymoa.support.AbstractApiTest
@@ -11,6 +9,8 @@ import io.hypersistence.tsid.TSID
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.node.ObjectNode
 
 class MeetingAnalysisResultBoundaryApiTest(
     private val capture: CaptureMeetingAnalysisRequestHandler,

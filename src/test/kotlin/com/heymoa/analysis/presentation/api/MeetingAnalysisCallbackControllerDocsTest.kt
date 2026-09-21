@@ -3,8 +3,6 @@ package com.heymoa.analysis.presentation.api
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.heymoa.analysis.application.ReceiveMeetingAnalysisCallbackService
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
 import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
@@ -21,7 +19,7 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.verify
 import org.junit.jupiter.api.Test
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.http.MediaType
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post
 import org.springframework.restdocs.payload.JsonFieldType
@@ -30,6 +28,8 @@ import org.springframework.restdocs.payload.PayloadDocumentation.requestFields
 import org.springframework.restdocs.payload.PayloadDocumentation.subsectionWithPath
 import org.springframework.restdocs.request.RequestDocumentation.pathParameters
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import tools.jackson.databind.JsonNode
+import tools.jackson.module.kotlin.jacksonObjectMapper
 
 @WebMvcTest(MeetingAnalysisCallbackController::class)
 @org.springframework.context.annotation.Import(
@@ -64,10 +64,10 @@ class MeetingAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
              "inputs":{"noteId":"${DocsFixtures.NOTE_ID}","projectId":"${DocsFixtures.PROJECT_ID}"}}
         """.trimIndent()
         val body = meetingAnalysisResponse(mapper, request, true)
-        val relation = body["regions"][0] as com.fasterxml.jackson.databind.node.ObjectNode
+        val relation = body["regions"][0] as tools.jackson.databind.node.ObjectNode
         relation.remove("error")
         relation.put("status", "SUCCEEDED").put("resultVersion", DocsFixtures.ANALYSIS_ID)
-        relation.set<JsonNode>("result", mapper.readTree("""{"contexts":[],"relations":[]}"""))
+        relation.set("result", mapper.readTree("""{"contexts":[],"relations":[]}"""))
         mockMvc.perform(
             post("/internal/v1/callbacks/meeting-analyses/{requestId}", DocsFixtures.ANALYSIS_ID)
                 .header("X-Internal-Token", "test-internal-token")

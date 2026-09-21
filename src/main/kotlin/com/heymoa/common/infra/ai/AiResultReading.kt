@@ -1,9 +1,8 @@
 package com.heymoa.common.infra.ai
 
-import com.fasterxml.jackson.core.JsonProcessingException
-import com.fasterxml.jackson.databind.JsonMappingException
 import com.heymoa.common.application.exception.AiResultInvalidException
 import jakarta.validation.Validator
+import tools.jackson.core.JacksonException
 
 /**
  * heymoa-ai 가 보낸 결과를 받습니다. Jackson 이 못 읽거나 validator 규칙이 깨지면 그 필드 경로를 든
@@ -13,7 +12,7 @@ import jakarta.validation.Validator
 fun <T : Any> receivedAiResult(analysisRequestId: String, validator: Validator, at: String = "", read: () -> T): T {
     val value = try {
         read()
-    } catch (failure: JsonProcessingException) {
+    } catch (failure: JacksonException) {
         throw AiResultInvalidException(analysisRequestId, fields = listOf(at + failure.fieldPath()))
     }
     val fields = validator.validate(value).map { it.propertyPath.toString() }.distinct().sorted()
@@ -27,13 +26,13 @@ fun <T : Any> receivedAiResult(analysisRequestId: String, validator: Validator, 
  */
 fun <T : Any> storedAiResult(read: () -> T): T = try {
     read()
-} catch (failure: JsonProcessingException) {
+} catch (failure: JacksonException) {
     error("저장한 AI 결과 원문을 읽지 못했습니다: field=${failure.fieldPath()}")
 }
 
 /** 읽다 깨진 필드 경로. 값과 원래 메시지는 버립니다. 필드를 짚을 수 없는 문법 오류는 `$` 입니다. */
-fun JsonProcessingException.fieldPath(): String {
-    val path = (this as? JsonMappingException)?.path.orEmpty()
+fun JacksonException.fieldPath(): String {
+    val path = this.path
     if (path.isEmpty()) return "$"
-    return path.joinToString("") { ref -> ref.fieldName?.let { ".$it" } ?: "[${ref.index}]" }.removePrefix(".")
+    return path.joinToString("") { ref -> ref.propertyName?.let { ".$it" } ?: "[${ref.index}]" }.removePrefix(".")
 }

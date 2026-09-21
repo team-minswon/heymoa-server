@@ -1,8 +1,5 @@
 package com.heymoa.analysis.presentation.api
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.module.kotlin.readValue
 import com.heymoa.analysis.application.MeetingRelationsResultReader
 import com.heymoa.analysis.application.MeetingSummaryReader
 import com.heymoa.analysis.application.dto.MeetingAnalysisResult
@@ -26,6 +23,9 @@ import com.heymoa.common.infra.ai.receivedAiResult
 import com.heymoa.common.infra.ai.storedAiResult
 import jakarta.validation.Validator
 import org.springframework.stereotype.Component
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
+import tools.jackson.module.kotlin.readValue
 
 /**
  * 회의 분석 callback 을 읽습니다. 받은 callback 은 영역마다 결과 DTO 로 읽어 검사하고, 수신이 검사해 저장한 원문은 조회를 위해
@@ -33,7 +33,7 @@ import org.springframework.stereotype.Component
  */
 @Component
 class MeetingAnalysisCallbackReader(
-    mapper: ObjectMapper,
+    mapper: JsonMapper,
     private val receipts: MeetingAnalysisResponseReader,
     private val validator: Validator,
 ) : MeetingRelationsResultReader,

@@ -1,8 +1,5 @@
 package com.heymoa.support.acceptance
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.node.ObjectNode
 import com.heymoa.common.presentation.api.security.InternalTokenAuthenticationFilter.Companion.INTERNAL_TOKEN_HEADER
 import com.heymoa.note.presentation.ws.NoteTopicSubscriptionInterceptor
 import com.heymoa.proposal.application.TranscriptAnalysisRunRepository
@@ -22,6 +19,9 @@ import io.restassured.response.ValidatableResponse
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.messaging.simp.SimpMessagingTemplate
 import org.springframework.stereotype.Component
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.node.ObjectNode
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
@@ -72,10 +72,10 @@ class ProposalSteps(
             val nonce = UUID.randomUUID().toString()
             messagingTemplate.convertAndSend(
                 "/topic/notes/$노트ID",
-                mapOf("type" to "test.note-topic.ready", "nonce" to nonce),
+                mapOf("type" to "test.note-topic.ready", "nonce" to nonce) as Any,
             )
             val received = socket.pollControl(
-                predicate = { it.path("nonce").asText() == nonce },
+                predicate = { it.path("nonce").asString() == nonce },
                 timeout = Duration.ofMillis(50),
             )
             if (received != null) return socket

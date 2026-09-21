@@ -1,6 +1,5 @@
 package com.heymoa.note.presentation.ws
 
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.heymoa.note.presentation.ws.dto.NoteTopicMessage
 import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
@@ -14,6 +13,7 @@ import com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisRunRangeRespon
 import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.asyncapi.AsyncApiContract
 import org.junit.jupiter.api.Test
+import tools.jackson.module.kotlin.jacksonObjectMapper
 
 class NoteTopicWebSocketDocsTest {
     private val objectMapper = jacksonObjectMapper()

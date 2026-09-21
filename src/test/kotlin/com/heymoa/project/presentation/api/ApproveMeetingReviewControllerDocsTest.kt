@@ -3,7 +3,6 @@ package com.heymoa.project.presentation.api
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
-import com.fasterxml.jackson.databind.node.ObjectNode
 import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.project.application.ApproveMeetingReviewService
 import com.heymoa.project.application.dto.MeetingApprovalResult
@@ -21,7 +20,7 @@ import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
 import io.mockk.verify
 import org.junit.jupiter.api.Test
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.http.MediaType
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post
 import org.springframework.restdocs.payload.FieldDescriptor
@@ -33,6 +32,7 @@ import org.springframework.restdocs.request.RequestDocumentation.pathParameters
 import org.springframework.restdocs.snippet.Snippet
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import tools.jackson.databind.node.ObjectNode
 
 @WebMvcTest(ApproveMeetingReviewController::class)
 class ApproveMeetingReviewControllerDocsTest : AbstractDocsTest() {

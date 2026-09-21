@@ -1,9 +1,9 @@
 package com.heymoa.transcription.infra.soniox
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.transcription.infra.TranscriptionProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
+import tools.jackson.databind.ObjectMapper
 import java.net.http.HttpClient
 import java.net.http.WebSocket
 import java.nio.ByteBuffer

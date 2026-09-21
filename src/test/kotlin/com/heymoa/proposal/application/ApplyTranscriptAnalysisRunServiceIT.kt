@@ -1,6 +1,5 @@
 package com.heymoa.proposal.application
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
 import com.heymoa.proposal.application.exception.TranscriptAnalysisApplyInvalidException
@@ -35,6 +34,7 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
+import tools.jackson.databind.ObjectMapper
 import java.time.Instant
 
 class ApplyTranscriptAnalysisRunServiceIT(

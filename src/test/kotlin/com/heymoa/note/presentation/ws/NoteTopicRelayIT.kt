@@ -1,12 +1,12 @@
 package com.heymoa.note.presentation.ws
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.note.presentation.ws.dto.NoteTopicMessage
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.ws.RecordingBrokerChannel
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import tools.jackson.databind.ObjectMapper
 import java.time.Duration
 import java.util.UUID
 

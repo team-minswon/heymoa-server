@@ -2,7 +2,6 @@ package com.heymoa.project.infra.ai.dto
 
 import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonProperty
-import com.fasterxml.jackson.databind.JsonNode
 import com.heymoa.project.domain.ProjectAnalysisExecution
 import com.heymoa.project.domain.ProjectAnalysisOutcome
 import com.heymoa.project.domain.ProjectAnalysisPurpose
@@ -10,6 +9,7 @@ import com.heymoa.project.domain.ProjectAnalysisRunStatus
 import jakarta.validation.Valid
 import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.NotBlank
+import tools.jackson.databind.JsonNode
 
 /**
  * 프로젝트 분석 실행 영수증의 전송 형태. AI 접수 응답, 종결 callback, 보관한 callback 원문이 같은 모양이라 한 벌만 둔다.

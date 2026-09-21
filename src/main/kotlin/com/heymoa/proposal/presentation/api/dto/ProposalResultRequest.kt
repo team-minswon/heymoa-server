@@ -1,10 +1,10 @@
 package com.heymoa.proposal.presentation.api.dto
 
-import com.fasterxml.jackson.databind.node.JsonNodeFactory
-import com.fasterxml.jackson.databind.node.ObjectNode
 import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.proposal.domain.operation.ProposalDraft
 import jakarta.validation.Valid
+import tools.jackson.databind.node.JsonNodeFactory
+import tools.jackson.databind.node.ObjectNode
 
 data class ProposalResultRequest(
     val resultKind: ProposalKind,
