@@ -43,7 +43,7 @@ val springCloudAwsVersion = "4.1.1"
 
 dependencies {
     // spring
-    implementation("org.springframework.boot:spring-boot-starter-web")
+    implementation("org.springframework.boot:spring-boot-starter-webmvc")
     // Boot 4 모듈 분할: RestClient·RestClientCustomizer 가 web 스타터에서 빠졌다
     implementation("org.springframework.boot:spring-boot-starter-restclient")
     implementation("org.springframework.boot:spring-boot-starter-websocket")
@@ -56,7 +56,7 @@ dependencies {
 
     // db
     runtimeOnly("org.postgresql:postgresql")
-    implementation("io.hypersistence:hypersistence-utils-hibernate-71:$hypersistenceUtilsVersion")
+    implementation("io.hypersistence:hypersistence-utils-hibernate-73:$hypersistenceUtilsVersion")
 
     // querydsl
     implementation("io.github.openfeign.querydsl:querydsl-jpa:$querydslVersion")
@@ -64,8 +64,8 @@ dependencies {
 
     // security
     implementation("org.springframework.boot:spring-boot-starter-security")
-    implementation("org.springframework.boot:spring-boot-starter-oauth2-client")
-    implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")
+    implementation("org.springframework.boot:spring-boot-starter-security-oauth2-client")
+    implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
 
     implementation(platform("software.amazon.awssdk:bom:$awsSdkVersion"))
     implementation("software.amazon.awssdk:sesv2")
