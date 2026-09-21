@@ -11,12 +11,12 @@ import org.springframework.core.io.ClassPathResource
 
 private const val ON_PROFILE = "spring.config.activate.on-profile"
 
-private fun documents(): List<Map<String, Any?>> = YamlPropertySourceLoader()
+internal fun documents(): List<Map<String, Any?>> = YamlPropertySourceLoader()
     .load("application.yml", ClassPathResource("application.yml"))
     .filterIsInstance<EnumerablePropertySource<*>>()
     .map { source -> source.propertyNames.associateWith { source.getProperty(it) } }
 
-private fun documentOf(profile: String): Map<String, Any?> = documents().single { it[ON_PROFILE] == profile }
+internal fun documentOf(profile: String): Map<String, Any?> = documents().single { it[ON_PROFILE] == profile }
 
 /**
  * prod 의 `spring:` 을 두 번 쓴 적이 있다. 로컬·검사는 그 파일을 안 읽어서 전부 초록이었고,
