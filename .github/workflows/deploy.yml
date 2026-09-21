@@ -102,21 +102,33 @@ jobs:
           image="$(jq -r '.containerDefinitions[0].image' current.json)"
           new_image="${image%:*}:${{ inputs.sha }}"
 
-          jq --arg img "${new_image}" '.containerDefinitions[0].image = $img' \
-            deploy/ecs/taskdef.json > next.json
+          # **그 커밋에 이 파일이 없을 수 있습니다.** 이 변경 이전의 SHA가 전부 그렇고,
+          # 되돌리기는 바로 그 SHA를 넣는 절차입니다. 파일이 없다고 죽으면 **롤백 경로가
+          # 막힙니다** — 옛 방식(라이브 복사)으로 떨어집니다.
+          if [ -f deploy/ecs/taskdef.json ]; then
+            base=deploy/ecs/taskdef.json
 
-          # 라이브가 커밋본과 다르면 **알리기만 합니다. 막지 않습니다.**
-          # 왕복이 항등이 아니라(AWS가 기본값을 채워 돌려줍니다) 게이트로 두면
-          # 가짜 실패가 나고, 장애 중 콘솔로 급히 고쳐 둔 경우엔 **그 장애를 고치는
-          # 배포가 거부됩니다.**
-          if ! diff -q \
-            <(jq -S 'del(.taskDefinitionArn, .revision, .status, .requiresAttributes,
-                         .compatibilities, .registeredAt, .registeredBy, .deregisteredAt)
-                     | .containerDefinitions[0].image = "x"' current.json) \
-            <(jq -S '.containerDefinitions[0].image = "x"' deploy/ecs/taskdef.json) >/dev/null
-          then
-            echo "::notice::라이브 리비전이 deploy/ecs/taskdef.json 과 다릅니다 — 커밋본으로 덮습니다."
+            # 라이브가 커밋본과 다르면 **알리기만 합니다. 막지 않습니다.**
+            # 왕복이 항등이 아니라(AWS가 기본값을 채워 돌려줍니다) 게이트로 두면
+            # 가짜 실패가 나고, 장애 중 콘솔로 급히 고쳐 둔 경우엔 **그 장애를 고치는
+            # 배포가 거부됩니다.**
+            if ! diff -q \
+              <(jq -S 'del(.taskDefinitionArn, .revision, .status, .requiresAttributes,
+                           .compatibilities, .registeredAt, .registeredBy, .deregisteredAt)
+                       | .containerDefinitions[0].image = "x"' current.json) \
+              <(jq -S '.containerDefinitions[0].image = "x"' "${base}") >/dev/null
+            then
+              echo "::notice::라이브 리비전이 deploy/ecs/taskdef.json 과 다릅니다 — 커밋본으로 덮습니다."
+            fi
+          else
+            echo "::notice::그 커밋에는 deploy/ecs/taskdef.json 이 없습니다 — 라이브 리비전을 복사합니다."
+            jq 'del(.taskDefinitionArn, .revision, .status, .requiresAttributes,
+                    .compatibilities, .registeredAt, .registeredBy, .deregisteredAt)' \
+              current.json > base.json
+            base=base.json
           fi
+
+          jq --arg img "${new_image}" '.containerDefinitions[0].image = $img' "${base}" > next.json
 
           rev="$(aws ecs register-task-definition --cli-input-json file://next.json \
             --query 'taskDefinition.revision' --output text)"
