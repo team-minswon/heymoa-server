@@ -77,12 +77,12 @@ class AgentChatEventPayloads(private val objectMapper: ObjectMapper) {
      * 계약은 외부 식별자를 **13자리 TSID** 로 못박고 있다(`rules/api-contract`).
      */
     private fun refOf(each: JsonNode): ScopeRef? {
-        val kind = kindOf(each.path("kind").asText(null))
+        val kind = kindOf(each.path("kind").asString(null))
         // **문자열 노드인지 먼저 본다.** `asString()` 은 숫자를 그대로 문자열로 바꿔서,
         // `1234567890123` 이 13자리를 채우고 정규식을 지나간다 — 타입을 어긴 값이 굳는다.
         val id = each.path("id").takeIf { it.isString }?.asString()
         if (kind == null || id == null || !TSID.matches(id)) {
-            log.warn("message_end.refs 항목을 버립니다: kind={}, idLength={}", each.path("kind").asText(null), id?.length)
+            log.warn("message_end.refs 항목을 버립니다: kind={}, idLength={}", each.path("kind").asString(null), id?.length)
             return null
         }
         return ScopeRef(kind, id)

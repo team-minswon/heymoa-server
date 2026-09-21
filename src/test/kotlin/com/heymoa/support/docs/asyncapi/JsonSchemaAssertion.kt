@@ -86,7 +86,7 @@ internal class JsonSchemaAssertion(private val root: JsonNode) {
 
     private fun validateScalar(actual: JsonNode, schema: JsonNode, path: String) {
         if (actual.isString) {
-            val value = actual.textValue()
+            val value = actual.stringValue()
             val codePoints = value.codePointCount(0, value.length)
             schema.path("minLength").takeIf(JsonNode::isIntegralNumber)?.let {
                 requireSchema(codePoints >= it.intValue()) { "$path is shorter than ${it.intValue()}" }
@@ -95,7 +95,7 @@ internal class JsonSchemaAssertion(private val root: JsonNode) {
                 requireSchema(codePoints <= it.intValue()) { "$path is longer than ${it.intValue()}" }
             }
             schema.path("pattern").takeIf(JsonNode::isString)?.let {
-                requireSchema(Regex(it.textValue()).matches(value)) { "$path does not match pattern" }
+                requireSchema(Regex(it.stringValue()).matches(value)) { "$path does not match pattern" }
             }
             when (schema.path("format").asString()) {
                 "date-time" -> requireSchema(runCatching { OffsetDateTime.parse(value) }.isSuccess) {
@@ -125,7 +125,7 @@ internal class JsonSchemaAssertion(private val root: JsonNode) {
     }
 
     private fun resolve(schema: JsonNode): JsonNode {
-        val reference = schema.path("\$ref").takeIf(JsonNode::isString)?.textValue() ?: return schema
+        val reference = schema.path("\$ref").takeIf(JsonNode::isString)?.stringValue() ?: return schema
         requireSchema(reference.startsWith("#/")) { "external ref is not supported: $reference" }
         return root.at(reference.removePrefix("#")).also {
             requireSchema(!it.isMissingNode) { "unresolved ref: $reference" }

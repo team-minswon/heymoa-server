@@ -131,7 +131,7 @@ class ReceiveProjectSummaryCallbackServiceIT(
         }
         record(id, receipts.read(id, receipt.toString()))
         assertThat(summaries.findByProjectId(f.projectId)?.status).isEqualTo(ProjectConceptSummaryStatus.SUCCEEDED)
-        assertThat(summaryViews.find(f.projectId)?.lastSuccess?.runId).isEqualTo(callback["runId"].textValue())
+        assertThat(summaryViews.find(f.projectId)?.lastSuccess?.runId).isEqualTo(callback["runId"].stringValue())
         assertThat(mapper.readTree(requests.findById(id)?.callbackBody)).isEqualTo(callback)
         val conflict = callback.deepCopy().put("inputVersion", "different-input")
         assertThatThrownBy { receive(id, conflict) }.isInstanceOf(ProjectKnowledgeConflictException::class.java)
@@ -211,7 +211,7 @@ class ReceiveProjectSummaryCallbackServiceIT(
         val stored = mapper.readTree(requests.findById(id)?.callbackBody)
         assertThat(stored).isIn(first, second)
         assertThat(summaryViews.find(f.projectId)?.lastSuccess?.resultVersion)
-            .isEqualTo(stored["resultVersion"].textValue())
+            .isEqualTo(stored["resultVersion"].stringValue())
     }
 
     private fun receive(requestId: String, callback: JsonNode) {

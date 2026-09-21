@@ -27,9 +27,9 @@ class MeetingAnalysisExchangeApiTest(
         val callbackBody = resource("$name.callback.json")
         val receipt = mapper.readTree(resource("$name.receipt.json"))
         val request = mapper.readTree(requestBody)
-        val requestId = request["requestId"].textValue()
-        val noteId = request["inputs"]["noteId"].textValue()
-        val projectId = request["inputs"]["projectId"].textValue()
+        val requestId = request["requestId"].stringValue()
+        val noteId = request["inputs"]["noteId"].stringValue()
+        val projectId = request["inputs"]["projectId"].stringValue()
         val fixture = fixtures.memberWithNote()
         // 교환한 본문의 ID 자체가 검증 대상이므로, ID를 바꾸지 않고 합성 소속 행을 복원합니다.
         jdbc.update(
@@ -54,8 +54,8 @@ class MeetingAnalysisExchangeApiTest(
         val stored = requireNotNull(requests.findById(requestId))
         assertThat(stored.requestBody).isEqualTo(requestBody)
         assertThat(stored.callbackBody).isEqualTo(callbackBody)
-        assertThat(stored.inputVersion).isEqualTo(receipt["inputVersion"].textValue())
-        assertThat(stored.runId).isEqualTo(receipt["runId"].textValue())
+        assertThat(stored.inputVersion).isEqualTo(receipt["inputVersion"].stringValue())
+        assertThat(stored.runId).isEqualTo(receipt["runId"].stringValue())
     }
 
     private fun resource(name: String): String = requireNotNull(

@@ -318,7 +318,7 @@ object OpenApi3Normalizer {
 
     private fun readDescriptors(node: JsonNode): List<DescriptorMetadata> = node.values().map { descriptor ->
         DescriptorMetadata(
-            path = descriptor.path("path").asText(descriptor.path("name").asString()),
+            path = descriptor.path("path").asString(descriptor.path("name").asString()),
             description = descriptor.path("description").asString(),
             optional = descriptor.path("optional").asBoolean(false),
             type = descriptor.path("type").asString(),

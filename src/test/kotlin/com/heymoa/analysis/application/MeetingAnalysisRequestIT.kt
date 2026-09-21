@@ -103,7 +103,7 @@ class MeetingAnalysisRequestIT(
         )
         exportRequest("unknown-order.json", legacy.toString())
         assertThat(legacy["inputs"]["read"]["applyOrderKnown"].booleanValue()).isFalse()
-        assertThat(legacy["inputs"]["read"]["applies"].single()["status"].textValue()).isEqualTo("REJECTED_INVALID")
+        assertThat(legacy["inputs"]["read"]["applies"].single()["status"].stringValue()).isEqualTo("REJECTED_INVALID")
     }
 
     @Test
@@ -175,10 +175,10 @@ class MeetingAnalysisRequestIT(
         assertThat(requests.findById(id)?.callbackBody).isNull()
         receive(id, callback)
         assertThat(
-            mapper.readTree(requests.findById(id)?.callbackBody)["regions"][0]["status"].textValue(),
+            mapper.readTree(requests.findById(id)?.callbackBody)["regions"][0]["status"].stringValue(),
         ).isEqualTo("SUCCEEDED")
         assertThat(
-            mapper.readTree(requests.findById(id)?.callbackBody)["regions"][1]["status"].textValue(),
+            mapper.readTree(requests.findById(id)?.callbackBody)["regions"][1]["status"].stringValue(),
         ).isEqualTo("FAILED")
     }
 
@@ -244,7 +244,7 @@ class MeetingAnalysisRequestIT(
         exportRequest("proposals-meeting.json", body)
         val input = mapper.readTree(body)["inputs"]
         assertThat(input["proposals"].size()).isEqualTo(2)
-        assertThat(input["proposals"][0]["citations"][0]["segmentId"].textValue()).isEqualTo(segment.id)
+        assertThat(input["proposals"][0]["citations"][0]["segmentId"].stringValue()).isEqualTo(segment.id)
         assertThat(input["read"]["applyOrderKnown"].booleanValue()).isTrue()
         val callback = response(body, true)
         val region = callback["regions"][0] as ObjectNode
@@ -293,27 +293,27 @@ class MeetingAnalysisRequestIT(
 
         val body = mapper.readTree(capture(fixture.userId, fixture.noteId, TestTsid.of("label-first")))
 
-        assertThat(body["workspaceId"].textValue()).isEqualTo(fixture.workspaceId)
-        assertThat(body["requestedBy"].textValue()).isEqualTo(fixture.userId)
+        assertThat(body["workspaceId"].stringValue()).isEqualTo(fixture.workspaceId)
+        assertThat(body["requestedBy"].stringValue()).isEqualTo(fixture.userId)
         assertThat(
             body["requestedRegions"].values().map {
-                it.textValue()
+                it.stringValue()
             },
         ).containsExactly("RELATIONS", "EVALUATION", "SUMMARY")
         val input = body["inputs"]
         val utterance = input["utterances"].single()
-        assertThat(utterance["speakerId"].textValue()).isEqualTo("label:S1")
+        assertThat(utterance["speakerId"].stringValue()).isEqualTo("label:S1")
         assertThat(utterance["startedAtMs"].longValue()).isEqualTo(1_500)
-        assertThat(input["speakers"].single()["name"].textValue()).isEqualTo(fixture.user.name)
+        assertThat(input["speakers"].single()["name"].stringValue()).isEqualTo(fixture.user.name)
         val person = input["participants"].single()
-        assertThat(person["type"].textValue()).isEqualTo("USER")
-        assertThat(person["id"].textValue()).isEqualTo(fixture.userId)
-        assertThat(person["name"].textValue()).isEqualTo(fixture.user.name)
+        assertThat(person["type"].stringValue()).isEqualTo("USER")
+        assertThat(person["id"].stringValue()).isEqualTo(fixture.userId)
+        assertThat(person["name"].stringValue()).isEqualTo(fixture.user.name)
         val agendaInput = input["agendas"].single()
-        assertThat(agendaInput["agendaId"].textValue()).isEqualTo(agenda.id)
-        assertThat(agendaInput["content"].textValue()).isEqualTo("배포 일정")
+        assertThat(agendaInput["agendaId"].stringValue()).isEqualTo(agenda.id)
+        assertThat(agendaInput["content"].stringValue()).isEqualTo("배포 일정")
         val endedAt = requireNotNull(requireNotNull(notes.findById(fixture.noteId)).meetingEndedAt)
-        assertThat(input["analysisDate"].textValue())
+        assertThat(input["analysisDate"].stringValue())
             .isEqualTo(endedAt.atZone(java.time.ZoneId.of("Asia/Seoul")).toLocalDate().toString())
         assertThat(input["approvalVersion"].longValue())
             .isEqualTo(requireNotNull(projectRepository.findById(fixture.projectId)).approvalVersion)

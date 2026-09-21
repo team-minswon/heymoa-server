@@ -223,7 +223,7 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
         every { assignNoteSpeakerService(any(), any(), any(), any(), any()) } throws ParticipantNotInNoteException()
 
         assign("""{"participantId":"${DocsFixtures.GUEST_PARTICIPANT_ID}"}""")
-            .andExpect(status().isUnprocessableEntity)
+            .andExpect(status().isUnprocessableContent)
             .andDo(
                 document(
                     identifier = "assignNoteSpeaker_ParticipantNotInNoteException",
@@ -342,7 +342,7 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
         every { assignSegmentSpeakerService(any(), any(), any(), any()) } throws ParticipantNotInNoteException()
 
         assignSegment("""{"participantId":"${DocsFixtures.GUEST_PARTICIPANT_ID}"}""")
-            .andExpect(status().isUnprocessableEntity)
+            .andExpect(status().isUnprocessableContent)
             .andExpect(jsonPath("$.error.code").value("PARTICIPANT_NOT_IN_NOTE"))
             .andDo(
                 document(

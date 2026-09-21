@@ -58,9 +58,9 @@ class SonioxRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
             return listOf(
                 SonioxRealtimeTranscriptionEvent.Error(
                     code = root.path("error_code").asString(),
-                    message = root.path("error_message").asText("알 수 없는 오류"),
+                    message = root.path("error_message").asString("알 수 없는 오류"),
                     // **분기는 이 값으로 한다.** 업체가 릴리스 간 안정적이라고 보증한 필드다
-                    type = root.path("error_type").asText(""),
+                    type = root.path("error_type").asString(""),
                 ),
             )
         }
@@ -84,7 +84,7 @@ class SonioxRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
 
     private fun decodeToken(node: JsonNode): SonioxRealtimeTranscriptionEvent.Token =
         SonioxRealtimeTranscriptionEvent.Token(
-            text = node.path("text").asText(""),
+            text = node.path("text").asString(""),
             startMs = node.path("start_ms").asLong(0),
             endMs = node.path("end_ms").asLong(0),
             isFinal = node.path("is_final").asBoolean(false),
