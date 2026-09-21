@@ -35,7 +35,7 @@ val springMockkVersion = "5.0.1"
 val ktlintVersion = "1.8.0"
 val hypersistenceUtilsVersion = "3.16.0"
 val restdocsApiSpecVersion = "0.20.1"
-val mockWebServerVersion = "4.12.0"
+val mockWebServerVersion = "5.5.0"
 // spring-cloud-aws 4.1.1 의 BOM 이 핀하는 값과 같다. 둘이 다르면 Gradle 이 높은 쪽을
 // 고르므로 눈에 안 보이게 올라간다 -- 여기서 맞춰 둔다
 val awsSdkVersion = "2.54.3"
