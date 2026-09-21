@@ -6,6 +6,7 @@ import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.agentchat.infra.ai.dto.AgentChatMessageApiRequest
 import com.heymoa.agentchat.infra.ai.dto.ResumeApprovalApiRequest
 import com.heymoa.analysis.infra.ai.AnalysisProperties
+import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.client.ClientHttpRequestFactory
@@ -25,6 +26,11 @@ class AgentChatAiClient(restClientBuilder: RestClient.Builder, properties: Analy
         .requestFactory(requestFactory())
         .build()
 
+    /**
+     * 차단기를 **여기에 겁니다.** [post] 에 걸면 같은 객체 안의 호출이라 프록시를 안 거쳐
+     * 조용히 아무 일도 안 합니다.
+     */
+    @CircuitBreaker(name = CIRCUIT_BREAKER)
     fun start(chatId: String, request: AgentChatMessageApiRequest) = post(
         restClient.post()
             .uri("/internal/v1/agent-chats/{chatId}/messages", chatId)
@@ -34,6 +40,7 @@ class AgentChatAiClient(restClientBuilder: RestClient.Builder, properties: Analy
     )
 
     /** `404` 는 「멈춰 선 자리가 이 승인이 아니다」다. 호출부가 claim 을 되돌린다. */
+    @CircuitBreaker(name = CIRCUIT_BREAKER)
     fun resume(chatId: String, approvalId: String, request: ResumeApprovalApiRequest) = post(
         restClient.post()
             .uri("/internal/v1/agent-chats/{chatId}/approvals/{approvalId}/resolve", chatId, approvalId)
@@ -81,6 +88,12 @@ class AgentChatAiClient(restClientBuilder: RestClient.Builder, properties: Analy
     }
 
     companion object {
+        /**
+         * 분석 디스패치와 **같은 호스트인데 회로를 가릅니다.** 합치면 배경 작업이 느려져 열린
+         * 회로가 사용자가 기다리는 채팅까지 끊습니다 — 해가 비대칭입니다.
+         */
+        const val CIRCUIT_BREAKER = "heymoa-ai-chat"
+
         private const val TIMEOUT_MS = 5_000
     }
 }

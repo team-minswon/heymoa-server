@@ -278,6 +278,10 @@ resilience4j:
       # 작업이 느려져 열린 회로가 사용자가 기다리는 채팅까지 끊는다 -- 해가 비대칭이다.
       heymoa-ai-analysis:
         base-config: default
+      # 실패 판정을 예외 **타입**으로 못 한다. 이 클라이언트는 상태 코드를 자기 예외로 번역해서
+      # 던지므로 5xx 와 4xx 가 같은 타입으로 나온다 -- `AgentChatCircuitBreakerConfig` 가 술어로 가른다.
+      heymoa-ai-chat:
+        base-config: default
       pyannote:
         base-config: default
 
