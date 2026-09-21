@@ -35,6 +35,7 @@ val springMockkVersion = "5.0.1"
 val ktlintVersion = "1.8.0"
 val hypersistenceUtilsVersion = "3.16.0"
 val restdocsApiSpecVersion = "0.20.1"
+val resilience4jVersion = "2.4.0"
 val mockWebServerVersion = "5.5.0"
 // spring-cloud-aws 4.1.1 의 BOM 이 핀하는 값과 같다. 둘이 다르면 Gradle 이 높은 쪽을
 // 고르므로 눈에 안 보이게 올라간다 -- 여기서 맞춰 둔다
@@ -46,6 +47,15 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     // Boot 4 모듈 분할: RestClient·RestClientCustomizer 가 web 스타터에서 빠졌다
     implementation("org.springframework.boot:spring-boot-starter-restclient")
+
+    // 차단기는 `@CircuitBreaker` 애노테이션으로 겁니다. 그 애스펙트와 설정 바인딩, Micrometer
+    // 등록이 전부 이 스타터에 들어 있습니다.
+    //
+    // AOP 스타터는 Boot 4 에서 `spring-boot-starter-aspectj` 로 **개명**됐습니다. 빠지면
+    // 애스펙트가 조용히 안 걸립니다 -- 컴파일도 ktlint 도 통과한 채로 차단기가 아무것도
+    // 안 하는 상태가 됩니다. `OutboundCircuitBreakerIT` 가 그 침묵을 깹니다.
+    implementation("io.github.resilience4j:resilience4j-spring-boot4:$resilience4jVersion")
+    implementation("org.springframework.boot:spring-boot-starter-aspectj")
     implementation("org.springframework.boot:spring-boot-starter-websocket")
     implementation("org.springframework.boot:spring-boot-starter-data-redis")
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")

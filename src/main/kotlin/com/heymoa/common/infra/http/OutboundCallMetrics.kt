@@ -1,17 +1,9 @@
 package com.heymoa.common.infra.http
 
 import io.micrometer.core.instrument.MeterRegistry
-import org.springframework.http.HttpHeaders
-import org.springframework.http.HttpStatus
 import org.springframework.http.client.ClientHttpResponse
 import org.springframework.stereotype.Component
-import java.net.ConnectException
-import java.net.NoRouteToHostException
-import java.net.SocketTimeoutException
 import java.net.URI
-import java.net.UnknownHostException
-import java.net.http.HttpConnectTimeoutException
-import java.net.http.HttpTimeoutException
 
 /**
  * 나가는 호출을 **상대별·결과별로** 셉니다.
@@ -19,6 +11,10 @@ import java.net.http.HttpTimeoutException
  * 로그는 이미 [OutboundHttpLoggingInterceptor] 가 남기고 있어 사고가 난 뒤에 세어 볼 수는
  * 있습니다. 없는 것은 **시계열**이고, 그래서 지금은 「어느 상대가 언제부터 얼마나 아픈가」에
  * 답할 수 없고 알람도 못 겁니다.
+ *
+ * **차단기가 안 막는 자리를 이것이 막습니다.** 차단기는 [OutboundOutcome.CLIENT_ERROR] 로
+ * 회로를 열지 않으므로, 우리 요청이 계속 틀리는 종류의 사고(APP-217 은 10시간 넘게 100%
+ * 4xx 였습니다)는 여기서만 보입니다.
  *
  * ## 레지스트리를 주입받는 이유
  *
@@ -34,62 +30,18 @@ import java.net.http.HttpTimeoutException
  *
  * ## 태그에 경로를 넣지 않습니다
  *
- * 상대는 **호스트까지**입니다. [OutboundHttpLoggingInterceptor.sanitize] 가 만드는 문자열에는
+ * 상대는 **호스트까지**입니다. [OutboundHttpLoggingInterceptor] 가 로그에 쓰는 문자열에는
  * 경로가 붙어 있고 그중에는 `/jobs/{jobId}` 처럼 식별자가 든 것이 있어, 그대로 태그에 쓰면
  * 잡 하나마다 계열이 하나씩 늡니다. 경로는 계속 로그가 남깁니다.
  */
 @Component
 class OutboundCallMetrics(private val registry: MeterRegistry) {
-    fun record(uri: URI, response: ClientHttpResponse) = count(uri, outcomeOf(response))
+    fun record(uri: URI, response: ClientHttpResponse) = count(uri, OutboundOutcome.of(response))
 
-    fun record(uri: URI, failure: Throwable) = count(uri, outcomeOf(failure))
+    fun record(uri: URI, failure: Throwable) = count(uri, OutboundOutcome.of(failure))
 
-    private fun count(uri: URI, outcome: Outcome) =
+    private fun count(uri: URI, outcome: OutboundOutcome) =
         registry.counter(CALLS, "target", targetOf(uri), "outcome", outcome.tag).increment()
-
-    /**
-     * **한도를 4xx 에서 갈라냅니다.** 둘은 대응이 정반대인데 상대마다 알리는 방식이 다릅니다 —
-     * pyannote 는 429, GitHub 은 403 이나 429 에 `Retry-After` 를 싣습니다. 그래서 상태 코드
-     * 하나로는 못 가르고 헤더를 같이 봅니다.
-     *
-     * Linear 는 한도 초과를 **200 이 아닌 400 의 본문**으로 알립니다. 본문은 여기서 못 읽습니다 —
-     * 읽으면 호출부가 못 읽습니다. 그 상대의 한도는 호출부가 판단할 일입니다.
-     */
-    private fun outcomeOf(response: ClientHttpResponse): Outcome {
-        val status = response.statusCode.value()
-        return when {
-            status == HttpStatus.TOO_MANY_REQUESTS.value() -> Outcome.THROTTLED
-            status >= HttpStatus.INTERNAL_SERVER_ERROR.value() -> Outcome.SERVER_ERROR
-            status < HttpStatus.BAD_REQUEST.value() -> Outcome.SUCCESS
-            response.headers.containsHeader(HttpHeaders.RETRY_AFTER) -> Outcome.THROTTLED
-            else -> Outcome.CLIENT_ERROR
-        }
-    }
-
-    /**
-     * 원인 사슬을 훑습니다. 던져지는 것이 감싸인 예외일 수 있어서입니다.
-     *
-     * **연결을 먼저 봅니다** — [HttpConnectTimeoutException] 이 [HttpTimeoutException] 을
-     * 상속하므로 순서를 뒤집으면 연결 타임아웃이 읽기 타임아웃으로 잡힙니다.
-     *
-     * 두 벌을 보는 이유는 이 저장소의 나가는 호출이 요청 factory 를 두 종류 쓰기 때문입니다.
-     * JDK 쪽은 `java.net.http` 예외를, `SimpleClientHttpRequestFactory` 쪽은
-     * [SocketTimeoutException] 을 냅니다.
-     */
-    private fun outcomeOf(failure: Throwable): Outcome {
-        generateSequence(failure) { if (it.cause === it) null else it.cause }.forEach {
-            when (it) {
-                is HttpConnectTimeoutException,
-                is ConnectException,
-                is UnknownHostException,
-                is NoRouteToHostException,
-                -> return Outcome.CONNECT_FAILURE
-
-                is HttpTimeoutException, is SocketTimeoutException -> return Outcome.TIMEOUT
-            }
-        }
-        return Outcome.ERROR
-    }
 
     /**
      * 호스트가 null 인 경우가 실제로 있습니다 — underscore 가 든 호스트명(compose 서비스명)에서
@@ -98,20 +50,6 @@ class OutboundCallMetrics(private val registry: MeterRegistry) {
     private fun targetOf(uri: URI): String = uri.host
         ?: uri.rawAuthority?.substringAfterLast('@')?.substringBefore(':')
         ?: UNKNOWN_TARGET
-
-    enum class Outcome(val tag: String) {
-        SUCCESS("success"),
-        CLIENT_ERROR("client_error"),
-
-        /** 상대가 「지금은 그만」이라고 한 것. 우리가 틀린 것이 아니다 */
-        THROTTLED("throttled"),
-        SERVER_ERROR("server_error"),
-        TIMEOUT("timeout"),
-        CONNECT_FAILURE("connect_failure"),
-
-        /** 위 어디에도 안 들어간 것. 이 칸이 늘면 분류를 다시 본다 */
-        ERROR("error"),
-    }
 
     companion object {
         const val CALLS = "outbound.calls"

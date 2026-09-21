@@ -5,6 +5,7 @@ import com.heymoa.diarization.infra.DiarizationProperties
 import com.heymoa.diarization.infra.pyannote.PyannoteApi
 import com.heymoa.diarization.infra.pyannote.dto.DiarizeApiRequest
 import com.heymoa.transcription.domain.CaptureContract
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.Clock
@@ -49,6 +50,17 @@ class AssembleDiarizationJobService(
         val claimed = state.claim() ?: return false
         runCatching { process(claimed) }
             .onFailure { failure ->
+                // **차단기가 막은 것은 실패가 아니라 「지금은 그만」이다.** 영구 실패로 마감하면
+                // 방금 만든 합본을 버리고 그 회의를 끝내 버린다 -- 30초 뒤면 될 일을. 잡을
+                // 그대로 두면 lease 가 만료되어 워치독이 다시 집는다.
+                if (failure is CallNotPermittedException) {
+                    log.warn(
+                        "화자 분리 제출이 차단되어 다음 주기로 미룹니다: jobId={}, target={}",
+                        claimed.jobId,
+                        failure.causingCircuitBreakerName,
+                    )
+                    return@onFailure
+                }
                 log.error("화자 분리 조립 실패: jobId={}", claimed.jobId, failure)
                 // **실패해도 확인 대기까지 보낸다.** 안 그러면 그 회의가 영영 멈춘다
                 state.finish(claimed.jobId, DiarizationOutcome.FAILED, failure.message ?: failure::class.simpleName)
