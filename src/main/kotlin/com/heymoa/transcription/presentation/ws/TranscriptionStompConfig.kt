@@ -5,7 +5,7 @@ import com.heymoa.note.presentation.ws.NoteTopicProperties
 import com.heymoa.note.presentation.ws.NoteTopicSubscriptionInterceptor
 import com.heymoa.transcription.infra.TranscriptionProperties
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean
-import org.springframework.boot.web.servlet.server.ServletWebServerFactory
+import org.springframework.boot.web.server.servlet.ServletWebServerFactory
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.messaging.simp.config.ChannelRegistration

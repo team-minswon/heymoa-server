@@ -5,7 +5,7 @@ import com.heymoa.common.presentation.api.security.oauth2.HttpCookieOAuth2Author
 import com.heymoa.common.presentation.api.security.oauth2.OAuth2AuthenticationFailureHandler
 import com.heymoa.common.presentation.api.security.oauth2.OAuth2AuthenticationSuccessHandler
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.boot.actuate.autoconfigure.security.servlet.EndpointRequest
+import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Profile
@@ -169,7 +169,7 @@ class SecurityConfig(
     }
 
     private fun jwtAuthenticationConverter(): Converter<Jwt, AbstractAuthenticationToken> = Converter { jwt ->
-        val userId = jwt.subject.takeIf { it.isNotBlank() }
+        val userId = jwt.subject?.takeIf { it.isNotBlank() }
             ?: throw IllegalArgumentException("JWT subject가 올바르지 않습니다.")
         UserAuthenticationToken.authenticated(userId)
     }
