@@ -32,18 +32,18 @@ class TranscriptionAcceptanceTest(private val 노트: NoteSteps, private val 전
 
             // 업체가 비확정으로만 보낸 구간이다 — 확정 토막은 비어 있고 키는 그대로 나간다.
             연결.받는다("partial").let {
-                assertThat(it["confirmedText"].asText()).isEmpty()
-                assertThat(it["pendingText"].asText()).isEqualTo("오늘 ")
+                assertThat(it["confirmedText"].asString()).isEmpty()
+                assertThat(it["pendingText"].asString()).isEqualTo("오늘 ")
             }
             연결.받는다("partial").let {
-                assertThat(it["confirmedText"].asText()).isEmpty()
-                assertThat(it["pendingText"].asText()).isEqualTo("오늘 회의")
+                assertThat(it["confirmedText"].asString()).isEmpty()
+                assertThat(it["pendingText"].asString()).isEqualTo("오늘 회의")
             }
 
             // 브라우저가 확정 시점을 정하지 않는다 (APP-416). 남은 오디오는 stop 이 확정한다
             연결.끝낸다()
             assertThat(연결.받는다("final")["startedAtMs"].asLong()).isZero()
-            assertThat(연결.받는다("completed")["sessionId"].asText()).isEqualTo(세션ID)
+            assertThat(연결.받는다("completed")["sessionId"].asString()).isEqualTo(세션ID)
         }
 
         전사.세션이_상태가_되기를_기다린다(사용자, 세션ID, "COMPLETED")

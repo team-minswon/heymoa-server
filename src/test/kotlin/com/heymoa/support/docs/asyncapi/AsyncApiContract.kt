@@ -1,15 +1,15 @@
 package com.heymoa.support.docs.asyncapi
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
-import com.fasterxml.jackson.module.kotlin.registerKotlinModule
 import org.assertj.core.api.Assertions.assertThat
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
+import tools.jackson.dataformat.yaml.YAMLMapper
+import tools.jackson.module.kotlin.kotlinModule
 import java.nio.file.Path
 import kotlin.io.path.readText
 
 class AsyncApiContract private constructor(private val root: JsonNode) {
-    private val objectMapper = ObjectMapper()
+    private val objectMapper = JsonMapper()
     private val schemaAssertion = JsonSchemaAssertion(root)
 
     fun messageExample(messageName: String): JsonNode = message(messageName)
@@ -48,7 +48,7 @@ class AsyncApiContract private constructor(private val root: JsonNode) {
     fun binaryMaxLength(messageName: String): Int = message(messageName).path("payload").path("maxLength").asInt()
 
     fun assertChannelAddress(channelName: String, expected: String) {
-        assertThat(root.at("/channels/$channelName/address").asText()).isEqualTo(expected)
+        assertThat(root.at("/channels/$channelName/address").asString()).isEqualTo(expected)
     }
 
     private fun message(messageName: String): JsonNode = root.at("/components/messages/$messageName")
@@ -59,7 +59,7 @@ class AsyncApiContract private constructor(private val root: JsonNode) {
         const val PCM_SAMPLE_BYTES = 2
 
         fun load(path: Path = Path.of("asyncapi.yml")): AsyncApiContract = AsyncApiContract(
-            ObjectMapper(YAMLFactory()).registerKotlinModule().readTree(path.readText()),
+            YAMLMapper.builder().addModule(kotlinModule()).build().readTree(path.readText()),
         )
     }
 }

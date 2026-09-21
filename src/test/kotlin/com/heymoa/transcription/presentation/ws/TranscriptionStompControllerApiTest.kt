@@ -48,7 +48,7 @@ class TranscriptionStompControllerApiTest(
         val outsider = fixtures.memberWithNote()
         val sessionId = createSession(owner.note, accessToken(owner.user))
         connect(sessionId, accessToken(outsider.user), ALLOWED_ORIGIN).use { rejected ->
-            assertThat(rejected.await("error")["code"].asText()).isEqualTo("STT_CONNECTION_FAILED")
+            assertThat(rejected.await("error")["code"].asString()).isEqualTo("STT_CONNECTION_FAILED")
         }
     }
 
@@ -60,7 +60,7 @@ class TranscriptionStompControllerApiTest(
         connect(sessionId, token, ALLOWED_ORIGIN).use { first ->
             first.await("connected")
             connect(sessionId, token, ALLOWED_ORIGIN).use { rejected ->
-                assertThat(rejected.await("error")["code"].asText()).isEqualTo("STT_CONNECTION_FAILED")
+                assertThat(rejected.await("error")["code"].asString()).isEqualTo("STT_CONNECTION_FAILED")
                 assertThat(first.messages).isEmpty()
             }
         }
@@ -77,7 +77,7 @@ class TranscriptionStompControllerApiTest(
                 socket.await("connected")
                 socket.sendAudio(sessionId, invalidAudio)
 
-                assertThat(socket.await("error")["code"].asText()).isEqualTo("INVALID_AUDIO_FRAME")
+                assertThat(socket.await("error")["code"].asString()).isEqualTo("INVALID_AUDIO_FRAME")
                 awaitStatus(sessionId, token, "INTERRUPTED", "CLIENT_PROTOCOL_ERROR")
             }
         }
@@ -102,7 +102,7 @@ class TranscriptionStompControllerApiTest(
         socket.close()
 
         awaitStatus(sessionId, token, "INTERRUPTED", "CLIENT_DISCONNECTED")
-        assertThat(segmentJpaRepository.existsById(final["segmentId"].asText())).isTrue()
+        assertThat(segmentJpaRepository.existsById(final["segmentId"].asString())).isTrue()
     }
 
     @Test
@@ -116,7 +116,7 @@ class TranscriptionStompControllerApiTest(
             socket.sendAudio(sessionId, byteArrayOf(0, 0))
             MockSoniox.server.emitError(500, "upstream failed")
 
-            assertThat(socket.await("error")["code"].asText()).isEqualTo("STT_TRANSCRIPTION_FAILED")
+            assertThat(socket.await("error")["code"].asString()).isEqualTo("STT_TRANSCRIPTION_FAILED")
             awaitStatus(sessionId, token, "INTERRUPTED", "STT_PROVIDER_ERROR")
         }
     }

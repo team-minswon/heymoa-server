@@ -1,6 +1,5 @@
 package com.heymoa.project.presentation.api
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.project.application.ProjectAnalysisRequestRepository
 import com.heymoa.project.application.ProjectConceptSummaryQueryDao
 import com.heymoa.project.application.ProjectConceptSummaryRepository
@@ -18,6 +17,8 @@ import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.node.ObjectNode
 import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
@@ -84,8 +85,8 @@ class ProjectAnalysisCallbackControllerApiTest(
             receipts.read(input.requestId, fixture("receipt")),
         )
         val callback = fixture("callback")
-        val invalid = mapper.readTree(callback).deepCopy<com.fasterxml.jackson.databind.node.ObjectNode>()
-        (invalid["result"]["statements"][0]["sources"][0] as com.fasterxml.jackson.databind.node.ObjectNode)
+        val invalid = mapper.readTree(callback).deepCopy()
+        (invalid["result"]["statements"][0]["sources"][0] as tools.jackson.databind.node.ObjectNode)
             .put("revision", 2)
         given().header("X-Internal-Token", "test-internal-token").body(invalid.toString())
             .post("/internal/v1/callbacks/project-analyses/${input.requestId}").then().statusCode(400)
@@ -108,7 +109,7 @@ class ProjectAnalysisCallbackControllerApiTest(
         assertThat(stored?.status).isEqualTo(ProjectConceptSummaryStatus.SUCCEEDED)
         assertThat(stored?.lastSuccess?.resultVersion).isEqualTo("0RJATYBKBNZWN")
         assertThat(stored?.lastSuccess?.summary?.statements?.single()?.sources?.single()?.revision).isEqualTo(1L)
-        val conflict = mapper.readTree(callback).deepCopy<com.fasterxml.jackson.databind.node.ObjectNode>()
+        val conflict = (mapper.readTree(callback).deepCopy() as ObjectNode)
             .put("inputVersion", "different-input")
         given().header("X-Internal-Token", "test-internal-token").body(conflict.toString())
             .post("/internal/v1/callbacks/project-analyses/${input.requestId}").then().statusCode(409)

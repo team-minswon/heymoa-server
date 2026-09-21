@@ -1,12 +1,12 @@
 package com.heymoa.transcription.presentation.ws
 
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.asyncapi.AsyncApiContract
 import com.heymoa.transcription.presentation.ws.dto.TranscriptionErrorCode
 import com.heymoa.transcription.presentation.ws.dto.TranscriptionServerMessage
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import tools.jackson.module.kotlin.jacksonObjectMapper
 
 class TranscriptionWebSocketDocsTest {
     private val objectMapper = jacksonObjectMapper()

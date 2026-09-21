@@ -1,6 +1,5 @@
 package com.heymoa.common.presentation.api.security.oauth2
 
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
@@ -8,6 +7,7 @@ import jakarta.servlet.http.Cookie
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest
+import tools.jackson.module.kotlin.jacksonObjectMapper
 
 private const val AUTH_COOKIE = "oauth2_auth_request"
 private const val RETURN_TO_COOKIE = "oauth2_return_to"

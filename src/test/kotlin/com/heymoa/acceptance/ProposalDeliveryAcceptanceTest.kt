@@ -2,8 +2,6 @@
 
 package com.heymoa.acceptance
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.support.acceptance.AbstractAcceptanceTest
 import com.heymoa.support.acceptance.ProposalSteps
 import com.heymoa.support.acceptance.후보원장준비
@@ -11,6 +9,8 @@ import com.heymoa.support.fixture.TestTsid
 import com.heymoa.support.stomp.NoteTopicSocket
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.ObjectMapper
 
 class ProposalDeliveryAcceptanceTest(private val 후보: ProposalSteps, private val objectMapper: ObjectMapper) :
     AbstractAcceptanceTest() {
@@ -29,10 +29,10 @@ class ProposalDeliveryAcceptanceTest(private val 후보: ProposalSteps, private 
                 .isEqualTo(objectMapper.valueToTree<JsonNode>(정본.getMap<String, Any?>("data.proposals[0]")))
             assertThat(범위.path("range"))
                 .isEqualTo(objectMapper.valueToTree<JsonNode>(정본.getMap<String, Any?>("data.runs[0]")))
-            assertThat(변경.at("/proposal/revisionSource").asText()).isEqualTo("LIVE")
+            assertThat(변경.at("/proposal/revisionSource").asString()).isEqualTo("LIVE")
             assertThat(변경.at("/proposal/closeReason").isNull).isTrue()
             assertThat(변경.at("/proposal/resolvesProposalId").isNull).isTrue()
-            assertThat(범위.path("occurredAt").asText()).isEqualTo(범위.at("/range/appliedAt").asText())
+            assertThat(범위.path("occurredAt").asString()).isEqualTo(범위.at("/range/appliedAt").asString())
         }
     }
 
@@ -44,7 +44,7 @@ class ProposalDeliveryAcceptanceTest(private val 후보: ProposalSteps, private 
             후보.후보를_적용한다(준비, "dedup-create", 0, 3, listOf(createDelta(준비, "첫 결정", 1)))
             val revision1 = proposalEvent(토픽)
             val run1 = runEvent(토픽, "dedup-create")
-            val proposalId = revision1.at("/proposal/proposalId").asText()
+            val proposalId = revision1.at("/proposal/proposalId").asString()
 
             후보.후보를_적용한다(
                 준비,
@@ -57,26 +57,26 @@ class ProposalDeliveryAcceptanceTest(private val 후보: ProposalSteps, private 
             val run2 = runEvent(토픽, "dedup-amend")
 
             val publicUnique = listOf(revision2, revision2, revision1).distinctBy {
-                it.at("/proposal/proposalId").asText() to it.at("/proposal/revision").asLong()
+                it.at("/proposal/proposalId").asString() to it.at("/proposal/revision").asLong()
             }
-            val reduced = publicUnique.groupBy { it.at("/proposal/proposalId").asText() }
+            val reduced = publicUnique.groupBy { it.at("/proposal/proposalId").asString() }
                 .mapValues { (_, events) -> events.maxBy { it.at("/proposal/revision").asLong() } }
                 .getValue(proposalId)
 
             assertThat(publicUnique).hasSize(2)
             assertThat(reduced.path("proposal")).isEqualTo(restSnapshot(준비).at("/data/proposals/0"))
             assertThat(reduced.at("/proposal/revision").asLong()).isEqualTo(2)
-            assertThat(listOf(run2, run2, run1).distinctBy { it.at("/range/runId").asText() }).hasSize(2)
+            assertThat(listOf(run2, run2, run1).distinctBy { it.at("/range/runId").asString() }).hasSize(2)
         }
     }
 
     private fun proposalEvent(socket: NoteTopicSocket): JsonNode =
-        socket.await(predicate = { it.path("type").asText() == "proposal.changed" })
+        socket.await(predicate = { it.path("type").asString() == "proposal.changed" })
 
     private fun runEvent(socket: NoteTopicSocket, runId: String): JsonNode = socket.await(
         predicate = {
-            it.path("type").asText() == "transcript-analysis-run.applied" &&
-                it.at("/range/runId").asText() == TestTsid.of(runId)
+            it.path("type").asString() == "transcript-analysis-run.applied" &&
+                it.at("/range/runId").asString() == TestTsid.of(runId)
         },
     )
 

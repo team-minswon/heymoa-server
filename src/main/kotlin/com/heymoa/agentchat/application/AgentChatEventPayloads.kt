@@ -1,11 +1,11 @@
 package com.heymoa.agentchat.application
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.ObjectMapper
 
 /**
  * ai 가 낸 프레임에서 **우리가 굳혀야 할 값만** 꺼낸다.
@@ -31,11 +31,13 @@ class AgentChatEventPayloads(private val objectMapper: ObjectMapper) {
      * 흐른 문장과 굳은 행이 달라져, 새로고침 전후로 문장 경계가 바뀐다.
      */
     fun thinkingText(dataJson: String): String? = parse(EVENT_THINKING_DELTA, dataJson)?.path("text")
-        // **문자열 노드인지 먼저 본다.** `asText()` 는 `null`·숫자·불리언을 "null"·"123"·
-        // "true" 로 **바꿔서** 돌려주고, 그 문자열은 공백이 아니라 엔티티 불변식도 통과한다 —
+        // **문자열 노드인지 먼저 본다.** `asString()` 은 숫자·불리언을 "123"·"true" 로
+        // **바꿔서** 돌려주고, 그 문자열은 공백이 아니라 엔티티 불변식도 통과한다 —
         // 새로고침 뒤 가짜 문장이 과정 레일에 선다.
-        ?.takeIf { it.isTextual }
-        ?.asText()
+        // (Jackson 3 부터 `null` 노드는 "null" 이 아니라 "" 를 준다. 그래도 이 가드가 필요한 것은
+        //  숫자·불리언 때문이다.)
+        ?.takeIf { it.isString }
+        ?.asString()
         ?.takeIf { it.isNotBlank() }
 
     /**
@@ -43,8 +45,8 @@ class AgentChatEventPayloads(private val objectMapper: ObjectMapper) {
      * 느슨하면 공백 답이 정산 안에서 던져 턴이 굳지 못한다. 없거나 비면 null 이고 정산이 실패로 접는다.
      */
     fun content(dataJson: String): String? = parse(EVENT_MESSAGE_END, dataJson)?.path("content")
-        ?.takeIf { it.isTextual }
-        ?.asText()
+        ?.takeIf { it.isString }
+        ?.asString()
         ?.takeIf { it.isNotBlank() }
 
     /**
@@ -75,12 +77,12 @@ class AgentChatEventPayloads(private val objectMapper: ObjectMapper) {
      * 계약은 외부 식별자를 **13자리 TSID** 로 못박고 있다(`rules/api-contract`).
      */
     private fun refOf(each: JsonNode): ScopeRef? {
-        val kind = kindOf(each.path("kind").asText(null))
-        // **문자열 노드인지 먼저 본다.** `asText()` 는 숫자를 그대로 문자열로 바꿔서,
+        val kind = kindOf(each.path("kind").asString(null))
+        // **문자열 노드인지 먼저 본다.** `asString()` 은 숫자를 그대로 문자열로 바꿔서,
         // `1234567890123` 이 13자리를 채우고 정규식을 지나간다 — 타입을 어긴 값이 굳는다.
-        val id = each.path("id").takeIf { it.isTextual }?.asText()
+        val id = each.path("id").takeIf { it.isString }?.asString()
         if (kind == null || id == null || !TSID.matches(id)) {
-            log.warn("message_end.refs 항목을 버립니다: kind={}, idLength={}", each.path("kind").asText(null), id?.length)
+            log.warn("message_end.refs 항목을 버립니다: kind={}, idLength={}", each.path("kind").asString(null), id?.length)
             return null
         }
         return ScopeRef(kind, id)

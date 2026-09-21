@@ -1,8 +1,5 @@
 package com.heymoa.project.application
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.node.ObjectNode
 import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
@@ -29,6 +26,9 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.node.ObjectNode
 import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -92,7 +92,7 @@ class ReceiveProjectSummaryCallbackServiceIT(
         val callback = success(id, f.projectId)
         val statement = callback["result"]["statements"][0] as ObjectNode
         val source = mapper.createObjectNode().put("type", "APPROVED").apply {
-            set<ObjectNode>(
+            set(
                 "item",
                 mapper.createObjectNode().put("type", "APPROVED").put("itemId", item.itemId).put("revision", 1L),
             )
@@ -131,7 +131,7 @@ class ReceiveProjectSummaryCallbackServiceIT(
         }
         record(id, receipts.read(id, receipt.toString()))
         assertThat(summaries.findByProjectId(f.projectId)?.status).isEqualTo(ProjectConceptSummaryStatus.SUCCEEDED)
-        assertThat(summaryViews.find(f.projectId)?.lastSuccess?.runId).isEqualTo(callback["runId"].textValue())
+        assertThat(summaryViews.find(f.projectId)?.lastSuccess?.runId).isEqualTo(callback["runId"].stringValue())
         assertThat(mapper.readTree(requests.findById(id)?.callbackBody)).isEqualTo(callback)
         val conflict = callback.deepCopy().put("inputVersion", "different-input")
         assertThatThrownBy { receive(id, conflict) }.isInstanceOf(ProjectKnowledgeConflictException::class.java)
@@ -174,7 +174,7 @@ class ReceiveProjectSummaryCallbackServiceIT(
                 put("outcome", "FAILED")
                 putNull("resultVersion")
                 putNull("result")
-                set<ObjectNode>(
+                set(
                     "error",
                     mapper.createObjectNode().put("code", "INVALID_OUTPUT").put("message", "합성 실패"),
                 )
@@ -211,7 +211,7 @@ class ReceiveProjectSummaryCallbackServiceIT(
         val stored = mapper.readTree(requests.findById(id)?.callbackBody)
         assertThat(stored).isIn(first, second)
         assertThat(summaryViews.find(f.projectId)?.lastSuccess?.resultVersion)
-            .isEqualTo(stored["resultVersion"].textValue())
+            .isEqualTo(stored["resultVersion"].stringValue())
     }
 
     private fun receive(requestId: String, callback: JsonNode) {

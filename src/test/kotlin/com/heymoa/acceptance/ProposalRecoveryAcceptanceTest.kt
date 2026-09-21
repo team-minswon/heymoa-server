@@ -2,8 +2,6 @@
 
 package com.heymoa.acceptance
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.support.acceptance.AbstractAcceptanceTest
 import com.heymoa.support.acceptance.ProposalSteps
 import com.heymoa.support.acceptance.후보원장준비
@@ -12,6 +10,8 @@ import com.heymoa.support.stomp.NoteTopicSocket
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.RepeatedTest
 import org.junit.jupiter.api.Test
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.ObjectMapper
 import java.time.Duration
 
 class ProposalRecoveryAcceptanceTest(private val 후보: ProposalSteps, private val objectMapper: ObjectMapper) :
@@ -32,7 +32,7 @@ class ProposalRecoveryAcceptanceTest(private val 후보: ProposalSteps, private 
         후보.후보를_적용한다(준비, "recovery-create", 0, 3, listOf(createDelta(준비, "첫 결정", 1)))
         val revision1 = proposalEvent(첫토픽)
         runEvent(첫토픽, "recovery-create")
-        val proposalId = revision1.at("/proposal/proposalId").asText()
+        val proposalId = revision1.at("/proposal/proposalId").asString()
         첫토픽.close()
 
         후보.후보를_적용한다(
@@ -69,23 +69,23 @@ class ProposalRecoveryAcceptanceTest(private val 후보: ProposalSteps, private 
             후보.후보를_적용한다(준비, "reaffirm-create", 0, 3, listOf(createDelta(준비, "첫 결정", 1)))
             val create = proposalEvent(토픽)
             runEvent(토픽, "reaffirm-create")
-            val proposalId = create.at("/proposal/proposalId").asText()
+            val proposalId = create.at("/proposal/proposalId").asString()
 
             후보.후보를_적용한다(준비, "reaffirm-existing", 3, 6, listOf(reaffirmDelta(준비, proposalId, 1, 4)))
             val run = runEvent(토픽, "reaffirm-existing")
 
             assertThat(토픽.poll(Duration.ofMillis(300))).isNull()
-            assertThat(run.at("/range/applyStatus").asText()).isEqualTo("APPLIED")
+            assertThat(run.at("/range/applyStatus").asString()).isEqualTo("APPLIED")
 
             val head = restSnapshot(준비).at("/data/proposals/0")
             assertThat(head.path("revision").asLong()).isEqualTo(1)
             assertThat(head.path("lastEvidenceSequence").asLong()).isEqualTo(4)
-            assertThat(head.path("citations").map { it.path("sequence").asLong() }).containsExactly(1, 4)
+            assertThat(head.path("citations").values().map { it.path("sequence").asLong() }).containsExactly(1, 4)
 
             val history = historySnapshot(준비, proposalId).at("/data/revisions")
             assertThat(history).hasSize(1)
             assertThat(history[0].path("lastEvidenceSequence").asLong()).isEqualTo(4)
-            assertThat(history[0].path("citations").map { it.path("sequence").asLong() }).containsExactly(1, 4)
+            assertThat(history[0].path("citations").values().map { it.path("sequence").asLong() }).containsExactly(1, 4)
         }
     }
 
@@ -97,7 +97,7 @@ class ProposalRecoveryAcceptanceTest(private val 후보: ProposalSteps, private 
             후보.후보를_적용한다(준비, "membership-create", 0, 3, listOf(createDelta(준비, "첫 결정", 1)))
             val create = proposalEvent(토픽)
             runEvent(토픽, "membership-create")
-            val proposalId = create.at("/proposal/proposalId").asText()
+            val proposalId = create.at("/proposal/proposalId").asString()
 
             후보.추방한다(준비)
             val listError = 후보.후보_목록을_조회한다(준비.멤버, 준비.노트ID).statusCode(404).extract().body().asString()
@@ -125,12 +125,12 @@ class ProposalRecoveryAcceptanceTest(private val 후보: ProposalSteps, private 
     }
 
     private fun proposalEvent(socket: NoteTopicSocket): JsonNode =
-        socket.await(predicate = { it.path("type").asText() == "proposal.changed" })
+        socket.await(predicate = { it.path("type").asString() == "proposal.changed" })
 
     private fun runEvent(socket: NoteTopicSocket, runId: String): JsonNode = socket.await(
         predicate = {
-            it.path("type").asText() == "transcript-analysis-run.applied" &&
-                it.at("/range/runId").asText() == TestTsid.of(runId)
+            it.path("type").asString() == "transcript-analysis-run.applied" &&
+                it.at("/range/runId").asString() == TestTsid.of(runId)
         },
     )
 

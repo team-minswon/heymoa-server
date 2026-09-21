@@ -1,6 +1,5 @@
 package com.heymoa.outbox.infra.sqs
 
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.heymoa.outbox.application.Destination
 import com.heymoa.outbox.application.OutboxMessage
 import com.heymoa.outbox.application.ProduceMessageCommand
@@ -23,6 +22,7 @@ import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider
 import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.sqs.SqsAsyncClient
 import software.amazon.awssdk.services.sqs.model.QueueAttributeName
+import tools.jackson.module.kotlin.jacksonMapperBuilder
 import java.net.URI
 import java.time.Duration
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -144,7 +144,7 @@ class SqsRoundTripIT {
 
     private fun dlqUrl(url: String) = "$url-dlq"
 
-    private fun converter() = SqsMessagingMessageConverter().apply { setObjectMapper(jacksonObjectMapper()) }
+    private fun converter() = SqsMessagingMessageConverter(jacksonMapperBuilder().build())
 
     private fun visible(url: String): Int = client.getQueueAttributes {
         it.queueUrl(url).attributeNames(QueueAttributeName.APPROXIMATE_NUMBER_OF_MESSAGES)

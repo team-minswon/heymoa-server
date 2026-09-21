@@ -3,7 +3,6 @@ package com.heymoa.project.presentation.api
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
-import com.fasterxml.jackson.databind.node.ObjectNode
 import com.heymoa.project.application.ReceiveProjectSummaryCallbackService
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
@@ -25,7 +24,7 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.verify
 import org.junit.jupiter.api.Test
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post
@@ -38,6 +37,7 @@ import org.springframework.restdocs.snippet.Snippet
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import tools.jackson.databind.node.ObjectNode
 
 @WebMvcTest(ProjectAnalysisCallbackController::class)
 @Import(ProjectAnalysisCallbackReader::class, ProjectAnalysisResponseReader::class)
@@ -215,9 +215,11 @@ class ProjectAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
             .docsField(JsonFieldType.STRING, optional = true, contractRequired = true, minLength = 1),
     )
 
-    private fun success(): ObjectNode = objectMapper.readTree(
-        requireNotNull(javaClass.getResource("/fixtures/project-summary-exchange/callback.json")).readText(),
-    ).deepCopy<ObjectNode>().apply {
+    private fun success(): ObjectNode = (
+        objectMapper.readTree(
+            requireNotNull(javaClass.getResource("/fixtures/project-summary-exchange/callback.json")).readText(),
+        ).deepCopy() as ObjectNode
+        ).apply {
         put("requestId", DocsFixtures.ANALYSIS_ID)
         put("projectId", DocsFixtures.PROJECT_ID)
         put("runId", DocsFixtures.NOTE_ID)

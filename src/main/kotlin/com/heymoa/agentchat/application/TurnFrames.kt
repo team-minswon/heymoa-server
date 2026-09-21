@@ -1,8 +1,8 @@
 package com.heymoa.agentchat.application
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
+import tools.jackson.databind.ObjectMapper
 
 /**
  * 정산이 스트림을 읽는 규칙 셋. 상태가 없어 순수 함수로 둔다 — 구간 경계가 틀리면 승인 있는
@@ -44,8 +44,8 @@ object TurnFrames {
 
     private fun deltaOf(data: String): String? = runCatching { json.readTree(data).path("delta") }
         .getOrNull()
-        ?.takeIf { it.isTextual }
-        ?.asText()
+        ?.takeIf { it.isString }
+        ?.asString()
 
     const val EVENT_MESSAGE_END = "message_end"
     const val EVENT_ERROR = "error"

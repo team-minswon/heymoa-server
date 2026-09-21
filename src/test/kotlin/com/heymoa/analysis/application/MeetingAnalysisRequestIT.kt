@@ -1,8 +1,5 @@
 package com.heymoa.analysis.application
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.node.ObjectNode
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
 import com.heymoa.common.application.exception.AiResultInvalidException
 import com.heymoa.note.application.NoteRepository
@@ -29,6 +26,9 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.node.ObjectNode
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 
@@ -103,7 +103,7 @@ class MeetingAnalysisRequestIT(
         )
         exportRequest("unknown-order.json", legacy.toString())
         assertThat(legacy["inputs"]["read"]["applyOrderKnown"].booleanValue()).isFalse()
-        assertThat(legacy["inputs"]["read"]["applies"].single()["status"].textValue()).isEqualTo("REJECTED_INVALID")
+        assertThat(legacy["inputs"]["read"]["applies"].single()["status"].stringValue()).isEqualTo("REJECTED_INVALID")
     }
 
     @Test
@@ -163,9 +163,9 @@ class MeetingAnalysisRequestIT(
         val relations = callback["regions"][0] as ObjectNode
         relations.remove("error")
         relations.put("status", "SUCCEEDED").put("resultVersion", TestTsid.of("relations"))
-        relations.set<JsonNode>("result", mapper.readTree("""{"contexts":[],"relations":[]}"""))
+        relations.set("result", mapper.readTree("""{"contexts":[],"relations":[]}"""))
         val invalid = callback.deepCopy()
-        (invalid["regions"][0]["result"] as ObjectNode).set<JsonNode>(
+        (invalid["regions"][0]["result"] as ObjectNode).set(
             "contexts",
             mapper.readTree(
                 """[{"proposal":{"proposalId":"0000000000001","revision":1},"explanation":"근거","citations":[],"judgment":"PROPOSED"}]""",
@@ -175,10 +175,10 @@ class MeetingAnalysisRequestIT(
         assertThat(requests.findById(id)?.callbackBody).isNull()
         receive(id, callback)
         assertThat(
-            mapper.readTree(requests.findById(id)?.callbackBody)["regions"][0]["status"].textValue(),
+            mapper.readTree(requests.findById(id)?.callbackBody)["regions"][0]["status"].stringValue(),
         ).isEqualTo("SUCCEEDED")
         assertThat(
-            mapper.readTree(requests.findById(id)?.callbackBody)["regions"][1]["status"].textValue(),
+            mapper.readTree(requests.findById(id)?.callbackBody)["regions"][1]["status"].stringValue(),
         ).isEqualTo("FAILED")
     }
 
@@ -244,7 +244,7 @@ class MeetingAnalysisRequestIT(
         exportRequest("proposals-meeting.json", body)
         val input = mapper.readTree(body)["inputs"]
         assertThat(input["proposals"].size()).isEqualTo(2)
-        assertThat(input["proposals"][0]["citations"][0]["segmentId"].textValue()).isEqualTo(segment.id)
+        assertThat(input["proposals"][0]["citations"][0]["segmentId"].stringValue()).isEqualTo(segment.id)
         assertThat(input["read"]["applyOrderKnown"].booleanValue()).isTrue()
         val callback = response(body, true)
         val region = callback["regions"][0] as ObjectNode
@@ -253,8 +253,8 @@ class MeetingAnalysisRequestIT(
         val result = region.putObject("result")
         result.putArray("contexts")
         val relation = result.putArray("relations").addObject()
-        relation.set<JsonNode>("source", input["proposals"][0]["reference"])
-        relation.set<JsonNode>("target", input["proposals"][1]["reference"])
+        relation.set("source", input["proposals"][0]["reference"])
+        relation.set("target", input["proposals"][1]["reference"])
         relation.put("kind", "FUTURE_AI_KIND").put("definitionVersion", 7).put("label", "생성 당시 이름")
             .put("judgment", "PROPOSED").put("reason", "원본에 근거한 제안")
         relation.putArray("citations").add(segment.id)
@@ -293,27 +293,27 @@ class MeetingAnalysisRequestIT(
 
         val body = mapper.readTree(capture(fixture.userId, fixture.noteId, TestTsid.of("label-first")))
 
-        assertThat(body["workspaceId"].textValue()).isEqualTo(fixture.workspaceId)
-        assertThat(body["requestedBy"].textValue()).isEqualTo(fixture.userId)
+        assertThat(body["workspaceId"].stringValue()).isEqualTo(fixture.workspaceId)
+        assertThat(body["requestedBy"].stringValue()).isEqualTo(fixture.userId)
         assertThat(
-            body["requestedRegions"].map {
-                it.textValue()
+            body["requestedRegions"].values().map {
+                it.stringValue()
             },
         ).containsExactly("RELATIONS", "EVALUATION", "SUMMARY")
         val input = body["inputs"]
         val utterance = input["utterances"].single()
-        assertThat(utterance["speakerId"].textValue()).isEqualTo("label:S1")
+        assertThat(utterance["speakerId"].stringValue()).isEqualTo("label:S1")
         assertThat(utterance["startedAtMs"].longValue()).isEqualTo(1_500)
-        assertThat(input["speakers"].single()["name"].textValue()).isEqualTo(fixture.user.name)
+        assertThat(input["speakers"].single()["name"].stringValue()).isEqualTo(fixture.user.name)
         val person = input["participants"].single()
-        assertThat(person["type"].textValue()).isEqualTo("USER")
-        assertThat(person["id"].textValue()).isEqualTo(fixture.userId)
-        assertThat(person["name"].textValue()).isEqualTo(fixture.user.name)
+        assertThat(person["type"].stringValue()).isEqualTo("USER")
+        assertThat(person["id"].stringValue()).isEqualTo(fixture.userId)
+        assertThat(person["name"].stringValue()).isEqualTo(fixture.user.name)
         val agendaInput = input["agendas"].single()
-        assertThat(agendaInput["agendaId"].textValue()).isEqualTo(agenda.id)
-        assertThat(agendaInput["content"].textValue()).isEqualTo("배포 일정")
+        assertThat(agendaInput["agendaId"].stringValue()).isEqualTo(agenda.id)
+        assertThat(agendaInput["content"].stringValue()).isEqualTo("배포 일정")
         val endedAt = requireNotNull(requireNotNull(notes.findById(fixture.noteId)).meetingEndedAt)
-        assertThat(input["analysisDate"].textValue())
+        assertThat(input["analysisDate"].stringValue())
             .isEqualTo(endedAt.atZone(java.time.ZoneId.of("Asia/Seoul")).toLocalDate().toString())
         assertThat(input["approvalVersion"].longValue())
             .isEqualTo(requireNotNull(projectRepository.findById(fixture.projectId)).approvalVersion)

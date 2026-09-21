@@ -1,6 +1,6 @@
 package com.heymoa.support.fixture
 
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import tools.jackson.module.kotlin.jacksonObjectMapper
 
 /** 스트림 엔트리 하나. `event` 와 `data` 두 필드다. */
 data class Frame(val name: String, val data: String)

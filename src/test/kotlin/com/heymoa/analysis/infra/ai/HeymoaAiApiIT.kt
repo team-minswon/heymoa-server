@@ -6,7 +6,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.springframework.boot.http.client.ClientHttpRequestFactorySettings
+import org.springframework.boot.http.client.HttpClientSettings
 import org.springframework.web.client.RestClient
 import java.net.URI
 
@@ -38,7 +38,7 @@ class HeymoaAiApiIT {
                 callbackBaseUrl = URI("http://server.test"),
             ),
         )
-        val factory = HeymoaAiClientConfig().heymoaAiRequestFactory(ClientHttpRequestFactorySettings.defaults())
+        val factory = HeymoaAiClientConfig().heymoaAiRequestFactory(HttpClientSettings.defaults())
         return HeymoaAiApiConfig().heymoaAiApi(RestClient.builder(), properties, factory)
     }
 

@@ -1,6 +1,5 @@
 package com.heymoa.support.docs
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.common.infra.AuthProperties
 import com.heymoa.common.presentation.api.GlobalExceptionHandler
 import com.heymoa.common.presentation.api.security.AppResponseWriter
@@ -20,6 +19,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.web.context.WebApplicationContext
+import tools.jackson.databind.ObjectMapper
 
 @ActiveProfiles("test")
 @EnableConfigurationProperties(AuthProperties::class)

@@ -1,6 +1,5 @@
 package com.heymoa.project.application
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
 import com.heymoa.project.domain.ProjectConceptSummaryStatus
@@ -13,6 +12,7 @@ import okhttp3.mockwebserver.MockResponse
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import tools.jackson.databind.ObjectMapper
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
@@ -54,7 +54,7 @@ class CaptureProjectSummaryRequestServiceIT(
         fixtures.description(f.projectId, "회의에서 합의한 업무를 추적합니다.")
         val id = TSID.Factory.getTsid().toString()
         val body = capture(f.userId, f.workspaceId, f.projectId, id, 1, 0)
-        assertThat(mapper.readTree(body)["inputs"].fieldNames().asSequence().toList()).containsExactly("project")
+        assertThat(mapper.readTree(body)["inputs"].propertyNames().asSequence().toList()).containsExactly("project")
         val runId = TSID.Factory.getTsid().toString()
         val receipt = mapper.writeValueAsString(
             mapOf(

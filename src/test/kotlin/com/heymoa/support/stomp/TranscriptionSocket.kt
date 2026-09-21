@@ -1,13 +1,11 @@
 package com.heymoa.support.stomp
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
 import org.springframework.core.env.Environment
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.messaging.converter.ByteArrayMessageConverter
 import org.springframework.messaging.converter.CompositeMessageConverter
-import org.springframework.messaging.converter.MappingJackson2MessageConverter
+import org.springframework.messaging.converter.JacksonJsonMessageConverter
 import org.springframework.messaging.simp.stomp.StompFrameHandler
 import org.springframework.messaging.simp.stomp.StompHeaders
 import org.springframework.messaging.simp.stomp.StompSession
@@ -16,6 +14,8 @@ import org.springframework.stereotype.Component
 import org.springframework.web.socket.WebSocketHttpHeaders
 import org.springframework.web.socket.client.standard.StandardWebSocketClient
 import org.springframework.web.socket.messaging.WebSocketStompClient
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
 import java.lang.reflect.Type
 import java.time.Duration
 import java.util.ArrayDeque
@@ -36,12 +36,12 @@ import java.util.concurrent.TimeUnit
  * `local.server.port`는 웹 서버가 뜬 뒤에 환경에 들어가는데 빈 생성은 그보다 먼저다.
  */
 @Component
-class TranscriptionSocketClient(mapper: ObjectMapper, private val environment: Environment) {
+class TranscriptionSocketClient(mapper: JsonMapper, private val environment: Environment) {
     private val client = WebSocketStompClient(StandardWebSocketClient()).apply {
         messageConverter = CompositeMessageConverter(
             listOf(
                 ByteArrayMessageConverter(),
-                MappingJackson2MessageConverter().apply { objectMapper = mapper },
+                JacksonJsonMessageConverter(mapper),
             ),
         )
     }
@@ -128,7 +128,7 @@ class TranscriptionSocketClient(mapper: ObjectMapper, private val environment: E
 
         override fun handleFrame(headers: StompHeaders, payload: Any?) {
             val message = payload as JsonNode
-            val target = if (message.path("type").asText() == "test.note-topic.ready") {
+            val target = if (message.path("type").asString() == "test.note-topic.ready") {
                 controlMessages
             } else {
                 productMessages
@@ -240,7 +240,7 @@ class TranscriptionSocket internal constructor(
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
         while (System.nanoTime() < deadline) {
             val message = messages.poll(100, TimeUnit.MILLISECONDS) ?: continue
-            if (message["type"].asText() == type) return message
+            if (message["type"].asString() == type) return message
         }
         error("STOMP $type event를 받지 못했습니다.")
     }

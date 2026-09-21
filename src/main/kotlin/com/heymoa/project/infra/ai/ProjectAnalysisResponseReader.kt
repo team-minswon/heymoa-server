@@ -1,16 +1,16 @@
 package com.heymoa.project.infra.ai
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.common.infra.ai.heymoaAiReader
 import com.heymoa.common.infra.ai.receivedAiResult
 import com.heymoa.project.domain.ProjectAnalysisExecution
 import com.heymoa.project.infra.ai.dto.ProjectAnalysisReceiptPayload
 import jakarta.validation.Validator
 import org.springframework.stereotype.Component
+import tools.jackson.databind.json.JsonMapper
 
 /** AI 접수 응답과 callback 을 영수증으로 읽고 검사합니다. 형식은 Jackson 이, 규칙은 validator 가 봅니다. */
 @Component
-class ProjectAnalysisResponseReader(mapper: ObjectMapper, private val validator: Validator) {
+class ProjectAnalysisResponseReader(mapper: JsonMapper, private val validator: Validator) {
     private val reader = mapper.heymoaAiReader(ProjectAnalysisReceiptPayload::class.java)
 
     fun read(analysisRequestId: String, body: String): ProjectAnalysisExecution =

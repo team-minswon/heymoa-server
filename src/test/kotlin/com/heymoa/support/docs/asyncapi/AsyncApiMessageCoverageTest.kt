@@ -1,7 +1,5 @@
 package com.heymoa.support.docs.asyncapi
 
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
 import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.transcription.domain.CaptureContract
 import io.kotest.assertions.withClue
@@ -11,6 +9,8 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.dataformat.yaml.YAMLFactory
 import java.io.File
 
 /**
@@ -60,7 +60,7 @@ class AsyncApiMessageCoverageTest :
 
         describe("asyncapi.yml의 message는") {
             it("전부 WebSocket DocsTest에 등장한다") {
-                val declared = root.path("components").path("messages").fieldNames().asSequence().toList()
+                val declared = root.path("components").path("messages").propertyNames().asSequence().toList()
                 require(declared.isNotEmpty()) { "asyncapi.yml에서 components.messages를 못 읽었습니다." }
 
                 val docsTests = File("src/test/kotlin").walk()
@@ -100,11 +100,11 @@ class AsyncApiMessageCoverageTest :
             }
 
             it("released TSID pattern을 공유한다") {
-                root.at("/components/schemas/Tsid/pattern").asText() shouldBe DocsFixtures.TSID_PATTERN
+                root.at("/components/schemas/Tsid/pattern").asString() shouldBe DocsFixtures.TSID_PATTERN
             }
 
             it("best-effort와 REST recovery 및 정렬·dedup key를 숨기지 않는다") {
-                val description = root.at("/operations/sendNoteTopicEvent/description").asText()
+                val description = root.at("/operations/sendNoteTopicEvent/description").asString()
 
                 listOf(
                     "guarantee: best-effort",
@@ -169,12 +169,12 @@ class AsyncApiMessageCoverageTest :
 
             it("batch example의 저장 시각과 range appliedAt이 같다") {
                 val payload = root.at("/components/messages/TranscriptAnalysisRunApplied/examples/0/payload")
-                payload.path("occurredAt").asText() shouldBe payload.at("/range/appliedAt").asText()
+                payload.path("occurredAt").asString() shouldBe payload.at("/range/appliedAt").asString()
             }
         }
     })
 
-private fun com.fasterxml.jackson.databind.JsonNode.texts(): List<String> = map { it.asText() }
+private fun tools.jackson.databind.JsonNode.texts(): List<String> = values().map { it.asString() }
 
 /**
  * 주석에 이름만 적어 두고 통과시키는 우회를 막는다.

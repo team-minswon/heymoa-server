@@ -1,6 +1,5 @@
 package com.heymoa.support.acceptance
 
-import com.fasterxml.jackson.databind.JsonNode
 import com.heymoa.support.soniox.MockSoniox
 import com.heymoa.support.stomp.TranscriptionSocket
 import com.heymoa.support.stomp.TranscriptionSocketClient
@@ -8,6 +7,7 @@ import com.heymoa.user.domain.User
 import io.restassured.response.ValidatableResponse
 import org.assertj.core.api.Assertions.assertThat
 import org.springframework.stereotype.Component
+import tools.jackson.databind.JsonNode
 import java.util.concurrent.TimeUnit
 
 /**
@@ -87,7 +87,7 @@ class TranscriptionSteps(private val auth: AcceptanceAuth, private val socketCli
  */
 class 전사연결(private val socket: TranscriptionSocket, private val 세션ID: String) : AutoCloseable {
     fun 연결됐다() {
-        assertThat(받는다("connected")["sessionId"].asText()).isEqualTo(세션ID)
+        assertThat(받는다("connected")["sessionId"].asString()).isEqualTo(세션ID)
     }
 
     fun 음성을_보낸다(pcm: ByteArray) = socket.sendAudio(세션ID, pcm)

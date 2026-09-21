@@ -1,6 +1,5 @@
 package com.heymoa.note.presentation.ws
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.note.presentation.ws.dto.NoteTopicMessage
 import org.slf4j.LoggerFactory
 import org.springframework.context.annotation.Bean
@@ -14,6 +13,7 @@ import org.springframework.data.redis.listener.PatternTopic
 import org.springframework.data.redis.listener.RedisMessageListenerContainer
 import org.springframework.messaging.simp.SimpMessagingTemplate
 import org.springframework.stereotype.Component
+import tools.jackson.databind.ObjectMapper
 import java.util.concurrent.Executors
 
 /**

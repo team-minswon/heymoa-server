@@ -1,6 +1,5 @@
 package com.heymoa.project.presentation.api
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.analysis.domain.MeetingReviewItem
@@ -23,6 +22,7 @@ import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.hasSize
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import tools.jackson.databind.ObjectMapper
 import java.time.Instant
 
 class ApproveMeetingReviewControllerApiTest(

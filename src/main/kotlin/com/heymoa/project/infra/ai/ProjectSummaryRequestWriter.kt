@@ -1,10 +1,10 @@
 package com.heymoa.project.infra.ai
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.project.application.dto.ProjectKnowledgeSnapshot
 import com.heymoa.project.infra.ai.ProjectSummaryAnalysisApiRequest.Inputs
 import org.springframework.stereotype.Component
+import tools.jackson.databind.ObjectMapper
 
 @Component
 class ProjectSummaryRequestWriter(private val mapper: ObjectMapper, private val properties: AnalysisProperties) {

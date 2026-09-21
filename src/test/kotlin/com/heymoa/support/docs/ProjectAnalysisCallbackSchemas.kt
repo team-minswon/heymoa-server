@@ -1,8 +1,8 @@
 package com.heymoa.support.docs
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.node.ObjectNode
 import com.heymoa.project.domain.ProjectAnalysisOutcome
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.node.ObjectNode
 
 /** 한 operation으로 합쳐진 descriptor를 실제 결과(성공·실패)의 합 타입으로 복원합니다. 목적은 개념 요약 하나입니다. */
 internal object ProjectAnalysisCallbackSchemas {
@@ -35,19 +35,19 @@ internal object ProjectAnalysisCallbackSchemas {
                     val body = result.deepCopy().put("nullable", false)
                     (body.path("properties") as ObjectNode).retain(SUMMARY_RESULT)
                     body.putArray("required").apply { SUMMARY_RESULT.forEach(::add) }
-                    properties.set<JsonNode>("result", body)
+                    properties.set("result", body)
                     (properties.path("resultVersion") as ObjectNode).put("nullable", false)
                     nullOnly(properties.path("error") as ObjectNode)
                 }
             }
-            schemas.set<JsonNode>(name, variant)
+            schemas.set(name, variant)
             alternatives.addObject().put("${'$'}ref", "#/components/schemas/$name")
         }
-        schemas.set<JsonNode>("ProjectAnalysisCallbackRequest", union)
+        schemas.set("ProjectAnalysisCallbackRequest", union)
     }
 
     private fun nullOnly(schema: ObjectNode) {
-        val type = schema.path("type").asText()
+        val type = schema.path("type").asString()
         schema.removeAll()
         schema.put("type", type).put("nullable", true).putArray("enum").addNull()
     }

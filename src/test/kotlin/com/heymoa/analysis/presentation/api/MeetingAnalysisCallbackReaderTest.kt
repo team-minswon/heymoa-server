@@ -1,9 +1,5 @@
 package com.heymoa.analysis.presentation.api
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.node.ArrayNode
-import com.fasterxml.jackson.databind.node.ObjectNode
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.heymoa.analysis.application.dto.MeetingSummaryResult
 import com.heymoa.analysis.domain.MeetingAnalysisRegion
 import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
@@ -16,9 +12,13 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.assertj.core.api.Assertions.catchThrowable
 import org.junit.jupiter.api.Test
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.node.ArrayNode
+import tools.jackson.databind.node.ObjectNode
+import tools.jackson.module.kotlin.jacksonMapperBuilder
 
 class MeetingAnalysisCallbackReaderTest {
-    private val mapper = jacksonObjectMapper().findAndRegisterModules()
+    private val mapper = jacksonMapperBuilder().findAndAddModules().build()
     private val validator = Validation.buildDefaultValidatorFactory().validator
     private val reader =
         MeetingAnalysisCallbackReader(mapper, MeetingAnalysisResponseReader(mapper, validator), validator)
@@ -98,7 +98,7 @@ class MeetingAnalysisCallbackReaderTest {
     fun `모양이 깨진 필드는 영역 이름을 붙인 경로로 전부 모읍니다`() {
         val body = callback()
         val context = body["regions"][0]["result"]["contexts"][0] as ObjectNode
-        val cited = context["citations"][0].asText()
+        val cited = context["citations"][0].asString()
         context.put("explanation", " ").putArray("citations").add(cited).add(cited)
 
         assertThat(rejected(body).fields).containsExactlyInAnyOrder(
@@ -188,9 +188,9 @@ class MeetingAnalysisCallbackReaderTest {
             putArray("requestedRegions").add("RELATIONS").add("SUMMARY")
             putArray("regions").apply {
                 addObject().put("region", "RELATIONS").put("status", "SUCCEEDED").put("resultVersion", id())
-                    .set<JsonNode>("result", mapper.readTree(relations))
+                    .set("result", mapper.readTree(relations))
                 addObject().put("region", "SUMMARY").put("status", "SUCCEEDED").put("resultVersion", id())
-                    .set<JsonNode>("result", mapper.readTree(summary))
+                    .set("result", mapper.readTree(summary))
             }
         }
     }

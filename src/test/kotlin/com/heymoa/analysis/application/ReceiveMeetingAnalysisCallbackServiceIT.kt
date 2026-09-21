@@ -1,8 +1,5 @@
 package com.heymoa.analysis.application
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.node.ObjectNode
 import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
 import com.heymoa.analysis.presentation.api.MeetingAnalysisCallbackReader
@@ -28,6 +25,9 @@ import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.node.ObjectNode
 import java.time.Instant
 import java.time.LocalDate
 
@@ -144,7 +144,7 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
     @Test
     fun `요청 뒤 늦은 실행이 명제 판을 올려도 같은 명제의 담당·기한이 검토본에 들어갑니다`() {
         val meeting = meeting()
-        val target = ProposalKey(meeting.action["proposalId"].textValue(), meeting.action["revision"].longValue())
+        val target = ProposalKey(meeting.action["proposalId"].stringValue(), meeting.action["revision"].longValue())
         val amend = ProposalDelta(AmendOperation, target, null, "고친 내용", emptyList(), emptyList(), "{}", "{}")
         val runId = TSID.Factory.getTsid().toString()
         apply(ApplyTranscriptAnalysisRunCommand(meeting.noteId, runId, 1, 1, listOf(amend), emptyList()))
@@ -189,7 +189,7 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
         val requestId = TSID.Factory.getTsid().toString()
         val body = capture(f.userId, f.noteId, requestId)
         val proposals = mapper.readTree(body)["inputs"]["proposals"]
-        fun reference(kind: ProposalKind) = proposals.single { it["kind"].textValue() == kind.name }["reference"]
+        fun reference(kind: ProposalKind) = proposals.single { it["kind"].stringValue() == kind.name }["reference"]
         return Meeting(
             f.userId,
             f.projectId,
@@ -216,12 +216,12 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
         region.put("status", "SUCCEEDED").put("resultVersion", TSID.Factory.getTsid().toString())
         val result = """{"contexts":[],"relations":[],"assignments":[${assignments.joinToString(",")}],""" +
             """"projectRelations":[${projectRelations.joinToString(",")}],"taskChanges":[]}"""
-        region.set<JsonNode>("result", mapper.readTree(result))
+        region.set("result", mapper.readTree(result))
         summary?.let {
-            val summaryRegion = body["regions"].single { r -> r["region"].textValue() == "SUMMARY" } as ObjectNode
+            val summaryRegion = body["regions"].single { r -> r["region"].stringValue() == "SUMMARY" } as ObjectNode
             summaryRegion.remove("error")
             summaryRegion.put("status", "SUCCEEDED").put("resultVersion", TSID.Factory.getTsid().toString())
-            summaryRegion.set<JsonNode>("result", mapper.readTree(it))
+            summaryRegion.set("result", mapper.readTree(it))
         }
         return body.toString()
     }

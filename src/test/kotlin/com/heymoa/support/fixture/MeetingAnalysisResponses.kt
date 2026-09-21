@@ -1,23 +1,23 @@
 package com.heymoa.support.fixture
 
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.node.ObjectNode
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.node.ObjectNode
 
 fun meetingAnalysisResponse(mapper: ObjectMapper, requestBody: String, terminal: Boolean): ObjectNode {
     val request = mapper.readTree(requestBody)
     return mapper.createObjectNode().apply {
-        put("requestId", request["requestId"].textValue())
-        put("noteId", request["inputs"]["noteId"].textValue())
-        put("projectId", request["inputs"]["projectId"].textValue())
+        put("requestId", request["requestId"].stringValue())
+        put("noteId", request["inputs"]["noteId"].stringValue())
+        put("projectId", request["inputs"]["projectId"].stringValue())
         put("runId", TestTsid.of("ai-run"))
         put("inputVersion", "input-version")
         put("status", if (terminal) "TERMINAL" else "ACCEPTED")
-        set<JsonNode>("requestedRegions", request["requestedRegions"])
+        set("requestedRegions", request["requestedRegions"])
         val regions = putArray("regions")
         request["requestedRegions"].forEach { region ->
             regions.addObject().apply {
-                put("region", region.textValue())
+                put("region", region.stringValue())
                 put("status", if (terminal) "FAILED" else "PENDING")
                 if (terminal) putObject("error").put("code", "SOURCE_BINDING_UNAVAILABLE").put("message", "출처 부재")
             }

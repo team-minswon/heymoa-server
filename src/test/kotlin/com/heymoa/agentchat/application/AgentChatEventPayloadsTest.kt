@@ -4,7 +4,6 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
 import io.kotest.core.spec.style.DescribeSpec
@@ -13,6 +12,7 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldNotContain
 import org.slf4j.LoggerFactory
+import tools.jackson.module.kotlin.jacksonObjectMapper
 
 /**
  * payload는 heymoa-ai가 보낸 것이라 서버가 값을 통제하지 못한다. **우리가 public edge라**
@@ -47,7 +47,7 @@ class AgentChatEventPayloadsTest :
             }
 
             it("★ 문자열이 아니면 버린다") {
-                // `asText()` 는 null·숫자·불리언을 "null"·"123"·"true" 로 **바꿔서** 돌려주고,
+                // `asString()` 은 숫자·불리언을 "123"·"true" 로 **바꿔서** 돌려주고,
                 // 그 문자열은 공백이 아니라 엔티티 불변식까지 통과한다 — 가짜 문장이 남는다.
                 payloads.thinkingText("""{"text":null}""") shouldBe null
                 payloads.thinkingText("""{"text":123}""") shouldBe null
@@ -85,7 +85,7 @@ class AgentChatEventPayloadsTest :
             }
 
             it("★ 숫자 id 는 13자리를 채워도 버린다") {
-                // `asText()` 가 숫자를 문자열로 바꿔서 정규식을 지나간다 — 타입을 어긴 값이 굳는다.
+                // `asString()` 이 숫자를 문자열로 바꿔서 정규식을 지나간다 — 타입을 어긴 값이 굳는다.
                 payloads.refs("""{"refs":[{"kind":"note","id":1234567890123}]}""").shouldBeEmpty()
             }
 

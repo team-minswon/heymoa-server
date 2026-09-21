@@ -3,7 +3,6 @@ package com.heymoa.transcription.application
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.heymoa.note.application.event.NoteTranscriptFinalEvent
 import com.heymoa.note.application.event.NoteTranscriptPartialEvent
 import com.heymoa.note.domain.RecordingSeal
@@ -39,6 +38,7 @@ import io.mockk.verify
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.util.unit.DataSize
+import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.net.URI
 import java.time.Clock
 import java.time.Duration

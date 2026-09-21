@@ -23,7 +23,7 @@ import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
 import io.mockk.verify
 import org.junit.jupiter.api.Test
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.http.MediaType
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.put
 import org.springframework.restdocs.payload.FieldDescriptor
@@ -223,7 +223,7 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
         every { assignNoteSpeakerService(any(), any(), any(), any(), any()) } throws ParticipantNotInNoteException()
 
         assign("""{"participantId":"${DocsFixtures.GUEST_PARTICIPANT_ID}"}""")
-            .andExpect(status().isUnprocessableEntity)
+            .andExpect(status().isUnprocessableContent)
             .andDo(
                 document(
                     identifier = "assignNoteSpeaker_ParticipantNotInNoteException",
@@ -342,7 +342,7 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
         every { assignSegmentSpeakerService(any(), any(), any(), any()) } throws ParticipantNotInNoteException()
 
         assignSegment("""{"participantId":"${DocsFixtures.GUEST_PARTICIPANT_ID}"}""")
-            .andExpect(status().isUnprocessableEntity)
+            .andExpect(status().isUnprocessableContent)
             .andExpect(jsonPath("$.error.code").value("PARTICIPANT_NOT_IN_NOTE"))
             .andDo(
                 document(

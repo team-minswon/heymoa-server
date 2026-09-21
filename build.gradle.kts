@@ -3,12 +3,12 @@ plugins {
     kotlin("plugin.spring") version "2.3.21"
     kotlin("plugin.jpa") version "2.3.21"
 
-    id("org.springframework.boot") version "3.5.16"
+    id("org.springframework.boot") version "4.1.1"
     id("io.spring.dependency-management") version "1.1.7"
 
-    id("com.google.devtools.ksp") version "2.3.9"
+    id("com.google.devtools.ksp") version "2.3.12"
     id("com.diffplug.spotless") version "8.7.0"
-    id("com.epages.restdocs-api-spec") version "0.19.4"
+    id("com.epages.restdocs-api-spec") version "0.20.1"
     id("org.jetbrains.kotlinx.kover") version "0.9.9"
 }
 
@@ -18,7 +18,7 @@ description = "heymoa"
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
+        languageVersion = JavaLanguageVersion.of(25)
     }
 }
 
@@ -26,24 +26,26 @@ repositories {
     mavenCentral()
 }
 
-val querydslVersion = "7.3.0"
+val querydslVersion = "7.6"
 val testcontainersVersion = "2.0.5"
-val restassuredVersion = "5.5.7"
-val kotestVersion = "6.1.3"
-val mockkVersion = "1.14.9"
-val springMockkVersion = "4.0.2"
+val restassuredVersion = "6.0.1"
+val kotestVersion = "6.2.5"
+val mockkVersion = "1.14.11"
+val springMockkVersion = "5.0.1"
 val ktlintVersion = "1.8.0"
-val hypersistenceUtilsVersion = "3.15.4"
-val restdocsApiSpecVersion = "0.19.4"
-val mockWebServerVersion = "4.12.0"
-// spring-cloud-aws 3.4.2 의 BOM 이 핀하는 값과 같다. 둘이 다르면 Gradle 이 높은 쪽을
+val hypersistenceUtilsVersion = "3.16.0"
+val restdocsApiSpecVersion = "0.20.1"
+val mockWebServerVersion = "5.5.0"
+// spring-cloud-aws 4.1.1 의 BOM 이 핀하는 값과 같다. 둘이 다르면 Gradle 이 높은 쪽을
 // 고르므로 눈에 안 보이게 올라간다 -- 여기서 맞춰 둔다
-val awsSdkVersion = "2.31.78"
-val springCloudAwsVersion = "3.4.2"
+val awsSdkVersion = "2.54.3"
+val springCloudAwsVersion = "4.1.1"
 
 dependencies {
     // spring
-    implementation("org.springframework.boot:spring-boot-starter-web")
+    implementation("org.springframework.boot:spring-boot-starter-webmvc")
+    // Boot 4 모듈 분할: RestClient·RestClientCustomizer 가 web 스타터에서 빠졌다
+    implementation("org.springframework.boot:spring-boot-starter-restclient")
     implementation("org.springframework.boot:spring-boot-starter-websocket")
     implementation("org.springframework.boot:spring-boot-starter-data-redis")
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
@@ -54,7 +56,7 @@ dependencies {
 
     // db
     runtimeOnly("org.postgresql:postgresql")
-    implementation("io.hypersistence:hypersistence-utils-hibernate-63:$hypersistenceUtilsVersion")
+    implementation("io.hypersistence:hypersistence-utils-hibernate-73:$hypersistenceUtilsVersion")
 
     // querydsl
     implementation("io.github.openfeign.querydsl:querydsl-jpa:$querydslVersion")
@@ -62,8 +64,8 @@ dependencies {
 
     // security
     implementation("org.springframework.boot:spring-boot-starter-security")
-    implementation("org.springframework.boot:spring-boot-starter-oauth2-client")
-    implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")
+    implementation("org.springframework.boot:spring-boot-starter-security-oauth2-client")
+    implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
 
     implementation(platform("software.amazon.awssdk:bom:$awsSdkVersion"))
     implementation("software.amazon.awssdk:sesv2")
@@ -72,7 +74,7 @@ dependencies {
     implementation("io.awspring.cloud:spring-cloud-aws-starter-sqs")
 
     // flyway
-    implementation("org.flywaydb:flyway-core")
+    implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("org.flywaydb:flyway-database-postgresql")
 
     // testcontainers
@@ -88,12 +90,14 @@ dependencies {
     testImplementation("com.ninja-squad:springmockk:$springMockkVersion")
 
     implementation("org.jetbrains.kotlin:kotlin-reflect")
-    implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
+    implementation("tools.jackson.module:jackson-module-kotlin")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
+    // Boot 4 모듈 분할: @WebMvcTest 가 spring-boot-test-autoconfigure 에서 빠졌다
+    testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.springframework.security:spring-security-test")
     testImplementation("org.springframework.restdocs:spring-restdocs-mockmvc")
     testImplementation("com.epages:restdocs-api-spec-mockmvc:$restdocsApiSpecVersion")
-    testImplementation("com.fasterxml.jackson.dataformat:jackson-dataformat-yaml")
+    testImplementation("tools.jackson.dataformat:jackson-dataformat-yaml")
     testImplementation("com.squareup.okhttp3:mockwebserver:$mockWebServerVersion")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
