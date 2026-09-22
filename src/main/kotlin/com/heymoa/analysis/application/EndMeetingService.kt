@@ -48,13 +48,23 @@ class EndMeetingService(
         }
         openSessionCleanupHandler.interruptOpenSession(note, TranscriptionSessionEndReason.MEETING_ENDED)
         note.endMeeting(clock.instant())
-        eventPublisher.publishEvent(NoteMeetingEndedEvent(noteId))
+        val timing = noteQueryDao.findTimingSnapshotByNoteId(noteId)
+        eventPublisher.publishEvent(
+            NoteMeetingEndedEvent(
+                noteId,
+                note.meetingStatus,
+                note.meetingStartedAt,
+                timing.recordedDurationMs,
+                // 종료가 열린 세션을 닫은 뒤다 — 남은 활성 세션이 없다.
+                activeSessionStartedAt = null,
+            ),
+        )
         log.info("회의 종료: userId={}, noteId={}", userId, noteId)
         return NoteResult.from(
             note,
             project,
             meetingStarterHandler.resolve(note),
-            noteQueryDao.findTimingSnapshotByNoteId(noteId),
+            timing,
             noteParticipantHandler.resolve(noteId),
         )
     }

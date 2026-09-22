@@ -32,6 +32,17 @@ class Note private constructor(
     var meetingStatus: MeetingStatus = MeetingStatus.NOT_STARTED
         protected set
 
+    /**
+     * 처음 녹음이 시작된 시각. **한 번 찍히면 안 바뀐다** — 중지하고 다시 시작해도 회의가
+     * 열린 시각은 그대로다.
+     *
+     * 전사 세션에서 `min(started_at)` 으로 조립하던 값을 컬럼으로 올렸다. 조회에서는 조립해도
+     * 되지만 **실시간 이벤트가 이 값을 실으려면** 발행 지점마다 세션 조회가 하나씩 늘어난다.
+     */
+    @Column(name = "meeting_started_at")
+    var meetingStartedAt: Instant? = null
+        protected set
+
     @Column(name = "meeting_ended_at")
     var meetingEndedAt: Instant? = null
         protected set
@@ -101,6 +112,17 @@ class Note private constructor(
             meetingStartedById = userId
         }
         meetingStatus = MeetingStatus.IN_PROGRESS
+    }
+
+    /**
+     * 처음 녹음이 실제로 시작된 시각을 한 번만 찍는다.
+     *
+     * **`startMeetingBy` 가 아니라 세션 활성화가 부른다.** 이 값의 기존 정의가
+     * `min(전사 세션의 startedAt)` 이었고, 세션은 만들어질 때(READY)가 아니라 소켓이 붙어
+     * 활성화될 때 시작 시각을 얻는다. 시작 버튼만 누르고 마이크를 안 켠 회의는 이 값이 없다.
+     */
+    fun markMeetingStartedAt(startedAt: Instant) {
+        if (meetingStartedAt == null) meetingStartedAt = startedAt
     }
 
     /** 진행 중인 회의만 중지한다. 종료 뒤 늦게 도착한 중지 콜백은 흡수한다. */

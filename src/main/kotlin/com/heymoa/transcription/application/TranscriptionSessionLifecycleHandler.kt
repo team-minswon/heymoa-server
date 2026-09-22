@@ -59,6 +59,20 @@ class TranscriptionSessionLifecycleHandler(
         if (session.isReadyExpired(now)) {
             session.interrupt(TranscriptionSessionEndReason.READY_TIMEOUT, now)
             note.pauseMeeting()
+            // **여기서 아무 이벤트도 안 나가던 자리다.** `noRollbackFor` 라 이 상태 변경은
+            // 커밋되는데, 노트가 IN_PROGRESS → PAUSED 로 바뀐 것을 아무도 모른다. 소켓을 못 연
+            // 그 브라우저는 예외를 받아서 알지만, **같은 노트를 보고 있는 다른 사람들은
+            // 30초 폴링이 돌 때까지 회의가 진행 중인 줄 안다.**
+            eventPublisher.publishEvent(
+                NoteRecordingStoppedEvent(
+                    noteId,
+                    sessionId,
+                    note.meetingStatus,
+                    note.meetingStartedAt,
+                    session.recordedDurationMsAt(now),
+                    activeSessionStartedAt = null,
+                ),
+            )
             throw TranscriptionSessionNotActiveException()
         }
         // 앞선 세션들의 길이 합이 이 세션의 회의 축 원점이다. 여기서 확정해 두면 이 세션이
@@ -69,8 +83,19 @@ class TranscriptionSessionLifecycleHandler(
             CaptureContract.SAMPLE_RATE,
             CaptureContract.CHANNEL_COUNT,
         )
+        // 이 값의 기존 정의가 `min(전사 세션의 startedAt)` 이었다. 컬럼으로 올렸으니 같은
+        // 자리에서 찍는다 — 그래야 조회와 이벤트가 같은 값을 말한다.
+        note.markMeetingStartedAt(now)
         eventPublisher.publishEvent(
-            NoteRecordingStartedEvent(session.noteId, requireNotNull(session.id)),
+            NoteRecordingStartedEvent(
+                session.noteId,
+                requireNotNull(session.id),
+                note.meetingStatus,
+                note.meetingStartedAt,
+                // 이 세션은 방금 열렸다 — 길이는 앞선 세션들의 합 그대로다.
+                session.noteOffsetMs ?: 0,
+                now,
+            ),
         )
         return ActivatedTranscriptionSession.from(session)
     }
@@ -152,10 +177,19 @@ class TranscriptionSessionLifecycleHandler(
         if (session.status != TranscriptionSessionStatus.ACTIVE) {
             throw TranscriptionSessionNotActiveException()
         }
-        session.complete(clock.instant())
+        val completedAt = clock.instant()
+        session.complete(completedAt)
         note.pauseMeeting()
         eventPublisher.publishEvent(
-            NoteRecordingStoppedEvent(session.noteId, requireNotNull(session.id)),
+            NoteRecordingStoppedEvent(
+                session.noteId,
+                requireNotNull(session.id),
+                note.meetingStatus,
+                note.meetingStartedAt,
+                session.recordedDurationMsAt(completedAt),
+                // 방금 닫았다 — 열린 세션이 없다.
+                activeSessionStartedAt = null,
+            ),
         )
         return TranscriptionSessionResult.from(session)
     }
@@ -170,11 +204,19 @@ class TranscriptionSessionLifecycleHandler(
             session.status == TranscriptionSessionStatus.ACTIVE
         ) {
             val wasActive = session.status == TranscriptionSessionStatus.ACTIVE
-            session.interrupt(reason, clock.instant())
+            val interruptedAt = clock.instant()
+            session.interrupt(reason, interruptedAt)
             note.pauseMeeting()
             if (wasActive) {
                 eventPublisher.publishEvent(
-                    NoteRecordingStoppedEvent(session.noteId, requireNotNull(session.id)),
+                    NoteRecordingStoppedEvent(
+                        session.noteId,
+                        requireNotNull(session.id),
+                        note.meetingStatus,
+                        note.meetingStartedAt,
+                        session.recordedDurationMsAt(interruptedAt),
+                        activeSessionStartedAt = null,
+                    ),
                 )
             }
         }

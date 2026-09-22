@@ -2,8 +2,10 @@ package com.heymoa.note.presentation.ws.dto
 
 import com.fasterxml.jackson.annotation.JsonSubTypes
 import com.fasterxml.jackson.annotation.JsonTypeInfo
+import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.proposal.presentation.api.dto.ProposalRevisionResponse
 import com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisRunRangeResponse
+import java.time.Instant
 
 /**
  * 이제 이 타입이 Valkey 채널을 지나므로 **역직렬화도 된다**(APP-533). `EXISTING_PROPERTY` 라
@@ -28,6 +30,14 @@ import com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisRunRangeRespon
 sealed interface NoteTopicMessage {
     val type: String
 
+    /** 회의 상태를 싣는 프레임 넷. 화면이 이 넷만으로 헤더의 상태와 시계를 세운다. */
+    sealed interface MeetingStateMessage : NoteTopicMessage {
+        val meetingStatus: MeetingStatus
+        val meetingStartedAt: Instant?
+        val recordedDurationMs: Long
+        val activeSessionStartedAt: Instant?
+    }
+
     data class TranscriptPartial(
         override val type: String = "transcript.partial",
         val transcriptionSessionId: String,
@@ -47,15 +57,48 @@ sealed interface NoteTopicMessage {
         val endedAtMs: Long,
     ) : NoteTopicMessage
 
-    data class MeetingStarted(override val type: String = "meeting.started") : NoteTopicMessage
+    /**
+     * 회의 생애 프레임이 **바뀐 상태를 같이 싣는다.** 전에는 「무언가 바뀌었다」만 말해서 노트를
+     * 연 멤버 전원이 그 신호를 REST 왕복으로 번역했다.
+     *
+     * **새 필드에는 기본값이 있다.** 이 타입은 Valkey 채널을 지나 다른 인스턴스가 되읽는데,
+     * 롤링 배포 중에는 구 버전이 실어 보낸 JSON 을 신 버전이 읽는 창이 반드시 생긴다. 기본값이
+     * 없으면 그 창에서 배달이 통째로 실패한다 — `NoteTopicSubscriber` 가 warn 한 줄만 남기고
+     * 그 노트의 실시간이 조용히 멈춘다.
+     */
+    data class MeetingStarted(
+        override val type: String = "meeting.started",
+        override val meetingStatus: MeetingStatus = MeetingStatus.IN_PROGRESS,
+        override val meetingStartedAt: Instant? = null,
+        override val recordedDurationMs: Long = 0,
+        override val activeSessionStartedAt: Instant? = null,
+    ) : MeetingStateMessage
 
-    data class MeetingEnded(override val type: String = "meeting.ended") : NoteTopicMessage
+    data class MeetingEnded(
+        override val type: String = "meeting.ended",
+        override val meetingStatus: MeetingStatus = MeetingStatus.ENDED,
+        override val meetingStartedAt: Instant? = null,
+        override val recordedDurationMs: Long = 0,
+        override val activeSessionStartedAt: Instant? = null,
+    ) : MeetingStateMessage
 
-    data class RecordingStarted(override val type: String = "recording.started", val transcriptionSessionId: String) :
-        NoteTopicMessage
+    data class RecordingStarted(
+        override val type: String = "recording.started",
+        val transcriptionSessionId: String,
+        override val meetingStatus: MeetingStatus = MeetingStatus.IN_PROGRESS,
+        override val meetingStartedAt: Instant? = null,
+        override val recordedDurationMs: Long = 0,
+        override val activeSessionStartedAt: Instant? = null,
+    ) : MeetingStateMessage
 
-    data class RecordingStopped(override val type: String = "recording.stopped", val transcriptionSessionId: String) :
-        NoteTopicMessage
+    data class RecordingStopped(
+        override val type: String = "recording.stopped",
+        val transcriptionSessionId: String,
+        override val meetingStatus: MeetingStatus = MeetingStatus.PAUSED,
+        override val meetingStartedAt: Instant? = null,
+        override val recordedDurationMs: Long = 0,
+        override val activeSessionStartedAt: Instant? = null,
+    ) : MeetingStateMessage
 
     data class ProposalChanged(
         override val type: String = "proposal.changed",

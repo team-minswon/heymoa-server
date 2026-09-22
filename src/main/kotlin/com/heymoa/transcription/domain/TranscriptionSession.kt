@@ -159,6 +159,21 @@ class TranscriptionSession private constructor(
         this.captureSpanSamples = captureSpanSamples
     }
 
+    /**
+     * 회의 축에서 이 세션이 끝난 자리. `noteOffsetMs` + 이 세션의 길이다.
+     *
+     * **순수 산술이다** — `noteOffsetMs` 가 곧 앞선 종료 세션들의 합이므로 조회가 필요 없다.
+     * 그래서 실시간 이벤트가 이 값을 공짜로 실을 수 있다.
+     *
+     * 아직 안 끝났으면 [now] 까지로 친다 — 진행 중인 화면의 시계가 그 위에 선다.
+     */
+    fun recordedDurationMsAt(now: Instant): Long {
+        val offset = noteOffsetMs ?: 0
+        val started = startedAt ?: return offset
+        val until = endedAt ?: now
+        return offset + (until.toEpochMilli() - started.toEpochMilli()).coerceAtLeast(0)
+    }
+
     /** 브라우저가 보냈다고 말한 마지막 조각 번호. 봉인을 `COMPLETE`/`TRUNCATED` 로 가른다. */
     fun recordFinalChunkSeq(finalChunkSeq: Int) {
         this.finalChunkSeq = finalChunkSeq

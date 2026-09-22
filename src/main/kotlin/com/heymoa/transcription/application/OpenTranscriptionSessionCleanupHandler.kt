@@ -34,7 +34,8 @@ class OpenTranscriptionSessionCleanupHandler(
         val noteId = requireNotNull(note.id) { "저장된 노트 ID가 없습니다." }
         val open = sessionRepository.findOpenByNoteIdForUpdate(noteId) ?: return
         val wasActive = open.status == TranscriptionSessionStatus.ACTIVE
-        open.interrupt(endReason, clock.instant())
+        val closedAt = clock.instant()
+        open.interrupt(endReason, closedAt)
         if (wasActive) {
             // 소리가 실제로 흐르고 있던 세션만 봉인과 정지 통지가 필요하다. READY 는 한 조각도
             // 안 받았으므로 자를 것도, 멈췄다고 알릴 것도 없다.
@@ -45,7 +46,18 @@ class OpenTranscriptionSessionCleanupHandler(
             // 즉시** 돌면서 이 값을 본다. 안 찍으면 첫 녹음 도중 종료한 회의는 「소리 없음」으로
             // 영구히 건너뛰어지고, 뒤늦은 봉인은 그 이벤트를 다시 내지 않는다.
             if (audioObjectRepository.existsByNoteId(noteId)) note.markAudioRetained()
-            eventPublisher.publishEvent(NoteRecordingStoppedEvent(noteId, requireNotNull(open.id)))
+            eventPublisher.publishEvent(
+                NoteRecordingStoppedEvent(
+                    noteId,
+                    requireNotNull(open.id),
+                    // 종료가 부르는 자리다. 노트의 상태는 곧 ENDED 가 되지만 이 시점엔 아직
+                    // 안 바뀌었다 — `EndMeetingService` 가 이 뒤에 찍는다. 있는 그대로 싣는다.
+                    note.meetingStatus,
+                    note.meetingStartedAt,
+                    open.recordedDurationMsAt(closedAt),
+                    activeSessionStartedAt = null,
+                ),
+            )
         }
         log.info(
             "회의 종료로 전사 세션을 닫습니다: noteId={}, sessionId={}, wasActive={}, endReason={}",

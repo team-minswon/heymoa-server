@@ -65,7 +65,16 @@ class CloseStaleTranscriptionSessionsService(
             note.pauseMeeting()
             // stop 을 못 받았으므로 끝을 못 받은 것이다
             note.seal(RecordingSeal.TRUNCATED)
-            eventPublisher.publishEvent(NoteRecordingStoppedEvent(session.noteId, sessionId))
+            eventPublisher.publishEvent(
+                NoteRecordingStoppedEvent(
+                    session.noteId,
+                    sessionId,
+                    note.meetingStatus,
+                    note.meetingStartedAt,
+                    session.recordedDurationMsAt(now),
+                    activeSessionStartedAt = null,
+                ),
+            )
             log.warn(
                 "조각이 끊긴 전사 세션을 닫습니다: sessionId={}, noteId={}, lastChunkAt={}, staleAfter={}",
                 sessionId,

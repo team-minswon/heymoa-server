@@ -6,6 +6,11 @@ import com.heymoa.analysis.domain.MeetingItemKind
 
 data class AnalysisResultResponse(
     val analysisId: String,
+    /**
+     * 지금 분석이 돌고 있나. **성공본이 있으면 `retry` 쪽, 첫 분석이면 이 응답 자신의 `status`** 라
+     * 화면이 매번 둘을 가르면 한쪽을 빠뜨린다. 서버가 한 값으로 답한다.
+     */
+    val analysisRunning: Boolean,
     val noteId: String,
     val status: AnalysisJobStatus,
     /** SUCCEEDED면 `OVERVIEW → ACTION_ITEM → DECISION` 세 섹션, 그 밖에는 빈 배열. */
@@ -36,6 +41,7 @@ data class AnalysisResultResponse(
     companion object {
         fun from(view: AnalysisResultView): AnalysisResultResponse = AnalysisResultResponse(
             analysisId = view.analysisId,
+            analysisRunning = view.analysisRunning,
             noteId = view.noteId,
             status = view.status,
             sections = view.sections.map { section ->

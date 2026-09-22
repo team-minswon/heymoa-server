@@ -15,11 +15,13 @@ import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.shouldBe
 import io.mockk.Runs
 import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import org.springframework.context.ApplicationEventPublisher
 import java.time.Clock
@@ -122,10 +124,11 @@ class TranscriptionSessionLifecycleHandlerTest :
                 every { repository.sumEndedDurationMs(noteId) } returns 0
                 every { repository.findNoteIdById(sessionId) } returns noteId
                 every { repository.findByIdForUpdate(sessionId) } returns session
-                every { noteAccessHandler.requireNoteMemberForUpdate(userId, noteId) } returns mockk {
-                    every { meetingStatus } returns MeetingStatus.IN_PROGRESS
-                    every { meetingStartedById } returns userId
-                }
+                every { noteAccessHandler.requireNoteMemberForUpdate(userId, noteId) } returns
+                    mockk(relaxUnitFun = true) {
+                        every { meetingStatus } returns MeetingStatus.IN_PROGRESS
+                        every { meetingStartedAt } returns now
+                    }
 
                 handler.activate(userId, sessionId)
 
@@ -133,25 +136,33 @@ class TranscriptionSessionLifecycleHandlerTest :
                 verify(exactly = 1) {
                     session.activate(now, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
                 }
-                verify(exactly = 1) {
-                    eventPublisher.publishEvent(NoteRecordingStartedEvent(noteId, sessionId))
-                }
+                // **이벤트가 회의 상태를 같이 싣는다.** 값 자체는 노트·세션에서 그대로 오므로
+                // 여기서는 어떤 이벤트가 어떤 식별자로 나갔는지만 본다.
+                val started = slot<NoteRecordingStartedEvent>()
+                verify(exactly = 1) { eventPublisher.publishEvent(capture(started)) }
+                started.captured.noteId shouldBe noteId
+                started.captured.transcriptionSessionId shouldBe sessionId
+                started.captured.meetingStatus shouldBe MeetingStatus.IN_PROGRESS
+                started.captured.activeSessionStartedAt shouldBe now
             }
 
             it("만료된 READY를 중단하고 활성화 불가로 처리한다") {
                 val session = mockk<TranscriptionSession> {
                     every { this@mockk.noteId } returns noteId
+                    every { id } returns sessionId
                     every { startedByUserId } returns userId
                     every { status } returns TranscriptionSessionStatus.READY
                     every { isReadyExpired(now) } returns true
+                    every { recordedDurationMsAt(now) } returns 0
                     every { interrupt(TranscriptionSessionEndReason.READY_TIMEOUT, now) } just Runs
                 }
                 every { repository.findNoteIdById(sessionId) } returns noteId
                 every { repository.findByIdForUpdate(sessionId) } returns session
-                every { noteAccessHandler.requireNoteMemberForUpdate(userId, noteId) } returns mockk {
-                    every { meetingStatus } returns MeetingStatus.IN_PROGRESS
-                    every { pauseMeeting() } just Runs
-                }
+                every { noteAccessHandler.requireNoteMemberForUpdate(userId, noteId) } returns
+                    mockk(relaxUnitFun = true) {
+                        every { meetingStatus } returns MeetingStatus.IN_PROGRESS
+                        every { meetingStartedAt } returns now
+                    }
 
                 shouldThrow<TranscriptionSessionNotActiveException> {
                     handler.activate(userId, sessionId)
@@ -246,6 +257,7 @@ class TranscriptionSessionLifecycleHandlerTest :
                 val session = mockk<TranscriptionSession> {
                     every { status } returns TranscriptionSessionStatus.ACTIVE
                     every { complete(now) } just Runs
+                    every { recordedDurationMsAt(now) } returns 0
                     every { id } returns sessionId
                     every { this@mockk.noteId } returns noteId
                     every { readyExpiresAt } returns now.plusSeconds(1)
@@ -260,9 +272,12 @@ class TranscriptionSessionLifecycleHandlerTest :
                 handler.complete(sessionId)
 
                 verify { session.complete(now) }
-                verify(exactly = 1) {
-                    eventPublisher.publishEvent(NoteRecordingStoppedEvent(noteId, sessionId))
-                }
+                val stopped = slot<NoteRecordingStoppedEvent>()
+                verify(exactly = 1) { eventPublisher.publishEvent(capture(stopped)) }
+                stopped.captured.noteId shouldBe noteId
+                stopped.captured.transcriptionSessionId shouldBe sessionId
+                // 방금 닫았다 — 열린 세션이 없다.
+                stopped.captured.activeSessionStartedAt shouldBe null
             }
 
             it("ACTIVE 세션을 중단하면 녹음 종료 이벤트를 발행한다") {
@@ -271,6 +286,7 @@ class TranscriptionSessionLifecycleHandlerTest :
                     every { id } returns sessionId
                     every { this@mockk.noteId } returns noteId
                     every { interrupt(TranscriptionSessionEndReason.CLIENT_DISCONNECTED, now) } just Runs
+                    every { recordedDurationMsAt(now) } returns 0
                 }
                 every { repository.findNoteIdById(sessionId) } returns noteId
                 every { repository.findByIdForUpdate(sessionId) } returns session
@@ -278,9 +294,10 @@ class TranscriptionSessionLifecycleHandlerTest :
 
                 handler.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_DISCONNECTED)
 
-                verify(exactly = 1) {
-                    eventPublisher.publishEvent(NoteRecordingStoppedEvent(noteId, sessionId))
-                }
+                val interrupted = slot<NoteRecordingStoppedEvent>()
+                verify(exactly = 1) { eventPublisher.publishEvent(capture(interrupted)) }
+                interrupted.captured.noteId shouldBe noteId
+                interrupted.captured.transcriptionSessionId shouldBe sessionId
             }
 
             it("READY 세션을 중단하면 회의만 중지하고 녹음 종료 이벤트는 안 보낸다") {

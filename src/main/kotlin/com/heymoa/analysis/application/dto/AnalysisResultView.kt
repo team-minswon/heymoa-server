@@ -36,6 +36,19 @@ data class AnalysisResultView(
      */
     val retry: Retry? = null,
 ) {
+    /**
+     * 지금 분석이 **돌고 있나.** 조회가 안 는다 — 이미 손에 있는 두 값의 비교다.
+     *
+     * **돌고 있음이 두 자리에 있다.** 성공본이 있으면 [retry] 쪽이고, 첫 분석이면 이 뷰
+     * 자신의 [status] 다. 화면이 그 둘을 매번 다시 가르면 한쪽을 빠뜨린다 — 실제로 화면이
+     * 다음 상태를 추측해 캐시에 쓰고 폴링이 따라오기를 기다렸다.
+     *
+     * **`analyses/flow` 에 붙이지 않는다.** 흐름 상태는 회의가 주어이고 이 값은 요약 잡이
+     * 주어라 뜻이 다르다. 게다가 flow 는 우선순위 사슬이라 합치면 조회 둘을 더 흡수한다.
+     */
+    val analysisRunning: Boolean
+        get() = (retry?.status ?: status) in RUNNING_STATUSES
+
     /** 상태는 `PENDING`·`RUNNING`·`FAILED` 셋뿐이다 — 성공했으면 그것이 보이는 요약이 된다. */
     data class Retry(
         val analysisId: String,
@@ -50,4 +63,8 @@ data class AnalysisResultView(
 
     /** `text`·`startedAtMs`는 `transcript_segments` join 결과다. 저장된 사본이 아니다. */
     data class Evidence(val segmentId: String, val text: String, val startedAtMs: Long)
+
+    companion object {
+        private val RUNNING_STATUSES = setOf(AnalysisJobStatus.PENDING, AnalysisJobStatus.RUNNING)
+    }
 }

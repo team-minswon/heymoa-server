@@ -2,7 +2,9 @@ package com.heymoa.transcription.infra.persistence
 
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptionSession
+import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.dao.DataIntegrityViolationException
@@ -20,6 +22,29 @@ class TranscriptionSessionRepositoryIT(
         assertThatThrownBy {
             sessionJpaRepository.saveAndFlush(ready(requireNotNull(note.id)))
         }.isInstanceOf(DataIntegrityViolationException::class.java)
+    }
+
+    /**
+     * **밀리초까지 센다.** 전에는 양 끝을 각각 초 단위로 버린 뒤 1000 을 곱해서 세션마다
+     * 최대 ~2초가 어긋났고, 같은 길이를 `Duration.between` 으로 재는 `NoteQueryDaoImpl` 과
+     * 값이 달랐다. 그 위에 이벤트를 세우면 새로고침할 때마다 녹음 시계가 튄다.
+     */
+    @Test
+    fun `끝난 세션들의 길이 합을 밀리초까지 센다`() {
+        val note = fixtures.noteOnly()
+        val noteId = requireNotNull(note.id)
+        // 1.5초 + 2.25초. 초 단위로 버리면 1000 + 2000 = 3000 이 나온다.
+        saveEnded(noteId, "2026-07-13T00:00:00.500Z", "2026-07-13T00:00:02.000Z")
+        saveEnded(noteId, "2026-07-13T00:01:00.750Z", "2026-07-13T00:01:03.000Z")
+
+        assertThat(sessionJpaRepository.sumEndedDurationMs(noteId)).isEqualTo(3_750)
+    }
+
+    private fun saveEnded(noteId: String, startedAt: String, endedAt: String) {
+        val session = TranscriptionSession.create(noteId, null, Instant.parse(endedAt).plusSeconds(60))
+        session.activate(Instant.parse(startedAt), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+        session.complete(Instant.parse(endedAt))
+        sessionJpaRepository.saveAndFlush(session)
     }
 
     private fun ready(noteId: String): TranscriptionSession = TranscriptionSession.create(

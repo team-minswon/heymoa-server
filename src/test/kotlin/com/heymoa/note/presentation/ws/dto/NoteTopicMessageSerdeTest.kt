@@ -2,6 +2,7 @@ package com.heymoa.note.presentation.ws.dto
 
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import tools.jackson.module.kotlin.jacksonObjectMapper
 
 /**
@@ -36,15 +37,37 @@ class NoteTopicMessageSerdeTest :
         }
 
         describe("브라우저가 받는 JSON 은") {
-            it("`type` 이 하나뿐이고 필드가 안 늘어난다") {
+            // 회의 생애 프레임은 **바뀐 상태를 같이 싣는다.** 전에는 「무언가 바뀌었다」만
+            // 말해서 노트를 연 멤버 전원이 그 신호를 REST 왕복으로 번역했다.
+            it("`type` 이 하나뿐이고 회의 상태 넷을 싣는다") {
                 val json = mapper.readTree(
                     mapper.writeValueAsString(
                         NoteTopicMessage.RecordingStarted(transcriptionSessionId = "0HZX2K7M9Q4AB"),
                     ),
                 )
 
-                json.propertyNames().asSequence().toList() shouldBe listOf("type", "transcriptionSessionId")
+                json.propertyNames().asSequence().toList() shouldBe listOf(
+                    "type",
+                    "transcriptionSessionId",
+                    "meetingStatus",
+                    "meetingStartedAt",
+                    "recordedDurationMs",
+                    "activeSessionStartedAt",
+                )
                 json["type"].asString() shouldBe "recording.started"
+            }
+
+            // **새 필드에는 기본값이 있어야 한다.** 이 타입은 Valkey 채널을 지나 다른 인스턴스가
+            // 되읽는데, 롤링 배포 중에는 구 버전이 실어 보낸 JSON 을 신 버전이 읽는 창이 반드시
+            // 생긴다. 기본값이 없으면 그 창에서 배달이 통째로 실패하고, 구독자는 warn 한 줄만
+            // 남긴 채 그 노트의 실시간이 조용히 멈춘다.
+            it("회의 상태가 없는 옛 JSON 도 읽힌다") {
+                val old = """{"type":"recording.stopped","transcriptionSessionId":"0HZX2K7M9Q4AB"}"""
+
+                val message = mapper.readValue(old, NoteTopicMessage::class.java)
+
+                message.shouldBeInstanceOf<NoteTopicMessage.RecordingStopped>()
+                message.transcriptionSessionId shouldBe "0HZX2K7M9Q4AB"
             }
 
             it("여덟 종의 `type` 값이 계약 그대로다") {

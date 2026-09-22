@@ -78,7 +78,19 @@ class StartTranscriptionSessionService(
             throw e
         }
         val result = TranscriptionSessionResult.from(saved)
-        if (meetingStarts) eventPublisher.publishEvent(NoteMeetingStartedEvent(command.noteId))
+        if (meetingStarts) {
+            // 아직 마이크가 안 붙었다 — `meetingStartedAt` 은 세션이 활성화될 때 찍힌다.
+            // 그래서 이 이벤트의 시계 값은 전부 비어 있는 것이 사실이다.
+            eventPublisher.publishEvent(
+                NoteMeetingStartedEvent(
+                    command.noteId,
+                    note.meetingStatus,
+                    note.meetingStartedAt,
+                    recordedDurationMs = 0,
+                    activeSessionStartedAt = null,
+                ),
+            )
+        }
         log.info(
             "전사 세션 생성 완료: userId={}, noteId={}, sessionId={}, readyExpiresAt={}",
             command.userId,

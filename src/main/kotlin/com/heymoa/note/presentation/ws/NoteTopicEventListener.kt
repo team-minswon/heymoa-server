@@ -79,16 +79,34 @@ class NoteTopicMessageMapper {
             endedAtMs = event.endedAtMs,
         )
 
-        is NoteMeetingStartedEvent -> NoteTopicMessage.MeetingStarted()
+        is NoteMeetingStartedEvent -> NoteTopicMessage.MeetingStarted(
+            meetingStatus = event.meetingStatus,
+            meetingStartedAt = event.meetingStartedAt,
+            recordedDurationMs = event.recordedDurationMs,
+            activeSessionStartedAt = event.activeSessionStartedAt,
+        )
 
-        is NoteMeetingEndedEvent -> NoteTopicMessage.MeetingEnded()
+        is NoteMeetingEndedEvent -> NoteTopicMessage.MeetingEnded(
+            meetingStatus = event.meetingStatus,
+            meetingStartedAt = event.meetingStartedAt,
+            recordedDurationMs = event.recordedDurationMs,
+            activeSessionStartedAt = event.activeSessionStartedAt,
+        )
 
         is NoteRecordingStartedEvent -> NoteTopicMessage.RecordingStarted(
             transcriptionSessionId = event.transcriptionSessionId,
+            meetingStatus = event.meetingStatus,
+            meetingStartedAt = event.meetingStartedAt,
+            recordedDurationMs = event.recordedDurationMs,
+            activeSessionStartedAt = event.activeSessionStartedAt,
         )
 
         is NoteRecordingStoppedEvent -> NoteTopicMessage.RecordingStopped(
             transcriptionSessionId = event.transcriptionSessionId,
+            meetingStatus = event.meetingStatus,
+            meetingStartedAt = event.meetingStartedAt,
+            recordedDurationMs = event.recordedDurationMs,
+            activeSessionStartedAt = event.activeSessionStartedAt,
         )
 
         is ProposalChangedEvent -> NoteTopicMessage.ProposalChanged(

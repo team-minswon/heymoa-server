@@ -60,16 +60,23 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
      * 이 노트에서 이미 끝난 세션들의 **길이 합**. 다음 세션의 회의 축 원점이다.
      *
      * 세션 길이만 더하고 사이는 안 더한다 — 중지는 회의 축에서 제외다.
+     *
+     * **밀리초로 빼고 나서 자른다.** 전에는 양 끝을 각각 `cast(... as long)` 으로 **초 단위로
+     * 버린 뒤** 1000 을 곱해서, 세션마다 최대 ~2초가 어긋났다. 같은 노트의 길이를
+     * `NoteQueryDaoImpl` 은 `Duration.between` 으로 ms 까지 재므로 두 값이 서로 달랐다 —
+     * 그 위에 이벤트를 세우면 **새로고침할 때마다 녹음 시계가 튄다.**
      */
     @Query(
-        """
+        // **네이티브다.** HQL 로는 `date_part` 의 반환 타입을 Hibernate 가 몰라 뺄셈이
+        // 타입 검사에서 막힌다. 두 열의 차를 ms 로 재는 것이 요점이라 DB 에 맡긴다.
+        value = """
         select coalesce(sum(
-            cast(function('date_part', 'epoch', s.endedAt) as long) * 1000
-          - cast(function('date_part', 'epoch', s.startedAt) as long) * 1000
-        ), 0)
-        from TranscriptionSession s
-        where s.noteId = :noteId and s.startedAt is not null and s.endedAt is not null
+            (extract(epoch from s.ended_at) - extract(epoch from s.started_at)) * 1000
+        ), 0)::bigint
+        from transcription_sessions s
+        where s.note_id = :noteId and s.started_at is not null and s.ended_at is not null
         """,
+        nativeQuery = true,
     )
     fun sumEndedDurationMs(noteId: String): Long
 }

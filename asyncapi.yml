@@ -635,66 +635,154 @@ components:
       payload:
         type: object
         additionalProperties: false
-        required: [type]
+        required: [type, meetingStatus, meetingStartedAt, recordedDurationMs, activeSessionStartedAt]
         properties:
           type:
             type: string
             enum: [meeting.started]
+          meetingStatus:
+            $ref: '#/components/schemas/MeetingStatus'
+          meetingStartedAt:
+            description: 처음 녹음이 시작된 시각. 한 번도 녹음하지 않았으면 null
+            type: string
+            format: date-time
+            nullable: true
+          recordedDurationMs:
+            description: 끝난 세션들의 길이 합 + 지금 열린 세션의 길이. 화면의 녹음 시계가 이 값 위에 선다
+            type: integer
+            format: int64
+            minimum: 0
+          activeSessionStartedAt:
+            description: 지금 ACTIVE 인 세션의 시작 시각. 없으면 null — 화면은 그때 시계를 멈춘다
+            type: string
+            format: date-time
+            nullable: true
       examples:
         - name: started
           payload:
             type: meeting.started
+            meetingStatus: IN_PROGRESS
+            meetingStartedAt: '2026-08-18T10:00:00.000Z'
+            recordedDurationMs: 90000
+            activeSessionStartedAt: '2026-08-18T10:20:00.000Z'
+
     NoteMeetingEndedEvent:
       name: NoteMeetingEndedEvent
       title: 회의 종료
       payload:
         type: object
         additionalProperties: false
-        required: [type]
+        required: [type, meetingStatus, meetingStartedAt, recordedDurationMs, activeSessionStartedAt]
         properties:
           type:
             type: string
             enum: [meeting.ended]
+          meetingStatus:
+            $ref: '#/components/schemas/MeetingStatus'
+          meetingStartedAt:
+            description: 처음 녹음이 시작된 시각. 한 번도 녹음하지 않았으면 null
+            type: string
+            format: date-time
+            nullable: true
+          recordedDurationMs:
+            description: 끝난 세션들의 길이 합 + 지금 열린 세션의 길이. 화면의 녹음 시계가 이 값 위에 선다
+            type: integer
+            format: int64
+            minimum: 0
+          activeSessionStartedAt:
+            description: 지금 ACTIVE 인 세션의 시작 시각. 없으면 null — 화면은 그때 시계를 멈춘다
+            type: string
+            format: date-time
+            nullable: true
       examples:
         - name: ended
           payload:
             type: meeting.ended
+            meetingStatus: ENDED
+            meetingStartedAt: '2026-08-18T10:00:00.000Z'
+            recordedDurationMs: 1820000
+            activeSessionStartedAt: null
     NoteRecordingStartedEvent:
       name: NoteRecordingStartedEvent
       title: 녹음 시작
       payload:
         type: object
         additionalProperties: false
-        required: [type, transcriptionSessionId]
+        required:
+          [type, transcriptionSessionId, meetingStatus, meetingStartedAt, recordedDurationMs, activeSessionStartedAt]
         properties:
           type:
             type: string
             enum: [recording.started]
           transcriptionSessionId:
             $ref: '#/components/schemas/Tsid'
+          meetingStatus:
+            $ref: '#/components/schemas/MeetingStatus'
+          meetingStartedAt:
+            description: 처음 녹음이 시작된 시각. 한 번도 녹음하지 않았으면 null
+            type: string
+            format: date-time
+            nullable: true
+          recordedDurationMs:
+            description: 끝난 세션들의 길이 합 + 지금 열린 세션의 길이. 화면의 녹음 시계가 이 값 위에 선다
+            type: integer
+            format: int64
+            minimum: 0
+          activeSessionStartedAt:
+            description: 지금 ACTIVE 인 세션의 시작 시각. 없으면 null — 화면은 그때 시계를 멈춘다
+            type: string
+            format: date-time
+            nullable: true
       examples:
         - name: started
           payload:
             type: recording.started
             transcriptionSessionId: 0HZX2K7M9Q4AB
+            meetingStatus: IN_PROGRESS
+            meetingStartedAt: '2026-08-18T10:00:00.000Z'
+            recordedDurationMs: 90000
+            activeSessionStartedAt: '2026-08-18T10:20:00.000Z'
+
     NoteRecordingStoppedEvent:
       name: NoteRecordingStoppedEvent
       title: 녹음 종료
       payload:
         type: object
         additionalProperties: false
-        required: [type, transcriptionSessionId]
+        required:
+          [type, transcriptionSessionId, meetingStatus, meetingStartedAt, recordedDurationMs, activeSessionStartedAt]
         properties:
           type:
             type: string
             enum: [recording.stopped]
           transcriptionSessionId:
             $ref: '#/components/schemas/Tsid'
+          meetingStatus:
+            $ref: '#/components/schemas/MeetingStatus'
+          meetingStartedAt:
+            description: 처음 녹음이 시작된 시각. 한 번도 녹음하지 않았으면 null
+            type: string
+            format: date-time
+            nullable: true
+          recordedDurationMs:
+            description: 끝난 세션들의 길이 합 + 지금 열린 세션의 길이. 화면의 녹음 시계가 이 값 위에 선다
+            type: integer
+            format: int64
+            minimum: 0
+          activeSessionStartedAt:
+            description: 지금 ACTIVE 인 세션의 시작 시각. 없으면 null — 화면은 그때 시계를 멈춘다
+            type: string
+            format: date-time
+            nullable: true
       examples:
         - name: stopped
           payload:
             type: recording.stopped
             transcriptionSessionId: 0HZX2K7M9Q4AB
+            meetingStatus: PAUSED
+            meetingStartedAt: '2026-08-18T10:00:00.000Z'
+            recordedDurationMs: 1820000
+            activeSessionStartedAt: null
     ProposalChanged:
       name: ProposalChanged
       title: 명제 판 변경
@@ -754,6 +842,11 @@ components:
       type: string
       pattern: '^[0-9A-HJKMNP-TV-Z]{13}$'
       description: heymoa-ai 가 만드는 멱등 키다. URL path 에 나가는 외부 식별자라 TSID 13자다.
+    MeetingStatus:
+      title: MeetingStatus
+      description: 회의 상태. REST 의 같은 이름 enum 과 값 집합이 같다
+      type: string
+      enum: [NOT_STARTED, IN_PROGRESS, PAUSED, ENDED]
     UtcMillisTimestamp:
       type: string
       format: date-time
