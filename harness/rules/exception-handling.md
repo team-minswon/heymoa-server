@@ -58,9 +58,14 @@ if (order.status != READY) throw OrderNotReadyException()
 `BAD_REQUEST`로 낙하하던 동안 web이 "죽은 토큰"과 "잘못된 요청"을 못 가려, 회전 경쟁에서 진
 정상 재발급까지 쿠키를 지웠습니다(APP-347). 지금 `INVALID_REFRESH_TOKEN`이 따로 있는 이유입니다.
 
-`when`에 분기가 없는 `BaseException`은 `BAD_REQUEST`로 떨어집니다. 허용된 기본값이지만
-**조용합니다** — 컴파일도 테스트도 안 잡아줍니다. 예외를 새로 만들었으면 400이 맞는지 보고,
-아니면 분기를 넣으세요.
+`when`에 분기가 없는 `BaseException`은 **500으로 나가고 ERROR로 남습니다.** 예전엔
+`BAD_REQUEST`로 조용히 떨어졌는데, 그래서 빠진 예외를 아무도 못 알아챘습니다(APP-662).
+`BaseExceptionMappingTest`가 하위 클래스 전부가 `when`에 명시돼 있는지 소스를 훑어 확인하므로,
+예외를 새로 만들면 400이라도 분기를 넣어야 초록입니다.
+
+로그 레벨은 「누가 고쳐야 하는가」로 핸들러가 정합니다 — 4xx는 INFO, `logsStackTrace`를 선언한
+예외는 WARN + 스택, 5xx로 매핑된 업무 예외는 WARN, 캐치올만 ERROR입니다. 클라이언트 끊김은
+어떤 타입으로 오든 캐치올 맨 앞에서 INFO로 접습니다. 개별 핸들러에서 레벨을 따로 고르지 마세요.
 
 ## `AppErrorType`은 클라이언트에 공개되는 계약
 
