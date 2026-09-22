@@ -27,19 +27,19 @@
 | `common/presentation/api/GlobalExceptionHandlerLevelTest.kt` | (신규) | 레벨 정책 단위 검사: 4xx INFO, `logsStackTrace` WARN+스택, 5xx 매핑 WARN, 409·503 핸들러 |
 | `common/presentation/api/BaseExceptionMappingTest.kt` | (신규) | `BaseException` 구체 하위 클래스를 클래스패스에서 찾아 전부 `when` 의 명시 가지로 가는지 |
 | `common/presentation/api/GlobalExceptionHandlerWebTest.kt` | (신규, `AbstractWebTest`) | MockMvc 로 405·415 가 봉투와 함께 오고 로그가 INFO 인지 |
-| `common/presentation/api/GlobalExceptionHandlerApiTest.kt` + `support/SlowJsonController.kt` (test 스코프) | (신규, `AbstractApiTest`) | 실제 Tomcat 에 소켓으로 붙어 헤더만 읽고 닫는다. ERROR 0줄, INFO 한 줄 |
+| `common/presentation/api/GlobalExceptionHandlerApiTest.kt` + `support/LargeJsonController.kt` (test 스코프) | (신규, `AbstractApiTest`) | 실제 Tomcat 에 소켓으로 붙어 상태줄만 읽고 닫는다. ERROR 0줄, INFO 한 줄 |
 | `project/application/exception/ProjectKnowledgeTraversalInvalidException.kt` | 매핑에 없음 | `when` 에 `BAD_REQUEST` 로 명시 |
 | `transcription/application/StartTranscriptionSessionService.kt` | 제약 위반이 그대로 올라감 | `uk_transcription_sessions_note_open` 위반을 `ActiveTranscriptionSessionException` 으로 |
 | `transcription/application/StartTranscriptionSessionServiceTest.kt` | (신규, mockk) | 저장이 그 제약으로 실패하면 409 예외, 다른 제약이면 그대로 |
-| `src/main/resources/application.yml` (기본 문서) | Hibernate 로거 설정 없음 | `logging.level.org.hibernate.engine.jdbc.spi.SqlExceptionHelper: WARN` |
+| `src/main/resources/application.yml` (**prod 문서**) | Hibernate 로거 설정 없음 | `logging.level.org.hibernate.engine.jdbc.spi.SqlExceptionHelper: "OFF"`. WARN 은 문턱이라 ERROR 를 못 막고, 로컬·검사에서는 이 로거가 실패한 SQL 을 보여주는 유일한 자리다 |
 
-배치 결정: `SlowJsonController` 는 `src/test/kotlin/com/heymoa/support/` 에 둔다. `@SpringBootTest` 가 `com.heymoa` 를 훑으므로 `@RestController` 만 붙이면 뜬다. 운영 코드에 시험용 엔드포인트를 두지 않는다. Security 가 막지 않도록 `/internal/**` 가 아닌 `permitAll` 경로 아래에 두거나 인증 쿠키를 붙인다 — `AuthControllerApiTest` 가 쿠키 붙이는 방법을 이미 갖고 있다.
+배치 결정: `LargeJsonController` 는 `src/test/kotlin/com/heymoa/support/` 에 둔다. `@SpringBootTest` 가 `com.heymoa` 를 훑으므로 `@RestController` 만 붙이면 뜬다. 운영 코드에 시험용 엔드포인트를 두지 않는다. Security 가 막지 않도록 `/internal/**` 가 아닌 `permitAll` 경로 아래에 두거나 인증 쿠키를 붙인다 — `AuthControllerApiTest` 가 쿠키 붙이는 방법을 이미 갖고 있다.
 
 ## 순서
 
 각 단계는 테스트를 먼저 쓰고 빨간 것을 본 뒤 초록으로 만든다.
 
-실제로는 4·5·6 이 커밋 하나로 들어갔다 — 레벨 정책 검사가 `handleErrorResponse` 를 같이 부르는 바람에 셋을 갈라 초록을 만들 수 없었다. 나머지는 순서대로다.
+실제로는 4·5·6 이 커밋 하나로 들어갔다 — 레벨 정책 검사가 `handleErrorResponse` 를 같이 부르는 바람에 셋을 갈라 초록을 만들 수 없었다. 그 뒤 리뷰 세 벌(적대적 에이전트 둘 · codex 두 회차)의 지적을 커밋 둘로 얹었다. **무엇이 왜 뒤집혔는지는 spec 의 「제약 위반은 발생 지점이 접는다」·「끊김 판정은 스프링 헬퍼보다 한 겹 좁다」 절과 Linear ③ 댓글에 있다.**
 
 ### 1. 매핑 누락 테스트와 첫 빨간 불
 
@@ -73,7 +73,7 @@
 
 ### 6. 409·503 핸들러
 
-- 바꾸는 것: `GlobalExceptionHandlerLevelTest` 에 `PessimisticLockingFailureException` → 503 WARN+스택, `QueryTimeoutException` → 503, `OptimisticLockingFailureException` → 409, `DataIntegrityViolationException` → 409 WARN+스택. 핸들러 둘. `OptimisticLockingFailureException` 이 `TransientDataAccessException` 아래 있으므로 409 핸들러에 명시해 그쪽이 이긴다
+- 바꾸는 것: `GlobalExceptionHandlerLevelTest` 에 `PessimisticLockingFailureException` → 503 WARN+스택, `QueryTimeoutException` → 503, `OptimisticLockingFailureException` → 409 WARN+스택. 핸들러 둘. `OptimisticLockingFailureException` 이 `TransientDataAccessException` 아래 있으므로 409 핸들러에 명시해 그쪽이 이긴다. **`DataIntegrityViolationException` 은 409 로 받지 않는다** — 리뷰에서 뒤집혔다(spec 참조). 핸들러까지 온 제약 위반은 500 + ERROR 다
 - 검증: `./gradlew test --tests '*GlobalExceptionHandlerLevelTest*'`
 - 되돌리기: 커밋 revert
 
