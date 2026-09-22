@@ -2,6 +2,8 @@ package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.exception.AgentChatTurnInProgressException
 import com.heymoa.agentchat.domain.ScopeRef
+import com.heymoa.common.infra.persistence.DbConstraint
+import com.heymoa.common.infra.persistence.DbConstraint.Companion.violates
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Component
 
@@ -27,9 +29,13 @@ class StartAgentChatTurnHandler(
 ) {
     fun start(userId: String, chatId: String, message: String, scope: List<ScopeRef>): StartedTurn = try {
         creationHandler.create(userId, chatId, message, scope)
-    } catch (_: DataIntegrityViolationException) {
+    } catch (e: DataIntegrityViolationException) {
         // 사전 확인을 지나온 경합이다. 그 사이 턴이 끝났으면 activeTurnId 가 null 이고,
         // 화면은 그것도 「이어받아라」로 읽는다 — 다시 물어보면 된다.
+        //
+        // 살아 있는 턴 제약이 아니면 다시 던진다. 외래키·NOT NULL 위반까지 「이미 진행 중」으로
+        // 답하면 사용자에게 엉뚱한 안내를 하고 버그가 조용히 묻힌다.
+        if (!e.violates(DbConstraint.AGENT_CHAT_TURN_LIVE)) throw e
         throw AgentChatTurnInProgressException(turnRepository.findLiveByChatId(chatId)?.id)
     }
 }
