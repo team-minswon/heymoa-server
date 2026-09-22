@@ -5,6 +5,7 @@ import com.heymoa.common.application.exception.AiResultInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
 import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.project.infra.ai.ProjectAnalysisResponseReader
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
@@ -27,6 +28,12 @@ class DispatchProjectAnalysisRequestHandler(
             api.createProjectAnalysis(body)
         } catch (error: RestClientException) {
             log.warn("프로젝트 분석 전송 실패: analysisRequestId={}, reason={}", requestId, error.javaClass.simpleName)
+            throw ProjectKnowledgeUnavailableException()
+        } catch (error: CallNotPermittedException) {
+            // **`CallNotPermittedException` 은 `RestClientException` 의 하위가 아닙니다** -- 둘은
+            // 남남인 계층이라 위 catch 가 못 잡습니다. 안 잡으면 **상대가 가장 아플 때** 예외
+            // 계약이 바뀌어, 평소엔 503 으로 나가던 것이 그 순간만 500 으로 샙니다.
+            log.warn("프로젝트 분석 전송 차단: analysisRequestId={}, target={}", requestId, error.causingCircuitBreakerName)
             throw ProjectKnowledgeUnavailableException()
         }
         val execution = try {

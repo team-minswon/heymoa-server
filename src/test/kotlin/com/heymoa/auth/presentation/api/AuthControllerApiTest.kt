@@ -67,6 +67,33 @@ class AuthControllerApiTest(
         assertThat(extended.userAgent).isEqualTo("test-agent")
     }
 
+    /**
+     * **밸브가 진짜로 도는지**를 본다. 앱은 `remoteAddr` 만 읽으므로, 이 검사가 초록이려면
+     * 톰캣 `RemoteIpValve` 가 `X-Forwarded-For` 를 오른쪽부터 신뢰 프록시(여기선 루프백)를
+     * 떼고 남는 주소로 `remoteAddr` 를 바꿔 놓아야 한다. `forward-headers-strategy` 가 빠지면
+     * 저장되는 값이 `127.0.0.1` 이 되어 빨개진다.
+     *
+     * 첫 항목 `1.2.3.4` 는 클라이언트가 붙인 위조값이다 -- 프록시는 뒤에 덧붙이므로 진짜
+     * 주소는 오른쪽 것이다.
+     */
+    @Test
+    fun `위조된 X-Forwarded-For 를 보내도 프록시가 덧붙인 주소가 세션에 남는다`() {
+        val user = fixtures.user("테스트 사용자")
+        val rawToken = "refresh-raw-token"
+        val session = sessionOf(user, rawToken)
+
+        given()
+            .cookie(refreshCookieName, rawToken)
+            .header(HttpHeaders.USER_AGENT, "test-agent")
+            .header("X-Forwarded-For", "1.2.3.4, 203.0.113.7")
+            .post("/v1/auth/refresh")
+            .then()
+            .statusCode(200)
+
+        val extended = sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow()
+        assertThat(extended.ipAddress).isEqualTo("203.0.113.7")
+    }
+
     @Test
     fun `리프레시 응답을 잃어도 같은 쿠키로 다시 받는다`() {
         val user = fixtures.user("테스트 사용자")

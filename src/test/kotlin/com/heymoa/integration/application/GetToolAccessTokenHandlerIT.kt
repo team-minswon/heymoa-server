@@ -4,6 +4,7 @@ import com.heymoa.integration.application.exception.OAuthRefreshRequiredExceptio
 import com.heymoa.integration.domain.ToolConnection
 import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.integration.infra.TokenEncryptor
+import com.heymoa.integration.infra.dto.TokenResponse
 import com.heymoa.integration.infra.persistence.ToolConnectionJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
@@ -17,6 +18,7 @@ import java.time.Instant
 
 class GetToolAccessTokenHandlerIT(
     private val handler: GetToolAccessTokenHandler,
+    private val persistRefreshedToken: PersistRefreshedTokenHandler,
     private val tokenEncryptor: TokenEncryptor,
     private val toolConnectionJpaRepository: ToolConnectionJpaRepository,
     private val fixtures: Fixtures,
@@ -82,6 +84,42 @@ class GetToolAccessTokenHandlerIT(
             .contains("refresh_token=rt-old")
             .contains("client_id=test-linear-client")
             .contains("client_secret=test-linear-secret")
+    }
+
+    /**
+     * 갱신 HTTP 를 **잠금 밖에서** 하므로, 우리가 나가 있는 동안 같은 워크스페이스의 다른
+     * 요청이 먼저 갱신해 둘 수 있다. 그때 뒤늦게 돌아온 쪽이 자기 결과로 덮으면 **이미
+     * 호출부가 들고 나간 토큰이 지워진다** — 그쪽 요청이 401 로 끝난다.
+     *
+     * 잠금을 잡고 **다시 읽어** 아직 만료 상태일 때만 쓴다. 이 재확인이 잠금을 쥔 채
+     * 나가지 않기 위해 치르는 값이다.
+     */
+    @Test
+    fun `나가 있는 동안 남이 먼저 갱신했으면 뒤늦은 결과로 덮지 않는다`() {
+        val (workspaceId, userId) = fixture()
+        toolConnectionJpaRepository.saveAndFlush(
+            ToolConnection.create(
+                workspaceId,
+                ToolProvider.LINEAR,
+                userId,
+                tokenEncryptor.encrypt("at-남이-갱신해-둔-것"),
+                tokenEncryptor.encrypt("rt"),
+                Instant.now().plusSeconds(3600),
+                "read",
+            ),
+        )
+
+        val returned = persistRefreshedToken.store(
+            workspaceId,
+            ToolProvider.LINEAR,
+            TokenResponse(accessToken = "at-뒤늦게-돌아온-것", expiresInSeconds = 3600),
+        )
+
+        assertThat(returned).isEqualTo("at-남이-갱신해-둔-것")
+        val stored = requireNotNull(
+            toolConnectionJpaRepository.findByWorkspaceIdAndProvider(workspaceId, ToolProvider.LINEAR),
+        )
+        assertThat(tokenEncryptor.decrypt(stored.encryptedAccessToken)).isEqualTo("at-남이-갱신해-둔-것")
     }
 
     @Test

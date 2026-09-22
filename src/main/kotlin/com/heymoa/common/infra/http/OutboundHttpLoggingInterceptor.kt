@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit
  * 남기고, 요청 상관관계는 `MdcRequestFilter`의 `requestId`가 잇습니다.
  */
 @Component
-class OutboundHttpLoggingInterceptor : ClientHttpRequestInterceptor {
+class OutboundHttpLoggingInterceptor(private val metrics: OutboundCallMetrics) : ClientHttpRequestInterceptor {
     private val log = LoggerFactory.getLogger(javaClass)
 
     override fun intercept(
@@ -44,6 +44,7 @@ class OutboundHttpLoggingInterceptor : ClientHttpRequestInterceptor {
         } catch (exception: Exception) {
             // 예상 못 한 실패가 아니라 외부 장애라 WARN이고, 스택은 붙이지 않습니다 —
             // 호출부가 감싼 예외에서 이미 나옵니다 (APP-206).
+            metrics.record(request.uri, exception)
             warnFailure("외부 호출 실패", request, target, startedAt, exception)
             throw exception
         }
@@ -56,6 +57,7 @@ class OutboundHttpLoggingInterceptor : ClientHttpRequestInterceptor {
             response.statusCode.value()
         } catch (exception: Exception) {
             response.close()
+            metrics.record(request.uri, exception)
             warnFailure("외부 호출 상태 줄 수신 실패", request, target, startedAt, exception)
             throw exception
         }
@@ -65,6 +67,8 @@ class OutboundHttpLoggingInterceptor : ClientHttpRequestInterceptor {
         // 스트림 수명은 인터셉터가 덮을 수 없으니 이름으로 오해를 없앱니다.
         // 의존 서비스의 4xx·5xx는 WARN입니다. 지금은 호출부가 각자 WARN을 남기지만, 앞으로
         // 붙는 클라이언트는 그것이 없어도 장애가 보여야 합니다 — 그게 APP-217의 재발 형태입니다.
+        metrics.record(request.uri, response)
+
         val line = "외부 호출 응답 수신: method={}, target={}, status={}, headerElapsedMs={}"
         val elapsed = elapsedMs(startedAt)
         if (status >= HttpStatus.BAD_REQUEST.value()) {

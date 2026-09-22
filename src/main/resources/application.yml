@@ -26,6 +26,10 @@ spring:
     clients:
       connect-timeout: 3s
       read-timeout: 10s
+      # 3xx 를 안 따라간다. 요청 URL 은 전부 설정에서 오지만 **응답의 리다이렉트는 상대가 다음
+      # 호스트를 정한다** -- heymoa-ai 가 평문이라 침해되면 내부 주소로 끌려갈 수 있다. 세 상대
+      # 어디도 리다이렉트를 쓰지 않는다. 주입 빌더 밖의 `AgentChatAiClient` 에는 안 닿는다
+      redirects: dont-follow
       imperative:
         # **JDK 클라이언트로 못박는다.** Boot 는 HttpComponents → Jetty → Reactor → JDK 순으로
         # 탐지하는데, AWS SDK 2.54.3 이 `apache5-client` 를 끌고 오면서 **탐지 1순위가 충족된다** —
@@ -225,6 +229,66 @@ diarization:
     # 업체의 결과 보존 한도. 넘기면 복구가 불가능하다
     result-ttl: 24h
 
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        # 🔴 **켜면 안 된다.** 켜면 열린 회로가 `/actuator/health` 를 DOWN 으로 만들고 ALB 가
+        # 그것을 보고 태스크를 죽인다. 차단기는 「의존이 아프다」를 말하는 장치지 「나를
+        # 죽여라」가 아니다.
+        #
+        # 지금은 이중 안전장치다. 그 자동설정이 `management.health.circuitbreakers.enabled` 를
+        # `matchIfMissing` 없이 조건으로 걸어서, 그 키를 명시로 켜기 전에는 빈 자체가 안 생긴다
+        # (바이트코드 확인). 누군가 그 키를 켜는 날 이 줄이 일한다.
+        register-health-indicator: false
+
+        # **COUNT_BASED 다.** 사람이 부르는 유입이 초당 0.2건 미만이라 시간 창을 쓰면 창 안에
+        # 최소 호출 수를 못 채워 회로가 영원히 안 열린다. pyannote 재조회는 분당 한 번이다.
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+
+        # 열린 뒤 이만큼 지나면 다음 호출이 HALF_OPEN 으로 넘겨 본다. 자동 전이를 안 켠다 --
+        # 켜면 전이 전용 스레드가 돌고, 우리는 부르는 쪽이 있을 때만 확인하면 된다.
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+
+        # 느린 호출은 **안 센다.** 상한은 이미 클라이언트 타임아웃이 쥐고 있고, 넘기면 예외가
+        # 되어 어차피 실패로 셉니다.
+        slow-call-rate-threshold: 100
+
+        # **무엇을 실패로 세나 -- 여기가 이 블록의 핵심이다.**
+        #
+        # 4xx 는 안 센다. 상대가 아픈 것이 아니라 우리가 틀린 것이라 회로를 열어도 안 고쳐지고,
+        # 오히려 우리 버그를 「상대 장애」로 덮는다. APP-217 이 10시간 넘게 100% 4xx 였는데
+        # 그것을 드러내는 것은 차단기가 아니라 `outbound.calls` 의 `client_error` 비율이다.
+        #
+        # 다만 **429 는 4xx 여도 센다.** 그건 상대가 「지금은 그만」이라고 한 것이고, pyannote 가
+        # 한도 초과를 그렇게 알린다. `TooManyRequests` 가 `HttpClientErrorException` 의
+        # 하위 타입이라 이름으로 콕 집어야 한다.
+        #
+        # **목록에 없는 예외는 「안 세는」 것이 아니라 성공으로 센다**(r4j 기본. `ignore-exceptions`
+        # 라야 창에서 빠진다). 그래서 4xx 는 창을 성공으로 채워 실패율을 희석한다 -- 상대가 5xx 와
+        # 4xx 를 섞어 뱉으면 문턱에 늦게 닿는다. 그것을 알고도 record 를 고른 이유는, 4xx 가
+        # 섞여 온다는 것 자체가 「상대가 완전히 죽지는 않았다」는 신호이기 때문이다.
+        record-exceptions:
+          - org.springframework.web.client.HttpServerErrorException
+          - org.springframework.web.client.HttpClientErrorException$TooManyRequests
+          - org.springframework.web.client.ResourceAccessException
+
+    instances:
+      # 분석 디스패치와 에이전트 채팅이 **같은 호스트**를 보지만 회로를 가른다. 합치면 배경
+      # 작업이 느려져 열린 회로가 사용자가 기다리는 채팅까지 끊는다 -- 해가 비대칭이다.
+      heymoa-ai-analysis:
+        base-config: default
+      # 실패 판정을 예외 **타입**으로 못 한다. 이 클라이언트는 상태 코드를 자기 예외로 번역해서
+      # 던지므로 5xx 와 4xx 가 같은 타입으로 나온다 -- `AgentChatCircuitBreakerConfig` 가 술어로 가른다.
+      heymoa-ai-chat:
+        base-config: default
+      pyannote:
+        base-config: default
+
 note-topic:
   # 단일 JVM simple broker 기준입니다. 다중 인스턴스에서는 Redis/RabbitMQ broker relay로 교체해야 합니다.
   subscription-revalidation-interval: 30s
@@ -282,6 +346,19 @@ aws:
       enabled: true
 
 # ────────────────────────────────────────────────────────────────────────────
+server:
+  # 프록시 뒤에서 **원래 요청을 복원한다.** 톰캣 `RemoteIpValve` 가 `X-Forwarded-*` 를 읽어
+  # `remoteAddr` 를 클라이언트 IP 로, `isSecure` 를 https 로 바꿔 놓는다 -- 운영은 ALB, 랩은
+  # Caddy 뒤다. 헤더를 믿는 것은 사설 대역(기본 `server.tomcat.remoteip.internal-proxies`)에서
+  # 온 요청뿐이라, 클라이언트가 붙인 위조 헤더는 오른쪽부터 프록시를 떼는 과정에서 버려진다.
+  # 그래서 앱은 헤더를 직접 안 읽고 `remoteAddr` 만 쓴다 (`clientIpOf`).
+  #
+  # **프로필과 무관하게 여기 두는 이유**가 둘이다. ①Boot 4.1 은 ECS 를 `CloudPlatform` 으로
+  # 알아보고(`AWS_EXECUTION_ENV`) 그때만 이 밸브를 켠다 -- 3.5 엔 없던 동작이고 비워 두면
+  # 값이 환경 감지에서 나와 그 변수가 빠지는 날 조용히 꺼진다. ②검사가 운영과 같은 밸브를
+  # 지난다 -- `AuthControllerApiTest` 가 위조 헤더를 보내 밸브가 고른 주소가 저장되는지 본다.
+  forward-headers-strategy: native
+
 ---
 # 여기의 `localhost` 는 이 기계입니다. 컨테이너 안에서 뜨면 자기 자신이라 아무 데도 안 닿습니다.
 spring:

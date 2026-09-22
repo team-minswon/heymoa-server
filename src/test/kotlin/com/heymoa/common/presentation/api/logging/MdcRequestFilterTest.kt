@@ -53,9 +53,10 @@ class MdcRequestFilterTest :
                 captured[MdcRequestFilter.REQUEST_ID]!!.shouldHaveLength(64)
             }
 
-            it("X-Forwarded-For의 첫 항목을 클라이언트 IP로 심는다") {
+            it("클라이언트 IP 는 헤더가 아니라 컨테이너가 복원한 remoteAddr 를 심는다") {
                 val request = MockHttpServletRequest()
-                request.addHeader("X-Forwarded-For", "203.0.113.7, 10.0.0.1")
+                request.addHeader("X-Forwarded-For", "1.2.3.4, 10.0.0.1")
+                request.remoteAddr = "203.0.113.7"
 
                 val captured = runWith(request)
 

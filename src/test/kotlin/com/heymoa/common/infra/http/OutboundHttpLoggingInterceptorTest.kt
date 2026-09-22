@@ -10,9 +10,11 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.mockk.every
 import io.mockk.mockk
 import org.slf4j.LoggerFactory
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
 import org.springframework.http.HttpRequest
 import org.springframework.http.HttpStatus
@@ -23,7 +25,9 @@ import java.net.URI
 
 class OutboundHttpLoggingInterceptorTest :
     DescribeSpec({
-        val interceptor = OutboundHttpLoggingInterceptor()
+        // 이 스펙의 주제는 로그다. 계측은 같은 자리에서 올라가지만 여기서 단언하지 않는다 —
+        // 결과 분류는 `OutboundCallMetricsIT` 가 진짜 소켓으로 본다.
+        val interceptor = OutboundHttpLoggingInterceptor(OutboundCallMetrics(SimpleMeterRegistry()))
         val logger = LoggerFactory.getLogger(OutboundHttpLoggingInterceptor::class.java) as Logger
         lateinit var appender: ListAppender<ILoggingEvent>
 
@@ -41,6 +45,8 @@ class OutboundHttpLoggingInterceptorTest :
         fun execution(status: HttpStatus): ClientHttpRequestExecution = mockk {
             every { execute(any(), any()) } returns mockk<ClientHttpResponse> {
                 every { statusCode } returns status
+                // 결과 분류가 한도 판정에 `Retry-After` 를 보므로 헤더가 비어 있어야 한다
+                every { headers } returns HttpHeaders()
             }
         }
 

@@ -1,10 +1,12 @@
 package com.heymoa.support.mockserver
 
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.QueueDispatcher
 import org.junit.jupiter.api.extension.BeforeEachCallback
 import org.junit.jupiter.api.extension.ExtensionContext
+import org.springframework.test.context.junit.jupiter.SpringExtension
 import java.util.concurrent.TimeUnit
 
 /**
@@ -19,6 +21,20 @@ class MockServerResetExtension : BeforeEachCallback {
         MockServers.ai.reset()
         MockServers.oauth.reset()
         MockServers.pyannote.reset()
+        resetCircuitBreakers(context)
+    }
+
+    /**
+     * **차단기도 검사 사이에 공유되는 상태다.** 세 서버가 전부 `localhost` 라 회로 이름이
+     * 포트로만 갈리고, 응답을 안 넣은 검사가 받는 fail-fast 가 `503` 이라 그대로 실패로 센다.
+     * 안 비우면 앞선 검사가 연 회로가 뒤 검사의 호출을 막고, 그 실패는 **실행 순서에** 의존한다 —
+     * 위 큐 비우기와 정확히 같은 종류의 병이다.
+     */
+    private fun resetCircuitBreakers(context: ExtensionContext) {
+        val registry = runCatching {
+            SpringExtension.getApplicationContext(context).getBean(CircuitBreakerRegistry::class.java)
+        }.getOrNull() ?: return
+        registry.allCircuitBreakers.forEach { it.reset() }
     }
 
     private fun MockWebServer.reset() {

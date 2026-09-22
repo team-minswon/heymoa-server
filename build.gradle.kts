@@ -35,6 +35,7 @@ val springMockkVersion = "5.0.1"
 val ktlintVersion = "1.8.0"
 val hypersistenceUtilsVersion = "3.16.0"
 val restdocsApiSpecVersion = "0.20.1"
+val resilience4jVersion = "2.4.0"
 val mockWebServerVersion = "5.5.0"
 // spring-cloud-aws 4.1.1 의 BOM 이 핀하는 값과 같다. 둘이 다르면 Gradle 이 높은 쪽을
 // 고르므로 눈에 안 보이게 올라간다 -- 여기서 맞춰 둔다
@@ -42,64 +43,87 @@ val awsSdkVersion = "2.54.3"
 val springCloudAwsVersion = "4.1.1"
 
 dependencies {
-    // spring
+    // ── 웹·HTTP ──────────────────────────────────────────────────────────────────
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     // Boot 4 모듈 분할: RestClient·RestClientCustomizer 가 web 스타터에서 빠졌다
     implementation("org.springframework.boot:spring-boot-starter-restclient")
     implementation("org.springframework.boot:spring-boot-starter-websocket")
-    implementation("org.springframework.boot:spring-boot-starter-data-redis")
-    implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.springframework.boot:spring-boot-starter-validation")
-    implementation("org.springframework.boot:spring-boot-starter-actuator")
+    implementation("tools.jackson.module:jackson-module-kotlin")
     // 초대 메일 본문 템플릿 (`resources/templates/email/`)
     implementation("org.springframework.boot:spring-boot-starter-thymeleaf")
 
-    // db
-    runtimeOnly("org.postgresql:postgresql")
-    implementation("io.hypersistence:hypersistence-utils-hibernate-73:$hypersistenceUtilsVersion")
+    // ── 나가는 호출의 회복력 ──────────────────────────────────────────────────────
+    // 차단기는 `@CircuitBreaker` 애노테이션으로 겁니다. 그 애스펙트와 설정 바인딩, Micrometer
+    // 등록이 전부 이 스타터에 들어 있습니다.
+    implementation("io.github.resilience4j:resilience4j-spring-boot4:$resilience4jVersion")
+    // AOP 스타터는 Boot 4 에서 `spring-boot-starter-aspectj` 로 **개명**됐습니다. 선언하는 근거는
+    // 마이그레이션 가이드의 기준 그대로입니다 -- 클래스패스에 `@Aspect` 사용자(resilience4j)가
+    // 있고 r4j 의 POM 은 aspectj 를 선언하지 않습니다. 지금은 `starter-data-jpa → spring-aspects`
+    // 가 weaver 를 같이 끌고 와서 이 줄을 빼도 즉시 죽지는 않지만, 남의 전이 의존에 기대지
+    // 않습니다.
+    implementation("org.springframework.boot:spring-boot-starter-aspectj")
 
-    // querydsl
-    implementation("io.github.openfeign.querydsl:querydsl-jpa:$querydslVersion")
-    ksp("io.github.openfeign.querydsl:querydsl-ksp-codegen:$querydslVersion")
-
-    // security
+    // ── 보안 ─────────────────────────────────────────────────────────────────────
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-client")
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
 
+    // ── 데이터 ───────────────────────────────────────────────────────────────────
+    implementation("org.springframework.boot:spring-boot-starter-data-jpa")
+    implementation("io.hypersistence:hypersistence-utils-hibernate-73:$hypersistenceUtilsVersion")
+    implementation("io.github.openfeign.querydsl:querydsl-jpa:$querydslVersion")
+    ksp("io.github.openfeign.querydsl:querydsl-ksp-codegen:$querydslVersion")
+    runtimeOnly("org.postgresql:postgresql")
+    implementation("org.springframework.boot:spring-boot-starter-flyway")
+    implementation("org.flywaydb:flyway-database-postgresql")
+    implementation("org.springframework.boot:spring-boot-starter-data-redis")
+
+    // ── AWS (S3 · SES · SQS) ─────────────────────────────────────────────────────
     implementation(platform("software.amazon.awssdk:bom:$awsSdkVersion"))
-    implementation("software.amazon.awssdk:sesv2")
     implementation("software.amazon.awssdk:s3")
+    implementation("software.amazon.awssdk:sesv2")
     implementation(platform("io.awspring.cloud:spring-cloud-aws-dependencies:$springCloudAwsVersion"))
     implementation("io.awspring.cloud:spring-cloud-aws-starter-sqs")
 
-    // flyway
-    implementation("org.springframework.boot:spring-boot-starter-flyway")
-    implementation("org.flywaydb:flyway-database-postgresql")
+    // ── 관측 ─────────────────────────────────────────────────────────────────────
+    implementation("org.springframework.boot:spring-boot-starter-actuator")
 
-    // testcontainers
-    testImplementation("org.testcontainers:testcontainers-postgresql:$testcontainersVersion")
+    // ── Kotlin ───────────────────────────────────────────────────────────────────
+    implementation("org.jetbrains.kotlin:kotlin-reflect")
 
-    // restassured
-    testImplementation("io.rest-assured:rest-assured:$restassuredVersion")
+    // ── 테스트: Spring 슬라이스 ──────────────────────────────────────────────────
+    // `spring-boot-starter-test` 는 안 적습니다 -- 아래 둘이 물고 옵니다.
+    // Boot 4 모듈 분할: @WebMvcTest 가 spring-boot-test-autoconfigure 에서 빠졌다
+    testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
+    // Boot 4 모듈 분할: `@WithSecurityContext` 계열이 제대로 돌려면 raw `spring-security-test`
+    // 가 아니라 이 스타터가 필요하다고 마이그레이션 가이드가 못박는다. 리스너는 지금도
+    // `spring-security-test` 의 `spring.factories` 에서 등록되지만, `@WebMvcTest` 슬라이스에
+    // `SecurityFilterChain` 을 넣어 주는 것은 이쪽뿐이다 -- 지금은 `AbstractWebTest` 의
+    // `@Import(SecurityConfig)` 가 우연히 그 자리를 대신하고 있다.
+    testImplementation("org.springframework.boot:spring-boot-starter-security-test")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
-    // kotest, mockk, springMockk
+    // ── 테스트: 단언·목 ──────────────────────────────────────────────────────────
     testImplementation("io.kotest:kotest-runner-junit5:$kotestVersion")
     testImplementation("io.kotest:kotest-assertions-core:$kotestVersion")
     testImplementation("io.mockk:mockk:$mockkVersion")
     testImplementation("com.ninja-squad:springmockk:$springMockkVersion")
 
-    implementation("org.jetbrains.kotlin:kotlin-reflect")
-    implementation("tools.jackson.module:jackson-module-kotlin")
-    testImplementation("org.springframework.boot:spring-boot-starter-test")
-    // Boot 4 모듈 분할: @WebMvcTest 가 spring-boot-test-autoconfigure 에서 빠졌다
-    testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
-    testImplementation("org.springframework.security:spring-security-test")
-    testImplementation("org.springframework.restdocs:spring-restdocs-mockmvc")
-    testImplementation("com.epages:restdocs-api-spec-mockmvc:$restdocsApiSpecVersion")
-    testImplementation("tools.jackson.dataformat:jackson-dataformat-yaml")
+    // ── 테스트: 바깥 흉내 (DB 컨테이너 · 외부 HTTP 목 · REST 호출) ───────────────
+    testImplementation("org.testcontainers:testcontainers-postgresql:$testcontainersVersion")
     testImplementation("com.squareup.okhttp3:mockwebserver:$mockWebServerVersion")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    testImplementation("io.rest-assured:rest-assured:$restassuredVersion")
+
+    // ── 테스트: REST 계약 문서화 (`./gradlew clean openapi3`) ────────────────────
+    testImplementation("org.springframework.restdocs:spring-restdocs-mockmvc")
+    testImplementation("com.epages:restdocs-api-spec-mockmvc:$restdocsApiSpecVersion") {
+        // 폐기된 `spring-boot-starter-web` 을 버전 없이 물고 온다. Boot 가 그 스타터를 지우는
+        // 릴리스에서 테스트 해석이 깨지므로 미리 뗀다. 내용물이 `-webmvc` 의 부분집합이라 뺀다고
+        // 빠지는 jar 는 없다
+        exclude(group = "org.springframework.boot", module = "spring-boot-starter-web")
+    }
+    testImplementation("tools.jackson.dataformat:jackson-dataformat-yaml")
 }
 
 kotlin {

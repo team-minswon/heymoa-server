@@ -67,7 +67,8 @@ class AuthControllerDocsTest : AbstractDocsTest() {
                 .cookie(Cookie("refresh_token", DocsFixtures.REFRESH_TOKEN))
                 .header(HttpHeaders.COOKIE, "refresh_token=${DocsFixtures.REFRESH_TOKEN}")
                 .header(HttpHeaders.USER_AGENT, "Heymoa Docs Client")
-                .header("X-Forwarded-For", "203.0.113.10, 10.0.0.1")
+                // 클라이언트 IP 는 헤더가 아니라 컨테이너가 복원한 remoteAddr 다 (`clientIpOf`)
+                .with { request -> request.apply { remoteAddr = "203.0.113.10" } }
                 .accept(MediaType.APPLICATION_JSON),
         )
             .andExpect(status().isOk)
@@ -96,9 +97,6 @@ class AuthControllerDocsTest : AbstractDocsTest() {
                                 .optional(),
                             headerWithName(HttpHeaders.USER_AGENT)
                                 .description("클라이언트 User-Agent")
-                                .optional(),
-                            headerWithName("X-Forwarded-For")
-                                .description("프록시가 전달한 클라이언트 IP 목록")
                                 .optional(),
                         ),
                         responseHeaders(
