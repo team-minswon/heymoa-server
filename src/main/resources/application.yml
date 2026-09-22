@@ -26,6 +26,10 @@ spring:
     clients:
       connect-timeout: 3s
       read-timeout: 10s
+      # 3xx 를 안 따라간다. 요청 URL 은 전부 설정에서 오지만 **응답의 리다이렉트는 상대가 다음
+      # 호스트를 정한다** -- heymoa-ai 가 평문이라 침해되면 내부 주소로 끌려갈 수 있다. 세 상대
+      # 어디도 리다이렉트를 쓰지 않는다. 주입 빌더 밖의 `AgentChatAiClient` 에는 안 닿는다
+      redirects: dont-follow
       imperative:
         # **JDK 클라이언트로 못박는다.** Boot 는 HttpComponents → Jetty → Reactor → JDK 순으로
         # 탐지하는데, AWS SDK 2.54.3 이 `apache5-client` 를 끌고 오면서 **탐지 1순위가 충족된다** —
