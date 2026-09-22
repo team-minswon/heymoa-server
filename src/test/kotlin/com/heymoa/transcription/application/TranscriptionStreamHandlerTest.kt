@@ -44,6 +44,7 @@ import java.time.Clock
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
@@ -717,18 +718,24 @@ class TranscriptionStreamHandlerTest :
                     release.await(10, TimeUnit.SECONDS)
                     mockk(relaxed = true)
                 }
-                val reconnect = CompletableFuture.runAsync {
+                // **전용 스레드 둘을 쓴다.** `CompletableFuture.runAsync` 의 기본 풀(공용 ForkJoinPool)은
+                // 코어가 둘인 CI 러너에서 병렬도가 1 이라, 아래 재연결이 그 하나를 10초 점유하면
+                // keepalive 가 시작조차 못 하고 시한을 넘긴다 — 줄을 서서가 아니라 못 떠서 빨개진다.
+                val threads = Executors.newFixedThreadPool(2)
+                val reconnect = CompletableFuture.runAsync({
                     fixture.callback.captured(SonioxRealtimeTranscriptionEvent.Closed(1011, "upstream"))
-                }
+                }, threads)
                 reconnecting.await(10, TimeUnit.SECONDS) shouldBe true
 
                 try {
                     // 줄을 서면 위 `release` 가 풀릴 때까지(10초) 멈춘다. 그보다 짧고, 느린 CI 에서도
-                    // 정상 경로가 넘지 않을 만큼은 긴 값이어야 한다 — 500ms 는 CI 에서 정상 경로가 넘겼다.
-                    CompletableFuture.runAsync { fixture.handler.sendKeepalives() }.get(5, TimeUnit.SECONDS)
+                    // 정상 경로가 넘지 않을 만큼은 긴 값이어야 한다.
+                    CompletableFuture.runAsync({ fixture.handler.sendKeepalives() }, threads)
+                        .get(5, TimeUnit.SECONDS)
                 } finally {
                     release.countDown()
                     reconnect.get(10, TimeUnit.SECONDS)
+                    threads.shutdownNow()
                 }
 
                 verify(exactly = 1) { fixture.connection.keepalive() }
