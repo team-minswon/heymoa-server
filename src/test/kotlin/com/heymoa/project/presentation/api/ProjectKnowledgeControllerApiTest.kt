@@ -276,7 +276,7 @@ class ProjectKnowledgeControllerApiTest(
             summaries.save(
                 ProjectConceptSummary.create(f.projectId).apply {
                     begin(first)
-                    succeed(first, resultVersion, "승인 원본 기준")
+                    succeed(first, 0, 0, resultVersion, "승인 원본 기준")
                 },
             )
         }
@@ -292,7 +292,7 @@ class ProjectKnowledgeControllerApiTest(
         TransactionTemplate(transactions).executeWithoutResult {
             projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId)
             requireNotNull(summaries.findByProjectId(f.projectId)).apply {
-                succeed(first, resultVersion, "승인 원본 기준")
+                succeed(first, 0, 0, resultVersion, "승인 원본 기준")
                 fail(second, "MODEL_FAILED")
             }
         }

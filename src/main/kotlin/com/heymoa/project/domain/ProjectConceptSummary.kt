@@ -44,6 +44,15 @@ class ProjectConceptSummary private constructor(@Id @Column(length = 13, updatab
     var successCriteria: String? = null
         protected set
 
+    /** 성공한 요약이 어느 판의 것인가. 더 새로운 성공만 덮게 하려고 요약 행이 직접 든다 (APP-676). */
+    @Column
+    var successDescriptionRevision: Long? = null
+        protected set
+
+    @Column
+    var successApprovalVersion: Long? = null
+        protected set
+
     fun begin(requestId: String) {
         if (generationRequestId == requestId) return
         generationRequestId = requestId
@@ -52,8 +61,27 @@ class ProjectConceptSummary private constructor(@Id @Column(length = 13, updatab
         status = ProjectConceptSummaryStatus.GENERATING
     }
 
-    fun succeed(requestId: String, resultVersion: String, criteria: String) {
-        if (generationRequestId != requestId) return
+    /**
+     * 뒤 요청이 이미 자리를 가져갔어도 **결과는 버리지 않는다.** 낡은 요약이 아무것도 없는 것보다
+     * 낫고, 읽기 경로의 `stale` 이 낡았다는 사실을 말한다. 버리던 시절에는 판 9 가 성공해도
+     * 사용자가 빈 FAILED 를 봤다 (APP-676).
+     *
+     * `status` 는 최신 요청만 정한다. 앞 요청이 status 를 되돌리면 진행 중인 생성이 끝난 것처럼 보인다.
+     */
+    fun succeed(
+        requestId: String,
+        descriptionRevision: Long,
+        approvalVersion: Long,
+        resultVersion: String,
+        criteria: String,
+    ) {
+        if (generationRequestId != requestId) {
+            // 같은 판이면 갈아치울 이유가 없고, 더 낡은 판은 새 결과를 덮으면 안 된다.
+            if (!isNewerThanStoredSuccess(descriptionRevision, approvalVersion)) return
+            require(criteria.isNotBlank())
+            storeSuccess(requestId, descriptionRevision, approvalVersion, resultVersion, criteria)
+            return
+        }
         if (status != ProjectConceptSummaryStatus.GENERATING) {
             if (status == ProjectConceptSummaryStatus.SUCCEEDED && successRequestId == requestId &&
                 successResultVersion == resultVersion
@@ -63,10 +91,28 @@ class ProjectConceptSummary private constructor(@Id @Column(length = 13, updatab
             throw ProjectKnowledgeConflictException()
         }
         require(criteria.isNotBlank())
+        storeSuccess(requestId, descriptionRevision, approvalVersion, resultVersion, criteria)
+        status = ProjectConceptSummaryStatus.SUCCEEDED
+    }
+
+    private fun isNewerThanStoredSuccess(descriptionRevision: Long, approvalVersion: Long): Boolean {
+        val storedDescription = successDescriptionRevision ?: return true
+        val storedApproval = successApprovalVersion ?: return true
+        return descriptionRevision > storedDescription || approvalVersion > storedApproval
+    }
+
+    private fun storeSuccess(
+        requestId: String,
+        descriptionRevision: Long,
+        approvalVersion: Long,
+        resultVersion: String,
+        criteria: String,
+    ) {
         successRequestId = requestId
         successResultVersion = resultVersion
         successCriteria = criteria
-        status = ProjectConceptSummaryStatus.SUCCEEDED
+        successDescriptionRevision = descriptionRevision
+        successApprovalVersion = approvalVersion
     }
 
     fun fail(requestId: String, errorCode: String) = finishWithoutResult(requestId, errorCode, null)
@@ -83,7 +129,13 @@ class ProjectConceptSummary private constructor(@Id @Column(length = 13, updatab
                     unavailable(request.id, reason)
                 } else {
                     require(completion.content.statements.isNotEmpty())
-                    succeed(request.id, completion.resultVersion, completion.content.criteria)
+                    succeed(
+                        request.id,
+                        request.descriptionRevision,
+                        request.approvalVersion,
+                        completion.resultVersion,
+                        completion.content.criteria,
+                    )
                 }
             }
         }
