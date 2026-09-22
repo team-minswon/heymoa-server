@@ -14,6 +14,7 @@ import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
 import com.heymoa.transcription.application.GetNoteTranscriptService
+import com.heymoa.transcription.application.GetTranscriptSegmentsAfterService
 import com.heymoa.transcription.application.dto.NoteTranscript
 import com.heymoa.transcription.application.dto.TranscriptSegmentProjection
 import com.heymoa.transcription.domain.AudioGaps
@@ -24,10 +25,13 @@ import org.junit.jupiter.api.Test
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.http.MediaType
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
+import org.springframework.restdocs.payload.FieldDescriptor
 import org.springframework.restdocs.payload.JsonFieldType
 import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
 import org.springframework.restdocs.payload.PayloadDocumentation.responseFields
+import org.springframework.restdocs.request.RequestDocumentation.parameterWithName
 import org.springframework.restdocs.request.RequestDocumentation.pathParameters
+import org.springframework.restdocs.request.RequestDocumentation.queryParameters
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
@@ -37,6 +41,61 @@ import java.time.Instant
 class TranscriptControllerDocsTest : AbstractDocsTest() {
     @MockkBean
     private lateinit var getNoteTranscriptService: GetNoteTranscriptService
+
+    @MockkBean
+    private lateinit var getSegmentsAfter: GetTranscriptSegmentsAfterService
+
+    /**
+     * 3초 폴링이 매번 전사 전체를 다시 읽고 있었다. 덧붙은 것만 읽으면 세션·오디오 오브젝트·
+     * 화자 목록·공백 유도가 같이 빠져 **쿼리 여섯이 준다.**
+     */
+    @Test
+    @WithMockMember
+    fun `커서 뒤에 새로 붙은 전사 구간만 조회한다`() {
+        every {
+            getSegmentsAfter(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID, 1_200, 3)
+        } returns noteTranscript().segments
+
+        mockMvc.perform(
+            get("/v1/notes/{noteId}/transcript/segments", DocsFixtures.NOTE_ID)
+                .param("afterStartedAtMs", "1200")
+                .param("afterSequence", "3")
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.segments[0].segmentId").value(DocsFixtures.SEGMENT_ID))
+            .andDo(
+                document(
+                    identifier = "getTranscriptSegmentsAfter_Success",
+                    resourceDetails = resourceDetails()
+                        .tag("Transcription")
+                        .summary("전사 구간 증분 조회")
+                        .description(
+                            "커서 뒤에 새로 붙은 발화만 조회한다. 커서는 (startedAtMs, sequence) 복합이고 " +
+                                "정렬 축과 같다. 덧붙기 전용이라 이미 내려간 발화의 화자 지정 변경은 " +
+                                "이 경로로 보이지 않는다 — 그 수렴은 전체 조회가 맡는다.",
+                        )
+                        .responseSchema(Schema("TranscriptSegmentListResponse")),
+                    snippets = arrayOf(
+                        pathParameters(noteIdParameter()),
+                        queryParameters(
+                            parameterWithName("afterStartedAtMs")
+                                .description("이 회의 축 밀리초보다 뒤. 마지막으로 받은 발화의 값을 그대로 보낸다"),
+                            parameterWithName("afterSequence")
+                                .description("같은 밀리초 안에서 이 순서보다 뒤. 단독으로는 회의 축 순서와 어긋난다"),
+                        ),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                fieldWithPath("data.segments")
+                                    .description("회의 축 오름차순. 전체 조회의 segments[] 와 같은 모양이다")
+                                    .docsField(JsonFieldType.ARRAY),
+                                *segmentFields("data.segments[]").toTypedArray(),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+    }
 
     @Test
     @WithMockMember
@@ -122,55 +181,7 @@ class TranscriptControllerDocsTest : AbstractDocsTest() {
                                 fieldWithPath("data.segments")
                                     .description("회의 축 오름차순. 한 행이 발화 하나다")
                                     .docsField(JsonFieldType.ARRAY),
-                                tsidField(
-                                    "data.segments[].segmentId",
-                                    "확정 전사 구간의 13자리 TSID",
-                                    DocsFixtures.SEGMENT_ID,
-                                ),
-                                fieldWithPath("data.segments[].sequence")
-                                    .description("노트 내 구간 순서")
-                                    .docsField(
-                                        JsonFieldType.NUMBER,
-                                        example = 1,
-                                        format = "int64",
-                                        minimum = 0,
-                                    ),
-                                fieldWithPath("data.segments[].text")
-                                    .description("확정 전사 텍스트")
-                                    .docsField(JsonFieldType.STRING, example = "안녕하세요."),
-                                fieldWithPath("data.segments[].startedAtMs")
-                                    .description("회의 시작 기준 첫 토큰 밀리초")
-                                    .docsField(
-                                        JsonFieldType.NUMBER,
-                                        example = 0,
-                                        format = "int64",
-                                        minimum = 0,
-                                    ),
-                                fieldWithPath("data.segments[].endedAtMs")
-                                    .description("회의 시작 기준 마지막 토큰 밀리초")
-                                    .docsField(
-                                        JsonFieldType.NUMBER,
-                                        example = 1_200,
-                                        format = "int64",
-                                        minimum = 0,
-                                    ),
-                                fieldWithPath("data.segments[].speakerLabel")
-                                    .description("겹침이 0이면 null")
-                                    .docsField(
-                                        JsonFieldType.STRING,
-                                        optional = true,
-                                        nullable = true,
-                                        contractRequired = true,
-                                        example = "A",
-                                    ),
-                                tsidField(
-                                    "data.segments[].assignedParticipantId",
-                                    "이 발화에만 사람이 붙인 참여 기록. null 이면 speakerLabel 의 지정을 따른다",
-                                    DocsFixtures.PARTICIPANT_ID,
-                                    optional = true,
-                                    nullable = true,
-                                    contractRequired = true,
-                                ),
+                                *segmentFields("data.segments[]").toTypedArray(),
                                 fieldWithPath("data.gaps")
                                     .description("소리가 빈 구간. 겹칠 수 있고 셋 다 유도값이다")
                                     .docsField(JsonFieldType.ARRAY),
@@ -249,6 +260,62 @@ class TranscriptControllerDocsTest : AbstractDocsTest() {
                     ),
                 ),
             )
+
+    /**
+     * `GET /transcript` 와 `GET /transcript/segments` 가 **같은 모양**을 낸다. 화면이 두
+     * 응답을 한 목록에 이어 붙이므로 다르면 안 맞는다 — 두 벌로 적지 않는다.
+     */
+    private fun segmentFields(prefix: String): List<FieldDescriptor> = listOf(
+        tsidField(
+            "$prefix.segmentId",
+            "확정 전사 구간의 13자리 TSID",
+            DocsFixtures.SEGMENT_ID,
+        ),
+        fieldWithPath("$prefix.sequence")
+            .description("노트 내 구간 순서")
+            .docsField(
+                JsonFieldType.NUMBER,
+                example = 1,
+                format = "int64",
+                minimum = 0,
+            ),
+        fieldWithPath("$prefix.text")
+            .description("확정 전사 텍스트")
+            .docsField(JsonFieldType.STRING, example = "안녕하세요."),
+        fieldWithPath("$prefix.startedAtMs")
+            .description("회의 시작 기준 첫 토큰 밀리초")
+            .docsField(
+                JsonFieldType.NUMBER,
+                example = 0,
+                format = "int64",
+                minimum = 0,
+            ),
+        fieldWithPath("$prefix.endedAtMs")
+            .description("회의 시작 기준 마지막 토큰 밀리초")
+            .docsField(
+                JsonFieldType.NUMBER,
+                example = 1_200,
+                format = "int64",
+                minimum = 0,
+            ),
+        fieldWithPath("$prefix.speakerLabel")
+            .description("겹침이 0이면 null")
+            .docsField(
+                JsonFieldType.STRING,
+                optional = true,
+                nullable = true,
+                contractRequired = true,
+                example = "A",
+            ),
+        tsidField(
+            "$prefix.assignedParticipantId",
+            "이 발화에만 사람이 붙인 참여 기록. null 이면 speakerLabel 의 지정을 따른다",
+            DocsFixtures.PARTICIPANT_ID,
+            optional = true,
+            nullable = true,
+            contractRequired = true,
+        ),
+    )
 
     private fun transcriptResource(responseSchema: String) = resourceDetails()
         .tag("Transcription")

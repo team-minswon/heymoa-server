@@ -4,6 +4,7 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
 import com.heymoa.diarization.application.AssignNoteSpeakerService
+import com.heymoa.diarization.application.AssignNoteSpeakersService
 import com.heymoa.diarization.application.AssignSegmentSpeakerService
 import com.heymoa.diarization.application.dto.SegmentSpeaker
 import com.heymoa.diarization.application.exception.ParticipantNotInNoteException
@@ -43,6 +44,9 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
     private lateinit var assignNoteSpeakerService: AssignNoteSpeakerService
 
     @MockkBean
+    private lateinit var assignNoteSpeakersService: AssignNoteSpeakersService
+
+    @MockkBean
     private lateinit var assignSegmentSpeakerService: AssignSegmentSpeakerService
 
     /**
@@ -70,6 +74,57 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
             )
 
         verify(exactly = 0) { assignSegmentSpeakerService(any(), any(), any(), any(), any(), any()) }
+    }
+
+    /**
+     * 화자를 한 명씩 지정하면 요청이 화자 수만큼 나가고, **중간에 실패하면 절반만 붙은 상태**가
+     * 남는다. 한 트랜잭션으로 묶으면 전부 붙거나 아무것도 안 붙는다.
+     */
+    @Test
+    @WithMockMember
+    fun `화자 여럿을 한 번에 연결한다`() {
+        every { assignNoteSpeakersService(any(), any(), any()) } returns diarization()
+
+        mockMvc.perform(
+            put("/v1/notes/{noteId}/speakers", DocsFixtures.NOTE_ID)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """{"assignments":[{"label":"$LABEL","participantId":"${DocsFixtures.PARTICIPANT_ID}"}]}""",
+                ),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.speakers[0].assignedParticipantId").value(DocsFixtures.PARTICIPANT_ID))
+            .andDo(
+                document(
+                    identifier = "assignNoteSpeakers_Success",
+                    resourceDetails = resourceDetails()
+                        .tag("Transcription")
+                        .summary("화자 여럿을 한 번에 연결")
+                        .description(
+                            "본문에 실린 라벨만 바꾸는 멱등 벌크다. 여기 없는 라벨의 지정은 그대로 남는다 - " +
+                                "전체 교체로 읽으면 「참석자 중에 없다」 확정을 지우게 되는데 그것을 되돌릴 API 가 없다. " +
+                                "라벨 하나의 규칙은 단건 경로와 같고, 같은 본문을 두 번 보내면 결과가 같다.",
+                        )
+                        .requestSchema(Schema("AssignSpeakersRequest"))
+                        .responseSchema(Schema("SpeakerListResponse")),
+                    snippets = arrayOf(
+                        pathParameters(noteIdParameter()),
+                        requestFields(
+                            fieldWithPath("assignments")
+                                .description("라벨별 지정. 비어 있을 수 없고 같은 라벨을 두 번 보낼 수 없다")
+                                .docsField(JsonFieldType.ARRAY),
+                            fieldWithPath("assignments[].label")
+                                .description("정규화된 화자 라벨")
+                                .docsField(JsonFieldType.STRING, example = LABEL, pattern = "^[A-Z0-9]{1,8}$"),
+                            *targetFields("assignments[].").toTypedArray(),
+                        ),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(*speakerFields().toTypedArray())
+                                .toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
     }
 
     @Test
@@ -444,9 +499,9 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
      * required 지만, 요청은 **셋 중 하나만 보내는 것이 정상**이다 — 둘 다 없으면 「참석자 중에
      * 없다」다. required 로 못 박으면 계약이 그 요청을 거짓으로 만든다.
      */
-    private fun targetFields(): List<FieldDescriptor> = listOf(
+    private fun targetFields(prefix: String = ""): List<FieldDescriptor> = listOf(
         tsidField(
-            "participantId",
+            "${prefix}participantId",
             "연결할 참여 기록의 13자리 TSID. userId 와 함께 보낼 수 없다. " +
                 "셋 다 없으면 「모르겠다」가 아니라 「참석자 중에 없다」로 확정한 것이다",
             DocsFixtures.PARTICIPANT_ID,
@@ -454,7 +509,7 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
             nullable = true,
         ),
         tsidField(
-            "userId",
+            "${prefix}userId",
             "연결할 계정의 userId. participantId 와 함께 보낼 수 없다. " +
                 "**이 회의의 참여자가 아니면 참여자로 넣고 연결한다** - 화자 후보가 워크스페이스 멤버 전원이라 " +
                 "아직 참여 기록이 없는 사람을 고를 수 있다. 계정 없는 임시 참여자는 이 값으로 가리킬 수 없다",
@@ -463,7 +518,7 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
             nullable = true,
         ),
         tsidField(
-            "guestId",
+            "${prefix}guestId",
             "연결할 임시 참여자의 guestId. 계정 없는 사람은 userId 가 없어 이것으로 가리킨다. " +
                 "**이 회의의 참여자가 아니면 참여자로 넣고 연결한다** - 화자 후보가 이 회의 밖의 임시 참여자까지 닿는다",
             DocsFixtures.GUEST_ID,

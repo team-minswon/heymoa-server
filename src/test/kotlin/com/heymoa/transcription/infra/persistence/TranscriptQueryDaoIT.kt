@@ -43,6 +43,38 @@ class TranscriptQueryDaoIT(
         assertThat(transcript.map { it.text }).containsExactly("하나", "둘", "셋")
     }
 
+    /**
+     * **커서가 복합키인 이유를 지킨다.** 같은 `startedAtMs` 에 발화가 둘 있을 때
+     * `startedAtMs` 만 비교하면 뒤엣것이 조용히 빠지고, `sequence` 만 비교하면 회의 축
+     * 순서와 어긋난다. 정렬 축과 **같은 모양의** 사전식 비교여야 한다.
+     */
+    @Test
+    fun `커서 뒤 발화만 돌려주고 같은 밀리초의 뒤엣것도 빠뜨리지 않는다`() {
+        val project = fixtures.project(fixtures.workspace())
+        val note = fixtures.note(project)
+        val noteId = requireNotNull(note.id)
+        val session = saveCompletedSession(noteId, Instant.parse("2026-07-13T00:00:00Z"))
+        val sessionId = requireNotNull(session.id)
+        listOf(
+            Triple(1L, "하나", 0L),
+            Triple(2L, "둘", 1_000L),
+            // 같은 밀리초에 둘. 커서가 (1000, 2) 일 때 이 줄이 살아 있어야 한다.
+            Triple(3L, "셋", 1_000L),
+            Triple(4L, "넷", 2_000L),
+        ).forEach { (sequence, text, startedAtMs) ->
+            segmentJpaRepository.saveAndFlush(
+                TranscriptSegment.create(sessionId, noteId, sequence, text, startedAtMs, startedAtMs + 10),
+            )
+        }
+
+        assertThat(transcriptQueryDao.findAfter(noteId, 1_000, 2).map { it.text })
+            .containsExactly("셋", "넷")
+        assertThat(transcriptQueryDao.findAfter(noteId, 0, 1).map { it.text })
+            .containsExactly("둘", "셋", "넷")
+        // 마지막까지 읽었으면 빈 손이다 — 덧붙기가 없으면 아무것도 안 준다.
+        assertThat(transcriptQueryDao.findAfter(noteId, 2_000, 4)).isEmpty()
+    }
+
     /** 근거(evidence)의 소속 검증이 이 조회에 걸린다 — 다른 노트의 id가 섞이면 검증이 무의미해진다. */
     @Test
     fun `세그먼트 id만 뽑을 때 다른 노트의 것은 섞이지 않는다`() {

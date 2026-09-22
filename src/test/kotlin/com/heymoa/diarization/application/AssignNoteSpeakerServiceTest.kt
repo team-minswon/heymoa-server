@@ -41,11 +41,12 @@ class AssignNoteSpeakerServiceTest :
             assignmentRepository = mockk(relaxed = true)
             segmentAssignmentRepository = mockk(relaxed = true)
             diarizationView = mockk()
+            // **핸들러는 진짜를 쓴다.** 이 테스트가 보는 것은 잠금과 삭제의 **순서**이고,
+            // 그 순서는 서비스와 핸들러의 경계를 가로지른다. 핸들러까지 목으로 두면 지키려던
+            // 것이 사라진다.
             service = AssignNoteSpeakerService(
                 accessHandler,
-                joinHandler,
-                assignmentRepository,
-                segmentAssignmentRepository,
+                AssignSpeakerLabelHandler(joinHandler, assignmentRepository, segmentAssignmentRepository),
                 diarizationView,
             )
 

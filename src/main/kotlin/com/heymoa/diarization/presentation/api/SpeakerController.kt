@@ -3,9 +3,11 @@ package com.heymoa.diarization.presentation.api
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
 import com.heymoa.diarization.application.AssignNoteSpeakerService
+import com.heymoa.diarization.application.AssignNoteSpeakersService
 import com.heymoa.diarization.application.AssignSegmentSpeakerService
 import com.heymoa.diarization.presentation.api.dto.AssignSegmentSpeakerRequest
 import com.heymoa.diarization.presentation.api.dto.AssignSpeakerRequest
+import com.heymoa.diarization.presentation.api.dto.AssignSpeakersRequest
 import com.heymoa.diarization.presentation.api.dto.SegmentSpeakerResponse
 import com.heymoa.diarization.presentation.api.dto.SpeakerListResponse
 import jakarta.validation.Valid
@@ -20,8 +22,24 @@ import org.springframework.web.bind.annotation.RestController
 @RestController
 class SpeakerController(
     private val assignNoteSpeaker: AssignNoteSpeakerService,
+    private val assignNoteSpeakers: AssignNoteSpeakersService,
     private val assignSegmentSpeaker: AssignSegmentSpeakerService,
 ) {
+    /**
+     * 화자 여럿을 한 번에 연결한다. **본문에 실린 라벨만 바꾼다** — 없는 라벨의 지정은 그대로다.
+     *
+     * 한 명씩 부르면 요청이 화자 수만큼 나가고 중간에 실패하면 절반만 붙은 상태가 남는다.
+     */
+    @PutMapping("/v1/notes/{noteId}/speakers")
+    fun assignAll(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable noteId: String,
+        @RequestBody @Valid request: AssignSpeakersRequest,
+    ): ResponseEntity<AppResponse<SpeakerListResponse>> {
+        val diarization = assignNoteSpeakers(principal.userId, noteId, request.assignments.map { it.toCommand() })
+        return ResponseEntity.ok(AppResponse.success(SpeakerListResponse.from(diarization)))
+    }
+
     /**
      * **이것이 「이 화자의 모든 발화에 적용」이다.** 이 라벨에 달린 발화 단위 지정을 함께
      * 지운다 — 그래야 「모든」이 말 그대로가 된다. 몇 건이 지워지는지는 화면이 누르기 전에

@@ -1,5 +1,6 @@
 package com.heymoa.diarization.application
 
+import com.heymoa.diarization.application.dto.SpeakerAssignmentCommand
 import com.heymoa.diarization.application.exception.ParticipantNotInNoteException
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
@@ -35,6 +36,7 @@ import java.time.Instant
  */
 class AssignNoteSpeakerServiceIT(
     private val assignNoteSpeaker: AssignNoteSpeakerService,
+    private val assignNoteSpeakers: AssignNoteSpeakersService,
     private val createGuestParticipant: CreateNoteGuestParticipantService,
     private val diarizationView: DiarizationViewHandler,
     private val participantHandler: NoteParticipantHandler,
@@ -93,6 +95,46 @@ class AssignNoteSpeakerServiceIT(
             CreateNoteGuestParticipantCommand(callerId, noteId, displayName),
         ).participants
         return participants.single { it.name == displayName }.participantId
+    }
+
+    /**
+     * **본문에 실린 라벨만 바꾼다.** 엄밀한 전체 교체로 만들면 본문에 없는 라벨의 확정
+     * (「참석자 중에 없다」)을 지우는 길이 처음 열리는데, 그것을 되돌릴 API 가 없다.
+     */
+    @Test
+    fun `한 번에 지정해도 본문에 없는 라벨의 확정은 그대로 남는다`() {
+        // C 를 「참석자 중에 없다」로 먼저 확정해 둔다.
+        assignNoteSpeaker(callerId, noteId, "C")
+        assertThat(speakers().getValue("C").confirmed).isTrue()
+        val guestParticipantId = addGuest("박서준")
+
+        assignNoteSpeakers(
+            callerId,
+            noteId,
+            listOf(
+                SpeakerAssignmentCommand("A", participantId = callerParticipantId),
+                SpeakerAssignmentCommand("B", participantId = guestParticipantId),
+            ),
+        )
+
+        assertThat(speakers().getValue("A").assignedParticipantId).isEqualTo(callerParticipantId)
+        assertThat(speakers().getValue("B").assignedParticipantId).isEqualTo(guestParticipantId)
+        // 본문에 없었다. 확정이 살아 있어야 한다 — 지워지면 「아직 안 봤다」로 되돌아간다.
+        assertThat(speakers().getValue("C").confirmed).isTrue()
+    }
+
+    /** 같은 본문을 두 번 보내면 결과가 같다. 네트워크 재시도가 상태를 흔들면 안 된다. */
+    @Test
+    fun `같은 본문을 두 번 보내도 결과가 같다`() {
+        val assignments = listOf(SpeakerAssignmentCommand("A", participantId = callerParticipantId))
+
+        assignNoteSpeakers(callerId, noteId, assignments)
+        val first = speakers().getValue("A")
+        assignNoteSpeakers(callerId, noteId, assignments)
+        val second = speakers().getValue("A")
+
+        assertThat(second.assignedParticipantId).isEqualTo(first.assignedParticipantId)
+        assertThat(second.confirmed).isEqualTo(first.confirmed)
     }
 
     /** 이 이슈의 핵심 — 계정 없는 사람이 화자에 붙고 이름이 나온다. */

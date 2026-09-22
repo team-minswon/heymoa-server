@@ -14,6 +14,7 @@ data class SpeakerListResponse(val speakers: List<Speaker>) {
         val representativeSegmentId: String,
         /** 붙은 참여 기록. 계정 여부와 상관없이 붙은 사람을 가리키는 값이다 */
         val assignedParticipantId: String?,
+        /** 지정 당시의 이름 사본. 없앨 값이다 — 근거는 `TranscriptResponse.SpeakerResponse` 에 있다. */
         val assignedName: String?,
         val confirmed: Boolean,
     )

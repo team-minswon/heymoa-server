@@ -32,6 +32,16 @@ data class TranscriptResponse(
         val representativeSegmentId: String,
         /** 붙은 참여 기록. 계정 여부와 상관없이 붙은 사람을 가리키는 값이다 */
         val assignedParticipantId: String?,
+        /**
+         * **지정 당시의 이름 사본이다. 없앨 값이다.**
+         *
+         * 원본은 같은 응답이 아니라 `GET /v1/notes/{noteId}` 의 참여자 목록이고, FK 가
+         * `ON DELETE CASCADE` 라 [assignedParticipantId] 는 예외 없이 그 목록 안에 있다.
+         * 사본이라 사람이 개명하면 낡고, web 의 화자 통계가 주석으로 이미 그렇게 적어 뒀다.
+         *
+         * **이번에 안 지운다.** web 이 표시 이름·통계 대체·아카이브 판정 세 곳에서 읽고 있어
+         * 지금 빼면 화면이 깨진다. web 이 참여자 목록으로 옮겨간 뒤에 지운다.
+         */
         val assignedName: String?,
         val confirmed: Boolean,
     )
