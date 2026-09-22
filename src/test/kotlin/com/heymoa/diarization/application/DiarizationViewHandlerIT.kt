@@ -97,9 +97,9 @@ class DiarizationViewHandlerIT(
      * (rule `testing`). 엔티티 적재만으로도 영속성 컨텍스트 등록이 따라붙어 되돌릴 값이 있다.
      */
     @Test
-    fun `발화를 엔티티로 읽지 않는다`() {
+    fun `읽는 것 셋을 엔티티로 만들지 않는다`() {
         mapped(
-            turns = listOf("A" to (0L to 1_000L)),
+            turns = (1..3).map { "A" to (it * 2_000L to it * 2_000L + 900L) },
             segments = (1..5).map { "A" to (it * 1_000L to it * 1_000L + 500L) },
         )
         val statistics = entityManagerFactory.unwrap(SessionFactory::class.java).statistics
@@ -111,7 +111,12 @@ class DiarizationViewHandlerIT(
         try {
             view.of(noteId)
 
-            assertThat(statistics.getEntityStatistics(TranscriptSegment::class.java.name).loadCount).isEqualTo(0L)
+            fun loaded(type: Class<*>) = statistics.getEntityStatistics(type.name).loadCount
+            assertThat(loaded(TranscriptSegment::class.java)).isEqualTo(0L)
+            assertThat(loaded(DiarizationTurn::class.java)).isEqualTo(0L)
+            // 잡을 엔티티로 읽으면 `@EntityGraph` 가 `mappings` 까지 끌고 와, 화면이 안 쓰는
+            // collection 때문에 발화 수만큼 잡 행이 반복된다 (APP-682)
+            assertThat(loaded(DiarizationJob::class.java)).isEqualTo(0L)
         } finally {
             statistics.isStatisticsEnabled = enabled
         }
