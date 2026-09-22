@@ -1,5 +1,7 @@
 package com.heymoa.workspace.application
 
+import com.heymoa.common.infra.persistence.DbConstraint
+import com.heymoa.common.infra.persistence.DbConstraint.Companion.violates
 import com.heymoa.notification.application.AppendNotificationHandler
 import com.heymoa.outbox.application.OutboxEventRepository
 import com.heymoa.outbox.domain.OutboxEvent
@@ -74,7 +76,11 @@ class CreateWorkspaceInvitationService(
                 ),
             )
         } catch (e: DataIntegrityViolationException) {
-            // 동시 생성 경합이 PENDING 검사를 통과해도 uk_workspace_invitations_pending이 잡는다
+            // 동시 생성 경합이 PENDING 검사를 통과해도 uk_workspace_invitations_pending이 잡는다.
+            //
+            // 그 제약이 아니면 다시 던진다 — 토큰 다이제스트 충돌을 「이미 보낸 초대」로 답하면
+            // 토큰 생성 버그가 중복 초대로 위장한다.
+            if (!e.violates(DbConstraint.WORKSPACE_INVITATION_PENDING)) throw e
             throw DuplicatePendingInvitationException(cause = e)
         }
         val invitationId = requireNotNull(invitation.id) { "저장된 초대 ID가 없습니다." }

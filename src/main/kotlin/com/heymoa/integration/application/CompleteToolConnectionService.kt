@@ -1,5 +1,7 @@
 package com.heymoa.integration.application
 
+import com.heymoa.common.infra.persistence.DbConstraint
+import com.heymoa.common.infra.persistence.DbConstraint.Companion.violates
 import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.integration.infra.OAuthTokenClient
 import com.heymoa.workspace.application.WorkspaceAccessHandler
@@ -27,6 +29,10 @@ class CompleteToolConnectionService(
         } catch (e: DataIntegrityViolationException) {
             // 동시 최초 콜백 경합: 두 트랜잭션이 모두 신규 삽입을 시도해 unique 제약에 걸린 경우.
             // upsert는 각자 트랜잭션이므로, 새 트랜잭션으로 재시도하면 이제 존재하는 행을 갱신한다.
+            //
+            // upsert 가 잠그는 것은 workspace+provider 다. 다른 제약이면 재시도해도 같은 이유로
+            // 또 실패하므로 다시 던진다.
+            if (!e.violates(DbConstraint.TOOL_CONNECTION_WORKSPACE_PROVIDER)) throw e
             persistToolConnectionHandler.upsert(decoded.workspaceId, decoded.provider, decoded.userId, token)
         }
         return decoded.provider

@@ -1,6 +1,7 @@
 package com.heymoa.project.application
 
-import com.heymoa.project.infra.persistence.ProjectAnalysisCaptureRace
+import com.heymoa.common.infra.persistence.DbConstraint
+import com.heymoa.common.infra.persistence.DbConstraint.Companion.violates
 import org.slf4j.Logger
 import org.springframework.dao.ConcurrencyFailureException
 import org.springframework.dao.DataIntegrityViolationException
@@ -15,7 +16,7 @@ inline fun <T> retryOnCaptureRace(log: Logger, purpose: String, projectId: Strin
     log.warn("프로젝트 {} 접수 경합 재시도: projectId={}, reason={}", purpose, projectId, error.javaClass.simpleName)
     capture()
 } catch (error: DataIntegrityViolationException) {
-    if (!ProjectAnalysisCaptureRace.matches(error)) throw error
+    if (!error.violates(DbConstraint.PROJECT_ANALYSIS_REQUEST_PK, DbConstraint.PROJECT_CONCEPT_SUMMARY_PK)) throw error
     log.warn("프로젝트 {} 최초 저장 경합 재시도: projectId={}", purpose, projectId)
     capture()
 }

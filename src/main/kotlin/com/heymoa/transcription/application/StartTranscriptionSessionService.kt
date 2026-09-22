@@ -1,6 +1,8 @@
 package com.heymoa.transcription.application
 
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
+import com.heymoa.common.infra.persistence.DbConstraint
+import com.heymoa.common.infra.persistence.DbConstraint.Companion.violates
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.event.NoteMeetingStartedEvent
 import com.heymoa.note.application.exception.NotMeetingStarterException
@@ -11,7 +13,6 @@ import com.heymoa.transcription.application.exception.ActiveTranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.infra.TranscriptionProperties
-import org.hibernate.exception.ConstraintViolationException
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.dao.DataIntegrityViolationException
@@ -72,7 +73,9 @@ class StartTranscriptionSessionService(
             // 같은 노트에 시작 둘이 동시에 오면 위의 조회가 둘 다 빈손일 수 있다. 둘째의 INSERT 가
             // 열린 세션 유일 제약에 걸린다 — 「이미 있다」이지 서버 고장이 아니다. flush 를 여기서
             // 하는 이유는 INSERT 를 커밋까지 미루면 이 catch 가 못 잡기 때문이다.
-            if (e.violates(OPEN_SESSION_CONSTRAINT)) throw ActiveTranscriptionSessionException(cause = e)
+            if (e.violates(DbConstraint.TRANSCRIPTION_SESSION_OPEN)) {
+                throw ActiveTranscriptionSessionException(cause = e)
+            }
             throw e
         }
         val result = TranscriptionSessionResult.from(saved)
@@ -85,14 +88,5 @@ class StartTranscriptionSessionService(
             result.readyExpiresAt,
         )
         return result
-    }
-
-    private companion object {
-        const val OPEN_SESSION_CONSTRAINT = "uk_transcription_sessions_note_open"
-
-        fun DataIntegrityViolationException.violates(constraint: String): Boolean =
-            generateSequence<Throwable>(this) { it.cause }
-                .filterIsInstance<ConstraintViolationException>()
-                .any { it.constraintName == constraint }
     }
 }
