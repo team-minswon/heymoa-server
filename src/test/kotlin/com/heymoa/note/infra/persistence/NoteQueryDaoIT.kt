@@ -21,6 +21,30 @@ class NoteQueryDaoIT(
     private val userJpaRepository: UserJpaRepository,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
+    /**
+     * 워크스페이스 단위 조회는 **프로젝트 경계를 넘고 워크스페이스 경계는 안 넘는다.**
+     * 조립부를 한 벌로 뒀으므로 정렬도 프로젝트 단위와 같아야 한다 — 두 곳에 순서가 생기면
+     * 팬아웃을 없애도 화면의 순서가 갈린다.
+     */
+    @Test
+    fun `워크스페이스의 노트를 프로젝트를 가로질러 같은 순서로 조회한다`() {
+        val workspace = fixtures.workspace()
+        val project = fixtures.project(workspace, "출시")
+        val otherProject = fixtures.project(workspace, "운영")
+        val otherWorkspace = fixtures.workspace("남의 팀")
+        val first = fixtures.note(project, "첫 회의")
+        val second = fixtures.note(otherProject, "둘째 회의")
+        fixtures.note(fixtures.project(otherWorkspace), "남의 회의")
+
+        val notes = noteQueryDao.findAllByWorkspaceId(requireNotNull(workspace.id))
+
+        assertThat(notes.map { it.title }).containsExactly("둘째 회의", "첫 회의")
+        assertThat(notes.map { it.noteId }).containsExactly(second.id, first.id)
+        // 이름이 실려야 화면이 프로젝트 목록을 따로 받지 않는다 — 그것이 곧 다시 팬아웃이다.
+        assertThat(notes.single { it.noteId == first.id }.projectName).isEqualTo("출시")
+        assertThat(notes.single { it.noteId == second.id }.projectName).isEqualTo("운영")
+    }
+
     @Test
     fun `프로젝트의 노트를 최신순으로 조회하고 다른 프로젝트 노트는 제외한다`() {
         val workspace = fixtures.workspace()
