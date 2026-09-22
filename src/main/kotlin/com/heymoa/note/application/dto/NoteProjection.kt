@@ -7,6 +7,7 @@ import java.time.Instant
 data class NoteProjection @QueryProjection constructor(
     val noteId: String,
     val projectId: String,
+    val projectName: String,
     val title: String,
     val createdAt: Instant,
     val updatedAt: Instant,

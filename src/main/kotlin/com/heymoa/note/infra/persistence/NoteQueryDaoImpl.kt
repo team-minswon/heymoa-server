@@ -11,10 +11,12 @@ import com.heymoa.note.application.dto.QNoteProjection
 import com.heymoa.note.application.dto.QNoteRecordingMetricProjection
 import com.heymoa.note.domain.QNote.Companion.note
 import com.heymoa.note.domain.QNoteParticipant.Companion.noteParticipant
+import com.heymoa.project.domain.QProject.Companion.project
 import com.heymoa.transcription.domain.QTranscriptionSession.Companion.transcriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.heymoa.user.domain.QUser.Companion.user
 import com.heymoa.workspace.domain.QWorkspaceGuest.Companion.workspaceGuest
+import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
@@ -25,6 +27,7 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
     private val projection = QNoteProjection(
         note.id,
         note.projectId,
+        project.name,
         note.title,
         note.createdAt,
         note.updatedAt,
@@ -35,12 +38,26 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
         user.image,
     )
 
-    override fun findAllByProjectId(projectId: String): List<NoteListProjection> {
+    override fun findAllByProjectId(projectId: String): List<NoteListProjection> =
+        findAllWhere(note.projectId.eq(projectId))
+
+    /**
+     * 워크스페이스의 노트 전부. 화면 단위가 워크스페이스인데 엔드포인트가 프로젝트 단위뿐이라
+     * web 이 프로젝트 수만큼 팬아웃하고 결과를 **서버와 같은 규칙으로 다시 정렬**하고 있었다.
+     *
+     * 조립부는 프로젝트 단위와 한 벌이다 — 정렬 규칙이 두 곳에 생기면 팬아웃을 없애도
+     * 순서가 갈린다.
+     */
+    override fun findAllByWorkspaceId(workspaceId: String): List<NoteListProjection> =
+        findAllWhere(project.workspaceId.eq(workspaceId))
+
+    private fun findAllWhere(condition: BooleanExpression): List<NoteListProjection> {
         val notes = queryFactory
             .select(projection)
             .from(note)
+            .join(project).on(project.id.eq(note.projectId))
             .leftJoin(user).on(user.id.eq(note.meetingStartedById))
-            .where(note.projectId.eq(projectId))
+            .where(condition)
             .fetch()
         if (notes.isEmpty()) return emptyList()
 
@@ -54,6 +71,7 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
             NoteListProjection(
                 noteId = projection.noteId,
                 projectId = projection.projectId,
+                projectName = projection.projectName,
                 title = projection.title,
                 createdAt = projection.createdAt,
                 updatedAt = projection.updatedAt,

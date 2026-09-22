@@ -6,6 +6,7 @@ import com.heymoa.note.application.CreateNoteService
 import com.heymoa.note.application.DeleteNoteService
 import com.heymoa.note.application.GetNoteService
 import com.heymoa.note.application.GetNotesService
+import com.heymoa.note.application.GetWorkspaceNotesService
 import com.heymoa.note.application.UpdateNoteService
 import com.heymoa.note.application.dto.CreateNoteCommand
 import com.heymoa.note.application.dto.UpdateNoteCommand
@@ -29,6 +30,7 @@ import org.springframework.web.bind.annotation.RestController
 class NoteController(
     private val createNoteService: CreateNoteService,
     private val getNotesService: GetNotesService,
+    private val getWorkspaceNotesService: GetWorkspaceNotesService,
     private val getNoteService: GetNoteService,
     private val updateNoteService: UpdateNoteService,
     private val deleteNoteService: DeleteNoteService,
@@ -50,6 +52,20 @@ class NoteController(
         @PathVariable projectId: String,
     ): ResponseEntity<AppResponse<NoteListResponse>> {
         val results = getNotesService(principal.userId, projectId)
+        val notes = results.map(NoteListItemResponse::from)
+        return ResponseEntity.ok(AppResponse.success(NoteListResponse(notes)))
+    }
+
+    /**
+     * 워크스페이스 전체의 회의 목록. 프로젝트 단위 경로는 **남긴다** — 경로 템플릿을 POST 와
+     * 공유해 GET 만 지워도 경로 수가 안 줄고, 프로젝트 하나만 보는 화면이 따로 있다.
+     */
+    @GetMapping("/v1/workspaces/{workspaceId}/notes")
+    fun getWorkspaceNotes(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable workspaceId: String,
+    ): ResponseEntity<AppResponse<NoteListResponse>> {
+        val results = getWorkspaceNotesService(principal.userId, workspaceId)
         val notes = results.map(NoteListItemResponse::from)
         return ResponseEntity.ok(AppResponse.success(NoteListResponse(notes)))
     }

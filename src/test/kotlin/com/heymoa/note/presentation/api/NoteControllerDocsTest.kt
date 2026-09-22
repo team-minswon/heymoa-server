@@ -7,6 +7,7 @@ import com.heymoa.note.application.CreateNoteService
 import com.heymoa.note.application.DeleteNoteService
 import com.heymoa.note.application.GetNoteService
 import com.heymoa.note.application.GetNotesService
+import com.heymoa.note.application.GetWorkspaceNotesService
 import com.heymoa.note.application.UpdateNoteService
 import com.heymoa.note.application.dto.CreateNoteCommand
 import com.heymoa.note.application.dto.NoteListProjection
@@ -66,6 +67,9 @@ class NoteControllerDocsTest : AbstractDocsTest() {
     private lateinit var getNotesService: GetNotesService
 
     @MockkBean
+    private lateinit var getWorkspaceNotesService: GetWorkspaceNotesService
+
+    @MockkBean
     private lateinit var getNoteService: GetNoteService
 
     @MockkBean
@@ -108,6 +112,44 @@ class NoteControllerDocsTest : AbstractDocsTest() {
             )
 
         verify(exactly = 1) { createNoteService(createCommand()) }
+    }
+
+    /**
+     * 화면 단위가 워크스페이스인데 엔드포인트가 프로젝트 단위뿐이라, web 이 프로젝트 수만큼
+     * 팬아웃하고 결과를 **서버와 같은 규칙으로 다시 정렬**하고 있었다.
+     */
+    @Test
+    @WithMockMember
+    fun `워크스페이스의 노트 목록을 조회한다`() {
+        every {
+            getWorkspaceNotesService(DocsFixtures.MEMBER_ID, DocsFixtures.WORKSPACE_ID)
+        } returns listOf(noteProjection())
+
+        mockMvc.perform(
+            get("/v1/workspaces/{workspaceId}/notes", DocsFixtures.WORKSPACE_ID).accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.notes[0].noteId").value(DocsFixtures.NOTE_ID))
+            .andExpect(jsonPath("$.data.notes[0].projectName").value(DocsFixtures.PROJECT_NAME))
+            .andDo(
+                document(
+                    identifier = "getWorkspaceNotes_Success",
+                    resourceDetails = noteResource(
+                        "워크스페이스 노트 목록 조회",
+                        "워크스페이스의 모든 프로젝트를 가로지르는 노트 목록. 정렬 규칙은 프로젝트 단위 조회와 같다.",
+                        responseSchema = "NoteListResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("workspaceId", "워크스페이스의 13자리 TSID", DocsFixtures.WORKSPACE_ID)),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                fieldWithPath("data.notes").description("노트 목록").docsField(JsonFieldType.ARRAY),
+                                *noteListResponseFields("data.notes[]").toTypedArray(),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
     }
 
     @Test
@@ -488,6 +530,9 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         ) + meetingStartedByFields(prefix, parentIsNull = true) + participantFields(prefix)
 
     private fun noteListResponseFields(prefix: String): List<FieldDescriptor> = baseNoteFields(prefix) + listOf(
+        fieldWithPath("$prefix.projectName")
+            .description("그 노트가 속한 프로젝트 이름. 워크스페이스 단위 조회에서 노트마다 다르다")
+            .docsField(JsonFieldType.STRING, example = DocsFixtures.PROJECT_NAME, minLength = 1, maxLength = 100),
         fieldWithPath("$prefix.meetingStatus").description("회의 상태").docsField(
             type = JsonFieldType.STRING,
             example = "IN_PROGRESS",
@@ -658,6 +703,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
     private fun noteProjection() = NoteListProjection(
         DocsFixtures.NOTE_ID,
         DocsFixtures.PROJECT_ID,
+        DocsFixtures.PROJECT_NAME,
         DocsFixtures.NOTE_TITLE,
         DocsFixtures.OCCURRED_AT,
         DocsFixtures.OCCURRED_AT,

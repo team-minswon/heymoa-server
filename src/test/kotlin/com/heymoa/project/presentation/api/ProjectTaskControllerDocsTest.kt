@@ -9,6 +9,7 @@ import com.heymoa.analysis.domain.AssigneeType
 import com.heymoa.project.application.CreateProjectTaskService
 import com.heymoa.project.application.GetProjectTaskRevisionsService
 import com.heymoa.project.application.GetProjectTasksService
+import com.heymoa.project.application.GetWorkspaceTasksService
 import com.heymoa.project.application.UpdateProjectTaskService
 import com.heymoa.project.application.dto.CreateProjectTaskCommand
 import com.heymoa.project.application.dto.ProjectTaskResult
@@ -54,6 +55,8 @@ import java.time.LocalDate
 class ProjectTaskControllerDocsTest : AbstractDocsTest() {
     @MockkBean private lateinit var getTasks: GetProjectTasksService
 
+    @MockkBean private lateinit var getAllTasks: GetWorkspaceTasksService
+
     @MockkBean private lateinit var createTask: CreateProjectTaskService
 
     @MockkBean private lateinit var updateTask: UpdateProjectTaskService
@@ -72,6 +75,42 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
         "바뀌면 이력이 남고 프로젝트 승인 판이 오른다."
     private val revisionsDescription = "할 일의 판 이력을 판 오름차순으로 조회한다."
     private val due = LocalDate.parse("2026-09-18")
+
+    /**
+     * 전에는 web 이 프로젝트마다 요청을 보내고 결과를 `flatMap` 한 뒤 **`useQueries` 결과
+     * 배열의 인덱스로** 프로젝트를 대조해 이름을 붙였다.
+     */
+    @Test
+    @WithMockMember
+    fun `워크스페이스의 할 일 목록을 조회한다`() {
+        every { getAllTasks(member, workspace) } returns listOf(taskResult())
+
+        mockMvc.perform(
+            get("/v1/workspaces/{workspaceId}/tasks", workspace).accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.tasks[0].taskId").value(taskId))
+            .andExpect(jsonPath("$.data.tasks[0].projectName").value(DocsFixtures.PROJECT_NAME))
+            .andDo(
+                document(
+                    identifier = "getWorkspaceTasks_Success",
+                    resourceDetails = taskResource(
+                        "워크스페이스 할 일 목록 조회",
+                        "워크스페이스의 모든 프로젝트를 가로지르는 할 일 목록. 정렬 규칙은 프로젝트 단위 조회와 같다.",
+                        responseSchema = "ProjectTaskListResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(tsidParameter("workspaceId", "워크스페이스의 13자리 TSID", workspace)),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                fieldWithPath("data.tasks").description("할 일 목록").docsField(JsonFieldType.ARRAY),
+                                *taskResponseFields("data.tasks[]").toTypedArray(),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+    }
 
     @Test
     @WithMockMember
@@ -354,6 +393,10 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
 
     private fun taskResponseFields(prefix: String): List<FieldDescriptor> = listOf(
         tsidField("$prefix.taskId", "할 일의 13자리 TSID", taskId),
+        tsidField("$prefix.projectId", "그 할 일이 속한 프로젝트의 13자리 TSID", project),
+        fieldWithPath("$prefix.projectName")
+            .description("그 프로젝트의 이름. 워크스페이스 단위 조회에서 할 일마다 다르다")
+            .docsField(JsonFieldType.STRING, example = DocsFixtures.PROJECT_NAME, minLength = 1, maxLength = 100),
         fieldWithPath("$prefix.revision")
             .description("할 일 판")
             .docsField(JsonFieldType.NUMBER, example = 1, format = "int64", minimum = 1),
@@ -412,6 +455,8 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
 
     private fun taskResult() = ProjectTaskResult(
         taskId,
+        DocsFixtures.PROJECT_ID,
+        DocsFixtures.PROJECT_NAME,
         1,
         "배포 체크리스트를 만든다",
         KnowledgeTaskStatus.OPEN,

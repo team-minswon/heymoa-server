@@ -5,6 +5,7 @@ import com.heymoa.common.presentation.api.security.UserPrincipal
 import com.heymoa.project.application.CreateProjectTaskService
 import com.heymoa.project.application.GetProjectTaskRevisionsService
 import com.heymoa.project.application.GetProjectTasksService
+import com.heymoa.project.application.GetWorkspaceTasksService
 import com.heymoa.project.application.UpdateProjectTaskService
 import com.heymoa.project.presentation.api.dto.CreateProjectTaskRequest
 import com.heymoa.project.presentation.api.dto.ProjectTaskListResponse
@@ -26,10 +27,20 @@ import org.springframework.web.bind.annotation.RestController
 @RestController
 class ProjectTaskController(
     private val getTasks: GetProjectTasksService,
+    private val getAllTasks: GetWorkspaceTasksService,
     private val createTask: CreateProjectTaskService,
     private val updateTask: UpdateProjectTaskService,
     private val getRevisions: GetProjectTaskRevisionsService,
 ) {
+    @GetMapping("/v1/workspaces/{workspaceId}/tasks")
+    fun getWorkspaceTasks(
+        @AuthenticationPrincipal principal: UserPrincipal,
+        @PathVariable workspaceId: String,
+    ): ResponseEntity<AppResponse<ProjectTaskListResponse>> {
+        val tasks = getAllTasks(principal.userId, workspaceId)
+        return ResponseEntity.ok(AppResponse.success(ProjectTaskListResponse(tasks.map(ProjectTaskResponse::from))))
+    }
+
     @GetMapping("/v1/workspaces/{workspaceId}/projects/{projectId}/tasks")
     fun getProjectTasks(
         @AuthenticationPrincipal principal: UserPrincipal,
