@@ -51,9 +51,11 @@ dependencies {
     // 차단기는 `@CircuitBreaker` 애노테이션으로 겁니다. 그 애스펙트와 설정 바인딩, Micrometer
     // 등록이 전부 이 스타터에 들어 있습니다.
     //
-    // AOP 스타터는 Boot 4 에서 `spring-boot-starter-aspectj` 로 **개명**됐습니다. 빠지면
-    // 애스펙트가 조용히 안 걸립니다 -- 컴파일도 ktlint 도 통과한 채로 차단기가 아무것도
-    // 안 하는 상태가 됩니다. `OutboundCircuitBreakerIT` 가 그 침묵을 깹니다.
+    // AOP 스타터는 Boot 4 에서 `spring-boot-starter-aspectj` 로 **개명**됐습니다. 선언하는 근거는
+    // 마이그레이션 가이드의 기준 그대로입니다 -- 클래스패스에 `@Aspect` 사용자(resilience4j)가
+    // 있고 r4j 의 POM 은 aspectj 를 선언하지 않습니다. 지금은 `starter-data-jpa → spring-aspects`
+    // 가 weaver 를 같이 끌고 와서 이 줄을 빼도 즉시 죽지는 않지만, 남의 전이 의존에 기대지
+    // 않습니다.
     implementation("io.github.resilience4j:resilience4j-spring-boot4:$resilience4jVersion")
     implementation("org.springframework.boot:spring-boot-starter-aspectj")
     implementation("org.springframework.boot:spring-boot-starter-websocket")
@@ -101,7 +103,7 @@ dependencies {
 
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("tools.jackson.module:jackson-module-kotlin")
-    testImplementation("org.springframework.boot:spring-boot-starter-test")
+    // `spring-boot-starter-test` 는 안 적습니다 -- 아래 `-webmvc-test`·`-security-test` 가 물고 옵니다
     // Boot 4 모듈 분할: @WebMvcTest 가 spring-boot-test-autoconfigure 에서 빠졌다
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     // Boot 4 모듈 분할: `@WithSecurityContext` 계열이 제대로 돌려면 raw `spring-security-test`
@@ -111,7 +113,12 @@ dependencies {
     // `@Import(SecurityConfig)` 가 우연히 그 자리를 대신하고 있다.
     testImplementation("org.springframework.boot:spring-boot-starter-security-test")
     testImplementation("org.springframework.restdocs:spring-restdocs-mockmvc")
-    testImplementation("com.epages:restdocs-api-spec-mockmvc:$restdocsApiSpecVersion")
+    testImplementation("com.epages:restdocs-api-spec-mockmvc:$restdocsApiSpecVersion") {
+        // 폐기된 `spring-boot-starter-web` 을 버전 없이 물고 온다. Boot 가 그 스타터를 지우는
+        // 릴리스에서 테스트 해석이 깨지므로 미리 뗀다. 내용물이 `-webmvc` 의 부분집합이라 뺀다고
+        // 빠지는 jar 는 없다
+        exclude(group = "org.springframework.boot", module = "spring-boot-starter-web")
+    }
     testImplementation("tools.jackson.dataformat:jackson-dataformat-yaml")
     testImplementation("com.squareup.okhttp3:mockwebserver:$mockWebServerVersion")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")

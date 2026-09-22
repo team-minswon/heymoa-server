@@ -26,10 +26,10 @@ import org.springframework.web.service.invoker.HttpServiceProxyFactory
 /**
  * 차단기가 **선언형 HTTP Interface 에 실제로 걸리는지** 확인한다.
  *
- * `@CircuitBreaker` 는 AOP 애스펙트로 동작하는데, Boot 4 에는 `spring-boot-starter-aop` 가 없어
- * `aspectjweaver` 를 직접 넣어야 한다. **빠지면 애노테이션이 조용히 아무것도 안 한다** —
- * 컴파일도 ktlint 도 통과하고, 프로덕션에서 회로가 영원히 닫힌 채로 있는다. 그 침묵을 여기서
- * 깬다.
+ * `@CircuitBreaker` 는 AOP 애스펙트로 동작한다. 애스펙트 빈은 r4j 자동설정이 내지만 그것을
+ * 부르는 auto-proxy creator 는 `AopAutoConfiguration` 몫이라, **둘 중 하나가 빠져도 컴파일과
+ * ktlint 는 통과하고 회로만 영원히 닫혀 있는다.** 그 침묵을 여기서 깬다. weaver 자체는
+ * `spring-aspects` 가 전이로도 끌고 오므로 `starter-aspectj` 유무는 이 검사가 감지하지 못한다.
  *
  * DB 가 필요 없어 `AbstractIntegrationTest` 를 상속하지 않는다.
  */
