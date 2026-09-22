@@ -6,6 +6,7 @@ import com.heymoa.integration.application.CompleteToolConnectionService
 import com.heymoa.integration.application.DisconnectToolService
 import com.heymoa.integration.application.GetToolConnectionsService
 import com.heymoa.integration.application.StartToolConnectionService
+import com.heymoa.integration.application.exception.UnsupportedToolProviderException
 import com.heymoa.integration.domain.ToolProvider
 import com.heymoa.integration.infra.IntegrationProperties
 import com.heymoa.integration.presentation.api.dto.ToolConnectionsResponse
@@ -108,7 +109,7 @@ class IntegrationController(
     }
 
     private fun parseProvider(raw: String): ToolProvider = runCatching { ToolProvider.valueOf(raw.uppercase()) }
-        .getOrElse { throw IllegalArgumentException("지원하지 않는 연동 provider입니다: $raw") }
+        .getOrElse { throw UnsupportedToolProviderException() }
 
     // provider별로 쿠키를 분리해 동시 연동(여러 탭/여러 provider)이 서로의 nonce를 덮어쓰지 않게 한다.
     private fun nonceCookieName(provider: String): String = "$NONCE_COOKIE_PREFIX${provider.uppercase()}"

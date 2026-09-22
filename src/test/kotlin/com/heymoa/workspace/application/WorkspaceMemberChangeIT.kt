@@ -3,6 +3,7 @@ package com.heymoa.workspace.application
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.workspace.application.exception.LastWorkspaceAdminException
+import com.heymoa.workspace.application.exception.SelfRemovalNotAllowedException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.application.exception.WorkspaceMemberNotFoundException
 import com.heymoa.workspace.domain.WorkspaceMemberRole
@@ -149,7 +150,7 @@ class WorkspaceMemberChangeIT(
                 actorUserId = requireNotNull(admin.id),
                 targetUserId = requireNotNull(admin.id),
             )
-        }.isInstanceOf(IllegalArgumentException::class.java)
+        }.isInstanceOf(SelfRemovalNotAllowedException::class.java)
     }
 
     @Test

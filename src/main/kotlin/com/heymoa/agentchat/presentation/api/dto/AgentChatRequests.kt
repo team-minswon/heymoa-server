@@ -2,8 +2,8 @@ package com.heymoa.agentchat.presentation.api.dto
 
 import com.heymoa.agentchat.application.dto.CreateAgentChatCommand
 import com.heymoa.agentchat.domain.AgentChat
+import com.heymoa.common.presentation.api.validation.NormalizedNotBlank
 import jakarta.validation.constraints.AssertTrue
-import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
 
 /** 어느 워크스페이스인지는 **경로가 말한다**(`/v1/workspaces/{workspaceId}/agent-chats`). */
@@ -21,7 +21,7 @@ data class CreateAgentChatRequest(@field:Size(max = AgentChat.MAX_TITLE_LENGTH) 
  * 중복은 [com.heymoa.agentchat.application.ScopeAccessHandler]가 접는다.
  */
 data class SendAgentChatMessageRequest(
-    @field:NotBlank val message: String,
+    @field:NormalizedNotBlank val message: String,
     @field:Size(max = MAX_SCOPE_ITEMS) val noteIds: List<String> = emptyList(),
     @field:Size(max = MAX_SCOPE_ITEMS) val projectIds: List<String> = emptyList(),
 ) {

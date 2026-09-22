@@ -110,11 +110,11 @@ class GlobalExceptionHandlerLevelTest :
                 appender.list[0].level shouldBe Level.INFO
             }
 
-            it("도메인 require 실패가 INFO 400 이다") {
-                handler.handleBadRequest(IllegalArgumentException("길이가 맞지 않습니다"), request).statusCode shouldBe
-                    HttpStatus.BAD_REQUEST
-                appender.list[0].level shouldBe Level.INFO
-                appender.list[0].throwableProxy.shouldBeNull()
+            it("★ require 실패는 400 이 아니라 500 ERROR 다 — 우리 코드의 계약 위반이 클라이언트 잘못으로 위장하면 안 된다") {
+                val response = handler.handleException(IllegalArgumentException("길이가 맞지 않습니다"), request)
+
+                response.shouldNotBeNull().statusCode shouldBe HttpStatus.INTERNAL_SERVER_ERROR
+                appender.list[0].level shouldBe Level.ERROR
             }
 
             it("없는 경로가 INFO 404 다 — 봇 스캔이 WARN 을 채우면 안 된다") {

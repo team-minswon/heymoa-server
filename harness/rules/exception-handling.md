@@ -41,9 +41,17 @@ if (order.status != READY) throw OrderNotReadyException()
 가르는 질문은 하나입니다. **이게 터졌을 때 고쳐야 하는 것이 코드인가, 사용자의 요청인가.**
 코드면 `require`·`check`, 요청이면 커스텀 예외입니다.
 
-⚠️ 기존 코드에는 사용자 입력을 검증하는 `require`가 domain 엔티티 생성 자리에 남아 있고
-`IllegalArgumentException` 핸들러가 그걸 400으로 받고 있습니다. **새 코드에서 늘리지 마세요.**
-그 핸들러는 남은 자리를 다 옮긴 뒤에야 지울 수 있습니다.
+**사용자 입력은 DTO가 막습니다.** `IllegalArgumentException` 핸들러는 없앴습니다(APP-665) —
+`require` 실패는 500 + ERROR입니다. 그래서 공개 엔드포인트의 값은 도메인 가드에 닿기 전에
+DTO에서 걸러야 하고, 안 그러면 사용자가 보낸 값이 우리 알람을 울립니다.
+
+DTO 제약은 **도메인과 같은 기준으로** 써야 합니다. 표준 `@NotBlank`·`@Size`가 도메인과 갈리는
+자리가 있어서 전용 제약 둘을 둡니다 — `common/presentation/api/validation/`의
+`@NormalizedNotBlank`와 `@TrimmedSize`입니다. 왜 표준으로는 안 되는지는 그 KDoc이 정합니다.
+상한 숫자는 도메인 상수를 가리켜 두 층이 갈리지 않게 합니다.
+
+내부 콜백(ai → server)은 다릅니다. 거기 값이 도메인 가드에 걸리면 **부르는 쪽 버그**라
+500 + ERROR가 맞습니다.
 
 ## 핸들러가 `AppErrorType`으로 옮깁니다
 
