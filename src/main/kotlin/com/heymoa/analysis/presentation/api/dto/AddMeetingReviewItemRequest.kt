@@ -14,7 +14,7 @@ data class AddMeetingReviewItemRequest(
     @field:Min(1) val expectedReviewVersion: Long,
     val kind: ProposalKind,
     @field:NotBlank val content: String,
-    @field:Valid val citations: List<CitationRequest> = emptyList(),
+    val citations: List<@Valid CitationRequest> = emptyList(),
     @field:Valid val assignee: AssigneeRequest? = null,
     val due: LocalDate? = null,
 ) {

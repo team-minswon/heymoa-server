@@ -16,12 +16,12 @@ import java.time.LocalDate
  * 선언 타입만 믿고 읽으면 400 이어야 할 것이 500 이 된다.
  */
 data class MeetingRelationsResultRequest(
-    @field:Valid val contexts: List<Context>,
-    @field:Valid val relations: List<Relation>,
+    val contexts: List<@Valid Context>,
+    val relations: List<@Valid Relation>,
     /** 뒤의 셋은 없으면 빈 목록으로 읽는다. */
-    @field:Valid val assignments: List<Assignment> = emptyList(),
-    @field:Valid val projectRelations: List<ProjectRelation> = emptyList(),
-    @field:Valid val taskChanges: List<TaskChange> = emptyList(),
+    val assignments: List<@Valid Assignment> = emptyList(),
+    val projectRelations: List<@Valid ProjectRelation> = emptyList(),
+    val taskChanges: List<@Valid TaskChange> = emptyList(),
 ) {
     @JsonIgnore
     @AssertTrue
@@ -91,7 +91,7 @@ data class MeetingRelationsResultRequest(
     data class Assignment(
         @field:Valid val proposal: MeetingAnalysisReferenceRequest,
         @param:JsonProperty(required = true) @field:Valid val assignee: AssigneeReferenceRequest?,
-        @field:Valid val assigneeCandidates: List<AssigneeReferenceRequest>,
+        val assigneeCandidates: List<@Valid AssigneeReferenceRequest>,
         @param:JsonProperty(required = true) val due: LocalDate?,
         val dueCandidates: List<LocalDate>,
         val citations: List<String>,

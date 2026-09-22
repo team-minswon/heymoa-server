@@ -9,7 +9,7 @@ import tools.jackson.databind.node.ObjectNode
 data class ProposalResultRequest(
     val resultKind: ProposalKind,
     val content: String,
-    @field:Valid val citations: List<ProposalCitationRequest>,
+    val citations: List<@Valid ProposalCitationRequest>,
     val proposalMetadata: ObjectNode = JsonNodeFactory.instance.objectNode(),
 ) {
     fun toDraft(): ProposalDraft = ProposalDraft(

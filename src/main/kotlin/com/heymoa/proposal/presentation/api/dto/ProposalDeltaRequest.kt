@@ -18,8 +18,8 @@ data class ProposalDeltaRequest(
     @field:Min(1) val expectedTargetRevision: Long? = null,
     val resultKind: ProposalKind? = null,
     val content: String? = null,
-    @field:Valid val results: List<ProposalResultRequest> = emptyList(),
-    @field:Valid val citations: List<ProposalCitationRequest> = emptyList(),
+    val results: List<@Valid ProposalResultRequest> = emptyList(),
+    val citations: List<@Valid ProposalCitationRequest> = emptyList(),
     val metadata: ObjectNode = JsonNodeFactory.instance.objectNode(),
     val proposalMetadata: ObjectNode = JsonNodeFactory.instance.objectNode(),
 ) {

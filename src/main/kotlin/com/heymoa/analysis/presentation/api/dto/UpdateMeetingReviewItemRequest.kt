@@ -19,7 +19,7 @@ class UpdateMeetingReviewItemRequest(
     @field:Min(1) val expectedItemRevision: Long,
     @param:JsonSetter(nulls = Nulls.FAIL) val content: String? = null,
     @param:JsonSetter(nulls = Nulls.FAIL) val included: Boolean? = null,
-    @param:JsonSetter(nulls = Nulls.FAIL) @field:Valid val decisions: List<DecisionRequest> = emptyList(),
+    @param:JsonSetter(nulls = Nulls.FAIL) val decisions: List<@Valid DecisionRequest> = emptyList(),
 ) {
     private var assigneeGiven = false
     private var assignee: AssigneeRequest? = null
