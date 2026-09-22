@@ -10,6 +10,7 @@ import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.equalTo
+import org.hamcrest.Matchers.everyItem
 import org.hamcrest.Matchers.hasItems
 import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
@@ -122,7 +123,9 @@ class WorkspaceControllerApiTest(
             .post("/v1/workspaces")
             .then()
             .statusCode(400)
+            .body("error.details.size()", equalTo(2))
             .body("error.details.field", hasItems("name", "description"))
+            .body("error.details.message", everyItem(equalTo("길이가 상한을 넘습니다.")))
     }
 
     @Test

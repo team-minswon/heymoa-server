@@ -8,8 +8,12 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldNotContain
 import jakarta.validation.Validation
+import jakarta.validation.constraints.Email
+import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.NotEmpty
+import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Size
 import org.springframework.core.MethodParameter
@@ -112,17 +116,35 @@ class ValidationErrorDetailsTest :
         describe("표준 제약의 위반 메시지는") {
             data class Sample(
                 @field:NotBlank val name: String,
+                @field:NotEmpty val tags: List<String>,
+                @field:NotNull val owner: String?,
                 @field:Size(max = 5) val nickname: String,
                 @field:Min(1) val page: Int,
-                @field:Pattern(regexp = "^[A-Za-z0-9_-]{1,64}\\$") val token: String,
+                @field:Max(10) val size: Int,
+                @field:Email val email: String,
+                @field:Pattern(regexp = "^[A-Za-z0-9_-]{1,64}$") val token: String,
             )
 
             val validator = Validation.buildDefaultValidatorFactory().validator
-            val violations = validator.validate(Sample("", "너무긴닉네임입니다", 0, "!!!"))
+            val violations = validator
+                .validate(Sample("", emptyList(), null, "너무긴닉네임입니다", 0, 11, "not-an-email", "!!!"))
                 .associate { it.propertyPath.toString() to it.message }
 
-            it("★ JVM 로케일과 무관하게 한국어다 — 우리 error.message 는 한국어인데 여기만 영어면 화면이 섞인다") {
-                violations.values.forEach { it shouldNotContain "must" }
+            // 문장을 박는다. `"must" 가 없다`로 두면 다른 로케일로 폴백해도 통과해서, 이 검사가
+            // 지키려는 것(번들이 실제로 먹혔나)을 못 지킨다.
+            listOf(
+                "name" to "비울 수 없습니다.",
+                "tags" to "비울 수 없습니다.",
+                "owner" to "값이 필요합니다.",
+                "nickname" to "길이는 0~5 여야 합니다.",
+                "page" to "1 이상이어야 합니다.",
+                "size" to "10 이하여야 합니다.",
+                "email" to "이메일 형식이 아닙니다.",
+                "token" to "형식이 올바르지 않습니다.",
+            ).forEach { (field, message) ->
+                it("★ $field 은 우리 문장으로 나온다 — JVM 로케일과 무관하다") {
+                    violations.getValue(field) shouldBe message
+                }
             }
 
             it("★ Pattern 이 정규식을 응답에 안 싣는다") {

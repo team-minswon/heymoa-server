@@ -85,6 +85,8 @@ import org.springframework.http.HttpStatusCode
 import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.http.converter.HttpMessageNotWritableException
+import org.springframework.validation.FieldError
+import org.springframework.validation.method.ParameterErrors
 import org.springframework.web.ErrorResponse
 import org.springframework.web.ErrorResponseException
 import org.springframework.web.HttpMediaTypeNotAcceptableException
@@ -315,7 +317,6 @@ class GlobalExceptionHandler {
         HttpMediaTypeNotAcceptableException::class,
         ServletRequestBindingException::class,
         MethodArgumentNotValidException::class,
-        HandlerMethodValidationException::class,
         NoResourceFoundException::class,
         NoHandlerFoundException::class,
         AsyncRequestTimeoutException::class,
@@ -352,12 +353,22 @@ class GlobalExceptionHandler {
      */
     private fun fieldErrorsOf(e: Exception): List<AppErrorDetail> = when (e) {
         is MethodArgumentNotValidException ->
-            e.bindingResult.fieldErrors.map { AppErrorDetail(it.field, it.defaultMessage ?: "") }
+            e.bindingResult.fieldErrors.mapNotNull { detailOf(it) }
 
         is HandlerMethodValidationException ->
             e.parameterValidationResults.flatMap { result ->
-                val field = result.methodParameter.parameterName ?: return@flatMap emptyList()
-                result.resolvableErrors.map { AppErrorDetail(field, it.defaultMessage ?: "") }
+                // **본문은 파라미터 이름이 아니라 그 안의 필드 이름으로 나가야 한다.** 경로 변수에
+                // 제약이 붙은 메서드에서는 `@Valid` 본문도 이쪽으로 올라오는데, 그때 위반은
+                // `ParameterErrors` 안에 실제 경로(`fromSequence`)로 들어 있다. 파라미터 이름으로
+                // 덮으면 화면이 `request` 라는 없는 칸을 짚는다.
+                if (result is ParameterErrors) {
+                    result.fieldErrors.mapNotNull { detailOf(it) }
+                } else {
+                    val field = result.methodParameter.parameterName ?: return@flatMap emptyList()
+                    result.resolvableErrors.mapNotNull { error ->
+                        error.defaultMessage?.let { AppErrorDetail(field, it) }
+                    }
+                }
             }
 
         else -> emptyList()
@@ -437,6 +448,20 @@ class GlobalExceptionHandler {
     }
 
     /**
+     * **타입 변환 실패는 제약 위반이 아니다.** `@ModelAttribute` 의 숫자 칸에 글자를 보내면 바인딩이
+     * 먼저 깨지는데, 그 자리는 `ValidationMessages` 를 안 타고 스프링의 기본 문장이 그대로 온다 —
+     * 영어인 데다 `java.lang.String`·`long` 같은 내부 타입명을 응답에 싣는다. 우리 문장으로 갈음한다.
+     *
+     * 메시지가 아예 없으면 항목을 떨군다. 빈 문자열을 계약에 흘리지 않는다.
+     */
+    private fun detailOf(error: FieldError): AppErrorDetail? = when {
+        error.codes?.any { it.startsWith(TYPE_MISMATCH_CODE) } == true ->
+            AppErrorDetail(error.field, "형식이 올바르지 않습니다.")
+
+        else -> error.defaultMessage?.let { AppErrorDetail(error.field, it) }
+    }
+
+    /**
      * 한 줄 모양을 통일한다. Loki 에서 `exception_type` 없이도 예외·상태·요청이 한 줄로 읽힌다.
      *
      * **`e.message` 를 안 싣는다.** 프레임워크 예외의 메시지는 거부된 값을 그대로 물고 온다 —
@@ -504,5 +529,8 @@ class GlobalExceptionHandler {
     private companion object {
         /** `DisconnectedClientHelper.EXCEPTION_PHRASES` 와 같다. 그쪽이 private 이라 가져다 쓸 수 없다. */
         val DISCONNECT_PHRASES = listOf("broken pipe", "connection reset by peer")
+
+        /** 스프링이 바인딩 실패에 붙이는 코드. `typeMismatch.<객체>.<필드>` 처럼 접두어로 온다. */
+        const val TYPE_MISMATCH_CODE = "typeMismatch"
     }
 }
