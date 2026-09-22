@@ -723,7 +723,9 @@ class TranscriptionStreamHandlerTest :
                 reconnecting.await(10, TimeUnit.SECONDS) shouldBe true
 
                 try {
-                    CompletableFuture.runAsync { fixture.handler.sendKeepalives() }.get(500, TimeUnit.MILLISECONDS)
+                    // 줄을 서면 위 `release` 가 풀릴 때까지(10초) 멈춘다. 그보다 짧고, 느린 CI 에서도
+                    // 정상 경로가 넘지 않을 만큼은 긴 값이어야 한다 — 500ms 는 CI 에서 정상 경로가 넘겼다.
+                    CompletableFuture.runAsync { fixture.handler.sendKeepalives() }.get(5, TimeUnit.SECONDS)
                 } finally {
                     release.countDown()
                     reconnect.get(10, TimeUnit.SECONDS)
