@@ -1,5 +1,6 @@
 package com.heymoa.common.presentation.api.security.oauth2
 
+import com.heymoa.common.infra.http.OutboundHttpLoggingInterceptor
 import org.springframework.boot.restclient.RestTemplateBuilder
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -54,6 +55,13 @@ import org.springframework.web.client.RestClient
  * 컴파일도 검사도 통과한 채로 **로그인만 깨집니다.** 그래서 같은 둘을 여기서 다시 심고,
  * `OAuth2LoginHttpClientConfigIT` 가 성공 응답을 실제로 파싱해 그 침묵을 깹니다.
  *
+ * ## userinfo 에는 인터셉터를 손으로 겁니다
+ *
+ * 공통 경계 로그·`outbound.calls` 계측은 `RestClientCustomizer` 로 주입 `RestClient.Builder`
+ * 에만 걸립니다. 토큰 교환은 그 빌더를 쓰니 저절로 덮이지만 userinfo 는 `RestTemplate` 이라
+ * 아무것도 안 걸립니다 — 실패하면 로그 0줄, 실패율도 0 으로 보입니다. 나가는 호출은 경계를
+ * 반드시 남긴다는 규칙(rule `logging`)이 여기도 적용됩니다.
+ *
  * ## 이 빈들이 어떻게 쓰이나
  *
  * `SecurityConfig` 의 DSL 을 안 건드립니다. `OAuth2LoginConfigurer` 가 `getBeanOrNull` 로
@@ -78,10 +86,17 @@ class OAuth2LoginHttpClientConfig {
         }
 
     @Bean
-    fun oauth2UserService(builder: RestTemplateBuilder): OAuth2UserService<OAuth2UserRequest, OAuth2User> =
-        DefaultOAuth2UserService().apply {
-            setRestOperations(builder.errorHandler(OAuth2ErrorResponseErrorHandler()).build())
-        }
+    fun oauth2UserService(
+        builder: RestTemplateBuilder,
+        outboundLogging: OutboundHttpLoggingInterceptor,
+    ): OAuth2UserService<OAuth2UserRequest, OAuth2User> = DefaultOAuth2UserService().apply {
+        setRestOperations(
+            builder
+                .additionalInterceptors(outboundLogging)
+                .errorHandler(OAuth2ErrorResponseErrorHandler())
+                .build(),
+        )
+    }
 
     /**
      * 구글은 `openid` 스코프라 OIDC 경로를 탑니다. 여기서 위임을 안 걸면 [OidcUserService] 가
