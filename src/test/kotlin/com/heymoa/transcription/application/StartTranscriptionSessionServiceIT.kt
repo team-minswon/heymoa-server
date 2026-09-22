@@ -1,5 +1,8 @@
 package com.heymoa.transcription.application
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.note.application.event.NoteMeetingStartedEvent
 import com.heymoa.note.application.exception.NotMeetingStarterException
@@ -19,11 +22,15 @@ import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaReposit
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.test.context.event.ApplicationEvents
 import org.springframework.test.context.event.RecordApplicationEvents
 import java.time.Clock
 import java.time.Instant
+import ch.qos.logback.classic.Logger as LogbackLogger
 
 @RecordApplicationEvents
 class StartTranscriptionSessionServiceIT(
@@ -182,6 +189,38 @@ class StartTranscriptionSessionServiceIT(
                 it.status == TranscriptionSessionStatus.READY
             },
         ).isEqualTo(1)
+    }
+
+    /**
+     * **ERROR 한 줄이 곧 Slack 알람이다.** 열린 세션 유일 제약은 정상 경합이라 알람이 아니어야 한다.
+     *
+     * Hibernate 6 은 이것을 ERROR 로 찍어 사람을 불렀고, Hibernate 7 은 WARN 으로 내린다.
+     * 그래서 로거를 끌 이유가 없다 — 끄면 제약 이름이 적힌 유일한 줄을 prod 에서 잃는다.
+     * 이 검사가 깨지면 그 전제가 바뀐 것이니 로거를 끄기 전에 여기부터 본다.
+     */
+    @Test
+    fun `열린 세션 제약 위반은 Hibernate ERROR 를 내지 않는다`() {
+        val fixture = fixtures.memberWithNote()
+        service(command(fixture))
+        val root = LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME) as LogbackLogger
+        val appender = ListAppender<ILoggingEvent>()
+        appender.start()
+        root.addAppender(appender)
+        try {
+            val duplicate = TranscriptionSession.create(
+                requireNotNull(fixture.note.id),
+                clock.instant().plusSeconds(60),
+            )
+
+            assertThatThrownBy { sessionJpaRepository.saveAndFlush(duplicate) }
+                .isInstanceOf(DataIntegrityViolationException::class.java)
+
+            assertThat(appender.list.filter { it.loggerName.startsWith("org.hibernate") })
+                .isNotEmpty()
+                .allMatch { it.level != Level.ERROR }
+        } finally {
+            root.detachAppender(appender)
+        }
     }
 
     private fun staleActive(sessionId: String, lastChunkAt: Instant) {
