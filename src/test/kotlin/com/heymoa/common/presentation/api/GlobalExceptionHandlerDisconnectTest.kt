@@ -10,25 +10,33 @@ import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
-import io.mockk.every
-import io.mockk.mockk
-import jakarta.servlet.http.HttpServletRequest
+import org.apache.catalina.connector.ClientAbortException
 import org.slf4j.LoggerFactory
+import org.springframework.http.HttpStatus
+import org.springframework.http.converter.HttpMessageNotWritableException
+import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException
+import tools.jackson.core.exc.JacksonIOException
 import java.io.IOException
 
 /**
- * ★ **브라우저가 끊은 것은 서버 고장이 아니다.**
+ * ★ **브라우저가 끊은 것은 서버 고장이 아니다.** 그리고 끊김은 **응답 형식마다 다른 껍데기**를
+ * 입고 온다.
  *
- * SSE 스트림은 정상적으로도 끊긴다 — 탭을 닫고, 대화를 갈아 끼우고, 40초 유휴 타이머가
- * 끊고 다시 붙는다(web 의 `IDLE_TIMEOUT_MS`). 그것이 전부 캐치올(`Exception::class`)로
- * 떨어져 스택째 ERROR 로 찍혔고, **6시간 동안 이 서비스의 ERROR 는 그것이 전부였다.**
- * 오류율이 「사람이 탭을 몇 번 닫았나」를 재고 있었다.
+ * | 응답 | 캐치올에 닿는 타입 |
+ * |---|---|
+ * | SSE | `AsyncRequestNotUsableException` (컨테이너의 끊김 통지) |
+ * | JSON | `HttpMessageNotWritableException` ← Jackson 3 가 `IOException` 을 `JacksonIOException` 으로 감싸고 Spring 7 컨버터가 다시 감싼다 |
+ * | 바이트·문자열 | Tomcat 의 `ClientAbortException` 이 맨몸으로 |
  *
- * **그렇다고 전부 INFO 로 내리지는 않는다.** `AsyncRequestNotUsableException` 은 스프링이
- * 세 자리에서 던진다 — 컨테이너의 끊김 통지, `ServletOutputStream` 쓰기 실패, 응답 오류.
- * 「더 쓸 수 없다」는 공통이지만 「사람이 탭을 닫았다」는 그중 하나다. 원인이 확실할 때만
- * 그렇게 적고, 아니면 WARN 으로 남겨 눈에 띄게 둔다.
+ * 타입별 핸들러로 쪼개면 하나를 놓친다 — 실제로 JSON 경로가 Boot 4 배포 뒤 ERROR 로 새어
+ * `#alert` 를 울렸다(APP-662). 그래서 판정은 캐치올 맨 앞 **한 곳**이고, 원인 사슬을 타는
+ * `DisconnectedClientHelper` 에 맡긴다.
+ *
+ * **전부 INFO 로 내리지는 않는다.** `AsyncRequestNotUsableException` 은 스프링이 세 자리에서
+ * 던진다 — 끊김 통지, `ServletOutputStream` 쓰기 실패, 응답 오류. 원인이 끊김일 때만 INFO 다.
+ * 그리고 `HttpMessageNotWritableException` 은 **진짜 직렬화 실패**(순환 참조·getter 예외)로도
+ * 오므로, 끊김이 아니면 그렇게 읽히는 ERROR 여야 한다.
  */
 class GlobalExceptionHandlerDisconnectTest :
     DescribeSpec({
@@ -42,67 +50,64 @@ class GlobalExceptionHandlerDisconnectTest :
         }
         afterTest { logger.detachAppender(appender) }
 
-        fun request(uri: String): HttpServletRequest = mockk {
-            every { requestURI } returns uri
-            every { method } returns "POST"
-        }
+        fun request(method: String, uri: String) = MockHttpServletRequest(method, uri)
 
-        /** 운영에서 실제로 오던 모양. 컨테이너가 끊김을 통지하고, 뿌리는 broken pipe 다. */
-        fun disconnected() = AsyncRequestNotUsableException(
+        /** SSE. 운영에서 실제로 오던 모양 — 컨테이너가 끊김을 통지하고, 뿌리는 broken pipe 다. */
+        fun sseDisconnected() = AsyncRequestNotUsableException(
             "Servlet container error notification for disconnected client",
             IOException("Broken pipe"),
         )
 
-        describe("끊긴 것이 확실하면") {
-            it("★ ERROR 가 아니라 INFO 로 남는다 — 오류율이 탭 닫기를 세면 안 된다") {
-                handler.handleAsyncRequestNotUsable(disconnected(), request("/v1/agent-chats/c1/messages"))
+        /** JSON. Boot 4 에서 오는 세 겹 — 실제 운영 알람의 모양이다. */
+        fun jsonDisconnected() = HttpMessageNotWritableException(
+            "Could not write JSON: Broken pipe",
+            JacksonIOException.construct(IOException("Broken pipe")),
+        )
 
-                appender.list shouldHaveSize 1
-                appender.list[0].level shouldBe Level.INFO
+        describe("끊긴 것이 확실하면 — 어떤 껍데기든") {
+            listOf(
+                "SSE 의 AsyncRequestNotUsableException" to sseDisconnected(),
+                "JSON 의 HttpMessageNotWritableException" to jsonDisconnected(),
+                "맨몸의 ClientAbortException" to ClientAbortException(IOException("Connection reset by peer")),
+            ).forEach { (shape, exception) ->
+                describe(shape) {
+                    it("★ ERROR 가 아니라 INFO 로 남는다 — 오류율이 탭 닫기를 세면 안 된다") {
+                        handler.handleException(exception, request("GET", "/v1/notes/n1/summary"))
+
+                        appender.list shouldHaveSize 1
+                        appender.list[0].level shouldBe Level.INFO
+                    }
+
+                    it("★ 스택을 안 붙인다 — 매번 같고 아무것도 안 말한다") {
+                        handler.handleException(exception, request("GET", "/v1/notes/n1/summary"))
+
+                        appender.list[0].throwableProxy.shouldBeNull()
+                    }
+
+                    it("★ 본문을 안 만든다 — 죽은 소켓에 500 봉투를 쓸 곳이 없다") {
+                        handler.handleException(exception, request("GET", "/v1/notes/n1/summary")).shouldBeNull()
+                    }
+                }
             }
 
-            it("★ 스택을 안 붙인다 — 45줄이 매번 같고 아무것도 안 말한다") {
-                handler.handleAsyncRequestNotUsable(disconnected(), request("/v1/agent-chats/c1/messages"))
-
-                appender.list[0].throwableProxy.shouldBeNull()
-            }
-
-            it("어느 스트림인지와 왜인지는 남긴다") {
-                handler.handleAsyncRequestNotUsable(disconnected(), request("/v1/agent-chats/c1/events"))
+            it("어느 요청인지와 왜인지는 남긴다 — 「끊겼다」로 닫으면 프록시 타임아웃과 탭 닫기를 못 가른다") {
+                handler.handleException(jsonDisconnected(), request("GET", "/v1/notes/n1/meeting-review"))
 
                 val message = appender.list[0].formattedMessage
-                message shouldContain "/v1/agent-chats/c1/events"
-                message shouldContain "POST"
-                // **원인을 그대로 싣는다.** 「끊겼다」로 문장을 닫아 버리면 다음 사람이
-                // 프록시 타임아웃과 탭 닫기를 못 가른다.
+                message shouldContain "GET"
+                message shouldContain "/v1/notes/n1/meeting-review"
                 message shouldContain "Broken pipe"
-            }
-
-            it("★ 본문을 안 만든다 — 죽은 `text/event-stream` 응답에 쓸 곳이 없다") {
-                // 캐치올에 맡기면 `AppResponse` 를 그 위에 쓰려다 실패해서
-                // `HttpMessageNotWritableException` 이 WARN 으로 한 줄 더 붙었다.
-                // 반환형이 `Unit` 이면 스프링이 「응답은 이미 처리됐다」로 보고 아무것도 안 쓴다.
-                val returned: Any? =
-                    handler.handleAsyncRequestNotUsable(
-                        disconnected(),
-                        request("/v1/agent-chats/c1/messages"),
-                    )
-
-                returned shouldBe Unit
             }
         }
 
         describe("끊긴 것인지 모르면") {
-            it("★ WARN 으로 스택째 남긴다 — 모르는 것을 안다고 적으면 다음 사람이 속는다") {
-                // 같은 예외 타입이지만 뿌리가 다르다. 스프링은 타입만 보고 「끊김」으로 치는데,
-                // 그 자리에는 `ServletOutputStream` 쓰기 실패와 응답 오류도 같이 온다.
-                val unknown =
-                    AsyncRequestNotUsableException(
-                        "ServletOutputStream failed to write",
-                        IllegalStateException("응답이 이미 커밋됐습니다"),
-                    )
+            it("★ AsyncRequestNotUsable 의 원인이 끊김이 아니면 WARN 으로 스택째 — 모르는 것을 안다고 적으면 다음 사람이 속는다") {
+                val unknown = AsyncRequestNotUsableException(
+                    "ServletOutputStream failed to write",
+                    IllegalStateException("응답이 이미 커밋됐습니다"),
+                )
 
-                handler.handleAsyncRequestNotUsable(unknown, request("/v1/agent-chats/c1/messages"))
+                handler.handleException(unknown, request("POST", "/v1/agent-chats/c1/messages")).shouldBeNull()
 
                 appender.list shouldHaveSize 1
                 appender.list[0].level shouldBe Level.WARN
@@ -110,11 +115,44 @@ class GlobalExceptionHandlerDisconnectTest :
             }
 
             it("원인이 아예 없어도 WARN 이다") {
-                val bare = AsyncRequestNotUsableException("response errors")
-
-                handler.handleAsyncRequestNotUsable(bare, request("/v1/agent-chats/c1/messages"))
+                handler.handleException(AsyncRequestNotUsableException("response errors"), request("POST", "/v1/x"))
 
                 appender.list[0].level shouldBe Level.WARN
+            }
+        }
+
+        describe("진짜 직렬화 실패는") {
+            val broken = HttpMessageNotWritableException(
+                "Could not write JSON: getter 가 던졌다",
+                IllegalStateException("getter 가 던졌다"),
+            )
+
+            it("★ 여전히 ERROR + 500 이다 — 우리 버그다") {
+                val response = handler.handleException(broken, request("GET", "/v1/notes/n1"))
+
+                response.shouldNotBeNull().statusCode shouldBe HttpStatus.INTERNAL_SERVER_ERROR
+                appender.list[0].level shouldBe Level.ERROR
+                appender.list[0].throwableProxy.shouldNotBeNull()
+            }
+
+            it("로그에 「직렬화」가 있어 「Exception: null」로 묻히지 않는다") {
+                handler.handleException(broken, request("GET", "/v1/notes/n1"))
+
+                appender.list[0].formattedMessage shouldContain "직렬화"
+            }
+        }
+
+        describe("서버 쪽 스트림 실패가 끊김 이름을 안고 와도") {
+            // 스프링 헬퍼는 사슬 어디에든 `EOFException` 이라는 이름이 있으면 참이라고 한다.
+            // 제외 목록은 네 가족뿐이라 SDK 예외 같은 것이 그 이름을 안고 오면 서버 쪽 실패가
+            // 「클라이언트가 끊었다」로 접히고, 본문 없는 200 이 나가며 ERROR 는 한 줄도 안 남는다.
+            val serverSide = IllegalStateException("S3 스트림을 다 못 읽었습니다", java.io.EOFException())
+
+            it("★ 끊김으로 접지 않는다 — 조용한 삼킴이 시끄러운 소음보다 나쁘다") {
+                val response = handler.handleException(serverSide, request("GET", "/v1/notes/n1/audio"))
+
+                response.shouldNotBeNull().statusCode shouldBe HttpStatus.INTERNAL_SERVER_ERROR
+                appender.list[0].level shouldBe Level.ERROR
             }
         }
     })

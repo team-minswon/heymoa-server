@@ -1,6 +1,7 @@
 package com.heymoa.common.presentation.api.response
 
 import org.springframework.http.HttpStatus
+import org.springframework.http.HttpStatusCode
 
 enum class AppErrorType(val status: HttpStatus, val message: String) {
     // common
@@ -9,6 +10,15 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "인증이 필요합니다."),
     FORBIDDEN(HttpStatus.FORBIDDEN, "권한이 없습니다."),
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 내 오류가 발생했습니다."),
+
+    // 범용. 우리 코드가 아니라 Spring 이나 DB 계층이 상태를 정한 경우에 쓴다. 화면이 갈라
+    // 처리해야 하는 실패는 아래 도메인별 코드로 나눈다 — 여기 것은 「다시 시도」나 「요청을
+    // 고쳐라」 이상을 말하지 않는다
+    CONFLICT(HttpStatus.CONFLICT, "요청이 현재 상태와 충돌합니다. 다시 읽은 뒤 시도해 주세요."),
+    SERVICE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "잠시 후 다시 시도해 주세요."),
+    METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "허용되지 않는 메서드입니다."),
+    UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "지원하지 않는 요청 형식입니다."),
+    PAYLOAD_TOO_LARGE(HttpStatus.PAYLOAD_TOO_LARGE, "요청이 너무 큽니다."),
 
     // auth
     // 401 + 전용 코드여야 web이 "죽은 토큰"과 "잘못된 요청"을 가릅니다. BAD_REQUEST로
@@ -104,4 +114,23 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     CONTEXT_APPLY_INVALID(HttpStatus.UNPROCESSABLE_ENTITY, "적용할 수 없는 요청입니다."),
     CONTEXT_RUN_KEY_NOTE_MISMATCH(HttpStatus.CONFLICT, "다른 회의의 실행 키입니다."),
     CONTEXT_RUN_NOT_FOUND(HttpStatus.NOT_FOUND, "분석 실행을 찾을 수 없습니다."),
+    ;
+
+    companion object {
+        /**
+         * Spring 이 상태를 정한 예외(`ErrorResponse`)를 봉투로 옮길 때 쓴다. 같은 상태의 범용 코드가
+         * 있으면 그것, 없으면 4xx 는 `BAD_REQUEST`, 5xx 는 `INTERNAL_SERVER_ERROR` 다.
+         */
+        fun fromStatus(status: HttpStatusCode): AppErrorType = when (status.value()) {
+            HttpStatus.NOT_FOUND.value() -> NOT_FOUND
+            HttpStatus.UNAUTHORIZED.value() -> UNAUTHORIZED
+            HttpStatus.FORBIDDEN.value() -> FORBIDDEN
+            HttpStatus.CONFLICT.value() -> CONFLICT
+            HttpStatus.METHOD_NOT_ALLOWED.value() -> METHOD_NOT_ALLOWED
+            HttpStatus.UNSUPPORTED_MEDIA_TYPE.value() -> UNSUPPORTED_MEDIA_TYPE
+            HttpStatus.PAYLOAD_TOO_LARGE.value() -> PAYLOAD_TOO_LARGE
+            HttpStatus.SERVICE_UNAVAILABLE.value() -> SERVICE_UNAVAILABLE
+            else -> if (status.is5xxServerError) INTERNAL_SERVER_ERROR else BAD_REQUEST
+        }
+    }
 }

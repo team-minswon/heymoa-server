@@ -29,6 +29,8 @@ import com.heymoa.diarization.application.exception.SegmentNotDiarizedException
 import com.heymoa.diarization.application.exception.SpeakerLabelNotFoundException
 import com.heymoa.diarization.application.exception.TranscriptSegmentNotFoundException
 import com.heymoa.integration.application.exception.IntegrationNotFoundException
+import com.heymoa.integration.application.exception.InvalidOAuthStateException
+import com.heymoa.integration.application.exception.OAuthExchangeException
 import com.heymoa.integration.application.exception.OAuthRefreshRequiredException
 import com.heymoa.note.application.exception.MeetingInProgressException
 import com.heymoa.note.application.exception.NotMeetingStarterException
@@ -38,18 +40,23 @@ import com.heymoa.note.application.exception.NoteAgendaNotFoundException
 import com.heymoa.note.application.exception.NoteApprovedException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.notification.application.exception.NotificationNotFoundException
+import com.heymoa.outbox.application.exception.UnknownEventTypeException
 import com.heymoa.project.application.exception.ProjectHasNotesException
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeItemInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeItemNotFoundException
 import com.heymoa.project.application.exception.ProjectKnowledgePageInvalidException
+import com.heymoa.project.application.exception.ProjectKnowledgeTraversalInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
 import com.heymoa.project.application.exception.ProjectNotFoundException
+import com.heymoa.proposal.application.exception.ProposalChangeCursorInvalidException
 import com.heymoa.proposal.application.exception.TranscriptAnalysisApplyInvalidException
 import com.heymoa.proposal.application.exception.TranscriptAnalysisRunNotFoundException
 import com.heymoa.proposal.application.exception.TranscriptAnalysisRunNoteMismatchException
 import com.heymoa.proposal.application.exception.TranscriptAnalysisSnapshotRangeInvalidException
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
+import com.heymoa.transcription.application.exception.DuplicateTranscriptionConnectionException
+import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
 import com.heymoa.user.application.exception.UserNotFoundException
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
@@ -66,15 +73,31 @@ import com.heymoa.workspace.application.exception.WorkspaceGuestNotFoundExceptio
 import com.heymoa.workspace.application.exception.WorkspaceMemberNotFoundException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import jakarta.servlet.http.HttpServletRequest
+import org.apache.catalina.connector.ClientAbortException
 import org.slf4j.LoggerFactory
-import org.springframework.http.MediaType
+import org.springframework.beans.TypeMismatchException
+import org.springframework.core.NestedExceptionUtils
+import org.springframework.dao.OptimisticLockingFailureException
+import org.springframework.dao.TransientDataAccessException
+import org.springframework.http.HttpStatusCode
 import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
+import org.springframework.http.converter.HttpMessageNotWritableException
+import org.springframework.web.ErrorResponse
+import org.springframework.web.ErrorResponseException
+import org.springframework.web.HttpMediaTypeNotAcceptableException
+import org.springframework.web.HttpMediaTypeNotSupportedException
+import org.springframework.web.HttpRequestMethodNotSupportedException
 import org.springframework.web.bind.MethodArgumentNotValidException
+import org.springframework.web.bind.ServletRequestBindingException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException
-import org.springframework.web.method.annotation.HandlerMethodValidationException
+import org.springframework.web.context.request.async.AsyncRequestTimeoutException
+import org.springframework.web.multipart.MaxUploadSizeExceededException
+import org.springframework.web.multipart.MultipartException
+import org.springframework.web.multipart.support.MissingServletRequestPartException
+import org.springframework.web.servlet.NoHandlerFoundException
 import org.springframework.web.servlet.resource.NoResourceFoundException
 import org.springframework.web.util.DisconnectedClientHelper
 
@@ -82,83 +105,181 @@ import org.springframework.web.util.DisconnectedClientHelper
 class GlobalExceptionHandler {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    /**
+     * 레벨은 **누가 고쳐야 하는가**로 정한다.
+     *
+     * | 누가 | 레벨 |
+     * |---|---|
+     * | 화면. 예상된 4xx | INFO, 스택 없음 |
+     * | 화면, 그러나 외부 연동 실패를 안고 왔다 (`logsStackTrace`) | WARN + 스택 |
+     * | 인프라. 5xx 로 매핑된 업무 예외 | WARN |
+     *
+     * 4xx 전부를 WARN 으로 찍던 시절엔 재로그인과 봇의 경로 스캔이 WARN 의 70% 였다.
+     * 정상 흐름이 WARN 을 채우면 진짜 WARN 이 안 보인다.
+     *
+     * 매핑은 여기 `when` 에 둔다. `AppErrorType` 은 HTTP 상태와 화면 문구를 든 presentation 의
+     * 것이라 도메인 예외가 알면 계층이 섞인다. 대가는 새 예외를 만들고 `when` 을 안 고쳐도
+     * 컴파일이 모르는 것 — 그 빈자리는 `BaseExceptionMappingTest` 가 메운다.
+     */
     @ExceptionHandler(BaseException::class)
-    fun handleBaseException(e: BaseException): ResponseEntity<AppResponse<Unit>> {
-        // 스택은 예외가 필요하다고 선언할 때만 남깁니다(BaseException.logsStackTrace).
-        // cause 유무로 가르면 정상 409인 동시 초대 충돌(DB 제약 위반을 cause로 안음)까지
-        // 스택을 남기고, 외부 연동 장애는 반대로 놓칩니다. 판단은 예외가 스스로 합니다.
-        // 예외 이름을 함께 남깁니다. 메시지 없이 던지는 예외가 있어서(`BaseException: null`),
-        // 스택을 걷어낸 뒤에는 이름이 없으면 어느 예외인지조차 알 수 없습니다.
-        if (e.logsStackTrace) {
-            log.warn("BaseException[{}]: {}", e.javaClass.simpleName, e.message, e)
-        } else {
-            log.warn("BaseException[{}]: {}", e.javaClass.simpleName, e.message)
-        }
-
+    fun handleBaseException(e: BaseException, request: HttpServletRequest): ResponseEntity<AppResponse<Unit>> {
         val errorType = when (e) {
             is InvalidRefreshTokenException -> AppErrorType.INVALID_REFRESH_TOKEN
+
             is UserNotFoundException -> AppErrorType.USER_NOT_FOUND
+
             is WorkspaceNotFoundException -> AppErrorType.WORKSPACE_NOT_FOUND
+
             is WorkspaceAccessDeniedException -> AppErrorType.WORKSPACE_ACCESS_DENIED
+
             is WorkspaceMemberNotFoundException -> AppErrorType.WORKSPACE_MEMBER_NOT_FOUND
+
             is WorkspaceGuestNotFoundException -> AppErrorType.WORKSPACE_GUEST_NOT_FOUND
+
             is ConcurrentGuestLinkException -> AppErrorType.CONCURRENT_GUEST_LINK
+
             is LastWorkspaceAdminException -> AppErrorType.LAST_WORKSPACE_ADMIN
+
             is AlreadyWorkspaceMemberException -> AppErrorType.ALREADY_WORKSPACE_MEMBER
+
             is DuplicatePendingInvitationException -> AppErrorType.DUPLICATE_PENDING_INVITATION
+
             is InvitationNotFoundException -> AppErrorType.INVITATION_NOT_FOUND
+
             is InvitationNotPendingException -> AppErrorType.INVITATION_NOT_PENDING
+
             is InvitationAccessDeniedException -> AppErrorType.INVITATION_ACCESS_DENIED
+
             is InvitationExpiredException -> AppErrorType.INVITATION_EXPIRED
+
             is InvitationEmailMismatchException -> AppErrorType.INVITATION_EMAIL_MISMATCH
+
             is ProjectNotFoundException -> AppErrorType.PROJECT_NOT_FOUND
+
             is ProjectHasNotesException -> AppErrorType.PROJECT_HAS_NOTES
+
             is AiResultInvalidException -> AppErrorType.BAD_REQUEST
+
             is ProjectKnowledgeItemNotFoundException -> AppErrorType.NOT_FOUND
+
             is ProjectKnowledgePageInvalidException -> AppErrorType.BAD_REQUEST
+
             is ProjectKnowledgeItemInvalidException -> AppErrorType.BAD_REQUEST
+
             is ProjectKnowledgeConflictException -> AppErrorType.PROJECT_KNOWLEDGE_CONFLICT
+
             is ProjectKnowledgeUnavailableException -> AppErrorType.PROJECT_KNOWLEDGE_UNAVAILABLE
+
             is NoteNotFoundException -> AppErrorType.NOTE_NOT_FOUND
+
             is NoteAgendaNotFoundException -> AppErrorType.NOT_FOUND
+
             is NoteAgendaFrozenException -> AppErrorType.MEETING_ALREADY_ENDED
+
             is NotMeetingStarterException -> AppErrorType.NOT_MEETING_STARTER
+
             is SpeakerLabelNotFoundException -> AppErrorType.SPEAKER_LABEL_NOT_FOUND
+
             is ParticipantNotInNoteException -> AppErrorType.PARTICIPANT_NOT_IN_NOTE
+
             is DiarizationNotMappedException -> AppErrorType.DIARIZATION_NOT_MAPPED
+
             is TranscriptSegmentNotFoundException -> AppErrorType.TRANSCRIPT_SEGMENT_NOT_FOUND
+
             is SegmentNotDiarizedException -> AppErrorType.SEGMENT_NOT_DIARIZED
+
             is MeetingInProgressException -> AppErrorType.MEETING_IN_PROGRESS
+
             is NoteApprovedException -> AppErrorType.NOTE_APPROVED
+
             is NotWorkspaceMemberException -> AppErrorType.NOT_WORKSPACE_MEMBER
+
             is TranscriptionSessionNotFoundException -> AppErrorType.TRANSCRIPTION_SESSION_NOT_FOUND
+
             is ActiveTranscriptionSessionException -> AppErrorType.ACTIVE_TRANSCRIPTION_SESSION
+
             is MeetingAlreadyEndedException -> AppErrorType.MEETING_ALREADY_ENDED
+
             is MeetingNotStartedException -> AppErrorType.MEETING_NOT_STARTED
+
             is MeetingReviewConflictException -> AppErrorType.MEETING_REVIEW_CONFLICT
+
             is MeetingReviewNotFoundException -> AppErrorType.MEETING_REVIEW_NOT_FOUND
+
             is MeetingReviewInvalidException -> AppErrorType.BAD_REQUEST
+
             is MeetingNotEndedException -> AppErrorType.MEETING_NOT_ENDED
+
             is AnalysisJobNotFoundException -> AppErrorType.ANALYSIS_JOB_NOT_FOUND
+
             is MeetingAnalysisRequestNotFoundException -> AppErrorType.MEETING_ANALYSIS_REQUEST_NOT_FOUND
+
             is MeetingAnalysisRequestConflictException -> AppErrorType.MEETING_ANALYSIS_CONFLICT
+
             is IntegrationNotFoundException -> AppErrorType.INTEGRATION_NOT_FOUND
+
             is OAuthRefreshRequiredException -> AppErrorType.OAUTH_REAUTH_REQUIRED
+
             is AgentChatNotFoundException -> AppErrorType.AGENT_CHAT_NOT_FOUND
+
             is ScopeOutOfWorkspaceException -> AppErrorType.SCOPE_OUT_OF_WORKSPACE
+
             is AgentChatTurnInProgressException -> AppErrorType.AGENT_CHAT_TURN_IN_PROGRESS
+
             is AgentChatTurnNotFoundException -> AppErrorType.AGENT_CHAT_TURN_NOT_FOUND
+
             is AgentChatSubscriptionRejectedException -> AppErrorType.AGENT_CHAT_CAPACITY_EXCEEDED
+
             is AgentChatStreamGoneException -> AppErrorType.AGENT_CHAT_STREAM_GONE
+
             is NotificationNotFoundException -> AppErrorType.NOTIFICATION_NOT_FOUND
+
             is ApprovalNotFoundException -> AppErrorType.APPROVAL_NOT_FOUND
+
             is NotApprovalOwnerException -> AppErrorType.NOT_APPROVAL_OWNER
+
             is TranscriptAnalysisSnapshotRangeInvalidException -> AppErrorType.CONTEXT_SNAPSHOT_RANGE_INVALID
+
             is TranscriptAnalysisApplyInvalidException -> AppErrorType.CONTEXT_APPLY_INVALID
+
             is TranscriptAnalysisRunNoteMismatchException -> AppErrorType.CONTEXT_RUN_KEY_NOTE_MISMATCH
+
             is TranscriptAnalysisRunNotFoundException -> AppErrorType.CONTEXT_RUN_NOT_FOUND
-            else -> AppErrorType.BAD_REQUEST
+
+            is ProjectKnowledgeTraversalInvalidException -> AppErrorType.BAD_REQUEST
+
+            is ProposalChangeCursorInvalidException -> AppErrorType.BAD_REQUEST
+
+            is InvalidOAuthStateException -> AppErrorType.BAD_REQUEST
+
+            is OAuthExchangeException -> AppErrorType.BAD_REQUEST
+
+            // 아래 셋은 STOMP·SQS 경로에서 나고 REST 로는 안 온다. 그래도 적는다 —
+            // 빠진 이름은 BaseExceptionMappingTest 가 잡고, 오면 400 이 맞다.
+            is TranscriptionSessionNotActiveException -> AppErrorType.BAD_REQUEST
+
+            is DuplicateTranscriptionConnectionException -> AppErrorType.BAD_REQUEST
+
+            is UnknownEventTypeException -> AppErrorType.BAD_REQUEST
+
+            // 여기 오면 새 예외를 만들고 when 을 안 고친 것이다. 조용히 400 으로 보내던 시절엔
+            // 아무도 몰랐다. 500 으로 보내고, 아래 공통 경로가 5xx 라서 ERROR 로 남긴다.
+            else -> AppErrorType.INTERNAL_SERVER_ERROR
         }
+        // 업무 예외의 메시지는 우리가 쓴 것이라 싣는다. 메시지 없이 던지는 예외가 있어서
+        // (`BaseException: null`) 예외 이름이 없으면 어느 예외인지조차 알 수 없다.
+        val line = "${line(e, errorType.status, request)}: ${e.message}"
+        when {
+            // 매핑에서 빠진 예외는 우리 실수다. 사람이 봐야 한다
+            errorType == AppErrorType.INTERNAL_SERVER_ERROR -> log.error(line, e)
+
+            e.logsStackTrace -> log.warn(line, e)
+
+            errorType.status.is5xxServerError -> log.warn(line)
+
+            else -> log.info(line)
+        }
+
         val response = when (e) {
             // **409 는 실패가 아니라 재진입 신호다.** 도는 턴의 id 를 함께 안 실으면 이것을 받은
             // 화면이 곧바로 히스토리를 한 번 더 쳐서 같은 것을 알아낸다.
@@ -175,100 +296,173 @@ class GlobalExceptionHandler {
         return ResponseEntity(response, errorType.status)
     }
 
-    @ExceptionHandler(MethodArgumentNotValidException::class)
-    fun handleMethodArgumentNotValidException(e: MethodArgumentNotValidException): ResponseEntity<AppResponse<Unit>> {
-        log.warn("MethodArgumentNotValidException: {}", e.message)
-        val response = AppResponse.error(AppErrorType.BAD_REQUEST)
-
-        return ResponseEntity.badRequest().body(response)
-    }
-
-    @ExceptionHandler(HttpMessageNotReadableException::class)
-    fun handleHttpMessageNotReadableException(e: HttpMessageNotReadableException): ResponseEntity<AppResponse<Unit>> {
-        log.warn("HttpMessageNotReadableException: {}", e.message)
-        val response = AppResponse.error(AppErrorType.BAD_REQUEST)
-
-        return ResponseEntity.badRequest().body(response)
-    }
-
-    @ExceptionHandler(HandlerMethodValidationException::class)
-    fun handleHandlerMethodValidationException(
-        e: HandlerMethodValidationException,
-    ): ResponseEntity<AppResponse<Unit>> {
-        log.warn("HandlerMethodValidationException: {}", e.message)
-        val response = AppResponse.error(AppErrorType.BAD_REQUEST)
-
-        return ResponseEntity.badRequest().body(response)
-    }
-
-    @ExceptionHandler(IllegalArgumentException::class)
-    fun handleIllegalArgumentException(e: IllegalArgumentException): ResponseEntity<AppResponse<Unit>> {
-        log.warn("IllegalArgumentException: {}", e.message)
-        val response = AppResponse.error(AppErrorType.BAD_REQUEST)
-
-        return ResponseEntity.badRequest().body(response)
-    }
-
+    /**
+     * Spring 이 던지는 예외는 `ErrorResponse` 로 자기 상태를 안다. 그것을 그대로 쓴다 — 405·413·415
+     * 처럼 우리가 개별 핸들러를 안 둔 타입이 캐치올 500 ERROR 로 떨어지던 구멍을 막는다.
+     * 인터페이스는 `@ExceptionHandler` 에 못 적어서 구현 클래스를 나열한다. `ErrorResponseException`
+     * 이 `ResponseStatusException` 과 `HandlerMethodValidationException` 을 덮는다.
+     */
     @ExceptionHandler(
-        org.springframework.web.bind.MissingServletRequestParameterException::class,
-        org.springframework.web.method.annotation.MethodArgumentTypeMismatchException::class,
+        HttpRequestMethodNotSupportedException::class,
+        HttpMediaTypeNotSupportedException::class,
+        HttpMediaTypeNotAcceptableException::class,
+        ServletRequestBindingException::class,
+        MethodArgumentNotValidException::class,
+        NoResourceFoundException::class,
+        NoHandlerFoundException::class,
+        AsyncRequestTimeoutException::class,
+        MaxUploadSizeExceededException::class,
+        MissingServletRequestPartException::class,
+        ErrorResponseException::class,
     )
-    fun handleRequestParameterException(e: Exception): ResponseEntity<AppResponse<Unit>> {
-        log.warn("요청 경로 형식 오류: exceptionType={}", e.javaClass.simpleName)
-        return ResponseEntity.badRequest().body(AppResponse.error(AppErrorType.BAD_REQUEST))
-    }
-
-    @ExceptionHandler(NoResourceFoundException::class)
-    fun handleNoResourceFoundException(e: NoResourceFoundException): ResponseEntity<AppResponse<Unit>> {
-        log.warn("NoResourceFoundException: {}", e.message)
-
-        val errorType = AppErrorType.NOT_FOUND
-        val response = AppResponse.error(errorType)
-        return ResponseEntity(response, errorType.status)
+    fun handleErrorResponse(e: Exception, request: HttpServletRequest): ResponseEntity<AppResponse<Unit>> {
+        val status = (e as ErrorResponse).statusCode
+        val line = line(e, status, request)
+        if (status.is5xxServerError) log.warn(line) else log.info(line)
+        // 코드는 범용으로 접어도 상태는 Spring 이 정한 것을 그대로 낸다 — 406·422·429 를 400 으로
+        // 바꾸면 클라이언트가 협상 실패와 잘못된 요청을 못 가른다.
+        return ResponseEntity(AppResponse.error(AppErrorType.fromStatus(status)), status)
     }
 
     /**
-     * ★ **비동기 응답을 더 쓸 수 없다.** SSE 스트림이 여기로 온다.
+     * 본문을 못 읽었거나(`HttpMessageNotReadableException`), 경로·쿼리 값이 타입에 안 맞거나
+     * (`TypeMismatchException`), 도메인 `require` 가 사용자 입력을 거른 것(`IllegalArgumentException`).
+     * 망가진 multipart 본문(`MultipartException`)도 여기다 — `MaxUploadSizeExceededException` 과 달리
+     * `ErrorResponse` 가 아니라서 캐치올 500 ERROR 로 떨어지고 있었다. 보낸 쪽 잘못이라 400 이 맞다.
      *
-     * 캐치올(`Exception::class`)이 잡고 있었다. 그래서 두 가지가 같이 일어났다 —
-     * 스택 45줄이 ERROR 로 찍혀 **이 서비스의 오류율이 「사람이 탭을 몇 번 닫았나」를
-     * 재게 됐고**, 핸들러가 `AppResponse` JSON 봉투를 이미 `text/event-stream` 인, 그것도
-     * 죽은 응답에 쓰려다 또 실패해 `HttpMessageNotWritableException` 이 WARN 으로 한 줄
-     * 더 붙었다. 끊김 한 번에 두 줄이었다.
-     *
-     * **`Unit` 을 돌려준다.** 스프링이 「응답은 이미 처리됐다」로 보고 아무것도 안 쓴다 —
-     * 상대가 없는데 500 본문을 만들 이유가 없다.
-     *
-     * ### 왜 전부 INFO 로 내리지 않나
-     *
-     * 스프링은 이 **타입 자체**를 끊김으로 친다(`DisconnectedClientHelper` 의 목록에
-     * 이름이 들어 있다). 하지만 던지는 자리가 셋이다 — 컨테이너의 끊김 통지,
-     * `ServletOutputStream` 쓰기 실패, 응답 오류. 「더 쓸 수 없다」는 공통이지만
-     * **「사람이 탭을 닫았다」는 그중 하나**다. 뿌리를 보고 확실할 때만 그렇게 적는다.
-     * 모르는 것을 안다고 적으면 다음 사람이 그 문장을 믿고 엉뚱한 데를 본다.
-     *
-     * 확실한 쪽도 **DEBUG 로 내리지 않는다.** 운영은 `root: INFO` 라 DEBUG 는 한 줄도
-     * 안 나간다 — 끊김이 갑자기 늘어도(프록시 타임아웃, 재연결 폭주) 아무도 모른다.
+     * `IllegalArgumentException` 은 rule `exception-handling` 이 새 코드에서 늘리지 말라고 한 자리다 —
+     * 남은 곳을 다 옮기면 이 타입을 여기서 뺀다.
      */
-    @ExceptionHandler(AsyncRequestNotUsableException::class)
-    fun handleAsyncRequestNotUsable(e: AsyncRequestNotUsableException, request: HttpServletRequest) {
-        val cause = e.cause
-        val where = "${request.method} ${request.requestURI}"
-        if (cause != null && DisconnectedClientHelper.isClientDisconnectedException(cause)) {
-            // **원인을 그대로 싣는다.** 「끊겼다」로 문장을 닫으면 프록시 타임아웃과
-            // 탭 닫기를 못 가른다. `broken pipe` 냐 `connection reset` 이냐가 그 답이다.
-            log.info("스트림이 끊겼습니다: {} - {}", where, cause.message)
-            return
-        }
-        log.warn("비동기 응답을 쓸 수 없습니다: {} - {}", where, e.message, e)
+    @ExceptionHandler(
+        HttpMessageNotReadableException::class,
+        TypeMismatchException::class,
+        IllegalArgumentException::class,
+        MultipartException::class,
+    )
+    fun handleBadRequest(e: Exception, request: HttpServletRequest): ResponseEntity<AppResponse<Unit>> {
+        val errorType = AppErrorType.BAD_REQUEST
+        log.info(line(e, errorType.status, request))
+        return ResponseEntity(AppResponse.error(errorType), errorType.status)
     }
 
-    @ExceptionHandler(Exception::class)
-    fun handleException(e: Exception): ResponseEntity<AppResponse<Unit>> {
-        log.error("Exception: {}", e.message, e)
+    /**
+     * 다른 요청이 먼저 썼다 — 409 이고 스택은 남긴다. `TransientDataAccessException` 계층 아래라
+     * 이 핸들러가 더 구체적이어야 503 에 안 먹힌다.
+     *
+     * `DataIntegrityViolationException` 은 **여기서 받지 않는다.** 유일 제약의 경합은 발생 지점이
+     * 업무 예외로 바꾼다(초대 중복, 세션 시작 등). 여기까지 온 제약 위반은 NOT NULL·외래 키처럼
+     * 우리 코드나 데이터의 결함이라 캐치올 500 + ERROR 가 맞다. 409 로 접으면 버그가 숨는다.
+     */
+    @ExceptionHandler(OptimisticLockingFailureException::class)
+    fun handleConflict(
+        e: OptimisticLockingFailureException,
+        request: HttpServletRequest,
+    ): ResponseEntity<AppResponse<Unit>> {
+        val errorType = AppErrorType.CONFLICT
+        log.warn(line(e, errorType.status, request), e)
+        return ResponseEntity(AppResponse.error(errorType), errorType.status)
+    }
 
+    /**
+     * Spring 이 「다시 하면 될 수 있다」로 정의한 계층 — 락 대기 실패, 쿼리 타임아웃, 일시적 연결
+     * 문제. 500 은 「우리 버그」라는 뜻이라 틀리다. 503 으로 보내고 WARN + 스택.
+     */
+    @ExceptionHandler(TransientDataAccessException::class)
+    fun handleTransient(
+        e: TransientDataAccessException,
+        request: HttpServletRequest,
+    ): ResponseEntity<AppResponse<Unit>> {
+        val errorType = AppErrorType.SERVICE_UNAVAILABLE
+        log.warn(line(e, errorType.status, request), e)
+        return ResponseEntity(AppResponse.error(errorType), errorType.status)
+    }
+
+    /**
+     * 스프링 헬퍼를 **한 겹 좁혀서** 쓴다.
+     *
+     * 헬퍼는 사슬 어디에든 `EOFException` 이라는 **이름**이 있으면 끊김으로 친다. 제외 목록은
+     * `RestClientException`·`WebClientException`·`DataAccessException`·`MessagingException` 넷뿐이라,
+     * 그 밖의 것이 `EOFException` 을 안고 오면(예: SDK 예외가 감싼 스트림 실패) 서버 쪽 실패가
+     * 「클라이언트가 끊었다」로 접힌다. 그러면 **본문 없는 200 이 나가고 ERROR 는 한 줄도 안 남는다** —
+     * 이 이슈가 없애려는 것이 시끄러운 소음이지 조용한 삼킴이 아니다.
+     *
+     * 그래서 헬퍼가 참이라고 한 뒤에 한 번 더 본다 — 컨테이너·스프링이 **끊김에만** 쓰는 타입이거나,
+     * 맨 아래 원인이 끊김 문구를 달고 있을 때만 받는다. 문구 둘은 헬퍼가 쓰는 것과 같다.
+     */
+    private fun isClientDisconnect(e: Throwable): Boolean {
+        if (!DisconnectedClientHelper.isClientDisconnectedException(e)) return false
+        if (e is ClientAbortException || e is AsyncRequestNotUsableException) return true
+        val cause = NestedExceptionUtils.getMostSpecificCause(e).message?.lowercase() ?: return false
+        return DISCONNECT_PHRASES.any { it in cause }
+    }
+
+    /**
+     * 한 줄 모양을 통일한다. Loki 에서 `exception_type` 없이도 예외·상태·요청이 한 줄로 읽힌다.
+     *
+     * **`e.message` 를 안 싣는다.** 프레임워크 예외의 메시지는 거부된 값을 그대로 물고 온다 —
+     * `MethodArgumentTypeMismatchException` 은 변환에 실패한 경로·쿼리 값을, `MethodArgumentNotValid`
+     * 는 `rejected value [...]` 를, `HttpMessageNotReadable` 은 본문 조각을 담는다. 경로 파라미터
+     * 자리에 토큰이 잘못 실려 와도 그대로 Loki 에 남는다(rule `logging`).
+     *
+     * 우리가 쓴 메시지(`BaseException`)만 부르는 쪽이 따로 붙이고, 스택을 다는 자리는 스택이
+     * 이미 같은 것을 담고 있어 줄에 또 적지 않는다.
+     */
+    private fun line(e: Exception, status: HttpStatusCode, request: HttpServletRequest): String =
+        "${e.javaClass.simpleName} ${status.value()} ${request.method} ${request.requestURI}"
+
+    /**
+     * ★ **끊김은 맨 앞에서 한 번만 가른다.** 브라우저가 끊은 것은 서버 고장이 아닌데, 응답
+     * 형식마다 다른 껍데기를 입고 온다 — SSE 는 `AsyncRequestNotUsableException`, JSON 은
+     * Jackson 3 가 `IOException` 을 `JacksonIOException` 으로 감싸고 Spring 7 컨버터가 다시 감싼
+     * `HttpMessageNotWritableException`, 바이트·문자열은 Tomcat 의 `ClientAbortException`.
+     * 타입별 핸들러로 쪼개면 하나를 놓친다(JSON 이 실제로 ERROR 로 새어 알람을 울렸다). 판정은
+     * 원인 사슬을 타는 `DisconnectedClientHelper` 에 맡긴다.
+     *
+     * **`null` 을 돌려준다.** 스프링이 「응답은 이미 처리됐다」로 보고 아무것도 안 쓴다 —
+     * 죽은 소켓에 500 봉투를 쓰려다 또 실패해 한 줄이 더 붙는 일을 막는다.
+     *
+     * ### 왜 INFO 인가, 왜 DEBUG 가 아닌가
+     *
+     * 스프링은 끊김을 DEBUG 로 내린다. 운영은 `root: INFO` 라 DEBUG 는 한 줄도 안 나가고,
+     * 끊김이 갑자기 늘어도(프록시 타임아웃, 느린 응답, 재연결 폭주) 아무도 모른다. INFO 로
+     * 남기고 원인 문구를 그대로 싣는다 — `broken pipe` 냐 `connection reset` 이냐가
+     * 탭 닫기와 프록시 타임아웃을 가르는 단서다.
+     *
+     * ### `AsyncRequestNotUsableException` 만 원인을 본다
+     *
+     * 헬퍼는 이 **타입 자체**를 끊김으로 친다. 하지만 던지는 자리가 셋이다 — 끊김 통지,
+     * `ServletOutputStream` 쓰기 실패, 응답 오류. 원인이 끊김일 때만 그렇게 적고, 아니면
+     * WARN 으로 스택째 남긴다. 모르는 것을 안다고 적으면 다음 사람이 그 문장을 믿는다.
+     */
+    @ExceptionHandler(Exception::class)
+    fun handleException(e: Exception, request: HttpServletRequest): ResponseEntity<AppResponse<Unit>>? {
+        val where = "${request.method} ${request.requestURI}"
+        if (e is AsyncRequestNotUsableException) {
+            val cause = e.cause
+            if (cause != null && DisconnectedClientHelper.isClientDisconnectedException(cause)) {
+                log.info("클라이언트가 끊었습니다: {} - {}", where, cause.message)
+            } else {
+                log.warn("비동기 응답을 쓸 수 없습니다: {} - {}", where, e.message, e)
+            }
+            return null
+        }
+        if (isClientDisconnect(e)) {
+            log.info("클라이언트가 끊었습니다: {} - {}", where, NestedExceptionUtils.getMostSpecificCause(e).message)
+            return null
+        }
         val errorType = AppErrorType.INTERNAL_SERVER_ERROR
+        if (e is HttpMessageNotWritableException) {
+            log.error("응답 직렬화 실패: {}", line(e, errorType.status, request), e)
+        } else {
+            log.error(line(e, errorType.status, request), e)
+        }
+
         val response = AppResponse.error(errorType)
         return ResponseEntity(response, errorType.status)
+    }
+
+    private companion object {
+        /** `DisconnectedClientHelper.EXCEPTION_PHRASES` 와 같다. 그쪽이 private 이라 가져다 쓸 수 없다. */
+        val DISCONNECT_PHRASES = listOf("broken pipe", "connection reset by peer")
     }
 }
