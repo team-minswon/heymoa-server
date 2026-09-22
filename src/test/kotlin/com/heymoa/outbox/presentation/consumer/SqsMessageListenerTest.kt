@@ -7,6 +7,8 @@ import com.heymoa.outbox.application.exception.UnknownEventTypeException
 import io.awspring.cloud.sqs.annotation.SqsListener
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.ints.shouldBeLessThan
+import io.kotest.matchers.ints.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
 
 /**
@@ -57,13 +59,26 @@ class SqsMessageListenerTest :
         }
 
         describe("리스너 컨테이너는") {
+            fun outboundListener() = SqsMessageListener::class.java
+                .getMethod("outbound", OutboxMessage::class.java)
+                .getAnnotation(SqsListener::class.java)
+
             // 소비자가 행 잠금과 Hikari 커넥션을 SES 왕복 내내 쥔다. 기본 동시성 10 = 풀 10 이라
             // 메시지가 몰리면 큐 하나가 DB 를 통째로 비운다
             it("동시 메시지를 풀보다 훨씬 적게 받는다") {
-                val annotation = SqsMessageListener::class.java.getMethod("outbound", OutboxMessage::class.java)
-                    .getAnnotation(SqsListener::class.java)
+                val concurrent = outboundListener().maxConcurrentMessages.toInt()
 
-                annotation.maxConcurrentMessages shouldBe "2"
+                // 풀은 기본 10 이다 (application.yml 은 크기를 안 건드린다). 그 절반도 안 되게 둔다
+                concurrent shouldBeLessThan 5
+            }
+
+            // **동시성만 줄이면 기동이 죽는다.** spring-cloud-aws 가 두 값의 관계를 기동에서 검증하고,
+            // `maxMessagesPerPoll` 기본값은 10 이다. 값 하나만 고치면 이 검사가 빨개진다 (APP-670).
+            it("폴링 상한이 동시 상한을 넘지 않는다") {
+                val annotation = outboundListener()
+
+                annotation.maxMessagesPerPoll.toInt() shouldBeLessThanOrEqual
+                    annotation.maxConcurrentMessages.toInt()
             }
         }
 
