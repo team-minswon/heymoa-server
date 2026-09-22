@@ -1,13 +1,13 @@
 package com.heymoa.project.presentation.api.dto
 
+import com.heymoa.common.presentation.api.validation.NormalizedNotBlank
+import com.heymoa.common.presentation.api.validation.TrimmedSize
 import com.heymoa.project.domain.Project
-import jakarta.validation.constraints.NotBlank
-import jakarta.validation.constraints.Size
 
 data class ProjectRequest(
-    @field:NotBlank
-    @field:Size(max = Project.MAX_NAME_LENGTH)
+    @field:NormalizedNotBlank
+    @field:TrimmedSize(max = Project.MAX_NAME_LENGTH)
     val name: String,
-    @field:Size(max = Project.MAX_DESCRIPTION_LENGTH)
+    @field:TrimmedSize(max = Project.MAX_DESCRIPTION_LENGTH)
     val description: String?,
 )

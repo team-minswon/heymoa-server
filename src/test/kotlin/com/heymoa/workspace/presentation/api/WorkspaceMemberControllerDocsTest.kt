@@ -18,6 +18,7 @@ import com.heymoa.workspace.application.LeaveWorkspaceService
 import com.heymoa.workspace.application.RemoveWorkspaceMemberService
 import com.heymoa.workspace.application.dto.WorkspaceMemberProjection
 import com.heymoa.workspace.application.exception.LastWorkspaceAdminException
+import com.heymoa.workspace.application.exception.SelfRemovalNotAllowedException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.application.exception.WorkspaceMemberNotFoundException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
@@ -410,7 +411,7 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
     fun `자기 자신은 추방할 수 없다`() {
         every {
             removeWorkspaceMemberService(any(), any(), any())
-        } throws IllegalArgumentException("자기 자신은 추방할 수 없습니다. 나가기를 사용하세요.")
+        } throws SelfRemovalNotAllowedException()
 
         mockMvc.perform(
             delete("/v1/workspaces/{workspaceId}/members/{userId}", DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID),

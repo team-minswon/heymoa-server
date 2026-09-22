@@ -32,6 +32,7 @@ import com.heymoa.integration.application.exception.IntegrationNotFoundException
 import com.heymoa.integration.application.exception.InvalidOAuthStateException
 import com.heymoa.integration.application.exception.OAuthExchangeException
 import com.heymoa.integration.application.exception.OAuthRefreshRequiredException
+import com.heymoa.integration.application.exception.UnsupportedToolProviderException
 import com.heymoa.note.application.exception.MeetingInProgressException
 import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.application.exception.NotWorkspaceMemberException
@@ -68,6 +69,7 @@ import com.heymoa.workspace.application.exception.InvitationExpiredException
 import com.heymoa.workspace.application.exception.InvitationNotFoundException
 import com.heymoa.workspace.application.exception.InvitationNotPendingException
 import com.heymoa.workspace.application.exception.LastWorkspaceAdminException
+import com.heymoa.workspace.application.exception.SelfRemovalNotAllowedException
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.application.exception.WorkspaceGuestNotFoundException
 import com.heymoa.workspace.application.exception.WorkspaceMemberNotFoundException
@@ -252,6 +254,10 @@ class GlobalExceptionHandler {
 
             is InvalidOAuthStateException -> AppErrorType.BAD_REQUEST
 
+            is UnsupportedToolProviderException -> AppErrorType.BAD_REQUEST
+
+            is SelfRemovalNotAllowedException -> AppErrorType.BAD_REQUEST
+
             is OAuthExchangeException -> AppErrorType.BAD_REQUEST
 
             // 아래 셋은 STOMP·SQS 경로에서 나고 REST 로는 안 온다. 그래도 적는다 —
@@ -330,13 +336,14 @@ class GlobalExceptionHandler {
      * 망가진 multipart 본문(`MultipartException`)도 여기다 — `MaxUploadSizeExceededException` 과 달리
      * `ErrorResponse` 가 아니라서 캐치올 500 ERROR 로 떨어지고 있었다. 보낸 쪽 잘못이라 400 이 맞다.
      *
-     * `IllegalArgumentException` 은 rule `exception-handling` 이 새 코드에서 늘리지 말라고 한 자리다 —
-     * 남은 곳을 다 옮기면 이 타입을 여기서 뺀다.
+     * **`IllegalArgumentException` 은 여기 없다.** 그것은 `require` 가 던지는 것이고 `require` 는
+     * 프로그래밍 오류 전용이다(rule `exception-handling`). 400 으로 받던 시절엔 우리 코드의 계약
+     * 위반이 「잘못된 요청입니다」로 위장했다. 사용자 입력은 DTO 가 막고, 여기까지 오면 500 이다
+     * (APP-665).
      */
     @ExceptionHandler(
         HttpMessageNotReadableException::class,
         TypeMismatchException::class,
-        IllegalArgumentException::class,
         MultipartException::class,
     )
     fun handleBadRequest(e: Exception, request: HttpServletRequest): ResponseEntity<AppResponse<Unit>> {
