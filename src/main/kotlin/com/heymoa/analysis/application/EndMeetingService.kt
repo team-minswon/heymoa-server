@@ -2,7 +2,11 @@ package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.analysis.application.exception.MeetingNotStartedException
+import com.heymoa.note.application.MeetingStarterHandler
 import com.heymoa.note.application.NoteAccessHandler
+import com.heymoa.note.application.NoteParticipantHandler
+import com.heymoa.note.application.NoteQueryDao
+import com.heymoa.note.application.dto.NoteResult
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.transcription.application.OpenTranscriptionSessionCleanupHandler
@@ -16,15 +20,26 @@ import java.time.Clock
 @Service
 class EndMeetingService(
     private val noteAccessHandler: NoteAccessHandler,
+    private val meetingStarterHandler: MeetingStarterHandler,
+    private val noteParticipantHandler: NoteParticipantHandler,
+    private val noteQueryDao: NoteQueryDao,
     private val openSessionCleanupHandler: OpenTranscriptionSessionCleanupHandler,
     private val eventPublisher: ApplicationEventPublisher,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    /**
+     * **응답이 갱신된 노트다.** 전에는 204 였고, 그래서 화면이 종료 뒤 상태를 **스스로 지어내
+     * 캐시에 썼다** — 종료 시각은 브라우저의 `Date.now()` 였다. 시계가 서로 다른 두 사람이
+     * 같은 회의를 다른 길이로 본다.
+     *
+     * 조립에 SELECT 셋이 는다(시작자·세션 집계·참여자). 「추가 조회 0」이 아니다 —
+     * 대신 화면이 종료 직후 노트를 다시 받던 왕복이 사라지고, 무엇보다 **지어낸 값이 사라진다.**
+     */
     @Transactional
-    operator fun invoke(userId: String, noteId: String) {
-        val note = noteAccessHandler.requireNoteMemberForUpdate(userId, noteId)
+    operator fun invoke(userId: String, noteId: String): NoteResult {
+        val (note, project) = noteAccessHandler.requireNoteWithProjectForUpdate(userId, noteId)
         if (note.meetingStatus == MeetingStatus.ENDED) {
             throw MeetingAlreadyEndedException()
         }
@@ -35,5 +50,12 @@ class EndMeetingService(
         note.endMeeting(clock.instant())
         eventPublisher.publishEvent(NoteMeetingEndedEvent(noteId))
         log.info("회의 종료: userId={}, noteId={}", userId, noteId)
+        return NoteResult.from(
+            note,
+            project,
+            meetingStarterHandler.resolve(note),
+            noteQueryDao.findTimingSnapshotByNoteId(noteId),
+            noteParticipantHandler.resolve(noteId),
+        )
     }
 }

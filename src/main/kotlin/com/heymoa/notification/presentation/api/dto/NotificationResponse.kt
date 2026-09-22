@@ -43,11 +43,24 @@ data class NotificationResponse(
     }
 }
 
-data class NotificationListResponse(val notifications: List<NotificationResponse>, val unreadCount: Long) {
+/**
+ * [nextCreatedAt]·[nextNotificationId] 는 다음 요청이 **그대로 실어 보낼** 커서다. 더 없으면
+ * 둘 다 null 이다 — 화면이 마지막 원소에서 직접 뽑지 않게 서버가 준다.
+ */
+data class NotificationListResponse(
+    val notifications: List<NotificationResponse>,
+    val unreadCount: Long,
+    val hasMore: Boolean,
+    val nextCreatedAt: Instant?,
+    val nextNotificationId: String?,
+) {
     companion object {
         fun from(result: NotificationsResult): NotificationListResponse = NotificationListResponse(
             notifications = result.items.map(NotificationResponse::from),
             unreadCount = result.unreadCount,
+            hasMore = result.hasMore,
+            nextCreatedAt = result.nextCreatedAt,
+            nextNotificationId = result.nextNotificationId,
         )
     }
 }

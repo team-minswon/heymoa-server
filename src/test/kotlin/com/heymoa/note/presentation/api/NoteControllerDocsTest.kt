@@ -23,6 +23,7 @@ import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
+import com.heymoa.support.docs.NoteDocumentation
 import com.heymoa.support.docs.WithMockMember
 import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.instantField
@@ -56,10 +57,6 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
 @WebMvcTest(NoteController::class)
 class NoteControllerDocsTest : AbstractDocsTest() {
-    private companion object {
-        const val PARTICIPANT_IMAGE = "https://cdn.example.com/avatars/hong.png"
-    }
-
     @MockkBean
     private lateinit var createNoteService: CreateNoteService
 
@@ -104,7 +101,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
                         requestFields(titleRequestField()),
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(
-                                *notStartedNoteResponseFields("data").toTypedArray(),
+                                *NoteDocumentation.notStartedNoteResponseFields("data").toTypedArray(),
                             ).toTypedArray(),
                         ),
                     ),
@@ -144,7 +141,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(
                                 fieldWithPath("data.notes").description("노트 목록").docsField(JsonFieldType.ARRAY),
-                                *noteListResponseFields("data.notes[]").toTypedArray(),
+                                *NoteDocumentation.noteListResponseFields("data.notes[]").toTypedArray(),
                             ).toTypedArray(),
                         ),
                     ),
@@ -182,7 +179,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(
                                 fieldWithPath("data.notes").description("노트 목록").docsField(JsonFieldType.ARRAY),
-                                *noteListResponseFields("data.notes[]").toTypedArray(),
+                                *NoteDocumentation.noteListResponseFields("data.notes[]").toTypedArray(),
                             ).toTypedArray(),
                         ),
                     ),
@@ -213,7 +210,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
                         pathParameters(noteIdParameter()),
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(
-                                *noteResponseFields("data").toTypedArray(),
+                                *NoteDocumentation.noteResponseFields("data").toTypedArray(),
                             ).toTypedArray(),
                         ),
                     ),
@@ -243,7 +240,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
                         requestFields(titleRequestField()),
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(
-                                *noteResponseFields("data").toTypedArray(),
+                                *NoteDocumentation.noteResponseFields("data").toTypedArray(),
                             ).toTypedArray(),
                         ),
                     ),
@@ -473,175 +470,6 @@ class NoteControllerDocsTest : AbstractDocsTest() {
             maxLength = 200,
         )
 
-    private fun baseNoteFields(prefix: String): List<FieldDescriptor> = listOf(
-        tsidField("$prefix.noteId", "노트의 13자리 TSID", DocsFixtures.NOTE_ID),
-        tsidField("$prefix.projectId", "프로젝트의 13자리 TSID", DocsFixtures.PROJECT_ID),
-        fieldWithPath("$prefix.title")
-            .description("노트 제목")
-            .docsField(JsonFieldType.STRING, example = DocsFixtures.NOTE_TITLE, maxLength = 200),
-        instantField("$prefix.createdAt", "노트 생성 시각"),
-        instantField("$prefix.updatedAt", "노트 수정 시각"),
-    )
-
-    /**
-     * 노트 상세만 싣는다. 목록은 `NoteListProjection` 이 따로 서고 그쪽에는 이 둘이 없다 —
-     * 목록을 워크스페이스 단위로 세우는 일이 별건이라 한꺼번에 넓히지 않았다.
-     */
-    private fun noteScopeFields(prefix: String): List<FieldDescriptor> = listOf(
-        tsidField("$prefix.workspaceId", "워크스페이스의 13자리 TSID", DocsFixtures.WORKSPACE_ID),
-        fieldWithPath("$prefix.projectName")
-            .description("프로젝트 이름. 노트 하나만 받은 화면이 프로젝트를 다시 조회하지 않게 싣는다")
-            .docsField(JsonFieldType.STRING, example = DocsFixtures.PROJECT_NAME, minLength = 1, maxLength = 100),
-    )
-
-    private fun noteResponseFields(prefix: String): List<FieldDescriptor> = baseNoteFields(prefix) +
-        noteScopeFields(prefix) + listOf(
-            fieldWithPath("$prefix.meetingStatus").description("회의 상태").docsField(
-                type = JsonFieldType.STRING,
-                example = "IN_PROGRESS",
-                enumValues = MeetingStatus.entries.map { it.name },
-            ),
-            instantField(
-                "$prefix.meetingStartedAt",
-                "최초 ACTIVE 전사 세션의 시작 시각 (한 번도 ACTIVE가 아니면 null)",
-                nullable = true,
-            ),
-            recordedDurationField("$prefix.recordedDurationMs", 6_500),
-            instantField(
-                "$prefix.activeSessionStartedAt",
-                "현재 ACTIVE 전사 세션의 시작 시각 (READY 또는 활성 세션이 없으면 null)",
-                nullable = true,
-            ),
-        ) + meetingStartedByFields(prefix) + participantFields(prefix)
-
-    private fun notStartedNoteResponseFields(prefix: String): List<FieldDescriptor> = baseNoteFields(prefix) +
-        noteScopeFields(prefix) + listOf(
-            fieldWithPath("$prefix.meetingStatus").description("회의 상태").docsField(
-                type = JsonFieldType.STRING,
-                example = "NOT_STARTED",
-                enumValues = MeetingStatus.entries.map { it.name },
-            ),
-            nullableInstantField("$prefix.meetingStartedAt", "최초 ACTIVE 전사 세션의 시작 시각 (한 번도 ACTIVE가 아니면 null)"),
-            recordedDurationField("$prefix.recordedDurationMs", 0),
-            nullableInstantField(
-                "$prefix.activeSessionStartedAt",
-                "현재 ACTIVE 전사 세션의 시작 시각 (READY 또는 활성 세션이 없으면 null)",
-            ),
-        ) + meetingStartedByFields(prefix, parentIsNull = true) + participantFields(prefix)
-
-    private fun noteListResponseFields(prefix: String): List<FieldDescriptor> = baseNoteFields(prefix) + listOf(
-        fieldWithPath("$prefix.projectName")
-            .description("그 노트가 속한 프로젝트 이름. 워크스페이스 단위 조회에서 노트마다 다르다")
-            .docsField(JsonFieldType.STRING, example = DocsFixtures.PROJECT_NAME, minLength = 1, maxLength = 100),
-        fieldWithPath("$prefix.meetingStatus").description("회의 상태").docsField(
-            type = JsonFieldType.STRING,
-            example = "IN_PROGRESS",
-            enumValues = MeetingStatus.entries.map { it.name },
-        ),
-        instantField(
-            "$prefix.meetingStartedAt",
-            "최초 ACTIVE 전사 세션의 시작 시각 (한 번도 ACTIVE가 아니면 null)",
-            nullable = true,
-        ),
-        instantField("$prefix.lastRecordedAt", "가장 최근 종료된 전사 세션의 시작 시각", nullable = true),
-        recordedDurationField("$prefix.recordedDurationMs", 6_500),
-        instantField(
-            "$prefix.activeSessionStartedAt",
-            "현재 ACTIVE 전사 세션의 시작 시각 (READY 또는 활성 세션이 없으면 null)",
-            nullable = true,
-        ),
-    ) + meetingStartedByFields(prefix) + participantFields(prefix)
-
-    private fun meetingStartedByFields(prefix: String, parentIsNull: Boolean = false): List<FieldDescriptor> = listOf(
-        fieldWithPath("$prefix.meetingStartedBy")
-            .description("회의 시작자 (녹음을 최초로 시작한 유저, 녹음 전이면 null)")
-            .docsField(if (parentIsNull) JsonFieldType.NULL else JsonFieldType.OBJECT, nullable = true),
-        fieldWithPath("$prefix.meetingStartedBy.userId").optional()
-            .description("회의 시작자의 13자리 TSID")
-            .docsField(
-                JsonFieldType.STRING,
-                contractRequired = true,
-                example = DocsFixtures.MEMBER_ID,
-                pattern = DocsFixtures.TSID_PATTERN,
-            ),
-        fieldWithPath("$prefix.meetingStartedBy.name").optional()
-            .description("회의 시작자 이름")
-            .docsField(JsonFieldType.STRING, contractRequired = true, example = DocsFixtures.MEMBER_NAME),
-        fieldWithPath("$prefix.meetingStartedBy.email").optional()
-            .description("회의 시작자 이메일")
-            .docsField(JsonFieldType.STRING, contractRequired = true, example = DocsFixtures.MEMBER_EMAIL),
-        fieldWithPath("$prefix.meetingStartedBy.image").optional()
-            .description("회의 시작자 프로필 이미지 URL (없으면 null)")
-            .docsField(JsonFieldType.STRING, nullable = true, contractRequired = true, example = PARTICIPANT_IMAGE),
-    )
-
-    /**
-     * 계정 참여자와 계정 없는 임시 참여자가 한 배열에 섞입니다. 예제도 그렇게 두었기 때문에
-     * `userId`·`guestId`·`email`·`image`가 원소마다 있고 없고 하는데, REST Docs는 **배열 원소
-     * 일부가 null이면 그 경로를 「없다」로 판정**합니다. 그래서 스니펫 검증상 optional이지만
-     * 실제 응답은 키를 빼지 않고 `null`을 내보내므로 계약에서는 required입니다.
-     */
-    private fun participantFields(prefix: String): List<FieldDescriptor> = listOf(
-        fieldWithPath("$prefix.participants")
-            .description("회의 참여자 목록. 워크스페이스 멤버와 계정 없는 임시 참여자가 섞여 이름 오름차순이다. 없으면 빈 배열")
-            .docsField(JsonFieldType.ARRAY),
-        tsidField(
-            "$prefix.participants[].participantId",
-            "참여 기록의 13자리 TSID. 화자 지정이 가리키는 값이다",
-            DocsFixtures.PARTICIPANT_ID,
-        ),
-        tsidField(
-            "$prefix.participants[].userId",
-            "계정 참여자의 13자리 TSID (임시 참여자면 null)",
-            DocsFixtures.MEMBER_ID,
-            optional = true,
-            nullable = true,
-            contractRequired = true,
-        ),
-        tsidField(
-            "$prefix.participants[].guestId",
-            "임시 참여자의 13자리 TSID (계정 참여자면 null)",
-            DocsFixtures.GUEST_ID,
-            optional = true,
-            nullable = true,
-            contractRequired = true,
-        ),
-        fieldWithPath("$prefix.participants[].name")
-            .description("참여자 이름. 계정 이름이거나 임시 참여자 이름이며 항상 있다")
-            .docsField(JsonFieldType.STRING, example = DocsFixtures.MEMBER_NAME),
-        fieldWithPath("$prefix.participants[].email").optional()
-            .description("참여자 이메일 (임시 참여자면 null)")
-            .docsField(
-                JsonFieldType.STRING,
-                nullable = true,
-                contractRequired = true,
-                example = DocsFixtures.MEMBER_EMAIL,
-            ),
-        fieldWithPath("$prefix.participants[].image").optional()
-            .description("참여자 프로필 이미지 URL (없거나 임시 참여자면 null)")
-            .docsField(
-                JsonFieldType.STRING,
-                nullable = true,
-                contractRequired = true,
-                example = PARTICIPANT_IMAGE,
-            ),
-    )
-
-    private fun nullableInstantField(path: String, description: String): FieldDescriptor = fieldWithPath(path)
-        .description(description)
-        .docsField(
-            JsonFieldType.NULL,
-            nullable = true,
-            format = "date-time",
-            example = DocsFixtures.OCCURRED_AT.toString(),
-        )
-
-    private fun recordedDurationField(path: String, example: Long): FieldDescriptor = fieldWithPath(path)
-        .description(
-            "ACTIVE였고 종료된 COMPLETED/INTERRUPTED 세션의 startedAt~endedAt 구간만 합산한 누적 녹음 시간(ms), READY 중단과 진행 중 구간은 0",
-        )
-        .docsField(JsonFieldType.NUMBER, example = example, format = "int64", minimum = 0)
-
     private fun projectIdParameter() = tsidParameter(
         "projectId",
         "프로젝트의 13자리 TSID",
@@ -678,6 +506,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         DocsFixtures.OCCURRED_AT,
         MeetingStatus.IN_PROGRESS,
         DocsFixtures.OCCURRED_AT,
+        null,
         6_500,
         DocsFixtures.OCCURRED_AT,
         meetingStartedBy(),
@@ -693,6 +522,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         DocsFixtures.OCCURRED_AT,
         DocsFixtures.OCCURRED_AT,
         MeetingStatus.NOT_STARTED,
+        null,
         null,
         0,
         null,
@@ -724,7 +554,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         DocsFixtures.MEMBER_ID,
         DocsFixtures.MEMBER_NAME,
         DocsFixtures.MEMBER_EMAIL,
-        PARTICIPANT_IMAGE,
+        NoteDocumentation.PARTICIPANT_IMAGE,
     )
 
     /** 계정 참여자와 임시 참여자를 함께 둡니다 — 한 배열에 섞이는 것이 이 계약의 요점입니다. */
@@ -735,7 +565,7 @@ class NoteControllerDocsTest : AbstractDocsTest() {
             guestId = null,
             name = DocsFixtures.MEMBER_NAME,
             email = DocsFixtures.MEMBER_EMAIL,
-            image = PARTICIPANT_IMAGE,
+            image = NoteDocumentation.PARTICIPANT_IMAGE,
         ),
         NoteParticipantInfo(
             participantId = DocsFixtures.GUEST_PARTICIPANT_ID,

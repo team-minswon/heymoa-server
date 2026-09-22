@@ -1,6 +1,7 @@
 package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
+import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.support.AbstractIntegrationTest
@@ -21,14 +22,16 @@ class RequestMeetingAnalysisServiceIT(
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test
-    fun `분석이 실패한 노트는 회의 시작자가 다시 요청하면 새 요청 행을 보관하고 보낸다`() {
+    fun `분석이 실패한 노트는 멤버가 다시 요청하면 새 요청 행을 보관하고 보낸다`() {
         val f = endedMeeting()
         fixtures.meetingAnalysis(f.note, f.userId, relations = MeetingRegionStatus.FAILED)
         MockServers.ai.enqueue(MockResponse().setResponseCode(500))
 
-        val requestId = service(f.userId, f.noteId)
+        val result = service(f.userId, f.noteId)
 
-        assertThat(requests.findLatestByNoteId(f.noteId)?.id).isEqualTo(requestId)
+        assertThat(requests.findLatestByNoteId(f.noteId)?.id).isEqualTo(result.requestId)
+        // **요청을 보낸 뒤**의 상태다. 화면이 이 값을 스스로 정하지 않게 서버가 싣는다.
+        assertThat(result.flowStatus).isEqualTo(MeetingAnalysisFlowStatus.ANALYZING)
         val sent = requireNotNull(MockServers.ai.takeRequest(5, TimeUnit.SECONDS))
         assertThat(sent.path).isEqualTo("/internal/v1/meeting-analyses")
     }

@@ -19,6 +19,13 @@ data class NoteResult(
     val updatedAt: Instant,
     val meetingStatus: MeetingStatus,
     val meetingStartedAt: Instant?,
+    /**
+     * 서버가 찍은 종료 시각. 없으면 아직 안 끝났다.
+     *
+     * 이것이 없는 동안 web 이 종료를 누른 **브라우저의 `Date.now()`** 로 낙관적 캐시를
+     * 계산했다 — 시계가 서로 다른 두 사람이 같은 회의를 다른 길이로 본다.
+     */
+    val meetingEndedAt: Instant?,
     val recordedDurationMs: Long,
     val activeSessionStartedAt: Instant?,
     val meetingStartedBy: NoteUserInfo?,
@@ -41,6 +48,7 @@ data class NoteResult(
             updatedAt = note.updatedAt,
             meetingStatus = note.meetingStatus,
             meetingStartedAt = timingSnapshot.meetingStartedAt,
+            meetingEndedAt = note.meetingEndedAt,
             recordedDurationMs = timingSnapshot.recordedDurationMs,
             activeSessionStartedAt = timingSnapshot.activeSessionStartedAt,
             meetingStartedBy = meetingStartedBy,

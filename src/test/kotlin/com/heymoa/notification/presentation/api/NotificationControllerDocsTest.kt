@@ -31,7 +31,9 @@ import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.put
 import org.springframework.restdocs.payload.JsonFieldType
 import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
 import org.springframework.restdocs.payload.PayloadDocumentation.responseFields
+import org.springframework.restdocs.request.RequestDocumentation.parameterWithName
 import org.springframework.restdocs.request.RequestDocumentation.pathParameters
+import org.springframework.restdocs.request.RequestDocumentation.queryParameters
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
@@ -47,7 +49,9 @@ class NotificationControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `알림 목록을 조회한다`() {
-        every { getNotificationsService(DocsFixtures.MEMBER_ID) } returns NotificationsResult(
+        every {
+            getNotificationsService(DocsFixtures.MEMBER_ID, DocsFixtures.OCCURRED_AT, DocsFixtures.NOTIFICATION_ID)
+        } returns NotificationsResult(
             items = listOf(
                 NotificationProjection(
                     notificationId = DocsFixtures.NOTIFICATION_ID,
@@ -64,9 +68,15 @@ class NotificationControllerDocsTest : AbstractDocsTest() {
                 ),
             ),
             unreadCount = 0L,
+            hasMore = false,
         )
 
-        mockMvc.perform(get("/v1/notifications").accept(MediaType.APPLICATION_JSON))
+        mockMvc.perform(
+            get("/v1/notifications")
+                .param("afterCreatedAt", DocsFixtures.OCCURRED_AT.toString())
+                .param("afterNotificationId", DocsFixtures.NOTIFICATION_ID)
+                .accept(MediaType.APPLICATION_JSON),
+        )
             .andExpect(status().isOk)
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
             .andExpect(jsonPath("$.success").value(true))
@@ -79,13 +89,25 @@ class NotificationControllerDocsTest : AbstractDocsTest() {
                     resourceDetails = resourceDetails()
                         .tag("Notifications")
                         .summary("알림 목록 조회")
-                        .description("현재 사용자의 알림을 최신순으로 최대 50개 조회하고 읽지 않은 알림 개수를 함께 반환한다.")
+                        .description(
+                            "현재 사용자의 알림을 최신순으로 조회한다. 커서는 (createdAt, notificationId) 복합이고 " +
+                                "둘을 함께 보낸다 - 한쪽만 보내면 같은 시각의 알림이 조용히 빠진다. " +
+                                "읽지 않은 개수는 목록과 같은 조인으로 세므로 뱃지와 목록이 안 갈린다.",
+                        )
                         .responseSchema(Schema("NotificationListResponse")),
                     snippets = arrayOf(
+                        queryParameters(
+                            parameterWithName("afterCreatedAt")
+                                .description("이 시각보다 **오래된** 것부터. 내림차순이라 커서의 뒤가 과거다")
+                                .optional(),
+                            parameterWithName("afterNotificationId")
+                                .description("커서의 짝. 같은 시각 안에서 이 id 보다 작은 것부터")
+                                .optional(),
+                        ),
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(
                                 fieldWithPath("data.notifications")
-                                    .description("알림 목록. 최신순 최대 50개")
+                                    .description("알림 목록. 최신순 한 쪽 최대 50개")
                                     .docsField(JsonFieldType.ARRAY),
                                 tsidField(
                                     "data.notifications[].notificationId",
@@ -140,15 +162,42 @@ class NotificationControllerDocsTest : AbstractDocsTest() {
                                     .description("초대를 보낸 사용자 이름")
                                     .docsField(JsonFieldType.STRING, example = DocsFixtures.MEMBER_NAME),
                                 fieldWithPath("data.unreadCount")
-                                    .description("읽지 않은 알림 개수")
+                                    .description(
+                                        "읽지 않은 알림 개수. **목록과 같은 조인**으로 센다 - " +
+                                            "전에는 조인 없이 세서, 초대가 지워진 알림이 세어지는데 목록에 안 나와 뱃지가 안 꺼졌다",
+                                    )
                                     .docsField(JsonFieldType.NUMBER, example = 0, format = "int64"),
+                                fieldWithPath("data.hasMore")
+                                    .description("커서 뒤에 더 있나. 총 개수를 세지 않고 한 건 더 읽어 정한다")
+                                    .docsField(JsonFieldType.BOOLEAN, example = false),
+                                fieldWithPath("data.nextCreatedAt")
+                                    .description("다음 요청에 그대로 실을 커서. 더 없으면 null")
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        optional = true,
+                                        nullable = true,
+                                        contractRequired = true,
+                                        format = "date-time",
+                                        example = DocsFixtures.OCCURRED_AT.toString(),
+                                    ),
+                                fieldWithPath("data.nextNotificationId")
+                                    .description("커서의 짝. `createdAt` 만으로는 같은 시각의 알림이 조용히 빠진다")
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        optional = true,
+                                        nullable = true,
+                                        contractRequired = true,
+                                        example = DocsFixtures.NOTIFICATION_ID,
+                                    ),
                             ).toTypedArray(),
                         ),
                     ),
                 ),
             )
 
-        verify(exactly = 1) { getNotificationsService(DocsFixtures.MEMBER_ID) }
+        verify(exactly = 1) {
+            getNotificationsService(DocsFixtures.MEMBER_ID, DocsFixtures.OCCURRED_AT, DocsFixtures.NOTIFICATION_ID)
+        }
     }
 
     @Test
@@ -221,6 +270,14 @@ class NotificationControllerDocsTest : AbstractDocsTest() {
                         .description("알림을 읽음 처리한다. 이미 읽은 알림은 처음 읽은 시각을 유지한다.")
                         .responseSchema(Schema("AppErrorResponse")),
                     snippets = arrayOf(
+                        queryParameters(
+                            parameterWithName("afterCreatedAt")
+                                .description("이 시각보다 **오래된** 것부터. 내림차순이라 커서의 뒤가 과거다")
+                                .optional(),
+                            parameterWithName("afterNotificationId")
+                                .description("커서의 짝. 같은 시각 안에서 이 id 보다 작은 것부터")
+                                .optional(),
+                        ),
                         responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
                     ),
                 ),
