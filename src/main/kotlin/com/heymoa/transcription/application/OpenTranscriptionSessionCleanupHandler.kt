@@ -24,6 +24,7 @@ import java.time.Clock
 @Component
 class OpenTranscriptionSessionCleanupHandler(
     private val sessionRepository: TranscriptionSessionRepository,
+    private val audioObjectRepository: AudioObjectRepository,
     private val clock: Clock,
     private val eventPublisher: ApplicationEventPublisher,
 ) {
@@ -38,6 +39,12 @@ class OpenTranscriptionSessionCleanupHandler(
             // 소리가 실제로 흐르고 있던 세션만 봉인과 정지 통지가 필요하다. READY 는 한 조각도
             // 안 받았으므로 자를 것도, 멈췄다고 알릴 것도 없다.
             note.seal(RecordingSeal.TRUNCATED)
+            // **소리가 남았다는 사실을 여기서 표시한다.** 보통은 스트림이 `sealAudio` 에서
+            // 찍는데 그것은 이 트랜잭션보다 **늦다** — 스트림이 자기 차례에 가서야 세션이
+            // 닫힌 것을 안다. 그런데 회의 종료 이벤트의 화자 분리 소비자는 **같은 트랜잭션에서
+            // 즉시** 돌면서 이 값을 본다. 안 찍으면 첫 녹음 도중 종료한 회의는 「소리 없음」으로
+            // 영구히 건너뛰어지고, 뒤늦은 봉인은 그 이벤트를 다시 내지 않는다.
+            if (audioObjectRepository.existsByNoteId(noteId)) note.markAudioRetained()
             eventPublisher.publishEvent(NoteRecordingStoppedEvent(noteId, requireNotNull(open.id)))
         }
         log.info(

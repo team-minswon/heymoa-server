@@ -12,6 +12,8 @@ class AudioObjectRepositoryImpl(private val audioObjectJpaRepository: AudioObjec
     override fun nextObjectSeq(transcriptionSessionId: String): Int =
         audioObjectJpaRepository.maxObjectSeq(transcriptionSessionId) + 1
 
+    override fun existsByNoteId(noteId: String): Boolean = audioObjectJpaRepository.existsByNoteId(noteId)
+
     override fun findAllByNoteIdOrderByCapture(noteId: String): List<AudioObject> =
         audioObjectJpaRepository.findAllByNoteIdOrderByCapture(noteId)
 }

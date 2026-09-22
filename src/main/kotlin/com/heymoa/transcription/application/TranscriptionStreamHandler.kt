@@ -167,6 +167,11 @@ class TranscriptionStreamHandler(
             // 봉인이 이 값을 브라우저가 말한 마지막 번호와 대조한다
             context.highestChunkSeq = maxOf(context.highestChunkSeq, chunkSeq)
             touchChunk(context)
+            // **접혔으면 이 프레임은 버리고 나간다.** `touchChunk` 가 닫힌 세션을 발견하면
+            // 그 자리에서 버퍼를 비우고 오디오를 봉인하는데, 그러고 나서 이 프레임을 넣으면
+            // 임계치 미만이면 지워진 context 안에 영영 남고, 넘으면 **봉인 뒤에 S3 로 올라가**
+            // `audioSamples`·`captureSpanSamples` 와 어긋난다. 회의가 끝난 뒤의 소리다.
+            if (context.terminal) return
             flush = bufferLocked(context, chunkSeq, captureSamples, audio)
         }
         // **락 밖에서 올린다.** S3 왕복이 100ms 대인데 그동안 락을 쥐고 있으면 그 세션의
@@ -335,6 +340,9 @@ class TranscriptionStreamHandler(
         runCatching { context.connection?.close() }
         sealAudio(context, finalChunkSeq = null)
         metrics.sessionInterrupted(TranscriptionSessionEndReason.MEETING_ENDED, context.elapsed())
+        // 위의 마지막 발화 저장이 실패했으면 그쪽이 이미 오류로 끝냈다. 정상 종료를 덧붙이면
+        // 브라우저가 종단 이벤트 둘을 받는다.
+        if (context.failing) return
         log.info(
             "닫힌 세션이라 전사 stream 을 접습니다: userId={}, sessionId={}, durationMs={}, audioBytes={}",
             context.userId,

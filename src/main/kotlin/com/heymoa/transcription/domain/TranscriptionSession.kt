@@ -124,6 +124,20 @@ class TranscriptionSession private constructor(
         this.channelCount = channelCount
     }
 
+    /**
+     * 이 세션에 확정 발화를 아직 써도 되는가.
+     *
+     * 보통은 `ACTIVE` 뿐이다. **하나 예외가 있다** — 회의 종료가 이 세션을 닫은 경우다.
+     * 종료는 다른 사람이 누를 수 있고 [RuntimeContext] 가 인스턴스 인메모리라 **다른 박스**일
+     * 수 있어서, 스트림은 자기 차례에 가서야 그 사실을 안다. 그때 손에 쥔 마지막 발화는
+     * 종료 직전까지 사람이 한 말이고, 거절하면 그 말이 영영 사라진다 — `<end>` 는 침묵에서
+     * 나오므로 쉬지 않고 말하면 안 오고, 50초를 이어 말한 사람의 말이 한 줄도 안 남는다.
+     *
+     * 다른 종료 사유는 받지 않는다. 그쪽은 스트림이 스스로 닫은 것이라 이미 저장할 기회를 썼다.
+     */
+    fun acceptsLateUtterance(): Boolean = status == TranscriptionSessionStatus.ACTIVE ||
+        (status == TranscriptionSessionStatus.INTERRUPTED && endReason == TranscriptionSessionEndReason.MEETING_ENDED)
+
     /** 조각이 도착했다. 워치독이 이 시각으로 죽은 세션을 가른다. */
     fun touchChunk(now: Instant) {
         lastChunkAt = now

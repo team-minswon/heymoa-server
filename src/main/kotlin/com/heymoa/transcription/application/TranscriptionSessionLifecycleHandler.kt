@@ -82,11 +82,14 @@ class TranscriptionSessionLifecycleHandler(
      * 소유·재개 권한·회의록 관리를 한꺼번에 뜻해서 「회의를 끝낼 사람이 없다」가 됐다.
      * 남의 마이크를 못 끄는 것만이 진짜 제약이고, 그것은 세션에 적혀 있어야 한다.
      *
-     * 소유자가 null 인 세션은 V11 이전 노트의 것이다 — 그때는 아무도 이 스트림을 못 연다.
-     * 그런 세션이 살아 있을 수 없다(READY 는 분 단위로 만료한다).
+     * **소유자가 null 이면 막지 않는다.** 배포 창에서 구 버전 인스턴스가 만든 세션이 그렇다 —
+     * 컬럼은 이미 있는데 그 코드는 안 채운다. 막으면 **그 창에 시작한 녹음이 전부 연결에
+     * 실패한다.** 노트 멤버 검사는 이미 위에서 지났으므로, 그 창의 세션은 예전과 같은 수준의
+     * 보호(= 멤버면 연결)를 받는다. READY 는 분 단위로 만료하니 창이 닫히면 같이 사라진다.
      */
     private fun requireSessionOwner(session: TranscriptionSession, userId: String) {
-        if (session.startedByUserId != userId) {
+        val owner = session.startedByUserId ?: return
+        if (owner != userId) {
             throw NotSessionOwnerException()
         }
     }

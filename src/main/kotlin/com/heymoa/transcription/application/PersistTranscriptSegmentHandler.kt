@@ -5,7 +5,6 @@ import com.heymoa.transcription.application.dto.TranscriptSegmentResult
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
 import com.heymoa.transcription.domain.TranscriptSegment
-import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 
@@ -22,7 +21,7 @@ class PersistTranscriptSegmentHandler(
     operator fun invoke(command: PersistTranscriptSegmentCommand): TranscriptSegmentResult {
         val session = sessionRepository.findByIdForUpdate(command.sessionId)
             ?: throw TranscriptionSessionNotFoundException()
-        if (session.status != TranscriptionSessionStatus.ACTIVE) {
+        if (!session.acceptsLateUtterance()) {
             throw TranscriptionSessionNotActiveException()
         }
         val segment = TranscriptSegment.create(

@@ -13,6 +13,7 @@ import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.transcription.application.TranscriptionSessionLifecycleHandler
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
+import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
@@ -36,6 +37,7 @@ class EndMeetingServiceIT(
     private val service: EndMeetingService,
     private val lifecycleHandler: TranscriptionSessionLifecycleHandler,
     private val sessionJpaRepository: TranscriptionSessionJpaRepository,
+    private val audioObjectJpaRepository: com.heymoa.transcription.infra.persistence.AudioObjectJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
     private val fixtures: Fixtures,
     private val clock: Clock,
@@ -150,6 +152,57 @@ class EndMeetingServiceIT(
         val interrupted = sessionJpaRepository.findById(requireNotNull(ready.id)).orElseThrow()
         assertThat(interrupted.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
         assertThat(interrupted.endReason).isEqualTo(TranscriptionSessionEndReason.MEETING_ENDED)
+    }
+
+    /**
+     * **화자 분리 잡이 안 생기던 자리다.** 종료 이벤트의 소비자가 **같은 트랜잭션에서 즉시**
+     * 돌면서 `audioRetained` 를 보는데, 그 값은 스트림이 나중에 봉인할 때 찍힌다. 첫 녹음
+     * 도중 종료하면 소비자가 「소리 없음」으로 영구히 건너뛰고, 뒤늦은 봉인은 그 이벤트를
+     * 다시 내지 않는다.
+     */
+    @Test
+    fun `첫 녹음 도중 종료해도 소리가 남았으면 노트에 표시한다`() {
+        val fixture = fixtures.memberWithNote()
+        startMeeting(fixture)
+        val session = TranscriptionSession.create(
+            requireNotNull(fixture.note.id),
+            null,
+            clock.instant().plusSeconds(60),
+        ).also { it.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT) }
+        sessionJpaRepository.saveAndFlush(session)
+        audioObjectJpaRepository.saveAndFlush(
+            AudioObject.create(
+                transcriptionSessionId = requireNotNull(session.id),
+                objectSeq = 0,
+                s3Key = "audio/1.pcm",
+                bytes = 32_000,
+                checksum = "sha256:0",
+                firstChunkSeq = 0,
+                lastChunkSeq = 1,
+                captureStartSamples = 0,
+            ),
+        )
+
+        service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id))
+
+        assertThat(findNote(fixture).audioRetained).isTrue()
+    }
+
+    /** 소리가 하나도 안 올라간 세션이면 표시하지 않는다 — 없는 것을 있다고 하면 조립이 빈손으로 돈다. */
+    @Test
+    fun `적재된 소리가 없으면 표시하지 않는다`() {
+        val fixture = fixtures.memberWithNote()
+        startMeeting(fixture)
+        val session = TranscriptionSession.create(
+            requireNotNull(fixture.note.id),
+            null,
+            clock.instant().plusSeconds(60),
+        ).also { it.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT) }
+        sessionJpaRepository.saveAndFlush(session)
+
+        service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id))
+
+        assertThat(findNote(fixture).audioRetained).isFalse()
     }
 
     /**

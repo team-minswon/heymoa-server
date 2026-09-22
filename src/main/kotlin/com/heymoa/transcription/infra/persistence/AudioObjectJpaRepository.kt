@@ -23,4 +23,10 @@ interface AudioObjectJpaRepository : JpaRepository<AudioObject, String> {
             "order by s.startedAt asc, o.captureStartSamples asc",
     )
     fun findAllByNoteIdOrderByCapture(noteId: String): List<AudioObject>
+
+    @Query(
+        "select count(o) > 0 from AudioObject o, TranscriptionSession s " +
+            "where o.transcriptionSessionId = s.id and s.noteId = :noteId",
+    )
+    fun existsByNoteId(noteId: String): Boolean
 }
