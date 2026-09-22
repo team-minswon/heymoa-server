@@ -1,7 +1,7 @@
 # 나가는 호출 경계 — 계측 하나, 차단기 셋, 상한 둘
 
 - 이슈: [APP-661](https://linear.app/minswon/issue/APP-661)
-- spec: docs `origin/docs/app-661/outbound-resilience:projects/_미분류/APP-661/spec.md` @ `f20d422`
+- spec: docs `origin/docs/app-661/outbound-resilience:projects/_미분류/APP-661/spec.md` @ `45dc4f5`
 - 프로젝트 브랜치: 없음 (이슈에 프로젝트가 없다. 선행 `APP-659` 도 같은 모양으로 integration 에 직접 들어갔다)
 - APP 브랜치: `feature/app-661/outbound-resilience` ← `dev`
 - 병합: APP → `dev` 를 PR 로, squash. PR 제목은 `[APP-661] …`. CI 가 PR 에서 같은 검증을 돈다
@@ -114,6 +114,13 @@
 - 바꾸는 것: `GetToolAccessTokenHandler` 에서 `@Transactional` 을 떼고, `PersistRefreshedTokenHandler` 신설
 - 검증: `./gradlew test --tests '*GetToolAccessTokenHandlerIT'` — 기존 넷에 「뒤늦은 결과로 덮지 않는다」를 더한다
 - 되돌리기: 커밋 revert
+
+### 12. 프록시 뒤 요청 복원을 명시하고 앱은 `remoteAddr` 만 읽는다
+
+- 바꾸는 것: 기본 문서에 `server.forward-headers-strategy: native`(prod 전용이 아니다 — test 도 같은 밸브를 지나야 검사가 실제를 본다), `clientIpOf` 를 `remoteAddr` 한 줄로, `AuthControllerDocsTest` 에서 `X-Forwarded-For` 요청 헤더 문서화 제거
+- 검증: `./gradlew test --tests '*ClientIpTest' --tests '*AuthControllerApiTest'` — 후자가 진짜 톰캣에 위조 헤더(`1.2.3.4, 203.0.113.7`)를 보내 세션에 오른쪽 주소가 남는지 본다. **`forward-headers-strategy` 를 `none` 으로 바꾸면 빨개지는 것을 봤다**
+- 계약: `./gradlew clean openapi3` diff 가 그 헤더 파라미터 7줄. docs 미러 `721bd50`. web 사본 + `pnpm orval` 은 finalize 에서
+- 되돌리기: 커밋 revert. 되돌리면 IP 위조가 다시 통한다
 
 ## 마지막 관문
 
