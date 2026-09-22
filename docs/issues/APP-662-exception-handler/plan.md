@@ -39,6 +39,8 @@
 
 각 단계는 테스트를 먼저 쓰고 빨간 것을 본 뒤 초록으로 만든다.
 
+실제로는 4·5·6 이 커밋 하나로 들어갔다 — 레벨 정책 검사가 `handleErrorResponse` 를 같이 부르는 바람에 셋을 갈라 초록을 만들 수 없었다. 나머지는 순서대로다.
+
 ### 1. 매핑 누락 테스트와 첫 빨간 불
 
 - 바꾸는 것: `BaseExceptionMappingTest` — `ClassGraph`/`Reflections` 없이 `src/main/kotlin` 을 걸어 `: BaseException(` 을 잇는 클래스 이름을 모으고, 핸들러 소스의 `is <이름> ->` 가지가 있는지 본다(`PackageLayoutTest` 와 같은 소스 훑기). 빨간 것: `ProjectKnowledgeTraversalInvalidException`. 그다음 `when` 에 넣는다
