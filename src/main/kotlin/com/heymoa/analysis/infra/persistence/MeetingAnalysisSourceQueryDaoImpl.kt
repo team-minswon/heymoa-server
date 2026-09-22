@@ -9,8 +9,8 @@ import com.heymoa.diarization.domain.QDiarizationSegmentMapping
 import com.heymoa.diarization.domain.QSpeakerAssignment.Companion.speakerAssignment
 import com.heymoa.note.application.NoteAgendaRepository
 import com.heymoa.note.application.NoteParticipantHandler
-import com.heymoa.proposal.application.ProposalQueryDao
 import com.heymoa.proposal.application.ProposalViewerQueryDao
+import com.heymoa.proposal.domain.QProposalChange.Companion.proposalChange
 import com.heymoa.proposal.domain.QTranscriptAnalysisRun.Companion.transcriptAnalysisRun
 import com.heymoa.transcription.application.TranscriptQueryDao
 import com.querydsl.jpa.impl.JPAQueryFactory
@@ -21,7 +21,6 @@ class MeetingAnalysisSourceQueryDaoImpl(
     private val query: JPAQueryFactory,
     private val transcriptDao: TranscriptQueryDao,
     private val proposalViewer: ProposalViewerQueryDao,
-    private val proposalDao: ProposalQueryDao,
     private val participants: NoteParticipantHandler,
     private val agendas: NoteAgendaRepository,
 ) : MeetingAnalysisSourceQueryDao {
@@ -46,16 +45,27 @@ class MeetingAnalysisSourceQueryDaoImpl(
                 it.map { m -> m.segmentId }.distinct().size == it.size &&
                 it.all { m -> m.segmentId in byId && byId.getValue(m.segmentId).speakerLabel == m.speakerLabel }
         }?.map { it.segmentId }
-        val runs = query.selectFrom(transcriptAnalysisRun)
+        val runRows = query.selectFrom(transcriptAnalysisRun)
             .where(transcriptAnalysisRun.noteId.eq(noteId))
             .orderBy(transcriptAnalysisRun.completionOrder.asc().nullsFirst(), transcriptAnalysisRun.id.asc())
             .fetch()
+        val changeCounts = if (runRows.isEmpty()) {
+            emptyMap()
+        } else {
+            query.select(proposalChange.runId, proposalChange.count()).from(proposalChange)
+                .where(proposalChange.runId.`in`(runRows.map { it.id })).groupBy(proposalChange.runId).fetch()
+                .associate {
+                    requireNotNull(it.get(proposalChange.runId)) to
+                        requireNotNull(it.get(proposalChange.count()))
+                }
+        }
+        val runs = runRows
             .map { run ->
                 MeetingAnalysisSource.Run(
                     run.id,
                     run.startSequence,
                     run.endSequence,
-                    run.status(proposalDao.findChangeIdsByRunId(run.id).size),
+                    run.status(changeCounts[run.id]?.toInt() ?: 0),
                     run.completionOrder,
                     run.completedAt,
                 )

@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component
 /** 할 일 담당을 조회 시점 모양으로 풀고, 사람이 고른 담당이 고를 수 있는 대상인지 본다. */
 @Component
 class AssigneeHandler(
-    private val sources: MeetingAnalysisSourceQueryDao,
+    private val speakers: SpeakerAssigneeQueryDao,
     private val participants: NoteParticipantRepository,
     private val users: UserRepository,
     private val guests: WorkspaceGuestRepository,
@@ -26,23 +26,14 @@ class AssigneeHandler(
      */
     fun resolve(assignees: Collection<Assignee>): Map<Assignee, ResolvedAssignee> {
         val distinct = assignees.toSet()
-        val labelPeople = distinct.filterNot { it.person }.groupBy { it.id }.flatMap { (noteId, labels) ->
-            // ponytail: 노트마다 분석 원본 전체(발화·원장·실행)를 읽는다. 담당이 노트 수십 개에 걸치면 느려진다 — 그때 라벨·지정만 읽는 질의로 바꾼다
-            val contents = sources.findByNoteId(noteId)
-            val byLabel = contents.labelAssignments.associate { it.label to it.participantId }
-            val owners = participants.findAllByIdIn(
-                contents.participants.map {
-                    it.participantId
-                },
-            ).associateBy { it.id }
-            labels.map { assignee ->
-                val effective = contents.utterances.filter { it.speakerLabel == assignee.label }
-                    .map { it.assignedParticipantId ?: byLabel[assignee.label] }
-                    .distinct()
-                val owner = effective.singleOrNull()?.let { owners[it] }
-                assignee to owner?.let { it.userId?.let(Assignee::user) ?: it.guestId?.let(Assignee::guest) }
-            }
-        }.toMap()
+        val labelAssignees = distinct.filterNot { it.person }
+        val effective = speakers.effectiveParticipants(labelAssignees.map { it.id to requireNotNull(it.label) })
+        val ownerIds = effective.values.flatten().filterNotNull().toSet()
+        val owners = if (ownerIds.isEmpty()) emptyMap() else participants.findAllByIdIn(ownerIds).associateBy { it.id }
+        val labelPeople = labelAssignees.associateWith { assignee ->
+            val owner = effective[assignee.id to requireNotNull(assignee.label)]?.singleOrNull()?.let { owners[it] }
+            owner?.let { it.userId?.let(Assignee::user) ?: it.guestId?.let(Assignee::guest) }
+        }
         val names = names(distinct.filter { it.person } + labelPeople.values.filterNotNull())
         return distinct.mapNotNull { assignee ->
             val resolved = if (assignee.person) {
@@ -63,7 +54,7 @@ class AssigneeHandler(
 
         AssigneeType.SPEAKER_LABEL ->
             noteId != null && assignee.id == noteId &&
-                sources.findByNoteId(noteId).utterances.any { it.speakerLabel == assignee.label }
+                speakers.hasUtterance(noteId, requireNotNull(assignee.label))
     }
 
     /** 검토 항목의 담당. 노트가 속한 워크스페이스로 [assignable] 을 봅니다. */
