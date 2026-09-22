@@ -47,10 +47,17 @@ enum class OutboundOutcome(val tag: String) {
         fun of(response: ClientHttpResponse): OutboundOutcome {
             val status = response.statusCode.value()
             return when {
-                status == HttpStatus.TOO_MANY_REQUESTS.value() -> THROTTLED
-                status >= HttpStatus.INTERNAL_SERVER_ERROR.value() -> SERVER_ERROR
                 status < HttpStatus.BAD_REQUEST.value() -> SUCCESS
+
+                status == HttpStatus.TOO_MANY_REQUESTS.value() -> THROTTLED
+
+                // **5xx 보다 먼저 봅니다.** `503 + Retry-After` 는 상대가 고장 난 것이 아니라
+                // 「지금 말고 그때 와라」입니다. 뒤에 두면 그 조합이 전부 server_error 로 새어,
+                // 한도에 걸린 것과 상대가 망가진 것이 한 칸에 섞입니다
                 response.headers.containsHeader(HttpHeaders.RETRY_AFTER) -> THROTTLED
+
+                status >= HttpStatus.INTERNAL_SERVER_ERROR.value() -> SERVER_ERROR
+
                 else -> CLIENT_ERROR
             }
         }

@@ -70,6 +70,18 @@ class OutboundCallMetricsIT {
         assertOutcome("throttled")
     }
 
+    /**
+     * **5xx 판정보다 헤더를 먼저 본다.** `503 + Retry-After` 는 상대가 고장 난 것이 아니라
+     * 「지금 말고 그때 와라」다. 순서를 뒤집으면 그 조합이 전부 `server_error` 로 새어,
+     * 한도에 걸린 것과 상대가 망가진 것이 한 칸에 섞인다.
+     */
+    @Test
+    fun `Retry-After 를 든 503 은 서버 오류가 아니라 한도로 센다`() {
+        server.enqueue(MockResponse().setResponseCode(503).setHeader("Retry-After", "120"))
+        assertThatThrownBy { get() }.isNotNull()
+        assertOutcome("throttled")
+    }
+
     @Test
     fun `5xx 는 서버 오류로 센다`() {
         server.enqueue(MockResponse().setResponseCode(503))

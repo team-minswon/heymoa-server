@@ -14,6 +14,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.mockk.every
 import io.mockk.mockk
 import org.slf4j.LoggerFactory
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
 import org.springframework.http.HttpRequest
 import org.springframework.http.HttpStatus
@@ -44,6 +45,8 @@ class OutboundHttpLoggingInterceptorTest :
         fun execution(status: HttpStatus): ClientHttpRequestExecution = mockk {
             every { execute(any(), any()) } returns mockk<ClientHttpResponse> {
                 every { statusCode } returns status
+                // 결과 분류가 한도 판정에 `Retry-After` 를 보므로 헤더가 비어 있어야 한다
+                every { headers } returns HttpHeaders()
             }
         }
 
