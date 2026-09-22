@@ -56,6 +56,27 @@ class DiarizationViewHandlerIT(
         assertThat(spanOf(speaker.representativeSegmentId)).isEqualTo(1_000L to 5_000L)
     }
 
+    /**
+     * **동점이면 먼저 말한 것이 대표다.** 기존 조회는 `startedAtMs` 로 정렬돼 있어 동점에서
+     * 먼저 말한 것이 뽑혔는데, projection 으로 옮기며 그 순서를 잃었다 (APP-680 codex 리뷰).
+     *
+     * ⚠️ **이 검사는 빨간 것을 못 보여 준다.** 결함이 「DB 가 주는 행 순서에 기댄다」라서,
+     * 고치기 전에도 이 Postgres 가 마침 맞는 순서를 줘 초록이었다. 그래서 `ORDER BY` 를
+     * 되살리는 대신 순위를 끝까지 매겨 **행 순서와 무관하게** 답이 정해지도록 고쳤다.
+     */
+    @Test
+    fun `길이가 같으면 먼저 말한 발화가 대표다`() {
+        mapped(
+            turns = listOf("A" to (0L to 9_000L)),
+            // 나중 것을 먼저 저장한다 -- 정렬이 없으면 이쪽이 뽑힌다
+            segments = listOf("A" to (5_000L to 5_500L), "A" to (1_000L to 1_500L)),
+        )
+
+        val representative = view.of(noteId).speakers.single().representativeSegmentId
+
+        assertThat(spanOf(representative)).isEqualTo(1_000L to 1_500L)
+    }
+
     @Test
     fun `화자가 안 붙은 발화는 안 센다`() {
         mapped(
@@ -69,10 +90,11 @@ class DiarizationViewHandlerIT(
 
     /**
      * **화자 패널이 쓰는 값은 넷뿐이다** — 식별자·화자 딱지·시작·종료. 그런데 발화를 엔티티로
-     * 읽으면 `text` 와 `tokens`(jsonb) 까지 딸려 와, 운영에서 SQL 144ms 뒤에 변환 177ms 를
-     * 더 썼다 (APP-680).
+     * 읽으면 `text` 와 `tokens`(jsonb) 까지 딸려 온다 (APP-680).
      *
-     * 그래서 **몇 번 질의했나**가 아니라 **엔티티로 만들었나**를 본다. 열을 다시 늘리면 빨개진다.
+     * **이 검사가 지키는 것은 「엔티티로 안 만든다」 하나다.** projection 에 열을 다시 더해도
+     * 적재 수는 0 이라 안 빨개진다 — 열 수를 지키려면 생성 SQL 을 되읽어야 하고 그건 거울이다
+     * (rule `testing`). 엔티티 적재만으로도 영속성 컨텍스트 등록이 따라붙어 되돌릴 값이 있다.
      */
     @Test
     fun `발화를 엔티티로 읽지 않는다`() {
@@ -81,12 +103,18 @@ class DiarizationViewHandlerIT(
             segments = (1..5).map { "A" to (it * 1_000L to it * 1_000L + 500L) },
         )
         val statistics = entityManagerFactory.unwrap(SessionFactory::class.java).statistics
+        // 켠 채로 두면 컨텍스트를 공유하는 뒤 검사들이 계속 계측 비용을 낸다
+        val enabled = statistics.isStatisticsEnabled
         statistics.isStatisticsEnabled = true
         statistics.clear()
 
-        view.of(noteId)
+        try {
+            view.of(noteId)
 
-        assertThat(statistics.getEntityStatistics(TranscriptSegment::class.java.name).loadCount).isEqualTo(0L)
+            assertThat(statistics.getEntityStatistics(TranscriptSegment::class.java.name).loadCount).isEqualTo(0L)
+        } finally {
+            statistics.isStatisticsEnabled = enabled
+        }
     }
 
     private fun spanOf(segmentId: String): Pair<Long, Long> =
