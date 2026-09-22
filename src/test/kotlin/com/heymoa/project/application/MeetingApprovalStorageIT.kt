@@ -6,7 +6,6 @@ import com.heymoa.analysis.application.UpdateMeetingReviewItemService
 import com.heymoa.analysis.application.dto.UpdateMeetingReviewItemCommand
 import com.heymoa.analysis.application.exception.MeetingReviewConflictException
 import com.heymoa.note.application.NoteRepository
-import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.project.application.dto.ApproveMeetingReviewCommand
 import com.heymoa.project.application.dto.MeetingApprovalResult
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
@@ -52,7 +51,7 @@ class MeetingApprovalStorageIT(
     fun prepare() {
         f = fixtures.memberWithNote()
         f.note.startMeetingBy(f.userId)
-        f.note.endMeetingBy(f.userId, Instant.now())
+        f.note.endMeeting(Instant.now())
         notes.save(f.note)
         val empty = fixtures.meetingReview(f.noteId)
         val review = add(f.userId, f.noteId, empty.revision, ProposalKind.INSIGHT, "사람의 검토 항목")
@@ -109,15 +108,21 @@ class MeetingApprovalStorageIT(
         assertThat(approvals.count()).isEqualTo(1)
     }
 
+    /**
+     * 권한이 「회의 시작자」에서 「워크스페이스 멤버」로 넓어져 여기서 403 이 안 난다. 대신
+     * **요청 동일성 검사**가 남아 재전송을 막는다 — 저장된 승인과 다른 요청자는 같은 요청이
+     * 아니다. 권한 게이트가 가려서 안 보이던 자리이고, 이제 이것이 유일한 방어다.
+     */
     @Test
-    fun `재전송도 현재 요청자의 회의 승인 권한을 확인합니다`() {
+    fun `재전송이 저장된 요청과 다르면 거절합니다`() {
         save()
         val peer = fixtures.addMember(f.workspace)
+
         assertThatThrownBy {
             TransactionTemplate(transactions).executeWithoutResult {
                 basisHandler.replay(command.copy(requestedBy = requireNotNull(peer.id)))
             }
-        }.isInstanceOf(NotMeetingStarterException::class.java)
+        }.isInstanceOf(ProjectKnowledgeConflictException::class.java)
     }
 
     @Test

@@ -66,7 +66,7 @@ class RequestMeetingAnalysisHandlerIT(
     private fun endedMeeting(): MemberWithNote {
         val f = fixtures.memberWithNote()
         f.note.startMeetingBy(f.userId)
-        f.note.endMeetingBy(f.userId, Instant.now())
+        f.note.endMeeting(Instant.now())
         notes.save(f.note)
         return f
     }

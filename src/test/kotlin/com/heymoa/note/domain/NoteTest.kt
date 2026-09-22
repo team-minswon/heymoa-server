@@ -1,6 +1,5 @@
 package com.heymoa.note.domain
 
-import com.heymoa.note.application.exception.NotMeetingStarterException
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -68,13 +67,20 @@ class NoteTest :
                 note.meetingStatus shouldBe MeetingStatus.IN_PROGRESS
             }
 
-            it("시작자가 아닌 유저의 재시작과 종료 시도는 거부한다") {
+            // 시작은 누구나 되는데 재개만 시작자만인 비대칭에 근거가 없었다. 시작자는 이제
+            // 기록으로만 남고, 그 값은 남이 재개해도 안 바뀐다 — 처음 시작한 사람이 누구였는지는
+            // 여전히 사실이기 때문이다.
+            it("시작자가 아닌 유저도 재개하고 종료하며 시작자 기록은 안 바뀐다") {
                 val note = Note.create(PROJECT_ID, "회의")
                 note.startMeetingBy(STARTER_ID)
                 note.pauseMeeting()
 
-                shouldThrow<NotMeetingStarterException> { note.startMeetingBy(OTHER_USER_ID) }
-                shouldThrow<NotMeetingStarterException> { note.endMeetingBy(OTHER_USER_ID, Instant.now()) }
+                note.startMeetingBy(OTHER_USER_ID)
+                note.meetingStartedById shouldBe STARTER_ID
+                note.meetingStatus shouldBe MeetingStatus.IN_PROGRESS
+
+                note.endMeeting(Instant.now())
+                note.meetingStatus shouldBe MeetingStatus.ENDED
             }
 
             it("중지와 재시작을 반복할 수 있다") {
@@ -96,7 +102,7 @@ class NoteTest :
                 val note = Note.create(PROJECT_ID, "회의")
                 note.startMeetingBy(STARTER_ID)
 
-                note.endMeetingBy(STARTER_ID, Instant.now())
+                note.endMeeting(Instant.now())
 
                 note.meetingStatus shouldBe MeetingStatus.ENDED
             }
@@ -109,7 +115,7 @@ class NoteTest :
                 note.meetingStatus shouldBe MeetingStatus.PAUSED
                 note.isMeetingActive() shouldBe false
 
-                note.endMeetingBy(STARTER_ID, Instant.now())
+                note.endMeeting(Instant.now())
 
                 note.meetingStatus shouldBe MeetingStatus.ENDED
                 note.isMeetingActive() shouldBe false
@@ -118,18 +124,18 @@ class NoteTest :
             it("시작 전 회의는 종료할 수 없다") {
                 val note = Note.create(PROJECT_ID, "회의")
 
-                shouldThrow<IllegalStateException> { note.endMeetingBy(OTHER_USER_ID, Instant.now()) }
+                shouldThrow<IllegalStateException> { note.endMeeting(Instant.now()) }
                 note.meetingStatus shouldBe MeetingStatus.NOT_STARTED
             }
 
             it("종료된 회의는 중지 콜백을 흡수하고 재시작과 재종료를 거부한다") {
                 val note = Note.create(PROJECT_ID, "회의")
                 note.startMeetingBy(STARTER_ID)
-                note.endMeetingBy(STARTER_ID, Instant.now())
+                note.endMeeting(Instant.now())
 
                 note.pauseMeeting()
                 shouldThrow<IllegalStateException> { note.startMeetingBy(STARTER_ID) }
-                shouldThrow<IllegalStateException> { note.endMeetingBy(STARTER_ID, Instant.now()) }
+                shouldThrow<IllegalStateException> { note.endMeeting(Instant.now()) }
 
                 note.meetingStatus shouldBe MeetingStatus.ENDED
             }

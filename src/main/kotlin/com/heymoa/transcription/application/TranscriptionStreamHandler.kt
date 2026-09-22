@@ -300,8 +300,49 @@ class TranscriptionStreamHandler(
         val now = System.nanoTime()
         if (now - context.lastTouchedAtNanos < TOUCH_INTERVAL_NANOS) return
         context.lastTouchedAtNanos = now
-        runCatching { lifecycleHandler.touchChunk(context.sessionId) }
+        val stillActive = runCatching { lifecycleHandler.touchChunk(context.sessionId) }
+            // 갱신에 실패한 것은 「닫혔다」가 아니라 「못 물어봤다」다. DB 가 한 번 흔들렸다고
+            // 진행 중인 녹음을 끊으면 안 된다.
             .onFailure { log.warn("세션 마지막 조각 시각 갱신 실패: sessionId={}", context.sessionId, it) }
+            .getOrDefault(true)
+        if (!stillActive) foldRemotelyClosed(context)
+    }
+
+    /**
+     * DB 의 세션이 다른 경로에서 이미 닫혔다. 이 스트림을 접는다.
+     *
+     * **회의 종료가 ACTIVE 세션을 닫게 되면서 처음 가능해진 상태다.** 전에는 종료가 409 로
+     * 거절했기 때문에 「web 이 먼저 스트림을 끊는다」가 전제였고, 오디오 경로가 그 전제 위에
+     * 서 있었다. 전제를 버렸으니 받는 쪽이 스스로 접어야 한다 — 안 그러면 닫힌 세션의 소리가
+     * 계속 업체와 S3 로 나가고 발화 저장이 던지기 시작한다.
+     *
+     * [RuntimeContext] 가 인스턴스 인메모리라 종료 요청이 **다른 박스**에 닿을 수 있다.
+     * 그래서 종료가 이 스트림을 직접 못 끊고, 이렇게 스트림이 스스로 알아채는 길이 필요하다.
+     *
+     * 상태는 이미 닫혔으므로 [TranscriptionSessionLifecycleHandler.interrupt] 를 부르지 않는다 —
+     * 부르면 「진행 가능한 세션만 중단할 수 있습니다」로 던진다. 봉인은 한 번 더 찍어도
+     * 안전하고(끝난 세션이면 조용히 넘어간다), 브라우저에게는 오류가 아니라 정상 종료로 말한다.
+     */
+    private fun foldRemotelyClosed(context: RuntimeContext) {
+        drainAudio(context)
+        context.lock.withLock {
+            if (context.terminal) return
+            context.accumulator.drain(context.streamOriginMs)?.let { persistUtterance(context, it) }
+            context.terminal = true
+            context.closing = true
+            contexts.remove(context.sessionId, context)
+        }
+        runCatching { context.connection?.close() }
+        sealAudio(context, finalChunkSeq = null)
+        metrics.sessionInterrupted(TranscriptionSessionEndReason.MEETING_ENDED, context.elapsed())
+        log.info(
+            "닫힌 세션이라 전사 stream 을 접습니다: userId={}, sessionId={}, durationMs={}, audioBytes={}",
+            context.userId,
+            context.sessionId,
+            context.elapsed().toMillis(),
+            context.totalAudioBytes,
+        )
+        emitDirect(context, TranscriptionStreamEvent.Completed(context.sessionId))
     }
 
     private fun openAudioBuffer(context: RuntimeContext) {

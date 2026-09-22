@@ -5,7 +5,6 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.note.application.event.NoteMeetingStartedEvent
-import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
@@ -96,6 +95,7 @@ class StartTranscriptionSessionServiceIT(
         val expired = sessionJpaRepository.saveAndFlush(
             TranscriptionSession.create(
                 requireNotNull(fixture.note.id),
+                null,
                 clock.instant().minusSeconds(1),
             ),
         )
@@ -112,7 +112,7 @@ class StartTranscriptionSessionServiceIT(
     fun `종료된 회의의 노트에는 세션 생성을 거부한다`() {
         val fixture = fixtures.memberWithNote()
         fixture.note.startMeetingBy(requireNotNull(fixture.user.id))
-        fixture.note.endMeetingBy(requireNotNull(fixture.user.id), clock.instant())
+        fixture.note.endMeeting(clock.instant())
         noteJpaRepository.saveAndFlush(fixture.note)
 
         assertThatThrownBy { service(command(fixture)) }
@@ -145,26 +145,37 @@ class StartTranscriptionSessionServiceIT(
         assertThat(note.meetingStatus).isEqualTo(MeetingStatus.IN_PROGRESS)
     }
 
+    /** 중지된 회의는 멤버 누구나 재개한다. 새 세션의 소유자는 그 사람이 된다 — 마이크가 그 사람 것이다. */
     @Test
-    fun `시작자가 아닌 멤버의 세션 생성을 거부한다`() {
+    fun `시작자가 아닌 멤버도 중지된 회의를 재개한다`() {
         val fixture = fixtures.memberWithNote()
         fixture.note.startMeetingBy(requireNotNull(fixture.user.id))
         fixture.note.pauseMeeting()
         noteJpaRepository.saveAndFlush(fixture.note)
         val other = fixtures.addMember(fixture.workspace, "참여자")
 
-        assertThatThrownBy {
+        val result =
             service(StartTranscriptionSessionCommand(requireNotNull(other.id), requireNotNull(fixture.note.id)))
-        }.isInstanceOf(NotMeetingStarterException::class.java)
+
+        val created = sessionJpaRepository.findById(result.sessionId).orElseThrow()
+        assertThat(created.startedByUserId).isEqualTo(requireNotNull(other.id))
+        // 시작자 기록은 처음 시작한 사람 그대로다. 그것은 여전히 사실이다.
+        assertThat(noteJpaRepository.findById(requireNotNull(fixture.note.id)).orElseThrow().meetingStartedById)
+            .isEqualTo(requireNotNull(fixture.user.id))
     }
 
+    /**
+     * **거절의 말이 바뀌었다.** 전에는 「당신은 시작자가 아니다」였는데, 그것은 남이 녹음을
+     * 시작했다는 사실을 권한 문제로 번역한 것이었다. 사용자에게 사실인 말은 「이미 녹음 중」이다.
+     */
     @Test
-    fun `열린 세션이 있어도 시작자가 아닌 멤버는 권한 오류로 거부한다`() {
+    fun `열린 세션이 있으면 누가 눌러도 이미 녹음 중으로 거부한다`() {
         val fixture = fixtures.memberWithNote()
         fixture.note.startMeetingBy(requireNotNull(fixture.user.id))
         noteJpaRepository.saveAndFlush(fixture.note)
         val session = TranscriptionSession.create(
             requireNotNull(fixture.note.id),
+            requireNotNull(fixture.user.id),
             clock.instant().plusSeconds(60),
         ).also { it.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT) }
         sessionJpaRepository.saveAndFlush(session)
@@ -172,7 +183,7 @@ class StartTranscriptionSessionServiceIT(
 
         assertThatThrownBy {
             service(StartTranscriptionSessionCommand(requireNotNull(other.id), requireNotNull(fixture.note.id)))
-        }.isInstanceOf(NotMeetingStarterException::class.java)
+        }.isInstanceOf(ActiveTranscriptionSessionException::class.java)
     }
 
     @Test
@@ -209,6 +220,7 @@ class StartTranscriptionSessionServiceIT(
         try {
             val duplicate = TranscriptionSession.create(
                 requireNotNull(fixture.note.id),
+                null,
                 clock.instant().plusSeconds(60),
             )
 

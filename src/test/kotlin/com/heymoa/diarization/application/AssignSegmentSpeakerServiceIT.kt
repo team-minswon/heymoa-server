@@ -65,7 +65,7 @@ class AssignSegmentSpeakerServiceIT(
             ).id,
         )
         val sessionId = requireNotNull(
-            sessionRepository.save(TranscriptionSession.create(noteId, Instant.parse("2026-08-25T00:00:00Z"))).id,
+            sessionRepository.save(TranscriptionSession.create(noteId, null, Instant.parse("2026-08-25T00:00:00Z"))).id,
         )
         turnRepository.saveAll(
             listOf(
@@ -196,7 +196,7 @@ class AssignSegmentSpeakerServiceIT(
         val other = fixtures.memberWithNote()
         val otherSessionId = requireNotNull(
             sessionRepository.save(
-                TranscriptionSession.create(other.noteId, Instant.parse("2026-08-25T00:00:00Z")),
+                TranscriptionSession.create(other.noteId, null, Instant.parse("2026-08-25T00:00:00Z")),
             ).id,
         )
         val outsideSegment = requireNotNull(

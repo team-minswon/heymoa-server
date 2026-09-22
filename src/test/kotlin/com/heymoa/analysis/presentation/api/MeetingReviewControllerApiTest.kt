@@ -42,7 +42,7 @@ class MeetingReviewControllerApiTest(
             note = fixtures.note(f.project, "이전 회의"),
         ).single()
         f.note.startMeetingBy(f.userId)
-        f.note.endMeetingBy(f.userId, Instant.now())
+        f.note.endMeeting(Instant.now())
         notes.save(f.note)
         val session = fixtures.session(f.noteId)
         val segment = TranscriptSegment.create(requireNotNull(session.id), f.noteId, 1, "결정을 바꿉니다", 0, 1_000)
@@ -112,7 +112,7 @@ class MeetingReviewControllerApiTest(
         }
         given().cookie(cookieName(), accessToken(f.user)).get(path).then().statusCode(404)
         f.note.startMeetingBy(f.userId)
-        f.note.endMeetingBy(f.userId, Instant.now())
+        f.note.endMeeting(Instant.now())
         notes.save(f.note)
         val review = fixtures.meetingReview(f.noteId)
         val member = fixtures.addMember(f.workspace)
@@ -149,35 +149,41 @@ class MeetingReviewControllerApiTest(
     }
 
     @Test
-    fun `사람 추가는 원본 없음과 담당 기한을 보존하고 오래된 CAS와 비시작자 쓰기를 거절합니다`() {
+    fun `사람 추가는 원본 없음과 담당 기한을 보존하고 멤버 누구나 쓰며 오래된 CAS 를 거절합니다`() {
         val f = fixtures.memberWithNote()
         f.note.startMeetingBy(f.userId)
-        f.note.endMeetingBy(f.userId, Instant.now())
+        f.note.endMeeting(Instant.now())
         notes.save(f.note)
         fixtures.meetingReview(f.noteId)
         val path = "/v1/notes/${f.noteId}/meeting-review/items"
         val body = """{"expectedReviewVersion":1,"kind":"ACTION_ITEM","content":"직접 추가",
             "assignee":{"type":"USER","id":"${f.userId}"},"due":"2026-09-18"}"""
+        // 시작자가 아닌 멤버의 쓰기는 전에 403 이었다. 이제 통과하고, **그 다음 쓰기가 CAS 로
+        // 막힌다** — 판이 올라갔기 때문이다. 권한 게이트가 가려서 이 경합이 안 보이던 자리다.
         val other = fixtures.addMember(f.workspace)
-        given().cookie(cookieName(), accessToken(other)).body(body).post(path).then().statusCode(403)
-        given().cookie(cookieName(), accessToken(f.user)).body(body).post(path).then().statusCode(201)
-            .body("data.reviewVersion", org.hamcrest.Matchers.equalTo(2))
+        given().cookie(cookieName(), accessToken(other)).body(body).post(path).then().statusCode(201)
+        given().cookie(cookieName(), accessToken(f.user)).body(body).post(path).then().statusCode(409)
+        given().cookie(cookieName(), accessToken(f.user))
+            .body(body.replace("\"expectedReviewVersion\":1", "\"expectedReviewVersion\":2")).post(path)
+            .then().statusCode(201)
+            .body("data.reviewVersion", org.hamcrest.Matchers.equalTo(3))
             .body("data.items[0].assignee.name", org.hamcrest.Matchers.equalTo(f.user.name))
-        val item = get(f.userId, f.noteId).items.single()
+        val item = get(f.userId, f.noteId).items.last()
         assertThat(item.originalProposalRef).isNull()
         assertThat(item.authoredByUserId).isEqualTo(f.userId)
         assertThat(item.assignee).isEqualTo(Assignee.user(f.userId))
         assertThat(item.due).isEqualTo(LocalDate.parse("2026-09-18"))
         given().cookie(cookieName(), accessToken(f.user)).body(body).post(path).then().statusCode(409)
             .body("error.code", org.hamcrest.Matchers.equalTo("MEETING_REVIEW_CONFLICT"))
-        assertThat(get(f.userId, f.noteId).items).hasSize(1)
+        // 통과한 쓰기 둘만 남는다 — 막힌 CAS 쓰기 둘은 아무것도 안 만들었다.
+        assertThat(get(f.userId, f.noteId).items).hasSize(2)
     }
 
     @Test
     fun `수정은 담당 기한 생략과 해제를 구분하고 잘못된 입력과 판 충돌을 보존합니다`() {
         val f = fixtures.memberWithNote()
         f.note.startMeetingBy(f.userId)
-        f.note.endMeetingBy(f.userId, Instant.now())
+        f.note.endMeeting(Instant.now())
         notes.save(f.note)
         val session = fixtures.session(f.noteId)
         val segment = TranscriptSegment.create(requireNotNull(session.id), f.noteId, 1, "금요일까지 합니다", 0, 1_000)

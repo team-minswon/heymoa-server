@@ -65,7 +65,7 @@ class AssignNoteSpeakerServiceIT(
             ).id,
         )
         val sessionId = requireNotNull(
-            sessionRepository.save(TranscriptionSession.create(noteId, Instant.parse("2026-08-25T00:00:00Z"))).id,
+            sessionRepository.save(TranscriptionSession.create(noteId, null, Instant.parse("2026-08-25T00:00:00Z"))).id,
         )
         turnRepository.saveAll(
             listOf(

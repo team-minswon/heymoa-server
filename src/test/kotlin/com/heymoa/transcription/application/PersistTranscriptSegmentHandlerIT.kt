@@ -54,7 +54,7 @@ class PersistTranscriptSegmentHandlerIT(
     private fun saveSession(active: Boolean): TranscriptionSession {
         val note = fixtures.noteOnly()
         val now = Instant.parse("2026-07-13T00:00:00Z")
-        val session = TranscriptionSession.create(requireNotNull(note.id), now.plusSeconds(60))
+        val session = TranscriptionSession.create(requireNotNull(note.id), null, now.plusSeconds(60))
         if (active) session.activate(now, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
         return sessionJpaRepository.saveAndFlush(session)
     }

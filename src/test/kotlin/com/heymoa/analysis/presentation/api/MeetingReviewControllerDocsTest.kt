@@ -32,7 +32,6 @@ import com.heymoa.analysis.domain.MeetingSuggestionDecision
 import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.analysis.domain.ReviewDecision
 import com.heymoa.analysis.domain.ReviewOriginalProposalRef
-import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.project.application.dto.KnowledgeNodeOrigin
 import com.heymoa.project.domain.KnowledgeReference
@@ -231,11 +230,6 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
             409,
             "MeetingReviewConflictException",
         )
-    }
-
-    @Test fun `비시작자의 수정은 금지합니다`() {
-        every { update(any(), any(), any(), any()) } throws NotMeetingStarterException()
-        perform("updateMeetingReviewItem", HttpMethod.PATCH, "/items/{itemId}", updateBody, 403, "Forbidden")
     }
 
     @Test fun `잘못된 추가 버전은 서비스를 호출하지 않습니다`() {

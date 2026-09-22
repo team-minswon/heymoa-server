@@ -4,7 +4,6 @@ import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictE
 import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
 import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
 import com.heymoa.note.application.NoteAccessHandler
-import com.heymoa.note.application.exception.NotMeetingStarterException
 import org.springframework.stereotype.Service
 
 /**
@@ -18,8 +17,7 @@ class RequestMeetingAnalysisService(
     private val request: RequestMeetingAnalysisHandler,
 ) {
     operator fun invoke(userId: String, noteId: String): String {
-        val note = access.requireNoteMember(userId, noteId)
-        if (note.meetingStartedById != userId) throw NotMeetingStarterException()
+        access.requireNoteMember(userId, noteId)
         if (flow(noteId) !in RETRYABLE) {
             throw MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.FLOW_NOT_RETRYABLE)
         }

@@ -117,7 +117,7 @@ class CloseStaleTranscriptionSessionsServiceIT(
         val note = fixture.note
         note.startMeetingBy(requireNotNull(fixture.user.id))
         noteJpaRepository.saveAndFlush(note)
-        val session = TranscriptionSession.create(requireNotNull(note.id), startedAt.plusSeconds(60))
+        val session = TranscriptionSession.create(requireNotNull(note.id), null, startedAt.plusSeconds(60))
         session.activate(startedAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
         lastChunkAt?.let { session.touchChunk(it) }
         return sessionJpaRepository.saveAndFlush(session)

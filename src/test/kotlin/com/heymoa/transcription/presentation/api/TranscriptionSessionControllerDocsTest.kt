@@ -4,7 +4,6 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
-import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.support.docs.AbstractDocsTest
@@ -179,7 +178,6 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
     @WithMockMember
     fun `전사 세션 시작의 핵심 예외를 구분해 응답한다`() {
         val cases = listOf(
-            ErrorCase(NotMeetingStarterException(), 403, "NOT_MEETING_STARTER", "NotMeetingStarterException"),
             ErrorCase(NoteNotFoundException(), 404, "NOTE_NOT_FOUND", "NoteNotFoundException"),
             ErrorCase(ProjectNotFoundException(), 404, "PROJECT_NOT_FOUND", "ProjectNotFoundException"),
             ErrorCase(WorkspaceNotFoundException(), 404, "WORKSPACE_NOT_FOUND", "WorkspaceNotFoundException"),

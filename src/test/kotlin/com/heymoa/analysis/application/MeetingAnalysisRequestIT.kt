@@ -82,7 +82,7 @@ class MeetingAnalysisRequestIT(
         val fixture = fixtures.memberWithNote()
         val note = requireNotNull(notes.findById(fixture.noteId))
         note.startMeetingBy(fixture.userId)
-        note.endMeetingBy(fixture.userId, Instant.now())
+        note.endMeeting(Instant.now())
         notes.save(note)
         val empty = mapper.readTree(
             capture(fixture.userId, fixture.noteId, TestTsid.of("empty")),
@@ -195,7 +195,7 @@ class MeetingAnalysisRequestIT(
         val fixture = fixtures.memberWithNote()
         val note = requireNotNull(notes.findById(fixture.noteId))
         note.startMeetingBy(fixture.userId)
-        note.endMeetingBy(fixture.userId, Instant.now())
+        note.endMeeting(Instant.now())
         notes.save(note)
         val session = fixtures.session(fixture.noteId)
         val segment = segments.save(
@@ -269,7 +269,7 @@ class MeetingAnalysisRequestIT(
         val fixture = fixtures.memberWithNote()
         val note = requireNotNull(notes.findById(fixture.noteId))
         note.startMeetingBy(fixture.userId)
-        note.endMeetingBy(fixture.userId, Instant.now())
+        note.endMeeting(Instant.now())
         notes.save(note)
         val session = fixtures.session(fixture.noteId)
         segments.save(
@@ -324,7 +324,7 @@ class MeetingAnalysisRequestIT(
         val fixture = fixtures.memberWithNote()
         val note = requireNotNull(notes.findById(fixture.noteId))
         note.startMeetingBy(fixture.userId)
-        note.endMeetingBy(fixture.userId, Instant.now())
+        note.endMeeting(Instant.now())
         notes.save(note)
         val session = fixtures.session(fixture.noteId)
         segments.save(TranscriptSegment.create(requireNotNull(session.id), fixture.noteId, 1, "화자 없는 발화", 0, 1_000))

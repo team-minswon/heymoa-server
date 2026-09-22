@@ -64,7 +64,7 @@ class TranscriptQueryDaoIT(
     }
 
     private fun saveCompletedSession(noteId: String, startedAt: Instant): TranscriptionSession {
-        val session = TranscriptionSession.create(noteId, startedAt.plusSeconds(60))
+        val session = TranscriptionSession.create(noteId, null, startedAt.plusSeconds(60))
         session.activate(startedAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
         session.complete(startedAt.plusSeconds(10))
         return sessionJpaRepository.saveAndFlush(session)

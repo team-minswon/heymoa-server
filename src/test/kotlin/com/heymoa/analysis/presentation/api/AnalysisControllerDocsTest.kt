@@ -16,7 +16,6 @@ import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
 import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
 import com.heymoa.analysis.domain.MeetingItemKind
-import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.presentation.api.NoteController
 import com.heymoa.project.application.exception.ProjectNotFoundException
@@ -137,7 +136,6 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
     @WithMockMember
     fun `분석 재요청의 핵심 예외를 구분해 응답한다`() {
         val cases = listOf(
-            ErrorCase(NotMeetingStarterException(), 403, "NOT_MEETING_STARTER", "NotMeetingStarterException"),
             ErrorCase(
                 MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.FLOW_NOT_RETRYABLE),
                 409,
@@ -206,15 +204,8 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
     @WithMockMember
     fun `회의 종료의 핵심 예외를 구분해 응답한다`() {
         val cases = listOf(
-            ErrorCase(NotMeetingStarterException(), 403, "NOT_MEETING_STARTER", "NotMeetingStarterException"),
             ErrorCase(MeetingAlreadyEndedException(), 409, "MEETING_ALREADY_ENDED", "MeetingAlreadyEndedException"),
             ErrorCase(MeetingNotStartedException(), 409, "MEETING_NOT_STARTED", "MeetingNotStartedException"),
-            ErrorCase(
-                ActiveTranscriptionSessionException(),
-                409,
-                "ACTIVE_TRANSCRIPTION_SESSION",
-                "ActiveTranscriptionSessionException",
-            ),
             ErrorCase(NoteNotFoundException(), 404, "NOTE_NOT_FOUND", "NoteNotFoundException"),
             ErrorCase(ProjectNotFoundException(), 404, "PROJECT_NOT_FOUND", "ProjectNotFoundException"),
             ErrorCase(WorkspaceNotFoundException(), 404, "WORKSPACE_NOT_FOUND", "WorkspaceNotFoundException"),

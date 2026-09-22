@@ -176,7 +176,7 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
     private fun meeting(): Meeting {
         val f = fixtures.memberWithNote()
         f.note.startMeetingBy(f.userId)
-        f.note.endMeetingBy(f.userId, Instant.now())
+        f.note.endMeeting(Instant.now())
         notes.save(f.note)
         val session = fixtures.session(f.noteId)
         val segment = TranscriptSegment.create(requireNotNull(session.id), f.noteId, 1, "금요일까지 합니다", 0, 1_000)

@@ -74,7 +74,7 @@ class NoteQueryDaoIT(
         assertThat(result.activeSessionStartedAt).isNull()
 
         transcriptionSessionJpaRepository.saveAndFlush(
-            TranscriptionSession.create(noteId, secondStartedAt.plusSeconds(60)),
+            TranscriptionSession.create(noteId, null, secondStartedAt.plusSeconds(60)),
         )
 
         result = noteQueryDao.findAllByProjectId(requireNotNull(project.id)).single()
@@ -90,7 +90,7 @@ class NoteQueryDaoIT(
         val secondStartedAt = Instant.parse("2026-07-15T01:00:00Z")
 
         transcriptionSessionJpaRepository.saveAndFlush(
-            TranscriptionSession.create(requireNotNull(note.id), firstStartedAt.minusSeconds(60)),
+            TranscriptionSession.create(requireNotNull(note.id), null, firstStartedAt.minusSeconds(60)),
         )
         saveCompletedSession(requireNotNull(note.id), firstStartedAt)
         saveCompletedSession(requireNotNull(note.id), secondStartedAt)
@@ -155,14 +155,14 @@ class NoteQueryDaoIT(
     }
 
     private fun saveCompletedSession(noteId: String, startedAt: Instant): TranscriptionSession {
-        val session = TranscriptionSession.create(noteId, startedAt.plusSeconds(30))
+        val session = TranscriptionSession.create(noteId, null, startedAt.plusSeconds(30))
         session.activate(startedAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
         session.complete(startedAt.plusSeconds(10))
         return transcriptionSessionJpaRepository.saveAndFlush(session)
     }
 
     private fun saveActiveSession(noteId: String, startedAt: Instant): TranscriptionSession {
-        val session = TranscriptionSession.create(noteId, startedAt.plusSeconds(30))
+        val session = TranscriptionSession.create(noteId, null, startedAt.plusSeconds(30))
         session.activate(startedAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
         return transcriptionSessionJpaRepository.saveAndFlush(session)
     }

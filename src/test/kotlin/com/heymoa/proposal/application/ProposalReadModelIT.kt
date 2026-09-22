@@ -151,7 +151,7 @@ class ProposalReadModelIT(
     private fun note(): Pair<String, List<String>> {
         val noteId = requireNotNull(fixtures.noteOnly().id)
         val session = sessionRepository.saveAndFlush(
-            TranscriptionSession.create(noteId, Instant.now().plusSeconds(60)).also {
+            TranscriptionSession.create(noteId, null, Instant.now().plusSeconds(60)).also {
                 it.activate(Instant.now(), 0, 16_000, 1)
             },
         )

@@ -14,7 +14,8 @@ interface TranscriptionSessionRepository {
     fun findNoteIdById(id: String): String?
 
     /** 조각 도착 시각을 ACTIVE 세션에만 쓴다. 엔티티를 싣지 않으므로 닫힌 세션을 되살리지 못한다. */
-    fun touchChunk(id: String, now: java.time.Instant)
+    // 갱신된 행이 있으면 true. ACTIVE 인 행만 갱신하므로 false 는 「그 세션은 이미 닫혔다」다.
+    fun touchChunk(id: String, now: java.time.Instant): Boolean
 
     fun findOpenByNoteId(noteId: String): TranscriptionSession?
 

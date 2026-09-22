@@ -15,7 +15,6 @@ import com.heymoa.analysis.domain.ReviewCitation
 import com.heymoa.analysis.domain.ReviewDecision
 import com.heymoa.note.application.DeleteNoteService
 import com.heymoa.note.application.NoteRepository
-import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.project.application.ProjectKnowledgeRepository
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
 import com.heymoa.proposal.application.ProposalViewerQueryDao
@@ -132,7 +131,7 @@ class MeetingReviewServiceIT(
     fun `사람 추가와 담당 기한을 원장 변경 없이 보존합니다`() {
         val f = fixtures.memberWithNote()
         f.note.startMeetingBy(f.userId)
-        f.note.endMeetingBy(f.userId, Instant.now())
+        f.note.endMeeting(Instant.now())
         notes.save(f.note)
         val first = fixtures.meetingReview(f.noteId)
         val added = add(f.userId, f.noteId, first.revision, ProposalKind.ACTION_ITEM, "직접 추가한 내용")
@@ -170,7 +169,7 @@ class MeetingReviewServiceIT(
     fun `이슈·질문은 담당·기한을 받고 할 일·이슈·질문이 아닌 항목의 담당·기한은 거절합니다`() {
         val f = fixtures.memberWithNote()
         f.note.startMeetingBy(f.userId)
-        f.note.endMeetingBy(f.userId, Instant.now())
+        f.note.endMeeting(Instant.now())
         notes.save(f.note)
         val review = fixtures.meetingReview(f.noteId)
         val due = LocalDate.parse("2026-09-30")
@@ -205,7 +204,7 @@ class MeetingReviewServiceIT(
     fun `동시 항목 추가는 하나만 반영하고 다른 편집은 충돌로 남깁니다`() {
         val f = fixtures.memberWithNote()
         f.note.startMeetingBy(f.userId)
-        f.note.endMeetingBy(f.userId, Instant.now())
+        f.note.endMeeting(Instant.now())
         notes.save(f.note)
         val review = fixtures.meetingReview(f.noteId)
         val edit = { index: Int -> { add(f.userId, f.noteId, review.revision, ProposalKind.INSIGHT, "편집 $index") } }
@@ -219,16 +218,17 @@ class MeetingReviewServiceIT(
     }
 
     @Test
-    fun `시작자가 아닌 멤버는 읽을 수 있지만 수정할 수 없습니다`() {
+    fun `시작자가 아닌 멤버도 읽고 수정합니다`() {
         val f = fixtures.memberWithNote()
         f.note.startMeetingBy(f.userId)
-        f.note.endMeetingBy(f.userId, Instant.now())
+        f.note.endMeeting(Instant.now())
         notes.save(f.note)
         val review = fixtures.meetingReview(f.noteId)
         val other = fixtures.addMember(f.workspace)
         assertThat(get(requireNotNull(other.id), f.noteId)).isEqualTo(review)
-        assertThatThrownBy { add(requireNotNull(other.id), f.noteId, review.revision, ProposalKind.ISSUE, "추가") }
-            .isInstanceOf(NotMeetingStarterException::class.java)
+        // 시작자 전용이던 동안 시작한 사람이 퇴사하면 그 회의록은 영영 잠겼다. 같은 회의록의
+        // 화자 지정은 이미 「멤버면 누구나」였고, 두 면이 정반대 철학이었다.
+        add(requireNotNull(other.id), f.noteId, review.revision, ProposalKind.ISSUE, "추가")
         // 공백만인 입력은 DTO 가 400 으로 막는다(ApiTest). 도메인 가드는 빈 문자열만 잡는다.
         assertThatThrownBy { add(f.userId, f.noteId, review.revision, ProposalKind.ISSUE, "") }
             .isInstanceOf(IllegalArgumentException::class.java)
@@ -249,7 +249,7 @@ class MeetingReviewServiceIT(
     fun `공백만인 원장 명제도 검토본으로 복사합니다`() {
         val f = fixtures.memberWithNote()
         f.note.startMeetingBy(f.userId)
-        f.note.endMeetingBy(f.userId, Instant.now())
+        f.note.endMeeting(Instant.now())
         notes.save(f.note)
         val session = fixtures.session(f.noteId)
         val segment = segments.save(TranscriptSegment.create(requireNotNull(session.id), f.noteId, 1, "원본", 0, 1_000))
@@ -281,7 +281,7 @@ class MeetingReviewServiceIT(
     fun `검토본과 분석 요청이 있는 노트도 삭제되고 자식이 같이 지워집니다`() {
         val f = fixtures.memberWithNote()
         f.note.startMeetingBy(f.userId)
-        f.note.endMeetingBy(f.userId, Instant.now())
+        f.note.endMeeting(Instant.now())
         notes.save(f.note)
         val review = fixtures.meetingReview(f.noteId)
         val requestId = TSID.Factory.getTsid().toString()
@@ -308,7 +308,7 @@ class MeetingReviewServiceIT(
     private fun suggestedMeeting(): SuggestedMeeting {
         val f = fixtures.memberWithNote()
         f.note.startMeetingBy(f.userId)
-        f.note.endMeetingBy(f.userId, Instant.now())
+        f.note.endMeeting(Instant.now())
         notes.save(f.note)
         val session = fixtures.session(f.noteId)
         val segment = TranscriptSegment.create(requireNotNull(session.id), f.noteId, 1, "발언", 0, 1_000)

@@ -50,7 +50,7 @@ class GetInternalTranscriptUpdatesServiceIT(
         val fixture = fixtures.memberWithNote()
         startMeeting(fixture)
         sessionJpaRepository.saveAndFlush(
-            TranscriptionSession.create(fixture.noteId, clock.instant().minusSeconds(60)),
+            TranscriptionSession.create(fixture.noteId, null, clock.instant().minusSeconds(60)),
         )
 
         assertThat(service().map { it.noteId }).doesNotContain(fixture.noteId)
@@ -61,7 +61,7 @@ class GetInternalTranscriptUpdatesServiceIT(
         val fixture = fixtures.memberWithNote()
         startMeeting(fixture)
         sessionJpaRepository.saveAndFlush(
-            TranscriptionSession.create(fixture.noteId, clock.instant().plusSeconds(60)),
+            TranscriptionSession.create(fixture.noteId, null, clock.instant().plusSeconds(60)),
         )
 
         assertThat(service().map { it.noteId }).contains(fixture.noteId)
@@ -79,7 +79,7 @@ class GetInternalTranscriptUpdatesServiceIT(
     fun `최근에 종료한 회의는 경계와 함께 반환한다`() {
         val fixture = startMeetingWithActiveSession()
         saveSegment(fixture, sequence = 1)
-        mutateNote(fixture) { it.endMeetingBy(fixture.userId, clock.instant()) }
+        mutateNote(fixture) { it.endMeeting(clock.instant()) }
 
         val update = service().single { it.noteId == fixture.noteId }
 
@@ -91,7 +91,7 @@ class GetInternalTranscriptUpdatesServiceIT(
     fun `창보다 오래전에 종료한 회의는 제외한다`() {
         val fixture = startMeetingWithActiveSession()
         mutateNote(fixture) {
-            it.endMeetingBy(fixture.userId, clock.instant().minus(Duration.ofDays(1)))
+            it.endMeeting(clock.instant().minus(Duration.ofDays(1)))
         }
 
         assertThat(service().map { it.noteId }).doesNotContain(fixture.noteId)
@@ -107,7 +107,7 @@ class GetInternalTranscriptUpdatesServiceIT(
     private fun startMeetingWithActiveSession(): MemberWithNote {
         val fixture = fixtures.memberWithNote()
         startMeeting(fixture)
-        val session = TranscriptionSession.create(fixture.noteId, clock.instant().plusSeconds(60))
+        val session = TranscriptionSession.create(fixture.noteId, null, clock.instant().plusSeconds(60))
         session.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
         sessionJpaRepository.saveAndFlush(session)
         return fixture

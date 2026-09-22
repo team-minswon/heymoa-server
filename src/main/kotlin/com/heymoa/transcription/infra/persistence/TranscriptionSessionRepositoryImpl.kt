@@ -21,9 +21,8 @@ class TranscriptionSessionRepositoryImpl(
 
     override fun findNoteIdById(id: String): String? = transcriptionSessionJpaRepository.findNoteIdById(id)
 
-    override fun touchChunk(id: String, now: java.time.Instant) {
-        transcriptionSessionJpaRepository.touchChunk(id, now)
-    }
+    override fun touchChunk(id: String, now: java.time.Instant): Boolean =
+        transcriptionSessionJpaRepository.touchChunk(id, now) > 0
 
     override fun findOpenByNoteId(noteId: String): TranscriptionSession? =
         transcriptionSessionJpaRepository.findFirstByNoteIdAndStatusIn(

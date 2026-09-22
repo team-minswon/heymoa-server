@@ -31,8 +31,8 @@ class EndMeetingService(
         if (note.meetingStatus == MeetingStatus.NOT_STARTED) {
             throw MeetingNotStartedException()
         }
-        openSessionCleanupHandler.interruptOpenSession(noteId, TranscriptionSessionEndReason.MEETING_ENDED)
-        note.endMeetingBy(userId, clock.instant())
+        openSessionCleanupHandler.interruptOpenSession(note, TranscriptionSessionEndReason.MEETING_ENDED)
+        note.endMeeting(clock.instant())
         eventPublisher.publishEvent(NoteMeetingEndedEvent(noteId))
         log.info("회의 종료: userId={}, noteId={}", userId, noteId)
     }

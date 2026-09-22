@@ -24,6 +24,7 @@ class TranscriptionSessionRepositoryIT(
 
     private fun ready(noteId: String): TranscriptionSession = TranscriptionSession.create(
         noteId,
+        null,
         Instant.parse("2026-07-13T00:01:00Z"),
     )
 }

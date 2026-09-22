@@ -4,9 +4,9 @@ import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.event.NoteRecordingStartedEvent
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
-import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
+import com.heymoa.transcription.application.exception.NotSessionOwnerException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
 import com.heymoa.transcription.domain.CaptureContract
@@ -61,6 +61,7 @@ class TranscriptionSessionLifecycleHandlerTest :
             it("노트 접근 권한과 READY 상태를 확인한다") {
                 val session = mockk<TranscriptionSession> {
                     every { this@mockk.noteId } returns connectNoteId
+                    every { startedByUserId } returns connectUserId
                     every { status } returns TranscriptionSessionStatus.READY
                 }
                 every { repository.findById(connectSessionId) } returns session
@@ -76,6 +77,7 @@ class TranscriptionSessionLifecycleHandlerTest :
             it("READY가 아니면 연결을 거부한다") {
                 val session = mockk<TranscriptionSession> {
                     every { this@mockk.noteId } returns connectNoteId
+                    every { startedByUserId } returns connectUserId
                     every { status } returns TranscriptionSessionStatus.ACTIVE
                 }
                 every { repository.findById(connectSessionId) } returns session
@@ -88,17 +90,18 @@ class TranscriptionSessionLifecycleHandlerTest :
                 }
             }
 
-            it("시작자가 아니면 연결을 거부한다") {
+            // 근거가 노트의 회의 시작자에서 **이 세션의 소유자**로 옮겨왔다. 남의 마이크를 못 끄는
+            // 것만이 진짜 제약이고, 그것은 노트가 아니라 세션에 적혀 있어야 한다.
+            it("세션 소유자가 아니면 연결을 거부한다") {
                 val session = mockk<TranscriptionSession> {
                     every { this@mockk.noteId } returns connectNoteId
+                    every { startedByUserId } returns "0HZX2K7M9Q4AZ"
                     every { status } returns TranscriptionSessionStatus.READY
                 }
                 every { repository.findById(connectSessionId) } returns session
-                every { noteAccessHandler.requireNoteMember(connectUserId, connectNoteId) } returns mockk {
-                    every { meetingStartedById } returns "0HZX2K7M9Q4AZ"
-                }
+                every { noteAccessHandler.requireNoteMember(connectUserId, connectNoteId) } returns mockk()
 
-                shouldThrow<NotMeetingStarterException> {
+                shouldThrow<NotSessionOwnerException> {
                     handler.requireConnectable(connectUserId, connectSessionId)
                 }
             }
@@ -108,6 +111,7 @@ class TranscriptionSessionLifecycleHandlerTest :
             it("노트 접근을 확인한 뒤 READY를 활성화한다") {
                 val session = mockk<TranscriptionSession> {
                     every { id } returns sessionId
+                    every { startedByUserId } returns userId
                     every { this@mockk.noteId } returns noteId
                     every { status } returns TranscriptionSessionStatus.READY
                     every { isReadyExpired(now) } returns false
@@ -137,6 +141,7 @@ class TranscriptionSessionLifecycleHandlerTest :
             it("만료된 READY를 중단하고 활성화 불가로 처리한다") {
                 val session = mockk<TranscriptionSession> {
                     every { this@mockk.noteId } returns noteId
+                    every { startedByUserId } returns userId
                     every { status } returns TranscriptionSessionStatus.READY
                     every { isReadyExpired(now) } returns true
                     every { interrupt(TranscriptionSessionEndReason.READY_TIMEOUT, now) } just Runs
@@ -145,7 +150,6 @@ class TranscriptionSessionLifecycleHandlerTest :
                 every { repository.findByIdForUpdate(sessionId) } returns session
                 every { noteAccessHandler.requireNoteMemberForUpdate(userId, noteId) } returns mockk {
                     every { meetingStatus } returns MeetingStatus.IN_PROGRESS
-                    every { meetingStartedById } returns userId
                     every { pauseMeeting() } just Runs
                 }
 
@@ -159,6 +163,7 @@ class TranscriptionSessionLifecycleHandlerTest :
             it("회의가 이미 종료된 노트의 세션은 활성화를 거부한다") {
                 val session = mockk<TranscriptionSession> {
                     every { id } returns sessionId
+                    every { startedByUserId } returns userId
                     every { this@mockk.noteId } returns noteId
                     every { status } returns TranscriptionSessionStatus.READY
                 }
@@ -179,17 +184,16 @@ class TranscriptionSessionLifecycleHandlerTest :
                 }
             }
 
-            it("시작자가 아니면 활성화를 거부한다") {
+            it("세션 소유자가 아니면 활성화를 거부한다") {
                 val session = mockk<TranscriptionSession> {
                     every { this@mockk.noteId } returns noteId
+                    every { startedByUserId } returns "0HZX2K7M9Q4AZ"
                 }
                 every { repository.findNoteIdById(sessionId) } returns noteId
                 every { repository.findByIdForUpdate(sessionId) } returns session
-                every { noteAccessHandler.requireNoteMemberForUpdate(userId, noteId) } returns mockk {
-                    every { meetingStartedById } returns "0HZX2K7M9Q4AZ"
-                }
+                every { noteAccessHandler.requireNoteMemberForUpdate(userId, noteId) } returns mockk()
 
-                shouldThrow<NotMeetingStarterException> {
+                shouldThrow<NotSessionOwnerException> {
                     handler.activate(userId, sessionId)
                 }
 

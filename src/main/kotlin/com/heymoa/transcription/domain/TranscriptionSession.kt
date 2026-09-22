@@ -15,6 +15,15 @@ import java.time.Instant
 class TranscriptionSession private constructor(
     @Column(length = 13, nullable = false)
     val noteId: String,
+    /**
+     * 이 세션의 오디오를 보내는 기기의 주인. **남의 마이크는 못 끄기 때문에** 있는 값이고,
+     * 회의록을 누가 관리하는지와는 아무 상관이 없다.
+     *
+     * nullable 인 것은 V11 이전 노트 때문이다 — 그 노트들은 시작자 자체가 null 이라 백필해도 빈다.
+     * 새로 만들어지는 세션은 항상 채워진다.
+     */
+    @Column(length = 13)
+    val startedByUserId: String?,
     @Column(nullable = false)
     val readyExpiresAt: Instant,
 ) : AuditableEntity() {
@@ -158,7 +167,7 @@ class TranscriptionSession private constructor(
     }
 
     companion object {
-        fun create(noteId: String, readyExpiresAt: Instant): TranscriptionSession =
-            TranscriptionSession(noteId, readyExpiresAt)
+        fun create(noteId: String, startedByUserId: String?, readyExpiresAt: Instant): TranscriptionSession =
+            TranscriptionSession(noteId, startedByUserId, readyExpiresAt)
     }
 }

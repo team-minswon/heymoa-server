@@ -38,7 +38,7 @@ class GetInternalNoteContextServiceIT(
     @Test
     fun `전사를 시간순으로, 성공한 분석과 함께 반환한다`() {
         val fixture = fixtures.memberWithNote()
-        val session = TranscriptionSession.create(fixture.noteId, Instant.now().plusSeconds(600))
+        val session = TranscriptionSession.create(fixture.noteId, null, Instant.now().plusSeconds(600))
         session.activate(Instant.now(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
         transcriptionSessionJpaRepository.saveAndFlush(session)
         val sessionId = requireNotNull(session.id)
@@ -149,7 +149,7 @@ class GetInternalNoteContextServiceIT(
     fun `확정 뒤에는 동결 항목과 승격된 할 일의 현재 상태를 싣는다`() {
         val fixture = fixtures.memberWithNote()
         fixture.note.startMeetingBy(fixture.userId)
-        fixture.note.endMeetingBy(fixture.userId, Instant.now())
+        fixture.note.endMeeting(Instant.now())
         notes.save(fixture.note)
         val review = reviews.save(
             com.heymoa.analysis.domain.MeetingReview.create(

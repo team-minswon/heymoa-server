@@ -101,7 +101,7 @@ class ApproveMeetingReviewServiceIT(
             KnowledgeEndpoint(KnowledgeEndpointKind.TASK, requireNotNull(previousTask.id)),
         )
         f.note.startMeetingBy(f.userId)
-        f.note.endMeetingBy(f.userId, Instant.now())
+        f.note.endMeeting(Instant.now())
         notes.save(f.note)
         val session = fixtures.session(f.noteId)
         segmentIds = (1..2).map { n ->

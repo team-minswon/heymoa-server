@@ -1,27 +1,51 @@
 package com.heymoa.transcription.application
 
-import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
+import com.heymoa.note.application.event.NoteRecordingStoppedEvent
+import com.heymoa.note.domain.Note
+import com.heymoa.note.domain.RecordingSeal
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
+import org.slf4j.LoggerFactory
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import java.time.Clock
 
 /**
- * 회의 종료 전 열린 전사 세션을 정리한다 (APP-218에서 PauseMeeting이 사라져 호출자는 EndMeeting 하나).
- * ACTIVE 세션이 있으면 web이 녹음 스트림을 먼저 끊어야 하므로 409로 거부하고,
- * 남은 READY 세션은 주어진 사유로 중단한다. 호출자의 트랜잭션에 참여한다.
+ * 회의 종료 전 열린 전사 세션을 닫는다. 호출자는 `EndMeeting` 하나이고 그 트랜잭션에 참여한다.
+ *
+ * **전에는 ACTIVE 세션을 409 로 거절했다.** 그것이 web 에게 「STOMP `stop` → `completed` 대기 →
+ * REST 종료」 순서를 강제했고, 그 순서가 어디선가 어긋나면 회의가 워치독이 돌 때까지 물렸다.
+ * 거절 대신 닫는다.
+ *
+ * **닫기만 하면 안 된다.** 세션을 닫는 다른 세 경로는 전부 봉인 도장과 정지 이벤트를 같이
+ * 남긴다. 여기서만 빠지면 `recordingSeal` 이 null(= 아직 판정 전)로 굳고 화면은 녹음이 멈춘 줄
+ * 모른다. 워치독과 같은 규칙을 쓴다 — `stop` 을 못 받았으니 [RecordingSeal.TRUNCATED] 다.
  */
 @Component
 class OpenTranscriptionSessionCleanupHandler(
     private val sessionRepository: TranscriptionSessionRepository,
     private val clock: Clock,
+    private val eventPublisher: ApplicationEventPublisher,
 ) {
-    fun interruptOpenSession(noteId: String, endReason: TranscriptionSessionEndReason) {
-        sessionRepository.findOpenByNoteIdForUpdate(noteId)?.let { open ->
-            if (open.status == TranscriptionSessionStatus.ACTIVE) {
-                throw ActiveTranscriptionSessionException()
-            }
-            open.interrupt(endReason, clock.instant())
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    fun interruptOpenSession(note: Note, endReason: TranscriptionSessionEndReason) {
+        val noteId = requireNotNull(note.id) { "저장된 노트 ID가 없습니다." }
+        val open = sessionRepository.findOpenByNoteIdForUpdate(noteId) ?: return
+        val wasActive = open.status == TranscriptionSessionStatus.ACTIVE
+        open.interrupt(endReason, clock.instant())
+        if (wasActive) {
+            // 소리가 실제로 흐르고 있던 세션만 봉인과 정지 통지가 필요하다. READY 는 한 조각도
+            // 안 받았으므로 자를 것도, 멈췄다고 알릴 것도 없다.
+            note.seal(RecordingSeal.TRUNCATED)
+            eventPublisher.publishEvent(NoteRecordingStoppedEvent(noteId, requireNotNull(open.id)))
         }
+        log.info(
+            "회의 종료로 전사 세션을 닫습니다: noteId={}, sessionId={}, wasActive={}, endReason={}",
+            noteId,
+            open.id,
+            wasActive,
+            endReason,
+        )
     }
 }

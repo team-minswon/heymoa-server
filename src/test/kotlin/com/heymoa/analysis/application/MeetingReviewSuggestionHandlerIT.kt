@@ -32,7 +32,7 @@ class MeetingReviewSuggestionHandlerIT(
     fun `검토 항목마다 끝내자는 제안 관계와 그 명제의 할 일 변경 제안만 모읍니다`() {
         val f = fixtures.memberWithNote()
         f.note.startMeetingBy(f.userId)
-        f.note.endMeetingBy(f.userId, Instant.now())
+        f.note.endMeeting(Instant.now())
         notes.save(f.note)
         val session = fixtures.session(f.noteId)
         val segment = TranscriptSegment.create(requireNotNull(session.id), f.noteId, 1, "발언", 0, 1_000)

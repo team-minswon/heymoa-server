@@ -2,7 +2,6 @@ package com.heymoa.note.domain
 
 import com.heymoa.common.domain.singleLine
 import com.heymoa.common.infra.persistence.AuditableEntity
-import com.heymoa.note.application.exception.NotMeetingStarterException
 import io.hypersistence.utils.hibernate.id.Tsid
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
@@ -84,16 +83,22 @@ class Note private constructor(
         this.title = normalizeTitle(title)
     }
 
-    /** 최초 호출 유저를 시작자로 기록하고, 중지된 회의를 재개한다. */
+    /**
+     * 최초 호출 유저를 시작자로 기록하고, 중지된 회의를 재개한다.
+     *
+     * **재개를 시작자로 제한하지 않는다.** 시작은 누구나 되는데 재개만 시작자만인 비대칭에
+     * 근거가 없었다 — 마이크를 지키는 일은 전사 세션 소유자가 하고, 먼저 버튼을 누른 사람이
+     * 회의록의 주인이 될 이유는 없다. [meetingStartedById] 는 이제 **기록으로만** 남는다.
+     *
+     * 둘이 동시에 재개해도 열린 세션 유일 제약이 둘째를 막는다 — 「이미 녹음 중」이지
+     * 「당신은 시작자가 아님」이 아니다.
+     */
     fun startMeetingBy(userId: String) {
         check(meetingStatus == MeetingStatus.NOT_STARTED || meetingStatus == MeetingStatus.PAUSED) {
             "시작하거나 재개할 수 있는 회의가 아닙니다."
         }
-        val starter = meetingStartedById
-        if (starter == null) {
+        if (meetingStartedById == null) {
             meetingStartedById = userId
-        } else if (starter != userId) {
-            throw NotMeetingStarterException()
         }
         meetingStatus = MeetingStatus.IN_PROGRESS
     }
@@ -105,11 +110,11 @@ class Note private constructor(
         }
     }
 
-    fun endMeetingBy(userId: String, endedAt: Instant) {
+    /** **멤버 누구나 종료한다.** 「회의를 끝낼 사람이 없다」가 실사용에서 가장 자주 나온 말이었다. */
+    fun endMeeting(endedAt: Instant) {
         check(meetingStatus == MeetingStatus.IN_PROGRESS || meetingStatus == MeetingStatus.PAUSED) {
             "시작하거나 중지한 회의만 종료할 수 있습니다."
         }
-        meetingStartedById?.let { if (it != userId) throw NotMeetingStarterException() }
         meetingStatus = MeetingStatus.ENDED
         meetingEndedAt = endedAt
     }

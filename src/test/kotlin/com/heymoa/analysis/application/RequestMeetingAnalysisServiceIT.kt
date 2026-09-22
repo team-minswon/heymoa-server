@@ -3,7 +3,6 @@ package com.heymoa.analysis.application
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.note.application.NoteRepository
-import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
@@ -34,8 +33,12 @@ class RequestMeetingAnalysisServiceIT(
         assertThat(sent.path).isEqualTo("/internal/v1/meeting-analyses")
     }
 
+    /**
+     * 거절의 근거는 **흐름 상태 하나**다. 전에는 「시작자가 아니다」가 하나 더 있었는데, 그래서
+     * 분석이 실패한 회의를 시작자 말고는 아무도 다시 돌릴 수 없었다.
+     */
     @Test
-    fun `검토 가능한 노트와 회의 시작자가 아닌 사람의 재요청은 거절한다`() {
+    fun `검토 가능한 노트의 재요청은 누가 하든 거절한다`() {
         val f = endedMeeting()
         val reviewable = fixtures.meetingAnalysis(f.note, f.userId)
 
@@ -43,7 +46,7 @@ class RequestMeetingAnalysisServiceIT(
             .isInstanceOf(MeetingAnalysisRequestConflictException::class.java)
         val peer = fixtures.addMember(f.workspace)
         assertThatThrownBy { service(requireNotNull(peer.id), f.noteId) }
-            .isInstanceOf(NotMeetingStarterException::class.java)
+            .isInstanceOf(MeetingAnalysisRequestConflictException::class.java)
 
         assertThat(requests.findLatestByNoteId(f.noteId)?.id).isEqualTo(reviewable.id)
     }
@@ -51,7 +54,7 @@ class RequestMeetingAnalysisServiceIT(
     private fun endedMeeting(): MemberWithNote {
         val f = fixtures.memberWithNote()
         f.note.startMeetingBy(f.userId)
-        f.note.endMeetingBy(f.userId, Instant.now())
+        f.note.endMeeting(Instant.now())
         notes.save(f.note)
         return f
     }

@@ -4,15 +4,16 @@ import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.event.NoteRecordingStartedEvent
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
-import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.RecordingSeal
 import com.heymoa.transcription.application.dto.ActivatedTranscriptionSession
 import com.heymoa.transcription.application.dto.TranscriptionSessionResult
+import com.heymoa.transcription.application.exception.NotSessionOwnerException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
 import com.heymoa.transcription.domain.CaptureContract
+import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import org.springframework.context.ApplicationEventPublisher
@@ -32,8 +33,8 @@ class TranscriptionSessionLifecycleHandler(
     fun requireConnectable(userId: String, sessionId: String): String {
         val session = sessionRepository.findById(sessionId)
             ?: throw TranscriptionSessionNotFoundException()
-        val note = noteAccessHandler.requireNoteMember(userId, session.noteId)
-        requireStarter(note, userId)
+        noteAccessHandler.requireNoteMember(userId, session.noteId)
+        requireSessionOwner(session, userId)
         if (session.status != TranscriptionSessionStatus.READY) {
             throw TranscriptionSessionNotActiveException()
         }
@@ -45,9 +46,9 @@ class TranscriptionSessionLifecycleHandler(
         val noteId = sessionRepository.findNoteIdById(sessionId)
             ?: throw TranscriptionSessionNotFoundException()
         val note = noteAccessHandler.requireNoteMemberForUpdate(userId, noteId)
-        requireStarter(note, userId)
         val session = sessionRepository.findByIdForUpdate(sessionId)
             ?: throw TranscriptionSessionNotFoundException()
+        requireSessionOwner(session, userId)
         if (note.meetingStatus == MeetingStatus.ENDED) {
             throw TranscriptionSessionNotActiveException()
         }
@@ -74,10 +75,19 @@ class TranscriptionSessionLifecycleHandler(
         return ActivatedTranscriptionSession.from(session)
     }
 
-    /** 세션 생성뿐 아니라 WS 연결·활성화 경로에서도 시작자만 녹음을 제어할 수 있다 (세션이 있으면 시작자는 항상 기록돼 있음). */
-    private fun requireStarter(note: Note, userId: String) {
-        if (note.meetingStartedById != userId) {
-            throw NotMeetingStarterException()
+    /**
+     * 이 세션의 오디오를 보내는 기기의 주인만 그 스트림을 연결하고 활성화한다.
+     *
+     * **근거가 세션으로 옮겨왔다.** 전에는 노트의 회의 시작자를 봤는데, 그 한 컬럼이 마이크
+     * 소유·재개 권한·회의록 관리를 한꺼번에 뜻해서 「회의를 끝낼 사람이 없다」가 됐다.
+     * 남의 마이크를 못 끄는 것만이 진짜 제약이고, 그것은 세션에 적혀 있어야 한다.
+     *
+     * 소유자가 null 인 세션은 V11 이전 노트의 것이다 — 그때는 아무도 이 스트림을 못 연다.
+     * 그런 세션이 살아 있을 수 없다(READY 는 분 단위로 만료한다).
+     */
+    private fun requireSessionOwner(session: TranscriptionSession, userId: String) {
+        if (session.startedByUserId != userId) {
+            throw NotSessionOwnerException()
         }
     }
 
@@ -86,11 +96,13 @@ class TranscriptionSessionLifecycleHandler(
      *
      * 잠그지 않는 대신 **ACTIVE 인 행만** 갱신한다. 엔티티를 읽어 쓰면 읽기와 쓰기 사이에
      * 워치독이 닫은 세션을 스냅샷의 ACTIVE 로 되돌린다.
+     *
+     * 그래서 **갱신된 행이 0이면 그 세션은 이미 닫힌 것**이고, 이 값이 스트림이 스스로 접는
+     * 근거가 된다. 회의 종료가 세션을 닫게 되면서 「DB 는 닫혔는데 오디오는 계속 나가는」
+     * 상태가 처음으로 가능해졌는데, 그것을 알 길이 이미 도는 이 갱신 안에 있었다 — 조회가 안 는다.
      */
     @Transactional
-    fun touchChunk(sessionId: String) {
-        sessionRepository.touchChunk(sessionId, clock.instant())
-    }
+    fun touchChunk(sessionId: String): Boolean = sessionRepository.touchChunk(sessionId, clock.instant())
 
     /**
      * 세션의 소리 길이와 **봉인 도장**을 굳힌다 (APP-416·417). **종료 직전에** 부른다.

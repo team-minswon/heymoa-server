@@ -5,7 +5,6 @@ import com.heymoa.common.infra.persistence.DbConstraint
 import com.heymoa.common.infra.persistence.DbConstraint.Companion.violates
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.event.NoteMeetingStartedEvent
-import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
 import com.heymoa.transcription.application.dto.TranscriptionSessionResult
@@ -34,9 +33,8 @@ class StartTranscriptionSessionService(
     operator fun invoke(command: StartTranscriptionSessionCommand): TranscriptionSessionResult {
         val note = noteAccessHandler.requireNoteMemberForUpdate(command.userId, command.noteId)
         if (note.meetingStatus == MeetingStatus.ENDED) throw MeetingAlreadyEndedException()
-        note.meetingStartedById?.let {
-            if (it != command.userId) throw NotMeetingStarterException()
-        }
+        // 시작·재개를 시작자로 제한하지 않는다. 둘이 동시에 눌러도 아래 열린 세션 유일 제약이
+        // 둘째를 「이미 녹음 중」으로 막는다 — 그것이 사용자에게 사실인 말이다.
         val meetingStarts = note.meetingStartedById == null
         val now = clock.instant()
         // 조각이 끊긴 지 오래된 세션도 여기서 걷는다. 기동 복구가 열린 세션을 전부 닫던 자리를
@@ -65,6 +63,7 @@ class StartTranscriptionSessionService(
         note.startMeetingBy(command.userId)
         val session = TranscriptionSession.create(
             command.noteId,
+            command.userId,
             now.plus(transcriptionProperties.readyTimeout),
         )
         val saved = try {

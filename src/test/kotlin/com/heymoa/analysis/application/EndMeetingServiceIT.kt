@@ -3,9 +3,10 @@ package com.heymoa.analysis.application
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.analysis.application.exception.MeetingNotStartedException
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
-import com.heymoa.note.application.exception.NotMeetingStarterException
+import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
+import com.heymoa.note.domain.RecordingSeal
 import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
@@ -57,22 +58,34 @@ class EndMeetingServiceIT(
         ).isCloseTo(clock.instant(), org.assertj.core.api.Assertions.within(10, ChronoUnit.SECONDS))
     }
 
+    /**
+     * 전에는 여기서 409 를 던졌다. 그 거절이 web 에게 「STOMP `stop` → `completed` 대기 → REST」
+     * 순서를 강제했고, 그 순서가 어긋나면 회의가 워치독이 돌 때까지 물렸다.
+     *
+     * **닫기만 하면 안 된다** — 세션을 닫는 다른 세 경로가 전부 하는 둘(봉인 도장, 정지 이벤트)을
+     * 같이 해야 한다. 빠지면 `recordingSeal` 이 null(= 아직 판정 전)로 굳고 화면은 녹음이 멈춘 줄 모른다.
+     */
     @Test
-    fun `종료가 거부되면 상태도 종료 시각도 남지 않는다`() {
+    fun `ACTIVE 전사 세션을 닫고 봉인과 정지 이벤트를 남기며 종료한다`() {
         val fixture = fixtures.memberWithNote()
         startMeeting(fixture)
         val session = TranscriptionSession.create(
             requireNotNull(fixture.note.id),
+            null,
             clock.instant().plusSeconds(60),
         ).also { it.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT) }
         sessionJpaRepository.saveAndFlush(session)
 
-        assertThatThrownBy { service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id)) }
-            .isInstanceOf(ActiveTranscriptionSessionException::class.java)
+        service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id))
 
+        val closed = sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow()
+        assertThat(closed.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
+        assertThat(closed.endReason).isEqualTo(TranscriptionSessionEndReason.MEETING_ENDED)
         val note = findNote(fixture)
-        assertThat(note.meetingStatus).isNotEqualTo(MeetingStatus.ENDED)
-        assertThat(note.meetingEndedAt).isNull()
+        assertThat(note.meetingStatus).isEqualTo(MeetingStatus.ENDED)
+        // stop 을 못 받았으므로 끝을 못 받은 것이다 — 워치독과 같은 규칙이다.
+        assertThat(note.recordingSeal).isEqualTo(RecordingSeal.TRUNCATED)
+        assertThat(applicationEvents.stream(NoteRecordingStoppedEvent::class.java).count()).isEqualTo(1)
     }
 
     @Test
@@ -106,34 +119,12 @@ class EndMeetingServiceIT(
     }
 
     @Test
-    fun `ACTIVE 전사 세션이면 거부하고 완료 뒤 재시도하면 종료한다`() {
-        val fixture = fixtures.memberWithNote()
-        startMeeting(fixture)
-        val session = TranscriptionSession.create(
-            requireNotNull(fixture.note.id),
-            clock.instant().plusSeconds(60),
-        )
-        session.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
-        sessionJpaRepository.saveAndFlush(session)
-
-        assertThatThrownBy { service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id)) }
-            .isInstanceOf(ActiveTranscriptionSessionException::class.java)
-
-        lifecycleHandler.complete(requireNotNull(session.id))
-        assertThat(findNote(fixture).meetingStatus).isEqualTo(MeetingStatus.PAUSED)
-        service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id))
-
-        assertThat(sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow().status)
-            .isEqualTo(TranscriptionSessionStatus.COMPLETED)
-        assertThat(findNote(fixture).meetingStatus).isEqualTo(MeetingStatus.ENDED)
-    }
-
-    @Test
     fun `세션 완료가 먼저면 완료 상태를 유지하며 회의를 종료한다`() {
         val fixture = fixtures.memberWithNote()
         startMeeting(fixture)
         val session = TranscriptionSession.create(
             requireNotNull(fixture.note.id),
+            null,
             clock.instant().plusSeconds(60),
         ).also { it.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT) }
         sessionJpaRepository.saveAndFlush(session)
@@ -151,7 +142,7 @@ class EndMeetingServiceIT(
         val fixture = fixtures.memberWithNote()
         startMeeting(fixture)
         val ready = sessionJpaRepository.saveAndFlush(
-            TranscriptionSession.create(requireNotNull(fixture.note.id), clock.instant().plusSeconds(60)),
+            TranscriptionSession.create(requireNotNull(fixture.note.id), null, clock.instant().plusSeconds(60)),
         )
 
         service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id))
@@ -161,15 +152,21 @@ class EndMeetingServiceIT(
         assertThat(interrupted.endReason).isEqualTo(TranscriptionSessionEndReason.MEETING_ENDED)
     }
 
+    /**
+     * **시작자 전용이던 자리다.** 먼저 버튼을 누른 사람이 회의록의 주인이 될 이유가 없었고,
+     * 실사용에서 「회의를 끝낼 사람이 없다」로 나타났다. 남는 제약은 남의 마이크를 못 끄는 것
+     * 하나이고 그것은 전사 세션 소유자가 지킨다.
+     */
     @Test
-    fun `시작자가 아니면 종료를 거부한다`() {
+    fun `시작자가 아닌 멤버도 회의를 종료한다`() {
         val fixture = fixtures.memberWithNote()
         fixture.note.startMeetingBy(requireNotNull(fixture.user.id))
         noteJpaRepository.saveAndFlush(fixture.note)
         val other = fixtures.addMember(fixture.workspace, "참여자")
 
-        assertThatThrownBy { service(requireNotNull(other.id), requireNotNull(fixture.note.id)) }
-            .isInstanceOf(NotMeetingStarterException::class.java)
+        service(requireNotNull(other.id), requireNotNull(fixture.note.id))
+
+        assertThat(findNote(fixture).meetingStatus).isEqualTo(MeetingStatus.ENDED)
     }
 
     @Test
@@ -178,6 +175,7 @@ class EndMeetingServiceIT(
         startMeeting(fixture)
         val session = TranscriptionSession.create(
             requireNotNull(fixture.note.id),
+            null,
             clock.instant().plusSeconds(60),
         ).also { it.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT) }
         sessionJpaRepository.saveAndFlush(session)
@@ -200,13 +198,16 @@ class EndMeetingServiceIT(
             complete.get(5, TimeUnit.SECONDS)
             val endResult = end.get(5, TimeUnit.SECONDS)
 
-            val completed = sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow()
-            assertThat(completed.status).isEqualTo(TranscriptionSessionStatus.COMPLETED)
-            if (endResult.isFailure) {
-                assertThat(endResult.exceptionOrNull()).isInstanceOf(ActiveTranscriptionSessionException::class.java)
-                assertThat(findNote(fixture).meetingStatus).isEqualTo(MeetingStatus.PAUSED)
-                service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id))
-            }
+            // **결과가 하나로 정해지지 않는다.** 둘 다 같은 행을 잠그고 닫으려 하므로 먼저 잡은
+            // 쪽이 이긴다 — 스트림이 먼저면 COMPLETED, 종료가 먼저면 INTERRUPTED 다. 전에는
+            // 종료가 409 로 물러나서 항상 COMPLETED 였는데, 그 확정성의 대가가 「web 이 먼저
+            // 끊어야 한다」는 전제였다. 지켜야 할 것은 **교착이 없고 세션이 열린 채 남지 않는 것**이다.
+            val closed = sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow()
+            assertThat(closed.status).isIn(
+                TranscriptionSessionStatus.COMPLETED,
+                TranscriptionSessionStatus.INTERRUPTED,
+            )
+            assertThat(endResult.isSuccess).isTrue()
             assertThat(findNote(fixture).meetingStatus).isEqualTo(MeetingStatus.ENDED)
         } finally {
             executor.shutdownNow()

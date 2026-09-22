@@ -75,7 +75,7 @@ class AnalysisJobQueryDaoIT(
 
     private fun saveSegment(noteId: String): String {
         val session = transcriptionSessionJpaRepository.saveAndFlush(
-            TranscriptionSession.create(noteId, Instant.parse("2026-08-01T00:00:00Z")),
+            TranscriptionSession.create(noteId, null, Instant.parse("2026-08-01T00:00:00Z")),
         )
         return requireNotNull(
             transcriptSegmentJpaRepository.saveAndFlush(

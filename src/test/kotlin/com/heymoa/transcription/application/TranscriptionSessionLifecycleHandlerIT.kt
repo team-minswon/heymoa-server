@@ -32,10 +32,14 @@ class TranscriptionSessionLifecycleHandlerIT(
     fun `이미 종료된 회의의 READY 세션은 활성화를 거부한다`() {
         val fixture = fixtures.memberWithNote()
         fixture.note.startMeetingBy(requireNotNull(fixture.user.id))
-        fixture.note.endMeetingBy(requireNotNull(fixture.user.id), clock.instant())
+        fixture.note.endMeeting(clock.instant())
         noteJpaRepository.saveAndFlush(fixture.note)
         val session = sessionJpaRepository.saveAndFlush(
-            TranscriptionSession.create(requireNotNull(fixture.note.id), clock.instant().plusSeconds(60)),
+            TranscriptionSession.create(
+                requireNotNull(fixture.note.id),
+                requireNotNull(fixture.user.id),
+                clock.instant().plusSeconds(60),
+            ),
         )
 
         assertThatThrownBy {
@@ -72,7 +76,11 @@ class TranscriptionSessionLifecycleHandlerIT(
     fun `만료된 READY 세션의 활성화를 거부하고 회의를 중지한다`() {
         val fixture = saveStartedFixture()
         val session = sessionJpaRepository.saveAndFlush(
-            TranscriptionSession.create(requireNotNull(fixture.note.id), clock.instant()),
+            TranscriptionSession.create(
+                requireNotNull(fixture.note.id),
+                requireNotNull(fixture.user.id),
+                clock.instant(),
+            ),
         )
 
         assertThatThrownBy {
@@ -104,7 +112,7 @@ class TranscriptionSessionLifecycleHandlerIT(
     fun `종료된 회의의 늦은 중단 콜백은 세션과 회의를 변경하지 않는다`() {
         val fixture = saveStartedFixture()
         val session = saveActiveSession(fixture.note)
-        fixture.note.endMeetingBy(requireNotNull(fixture.user.id), clock.instant())
+        fixture.note.endMeeting(clock.instant())
         noteJpaRepository.saveAndFlush(fixture.note)
 
         handler.interrupt(requireNotNull(session.id), TranscriptionSessionEndReason.INTERNAL_ERROR)
@@ -200,8 +208,9 @@ class TranscriptionSessionLifecycleHandlerIT(
         noteJpaRepository.saveAndFlush(it.note)
     }
 
-    private fun saveActiveSession(note: Note): TranscriptionSession {
-        val session = TranscriptionSession.create(requireNotNull(note.id), clock.instant().plusSeconds(60))
+    private fun saveActiveSession(note: Note, ownerId: String? = null): TranscriptionSession {
+        val session =
+            TranscriptionSession.create(requireNotNull(note.id), ownerId, clock.instant().plusSeconds(60))
         session.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
         return sessionJpaRepository.saveAndFlush(session)
     }

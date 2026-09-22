@@ -104,14 +104,13 @@ class GetInternalTranscriptSegmentsServiceIT(
     private fun recordingNote(): MemberWithNote {
         val fixture = fixtures.memberWithNote()
         mutateNote(fixture) { it.startMeetingBy(fixture.userId) }
-        val session = TranscriptionSession.create(fixture.noteId, clock.instant().plusSeconds(60))
+        val session = TranscriptionSession.create(fixture.noteId, null, clock.instant().plusSeconds(60))
         session.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
         sessionJpaRepository.saveAndFlush(session)
         return fixture
     }
 
-    private fun endMeeting(fixture: MemberWithNote) =
-        mutateNote(fixture) { it.endMeetingBy(fixture.userId, clock.instant()) }
+    private fun endMeeting(fixture: MemberWithNote) = mutateNote(fixture) { it.endMeeting(clock.instant()) }
 
     private fun mutateNote(fixture: MemberWithNote, block: (Note) -> Unit) {
         val note = noteJpaRepository.findById(fixture.noteId).orElseThrow()
