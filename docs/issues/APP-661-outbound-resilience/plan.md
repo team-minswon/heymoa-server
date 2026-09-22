@@ -1,7 +1,7 @@
 # 나가는 호출 경계 — 계측 하나, 차단기 셋, 상한 둘
 
 - 이슈: [APP-661](https://linear.app/minswon/issue/APP-661)
-- spec: docs `origin/docs/app-661/outbound-resilience:projects/_미분류/APP-661/spec.md` @ `13287fd`
+- spec: docs `origin/docs/app-661/outbound-resilience:projects/_미분류/APP-661/spec.md` @ `f20d422`
 - 프로젝트 브랜치: 없음 (이슈에 프로젝트가 없다. 선행 `APP-659` 도 같은 모양으로 integration 에 직접 들어갔다)
 - APP 브랜치: `feature/app-661/outbound-resilience` ← `dev`
 - 병합: APP → `dev` 를 PR 로, squash. PR 제목은 `[APP-661] …`. CI 가 PR 에서 같은 검증을 돈다
