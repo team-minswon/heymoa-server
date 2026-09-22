@@ -13,10 +13,10 @@ import jakarta.validation.constraints.AssertTrue
  * 클러스터·문단의 `ordinal` 짝만 본다 — 계약이 설명으로만 적어 두었고, 어긋나면 요약을 조립할 때 짝 없는 원소가 생긴다.
  */
 data class MeetingSummaryResultRequest(
-    @field:Valid val clusters: List<Cluster>,
+    val clusters: List<@Valid Cluster>,
     @param:JsonProperty(required = true) val headline: Headline?,
     val lead: List<LeadSentence>,
-    @field:Valid val paragraphs: List<Paragraph>,
+    val paragraphs: List<@Valid Paragraph>,
 ) {
     /** 클러스터와 문단은 같은 번호 집합이고, 헤드라인·리드는 있는 번호만 가리키며, 클러스터가 없으면 헤드라인도 없다. */
     @JsonIgnore
@@ -41,9 +41,9 @@ data class MeetingSummaryResultRequest(
         val ordinal: Int,
         @param:JsonProperty(required = true) @field:Valid val agenda: MeetingAnalysisReferenceRequest?,
         @param:JsonProperty(required = true) @field:Valid val center: MeetingAnalysisReferenceRequest?,
-        @field:Valid val members: List<Member>,
-        @field:Valid val relations: List<RelationKey>,
-        @field:Valid val also: List<MeetingAnalysisReferenceRequest>,
+        val members: List<@Valid Member>,
+        val relations: List<@Valid RelationKey>,
+        val also: List<@Valid MeetingAnalysisReferenceRequest>,
         val signals: Signals,
     ) {
         fun toCluster() = MeetingSummaryResult.Cluster(
@@ -86,8 +86,8 @@ data class MeetingSummaryResultRequest(
         val ordinal: Int,
         val topic: String,
         @field:Valid val slots: Slots,
-        @field:Valid val sentences: List<Sentence>,
-        @field:Valid val open: List<MeetingAnalysisReferenceRequest>,
+        val sentences: List<@Valid Sentence>,
+        val open: List<@Valid MeetingAnalysisReferenceRequest>,
     ) {
         fun toParagraph() = MeetingSummaryResult.Paragraph(
             ordinal,
@@ -120,31 +120,31 @@ data class MeetingSummaryResultRequest(
     }
 
     data class Slots(
-        @field:Valid val decisions: List<DecisionSlot>,
-        @field:Valid val actions: List<ActionSlot>,
-        @field:Valid val issues: List<IssueSlot>,
-        @field:Valid val observations: List<MeetingAnalysisReferenceRequest>,
+        val decisions: List<@Valid DecisionSlot>,
+        val actions: List<@Valid ActionSlot>,
+        val issues: List<@Valid IssueSlot>,
+        val observations: List<@Valid MeetingAnalysisReferenceRequest>,
     )
 
     data class DecisionSlot(
         @field:Valid val proposal: MeetingAnalysisReferenceRequest,
-        @field:Valid val insights: List<MeetingAnalysisReferenceRequest>,
+        val insights: List<@Valid MeetingAnalysisReferenceRequest>,
     )
 
     data class ActionSlot(
         @field:Valid val proposal: MeetingAnalysisReferenceRequest,
-        @field:Valid val progress: List<MeetingAnalysisReferenceRequest>,
+        val progress: List<@Valid MeetingAnalysisReferenceRequest>,
     )
 
     data class IssueSlot(
         @field:Valid val proposal: MeetingAnalysisReferenceRequest,
-        @field:Valid val background: List<MeetingAnalysisReferenceRequest>,
-        @field:Valid val resolvedBy: List<MeetingAnalysisReferenceRequest>,
+        val background: List<@Valid MeetingAnalysisReferenceRequest>,
+        val resolvedBy: List<@Valid MeetingAnalysisReferenceRequest>,
     )
 
     data class Sentence(
         val text: String,
-        @field:Valid val proposals: List<MeetingAnalysisReferenceRequest>,
-        @field:Valid val relations: List<RelationKey>,
+        val proposals: List<@Valid MeetingAnalysisReferenceRequest>,
+        val relations: List<@Valid RelationKey>,
     )
 }

@@ -8,7 +8,7 @@ import jakarta.validation.constraints.Min
 data class ApplyTranscriptAnalysisRunRequest(
     @field:Min(1) val fromSequence: Long,
     @field:Min(1) val toSequence: Long,
-    @field:Valid val deltas: List<ProposalDeltaRequest>,
+    val deltas: List<@Valid ProposalDeltaRequest>,
     val drops: List<TranscriptAnalysisDropReason>,
 ) {
     fun toCommand(noteId: String, runId: String): ApplyTranscriptAnalysisRunCommand = ApplyTranscriptAnalysisRunCommand(

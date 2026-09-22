@@ -9,7 +9,7 @@ import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.NotBlank
 
 data class MeetingEvaluationResultRequest(
-    @field:Valid val observations: List<Observation>,
+    val observations: List<@Valid Observation>,
     @field:NotBlank val scope: String,
     @field:NotBlank val criteria: String,
     @param:JsonProperty(required = true) val unavailableReason: String?,
@@ -36,7 +36,7 @@ data class MeetingEvaluationResultRequest(
         val axis: MeetingEvaluationAxis,
         @field:NotBlank val observation: String,
         @field:NotBlank val suggestion: String,
-        @field:Valid val proposals: List<MeetingAnalysisReferenceRequest>,
+        val proposals: List<@Valid MeetingAnalysisReferenceRequest>,
         val citations: List<String>,
     ) {
         @JsonIgnore

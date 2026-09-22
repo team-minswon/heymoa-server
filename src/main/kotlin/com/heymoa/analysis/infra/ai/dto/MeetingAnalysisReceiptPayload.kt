@@ -26,7 +26,7 @@ data class MeetingAnalysisReceiptPayload(
     @field:NotBlank val inputVersion: String,
     val status: MeetingAnalysisStatus,
     @field:NotEmpty val requestedRegions: List<MeetingAnalysisRegion>,
-    @field:Valid val regions: List<Region>,
+    val regions: List<@Valid Region>,
 ) {
     @JsonIgnore
     @AssertTrue
