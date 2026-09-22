@@ -29,6 +29,8 @@ import com.heymoa.diarization.application.exception.SegmentNotDiarizedException
 import com.heymoa.diarization.application.exception.SpeakerLabelNotFoundException
 import com.heymoa.diarization.application.exception.TranscriptSegmentNotFoundException
 import com.heymoa.integration.application.exception.IntegrationNotFoundException
+import com.heymoa.integration.application.exception.InvalidOAuthStateException
+import com.heymoa.integration.application.exception.OAuthExchangeException
 import com.heymoa.integration.application.exception.OAuthRefreshRequiredException
 import com.heymoa.note.application.exception.MeetingInProgressException
 import com.heymoa.note.application.exception.NotMeetingStarterException
@@ -38,18 +40,23 @@ import com.heymoa.note.application.exception.NoteAgendaNotFoundException
 import com.heymoa.note.application.exception.NoteApprovedException
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.notification.application.exception.NotificationNotFoundException
+import com.heymoa.outbox.application.exception.UnknownEventTypeException
 import com.heymoa.project.application.exception.ProjectHasNotesException
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeItemInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeItemNotFoundException
 import com.heymoa.project.application.exception.ProjectKnowledgePageInvalidException
+import com.heymoa.project.application.exception.ProjectKnowledgeTraversalInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
 import com.heymoa.project.application.exception.ProjectNotFoundException
+import com.heymoa.proposal.application.exception.ProposalChangeCursorInvalidException
 import com.heymoa.proposal.application.exception.TranscriptAnalysisApplyInvalidException
 import com.heymoa.proposal.application.exception.TranscriptAnalysisRunNotFoundException
 import com.heymoa.proposal.application.exception.TranscriptAnalysisRunNoteMismatchException
 import com.heymoa.proposal.application.exception.TranscriptAnalysisSnapshotRangeInvalidException
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
+import com.heymoa.transcription.application.exception.DuplicateTranscriptionConnectionException
+import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
 import com.heymoa.user.application.exception.UserNotFoundException
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
@@ -97,67 +104,149 @@ class GlobalExceptionHandler {
 
         val errorType = when (e) {
             is InvalidRefreshTokenException -> AppErrorType.INVALID_REFRESH_TOKEN
+
             is UserNotFoundException -> AppErrorType.USER_NOT_FOUND
+
             is WorkspaceNotFoundException -> AppErrorType.WORKSPACE_NOT_FOUND
+
             is WorkspaceAccessDeniedException -> AppErrorType.WORKSPACE_ACCESS_DENIED
+
             is WorkspaceMemberNotFoundException -> AppErrorType.WORKSPACE_MEMBER_NOT_FOUND
+
             is WorkspaceGuestNotFoundException -> AppErrorType.WORKSPACE_GUEST_NOT_FOUND
+
             is ConcurrentGuestLinkException -> AppErrorType.CONCURRENT_GUEST_LINK
+
             is LastWorkspaceAdminException -> AppErrorType.LAST_WORKSPACE_ADMIN
+
             is AlreadyWorkspaceMemberException -> AppErrorType.ALREADY_WORKSPACE_MEMBER
+
             is DuplicatePendingInvitationException -> AppErrorType.DUPLICATE_PENDING_INVITATION
+
             is InvitationNotFoundException -> AppErrorType.INVITATION_NOT_FOUND
+
             is InvitationNotPendingException -> AppErrorType.INVITATION_NOT_PENDING
+
             is InvitationAccessDeniedException -> AppErrorType.INVITATION_ACCESS_DENIED
+
             is InvitationExpiredException -> AppErrorType.INVITATION_EXPIRED
+
             is InvitationEmailMismatchException -> AppErrorType.INVITATION_EMAIL_MISMATCH
+
             is ProjectNotFoundException -> AppErrorType.PROJECT_NOT_FOUND
+
             is ProjectHasNotesException -> AppErrorType.PROJECT_HAS_NOTES
+
             is AiResultInvalidException -> AppErrorType.BAD_REQUEST
+
             is ProjectKnowledgeItemNotFoundException -> AppErrorType.NOT_FOUND
+
             is ProjectKnowledgePageInvalidException -> AppErrorType.BAD_REQUEST
+
             is ProjectKnowledgeItemInvalidException -> AppErrorType.BAD_REQUEST
+
             is ProjectKnowledgeConflictException -> AppErrorType.PROJECT_KNOWLEDGE_CONFLICT
+
             is ProjectKnowledgeUnavailableException -> AppErrorType.PROJECT_KNOWLEDGE_UNAVAILABLE
+
             is NoteNotFoundException -> AppErrorType.NOTE_NOT_FOUND
+
             is NoteAgendaNotFoundException -> AppErrorType.NOT_FOUND
+
             is NoteAgendaFrozenException -> AppErrorType.MEETING_ALREADY_ENDED
+
             is NotMeetingStarterException -> AppErrorType.NOT_MEETING_STARTER
+
             is SpeakerLabelNotFoundException -> AppErrorType.SPEAKER_LABEL_NOT_FOUND
+
             is ParticipantNotInNoteException -> AppErrorType.PARTICIPANT_NOT_IN_NOTE
+
             is DiarizationNotMappedException -> AppErrorType.DIARIZATION_NOT_MAPPED
+
             is TranscriptSegmentNotFoundException -> AppErrorType.TRANSCRIPT_SEGMENT_NOT_FOUND
+
             is SegmentNotDiarizedException -> AppErrorType.SEGMENT_NOT_DIARIZED
+
             is MeetingInProgressException -> AppErrorType.MEETING_IN_PROGRESS
+
             is NoteApprovedException -> AppErrorType.NOTE_APPROVED
+
             is NotWorkspaceMemberException -> AppErrorType.NOT_WORKSPACE_MEMBER
+
             is TranscriptionSessionNotFoundException -> AppErrorType.TRANSCRIPTION_SESSION_NOT_FOUND
+
             is ActiveTranscriptionSessionException -> AppErrorType.ACTIVE_TRANSCRIPTION_SESSION
+
             is MeetingAlreadyEndedException -> AppErrorType.MEETING_ALREADY_ENDED
+
             is MeetingNotStartedException -> AppErrorType.MEETING_NOT_STARTED
+
             is MeetingReviewConflictException -> AppErrorType.MEETING_REVIEW_CONFLICT
+
             is MeetingReviewNotFoundException -> AppErrorType.MEETING_REVIEW_NOT_FOUND
+
             is MeetingReviewInvalidException -> AppErrorType.BAD_REQUEST
+
             is MeetingNotEndedException -> AppErrorType.MEETING_NOT_ENDED
+
             is AnalysisJobNotFoundException -> AppErrorType.ANALYSIS_JOB_NOT_FOUND
+
             is MeetingAnalysisRequestNotFoundException -> AppErrorType.MEETING_ANALYSIS_REQUEST_NOT_FOUND
+
             is MeetingAnalysisRequestConflictException -> AppErrorType.MEETING_ANALYSIS_CONFLICT
+
             is IntegrationNotFoundException -> AppErrorType.INTEGRATION_NOT_FOUND
+
             is OAuthRefreshRequiredException -> AppErrorType.OAUTH_REAUTH_REQUIRED
+
             is AgentChatNotFoundException -> AppErrorType.AGENT_CHAT_NOT_FOUND
+
             is ScopeOutOfWorkspaceException -> AppErrorType.SCOPE_OUT_OF_WORKSPACE
+
             is AgentChatTurnInProgressException -> AppErrorType.AGENT_CHAT_TURN_IN_PROGRESS
+
             is AgentChatTurnNotFoundException -> AppErrorType.AGENT_CHAT_TURN_NOT_FOUND
+
             is AgentChatSubscriptionRejectedException -> AppErrorType.AGENT_CHAT_CAPACITY_EXCEEDED
+
             is AgentChatStreamGoneException -> AppErrorType.AGENT_CHAT_STREAM_GONE
+
             is NotificationNotFoundException -> AppErrorType.NOTIFICATION_NOT_FOUND
+
             is ApprovalNotFoundException -> AppErrorType.APPROVAL_NOT_FOUND
+
             is NotApprovalOwnerException -> AppErrorType.NOT_APPROVAL_OWNER
+
             is TranscriptAnalysisSnapshotRangeInvalidException -> AppErrorType.CONTEXT_SNAPSHOT_RANGE_INVALID
+
             is TranscriptAnalysisApplyInvalidException -> AppErrorType.CONTEXT_APPLY_INVALID
+
             is TranscriptAnalysisRunNoteMismatchException -> AppErrorType.CONTEXT_RUN_KEY_NOTE_MISMATCH
+
             is TranscriptAnalysisRunNotFoundException -> AppErrorType.CONTEXT_RUN_NOT_FOUND
-            else -> AppErrorType.BAD_REQUEST
+
+            is ProjectKnowledgeTraversalInvalidException -> AppErrorType.BAD_REQUEST
+
+            is ProposalChangeCursorInvalidException -> AppErrorType.BAD_REQUEST
+
+            is InvalidOAuthStateException -> AppErrorType.BAD_REQUEST
+
+            is OAuthExchangeException -> AppErrorType.BAD_REQUEST
+
+            // 아래 셋은 STOMP·SQS 경로에서 나고 REST 로는 안 온다. 그래도 적는다 —
+            // 빠진 이름은 BaseExceptionMappingTest 가 잡고, 오면 400 이 맞다.
+            is TranscriptionSessionNotActiveException -> AppErrorType.BAD_REQUEST
+
+            is DuplicateTranscriptionConnectionException -> AppErrorType.BAD_REQUEST
+
+            is UnknownEventTypeException -> AppErrorType.BAD_REQUEST
+
+            else -> {
+                // 여기 오면 새 예외를 만들고 when 을 안 고친 것이다. 조용히 400 으로 보내던
+                // 시절엔 아무도 몰랐다. 시끄럽게 500 으로 보내고 ERROR 로 남긴다.
+                log.error("매핑 없는 BaseException: {}", e.javaClass.name)
+                AppErrorType.INTERNAL_SERVER_ERROR
+            }
         }
         val response = when (e) {
             // **409 는 실패가 아니라 재진입 신호다.** 도는 턴의 id 를 함께 안 실으면 이것을 받은
