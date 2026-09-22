@@ -96,6 +96,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException
 import org.springframework.web.context.request.async.AsyncRequestTimeoutException
+import org.springframework.web.method.annotation.HandlerMethodValidationException
 import org.springframework.web.multipart.MaxUploadSizeExceededException
 import org.springframework.web.multipart.MultipartException
 import org.springframework.web.multipart.support.MissingServletRequestPartException
@@ -314,6 +315,7 @@ class GlobalExceptionHandler {
         HttpMediaTypeNotAcceptableException::class,
         ServletRequestBindingException::class,
         MethodArgumentNotValidException::class,
+        HandlerMethodValidationException::class,
         NoResourceFoundException::class,
         NoHandlerFoundException::class,
         AsyncRequestTimeoutException::class,
@@ -325,10 +327,41 @@ class GlobalExceptionHandler {
         val status = (e as ErrorResponse).statusCode
         val line = line(e, status, request)
         if (status.is5xxServerError) log.warn(line) else log.info(line)
+        val errorType = AppErrorType.fromStatus(status)
+        val details = fieldErrorsOf(e)
         // 코드는 범용으로 접어도 상태는 Spring 이 정한 것을 그대로 낸다 — 406·422·429 를 400 으로
         // 바꾸면 클라이언트가 협상 실패와 잘못된 요청을 못 가른다.
-        return ResponseEntity(AppResponse.error(AppErrorType.fromStatus(status)), status)
+        val response = if (details.isEmpty()) AppResponse.error(errorType) else AppResponse.error(errorType, details)
+        return ResponseEntity(response, status)
     }
+
+    /**
+     * 검증 실패가 들고 온 **필드별 오류**를 봉투에 옮긴다. 만드는 값이 없고, 이미 있는 것을 버리지
+     * 않는 것뿐이다 — 이 자리가 비어 있어서 화면이 어느 칸을 짚어야 할지 몰랐다 (APP-669).
+     *
+     * **싣는 것은 위반 메시지이지 예외 메시지가 아니다.** 프레임워크 예외의 메시지는 거부된 값을
+     * 물고 오는데(`rejected value [...]`) 응답은 로그보다 넓게 퍼진다. 위반 메시지는 제약이 선언한
+     * 문장이라 값이 안 섞인다 — 그 사실을 `ValidationErrorDetailsTest` 가 지킨다.
+     *
+     * **정렬한다.** 이 값이 문서화 검사를 통해 계약 파일의 예시로 들어가므로, 순서가 실행마다
+     * 달라지면 `clean openapi3` 결과가 흔들린다.
+     *
+     * 교차 필드 검증(`@AssertTrue`)은 그 검사 메서드의 이름이 경로로 온다 — 요청 본문에 그런 칸은
+     * 없다. 그래도 싣는다. 화면이 짚을 칸을 못 찾으면 메시지만 보여주면 되고, 그게 아무것도 없는
+     * 것보다 낫다.
+     */
+    private fun fieldErrorsOf(e: Exception): List<AppErrorDetail> = when (e) {
+        is MethodArgumentNotValidException ->
+            e.bindingResult.fieldErrors.map { AppErrorDetail(it.field, it.defaultMessage ?: "") }
+
+        is HandlerMethodValidationException ->
+            e.parameterValidationResults.flatMap { result ->
+                val field = result.methodParameter.parameterName ?: return@flatMap emptyList()
+                result.resolvableErrors.map { AppErrorDetail(field, it.defaultMessage ?: "") }
+            }
+
+        else -> emptyList()
+    }.sortedWith(compareBy({ it.field }, { it.message }))
 
     /**
      * 본문을 못 읽었거나(`HttpMessageNotReadableException`), 경로·쿼리 값이 타입에 안 맞거나
