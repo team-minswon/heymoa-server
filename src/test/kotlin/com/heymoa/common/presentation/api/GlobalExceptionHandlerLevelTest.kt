@@ -14,6 +14,7 @@ import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.dao.OptimisticLockingFailureException
@@ -25,6 +26,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.mock.http.MockHttpInputMessage
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.web.ErrorResponseException
+import org.springframework.web.multipart.MultipartException
 import org.springframework.web.servlet.resource.NoResourceFoundException
 
 /**
@@ -102,6 +104,12 @@ class GlobalExceptionHandlerLevelTest :
                 appender.list[0].level shouldBe Level.INFO
             }
 
+            it("망가진 multipart 가 INFO 400 이다 — ErrorResponse 가 아니라서 캐치올 500 으로 떨어지고 있었다") {
+                handler.handleBadRequest(MultipartException("the request was rejected"), request)
+                    .statusCode shouldBe HttpStatus.BAD_REQUEST
+                appender.list[0].level shouldBe Level.INFO
+            }
+
             it("도메인 require 실패가 INFO 400 이다") {
                 handler.handleBadRequest(IllegalArgumentException("길이가 맞지 않습니다"), request).statusCode shouldBe
                     HttpStatus.BAD_REQUEST
@@ -158,6 +166,34 @@ class GlobalExceptionHandlerLevelTest :
 
                 response.statusCode shouldBe HttpStatus.NOT_ACCEPTABLE
                 response.body.shouldNotBeNull().error.shouldNotBeNull().code shouldBe AppErrorType.BAD_REQUEST.name
+            }
+        }
+
+        describe("로그 한 줄은") {
+            // 프레임워크 예외의 메시지는 거부된 값을 그대로 물고 온다. 경로 파라미터 자리에
+            // 토큰이 잘못 실려 오면 그것이 Loki 에 남는다 — rule `logging` 의 「안 남깁니다」다.
+            it("★ 거부된 요청 값을 안 싣는다 — 예외 이름·상태·경로까지만이다") {
+                // 운영에서 오는 모양: 본문을 못 읽은 예외가 파싱에 실패한 조각을 메시지에 물고 온다.
+                // 타입 변환 실패(`MethodArgumentTypeMismatchException`)도 거부된 값을 같은 자리에 싣는다.
+                val rejected = "sk-live-0000-secret-value"
+                val e = HttpMessageNotReadableException(
+                    "JSON parse error: unexpected token \"$rejected\"",
+                    MockHttpInputMessage(ByteArray(0)),
+                )
+
+                handler.handleBadRequest(e, request)
+
+                val message = appender.list[0].formattedMessage
+                message shouldNotContain rejected
+                message shouldContain "HttpMessageNotReadableException"
+                message shouldContain "400"
+                message shouldContain "POST /v1/auth/refresh"
+            }
+
+            it("업무 예외는 우리가 쓴 메시지를 싣는다 — 그건 우리 문장이다") {
+                handler.handleBaseException(InvalidRefreshTokenException("세션이 만료되었습니다"), request)
+
+                appender.list[0].formattedMessage shouldContain "세션이 만료되었습니다"
             }
         }
     })

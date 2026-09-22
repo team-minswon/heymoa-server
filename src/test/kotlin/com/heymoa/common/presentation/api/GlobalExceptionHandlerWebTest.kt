@@ -12,10 +12,12 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.slf4j.LoggerFactory
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.http.MediaType
 import org.springframework.security.test.context.support.WithMockUser
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
@@ -67,6 +69,17 @@ class GlobalExceptionHandlerWebTest : AbstractWebTest() {
         mockMvc.perform(get("/v1/test/nope"))
             .andExpect(status().isNotFound)
             .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
+
+        assertThat(appender.list).hasSize(1)
+        assertThat(appender.list[0].level).isEqualTo(Level.INFO)
+    }
+
+    @Test
+    @WithMockUser
+    fun `지원하지 않는 요청 형식은 415 봉투이고 로그는 INFO 다`() {
+        mockMvc.perform(post("/v1/test/echo").contentType(MediaType.TEXT_PLAIN).content("본문"))
+            .andExpect(status().isUnsupportedMediaType)
+            .andExpect(jsonPath("$.error.code").value("UNSUPPORTED_MEDIA_TYPE"))
 
         assertThat(appender.list).hasSize(1)
         assertThat(appender.list[0].level).isEqualTo(Level.INFO)

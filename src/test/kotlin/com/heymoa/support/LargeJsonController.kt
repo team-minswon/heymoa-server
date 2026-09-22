@@ -1,8 +1,11 @@
 package com.heymoa.support
 
 import com.heymoa.common.presentation.api.response.AppResponse
+import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 
 /**
@@ -20,4 +23,9 @@ class LargeJsonController {
             },
         ),
     )
+
+    /** JSON 만 받는다. 다른 형식·망가진 multipart 가 어떤 응답이 되는지 보려고 둔다. */
+    @PostMapping("/v1/test/echo", consumes = [MediaType.APPLICATION_JSON_VALUE])
+    fun echo(@RequestBody body: Map<String, String>): ResponseEntity<AppResponse<Map<String, String>>> =
+        ResponseEntity.ok(AppResponse.success(body))
 }

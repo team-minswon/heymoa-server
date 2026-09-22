@@ -26,9 +26,19 @@ class GlobalExceptionHandlerApiTest(private val fixtures: Fixtures) : AbstractAp
     private val logger = LoggerFactory.getLogger(GlobalExceptionHandler::class.java) as Logger
     private lateinit var appender: ListAppender<ILoggingEvent>
 
+    /**
+     * `ListAppender.list` 는 맨 `ArrayList` 다. 톰캣 워커가 쓰고 검사 스레드가 읽으므로 그대로
+     * 쓰면 `ConcurrentModificationException` 이 나고, 쓴 것이 보인다는 보장도 없다.
+     */
+    private class SynchronizedListAppender : ListAppender<ILoggingEvent>() {
+        init {
+            list = java.util.Collections.synchronizedList(mutableListOf())
+        }
+    }
+
     @BeforeEach
     fun attachAppender() {
-        appender = ListAppender<ILoggingEvent>().apply { start() }
+        appender = SynchronizedListAppender().apply { start() }
         logger.addAppender(appender)
     }
 
@@ -64,14 +74,19 @@ class GlobalExceptionHandlerApiTest(private val fixtures: Fixtures) : AbstractAp
             socket.setSoLinger(true, 0)
         }
 
+        // 이 리스트는 톰캣 워커가 쓰고 검사 스레드가 읽는다. 사본을 떠서 보고, 단언을 전부
+        // `untilAsserted` 안에 둔다 — 밖에 두면 워커가 아직 쓰는 중에 훑어 CME 가 난다.
         await().atMost(Duration.ofSeconds(10)).untilAsserted {
-            assertThat(appender.list).isNotEmpty()
+            val events = appender.list.toList()
+            val errors = events.filter { it.level == Level.ERROR }
+            assertThat(errors)
+                .withFailMessage("끊김이 ERROR 로 새었습니다: %s", errors.map { it.formattedMessage })
+                .isEmpty()
+            val info = events.filter { it.level == Level.INFO }
+            assertThat(info).isNotEmpty()
+            assertThat(info.first().formattedMessage).contains("GET /v1/test/large-json")
+            assertThat(info.first().formattedMessage).containsAnyOf("Broken pipe", "Connection reset")
+            assertThat(info.first().throwableProxy).isNull()
         }
-        val errors = appender.list.filter { it.level == Level.ERROR }
-        assertThat(errors).withFailMessage("끊김이 ERROR 로 새었습니다: %s", errors.map { it.formattedMessage }).isEmpty()
-        val info = appender.list.single { it.level == Level.INFO }
-        assertThat(info.formattedMessage).contains("GET /v1/test/large-json")
-        assertThat(info.formattedMessage).containsAnyOf("Broken pipe", "Connection reset")
-        assertThat(info.throwableProxy).isNull()
     }
 }

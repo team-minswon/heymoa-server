@@ -141,4 +141,18 @@ class GlobalExceptionHandlerDisconnectTest :
                 appender.list[0].formattedMessage shouldContain "직렬화"
             }
         }
+
+        describe("서버 쪽 스트림 실패가 끊김 이름을 안고 와도") {
+            // 스프링 헬퍼는 사슬 어디에든 `EOFException` 이라는 이름이 있으면 참이라고 한다.
+            // 제외 목록은 네 가족뿐이라 SDK 예외 같은 것이 그 이름을 안고 오면 서버 쪽 실패가
+            // 「클라이언트가 끊었다」로 접히고, 본문 없는 200 이 나가며 ERROR 는 한 줄도 안 남는다.
+            val serverSide = IllegalStateException("S3 스트림을 다 못 읽었습니다", java.io.EOFException())
+
+            it("★ 끊김으로 접지 않는다 — 조용한 삼킴이 시끄러운 소음보다 나쁘다") {
+                val response = handler.handleException(serverSide, request("GET", "/v1/notes/n1/audio"))
+
+                response.shouldNotBeNull().statusCode shouldBe HttpStatus.INTERNAL_SERVER_ERROR
+                appender.list[0].level shouldBe Level.ERROR
+            }
+        }
     })

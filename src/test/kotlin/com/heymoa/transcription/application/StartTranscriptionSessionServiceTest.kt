@@ -62,7 +62,22 @@ class StartTranscriptionSessionServiceTest :
         }
 
         describe("열린 세션 유일 제약에 걸리면") {
-            it("★ 이미 진행 가능한 세션이 있다는 409 예외로 바꾼다 — 500 이 아니다") {
+            // **운영에서 던지는 자리는 `flush()` 다.** 식별자가 `@Tsid`(실행 전 생성기)라
+            // `persist()` 는 INSERT 를 미루고, 제약은 flush 때 터진다. `save` 만 던지게 해 두면
+            // `flush()` 를 try 밖으로 옮겨도 검사가 초록이라 운영만 500 으로 돌아간다.
+            it("★ flush 에서 터져도 409 예외로 바꾼다 — 실제로 여기서 터진다") {
+                val repository = mockk<TranscriptionSessionRepository> {
+                    every { findOpenByNoteIdForUpdate(NOTE_ID) } returns null
+                    every { save(any()) } answers { firstArg() }
+                    every { flush() } throws constraintViolation("uk_transcription_sessions_note_open")
+                }
+
+                shouldThrow<ActiveTranscriptionSessionException> {
+                    service(repository)(StartTranscriptionSessionCommand(USER_ID, NOTE_ID))
+                }
+            }
+
+            it("save 가 곧바로 던져도 409 예외로 바꾼다") {
                 val repository = mockk<TranscriptionSessionRepository> {
                     every { findOpenByNoteIdForUpdate(NOTE_ID) } returns null
                     every { save(any()) } throws constraintViolation("uk_transcription_sessions_note_open")
@@ -78,7 +93,8 @@ class StartTranscriptionSessionServiceTest :
             it("그대로 올린다 — 모르는 것을 409 로 접으면 데이터 버그가 숨는다") {
                 val repository = mockk<TranscriptionSessionRepository> {
                     every { findOpenByNoteIdForUpdate(NOTE_ID) } returns null
-                    every { save(any()) } throws constraintViolation("fk_transcription_sessions_note")
+                    every { save(any()) } answers { firstArg() }
+                    every { flush() } throws constraintViolation("fk_transcription_sessions_note")
                 }
 
                 shouldThrow<DataIntegrityViolationException> {

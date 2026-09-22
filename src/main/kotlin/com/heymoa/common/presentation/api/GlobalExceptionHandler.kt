@@ -73,6 +73,7 @@ import com.heymoa.workspace.application.exception.WorkspaceGuestNotFoundExceptio
 import com.heymoa.workspace.application.exception.WorkspaceMemberNotFoundException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import jakarta.servlet.http.HttpServletRequest
+import org.apache.catalina.connector.ClientAbortException
 import org.slf4j.LoggerFactory
 import org.springframework.beans.TypeMismatchException
 import org.springframework.core.NestedExceptionUtils
@@ -94,6 +95,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException
 import org.springframework.web.context.request.async.AsyncRequestTimeoutException
 import org.springframework.web.multipart.MaxUploadSizeExceededException
+import org.springframework.web.multipart.MultipartException
 import org.springframework.web.multipart.support.MissingServletRequestPartException
 import org.springframework.web.servlet.NoHandlerFoundException
 import org.springframework.web.servlet.resource.NoResourceFoundException
@@ -260,17 +262,21 @@ class GlobalExceptionHandler {
 
             is UnknownEventTypeException -> AppErrorType.BAD_REQUEST
 
-            else -> {
-                // 여기 오면 새 예외를 만들고 when 을 안 고친 것이다. 조용히 400 으로 보내던
-                // 시절엔 아무도 몰랐다. 시끄럽게 500 으로 보내고 ERROR 로 남긴다.
-                log.error("매핑 없는 BaseException: {}", e.javaClass.name)
-                AppErrorType.INTERNAL_SERVER_ERROR
-            }
+            // 여기 오면 새 예외를 만들고 when 을 안 고친 것이다. 조용히 400 으로 보내던 시절엔
+            // 아무도 몰랐다. 500 으로 보내고, 아래 공통 경로가 5xx 라서 ERROR 로 남긴다.
+            else -> AppErrorType.INTERNAL_SERVER_ERROR
         }
-        val line = line(e, errorType.status, request)
+        // 업무 예외의 메시지는 우리가 쓴 것이라 싣는다. 메시지 없이 던지는 예외가 있어서
+        // (`BaseException: null`) 예외 이름이 없으면 어느 예외인지조차 알 수 없다.
+        val line = "${line(e, errorType.status, request)}: ${e.message}"
         when {
+            // 매핑에서 빠진 예외는 우리 실수다. 사람이 봐야 한다
+            errorType == AppErrorType.INTERNAL_SERVER_ERROR -> log.error(line, e)
+
             e.logsStackTrace -> log.warn(line, e)
+
             errorType.status.is5xxServerError -> log.warn(line)
+
             else -> log.info(line)
         }
 
@@ -321,13 +327,17 @@ class GlobalExceptionHandler {
     /**
      * 본문을 못 읽었거나(`HttpMessageNotReadableException`), 경로·쿼리 값이 타입에 안 맞거나
      * (`TypeMismatchException`), 도메인 `require` 가 사용자 입력을 거른 것(`IllegalArgumentException`).
-     * 마지막은 rule `exception-handling` 이 새 코드에서 늘리지 말라고 한 자리다 — 남은 곳을 다
-     * 옮기면 이 타입을 여기서 뺀다.
+     * 망가진 multipart 본문(`MultipartException`)도 여기다 — `MaxUploadSizeExceededException` 과 달리
+     * `ErrorResponse` 가 아니라서 캐치올 500 ERROR 로 떨어지고 있었다. 보낸 쪽 잘못이라 400 이 맞다.
+     *
+     * `IllegalArgumentException` 은 rule `exception-handling` 이 새 코드에서 늘리지 말라고 한 자리다 —
+     * 남은 곳을 다 옮기면 이 타입을 여기서 뺀다.
      */
     @ExceptionHandler(
         HttpMessageNotReadableException::class,
         TypeMismatchException::class,
         IllegalArgumentException::class,
+        MultipartException::class,
     )
     fun handleBadRequest(e: Exception, request: HttpServletRequest): ResponseEntity<AppResponse<Unit>> {
         val errorType = AppErrorType.BAD_REQUEST
@@ -367,9 +377,38 @@ class GlobalExceptionHandler {
         return ResponseEntity(AppResponse.error(errorType), errorType.status)
     }
 
-    /** 한 줄 모양을 통일한다. Loki 에서 `exception_type` 없이도 예외·상태·요청이 한 줄로 읽힌다. */
+    /**
+     * 스프링 헬퍼를 **한 겹 좁혀서** 쓴다.
+     *
+     * 헬퍼는 사슬 어디에든 `EOFException` 이라는 **이름**이 있으면 끊김으로 친다. 제외 목록은
+     * `RestClientException`·`WebClientException`·`DataAccessException`·`MessagingException` 넷뿐이라,
+     * 그 밖의 것이 `EOFException` 을 안고 오면(예: SDK 예외가 감싼 스트림 실패) 서버 쪽 실패가
+     * 「클라이언트가 끊었다」로 접힌다. 그러면 **본문 없는 200 이 나가고 ERROR 는 한 줄도 안 남는다** —
+     * 이 이슈가 없애려는 것이 시끄러운 소음이지 조용한 삼킴이 아니다.
+     *
+     * 그래서 헬퍼가 참이라고 한 뒤에 한 번 더 본다 — 컨테이너·스프링이 **끊김에만** 쓰는 타입이거나,
+     * 맨 아래 원인이 끊김 문구를 달고 있을 때만 받는다. 문구 둘은 헬퍼가 쓰는 것과 같다.
+     */
+    private fun isClientDisconnect(e: Throwable): Boolean {
+        if (!DisconnectedClientHelper.isClientDisconnectedException(e)) return false
+        if (e is ClientAbortException || e is AsyncRequestNotUsableException) return true
+        val cause = NestedExceptionUtils.getMostSpecificCause(e).message?.lowercase() ?: return false
+        return DISCONNECT_PHRASES.any { it in cause }
+    }
+
+    /**
+     * 한 줄 모양을 통일한다. Loki 에서 `exception_type` 없이도 예외·상태·요청이 한 줄로 읽힌다.
+     *
+     * **`e.message` 를 안 싣는다.** 프레임워크 예외의 메시지는 거부된 값을 그대로 물고 온다 —
+     * `MethodArgumentTypeMismatchException` 은 변환에 실패한 경로·쿼리 값을, `MethodArgumentNotValid`
+     * 는 `rejected value [...]` 를, `HttpMessageNotReadable` 은 본문 조각을 담는다. 경로 파라미터
+     * 자리에 토큰이 잘못 실려 와도 그대로 Loki 에 남는다(rule `logging`).
+     *
+     * 우리가 쓴 메시지(`BaseException`)만 부르는 쪽이 따로 붙이고, 스택을 다는 자리는 스택이
+     * 이미 같은 것을 담고 있어 줄에 또 적지 않는다.
+     */
     private fun line(e: Exception, status: HttpStatusCode, request: HttpServletRequest): String =
-        "${e.javaClass.simpleName} ${status.value()} ${request.method} ${request.requestURI}: ${e.message}"
+        "${e.javaClass.simpleName} ${status.value()} ${request.method} ${request.requestURI}"
 
     /**
      * ★ **끊김은 맨 앞에서 한 번만 가른다.** 브라우저가 끊은 것은 서버 고장이 아닌데, 응답
@@ -407,7 +446,7 @@ class GlobalExceptionHandler {
             }
             return null
         }
-        if (DisconnectedClientHelper.isClientDisconnectedException(e)) {
+        if (isClientDisconnect(e)) {
             log.info("클라이언트가 끊었습니다: {} - {}", where, NestedExceptionUtils.getMostSpecificCause(e).message)
             return null
         }
@@ -420,5 +459,10 @@ class GlobalExceptionHandler {
 
         val response = AppResponse.error(errorType)
         return ResponseEntity(response, errorType.status)
+    }
+
+    private companion object {
+        /** `DisconnectedClientHelper.EXCEPTION_PHRASES` 와 같다. 그쪽이 private 이라 가져다 쓸 수 없다. */
+        val DISCONNECT_PHRASES = listOf("broken pipe", "connection reset by peer")
     }
 }
