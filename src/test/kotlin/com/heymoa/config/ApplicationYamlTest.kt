@@ -40,6 +40,22 @@ class ApplicationYamlTest :
             }
         }
 
+        // 기본값이면 풀 고갈이 30초 뒤에야 예외로 드러나고, 새는 커넥션은 영영 안 보인다.
+        // Redis 는 60초를 기다리며 그동안 DB 트랜잭션이 커넥션을 쥔다. 키 이름을 하나 잘못 적으면
+        // 스프링은 조용히 무시하므로 경로째로 못 박는다.
+        describe("공통 문서는") {
+            val common = documents().single { it[ON_PROFILE] == null }
+
+            it("Hikari 대기와 누수 감지를 기본값보다 짧게 둔다") {
+                common["spring.datasource.hikari.connection-timeout"] shouldBe 5000
+                common["spring.datasource.hikari.leak-detection-threshold"] shouldBe 60000
+            }
+
+            it("Redis 명령 타임아웃을 둔다") {
+                common["spring.data.redis.timeout"] shouldBe "2s"
+            }
+        }
+
         // 포트를 가른다고 인증이 풀리지는 않는다 -- 자식 컨텍스트가 부모의 필터 체인을 다시
         // 등록하므로, 여는 것은 `SecurityConfig.devActuatorSecurityFilterChain` 이다.
         // 포트를 떼는 것은 그 구멍을 인터넷에서 떼어 놓기 위해서다.

@@ -44,6 +44,15 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      # Lettuce 기본 60초. 팬아웃 발행이 DB 트랜잭션 안에서 나가므로 그동안 커넥션을 쥔다
+      timeout: 2s
+  # 풀 크기는 기본 10 그대로다 -- RDS max_connections 를 재기 전엔 못 올린다
+  datasource:
+    hikari:
+      # 기본 30초. 풀이 비면 요청이 30초를 매달렸다 죽는데, 그 사이엔 아무 신호가 없다
+      connection-timeout: 5000
+      # 트랜잭션 밖 HTTP 왕복이 커넥션을 쥔 채 새는 것을 로그로 드러낸다
+      leak-detection-threshold: 60000
   flyway:
     enabled: true
     locations: classpath:db/migration
@@ -56,6 +65,11 @@ spring:
     properties:
       hibernate:
         default_batch_fetch_size: 100
+        # ID 가 TSID 라 INSERT 를 묶을 수 있다. IDENTITY(outbox_events · proposal_changes)는
+        # Hibernate 가 알아서 뺀다
+        jdbc.batch_size: 50
+        order_inserts: true
+        order_updates: true
     hibernate:
       ddl-auto: validate
   security:
@@ -290,7 +304,8 @@ resilience4j:
         base-config: default
 
 note-topic:
-  # 단일 JVM simple broker 기준입니다. 다중 인스턴스에서는 Redis/RabbitMQ broker relay로 교체해야 합니다.
+  # 팬아웃은 NoteTopicRelay 가 Redis pub/sub 으로 인스턴스 사이를 잇는다 (APP-533).
+  # `max-subscribers-per-note` 만 인스턴스 하나 기준이다.
   subscription-revalidation-interval: 30s
   max-subscribers-per-note: 100
   outbound:

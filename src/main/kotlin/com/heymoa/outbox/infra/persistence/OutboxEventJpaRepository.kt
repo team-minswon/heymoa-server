@@ -8,8 +8,9 @@ import java.time.Instant
 
 interface OutboxEventJpaRepository : JpaRepository<OutboxEvent, Long> {
     /**
-     * **`SKIP LOCKED` 는 JPQL 에 없다.** 그것을 포기하면 발행하는 인스턴스 둘이 같은 행에
-     * 줄을 서서 앞이 커밋할 때까지 뒤가 통째로 멈춘다.
+     * **id 만 집으려고 native 다** (JPQL 도 `lock.timeout=-2` 힌트로 SKIP LOCKED 를 낸다 --
+     * [com.heymoa.proposal.infra.persistence.TranscriptAnalysisRunJpaRepository]). SKIP LOCKED 를
+     * 포기하면 발행하는 인스턴스 둘이 같은 행에 줄을 서서 앞이 커밋할 때까지 뒤가 통째로 멈춘다.
      */
     @Query(
         value = """

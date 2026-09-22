@@ -4,6 +4,7 @@ import com.heymoa.outbox.application.Destination
 import com.heymoa.outbox.application.MessageConsumer
 import com.heymoa.outbox.application.OutboxMessage
 import com.heymoa.outbox.application.exception.UnknownEventTypeException
+import io.awspring.cloud.sqs.annotation.SqsListener
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -52,6 +53,17 @@ class SqsMessageListenerTest :
 
                 shouldThrow<UnknownEventTypeException> { listener.outbound(message("MEMBER_INVITED")) }
                 media.seen shouldBe emptyList()
+            }
+        }
+
+        describe("리스너 컨테이너는") {
+            // 소비자가 행 잠금과 Hikari 커넥션을 SES 왕복 내내 쥔다. 기본 동시성 10 = 풀 10 이라
+            // 메시지가 몰리면 큐 하나가 DB 를 통째로 비운다
+            it("동시 메시지를 풀보다 훨씬 적게 받는다") {
+                val annotation = SqsMessageListener::class.java.getMethod("outbound", OutboxMessage::class.java)
+                    .getAnnotation(SqsListener::class.java)
+
+                annotation.maxConcurrentMessages shouldBe "2"
             }
         }
 
