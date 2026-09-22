@@ -10,6 +10,7 @@ import com.heymoa.transcription.domain.TranscriptionSession
 import io.hypersistence.tsid.TSID
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
+import org.hamcrest.Matchers.hasItem
 import org.junit.jupiter.api.Test
 import java.time.Instant
 
@@ -34,6 +35,23 @@ class InternalTranscriptAnalysisControllerApiTest(
                 .put("/internal/v1/notes/${f.noteId}/transcript-analysis-runs/$badId")
                 .then().statusCode(400)
         }
+    }
+
+    /**
+     * ★ 이 메서드는 경로 변수에 제약(`@Tsid`)이 붙어 있어서 **본문 검증도 메서드 검증으로 올라온다.**
+     * 그때 본문의 위반은 파라미터 이름(`request`) 이 아니라 실제 필드 이름으로 나가야 한다 —
+     * 화면이 짚을 칸은 `fromSequence` 이지 `request` 가 아니다 (APP-669).
+     */
+    @Test
+    fun `본문 검증이 메서드 검증으로 올라와도 실제 필드 이름이 나간다`() {
+        val f = fixtures.memberWithNote()
+
+        given().header("X-Internal-Token", "test-internal-token")
+            .body("""{"fromSequence":0,"toSequence":1,"deltas":[],"drops":[]}""")
+            .put("/internal/v1/notes/${f.noteId}/transcript-analysis-runs/0HZX2K7M9Q4AB")
+            .then()
+            .statusCode(400)
+            .body("error.details.field", hasItem("fromSequence"))
     }
 
     @Test

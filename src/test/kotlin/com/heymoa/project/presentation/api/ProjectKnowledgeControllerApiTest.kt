@@ -30,7 +30,11 @@ import io.hypersistence.tsid.TSID
 import io.restassured.RestAssured.given
 import io.restassured.filter.Filter
 import org.assertj.core.api.Assertions.assertThat
+import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.equalTo
+import org.hamcrest.Matchers.everyItem
+import org.hamcrest.Matchers.hasItem
+import org.hamcrest.Matchers.not
 import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 import org.springframework.transaction.PlatformTransactionManager
@@ -502,5 +506,24 @@ class ProjectKnowledgeControllerApiTest(
         given().header("X-Internal-Token", "test-internal-token")
             .queryParams(base + mapOf("hops" to 1, "itemId" to (1..50).map { TSID.Factory.getTsid().toString() }))
             .get(path).then().statusCode(400)
+    }
+
+    /**
+     * ★ **타입 변환 실패는 제약 위반이 아니라 바인딩 실패다.** 그래서 `ValidationMessages` 를 안 타고
+     * 스프링의 기본 문장이 그대로 나간다 — 영어인 데다 `java.lang.String`·`long` 같은 내부 타입명이
+     * 응답에 실린다. 그 자리를 우리 문장으로 갈음한다 (APP-669).
+     */
+    @Test
+    fun `쿼리 값의 타입이 안 맞으면 내부 타입명 없이 우리 문장으로 알려준다`() {
+        val f = fixtures.memberWithNote()
+
+        given().header("X-Internal-Token", "test-internal-token")
+            .queryParams("workspaceId", f.workspaceId, "requestedBy", f.userId, "limit", "abc")
+            .get("/internal/v1/projects/${f.projectId}/knowledge/items")
+            .then()
+            .statusCode(400)
+            .body("error.details.field", hasItem("limit"))
+            .body("error.details.message", everyItem(not(containsString("java.lang"))))
+            .body("error.details.message", everyItem(not(containsString("required type"))))
     }
 }

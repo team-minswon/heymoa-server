@@ -10,6 +10,8 @@ import com.heymoa.workspace.infra.persistence.WorkspaceMemberJpaRepository
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.equalTo
+import org.hamcrest.Matchers.everyItem
+import org.hamcrest.Matchers.hasItems
 import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 
@@ -101,6 +103,29 @@ class WorkspaceControllerApiTest(
             .then()
             .statusCode(400)
             .body("error.code", equalTo("BAD_REQUEST"))
+    }
+
+    /** 배선까지 올려서 본다. 단위 검사는 핸들러를 직접 부르므로 실제 검증 결과가 실리는지는 못 본다. */
+    @Test
+    fun `이름과 설명이 동시에 틀리면 두 칸을 모두 알려준다`() {
+        val myWorkspace = fixtures.workspace("내 워크스페이스")
+        val user = fixtures.user("홍길동")
+        fixtures.member(myWorkspace, user, WorkspaceMemberRole.ADMIN)
+
+        given()
+            .cookie(cookieName(), accessToken(user))
+            .body(
+                mapOf(
+                    "name" to "가".repeat(Workspace.MAX_NAME_LENGTH + 1),
+                    "description" to "나".repeat(Workspace.MAX_DESCRIPTION_LENGTH + 1),
+                ),
+            )
+            .post("/v1/workspaces")
+            .then()
+            .statusCode(400)
+            .body("error.details.size()", equalTo(2))
+            .body("error.details.field", hasItems("name", "description"))
+            .body("error.details.message", everyItem(equalTo("길이가 상한을 넘습니다.")))
     }
 
     @Test
