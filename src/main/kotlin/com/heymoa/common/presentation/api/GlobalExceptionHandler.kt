@@ -74,16 +74,29 @@ import com.heymoa.workspace.application.exception.WorkspaceMemberNotFoundExcepti
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import jakarta.servlet.http.HttpServletRequest
 import org.slf4j.LoggerFactory
+import org.springframework.beans.TypeMismatchException
 import org.springframework.core.NestedExceptionUtils
-import org.springframework.http.MediaType
+import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.dao.OptimisticLockingFailureException
+import org.springframework.dao.TransientDataAccessException
+import org.springframework.http.HttpStatusCode
 import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.http.converter.HttpMessageNotWritableException
+import org.springframework.web.ErrorResponse
+import org.springframework.web.ErrorResponseException
+import org.springframework.web.HttpMediaTypeNotAcceptableException
+import org.springframework.web.HttpMediaTypeNotSupportedException
+import org.springframework.web.HttpRequestMethodNotSupportedException
 import org.springframework.web.bind.MethodArgumentNotValidException
+import org.springframework.web.bind.ServletRequestBindingException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException
-import org.springframework.web.method.annotation.HandlerMethodValidationException
+import org.springframework.web.context.request.async.AsyncRequestTimeoutException
+import org.springframework.web.multipart.MaxUploadSizeExceededException
+import org.springframework.web.multipart.support.MissingServletRequestPartException
+import org.springframework.web.servlet.NoHandlerFoundException
 import org.springframework.web.servlet.resource.NoResourceFoundException
 import org.springframework.web.util.DisconnectedClientHelper
 
@@ -91,19 +104,24 @@ import org.springframework.web.util.DisconnectedClientHelper
 class GlobalExceptionHandler {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    /**
+     * 레벨은 **누가 고쳐야 하는가**로 정한다.
+     *
+     * | 누가 | 레벨 |
+     * |---|---|
+     * | 화면. 예상된 4xx | INFO, 스택 없음 |
+     * | 화면, 그러나 외부 연동 실패를 안고 왔다 (`logsStackTrace`) | WARN + 스택 |
+     * | 인프라. 5xx 로 매핑된 업무 예외 | WARN |
+     *
+     * 4xx 전부를 WARN 으로 찍던 시절엔 재로그인과 봇의 경로 스캔이 WARN 의 70% 였다.
+     * 정상 흐름이 WARN 을 채우면 진짜 WARN 이 안 보인다.
+     *
+     * 매핑은 여기 `when` 에 둔다. `AppErrorType` 은 HTTP 상태와 화면 문구를 든 presentation 의
+     * 것이라 도메인 예외가 알면 계층이 섞인다. 대가는 새 예외를 만들고 `when` 을 안 고쳐도
+     * 컴파일이 모르는 것 — 그 빈자리는 `BaseExceptionMappingTest` 가 메운다.
+     */
     @ExceptionHandler(BaseException::class)
-    fun handleBaseException(e: BaseException): ResponseEntity<AppResponse<Unit>> {
-        // 스택은 예외가 필요하다고 선언할 때만 남깁니다(BaseException.logsStackTrace).
-        // cause 유무로 가르면 정상 409인 동시 초대 충돌(DB 제약 위반을 cause로 안음)까지
-        // 스택을 남기고, 외부 연동 장애는 반대로 놓칩니다. 판단은 예외가 스스로 합니다.
-        // 예외 이름을 함께 남깁니다. 메시지 없이 던지는 예외가 있어서(`BaseException: null`),
-        // 스택을 걷어낸 뒤에는 이름이 없으면 어느 예외인지조차 알 수 없습니다.
-        if (e.logsStackTrace) {
-            log.warn("BaseException[{}]: {}", e.javaClass.simpleName, e.message, e)
-        } else {
-            log.warn("BaseException[{}]: {}", e.javaClass.simpleName, e.message)
-        }
-
+    fun handleBaseException(e: BaseException, request: HttpServletRequest): ResponseEntity<AppResponse<Unit>> {
         val errorType = when (e) {
             is InvalidRefreshTokenException -> AppErrorType.INVALID_REFRESH_TOKEN
 
@@ -250,6 +268,13 @@ class GlobalExceptionHandler {
                 AppErrorType.INTERNAL_SERVER_ERROR
             }
         }
+        val line = line(e, errorType.status, request)
+        when {
+            e.logsStackTrace -> log.warn(line, e)
+            errorType.status.is5xxServerError -> log.warn(line)
+            else -> log.info(line)
+        }
+
         val response = when (e) {
             // **409 는 실패가 아니라 재진입 신호다.** 도는 턴의 id 를 함께 안 실으면 이것을 받은
             // 화면이 곧바로 히스토리를 한 번 더 쳐서 같은 것을 알아낸다.
@@ -266,57 +291,79 @@ class GlobalExceptionHandler {
         return ResponseEntity(response, errorType.status)
     }
 
-    @ExceptionHandler(MethodArgumentNotValidException::class)
-    fun handleMethodArgumentNotValidException(e: MethodArgumentNotValidException): ResponseEntity<AppResponse<Unit>> {
-        log.warn("MethodArgumentNotValidException: {}", e.message)
-        val response = AppResponse.error(AppErrorType.BAD_REQUEST)
-
-        return ResponseEntity.badRequest().body(response)
-    }
-
-    @ExceptionHandler(HttpMessageNotReadableException::class)
-    fun handleHttpMessageNotReadableException(e: HttpMessageNotReadableException): ResponseEntity<AppResponse<Unit>> {
-        log.warn("HttpMessageNotReadableException: {}", e.message)
-        val response = AppResponse.error(AppErrorType.BAD_REQUEST)
-
-        return ResponseEntity.badRequest().body(response)
-    }
-
-    @ExceptionHandler(HandlerMethodValidationException::class)
-    fun handleHandlerMethodValidationException(
-        e: HandlerMethodValidationException,
-    ): ResponseEntity<AppResponse<Unit>> {
-        log.warn("HandlerMethodValidationException: {}", e.message)
-        val response = AppResponse.error(AppErrorType.BAD_REQUEST)
-
-        return ResponseEntity.badRequest().body(response)
-    }
-
-    @ExceptionHandler(IllegalArgumentException::class)
-    fun handleIllegalArgumentException(e: IllegalArgumentException): ResponseEntity<AppResponse<Unit>> {
-        log.warn("IllegalArgumentException: {}", e.message)
-        val response = AppResponse.error(AppErrorType.BAD_REQUEST)
-
-        return ResponseEntity.badRequest().body(response)
-    }
-
+    /**
+     * Spring 이 던지는 예외는 `ErrorResponse` 로 자기 상태를 안다. 그것을 그대로 쓴다 — 405·413·415
+     * 처럼 우리가 개별 핸들러를 안 둔 타입이 캐치올 500 ERROR 로 떨어지던 구멍을 막는다.
+     * 인터페이스는 `@ExceptionHandler` 에 못 적어서 구현 클래스를 나열한다. `ErrorResponseException`
+     * 이 `ResponseStatusException` 과 `HandlerMethodValidationException` 을 덮는다.
+     */
     @ExceptionHandler(
-        org.springframework.web.bind.MissingServletRequestParameterException::class,
-        org.springframework.web.method.annotation.MethodArgumentTypeMismatchException::class,
+        HttpRequestMethodNotSupportedException::class,
+        HttpMediaTypeNotSupportedException::class,
+        HttpMediaTypeNotAcceptableException::class,
+        ServletRequestBindingException::class,
+        MethodArgumentNotValidException::class,
+        NoResourceFoundException::class,
+        NoHandlerFoundException::class,
+        AsyncRequestTimeoutException::class,
+        MaxUploadSizeExceededException::class,
+        MissingServletRequestPartException::class,
+        ErrorResponseException::class,
     )
-    fun handleRequestParameterException(e: Exception): ResponseEntity<AppResponse<Unit>> {
-        log.warn("요청 경로 형식 오류: exceptionType={}", e.javaClass.simpleName)
-        return ResponseEntity.badRequest().body(AppResponse.error(AppErrorType.BAD_REQUEST))
+    fun handleErrorResponse(e: Exception, request: HttpServletRequest): ResponseEntity<AppResponse<Unit>> {
+        val status = (e as ErrorResponse).statusCode
+        val errorType = AppErrorType.fromStatus(status)
+        val line = line(e, status, request)
+        if (status.is5xxServerError) log.warn(line) else log.info(line)
+        return ResponseEntity(AppResponse.error(errorType), errorType.status)
     }
 
-    @ExceptionHandler(NoResourceFoundException::class)
-    fun handleNoResourceFoundException(e: NoResourceFoundException): ResponseEntity<AppResponse<Unit>> {
-        log.warn("NoResourceFoundException: {}", e.message)
-
-        val errorType = AppErrorType.NOT_FOUND
-        val response = AppResponse.error(errorType)
-        return ResponseEntity(response, errorType.status)
+    /**
+     * 본문을 못 읽었거나(`HttpMessageNotReadableException`), 경로·쿼리 값이 타입에 안 맞거나
+     * (`TypeMismatchException`), 도메인 `require` 가 사용자 입력을 거른 것(`IllegalArgumentException`).
+     * 마지막은 rule `exception-handling` 이 새 코드에서 늘리지 말라고 한 자리다 — 남은 곳을 다
+     * 옮기면 이 타입을 여기서 뺀다.
+     */
+    @ExceptionHandler(
+        HttpMessageNotReadableException::class,
+        TypeMismatchException::class,
+        IllegalArgumentException::class,
+    )
+    fun handleBadRequest(e: Exception, request: HttpServletRequest): ResponseEntity<AppResponse<Unit>> {
+        val errorType = AppErrorType.BAD_REQUEST
+        log.info(line(e, errorType.status, request))
+        return ResponseEntity(AppResponse.error(errorType), errorType.status)
     }
+
+    /**
+     * 상태가 바뀌었다 — 제약 위반이 여기까지 온 것은 경합이거나 데이터 버그고, 낙관적 락 실패는
+     * 다른 요청이 먼저 썼다는 뜻이다. 둘 다 409 이고 스택은 남긴다. `OptimisticLockingFailureException`
+     * 이 `TransientDataAccessException` 계층 아래라 이 핸들러가 더 구체적이어야 503 에 안 먹힌다.
+     */
+    @ExceptionHandler(DataIntegrityViolationException::class, OptimisticLockingFailureException::class)
+    fun handleConflict(e: Exception, request: HttpServletRequest): ResponseEntity<AppResponse<Unit>> {
+        val errorType = AppErrorType.CONFLICT
+        log.warn(line(e, errorType.status, request), e)
+        return ResponseEntity(AppResponse.error(errorType), errorType.status)
+    }
+
+    /**
+     * Spring 이 「다시 하면 될 수 있다」로 정의한 계층 — 락 대기 실패, 쿼리 타임아웃, 일시적 연결
+     * 문제. 500 은 「우리 버그」라는 뜻이라 틀리다. 503 으로 보내고 WARN + 스택.
+     */
+    @ExceptionHandler(TransientDataAccessException::class)
+    fun handleTransient(
+        e: TransientDataAccessException,
+        request: HttpServletRequest,
+    ): ResponseEntity<AppResponse<Unit>> {
+        val errorType = AppErrorType.SERVICE_UNAVAILABLE
+        log.warn(line(e, errorType.status, request), e)
+        return ResponseEntity(AppResponse.error(errorType), errorType.status)
+    }
+
+    /** 한 줄 모양을 통일한다. Loki 에서 `exception_type` 없이도 예외·상태·요청이 한 줄로 읽힌다. */
+    private fun line(e: Exception, status: HttpStatusCode, request: HttpServletRequest): String =
+        "${e.javaClass.simpleName} ${status.value()} ${request.method} ${request.requestURI}: ${e.message}"
 
     /**
      * ★ **끊김은 맨 앞에서 한 번만 가른다.** 브라우저가 끊은 것은 서버 고장이 아닌데, 응답
@@ -358,13 +405,13 @@ class GlobalExceptionHandler {
             log.info("클라이언트가 끊었습니다: {} - {}", where, NestedExceptionUtils.getMostSpecificCause(e).message)
             return null
         }
+        val errorType = AppErrorType.INTERNAL_SERVER_ERROR
         if (e is HttpMessageNotWritableException) {
-            log.error("응답 직렬화 실패: {} - {}", where, e.message, e)
+            log.error("응답 직렬화 실패: {}", line(e, errorType.status, request), e)
         } else {
-            log.error("Exception: {} - {}", where, e.message, e)
+            log.error(line(e, errorType.status, request), e)
         }
 
-        val errorType = AppErrorType.INTERNAL_SERVER_ERROR
         val response = AppResponse.error(errorType)
         return ResponseEntity(response, errorType.status)
     }

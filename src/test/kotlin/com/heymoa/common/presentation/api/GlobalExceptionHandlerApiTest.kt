@@ -22,9 +22,7 @@ import java.time.Duration
  *
  * MockMvc 로는 못 잰다. 소켓이 없어 끊을 것이 없다.
  */
-class GlobalExceptionHandlerApiTest(
-    private val fixtures: Fixtures,
-) : AbstractApiTest() {
+class GlobalExceptionHandlerApiTest(private val fixtures: Fixtures) : AbstractApiTest() {
     private val logger = LoggerFactory.getLogger(GlobalExceptionHandler::class.java) as Logger
     private lateinit var appender: ListAppender<ILoggingEvent>
 

@@ -1,0 +1,151 @@
+package com.heymoa.common.presentation.api
+
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
+import com.heymoa.auth.application.exception.InvalidRefreshTokenException
+import com.heymoa.common.presentation.api.response.AppErrorType
+import com.heymoa.integration.application.exception.OAuthExchangeException
+import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
+import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.nulls.shouldBeNull
+import io.kotest.matchers.nulls.shouldNotBeNull
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import org.slf4j.LoggerFactory
+import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.dao.OptimisticLockingFailureException
+import org.springframework.dao.PessimisticLockingFailureException
+import org.springframework.dao.QueryTimeoutException
+import org.springframework.http.HttpMethod
+import org.springframework.http.HttpStatus
+import org.springframework.http.converter.HttpMessageNotReadableException
+import org.springframework.mock.http.MockHttpInputMessage
+import org.springframework.mock.web.MockHttpServletRequest
+import org.springframework.web.servlet.resource.NoResourceFoundException
+
+/**
+ * 레벨은 **누가 고쳐야 하는가**로 정한다(APP-662).
+ *
+ * | 누가 | 레벨 |
+ * |---|---|
+ * | 화면. 예상된 4xx | INFO, 스택 없음 |
+ * | 화면, 그러나 외부 연동 실패를 안고 왔다 (`logsStackTrace`) | WARN + 스택 |
+ * | 인프라. 5xx 로 매핑된 업무 예외 | WARN |
+ * | 우리. 캐치올 | ERROR + 스택 |
+ *
+ * 30일 핸들러 WARN 609건 중 428건이 재로그인(`InvalidRefreshTokenException`)과 봇의 경로
+ * 스캔(`NoResourceFoundException`)이었다. 정상 흐름이 WARN 을 채우면 진짜 WARN 이 안 보인다.
+ */
+class GlobalExceptionHandlerLevelTest :
+    DescribeSpec({
+        val handler = GlobalExceptionHandler()
+        val logger = LoggerFactory.getLogger(GlobalExceptionHandler::class.java) as Logger
+        lateinit var appender: ListAppender<ILoggingEvent>
+
+        beforeTest {
+            appender = ListAppender<ILoggingEvent>().apply { start() }
+            logger.addAppender(appender)
+        }
+        afterTest { logger.detachAppender(appender) }
+
+        val request = MockHttpServletRequest("POST", "/v1/auth/refresh")
+
+        describe("예상된 4xx 업무 예외는") {
+            it("INFO 이고 스택이 없고 응답 코드는 그대로다") {
+                val response = handler.handleBaseException(InvalidRefreshTokenException(), request)
+
+                response.statusCode shouldBe HttpStatus.UNAUTHORIZED
+                response.body.shouldNotBeNull().error.shouldNotBeNull().code shouldBe
+                    AppErrorType.INVALID_REFRESH_TOKEN.name
+                appender.list shouldHaveSize 1
+                appender.list[0].level shouldBe Level.INFO
+                appender.list[0].throwableProxy.shouldBeNull()
+            }
+
+            it("한 줄에 예외 이름·상태·메서드와 경로가 있다 — Loki 에서 exception_type 없이도 읽힌다") {
+                handler.handleBaseException(InvalidRefreshTokenException(), request)
+
+                val message = appender.list[0].formattedMessage
+                message shouldContain "InvalidRefreshTokenException"
+                message shouldContain "401"
+                message shouldContain "POST /v1/auth/refresh"
+            }
+        }
+
+        describe("외부 연동 실패를 안고 온 업무 예외는") {
+            it("logsStackTrace 선언대로 WARN + 스택이다") {
+                handler.handleBaseException(OAuthExchangeException("토큰 교환 실패", RuntimeException("upstream")), request)
+
+                appender.list[0].level shouldBe Level.WARN
+                appender.list[0].throwableProxy.shouldNotBeNull()
+            }
+        }
+
+        describe("5xx 로 매핑된 업무 예외는") {
+            it("WARN 이다 — 화면이 아니라 인프라 사정이다") {
+                val response = handler.handleBaseException(ProjectKnowledgeUnavailableException(), request)
+
+                response.statusCode shouldBe HttpStatus.SERVICE_UNAVAILABLE
+                appender.list[0].level shouldBe Level.WARN
+            }
+        }
+
+        describe("요청 형식 오류는") {
+            it("본문 파싱 실패가 INFO 400 이다") {
+                val e = HttpMessageNotReadableException("깨진 JSON", MockHttpInputMessage(ByteArray(0)))
+
+                handler.handleBadRequest(e, request).statusCode shouldBe HttpStatus.BAD_REQUEST
+                appender.list[0].level shouldBe Level.INFO
+            }
+
+            it("도메인 require 실패가 INFO 400 이다") {
+                handler.handleBadRequest(IllegalArgumentException("길이가 맞지 않습니다"), request).statusCode shouldBe
+                    HttpStatus.BAD_REQUEST
+                appender.list[0].level shouldBe Level.INFO
+                appender.list[0].throwableProxy.shouldBeNull()
+            }
+
+            it("없는 경로가 INFO 404 다 — 봇 스캔이 WARN 을 채우면 안 된다") {
+                val e = NoResourceFoundException(HttpMethod.GET, "/wp-admin", "/wp-admin")
+
+                handler.handleErrorResponse(e, request).statusCode shouldBe HttpStatus.NOT_FOUND
+                appender.list[0].level shouldBe Level.INFO
+            }
+        }
+
+        describe("일시적 인프라 실패는") {
+            it("락 대기 실패가 503 WARN + 스택이다 — 다시 하면 되는데 500 은 「우리 버그」라는 뜻이다") {
+                val response = handler.handleTransient(PessimisticLockingFailureException("lock wait"), request)
+
+                response.statusCode shouldBe HttpStatus.SERVICE_UNAVAILABLE
+                response.body.shouldNotBeNull().error.shouldNotBeNull().code shouldBe
+                    AppErrorType.SERVICE_UNAVAILABLE.name
+                appender.list[0].level shouldBe Level.WARN
+                appender.list[0].throwableProxy.shouldNotBeNull()
+            }
+
+            it("쿼리 타임아웃도 503 이다") {
+                handler.handleTransient(QueryTimeoutException("timeout"), request).statusCode shouldBe
+                    HttpStatus.SERVICE_UNAVAILABLE
+            }
+        }
+
+        describe("상태 충돌은") {
+            it("제약 위반이 409 WARN + 스택이다 — 경합 아니면 데이터 버그라 스택은 필요하다") {
+                val response = handler.handleConflict(DataIntegrityViolationException("duplicate key"), request)
+
+                response.statusCode shouldBe HttpStatus.CONFLICT
+                response.body.shouldNotBeNull().error.shouldNotBeNull().code shouldBe AppErrorType.CONFLICT.name
+                appender.list[0].level shouldBe Level.WARN
+                appender.list[0].throwableProxy.shouldNotBeNull()
+            }
+
+            it("낙관적 락 실패도 409 다 — TransientDataAccessException 아래 있지만 503 이 아니다") {
+                handler.handleConflict(OptimisticLockingFailureException("stale"), request).statusCode shouldBe
+                    HttpStatus.CONFLICT
+            }
+        }
+    })

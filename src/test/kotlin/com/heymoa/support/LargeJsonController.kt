@@ -13,7 +13,11 @@ import org.springframework.web.bind.annotation.RestController
 @RestController
 class LargeJsonController {
     @GetMapping("/v1/test/large-json")
-    fun largeJson(): ResponseEntity<AppResponse<List<Int>>> {
-        return ResponseEntity.ok(AppResponse.success(List(1_000_000) { it }))
-    }
+    fun largeJson(): ResponseEntity<AppResponse<List<Int>>> = ResponseEntity.ok(
+        AppResponse.success(
+            List(1_000_000) {
+                it
+            },
+        ),
+    )
 }
