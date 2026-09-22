@@ -74,9 +74,11 @@ import com.heymoa.workspace.application.exception.WorkspaceMemberNotFoundExcepti
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import jakarta.servlet.http.HttpServletRequest
 import org.slf4j.LoggerFactory
+import org.springframework.core.NestedExceptionUtils
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
+import org.springframework.http.converter.HttpMessageNotWritableException
 import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
@@ -317,44 +319,50 @@ class GlobalExceptionHandler {
     }
 
     /**
-     * ★ **비동기 응답을 더 쓸 수 없다.** SSE 스트림이 여기로 온다.
+     * ★ **끊김은 맨 앞에서 한 번만 가른다.** 브라우저가 끊은 것은 서버 고장이 아닌데, 응답
+     * 형식마다 다른 껍데기를 입고 온다 — SSE 는 `AsyncRequestNotUsableException`, JSON 은
+     * Jackson 3 가 `IOException` 을 `JacksonIOException` 으로 감싸고 Spring 7 컨버터가 다시 감싼
+     * `HttpMessageNotWritableException`, 바이트·문자열은 Tomcat 의 `ClientAbortException`.
+     * 타입별 핸들러로 쪼개면 하나를 놓친다(JSON 이 실제로 ERROR 로 새어 알람을 울렸다). 판정은
+     * 원인 사슬을 타는 `DisconnectedClientHelper` 에 맡긴다.
      *
-     * 캐치올(`Exception::class`)이 잡고 있었다. 그래서 두 가지가 같이 일어났다 —
-     * 스택 45줄이 ERROR 로 찍혀 **이 서비스의 오류율이 「사람이 탭을 몇 번 닫았나」를
-     * 재게 됐고**, 핸들러가 `AppResponse` JSON 봉투를 이미 `text/event-stream` 인, 그것도
-     * 죽은 응답에 쓰려다 또 실패해 `HttpMessageNotWritableException` 이 WARN 으로 한 줄
-     * 더 붙었다. 끊김 한 번에 두 줄이었다.
+     * **`null` 을 돌려준다.** 스프링이 「응답은 이미 처리됐다」로 보고 아무것도 안 쓴다 —
+     * 죽은 소켓에 500 봉투를 쓰려다 또 실패해 한 줄이 더 붙는 일을 막는다.
      *
-     * **`Unit` 을 돌려준다.** 스프링이 「응답은 이미 처리됐다」로 보고 아무것도 안 쓴다 —
-     * 상대가 없는데 500 본문을 만들 이유가 없다.
+     * ### 왜 INFO 인가, 왜 DEBUG 가 아닌가
      *
-     * ### 왜 전부 INFO 로 내리지 않나
+     * 스프링은 끊김을 DEBUG 로 내린다. 운영은 `root: INFO` 라 DEBUG 는 한 줄도 안 나가고,
+     * 끊김이 갑자기 늘어도(프록시 타임아웃, 느린 응답, 재연결 폭주) 아무도 모른다. INFO 로
+     * 남기고 원인 문구를 그대로 싣는다 — `broken pipe` 냐 `connection reset` 이냐가
+     * 탭 닫기와 프록시 타임아웃을 가르는 단서다.
      *
-     * 스프링은 이 **타입 자체**를 끊김으로 친다(`DisconnectedClientHelper` 의 목록에
-     * 이름이 들어 있다). 하지만 던지는 자리가 셋이다 — 컨테이너의 끊김 통지,
-     * `ServletOutputStream` 쓰기 실패, 응답 오류. 「더 쓸 수 없다」는 공통이지만
-     * **「사람이 탭을 닫았다」는 그중 하나**다. 뿌리를 보고 확실할 때만 그렇게 적는다.
-     * 모르는 것을 안다고 적으면 다음 사람이 그 문장을 믿고 엉뚱한 데를 본다.
+     * ### `AsyncRequestNotUsableException` 만 원인을 본다
      *
-     * 확실한 쪽도 **DEBUG 로 내리지 않는다.** 운영은 `root: INFO` 라 DEBUG 는 한 줄도
-     * 안 나간다 — 끊김이 갑자기 늘어도(프록시 타임아웃, 재연결 폭주) 아무도 모른다.
+     * 헬퍼는 이 **타입 자체**를 끊김으로 친다. 하지만 던지는 자리가 셋이다 — 끊김 통지,
+     * `ServletOutputStream` 쓰기 실패, 응답 오류. 원인이 끊김일 때만 그렇게 적고, 아니면
+     * WARN 으로 스택째 남긴다. 모르는 것을 안다고 적으면 다음 사람이 그 문장을 믿는다.
      */
-    @ExceptionHandler(AsyncRequestNotUsableException::class)
-    fun handleAsyncRequestNotUsable(e: AsyncRequestNotUsableException, request: HttpServletRequest) {
-        val cause = e.cause
-        val where = "${request.method} ${request.requestURI}"
-        if (cause != null && DisconnectedClientHelper.isClientDisconnectedException(cause)) {
-            // **원인을 그대로 싣는다.** 「끊겼다」로 문장을 닫으면 프록시 타임아웃과
-            // 탭 닫기를 못 가른다. `broken pipe` 냐 `connection reset` 이냐가 그 답이다.
-            log.info("스트림이 끊겼습니다: {} - {}", where, cause.message)
-            return
-        }
-        log.warn("비동기 응답을 쓸 수 없습니다: {} - {}", where, e.message, e)
-    }
-
     @ExceptionHandler(Exception::class)
-    fun handleException(e: Exception): ResponseEntity<AppResponse<Unit>> {
-        log.error("Exception: {}", e.message, e)
+    fun handleException(e: Exception, request: HttpServletRequest): ResponseEntity<AppResponse<Unit>>? {
+        val where = "${request.method} ${request.requestURI}"
+        if (e is AsyncRequestNotUsableException) {
+            val cause = e.cause
+            if (cause != null && DisconnectedClientHelper.isClientDisconnectedException(cause)) {
+                log.info("클라이언트가 끊었습니다: {} - {}", where, cause.message)
+            } else {
+                log.warn("비동기 응답을 쓸 수 없습니다: {} - {}", where, e.message, e)
+            }
+            return null
+        }
+        if (DisconnectedClientHelper.isClientDisconnectedException(e)) {
+            log.info("클라이언트가 끊었습니다: {} - {}", where, NestedExceptionUtils.getMostSpecificCause(e).message)
+            return null
+        }
+        if (e is HttpMessageNotWritableException) {
+            log.error("응답 직렬화 실패: {} - {}", where, e.message, e)
+        } else {
+            log.error("Exception: {} - {}", where, e.message, e)
+        }
 
         val errorType = AppErrorType.INTERNAL_SERVER_ERROR
         val response = AppResponse.error(errorType)
