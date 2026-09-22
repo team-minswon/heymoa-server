@@ -4,6 +4,7 @@ import com.heymoa.agentchat.application.SettleAgentChatTurnHandler.Forced
 import com.heymoa.agentchat.application.exception.AgentChatStreamException
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.user.application.UserNameHandler
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 
@@ -50,7 +51,17 @@ class SendAgentChatMessageService(
                 credentials.credentials,
             )
         } catch (e: Exception) {
-            val code = (e as? AgentChatStreamException)?.failureCode ?: TurnFailureCode.INTERNAL_ERROR
+            val code = when (e) {
+                is AgentChatStreamException -> e.failureCode
+
+                // **회로가 열리면 애스펙트가 메서드 앞에서 끊는다.** 그래서 클라이언트가 만드는
+                // `AgentChatStreamException` 이 아니라 이 타입이 온다. 놓치면 실제 upstream
+                // 장애가 `INTERNAL_ERROR`(재시도 불가)로 굳어, 30초 뒤면 될 일을 화면이
+                // 「다시 시도」 없이 그린다.
+                is CallNotPermittedException -> TurnFailureCode.UPSTREAM_ERROR
+
+                else -> TurnFailureCode.INTERNAL_ERROR
+            }
             log.warn(
                 "agent 채팅 턴을 시작하지 못해 실패로 굳힙니다: chatId={}, turnId={}, code={}, reason={}",
                 chatId,
