@@ -15,38 +15,36 @@ import org.springframework.transaction.annotation.Transactional
  */
 @Component
 class DiarizationViewHandler(
-    private val jobRepository: DiarizationJobRepository,
-    private val turnRepository: DiarizationTurnRepository,
-    private val speakerSegments: SpeakerSegmentQueryDao,
+    private val viewQuery: DiarizationViewQueryDao,
     private val assignmentRepository: SpeakerAssignmentRepository,
 ) {
     @Transactional(readOnly = true)
     fun of(noteId: String): NoteTranscript.Diarization {
-        val job = jobRepository.findByNoteId(noteId) ?: return NoteTranscript.Diarization.NOT_REQUESTED
+        val job = viewQuery.jobStatus(noteId) ?: return NoteTranscript.Diarization.NOT_REQUESTED
         val status = statusOf(job.stage, job.outcome)
         if (status != NoteTranscript.Diarization.Status.MAPPED) {
             return NoteTranscript.Diarization(status, emptyList())
         }
 
-        val turns = turnRepository.findAllByJobId(requireNotNull(job.id))
+        val turns = viewQuery.turns(job.jobId)
         // **발화에서 센다.** turn 은 업체가 준 구간이고, 사람이 보는 것은 「이 화자가 붙은
         // 문장이 몇 개인가」다. 둘이 다를 수 있고 화면이 쓰는 것은 뒤쪽이다
         //
-        // **엔티티로 읽지 않는다.** 여기서 쓰는 것은 네 값뿐인데 `TranscriptSegment` 는
-        // `text`(TEXT) 와 `tokens`(jsonb, 단어별 타이밍) 를 같이 실어 온다. 전송·할당 비용을
-        // 안 쓸 열에 치르고, 엔티티 적재까지 얹힌다 (APP-680).
+        // **셋 다 엔티티로 읽지 않는다.** 발화는 `text`(TEXT)·`tokens`(jsonb) 를, 잡은
+        // `@EntityGraph` 가 붙인 `mappings` 를 같이 끌고 온다. 화면은 어느 것도 안 쓴다
+        // (APP-680 · APP-682).
         //
-        // **얼마나 빨라지는지는 안 적는다.** 운영 트레이스의 repository 스팬 322ms 중 JDBC
-        // 자식 스팬이 144ms 였는데, 그 차이를 변환 시간으로 단정했던 것이 codex 리뷰에서
-        // 깨졌다 — 스레드 선점·GC·계측 오버헤드가 같은 구간에 섞여 있어 분리가 안 된다
-        val segmentsByLabel = speakerSegments.labeledByNoteId(noteId).groupBy { it.speakerLabel }
+        // **얼마나 빨라지는지는 안 적는다.** repository 스팬과 JDBC 자식 스팬의 차이를 변환
+        // 시간으로 단정했던 것이 codex 리뷰에서 깨졌다 — 스레드 선점·GC·계측 오버헤드가 같은
+        // 구간에 섞여 있어 분리가 안 된다
+        val segmentsByLabel = viewQuery.labeledSegments(noteId).groupBy { it.speakerLabel }
         val assigned = assignmentRepository.findAssignedByNoteId(noteId).associateBy { it.speakerLabel }
 
         val speakers = turns.groupBy { it.speakerLabel }.map { (label, labelTurns) ->
             val segments = segmentsByLabel[label].orEmpty()
             NoteTranscript.Diarization.Speaker(
                 label = label,
-                speakingMs = labelTurns.sumOf { it.endedAtMs - it.startedAtMs },
+                speakingMs = labelTurns.sumOf { it.durationMs },
                 segmentCount = segments.size,
                 // **가장 긴 발화가 대표다.** 목소리를 기억 못 해도 말투로 짚을 수 있다.
                 // 같은 길이면 먼저 말한 것 -- 순위를 끝까지 매겨야 DB 가 주는 행 순서와
