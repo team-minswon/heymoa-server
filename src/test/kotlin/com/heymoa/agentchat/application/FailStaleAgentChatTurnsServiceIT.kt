@@ -61,11 +61,12 @@ class FailStaleAgentChatTurnsServiceIT(
         assertThat(contents(chatId, AgentChatMessageRole.ASSISTANT)).containsExactly("안녕")
     }
 
-    /** 2 */
+    /** 2 — 행은 프레임보다 먼저 생기므로 `updated_at` 도 같이 늙힌다. */
     @Test
     fun `꼬리가 6분 전 token 이면 타임아웃으로 굳히고 부분 답을 남긴다`() {
         val (_, chatId, turnId) = fixtures.liveTurn()
         val sixMinutesAgo = ago(Duration.ofMinutes(6)).toEpochMilli()
+        touchUpdatedAt(turnId, ago(Duration.ofMinutes(7)))
         streams.xaddAt(turnId, sixMinutesAgo, AgentChatFrames.token("부분"))
         streams.xaddAt(turnId, sixMinutesAgo + 1, AgentChatFrames.token(" 답"))
 
@@ -101,6 +102,17 @@ class FailStaleAgentChatTurnsServiceIT(
         assertThat(streams.names(turnId)).containsExactly("turn_failed")
     }
 
+    /** 4-1 — 굳힌 뒤에도 ai 는 모른 채 계속 쓴다. 취소 키가 그것을 멈춘다. */
+    @Test
+    fun `타임아웃으로 굳히면 취소 키를 세운다`() {
+        val (_, _, turnId) = fixtures.liveTurn()
+        touchUpdatedAt(turnId, ago(Duration.ofMinutes(6)))
+
+        assertThat(service()).isEqualTo(1)
+
+        assertThat(streams.cancelRequested(turnId)).isTrue()
+    }
+
     /** 5 */
     @Test
     fun `키가 없고 updated_at 이 1분 전이면 그대로 둔다`() {
@@ -127,6 +139,46 @@ class FailStaleAgentChatTurnsServiceIT(
         assertThat(service()).isZero()
 
         assertThat(row(turnId).status).isEqualTo(AgentChatTurnStatus.WAITING_APPROVAL)
+    }
+
+    /** 6-1 — 승인 직후는 ai 가 첫 프레임을 쓰기 전이라 꼬리가 아직 옛 카드다. 재개 시각(`updated_at`)이 최근이면 산 턴이다. */
+    @Test
+    fun `6분 전 카드에 방금 승인해 재개한 턴은 그대로 둔다`() {
+        val (_, _, turnId) = fixtures.liveTurn()
+        streams.xaddAt(
+            turnId,
+            ago(Duration.ofMinutes(6)).toEpochMilli(),
+            AgentChatFrames.toolApprovalRequest(APPROVAL_ID, "tc-w", "linear.create_issue"),
+        )
+        assertThat(service()).isEqualTo(1)
+        turnRepository.resumeFromApproval(turnId, Instant.now())
+
+        assertThat(service()).isZero()
+
+        assertThat(row(turnId).status).isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
+    }
+
+    /** 6-2 — 재개 응답이 유실돼 카드는 대기로 남았는데 ai 는 끝까지 갔다. 그 답을 굳히는 손이 이것뿐이다. */
+    @Test
+    fun `승인 대기 턴의 꼬리가 message_end 면 굳힌다`() {
+        val (_, chatId, turnId) = fixtures.liveTurn()
+        streams.xadd(
+            turnId,
+            AgentChatFrames.toolCallStart("tc-w", "linear.create_issue"),
+            AgentChatFrames.toolApprovalRequest(APPROVAL_ID, "tc-w", "linear.create_issue"),
+        )
+        assertThat(service()).isEqualTo(1)
+        streams.xadd(
+            turnId,
+            AgentChatFrames.toolApprovalResolved(APPROVAL_ID, "APPROVED"),
+            AgentChatFrames.toolCallResult("tc-w", "success"),
+            AgentChatFrames.messageEnd("만들었습니다"),
+        )
+
+        assertThat(service()).isEqualTo(1)
+
+        assertThat(row(turnId).status).isEqualTo(AgentChatTurnStatus.COMPLETED)
+        assertThat(contents(chatId, AgentChatMessageRole.ASSISTANT)).containsExactly("만들었습니다")
     }
 
     /** 7 */

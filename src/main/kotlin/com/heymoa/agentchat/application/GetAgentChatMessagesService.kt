@@ -14,6 +14,7 @@ import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
 import com.heymoa.user.application.UserNameHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 
@@ -42,7 +43,8 @@ class GetAgentChatMessagesService(
      * 변경까지 계속 읽는다. 중계(`requireOwnedChatWithScope`)가 이미 같은 검사를 하고 있었고,
      * 여기만 빠져 있었다.
      */
-    @Transactional(readOnly = true)
+    // 메시지와 마지막 턴을 두 문장으로 읽는다. READ_COMMITTED 면 그 사이 정산이 커밋돼 「COMPLETED 인데 답이 없다」가 나간다.
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     operator fun invoke(userId: String, chatId: String): AgentChatHistoryResult {
         val chat = agentChatAccessHandler.requireOwnedChatWithCurrentMembership(userId, chatId)
         val messages = agentChatMessageQueryDao.findByChatId(chatId)

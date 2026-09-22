@@ -2,26 +2,31 @@ package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.SettleAgentChatTurnHandler.Forced
 import com.heymoa.agentchat.domain.AgentChatTurn
+import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
+import com.heymoa.agentchat.infra.redis.AgentChatStreamWriter
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 
 /**
- * 1초 워치독. 도는 턴마다 스트림 꼬리를 본다.
+ * 1초 워치독. 안 끝난 턴마다 스트림 꼬리를 본다.
  *
  * - 꼬리가 종료 프레임 → 정산. 브라우저가 없을 때 정산하는 유일한 손이다
- * - 꼬리가 5분 넘게 조용하다(키가 없으면 `updated_at` 기준) → `FAILED(TURN_TIMEOUT)`
+ * - `IN_PROGRESS` 인데 꼬리와 `updated_at` 둘 다 5분 넘게 조용하다 → `FAILED(TURN_TIMEOUT)`
  *
- * `WAITING_APPROVAL` 은 안 본다 — 사람을 기다리는 것은 정상이다. 두 인스턴스가 같은 초에 봐도
- * 정산의 조건부 UPDATE 가 한 번만 통과시킨다.
+ * `WAITING_APPROVAL` 은 타임아웃을 안 잰다 — 사람을 기다리는 것은 정상이다. 그래도 꼬리는 본다.
+ * 재개 응답이 유실되면 카드는 대기로 되돌아가는데 ai 는 끝까지 가므로, 그 답을 굳힐 손이 이것뿐이다.
+ * 두 인스턴스가 같은 초에 봐도 정산의 조건부 UPDATE 가 한 번만 통과시킨다.
  */
 @Service
 class FailStaleAgentChatTurnsService(
     private val turnRepository: AgentChatTurnRepository,
     private val reader: AgentChatStreamReader,
+    private val writer: AgentChatStreamWriter,
     private val settleAgentChatTurnHandler: SettleAgentChatTurnHandler,
     private val clock: Clock,
 ) {
@@ -36,7 +41,7 @@ class FailStaleAgentChatTurnsService(
         val threshold = clock.instant().minus(STALE_WINDOW)
         var settled = 0
         var failure: String? = null
-        for (turn in turnRepository.findAllInProgress()) {
+        for (turn in turnRepository.findAllLive()) {
             // 한 턴의 실패가 tick 을 죽이면 나머지 턴이 영영 안 굳는다. 이 턴만 건너뛴다.
             runCatching { if (inspect(turn, threshold)) settled++ }
                 .onFailure { failure = it.javaClass.simpleName }
@@ -49,17 +54,27 @@ class FailStaleAgentChatTurnsService(
         return settled
     }
 
-    private fun inspect(turn: AgentChatTurn, threshold: java.time.Instant): Boolean {
+    private fun inspect(turn: AgentChatTurn, threshold: Instant): Boolean {
         val turnId = requireNotNull(turn.id)
         val tail = reader.tail(turnId)
-        if (tail != null && TurnFrames.terminalStatusOf(tail) != null) {
+        // 꼬리가 정하는 상태가 지금 상태면 이미 굳힌 것이다 — 승인 대기 턴의 꼬리가 그 카드인 경우.
+        val terminal = tail?.let(TurnFrames::terminalStatusOf)
+        if (terminal != null && terminal != turn.status) {
             if (settleAgentChatTurnHandler.settle(turn.chatId, turnId)) return true
         }
+        if (turn.status != AgentChatTurnStatus.IN_PROGRESS) return false
         // `turn_failed` · `turn_cancelled` 가 꼬리면 이미 굳은 턴이 아직 IN_PROGRESS 로 보이는 틈이다. 건너뛴다.
         if (tail != null && tail.name in SERVER_TERMINAL_EVENTS) return false
-        val lastSeen = tail?.at ?: turn.updatedAt
+        // 승인 직후는 ai 가 첫 프레임을 쓰기 전이라 꼬리가 옛 카드다. 재개가 `updated_at` 을 찍으므로 둘 중 최근 것을 본다.
+        val lastSeen = maxOf(tail?.at ?: Instant.MIN, turn.updatedAt)
         if (lastSeen.isBefore(threshold)) {
-            return settleAgentChatTurnHandler.settle(turn.chatId, turnId, Forced.Failed(TurnFailureCode.TURN_TIMEOUT))
+            if (!settleAgentChatTurnHandler.settle(turn.chatId, turnId, Forced.Failed(TurnFailureCode.TURN_TIMEOUT))) {
+                return false
+            }
+            // 정산이 커밋된 뒤다. 실패해도 DB 는 굳었다 — ai 만 몇 프레임 더 쓴다.
+            runCatching { writer.markCancelled(turnId) }
+                .onFailure { log.warn("취소 키를 못 세웠습니다: turnId={}, reason={}", turnId, it.javaClass.simpleName) }
+            return true
         }
         return false
     }

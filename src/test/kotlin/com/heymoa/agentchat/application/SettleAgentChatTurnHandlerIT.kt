@@ -8,8 +8,11 @@ import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
+import com.heymoa.agentchat.infra.AgentChatMetrics
 import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
+import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
+import com.heymoa.agentchat.infra.redis.AgentChatStreamWriter
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.AgentChatFrames
@@ -17,10 +20,20 @@ import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.LiveTurn
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.support.fixture.TurnStreams
+import com.heymoa.user.application.UserNameHandler
+import io.mockk.every
+import io.mockk.spyk
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.springframework.aop.framework.ProxyFactory
 import org.springframework.data.repository.findByIdOrNull
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource
+import org.springframework.transaction.interceptor.TransactionInterceptor
+import org.springframework.transaction.support.TransactionSynchronizationManager
+import org.springframework.transaction.support.TransactionTemplate
+import java.time.Clock
 import java.time.Instant
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
@@ -39,6 +52,18 @@ class SettleAgentChatTurnHandlerIT(
     private val toolApprovalJpaRepository: ToolApprovalJpaRepository,
     private val streams: TurnStreams,
     private val fixtures: Fixtures,
+    private val reader: AgentChatStreamReader,
+    private val writer: AgentChatStreamWriter,
+    private val agentChatRepository: AgentChatRepository,
+    private val userNameHandler: UserNameHandler,
+    private val toolApprovalEventHandler: ToolApprovalEventHandler,
+    private val turnRows: TurnRows,
+    private val appendAgentChatMessageHandler: AppendAgentChatMessageHandler,
+    private val payloads: AgentChatEventPayloads,
+    private val metrics: AgentChatMetrics,
+    private val clock: Clock,
+    private val transactionManager: PlatformTransactionManager,
+    private val transactionTemplate: TransactionTemplate,
 ) : AbstractIntegrationTest() {
     private fun status(turnId: String) = requireNotNull(turnRepository.findById(turnId))
 
@@ -357,6 +382,26 @@ class SettleAgentChatTurnHandlerIT(
         assertThat(streams.names(t.turnId)).doesNotContain("turn_failed")
     }
 
+    /**
+     * 14-1 — 승인 등록이 따로 커밋되면 롤백된 정산의 재시도가 전부 「중복」으로 죽어 턴이
+     * `TURN_TIMEOUT` 까지 `IN_PROGRESS` 로 남는다. 등록은 정산과 한 트랜잭션이어야 한다.
+     */
+    @Test
+    fun `카드 뒤 행 쓰기가 던지면 승인 행도 같이 롤백된다`() {
+        val t = fixtures.liveTurn()
+        streams.xadd(
+            t.turnId,
+            AgentChatFrames.toolCallStart("tc-1", "x".repeat(101)),
+            AgentChatFrames.toolCallResult("tc-1", "success"),
+            *firstSegment(t),
+        )
+
+        assertThatThrownBy { handler.settle(t.chatId, t.turnId) }.isInstanceOf(Exception::class.java)
+
+        assertThat(toolApprovalJpaRepository.count()).isZero()
+        assertThat(status(t.turnId).status).isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
+    }
+
     /** 15 */
     @Test
     fun `키가 없어도 강제 실패는 굳히고 turn_failed 로 키가 생긴다`() {
@@ -369,6 +414,44 @@ class SettleAgentChatTurnHandlerIT(
         assertThat(row.failureCode).isEqualTo(TurnFailureCode.TURN_TIMEOUT)
         assertThat(rows(t.chatId).map { it.role }).containsExactly(AgentChatMessageRole.USER)
         assertThat(streams.names(t.turnId)).containsExactly("turn_failed")
+    }
+
+    /**
+     * 16 — Redis 왕복이 커넥션을 쥔 채 돌면 풀(5)이 SSE 펌프 수만큼 잠긴다. 운영 프록시와 같은
+     * 인터셉터를 손으로 씌워 「트랜잭션이 열리기 전에 읽는가」를 본다.
+     */
+    @Test
+    fun `스트림은 트랜잭션을 열기 전에 읽는다`() {
+        val t = fixtures.liveTurn()
+        streams.xadd(t.turnId, AgentChatFrames.messageEnd("답"))
+        var inTransaction: Boolean? = null
+        val watching = spyk(reader)
+        every { watching.readAll(any()) } answers {
+            inTransaction = TransactionSynchronizationManager.isActualTransactionActive()
+            callOriginal()
+        }
+        val target = SettleAgentChatTurnHandler(
+            watching,
+            writer,
+            turnRepository,
+            agentChatRepository,
+            userNameHandler,
+            toolApprovalEventHandler,
+            turnRows,
+            appendAgentChatMessageHandler,
+            payloads,
+            metrics,
+            clock,
+            transactionTemplate,
+        )
+        val proxied = ProxyFactory(target).apply {
+            isProxyTargetClass = true
+            addAdvice(TransactionInterceptor(transactionManager, AnnotationTransactionAttributeSource()))
+        }.proxy as SettleAgentChatTurnHandler
+
+        assertThat(proxied.settle(t.chatId, t.turnId)).isTrue()
+
+        assertThat(inTransaction).isFalse()
     }
 
     private fun firstSegment(t: LiveTurn) = arrayOf(

@@ -24,8 +24,8 @@ interface AgentChatTurnRepository {
      */
     fun findLatestByChatId(chatId: String): AgentChatTurn?
 
-    /** 워치독이 매 tick 보는 것. `ix_agent_chat_turns_stale` 의 부분 인덱스 조건과 같은 집합이다. */
-    fun findAllInProgress(): List<AgentChatTurn>
+    /** 워치독이 매 tick 보는 것. `uq_agent_chat_turns_live` 의 부분 인덱스 조건과 같은 집합이다. */
+    fun findAllLive(): List<AgentChatTurn>
 
     /**
      * 확정 전이. 실제로 굳혔으면 `true`, 이미 확정돼 있었으면 `false`.
