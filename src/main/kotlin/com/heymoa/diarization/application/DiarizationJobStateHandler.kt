@@ -33,7 +33,7 @@ class DiarizationJobStateHandler(
         val now = clock.instant()
         val job = jobRepository.claimNext(owner, now, now.plus(properties.leaseDuration)) ?: return null
         log.info("화자 분리 잡을 집었습니다: jobId={}, noteId={}, owner={}", job.id, job.noteId, owner)
-        return Claimed(requireNotNull(job.id), job.noteId)
+        return Claimed(requireNotNull(job.id), job.noteId, owner)
     }
 
     /**
@@ -42,10 +42,15 @@ class DiarizationJobStateHandler(
      * 차단기가 제출을 막았을 때 쓰는 자리다. lease 를 안 놓으면 회로가 30초 뒤 `HALF_OPEN` 이
      * 되어도 이 잡은 **lease 가 만료될 때까지**(기본 15분) 아무도 못 집는다 — 스케줄러가
      * 1분마다 도는데도 그렇다.
+     *
+     * `owner` 를 받는 이유와 단계를 되돌리는 이유는 [DiarizationJob.releaseLease] 에 있다.
      */
     @Transactional
-    fun releaseLease(jobId: String) {
-        jobRepository.findById(jobId)?.releaseLease()
+    fun releaseLease(jobId: String, owner: String) {
+        val job = jobRepository.findByIdForUpdate(jobId) ?: return
+        if (!job.releaseLease(owner)) {
+            log.warn("이미 다른 작업자가 집은 잡이라 lease 를 그대로 둡니다: jobId={}, owner={}", jobId, owner)
+        }
     }
 
     /** 합본이 S3 에 올라갔다. **여기서 죽으면 조립만 다시 한다** — 입력이 불변이라 같은 결과다. */
@@ -75,5 +80,5 @@ class DiarizationJobStateHandler(
         const val OWNER_PREFIX = "assembler-"
     }
 
-    data class Claimed(val jobId: String, val noteId: String)
+    data class Claimed(val jobId: String, val noteId: String, val owner: String)
 }

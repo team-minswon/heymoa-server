@@ -124,7 +124,7 @@ class DiarizationJob private constructor(
         stage = DiarizationStage.SUBMITTED
         // **조립은 여기서 끝난다.** 이 뒤의 기다림은 워치독의 몫이라 lease 를 들고 있을
         // 이유가 없고, 들고 있으면 만료된 owner 가 행에 남아 「누가 잡고 있나」를 흐린다
-        releaseLease()
+        clearLease()
     }
 
     /**
@@ -137,15 +137,40 @@ class DiarizationJob private constructor(
         this.failureReason = failureReason
         mappings.clear()
         mappedAt = null
-        releaseLease()
+        clearLease()
     }
 
     fun confirm() {
         stage = DiarizationStage.CONFIRMED
     }
 
-    /** lease 를 놓는다. 다음 주기에 누구든 집을 수 있다. */
-    fun releaseLease() {
+    /**
+     * lease 를 놓고 **단계를 [DiarizationStage.READY] 로 되돌린다.** 다음 주기에 누구든 집는다.
+     *
+     * 🔴 **단계를 안 되돌리면 잡이 영구히 멈춘다.** 집는 쿼리의 조건이
+     * `stage = 'READY' OR (stage = 'ASSEMBLING' AND lease_expires_at < :now)` 인데, SQL 에서
+     * `NULL < :now` 는 참이 아니라 **UNKNOWN** 이다. `ASSEMBLING` 인 채로 만료 시각만 비우면
+     * 두 갈래 어디에도 안 걸려서, 「다음 주기에 다시 집힌다」가 「아무도 못 집는다」가 된다.
+     *
+     * **내 lease 일 때만 놓는다.** 조립이 lease 기간을 넘겨 다른 인스턴스가 이미 다시 집었으면
+     * 지금 지우는 것은 **남의 lease** 다 — 그러면 둘이 같은 합본을 업체에 두 번 내고 과금이
+     * 두 번 나간다.
+     *
+     * @return 실제로 놓았으면 `true`. 남이 이미 집었으면 `false`
+     */
+    fun releaseLease(owner: String): Boolean {
+        if (leaseOwner != owner) return false
+        stage = DiarizationStage.READY
+        clearLease()
+        return true
+    }
+
+    /**
+     * lease 칸만 비운다. **[releaseLease] 와 뜻이 다르다** — 이쪽은 단계가 이미 앞으로 나아간
+     * 뒤(`SUBMITTED`·`AWAITING_REVIEW`) 「이제 아무도 안 잡고 있다」를 적는 것이고, 저쪽은
+     * 「다시 집어 가라」다. 한 이름으로 두면 재시도 경로가 잡을 영구히 묶는다.
+     */
+    private fun clearLease() {
         leaseOwner = null
         leaseExpiresAt = null
     }

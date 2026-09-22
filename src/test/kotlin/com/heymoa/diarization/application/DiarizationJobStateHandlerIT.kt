@@ -114,6 +114,42 @@ class DiarizationJobStateHandlerIT(
         assertThat(handler.claim()).isNull()
     }
 
+    /**
+     * 🔴 **단계를 안 되돌리면 이 검사만 빨개진다.** 집는 쿼리가
+     * `stage = 'READY' OR (stage = 'ASSEMBLING' AND lease_expires_at < :now)` 인데 SQL 에서
+     * `NULL < :now` 는 참이 아니라 UNKNOWN 이다 — `ASSEMBLING` 인 채로 만료 시각만 비우면
+     * 두 갈래 어디에도 안 걸려, 「30초 뒤 다시 하자」로 놓은 잡이 **영원히** 안 집힌다.
+     * 차단기가 제출을 막을 때마다 그 회의가 하나씩 죽는다.
+     */
+    @Test
+    fun `놓은 lease 는 만료를 안 기다리고 바로 다시 집힌다`() {
+        val job = readyJob()
+        val claimed = requireNotNull(handler.claim())
+
+        handler.releaseLease(claimed.jobId, claimed.owner)
+
+        assertThat(handler.claim()?.jobId).isEqualTo(job.id)
+    }
+
+    /**
+     * 조립이 lease 기간을 넘겨 **다른 인스턴스가 이미 다시 집은 뒤** 늦게 돌아온 작업자가
+     * 놓으려 하면, 지우는 것은 남의 lease 다. 그러면 스케줄러가 또 집어 둘이 같은 합본을
+     * 업체에 두 번 내고 과금이 두 번 나간다.
+     */
+    @Test
+    fun `남이 다시 집은 잡의 lease 는 안 놓는다`() {
+        readyJob()
+        val first = requireNotNull(handler.claim())
+        expireLease(first.jobId)
+        val second = requireNotNull(handler.claim())
+
+        handler.releaseLease(first.jobId, first.owner)
+
+        val reloaded = requireNotNull(jobRepository.findById(first.jobId))
+        assertThat(reloaded.stage).isEqualTo(DiarizationStage.ASSEMBLING)
+        assertThat(reloaded.leaseOwner).isEqualTo(second.owner)
+    }
+
     @Test
     fun `확인 대기로 보내면 lease 를 놓는다`() {
         readyJob()

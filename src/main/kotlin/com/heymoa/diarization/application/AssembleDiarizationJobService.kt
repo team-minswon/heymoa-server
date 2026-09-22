@@ -61,7 +61,7 @@ class AssembleDiarizationJobService(
                     )
                     // **lease 를 놓아야 다음 주기가 집는다.** 안 놓으면 회로가 30초 뒤 열려도
                     // lease 만료(기본 15분)까지 이 잡만 멈춰 선다.
-                    state.releaseLease(claimed.jobId)
+                    state.releaseLease(claimed.jobId, claimed.owner)
                     return@onFailure
                 }
                 log.error("화자 분리 조립 실패: jobId={}", claimed.jobId, failure)
