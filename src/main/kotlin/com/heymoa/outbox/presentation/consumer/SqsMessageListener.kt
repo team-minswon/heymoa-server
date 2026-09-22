@@ -36,7 +36,16 @@ class SqsMessageListener(consumers: List<MessageConsumer>) {
     // 설정을 돌며 만들 수가 없다. `heymoa-media` 는 소비자가 생기는 APP-591 이 연다
     // 소비자가 행 잠금과 Hikari 커넥션을 SES 왕복 내내 쥔다. 기본 10 = 풀 10 이라 이 큐 하나가
     // DB 를 통째로 비울 수 있다
-    @SqsListener("\${aws.sqs.queues.outbound}", maxConcurrentMessages = "2")
+    //
+    // **둘을 같이 적는다.** `maxMessagesPerPoll` 의 기본값은 10 이고 Spring Cloud AWS 는
+    // `maxMessagesPerPoll <= maxConcurrentMessages` 를 컨테이너 조립 시점에 강제한다 — 동시성만
+    // 내리면 그 자리에서 기동이 실패한다. 검사는 리스너를 안 띄우므로 스위트가 못 잡았다.
+    // 관계는 `SqsListenerConfigTest` 가 지킨다 (APP-671)
+    @SqsListener(
+        "\${aws.sqs.queues.outbound}",
+        maxConcurrentMessages = "2",
+        maxMessagesPerPoll = "2",
+    )
     fun outbound(message: OutboxMessage) = dispatch(Destination.OUTBOUND, message)
 
     private fun dispatch(destination: String, message: OutboxMessage) {
