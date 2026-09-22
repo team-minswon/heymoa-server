@@ -88,12 +88,12 @@ class OAuth2AuthenticationSuccessHandlerTest :
         }
 
         describe("클라이언트 IP를 판별할 때") {
-            it("X-Forwarded-For가 있으면 첫 IP를 쓴다") {
+            it("위조된 X-Forwarded-For 가 있어도 컨테이너가 복원한 remoteAddr 를 쓴다") {
                 val command = slot<OAuth2LoginCommand>()
                 every { oauth2LoginService(capture(command)) } returns OAuth2LoginResult("a", "r")
                 val request = MockHttpServletRequest().apply {
-                    addHeader("X-Forwarded-For", "203.0.113.7, 10.0.0.1")
-                    remoteAddr = "10.0.0.1"
+                    addHeader("X-Forwarded-For", "1.2.3.4, 10.0.0.1")
+                    remoteAddr = "203.0.113.7"
                 }
 
                 handler.onAuthenticationSuccess(request, MockHttpServletResponse(), authentication(fullAttributes))
