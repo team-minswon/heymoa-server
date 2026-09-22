@@ -104,7 +104,12 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     // Boot 4 모듈 분할: @WebMvcTest 가 spring-boot-test-autoconfigure 에서 빠졌다
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
-    testImplementation("org.springframework.security:spring-security-test")
+    // Boot 4 모듈 분할: `@WithSecurityContext` 계열이 제대로 돌려면 raw `spring-security-test`
+    // 가 아니라 이 스타터가 필요하다고 마이그레이션 가이드가 못박는다. 리스너는 지금도
+    // `spring-security-test` 의 `spring.factories` 에서 등록되지만, `@WebMvcTest` 슬라이스에
+    // `SecurityFilterChain` 을 넣어 주는 것은 이쪽뿐이다 -- 지금은 `AbstractWebTest` 의
+    // `@Import(SecurityConfig)` 가 우연히 그 자리를 대신하고 있다.
+    testImplementation("org.springframework.boot:spring-boot-starter-security-test")
     testImplementation("org.springframework.restdocs:spring-restdocs-mockmvc")
     testImplementation("com.epages:restdocs-api-spec-mockmvc:$restdocsApiSpecVersion")
     testImplementation("tools.jackson.dataformat:jackson-dataformat-yaml")
