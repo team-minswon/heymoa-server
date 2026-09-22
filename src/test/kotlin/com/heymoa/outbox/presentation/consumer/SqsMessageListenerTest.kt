@@ -5,10 +5,10 @@ import com.heymoa.outbox.application.MessageConsumer
 import com.heymoa.outbox.application.OutboxMessage
 import com.heymoa.outbox.application.exception.UnknownEventTypeException
 import io.awspring.cloud.sqs.annotation.SqsListener
+import io.awspring.cloud.sqs.listener.SqsContainerOptions
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.ints.shouldBeLessThan
-import io.kotest.matchers.ints.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
 
 /**
@@ -72,13 +72,23 @@ class SqsMessageListenerTest :
                 concurrent shouldBeLessThan 5
             }
 
-            // **동시성만 줄이면 기동이 죽는다.** spring-cloud-aws 가 두 값의 관계를 기동에서 검증하고,
-            // `maxMessagesPerPoll` 기본값은 10 이다. 값 하나만 고치면 이 검사가 빨개진다 (APP-670).
-            it("폴링 상한이 동시 상한을 넘지 않는다") {
+            // **선언한 값으로 컨테이너 옵션이 실제로 조립되는지를 본다.** 판정은 우리가 아니라
+            // spring-cloud-aws 가 한다 -- `AbstractContainerOptions` 생성자가 `maxMessagesPerPoll
+            // <= maxConcurrentMessages` 를 포함해 단언 열 개를 들고 있다. 우리가 부등호를 다시
+            // 쓰면 라이브러리가 규칙을 바꾸거나 단언을 더할 때 이 검사만 초록으로 남는다.
+            //
+            // 이 자리가 필요한 이유는 **애너테이션이 어느 컨텍스트도 안 지나기 때문**이다.
+            // 검사 프로필이 `aws.sqs.listener.enabled: false` 라 빈 자체가 안 만들어지고,
+            // [com.heymoa.outbox.infra.sqs.SqsRoundTripIT] 는 컨테이너를 손으로 조립한다.
+            // 그래서 APP-668 의 `maxConcurrentMessages = 2` 가 전부 초록인 채로 운영 기동을
+            // 죽였다 (APP-670). 소켓도 컨텍스트도 없이 밀리초에 끝난다.
+            it("선언한 값으로 컨테이너 옵션이 조립된다") {
                 val annotation = outboundListener()
 
-                annotation.maxMessagesPerPoll.toInt() shouldBeLessThanOrEqual
-                    annotation.maxConcurrentMessages.toInt()
+                SqsContainerOptions.builder()
+                    .maxConcurrentMessages(annotation.maxConcurrentMessages.toInt())
+                    .maxMessagesPerPoll(annotation.maxMessagesPerPoll.toInt())
+                    .build()
             }
         }
 
