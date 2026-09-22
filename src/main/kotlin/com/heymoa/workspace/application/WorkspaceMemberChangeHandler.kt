@@ -29,7 +29,7 @@ class WorkspaceMemberChangeHandler(
      * 끼면 막으려던 레이스가 그대로 열린다.
      *
      * **트랜잭션 안에서만 부른다** — `Propagation.MANDATORY`로 강제한다. 트랜잭션 없이 부르면
-     * Spring Data가 리포지토리 호출마다 자체 트랜잭션을 열어 `select ... for update`가 이 함수
+     * Spring Data가 리포지토리 호출마다 자체 트랜잭션을 열어 `select ... for no key update`가 이 함수
      * 리턴 전에 커밋되고 락이 조용히 풀린다. 호출자가 트랜잭션을 안 열었으면 예외로 즉시 터뜨린다.
      */
     @Transactional(propagation = Propagation.MANDATORY)

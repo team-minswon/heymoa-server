@@ -12,7 +12,7 @@ import java.time.Clock
  * 연동이 없으면 null(해당 도구 미연동). refresh token이 없는데 만료면 재연동 필요 예외.
  *
  * **`@Transactional` 이 없는 것이 이 클래스의 요점이다.** 갱신은 상대에게 나가는 HTTP 이고,
- * 그것을 트랜잭션 안에서 하면 `SELECT FOR UPDATE` 로 잡은 행 잠금과 **Hikari 커넥션을 그
+ * 그것을 트랜잭션 안에서 하면 `SELECT FOR NO KEY UPDATE` 로 잡은 행 잠금과 **Hikari 커넥션을 그
  * 왕복 내내 쥔다.** 풀이 10(기본값)이라 같은 순간 갱신이 열 건이면 풀이 비고, 그때부터는
  * 이 연동과 아무 상관 없는 요청까지 DB 를 못 잡는다 — 상대 한 곳이 느려진 것이 **서비스
  * 전체 정지**가 된다.
