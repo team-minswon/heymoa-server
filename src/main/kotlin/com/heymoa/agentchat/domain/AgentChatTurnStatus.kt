@@ -12,7 +12,9 @@ package com.heymoa.agentchat.domain
  *    COMPLETED · FAILED · CANCELLED   (터미널 — 여기서 다시 안 나간다)
  * ```
  *
- * **나머지 전이는 전부 없다.** `WAITING_APPROVAL`에서 바로 `COMPLETED`로 가는 길도 없다.
+ * **나머지 전이는 전부 없다.** `WAITING_APPROVAL`에서 터미널 셋으로는 간다 — 중지, 그리고
+ * 재개 응답이 유실된 채 ai 가 끝까지 간 턴을 워치독이 굳히는 길이다. 막힌 것은
+ * `WAITING_APPROVAL` → `WAITING_APPROVAL` 하나뿐이다(같은 카드의 재정산이 행을 두 벌 만든다).
  * 그 규칙이 사는 자리는 이 enum이 아니라 리포지토리의 조건부 UPDATE `where` 절이다 —
  * 로드 → 검사 → 저장은 같은 인스턴스 안에서만 유효한데, 이 표는 취소·워치독·릴레이 셋이
  * 같은 행을 노리는 것이 기본값이다.
@@ -25,9 +27,9 @@ enum class AgentChatTurnStatus {
      * 그래도 미리 두는 이유는 `uq_agent_chat_turns_live`가 처음부터 이 값을 덮어야 하기
      * 때문이다 — 나중에 부분 인덱스를 갈면 그 사이 진입한 턴이 제약 없이 샌다.
      *
-     * **어떤 타임아웃 축에도 안 걸린다.** 워치독은 `IN_PROGRESS`만 잡는다 — 사람이 한참 뒤에
-     * 눌러도 정상이다. 그래서 탈출구가 「중지」 하나이고, 그것이 성립하는 근거는 확정 전이의
-     * 조건부 UPDATE가 이 상태도 받는다는 것뿐이다.
+     * **어떤 타임아웃 축에도 안 걸린다.** 워치독은 `IN_PROGRESS`만 시간을 잰다 — 사람이 한참
+     * 뒤에 눌러도 정상이다. 탈출구는 「중지」와, 꼬리가 종료 프레임이면 굳히는 워치독이다. 둘 다
+     * 확정 전이의 조건부 UPDATE가 이 상태도 받는다는 것 위에 선다.
      */
     WAITING_APPROVAL,
     COMPLETED,

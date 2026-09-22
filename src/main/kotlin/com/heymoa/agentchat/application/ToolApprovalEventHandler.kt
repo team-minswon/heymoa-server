@@ -8,7 +8,6 @@ import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.infra.AgentChatMetrics
 import org.slf4j.LoggerFactory
-import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionSynchronization
@@ -90,17 +89,9 @@ class ToolApprovalEventHandler(
         }.onFailure { log.warn("승인 등록 값이 계약을 벗어남 — 무시: chatId={}, approvalId={}", chatId, approvalId, it) }
             .getOrNull() ?: return null
         // 같은 approvalId 재수신은 무시한다(멱등) — 판정을 DB에 맡겨 동시 도착도 예외 없이 한 건만 남는다.
-        //
-        // 노트 FK 위반은 등록 실패로 다룬다: 채팅을 읽은 뒤 커밋 사이에 그 노트가 삭제된 경합이다.
-        // **잡을 수 있는 이유는 등록이 REQUIRES_NEW라서다** — 이 메서드도 @Transactional이라
-        // 같은 트랜잭션에 얹혔으면 위반이 여기까지 rollback-only로 만들어 커밋에서 터진다.
-        val registered = runCatching { toolApprovalRepository.insertIfAbsent(approval) }
-            .getOrElse { error ->
-                if (error !is DataIntegrityViolationException) throw error
-                log.warn("승인 등록 중 노트가 사라짐 — 무시: chatId={}, approvalId={}", chatId, approvalId)
-                false
-            }
-        return approvalId.takeIf { registered }
+        // 대화가 사라진 뒤의 등록도 0행이다(SELECT 기반 INSERT). FK 위반을 잡지 않는다 — 정산과
+        // 한 트랜잭션이라 잡아도 이미 abort 된 트랜잭션이다.
+        return approvalId.takeIf { toolApprovalRepository.insertIfAbsent(approval) }
     }
 
     /**

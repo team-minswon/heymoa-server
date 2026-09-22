@@ -21,8 +21,7 @@ class AgentChatTurnRepositoryImpl(private val jpaRepository: AgentChatTurnJpaRep
     override fun findLatestByChatId(chatId: String): AgentChatTurn? =
         jpaRepository.findFirstByChatIdOrderByCreatedAtDescIdDesc(chatId)
 
-    override fun findAllInProgress(): List<AgentChatTurn> =
-        jpaRepository.findAllByStatus(AgentChatTurnStatus.IN_PROGRESS)
+    override fun findAllLive(): List<AgentChatTurn> = jpaRepository.findAllByStatusIn(AgentChatTurnStatus.LIVE)
 
     @Transactional
     override fun resumeFromApproval(id: String, now: Instant): Boolean = jpaRepository.resumeFromApproval(id, now) > 0
@@ -36,5 +35,13 @@ class AgentChatTurnRepositoryImpl(private val jpaRepository: AgentChatTurnJpaRep
         status: AgentChatTurnStatus,
         failureCode: TurnFailureCode?,
         now: Instant,
-    ): Boolean = jpaRepository.settleIfLive(id, status, failureCode, now, AgentChatTurnStatus.LIVE) > 0
+    ): Boolean {
+        // 승인 대기로는 실행에서만 간다. 대기 → 대기를 받으면 같은 카드의 정산이 카드까지의 행을 한 벌 더 만든다.
+        val from = if (status == AgentChatTurnStatus.WAITING_APPROVAL) IN_PROGRESS_ONLY else AgentChatTurnStatus.LIVE
+        return jpaRepository.settleIfLive(id, status, failureCode, now, from) > 0
+    }
+
+    private companion object {
+        val IN_PROGRESS_ONLY = listOf(AgentChatTurnStatus.IN_PROGRESS)
+    }
 }

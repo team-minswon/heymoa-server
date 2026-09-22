@@ -102,16 +102,25 @@ class AgentChatTurnRepositoryIT(
         assertThat(repository.findLiveByChatId(chatId)?.id).isEqualTo(second)
     }
 
-    /** 워치독이 매 tick 보는 집합. 승인 대기는 사람을 기다리는 것이라 안 들어간다. */
+    /** 워치독이 매 tick 보는 집합. 승인 대기도 본다 — 재개 응답이 유실된 턴의 답을 굳히는 손이 워치독뿐이다. */
     @Test
-    fun `findAllInProgress 는 IN_PROGRESS 만 준다`() {
+    fun `findAllLive 는 안 끝난 턴을 전부 준다`() {
         val running = startTurn(newChatId())
         val waiting = startTurn(newChatId())
         forceStatus(waiting, AgentChatTurnStatus.WAITING_APPROVAL)
         val done = startTurn(newChatId())
         repository.settle(done, AgentChatTurnStatus.COMPLETED, null, Instant.now())
 
-        assertThat(repository.findAllInProgress().map { it.id }).contains(running).doesNotContain(waiting, done)
+        assertThat(repository.findAllLive().map { it.id }).contains(running, waiting).doesNotContain(done)
+    }
+
+    /** 카드를 다시 굳히면 카드까지의 행이 두 벌이 된다. 승인 대기로 가는 길은 실행에서뿐이다. */
+    @Test
+    fun `승인 대기 턴을 다시 승인 대기로 굳힐 수 없다`() {
+        val turnId = startTurn(newChatId())
+        forceStatus(turnId, AgentChatTurnStatus.WAITING_APPROVAL)
+
+        assertThat(repository.settle(turnId, AgentChatTurnStatus.WAITING_APPROVAL, null, Instant.now())).isFalse()
     }
 
     /** 화면이 「앞 답이 실패했다」 배너를 그리는 근거다. */

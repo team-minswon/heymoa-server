@@ -11,10 +11,10 @@ import com.heymoa.agentchat.infra.redis.AgentChatStreamWriter
 import com.heymoa.user.application.UserNameHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
-import org.springframework.transaction.annotation.Transactional
-import org.springframework.transaction.interceptor.TransactionAspectSupport
+import org.springframework.transaction.TransactionStatus
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 import java.time.Duration
 
@@ -37,6 +37,7 @@ class SettleAgentChatTurnHandler(
     private val payloads: AgentChatEventPayloads,
     private val metrics: AgentChatMetrics,
     private val clock: Clock,
+    private val transactionTemplate: TransactionTemplate,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -47,10 +48,23 @@ class SettleAgentChatTurnHandler(
         data class Failed(val code: TurnFailureCode) : Forced
     }
 
-    /** 실제로 굳혔으면 true. 아직 도는 턴이거나 남이 먼저 굳혔으면 false. */
-    @Transactional
+    /**
+     * 실제로 굳혔으면 true. 아직 도는 턴이거나 남이 먼저 굳혔으면 false.
+     *
+     * 스트림은 트랜잭션 **밖**에서 읽는다. Redis 왕복이 커넥션을 쥔 채 돌면 풀이 SSE 펌프 수만큼 잠긴다.
+     */
     fun settle(chatId: String, turnId: String, forced: Forced? = null): Boolean {
         val frames = reader.readAll(turnId)
+        return requireNotNull(transactionTemplate.execute { tx -> settle(tx, chatId, turnId, frames, forced) })
+    }
+
+    private fun settle(
+        tx: TransactionStatus,
+        chatId: String,
+        turnId: String,
+        frames: List<StreamFrame>,
+        forced: Forced?,
+    ): Boolean {
         val tail = frames.lastOrNull()
         var status = when (forced) {
             null -> tail?.let(TurnFrames::terminalStatusOf) ?: return false
@@ -84,7 +98,7 @@ class SettleAgentChatTurnHandler(
         val segment = TurnFrames.segmentOf(frames, status)
         if (!writeRows(chatId, turnId, frames, segment, status, content, refs)) {
             // 승인 등록에 실패했다. 카드를 안 세우므로 UPDATE 도 되돌린다 — 턴은 IN_PROGRESS 로 남는다.
-            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()
+            tx.setRollbackOnly()
             return false
         }
         terminalFrameOf(turnId, status, code)?.let { (name, data) -> appendAfterCommit(turnId, name, data) }
