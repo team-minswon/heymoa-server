@@ -3,6 +3,7 @@ package com.heymoa.diarization.application
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.infra.DiarizationProperties
 import com.heymoa.diarization.infra.pyannote.PyannoteApi
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.Clock
@@ -54,7 +55,16 @@ class RecoverStaleDiarizationJobsService(
             }
 
             runCatching { api.job(providerJobId) }
-                .onFailure { log.warn("화자 분리 결과 조회 실패: providerJobId={}", providerJobId, it) }
+                .onFailure { failure ->
+                    // **회로가 열렸으면 이번 주기를 통째로 접는다.** 남은 잡도 전부 같은 결과라
+                    // 계속 돌면 ①예상된 실패에 스택트레이스를 최대 20벌 남기고(rule `logging`)
+                    // ②차단기 창(10)을 워치독 혼자 갈아엎어 **사용자 요청의 판정을 밀어낸다.**
+                    if (failure is CallNotPermittedException) {
+                        log.warn("화자 분리 조회가 차단되어 이번 주기를 접습니다: target={}", failure.causingCircuitBreakerName)
+                        return
+                    }
+                    log.warn("화자 분리 결과 조회 실패: providerJobId={}", providerJobId, failure)
+                }
                 .onSuccess { result ->
                     // 아직 도는 중이면 다음 주기에 다시 본다
                     if (result.isTerminal()) receiveDiarizationResult.receive(result)

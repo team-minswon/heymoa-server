@@ -6,6 +6,7 @@ import com.heymoa.diarization.domain.DiarizationStage
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.mockserver.MockServers
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import okhttp3.mockwebserver.MockResponse
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -25,6 +26,7 @@ class RecoverStaleDiarizationJobsServiceIT(
     private val turnRepository: DiarizationTurnRepository,
     private val fixtures: Fixtures,
     private val clock: Clock,
+    private val circuitBreakers: CircuitBreakerRegistry,
 ) : AbstractIntegrationTest() {
     @Transactional
     fun submitted(providerJobId: String, submittedAt: Instant): DiarizationJob {
@@ -99,6 +101,29 @@ class RecoverStaleDiarizationJobsServiceIT(
         assertThat(reloaded.stage).isEqualTo(DiarizationStage.AWAITING_REVIEW)
         assertThat(reloaded.outcome).isEqualTo(DiarizationOutcome.FAILED)
         assertThat(noRequestArrived()).isTrue()
+    }
+
+    /**
+     * 회로가 열린 동안은 **남은 잡에 아무것도 안 보낸다.** 계속 돌면 잡마다 예상된 실패의
+     * 스택트레이스를 남기고, 차단기 창을 워치독 혼자 갈아엎어 사용자 요청의 판정을 밀어낸다.
+     * 잡은 마감하지 않는다 — 회로가 닫히면 다음 주기가 그대로 다시 본다.
+     */
+    @Test
+    fun `회로가 열려 있으면 그 주기를 접고 남은 잡에 아무것도 안 보낸다`() {
+        val first = submitted("p-blocked-1", clock.instant().minus(Duration.ofHours(2)))
+        val second = submitted("p-blocked-2", clock.instant().minus(Duration.ofHours(2)))
+        circuitBreakers.circuitBreaker("pyannote").transitionToOpenState()
+
+        recover()
+
+        assertThat(noRequestArrived()).isTrue()
+        // **「아무것도 안 갔다」만으로는 접은 것과 안 접은 것이 구분이 안 된다** — 열린 회로는
+        // 어차피 요청을 안 보낸다. 차단기에 부딪힌 횟수가 잡 수가 아니라 1 이어야 접은 것이다.
+        assertThat(circuitBreakers.circuitBreaker("pyannote").metrics.numberOfNotPermittedCalls).isEqualTo(1)
+        listOf(first, second).forEach { job ->
+            assertThat(requireNotNull(jobRepository.findById(requireNotNull(job.id))).stage)
+                .isEqualTo(DiarizationStage.SUBMITTED)
+        }
     }
 
     @Test
