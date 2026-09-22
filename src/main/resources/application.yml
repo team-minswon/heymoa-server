@@ -487,6 +487,13 @@ server:
   # 배포는 컨테이너를 교체한다. immediate이면 진행 중인 SSE·전사 세션이 그 자리에서 끊겨
   # 정상 배포가 사용자에게 오류로 보인다. 새 요청만 막고 처리 중인 것은 마무리한다.
   shutdown: graceful
+  # ALB 뒤라 `X-Forwarded-*` 를 톰캣 `RemoteIpValve` 가 읽는다 -- `request.isSecure` 가 true 가
+  # 되어 OAuth 쿠키에 `Secure` 가 붙고 `remoteAddr` 가 클라이언트 IP 가 된다.
+  #
+  # **명시하는 이유는 비워 두면 값이 환경 감지에서 나오기 때문이다.** Boot 4.1 은 ECS 를
+  # `CloudPlatform` 으로 알아보고(`AWS_EXECUTION_ENV`) 그때만 이 밸브를 켠다 -- 3.5 엔 없던
+  # 동작이고 그 환경변수가 빠지는 날 조용히 꺼진다. 값이 여기 있으면 감지와 무관하다.
+  forward-headers-strategy: native
 
 logging:
   # 콘솔 로그 줄에 trace_id를 붙여 Grafana의 트레이스와 대조할 수 있게 한다.
