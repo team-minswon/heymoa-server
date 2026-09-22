@@ -24,6 +24,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.mock.http.MockHttpInputMessage
 import org.springframework.mock.web.MockHttpServletRequest
+import org.springframework.web.ErrorResponseException
 import org.springframework.web.servlet.resource.NoResourceFoundException
 
 /**
@@ -134,8 +135,8 @@ class GlobalExceptionHandlerLevelTest :
         }
 
         describe("상태 충돌은") {
-            it("제약 위반이 409 WARN + 스택이다 — 경합 아니면 데이터 버그라 스택은 필요하다") {
-                val response = handler.handleConflict(DataIntegrityViolationException("duplicate key"), request)
+            it("낙관적 락 실패가 409 WARN + 스택이다 — TransientDataAccessException 아래 있지만 503 이 아니다") {
+                val response = handler.handleConflict(OptimisticLockingFailureException("stale"), request)
 
                 response.statusCode shouldBe HttpStatus.CONFLICT
                 response.body.shouldNotBeNull().error.shouldNotBeNull().code shouldBe AppErrorType.CONFLICT.name
@@ -143,9 +144,20 @@ class GlobalExceptionHandlerLevelTest :
                 appender.list[0].throwableProxy.shouldNotBeNull()
             }
 
-            it("낙관적 락 실패도 409 다 — TransientDataAccessException 아래 있지만 503 이 아니다") {
-                handler.handleConflict(OptimisticLockingFailureException("stale"), request).statusCode shouldBe
-                    HttpStatus.CONFLICT
+            it("캐치올까지 온 제약 위반은 500 ERROR 다 — 경합은 발생 지점이 업무 예외로 바꾸고, 여기 온 것은 데이터 결함이다") {
+                val response = handler.handleException(DataIntegrityViolationException("null value in column"), request)
+
+                response.shouldNotBeNull().statusCode shouldBe HttpStatus.INTERNAL_SERVER_ERROR
+                appender.list[0].level shouldBe Level.ERROR
+            }
+        }
+
+        describe("Spring 이 정한 상태는") {
+            it("범용 코드가 없어도 그대로 낸다 — 406 을 400 으로 바꾸면 협상 실패와 잘못된 요청을 못 가른다") {
+                val response = handler.handleErrorResponse(ErrorResponseException(HttpStatus.NOT_ACCEPTABLE), request)
+
+                response.statusCode shouldBe HttpStatus.NOT_ACCEPTABLE
+                response.body.shouldNotBeNull().error.shouldNotBeNull().code shouldBe AppErrorType.BAD_REQUEST.name
             }
         }
     })

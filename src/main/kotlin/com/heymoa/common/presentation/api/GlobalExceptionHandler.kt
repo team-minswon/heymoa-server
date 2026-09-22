@@ -76,7 +76,6 @@ import jakarta.servlet.http.HttpServletRequest
 import org.slf4j.LoggerFactory
 import org.springframework.beans.TypeMismatchException
 import org.springframework.core.NestedExceptionUtils
-import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.dao.OptimisticLockingFailureException
 import org.springframework.dao.TransientDataAccessException
 import org.springframework.http.HttpStatusCode
@@ -312,10 +311,11 @@ class GlobalExceptionHandler {
     )
     fun handleErrorResponse(e: Exception, request: HttpServletRequest): ResponseEntity<AppResponse<Unit>> {
         val status = (e as ErrorResponse).statusCode
-        val errorType = AppErrorType.fromStatus(status)
         val line = line(e, status, request)
         if (status.is5xxServerError) log.warn(line) else log.info(line)
-        return ResponseEntity(AppResponse.error(errorType), errorType.status)
+        // 코드는 범용으로 접어도 상태는 Spring 이 정한 것을 그대로 낸다 — 406·422·429 를 400 으로
+        // 바꾸면 클라이언트가 협상 실패와 잘못된 요청을 못 가른다.
+        return ResponseEntity(AppResponse.error(AppErrorType.fromStatus(status)), status)
     }
 
     /**
@@ -336,12 +336,18 @@ class GlobalExceptionHandler {
     }
 
     /**
-     * 상태가 바뀌었다 — 제약 위반이 여기까지 온 것은 경합이거나 데이터 버그고, 낙관적 락 실패는
-     * 다른 요청이 먼저 썼다는 뜻이다. 둘 다 409 이고 스택은 남긴다. `OptimisticLockingFailureException`
-     * 이 `TransientDataAccessException` 계층 아래라 이 핸들러가 더 구체적이어야 503 에 안 먹힌다.
+     * 다른 요청이 먼저 썼다 — 409 이고 스택은 남긴다. `TransientDataAccessException` 계층 아래라
+     * 이 핸들러가 더 구체적이어야 503 에 안 먹힌다.
+     *
+     * `DataIntegrityViolationException` 은 **여기서 받지 않는다.** 유일 제약의 경합은 발생 지점이
+     * 업무 예외로 바꾼다(초대 중복, 세션 시작 등). 여기까지 온 제약 위반은 NOT NULL·외래 키처럼
+     * 우리 코드나 데이터의 결함이라 캐치올 500 + ERROR 가 맞다. 409 로 접으면 버그가 숨는다.
      */
-    @ExceptionHandler(DataIntegrityViolationException::class, OptimisticLockingFailureException::class)
-    fun handleConflict(e: Exception, request: HttpServletRequest): ResponseEntity<AppResponse<Unit>> {
+    @ExceptionHandler(OptimisticLockingFailureException::class)
+    fun handleConflict(
+        e: OptimisticLockingFailureException,
+        request: HttpServletRequest,
+    ): ResponseEntity<AppResponse<Unit>> {
         val errorType = AppErrorType.CONFLICT
         log.warn(line(e, errorType.status, request), e)
         return ResponseEntity(AppResponse.error(errorType), errorType.status)
