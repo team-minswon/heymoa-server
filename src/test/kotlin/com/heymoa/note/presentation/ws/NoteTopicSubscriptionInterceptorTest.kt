@@ -3,6 +3,7 @@ package com.heymoa.note.presentation.ws
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.note.domain.Note
+import com.heymoa.note.presentation.ws.dto.NoteSubscriptionRejectedMessage
 import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import io.kotest.core.spec.style.DescribeSpec
@@ -10,8 +11,10 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import org.springframework.messaging.Message
 import org.springframework.messaging.MessageChannel
+import org.springframework.messaging.simp.SimpMessagingTemplate
 import org.springframework.messaging.simp.stomp.StompCommand
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor
 import org.springframework.messaging.support.MessageBuilder
@@ -41,10 +44,12 @@ class NoteTopicSubscriptionInterceptorTest :
                     queueCapacity = 1_000,
                 ),
             )
+            val messagingTemplate = mockk<SimpMessagingTemplate>(relaxed = true)
             return Fixture(
-                NoteTopicSubscriptionInterceptor(noteAccessHandler, properties, channel),
+                NoteTopicSubscriptionInterceptor(noteAccessHandler, properties, channel, messagingTemplate),
                 noteAccessHandler,
                 channel,
+                messagingTemplate,
             )
         }
 
@@ -208,6 +213,66 @@ class NoteTopicSubscriptionInterceptorTest :
                 fixture.interceptor.preSend(first, fixture.channel) shouldBe first
                 fixture.interceptor.preSend(duplicate, fixture.channel) shouldBe null
                 fixture.interceptor.preSend(otherSession, fixture.channel) shouldBe otherSession
+            }
+
+            // **거절이 무음이었다.** 프레임만 버리면 클라이언트는 성공한 줄 알고, 그 침묵을
+            // 메우려고 화면에 30초 안전 폴링이 셋 깔렸다.
+            //
+            // ERROR 프레임은 못 쓴다 — Spring 이 그것을 쓴 뒤 세션을 닫아서, 노트 구독 하나가
+            // 거절되면 그 탭의 녹음까지 끊긴다.
+            it("멤버가 아니면 거절을 사용자 queue 로 알린다") {
+                val fixture = fixture()
+                every { fixture.noteAccessHandler.requireNoteMember(userId, noteId) } throws
+                    NoteNotFoundException()
+
+                fixture.interceptor.preSend(subscribe("session-1", "subscription-1"), fixture.channel) shouldBe null
+
+                verify(exactly = 1) {
+                    fixture.messagingTemplate.convertAndSendToUser(
+                        userId,
+                        NoteSubscriptionRejectedMessage.DESTINATION,
+                        NoteSubscriptionRejectedMessage(
+                            noteId = noteId,
+                            reason = NoteSubscriptionRejectedMessage.Reason.NOT_MEMBER,
+                        ),
+                    )
+                }
+            }
+
+            it("상한을 넘어도 거절을 알린다 — 이쪽은 잠시 뒤 다시 되는 거절이다") {
+                val fixture = fixture(maxSubscribersPerNote = 1)
+                fixture.interceptor.preSend(
+                    stompMessage(
+                        StompCommand.SUBSCRIBE,
+                        sessionId = "session-1",
+                        subscriptionId = "subscription-1",
+                        destination = "/topic/notes/$noteId",
+                        userId = userId,
+                    ),
+                    fixture.channel,
+                )
+
+                fixture.interceptor.preSend(
+                    stompMessage(
+                        StompCommand.SUBSCRIBE,
+                        sessionId = "session-2",
+                        subscriptionId = "subscription-2",
+                        destination = "/topic/notes/$noteId",
+                        userId = userId,
+                    ),
+                    fixture.channel,
+                ) shouldBe null
+
+                verify(exactly = 1) {
+                    fixture.messagingTemplate.convertAndSendToUser(
+                        userId,
+                        NoteSubscriptionRejectedMessage.DESTINATION,
+                        NoteSubscriptionRejectedMessage(
+                            noteId = noteId,
+                            reason = NoteSubscriptionRejectedMessage.Reason.TOO_MANY_SUBSCRIBERS,
+                        ),
+                    )
+                }
             }
 
             it("노트별 상한을 넘으면 새 구독을 드롭하고 UNSUBSCRIBE 뒤 자리를 돌려준다") {
@@ -453,6 +518,7 @@ class NoteTopicSubscriptionInterceptorTest :
         val interceptor: NoteTopicSubscriptionInterceptor,
         val noteAccessHandler: NoteAccessHandler,
         val channel: CapturingChannel,
+        val messagingTemplate: SimpMessagingTemplate,
     )
 
     private class CapturingChannel : MessageChannel {
