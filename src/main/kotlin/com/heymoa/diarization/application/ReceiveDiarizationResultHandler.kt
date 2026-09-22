@@ -5,6 +5,7 @@ import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.domain.DiarizationTurn
 import com.heymoa.diarization.domain.SpeakerLabel
 import com.heymoa.diarization.infra.pyannote.dto.DiarizationApiResult
+import com.heymoa.note.application.NoteRepository
 import com.heymoa.transcription.domain.CaptureContract
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
@@ -24,6 +25,7 @@ import java.time.Clock
 @Component
 class ReceiveDiarizationResultHandler(
     private val jobRepository: DiarizationJobRepository,
+    private val noteRepository: NoteRepository,
     private val turnRepository: DiarizationTurnRepository,
     private val planFactory: MergePlanFactory,
     private val mapSpeakers: MapSpeakersToSegmentsHandler,
@@ -34,11 +36,16 @@ class ReceiveDiarizationResultHandler(
 
     @Transactional
     fun receive(result: DiarizationApiResult): Boolean {
-        val job = jobRepository.findByProviderJobIdForUpdate(result.jobId) ?: run {
-            // 우리가 모르는 잡이다. 200 으로 답해 재전송을 멈춘다 — 재시도해도 결과가 같다
-            log.warn("모르는 화자 분리 잡의 결과입니다: providerJobId={}", result.jobId)
-            return false
-        }
+        // **잠그는 순서는 `회의 → 잡` 이다.** 노트 삭제가 회의를 잠근 뒤 잡을 cascade 로 지우는데,
+        // 여기서 잡을 먼저 잠그고 turn 을 넣으면(FK 가 회의 행을 잡는다) 둘이 서로 물린다.
+        val job = jobRepository.findNoteIdByProviderJobId(result.jobId)
+            ?.let { noteRepository.findByIdForUpdate(it) }
+            ?.let { jobRepository.findByProviderJobIdForUpdate(result.jobId) }
+            ?: run {
+                // 우리가 모르는 잡이다. 200 으로 답해 재전송을 멈춘다 — 재시도해도 결과가 같다
+                log.warn("모르는 화자 분리 잡의 결과입니다: providerJobId={}", result.jobId)
+                return false
+            }
         // **두 번째 도착은 정상이다.** 업체가 재전송하고, 워치독과 webhook 이 겹칠 수도 있다
         if (job.hasResult()) {
             log.info("이미 처리한 화자 분리 결과입니다: providerJobId={}, jobId={}", result.jobId, job.id)

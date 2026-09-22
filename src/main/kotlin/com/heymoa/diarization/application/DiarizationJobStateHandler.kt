@@ -53,20 +53,24 @@ class DiarizationJobStateHandler(
         }
     }
 
-    /** 합본이 S3 에 올라갔다. **여기서 죽으면 조립만 다시 한다** — 입력이 불변이라 같은 결과다. */
+    /**
+     * 합본이 S3 에 올라갔다. **여기서 죽으면 조립만 다시 한다** — 입력이 불변이라 같은 결과다.
+     *
+     * @return `false` 면 조립이 lease 를 넘겨 **남이 이미 다시 집었다.** 제출하면 두 번 낸다.
+     */
     @Transactional
-    fun recordMerged(jobId: String, key: String, samples: Long) {
-        jobRepository.findById(jobId)?.recordMerged(key, samples, resampled = false)
-    }
+    fun recordMerged(jobId: String, owner: String, key: String, samples: Long): Boolean =
+        jobRepository.recordMerged(jobId, owner, key, samples, clock.instant())
 
     /**
      * 업체가 받았다. **가장 급한 쓰기다** — 이 전에 죽으면 잡이 도는데 우리가 모르고,
      * 재개하면 다시 제출해서 **중복 과금**이 난다.
+     *
+     * @return `false` 면 남이 먼저 제출했거나 lease 를 가져갔다. 이번 제출의 결과는 못 받는다.
      */
     @Transactional
-    fun recordSubmitted(jobId: String, providerJobId: String) {
-        jobRepository.findById(jobId)?.recordSubmitted(providerJobId, clock.instant())
-    }
+    fun recordSubmitted(jobId: String, owner: String, providerJobId: String): Boolean =
+        jobRepository.recordSubmitted(jobId, owner, providerJobId, clock.instant())
 
     /** 사람이 이름을 달 차례로 보낸다. **실패해도 여기로 온다** — 안 그러면 회의가 영영 멈춘다. */
     @Transactional

@@ -1,5 +1,6 @@
 package com.heymoa.transcription.application
 
+import com.heymoa.transcription.application.dto.TranscriptionSessionRef
 import com.heymoa.transcription.domain.TranscriptionSession
 
 interface TranscriptionSessionRepository {
@@ -9,12 +10,18 @@ interface TranscriptionSessionRepository {
 
     fun findByIdForUpdate(id: String): TranscriptionSession?
 
+    /** 잠그기 전에 노트 id 만 얻는다. 엔티티를 실으면 잠근 뒤 재조회가 그 스냅샷을 돌려준다. */
+    fun findNoteIdById(id: String): String?
+
+    /** 조각 도착 시각을 ACTIVE 세션에만 쓴다. 엔티티를 싣지 않으므로 닫힌 세션을 되살리지 못한다. */
+    fun touchChunk(id: String, now: java.time.Instant)
+
     fun findOpenByNoteId(noteId: String): TranscriptionSession?
 
     fun findOpenByNoteIdForUpdate(noteId: String): TranscriptionSession?
 
     /** 조각이 [deadline] 이후로 안 온 ACTIVE 세션. 워치독이 읽는다. */
-    fun findActiveStale(deadline: java.time.Instant): List<TranscriptionSession>
+    fun findActiveStale(deadline: java.time.Instant): List<TranscriptionSessionRef>
 
     /** 회의 축 순서로. 세션 사이가 `PAUSE` 공백이고, 세션 안이 나머지 둘이다. */
     fun findAllByNoteIdOrderByStartedAt(noteId: String): List<TranscriptionSession>

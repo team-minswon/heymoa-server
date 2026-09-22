@@ -43,6 +43,7 @@ import java.net.URI
 import java.time.Clock
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
@@ -695,6 +696,41 @@ class TranscriptionStreamHandlerTest :
                 fixture.handler.sendKeepalives()
 
                 verify(exactly = 0) { fixture.connection.keepalive() }
+            }
+
+            // 재연결은 lock 을 최대 connectTimeout 만큼 잡는다. keepalive 가 그 lock 에 줄을 서면
+            // 한 세션의 재연결이 다른 모든 세션의 keepalive 를 멈춰 업체가 그쪽 연결을 닫는다
+            it("재연결 중인 세션의 lock 에 줄 서지 않고 다른 세션에 보낸다") {
+                val fixture = fixture(keepaliveIdleAfter = Duration.ZERO)
+                fixture.connect()
+                val otherSessionId = "0HZX2K7M9Q4AC"
+                every { fixture.lifecycle.requireConnectable(userId, otherSessionId) } returns noteId
+                every { fixture.lifecycle.activate(userId, otherSessionId) } returns
+                    ActivatedTranscriptionSession(otherSessionId, noteOffsetMs = 0)
+                val otherConnection = mockk<SonioxRealtimeTranscriptionConnection>(relaxed = true)
+                every { fixture.client.connect(any(), any(), capture(fixture.callback)) } returns otherConnection
+                fixture.handler.connect(userId, otherSessionId) {}
+                val reconnecting = CountDownLatch(1)
+                val release = CountDownLatch(1)
+                every { fixture.client.connect(any(), any(), any()) } answers {
+                    reconnecting.countDown()
+                    release.await(10, TimeUnit.SECONDS)
+                    mockk(relaxed = true)
+                }
+                val reconnect = CompletableFuture.runAsync {
+                    fixture.callback.captured(SonioxRealtimeTranscriptionEvent.Closed(1011, "upstream"))
+                }
+                reconnecting.await(10, TimeUnit.SECONDS) shouldBe true
+
+                try {
+                    CompletableFuture.runAsync { fixture.handler.sendKeepalives() }.get(500, TimeUnit.MILLISECONDS)
+                } finally {
+                    release.countDown()
+                    reconnect.get(10, TimeUnit.SECONDS)
+                }
+
+                verify(exactly = 1) { fixture.connection.keepalive() }
+                verify(exactly = 0) { otherConnection.keepalive() }
             }
 
             // 업체가 **스트림 전체 길이로 과금한다.** 끊긴 회의를 영영 붙잡으면 돈만 나간다

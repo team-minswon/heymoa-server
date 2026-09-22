@@ -14,6 +14,15 @@ interface DiarizationJobRepository {
 
     fun findByProviderJobIdForUpdate(providerJobId: String): DiarizationJob?
 
+    /** 잠그기 전에 노트 id 만 얻는다. 잠그는 순서가 회의 → 잡이라 잡을 먼저 실으면 안 된다. */
+    fun findNoteIdByProviderJobId(providerJobId: String): String?
+
+    /** lease 주인이 [owner] 이고 조립 중일 때만 쓴다. @return 썼으면 `true`. 남이 집었으면 `false` */
+    fun recordMerged(id: String, owner: String, key: String, samples: Long, now: Instant): Boolean
+
+    /** [recordMerged] 와 같은 조건에 더해 아직 제출 전일 때만 쓴다. 두 번째 제출은 기록되지 않는다. */
+    fun recordSubmitted(id: String, owner: String, providerJobId: String, now: Instant): Boolean
+
     /**
      * 집을 수 있는 잡 하나를 **CAS 로** 집는다.
      *
