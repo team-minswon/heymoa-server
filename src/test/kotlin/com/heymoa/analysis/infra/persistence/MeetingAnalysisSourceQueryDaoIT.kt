@@ -2,7 +2,6 @@ package com.heymoa.analysis.infra.persistence
 
 import com.heymoa.analysis.application.MeetingAnalysisSourceQueryDao
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
-import com.heymoa.proposal.application.TranscriptAnalysisRunQueryDao
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
 import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
@@ -28,7 +27,6 @@ import java.time.Duration
 class MeetingAnalysisSourceQueryDaoIT(
     private val dao: MeetingAnalysisSourceQueryDao,
     private val apply: ApplyTranscriptAnalysisRunService,
-    private val runDao: TranscriptAnalysisRunQueryDao,
     private val segments: TranscriptSegmentRepository,
     @Qualifier("taskScheduler") private val taskScheduler: ThreadPoolTaskScheduler,
     private val entityManagerFactory: EntityManagerFactory,
@@ -41,7 +39,7 @@ class MeetingAnalysisSourceQueryDaoIT(
         statistics.isStatisticsEnabled = true
         fun queriesToRead(runCount: Int): Long {
             val noteId = runs(runCount)
-            awaitPublished()
+            awaitKicks()
             val before = statistics.queryExecutionCount
             val runs = dao.findByNoteId(noteId).runs
             val queries = statistics.queryExecutionCount - before
@@ -99,9 +97,8 @@ class MeetingAnalysisSourceQueryDaoIT(
         return f.noteId
     }
 
-    /** apply 커밋 직후 발행 kick 이 풀에서 돈다. 그 질의가 셈에 섞이지 않게 끝나길 기다린다. */
-    private fun awaitPublished() = await().atMost(Duration.ofSeconds(10)).until {
-        taskScheduler.scheduledThreadPoolExecutor.let { it.activeCount == 0 && it.queue.isEmpty() } &&
-            runDao.findPublishBacklog().pending == 0L
+    /** apply 커밋 직후 발행 kick 이 스케줄러 풀에서 돈다. 그 질의가 셈에 섞이지 않게 풀이 비길 기다린다. */
+    private fun awaitKicks() = await().atMost(Duration.ofSeconds(10)).until {
+        taskScheduler.scheduledThreadPoolExecutor.let { it.activeCount == 0 && it.queue.isEmpty() }
     }
 }
