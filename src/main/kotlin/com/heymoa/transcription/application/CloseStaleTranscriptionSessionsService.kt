@@ -50,9 +50,9 @@ class CloseStaleTranscriptionSessionsService(
         // 같은 회의 둘을 다른 순서로 잡는 다른 경로(연동)와 서로 물린다. 조회가 순서를
         // 보장하지 않으므로 여기서 정렬한다 — 전역 순서는 한 곳만 지켜서는 성립하지 않는다.
         val stale = sessionRepository.findActiveStale(deadline).sortedBy { it.noteId }
-        stale.forEach { snapshot ->
-            val sessionId = requireNotNull(snapshot.id)
-            val note = noteRepository.findByIdForUpdate(snapshot.noteId) ?: return@forEach
+        stale.forEach { ref ->
+            val sessionId = ref.sessionId
+            val note = noteRepository.findByIdForUpdate(ref.noteId) ?: return@forEach
             val session = sessionRepository.findByIdForUpdate(sessionId) ?: return@forEach
             if (note.meetingStatus == MeetingStatus.ENDED) return@forEach
             // **stale 판정을 잠금 아래에서 다시 한다.** 목록은 잠그기 전에 떴다 — 그 사이

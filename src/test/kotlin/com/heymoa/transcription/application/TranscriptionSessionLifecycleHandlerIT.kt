@@ -2,8 +2,10 @@ package com.heymoa.transcription.application
 
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
+import com.heymoa.note.domain.RecordingSeal
 import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
@@ -15,6 +17,7 @@ import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaReposit
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.springframework.transaction.PlatformTransactionManager
 import java.time.Clock
 
 class TranscriptionSessionLifecycleHandlerIT(
@@ -23,6 +26,7 @@ class TranscriptionSessionLifecycleHandlerIT(
     private val noteJpaRepository: NoteJpaRepository,
     private val fixtures: Fixtures,
     private val clock: Clock,
+    private val transactionManager: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
     @Test
     fun `이미 종료된 회의의 READY 세션은 활성화를 거부한다`() {
@@ -107,6 +111,88 @@ class TranscriptionSessionLifecycleHandlerIT(
 
         assertThat(findNote(fixture.note).meetingStatus).isEqualTo(MeetingStatus.ENDED)
         assertThat(findSession(session).status).isEqualTo(TranscriptionSessionStatus.ACTIVE)
+    }
+
+    /**
+     * 회의 잠금에서 기다리는 동안 세션이 끝날 수 있다. 잠근 뒤 보는 세션이 **잠그기 전
+     * 스냅샷**이면 이미 끝난 세션을 다시 끝내거나, 스냅샷의 옛 상태로 덮어 되살린다.
+     */
+    @Test
+    fun `잠그기 전에 완료된 세션을 늦은 중단이 덮지 않는다`() {
+        val fixture = saveStartedFixture()
+        val session = saveActiveSession(fixture.note)
+
+        commitBehind(
+            transactionManager,
+            held = { lockNoteThenSession(fixture.note, session).complete(clock.instant()) },
+            blocked = {
+                handler.interrupt(requireNotNull(session.id), TranscriptionSessionEndReason.CLIENT_DISCONNECTED)
+            },
+        )
+
+        assertThat(findSession(session).status).isEqualTo(TranscriptionSessionStatus.COMPLETED)
+        assertThat(findSession(session).endReason).isNull()
+    }
+
+    @Test
+    fun `잠그기 전에 중단된 세션을 늦은 완료가 덮지 않는다`() {
+        val fixture = saveStartedFixture()
+        val session = saveActiveSession(fixture.note)
+
+        commitBehind(
+            transactionManager,
+            held = {
+                lockNoteThenSession(fixture.note, session)
+                    .interrupt(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, clock.instant())
+            },
+            blocked = { handler.complete(requireNotNull(session.id)) },
+        )
+
+        assertThat(findSession(session).status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
+    }
+
+    @Test
+    fun `잠그기 전에 중단된 세션을 봉인이 되살리지 않는다`() {
+        val fixture = saveStartedFixture()
+        val session = saveActiveSession(fixture.note)
+
+        commitBehind(
+            transactionManager,
+            held = {
+                lockNoteThenSession(fixture.note, session)
+                    .interrupt(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, clock.instant())
+            },
+            blocked = { handler.sealAudio(requireNotNull(session.id), 16_000, 16_000, 3, RecordingSeal.COMPLETE) },
+        )
+
+        val sealed = findSession(session)
+        assertThat(sealed.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
+        assertThat(sealed.audioSamples).isEqualTo(16_000)
+    }
+
+    /** 조각 시각 갱신은 잠그지 않고 읽는다. 그 읽기와 쓰기 사이에 워치독이 닫으면 닫힌 세션이 되살아난다. */
+    @Test
+    fun `중단 커밋 전에 읽은 조각 시각 갱신이 닫힌 세션을 되살리지 않는다`() {
+        val fixture = saveStartedFixture()
+        val session = saveActiveSession(fixture.note)
+
+        commitBehind(
+            transactionManager,
+            held = {
+                lockNoteThenSession(fixture.note, session)
+                    .interrupt(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, clock.instant())
+            },
+            blocked = { handler.touchChunk(requireNotNull(session.id)) },
+        )
+
+        val closed = findSession(session)
+        assertThat(closed.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
+        assertThat(closed.endedAt).isNotNull()
+    }
+
+    private fun lockNoteThenSession(note: Note, session: TranscriptionSession): TranscriptionSession {
+        noteJpaRepository.findByIdForUpdate(requireNotNull(note.id))
+        return requireNotNull(sessionJpaRepository.findByIdForUpdate(requireNotNull(session.id)))
     }
 
     private fun saveStartedFixture(): MemberWithNote = fixtures.memberWithNote().also {

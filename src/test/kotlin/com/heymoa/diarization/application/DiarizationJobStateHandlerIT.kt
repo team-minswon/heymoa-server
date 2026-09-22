@@ -78,8 +78,8 @@ class DiarizationJobStateHandlerIT(
     fun `제출한 잡은 lease 가 만료돼도 다시 안 집힌다`() {
         val job = readyJob()
         val claimed = requireNotNull(handler.claim())
-        handler.recordMerged(claimed.jobId, "notes/x/merged.flac", 16_000)
-        handler.recordSubmitted(claimed.jobId, "p-already-submitted")
+        handler.recordMerged(claimed.jobId, claimed.owner, "notes/x/merged.flac", 16_000)
+        handler.recordSubmitted(claimed.jobId, claimed.owner, "p-already-submitted")
         expireLease(claimed.jobId)
 
         assertThat(handler.claim()).isNull()
@@ -150,6 +150,27 @@ class DiarizationJobStateHandlerIT(
         assertThat(reloaded.leaseOwner).isEqualTo(second.owner)
     }
 
+    /**
+     * 조립이 lease 를 넘겨 다른 인스턴스가 다시 집은 뒤 늦게 돌아온 작업자가 제출까지 하면
+     * 둘 다 업체에 낸다. 나중에 쓴 `provider_job_id` 가 이기면 먼저 낸 잡의 결과는 영영 못 받는다.
+     */
+    @Test
+    fun `lease 를 잃은 작업자의 기록은 남이 집은 잡을 덮지 않는다`() {
+        readyJob()
+        val first = requireNotNull(handler.claim())
+        expireLease(first.jobId)
+        val second = requireNotNull(handler.claim())
+
+        assertThat(handler.recordMerged(first.jobId, first.owner, "notes/x/first.flac", 16_000)).isFalse()
+        assertThat(handler.recordSubmitted(first.jobId, first.owner, "p-first")).isFalse()
+
+        val reloaded = requireNotNull(jobRepository.findById(first.jobId))
+        assertThat(reloaded.providerJobId).isNull()
+        assertThat(reloaded.mergedS3Key).isNull()
+        assertThat(reloaded.stage).isEqualTo(DiarizationStage.ASSEMBLING)
+        assertThat(reloaded.leaseOwner).isEqualTo(second.owner)
+    }
+
     @Test
     fun `확인 대기로 보내면 lease 를 놓는다`() {
         readyJob()
@@ -165,9 +186,12 @@ class DiarizationJobStateHandlerIT(
 
     @Test
     fun `처리 성공 저장과 경합한 늦은 실패가 성공과 출처를 덮지 않습니다`() {
-        val job = readyJob()
+        val job = jobRepository.save(
+            DiarizationJob.create(requireNotNull(fixtures.noteOnly().id)).apply {
+                recordSubmitted("race-source", clock.instant())
+            },
+        )
         val jobId = requireNotNull(job.id)
-        handler.recordSubmitted(jobId, "race-source")
         val locked = CountDownLatch(1)
         val release = CountDownLatch(1)
         val failureStarted = CountDownLatch(1)

@@ -264,8 +264,10 @@ class TranscriptionStreamHandler(
         val idleAfter = properties.soniox.keepalive.idleAfter.toNanos()
         val maxIdle = properties.soniox.keepalive.maxIdle.toNanos()
         contexts.values.forEach { context ->
+            // 재연결은 lock 을 connectTimeout 만큼 잡는다. 그 lock 에 줄 서면 다른 세션의 keepalive 까지 멈춘다
+            if (context.reconnecting) return@forEach
             val connection = context.lock.withLock {
-                if (context.terminal || context.closing || context.reconnecting) return@withLock null
+                if (context.terminal || context.closing) return@withLock null
                 val idle = now - context.lastAudioAtNanos
                 if (idle < idleAfter || idle > maxIdle) return@withLock null
                 context.connection

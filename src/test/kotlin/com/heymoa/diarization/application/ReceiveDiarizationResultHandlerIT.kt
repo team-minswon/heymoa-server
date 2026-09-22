@@ -3,7 +3,9 @@ package com.heymoa.diarization.application
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationStage
 import com.heymoa.diarization.infra.pyannote.dto.DiarizationApiResult
+import com.heymoa.note.application.NoteRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.application.AudioObjectRepository
 import com.heymoa.transcription.application.TranscriptSegmentRepository
@@ -30,6 +32,7 @@ class ReceiveDiarizationResultHandlerIT(
     private val audio: AudioObjectRepository,
     private val transactionManager: PlatformTransactionManager,
     private val entityManager: EntityManager,
+    private val noteRepository: NoteRepository,
 ) : AbstractIntegrationTest() {
     @Test
     fun `저장 트랜잭션 실패는 라벨과 처리 출처와 성공을 함께 되돌립니다`() {
@@ -77,5 +80,46 @@ class ReceiveDiarizationResultHandlerIT(
         assertThat(reloaded.mappingResult).isNull()
         assertThat(segments.findByNoteIdAndId(noteId, segmentId)?.speakerLabel).isNull()
         assertThat(turns.countByJobId(requireNotNull(job.id))).isZero()
+    }
+
+    /**
+     * 노트 삭제는 노트를 잠근 뒤 잡을 cascade 로 지우고, 수신은 잡을 잠근 뒤 노트를 가리키는
+     * turn 을 넣는다. 잠그는 순서가 엇갈리면 둘이 서로 물려 한쪽이 교착으로 죽는다.
+     */
+    @Test
+    fun `노트 삭제와 결과 수신이 서로 물리지 않는다`() {
+        val at = Instant.parse("2026-09-01T00:00:00Z")
+        val noteId = requireNotNull(fixtures.noteOnly().id)
+        val session = sessions.save(TranscriptionSession.create(noteId, at.plusSeconds(600)))
+        session.activate(at, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+        sessions.save(session)
+        audio.save(
+            AudioObject.create(
+                requireNotNull(session.id),
+                0,
+                "test/audio.pcm",
+                20L * CaptureContract.SAMPLE_RATE * CaptureContract.BYTES_PER_SAMPLE,
+                "checksum",
+                0,
+                19,
+                0,
+            ),
+        )
+        jobs.save(DiarizationJob.create(noteId).apply { recordSubmitted("deadlock", at) })
+        val response = DiarizationApiResult(
+            "deadlock",
+            "succeeded",
+            DiarizationApiResult.Output(listOf(DiarizationApiResult.Turn("SPEAKER_00", 0.0, 3.0))),
+        )
+
+        commitBehind(
+            transactionManager,
+            held = { noteRepository.findByIdForUpdate(noteId) },
+            blocked = { assertThat(handler.receive(response)).isFalse() },
+            beforeCommit = { noteRepository.delete(requireNotNull(noteRepository.findById(noteId))) },
+        )
+
+        assertThat(noteRepository.findById(noteId)).isNull()
+        assertThat(jobs.findByNoteId(noteId)).isNull()
     }
 }

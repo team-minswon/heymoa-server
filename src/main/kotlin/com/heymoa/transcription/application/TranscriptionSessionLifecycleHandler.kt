@@ -42,9 +42,9 @@ class TranscriptionSessionLifecycleHandler(
 
     @Transactional(noRollbackFor = [TranscriptionSessionNotActiveException::class])
     fun activate(userId: String, sessionId: String): ActivatedTranscriptionSession {
-        val snapshot = sessionRepository.findById(sessionId)
+        val noteId = sessionRepository.findNoteIdById(sessionId)
             ?: throw TranscriptionSessionNotFoundException()
-        val note = noteAccessHandler.requireNoteMemberForUpdate(userId, snapshot.noteId)
+        val note = noteAccessHandler.requireNoteMemberForUpdate(userId, noteId)
         requireStarter(note, userId)
         val session = sessionRepository.findByIdForUpdate(sessionId)
             ?: throw TranscriptionSessionNotFoundException()
@@ -81,10 +81,15 @@ class TranscriptionSessionLifecycleHandler(
         }
     }
 
-    /** 워치독이 읽는 시각을 남긴다. 스트림 핸들러가 눌러서 부른다. */
+    /**
+     * 워치독이 읽는 시각을 남긴다. 스트림 핸들러가 눌러서 부른다.
+     *
+     * 잠그지 않는 대신 **ACTIVE 인 행만** 갱신한다. 엔티티를 읽어 쓰면 읽기와 쓰기 사이에
+     * 워치독이 닫은 세션을 스냅샷의 ACTIVE 로 되돌린다.
+     */
     @Transactional
     fun touchChunk(sessionId: String) {
-        sessionRepository.findById(sessionId)?.touchChunk(clock.instant())
+        sessionRepository.touchChunk(sessionId, clock.instant())
     }
 
     /**
@@ -106,8 +111,9 @@ class TranscriptionSessionLifecycleHandler(
         // **잠그는 순서는 `회의 → 세션` 이다.** 반대로 잡으면 워치독·복구와 엇갈린다 — 저쪽은
         // 노트를 잠그고 그다음 세션을 기다린다. 여기가 희생되면 예외가 삼켜져 **오디오 길이와
         // 봉인이 조용히 저장되지 않는다.** 노트 id 는 잠그지 않고 읽어서 얻는다(`complete` 와
-        // 같은 방법이다).
-        val noteId = sessionRepository.findById(sessionId)?.noteId ?: return
+        // 같은 방법이다). **id 만 읽는다** — 엔티티를 실으면 잠근 뒤 재조회가 그 스냅샷을 돌려줘
+        // 그 사이 닫힌 세션을 옛 상태로 덮는다.
+        val noteId = sessionRepository.findNoteIdById(sessionId) ?: return
         val note = noteRepository.findByIdForUpdate(noteId) ?: return
         val session = sessionRepository.findByIdForUpdate(sessionId) ?: return
         session.recordAudio(audioSamples, captureSpanSamples)
@@ -119,9 +125,9 @@ class TranscriptionSessionLifecycleHandler(
 
     @Transactional
     fun complete(sessionId: String): TranscriptionSessionResult {
-        val snapshot = sessionRepository.findById(sessionId)
+        val noteId = sessionRepository.findNoteIdById(sessionId)
             ?: throw TranscriptionSessionNotFoundException()
-        val note = noteRepository.findByIdForUpdate(snapshot.noteId)
+        val note = noteRepository.findByIdForUpdate(noteId)
             ?: throw TranscriptionSessionNotFoundException()
         val session = sessionRepository.findByIdForUpdate(sessionId)
             ?: throw TranscriptionSessionNotFoundException()
@@ -141,8 +147,8 @@ class TranscriptionSessionLifecycleHandler(
 
     @Transactional
     fun interrupt(sessionId: String, reason: TranscriptionSessionEndReason) {
-        val snapshot = sessionRepository.findById(sessionId) ?: return
-        val note = noteRepository.findByIdForUpdate(snapshot.noteId) ?: return
+        val noteId = sessionRepository.findNoteIdById(sessionId) ?: return
+        val note = noteRepository.findByIdForUpdate(noteId) ?: return
         val session = sessionRepository.findByIdForUpdate(sessionId) ?: return
         if (note.meetingStatus == MeetingStatus.ENDED || session.status.isTerminal()) return
         if (session.status == TranscriptionSessionStatus.READY ||

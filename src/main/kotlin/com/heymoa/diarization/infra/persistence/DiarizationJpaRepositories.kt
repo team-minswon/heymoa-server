@@ -6,6 +6,7 @@ import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.EntityGraph
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
+import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 import java.time.Instant
@@ -21,6 +22,48 @@ interface DiarizationJobJpaRepository : JpaRepository<DiarizationJob, String> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select j from DiarizationJob j where j.providerJobId = :providerJobId")
     fun findByProviderJobIdForUpdate(@Param("providerJobId") providerJobId: String): DiarizationJob?
+
+    @Query("select j.noteId from DiarizationJob j where j.providerJobId = :providerJobId")
+    fun findNoteIdByProviderJobId(@Param("providerJobId") providerJobId: String): String?
+
+    /**
+     * lease 주인이 아직 나이고 조립 중일 때만 쓴다. lease 를 넘겨 남이 다시 집은 뒤에 늦게 돌아온
+     * 작업자가 쓰면 남의 잡을 덮는다 — 특히 `provider_job_id` 를 덮으면 먼저 낸 잡의 결과를 영영 못 받는다.
+     */
+    @Modifying(clearAutomatically = true)
+    @Query(
+        """
+        update DiarizationJob j
+           set j.mergedS3Key = :key, j.mergedSamples = :samples, j.mergedResampled = false, j.updatedAt = :now
+         where j.id = :id and j.leaseOwner = :owner
+           and j.stage = com.heymoa.diarization.domain.DiarizationStage.ASSEMBLING
+        """,
+    )
+    fun recordMerged(
+        @Param("id") id: String,
+        @Param("owner") owner: String,
+        @Param("key") key: String,
+        @Param("samples") samples: Long,
+        @Param("now") now: Instant,
+    ): Int
+
+    @Modifying(clearAutomatically = true)
+    @Query(
+        """
+        update DiarizationJob j
+           set j.providerJobId = :providerJobId, j.submittedAt = :now, j.updatedAt = :now,
+               j.stage = com.heymoa.diarization.domain.DiarizationStage.SUBMITTED,
+               j.leaseOwner = null, j.leaseExpiresAt = null
+         where j.id = :id and j.leaseOwner = :owner and j.providerJobId is null
+           and j.stage = com.heymoa.diarization.domain.DiarizationStage.ASSEMBLING
+        """,
+    )
+    fun recordSubmitted(
+        @Param("id") id: String,
+        @Param("owner") owner: String,
+        @Param("providerJobId") providerJobId: String,
+        @Param("now") now: Instant,
+    ): Int
 
     /**
      * 집을 수 있는 잡 하나의 id. **`SKIP LOCKED` 가 있어야** 두 인스턴스가 같은 잡을 안 집는다.

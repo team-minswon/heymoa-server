@@ -88,7 +88,11 @@ class AssembleDiarizationJobService(
             feed = { pcm -> MergedAudioAssembler(source).assemble(plan, pcm) },
             use = { flac -> store.upload(key, flac) },
         )
-        state.recordMerged(claimed.jobId, key, samples)
+        if (!state.recordMerged(claimed.jobId, claimed.owner, key, samples)) {
+            // 조립이 lease 를 넘겨 남이 다시 집었다. 여기서 제출하면 같은 회의를 두 번 낸다
+            log.warn("lease 를 잃어 제출하지 않습니다: jobId={}, owner={}", claimed.jobId, claimed.owner)
+            return
+        }
         log.info(
             "합본 준비 완료: jobId={}, key={}, samples={}, elapsedMs={}",
             claimed.jobId,
@@ -109,7 +113,15 @@ class AssembleDiarizationJobService(
             ),
         )
         // **응답을 받은 다음 줄에서 쓴다.**
-        state.recordSubmitted(claimed.jobId, response.jobId)
+        if (!state.recordSubmitted(claimed.jobId, claimed.owner, response.jobId)) {
+            // 업체는 이미 받았다. 이 제출의 결과는 받을 곳이 없고 과금은 나간다 -- 사람이 봐야 한다
+            log.error(
+                "제출을 기록하지 못했습니다 -- 남이 먼저 제출했거나 lease 를 가져갔습니다: jobId={}, owner={}, providerJobId={}",
+                claimed.jobId,
+                claimed.owner,
+                response.jobId,
+            )
+        }
         log.info(
             "화자 분리 제출 완료: jobId={}, providerJobId={}, elapsedMs={}",
             claimed.jobId,

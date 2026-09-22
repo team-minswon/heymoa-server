@@ -4,6 +4,7 @@ import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.RecordingSeal
 import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptionSession
@@ -13,6 +14,7 @@ import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaReposit
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.transaction.PlatformTransactionManager
 import java.time.Clock
 import java.time.Instant
 
@@ -26,6 +28,7 @@ class CloseStaleTranscriptionSessionsServiceIT(
     @Autowired private val noteJpaRepository: NoteJpaRepository,
     @Autowired private val fixtures: Fixtures,
     @Autowired private val clock: Clock,
+    @Autowired private val transactionManager: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
     @Test
     fun `조각이 끊긴 지 오래된 세션을 닫고 회의를 멈춘다`() {
@@ -79,6 +82,31 @@ class CloseStaleTranscriptionSessionsServiceIT(
 
         val closed = requireNotNull(sessionJpaRepository.findById(requireNotNull(session.id)).orElse(null))
         assertThat(closed.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
+    }
+
+    /**
+     * 목록에 뜬 뒤 잠그기 전에 클라이언트가 정상 종료할 수 있다. 잠근 뒤 다시 판정하는데,
+     * 그 판정이 **잠그기 전 스냅샷**을 보면 완료된 세션을 중단으로 덮고 소리 길이까지 지운다.
+     */
+    @Test
+    fun `잠그기 전에 완료된 세션은 닫지 않는다`() {
+        val session = saveActiveSession(lastChunkAt = clock.instant().minusSeconds(600))
+        val sessionId = requireNotNull(session.id)
+
+        commitBehind(
+            transactionManager,
+            held = {
+                noteJpaRepository.findByIdForUpdate(session.noteId)
+                val completing = requireNotNull(sessionJpaRepository.findByIdForUpdate(sessionId))
+                completing.recordAudio(16_000, 16_000)
+                completing.complete(clock.instant())
+            },
+            blocked = { service() },
+        )
+
+        val reloaded = requireNotNull(sessionJpaRepository.findById(sessionId).orElse(null))
+        assertThat(reloaded.status).isEqualTo(TranscriptionSessionStatus.COMPLETED)
+        assertThat(reloaded.audioSamples).isEqualTo(16_000)
     }
 
     private fun saveActiveSession(

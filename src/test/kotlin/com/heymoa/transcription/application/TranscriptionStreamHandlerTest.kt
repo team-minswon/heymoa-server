@@ -43,6 +43,8 @@ import java.net.URI
 import java.time.Clock
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
@@ -695,6 +697,49 @@ class TranscriptionStreamHandlerTest :
                 fixture.handler.sendKeepalives()
 
                 verify(exactly = 0) { fixture.connection.keepalive() }
+            }
+
+            // 재연결은 lock 을 최대 connectTimeout 만큼 잡는다. keepalive 가 그 lock 에 줄을 서면
+            // 한 세션의 재연결이 다른 모든 세션의 keepalive 를 멈춰 업체가 그쪽 연결을 닫는다
+            it("재연결 중인 세션의 lock 에 줄 서지 않고 다른 세션에 보낸다") {
+                val fixture = fixture(keepaliveIdleAfter = Duration.ZERO)
+                fixture.connect()
+                val otherSessionId = "0HZX2K7M9Q4AC"
+                every { fixture.lifecycle.requireConnectable(userId, otherSessionId) } returns noteId
+                every { fixture.lifecycle.activate(userId, otherSessionId) } returns
+                    ActivatedTranscriptionSession(otherSessionId, noteOffsetMs = 0)
+                val otherConnection = mockk<SonioxRealtimeTranscriptionConnection>(relaxed = true)
+                every { fixture.client.connect(any(), any(), capture(fixture.callback)) } returns otherConnection
+                fixture.handler.connect(userId, otherSessionId) {}
+                val reconnecting = CountDownLatch(1)
+                val release = CountDownLatch(1)
+                every { fixture.client.connect(any(), any(), any()) } answers {
+                    reconnecting.countDown()
+                    release.await(10, TimeUnit.SECONDS)
+                    mockk(relaxed = true)
+                }
+                // **전용 스레드 둘을 쓴다.** `CompletableFuture.runAsync` 의 기본 풀(공용 ForkJoinPool)은
+                // 코어가 둘인 CI 러너에서 병렬도가 1 이라, 아래 재연결이 그 하나를 10초 점유하면
+                // keepalive 가 시작조차 못 하고 시한을 넘긴다 — 줄을 서서가 아니라 못 떠서 빨개진다.
+                val threads = Executors.newFixedThreadPool(2)
+                val reconnect = CompletableFuture.runAsync({
+                    fixture.callback.captured(SonioxRealtimeTranscriptionEvent.Closed(1011, "upstream"))
+                }, threads)
+                reconnecting.await(10, TimeUnit.SECONDS) shouldBe true
+
+                try {
+                    // 줄을 서면 위 `release` 가 풀릴 때까지(10초) 멈춘다. 그보다 짧고, 느린 CI 에서도
+                    // 정상 경로가 넘지 않을 만큼은 긴 값이어야 한다.
+                    CompletableFuture.runAsync({ fixture.handler.sendKeepalives() }, threads)
+                        .get(5, TimeUnit.SECONDS)
+                } finally {
+                    release.countDown()
+                    reconnect.get(10, TimeUnit.SECONDS)
+                    threads.shutdownNow()
+                }
+
+                verify(exactly = 1) { fixture.connection.keepalive() }
+                verify(exactly = 0) { otherConnection.keepalive() }
             }
 
             // 업체가 **스트림 전체 길이로 과금한다.** 끊긴 회의를 영영 붙잡으면 돈만 나간다

@@ -20,6 +20,15 @@ class DiarizationJobRepositoryImpl(private val jpa: DiarizationJobJpaRepository)
     override fun findByProviderJobIdForUpdate(providerJobId: String): DiarizationJob? =
         jpa.findByProviderJobIdForUpdate(providerJobId)
 
+    override fun findNoteIdByProviderJobId(providerJobId: String): String? =
+        jpa.findNoteIdByProviderJobId(providerJobId)
+
+    override fun recordMerged(id: String, owner: String, key: String, samples: Long, now: Instant): Boolean =
+        jpa.recordMerged(id, owner, key, samples, now) == 1
+
+    override fun recordSubmitted(id: String, owner: String, providerJobId: String, now: Instant): Boolean =
+        jpa.recordSubmitted(id, owner, providerJobId, now) == 1
+
     /**
      * id 를 native 로 집고 엔티티는 다시 읽는다. **`SKIP LOCKED` 는 JPQL 에 없다** — 그것을
      * 포기하면 인스턴스 둘이 같은 잡에 줄을 서고, 앞이 끝날 때까지 뒤가 통째로 멈춘다.

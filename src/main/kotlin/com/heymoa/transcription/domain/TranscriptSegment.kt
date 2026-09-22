@@ -6,11 +6,14 @@ import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.Id
 import jakarta.persistence.Table
+import org.hibernate.annotations.DynamicUpdate
 import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
 
 @Entity
 @Table(name = "transcript_segments")
+// 화자를 붙일 때 행마다 text 와 tokens jsonb 를 다시 보내지 않으려는 것이다. 바뀐 열은 speaker_label 하나다
+@DynamicUpdate
 class TranscriptSegment private constructor(
     @Column(length = 13, nullable = false)
     val transcriptionSessionId: String,

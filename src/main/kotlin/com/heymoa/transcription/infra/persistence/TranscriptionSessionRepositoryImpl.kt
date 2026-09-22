@@ -1,6 +1,7 @@
 package com.heymoa.transcription.infra.persistence
 
 import com.heymoa.transcription.application.TranscriptionSessionRepository
+import com.heymoa.transcription.application.dto.TranscriptionSessionRef
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import org.springframework.data.repository.findByIdOrNull
@@ -18,6 +19,12 @@ class TranscriptionSessionRepositoryImpl(
     override fun findByIdForUpdate(id: String): TranscriptionSession? =
         transcriptionSessionJpaRepository.findByIdForUpdate(id)
 
+    override fun findNoteIdById(id: String): String? = transcriptionSessionJpaRepository.findNoteIdById(id)
+
+    override fun touchChunk(id: String, now: java.time.Instant) {
+        transcriptionSessionJpaRepository.touchChunk(id, now)
+    }
+
     override fun findOpenByNoteId(noteId: String): TranscriptionSession? =
         transcriptionSessionJpaRepository.findFirstByNoteIdAndStatusIn(
             noteId,
@@ -30,7 +37,7 @@ class TranscriptionSessionRepositoryImpl(
             OPEN_STATUSES,
         )
 
-    override fun findActiveStale(deadline: java.time.Instant): List<TranscriptionSession> =
+    override fun findActiveStale(deadline: java.time.Instant): List<TranscriptionSessionRef> =
         transcriptionSessionJpaRepository.findActiveStale(deadline)
 
     override fun findAllByNoteIdOrderByStartedAt(noteId: String): List<TranscriptionSession> =
