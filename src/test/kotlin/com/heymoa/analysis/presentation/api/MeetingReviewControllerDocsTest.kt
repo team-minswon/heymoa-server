@@ -39,6 +39,7 @@ import com.heymoa.project.domain.KnowledgeReference
 import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.support.docs.ASSIGNEE_IMAGE
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
@@ -162,7 +163,7 @@ class MeetingReviewControllerDocsTest : AbstractDocsTest() {
         )
         every { assignees.resolve(any()) } returns mapOf(
             Assignee.user(DocsFixtures.MEMBER_ID) to
-                ResolvedAssignee.Person(AssigneeType.USER, DocsFixtures.MEMBER_ID, "민수"),
+                ResolvedAssignee.Person(AssigneeType.USER, DocsFixtures.MEMBER_ID, "민수", ASSIGNEE_IMAGE),
         )
     }
 

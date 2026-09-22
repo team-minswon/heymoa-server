@@ -500,30 +500,11 @@ object OpenApi3Normalizer {
     private fun schemaRef(name: String): ObjectNode =
         jsonMapper.createObjectNode().put(REF, "#/components/schemas/$name")
 
-    private fun candidateRevisionReferenceSchema(): ObjectNode = jsonMapper.createObjectNode().apply {
-        put("title", "CandidateRevisionReference")
-        put("type", "object")
-        putArray("required").add("candidateId").add("revision")
-        put("additionalProperties", false)
-        putObject("properties").apply {
-            putObject("candidateId")
-                .put("type", "string")
-                .put("pattern", DocsFixtures.TSID_PATTERN)
-                .put("example", "0K9GVJT2C4Q2B")
-            putObject("revision")
-                .put("type", "integer")
-                .put("format", "int64")
-                .put("minimum", 1)
-                .put("example", 9)
-        }
-    }
-
     private fun normalizeAnalysisCandidateLedgerSchemas(root: ObjectNode) {
         val schemas = root.objectNode("components").objectNode("schemas")
         schemas.set("AnalysisCandidateEvidenceLink", analysisCandidateEvidenceLinkSchema())
         schemas.set("AnalysisCandidateLedgerEntry", analysisCandidateLedgerEntrySchema())
         schemas.set("AnalysisCandidateLedger", analysisCandidateLedgerSchema())
-        schemas.set("CandidateRevisionReference", candidateRevisionReferenceSchema())
 
         val contextData = schemas.path("InternalNoteContextResponse").path("properties").path("data") as? ObjectNode
         val contextProperties = contextData?.path("properties") as? ObjectNode
@@ -533,19 +514,6 @@ object OpenApi3Normalizer {
             required.removeAll()
             kept.forEach(required::add)
         }
-
-        replaceSourceCandidateArrays(schemas)
-    }
-
-    private fun replaceSourceCandidateArrays(node: JsonNode) {
-        if (node !is ObjectNode) return
-        (node.path("properties") as? ObjectNode)?.path("sourceCandidates")?.let { sourceCandidates ->
-            if (sourceCandidates is ObjectNode) {
-                sourceCandidates.put("type", "array")
-                sourceCandidates.set("items", schemaRef("CandidateRevisionReference"))
-            }
-        }
-        node.properties().forEach { (_, child) -> replaceSourceCandidateArrays(child) }
     }
 
     private fun analysisCandidateLedgerSchema(): ObjectNode = jsonMapper.createObjectNode().apply {

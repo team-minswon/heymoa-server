@@ -61,6 +61,18 @@ class NoteAccessHandlerTest :
                 }
             }
 
+            it("검증이 읽은 프로젝트를 노트와 함께 돌려준다") {
+                // 이것이 없던 동안 화면은 워크스페이스를 알려고 프로젝트를 한 번 더 조회했다.
+                val note = mockk<Note> { every { this@mockk.projectId } returns projectId }
+                val project = mockk<Project> { every { this@mockk.workspaceId } returns workspaceId }
+                every { noteRepository.findById(noteId) } returns note
+                every { projectRepository.findById(projectId) } returns project
+                every { memberRepository.findByWorkspaceIdAndUserId(workspaceId, userId) } returns mockk()
+
+                handler.requireNoteWithProject(userId, noteId) shouldBe
+                    NoteAccessHandler.NoteWithProject(note, project)
+            }
+
             it("수정 접근은 비관적 락으로 노트를 조회한다") {
                 val note = mockk<Note> { every { this@mockk.projectId } returns projectId }
                 val project = mockk<Project> { every { this@mockk.workspaceId } returns workspaceId }

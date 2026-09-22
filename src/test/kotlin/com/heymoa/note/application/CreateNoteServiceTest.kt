@@ -5,6 +5,7 @@ import com.heymoa.note.application.dto.NoteParticipantInfo
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.NoteParticipant
+import com.heymoa.project.domain.Project
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every
@@ -33,7 +34,11 @@ class CreateNoteServiceTest :
                     every { updatedAt } returns now
                     every { meetingStatus } returns MeetingStatus.IN_PROGRESS
                 }
-                every { accessHandler.requireProjectMember(command.userId, command.projectId) } returns mockk()
+                val project = mockk<Project> {
+                    every { workspaceId } returns "0HZX2K7M9Q4AW"
+                    every { name } returns "출시"
+                }
+                every { accessHandler.requireProjectMember(command.userId, command.projectId) } returns project
                 every { repository.save(capture(noteSlot)) } returns saved
                 val participantSlot = slot<List<NoteParticipant>>()
                 every { participantRepository.saveAll(capture(participantSlot)) } returns emptyList()
@@ -55,6 +60,9 @@ class CreateNoteServiceTest :
                 // 만든 사람이 참여자로 함께 저장된다.
                 participantSlot.captured.map { it.userId } shouldBe listOf(command.userId)
                 result.participants.map { it.userId } shouldBe listOf(command.userId)
+                // 접근 검증이 읽은 프로젝트에서 그대로 나온다. 이 둘 때문에 화면이 조회를 한 번 더 사지 않는다.
+                result.workspaceId shouldBe "0HZX2K7M9Q4AW"
+                result.projectName shouldBe "출시"
             }
         }
     })

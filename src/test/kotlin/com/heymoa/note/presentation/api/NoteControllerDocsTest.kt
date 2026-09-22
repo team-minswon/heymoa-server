@@ -441,38 +441,51 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         instantField("$prefix.updatedAt", "노트 수정 시각"),
     )
 
-    private fun noteResponseFields(prefix: String): List<FieldDescriptor> = baseNoteFields(prefix) + listOf(
-        fieldWithPath("$prefix.meetingStatus").description("회의 상태").docsField(
-            type = JsonFieldType.STRING,
-            example = "IN_PROGRESS",
-            enumValues = MeetingStatus.entries.map { it.name },
-        ),
-        instantField(
-            "$prefix.meetingStartedAt",
-            "최초 ACTIVE 전사 세션의 시작 시각 (한 번도 ACTIVE가 아니면 null)",
-            nullable = true,
-        ),
-        recordedDurationField("$prefix.recordedDurationMs", 6_500),
-        instantField(
-            "$prefix.activeSessionStartedAt",
-            "현재 ACTIVE 전사 세션의 시작 시각 (READY 또는 활성 세션이 없으면 null)",
-            nullable = true,
-        ),
-    ) + meetingStartedByFields(prefix) + participantFields(prefix)
+    /**
+     * 노트 상세만 싣는다. 목록은 `NoteListProjection` 이 따로 서고 그쪽에는 이 둘이 없다 —
+     * 목록을 워크스페이스 단위로 세우는 일이 별건이라 한꺼번에 넓히지 않았다.
+     */
+    private fun noteScopeFields(prefix: String): List<FieldDescriptor> = listOf(
+        tsidField("$prefix.workspaceId", "워크스페이스의 13자리 TSID", DocsFixtures.WORKSPACE_ID),
+        fieldWithPath("$prefix.projectName")
+            .description("프로젝트 이름. 노트 하나만 받은 화면이 프로젝트를 다시 조회하지 않게 싣는다")
+            .docsField(JsonFieldType.STRING, example = DocsFixtures.PROJECT_NAME, minLength = 1, maxLength = 100),
+    )
 
-    private fun notStartedNoteResponseFields(prefix: String): List<FieldDescriptor> = baseNoteFields(prefix) + listOf(
-        fieldWithPath("$prefix.meetingStatus").description("회의 상태").docsField(
-            type = JsonFieldType.STRING,
-            example = "NOT_STARTED",
-            enumValues = MeetingStatus.entries.map { it.name },
-        ),
-        nullableInstantField("$prefix.meetingStartedAt", "최초 ACTIVE 전사 세션의 시작 시각 (한 번도 ACTIVE가 아니면 null)"),
-        recordedDurationField("$prefix.recordedDurationMs", 0),
-        nullableInstantField(
-            "$prefix.activeSessionStartedAt",
-            "현재 ACTIVE 전사 세션의 시작 시각 (READY 또는 활성 세션이 없으면 null)",
-        ),
-    ) + meetingStartedByFields(prefix, parentIsNull = true) + participantFields(prefix)
+    private fun noteResponseFields(prefix: String): List<FieldDescriptor> = baseNoteFields(prefix) +
+        noteScopeFields(prefix) + listOf(
+            fieldWithPath("$prefix.meetingStatus").description("회의 상태").docsField(
+                type = JsonFieldType.STRING,
+                example = "IN_PROGRESS",
+                enumValues = MeetingStatus.entries.map { it.name },
+            ),
+            instantField(
+                "$prefix.meetingStartedAt",
+                "최초 ACTIVE 전사 세션의 시작 시각 (한 번도 ACTIVE가 아니면 null)",
+                nullable = true,
+            ),
+            recordedDurationField("$prefix.recordedDurationMs", 6_500),
+            instantField(
+                "$prefix.activeSessionStartedAt",
+                "현재 ACTIVE 전사 세션의 시작 시각 (READY 또는 활성 세션이 없으면 null)",
+                nullable = true,
+            ),
+        ) + meetingStartedByFields(prefix) + participantFields(prefix)
+
+    private fun notStartedNoteResponseFields(prefix: String): List<FieldDescriptor> = baseNoteFields(prefix) +
+        noteScopeFields(prefix) + listOf(
+            fieldWithPath("$prefix.meetingStatus").description("회의 상태").docsField(
+                type = JsonFieldType.STRING,
+                example = "NOT_STARTED",
+                enumValues = MeetingStatus.entries.map { it.name },
+            ),
+            nullableInstantField("$prefix.meetingStartedAt", "최초 ACTIVE 전사 세션의 시작 시각 (한 번도 ACTIVE가 아니면 null)"),
+            recordedDurationField("$prefix.recordedDurationMs", 0),
+            nullableInstantField(
+                "$prefix.activeSessionStartedAt",
+                "현재 ACTIVE 전사 세션의 시작 시각 (READY 또는 활성 세션이 없으면 null)",
+            ),
+        ) + meetingStartedByFields(prefix, parentIsNull = true) + participantFields(prefix)
 
     private fun noteListResponseFields(prefix: String): List<FieldDescriptor> = baseNoteFields(prefix) + listOf(
         fieldWithPath("$prefix.meetingStatus").description("회의 상태").docsField(
@@ -613,6 +626,8 @@ class NoteControllerDocsTest : AbstractDocsTest() {
     private fun noteResult() = NoteResult(
         DocsFixtures.NOTE_ID,
         DocsFixtures.PROJECT_ID,
+        DocsFixtures.WORKSPACE_ID,
+        DocsFixtures.PROJECT_NAME,
         DocsFixtures.NOTE_TITLE,
         DocsFixtures.OCCURRED_AT,
         DocsFixtures.OCCURRED_AT,
@@ -627,6 +642,8 @@ class NoteControllerDocsTest : AbstractDocsTest() {
     private fun notStartedNoteResult() = NoteResult(
         DocsFixtures.NOTE_ID,
         DocsFixtures.PROJECT_ID,
+        DocsFixtures.WORKSPACE_ID,
+        DocsFixtures.PROJECT_NAME,
         DocsFixtures.NOTE_TITLE,
         DocsFixtures.OCCURRED_AT,
         DocsFixtures.OCCURRED_AT,

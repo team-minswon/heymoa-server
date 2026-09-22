@@ -7,6 +7,8 @@ import java.time.Instant
 data class NoteResponse(
     val noteId: String,
     val projectId: String,
+    val workspaceId: String,
+    val projectName: String,
     val title: String,
     val createdAt: Instant,
     val updatedAt: Instant,
@@ -21,6 +23,8 @@ data class NoteResponse(
         fun from(result: NoteResult): NoteResponse = NoteResponse(
             result.noteId,
             result.projectId,
+            result.workspaceId,
+            result.projectName,
             result.title,
             result.createdAt,
             result.updatedAt,

@@ -17,6 +17,7 @@ import com.heymoa.project.application.dto.UpdateProjectTaskCommand
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeItemNotFoundException
 import com.heymoa.project.domain.KnowledgeTaskStatus
+import com.heymoa.support.docs.ASSIGNEE_IMAGE
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
@@ -170,7 +171,7 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
                 1,
                 "배포 체크리스트를 만든다",
                 KnowledgeTaskStatus.OPEN,
-                ResolvedAssignee.Person(AssigneeType.USER, member, "민수"),
+                ResolvedAssignee.Person(AssigneeType.USER, member, "민수", ASSIGNEE_IMAGE),
                 due,
                 null,
                 member,
@@ -414,7 +415,7 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
         1,
         "배포 체크리스트를 만든다",
         KnowledgeTaskStatus.OPEN,
-        ResolvedAssignee.Person(AssigneeType.USER, member, "민수"),
+        ResolvedAssignee.Person(AssigneeType.USER, member, "민수", ASSIGNEE_IMAGE),
         due,
     )
 

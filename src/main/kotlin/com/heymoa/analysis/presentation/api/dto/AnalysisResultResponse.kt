@@ -1,6 +1,5 @@
 package com.heymoa.analysis.presentation.api.dto
 
-import com.fasterxml.jackson.annotation.JsonInclude
 import com.heymoa.analysis.application.dto.AnalysisResultView
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.domain.MeetingItemKind
@@ -30,15 +29,7 @@ data class AnalysisResultResponse(
 
     data class SectionResponse(val kind: MeetingItemKind, val items: List<ItemResponse>)
 
-    data class ItemResponse(
-        val itemId: String,
-        val content: String,
-        val evidence: List<EvidenceResponse>,
-        @field:JsonInclude(JsonInclude.Include.NON_EMPTY)
-        val sourceCandidates: List<SourceCandidateResponse>,
-    )
-
-    data class SourceCandidateResponse(val candidateId: String, val revision: Long)
+    data class ItemResponse(val itemId: String, val content: String, val evidence: List<EvidenceResponse>)
 
     data class EvidenceResponse(val segmentId: String, val text: String, val startedAtMs: Long)
 
@@ -56,9 +47,6 @@ data class AnalysisResultResponse(
                             content = item.content,
                             evidence = item.evidence.map {
                                 EvidenceResponse(it.segmentId, it.text, it.startedAtMs)
-                            },
-                            sourceCandidates = item.sourceCandidates.map {
-                                SourceCandidateResponse(it.candidateId, it.revision)
                             },
                         )
                     },

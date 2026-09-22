@@ -59,12 +59,6 @@ class OpenApi3NormalizerTest {
                       type: object
                       required: [candidateLedger]
                       properties: {candidateLedger: {type: object}}
-                AnalysisItem:
-                  type: object
-                  properties:
-                    sourceCandidates:
-                      type: array
-                      items: {type: object}
             """.trimIndent(),
         )
 
@@ -114,9 +108,6 @@ class OpenApi3NormalizerTest {
         assertThat(
             schemas.at("/InternalNoteContextResponse/properties/data/properties/candidateLedger/${'$'}ref").asString(),
         ).isEqualTo("#/components/schemas/AnalysisCandidateLedger")
-        assertThat(schemas.at("/AnalysisItem/properties/sourceCandidates/items/${'$'}ref").asString())
-            .isEqualTo("#/components/schemas/CandidateRevisionReference")
-        assertThat(schemas.at("/CandidateRevisionReference/properties/revision/minimum").asInt()).isEqualTo(1)
     }
 
     @Test

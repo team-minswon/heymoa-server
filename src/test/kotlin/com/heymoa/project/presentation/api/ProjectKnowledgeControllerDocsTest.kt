@@ -34,6 +34,7 @@ import com.heymoa.project.domain.ProjectSummaryGeneration
 import com.heymoa.project.domain.ProjectSummarySuccess
 import com.heymoa.proposal.domain.ProposalKey
 import com.heymoa.proposal.domain.ProposalKind
+import com.heymoa.support.docs.ASSIGNEE_IMAGE
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
@@ -83,7 +84,7 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
         "확정된 할 일",
         true,
         KnowledgeTaskStatus.OPEN,
-        ResolvedAssignee.Person(AssigneeType.USER, DocsFixtures.MEMBER_ID, "민수"),
+        ResolvedAssignee.Person(AssigneeType.USER, DocsFixtures.MEMBER_ID, "민수", ASSIGNEE_IMAGE),
         LocalDate.parse("2026-09-18"),
         listOf(DocsFixtures.SEGMENT_ID),
     )

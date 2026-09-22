@@ -65,7 +65,7 @@ class UpdateProjectTaskServiceIT(
         assertThat(history.last().changedBy).isEqualTo(f.userId)
         assertThat(history.last().taskStatus).isEqualTo(KnowledgeTaskStatus.COMPLETED)
         assertThat(history.last().assignee)
-            .isEqualTo(ResolvedAssignee.Person(AssigneeType.USER, f.userId, f.user.name))
+            .isEqualTo(ResolvedAssignee.Person(AssigneeType.USER, f.userId, f.user.name, f.user.image))
     }
 
     @Test
@@ -95,7 +95,9 @@ class UpdateProjectTaskServiceIT(
         val result = update(command(f, taskId, 1, KnowledgeTaskStatus.OPEN, Assignee.user(f.userId)))
 
         assertThat(result.revision).isEqualTo(1)
-        assertThat(result.assignee).isEqualTo(ResolvedAssignee.Person(AssigneeType.USER, f.userId, f.user.name))
+        assertThat(
+            result.assignee,
+        ).isEqualTo(ResolvedAssignee.Person(AssigneeType.USER, f.userId, f.user.name, f.user.image))
         assertThat(knowledge.findTask(f.projectId, taskId)?.assignee).isEqualTo(label)
         assertThat(approvalVersion(f)).isEqualTo(before)
     }

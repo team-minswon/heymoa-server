@@ -6,7 +6,6 @@ import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.domain.MeetingItem
 import com.heymoa.analysis.domain.MeetingItemEvidence
 import com.heymoa.analysis.domain.MeetingItemKind
-import com.heymoa.analysis.domain.MeetingItemSourceCandidate
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.domain.TranscriptSegment
@@ -15,7 +14,6 @@ import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Instant
 
 class AnalysisJobQueryDaoIT(
@@ -23,7 +21,6 @@ class AnalysisJobQueryDaoIT(
     private val analysisJobJpaRepository: AnalysisJobJpaRepository,
     private val meetingItemJpaRepository: MeetingItemJpaRepository,
     private val meetingItemEvidenceJpaRepository: MeetingItemEvidenceJpaRepository,
-    private val meetingItemSourceCandidateJpaRepository: MeetingItemSourceCandidateJpaRepository,
     private val transcriptionSessionJpaRepository: TranscriptionSessionJpaRepository,
     private val transcriptSegmentJpaRepository: TranscriptSegmentJpaRepository,
     private val fixtures: Fixtures,
@@ -67,10 +64,6 @@ class AnalysisJobQueryDaoIT(
         meetingItemEvidenceJpaRepository.saveAndFlush(
             MeetingItemEvidence.create(requireNotNull(withEvidence.id), segmentId, 0),
         )
-        meetingItemSourceCandidateJpaRepository.saveAndFlush(
-            MeetingItemSourceCandidate.create(requireNotNull(withEvidence.id), "0K9GVJT2C4Q2B", 9, 0),
-        )
-
         val view = queryDao.findLatestResultByNoteId(noteId)
 
         val overview = requireNotNull(view).sections.single { it.kind == MeetingItemKind.OVERVIEW }
@@ -78,8 +71,6 @@ class AnalysisJobQueryDaoIT(
         assertThat(overview.items[0].evidence.single().text).isEqualTo("그럼 결제 쪽부터 보죠")
         assertThat(overview.items[0].evidence.single().startedAtMs).isEqualTo(252_000)
         assertThat(overview.items[1].evidence).isEmpty()
-        assertThat(jacksonObjectMapper().writeValueAsString(overview.items[0]))
-            .contains("\"sourceCandidates\":[{\"candidateId\":\"0K9GVJT2C4Q2B\",\"revision\":9}]")
     }
 
     private fun saveSegment(noteId: String): String {

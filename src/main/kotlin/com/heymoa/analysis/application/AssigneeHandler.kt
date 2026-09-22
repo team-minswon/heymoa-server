@@ -21,7 +21,7 @@ class AssigneeHandler(
     private val notes: NoteAccessHandler,
 ) {
     /**
-     * 담당마다 조회 시점의 모양입니다. 사람은 이름을 붙입니다. 회의 라벨은 그 노트에서 그 라벨의 발화마다 발화별 지정 → 라벨 지정 순으로
+     * 담당마다 조회 시점의 모양입니다. 사람은 이름과 사진을 붙입니다. 회의 라벨은 그 노트에서 그 라벨의 발화마다 발화별 지정 → 라벨 지정 순으로
      * 참여자를 찾아, 모두 한 참여자면 그 계정·임시 참여자로, 아니면 노트·라벨 그대로 내립니다. 지워진 사람은 결과에서 빠집니다.
      */
     fun resolve(assignees: Collection<Assignee>): Map<Assignee, ResolvedAssignee> {
@@ -34,12 +34,12 @@ class AssigneeHandler(
             val owner = effective[assignee.id to requireNotNull(assignee.label)]?.singleOrNull()?.let { owners[it] }
             owner?.let { it.userId?.let(Assignee::user) ?: it.guestId?.let(Assignee::guest) }
         }
-        val names = names(distinct.filter { it.person } + labelPeople.values.filterNotNull())
+        val faces = faces(distinct.filter { it.person } + labelPeople.values.filterNotNull())
         return distinct.mapNotNull { assignee ->
             val resolved = if (assignee.person) {
-                person(assignee, names)
+                person(assignee, faces)
             } else {
-                labelPeople[assignee]?.let { person(it, names) }
+                labelPeople[assignee]?.let { person(it, faces) }
                     ?: ResolvedAssignee.SpeakerLabel(assignee.id, requireNotNull(assignee.label))
             }
             resolved?.let { assignee to it }
@@ -59,26 +59,34 @@ class AssigneeHandler(
 
     /** 검토 항목의 담당. 노트가 속한 워크스페이스로 [assignable] 을 봅니다. */
     fun assignableOnNote(userId: String, noteId: String, assignee: Assignee): Boolean {
-        val projectId = notes.requireNoteMember(userId, noteId).projectId
-        return assignable(notes.requireProjectMember(userId, projectId).workspaceId, noteId, assignee)
+        val workspaceId = notes.requireNoteWithProject(userId, noteId).project.workspaceId
+        return assignable(workspaceId, noteId, assignee)
     }
 
-    private fun person(assignee: Assignee, names: Map<Assignee, String>): ResolvedAssignee? =
-        names[assignee]?.let { ResolvedAssignee.Person(assignee.type, assignee.id, it) }
+    private fun person(assignee: Assignee, faces: Map<Assignee, Face>): ResolvedAssignee? =
+        faces[assignee]?.let { ResolvedAssignee.Person(assignee.type, assignee.id, it.name, it.image) }
 
-    private fun names(people: Collection<Assignee>): Map<Assignee, String> {
+    /**
+     * 이름과 함께 사진도 담는다. `findAllByIdIn` 이 이미 [com.heymoa.user.domain.User] 를
+     * 통째로 읽고 있어서 조회가 늘지 않는다 — 버리던 열을 안 버릴 뿐이다.
+     *
+     * 임시 참여자는 사진이 없다. `workspace_guests` 에 열이 없어서이지 계정이 사진을 안 올려서가 아니다.
+     */
+    private fun faces(people: Collection<Assignee>): Map<Assignee, Face> {
         val userIds = people.filter { it.type == AssigneeType.USER }.map { it.id }.toSet()
         val guestIds = people.filter { it.type == AssigneeType.GUEST }.map { it.id }.toSet()
-        val userNames = if (userIds.isEmpty()) {
+        val userFaces = if (userIds.isEmpty()) {
             emptyList()
         } else {
-            users.findAllByIdIn(userIds).map { Assignee.user(requireNotNull(it.id)) to it.name }
+            users.findAllByIdIn(userIds).map { Assignee.user(requireNotNull(it.id)) to Face(it.name, it.image) }
         }
-        val guestNames = if (guestIds.isEmpty()) {
+        val guestFaces = if (guestIds.isEmpty()) {
             emptyList()
         } else {
-            guests.findAllByIdIn(guestIds).map { Assignee.guest(requireNotNull(it.id)) to it.displayName }
+            guests.findAllByIdIn(guestIds).map { Assignee.guest(requireNotNull(it.id)) to Face(it.displayName, null) }
         }
-        return (userNames + guestNames).toMap()
+        return (userFaces + guestFaces).toMap()
     }
+
+    private data class Face(val name: String, val image: String?)
 }
