@@ -1,15 +1,24 @@
 package com.heymoa.config
 
+import com.zaxxer.hikari.HikariConfig
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotContain
+import io.kotest.matchers.longs.shouldBeLessThan
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import org.springframework.boot.env.YamlPropertySourceLoader
 import org.springframework.core.env.EnumerablePropertySource
 import org.springframework.core.io.ClassPathResource
+import tools.jackson.databind.ObjectMapper
+import java.io.File
 
 private const val ON_PROFILE = "spring.config.activate.on-profile"
+
+/** `\u0024{키}` 에서 키를 뽑는다. 기본값(`:`)이 붙은 것은 부르는 쪽이 거른다. */
+private val SCHEDULED_PLACEHOLDER = "[Ss]tring = \"" + Regex.escape("\\\u0024{") + "([^}]+)}\""
+private val ENV_PLACEHOLDER = Regex(Regex.escape("\u0024{") + "([A-Z][A-Z0-9_]*)}")
 
 internal fun documents(): List<Map<String, Any?>> = YamlPropertySourceLoader()
     .load("application.yml", ClassPathResource("application.yml"))
@@ -46,13 +55,67 @@ class ApplicationYamlTest :
         describe("공통 문서는") {
             val common = documents().single { it[ON_PROFILE] == null }
 
-            it("Hikari 대기와 누수 감지를 기본값보다 짧게 둔다") {
-                common["spring.datasource.hikari.connection-timeout"] shouldBe 5000
-                common["spring.datasource.hikari.leak-detection-threshold"] shouldBe 60000
+            // **HikariCP 는 범위를 벗어난 값에 안 던진다.** `validateNumerics()` 가 경고 한 줄을
+            // 남기고 조용히 대체한다 -- 누수 감지는 2초 미만이거나 `maxLifetime` 을 넘으면 **꺼지고**,
+            // 대기는 250ms 미만이면 30초로 되돌아간다. 숫자를 되읽으면 그 조용한 무력화를 못 본다.
+            // 그래서 값이 아니라 Hikari 가 검증한 **결과**를 본다.
+            it("Hikari 가 대기와 누수 감지를 조용히 되돌리지 않는다") {
+                val config = HikariConfig().apply {
+                    jdbcUrl = "jdbc:postgresql://검사용/없음"
+                    connectionTimeout = (common["spring.datasource.hikari.connection-timeout"] as Int).toLong()
+                    leakDetectionThreshold =
+                        (common["spring.datasource.hikari.leak-detection-threshold"] as Int).toLong()
+                }
+
+                config.validate()
+
+                // 0 이면 Hikari 가 껐다는 뜻이다
+                config.leakDetectionThreshold shouldNotBe 0L
+                // 기본값 30초로 되돌아갔으면 풀 고갈이 그만큼 늦게 드러난다
+                config.connectionTimeout shouldBeLessThan 30_000L
             }
 
             it("Redis 명령 타임아웃을 둔다") {
                 common["spring.data.redis.timeout"] shouldBe "2s"
+            }
+        }
+
+        // **여기가 APP-670 이 다시 올 자리다.** 기동에서만 풀리는 것을 검사가 못 보는 모양이
+        // 저장소에 셋 있었다 -- 리스너 애너테이션(이제 덮였다), 아래 둘이 남는다. 둘 다 파일을
+        // 읽어 집합 차만 보므로 컨텍스트를 안 띄우고 컨텍스트 캐시를 안 가른다.
+        describe("기동에서만 풀리는 것은") {
+            // `@EnableScheduling` 이 `@Profile("!test")` 라, 검사에는 `@Scheduled` 를 읽는
+            // 후처리기 자체가 없다. 기본값 없는 placeholder 는 운영 기동에서
+            // `Could not resolve placeholder` 로 처음 드러난다. `TranscriptAnalysisPublishProperties`
+            // 도 이 키를 안 받으므로 지금 지키는 것이 아무것도 없다.
+            it("기본값 없는 @Scheduled 주기를 공통 문서가 전부 준다") {
+                val common = documents().single { it[ON_PROFILE] == null }
+                val declared = File("src/main/kotlin").walkTopDown()
+                    .filter { it.extension == "kt" }
+                    .flatMap { Regex(SCHEDULED_PLACEHOLDER).findAll(it.readText()) }
+                    .map { it.groupValues[1] }
+                    .filterNot { it.contains(':') } // 기본값이 붙은 것은 안 지켜도 뜬다
+                    .toSet()
+
+                (declared - common.keys) shouldBe emptySet()
+            }
+
+            // `application-test.yml` 이 같은 자리를 값으로 덮으므로, 공통 문서에 새 필수
+            // 환경변수를 더하고 검사 yml 에 값만 채우면 **검사는 전부 초록이고 운영만 죽는다.**
+            it("기본값 없는 환경변수를 taskdef 가 전부 준다") {
+                val required = ENV_PLACEHOLDER
+                    .findAll(File("src/main/resources/application.yml").readText())
+                    .map { it.groupValues[1] }
+                    .toSet()
+                val container = ObjectMapper()
+                    .readTree(File("deploy/ecs/taskdef.json"))
+                    .path("containerDefinitions")[0]
+                val supplied = listOf("environment", "secrets")
+                    .flatMap { field -> container.path(field).toList() }
+                    .map { entry -> entry.path("name").asString() }
+                    .toSet()
+
+                (required - supplied) shouldBe emptySet()
             }
         }
 

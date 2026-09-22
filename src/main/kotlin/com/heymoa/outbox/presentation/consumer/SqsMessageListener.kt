@@ -35,8 +35,12 @@ class SqsMessageListener(consumers: List<MessageConsumer>) {
     // 큐를 더 받으려면 메서드를 더한다 -- `@SqsListener` 가 컴파일 시점 애너테이션이라
     // 설정을 돌며 만들 수가 없다. `heymoa-media` 는 소비자가 생기는 APP-591 이 연다
     // 소비자가 행 잠금과 Hikari 커넥션을 SES 왕복 내내 쥔다. 기본 10 = 풀 10 이라 이 큐 하나가
-    // DB 를 통째로 비울 수 있다
-    @SqsListener("\${aws.sqs.queues.outbound}", maxConcurrentMessages = "2")
+    // DB 를 통째로 비울 수 있다.
+    //
+    // **둘을 같이 줄인다.** `maxMessagesPerPoll` 기본값이 10 이라 동시성만 낮추면
+    // spring-cloud-aws 가 기동에서 `IllegalArgumentException` 을 던진다 (APP-670 에서 운영 배포가
+    // 이것으로 롤백됐다). 검사는 값이 아니라 두 값의 관계를 본다.
+    @SqsListener("\${aws.sqs.queues.outbound}", maxConcurrentMessages = "2", maxMessagesPerPoll = "2")
     fun outbound(message: OutboxMessage) = dispatch(Destination.OUTBOUND, message)
 
     private fun dispatch(destination: String, message: OutboxMessage) {
