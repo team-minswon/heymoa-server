@@ -177,7 +177,17 @@ class NoteAgendaControllerDocsTest : AbstractDocsTest() {
                 .content("""{"content":" "}"""),
         ).andDocumentError(400, "BAD_REQUEST", "createNoteAgenda_BadRequest", "사전 안건 생성", listOf(noteParameter()))
 
-        for (content in listOf("　", "가".repeat(NoteAgenda.MAX_CONTENT_LENGTH + 1))) {
+        // **안건은 저장 전에 정규화하지 않는다.** 이름·제목과 달리 받은 값이 그대로 컬럼에 들어가므로
+        // 길이를 **원문 기준**으로 막아야 한다. `trim()` 뒤 길이로 재면 공백 하나 붙은 상한값이
+        // DTO 를 통과해 DB 에서 터지고, 그건 400 이 아니라 500 + ERROR 다.
+        for (
+        content in listOf(
+            "　",
+            "\u00A0",
+            "가".repeat(NoteAgenda.MAX_CONTENT_LENGTH + 1),
+            " " + "가".repeat(NoteAgenda.MAX_CONTENT_LENGTH),
+        )
+        ) {
             mockMvc.perform(
                 post(agendas, note).contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
                     .content("""{"content":"$content"}"""),

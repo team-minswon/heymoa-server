@@ -20,6 +20,12 @@ import kotlin.reflect.KClass
  *
  * 비어 있는지는 이 제약이 안 본다. 그건 [NormalizedNotBlank] 의 몫이고, 설명처럼 비어도 되는
  * 필드에는 그것을 안 붙인다.
+ *
+ * ### 쓰면 안 되는 자리
+ *
+ * **도메인이 정규화하지 않고 받은 값을 그대로 저장하는 필드**에는 쓰지 않는다. 거기서는 컬럼
+ * 상한이 곧 원문 상한이라 표준 `@Size` 가 맞다. 이것을 쓰면 공백 하나 붙은 상한값이 DTO 를
+ * 통과해 DB 쓰기에서 터지고, 400 이어야 할 것이 500 이 된다 — `NoteAgenda` 가 그런 자리다.
  */
 @Target(AnnotationTarget.FIELD, AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.RUNTIME)

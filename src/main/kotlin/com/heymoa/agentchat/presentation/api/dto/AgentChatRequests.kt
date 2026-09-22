@@ -3,11 +3,12 @@ package com.heymoa.agentchat.presentation.api.dto
 import com.heymoa.agentchat.application.dto.CreateAgentChatCommand
 import com.heymoa.agentchat.domain.AgentChat
 import com.heymoa.common.presentation.api.validation.NormalizedNotBlank
+import com.heymoa.common.presentation.api.validation.TrimmedSize
 import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.Size
 
 /** 어느 워크스페이스인지는 **경로가 말한다**(`/v1/workspaces/{workspaceId}/agent-chats`). */
-data class CreateAgentChatRequest(@field:Size(max = AgentChat.MAX_TITLE_LENGTH) val title: String? = null) {
+data class CreateAgentChatRequest(@field:TrimmedSize(max = AgentChat.MAX_TITLE_LENGTH) val title: String? = null) {
     fun toCommand(): CreateAgentChatCommand = CreateAgentChatCommand(title = title)
 }
 
