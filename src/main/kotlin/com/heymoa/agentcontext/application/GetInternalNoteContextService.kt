@@ -3,11 +3,16 @@ package com.heymoa.agentcontext.application
 import com.heymoa.agentcontext.application.dto.InternalNoteContextResult
 import com.heymoa.analysis.application.AnalysisCandidateLedgerSnapshotFactory
 import com.heymoa.analysis.application.AnalysisJobQueryDao
+import com.heymoa.analysis.application.AssigneeHandler
 import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
 import com.heymoa.analysis.application.MeetingReviewRepository
 import com.heymoa.analysis.application.MeetingSummaryReader
 import com.heymoa.analysis.application.dto.AnalysisResultView
+import com.heymoa.analysis.application.dto.ResolvedAssignee
+import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.MeetingItemKind
+import com.heymoa.diarization.application.SpeakerAssignmentRepository
+import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.note.application.exception.NoteNotFoundException
 import com.heymoa.project.application.MeetingApprovalResultQueryDao
 import com.heymoa.project.application.ProjectKnowledgeRepository
@@ -15,6 +20,7 @@ import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.proposal.application.AnalysisCandidateLedgerQueryDao
 import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.transcription.application.TranscriptQueryDao
+import com.heymoa.transcription.application.dto.TranscriptSegmentProjection
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -32,14 +38,19 @@ class GetInternalNoteContextService(
     private val knowledge: ProjectKnowledgeRepository,
     private val candidateLedgerQueryDao: AnalysisCandidateLedgerQueryDao,
     private val candidateLedgerSnapshotFactory: AnalysisCandidateLedgerSnapshotFactory,
+    private val assignees: AssigneeHandler,
+    private val speakerAssignments: SpeakerAssignmentRepository,
+    private val participants: NoteParticipantRepository,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Transactional(readOnly = true)
     operator fun invoke(noteId: String): InternalNoteContextResult {
         val note = internalAgentContextQueryDao.findNoteHeaderById(noteId) ?: throw NoteNotFoundException()
-        val transcript = transcriptQueryDao.findAllByNoteId(noteId).map {
-            InternalNoteContextResult.TranscriptLine(text = it.text, startMs = it.startedAtMs)
+        val segments = transcriptQueryDao.findAllByNoteId(noteId)
+        val speakerOf = speakerNames(noteId, segments)
+        val transcript = segments.map {
+            InternalNoteContextResult.TranscriptLine(text = it.text, startMs = it.startedAtMs, speaker = speakerOf(it))
         }
         // 구형 분석이 성공한 노트는 그 결과를, 새 흐름 노트는 검토본을 싣는다. 검토본은 분석이 성공해야 생긴다.
         val analysis = analysisJobQueryDao.findLatestSucceededResultByNoteId(noteId)?.let { legacy(it) }
@@ -75,9 +86,22 @@ class GetInternalNoteContextService(
         val approvalId = review.approvalId
         val promoted = approvalId?.let(approvals::find)?.items.orEmpty()
             .associate { it.review.itemId to it.approved.itemId }
-        val actionItems = included.filter { it.kind == ProposalKind.ACTION_ITEM }.joinToString("\n") { item ->
+        val lines = included.filter { it.kind == ProposalKind.ACTION_ITEM }.map { item ->
             val task = promoted[item.itemId]?.let { knowledge.findTask(projectId, it) }
-            if (task == null) "- ${item.content}" else "- ${task.content} (${task.taskStatus.label()})"
+            if (task == null) {
+                TaskLine(item.content, item.assignee, item.due?.toString(), null)
+            } else {
+                TaskLine(task.content, task.assignee, task.due?.toString(), task.taskStatus.label())
+            }
+        }
+        val resolved = assignees.resolve(lines.mapNotNull { it.assignee })
+        val actionItems = lines.joinToString("\n") { line ->
+            val details = listOfNotNull(
+                line.assignee?.let { resolved[it] }?.let { "담당 ${it.displayName()}" },
+                line.due?.let { "기한 $it" },
+                line.status,
+            )
+            if (details.isEmpty()) "- ${line.content}" else "- ${line.content} (${details.joinToString(", ")})"
         }
         return InternalNoteContextResult.AnalysisSummary(
             overview = requests.findLatestByNoteId(noteId)?.callbackBody?.let(summaries::overview).orEmpty(),
@@ -85,6 +109,36 @@ class GetInternalNoteContextService(
             decisions = included.filter { it.kind == ProposalKind.DECISION }.joinToString("\n") { "- ${it.content}" },
             pendingApproval = approvalId == null,
         )
+    }
+
+    private data class TaskLine(val content: String, val assignee: Assignee?, val due: String?, val status: String?)
+
+    private fun ResolvedAssignee.displayName() = when (this) {
+        is ResolvedAssignee.Person -> name
+        is ResolvedAssignee.SpeakerLabel -> "화자 $label"
+    }
+
+    /** 발화별 지정 → 라벨 지정 순으로 참여자를 찾아 이름으로 풉니다. 지정이 없는 라벨은 「화자 X」, 라벨이 없는 줄은 null 입니다. */
+    private fun speakerNames(
+        noteId: String,
+        segments: List<TranscriptSegmentProjection>,
+    ): (TranscriptSegmentProjection) -> String? {
+        val byLabel = speakerAssignments.findAssignedByNoteId(noteId).associate { it.speakerLabel to it.participantId }
+        val participantIds = (segments.mapNotNull { it.assignedParticipantId } + byLabel.values.filterNotNull()).toSet()
+        val people = if (participantIds.isEmpty()) {
+            emptyMap()
+        } else {
+            participants.findAllByIdIn(participantIds).mapNotNull { p ->
+                val person = p.userId?.let(Assignee::user) ?: p.guestId?.let(Assignee::guest)
+                person?.let { requireNotNull(p.id) to it }
+            }.toMap()
+        }
+        val names = assignees.resolve(people.values)
+        return { segment ->
+            val participantId = segment.assignedParticipantId ?: segment.speakerLabel?.let { byLabel[it] }
+            participantId?.let { people[it] }?.let { names[it]?.displayName() }
+                ?: segment.speakerLabel?.let { "화자 $it" }
+        }
     }
 
     private fun KnowledgeTaskStatus.label() = when (this) {
