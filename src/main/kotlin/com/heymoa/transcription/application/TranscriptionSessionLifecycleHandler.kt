@@ -2,6 +2,7 @@ package com.heymoa.transcription.application
 
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.event.NoteAudioSealedAfterMeetingEndEvent
 import com.heymoa.note.application.event.NoteRecordingStartedEvent
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.MeetingStatus
@@ -158,11 +159,16 @@ class TranscriptionSessionLifecycleHandler(
         val noteId = sessionRepository.findNoteIdById(sessionId) ?: return
         val note = noteRepository.findByIdForUpdate(noteId) ?: return
         val session = sessionRepository.findByIdForUpdate(sessionId) ?: return
+        val wasUnsealed = session.audioSamples == null
+        val firstRetainedAudio = !note.audioRetained && audioSamples > 0
         session.recordAudio(audioSamples, captureSpanSamples)
         if (finalChunkSeq != null) session.recordFinalChunkSeq(finalChunkSeq)
         // 소리가 하나라도 남았으면 노트에 표시한다. 이 값이 false 면 PRO-32 가 조립할 것이 없다.
         if (audioSamples > 0) note.markAudioRetained()
         note.seal(seal)
+        if (note.meetingStatus == MeetingStatus.ENDED && (wasUnsealed || firstRetainedAudio)) {
+            eventPublisher.publishEvent(NoteAudioSealedAfterMeetingEndEvent(noteId))
+        }
     }
 
     @Transactional

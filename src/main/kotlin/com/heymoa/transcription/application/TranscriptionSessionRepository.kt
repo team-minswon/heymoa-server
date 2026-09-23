@@ -24,6 +24,12 @@ interface TranscriptionSessionRepository {
     /** 조각이 [deadline] 이후로 안 온 ACTIVE 세션. 워치독이 읽는다. */
     fun findActiveStale(deadline: java.time.Instant): List<TranscriptionSessionRef>
 
+    /** 회의 종료로 닫혔지만 스트림이 마지막 오디오 길이를 아직 확정하지 않은 세션. */
+    fun hasUnsealedMeetingEndedSession(noteId: String): Boolean
+
+    /** 스트림이 돌아오지 않아 정산 상한을 넘긴 세션. */
+    fun findUnsealedMeetingEndedBefore(deadline: java.time.Instant): List<TranscriptionSessionRef>
+
     /** 회의 축 순서로. 세션 사이가 `PAUSE` 공백이고, 세션 안이 나머지 둘이다. */
     fun findAllByNoteIdOrderByStartedAt(noteId: String): List<TranscriptionSession>
 

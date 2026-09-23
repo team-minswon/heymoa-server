@@ -56,6 +56,22 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
     )
     fun findActiveStale(deadline: Instant): List<TranscriptionSessionRef>
 
+    @Query(
+        "select count(s) > 0 from TranscriptionSession s " +
+            "where s.noteId = :noteId " +
+            "and s.endReason = com.heymoa.transcription.domain.TranscriptionSessionEndReason.MEETING_ENDED " +
+            "and s.audioSamples is null",
+    )
+    fun hasUnsealedMeetingEndedSession(noteId: String): Boolean
+
+    @Query(
+        "select new com.heymoa.transcription.application.dto.TranscriptionSessionRef(s.id, s.noteId) " +
+            "from TranscriptionSession s " +
+            "where s.endReason = com.heymoa.transcription.domain.TranscriptionSessionEndReason.MEETING_ENDED " +
+            "and s.audioSamples is null and s.endedAt < :deadline",
+    )
+    fun findUnsealedMeetingEndedBefore(deadline: Instant): List<TranscriptionSessionRef>
+
     /**
      * 이 노트에서 이미 끝난 세션들의 **길이 합**. 다음 세션의 회의 축 원점이다.
      *

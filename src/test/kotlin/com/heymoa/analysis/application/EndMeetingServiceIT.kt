@@ -2,6 +2,8 @@ package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.analysis.application.exception.MeetingNotStartedException
+import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
+import com.heymoa.diarization.application.DiarizationJobRepository
 import com.heymoa.note.application.GetNoteService
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
@@ -12,6 +14,7 @@ import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.transcription.application.SettleTimedOutMeetingAudioHandler
 import com.heymoa.transcription.application.TranscriptionSessionLifecycleHandler
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
 import com.heymoa.transcription.domain.AudioObject
@@ -20,6 +23,7 @@ import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
+import com.heymoa.transcription.presentation.scheduler.SettleTimedOutMeetingAudioScheduler
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -38,8 +42,13 @@ class EndMeetingServiceIT(
     private val service: EndMeetingService,
     private val getNoteService: GetNoteService,
     private val lifecycleHandler: TranscriptionSessionLifecycleHandler,
+    private val settleTimedOutAudio: SettleTimedOutMeetingAudioHandler,
+    private val settleTimedOutAudioScheduler: SettleTimedOutMeetingAudioScheduler,
+    private val analysisFlow: ReadMeetingAnalysisFlowHandler,
+    private val analysisRequests: RequestMeetingAnalysisHandler,
     private val sessionJpaRepository: TranscriptionSessionJpaRepository,
     private val audioObjectJpaRepository: com.heymoa.transcription.infra.persistence.AudioObjectJpaRepository,
+    private val diarizationJobRepository: DiarizationJobRepository,
     private val noteJpaRepository: NoteJpaRepository,
     private val fixtures: Fixtures,
     private val clock: Clock,
@@ -230,6 +239,124 @@ class EndMeetingServiceIT(
         service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id))
 
         assertThat(findNote(fixture).audioRetained).isFalse()
+    }
+
+    @Test
+    fun `종료 뒤에 첫 오디오가 저장되고 봉인되면 화자 분리 잡을 한 번 만든다`() {
+        val fixture = fixtures.memberWithNote()
+        startMeeting(fixture)
+        val noteId = requireNotNull(fixture.note.id)
+        val session = TranscriptionSession.create(
+            noteId,
+            requireNotNull(fixture.user.id),
+            clock.instant().plusSeconds(60),
+        ).also { it.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT) }
+        sessionJpaRepository.saveAndFlush(session)
+        val sessionId = requireNotNull(session.id)
+
+        service(requireNotNull(fixture.user.id), noteId)
+        assertThat(findNote(fixture).audioRetained).isFalse()
+        assertThat(diarizationJobRepository.findByNoteId(noteId)).isNull()
+        assertThat(analysisFlow(noteId)).isEqualTo(MeetingAnalysisFlowStatus.DIARIZING)
+        assertThat(analysisRequests.request(noteId)).isNull()
+
+        // 다른 인스턴스의 스트림 버퍼가 회의 종료 뒤에 S3와 DB로 flush되는 순서.
+        audioObjectJpaRepository.saveAndFlush(
+            AudioObject.create(
+                transcriptionSessionId = sessionId,
+                objectSeq = 0,
+                s3Key = "audio/late.pcm",
+                bytes = 32_000,
+                checksum = "sha256:late",
+                firstChunkSeq = 0,
+                lastChunkSeq = 1,
+                captureStartSamples = 0,
+            ),
+        )
+        lifecycleHandler.sealAudio(sessionId, 16_000, 16_000, null, RecordingSeal.TRUNCATED)
+
+        assertThat(findNote(fixture).audioRetained).isTrue()
+        val jobId = requireNotNull(diarizationJobRepository.findByNoteId(noteId)?.id)
+        lifecycleHandler.sealAudio(sessionId, 16_000, 16_000, null, RecordingSeal.TRUNCATED)
+        assertThat(diarizationJobRepository.findByNoteId(noteId)?.id).isEqualTo(jobId)
+    }
+
+    @Test
+    fun `종료된 스트림이 돌아오지 않으면 정산 시간 초과로 분석 대기를 푼다`() {
+        val fixture = fixtures.memberWithNote()
+        startMeeting(fixture)
+        val noteId = requireNotNull(fixture.note.id)
+        val session = TranscriptionSession.create(
+            noteId,
+            requireNotNull(fixture.user.id),
+            clock.instant().plusSeconds(60),
+        ).also { it.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT) }
+        sessionJpaRepository.saveAndFlush(session)
+        val sessionId = requireNotNull(session.id)
+
+        service(requireNotNull(fixture.user.id), noteId)
+        assertThat(analysisFlow(noteId)).isEqualTo(MeetingAnalysisFlowStatus.DIARIZING)
+
+        settleTimedOutAudio.settle(noteId, sessionId, clock.instant().plusSeconds(1))
+
+        assertThat(sessionJpaRepository.findById(sessionId).orElseThrow().audioSamples).isZero()
+        assertThat(analysisFlow(noteId)).isEqualTo(MeetingAnalysisFlowStatus.NOT_REQUESTED)
+        assertThat(diarizationJobRepository.findByNoteId(noteId)).isNull()
+
+        audioObjectJpaRepository.saveAndFlush(
+            AudioObject.create(
+                transcriptionSessionId = sessionId,
+                objectSeq = 0,
+                s3Key = "audio/after-timeout.pcm",
+                bytes = 32_000,
+                checksum = "sha256:after-timeout",
+                firstChunkSeq = 0,
+                lastChunkSeq = 1,
+                captureStartSamples = 0,
+            ),
+        )
+        lifecycleHandler.sealAudio(sessionId, 16_000, 16_000, null, RecordingSeal.TRUNCATED)
+        assertThat(findNote(fixture).audioRetained).isTrue()
+        assertThat(diarizationJobRepository.findByNoteId(noteId)).isNotNull()
+    }
+
+    @Test
+    fun `예약 정산은 오래된 미봉인 종료 세션만 한 번 처리한다`() {
+        val fixture = fixtures.memberWithNote()
+        startMeeting(fixture)
+        val noteId = requireNotNull(fixture.note.id)
+        val oldTime = clock.instant().minusSeconds(180)
+        val session = TranscriptionSession.create(
+            noteId,
+            requireNotNull(fixture.user.id),
+            clock.instant().plusSeconds(60),
+        ).also {
+            it.activate(oldTime, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+            it.interrupt(TranscriptionSessionEndReason.MEETING_ENDED, oldTime.plusSeconds(1))
+        }
+        sessionJpaRepository.saveAndFlush(session)
+        fixture.note.endMeeting(oldTime.plusSeconds(1))
+        noteJpaRepository.saveAndFlush(fixture.note)
+        val sessionId = requireNotNull(session.id)
+
+        settleTimedOutAudioScheduler.run()
+
+        assertThat(sessionJpaRepository.findById(sessionId).orElseThrow().audioSamples).isZero()
+        assertThat(analysisFlow(noteId)).isEqualTo(MeetingAnalysisFlowStatus.NOT_REQUESTED)
+        assertThat(diarizationJobRepository.findByNoteId(noteId)).isNull()
+        val sealedEvents = applicationEvents.stream(
+            com.heymoa.note.application.event.NoteAudioSealedAfterMeetingEndEvent::class.java,
+        )
+            .filter { it.noteId == noteId }
+            .count()
+        assertThat(sealedEvents).isEqualTo(1)
+
+        settleTimedOutAudioScheduler.run()
+        assertThat(
+            applicationEvents.stream(com.heymoa.note.application.event.NoteAudioSealedAfterMeetingEndEvent::class.java)
+                .filter { it.noteId == noteId }
+                .count(),
+        ).isEqualTo(1)
     }
 
     /**

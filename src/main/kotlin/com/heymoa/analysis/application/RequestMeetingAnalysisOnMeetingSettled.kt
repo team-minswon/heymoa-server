@@ -5,6 +5,7 @@ import com.heymoa.analysis.infra.ai.AnalysisProperties
 import com.heymoa.common.domain.BaseException
 import com.heymoa.diarization.application.event.DiarizationCompletedEvent
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.event.NoteAudioSealedAfterMeetingEndEvent
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.proposal.application.dto.TranscriptAnalysisRunCompletedEvent
@@ -32,6 +33,9 @@ class RequestMeetingAnalysisOnMeetingSettled(
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     fun onMeetingEnded(event: NoteMeetingEndedEvent) = submit(event.noteId)
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    fun onAudioSealed(event: NoteAudioSealedAfterMeetingEndEvent) = submit(event.noteId)
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     fun onDiarizationCompleted(event: DiarizationCompletedEvent) = submit(event.noteId)

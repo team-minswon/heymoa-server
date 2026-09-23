@@ -3,6 +3,7 @@ package com.heymoa.diarization.application
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.infra.DiarizationProperties
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.event.NoteAudioSealedAfterMeetingEndEvent
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import org.slf4j.LoggerFactory
 import org.springframework.context.event.EventListener
@@ -26,20 +27,25 @@ class CreateDiarizationJobOnMeetingEnd(
     private val log = LoggerFactory.getLogger(javaClass)
 
     @EventListener
-    fun on(event: NoteMeetingEndedEvent) {
+    fun on(event: NoteMeetingEndedEvent) = createIfAudioRetained(event.noteId)
+
+    @EventListener
+    fun on(event: NoteAudioSealedAfterMeetingEndEvent) = createIfAudioRetained(event.noteId)
+
+    private fun createIfAudioRetained(noteId: String) {
         // **키가 비면 잡을 안 만든다.** 만들어 두면 스케줄러가 매 주기 집었다 놓기를
         // 반복하고, 나중에 키를 넣는 순간 옛 회의가 한꺼번에 조립되어 과금이 튄다
         if (!properties.pyannote.enabled) return
 
-        val note = noteRepository.findById(event.noteId) ?: return
+        val note = noteRepository.findById(noteId) ?: return
         // 소리가 하나도 안 남았으면 조립할 것이 없다. PRO-31 이전 회의가 전부 여기다
         if (!note.audioRetained) {
-            log.info("소리가 없어 화자 분리를 건너뜁니다: noteId={}", event.noteId)
+            log.info("소리가 없어 화자 분리를 건너뜁니다: noteId={}", noteId)
             return
         }
-        if (jobRepository.findByNoteId(event.noteId) != null) return
+        if (jobRepository.findByNoteId(noteId) != null) return
 
-        val job = jobRepository.save(DiarizationJob.create(event.noteId))
-        log.info("화자 분리 잡 생성: noteId={}, jobId={}", event.noteId, job.id)
+        val job = jobRepository.save(DiarizationJob.create(noteId))
+        log.info("화자 분리 잡 생성: noteId={}, jobId={}", noteId, job.id)
     }
 }
