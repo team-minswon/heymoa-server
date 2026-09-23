@@ -1,5 +1,6 @@
 package com.heymoa.note.presentation.ws
 
+import com.heymoa.note.presentation.ws.dto.NoteSubscriptionRejectedMessage
 import com.heymoa.note.presentation.ws.dto.NoteTopicMessage
 import com.heymoa.proposal.domain.CitationRole
 import com.heymoa.proposal.domain.ProposalKind
@@ -36,6 +37,26 @@ class NoteTopicWebSocketDocsTest {
     @Test
     fun `노트 토픽 destination이 실제 발행 경로와 일치한다`() {
         contract.assertChannelAddress("noteTopic", "/topic/notes/{noteId}")
+    }
+
+    /**
+     * **거절은 노트 토픽이 아니라 사용자 queue 로 간다.** 거절당한 구독은 서버에 등록되지
+     * 않았으므로 그 destination 으로는 아무것도 못 보내고, ERROR 프레임은 Spring 이 세션을
+     * 닫아서 쓸 수 없다.
+     */
+    @Test
+    fun `구독 거절 통지가 계약과 일치한다`() {
+        val rejected = NoteSubscriptionRejectedMessage(
+            noteId = DocsFixtures.NOTE_ID,
+            reason = NoteSubscriptionRejectedMessage.Reason.NOT_MEMBER,
+        )
+
+        contract.assertJsonMessage("NoteSubscriptionRejected", objectMapper.writeValueAsString(rejected))
+        contract.assertJsonMessage(
+            "NoteSubscriptionRejected",
+            objectMapper.writeValueAsString(contract.messageExample("NoteSubscriptionRejected")),
+        )
+        contract.assertChannelAddress("noteSubscriptionFeedback", NoteSubscriptionRejectedMessage.DESTINATION_WITH_USER)
     }
 
     private fun noteTopicMessages(): List<Pair<String, NoteTopicMessage>> = listOf(

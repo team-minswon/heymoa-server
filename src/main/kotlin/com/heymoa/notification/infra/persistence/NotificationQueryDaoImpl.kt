@@ -7,12 +7,19 @@ import com.heymoa.notification.domain.QNotification.Companion.notification
 import com.heymoa.user.domain.QUser
 import com.heymoa.workspace.domain.QWorkspace.Companion.workspace
 import com.heymoa.workspace.domain.QWorkspaceInvitation.Companion.workspaceInvitation
+import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import java.time.Instant
 
 @Repository
 class NotificationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NotificationQueryDao {
-    override fun findRecentByUserId(userId: String, limit: Long): List<NotificationProjection> {
+    override fun findRecentByUserId(
+        userId: String,
+        limit: Long,
+        afterCreatedAt: Instant?,
+        afterId: String?,
+    ): List<NotificationProjection> {
         val inviter = QUser("inviter")
 
         return queryFactory
@@ -35,15 +42,41 @@ class NotificationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Noti
             .join(workspaceInvitation).on(workspaceInvitation.id.eq(notification.resourceId))
             .join(workspace).on(workspace.id.eq(workspaceInvitation.workspaceId))
             .join(inviter).on(inviter.id.eq(workspaceInvitation.inviterUserId))
-            .where(notification.userId.eq(userId))
+            .where(notification.userId.eq(userId), olderThan(afterCreatedAt, afterId))
             .orderBy(notification.createdAt.desc(), notification.id.desc())
             .limit(limit)
             .fetch()
     }
 
-    override fun countUnreadByUserId(userId: String): Long = queryFactory
-        .select(notification.count())
-        .from(notification)
-        .where(notification.userId.eq(userId), notification.readAt.isNull)
-        .fetchOne() ?: 0L
+    /**
+     * 커서는 **`(createdAt, id)` 복합**이다. 정렬 축이 그 둘이고 `createdAt` 단독은 유일하지
+     * 않다 — 초대 여럿을 한 번에 보내면 같은 시각의 알림이 여러 개 생긴다. 한쪽만 비교하면
+     * 그중 일부가 조용히 빠진다.
+     *
+     * 내림차순이므로 「뒤」가 **더 오래된 쪽**이다.
+     */
+    private fun olderThan(afterCreatedAt: Instant?, afterId: String?): BooleanExpression? {
+        if (afterCreatedAt == null || afterId == null) return null
+        return notification.createdAt.lt(afterCreatedAt)
+            .or(notification.createdAt.eq(afterCreatedAt).and(notification.id.lt(afterId)))
+    }
+
+    /**
+     * **목록과 같은 조인을 건다.** 전에는 조인 없이 `notifications` 만 셌는데, 목록 쪽은
+     * 초대·워크스페이스·초대한 사람을 **inner join** 한다. 그래서 초대나 워크스페이스가 지워진
+     * 알림은 **세어지기는 하는데 목록에 안 나오고**, 사람이 읽을 방법이 없으니 **뱃지가
+     * 영영 안 꺼진다.** 셀 수 있는 것과 보여줄 수 있는 것이 같아야 한다.
+     */
+    override fun countUnreadByUserId(userId: String): Long {
+        val inviter = QUser("inviter")
+
+        return queryFactory
+            .select(notification.count())
+            .from(notification)
+            .join(workspaceInvitation).on(workspaceInvitation.id.eq(notification.resourceId))
+            .join(workspace).on(workspace.id.eq(workspaceInvitation.workspaceId))
+            .join(inviter).on(inviter.id.eq(workspaceInvitation.inviterUserId))
+            .where(notification.userId.eq(userId), notification.readAt.isNull)
+            .fetchOne() ?: 0L
+    }
 }

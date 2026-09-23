@@ -5,7 +5,6 @@ import com.heymoa.common.infra.persistence.DbConstraint
 import com.heymoa.common.infra.persistence.DbConstraint.Companion.violates
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.event.NoteMeetingStartedEvent
-import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
 import com.heymoa.transcription.application.dto.TranscriptionSessionResult
@@ -27,6 +26,7 @@ class StartTranscriptionSessionService(
     private val clock: Clock,
     private val transcriptionProperties: TranscriptionProperties,
     private val eventPublisher: ApplicationEventPublisher,
+    private val interruptHandler: InterruptOpenTranscriptionSessionHandler,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -34,9 +34,8 @@ class StartTranscriptionSessionService(
     operator fun invoke(command: StartTranscriptionSessionCommand): TranscriptionSessionResult {
         val note = noteAccessHandler.requireNoteMemberForUpdate(command.userId, command.noteId)
         if (note.meetingStatus == MeetingStatus.ENDED) throw MeetingAlreadyEndedException()
-        note.meetingStartedById?.let {
-            if (it != command.userId) throw NotMeetingStarterException()
-        }
+        // 시작·재개를 시작자로 제한하지 않는다. 둘이 동시에 눌러도 아래 열린 세션 유일 제약이
+        // 둘째를 「이미 녹음 중」으로 막는다 — 그것이 사용자에게 사실인 말이다.
         val meetingStarts = note.meetingStartedById == null
         val now = clock.instant()
         // 조각이 끊긴 지 오래된 세션도 여기서 걷는다. 기동 복구가 열린 세션을 전부 닫던 자리를
@@ -50,8 +49,7 @@ class StartTranscriptionSessionService(
                 open.isStale(staleDeadline) -> TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
                 else -> throw ActiveTranscriptionSessionException()
             }
-            open.interrupt(reason, now)
-            note.pauseMeeting()
+            interruptHandler.interrupt(note, open, reason, now)
             transcriptionSessionRepository.flush()
             log.info(
                 "만료된 전사 세션 정리: userId={}, noteId={}, sessionId={}, previousStatus={}, endReason={}",
@@ -65,6 +63,7 @@ class StartTranscriptionSessionService(
         note.startMeetingBy(command.userId)
         val session = TranscriptionSession.create(
             command.noteId,
+            command.userId,
             now.plus(transcriptionProperties.readyTimeout),
         )
         val saved = try {
@@ -79,7 +78,19 @@ class StartTranscriptionSessionService(
             throw e
         }
         val result = TranscriptionSessionResult.from(saved)
-        if (meetingStarts) eventPublisher.publishEvent(NoteMeetingStartedEvent(command.noteId))
+        if (meetingStarts) {
+            // 아직 마이크가 안 붙었다 — `meetingStartedAt` 은 세션이 활성화될 때 찍힌다.
+            // 그래서 이 이벤트의 시계 값은 전부 비어 있는 것이 사실이다.
+            eventPublisher.publishEvent(
+                NoteMeetingStartedEvent(
+                    command.noteId,
+                    note.meetingStatus,
+                    note.meetingStartedAt,
+                    recordedDurationMs = 0,
+                    activeSessionStartedAt = null,
+                ),
+            )
+        }
         log.info(
             "전사 세션 생성 완료: userId={}, noteId={}, sessionId={}, readyExpiresAt={}",
             command.userId,

@@ -13,9 +13,10 @@ class GetNoteService(
 ) {
     @Transactional(readOnly = true)
     operator fun invoke(userId: String, noteId: String): NoteResult {
-        val note = noteAccessHandler.requireNoteMember(userId, noteId)
+        val (note, project) = noteAccessHandler.requireNoteWithProject(userId, noteId)
         return NoteResult.from(
             note,
+            project,
             meetingStarterHandler.resolve(note),
             noteQueryDao.findTimingSnapshotByNoteId(noteId),
             noteParticipantHandler.resolve(noteId),

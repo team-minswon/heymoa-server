@@ -8,6 +8,27 @@ import org.junit.jupiter.api.Test
 
 class NoteControllerApiTest(private val fixtures: Fixtures) : AbstractApiTest() {
     @Test
+    fun `워크스페이스 노트 목록은 프로젝트를 가로질러 멤버에게만 보인다`() {
+        val fixture = fixtures.memberWithNote(title = "출시 회의")
+        val secondProject = fixtures.project(fixture.workspace, "운영")
+        val secondNote = fixtures.note(secondProject, "운영 회의")
+        val outsider = fixtures.user("외부인")
+        val path = "/v1/workspaces/${fixture.workspace.id}/notes"
+
+        given().cookie(cookieName(), accessToken(fixture.user))
+            .get(path)
+            .then().statusCode(200)
+            .body("data.notes.size()", equalTo(2))
+            .body("data.notes.noteId", org.hamcrest.Matchers.hasItems(fixture.note.id, secondNote.id))
+            .body("data.notes.projectName", org.hamcrest.Matchers.hasItems(fixture.project.name, secondProject.name))
+
+        given().cookie(cookieName(), accessToken(outsider))
+            .get(path)
+            .then().statusCode(404)
+            .body("error.code", equalTo("WORKSPACE_NOT_FOUND"))
+    }
+
+    @Test
     fun `다른 워크스페이스 사용자는 노트를 조회할 수 없다`() {
         val owner = fixtures.memberWithNote()
         val outsider = fixtures.memberWithNote()

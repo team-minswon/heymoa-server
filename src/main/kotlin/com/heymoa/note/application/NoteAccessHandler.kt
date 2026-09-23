@@ -20,9 +20,17 @@ class NoteAccessHandler(
         return requireProjectMember(project, userId)
     }
 
-    fun requireNoteMember(userId: String, noteId: String): Note {
+    fun requireNoteMember(userId: String, noteId: String): Note = requireNoteWithProject(userId, noteId).note
+
+    /**
+     * 검증이 이미 읽은 [Project] 를 버리지 않고 같이 돌려준다.
+     *
+     * **기존 시그니처를 바꾸지 않고 함수를 더한다.** `requireNoteMember` 의 반환 타입을 바꾸면
+     * 호출부 스물몇 곳과 mockk 스텁이 전부 깨지는데, 그중 [Project] 가 필요한 곳은 셋뿐이다.
+     */
+    fun requireNoteWithProject(userId: String, noteId: String): NoteWithProject {
         val note = noteRepository.findById(noteId) ?: throw NoteNotFoundException()
-        return requireNoteMember(note, userId)
+        return NoteWithProject(note, requireProjectMember(userId, note.projectId))
     }
 
     /**
@@ -32,19 +40,15 @@ class NoteAccessHandler(
      * 서로 다른 사람을 지우면 DELETE끼리 겹치는 행이 없어 서로를 막지 못한다. 그러면 동시 PUT
      * 둘의 결과가 합집합이 되어 **어느 쪽 요청의 목록도 아닌 상태**가 남는다.
      */
-    fun requireNoteProjectForUpdate(userId: String, noteId: String): Project {
-        val note = noteRepository.findByIdForUpdate(noteId) ?: throw NoteNotFoundException()
-        return requireProjectMember(userId, note.projectId)
-    }
+    fun requireNoteProjectForUpdate(userId: String, noteId: String): Project =
+        requireNoteWithProjectForUpdate(userId, noteId).project
 
-    fun requireNoteMemberForUpdate(userId: String, noteId: String): Note {
-        val note = noteRepository.findByIdForUpdate(noteId) ?: throw NoteNotFoundException()
-        return requireNoteMember(note, userId)
-    }
+    fun requireNoteMemberForUpdate(userId: String, noteId: String): Note =
+        requireNoteWithProjectForUpdate(userId, noteId).note
 
-    private fun requireNoteMember(note: Note, userId: String): Note {
-        requireProjectMember(userId, note.projectId)
-        return note
+    fun requireNoteWithProjectForUpdate(userId: String, noteId: String): NoteWithProject {
+        val note = noteRepository.findByIdForUpdate(noteId) ?: throw NoteNotFoundException()
+        return NoteWithProject(note, requireProjectMember(userId, note.projectId))
     }
 
     private fun requireProjectMember(project: Project, userId: String): Project {
@@ -52,4 +56,6 @@ class NoteAccessHandler(
             ?: throw WorkspaceNotFoundException()
         return project
     }
+
+    data class NoteWithProject(val note: Note, val project: Project)
 }

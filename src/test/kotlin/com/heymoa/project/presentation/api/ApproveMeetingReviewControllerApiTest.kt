@@ -41,7 +41,7 @@ class ApproveMeetingReviewControllerApiTest(
     fun prepare() {
         f = fixtures.memberWithNote()
         f.note.startMeetingBy(f.userId)
-        f.note.endMeetingBy(f.userId, Instant.now())
+        f.note.endMeeting(Instant.now())
         notes.save(f.note)
         val session = fixtures.session(f.noteId)
         val segmentId = requireNotNull(
@@ -88,11 +88,9 @@ class ApproveMeetingReviewControllerApiTest(
             .body("error.code", equalTo("PROJECT_KNOWLEDGE_CONFLICT"))
     }
 
+    /** 확정도 멤버 누구나 한다. 저장 전에 막히는 것은 **잘못된 판** 하나만 남았다. */
     @Test
-    fun `참석자와 잘못된 판은 확정 저장 전에 거절한다`() {
-        val peer = fixtures.addMember(f.workspace)
-        request(peer, body).post(path()).then().statusCode(403)
-            .body("error.code", equalTo("NOT_MEETING_STARTER"))
+    fun `잘못된 판은 확정 저장 전에 거절한다`() {
         request(f.user, body + ("reviewRevision" to 0)).post(path()).then().statusCode(400)
             .body("error.code", equalTo("BAD_REQUEST"))
         assertThat(approvals.count()).isZero()

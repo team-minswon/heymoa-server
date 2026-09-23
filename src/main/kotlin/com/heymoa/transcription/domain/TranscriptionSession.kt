@@ -8,6 +8,7 @@ import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Table
+import java.time.Duration
 import java.time.Instant
 
 @Entity
@@ -15,6 +16,15 @@ import java.time.Instant
 class TranscriptionSession private constructor(
     @Column(length = 13, nullable = false)
     val noteId: String,
+    /**
+     * 이 세션의 오디오를 보내는 기기의 주인. **남의 마이크는 못 끄기 때문에** 있는 값이고,
+     * 회의록을 누가 관리하는지와는 아무 상관이 없다.
+     *
+     * nullable 인 것은 V11 이전 노트 때문이다 — 그 노트들은 시작자 자체가 null 이라 백필해도 빈다.
+     * 새로 만들어지는 세션은 항상 채워진다.
+     */
+    @Column(length = 13)
+    val startedByUserId: String?,
     @Column(nullable = false)
     val readyExpiresAt: Instant,
 ) : AuditableEntity() {
@@ -115,6 +125,20 @@ class TranscriptionSession private constructor(
         this.channelCount = channelCount
     }
 
+    /**
+     * 이 세션에 확정 발화를 아직 써도 되는가.
+     *
+     * 보통은 `ACTIVE` 뿐이다. **하나 예외가 있다** — 회의 종료가 이 세션을 닫은 경우다.
+     * 종료는 다른 사람이 누를 수 있고 [RuntimeContext] 가 인스턴스 인메모리라 **다른 박스**일
+     * 수 있어서, 스트림은 자기 차례에 가서야 그 사실을 안다. 그때 손에 쥔 마지막 발화는
+     * 종료 직전까지 사람이 한 말이고, 거절하면 그 말이 영영 사라진다 — `<end>` 는 침묵에서
+     * 나오므로 쉬지 않고 말하면 안 오고, 50초를 이어 말한 사람의 말이 한 줄도 안 남는다.
+     *
+     * 다른 종료 사유는 받지 않는다. 그쪽은 스트림이 스스로 닫은 것이라 이미 저장할 기회를 썼다.
+     */
+    fun acceptsLateUtterance(): Boolean = status == TranscriptionSessionStatus.ACTIVE ||
+        (status == TranscriptionSessionStatus.INTERRUPTED && endReason == TranscriptionSessionEndReason.MEETING_ENDED)
+
     /** 조각이 도착했다. 워치독이 이 시각으로 죽은 세션을 가른다. */
     fun touchChunk(now: Instant) {
         lastChunkAt = now
@@ -136,6 +160,21 @@ class TranscriptionSession private constructor(
         this.captureSpanSamples = captureSpanSamples
     }
 
+    /**
+     * 회의 축에서 이 세션이 끝난 자리. `noteOffsetMs` + 이 세션의 길이다.
+     *
+     * **순수 산술이다** — `noteOffsetMs` 가 곧 앞선 종료 세션들의 합이므로 조회가 필요 없다.
+     * 그래서 실시간 이벤트가 이 값을 공짜로 실을 수 있다.
+     *
+     * 아직 안 끝났으면 [now] 까지로 친다 — 진행 중인 화면의 시계가 그 위에 선다.
+     */
+    fun recordedDurationMsAt(now: Instant): Long {
+        val offset = noteOffsetMs ?: 0
+        val started = startedAt ?: return offset
+        val until = endedAt ?: now
+        return offset + Duration.between(started, until).toMillis().coerceAtLeast(0)
+    }
+
     /** 브라우저가 보냈다고 말한 마지막 조각 번호. 봉인을 `COMPLETE`/`TRUNCATED` 로 가른다. */
     fun recordFinalChunkSeq(finalChunkSeq: Int) {
         this.finalChunkSeq = finalChunkSeq
@@ -144,7 +183,8 @@ class TranscriptionSession private constructor(
     fun complete(now: Instant) {
         require(status == TranscriptionSessionStatus.ACTIVE) { "ACTIVE 세션만 완료할 수 있습니다." }
         status = TranscriptionSessionStatus.COMPLETED
-        endedAt = now
+        // 호스트 시계가 뒤로 움직여도 종료 자체는 성공시키고 음수 길이는 저장하지 않는다.
+        endedAt = maxOf(now, requireNotNull(startedAt))
         endReason = null
     }
 
@@ -153,12 +193,12 @@ class TranscriptionSession private constructor(
             "진행 가능한 세션만 중단할 수 있습니다."
         }
         status = TranscriptionSessionStatus.INTERRUPTED
-        endedAt = now
+        endedAt = startedAt?.let { maxOf(now, it) } ?: now
         endReason = reason
     }
 
     companion object {
-        fun create(noteId: String, readyExpiresAt: Instant): TranscriptionSession =
-            TranscriptionSession(noteId, readyExpiresAt)
+        fun create(noteId: String, startedByUserId: String?, readyExpiresAt: Instant): TranscriptionSession =
+            TranscriptionSession(noteId, startedByUserId, readyExpiresAt)
     }
 }

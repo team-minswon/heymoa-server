@@ -68,9 +68,9 @@ channels:
       destination을 정하므로, client는 같은 UUID로 만든 transcriptionEvents를 **먼저 SUBSCRIBE한 뒤**
       이 SEND를 보낸다. 순서가 뒤집히면 connected event를 놓친다.
 
-      **연결 실패는 모두 error(STT_CONNECTION_FAILED)로 돌아온다** — 없는 session,
-      남의 session, 이미 연결된 session, provider 장애가 한 code로 합쳐진다. 현재 구현의 한계이며
-      client는 이 code로 원인을 가르지 않는다.
+      없는·닫힌·중복 연결 session은 error(SESSION_NOT_CONNECTABLE), 남의 session은
+      error(NOT_SESSION_OWNER), provider 연결 장애는 error(STT_CONNECTION_FAILED)다.
+      앞의 둘은 재시도해도 같고 provider 장애만 재시도할 수 있다.
 
       같은 STOMP session에서 connect를 두 번 보내면 **먼저 바인딩된 stream이**
       error(INVALID_CLIENT_MESSAGE)로 중단된다.
@@ -143,13 +143,29 @@ channels:
         $ref: '#/components/messages/CompletedEvent'
       ErrorEvent:
         $ref: '#/components/messages/ErrorEvent'
+  noteSubscriptionFeedback:
+    address: /user/queue/note-subscriptions
+    title: 노트 토픽 구독 거절 통지
+    description: |
+      노트 토픽 SUBSCRIBE 가 거절되면 여기로 알린다. **거절이 무음이었다** — 서버가 프레임을
+      버리기만 해서 클라이언트는 성공한 줄 알았고, 그 침묵을 메우려고 화면에 안전 폴링이 깔렸다.
+
+      **ERROR 프레임을 쓰지 않는다.** Spring 이 ERROR 를 쓴 뒤 세션을 닫아서, 노트 구독 하나가
+      거절되면 그 탭의 녹음까지 끊긴다. 거절당한 구독은 서버에 등록되지 않으므로 그 destination
+      으로는 아무것도 못 보내고, 그래서 사용자 전용 queue 로 따로 보낸다. 통지는 거절된
+      SUBSCRIBE의 STOMP 세션으로만 보내며, 멤버십 재검사로 기존 구독을 해제할 때도 알린다.
+    messages:
+      NoteSubscriptionRejected:
+        $ref: '#/components/messages/NoteSubscriptionRejected'
   noteTopic:
     address: /topic/notes/{noteId}
     title: 노트 멤버용 실시간 event
     description: |
       노트 멤버만 구독할 수 있다. 서버는 SUBSCRIBE 시점과 30초마다 멤버십을 재검증한다.
-      권한 상실, 형식 오류, 노트별 100개 구독 상한 초과는 ERROR 없이 조용히 구독을 해제하거나
-      거절한다. 이벤트는 원본 transaction commit 뒤 발행되며, stream 기반 partial과 chat
+      권한 상실, 중복 구독, 노트별 100개 구독 상한 초과는 거절하고 그 사실을
+      `/user/queue/note-subscriptions` 로 알린다 — ERROR 프레임은 세션을 닫으므로 쓰지 않는다.
+      형식이 안 맞는 프레임만 조용히 버린다(어디로 답할지 모른다). 재검증으로 권한을 잃으면
+      구독을 해제한다. 이벤트는 원본 transaction commit 뒤 발행되며, stream 기반 partial과 chat
       이벤트처럼 transaction 밖에서 생긴 이벤트는 즉시 발행된다.
     parameters:
       noteId:
@@ -250,6 +266,16 @@ operations:
       - $ref: '#/channels/noteTopic/messages/NoteRecordingStoppedEvent'
       - $ref: '#/channels/noteTopic/messages/ProposalChanged'
       - $ref: '#/channels/noteTopic/messages/TranscriptAnalysisRunApplied'
+  receiveNoteSubscriptionFeedback:
+    action: receive
+    title: 노트 토픽 구독 거절 수신
+    description: |
+      거절은 재시도로 풀리지 않는 것이 둘(NOT_MEMBER·ALREADY_SUBSCRIBED)이고 하나는 시간이
+      지나면 풀린다(TOO_MANY_SUBSCRIBERS). 화면은 셋을 다르게 다뤄야 한다.
+    channel:
+      $ref: '#/channels/noteSubscriptionFeedback'
+    messages:
+      - $ref: '#/channels/noteSubscriptionFeedback/messages/NoteSubscriptionRejected'
 components:
   securitySchemes:
     accessCookie:
@@ -285,8 +311,23 @@ components:
     PcmAudio:
       name: PcmAudio
       title: PCM 오디오 STOMP binary body
-      summary: signed PCM16, 16 kHz, mono, little-endian binary body
+      summary: signed PCM16, 16 kHz, mono, little-endian binary body + 헤더 둘
       contentType: application/octet-stream
+      headers:
+        type: object
+        required: [chunkSeq, captureSamples]
+        properties:
+          chunkSeq:
+            type: integer
+            minimum: 0
+            description: 세션 안에서 0부터 1씩 증가하는 조각 번호. 유실 판정에 쓴다.
+            example: 12
+          captureSamples:
+            type: integer
+            format: int64
+            minimum: 0
+            description: 이 조각의 첫 샘플이 세션에서 몇 번째인지 나타내는 위치.
+            example: 19200
       payload:
         type: string
         format: binary
@@ -526,9 +567,14 @@ components:
         code별 원인:
         - `INVALID_CLIENT_MESSAGE` — 같은 STOMP session의 중복 connect, 바인딩과 다른 sessionId로 온 command
         - `INVALID_AUDIO_FRAME` — 빈 body·홀수 byte·크기 초과
-        - `STT_CONNECTION_FAILED` — connect 실패 전반 (없는 session·권한 없음·중복 연결·provider 연결 실패)
+        - `STT_CONNECTION_FAILED` — provider 연결 실패. **다시 시도할 수 있다**
         - `STT_TRANSCRIPTION_FAILED` — provider 오류, stop drain timeout
         - `INTERNAL_ERROR` — segment 저장 실패, event 전송 실패, 완료 상태 저장 실패
+        - `NOT_SESSION_OWNER` — 이 스트림의 주인이 아니다. **재시도해도 같다**
+        - `SESSION_NOT_CONNECTABLE` — 없는 세션·이미 닫힘·회의 종료·중복 연결. **재시도해도 같다**
+
+        앞의 셋과 뒤의 둘이 갈리는 이유는 **화면이 다르게 행동해야 하기 때문**이다. 전에는
+        거절까지 `STT_CONNECTION_FAILED` 로 나가서, 원리적으로 안 되는 상황에 재연결을 돌았다.
       payload:
         type: object
         additionalProperties: false
@@ -545,6 +591,8 @@ components:
               - STT_CONNECTION_FAILED
               - STT_TRANSCRIPTION_FAILED
               - INTERNAL_ERROR
+              - NOT_SESSION_OWNER
+              - SESSION_NOT_CONNECTABLE
             example: STT_TRANSCRIPTION_FAILED
           message:
             type: string
@@ -629,72 +677,186 @@ components:
             text: 오늘 회의에서는 출시 일정을 논의했습니다.
             startedAtMs: 0
             endedAtMs: 8230
+    NoteSubscriptionRejected:
+      name: NoteSubscriptionRejected
+      title: 노트 토픽 구독 거절
+      payload:
+        type: object
+        additionalProperties: false
+        required: [type, noteId, reason]
+        properties:
+          type:
+            type: string
+            enum: [subscription.rejected]
+          noteId:
+            $ref: '#/components/schemas/Tsid'
+          reason:
+            type: string
+            enum: [NOT_MEMBER, ALREADY_SUBSCRIBED, TOO_MANY_SUBSCRIBERS]
+            description: |
+              NOT_MEMBER — 이 노트를 볼 권한이 없다. 목록으로 돌려보낸다
+              ALREADY_SUBSCRIBED — 이 연결에서 이미 구독 중이다. 화면의 버그다
+              TOO_MANY_SUBSCRIBERS — 동시 구독자 상한. 잠시 뒤 다시 시도할 수 있다
+      examples:
+        - name: notMember
+          payload:
+            type: subscription.rejected
+            noteId: 0HZX2K7M9Q4AB
+            reason: NOT_MEMBER
     NoteMeetingStartedEvent:
       name: NoteMeetingStartedEvent
       title: 회의 시작
       payload:
         type: object
         additionalProperties: false
-        required: [type]
+        required: [type, meetingStatus, meetingStartedAt, recordedDurationMs, activeSessionStartedAt]
         properties:
           type:
             type: string
             enum: [meeting.started]
+          meetingStatus:
+            $ref: '#/components/schemas/MeetingStatus'
+          meetingStartedAt:
+            description: 처음 녹음이 시작된 시각. 한 번도 녹음하지 않았으면 null
+            type: string
+            format: date-time
+            nullable: true
+          recordedDurationMs:
+            description: 끝난 세션들의 길이 합 + 지금 열린 세션의 길이. 화면의 녹음 시계가 이 값 위에 선다
+            type: integer
+            format: int64
+            minimum: 0
+          activeSessionStartedAt:
+            description: 지금 ACTIVE 인 세션의 시작 시각. 없으면 null — 화면은 그때 시계를 멈춘다
+            type: string
+            format: date-time
+            nullable: true
       examples:
         - name: started
           payload:
             type: meeting.started
+            meetingStatus: IN_PROGRESS
+            meetingStartedAt: '2026-08-18T10:00:00.000Z'
+            recordedDurationMs: 90000
+            activeSessionStartedAt: '2026-08-18T10:20:00.000Z'
+
     NoteMeetingEndedEvent:
       name: NoteMeetingEndedEvent
       title: 회의 종료
       payload:
         type: object
         additionalProperties: false
-        required: [type]
+        required: [type, meetingStatus, meetingStartedAt, recordedDurationMs, activeSessionStartedAt]
         properties:
           type:
             type: string
             enum: [meeting.ended]
+          meetingStatus:
+            $ref: '#/components/schemas/MeetingStatus'
+          meetingStartedAt:
+            description: 처음 녹음이 시작된 시각. 한 번도 녹음하지 않았으면 null
+            type: string
+            format: date-time
+            nullable: true
+          recordedDurationMs:
+            description: 끝난 세션들의 길이 합 + 지금 열린 세션의 길이. 화면의 녹음 시계가 이 값 위에 선다
+            type: integer
+            format: int64
+            minimum: 0
+          activeSessionStartedAt:
+            description: 지금 ACTIVE 인 세션의 시작 시각. 없으면 null — 화면은 그때 시계를 멈춘다
+            type: string
+            format: date-time
+            nullable: true
       examples:
         - name: ended
           payload:
             type: meeting.ended
+            meetingStatus: ENDED
+            meetingStartedAt: '2026-08-18T10:00:00.000Z'
+            recordedDurationMs: 1820000
+            activeSessionStartedAt: null
     NoteRecordingStartedEvent:
       name: NoteRecordingStartedEvent
       title: 녹음 시작
       payload:
         type: object
         additionalProperties: false
-        required: [type, transcriptionSessionId]
+        required:
+          [type, transcriptionSessionId, meetingStatus, meetingStartedAt, recordedDurationMs, activeSessionStartedAt]
         properties:
           type:
             type: string
             enum: [recording.started]
           transcriptionSessionId:
             $ref: '#/components/schemas/Tsid'
+          meetingStatus:
+            $ref: '#/components/schemas/MeetingStatus'
+          meetingStartedAt:
+            description: 처음 녹음이 시작된 시각. 한 번도 녹음하지 않았으면 null
+            type: string
+            format: date-time
+            nullable: true
+          recordedDurationMs:
+            description: 끝난 세션들의 길이 합 + 지금 열린 세션의 길이. 화면의 녹음 시계가 이 값 위에 선다
+            type: integer
+            format: int64
+            minimum: 0
+          activeSessionStartedAt:
+            description: 지금 ACTIVE 인 세션의 시작 시각. 없으면 null — 화면은 그때 시계를 멈춘다
+            type: string
+            format: date-time
+            nullable: true
       examples:
         - name: started
           payload:
             type: recording.started
             transcriptionSessionId: 0HZX2K7M9Q4AB
+            meetingStatus: IN_PROGRESS
+            meetingStartedAt: '2026-08-18T10:00:00.000Z'
+            recordedDurationMs: 90000
+            activeSessionStartedAt: '2026-08-18T10:20:00.000Z'
+
     NoteRecordingStoppedEvent:
       name: NoteRecordingStoppedEvent
       title: 녹음 종료
       payload:
         type: object
         additionalProperties: false
-        required: [type, transcriptionSessionId]
+        required:
+          [type, transcriptionSessionId, meetingStatus, meetingStartedAt, recordedDurationMs, activeSessionStartedAt]
         properties:
           type:
             type: string
             enum: [recording.stopped]
           transcriptionSessionId:
             $ref: '#/components/schemas/Tsid'
+          meetingStatus:
+            $ref: '#/components/schemas/MeetingStatus'
+          meetingStartedAt:
+            description: 처음 녹음이 시작된 시각. 한 번도 녹음하지 않았으면 null
+            type: string
+            format: date-time
+            nullable: true
+          recordedDurationMs:
+            description: 끝난 세션들의 길이 합 + 지금 열린 세션의 길이. 화면의 녹음 시계가 이 값 위에 선다
+            type: integer
+            format: int64
+            minimum: 0
+          activeSessionStartedAt:
+            description: 지금 ACTIVE 인 세션의 시작 시각. 없으면 null — 화면은 그때 시계를 멈춘다
+            type: string
+            format: date-time
+            nullable: true
       examples:
         - name: stopped
           payload:
             type: recording.stopped
             transcriptionSessionId: 0HZX2K7M9Q4AB
+            meetingStatus: PAUSED
+            meetingStartedAt: '2026-08-18T10:00:00.000Z'
+            recordedDurationMs: 1820000
+            activeSessionStartedAt: null
     ProposalChanged:
       name: ProposalChanged
       title: 명제 판 변경
@@ -754,6 +916,11 @@ components:
       type: string
       pattern: '^[0-9A-HJKMNP-TV-Z]{13}$'
       description: heymoa-ai 가 만드는 멱등 키다. URL path 에 나가는 외부 식별자라 TSID 13자다.
+    MeetingStatus:
+      title: MeetingStatus
+      description: 회의 상태. REST 의 같은 이름 enum 과 값 집합이 같다
+      type: string
+      enum: [NOT_STARTED, IN_PROGRESS, PAUSED, ENDED]
     UtcMillisTimestamp:
       type: string
       format: date-time

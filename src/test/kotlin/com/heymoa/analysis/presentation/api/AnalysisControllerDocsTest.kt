@@ -8,6 +8,7 @@ import com.heymoa.analysis.application.GetLatestAnalysisService
 import com.heymoa.analysis.application.GetMeetingAnalysisFlowService
 import com.heymoa.analysis.application.RequestMeetingAnalysisService
 import com.heymoa.analysis.application.dto.AnalysisResultView
+import com.heymoa.analysis.application.dto.MeetingAnalysisRequestResult
 import com.heymoa.analysis.application.exception.AnalysisJobNotFoundException
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
@@ -16,13 +17,17 @@ import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
 import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
 import com.heymoa.analysis.domain.MeetingItemKind
-import com.heymoa.note.application.exception.NotMeetingStarterException
+import com.heymoa.note.application.dto.NoteParticipantInfo
+import com.heymoa.note.application.dto.NoteResult
+import com.heymoa.note.application.dto.NoteUserInfo
 import com.heymoa.note.application.exception.NoteNotFoundException
+import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.presentation.api.NoteController
 import com.heymoa.project.application.exception.ProjectNotFoundException
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
+import com.heymoa.support.docs.NoteDocumentation
 import com.heymoa.support.docs.WithMockMember
 import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.tsidField
@@ -107,7 +112,8 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `분석을 다시 요청한다`() {
-        every { requestAnalysisService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) } returns DocsFixtures.ANALYSIS_ID
+        every { requestAnalysisService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) } returns
+            MeetingAnalysisRequestResult(DocsFixtures.ANALYSIS_ID, MeetingAnalysisFlowStatus.ANALYZING)
 
         performRequestAnalysis()
             .andExpect(status().isAccepted)
@@ -126,6 +132,15 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
                             *AppResponseDocumentation.successResponseFields(
                                 tsidField("data.noteId", "노트의 13자리 TSID", DocsFixtures.NOTE_ID),
                                 tsidField("data.requestId", "새 회의 분석 요청의 13자리 TSID", DocsFixtures.ANALYSIS_ID),
+                                fieldWithPath("data.flowStatus")
+                                    .description(
+                                        "**요청을 보낸 뒤**의 흐름 상태. 없는 동안 화면이 다음 상태를 스스로 정해 캐시에 썼다",
+                                    )
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        example = "ANALYZING",
+                                        enumValues = MeetingAnalysisFlowStatus.entries.map { it.name },
+                                    ),
                             ).toTypedArray(),
                         ),
                     ),
@@ -137,7 +152,6 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
     @WithMockMember
     fun `분석 재요청의 핵심 예외를 구분해 응답한다`() {
         val cases = listOf(
-            ErrorCase(NotMeetingStarterException(), 403, "NOT_MEETING_STARTER", "NotMeetingStarterException"),
             ErrorCase(
                 MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.FLOW_NOT_RETRYABLE),
                 409,
@@ -187,15 +201,32 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `회의를 종료한다`() {
-        every { endMeetingService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) } just Runs
+        every { endMeetingService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) } returns endedNoteResult()
 
         performEndMeeting()
-            .andExpect(status().isNoContent)
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.meetingStatus").value("ENDED"))
+            .andExpect(jsonPath("$.data.meetingEndedAt").value(DocsFixtures.OCCURRED_AT.toString()))
             .andDo(
                 document(
                     identifier = "endMeeting_Success",
-                    resourceDetails = analysisResource("회의 종료", END_MEETING_DESCRIPTION),
-                    snippets = arrayOf(pathParameters(noteIdParameter())),
+                    resourceDetails = analysisResource(
+                        "회의 종료",
+                        END_MEETING_DESCRIPTION,
+                        responseSchema = "NoteResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(noteIdParameter()),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                *NoteDocumentation.noteResponseFields(
+                                    "data",
+                                    endedAtIsNull = false,
+                                    activeSessionIsNull = true,
+                                ).toTypedArray(),
+                            ).toTypedArray(),
+                        ),
+                    ),
                 ),
             )
 
@@ -206,15 +237,8 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
     @WithMockMember
     fun `회의 종료의 핵심 예외를 구분해 응답한다`() {
         val cases = listOf(
-            ErrorCase(NotMeetingStarterException(), 403, "NOT_MEETING_STARTER", "NotMeetingStarterException"),
             ErrorCase(MeetingAlreadyEndedException(), 409, "MEETING_ALREADY_ENDED", "MeetingAlreadyEndedException"),
             ErrorCase(MeetingNotStartedException(), 409, "MEETING_NOT_STARTED", "MeetingNotStartedException"),
-            ErrorCase(
-                ActiveTranscriptionSessionException(),
-                409,
-                "ACTIVE_TRANSCRIPTION_SESSION",
-                "ActiveTranscriptionSessionException",
-            ),
             ErrorCase(NoteNotFoundException(), 404, "NOTE_NOT_FOUND", "NoteNotFoundException"),
             ErrorCase(ProjectNotFoundException(), 404, "PROJECT_NOT_FOUND", "ProjectNotFoundException"),
             ErrorCase(WorkspaceNotFoundException(), 404, "WORKSPACE_NOT_FOUND", "WorkspaceNotFoundException"),
@@ -343,6 +367,38 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
         post("/v1/notes/{noteId}/analyses", DocsFixtures.NOTE_ID).accept(MediaType.APPLICATION_JSON),
     )
 
+    /** 종료 직후의 노트. `meetingEndedAt` 이 찍혀 있고 상태가 ENDED 다. */
+    private fun endedNoteResult() = NoteResult(
+        DocsFixtures.NOTE_ID,
+        DocsFixtures.PROJECT_ID,
+        DocsFixtures.WORKSPACE_ID,
+        DocsFixtures.PROJECT_NAME,
+        DocsFixtures.NOTE_TITLE,
+        DocsFixtures.OCCURRED_AT,
+        DocsFixtures.OCCURRED_AT,
+        MeetingStatus.ENDED,
+        DocsFixtures.OCCURRED_AT,
+        DocsFixtures.OCCURRED_AT,
+        6_500,
+        null,
+        NoteUserInfo(
+            userId = DocsFixtures.MEMBER_ID,
+            name = DocsFixtures.MEMBER_NAME,
+            email = DocsFixtures.MEMBER_EMAIL,
+            image = NoteDocumentation.PARTICIPANT_IMAGE,
+        ),
+        listOf(
+            NoteParticipantInfo(
+                participantId = DocsFixtures.PARTICIPANT_ID,
+                userId = DocsFixtures.MEMBER_ID,
+                guestId = null,
+                name = DocsFixtures.MEMBER_NAME,
+                email = DocsFixtures.MEMBER_EMAIL,
+                image = NoteDocumentation.PARTICIPANT_IMAGE,
+            ),
+        ),
+    )
+
     private fun performEndMeeting(): ResultActions = mockMvc.perform(
         post("/v1/notes/{noteId}/meeting-end", DocsFixtures.NOTE_ID).accept(MediaType.APPLICATION_JSON),
     )
@@ -383,6 +439,12 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
 
     private fun analysisResultResponseFields(prefix: String) = listOf(
         tsidField("$prefix.analysisId", "분석 잡의 13자리 TSID", DocsFixtures.ANALYSIS_ID),
+        fieldWithPath("$prefix.analysisRunning")
+            .description(
+                "지금 분석이 돌고 있나. **성공본이 있으면 `retry` 쪽, 첫 분석이면 이 응답 자신의 `status`** 라 " +
+                    "화면이 매번 둘을 가르면 한쪽을 빠뜨린다",
+            )
+            .docsField(JsonFieldType.BOOLEAN, example = false),
         tsidField("$prefix.noteId", "노트의 13자리 TSID", DocsFixtures.NOTE_ID),
         fieldWithPath("$prefix.status")
             .description("분석 잡 상태")
@@ -422,15 +484,6 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
         fieldWithPath("$prefix.sections[].items[].evidence[].startedAtMs")
             .description("전사 세션 시작 기준 offset (ms)")
             .docsField(JsonFieldType.NUMBER, example = "252000"),
-        fieldWithPath("$prefix.sections[].items[].sourceCandidates").optional()
-            .description("이 항목이 요청 원장에서 채택한 후보 revision. 없으면 필드를 생략한다")
-            .docsField(JsonFieldType.ARRAY),
-        fieldWithPath("$prefix.sections[].items[].sourceCandidates[].candidateId").optional()
-            .description("채택 후보의 13자리 TSID")
-            .docsField(JsonFieldType.STRING, example = "0K9GVJT2C4Q2B"),
-        fieldWithPath("$prefix.sections[].items[].sourceCandidates[].revision").optional()
-            .description("채택 후보 revision")
-            .docsField(JsonFieldType.NUMBER, format = "int64", example = 9),
         fieldWithPath("$prefix.errorCode")
             .description("에러 코드 (FAILED일 때)")
             .docsField(
@@ -547,8 +600,11 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
         private const val FLOW_DESCRIPTION =
             "노트의 회의 뒤 분석 흐름 상태를 조회한다. 워크스페이스 멤버가 읽고, 저장된 사실에서 조회 때 계산한다."
         private const val REQUEST_DESCRIPTION =
-            "회의 시작자가 분석 실패·요청 전 노트의 회의 분석을 다시 요청한다. 다른 상태면 409 이고, 결과는 콜백으로 온다."
+            "**워크스페이스 멤버 누구나** 분석 실패·요청 전 노트의 회의 분석을 다시 요청한다. " +
+                "다른 상태면 409 이고, 결과는 콜백으로 온다. 응답에 **요청 뒤의 흐름 상태**가 실린다."
         private const val END_MEETING_DESCRIPTION =
-            "노트의 회의를 종료한다. PAUSED 회의도 이 API로 종료하며 별도 pause/resume HTTP API는 없다."
+            "**워크스페이스 멤버 누구나** 노트의 회의를 종료한다. PAUSED 회의도 이 API로 종료하며 별도 pause/resume HTTP API는 없다. " +
+                "**응답이 갱신된 노트다** - 없는 동안 화면이 종료 시각을 브라우저의 Date.now() 로 지어냈다. " +
+                "열려 있던 전사 세션은 서버가 닫고 봉인한다 - 전에는 ACTIVE 세션을 409 로 거절했다."
     }
 }

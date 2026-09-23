@@ -3,7 +3,6 @@ package com.heymoa.project.presentation.api
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.document
 import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetails
 import com.epages.restdocs.apispec.Schema
-import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.project.application.ApproveMeetingReviewService
 import com.heymoa.project.application.dto.MeetingApprovalResult
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
@@ -72,13 +71,6 @@ class ApproveMeetingReviewControllerDocsTest : AbstractDocsTest() {
     fun `판이 달라졌거나 분석이 준비되지 않은 확정은 거절합니다`() {
         every { approve(any()) } throws ProjectKnowledgeConflictException()
         perform("ProjectKnowledgeConflictException", body(), 409, "PROJECT_KNOWLEDGE_CONFLICT")
-    }
-
-    @Test
-    @WithMockMember
-    fun `회의 시작자가 아니면 거절합니다`() {
-        every { approve(any()) } throws NotMeetingStarterException()
-        perform("NotMeetingStarterException", body(), 403, "NOT_MEETING_STARTER")
     }
 
     @Test

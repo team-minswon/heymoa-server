@@ -31,6 +31,7 @@ class GetLatestAnalysisServiceIT(
         val view = service(requireNotNull(f.user.id), requireNotNull(f.note.id))
 
         assertThat(view.status).isEqualTo(AnalysisJobStatus.PENDING)
+        assertThat(view.analysisRunning).isTrue()
         assertThat(view.sections).isEmpty()
     }
 
@@ -51,6 +52,7 @@ class GetLatestAnalysisServiceIT(
         val view = service(requireNotNull(f.user.id), requireNotNull(f.note.id))
 
         assertThat(view.status).isEqualTo(AnalysisJobStatus.SUCCEEDED)
+        assertThat(view.analysisRunning).isFalse()
         assertThat(view.sections.map { it.kind })
             .containsExactly(MeetingItemKind.OVERVIEW, MeetingItemKind.ACTION_ITEM, MeetingItemKind.DECISION)
         assertThat(view.sections.map { section -> section.items.map { it.content } })
@@ -76,6 +78,7 @@ class GetLatestAnalysisServiceIT(
         assertThat(view.sections.flatMap { it.items }.map { it.content }).containsExactly("개요")
         assertThat(view.retry?.analysisId).isEqualTo(running.id)
         assertThat(view.retry?.status).isEqualTo(AnalysisJobStatus.RUNNING)
+        assertThat(view.analysisRunning).isTrue()
     }
 
     @Test
@@ -91,6 +94,7 @@ class GetLatestAnalysisServiceIT(
         assertThat(view.analysisId).isEqualTo(succeeded.id)
         assertThat(view.sections.flatMap { it.items }.map { it.content }).containsExactly("개요")
         assertThat(view.retry?.status).isEqualTo(AnalysisJobStatus.FAILED)
+        assertThat(view.analysisRunning).isFalse()
         assertThat(view.retry?.errorCode).isEqualTo("ANALYSIS_TIMEOUT")
     }
 
@@ -106,6 +110,7 @@ class GetLatestAnalysisServiceIT(
 
         assertThat(view.status).isEqualTo(AnalysisJobStatus.FAILED)
         assertThat(view.retry).isNull()
+        assertThat(view.analysisRunning).isFalse()
     }
 
     /**

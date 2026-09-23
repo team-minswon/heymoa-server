@@ -53,7 +53,6 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
 
     // note
     NOTE_NOT_FOUND(HttpStatus.NOT_FOUND, "노트를 찾을 수 없습니다."),
-    NOT_MEETING_STARTER(HttpStatus.FORBIDDEN, "회의 시작자만 조작할 수 있습니다."),
     MEETING_IN_PROGRESS(HttpStatus.CONFLICT, "기록 중인 회의는 삭제할 수 없습니다."),
     NOTE_APPROVED(HttpStatus.CONFLICT, "승인이 끝난 회의는 삭제할 수 없습니다."),
     NOT_WORKSPACE_MEMBER(HttpStatus.BAD_REQUEST, "워크스페이스 멤버만 참여자로 등록할 수 있습니다."),
@@ -75,6 +74,7 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
 
     // transcription
     TRANSCRIPTION_SESSION_NOT_FOUND(HttpStatus.NOT_FOUND, "전사 세션을 찾을 수 없습니다."),
+    NOT_SESSION_OWNER(HttpStatus.FORBIDDEN, "이 녹음을 시작한 기기에서만 조작할 수 있습니다."),
     ACTIVE_TRANSCRIPTION_SESSION(HttpStatus.CONFLICT, "이미 진행 가능한 전사 세션이 있습니다."),
 
     // analysis

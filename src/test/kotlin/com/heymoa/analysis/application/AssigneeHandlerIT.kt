@@ -52,8 +52,33 @@ class AssigneeHandlerIT(
 
         val resolved = assignees.resolve(listOf(assigned, unassigned))
 
-        assertThat(resolved[assigned]).isEqualTo(ResolvedAssignee.Person(AssigneeType.USER, f.userId, f.user.name))
+        assertThat(resolved[assigned])
+            .isEqualTo(ResolvedAssignee.Person(AssigneeType.USER, f.userId, f.user.name, f.user.image))
         assertThat(resolved[unassigned]).isEqualTo(ResolvedAssignee.SpeakerLabel(f.noteId, "S2"))
+    }
+
+    /**
+     * 담당을 푸는 조회가 `User` 를 이미 통째로 읽는다. 사진을 안 싣던 것은 없어서가 아니라
+     * 꺼내지 않아서였고, 그 때문에 화면이 얼굴 하나 때문에 멤버 목록을 따로 구독했다.
+     */
+    @Test
+    fun `사람 담당에 프로필 사진이 실립니다`() {
+        val f = fixtures.memberWithNote()
+        val withPhoto = fixtures.user(name = "사진 있는 사람", image = "https://cdn.example.com/avatars/hong.png")
+        fixtures.member(f.workspace, withPhoto)
+        val userId = requireNotNull(withPhoto.id)
+
+        val resolved = assignees.resolve(listOf(Assignee.user(userId)))
+
+        assertThat(resolved[Assignee.user(userId)])
+            .isEqualTo(
+                ResolvedAssignee.Person(
+                    AssigneeType.USER,
+                    userId,
+                    "사진 있는 사람",
+                    "https://cdn.example.com/avatars/hong.png",
+                ),
+            )
     }
 
     @Test
@@ -85,7 +110,7 @@ class AssigneeHandlerIT(
 
         assertThat(
             resolved[assignee],
-        ).isEqualTo(ResolvedAssignee.Person(AssigneeType.USER, requireNotNull(other.id), other.name))
+        ).isEqualTo(ResolvedAssignee.Person(AssigneeType.USER, requireNotNull(other.id), other.name, other.image))
     }
 
     @Test

@@ -67,7 +67,7 @@ class ReadMeetingAnalysisFlowHandlerIT(
 
     private fun end(f: MemberWithNote): MemberWithNote {
         f.note.startMeetingBy(f.userId)
-        f.note.endMeetingBy(f.userId, Instant.now())
+        f.note.endMeeting(Instant.now())
         notes.save(f.note)
         return f
     }

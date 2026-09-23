@@ -1,12 +1,16 @@
 package com.heymoa.analysis.presentation.api.dto
 
-import com.fasterxml.jackson.annotation.JsonInclude
 import com.heymoa.analysis.application.dto.AnalysisResultView
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.domain.MeetingItemKind
 
 data class AnalysisResultResponse(
     val analysisId: String,
+    /**
+     * 지금 분석이 돌고 있나. **성공본이 있으면 `retry` 쪽, 첫 분석이면 이 응답 자신의 `status`** 라
+     * 화면이 매번 둘을 가르면 한쪽을 빠뜨린다. 서버가 한 값으로 답한다.
+     */
+    val analysisRunning: Boolean,
     val noteId: String,
     val status: AnalysisJobStatus,
     /** SUCCEEDED면 `OVERVIEW → ACTION_ITEM → DECISION` 세 섹션, 그 밖에는 빈 배열. */
@@ -30,21 +34,14 @@ data class AnalysisResultResponse(
 
     data class SectionResponse(val kind: MeetingItemKind, val items: List<ItemResponse>)
 
-    data class ItemResponse(
-        val itemId: String,
-        val content: String,
-        val evidence: List<EvidenceResponse>,
-        @field:JsonInclude(JsonInclude.Include.NON_EMPTY)
-        val sourceCandidates: List<SourceCandidateResponse>,
-    )
-
-    data class SourceCandidateResponse(val candidateId: String, val revision: Long)
+    data class ItemResponse(val itemId: String, val content: String, val evidence: List<EvidenceResponse>)
 
     data class EvidenceResponse(val segmentId: String, val text: String, val startedAtMs: Long)
 
     companion object {
         fun from(view: AnalysisResultView): AnalysisResultResponse = AnalysisResultResponse(
             analysisId = view.analysisId,
+            analysisRunning = view.analysisRunning,
             noteId = view.noteId,
             status = view.status,
             sections = view.sections.map { section ->
@@ -56,9 +53,6 @@ data class AnalysisResultResponse(
                             content = item.content,
                             evidence = item.evidence.map {
                                 EvidenceResponse(it.segmentId, it.text, it.startedAtMs)
-                            },
-                            sourceCandidates = item.sourceCandidates.map {
-                                SourceCandidateResponse(it.candidateId, it.revision)
                             },
                         )
                     },

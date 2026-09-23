@@ -9,6 +9,8 @@ import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.support.mockserver.MockServers
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.TranscriptSegment
+import com.heymoa.transcription.domain.TranscriptionSessionEndReason
+import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import io.hypersistence.tsid.TSID
 import okhttp3.mockwebserver.MockResponse
 import org.assertj.core.api.Assertions.assertThat
@@ -23,7 +25,19 @@ class RequestMeetingAnalysisHandlerIT(
     private val segments: TranscriptSegmentRepository,
     private val apply: ApplyTranscriptAnalysisRunService,
     private val fixtures: Fixtures,
+    private val sessions: TranscriptionSessionJpaRepository,
 ) : AbstractIntegrationTest() {
+    @Test
+    fun `한 번도 연결하지 않은 READY 세션을 종료해도 분석을 이분간 기다리지 않는다`() {
+        val f = endedMeeting()
+        val ready = fixtures.session(f.noteId)
+        ready.interrupt(TranscriptionSessionEndReason.MEETING_ENDED, Instant.now())
+        sessions.saveAndFlush(ready)
+        MockServers.ai.enqueue(MockResponse().setResponseCode(500))
+
+        assertThat(handler.request(f.noteId)).isNotNull()
+    }
+
     @Test
     fun `회의 시작자로 요청 행을 보관하고 보내며 전송이 실패해도 요청 행은 남는다`() {
         val f = endedMeeting()
@@ -66,7 +80,7 @@ class RequestMeetingAnalysisHandlerIT(
     private fun endedMeeting(): MemberWithNote {
         val f = fixtures.memberWithNote()
         f.note.startMeetingBy(f.userId)
-        f.note.endMeetingBy(f.userId, Instant.now())
+        f.note.endMeeting(Instant.now())
         notes.save(f.note)
         return f
     }

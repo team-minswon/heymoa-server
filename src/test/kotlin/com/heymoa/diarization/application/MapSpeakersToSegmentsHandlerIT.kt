@@ -39,7 +39,7 @@ class MapSpeakersToSegmentsHandlerIT(
         jobId = requireNotNull(jobRepository.save(DiarizationJob.create(noteId)).id)
         // 매핑은 세션을 안 보지만 발화의 FK 가 실제 행을 요구한다
         sessionId = requireNotNull(
-            sessionRepository.save(TranscriptionSession.create(noteId, Instant.parse("2026-08-01T00:00:00Z"))).id,
+            sessionRepository.save(TranscriptionSession.create(noteId, null, Instant.parse("2026-08-01T00:00:00Z"))).id,
         )
     }
 

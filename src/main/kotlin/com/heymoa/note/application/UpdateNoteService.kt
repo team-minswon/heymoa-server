@@ -17,10 +17,11 @@ class UpdateNoteService(
 
     @Transactional
     operator fun invoke(command: UpdateNoteCommand): NoteResult {
-        val note = noteAccessHandler.requireNoteMemberForUpdate(command.userId, command.noteId)
+        val (note, project) = noteAccessHandler.requireNoteWithProjectForUpdate(command.userId, command.noteId)
         note.updateTitle(command.title)
         val result = NoteResult.from(
             note,
+            project,
             meetingStarterHandler.resolve(note),
             noteQueryDao.findTimingSnapshotByNoteId(command.noteId),
             noteParticipantHandler.resolve(command.noteId),

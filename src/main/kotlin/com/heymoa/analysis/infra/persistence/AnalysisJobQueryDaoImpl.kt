@@ -6,13 +6,11 @@ import com.heymoa.analysis.application.dto.AnalysisResultView
 import com.heymoa.analysis.application.dto.MeetingItemRow
 import com.heymoa.analysis.application.dto.QAnalysisJobRow
 import com.heymoa.analysis.application.dto.QMeetingItemRow
-import com.heymoa.analysis.application.dto.QMeetingItemSourceCandidateRow
 import com.heymoa.analysis.domain.AnalysisJobStatus
 import com.heymoa.analysis.domain.MeetingItemKind
 import com.heymoa.analysis.domain.QAnalysisJob.Companion.analysisJob
 import com.heymoa.analysis.domain.QMeetingItem.Companion.meetingItem
 import com.heymoa.analysis.domain.QMeetingItemEvidence.Companion.meetingItemEvidence
-import com.heymoa.analysis.domain.QMeetingItemSourceCandidate.Companion.meetingItemSourceCandidate
 import com.heymoa.transcription.domain.QTranscriptSegment.Companion.transcriptSegment
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
@@ -77,34 +75,14 @@ class AnalysisJobQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Analy
             .orderBy(meetingItem.position.asc(), meetingItem.id.asc(), meetingItemEvidence.position.asc())
             .fetch()
 
-        val sourcesByItem = queryFactory
-            .select(
-                QMeetingItemSourceCandidateRow(
-                    meetingItemSourceCandidate.meetingItemId,
-                    meetingItemSourceCandidate.candidateId,
-                    meetingItemSourceCandidate.candidateRevision,
-                ),
-            )
-            .from(meetingItemSourceCandidate)
-            .join(meetingItem).on(meetingItem.id.eq(meetingItemSourceCandidate.meetingItemId))
-            .where(meetingItem.analysisId.eq(analysisId))
-            .orderBy(meetingItemSourceCandidate.meetingItemId.asc(), meetingItemSourceCandidate.position.asc())
-            .fetch()
-            .groupBy(
-                { it.meetingItemId },
-                { AnalysisResultView.SourceCandidate(it.candidateId, it.candidateRevision) },
-            )
-
         val itemsByKind = rows.groupBy { it.kind }
         // 섹션 순서는 서버가 고정한다. 없는 kind도 빈 items로 내려 웹이 kind로 쪼개지 않게 한다.
         return MeetingItemKind.entries.map { kind ->
-            AnalysisResultView.Section(kind, itemsByKind[kind].orEmpty().toItems(sourcesByItem))
+            AnalysisResultView.Section(kind, itemsByKind[kind].orEmpty().toItems())
         }
     }
 
-    private fun List<MeetingItemRow>.toItems(
-        sourcesByItem: Map<String, List<AnalysisResultView.SourceCandidate>>,
-    ): List<AnalysisResultView.Item> = groupBy { it.itemId }
+    private fun List<MeetingItemRow>.toItems(): List<AnalysisResultView.Item> = groupBy { it.itemId }
         .map { (itemId, rows) ->
             AnalysisResultView.Item(
                 itemId = itemId,
@@ -114,7 +92,6 @@ class AnalysisJobQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Analy
                         AnalysisResultView.Evidence(it, row.segmentText.orEmpty(), row.segmentStartedAtMs ?: 0)
                     }
                 },
-                sourceCandidates = sourcesByItem[itemId].orEmpty(),
             )
         }
 }

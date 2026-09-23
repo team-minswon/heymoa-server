@@ -7,6 +7,8 @@ import java.time.LocalDate
 
 data class ProjectTaskResponse(
     val taskId: String,
+    val projectId: String,
+    val projectName: String,
     val revision: Long,
     val content: String,
     val taskStatus: KnowledgeTaskStatus,
@@ -16,6 +18,8 @@ data class ProjectTaskResponse(
     companion object {
         fun from(result: ProjectTaskResult) = ProjectTaskResponse(
             result.taskId,
+            result.projectId,
+            result.projectName,
             result.revision,
             result.content,
             result.taskStatus,

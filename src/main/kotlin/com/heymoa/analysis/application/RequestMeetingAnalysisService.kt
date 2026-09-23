@@ -1,10 +1,7 @@
 package com.heymoa.analysis.application
 
-import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
-import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
-import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
+import com.heymoa.analysis.application.dto.MeetingAnalysisRequestResult
 import com.heymoa.note.application.NoteAccessHandler
-import com.heymoa.note.application.exception.NotMeetingStarterException
 import org.springframework.stereotype.Service
 
 /**
@@ -17,17 +14,18 @@ class RequestMeetingAnalysisService(
     private val flow: ReadMeetingAnalysisFlowHandler,
     private val request: RequestMeetingAnalysisHandler,
 ) {
-    operator fun invoke(userId: String, noteId: String): String {
-        val note = access.requireNoteMember(userId, noteId)
-        if (note.meetingStartedById != userId) throw NotMeetingStarterException()
-        if (flow(noteId) !in RETRYABLE) {
-            throw MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.FLOW_NOT_RETRYABLE)
-        }
-        return request.requestNow(userId, noteId)
-    }
-
-    companion object {
-        private val RETRYABLE =
-            setOf(MeetingAnalysisFlowStatus.ANALYSIS_FAILED, MeetingAnalysisFlowStatus.NOT_REQUESTED)
+    /**
+     * 요청 뒤의 흐름 상태를 같이 돌려준다.
+     *
+     * **화면이 이 값을 스스로 정하고 있었다** — 202 에 요청 id 만 실려서, 다음 상태를 추측해
+     * 캐시에 써 넣고 폴링이 따라오기를 기다렸다. 추측이 틀리면 버튼이 잠깐 거짓을 말한다.
+     *
+     * 조회가 하나 는다. 요청 직후의 상태는 요청 전과 다르므로 위에서 읽은 값을 재활용할 수
+     * 없다 — 그것을 돌려주면 방금 한 일이 반영 안 된 값이다.
+     */
+    operator fun invoke(userId: String, noteId: String): MeetingAnalysisRequestResult {
+        access.requireNoteMember(userId, noteId)
+        val requestId = request.requestNowRetryable(userId, noteId)
+        return MeetingAnalysisRequestResult(requestId, flow(noteId))
     }
 }

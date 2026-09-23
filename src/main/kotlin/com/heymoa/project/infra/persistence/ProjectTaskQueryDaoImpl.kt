@@ -4,8 +4,10 @@ import com.heymoa.analysis.application.AssigneeHandler
 import com.heymoa.project.application.ProjectTaskQueryDao
 import com.heymoa.project.application.dto.ProjectTaskResult
 import com.heymoa.project.application.dto.ProjectTaskRevisionResult
+import com.heymoa.project.domain.QProject.Companion.project
 import com.heymoa.project.domain.QProjectTask.Companion.projectTask
 import com.heymoa.project.domain.QProjectTaskRevision.Companion.projectTaskRevision
+import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
 
@@ -16,10 +18,28 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
     private val task = projectTask
     private val revision = projectTaskRevision
 
-    override fun tasks(projectId: String): List<ProjectTaskResult> {
-        val rows = query.selectFrom(task).where(task.projectId.eq(projectId)).orderBy(task.id.asc()).fetch()
-        val resolved = assignees.resolve(rows.mapNotNull { it.assignee })
-        return rows.map { ProjectTaskResult.from(it, resolved) }
+    override fun tasks(projectId: String): List<ProjectTaskResult> = tasksWhere(task.projectId.eq(projectId))
+
+    /**
+     * 워크스페이스의 할 일 전부. 전에는 web 이 프로젝트마다 요청을 보내고 `flatMap` 한 뒤
+     * **인덱스로** 프로젝트 이름을 대조했다.
+     */
+    override fun workspaceTasks(workspaceId: String): List<ProjectTaskResult> =
+        tasksWhere(project.workspaceId.eq(workspaceId))
+
+    private fun tasksWhere(condition: BooleanExpression): List<ProjectTaskResult> {
+        val rows = query.select(task, project.name)
+            .from(task)
+            .join(project).on(project.id.eq(task.projectId))
+            .where(condition)
+            .orderBy(task.id.asc())
+            .fetch()
+        val tasks = rows.mapNotNull { it.get(task) }
+        val resolved = assignees.resolve(tasks.mapNotNull { it.assignee })
+        return rows.mapNotNull { row ->
+            val found = row.get(task) ?: return@mapNotNull null
+            ProjectTaskResult.from(found, row.get(project.name).orEmpty(), resolved)
+        }
     }
 
     override fun revisions(projectId: String, taskId: String): List<ProjectTaskRevisionResult> {

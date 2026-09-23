@@ -115,7 +115,9 @@ class AssembleDiarizationJobServiceIT(
     private fun noteWithAudio(samples: Int = 8_000): String {
         val note = fixtures.noteOnly()
         val noteId = requireNotNull(note.id)
-        val session = sessionRepository.save(TranscriptionSession.create(noteId, clock.instant().plusSeconds(600)))
+        val session = sessionRepository.save(
+            TranscriptionSession.create(noteId, null, clock.instant().plusSeconds(600)),
+        )
         session.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
         sessionRepository.save(session)
         val sessionId = requireNotNull(session.id)

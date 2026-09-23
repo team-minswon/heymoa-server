@@ -45,6 +45,6 @@ class CreateProjectTaskService(
             task.id,
             project.approvalVersion,
         )
-        return ProjectTaskResult.from(task, assignees.resolve(listOfNotNull(task.assignee)))
+        return ProjectTaskResult.from(task, project.name, assignees.resolve(listOfNotNull(task.assignee)))
     }
 }

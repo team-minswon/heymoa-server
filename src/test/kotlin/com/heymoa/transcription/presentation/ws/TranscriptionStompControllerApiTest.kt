@@ -48,8 +48,26 @@ class TranscriptionStompControllerApiTest(
         val outsider = fixtures.memberWithNote()
         val sessionId = createSession(owner.note, accessToken(owner.user))
         connect(sessionId, accessToken(outsider.user), ALLOWED_ORIGIN).use { rejected ->
-            assertThat(rejected.await("error")["code"].asString()).isEqualTo("STT_CONNECTION_FAILED")
+            // 남의 워크스페이스 사람은 노트 멤버 검사에서 막힌다 — 세션 소유자 검사 이전이다.
+            assertThat(rejected.await("error")["code"].asString()).isEqualTo("SESSION_NOT_CONNECTABLE")
         }
+    }
+
+    @Test
+    fun `같은 워크스페이스 멤버라도 다른 사람의 녹음 연결은 소유자 사유로 거부한다`() {
+        val owner = fixtures.memberWithNote()
+        val other = fixtures.addMember(owner.workspace, "다른 참여자")
+        val ownerToken = accessToken(owner.user)
+        val sessionId = createSession(owner.note, ownerToken)
+
+        connect(sessionId, accessToken(other), ALLOWED_ORIGIN).use { rejected ->
+            assertThat(rejected.await("error")["code"].asString()).isEqualTo("NOT_SESSION_OWNER")
+        }
+        // 연결 거절만으로 소유자의 READY 세션이 중단되면 이후 정상 연결도 못 한다.
+        given().cookie(cookieName(), ownerToken)
+            .get("/v1/transcription-sessions/$sessionId")
+            .then().statusCode(200)
+            .body("data.status", org.hamcrest.Matchers.equalTo("READY"))
     }
 
     @Test
@@ -60,7 +78,9 @@ class TranscriptionStompControllerApiTest(
         connect(sessionId, token, ALLOWED_ORIGIN).use { first ->
             first.await("connected")
             connect(sessionId, token, ALLOWED_ORIGIN).use { rejected ->
-                assertThat(rejected.await("error")["code"].asString()).isEqualTo("STT_CONNECTION_FAILED")
+                // **거절과 장애를 가른다.** 전에는 둘 다 `STT_CONNECTION_FAILED` 라 화면이
+                // 「업체가 죽었다」로 읽고 재연결을 돌았다 — 재시도해도 같은 거절인데.
+                assertThat(rejected.await("error")["code"].asString()).isEqualTo("SESSION_NOT_CONNECTABLE")
                 assertThat(first.messages).isEmpty()
             }
         }

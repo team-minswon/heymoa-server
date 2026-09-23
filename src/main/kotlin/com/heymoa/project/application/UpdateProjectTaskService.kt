@@ -59,7 +59,7 @@ class UpdateProjectTaskService(
                 project.approvalVersion,
             )
         }
-        return ProjectTaskResult.from(task, assignees.resolve(listOfNotNull(task.assignee)))
+        return ProjectTaskResult.from(task, project.name, assignees.resolve(listOfNotNull(task.assignee)))
     }
 
     /** 회의 라벨 담당은 조회에서 사람으로 풀려 나갑니다. 읽은 그 사람을 그대로 보내면 저장된 라벨을 유지합니다. */

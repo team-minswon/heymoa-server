@@ -3,6 +3,7 @@ package com.heymoa.transcription.presentation.ws
 import com.heymoa.common.domain.BaseException
 import com.heymoa.transcription.application.TranscriptionStreamHandler
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
+import com.heymoa.transcription.application.exception.NotSessionOwnerException
 import com.heymoa.transcription.presentation.ws.dto.TranscriptionServerMessage
 import org.slf4j.LoggerFactory
 import org.springframework.context.event.EventListener
@@ -82,12 +83,29 @@ class TranscriptionStompController(
                     exception,
                 )
             }
-            val error = TranscriptionStreamEvent.Error(
-                TranscriptionStreamEvent.Code.STT_CONNECTION_FAILED,
-                "실시간 전사 서버에 연결하지 못했습니다.",
-            )
-            send(connection, error)
+            // **거절과 장애를 가른다.** 전에는 전부 `STT_CONNECTION_FAILED` 로 나가서, 화면이
+            // 「업체가 죽었다」로 읽고 재연결을 돌았다 — 원리적으로 안 되는 거절인데도.
+            send(connection, errorFor(exception))
         }
+    }
+
+    private fun errorFor(exception: Exception): TranscriptionStreamEvent.Error = when (exception) {
+        is NotSessionOwnerException -> TranscriptionStreamEvent.Error(
+            TranscriptionStreamEvent.Code.NOT_SESSION_OWNER,
+            "이 녹음을 시작한 기기에서만 조작할 수 있습니다.",
+        )
+
+        // 노트 접근이 막힌 경우도 여기다. **무엇이 없는지는 말하지 않는다** — 존재를 숨기는
+        // REST 쪽 판단과 같다. 화면에게 필요한 것은 「재시도해도 같다」 하나다.
+        is BaseException -> TranscriptionStreamEvent.Error(
+            TranscriptionStreamEvent.Code.SESSION_NOT_CONNECTABLE,
+            "연결할 수 있는 전사 세션이 아닙니다.",
+        )
+
+        else -> TranscriptionStreamEvent.Error(
+            TranscriptionStreamEvent.Code.STT_CONNECTION_FAILED,
+            "실시간 전사 서버에 연결하지 못했습니다.",
+        )
     }
 
     /**

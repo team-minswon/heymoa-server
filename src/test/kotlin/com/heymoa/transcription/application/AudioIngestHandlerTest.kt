@@ -60,6 +60,8 @@ class AudioIngestHandlerTest :
 
             override fun nextObjectSeq(transcriptionSessionId: String) = 0
 
+            override fun existsByNoteId(noteId: String) = saved.isNotEmpty()
+
             override fun findAllByNoteIdOrderByCapture(noteId: String) = emptyList<AudioObject>()
         }
 

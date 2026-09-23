@@ -34,7 +34,6 @@ import com.heymoa.integration.application.exception.OAuthExchangeException
 import com.heymoa.integration.application.exception.OAuthRefreshRequiredException
 import com.heymoa.integration.application.exception.UnsupportedToolProviderException
 import com.heymoa.note.application.exception.MeetingInProgressException
-import com.heymoa.note.application.exception.NotMeetingStarterException
 import com.heymoa.note.application.exception.NotWorkspaceMemberException
 import com.heymoa.note.application.exception.NoteAgendaFrozenException
 import com.heymoa.note.application.exception.NoteAgendaNotFoundException
@@ -57,6 +56,7 @@ import com.heymoa.proposal.application.exception.TranscriptAnalysisRunNoteMismat
 import com.heymoa.proposal.application.exception.TranscriptAnalysisSnapshotRangeInvalidException
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
 import com.heymoa.transcription.application.exception.DuplicateTranscriptionConnectionException
+import com.heymoa.transcription.application.exception.NotSessionOwnerException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
 import com.heymoa.user.application.exception.UserNotFoundException
@@ -181,7 +181,7 @@ class GlobalExceptionHandler {
 
             is NoteAgendaFrozenException -> AppErrorType.MEETING_ALREADY_ENDED
 
-            is NotMeetingStarterException -> AppErrorType.NOT_MEETING_STARTER
+            is NotSessionOwnerException -> AppErrorType.NOT_SESSION_OWNER
 
             is SpeakerLabelNotFoundException -> AppErrorType.SPEAKER_LABEL_NOT_FOUND
 

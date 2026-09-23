@@ -47,7 +47,9 @@ class PyannoteWebhookApiTest(
     private fun submittedJob(providerJobId: String): DiarizationJob {
         val note = fixtures.noteOnly()
         val noteId = requireNotNull(note.id)
-        val session = sessionRepository.save(TranscriptionSession.create(noteId, clock.instant().plusSeconds(600)))
+        val session = sessionRepository.save(
+            TranscriptionSession.create(noteId, null, clock.instant().plusSeconds(600)),
+        )
         session.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
         sessionRepository.save(session)
         audioObjectRepository.save(

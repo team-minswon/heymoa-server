@@ -38,7 +38,7 @@ class UpdateNoteAgendaServiceIT(
         val f = fixtures.memberWithNote()
         val agenda = create(f.userId, f.noteId, "배포 일정")
         f.note.startMeetingBy(f.userId)
-        f.note.endMeetingBy(f.userId, Instant.now())
+        f.note.endMeeting(Instant.now())
         notes.save(f.note)
 
         assertThatThrownBy { create(f.userId, f.noteId, "늦은 안건") }.isInstanceOf(NoteAgendaFrozenException::class.java)

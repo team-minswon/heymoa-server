@@ -38,6 +38,7 @@ class TranscriptionSessionControllerApiTest(
         val now = Instant.parse("2026-07-13T00:00:00Z")
         val session = TranscriptionSession.create(
             requireNotNull(fixture.note.id),
+            null,
             now.plusSeconds(60),
         )
         session.activate(now, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
@@ -56,6 +57,7 @@ class TranscriptionSessionControllerApiTest(
         val fixture = fixtures.memberWithNote()
         val session = TranscriptionSession.create(
             requireNotNull(fixture.note.id),
+            null,
             Instant.now().plusSeconds(300),
         )
         sessionJpaRepository.saveAndFlush(session)
@@ -72,6 +74,7 @@ class TranscriptionSessionControllerApiTest(
         val fixture = fixtures.memberWithNote()
         val session = TranscriptionSession.create(
             requireNotNull(fixture.note.id),
+            null,
             Instant.parse("2026-07-13T00:01:00Z"),
         )
         sessionJpaRepository.saveAndFlush(session)
@@ -109,6 +112,7 @@ class TranscriptionSessionControllerApiTest(
         val now = Instant.parse("2026-07-13T00:00:00Z")
         val session = TranscriptionSession.create(
             requireNotNull(fixture.note.id),
+            null,
             now.plusSeconds(60),
         )
         session.activate(now, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)

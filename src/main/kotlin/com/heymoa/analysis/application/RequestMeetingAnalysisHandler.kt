@@ -7,6 +7,7 @@ import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.proposal.domain.TranscriptAnalysisRunStatus
+import com.heymoa.transcription.application.TranscriptionSessionRepository
 import io.hypersistence.tsid.TSID
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
@@ -25,6 +26,7 @@ class RequestMeetingAnalysisHandler(
     private val requests: MeetingAnalysisRequestRepository,
     private val diarizations: DiarizationJobRepository,
     private val sources: MeetingAnalysisSourceQueryDao,
+    private val sessions: TranscriptionSessionRepository,
     private val capture: CaptureMeetingAnalysisRequestHandler,
     private val dispatch: DispatchMeetingAnalysisRequestHandler,
 ) {
@@ -40,6 +42,8 @@ class RequestMeetingAnalysisHandler(
         val requestedBy = note.meetingStartedById ?: return null
         if (note.meetingStatus != MeetingStatus.ENDED) return null
         if (legacy.findLatestResultByNoteId(noteId) != null) return null
+        // 종료가 스트림의 메모리 버퍼보다 먼저 커밋됐으면, 화자 분리 여부가 아직 결정되지 않았다.
+        if (sessions.hasUnsealedMeetingEndedSession(noteId)) return null
         // ponytail: 잠금 없이 요청 행을 본다. 두 계기가 같은 순간에 오면 요청이 둘 생길 수 있고, 최신 것만 흐름 상태가 읽는다.
         if (requests.findLatestByNoteId(noteId) != null) return null
         val job = diarizations.findByNoteId(noteId)
@@ -52,6 +56,17 @@ class RequestMeetingAnalysisHandler(
     fun requestNow(requestedBy: String, noteId: String): String {
         val requestId = TSID.Factory.getTsid().toString()
         capture(requestedBy, noteId, requestId)
+        return dispatchCaptured(noteId, requestId)
+    }
+
+    /** 수동 재요청은 잠금 안에서 흐름을 다시 확인한 뒤 보관한다. */
+    fun requestNowRetryable(requestedBy: String, noteId: String): String {
+        val requestId = TSID.Factory.getTsid().toString()
+        capture.retryable(requestedBy, noteId, requestId)
+        return dispatchCaptured(noteId, requestId)
+    }
+
+    private fun dispatchCaptured(noteId: String, requestId: String): String {
         try {
             dispatch(requestId)
         } catch (error: AiResultInvalidException) {

@@ -193,7 +193,7 @@ class Fixtures(
      * 호출부에서 사라집니다.
      */
     fun session(noteId: String): TranscriptionSession = transcriptionSessionJpaRepository.saveAndFlush(
-        TranscriptionSession.create(noteId, Instant.now().plusSeconds(600)),
+        TranscriptionSession.create(noteId, null, Instant.now().plusSeconds(600)),
     )
 
     // 분석 성공 콜백이 만드는 검토본 1판을 그 노트의 원장 명제로 만듭니다. 이미 있으면 그대로입니다.

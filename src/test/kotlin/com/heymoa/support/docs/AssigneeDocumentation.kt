@@ -5,11 +5,15 @@ import org.springframework.restdocs.payload.FieldDescriptor
 import org.springframework.restdocs.payload.JsonFieldType
 import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
 
-private val ASSIGNEE_KEYS = listOf("id", "name", "noteId", "label")
+/** 담당 사진 예시. 문서와 문서를 찍는 테스트가 같은 값을 쓰게 한 자리에 둔다. */
+const val ASSIGNEE_IMAGE = "https://cdn.example.com/avatars/hong.png"
+
+private val ASSIGNEE_KEYS = listOf("id", "name", "image", "noteId", "label")
 
 /**
- * 할 일 담당 객체. 응답은 사람 `{type, id, name}` 이거나 한 사람으로 풀리지 않은 회의 라벨 `{type, noteId, label}` 이고,
- * 없으면 null 입니다. 요청은 받는 키만 [keys] 로 문서화합니다.
+ * 할 일 담당 객체. 응답은 사람 `{type, id, name, image?}` 이거나 한 사람으로 풀리지 않은 회의 라벨
+ * `{type, noteId, label}` 이고, 없으면 null 입니다. 요청은 받는 키만 [keys] 로 문서화합니다 —
+ * `image` 는 응답 전용이라 기본 목록에만 있습니다.
  */
 fun assigneeFields(
     path: String,
@@ -34,6 +38,14 @@ fun assigneeFields(
 
             "name" -> fieldWithPath("$path.name").description("사람 담당의 현재 이름")
                 .docsField(JsonFieldType.STRING, optional = true, minLength = 1)
+
+            "image" -> fieldWithPath("$path.image")
+                .description("사람 담당의 프로필 이미지 URL. 사진이 없거나 임시 참여자면 키가 빠진다")
+                .docsField(
+                    JsonFieldType.STRING,
+                    optional = true,
+                    example = ASSIGNEE_IMAGE,
+                )
 
             else -> fieldWithPath("$path.label").description("회의 라벨 담당의 화자 라벨")
                 .docsField(JsonFieldType.STRING, optional = true, minLength = 1, maxLength = 8)

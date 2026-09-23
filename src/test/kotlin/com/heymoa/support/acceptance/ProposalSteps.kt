@@ -44,7 +44,7 @@ class ProposalSteps(
         val fixture = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val member = fixtures.addMember(fixture.workspace)
         val session = sessionRepository.saveAndFlush(
-            TranscriptionSession.create(fixture.noteId, Instant.now().plusSeconds(60)).also {
+            TranscriptionSession.create(fixture.noteId, null, Instant.now().plusSeconds(60)).also {
                 it.activate(Instant.now(), 0, 16_000, 1)
             },
         )

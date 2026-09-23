@@ -11,10 +11,12 @@ import com.heymoa.note.application.dto.QNoteProjection
 import com.heymoa.note.application.dto.QNoteRecordingMetricProjection
 import com.heymoa.note.domain.QNote.Companion.note
 import com.heymoa.note.domain.QNoteParticipant.Companion.noteParticipant
+import com.heymoa.project.domain.QProject.Companion.project
 import com.heymoa.transcription.domain.QTranscriptionSession.Companion.transcriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.heymoa.user.domain.QUser.Companion.user
 import com.heymoa.workspace.domain.QWorkspaceGuest.Companion.workspaceGuest
+import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
@@ -25,22 +27,38 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
     private val projection = QNoteProjection(
         note.id,
         note.projectId,
+        project.name,
         note.title,
         note.createdAt,
         note.updatedAt,
         note.meetingStatus,
+        note.meetingStartedAt,
         note.meetingStartedById,
         user.name,
         user.email,
         user.image,
     )
 
-    override fun findAllByProjectId(projectId: String): List<NoteListProjection> {
+    override fun findAllByProjectId(projectId: String): List<NoteListProjection> =
+        findAllWhere(note.projectId.eq(projectId))
+
+    /**
+     * 워크스페이스의 노트 전부. 화면 단위가 워크스페이스인데 엔드포인트가 프로젝트 단위뿐이라
+     * web 이 프로젝트 수만큼 팬아웃하고 결과를 **서버와 같은 규칙으로 다시 정렬**하고 있었다.
+     *
+     * 조립부는 프로젝트 단위와 한 벌이다 — 정렬 규칙이 두 곳에 생기면 팬아웃을 없애도
+     * 순서가 갈린다.
+     */
+    override fun findAllByWorkspaceId(workspaceId: String): List<NoteListProjection> =
+        findAllWhere(project.workspaceId.eq(workspaceId))
+
+    private fun findAllWhere(condition: BooleanExpression): List<NoteListProjection> {
         val notes = queryFactory
             .select(projection)
             .from(note)
+            .join(project).on(project.id.eq(note.projectId))
             .leftJoin(user).on(user.id.eq(note.meetingStartedById))
-            .where(note.projectId.eq(projectId))
+            .where(condition)
             .fetch()
         if (notes.isEmpty()) return emptyList()
 
@@ -54,11 +72,13 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
             NoteListProjection(
                 noteId = projection.noteId,
                 projectId = projection.projectId,
+                projectName = projection.projectName,
                 title = projection.title,
                 createdAt = projection.createdAt,
                 updatedAt = projection.updatedAt,
                 meetingStatus = projection.meetingStatus,
-                meetingStartedAt = timingSnapshot.meetingStartedAt,
+                // 롤링 중 구 인스턴스가 쓴 행에만 세션 기준 fallback 이 필요하다.
+                meetingStartedAt = projection.meetingStartedAt ?: timingSnapshot.meetingStartedAt,
                 lastRecordedAt = metrics.terminalMetrics().mapNotNull { it.startedAt }.maxOrNull(),
                 recordedDurationMs = timingSnapshot.recordedDurationMs,
                 activeSessionStartedAt = timingSnapshot.activeSessionStartedAt,
@@ -148,8 +168,8 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
          * 한 번도 기록하지 않은 노트는 시작 시각이 없으므로 만든 시각으로 세운다. `null`을
          * 바닥으로 밀면 방금 만든 노트가 목록 끝에 가라앉아 찾지 못한다.
          *
-         * **정렬의 주인은 여기 하나다.** `meetingStartedAt`은 전사 세션에서 조립하는 값이라
-         * SQL `order by`로는 세울 수 없어서 DAO의 `orderBy`를 걷어냈다. 두 곳에 순서가 있으면
+         * **정렬의 주인은 여기 하나다.** 롤링 중 옛 인스턴스가 쓴 행은 아직 세션 fallback 이
+         * 필요해서 DAO의 `orderBy`를 걷어냈다. 두 곳에 순서가 있으면
          * 어느 쪽이 이기는지가 조립 순서에 달린다.
          *
          * ponytail: 프로젝트 단위 전건 조회라 메모리 정렬. 목록에 페이지네이션이 붙으면

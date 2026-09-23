@@ -46,5 +46,19 @@ sealed interface TranscriptionStreamEvent {
         STT_CONNECTION_FAILED,
         STT_TRANSCRIPTION_FAILED,
         INTERNAL_ERROR,
+
+        /**
+         * 이 스트림의 주인이 아니다.
+         *
+         * 전에는 이 거절이 `STT_CONNECTION_FAILED` 로 나갔다. **다시 시도할 수 있는 실패와
+         * 원리적으로 안 되는 거절을 화면이 못 갈랐다** — 업체가 죽은 줄 알고 재연결을 돈다.
+         */
+        NOT_SESSION_OWNER,
+
+        /**
+         * 이 세션은 더 이상 연결할 수 있는 상태가 아니다 — 이미 닫혔거나, 회의가 끝났거나,
+         * 다른 탭이 먼저 붙었다. 재시도해도 같다.
+         */
+        SESSION_NOT_CONNECTABLE,
     }
 }

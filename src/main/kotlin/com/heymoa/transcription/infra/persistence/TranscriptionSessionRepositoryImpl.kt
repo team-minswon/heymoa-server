@@ -21,9 +21,10 @@ class TranscriptionSessionRepositoryImpl(
 
     override fun findNoteIdById(id: String): String? = transcriptionSessionJpaRepository.findNoteIdById(id)
 
-    override fun touchChunk(id: String, now: java.time.Instant) {
-        transcriptionSessionJpaRepository.touchChunk(id, now)
-    }
+    override fun touchChunk(id: String, now: java.time.Instant): Boolean =
+        transcriptionSessionJpaRepository.touchChunk(id, now) > 0
+
+    override fun isActive(id: String): Boolean = transcriptionSessionJpaRepository.isActive(id)
 
     override fun findOpenByNoteId(noteId: String): TranscriptionSession? =
         transcriptionSessionJpaRepository.findFirstByNoteIdAndStatusIn(
@@ -40,10 +41,19 @@ class TranscriptionSessionRepositoryImpl(
     override fun findActiveStale(deadline: java.time.Instant): List<TranscriptionSessionRef> =
         transcriptionSessionJpaRepository.findActiveStale(deadline)
 
+    override fun hasUnsealedMeetingEndedSession(noteId: String): Boolean =
+        transcriptionSessionJpaRepository.hasUnsealedMeetingEndedSession(noteId)
+
+    override fun findUnsealedMeetingEndedBefore(deadline: java.time.Instant): List<TranscriptionSessionRef> =
+        transcriptionSessionJpaRepository.findUnsealedMeetingEndedBefore(deadline)
+
     override fun findAllByNoteIdOrderByStartedAt(noteId: String): List<TranscriptionSession> =
         transcriptionSessionJpaRepository.findAllByNoteIdOrderByStartedAtAsc(noteId)
 
     override fun sumEndedDurationMs(noteId: String): Long = transcriptionSessionJpaRepository.sumEndedDurationMs(noteId)
+
+    override fun findEarliestStartedAt(noteId: String): java.time.Instant? =
+        transcriptionSessionJpaRepository.findEarliestStartedAt(noteId)
 
     override fun flush() = transcriptionSessionJpaRepository.flush()
 

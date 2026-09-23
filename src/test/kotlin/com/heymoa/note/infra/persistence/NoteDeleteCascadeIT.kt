@@ -56,7 +56,7 @@ class NoteDeleteCascadeIT(
         val noteId = requireNotNull(note.id)
 
         val session = transcriptionSessionJpaRepository.saveAndFlush(
-            TranscriptionSession.create(noteId, Instant.parse("2026-08-01T00:00:00Z")),
+            TranscriptionSession.create(noteId, null, Instant.parse("2026-08-01T00:00:00Z")),
         )
         val segment = transcriptSegmentJpaRepository.saveAndFlush(
             TranscriptSegment.create(requireNotNull(session.id), session.noteId, 1, "안녕하세요", 0, 1_000),

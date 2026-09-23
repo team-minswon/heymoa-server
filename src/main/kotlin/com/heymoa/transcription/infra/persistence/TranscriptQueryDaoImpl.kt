@@ -37,6 +37,27 @@ class TranscriptQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Transc
         .orderBy(transcriptSegment.startedAtMs.asc(), transcriptSegment.sequence.asc())
         .fetch()
 
+    override fun findAfter(
+        noteId: String,
+        afterStartedAtMs: Long,
+        afterSequence: Long,
+    ): List<TranscriptSegmentProjection> = queryFactory
+        .select(projection)
+        .from(transcriptSegment)
+        .leftJoin(segmentSpeakerAssignment)
+        .on(segmentSpeakerAssignment.segmentId.eq(transcriptSegment.id))
+        .where(
+            transcriptSegment.noteId.eq(noteId),
+            // 정렬 축과 **같은 모양의** 사전식 비교다. `startedAtMs` 만 보면 같은 ms 에 들어온
+            // 발화가 조용히 빠지고, `sequence` 만 보면 회의 축 순서와 어긋난다.
+            transcriptSegment.startedAtMs.gt(afterStartedAtMs).or(
+                transcriptSegment.startedAtMs.eq(afterStartedAtMs)
+                    .and(transcriptSegment.sequence.gt(afterSequence)),
+            ),
+        )
+        .orderBy(transcriptSegment.startedAtMs.asc(), transcriptSegment.sequence.asc())
+        .fetch()
+
     override fun findSegmentIdsByNoteId(noteId: String): List<String> = queryFactory
         .select(transcriptSegment.id)
         .from(transcriptSegment)

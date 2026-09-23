@@ -119,6 +119,7 @@ class TranscriptionStreamHandlerTest :
                 mockk()
             }
             every { lifecycle.interrupt(any(), any()) } just Runs
+            every { lifecycle.isActive(sessionId) } returns true
             every { client.connect(any(), any(), capture(callback)) } answers {
                 order += "soniox"
                 connection
@@ -648,6 +649,19 @@ class TranscriptionStreamHandlerTest :
                 // 두 조각이 오브젝트 하나로 합쳐 나가고, 올라간 뒤에야 ACK 가 따라붙는다
                 fixture.order.filter { it.startsWith("ingest:") } shouldContainExactly listOf("ingest:6400")
                 fixture.order.last() shouldBe "Ack"
+            }
+
+            it("다른 인스턴스가 종료한 뒤 첫 프레임을 업체와 버퍼에 보내지 않는다") {
+                val fixture = fixture(ingestOn = true)
+                val events = fixture.connect()
+                fixture.audio(ByteArray(3_200))
+                every { fixture.lifecycle.isActive(sessionId) } returns false
+
+                fixture.audio(ByteArray(3_200))
+
+                verify(exactly = 1) { fixture.connection.sendAudio(any()) }
+                fixture.order.filter { it.startsWith("ingest:") } shouldBe listOf("ingest:3200")
+                events.last() shouldBe TranscriptionStreamEvent.Completed(sessionId)
             }
 
             // **「보냈다」와 「내구 저장했다」는 다르다.** 못 올린 구간을 ACK 하면 브라우저가 그

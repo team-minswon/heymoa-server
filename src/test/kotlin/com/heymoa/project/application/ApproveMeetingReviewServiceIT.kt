@@ -101,7 +101,7 @@ class ApproveMeetingReviewServiceIT(
             KnowledgeEndpoint(KnowledgeEndpointKind.TASK, requireNotNull(previousTask.id)),
         )
         f.note.startMeetingBy(f.userId)
-        f.note.endMeetingBy(f.userId, Instant.now())
+        f.note.endMeeting(Instant.now())
         notes.save(f.note)
         val session = fixtures.session(f.noteId)
         segmentIds = (1..2).map { n ->
@@ -146,6 +146,16 @@ class ApproveMeetingReviewServiceIT(
                 relation(decision, action, "UNCERTAIN", segmentIds[1]),
             ),
         )
+    }
+
+    @Test
+    fun `회의 시작자가 아닌 멤버도 검토본을 확정한다`() {
+        val peer = requireNotNull(fixtures.addMember(f.workspace).id)
+
+        val result = approve(command().copy(requestedBy = peer))
+
+        assertThat(result.items).isNotEmpty()
+        assertThat(approvals.findByNoteId(f.noteId)?.id).isNotNull()
     }
 
     @Test

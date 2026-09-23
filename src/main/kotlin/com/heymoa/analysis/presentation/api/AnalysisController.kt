@@ -9,6 +9,7 @@ import com.heymoa.analysis.presentation.api.dto.MeetingAnalysisFlowResponse
 import com.heymoa.analysis.presentation.api.dto.MeetingAnalysisRequestResponse
 import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
+import com.heymoa.note.presentation.api.dto.NoteResponse
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -28,9 +29,9 @@ class AnalysisController(
     fun endMeeting(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable noteId: String,
-    ): ResponseEntity<Void> {
-        endMeetingService(principal.userId, noteId)
-        return ResponseEntity.noContent().build()
+    ): ResponseEntity<AppResponse<NoteResponse>> {
+        val result = endMeetingService(principal.userId, noteId)
+        return ResponseEntity.ok(AppResponse.success(NoteResponse.from(result)))
     }
 
     /** 회의 뒤 분석 흐름 상태. 화면이 이 값으로 분석 중·검토 가능·재요청 버튼을 가른다. */
@@ -43,15 +44,15 @@ class AnalysisController(
         return ResponseEntity.ok(AppResponse.success(MeetingAnalysisFlowResponse(noteId, status)))
     }
 
-    /** 분석 실패·요청 전 노트의 분석을 회의 시작자가 다시 요청한다. 결과는 콜백으로 오므로 202 다. */
+    /** 분석 실패·요청 전 노트의 분석을 **멤버 누구나** 다시 요청한다. 결과는 콜백으로 오므로 202 다. */
     @PostMapping("/v1/notes/{noteId}/analyses")
     fun requestAnalysis(
         @AuthenticationPrincipal principal: UserPrincipal,
         @PathVariable noteId: String,
     ): ResponseEntity<AppResponse<MeetingAnalysisRequestResponse>> {
-        val requestId = requestAnalysisService(principal.userId, noteId)
+        val result = requestAnalysisService(principal.userId, noteId)
         return ResponseEntity.status(HttpStatus.ACCEPTED)
-            .body(AppResponse.success(MeetingAnalysisRequestResponse(noteId, requestId)))
+            .body(AppResponse.success(MeetingAnalysisRequestResponse.from(noteId, result)))
     }
 
     /** 지난 노트의 구형 분석 결과를 읽는다. 새로 만드는 경로는 없다. */

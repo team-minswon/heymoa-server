@@ -1,8 +1,13 @@
 package com.heymoa.analysis.application
 
+import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
+import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
+import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.infra.MeetingAnalysisLifecycleLog
 import com.heymoa.analysis.infra.ai.MeetingAnalysisPayloadFactory
+import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.exception.NoteNotFoundException
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Propagation
@@ -18,12 +23,30 @@ class CaptureMeetingAnalysisRequestHandler(
     private val requests: MeetingAnalysisRequestRepository,
     private val payloads: MeetingAnalysisPayloadFactory,
     private val lifecycle: MeetingAnalysisLifecycleLog,
+    private val notes: NoteRepository,
+    private val flow: ReadMeetingAnalysisFlowHandler,
 ) {
     @Transactional(isolation = Isolation.REPEATABLE_READ, propagation = Propagation.REQUIRES_NEW)
-    operator fun invoke(userId: String, noteId: String, requestId: String): String {
+    operator fun invoke(userId: String, noteId: String, requestId: String): String = capture(userId, noteId, requestId)
+
+    /** 두 재요청이 같은 이전 상태를 읽지 않도록 노트를 잠그고 READ_COMMITTED에서 다시 판정한다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED, propagation = Propagation.REQUIRES_NEW)
+    fun retryable(userId: String, noteId: String, requestId: String): String {
+        notes.findByIdForUpdate(noteId) ?: throw NoteNotFoundException()
+        if (flow(noteId) !in RETRYABLE) {
+            throw MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.FLOW_NOT_RETRYABLE)
+        }
+        return capture(userId, noteId, requestId)
+    }
+
+    private fun capture(userId: String, noteId: String, requestId: String): String {
         val body = payloads.create(requestId, reader(userId, noteId), userId)
         requests.save(MeetingAnalysisRequest.create(requestId, noteId, userId, body))
         lifecycle.captured(requestId, noteId)
         return body
+    }
+
+    private companion object {
+        val RETRYABLE = setOf(MeetingAnalysisFlowStatus.ANALYSIS_FAILED, MeetingAnalysisFlowStatus.NOT_REQUESTED)
     }
 }
