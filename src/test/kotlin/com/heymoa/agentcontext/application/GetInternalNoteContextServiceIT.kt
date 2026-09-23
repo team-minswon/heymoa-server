@@ -1,15 +1,23 @@
 package com.heymoa.agentcontext.application
 
 import com.heymoa.analysis.domain.AnalysisJob
+import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.MeetingItem
 import com.heymoa.analysis.domain.MeetingItemKind
 import com.heymoa.analysis.infra.persistence.AnalysisJobJpaRepository
 import com.heymoa.analysis.infra.persistence.MeetingItemJpaRepository
+import com.heymoa.diarization.application.SegmentSpeakerAssignmentRepository
+import com.heymoa.diarization.application.SpeakerAssignmentRepository
+import com.heymoa.diarization.domain.SegmentSpeakerAssignment
+import com.heymoa.diarization.domain.SpeakerAssignment
+import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.note.application.exception.NoteNotFoundException
+import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.project.domain.KnowledgeTaskStatus
 import com.heymoa.proposal.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
@@ -21,6 +29,7 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Instant
+import java.time.LocalDate
 
 class GetInternalNoteContextServiceIT(
     private val service: GetInternalNoteContextService,
@@ -33,7 +42,73 @@ class GetInternalNoteContextServiceIT(
     private val notes: com.heymoa.note.application.NoteRepository,
     private val approve: com.heymoa.project.application.ApproveMeetingReviewService,
     private val updateTask: com.heymoa.project.application.UpdateProjectTaskService,
+    private val segments: TranscriptSegmentRepository,
+    private val participants: NoteParticipantRepository,
+    private val labels: SpeakerAssignmentRepository,
+    private val segmentLabels: SegmentSpeakerAssignmentRepository,
 ) : AbstractIntegrationTest() {
+
+    /** 채팅이 「누가 말했나」를 답하려면 줄마다 사람 이름이 있어야 한다. 이름은 조회 때 푼다 — 지정은 분석 뒤에 바뀐다. */
+    @Test
+    fun `전사 줄마다 조회 시점의 화자 이름을 싣는다`() {
+        val f = fixtures.memberWithNote()
+        val other = fixtures.user(name = "비")
+        val session = requireNotNull(fixtures.session(f.noteId).id)
+        val (_, a2) = listOf("A", "A", "B", null).mapIndexed { index, label ->
+            segments.save(
+                TranscriptSegment.create(session, f.noteId, index + 1L, "발언$index", index * 100L, index * 100L + 99)
+                    .apply { label?.let(::assignSpeaker) },
+            )
+        }
+        val (mine, theirs) = participants.saveAll(
+            listOf(
+                NoteParticipant.member(f.noteId, f.userId),
+                NoteParticipant.member(f.noteId, requireNotNull(other.id)),
+            ),
+        )
+        labels.save(SpeakerAssignment.create(f.noteId, "A", mine.id, f.userId))
+        segmentLabels.save(
+            SegmentSpeakerAssignment.create(f.noteId, requireNotNull(a2.id), requireNotNull(theirs.id), f.userId),
+        )
+
+        val transcript = service(f.noteId).transcript
+
+        assertThat(transcript.map { it.speaker }).containsExactly(f.user.name, "비", "화자 B", null)
+    }
+
+    @Test
+    fun `검토본 할 일에 조회 시점의 담당과 기한을 싣는다`() {
+        val f = fixtures.memberWithNote()
+        val session = requireNotNull(fixtures.session(f.noteId).id)
+        listOf("A", "B").forEachIndexed { index, label ->
+            segments.save(
+                TranscriptSegment.create(session, f.noteId, index + 1L, "발언", index * 100L, index * 100L + 99)
+                    .apply { assignSpeaker(label) },
+            )
+        }
+        val mine = participants.saveAll(listOf(NoteParticipant.member(f.noteId, f.userId))).single()
+        labels.save(SpeakerAssignment.create(f.noteId, "A", mine.id, f.userId))
+        reviews.save(
+            com.heymoa.analysis.domain.MeetingReview.create(
+                f.noteId,
+                listOf(
+                    reviewItem(ProposalKind.ACTION_ITEM, "체크리스트를 만든다", f.userId)
+                        .copy(assignee = Assignee.speaker(f.noteId, "A"), due = LocalDate.of(2026, 9, 30)),
+                    reviewItem(ProposalKind.ACTION_ITEM, "배포를 맡는다", f.userId)
+                        .copy(assignee = Assignee.speaker(f.noteId, "B")),
+                    reviewItem(ProposalKind.ACTION_ITEM, "담당 없는 일", f.userId),
+                ),
+            ),
+        )
+
+        val analysis = requireNotNull(service(f.noteId).analysis)
+
+        assertThat(analysis.actionItems).isEqualTo(
+            "- 체크리스트를 만든다 (담당 ${f.user.name}, 기한 2026-09-30)\n" +
+                "- 배포를 맡는다 (담당 화자 B)\n" +
+                "- 담당 없는 일",
+        )
+    }
 
     @Test
     fun `전사를 시간순으로, 성공한 분석과 함께 반환한다`() {

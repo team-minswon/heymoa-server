@@ -20,7 +20,7 @@ data class InternalNoteContextResponse(
     @field:JsonInclude(JsonInclude.Include.NON_NULL)
     val candidateLedger: CandidateLedgerResponse?,
 ) {
-    data class TranscriptLineResponse(val text: String, val startMs: Long)
+    data class TranscriptLineResponse(val text: String, val startMs: Long, val speaker: String?)
 
     data class AnalysisSummaryResponse(
         val overview: String,
@@ -51,7 +51,7 @@ data class InternalNoteContextResponse(
             noteId = result.noteId,
             title = result.title,
             meetingStatus = result.meetingStatus,
-            transcript = result.transcript.map { TranscriptLineResponse(it.text, it.startMs) },
+            transcript = result.transcript.map { TranscriptLineResponse(it.text, it.startMs, it.speaker) },
             analysis = result.analysis?.let {
                 AnalysisSummaryResponse(it.overview, it.actionItems, it.decisions, it.pendingApproval)
             },
