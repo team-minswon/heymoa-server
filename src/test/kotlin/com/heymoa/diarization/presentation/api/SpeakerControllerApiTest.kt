@@ -73,6 +73,29 @@ class SpeakerControllerApiTest(
         .then()
 
     @Test
+    fun `여러 화자를 한 요청으로 지정하면 갱신된 전체 목록을 돌려준다`() {
+        val (_, userId) = prepareMappedNote()
+
+        given().cookie(cookieName(), accessToken(caller))
+            .contentType(ContentType.JSON)
+            .body(
+                mapOf(
+                    "assignments" to listOf(
+                        mapOf("label" to "A", "userId" to userId),
+                        mapOf("label" to "B"),
+                    ),
+                ),
+            )
+            .put("/v1/notes/$noteId/speakers")
+            .then().statusCode(200)
+            .body("data.speakers.size()", equalTo(2))
+            .body("data.speakers.find { it.label == 'A' }.assignedParticipantId", notNullValue())
+            .body("data.speakers.find { it.label == 'A' }.confirmed", equalTo(true))
+            .body("data.speakers.find { it.label == 'B' }.assignedParticipantId", nullValue())
+            .body("data.speakers.find { it.label == 'B' }.confirmed", equalTo(true))
+    }
+
+    @Test
     fun `화자에 참석자를 연결하면 목록 전체가 온다`() {
         val (_, userId) = prepareMappedNote()
 

@@ -225,10 +225,20 @@ class MeetingReviewServiceIT(
         notes.save(f.note)
         val review = fixtures.meetingReview(f.noteId)
         val other = fixtures.addMember(f.workspace)
-        assertThat(get(requireNotNull(other.id), f.noteId)).isEqualTo(review)
+        val peerId = requireNotNull(other.id)
+        assertThat(get(peerId, f.noteId)).isEqualTo(review)
         // 시작자 전용이던 동안 시작한 사람이 퇴사하면 그 회의록은 영영 잠겼다. 같은 회의록의
         // 화자 지정은 이미 「멤버면 누구나」였고, 두 면이 정반대 철학이었다.
-        add(requireNotNull(other.id), f.noteId, review.revision, ProposalKind.ISSUE, "추가")
+        val added = add(peerId, f.noteId, review.revision, ProposalKind.ISSUE, "추가")
+        val item = added.items.single()
+        val edited = update(
+            peerId,
+            f.noteId,
+            item.itemId,
+            UpdateMeetingReviewItemCommand(added.revision, item.revision, content = "수정"),
+        )
+        assertThat(edited.items.single().content).isEqualTo("수정")
+        assertThat(get(peerId, f.noteId).items.single().content).isEqualTo("수정")
         // 공백만인 입력은 DTO 가 400 으로 막는다(ApiTest). 도메인 가드는 빈 문자열만 잡는다.
         assertThatThrownBy { add(f.userId, f.noteId, review.revision, ProposalKind.ISSUE, "") }
             .isInstanceOf(IllegalArgumentException::class.java)

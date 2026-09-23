@@ -70,6 +70,30 @@ class NoteTopicMessageSerdeTest :
                 message.transcriptionSessionId shouldBe "0HZX2K7M9Q4AB"
             }
 
+            it("새 회의 상태 필드를 실은 네 이벤트를 구 버전 타입도 읽는다") {
+                // 롤링 배포에서는 새 인스턴스가 Valkey 에 쓴 프레임을 구 인스턴스도 받는다.
+                // 구 타입에는 상태 넷이 없었다. Jackson 의 모르는 필드 처리 기본값이
+                // 바뀌면 그 인스턴스에 붙은 구독자에게만 이벤트가 사라진다.
+                listOf(
+                    NoteTopicMessage.MeetingStarted(),
+                    NoteTopicMessage.MeetingEnded(),
+                    NoteTopicMessage.RecordingStarted(transcriptionSessionId = "0HZX2K7M9Q4AB"),
+                    NoteTopicMessage.RecordingStopped(transcriptionSessionId = "0HZX2K7M9Q4AB"),
+                ).forEach { current ->
+                    val legacy = mapper.readValue(
+                        mapper.writeValueAsString(current),
+                        LegacyMeetingMessage::class.java,
+                    )
+                    legacy.type shouldBe current.type
+                    if (current is NoteTopicMessage.RecordingStarted) {
+                        legacy.transcriptionSessionId shouldBe current.transcriptionSessionId
+                    }
+                    if (current is NoteTopicMessage.RecordingStopped) {
+                        legacy.transcriptionSessionId shouldBe current.transcriptionSessionId
+                    }
+                }
+            }
+
             it("여덟 종의 `type` 값이 계약 그대로다") {
                 everyMessage().map { it.type } shouldBe listOf(
                     "transcript.partial",
@@ -82,6 +106,9 @@ class NoteTopicMessageSerdeTest :
             }
         }
     })
+
+/** APP-685 전의 Valkey 수신 DTO 가 알던 필드만 둔다. */
+private data class LegacyMeetingMessage(val type: String, val transcriptionSessionId: String? = null)
 
 /** 컨텍스트 분류 둘은 중첩 DTO 를 들고 있어 여기서 뺐다 — `NoteTopicEventListenerTest` 가 본다. */
 private fun everyMessage(): List<NoteTopicMessage> = listOf(

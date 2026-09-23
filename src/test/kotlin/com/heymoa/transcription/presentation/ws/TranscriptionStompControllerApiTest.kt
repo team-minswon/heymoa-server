@@ -54,6 +54,23 @@ class TranscriptionStompControllerApiTest(
     }
 
     @Test
+    fun `같은 워크스페이스 멤버라도 다른 사람의 녹음 연결은 소유자 사유로 거부한다`() {
+        val owner = fixtures.memberWithNote()
+        val other = fixtures.addMember(owner.workspace, "다른 참여자")
+        val ownerToken = accessToken(owner.user)
+        val sessionId = createSession(owner.note, ownerToken)
+
+        connect(sessionId, accessToken(other), ALLOWED_ORIGIN).use { rejected ->
+            assertThat(rejected.await("error")["code"].asString()).isEqualTo("NOT_SESSION_OWNER")
+        }
+        // 연결 거절만으로 소유자의 READY 세션이 중단되면 이후 정상 연결도 못 한다.
+        given().cookie(cookieName(), ownerToken)
+            .get("/v1/transcription-sessions/$sessionId")
+            .then().statusCode(200)
+            .body("data.status", org.hamcrest.Matchers.equalTo("READY"))
+    }
+
+    @Test
     fun `같은 전사 세션의 두 번째 STOMP 연결만 거부한다`() {
         val fixture = fixtures.memberWithNote()
         val token = accessToken(fixture.user)

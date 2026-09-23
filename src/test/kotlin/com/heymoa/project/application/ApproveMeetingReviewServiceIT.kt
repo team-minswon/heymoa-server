@@ -149,6 +149,16 @@ class ApproveMeetingReviewServiceIT(
     }
 
     @Test
+    fun `회의 시작자가 아닌 멤버도 검토본을 확정한다`() {
+        val peer = requireNotNull(fixtures.addMember(f.workspace).id)
+
+        val result = approve(command().copy(requestedBy = peer))
+
+        assertThat(result.items).isNotEmpty()
+        assertThat(approvals.findByNoteId(f.noteId)?.id).isNotNull()
+    }
+
+    @Test
     fun `확정하면 할 일을 승격하고 END 로 저장한 옛 노드를 끝내며 분석 관계를 저장하고 같은 요청은 같은 결과로 수렴한다`() {
         val before = approvalVersion()
         analyzeWithReplacements(decision to existing)

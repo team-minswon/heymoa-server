@@ -137,6 +137,25 @@ class AssignNoteSpeakerServiceIT(
         assertThat(second.confirmed).isEqualTo(first.confirmed)
     }
 
+    @Test
+    fun `벌크의 뒤 라벨이 없으면 앞 라벨 지정도 롤백한다`() {
+        assertThatThrownBy {
+            assignNoteSpeakers(
+                callerId,
+                noteId,
+                listOf(
+                    SpeakerAssignmentCommand("A", participantId = callerParticipantId),
+                    SpeakerAssignmentCommand("Z", participantId = callerParticipantId),
+                ),
+            )
+        }.isInstanceOf(com.heymoa.diarization.application.exception.SpeakerLabelNotFoundException::class.java)
+
+        with(speakers().getValue("A")) {
+            assertThat(assignedParticipantId).isNull()
+            assertThat(confirmed).isFalse()
+        }
+    }
+
     /** 이 이슈의 핵심 — 계정 없는 사람이 화자에 붙고 이름이 나온다. */
     @Test
     fun `임시 참여자를 화자에 붙이면 화자 목록에 그 이름이 나온다`() {
