@@ -25,6 +25,12 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
     )
     fun touchChunk(id: String, now: Instant): Int
 
+    @Query(
+        "select count(s) > 0 from TranscriptionSession s " +
+            "where s.id = :id and s.status = com.heymoa.transcription.domain.TranscriptionSessionStatus.ACTIVE",
+    )
+    fun isActive(id: String): Boolean
+
     fun findFirstByNoteIdAndStatusIn(
         noteId: String,
         statuses: Collection<TranscriptionSessionStatus>,
@@ -60,6 +66,7 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
         "select count(s) > 0 from TranscriptionSession s " +
             "where s.noteId = :noteId " +
             "and s.endReason = com.heymoa.transcription.domain.TranscriptionSessionEndReason.MEETING_ENDED " +
+            "and s.startedAt is not null " +
             "and s.audioSamples is null",
     )
     fun hasUnsealedMeetingEndedSession(noteId: String): Boolean
@@ -68,7 +75,7 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
         "select new com.heymoa.transcription.application.dto.TranscriptionSessionRef(s.id, s.noteId) " +
             "from TranscriptionSession s " +
             "where s.endReason = com.heymoa.transcription.domain.TranscriptionSessionEndReason.MEETING_ENDED " +
-            "and s.audioSamples is null and s.endedAt < :deadline",
+            "and s.startedAt is not null and s.audioSamples is null and s.endedAt < :deadline",
     )
     fun findUnsealedMeetingEndedBefore(deadline: Instant): List<TranscriptionSessionRef>
 

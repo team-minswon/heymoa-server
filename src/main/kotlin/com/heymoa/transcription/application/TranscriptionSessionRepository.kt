@@ -17,6 +17,9 @@ interface TranscriptionSessionRepository {
     // 갱신된 행이 있으면 true. ACTIVE 인 행만 갱신하므로 false 는 「그 세션은 이미 닫혔다」다.
     fun touchChunk(id: String, now: java.time.Instant): Boolean
 
+    /** 오디오를 업체로 보내기 직전에 확인한다. 조각 시각 UPDATE와 달리 이 조회는 눌러서 하지 않는다. */
+    fun isActive(id: String): Boolean
+
     fun findOpenByNoteId(noteId: String): TranscriptionSession?
 
     fun findOpenByNoteIdForUpdate(noteId: String): TranscriptionSession?

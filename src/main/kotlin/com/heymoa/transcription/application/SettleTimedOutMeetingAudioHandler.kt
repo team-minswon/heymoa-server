@@ -25,6 +25,7 @@ class SettleTimedOutMeetingAudioHandler(
         if (note.meetingStatus != MeetingStatus.ENDED ||
             session.noteId != noteId ||
             session.endReason != TranscriptionSessionEndReason.MEETING_ENDED ||
+            session.startedAt == null ||
             session.audioSamples != null ||
             session.endedAt?.isBefore(deadline) != true
         ) {

@@ -147,6 +147,20 @@ class TranscriptionStreamHandler(
                 return
             }
             val connection = context.connection ?: return
+            // 종료 요청은 다른 인스턴스에서 처리될 수 있다. touchChunk의 15초 UPDATE 간격을
+            // 이 확인에 재사용하면 그동안 종료 후 오디오가 Soniox와 S3로 흘러간다.
+            // DB를 못 읽은 프레임도 보내지 않는다. 다음 프레임에서 다시 확인한다.
+            val active = try {
+                lifecycleHandler.isActive(sessionId)
+            } catch (exception: Exception) {
+                log.warn("오디오 전송 전 세션 상태 확인 실패: sessionId={}", sessionId, exception)
+                metrics.audioChunksDropped(1)
+                return
+            }
+            if (!active) {
+                foldRemotelyClosed(context)
+                return
+            }
             try {
                 connection.sendAudio(audio)
             } catch (exception: Exception) {

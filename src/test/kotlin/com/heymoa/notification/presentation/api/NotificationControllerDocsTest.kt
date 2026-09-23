@@ -273,14 +273,6 @@ class NotificationControllerDocsTest : AbstractDocsTest() {
                         .description("알림을 읽음 처리한다. 이미 읽은 알림은 처음 읽은 시각을 유지한다.")
                         .responseSchema(Schema("AppErrorResponse")),
                     snippets = arrayOf(
-                        queryParameters(
-                            parameterWithName("afterCreatedAt")
-                                .description("이 시각보다 **오래된** 것부터. 내림차순이라 커서의 뒤가 과거다")
-                                .optional(),
-                            parameterWithName("afterNotificationId")
-                                .description("커서의 짝. 같은 시각 안에서 이 id 보다 작은 것부터")
-                                .optional(),
-                        ),
                         responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
                     ),
                 ),

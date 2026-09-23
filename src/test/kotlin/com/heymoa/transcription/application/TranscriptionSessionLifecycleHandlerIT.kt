@@ -38,6 +38,19 @@ class TranscriptionSessionLifecycleHandlerIT(
     private lateinit var applicationEvents: ApplicationEvents
 
     @Test
+    fun `오디오 전송 전 조회는 닫힌 세션을 첫 조각에서 감지한다`() {
+        val fixture = saveStartedFixture()
+        val session = saveActiveSession(fixture.note)
+        val sessionId = requireNotNull(session.id)
+        assertThat(handler.isActive(sessionId)).isTrue()
+
+        session.interrupt(TranscriptionSessionEndReason.MEETING_ENDED, clock.instant())
+        sessionJpaRepository.saveAndFlush(session)
+
+        assertThat(handler.isActive(sessionId)).isFalse()
+    }
+
+    @Test
     fun `옛 서버가 시작한 세션 뒤 재개하면 최초 시각을 복구하고 이벤트에 누적 길이를 싣는다`() {
         val fixture = saveStartedFixture()
         val firstStartedAt = clock.instant().minusSeconds(20)

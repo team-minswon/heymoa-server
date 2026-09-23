@@ -135,6 +135,9 @@ class TranscriptionSessionLifecycleHandler(
     @Transactional
     fun touchChunk(sessionId: String): Boolean = sessionRepository.touchChunk(sessionId, clock.instant())
 
+    @Transactional(readOnly = true)
+    fun isActive(sessionId: String): Boolean = sessionRepository.isActive(sessionId)
+
     /**
      * 세션의 소리 길이와 **봉인 도장**을 굳힌다 (APP-416·417). **종료 직전에** 부른다.
      *
