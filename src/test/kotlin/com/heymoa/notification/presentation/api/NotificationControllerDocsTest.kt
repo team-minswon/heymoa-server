@@ -127,6 +127,9 @@ class NotificationControllerDocsTest : AbstractDocsTest() {
                                     description = "알림을 읽은 시각. 읽지 않았다면 null",
                                 ),
                                 instantField("data.notifications[].createdAt", "알림 생성 시각"),
+                                fieldWithPath("data.notifications[].invitation")
+                                    .description("워크스페이스 초대 정보. 모든 알림에 포함된다")
+                                    .docsField(JsonFieldType.OBJECT),
                                 tsidField(
                                     "data.notifications[].invitation.invitationId",
                                     "알림이 가리키는 초대 식별자",
