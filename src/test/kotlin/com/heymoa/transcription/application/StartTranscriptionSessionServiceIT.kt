@@ -5,7 +5,9 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.note.application.event.NoteMeetingStartedEvent
+import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.MeetingStatus
+import com.heymoa.note.domain.RecordingSeal
 import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
@@ -13,10 +15,12 @@ import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
+import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
+import com.heymoa.transcription.infra.persistence.AudioObjectJpaRepository
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -35,6 +39,7 @@ import ch.qos.logback.classic.Logger as LogbackLogger
 class StartTranscriptionSessionServiceIT(
     private val service: StartTranscriptionSessionService,
     private val sessionJpaRepository: TranscriptionSessionJpaRepository,
+    private val audioObjectJpaRepository: AudioObjectJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
     private val fixtures: Fixtures,
     private val clock: Clock,
@@ -68,6 +73,22 @@ class StartTranscriptionSessionServiceIT(
         val fixture = fixtures.memberWithNote()
         val started = service(command(fixture))
         staleActive(started.sessionId, lastChunkAt = clock.instant().minusSeconds(600))
+        val noteId = requireNotNull(fixture.note.id)
+        val note = noteJpaRepository.findById(noteId).orElseThrow()
+        note.seal(RecordingSeal.COMPLETE)
+        noteJpaRepository.saveAndFlush(note)
+        audioObjectJpaRepository.saveAndFlush(
+            AudioObject.create(
+                transcriptionSessionId = started.sessionId,
+                objectSeq = 0,
+                s3Key = "audio/stale-start.pcm",
+                bytes = 32_000,
+                checksum = "sha256:0",
+                firstChunkSeq = 0,
+                lastChunkSeq = 1,
+                captureStartSamples = 0,
+            ),
+        )
 
         val result = service(command(fixture))
 
@@ -76,6 +97,12 @@ class StartTranscriptionSessionServiceIT(
         val closed = requireNotNull(sessionJpaRepository.findById(started.sessionId).orElse(null))
         assertThat(closed.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
         assertThat(closed.endReason).isEqualTo(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT)
+        val reloaded = noteJpaRepository.findById(noteId).orElseThrow()
+        assertThat(reloaded.recordingSeal).isEqualTo(RecordingSeal.TRUNCATED)
+        assertThat(reloaded.audioRetained).isTrue()
+        assertThat(reloaded.meetingStatus).isEqualTo(MeetingStatus.IN_PROGRESS)
+        assertThat(applicationEvents.stream(NoteRecordingStoppedEvent::class.java).map { it.transcriptionSessionId })
+            .containsExactly(started.sessionId)
     }
 
     // 위 갈래가 살아 있는 녹음까지 걷으면 정상 회의를 끊는다.
@@ -106,6 +133,10 @@ class StartTranscriptionSessionServiceIT(
         assertThat(interrupted.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
         assertThat(interrupted.endReason).isEqualTo(TranscriptionSessionEndReason.READY_TIMEOUT)
         assertThat(created.sessionId).isNotEqualTo(expired.id)
+        val note = noteJpaRepository.findById(requireNotNull(fixture.note.id)).orElseThrow()
+        assertThat(note.recordingSeal).isNull()
+        assertThat(note.audioRetained).isFalse()
+        assertThat(applicationEvents.stream(NoteRecordingStoppedEvent::class.java)).isEmpty()
     }
 
     @Test

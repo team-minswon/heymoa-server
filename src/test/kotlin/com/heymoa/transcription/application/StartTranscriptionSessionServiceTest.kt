@@ -58,6 +58,7 @@ class StartTranscriptionSessionServiceTest :
                 Clock.fixed(Instant.parse("2026-09-18T08:12:00Z"), ZoneOffset.UTC),
                 properties,
                 publisher,
+                mockk(relaxed = true),
             )
         }
 

@@ -26,6 +26,7 @@ class StartTranscriptionSessionService(
     private val clock: Clock,
     private val transcriptionProperties: TranscriptionProperties,
     private val eventPublisher: ApplicationEventPublisher,
+    private val interruptHandler: InterruptOpenTranscriptionSessionHandler,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -48,8 +49,7 @@ class StartTranscriptionSessionService(
                 open.isStale(staleDeadline) -> TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
                 else -> throw ActiveTranscriptionSessionException()
             }
-            open.interrupt(reason, now)
-            note.pauseMeeting()
+            interruptHandler.interrupt(note, open, reason, now)
             transcriptionSessionRepository.flush()
             log.info(
                 "만료된 전사 세션 정리: userId={}, noteId={}, sessionId={}, previousStatus={}, endReason={}",

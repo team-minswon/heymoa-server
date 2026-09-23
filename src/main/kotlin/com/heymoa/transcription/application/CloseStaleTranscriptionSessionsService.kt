@@ -1,9 +1,7 @@
 package com.heymoa.transcription.application
 
 import com.heymoa.note.application.NoteRepository
-import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.MeetingStatus
-import com.heymoa.note.domain.RecordingSeal
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.infra.TranscriptionProperties
 import org.slf4j.LoggerFactory
@@ -38,7 +36,7 @@ class CloseStaleTranscriptionSessionsService(
     private val noteRepository: NoteRepository,
     private val properties: TranscriptionProperties,
     private val clock: Clock,
-    private val eventPublisher: org.springframework.context.ApplicationEventPublisher,
+    private val interruptHandler: InterruptOpenTranscriptionSessionHandler,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -61,20 +59,7 @@ class CloseStaleTranscriptionSessionsService(
             // 조회의 `coalesce(lastChunkAt, startedAt) < deadline` 과 어긋나지 않게 도메인에 맡긴다.
             if (!session.isStale(deadline)) return@forEach
 
-            session.interrupt(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, now)
-            note.pauseMeeting()
-            // stop 을 못 받았으므로 끝을 못 받은 것이다
-            note.seal(RecordingSeal.TRUNCATED)
-            eventPublisher.publishEvent(
-                NoteRecordingStoppedEvent(
-                    session.noteId,
-                    sessionId,
-                    note.meetingStatus,
-                    note.meetingStartedAt,
-                    session.recordedDurationMsAt(now),
-                    activeSessionStartedAt = null,
-                ),
-            )
+            interruptHandler.interrupt(note, session, TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, now)
             log.warn(
                 "조각이 끊긴 전사 세션을 닫습니다: sessionId={}, noteId={}, lastChunkAt={}, staleAfter={}",
                 sessionId,
