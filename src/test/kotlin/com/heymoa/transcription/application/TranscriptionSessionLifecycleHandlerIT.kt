@@ -50,6 +50,7 @@ class TranscriptionSessionLifecycleHandlerIT(
             it.complete(firstStartedAt.plusSeconds(10))
         }
         sessionJpaRepository.saveAndFlush(first)
+        val persistedFirstStartedAt = sessionJpaRepository.findById(requireNotNull(first.id)).orElseThrow().startedAt
         val next = sessionJpaRepository.saveAndFlush(
             TranscriptionSession.create(
                 requireNotNull(fixture.note.id),
@@ -62,8 +63,8 @@ class TranscriptionSessionLifecycleHandlerIT(
         val started = applicationEvents.stream(NoteRecordingStartedEvent::class.java).findFirst().orElseThrow()
         assertThat(started.meetingStatus).isEqualTo(MeetingStatus.IN_PROGRESS)
         // 옛 서버가 만든 첫 세션에는 note.meetingStartedAt 이 없다. 재개 시 세션의 첫 시각을 복구한다.
-        assertThat(started.meetingStartedAt).isEqualTo(firstStartedAt)
-        assertThat(findNote(fixture.note).meetingStartedAt).isEqualTo(firstStartedAt)
+        assertThat(started.meetingStartedAt).isEqualTo(persistedFirstStartedAt)
+        assertThat(findNote(fixture.note).meetingStartedAt).isEqualTo(persistedFirstStartedAt)
         assertThat(started.activeSessionStartedAt).isNotNull()
         assertThat(started.recordedDurationMs).isEqualTo(10_000)
 

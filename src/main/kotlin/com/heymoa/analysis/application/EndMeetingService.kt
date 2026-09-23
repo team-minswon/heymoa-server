@@ -51,8 +51,10 @@ class EndMeetingService(
         note.endMeeting(clock.instant())
         // 정지 이벤트도 커밋될 최종 상태를 싣는다. 열린 세션 정리는 ENDED 에서 pause 하지 않는다.
         openSessionCleanupHandler.interruptOpenSession(note, TranscriptionSessionEndReason.MEETING_ENDED)
-        // @LastModifiedDate는 flush 때 갱신된다. 이전 값으로 응답을 만들면 직후 GET과 달라진다.
+        // @LastModifiedDate는 flush 때 갱신된다. PostgreSQL timestamp는 마이크로초까지
+        // 저장하므로, 메모리의 나노초 값을 그대로 응답하면 직후 GET과 달라질 수 있다.
         noteRepository.flush()
+        noteRepository.refresh(note)
         val timing = noteQueryDao.findTimingSnapshotByNoteId(noteId)
         eventPublisher.publishEvent(
             NoteMeetingEndedEvent(

@@ -18,4 +18,7 @@ interface NoteRepository {
 
     /** 응답에 감사 필드의 실제 저장값을 싣기 위해 현재 트랜잭션을 flush 한다. */
     fun flush()
+
+    /** DB timestamp 정밀도로 저장된 값을 같은 관리 엔티티에 다시 읽는다. */
+    fun refresh(note: Note)
 }

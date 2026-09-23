@@ -118,11 +118,11 @@ class EndMeetingServiceIT(
         assertThat(note.recordingSeal).isEqualTo(RecordingSeal.TRUNCATED)
         val stopped = applicationEvents.stream(NoteRecordingStoppedEvent::class.java).findFirst().orElseThrow()
         assertThat(stopped.meetingStatus).isEqualTo(MeetingStatus.ENDED)
-        assertThat(stopped.meetingStartedAt).isEqualTo(startedAt)
+        assertThat(stopped.meetingStartedAt).isEqualTo(note.meetingStartedAt)
         assertThat(stopped.recordedDurationMs).isGreaterThanOrEqualTo(10_000)
         assertThat(stopped.activeSessionStartedAt).isNull()
         val ended = applicationEvents.stream(NoteMeetingEndedEvent::class.java).findFirst().orElseThrow()
-        assertThat(ended.meetingStartedAt).isEqualTo(startedAt)
+        assertThat(ended.meetingStartedAt).isEqualTo(note.meetingStartedAt)
         assertThat(ended.recordedDurationMs).isGreaterThanOrEqualTo(10_000)
     }
 
