@@ -12,6 +12,8 @@ import org.springframework.context.annotation.Lazy
 import org.springframework.context.event.EventListener
 import org.springframework.messaging.Message
 import org.springframework.messaging.MessageChannel
+import org.springframework.messaging.simp.SimpMessageHeaderAccessor
+import org.springframework.messaging.simp.SimpMessageType
 import org.springframework.messaging.simp.SimpMessagingTemplate
 import org.springframework.messaging.simp.stomp.StompCommand
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor
@@ -79,7 +81,11 @@ class NoteTopicSubscriptionInterceptor(
 
     private fun authorizeSubscribe(message: Message<*>, accessor: StompHeaderAccessor): Message<*>? {
         val destination = accessor.destination ?: return null
-        if (PRIVATE_TRANSCRIPTION_QUEUE.matches(destination)) return message
+        if (PRIVATE_TRANSCRIPTION_QUEUE.matches(destination) ||
+            destination == NoteSubscriptionRejectedMessage.DESTINATION_WITH_USER
+        ) {
+            return message
+        }
 
         // 모양이 안 맞는 프레임은 조용히 버린다. 보낸 쪽이 우리 클라이언트가 아니거나 버그이고,
         // 어디로 답해야 할지도 모른다(userId 가 없으면 보낼 queue 가 없다).
@@ -87,18 +93,18 @@ class NoteTopicSubscriptionInterceptor(
         val userId = accessor.user?.name?.takeIf { it.isNotBlank() } ?: return null
         val sessionId = accessor.sessionId?.takeIf { it.isNotBlank() } ?: return null
         val subscriptionId = accessor.subscriptionId?.takeIf { it.isNotBlank() } ?: return null
-        if (!isMember(userId, noteId)) return reject(userId, noteId, Reason.NOT_MEMBER)
+        if (!isMember(userId, noteId)) return reject(userId, sessionId, noteId, Reason.NOT_MEMBER)
 
         val subscription = NoteSubscription(SubscriptionKey(sessionId, subscriptionId), userId, noteId)
         return synchronized(lock) {
             if (subscriptions.containsKey(subscription.key)) {
-                return@synchronized reject(userId, noteId, Reason.ALREADY_SUBSCRIBED)
+                return@synchronized reject(userId, sessionId, noteId, Reason.ALREADY_SUBSCRIBED)
             }
             if (subscriptions.values.any { it.noteId == noteId && it.key.sessionId == sessionId }) {
-                return@synchronized reject(userId, noteId, Reason.ALREADY_SUBSCRIBED)
+                return@synchronized reject(userId, sessionId, noteId, Reason.ALREADY_SUBSCRIBED)
             }
             if (subscriptions.values.count { it.noteId == noteId } >= properties.maxSubscribersPerNote) {
-                return@synchronized reject(userId, noteId, Reason.TOO_MANY_SUBSCRIBERS)
+                return@synchronized reject(userId, sessionId, noteId, Reason.TOO_MANY_SUBSCRIBERS)
             }
             subscriptions[subscription.key] = subscription
             message
@@ -113,12 +119,19 @@ class NoteTopicSubscriptionInterceptor(
      *
      * 보내다 실패해도 거절은 그대로다 — 통지가 목적이지 거절의 조건이 아니다.
      */
-    private fun reject(userId: String, noteId: String, reason: Reason): Message<*>? {
+    private fun reject(userId: String, sessionId: String, noteId: String, reason: Reason): Message<*>? {
         runCatching {
+            // 사용자 전체 탭에 방송하면 같은 노트를 성공적으로 구독한 다른 탭도
+            // 자기 거절로 오인한다. SUBSCRIBE를 보낸 소켓 세션으로만 돌려준다.
+            val headers = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE).apply {
+                this.sessionId = sessionId
+                setLeaveMutable(true)
+            }.messageHeaders
             messagingTemplate.convertAndSendToUser(
                 userId,
                 NoteSubscriptionRejectedMessage.DESTINATION,
                 NoteSubscriptionRejectedMessage(noteId = noteId, reason = reason),
+                headers,
             )
         }.onFailure {
             log.warn("노트 토픽 구독 거절 통지 실패: noteId={}, reason={}", noteId, reason, it)
@@ -152,8 +165,8 @@ class NoteTopicSubscriptionInterceptor(
     }
 
     private fun unsubscribeIfCurrent(subscription: NoteSubscription) {
-        synchronized(lock) {
-            if (subscriptions[subscription.key] !== subscription) return
+        val removed = synchronized(lock) {
+            if (subscriptions[subscription.key] !== subscription) return@synchronized false
 
             val accessor = StompHeaderAccessor.create(StompCommand.UNSUBSCRIBE)
             accessor.sessionId = subscription.key.sessionId
@@ -172,10 +185,10 @@ class NoteTopicSubscriptionInterceptor(
                 )
                 false
             }
-            if (sent) {
-                subscriptions.remove(subscription.key, subscription)
-            }
+            sent && subscriptions.remove(subscription.key, subscription)
         }
+        // 멤버십을 잃어 서버가 구독을 끊는 경우도 클라이언트에는 무음이었다.
+        if (removed) reject(subscription.userId, subscription.key.sessionId, subscription.noteId, Reason.NOT_MEMBER)
     }
 
     private fun remove(sessionId: String?, subscriptionId: String?) {

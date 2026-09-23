@@ -11,7 +11,8 @@ package com.heymoa.note.presentation.ws.dto
  * **녹음까지 끊긴다.** receipt 도 답이 아니다(simple broker 에 개념이 없다).
  *
  * 그래서 사용자 전용 queue 로 따로 보낸다. 거절당한 구독은 서버에 등록되지 않았으므로
- * 그 destination 으로는 아무것도 못 보낸다.
+ * 그 destination 으로는 아무것도 못 보낸다. 동일 사용자의 다른 탭으로 퍼지지 않게
+ * 거절된 STOMP 세션으로만 전송한다.
  */
 data class NoteSubscriptionRejectedMessage(
     val type: String = "subscription.rejected",

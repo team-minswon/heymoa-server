@@ -93,6 +93,7 @@ class TranscriptionSocketClient(mapper: JsonMapper, private val environment: Env
     fun subscribeNoteTopic(noteId: String, cookie: String): NoteTopicSocket {
         val productMessages = LinkedBlockingQueue<JsonNode>()
         val controlMessages = LinkedBlockingQueue<JsonNode>()
+        val subscriptionFeedback = LinkedBlockingQueue<JsonNode>()
         val ready = CompletableFuture<NoteTopicSocket>()
         val headers = WebSocketHttpHeaders().apply {
             origin = ALLOWED_ORIGIN
@@ -101,10 +102,23 @@ class TranscriptionSocketClient(mapper: JsonMapper, private val environment: Env
         val handler = object : StompSessionHandlerAdapter() {
             override fun afterConnected(session: StompSession, connectedHeaders: StompHeaders) {
                 session.subscribe(
-                    "/topic/notes/$noteId",
-                    noteTopicFrameHandler(productMessages, controlMessages),
+                    "/user/queue/note-subscriptions",
+                    object : StompFrameHandler {
+                        override fun getPayloadType(headers: StompHeaders): Type = JsonNode::class.java
+
+                        override fun handleFrame(headers: StompHeaders, payload: Any?) {
+                            subscriptionFeedback.add(payload as JsonNode)
+                        }
+                    },
                 )
-                ready.complete(NoteTopicSocket(session, productMessages, controlMessages))
+                val topicHandler = noteTopicFrameHandler(productMessages, controlMessages)
+                session.subscribe(
+                    "/topic/notes/$noteId",
+                    topicHandler,
+                )
+                ready.complete(
+                    NoteTopicSocket(session, productMessages, controlMessages, subscriptionFeedback, topicHandler),
+                )
             }
 
             override fun handleTransportError(session: StompSession, exception: Throwable) {
@@ -147,6 +161,8 @@ class NoteTopicSocket internal constructor(
     private val session: StompSession,
     private val productMessages: BlockingQueue<JsonNode>,
     private val controlMessages: BlockingQueue<JsonNode>,
+    private val subscriptionFeedback: BlockingQueue<JsonNode>,
+    private val topicHandler: StompFrameHandler,
 ) : AutoCloseable {
     private val backlog = ArrayDeque<JsonNode>()
 
@@ -182,6 +198,13 @@ class NoteTopicSocket internal constructor(
         }
         return null
     }
+
+    fun subscribeAgain(noteId: String) {
+        session.subscribe("/topic/notes/$noteId", topicHandler)
+    }
+
+    fun pollSubscriptionFeedback(timeout: Duration): JsonNode? =
+        subscriptionFeedback.poll(timeout.toNanos(), TimeUnit.NANOSECONDS)
 
     override fun close() {
         if (session.isConnected) session.disconnect()

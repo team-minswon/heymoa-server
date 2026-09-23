@@ -91,6 +91,22 @@ class NoteTopicSubscriptionInterceptorTest :
                 fixture.interceptor.preSend(message, fixture.channel) shouldBe message
             }
 
+            it("노트 구독 거절 사용자 queue를 멤버십 조회 없이 허용한다") {
+                val fixture = fixture()
+                every { fixture.noteAccessHandler.requireNoteMember(any(), any()) } throws AssertionError(
+                    "거절 queue 구독은 노트 멤버십을 조회하지 않습니다.",
+                )
+                val message = stompMessage(
+                    StompCommand.SUBSCRIBE,
+                    sessionId = "session-1",
+                    subscriptionId = "feedback-1",
+                    destination = NoteSubscriptionRejectedMessage.DESTINATION_WITH_USER,
+                    userId = userId,
+                )
+
+                fixture.interceptor.preSend(message, fixture.channel) shouldBe message
+            }
+
             it("비멤버의 노트 토픽은 예외나 ERROR 없이 드롭한다") {
                 val fixture = fixture()
                 every {
@@ -235,6 +251,7 @@ class NoteTopicSubscriptionInterceptorTest :
                             noteId = noteId,
                             reason = NoteSubscriptionRejectedMessage.Reason.NOT_MEMBER,
                         ),
+                        match<Map<String, Any>> { it["simpSessionId"] == "session-1" },
                     )
                 }
             }
@@ -271,6 +288,7 @@ class NoteTopicSubscriptionInterceptorTest :
                             noteId = noteId,
                             reason = NoteSubscriptionRejectedMessage.Reason.TOO_MANY_SUBSCRIBERS,
                         ),
+                        match<Map<String, Any>> { it["simpSessionId"] == "session-2" },
                     )
                 }
             }
@@ -325,6 +343,17 @@ class NoteTopicSubscriptionInterceptorTest :
                 unsubscribe.command shouldBe StompCommand.UNSUBSCRIBE
                 unsubscribe.sessionId shouldBe "session-1"
                 unsubscribe.subscriptionId shouldBe "subscription-1"
+                verify(exactly = 1) {
+                    fixture.messagingTemplate.convertAndSendToUser(
+                        userId,
+                        NoteSubscriptionRejectedMessage.DESTINATION,
+                        NoteSubscriptionRejectedMessage(
+                            noteId = noteId,
+                            reason = NoteSubscriptionRejectedMessage.Reason.NOT_MEMBER,
+                        ),
+                        match<Map<String, Any>> { it["simpSessionId"] == "session-1" },
+                    )
+                }
 
                 every { fixture.noteAccessHandler.requireNoteMember(userId, noteId) } returns mockk<Note>()
                 val replacement = stompMessage(
