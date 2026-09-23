@@ -5,6 +5,7 @@ import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.support.mockserver.MockServers
@@ -36,6 +37,20 @@ class RequestMeetingAnalysisServiceIT(
         assertThat(sent.path).isEqualTo("/internal/v1/meeting-analyses")
     }
 
+    @Test
+    fun `회의 시작자가 아닌 멤버도 실패한 분석을 다시 요청한다`() {
+        val f = endedMeeting()
+        fixtures.meetingAnalysis(f.note, f.userId, relations = MeetingRegionStatus.FAILED)
+        val peer = requireNotNull(fixtures.addMember(f.workspace).id)
+        MockServers.ai.enqueue(MockResponse().setResponseCode(500))
+
+        val result = service(peer, f.noteId)
+
+        assertThat(requests.findLatestByNoteId(f.noteId)?.id).isEqualTo(result.requestId)
+        assertThat(result.flowStatus).isEqualTo(MeetingAnalysisFlowStatus.ANALYZING)
+        assertThat(MockServers.ai.takeRequest(5, TimeUnit.SECONDS)).isNotNull()
+    }
+
     /**
      * 거절의 근거는 **흐름 상태 하나**다. 전에는 「시작자가 아니다」가 하나 더 있었는데, 그래서
      * 분석이 실패한 회의를 시작자 말고는 아무도 다시 돌릴 수 없었다.
@@ -52,6 +67,26 @@ class RequestMeetingAnalysisServiceIT(
             .isInstanceOf(MeetingAnalysisRequestConflictException::class.java)
 
         assertThat(requests.findLatestByNoteId(f.noteId)?.id).isEqualTo(reviewable.id)
+    }
+
+    @Test
+    fun `동시 재요청은 새 요청을 하나만 보관한다`() {
+        val f = endedMeeting()
+        fixtures.meetingAnalysis(f.note, f.userId, relations = MeetingRegionStatus.FAILED)
+        repeat(2) { MockServers.ai.enqueue(MockResponse().setResponseCode(500)) }
+
+        val results = runConcurrently(
+            { service(f.userId, f.noteId) },
+            { service(f.userId, f.noteId) },
+        )
+
+        assertThat(results.count { it.isSuccess }).isEqualTo(1)
+        assertThat(results.mapNotNull { it.exceptionOrNull() })
+            .allMatch { it is MeetingAnalysisRequestConflictException }
+        assertThat(requests.findLatestByNoteId(f.noteId)?.id)
+            .isEqualTo(results.single { it.isSuccess }.getOrThrow().requestId)
+        assertThat(MockServers.ai.takeRequest(5, TimeUnit.SECONDS)).isNotNull()
+        assertThat(MockServers.ai.takeRequest(100, TimeUnit.MILLISECONDS)).isNull()
     }
 
     private fun endedMeeting(): MemberWithNote {

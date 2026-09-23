@@ -1,9 +1,6 @@
 package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.dto.MeetingAnalysisRequestResult
-import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
-import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
-import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
 import com.heymoa.note.application.NoteAccessHandler
 import org.springframework.stereotype.Service
 
@@ -28,15 +25,7 @@ class RequestMeetingAnalysisService(
      */
     operator fun invoke(userId: String, noteId: String): MeetingAnalysisRequestResult {
         access.requireNoteMember(userId, noteId)
-        if (flow(noteId) !in RETRYABLE) {
-            throw MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.FLOW_NOT_RETRYABLE)
-        }
-        val requestId = request.requestNow(userId, noteId)
+        val requestId = request.requestNowRetryable(userId, noteId)
         return MeetingAnalysisRequestResult(requestId, flow(noteId))
-    }
-
-    companion object {
-        private val RETRYABLE =
-            setOf(MeetingAnalysisFlowStatus.ANALYSIS_FAILED, MeetingAnalysisFlowStatus.NOT_REQUESTED)
     }
 }

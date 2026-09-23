@@ -52,6 +52,17 @@ class RequestMeetingAnalysisHandler(
     fun requestNow(requestedBy: String, noteId: String): String {
         val requestId = TSID.Factory.getTsid().toString()
         capture(requestedBy, noteId, requestId)
+        return dispatchCaptured(noteId, requestId)
+    }
+
+    /** 수동 재요청은 잠금 안에서 흐름을 다시 확인한 뒤 보관한다. */
+    fun requestNowRetryable(requestedBy: String, noteId: String): String {
+        val requestId = TSID.Factory.getTsid().toString()
+        capture.retryable(requestedBy, noteId, requestId)
+        return dispatchCaptured(noteId, requestId)
+    }
+
+    private fun dispatchCaptured(noteId: String, requestId: String): String {
         try {
             dispatch(requestId)
         } catch (error: AiResultInvalidException) {
