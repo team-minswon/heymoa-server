@@ -39,18 +39,35 @@ class RequestMeetingAnalysisHandler(
      */
     fun request(noteId: String): String? {
         val note = notes.findById(noteId) ?: return null
-        val requestedBy = note.meetingStartedById ?: return null
-        if (note.meetingStatus != MeetingStatus.ENDED) return null
-        if (legacy.findLatestResultByNoteId(noteId) != null) return null
+        val requestedBy = note.meetingStartedById ?: return decline(noteId, "NO_STARTER")
+        if (note.meetingStatus != MeetingStatus.ENDED) return decline(noteId, "NOT_ENDED", quiet = true)
+        if (legacy.findLatestResultByNoteId(noteId) != null) return decline(noteId, "LEGACY_RESULT", quiet = true)
         // 종료가 스트림의 메모리 버퍼보다 먼저 커밋됐으면, 화자 분리 여부가 아직 결정되지 않았다.
-        if (sessions.hasUnsealedMeetingEndedSession(noteId)) return null
-        if (requests.findLatestByNoteId(noteId) != null) return null
+        if (sessions.hasUnsealedMeetingEndedSession(noteId)) return decline(noteId, "UNSEALED_SESSION", quiet = true)
+        if (requests.findLatestByNoteId(noteId) != null) return decline(noteId, "ALREADY_REQUESTED", quiet = true)
         val job = diarizations.findByNoteId(noteId)
-        if (job != null && job.outcome != DiarizationOutcome.SUCCEEDED) return null
-        if (!appliedThroughBoundary(sources.findByNoteId(noteId))) return null
+        if (job != null && job.outcome == null) return decline(noteId, "DIARIZING", quiet = true)
+        if (job != null && job.outcome != DiarizationOutcome.SUCCEEDED) {
+            return decline(noteId, "DIARIZATION_NOT_SUCCEEDED(${job.outcome})")
+        }
+        val contents = sources.findByNoteId(noteId)
+        if (contents.runs.any { it.status == TranscriptAnalysisRunStatus.IN_PROGRESS }) {
+            return decline(noteId, "RUN_IN_PROGRESS")
+        }
+        firstUncovered(contents)?.let { return decline(noteId, "UNCOVERED($it)") }
         val requestId = TSID.Factory.getTsid().toString()
-        if (!capture.automatic(requestedBy, noteId, requestId)) return null
+        val captured = capture.automatic(requestedBy, noteId, requestId)
+        if (!captured) return decline(noteId, "ALREADY_REQUESTED", quiet = true)
         return dispatchCaptured(noteId, requestId)
+    }
+
+    private fun decline(noteId: String, reason: String, quiet: Boolean = false): String? {
+        if (quiet) {
+            log.debug("회의 분석 자동 요청 보류: noteId={}, reason={}", noteId, reason)
+        } else {
+            log.info("회의 분석 자동 요청 보류: noteId={}, reason={}", noteId, reason)
+        }
+        return null
     }
 
     /** 수동 재요청은 잠금 안에서 흐름을 다시 확인한 뒤 보관한다. */
@@ -77,16 +94,24 @@ class RequestMeetingAnalysisHandler(
         return requestId
     }
 
-    /** 반영 중인 실행이 없고, 1번부터 종료 경계까지 발화가 성공 반영 구간으로 이어서 덮였는가. */
-    private fun appliedThroughBoundary(contents: MeetingAnalysisSource.Contents): Boolean {
-        if (contents.runs.any { it.status == TranscriptAnalysisRunStatus.IN_PROGRESS }) return false
-        val boundary = contents.utterances.maxOfOrNull { it.sequence } ?: return true
-        val applied = contents.runs.filter { it.status == TranscriptAnalysisRunStatus.APPLIED }
+    /** 1번부터 종료 경계까지 반영 구간으로 이어서 덮이지 않은 첫 발화 번호. 다 덮였으면 null. */
+    private fun firstUncovered(contents: MeetingAnalysisSource.Contents): Long? {
+        val boundary = contents.utterances.maxOfOrNull { it.sequence } ?: return null
+        val covering = contents.runs.filter { it.status in COVERING }
         var next = 1L
-        for (run in applied.sortedBy { it.fromSequence }) {
+        for (run in covering.sortedBy { it.fromSequence }) {
             if (run.fromSequence > next) break
             next = maxOf(next, run.toSequence + 1)
         }
-        return next > boundary
+        return next.takeIf { it <= boundary }
+    }
+
+    private companion object {
+        // heymoa-ai meeting_readiness._READ_PAIRS 와 같아야 한다. 어긋나면 자동 분석이 조용히 멈춘다.
+        val COVERING = setOf(
+            TranscriptAnalysisRunStatus.APPLIED,
+            TranscriptAnalysisRunStatus.PARTIAL_RECORDED,
+            TranscriptAnalysisRunStatus.REJECTED_OUTPUT,
+        )
     }
 }
