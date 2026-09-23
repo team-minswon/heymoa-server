@@ -150,6 +150,16 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
                                     example = "true",
                                     enumValues = listOf("true", "false"),
                                 ),
+                            parameterWithName("kind")
+                                .description(
+                                    "이 종류만 냅니다. ACTION_ITEM은 할 일만, 그 밖은 그 종류의 노드만. " +
+                                        "생략하면 전부. 커서·hasMore는 걸러진 목록 기준입니다",
+                                )
+                                .docsParameter(
+                                    optional = true,
+                                    example = "ACTION_ITEM",
+                                    enumValues = ProposalKind.entries.map { it.name },
+                                ),
                         ),
 
                         responseFields(
