@@ -131,6 +131,24 @@ class NoteQueryDaoIT(
     }
 
     @Test
+    fun `목록은 노트에 저장된 시작 시각을 우선하고 구 서버 행은 세션으로 보정한다`() {
+        val project = fixtures.project(fixtures.workspace())
+        val current = fixtures.note(project, "컬럼 값")
+        val legacy = fixtures.note(project, "롤링 중 구 서버 값")
+        val oldSessionAt = Instant.parse("2026-07-15T00:00:00Z")
+        val storedAt = oldSessionAt.plusSeconds(5)
+        saveCompletedSession(requireNotNull(current.id), oldSessionAt)
+        current.markMeetingStartedAt(storedAt)
+        noteJpaRepository.saveAndFlush(current)
+        saveCompletedSession(requireNotNull(legacy.id), oldSessionAt)
+
+        val notes = noteQueryDao.findAllByProjectId(requireNotNull(project.id))
+
+        assertThat(notes.single { it.noteId == current.id }.meetingStartedAt).isEqualTo(storedAt)
+        assertThat(notes.single { it.noteId == legacy.id }.meetingStartedAt).isEqualTo(oldSessionAt)
+    }
+
+    @Test
     fun `회의 시작자를 참여자와 같은 모양으로 조회하고 시작 전이면 null을 반환한다`() {
         val workspace = fixtures.workspace()
         val project = fixtures.project(workspace)

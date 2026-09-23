@@ -1,5 +1,7 @@
 package com.heymoa.transcription.application
 
+import com.heymoa.note.application.event.NoteRecordingStartedEvent
+import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.RecordingSeal
@@ -17,9 +19,13 @@ import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaReposit
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.test.context.event.ApplicationEvents
+import org.springframework.test.context.event.RecordApplicationEvents
 import org.springframework.transaction.PlatformTransactionManager
 import java.time.Clock
 
+@RecordApplicationEvents
 class TranscriptionSessionLifecycleHandlerIT(
     private val handler: TranscriptionSessionLifecycleHandler,
     private val sessionJpaRepository: TranscriptionSessionJpaRepository,
@@ -28,6 +34,67 @@ class TranscriptionSessionLifecycleHandlerIT(
     private val clock: Clock,
     private val transactionManager: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
+    @Autowired
+    private lateinit var applicationEvents: ApplicationEvents
+
+    @Test
+    fun `옛 서버가 시작한 세션 뒤 재개하면 최초 시각을 복구하고 이벤트에 누적 길이를 싣는다`() {
+        val fixture = saveStartedFixture()
+        val firstStartedAt = clock.instant().minusSeconds(20)
+        val first = TranscriptionSession.create(
+            requireNotNull(fixture.note.id),
+            requireNotNull(fixture.user.id),
+            clock.instant().plusSeconds(60),
+        ).also {
+            it.activate(firstStartedAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+            it.complete(firstStartedAt.plusSeconds(10))
+        }
+        sessionJpaRepository.saveAndFlush(first)
+        val next = sessionJpaRepository.saveAndFlush(
+            TranscriptionSession.create(
+                requireNotNull(fixture.note.id),
+                requireNotNull(fixture.user.id),
+                clock.instant().plusSeconds(60),
+            ),
+        )
+
+        handler.activate(requireNotNull(fixture.user.id), requireNotNull(next.id))
+        val started = applicationEvents.stream(NoteRecordingStartedEvent::class.java).findFirst().orElseThrow()
+        assertThat(started.meetingStatus).isEqualTo(MeetingStatus.IN_PROGRESS)
+        // 옛 서버가 만든 첫 세션에는 note.meetingStartedAt 이 없다. 재개 시 세션의 첫 시각을 복구한다.
+        assertThat(started.meetingStartedAt).isEqualTo(firstStartedAt)
+        assertThat(findNote(fixture.note).meetingStartedAt).isEqualTo(firstStartedAt)
+        assertThat(started.activeSessionStartedAt).isNotNull()
+        assertThat(started.recordedDurationMs).isEqualTo(10_000)
+
+        handler.complete(requireNotNull(next.id))
+        val stopped = applicationEvents.stream(NoteRecordingStoppedEvent::class.java).findFirst().orElseThrow()
+        assertThat(stopped.meetingStatus).isEqualTo(MeetingStatus.PAUSED)
+        assertThat(stopped.meetingStartedAt).isEqualTo(started.meetingStartedAt)
+        assertThat(stopped.activeSessionStartedAt).isNull()
+        assertThat(stopped.recordedDurationMs).isGreaterThanOrEqualTo(10_000)
+    }
+
+    @Test
+    fun `만료된 READY 활성화는 중지 이벤트를 발행한다`() {
+        val fixture = saveStartedFixture()
+        val session = sessionJpaRepository.saveAndFlush(
+            TranscriptionSession.create(
+                requireNotNull(fixture.note.id),
+                requireNotNull(fixture.user.id),
+                clock.instant(),
+            ),
+        )
+
+        assertThatThrownBy { handler.activate(requireNotNull(fixture.user.id), requireNotNull(session.id)) }
+            .isInstanceOf(TranscriptionSessionNotActiveException::class.java)
+
+        val stopped = applicationEvents.stream(NoteRecordingStoppedEvent::class.java).findFirst().orElseThrow()
+        assertThat(stopped.transcriptionSessionId).isEqualTo(session.id)
+        assertThat(stopped.meetingStatus).isEqualTo(MeetingStatus.PAUSED)
+        assertThat(stopped.activeSessionStartedAt).isNull()
+    }
+
     @Test
     fun `이미 종료된 회의의 READY 세션은 활성화를 거부한다`() {
         val fixture = fixtures.memberWithNote()

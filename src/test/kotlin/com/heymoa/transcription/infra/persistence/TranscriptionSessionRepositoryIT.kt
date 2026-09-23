@@ -1,5 +1,6 @@
 package com.heymoa.transcription.infra.persistence
 
+import com.heymoa.note.application.NoteQueryDao
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.domain.CaptureContract
@@ -12,6 +13,7 @@ import java.time.Instant
 
 class TranscriptionSessionRepositoryIT(
     private val sessionJpaRepository: TranscriptionSessionJpaRepository,
+    private val noteQueryDao: NoteQueryDao,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test
@@ -38,6 +40,23 @@ class TranscriptionSessionRepositoryIT(
         saveEnded(noteId, "2026-07-13T00:01:00.750Z", "2026-07-13T00:01:03.000Z")
 
         assertThat(sessionJpaRepository.sumEndedDurationMs(noteId)).isEqualTo(3_750)
+    }
+
+    @Test
+    fun `밀리초 미만 세션은 각자 버리고 시계 역행은 0으로 맞춘다`() {
+        val noteId = requireNotNull(fixtures.noteOnly().id)
+        saveEnded(noteId, "2026-07-13T00:00:00Z", "2026-07-13T00:00:00.000900Z")
+        saveEnded(noteId, "2026-07-13T00:01:00Z", "2026-07-13T00:01:00.000900Z")
+
+        val backwards = TranscriptionSession.create(noteId, null, Instant.parse("2026-07-13T00:02:30Z"))
+        val startedAt = Instant.parse("2026-07-13T00:02:00Z")
+        backwards.activate(startedAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+        backwards.complete(startedAt.minusMillis(1))
+        sessionJpaRepository.saveAndFlush(backwards)
+
+        assertThat(backwards.endedAt).isEqualTo(startedAt)
+        assertThat(sessionJpaRepository.sumEndedDurationMs(noteId)).isZero()
+        assertThat(noteQueryDao.findTimingSnapshotByNoteId(noteId).recordedDurationMs).isZero()
     }
 
     private fun saveEnded(noteId: String, startedAt: String, endedAt: String) {

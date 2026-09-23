@@ -2,6 +2,7 @@ package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.analysis.application.exception.MeetingNotStartedException
+import com.heymoa.note.application.GetNoteService
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.MeetingStatus
@@ -35,6 +36,7 @@ import java.util.concurrent.TimeUnit
 @RecordApplicationEvents
 class EndMeetingServiceIT(
     private val service: EndMeetingService,
+    private val getNoteService: GetNoteService,
     private val lifecycleHandler: TranscriptionSessionLifecycleHandler,
     private val sessionJpaRepository: TranscriptionSessionJpaRepository,
     private val audioObjectJpaRepository: com.heymoa.transcription.infra.persistence.AudioObjectJpaRepository,
@@ -44,6 +46,21 @@ class EndMeetingServiceIT(
 ) : AbstractIntegrationTest() {
     @Autowired
     private lateinit var applicationEvents: ApplicationEvents
+
+    @Test
+    fun `종료 응답은 직후 노트 조회와 같은 값을 돌려준다`() {
+        val fixture = fixtures.memberWithNote()
+        startAndPause(fixture)
+        val userId = requireNotNull(fixture.user.id)
+        val noteId = requireNotNull(fixture.note.id)
+
+        val ended = service(userId, noteId)
+        val reloaded = getNoteService(userId, noteId)
+
+        assertThat(ended).isEqualTo(reloaded)
+        assertThat(ended.meetingStatus).isEqualTo(MeetingStatus.ENDED)
+        assertThat(ended.meetingEndedAt).isNotNull()
+    }
 
     @Test
     fun `회의를 종료하면 종료 시각이 상태와 함께 기록된다`() {
@@ -71,11 +88,14 @@ class EndMeetingServiceIT(
     fun `ACTIVE 전사 세션을 닫고 봉인과 정지 이벤트를 남기며 종료한다`() {
         val fixture = fixtures.memberWithNote()
         startMeeting(fixture)
+        val startedAt = clock.instant().minusSeconds(10)
+        fixture.note.markMeetingStartedAt(startedAt)
+        noteJpaRepository.saveAndFlush(fixture.note)
         val session = TranscriptionSession.create(
             requireNotNull(fixture.note.id),
             null,
             clock.instant().plusSeconds(60),
-        ).also { it.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT) }
+        ).also { it.activate(startedAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT) }
         sessionJpaRepository.saveAndFlush(session)
 
         service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id))
@@ -87,7 +107,14 @@ class EndMeetingServiceIT(
         assertThat(note.meetingStatus).isEqualTo(MeetingStatus.ENDED)
         // stop 을 못 받았으므로 끝을 못 받은 것이다 — 워치독과 같은 규칙이다.
         assertThat(note.recordingSeal).isEqualTo(RecordingSeal.TRUNCATED)
-        assertThat(applicationEvents.stream(NoteRecordingStoppedEvent::class.java).count()).isEqualTo(1)
+        val stopped = applicationEvents.stream(NoteRecordingStoppedEvent::class.java).findFirst().orElseThrow()
+        assertThat(stopped.meetingStatus).isEqualTo(MeetingStatus.ENDED)
+        assertThat(stopped.meetingStartedAt).isEqualTo(startedAt)
+        assertThat(stopped.recordedDurationMs).isGreaterThanOrEqualTo(10_000)
+        assertThat(stopped.activeSessionStartedAt).isNull()
+        val ended = applicationEvents.stream(NoteMeetingEndedEvent::class.java).findFirst().orElseThrow()
+        assertThat(ended.meetingStartedAt).isEqualTo(startedAt)
+        assertThat(ended.recordedDurationMs).isGreaterThanOrEqualTo(10_000)
     }
 
     @Test
@@ -262,6 +289,38 @@ class EndMeetingServiceIT(
             )
             assertThat(endResult.isSuccess).isTrue()
             assertThat(findNote(fixture).meetingStatus).isEqualTo(MeetingStatus.ENDED)
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `두 사람이 동시에 종료해도 한 번만 성공하고 종료 시각은 하나다`() {
+        val fixture = fixtures.memberWithNote()
+        startAndPause(fixture)
+        val other = fixtures.addMember(fixture.workspace, "참여자")
+        val noteId = requireNotNull(fixture.note.id)
+        val start = CyclicBarrier(2)
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val attempts = listOf(requireNotNull(fixture.user.id), requireNotNull(other.id)).map { userId ->
+                executor.submit(
+                    Callable {
+                        start.await()
+                        runCatching { service(userId, noteId) }
+                    },
+                )
+            }.map { it.get(5, TimeUnit.SECONDS) }
+
+            assertThat(attempts.count { it.isSuccess }).isEqualTo(1)
+            assertThat(attempts.mapNotNull { it.exceptionOrNull() })
+                .hasOnlyElementsOfType(MeetingAlreadyEndedException::class.java)
+            assertThat(findNote(fixture).meetingStatus).isEqualTo(MeetingStatus.ENDED)
+            assertThat(findNote(fixture).meetingEndedAt).isEqualTo(
+                attempts.single {
+                    it.isSuccess
+                }.getOrThrow().meetingEndedAt,
+            )
         } finally {
             executor.shutdownNow()
         }

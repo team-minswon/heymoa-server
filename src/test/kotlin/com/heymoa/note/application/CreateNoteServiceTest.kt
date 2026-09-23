@@ -33,6 +33,7 @@ class CreateNoteServiceTest :
                     every { createdAt } returns now
                     every { updatedAt } returns now
                     every { meetingStatus } returns MeetingStatus.IN_PROGRESS
+                    every { meetingStartedAt } returns null
                     every { meetingEndedAt } returns null
                 }
                 val project = mockk<Project> {

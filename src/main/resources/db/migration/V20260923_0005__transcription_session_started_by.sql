@@ -11,7 +11,8 @@
 -- 「기존 모든 세션의 생성자 = 그 노트의 시작자」가 불변식이다.
 -- NOT NULL 로 올리지 않는다 — V11 이전에 만들어진 노트는 시작자가 null 이라 백필해도 빈다.
 --
--- 되돌리려면 컬럼을 지운다. 코드가 안 읽으면 null 과 같고, 백필은 notes 에서 다시 만들 수 있다.
+-- 이전 애플리케이션 버전으로 되돌릴 때는 이 nullable 컬럼을 남긴다. Flyway가 이미 적용된
+-- 마이그레이션은 재실행하지 않으므로 컬럼만 지우면 다음 신 버전 기동이 실패한다.
 ALTER TABLE transcription_sessions
   ADD COLUMN started_by_user_id VARCHAR(13);
 

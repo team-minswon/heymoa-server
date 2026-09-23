@@ -30,5 +30,8 @@ interface TranscriptionSessionRepository {
     /** 이 노트에서 이미 끝난 세션들의 길이 합. 다음 세션의 회의 축 원점이다. */
     fun sumEndedDurationMs(noteId: String): Long
 
+    /** 구 인스턴스가 롤링 중 활성화한 세션을 포함한 최초 시작 시각. */
+    fun findEarliestStartedAt(noteId: String): java.time.Instant?
+
     fun flush()
 }

@@ -44,6 +44,9 @@ class TranscriptionSessionRepositoryImpl(
 
     override fun sumEndedDurationMs(noteId: String): Long = transcriptionSessionJpaRepository.sumEndedDurationMs(noteId)
 
+    override fun findEarliestStartedAt(noteId: String): java.time.Instant? =
+        transcriptionSessionJpaRepository.findEarliestStartedAt(noteId)
+
     override fun flush() = transcriptionSessionJpaRepository.flush()
 
     private companion object {

@@ -6,6 +6,7 @@ import com.heymoa.note.application.MeetingStarterHandler
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.NoteParticipantHandler
 import com.heymoa.note.application.NoteQueryDao
+import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.dto.NoteResult
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.domain.MeetingStatus
@@ -23,6 +24,7 @@ class EndMeetingService(
     private val meetingStarterHandler: MeetingStarterHandler,
     private val noteParticipantHandler: NoteParticipantHandler,
     private val noteQueryDao: NoteQueryDao,
+    private val noteRepository: NoteRepository,
     private val openSessionCleanupHandler: OpenTranscriptionSessionCleanupHandler,
     private val eventPublisher: ApplicationEventPublisher,
     private val clock: Clock,
@@ -46,8 +48,11 @@ class EndMeetingService(
         if (note.meetingStatus == MeetingStatus.NOT_STARTED) {
             throw MeetingNotStartedException()
         }
-        openSessionCleanupHandler.interruptOpenSession(note, TranscriptionSessionEndReason.MEETING_ENDED)
         note.endMeeting(clock.instant())
+        // 정지 이벤트도 커밋될 최종 상태를 싣는다. 열린 세션 정리는 ENDED 에서 pause 하지 않는다.
+        openSessionCleanupHandler.interruptOpenSession(note, TranscriptionSessionEndReason.MEETING_ENDED)
+        // @LastModifiedDate는 flush 때 갱신된다. 이전 값으로 응답을 만들면 직후 GET과 달라진다.
+        noteRepository.flush()
         val timing = noteQueryDao.findTimingSnapshotByNoteId(noteId)
         eventPublisher.publishEvent(
             NoteMeetingEndedEvent(

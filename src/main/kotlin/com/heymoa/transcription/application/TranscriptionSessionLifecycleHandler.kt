@@ -85,7 +85,9 @@ class TranscriptionSessionLifecycleHandler(
         )
         // 이 값의 기존 정의가 `min(전사 세션의 startedAt)` 이었다. 컬럼으로 올렸으니 같은
         // 자리에서 찍는다 — 그래야 조회와 이벤트가 같은 값을 말한다.
-        note.markMeetingStartedAt(now)
+        if (note.meetingStartedAt == null) {
+            note.markMeetingStartedAt(sessionRepository.findEarliestStartedAt(session.noteId) ?: now)
+        }
         eventPublisher.publishEvent(
             NoteRecordingStartedEvent(
                 session.noteId,

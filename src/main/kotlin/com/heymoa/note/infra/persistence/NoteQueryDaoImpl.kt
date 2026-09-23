@@ -32,6 +32,7 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
         note.createdAt,
         note.updatedAt,
         note.meetingStatus,
+        note.meetingStartedAt,
         note.meetingStartedById,
         user.name,
         user.email,
@@ -76,7 +77,8 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
                 createdAt = projection.createdAt,
                 updatedAt = projection.updatedAt,
                 meetingStatus = projection.meetingStatus,
-                meetingStartedAt = timingSnapshot.meetingStartedAt,
+                // 롤링 중 구 인스턴스가 쓴 행에만 세션 기준 fallback 이 필요하다.
+                meetingStartedAt = projection.meetingStartedAt ?: timingSnapshot.meetingStartedAt,
                 lastRecordedAt = metrics.terminalMetrics().mapNotNull { it.startedAt }.maxOrNull(),
                 recordedDurationMs = timingSnapshot.recordedDurationMs,
                 activeSessionStartedAt = timingSnapshot.activeSessionStartedAt,
@@ -166,8 +168,8 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
          * 한 번도 기록하지 않은 노트는 시작 시각이 없으므로 만든 시각으로 세운다. `null`을
          * 바닥으로 밀면 방금 만든 노트가 목록 끝에 가라앉아 찾지 못한다.
          *
-         * **정렬의 주인은 여기 하나다.** `meetingStartedAt`은 전사 세션에서 조립하는 값이라
-         * SQL `order by`로는 세울 수 없어서 DAO의 `orderBy`를 걷어냈다. 두 곳에 순서가 있으면
+         * **정렬의 주인은 여기 하나다.** 롤링 중 옛 인스턴스가 쓴 행은 아직 세션 fallback 이
+         * 필요해서 DAO의 `orderBy`를 걷어냈다. 두 곳에 순서가 있으면
          * 어느 쪽이 이기는지가 조립 순서에 달린다.
          *
          * ponytail: 프로젝트 단위 전건 조회라 메모리 정렬. 목록에 페이지네이션이 붙으면

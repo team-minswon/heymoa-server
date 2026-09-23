@@ -8,6 +8,7 @@ import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Table
+import java.time.Duration
 import java.time.Instant
 
 @Entity
@@ -171,7 +172,7 @@ class TranscriptionSession private constructor(
         val offset = noteOffsetMs ?: 0
         val started = startedAt ?: return offset
         val until = endedAt ?: now
-        return offset + (until.toEpochMilli() - started.toEpochMilli()).coerceAtLeast(0)
+        return offset + Duration.between(started, until).toMillis().coerceAtLeast(0)
     }
 
     /** 브라우저가 보냈다고 말한 마지막 조각 번호. 봉인을 `COMPLETE`/`TRUNCATED` 로 가른다. */
@@ -182,7 +183,8 @@ class TranscriptionSession private constructor(
     fun complete(now: Instant) {
         require(status == TranscriptionSessionStatus.ACTIVE) { "ACTIVE 세션만 완료할 수 있습니다." }
         status = TranscriptionSessionStatus.COMPLETED
-        endedAt = now
+        // 호스트 시계가 뒤로 움직여도 종료 자체는 성공시키고 음수 길이는 저장하지 않는다.
+        endedAt = maxOf(now, requireNotNull(startedAt))
         endReason = null
     }
 
@@ -191,7 +193,7 @@ class TranscriptionSession private constructor(
             "진행 가능한 세션만 중단할 수 있습니다."
         }
         status = TranscriptionSessionStatus.INTERRUPTED
-        endedAt = now
+        endedAt = startedAt?.let { maxOf(now, it) } ?: now
         endReason = reason
     }
 

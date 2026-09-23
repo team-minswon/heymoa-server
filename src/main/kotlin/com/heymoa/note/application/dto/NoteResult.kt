@@ -47,7 +47,7 @@ data class NoteResult(
             createdAt = note.createdAt,
             updatedAt = note.updatedAt,
             meetingStatus = note.meetingStatus,
-            meetingStartedAt = timingSnapshot.meetingStartedAt,
+            meetingStartedAt = note.meetingStartedAt ?: timingSnapshot.meetingStartedAt,
             meetingEndedAt = note.meetingEndedAt,
             recordedDurationMs = timingSnapshot.recordedDurationMs,
             activeSessionStartedAt = timingSnapshot.activeSessionStartedAt,
