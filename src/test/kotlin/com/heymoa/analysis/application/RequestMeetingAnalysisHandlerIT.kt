@@ -16,6 +16,8 @@ import okhttp3.mockwebserver.MockResponse
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Instant
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class RequestMeetingAnalysisHandlerIT(
@@ -61,6 +63,29 @@ class RequestMeetingAnalysisHandlerIT(
         assertThat(handler.request(f.noteId)).isNull()
 
         assertThat(requests.findLatestByNoteId(f.noteId)?.id).isEqualTo(completed.id)
+    }
+
+    @Test
+    fun `자동 계기 둘이 동시에 와도 요청 행은 하나만 보관한다`() {
+        val f = endedMeeting()
+        MockServers.ai.enqueue(MockResponse().setResponseCode(500))
+        val barrier = CyclicBarrier(2)
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val results = (1..2).map {
+                executor.submit<String?> {
+                    barrier.await(5, TimeUnit.SECONDS)
+                    handler.request(f.noteId)
+                }
+            }.map { it.get(15, TimeUnit.SECONDS) }
+
+            assertThat(results.filterNotNull()).hasSize(1)
+            assertThat(requests.findLatestByNoteId(f.noteId)?.id).isEqualTo(results.filterNotNull().single())
+            assertThat(MockServers.ai.takeRequest(5, TimeUnit.SECONDS)).isNotNull()
+            assertThat(MockServers.ai.takeRequest(200, TimeUnit.MILLISECONDS)).isNull()
+        } finally {
+            executor.shutdownNow()
+        }
     }
 
     @Test

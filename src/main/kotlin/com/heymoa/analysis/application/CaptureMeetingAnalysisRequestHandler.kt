@@ -29,6 +29,15 @@ class CaptureMeetingAnalysisRequestHandler(
     @Transactional(isolation = Isolation.REPEATABLE_READ, propagation = Propagation.REQUIRES_NEW)
     operator fun invoke(userId: String, noteId: String, requestId: String): String = capture(userId, noteId, requestId)
 
+    /** 종료·봉인·화자·발화 완료 계기가 겹쳐도 자동 요청은 노트당 한 번만 보관한다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED, propagation = Propagation.REQUIRES_NEW)
+    fun automatic(userId: String, noteId: String, requestId: String): Boolean {
+        notes.findByIdForUpdate(noteId) ?: throw NoteNotFoundException()
+        if (requests.findLatestByNoteId(noteId) != null) return false
+        capture(userId, noteId, requestId)
+        return true
+    }
+
     /** 두 재요청이 같은 이전 상태를 읽지 않도록 노트를 잠그고 READ_COMMITTED에서 다시 판정한다. */
     @Transactional(isolation = Isolation.READ_COMMITTED, propagation = Propagation.REQUIRES_NEW)
     fun retryable(userId: String, noteId: String, requestId: String): String {
