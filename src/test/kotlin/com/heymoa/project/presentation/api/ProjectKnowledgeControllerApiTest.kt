@@ -127,6 +127,46 @@ class ProjectKnowledgeControllerApiTest(
     }
 
     @Test
+    fun `kind로 거르면 그 종류만 오고 커서와 hasMore도 걸러진 목록 기준입니다`() {
+        val f = fixtures.memberWithNote()
+        val approval = fixtures.meetingApproval(f)
+        val nodes = fixtures.approvedNodes(
+            f,
+            ProposalKind.DECISION to "결정 1",
+            ProposalKind.AGENDA to "안건",
+            ProposalKind.DECISION to "결정 2",
+            approval = approval,
+        )
+        val tasks = listOf("할 일 1", "할 일 2")
+            .map { requireNotNull(fixtures.task(f.projectId, it, approvalId = approval.id).id) }
+        val path = "/internal/v1/projects/${f.projectId}/knowledge/items"
+        val scope = mapOf("workspaceId" to f.workspaceId, "requestedBy" to f.userId)
+        fun list(vararg params: Pair<String, Any>) = given().header("X-Internal-Token", "test-internal-token")
+            .queryParams(scope + params).get(path).then().statusCode(200)
+
+        val version = list().body("data.items.reference.itemId", equalTo((nodes.map { it.itemId } + tasks).sorted()))
+            .extract().path<Int>("data.approvalVersion")
+
+        val first = list("kind" to "ACTION_ITEM", "limit" to 1)
+            .body("data.items.reference.itemId", equalTo(tasks.take(1)))
+            .body("data.hasMore", equalTo(true))
+            .extract().path<String>("data.nextAfterId")
+        list("kind" to "ACTION_ITEM", "afterItemId" to first, "approvalVersion" to version)
+            .body("data.items.reference.itemId", equalTo(tasks.drop(1)))
+            .body("data.items.kind", everyItem(equalTo("ACTION_ITEM")))
+            .body("data.hasMore", equalTo(false))
+
+        list("kind" to "DECISION")
+            .body("data.items.reference.itemId", equalTo(listOf(nodes[0].itemId, nodes[2].itemId)))
+            .body("data.items.kind", everyItem(equalTo("DECISION")))
+
+        // 걸러진 목록 밖의 항목은 그 목록의 커서가 아닙니다.
+        given().header("X-Internal-Token", "test-internal-token")
+            .queryParams(scope + mapOf("kind" to "DECISION", "afterItemId" to tasks[0], "approvalVersion" to version))
+            .get(path).then().statusCode(400)
+    }
+
+    @Test
     fun `상세 관계와 근거는 서로 독립된 전체 집합에서 이어 읽습니다`() {
         val f = fixtures.memberWithNote()
         val approval = fixtures.meetingApproval(f)

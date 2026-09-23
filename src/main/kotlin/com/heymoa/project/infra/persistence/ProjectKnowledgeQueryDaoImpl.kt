@@ -50,18 +50,34 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
         currentOnly: Boolean,
         after: String?,
         limit: Int,
-    ): List<ProjectKnowledgeItem> = merge(
-        nodes(projectId, currentOnly, after = after, limit = limit),
-        tasks(projectId, currentOnly, after = after, limit = limit),
-        limit,
-    )
+        kind: ProposalKind?,
+    ): List<ProjectKnowledgeItem> {
+        val nodes = if (kind.readsNodes()) nodes(projectId, currentOnly, after, limit, kind = kind) else emptyList()
+        val tasks = if (kind.readsTasks()) tasks(projectId, currentOnly, after, limit) else emptyList()
+        return merge(nodes, tasks, limit)
+    }
 
-    override fun itemExists(projectId: String, itemId: String, currentOnly: Boolean): Boolean =
+    override fun itemExists(projectId: String, itemId: String, currentOnly: Boolean, kind: ProposalKind?): Boolean =
+        (kind.readsNodes() && nodeExists(projectId, itemId, currentOnly, kind)) ||
+            (kind.readsTasks() && taskExists(projectId, itemId))
+
+    private fun nodeExists(projectId: String, itemId: String, currentOnly: Boolean, kind: ProposalKind?) =
         query.selectOne().from(meetingReview).join(meetingReview.records, node)
             .join(meetingApproval).on(meetingApproval.id.eq(meetingReview.approvalId))
-            .where(nodeScope(projectId), node.itemId.eq(itemId), if (currentOnly) node.endedAt.isNull else null)
-            .fetchFirst() != null ||
-            query.selectOne().from(task).where(task.projectId.eq(projectId), task.id.eq(itemId)).fetchFirst() != null
+            .where(
+                nodeScope(projectId),
+                node.itemId.eq(itemId),
+                if (currentOnly) node.endedAt.isNull else null,
+                kind?.let { node.kind.eq(it) },
+            )
+            .fetchFirst() != null
+
+    private fun taskExists(projectId: String, itemId: String) =
+        query.selectOne().from(task).where(task.projectId.eq(projectId), task.id.eq(itemId)).fetchFirst() != null
+
+    private fun ProposalKind?.readsNodes() = this != ProposalKind.ACTION_ITEM
+
+    private fun ProposalKind?.readsTasks() = this == null || this == ProposalKind.ACTION_ITEM
 
     override fun existingItemIds(projectId: String, itemIds: Collection<String>): Set<String> {
         if (itemIds.isEmpty()) return emptySet()
@@ -121,6 +137,7 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
         limit: Int? = null,
         ids: Collection<String>? = null,
         withEvidence: Boolean = true,
+        kind: ProposalKind? = null,
     ): List<ProjectKnowledgeItem> {
         val select = query
             .select(QKnowledgeNodeRow(node.itemId, node.revision, node.kind, node.content, node.endedAt))
@@ -131,6 +148,7 @@ class ProjectKnowledgeQueryDaoImpl(private val query: JPAQueryFactory, private v
                 if (currentOnly) node.endedAt.isNull else null,
                 after?.let { node.itemId.gt(it) },
                 ids?.let { node.itemId.`in`(it) },
+                kind?.let { node.kind.eq(it) },
             )
             .orderBy(node.itemId.asc())
         val rows = (if (limit == null) select else select.limit(limit.toLong())).fetch()

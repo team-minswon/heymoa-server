@@ -5,6 +5,7 @@ import com.heymoa.project.application.dto.ProjectKnowledgeEvidence
 import com.heymoa.project.application.dto.ProjectKnowledgeItem
 import com.heymoa.project.application.dto.ProjectKnowledgeRelation
 import com.heymoa.project.application.dto.RelationDirection
+import com.heymoa.proposal.domain.ProposalKind
 
 interface ProjectKnowledgeQueryDao {
     fun items(projectId: String): List<ProjectKnowledgeItem>
@@ -12,11 +13,17 @@ interface ProjectKnowledgeQueryDao {
     /** 준 ID 중 이 프로젝트 노드의 내용과 출처(확정한 회의·시각·종료 시각). 노드 범위는 [items] 와 같고 할 일은 담지 않는다. */
     fun nodeOrigins(projectId: String, itemIds: Collection<String>): List<KnowledgeNodeOrigin>
 
-    /** 항목 ID 오름차순 한 페이지. `after` 다음부터 `limit` 개를 DB 에서 자른다. */
-    fun itemPage(projectId: String, currentOnly: Boolean, after: String?, limit: Int): List<ProjectKnowledgeItem>
+    /** 항목 ID 오름차순 한 페이지. `after` 다음부터 `limit` 개를 DB 에서 자른다. [kind] 가 있으면 그 종류만. */
+    fun itemPage(
+        projectId: String,
+        currentOnly: Boolean,
+        after: String?,
+        limit: Int,
+        kind: ProposalKind? = null,
+    ): List<ProjectKnowledgeItem>
 
     /** 커서가 그 조회가 보는 집합 안에 있나. 없는 커서를 첫 페이지로 흘려보내지 않기 위한 확인이다. */
-    fun itemExists(projectId: String, itemId: String, currentOnly: Boolean): Boolean
+    fun itemExists(projectId: String, itemId: String, currentOnly: Boolean, kind: ProposalKind? = null): Boolean
 
     fun relations(projectId: String): List<ProjectKnowledgeRelation>
 
