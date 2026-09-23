@@ -46,6 +46,9 @@ spring:
       port: ${REDIS_PORT:6379}
       # Lettuce 기본 60초. 팬아웃 발행이 DB 트랜잭션 안에서 나가므로 그동안 커넥션을 쥔다
       timeout: 2s
+      # Redis 저장소를 안 쓴다. 켜 두면 JPA 저장소마다 「store assignment」 INFO 를 한 줄씩 찍는다
+      repositories:
+        enabled: false
   # 풀 크기는 기본 10 그대로다 -- RDS max_connections 를 재기 전엔 못 올린다
   datasource:
     hikari:
