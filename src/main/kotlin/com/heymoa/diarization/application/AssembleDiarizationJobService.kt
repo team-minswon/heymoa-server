@@ -107,9 +107,7 @@ class AssembleDiarizationJobService(
                 url = store.presignedGetUrl(key, PRESIGN_TTL),
                 // 인프라에 등록하는 값이 아니라 **요청 본문의 필드**다
                 webhook = properties.pyannote.webhookUrl,
-                model = properties.pyannote.model,
-                // 참석자 수 힌트를 안 준다. 정확하지 않을 수 있고 틀리면 결과가 더 나빠진다
-                numSpeakers = null,
+                options = properties.pyannote.options,
             ),
         )
         // **응답을 받은 다음 줄에서 쓴다.**

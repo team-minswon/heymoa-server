@@ -78,7 +78,25 @@ data class TranscriptionProperties(
         val finalDrainTimeout: Duration,
         val endpointDetection: EndpointDetectionProperties,
         val keepalive: KeepaliveProperties,
-    )
+        val languageHints: List<String> = listOf("ko", "en"),
+        val languageHintsStrict: Boolean? = null,
+        val enableLanguageIdentification: Boolean = true,
+        /** 켜도 토큰의 `speaker` 를 읽지 않는다. 화자는 PRO-32 가 회의 뒤에 채운다 — 실험용이다. */
+        val enableSpeakerDiarization: Boolean = false,
+        val maxNonFinalTokensDurationMs: Int? = null,
+        val context: ContextProperties = ContextProperties(),
+    ) {
+        // 업체가 세션마다 거절하므로 회의가 시작돼서야 드러난다. 기동에서 막는다
+        init {
+            require(
+                "-v5" in model ||
+                    (endpointDetection.latencyAdjustmentLevel == null && endpointDetection.sensitivity == null),
+            ) { "endpoint latency-adjustment-level·sensitivity 는 v5 모델 전용입니다: model=$model" }
+        }
+    }
+
+    /** 인식 정확도를 올리는 힌트. 비면 `context` 를 안 보낸다. 업체 상한은 8000 토큰이다. */
+    data class ContextProperties(val text: String? = null, val terms: List<String> = emptyList())
 
     /**
      * 소리가 안 갈 때 업체 연결을 붙잡는 설정 (APP-479).
@@ -124,21 +142,24 @@ data class TranscriptionProperties(
      */
     data class EndpointDetectionProperties(
         /**
-         * `0`~`3`. 올릴수록 빨리·자주 끊는다. 대가는 정확도다 — 모델이 고쳐 쓸 시간이 준다.
-         * 업체 권장은 `2` 지만 그것은 봇이 즉시 대답해야 하는 voice agent 기준이다. 회의
-         * 전사는 지연이 아쉬운 자리가 아니라서 한 칸만 올린다.
+         * `0`~`3`, v5 전용. 올릴수록 빨리·자주 끊는다. 대가는 정확도다 — 모델이 고쳐 쓸 시간이 준다.
+         * null 이면 안 보내 업체 기본(0)을 따른다.
          */
-        val latencyAdjustmentLevel: Int,
-        /** `-1.0`~`1.0`. 올릴수록 끊을 확률이 오른다. */
-        val sensitivity: Double,
-        /** `500ms`~`3s`. 말이 **멈춘 뒤** 기다리는 상한. */
-        val maxDelay: Duration,
+        val latencyAdjustmentLevel: Int?,
+        /** `-1.0`~`1.0`, v5 전용. 올릴수록 끊을 확률이 오른다. */
+        val sensitivity: Double?,
+        /** `500ms`~`3s`. 말이 **멈춘 뒤** 기다리는 상한. null 이면 업체 기본(2s). */
+        val maxDelay: Duration?,
+        /** 끄면 `<end>` 가 안 와서 발화가 `finalize` 전까지 안 끊긴다. 실험용이다. */
+        val enabled: Boolean = true,
     ) {
         // 범위를 벗어나면 업체가 세션마다 거절한다. 사람이 손으로 고치는 값이라 기동에서 막는다
         init {
-            require(latencyAdjustmentLevel in 0..3) { "latencyAdjustmentLevel 은 0~3 이어야 합니다: $latencyAdjustmentLevel" }
-            require(sensitivity in -1.0..1.0) { "sensitivity 는 -1.0~1.0 이어야 합니다: $sensitivity" }
-            require(maxDelay.toMillis() in 500..3_000) { "maxDelay 는 500ms~3s 여야 합니다: $maxDelay" }
+            require(latencyAdjustmentLevel == null || latencyAdjustmentLevel in 0..3) {
+                "latencyAdjustmentLevel 은 0~3 이어야 합니다: $latencyAdjustmentLevel"
+            }
+            require(sensitivity == null || sensitivity in -1.0..1.0) { "sensitivity 는 -1.0~1.0 이어야 합니다: $sensitivity" }
+            require(maxDelay == null || maxDelay.toMillis() in 500..3_000) { "maxDelay 는 500ms~3s 여야 합니다: $maxDelay" }
         }
     }
 }

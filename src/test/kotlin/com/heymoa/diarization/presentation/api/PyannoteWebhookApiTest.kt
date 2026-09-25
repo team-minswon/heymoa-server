@@ -20,6 +20,7 @@ import io.restassured.http.ContentType
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Value
+import tools.jackson.databind.ObjectMapper
 import java.time.Clock
 import java.time.Instant
 import java.util.Base64
@@ -39,6 +40,7 @@ class PyannoteWebhookApiTest(
     private val audioObjectRepository: AudioObjectRepository,
     private val segmentRepository: TranscriptSegmentRepository,
     @Value("\${diarization.pyannote.webhook-secret}") private val secret: String,
+    private val objectMapper: ObjectMapper,
 ) : AbstractApiTest() {
     /**
      * 제출까지 끝난 잡. **소리 조각을 같이 남긴다** — 없으면 결과가 와도 합본 계획을 못 만들어
@@ -220,5 +222,31 @@ class PyannoteWebhookApiTest(
         send("""{"jobId":"p-legacy","status":"succeeded","output":{"diarization":[]}}""").statusCode(200)
 
         assertThat(jobRepository.findByNoteId(job.noteId)?.mappingResult).isNull()
+    }
+
+    /** 매핑이 안 쓰는 필드도 나중에 다시 볼 수 있어야 한다. 업체는 24시간 뒤 결과를 지운다. */
+    @Test
+    fun `webhook 원문을 모르는 필드까지 그대로 남긴다`() {
+        val job = submittedJob("p-raw")
+        val body = """{"jobId":"p-raw","status":"succeeded","warning":"numSpeakers not honored",""" +
+            """"output":{"diarization":[{"speaker":"SPEAKER_00","start":0.0,"end":3.0,"confidence":0.91}],""" +
+            """"exclusiveDiarization":[{"speaker":"SPEAKER_00","start":0.0,"end":3.0}],"새필드":{"a":1}}}"""
+
+        send(body).statusCode(200)
+
+        val reloaded = requireNotNull(jobRepository.findByNoteId(job.noteId))
+        assertThat(objectMapper.readTree(reloaded.rawResult)).isEqualTo(objectMapper.readTree(body))
+        assertThat(reloaded.rawResultOrigin).isEqualTo("webhook")
+        assertThat(reloaded.rawResultAt).isNotNull()
+    }
+
+    @Test
+    fun `실패 결과의 원문도 남긴다`() {
+        val job = submittedJob("p-raw-failed")
+
+        send(failedBody("p-raw-failed")).statusCode(200)
+
+        val raw = requireNotNull(jobRepository.findByNoteId(job.noteId)?.rawResult)
+        assertThat(objectMapper.readTree(raw)).isEqualTo(objectMapper.readTree(failedBody("p-raw-failed")))
     }
 }

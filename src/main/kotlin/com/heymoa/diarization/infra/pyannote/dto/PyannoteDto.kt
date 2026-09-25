@@ -1,6 +1,8 @@
 package com.heymoa.diarization.infra.pyannote.dto
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
+import com.fasterxml.jackson.annotation.JsonUnwrapped
+import com.heymoa.diarization.infra.DiarizationProperties
 
 /**
  * 제출 요청 (APP-419).
@@ -12,9 +14,9 @@ data class DiarizeApiRequest(
     val url: String,
     /** 결과를 받을 우리 주소. **인프라에 등록하는 값이 아니라 요청 본문의 필드다** */
     val webhook: String,
-    val model: String?,
-    /** 참석자 수 힌트. 정확하지 않을 수 있어 기본은 안 보낸다 */
-    val numSpeakers: Int?,
+    @field:JsonUnwrapped
+    @get:JsonUnwrapped
+    val options: DiarizationProperties.DiarizeOptions,
 )
 
 /** 제출 응답. **`jobId` 를 받는 즉시 저장한다** — 결과 보존이 24시간이라 없으면 복구 불가다. */

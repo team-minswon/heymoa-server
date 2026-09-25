@@ -1,6 +1,5 @@
 package com.heymoa.diarization.infra.pyannote
 
-import com.heymoa.diarization.infra.pyannote.dto.DiarizationApiResult
 import com.heymoa.diarization.infra.pyannote.dto.DiarizeApiRequest
 import com.heymoa.diarization.infra.pyannote.dto.DiarizeApiResponse
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker
@@ -22,7 +21,8 @@ interface PyannoteApi {
     @PostExchange("/diarize")
     fun diarize(@RequestBody request: DiarizeApiRequest): DiarizeApiResponse
 
+    /** 원문을 그대로 받는다. 파싱하면 모르는 필드가 사라져 원문 보존([com.heymoa.diarization.domain.DiarizationJob.rawResult])이 안 된다. */
     @CircuitBreaker(name = "pyannote")
     @GetExchange("/jobs/{jobId}")
-    fun job(@PathVariable jobId: String): DiarizationApiResult
+    fun job(@PathVariable jobId: String): String
 }

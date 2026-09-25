@@ -1,5 +1,6 @@
 package com.heymoa.common.infra.resilience
 
+import com.heymoa.diarization.infra.DiarizationProperties
 import com.heymoa.diarization.infra.pyannote.PyannoteApi
 import com.heymoa.diarization.infra.pyannote.dto.DiarizeApiRequest
 import io.github.resilience4j.circuitbreaker.CircuitBreaker
@@ -147,8 +148,7 @@ class OutboundCircuitBreakerIT {
         val REQUEST = DiarizeApiRequest(
             url = "https://example.test/a.wav",
             webhook = "https://example.test/hook",
-            model = null,
-            numSpeakers = null,
+            options = DiarizationProperties.DiarizeOptions(model = "precision-2"),
         )
     }
 }
