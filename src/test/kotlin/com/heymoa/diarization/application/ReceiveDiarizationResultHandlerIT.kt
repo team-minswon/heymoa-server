@@ -66,7 +66,9 @@ class ReceiveDiarizationResultHandlerIT(
 
         assertThatThrownBy {
             TransactionTemplate(transactionManager).executeWithoutResult {
-                assertThat(handler.receive(response, """{"jobId":"rollback"}""")).isTrue()
+                assertThat(
+                    handler.receive(response, """{"jobId":"rollback"}""", DiarizationJob.ORIGIN_WEBHOOK),
+                ).isTrue()
                 entityManager.flush()
                 assertThat(segments.findByNoteIdAndId(noteId, segmentId)?.speakerLabel).isEqualTo("A")
                 assertThat(jobs.findByNoteId(noteId)?.mappingResult).hasSize(1)
@@ -116,7 +118,7 @@ class ReceiveDiarizationResultHandlerIT(
         commitBehind(
             transactionManager,
             held = { noteRepository.findByIdForUpdate(noteId) },
-            blocked = { assertThat(handler.receive(response, "{}")).isFalse() },
+            blocked = { assertThat(handler.receive(response, "{}", DiarizationJob.ORIGIN_WEBHOOK)).isFalse() },
             beforeCommit = { noteRepository.delete(requireNotNull(noteRepository.findById(noteId))) },
         )
 

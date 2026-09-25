@@ -1,5 +1,6 @@
 package com.heymoa.diarization.application
 
+import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.infra.DiarizationProperties
 import com.heymoa.diarization.infra.pyannote.PyannoteApi
@@ -75,7 +76,7 @@ class RecoverStaleDiarizationJobsService(
                 }
                 .onSuccess { (result, raw) ->
                     // 아직 도는 중이면 다음 주기에 다시 본다
-                    if (result.isTerminal()) receiveDiarizationResult.receive(result, raw)
+                    if (result.isTerminal()) receiveDiarizationResult.receive(result, raw, DiarizationJob.ORIGIN_POLL)
                 }
         }
     }

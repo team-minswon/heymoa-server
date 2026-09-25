@@ -78,8 +78,9 @@ class RecoverStaleDiarizationJobsServiceIT(
 
         recover()
 
-        val raw = requireNotNull(jobRepository.findByNoteId(job.noteId)?.rawResult)
-        assertThat(raw).contains("\"warning\"", "exclusiveDiarization")
+        val reloaded = requireNotNull(jobRepository.findByNoteId(job.noteId))
+        assertThat(reloaded.rawResult).contains("\"warning\"", "exclusiveDiarization")
+        assertThat(reloaded.rawResultOrigin).isEqualTo("poll")
     }
 
     @Test

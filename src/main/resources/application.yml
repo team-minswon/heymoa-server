@@ -178,7 +178,22 @@ transcription:
     # 비어 있으면 연결이 거절된다. 사람이 넣는다
     api-key: ${SONIOX_API_KEY:}
     endpoint: wss://stt-rt.soniox.com/transcribe-websocket
-    model: stt-rt-v5
+    # 시작 설정 메시지 필드 (https://soniox.com/docs/api-reference/stt/websocket-api). 비운 값은 안 보낸다
+    # 모델을 v5 밖으로 내리면 endpoint 의 latency-adjustment-level·sensitivity 를 비워야 기동한다
+    model: ${SONIOX_MODEL:stt-rt-v5}
+    # 한영 혼용은 둘 다 넣는다. 쉼표로 나눈다
+    language-hints: ${SONIOX_LANGUAGE_HINTS:ko,en}
+    # true 면 힌트 밖 언어로 옮기지 않는다
+    language-hints-strict: ${SONIOX_LANGUAGE_HINTS_STRICT:}
+    enable-language-identification: ${SONIOX_ENABLE_LANGUAGE_IDENTIFICATION:true}
+    # 실시간 화자 분리. 켜도 서버는 토큰의 speaker 를 안 읽는다 — 화자는 회의 뒤 pyannote 가 채운다
+    enable-speaker-diarization: ${SONIOX_ENABLE_SPEAKER_DIARIZATION:false}
+    # 확정 안 된 토큰을 붙잡아 두는 상한. 문서 본문엔 없고 오류 메시지로만 범위가 드러난다
+    max-non-final-tokens-duration-ms: ${SONIOX_MAX_NON_FINAL_TOKENS_DURATION_MS:}
+    # 인식 힌트. 회의 주제 문장과 고유명사(쉼표로 나눈다). 업체 상한 8000 토큰
+    context:
+      text: ${SONIOX_CONTEXT_TEXT:}
+      terms: ${SONIOX_CONTEXT_TERMS:}
     connect-timeout: 5s
     final-drain-timeout: 10s
     # 쉬지 않고 말하면 업체가 끊을 이유를 못 찾아 발화가 끝없이 길어진다. 여기서 조인다.
@@ -194,10 +209,16 @@ transcription:
       # 이만큼 쉰 세션에만 보낸다. 업체 쪽 동작을 정하는 값이라 interval 과 무관하다
       idle-after: 8s
       max-idle: 60s
+    # https://soniox.com/docs/stt/rt/endpoint-detection — 지연을 줄이는 권장값: 2 · 0.3 · 1500ms (지금 값이 그것이다)
     endpoint-detection:
-      latency-adjustment-level: 2
-      sensitivity: 0.3
-      max-delay: 1500ms
+      # 끄면 <end> 가 안 와 발화가 finalize 전까지 안 끊긴다
+      enabled: ${SONIOX_ENABLE_ENDPOINT_DETECTION:true}
+      # 0~3, v5 전용. 올릴수록 빨리·자주 끊는다 (업체 기본 0)
+      latency-adjustment-level: ${SONIOX_ENDPOINT_LATENCY_ADJUSTMENT_LEVEL:2}
+      # -1.0~1.0, v5 전용. 올릴수록 끊을 확률이 오른다 (업체 기본 0.0)
+      sensitivity: ${SONIOX_ENDPOINT_SENSITIVITY:0.3}
+      # 500ms~3s. 말이 멈춘 뒤 기다리는 상한이지 발화 길이 상한이 아니다 (업체 기본 2s)
+      max-delay: ${SONIOX_MAX_ENDPOINT_DELAY:1500ms}
   watchdog:
     interval: 1m
     # 이 값은 「서버가 죽은 뒤 브라우저가 다시 열 수 있게 되기까지」이기도 하다 (APP-535).

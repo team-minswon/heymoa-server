@@ -85,10 +85,24 @@ class DiarizationJob private constructor(
     var rawResult: String? = null
         protected set
 
+    /**
+     * [ORIGIN_WEBHOOK]·[ORIGIN_POLL] 말고 운영자가 손으로 넣는 `shadow-rerun` 이 있다. enum 으로 두면
+     * 그 행을 읽는 순간 매핑이 던져 잡 전체를 못 읽는다.
+     */
+    @Column(columnDefinition = "TEXT")
+    var rawResultOrigin: String? = null
+        protected set
+
+    @Column
+    var rawResultAt: Instant? = null
+        protected set
+
     /** 상한을 넘으면 남기지 않고 false 를 준다. 원문이 없어도 결과 처리는 이어간다. */
-    fun keepRawResult(raw: String): Boolean {
+    fun keepRawResult(raw: String, origin: String, at: Instant): Boolean {
         if (raw.toByteArray(Charsets.UTF_8).size > RAW_RESULT_MAX_BYTES) return false
         rawResult = raw
+        rawResultOrigin = origin
+        rawResultAt = at
         return true
     }
 
@@ -196,6 +210,8 @@ class DiarizationJob private constructor(
     companion object {
         /** 프레임 단위 확률(`confidence`·`*Probability`)을 켜면 수 MB 가 된다. 잡 행을 읽을 때마다 딸려 오는 열이다. */
         const val RAW_RESULT_MAX_BYTES = 2 * 1024 * 1024
+        const val ORIGIN_WEBHOOK = "webhook"
+        const val ORIGIN_POLL = "poll"
 
         fun create(noteId: String): DiarizationJob = DiarizationJob(noteId)
     }

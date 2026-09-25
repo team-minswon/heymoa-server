@@ -1,6 +1,7 @@
 package com.heymoa.diarization.presentation.api
 
 import com.heymoa.diarization.application.ReceiveDiarizationResultHandler
+import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.infra.DiarizationProperties
 import com.heymoa.diarization.infra.pyannote.PyannoteWebhookVerifier
 import com.heymoa.diarization.infra.pyannote.dto.DiarizationApiResult
@@ -67,7 +68,7 @@ class PyannoteWebhookController(
             }
 
         // **터미널이 아니거나 모르는 잡이어도 200 이다.** 4xx 로 답하면 업체가 계속 재전송한다
-        runCatching { receiveDiarizationResult.receive(result, rawBody) }
+        runCatching { receiveDiarizationResult.receive(result, rawBody, DiarizationJob.ORIGIN_WEBHOOK) }
             .onFailure { log.error("pyannote webhook 처리에 실패했습니다: providerJobId={}", result.jobId, it) }
         return ResponseEntity.ok().build()
     }

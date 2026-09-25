@@ -234,8 +234,10 @@ class PyannoteWebhookApiTest(
 
         send(body).statusCode(200)
 
-        val raw = requireNotNull(jobRepository.findByNoteId(job.noteId)?.rawResult)
-        assertThat(objectMapper.readTree(raw)).isEqualTo(objectMapper.readTree(body))
+        val reloaded = requireNotNull(jobRepository.findByNoteId(job.noteId))
+        assertThat(objectMapper.readTree(reloaded.rawResult)).isEqualTo(objectMapper.readTree(body))
+        assertThat(reloaded.rawResultOrigin).isEqualTo("webhook")
+        assertThat(reloaded.rawResultAt).isNotNull()
     }
 
     @Test

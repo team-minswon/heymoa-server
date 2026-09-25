@@ -35,7 +35,7 @@ class ReceiveDiarizationResultHandler(
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Transactional
-    fun receive(result: DiarizationApiResult, raw: String): Boolean {
+    fun receive(result: DiarizationApiResult, raw: String, origin: String): Boolean {
         // **잠그는 순서는 `회의 → 잡` 이다.** 노트 삭제가 회의를 잠근 뒤 잡을 cascade 로 지우는데,
         // 여기서 잡을 먼저 잠그고 turn 을 넣으면(FK 가 회의 행을 잡는다) 둘이 서로 물린다.
         val job = jobRepository.findNoteIdByProviderJobId(result.jobId)
@@ -56,7 +56,7 @@ class ReceiveDiarizationResultHandler(
         val turns = result.output?.diarization
         if (result.succeeded() && turns == null) return false
 
-        if (!job.keepRawResult(raw)) {
+        if (!job.keepRawResult(raw, origin, clock.instant())) {
             log.warn("화자 분리 원문이 상한을 넘어 남기지 않습니다: jobId={}, bytes={}", job.id, raw.toByteArray().size)
         }
 
