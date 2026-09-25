@@ -70,6 +70,19 @@ class RecoverStaleDiarizationJobsServiceIT(
     }
 
     @Test
+    fun `조회로 주워 온 결과도 원문을 남긴다`() {
+        val job = submitted("p-recover-raw", clock.instant().minus(Duration.ofHours(2)))
+        val body = """{"jobId":"p-recover-raw","status":"succeeded","warning":"w",""" +
+            """"output":{"diarization":[],"exclusiveDiarization":[]}}"""
+        enqueue(body)
+
+        recover()
+
+        val raw = requireNotNull(jobRepository.findByNoteId(job.noteId)?.rawResult)
+        assertThat(raw).contains("\"warning\"", "exclusiveDiarization")
+    }
+
+    @Test
     fun `아직 도는 중이면 그대로 둔다`() {
         val job = submitted("p-running", clock.instant().minus(Duration.ofHours(2)))
         enqueue("""{"jobId":"p-running","status":"running"}""")

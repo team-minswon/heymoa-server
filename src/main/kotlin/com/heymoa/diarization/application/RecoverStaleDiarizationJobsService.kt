@@ -3,9 +3,11 @@ package com.heymoa.diarization.application
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.infra.DiarizationProperties
 import com.heymoa.diarization.infra.pyannote.PyannoteApi
+import com.heymoa.diarization.infra.pyannote.dto.DiarizationApiResult
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import tools.jackson.databind.ObjectMapper
 import java.time.Clock
 import java.time.Duration
 
@@ -26,6 +28,7 @@ class RecoverStaleDiarizationJobsService(
     private val state: DiarizationJobStateHandler,
     private val api: PyannoteApi,
     private val properties: DiarizationProperties,
+    private val objectMapper: ObjectMapper,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -54,7 +57,12 @@ class RecoverStaleDiarizationJobsService(
                 return@forEach
             }
 
-            runCatching { api.job(providerJobId) }
+            runCatching {
+                api.job(providerJobId).let { raw ->
+                    objectMapper.readValue(raw, DiarizationApiResult::class.java) to
+                        raw
+                }
+            }
                 .onFailure { failure ->
                     // **회로가 열렸으면 이번 주기를 통째로 접는다.** 남은 잡도 전부 같은 결과라
                     // 계속 돌면 ①예상된 실패에 스택트레이스를 최대 20벌 남기고(rule `logging`)
@@ -65,9 +73,9 @@ class RecoverStaleDiarizationJobsService(
                     }
                     log.warn("화자 분리 결과 조회 실패: providerJobId={}", providerJobId, failure)
                 }
-                .onSuccess { result ->
+                .onSuccess { (result, raw) ->
                     // 아직 도는 중이면 다음 주기에 다시 본다
-                    if (result.isTerminal()) receiveDiarizationResult.receive(result)
+                    if (result.isTerminal()) receiveDiarizationResult.receive(result, raw)
                 }
         }
     }

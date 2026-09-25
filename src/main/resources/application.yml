@@ -229,8 +229,26 @@ diarization:
     base-url: https://api.pyannote.ai/v1
     # 인프라에 등록하는 값이 아니라 제출 요청 본문의 webhook 필드다
     webhook-url: ${app.api.base-url}/v1/webhooks/pyannote
-    # precision-2 와 community-1 중 미정이다. 실측 전이라 설정으로 둔다
-    model: precision-2
+    # POST /diarize 본문 옵션. 비운 값은 요청에 안 싣는다 (https://docs.pyannote.ai/api-reference/diarize)
+    # 업체가 거절할 조합은 기동에서 실패한다: vad·crosstalk 민감도와 *Probability 는 precision-3 전용,
+    # confidence 는 precision-3 이 거절, numSpeakers 는 min/max 와 같이 못 쓴다, 민감도는 -5..5
+    options:
+      # precision-2 · community-1 · precision-3
+      model: ${PYANNOTE_MODEL:precision-2}
+      # 참석자 수 힌트. 틀리면 결과가 더 나빠져 기본은 안 준다
+      num-speakers: ${PYANNOTE_NUM_SPEAKERS:}
+      min-speakers: ${PYANNOTE_MIN_SPEAKERS:}
+      max-speakers: ${PYANNOTE_MAX_SPEAKERS:}
+      # 둘 다 출력만 늘린다 (exclusiveDiarization 키, turn 별 신뢰도). 매핑은 여전히 diarization 만 쓴다
+      exclusive: ${PYANNOTE_EXCLUSIVE:true}
+      turn-level-confidence: ${PYANNOTE_TURN_LEVEL_CONFIDENCE:true}
+      # 프레임 단위 값이라 출력이 크게 는다. 원문 저장 상한(DiarizationJob.RAW_RESULT_MAX_BYTES)을 넘기면 원문이 안 남는다
+      confidence: ${PYANNOTE_CONFIDENCE:}
+      vad-sensitivity: ${PYANNOTE_VAD_SENSITIVITY:}
+      crosstalk-sensitivity: ${PYANNOTE_CROSSTALK_SENSITIVITY:}
+      speech-probability: ${PYANNOTE_SPEECH_PROBABILITY:}
+      crosstalk-probability: ${PYANNOTE_CROSSTALK_PROBABILITY:}
+      speaker-probability: ${PYANNOTE_SPEAKER_PROBABILITY:}
     # 오래된 요청을 재생 공격으로 거른다.
     # **업체 시계가 우리보다 299초 앞선 것을 실측했다** (2026-08-19). 5분이면 1초 남는데,
     # 그만큼 더 벌어지면 정상 webhook 이 전부 401 이 되고 워치독이 그것을 덮어 안 보인다

@@ -1,5 +1,6 @@
 package com.heymoa.diarization.infra
 
+import com.fasterxml.jackson.annotation.JsonInclude
 import org.springframework.boot.context.properties.ConfigurationProperties
 import java.net.URI
 import java.time.Duration
@@ -34,11 +35,68 @@ data class DiarizationProperties(
         val baseUrl: URI,
         /** 우리 webhook 주소. 인프라 등록이 아니라 **제출 요청 본문의 필드**다. */
         val webhookUrl: String,
-        val model: String,
+        val options: DiarizeOptions,
         /** 오래된 요청을 재생 공격으로 거르는 창. */
         val signatureTolerance: Duration,
     ) {
         val enabled: Boolean get() = apiKey.isNotBlank() && webhookSecret.isNotBlank()
+    }
+
+    /**
+     * `POST /diarize` 본문의 옵션. null 은 요청에 싣지 않아 업체 기본값을 따른다.
+     *
+     * **업체가 400 으로 거절할 조합은 여기서 던져 기동을 막는다.** 제출은 회의가 끝난 뒤에야
+     * 일어나서, 런타임에 터지면 그 사이 끝난 회의가 전부 화자 없이 남는다.
+     * 계약: https://docs.pyannote.ai/api-reference/diarize
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    data class DiarizeOptions(
+        val model: String,
+        val numSpeakers: Int? = null,
+        val minSpeakers: Int? = null,
+        val maxSpeakers: Int? = null,
+        val exclusive: Boolean? = null,
+        val turnLevelConfidence: Boolean? = null,
+        val confidence: Boolean? = null,
+        val vadSensitivity: Double? = null,
+        val crosstalkSensitivity: Double? = null,
+        val speechProbability: Boolean? = null,
+        val crosstalkProbability: Boolean? = null,
+        val speakerProbability: Boolean? = null,
+    ) {
+        init {
+            require(model in MODELS) { "diarization.pyannote.options.model 은 $MODELS 중 하나여야 합니다: $model" }
+            listOfNotNull(numSpeakers, minSpeakers, maxSpeakers).forEach {
+                require(it >= 1) { "화자 수는 1 이상이어야 합니다: $it" }
+            }
+            require(numSpeakers == null || (minSpeakers == null && maxSpeakers == null)) {
+                "numSpeakers 는 minSpeakers·maxSpeakers 와 같이 줄 수 없습니다."
+            }
+            require(minSpeakers == null || maxSpeakers == null || minSpeakers <= maxSpeakers) {
+                "minSpeakers($minSpeakers) 가 maxSpeakers($maxSpeakers) 보다 큽니다."
+            }
+            listOfNotNull(vadSensitivity, crosstalkSensitivity).forEach {
+                require(it in -5.0..5.0) { "민감도는 -5..5 여야 합니다: $it" }
+            }
+            val precision3Only = mapOf(
+                "vadSensitivity" to vadSensitivity,
+                "crosstalkSensitivity" to crosstalkSensitivity,
+                "speechProbability" to speechProbability,
+                "crosstalkProbability" to crosstalkProbability,
+                "speakerProbability" to speakerProbability,
+            ).filterValues { it != null }.keys
+            require(model == PRECISION_3 || precision3Only.isEmpty()) {
+                "$precision3Only 는 $PRECISION_3 에서만 쓸 수 있습니다: model=$model"
+            }
+            require(model != PRECISION_3 || confidence == null) {
+                "confidence 는 $PRECISION_3 이 거절합니다. speechProbability 등을 쓰세요."
+            }
+        }
+
+        private companion object {
+            const val PRECISION_3 = "precision-3"
+            val MODELS = setOf("precision-2", "community-1", PRECISION_3)
+        }
     }
 
     data class WatchdogProperties(
