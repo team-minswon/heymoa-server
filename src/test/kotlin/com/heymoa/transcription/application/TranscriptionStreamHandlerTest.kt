@@ -380,6 +380,38 @@ class TranscriptionStreamHandlerTest :
                 sink.all<TranscriptionStreamEvent.Final>().single().startedAtMs shouldBe 5_000
             }
 
+            // codex astra 3차. 0~3초가 발화로 남고 첫 S3 올리기 전에 서버가 죽었다. 행도 ACK 도 없어(durable -1) 보류하지 않아
+            // 먼저 온 실시간 30번이 원점이 됐고, 3~6초를 0~3초로 셈해 이미 전사된 구간으로 버렸다. 공백도 안 남았다
+            it("행도 ACK 도 없이 전사된 발화만 있으면 브라우저가 가진 가장 앞 조각이 올 때까지 원점을 보류한다") {
+                val fixture = fixture(
+                    attached = AttachedTranscriptionSession(
+                        sessionId,
+                        noteId,
+                        epoch = 2,
+                        noteOffsetMs = 0,
+                        durableThroughSeq = -1,
+                        captureOriginSamples = null,
+                        transcribedThroughMs = 3_000,
+                    ),
+                )
+                val sink = fixture.attach(resendFromSeq = 0)
+
+                (30..59).forEach { fixture.frame(it) }
+                (0..29).forEach { fixture.frame(it) }
+
+                verify(timeout = 2_000, exactly = 30) { fixture.connection.sendAudio(any()) }
+                fixture.gaps shouldBe emptyList()
+                fixture.onProvider.captured(
+                    SonioxRealtimeTranscriptionEvent.Tokens(
+                        listOf(
+                            SonioxRealtimeTranscriptionEvent.Token("안녕", 0, 400, true, null, null),
+                            SonioxRealtimeTranscriptionEvent.Token("<end>", 400, 400, true, null, null),
+                        ),
+                    ),
+                )
+                sink.all<TranscriptionStreamEvent.Final>().single().startedAtMs shouldBe 3_000
+            }
+
             it("같은 세션에 새 부착이 오면 옛 부착에 superseded 를 보내고 닫는다") {
                 val fixture = fixture()
                 val first = fixture.attach("socket-1")

@@ -27,6 +27,7 @@ import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ThreadLocalRandom
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -712,12 +713,17 @@ class TranscriptionStreamHandler(
             private set
 
         /**
-         * 앞 조각이 있었는데(ACK 됐거나 브라우저가 뒤부터 다시 보냄) 행에 원점이 없다. 대조가 끝난 뒤 원점을 행에서 다시 읽을
-         * 때까지 업체 몫 조각을 [awaitingOrigin] 에 든다 — 먼저 온 조각으로 원점을 잡으면 이미 ACK 된 앞 구간만큼 발화가
-         * 앞당겨지고, 전사 커서와 견주면 새 소리를 이미 전사된 것으로 버린다. [held] 로 잠근다.
+         * 앞 조각이 있었는데(ACK 됐거나, 브라우저가 뒤부터 다시 보내거나, 첫 올리기 전에 발화가 남음) 행에 원점이 없다. 대조가
+         * 끝난 뒤 원점을 행에서 다시 읽고, 행에도 없으면 브라우저가 가진 가장 앞 조각이 올 때까지 업체 몫 조각을
+         * [awaitingOrigin] 에 든다 — 먼저 온 실시간 조각으로 원점을 잡으면 앞 구간만큼 발화가 앞당겨지고, 전사 커서와 견주면
+         * 새 소리를 이미 전사된 것으로 버린다. [held] 로 잠근다.
          */
-        private var originPending = attached.captureOriginSamples == null && durableThroughAtAttach >= 0
+        private var originPending = attached.captureOriginSamples == null &&
+            (durableThroughAtAttach >= 0 || transcribedThroughMs != null)
         private val awaitingOrigin = ArrayList<HeldChunk>()
+
+        /** 브라우저는 `resendFromSeq` 부터 보내지만 실시간을 먼저, 밀린 것을 뒤에 보낸다. */
+        private val firstResentArrived = CountDownLatch(1)
 
         /** 받는 스레드 하나만 쓴다(STOMP 수신 순서 보존). */
         private val received = ChunkSeqCoverage(durableThroughAtAttach)
@@ -816,6 +822,7 @@ class TranscriptionStreamHandler(
             if (!late) highestChunkSeq = chunkSeq
             // 행이 없을 때 원점은 받은 것 중 가장 앞 캡처다. 먼저 온 실시간 조각이 아니다(합본과 같은 셈)
             captureOriginSamples = minOf(captureOriginSamples ?: captureSamples, captureSamples)
+            if (chunkSeq == durableThroughAtAttach + 1) firstResentArrived.countDown()
             val endSamples = captureSamples + MeetingAxis.samplesOf(audio.size.toLong())
             captureEndSamples = maxOf(captureEndSamples, endSamples)
             audioBytes += audio.size
@@ -878,6 +885,16 @@ class TranscriptionStreamHandler(
                         exception.javaClass.simpleName,
                     )
                     null
+                }
+                if (rowOrigin == null &&
+                    !firstResentArrived.await(ORIGIN_CHUNK_WAIT.toMillis(), TimeUnit.MILLISECONDS)
+                ) {
+                    log.warn(
+                        "가장 앞 조각이 안 와서 받은 것으로 전사 원점을 정합니다: sessionId={}, epoch={}, firstSeq={}",
+                        sessionId,
+                        epoch,
+                        durableThroughAtAttach + 1,
+                    )
                 }
                 val heldChunks = synchronized(held) {
                     // 받은 것이 행보다 앞이면 그 조각이 합본의 첫 오브젝트가 된다(합본과 같은 셈)
@@ -1120,5 +1137,8 @@ class TranscriptionStreamHandler(
 
         /** 발화 끝은 2.8~26초에 한 번이라 DB 없이 9~87분을 버틴다. */
         const val MAX_PENDING_UTTERANCES = 200
+
+        /** 브라우저는 소켓이 받는 대로 밀린 조각을 곧바로 민다. 드는 동안은 업체로 안 가므로 짧게 둔다. */
+        val ORIGIN_CHUNK_WAIT: Duration = Duration.ofSeconds(2)
     }
 }
