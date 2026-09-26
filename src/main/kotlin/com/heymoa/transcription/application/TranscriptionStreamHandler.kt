@@ -90,7 +90,7 @@ class TranscriptionStreamHandler(
         // 올리고 아직 행으로 못 남긴 것을 먼저 남긴다 — 이 인스턴스의 줄, 그리고 죽은 인스턴스가 S3 에만 남긴 것.
         // durable 은 행에서 센다
         audioIngestHandler.retryPendingRows()
-        audioIngestHandler.reconcileSession(sessionId)
+        reconcileBeforeAttach(sessionId)
         val attached = lifecycleHandler.attach(userId, sessionId, clientInstanceId)
         val attachment = Attachment(userId, socketId, sink, attached, resendFromSeq)
         var previous: Attachment? = null
@@ -127,6 +127,22 @@ class TranscriptionStreamHandler(
             report.disconnectedMs,
             report.pendingChunks,
             taskMetadata.taskId,
+        )
+    }
+
+    /**
+     * S3 가 느리면 LIST 를 상한까지만 기다린다. 넘으면 행만으로 붙는다 — 행은 S3 에 있는 것만 적으므로 durable 이
+     * 작아질 뿐 커지지 않는다. 대조는 뒤에서 마친다.
+     */
+    private fun reconcileBeforeAttach(sessionId: String) {
+        val startedAt = System.nanoTime()
+        val reconcile = Thread.ofVirtual().name("transcription-reconcile-$sessionId")
+            .start { audioIngestHandler.reconcileSession(sessionId) }
+        if (reconcile.join(properties.audio.reconcileBeforeAttach)) return
+        log.warn(
+            "부착 전 오디오 대조가 늦어 뒤로 미룹니다: sessionId={}, elapsedMs={}",
+            sessionId,
+            TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt),
         )
     }
 

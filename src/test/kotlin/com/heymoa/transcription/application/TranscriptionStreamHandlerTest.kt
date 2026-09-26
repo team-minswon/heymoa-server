@@ -85,43 +85,48 @@ class TranscriptionStreamHandlerTest :
             check(condition()) { "조건이 ${timeout.toMillis()}ms 안에 참이 되지 않았습니다." }
         }
 
-        fun properties(flushBytes: Long, responseTimeout: Duration, bufferLimit: DataSize = DataSize.ofMegabytes(10)) =
-            TranscriptionProperties(
-                readyTimeout = Duration.ofMinutes(1),
-                websocket = TranscriptionProperties.WebSocketProperties(
-                    maxBinaryMessageSize = DataSize.ofMegabytes(1),
-                    maxTextMessageSize = DataSize.ofKilobytes(16),
-                    idleTimeout = Duration.ofSeconds(60),
-                    sendTimeLimit = Duration.ofSeconds(10),
-                    sendBufferSize = DataSize.ofMegabytes(4),
+        fun properties(
+            flushBytes: Long,
+            responseTimeout: Duration,
+            bufferLimit: DataSize = DataSize.ofMegabytes(10),
+            reconcileBeforeAttach: Duration = Duration.ofSeconds(2),
+        ) = TranscriptionProperties(
+            readyTimeout = Duration.ofMinutes(1),
+            websocket = TranscriptionProperties.WebSocketProperties(
+                maxBinaryMessageSize = DataSize.ofMegabytes(1),
+                maxTextMessageSize = DataSize.ofKilobytes(16),
+                idleTimeout = Duration.ofSeconds(60),
+                sendTimeLimit = Duration.ofSeconds(10),
+                sendBufferSize = DataSize.ofMegabytes(4),
+            ),
+            soniox = TranscriptionProperties.SonioxProperties(
+                apiKey = "key",
+                endpoint = URI.create("wss://example.test"),
+                model = "stt-rt-v5",
+                connectTimeout = Duration.ofSeconds(5),
+                finalDrainTimeout = Duration.ofSeconds(2),
+                endpointDetection = TranscriptionProperties.EndpointDetectionProperties(
+                    2,
+                    0.3,
+                    Duration.ofMillis(1500),
                 ),
-                soniox = TranscriptionProperties.SonioxProperties(
-                    apiKey = "key",
-                    endpoint = URI.create("wss://example.test"),
-                    model = "stt-rt-v5",
-                    connectTimeout = Duration.ofSeconds(5),
-                    finalDrainTimeout = Duration.ofSeconds(2),
-                    endpointDetection = TranscriptionProperties.EndpointDetectionProperties(
-                        2,
-                        0.3,
-                        Duration.ofMillis(1500),
-                    ),
-                    keepalive = TranscriptionProperties.KeepaliveProperties(
-                        idleAfter = Duration.ofSeconds(8),
-                        maxIdle = Duration.ofSeconds(60),
-                    ),
-                    sendTimeout = Duration.ofSeconds(2),
-                    responseTimeout = responseTimeout,
+                keepalive = TranscriptionProperties.KeepaliveProperties(
+                    idleAfter = Duration.ofSeconds(8),
+                    maxIdle = Duration.ofSeconds(60),
                 ),
-                watchdog = TranscriptionProperties.WatchdogProperties(Duration.ofSeconds(30), Duration.ofSeconds(60)),
-                audio = TranscriptionProperties.AudioProperties(
-                    bucket = "bucket",
-                    region = "ap-northeast-2",
-                    flushInterval = Duration.ofSeconds(5),
-                    flushBytes = DataSize.ofBytes(flushBytes),
-                    bufferLimit = bufferLimit,
-                ),
-            )
+                sendTimeout = Duration.ofSeconds(2),
+                responseTimeout = responseTimeout,
+            ),
+            watchdog = TranscriptionProperties.WatchdogProperties(Duration.ofSeconds(30), Duration.ofSeconds(60)),
+            audio = TranscriptionProperties.AudioProperties(
+                bucket = "bucket",
+                region = "ap-northeast-2",
+                flushInterval = Duration.ofSeconds(5),
+                flushBytes = DataSize.ofBytes(flushBytes),
+                bufferLimit = bufferLimit,
+                reconcileBeforeAttach = reconcileBeforeAttach,
+            ),
+        )
 
         class Fixture(
             val handler: TranscriptionStreamHandler,
@@ -148,6 +153,7 @@ class TranscriptionStreamHandlerTest :
                 captureOriginSamples = null,
             ),
             clock: Clock = Clock.systemUTC(),
+            reconcileBeforeAttach: Duration = Duration.ofSeconds(2),
         ): Fixture {
             val lifecycle = mockk<TranscriptionSessionLifecycleHandler>()
             val persistence = mockk<PersistTranscriptSegmentHandler>()
@@ -156,7 +162,7 @@ class TranscriptionStreamHandlerTest :
             val ingest = mockk<AudioIngestHandler>()
             val onProvider = slot<(SonioxRealtimeTranscriptionEvent) -> Unit>()
             val puts = CopyOnWriteArrayList<SessionAudioBuffer.PendingObject>()
-            val props = properties(flushBytes, responseTimeout, bufferLimit)
+            val props = properties(flushBytes, responseTimeout, bufferLimit, reconcileBeforeAttach)
             val gaps = CopyOnWriteArrayList<TranscriptGap>()
             val gapRepository = mockk<TranscriptGapRepository> {
                 every { save(any()) } answers { firstArg<TranscriptGap>().also(gaps::add) }
@@ -242,6 +248,47 @@ class TranscriptionStreamHandlerTest :
                     fixture.ingest.reconcileSession(sessionId)
                     fixture.lifecycle.attach(userId, sessionId, any())
                 }
+            }
+
+            // docker QA p51s3 stop-s3-slow-8s: S3 LIST 를 부착 경로에서 기다려 재부착 줄이 15초 늦었고 web stop 상한(25초)을
+            // 넘겼다. 대조를 건너뛴 durable 은 행만 센 값이라 실제보다 작을 수만 있다 — 브라우저가 더 보낼 뿐이다
+            it("S3 대조가 느리면 상한만 기다리고 행이 아는 durable 로 붙은 뒤 대조는 뒤에서 마친다") {
+                val fixture = fixture(reconcileBeforeAttach = Duration.ofMillis(200))
+                fun row(seqs: IntRange) = AudioObject.create(
+                    transcriptionSessionId = sessionId,
+                    objectSeq = seqs.first,
+                    s3Key = "1-${seqs.first}.pcm",
+                    bytes = 3_200L * seqs.count(),
+                    checksum = "c",
+                    firstChunkSeq = seqs.first,
+                    lastChunkSeq = seqs.last,
+                    captureStartSamples = seqs.first * 1_600L,
+                    epoch = 1,
+                )
+                val rows = CopyOnWriteArrayList(listOf(row(0..9)))
+                val inS3 = listOf(row(0..9), row(10..19))
+                val listed = CountDownLatch(1)
+                every { fixture.ingest.reconcileSession(sessionId) } answers {
+                    listed.await(5, TimeUnit.SECONDS)
+                    rows += inS3.filterNot { obj -> rows.any { it.s3Key == obj.s3Key } }
+                }
+                every { fixture.lifecycle.attach(userId, sessionId, any()) } answers {
+                    AttachedTranscriptionSession(sessionId, noteId, 2, 0, ChunkSeqCoverage.throughSeqOf(rows), 0)
+                }
+
+                val startedAt = System.nanoTime()
+                val (sink, warns) = LogCapture(TranscriptionStreamHandler::class).use { logs ->
+                    fixture.attach() to logs.lines("부착 전 오디오 대조가 늦어 뒤로 미룹니다", Level.WARN)
+                }
+                val attachMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
+
+                attachMs shouldBeLessThan 1_000L
+                val reported = sink.all<TranscriptionStreamEvent.Connected>().single().durableThroughSeq
+                reported shouldBe 9
+                (reported <= ChunkSeqCoverage.throughSeqOf(inS3)) shouldBe true
+                warns.single().let { it.contains("sessionId=$sessionId") && it.contains("elapsedMs=") } shouldBe true
+                listed.countDown()
+                eventually { rows.size == 2 }
             }
 
             it("같은 세션에 새 부착이 오면 옛 부착에 superseded 를 보내고 닫는다") {
@@ -1300,6 +1347,9 @@ class TranscriptionStreamHandlerTest :
                 @Volatile
                 var failOnceAt: Int? = null
 
+                /** 업체가 [failOnceAt] 에서 죽기 전에 기다린다. 줄에 설 조각이 다 오기 전에 죽으면 따라잡기가 자르는 자리가 흔들린다. */
+                val failGate = CountDownLatch(1)
+
                 fun send(seq: Int, capture: Long, socketId: String = "socket-1", on: Fixture = fixture) {
                     captureOf[seq] = capture
                     on.handler.receiveAudio(sessionId, socketId, seq, capture, frameOf(seq))
@@ -1413,6 +1463,7 @@ class TranscriptionStreamHandlerTest :
                             val seq = seqOf(audio)
                             if (seq == probe.failOnceAt) {
                                 probe.failOnceAt = null
+                                probe.failGate.await(5, TimeUnit.SECONDS)
                                 throw SonioxRealtimeTranscriptionException.Connection("업체 소켓이 죽었다")
                             }
                             val ms = received / 32
@@ -1507,9 +1558,13 @@ class TranscriptionStreamHandlerTest :
                     }
                     return capture.also { capture += 1_600 }
                 }
-                // 업체가 50번에서 끊긴다. 백오프(1초) 동안 7초치가 줄에 서고, 새 스트림에는 마지막 5초만 간다
+                // 업체가 50번에서 끊긴다. 백오프(1초) 동안 7초치가 줄에 서고, 새 스트림에는 마지막 5초만 간다.
+                // 첫 스트림이 열리기 전에 몰려 온 조각도 따라잡기로 잘리므로 열린 뒤에 흘린다
                 probe.failOnceAt = 50
-                (0..119).forEach { probe.send(it, next(it)) }
+                probe.send(0, next(0))
+                eventually { probe.streams.isNotEmpty() }
+                (1..119).forEach { probe.send(it, next(it)) }
+                probe.failGate.countDown()
                 eventually { probe.streams.size == 2 }
                 (120..139).forEach { probe.send(it, next(it)) }
                 eventually { probe.streams[1].contains(139) }

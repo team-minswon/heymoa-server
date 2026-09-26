@@ -13,6 +13,11 @@ data class TranscriptionProperties(
     val watchdog: WatchdogProperties,
     val audio: AudioProperties,
     val lease: LeaseProperties = LeaseProperties(),
+    /**
+     * 같은 탭의 새 시작(D-16)이 옛 세션을 닫은 뒤에도 그 세션의 발화를 받는 창. 옛 부착은 다른 서버에서 업체 마무리(3초)를
+     * 하는 중일 수 있다. 회의가 끝났으면 창 안이어도 안 받는다(D-10).
+     */
+    val lateUtteranceGrace: Duration = Duration.ofSeconds(10),
 ) {
     data class WebSocketProperties(
         val maxBinaryMessageSize: DataSize,
@@ -43,6 +48,11 @@ data class TranscriptionProperties(
          * ERROR 를 남긴다** — 그 구간은 ACK 를 건너뛰므로 브라우저도 버린다. 브라우저 버퍼(10MiB)와 같게 둔다.
          */
         val bufferLimit: DataSize,
+        /**
+         * 부착 전에 S3 목록과 행을 맞추는 상한. 넘으면 행만으로 붙고 맞추기는 뒤에서 마친다. 행은 S3 에 있는 것만
+         * 적으므로 그 durable 은 실제보다 작을 수만 있다 — 브라우저가 더 보낼 뿐이다.
+         */
+        val reconcileBeforeAttach: Duration = Duration.ofSeconds(2),
     )
 
     /**

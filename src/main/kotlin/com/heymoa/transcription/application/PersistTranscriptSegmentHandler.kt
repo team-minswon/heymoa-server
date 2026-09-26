@@ -1,20 +1,28 @@
 package com.heymoa.transcription.application
 
+import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
 import com.heymoa.transcription.application.dto.TranscriptSegmentResult
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
 import com.heymoa.transcription.domain.TranscriptSegment
+import com.heymoa.transcription.infra.TranscriptionProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import tools.jackson.databind.ObjectMapper
+import java.time.Clock
+import java.time.Duration
 
 @Component
 class PersistTranscriptSegmentHandler(
     private val sessionRepository: TranscriptionSessionRepository,
     private val segmentRepository: TranscriptSegmentRepository,
     private val objectMapper: ObjectMapper,
+    private val noteRepository: NoteRepository,
+    private val properties: TranscriptionProperties,
+    private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -27,18 +35,35 @@ class PersistTranscriptSegmentHandler(
      */
     @Transactional
     operator fun invoke(command: PersistTranscriptSegmentCommand): TranscriptSegmentResult? {
+        // 번호가 노트 안에서 매겨지고, 새 시작으로 닫힌 세션의 늦은 발화는 새 세션과 같은 노트에 쓴다. 그래서 노트를 잠근다.
+        // 순서는 `회의 → 세션` 이다. 엔티티를 먼저 실으면 잠근 뒤 재조회가 그 스냅샷을 돌려준다
+        val noteId = sessionRepository.findNoteIdById(command.sessionId)
+            ?: throw TranscriptionSessionNotFoundException()
+        val note = noteRepository.findByIdForUpdate(noteId) ?: throw TranscriptionSessionNotFoundException()
         val session = sessionRepository.findByIdForUpdate(command.sessionId)
             ?: throw TranscriptionSessionNotFoundException()
         if (!session.acceptsLateUtterance()) {
-            // 되돌릴 수 없는 유실이라 ERROR 다. 회의 종료 뒤 끊긴 녹음의 것이면 사람이 봐야 한다 (D-10)
-            log.error(
-                "종료된 세션에 온 발화를 버립니다: sessionId={}, sessionStatus={}, endReason={}, startedAtMs={}",
-                command.sessionId,
-                session.status,
-                session.endReason,
-                command.utterance.startedAtMs,
-            )
-            throw TranscriptionSessionNotActiveException()
+            val now = clock.instant()
+            if (note.meetingStatus != MeetingStatus.ENDED &&
+                session.inNewStartGrace(now, properties.watchdog.abandonAfter, properties.lateUtteranceGrace)
+            ) {
+                log.info(
+                    "새 시작으로 닫힌 세션의 늦은 발화를 저장합니다: sessionId={}, closedAgoMs={}, startedAtMs={}",
+                    command.sessionId,
+                    Duration.between(session.endedAt, now).toMillis(),
+                    command.utterance.startedAtMs,
+                )
+            } else {
+                // 되돌릴 수 없는 유실이라 ERROR 다. 회의 종료 뒤 끊긴 녹음의 것이면 사람이 봐야 한다 (D-10)
+                log.error(
+                    "종료된 세션에 온 발화를 버립니다: sessionId={}, sessionStatus={}, endReason={}, startedAtMs={}",
+                    command.sessionId,
+                    session.status,
+                    session.endReason,
+                    command.utterance.startedAtMs,
+                )
+                throw TranscriptionSessionNotActiveException()
+            }
         }
         val received = command.utterance
         val covered = segmentRepository

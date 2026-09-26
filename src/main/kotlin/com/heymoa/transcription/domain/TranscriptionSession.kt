@@ -180,6 +180,20 @@ class TranscriptionSession private constructor(
     fun acceptsLateUtterance(): Boolean = status == TranscriptionSessionStatus.ACTIVE
 
     /**
+     * 같은 사람의 새 시작이 닫은 뒤 [grace] 안인가 (D-16). 옛 부착은 다른 서버에서 업체 마무리 중일 수 있다.
+     *
+     * 새 시작과 워치독(과 남의 시작)은 둘 다 `HEARTBEAT_TIMEOUT` 을 남긴다. 워치독 쪽은 리스가 식고 [abandonAfter] 가
+     * 지나야 닫으므로, 닫을 때 버려진 상태가 아니었으면 새 시작이 닫은 것이다.
+     */
+    fun inNewStartGrace(now: Instant, abandonAfter: Duration, grace: Duration): Boolean {
+        val ended = endedAt ?: return false
+        return status == TranscriptionSessionStatus.INTERRUPTED &&
+            endReason == TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT &&
+            (leaseUntil ?: startedAt)?.isBefore(ended.minus(abandonAfter)) == false &&
+            !ended.plus(grace).isBefore(now)
+    }
+
+    /**
      * 세션이 끝날 때 길이 둘을 함께 굳힌다 (APP-416).
      *
      * 둘이 갈리는 자리다 — [audioSamples] 는 소리가 **있는** 샘플, [captureSpanSamples] 는
