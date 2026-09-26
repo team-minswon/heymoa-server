@@ -450,19 +450,23 @@ class TranscriptionStreamHandler(
             // 누가 닫았는지는 행에 있다. 워치독·새 시작·회의 종료가 모두 이 길로 온다
             val endReason = runCatching { lifecycleHandler.closedReason(attachment.sessionId) }.getOrNull()
             endReason?.let { metrics.sessionInterrupted(it, attachment.sessionElapsed()) }
+            val stored = attachment.storedThrough(attachment.highestChunkSeq)
             // 쉬다 다시 온 조각은 업체로 안 갔다. 다 저장했어도 completed 면 브라우저가 그 구간을 전사된 것으로 안다
-            if (!attachment.checkingOwner && attachment.storedThrough(attachment.highestChunkSeq)) {
+            if (!attachment.checkingOwner && stored) {
                 attachment.emit(TranscriptionStreamEvent.Completed(attachment.sessionId))
             } else {
-                log.error(
-                    "세션이 닫혔는데 받은 소리를 다 저장하지 못했습니다: sessionId={}, epoch={}, endReason={}, " +
-                        "highestChunkSeq={}, ackedThroughSeq={}",
-                    attachment.sessionId,
-                    attachment.epoch,
-                    endReason,
-                    attachment.highestChunkSeq,
-                    attachment.durable?.ackedThroughSeq,
-                )
+                // 다 저장했으면 유실이 아니다. 사정은 앞 줄(쉬던 전사 부착이 닫힌 세션을 알고 끊습니다)이 말한다
+                if (!stored) {
+                    log.error(
+                        "세션이 닫혔는데 받은 소리를 다 저장하지 못했습니다: sessionId={}, epoch={}, endReason={}, " +
+                            "highestChunkSeq={}, ackedThroughSeq={}",
+                        attachment.sessionId,
+                        attachment.epoch,
+                        endReason,
+                        attachment.highestChunkSeq,
+                        attachment.durable?.ackedThroughSeq,
+                    )
+                }
                 attachment.emit(closedError(endReason))
             }
             attachment.sink.close()

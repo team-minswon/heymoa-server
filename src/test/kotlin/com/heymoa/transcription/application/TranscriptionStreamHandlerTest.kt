@@ -649,8 +649,16 @@ class TranscriptionStreamHandlerTest :
                 val sink = fixture.attach()
                 fixture.frame(0)
 
-                fixture.handler.stop(sessionId, "socket-1", finalChunkSeq = 0)
+                // p51final3s3 stop-s3-slow. 다시 붙어 이어 가는 길이라 아직 유실이 아니다. 재부착마다 ERROR 였다
+                val (warns, errors) = LogCapture(DurableAudioWriter::class).use { logs ->
+                    fixture.handler.stop(sessionId, "socket-1", finalChunkSeq = 0)
+                    logs.lines("종료 전에 오디오를 다 올리지 못했습니다", Level.WARN) to
+                        logs.lines("종료 전에 오디오를 다 올리지 못했습니다", Level.ERROR)
+                }
 
+                errors shouldBe emptyList()
+                // 앞선 시험의 부착 스레드가 같은 로거에 늦게 찍기도 한다. 개수 대신 모두 에포크를 싣는지 본다
+                withClue(warns) { (warns.isNotEmpty() && warns.all { it.contains("epoch=") }) shouldBe true }
                 sink.all<TranscriptionStreamEvent.Completed>().size shouldBe 0
                 sink.all<TranscriptionStreamEvent.Reattach>().single().reason shouldBe "STORE_INCOMPLETE"
                 verify(exactly = 0) { fixture.lifecycle.complete(any(), any()) }
@@ -1093,6 +1101,43 @@ class TranscriptionStreamHandlerTest :
                     TranscriptionStreamEvent.Reason.MEETING_ENDED
                 listOf("sessionId=$sessionId", "epoch=1", "sessionStatus=CLOSED", "idleMs=10000")
                     .forEach { key -> withClue(lines) { lines.single().contains(key) shouldBe true } }
+            }
+
+            // p51final3 meeting-end-while-cut-drop. 다 저장했는데 「다 저장하지 못했습니다」 ERROR 가 #alert 로 갔다
+            it("닫힌 세션을 알고 끊을 때 받은 것을 다 저장했으면 ERROR 없이 INFO 한 줄만 남긴다") {
+                val idle = idleAttachment()
+                val fixture = idle.fixture
+                every { fixture.lifecycle.renewLease(sessionId, 1) } returns LeaseState.CLOSED
+                every { fixture.lifecycle.closedReason(sessionId) } returns TranscriptionSessionEndReason.MEETING_ENDED
+
+                val (infos, errors) = LogCapture(TranscriptionStreamHandler::class).use { logs ->
+                    fixture.frame(1)
+                    fixture.frame(2)
+                    eventually { idle.sink.closed }
+                    logs.lines("쉬던 전사 부착이 닫힌 세션을 알고 끊습니다", Level.INFO) to
+                        logs.lines("세션이 닫혔는데 받은 소리를 다 저장하지 못했습니다", Level.ERROR)
+                }
+
+                infos.size shouldBe 1
+                errors shouldBe emptyList()
+                idle.sink.all<TranscriptionStreamEvent.Error>().single().reason shouldBe
+                    TranscriptionStreamEvent.Reason.MEETING_ENDED
+            }
+
+            it("닫힌 세션을 알고 끊을 때 덜 저장했으면 ERROR 한 줄을 남긴다") {
+                val idle = idleAttachment()
+                val fixture = idle.fixture
+                every { fixture.lifecycle.renewLease(sessionId, 1) } returns LeaseState.CLOSED
+
+                val errors = LogCapture(TranscriptionStreamHandler::class).use { logs ->
+                    fixture.frame(2)
+                    eventually { idle.sink.closed }
+                    logs.lines("세션이 닫혔는데 받은 소리를 다 저장하지 못했습니다", Level.ERROR)
+                }
+
+                errors.size shouldBe 1
+                listOf("highestChunkSeq=2", "ackedThroughSeq=0")
+                    .forEach { key -> withClue(errors) { errors.single().contains(key) shouldBe true } }
             }
 
             it("세션이 여전히 내 것이면 그대로 업체로 보낸다") {

@@ -67,12 +67,16 @@ class DurableAudioWriter(
         if (!finishing && !abandoned) inbox.add(Frame(chunkSeq, captureSamples, audio, late))
     }
 
-    /** 남은 것을 전부 올리고 [timeout] 까지 기다린다. 다 올렸으면 true. */
+    /**
+     * 남은 것을 전부 올리고 [timeout] 까지 기다린다. 다 올렸으면 true.
+     * 못 올린 것은 WARN 이다 — 브라우저가 ACK 뒤를 들고 다시 붙어 이어 간다. 세션이 닫혀 더 못 받는 순간의 ERROR 는
+     * 부르는 쪽(TranscriptionStreamHandler.fold)이 낸다.
+     */
     fun finish(timeout: Duration): Boolean {
         finishing = true
         if (!done.await(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
             abandoned = true
-            log.error(
+            log.warn(
                 "종료 전에 오디오를 다 올리지 못했습니다: sessionId={}, epoch={}, ackedThroughSeq={}",
                 sessionId,
                 epoch,
