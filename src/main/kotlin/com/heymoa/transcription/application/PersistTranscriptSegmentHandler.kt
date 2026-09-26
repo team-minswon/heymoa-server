@@ -58,10 +58,10 @@ class PersistTranscriptSegmentHandler(
                     command.utterance.startedAtMs,
                 )
             } else {
-                // 회의 종료로 닫힌 것은 D-10 이 의도한 결과라 WARN 이다(소리는 S3 에 남고 화면이 「못 올린 N초」로 알린다).
-                // 나머지는 되돌릴 수 없는 유실이라 사람이 봐야 해서 ERROR 다
-                val level = if (session.endReason ==
-                    TranscriptionSessionEndReason.MEETING_ENDED
+                // 회의가 끝나 버리는 것은 D-10 이 의도한 결과라 WARN 이다(소리는 S3 에 남고 화면이 「못 올린 N초」로 알린다).
+                // 세션이 회의 종료로 닫혔든, 유예 안에 닫혔는데 그새 회의가 끝났든 같다. 나머지는 사람이 봐야 할 유실이라 ERROR
+                val level = if (session.endReason == TranscriptionSessionEndReason.MEETING_ENDED ||
+                    note.meetingStatus == MeetingStatus.ENDED
                 ) {
                     Level.WARN
                 } else {

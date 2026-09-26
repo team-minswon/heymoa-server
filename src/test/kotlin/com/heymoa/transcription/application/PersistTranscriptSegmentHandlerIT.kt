@@ -159,13 +159,16 @@ class PersistTranscriptSegmentHandlerIT(
     }
 
     @Test
-    fun `정상 stop 으로 닫힌 뒤라도 회의가 이미 끝났으면 늦은 발화를 거절한다`() {
+    fun `정상 stop 으로 닫힌 뒤라도 회의가 이미 끝났으면 늦은 발화를 WARN 으로 거절한다`() {
         val note = fixtures.noteOnly()
         note.startMeetingBy(requireNotNull(fixtures.user().id))
         note.endMeeting(clock.instant())
         noteJpaRepository.saveAndFlush(note)
 
-        assertRejected(completedSession(closedAgo = Duration.ofSeconds(1), noteId = requireNotNull(note.id)))
+        assertRejected(
+            completedSession(closedAgo = Duration.ofSeconds(1), noteId = requireNotNull(note.id)),
+            Level.WARN,
+        )
     }
 
     @Test
@@ -194,14 +197,14 @@ class PersistTranscriptSegmentHandlerIT(
     }
 
     @Test
-    fun `새 시작으로 닫힌 뒤라도 회의가 이미 끝났으면 늦은 발화를 거절한다`() {
+    fun `새 시작으로 닫힌 뒤라도 회의가 이미 끝났으면 늦은 발화를 WARN 으로 거절한다`() {
         val note = fixtures.noteOnly()
         note.startMeetingBy(requireNotNull(fixtures.user().id))
         note.endMeeting(clock.instant())
         noteJpaRepository.saveAndFlush(note)
         val session = closedSession(closedAgo = Duration.ofSeconds(1), noteId = requireNotNull(note.id))
 
-        assertRejected(session)
+        assertRejected(session, Level.WARN)
     }
 
     @Test
