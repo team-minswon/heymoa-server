@@ -10,12 +10,9 @@ import java.time.Clock
 /**
  * 회의 종료 전 열린 전사 세션을 닫는다. 호출자는 `EndMeeting` 하나이고 그 트랜잭션에 참여한다.
  *
- * **전에는 ACTIVE 세션을 409 로 거절했다.** 그것이 web 에게 「STOMP `stop` → `completed` 대기 →
- * REST 종료」 순서를 강제했고, 그 순서가 어디선가 어긋나면 회의가 워치독이 돌 때까지 물렸다.
- * 거절 대신 닫는다.
- *
- * **닫기만 하면 안 된다.** ACTIVE 세션은 봉인·오디오 표시·정지 이벤트를 함께 남긴다.
- * `stop` 을 못 받았으니 [RecordingSeal.TRUNCATED] 다.
+ * 녹음 중([isRecording])이면 종료가 먼저 거절하므로, 여기 닿는 것은 만료된 READY 다.
+ * 그래도 ACTIVE 가 오면 봉인·오디오 표시·정지 이벤트를 함께 남긴다 — `stop` 을 못 받았으니
+ * [RecordingSeal.TRUNCATED] 다.
  */
 @Component
 class OpenTranscriptionSessionCleanupHandler(
@@ -24,6 +21,18 @@ class OpenTranscriptionSessionCleanupHandler(
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
+
+    /**
+     * 열린 세션이 녹음 중이거나 곧 녹음을 시작하는가. 호출자가 노트를 먼저 잠근다.
+     *
+     * **만료된 READY 는 아니다.** 시작만 누르고 소켓을 못 붙인 회의가 그 세션을 둔 채
+     * IN_PROGRESS 로 남는다 — 워치독은 ACTIVE 만 걷으므로, 이것까지 녹음 중으로 치면 그 회의는
+     * 아무도 끝내지 못한다.
+     */
+    fun isRecording(noteId: String): Boolean {
+        val open = sessionRepository.findOpenByNoteIdForUpdate(noteId) ?: return false
+        return !open.isReadyExpired(clock.instant())
+    }
 
     fun interruptOpenSession(note: Note, endReason: TranscriptionSessionEndReason) {
         val noteId = requireNotNull(note.id) { "저장된 노트 ID가 없습니다." }

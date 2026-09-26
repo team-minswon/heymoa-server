@@ -14,6 +14,7 @@ import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictE
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestNotFoundException
 import com.heymoa.analysis.application.exception.MeetingNotEndedException
 import com.heymoa.analysis.application.exception.MeetingNotStartedException
+import com.heymoa.analysis.application.exception.MeetingRecordingException
 import com.heymoa.analysis.application.exception.MeetingReviewConflictException
 import com.heymoa.analysis.application.exception.MeetingReviewInvalidException
 import com.heymoa.analysis.application.exception.MeetingReviewNotFoundException
@@ -206,6 +207,8 @@ class GlobalExceptionHandler {
             is MeetingAlreadyEndedException -> AppErrorType.MEETING_ALREADY_ENDED
 
             is MeetingNotStartedException -> AppErrorType.MEETING_NOT_STARTED
+
+            is MeetingRecordingException -> AppErrorType.MEETING_RECORDING
 
             is MeetingReviewConflictException -> AppErrorType.MEETING_REVIEW_CONFLICT
 
