@@ -12,6 +12,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * 회의 종료 전 열린 전사 세션을 닫는다. 호출자는 `EndMeeting` 하나이고 그 트랜잭션에 참여한다.
+ * 예외는 [reconcileStreamlessSession] 으로, 새 시작도 트랜잭션 밖에서 부른다.
  *
  * 녹음 중([isRecording])이면 종료가 먼저 거절하므로, 여기 닿는 것은 만료된 READY 와 **리스가 식은 ACTIVE** 다.
  * ACTIVE 면 봉인·오디오 표시·정지 이벤트를 함께 남긴다 — `stop` 을 못 받았으니 [RecordingSeal.TRUNCATED] 다.
@@ -51,13 +52,14 @@ class OpenTranscriptionSessionCleanupHandler(
     }
 
     /**
-     * 종료가 닫을 **리스가 식은 ACTIVE** 의 S3 를 행과 맞춘다. 봉인은 행에서 길이를 세는데, 녹음하던 서버가 ACK 뒤
-     * 행을 남기기 전에 죽었으면 그 소리는 S3 에만 있다 — 행만 세면 0 으로 굳고, 이미 봉인된 세션이라 정산도 다시 안 본다.
+     * 회의 종료([caller] `end`)나 새 시작(`start`)이 닫을 **리스가 식은 ACTIVE** 의 S3 를 행과 맞춘다.
+     * 봉인은 행에서 길이를 세는데, 녹음하던 서버가 ACK 뒤 행을 남기기 전에 죽었으면 그 소리는 S3 에만 있다 —
+     * 행만 세면 0 으로 굳고, 이미 봉인된 세션이라 정산도 다시 안 본다.
      *
      * S3 호출이라 **잠그는 트랜잭션 밖에서 먼저** 부른다. 사용자 요청이라 부착과 같은 상한까지만 기다린다. 넘으면
      * 행만으로 봉인되고 대조는 뒤에서 마친다 — 그 경우 늦게 되살아난 행은 이 봉인에 안 들어간다.
      */
-    fun reconcileStreamlessSession(noteId: String) {
+    fun reconcileStreamlessSession(noteId: String, caller: String) {
         val open = sessionRepository.findOpenByNoteId(noteId) ?: return
         val sessionId = requireNotNull(open.id)
         if (open.status != TranscriptionSessionStatus.ACTIVE || open.leaseHeld(clock.instant()) ||
@@ -70,7 +72,8 @@ class OpenTranscriptionSessionCleanupHandler(
             .start { audioIngestHandler.reconcileSession(sessionId) }
         if (reconcile.join(properties.audio.reconcileBeforeAttach)) return
         log.warn(
-            "회의 종료 전 오디오 대조가 늦어 뒤로 미룹니다: noteId={}, sessionId={}, elapsedMs={}",
+            "봉인 전 오디오 대조가 늦어 뒤로 미룹니다: caller={}, noteId={}, sessionId={}, elapsedMs={}",
+            caller,
             noteId,
             sessionId,
             TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt),

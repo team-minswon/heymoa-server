@@ -27,8 +27,10 @@ import com.heymoa.transcription.application.AudioObjectStore
 import com.heymoa.transcription.application.InterruptOpenTranscriptionSessionHandler
 import com.heymoa.transcription.application.OpenTranscriptionSessionCleanupHandler
 import com.heymoa.transcription.application.SettleTimedOutMeetingAudioHandler
+import com.heymoa.transcription.application.StartTranscriptionSessionService
 import com.heymoa.transcription.application.TranscriptionSessionLifecycleHandler
 import com.heymoa.transcription.application.TranscriptionSessionRepository
+import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
 import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.SessionAudioBuffer
@@ -219,6 +221,41 @@ class EndMeetingServiceIT(
         assertThat(diarizationJobRepository.findByNoteId(noteId)).isNotNull()
     }
 
+    /** 같은 구멍이 새 시작에도 있다. 워치독보다 누가 먼저 다시 시작하면 그 시작이 버려진 세션을 봉인한다. */
+    @Test
+    fun `새 시작이 버려진 남의 세션을 걷을 때 S3 에만 있는 소리로 봉인한다`() {
+        val fixture = fixtures.memberWithNote()
+        val noteId = requireNotNull(fixture.note.id)
+        startMeeting(fixture)
+        val session = sessionJpaRepository.saveAndFlush(
+            TranscriptionSession.create(noteId, requireNotNull(fixture.user.id), clock.instant().plusSeconds(60))
+                .also {
+                    it.activate(clock.instant().minusSeconds(600), 0, CaptureContract.SAMPLE_RATE, 1)
+                    it.attach("tab-a", clock.instant().minusSeconds(600))
+                },
+        )
+        val sessionId = requireNotNull(session.id)
+        val store = InMemoryAudioObjectStore()
+        val samples = 16_000
+        assertThat(
+            audioIngest(store).put(
+                noteId,
+                sessionId,
+                1,
+                SessionAudioBuffer.PendingObject(0, 0, 9, ByteArray(samples * CaptureContract.BYTES_PER_SAMPLE)),
+            ),
+        ).isTrue()
+        val other = fixtures.addMember(fixture.workspace, "다른 참여자")
+
+        startService(audioIngest(store))(StartTranscriptionSessionCommand(requireNotNull(other.id), noteId))
+
+        val sealed = sessionJpaRepository.findById(sessionId).orElseThrow()
+        assertThat(sealed.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
+        assertThat(sealed.endReason).isEqualTo(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT)
+        assertThat(sealed.audioSamples).isEqualTo(samples.toLong())
+        assertThat(findNote(fixture).audioRetained).isTrue()
+    }
+
     /** 테스트 컨텍스트는 적재가 꺼져 있다. S3 만 가짜로 두고 나머지는 진짜 빈으로 조립한다 — `@MockkBean` 은 컨텍스트를 가른다. */
     private class InMemoryAudioObjectStore : AudioObjectStore {
         private val objects = mutableMapOf<String, Pair<Long, Map<String, String>>>()
@@ -248,19 +285,32 @@ class EndMeetingServiceIT(
         TranscriptionMetrics(),
     )
 
+    private fun cleanupHandler(audioIngest: AudioIngestHandler) = OpenTranscriptionSessionCleanupHandler(
+        sessionRepository,
+        interruptHandler,
+        clock,
+        audioIngest,
+        transcriptionProperties,
+    )
+
+    private fun startService(audioIngest: AudioIngestHandler) = StartTranscriptionSessionService(
+        noteAccessHandler,
+        sessionRepository,
+        clock,
+        transcriptionProperties,
+        eventPublisher,
+        interruptHandler,
+        cleanupHandler(audioIngest),
+        transactionTemplate,
+    )
+
     private fun endMeetingService(audioIngest: AudioIngestHandler) = EndMeetingService(
         noteAccessHandler,
         meetingStarterHandler,
         noteParticipantHandler,
         noteQueryDao,
         noteRepository,
-        OpenTranscriptionSessionCleanupHandler(
-            sessionRepository,
-            interruptHandler,
-            clock,
-            audioIngest,
-            transcriptionProperties,
-        ),
+        cleanupHandler(audioIngest),
         eventPublisher,
         clock,
         transactionTemplate,

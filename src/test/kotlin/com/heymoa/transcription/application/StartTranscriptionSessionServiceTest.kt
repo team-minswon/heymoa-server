@@ -15,6 +15,7 @@ import io.mockk.runs
 import org.hibernate.exception.ConstraintViolationException
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.transaction.support.TransactionTemplate
 import java.sql.SQLException
 import java.time.Clock
 import java.time.Duration
@@ -45,6 +46,7 @@ class StartTranscriptionSessionServiceTest :
                 every { meetingStartedById } returns null
             }
             val accessHandler = mockk<NoteAccessHandler> {
+                every { requireNoteMember(USER_ID, NOTE_ID) } returns note
                 every { requireNoteMemberForUpdate(USER_ID, NOTE_ID) } returns note
             }
             val properties = mockk<TranscriptionProperties> {
@@ -59,6 +61,8 @@ class StartTranscriptionSessionServiceTest :
                 properties,
                 publisher,
                 mockk(relaxed = true),
+                mockk(relaxed = true),
+                TransactionTemplate(mockk(relaxed = true)),
             )
         }
 

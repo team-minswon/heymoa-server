@@ -42,8 +42,9 @@ class EndMeetingService(
      * 대신 화면이 종료 직후 노트를 다시 받던 왕복이 사라지고, 무엇보다 **지어낸 값이 사라진다.**
      */
     operator fun invoke(userId: String, noteId: String): NoteResult {
-        // 끊긴 녹음을 종료가 봉인할 때를 위해 S3 를 먼저 맞춘다. S3 호출이라 잠그는 트랜잭션 밖이다
-        openSessionCleanupHandler.reconcileStreamlessSession(noteId)
+        // 끊긴 녹음을 종료가 봉인할 때를 위해 S3 를 먼저 맞춘다. S3 호출이라 잠그는 트랜잭션 밖이고, 멤버가 아니면 부르지 않는다
+        noteAccessHandler.requireNoteMember(userId, noteId)
+        openSessionCleanupHandler.reconcileStreamlessSession(noteId, caller = "end")
         return requireNotNull(transactionTemplate.execute { end(userId, noteId) })
     }
 

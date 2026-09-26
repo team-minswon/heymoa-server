@@ -19,7 +19,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
-import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 
 @Service
@@ -30,11 +30,19 @@ class StartTranscriptionSessionService(
     private val transcriptionProperties: TranscriptionProperties,
     private val eventPublisher: ApplicationEventPublisher,
     private val interruptHandler: InterruptOpenTranscriptionSessionHandler,
+    private val openSessionCleanupHandler: OpenTranscriptionSessionCleanupHandler,
+    private val transactionTemplate: TransactionTemplate,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    @Transactional
     operator fun invoke(command: StartTranscriptionSessionCommand): StartedTranscriptionSession {
+        // 버려진 세션을 봉인하기 전에 S3 를 맞춘다. S3 호출이라 잠그는 트랜잭션 밖이고, 멤버가 아니면 부르지 않는다
+        noteAccessHandler.requireNoteMember(command.userId, command.noteId)
+        openSessionCleanupHandler.reconcileStreamlessSession(command.noteId, caller = "start")
+        return requireNotNull(transactionTemplate.execute { start(command) })
+    }
+
+    private fun start(command: StartTranscriptionSessionCommand): StartedTranscriptionSession {
         val note = noteAccessHandler.requireNoteMemberForUpdate(command.userId, command.noteId)
         if (note.meetingStatus == MeetingStatus.ENDED) throw MeetingAlreadyEndedException()
         // 시작·재개를 시작자로 제한하지 않는다. 둘이 동시에 눌러도 노트 잠금과 열린 세션 유일 제약이
