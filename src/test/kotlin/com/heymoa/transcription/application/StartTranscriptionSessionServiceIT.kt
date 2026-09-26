@@ -17,10 +17,12 @@ import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
 import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
+import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.infra.persistence.AudioObjectJpaRepository
+import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -40,6 +42,7 @@ class StartTranscriptionSessionServiceIT(
     private val service: StartTranscriptionSessionService,
     private val sessionJpaRepository: TranscriptionSessionJpaRepository,
     private val audioObjectJpaRepository: AudioObjectJpaRepository,
+    private val segmentJpaRepository: TranscriptSegmentJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
     private val fixtures: Fixtures,
     private val clock: Clock,
@@ -51,28 +54,64 @@ class StartTranscriptionSessionServiceIT(
     fun `접근 가능한 노트에 READY 세션을 생성한다`() {
         val fixture = fixtures.memberWithNote()
 
-        val result = service(command(fixture))
+        val started = service(command(fixture))
+        val result = started.session
 
+        assertThat(started.created).isTrue()
         assertThat(result.status).isEqualTo(TranscriptionSessionStatus.READY)
         assertThat(result.noteId).isEqualTo(fixture.note.id)
         assertThat(result.readyExpiresAt).isAfter(clock.instant())
     }
 
     @Test
-    fun `활성 가능 세션이 있으면 새 세션을 거부한다`() {
+    fun `같은 사용자가 다시 시작하면 열린 READY 세션을 그대로 돌려준다`() {
         val fixture = fixtures.memberWithNote()
-        service(command(fixture))
+        val first = service(command(fixture)).session
+
+        val again = service(command(fixture))
+
+        assertThat(again.created).isFalse()
+        assertThat(again.session.sessionId).isEqualTo(first.sessionId)
+    }
+
+    /**
+     * 시작은 늘 **새 캡처 시계**다(새 AudioContext, 조각 번호 0). 옛 세션에 이어 붙이면 번호가 이미 확정된 것
+     * 아래라 버려지고, 캡처 좌표가 옛 소리와 겹쳐 합본이 섞인다. 끊긴 녹음을 잇는 길은 부착(STOMP)뿐이다.
+     */
+    @Test
+    fun `같은 사용자의 ACTIVE 세션은 리스가 식었으면 봉인해 닫고 새 세션을 연다`() {
+        val fixture = fixtures.memberWithNote()
+        val first = service(command(fixture)).session
+        activeWithLease(first.sessionId, attachedAt = clock.instant().minusSeconds(20))
+
+        val again = service(command(fixture))
+
+        assertThat(again.created).isTrue()
+        assertThat(again.session.sessionId).isNotEqualTo(first.sessionId)
+        assertThat(again.session.status).isEqualTo(TranscriptionSessionStatus.READY)
+        val closed = requireNotNull(sessionJpaRepository.findById(first.sessionId).orElse(null))
+        assertThat(closed.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
+        assertThat(closed.endReason).isEqualTo(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT)
+    }
+
+    @Test
+    fun `같은 사용자의 ACTIVE 세션이 아직 리스를 쥐고 있으면 녹음 중이라 거절한다`() {
+        val fixture = fixtures.memberWithNote()
+        val first = service(command(fixture)).session
+        activeWithLease(first.sessionId, attachedAt = clock.instant())
 
         assertThatThrownBy { service(command(fixture)) }
             .isInstanceOf(ActiveTranscriptionSessionException::class.java)
+        assertThat(sessionJpaRepository.findById(first.sessionId).orElseThrow().status)
+            .isEqualTo(TranscriptionSessionStatus.ACTIVE)
     }
 
     // 기동 복구가 사라진 자리를 여기가 대신한다. 서버가 죽어 남은 세션을 다음 시작이 걷는다.
     @Test
-    fun `조각이 끊긴 지 오래된 세션은 걷고 새 세션을 연다`() {
+    fun `다른 사람의 버려진 세션은 걷고 새 세션을 연다`() {
         val fixture = fixtures.memberWithNote()
-        val started = service(command(fixture))
-        staleActive(started.sessionId, lastChunkAt = clock.instant().minusSeconds(600))
+        val started = service(command(fixture)).session
+        activeWithLease(started.sessionId, attachedAt = clock.instant().minusSeconds(600))
         val noteId = requireNotNull(fixture.note.id)
         val note = noteJpaRepository.findById(noteId).orElseThrow()
         note.seal(RecordingSeal.COMPLETE)
@@ -81,6 +120,7 @@ class StartTranscriptionSessionServiceIT(
             AudioObject.create(
                 transcriptionSessionId = started.sessionId,
                 objectSeq = 0,
+                epoch = 1,
                 s3Key = "audio/stale-start.pcm",
                 bytes = 32_000,
                 checksum = "sha256:0",
@@ -90,7 +130,7 @@ class StartTranscriptionSessionServiceIT(
             ),
         )
 
-        val result = service(command(fixture))
+        val result = service(otherCommand(fixture)).session
 
         assertThat(result.status).isEqualTo(TranscriptionSessionStatus.READY)
         assertThat(result.sessionId).isNotEqualTo(started.sessionId)
@@ -105,14 +145,49 @@ class StartTranscriptionSessionServiceIT(
             .containsExactly(started.sessionId)
     }
 
+    /**
+     * **SIGKILL 뒤 브라우저가 다시 시작하는 길이 여기다** — 워치독보다 먼저 온다. 봉인이 비어 있으면
+     * 다음 세션의 원점이 벽시계(시작 → 지금)라 죽은 시간이 회의 축에 소리 없이 끼어든다.
+     */
+    @Test
+    fun `봉인 못 하고 죽은 세션을 걷을 때 남은 소리와 발화로 봉인한다`() {
+        val fixture = fixtures.memberWithNote()
+        val started = service(command(fixture)).session
+        activeWithLease(started.sessionId, attachedAt = clock.instant().minusSeconds(600))
+        audioObjectJpaRepository.saveAndFlush(
+            AudioObject.create(
+                transcriptionSessionId = started.sessionId,
+                objectSeq = 0,
+                epoch = 1,
+                s3Key = "audio/killed-start.pcm",
+                bytes = 1_600_000,
+                checksum = "sha256:0",
+                firstChunkSeq = 0,
+                lastChunkSeq = 499,
+                captureStartSamples = 1_000_000,
+            ),
+        )
+        segmentJpaRepository.saveAndFlush(
+            TranscriptSegment.create(started.sessionId, requireNotNull(fixture.note.id), 1, "마지막", 55_000, 58_000),
+        )
+
+        service(otherCommand(fixture))
+
+        val closed = sessionJpaRepository.findById(started.sessionId).orElseThrow()
+        assertThat(closed.audioSamples).isEqualTo(800_000)
+        assertThat(closed.captureSpanSamples).isEqualTo(928_000)
+        assertThat(applicationEvents.stream(NoteRecordingStoppedEvent::class.java).map { it.recordedDurationMs })
+            .containsExactly(58_000L)
+    }
+
     // 위 갈래가 살아 있는 녹음까지 걷으면 정상 회의를 끊는다.
     @Test
-    fun `조각이 최근에 온 세션은 여전히 거부한다`() {
+    fun `다른 사람의 세션이 재개 창 안이면 여전히 거부한다`() {
         val fixture = fixtures.memberWithNote()
-        val started = service(command(fixture))
-        staleActive(started.sessionId, lastChunkAt = clock.instant().minusSeconds(5))
+        val started = service(command(fixture)).session
+        activeWithLease(started.sessionId, attachedAt = clock.instant().minusSeconds(200))
 
-        assertThatThrownBy { service(command(fixture)) }
+        assertThatThrownBy { service(otherCommand(fixture)) }
             .isInstanceOf(ActiveTranscriptionSessionException::class.java)
     }
 
@@ -127,7 +202,7 @@ class StartTranscriptionSessionServiceIT(
             ),
         )
 
-        val created = service(command(fixture))
+        val created = service(command(fixture)).session
 
         val interrupted = sessionJpaRepository.findById(requireNotNull(expired.id)).orElseThrow()
         assertThat(interrupted.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
@@ -186,7 +261,7 @@ class StartTranscriptionSessionServiceIT(
         val other = fixtures.addMember(fixture.workspace, "참여자")
 
         val result =
-            service(StartTranscriptionSessionCommand(requireNotNull(other.id), requireNotNull(fixture.note.id)))
+            service(StartTranscriptionSessionCommand(requireNotNull(other.id), requireNotNull(fixture.note.id))).session
 
         val created = sessionJpaRepository.findById(result.sessionId).orElseThrow()
         assertThat(created.startedByUserId).isEqualTo(requireNotNull(other.id))
@@ -218,14 +293,15 @@ class StartTranscriptionSessionServiceIT(
     }
 
     @Test
-    fun `동시 생성 요청은 하나만 성공한다`() {
+    fun `같은 사용자의 동시 시작은 세션 하나를 나눠 갖는다`() {
         val fixture = fixtures.memberWithNote()
         val create = { service(command(fixture)) }
 
         val results = runConcurrently(create, create)
 
-        assertThat(results.count { it.isSuccess }).isEqualTo(1)
-        assertThat(results.count { it.exceptionOrNull() is ActiveTranscriptionSessionException }).isEqualTo(1)
+        assertThat(results).allMatch { it.isSuccess }
+        assertThat(results.count { it.getOrThrow().created }).isEqualTo(1)
+        assertThat(results.map { it.getOrThrow().session.sessionId }.toSet()).hasSize(1)
         assertThat(
             sessionJpaRepository.findAll().count {
                 it.status == TranscriptionSessionStatus.READY
@@ -266,11 +342,16 @@ class StartTranscriptionSessionServiceIT(
         }
     }
 
-    private fun staleActive(sessionId: String, lastChunkAt: Instant) {
+    private fun activeWithLease(sessionId: String, attachedAt: Instant) {
         val session = requireNotNull(sessionJpaRepository.findById(sessionId).orElse(null))
-        session.activate(lastChunkAt, noteOffsetMs = 0, sampleRate = 16_000, channelCount = 1)
-        session.touchChunk(lastChunkAt)
+        session.activate(attachedAt, noteOffsetMs = 0, sampleRate = 16_000, channelCount = 1)
+        session.attach(null, attachedAt)
         sessionJpaRepository.saveAndFlush(session)
+    }
+
+    private fun otherCommand(fixture: MemberWithNote): StartTranscriptionSessionCommand {
+        val other = fixtures.addMember(fixture.workspace, "다른 참여자")
+        return StartTranscriptionSessionCommand(requireNotNull(other.id), requireNotNull(fixture.note.id))
     }
 
     private fun command(fixture: MemberWithNote): StartTranscriptionSessionCommand = StartTranscriptionSessionCommand(

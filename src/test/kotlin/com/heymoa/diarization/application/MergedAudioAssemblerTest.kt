@@ -43,6 +43,39 @@ class MergedAudioAssemblerTest :
                 written shouldBe 6L
             }
 
+            it("두 부착이 겹쳐 오브젝트 일부만 쓰는 조각은 그 구간의 바이트만 잇는다") {
+                val source = FakeSource(mapOf("a" to byteArrayOf(1, 0, 2, 0, 3, 0), "b" to byteArrayOf(4, 0)))
+                val sink = ByteArrayOutputStream()
+                val plan = MergePlan.of(
+                    listOf(
+                        MergePlan.Part(
+                            "s1",
+                            0,
+                            listOf(
+                                MergePlan.Piece("a", 10, 2, offsetSamples = 1, objectSamples = 3),
+                                piece("b", 12, 1),
+                            ),
+                        ),
+                    ),
+                )
+
+                val written = MergedAudioAssembler(source).assemble(plan, sink)
+
+                sink.toByteArray().toList() shouldBe listOf<Byte>(2, 0, 3, 0, 4, 0)
+                written shouldBe 6L
+            }
+
+            it("일부만 쓰는 조각도 S3 오브젝트 전체 크기를 행과 대조한다") {
+                val source = FakeSource(mapOf("a" to byteArrayOf(1, 0, 2, 0)))
+                val plan = MergePlan.of(
+                    listOf(MergePlan.Part("s1", 0, listOf(MergePlan.Piece("a", 0, 1, objectSamples = 3)))),
+                )
+
+                shouldThrow<MergedAudioSizeMismatchException> {
+                    MergedAudioAssembler(source).assemble(plan, ByteArrayOutputStream())
+                }
+            }
+
             it("S3 가 준 바이트가 행과 다르면 중단한다") {
                 // 행은 1샘플(2바이트)이라는데 4바이트가 왔다. 합계가 우연히 맞아도 경계가 밀려 있다
                 val source = FakeSource(mapOf("a" to byteArrayOf(1, 0, 9, 9)))

@@ -12,9 +12,13 @@ import tools.jackson.databind.JsonNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.io.Closeable
 import java.net.URI
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Soniox 실시간 STT 를 흉내 낸다 (APP-417).
@@ -41,10 +45,32 @@ class MockSonioxRealtimeServer : Closeable {
 
     private data class Script(val partials: List<String>, val transcript: String)
 
+    /**
+     * 스트림마다 받은 오디오 바이트. **`start_ms` 를 여기서 만든다** — 진짜 업체가 「받은 오디오의
+     * 시간」을 센다는 전제를 흉내 낸다. 상수 0 을 보내면 원점이 틀려도 안 보인다.
+     */
+    private val receivedBytes = ConcurrentHashMap<WebSocket, AtomicLong>()
+    private val connections = AtomicInteger()
+
+    /** 이것이 걸려 있으면 업그레이드 응답을 붙잡는다. 재연결이 connect 에서 머무는 동안을 만든다. */
+    @Volatile
+    private var handshakeGate: CountDownLatch? = null
+
+    /** 이 소켓의 다음 메시지에서 읽기를 멈춘다. 멈추면 TCP 창이 차서 **보내는 쪽이 매달린다.** */
+    @Volatile
+    private var hungSocket: WebSocket? = null
+    private val hangRelease = RenewableGate()
+
+    /** 켜면 오디오마다 빈 응답을 보낸다. 진짜 업체가 조용한 구간에 무엇을 보내는지는 모른다. */
+    @Volatile
+    var respondToAudio = false
+
     fun start() {
         server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse =
-                MockResponse().withWebSocketUpgrade(listener())
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                handshakeGate?.await(30, TimeUnit.SECONDS)
+                return MockResponse().withWebSocketUpgrade(listener())
+            }
         }
         server.start()
     }
@@ -83,9 +109,46 @@ class MockSonioxRealtimeServer : Closeable {
     /** **`tokens` 를 같이 싣는다.** 업체가 그렇게 보내고, 그것이 디코더의 급소였다. */
     fun emitFinished() = send("""{"tokens":[],"final_audio_proc_ms":1560,"total_audio_proc_ms":1680,"finished":true}""")
 
-    fun emitError(code: Int, message: String) = send("""{"error_code":$code,"error_message":"$message"}""")
+    /** **`error_type` 을 싣는다.** 업체가 분기하라고 한 값이고, 빼면 재연결 판단이 전부 치명으로 간다. */
+    fun emitError(code: Int, message: String, type: String = "") =
+        send("""{"error_code":$code,"error_type":"$type","error_message":"$message"}""")
 
+    /** 지금 스트림이 받은 오디오 길이(ms). 스트림마다 0 부터다. */
+    fun receivedMs(): Long = receivedBytes[checkNotNull(latestSocket)]?.get()?.let(::bytesToMs) ?: 0
+
+    /** 지금까지 열린 스트림 수. 재연결이 일어났는지 여기서 본다. */
+    fun connectionCount(): Int = connections.get()
+
+    /**
+     * 확정 토큰 하나를 **이 스트림이 받은 오디오 [fromMs]~끝** 에 걸쳐 낸다. [end] 면 `<end>` 를 붙인다.
+     * 원점이 맞는지는 이것을 회의 축으로 옮긴 값이 실제 캡처 위치와 같은지로 본다.
+     */
+    fun emitFinalOverReceived(text: String, fromMs: Long, end: Boolean) {
+        val toMs = receivedMs()
+        val tokens = buildList {
+            add(mapOf("text" to text, "start_ms" to fromMs, "end_ms" to toMs, "is_final" to true))
+            if (end) add(mapOf("text" to "<end>", "start_ms" to toMs, "end_ms" to toMs, "is_final" to true))
+        }
+        send("""{"tokens":${jacksonObjectMapper().writeValueAsString(tokens)}}""")
+    }
+
+    /** 다음 연결의 업그레이드를 [releaseHandshake] 까지 붙잡는다. */
+    fun holdHandshake(): CountDownLatch = CountDownLatch(1).also { handshakeGate = it }
+
+    fun releaseHandshake() {
+        handshakeGate?.countDown()
+        handshakeGate = null
+    }
+
+    /** 지금 소켓이 **읽기를 멈춘다.** 응답도 없고 TCP 창도 안 비운다 — 업체가 매달린 모양이다. */
+    fun hang() {
+        hungSocket = checkNotNull(latestSocket)
+    }
+
+    /** 서버는 부착 뒤에 업체에 따로 붙는다. 그 연결을 3초까지 기다린다. */
     fun send(json: String) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+        while (latestSocket == null && System.nanoTime() < deadline) Thread.sleep(20)
         checkNotNull(latestSocket) { "Soniox mock WebSocket 이 연결되지 않았습니다." }.send(json)
     }
 
@@ -95,6 +158,12 @@ class MockSonioxRealtimeServer : Closeable {
 
     fun reset() {
         script = null
+        respondToAudio = false
+        releaseHandshake()
+        hungSocket = null
+        hangRelease.release()
+        receivedBytes.clear()
+        connections.set(0)
         textMessages.clear()
         audioFrames.clear()
         sockets.forEach { runCatching { it.close(1000, "reset") } }
@@ -110,12 +179,15 @@ class MockSonioxRealtimeServer : Closeable {
     private fun listener(): WebSocketListener = object : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) {
             sockets += webSocket
+            receivedBytes[webSocket] = AtomicLong()
             latestSocket = webSocket
+            connections.incrementAndGet()
         }
 
         private var partialsSent = false
 
         override fun onMessage(webSocket: WebSocket, text: String) {
+            hangIfAsked(webSocket)
             textMessages.add(text)
             // **빈 frame 이 종료 신호다.** 예전에는 `{"type":"finalize"}` 에 반응했는데,
             // 그것은 스트림을 안 끝내므로 실제 업체는 여기서 finished 를 주지 않는다 —
@@ -124,7 +196,10 @@ class MockSonioxRealtimeServer : Closeable {
         }
 
         override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+            hangIfAsked(webSocket)
             audioFrames.add(bytes.toByteArray())
+            val total = receivedBytes.getOrPut(webSocket) { AtomicLong() }.addAndGet(bytes.size.toLong())
+            if (respondToAudio) webSocket.send("""{"tokens":[],"total_audio_proc_ms":${bytesToMs(total)}}""")
             val current = script ?: return
             if (partialsSent) return
             partialsSent = true
@@ -157,8 +232,32 @@ class MockSonioxRealtimeServer : Closeable {
         private fun tokensJson(tokens: List<Map<String, Any?>>) =
             """{"tokens":${jacksonObjectMapper().writeValueAsString(tokens)}}"""
 
+        /** OkHttp 의 읽기 스레드를 붙잡는다. 그래야 소켓을 안 비워 보내는 쪽이 진짜로 막힌다. */
+        private fun hangIfAsked(webSocket: WebSocket) {
+            if (webSocket === hungSocket) hangRelease.await()
+        }
+
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
             sockets -= webSocket
         }
+    }
+}
+
+/** 16 kHz · mono · PCM16 — 계약값이다. */
+private fun bytesToMs(bytes: Long): Long = bytes * 1_000 / (16_000 * 2)
+
+/** reset 마다 다시 닫히는 문. 한 번 열면 끝나는 [CountDownLatch] 를 갈아 끼운다. */
+private class RenewableGate {
+    @Volatile
+    private var latch = CountDownLatch(1)
+
+    fun await() {
+        latch.await(60, TimeUnit.SECONDS)
+    }
+
+    fun release() {
+        val old = latch
+        latch = CountDownLatch(1)
+        old.countDown()
     }
 }

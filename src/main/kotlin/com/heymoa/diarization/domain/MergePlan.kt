@@ -98,8 +98,18 @@ class MergePlan private constructor(val parts: List<Part>) {
         }
     }
 
-    /** 합본에 들어가는 조각 하나. `audio_objects` 행 하나다. */
-    data class Piece(val s3Key: String, val captureStartSamples: Long, val samples: Long)
+    /**
+     * 합본에 들어가는 조각 하나. `audio_objects` 행 하나의 `[offsetSamples, offsetSamples + samples)` 다 —
+     * 두 부착이 같은 조각을 올렸으면 행의 일부만 쓴다.
+     */
+    data class Piece(
+        val s3Key: String,
+        val captureStartSamples: Long,
+        val samples: Long,
+        val offsetSamples: Long = 0,
+        /** 행이 말하는 오브젝트 전체 길이. S3 가 준 바이트를 이것과 대조한다. */
+        val objectSamples: Long = samples,
+    )
 
     companion object {
         /**

@@ -28,9 +28,11 @@ class TranscriptionSessionController(
         @PathVariable noteId: String,
     ): ResponseEntity<AppResponse<TranscriptionSessionResponse>> {
         val command = StartTranscriptionSessionCommand(principal.userId, noteId)
-        val result = startService(command)
-        val response = TranscriptionSessionResponse.from(result)
-        return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(response))
+        val started = startService(command)
+        val response = TranscriptionSessionResponse.from(started.session)
+        // 같은 사람이 이미 연 세션이면 새로 만든 것이 없다. 브라우저는 둘을 가리지 않고 같은 세션에 붙는다
+        val status = if (started.created) HttpStatus.CREATED else HttpStatus.OK
+        return ResponseEntity.status(status).body(AppResponse.success(response))
     }
 
     @GetMapping("/v1/transcription-sessions/{sessionId}")

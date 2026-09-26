@@ -3,6 +3,7 @@ package com.heymoa.transcription.infra.soniox
 import com.heymoa.support.soniox.MockSonioxRealtimeServer
 import com.heymoa.transcription.infra.TranscriptionProperties
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -11,6 +12,7 @@ import org.springframework.util.unit.DataSize
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.net.URI
 import java.time.Duration
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
@@ -97,12 +99,27 @@ class SonioxRealtimeTranscriptionClientIT {
         (await(events) as SonioxRealtimeTranscriptionEvent.Closed).statusCode shouldBe 1011
     }
 
+    // 업체가 읽기를 멈추면 TCP 창이 찬 뒤로 보내기가 영영 안 끝난다. 세션 lock 을 쥔 채다
+    @Test
+    fun `매달린 업체에 보내면 시한에서 연결 오류로 끝난다`() {
+        val connection = client(sendTimeout = Duration.ofMillis(500)).connect(16_000, 1) {}
+        server.takeConfig()
+        server.hang()
+
+        val failure = CompletableFuture.supplyAsync {
+            runCatching { repeat(5_000) { connection.sendAudio(ByteArray(32_000)) } }.exceptionOrNull()
+        }.get(20, TimeUnit.SECONDS)
+
+        failure.shouldBeInstanceOf<SonioxRealtimeTranscriptionException.Connection>()
+    }
+
     private fun await(events: LinkedBlockingQueue<SonioxRealtimeTranscriptionEvent>) =
         requireNotNull(events.poll(3, TimeUnit.SECONDS)) { "Soniox 이벤트를 받지 못했습니다." }
 
-    private fun client() = SonioxRealtimeTranscriptionClient(jacksonObjectMapper(), properties())
+    private fun client(sendTimeout: Duration = Duration.ofSeconds(2)) =
+        SonioxRealtimeTranscriptionClient(jacksonObjectMapper(), properties(sendTimeout))
 
-    private fun properties() = TranscriptionProperties(
+    private fun properties(sendTimeout: Duration) = TranscriptionProperties(
         readyTimeout = Duration.ofMinutes(1),
         websocket = TranscriptionProperties.WebSocketProperties(
             DataSize.ofMegabytes(1),
@@ -113,7 +130,7 @@ class SonioxRealtimeTranscriptionClientIT {
         ),
         watchdog = TranscriptionProperties.WatchdogProperties(
             interval = Duration.ofMinutes(1),
-            staleAfter = Duration.ofMinutes(5),
+            abandonAfter = Duration.ofMinutes(5),
         ),
         soniox = TranscriptionProperties.SonioxProperties(
             apiKey = "test-key",
@@ -122,7 +139,6 @@ class SonioxRealtimeTranscriptionClientIT {
             connectTimeout = Duration.ofSeconds(5),
             finalDrainTimeout = Duration.ofSeconds(10),
             keepalive = TranscriptionProperties.KeepaliveProperties(
-                interval = Duration.ofSeconds(3),
                 idleAfter = Duration.ofSeconds(8),
                 maxIdle = Duration.ofMinutes(5),
             ),
@@ -131,13 +147,14 @@ class SonioxRealtimeTranscriptionClientIT {
                 sensitivity = 0.3,
                 maxDelay = Duration.ofMillis(1_500),
             ),
+            sendTimeout = sendTimeout,
         ),
         audio = TranscriptionProperties.AudioProperties(
             bucket = "",
             region = "ap-northeast-2",
-            flushInterval = Duration.ofSeconds(30),
+            flushInterval = Duration.ofSeconds(5),
+            flushBytes = DataSize.ofMegabytes(1),
             bufferLimit = DataSize.ofMegabytes(5),
-            captureJumpThreshold = Duration.ofMillis(200),
         ),
     )
 }

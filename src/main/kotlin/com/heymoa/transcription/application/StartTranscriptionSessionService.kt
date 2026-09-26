@@ -7,10 +7,12 @@ import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.event.NoteMeetingStartedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
+import com.heymoa.transcription.application.dto.StartedTranscriptionSession
 import com.heymoa.transcription.application.dto.TranscriptionSessionResult
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
+import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.infra.TranscriptionProperties
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
@@ -31,31 +33,52 @@ class StartTranscriptionSessionService(
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Transactional
-    operator fun invoke(command: StartTranscriptionSessionCommand): TranscriptionSessionResult {
+    operator fun invoke(command: StartTranscriptionSessionCommand): StartedTranscriptionSession {
         val note = noteAccessHandler.requireNoteMemberForUpdate(command.userId, command.noteId)
         if (note.meetingStatus == MeetingStatus.ENDED) throw MeetingAlreadyEndedException()
-        // 시작·재개를 시작자로 제한하지 않는다. 둘이 동시에 눌러도 아래 열린 세션 유일 제약이
+        // 시작·재개를 시작자로 제한하지 않는다. 둘이 동시에 눌러도 노트 잠금과 열린 세션 유일 제약이
         // 둘째를 「이미 녹음 중」으로 막는다 — 그것이 사용자에게 사실인 말이다.
         val meetingStarts = note.meetingStartedById == null
         val now = clock.instant()
-        // 조각이 끊긴 지 오래된 세션도 여기서 걷는다. 기동 복구가 열린 세션을 전부 닫던 자리를
-        // 대신하는 갈래다 — 그쪽은 남의 인스턴스 것까지 죽여서 지웠다. 워치독도 같은 판정으로
-        // 닫지만 주기가 있어서, 사용자가 바로 다시 시작할 때는 이 자리가 먼저 걷는다.
-        val staleDeadline = now.minus(transcriptionProperties.watchdog.staleAfter)
-        transcriptionSessionRepository.findOpenByNoteIdForUpdate(command.noteId)?.let { open ->
-            val previousStatus = open.status
-            val reason = when {
-                open.isReadyExpired(now) -> TranscriptionSessionEndReason.READY_TIMEOUT
-                open.isStale(staleDeadline) -> TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
-                else -> throw ActiveTranscriptionSessionException()
-            }
-            interruptHandler.interrupt(note, open, reason, now)
-            transcriptionSessionRepository.flush()
+        val open = transcriptionSessionRepository.findOpenByNoteIdForUpdate(command.noteId)
+        // 같은 사람의 READY 는 아직 소리가 없으니 그대로 준다. ACTIVE 는 돌려주지 않는다 — 시작은 늘 새 캡처 시계
+        // (조각 번호 0, 새 AudioContext)라 이어 붙이면 번호가 확정분 아래로 버려지고 캡처 좌표가 옛 소리와 겹친다.
+        // 끊긴 녹음을 잇는 길은 같은 세션으로의 부착(STOMP)이다.
+        if (open != null && open.startedByUserId == command.userId && open.status == TranscriptionSessionStatus.READY &&
+            !open.isReadyExpired(now)
+        ) {
             log.info(
-                "만료된 전사 세션 정리: userId={}, noteId={}, sessionId={}, previousStatus={}, endReason={}",
+                "열린 전사 세션을 다시 돌려줍니다: userId={}, noteId={}, sessionId={}, status={}",
                 command.userId,
                 command.noteId,
                 open.id,
+                open.status,
+            )
+            return StartedTranscriptionSession(TranscriptionSessionResult.from(open), created = false)
+        }
+        // 남이 버린 세션은 여기서 걷는다. 워치독도 같은 판정으로 닫지만 주기가 있어서, 누가 바로 시작하면
+        // 이 자리가 먼저 걷는다.
+        open?.let {
+            val previousStatus = it.status
+            val reason = when {
+                it.isReadyExpired(now) -> TranscriptionSessionEndReason.READY_TIMEOUT
+
+                it.isAbandoned(now, transcriptionProperties.watchdog.abandonAfter) ->
+                    TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
+
+                // 자기 세션은 재개 창을 기다리지 않는다. 리스가 살아 있으면 다른 탭이 녹음 중이다
+                it.startedByUserId == command.userId && !it.leaseHeld(now) ->
+                    TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
+
+                else -> throw ActiveTranscriptionSessionException()
+            }
+            interruptHandler.interrupt(note, it, reason, now)
+            transcriptionSessionRepository.flush()
+            log.info(
+                "버려진 전사 세션 정리: userId={}, noteId={}, sessionId={}, previousStatus={}, endReason={}",
+                command.userId,
+                command.noteId,
+                it.id,
                 previousStatus,
                 reason,
             )
@@ -98,6 +121,6 @@ class StartTranscriptionSessionService(
             result.sessionId,
             result.readyExpiresAt,
         )
-        return result
+        return StartedTranscriptionSession(result, created = true)
     }
 }

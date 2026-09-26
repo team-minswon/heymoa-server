@@ -9,8 +9,12 @@ class AudioObjectRepositoryImpl(private val audioObjectJpaRepository: AudioObjec
     AudioObjectRepository {
     override fun save(audioObject: AudioObject): AudioObject = audioObjectJpaRepository.save(audioObject)
 
-    override fun nextObjectSeq(transcriptionSessionId: String): Int =
-        audioObjectJpaRepository.maxObjectSeq(transcriptionSessionId) + 1
+    override fun captureOriginSamples(transcriptionSessionId: String): Long? =
+        audioObjectJpaRepository.findFirstByTranscriptionSessionIdOrderByFirstChunkSeqAsc(transcriptionSessionId)
+            ?.captureStartSamples
+
+    override fun findAllBySessionId(transcriptionSessionId: String): List<AudioObject> =
+        audioObjectJpaRepository.findAllByTranscriptionSessionIdOrderByCaptureStartSamplesAsc(transcriptionSessionId)
 
     override fun existsByNoteId(noteId: String): Boolean = audioObjectJpaRepository.existsByNoteId(noteId)
 

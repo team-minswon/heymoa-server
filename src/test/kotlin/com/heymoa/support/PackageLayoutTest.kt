@@ -80,9 +80,9 @@ class PackageLayoutTest :
                 withClue("전용 풀을 여럿이 씁니다: $shared") { shared.keys.shouldBeEmpty() }
             }
 
-            it("keepalive 와 outbox 는 공용 풀에 얹히지 않는다 — 거기엔 몇 분씩 무는 작업이 있다") {
+            it("전사 리스와 outbox 는 공용 풀에 얹히지 않는다 — 거기엔 몇 분씩 무는 작업이 있다") {
                 val dedicated = references.map { it.first }
-                val fellBack = listOf("TranscriptionKeepaliveScheduler.kt", "OutboxPublishScheduler.kt")
+                val fellBack = listOf("TranscriptionLeaseScheduler.kt", "OutboxPublishScheduler.kt")
                     .filterNot { it in dedicated }
 
                 withClue("전용 풀 지정이 사라져 공용 풀로 떨어졌습니다: $fellBack") { fellBack.shouldBeEmpty() }

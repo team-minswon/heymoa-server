@@ -56,8 +56,8 @@ import com.heymoa.proposal.application.exception.TranscriptAnalysisRunNotFoundEx
 import com.heymoa.proposal.application.exception.TranscriptAnalysisRunNoteMismatchException
 import com.heymoa.proposal.application.exception.TranscriptAnalysisSnapshotRangeInvalidException
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
-import com.heymoa.transcription.application.exception.DuplicateTranscriptionConnectionException
 import com.heymoa.transcription.application.exception.NotSessionOwnerException
+import com.heymoa.transcription.application.exception.SessionHeldByAnotherDeviceException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
 import com.heymoa.user.application.exception.UserNotFoundException
@@ -270,7 +270,7 @@ class GlobalExceptionHandler {
             // 빠진 이름은 BaseExceptionMappingTest 가 잡고, 오면 400 이 맞다.
             is TranscriptionSessionNotActiveException -> AppErrorType.BAD_REQUEST
 
-            is DuplicateTranscriptionConnectionException -> AppErrorType.BAD_REQUEST
+            is SessionHeldByAnotherDeviceException -> AppErrorType.BAD_REQUEST
 
             is UnknownEventTypeException -> AppErrorType.BAD_REQUEST
 

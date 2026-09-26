@@ -1,5 +1,8 @@
 package com.heymoa.transcription.domain
 
+import java.time.Duration
+import java.time.Instant
+
 /**
  * 시간축이 둘이다.
  *
@@ -34,6 +37,22 @@ object MeetingAxis {
         val relative = meetingMs - noteOffsetMs
         require(relative >= 0) { "회의 축 좌표가 세션 원점보다 앞설 수 없습니다." }
         return Math.floorDiv(relative * sampleRate.toLong(), 1_000L)
+    }
+
+    /**
+     * 끝난 세션이 회의 축에서 차지하는 길이. **다음 세션의 원점이 이 값들의 합이다.**
+     *
+     * 봉인된 캡처 길이가 정본이다. 벽시계에는 연결 전후의 틈과, 서버가 죽은 뒤 워치독이 닫기까지의
+     * 죽은 시간이 들어가서 그만큼 다음 세션이 소리 없이 밀린다. 봉인 전이거나 `0` 으로 정산된
+     * 세션만 벽시계로 떨어진다.
+     *
+     * `TranscriptionSessionJpaRepository.sumEndedDurationMs` 의 SQL 이 **같은 규칙**이다.
+     */
+    fun sessionLengthMs(startedAt: Instant, endedAt: Instant, captureSpanSamples: Long?, sampleRate: Int?): Long {
+        if (captureSpanSamples != null && captureSpanSamples > 0) {
+            return Math.floorDiv(captureSpanSamples * 1_000L, (sampleRate ?: CaptureContract.SAMPLE_RATE).toLong())
+        }
+        return Duration.between(startedAt, endedAt).toMillis().coerceAtLeast(0)
     }
 
     /** 바이트가 곧 샘플이다. 컨테이너가 없어 파싱도 실측도 없다. */

@@ -31,37 +31,27 @@ data class TranscriptionProperties(
         val bucket: String,
         val region: String,
         /**
-         * 이 간격마다 버퍼를 민다. 죽으면 최대 이만큼의 **소리**를 잃는다 (전사는 안 잃는다 —
-         * 같은 바이트가 업체로도 가고 발화마다 DB 에 들어간다).
-         *
-         * 상수가 아니라 설정값이다. 실측 전에 굳힐 근거가 없다.
+         * 이 간격마다 버퍼를 S3 에 올린다. **ACK 가 이만큼 늦고, 서버가 죽으면 브라우저가 이만큼을 다시 보낸다.**
+         * 5초면 시간당 PUT 720개다.
          */
         val flushInterval: Duration,
+        /** 간격 전이라도 이만큼 모이면 올린다. 오브젝트 하나가 너무 커지지 않게 한다. */
+        val flushBytes: DataSize,
         /**
-         * 세션당 버퍼 상한. S3 가 죽으면 flush 가 계속 실패하면서 버퍼가 무한히 큰다 —
-         * 5분이면 세션당 9.6 MB 다. 넘으면 **앞에서부터 버린다.**
-         *
-         * 소리를 잃는 것은 열화지만 전사가 멈추는 것은 장애다.
+         * 부착 하나가 아직 못 올린 오브젝트의 상한. S3 가 죽으면 여기에 쌓인다. 넘으면 **가장 오래된 것부터 버리고
+         * ERROR 를 남긴다** — 그 구간은 ACK 를 건너뛰므로 브라우저도 버린다. 브라우저 버퍼(10MiB)와 같게 둔다.
          */
         val bufferLimit: DataSize,
-        /**
-         * 이보다 작은 캡처 점프는 무시한다. 1 샘플 차이로 자르면 오브젝트가 파편화된다.
-         */
-        val captureJumpThreshold: Duration,
     )
 
     /**
-     * 조각이 끊긴 세션을 닫는 주기 작업 (APP-417).
+     * 부착 없이 버려진 세션을 닫는 주기 작업.
      *
-     * [staleAfter] 는 **브라우저 재연결 시간보다 넉넉하면 안 된다** — 브라우저가 다시 열려면
-     * 옛 세션이 먼저 걷혀야 하기 때문이다 (APP-535). 예전 주석이 그 반대로 적혀 있었는데,
-     * 재연결이 없던 시절엔 「길수록 안전」이 맞았다. 지금은 길수록 노트가 잠겨 있는다.
-     *
-     * 하한은 살아 있는 세션에서도 `last_chunk_at` 이 뒤처지는 폭이다 — 눌러 쓰기 15s
-     * (`TranscriptionStreamHandler.TOUCH_INTERVAL_NANOS`) + 업체 재연결 중 frame 을 버리는
-     * 구간 최대 [SonioxProperties.connectTimeout].
+     * [abandonAfter] 는 **리스가 끝난 뒤** 같은 세션으로 돌아올 수 있는 창이다. 브라우저 재전송 버퍼(10MiB ≈ 328초)와
+     * 맞춘다 — 창이 더 길면 돌아와도 보낼 소리가 없고, 더 짧으면 들고 있는 소리를 새 세션이 못 받는다.
+     * 한 대 구성에서 새 태스크가 뜨는 101~165초도 이 안에 들어간다.
      */
-    data class WatchdogProperties(val interval: Duration, val staleAfter: Duration)
+    data class WatchdogProperties(val interval: Duration, val abandonAfter: Duration)
 
     /**
      * 받아쓰기 업체 (APP-417).
@@ -74,10 +64,26 @@ data class TranscriptionProperties(
         val endpoint: URI,
         val model: String,
         val connectTimeout: Duration,
-        /** `finalize` 뒤 `<fin>` 을 기다리는 상한. 넘으면 세션을 실패로 끝낸다. */
+        /** stop 뒤 업체의 `finished` 를 기다리는 상한. 넘어도 세션은 완료한다 — 그 뒤 발화만 못 받는다. */
         val finalDrainTimeout: Duration,
         val endpointDetection: EndpointDetectionProperties,
         val keepalive: KeepaliveProperties,
+        /**
+         * 프레임 하나를 소켓에 넘기는 상한. 넘으면 연결이 죽은 것으로 보고 재연결한다.
+         *
+         * 정상이면 1ms 도 안 걸린다 — 커널 송신 버퍼에 3.2 KB 를 넣는 일이다. 이것이 막혔다는
+         * 것은 업체가 몇 초치 오디오를 이미 안 읽었다는 뜻이다. 전사 갈래의 스레드만 막히고 정본은
+         * 안 막히지만, 그동안 글자가 멈추므로 [connectTimeout] 보다 짧게 둔다.
+         */
+        val sendTimeout: Duration = Duration.ofSeconds(2),
+        /**
+         * 오디오를 이만큼 보냈는데 업체가 **아무것도** 안 보냈으면 죽은 것으로 보고 재연결한다.
+         * 벽시계가 아니라 **보낸 오디오 길이**로 잰다 — 브라우저가 끊겨 소리가 안 가는 동안은 안 센다.
+         *
+         * 말하는 동안의 응답 간격은 수백 ms 다. **조용한 구간에 업체가 무엇을 보내는지는 모른다.**
+         * 아무것도 안 보낸다면 긴 침묵마다 헛재연결이 난다. 진짜 업체로 재기 전까지 넉넉히 둔다.
+         */
+        val responseTimeout: Duration = Duration.ofSeconds(15),
         val languageHints: List<String> = listOf("ko", "en"),
         val languageHintsStrict: Boolean? = null,
         val enableLanguageIdentification: Boolean = true,
@@ -108,23 +114,15 @@ data class TranscriptionProperties(
      */
     data class KeepaliveProperties(
         /**
-         * **얼마나 자주 볼까.** 이 값이 [idleAfter] 와 달라야 한다 -- 같으면 임계를 막 넘긴
-         * 세션이 한 주기를 더 기다려 최악의 간격이 두 배가 된다.
-         *
-         * 최악의 간격은 `idleAfter + interval` 이고 그것이 업체 상한 안에 들어가야 한다.
-         * 보내는 것이 21바이트라 짧게 잡는 비용이 사실상 없다.
-         */
-        val interval: Duration,
-        /**
-         * **이만큼 소리가 안 오면 보낸다.** 업체 쪽 동작을 정하는 값이라 [interval] 을 줄여도
-         * 이건 그대로다 -- 여전히 이만큼 쉰 세션에만 나간다.
+         * **이만큼 소리가 안 오면 보낸다.** 전사 갈래가 1초마다 본다. 최악의 간격 `idleAfter + 1s` 가
+         * 업체 상한(20초) 안에 들어가야 한다.
          */
         val idleAfter: Duration,
         /**
          * 이만큼 지나도 소리가 안 오면 **그만 보낸다.**
          *
          * 업체는 **스트림 전체 길이로 과금한다** — 처리한 오디오 기준이 아니다. 끊긴 회의를
-         * 영영 붙잡고 있으면 그만큼 돈이 나간다. 워치독이 죽은 세션을 닫는 기준과 맞춘다.
+         * 영영 붙잡고 있으면 그만큼 돈이 나간다. 업체가 닫은 뒤 소리가 다시 오면 그때 새로 연다.
          */
         val maxIdle: Duration,
     )

@@ -121,8 +121,8 @@ class EndMeetingServiceIT(
         val sessionId = requireNotNull(session.id)
         val other = fixtures.addMember(fixture.workspace, "참여자")
         // 스트림이 `stop` 을 받으면 봉인하고 완료한다.
-        lifecycleHandler.sealAudio(sessionId, 16_000, 16_000, 0, RecordingSeal.COMPLETE)
-        lifecycleHandler.complete(sessionId)
+        lifecycleHandler.sealAudio(sessionId, 0, 0, 16_000)
+        lifecycleHandler.complete(sessionId, session.ownerEpoch)
 
         val ended = service(requireNotNull(other.id), requireNotNull(fixture.note.id))
 
@@ -132,14 +132,14 @@ class EndMeetingServiceIT(
             .isEqualTo(TranscriptionSessionStatus.COMPLETED)
     }
 
-    /** 녹음자 브라우저가 죽어도 회의가 갇히지 않는다 — 소켓 끊김이 노트를 PAUSED 로 돌린다. */
+    /** 녹음자 브라우저가 죽어도 회의가 갇히지 않는다 — 워치독이 버려진 세션을 닫아 노트를 PAUSED 로 돌린다. */
     @Test
-    fun `녹음자 소켓이 끊겨 중지된 뒤에는 다른 멤버가 종료한다`() {
+    fun `녹음자가 떠나 워치독이 세션을 닫은 뒤에는 다른 멤버가 종료한다`() {
         val fixture = fixtures.memberWithNote()
         val session = startRecording(fixture)
         val sessionId = requireNotNull(session.id)
         val other = fixtures.addMember(fixture.workspace, "참여자")
-        lifecycleHandler.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_DISCONNECTED)
+        lifecycleHandler.interrupt(sessionId, TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT)
         assertThat(findNote(fixture).meetingStatus).isEqualTo(MeetingStatus.PAUSED)
 
         service(requireNotNull(other.id), requireNotNull(fixture.note.id))
@@ -147,7 +147,7 @@ class EndMeetingServiceIT(
         assertThat(findNote(fixture).meetingStatus).isEqualTo(MeetingStatus.ENDED)
         val closed = sessionJpaRepository.findById(sessionId).orElseThrow()
         assertThat(closed.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
-        assertThat(closed.endReason).isEqualTo(TranscriptionSessionEndReason.CLIENT_DISCONNECTED)
+        assertThat(closed.endReason).isEqualTo(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT)
     }
 
     @Test
@@ -191,7 +191,7 @@ class EndMeetingServiceIT(
         ).also { it.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT) }
         sessionJpaRepository.saveAndFlush(session)
 
-        lifecycleHandler.complete(requireNotNull(session.id))
+        lifecycleHandler.complete(requireNotNull(session.id), session.ownerEpoch)
         service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id))
 
         assertThat(sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow().status)
@@ -259,11 +259,11 @@ class EndMeetingServiceIT(
                 captureStartSamples = 0,
             ),
         )
-        lifecycleHandler.sealAudio(sessionId, 16_000, 16_000, null, RecordingSeal.TRUNCATED)
+        lifecycleHandler.sealAudio(sessionId, null, 1, 16_000)
 
         assertThat(findNote(fixture).audioRetained).isTrue()
         val jobId = requireNotNull(diarizationJobRepository.findByNoteId(noteId)?.id)
-        lifecycleHandler.sealAudio(sessionId, 16_000, 16_000, null, RecordingSeal.TRUNCATED)
+        lifecycleHandler.sealAudio(sessionId, null, 1, 16_000)
         assertThat(diarizationJobRepository.findByNoteId(noteId)?.id).isEqualTo(jobId)
     }
 
@@ -292,7 +292,7 @@ class EndMeetingServiceIT(
                 captureStartSamples = 0,
             ),
         )
-        lifecycleHandler.sealAudio(sessionId, 16_000, 16_000, null, RecordingSeal.TRUNCATED)
+        lifecycleHandler.sealAudio(sessionId, null, 1, 16_000)
         assertThat(findNote(fixture).audioRetained).isTrue()
         assertThat(diarizationJobRepository.findByNoteId(noteId)).isNotNull()
     }
@@ -362,7 +362,7 @@ class EndMeetingServiceIT(
             val complete = executor.submit(
                 Callable {
                     start.await()
-                    lifecycleHandler.complete(requireNotNull(session.id))
+                    lifecycleHandler.complete(requireNotNull(session.id), session.ownerEpoch)
                 },
             )
             val end = executor.submit(

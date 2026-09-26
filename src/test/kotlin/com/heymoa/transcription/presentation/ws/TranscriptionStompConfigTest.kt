@@ -67,5 +67,6 @@ class TranscriptionStompConfigTest {
             outbound = NoteTopicProperties.OutboundProperties(4, 4, 1_000),
         ),
         mockk<NoteTopicSubscriptionInterceptor>(),
+        TranscriptionSocketRegistry(),
     )
 }

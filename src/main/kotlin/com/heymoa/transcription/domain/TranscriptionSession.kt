@@ -90,9 +90,19 @@ class TranscriptionSession private constructor(
     var finalChunkSeq: Int? = null
         protected set
 
-    /** 워치독이 읽는다. */
+    /** 붙을 때마다 오른다. 옛 부착의 늦은 쓰기를 가르는 펜싱 번호다. 한 번도 안 붙었으면 0. */
+    @Column(nullable = false)
+    var ownerEpoch: Int = 0
+        protected set
+
+    /** 지금 부착이 살아 있다고 주장하는 시각. 워치독이 이것으로 버려진 세션을 가른다. */
     @Column
-    var lastChunkAt: Instant? = null
+    var leaseUntil: Instant? = null
+        protected set
+
+    /** 지금 부착한 브라우저 탭의 표시. 표시를 안 보내는 클라이언트면 null. */
+    @Column(length = 64)
+    var ownerClientId: String? = null
         protected set
 
     /** READY인 채로 [readyExpiresAt]에 도달했는지. 만료 시각 정각은 이미 만료다. */
@@ -100,11 +110,28 @@ class TranscriptionSession private constructor(
         status == TranscriptionSessionStatus.READY && !readyExpiresAt.isAfter(now)
 
     /**
-     * 조각이 [deadline] 이전에 끊긴 `ACTIVE` 세션인지. `findActiveStale` 의 SQL 과 **같은 판정**이다 —
-     * 목록으로 뜬 뒤 잠그기 전에 클라이언트가 돌아올 수 있으므로, 잠근 뒤 이것으로 다시 본다.
+     * 부착 없이 [window] 가 지난 `ACTIVE` 세션인지. `findActiveAbandoned` 의 SQL 과 **같은 판정**이다 —
+     * 목록으로 뜬 뒤 잠그기 전에 브라우저가 다시 붙을 수 있으므로, 잠근 뒤 이것으로 다시 본다.
      */
-    fun isStale(deadline: Instant): Boolean = status == TranscriptionSessionStatus.ACTIVE &&
-        (lastChunkAt ?: startedAt)?.isBefore(deadline) == true
+    fun isAbandoned(now: Instant, window: Duration): Boolean = status == TranscriptionSessionStatus.ACTIVE &&
+        (leaseUntil ?: startedAt)?.isBefore(now.minus(window)) == true
+
+    /** 리스를 쥔 **다른** 탭이 있나. 표시가 한쪽이라도 없으면 같은 탭으로 본다. */
+    fun heldByAnotherDevice(clientInstanceId: String?, now: Instant): Boolean = clientInstanceId != null &&
+        ownerClientId != null &&
+        ownerClientId != clientInstanceId &&
+        leaseHeld(now)
+
+    /** 어느 부착이 15초 안에 리스를 밀었나. */
+    fun leaseHeld(now: Instant): Boolean = leaseUntil?.isAfter(now) == true
+
+    /** 새 부착이 이긴다. 옛 주인이 살았든 죽었든 즉시다. */
+    fun attach(clientInstanceId: String?, now: Instant) {
+        require(status == TranscriptionSessionStatus.ACTIVE) { "ACTIVE 세션에만 붙을 수 있습니다." }
+        ownerEpoch++
+        ownerClientId = clientInstanceId
+        leaseUntil = now.plus(LEASE_TTL)
+    }
 
     /**
      * [noteOffsetMs] 는 이 노트에서 **앞선 세션들의 길이 합**이다. 중지한 시간은 안 들어간다 —
@@ -139,11 +166,6 @@ class TranscriptionSession private constructor(
     fun acceptsLateUtterance(): Boolean = status == TranscriptionSessionStatus.ACTIVE ||
         (status == TranscriptionSessionStatus.INTERRUPTED && endReason == TranscriptionSessionEndReason.MEETING_ENDED)
 
-    /** 조각이 도착했다. 워치독이 이 시각으로 죽은 세션을 가른다. */
-    fun touchChunk(now: Instant) {
-        lastChunkAt = now
-    }
-
     /**
      * 세션이 끝날 때 길이 둘을 함께 굳힌다 (APP-416).
      *
@@ -171,8 +193,8 @@ class TranscriptionSession private constructor(
     fun recordedDurationMsAt(now: Instant): Long {
         val offset = noteOffsetMs ?: 0
         val started = startedAt ?: return offset
-        val until = endedAt ?: now
-        return offset + Duration.between(started, until).toMillis().coerceAtLeast(0)
+        val ended = endedAt ?: return offset + Duration.between(started, now).toMillis().coerceAtLeast(0)
+        return offset + MeetingAxis.sessionLengthMs(started, ended, captureSpanSamples, sampleRate)
     }
 
     /** 브라우저가 보냈다고 말한 마지막 조각 번호. 봉인을 `COMPLETE`/`TRUNCATED` 로 가른다. */
@@ -198,6 +220,9 @@ class TranscriptionSession private constructor(
     }
 
     companion object {
+        /** 부착이 5초마다 미는 리스의 길이. 세 번 놓치면 식는다. */
+        val LEASE_TTL: Duration = Duration.ofSeconds(15)
+
         fun create(noteId: String, startedByUserId: String?, readyExpiresAt: Instant): TranscriptionSession =
             TranscriptionSession(noteId, startedByUserId, readyExpiresAt)
     }

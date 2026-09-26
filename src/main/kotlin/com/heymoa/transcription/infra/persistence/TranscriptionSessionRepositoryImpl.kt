@@ -21,8 +21,8 @@ class TranscriptionSessionRepositoryImpl(
 
     override fun findNoteIdById(id: String): String? = transcriptionSessionJpaRepository.findNoteIdById(id)
 
-    override fun touchChunk(id: String, now: java.time.Instant): Boolean =
-        transcriptionSessionJpaRepository.touchChunk(id, now) > 0
+    override fun renewLease(id: String, epoch: Int, until: java.time.Instant): Boolean =
+        transcriptionSessionJpaRepository.renewLease(id, epoch, until) > 0
 
     override fun isActive(id: String): Boolean = transcriptionSessionJpaRepository.isActive(id)
 
@@ -38,8 +38,8 @@ class TranscriptionSessionRepositoryImpl(
             OPEN_STATUSES,
         )
 
-    override fun findActiveStale(deadline: java.time.Instant): List<TranscriptionSessionRef> =
-        transcriptionSessionJpaRepository.findActiveStale(deadline)
+    override fun findActiveAbandoned(deadline: java.time.Instant): List<TranscriptionSessionRef> =
+        transcriptionSessionJpaRepository.findActiveAbandoned(deadline)
 
     override fun hasUnsealedMeetingEndedSession(noteId: String): Boolean =
         transcriptionSessionJpaRepository.hasUnsealedMeetingEndedSession(noteId)

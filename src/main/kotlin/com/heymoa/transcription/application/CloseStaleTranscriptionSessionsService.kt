@@ -6,29 +6,19 @@ import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.infra.TranscriptionProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
-import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
+import java.time.Duration
+import java.time.Instant
 
 /**
- * 조각이 끊긴 채 열려 있는 세션을 닫는다 (APP-417).
+ * 부착 없이 버려진 세션을 닫는다.
  *
- * **없으면 노트가 잠긴다.** 노트북이 잠들거나 폰이 백그라운드로 가면 소켓은 살아 있는데 조각만
- * 안 온다. 그러면 세션이 `ACTIVE` 로 남고, 노트당 열린 세션은 하나이며 새 세션은 `READY` 여야
- * 하므로 **사용자가 돌아와도 다시 시작을 못 한다.** 서버 재시작이나 회의 종료 전까지 잠긴다.
+ * 연결이 끊겨도 세션은 ACTIVE 로 남는다 — 브라우저가 같은 세션에 다시 붙어 버퍼의 소리를 이어 보내야 하기
+ * 때문이다. 그래서 **아무도 안 돌아오는 세션을 닫는 자리가 여기 하나다.** 리스가 끝난 뒤 재개 창
+ * (`abandonAfter`)이 지나면 닫는다. 창 안에서 닫으면 돌아온 브라우저의 소리를 받을 세션이 없다.
  *
- * 다른 정리 경로가 이 경우를 못 잡는다.
- *
- * ```
- * STOMP 소켓 끊김   → disconnect 이벤트                소켓이 살아 있으면 안 온다
- * 회의 종료         → OpenTranscriptionSessionCleanup  사용자가 눌러야 한다
- * 다시 시작         → StartTranscriptionSession        사용자가 눌러야 한다
- * ```
- *
- * **아무도 안 누를 때 세션을 닫는 유일한 자리다.** 기동할 때 열린 세션을 전부 닫던 경로가
- * 있었지만, 인스턴스가 둘이 되면 남의 세션까지 죽여서 지웠다(APP-531).
- *
- * 닫은 세션은 **항상 `TRUNCATED`** 다 — `stop` 을 못 받았다는 뜻이기 때문이다. 받았으면 정상
- * 종료 경로가 먼저 닫았을 것이다.
+ * 닫은 세션은 **항상 `TRUNCATED`** 다 — `stop` 을 못 받았다는 뜻이기 때문이다.
  */
 @Service
 class CloseStaleTranscriptionSessionsService(
@@ -37,35 +27,42 @@ class CloseStaleTranscriptionSessionsService(
     private val properties: TranscriptionProperties,
     private val clock: Clock,
     private val interruptHandler: InterruptOpenTranscriptionSessionHandler,
+    private val audioIngestHandler: AudioIngestHandler,
+    private val transactionTemplate: TransactionTemplate,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    @Transactional
     operator fun invoke() {
         val now = clock.instant()
-        val deadline = now.minus(properties.watchdog.staleAfter)
+        val window = properties.watchdog.abandonAfter
+        // 봉인은 행에서 길이를 센다. 녹음하던 서버가 ACK 뒤 행을 남기기 전에 죽었으면 그 소리는 S3 에만 있다.
+        // S3 호출이라 잠그는 트랜잭션 밖에서 먼저 한다
+        sessionRepository.findActiveAbandoned(now.minus(window))
+            .forEach { audioIngestHandler.reconcileSession(it.sessionId) }
+        transactionTemplate.executeWithoutResult { closeAbandoned(now, window) }
+    }
+
+    private fun closeAbandoned(now: Instant, window: Duration) {
         // **회의 id 순으로 돈다.** 한 트랜잭션에서 회의를 여럿 잠그는 자리라, 순서가 없으면
         // 같은 회의 둘을 다른 순서로 잡는 다른 경로(연동)와 서로 물린다. 조회가 순서를
         // 보장하지 않으므로 여기서 정렬한다 — 전역 순서는 한 곳만 지켜서는 성립하지 않는다.
-        val stale = sessionRepository.findActiveStale(deadline).sortedBy { it.noteId }
+        val stale = sessionRepository.findActiveAbandoned(now.minus(window)).sortedBy { it.noteId }
         stale.forEach { ref ->
             val sessionId = ref.sessionId
             val note = noteRepository.findByIdForUpdate(ref.noteId) ?: return@forEach
             val session = sessionRepository.findByIdForUpdate(sessionId) ?: return@forEach
             if (note.meetingStatus == MeetingStatus.ENDED) return@forEach
-            // **stale 판정을 잠금 아래에서 다시 한다.** 목록은 잠그기 전에 떴다 — 그 사이
-            // 클라이언트가 돌아와 청크를 보내면 `lastChunkAt` 이 갱신되는데, 상태만 다시 보면
-            // 여전히 `ACTIVE` 라 **정상 녹음을 끊는다.** 잠글 것이 많을수록 이 창이 넓어진다.
-            // 조회의 `coalesce(lastChunkAt, startedAt) < deadline` 과 어긋나지 않게 도메인에 맡긴다.
-            if (!session.isStale(deadline)) return@forEach
+            // **판정을 잠금 아래에서 다시 한다.** 목록은 잠그기 전에 떴다 — 그 사이 브라우저가 다시 붙으면
+            // 리스가 갱신되는데, 상태만 다시 보면 여전히 `ACTIVE` 라 **정상 녹음을 끊는다.**
+            if (!session.isAbandoned(now, window)) return@forEach
 
             interruptHandler.interrupt(note, session, TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, now)
             log.warn(
-                "조각이 끊긴 전사 세션을 닫습니다: sessionId={}, noteId={}, lastChunkAt={}, staleAfter={}",
+                "버려진 전사 세션을 닫습니다: sessionId={}, noteId={}, leaseUntil={}, abandonAfter={}",
                 sessionId,
                 session.noteId,
-                session.lastChunkAt,
-                properties.watchdog.staleAfter,
+                session.leaseUntil,
+                window,
             )
         }
     }

@@ -11,6 +11,21 @@ interface TranscriptSegmentJpaRepository : JpaRepository<TranscriptSegment, Stri
     @Query("select coalesce(max(g.sequence), 0) from TranscriptSegment g where g.noteId = :noteId")
     fun maxSequence(noteId: String): Long
 
+    @Query("select max(g.endedAtMs) from TranscriptSegment g where g.transcriptionSessionId = :transcriptionSessionId")
+    fun maxEndedAtMs(transcriptionSessionId: String): Long?
+
+    @Query(
+        "select g from TranscriptSegment g where g.noteId = :noteId " +
+            "and g.transcriptionSessionId = :transcriptionSessionId " +
+            "and g.startedAtMs <= :toMs and g.endedAtMs > :fromMs",
+    )
+    fun findOverlapping(
+        noteId: String,
+        transcriptionSessionId: String,
+        fromMs: Long,
+        toMs: Long,
+    ): List<TranscriptSegment>
+
     fun findAllByNoteIdOrderByStartedAtMs(noteId: String): List<TranscriptSegment>
 
     fun findByNoteIdAndId(noteId: String, id: String): TranscriptSegment?

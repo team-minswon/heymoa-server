@@ -12,6 +12,7 @@ import com.heymoa.note.application.dto.QNoteRecordingMetricProjection
 import com.heymoa.note.domain.QNote.Companion.note
 import com.heymoa.note.domain.QNoteParticipant.Companion.noteParticipant
 import com.heymoa.project.domain.QProject.Companion.project
+import com.heymoa.transcription.domain.MeetingAxis
 import com.heymoa.transcription.domain.QTranscriptionSession.Companion.transcriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.heymoa.user.domain.QUser.Companion.user
@@ -20,7 +21,6 @@ import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.core.types.dsl.Expressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
-import java.time.Duration
 
 @Repository
 class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao {
@@ -129,6 +129,8 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
                 transcriptionSession.startedAt,
                 transcriptionSession.endedAt,
                 transcriptionSession.status,
+                transcriptionSession.captureSpanSamples,
+                transcriptionSession.sampleRate,
             ),
         )
         .from(transcriptionSession)
@@ -156,7 +158,7 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
     private fun NoteRecordingMetricProjection.recordedDurationMs(): Long {
         val started = startedAt ?: return 0
         val ended = endedAt ?: return 0
-        return Duration.between(started, ended).toMillis().coerceAtLeast(0)
+        return MeetingAxis.sessionLengthMs(started, ended, captureSpanSamples, sampleRate)
     }
 
     companion object {

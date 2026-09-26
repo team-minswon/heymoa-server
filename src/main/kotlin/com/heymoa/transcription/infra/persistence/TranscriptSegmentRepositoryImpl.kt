@@ -11,6 +11,17 @@ class TranscriptSegmentRepositoryImpl(private val transcriptSegmentJpaRepository
 
     override fun nextSequence(noteId: String): Long = transcriptSegmentJpaRepository.maxSequence(noteId) + 1
 
+    override fun maxEndedAtMs(transcriptionSessionId: String): Long? =
+        transcriptSegmentJpaRepository.maxEndedAtMs(transcriptionSessionId)
+
+    override fun findOverlapping(
+        noteId: String,
+        transcriptionSessionId: String,
+        fromMs: Long,
+        toMs: Long,
+    ): List<TranscriptSegment> =
+        transcriptSegmentJpaRepository.findOverlapping(noteId, transcriptionSessionId, fromMs, toMs)
+
     override fun findAllByNoteIdOrderByStartedAtMs(noteId: String): List<TranscriptSegment> =
         transcriptSegmentJpaRepository.findAllByNoteIdOrderByStartedAtMs(noteId)
 

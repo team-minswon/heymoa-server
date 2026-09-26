@@ -5,11 +5,9 @@ import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Query
 
 interface AudioObjectJpaRepository : JpaRepository<AudioObject, String> {
-    @Query(
-        "select coalesce(max(o.objectSeq), -1) from AudioObject o " +
-            "where o.transcriptionSessionId = :transcriptionSessionId",
-    )
-    fun maxObjectSeq(transcriptionSessionId: String): Int
+    fun findFirstByTranscriptionSessionIdOrderByFirstChunkSeqAsc(transcriptionSessionId: String): AudioObject?
+
+    fun findAllByTranscriptionSessionIdOrderByCaptureStartSamplesAsc(transcriptionSessionId: String): List<AudioObject>
 
     /**
      * 세션 순서 → 세션 안의 캡처 순서. 노트 하나의 오브젝트를 회의 축 순서로 세운다.

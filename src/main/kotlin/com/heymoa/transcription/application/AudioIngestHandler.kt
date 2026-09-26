@@ -1,120 +1,241 @@
 package com.heymoa.transcription.application
 
 import com.heymoa.transcription.domain.AudioObject
-import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.SessionAudioBuffer
 import com.heymoa.transcription.infra.TranscriptionMetrics
 import com.heymoa.transcription.infra.TranscriptionProperties
 import org.slf4j.LoggerFactory
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Component
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
  * 버퍼가 낸 오브젝트를 S3 에 올리고 행으로 남긴다 (APP-416).
  *
- * **세션 상태를 안 들고 있다.** 버퍼와 순번은 스트림 컨텍스트가 들고, 여기는 「이 바이트를
- * 이 자리에 남겨라」만 한다. 맵을 하나 더 두면 그 맵의 수명이 세션 수명과 어긋나는 순간이 생긴다.
+ * **ACK 의 근거는 S3 뿐이다.** 행은 뒤에서 남긴다 — DB 가 90초 페일오버하는 동안에도 소리는 올라가고
+ * ACK 가 나가야 브라우저가 버퍼를 비운다. 못 남긴 행은 줄에 두고 [retryPendingRows] 가 다시 남긴다.
+ * 줄은 메모리라 프로세스와 같이 죽는다. 그래서 행이 될 값을 오브젝트 메타데이터에 같이 싣고, [reconcileSession]·
+ * [reconcileNote] 가 S3 목록에서 되살린다.
+ *
+ * **주인 확인을 안 한다.** 키에 에포크가 들어가 있어 밀려난 부착의 쓰기가 새 부착의 것과 안 겹치고,
+ * 조립은 겹친 조각만 큰 에포크에서 쓴다([AudioObject.retain]).
  */
 @Component
 class AudioIngestHandler(
     private val store: AudioObjectStore,
     private val repository: AudioObjectRepository,
+    private val sessionRepository: TranscriptionSessionRepository,
     private val properties: TranscriptionProperties,
     private val metrics: TranscriptionMetrics,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    /** S3 에는 있는데 아직 행이 없는 오브젝트. 프로세스가 죽으면 사라진다 — [reconcileSession] 이 S3 에서 되살린다. */
+    private val pendingRows = ConcurrentLinkedQueue<RowDraft>()
+
     val enabled: Boolean get() = store.enabled
 
     fun newBuffer(): SessionAudioBuffer = SessionAudioBuffer(
-        limitBytes = properties.audio.bufferLimit.toBytes(),
+        flushBytes = properties.audio.flushBytes.toBytes(),
         flushInterval = properties.audio.flushInterval,
-        // ms 임계를 샘플로 옮긴다. 1 샘플 차이로 자르면 오브젝트가 파편화된다
-        captureJumpThresholdSamples =
-        properties.audio.captureJumpThreshold.toMillis() * CaptureContract.SAMPLE_RATE / 1_000L,
     )
 
-    fun nextObjectSeq(sessionId: String): Int = repository.nextObjectSeq(sessionId)
-
     /**
-     * 올리고 남긴다. 실패하면 **`null` 을 돌려주고 삼킨다** — 소리를 잃는 것은 열화지만 전사가
-     * 멈추는 것은 장애다. 잃은 자리는 `chunk_seq` 구멍으로 남아 `UPLOAD` 공백이 된다.
+     * S3 에 올린다. 올라갔으면 true — 그 조각까지 ACK 해도 된다. 행은 줄에만 넣는다 — [retryPendingRows] 가 남긴다.
      *
-     * 재시도는 SDK 가 한다(기본 3회·백오프). 여기서 큐를 따로 들지 않는 이유가 그것이다 —
-     * 순간적인 오류는 SDK 가 먹고, 지속되는 장애는 어차피 큐를 채우다 터진다.
+     * 재시도는 SDK 가 한다(기본 3회·백오프). false 면 부르는 쪽이 그 오브젝트를 들고 다시 부른다.
      */
-    fun ingest(
-        noteId: String,
-        sessionId: String,
-        objectSeq: Int,
-        pending: SessionAudioBuffer.PendingObject,
-    ): AudioObject? {
-        val key = objectKey(noteId, sessionId, objectSeq)
-        val checksum = sha256Hex(pending.audio)
-        return try {
-            when (store.put(key, pending.audio, checksum)) {
-                AudioObjectStore.PutOutcome.STORED, AudioObjectStore.PutOutcome.ALREADY_STORED -> Unit
-
-                AudioObjectStore.PutOutcome.CONFLICT -> {
-                    // 세션당 이 키를 쓰는 사람은 하나뿐이어야 한다. 여기 오면 그 전제가 깨진 것이다.
-                    log.error(
-                        "오디오 오브젝트 충돌 — 같은 키에 다른 내용이 있습니다: sessionId={}, key={}",
-                        sessionId,
-                        key,
-                    )
-                    metrics.audioObjectFailed()
-                    return null
-                }
+    fun put(noteId: String, sessionId: String, epoch: Int, pending: SessionAudioBuffer.PendingObject): Boolean {
+        val draft = RowDraft(
+            sessionId = sessionId,
+            epoch = epoch,
+            key = "notes/$noteId/sessions/$sessionId/$epoch-${pending.firstChunkSeq}.pcm",
+            checksum = sha256Hex(pending.audio),
+            bytes = pending.audio.size.toLong(),
+            firstChunkSeq = pending.firstChunkSeq,
+            lastChunkSeq = pending.lastChunkSeq,
+            captureStartSamples = pending.captureStartSamples,
+        )
+        val key = draft.key
+        try {
+            if (store.put(key, pending.audio, draft.checksum, draft.toMetadata()) ==
+                AudioObjectStore.PutOutcome.CONFLICT
+            ) {
+                // 키에 에포크와 첫 조각 번호가 들어간다. 같은 부착이 같은 번호로 다른 바이트를 썼다는 뜻이다.
+                log.error("오디오 오브젝트 충돌 — 같은 키에 다른 내용이 있습니다: sessionId={}, key={}", sessionId, key)
+                metrics.audioObjectFailed()
+                return false
             }
-            val saved = repository.save(
-                AudioObject.create(
-                    transcriptionSessionId = sessionId,
-                    objectSeq = objectSeq,
-                    s3Key = key,
-                    bytes = pending.audio.size.toLong(),
-                    checksum = checksum,
-                    firstChunkSeq = pending.firstChunkSeq,
-                    lastChunkSeq = pending.lastChunkSeq,
-                    captureStartSamples = pending.captureStartSamples,
-                ),
-            )
-            metrics.audioObjectStored(pending.audio.size)
-            log.debug(
-                "오디오 오브젝트 적재: sessionId={}, objectSeq={}, bytes={}, chunkSeq={}..{}",
-                sessionId,
-                objectSeq,
-                pending.audio.size,
-                pending.firstChunkSeq,
-                pending.lastChunkSeq,
-            )
-            saved
         } catch (exception: Exception) {
-            log.error(
-                "오디오 오브젝트 적재 실패: sessionId={}, objectSeq={}, bytes={}",
+            log.warn(
+                "오디오 오브젝트 적재 실패: sessionId={}, epoch={}, firstChunkSeq={}, bytes={}, exception={}",
                 sessionId,
-                objectSeq,
+                epoch,
+                pending.firstChunkSeq,
                 pending.audio.size,
-                exception,
+                exception.javaClass.simpleName,
             )
             metrics.audioObjectFailed()
-            null
+            return false
         }
+        metrics.audioObjectStored(pending.audio.size)
+        log.debug(
+            "오디오 오브젝트 적재: sessionId={}, epoch={}, bytes={}, chunkSeq={}..{}",
+            sessionId,
+            epoch,
+            pending.audio.size,
+            pending.firstChunkSeq,
+            pending.lastChunkSeq,
+        )
+        pendingRows.add(draft)
+        return true
     }
 
     /**
-     * `notes/{noteId}/` **하나가 삭제 뿌리다.** 노트를 지울 때 그 접두어만 쓸면 되고 나중에
-     * 무엇을 더 넣어도 삭제가 따라온다.
-     *
-     * 순번은 zero-padding 이다 — **S3 나열은 문자열 순서라** `10` 이 `9` 보다 앞에 온다.
-     * 6자리면 100만 개 = 8,300시간이라 한 세션이 절대 못 넘는다.
+     * S3 에는 있는데 행이 없는 오브젝트를 행으로 남긴다. ACK 는 S3 만 보고 나가므로 행을 남기기 전에 프로세스가
+     * 죽으면 그 소리는 합본에서 빠진다 — 좌표를 오브젝트 메타데이터에 같이 실어 두는 이유다.
+     * 부착·봉인·조립 전에 부른다. **트랜잭션 밖에서** 부른다(S3 호출이다). 실패는 삼킨다 — 부르는 쪽은 행만으로 간다.
      */
-    private fun objectKey(noteId: String, sessionId: String, objectSeq: Int): String =
-        "notes/$noteId/sessions/$sessionId/${objectSeq.toString().padStart(OBJECT_SEQ_PAD, '0')}.pcm"
+    fun reconcileSession(sessionId: String) {
+        if (!enabled) return
+        runReconcile(sessionId) {
+            val noteId = sessionRepository.findNoteIdById(sessionId) ?: return@runReconcile
+            reconcile(
+                "notes/$noteId/sessions/$sessionId/",
+                repository.findAllBySessionId(sessionId).mapTo(HashSet()) { it.s3Key },
+            )
+        }
+    }
+
+    fun reconcileNote(noteId: String) {
+        if (!enabled) return
+        runReconcile(noteId) {
+            reconcile(
+                "notes/$noteId/sessions/",
+                repository.findAllByNoteIdOrderByCapture(noteId).mapTo(HashSet()) { it.s3Key },
+            )
+        }
+    }
+
+    private fun runReconcile(target: String, action: () -> Unit) {
+        try {
+            action()
+        } catch (exception: Exception) {
+            log.warn("S3 와 오디오 행 맞추기 실패, 행만으로 계속합니다: target={}, exception={}", target, exception.javaClass.simpleName)
+        }
+    }
+
+    private fun reconcile(prefix: String, known: Set<String>) {
+        for (listed in store.list(prefix)) {
+            if (listed.key in known || !listed.key.endsWith(PCM_SUFFIX)) continue
+            val draft = RowDraft.of(listed, store.metadata(listed.key))
+            if (draft == null) {
+                log.warn("행이 없는데 좌표 메타데이터도 없는 오디오 오브젝트: key={}", listed.key)
+                continue
+            }
+            if (save(draft)) {
+                log.warn(
+                    "S3 에만 있던 오디오 오브젝트를 행으로 되살렸습니다: sessionId={}, epoch={}, chunkSeq={}..{}",
+                    draft.sessionId,
+                    draft.epoch,
+                    draft.firstChunkSeq,
+                    draft.lastChunkSeq,
+                )
+            }
+        }
+    }
+
+    /** 줄에 든 행을 남긴다. 하나라도 DB 에 못 닿으면 거기서 멈춘다 — 장애 중에 줄 길이만큼 기다리지 않는다. */
+    fun retryPendingRows() {
+        repeat(pendingRows.size) {
+            val draft = pendingRows.peek() ?: return
+            if (!save(draft)) return
+            pendingRows.remove(draft)
+        }
+    }
+
+    private fun save(draft: RowDraft): Boolean = try {
+        repository.save(draft.toEntity())
+        true
+    } catch (exception: DataIntegrityViolationException) {
+        // 커밋은 됐는데 응답 전에 끊긴 재시도다. 키가 유일하므로 같은 행이 이미 있다.
+        log.warn("오디오 오브젝트 행이 이미 있습니다: sessionId={}, key={}", draft.sessionId, draft.key)
+        true
+    } catch (exception: Exception) {
+        log.warn(
+            "오디오 오브젝트 행 저장 실패, 다시 남깁니다: sessionId={}, key={}, exception={}",
+            draft.sessionId,
+            draft.key,
+            exception.javaClass.simpleName,
+        )
+        false
+    }
+
+    private companion object {
+        const val PCM_SUFFIX = ".pcm"
+    }
 
     private fun sha256Hex(audio: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(audio).joinToString("") { "%02x".format(it) }
 
-    companion object {
-        private const val OBJECT_SEQ_PAD = 6
+    /** 실패한 엔티티를 다시 쓰지 않는다 — 저장이 한 번 id 를 매기면 두 번째 save 가 merge 로 바뀐다. */
+    private data class RowDraft(
+        val sessionId: String,
+        val epoch: Int,
+        val key: String,
+        val checksum: String,
+        val bytes: Long,
+        val firstChunkSeq: Int,
+        val lastChunkSeq: Int,
+        val captureStartSamples: Long,
+    ) {
+        fun toEntity(): AudioObject = AudioObject.create(
+            transcriptionSessionId = sessionId,
+            objectSeq = firstChunkSeq,
+            s3Key = key,
+            bytes = bytes,
+            checksum = checksum,
+            firstChunkSeq = firstChunkSeq,
+            lastChunkSeq = lastChunkSeq,
+            captureStartSamples = captureStartSamples,
+            epoch = epoch,
+        )
+
+        /** 행이 되는 값 전부. S3 키 이름에 붙는 사용자 메타데이터라 소문자·하이픈이다. */
+        fun toMetadata(): Map<String, String> = mapOf(
+            SESSION_ID to sessionId,
+            EPOCH to epoch.toString(),
+            FIRST_CHUNK_SEQ to firstChunkSeq.toString(),
+            LAST_CHUNK_SEQ to lastChunkSeq.toString(),
+            CAPTURE_START_SAMPLES to captureStartSamples.toString(),
+            BYTES to bytes.toString(),
+        )
+
+        companion object {
+            /** 메타데이터가 없거나(이 규약 전에 올린 것) 크기가 목록과 다르면 null. */
+            fun of(listed: AudioObjectStore.Listed, metadata: Map<String, String>?): RowDraft? {
+                metadata ?: return null
+                val bytes = metadata[BYTES]?.toLongOrNull() ?: return null
+                if (bytes != listed.bytes) return null
+                return RowDraft(
+                    sessionId = metadata[SESSION_ID] ?: return null,
+                    epoch = metadata[EPOCH]?.toIntOrNull() ?: return null,
+                    key = listed.key,
+                    checksum = metadata[AudioObjectStore.CHECKSUM_METADATA_KEY] ?: return null,
+                    bytes = bytes,
+                    firstChunkSeq = metadata[FIRST_CHUNK_SEQ]?.toIntOrNull() ?: return null,
+                    lastChunkSeq = metadata[LAST_CHUNK_SEQ]?.toIntOrNull() ?: return null,
+                    captureStartSamples = metadata[CAPTURE_START_SAMPLES]?.toLongOrNull() ?: return null,
+                )
+            }
+
+            const val SESSION_ID = "session-id"
+            const val EPOCH = "epoch"
+            const val FIRST_CHUNK_SEQ = "first-chunk-seq"
+            const val LAST_CHUNK_SEQ = "last-chunk-seq"
+            const val CAPTURE_START_SAMPLES = "capture-start-samples"
+            const val BYTES = "bytes"
+        }
     }
 }

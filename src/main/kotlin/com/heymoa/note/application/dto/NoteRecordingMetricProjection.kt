@@ -9,4 +9,6 @@ data class NoteRecordingMetricProjection @QueryProjection constructor(
     val startedAt: Instant?,
     val endedAt: Instant?,
     val status: TranscriptionSessionStatus,
+    val captureSpanSamples: Long?,
+    val sampleRate: Int?,
 )

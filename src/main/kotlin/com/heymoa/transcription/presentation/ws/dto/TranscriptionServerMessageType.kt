@@ -8,6 +8,8 @@ enum class TranscriptionServerMessageType(@get:JsonValue val value: String) {
     FINAL("final"),
     ACK("ack"),
     CAPTURE_STATE("capture_state"),
+    REATTACH("reattach"),
+    SUPERSEDED("superseded"),
     COMPLETED("completed"),
     ERROR("error"),
 }

@@ -1,7 +1,17 @@
 package com.heymoa.transcription.application.dto
 
 sealed interface TranscriptionStreamEvent {
-    data class Connected(val sessionId: String) : TranscriptionStreamEvent
+    /**
+     * 부착마다 나간다. [durableThroughSeq] 까지는 S3 에 있으니 브라우저는 그 다음 조각부터 다시 보낸다.
+     * 아무것도 없으면 `-1`.
+     */
+    data class Connected(val sessionId: String, val epoch: Int, val durableThroughSeq: Int) : TranscriptionStreamEvent
+
+    /** 이 서버가 곧 내려간다. 브라우저는 [delayMs] 뒤 같은 세션에 다시 붙는다. */
+    data class Reattach(val delayMs: Int, val reason: String) : TranscriptionStreamEvent
+
+    /** 이 세션에 더 새 부착이 붙었다. 이 소켓은 이 말 뒤에 닫힌다. 브라우저는 다시 붙지 않는다. */
+    data class Superseded(val sessionId: String) : TranscriptionStreamEvent
 
     /** 본문이 두 토막인 근거는 `UtteranceAccumulator.AcceptResult` 에 있다. */
     data class Partial(val utteranceId: String, val confirmedText: String, val pendingText: String) :
@@ -19,7 +29,8 @@ sealed interface TranscriptionStreamEvent {
     ) : TranscriptionStreamEvent
 
     /**
-     * [throughChunkSeq] 까지 **내구 쓰기가 끝났다** (APP-416). 누적값이라 조각마다 안 보내도 된다.
+     * [throughChunkSeq] 까지 **S3 쓰기가 끝났다** (APP-416). 누적값이라 조각마다 안 보내도 된다.
+     * 앞 조각이 못 올라갔으면 뒤 조각이 올라가도 넘지 않는다.
      *
      * 소리의 내구성만 증명한다 — 그 구간의 전사가 저장됐다는 뜻이 아니다.
      */
@@ -57,7 +68,7 @@ sealed interface TranscriptionStreamEvent {
 
         /**
          * 이 세션은 더 이상 연결할 수 있는 상태가 아니다 — 이미 닫혔거나, 회의가 끝났거나,
-         * 다른 탭이 먼저 붙었다. 재시도해도 같다.
+         * 다른 기기가 리스를 쥐고 녹음 중이다. 재시도해도 같다.
          */
         SESSION_NOT_CONNECTABLE,
     }

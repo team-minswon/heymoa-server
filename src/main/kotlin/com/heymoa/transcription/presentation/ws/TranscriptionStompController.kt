@@ -1,9 +1,11 @@
 package com.heymoa.transcription.presentation.ws
 
 import com.heymoa.common.domain.BaseException
+import com.heymoa.transcription.application.TranscriptionAttachmentSink
 import com.heymoa.transcription.application.TranscriptionStreamHandler
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.application.exception.NotSessionOwnerException
+import com.heymoa.transcription.application.exception.SessionHeldByAnotherDeviceException
 import com.heymoa.transcription.presentation.ws.dto.TranscriptionServerMessage
 import org.slf4j.LoggerFactory
 import org.springframework.context.event.EventListener
@@ -24,15 +26,24 @@ import java.util.concurrent.ConcurrentHashMap
 class TranscriptionStompController(
     private val streamHandler: TranscriptionStreamHandler,
     private val messagingTemplate: SimpMessagingTemplate,
+    private val socketRegistry: TranscriptionSocketRegistry,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
     private val connections = ConcurrentHashMap<String, Connection>()
 
+    /**
+     * 붙는다. 같은 사용자가 같은 세션에 다시 붙으면 새 쪽이 이기고 옛 소켓은 `superseded` 를 받고 닫힌다.
+     *
+     * `clientInstanceId` 는 이 SEND 프레임의 헤더다. 다른 기기가 녹음 중인지 가르는 데만 쓴다.
+     * `resendFromSeq` 는 브라우저가 아직 들고 있는 가장 앞 번호다. 그 앞은 브라우저가 이미 지웠다.
+     */
     @MessageMapping("/transcription-sessions/{sessionId}/connect")
     fun connect(
         @DestinationVariable sessionId: String,
         @Header(SimpMessageHeaderAccessor.SESSION_ID_HEADER) stompSessionId: String,
         @Header("reply-id") replyId: String,
+        @Header(CLIENT_INSTANCE_ID_HEADER, required = false) clientInstanceId: String?,
+        @Header(RESEND_FROM_SEQ_HEADER, required = false) resendFromSeq: String?,
         principal: Principal,
     ) {
         val normalizedReplyId = UUID.fromString(replyId).toString()
@@ -46,29 +57,24 @@ class TranscriptionStompController(
                 existing.transcriptionSessionId,
                 sessionId,
             )
-            streamHandler.clientProtocolError(existing.transcriptionSessionId)
+            streamHandler.clientProtocolError(existing.transcriptionSessionId, stompSessionId)
             return
         }
 
-        log.debug(
-            "전사 STOMP session 바인딩: sessionId={}, stompSessionId={}, userId={}",
-            sessionId,
-            stompSessionId,
-            principal.name,
-        )
         try {
-            streamHandler.connect(principal.name, sessionId) { event ->
-                send(connection, event)
-                val isTerminal = event is TranscriptionStreamEvent.Completed || event is TranscriptionStreamEvent.Error
-                if (isTerminal) {
-                    connections.remove(stompSessionId, connection)
-                }
-            }
+            streamHandler.attach(
+                principal.name,
+                sessionId,
+                clientInstanceId?.takeIf { it.isNotBlank() }?.take(CLIENT_INSTANCE_ID_MAX_LENGTH),
+                resendFromSeq?.toIntOrNull()?.takeIf { it >= 0 },
+                stompSessionId,
+                SocketSink(connection),
+            )
         } catch (exception: Exception) {
             connections.remove(stompSessionId, connection)
             if (exception is BaseException) {
                 log.warn(
-                    "전사 STOMP 초기화 거절: userId={}, sessionId={}, stompSessionId={}, exception={}",
+                    "전사 STOMP 부착 거절: userId={}, sessionId={}, stompSessionId={}, exception={}",
                     principal.name,
                     sessionId,
                     stompSessionId,
@@ -76,20 +82,24 @@ class TranscriptionStompController(
                 )
             } else {
                 log.error(
-                    "전사 STOMP 초기화 실패: userId={}, sessionId={}, stompSessionId={}",
+                    "전사 STOMP 부착 실패: userId={}, sessionId={}, stompSessionId={}",
                     principal.name,
                     sessionId,
                     stompSessionId,
                     exception,
                 )
             }
-            // **거절과 장애를 가른다.** 전에는 전부 `STT_CONNECTION_FAILED` 로 나가서, 화면이
-            // 「업체가 죽었다」로 읽고 재연결을 돌았다 — 원리적으로 안 되는 거절인데도.
+            // 거절과 장애를 가른다. 거절을 장애 코드로 내면 화면이 원리적으로 안 되는 재연결을 돈다
             send(connection, errorFor(exception))
         }
     }
 
     private fun errorFor(exception: Exception): TranscriptionStreamEvent.Error = when (exception) {
+        is SessionHeldByAnotherDeviceException -> TranscriptionStreamEvent.Error(
+            TranscriptionStreamEvent.Code.SESSION_NOT_CONNECTABLE,
+            "다른 기기에서 녹음 중입니다.",
+        )
+
         is NotSessionOwnerException -> TranscriptionStreamEvent.Error(
             TranscriptionStreamEvent.Code.NOT_SESSION_OWNER,
             "이 녹음을 시작한 기기에서만 조작할 수 있습니다.",
@@ -136,10 +146,14 @@ class TranscriptionStompController(
                     chunkSeq,
                     captureSamples,
                 )
-                streamHandler.invalidAudioFrame(sessionId, "chunkSeq=$chunkSeq, captureSamples=$captureSamples")
+                streamHandler.invalidAudioFrame(
+                    sessionId,
+                    stompSessionId,
+                    "chunkSeq=$chunkSeq, captureSamples=$captureSamples",
+                )
                 return@withBoundConnection
             }
-            streamHandler.receiveAudio(sessionId, position.first, position.second, payload)
+            streamHandler.receiveAudio(sessionId, stompSessionId, position.first, position.second, payload)
         }
     }
 
@@ -156,7 +170,7 @@ class TranscriptionStompController(
         @Payload(required = false) command: StopCommand?,
     ) {
         withBoundConnection(stompSessionId, sessionId) {
-            streamHandler.stop(sessionId, command?.finalChunkSeq ?: NO_CHUNK_SENT)
+            streamHandler.stop(sessionId, stompSessionId, command?.finalChunkSeq ?: NO_CHUNK_SENT)
         }
     }
 
@@ -180,7 +194,7 @@ class TranscriptionStompController(
             connection.transcriptionSessionId,
             stompSessionId,
         )
-        streamHandler.disconnect(connection.transcriptionSessionId)
+        streamHandler.detach(connection.transcriptionSessionId, stompSessionId)
     }
 
     private fun withBoundConnection(stompSessionId: String, transcriptionSessionId: String, action: () -> Unit) {
@@ -192,7 +206,7 @@ class TranscriptionStompController(
                 connection.transcriptionSessionId,
                 transcriptionSessionId,
             )
-            streamHandler.clientProtocolError(connection.transcriptionSessionId)
+            streamHandler.clientProtocolError(connection.transcriptionSessionId, stompSessionId)
             return
         }
         action()
@@ -218,11 +232,27 @@ class TranscriptionStompController(
     /** `type` 은 web 이 싣지만 서버는 destination 으로 이미 안다. 받아만 두고 안 쓴다. */
     data class StopCommand(val type: String? = null, val finalChunkSeq: Int = NO_CHUNK_SENT)
 
+    private inner class SocketSink(private val connection: Connection) : TranscriptionAttachmentSink {
+        override fun emit(event: TranscriptionStreamEvent) {
+            send(connection, event)
+        }
+
+        override fun close() {
+            connections.remove(connection.stompSessionId, connection)
+            socketRegistry.close(connection.stompSessionId)
+        }
+    }
+
     private data class Connection(val transcriptionSessionId: String, val stompSessionId: String, val replyId: String)
 
     companion object {
         private const val CHUNK_SEQ_HEADER = "chunkSeq"
         private const val CAPTURE_SAMPLES_HEADER = "captureSamples"
+        private const val CLIENT_INSTANCE_ID_HEADER = "clientInstanceId"
+        private const val RESEND_FROM_SEQ_HEADER = "resendFromSeq"
+
+        /** DB 열 폭. */
+        private const val CLIENT_INSTANCE_ID_MAX_LENGTH = 64
 
         /** 조각을 하나도 못 보냈다. 봉인이 이 값으로 「보낸 것이 없다」를 안다. */
         const val NO_CHUNK_SENT = -1

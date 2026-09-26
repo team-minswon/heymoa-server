@@ -16,8 +16,8 @@ class SchedulingConfig {
      * 두 스레드를 문다. 남은 짧은 주기 작업들과, 분석 apply 마다 이 풀에 얹히는 kick 이
      * 그 뒤에 서지 않아야 한다.
      *
-     * 늦으면 **외부 상한을 넘겨 사용자 작업이 끊기는** 것은 이 풀에 두지 않는다. keepalive 가
-     * 그래서 전용 풀로 나갔다 (`TranscriptionKeepaliveSchedulerConfig`).
+     * 늦으면 **사용자 작업이 끊기는** 것은 이 풀에 두지 않는다. 전사 리스가
+     * 그래서 전용 풀로 나갔다 (`TranscriptionLeaseSchedulerConfig`).
      */
     @Bean("taskScheduler")
     fun applicationTaskScheduler(): ThreadPoolTaskScheduler = ThreadPoolTaskScheduler().apply {

@@ -17,7 +17,19 @@ interface AudioObjectStore {
      * 세션당 이 키를 쓰는 사람은 하나뿐이라 [PutOutcome.CONFLICT] 는 정상 흐름에 없다.
      * 재시도가 아닌 충돌이 나오면 그것은 **버그 신호**다.
      */
-    fun put(key: String, audio: ByteArray, checksum: String): PutOutcome
+    fun put(key: String, audio: ByteArray, checksum: String, metadata: Map<String, String> = emptyMap()): PutOutcome
+
+    /** [prefix] 아래 오브젝트 전부. */
+    fun list(prefix: String): List<Listed>
+
+    /** 올릴 때 실은 메타데이터([CHECKSUM_METADATA_KEY] 포함). 없는 키면 null. */
+    fun metadata(key: String): Map<String, String>?
+
+    data class Listed(val key: String, val bytes: Long)
+
+    companion object {
+        const val CHECKSUM_METADATA_KEY = "sha256"
+    }
 
     enum class PutOutcome {
         /** 새로 올렸다. */

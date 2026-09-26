@@ -49,7 +49,12 @@ class S3AudioObjectStore(properties: TranscriptionProperties) : AudioObjectStore
         client?.close()
     }
 
-    override fun put(key: String, audio: ByteArray, checksum: String): AudioObjectStore.PutOutcome {
+    override fun put(
+        key: String,
+        audio: ByteArray,
+        checksum: String,
+        metadata: Map<String, String>,
+    ): AudioObjectStore.PutOutcome {
         val s3 = requireNotNull(client) { "적재가 꺼진 상태에서 오디오 오브젝트를 올릴 수 없습니다." }
         return try {
             s3.putObject(
@@ -59,7 +64,7 @@ class S3AudioObjectStore(properties: TranscriptionProperties) : AudioObjectStore
                         .contentType(PCM_CONTENT_TYPE)
                         // 조건부 쓰기. 이미 있으면 412 로 튕긴다
                         .ifNoneMatch("*")
-                        .metadata(mapOf(CHECKSUM_METADATA_KEY to checksum))
+                        .metadata(metadata + (AudioObjectStore.CHECKSUM_METADATA_KEY to checksum))
                 },
                 RequestBody.fromBytes(audio),
             )
@@ -76,8 +81,24 @@ class S3AudioObjectStore(properties: TranscriptionProperties) : AudioObjectStore
         }
     }
 
+    override fun list(prefix: String): List<AudioObjectStore.Listed> {
+        val s3 = requireNotNull(client) { "적재가 꺼진 상태에서 오디오 오브젝트를 나열할 수 없습니다." }
+        return s3.listObjectsV2Paginator { it.bucket(bucket).prefix(prefix) }
+            .contents()
+            .map { AudioObjectStore.Listed(it.key(), it.size()) }
+    }
+
+    override fun metadata(key: String): Map<String, String>? {
+        val s3 = requireNotNull(client) { "적재가 꺼진 상태에서 오디오 오브젝트를 조회할 수 없습니다." }
+        return try {
+            s3.headObject { it.bucket(bucket).key(key) }.metadata()
+        } catch (_: NoSuchKeyException) {
+            null
+        }
+    }
+
     private fun storedChecksum(s3: S3Client, key: String): String? = try {
-        s3.headObject { it.bucket(bucket).key(key) }.metadata()[CHECKSUM_METADATA_KEY]
+        s3.headObject { it.bucket(bucket).key(key) }.metadata()[AudioObjectStore.CHECKSUM_METADATA_KEY]
     } catch (exception: NoSuchKeyException) {
         // 412 를 받고 곧바로 조회했는데 없다 — 그 사이에 지워졌다. 다른 내용으로 친다.
         log.warn("오디오 오브젝트 412 뒤 조회 실패: key={}", key, exception)
@@ -86,7 +107,6 @@ class S3AudioObjectStore(properties: TranscriptionProperties) : AudioObjectStore
 
     companion object {
         private const val PCM_CONTENT_TYPE = "audio/L16"
-        private const val CHECKSUM_METADATA_KEY = "sha256"
         private const val HTTP_PRECONDITION_FAILED = 412
     }
 }

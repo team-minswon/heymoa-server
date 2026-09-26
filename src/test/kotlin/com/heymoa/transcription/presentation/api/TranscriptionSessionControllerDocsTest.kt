@@ -18,6 +18,7 @@ import com.heymoa.transcription.application.GetCurrentTranscriptionSessionServic
 import com.heymoa.transcription.application.GetTranscriptionSessionService
 import com.heymoa.transcription.application.StartTranscriptionSessionService
 import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
+import com.heymoa.transcription.application.dto.StartedTranscriptionSession
 import com.heymoa.transcription.application.dto.TranscriptionSessionResult
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
@@ -58,7 +59,7 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `전사 세션을 시작한다`() {
-        every { startService(startCommand()) } returns readySessionResult()
+        every { startService(startCommand()) } returns StartedTranscriptionSession(readySessionResult(), created = true)
 
         performStart()
             .andExpect(status().isCreated)
@@ -87,6 +88,37 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
             )
 
         verify(exactly = 1) { startService(startCommand()) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `같은 사용자의 열린 세션이 있으면 새로 만들지 않고 그 세션을 돌려준다`() {
+        every { startService(startCommand()) } returns
+            StartedTranscriptionSession(readySessionResult(), created = false)
+
+        performStart()
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.sessionId").value(DocsFixtures.SESSION_ID))
+            .andDo(
+                document(
+                    identifier = "startTranscriptionSession_Reused",
+                    resourceDetails = transcriptionResource(
+                        "전사 세션 시작",
+                        "같은 사용자의 READY 세션이 이 노트에 이미 열려 있으면 새로 만들지 않고 그 세션을 200으로 돌려준다. " +
+                            "같은 사용자의 ACTIVE 세션은 리스가 살아 있으면 409, 식었으면 봉인해 닫고 새로 만든다(201). " +
+                            "끊긴 녹음을 잇는 길은 STOMP 부착이다. 다른 사용자의 세션이 열려 있으면 409다.",
+                        responseSchema = "StartTranscriptionSessionResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(noteIdParameter()),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                *sessionResponseFields("data", nullTimestamps = true).toTypedArray(),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
     }
 
     @Test
