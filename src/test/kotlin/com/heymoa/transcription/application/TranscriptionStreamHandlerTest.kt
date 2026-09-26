@@ -1100,6 +1100,38 @@ class TranscriptionStreamHandlerTest :
                 fixture.gaps.filter { it.kind == TranscriptGap.Kind.NOT_SENT } shouldBe emptyList()
             }
 
+            // 새 부착을 만든 뒤에도 옛 갈래는 finish 로 줄에 남은 것을 마저 보낸다
+            it("새 부착이 붙은 뒤 옛 갈래가 마저 보낸 번호도 새 갈래로 안 보낸다") {
+                val fixture = fixture()
+                val streams = Streams(fixture)
+                val sending = CountDownLatch(1)
+                val release = CountDownLatch(1)
+                var sent = 0
+                every { streams.old.sendAudio(any()) } answers {
+                    if (++sent == 5) {
+                        sending.countDown()
+                        release.await(5, TimeUnit.SECONDS)
+                    }
+                }
+                every { streams.old.finish() } answers
+                    { streams.callbacks[0](SonioxRealtimeTranscriptionEvent.Finished) }
+                fixture.attach()
+                (0..4).forEach { fixture.frame(it) }
+                sending.await(3, TimeUnit.SECONDS) shouldBe true
+
+                streams.reattach()
+                release.countDown()
+                // finish 는 줄을 비운 뒤라 4 가 적힌 뒤다
+                verify(timeout = 3_000) { streams.old.finish() }
+                listOf(3, 4, 5, 6).forEach { fixture.frame(it, "socket-2") }
+                fixture.handler.renewLeases()
+
+                verify(timeout = 1_000, exactly = 2) { streams.new.sendAudio(any()) }
+                Thread.sleep(200)
+                verify(exactly = 2) { streams.new.sendAudio(any()) }
+                fixture.gaps.filter { it.kind == TranscriptGap.Kind.NOT_SENT } shouldBe emptyList()
+            }
+
             it("옛 갈래의 finish 가 시간 초과면 그 구간은 UNANSWERED 로 남는다") {
                 val fixture = fixture()
                 val streams = Streams(fixture)
@@ -1253,6 +1285,25 @@ class TranscriptionStreamHandlerTest :
                     listOf("sessionId=$sessionId", "epoch=2", "kind=not_sent", "fromMs=700", "toMs=1000")
                         .forEach { key -> withClue(line) { line.contains(key) shouldBe true } }
                 }
+            }
+
+            // 49c7750d 회귀. 이 부착의 실시간 조각이 먼저 업체로 가면 그보다 앞 번호의 밀린 조각이 공백 없이 사라졌다
+            it("이 부착의 실시간 조각이 업체로 간 뒤 온 밀린 조각도 NOT_SENT 로 남긴다") {
+                val fixture = fixture(
+                    attached = AttachedTranscriptionSession(sessionId, noteId, 2, 0, 4, 0, transcribedThroughMs = 700),
+                )
+                fixture.attach()
+                fixture.frame(10)
+                fixture.frame(11)
+                // 갈래는 한 줄로 보낸다. 11 을 보냈으면 10 은 이미 보낸 것으로 적혔다
+                verify(timeout = 1_000, exactly = 2) { fixture.connection.sendAudio(any()) }
+
+                (5..9).forEach { fixture.frame(it) }
+                fixture.handler.renewLeases()
+
+                fixture.gaps.map { Triple(it.kind, it.startedAtMs, it.endedAtMs) } shouldContainExactly
+                    listOf(Triple(TranscriptGap.Kind.NOT_SENT, 700L, 1_000L))
+                verify(exactly = 2) { fixture.connection.sendAudio(any()) }
             }
 
             it("부착이 끝날 때 아직 안 쓴 공백을 쓴다") {
@@ -1604,7 +1655,10 @@ class TranscriptionStreamHandlerTest :
                     }
                     return capture.also { capture += 1_600 }
                 }
-                (0..59).forEach { probe.send(it, next(it)) }
+                // 한꺼번에 넣으면 부하 중 갈래가 밀려 3초 넘은 앞쪽(f25)을 따라잡기가 버린다(D-09)
+                (0..29).forEach { probe.send(it, next(it)) }
+                eventually { probe.streams.firstOrNull()?.contains(29) == true }
+                (30..59).forEach { probe.send(it, next(it)) }
                 eventually { probe.streams.firstOrNull()?.contains(59) == true }
                 probe.fixture.handler.detach(sessionId, "socket-1")
                 eventually { probe.stored.any { it.lastChunkSeq == 59 } }

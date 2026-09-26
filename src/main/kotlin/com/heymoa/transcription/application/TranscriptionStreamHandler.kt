@@ -62,12 +62,14 @@ class TranscriptionStreamHandler(
     private val draining = AtomicBoolean()
 
     /**
-     * 세션마다 이 인스턴스의 업체 갈래가 보낸 가장 큰 조각 번호. 부착이 떨어져도 남는다 — 옛 갈래는 finish 로
-     * 그 소리를 마무리하거나 못 답한 구간을 UNANSWERED 로 남기므로, 새 부착이 다시 보내면 같은 말이 두 번 저장된다.
-     * 세션이 이 인스턴스에서 끝날 때 지운다.
+     * 세션마다, 에포크마다 이 인스턴스의 업체 갈래가 보낸 가장 큰 조각 번호. 부착이 떨어져도 남는다 — 옛 갈래는
+     * finish 로 그 소리를 마무리하거나 못 답한 구간을 UNANSWERED 로 남기므로, 새 부착이 다시 보내면 같은 말이 두 번
+     * 저장된다. 에포크로 나누는 까닭은 부착 자신이 보낸 번호를 빼기 위해서다 — 넣으면 자기 실시간 조각보다 앞선 밀린
+     * 조각이 NOT_SENT 없이 사라진다. 부착 시점 스냅샷이 아닌 까닭은 옛 갈래가 새 부착 뒤에도 finish 로 줄을 마저
+     * 보내서다. 세션이 이 인스턴스에서 끝날 때 지운다.
      */
     // ponytail: 인스턴스 메모리라 다른 서버로 다시 붙으면 모른다(transcribedThroughMs 만 막는다). 넘기려면 Valkey 에 둔다
-    private val providerSentThrough = ConcurrentHashMap<String, Int>()
+    private val providerSentThrough = ConcurrentHashMap<String, ConcurrentHashMap<Int, Int>>()
 
     /**
      * 붙는다. 같은 세션의 옛 부착이 이 인스턴스에 있으면 곧바로 밀어낸다(다른 인스턴스면 5초 안에 스스로 안다).
@@ -671,7 +673,7 @@ class TranscriptionStreamHandler(
             val transcribedThrough = transcribedThroughMs ?: Long.MIN_VALUE
             if (endMs <= transcribedThrough) return true
             // 이 서버의 옛 갈래가 이미 보낸 소리다. 그 갈래가 finish 로 받아 적거나 UNANSWERED 로 남긴다
-            if (chunkSeq <= (providerSentThrough[sessionId] ?: -1)) return true
+            if (chunkSeq <= priorSentThrough()) return true
             if (late) {
                 gaps.add(TranscriptGap.Kind.NOT_SENT, maxOf(meetingMsOf(captureSamples), transcribedThrough), endMs)
             } else {
@@ -741,8 +743,11 @@ class TranscriptionStreamHandler(
         override fun onGap(kind: TranscriptGap.Kind, fromMs: Long, toMs: Long) = gaps.add(kind, fromMs, toMs)
 
         override fun onSent(chunkSeq: Int) {
-            providerSentThrough.merge(sessionId, chunkSeq, ::maxOf)
+            providerSentThrough.computeIfAbsent(sessionId) { ConcurrentHashMap() }.merge(epoch, chunkSeq, ::maxOf)
         }
+
+        private fun priorSentThrough(): Int =
+            providerSentThrough[sessionId]?.filterKeys { it < epoch }?.values?.maxOrNull() ?: -1
 
         override fun onStreamEnded(toMeetingMs: (Long) -> Long) {
             // `<end>` 없이 끊긴 스트림의 확정 토큰을 옛 시계로 낸다. 버리면 이어 말한 사람의 말이 통째로 사라진다
