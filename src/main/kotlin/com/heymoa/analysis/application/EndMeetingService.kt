@@ -16,7 +16,7 @@ import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
-import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 
 @Service
@@ -29,6 +29,7 @@ class EndMeetingService(
     private val openSessionCleanupHandler: OpenTranscriptionSessionCleanupHandler,
     private val eventPublisher: ApplicationEventPublisher,
     private val clock: Clock,
+    private val transactionTemplate: TransactionTemplate,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -40,8 +41,13 @@ class EndMeetingService(
      * 조립에 SELECT 셋이 는다(시작자·세션 집계·참여자). 「추가 조회 0」이 아니다 —
      * 대신 화면이 종료 직후 노트를 다시 받던 왕복이 사라지고, 무엇보다 **지어낸 값이 사라진다.**
      */
-    @Transactional
     operator fun invoke(userId: String, noteId: String): NoteResult {
+        // 끊긴 녹음을 종료가 봉인할 때를 위해 S3 를 먼저 맞춘다. S3 호출이라 잠그는 트랜잭션 밖이다
+        openSessionCleanupHandler.reconcileStreamlessSession(noteId)
+        return requireNotNull(transactionTemplate.execute { end(userId, noteId) })
+    }
+
+    private fun end(userId: String, noteId: String): NoteResult {
         val (note, project) = noteAccessHandler.requireNoteWithProjectForUpdate(userId, noteId)
         if (note.meetingStatus == MeetingStatus.ENDED) {
             throw MeetingAlreadyEndedException()

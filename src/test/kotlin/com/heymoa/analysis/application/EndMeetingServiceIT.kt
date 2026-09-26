@@ -6,6 +6,11 @@ import com.heymoa.analysis.application.exception.MeetingRecordingException
 import com.heymoa.analysis.domain.MeetingAnalysisFlowStatus
 import com.heymoa.diarization.application.DiarizationJobRepository
 import com.heymoa.note.application.GetNoteService
+import com.heymoa.note.application.MeetingStarterHandler
+import com.heymoa.note.application.NoteAccessHandler
+import com.heymoa.note.application.NoteParticipantHandler
+import com.heymoa.note.application.NoteQueryDao
+import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.MeetingStatus
@@ -16,22 +21,32 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.support.log.LogCapture
+import com.heymoa.transcription.application.AudioIngestHandler
+import com.heymoa.transcription.application.AudioObjectRepository
+import com.heymoa.transcription.application.AudioObjectStore
+import com.heymoa.transcription.application.InterruptOpenTranscriptionSessionHandler
 import com.heymoa.transcription.application.OpenTranscriptionSessionCleanupHandler
 import com.heymoa.transcription.application.SettleTimedOutMeetingAudioHandler
 import com.heymoa.transcription.application.TranscriptionSessionLifecycleHandler
+import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
+import com.heymoa.transcription.domain.SessionAudioBuffer
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
+import com.heymoa.transcription.infra.TranscriptionMetrics
+import com.heymoa.transcription.infra.TranscriptionProperties
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import com.heymoa.transcription.presentation.scheduler.SettleTimedOutMeetingAudioScheduler
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.test.context.event.ApplicationEvents
 import org.springframework.test.context.event.RecordApplicationEvents
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 import java.time.temporal.ChronoUnit
 import java.util.concurrent.Callable
@@ -54,6 +69,17 @@ class EndMeetingServiceIT(
     private val noteJpaRepository: NoteJpaRepository,
     private val fixtures: Fixtures,
     private val clock: Clock,
+    private val noteAccessHandler: NoteAccessHandler,
+    private val meetingStarterHandler: MeetingStarterHandler,
+    private val noteParticipantHandler: NoteParticipantHandler,
+    private val noteQueryDao: NoteQueryDao,
+    private val noteRepository: NoteRepository,
+    private val eventPublisher: ApplicationEventPublisher,
+    private val interruptHandler: InterruptOpenTranscriptionSessionHandler,
+    private val sessionRepository: TranscriptionSessionRepository,
+    private val audioObjectRepository: AudioObjectRepository,
+    private val transcriptionProperties: TranscriptionProperties,
+    private val transactionTemplate: TransactionTemplate,
 ) : AbstractIntegrationTest() {
     @Autowired
     private lateinit var applicationEvents: ApplicationEvents
@@ -153,6 +179,92 @@ class EndMeetingServiceIT(
             "leaseAgeMs=20",
         )
     }
+
+    /**
+     * 녹음하던 서버가 S3 에 올리고 ACK 한 뒤, 행을 남기기 전에 죽었다. 워치독(60초)보다 회의 종료가 먼저 오면
+     * 종료가 봉인한다 — 행만 세면 소리 0 으로 굳고 `audioRetained=false` 라 화자 분리 잡이 영영 안 생긴다.
+     */
+    @Test
+    fun `리스가 식은 세션의 소리가 S3 에만 있어도 종료가 그 소리로 봉인하고 화자 분리 잡을 만든다`() {
+        val fixture = fixtures.memberWithNote()
+        val noteId = requireNotNull(fixture.note.id)
+        startMeeting(fixture)
+        val session = sessionJpaRepository.saveAndFlush(
+            TranscriptionSession.create(noteId, requireNotNull(fixture.user.id), clock.instant().plusSeconds(60))
+                .also {
+                    it.activate(clock.instant().minusSeconds(40), 0, CaptureContract.SAMPLE_RATE, 1)
+                    it.attach("tab-a", clock.instant().minusSeconds(20))
+                },
+        )
+        val sessionId = requireNotNull(session.id)
+        val store = InMemoryAudioObjectStore()
+        val samples = 16_000
+        assertThat(
+            audioIngest(store).put(
+                noteId,
+                sessionId,
+                1,
+                SessionAudioBuffer.PendingObject(0, 0, 9, ByteArray(samples * CaptureContract.BYTES_PER_SAMPLE)),
+            ),
+        ).isTrue()
+
+        endMeetingService(audioIngest(store))(requireNotNull(fixture.user.id), noteId)
+
+        val sealed = sessionJpaRepository.findById(sessionId).orElseThrow()
+        assertThat(sealed.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
+        assertThat(sealed.audioSamples).isEqualTo(samples.toLong())
+        assertThat(findNote(fixture).audioRetained).isTrue()
+        assertThat(applicationEvents.stream(NoteRecordingStoppedEvent::class.java).map { it.noteId })
+            .containsExactly(noteId)
+        assertThat(diarizationJobRepository.findByNoteId(noteId)).isNotNull()
+    }
+
+    /** 테스트 컨텍스트는 적재가 꺼져 있다. S3 만 가짜로 두고 나머지는 진짜 빈으로 조립한다 — `@MockkBean` 은 컨텍스트를 가른다. */
+    private class InMemoryAudioObjectStore : AudioObjectStore {
+        private val objects = mutableMapOf<String, Pair<Long, Map<String, String>>>()
+        override val enabled = true
+
+        override fun put(
+            key: String,
+            audio: ByteArray,
+            checksum: String,
+            metadata: Map<String, String>,
+        ): AudioObjectStore.PutOutcome {
+            objects[key] = audio.size.toLong() to metadata + (AudioObjectStore.CHECKSUM_METADATA_KEY to checksum)
+            return AudioObjectStore.PutOutcome.STORED
+        }
+
+        override fun list(prefix: String) =
+            objects.filterKeys { it.startsWith(prefix) }.map { AudioObjectStore.Listed(it.key, it.value.first) }
+
+        override fun metadata(key: String) = objects[key]?.second
+    }
+
+    private fun audioIngest(store: AudioObjectStore) = AudioIngestHandler(
+        store,
+        audioObjectRepository,
+        sessionRepository,
+        transcriptionProperties,
+        TranscriptionMetrics(),
+    )
+
+    private fun endMeetingService(audioIngest: AudioIngestHandler) = EndMeetingService(
+        noteAccessHandler,
+        meetingStarterHandler,
+        noteParticipantHandler,
+        noteQueryDao,
+        noteRepository,
+        OpenTranscriptionSessionCleanupHandler(
+            sessionRepository,
+            interruptHandler,
+            clock,
+            audioIngest,
+            transcriptionProperties,
+        ),
+        eventPublisher,
+        clock,
+        transactionTemplate,
+    )
 
     @Test
     fun `녹음자 기기가 리스를 쥐고 있으면 판정 줄에 녹음 중으로 남긴다`() {

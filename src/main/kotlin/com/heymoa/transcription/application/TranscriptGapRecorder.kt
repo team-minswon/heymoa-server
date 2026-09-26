@@ -8,7 +8,7 @@ import java.util.EnumMap
  * 부착 하나가 남기는 전사 공백 (D-15).
  *
  * **모았다가 [flush] 에 쓴다.** 밀린 조각은 초에 열 개씩 오므로 조각마다 쓰면 DB 쓰기와 로그 줄이 초 단위로 난다.
- * 이어진 구간은 이미 쓴 행이라도 그 행을 늘린다. 못 쓰면 들고 있다가 다음 [flush] 에 다시 쓴다.
+ * 겹치거나 맞닿는 구간은 이미 쓴 행이라도 그 행을 늘린다. 떨어진 구간은 앞이든 뒤든 새 행이다. 못 쓰면 들고 있다가 다음 [flush] 에 다시 쓴다.
  */
 class TranscriptGapRecorder(
     private val sessionId: String,
@@ -23,8 +23,12 @@ class TranscriptGapRecorder(
     @Synchronized
     fun add(kind: TranscriptGap.Kind, fromMs: Long, toMs: Long) {
         if (toMs <= fromMs) return
-        val gap = latest[kind]?.takeIf { it.extend(fromMs, toMs) }
-            ?: TranscriptGap.create(sessionId, epoch, kind, fromMs, toMs).also { latest[kind] = it }
+        val last = latest[kind]
+        val gap = last?.takeIf { it.extend(fromMs, toMs) }
+            ?: TranscriptGap.create(sessionId, epoch, kind, fromMs, toMs).also {
+                // 늦게 온 앞 구간이 가장 뒤 행을 밀어내면, 그 뒤로 이어지는 구간이 새 행으로 쪼개진다
+                if (last == null || it.endedAtMs > last.endedAtMs) latest[kind] = it
+            }
         unsaved += gap
         // 부착이 끝난 뒤에도 업체 갈래가 마지막 스트림을 버리며 알린다
         if (closed) flush()

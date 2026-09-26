@@ -25,14 +25,17 @@ class TranscriptGap private constructor(
     @Enumerated(EnumType.STRING)
     @Column(length = 16, nullable = false)
     val kind: Kind,
-    @Column(nullable = false)
-    val startedAtMs: Long,
+    startedAtMs: Long,
     endedAtMs: Long,
 ) : AuditableEntity() {
     @Id
     @Tsid
     @Column(length = 13, nullable = false, updatable = false)
     val id: String? = null
+
+    @Column(nullable = false)
+    var startedAtMs: Long = startedAtMs
+        protected set
 
     @Column(nullable = false)
     var endedAtMs: Long = endedAtMs
@@ -53,9 +56,10 @@ class TranscriptGap private constructor(
         UNANSWERED,
     }
 
-    /** 이어진 구간이면 늘린다. 이어지지 않으면 false — 새 행이다. */
+    /** 겹치거나 맞닿으면 양쪽으로 늘린다. 떨어져 있으면 false — 앞이든 뒤든 새 행이다. */
     fun extend(fromMs: Long, toMs: Long): Boolean {
-        if (fromMs > endedAtMs) return false
+        if (fromMs > endedAtMs || toMs < startedAtMs) return false
+        startedAtMs = minOf(startedAtMs, fromMs)
         endedAtMs = maxOf(endedAtMs, toMs)
         return true
     }

@@ -3,9 +3,12 @@ package com.heymoa.transcription.application
 import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.RecordingSeal
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
+import com.heymoa.transcription.domain.TranscriptionSessionStatus
+import com.heymoa.transcription.infra.TranscriptionProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import java.time.Clock
+import java.util.concurrent.TimeUnit
 
 /**
  * 회의 종료 전 열린 전사 세션을 닫는다. 호출자는 `EndMeeting` 하나이고 그 트랜잭션에 참여한다.
@@ -18,6 +21,8 @@ class OpenTranscriptionSessionCleanupHandler(
     private val sessionRepository: TranscriptionSessionRepository,
     private val interruptHandler: InterruptOpenTranscriptionSessionHandler,
     private val clock: Clock,
+    private val audioIngestHandler: AudioIngestHandler,
+    private val properties: TranscriptionProperties,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -43,6 +48,33 @@ class OpenTranscriptionSessionCleanupHandler(
             open?.leaseAgeMs(now),
         )
         return recording
+    }
+
+    /**
+     * 종료가 닫을 **리스가 식은 ACTIVE** 의 S3 를 행과 맞춘다. 봉인은 행에서 길이를 세는데, 녹음하던 서버가 ACK 뒤
+     * 행을 남기기 전에 죽었으면 그 소리는 S3 에만 있다 — 행만 세면 0 으로 굳고, 이미 봉인된 세션이라 정산도 다시 안 본다.
+     *
+     * S3 호출이라 **잠그는 트랜잭션 밖에서 먼저** 부른다. 사용자 요청이라 부착과 같은 상한까지만 기다린다. 넘으면
+     * 행만으로 봉인되고 대조는 뒤에서 마친다 — 그 경우 늦게 되살아난 행은 이 봉인에 안 들어간다.
+     */
+    fun reconcileStreamlessSession(noteId: String) {
+        val open = sessionRepository.findOpenByNoteId(noteId) ?: return
+        val sessionId = requireNotNull(open.id)
+        if (open.status != TranscriptionSessionStatus.ACTIVE || open.leaseHeld(clock.instant()) ||
+            open.audioSamples != null
+        ) {
+            return
+        }
+        val startedAt = System.nanoTime()
+        val reconcile = Thread.ofVirtual().name("transcription-reconcile-$sessionId")
+            .start { audioIngestHandler.reconcileSession(sessionId) }
+        if (reconcile.join(properties.audio.reconcileBeforeAttach)) return
+        log.warn(
+            "회의 종료 전 오디오 대조가 늦어 뒤로 미룹니다: noteId={}, sessionId={}, elapsedMs={}",
+            noteId,
+            sessionId,
+            TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt),
+        )
     }
 
     fun interruptOpenSession(note: Note, endReason: TranscriptionSessionEndReason) {

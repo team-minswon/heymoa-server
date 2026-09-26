@@ -42,6 +42,34 @@ class TranscriptGapRecorderTest :
             saved[2].gap.startedAtMs shouldBe 5_000
         }
 
+        it("앞선 구간이 늦게 와도 삼키지 않고 새 행으로 남기며, 뒤에 이어지는 구간은 원래 행을 늘린다") {
+            val saved = mutableListOf<Saved>()
+            val recorder = TranscriptGapRecorder(sessionId, 3, repository(saved))
+
+            recorder.add(TranscriptGap.Kind.TRIM, 10_000, 11_000)
+            recorder.add(TranscriptGap.Kind.TRIM, 8_000, 9_000)
+            recorder.add(TranscriptGap.Kind.TRIM, 11_000, 12_000)
+            recorder.flush()
+
+            saved.map { it.gap.startedAtMs to it.endedAtMs } shouldContainExactly
+                listOf(10_000L to 12_000L, 8_000L to 9_000L)
+        }
+
+        it("겹치거나 맞닿는 앞선 구간은 같은 행의 시작을 당긴다") {
+            val saved = mutableListOf<Saved>()
+            val recorder = TranscriptGapRecorder(sessionId, 3, repository(saved))
+
+            recorder.add(TranscriptGap.Kind.TRIM, 10_000, 11_000)
+            recorder.add(TranscriptGap.Kind.TRIM, 9_500, 10_500)
+            recorder.add(TranscriptGap.Kind.TRIM, 9_000, 9_500)
+            recorder.flush()
+
+            saved.single().let {
+                it.gap.startedAtMs shouldBe 9_000
+                it.endedAtMs shouldBe 11_000
+            }
+        }
+
         it("종류가 다르면 겹쳐도 따로 남는다") {
             val saved = mutableListOf<Saved>()
             val recorder = TranscriptGapRecorder(sessionId, 3, repository(saved))
