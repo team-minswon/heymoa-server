@@ -1074,7 +1074,8 @@ class TranscriptionStreamHandlerTest :
                 )
                 LogCapture(TranscriptionStreamHandler::class).use { logs ->
                     fixture.handler.detach(sessionId, "socket-1")
-                    eventually(Duration.ofSeconds(5)) { logs.lines("전사 부착 끝").isNotEmpty() }
+                    // 고아 줄에 넣은 **뒤에** 찍는 줄이다. 「전사 부착 끝」은 넣기 전이라 리스 주기가 빈 줄을 볼 수 있다
+                    eventually(Duration.ofSeconds(5)) { logs.lines("못 쓴 발화를 남기고 전사 부착이 끝납니다").isNotEmpty() }
                 }
 
                 down = false
@@ -1129,7 +1130,9 @@ class TranscriptionStreamHandlerTest :
 
                 fixture.handler.clientProtocolError(sessionId, "socket-1")
                 release.countDown()
-                eventually { calls.get() == 1 }
+                // 저장 실패(calls 1)는 고아 줄에 넣기 전이다. 업체 소켓 닫기는 같은 갈래가 그 뒤에 한다
+                verify(timeout = 5_000) { fixture.connection.close() }
+                calls.get() shouldBe 1
 
                 down = false
                 fixture.handler.renewLeases()
