@@ -62,6 +62,14 @@ class TranscriptionStreamHandler(
     private val draining = AtomicBoolean()
 
     /**
+     * 세션마다 이 인스턴스의 업체 갈래가 보낸 가장 큰 조각 번호. 부착이 떨어져도 남는다 — 옛 갈래는 finish 로
+     * 그 소리를 마무리하거나 못 답한 구간을 UNANSWERED 로 남기므로, 새 부착이 다시 보내면 같은 말이 두 번 저장된다.
+     * 세션이 이 인스턴스에서 끝날 때 지운다.
+     */
+    // ponytail: 인스턴스 메모리라 다른 서버로 다시 붙으면 모른다(transcribedThroughMs 만 막는다). 넘기려면 Valkey 에 둔다
+    private val providerSentThrough = ConcurrentHashMap<String, Int>()
+
+    /**
      * 붙는다. 같은 세션의 옛 부착이 이 인스턴스에 있으면 곧바로 밀어낸다(다른 인스턴스면 5초 안에 스스로 안다).
      * 거절은 [BaseException] 으로 던진다.
      */
@@ -212,6 +220,7 @@ class TranscriptionStreamHandler(
                 attachment.sink.close()
                 return
             }
+            providerSentThrough.remove(sessionId)
             metrics.sessionCompleted(attachment.sessionElapsed())
             log.info(
                 "전사 세션 완료: userId={}, sessionId={}, epoch={}, heldMs={}, audioBytes={}, segmentCount={}, " +
@@ -272,7 +281,7 @@ class TranscriptionStreamHandler(
         attachments.values.forEach { attachment ->
             attachment.flushPendingUtterances()
             attachment.gaps.flush()
-            if (!dbReachable) return@forEach
+            if (!attachment.wantsLease() || !dbReachable) return@forEach
             val state = try {
                 lifecycleHandler.renewLease(attachment.sessionId, attachment.epoch)
             } catch (exception: Exception) {
@@ -390,6 +399,7 @@ class TranscriptionStreamHandler(
             attachment.branch.close()
             attachment.flushPendingUtterances()
             seal(attachment, finalChunkSeq = null)
+            providerSentThrough.remove(attachment.sessionId)
             // 누가 닫았는지는 행에 있다. 워치독·새 시작·회의 종료가 모두 이 길로 온다
             val endReason = runCatching { lifecycleHandler.closedReason(attachment.sessionId) }.getOrNull()
             endReason?.let { metrics.sessionInterrupted(it, attachment.sessionElapsed()) }
@@ -466,6 +476,7 @@ class TranscriptionStreamHandler(
         attachment.branch.close()
         attachment.flushPendingUtterances()
         seal(attachment, finalChunkSeq = null)
+        providerSentThrough.remove(attachment.sessionId)
         val reason = TranscriptionSessionEndReason.CLIENT_PROTOCOL_ERROR
         log.warn(
             "전사 세션 중단: userId={}, sessionId={}, reason={}, errorCode={}, detail={}",
@@ -540,6 +551,12 @@ class TranscriptionStreamHandler(
         @Volatile
         var draining = false
 
+        @Volatile
+        private var lastChunkAtMillis = clock.millis()
+
+        /** 리스 스레드만 쓴다. */
+        private var leasePaused = false
+
         /** 받는 스레드 하나만 쓴다(STOMP 수신 순서 보존). */
         private val received = ChunkSeqCoverage(durableThroughAtAttach)
 
@@ -595,6 +612,23 @@ class TranscriptionStreamHandler(
         /** 끝내는 길은 하나만 탄다. */
         fun claim(): Boolean = claimed.compareAndSet(false, true)
 
+        /**
+         * 조각이 최근에 왔거나 stop·드레인이 도는 동안만 리스를 민다(stop 은 조각 없이 돈다, D-10). 망이 먹통이면
+         * 소켓은 하트비트로 끊길 때까지 맵에 남는다 — 그동안 밀면 남의 회의 종료가 그만큼 막힌다. 떼지는 않는다.
+         */
+        fun wantsLease(): Boolean {
+            val lastChunkAgeMs = clock.millis() - lastChunkAtMillis
+            val wanted = claimed.get() || draining || lastChunkAgeMs < properties.lease.audioIdleAfter.toMillis()
+            if (wanted != leasePaused) return wanted
+            leasePaused = !wanted
+            if (wanted) {
+                log.info("전사 리스 연장 재개: sessionId={}, epoch={}, lastChunkAgeMs={}", sessionId, epoch, lastChunkAgeMs)
+            } else {
+                log.info("전사 리스 연장 멈춤: sessionId={}, epoch={}, lastChunkAgeMs={}", sessionId, epoch, lastChunkAgeMs)
+            }
+            return wanted
+        }
+
         /** [chunkSeq] 까지 빈칸 없이 S3 에 있다. 적재가 꺼졌으면 확인할 것이 없다. */
         fun storedThrough(chunkSeq: Int): Boolean = durable == null || durable.ackedThroughSeq >= chunkSeq
 
@@ -604,6 +638,7 @@ class TranscriptionStreamHandler(
          * 어긋난다(분석/05 A 원칙 4). 그래서 업체는 번호가 오르는 조각만 받는다.
          */
         fun accept(chunkSeq: Int, captureSamples: Long, audio: ByteArray): Boolean {
+            lastChunkAtMillis = clock.millis()
             if (received.covers(chunkSeq)) return false
             received.add(chunkSeq, chunkSeq)
             val late = chunkSeq < highestChunkSeq
@@ -619,10 +654,12 @@ class TranscriptionStreamHandler(
             val endMs = meetingMsOf(endSamples)
             val transcribedThrough = transcribedThroughMs ?: Long.MIN_VALUE
             if (endMs <= transcribedThrough) return true
+            // 이 서버의 옛 갈래가 이미 보낸 소리다. 그 갈래가 finish 로 받아 적거나 UNANSWERED 로 남긴다
+            if (chunkSeq <= (providerSentThrough[sessionId] ?: -1)) return true
             if (late) {
                 gaps.add(TranscriptGap.Kind.NOT_SENT, maxOf(meetingMsOf(captureSamples), transcribedThrough), endMs)
             } else {
-                branch.offer(captureSamples, audio)
+                branch.offer(chunkSeq, captureSamples, audio)
             }
             return true
         }
@@ -686,6 +723,10 @@ class TranscriptionStreamHandler(
         }
 
         override fun onGap(kind: TranscriptGap.Kind, fromMs: Long, toMs: Long) = gaps.add(kind, fromMs, toMs)
+
+        override fun onSent(chunkSeq: Int) {
+            providerSentThrough.merge(sessionId, chunkSeq, ::maxOf)
+        }
 
         override fun onStreamEnded(toMeetingMs: (Long) -> Long) {
             // `<end>` 없이 끊긴 스트림의 확정 토큰을 옛 시계로 낸다. 버리면 이어 말한 사람의 말이 통째로 사라진다

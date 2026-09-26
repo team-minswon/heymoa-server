@@ -45,6 +45,9 @@ import org.springframework.util.unit.DataSize
 import java.net.URI
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -144,6 +147,7 @@ class TranscriptionStreamHandlerTest :
                 durableThroughSeq = -1,
                 captureOriginSamples = null,
             ),
+            clock: Clock = Clock.systemUTC(),
         ): Fixture {
             val lifecycle = mockk<TranscriptionSessionLifecycleHandler>()
             val persistence = mockk<PersistTranscriptSegmentHandler>()
@@ -196,7 +200,7 @@ class TranscriptionStreamHandlerTest :
                 TranscriptionMetrics(),
                 mockk<ApplicationEventPublisher>(relaxed = true),
                 ingest,
-                Clock.systemUTC(),
+                clock,
                 mockk<EcsTaskMetadataClient> { every { taskId } returns "task-1" },
                 gapRepository,
             )
@@ -900,6 +904,179 @@ class TranscriptionStreamHandlerTest :
             }
         }
 
+        // Q8 lab 20260926T094944Z. 와이파이 먹통이면 소켓이 하트비트로 끊길 때까지 부착이 남아 리스를 42초 더 밀었다
+        describe("리스는 들어온 조각으로 민다") {
+            class LeaseProbe(val fixture: Fixture, val clock: MutableClock) {
+                @Volatile
+                var leaseUntil: Instant = Instant.MIN
+
+                fun tick(seconds: Long) {
+                    clock.now = clock.now.plusSeconds(seconds)
+                    fixture.handler.renewLeases()
+                }
+
+                /** D-10 의 「녹음 중」에서 리스 절반. 식었으면 남이 회의를 끝낼 수 있다. */
+                fun meetingEndAllowed() = clock.instant().isAfter(leaseUntil)
+            }
+
+            fun leaseProbe(): LeaseProbe {
+                val clock = MutableClock()
+                val fixture = fixture(flushBytes = 1_000_000, clock = clock)
+                return LeaseProbe(fixture, clock).also { probe ->
+                    every { fixture.lifecycle.renewLease(sessionId, 1) } answers {
+                        probe.leaseUntil = clock.instant().plusSeconds(15)
+                        LeaseState.HELD
+                    }
+                }
+            }
+
+            it("조각이 5초 넘게 안 오면 더 안 밀어 15초 뒤 회의를 끝낼 수 있다") {
+                val probe = leaseProbe()
+                val sink = probe.fixture.attach()
+                probe.fixture.frame(0)
+
+                probe.tick(0)
+                probe.tick(4)
+                probe.tick(6)
+                probe.tick(5)
+                probe.meetingEndAllowed() shouldBe false
+                probe.tick(5)
+
+                verify(exactly = 2) { probe.fixture.lifecycle.renewLease(sessionId, 1) }
+                probe.meetingEndAllowed() shouldBe true
+                // 떼지는 않는다. 떼는 건 하트비트·detach 의 몫이다
+                sink.closed shouldBe false
+            }
+
+            it("조각이 다시 오면 다시 민다") {
+                val probe = leaseProbe()
+                probe.fixture.attach()
+                probe.fixture.frame(0)
+                probe.tick(10)
+                verify(exactly = 0) { probe.fixture.lifecycle.renewLease(sessionId, 1) }
+
+                probe.fixture.frame(1)
+                probe.tick(1)
+
+                verify(exactly = 1) { probe.fixture.lifecycle.renewLease(sessionId, 1) }
+                probe.meetingEndAllowed() shouldBe false
+            }
+
+            // D-10. stop 은 조각 없이 최대 20초 돈다. 그동안 식으면 마지막 발화가 거절된다
+            it("stop 이 도는 동안은 조각이 없어도 민다") {
+                val probe = leaseProbe()
+                val finishing = CountDownLatch(1)
+                val release = CountDownLatch(1)
+                every { probe.fixture.connection.finish() } answers {
+                    finishing.countDown()
+                    release.await(5, TimeUnit.SECONDS)
+                    probe.fixture.onProvider.captured(SonioxRealtimeTranscriptionEvent.Finished)
+                }
+                probe.fixture.attach()
+                probe.fixture.frame(0)
+
+                val stopping = Thread.ofVirtual().start { probe.fixture.handler.stop(sessionId, "socket-1", 0) }
+                finishing.await(5, TimeUnit.SECONDS) shouldBe true
+                probe.tick(30)
+                release.countDown()
+                stopping.join(Duration.ofSeconds(10))
+
+                verify(exactly = 1) { probe.fixture.lifecycle.renewLease(sessionId, 1) }
+                probe.meetingEndAllowed() shouldBe false
+            }
+
+            it("멈출 때와 다시 밀 때 한 줄씩만 남긴다") {
+                val probe = leaseProbe()
+                probe.fixture.attach()
+                probe.fixture.frame(0)
+
+                val lines = LogCapture(TranscriptionStreamHandler::class).use { logs ->
+                    probe.tick(10)
+                    probe.tick(5)
+                    probe.fixture.frame(1)
+                    probe.fixture.frame(2)
+                    probe.tick(1)
+                    probe.tick(1)
+                    logs.lines("전사 리스 연장 멈춤") to logs.lines("전사 리스 연장 재개")
+                }
+
+                listOf("sessionId=$sessionId", "epoch=1", "lastChunkAgeMs=10000")
+                    .forEach { key -> withClue(lines) { lines.first.single().contains(key) shouldBe true } }
+                listOf("sessionId=$sessionId", "epoch=1", "lastChunkAgeMs=1000")
+                    .forEach { key -> withClue(lines) { lines.second.single().contains(key) shouldBe true } }
+            }
+        }
+
+        // Q10 lab 20260926T100707Z. 망 전환 뒤 옛 갈래가 finish 로 마무리한 소리를 새 갈래가 다시 받아 적어 같은 말이
+        // 두 번 저장됐다
+        describe("같은 서버에 다시 붙으면") {
+            class Streams(val fixture: Fixture) {
+                val old = fixture.connection
+                val new = mockk<SonioxRealtimeTranscriptionConnection>(relaxed = true)
+                val callbacks = CopyOnWriteArrayList<(SonioxRealtimeTranscriptionEvent) -> Unit>()
+
+                init {
+                    every { fixture.client.connect(any(), any(), any()) } answers {
+                        callbacks += thirdArg<(SonioxRealtimeTranscriptionEvent) -> Unit>()
+                        if (callbacks.size == 1) old else new
+                    }
+                    every { new.finish() } answers { callbacks[1](SonioxRealtimeTranscriptionEvent.Finished) }
+                }
+
+                fun reattach(): RecordingSink {
+                    every { fixture.lifecycle.attach(userId, sessionId, any()) } returns
+                        AttachedTranscriptionSession(sessionId, noteId, 2, 0, -1, 0)
+                    return fixture.attach("socket-2")
+                }
+            }
+
+            it("옛 갈래가 이미 업체에 보낸 번호는 새 갈래로 안 보내고 S3 에만 쓰며 NOT_SENT 로 남기지 않는다") {
+                val fixture = fixture()
+                val streams = Streams(fixture)
+                every { streams.old.finish() } answers
+                    { streams.callbacks[0](SonioxRealtimeTranscriptionEvent.Finished) }
+                fixture.attach()
+                (0..4).forEach { fixture.frame(it) }
+                verify(timeout = 1_000, exactly = 5) { streams.old.sendAudio(any()) }
+                // 보낸 번호는 sendAudio 가 돌아온 뒤에 적힌다
+                Thread.sleep(50)
+
+                streams.reattach()
+                // 브라우저는 ACK 못 받은 것을 다시 보낸다. 가장 새 것이 먼저, 밀린 것이 뒤에
+                listOf(3, 4, 5, 6, 0, 1, 2).forEach { fixture.frame(it, "socket-2") }
+                fixture.handler.renewLeases()
+
+                verify(timeout = 1_000, exactly = 2) { streams.new.sendAudio(any()) }
+                Thread.sleep(200)
+                verify(exactly = 2) { streams.new.sendAudio(any()) }
+                fixture.puts.map { it.firstChunkSeq }.filter { it <= 4 } shouldContainAll listOf(0, 1, 2, 3, 4)
+                fixture.gaps.filter { it.kind == TranscriptGap.Kind.NOT_SENT } shouldBe emptyList()
+            }
+
+            it("옛 갈래의 finish 가 시간 초과면 그 구간은 UNANSWERED 로 남는다") {
+                val fixture = fixture()
+                val streams = Streams(fixture)
+                every { streams.old.finish() } just Runs
+                every { streams.old.sentAudioBytes() } returns 5L * frameBytes
+                every { streams.old.answeredAudioBytes() } returns 0
+                fixture.attach()
+                (0..4).forEach { fixture.frame(it) }
+                verify(timeout = 1_000, exactly = 5) { streams.old.sendAudio(any()) }
+                // 보낸 번호는 sendAudio 가 돌아온 뒤에 적힌다
+                Thread.sleep(50)
+
+                streams.reattach()
+                listOf(3, 4, 5).forEach { fixture.frame(it, "socket-2") }
+
+                verify(timeout = 1_000, exactly = 1) { streams.new.sendAudio(any()) }
+                Thread.sleep(200)
+                verify(exactly = 1) { streams.new.sendAudio(any()) }
+                eventually(Duration.ofSeconds(5)) { fixture.gaps.any { it.kind == TranscriptGap.Kind.UNANSWERED } }
+                fixture.gaps.map { Triple(it.kind, it.startedAtMs, it.endedAtMs) } shouldContainExactly
+                    listOf(Triple(TranscriptGap.Kind.UNANSWERED, 0L, 500L))
+            }
+        }
+
         // D-11. close() 는 걸친 문장을 버린다. 끊긴 부착도 업체의 마지막 답을 3초까지 기다린다
         describe("끊기거나 밀려난 부착의 업체 갈래는") {
             fun Fixture.finishAnswersAfter(delayMs: Long, text: String) {
@@ -1452,6 +1629,14 @@ class TranscriptionStreamHandlerTest :
             }
         }
     })
+
+private class MutableClock(@Volatile var now: Instant = Instant.parse("2026-09-26T00:00:00Z")) : Clock() {
+    override fun getZone(): ZoneId = ZoneOffset.UTC
+
+    override fun withZone(zone: ZoneId?): Clock = this
+
+    override fun instant(): Instant = now
+}
 
 private infix fun Duration.shouldBeLessThan(other: Duration) {
     check(this < other) { "$this 가 $other 보다 작아야 합니다." }

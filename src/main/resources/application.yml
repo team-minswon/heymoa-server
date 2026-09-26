@@ -220,6 +220,9 @@ transcription:
     # 리스가 끝난 뒤 같은 세션으로 돌아올 수 있는 창(D-14). 브라우저는 끊김을 알아챈 뒤 30초에 포기한다.
     # 그보다 늦게 닫되, 길면 다른 참가자의 새 녹음이 그만큼 409 로 막힌다
     abandon-after: 60s
+  lease:
+    # 조각이 이만큼 안 오면 부착이 남아 있어도 리스를 안 민다(stop·드레인 중은 민다). 조각은 무음에도 약 100ms 마다 온다
+    audio-idle-after: 5s
   audio:
     # 비어 있으면 적재를 안 한다. 운영은 compose.yml 이 AUDIO_S3_BUCKET 을 넣는다
     bucket: ${AUDIO_S3_BUCKET:}

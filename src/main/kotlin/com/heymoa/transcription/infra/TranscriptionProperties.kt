@@ -12,6 +12,7 @@ data class TranscriptionProperties(
     val soniox: SonioxProperties,
     val watchdog: WatchdogProperties,
     val audio: AudioProperties,
+    val lease: LeaseProperties = LeaseProperties(),
 ) {
     data class WebSocketProperties(
         val maxBinaryMessageSize: DataSize,
@@ -52,6 +53,14 @@ data class TranscriptionProperties(
      * 닫는다. 더 길면 다른 참가자의 새 녹음이 그만큼 409 로 막힌다.
      */
     data class WatchdogProperties(val interval: Duration, val abandonAfter: Duration)
+
+    /**
+     * 부착이 리스를 미는 조건.
+     *
+     * 조각이 [audioIdleAfter] 넘게 안 오면 부착이 남아 있어도 안 민다. 망이 먹통이면 소켓은 STOMP 하트비트로 끊길
+     * 때까지 남고, 그동안 민 리스가 남의 회의 종료를 약 56초 막았다(lab Q8). 조각은 무음에도 약 100ms 마다 온다.
+     */
+    data class LeaseProperties(val audioIdleAfter: Duration = Duration.ofSeconds(5))
 
     /**
      * 받아쓰기 업체 (APP-417).

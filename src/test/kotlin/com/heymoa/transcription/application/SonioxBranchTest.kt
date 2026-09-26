@@ -108,6 +108,8 @@ class SonioxBranchTest :
 
             override fun onStreamEnded(toMeetingMs: (Long) -> Long) = Unit
 
+            override fun onSent(chunkSeq: Int) = Unit
+
             override fun onState(live: Boolean) {
                 states += live
             }
@@ -117,7 +119,7 @@ class SonioxBranchTest :
             }
         }
 
-        fun SonioxBranch.frame(seq: Int) = offer(seq * 1_600L, ByteArray(frameBytes))
+        fun SonioxBranch.frame(seq: Int) = offer(seq, seq * 1_600L, ByteArray(frameBytes))
 
         describe("상태는") {
             // D-13. 연결 성공에서 LIVE 가 되면 무응답 먹통이 1초짜리 DEGRADED 로 사라진다

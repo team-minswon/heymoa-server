@@ -55,9 +55,12 @@ class SonioxBranch(
 
         /** 업체가 못 들은 구간(회의 축). */
         fun onGap(kind: TranscriptGap.Kind, fromMs: Long, toMs: Long)
+
+        /** 업체 소켓에 넘겼다. 전사 갈래 스레드에서 불린다. */
+        fun onSent(chunkSeq: Int)
     }
 
-    private class Frame(val captureSamples: Long, val audio: ByteArray)
+    private class Frame(val chunkSeq: Int, val captureSamples: Long, val audio: ByteArray)
 
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -105,8 +108,8 @@ class SonioxBranch(
     fun start() = thread.start()
 
     /** 막지 않는다. */
-    fun offer(captureSamples: Long, audio: ByteArray) {
-        if (!closing && !finishing) queue.add(Frame(captureSamples, audio))
+    fun offer(chunkSeq: Int, captureSamples: Long, audio: ByteArray) {
+        if (!closing && !finishing) queue.add(Frame(chunkSeq, captureSamples, audio))
     }
 
     /** 남은 소리를 보내고 업체의 `finished` 를 [timeout] 까지 기다린다. 못 받으면 닫고 false. */
@@ -225,6 +228,7 @@ class SonioxBranch(
             return
         }
         lastSentAtNanos = nanoTime()
+        listener.onSent(frame.chunkSeq)
         // 벽시계가 아니라 **보낸 소리의 길이**로 잰다. 업체가 받기만 하고 아무것도 안 보내는 먹통을 잡는다
         if (current.unansweredAudioBytes() > responseTimeoutBytes()) dropStream("noResponse")
     }
