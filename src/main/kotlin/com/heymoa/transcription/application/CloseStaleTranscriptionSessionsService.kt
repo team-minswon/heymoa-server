@@ -5,7 +5,9 @@ import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.infra.TranscriptionProperties
 import org.slf4j.LoggerFactory
+import org.springframework.dao.DataAccessException
 import org.springframework.stereotype.Service
+import org.springframework.transaction.TransactionException
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 import java.time.Duration
@@ -33,7 +35,31 @@ class CloseStaleTranscriptionSessionsService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    /**
+     * 지난 판이 DB 때문에 실패했나. DB 가 멎은 동안은 어느 부착도 리스를 못 밀어 살아 있는 녹음도 식어 보인다.
+     * 복구 직후 판은 건너뛰어 부착들이 다음 판까지(1분) 리스를 다시 밀게 한다.
+     */
+    @Volatile
+    private var dbFailedLastRun = false
+
     operator fun invoke() {
+        if (dbFailedLastRun) {
+            dbFailedLastRun = false
+            log.info("DB 가 안 되던 다음 판이라 워치독을 한 번 건너뜁니다")
+            return
+        }
+        try {
+            sweep()
+        } catch (exception: DataAccessException) {
+            dbFailedLastRun = true
+            throw exception
+        } catch (exception: TransactionException) {
+            dbFailedLastRun = true
+            throw exception
+        }
+    }
+
+    private fun sweep() {
         val now = clock.instant()
         val window = properties.watchdog.abandonAfter
         // 봉인은 행에서 길이를 센다. 녹음하던 서버가 ACK 뒤 행을 남기기 전에 죽었으면 그 소리는 S3 에만 있다.

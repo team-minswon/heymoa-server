@@ -151,7 +151,8 @@ class TranscriptionSessionLifecycleHandler(
      */
     @Transactional
     fun renewLease(sessionId: String, epoch: Int): LeaseState {
-        if (sessionRepository.renewLease(sessionId, epoch, clock.instant().plus(TranscriptionSession.LEASE_TTL))) {
+        val now = clock.instant()
+        if (sessionRepository.renewLease(sessionId, epoch, now, now.plus(TranscriptionSession.LEASE_TTL))) {
             return LeaseState.HELD
         }
         return if (sessionRepository.isActive(sessionId)) LeaseState.SUPERSEDED else LeaseState.CLOSED

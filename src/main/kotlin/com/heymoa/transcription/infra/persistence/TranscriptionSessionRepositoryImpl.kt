@@ -21,8 +21,8 @@ class TranscriptionSessionRepositoryImpl(
 
     override fun findNoteIdById(id: String): String? = transcriptionSessionJpaRepository.findNoteIdById(id)
 
-    override fun renewLease(id: String, epoch: Int, until: java.time.Instant): Boolean =
-        transcriptionSessionJpaRepository.renewLease(id, epoch, until) > 0
+    override fun renewLease(id: String, epoch: Int, now: java.time.Instant, until: java.time.Instant): Boolean =
+        transcriptionSessionJpaRepository.renewLease(id, epoch, now, until) > 0
 
     override fun isActive(id: String): Boolean = transcriptionSessionJpaRepository.isActive(id)
 

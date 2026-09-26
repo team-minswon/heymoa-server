@@ -94,20 +94,22 @@ class PersistTranscriptSegmentHandlerIT(
 
     /**
      * D-10. 회의가 끝나면 ai 가 곧바로 그 경계를 본다. 그 뒤에 행이 붙으면 lane 이 `BLOCKED_CONTRACT` 가 되고
-     * DB UPDATE 로만 풀린다. 그래서 유예가 지난 늦은 발화는 사유와 상관없이 받지 않고, 잃은 것을 사람이 보게 ERROR 로 남긴다.
+     * DB UPDATE 로만 풀린다. 그래서 유예가 지난 늦은 발화는 사유와 상관없이 받지 않는다. 회의 종료로 버린 것은 정책대로라
+     * WARN, 나머지는 사람이 봐야 해서 ERROR 다. 소리는 S3 에 남고 화면은 「못 올린 N초」로 알린다.
      */
     @Test
-    fun `유예가 지난 닫힌 세션에는 어떤 사유로 닫혔어도 늦은 발화를 저장하지 않고 ERROR 로 남긴다`() {
+    fun `유예가 지난 닫힌 세션에는 어떤 사유로 닫혔어도 늦은 발화를 저장하지 않고 회의 종료만 WARN 나머지는 ERROR 로 남긴다`() {
         TranscriptionSessionEndReason.entries.forEach { reason ->
             val session = saveSession(active = true)
             session.interrupt(reason, Instant.parse("2026-07-13T00:00:10Z"))
             sessionJpaRepository.saveAndFlush(session)
+            val level = if (reason == TranscriptionSessionEndReason.MEETING_ENDED) Level.WARN else Level.ERROR
 
             val lines = LogCapture(PersistTranscriptSegmentHandler::class).use { logs ->
                 assertThatThrownBy { handler(command(requireNotNull(session.id), startMs = 7_000)) }
                     .describedAs("종료 사유: $reason")
                     .isInstanceOf(TranscriptionSessionNotActiveException::class.java)
-                logs.lines("종료된 세션에 온 발화를 버립니다", Level.ERROR)
+                logs.lines("종료된 세션에 온 발화를 버립니다", level)
             }
             assertThat(lines.single()).contains(
                 "sessionId=${session.id}",
@@ -127,12 +129,43 @@ class PersistTranscriptSegmentHandlerIT(
 
         val (result, lines) = LogCapture(PersistTranscriptSegmentHandler::class).use { logs ->
             handler(command(requireNotNull(session.id), startMs = 40_000)) to
-                logs.lines("새 시작으로 닫힌 세션의 늦은 발화를 저장합니다", Level.INFO)
+                logs.lines("닫힌 지 유예 안인 세션의 늦은 발화를 저장합니다", Level.INFO)
         }
 
         assertThat(result).isNotNull
         assertThat(segmentJpaRepository.count()).isEqualTo(1)
-        assertThat(lines.single()).contains("sessionId=${session.id}", "startedAtMs=40000")
+        assertThat(lines.single()).contains("sessionId=${session.id}", "sessionStatus=INTERRUPTED", "startedAtMs=40000")
+    }
+
+    // codex 적대적 리뷰 P1: 옛 부착이 끊겨 업체 마무리(3초) 중일 때 새 부착이 붙자마자 stop 하면, 새 부착은 자기 갈래만
+    // 기다리고 COMPLETED 로 닫는다. 옛 부착의 마지막 발화는 그 뒤에 온다. 그 소리는 이미 S3 에 있어 새 부착이 다시 전사하지 않는다
+    @Test
+    fun `정상 stop 으로 닫힌 뒤 1초에 온 옛 부착의 늦은 발화는 저장하고 INFO 로 남긴다`() {
+        val session = completedSession(closedAgo = Duration.ofSeconds(1))
+
+        val (result, lines) = LogCapture(PersistTranscriptSegmentHandler::class).use { logs ->
+            handler(command(requireNotNull(session.id), startMs = 40_000)) to
+                logs.lines("닫힌 지 유예 안인 세션의 늦은 발화를 저장합니다", Level.INFO)
+        }
+
+        assertThat(result).isNotNull
+        assertThat(segmentJpaRepository.count()).isEqualTo(1)
+        assertThat(lines.single()).contains("sessionId=${session.id}", "sessionStatus=COMPLETED")
+    }
+
+    @Test
+    fun `정상 stop 으로 닫혔어도 유예 10초가 지나 온 발화는 거절하고 ERROR 로 남긴다`() {
+        assertRejected(completedSession(closedAgo = Duration.ofSeconds(11)))
+    }
+
+    @Test
+    fun `정상 stop 으로 닫힌 뒤라도 회의가 이미 끝났으면 늦은 발화를 거절한다`() {
+        val note = fixtures.noteOnly()
+        note.startMeetingBy(requireNotNull(fixtures.user().id))
+        note.endMeeting(clock.instant())
+        noteJpaRepository.saveAndFlush(note)
+
+        assertRejected(completedSession(closedAgo = Duration.ofSeconds(1), noteId = requireNotNull(note.id)))
     }
 
     @Test
@@ -149,7 +182,7 @@ class PersistTranscriptSegmentHandlerIT(
             reason = TranscriptionSessionEndReason.MEETING_ENDED,
         )
 
-        assertRejected(session)
+        assertRejected(session, Level.WARN)
     }
 
     // 워치독과 남의 시작도 HEARTBEAT_TIMEOUT 을 남긴다. 그 둘은 리스가 식고 abandon-after(60초)가 지나야 닫는다
@@ -229,11 +262,23 @@ class PersistTranscriptSegmentHandlerIT(
         return sessionJpaRepository.saveAndFlush(session)
     }
 
-    private fun assertRejected(session: TranscriptionSession) {
+    private fun completedSession(
+        closedAgo: Duration,
+        noteId: String = requireNotNull(fixtures.noteOnly().id),
+    ): TranscriptionSession {
+        val closedAt = clock.instant().minus(closedAgo)
+        val session = TranscriptionSession.create(noteId, null, closedAt.plusSeconds(60))
+        session.activate(closedAt.minusSeconds(120), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+        session.attach("tab-1", closedAt.minusSeconds(1))
+        session.complete(closedAt)
+        return sessionJpaRepository.saveAndFlush(session)
+    }
+
+    private fun assertRejected(session: TranscriptionSession, level: Level = Level.ERROR) {
         val lines = LogCapture(PersistTranscriptSegmentHandler::class).use { logs ->
             assertThatThrownBy { handler(command(requireNotNull(session.id), startMs = 40_000)) }
                 .isInstanceOf(TranscriptionSessionNotActiveException::class.java)
-            logs.lines("종료된 세션에 온 발화를 버립니다", Level.ERROR)
+            logs.lines("종료된 세션에 온 발화를 버립니다", level)
         }
         assertThat(lines.single()).contains("sessionId=${session.id}", "endReason=${session.endReason}")
         assertThat(segmentJpaRepository.count()).isZero()

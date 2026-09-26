@@ -7,11 +7,13 @@ import com.heymoa.transcription.application.dto.TranscriptionSessionRef
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.infra.TranscriptionProperties
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
+import io.mockk.verify
 import io.mockk.verifyOrder
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
@@ -68,5 +70,36 @@ class CloseStaleTranscriptionSessionsServiceTest :
                 ingest.reconcileSession(sessionId)
                 interrupt.interrupt(note, session, TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, now)
             }
+        }
+
+        // codex 적대적 리뷰 P2: DB 가 75초 넘게 멎으면 그동안 리스를 못 밀어 살아 있는 부착도 식어 보인다. 복구 직후 워치독이
+        // 리스 갱신보다 먼저 돌면 정상 녹음을 닫는다. DB 가 안 되던 다음 판은 건너뛰어 부착들이 한 주기 동안 리스를 다시 민다
+        it("DB 가 안 돼 실패한 다음 판은 닫지 않고 건너뛴다") {
+            val sessions = mockk<TranscriptionSessionRepository>()
+            val interrupt = mockk<InterruptOpenTranscriptionSessionHandler>()
+            val properties = mockk<TranscriptionProperties> {
+                every { watchdog } returns TranscriptionProperties.WatchdogProperties(
+                    Duration.ofSeconds(30),
+                    Duration.ofSeconds(60),
+                )
+            }
+            every { sessions.findActiveAbandoned(any()) } throws
+                org.springframework.dao.DataAccessResourceFailureException("db down") andThen emptyList()
+            val service = CloseStaleTranscriptionSessionsService(
+                sessions,
+                mockk(),
+                properties,
+                Clock.fixed(now, ZoneOffset.UTC),
+                interrupt,
+                mockk(),
+                TransactionTemplate(mockk<PlatformTransactionManager>(relaxed = true)),
+            )
+
+            shouldThrow<org.springframework.dao.DataAccessResourceFailureException> { service() }
+            service()
+            verify(exactly = 1) { sessions.findActiveAbandoned(any()) }
+
+            service()
+            verify(exactly = 3) { sessions.findActiveAbandoned(any()) }
         }
     })

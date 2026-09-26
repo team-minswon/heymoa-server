@@ -65,6 +65,19 @@ class TranscriptionSessionLifecycleHandlerIT(
         assertThat(handler.renewLease(sessionId, 2)).isEqualTo(LeaseState.CLOSED)
     }
 
+    // 롤링 배포의 옛 서버 워치독은 `last_chunk_at` 만 본다. 안 밀면 새 서버의 정상 녹음을 60초 뒤 닫는다 (codex 적대적 리뷰 P1)
+    @Test
+    fun `리스를 밀 때 옛 서버 워치독이 보는 조각 시각도 같이 민다`() {
+        val session = saveActiveSession(saveStartedFixture().note, attachedEpochs = 1)
+
+        handler.renewLease(requireNotNull(session.id), 1)
+
+        val renewed = findSession(session)
+        assertThat(
+            renewed.lastChunkAt,
+        ).isEqualTo(requireNotNull(renewed.leaseUntil).minus(TranscriptionSession.LEASE_TTL))
+    }
+
     @Test
     fun `READY 세션에 처음 붙으면 활성화하고 에포크 1 에 저장된 조각이 없음을 돌려준다`() {
         val fixture = saveStartedFixture()

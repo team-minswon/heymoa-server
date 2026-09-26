@@ -17,7 +17,7 @@ interface TranscriptionSessionRepository {
      * [epoch] 가 아직 주인인 ACTIVE 세션에만 리스를 민다. 엔티티를 싣지 않으므로 닫힌 세션을 되살리지 못한다.
      * 갱신된 행이 있으면 true.
      */
-    fun renewLease(id: String, epoch: Int, until: java.time.Instant): Boolean
+    fun renewLease(id: String, epoch: Int, now: java.time.Instant, until: java.time.Instant): Boolean
 
     fun isActive(id: String): Boolean
 

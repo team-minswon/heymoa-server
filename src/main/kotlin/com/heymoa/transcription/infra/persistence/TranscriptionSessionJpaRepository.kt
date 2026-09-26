@@ -20,11 +20,11 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
 
     @Modifying(clearAutomatically = true)
     @Query(
-        "update TranscriptionSession s set s.leaseUntil = :until " +
+        "update TranscriptionSession s set s.leaseUntil = :until, s.lastChunkAt = :now " +
             "where s.id = :id and s.ownerEpoch = :epoch " +
             "and s.status = com.heymoa.transcription.domain.TranscriptionSessionStatus.ACTIVE",
     )
-    fun renewLease(id: String, epoch: Int, until: Instant): Int
+    fun renewLease(id: String, epoch: Int, now: Instant, until: Instant): Int
 
     @Query(
         "select count(s) > 0 from TranscriptionSession s " +
@@ -47,7 +47,8 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
     fun findAllByNoteIdOrderByStartedAtAsc(noteId: String): List<TranscriptionSession>
 
     /**
-     * 리스가 [deadline] 전에 끝난 ACTIVE 세션의 id. 한 번도 안 붙었으면 시작 시각으로 판정한다.
+     * 마지막으로 살아 있던 시각이 [deadline] 전인 ACTIVE 세션의 id. 리스·`last_chunk_at`·시작 시각 중 늦은 것이다 —
+     * `last_chunk_at` 은 롤링 배포 중 옛 서버가 리스 없이 미는 값이다. `TranscriptionSession.isAbandoned` 와 같은 판정.
      *
      * 엔티티가 아니라 id 다. 엔티티로 실으면 잠근 뒤의 `findByIdForUpdate` 가 영속성 컨텍스트의
      * 그 스냅샷을 그대로 돌려줘, 잠금 아래의 재판정이 잠그기 전 상태를 본다.
@@ -56,7 +57,7 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
         "select new com.heymoa.transcription.application.dto.TranscriptionSessionRef(s.id, s.noteId) " +
             "from TranscriptionSession s " +
             "where s.status = com.heymoa.transcription.domain.TranscriptionSessionStatus.ACTIVE " +
-            "and coalesce(s.leaseUntil, s.startedAt) < :deadline",
+            "and greatest(s.leaseUntil, s.lastChunkAt, s.startedAt) < :deadline",
     )
     fun findActiveAbandoned(deadline: Instant): List<TranscriptionSessionRef>
 

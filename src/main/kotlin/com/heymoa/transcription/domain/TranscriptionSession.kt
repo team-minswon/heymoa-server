@@ -100,6 +100,14 @@ class TranscriptionSession private constructor(
     var leaseUntil: Instant? = null
         protected set
 
+    /**
+     * PRO-51 전 서버가 조각마다 미는 시각이고, 그 서버의 워치독은 이것만 본다. 신·구 서버가 함께 도는 롤링 배포에서
+     * 서로의 정상 녹음을 안 닫게 리스와 **같이 민다.**
+     */
+    @Column
+    var lastChunkAt: Instant? = null
+        protected set
+
     /** 지금 부착한 브라우저 탭의 표시. 표시를 안 보내는 클라이언트면 null. */
     @Column(length = 64)
     var ownerClientId: String? = null
@@ -114,7 +122,10 @@ class TranscriptionSession private constructor(
      * 목록으로 뜬 뒤 잠그기 전에 브라우저가 다시 붙을 수 있으므로, 잠근 뒤 이것으로 다시 본다.
      */
     fun isAbandoned(now: Instant, window: Duration): Boolean = status == TranscriptionSessionStatus.ACTIVE &&
-        (leaseUntil ?: startedAt)?.isBefore(now.minus(window)) == true
+        lastAliveAt()?.isBefore(now.minus(window)) == true
+
+    /** 리스·옛 서버의 조각 시각·시작 시각 중 가장 늦은 것. SQL 의 `greatest(...)` 와 같다 — 널은 건너뛴다. */
+    private fun lastAliveAt(): Instant? = listOfNotNull(leaseUntil, lastChunkAt, startedAt).maxOrNull()
 
     /** 리스를 쥔 **다른** 탭이 있나. 표시가 한쪽이라도 없으면 같은 탭으로 본다. */
     fun heldByAnotherDevice(clientInstanceId: String?, now: Instant): Boolean = clientInstanceId != null &&
@@ -149,6 +160,7 @@ class TranscriptionSession private constructor(
         ownerEpoch++
         ownerClientId = clientInstanceId
         leaseUntil = now.plus(LEASE_TTL)
+        lastChunkAt = now
     }
 
     /**
@@ -180,17 +192,24 @@ class TranscriptionSession private constructor(
     fun acceptsLateUtterance(): Boolean = status == TranscriptionSessionStatus.ACTIVE
 
     /**
-     * 같은 사람의 새 시작이 닫은 뒤 [grace] 안인가 (D-16). 옛 부착은 다른 서버에서 업체 마무리 중일 수 있다.
+     * 주인 쪽이 닫은 뒤 [grace] 안인가. 옛 부착은 다른 서버에서 업체 마무리(3초) 중일 수 있다.
      *
-     * 새 시작과 워치독(과 남의 시작)은 둘 다 `HEARTBEAT_TIMEOUT` 을 남긴다. 워치독 쪽은 리스가 식고 [abandonAfter] 가
-     * 지나야 닫으므로, 닫을 때 버려진 상태가 아니었으면 새 시작이 닫은 것이다.
+     * 둘이다. 정상 stop(`COMPLETED`) — 재부착한 새 부착이 곧바로 stop 하면 자기 갈래만 기다린다. 같은 사람의 새 시작(D-16) —
+     * 새 시작과 워치독(과 남의 시작)은 둘 다 `HEARTBEAT_TIMEOUT` 을 남기는데, 워치독 쪽은 [abandonAfter] 가 지나야 닫으므로
+     * 닫을 때 버려진 상태가 아니었으면 새 시작이 닫은 것이다. 회의 종료로 닫힌 것은 안 된다(D-10) — 회의가 끝났는지는 부르는 쪽이 본다.
      */
-    fun inNewStartGrace(now: Instant, abandonAfter: Duration, grace: Duration): Boolean {
+    fun inLateUtteranceGrace(now: Instant, abandonAfter: Duration, grace: Duration): Boolean {
         val ended = endedAt ?: return false
-        return status == TranscriptionSessionStatus.INTERRUPTED &&
-            endReason == TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT &&
-            (leaseUntil ?: startedAt)?.isBefore(ended.minus(abandonAfter)) == false &&
-            !ended.plus(grace).isBefore(now)
+        val closedByOwner = when (status) {
+            TranscriptionSessionStatus.COMPLETED -> true
+
+            TranscriptionSessionStatus.INTERRUPTED ->
+                endReason == TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT &&
+                    lastAliveAt()?.isBefore(ended.minus(abandonAfter)) == false
+
+            else -> false
+        }
+        return closedByOwner && !ended.plus(grace).isBefore(now)
     }
 
     /**

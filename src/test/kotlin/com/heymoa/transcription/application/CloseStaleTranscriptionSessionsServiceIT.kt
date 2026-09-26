@@ -21,9 +21,11 @@ import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaReposit
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.event.ApplicationEvents
 import org.springframework.test.context.event.RecordApplicationEvents
 import org.springframework.transaction.PlatformTransactionManager
+import java.sql.Timestamp
 import java.time.Clock
 import java.time.Instant
 
@@ -41,6 +43,7 @@ class CloseStaleTranscriptionSessionsServiceIT(
     @Autowired private val fixtures: Fixtures,
     @Autowired private val clock: Clock,
     @Autowired private val transactionManager: PlatformTransactionManager,
+    @Autowired private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
     @Autowired
     private lateinit var applicationEvents: ApplicationEvents
@@ -193,6 +196,62 @@ class CloseStaleTranscriptionSessionsServiceIT(
     }
 
     /**
+     * 롤링 배포에서 신·구 서버가 함께 돈다. 옛 서버의 녹음은 `lease_until` 을 모르고 `last_chunk_at` 만 15초마다 민다.
+     * 시작 시각으로 판정하면 시작한 지 60초 넘은 정상 녹음을 닫는다 (codex 적대적 리뷰 P1).
+     */
+    @Test
+    fun `옛 서버가 조각 시각만 미는 세션은 시작한 지 오래여도 닫지 않는다`() {
+        val session = saveActiveSession(attachedAt = null, startedAt = clock.instant().minusSeconds(600))
+        touchChunkLikeOldServer(requireNotNull(session.id), clock.instant().minusSeconds(10))
+
+        service()
+
+        assertThat(sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow().status)
+            .isEqualTo(TranscriptionSessionStatus.ACTIVE)
+    }
+
+    // 새 서버에서 시작한 녹음이 끊겨 아직 내려가지 않은 옛 서버로 다시 붙은 경우다. 옛 서버는 리스를 안 민다
+    @Test
+    fun `리스가 식었어도 옛 서버가 조각 시각을 밀고 있으면 닫지 않는다`() {
+        val session = saveActiveSession(attachedAt = clock.instant().minusSeconds(600))
+        touchChunkLikeOldServer(requireNotNull(session.id), clock.instant().minusSeconds(10))
+
+        service()
+
+        assertThat(sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow().status)
+            .isEqualTo(TranscriptionSessionStatus.ACTIVE)
+    }
+
+    /** 목록 조회(SQL)와 잠근 뒤 재판정(도메인)이 갈리면, 목록에 안 뜨거나 떠도 못 닫는 세션이 생긴다. */
+    @Test
+    fun `버려짐 판정은 SQL 과 도메인이 같다`() {
+        val now = clock.instant()
+        val window = java.time.Duration.ofSeconds(60)
+        val cases = listOf<Pair<Instant?, Instant?>>(
+            null to null,
+            null to now.minusSeconds(10),
+            null to now.minusSeconds(120),
+            now.minusSeconds(600) to null,
+            now.minusSeconds(600) to now.minusSeconds(10),
+            now.minusSeconds(600) to now.minusSeconds(120),
+            now.minusSeconds(10) to null,
+            now.minusSeconds(10) to now.minusSeconds(600),
+        ).map { (attachedAt, lastChunkAt) ->
+            val id = requireNotNull(saveActiveSession(attachedAt = attachedAt).id)
+            lastChunkAt?.let { touchChunkLikeOldServer(id, it) }
+            id
+        }
+
+        val listed = sessionJpaRepository.findActiveAbandoned(now.minus(window)).map { it.sessionId }.toSet()
+
+        cases.forEach { id ->
+            val domain = sessionJpaRepository.findById(id).orElseThrow().isAbandoned(now, window)
+            assertThat(listed.contains(id)).describedAs("sessionId=$id").isEqualTo(domain)
+        }
+        assertThat(listed.intersect(cases.toSet())).hasSize(4)
+    }
+
+    /**
      * 목록에 뜬 뒤 잠그기 전에 클라이언트가 정상 종료할 수 있다. 잠근 뒤 다시 판정하는데,
      * 그 판정이 **잠그기 전 스냅샷**을 보면 완료된 세션을 중단으로 덮고 소리 길이까지 지운다.
      */
@@ -215,6 +274,15 @@ class CloseStaleTranscriptionSessionsServiceIT(
         val reloaded = requireNotNull(sessionJpaRepository.findById(sessionId).orElse(null))
         assertThat(reloaded.status).isEqualTo(TranscriptionSessionStatus.COMPLETED)
         assertThat(reloaded.audioSamples).isEqualTo(16_000)
+    }
+
+    /** dev 의 `touchChunk` 와 같은 UPDATE 다. PRO-51 전 서버는 `lease_until` 을 모른다. */
+    private fun touchChunkLikeOldServer(sessionId: String, at: Instant) {
+        jdbcTemplate.update(
+            "update transcription_sessions set last_chunk_at = ? where id = ?",
+            Timestamp.from(at),
+            sessionId,
+        )
     }
 
     private fun saveActiveSession(
