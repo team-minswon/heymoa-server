@@ -2,6 +2,7 @@ package com.heymoa.transcription.application.dto
 
 import com.heymoa.note.domain.RecordingSeal
 import com.heymoa.transcription.domain.AudioGaps
+import com.heymoa.transcription.domain.TranscriptGaps
 import java.time.Instant
 
 /**
@@ -15,6 +16,8 @@ data class NoteTranscript(
     val diarization: Diarization,
     val segments: List<TranscriptSegmentProjection>,
     val gaps: List<AudioGaps.Gap>,
+    /** 소리는 있는데 글자가 빈 구간 (D-15). 발화가 덮는 부분은 뺐다. */
+    val transcriptGaps: List<TranscriptGaps.Gap>,
 ) {
     data class Recording(
         /** 회의 축의 원점이 되는 실제 시각. */

@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: Heymoa Realtime Note STOMP API
-  version: 3.3.0
+  version: 3.3.1
   description: |
     브라우저와 Heymoa 서버 사이의 STOMP 1.2 over WebSocket 계약이다.
     브라우저는 access_token cookie와 허용된 Origin으로 /ws/transcriptions에 연결한다.
@@ -452,7 +452,7 @@ components:
         `delayMs`(0~3000, 부착마다 다르다) 뒤 같은 세션으로 다시 connect 한다. 세션은 열려 있다.
 
         - `SERVER_DRAINING`: 이 서버가 내려간다. 남은 소리를 올리고 행을 남긴 **뒤에** 이 event 가 오고
-          소켓이 닫힌다.
+          소켓이 닫힌다. 그 사이 보낸 조각은 받아쓰기에만 쓰이고 ACK 되지 않는다 — 다시 붙어 이어 보내면 저장된다.
         - `BUFFER_FULL`: 이 부착이 S3 에 못 올린 소리가 상한을 넘어 일부를 버렸다. ACK 는 버린 구간을
           건너지 않으므로 다시 붙어 `durableThroughSeq` 다음부터 다시 보내면 채워진다.
         - `STORE_INCOMPLETE`: stop 을 받았는데 `finalChunkSeq` 까지 빈칸 없이 저장하지 못했다. 세션을 끝내지 않았다.
@@ -642,8 +642,9 @@ components:
         **살아 있는 동안만 존재한다.** 회복하면 사라지고 조회 응답에 안 남는다 —
         그래서 이 값으로 과거를 재구성할 수 없다.
 
-        `DEGRADED` 는 소리는 쌓이는데 전사만 끊긴 상태다. 업체 소켓이 끊겨 재연결하는 동안 나가고,
-        붙으면 `LIVE` 로 돌아온다. **상태가 바뀔 때만** 나간다.
+        `DEGRADED` 는 소리는 쌓이는데 전사만 끊긴 상태다. 업체 소켓이 끊기거나 답이 없어 재연결하는 동안 나가고,
+        새 업체 연결이 **처음 답했을 때** `LIVE` 로 돌아온다 — 연결만 열리고 답이 없는 동안은 `DEGRADED` 그대로다.
+        **상태가 바뀔 때만** 나간다. 그동안 받아쓰지 못한 구간은 노트 전사 조회의 `transcriptGaps` 에 남는다.
 
         `LOST`(조각이 안 온다)를 뺐다 — 조각을 안 보내는 당사자가 그 브라우저라 이미 알고 있고,
         정말 네트워크가 끊긴 경우엔 이 말이 닿지도 않는다.

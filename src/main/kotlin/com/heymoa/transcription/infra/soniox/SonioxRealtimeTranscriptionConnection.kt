@@ -12,8 +12,7 @@ import java.util.concurrent.atomic.AtomicLong
 class SonioxRealtimeTranscriptionConnection internal constructor(
     private val webSocket: WebSocket,
     private val sendTimeout: Duration,
-    /** 마지막 응답 뒤로 보낸 오디오 바이트. 업체가 무엇이든 보내면 listener 가 0 으로 되돌린다. */
-    private val unansweredAudioBytes: AtomicLong,
+    private val ledger: AudioLedger,
 ) : AutoCloseable {
     /**
      * **binary frame 으로 그대로 보낸다.** base64 로 감싸지 않는다 — 3분의 4로 부풀고,
@@ -21,11 +20,17 @@ class SonioxRealtimeTranscriptionConnection internal constructor(
      */
     fun sendAudio(audio: ByteArray) {
         send { webSocket.sendBinary(ByteBuffer.wrap(audio), true) }
-        unansweredAudioBytes.addAndGet(audio.size.toLong())
+        ledger.sent(audio.size.toLong())
     }
 
     /** 업체가 마지막으로 무엇이든 보낸 뒤로 보낸 오디오 바이트. 연결이 살았는지를 이것으로 본다. */
-    fun unansweredAudioBytes(): Long = unansweredAudioBytes.get()
+    fun unansweredAudioBytes(): Long = ledger.unanswered.get()
+
+    /** 이 스트림에 보낸 오디오 바이트. */
+    fun sentAudioBytes(): Long = ledger.sent.get()
+
+    /** 업체가 오류 아닌 답을 마지막으로 보냈을 때까지 보낸 오디오 바이트. 0 이면 아직 한 번도 안 들었다. */
+    fun answeredAudioBytes(): Long = ledger.answered.get()
 
     /**
      * **소리가 안 갈 때 연결을 붙잡는다.**
@@ -85,4 +90,24 @@ class SonioxRealtimeTranscriptionConnection internal constructor(
             )
         }
     }
+}
+
+/** 보낸 소리와 업체의 답. 연결(보냄)과 수신 리스너(답)가 같이 쓴다. */
+internal class AudioLedger {
+    val sent = AtomicLong()
+
+    /** 마지막 응답 뒤로 보낸 바이트. 업체가 무엇이든 보내면 0 으로 되돌린다. */
+    val unanswered = AtomicLong()
+
+    /** 업체가 오류 아닌 답을 보낸 순간까지 보낸 바이트. */
+    val answered = AtomicLong()
+
+    fun sent(bytes: Long) {
+        sent.addAndGet(bytes)
+        unanswered.addAndGet(bytes)
+    }
+
+    fun alive() = unanswered.set(0)
+
+    fun heard() = answered.set(sent.get())
 }

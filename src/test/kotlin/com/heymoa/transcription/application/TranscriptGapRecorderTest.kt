@@ -1,0 +1,90 @@
+package com.heymoa.transcription.application
+
+import com.heymoa.transcription.domain.TranscriptGap
+import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.shouldBe
+import io.mockk.every
+import io.mockk.mockk
+import org.springframework.transaction.CannotCreateTransactionException
+
+class TranscriptGapRecorderTest :
+    DescribeSpec({
+        val sessionId = "0HZX2K7M9Q4AB"
+
+        class Saved(val gap: TranscriptGap, val endedAtMs: Long)
+
+        fun repository(saved: MutableList<Saved>, failures: Int = 0): TranscriptGapRepository {
+            var remaining = failures
+            return mockk {
+                every { save(any()) } answers {
+                    if (remaining-- > 0) throw CannotCreateTransactionException("db down")
+                    firstArg<TranscriptGap>().also { saved += Saved(it, it.endedAtMs) }
+                }
+            }
+        }
+
+        it("이어진 구간은 쓴 뒤에도 같은 행을 늘리고, 끊기면 새 행을 연다") {
+            val saved = mutableListOf<Saved>()
+            val recorder = TranscriptGapRecorder(sessionId, 3, repository(saved))
+
+            recorder.add(TranscriptGap.Kind.TRIM, 0, 1_000)
+            recorder.add(TranscriptGap.Kind.TRIM, 1_000, 1_500)
+            recorder.flush()
+            recorder.add(TranscriptGap.Kind.TRIM, 1_500, 2_000)
+            recorder.flush()
+            recorder.add(TranscriptGap.Kind.TRIM, 5_000, 6_000)
+            recorder.flush()
+
+            saved.map { it.endedAtMs } shouldContainExactly listOf(1_500L, 2_000L, 6_000L)
+            (saved[0].gap === saved[1].gap) shouldBe true
+            (saved[1].gap === saved[2].gap) shouldBe false
+            saved[2].gap.startedAtMs shouldBe 5_000
+        }
+
+        it("종류가 다르면 겹쳐도 따로 남는다") {
+            val saved = mutableListOf<Saved>()
+            val recorder = TranscriptGapRecorder(sessionId, 3, repository(saved))
+
+            recorder.add(TranscriptGap.Kind.TRIM, 0, 1_000)
+            recorder.add(TranscriptGap.Kind.UNANSWERED, 500, 1_200)
+            recorder.flush()
+
+            saved.map { it.gap.kind } shouldContainExactly
+                listOf(TranscriptGap.Kind.TRIM, TranscriptGap.Kind.UNANSWERED)
+        }
+
+        it("쓰지 못하면 들고 있다가 다음에 쓴다") {
+            val saved = mutableListOf<Saved>()
+            val recorder = TranscriptGapRecorder(sessionId, 3, repository(saved, failures = 1))
+
+            recorder.add(TranscriptGap.Kind.NOT_SENT, 0, 1_000)
+            recorder.flush()
+            saved.size shouldBe 0
+
+            recorder.flush()
+
+            saved.single().endedAtMs shouldBe 1_000
+        }
+
+        it("닫힌 뒤에 온 공백은 곧바로 쓴다") {
+            val saved = mutableListOf<Saved>()
+            val recorder = TranscriptGapRecorder(sessionId, 3, repository(saved))
+            recorder.close()
+
+            recorder.add(TranscriptGap.Kind.UNANSWERED, 0, 800)
+
+            saved.single().gap.kind shouldBe TranscriptGap.Kind.UNANSWERED
+        }
+
+        it("길이가 없는 구간은 남기지 않는다") {
+            val saved = mutableListOf<Saved>()
+            val recorder = TranscriptGapRecorder(sessionId, 3, repository(saved))
+
+            recorder.add(TranscriptGap.Kind.NOT_SENT, 700, 700)
+            recorder.add(TranscriptGap.Kind.NOT_SENT, 800, 600)
+            recorder.flush()
+
+            saved.size shouldBe 0
+        }
+    })

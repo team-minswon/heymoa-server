@@ -7,6 +7,7 @@ import com.heymoa.transcription.domain.AudioGaps
 import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.MeetingAxis
+import com.heymoa.transcription.domain.TranscriptGaps
 import com.heymoa.transcription.domain.TranscriptionSession
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -18,6 +19,7 @@ class GetNoteTranscriptService(
     private val sessionRepository: TranscriptionSessionRepository,
     private val audioObjectRepository: AudioObjectRepository,
     private val diarizationView: DiarizationViewHandler,
+    private val transcriptGapRepository: TranscriptGapRepository,
 ) {
     @Transactional(readOnly = true)
     operator fun invoke(userId: String, noteId: String): NoteTranscript {
@@ -48,6 +50,7 @@ class GetNoteTranscriptService(
             )
         }
 
+        val segments = transcriptQueryDao.findAllByNoteId(noteId)
         return NoteTranscript(
             recording = NoteTranscript.Recording(
                 // 세션이 하나도 없으면 회의 축이 아직 없다. 노트가 만들어진 시각으로 답한다 —
@@ -58,8 +61,12 @@ class GetNoteTranscriptService(
                 audioRetained = note.audioRetained,
             ),
             diarization = diarizationView.of(noteId),
-            segments = transcriptQueryDao.findAllByNoteId(noteId),
+            segments = segments,
             gaps = AudioGaps.derive(views),
+            transcriptGaps = TranscriptGaps.visible(
+                transcriptGapRepository.findAllByNoteId(noteId),
+                segments.map { it.startedAtMs to it.endedAtMs },
+            ),
         )
     }
 

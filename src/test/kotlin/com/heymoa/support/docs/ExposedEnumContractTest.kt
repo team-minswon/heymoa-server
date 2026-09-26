@@ -37,6 +37,7 @@ import com.heymoa.proposal.domain.TranscriptAnalysisDropReason
 import com.heymoa.proposal.domain.TranscriptAnalysisRunStatus
 import com.heymoa.proposal.domain.operation.ProposalOperations
 import com.heymoa.proposal.presentation.api.dto.TranscriptAnalysisApplyStatus
+import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.heymoa.workspace.domain.WorkspaceInvitationStatus
@@ -92,6 +93,7 @@ class ExposedEnumContractTest {
         // APP-394: 선언 순서가 요약 응답의 섹션 순서다 — 순서를 바꾸면 화면 순서가 바뀐다.
         assertThat(names<MeetingItemKind>()).containsExactly("OVERVIEW", "ACTION_ITEM", "DECISION")
         assertThat(names<TranscriptionSessionStatus>()).containsExactly("READY", "ACTIVE", "COMPLETED", "INTERRUPTED")
+        assertThat(names<TranscriptGap.Kind>()).containsExactly("TRIM", "NOT_SENT", "UNANSWERED")
         assertThat(names<TranscriptionSessionEndReason>()).containsExactly(
             "READY_TIMEOUT",
             "CLIENT_DISCONNECTED",

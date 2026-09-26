@@ -13,6 +13,7 @@ import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.ChunkSeqCoverage
 import com.heymoa.transcription.domain.SessionAudioBuffer
+import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.infra.TranscriptionMetrics
 import com.heymoa.transcription.infra.TranscriptionProperties
@@ -26,8 +27,10 @@ import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.ints.shouldBeInRange
+import io.kotest.matchers.longs.shouldBeInRange
 import io.kotest.matchers.longs.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import io.mockk.Runs
@@ -126,6 +129,7 @@ class TranscriptionStreamHandlerTest :
             val ingest: AudioIngestHandler,
             val onProvider: io.mockk.CapturingSlot<(SonioxRealtimeTranscriptionEvent) -> Unit>,
             val puts: MutableList<SessionAudioBuffer.PendingObject>,
+            val gaps: MutableList<TranscriptGap>,
         )
 
         fun fixture(
@@ -149,6 +153,10 @@ class TranscriptionStreamHandlerTest :
             val onProvider = slot<(SonioxRealtimeTranscriptionEvent) -> Unit>()
             val puts = CopyOnWriteArrayList<SessionAudioBuffer.PendingObject>()
             val props = properties(flushBytes, responseTimeout, bufferLimit)
+            val gaps = CopyOnWriteArrayList<TranscriptGap>()
+            val gapRepository = mockk<TranscriptGapRepository> {
+                every { save(any()) } answers { firstArg<TranscriptGap>().also(gaps::add) }
+            }
 
             every { lifecycle.attach(userId, sessionId, any()) } returns attached
             every { lifecycle.renewLease(sessionId, any()) } returns LeaseState.HELD
@@ -167,6 +175,8 @@ class TranscriptionStreamHandlerTest :
                 true
             }
             every { client.connect(any(), any(), capture(onProvider)) } returns connection
+            // 진짜 업체처럼 finish 에 곧바로 답한다. 안 답하면 끊긴 부착마다 3초를 기다린다
+            every { connection.finish() } answers { onProvider.captured(SonioxRealtimeTranscriptionEvent.Finished) }
             every { persistence(any()) } answers {
                 val command = firstArg<PersistTranscriptSegmentCommand>()
                 TranscriptSegmentResult(
@@ -188,8 +198,9 @@ class TranscriptionStreamHandlerTest :
                 ingest,
                 Clock.systemUTC(),
                 mockk<EcsTaskMetadataClient> { every { taskId } returns "task-1" },
+                gapRepository,
             )
-            return Fixture(handler, lifecycle, persistence, client, connection, ingest, onProvider, puts)
+            return Fixture(handler, lifecycle, persistence, client, connection, ingest, onProvider, puts, gaps)
         }
 
         fun Fixture.attach(
@@ -656,7 +667,10 @@ class TranscriptionStreamHandlerTest :
                 val sink = fixture.attach()
                 fixture.frame(0)
                 verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
-                val second = mockk<SonioxRealtimeTranscriptionConnection>(relaxed = true)
+                // LIVE 는 다시 연 스트림이 처음 답했을 때다 (D-13)
+                val second = mockk<SonioxRealtimeTranscriptionConnection>(relaxed = true) {
+                    every { answeredAudioBytes() } returns frameBytes.toLong()
+                }
                 every { fixture.client.connect(any(), any(), capture(fixture.onProvider)) } returns second
 
                 fixture.onProvider.captured(SonioxRealtimeTranscriptionEvent.Error("401", "bad key", "unauthenticated"))
@@ -848,10 +862,12 @@ class TranscriptionStreamHandlerTest :
                         AttachedTranscriptionSession(sessionId, noteId, 2, 0, -1, null)
                     fixture.attach("socket-2")
                     fixture.handler.stop(sessionId, "socket-2", -1)
+                    // 밀려난 부착은 업체를 마무리한 뒤에 끝난다 (D-11)
+                    eventually(Duration.ofSeconds(5)) { logs.lines("전사 부착 끝").size == 2 }
                     logs.lines("전사 부착 끝")
                 }
 
-                lines.map { Regex("cause=([a-z_]+)").find(it)?.groupValues?.get(1) } shouldContainExactly
+                lines.map { Regex("cause=([a-z_]+)").find(it)?.groupValues?.get(1) } shouldContainExactlyInAnyOrder
                     listOf("superseded", "stop")
             }
 
@@ -881,6 +897,150 @@ class TranscriptionStreamHandlerTest :
                     listOf("sessionId=$sessionId", "epoch=1", "pendingUtterances=1", "cause=detach")
                         .forEach { key -> withClue(line) { line.contains(key) shouldBe true } }
                 }
+            }
+        }
+
+        // D-11. close() 는 걸친 문장을 버린다. 끊긴 부착도 업체의 마지막 답을 3초까지 기다린다
+        describe("끊기거나 밀려난 부착의 업체 갈래는") {
+            fun Fixture.finishAnswersAfter(delayMs: Long, text: String) {
+                every { connection.finish() } answers {
+                    Thread.ofVirtual().start {
+                        Thread.sleep(delayMs)
+                        onProvider.captured(
+                            SonioxRealtimeTranscriptionEvent.Tokens(
+                                listOf(
+                                    SonioxRealtimeTranscriptionEvent.Token(text, 0, 400, true, null, null),
+                                    SonioxRealtimeTranscriptionEvent.Token("<end>", 400, 400, true, null, null),
+                                ),
+                            ),
+                        )
+                        onProvider.captured(SonioxRealtimeTranscriptionEvent.Finished)
+                    }
+                }
+            }
+
+            it("detach 뒤 3초 안에 온 final 을 저장하고 부착 끝 줄에 마무리 시간을 싣는다") {
+                val fixture = fixture()
+                fixture.finishAnswersAfter(500, "마무리")
+                fixture.attach()
+                fixture.frame(0)
+                verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
+
+                val lines = LogCapture(TranscriptionStreamHandler::class).use { logs ->
+                    fixture.handler.detach(sessionId, "socket-1")
+                    eventually(Duration.ofSeconds(5)) { logs.lines("전사 부착 끝").isNotEmpty() }
+                    logs.lines("전사 부착 끝")
+                }
+
+                verify { fixture.persistence(match { it.utterance.text == "마무리" }) }
+                val finishMs = Regex("providerFinishMs=(\\d+)").find(lines.single())?.groupValues?.get(1)?.toLong()
+                withClue(lines.single()) { (finishMs ?: -1) shouldBeInRange 400L..3_000L }
+            }
+
+            it("업체가 finish 에 끝내 답하지 않으면 3초에 닫는다") {
+                val fixture = fixture()
+                every { fixture.connection.finish() } just Runs
+                fixture.attach()
+                fixture.frame(0)
+                verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
+
+                val startedAt = System.nanoTime()
+                fixture.handler.detach(sessionId, "socket-1")
+
+                verify(timeout = 1_000) { fixture.connection.finish() }
+                verify(timeout = 5_000) { fixture.connection.close() }
+                Duration.ofNanos(System.nanoTime() - startedAt).toMillis() shouldBeLessThan 4_000L
+            }
+
+            it("새 부착은 옛 부착의 finish 를 기다리지 않고 곧바로 시작한다") {
+                val fixture = fixture()
+                val first = fixture.attach("socket-1")
+                fixture.frame(0)
+                verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
+                every { fixture.lifecycle.attach(userId, sessionId, any()) } returns
+                    AttachedTranscriptionSession(sessionId, noteId, 2, 0, -1, null)
+
+                val startedAt = System.nanoTime()
+                val second = fixture.attach("socket-2")
+
+                Duration.ofNanos(System.nanoTime() - startedAt).toMillis() shouldBeLessThan 500L
+                second.events.first() shouldBe TranscriptionStreamEvent.Connected(sessionId, 2, -1)
+                first.all<TranscriptionStreamEvent.Superseded>().size shouldBe 1
+                first.closed shouldBe true
+                verify(timeout = 1_000) { fixture.connection.finish() }
+            }
+        }
+
+        // D-12. 드레인 중 조각을 버리면 flush + 지터 + 재부착이 3초를 넘는 만큼 글자가 빈다
+        describe("드레인 중 받은 조각은") {
+            it("S3 에는 안 올리고 옛 업체 갈래에만 넣는다") {
+                val fixture = fixture(flushBytes = 1_000_000)
+                val uploading = CountDownLatch(1)
+                val release = CountDownLatch(1)
+                every { fixture.ingest.put(noteId, sessionId, any(), any()) } answers {
+                    uploading.countDown()
+                    release.await(5, TimeUnit.SECONDS)
+                    fixture.puts += arg<SessionAudioBuffer.PendingObject>(3)
+                    true
+                }
+                val sink = fixture.attach()
+                fixture.frame(0)
+                verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
+
+                val draining = Thread.ofVirtual().start { fixture.handler.drainAll() }
+                uploading.await(3, TimeUnit.SECONDS) shouldBe true
+                fixture.frame(1)
+                fixture.frame(2)
+
+                verify(timeout = 1_000, exactly = 3) { fixture.connection.sendAudio(any()) }
+                release.countDown()
+                draining.join(Duration.ofSeconds(10))
+                fixture.puts.map { it.firstChunkSeq..it.lastChunkSeq } shouldContainExactly listOf(0..0)
+                sink.all<TranscriptionStreamEvent.Ack>().map { it.throughChunkSeq } shouldContainExactly listOf(0)
+            }
+        }
+
+        // D-15. 밀린 조각은 S3 에만 간다. 업체가 영영 못 들은 그 구간을 남긴다
+        describe("전사 공백은") {
+            it("다시 붙어 밀려 온 조각을 이미 전사된 곳 뒤부터 NOT_SENT 한 행으로 남긴다") {
+                val fixture = fixture(
+                    attached = AttachedTranscriptionSession(
+                        sessionId,
+                        noteId,
+                        epoch = 2,
+                        noteOffsetMs = 0,
+                        durableThroughSeq = 4,
+                        captureOriginSamples = 0,
+                        transcribedThroughMs = 700,
+                    ),
+                )
+                fixture.attach()
+
+                val lines = LogCapture(TranscriptGapRecorder::class).use { logs ->
+                    listOf(10, 5, 6, 11, 7, 8, 12, 9).forEach { fixture.frame(it) }
+                    fixture.handler.renewLeases()
+                    logs.lines("전사 공백 기록")
+                }
+
+                fixture.gaps.map { Triple(it.kind, it.startedAtMs, it.endedAtMs) } shouldContainExactly
+                    listOf(Triple(TranscriptGap.Kind.NOT_SENT, 700L, 1_000L))
+                fixture.gaps.single().epoch shouldBe 2
+                lines.single().let { line ->
+                    listOf("sessionId=$sessionId", "epoch=2", "kind=not_sent", "fromMs=700", "toMs=1000")
+                        .forEach { key -> withClue(line) { line.contains(key) shouldBe true } }
+                }
+            }
+
+            it("부착이 끝날 때 아직 안 쓴 공백을 쓴다") {
+                val fixture = fixture(attached = AttachedTranscriptionSession(sessionId, noteId, 2, 0, 4, 0))
+                fixture.attach()
+                listOf(10, 5, 6).forEach { fixture.frame(it) }
+
+                fixture.handler.detach(sessionId, "socket-1")
+
+                eventually(Duration.ofSeconds(5)) { fixture.gaps.isNotEmpty() }
+                fixture.gaps.map { Triple(it.kind, it.startedAtMs, it.endedAtMs) } shouldContainExactly
+                    listOf(Triple(TranscriptGap.Kind.NOT_SENT, 500L, 700L))
             }
         }
 
@@ -1265,7 +1425,10 @@ class TranscriptionStreamHandlerTest :
                     if (seq == 30) capture += 1_600
                     return capture.also { capture += 1_600 }
                 }
-                (0..39).forEach { probe.send(it, next(it)) }
+                // 업체가 열리기 전에 몰려 온 조각은 따라잡기(3초)로 앞이 잘린다. 실제처럼 열린 뒤에 흘린다
+                probe.send(0, next(0))
+                eventually { probe.streams.isNotEmpty() }
+                (1..39).forEach { probe.send(it, next(it)) }
                 eventually { probe.streams.first().contains(39) }
                 probe.fixture.handler.detach(sessionId, "socket-1")
                 eventually { probe.stored.any { it.lastChunkSeq == 39 } }

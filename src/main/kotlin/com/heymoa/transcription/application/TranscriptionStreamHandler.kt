@@ -12,6 +12,7 @@ import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.ChunkSeqCoverage
 import com.heymoa.transcription.domain.MeetingAxis
+import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.UtteranceAccumulator
 import com.heymoa.transcription.infra.TranscriptionMetrics
@@ -52,6 +53,7 @@ class TranscriptionStreamHandler(
     private val audioIngestHandler: AudioIngestHandler,
     private val clock: Clock,
     private val taskMetadata: EcsTaskMetadataClient,
+    private val gapRepository: TranscriptGapRepository,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -94,7 +96,7 @@ class TranscriptionStreamHandler(
             }
         }
         if (winner !== attachment) {
-            supersede(attachment)
+            supersede(attachment, started = false)
             return
         }
         previous?.let(::supersede)
@@ -122,7 +124,6 @@ class TranscriptionStreamHandler(
 
     fun receiveAudio(sessionId: String, socketId: String, chunkSeq: Int, captureSamples: Long, audio: ByteArray) {
         val attachment = find(sessionId, socketId) ?: return
-        if (attachment.draining) return
         val maxAudioFrameBytes = minOf(
             properties.websocket.maxBinaryMessageSize.toBytes(),
             CaptureContract.MAX_FRAME_BYTES.toLong(),
@@ -201,7 +202,7 @@ class TranscriptionStreamHandler(
             attachment.sink.close()
             return
         }
-        attachment.branch.finish(properties.soniox.finalDrainTimeout)
+        attachment.finishProvider(properties.soniox.finalDrainTimeout)
         attachment.flushPendingUtterances()
         seal(attachment, finalChunkSeq)
         try {
@@ -211,7 +212,7 @@ class TranscriptionStreamHandler(
                 attachment.sink.close()
                 return
             }
-            metrics.sessionCompleted(attachment.elapsed())
+            metrics.sessionCompleted(attachment.sessionElapsed())
             log.info(
                 "전사 세션 완료: userId={}, sessionId={}, epoch={}, heldMs={}, audioBytes={}, segmentCount={}, " +
                     "pendingUtterances={}",
@@ -228,7 +229,7 @@ class TranscriptionStreamHandler(
             log.error("전사 세션 완료 상태 저장 실패: sessionId={}", sessionId, exception)
             runCatching { lifecycleHandler.interrupt(sessionId, TranscriptionSessionEndReason.INTERNAL_ERROR) }
                 .onFailure { log.error("전사 세션 중단 상태 저장 실패: sessionId={}", sessionId, it) }
-            metrics.sessionInterrupted(TranscriptionSessionEndReason.INTERNAL_ERROR, attachment.elapsed())
+            metrics.sessionInterrupted(TranscriptionSessionEndReason.INTERNAL_ERROR, attachment.sessionElapsed())
             attachment.emit(
                 TranscriptionStreamEvent.Error(TranscriptionStreamEvent.Code.INTERNAL_ERROR, "전사 세션을 완료하지 못했습니다."),
             )
@@ -237,7 +238,7 @@ class TranscriptionStreamHandler(
 
     /**
      * 소켓이 끊겼다. **세션은 안 끝낸다** — 브라우저가 같은 세션에 다시 붙어 버퍼를 이어 보낸다.
-     * 남은 소리를 올리고 업체 연결만 닫는다.
+     * 남은 소리를 올리고, 업체는 걸친 문장을 마무리하게 finish 로 닫는다 (D-11).
      */
     fun detach(sessionId: String, socketId: String) {
         release(find(sessionId, socketId) ?: return, EndCause.DETACH)
@@ -247,11 +248,14 @@ class TranscriptionStreamHandler(
         if (!attachment.claim()) return
         attachments.remove(attachment.sessionId, attachment)
         Thread.ofVirtual().name("transcription-detach-${attachment.sessionId}").start {
+            // S3 는 최대 10초라 업체 마무리(3초)를 그 뒤에 세우면 걸친 문장이 기다리다 잘린다
+            val provider = Thread.ofVirtual().name("transcription-finish-${attachment.sessionId}")
+                .start { attachment.finishProvider() }
             attachment.durable?.finish(FLUSH_TIMEOUT)
             // 행을 곧바로 남긴다. 브라우저는 1초 안에 다른 인스턴스로 다시 붙고, 그쪽 durable 은 행에서 센다.
             // 리스 주기(5초)를 기다리면 이미 올린 꼬리를 다시 받아 S3 에 두 번, 업체에도 두 번 간다
             audioIngestHandler.retryPendingRows()
-            attachment.branch.close()
+            provider.join()
             attachment.flushPendingUtterances()
             ended(attachment, cause)
         }
@@ -267,6 +271,7 @@ class TranscriptionStreamHandler(
         var dbReachable = true
         attachments.values.forEach { attachment ->
             attachment.flushPendingUtterances()
+            attachment.gaps.flush()
             if (!dbReachable) return@forEach
             val state = try {
                 lifecycleHandler.renewLease(attachment.sessionId, attachment.epoch)
@@ -290,40 +295,55 @@ class TranscriptionStreamHandler(
     /**
      * 이 서버가 내려간다. 부착마다 남은 소리를 올리고 행을 남긴 뒤 흩뿌린 [TranscriptionStreamEvent.Reattach] 를
      * 보내 다른 서버로 옮기게 하고 닫는다. 세션은 안 끝낸다. 한 번만 돈다.
+     *
+     * 올리는 동안 들어온 조각은 S3 로 안 가고 옛 업체 갈래에만 간다(D-12) — 브라우저가 새 부착에 다시 보내므로
+     * S3 에는 거기서 남고, 업체에는 새 부착이 가장 새 3초만 보내므로 여기서 안 들으면 글자가 빈다.
      */
     fun drainAll() {
         if (!draining.compareAndSet(false, true)) return
         val all = attachments.values.toList()
         val startedAt = System.nanoTime()
-        log.info("서버가 내려가 전사 부착을 옮깁니다: attachmentCount={}", all.size)
+        log.info("서버가 내려가 전사 부착을 옮깁니다: attachments={}", all.size)
         all.forEach { it.draining = true }
+        val flushMs = ConcurrentHashMap.newKeySet<Long>()
+        val delayMs = ConcurrentHashMap.newKeySet<Int>()
         all.map { attachment ->
             Thread.ofVirtual().name("transcription-drain-${attachment.sessionId}").start {
+                // 끝날 때까지 맵에 둔다 — 올리는 동안 오는 조각을 받아 업체로 넘겨야 한다
                 if (!attachment.claim()) return@start
-                attachments.remove(attachment.sessionId, attachment)
+                val flushStartedAt = System.nanoTime()
                 attachment.durable?.finish(FLUSH_TIMEOUT)
                 // 올리고 행까지 남긴 뒤에 옮기라고 한다. 먼저 말하면 다른 인스턴스의 durable 이 꼬리를 모른다
                 audioIngestHandler.retryPendingRows()
+                val flushedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - flushStartedAt)
                 val event = reattach()
                 attachment.emit(event)
+                flushMs += flushedMs
+                delayMs += event.delayMs
                 log.info(
-                    "전사 부착을 다른 서버로 넘깁니다: sessionId={}, epoch={}, ackedThroughSeq={}, delayMs={}",
+                    "전사 부착을 다른 서버로 넘깁니다: sessionId={}, epoch={}, ackedThroughSeq={}, flushMs={}, delayMs={}",
                     attachment.sessionId,
                     attachment.epoch,
                     attachment.durable?.ackedThroughSeq,
+                    flushedMs,
                     event.delayMs,
                 )
-                attachment.branch.finish(DRAIN_PROVIDER_TIMEOUT)
+                // 브라우저는 reattach 를 받자마자 이 소켓을 버린다. 그 뒤로 올 조각이 없으니 여기서 마무리한다
+                attachment.finishProvider()
+                attachments.remove(attachment.sessionId, attachment)
                 attachment.flushPendingUtterances()
                 attachment.sink.close()
                 ended(attachment, EndCause.DRAIN)
             }
-        }.forEach { it.join(FLUSH_TIMEOUT.plus(DRAIN_PROVIDER_TIMEOUT)) }
+        }.forEach { it.join(FLUSH_TIMEOUT.plus(PROVIDER_FINISH_TIMEOUT)) }
         audioIngestHandler.retryPendingRows()
         log.info(
-            "전사 부착 옮기기 끝: attachmentCount={}, elapsedMs={}",
+            "전사 부착 옮기기 끝: attachments={}, elapsedMs={}, flushMs={}, reattachDelayMs={}, providerFinishMs={}",
             all.size,
             TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt),
+            flushMs.maxOrNull(),
+            delayMs.maxOrNull(),
+            all.mapNotNull { it.providerFinishMs }.maxOrNull(),
         )
     }
 
@@ -335,16 +355,27 @@ class TranscriptionStreamHandler(
     private fun find(sessionId: String, socketId: String): Attachment? =
         attachments[sessionId]?.takeIf { it.socketId == socketId }
 
-    /** 더 새 부착에 밀렸다. 올리지 않는다 — 브라우저가 새 부착에 다시 보낸다. */
-    private fun supersede(attachment: Attachment) {
+    /**
+     * 더 새 부착에 밀렸다. 올리지 않는다 — 브라우저가 새 부착에 다시 보낸다. 업체는 걸친 문장을 마무리하게
+     * finish 로 닫되 새 부착의 시작을 막지 않게 스레드에서 한다 (D-11). [started] 가 아니면 경합에 져 아무것도
+     * 안 보낸 부착이라 닫기만 한다.
+     */
+    private fun supersede(attachment: Attachment, started: Boolean = true) {
         if (!attachment.claim()) return
         attachments.remove(attachment.sessionId, attachment)
         attachment.durable?.abandon()
-        attachment.branch.close()
-        attachment.flushPendingUtterances()
         attachment.emit(TranscriptionStreamEvent.Superseded(attachment.sessionId))
         attachment.sink.close()
-        ended(attachment, EndCause.SUPERSEDED)
+        if (!started) {
+            attachment.branch.close()
+            ended(attachment, EndCause.SUPERSEDED)
+            return
+        }
+        Thread.ofVirtual().name("transcription-supersede-${attachment.sessionId}").start {
+            attachment.finishProvider()
+            attachment.flushPendingUtterances()
+            ended(attachment, EndCause.SUPERSEDED)
+        }
     }
 
     /**
@@ -361,7 +392,7 @@ class TranscriptionStreamHandler(
             seal(attachment, finalChunkSeq = null)
             // 누가 닫았는지는 행에 있다. 워치독·새 시작·회의 종료가 모두 이 길로 온다
             val endReason = runCatching { lifecycleHandler.closedReason(attachment.sessionId) }.getOrNull()
-            endReason?.let { metrics.sessionInterrupted(it, attachment.elapsed()) }
+            endReason?.let { metrics.sessionInterrupted(it, attachment.sessionElapsed()) }
             if (attachment.storedThrough(attachment.highestChunkSeq)) {
                 attachment.emit(TranscriptionStreamEvent.Completed(attachment.sessionId))
             } else {
@@ -401,13 +432,15 @@ class TranscriptionStreamHandler(
      * DB 줄에 발화가 남았으면 그 말은 이 인스턴스와 함께 사라진다 — 사람이 봐야 하는 유실이라 ERROR 다 (D-17).
      */
     private fun ended(attachment: Attachment, cause: EndCause) {
+        attachment.gaps.close()
         log.info(
-            "전사 부착 끝: sessionId={}, epoch={}, cause={}, heldMs={}, lastAckSeq={}",
+            "전사 부착 끝: sessionId={}, epoch={}, cause={}, heldMs={}, lastAckSeq={}, providerFinishMs={}",
             attachment.sessionId,
             attachment.epoch,
             cause.wire,
             attachment.elapsed().toMillis(),
             attachment.durable?.ackedThroughSeq,
+            attachment.providerFinishMs,
         )
         val pending = attachment.pendingUtteranceCount()
         if (pending > 0) {
@@ -444,7 +477,7 @@ class TranscriptionStreamHandler(
         )
         runCatching { lifecycleHandler.interrupt(attachment.sessionId, reason) }
             .onFailure { log.error("전사 세션 중단 상태 저장 실패: sessionId={}", attachment.sessionId, it) }
-        metrics.sessionInterrupted(reason, attachment.elapsed())
+        metrics.sessionInterrupted(reason, attachment.sessionElapsed())
         attachment.emit(TranscriptionStreamEvent.Error(code, message))
         ended(attachment, EndCause.PROTOCOL_ERROR)
     }
@@ -487,7 +520,14 @@ class TranscriptionStreamHandler(
         val epoch = attached.epoch
         private val noteOffsetMs = attached.noteOffsetMs
         private val transcribedThroughMs = attached.transcribedThroughMs
+        private val sessionStartedAt = attached.startedAt
         private val attachedAtNanos = System.nanoTime()
+        val gaps = TranscriptGapRecorder(sessionId, epoch, gapRepository)
+
+        /** 업체 마무리에 걸린 시간. 마무리 없이 닫았으면 null. */
+        @Volatile
+        var providerFinishMs: Long? = null
+            private set
 
         /**
          * 브라우저는 이 다음부터 다시 보낸다. 브라우저가 이미 지운 번호(다른 인스턴스가 ACK 했는데 행이 아직 없는 것)는
@@ -538,7 +578,7 @@ class TranscriptionStreamHandler(
         } else {
             null
         }
-        val branch = SonioxBranch(sessionId, sonioxClient, properties.soniox, metrics, this)
+        val branch = SonioxBranch(sessionId, epoch, sonioxClient, properties.soniox, metrics, this)
 
         // 아래는 전부 branch.lock 안에서만 만진다
         private val accumulator = UtteranceAccumulator()
@@ -570,20 +610,21 @@ class TranscriptionStreamHandler(
             if (!late) highestChunkSeq = chunkSeq
             // 행이 없을 때 원점은 받은 것 중 가장 앞 캡처다. 먼저 온 실시간 조각이 아니다(합본과 같은 셈)
             captureOriginSamples = minOf(captureOriginSamples ?: captureSamples, captureSamples)
-            captureEndSamples = maxOf(captureEndSamples, captureSamples + MeetingAxis.samplesOf(audio.size.toLong()))
+            val endSamples = captureSamples + MeetingAxis.samplesOf(audio.size.toLong())
+            captureEndSamples = maxOf(captureEndSamples, endSamples)
             audioBytes += audio.size
-            durable?.offer(chunkSeq, captureSamples, audio, late)
-            if (!late && !transcribed(captureSamples, audio.size)) branch.offer(captureSamples, audio)
+            if (!draining) durable?.offer(chunkSeq, captureSamples, audio, late)
+            // 이미 발화로 저장된 소리다. 옛 부착은 S3 ACK 보다 앞서 업체로 보내므로 durable 다음부터 다시 온 조각 중
+            // 앞쪽은 전사가 끝나 있다 — 다시 보내면 같은 말이 두 번 저장된다
+            val endMs = meetingMsOf(endSamples)
+            val transcribedThrough = transcribedThroughMs ?: Long.MIN_VALUE
+            if (endMs <= transcribedThrough) return true
+            if (late) {
+                gaps.add(TranscriptGap.Kind.NOT_SENT, maxOf(meetingMsOf(captureSamples), transcribedThrough), endMs)
+            } else {
+                branch.offer(captureSamples, audio)
+            }
             return true
-        }
-
-        /**
-         * 옛 부착이 이미 발화로 저장한 소리다. 옛 부착은 S3 ACK 보다 앞서 업체로 보내므로 durable 다음부터 다시 온
-         * 조각 중 앞쪽은 전사가 끝나 있다 — 다시 보내면 같은 말이 두 번 저장된다.
-         */
-        private fun transcribed(captureSamples: Long, bytes: Int): Boolean {
-            val through = transcribedThroughMs ?: return false
-            return meetingMsOf(captureSamples + MeetingAxis.samplesOf(bytes.toLong())) <= through
         }
 
         fun captureSpanSamples(): Long {
@@ -592,6 +633,16 @@ class TranscriptionStreamHandler(
         }
 
         fun elapsed(): Duration = Duration.ofNanos(System.nanoTime() - attachedAtNanos)
+
+        /** 세션이 녹음을 시작한 뒤로. 부착은 끊길 때마다 새로 시작하므로 [elapsed] 는 세션 길이가 아니다. */
+        fun sessionElapsed(): Duration = sessionStartedAt?.let { Duration.between(it, clock.instant()) } ?: elapsed()
+
+        /** 업체가 남은 소리에 답하고 `finished` 를 보낼 때까지 [timeout] 까지 기다린다. */
+        fun finishProvider(timeout: Duration = PROVIDER_FINISH_TIMEOUT) {
+            val startedAt = System.nanoTime()
+            branch.finish(timeout)
+            providerFinishMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
+        }
 
         fun emit(event: TranscriptionStreamEvent) {
             runCatching { sink.emit(event) }
@@ -633,6 +684,8 @@ class TranscriptionStreamHandler(
             // 클라이언트가 final 을 받으며 지운다(heymoa-web `transcript-reducer`).
             emitPartial(result.confirmedText, result.pendingText)
         }
+
+        override fun onGap(kind: TranscriptGap.Kind, fromMs: Long, toMs: Long) = gaps.add(kind, fromMs, toMs)
 
         override fun onStreamEnded(toMeetingMs: (Long) -> Long) {
             // `<end>` 없이 끊긴 스트림의 확정 토큰을 옛 시계로 낸다. 버리면 이어 말한 사람의 말이 통째로 사라진다
@@ -752,8 +805,11 @@ class TranscriptionStreamHandler(
         /** stop·해제·드레인이 남은 소리를 올리려고 기다리는 상한. S3 는 호출당 15초 상한이 따로 있다. */
         val FLUSH_TIMEOUT: Duration = Duration.ofSeconds(10)
 
-        /** 드레인 때 업체의 마지막 응답을 기다리는 상한. ECS stopTimeout 30초 안에 들어가야 한다. */
-        val DRAIN_PROVIDER_TIMEOUT: Duration = Duration.ofSeconds(3)
+        /**
+         * 끊김·밀려남·드레인 때 업체의 마지막 응답을 기다리는 상한 (D-11). 그동안 회의 하나가 업체 칸 둘을 쓴다.
+         * 드레인은 ECS stopTimeout 30초 안에 S3(10초)와 이것이 들어가야 한다.
+         */
+        val PROVIDER_FINISH_TIMEOUT: Duration = Duration.ofSeconds(3)
 
         /** 한 서버의 브라우저가 한꺼번에 몰리지 않게 흩뿌린다. */
         const val REATTACH_JITTER_MILLIS = 3_000

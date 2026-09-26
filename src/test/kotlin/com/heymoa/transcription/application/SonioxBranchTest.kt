@@ -1,0 +1,286 @@
+package com.heymoa.transcription.application
+
+import ch.qos.logback.classic.Level
+import com.heymoa.support.log.LogCapture
+import com.heymoa.transcription.domain.TranscriptGap
+import com.heymoa.transcription.infra.TranscriptionMetrics
+import com.heymoa.transcription.infra.TranscriptionProperties
+import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionClient
+import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionConnection
+import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent
+import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionException
+import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.longs.shouldBeGreaterThan
+import io.kotest.matchers.longs.shouldBeLessThan
+import io.kotest.matchers.shouldBe
+import io.mockk.every
+import io.mockk.mockk
+import java.net.URI
+import java.time.Duration
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
+
+class SonioxBranchTest :
+    DescribeSpec({
+        val frameBytes = 3_200
+        val sessionId = "0HZX2K7M9Q4AB"
+
+        fun eventually(timeout: Duration = Duration.ofSeconds(3), condition: () -> Boolean) {
+            val deadline = System.nanoTime() + timeout.toNanos()
+            while (System.nanoTime() < deadline) {
+                if (condition()) return
+                Thread.sleep(10)
+            }
+            check(condition()) { "조건이 ${timeout.toMillis()}ms 안에 참이 되지 않았습니다." }
+        }
+
+        val properties = TranscriptionProperties.SonioxProperties(
+            apiKey = "key",
+            endpoint = URI.create("wss://example.test"),
+            model = "stt-rt-v5",
+            connectTimeout = Duration.ofSeconds(5),
+            finalDrainTimeout = Duration.ofSeconds(10),
+            endpointDetection = TranscriptionProperties.EndpointDetectionProperties(2, 0.3, Duration.ofMillis(1500)),
+            keepalive = TranscriptionProperties.KeepaliveProperties(Duration.ofSeconds(8), Duration.ofSeconds(60)),
+        )
+
+        /**
+         * 업체 하나. 진짜 연결처럼 **보낸 것·답하지 않은 것·답한 곳을 따로 센다** — 무엇이든 오면 미답을 0 으로 되돌리고,
+         * 오류가 아닌 답이면 답한 곳을 보낸 곳까지 올린다. finish 는 즉시 끝나지 않는다: [finishAnswerAfter] 뒤에 `finished` 가 오고, null 이면 영영 안 온다.
+         */
+        class FakeProvider {
+            inner class Stream(val onEvent: (SonioxRealtimeTranscriptionEvent) -> Unit) {
+                val sent = AtomicLong()
+                val unanswered = AtomicLong()
+                val answered = AtomicLong()
+                val connection = mockk<SonioxRealtimeTranscriptionConnection>(relaxed = true).also { connection ->
+                    every { connection.sendAudio(any()) } answers {
+                        sent.addAndGet(firstArg<ByteArray>().size.toLong())
+                        unanswered.addAndGet(firstArg<ByteArray>().size.toLong())
+                    }
+                    every { connection.unansweredAudioBytes() } answers { unanswered.get() }
+                    every { connection.sentAudioBytes() } answers { sent.get() }
+                    every { connection.answeredAudioBytes() } answers { answered.get() }
+                    every { connection.finish() } answers {
+                        finishAnswerAfter?.let { delay ->
+                            scheduler.schedule({
+                                answer(SonioxRealtimeTranscriptionEvent.Finished)
+                            }, delay.toMillis(), TimeUnit.MILLISECONDS)
+                        }
+                    }
+                }
+
+                /** 오류 메시지도 「살아 있다」는 답이지만 소리를 들었다는 뜻은 아니다. */
+                fun answer(event: SonioxRealtimeTranscriptionEvent? = null) {
+                    unanswered.set(0)
+                    if (event !is SonioxRealtimeTranscriptionEvent.Error) answered.set(sent.get())
+                    event?.let(onEvent)
+                }
+            }
+
+            val streams = CopyOnWriteArrayList<Stream>()
+            var failConnects = 0
+            var finishAnswerAfter: Duration? = Duration.ZERO
+            val scheduler = Executors.newSingleThreadScheduledExecutor()
+
+            val client = mockk<SonioxRealtimeTranscriptionClient>().also { client ->
+                every { client.connect(any(), any(), any()) } answers {
+                    if (failConnects > 0) {
+                        failConnects--
+                        throw SonioxRealtimeTranscriptionException.Connection("down")
+                    }
+                    Stream(thirdArg()).also(streams::add).connection
+                }
+            }
+        }
+
+        class RecordingListener : SonioxBranch.Listener {
+            val states = CopyOnWriteArrayList<Boolean>()
+            val gaps = CopyOnWriteArrayList<Triple<TranscriptGap.Kind, Long, Long>>()
+
+            override fun meetingMsOf(captureSamples: Long): Long = captureSamples / 16
+
+            override fun onTokens(tokens: List<SonioxRealtimeTranscriptionEvent.Token>, toMeetingMs: (Long) -> Long) =
+                Unit
+
+            override fun onStreamEnded(toMeetingMs: (Long) -> Long) = Unit
+
+            override fun onState(live: Boolean) {
+                states += live
+            }
+
+            override fun onGap(kind: TranscriptGap.Kind, fromMs: Long, toMs: Long) {
+                gaps += Triple(kind, fromMs, toMs)
+            }
+        }
+
+        fun SonioxBranch.frame(seq: Int) = offer(seq * 1_600L, ByteArray(frameBytes))
+
+        describe("상태는") {
+            // D-13. 연결 성공에서 LIVE 가 되면 무응답 먹통이 1초짜리 DEGRADED 로 사라진다
+            it("다시 연 스트림이 답하기 전에는 DEGRADED 를 유지하고 첫 응답에서 LIVE 로 돌아온다") {
+                val provider = FakeProvider().apply { failConnects = 1 }
+                val listener = RecordingListener()
+                val branch = SonioxBranch(sessionId, 1, provider.client, properties, TranscriptionMetrics(), listener)
+                branch.start()
+
+                repeat(5) { branch.frame(it) }
+                eventually { provider.streams.size == 1 && provider.streams[0].sent.get() > 0 }
+                Thread.sleep(600)
+
+                listener.states shouldContainExactly listOf(false)
+
+                provider.streams[0].answer()
+
+                eventually { listener.states.size == 2 }
+                listener.states shouldContainExactly listOf(false, true)
+                branch.close()
+            }
+
+            it("상태 줄은 바뀔 때만 남긴다") {
+                val provider = FakeProvider().apply { failConnects = 2 }
+                val listener = RecordingListener()
+
+                val lines = LogCapture(SonioxBranch::class).use { logs ->
+                    val branch =
+                        SonioxBranch(sessionId, 2, provider.client, properties, TranscriptionMetrics(), listener)
+                    branch.start()
+                    branch.frame(0)
+                    eventually(Duration.ofSeconds(8)) { provider.streams.isNotEmpty() }
+                    branch.frame(1)
+                    eventually { provider.streams[0].sent.get() > 0 }
+                    provider.streams[0].answer()
+                    eventually { listener.states.lastOrNull() == true }
+                    branch.close()
+                    logs.lines("전사 업체 상태")
+                }
+
+                lines.size shouldBe 2
+                listOf(
+                    "sessionId=$sessionId",
+                    "epoch=2",
+                    "from=LIVE",
+                    "to=DEGRADED",
+                    "cause=connectFailed",
+                    "attempt=1",
+                )
+                    .forEach { key -> check(lines[0].contains(key)) { "$key 가 없습니다: ${lines[0]}" } }
+                listOf("from=DEGRADED", "to=LIVE", "attempt=3")
+                    .forEach { key -> check(lines[1].contains(key)) { "$key 가 없습니다: ${lines[1]}" } }
+            }
+
+            // D-17. 에피소드마다 한 번. 재연결마다 울리면 IRM 이 같은 장애로 수십 번 부른다
+            it("DEGRADED 가 60초를 넘으면 에피소드당 ERROR 를 한 줄만 남긴다") {
+                val now = AtomicLong(System.nanoTime())
+                val provider = FakeProvider().apply { failConnects = Int.MAX_VALUE }
+                val listener = RecordingListener()
+
+                val lines = LogCapture(SonioxBranch::class).use { logs ->
+                    val branch = SonioxBranch(
+                        sessionId,
+                        1,
+                        provider.client,
+                        properties,
+                        TranscriptionMetrics(),
+                        listener,
+                        nanoTime = now::get,
+                    )
+                    branch.start()
+                    branch.frame(0)
+                    eventually { listener.states == listOf(false) }
+
+                    now.addAndGet(Duration.ofSeconds(59).toNanos())
+                    Thread.sleep(600)
+                    logs.lines("전사 업체가 오래 멈췄습니다", Level.ERROR).size shouldBe 0
+
+                    now.addAndGet(Duration.ofSeconds(2).toNanos())
+                    eventually { logs.lines("전사 업체가 오래 멈췄습니다", Level.ERROR).isNotEmpty() }
+                    now.addAndGet(Duration.ofSeconds(120).toNanos())
+                    Thread.sleep(600)
+                    branch.close()
+                    logs.lines("전사 업체가 오래 멈췄습니다", Level.ERROR)
+                }
+
+                lines.size shouldBe 1
+                listOf("sessionId=$sessionId", "degradedMs=", "attempts=", "lastCause=connectFailed")
+                    .forEach { key -> check(lines[0].contains(key)) { "$key 가 없습니다: ${lines[0]}" } }
+            }
+        }
+
+        describe("재연결은") {
+            it("백오프에 [0.5, 1.0) 배의 지터를 곱해 기다린다") {
+                val delays = List(2_000) { SonioxBranch.reconnectDelay(Duration.ofSeconds(8)).toMillis() }
+
+                delays.forEach { check(it in 4_000 until 8_000) { "범위 밖: $it" } }
+                (delays.max() - delays.min()) shouldBeGreaterThan 3_000L
+            }
+        }
+
+        describe("끊긴 동안 쌓인 줄은") {
+            it("마지막 3초만 새 스트림에 보내고 버린 앞부분을 TRIM 공백으로 한 번 알린다") {
+                val provider = FakeProvider()
+                val listener = RecordingListener()
+                val branch = SonioxBranch(sessionId, 1, provider.client, properties, TranscriptionMetrics(), listener)
+                (0..59).forEach { branch.frame(it) }
+
+                branch.start()
+
+                eventually { provider.streams.size == 1 && provider.streams[0].sent.get() == 31L * frameBytes }
+                listener.gaps shouldContainExactly listOf(Triple(TranscriptGap.Kind.TRIM, 0L, 2_900L))
+                branch.close()
+            }
+        }
+
+        describe("버린 스트림은") {
+            it("마지막 응답부터 마지막으로 보낸 곳까지를 UNANSWERED 공백으로 알린다") {
+                val provider = FakeProvider()
+                val listener = RecordingListener()
+                val branch = SonioxBranch(sessionId, 1, provider.client, properties, TranscriptionMetrics(), listener)
+                branch.start()
+                (0..9).forEach { branch.frame(it) }
+                eventually { provider.streams.size == 1 && provider.streams[0].sent.get() == 10L * frameBytes }
+                provider.streams[0].answer()
+                (10..29).forEach { branch.frame(it) }
+                eventually { provider.streams[0].sent.get() == 30L * frameBytes }
+
+                provider.streams[0].answer(SonioxRealtimeTranscriptionEvent.Error("503", "down", "service_unavailable"))
+
+                eventually { listener.gaps.isNotEmpty() }
+                listener.gaps shouldContainExactly listOf(Triple(TranscriptGap.Kind.UNANSWERED, 1_000L, 3_000L))
+                branch.close()
+            }
+
+            it("finish 에 끝내 답이 없으면 시한에 닫고 답하지 않은 꼬리를 UNANSWERED 로 알린다") {
+                val provider = FakeProvider().apply { finishAnswerAfter = null }
+                val listener = RecordingListener()
+                val branch = SonioxBranch(sessionId, 1, provider.client, properties, TranscriptionMetrics(), listener)
+                branch.start()
+                (0..9).forEach { branch.frame(it) }
+                eventually { provider.streams.size == 1 && provider.streams[0].sent.get() == 10L * frameBytes }
+
+                val startedAt = System.nanoTime()
+                branch.finish(Duration.ofMillis(300)) shouldBe false
+
+                Duration.ofNanos(System.nanoTime() - startedAt).toMillis() shouldBeLessThan 1_000L
+                eventually { listener.gaps.isNotEmpty() }
+                listener.gaps shouldContainExactly listOf(Triple(TranscriptGap.Kind.UNANSWERED, 0L, 1_000L))
+            }
+
+            it("finish 에 제때 답하면 공백을 남기지 않는다") {
+                val provider = FakeProvider().apply { finishAnswerAfter = Duration.ofMillis(200) }
+                val listener = RecordingListener()
+                val branch = SonioxBranch(sessionId, 1, provider.client, properties, TranscriptionMetrics(), listener)
+                branch.start()
+                (0..9).forEach { branch.frame(it) }
+                eventually { provider.streams.size == 1 && provider.streams[0].sent.get() == 10L * frameBytes }
+
+                branch.finish(Duration.ofSeconds(3)) shouldBe true
+
+                Thread.sleep(100)
+                listener.gaps shouldBe emptyList()
+            }
+        }
+    })

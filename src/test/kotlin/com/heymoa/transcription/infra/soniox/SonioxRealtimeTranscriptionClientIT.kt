@@ -76,6 +76,27 @@ class SonioxRealtimeTranscriptionClientIT {
         await(events) shouldBe SonioxRealtimeTranscriptionEvent.Finished
     }
 
+    // D-15. 버린 스트림의 공백은 「마지막으로 들은 곳」부터 센다. 오류 메시지까지 들은 것으로 치면 공백이 사라진다
+    @Test
+    fun `토큰 응답은 들은 곳을 보낸 곳까지 올리고 오류 응답은 살아 있다는 표시만 한다`() {
+        val events = LinkedBlockingQueue<SonioxRealtimeTranscriptionEvent>()
+        val connection = client().connect(16_000, 1) { events.add(it) }
+        server.takeConfig()
+        connection.sendAudio(ByteArray(3_200))
+        server.takeAudio()
+        server.emitTokens(mapOf("text" to "오늘", "start_ms" to 0, "end_ms" to 100, "is_final" to true))
+        await(events)
+
+        connection.sendAudio(ByteArray(3_200))
+        server.takeAudio()
+        server.emitError(503, "unavailable")
+        await(events)
+
+        connection.answeredAudioBytes() shouldBe 3_200
+        connection.sentAudioBytes() shouldBe 6_400
+        connection.unansweredAudioBytes() shouldBe 0
+    }
+
     @Test
     fun `업체 오류를 코드와 함께 올린다`() {
         val events = LinkedBlockingQueue<SonioxRealtimeTranscriptionEvent>()

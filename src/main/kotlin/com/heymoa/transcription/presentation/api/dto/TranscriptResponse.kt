@@ -2,6 +2,7 @@ package com.heymoa.transcription.presentation.api.dto
 
 import com.heymoa.transcription.application.dto.NoteTranscript
 import com.heymoa.transcription.domain.AudioGaps
+import com.heymoa.transcription.domain.TranscriptGap
 import java.time.Instant
 
 data class TranscriptResponse(
@@ -10,6 +11,11 @@ data class TranscriptResponse(
     val segments: List<TranscriptSegmentResponse>,
     /** 소리가 빈 구간. **겹칠 수 있고** 셋 다 유도값이다 — 저장된 표가 없다. */
     val gaps: List<GapResponse>,
+    /**
+     * 소리는 저장됐는데 받아쓰지 못한 구간. [gaps] 와 따로 둔다 — 옛 화면은 `PAUSE` 아닌 공백을 모두 「소리 유실」로
+     * 그리므로 한 목록에 섞으면 소리가 있는데 잃었다고 말한다. 종류가 달라 겹칠 수 있다.
+     */
+    val transcriptGaps: List<TranscriptGapResponse>,
 ) {
     data class RecordingResponse(
         val startedAt: Instant,
@@ -75,6 +81,13 @@ data class TranscriptResponse(
         val endedAt: Instant?,
     )
 
+    data class TranscriptGapResponse(
+        val gapId: String,
+        val kind: TranscriptGap.Kind,
+        val startedAtMs: Long,
+        val endedAtMs: Long,
+    )
+
     companion object {
         /** 봉인 전을 열로 두지 않는다. `null` 을 그대로 내보내면 화면이 그것을 오류로 읽는다. */
         private const val SEAL_OPEN = "OPEN"
@@ -113,6 +126,9 @@ data class TranscriptResponse(
             },
             gaps = transcript.gaps.map {
                 GapResponse(it.gapId, it.kind, it.startedAtMs, it.endedAtMs, it.startedAt, it.endedAt)
+            },
+            transcriptGaps = transcript.transcriptGaps.map {
+                TranscriptGapResponse(it.gapId, it.kind, it.startedAtMs, it.endedAtMs)
             },
         )
     }

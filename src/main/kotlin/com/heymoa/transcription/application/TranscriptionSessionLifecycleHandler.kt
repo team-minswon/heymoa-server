@@ -79,6 +79,7 @@ class TranscriptionSessionLifecycleHandler(
             durableThroughSeq = ChunkSeqCoverage.throughSeqOf(audioObjectRepository.findAllBySessionId(sessionId)),
             captureOriginSamples = audioObjectRepository.captureOriginSamples(sessionId),
             transcribedThroughMs = segmentRepository.maxEndedAtMs(sessionId),
+            startedAt = session.startedAt,
         )
     }
 

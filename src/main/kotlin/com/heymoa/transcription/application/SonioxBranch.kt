@@ -3,6 +3,7 @@ package com.heymoa.transcription.application
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.MeetingAxis
 import com.heymoa.transcription.domain.StreamClock
+import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.infra.TranscriptionMetrics
 import com.heymoa.transcription.infra.TranscriptionProperties
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionClient
@@ -12,6 +13,7 @@ import org.slf4j.LoggerFactory
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingDeque
+import java.util.concurrent.ThreadLocalRandom
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -20,10 +22,11 @@ import kotlin.concurrent.withLock
  * 부착 하나의 **전사 갈래**. 정본(S3) 옆에 붙어 있고 정본을 절대 막지 않는다.
  *
  * 자기 스레드와 자기 줄을 가진다. 업체가 매달리면 이 스레드만 멈추고(전송 2초 제한), 끊기거나 거부하면
- * 녹음이 끝날 때까지 1→30초 백오프로 다시 연다. 그동안 줄에는 **마지막 5초**만 남기고, 넘친 앞부분은
- * 전사 공백으로 로그에 남긴다 — 소리는 S3 에 있으니 나중에 다시 전사할 수 있다.
+ * 녹음이 끝날 때까지 1→30초 백오프(지터 포함)로 다시 연다. 그동안 줄에는 **마지막 3초**만 남기고, 넘친 앞부분은
+ * 전사 공백([TranscriptGap.Kind.TRIM])으로 알린다 — 소리는 S3 에 있다.
  *
- * 업체 오류는 세션을 끝내지 않는다. [Listener.onState] 로 DEGRADED 를 알릴 뿐이다.
+ * 업체 오류는 세션을 끝내지 않는다. [Listener.onState] 로 DEGRADED 를 알릴 뿐이다. **LIVE 는 새 스트림이 처음
+ * 답했을 때다** — 연결만 열리고 아무 답이 없는 먹통을 LIVE 로 보지 않는다 (D-13).
  *
  * **토큰 좌표.** 업체의 `start_ms` 는 스트림마다 0 부터이고 그 스트림이 받은 바이트로 센다. 보낸 조각의 캡처
  * 위치를 [StreamClock] 에 적어 되짚는다 — 따라잡기로 앞을 버렸거나 캡처가 끊긴 조각을 보냈어도 좌표가 안 밀린다.
@@ -31,10 +34,12 @@ import kotlin.concurrent.withLock
  */
 class SonioxBranch(
     private val sessionId: String,
+    private val epoch: Int,
     private val client: SonioxRealtimeTranscriptionClient,
     private val properties: TranscriptionProperties.SonioxProperties,
     private val metrics: TranscriptionMetrics,
     private val listener: Listener,
+    private val nanoTime: () -> Long = System::nanoTime,
 ) {
     interface Listener {
         /** 캡처 위치를 회의 축 ms 로. */
@@ -47,6 +52,9 @@ class SonioxBranch(
         fun onStreamEnded(toMeetingMs: (Long) -> Long)
 
         fun onState(live: Boolean)
+
+        /** 업체가 못 들은 구간(회의 축). */
+        fun onGap(kind: TranscriptGap.Kind, fromMs: Long, toMs: Long)
     }
 
     private class Frame(val captureSamples: Long, val audio: ByteArray)
@@ -78,9 +86,19 @@ class SonioxBranch(
     private var finished = CountDownLatch(1)
     private var backoff = MIN_BACKOFF
     private var nextConnectAtNanos = 0L
-    private var lastSentAtNanos = System.nanoTime()
+    private var lastSentAtNanos = nanoTime()
     private var lastKeepaliveAtNanos = 0L
     private var live = true
+
+    /** 마지막으로 답을 들은 뒤 연 횟수. 답을 들으면 0 으로 돌아간다. */
+    private var attempts = 0
+    private var lastCause = ""
+    private var degradedSinceNanos = 0L
+    private var degradedReported = false
+
+    /** 따라잡기로 버렸지만 아직 알리지 않은 구간. 다시 열 때마다 한 번 알린다 — 250ms 마다 알리면 소음이다. */
+    private var trimmedFrom: Long? = null
+    private var trimmedTo = 0L
 
     private val thread = Thread.ofVirtual().name("transcription-soniox-$sessionId").unstarted(::run)
 
@@ -91,13 +109,15 @@ class SonioxBranch(
         if (!closing && !finishing) queue.add(Frame(captureSamples, audio))
     }
 
-    /** 남은 소리를 보내고 업체의 `finished` 를 [timeout] 까지 기다린다. 못 받아도 그냥 끝낸다. */
-    fun finish(timeout: Duration) {
+    /** 남은 소리를 보내고 업체의 `finished` 를 [timeout] 까지 기다린다. 못 받으면 닫고 false. */
+    fun finish(timeout: Duration): Boolean {
         finishing = true
         if (!done.await(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
             log.warn("전사 갈래가 종료 응답을 못 받고 닫습니다: sessionId={}, timeoutMs={}", sessionId, timeout.toMillis())
             close()
+            return false
         }
+        return true
     }
 
     /** 남은 확정 토큰만 내고 닫는다. 기다리지 않는다. */
@@ -116,6 +136,7 @@ class SonioxBranch(
         } finally {
             // 깨운 표시를 지운다. 남은 발화 저장이 인터럽트된 스레드에서 DB 커넥션을 못 받는다
             Thread.interrupted()
+            reportTrimmed()
             dropStream(reason = null)
             done.countDown()
         }
@@ -123,6 +144,7 @@ class SonioxBranch(
 
     private fun loop() {
         while (!closing) {
+            alertIfDegradedTooLong()
             broken?.let {
                 dropStream(it)
                 continue
@@ -130,13 +152,13 @@ class SonioxBranch(
             val current = connection
             if (current == null) {
                 // 끝내는 중이어도 백오프 중이 아니면 한 번은 열어 꼬리를 전사한다
-                if (finishing && (queue.isEmpty() || nextConnectAtNanos > System.nanoTime())) return
+                if (finishing && (queue.isEmpty() || nextConnectAtNanos > nanoTime())) return
                 if (queue.isEmpty()) {
                     queue.pollFirst(POLL_MILLIS, TimeUnit.MILLISECONDS)?.let(queue::addFirst)
                     continue
                 }
                 trimToCatchUp()
-                val wait = nextConnectAtNanos - System.nanoTime()
+                val wait = nextConnectAtNanos - nanoTime()
                 if (wait > 0) {
                     Thread.sleep(minOf(TimeUnit.NANOSECONDS.toMillis(wait) + 1, POLL_MILLIS))
                     continue
@@ -144,6 +166,7 @@ class SonioxBranch(
                 openStream()
                 continue
             }
+            if (current.answeredAudioBytes() > 0) answered()
             if (finishing && queue.isEmpty()) {
                 finishStream(current)
                 return
@@ -158,27 +181,30 @@ class SonioxBranch(
     }
 
     private fun openStream() {
+        reportTrimmed()
+        attempts++
         val seq = lock.withLock { streamSeq }
         val opened = try {
             client.connect(CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT) { onProviderEvent(seq, it) }
         } catch (exception: Exception) {
             metrics.providerConnectFailed()
+            val delay = scheduleReconnect()
             log.warn(
-                "전사 업체 연결 실패, {}초 뒤 다시 엽니다: sessionId={}, exception={}",
-                backoff.seconds,
+                "전사 업체 연결 실패: sessionId={}, epoch={}, attempt={}, backoffMs={}, exception={}",
                 sessionId,
+                epoch,
+                attempts,
+                delay.toMillis(),
                 exception.javaClass.simpleName,
             )
-            setLive(false)
-            scheduleReconnect()
+            degrade(CONNECT_FAILED_CAUSE, delay)
             return
         }
         metrics.providerConnectSucceeded()
         connection = opened
         broken = null
         finished = CountDownLatch(1)
-        lastSentAtNanos = System.nanoTime()
-        setLive(true)
+        lastSentAtNanos = nanoTime()
     }
 
     private fun send(current: SonioxRealtimeTranscriptionConnection, frame: Frame) {
@@ -198,13 +224,13 @@ class SonioxBranch(
             dropStream("sendFailed:${exception.javaClass.simpleName}")
             return
         }
-        lastSentAtNanos = System.nanoTime()
+        lastSentAtNanos = nanoTime()
         // 벽시계가 아니라 **보낸 소리의 길이**로 잰다. 업체가 받기만 하고 아무것도 안 보내는 먹통을 잡는다
         if (current.unansweredAudioBytes() > responseTimeoutBytes()) dropStream("noResponse")
     }
 
     private fun keepaliveIfIdle(current: SonioxRealtimeTranscriptionConnection) {
-        val now = System.nanoTime()
+        val now = nanoTime()
         val idleAfter = properties.keepalive.idleAfter.toNanos()
         val idle = now - lastSentAtNanos
         when {
@@ -225,23 +251,35 @@ class SonioxBranch(
 
     /**
      * 지금 스트림을 버린다. [reason] 이 있으면 장애다 — DEGRADED 를 알리고 백오프 뒤 다시 연다.
-     * 버리기 **전에** 옛 원점으로 남은 발화를 낸다. 그 뒤에 온 옛 스트림의 이벤트는 번호가 달라 버려진다.
+     * 버리기 **전에** 옛 원점으로 남은 발화를 내고, 업체가 답하지 않은 꼬리를 공백으로 알린다.
+     * 그 뒤에 온 옛 스트림의 이벤트는 번호가 달라 버려진다.
      */
     private fun dropStream(reason: String?) {
+        val dropped = connection
         lock.withLock {
-            clock?.let { listener.onStreamEnded(meetingMsOf(it)) }
+            clock?.let { clock ->
+                listener.onStreamEnded(meetingMsOf(clock))
+                dropped?.let { reportUnanswered(it, clock) }
+            }
             clock = null
             streamSeq++
         }
         broken = null
-        val dropped = connection ?: return
+        if (dropped == null) return
         connection = null
         runCatching { dropped.close() }
         if (reason == null) return
         metrics.providerReconnectFailed()
-        log.warn("전사 업체 스트림을 버리고 다시 엽니다: sessionId={}, reason={}", sessionId, reason)
-        setLive(false)
-        scheduleReconnect()
+        degrade(reason, scheduleReconnect())
+    }
+
+    /** 마지막으로 답한 곳부터 마지막으로 보낸 곳까지. 업체는 그 소리를 듣고 영영 답하지 않았다. */
+    private fun reportUnanswered(dropped: SonioxRealtimeTranscriptionConnection, clock: StreamClock) {
+        val sent = dropped.sentAudioBytes()
+        val answered = dropped.answeredAudioBytes()
+        if (sent <= answered) return
+        val toMeetingMs = meetingMsOf(clock)
+        listener.onGap(TranscriptGap.Kind.UNANSWERED, toMeetingMs(streamMsOf(answered)), toMeetingMs(streamMsOf(sent)))
     }
 
     private fun onProviderEvent(seq: Int, event: SonioxRealtimeTranscriptionEvent) {
@@ -271,56 +309,116 @@ class SonioxBranch(
     }
 
     /**
-     * 끊긴 동안 쌓인 줄에서 **마지막 5초만** 남긴다. 새 스트림에 몰아 보내면 따라잡는다.
-     * 넘친 앞부분은 업체가 영영 못 듣는다 — 그 캡처 구간을 남겨 사후 재전사가 찾게 한다.
+     * 끊긴 동안 쌓인 줄에서 **마지막 3초만** 남긴다. 새 스트림에 몰아 보내면 따라잡는다.
+     * 다시 붙은 브라우저가 가장 새 3초만 실시간으로 보내는 것과 같은 규칙이다 (D-09·D-13) — 업체는 몰아 보낸
+     * 소리를 약 1.2배속으로만 처리해 밀린 양의 약 5배 동안 자막이 늦는다.
      */
     private fun trimToCatchUp() {
         val newest = queue.peekLast() ?: return
         val keepFrom = newest.captureSamples - CATCH_UP_SAMPLES
-        var gapFrom: Long? = null
-        var gapTo = 0L
         while (true) {
             val oldest = queue.peekFirst() ?: break
             if (oldest.captureSamples >= keepFrom) break
             queue.pollFirst()
-            if (gapFrom == null) gapFrom = oldest.captureSamples
-            gapTo = oldest.captureSamples + MeetingAxis.samplesOf(oldest.audio.size.toLong())
+            if (trimmedFrom == null) trimmedFrom = oldest.captureSamples
+            trimmedTo = oldest.captureSamples + MeetingAxis.samplesOf(oldest.audio.size.toLong())
         }
-        gapFrom?.let {
-            log.warn(
-                "전사 공백: sessionId={}, fromMeetingMs={}, toMeetingMs={}",
-                sessionId,
-                listener.meetingMsOf(it),
-                listener.meetingMsOf(gapTo),
-            )
-        }
+    }
+
+    private fun reportTrimmed() {
+        val from = trimmedFrom ?: return
+        trimmedFrom = null
+        listener.onGap(TranscriptGap.Kind.TRIM, listener.meetingMsOf(from), listener.meetingMsOf(trimmedTo))
     }
 
     /** 시계는 조각을 하나 이상 보낸 뒤에만 있으므로 되짚기가 늘 된다. */
     private fun meetingMsOf(clock: StreamClock): (Long) -> Long =
         { streamMs -> listener.meetingMsOf(checkNotNull(clock.captureSamplesAt(streamMs))) }
 
-    private fun scheduleReconnect() {
-        nextConnectAtNanos = System.nanoTime() + backoff.toNanos()
+    private fun scheduleReconnect(): Duration {
+        val delay = reconnectDelay(backoff)
+        nextConnectAtNanos = nanoTime() + delay.toNanos()
         backoff = minOf(backoff.multipliedBy(2), MAX_BACKOFF)
+        return delay
     }
 
-    private fun setLive(value: Boolean) {
-        if (live == value) return
-        live = value
-        listener.onState(value)
-        if (value) metrics.providerReconnectSucceeded()
+    private fun answered() {
+        val attempt = attempts
+        attempts = 0
+        if (live) return
+        live = true
+        degradedReported = false
+        log.info(
+            "전사 업체 상태: sessionId={}, epoch={}, from={}, to={}, cause={}, attempt={}, degradedMs={}",
+            sessionId,
+            epoch,
+            DEGRADED,
+            LIVE,
+            ANSWERED_CAUSE,
+            attempt,
+            TimeUnit.NANOSECONDS.toMillis(nanoTime() - degradedSinceNanos),
+        )
+        metrics.providerReconnectSucceeded()
+        listener.onState(true)
+    }
+
+    private fun degrade(cause: String, backoff: Duration) {
+        lastCause = cause
+        if (!live) return
+        live = false
+        degradedSinceNanos = nanoTime()
+        log.warn(
+            "전사 업체 상태: sessionId={}, epoch={}, from={}, to={}, cause={}, attempt={}, backoffMs={}",
+            sessionId,
+            epoch,
+            LIVE,
+            DEGRADED,
+            cause,
+            attempts,
+            backoff.toMillis(),
+        )
+        listener.onState(false)
+    }
+
+    /** 재연결을 넘겨 오래 멈췄다. 받아쓰기가 없는 회의가 이어지고 있다 — 사람이 봐야 한다 (D-17). */
+    private fun alertIfDegradedTooLong() {
+        if (live || degradedReported) return
+        val degradedNanos = nanoTime() - degradedSinceNanos
+        if (degradedNanos < DEGRADED_ALERT_AFTER.toNanos()) return
+        degradedReported = true
+        log.error(
+            "전사 업체가 오래 멈췄습니다: sessionId={}, epoch={}, degradedMs={}, attempts={}, lastCause={}",
+            sessionId,
+            epoch,
+            TimeUnit.NANOSECONDS.toMillis(degradedNanos),
+            attempts,
+            lastCause,
+        )
     }
 
     private fun responseTimeoutBytes(): Long =
         properties.responseTimeout.toMillis() * CaptureContract.SAMPLE_RATE / 1_000 * CaptureContract.BYTES_PER_SAMPLE
 
-    private companion object {
-        const val POLL_MILLIS = 250L
-        val MIN_BACKOFF: Duration = Duration.ofSeconds(1)
-        val MAX_BACKOFF: Duration = Duration.ofSeconds(30)
+    companion object {
+        /**
+         * 백오프 × [0.5, 1.0). 전면 장애 뒤 모든 회의가 같은 박자로 두드리면 업체 분당 연결 상한(100회)에 닿는다 (D-13).
+         */
+        fun reconnectDelay(backoff: Duration): Duration =
+            Duration.ofNanos((backoff.toNanos() * ThreadLocalRandom.current().nextDouble(0.5, 1.0)).toLong())
 
-        /** 끊겼다 붙을 때 새 스트림에 몰아 보내는 길이. 흔한 재연결(1초 미만)은 전부 따라잡는다. */
-        const val CATCH_UP_SAMPLES = 5L * CaptureContract.SAMPLE_RATE
+        private const val POLL_MILLIS = 250L
+        private val MIN_BACKOFF: Duration = Duration.ofSeconds(1)
+        private val MAX_BACKOFF: Duration = Duration.ofSeconds(30)
+        private val DEGRADED_ALERT_AFTER: Duration = Duration.ofSeconds(60)
+        private const val LIVE = "LIVE"
+        private const val DEGRADED = "DEGRADED"
+        private const val CONNECT_FAILED_CAUSE = "connectFailed"
+        private const val ANSWERED_CAUSE = "answered"
+
+        /** 끊겼다 붙을 때 새 스트림에 몰아 보내는 길이. */
+        private const val CATCH_UP_SAMPLES = 3L * CaptureContract.SAMPLE_RATE
+
+        private fun streamMsOf(bytes: Long): Long =
+            bytes / CaptureContract.BYTES_PER_SAMPLE * 1_000 / CaptureContract.SAMPLE_RATE
     }
 }

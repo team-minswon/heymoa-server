@@ -1,5 +1,7 @@
 package com.heymoa.transcription.application.dto
 
+import java.time.Instant
+
 /**
  * 부착 하나가 시작할 때 알아야 하는 것.
  *
@@ -17,4 +19,6 @@ data class AttachedTranscriptionSession(
     val durableThroughSeq: Int,
     val captureOriginSamples: Long?,
     val transcribedThroughMs: Long? = null,
+    /** 세션이 녹음을 시작한 시각. 지표가 부착이 아니라 세션 길이를 잰다. */
+    val startedAt: Instant? = null,
 )
