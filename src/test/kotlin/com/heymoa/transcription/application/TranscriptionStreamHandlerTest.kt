@@ -1005,7 +1005,8 @@ class TranscriptionStreamHandlerTest :
                 probe.fixture.frame(1)
                 probe.tick(1)
 
-                verify(exactly = 1) { probe.fixture.lifecycle.renewLease(sessionId, 1) }
+                // 다시 온 첫 조각이 한 번(주인 확인), 리스 주기가 한 번
+                verify(timeout = 1_000, exactly = 2) { probe.fixture.lifecycle.renewLease(sessionId, 1) }
                 probe.meetingEndAllowed() shouldBe false
             }
 
@@ -1051,6 +1052,80 @@ class TranscriptionStreamHandlerTest :
                     .forEach { key -> withClue(lines) { lines.first.single().contains(key) shouldBe true } }
                 listOf("sessionId=$sessionId", "epoch=1", "lastChunkAgeMs=1000")
                     .forEach { key -> withClue(lines) { lines.second.single().contains(key) shouldBe true } }
+            }
+        }
+
+        // docker p51final2 drop-final2. 조용한 망 끊김 동안 회의가 끝났고, 망이 풀리자 밀린 조각이 업체로 가 발화 9건이
+        // 「종료된 세션에 온 발화를 버립니다」 ERROR 로 버려졌다
+        describe("쉬던 부착에 조각이 다시 오면") {
+            class Idle(val fixture: Fixture, val sink: RecordingSink)
+
+            fun idleAttachment(): Idle {
+                val clock = MutableClock()
+                val fixture = fixture(clock = clock)
+                val sink = fixture.attach()
+                fixture.frame(0)
+                verify(timeout = 1_000, exactly = 1) { fixture.connection.sendAudio(any()) }
+                clock.now = clock.now.plusSeconds(10)
+                return Idle(fixture, sink)
+            }
+
+            fun Fixture.marked(seq: Int) =
+                handler.receiveAudio(sessionId, "socket-1", seq, seq * 1_600L, ByteArray(frameBytes) { seq.toByte() })
+
+            it("세션이 회의 종료로 닫혔으면 업체로 안 보내고 MEETING_ENDED 로 알린 뒤 끊는다") {
+                val idle = idleAttachment()
+                val fixture = idle.fixture
+                every { fixture.lifecycle.renewLease(sessionId, 1) } returns LeaseState.CLOSED
+                every { fixture.lifecycle.closedReason(sessionId) } returns TranscriptionSessionEndReason.MEETING_ENDED
+
+                val lines = LogCapture(TranscriptionStreamHandler::class).use { logs ->
+                    fixture.frame(1)
+                    fixture.frame(2)
+                    eventually { idle.sink.closed }
+                    logs.lines("쉬던 전사 부착이 닫힌 세션을 알고 끊습니다", Level.INFO)
+                }
+
+                Thread.sleep(200)
+                verify(exactly = 1) { fixture.connection.sendAudio(any()) }
+                idle.sink.all<TranscriptionStreamEvent.Completed>() shouldBe emptyList()
+                idle.sink.all<TranscriptionStreamEvent.Error>().single().reason shouldBe
+                    TranscriptionStreamEvent.Reason.MEETING_ENDED
+                listOf("sessionId=$sessionId", "epoch=1", "sessionStatus=CLOSED", "idleMs=10000")
+                    .forEach { key -> withClue(lines) { lines.single().contains(key) shouldBe true } }
+            }
+
+            it("세션이 여전히 내 것이면 그대로 업체로 보낸다") {
+                val idle = idleAttachment()
+
+                idle.fixture.frame(1)
+                idle.fixture.frame(2)
+
+                verify(timeout = 1_000, exactly = 3) { idle.fixture.connection.sendAudio(any()) }
+                verify(exactly = 1) { idle.fixture.lifecycle.renewLease(sessionId, 1) }
+                idle.sink.closed shouldBe false
+            }
+
+            it("확인하는 동안 온 조각은 들고 있다가 받은 순서대로 보낸다") {
+                val fixture = idleAttachment().fixture
+                val checking = CountDownLatch(1)
+                val release = CountDownLatch(1)
+                every { fixture.lifecycle.renewLease(sessionId, 1) } answers {
+                    checking.countDown()
+                    release.await(5, TimeUnit.SECONDS)
+                    LeaseState.HELD
+                }
+                val sent = CopyOnWriteArrayList<Int>()
+                every { fixture.connection.sendAudio(any()) } answers { sent += firstArg<ByteArray>()[0].toInt() }
+
+                (1..4).forEach { fixture.marked(it) }
+                checking.await(3, TimeUnit.SECONDS) shouldBe true
+                Thread.sleep(200)
+                sent shouldBe emptyList()
+                release.countDown()
+
+                eventually { sent.size == 4 }
+                sent shouldContainExactly listOf(1, 2, 3, 4)
             }
         }
 

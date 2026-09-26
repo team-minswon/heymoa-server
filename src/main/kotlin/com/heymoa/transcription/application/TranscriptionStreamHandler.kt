@@ -406,6 +406,35 @@ class TranscriptionStreamHandler(
     }
 
     /**
+     * 쉬던 부착에 조각이 다시 왔다. 쉬는 동안 리스를 안 밀어 DB 를 안 봤으니, 업체로 보내기 전에 아직 주인인지 한 번
+     * 민다. 망이 먹통인 사이 회의가 끝났으면 밀린 조각이 업체로 가 발화가 전부 닫힌 세션에 버려진다.
+     */
+    private fun confirmOwnerOnResume(attachment: Attachment, idleMs: Long) {
+        val state = try {
+            lifecycleHandler.renewLease(attachment.sessionId, attachment.epoch)
+        } catch (exception: Exception) {
+            log.warn(
+                "전사 리스 갱신 실패, 주인으로 보고 계속합니다: sessionId={}, exception={}",
+                attachment.sessionId,
+                exception.javaClass.simpleName,
+            )
+            LeaseState.HELD
+        }
+        if (state == LeaseState.HELD) {
+            attachment.releaseHeld()
+            return
+        }
+        log.info(
+            "쉬던 전사 부착이 닫힌 세션을 알고 끊습니다: sessionId={}, epoch={}, sessionStatus={}, idleMs={}",
+            attachment.sessionId,
+            attachment.epoch,
+            state,
+            idleMs,
+        )
+        if (state == LeaseState.SUPERSEDED) supersede(attachment) else fold(attachment)
+    }
+
+    /**
      * 세션이 다른 경로(워치독·새 시작)로 닫혔다. 남은 소리를 올리고 봉인한다. 받은 것을 빈칸 없이 다 저장했을 때만
      * 정상 종료(completed)로 말한다 — 아니면 브라우저가 들고 있게, 다시 받을 수 없는 세션이라고 말한다.
      */
@@ -421,7 +450,8 @@ class TranscriptionStreamHandler(
             // 누가 닫았는지는 행에 있다. 워치독·새 시작·회의 종료가 모두 이 길로 온다
             val endReason = runCatching { lifecycleHandler.closedReason(attachment.sessionId) }.getOrNull()
             endReason?.let { metrics.sessionInterrupted(it, attachment.sessionElapsed()) }
-            if (attachment.storedThrough(attachment.highestChunkSeq)) {
+            // 쉬다 다시 온 조각은 업체로 안 갔다. 다 저장했어도 completed 면 브라우저가 그 구간을 전사된 것으로 안다
+            if (!attachment.checkingOwner && attachment.storedThrough(attachment.highestChunkSeq)) {
                 attachment.emit(TranscriptionStreamEvent.Completed(attachment.sessionId))
             } else {
                 log.error(
@@ -575,6 +605,13 @@ class TranscriptionStreamHandler(
         /** 리스 스레드만 쓴다. */
         private var leasePaused = false
 
+        /** 쉬다 다시 온 조각. 주인인지 확인하는 동안 업체로 안 보내고 든다. [held] 로 잠근다. */
+        private val held = ArrayList<HeldChunk>()
+
+        @Volatile
+        var checkingOwner = false
+            private set
+
         /** 받는 스레드 하나만 쓴다(STOMP 수신 순서 보존). */
         private val received = ChunkSeqCoverage(durableThroughAtAttach)
 
@@ -656,7 +693,13 @@ class TranscriptionStreamHandler(
          * 어긋난다(분석/05 A 원칙 4). 그래서 업체는 번호가 오르는 조각만 받는다.
          */
         fun accept(chunkSeq: Int, captureSamples: Long, audio: ByteArray): Boolean {
-            lastChunkAtMillis = clock.millis()
+            val now = clock.millis()
+            val idleMs = now - lastChunkAtMillis
+            lastChunkAtMillis = now
+            if (idleMs >= properties.lease.audioIdleAfter.toMillis()) {
+                synchronized(held) { checkingOwner = true }
+                Thread.ofVirtual().name("transcription-resume-$sessionId").start { confirmOwnerOnResume(this, idleMs) }
+            }
             if (received.covers(chunkSeq)) return false
             received.add(chunkSeq, chunkSeq)
             val late = chunkSeq < highestChunkSeq
@@ -677,9 +720,26 @@ class TranscriptionStreamHandler(
             if (late) {
                 gaps.add(TranscriptGap.Kind.NOT_SENT, maxOf(meetingMsOf(captureSamples), transcribedThrough), endMs)
             } else {
-                branch.offer(chunkSeq, captureSamples, audio)
+                synchronized(held) {
+                    if (checkingOwner) {
+                        held += HeldChunk(
+                            chunkSeq,
+                            captureSamples,
+                            audio,
+                        )
+                    } else {
+                        branch.offer(chunkSeq, captureSamples, audio)
+                    }
+                }
             }
             return true
+        }
+
+        /** 아직 주인이다. 든 조각을 받은 순서대로 보낸다. 잠근 채 보내야 뒤따라 온 조각이 앞지르지 않는다. */
+        fun releaseHeld() = synchronized(held) {
+            held.forEach { branch.offer(it.chunkSeq, it.captureSamples, it.audio) }
+            held.clear()
+            checkingOwner = false
         }
 
         fun captureSpanSamples(): Long {
@@ -846,6 +906,8 @@ class TranscriptionStreamHandler(
             emit(TranscriptionStreamEvent.Partial(activeUtteranceId, confirmedText, pendingText))
         }
     }
+
+    private class HeldChunk(val chunkSeq: Int, val captureSamples: Long, val audio: ByteArray)
 
     private class PendingUtterance(val utteranceId: String, val utterance: UtteranceAccumulator.Utterance)
 
