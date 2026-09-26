@@ -77,6 +77,9 @@ enum class AppErrorType(val status: HttpStatus, val message: String) {
     NOT_SESSION_OWNER(HttpStatus.FORBIDDEN, "이 녹음을 시작한 기기에서만 조작할 수 있습니다."),
     ACTIVE_TRANSCRIPTION_SESSION(HttpStatus.CONFLICT, "이미 진행 가능한 전사 세션이 있습니다."),
 
+    // 위와 가른다. 녹음하던 기기가 끊겨 있을 뿐이고 곧 닫힌다 — 화면이 「잠시 뒤 다시」를 말한다
+    RECORDER_DISCONNECTED(HttpStatus.CONFLICT, "녹음하던 기기와 연결이 끊겨 있습니다. 잠시 뒤 다시 시작해 주세요."),
+
     // analysis
     MEETING_ALREADY_ENDED(HttpStatus.CONFLICT, "이미 종료된 회의입니다."),
     MEETING_NOT_STARTED(HttpStatus.CONFLICT, "아직 시작하지 않은 회의입니다."),

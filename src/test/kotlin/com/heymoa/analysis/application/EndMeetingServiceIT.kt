@@ -15,6 +15,8 @@ import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.support.log.LogCapture
+import com.heymoa.transcription.application.OpenTranscriptionSessionCleanupHandler
 import com.heymoa.transcription.application.SettleTimedOutMeetingAudioHandler
 import com.heymoa.transcription.application.TranscriptionSessionLifecycleHandler
 import com.heymoa.transcription.domain.AudioObject
@@ -112,6 +114,58 @@ class EndMeetingServiceIT(
             .isInstanceOf(MeetingRecordingException::class.java)
 
         assertUntouchedWhileRecording(fixture, session)
+    }
+
+    /**
+     * D-10. 끊긴 ACTIVE 세션은 워치독까지 남는다. 「열린 세션이면 녹음 중」이면 끊긴 녹음 하나가 회의 종료를
+     * 몇 분씩 막는다. 녹음자 기기가 리스를 놓았으면(15초) 누구나 끝낸다.
+     */
+    @Test
+    fun `녹음자 기기의 리스가 식었으면 다른 멤버가 종료한다`() {
+        val fixture = fixtures.memberWithNote()
+        startMeeting(fixture)
+        val session = sessionJpaRepository.saveAndFlush(
+            TranscriptionSession.create(
+                requireNotNull(fixture.note.id),
+                requireNotNull(fixture.user.id),
+                clock.instant().plusSeconds(60),
+            ).also {
+                it.activate(clock.instant().minusSeconds(40), 0, CaptureContract.SAMPLE_RATE, 1)
+                it.attach("tab-a", clock.instant().minusSeconds(20))
+            },
+        )
+        val other = fixtures.addMember(fixture.workspace, "참여자")
+
+        val lines = LogCapture(OpenTranscriptionSessionCleanupHandler::class).use { logs ->
+            service(requireNotNull(other.id), requireNotNull(fixture.note.id))
+            logs.lines("회의 종료 판정")
+        }
+
+        assertThat(findNote(fixture).meetingStatus).isEqualTo(MeetingStatus.ENDED)
+        val closed = sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow()
+        assertThat(closed.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
+        assertThat(closed.endReason).isEqualTo(TranscriptionSessionEndReason.MEETING_ENDED)
+        assertThat(lines.single()).contains(
+            "noteId=${fixture.note.id}",
+            "recording=false",
+            "sessionStatus=ACTIVE",
+            "leaseHeld=false",
+            "leaseAgeMs=20",
+        )
+    }
+
+    @Test
+    fun `녹음자 기기가 리스를 쥐고 있으면 판정 줄에 녹음 중으로 남긴다`() {
+        val fixture = fixtures.memberWithNote()
+        startRecording(fixture)
+
+        val lines = LogCapture(OpenTranscriptionSessionCleanupHandler::class).use { logs ->
+            assertThatThrownBy { service(requireNotNull(fixture.user.id), requireNotNull(fixture.note.id)) }
+                .isInstanceOf(MeetingRecordingException::class.java)
+            logs.lines("회의 종료 판정")
+        }
+
+        assertThat(lines.single()).contains("recording=true", "sessionStatus=ACTIVE", "leaseHeld=true")
     }
 
     @Test
@@ -430,7 +484,10 @@ class EndMeetingServiceIT(
                 requireNotNull(fixture.note.id),
                 requireNotNull(fixture.user.id),
                 clock.instant().plusSeconds(60),
-            ).also { it.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT) },
+            ).also {
+                it.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+                it.attach(null, clock.instant())
+            },
         )
     }
 

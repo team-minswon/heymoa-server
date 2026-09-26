@@ -1,7 +1,9 @@
 package com.heymoa.transcription.application
 
+import ch.qos.logback.classic.Level
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.log.LogCapture
 import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
 import com.heymoa.transcription.domain.CaptureContract
@@ -84,33 +86,30 @@ class PersistTranscriptSegmentHandlerIT(
         assertThat(segmentJpaRepository.count()).isZero()
     }
 
+    /**
+     * D-10. 회의가 끝나면 ai 가 곧바로 그 경계를 본다. 그 뒤에 행이 붙으면 lane 이 `BLOCKED_CONTRACT` 가 되고
+     * DB UPDATE 로만 풀린다. 그래서 늦은 발화는 사유와 상관없이 받지 않고, 잃은 것을 사람이 보게 ERROR 로 남긴다.
+     */
     @Test
-    fun `회의 종료로 중단된 세션에는 늦게 도착한 마지막 발화를 저장한다`() {
-        val session = saveSession(active = true)
-        session.interrupt(TranscriptionSessionEndReason.MEETING_ENDED, Instant.parse("2026-07-13T00:00:10Z"))
-        sessionJpaRepository.saveAndFlush(session)
+    fun `닫힌 세션에는 회의 종료로 닫혔어도 늦은 발화를 저장하지 않고 ERROR 로 남긴다`() {
+        TranscriptionSessionEndReason.entries.forEach { reason ->
+            val session = saveSession(active = true)
+            session.interrupt(reason, Instant.parse("2026-07-13T00:00:10Z"))
+            sessionJpaRepository.saveAndFlush(session)
 
-        val result = requireNotNull(handler(command(requireNotNull(session.id))))
-
-        assertThat(result.sequence).isEqualTo(1)
-        val saved = segmentJpaRepository.findById(result.segmentId).orElseThrow()
-        assertThat(saved.transcriptionSessionId).isEqualTo(session.id)
-        assertThat(saved.text).isEqualTo("확정 전사")
-    }
-
-    @Test
-    fun `회의 종료가 아닌 사유로 중단된 세션에는 늦은 발화를 저장하지 않는다`() {
-        TranscriptionSessionEndReason.entries
-            .filter { it != TranscriptionSessionEndReason.MEETING_ENDED }
-            .forEach { reason ->
-                val session = saveSession(active = true)
-                session.interrupt(reason, Instant.parse("2026-07-13T00:00:10Z"))
-                sessionJpaRepository.saveAndFlush(session)
-
-                assertThatThrownBy { handler(command(requireNotNull(session.id))) }
+            val lines = LogCapture(PersistTranscriptSegmentHandler::class).use { logs ->
+                assertThatThrownBy { handler(command(requireNotNull(session.id), startMs = 7_000)) }
                     .describedAs("종료 사유: $reason")
                     .isInstanceOf(TranscriptionSessionNotActiveException::class.java)
+                logs.lines("종료된 세션에 온 발화를 버립니다", Level.ERROR)
             }
+            assertThat(lines.single()).contains(
+                "sessionId=${session.id}",
+                "sessionStatus=INTERRUPTED",
+                "endReason=$reason",
+                "startedAtMs=7000",
+            )
+        }
         assertThat(segmentJpaRepository.count()).isZero()
     }
 

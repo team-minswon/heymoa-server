@@ -26,6 +26,22 @@ class EcsTaskMetadataClient(
 ) {
     private val http = HttpClient.newBuilder().connectTimeout(TIMEOUT).build()
 
+    /**
+     * 이 태스크의 id(`TaskARN` 의 끝). ECS 밖이면 호스트 이름이다 — docker 에서는 컨테이너 id 라 서버 둘을 가를 수 있다.
+     * 로그 한 줄마다 부르므로 한 번만 묻는다.
+     */
+    val taskId: String? by lazy {
+        runCatching { taskArn()?.substringAfterLast('/') }.getOrNull() ?: System.getenv("HOSTNAME")
+    }
+
+    private fun taskArn(): String? {
+        if (baseUri.isBlank()) return null
+        val request = HttpRequest.newBuilder(URI.create("$baseUri/task")).timeout(TIMEOUT).GET().build()
+        val response = http.send(request, HttpResponse.BodyHandlers.ofString())
+        if (response.statusCode() != 200) return null
+        return objectMapper.readTree(response.body()).path("TaskARN").asString().ifBlank { null }
+    }
+
     fun isStopping(): Boolean {
         if (baseUri.isBlank()) return false
         val request = HttpRequest.newBuilder(URI.create("$baseUri/task")).timeout(TIMEOUT).GET().build()

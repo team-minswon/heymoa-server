@@ -30,6 +30,14 @@ class PersistTranscriptSegmentHandler(
         val session = sessionRepository.findByIdForUpdate(command.sessionId)
             ?: throw TranscriptionSessionNotFoundException()
         if (!session.acceptsLateUtterance()) {
+            // 되돌릴 수 없는 유실이라 ERROR 다. 회의 종료 뒤 끊긴 녹음의 것이면 사람이 봐야 한다 (D-10)
+            log.error(
+                "종료된 세션에 온 발화를 버립니다: sessionId={}, sessionStatus={}, endReason={}, startedAtMs={}",
+                command.sessionId,
+                session.status,
+                session.endReason,
+                command.utterance.startedAtMs,
+            )
             throw TranscriptionSessionNotActiveException()
         }
         val received = command.utterance

@@ -49,7 +49,7 @@ class StartTranscriptionSessionServiceTest :
             }
             val properties = mockk<TranscriptionProperties> {
                 every { readyTimeout } returns Duration.ofSeconds(30)
-                every { watchdog.abandonAfter } returns Duration.ofSeconds(300)
+                every { watchdog.abandonAfter } returns Duration.ofSeconds(60)
             }
             val publisher = mockk<ApplicationEventPublisher> { every { publishEvent(any<Any>()) } just runs }
             return StartTranscriptionSessionService(

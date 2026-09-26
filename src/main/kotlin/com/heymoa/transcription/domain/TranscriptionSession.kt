@@ -122,8 +122,26 @@ class TranscriptionSession private constructor(
         ownerClientId != clientInstanceId &&
         leaseHeld(now)
 
+    /** 이 탭이 지금 부착의 주인인가. 표시가 한쪽이라도 없으면 모른다(false). */
+    fun openedBy(clientInstanceId: String?): Boolean = clientInstanceId != null && ownerClientId == clientInstanceId
+
     /** 어느 부착이 15초 안에 리스를 밀었나. */
     fun leaseHeld(now: Instant): Boolean = leaseUntil?.isAfter(now) == true
+
+    /** 마지막으로 리스를 민 뒤 지난 시간. 한 번도 안 붙었으면 null. */
+    fun leaseAgeMs(now: Instant): Long? = leaseUntil?.let { Duration.between(it.minus(LEASE_TTL), now).toMillis() }
+
+    /**
+     * 회의 종료가 기다려야 하는 녹음인가 (D-10).
+     *
+     * READY 는 리스가 없다(`leaseUntil` null) — 빼면 시작과 부착 사이에 종료가 끼어든다. ACTIVE 는 **리스를 쥔 동안만**
+     * 녹음 중이다. 끊긴 ACTIVE 는 워치독까지 남으므로, 열린 세션이면 녹음 중으로 치면 끊긴 녹음 하나가 종료를 막는다.
+     */
+    fun isRecording(now: Instant): Boolean = when (status) {
+        TranscriptionSessionStatus.READY -> !isReadyExpired(now)
+        TranscriptionSessionStatus.ACTIVE -> leaseHeld(now)
+        else -> false
+    }
 
     /** 새 부착이 이긴다. 옛 주인이 살았든 죽었든 즉시다. */
     fun attach(clientInstanceId: String?, now: Instant) {
@@ -153,18 +171,13 @@ class TranscriptionSession private constructor(
     }
 
     /**
-     * 이 세션에 확정 발화를 아직 써도 되는가.
+     * 이 세션에 확정 발화를 아직 써도 되는가. **`ACTIVE` 뿐이다** (D-10).
      *
-     * 보통은 `ACTIVE` 뿐이다. **하나 예외가 있다** — 회의 종료가 이 세션을 닫은 경우다.
-     * 종료는 다른 사람이 누를 수 있고 [RuntimeContext] 가 인스턴스 인메모리라 **다른 박스**일
-     * 수 있어서, 스트림은 자기 차례에 가서야 그 사실을 안다. 그때 손에 쥔 마지막 발화는
-     * 종료 직전까지 사람이 한 말이고, 거절하면 그 말이 영영 사라진다 — `<end>` 는 침묵에서
-     * 나오므로 쉬지 않고 말하면 안 오고, 50초를 이어 말한 사람의 말이 한 줄도 안 남는다.
-     *
-     * 다른 종료 사유는 받지 않는다. 그쪽은 스트림이 스스로 닫은 것이라 이미 저장할 기회를 썼다.
+     * 회의 종료로 닫힌 세션도 받던 때가 있었다. 그런데 회의가 끝나면 ai 가 곧바로 그 경계를 보고, 그 뒤에 행이 붙으면
+     * lane 이 `BLOCKED_CONTRACT` 가 되어 DB UPDATE 로만 풀린다. 녹음 중이면 종료가 거절되고 stop 이 도는 동안에도
+     * 리스를 밀므로, 종료 뒤에 오는 발화는 끊긴 녹음의 것뿐이다.
      */
-    fun acceptsLateUtterance(): Boolean = status == TranscriptionSessionStatus.ACTIVE ||
-        (status == TranscriptionSessionStatus.INTERRUPTED && endReason == TranscriptionSessionEndReason.MEETING_ENDED)
+    fun acceptsLateUtterance(): Boolean = status == TranscriptionSessionStatus.ACTIVE
 
     /**
      * 세션이 끝날 때 길이 둘을 함께 굳힌다 (APP-416).
@@ -194,7 +207,13 @@ class TranscriptionSession private constructor(
         val offset = noteOffsetMs ?: 0
         val started = startedAt ?: return offset
         val ended = endedAt ?: return offset + Duration.between(started, now).toMillis().coerceAtLeast(0)
-        return offset + MeetingAxis.sessionLengthMs(started, ended, captureSpanSamples, sampleRate)
+        return offset + MeetingAxis.sessionLengthMs(
+            started,
+            ended,
+            captureSpanSamples,
+            sampleRate,
+            MeetingAxis.abandonedUntil(endReason, ended, leaseUntil),
+        )
     }
 
     /** 브라우저가 보냈다고 말한 마지막 조각 번호. 봉인을 `COMPLETE`/`TRUNCATED` 로 가른다. */

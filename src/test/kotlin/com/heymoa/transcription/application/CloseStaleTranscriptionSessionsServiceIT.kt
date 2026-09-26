@@ -1,5 +1,6 @@
 package com.heymoa.transcription.application
 
+import ch.qos.logback.classic.Level
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.RecordingSeal
@@ -7,6 +8,7 @@ import com.heymoa.note.infra.persistence.NoteJpaRepository
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.log.LogCapture
 import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptSegment
@@ -138,15 +140,35 @@ class CloseStaleTranscriptionSessionsServiceIT(
             .containsExactly(58_000L)
     }
 
-    // 브라우저 버퍼(10MiB ≈ 328초)가 들고 있는 동안은 같은 세션으로 돌아올 수 있어야 한다
+    // D-14. 브라우저는 끊김을 알아챈 뒤 30초에 포기한다. 그보다 늦게 닫아야 돌아온 브라우저가 받을 세션이 있다
     @Test
-    fun `리스가 끝났어도 재개 창 안이면 닫지 않는다`() {
-        val session = saveActiveSession(attachedAt = clock.instant().minusSeconds(200))
+    fun `리스가 식은 지 60초가 안 됐으면 닫지 않는다`() {
+        // 리스는 마지막 갱신 15초 뒤에 식는다. 70초 전 갱신이면 식은 지 55초다
+        val session = saveActiveSession(attachedAt = clock.instant().minusSeconds(70))
 
         service()
 
         val kept = requireNotNull(sessionJpaRepository.findById(requireNotNull(session.id)).orElse(null))
         assertThat(kept.status).isEqualTo(TranscriptionSessionStatus.ACTIVE)
+    }
+
+    @Test
+    fun `리스가 식은 지 60초가 지나면 닫고 WARN 한 줄을 남긴다`() {
+        val session = saveActiveSession(attachedAt = clock.instant().minusSeconds(80))
+
+        val lines = LogCapture(CloseStaleTranscriptionSessionsService::class).use { logs ->
+            service()
+            logs.lines("버려진 전사 세션을 닫습니다", Level.WARN)
+        }
+
+        val closed = sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow()
+        assertThat(closed.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
+        assertThat(lines.single { it.contains("sessionId=${session.id}") }).contains(
+            "noteId=${session.noteId}",
+            "leaseAgeMs=80",
+            "abandonAfterMs=60000",
+            "seal=TRUNCATED",
+        )
     }
 
     @Test

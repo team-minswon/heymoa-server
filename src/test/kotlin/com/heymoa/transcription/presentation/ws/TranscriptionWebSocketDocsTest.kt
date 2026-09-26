@@ -37,9 +37,15 @@ class TranscriptionWebSocketDocsTest {
             "AckEvent" to TranscriptionServerMessage.Ack(throughChunkSeq = 300),
             "CaptureStateEvent" to TranscriptionServerMessage.CaptureState(state = "DEGRADED"),
             "CompletedEvent" to TranscriptionServerMessage.Completed(DocsFixtures.SESSION_ID),
+            // 까닭이 없는 오류는 키가 없다. 계약이 닫혀 있어 null 로 나가면 여기서 걸린다
             "ErrorEvent" to TranscriptionServerMessage.Error(
                 code = TranscriptionErrorCode.STT_TRANSCRIPTION_FAILED,
                 message = "실시간 전사 처리에 실패했습니다.",
+            ),
+            "ErrorEvent" to TranscriptionServerMessage.Error(
+                code = TranscriptionErrorCode.SESSION_NOT_CONNECTABLE,
+                message = "회의가 끝나 이 녹음을 더 받을 수 없습니다.",
+                reason = "MEETING_ENDED",
             ),
         )
 

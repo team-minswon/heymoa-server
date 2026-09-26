@@ -15,8 +15,9 @@ import java.time.Instant
  * 부착 없이 버려진 세션을 닫는다.
  *
  * 연결이 끊겨도 세션은 ACTIVE 로 남는다 — 브라우저가 같은 세션에 다시 붙어 버퍼의 소리를 이어 보내야 하기
- * 때문이다. 그래서 **아무도 안 돌아오는 세션을 닫는 자리가 여기 하나다.** 리스가 끝난 뒤 재개 창
- * (`abandonAfter`)이 지나면 닫는다. 창 안에서 닫으면 돌아온 브라우저의 소리를 받을 세션이 없다.
+ * 때문이다. 그래서 **아무도 안 돌아오는 세션을 닫는 자리가 여기 하나다.** 리스가 끝난 뒤 `abandonAfter`(60초,
+ * D-14)가 지나면 닫는다. 브라우저는 끊김을 알아챈 뒤 30초에 포기하므로, 그보다 늦게 닫아야 돌아온 브라우저가
+ * 받을 세션이 있다. 그동안 다른 참가자의 새 녹음은 막힌다(`RecorderDisconnectedException`).
  *
  * 닫은 세션은 **항상 `TRUNCATED`** 다 — `stop` 을 못 받았다는 뜻이기 때문이다.
  */
@@ -56,13 +57,15 @@ class CloseStaleTranscriptionSessionsService(
             // 리스가 갱신되는데, 상태만 다시 보면 여전히 `ACTIVE` 라 **정상 녹음을 끊는다.**
             if (!session.isAbandoned(now, window)) return@forEach
 
+            val leaseAgeMs = session.leaseAgeMs(now) ?: session.startedAt?.let { Duration.between(it, now).toMillis() }
             interruptHandler.interrupt(note, session, TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, now)
             log.warn(
-                "버려진 전사 세션을 닫습니다: sessionId={}, noteId={}, leaseUntil={}, abandonAfter={}",
+                "버려진 전사 세션을 닫습니다: sessionId={}, noteId={}, leaseAgeMs={}, abandonAfterMs={}, seal={}",
                 sessionId,
                 session.noteId,
-                session.leaseUntil,
-                window,
+                leaseAgeMs,
+                window.toMillis(),
+                note.recordingSeal,
             )
         }
     }

@@ -5,6 +5,7 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptionSession
+import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -76,6 +77,28 @@ class TranscriptionSessionRepositoryIT(
 
         assertThat(sessionJpaRepository.sumEndedDurationMs(noteId)).isEqualTo(98_750)
         assertThat(noteQueryDao.findTimingSnapshotByNoteId(noteId).recordedDurationMs).isEqualTo(98_750)
+    }
+
+    /**
+     * D-25 의 짝 검사. 원점(SQL)과 녹음 시간(`NoteQueryDaoImpl`)이 같은 규칙이어야 새로고침할 때 녹음 시계가
+     * 뒤로 가지 않는다. 끊겨 닫힌 세션은 소리가 끊긴 뒤 리스가 식을 때까지가 그 세션의 길이다.
+     */
+    @Test
+    fun `워치독이 닫은 세션은 리스가 식은 자리까지를 원점과 녹음 시간에 똑같이 센다`() {
+        val noteId = requireNotNull(fixtures.noteOnly().id)
+        val startedAt = Instant.parse("2026-07-13T00:00:00Z")
+        val abandoned = TranscriptionSession.create(noteId, null, startedAt.plusSeconds(60))
+        abandoned.activate(startedAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+        // 소리 50초. 마지막 리스 갱신이 75초라 90초에 식었고, 워치독은 150초에 닫았다
+        abandoned.attach(null, startedAt.plusSeconds(75))
+        abandoned.recordAudio(800_000, 800_000)
+        abandoned.interrupt(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, startedAt.plusSeconds(150))
+        sessionJpaRepository.saveAndFlush(abandoned)
+        // 사람이 멈춘 세션은 그대로 소리 길이다. 벽시계 60초, 캡처 10초
+        saveEnded(noteId, "2026-07-13T00:05:00Z", "2026-07-13T00:06:00Z", captureSpanSamples = 160_000)
+
+        assertThat(sessionJpaRepository.sumEndedDurationMs(noteId)).isEqualTo(100_000)
+        assertThat(noteQueryDao.findTimingSnapshotByNoteId(noteId).recordedDurationMs).isEqualTo(100_000)
     }
 
     private fun saveEnded(noteId: String, startedAt: String, endedAt: String, captureSpanSamples: Long? = null) {

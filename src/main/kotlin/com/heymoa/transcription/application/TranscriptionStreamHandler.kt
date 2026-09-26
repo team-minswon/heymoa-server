@@ -7,6 +7,7 @@ import com.heymoa.note.application.event.NoteTranscriptPartialEvent
 import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
 import com.heymoa.transcription.application.dto.LeaseState
 import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
+import com.heymoa.transcription.application.dto.ReconnectReport
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.ChunkSeqCoverage
@@ -15,6 +16,7 @@ import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.UtteranceAccumulator
 import com.heymoa.transcription.infra.TranscriptionMetrics
 import com.heymoa.transcription.infra.TranscriptionProperties
+import com.heymoa.transcription.infra.ecs.EcsTaskMetadataClient
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionClient
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent
 import io.hypersistence.tsid.TSID
@@ -49,6 +51,7 @@ class TranscriptionStreamHandler(
     private val eventPublisher: ApplicationEventPublisher,
     private val audioIngestHandler: AudioIngestHandler,
     private val clock: Clock,
+    private val taskMetadata: EcsTaskMetadataClient,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -67,6 +70,7 @@ class TranscriptionStreamHandler(
         resendFromSeq: Int?,
         socketId: String,
         sink: TranscriptionAttachmentSink,
+        report: ReconnectReport = ReconnectReport.INITIAL,
     ) {
         if (draining.get()) {
             sink.emit(reattach())
@@ -98,12 +102,21 @@ class TranscriptionStreamHandler(
         attachment.emit(
             TranscriptionStreamEvent.Connected(sessionId, attachment.epoch, attachment.durableThroughAtAttach),
         )
+        // reason 이하 셋은 브라우저가 connect 헤더로 알린 값이다. 끊김 분포를 운영에서 다시 볼 유일한 길이다 (D-17)
         log.info(
-            "전사 부착: userId={}, sessionId={}, epoch={}, durableThroughSeq={}",
+            "전사 부착: userId={}, noteId={}, sessionId={}, epoch={}, clientInstanceId={}, durableThroughSeq={}, " +
+                "resendFromSeq={}, reason={}, disconnectedMs={}, pendingChunks={}, taskId={}",
             userId,
+            attachment.noteId,
             sessionId,
             attachment.epoch,
+            clientInstanceId,
             attachment.durableThroughAtAttach,
+            resendFromSeq,
+            report.reason.wire,
+            report.disconnectedMs,
+            report.pendingChunks,
+            taskMetadata.taskId,
         )
     }
 
@@ -159,7 +172,18 @@ class TranscriptionStreamHandler(
     fun stop(sessionId: String, socketId: String, finalChunkSeq: Int) {
         val attachment = find(sessionId, socketId) ?: return
         if (!attachment.claim()) return
-        attachments.remove(sessionId, attachment)
+        // **끝날 때까지 맵에 둔다** — 리스 갱신이 계속 민다. stop 은 최대 20초(S3 10초 + 업체 10초)이고, 그 사이 리스가
+        // 식으면 남이 회의를 끝내 마지막 발화가 거절된다 (D-10)
+        try {
+            complete(attachment, finalChunkSeq)
+        } finally {
+            attachments.remove(sessionId, attachment)
+            ended(attachment, EndCause.STOP)
+        }
+    }
+
+    private fun complete(attachment: Attachment, finalChunkSeq: Int) {
+        val sessionId = attachment.sessionId
         attachment.durable?.finish(FLUSH_TIMEOUT)
         if (!attachment.storedThrough(finalChunkSeq)) {
             audioIngestHandler.retryPendingRows()
@@ -189,7 +213,7 @@ class TranscriptionStreamHandler(
             }
             metrics.sessionCompleted(attachment.elapsed())
             log.info(
-                "전사 세션 완료: userId={}, sessionId={}, epoch={}, durationMs={}, audioBytes={}, segmentCount={}, " +
+                "전사 세션 완료: userId={}, sessionId={}, epoch={}, heldMs={}, audioBytes={}, segmentCount={}, " +
                     "pendingUtterances={}",
                 attachment.userId,
                 sessionId,
@@ -216,23 +240,20 @@ class TranscriptionStreamHandler(
      * 남은 소리를 올리고 업체 연결만 닫는다.
      */
     fun detach(sessionId: String, socketId: String) {
-        val attachment = find(sessionId, socketId) ?: return
+        release(find(sessionId, socketId) ?: return, EndCause.DETACH)
+    }
+
+    private fun release(attachment: Attachment, cause: EndCause) {
         if (!attachment.claim()) return
-        attachments.remove(sessionId, attachment)
-        Thread.ofVirtual().name("transcription-detach-$sessionId").start {
+        attachments.remove(attachment.sessionId, attachment)
+        Thread.ofVirtual().name("transcription-detach-${attachment.sessionId}").start {
             attachment.durable?.finish(FLUSH_TIMEOUT)
             // 행을 곧바로 남긴다. 브라우저는 1초 안에 다른 인스턴스로 다시 붙고, 그쪽 durable 은 행에서 센다.
             // 리스 주기(5초)를 기다리면 이미 올린 꼬리를 다시 받아 S3 에 두 번, 업체에도 두 번 간다
             audioIngestHandler.retryPendingRows()
             attachment.branch.close()
             attachment.flushPendingUtterances()
-            log.info(
-                "전사 부착 해제, 세션은 열어 둡니다: userId={}, sessionId={}, epoch={}, ackedThroughSeq={}",
-                attachment.userId,
-                sessionId,
-                attachment.epoch,
-                attachment.durable?.ackedThroughSeq,
-            )
+            ended(attachment, cause)
         }
     }
 
@@ -295,6 +316,7 @@ class TranscriptionStreamHandler(
                 attachment.branch.finish(DRAIN_PROVIDER_TIMEOUT)
                 attachment.flushPendingUtterances()
                 attachment.sink.close()
+                ended(attachment, EndCause.DRAIN)
             }
         }.forEach { it.join(FLUSH_TIMEOUT.plus(DRAIN_PROVIDER_TIMEOUT)) }
         audioIngestHandler.retryPendingRows()
@@ -322,7 +344,7 @@ class TranscriptionStreamHandler(
         attachment.flushPendingUtterances()
         attachment.emit(TranscriptionStreamEvent.Superseded(attachment.sessionId))
         attachment.sink.close()
-        log.info("전사 부착이 밀려났습니다: sessionId={}, epoch={}", attachment.sessionId, attachment.epoch)
+        ended(attachment, EndCause.SUPERSEDED)
     }
 
     /**
@@ -337,27 +359,65 @@ class TranscriptionStreamHandler(
             attachment.branch.close()
             attachment.flushPendingUtterances()
             seal(attachment, finalChunkSeq = null)
-            metrics.sessionInterrupted(TranscriptionSessionEndReason.MEETING_ENDED, attachment.elapsed())
+            // 누가 닫았는지는 행에 있다. 워치독·새 시작·회의 종료가 모두 이 길로 온다
+            val endReason = runCatching { lifecycleHandler.closedReason(attachment.sessionId) }.getOrNull()
+            endReason?.let { metrics.sessionInterrupted(it, attachment.elapsed()) }
             if (attachment.storedThrough(attachment.highestChunkSeq)) {
-                log.info("닫힌 세션이라 전사 부착을 접습니다: sessionId={}, epoch={}", attachment.sessionId, attachment.epoch)
                 attachment.emit(TranscriptionStreamEvent.Completed(attachment.sessionId))
             } else {
                 log.error(
-                    "세션이 닫혔는데 받은 소리를 다 저장하지 못했습니다: sessionId={}, epoch={}, highestChunkSeq={}, " +
-                        "ackedThroughSeq={}",
+                    "세션이 닫혔는데 받은 소리를 다 저장하지 못했습니다: sessionId={}, epoch={}, endReason={}, " +
+                        "highestChunkSeq={}, ackedThroughSeq={}",
                     attachment.sessionId,
                     attachment.epoch,
+                    endReason,
                     attachment.highestChunkSeq,
                     attachment.durable?.ackedThroughSeq,
                 )
-                attachment.emit(
-                    TranscriptionStreamEvent.Error(
-                        TranscriptionStreamEvent.Code.SESSION_NOT_CONNECTABLE,
-                        "녹음이 다른 곳에서 끝나 이 기기에 남은 소리를 더 받을 수 없습니다.",
-                    ),
-                )
+                attachment.emit(closedError(endReason))
             }
             attachment.sink.close()
+            ended(attachment, EndCause.CLOSED)
+        }
+    }
+
+    private fun closedError(endReason: TranscriptionSessionEndReason?) =
+        if (endReason == TranscriptionSessionEndReason.MEETING_ENDED) {
+            TranscriptionStreamEvent.Error(
+                TranscriptionStreamEvent.Code.SESSION_NOT_CONNECTABLE,
+                "회의가 끝나 이 기기에 남은 소리를 더 받을 수 없습니다.",
+                TranscriptionStreamEvent.Reason.MEETING_ENDED,
+            )
+        } else {
+            TranscriptionStreamEvent.Error(
+                TranscriptionStreamEvent.Code.SESSION_NOT_CONNECTABLE,
+                "녹음이 다른 곳에서 끝나 이 기기에 남은 소리를 더 받을 수 없습니다.",
+                TranscriptionStreamEvent.Reason.SESSION_CLOSED,
+            )
+        }
+
+    /**
+     * 부착 하나가 끝났다. 끝나는 길마다 한 줄이라 한 녹음의 부착을 시간순으로 되짚을 수 있다.
+     * DB 줄에 발화가 남았으면 그 말은 이 인스턴스와 함께 사라진다 — 사람이 봐야 하는 유실이라 ERROR 다 (D-17).
+     */
+    private fun ended(attachment: Attachment, cause: EndCause) {
+        log.info(
+            "전사 부착 끝: sessionId={}, epoch={}, cause={}, heldMs={}, lastAckSeq={}",
+            attachment.sessionId,
+            attachment.epoch,
+            cause.wire,
+            attachment.elapsed().toMillis(),
+            attachment.durable?.ackedThroughSeq,
+        )
+        val pending = attachment.pendingUtteranceCount()
+        if (pending > 0) {
+            log.error(
+                "못 쓴 발화를 남기고 전사 부착이 끝납니다: sessionId={}, epoch={}, pendingUtterances={}, cause={}",
+                attachment.sessionId,
+                attachment.epoch,
+                pending,
+                cause.wire,
+            )
         }
     }
 
@@ -386,6 +446,7 @@ class TranscriptionStreamHandler(
             .onFailure { log.error("전사 세션 중단 상태 저장 실패: sessionId={}", attachment.sessionId, it) }
         metrics.sessionInterrupted(reason, attachment.elapsed())
         attachment.emit(TranscriptionStreamEvent.Error(code, message))
+        ended(attachment, EndCause.PROTOCOL_ERROR)
     }
 
     /** 행에서 소리 길이를 세므로 행을 먼저 맞춘다. 실패는 삼킨다 — 봉인 못 한 세션은 워치독이 봉인한다. */
@@ -470,7 +531,7 @@ class TranscriptionStreamHandler(
                 onOverflow = {
                     emit(reattach(BUFFER_FULL_REASON))
                     // 서버가 닫은 소켓은 연결 해제 이벤트가 이 부착을 못 찾는다. 스스로 떼야 리스를 더 안 민다
-                    detach(sessionId, socketId)
+                    release(this, EndCause.BUFFER_FULL)
                     sink.close()
                 },
             )
@@ -672,6 +733,20 @@ class TranscriptionStreamHandler(
     }
 
     private class PendingUtterance(val utteranceId: String, val utterance: UtteranceAccumulator.Utterance)
+
+    /** 부착이 끝난 까닭. 로그의 `cause=` 값이다. */
+    private enum class EndCause {
+        DETACH,
+        SUPERSEDED,
+        DRAIN,
+        BUFFER_FULL,
+        STOP,
+        CLOSED,
+        PROTOCOL_ERROR,
+        ;
+
+        val wire: String get() = name.lowercase()
+    }
 
     private companion object {
         /** stop·해제·드레인이 남은 소리를 올리려고 기다리는 상한. S3 는 호출당 15초 상한이 따로 있다. */

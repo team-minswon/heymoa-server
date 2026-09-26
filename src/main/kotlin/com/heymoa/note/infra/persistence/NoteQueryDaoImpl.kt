@@ -131,6 +131,8 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
                 transcriptionSession.status,
                 transcriptionSession.captureSpanSamples,
                 transcriptionSession.sampleRate,
+                transcriptionSession.endReason,
+                transcriptionSession.leaseUntil,
             ),
         )
         .from(transcriptionSession)
@@ -158,7 +160,13 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
     private fun NoteRecordingMetricProjection.recordedDurationMs(): Long {
         val started = startedAt ?: return 0
         val ended = endedAt ?: return 0
-        return MeetingAxis.sessionLengthMs(started, ended, captureSpanSamples, sampleRate)
+        return MeetingAxis.sessionLengthMs(
+            started,
+            ended,
+            captureSpanSamples,
+            sampleRate,
+            MeetingAxis.abandonedUntil(endReason, ended, leaseUntil),
+        )
     }
 
     companion object {

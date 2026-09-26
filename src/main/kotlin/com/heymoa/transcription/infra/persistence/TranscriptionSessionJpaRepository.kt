@@ -91,12 +91,19 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
         // **네이티브다.** HQL 로는 `date_part` 의 반환 타입을 Hibernate 가 몰라 뺄셈이
         // 타입 검사에서 막힌다. 두 열의 차를 ms 로 재는 것이 요점이라 DB 에 맡긴다.
         // `MeetingAxis.sessionLengthMs` 와 같은 규칙이다. 봉인된 캡처 길이가 정본이고, 없거나 0 이면 벽시계.
+        // 끊겨 버려진 세션은 리스가 식은 자리(종료보다 늦으면 종료)까지와 비교해 긴 쪽이다 (D-25)
         value = """
         select coalesce(sum(
-            case when s.capture_span_samples > 0
-                then s.capture_span_samples * 1000 / coalesce(s.sample_rate, 16000)
-                else greatest(trunc(extract(epoch from (s.ended_at - s.started_at)) * 1000), 0)
-            end
+            greatest(
+                case when s.capture_span_samples > 0
+                    then s.capture_span_samples * 1000 / coalesce(s.sample_rate, 16000)
+                    else greatest(trunc(extract(epoch from (s.ended_at - s.started_at)) * 1000), 0)
+                end,
+                case when s.end_reason = 'HEARTBEAT_TIMEOUT'
+                    then trunc(extract(epoch from (least(s.ended_at, coalesce(s.lease_until, s.ended_at)) - s.started_at)) * 1000)
+                    else 0
+                end
+            )
         ), 0)::bigint
         from transcription_sessions s
         where s.note_id = :noteId and s.started_at is not null and s.ended_at is not null

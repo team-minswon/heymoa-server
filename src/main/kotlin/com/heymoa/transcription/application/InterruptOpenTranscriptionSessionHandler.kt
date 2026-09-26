@@ -29,8 +29,10 @@ class InterruptOpenTranscriptionSessionHandler(
         closedAt: Instant,
     ): Boolean {
         val wasActive = session.status == TranscriptionSessionStatus.ACTIVE
-        // 회의 종료(MEETING_ENDED)는 살아 있는 스트림이 곧 봉인하므로 기다린다. 여기는 스트림이 없는 쪽이다
-        if (wasActive && reason == TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT && session.audioSamples == null) {
+        // 리스를 쥔 스트림은 곧 스스로 봉인하므로 기다린다. 버려졌거나 리스가 식은 세션(회의 종료가 끊긴 녹음을
+        // 닫는 경우, D-10)은 봉인할 스트림이 없을 수 있다. 스트림이 늦게 돌아와 봉인하면 그 값이 덮는다
+        val streamGone = reason == TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT || !session.leaseHeld(closedAt)
+        if (wasActive && streamGone && session.audioSamples == null) {
             sealFromLeftovers(session)
         }
         session.interrupt(reason, closedAt)

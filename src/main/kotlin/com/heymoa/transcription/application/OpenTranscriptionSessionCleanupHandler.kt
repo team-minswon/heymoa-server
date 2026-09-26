@@ -10,9 +10,8 @@ import java.time.Clock
 /**
  * 회의 종료 전 열린 전사 세션을 닫는다. 호출자는 `EndMeeting` 하나이고 그 트랜잭션에 참여한다.
  *
- * 녹음 중([isRecording])이면 종료가 먼저 거절하므로, 여기 닿는 것은 만료된 READY 다.
- * 그래도 ACTIVE 가 오면 봉인·오디오 표시·정지 이벤트를 함께 남긴다 — `stop` 을 못 받았으니
- * [RecordingSeal.TRUNCATED] 다.
+ * 녹음 중([isRecording])이면 종료가 먼저 거절하므로, 여기 닿는 것은 만료된 READY 와 **리스가 식은 ACTIVE** 다.
+ * ACTIVE 면 봉인·오디오 표시·정지 이벤트를 함께 남긴다 — `stop` 을 못 받았으니 [RecordingSeal.TRUNCATED] 다.
  */
 @Component
 class OpenTranscriptionSessionCleanupHandler(
@@ -23,15 +22,27 @@ class OpenTranscriptionSessionCleanupHandler(
     private val log = LoggerFactory.getLogger(javaClass)
 
     /**
-     * 열린 세션이 녹음 중이거나 곧 녹음을 시작하는가. 호출자가 노트를 먼저 잠근다.
+     * 열린 세션이 녹음 중이거나 곧 녹음을 시작하는가. 호출자가 노트를 먼저 잠근다. 판정은
+     * [com.heymoa.transcription.domain.TranscriptionSession.isRecording] 이 한다 (D-10).
      *
      * **만료된 READY 는 아니다.** 시작만 누르고 소켓을 못 붙인 회의가 그 세션을 둔 채
      * IN_PROGRESS 로 남는다 — 워치독은 ACTIVE 만 걷으므로, 이것까지 녹음 중으로 치면 그 회의는
-     * 아무도 끝내지 못한다.
+     * 아무도 끝내지 못한다. **리스가 식은 ACTIVE 도 아니다** — 끊긴 녹음은 워치독까지 남는다.
      */
     fun isRecording(noteId: String): Boolean {
-        val open = sessionRepository.findOpenByNoteIdForUpdate(noteId) ?: return false
-        return !open.isReadyExpired(clock.instant())
+        val open = sessionRepository.findOpenByNoteIdForUpdate(noteId)
+        val now = clock.instant()
+        val recording = open?.isRecording(now) ?: false
+        log.info(
+            "회의 종료 판정: noteId={}, recording={}, sessionId={}, sessionStatus={}, leaseHeld={}, leaseAgeMs={}",
+            noteId,
+            recording,
+            open?.id,
+            open?.status,
+            open?.leaseHeld(now),
+            open?.leaseAgeMs(now),
+        )
+        return recording
     }
 
     fun interruptOpenSession(note: Note, endReason: TranscriptionSessionEndReason) {

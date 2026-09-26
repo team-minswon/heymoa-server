@@ -43,6 +43,8 @@ class GetNoteTranscriptService(
                         lastChunkSeq = it.source.lastChunkSeq,
                     )
                 },
+                lostUntilMs = MeetingAxis.abandonedUntil(session.endReason, session.endedAt, session.leaseUntil)
+                    ?.let { (session.noteOffsetMs ?: 0) + axisLengthMs(session) },
             )
         }
 
@@ -67,9 +69,18 @@ class GetNoteTranscriptService(
      */
     private fun durationMs(sessions: List<TranscriptionSession>): Long {
         val last = sessions.lastOrNull() ?: return 0
-        val offset = last.noteOffsetMs ?: 0
-        val startedAt = last.startedAt ?: return offset
-        val endedAt = last.endedAt ?: return offset
-        return offset + MeetingAxis.sessionLengthMs(startedAt, endedAt, last.captureSpanSamples, last.sampleRate)
+        return (last.noteOffsetMs ?: 0) + axisLengthMs(last)
+    }
+
+    private fun axisLengthMs(session: TranscriptionSession): Long {
+        val startedAt = session.startedAt ?: return 0
+        val endedAt = session.endedAt ?: return 0
+        return MeetingAxis.sessionLengthMs(
+            startedAt,
+            endedAt,
+            session.captureSpanSamples,
+            session.sampleRate,
+            MeetingAxis.abandonedUntil(session.endReason, endedAt, session.leaseUntil),
+        )
     }
 }

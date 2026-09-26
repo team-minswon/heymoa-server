@@ -1,5 +1,6 @@
 package com.heymoa.transcription.application
 
+import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.event.NoteAudioSealedAfterMeetingEndEvent
@@ -22,6 +23,7 @@ import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import org.slf4j.LoggerFactory
+import org.slf4j.event.Level
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
@@ -54,8 +56,9 @@ class TranscriptionSessionLifecycleHandler(
         val session = sessionRepository.findByIdForUpdate(sessionId)
             ?: throw TranscriptionSessionNotFoundException()
         requireSessionOwner(session, userId)
+        // 끊긴 사이 남이 회의를 끝냈다. 닫힌 세션과 가른다 — 화면이 「회의가 끝나 남은 소리를 못 올렸어요」를 말한다
         if (note.meetingStatus == MeetingStatus.ENDED) {
-            throw TranscriptionSessionNotActiveException()
+            throw MeetingAlreadyEndedException()
         }
         val now = clock.instant()
         when (session.status) {
@@ -192,7 +195,8 @@ class TranscriptionSessionLifecycleHandler(
         // 소리가 하나라도 남았으면 노트에 표시한다. 이 값이 false 면 PRO-32 가 조립할 것이 없다.
         if (audioSamples > 0) note.markAudioRetained()
         note.seal(seal)
-        log.info(
+        // TRUNCATED 는 stop 까지 다 받지 못했다는 뜻이다. 되돌릴 수 있는 이상이라 WARN 으로 올린다 (D-17)
+        log.atLevel(if (seal == RecordingSeal.TRUNCATED) Level.WARN else Level.INFO).log(
             "전사 세션 봉인: sessionId={}, seal={}, finalChunkSeq={}, throughSeq={}, audioSamples={}, objectCount={}",
             sessionId,
             seal,
@@ -241,6 +245,11 @@ class TranscriptionSessionLifecycleHandler(
         )
         return true
     }
+
+    /** 닫힌 세션의 종료 사유. 부착이 접힐 때 왜 접히는지 화면과 지표에 말하려고 읽는다. */
+    @Transactional(readOnly = true)
+    fun closedReason(sessionId: String): TranscriptionSessionEndReason? =
+        sessionRepository.findById(sessionId)?.endReason
 
     @Transactional
     fun interrupt(sessionId: String, reason: TranscriptionSessionEndReason) {

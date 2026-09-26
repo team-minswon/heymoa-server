@@ -217,8 +217,9 @@ transcription:
       max-delay: ${SONIOX_MAX_ENDPOINT_DELAY:1500ms}
   watchdog:
     interval: 30s
-    # 리스가 끝난 뒤 같은 세션으로 돌아올 수 있는 창. 브라우저 재전송 버퍼(10MiB ≈ 328초)와 맞춘다
-    abandon-after: 300s
+    # 리스가 끝난 뒤 같은 세션으로 돌아올 수 있는 창(D-14). 브라우저는 끊김을 알아챈 뒤 30초에 포기한다.
+    # 그보다 늦게 닫되, 길면 다른 참가자의 새 녹음이 그만큼 409 로 막힌다
+    abandon-after: 60s
   audio:
     # 비어 있으면 적재를 안 한다. 운영은 compose.yml 이 AUDIO_S3_BUCKET 을 넣는다
     bucket: ${AUDIO_S3_BUCKET:}

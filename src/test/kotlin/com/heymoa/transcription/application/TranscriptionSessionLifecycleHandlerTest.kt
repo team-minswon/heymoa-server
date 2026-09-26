@@ -1,5 +1,6 @@
 package com.heymoa.transcription.application
 
+import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.event.NoteRecordingStartedEvent
@@ -144,7 +145,7 @@ class TranscriptionSessionLifecycleHandlerTest :
                 every { repository.findByIdForUpdate(sessionId) } returns session
                 every { noteAccessHandler.requireNoteMemberForUpdate(userId, noteId) } returns endedNote
 
-                shouldThrow<TranscriptionSessionNotActiveException> {
+                shouldThrow<MeetingAlreadyEndedException> {
                     handler.attach(userId, sessionId, null)
                 }
 

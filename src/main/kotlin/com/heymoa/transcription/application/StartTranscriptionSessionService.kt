@@ -10,6 +10,7 @@ import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
 import com.heymoa.transcription.application.dto.StartedTranscriptionSession
 import com.heymoa.transcription.application.dto.TranscriptionSessionResult
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
+import com.heymoa.transcription.application.exception.RecorderDisconnectedException
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
@@ -66,21 +67,30 @@ class StartTranscriptionSessionService(
                 it.isAbandoned(now, transcriptionProperties.watchdog.abandonAfter) ->
                     TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
 
-                // 자기 세션은 재개 창을 기다리지 않는다. 리스가 살아 있으면 다른 탭이 녹음 중이다
-                it.startedByUserId == command.userId && !it.leaseHeld(now) ->
+                // 자기 세션은 재개 창을 기다리지 않는다. 리스가 살아 있어도 그 세션을 연 탭이 다시 누른 것이면 그 탭은
+                // 이미 떠났다 — detach 는 리스를 안 지워서, 기다리면 새로고침 뒤 10~15초 동안 409 다 (D-16)
+                it.startedByUserId == command.userId &&
+                    (!it.leaseHeld(now) || it.openedBy(command.clientInstanceId)) ->
                     TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
+
+                // 남의 녹음인데 그 기기가 끊겨 있다. 워치독이 곧 닫는다 — 「녹음 중」과 화면이 할 말이 다르다
+                it.status == TranscriptionSessionStatus.ACTIVE && !it.leaseHeld(now) ->
+                    throw RecorderDisconnectedException()
 
                 else -> throw ActiveTranscriptionSessionException()
             }
             interruptHandler.interrupt(note, it, reason, now)
             transcriptionSessionRepository.flush()
             log.info(
-                "버려진 전사 세션 정리: userId={}, noteId={}, sessionId={}, previousStatus={}, endReason={}",
+                "버려진 전사 세션 정리: userId={}, noteId={}, sessionId={}, previousStatus={}, endReason={}, " +
+                    "clientInstanceId={}, sameClient={}",
                 command.userId,
                 command.noteId,
                 it.id,
                 previousStatus,
                 reason,
+                command.clientInstanceId,
+                it.openedBy(command.clientInstanceId),
             )
         }
         note.startMeetingBy(command.userId)

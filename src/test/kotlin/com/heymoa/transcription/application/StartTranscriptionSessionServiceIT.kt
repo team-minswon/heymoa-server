@@ -15,6 +15,7 @@ import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
+import com.heymoa.transcription.application.exception.RecorderDisconnectedException
 import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptSegment
@@ -106,6 +107,37 @@ class StartTranscriptionSessionServiceIT(
             .isEqualTo(TranscriptionSessionStatus.ACTIVE)
     }
 
+    /**
+     * D-16. detach 는 리스를 지우지 않는다. 새로고침한 탭이 다시 시작하면 제 옛 세션의 리스가 아직 살아 있어
+     * 10~15초 동안 409 가 난다. 같은 탭이 연 세션이면 그 탭이 떠났다는 뜻이라 곧바로 닫는다.
+     */
+    @Test
+    fun `같은 탭이 다시 시작하면 리스가 살아 있어도 옛 세션을 닫고 새로 연다`() {
+        val fixture = fixtures.memberWithNote()
+        val first = service(command(fixture)).session
+        activeWithLease(first.sessionId, attachedAt = clock.instant(), clientInstanceId = "tab-a")
+
+        val again = service(command(fixture, clientInstanceId = "tab-a"))
+
+        assertThat(again.created).isTrue()
+        assertThat(again.session.sessionId).isNotEqualTo(first.sessionId)
+        val closed = sessionJpaRepository.findById(first.sessionId).orElseThrow()
+        assertThat(closed.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
+        assertThat(closed.endReason).isEqualTo(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT)
+    }
+
+    @Test
+    fun `다른 탭이 리스를 쥐고 있으면 녹음 중이라 거절한다`() {
+        val fixture = fixtures.memberWithNote()
+        val first = service(command(fixture)).session
+        activeWithLease(first.sessionId, attachedAt = clock.instant(), clientInstanceId = "tab-a")
+
+        assertThatThrownBy { service(command(fixture, clientInstanceId = "tab-b")) }
+            .isInstanceOf(ActiveTranscriptionSessionException::class.java)
+        assertThat(sessionJpaRepository.findById(first.sessionId).orElseThrow().status)
+            .isEqualTo(TranscriptionSessionStatus.ACTIVE)
+    }
+
     // 기동 복구가 사라진 자리를 여기가 대신한다. 서버가 죽어 남은 세션을 다음 시작이 걷는다.
     @Test
     fun `다른 사람의 버려진 세션은 걷고 새 세션을 연다`() {
@@ -180,12 +212,25 @@ class StartTranscriptionSessionServiceIT(
             .containsExactly(58_000L)
     }
 
-    // 위 갈래가 살아 있는 녹음까지 걷으면 정상 회의를 끊는다.
+    /**
+     * 위 갈래가 살아 있는 녹음까지 걷으면 녹음자 기기의 밀린 소리를 버린다. 그래도 「녹음 중」은 사실이 아니다 —
+     * 녹음자 기기가 끊겨 있고 워치독이 곧 닫는다. 화면이 그렇게 말하게 사유를 가른다.
+     */
     @Test
-    fun `다른 사람의 세션이 재개 창 안이면 여전히 거부한다`() {
+    fun `다른 사람의 세션이 리스가 식었지만 재개 창 안이면 녹음자 기기가 끊겼다고 거부한다`() {
         val fixture = fixtures.memberWithNote()
         val started = service(command(fixture)).session
-        activeWithLease(started.sessionId, attachedAt = clock.instant().minusSeconds(200))
+        activeWithLease(started.sessionId, attachedAt = clock.instant().minusSeconds(30))
+
+        assertThatThrownBy { service(otherCommand(fixture)) }
+            .isInstanceOf(RecorderDisconnectedException::class.java)
+    }
+
+    @Test
+    fun `다른 사람의 세션이 리스를 쥐고 있으면 녹음 중이라 거부한다`() {
+        val fixture = fixtures.memberWithNote()
+        val started = service(command(fixture)).session
+        activeWithLease(started.sessionId, attachedAt = clock.instant())
 
         assertThatThrownBy { service(otherCommand(fixture)) }
             .isInstanceOf(ActiveTranscriptionSessionException::class.java)
@@ -283,7 +328,10 @@ class StartTranscriptionSessionServiceIT(
             requireNotNull(fixture.note.id),
             requireNotNull(fixture.user.id),
             clock.instant().plusSeconds(60),
-        ).also { it.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT) }
+        ).also {
+            it.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+            it.attach(null, clock.instant())
+        }
         sessionJpaRepository.saveAndFlush(session)
         val other = fixtures.addMember(fixture.workspace, "참여자")
 
@@ -342,10 +390,10 @@ class StartTranscriptionSessionServiceIT(
         }
     }
 
-    private fun activeWithLease(sessionId: String, attachedAt: Instant) {
+    private fun activeWithLease(sessionId: String, attachedAt: Instant, clientInstanceId: String? = null) {
         val session = requireNotNull(sessionJpaRepository.findById(sessionId).orElse(null))
         session.activate(attachedAt, noteOffsetMs = 0, sampleRate = 16_000, channelCount = 1)
-        session.attach(null, attachedAt)
+        session.attach(clientInstanceId, attachedAt)
         sessionJpaRepository.saveAndFlush(session)
     }
 
@@ -354,8 +402,9 @@ class StartTranscriptionSessionServiceIT(
         return StartTranscriptionSessionCommand(requireNotNull(other.id), requireNotNull(fixture.note.id))
     }
 
-    private fun command(fixture: MemberWithNote): StartTranscriptionSessionCommand = StartTranscriptionSessionCommand(
+    private fun command(fixture: MemberWithNote, clientInstanceId: String? = null) = StartTranscriptionSessionCommand(
         requireNotNull(fixture.user.id),
         requireNotNull(fixture.note.id),
+        clientInstanceId,
     )
 }

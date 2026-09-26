@@ -2,6 +2,7 @@ package com.heymoa.transcription.application
 
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.domain.MeetingStatus
+import com.heymoa.note.domain.RecordingSeal
 import com.heymoa.transcription.application.dto.TranscriptionSessionRef
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
@@ -35,7 +36,10 @@ class CloseStaleTranscriptionSessionsServiceTest :
             val session = mockk<TranscriptionSession>(relaxed = true) {
                 every { isAbandoned(now, any()) } returns true
             }
-            val note = mockk<com.heymoa.note.domain.Note> { every { meetingStatus } returns MeetingStatus.IN_PROGRESS }
+            val note = mockk<com.heymoa.note.domain.Note> {
+                every { meetingStatus } returns MeetingStatus.IN_PROGRESS
+                every { recordingSeal } returns RecordingSeal.TRUNCATED
+            }
             every { sessions.findActiveAbandoned(any()) } returns listOf(TranscriptionSessionRef(sessionId, noteId))
             every { sessions.findByIdForUpdate(sessionId) } returns session
             every { notes.findByIdForUpdate(noteId) } returns note
@@ -45,7 +49,7 @@ class CloseStaleTranscriptionSessionsServiceTest :
             val properties = mockk<TranscriptionProperties> {
                 every { watchdog } returns TranscriptionProperties.WatchdogProperties(
                     Duration.ofSeconds(30),
-                    Duration.ofSeconds(300),
+                    Duration.ofSeconds(60),
                 )
             }
             val service = CloseStaleTranscriptionSessionsService(

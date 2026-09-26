@@ -47,9 +47,9 @@ data class TranscriptionProperties(
     /**
      * 부착 없이 버려진 세션을 닫는 주기 작업.
      *
-     * [abandonAfter] 는 **리스가 끝난 뒤** 같은 세션으로 돌아올 수 있는 창이다. 브라우저 재전송 버퍼(10MiB ≈ 328초)와
-     * 맞춘다 — 창이 더 길면 돌아와도 보낼 소리가 없고, 더 짧으면 들고 있는 소리를 새 세션이 못 받는다.
-     * 한 대 구성에서 새 태스크가 뜨는 101~165초도 이 안에 들어간다.
+     * [abandonAfter] 는 **리스가 끝난 뒤** 같은 세션으로 돌아올 수 있는 창이다(D-14). 브라우저는 끊김을 알아챈 뒤
+     * 30초에 포기하고, server 는 조용한 끊김이면 끊긴 뒤 36~43초에야 안다. 60초면 브라우저의 마지막 시도보다 늦게
+     * 닫는다. 더 길면 다른 참가자의 새 녹음이 그만큼 409 로 막힌다.
      */
     data class WatchdogProperties(val interval: Duration, val abandonAfter: Duration)
 

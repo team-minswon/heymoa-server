@@ -57,6 +57,7 @@ import com.heymoa.proposal.application.exception.TranscriptAnalysisRunNoteMismat
 import com.heymoa.proposal.application.exception.TranscriptAnalysisSnapshotRangeInvalidException
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
 import com.heymoa.transcription.application.exception.NotSessionOwnerException
+import com.heymoa.transcription.application.exception.RecorderDisconnectedException
 import com.heymoa.transcription.application.exception.SessionHeldByAnotherDeviceException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
@@ -203,6 +204,8 @@ class GlobalExceptionHandler {
             is TranscriptionSessionNotFoundException -> AppErrorType.TRANSCRIPTION_SESSION_NOT_FOUND
 
             is ActiveTranscriptionSessionException -> AppErrorType.ACTIVE_TRANSCRIPTION_SESSION
+
+            is RecorderDisconnectedException -> AppErrorType.RECORDER_DISCONNECTED
 
             is MeetingAlreadyEndedException -> AppErrorType.MEETING_ALREADY_ENDED
 

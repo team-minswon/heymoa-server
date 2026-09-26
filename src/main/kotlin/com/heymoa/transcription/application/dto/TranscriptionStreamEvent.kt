@@ -49,7 +49,17 @@ sealed interface TranscriptionStreamEvent {
 
     data class Completed(val sessionId: String) : TranscriptionStreamEvent
 
-    data class Error(val code: Code, val message: String) : TranscriptionStreamEvent
+    /** [reason] 는 같은 [code] 안에서 화면이 할 말을 가를 때만 싣는다. */
+    data class Error(val code: Code, val message: String, val reason: Reason? = null) : TranscriptionStreamEvent
+
+    /** 부착이 받아지지 않거나 접힌 까닭. 지금은 [Code.SESSION_NOT_CONNECTABLE] 에만 붙는다. */
+    enum class Reason {
+        /** 회의가 끝났다. 이 기기에 남은 소리는 올릴 곳이 없다. */
+        MEETING_ENDED,
+
+        /** 세션이 다른 곳(워치독·새 시작·만료)에서 닫혔다. */
+        SESSION_CLOSED,
+    }
 
     enum class Code {
         INVALID_CLIENT_MESSAGE,

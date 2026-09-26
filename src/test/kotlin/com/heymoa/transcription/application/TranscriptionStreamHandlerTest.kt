@@ -1,9 +1,13 @@
 package com.heymoa.transcription.application
 
+import ch.qos.logback.classic.Level
 import com.heymoa.diarization.application.MergePlanFactory
+import com.heymoa.support.log.LogCapture
 import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
 import com.heymoa.transcription.application.dto.LeaseState
 import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
+import com.heymoa.transcription.application.dto.ReconnectReason
+import com.heymoa.transcription.application.dto.ReconnectReport
 import com.heymoa.transcription.application.dto.TranscriptSegmentResult
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.domain.AudioObject
@@ -12,6 +16,7 @@ import com.heymoa.transcription.domain.SessionAudioBuffer
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.infra.TranscriptionMetrics
 import com.heymoa.transcription.infra.TranscriptionProperties
+import com.heymoa.transcription.infra.ecs.EcsTaskMetadataClient
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionClient
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionConnection
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent
@@ -102,7 +107,7 @@ class TranscriptionStreamHandlerTest :
                     sendTimeout = Duration.ofSeconds(2),
                     responseTimeout = responseTimeout,
                 ),
-                watchdog = TranscriptionProperties.WatchdogProperties(Duration.ofSeconds(30), Duration.ofSeconds(300)),
+                watchdog = TranscriptionProperties.WatchdogProperties(Duration.ofSeconds(30), Duration.ofSeconds(60)),
                 audio = TranscriptionProperties.AudioProperties(
                     bucket = "bucket",
                     region = "ap-northeast-2",
@@ -150,6 +155,7 @@ class TranscriptionStreamHandlerTest :
             every { lifecycle.sealAudio(any(), any(), any(), any()) } just Runs
             every { lifecycle.complete(sessionId, any()) } returns true
             every { lifecycle.interrupt(any(), any()) } just Runs
+            every { lifecycle.closedReason(sessionId) } returns TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
             every { ingest.enabled } returns true
             every { ingest.retryPendingRows() } just Runs
             every { ingest.reconcileSession(any()) } just Runs
@@ -181,6 +187,7 @@ class TranscriptionStreamHandlerTest :
                 mockk<ApplicationEventPublisher>(relaxed = true),
                 ingest,
                 Clock.systemUTC(),
+                mockk<EcsTaskMetadataClient> { every { taskId } returns "task-1" },
             )
             return Fixture(handler, lifecycle, persistence, client, connection, ingest, onProvider, puts)
         }
@@ -189,8 +196,9 @@ class TranscriptionStreamHandlerTest :
             socketId: String = "socket-1",
             clientInstanceId: String? = null,
             resendFromSeq: Int? = null,
+            report: ReconnectReport = ReconnectReport.INITIAL,
         ): RecordingSink = RecordingSink().also {
-            handler.attach(userId, sessionId, clientInstanceId, resendFromSeq, socketId, it)
+            handler.attach(userId, sessionId, clientInstanceId, resendFromSeq, socketId, it, report)
         }
 
         fun Fixture.frame(seq: Int, socketId: String = "socket-1") =
@@ -492,6 +500,23 @@ class TranscriptionStreamHandlerTest :
                     TranscriptionStreamEvent.Code.SESSION_NOT_CONNECTABLE
             }
 
+            // D-10. 남이 회의를 끝냈다. web 이 「회의가 끝나 이 기기에 남은 소리를 올리지 못했어요」를 말한다
+            it("회의가 끝나 접히는데 못 올린 것이 있으면 오류에 MEETING_ENDED 까닭을 싣는다") {
+                val fixture = fixture()
+                every { fixture.lifecycle.closedReason(sessionId) } returns TranscriptionSessionEndReason.MEETING_ENDED
+                val sink = fixture.attach()
+                fixture.frame(0)
+                fixture.frame(2)
+                eventually { fixture.puts.size == 2 }
+                every { fixture.lifecycle.renewLease(sessionId, 1) } returns LeaseState.CLOSED
+
+                fixture.handler.renewLeases()
+
+                eventually { sink.closed }
+                sink.all<TranscriptionStreamEvent.Error>().single().reason shouldBe
+                    TranscriptionStreamEvent.Reason.MEETING_ENDED
+            }
+
             it("회의가 다른 곳에서 끝났으면 리스 갱신에서 알아채고 봉인한 뒤 completed 를 보낸다") {
                 val fixture = fixture(flushBytes = 1_000_000)
                 val sink = fixture.attach()
@@ -740,6 +765,122 @@ class TranscriptionStreamHandlerTest :
 
                 sink.all<TranscriptionStreamEvent.Final>().single().text shouldBe "안녕"
                 verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any()) }
+            }
+        }
+
+        describe("부착의 수명은") {
+            // D-10. stop 은 최대 20초다. 그동안 리스가 식으면 남이 회의를 끝내고 마지막 발화가 거절된다
+            it("stop 이 업체 응답을 기다리는 동안에도 리스를 민다") {
+                val fixture = fixture(flushBytes = 1_000_000)
+                val finishing = CountDownLatch(1)
+                val release = CountDownLatch(1)
+                every { fixture.connection.finish() } answers {
+                    finishing.countDown()
+                    release.await(5, TimeUnit.SECONDS)
+                    fixture.onProvider.captured(SonioxRealtimeTranscriptionEvent.Finished)
+                }
+                val sink = fixture.attach()
+                fixture.frame(0)
+
+                val stopping = Thread.ofVirtual().start { fixture.handler.stop(sessionId, "socket-1", 0) }
+                finishing.await(5, TimeUnit.SECONDS) shouldBe true
+                fixture.handler.renewLeases()
+                release.countDown()
+                stopping.join(Duration.ofSeconds(10))
+
+                verify { fixture.lifecycle.renewLease(sessionId, 1) }
+                sink.events.last() shouldBe TranscriptionStreamEvent.Completed(sessionId)
+                fixture.handler.renewLeases()
+                verify(exactly = 1) { fixture.lifecycle.renewLease(sessionId, 1) }
+            }
+
+            it("부착 줄에 브라우저가 알린 재부착 사정과 이 서버의 태스크를 싣는다") {
+                val fixture = fixture()
+
+                val lines = LogCapture(TranscriptionStreamHandler::class).use { logs ->
+                    fixture.attach(
+                        clientInstanceId = "tab-1",
+                        resendFromSeq = 3,
+                        report = ReconnectReport(ReconnectReason.SOCKET_CLOSED, 1_200, 7),
+                    )
+                    logs.lines("전사 부착")
+                }
+
+                lines.single().let { line ->
+                    listOf(
+                        "noteId=$noteId",
+                        "sessionId=$sessionId",
+                        "epoch=1",
+                        "clientInstanceId=tab-1",
+                        "durableThroughSeq=2",
+                        "resendFromSeq=3",
+                        "reason=socket_closed",
+                        "disconnectedMs=1200",
+                        "pendingChunks=7",
+                        "taskId=task-1",
+                    ).forEach { key -> withClue(line) { line.contains(key) shouldBe true } }
+                }
+            }
+
+            it("부착이 끝나면 까닭과 붙어 있던 시간, 마지막 ACK 를 남긴다") {
+                val fixture = fixture()
+                fixture.attach()
+                fixture.frame(0)
+                eventually { fixture.puts.size == 1 }
+
+                val lines = LogCapture(TranscriptionStreamHandler::class).use { logs ->
+                    fixture.handler.detach(sessionId, "socket-1")
+                    eventually { logs.lines("전사 부착 끝").isNotEmpty() }
+                    logs.lines("전사 부착 끝")
+                }
+
+                lines.single().let { line ->
+                    listOf("sessionId=$sessionId", "epoch=1", "cause=detach", "heldMs=", "lastAckSeq=0")
+                        .forEach { key -> withClue(line) { line.contains(key) shouldBe true } }
+                }
+            }
+
+            it("밀려나거나 stop 으로 끝나도 까닭을 가른다") {
+                val fixture = fixture()
+                val lines = LogCapture(TranscriptionStreamHandler::class).use { logs ->
+                    fixture.attach()
+                    every { fixture.lifecycle.attach(userId, sessionId, any()) } returns
+                        AttachedTranscriptionSession(sessionId, noteId, 2, 0, -1, null)
+                    fixture.attach("socket-2")
+                    fixture.handler.stop(sessionId, "socket-2", -1)
+                    logs.lines("전사 부착 끝")
+                }
+
+                lines.map { Regex("cause=([a-z_]+)").find(it)?.groupValues?.get(1) } shouldContainExactly
+                    listOf("superseded", "stop")
+            }
+
+            // D-17. 줄에 남은 발화는 지금까지 로그 없이 사라졌다. 사람이 곧바로 봐야 하는 유실이다
+            it("DB 에 못 쓴 발화를 남기고 부착이 끝나면 ERROR 로 개수를 남긴다") {
+                val fixture = fixture()
+                every { fixture.persistence(any()) } throws CannotCreateTransactionException("db down")
+                fixture.attach()
+                fixture.frame(0)
+                verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
+                fixture.onProvider.captured(
+                    SonioxRealtimeTranscriptionEvent.Tokens(
+                        listOf(
+                            SonioxRealtimeTranscriptionEvent.Token("안녕", 0, 400, true, null, null),
+                            SonioxRealtimeTranscriptionEvent.Token("<end>", 400, 400, true, null, null),
+                        ),
+                    ),
+                )
+
+                val lines = LogCapture(TranscriptionStreamHandler::class).use { logs ->
+                    fixture.handler.detach(sessionId, "socket-1")
+                    eventually { logs.lines("못 쓴 발화를 남기고 전사 부착이 끝납니다", Level.ERROR).isNotEmpty() }
+                    logs.lines("못 쓴 발화를 남기고 전사 부착이 끝납니다", Level.ERROR)
+                }
+
+                lines.single().let { line ->
+                    listOf("sessionId=$sessionId", "epoch=1", "pendingUtterances=1", "cause=detach")
+                        .forEach { key -> withClue(line) { line.contains(key) shouldBe true } }
+                }
             }
         }
 

@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component
 class TranscriptionWatchdogScheduler(
     private val closeStaleTranscriptionSessionsService: CloseStaleTranscriptionSessionsService,
 ) {
-    @Scheduled(fixedDelayString = "\${transcription.watchdog.interval:PT1M}")
+    @Scheduled(fixedDelayString = "\${transcription.watchdog.interval}")
     fun run() {
         closeStaleTranscriptionSessionsService()
     }

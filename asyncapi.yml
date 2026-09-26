@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: Heymoa Realtime Note STOMP API
-  version: 3.2.0
+  version: 3.3.0
   description: |
     브라우저와 Heymoa 서버 사이의 STOMP 1.2 over WebSocket 계약이다.
     브라우저는 access_token cookie와 허용된 Origin으로 /ws/transcriptions에 연결한다.
@@ -20,15 +20,18 @@ info:
     - **조각은 순서와 무관하게 받는다.** 다시 붙은 브라우저는 실시간 조각을 먼저, 밀린 조각을 남는 대역으로
       보낸다. 받은 최대보다 앞 번호로 늦게 온 조각(밀린 조각)은 S3 에만 쓰고 실시간 전사에는 넣지 않는다.
       그 구간은 전사가 빌 수 있다.
-    - 회의를 새로 시작하면(REST 시작) 늘 새 세션이다. 같은 사용자의 ACTIVE 세션은 리스가 살아 있으면 409,
-      식었으면 봉인해 닫는다. 끊긴 녹음을 잇는 길은 부착뿐이다.
+    - 회의를 새로 시작하면(REST 시작) 늘 새 세션이다. 같은 사용자의 ACTIVE 세션은 그 세션을 연 탭이 다시 시작했거나
+      (`clientInstanceId` 가 같다) 리스가 식었으면 봉인해 닫고, 다른 탭이 리스를 쥐고 있으면 409 다. 끊긴 녹음을 잇는
+      길은 부착뿐이다.
     - **새 부착이 즉시 이긴다.** 같은 세션에 다시 connect 하면 epoch 가 1 오르고, 옛 소켓은
       superseded 를 받은 뒤 서버가 닫는다.
     - 세션을 시작한 사용자만 부착할 수 있다. 다른 기기(`clientInstanceId` 가 다른)가 15초 안에
       리스를 갱신했으면 error(SESSION_NOT_CONNECTABLE)다.
-    - 세션이 끝나는 길은 둘이다 — stop, 그리고 **어느 부착도 300초 동안 리스를 갱신하지 않은 경우**
+    - 세션이 끝나는 길은 둘이다 — stop, 그리고 **리스가 식은 뒤 60초 동안 아무 부착도 없는 경우**
       (INTERRUPTED · HEARTBEAT_TIMEOUT). 프로토콜 위반(INVALID_*)도 세션을 끝낸다.
-      세션이 열려 있는 동안 회의 종료(REST)는 409 `MEETING_RECORDING` 으로 거절된다 — 끊겨 부착이 없어도 같다.
+      녹음 중인 동안 회의 종료(REST)는 409 `MEETING_RECORDING` 으로 거절된다. 녹음 중은 READY(만료 전)이거나
+      ACTIVE 이면서 어느 부착이 15초 안에 리스를 민 경우다 — stop 이 도는 동안에도 리스를 민다. **끊겨 리스가 식으면
+      누구나 회의를 끝낼 수 있고**, 그 뒤 녹음자의 connect 는 error(SESSION_NOT_CONNECTABLE, reason MEETING_ENDED)다.
     - 서버가 내려가면 reattach 가 온다. `delayMs` 뒤 같은 세션으로 다시 connect 한다.
     - **completed 는 저장이 확인된 뒤에만 온다.** stop 의 `finalChunkSeq` 까지 빈칸 없이 S3 에 있지 않으면
       세션을 끝내지 않고 reattach(STORE_INCOMPLETE)를 보낸다. 브라우저는 다시 붙어 이어 보내고 stop 을 다시 보낸다.
@@ -95,7 +98,14 @@ channels:
       매길 번호). 그 앞은 브라우저가 이미 지웠으므로 서버는 기다리지 않는다 — connected 의 `durableThroughSeq`
       는 `resendFromSeq − 1` 이상이다. 없으면 서버가 아는 durable 만 쓴다.
 
+      선택 header 셋은 **서버가 로그에만 싣는다** — 판정에 쓰지 않는다. 틀린 값은 오류 없이 버린다.
+      - `reconnectReason`: 이번 connect 의 까닭. `initial` · `socket_closed` · `no_receive` · `send_stalled` ·
+        `server_reattach` · `buffer_full` · `store_incomplete` · `online`. 없으면 `initial`, 모르는 값이면 `unknown` 으로 남는다.
+      - `disconnectedMs`: 끊김을 알아챈 뒤 이 connect 까지 걸린 ms(0 ~ 86,400,000 정수).
+      - `pendingChunks`: 아직 서버 확인(ack)을 못 받아 들고 있는 조각 수(0 ~ 100,000 정수).
+
       없는·닫힌 session은 error(SESSION_NOT_CONNECTABLE), 남의 session은 error(NOT_SESSION_OWNER)다.
+      회의가 끝나 거절되면 reason `MEETING_ENDED`, 세션이 이미 닫혀 거절되면 reason `SESSION_CLOSED` 가 붙는다.
       둘 다 재시도해도 같다. **provider 장애는 connect 를 막지 않는다** — connected 가 먼저 오고,
       전사가 끊긴 동안 capture_state(DEGRADED)가 온다.
 
@@ -341,7 +351,8 @@ components:
       title: 전사 stream 연결 command
       summary: payload 없이 전사 session을 현재 STOMP session에 바인딩한다.
       description: |
-        body는 비어 있고 계약은 header에 있다 — `reply-id`(UUID)가 필수, `clientInstanceId`·`resendFromSeq` 는 선택이다.
+        body는 비어 있고 계약은 header에 있다 — `reply-id`(UUID)가 필수, `clientInstanceId`·`resendFromSeq`·
+        `reconnectReason`·`disconnectedMs`·`pendingChunks` 는 선택이다.
         connected 는 provider 연결을 기다리지 않는다.
     PcmAudio:
       name: PcmAudio
@@ -657,8 +668,9 @@ components:
       name: CompletedEvent
       title: 전사 세션 정상 완료
       description: |
-        stop 이면 `finalChunkSeq` 까지, 세션이 다른 곳에서(워치독·새 시작) 닫혔으면 이 부착이 받은 조각 전부가
-        빈칸 없이 S3 에 있다. 받은 것을 다 저장하지 못한 채 닫혔으면 completed 대신 error(SESSION_NOT_CONNECTABLE)다.
+        stop 이면 `finalChunkSeq` 까지, 세션이 다른 곳에서(워치독·새 시작·회의 종료) 닫혔으면 이 부착이 받은 조각
+        전부가 빈칸 없이 S3 에 있다. 받은 것을 다 저장하지 못한 채 닫혔으면 completed 대신 error(SESSION_NOT_CONNECTABLE)다
+        — 회의 종료로 닫혔으면 reason `MEETING_ENDED`, 그 밖이면 `SESSION_CLOSED`.
         브라우저는 이 event 에도 **ACK 받은 조각만** 지운다 — 서버가 틀려도 마지막 사본이 남게 한다.
       payload:
         type: object
@@ -693,6 +705,10 @@ components:
 
         앞의 셋과 뒤의 둘이 갈리는 이유는 **화면이 다르게 행동해야 하기 때문**이다. 전에는
         거절까지 `STT_CONNECTION_FAILED` 로 나가서, 원리적으로 안 되는 상황에 재연결을 돌았다.
+
+        `reason` 은 같은 code 안에서 화면이 할 말을 가를 때만 온다(없으면 키가 없다). 지금은 `SESSION_NOT_CONNECTABLE` 에만 붙는다.
+        - `MEETING_ENDED` — 끊긴 사이 회의가 끝났다. 이 기기에 남은 소리는 올릴 곳이 없다
+        - `SESSION_CLOSED` — 세션이 다른 곳(워치독·새 시작·만료)에서 닫혔다
       payload:
         type: object
         additionalProperties: false
@@ -716,12 +732,22 @@ components:
             type: string
             minLength: 1
             example: 실시간 전사 처리에 실패했습니다.
+          reason:
+            type: string
+            enum: [MEETING_ENDED, SESSION_CLOSED]
+            example: MEETING_ENDED
       examples:
         - name: upstreamFailure
           payload:
             type: error
             code: STT_TRANSCRIPTION_FAILED
             message: 실시간 전사 처리에 실패했습니다.
+        - name: meetingEnded
+          payload:
+            type: error
+            code: SESSION_NOT_CONNECTABLE
+            message: 회의가 끝나 이 녹음을 더 받을 수 없습니다.
+            reason: MEETING_ENDED
     NoteTranscriptPartialEvent:
       name: NoteTranscriptPartialEvent
       title: 노트의 진행 중인 누적 전사

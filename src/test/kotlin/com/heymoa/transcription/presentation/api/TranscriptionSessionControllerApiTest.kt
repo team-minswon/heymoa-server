@@ -32,6 +32,22 @@ class TranscriptionSessionControllerApiTest(
             .body("data.readyExpiresAt", notNullValue())
     }
 
+    // STOMP connect 헤더와 같은 값이고 DB 열 폭이 64 다. 넘으면 도메인에 닿기 전에 막는다
+    @Test
+    fun `탭 표시는 64자까지 받고 넘으면 400 이다`() {
+        val fixture = fixtures.memberWithNote()
+        val token = accessToken(fixture.user)
+
+        given().cookie(cookieName(), token).contentType("application/json")
+            .body("""{"clientInstanceId":"${"a".repeat(65)}"}""")
+            .post("/v1/notes/${fixture.note.id}/transcription-sessions")
+            .then().statusCode(400)
+        given().cookie(cookieName(), token).contentType("application/json")
+            .body("""{"clientInstanceId":"${"a".repeat(64)}"}""")
+            .post("/v1/notes/${fixture.note.id}/transcription-sessions")
+            .then().statusCode(201)
+    }
+
     @Test
     fun `같은 사용자가 다시 시작하면 열린 세션을 새로 만들지 않고 200 으로 돌려준다`() {
         val fixture = fixtures.memberWithNote()

@@ -1,9 +1,13 @@
 package com.heymoa.transcription.presentation.ws
 
+import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.transcription.application.TranscriptionAttachmentSink
 import com.heymoa.transcription.application.TranscriptionStreamHandler
+import com.heymoa.transcription.application.dto.ReconnectReason
+import com.heymoa.transcription.application.dto.ReconnectReport
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.application.exception.SessionHeldByAnotherDeviceException
+import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
 import com.heymoa.transcription.presentation.ws.dto.TranscriptionErrorCode
 import com.heymoa.transcription.presentation.ws.dto.TranscriptionServerMessage
 import io.kotest.core.spec.style.DescribeSpec
@@ -33,7 +37,7 @@ class TranscriptionStompControllerTest :
             val socketRegistry = mockk<TranscriptionSocketRegistry>(relaxed = true)
             val sink = slot<TranscriptionAttachmentSink>()
             every {
-                streamHandler.attach(userId, transcriptionSessionId, any(), any(), stompSessionId, capture(sink))
+                streamHandler.attach(userId, transcriptionSessionId, any(), any(), stompSessionId, capture(sink), any())
             } just Runs
             every { streamHandler.receiveAudio(transcriptionSessionId, stompSessionId, any(), any(), any()) } just Runs
             every { streamHandler.stop(transcriptionSessionId, stompSessionId, any()) } just Runs
@@ -61,7 +65,15 @@ class TranscriptionStompControllerTest :
                 fixture.sink.captured.emit(connected)
 
                 verify {
-                    fixture.streamHandler.attach(userId, transcriptionSessionId, "tab-1", 30, stompSessionId, any())
+                    fixture.streamHandler.attach(
+                        userId,
+                        transcriptionSessionId,
+                        "tab-1",
+                        30,
+                        stompSessionId,
+                        any(),
+                        ReconnectReport.INITIAL,
+                    )
                 }
                 verify {
                     fixture.messagingTemplate.convertAndSendToUser(
@@ -78,7 +90,7 @@ class TranscriptionStompControllerTest :
             it("다른 기기가 녹음 중이면 SESSION_NOT_CONNECTABLE 로 알린다") {
                 val streamHandler = mockk<TranscriptionStreamHandler>()
                 val messagingTemplate = mockk<SimpMessagingTemplate>(relaxed = true)
-                every { streamHandler.attach(any(), any(), any(), any(), any(), any()) } throws
+                every { streamHandler.attach(any(), any(), any(), any(), any(), any(), any()) } throws
                     SessionHeldByAnotherDeviceException()
                 val controller =
                     TranscriptionStompController(streamHandler, messagingTemplate, mockk(relaxed = true))
@@ -95,6 +107,106 @@ class TranscriptionStompControllerTest :
                         },
                         any<Map<String, Any>>(),
                     )
+                }
+            }
+
+            // D-17. 끊김 분포를 운영에서 다시 볼 수 있는 유일한 길이다
+            it("web 이 알린 재부착 사정을 읽어 부착에 넘긴다") {
+                val streamHandler = mockk<TranscriptionStreamHandler>(relaxed = true)
+                val controller =
+                    TranscriptionStompController(streamHandler, mockk(relaxed = true), mockk(relaxed = true))
+
+                controller.connect(
+                    transcriptionSessionId,
+                    stompSessionId,
+                    replyId,
+                    "tab-1",
+                    null,
+                    Principal { userId },
+                    "no_receive",
+                    "20500",
+                    "210",
+                )
+
+                verify {
+                    streamHandler.attach(
+                        userId,
+                        transcriptionSessionId,
+                        "tab-1",
+                        null,
+                        stompSessionId,
+                        any(),
+                        ReconnectReport(ReconnectReason.NO_RECEIVE, 20_500, 210),
+                    )
+                }
+            }
+
+            // 신뢰 경계다. 브라우저가 무엇을 보내든 부착은 막지 않고 로그에 못 믿을 값을 싣지 않는다
+            it("모르는 이유와 범위 밖 수는 버리고 부착은 그대로 한다") {
+                val streamHandler = mockk<TranscriptionStreamHandler>(relaxed = true)
+                val controller =
+                    TranscriptionStompController(streamHandler, mockk(relaxed = true), mockk(relaxed = true))
+
+                controller.connect(
+                    transcriptionSessionId,
+                    stompSessionId,
+                    replyId,
+                    null,
+                    null,
+                    Principal { userId },
+                    "x\nreason=initial",
+                    "-5",
+                    "9999999999",
+                )
+
+                verify {
+                    streamHandler.attach(
+                        userId,
+                        transcriptionSessionId,
+                        null,
+                        null,
+                        stompSessionId,
+                        any(),
+                        ReconnectReport(ReconnectReason.UNKNOWN, null, null),
+                    )
+                }
+            }
+
+            // D-10. 녹음자가 끊긴 사이 남이 회의를 끝냈다. web 이 「회의가 끝나 … 올리지 못했어요」를 말한다
+            it("회의가 끝나 붙지 못하면 SESSION_NOT_CONNECTABLE 에 MEETING_ENDED 까닭을 싣는다") {
+                listOf(
+                    MeetingAlreadyEndedException() to "MEETING_ENDED",
+                    TranscriptionSessionNotActiveException() to "SESSION_CLOSED",
+                ).forEach { (exception, reason) ->
+                    val streamHandler = mockk<TranscriptionStreamHandler>()
+                    val messagingTemplate = mockk<SimpMessagingTemplate>(relaxed = true)
+                    every { streamHandler.attach(any(), any(), any(), any(), any(), any(), any()) } throws exception
+                    val controller =
+                        TranscriptionStompController(streamHandler, messagingTemplate, mockk(relaxed = true))
+
+                    controller.connect(
+                        transcriptionSessionId,
+                        stompSessionId,
+                        replyId,
+                        null,
+                        null,
+                        Principal {
+                            userId
+                        },
+                    )
+
+                    verify {
+                        messagingTemplate.convertAndSendToUser(
+                            stompSessionId,
+                            any(),
+                            match<TranscriptionServerMessage> {
+                                it is TranscriptionServerMessage.Error &&
+                                    it.code == TranscriptionErrorCode.SESSION_NOT_CONNECTABLE &&
+                                    it.reason == reason
+                            },
+                            any<Map<String, Any>>(),
+                        )
+                    }
                 }
             }
 
@@ -159,7 +271,9 @@ class TranscriptionStompControllerTest :
                 verify(exactly = 1) {
                     fixture.streamHandler.clientProtocolError(transcriptionSessionId, stompSessionId)
                 }
-                verify(exactly = 0) { fixture.streamHandler.attach(any(), otherSessionId, any(), any(), any(), any()) }
+                verify(exactly = 0) {
+                    fixture.streamHandler.attach(any(), otherSessionId, any(), any(), any(), any(), any())
+                }
             }
 
             it("STOMP 연결이 끊기면 세션을 끝내지 않고 부착만 뗀다 - 한 번") {
