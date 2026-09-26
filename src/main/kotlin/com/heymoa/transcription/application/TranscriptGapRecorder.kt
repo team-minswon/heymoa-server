@@ -62,6 +62,9 @@ class TranscriptGapRecorder(
     }
 
     @Synchronized
+    fun hasUnsaved(): Boolean = unsaved.isNotEmpty()
+
+    @Synchronized
     fun close() {
         closed = true
         flush()

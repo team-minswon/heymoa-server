@@ -253,12 +253,14 @@ class TranscriptionSessionLifecycleHandler(
     fun closedReason(sessionId: String): TranscriptionSessionEndReason? =
         sessionRepository.findById(sessionId)?.endReason
 
+    /** [epoch] 를 주면 그 부착이 아직 주인일 때만 끊는다 — 밀려난 부착이 새 부착의 녹음을 끊지 않게. */
     @Transactional
-    fun interrupt(sessionId: String, reason: TranscriptionSessionEndReason) {
+    fun interrupt(sessionId: String, reason: TranscriptionSessionEndReason, epoch: Int? = null) {
         val noteId = sessionRepository.findNoteIdById(sessionId) ?: return
         val note = noteRepository.findByIdForUpdate(noteId) ?: return
         val session = sessionRepository.findByIdForUpdate(sessionId) ?: return
         if (note.meetingStatus == MeetingStatus.ENDED || session.status.isTerminal()) return
+        if (epoch != null && session.ownerEpoch != epoch) return
         if (session.status == TranscriptionSessionStatus.READY ||
             session.status == TranscriptionSessionStatus.ACTIVE
         ) {

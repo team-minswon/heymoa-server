@@ -272,6 +272,24 @@ class TranscriptionSessionLifecycleHandlerTest :
                 interrupted.captured.transcriptionSessionId shouldBe sessionId
             }
 
+            // codex astra #8. 밀려난 부착의 프로토콜 오류가 새 부착의 세션을 끊었다
+            it("주인이 아닌 에포크의 중단은 세션을 그대로 둔다") {
+                val session = mockk<TranscriptionSession> {
+                    every { status } returns TranscriptionSessionStatus.ACTIVE
+                    every { id } returns sessionId
+                    every { this@mockk.noteId } returns noteId
+                    every { ownerEpoch } returns 2
+                }
+                every { repository.findNoteIdById(sessionId) } returns noteId
+                every { repository.findByIdForUpdate(sessionId) } returns session
+                every { noteRepository.findByIdForUpdate(noteId) } returns inProgressNote()
+
+                handler.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_PROTOCOL_ERROR, epoch = 1)
+
+                verify(exactly = 0) { session.interrupt(any(), any()) }
+                verify(exactly = 0) { eventPublisher.publishEvent(any<NoteRecordingStoppedEvent>()) }
+            }
+
             it("READY 세션을 중단하면 회의만 중지하고 녹음 종료 이벤트는 안 보낸다") {
                 // 녹음이 시작되지 않았으므로 "종료"를 알릴 대상이 없다. ACTIVE와 갈리는 자리다.
                 val session = mockk<TranscriptionSession> {

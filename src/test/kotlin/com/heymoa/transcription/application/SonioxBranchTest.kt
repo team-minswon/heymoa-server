@@ -234,6 +234,52 @@ class SonioxBranchTest :
                 listener.gaps shouldContainExactly listOf(Triple(TranscriptGap.Kind.TRIM, 0L, 2_900L))
                 branch.close()
             }
+
+            // codex astra #10. 백오프 중 stop 이면 줄에 남은 소리가 어느 공백에도 안 들어가 화면이 침묵과 못 가렸다
+            it("업체에 못 붙은 채 끝나면 줄에 남은 안 보낸 소리를 TRIM 공백으로 알린다") {
+                val provider = FakeProvider().apply { failConnects = Int.MAX_VALUE }
+                val listener = RecordingListener()
+                val branch = SonioxBranch(sessionId, 1, provider.client, properties, TranscriptionMetrics(), listener)
+                (0..9).forEach { branch.frame(it) }
+                branch.start()
+                eventually { listener.states == listOf(false) }
+
+                branch.finish(Duration.ofSeconds(1))
+
+                eventually { listener.gaps.isNotEmpty() }
+                listener.gaps shouldContainExactly listOf(Triple(TranscriptGap.Kind.TRIM, 0L, 1_000L))
+            }
+        }
+
+        describe("붙어 있는데 보내기가 밀리면") {
+            // codex astra #11. 보내기가 느려도 성공하고 업체가 답하면 무응답·시간 초과 둘 다 안 걸려 줄이 끝없이 밀렸다
+            it("줄이 3초를 넘는 즉시 앞을 버리고 TRIM 공백으로 알린다") {
+                val provider = FakeProvider()
+                val listener = RecordingListener()
+                val branch = SonioxBranch(sessionId, 1, provider.client, properties, TranscriptionMetrics(), listener)
+                branch.start()
+                branch.frame(0)
+                eventually { provider.streams.size == 1 && provider.streams[0].sent.get() == frameBytes.toLong() }
+                val stream = provider.streams[0]
+                val entered = java.util.concurrent.CountDownLatch(1)
+                val gate = java.util.concurrent.CountDownLatch(1)
+                every { stream.connection.sendAudio(any()) } answers {
+                    entered.countDown()
+                    gate.await(5, TimeUnit.SECONDS)
+                    stream.sent.addAndGet(firstArg<ByteArray>().size.toLong())
+                    stream.answer()
+                }
+                branch.frame(1)
+                entered.await(5, TimeUnit.SECONDS) shouldBe true
+
+                (2..60).forEach { branch.frame(it) }
+                gate.countDown()
+
+                eventually { stream.sent.get() == 33L * frameBytes }
+                listener.gaps shouldContainExactly listOf(Triple(TranscriptGap.Kind.TRIM, 200L, 3_000L))
+                listener.states shouldBe emptyList()
+                branch.close()
+            }
         }
 
         describe("버린 스트림은") {

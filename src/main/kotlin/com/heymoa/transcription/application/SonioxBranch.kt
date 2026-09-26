@@ -22,8 +22,8 @@ import kotlin.concurrent.withLock
  * 부착 하나의 **전사 갈래**. 정본(S3) 옆에 붙어 있고 정본을 절대 막지 않는다.
  *
  * 자기 스레드와 자기 줄을 가진다. 업체가 매달리면 이 스레드만 멈추고(전송 2초 제한), 끊기거나 거부하면
- * 녹음이 끝날 때까지 1→30초 백오프(지터 포함)로 다시 연다. 그동안 줄에는 **마지막 3초**만 남기고, 넘친 앞부분은
- * 전사 공백([TranscriptGap.Kind.TRIM])으로 알린다 — 소리는 S3 에 있다.
+ * 녹음이 끝날 때까지 1→30초 백오프(지터 포함)로 다시 연다. 줄에는 **마지막 3초**만 남기고(붙어 있어도 보내기가
+ * 밀리면 같다), 넘친 앞부분과 끝날 때 못 보낸 줄은 전사 공백([TranscriptGap.Kind.TRIM])으로 알린다 — 소리는 S3 에 있다.
  *
  * 업체 오류는 세션을 끝내지 않는다. [Listener.onState] 로 DEGRADED 를 알릴 뿐이다. **LIVE 는 새 스트림이 처음
  * 답했을 때다** — 연결만 열리고 아무 답이 없는 먹통을 LIVE 로 보지 않는다 (D-13).
@@ -107,9 +107,11 @@ class SonioxBranch(
 
     fun start() = thread.start()
 
-    /** 막지 않는다. */
-    fun offer(chunkSeq: Int, captureSamples: Long, audio: ByteArray) {
-        if (!closing && !finishing) queue.add(Frame(chunkSeq, captureSamples, audio))
+    /** 막지 않는다. 끝내는 중이라 안 받았으면 false. */
+    fun offer(chunkSeq: Int, captureSamples: Long, audio: ByteArray): Boolean {
+        if (closing || finishing) return false
+        queue.add(Frame(chunkSeq, captureSamples, audio))
+        return true
     }
 
     /** 남은 소리를 보내고 업체의 `finished` 를 [timeout] 까지 기다린다. 못 받으면 닫고 false. */
@@ -139,6 +141,8 @@ class SonioxBranch(
         } finally {
             // 깨운 표시를 지운다. 남은 발화 저장이 인터럽트된 스레드에서 DB 커넥션을 못 받는다
             Thread.interrupted()
+            // 백오프 중 끝났거나 finish 가 시한을 넘었다. 한 번도 안 보낸 소리도 버린 줄이다 — 소리는 S3 에 있다
+            while (true) trim(queue.pollFirst() ?: break)
             reportTrimmed()
             dropStream(reason = null)
             done.countDown()
@@ -170,6 +174,9 @@ class SonioxBranch(
                 continue
             }
             if (current.answeredAudioBytes() > 0) answered()
+            // 붙어 있어도 보내기가 밀리면 같은 규칙이다. 보낸 조각 사이에 끼므로 모으지 않고 곧바로 알린다
+            trimToCatchUp()
+            reportTrimmed()
             if (finishing && queue.isEmpty()) {
                 finishStream(current)
                 return
@@ -323,10 +330,13 @@ class SonioxBranch(
         while (true) {
             val oldest = queue.peekFirst() ?: break
             if (oldest.captureSamples >= keepFrom) break
-            queue.pollFirst()
-            if (trimmedFrom == null) trimmedFrom = oldest.captureSamples
-            trimmedTo = oldest.captureSamples + MeetingAxis.samplesOf(oldest.audio.size.toLong())
+            trim(queue.pollFirst())
         }
+    }
+
+    private fun trim(frame: Frame) {
+        if (trimmedFrom == null) trimmedFrom = frame.captureSamples
+        trimmedTo = frame.captureSamples + MeetingAxis.samplesOf(frame.audio.size.toLong())
     }
 
     private fun reportTrimmed() {

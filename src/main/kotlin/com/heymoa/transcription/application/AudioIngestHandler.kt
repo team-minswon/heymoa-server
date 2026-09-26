@@ -108,6 +108,9 @@ class AudioIngestHandler(
         }
     }
 
+    /** 이 세션의 첫 조각의 캡처 위치(행 기준). 행이 없으면 null. */
+    fun captureOriginSamples(sessionId: String): Long? = repository.captureOriginSamples(sessionId)
+
     fun reconcileNote(noteId: String) {
         if (!enabled) return
         runReconcile(noteId) {

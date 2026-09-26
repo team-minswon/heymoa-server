@@ -126,7 +126,11 @@ class DurableAudioWriter(
 
     private fun enqueue(pending: SessionAudioBuffer.PendingObject) {
         if (unackedBytes + pending.audio.size > pendingLimitBytes && unacked.isNotEmpty()) {
-            log.error(
+            // 넘친 뒤 줄에 남은 것도 같은 사건이라 줄 없이 버린다. 아직 유실이 아니라 WARN 이다 — ACK 가 버린 구간을
+            // 안 건너므로 브라우저가 들고 있다가 다시 보낸다. 끝내 못 받은 유실은 세션이 닫힐 때 부르는 쪽이 ERROR 로 낸다
+            if (overflowed) return
+            overflowed = true
+            log.warn(
                 "S3 에 못 올린 오디오가 상한을 넘어 이 오브젝트를 버리고 다시 붙게 합니다: sessionId={}, epoch={}, " +
                     "chunkSeq={}..{}, ackedThroughSeq={}",
                 sessionId,
@@ -135,10 +139,7 @@ class DurableAudioWriter(
                 pending.lastChunkSeq,
                 ackedThroughSeq,
             )
-            if (!overflowed) {
-                overflowed = true
-                onOverflow()
-            }
+            onOverflow()
             return
         }
         unacked.addLast(pending)

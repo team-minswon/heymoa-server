@@ -172,11 +172,12 @@ class TranscriptionStreamHandlerTest :
             every { lifecycle.renewLease(sessionId, any()) } returns LeaseState.HELD
             every { lifecycle.sealAudio(any(), any(), any(), any()) } just Runs
             every { lifecycle.complete(sessionId, any()) } returns true
-            every { lifecycle.interrupt(any(), any()) } just Runs
+            every { lifecycle.interrupt(any(), any(), any()) } just Runs
             every { lifecycle.closedReason(sessionId) } returns TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
             every { ingest.enabled } returns true
             every { ingest.retryPendingRows() } just Runs
             every { ingest.reconcileSession(any()) } just Runs
+            every { ingest.captureOriginSamples(any()) } returns attached.captureOriginSamples
             every { ingest.newBuffer() } answers {
                 SessionAudioBuffer(props.audio.flushBytes.toBytes(), props.audio.flushInterval)
             }
@@ -291,6 +292,46 @@ class TranscriptionStreamHandlerTest :
                 eventually { rows.size == 2 }
             }
 
+            // codex astra #2. 대조를 미뤄 행 없이 붙으면 이미 ACK 된 5초 뒤 조각이 원점이 되어 발화가 5초 앞당겨졌고,
+            // 전사 커서(4초)와 견주면 새 소리까지 이미 전사된 것으로 버렸다
+            it("대조를 미뤄 행 없이 붙었으면 원점을 행에서 다시 읽을 때까지 업체로 안 보내고 그 원점으로 보낸다") {
+                val fixture = fixture(
+                    reconcileBeforeAttach = Duration.ofMillis(100),
+                    attached = AttachedTranscriptionSession(
+                        sessionId,
+                        noteId,
+                        epoch = 2,
+                        noteOffsetMs = 0,
+                        durableThroughSeq = -1,
+                        captureOriginSamples = null,
+                        transcribedThroughMs = 4_000,
+                    ),
+                )
+                val listed = CountDownLatch(1)
+                every { fixture.ingest.reconcileSession(sessionId) } answers { listed.await(5, TimeUnit.SECONDS) }
+                every { fixture.ingest.captureOriginSamples(sessionId) } answers {
+                    if (listed.count == 0L) 0L else null
+                }
+                val sink = fixture.attach(resendFromSeq = 50)
+
+                (50..54).forEach { fixture.frame(it) }
+                Thread.sleep(200)
+                verify(exactly = 0) { fixture.connection.sendAudio(any()) }
+
+                listed.countDown()
+
+                verify(timeout = 2_000, exactly = 5) { fixture.connection.sendAudio(any()) }
+                fixture.onProvider.captured(
+                    SonioxRealtimeTranscriptionEvent.Tokens(
+                        listOf(
+                            SonioxRealtimeTranscriptionEvent.Token("안녕", 0, 400, true, null, null),
+                            SonioxRealtimeTranscriptionEvent.Token("<end>", 400, 400, true, null, null),
+                        ),
+                    ),
+                )
+                sink.all<TranscriptionStreamEvent.Final>().single().startedAtMs shouldBe 5_000
+            }
+
             it("같은 세션에 새 부착이 오면 옛 부착에 superseded 를 보내고 닫는다") {
                 val fixture = fixture()
                 val first = fixture.attach("socket-1")
@@ -335,7 +376,7 @@ class TranscriptionStreamHandlerTest :
                 eventually { sink.all<TranscriptionStreamEvent.Ack>().isNotEmpty() }
                 sink.closed shouldBe false
                 sink.all<TranscriptionStreamEvent.Superseded>().size shouldBe 0
-                verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any()) }
+                verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any(), any()) }
 
                 every { fixture.lifecycle.renewLease(sessionId, 1) } returns LeaseState.SUPERSEDED
                 fixture.handler.renewLeases()
@@ -364,7 +405,7 @@ class TranscriptionStreamHandlerTest :
 
                 eventually { fixture.puts.size == 5 }
                 verify(exactly = 0) { fixture.lifecycle.renewLease(any(), any()) }
-                verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any()) }
+                verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any(), any()) }
             }
 
             it("S3 에 올라간 조각만 순서대로 ACK 하고 실패한 조각을 건너뛰지 않는다") {
@@ -514,6 +555,25 @@ class TranscriptionStreamHandlerTest :
                 sink.all<TranscriptionStreamEvent.Ack>().size shouldBe 0
             }
 
+            // codex astra #12. 버린 오브젝트마다 ERROR 라 한 번의 초과가 Slack 에 여러 번 갔다. 브라우저가 들고 있다 다시
+            // 보내므로 아직 유실이 아니다 — 유실은 세션이 닫힐 때 fold 의 ERROR 가 말한다
+            it("상한을 넘으면 사건마다 WARN 한 줄만 남기고 같은 사건의 버림은 줄을 더 안 남긴다") {
+                val fixture = fixture(bufferLimit = DataSize.ofBytes(3L * frameBytes))
+                every { fixture.ingest.put(noteId, sessionId, 1, any()) } returns false
+
+                val (warns, errors) = LogCapture(DurableAudioWriter::class).use { logs ->
+                    val sink = fixture.attach()
+                    repeat(10) { fixture.frame(it) }
+                    eventually { sink.closed }
+                    Thread.sleep(300)
+                    val event = "S3 에 못 올린 오디오가 상한을 넘어 이 오브젝트를 버리고 다시 붙게 합니다"
+                    logs.lines(event, Level.WARN) to logs.lines(event, Level.ERROR)
+                }
+
+                errors shouldBe emptyList()
+                warns.size shouldBe 1
+            }
+
             // 소켓을 서버가 닫으면 연결 해제 이벤트가 부착을 못 찾는다. 스스로 떼지 않으면 남아서 리스를 계속 민다
             it("상한을 넘어 다시 붙으라고 할 때 부착을 떼어 리스를 더 밀지 않는다") {
                 val fixture = fixture(bufferLimit = DataSize.ofBytes(3L * frameBytes))
@@ -540,7 +600,7 @@ class TranscriptionStreamHandlerTest :
 
                 eventually { fixture.puts.size == 1 }
                 verify(timeout = 1_000) { fixture.connection.close() }
-                verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any()) }
+                verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any(), any()) }
                 verify(exactly = 0) { fixture.lifecycle.complete(any(), any()) }
                 sink.all<TranscriptionStreamEvent.Completed>().size shouldBe 0
             }
@@ -590,7 +650,7 @@ class TranscriptionStreamHandlerTest :
                 eventually { sink.all<TranscriptionStreamEvent.Completed>().size == 1 }
                 fixture.puts.size shouldBe 1
                 verify { fixture.lifecycle.sealAudio(sessionId, null, 0, any()) }
-                verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any()) }
+                verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any(), any()) }
                 sink.closed shouldBe true
             }
         }
@@ -615,6 +675,34 @@ class TranscriptionStreamHandlerTest :
                 }
                 verify { fixture.lifecycle.sealAudio(sessionId, 1, 1, 3_200) }
                 verify { fixture.lifecycle.complete(sessionId, 1) }
+                sink.events.last() shouldBe TranscriptionStreamEvent.Completed(sessionId)
+            }
+
+            // codex astra #9. 봉인 전 대조는 LIST·HEAD 가 각각 15초라 상한이 없어 web 의 stop 대기(25초)를 넘겼다
+            it("봉인 전 S3 대조가 느리면 상한만 기다리고 행으로 봉인한 뒤 완료한다") {
+                val fixture = fixture(flushBytes = 1_000_000, reconcileBeforeAttach = Duration.ofMillis(200))
+                val listed = CountDownLatch(1)
+                val calls = java.util.concurrent.atomic.AtomicInteger()
+                every { fixture.ingest.reconcileSession(sessionId) } answers {
+                    if (calls.incrementAndGet() > 1) listed.await(10, TimeUnit.SECONDS)
+                }
+                val sink = fixture.attach()
+                fixture.frame(0)
+
+                val startedAt = System.nanoTime()
+                val warns = LogCapture(TranscriptionStreamHandler::class).use { logs ->
+                    fixture.handler.stop(sessionId, "socket-1", finalChunkSeq = 0)
+                    logs.lines("봉인 전 오디오 대조가 늦어 뒤로 미룹니다", Level.WARN)
+                }
+                val stopMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
+                listed.countDown()
+
+                stopMs shouldBeLessThan 3_000L
+                warns.single().let { line ->
+                    listOf("caller=stop", "noteId=$noteId", "sessionId=$sessionId", "elapsedMs=")
+                        .forEach { key -> withClue(line) { line.contains(key) shouldBe true } }
+                }
+                verify { fixture.lifecycle.sealAudio(sessionId, 0, 0, 1_600) }
                 sink.events.last() shouldBe TranscriptionStreamEvent.Completed(sessionId)
             }
 
@@ -741,7 +829,7 @@ class TranscriptionStreamHandlerTest :
                     TranscriptionStreamEvent.CaptureState.State.LIVE,
                 )
                 verify(timeout = 1_000) { second.sendAudio(any()) }
-                verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any()) }
+                verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any(), any()) }
             }
 
             it("업체에 붙지 못해도 소리는 저장되고 ACK 가 나간다") {
@@ -756,7 +844,7 @@ class TranscriptionStreamHandlerTest :
                 eventually { sink.all<TranscriptionStreamEvent.CaptureState>().isNotEmpty() }
                 sink.all<TranscriptionStreamEvent.CaptureState>().first().state shouldBe
                     TranscriptionStreamEvent.CaptureState.State.DEGRADED
-                verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any()) }
+                verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any(), any()) }
             }
 
             it("보낸 소리에 업체가 아무 답도 안 하면 다시 연다") {
@@ -836,8 +924,86 @@ class TranscriptionStreamHandlerTest :
                 down = false
                 fixture.handler.renewLeases()
 
+                eventually { sink.all<TranscriptionStreamEvent.Final>().isNotEmpty() }
                 sink.all<TranscriptionStreamEvent.Final>().single().text shouldBe "안녕"
-                verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any()) }
+                verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any(), any()) }
+            }
+        }
+
+        describe("밀린 저장은") {
+            // codex astra #6. 리스 스레드 하나가 발화 저장을 먼저 기다려, 노트 잠금에 걸린 회의 하나가 모든 부착의 리스를
+            // 식혔다
+            it("저장이 막혀도 리스는 제때 밀고, 앞 저장이 도는 동안은 다시 저장하지 않는다") {
+                val fixture = fixture()
+                var down = true
+                val entered = CountDownLatch(1)
+                val gate = CountDownLatch(1)
+                every { fixture.persistence(any()) } answers {
+                    if (down) throw CannotCreateTransactionException("db down")
+                    entered.countDown()
+                    gate.await(5, TimeUnit.SECONDS)
+                    val command = firstArg<PersistTranscriptSegmentCommand>()
+                    TranscriptSegmentResult("0HZX2K7M9Q4A1", command.sessionId, 1, command.utterance.text, 0, 400)
+                }
+                fixture.attach()
+                fixture.frame(0)
+                verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
+                fixture.onProvider.captured(
+                    SonioxRealtimeTranscriptionEvent.Tokens(
+                        listOf(
+                            SonioxRealtimeTranscriptionEvent.Token("안녕", 0, 400, true, null, null),
+                            SonioxRealtimeTranscriptionEvent.Token("<end>", 400, 400, true, null, null),
+                        ),
+                    ),
+                )
+                down = false
+
+                try {
+                    Thread.ofVirtual().start { fixture.handler.renewLeases() }.join(Duration.ofSeconds(1)) shouldBe true
+                    entered.await(5, TimeUnit.SECONDS) shouldBe true
+                    Thread.ofVirtual().start { fixture.handler.renewLeases() }.join(Duration.ofSeconds(1)) shouldBe true
+
+                    verify(exactly = 2) { fixture.lifecycle.renewLease(sessionId, 1) }
+                    verify(exactly = 2) { fixture.persistence(any()) }
+                } finally {
+                    gate.countDown()
+                }
+            }
+
+            // codex astra #4. 떼어진 부착의 줄은 아무도 다시 안 봐서 DB 가 돌아와도 발화가 영영 안 남았다
+            it("DB 장애 중 끊긴 부착의 발화를 DB 가 돌아오면 리스 주기가 저장한다") {
+                val fixture = fixture()
+                var down = true
+                val saved = java.util.concurrent.atomic.AtomicInteger()
+                every { fixture.persistence(any()) } answers {
+                    if (down) throw CannotCreateTransactionException("db down")
+                    saved.incrementAndGet()
+                    val command = firstArg<PersistTranscriptSegmentCommand>()
+                    TranscriptSegmentResult("0HZX2K7M9Q4A1", command.sessionId, 1, command.utterance.text, 0, 400)
+                }
+                fixture.attach()
+                fixture.frame(0)
+                verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
+                fixture.onProvider.captured(
+                    SonioxRealtimeTranscriptionEvent.Tokens(
+                        listOf(
+                            SonioxRealtimeTranscriptionEvent.Token("안녕", 0, 400, true, null, null),
+                            SonioxRealtimeTranscriptionEvent.Token("<end>", 400, 400, true, null, null),
+                        ),
+                    ),
+                )
+                LogCapture(TranscriptionStreamHandler::class).use { logs ->
+                    fixture.handler.detach(sessionId, "socket-1")
+                    eventually(Duration.ofSeconds(5)) { logs.lines("전사 부착 끝").isNotEmpty() }
+                }
+
+                down = false
+                fixture.handler.renewLeases()
+
+                eventually { saved.get() == 1 }
+                fixture.handler.renewLeases()
+                Thread.sleep(200)
+                saved.get() shouldBe 1
             }
         }
 
@@ -930,8 +1096,8 @@ class TranscriptionStreamHandlerTest :
                     listOf("superseded", "stop")
             }
 
-            // D-17. 줄에 남은 발화는 지금까지 로그 없이 사라졌다. 사람이 곧바로 봐야 하는 유실이다
-            it("DB 에 못 쓴 발화를 남기고 부착이 끝나면 ERROR 로 개수를 남긴다") {
+            // D-17. 줄에 남은 발화는 지금까지 로그 없이 사라졌다. 이제 리스 주기가 계속 다시 써서 아직 유실이 아니다
+            it("DB 에 못 쓴 발화를 남기고 부착이 끝나면 WARN 으로 개수를 남긴다") {
                 val fixture = fixture()
                 every { fixture.persistence(any()) } throws CannotCreateTransactionException("db down")
                 fixture.attach()
@@ -948,8 +1114,8 @@ class TranscriptionStreamHandlerTest :
 
                 val lines = LogCapture(TranscriptionStreamHandler::class).use { logs ->
                     fixture.handler.detach(sessionId, "socket-1")
-                    eventually { logs.lines("못 쓴 발화를 남기고 전사 부착이 끝납니다", Level.ERROR).isNotEmpty() }
-                    logs.lines("못 쓴 발화를 남기고 전사 부착이 끝납니다", Level.ERROR)
+                    eventually { logs.lines("못 쓴 발화를 남기고 전사 부착이 끝납니다", Level.WARN).isNotEmpty() }
+                    logs.lines("못 쓴 발화를 남기고 전사 부착이 끝납니다", Level.WARN)
                 }
 
                 lines.single().let { line ->
@@ -1415,6 +1581,7 @@ class TranscriptionStreamHandlerTest :
                 val lines = LogCapture(TranscriptGapRecorder::class).use { logs ->
                     listOf(10, 5, 6, 11, 7, 8, 12, 9).forEach { fixture.frame(it) }
                     fixture.handler.renewLeases()
+                    eventually { logs.lines("전사 공백 기록").isNotEmpty() }
                     logs.lines("전사 공백 기록")
                 }
 
@@ -1441,6 +1608,7 @@ class TranscriptionStreamHandlerTest :
                 (5..9).forEach { fixture.frame(it) }
                 fixture.handler.renewLeases()
 
+                eventually { fixture.gaps.isNotEmpty() }
                 fixture.gaps.map { Triple(it.kind, it.startedAtMs, it.endedAtMs) } shouldContainExactly
                     listOf(Triple(TranscriptGap.Kind.NOT_SENT, 700L, 1_000L))
                 verify(exactly = 2) { fixture.connection.sendAudio(any()) }
@@ -1479,8 +1647,35 @@ class TranscriptionStreamHandlerTest :
                 reattach.delayMs shouldBeInRange 0..3_000
                 fixture.puts.single().firstChunkSeq shouldBe 0
                 sink.closed shouldBe true
-                verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any()) }
+                verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any(), any()) }
                 verify(exactly = 0) { fixture.lifecycle.complete(any(), any()) }
+            }
+
+            // 끝난 부착의 줄은 이 인스턴스 메모리라 내려가면 다시 쓸 주기가 없다. 그때가 유실이다
+            it("DB 에 못 쓴 발화가 남은 채 내려가면 ERROR 로 개수를 남긴다") {
+                val fixture = fixture()
+                every { fixture.persistence(any()) } throws CannotCreateTransactionException("db down")
+                fixture.attach()
+                fixture.frame(0)
+                verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
+                fixture.onProvider.captured(
+                    SonioxRealtimeTranscriptionEvent.Tokens(
+                        listOf(
+                            SonioxRealtimeTranscriptionEvent.Token("안녕", 0, 400, true, null, null),
+                            SonioxRealtimeTranscriptionEvent.Token("<end>", 400, 400, true, null, null),
+                        ),
+                    ),
+                )
+
+                val lines = LogCapture(TranscriptionStreamHandler::class).use { logs ->
+                    fixture.handler.drainAll()
+                    logs.lines("서버가 내려가 못 쓴 발화를 잃습니다", Level.ERROR)
+                }
+
+                lines.single().let { line ->
+                    listOf("orphans=1", "pendingUtterances=1")
+                        .forEach { key -> withClue(line) { line.contains(key) shouldBe true } }
+                }
             }
 
             it("내려가는 중에 붙으면 곧바로 다시 붙으라고 한다") {
@@ -1504,9 +1699,27 @@ class TranscriptionStreamHandlerTest :
 
                 (sink.events.last() as TranscriptionStreamEvent.Error).code shouldBe
                     TranscriptionStreamEvent.Code.INVALID_AUDIO_FRAME
-                verify { fixture.lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_PROTOCOL_ERROR) }
+                verify {
+                    fixture.lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_PROTOCOL_ERROR, 1)
+                }
             }
         }
+        describe("밀려난 부착의 프로토콜 오류는") {
+            // codex astra #8. 다른 서버의 새 부착에 밀린 걸 다음 리스 갱신 전까지 모르는 사이 잘못된 조각이 오면
+            // 에포크 없이 세션을 끊어 새 부착의 녹음이 끝났다
+            it("세션을 끝내지도 봉인하지도 않고 자기 부착만 끝낸다") {
+                val fixture = fixture()
+                val sink = fixture.attach()
+                every { fixture.lifecycle.renewLease(sessionId, 1) } returns LeaseState.SUPERSEDED
+
+                fixture.handler.receiveAudio(sessionId, "socket-1", 0, 0, byteArrayOf(0))
+
+                sink.closed shouldBe true
+                verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any(), any()) }
+                verify(exactly = 0) { fixture.lifecycle.sealAudio(any(), any(), any(), any()) }
+            }
+        }
+
         // 전사와 화자 분리가 **같은 회의 축**을 내는지 본다 (실시간-전사-장애복구 분석/05 A).
         //
         // 전사는 업체가 **받은 바이트로 센** `start_ms` 에서, 화자 분리는 `audio_objects` 의
@@ -1749,14 +1962,18 @@ class TranscriptionStreamHandlerTest :
                     }
                     return capture.also { capture += 1_600 }
                 }
-                // 업체가 50번에서 끊긴다. 백오프(1초) 동안 7초치가 줄에 서고, 새 스트림에는 마지막 5초만 간다.
-                // 첫 스트림이 열리기 전에 몰려 온 조각도 따라잡기로 잘리므로 열린 뒤에 흘린다
+                // 업체가 50번에서 끊긴다. 백오프(1초) 동안 7초치가 줄에 서고, 새 스트림에는 마지막 3초만 간다.
+                // 붙어 있어도 줄이 3초를 넘으면 잘리므로(따라잡기) 실제처럼 줄이 빠진 뒤에 다음 묶음을 흘린다
                 probe.failOnceAt = 50
                 probe.send(0, next(0))
                 eventually { probe.streams.isNotEmpty() }
-                (1..119).forEach { probe.send(it, next(it)) }
+                (1..39).forEach { probe.send(it, next(it)) }
+                eventually { probe.streams[0].contains(39) }
+                (40..49).forEach { probe.send(it, next(it)) }
+                eventually { probe.streams[0].contains(49) }
+                (50..119).forEach { probe.send(it, next(it)) }
                 probe.failGate.countDown()
-                eventually { probe.streams.size == 2 }
+                eventually { probe.streams.size == 2 && probe.streams[1].contains(119) }
                 (120..139).forEach { probe.send(it, next(it)) }
                 eventually { probe.streams[1].contains(139) }
 
@@ -1851,10 +2068,12 @@ class TranscriptionStreamHandlerTest :
                     if (seq == 30) capture += 1_600
                     return capture.also { capture += 1_600 }
                 }
-                // 업체가 열리기 전에 몰려 온 조각은 따라잡기(3초)로 앞이 잘린다. 실제처럼 열린 뒤에 흘린다
+                // 줄이 3초를 넘으면 따라잡기로 앞이 잘린다. 실제처럼 열린 뒤에, 줄이 빠진 뒤에 흘린다
                 probe.send(0, next(0))
                 eventually { probe.streams.isNotEmpty() }
-                (1..39).forEach { probe.send(it, next(it)) }
+                (1..29).forEach { probe.send(it, next(it)) }
+                eventually { probe.streams.first().contains(29) }
+                (30..39).forEach { probe.send(it, next(it)) }
                 eventually { probe.streams.first().contains(39) }
                 probe.fixture.handler.detach(sessionId, "socket-1")
                 eventually { probe.stored.any { it.lastChunkSeq == 39 } }
