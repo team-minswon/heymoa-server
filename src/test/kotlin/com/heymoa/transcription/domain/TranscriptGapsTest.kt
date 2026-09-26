@@ -37,6 +37,26 @@ class TranscriptGapsTest :
                 ).shouldBeEmpty()
             }
 
+            // 운영 PRO-51 검증 5: 15초 끊김 뒤 업체가 끊기기 전 말과 다시 붙은 뒤 말을 한 발화로 이어(62.2~71.5초)
+            // 보내지 않은 구간(65.1~70.4초)을 통째로 덮었다. 14번 문장이 표시 없이 사라졌다
+            it("업체로 가지 않은 구간을 한 발화가 걸쳐 덮으면 이어 붙인 흔적이라 가리지 않는다") {
+                TranscriptGaps.visible(
+                    listOf(
+                        gap(TranscriptGap.Kind.NOT_SENT, 65_100, 70_400),
+                        gap(TranscriptGap.Kind.TRIM, 80_000, 84_000),
+                    ),
+                    listOf(62_220L to 71_540L, 79_000L to 85_000L),
+                ).spans() shouldContainExactly listOf(65_100L to 70_400L, 80_000L to 84_000L)
+            }
+
+            // 답 안 한 구간은 경계가 업체 응답 시각이라 수 초 틀린다. 걸친 발화는 실제로 들은 말일 수 있다
+            it("답 안 한 구간은 걸친 발화가 덮으면 가린다") {
+                TranscriptGaps.visible(
+                    listOf(gap(TranscriptGap.Kind.UNANSWERED, 65_100, 70_400)),
+                    listOf(62_220L to 71_540L),
+                ).shouldBeEmpty()
+            }
+
             // 발화 사이 쉼만 남은 조각을 줄로 그리면 받아쓴 회의가 구멍투성이로 보인다
             it("1초보다 짧게 남은 조각은 버린다") {
                 TranscriptGaps.visible(

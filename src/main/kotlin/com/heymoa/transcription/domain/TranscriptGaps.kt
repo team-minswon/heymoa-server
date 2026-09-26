@@ -20,6 +20,8 @@ object TranscriptGaps {
         val pieces = mutableListOf<Pair<Long, Long>>()
         var cursor = gap.startedAtMs
         for ((start, end) in speech) {
+            // 업체로 안 간 소리는 들을 수 없었다. 그 구간을 한 발화가 걸쳐 덮으면 업체가 앞뒤 말을 이어 붙인 것이다
+            if (gap.kind != TranscriptGap.Kind.UNANSWERED && start < gap.startedAtMs && end > gap.endedAtMs) continue
             if (start >= gap.endedAtMs) break
             if (end <= cursor) continue
             if (start > cursor) pieces += cursor to start
