@@ -1124,7 +1124,9 @@ class TranscriptionStreamHandlerTest :
                     TranscriptionStreamEvent.Reason.MEETING_ENDED
             }
 
-            it("닫힌 세션을 알고 끊을 때 덜 저장했으면 ERROR 한 줄을 남긴다") {
+            // CI #263: 확인 스레드가 쉬다 온 조각이 S3 줄에 서기 전에 접어 ackedThroughSeq=0 으로 거짓 ERROR 를 냈다.
+            // 쉬다 온 뒤 조각은 닫힌 세션 몫이다. 빈칸이 있어 못 올린 것도 유실로 세지 않는다
+            it("쉬다 온 뒤 받은 조각은 저장 여부를 따지지 않는다") {
                 val idle = idleAttachment()
                 val fixture = idle.fixture
                 every { fixture.lifecycle.renewLease(sessionId, 1) } returns LeaseState.CLOSED
@@ -1135,9 +1137,27 @@ class TranscriptionStreamHandlerTest :
                     logs.lines("세션이 닫혔는데 받은 소리를 다 저장하지 못했습니다", Level.ERROR)
                 }
 
+                errors shouldBe emptyList()
+            }
+
+            it("쉬기 전에 받은 것을 덜 저장했으면 ERROR 한 줄을 남긴다") {
+                val clock = MutableClock()
+                val fixture = fixture(clock = clock)
+                val sink = fixture.attach()
+                fixture.frame(0)
+                fixture.frame(2)
+                verify(timeout = 1_000, exactly = 2) { fixture.connection.sendAudio(any()) }
+                clock.now = clock.now.plusSeconds(10)
+                every { fixture.lifecycle.renewLease(sessionId, 1) } returns LeaseState.CLOSED
+
+                val errors = LogCapture(TranscriptionStreamHandler::class).use { logs ->
+                    fixture.frame(3)
+                    eventually { sink.closed }
+                    logs.lines("세션이 닫혔는데 받은 소리를 다 저장하지 못했습니다", Level.ERROR)
+                }
+
                 errors.size shouldBe 1
-                listOf("highestChunkSeq=2", "ackedThroughSeq=0")
-                    .forEach { key -> withClue(errors) { errors.single().contains(key) shouldBe true } }
+                withClue(errors) { errors.single().contains("ackedThroughSeq=0") shouldBe true }
             }
 
             it("세션이 여전히 내 것이면 그대로 업체로 보낸다") {

@@ -450,7 +450,10 @@ class TranscriptionStreamHandler(
             // 누가 닫았는지는 행에 있다. 워치독·새 시작·회의 종료가 모두 이 길로 온다
             val endReason = runCatching { lifecycleHandler.closedReason(attachment.sessionId) }.getOrNull()
             endReason?.let { metrics.sessionInterrupted(it, attachment.sessionElapsed()) }
-            val stored = attachment.storedThrough(attachment.highestChunkSeq)
+            // 확인 스레드는 쉬다 온 조각이 S3 줄에 서기 전에 접을 수 있다. 그 조각은 닫힌 세션 몫이라 빼고 센다
+            val stored = attachment.storedThrough(
+                if (attachment.checkingOwner) attachment.highestBeforeResume else attachment.highestChunkSeq,
+            )
             // 쉬다 다시 온 조각은 업체로 안 갔다. 다 저장했어도 completed 면 브라우저가 그 구간을 전사된 것으로 안다
             if (!attachment.checkingOwner && stored) {
                 attachment.emit(TranscriptionStreamEvent.Completed(attachment.sessionId))
@@ -616,6 +619,11 @@ class TranscriptionStreamHandler(
         var checkingOwner = false
             private set
 
+        /** 쉬다 다시 오기 전까지 받은 최대 번호. 그 뒤 조각은 닫힌 세션에 온 것이라 저장 여부를 따지지 않는다. */
+        @Volatile
+        var highestBeforeResume = durableThroughAtAttach
+            private set
+
         /** 받는 스레드 하나만 쓴다(STOMP 수신 순서 보존). */
         private val received = ChunkSeqCoverage(durableThroughAtAttach)
 
@@ -701,7 +709,10 @@ class TranscriptionStreamHandler(
             val idleMs = now - lastChunkAtMillis
             lastChunkAtMillis = now
             if (idleMs >= properties.lease.audioIdleAfter.toMillis()) {
-                synchronized(held) { checkingOwner = true }
+                synchronized(held) {
+                    highestBeforeResume = highestChunkSeq
+                    checkingOwner = true
+                }
                 Thread.ofVirtual().name("transcription-resume-$sessionId").start { confirmOwnerOnResume(this, idleMs) }
             }
             if (received.covers(chunkSeq)) return false
