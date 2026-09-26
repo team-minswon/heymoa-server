@@ -2,6 +2,7 @@ package com.heymoa.diarization.application
 
 import com.heymoa.diarization.domain.MergePlan
 import org.slf4j.LoggerFactory
+import java.io.InputStream
 import java.io.OutputStream
 
 /**
@@ -28,16 +29,18 @@ class MergedAudioAssembler(private val source: MergedAudioSource) {
         var objects = 0
         for (part in plan.parts) {
             for (piece in part.pieces) {
-                val copied = source.open(piece.s3Key).use { it.copyTo(sink) }
-                val expected = piece.samples * BYTES_PER_SAMPLE
+                val from = piece.offsetSamples * BYTES_PER_SAMPLE
+                val until = from + piece.samples * BYTES_PER_SAMPLE
+                val objectBytes = source.open(piece.s3Key).use { copyRange(it, sink, from, until) }
+                val expected = piece.objectSamples * BYTES_PER_SAMPLE
                 // **합계만 보면 안 된다.** 행과 객체가 어긋나도 합계는 우연히 맞을 수 있고,
                 // 그때는 세션 경계가 밀려 있다
-                if (copied != expected) {
+                if (objectBytes != expected) {
                     throw MergedAudioSizeMismatchException(
-                        "조각 크기가 행과 다릅니다: key=${piece.s3Key}, 기대=$expected, 실제=$copied",
+                        "조각 크기가 행과 다릅니다: key=${piece.s3Key}, 기대=$expected, 실제=$objectBytes",
                     )
                 }
-                written += copied
+                written += until - from
                 objects++
             }
         }
@@ -50,6 +53,20 @@ class MergedAudioAssembler(private val source: MergedAudioSource) {
         }
         log.info("합본 조립 완료: sessions={}, objects={}, bytes={}", plan.parts.size, objects, written)
         return written
+    }
+
+    /** `[from, until)` 만 [sink] 로 보내고 끝까지 읽는다. @return 읽은 전체 바이트 수. */
+    private fun copyRange(input: InputStream, sink: OutputStream, from: Long, until: Long): Long {
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        var position = 0L
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) return position
+            val start = (from - position).coerceIn(0, read.toLong()).toInt()
+            val end = (until - position).coerceIn(0, read.toLong()).toInt()
+            if (end > start) sink.write(buffer, start, end - start)
+            position += read
+        }
     }
 
     private companion object {

@@ -26,7 +26,6 @@ class SonioxRealtimeMessageCodecTest :
             finalDrainTimeout = Duration.ofSeconds(10),
             endpointDetection = endpointDetection,
             keepalive = TranscriptionProperties.KeepaliveProperties(
-                Duration.ofSeconds(3),
                 Duration.ofSeconds(8),
                 Duration.ofSeconds(60),
             ),

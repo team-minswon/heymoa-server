@@ -32,6 +32,51 @@ class TranscriptionSessionControllerApiTest(
             .body("data.readyExpiresAt", notNullValue())
     }
 
+    // STOMP connect 헤더와 같은 값이고 DB 열 폭이 64 다. 넘으면 도메인에 닿기 전에 막는다
+    @Test
+    fun `탭 표시는 64자까지 받고 넘으면 400 이다`() {
+        val fixture = fixtures.memberWithNote()
+        val token = accessToken(fixture.user)
+
+        given().cookie(cookieName(), token).contentType("application/json")
+            .body("""{"clientInstanceId":"${"a".repeat(65)}"}""")
+            .post("/v1/notes/${fixture.note.id}/transcription-sessions")
+            .then().statusCode(400)
+        given().cookie(cookieName(), token).contentType("application/json")
+            .body("""{"clientInstanceId":"${"a".repeat(64)}"}""")
+            .post("/v1/notes/${fixture.note.id}/transcription-sessions")
+            .then().statusCode(201)
+    }
+
+    @Test
+    fun `같은 사용자가 다시 시작하면 열린 세션을 새로 만들지 않고 200 으로 돌려준다`() {
+        val fixture = fixtures.memberWithNote()
+        val token = accessToken(fixture.user)
+        val first: String = given().cookie(cookieName(), token)
+            .post("/v1/notes/${fixture.note.id}/transcription-sessions")
+            .then().statusCode(201)
+            .extract().path("data.sessionId")
+
+        given().cookie(cookieName(), token)
+            .post("/v1/notes/${fixture.note.id}/transcription-sessions")
+            .then().statusCode(200)
+            .body("data.sessionId", equalTo(first))
+            .body("data.status", equalTo("READY"))
+    }
+
+    @Test
+    fun `다른 사용자의 열린 세션이 있으면 여전히 409 다`() {
+        val fixture = fixtures.memberWithNote()
+        val other = fixtures.addMember(fixture.workspace, "다른 참여자")
+        given().cookie(cookieName(), accessToken(fixture.user))
+            .post("/v1/notes/${fixture.note.id}/transcription-sessions")
+            .then().statusCode(201)
+
+        given().cookie(cookieName(), accessToken(other))
+            .post("/v1/notes/${fixture.note.id}/transcription-sessions")
+            .then().statusCode(409)
+    }
+
     @Test
     fun `세션 상태를 조회하면 종료 상태와 사유를 반환한다`() {
         val fixture = fixtures.memberWithNote()

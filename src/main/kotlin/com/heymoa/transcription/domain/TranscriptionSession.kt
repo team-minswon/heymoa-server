@@ -90,9 +90,27 @@ class TranscriptionSession private constructor(
     var finalChunkSeq: Int? = null
         protected set
 
-    /** 워치독이 읽는다. */
+    /** 붙을 때마다 오른다. 옛 부착의 늦은 쓰기를 가르는 펜싱 번호다. 한 번도 안 붙었으면 0. */
+    @Column(nullable = false)
+    var ownerEpoch: Int = 0
+        protected set
+
+    /** 지금 부착이 살아 있다고 주장하는 시각. 워치독이 이것으로 버려진 세션을 가른다. */
+    @Column
+    var leaseUntil: Instant? = null
+        protected set
+
+    /**
+     * PRO-51 전 서버가 조각마다 미는 시각이고, 그 서버의 워치독은 이것만 본다. 신·구 서버가 함께 도는 롤링 배포에서
+     * 서로의 정상 녹음을 안 닫게 리스와 **같이 민다.**
+     */
     @Column
     var lastChunkAt: Instant? = null
+        protected set
+
+    /** 지금 부착한 브라우저 탭의 표시. 표시를 안 보내는 클라이언트면 null. */
+    @Column(length = 64)
+    var ownerClientId: String? = null
         protected set
 
     /** READY인 채로 [readyExpiresAt]에 도달했는지. 만료 시각 정각은 이미 만료다. */
@@ -100,11 +118,55 @@ class TranscriptionSession private constructor(
         status == TranscriptionSessionStatus.READY && !readyExpiresAt.isAfter(now)
 
     /**
-     * 조각이 [deadline] 이전에 끊긴 `ACTIVE` 세션인지. `findActiveStale` 의 SQL 과 **같은 판정**이다 —
-     * 목록으로 뜬 뒤 잠그기 전에 클라이언트가 돌아올 수 있으므로, 잠근 뒤 이것으로 다시 본다.
+     * 부착 없이 [window] 가 지난 `ACTIVE` 세션인지. `findActiveAbandoned` 의 SQL 과 **같은 판정**이다 —
+     * 목록으로 뜬 뒤 잠그기 전에 브라우저가 다시 붙을 수 있으므로, 잠근 뒤 이것으로 다시 본다.
      */
-    fun isStale(deadline: Instant): Boolean = status == TranscriptionSessionStatus.ACTIVE &&
-        (lastChunkAt ?: startedAt)?.isBefore(deadline) == true
+    fun isAbandoned(now: Instant, window: Duration): Boolean = status == TranscriptionSessionStatus.ACTIVE &&
+        lastAliveAt()?.isBefore(now.minus(window)) == true
+
+    /** 리스·옛 서버의 조각 시각·시작 시각 중 가장 늦은 것. SQL 의 `greatest(...)` 와 같다 — 널은 건너뛴다. */
+    private fun lastAliveAt(): Instant? = listOfNotNull(leaseUntil, lastChunkAt, startedAt).maxOrNull()
+
+    /** 리스를 쥔 **다른** 탭이 있나. 표시가 한쪽이라도 없으면 같은 탭으로 본다. */
+    fun heldByAnotherDevice(clientInstanceId: String?, now: Instant): Boolean = clientInstanceId != null &&
+        ownerClientId != null &&
+        ownerClientId != clientInstanceId &&
+        leaseHeld(now)
+
+    /** 이 탭이 지금 부착의 주인인가. 표시가 한쪽이라도 없으면 모른다(false). */
+    fun openedBy(clientInstanceId: String?): Boolean = clientInstanceId != null && ownerClientId == clientInstanceId
+
+    /**
+     * 어느 부착이 15초 안에 리스를 밀었나. 롤링 배포의 옛 서버는 리스를 모르고 [lastChunkAt] 만 밀므로 그것도 같은 창으로 본다 —
+     * 새 서버는 둘을 같이 밀어 판정이 같다. 녹음 중 판정·새 시작·다른 기기 판정이 모두 이것을 탄다.
+     */
+    // ponytail: 옛 서버는 lastChunkAt 을 15초에 한 번 밀어 매 주기 끝 한 조각(~100ms)만큼 식어 보인다. 롤링 창에서만이다
+    fun leaseHeld(now: Instant): Boolean = leaseUntil?.isAfter(now) == true ||
+        lastChunkAt?.plus(LEASE_TTL)?.isAfter(now) == true
+
+    /** 마지막으로 리스를 민 뒤 지난 시간. 한 번도 안 붙었으면 null. */
+    fun leaseAgeMs(now: Instant): Long? = leaseUntil?.let { Duration.between(it.minus(LEASE_TTL), now).toMillis() }
+
+    /**
+     * 회의 종료가 기다려야 하는 녹음인가 (D-10).
+     *
+     * READY 는 리스가 없다(`leaseUntil` null) — 빼면 시작과 부착 사이에 종료가 끼어든다. ACTIVE 는 **리스를 쥔 동안만**
+     * 녹음 중이다. 끊긴 ACTIVE 는 워치독까지 남으므로, 열린 세션이면 녹음 중으로 치면 끊긴 녹음 하나가 종료를 막는다.
+     */
+    fun isRecording(now: Instant): Boolean = when (status) {
+        TranscriptionSessionStatus.READY -> !isReadyExpired(now)
+        TranscriptionSessionStatus.ACTIVE -> leaseHeld(now)
+        else -> false
+    }
+
+    /** 새 부착이 이긴다. 옛 주인이 살았든 죽었든 즉시다. */
+    fun attach(clientInstanceId: String?, now: Instant) {
+        require(status == TranscriptionSessionStatus.ACTIVE) { "ACTIVE 세션에만 붙을 수 있습니다." }
+        ownerEpoch++
+        ownerClientId = clientInstanceId
+        leaseUntil = now.plus(LEASE_TTL)
+        lastChunkAt = now
+    }
 
     /**
      * [noteOffsetMs] 는 이 노트에서 **앞선 세션들의 길이 합**이다. 중지한 시간은 안 들어간다 —
@@ -126,22 +188,34 @@ class TranscriptionSession private constructor(
     }
 
     /**
-     * 이 세션에 확정 발화를 아직 써도 되는가.
+     * 이 세션에 확정 발화를 아직 써도 되는가. **`ACTIVE` 뿐이다** (D-10).
      *
-     * 보통은 `ACTIVE` 뿐이다. **하나 예외가 있다** — 회의 종료가 이 세션을 닫은 경우다.
-     * 종료는 다른 사람이 누를 수 있고 [RuntimeContext] 가 인스턴스 인메모리라 **다른 박스**일
-     * 수 있어서, 스트림은 자기 차례에 가서야 그 사실을 안다. 그때 손에 쥔 마지막 발화는
-     * 종료 직전까지 사람이 한 말이고, 거절하면 그 말이 영영 사라진다 — `<end>` 는 침묵에서
-     * 나오므로 쉬지 않고 말하면 안 오고, 50초를 이어 말한 사람의 말이 한 줄도 안 남는다.
-     *
-     * 다른 종료 사유는 받지 않는다. 그쪽은 스트림이 스스로 닫은 것이라 이미 저장할 기회를 썼다.
+     * 회의 종료로 닫힌 세션도 받던 때가 있었다. 그런데 회의가 끝나면 ai 가 곧바로 그 경계를 보고, 그 뒤에 행이 붙으면
+     * lane 이 `BLOCKED_CONTRACT` 가 되어 DB UPDATE 로만 풀린다. 녹음 중이면 종료가 거절되고 stop 이 도는 동안에도
+     * 리스를 밀므로, 종료 뒤에 오는 발화는 끊긴 녹음의 것뿐이다.
      */
-    fun acceptsLateUtterance(): Boolean = status == TranscriptionSessionStatus.ACTIVE ||
-        (status == TranscriptionSessionStatus.INTERRUPTED && endReason == TranscriptionSessionEndReason.MEETING_ENDED)
+    fun acceptsLateUtterance(): Boolean = status == TranscriptionSessionStatus.ACTIVE
 
-    /** 조각이 도착했다. 워치독이 이 시각으로 죽은 세션을 가른다. */
-    fun touchChunk(now: Instant) {
-        lastChunkAt = now
+    /**
+     * 주인 쪽이 닫은 뒤 [grace] 안에 받은 발화인가. 옛 부착은 다른 서버에서 업체 마무리(3초) 중일 수 있다. [receivedAt] 은
+     * 업체에게서 받은 시각이다 — DB 가 늦게 돌아와 저장이 늦어도 그 발화는 유예 안에 받은 것이다.
+     *
+     * 둘이다. 정상 stop(`COMPLETED`) — 재부착한 새 부착이 곧바로 stop 하면 자기 갈래만 기다린다. 같은 사람의 새 시작(D-16) —
+     * 새 시작과 워치독(과 남의 시작)은 둘 다 `HEARTBEAT_TIMEOUT` 을 남기는데, 워치독 쪽은 [abandonAfter] 가 지나야 닫으므로
+     * 닫을 때 버려진 상태가 아니었으면 새 시작이 닫은 것이다. 회의 종료로 닫힌 것은 안 된다(D-10) — 회의가 끝났는지는 부르는 쪽이 본다.
+     */
+    fun inLateUtteranceGrace(receivedAt: Instant, abandonAfter: Duration, grace: Duration): Boolean {
+        val ended = endedAt ?: return false
+        val closedByOwner = when (status) {
+            TranscriptionSessionStatus.COMPLETED -> true
+
+            TranscriptionSessionStatus.INTERRUPTED ->
+                endReason == TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT &&
+                    lastAliveAt()?.isBefore(ended.minus(abandonAfter)) == false
+
+            else -> false
+        }
+        return closedByOwner && !ended.plus(grace).isBefore(receivedAt)
     }
 
     /**
@@ -171,8 +245,14 @@ class TranscriptionSession private constructor(
     fun recordedDurationMsAt(now: Instant): Long {
         val offset = noteOffsetMs ?: 0
         val started = startedAt ?: return offset
-        val until = endedAt ?: now
-        return offset + Duration.between(started, until).toMillis().coerceAtLeast(0)
+        val ended = endedAt ?: return offset + Duration.between(started, now).toMillis().coerceAtLeast(0)
+        return offset + MeetingAxis.sessionLengthMs(
+            started,
+            ended,
+            captureSpanSamples,
+            sampleRate,
+            MeetingAxis.abandonedUntil(endReason, ended, leaseUntil),
+        )
     }
 
     /** 브라우저가 보냈다고 말한 마지막 조각 번호. 봉인을 `COMPLETE`/`TRUNCATED` 로 가른다. */
@@ -198,6 +278,9 @@ class TranscriptionSession private constructor(
     }
 
     companion object {
+        /** 부착이 5초마다 미는 리스의 길이. 세 번 놓치면 식는다. */
+        val LEASE_TTL: Duration = Duration.ofSeconds(15)
+
         fun create(noteId: String, startedByUserId: String?, readyExpiresAt: Instant): TranscriptionSession =
             TranscriptionSession(noteId, startedByUserId, readyExpiresAt)
     }

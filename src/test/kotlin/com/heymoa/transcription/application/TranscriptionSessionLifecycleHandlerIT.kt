@@ -1,5 +1,6 @@
 package com.heymoa.transcription.application
 
+import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.note.application.event.NoteRecordingStartedEvent
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.MeetingStatus
@@ -10,11 +11,18 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.transcription.application.dto.LeaseState
+import com.heymoa.transcription.application.exception.SessionHeldByAnotherDeviceException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
+import com.heymoa.transcription.domain.AudioGaps
+import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
+import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
+import com.heymoa.transcription.infra.persistence.AudioObjectJpaRepository
+import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -29,25 +37,166 @@ import java.time.Clock
 class TranscriptionSessionLifecycleHandlerIT(
     private val handler: TranscriptionSessionLifecycleHandler,
     private val sessionJpaRepository: TranscriptionSessionJpaRepository,
+    private val audioObjectJpaRepository: AudioObjectJpaRepository,
+    private val segmentJpaRepository: TranscriptSegmentJpaRepository,
     private val noteJpaRepository: NoteJpaRepository,
     private val fixtures: Fixtures,
     private val clock: Clock,
     private val transactionManager: PlatformTransactionManager,
+    private val getNoteTranscript: GetNoteTranscriptService,
+    private val closeStale: CloseStaleTranscriptionSessionsService,
 ) : AbstractIntegrationTest() {
     @Autowired
     private lateinit var applicationEvents: ApplicationEvents
 
     @Test
-    fun `오디오 전송 전 조회는 닫힌 세션을 첫 조각에서 감지한다`() {
+    fun `리스 갱신은 주인이면 연장하고, 에포크가 바뀌면 SUPERSEDED, 닫혔으면 CLOSED 를 답한다`() {
         val fixture = saveStartedFixture()
-        val session = saveActiveSession(fixture.note)
+        val session = saveActiveSession(fixture.note, attachedEpochs = 2)
         val sessionId = requireNotNull(session.id)
-        assertThat(handler.isActive(sessionId)).isTrue()
+
+        assertThat(handler.renewLease(sessionId, 2)).isEqualTo(LeaseState.HELD)
+        assertThat(findSession(session).leaseUntil).isAfter(clock.instant().plusSeconds(10))
+        assertThat(handler.renewLease(sessionId, 1)).isEqualTo(LeaseState.SUPERSEDED)
 
         session.interrupt(TranscriptionSessionEndReason.MEETING_ENDED, clock.instant())
         sessionJpaRepository.saveAndFlush(session)
 
-        assertThat(handler.isActive(sessionId)).isFalse()
+        assertThat(handler.renewLease(sessionId, 2)).isEqualTo(LeaseState.CLOSED)
+    }
+
+    // codex 적대적 리뷰 2차 P2: 프로토콜 오류로 끝나는 옛 부착이 주인 확인 뒤 봉인까지 가는 사이 새 부착이 붙으면, 옛 부착이
+    // 노트에 TRUNCATED 를 찍었다. 봉인이 되돌리지 않으므로 새 부착이 정상 stop 해도 남는다. 주인만 봉인한다
+    @Test
+    fun `봉인은 넘긴 에포크가 아직 주인일 때만 한다`() {
+        val fixture = saveStartedFixture()
+        val session = saveActiveSession(fixture.note, attachedEpochs = 2)
+        val sessionId = requireNotNull(session.id)
+
+        handler.sealAudio(sessionId, finalChunkSeq = null, durableThroughSeq = 0, captureSpanHint = 16_000, epoch = 1)
+
+        assertThat(findNote(fixture.note).recordingSeal).isNull()
+        assertThat(findSession(session).audioSamples).isNull()
+
+        handler.sealAudio(sessionId, finalChunkSeq = null, durableThroughSeq = 0, captureSpanHint = 16_000, epoch = 2)
+
+        assertThat(findNote(fixture.note).recordingSeal).isEqualTo(RecordingSeal.TRUNCATED)
+    }
+
+    // 롤링 배포의 옛 서버 워치독은 `last_chunk_at` 만 본다. 안 밀면 새 서버의 정상 녹음을 60초 뒤 닫는다 (codex 적대적 리뷰 P1)
+    @Test
+    fun `리스를 밀 때 옛 서버 워치독이 보는 조각 시각도 같이 민다`() {
+        val session = saveActiveSession(saveStartedFixture().note, attachedEpochs = 1)
+
+        handler.renewLease(requireNotNull(session.id), 1)
+
+        val renewed = findSession(session)
+        assertThat(
+            renewed.lastChunkAt,
+        ).isEqualTo(requireNotNull(renewed.leaseUntil).minus(TranscriptionSession.LEASE_TTL))
+    }
+
+    @Test
+    fun `READY 세션에 처음 붙으면 활성화하고 에포크 1 에 저장된 조각이 없음을 돌려준다`() {
+        val fixture = saveStartedFixture()
+        val session = saveReadySession(fixture)
+
+        val attached = handler.attach(requireNotNull(fixture.user.id), requireNotNull(session.id), "tab-a")
+
+        assertThat(attached.epoch).isEqualTo(1)
+        assertThat(attached.durableThroughSeq).isEqualTo(-1)
+        assertThat(attached.captureOriginSamples).isNull()
+        assertThat(findSession(session).status).isEqualTo(TranscriptionSessionStatus.ACTIVE)
+    }
+
+    @Test
+    fun `ACTIVE 세션에 다시 붙으면 에포크를 올리고 저장된 조각 끝과 캡처 원점을 돌려준다`() {
+        val fixture = saveStartedFixture()
+        val session = saveReadySession(fixture)
+        val userId = requireNotNull(fixture.user.id)
+        val sessionId = requireNotNull(session.id)
+        handler.attach(userId, sessionId, "tab-a")
+        listOf(0 to 49, 50 to 99).forEach { (first, last) ->
+            audioObjectJpaRepository.saveAndFlush(
+                AudioObject.create(
+                    transcriptionSessionId = sessionId,
+                    objectSeq = first,
+                    s3Key = "notes/n/sessions/$sessionId/1-$first.pcm",
+                    bytes = 160_000,
+                    checksum = "c",
+                    firstChunkSeq = first,
+                    lastChunkSeq = last,
+                    captureStartSamples = 48_000L + first * 1_600L,
+                    epoch = 1,
+                ),
+            )
+        }
+
+        val attached = handler.attach(userId, sessionId, "tab-a")
+
+        assertThat(attached.epoch).isEqualTo(2)
+        assertThat(attached.durableThroughSeq).isEqualTo(99)
+        assertThat(attached.captureOriginSamples).isEqualTo(48_000)
+        assertThat(applicationEvents.stream(NoteRecordingStartedEvent::class.java)).hasSize(1)
+    }
+
+    /** 조각이 거꾸로 도착해 뒤쪽 오브젝트가 먼저 남을 수 있다. 빈칸 뒤를 확정이라 하면 브라우저가 빈칸을 지운다. */
+    @Test
+    fun `저장된 조각 끝은 앞에서부터 빈칸 없이 이어진 곳까지다`() {
+        val fixture = saveStartedFixture()
+        val session = saveReadySession(fixture)
+        val userId = requireNotNull(fixture.user.id)
+        val sessionId = requireNotNull(session.id)
+        handler.attach(userId, sessionId, "tab-a")
+        listOf(0 to 49, 60 to 99).forEach { (first, last) ->
+            audioObjectJpaRepository.saveAndFlush(
+                AudioObject.create(
+                    transcriptionSessionId = sessionId,
+                    objectSeq = first,
+                    s3Key = "notes/n/sessions/$sessionId/1-$first.pcm",
+                    bytes = 3_200L * (last - first + 1),
+                    checksum = "c",
+                    firstChunkSeq = first,
+                    lastChunkSeq = last,
+                    captureStartSamples = 48_000L + first * 1_600L,
+                    epoch = 1,
+                ),
+            )
+        }
+
+        val attached = handler.attach(userId, sessionId, "tab-a")
+
+        assertThat(attached.durableThroughSeq).isEqualTo(49)
+    }
+
+    @Test
+    fun `다시 붙으면 이 세션에 저장된 발화의 끝을 돌려주고, 없으면 null 이다`() {
+        val fixture = saveStartedFixture()
+        val session = saveReadySession(fixture)
+        val userId = requireNotNull(fixture.user.id)
+        val sessionId = requireNotNull(session.id)
+
+        assertThat(handler.attach(userId, sessionId, "tab-a").transcribedThroughMs).isNull()
+
+        listOf(0L to 1_000L, 1_000L to 32_900L).forEachIndexed { index, (start, end) ->
+            segmentJpaRepository.saveAndFlush(
+                TranscriptSegment.create(sessionId, session.noteId, index + 1L, "말", start, end),
+            )
+        }
+
+        assertThat(handler.attach(userId, sessionId, "tab-a").transcribedThroughMs).isEqualTo(32_900)
+    }
+
+    @Test
+    fun `다른 기기가 리스를 쥐고 있으면 붙지 못하고 에포크도 안 오른다`() {
+        val fixture = saveStartedFixture()
+        val session = saveReadySession(fixture)
+        val userId = requireNotNull(fixture.user.id)
+        handler.attach(userId, requireNotNull(session.id), "laptop")
+
+        assertThatThrownBy { handler.attach(userId, requireNotNull(session.id), "phone") }
+            .isInstanceOf(SessionHeldByAnotherDeviceException::class.java)
+        assertThat(findSession(session).ownerEpoch).isEqualTo(1)
     }
 
     @Test
@@ -72,7 +221,7 @@ class TranscriptionSessionLifecycleHandlerIT(
             ),
         )
 
-        handler.activate(requireNotNull(fixture.user.id), requireNotNull(next.id))
+        handler.attach(requireNotNull(fixture.user.id), requireNotNull(next.id), null)
         val started = applicationEvents.stream(NoteRecordingStartedEvent::class.java).findFirst().orElseThrow()
         assertThat(started.meetingStatus).isEqualTo(MeetingStatus.IN_PROGRESS)
         // 옛 서버가 만든 첫 세션에는 note.meetingStartedAt 이 없다. 재개 시 세션의 첫 시각을 복구한다.
@@ -81,7 +230,7 @@ class TranscriptionSessionLifecycleHandlerIT(
         assertThat(started.activeSessionStartedAt).isNotNull()
         assertThat(started.recordedDurationMs).isEqualTo(10_000)
 
-        handler.complete(requireNotNull(next.id))
+        handler.complete(requireNotNull(next.id), findSession(next).ownerEpoch)
         val stopped = applicationEvents.stream(NoteRecordingStoppedEvent::class.java).findFirst().orElseThrow()
         assertThat(stopped.meetingStatus).isEqualTo(MeetingStatus.PAUSED)
         assertThat(stopped.meetingStartedAt).isEqualTo(started.meetingStartedAt)
@@ -100,7 +249,7 @@ class TranscriptionSessionLifecycleHandlerIT(
             ),
         )
 
-        assertThatThrownBy { handler.activate(requireNotNull(fixture.user.id), requireNotNull(session.id)) }
+        assertThatThrownBy { handler.attach(requireNotNull(fixture.user.id), requireNotNull(session.id), null) }
             .isInstanceOf(TranscriptionSessionNotActiveException::class.java)
 
         val stopped = applicationEvents.stream(NoteRecordingStoppedEvent::class.java).findFirst().orElseThrow()
@@ -109,6 +258,7 @@ class TranscriptionSessionLifecycleHandlerIT(
         assertThat(stopped.activeSessionStartedAt).isNull()
     }
 
+    // 회의가 끝나 거절된 것과 세션이 닫혀 거절된 것을 가른다. 화면이 할 말이 다르다
     @Test
     fun `이미 종료된 회의의 READY 세션은 활성화를 거부한다`() {
         val fixture = fixtures.memberWithNote()
@@ -124,8 +274,8 @@ class TranscriptionSessionLifecycleHandlerIT(
         )
 
         assertThatThrownBy {
-            handler.activate(requireNotNull(fixture.user.id), requireNotNull(session.id))
-        }.isInstanceOf(TranscriptionSessionNotActiveException::class.java)
+            handler.attach(requireNotNull(fixture.user.id), requireNotNull(session.id), null)
+        }.isInstanceOf(MeetingAlreadyEndedException::class.java)
 
         val untouched = sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow()
         assertThat(untouched.status).isEqualTo(TranscriptionSessionStatus.READY)
@@ -136,7 +286,7 @@ class TranscriptionSessionLifecycleHandlerIT(
         val fixture = saveStartedFixture()
         val session = saveActiveSession(fixture.note)
 
-        handler.complete(requireNotNull(session.id))
+        handler.complete(requireNotNull(session.id), session.ownerEpoch)
 
         assertThat(findNote(fixture.note).meetingStatus).isEqualTo(MeetingStatus.PAUSED)
         assertThat(findSession(session).status).isEqualTo(TranscriptionSessionStatus.COMPLETED)
@@ -165,7 +315,7 @@ class TranscriptionSessionLifecycleHandlerIT(
         )
 
         assertThatThrownBy {
-            handler.activate(requireNotNull(fixture.user.id), requireNotNull(session.id))
+            handler.attach(requireNotNull(fixture.user.id), requireNotNull(session.id), null)
         }.isInstanceOf(TranscriptionSessionNotActiveException::class.java)
 
         assertThat(findNote(fixture.note).meetingStatus).isEqualTo(MeetingStatus.PAUSED)
@@ -183,7 +333,7 @@ class TranscriptionSessionLifecycleHandlerIT(
         fixture.note.startMeetingBy(requireNotNull(fixture.user.id))
         noteJpaRepository.saveAndFlush(fixture.note)
 
-        handler.complete(requireNotNull(session.id))
+        handler.complete(requireNotNull(session.id), session.ownerEpoch)
 
         assertThat(findNote(fixture.note).meetingStatus).isEqualTo(MeetingStatus.IN_PROGRESS)
         assertThat(findSession(session).status).isEqualTo(TranscriptionSessionStatus.COMPLETED)
@@ -234,7 +384,7 @@ class TranscriptionSessionLifecycleHandlerIT(
                 lockNoteThenSession(fixture.note, session)
                     .interrupt(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, clock.instant())
             },
-            blocked = { handler.complete(requireNotNull(session.id)) },
+            blocked = { handler.complete(requireNotNull(session.id), session.ownerEpoch) },
         )
 
         assertThat(findSession(session).status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
@@ -251,19 +401,19 @@ class TranscriptionSessionLifecycleHandlerIT(
                 lockNoteThenSession(fixture.note, session)
                     .interrupt(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, clock.instant())
             },
-            blocked = { handler.sealAudio(requireNotNull(session.id), 16_000, 16_000, 3, RecordingSeal.COMPLETE) },
+            blocked = { handler.sealAudio(requireNotNull(session.id), 3, 3, 16_000) },
         )
 
         val sealed = findSession(session)
         assertThat(sealed.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
-        assertThat(sealed.audioSamples).isEqualTo(16_000)
+        assertThat(sealed.captureSpanSamples).isEqualTo(16_000)
     }
 
-    /** 조각 시각 갱신은 잠그지 않고 읽는다. 그 읽기와 쓰기 사이에 워치독이 닫으면 닫힌 세션이 되살아난다. */
+    /** 리스 갱신은 잠그지 않고 조건부로 쓴다. 엔티티를 읽어 쓰면 그 사이 닫힌 세션을 되살린다. */
     @Test
-    fun `중단 커밋 전에 읽은 조각 시각 갱신이 닫힌 세션을 되살리지 않는다`() {
+    fun `중단 커밋 전에 시작한 리스 갱신이 닫힌 세션을 되살리지 않는다`() {
         val fixture = saveStartedFixture()
-        val session = saveActiveSession(fixture.note)
+        val session = saveActiveSession(fixture.note, attachedEpochs = 1)
 
         commitBehind(
             transactionManager,
@@ -271,12 +421,76 @@ class TranscriptionSessionLifecycleHandlerIT(
                 lockNoteThenSession(fixture.note, session)
                     .interrupt(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, clock.instant())
             },
-            blocked = { handler.touchChunk(requireNotNull(session.id)) },
+            blocked = { handler.renewLease(requireNotNull(session.id), 1) },
         )
 
         val closed = findSession(session)
         assertThat(closed.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
         assertThat(closed.endedAt).isNotNull()
+    }
+
+    /**
+     * D-25. 창을 넘겨 녹음이 멈추고 [다시 녹음]을 누르면 새 세션이다. 끊긴 동안은 멈춤이 아니라 잃은 시간이라
+     * 회의 축에 남는다 — 안 남기면 끊긴 시간이 축에서도 화면에서도 사라진다.
+     */
+    @Test
+    fun `워치독이 닫은 뒤 다시 녹음하면 새 원점은 리스가 식은 자리이고 그 사이는 UPLOAD 공백이다`() {
+        val fixture = saveStartedFixture()
+        val userId = requireNotNull(fixture.user.id)
+        val startedAt = clock.instant().minusSeconds(300)
+        saveAbandonedWithAudio(fixture, startedAt)
+        closeStale()
+
+        val next = saveReadySession(fixture)
+        val attached = handler.attach(userId, requireNotNull(next.id), "tab-a")
+
+        assertThat(attached.noteOffsetMs).isEqualTo(90_000)
+        val gaps = getNoteTranscript(userId, requireNotNull(fixture.note.id)).gaps
+        val lost = gaps.single { it.kind == AudioGaps.Kind.UPLOAD }
+        assertThat(lost.startedAtMs).isEqualTo(50_000)
+        assertThat(lost.endedAtMs).isEqualTo(90_000)
+    }
+
+    @Test
+    fun `사람이 멈춘 뒤 다시 녹음하면 지금처럼 소리 끝에 이어 붙이고 PAUSE 다`() {
+        val fixture = saveStartedFixture()
+        val userId = requireNotNull(fixture.user.id)
+        val stopped = saveAbandonedWithAudio(fixture, clock.instant().minusSeconds(300))
+        handler.sealAudio(requireNotNull(stopped.id), 499, 499, 800_000)
+        handler.complete(requireNotNull(stopped.id), stopped.ownerEpoch)
+
+        val next = saveReadySession(fixture)
+        val attached = handler.attach(userId, requireNotNull(next.id), "tab-a")
+
+        assertThat(attached.noteOffsetMs).isEqualTo(50_000)
+        val gaps = getNoteTranscript(userId, requireNotNull(fixture.note.id)).gaps
+        assertThat(gaps.map { it.kind }).containsExactly(AudioGaps.Kind.PAUSE)
+    }
+
+    /** 소리 50초. 마지막 리스 갱신이 75초라 90초에 식었다. */
+    private fun saveAbandonedWithAudio(fixture: MemberWithNote, startedAt: java.time.Instant): TranscriptionSession {
+        val session = TranscriptionSession.create(
+            requireNotNull(fixture.note.id),
+            requireNotNull(fixture.user.id),
+            startedAt.plusSeconds(60),
+        )
+        session.activate(startedAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+        session.attach("tab-a", startedAt.plusSeconds(75))
+        sessionJpaRepository.saveAndFlush(session)
+        audioObjectJpaRepository.saveAndFlush(
+            AudioObject.create(
+                transcriptionSessionId = requireNotNull(session.id),
+                objectSeq = 0,
+                s3Key = "audio/abandoned.pcm",
+                bytes = 1_600_000,
+                checksum = "c",
+                firstChunkSeq = 0,
+                lastChunkSeq = 499,
+                captureStartSamples = 0,
+                epoch = 1,
+            ),
+        )
+        return session
     }
 
     private fun lockNoteThenSession(note: Note, session: TranscriptionSession): TranscriptionSession {
@@ -289,12 +503,21 @@ class TranscriptionSessionLifecycleHandlerIT(
         noteJpaRepository.saveAndFlush(it.note)
     }
 
-    private fun saveActiveSession(note: Note, ownerId: String? = null): TranscriptionSession {
+    private fun saveActiveSession(note: Note, ownerId: String? = null, attachedEpochs: Int = 0): TranscriptionSession {
         val session =
             TranscriptionSession.create(requireNotNull(note.id), ownerId, clock.instant().plusSeconds(60))
         session.activate(clock.instant(), 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+        repeat(attachedEpochs) { session.attach(null, clock.instant()) }
         return sessionJpaRepository.saveAndFlush(session)
     }
+
+    private fun saveReadySession(fixture: MemberWithNote): TranscriptionSession = sessionJpaRepository.saveAndFlush(
+        TranscriptionSession.create(
+            requireNotNull(fixture.note.id),
+            requireNotNull(fixture.user.id),
+            clock.instant().plusSeconds(60),
+        ),
+    )
 
     private fun findNote(note: Note): Note = noteJpaRepository.findById(requireNotNull(note.id)).orElseThrow()
 

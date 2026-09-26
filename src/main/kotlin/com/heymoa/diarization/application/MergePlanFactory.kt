@@ -3,6 +3,7 @@ package com.heymoa.diarization.application
 import com.heymoa.diarization.domain.MergePlan
 import com.heymoa.transcription.application.AudioObjectRepository
 import com.heymoa.transcription.application.TranscriptionSessionRepository
+import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
@@ -22,8 +23,8 @@ class MergePlanFactory(
     /** @return 소리가 하나도 없으면 `null`. 조립할 것이 없는 회의다. */
     @Transactional(readOnly = true)
     fun of(noteId: String): MergePlan? {
-        val objectsBySession = audioObjectRepository.findAllByNoteIdOrderByCapture(noteId)
-            .groupBy { it.transcriptionSessionId }
+        val objectsBySession = AudioObject.retain(audioObjectRepository.findAllByNoteIdOrderByCapture(noteId))
+            .groupBy { it.source.transcriptionSessionId }
         val parts = sessionRepository.findAllByNoteIdOrderByStartedAt(noteId).mapNotNull { session ->
             val id = session.id ?: return@mapNotNull null
             MergePlan.Part(
@@ -31,7 +32,13 @@ class MergePlanFactory(
                 // 활성화 전에 죽은 세션은 축에 자리가 없다
                 noteOffsetMs = session.noteOffsetMs ?: return@mapNotNull null,
                 pieces = objectsBySession[id].orEmpty().map {
-                    MergePlan.Piece(it.s3Key, it.captureStartSamples, it.bytes / CaptureContract.BYTES_PER_SAMPLE)
+                    MergePlan.Piece(
+                        s3Key = it.source.s3Key,
+                        captureStartSamples = it.captureStartSamples,
+                        samples = it.samples,
+                        offsetSamples = it.offsetSamples,
+                        objectSamples = it.source.bytes / CaptureContract.BYTES_PER_SAMPLE,
+                    )
                 },
             )
         }

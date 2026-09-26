@@ -9,9 +9,12 @@ enum class TranscriptionSessionEndReason {
     MEETING_ENDED,
 
     /**
-     * 조각이 `staleAfter` 동안 안 와서 워치독이 닫았다. **원인은 주장하지 않는다** — 브라우저가
-     * 끊겼는지, 서버가 죽었는지, 그 사이가 갈렸는지 워치독은 구분할 수 없다.
-     * `CLIENT_DISCONNECTED` 는 `SessionDisconnectEvent` 를 **실제로 받은** 자리에만 쓴다.
+     * 부착의 리스가 끝난 뒤 `abandonAfter` 동안 아무도 다시 안 붙어 워치독(또는 남의 시작)이 닫았다. 같은 탭이
+     * 새로 시작해 옛 세션을 닫은 것도 이것이다 — 그 탭이 떠났다는 뜻이라 사정이 같다.
+     * **원인은 주장하지 않는다** — 브라우저가 떠났는지, 서버가 죽었는지, 그 사이가 갈렸는지 모른다.
+     *
+     * `CLIENT_DISCONNECTED` 는 **새로 생산되지 않는다.** 연결이 끊겨도 세션을 끝내지 않게 되었다.
+     * 그 값을 가진 옛 행이 있어 지우지 않는다.
      */
     HEARTBEAT_TIMEOUT,
 

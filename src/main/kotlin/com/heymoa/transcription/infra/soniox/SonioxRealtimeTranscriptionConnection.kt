@@ -2,16 +2,35 @@ package com.heymoa.transcription.infra.soniox
 
 import java.net.http.WebSocket
 import java.nio.ByteBuffer
-import java.util.concurrent.CompletionException
+import java.time.Duration
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicLong
 
-class SonioxRealtimeTranscriptionConnection internal constructor(private val webSocket: WebSocket) : AutoCloseable {
+class SonioxRealtimeTranscriptionConnection internal constructor(
+    private val webSocket: WebSocket,
+    private val sendTimeout: Duration,
+    private val ledger: AudioLedger,
+) : AutoCloseable {
     /**
      * **binary frame 으로 그대로 보낸다.** base64 로 감싸지 않는다 — 3분의 4로 부풀고,
      * 상행이 이미 266 kbps 다.
      */
     fun sendAudio(audio: ByteArray) {
         send { webSocket.sendBinary(ByteBuffer.wrap(audio), true) }
+        ledger.sent(audio.size.toLong())
     }
+
+    /** 업체가 마지막으로 무엇이든 보낸 뒤로 보낸 오디오 바이트. 연결이 살았는지를 이것으로 본다. */
+    fun unansweredAudioBytes(): Long = ledger.unanswered.get()
+
+    /** 이 스트림에 보낸 오디오 바이트. */
+    fun sentAudioBytes(): Long = ledger.sent.get()
+
+    /** 업체가 오류 아닌 답을 마지막으로 보냈을 때까지 보낸 오디오 바이트. 0 이면 아직 한 번도 안 들었다. */
+    fun answeredAudioBytes(): Long = ledger.answered.get()
 
     /**
      * **소리가 안 갈 때 연결을 붙잡는다.**
@@ -51,14 +70,44 @@ class SonioxRealtimeTranscriptionConnection internal constructor(private val web
         const val KEEPALIVE_MESSAGE = """{"type":"keepalive"}"""
     }
 
-    private fun send(action: () -> java.util.concurrent.CompletableFuture<WebSocket>) {
+    /**
+     * **시한을 둔다.** 업체가 읽기를 멈추면 TCP 창이 찬 뒤로 이 future 는 영영 안 끝나고, 부르는
+     * 쪽은 세션 lock 을 쥔 채 멈춘다. 넘으면 소켓을 버린다 — 반쯤 쓴 프레임 뒤로는 이어 쓸 수 없다.
+     */
+    private fun send(action: () -> CompletableFuture<WebSocket>) {
         try {
-            action().join()
-        } catch (exception: CompletionException) {
+            action().get(sendTimeout.toMillis(), TimeUnit.MILLISECONDS)
+        } catch (exception: TimeoutException) {
+            webSocket.abort()
+            throw SonioxRealtimeTranscriptionException.Connection(
+                "Soniox realtime WebSocket message 전송이 ${sendTimeout.toMillis()}ms 안에 끝나지 않았습니다.",
+                exception,
+            )
+        } catch (exception: ExecutionException) {
             throw SonioxRealtimeTranscriptionException.Connection(
                 "Soniox realtime WebSocket message 전송에 실패했습니다.",
                 exception.cause ?: exception,
             )
         }
     }
+}
+
+/** 보낸 소리와 업체의 답. 연결(보냄)과 수신 리스너(답)가 같이 쓴다. */
+internal class AudioLedger {
+    val sent = AtomicLong()
+
+    /** 마지막 응답 뒤로 보낸 바이트. 업체가 무엇이든 보내면 0 으로 되돌린다. */
+    val unanswered = AtomicLong()
+
+    /** 업체가 오류 아닌 답을 보낸 순간까지 보낸 바이트. */
+    val answered = AtomicLong()
+
+    fun sent(bytes: Long) {
+        sent.addAndGet(bytes)
+        unanswered.addAndGet(bytes)
+    }
+
+    fun alive() = unanswered.set(0)
+
+    fun heard() = answered.set(sent.get())
 }

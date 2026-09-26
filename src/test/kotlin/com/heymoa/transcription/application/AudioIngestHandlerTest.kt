@@ -6,14 +6,15 @@ import com.heymoa.transcription.infra.TranscriptionMetrics
 import com.heymoa.transcription.infra.TranscriptionProperties
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
-import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.mockk.every
 import io.mockk.mockk
+import org.springframework.dao.DataIntegrityViolationException
 import java.security.MessageDigest
 
 /**
- * 소리를 잃는 것은 열화지만 **전사가 멈추는 것은 장애다.** 그래서 이 클래스의 계약은
- * 「S3 가 어떻게 되든 예외를 위로 안 던진다」이고, 그 위에 키 모양 하나가 얹힌다.
+ * ACK 의 근거는 S3 하나다. 그래서 이 클래스의 계약은 「S3 에 올라갔는가를 참·거짓으로 답하고 던지지 않는다」와
+ * 「DB 가 죽어도 그 답이 안 바뀐다」 둘이다.
  */
 class AudioIngestHandlerTest :
     DescribeSpec({
@@ -41,41 +42,83 @@ class AudioIngestHandlerTest :
             val keys = mutableListOf<String>()
             var checksum: String? = null
 
-            override fun put(key: String, audio: ByteArray, checksum: String): AudioObjectStore.PutOutcome {
+            /** 버킷. 키 → (크기, 메타데이터). S3 처럼 checksum 도 메타데이터에 들어간다. */
+            val objects = linkedMapOf<String, Pair<Long, Map<String, String>>>()
+            var listFailure: RuntimeException? = null
+
+            override fun put(
+                key: String,
+                audio: ByteArray,
+                checksum: String,
+                metadata: Map<String, String>,
+            ): AudioObjectStore.PutOutcome {
                 keys += key
                 this.checksum = checksum
                 failure?.let { throw it }
+                objects[key] = audio.size.toLong() to metadata + (AudioObjectStore.CHECKSUM_METADATA_KEY to checksum)
                 return outcome
             }
+
+            override fun list(prefix: String): List<AudioObjectStore.Listed> {
+                listFailure?.let { throw it }
+                return objects.filterKeys { it.startsWith(prefix) }.map { (key, value) ->
+                    AudioObjectStore.Listed(key, value.first)
+                }
+            }
+
+            override fun metadata(key: String): Map<String, String>? = objects[key]?.second
         }
 
-        class FakeRepository(private val failure: RuntimeException? = null) : AudioObjectRepository {
+        class FakeRepository(var failure: RuntimeException? = null) : AudioObjectRepository {
             val saved = mutableListOf<AudioObject>()
+            var saves = 0
 
             override fun save(audioObject: AudioObject): AudioObject {
+                saves++
                 failure?.let { throw it }
                 saved += audioObject
                 return audioObject
             }
 
-            override fun nextObjectSeq(transcriptionSessionId: String) = 0
+            override fun captureOriginSamples(transcriptionSessionId: String) = null
+
+            override fun findAllBySessionId(transcriptionSessionId: String) = saved.toList()
 
             override fun existsByNoteId(noteId: String) = saved.isNotEmpty()
 
-            override fun findAllByNoteIdOrderByCapture(noteId: String) = emptyList<AudioObject>()
+            override fun findAllByNoteIdOrderByCapture(noteId: String) = saved.toList()
         }
 
-        fun handler(store: AudioObjectStore, repository: AudioObjectRepository) =
-            AudioIngestHandler(store, repository, mockk<TranscriptionProperties>(), TranscriptionMetrics())
+        val sessions = mockk<TranscriptionSessionRepository> {
+            every { findNoteIdById(sessionId) } returns noteId
+        }
 
-        describe("조각을 적재하면") {
-            it("올린 뒤에 행을 남긴다") {
+        fun handler(store: AudioObjectStore, repository: AudioObjectRepository) = AudioIngestHandler(
+            store,
+            repository,
+            sessions,
+            mockk<TranscriptionSessionLifecycleHandler>(relaxed = true),
+            mockk<TranscriptionProperties>(),
+            TranscriptionMetrics(),
+        )
+
+        describe("오브젝트를 올리면") {
+            it("에포크와 첫 조각 번호로 키를 정하고, 행은 뒤에서 남긴다") {
                 val store = FakeStore()
                 val repository = FakeRepository()
+                val handler = handler(store, repository)
 
-                val saved = handler(store, repository).ingest(noteId, sessionId, 0, pending()).shouldNotBeNull()
+                handler.put(noteId, sessionId, 2, pending()) shouldBe true
 
-                saved.s3Key shouldBe "notes/$noteId/sessions/$sessionId/000000.pcm"
+                store.keys shouldBe listOf("notes/$noteId/sessions/$sessionId/2-3.pcm")
+                repository.saved.shouldBeEmpty()
+
+                handler.retryPendingRows()
+
+                val saved = repository.saved.single()
+                saved.s3Key shouldBe "notes/$noteId/sessions/$sessionId/2-3.pcm"
+                saved.epoch shouldBe 2
+                saved.objectSeq shouldBe 3
                 saved.checksum shouldBe expectedChecksum
                 saved.bytes shouldBe 4
                 saved.firstChunkSeq shouldBe 3
@@ -85,57 +128,116 @@ class AudioIngestHandlerTest :
                 store.checksum shouldBe expectedChecksum
             }
 
-            // **S3 나열은 문자열 순서다.** 순번을 그대로 쓰면 `10` 이 `9` 보다 앞에 오고,
-            // 접두어로 훑어 조립하는 쪽이 소리를 뒤섞는다
-            it("순번을 0 으로 채워 문자열 순서와 숫자 순서를 맞춘다") {
-                val store = FakeStore()
-                val handler = handler(store, FakeRepository())
-
-                handler.ingest(noteId, sessionId, 9, pending())
-                handler.ingest(noteId, sessionId, 10, pending())
-
-                store.keys shouldBe store.keys.sorted()
-            }
-
-            it("이미 같은 내용이 있으면 재시도로 보고 행을 남긴다") {
+            it("이미 같은 내용이 있으면 재시도로 보고 올린 것으로 친다") {
                 val repository = FakeRepository()
+                val handler = handler(FakeStore(AudioObjectStore.PutOutcome.ALREADY_STORED), repository)
 
-                handler(FakeStore(AudioObjectStore.PutOutcome.ALREADY_STORED), repository)
-                    .ingest(noteId, sessionId, 0, pending())
-                    .shouldNotBeNull()
+                handler.put(noteId, sessionId, 0, pending()) shouldBe true
+                handler.retryPendingRows()
 
                 repository.saved.size shouldBe 1
             }
         }
 
-        describe("적재가 깨지면") {
-            // 같은 키에 다른 바이트가 있다. **행을 남기면 조립이 남의 소리를 읽는다** —
-            // 잃는 쪽이 낫다
-            it("내용이 다른 충돌에는 행을 안 남긴다") {
+        describe("올리기가 깨지면") {
+            // 같은 키에 다른 바이트가 있다. **행을 남기면 조립이 남의 소리를 읽는다** — 잃는 쪽이 낫다
+            it("내용이 다른 충돌은 못 올린 것이다") {
                 val repository = FakeRepository()
+                val handler = handler(FakeStore(AudioObjectStore.PutOutcome.CONFLICT), repository)
 
-                val result = handler(FakeStore(AudioObjectStore.PutOutcome.CONFLICT), repository)
-                    .ingest(noteId, sessionId, 0, pending())
+                handler.put(noteId, sessionId, 0, pending()) shouldBe false
+                handler.retryPendingRows()
 
-                result shouldBe null
                 repository.saved.shouldBeEmpty()
             }
 
-            it("S3 가 던져도 삼킨다 - 소리는 잃어도 전사는 안 멈춘다") {
+            it("S3 가 던지면 못 올린 것이다 - 부르는 쪽이 다시 올린다") {
                 val repository = FakeRepository()
+                val handler = handler(FakeStore(failure = IllegalStateException("S3 죽음")), repository)
 
-                val result = handler(FakeStore(failure = IllegalStateException("S3 죽음")), repository)
-                    .ingest(noteId, sessionId, 0, pending())
+                handler.put(noteId, sessionId, 0, pending()) shouldBe false
+                handler.retryPendingRows()
 
-                result shouldBe null
                 repository.saved.shouldBeEmpty()
             }
+        }
 
-            it("행 저장이 던져도 삼킨다") {
-                val result = handler(FakeStore(), FakeRepository(IllegalStateException("DB 죽음")))
-                    .ingest(noteId, sessionId, 0, pending())
+        // ACK 는 S3 만 보고 나간다. 행은 줄에 있다가 남는데, 그 사이 프로세스가 죽으면 줄이 사라진다
+        describe("행을 남기기 전에 프로세스가 죽으면") {
+            it("S3 에 함께 실은 좌표로 행을 되살린다") {
+                val store = FakeStore()
+                handler(store, FakeRepository()).put(noteId, sessionId, 2, pending()) shouldBe true
+                val repository = FakeRepository()
 
-                result shouldBe null
+                handler(store, repository).reconcileSession(sessionId)
+
+                val saved = repository.saved.single()
+                saved.transcriptionSessionId shouldBe sessionId
+                saved.s3Key shouldBe "notes/$noteId/sessions/$sessionId/2-3.pcm"
+                saved.epoch shouldBe 2
+                saved.objectSeq shouldBe 3
+                saved.firstChunkSeq shouldBe 3
+                saved.lastChunkSeq shouldBe 32
+                saved.captureStartSamples shouldBe 16_000
+                saved.bytes shouldBe 4
+                saved.checksum shouldBe expectedChecksum
+            }
+
+            it("노트 단위로도 되살린다") {
+                val store = FakeStore()
+                handler(store, FakeRepository()).put(noteId, sessionId, 2, pending())
+                val repository = FakeRepository()
+
+                handler(store, repository).reconcileNote(noteId)
+
+                repository.saved.single().s3Key shouldBe "notes/$noteId/sessions/$sessionId/2-3.pcm"
+            }
+
+            it("행이 이미 있는 오브젝트는 다시 남기지 않는다") {
+                val store = FakeStore()
+                val repository = FakeRepository()
+                val handler = handler(store, repository)
+                handler.put(noteId, sessionId, 2, pending())
+                handler.retryPendingRows()
+
+                handler.reconcileSession(sessionId)
+
+                repository.saves shouldBe 1
+            }
+
+            it("S3 목록을 못 읽으면 던지지 않고 넘어간다 - 부르는 쪽은 행만으로 계속한다") {
+                val store = FakeStore().apply { listFailure = IllegalStateException("S3 죽음") }
+
+                handler(store, FakeRepository()).reconcileSession(sessionId)
+            }
+        }
+
+        describe("DB 가 안 되면") {
+            it("올린 것은 올린 것이다 - 행은 DB 가 돌아온 뒤 남긴다") {
+                val repository = FakeRepository(IllegalStateException("DB 죽음"))
+                val handler = handler(FakeStore(), repository)
+
+                handler.put(noteId, sessionId, 0, pending()) shouldBe true
+                handler.retryPendingRows()
+                repository.saved.shouldBeEmpty()
+
+                repository.failure = null
+                handler.retryPendingRows()
+                handler.retryPendingRows()
+
+                repository.saved.size shouldBe 1
+            }
+
+            it("유일 키 위반은 앞선 시도가 이미 남긴 것으로 본다") {
+                val repository = FakeRepository(DataIntegrityViolationException("uk_audio_objects_session_epoch_seq"))
+                val handler = handler(FakeStore(), repository)
+
+                handler.put(noteId, sessionId, 0, pending())
+                handler.retryPendingRows()
+                repository.failure = null
+                handler.retryPendingRows()
+
+                repository.saved.shouldBeEmpty()
             }
         }
     })

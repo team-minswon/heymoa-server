@@ -6,9 +6,10 @@ import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.Id
 import jakarta.persistence.Table
+import java.util.TreeMap
 
 /**
- * S3 에 올라간 30초 조각 하나 (APP-416).
+ * S3 에 올라간 소리 조각 하나 (APP-416).
  *
  * **어디서 잘라도 유효한 PCM 이다.** 오브젝트 하나를 그대로 들으면 소리가 나야 하고, 그래서
  * 캡처가 끊긴 자리에서는 오브젝트도 끊는다 — 안쪽에 공백을 품으면 `bytes ÷ 2` 가 그 오브젝트의
@@ -35,6 +36,9 @@ class AudioObject private constructor(
     /** 캡처 축에서 이 오브젝트가 시작한 자리. 오브젝트 **사이의 빈칸**이 공백이다. */
     @Column(nullable = false)
     val captureStartSamples: Long,
+    /** 이 오브젝트를 쓴 부착의 에포크. 조각 번호 범위가 겹치면 큰 쪽이 이긴다. */
+    @Column(nullable = false)
+    val epoch: Int,
 ) : AuditableEntity() {
     @Id
     @Tsid
@@ -60,6 +64,14 @@ class AudioObject private constructor(
     val captureEndSamples: Long
         get() = captureStartSamples + bytes / CaptureContract.BYTES_PER_SAMPLE
 
+    /** 오브젝트 하나에서 합본이 쓰는 캡처 구간 `[captureStartSamples, captureEndSamples)`. */
+    data class Retained(val source: AudioObject, val captureStartSamples: Long, val captureEndSamples: Long) {
+        val samples: Long get() = captureEndSamples - captureStartSamples
+
+        /** 오브젝트 바이트에서 이 구간이 시작하는 샘플. */
+        val offsetSamples: Long get() = captureStartSamples - source.captureStartSamples
+    }
+
     companion object {
         /**
          * 상태를 셋(`PENDING`·`UPLOADED`·`COMMITTED`)으로 열어 뒀지만 지금 쓰는 것은 하나다.
@@ -76,6 +88,7 @@ class AudioObject private constructor(
             firstChunkSeq: Int,
             lastChunkSeq: Int,
             captureStartSamples: Long,
+            epoch: Int = 0,
         ): AudioObject = AudioObject(
             transcriptionSessionId,
             objectSeq,
@@ -85,6 +98,43 @@ class AudioObject private constructor(
             firstChunkSeq,
             lastChunkSeq,
             captureStartSamples,
+            epoch,
         )
+
+        /**
+         * 합본이 쓸 구간. 두 부착이 같은 조각을 올렸으면 **그 조각만** 큰 에포크에서 쓰고, 옛 오브젝트의 나머지 앞·뒤는
+         * 남긴다. 세션은 들어온 순서, 세션 안은 캡처 순서다.
+         *
+         * 적재가 DB 로 주인을 확인하지 않으므로 밀려난 부착도 S3 에 쓴다. 겹침을 캡처 구간으로 가르는 것은 같은 조각이
+         * 어느 부착으로 와도 브라우저가 찍은 같은 `captureSamples` 를 달고 오기 때문이다 — 조각 번호로 가르는 것과 같고,
+         * 오브젝트 안에서 조각이 어디서 시작하는지 몰라도 된다.
+         */
+        fun retain(objects: List<AudioObject>): List<Retained> =
+            objects.groupBy { it.transcriptionSessionId }.values.flatMap(::retainSession)
+
+        /** 봉인이 세는 두 길이. 소리가 있는 샘플(겹침은 한 번)과 첫 오브젝트 시작부터 끝 오브젝트 끝까지의 캡처 폭. */
+        fun measure(objects: List<AudioObject>): Pair<Long, Long> {
+            val samples = retain(objects).sumOf { it.samples }
+            if (objects.isEmpty()) return samples to 0
+            return samples to objects.maxOf { it.captureEndSamples } - objects.minOf { it.captureStartSamples }
+        }
+
+        private fun retainSession(objects: List<AudioObject>): List<Retained> {
+            val taken = TreeMap<Long, Long>()
+            val retained = mutableListOf<Retained>()
+            for (candidate in objects.sortedByDescending { it.epoch }) {
+                val end = candidate.captureEndSamples
+                var cursor = candidate.captureStartSamples
+                val kept = mutableListOf<Retained>()
+                for ((start, takenEnd) in taken.subMap(taken.floorKey(cursor) ?: cursor, true, end, false)) {
+                    if (start > cursor) kept += Retained(candidate, cursor, start)
+                    cursor = maxOf(cursor, takenEnd)
+                }
+                if (cursor < end) kept += Retained(candidate, cursor, end)
+                kept.forEach { taken[it.captureStartSamples] = it.captureEndSamples }
+                retained += kept
+            }
+            return retained.sortedBy { it.captureStartSamples }
+        }
     }
 }

@@ -38,7 +38,8 @@ class SonioxRealtimeTranscriptionClient(
 
         val codec = SonioxRealtimeMessageCodec(objectMapper)
         val ready = CompletableFuture<Unit>()
-        val listener = Listener(codec, ready, onEvent)
+        val ledger = AudioLedger()
+        val listener = Listener(codec, ready, ledger, onEvent)
         log.debug(
             "Soniox realtime WebSocket 연결 시작: endpointHost={}, model={}, sampleRate={}",
             soniox.endpoint.host,
@@ -74,12 +75,13 @@ class SonioxRealtimeTranscriptionClient(
         // 대가는 잘못된 키 같은 오류가 connect 실패가 아니라 **런타임 Error 이벤트**로 온다는
         // 것이다. 스트림 핸들러의 재연결·실패 경로가 그것을 받는다.
         ready.complete(Unit)
-        return SonioxRealtimeTranscriptionConnection(webSocket)
+        return SonioxRealtimeTranscriptionConnection(webSocket, soniox.sendTimeout, ledger)
     }
 
     private class Listener(
         private val codec: SonioxRealtimeMessageCodec,
         private val ready: CompletableFuture<Unit>,
+        private val ledger: AudioLedger,
         private val onEvent: (SonioxRealtimeTranscriptionEvent) -> Unit,
     ) : WebSocket.Listener {
         private val fragments = StringBuilder()
@@ -90,12 +92,17 @@ class SonioxRealtimeTranscriptionClient(
         }
 
         override fun onText(webSocket: WebSocket, data: CharSequence, last: Boolean): CompletionStage<*>? {
+            // **이벤트가 안 되는 메시지도 센다.** 토큰 없는 진행 보고도 「업체가 살아 있다」는 뜻이다
+            ledger.alive()
             fragments.append(data)
             if (last) {
                 val payload = fragments.toString()
                 fragments.setLength(0)
                 try {
-                    codec.decode(payload).forEach(onEvent)
+                    val events = codec.decode(payload)
+                    // 오류 메시지는 살아 있다는 답이지 소리를 들었다는 답이 아니다
+                    if (events.none { it is SonioxRealtimeTranscriptionEvent.Error }) ledger.heard()
+                    events.forEach(onEvent)
                 } catch (exception: SonioxRealtimeTranscriptionException.Protocol) {
                     protocolFailure(webSocket, exception)
                 }

@@ -71,20 +71,47 @@ class TranscriptionStompControllerApiTest(
     }
 
     @Test
-    fun `같은 전사 세션의 두 번째 STOMP 연결만 거부한다`() {
+    fun `처음 붙으면 에포크 1과 아직 저장된 조각이 없음을 알린다`() {
+        val fixture = fixtures.memberWithNote()
+        val token = accessToken(fixture.user)
+        val sessionId = createSession(fixture.note, token)
+
+        connect(sessionId, token, ALLOWED_ORIGIN).use { socket ->
+            val connected = socket.await("connected")
+
+            assertThat(connected["sessionId"].asString()).isEqualTo(sessionId)
+            assertThat(connected["epoch"].asInt()).isEqualTo(1)
+            assertThat(connected["durableThroughSeq"].asInt()).isEqualTo(-1)
+        }
+    }
+
+    @Test
+    fun `같은 세션에 다시 붙으면 새 부착이 이기고 옛 소켓은 superseded 를 받는다`() {
         val fixture = fixtures.memberWithNote()
         val token = accessToken(fixture.user)
         val sessionId = createSession(fixture.note, token)
         connect(sessionId, token, ALLOWED_ORIGIN).use { first ->
             first.await("connected")
-            connect(sessionId, token, ALLOWED_ORIGIN).use { rejected ->
-                // **거절과 장애를 가른다.** 전에는 둘 다 `STT_CONNECTION_FAILED` 라 화면이
-                // 「업체가 죽었다」로 읽고 재연결을 돌았다 — 재시도해도 같은 거절인데.
+            connect(sessionId, token, ALLOWED_ORIGIN).use { second ->
+                assertThat(second.await("connected")["epoch"].asInt()).isEqualTo(2)
+                assertThat(first.await("superseded")["sessionId"].asString()).isEqualTo(sessionId)
+            }
+        }
+        awaitStatus(sessionId, token, "ACTIVE", null)
+    }
+
+    @Test
+    fun `다른 기기가 리스를 쥔 세션에는 붙지 못한다`() {
+        val fixture = fixtures.memberWithNote()
+        val token = accessToken(fixture.user)
+        val sessionId = createSession(fixture.note, token)
+        connect(sessionId, token, ALLOWED_ORIGIN, clientInstanceId = "laptop").use { first ->
+            first.await("connected")
+            connect(sessionId, token, ALLOWED_ORIGIN, clientInstanceId = "phone").use { rejected ->
                 assertThat(rejected.await("error")["code"].asString()).isEqualTo("SESSION_NOT_CONNECTABLE")
                 assertThat(first.messages).isEmpty()
             }
         }
-        awaitStatus(sessionId, token, "INTERRUPTED", "CLIENT_DISCONNECTED")
     }
 
     @Test
@@ -104,15 +131,14 @@ class TranscriptionStompControllerApiTest(
     }
 
     @Test
-    fun `브라우저 disconnect는 저장된 final을 유지하고 세션을 중단한다`() {
+    fun `브라우저가 끊겨도 세션은 ACTIVE 로 남고 저장된 final 은 그대로다`() {
         val fixture = fixtures.memberWithNote()
         val token = accessToken(fixture.user)
         val sessionId = createSession(fixture.note, token)
-        MockSoniox.server.enqueueTranscript(emptyList(), "저장된 전사")
         val socket = connect(sessionId, token, ALLOWED_ORIGIN)
         socket.await("connected")
         socket.sendAudio(sessionId, byteArrayOf(0, 0))
-        // 브라우저가 확정 시점을 정하지 않는다 (APP-416·417). 업체가 발화 끝을 스스로 낸다
+        awaitSonioxConnection()
         MockSoniox.server.emitTokens(
             mapOf("text" to "저장된 전사", "start_ms" to 0, "end_ms" to 400, "is_final" to true),
             mapOf("text" to "<end>", "start_ms" to 400, "end_ms" to 400, "is_final" to true),
@@ -120,13 +146,14 @@ class TranscriptionStompControllerApiTest(
         val final = socket.await("final")
 
         socket.close()
+        Thread.sleep(300)
 
-        awaitStatus(sessionId, token, "INTERRUPTED", "CLIENT_DISCONNECTED")
+        awaitStatus(sessionId, token, "ACTIVE", null)
         assertThat(segmentJpaRepository.existsById(final["segmentId"].asString())).isTrue()
     }
 
     @Test
-    fun `ElevenLabs failure는 오류 event로 세션을 중단한다`() {
+    fun `업체 오류는 세션을 끝내지 않고 전사만 DEGRADED 로 알린다`() {
         val fixture = fixtures.memberWithNote()
         val token = accessToken(fixture.user)
         val sessionId = createSession(fixture.note, token)
@@ -134,11 +161,18 @@ class TranscriptionStompControllerApiTest(
         connect(sessionId, token, ALLOWED_ORIGIN).use { socket ->
             socket.await("connected")
             socket.sendAudio(sessionId, byteArrayOf(0, 0))
-            MockSoniox.server.emitError(500, "upstream failed")
+            awaitSonioxConnection()
+            MockSoniox.server.emitError(401, "invalid api key", "unauthenticated")
 
-            assertThat(socket.await("error")["code"].asString()).isEqualTo("STT_TRANSCRIPTION_FAILED")
-            awaitStatus(sessionId, token, "INTERRUPTED", "STT_PROVIDER_ERROR")
+            assertThat(socket.await("capture_state")["state"].asString()).isEqualTo("DEGRADED")
+            awaitStatus(sessionId, token, "ACTIVE", null)
         }
+    }
+
+    private fun awaitSonioxConnection() {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+        while (MockSoniox.server.connectionCount() == 0 && System.nanoTime() < deadline) Thread.sleep(20)
+        MockSoniox.server.takeConfig()
     }
 
     private fun createSession(note: Note, token: String): String = given()
@@ -147,8 +181,19 @@ class TranscriptionStompControllerApiTest(
         .then().statusCode(201)
         .extract().path("data.sessionId")
 
-    private fun connect(sessionId: String, token: String?, origin: String): TranscriptionSocket =
-        socketClient.connect(sessionId, token?.let { "${cookieName()}=$it" }, origin)
+    private fun connect(
+        sessionId: String,
+        token: String?,
+        origin: String,
+        clientInstanceId: String? = null,
+    ): TranscriptionSocket = socketClient.connect(
+        sessionId,
+        token?.let {
+            "${cookieName()}=$it"
+        },
+        origin,
+        clientInstanceId,
+    )
 
     private fun awaitStatus(sessionId: String, token: String, status: String, endReason: String?) {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)

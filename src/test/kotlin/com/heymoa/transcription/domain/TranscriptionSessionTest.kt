@@ -13,6 +13,17 @@ class TranscriptionSessionTest :
 
         fun ready() = TranscriptionSession.create("0HZX2K7M9Q4AB", null, expiresAt)
 
+        // 정지 이벤트가 싣는 값이다. 다음 세션의 원점(`sumEndedDurationMs`)과 같아야 화면 시계가 안 튄다
+        it("끝난 세션의 회의 축 끝은 봉인된 캡처 길이로 센다") {
+            val session = ready().also {
+                it.activate(createdAt, 10_000, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+            }
+            session.recordAudio(0, 940_000)
+            session.complete(createdAt.plusSeconds(60))
+
+            session.recordedDurationMsAt(createdAt.plusSeconds(600)) shouldBe 68_750
+        }
+
         describe("전사 세션 상태를 변경하면") {
             it("오디오 선택값 없이 READY 세션을 생성한다") {
                 val session = ready()

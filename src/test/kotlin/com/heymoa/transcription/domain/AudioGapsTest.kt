@@ -22,7 +22,16 @@ class AudioGapsTest :
             anchorAt: Instant = sessionAnchor,
             endedAt: Instant? = null,
             objects: List<AudioGaps.ObjectView> = emptyList(),
-        ) = AudioGaps.SessionView(id, noteOffsetMs, CaptureContract.SAMPLE_RATE, anchorAt, endedAt, objects)
+            lostUntilMs: Long? = null,
+        ) = AudioGaps.SessionView(
+            id,
+            noteOffsetMs,
+            CaptureContract.SAMPLE_RATE,
+            anchorAt,
+            endedAt,
+            objects,
+            lostUntilMs,
+        )
 
         describe("공백 유도는") {
             it("이어진 오브젝트 사이에는 아무것도 만들지 않는다") {
@@ -98,6 +107,38 @@ class AudioGapsTest :
                 )
 
                 AudioGaps.derive(sessions).single().gapId shouldBe AudioGaps.derive(sessions).single().gapId
+            }
+
+            // D-25. 끊겨 닫힌 세션 뒤는 멈춤이 아니다. 화면이 이 구간을 「받아쓰지 못했어요」로 그린다
+            it("버려져 닫힌 세션은 마지막 소리부터 리스가 식은 자리까지를 UPLOAD 로 남긴다") {
+                val abandoned = session(
+                    id = "0HZX2K7M9Q4AB",
+                    endedAt = sessionAnchor.plusSeconds(150),
+                    objects = listOf(audioObject(0, 800_000, 0, 499)),
+                    lostUntilMs = 90_000,
+                )
+                val next =
+                    session(id = "0HZX2K7M9Q4AC", noteOffsetMs = 90_000, anchorAt = sessionAnchor.plusSeconds(200))
+
+                val gaps = AudioGaps.derive(listOf(abandoned, next))
+
+                val lost = gaps.single { it.kind == AudioGaps.Kind.UPLOAD }
+                lost.startedAtMs shouldBe 50_000
+                lost.endedAtMs shouldBe 90_000
+                lost.startedAt shouldBe sessionAnchor.plusSeconds(50)
+                lost.endedAt shouldBe sessionAnchor.plusSeconds(90)
+            }
+
+            it("사람이 멈춘 세션 뒤는 지금처럼 PAUSE 점 하나다") {
+                val stopped = session(
+                    id = "0HZX2K7M9Q4AB",
+                    endedAt = sessionAnchor.plusSeconds(50),
+                    objects = listOf(audioObject(0, 800_000, 0, 499)),
+                )
+                val next =
+                    session(id = "0HZX2K7M9Q4AC", noteOffsetMs = 50_000, anchorAt = sessionAnchor.plusSeconds(200))
+
+                AudioGaps.derive(listOf(stopped, next)).single().kind shouldBe AudioGaps.Kind.PAUSE
             }
 
             it("소리를 안 남긴 세션은 공백을 안 만든다") {

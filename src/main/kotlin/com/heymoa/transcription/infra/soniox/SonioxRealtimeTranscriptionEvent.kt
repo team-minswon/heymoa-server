@@ -38,8 +38,14 @@ sealed interface SonioxRealtimeTranscriptionEvent {
         val retryable: Boolean get() = type in RETRYABLE_TYPES
 
         companion object {
-            /** 유휴 타임아웃 · 스트림 상한 도달 · 일시 장애. 셋 다 문서가 재시도를 지시한다. */
-            val RETRYABLE_TYPES = setOf("request_timeout", "max_duration_reached", "service_unavailable")
+            /**
+             * 유휴 타임아웃 · 스트림 상한 도달 · 일시 장애 · 업체 내부 오류. 문서가 재시도를 지시하거나 허용한다.
+             *
+             * **`limit_exceeded`(429) 는 넣지 않는다.** 동시 스트림·분당 요청 한도라 곧바로 다시 열면
+             * 요청만 늘고 자리는 안 난다. 재연결에 대기가 없으므로 세 번 연달아 두드리고 죽는다.
+             */
+            val RETRYABLE_TYPES =
+                setOf("request_timeout", "max_duration_reached", "service_unavailable", "internal_error")
         }
     }
 

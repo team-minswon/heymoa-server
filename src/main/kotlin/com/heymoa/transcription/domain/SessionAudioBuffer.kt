@@ -12,18 +12,15 @@ import java.time.Instant
  * 자르는 이유가 둘이다.
  *
  * ```
- * 시간이 됐다      flushInterval 이 지났다        → 오브젝트가 30초를 안 넘는다
+ * 시간이 됐다      flushInterval 이 지났다        → 크래시 유실이 이 간격에 묶인다
+ * 커졌다          flushBytes 에 닿았다           → 오브젝트 하나가 너무 크지 않다
  * 소리가 끊겼다    captureSamples 가 뛰었다        → 오브젝트가 공백을 안 품는다
  * ```
  *
  * 둘째가 없으면 오브젝트 하나에 「10초 소리 + 20초 공백 + 10초 소리」가 들어가고, 그러면
  * `bytes ÷ 2` 가 그 오브젝트의 길이라는 전제가 깨진다. 공백 유도가 통째로 그 전제 위에 있다.
  */
-class SessionAudioBuffer(
-    private val limitBytes: Long,
-    private val flushInterval: Duration,
-    private val captureJumpThresholdSamples: Long,
-) {
+class SessionAudioBuffer(private val flushBytes: Long, private val flushInterval: Duration) {
     /** 낼 준비가 된 오브젝트 하나. 바이트는 이미 이어 붙었다. */
     data class PendingObject(
         val captureStartSamples: Long,
@@ -54,8 +51,6 @@ class SessionAudioBuffer(
     data class AppendResult(
         /** 지금 올려야 하는 오브젝트. 없으면 아직 모으는 중이다. */
         val ready: PendingObject?,
-        /** 상한에 걸려 버린 조각 수. 0 이 아니면 그 자리가 `UPLOAD` 공백이 된다. */
-        val droppedChunks: Int,
     )
 
     private class Chunk(val chunkSeq: Int, val captureSamples: Long, val audio: ByteArray)
@@ -70,11 +65,14 @@ class SessionAudioBuffer(
         require(audio.isNotEmpty()) { "빈 조각은 버퍼에 넣지 않습니다." }
 
         // 캡처가 끊겼으면 **이 조각을 넣기 전에** 자른다. 넣고 자르면 공백이 오브젝트 안에 들어간다.
-        val jumped = chunks.isNotEmpty() && jumpSamples(captureSamples) >= captureJumpThresholdSamples
+        // 한 샘플도 봐주지 않는다 — 브라우저는 좌표를 정확히 나르므로 어긋남은 곧 빈 소리이고, 합본이 그만큼 당긴다
+        // 번호가 건너뛰어도 자른다. 오브젝트의 [first..last] 가 그 사이 번호를 전부 담는다는 것을 ACK 가 믿는다
+        val jumped = chunks.isNotEmpty() &&
+            (captureSamples != expectedNextCaptureSamples() || chunkSeq != chunks.last().chunkSeq + 1)
         if (jumped) {
             val ready = take()
             open(chunkSeq, captureSamples, audio, now)
-            return AppendResult(ready, droppedChunks = 0)
+            return AppendResult(ready)
         }
 
         if (chunks.isEmpty()) {
@@ -84,11 +82,14 @@ class SessionAudioBuffer(
             pendingBytes += audio.size
         }
 
-        val dropped = evictToLimit()
+        val due = pendingBytes >= flushBytes || Duration.between(requireNotNull(openedAt), now) >= flushInterval
+        return AppendResult(if (due) take() else null)
+    }
 
-        val elapsed = Duration.between(requireNotNull(openedAt), now)
-        val ready = if (elapsed >= flushInterval) take() else null
-        return AppendResult(ready, dropped)
+    /** 조각이 안 와도 간격이 지났으면 낸다. 넣을 때만 보면 조각이 끊긴 뒤의 마지막 몇 초가 영영 안 나간다. */
+    fun takeIfDue(now: Instant): PendingObject? {
+        val opened = openedAt ?: return null
+        return if (Duration.between(opened, now) >= flushInterval) take() else null
     }
 
     /** 남은 것을 강제로 낸다. 종료·중단 경로가 쓴다. 없으면 `null`. */
@@ -104,28 +105,10 @@ class SessionAudioBuffer(
         return last.captureSamples + MeetingAxis.samplesOf(last.audio.size.toLong())
     }
 
-    /** 뒤로 가는 것도 점프로 친다. 정상 흐름에는 없지만, 있으면 그 오브젝트는 이미 이상하다. */
-    private fun jumpSamples(captureSamples: Long): Long = Math.abs(captureSamples - expectedNextCaptureSamples())
-
     private fun open(chunkSeq: Int, captureSamples: Long, audio: ByteArray, now: Instant) {
         chunks.addLast(Chunk(chunkSeq, captureSamples, audio))
         pendingBytes = audio.size.toLong()
         openedAt = now
-    }
-
-    /**
-     * 상한을 넘으면 **앞에서부터** 버린다.
-     *
-     * 뒤에서 버리면 방금 온 소리를 버리는 것이라 더 나쁘고, 통째로 버리면 상한 근처에서
-     * 2.5분이 한 번에 사라진다. 앞에서 버리면 남는 것이 여전히 연속이라 오브젝트가 성립한다.
-     */
-    private fun evictToLimit(): Int {
-        var dropped = 0
-        while (pendingBytes > limitBytes && chunks.size > 1) {
-            pendingBytes -= chunks.removeFirst().audio.size
-            dropped++
-        }
-        return dropped
     }
 
     private fun take(): PendingObject {

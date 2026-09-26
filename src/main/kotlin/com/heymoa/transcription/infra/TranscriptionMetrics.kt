@@ -38,11 +38,7 @@ class TranscriptionMetrics {
         registry.timer("transcription.session.duration", "result", "interrupted").record(duration)
     }
 
-    fun commit() = registry.counter("transcription.commit").increment()
-
     fun transcriptFailed() = registry.counter("transcription.transcript.failed").increment()
-
-    fun stopDrainTimeout() = registry.counter("transcription.stop.drain.timeout").increment()
 
     fun audioReceived(bytes: Int) {
         registry.counter("transcription.audio.bytes").increment(bytes.toDouble())
@@ -59,17 +55,9 @@ class TranscriptionMetrics {
     /** 적재에 실패했다. 전사는 계속되지만 그 구간의 소리가 없다. */
     fun audioObjectFailed() = registry.counter("transcription.audio.object.failure").increment()
 
-    /** 버퍼 상한에 걸려 버린 조각. 그 자리가 `UPLOAD` 공백이 된다. */
-    fun audioChunksDropped(chunks: Int) =
-        registry.counter("transcription.audio.chunk.dropped").increment(chunks.toDouble())
-
     fun providerReconnectSucceeded() = registry.counter("transcription.provider.reconnect.success").increment()
 
     fun providerReconnectFailed() = registry.counter("transcription.provider.reconnect.failure").increment()
-
-    fun providerReady(duration: Duration) = registry.timer("transcription.provider.ready").record(duration)
-
-    fun firstPartial(duration: Duration) = registry.timer("transcription.partial.first").record(duration)
 
     fun completedLatency(duration: Duration) = registry.timer("transcription.completed.latency").record(duration)
 

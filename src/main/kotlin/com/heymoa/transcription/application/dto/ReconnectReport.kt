@@ -1,0 +1,37 @@
+package com.heymoa.transcription.application.dto
+
+/**
+ * 브라우저가 connect 헤더로 알린 이번 부착의 사정. **로그에만 쓴다** — 판정에 쓰지 않는다.
+ * 믿을 수 없는 값이라 읽는 쪽(STOMP 컨트롤러)이 범위를 거르고, 못 믿으면 [ReconnectReason.UNKNOWN] 이나 `null` 이다.
+ */
+data class ReconnectReport(val reason: ReconnectReason, val disconnectedMs: Long?, val pendingChunks: Int?) {
+    companion object {
+        val INITIAL = ReconnectReport(ReconnectReason.INITIAL, null, null)
+    }
+}
+
+/** 전선 값은 소문자 이름이다(`socket_closed`). 로그의 `reason=` 도 이 값이다. */
+enum class ReconnectReason {
+    INITIAL,
+    SOCKET_CLOSED,
+    NO_RECEIVE,
+    SEND_STALLED,
+    SERVER_REATTACH,
+    BUFFER_FULL,
+    STORE_INCOMPLETE,
+    ONLINE,
+
+    /** 헤더가 왔는데 모르는 값이다. */
+    UNKNOWN,
+    ;
+
+    val wire: String get() = name.lowercase()
+
+    companion object {
+        /** 없으면 [INITIAL], 모르는 값이면 [UNKNOWN]. */
+        fun parse(raw: String?): ReconnectReason {
+            if (raw.isNullOrBlank()) return INITIAL
+            return entries.firstOrNull { it != UNKNOWN && it.wire == raw } ?: UNKNOWN
+        }
+    }
+}

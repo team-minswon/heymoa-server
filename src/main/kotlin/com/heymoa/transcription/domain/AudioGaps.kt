@@ -9,10 +9,14 @@ import java.time.Instant
  * **표가 없다.** 셋 다 세션과 오브젝트에서 나온다 — 저장하면 두 곳이 갈리고, 갈리면 어느 쪽이
  * 맞는지 아무도 모른다.
  *
+ * **예외는 전사 공백 하나다**([TranscriptGap], D-15). 소리는 있는데 글자가 빈 자리는 침묵과 구분되지 않아
+ * 오브젝트에서도 발화에서도 유도할 수 없으므로 그것만 표로 남긴다.
+ *
  * ```
  * PAUSE    세션 사이                       회의 축에서 제외라 점이다
  * CAPTURE  chunk_seq 는 이어지는데 위치가 뛰었다   브라우저가 소리를 못 잡았다
  * UPLOAD   chunk_seq 에 구멍이 있다           서버까지 못 왔다
+ *          끊겨 버려진 세션의 꼬리               마지막 소리 뒤 리스가 식을 때까지 (D-25)
  * ```
  *
  * **겹침을 허용한다.** 캡처가 끊기면 업로드도 끊긴다 — 서버가 미리 합치면 어느 원인이었는지가
@@ -39,6 +43,8 @@ object AudioGaps {
         val endedAt: Instant?,
         /** 캡처 순서로. 비어 있으면 이 세션은 소리를 안 남겼다. */
         val objects: List<ObjectView>,
+        /** 끊겨 버려진 세션이 회의 축에서 끝나는 자리. 마지막 소리부터 여기까지가 잃은 구간이다. 아니면 null. */
+        val lostUntilMs: Long? = null,
     ) {
         /**
          * 캡처 축의 원점. **0 이 아니다** — AudioWorklet 의 `currentFrame` 은 컨텍스트가 만들어진
@@ -59,6 +65,7 @@ object AudioGaps {
         sessions.forEachIndexed { index, session ->
             if (index > 0) pauseGap(sessions[index - 1], session)?.let(gaps::add)
             gaps += captureGaps(session)
+            lostTail(session)?.let(gaps::add)
         }
         return gaps.sortedWith(compareBy({ it.startedAtMs }, { it.gapId }))
     }
@@ -99,6 +106,23 @@ object AudioGaps {
                 endedAt = session.anchorAt.plus(elapsed(endSamples, session.sampleRate)),
             )
         }
+    }
+
+    /** 번호로는 안 보인다 — 끊긴 뒤의 조각은 오지 않았다. 그래서 세션이 버려진 자리에서 유도한다. */
+    private fun lostTail(session: SessionView): Gap? {
+        val lostUntilMs = session.lostUntilMs ?: return null
+        val origin = session.captureOriginSamples
+        val startSamples = if (origin == null) 0 else session.objects.maxOf { it.captureEndSamples } - origin
+        val startedAtMs = MeetingAxis.toMeetingMs(startSamples, session.sampleRate, session.noteOffsetMs)
+        if (lostUntilMs <= startedAtMs) return null
+        return Gap(
+            gapId = gapId(Kind.UPLOAD, session.sessionId, startSamples),
+            kind = Kind.UPLOAD,
+            startedAtMs = startedAtMs,
+            endedAtMs = lostUntilMs,
+            startedAt = session.anchorAt.plus(elapsed(startSamples, session.sampleRate)),
+            endedAt = session.anchorAt.plusMillis(lostUntilMs - session.noteOffsetMs),
+        )
     }
 
     private fun elapsed(samples: Long, sampleRate: Int): Duration =

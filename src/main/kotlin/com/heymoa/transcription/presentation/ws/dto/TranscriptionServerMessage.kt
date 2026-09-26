@@ -1,5 +1,6 @@
 package com.heymoa.transcription.presentation.ws.dto
 
+import com.fasterxml.jackson.annotation.JsonInclude
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 
 /**
@@ -13,8 +14,17 @@ import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 sealed interface TranscriptionServerMessage {
     val type: TranscriptionServerMessageType
 
-    data class Connected(val sessionId: String) : TranscriptionServerMessage {
+    data class Connected(val sessionId: String, val epoch: Int, val durableThroughSeq: Int) :
+        TranscriptionServerMessage {
         override val type = TranscriptionServerMessageType.CONNECTED
+    }
+
+    data class Reattach(val delayMs: Int, val reason: String) : TranscriptionServerMessage {
+        override val type = TranscriptionServerMessageType.REATTACH
+    }
+
+    data class Superseded(val sessionId: String) : TranscriptionServerMessage {
+        override val type = TranscriptionServerMessageType.SUPERSEDED
     }
 
     data class Partial(val utteranceId: String, val confirmedText: String, val pendingText: String) :
@@ -46,13 +56,22 @@ sealed interface TranscriptionServerMessage {
         override val type = TranscriptionServerMessageType.COMPLETED
     }
 
-    data class Error(val code: TranscriptionErrorCode, val message: String) : TranscriptionServerMessage {
+    data class Error(
+        val code: TranscriptionErrorCode,
+        val message: String,
+        /** 까닭이 없는 오류에는 키가 없다(null 과 다르다). */
+        @field:JsonInclude(JsonInclude.Include.NON_NULL) val reason: String? = null,
+    ) : TranscriptionServerMessage {
         override val type = TranscriptionServerMessageType.ERROR
     }
 
     companion object {
         fun from(event: TranscriptionStreamEvent): TranscriptionServerMessage = when (event) {
-            is TranscriptionStreamEvent.Connected -> Connected(event.sessionId)
+            is TranscriptionStreamEvent.Connected -> Connected(event.sessionId, event.epoch, event.durableThroughSeq)
+
+            is TranscriptionStreamEvent.Reattach -> Reattach(event.delayMs, event.reason)
+
+            is TranscriptionStreamEvent.Superseded -> Superseded(event.sessionId)
 
             is TranscriptionStreamEvent.Partial -> Partial(
                 utteranceId = event.utteranceId,
@@ -76,7 +95,11 @@ sealed interface TranscriptionServerMessage {
 
             is TranscriptionStreamEvent.Completed -> Completed(event.sessionId)
 
-            is TranscriptionStreamEvent.Error -> Error(TranscriptionErrorCode.from(event.code), event.message)
+            is TranscriptionStreamEvent.Error -> Error(
+                TranscriptionErrorCode.from(event.code),
+                event.message,
+                event.reason?.name,
+            )
         }
     }
 }

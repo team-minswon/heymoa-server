@@ -11,11 +11,8 @@ class SessionAudioBufferTest :
         val startedAt = Instant.parse("2026-08-18T10:00:00Z")
         val bytesPerSecond = CaptureContract.SAMPLE_RATE * CaptureContract.BYTES_PER_SAMPLE
 
-        fun buffer(
-            limitBytes: Long = 5L * 1024 * 1024,
-            flushInterval: Duration = Duration.ofSeconds(30),
-            jumpSamples: Long = 3_200,
-        ) = SessionAudioBuffer(limitBytes, flushInterval, jumpSamples)
+        fun buffer(flushBytes: Long = 5L * 1024 * 1024, flushInterval: Duration = Duration.ofSeconds(30)) =
+            SessionAudioBuffer(flushBytes, flushInterval)
 
         describe("오디오 버퍼는") {
             it("간격이 지나기 전에는 아무것도 내지 않는다") {
@@ -53,25 +50,50 @@ class SessionAudioBufferTest :
                 checkNotNull(buf.drain()).captureStartSamples shouldBe 1_600 + 16_000
             }
 
-            it("임계보다 작은 흔들림으로는 안 자른다") {
-                val buf = buffer(jumpSamples = 3_200)
-                buf.append(0, 0, ByteArray(3_200), startedAt)
+            // 브라우저는 조각을 캡처 좌표 그대로 나른다. 한 샘플이라도 어긋나면 그 사이는 실제로 빈 소리다 —
+            // 품으면 합본이 구멍 뒤를 그만큼 당겨 화자 라벨이 전사와 어긋난다 (분석/05 원칙 2).
+            it("조각 하나만 빠져도 그 자리에서 자른다") {
+                listOf(1L, 1_600L, 3_199L).forEach { hole ->
+                    val buf = buffer()
+                    buf.append(0, 0, ByteArray(3_200), startedAt)
 
-                buf.append(1, 1_600 + 3_199, ByteArray(3_200), startedAt.plusSeconds(1)).ready.shouldBeNull()
+                    val cut = buf.append(1, 1_600 + hole, ByteArray(3_200), startedAt.plusSeconds(1)).ready
+
+                    checkNotNull(cut) { "구멍 ${hole}샘플을 품었습니다" }.lastChunkSeq shouldBe 0
+                    checkNotNull(buf.drain()).captureStartSamples shouldBe 1_600 + hole
+                }
             }
 
-            it("상한을 넘으면 앞에서부터 버리고 남은 것은 여전히 연속이다") {
-                val buf = buffer(limitBytes = 6_400)
+            // 오브젝트의 [first..last] 는 그 사이 번호를 전부 담는다는 뜻이다. 이어진 끝(ACK·durable)과
+            // 에포크 겹침 판정이 그 뜻을 믿는다
+            it("번호가 건너뛰면 캡처가 이어져도 자른다") {
+                val buf = buffer()
                 buf.append(0, 0, ByteArray(3_200), startedAt)
-                buf.append(1, 1_600, ByteArray(3_200), startedAt)
 
-                val result = buf.append(2, 3_200, ByteArray(3_200), startedAt)
+                val cut = buf.append(2, 1_600, ByteArray(3_200), startedAt.plusSeconds(1)).ready
 
-                result.droppedChunks shouldBe 1
-                val rest = checkNotNull(buf.drain())
-                rest.firstChunkSeq shouldBe 1
-                rest.captureStartSamples shouldBe 1_600
-                rest.audio.size shouldBe 6_400
+                checkNotNull(cut).lastChunkSeq shouldBe 0
+                checkNotNull(buf.drain()).firstChunkSeq shouldBe 2
+            }
+
+            it("모은 바이트가 상한에 닿으면 간격 전에도 낸다") {
+                val buf = buffer(flushBytes = 6_400)
+                buf.append(0, 0, ByteArray(3_200), startedAt).ready.shouldBeNull()
+
+                val ready = checkNotNull(buf.append(1, 1_600, ByteArray(3_200), startedAt).ready)
+
+                ready.audio.size shouldBe 6_400
+                ready.lastChunkSeq shouldBe 1
+                buf.drain().shouldBeNull()
+            }
+
+            // 조각이 끊겨도 5초 안에 올라가야 크래시 유실이 5초에 묶인다. 넣을 때만 보면 마지막 조각이 영영 안 나간다
+            it("조각이 안 와도 간격이 지나면 시계만으로 낸다") {
+                val buf = buffer(flushInterval = Duration.ofSeconds(5))
+                buf.append(0, 0, ByteArray(3_200), startedAt)
+
+                buf.takeIfDue(startedAt.plusSeconds(4)).shouldBeNull()
+                checkNotNull(buf.takeIfDue(startedAt.plusSeconds(5))).lastChunkSeq shouldBe 0
             }
 
             it("빈 버퍼를 강제로 내면 아무것도 안 나온다") {

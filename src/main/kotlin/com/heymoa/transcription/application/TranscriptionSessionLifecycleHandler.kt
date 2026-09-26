@@ -1,5 +1,6 @@
 package com.heymoa.transcription.application
 
+import com.heymoa.analysis.application.exception.MeetingAlreadyEndedException
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.event.NoteAudioSealedAfterMeetingEndEvent
@@ -8,19 +9,26 @@ import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.RecordingSeal
-import com.heymoa.transcription.application.dto.ActivatedTranscriptionSession
-import com.heymoa.transcription.application.dto.TranscriptionSessionResult
+import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
+import com.heymoa.transcription.application.dto.LeaseState
 import com.heymoa.transcription.application.exception.NotSessionOwnerException
+import com.heymoa.transcription.application.exception.SessionHeldByAnotherDeviceException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
+import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
+import com.heymoa.transcription.domain.ChunkSeqCoverage
+import com.heymoa.transcription.domain.MeetingAxis
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
+import org.slf4j.LoggerFactory
+import org.slf4j.event.Level
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
+import java.time.Instant
 
 @Component
 class TranscriptionSessionLifecycleHandler(
@@ -29,41 +37,59 @@ class TranscriptionSessionLifecycleHandler(
     private val clock: Clock,
     private val eventPublisher: ApplicationEventPublisher,
     private val noteRepository: NoteRepository,
+    private val audioObjectRepository: AudioObjectRepository,
+    private val segmentRepository: TranscriptSegmentRepository,
 ) {
-    @Transactional(readOnly = true)
-    fun requireConnectable(userId: String, sessionId: String): String {
-        val session = sessionRepository.findById(sessionId)
-            ?: throw TranscriptionSessionNotFoundException()
-        noteAccessHandler.requireNoteMember(userId, session.noteId)
-        requireSessionOwner(session, userId)
-        if (session.status != TranscriptionSessionStatus.READY) {
-            throw TranscriptionSessionNotActiveException()
-        }
-        return session.noteId
-    }
+    private val log = LoggerFactory.getLogger(javaClass)
 
+    /**
+     * 세션에 부착한다. READY 면 활성화하고, ACTIVE 면 **에포크를 올려 옛 부착을 밀어낸다** — 옛 주인이
+     * 살았든 죽었든 즉시다. 다른 기기가 리스를 쥐고 있을 때만 거절한다.
+     *
+     * 잠그는 순서는 다른 경로와 같은 `회의 → 세션` 이다.
+     */
     @Transactional(noRollbackFor = [TranscriptionSessionNotActiveException::class])
-    fun activate(userId: String, sessionId: String): ActivatedTranscriptionSession {
+    fun attach(userId: String, sessionId: String, clientInstanceId: String?): AttachedTranscriptionSession {
         val noteId = sessionRepository.findNoteIdById(sessionId)
             ?: throw TranscriptionSessionNotFoundException()
         val note = noteAccessHandler.requireNoteMemberForUpdate(userId, noteId)
         val session = sessionRepository.findByIdForUpdate(sessionId)
             ?: throw TranscriptionSessionNotFoundException()
         requireSessionOwner(session, userId)
+        // 끊긴 사이 남이 회의를 끝냈다. 닫힌 세션과 가른다 — 화면이 「회의가 끝나 남은 소리를 못 올렸어요」를 말한다
         if (note.meetingStatus == MeetingStatus.ENDED) {
-            throw TranscriptionSessionNotActiveException()
-        }
-        if (session.status != TranscriptionSessionStatus.READY) {
-            throw TranscriptionSessionNotActiveException()
+            throw MeetingAlreadyEndedException()
         }
         val now = clock.instant()
+        when (session.status) {
+            TranscriptionSessionStatus.READY -> activate(note, session, now)
+
+            TranscriptionSessionStatus.ACTIVE -> if (session.heldByAnotherDevice(clientInstanceId, now)) {
+                throw SessionHeldByAnotherDeviceException()
+            }
+
+            else -> throw TranscriptionSessionNotActiveException()
+        }
+        session.attach(clientInstanceId, now)
+        return AttachedTranscriptionSession(
+            sessionId = sessionId,
+            noteId = noteId,
+            epoch = session.ownerEpoch,
+            noteOffsetMs = session.noteOffsetMs ?: 0,
+            durableThroughSeq = ChunkSeqCoverage.throughSeqOf(audioObjectRepository.findAllBySessionId(sessionId)),
+            captureOriginSamples = audioObjectRepository.captureOriginSamples(sessionId),
+            transcribedThroughMs = segmentRepository.maxEndedAtMs(sessionId),
+            startedAt = session.startedAt,
+        )
+    }
+
+    private fun activate(note: Note, session: TranscriptionSession, now: Instant) {
+        val noteId = session.noteId
+        val sessionId = requireNotNull(session.id)
         if (session.isReadyExpired(now)) {
             session.interrupt(TranscriptionSessionEndReason.READY_TIMEOUT, now)
             note.pauseMeeting()
-            // **여기서 아무 이벤트도 안 나가던 자리다.** `noRollbackFor` 라 이 상태 변경은
-            // 커밋되는데, 노트가 IN_PROGRESS → PAUSED 로 바뀐 것을 아무도 모른다. 소켓을 못 연
-            // 그 브라우저는 예외를 받아서 알지만, **같은 노트를 보고 있는 다른 사람들은
-            // 30초 폴링이 돌 때까지 회의가 진행 중인 줄 안다.**
+            // `noRollbackFor` 라 이 상태 변경은 커밋된다. 같은 노트를 보는 다른 사람들도 알아야 한다.
             eventPublisher.publishEvent(
                 NoteRecordingStoppedEvent(
                     noteId,
@@ -80,19 +106,17 @@ class TranscriptionSessionLifecycleHandler(
         // 저장하는 모든 발화가 같은 원점을 쓴다.
         session.activate(
             now,
-            sessionRepository.sumEndedDurationMs(session.noteId),
+            sessionRepository.sumEndedDurationMs(noteId),
             CaptureContract.SAMPLE_RATE,
             CaptureContract.CHANNEL_COUNT,
         )
-        // 이 값의 기존 정의가 `min(전사 세션의 startedAt)` 이었다. 컬럼으로 올렸으니 같은
-        // 자리에서 찍는다 — 그래야 조회와 이벤트가 같은 값을 말한다.
         if (note.meetingStartedAt == null) {
-            note.markMeetingStartedAt(sessionRepository.findEarliestStartedAt(session.noteId) ?: now)
+            note.markMeetingStartedAt(sessionRepository.findEarliestStartedAt(noteId) ?: now)
         }
         eventPublisher.publishEvent(
             NoteRecordingStartedEvent(
-                session.noteId,
-                requireNotNull(session.id),
+                noteId,
+                sessionId,
                 note.meetingStatus,
                 note.meetingStartedAt,
                 // 이 세션은 방금 열렸다 — 길이는 앞선 세션들의 합 그대로다.
@@ -100,7 +124,6 @@ class TranscriptionSessionLifecycleHandler(
                 now,
             ),
         )
-        return ActivatedTranscriptionSession.from(session)
     }
 
     /**
@@ -123,59 +146,121 @@ class TranscriptionSessionLifecycleHandler(
     }
 
     /**
-     * 워치독이 읽는 시각을 남긴다. 스트림 핸들러가 눌러서 부른다.
-     *
-     * 잠그지 않는 대신 **ACTIVE 인 행만** 갱신한다. 엔티티를 읽어 쓰면 읽기와 쓰기 사이에
-     * 워치독이 닫은 세션을 스냅샷의 ACTIVE 로 되돌린다.
-     *
-     * 그래서 **갱신된 행이 0이면 그 세션은 이미 닫힌 것**이고, 이 값이 스트림이 스스로 접는
-     * 근거가 된다. 회의 종료가 세션을 닫게 되면서 「DB 는 닫혔는데 오디오는 계속 나가는」
-     * 상태가 처음으로 가능해졌는데, 그것을 알 길이 이미 도는 이 갱신 안에 있었다 — 조회가 안 는다.
+     * 부착이 5초마다 부른다. 잠그지 않고 **이 에포크가 주인인 ACTIVE 행만** 민다 — 엔티티를 읽어 쓰면
+     * 그 사이 닫힌 세션을 되살린다. 못 밀었으면 왜 못 밀었는지를 가른다.
      */
     @Transactional
-    fun touchChunk(sessionId: String): Boolean = sessionRepository.touchChunk(sessionId, clock.instant())
-
-    @Transactional(readOnly = true)
-    fun isActive(sessionId: String): Boolean = sessionRepository.isActive(sessionId)
+    fun renewLease(sessionId: String, epoch: Int): LeaseState {
+        val now = clock.instant()
+        if (sessionRepository.renewLease(sessionId, epoch, now, now.plus(TranscriptionSession.LEASE_TTL))) {
+            return LeaseState.HELD
+        }
+        return if (sessionRepository.isActive(sessionId)) LeaseState.SUPERSEDED else LeaseState.CLOSED
+    }
 
     /**
      * 세션의 소리 길이와 **봉인 도장**을 굳힌다 (APP-416·417). **종료 직전에** 부른다.
      *
-     * 상태를 안 바꾼다 — 종료는 [complete]·[interrupt] 가 한다. 둘로 나눈 이유는 중단 경로가
-     * 여럿이라 그 전부에 길이를 끼워 넣으면 한 곳을 빠뜨리기 때문이다.
+     * 소리 길이는 **행에서 센다.** 한 세션에 부착이 여럿일 수 있어 스트림 하나의 셈으로는 모자란다.
+     * [captureSpanHint] 는 부르는 부착이 받은 캡처 길이다 — 적재가 꺼졌거나 행이 늦을 때 길이를 지킨다.
+     * 행과 [durableThroughSeq](부르는 부착이 확인한 저장 끝)로 센 **빈칸 없이 이어진 끝**이 브라우저가 말한
+     * [finalChunkSeq] 에 닿았으면 `COMPLETE` 다. 받은 최대로 세면 빈칸을 건넌다.
      *
-     * 이미 끝난 세션이면 조용히 넘어간다. 워치독이 먼저 닫은 뒤 이 호출이 오는 순서가 있다.
+     * 상태를 안 바꾼다 — 종료는 [complete]·[interrupt] 가 한다. 이미 끝난 세션이면 길이만 적는다. [epoch] 를 주면 그 부착이
+     * 아직 주인일 때만 봉인한다.
      */
     @Transactional
     fun sealAudio(
         sessionId: String,
-        audioSamples: Long,
-        captureSpanSamples: Long,
         finalChunkSeq: Int?,
-        seal: RecordingSeal,
+        durableThroughSeq: Int,
+        captureSpanHint: Long,
+        epoch: Int? = null,
     ) {
-        // **잠그는 순서는 `회의 → 세션` 이다.** 반대로 잡으면 워치독·복구와 엇갈린다 — 저쪽은
-        // 노트를 잠그고 그다음 세션을 기다린다. 여기가 희생되면 예외가 삼켜져 **오디오 길이와
-        // 봉인이 조용히 저장되지 않는다.** 노트 id 는 잠그지 않고 읽어서 얻는다(`complete` 와
-        // 같은 방법이다). **id 만 읽는다** — 엔티티를 실으면 잠근 뒤 재조회가 그 스냅샷을 돌려줘
-        // 그 사이 닫힌 세션을 옛 상태로 덮는다.
+        // **잠그는 순서는 `회의 → 세션` 이다.** 반대로 잡으면 워치독·복구와 엇갈린다. **id 만 읽는다** —
+        // 엔티티를 실으면 잠근 뒤 재조회가 그 스냅샷을 돌려줘 그 사이 닫힌 세션을 옛 상태로 덮는다.
         val noteId = sessionRepository.findNoteIdById(sessionId) ?: return
         val note = noteRepository.findByIdForUpdate(noteId) ?: return
         val session = sessionRepository.findByIdForUpdate(sessionId) ?: return
+        // 주인 확인과 봉인을 같은 잠금 아래에서 한다. 밀려난 부착이 찍은 TRUNCATED 는 새 부착의 정상 stop 이 되돌리지 않는다
+        if (epoch != null && session.ownerEpoch != epoch) return
+        val objects = audioObjectRepository.findAllBySessionId(sessionId)
+        val (audioSamples, objectSpan) = AudioObject.measure(objects)
+        val throughSeq = ChunkSeqCoverage(durableThroughSeq).apply {
+            objects.forEach { add(it.firstChunkSeq, it.lastChunkSeq) }
+        }.throughSeq
+        val seal = when {
+            finalChunkSeq == null -> RecordingSeal.TRUNCATED
+            finalChunkSeq < 0 || throughSeq >= finalChunkSeq -> RecordingSeal.COMPLETE
+            else -> RecordingSeal.TRUNCATED
+        }
         val wasUnsealed = session.audioSamples == null
         val firstRetainedAudio = !note.audioRetained && audioSamples > 0
-        session.recordAudio(audioSamples, captureSpanSamples)
+        session.recordAudio(audioSamples, maxOf(audioSamples, objectSpan, captureSpanHint))
         if (finalChunkSeq != null) session.recordFinalChunkSeq(finalChunkSeq)
         // 소리가 하나라도 남았으면 노트에 표시한다. 이 값이 false 면 PRO-32 가 조립할 것이 없다.
         if (audioSamples > 0) note.markAudioRetained()
         note.seal(seal)
+        // TRUNCATED 는 stop 까지 다 받지 못했다는 뜻이다. 되돌릴 수 있는 이상이라 WARN 으로 올린다 (D-17)
+        log.atLevel(if (seal == RecordingSeal.TRUNCATED) Level.WARN else Level.INFO).log(
+            "전사 세션 봉인: sessionId={}, seal={}, finalChunkSeq={}, throughSeq={}, audioSamples={}, objectCount={}",
+            sessionId,
+            seal,
+            finalChunkSeq,
+            throughSeq,
+            audioSamples,
+            objects.size,
+        )
         if (note.meetingStatus == MeetingStatus.ENDED && (wasUnsealed || firstRetainedAudio)) {
             eventPublisher.publishEvent(NoteAudioSealedAfterMeetingEndEvent(noteId))
         }
     }
 
+    /**
+     * 봉인된 뒤 닫힌 세션에 행이 들어왔다([fromSeq]..[toSeq]). 길이를 행에서 다시 센다 — detach·드레인·flush 꼬리·
+     * 행 재시도·S3 대조가 모두 봉인 없이 행만 남기는 길이다. 판정(COMPLETE·TRUNCATED)은 안 바꾼다. 늦은 행은 소리를
+     * 더할 뿐이고, 브라우저가 stop 을 끝까지 보냈는지는 이 행이 말하지 않는다.
+     *
+     * 주인을 안 본다. 닫힌 세션에는 새 부착이 못 붙으므로 에포크로 가릴 경쟁이 없다. 아직 봉인 전이면 할 일이 없다 —
+     * 스트림의 봉인이나 정산이 그때 센다. 앞당기면 분석이 스트림의 마지막 소리를 안 기다린다.
+     */
     @Transactional
-    fun complete(sessionId: String): TranscriptionSessionResult {
+    fun resealClosed(sessionId: String, fromSeq: Int, toSeq: Int) {
+        // 열린 세션의 행이 거의 전부라 잠그기 전에 거른다
+        if (sessionRepository.isActive(sessionId)) return
+        val noteId = sessionRepository.findNoteIdById(sessionId) ?: return
+        val note = noteRepository.findByIdForUpdate(noteId) ?: return
+        val session = sessionRepository.findByIdForUpdate(sessionId) ?: return
+        val sealedSamples = session.audioSamples ?: return
+        if (!session.status.isTerminal()) return
+        val (audioSamples, objectSpan) = AudioObject.measure(audioObjectRepository.findAllBySessionId(sessionId))
+        val captureSpan = maxOf(audioSamples, objectSpan, session.captureSpanSamples ?: 0)
+        if (audioSamples == sealedSamples && captureSpan == session.captureSpanSamples) return
+        session.recordAudio(audioSamples, captureSpan)
+        if (audioSamples > 0) note.markAudioRetained()
+        log.info(
+            "닫힌 세션에 늦게 들어온 소리를 봉인에 더합니다: sessionId={}, noteId={}, fromSeq={}, toSeq={}, " +
+                "audioSamples={}, previousAudioSamples={}, captureSpanSamples={}, meetingStatus={}",
+            sessionId,
+            noteId,
+            fromSeq,
+            toSeq,
+            audioSamples,
+            sealedSamples,
+            captureSpan,
+            note.meetingStatus,
+        )
+        if (note.meetingStatus == MeetingStatus.ENDED) {
+            eventPublisher.publishEvent(NoteAudioSealedAfterMeetingEndEvent(noteId))
+        }
+    }
+
+    /**
+     * [epoch] 의 부착이 아직 주인일 때만 완료한다. 아니면 false — 더 새 부착이 있고, 그쪽이 못 올린 소리를 두고
+     * 끝내면 안 된다. 이미 끝난 세션이면 할 일이 없으니 true 다.
+     */
+    @Transactional
+    fun complete(sessionId: String, epoch: Int): Boolean {
         val noteId = sessionRepository.findNoteIdById(sessionId)
             ?: throw TranscriptionSessionNotFoundException()
         val note = noteRepository.findByIdForUpdate(noteId)
@@ -183,11 +268,12 @@ class TranscriptionSessionLifecycleHandler(
         val session = sessionRepository.findByIdForUpdate(sessionId)
             ?: throw TranscriptionSessionNotFoundException()
         if (note.meetingStatus == MeetingStatus.ENDED || session.status.isTerminal()) {
-            return TranscriptionSessionResult.from(session)
+            return true
         }
         if (session.status != TranscriptionSessionStatus.ACTIVE) {
             throw TranscriptionSessionNotActiveException()
         }
+        if (session.ownerEpoch != epoch) return false
         val completedAt = clock.instant()
         session.complete(completedAt)
         note.pauseMeeting()
@@ -202,15 +288,22 @@ class TranscriptionSessionLifecycleHandler(
                 activeSessionStartedAt = null,
             ),
         )
-        return TranscriptionSessionResult.from(session)
+        return true
     }
 
+    /** 닫힌 세션의 종료 사유. 부착이 접힐 때 왜 접히는지 화면과 지표에 말하려고 읽는다. */
+    @Transactional(readOnly = true)
+    fun closedReason(sessionId: String): TranscriptionSessionEndReason? =
+        sessionRepository.findById(sessionId)?.endReason
+
+    /** [epoch] 를 주면 그 부착이 아직 주인일 때만 끊는다 — 밀려난 부착이 새 부착의 녹음을 끊지 않게. */
     @Transactional
-    fun interrupt(sessionId: String, reason: TranscriptionSessionEndReason) {
+    fun interrupt(sessionId: String, reason: TranscriptionSessionEndReason, epoch: Int? = null) {
         val noteId = sessionRepository.findNoteIdById(sessionId) ?: return
         val note = noteRepository.findByIdForUpdate(noteId) ?: return
         val session = sessionRepository.findByIdForUpdate(sessionId) ?: return
         if (note.meetingStatus == MeetingStatus.ENDED || session.status.isTerminal()) return
+        if (epoch != null && session.ownerEpoch != epoch) return
         if (session.status == TranscriptionSessionStatus.READY ||
             session.status == TranscriptionSessionStatus.ACTIVE
         ) {

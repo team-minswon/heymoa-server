@@ -1,0 +1,68 @@
+package com.heymoa.transcription.domain
+
+import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.collections.shouldContainExactly
+
+class AudioObjectTest :
+    DescribeSpec({
+        fun obj(session: String, epoch: Int, first: Int, last: Int) = AudioObject.create(
+            transcriptionSessionId = session,
+            objectSeq = first,
+            epoch = epoch,
+            s3Key = "notes/n/sessions/$session/$epoch-$first.pcm",
+            bytes = (last - first + 1) * 3_200L,
+            checksum = "c",
+            firstChunkSeq = first,
+            lastChunkSeq = last,
+            captureStartSamples = first * 1_600L,
+        )
+
+        /** 남은 구간을 「세션:에포크:첫 조각..끝 조각」으로. 조각 하나가 1,600샘플이다. */
+        fun List<AudioObject.Retained>.chunks() = map {
+            "${it.source.transcriptionSessionId}:${it.source.epoch}:" +
+                "${it.captureStartSamples / 1_600}..${it.captureEndSamples / 1_600 - 1}"
+        }
+
+        describe("같은 조각 번호가 두 부착에 걸치면") {
+            it("겹친 조각만 새 에포크에서 쓰고 옛 오브젝트의 겹치지 않은 앞은 남긴다") {
+                val older = obj("s", 1, 0, 49)
+                val newer = obj("s", 2, 30, 59)
+
+                AudioObject.retain(listOf(older, newer)).chunks() shouldContainExactly
+                    listOf("s:1:0..29", "s:2:30..59")
+            }
+
+            it("가운데만 겹치면 옛 오브젝트의 앞과 뒤가 둘 다 남는다") {
+                val older = obj("s", 1, 0, 59)
+                val newer = obj("s", 2, 20, 39)
+
+                AudioObject.retain(listOf(older, newer)).chunks() shouldContainExactly
+                    listOf("s:1:0..19", "s:2:20..39", "s:1:40..59")
+            }
+
+            // 자기도 밀려날 오브젝트가 다른 것을 통째로 밀어내면 아무도 안 가진 조각이 생긴다
+            it("연쇄로 겹쳐도 모든 조각이 정확히 한 번 남는다") {
+                val e1 = obj("s", 1, 0, 29)
+                val e2 = obj("s", 2, 0, 49)
+                val e3 = obj("s", 3, 30, 59)
+
+                AudioObject.retain(listOf(e1, e2, e3)).chunks() shouldContainExactly
+                    listOf("s:2:0..29", "s:3:30..59")
+            }
+
+            it("겹치지 않으면 에포크가 달라도 둘 다 쓴다") {
+                val older = obj("s", 1, 0, 49)
+                val newer = obj("s", 2, 50, 99)
+
+                AudioObject.retain(listOf(older, newer)).chunks() shouldContainExactly
+                    listOf("s:1:0..49", "s:2:50..99")
+            }
+
+            it("다른 세션의 번호와는 겨루지 않고 세션 순서를 지킨다") {
+                val a = obj("a", 1, 0, 49)
+                val b = obj("b", 2, 0, 49)
+
+                AudioObject.retain(listOf(a, b)).chunks() shouldContainExactly listOf("a:1:0..49", "b:2:0..49")
+            }
+        }
+    })

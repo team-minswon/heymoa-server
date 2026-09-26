@@ -4,6 +4,7 @@ import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.infra.DiarizationProperties
 import com.heymoa.diarization.infra.pyannote.PyannoteApi
 import com.heymoa.diarization.infra.pyannote.dto.DiarizeApiRequest
+import com.heymoa.transcription.application.AudioIngestHandler
 import com.heymoa.transcription.domain.CaptureContract
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException
 import org.slf4j.LoggerFactory
@@ -32,6 +33,7 @@ import java.time.Duration
 @Service
 class AssembleDiarizationJobService(
     private val state: DiarizationJobStateHandler,
+    private val audioIngest: AudioIngestHandler,
     private val planFactory: MergePlanFactory,
     private val source: MergedAudioSource,
     private val store: MergedAudioStore,
@@ -72,6 +74,8 @@ class AssembleDiarizationJobService(
     }
 
     private fun process(claimed: DiarizationJobStateHandler.Claimed) {
+        // 실시간 적재가 S3 에 올리고 행을 남기기 전에 죽었으면 그 소리는 S3 에만 있다
+        audioIngest.reconcileNote(claimed.noteId)
         val plan = planFactory.of(claimed.noteId)
         if (plan == null) {
             // 소리가 없다. **실패가 아니라** 「조립할 것이 없다」이고, 확인 대기로 보낸다

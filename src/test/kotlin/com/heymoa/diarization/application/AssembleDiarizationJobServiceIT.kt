@@ -8,11 +8,17 @@ import com.heymoa.diarization.infra.pyannote.PyannoteApi
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.mockserver.MockServers
+import com.heymoa.transcription.application.AudioIngestHandler
 import com.heymoa.transcription.application.AudioObjectRepository
+import com.heymoa.transcription.application.AudioObjectStore
+import com.heymoa.transcription.application.TranscriptionSessionLifecycleHandler
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
+import com.heymoa.transcription.domain.SessionAudioBuffer
 import com.heymoa.transcription.domain.TranscriptionSession
+import com.heymoa.transcription.infra.TranscriptionMetrics
+import com.heymoa.transcription.infra.TranscriptionProperties
 import okhttp3.mockwebserver.MockResponse
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -46,8 +52,10 @@ class AssembleDiarizationJobServiceIT(
     private val jobRepository: DiarizationJobRepository,
     private val sessionRepository: TranscriptionSessionRepository,
     private val audioObjectRepository: AudioObjectRepository,
+    private val lifecycleHandler: TranscriptionSessionLifecycleHandler,
     private val fixtures: Fixtures,
     private val clock: Clock,
+    private val transcriptionProperties: TranscriptionProperties,
 ) : AbstractIntegrationTest() {
     /** 조각 하나를 읽는 자리. 키에 없는 것을 달라고 하면 그것 자체가 결함이다. */
     private val pieces = mutableMapOf<String, ByteArray>()
@@ -60,6 +68,37 @@ class AssembleDiarizationJobServiceIT(
             return ByteArrayInputStream(requireNotNull(pieces[key]) { "없는 조각을 읽으려 했습니다: $key" })
         }
     }
+
+    /** 실시간 적재가 쓰는 S3. 올린 바이트는 [pieces] 로 가서 조립이 읽는다. */
+    private val audioStore = object : AudioObjectStore {
+        val metadata = mutableMapOf<String, Map<String, String>>()
+        override val enabled = true
+
+        override fun put(
+            key: String,
+            audio: ByteArray,
+            checksum: String,
+            metadata: Map<String, String>,
+        ): AudioObjectStore.PutOutcome {
+            pieces[key] = audio
+            this.metadata[key] = metadata + (AudioObjectStore.CHECKSUM_METADATA_KEY to checksum)
+            return AudioObjectStore.PutOutcome.STORED
+        }
+
+        override fun list(prefix: String) =
+            pieces.filterKeys { it.startsWith(prefix) }.map { AudioObjectStore.Listed(it.key, it.value.size.toLong()) }
+
+        override fun metadata(key: String) = metadata[key]
+    }
+
+    private fun audioIngest() = AudioIngestHandler(
+        audioStore,
+        audioObjectRepository,
+        sessionRepository,
+        lifecycleHandler,
+        transcriptionProperties,
+        TranscriptionMetrics(),
+    )
 
     /** 업로드된 키와, **제출 직전에 DB 가 무엇을 알고 있었나**를 남긴다. */
     private val uploaded = mutableListOf<String>()
@@ -98,6 +137,7 @@ class AssembleDiarizationJobServiceIT(
 
     private fun service(pyannoteEnabled: Boolean = true) = AssembleDiarizationJobService(
         state = state,
+        audioIngest = audioIngest(),
         planFactory = planFactory,
         source = source,
         store = store,
@@ -190,6 +230,26 @@ class AssembleDiarizationJobServiceIT(
         assertThat(job.mergedS3Key).isEqualTo("notes/$noteId/merged/${requireNotNull(jobId)}.flac")
         assertThat(job.mergedSamples).isEqualTo(8_000)
         assertThat(uploaded).containsExactly(job.mergedS3Key)
+    }
+
+    // 실시간 적재는 S3 에 올린 뒤 ACK 하고 행은 뒤에 남긴다. 그 사이에 서버가 죽으면 브라우저는 이미 지웠고 행은 없다
+    @Test
+    fun `행을 남기기 전에 서버가 죽어 S3 에만 있는 조각도 합본에 들어간다`() {
+        val noteId = noteWithAudio()
+        val sessionId = requireNotNull(sessionRepository.findAllByNoteIdOrderByStartedAt(noteId).single().id)
+        val dead = audioIngest()
+        val tail = SessionAudioBuffer.PendingObject(
+            captureStartSamples = 8_000,
+            firstChunkSeq = 30,
+            lastChunkSeq = 30,
+            audio = ByteArray(1_600 * CaptureContract.BYTES_PER_SAMPLE),
+        )
+        assertThat(dead.put(noteId, sessionId, 1, tail)).isTrue()
+        enqueueSubmitOk("p-reconciled")
+
+        service()()
+
+        assertThat(reloaded().mergedSamples).isEqualTo(8_000 + 1_600)
     }
 
     @Test

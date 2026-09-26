@@ -26,6 +26,7 @@ class TranscriptionStompConfig(
     private val properties: TranscriptionProperties,
     private val noteTopicProperties: NoteTopicProperties,
     private val noteTopicSubscriptionInterceptor: NoteTopicSubscriptionInterceptor,
+    private val socketRegistry: TranscriptionSocketRegistry,
 ) : WebSocketMessageBrokerConfigurer {
     override fun configureMessageBroker(registry: MessageBrokerRegistry) {
         registry.enableSimpleBroker("/queue", "/topic")
@@ -53,6 +54,7 @@ class TranscriptionStompConfig(
     override fun configureWebSocketTransport(registration: WebSocketTransportRegistration) {
         val limits = properties.websocket
         registration
+            .addDecoratorFactory(socketRegistry::decorate)
             .setMessageSizeLimit(stompFrameLimit())
             .setSendTimeLimit(limits.sendTimeLimit.toMillis().toInt())
             .setSendBufferSizeLimit(limits.sendBufferSize.toBytes().toInt())

@@ -18,8 +18,10 @@ import com.heymoa.transcription.application.GetCurrentTranscriptionSessionServic
 import com.heymoa.transcription.application.GetTranscriptionSessionService
 import com.heymoa.transcription.application.StartTranscriptionSessionService
 import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
+import com.heymoa.transcription.application.dto.StartedTranscriptionSession
 import com.heymoa.transcription.application.dto.TranscriptionSessionResult
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
+import com.heymoa.transcription.application.exception.RecorderDisconnectedException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
@@ -36,6 +38,7 @@ import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.pos
 import org.springframework.restdocs.payload.FieldDescriptor
 import org.springframework.restdocs.payload.JsonFieldType
 import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
+import org.springframework.restdocs.payload.PayloadDocumentation.requestFields
 import org.springframework.restdocs.payload.PayloadDocumentation.responseFields
 import org.springframework.restdocs.request.ParameterDescriptor
 import org.springframework.restdocs.request.RequestDocumentation.pathParameters
@@ -58,9 +61,10 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `전사 세션을 시작한다`() {
-        every { startService(startCommand()) } returns readySessionResult()
+        every { startService(startCommand(CLIENT_INSTANCE_ID)) } returns
+            StartedTranscriptionSession(readySessionResult(), created = true)
 
-        performStart()
+        performStart(body = """{"clientInstanceId":"$CLIENT_INSTANCE_ID"}""")
             .andExpect(status().isCreated)
             .andExpect(jsonPath("$.data.sessionId").value(DocsFixtures.SESSION_ID))
             .andExpect(jsonPath("$.data.status").value("READY"))
@@ -72,7 +76,44 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
                     identifier = "startTranscriptionSession_Success",
                     resourceDetails = transcriptionResource(
                         "전사 세션 시작",
-                        "노트에 실시간 전사 세션을 READY로 생성한다. READY는 아직 연결 전이므로 startedAt·endedAt·endReason이 모두 null이다.",
+                        START_DESCRIPTION,
+                        requestSchema = "StartTranscriptionSessionRequest",
+                        responseSchema = "StartTranscriptionSessionResponse",
+                    ),
+                    snippets = arrayOf(
+                        pathParameters(noteIdParameter()),
+                        requestFields(
+                            fieldWithPath("clientInstanceId").type(JsonFieldType.STRING).optional()
+                                .description("시작을 누른 브라우저 탭의 표시. 최대 64자. 없으면 탭을 가리지 않는다"),
+                        ),
+                        responseFields(
+                            *AppResponseDocumentation.successResponseFields(
+                                *sessionResponseFields("data", nullTimestamps = true).toTypedArray(),
+                            ).toTypedArray(),
+                        ),
+                    ),
+                ),
+            )
+
+        verify(exactly = 1) { startService(startCommand(CLIENT_INSTANCE_ID)) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `같은 사용자의 열린 세션이 있으면 새로 만들지 않고 그 세션을 돌려준다`() {
+        every { startService(startCommand()) } returns
+            StartedTranscriptionSession(readySessionResult(), created = false)
+
+        performStart()
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.sessionId").value(DocsFixtures.SESSION_ID))
+            .andDo(
+                document(
+                    identifier = "startTranscriptionSession_Reused",
+                    resourceDetails = transcriptionResource(
+                        "전사 세션 시작",
+                        START_DESCRIPTION,
+                        requestSchema = "StartTranscriptionSessionRequest",
                         responseSchema = "StartTranscriptionSessionResponse",
                     ),
                     snippets = arrayOf(
@@ -85,8 +126,6 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
                     ),
                 ),
             )
-
-        verify(exactly = 1) { startService(startCommand()) }
     }
 
     @Test
@@ -187,6 +226,13 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
                 "ACTIVE_TRANSCRIPTION_SESSION",
                 "ActiveTranscriptionSessionException",
             ),
+            // 남의 녹음이 열려 있지만 그 기기의 리스가 식었다. 워치독이 곧 닫으니 화면은 「잠시 뒤 다시」를 말한다
+            ErrorCase(
+                RecorderDisconnectedException(),
+                409,
+                "RECORDER_DISCONNECTED",
+                "RecorderDisconnectedException",
+            ),
             // 종료된 회의는 다시 녹음하지 않는다 (APP-214). 서버는 이미 이 409를 내고 있었는데
             // 계약에만 없어서, web의 생성 클라이언트와 MSW 목이 존재를 몰랐다.
             ErrorCase(
@@ -204,7 +250,8 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
                 case.code,
                 "startTranscriptionSession_${case.suffix}",
                 "전사 세션 시작",
-                "노트에 실시간 전사 세션을 READY로 생성한다. READY는 아직 연결 전이므로 startedAt·endedAt·endReason이 모두 null이다.",
+                START_DESCRIPTION,
+                requestSchema = "StartTranscriptionSessionRequest",
                 pathParameters = listOf(noteIdParameter()),
             )
         }
@@ -260,9 +307,10 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
         }
     }
 
-    private fun performStart(): ResultActions = mockMvc.perform(
+    private fun performStart(body: String? = null): ResultActions = mockMvc.perform(
         post("/v1/notes/{noteId}/transcription-sessions", DocsFixtures.NOTE_ID)
-            .accept(MediaType.APPLICATION_JSON),
+            .accept(MediaType.APPLICATION_JSON)
+            .apply { body?.let { contentType(MediaType.APPLICATION_JSON).content(it) } },
     )
 
     private fun performGet(): ResultActions = mockMvc.perform(
@@ -412,9 +460,10 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
 
     private fun endReasonValues() = TranscriptionSessionEndReason.entries.map { it.name }
 
-    private fun startCommand() = StartTranscriptionSessionCommand(
+    private fun startCommand(clientInstanceId: String? = null) = StartTranscriptionSessionCommand(
         DocsFixtures.MEMBER_ID,
         DocsFixtures.NOTE_ID,
+        clientInstanceId,
     )
 
     private fun readySessionResult() = TranscriptionSessionResult(
@@ -443,4 +492,18 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
         val code: String,
         val suffix: String,
     )
+
+    private companion object {
+        const val CLIENT_INSTANCE_ID = "c1d2e3f4-5a6b-4c7d-8e9f-0a1b2c3d4e5f"
+
+        /** 같은 operation 의 스니펫은 설명이 같아야 합쳐진다(`normalizeOpenApi3`). 응답 갈래를 여기 한 번에 적는다. */
+        const val START_DESCRIPTION =
+            "노트에 실시간 전사 세션을 READY로 생성한다(201). READY는 아직 연결 전이므로 startedAt·endedAt·endReason이 모두 null이다. " +
+                "본문은 선택이다. `clientInstanceId` 는 시작을 누른 탭의 표시(STOMP connect 헤더와 같은 값, 최대 64자)다. " +
+                "같은 사용자의 READY 세션이 이미 열려 있으면 새로 만들지 않고 그 세션을 200으로 돌려준다. " +
+                "같은 사용자의 ACTIVE 세션은 그 탭(`clientInstanceId`)이 연 것이거나 리스가 식었으면 봉인해 닫고 새로 만들고(201), " +
+                "다른 탭이 리스를 쥐고 있으면 409 ACTIVE_TRANSCRIPTION_SESSION 이다. " +
+                "다른 사용자의 세션이 열려 있으면 409 ACTIVE_TRANSCRIPTION_SESSION, 그 기기의 리스가 식어 워치독을 기다리는 중이면 " +
+                "409 RECORDER_DISCONNECTED 다. 끊긴 녹음을 잇는 길은 STOMP 부착이다."
+    }
 }

@@ -24,12 +24,35 @@ import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent.To
 class UtteranceAccumulator {
     data class Utterance(
         val text: String,
-        /** 회의 축. 첫 토큰의 시작에 스트림 원점을 더한 값이다. */
+        /** 회의 축. 첫 토큰의 시작을 스트림 시계로 옮긴 값이다. */
         val startedAtMs: Long,
         val endedAtMs: Long,
         /** 토큰 원본. 단어별 시각이 남아 있어야 나중에 행을 쪼갤 수 있다. */
         val tokens: List<Token>,
-    )
+        /** [tokens] 와 같은 순서로, 토큰마다 회의 축 시각. */
+        val spans: List<Span>,
+    ) {
+        /**
+         * [covered] 안에서 시작하는 말을 뺀다. 다 빠지면 `null`. 같은 세션의 발화는 시간이 안 겹치므로 겹친 말은
+         * 다른 부착이 같은 소리를 먼저 저장한 것이다.
+         */
+        fun outside(covered: List<LongRange>): Utterance? {
+            val keep = spans.indices.filter { i -> covered.none { spans[i].startedAtMs in it } }
+            if (keep.size == tokens.size) return this
+            val kept = keep.map(tokens::get)
+            val text = kept.joinToString("") { it.text }.trim()
+            if (text.isEmpty()) return null
+            return Utterance(
+                text = text,
+                startedAtMs = spans[keep.first()].startedAtMs,
+                endedAtMs = if (keep.last() == tokens.lastIndex) endedAtMs else spans[keep.last()].endedAtMs,
+                tokens = kept,
+                spans = keep.map(spans::get),
+            )
+        }
+    }
+
+    data class Span(val startedAtMs: Long, val endedAtMs: Long)
 
     data class AcceptResult(
         /**
@@ -71,10 +94,10 @@ class UtteranceAccumulator {
     private var partial: List<Token> = emptyList()
 
     /**
-     * [streamOriginMs] 는 **그 스트림이 회의 축 어디서 시작했는가**다. 토큰의 `start_ms` 는
-     * 스트림마다 0부터라 이 값을 더해야 회의 축이 된다.
+     * [toMeetingMs] 는 **그 스트림의 시각을 회의 축으로** 옮긴다. 토큰의 `start_ms` 는 스트림마다 0부터이고,
+     * 스트림에 보낸 조각이 캡처에서 끊겼으면 원점 하나를 더하는 것으로는 안 된다([StreamClock]).
      */
-    fun accept(tokens: List<Token>, streamOriginMs: Long): AcceptResult {
+    fun accept(tokens: List<Token>, toMeetingMs: (Long) -> Long): AcceptResult {
         val completed = mutableListOf<Utterance>()
         var discarded = 0
         val nextPartial = mutableListOf<Token>()
@@ -84,7 +107,7 @@ class UtteranceAccumulator {
                 // 표시는 텍스트에도 토큰 원본에도 안 들어간다. 경계만 알린다
                 token.isMarker -> {
                     val pending = partial.size
-                    val utterance = take(streamOriginMs)
+                    val utterance = take(toMeetingMs)
                     // **낼 발화가 있으면 잃은 것이 아니다.** 비확정이던 말은 업체가 같은
                     // 응답에서 확정으로 다시 보내 `confirmed` 에 들어와 있다 — 그것이
                     // 정상 전이다. 낼 것이 없는데 비확정만 버렸을 때가 진짜 유실이다.
@@ -117,24 +140,33 @@ class UtteranceAccumulator {
      * 남은 확정 토큰을 발화로 낸다. **스트림이 끝날 때 버리지 않는다** — 발화 끝 표시 없이
      * 끊기면 그 발화가 사라진다.
      */
-    fun drain(streamOriginMs: Long): Utterance? = take(streamOriginMs)
+    fun drain(toMeetingMs: (Long) -> Long): Utterance? = take(toMeetingMs)
 
     /**
-     * [streamOriginMs] 를 여기서 더한다. 토큰을 받을 때 더하면 같은 토큰이 원점이 바뀐 뒤
-     * 다시 계산될 여지가 생긴다 — 낼 때 한 번만 더한다.
+     * 회의 축으로는 여기서 옮긴다. 토큰을 받을 때 옮기면 같은 토큰이 스트림이 바뀐 뒤
+     * 다시 계산될 여지가 생긴다 — 낼 때 한 번만 옮긴다.
      */
-    private fun take(streamOriginMs: Long): Utterance? {
+    private fun take(toMeetingMs: (Long) -> Long): Utterance? {
         val text = confirmed.joinToString("") { it.text }.trim()
         if (confirmed.isEmpty() || text.isEmpty()) {
             confirmed.clear()
             partial = emptyList()
             return null
         }
+        val startMs = confirmed.first().startMs
+        val endMs = confirmed.last().endMs
+        val startedAtMs = toMeetingMs(startMs)
         val utterance = Utterance(
             text = text,
-            startedAtMs = streamOriginMs + confirmed.first().startMs,
-            endedAtMs = streamOriginMs + confirmed.last().endMs,
+            startedAtMs = startedAtMs,
+            // 끝은 배타적이라 마지막 1ms 가 속한 구간으로 되짚는다. 끝 자체를 되짚으면 캡처 구멍 바로 앞에서 끝난 말이
+            // 구멍 뒤 닻에 붙어 구멍 길이만큼 늘어난다
+            endedAtMs = if (endMs > startMs) maxOf(startedAtMs, toMeetingMs(endMs - 1) + 1) else startedAtMs,
             tokens = confirmed.toList(),
+            spans = confirmed.map {
+                val start = toMeetingMs(it.startMs)
+                Span(start, if (it.endMs > it.startMs) maxOf(start, toMeetingMs(it.endMs - 1) + 1) else start)
+            },
         )
         confirmed.clear()
         partial = emptyList()

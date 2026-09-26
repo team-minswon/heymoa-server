@@ -3,6 +3,9 @@ package com.heymoa.transcription.application
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.RecordingSeal
+import com.heymoa.transcription.domain.AudioObject
+import com.heymoa.transcription.domain.CaptureContract
+import com.heymoa.transcription.domain.MeetingAxis
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
@@ -16,6 +19,7 @@ class InterruptOpenTranscriptionSessionHandler(
     private val sessionRepository: TranscriptionSessionRepository,
     private val audioObjectRepository: AudioObjectRepository,
     private val eventPublisher: ApplicationEventPublisher,
+    private val segmentRepository: TranscriptSegmentRepository,
 ) {
     /** ACTIVE만 봉인하고 알린다. READY에는 남은 오디오가 없다. */
     fun interrupt(
@@ -25,6 +29,12 @@ class InterruptOpenTranscriptionSessionHandler(
         closedAt: Instant,
     ): Boolean {
         val wasActive = session.status == TranscriptionSessionStatus.ACTIVE
+        // 리스를 쥔 스트림은 곧 스스로 봉인하므로 기다린다. 버려졌거나 리스가 식은 세션(회의 종료가 끊긴 녹음을
+        // 닫는 경우, D-10)은 봉인할 스트림이 없을 수 있다. 스트림이 늦게 돌아와 봉인하면 그 값이 덮는다
+        val streamGone = reason == TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT || !session.leaseHeld(closedAt)
+        if (wasActive && streamGone && session.audioSamples == null) {
+            sealFromLeftovers(session)
+        }
         session.interrupt(reason, closedAt)
         note.pauseMeeting()
         if (wasActive) {
@@ -47,5 +57,23 @@ class InterruptOpenTranscriptionSessionHandler(
             )
         }
         return wasActive
+    }
+
+    /**
+     * **스트림이 봉인을 못 하고 죽었다** (SIGKILL·호스트 장애). 길이를 비워 두면 다음 세션의
+     * 원점이 벽시계(시작 → 지금)로 떨어져, 죽은 뒤 이 워치독이나 다음 시작이 걷기까지의 1~2분이 소리 없이
+     * 회의 축에 끼어든다.
+     *
+     * 남은 것으로 정한다. S3 에 올라간 소리는 마지막 flush 까지라 짧고, 발화는 그보다 뒤까지
+     * 저장돼 있다 — 둘 중 긴 쪽이다. 발화가 다음 세션과 겹치지 않는 최소 길이다.
+     */
+    private fun sealFromLeftovers(session: TranscriptionSession) {
+        val sessionId = requireNotNull(session.id)
+        val (audioSamples, objectSpan) = AudioObject.measure(audioObjectRepository.findAllBySessionId(sessionId))
+        val sampleRate = session.sampleRate ?: CaptureContract.SAMPLE_RATE
+        val segmentSpan = segmentRepository.maxEndedAtMs(sessionId)
+            ?.let { (it - (session.noteOffsetMs ?: 0)).coerceAtLeast(0) * sampleRate / 1_000L }
+            ?: 0
+        session.recordAudio(audioSamples, maxOf(audioSamples, objectSpan, segmentSpan))
     }
 }

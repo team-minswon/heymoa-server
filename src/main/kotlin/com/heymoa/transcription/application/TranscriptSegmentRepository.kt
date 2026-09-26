@@ -8,6 +8,17 @@ interface TranscriptSegmentRepository {
     /** 노트 안에서 다음 순서. 세션이 바뀌어도 이어진다. */
     fun nextSequence(noteId: String): Long
 
+    /** 이 세션에 저장된 발화의 끝 중 가장 늦은 것. 봉인 못 하고 죽은 세션의 길이를 되짚는다. */
+    fun maxEndedAtMs(transcriptionSessionId: String): Long?
+
+    /** 이 세션에서 `[fromMs, toMs]` 와 겹치는 발화. */
+    fun findOverlapping(
+        noteId: String,
+        transcriptionSessionId: String,
+        fromMs: Long,
+        toMs: Long,
+    ): List<TranscriptSegment>
+
     /** 회의 축 순서로. 화자 매핑이 이 순서로 훑는다 (APP-420). */
     fun findAllByNoteIdOrderByStartedAtMs(noteId: String): List<TranscriptSegment>
 

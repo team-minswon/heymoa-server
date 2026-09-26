@@ -20,10 +20,11 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
 
     @Modifying(clearAutomatically = true)
     @Query(
-        "update TranscriptionSession s set s.lastChunkAt = :now, s.updatedAt = :now " +
-            "where s.id = :id and s.status = com.heymoa.transcription.domain.TranscriptionSessionStatus.ACTIVE",
+        "update TranscriptionSession s set s.leaseUntil = :until, s.lastChunkAt = :now " +
+            "where s.id = :id and s.ownerEpoch = :epoch " +
+            "and s.status = com.heymoa.transcription.domain.TranscriptionSessionStatus.ACTIVE",
     )
-    fun touchChunk(id: String, now: Instant): Int
+    fun renewLease(id: String, epoch: Int, now: Instant, until: Instant): Int
 
     @Query(
         "select count(s) > 0 from TranscriptionSession s " +
@@ -46,10 +47,8 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
     fun findAllByNoteIdOrderByStartedAtAsc(noteId: String): List<TranscriptionSession>
 
     /**
-     * 조각이 끊긴 ACTIVE 세션의 id.
-     *
-     * `last_chunk_at` 이 **`null` 인 것도 잡는다** — 연결만 하고 조각을 하나도 안 보낸 세션이다.
-     * 그때는 시작 시각으로 판정한다.
+     * 마지막으로 살아 있던 시각이 [deadline] 전인 ACTIVE 세션의 id. 리스·`last_chunk_at`·시작 시각 중 늦은 것이다 —
+     * `last_chunk_at` 은 롤링 배포 중 옛 서버가 리스 없이 미는 값이다. `TranscriptionSession.isAbandoned` 와 같은 판정.
      *
      * 엔티티가 아니라 id 다. 엔티티로 실으면 잠근 뒤의 `findByIdForUpdate` 가 영속성 컨텍스트의
      * 그 스냅샷을 그대로 돌려줘, 잠금 아래의 재판정이 잠그기 전 상태를 본다.
@@ -58,9 +57,9 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
         "select new com.heymoa.transcription.application.dto.TranscriptionSessionRef(s.id, s.noteId) " +
             "from TranscriptionSession s " +
             "where s.status = com.heymoa.transcription.domain.TranscriptionSessionStatus.ACTIVE " +
-            "and coalesce(s.lastChunkAt, s.startedAt) < :deadline",
+            "and greatest(s.leaseUntil, s.lastChunkAt, s.startedAt) < :deadline",
     )
-    fun findActiveStale(deadline: Instant): List<TranscriptionSessionRef>
+    fun findActiveAbandoned(deadline: Instant): List<TranscriptionSessionRef>
 
     @Query(
         "select count(s) > 0 from TranscriptionSession s " +
@@ -92,9 +91,20 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
     @Query(
         // **네이티브다.** HQL 로는 `date_part` 의 반환 타입을 Hibernate 가 몰라 뺄셈이
         // 타입 검사에서 막힌다. 두 열의 차를 ms 로 재는 것이 요점이라 DB 에 맡긴다.
+        // `MeetingAxis.sessionLengthMs` 와 같은 규칙이다. 봉인된 캡처 길이가 정본이고, 없거나 0 이면 벽시계.
+        // 끊겨 버려진 세션은 리스가 식은 자리(종료보다 늦으면 종료)까지와 비교해 긴 쪽이다 (D-25)
         value = """
         select coalesce(sum(
-            greatest(trunc(extract(epoch from (s.ended_at - s.started_at)) * 1000), 0)
+            greatest(
+                case when s.capture_span_samples > 0
+                    then s.capture_span_samples * 1000 / coalesce(s.sample_rate, 16000)
+                    else greatest(trunc(extract(epoch from (s.ended_at - s.started_at)) * 1000), 0)
+                end,
+                case when s.end_reason = 'HEARTBEAT_TIMEOUT'
+                    then trunc(extract(epoch from (least(s.ended_at, coalesce(s.lease_until, s.ended_at)) - s.started_at)) * 1000)
+                    else 0
+                end
+            )
         ), 0)::bigint
         from transcription_sessions s
         where s.note_id = :noteId and s.started_at is not null and s.ended_at is not null

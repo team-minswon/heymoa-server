@@ -18,6 +18,8 @@ import com.heymoa.transcription.application.GetTranscriptSegmentsAfterService
 import com.heymoa.transcription.application.dto.NoteTranscript
 import com.heymoa.transcription.application.dto.TranscriptSegmentProjection
 import com.heymoa.transcription.domain.AudioGaps
+import com.heymoa.transcription.domain.TranscriptGap
+import com.heymoa.transcription.domain.TranscriptGaps
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
@@ -222,6 +224,31 @@ class TranscriptControllerDocsTest : AbstractDocsTest() {
                                         contractRequired = true,
                                         format = "date-time",
                                     ),
+                                fieldWithPath("data.transcriptGaps")
+                                    .description(
+                                        "소리는 저장됐는데 받아쓰지 못한 구간. 저장된 발화가 덮는 부분은 뺐고 종류가 달라 겹칠 수 있다. " +
+                                            "gaps 와 따로 온다 — gaps 의 공백은 소리 자체가 빈 구간이다",
+                                    )
+                                    .docsField(JsonFieldType.ARRAY),
+                                fieldWithPath("data.transcriptGaps[].gapId")
+                                    .description("기록에서 결정적으로 만든다. TSID 가 아니다")
+                                    .docsField(JsonFieldType.STRING, example = "tu-0HZX2K7M9Q4AB-2-640000"),
+                                fieldWithPath("data.transcriptGaps[].kind")
+                                    .description(
+                                        "TRIM 은 업체 재연결 때 버린 앞부분, NOT_SENT 는 다시 붙은 뒤 밀려 와 소리로만 저장된 조각, " +
+                                            "UNANSWERED 는 버린 업체 연결이 답하지 않은 꼬리다. 화면에서는 모두 「받아쓰지 못했어요」다",
+                                    )
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        example = "UNANSWERED",
+                                        enumValues = TranscriptGap.Kind.entries.map { it.name },
+                                    ),
+                                fieldWithPath("data.transcriptGaps[].startedAtMs")
+                                    .description("회의 축 시작")
+                                    .docsField(JsonFieldType.NUMBER, example = 640_000, format = "int64", minimum = 0),
+                                fieldWithPath("data.transcriptGaps[].endedAtMs")
+                                    .description("회의 축 끝. 시작보다 1초 이상 뒤다")
+                                    .docsField(JsonFieldType.NUMBER, example = 652_000, format = "int64", minimum = 0),
                             ).toTypedArray(),
                         ),
                     ),
@@ -367,6 +394,14 @@ class TranscriptControllerDocsTest : AbstractDocsTest() {
                 endedAtMs = 612_000,
                 startedAt = Instant.parse("2026-08-18T10:10:12Z"),
                 endedAt = Instant.parse("2026-08-18T10:19:41Z"),
+            ),
+        ),
+        transcriptGaps = listOf(
+            TranscriptGaps.Gap(
+                gapId = "tu-${DocsFixtures.SESSION_ID}-2-640000",
+                kind = TranscriptGap.Kind.UNANSWERED,
+                startedAtMs = 640_000,
+                endedAtMs = 652_000,
             ),
         ),
     )

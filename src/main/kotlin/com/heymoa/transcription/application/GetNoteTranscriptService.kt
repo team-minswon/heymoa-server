@@ -4,7 +4,10 @@ import com.heymoa.diarization.application.DiarizationViewHandler
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.transcription.application.dto.NoteTranscript
 import com.heymoa.transcription.domain.AudioGaps
+import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
+import com.heymoa.transcription.domain.MeetingAxis
+import com.heymoa.transcription.domain.TranscriptGaps
 import com.heymoa.transcription.domain.TranscriptionSession
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -16,13 +19,14 @@ class GetNoteTranscriptService(
     private val sessionRepository: TranscriptionSessionRepository,
     private val audioObjectRepository: AudioObjectRepository,
     private val diarizationView: DiarizationViewHandler,
+    private val transcriptGapRepository: TranscriptGapRepository,
 ) {
     @Transactional(readOnly = true)
     operator fun invoke(userId: String, noteId: String): NoteTranscript {
         val note = noteAccessHandler.requireNoteMember(userId, noteId)
         val sessions = sessionRepository.findAllByNoteIdOrderByStartedAt(noteId)
-        val objectsBySession = audioObjectRepository.findAllByNoteIdOrderByCapture(noteId)
-            .groupBy { it.transcriptionSessionId }
+        val objectsBySession = AudioObject.retain(audioObjectRepository.findAllByNoteIdOrderByCapture(noteId))
+            .groupBy { it.source.transcriptionSessionId }
 
         val views = sessions.mapNotNull { session ->
             val startedAt = session.anchorAt ?: session.startedAt ?: return@mapNotNull null
@@ -36,13 +40,17 @@ class GetNoteTranscriptService(
                     AudioGaps.ObjectView(
                         captureStartSamples = it.captureStartSamples,
                         captureEndSamples = it.captureEndSamples,
-                        firstChunkSeq = it.firstChunkSeq,
-                        lastChunkSeq = it.lastChunkSeq,
+                        // 잘린 쪽 끝은 다른 구간과 맞닿아 공백이 아니다. 번호는 공백 가장자리에서만 읽힌다
+                        firstChunkSeq = it.source.firstChunkSeq,
+                        lastChunkSeq = it.source.lastChunkSeq,
                     )
                 },
+                lostUntilMs = MeetingAxis.abandonedUntil(session.endReason, session.endedAt, session.leaseUntil)
+                    ?.let { (session.noteOffsetMs ?: 0) + axisLengthMs(session) },
             )
         }
 
+        val segments = transcriptQueryDao.findAllByNoteId(noteId)
         return NoteTranscript(
             recording = NoteTranscript.Recording(
                 // 세션이 하나도 없으면 회의 축이 아직 없다. 노트가 만들어진 시각으로 답한다 —
@@ -53,27 +61,33 @@ class GetNoteTranscriptService(
                 audioRetained = note.audioRetained,
             ),
             diarization = diarizationView.of(noteId),
-            segments = transcriptQueryDao.findAllByNoteId(noteId),
+            segments = segments,
             gaps = AudioGaps.derive(views),
+            transcriptGaps = TranscriptGaps.visible(
+                transcriptGapRepository.findAllByNoteId(noteId),
+                segments.map { it.startedAtMs to it.endedAtMs },
+            ),
         )
     }
 
     /**
-     * 마지막 세션의 원점 + 그 세션의 길이.
-     *
-     * **`captureSpanSamples` 를 쓴다** — 소리가 있는 샘플만 더하면 잃은 만큼 뒤가 당겨진다.
-     * 아직 적재가 없는 세션(옛 노트가 전부 그렇다)은 벽시계로 떨어진다.
+     * 마지막 세션의 원점 + 그 세션의 길이. 길이 규칙은 원점을 만든 규칙과 같다
+     * ([com.heymoa.transcription.domain.MeetingAxis.sessionLengthMs]).
      */
     private fun durationMs(sessions: List<TranscriptionSession>): Long {
         val last = sessions.lastOrNull() ?: return 0
-        val offset = last.noteOffsetMs ?: 0
-        val span = last.captureSpanSamples
-        if (span != null) {
-            val sampleRate = last.sampleRate ?: CaptureContract.SAMPLE_RATE
-            return offset + span * 1_000L / sampleRate
-        }
-        val startedAt = last.startedAt ?: return offset
-        val endedAt = last.endedAt ?: return offset
-        return offset + (endedAt.toEpochMilli() - startedAt.toEpochMilli()).coerceAtLeast(0)
+        return (last.noteOffsetMs ?: 0) + axisLengthMs(last)
+    }
+
+    private fun axisLengthMs(session: TranscriptionSession): Long {
+        val startedAt = session.startedAt ?: return 0
+        val endedAt = session.endedAt ?: return 0
+        return MeetingAxis.sessionLengthMs(
+            startedAt,
+            endedAt,
+            session.captureSpanSamples,
+            session.sampleRate,
+            MeetingAxis.abandonedUntil(session.endReason, endedAt, session.leaseUntil),
+        )
     }
 }

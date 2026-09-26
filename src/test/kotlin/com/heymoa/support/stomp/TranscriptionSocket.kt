@@ -51,7 +51,12 @@ class TranscriptionSocketClient(mapper: JsonMapper, private val environment: Env
      *
      * @param cookie `이름=값` 형태의 인증 쿠키. `null`이면 붙이지 않는다 — handshake 거부를 보는 테스트가 쓴다.
      */
-    fun connect(sessionId: String, cookie: String?, origin: String = ALLOWED_ORIGIN): TranscriptionSocket {
+    fun connect(
+        sessionId: String,
+        cookie: String?,
+        origin: String = ALLOWED_ORIGIN,
+        clientInstanceId: String? = null,
+    ): TranscriptionSocket {
         val messages = LinkedBlockingQueue<JsonNode>()
         val ready = CompletableFuture<TranscriptionSocket>()
         val headers = WebSocketHttpHeaders().apply {
@@ -61,7 +66,7 @@ class TranscriptionSocketClient(mapper: JsonMapper, private val environment: Env
         val handler = object : StompSessionHandlerAdapter() {
             override fun afterConnected(session: StompSession, connectedHeaders: StompHeaders) {
                 val replyId = UUID.randomUUID().toString()
-                val socket = TranscriptionSocket(session, messages, replyId)
+                val socket = TranscriptionSocket(session, messages, replyId, clientInstanceId)
                 session.subscribe(
                     "/user/queue/transcription-sessions/$replyId/events",
                     object : StompFrameHandler {
@@ -217,6 +222,7 @@ class TranscriptionSocket internal constructor(
     /** 아직 [await]로 소비하지 않은 event들. "아무것도 안 왔다"를 단언할 때 직접 본다. */
     val messages: BlockingQueue<JsonNode>,
     private val replyId: String,
+    private val clientInstanceId: String? = null,
 ) : AutoCloseable {
     private var nextChunkSeq = 0
     private var nextCaptureSamples = 0L
@@ -226,6 +232,7 @@ class TranscriptionSocket internal constructor(
             destination = "/app/transcription-sessions/$sessionId/$action"
             if (action == "audio") contentType = MediaType.APPLICATION_OCTET_STREAM
             if (action == "connect") set("reply-id", replyId)
+            if (action == "connect" && clientInstanceId != null) set("clientInstanceId", clientInstanceId)
         }
         session.send(headers, payload)
     }
@@ -259,14 +266,16 @@ class TranscriptionSocket internal constructor(
     }
 
     /** 해당 `type`의 event가 올 때까지 기다린다. 그 앞에 온 다른 type은 버린다. */
-    fun await(type: String): JsonNode {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+    fun await(type: String, timeout: Duration = Duration.ofSeconds(3)): JsonNode {
+        val deadline = System.nanoTime() + timeout.toNanos()
         while (System.nanoTime() < deadline) {
             val message = messages.poll(100, TimeUnit.MILLISECONDS) ?: continue
             if (message["type"].asString() == type) return message
         }
         error("STOMP $type event를 받지 못했습니다.")
     }
+
+    val isConnected: Boolean get() = session.isConnected
 
     override fun close() {
         if (session.isConnected) session.disconnect()
