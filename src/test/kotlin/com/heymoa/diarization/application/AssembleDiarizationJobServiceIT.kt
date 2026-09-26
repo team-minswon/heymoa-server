@@ -11,6 +11,7 @@ import com.heymoa.support.mockserver.MockServers
 import com.heymoa.transcription.application.AudioIngestHandler
 import com.heymoa.transcription.application.AudioObjectRepository
 import com.heymoa.transcription.application.AudioObjectStore
+import com.heymoa.transcription.application.TranscriptionSessionLifecycleHandler
 import com.heymoa.transcription.application.TranscriptionSessionRepository
 import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
@@ -51,6 +52,7 @@ class AssembleDiarizationJobServiceIT(
     private val jobRepository: DiarizationJobRepository,
     private val sessionRepository: TranscriptionSessionRepository,
     private val audioObjectRepository: AudioObjectRepository,
+    private val lifecycleHandler: TranscriptionSessionLifecycleHandler,
     private val fixtures: Fixtures,
     private val clock: Clock,
     private val transcriptionProperties: TranscriptionProperties,
@@ -93,6 +95,7 @@ class AssembleDiarizationJobServiceIT(
         audioStore,
         audioObjectRepository,
         sessionRepository,
+        lifecycleHandler,
         transcriptionProperties,
         TranscriptionMetrics(),
     )

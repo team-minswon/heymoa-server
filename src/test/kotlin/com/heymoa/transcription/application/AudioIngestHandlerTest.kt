@@ -93,8 +93,14 @@ class AudioIngestHandlerTest :
             every { findNoteIdById(sessionId) } returns noteId
         }
 
-        fun handler(store: AudioObjectStore, repository: AudioObjectRepository) =
-            AudioIngestHandler(store, repository, sessions, mockk<TranscriptionProperties>(), TranscriptionMetrics())
+        fun handler(store: AudioObjectStore, repository: AudioObjectRepository) = AudioIngestHandler(
+            store,
+            repository,
+            sessions,
+            mockk<TranscriptionSessionLifecycleHandler>(relaxed = true),
+            mockk<TranscriptionProperties>(),
+            TranscriptionMetrics(),
+        )
 
         describe("오브젝트를 올리면") {
             it("에포크와 첫 조각 번호로 키를 정하고, 행은 뒤에서 남긴다") {

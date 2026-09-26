@@ -20,12 +20,17 @@ import java.util.concurrent.ConcurrentLinkedQueue
  *
  * **주인 확인을 안 한다.** 키에 에포크가 들어가 있어 밀려난 부착의 쓰기가 새 부착의 것과 안 겹치고,
  * 조립은 겹친 조각만 큰 에포크에서 쓴다([AudioObject.retain]).
+ *
+ * **행이 생기는 길은 여기 둘뿐이다**([retryPendingRows]·S3 대조). 그래서 세션이 봉인된 뒤 들어온 행을 봉인에 더하는
+ * 일([TranscriptionSessionLifecycleHandler.resealClosed])도 여기서 부른다 — 행을 남기는 쪽이 봉인을 부르는지에 기대면
+ * 봉인을 안 부르는 길(detach·드레인)에서 빠진다.
  */
 @Component
 class AudioIngestHandler(
     private val store: AudioObjectStore,
     private val repository: AudioObjectRepository,
     private val sessionRepository: TranscriptionSessionRepository,
+    private val lifecycleHandler: TranscriptionSessionLifecycleHandler,
     private val properties: TranscriptionProperties,
     private val metrics: TranscriptionMetrics,
 ) {
@@ -130,6 +135,7 @@ class AudioIngestHandler(
     }
 
     private fun reconcile(prefix: String, known: Set<String>) {
+        val saved = ArrayList<RowDraft>()
         for (listed in store.list(prefix)) {
             if (listed.key in known || !listed.key.endsWith(PCM_SUFFIX)) continue
             val draft = RowDraft.of(listed, store.metadata(listed.key))
@@ -138,6 +144,7 @@ class AudioIngestHandler(
                 continue
             }
             if (save(draft)) {
+                saved += draft
                 log.warn(
                     "S3 에만 있던 오디오 오브젝트를 행으로 되살렸습니다: sessionId={}, epoch={}, chunkSeq={}..{}",
                     draft.sessionId,
@@ -147,14 +154,37 @@ class AudioIngestHandler(
                 )
             }
         }
+        resealClosed(saved)
     }
 
     /** 줄에 든 행을 남긴다. 하나라도 DB 에 못 닿으면 거기서 멈춘다 — 장애 중에 줄 길이만큼 기다리지 않는다. */
     fun retryPendingRows() {
-        repeat(pendingRows.size) {
-            val draft = pendingRows.peek() ?: return
-            if (!save(draft)) return
+        val saved = ArrayList<RowDraft>()
+        for (i in 0 until pendingRows.size) {
+            val draft = pendingRows.peek() ?: break
+            if (!save(draft)) break
             pendingRows.remove(draft)
+            saved += draft
+        }
+        resealClosed(saved)
+    }
+
+    private fun resealClosed(saved: List<RowDraft>) {
+        saved.groupBy { it.sessionId }.forEach { (sessionId, drafts) ->
+            val fromSeq = drafts.minOf { it.firstChunkSeq }
+            val toSeq = drafts.maxOf { it.lastChunkSeq }
+            try {
+                lifecycleHandler.resealClosed(sessionId, fromSeq, toSeq)
+            } catch (exception: Exception) {
+                // 행은 남았다. 봉인 길이만 낡는다 — 소리 유실이 아니라 WARN 이다
+                log.warn(
+                    "닫힌 세션의 재봉인 실패: sessionId={}, fromSeq={}, toSeq={}, exception={}",
+                    sessionId,
+                    fromSeq,
+                    toSeq,
+                    exception.javaClass.simpleName,
+                )
+            }
         }
     }
 

@@ -257,6 +257,113 @@ class EndMeetingServiceIT(
         assertThat(findNote(fixture).audioRetained).isTrue()
     }
 
+    /**
+     * docker Q8. 녹음자 망이 조용히 끊긴 사이 다른 멤버가 회의를 끝내 세션이 봉인됐다. 망이 풀리며 옛 소켓 닫힘이 쉬던 조각의
+     * 주인 확인을 이겨 detach 가 남은 소리를 올렸다 — 봉인을 안 부르는 길이다. 닫힌 뒤 들어온 행이 봉인과 종료 뒤 계기에서
+     * 빠지면 화자 분리·합본이 꼬리를 못 본다.
+     */
+    @Test
+    fun `회의 종료로 봉인된 뒤 detach 가 올린 꼬리를 봉인에 더하고 종료 뒤 봉인을 다시 알린다`() {
+        val fixture = fixtures.memberWithNote()
+        val noteId = requireNotNull(fixture.note.id)
+        val sessionId = requireNotNull(startCooledRecording(fixture).id)
+        val ingest = audioIngest(InMemoryAudioObjectStore())
+        ingest.put(noteId, sessionId, 1, pcm(captureStart = 0, first = 0, last = 382, samples = 16_000))
+        ingest.retryPendingRows()
+        val other = fixtures.addMember(fixture.workspace, "참여자")
+        endMeetingService(ingest)(requireNotNull(other.id), noteId)
+        assertThat(sessionJpaRepository.findById(sessionId).orElseThrow().audioSamples).isEqualTo(16_000)
+
+        val lines = LogCapture(TranscriptionSessionLifecycleHandler::class).use { logs ->
+            ingest.put(noteId, sessionId, 1, pcm(captureStart = 16_000, first = 383, last = 551, samples = 8_000))
+            ingest.retryPendingRows()
+            logs.lines("닫힌 세션에 늦게 들어온 소리를 봉인에 더합니다")
+        }
+
+        val resealed = sessionJpaRepository.findById(sessionId).orElseThrow()
+        assertThat(resealed.audioSamples).isEqualTo(24_000)
+        assertThat(resealed.captureSpanSamples).isEqualTo(24_000)
+        assertThat(findNote(fixture).recordingSeal).isEqualTo(RecordingSeal.TRUNCATED)
+        assertThat(lines.single()).contains(
+            "sessionId=$sessionId",
+            "noteId=$noteId",
+            "fromSeq=383",
+            "toSeq=551",
+            "audioSamples=24000",
+        )
+        assertThat(sealedAfterEndEvents(noteId)).isEqualTo(1)
+    }
+
+    /** 같은 꼬리가 죽은 서버의 줄에 있었다. 행은 다음 대조가 S3 에서 되살리고, 그 길도 봉인에 더한다. */
+    @Test
+    fun `회의 종료로 봉인된 뒤 S3 대조가 되살린 꼬리도 봉인에 더한다`() {
+        val fixture = fixtures.memberWithNote()
+        val noteId = requireNotNull(fixture.note.id)
+        val sessionId = requireNotNull(startCooledRecording(fixture).id)
+        val store = InMemoryAudioObjectStore()
+        val ingest = audioIngest(store)
+        ingest.put(noteId, sessionId, 1, pcm(captureStart = 0, first = 0, last = 382, samples = 16_000))
+        ingest.retryPendingRows()
+        val other = fixtures.addMember(fixture.workspace, "참여자")
+        endMeetingService(ingest)(requireNotNull(other.id), noteId)
+        audioIngest(
+            store,
+        ).put(noteId, sessionId, 1, pcm(captureStart = 16_000, first = 383, last = 551, samples = 8_000))
+
+        ingest.reconcileSession(sessionId)
+
+        assertThat(sessionJpaRepository.findById(sessionId).orElseThrow().audioSamples).isEqualTo(24_000)
+        assertThat(sealedAfterEndEvents(noteId)).isEqualTo(1)
+    }
+
+    /**
+     * 봉인 전(스트림 봉인 대기)에 들어온 행은 봉인을 앞당기지 않는다 — 앞당기면 분석이 스트림의 마지막 소리를 안 기다린다.
+     * 스트림이 끝내 안 오면 정산이 그 행으로 센다.
+     */
+    @Test
+    fun `스트림 봉인을 기다리는 세션에 들어온 행은 봉인을 앞당기지 않고 정산이 센다`() {
+        val fixture = fixtures.memberWithNote()
+        val noteId = requireNotNull(fixture.note.id)
+        val sessionId = endedWhileRecordingBeforeApp694(fixture)
+        val ingest = audioIngest(InMemoryAudioObjectStore())
+        ingest.put(noteId, sessionId, 1, pcm(captureStart = 0, first = 0, last = 9, samples = 16_000))
+        ingest.retryPendingRows()
+        assertThat(sessionJpaRepository.findById(sessionId).orElseThrow().audioSamples).isNull()
+        assertThat(analysisFlow(noteId)).isEqualTo(MeetingAnalysisFlowStatus.DIARIZING)
+
+        settleTimedOutAudio.settle(noteId, sessionId, clock.instant().plusSeconds(1))
+
+        assertThat(sessionJpaRepository.findById(sessionId).orElseThrow().audioSamples).isEqualTo(16_000)
+        assertThat(findNote(fixture).audioRetained).isTrue()
+        assertThat(sealedAfterEndEvents(noteId)).isEqualTo(1)
+    }
+
+    private fun startCooledRecording(fixture: MemberWithNote): TranscriptionSession {
+        startMeeting(fixture)
+        return sessionJpaRepository.saveAndFlush(
+            TranscriptionSession.create(
+                requireNotNull(fixture.note.id),
+                requireNotNull(fixture.user.id),
+                clock.instant().plusSeconds(60),
+            ).also {
+                it.activate(clock.instant().minusSeconds(40), 0, CaptureContract.SAMPLE_RATE, 1)
+                it.attach("tab-a", clock.instant().minusSeconds(20))
+            },
+        )
+    }
+
+    private fun pcm(captureStart: Long, first: Int, last: Int, samples: Int) = SessionAudioBuffer.PendingObject(
+        captureStart,
+        first,
+        last,
+        ByteArray(samples * CaptureContract.BYTES_PER_SAMPLE),
+    )
+
+    private fun sealedAfterEndEvents(noteId: String): Long =
+        applicationEvents.stream(com.heymoa.note.application.event.NoteAudioSealedAfterMeetingEndEvent::class.java)
+            .filter { it.noteId == noteId }
+            .count()
+
     /** 테스트 컨텍스트는 적재가 꺼져 있다. S3 만 가짜로 두고 나머지는 진짜 빈으로 조립한다 — `@MockkBean` 은 컨텍스트를 가른다. */
     private class InMemoryAudioObjectStore : AudioObjectStore {
         private val objects = mutableMapOf<String, Pair<Long, Map<String, String>>>()
@@ -282,6 +389,7 @@ class EndMeetingServiceIT(
         store,
         audioObjectRepository,
         sessionRepository,
+        lifecycleHandler,
         transcriptionProperties,
         TranscriptionMetrics(),
     )

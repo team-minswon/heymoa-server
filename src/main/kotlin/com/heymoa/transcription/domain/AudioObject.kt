@@ -112,6 +112,13 @@ class AudioObject private constructor(
         fun retain(objects: List<AudioObject>): List<Retained> =
             objects.groupBy { it.transcriptionSessionId }.values.flatMap(::retainSession)
 
+        /** 봉인이 세는 두 길이. 소리가 있는 샘플(겹침은 한 번)과 첫 오브젝트 시작부터 끝 오브젝트 끝까지의 캡처 폭. */
+        fun measure(objects: List<AudioObject>): Pair<Long, Long> {
+            val samples = retain(objects).sumOf { it.samples }
+            if (objects.isEmpty()) return samples to 0
+            return samples to objects.maxOf { it.captureEndSamples } - objects.minOf { it.captureStartSamples }
+        }
+
         private fun retainSession(objects: List<AudioObject>): List<Retained> {
             val taken = TreeMap<Long, Long>()
             val retained = mutableListOf<Retained>()

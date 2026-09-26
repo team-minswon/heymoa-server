@@ -185,12 +185,7 @@ class TranscriptionSessionLifecycleHandler(
         // 주인 확인과 봉인을 같은 잠금 아래에서 한다. 밀려난 부착이 찍은 TRUNCATED 는 새 부착의 정상 stop 이 되돌리지 않는다
         if (epoch != null && session.ownerEpoch != epoch) return
         val objects = audioObjectRepository.findAllBySessionId(sessionId)
-        val audioSamples = AudioObject.retain(objects).sumOf { it.samples }
-        val objectSpan = if (objects.isEmpty()) {
-            0
-        } else {
-            objects.maxOf { it.captureEndSamples } - objects.minOf { it.captureStartSamples }
-        }
+        val (audioSamples, objectSpan) = AudioObject.measure(objects)
         val throughSeq = ChunkSeqCoverage(durableThroughSeq).apply {
             objects.forEach { add(it.firstChunkSeq, it.lastChunkSeq) }
         }.throughSeq
@@ -217,6 +212,45 @@ class TranscriptionSessionLifecycleHandler(
             objects.size,
         )
         if (note.meetingStatus == MeetingStatus.ENDED && (wasUnsealed || firstRetainedAudio)) {
+            eventPublisher.publishEvent(NoteAudioSealedAfterMeetingEndEvent(noteId))
+        }
+    }
+
+    /**
+     * 봉인된 뒤 닫힌 세션에 행이 들어왔다([fromSeq]..[toSeq]). 길이를 행에서 다시 센다 — detach·드레인·flush 꼬리·
+     * 행 재시도·S3 대조가 모두 봉인 없이 행만 남기는 길이다. 판정(COMPLETE·TRUNCATED)은 안 바꾼다. 늦은 행은 소리를
+     * 더할 뿐이고, 브라우저가 stop 을 끝까지 보냈는지는 이 행이 말하지 않는다.
+     *
+     * 주인을 안 본다. 닫힌 세션에는 새 부착이 못 붙으므로 에포크로 가릴 경쟁이 없다. 아직 봉인 전이면 할 일이 없다 —
+     * 스트림의 봉인이나 정산이 그때 센다. 앞당기면 분석이 스트림의 마지막 소리를 안 기다린다.
+     */
+    @Transactional
+    fun resealClosed(sessionId: String, fromSeq: Int, toSeq: Int) {
+        // 열린 세션의 행이 거의 전부라 잠그기 전에 거른다
+        if (sessionRepository.isActive(sessionId)) return
+        val noteId = sessionRepository.findNoteIdById(sessionId) ?: return
+        val note = noteRepository.findByIdForUpdate(noteId) ?: return
+        val session = sessionRepository.findByIdForUpdate(sessionId) ?: return
+        val sealedSamples = session.audioSamples ?: return
+        if (!session.status.isTerminal()) return
+        val (audioSamples, objectSpan) = AudioObject.measure(audioObjectRepository.findAllBySessionId(sessionId))
+        val captureSpan = maxOf(audioSamples, objectSpan, session.captureSpanSamples ?: 0)
+        if (audioSamples == sealedSamples && captureSpan == session.captureSpanSamples) return
+        session.recordAudio(audioSamples, captureSpan)
+        if (audioSamples > 0) note.markAudioRetained()
+        log.info(
+            "닫힌 세션에 늦게 들어온 소리를 봉인에 더합니다: sessionId={}, noteId={}, fromSeq={}, toSeq={}, " +
+                "audioSamples={}, previousAudioSamples={}, captureSpanSamples={}, meetingStatus={}",
+            sessionId,
+            noteId,
+            fromSeq,
+            toSeq,
+            audioSamples,
+            sealedSamples,
+            captureSpan,
+            note.meetingStatus,
+        )
+        if (note.meetingStatus == MeetingStatus.ENDED) {
             eventPublisher.publishEvent(NoteAudioSealedAfterMeetingEndEvent(noteId))
         }
     }
