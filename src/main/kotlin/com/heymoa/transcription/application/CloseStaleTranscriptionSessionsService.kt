@@ -37,18 +37,20 @@ class CloseStaleTranscriptionSessionsService(
 
     /**
      * 지난 판이 DB 때문에 실패했나. DB 가 멎은 동안은 어느 부착도 리스를 못 밀어 살아 있는 녹음도 식어 보인다.
-     * 복구 직후 판은 건너뛰어 부착들이 다음 판까지(1분) 리스를 다시 밀게 한다.
+     * **DB 가 돌아온 것을 본 판**은 닫지 않고 건너뛰어 부착들이 다음 판까지(1분) 리스를 다시 밀게 한다. 아직 죽어 있는
+     * 판에 표시를 지우면 그다음 판이 복구 직후라도 닫는다.
      */
     @Volatile
     private var dbFailedLastRun = false
 
     operator fun invoke() {
-        if (dbFailedLastRun) {
-            dbFailedLastRun = false
-            log.info("DB 가 안 되던 다음 판이라 워치독을 한 번 건너뜁니다")
-            return
-        }
         try {
+            if (dbFailedLastRun) {
+                sessionRepository.findActiveAbandoned(clock.instant().minus(properties.watchdog.abandonAfter))
+                dbFailedLastRun = false
+                log.info("DB 가 돌아온 첫 판이라 워치독을 한 번 건너뜁니다")
+                return
+            }
             sweep()
         } catch (exception: DataAccessException) {
             dbFailedLastRun = true

@@ -45,16 +45,21 @@ class PersistTranscriptSegmentHandler(
         val session = sessionRepository.findByIdForUpdate(command.sessionId)
             ?: throw TranscriptionSessionNotFoundException()
         if (!session.acceptsLateUtterance()) {
-            val now = clock.instant()
+            // 회의가 끝났으면 받은 시각과 상관없이 거절한다 — ai 가 경계를 본 뒤 행이 붙으면 안 된다 (D-10)
             if (note.meetingStatus != MeetingStatus.ENDED &&
-                session.inLateUtteranceGrace(now, properties.watchdog.abandonAfter, properties.lateUtteranceGrace)
+                session.inLateUtteranceGrace(
+                    command.receivedAt,
+                    properties.watchdog.abandonAfter,
+                    properties.lateUtteranceGrace,
+                )
             ) {
                 log.info(
                     "닫힌 지 유예 안인 세션의 늦은 발화를 저장합니다: sessionId={}, sessionStatus={}, closedAgoMs={}, " +
-                        "startedAtMs={}",
+                        "receivedAfterCloseMs={}, startedAtMs={}",
                     command.sessionId,
                     session.status,
-                    Duration.between(session.endedAt, now).toMillis(),
+                    Duration.between(session.endedAt, clock.instant()).toMillis(),
+                    Duration.between(session.endedAt, command.receivedAt).toMillis(),
                     command.utterance.startedAtMs,
                 )
             } else {

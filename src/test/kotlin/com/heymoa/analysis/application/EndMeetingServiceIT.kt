@@ -82,6 +82,7 @@ class EndMeetingServiceIT(
     private val audioObjectRepository: AudioObjectRepository,
     private val transcriptionProperties: TranscriptionProperties,
     private val transactionTemplate: TransactionTemplate,
+    private val jdbcTemplate: org.springframework.jdbc.core.JdbcTemplate,
 ) : AbstractIntegrationTest() {
     @Autowired
     private lateinit var applicationEvents: ApplicationEvents
@@ -328,6 +329,33 @@ class EndMeetingServiceIT(
         }
 
         assertThat(lines.single()).contains("recording=true", "sessionStatus=ACTIVE", "leaseHeld=true")
+    }
+
+    /**
+     * 롤링 배포에서 옛 서버는 `lease_until` 을 모르고 `last_chunk_at` 만 민다. 리스만 보면 옛 서버에서 녹음 중인 회의를
+     * 새 서버가 끝낸다 (codex 적대적 리뷰 2차 P1)
+     */
+    @Test
+    fun `옛 서버가 조각 시각만 밀고 있는 녹음은 다른 멤버도 종료할 수 없다`() {
+        val fixture = fixtures.memberWithNote()
+        startMeeting(fixture)
+        val session = sessionJpaRepository.saveAndFlush(
+            TranscriptionSession.create(
+                requireNotNull(fixture.note.id),
+                requireNotNull(fixture.user.id),
+                clock.instant().plusSeconds(60),
+            ).also { it.activate(clock.instant().minusSeconds(600), 0, CaptureContract.SAMPLE_RATE, 1) },
+        )
+        jdbcTemplate.update(
+            "update transcription_sessions set last_chunk_at = ? where id = ?",
+            java.sql.Timestamp.from(clock.instant().minusSeconds(10)),
+            session.id,
+        )
+        val other = fixtures.addMember(fixture.workspace, "참여자")
+
+        assertThatThrownBy { service(requireNotNull(other.id), requireNotNull(fixture.note.id)) }
+            .isInstanceOf(MeetingRecordingException::class.java)
+        assertUntouchedWhileRecording(fixture, session)
     }
 
     @Test

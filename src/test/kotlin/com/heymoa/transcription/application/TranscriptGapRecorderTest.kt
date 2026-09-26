@@ -105,6 +105,34 @@ class TranscriptGapRecorderTest :
             saved.single().gap.kind shouldBe TranscriptGap.Kind.UNANSWERED
         }
 
+        // codex 적대적 리뷰 2차 P2: 쓰는 동안 잠금을 쥐면, 늦은 조각을 받는 수신 스레드가 공백을 더하다 DB 를 기다리고, 그 뒤의
+        // 오디오(S3 정본 경로)까지 멈춘다
+        it("쓰는 동안에도 공백을 더하는 쪽은 기다리지 않고, 쓰는 사이 늘어난 구간은 다음에 쓴다") {
+            val entered = java.util.concurrent.CountDownLatch(1)
+            val release = java.util.concurrent.CountDownLatch(1)
+            val saved = mutableListOf<Saved>()
+            val repository = mockk<TranscriptGapRepository> {
+                every { save(any()) } answers {
+                    entered.countDown()
+                    release.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                    firstArg<TranscriptGap>().also { saved += Saved(it, it.endedAtMs) }
+                }
+            }
+            val recorder = TranscriptGapRecorder(sessionId, 3, repository)
+            recorder.add(TranscriptGap.Kind.NOT_SENT, 0, 1_000)
+            val flushing = Thread.ofVirtual().start { recorder.flush() }
+            entered.await(5, java.util.concurrent.TimeUnit.SECONDS) shouldBe true
+
+            val adding = Thread.ofVirtual().start { recorder.add(TranscriptGap.Kind.NOT_SENT, 1_000, 2_000) }
+
+            adding.join(java.time.Duration.ofSeconds(2)) shouldBe true
+            release.countDown()
+            flushing.join()
+            recorder.hasUnsaved() shouldBe true
+            recorder.flush()
+            saved.last().endedAtMs shouldBe 2_000
+        }
+
         it("길이가 없는 구간은 남기지 않는다") {
             val saved = mutableListOf<Saved>()
             val recorder = TranscriptGapRecorder(sessionId, 3, repository(saved))

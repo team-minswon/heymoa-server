@@ -166,15 +166,24 @@ class TranscriptionSessionLifecycleHandler(
      * 행과 [durableThroughSeq](부르는 부착이 확인한 저장 끝)로 센 **빈칸 없이 이어진 끝**이 브라우저가 말한
      * [finalChunkSeq] 에 닿았으면 `COMPLETE` 다. 받은 최대로 세면 빈칸을 건넌다.
      *
-     * 상태를 안 바꾼다 — 종료는 [complete]·[interrupt] 가 한다. 이미 끝난 세션이면 길이만 적는다.
+     * 상태를 안 바꾼다 — 종료는 [complete]·[interrupt] 가 한다. 이미 끝난 세션이면 길이만 적는다. [epoch] 를 주면 그 부착이
+     * 아직 주인일 때만 봉인한다.
      */
     @Transactional
-    fun sealAudio(sessionId: String, finalChunkSeq: Int?, durableThroughSeq: Int, captureSpanHint: Long) {
+    fun sealAudio(
+        sessionId: String,
+        finalChunkSeq: Int?,
+        durableThroughSeq: Int,
+        captureSpanHint: Long,
+        epoch: Int? = null,
+    ) {
         // **잠그는 순서는 `회의 → 세션` 이다.** 반대로 잡으면 워치독·복구와 엇갈린다. **id 만 읽는다** —
         // 엔티티를 실으면 잠근 뒤 재조회가 그 스냅샷을 돌려줘 그 사이 닫힌 세션을 옛 상태로 덮는다.
         val noteId = sessionRepository.findNoteIdById(sessionId) ?: return
         val note = noteRepository.findByIdForUpdate(noteId) ?: return
         val session = sessionRepository.findByIdForUpdate(sessionId) ?: return
+        // 주인 확인과 봉인을 같은 잠금 아래에서 한다. 밀려난 부착이 찍은 TRUNCATED 는 새 부착의 정상 stop 이 되돌리지 않는다
+        if (epoch != null && session.ownerEpoch != epoch) return
         val objects = audioObjectRepository.findAllBySessionId(sessionId)
         val audioSamples = AudioObject.retain(objects).sumOf { it.samples }
         val objectSpan = if (objects.isEmpty()) {

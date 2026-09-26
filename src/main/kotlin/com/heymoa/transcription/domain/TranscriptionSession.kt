@@ -136,8 +136,13 @@ class TranscriptionSession private constructor(
     /** 이 탭이 지금 부착의 주인인가. 표시가 한쪽이라도 없으면 모른다(false). */
     fun openedBy(clientInstanceId: String?): Boolean = clientInstanceId != null && ownerClientId == clientInstanceId
 
-    /** 어느 부착이 15초 안에 리스를 밀었나. */
-    fun leaseHeld(now: Instant): Boolean = leaseUntil?.isAfter(now) == true
+    /**
+     * 어느 부착이 15초 안에 리스를 밀었나. 롤링 배포의 옛 서버는 리스를 모르고 [lastChunkAt] 만 밀므로 그것도 같은 창으로 본다 —
+     * 새 서버는 둘을 같이 밀어 판정이 같다. 녹음 중 판정·새 시작·다른 기기 판정이 모두 이것을 탄다.
+     */
+    // ponytail: 옛 서버는 lastChunkAt 을 15초에 한 번 밀어 매 주기 끝 한 조각(~100ms)만큼 식어 보인다. 롤링 창에서만이다
+    fun leaseHeld(now: Instant): Boolean = leaseUntil?.isAfter(now) == true ||
+        lastChunkAt?.plus(LEASE_TTL)?.isAfter(now) == true
 
     /** 마지막으로 리스를 민 뒤 지난 시간. 한 번도 안 붙었으면 null. */
     fun leaseAgeMs(now: Instant): Long? = leaseUntil?.let { Duration.between(it.minus(LEASE_TTL), now).toMillis() }
@@ -192,13 +197,14 @@ class TranscriptionSession private constructor(
     fun acceptsLateUtterance(): Boolean = status == TranscriptionSessionStatus.ACTIVE
 
     /**
-     * 주인 쪽이 닫은 뒤 [grace] 안인가. 옛 부착은 다른 서버에서 업체 마무리(3초) 중일 수 있다.
+     * 주인 쪽이 닫은 뒤 [grace] 안에 받은 발화인가. 옛 부착은 다른 서버에서 업체 마무리(3초) 중일 수 있다. [receivedAt] 은
+     * 업체에게서 받은 시각이다 — DB 가 늦게 돌아와 저장이 늦어도 그 발화는 유예 안에 받은 것이다.
      *
      * 둘이다. 정상 stop(`COMPLETED`) — 재부착한 새 부착이 곧바로 stop 하면 자기 갈래만 기다린다. 같은 사람의 새 시작(D-16) —
      * 새 시작과 워치독(과 남의 시작)은 둘 다 `HEARTBEAT_TIMEOUT` 을 남기는데, 워치독 쪽은 [abandonAfter] 가 지나야 닫으므로
      * 닫을 때 버려진 상태가 아니었으면 새 시작이 닫은 것이다. 회의 종료로 닫힌 것은 안 된다(D-10) — 회의가 끝났는지는 부르는 쪽이 본다.
      */
-    fun inLateUtteranceGrace(now: Instant, abandonAfter: Duration, grace: Duration): Boolean {
+    fun inLateUtteranceGrace(receivedAt: Instant, abandonAfter: Duration, grace: Duration): Boolean {
         val ended = endedAt ?: return false
         val closedByOwner = when (status) {
             TranscriptionSessionStatus.COMPLETED -> true
@@ -209,7 +215,7 @@ class TranscriptionSession private constructor(
 
             else -> false
         }
-        return closedByOwner && !ended.plus(grace).isBefore(now)
+        return closedByOwner && !ended.plus(grace).isBefore(receivedAt)
     }
 
     /**

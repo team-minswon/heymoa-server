@@ -47,6 +47,7 @@ class StartTranscriptionSessionServiceIT(
     private val noteJpaRepository: NoteJpaRepository,
     private val fixtures: Fixtures,
     private val clock: Clock,
+    private val jdbcTemplate: org.springframework.jdbc.core.JdbcTemplate,
 ) : AbstractIntegrationTest() {
     @Autowired
     private lateinit var applicationEvents: ApplicationEvents
@@ -100,6 +101,26 @@ class StartTranscriptionSessionServiceIT(
         val fixture = fixtures.memberWithNote()
         val first = service(command(fixture)).session
         activeWithLease(first.sessionId, attachedAt = clock.instant())
+
+        assertThatThrownBy { service(command(fixture)) }
+            .isInstanceOf(ActiveTranscriptionSessionException::class.java)
+        assertThat(sessionJpaRepository.findById(first.sessionId).orElseThrow().status)
+            .isEqualTo(TranscriptionSessionStatus.ACTIVE)
+    }
+
+    /** 롤링 배포에서 옛 서버는 `last_chunk_at` 만 민다. 리스만 보면 옛 서버의 정상 녹음을 끊는다 (codex 적대적 리뷰 2차 P1) */
+    @Test
+    fun `같은 사용자라도 옛 서버가 조각 시각을 밀고 있으면 녹음 중이라 거절한다`() {
+        val fixture = fixtures.memberWithNote()
+        val first = service(command(fixture)).session
+        val session = requireNotNull(sessionJpaRepository.findById(first.sessionId).orElse(null))
+        session.activate(clock.instant().minusSeconds(600), noteOffsetMs = 0, sampleRate = 16_000, channelCount = 1)
+        sessionJpaRepository.saveAndFlush(session)
+        jdbcTemplate.update(
+            "update transcription_sessions set last_chunk_at = ? where id = ?",
+            java.sql.Timestamp.from(clock.instant().minusSeconds(10)),
+            first.sessionId,
+        )
 
         assertThatThrownBy { service(command(fixture)) }
             .isInstanceOf(ActiveTranscriptionSessionException::class.java)

@@ -58,6 +58,7 @@ class PersistTranscriptSegmentHandlerIT(
                     utterance(token("c330", 0, 500), token(" c335", 500, 1_000), token(" c340", 1_000, 1_100)) {
                         33_000 + it
                     },
+                    clock.instant(),
                 ),
             ),
         )
@@ -76,7 +77,13 @@ class PersistTranscriptSegmentHandlerIT(
         )
 
         val result = handler(
-            PersistTranscriptSegmentCommand(sessionId, utterance(token("c332", 200, 700)) { 33_000 + it }),
+            PersistTranscriptSegmentCommand(
+                sessionId,
+                utterance(token("c332", 200, 700)) {
+                    33_000 + it
+                },
+                clock.instant(),
+            ),
         )
 
         assertThat(result).isNull()
@@ -151,6 +158,20 @@ class PersistTranscriptSegmentHandlerIT(
         assertThat(result).isNotNull
         assertThat(segmentJpaRepository.count()).isEqualTo(1)
         assertThat(lines.single()).contains("sessionId=${session.id}", "sessionStatus=COMPLETED")
+    }
+
+    // codex 적대적 리뷰 2차 P1: 서버가 녹음 중에 받은 발화를 DB 장애로 줄에 두었는데, 그새 다른 서버에서 정상 stop 되고 DB 가
+    // 10초 넘어 돌아오면 저장 시각으로 유예를 재 정상 발화를 버렸다. 유예는 업체에게서 받은 시각으로 잰다
+    @Test
+    fun `정상 stop 전에 받은 발화는 DB 가 늦게 돌아와 유예가 지난 뒤 저장해도 받는다`() {
+        val session = completedSession(closedAgo = Duration.ofSeconds(60))
+
+        val result = handler(
+            command(requireNotNull(session.id), startMs = 40_000, receivedAt = clock.instant().minusSeconds(61)),
+        )
+
+        assertThat(result).isNotNull
+        assertThat(segmentJpaRepository.count()).isEqualTo(1)
     }
 
     @Test
@@ -287,8 +308,12 @@ class PersistTranscriptSegmentHandlerIT(
         assertThat(segmentJpaRepository.count()).isZero()
     }
 
-    private fun command(sessionId: String, startMs: Long = 0) =
-        PersistTranscriptSegmentCommand(sessionId, utterance(token(" 확정 전사 ", startMs, startMs + 1_000)) { it })
+    private fun command(sessionId: String, startMs: Long = 0, receivedAt: Instant = clock.instant()) =
+        PersistTranscriptSegmentCommand(
+            sessionId,
+            utterance(token(" 확정 전사 ", startMs, startMs + 1_000)) { it },
+            receivedAt,
+        )
 
     private fun token(text: String, startMs: Long, endMs: Long) = Token(text, startMs, endMs, true, null, null)
 

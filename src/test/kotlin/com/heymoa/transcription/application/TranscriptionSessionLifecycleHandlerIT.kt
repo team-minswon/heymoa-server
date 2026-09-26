@@ -65,6 +65,24 @@ class TranscriptionSessionLifecycleHandlerIT(
         assertThat(handler.renewLease(sessionId, 2)).isEqualTo(LeaseState.CLOSED)
     }
 
+    // codex 적대적 리뷰 2차 P2: 프로토콜 오류로 끝나는 옛 부착이 주인 확인 뒤 봉인까지 가는 사이 새 부착이 붙으면, 옛 부착이
+    // 노트에 TRUNCATED 를 찍었다. 봉인이 되돌리지 않으므로 새 부착이 정상 stop 해도 남는다. 주인만 봉인한다
+    @Test
+    fun `봉인은 넘긴 에포크가 아직 주인일 때만 한다`() {
+        val fixture = saveStartedFixture()
+        val session = saveActiveSession(fixture.note, attachedEpochs = 2)
+        val sessionId = requireNotNull(session.id)
+
+        handler.sealAudio(sessionId, finalChunkSeq = null, durableThroughSeq = 0, captureSpanHint = 16_000, epoch = 1)
+
+        assertThat(findNote(fixture.note).recordingSeal).isNull()
+        assertThat(findSession(session).audioSamples).isNull()
+
+        handler.sealAudio(sessionId, finalChunkSeq = null, durableThroughSeq = 0, captureSpanHint = 16_000, epoch = 2)
+
+        assertThat(findNote(fixture.note).recordingSeal).isEqualTo(RecordingSeal.TRUNCATED)
+    }
+
     // 롤링 배포의 옛 서버 워치독은 `last_chunk_at` 만 본다. 안 밀면 새 서버의 정상 녹음을 60초 뒤 닫는다 (codex 적대적 리뷰 P1)
     @Test
     fun `리스를 밀 때 옛 서버 워치독이 보는 조각 시각도 같이 민다`() {

@@ -73,8 +73,9 @@ class CloseStaleTranscriptionSessionsServiceTest :
         }
 
         // codex 적대적 리뷰 P2: DB 가 75초 넘게 멎으면 그동안 리스를 못 밀어 살아 있는 부착도 식어 보인다. 복구 직후 워치독이
-        // 리스 갱신보다 먼저 돌면 정상 녹음을 닫는다. DB 가 안 되던 다음 판은 건너뛰어 부착들이 한 주기 동안 리스를 다시 민다
-        it("DB 가 안 돼 실패한 다음 판은 닫지 않고 건너뛴다") {
+        // 리스 갱신보다 먼저 돌면 정상 녹음을 닫는다. 2차 P2: DB 가 아직 죽어 있는 판에 표시를 지우면 그다음 판이 복구 직후라도
+        // 닫는다. 조회가 한 번 성공한 판(복구를 본 판)을 건너뛰고 그다음 판부터 닫는다
+        it("DB 가 안 되는 동안은 계속 실패하고, 돌아온 첫 판은 닫지 않고 건너뛴 뒤 다음 판부터 닫는다") {
             val sessions = mockk<TranscriptionSessionRepository>()
             val interrupt = mockk<InterruptOpenTranscriptionSessionHandler>()
             val properties = mockk<TranscriptionProperties> {
@@ -83,8 +84,8 @@ class CloseStaleTranscriptionSessionsServiceTest :
                     Duration.ofSeconds(60),
                 )
             }
-            every { sessions.findActiveAbandoned(any()) } throws
-                org.springframework.dao.DataAccessResourceFailureException("db down") andThen emptyList()
+            val down = org.springframework.dao.DataAccessResourceFailureException("db down")
+            every { sessions.findActiveAbandoned(any()) } throws down andThenThrows down andThen emptyList()
             val service = CloseStaleTranscriptionSessionsService(
                 sessions,
                 mockk(),
@@ -96,10 +97,14 @@ class CloseStaleTranscriptionSessionsServiceTest :
             )
 
             shouldThrow<org.springframework.dao.DataAccessResourceFailureException> { service() }
-            service()
-            verify(exactly = 1) { sessions.findActiveAbandoned(any()) }
+            shouldThrow<org.springframework.dao.DataAccessResourceFailureException> { service() }
+            verify(exactly = 2) { sessions.findActiveAbandoned(any()) }
 
             service()
+            // 복구를 본 판: 한 번 물어보고 닫는 쪽(두 번째 조회)은 안 간다
             verify(exactly = 3) { sessions.findActiveAbandoned(any()) }
+
+            service()
+            verify(exactly = 5) { sessions.findActiveAbandoned(any()) }
         }
     })

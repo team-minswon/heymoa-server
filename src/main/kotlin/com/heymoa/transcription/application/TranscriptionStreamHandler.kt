@@ -27,7 +27,6 @@ import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.ThreadLocalRandom
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -72,9 +71,12 @@ class TranscriptionStreamHandler(
     // ponytail: 인스턴스 메모리라 다른 서버로 다시 붙으면 모른다(transcribedThroughMs 만 막는다). 넘기려면 Valkey 에 둔다
     private val providerSentThrough = ConcurrentHashMap<String, ConcurrentHashMap<Int, Int>>()
 
-    /** 끝났는데 DB 에 못 쓴 발화·공백이 남은 부착. 리스 주기가 계속 다시 쓴다 — 떼면 아무도 다시 안 본다. */
+    /**
+     * 끝났는데 DB 에 못 쓴 발화·공백이 남은 부착. 리스 주기가 계속 다시 쓴다 — 떼면 아무도 다시 안 본다. 끝난 뒤 업체 갈래가
+     * 뒤늦게 낸 발화·공백도 여기로 온다([Attachment.keepIfUnsaved]).
+     */
     // ponytail: 인스턴스 메모리라 이 서버가 죽으면 잃는다(드레인은 ERROR 로 알린다). 넘기려면 Valkey 에 둔다
-    private val orphans = ConcurrentLinkedQueue<Attachment>()
+    private val orphans = ConcurrentHashMap.newKeySet<Attachment>()
 
     /** 밀린 행·발화·공백을 쓰는 스레드. 리스 스레드가 저장을 기다리지 않게 따로 돈다. 리스 스레드만 바꾼다. */
     @Volatile
@@ -102,11 +104,11 @@ class TranscriptionStreamHandler(
         // durable 은 행에서 센다
         audioIngestHandler.retryPendingRows()
         // S3 가 느리면 행만으로 붙는다 — 행은 S3 에 있는 것만 적으므로 durable 이 작아질 뿐 커지지 않는다
-        val deferred = reconcileWithin(sessionId) { elapsedMs ->
+        val reconcile = reconcileWithin(sessionId) { elapsedMs ->
             log.warn("부착 전 오디오 대조가 늦어 뒤로 미룹니다: sessionId={}, elapsedMs={}", sessionId, elapsedMs)
         }
         val attached = lifecycleHandler.attach(userId, sessionId, clientInstanceId)
-        val attachment = Attachment(userId, socketId, sink, attached, resendFromSeq, originPending = deferred != null)
+        val attachment = Attachment(userId, socketId, sink, attached, resendFromSeq)
         var previous: Attachment? = null
         // 두 부착이 겹쳐 들어오면 DB 가 매긴 에포크 순서가 이긴다. 맵에 늦게 들어온 쪽이 아니다
         val winner = attachments.compute(sessionId) { _, current ->
@@ -123,7 +125,12 @@ class TranscriptionStreamHandler(
         }
         previous?.let(::supersede)
         attachment.start()
-        deferred?.let(attachment::resolveOriginAfter)
+        // 드레인이 목록을 뜬 뒤에 맵에 들어왔으면 그 목록에 없다. 맵에 넣은 뒤에 보므로 둘 중 하나는 반드시 본다
+        if (draining.get()) {
+            drain(attachment)
+            return
+        }
+        attachment.resolveOriginAfter(reconcile)
         attachment.emit(
             TranscriptionStreamEvent.Connected(sessionId, attachment.epoch, attachment.durableThroughAtAttach),
         )
@@ -146,15 +153,16 @@ class TranscriptionStreamHandler(
     }
 
     /**
-     * S3 대조(LIST·HEAD 는 호출마다 15초, 합계는 상한이 없다)를 상한까지만 기다린다. 넘으면 [onLate] 를 부르고
-     * 아직 도는 대조를 돌려준다 — 대조는 뒤에서 마친다.
+     * S3 대조(LIST·HEAD 는 호출마다 15초, 합계는 상한이 없다)를 상한까지만 기다린다. 넘으면 [onLate] 를 부른다 — 대조는
+     * 뒤에서 마친다. 대조 스레드를 돌려준다.
      */
-    private fun reconcileWithin(sessionId: String, onLate: (elapsedMs: Long) -> Unit): Thread? {
+    private fun reconcileWithin(sessionId: String, onLate: (elapsedMs: Long) -> Unit): Thread {
         val startedAt = System.nanoTime()
         val reconcile = Thread.ofVirtual().name("transcription-reconcile-$sessionId")
             .start { audioIngestHandler.reconcileSession(sessionId) }
-        if (reconcile.join(properties.audio.reconcileBeforeAttach)) return null
-        onLate(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt))
+        if (!reconcile.join(properties.audio.reconcileBeforeAttach)) {
+            onLate(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt))
+        }
         return reconcile
     }
 
@@ -342,8 +350,12 @@ class TranscriptionStreamHandler(
     private fun flushOrphans() {
         orphans.forEach { orphan ->
             orphan.flushDeferred()
-            if (orphan.pendingUtteranceCount() > 0 || orphan.gaps.hasUnsaved()) return@forEach
-            if (!orphans.remove(orphan)) return@forEach
+            if (orphan.hasUnsaved() || !orphans.remove(orphan)) return@forEach
+            // 뺀 사이 업체 갈래가 또 남겼으면 도로 넣는다. 그쪽은 이미 들어 있다고 보고 안 넣었을 수 있다
+            if (orphan.hasUnsaved()) {
+                orphans += orphan
+                return@forEach
+            }
             log.info("끝난 전사 부착의 밀린 발화를 저장했습니다: sessionId={}, epoch={}", orphan.sessionId, orphan.epoch)
         }
     }
@@ -361,35 +373,10 @@ class TranscriptionStreamHandler(
         val startedAt = System.nanoTime()
         log.info("서버가 내려가 전사 부착을 옮깁니다: attachments={}", all.size)
         all.forEach { it.draining = true }
-        val flushMs = ConcurrentHashMap.newKeySet<Long>()
-        val delayMs = ConcurrentHashMap.newKeySet<Int>()
+        val results = ConcurrentHashMap.newKeySet<Pair<Long, Int>>()
         all.map { attachment ->
             Thread.ofVirtual().name("transcription-drain-${attachment.sessionId}").start {
-                // 끝날 때까지 맵에 둔다 — 올리는 동안 오는 조각을 받아 업체로 넘겨야 한다
-                if (!attachment.claim()) return@start
-                val flushStartedAt = System.nanoTime()
-                attachment.durable?.finish(FLUSH_TIMEOUT)
-                // 올리고 행까지 남긴 뒤에 옮기라고 한다. 먼저 말하면 다른 인스턴스의 durable 이 꼬리를 모른다
-                audioIngestHandler.retryPendingRows()
-                val flushedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - flushStartedAt)
-                val event = reattach()
-                attachment.emit(event)
-                flushMs += flushedMs
-                delayMs += event.delayMs
-                log.info(
-                    "전사 부착을 다른 서버로 넘깁니다: sessionId={}, epoch={}, ackedThroughSeq={}, flushMs={}, delayMs={}",
-                    attachment.sessionId,
-                    attachment.epoch,
-                    attachment.durable?.ackedThroughSeq,
-                    flushedMs,
-                    event.delayMs,
-                )
-                // 브라우저는 reattach 를 받자마자 이 소켓을 버린다. 그 뒤로 올 조각이 없으니 여기서 마무리한다
-                attachment.finishProvider()
-                attachments.remove(attachment.sessionId, attachment)
-                attachment.flushPendingUtterances()
-                attachment.sink.close()
-                ended(attachment, EndCause.DRAIN)
+                drain(attachment)?.let(results::add)
             }
         }.forEach { it.join(FLUSH_TIMEOUT.plus(PROVIDER_FINISH_TIMEOUT)) }
         audioIngestHandler.retryPendingRows()
@@ -403,10 +390,39 @@ class TranscriptionStreamHandler(
             "전사 부착 옮기기 끝: attachments={}, elapsedMs={}, flushMs={}, reattachDelayMs={}, providerFinishMs={}",
             all.size,
             TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt),
-            flushMs.maxOrNull(),
-            delayMs.maxOrNull(),
+            results.maxOfOrNull { it.first },
+            results.maxOfOrNull { it.second },
             all.mapNotNull { it.providerFinishMs }.maxOrNull(),
         )
+    }
+
+    /** 부착 하나를 옮긴다. 올린 시간과 흩뿌린 지연을 돌려준다. 다른 길이 먼저 끝냈으면 null. */
+    private fun drain(attachment: Attachment): Pair<Long, Int>? {
+        // 끝날 때까지 맵에 둔다 — 올리는 동안 오는 조각을 받아 업체로 넘겨야 한다
+        attachment.draining = true
+        if (!attachment.claim()) return null
+        val flushStartedAt = System.nanoTime()
+        attachment.durable?.finish(FLUSH_TIMEOUT)
+        // 올리고 행까지 남긴 뒤에 옮기라고 한다. 먼저 말하면 다른 인스턴스의 durable 이 꼬리를 모른다
+        audioIngestHandler.retryPendingRows()
+        val flushedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - flushStartedAt)
+        val event = reattach()
+        attachment.emit(event)
+        log.info(
+            "전사 부착을 다른 서버로 넘깁니다: sessionId={}, epoch={}, ackedThroughSeq={}, flushMs={}, delayMs={}",
+            attachment.sessionId,
+            attachment.epoch,
+            attachment.durable?.ackedThroughSeq,
+            flushedMs,
+            event.delayMs,
+        )
+        // 브라우저는 reattach 를 받자마자 이 소켓을 버린다. 그 뒤로 올 조각이 없으니 여기서 마무리한다
+        attachment.finishProvider()
+        attachments.remove(attachment.sessionId, attachment)
+        attachment.flushPendingUtterances()
+        attachment.sink.close()
+        ended(attachment, EndCause.DRAIN)
+        return flushedMs to event.delayMs
     }
 
     private fun reattach(reason: String = REATTACH_REASON) = TranscriptionStreamEvent.Reattach(
@@ -533,6 +549,8 @@ class TranscriptionStreamHandler(
      * 잃는 것은 줄이 상한(200)을 넘을 때와 서버가 내려갈 때이고, 둘 다 ERROR 를 따로 낸다.
      */
     private fun ended(attachment: Attachment, cause: EndCause) {
+        // 표시를 먼저 한다. 업체 갈래는 finally 에서 마지막 발화·공백을 뒤늦게 내는데, 아래 셈보다 늦으면 스스로 고아 줄에 든다
+        attachment.ended = true
         attachment.gaps.close()
         log.info(
             "전사 부착 끝: sessionId={}, epoch={}, cause={}, heldMs={}, lastAckSeq={}, providerFinishMs={}",
@@ -543,8 +561,8 @@ class TranscriptionStreamHandler(
             attachment.durable?.ackedThroughSeq,
             attachment.providerFinishMs,
         )
+        attachment.keepIfUnsaved()
         val pending = attachment.pendingUtteranceCount()
-        if (pending > 0 || attachment.gaps.hasUnsaved()) orphans += attachment
         if (pending > 0) {
             log.warn(
                 "못 쓴 발화를 남기고 전사 부착이 끝납니다: sessionId={}, epoch={}, pendingUtterances={}, cause={}",
@@ -622,6 +640,7 @@ class TranscriptionStreamHandler(
                 finalChunkSeq,
                 attachment.durable?.ackedThroughSeq ?: attachment.highestChunkSeq,
                 attachment.captureSpanSamples(),
+                attachment.epoch,
             )
         }.onFailure { log.error("세션 오디오 봉인 실패: sessionId={}", attachment.sessionId, it) }
     }
@@ -644,7 +663,6 @@ class TranscriptionStreamHandler(
         val sink: TranscriptionAttachmentSink,
         attached: AttachedTranscriptionSession,
         resendFromSeq: Int?,
-        originPending: Boolean,
     ) : SonioxBranch.Listener {
         val sessionId = attached.sessionId
         val noteId = attached.noteId
@@ -671,6 +689,10 @@ class TranscriptionStreamHandler(
         @Volatile
         var draining = false
 
+        /** 끝났다([ended]). 그 뒤 업체 갈래가 낸 발화·공백을 못 쓰면 스스로 고아 줄에 든다. */
+        @Volatile
+        var ended = false
+
         @Volatile
         private var lastChunkAtMillis = clock.millis()
 
@@ -680,14 +702,6 @@ class TranscriptionStreamHandler(
         /** 쉬다 다시 온 조각. 주인인지 확인하는 동안 업체로 안 보내고 든다. [held] 로 잠근다. */
         private val held = ArrayList<HeldChunk>()
 
-        /**
-         * 대조를 미뤄 행 없이 붙었다. 원점을 행에서 다시 읽을 때까지 업체 몫 조각을 [awaitingOrigin] 에 든다 —
-         * 먼저 온 조각으로 원점을 잡으면 이미 ACK 된 앞 구간만큼 발화가 앞당겨지고, 전사 커서와 견주면 새 소리를
-         * 이미 전사된 것으로 버린다. [held] 로 잠근다.
-         */
-        private var originPending = originPending
-        private val awaitingOrigin = ArrayList<HeldChunk>()
-
         @Volatile
         var checkingOwner = false
             private set
@@ -696,6 +710,14 @@ class TranscriptionStreamHandler(
         @Volatile
         var highestBeforeResume = durableThroughAtAttach
             private set
+
+        /**
+         * 앞 조각이 있었는데(ACK 됐거나 브라우저가 뒤부터 다시 보냄) 행에 원점이 없다. 대조가 끝난 뒤 원점을 행에서 다시 읽을
+         * 때까지 업체 몫 조각을 [awaitingOrigin] 에 든다 — 먼저 온 조각으로 원점을 잡으면 이미 ACK 된 앞 구간만큼 발화가
+         * 앞당겨지고, 전사 커서와 견주면 새 소리를 이미 전사된 것으로 버린다. [held] 로 잠근다.
+         */
+        private var originPending = attached.captureOriginSamples == null && durableThroughAtAttach >= 0
+        private val awaitingOrigin = ArrayList<HeldChunk>()
 
         /** 받는 스레드 하나만 쓴다(STOMP 수신 순서 보존). */
         private val received = ChunkSeqCoverage(durableThroughAtAttach)
@@ -819,7 +841,7 @@ class TranscriptionStreamHandler(
             // 이 서버의 옛 갈래가 이미 보낸 소리다. 그 갈래가 finish 로 받아 적거나 UNANSWERED 로 남긴다
             if (chunk.chunkSeq <= priorSentThrough()) return
             if (chunk.late) {
-                gaps.add(TranscriptGap.Kind.NOT_SENT, maxOf(startMs, transcribedThrough), endMs)
+                onGap(TranscriptGap.Kind.NOT_SENT, maxOf(startMs, transcribedThrough), endMs)
                 return
             }
             synchronized(held) {
@@ -832,7 +854,7 @@ class TranscriptionStreamHandler(
             if (branch.offer(chunk.chunkSeq, chunk.captureSamples, chunk.audio)) return
             val startMs = meetingMsOf(chunk.captureSamples)
             val endMs = meetingMsOf(chunk.captureSamples + MeetingAxis.samplesOf(chunk.audio.size.toLong()))
-            gaps.add(TranscriptGap.Kind.NOT_SENT, startMs, endMs)
+            onGap(TranscriptGap.Kind.NOT_SENT, startMs, endMs)
         }
 
         /** 아직 주인이다. 든 조각을 받은 순서대로 보낸다. 잠근 채 보내야 뒤따라 온 조각이 앞지르지 않는다. */
@@ -842,8 +864,9 @@ class TranscriptionStreamHandler(
             checkingOwner = false
         }
 
-        /** 미룬 대조가 끝나면 원점을 행에서 다시 읽고 든 조각을 받은 순서대로 가른다. */
+        /** 원점을 모르면 대조가 끝난 뒤(성공·실패 모두) 원점을 행에서 다시 읽고 든 조각을 받은 순서대로 가른다. */
         fun resolveOriginAfter(reconcile: Thread) {
+            if (!synchronized(held) { originPending }) return
             Thread.ofVirtual().name("transcription-origin-$sessionId").start {
                 reconcile.join()
                 val rowOrigin = try {
@@ -931,7 +954,17 @@ class TranscriptionStreamHandler(
             emitPartial(result.confirmedText, result.pendingText)
         }
 
-        override fun onGap(kind: TranscriptGap.Kind, fromMs: Long, toMs: Long) = gaps.add(kind, fromMs, toMs)
+        override fun onGap(kind: TranscriptGap.Kind, fromMs: Long, toMs: Long) {
+            gaps.add(kind, fromMs, toMs)
+            if (ended) keepIfUnsaved()
+        }
+
+        fun hasUnsaved(): Boolean = pendingUtteranceCount() > 0 || gaps.hasUnsaved()
+
+        /** 못 쓴 것이 남았으면 고아 줄에 든다. 이미 들어 있으면 그대로다. */
+        fun keepIfUnsaved() {
+            if (hasUnsaved()) orphans += this
+        }
 
         override fun onSent(chunkSeq: Int) {
             providerSentThrough.computeIfAbsent(sessionId) { ConcurrentHashMap() }.merge(epoch, chunkSeq, ::maxOf)
@@ -964,7 +997,7 @@ class TranscriptionStreamHandler(
         }
 
         private fun persist(utterance: UtteranceAccumulator.Utterance) {
-            val pending = PendingUtterance(activeUtteranceId, utterance)
+            val pending = PendingUtterance(activeUtteranceId, utterance, clock.instant())
             // 발화가 끝났으니 다음 발화는 새 id 다. 클라이언트가 이 id 의 final 을 받아야 partial 을 지운다
             activeUtteranceId = TSID.Factory.getTsid().toString()
             // 순번이 저장할 때 매겨지므로 앞선 것이 줄에 있으면 뒤에 선다
@@ -974,13 +1007,16 @@ class TranscriptionStreamHandler(
                 log.error("DB 에 닿지 못한 발화가 상한을 넘어 가장 오래된 것을 버립니다: sessionId={}", sessionId)
             }
             pendingUtterances.addLast(pending)
+            if (ended) orphans += this
         }
 
         /** 저장했거나 다시 해도 소용없으면(세션이 발화를 안 받음) true. DB 에 못 닿았으면 false. */
         private fun save(pending: PendingUtterance): Boolean {
             val utterance = pending.utterance
             val result = try {
-                persistTranscriptSegmentHandler(PersistTranscriptSegmentCommand(sessionId, utterance)) ?: return true
+                persistTranscriptSegmentHandler(
+                    PersistTranscriptSegmentCommand(sessionId, utterance, pending.receivedAt),
+                ) ?: return true
             } catch (exception: BaseException) {
                 log.warn(
                     "발화를 받지 않는 세션이라 버립니다: sessionId={}, exception={}",
@@ -1045,7 +1081,12 @@ class TranscriptionStreamHandler(
 
     private class HeldChunk(val chunkSeq: Int, val captureSamples: Long, val audio: ByteArray, val late: Boolean)
 
-    private class PendingUtterance(val utteranceId: String, val utterance: UtteranceAccumulator.Utterance)
+    /** [receivedAt] 은 업체에게서 받은 시각. 줄에서 늦게 저장해도 닫힌 세션의 유예를 이 시각으로 잰다. */
+    private class PendingUtterance(
+        val utteranceId: String,
+        val utterance: UtteranceAccumulator.Utterance,
+        val receivedAt: java.time.Instant,
+    )
 
     /** 부착이 끝난 까닭. 로그의 `cause=` 값이다. */
     private enum class EndCause {

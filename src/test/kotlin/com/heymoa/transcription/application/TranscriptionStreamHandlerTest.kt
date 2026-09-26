@@ -170,7 +170,7 @@ class TranscriptionStreamHandlerTest :
 
             every { lifecycle.attach(userId, sessionId, any()) } returns attached
             every { lifecycle.renewLease(sessionId, any()) } returns LeaseState.HELD
-            every { lifecycle.sealAudio(any(), any(), any(), any()) } just Runs
+            every { lifecycle.sealAudio(any(), any(), any(), any(), any()) } just Runs
             every { lifecycle.complete(sessionId, any()) } returns true
             every { lifecycle.interrupt(any(), any(), any()) } just Runs
             every { lifecycle.closedReason(sessionId) } returns TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
@@ -319,6 +319,54 @@ class TranscriptionStreamHandlerTest :
                 verify(exactly = 0) { fixture.connection.sendAudio(any()) }
 
                 listed.countDown()
+
+                verify(timeout = 2_000, exactly = 5) { fixture.connection.sendAudio(any()) }
+                fixture.onProvider.captured(
+                    SonioxRealtimeTranscriptionEvent.Tokens(
+                        listOf(
+                            SonioxRealtimeTranscriptionEvent.Token("안녕", 0, 400, true, null, null),
+                            SonioxRealtimeTranscriptionEvent.Token("<end>", 400, 400, true, null, null),
+                        ),
+                    ),
+                )
+                sink.all<TranscriptionStreamEvent.Final>().single().startedAtMs shouldBe 5_000
+            }
+
+            // codex astra 2차 #7. 행에 원점이 있는데도 S3 대조가 늦다는 것만으로 업체 몫을 들고 있다가 한꺼번에 넘겨, 따라잡기가
+            // 최신 3초 앞을 버렸다
+            it("원점을 행에서 이미 알면 S3 대조가 늦어도 들지 않고 곧바로 업체로 보낸다") {
+                val fixture = fixture(
+                    reconcileBeforeAttach = Duration.ofMillis(100),
+                    attached = AttachedTranscriptionSession(sessionId, noteId, 2, 0, 49, captureOriginSamples = 0),
+                )
+                val listed = CountDownLatch(1)
+                every { fixture.ingest.reconcileSession(sessionId) } answers { listed.await(5, TimeUnit.SECONDS) }
+                fixture.attach(resendFromSeq = 50)
+
+                (50..54).forEach { fixture.frame(it) }
+
+                verify(timeout = 1_000, exactly = 5) { fixture.connection.sendAudio(any()) }
+                listed.countDown()
+            }
+
+            // codex astra 2차 #1. 보류가 대조의 시간 초과에만 걸려, 대조가 상한 안에 끝났는데 원점을 모르는 부착은 먼저 온 조각을
+            // 원점으로 잡았다. 대조가 끝난 뒤 행에서 한 번 다시 읽는다(그사이 다른 서버가 행을 남겼을 수 있다)
+            it("대조가 상한 안에 끝났어도 원점을 모르면 행에서 다시 읽은 원점으로 보낸다") {
+                val fixture = fixture(
+                    attached = AttachedTranscriptionSession(
+                        sessionId,
+                        noteId,
+                        epoch = 2,
+                        noteOffsetMs = 0,
+                        durableThroughSeq = -1,
+                        captureOriginSamples = null,
+                        transcribedThroughMs = 4_000,
+                    ),
+                )
+                every { fixture.ingest.captureOriginSamples(sessionId) } returns 0L
+                val sink = fixture.attach(resendFromSeq = 50)
+
+                (50..54).forEach { fixture.frame(it) }
 
                 verify(timeout = 2_000, exactly = 5) { fixture.connection.sendAudio(any()) }
                 fixture.onProvider.captured(
@@ -649,7 +697,7 @@ class TranscriptionStreamHandlerTest :
 
                 eventually { sink.all<TranscriptionStreamEvent.Completed>().size == 1 }
                 fixture.puts.size shouldBe 1
-                verify { fixture.lifecycle.sealAudio(sessionId, null, 0, any()) }
+                verify { fixture.lifecycle.sealAudio(sessionId, null, 0, any(), 1) }
                 verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any(), any()) }
                 sink.closed shouldBe true
             }
@@ -671,9 +719,9 @@ class TranscriptionStreamHandlerTest :
                 verify { fixture.connection.finish() }
                 io.mockk.verifyOrder {
                     fixture.ingest.reconcileSession(sessionId)
-                    fixture.lifecycle.sealAudio(sessionId, 1, 1, 3_200)
+                    fixture.lifecycle.sealAudio(sessionId, 1, 1, 3_200, 1)
                 }
-                verify { fixture.lifecycle.sealAudio(sessionId, 1, 1, 3_200) }
+                verify { fixture.lifecycle.sealAudio(sessionId, 1, 1, 3_200, 1) }
                 verify { fixture.lifecycle.complete(sessionId, 1) }
                 sink.events.last() shouldBe TranscriptionStreamEvent.Completed(sessionId)
             }
@@ -702,7 +750,7 @@ class TranscriptionStreamHandlerTest :
                     listOf("caller=stop", "noteId=$noteId", "sessionId=$sessionId", "elapsedMs=")
                         .forEach { key -> withClue(line) { line.contains(key) shouldBe true } }
                 }
-                verify { fixture.lifecycle.sealAudio(sessionId, 0, 0, 1_600) }
+                verify { fixture.lifecycle.sealAudio(sessionId, 0, 0, 1_600, 1) }
                 sink.events.last() shouldBe TranscriptionStreamEvent.Completed(sessionId)
             }
 
@@ -750,7 +798,7 @@ class TranscriptionStreamHandlerTest :
                 sink.all<TranscriptionStreamEvent.Completed>().size shouldBe 0
                 sink.all<TranscriptionStreamEvent.Reattach>().single().reason shouldBe "STORE_INCOMPLETE"
                 verify(exactly = 0) { fixture.lifecycle.complete(any(), any()) }
-                verify(exactly = 0) { fixture.lifecycle.sealAudio(any(), any(), any(), any()) }
+                verify(exactly = 0) { fixture.lifecycle.sealAudio(any(), any(), any(), any(), any()) }
             }
 
             it("다른 부착이 주인이 된 뒤 옛 소켓에서 온 stop 은 세션을 끝내지 않고 밀려났다고 답한다") {
@@ -1004,6 +1052,57 @@ class TranscriptionStreamHandlerTest :
                 fixture.handler.renewLeases()
                 Thread.sleep(200)
                 saved.get() shouldBe 1
+            }
+        }
+
+        describe("끝난 부착이 뒤늦게 낸 발화는") {
+            // codex astra 2차 #2. 부착 끝(ended)이 밀린 발화를 센 뒤에 업체 갈래의 finally 가 마지막 발화를 냈고, 그 저장이 실패하면
+            // 발화는 맵에서도 고아 줄에서도 빠진 부착에만 남아 DB 가 돌아와도 아무도 다시 안 썼다
+            it("저장에 실패하면 고아 줄에 들어가 DB 가 돌아오면 리스 주기가 저장한다") {
+                val fixture = fixture()
+                val sending = CountDownLatch(1)
+                val release = CountDownLatch(1)
+                var sends = 0
+                every { fixture.connection.sendAudio(any()) } answers {
+                    if (++sends == 2) {
+                        sending.countDown()
+                        // 인터럽트에도 안 깨는 전송이다. 업체 소켓 쓰기는 인터럽트로 풀리지 않는다
+                        while (true) {
+                            try {
+                                if (release.await(5, TimeUnit.SECONDS)) break
+                            } catch (_: InterruptedException) {
+                            }
+                        }
+                    }
+                }
+                var down = true
+                val calls = java.util.concurrent.atomic.AtomicInteger()
+                every { fixture.persistence(any()) } answers {
+                    calls.incrementAndGet()
+                    if (down) throw CannotCreateTransactionException("db down")
+                    val command = firstArg<PersistTranscriptSegmentCommand>()
+                    TranscriptSegmentResult("0HZX2K7M9Q4A1", command.sessionId, 1, command.utterance.text, 0, 400)
+                }
+                fixture.attach()
+                fixture.frame(0)
+                verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
+                // <end> 가 없다 — 갈래가 스트림을 버릴 때(finally) 이 발화를 낸다
+                fixture.onProvider.captured(
+                    SonioxRealtimeTranscriptionEvent.Tokens(
+                        listOf(SonioxRealtimeTranscriptionEvent.Token("안녕", 0, 400, true, null, null)),
+                    ),
+                )
+                fixture.frame(1)
+                sending.await(2, TimeUnit.SECONDS) shouldBe true
+
+                fixture.handler.clientProtocolError(sessionId, "socket-1")
+                release.countDown()
+                eventually { calls.get() == 1 }
+
+                down = false
+                fixture.handler.renewLeases()
+
+                eventually { calls.get() == 2 }
             }
         }
 
@@ -1690,6 +1789,34 @@ class TranscriptionStreamHandlerTest :
             }
         }
 
+        describe("드레인과 겹친 부착은") {
+            // codex astra 2차 #10. 부착이 드레인 여부를 본 뒤 대조·DB 를 기다리는 사이 드레인이 목록을 뜨면, 그 부착은 목록에 없고
+            // 뒤의 드레인은 한 번만 돌아 영영 옮겨지지 않았다
+            it("드레인이 목록을 뜬 뒤 맵에 들어와도 다시 붙으라고 받는다") {
+                val fixture = fixture()
+                val entered = CountDownLatch(1)
+                val release = CountDownLatch(1)
+                val attached = AttachedTranscriptionSession(sessionId, noteId, 1, 0, -1, null)
+                every { fixture.lifecycle.attach(userId, sessionId, any()) } answers {
+                    entered.countDown()
+                    release.await(5, TimeUnit.SECONDS)
+                    attached
+                }
+                val sink = RecordingSink()
+                val attaching = Thread.ofVirtual().start {
+                    fixture.handler.attach(userId, sessionId, null, null, "socket-1", sink)
+                }
+                entered.await(2, TimeUnit.SECONDS) shouldBe true
+
+                fixture.handler.drainAll()
+                release.countDown()
+                attaching.join()
+
+                eventually { sink.closed }
+                sink.all<TranscriptionStreamEvent.Reattach>().size shouldBe 1
+            }
+        }
+
         describe("프로토콜 오류는") {
             it("세션을 CLIENT_PROTOCOL_ERROR 로 끝낸다") {
                 val fixture = fixture()
@@ -1702,6 +1829,8 @@ class TranscriptionStreamHandlerTest :
                 verify {
                     fixture.lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_PROTOCOL_ERROR, 1)
                 }
+                // codex astra 2차 #6. 주인 확인 뒤 봉인까지 사이에 새 부착이 붙으면 옛 부착이 TRUNCATED 를 찍었다. 봉인도 에포크로 가른다
+                verify { fixture.lifecycle.sealAudio(sessionId, null, any(), any(), 1) }
             }
         }
         describe("밀려난 부착의 프로토콜 오류는") {
@@ -1716,7 +1845,7 @@ class TranscriptionStreamHandlerTest :
 
                 sink.closed shouldBe true
                 verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any(), any()) }
-                verify(exactly = 0) { fixture.lifecycle.sealAudio(any(), any(), any(), any()) }
+                verify(exactly = 0) { fixture.lifecycle.sealAudio(any(), any(), any(), any(), any()) }
             }
         }
 
