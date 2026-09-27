@@ -2280,13 +2280,36 @@ class TranscriptionStreamHandlerTest :
                 probe.send(5, captureBase + 5 * 1_600L, "socket-2")
                 (0..4).forEach { probe.send(it, captureBase + it * 1_600L, "socket-2") }
                 (6..9).forEach { probe.send(it, captureBase + it * 1_600L, "socket-2") }
+                verify(timeout = 2_000) { probe.fixture.lifecycle.fixCaptureOrigin(sessionId, any()) }
                 val stopping = Thread.ofVirtual().start { probe.fixture.handler.stop(sessionId, "socket-2", 9) }
                 // S3 마무리(폴링 250ms)가 끝나 업체 갈래를 닫을 자리까지 가게 둔다
                 Thread.sleep(1_500)
+                stopping.isAlive shouldBe true
                 storing.countDown()
-                stopping.join(Duration.ofSeconds(10))
 
+                stopping.join(Duration.ofSeconds(10)) shouldBe true
                 probe.segments.map { it.text } shouldContainAll listOf("f5", "f9")
+            }
+
+            // codex APP-693 2차 #2. 첫 조각의 원점을 받는 스레드에서 적는 동안 드레인이 업체 갈래를 먼저 닫아 그 조각이 NOT_SENT 가 됐다
+            it("첫 조각의 원점을 적는 중에 드레인이 와도 그 조각을 업체에 보낸 뒤 닫는다") {
+                val probe = probe()
+                val storing = CountDownLatch(1)
+                every { probe.fixture.lifecycle.fixCaptureOrigin(sessionId, any()) } answers {
+                    storing.await(5, TimeUnit.SECONDS)
+                    probe.storedOrigin.updateAndGet { it ?: secondArg() }!!
+                }
+                val receiving = Thread.ofVirtual().start { probe.send(0, captureBase) }
+                verify(timeout = 2_000) { probe.fixture.lifecycle.fixCaptureOrigin(sessionId, any()) }
+                val draining = Thread.ofVirtual().start { probe.fixture.handler.drainAll() }
+                Thread.sleep(1_500)
+                draining.isAlive shouldBe true
+                storing.countDown()
+
+                receiving.join(Duration.ofSeconds(10)) shouldBe true
+                draining.join(Duration.ofSeconds(20)) shouldBe true
+                probe.segments.map { it.text } shouldContain "f0"
+                probe.fixture.gaps shouldBe emptyList()
             }
 
             // codex APP-693 #1. 원점을 행에 못 적은 부착이 그 값으로 계속 세는데, 다음 부착은 남은 첫 오브젝트로 다른 원점을 적었다
@@ -2303,7 +2326,7 @@ class TranscriptionStreamHandlerTest :
 
                 probe.fixture.handler.renewLeases()
 
-                probe.storedOrigin.get() shouldBe captureBase
+                eventually { probe.storedOrigin.get() == captureBase }
             }
 
             // APP-693 ②. 행에 원점이 없고(PRO-51 전 서버가 연 세션) 밀린 첫 조각이 보류 상한보다 늦게 왔다. 전사는 30번으로 원점을

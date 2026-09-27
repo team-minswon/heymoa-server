@@ -332,7 +332,7 @@ class TranscriptionStreamHandler(
                 return@forEach
             }
             when (state) {
-                LeaseState.HELD -> attachment.retryStoreOrigin()
+                LeaseState.HELD -> Unit
                 LeaseState.SUPERSEDED -> supersede(attachment)
                 LeaseState.CLOSED -> fold(attachment)
             }
@@ -729,7 +729,11 @@ class TranscriptionStreamHandler(
         private val awaitingOrigin = ArrayList<HeldChunk>()
         private val resolvingOrigin = AtomicBoolean()
 
-        /** 원점을 행에 못 적고 이 부착만 그 값으로 센다. 리스 스레드가 다시 적는다. */
+        /** 받는 스레드가 첫 조각의 원점을 적고 그 조각을 업체로 넘기는 중이다. 마무리가 기다린다. */
+        @Volatile
+        private var fixingFirstOrigin = false
+
+        /** 원점을 행에 못 적고 이 부착만 그 값으로 센다. 미룬 저장 주기가 다시 적는다. */
         @Volatile
         private var originUnstored = false
 
@@ -856,7 +860,16 @@ class TranscriptionStreamHandler(
                 }
             }
             // 브라우저가 가진 가장 앞 조각이다. 받는 스레드 하나만 여기 오고, 보류 중이 아니라 겨룰 해석기도 없다
-            if (captureOriginSamples == null) captureOriginSamples = fixOrigin(captureSamples)
+            if (captureOriginSamples == null) {
+                fixingFirstOrigin = true
+                try {
+                    captureOriginSamples = fixOrigin(captureSamples)
+                    route(chunk)
+                } finally {
+                    fixingFirstOrigin = false
+                }
+                return true
+            }
             route(chunk)
             return true
         }
@@ -969,7 +982,7 @@ class TranscriptionStreamHandler(
          * 못 적은 원점을 같은 값으로 다시 적는다. 그사이 다른 부착이 다른 값을 적었으면 이 부착은 제 값을 지킨다 — 도중에
          * 바꾸면 이미 낸 발화와 뒤 발화가 갈린다. 실패는 다음 리스 주기에 다시 한다.
          */
-        fun retryStoreOrigin() {
+        private fun retryStoreOrigin() {
             if (!originUnstored) return
             val origin = captureOriginSamples ?: return
             val stored = try {
@@ -993,7 +1006,7 @@ class TranscriptionStreamHandler(
         /** 원점을 정하는 중이면 든 조각이 업체로 갈 때까지 기다린다. 먼저 닫으면 갈래가 그 조각을 거절한다. */
         private fun awaitOrigin() {
             val deadline = System.nanoTime() + ORIGIN_SETTLE_TIMEOUT.toNanos()
-            while (synchronized(held) { originPending } &&
+            while ((fixingFirstOrigin || synchronized(held) { originPending }) &&
                 System.nanoTime() < deadline
             ) {
                 Thread.sleep(ORIGIN_POLL_MILLIS)
@@ -1099,6 +1112,7 @@ class TranscriptionStreamHandler(
         fun flushDeferred() {
             flushPendingUtterances()
             gaps.flush()
+            retryStoreOrigin()
         }
 
         private fun persist(utterance: UtteranceAccumulator.Utterance) {
