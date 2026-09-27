@@ -1091,6 +1091,7 @@ class TranscriptionStreamHandler(
             }
             val readMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
             val parts = if (cause == null) replayTail.zip(read.get().getOrThrow()) else emptyList()
+            if (parts.isNotEmpty()) branch.lock.withLock { firstUtterance = mutableListOf() }
             synchronized(held) {
                 parts.forEach { (part, audio) -> offerReplay(part.captureStartSamples, audio) }
                 replaying = false
@@ -1112,6 +1113,65 @@ class TranscriptionStreamHandler(
                 return
             }
             reportUnreplayed(cut, replayTail.last().captureEndSamples, cause, readMs)
+        }
+
+        /**
+         * 다시 들려준 뒤 새 스트림의 첫 발화. 업체는 앞 문장 끝 음절을 옛 스트림에선 자른 자리 앞에, 앞 문맥과 함께 다시 들은 새
+         * 스트림에선 뒤에 찍어(겹쳐 듣기 1판, 6/6 이음매) 시각으로는 못 거른다. 그래서 자른 자리를 걸친 첫 발화는 `<end>` 까지
+         * 들었다가 통째로 버린다. 다만 숨이 짧으면 업체가 다음 문장 머리까지 한 발화로 묶는다 — 끝이 자른 자리에서
+         * [FIRST_UTTERANCE_MS] 넘게 가면 시각으로만 거른다. 다시 들려주지 못했으면 걸 것이 없다. [SonioxBranch.lock] 으로 잠근다.
+         */
+        private var firstUtterance: MutableList<SonioxRealtimeTranscriptionEvent.Token>? = null
+
+        private fun gateFirstUtterance(
+            received: List<SonioxRealtimeTranscriptionEvent.Token>,
+            cutMs: Long,
+            toMeetingMs: (Long) -> Long,
+        ): List<SonioxRealtimeTranscriptionEvent.Token> {
+            val pending = firstUtterance ?: return received
+            for ((index, token) in received.withIndex()) {
+                if (token.isEndMarker) {
+                    if (pending.none { spanEndMs(it, toMeetingMs) > cutMs }) {
+                        pending.clear()
+                        continue
+                    }
+                    closeFirstUtterance(cutMs, toMeetingMs, whole = true)
+                    return received.drop(index + 1)
+                }
+                if (token.isMarker || !token.isFinal) continue
+                // 자른 자리 앞에서 시작한 토큰 없이 뒤에서 시작하면 걸친 발화가 아니라 새 말이다
+                if (toMeetingMs(token.startMs) >= cutMs && pending.none { toMeetingMs(it.startMs) < cutMs }) {
+                    return closeFirstUtterance(cutMs, toMeetingMs, whole = false) + received.drop(index)
+                }
+                pending += token
+                if (spanEndMs(token, toMeetingMs) > cutMs + FIRST_UTTERANCE_MS) {
+                    return closeFirstUtterance(cutMs, toMeetingMs, whole = false) + received.drop(index + 1)
+                }
+            }
+            return emptyList()
+        }
+
+        /** [whole] 이면 든 토큰을 다 버리고, 아니면 돌려준다(뒤에서 시각으로 거른다). 버린 것을 남긴다. */
+        private fun closeFirstUtterance(
+            cutMs: Long,
+            toMeetingMs: (Long) -> Long,
+            whole: Boolean,
+        ): List<SonioxRealtimeTranscriptionEvent.Token> {
+            val pending = firstUtterance ?: return emptyList()
+            firstUtterance = null
+            val after = pending.filter { spanEndMs(it, toMeetingMs) > cutMs }
+            val dropped = if (whole) after else after.filter { toMeetingMs(it.startMs) < cutMs }
+            log.info(
+                "전사 이음매를 걸친 첫 발화를 거릅니다: sessionId={}, epoch={}, rule={}, droppedTokens={}, droppedMs={}, " +
+                    "firstEndAfterCutMs={}",
+                sessionId,
+                epoch,
+                if (whole) "utterance" else "time",
+                dropped.size,
+                dropped.sumOf { spanEndMs(it, toMeetingMs) - maxOf(toMeetingMs(it.startMs), cutMs) },
+                after.maxOfOrNull { spanEndMs(it, toMeetingMs) }?.minus(cutMs),
+            )
+            return if (whole) emptyList() else pending
         }
 
         private fun replayEndSamples(): Long =
@@ -1417,23 +1477,26 @@ class TranscriptionStreamHandler(
             emit(TranscriptionStreamEvent.CaptureState(state))
         }
 
-        override fun onTokens(received: List<SonioxRealtimeTranscriptionEvent.Token>, toMeetingMs: (Long) -> Long) {
+        override fun onTokens(tokens: List<SonioxRealtimeTranscriptionEvent.Token>, toMeetingMs: (Long) -> Long) {
             if (frozen) {
-                droppedAfterCut += received.count { it.isFinal && !it.isMarker }
+                droppedAfterCut += tokens.count { it.isFinal && !it.isMarker }
                 return
             }
             // 앞 문맥으로 겹쳐 들은 소리다. 자른 자리 앞에서 시작한 말은 옛 서버가 이미 냈다 — 걸쳐도 버린다
-            val tokens = replayCutMs?.let { cutMs ->
-                received.filter { it.isMarker || toMeetingMs(it.startMs) >= cutMs }
-            } ?: received
+            val passed = replayCutMs?.let { cutMs ->
+                gateFirstUtterance(tokens, cutMs, toMeetingMs).filter {
+                    it.isMarker || toMeetingMs(it.startMs) >= cutMs
+                }
+            } ?: tokens
+            if (passed.isEmpty()) return
             val waiting = endpoint
-            notePositions(tokens, toMeetingMs)
-            if (waiting != null && tokens.any { it.isEndMarker }) {
+            notePositions(passed, toMeetingMs)
+            if (waiting != null && passed.any { it.isEndMarker }) {
                 waiting.countDown()
                 // 드레인이 넘기러 간다. 이 응답에 따라온 다음 말의 머리를 화면에 내지 않는다
                 endpoint = null
             }
-            val result = accumulator.accept(tokens, toMeetingMs)
+            val result = accumulator.accept(passed, toMeetingMs)
             if (result.discardedPartials > 0) {
                 // 되돌릴 수 없는 유실이라 ERROR 다. 평소에는 한 줄도 안 찍힌다
                 log.error(
@@ -1468,6 +1531,12 @@ class TranscriptionStreamHandler(
             providerSentThrough[sessionId]?.filterKeys { it < epoch }?.values?.maxOrNull() ?: -1
 
         override fun onStreamEnded(toMeetingMs: (Long) -> Long) {
+            replayCutMs?.let { cutMs ->
+                closeFirstUtterance(cutMs, toMeetingMs, whole = false)
+                    .filter { toMeetingMs(it.startMs) >= cutMs }
+                    .takeIf { it.isNotEmpty() }
+                    ?.let { accumulator.accept(it, toMeetingMs).completed.forEach(::persist) }
+            }
             // `<end>` 없이 끊긴 스트림의 확정 토큰을 옛 시계로 낸다. 버리면 이어 말한 사람의 말이 통째로 사라진다
             accumulator.drain(toMeetingMs)?.let(::persist)
         }
@@ -1640,6 +1709,9 @@ class TranscriptionStreamHandler(
          * 몫(요금)과 자막 지연만 는다.
          */
         const val MAX_CONTEXT_MS = 3_000L
+
+        /** 새 스트림의 첫 발화가 자른 자리 뒤로 이만큼 안에서 맺으면 앞 문장 끝이다. 넘으면 다음 문장 머리가 섞였을 수 있다. */
+        const val FIRST_UTTERANCE_MS = 1_500L
         const val MAX_CONTEXT_SAMPLES = MAX_CONTEXT_MS * CaptureContract.SAMPLE_RATE / 1_000
 
         /** 확정 지연을 잴 수 있는 창. 조각이 100ms 면 1분이다. 발화는 그보다 짧다. */

@@ -2306,6 +2306,7 @@ class TranscriptionStreamHandlerTest :
                 waits: TranscriptionWaits = periodsShortened,
                 cutAt: Long = cut,
                 from: Long = cutAt,
+                respond: ((seq: Int, ms: Long) -> List<SonioxRealtimeTranscriptionEvent.Token>)? = null,
                 readObject: () -> ByteArray,
             ): Replay {
                 val fixture = fixture(
@@ -2338,7 +2339,7 @@ class TranscriptionStreamHandlerTest :
                 }
                 // 업체는 이 스트림이 받은 바이트로 시각을 센다. 조각마다 곧바로 확정한다
                 every { fixture.client.connect(any(), any(), any()) } answers {
-                    val respond = thirdArg<(SonioxRealtimeTranscriptionEvent) -> Unit>()
+                    val send = thirdArg<(SonioxRealtimeTranscriptionEvent) -> Unit>()
                     var received = 0L
                     mockk<SonioxRealtimeTranscriptionConnection>(relaxed = true).also { connection ->
                         every { connection.sendAudio(any()) } answers {
@@ -2346,9 +2347,9 @@ class TranscriptionStreamHandlerTest :
                             val ms = received / 32
                             received += audio.size
                             replay.heard += seqOf(audio)
-                            respond(
+                            send(
                                 SonioxRealtimeTranscriptionEvent.Tokens(
-                                    listOf(
+                                    respond?.invoke(seqOf(audio), ms) ?: listOf(
                                         SonioxRealtimeTranscriptionEvent.Token(
                                             "f${seqOf(audio)}",
                                             ms,
@@ -2369,7 +2370,7 @@ class TranscriptionStreamHandlerTest :
                                 ),
                             )
                         }
-                        every { connection.finish() } answers { respond(SonioxRealtimeTranscriptionEvent.Finished) }
+                        every { connection.finish() } answers { send(SonioxRealtimeTranscriptionEvent.Finished) }
                     }
                 }
                 return replay
@@ -2434,6 +2435,56 @@ class TranscriptionStreamHandlerTest :
                     .none { "f5" in it || "f6" in it || "f7" in it } shouldBe true
                 replay.fixture.handler.renewLeases()
                 replay.fixture.gaps shouldBe emptyList()
+            }
+
+            fun spoken(text: String, startMs: Long, endMs: Long = startMs + 100) =
+                SonioxRealtimeTranscriptionEvent.Token(text, startMs, endMs, true, null, null)
+
+            fun endAt(ms: Long) = spoken(SonioxRealtimeTranscriptionEvent.Token.END_MARKER, ms, ms)
+
+            // 겹쳐 듣기 1판(09-27 23:45). 새 스트림은 앞 문장을 다시 들으며 끝 음절을 자른 자리 뒤에 찍었다(「겠습니다」 43.0~43.1).
+            // 옛 스트림은 같은 음절을 자른 자리 앞에 길이 0 으로 찍었다. 시각으로만 거르면 6/6 이음매에서 끝 음절이 두 번 적혔다
+            it("자른 자리를 걸친 첫 발화는 끝 음절이 자른 자리 뒤에 찍혀도 통째로 버린다") {
+                val midFrame = base + 7 * 1_600L + 800
+                val replay = replay(cutAt = midFrame, from = base + 5 * 1_600L, respond = { seq, ms ->
+                    when (seq) {
+                        5, 6 -> listOf(spoken("앞", ms))
+                        7 -> listOf(spoken("겠", ms, ms + 50), spoken("습니다", ms + 60, ms + 60))
+                        8 -> listOf(endAt(ms), spoken("f8", ms), endAt(ms + 100))
+                        else -> listOf(spoken("f$seq", ms), endAt(ms + 100))
+                    }
+                }) { storedBytes }
+                val sink = replay.fixture.attach(
+                    "socket-2",
+                    report = ReconnectReport(ReconnectReason.SERVER_REATTACH, 200, 0),
+                )
+                replay.live(10)
+                replay.live(11)
+
+                eventually { replay.heard.size == 7 }
+                eventually { replay.segments.size == 4 }
+                replay.segments.map { it.text } shouldContainExactly listOf("f8", "f9", "f10", "f11")
+                sink.all<TranscriptionStreamEvent.Partial>().map { it.confirmedText + it.pendingText }
+                    .none { "습니다" in it || "앞" in it } shouldBe true
+            }
+
+            // 숨이 짧으면 업체가 앞 문장 끝과 다음 문장 머리를 한 발화로 묶는다. 그걸 통째로 버리면 다음 말을 조용히 잃는다
+            it("첫 `<end>` 가 자른 자리에서 멀면 통째로 버리지 않고 자른 자리 뒤에서 시작한 토큰은 낸다") {
+                val midFrame = base + 7 * 1_600L + 800
+                val replay = replay(cutAt = midFrame, from = base + 5 * 1_600L, respond = { seq, ms ->
+                    when (seq) {
+                        5, 6 -> listOf(spoken("앞", ms))
+                        7 -> listOf(spoken("끝", ms))
+                        30 -> listOf(spoken("f30", ms), endAt(ms + 100))
+                        else -> listOf(spoken("f$seq", ms))
+                    }
+                }) { storedBytes }
+                replay.fixture.attach("socket-2", report = ReconnectReport(ReconnectReason.SERVER_REATTACH, 200, 0))
+                (10..30).forEach { replay.live(it) }
+
+                eventually { replay.segments.size == 1 }
+                replay.segments.single().text shouldBe (8..30).joinToString("") { "f$it" }
+                replay.segments.single().startedAtMs shouldBe 800L
             }
 
             // APP-728 (d). S3 가 안 되면 다시 전사 없이 지금처럼 붙는다. 옛 서버가 자른 뒤는 글자가 비므로 공백으로 알린다
