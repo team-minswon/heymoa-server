@@ -64,6 +64,9 @@ class TranscriptionStreamHandler(
     private val attachments = ConcurrentHashMap<String, Attachment>()
     private val draining = AtomicBoolean()
 
+    /** 드레인이 끝났다. 두 번째 드레인(컨텍스트 종료)은 첫 드레인이 넘길 때까지 여기서 기다린다. */
+    private val drained = CountDownLatch(1)
+
     /**
      * 세션마다, 에포크마다 이 인스턴스의 업체 갈래가 보낸 가장 큰 조각 번호. 부착이 떨어져도 남는다 — 옛 갈래는
      * finish 로 그 소리를 마무리하거나 못 답한 구간을 UNANSWERED 로 남기므로, 새 부착이 다시 보내면 같은 말이 두 번
@@ -374,7 +377,7 @@ class TranscriptionStreamHandler(
 
     /**
      * 이 서버가 내려간다. 부착마다 남은 소리를 올리고 행을 남긴 뒤 [TranscriptionStreamEvent.Reattach] 를 보내 다른
-     * 서버로 옮기게 하고 닫는다. 세션은 안 끝낸다. 한 번만 돈다.
+     * 서버로 옮기게 하고 닫는다. 세션은 안 끝낸다. 한 번만 돈다 — 두 번째 부름은 첫 부름이 끝날 때까지 기다린다.
      *
      * **흩는 것은 여기서, 소켓을 살린 채 한다.** 부착들이 [TranscriptionWaits.drainSpread] 안에서 차례로 옮겨 새 서버로 한꺼번에 몰리지 않는다.
      * 브라우저에게 기다리라고 하면 소켓을 버린 채 기다려 끊김이 실시간 복구 창(3초)을 넘고 그만큼 글자가 빈다.
@@ -383,17 +386,29 @@ class TranscriptionStreamHandler(
      * S3 에는 거기서 남고, 업체에는 새 부착이 가장 새 3초만 보내므로 여기서 안 들으면 글자가 빈다.
      */
     fun drainAll() {
-        if (!draining.compareAndSet(false, true)) return
+        val budget = waits.drainSpread.plus(waits.drainEndpoint).plus(waits.flush).plus(waits.providerFinish)
+        if (!draining.compareAndSet(false, true)) {
+            drained.await(budget.toMillis(), TimeUnit.MILLISECONDS)
+            return
+        }
+        try {
+            moveAll(budget)
+        } finally {
+            drained.countDown()
+        }
+    }
+
+    private fun moveAll(budget: Duration) {
         val all = attachments.values.toList()
         val startedAt = System.nanoTime()
         log.info("서버가 내려가 전사 부착을 옮깁니다: attachments={}", all.size)
         val results = ConcurrentHashMap.newKeySet<Pair<Long, Long>>()
-        val deadline = startedAt + waits.drainSpread.plus(waits.flush).plus(waits.providerFinish).toNanos()
+        val deadline = startedAt + budget.toNanos()
         all.mapIndexed { index, attachment ->
             val spreadMs = waits.drainSpread.toMillis() * index / all.size
             Thread.ofVirtual().name("transcription-drain-${attachment.sessionId}").start {
                 Thread.sleep(spreadMs)
-                drain(attachment, spreadMs)?.let(results::add)
+                drain(attachment, spreadMs, waits.drainEndpoint)?.let(results::add)
             }
         }.forEach { it.join(Duration.ofNanos((deadline - System.nanoTime()).coerceAtLeast(1))) }
         audioIngestHandler.retryPendingRows()
@@ -413,11 +428,24 @@ class TranscriptionStreamHandler(
         )
     }
 
-    /** 부착 하나를 옮긴다. 올린 시간과 차례를 기다린 시간을 돌려준다. 다른 길이 먼저 끝냈으면 null. */
-    private fun drain(attachment: Attachment, spreadMs: Long = 0): Pair<Long, Long>? {
+    /**
+     * 부착 하나를 옮긴다. 올린 시간과 차례를 기다린 시간을 돌려준다. 다른 길이 먼저 끝냈으면 null.
+     *
+     * 말 도중에 넘기면 옛 스트림이 반쪽 단어를 강제로 확정하고 새 스트림은 나머지 반쪽부터 듣는다(APP-725). 그래서 먼저
+     * 발화 끝(`<end>`)을 [endpointWait] 까지 기다린다. 기다리는 동안은 드레인 표시 전이라 조각이 여느 때처럼 S3 와 업체 둘
+     * 다로 간다 — 올리기는 그 뒤라 기다린 소리까지 올리고 ACK 한다.
+     */
+    private fun drain(
+        attachment: Attachment,
+        spreadMs: Long = 0,
+        endpointWait: Duration = Duration.ZERO,
+    ): Pair<Long, Long>? {
+        if (!attachment.claim()) return null
+        val endpointStartedAt = System.nanoTime()
+        val atEndpoint = !endpointWait.isZero && attachment.awaitEndpoint(endpointWait)
+        val endpointWaitMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - endpointStartedAt)
         // 끝날 때까지 맵에 둔다 — 올리는 동안 오는 조각을 받아 업체로 넘겨야 한다
         attachment.draining = true
-        if (!attachment.claim()) return null
         val flushStartedAt = System.nanoTime()
         attachment.durable?.finish(waits.flush)
         // 올리고 행까지 남긴 뒤에 옮기라고 한다. 먼저 말하면 다른 인스턴스의 durable 이 꼬리를 모른다
@@ -426,12 +454,15 @@ class TranscriptionStreamHandler(
         val event = reattach()
         attachment.emit(event)
         log.info(
-            "전사 부착을 다른 서버로 넘깁니다: sessionId={}, epoch={}, ackedThroughSeq={}, flushMs={}, spreadMs={}",
+            "전사 부착을 다른 서버로 넘깁니다: sessionId={}, epoch={}, ackedThroughSeq={}, flushMs={}, spreadMs={}, " +
+                "atEndpoint={}, endpointWaitMs={}",
             attachment.sessionId,
             attachment.epoch,
             attachment.durable?.ackedThroughSeq,
             flushedMs,
             spreadMs,
+            atEndpoint,
+            endpointWaitMs,
         )
         // 브라우저는 reattach 를 받자마자 이 소켓을 버린다. 그 뒤로 올 조각이 없으니 여기서 마무리한다
         attachment.finishProvider()
@@ -711,6 +742,10 @@ class TranscriptionStreamHandler(
 
         @Volatile
         var draining = false
+
+        /** 드레인이 기다리는 다음 `<end>`. 기다리기 전에 온 것은 세지 않는다 — 그 뒤로 이미 다음 말이 시작됐을 수 있다. */
+        @Volatile
+        private var endpoint: CountDownLatch? = null
 
         /** 끝났다([ended]). 그 뒤 업체 갈래가 낸 발화·공백을 못 쓰면 스스로 고아 줄에 든다. */
         @Volatile
@@ -1065,6 +1100,16 @@ class TranscriptionStreamHandler(
         /** 세션이 녹음을 시작한 뒤로. 부착은 끊길 때마다 새로 시작하므로 [elapsed] 는 세션 길이가 아니다. */
         fun sessionElapsed(): Duration = sessionStartedAt?.let { Duration.between(it, clock.instant()) } ?: elapsed()
 
+        /** 다음 `<end>` 가 [timeout] 안에 오면 true. */
+        fun awaitEndpoint(timeout: Duration): Boolean {
+            val latch = CountDownLatch(1).also { endpoint = it }
+            return try {
+                latch.await(timeout.toMillis(), TimeUnit.MILLISECONDS)
+            } finally {
+                endpoint = null
+            }
+        }
+
         /** 업체가 남은 소리에 답하고 `finished` 를 보낼 때까지 [timeout] 까지 기다린다. */
         fun finishProvider(timeout: Duration = waits.providerFinish) {
             val startedAt = System.nanoTime()
@@ -1098,6 +1143,7 @@ class TranscriptionStreamHandler(
         }
 
         override fun onTokens(tokens: List<SonioxRealtimeTranscriptionEvent.Token>, toMeetingMs: (Long) -> Long) {
+            if (tokens.any { it.isEndMarker }) endpoint?.countDown()
             val result = accumulator.accept(tokens, toMeetingMs)
             if (result.discardedPartials > 0) {
                 // 되돌릴 수 없는 유실이라 ERROR 다. 평소에는 한 줄도 안 찍힌다
@@ -1223,8 +1269,9 @@ class TranscriptionStreamHandler(
         }
 
         private fun emitPartial(confirmedText: String, pendingText: String) {
-            // 끝난 부착은 화면에 새 글자를 안 낸다. 노트 토픽은 소켓과 달리 막히지 않아 남의 화면에 뜬다
-            if (claimed.get()) return
+            // 끝난 부착은 화면에 새 글자를 안 낸다. 노트 토픽은 소켓과 달리 막히지 않아 남의 화면에 뜬다.
+            // 드레인이 발화 끝을 기다리는 동안은 아직 받아 적는 중이다
+            if (claimed.get() && endpoint == null) return
             if (confirmedText.isBlank() && pendingText.isBlank()) return
             publishTopicEvent(
                 NoteTranscriptPartialEvent(
@@ -1305,6 +1352,12 @@ data class TranscriptionWaits(
      * ponytail: 부착 수와 무관한 고정 폭이다. 태스크당 수백 부착이면 새 서버의 부착 처리량을 재고 늘린다.
      */
     val drainSpread: Duration = Duration.ofSeconds(3),
+    /**
+     * 드레인에서 부착마다 발화 끝(`<end>`)을 기다리는 상한 (APP-725). 진짜 업체 흉내에서 0.3~4.4초였다. 드레인이 부착을
+     * 기다리는 시한은 [drainSpread] + 이것 + [flush] + [providerFinish] = 22초다. ECS 에서는 제어면 신호로 SIGTERM 보다
+     * 약 55초 먼저 시작한다. 컨텍스트 종료로만 알면 graceful shutdown(최대 20초)과 더해 stopTimeout 30초를 넘을 수 있다.
+     */
+    val drainEndpoint: Duration = Duration.ofSeconds(6),
     /** 브라우저는 소켓이 받는 대로 밀린 조각을 곧바로 민다. 드는 동안은 업체로 안 가므로 짧게 둔다. */
     val originChunkWait: Duration = Duration.ofSeconds(2),
     /** 마무리가 원점을 기다리는 상한. 가장 앞 조각 기다림에 행 쓰기 한 번 몫을 더했다. stop 은 S3 10초 + 업체 10초라 25초 안이다. */
