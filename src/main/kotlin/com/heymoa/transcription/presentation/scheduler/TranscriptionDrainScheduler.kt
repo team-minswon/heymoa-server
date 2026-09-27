@@ -54,7 +54,11 @@ class TranscriptionDrainScheduler(
         /** 제어면이 알린 뒤 ALB 가 소켓을 끊기까지(해제 지연 60초 − 묻는 주기 5초). */
         val CONTROL_PLANE_NOTICE: Duration = Duration.ofSeconds(55)
 
-        /** SIGTERM 에서 SIGKILL 까지(ECS stopTimeout·compose stop_grace_period 30초)에서 옮긴 뒤 행·발화를 쓸 몫을 뺐다. */
+        /**
+         * SIGTERM 에서 SIGKILL 까지(ECS stopTimeout·compose stop_grace_period 30초)에서 옮긴 뒤 행·발화를 쓸 몫(5초)을 뺐다. 드레인 뒤
+         * graceful shutdown(열린 SSE 가 있으면 20초)까지 합치면 30초를 넘어 SIGKILL 이 남은 SSE·요청을 끊는다. graceful 도 SSE 는
+         * 끊으므로, 겹침을 5초로 줄이는 쪽보다 낫다고 봤다(APP-728). ECS 에서는 제어면 신호가 먼저 온다.
+         */
         val STOP_NOTICE: Duration = Duration.ofSeconds(25)
     }
 }

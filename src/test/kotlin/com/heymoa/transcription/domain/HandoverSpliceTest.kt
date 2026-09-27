@@ -51,6 +51,25 @@ class HandoverSpliceTest :
                 splice.rule shouldBe HandoverSplice.Rule.END
             }
 
+            // codex 적대 리뷰(APP-728 3회차) P1. 옛 web 은 옛 소켓을 곧바로 닫아 자른 자리 뒤 발화를 옛 스트림이 안 들었다. 시각만 가까운
+            // 새 발화를 옛 발화로 보고 버렸다
+            it("자른 자리 뒤에 시작한 다른 발화의 끝은 발화 끝 규칙으로 버리지 않는다") {
+                val tokens = listOf(t(" 맞", 10_060), t("아요.", 10_300, 10_400), end(), t(" 다음", 11_000))
+
+                val splice = HandoverSplice.startIndex(tokens, cutMs = 10_000, tail = "네.")
+
+                tokens.from(splice.startIndex) shouldBe " 맞아요. 다음"
+            }
+
+            it("자른 자리 뒤로 밀려 찍힌 짧은 옛 끝 발화는 발화 끝 규칙으로 버린다") {
+                val tokens = listOf(t(" 네.", 10_050, 10_150), end(), t(" 다음", 11_000))
+
+                val splice = HandoverSplice.startIndex(tokens, cutMs = 10_000, tail = "알겠습니다. 네.")
+
+                tokens.from(splice.startIndex) shouldBe " 다음"
+                splice.rule shouldBe HandoverSplice.Rule.END
+            }
+
             it("둘 다 없으면 시각으로 자르고 옛 끝 글자와 겹친 머리를 뗀다") {
                 val tokens = listOf(t(" 오", 2_600), t("늘", 2_700), t("니", 3_050), t("다", 3_100), t(" 다음", 3_500))
 

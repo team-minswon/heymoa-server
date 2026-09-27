@@ -74,6 +74,12 @@ class TranscriptionSessionLifecycleHandler(
             else -> throw TranscriptionSessionNotActiveException()
         }
         session.attach(clientInstanceId, now)
+        // 안 자른 넘기기는 에포크가 둘 올라도(넘겨받는 중 또 다시 붙음) 넘겨받는다. 옛 스트림은 새 주인이 따라올 때까지 안 자르므로
+        // 옛 주인이 적은 들은 끝은 지운다
+        val handoverFromEpoch = session.handoverFromEpoch?.takeIf {
+            it == session.ownerEpoch - 1 || session.handoverCutMs == null
+        }
+        if (handoverFromEpoch != null && session.handoverCutMs == null) sessionRepository.clearHandoverHeard(sessionId)
         return AttachedTranscriptionSession(
             sessionId = sessionId,
             noteId = noteId,
@@ -83,10 +89,7 @@ class TranscriptionSessionLifecycleHandler(
             captureOriginSamples = captureOriginAtAttach(session),
             transcribedThroughMs = segmentRepository.maxEndedAtMs(sessionId),
             startedAt = session.startedAt,
-            // 안 자른 넘기기는 에포크가 둘 올라도(넘겨받는 중 또 다시 붙음) 넘겨받는다. 옛 스트림은 새 주인이 따라올 때까지 안 자른다
-            handoverFromEpoch = session.handoverFromEpoch?.takeIf {
-                it == session.ownerEpoch - 1 || session.handoverCutMs == null
-            },
+            handoverFromEpoch = handoverFromEpoch,
         )
     }
 
@@ -360,6 +363,14 @@ class TranscriptionSessionLifecycleHandler(
 
     @Transactional
     fun abandonHandover(sessionId: String, fromEpoch: Int) = sessionRepository.abandonHandover(sessionId, fromEpoch)
+
+    /**
+     * 옛 스트림이 끝내 자른 자리를 안 남겼을 때 대신 쓰는 이음매 — 이 세션에서 가장 늦게 끝난 발화의 끝과 글자. 넘겨받는 부착은
+     * 아직 아무것도 안 냈으므로 옛 부착들이 낸 것이다.
+     */
+    @Transactional(readOnly = true)
+    fun lastTranscribed(sessionId: String): HandoverCut? =
+        segmentRepository.findLatest(sessionId)?.let { HandoverCut(it.endedAtMs, it.text) }
 
     /** 닫힌 세션의 종료 사유. 부착이 접힐 때 왜 접히는지 화면과 지표에 말하려고 읽는다. */
     @Transactional(readOnly = true)

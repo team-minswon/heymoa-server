@@ -46,6 +46,10 @@ class TranscriptionSessionRepositoryImpl(
         transcriptionSessionJpaRepository.abandonHandover(id, fromEpoch)
     }
 
+    override fun clearHandoverHeard(id: String) {
+        transcriptionSessionJpaRepository.clearHandoverHeard(id)
+    }
+
     override fun findOpenByNoteId(noteId: String): TranscriptionSession? =
         transcriptionSessionJpaRepository.findFirstByNoteIdAndStatusIn(
             noteId,

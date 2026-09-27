@@ -146,14 +146,20 @@ class UtteranceAccumulator {
      * 확정된 말의 **마지막 어절 앞**에서 자른다(APP-728). 그 앞은 발화로 내고, 어절 시작을 회의 축으로 돌려준 뒤 둘 다 비운다.
      * 발화 끝 표시 없이 상한에서 넘기는 옛 스트림이 부른다 — 마지막 어절이 끝났는지 모르므로 새 스트림이 다시 적는다.
      * 어절이 하나면 발화 없이 그 시작에서, 확정된 말이 없으면 자를 자리 없이(`null`) 비운다.
+     *
+     * 마지막 어절이 [notBeforeMs](새 스트림이 듣기 시작한 자리)보다 앞이면 새 스트림이 못 적으므로 다 내고 그 끝에서 자른다.
      */
-    fun cutBeforeLastWord(toMeetingMs: (Long) -> Long): Pair<Utterance?, Long?> {
+    fun cutBeforeLastWord(toMeetingMs: (Long) -> Long, notBeforeMs: Long): Pair<Utterance?, Long?> {
         if (confirmed.isEmpty()) {
             partial = emptyList()
             return null to null
         }
         val lastWord = confirmed.indexOfLast { it.text.startsWith(" ") }.coerceAtLeast(0)
         val cutMs = toMeetingMs(confirmed[lastWord].startMs)
+        if (cutMs < notBeforeMs) {
+            val utterance = take(toMeetingMs)
+            return utterance to utterance?.endedAtMs
+        }
         val kept = confirmed.subList(0, lastWord).toList()
         confirmed.clear()
         confirmed += kept

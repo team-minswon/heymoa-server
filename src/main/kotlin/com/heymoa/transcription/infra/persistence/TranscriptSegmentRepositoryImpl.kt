@@ -14,6 +14,9 @@ class TranscriptSegmentRepositoryImpl(private val transcriptSegmentJpaRepository
     override fun maxEndedAtMs(transcriptionSessionId: String): Long? =
         transcriptSegmentJpaRepository.maxEndedAtMs(transcriptionSessionId)
 
+    override fun findLatest(transcriptionSessionId: String): TranscriptSegment? =
+        transcriptSegmentJpaRepository.findFirstByTranscriptionSessionIdOrderByEndedAtMsDesc(transcriptionSessionId)
+
     override fun findOverlapping(
         noteId: String,
         transcriptionSessionId: String,

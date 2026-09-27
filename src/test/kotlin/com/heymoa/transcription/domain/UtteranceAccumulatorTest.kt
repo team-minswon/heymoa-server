@@ -334,7 +334,7 @@ class UtteranceAccumulatorTest :
                     ),
                 ) { 10_000 + it }
 
-                val (utterance, cutMs) = accumulator.cutBeforeLastWord { 10_000 + it }
+                val (utterance, cutMs) = accumulator.cutBeforeLastWord({ 10_000 + it }, notBeforeMs = 0)
 
                 utterance.shouldNotBeNull().text shouldBe "오늘"
                 cutMs shouldBe 10_400
@@ -345,14 +345,25 @@ class UtteranceAccumulatorTest :
                 val accumulator = UtteranceAccumulator()
                 accumulator.accept(listOf(token(" 오늘", 200, 300, true))) { it }
 
-                val (utterance, cutMs) = accumulator.cutBeforeLastWord { it }
+                val (utterance, cutMs) = accumulator.cutBeforeLastWord({ it }, notBeforeMs = 0)
 
                 utterance.shouldBeNull()
                 cutMs shouldBe 200
             }
 
+            // codex 적대 리뷰(APP-728 3회차) P1. 새 스트림은 겹치기 시작부터 듣는다. 그 앞 어절 앞에서 자르면 아무도 안 적는다
+            it("마지막 어절이 주어진 자리보다 앞이면 다 내고 그 끝에서 자른다") {
+                val accumulator = UtteranceAccumulator()
+                accumulator.accept(listOf(token(" 오늘", 0, 300, true), token(" 회의는", 400, 700, true))) { it }
+
+                val (utterance, cutMs) = accumulator.cutBeforeLastWord({ it }, notBeforeMs = 1_000)
+
+                utterance.shouldNotBeNull().text shouldBe "오늘 회의는"
+                cutMs shouldBe 700
+            }
+
             it("확정된 말이 없으면 자를 자리도 없다") {
-                val (utterance, cutMs) = UtteranceAccumulator().cutBeforeLastWord { it }
+                val (utterance, cutMs) = UtteranceAccumulator().cutBeforeLastWord({ it }, notBeforeMs = 0)
 
                 utterance.shouldBeNull()
                 cutMs.shouldBeNull()

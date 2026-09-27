@@ -90,7 +90,7 @@ class TranscriptionSessionLifecycleHandlerIT(
 
     // 넘겨받는 중 브라우저가 또 붙으면(에포크 둘 오름) 새 부착도 아직 안 자른 넘기기를 넘겨받는다. 들은 끝은 지금 주인만 적는다
     @Test
-    fun `안 자른 넘기기는 다음 부착들이 넘겨받고, 들은 끝은 지금 주인만 적으며, 거두면 더는 안 넘겨받는다`() {
+    fun `안 자른 넘기기는 다음 부착들이 넘겨받고, 들은 끝은 지금 주인만 적고 주인이 바뀌면 지우며, 거두면 더는 안 넘겨받는다`() {
         val fixture = saveStartedFixture()
         val userId = requireNotNull(fixture.user.id)
         val session = saveActiveSession(fixture.note, ownerId = userId, attachedEpochs = 1)
@@ -101,9 +101,11 @@ class TranscriptionSessionLifecycleHandlerIT(
         handler.recordHandoverHeard(sessionId, 1, second.epoch, 5_000)
         assertThat(handler.handoverHeard(sessionId, 1)).isEqualTo(5_000)
 
+        // 옛 주인이 적은 들은 끝으로 자르면 새 주인이 아무것도 안 들었어도 자른다(codex 적대 리뷰 APP-728 3회차 P2)
         val third = handler.attach(userId, sessionId, null)
+        assertThat(handler.handoverHeard(sessionId, 1)).isNull()
         handler.recordHandoverHeard(sessionId, 1, second.epoch, 6_000)
-        assertThat(handler.handoverHeard(sessionId, 1)).isEqualTo(5_000)
+        assertThat(handler.handoverHeard(sessionId, 1)).isNull()
         handler.recordHandoverHeard(sessionId, 1, third.epoch, 7_000)
         assertThat(handler.handoverHeard(sessionId, 1)).isEqualTo(7_000)
 

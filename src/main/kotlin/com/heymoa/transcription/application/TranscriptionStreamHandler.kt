@@ -264,6 +264,7 @@ class TranscriptionStreamHandler(
         if (!attachment.storedThrough(finalChunkSeq)) {
             audioIngestHandler.retryPendingRows()
             attachment.branch.close()
+            attachment.endHandover(terminal = false)
             attachment.flushPendingUtterances()
             log.warn(
                 "저장이 끝나지 않아 세션을 완료하지 않고 다시 붙게 합니다: sessionId={}, epoch={}, finalChunkSeq={}, " +
@@ -280,6 +281,7 @@ class TranscriptionStreamHandler(
         // 넘겨받는 중이면 옛 스트림이 자르기를 기다린다. 새 web 은 stop 전에 옛 소켓을 닫아 옛 서버가 곧바로 마무리한다
         attachment.awaitHandoverCut(stoppedAt + waits.handoverReserve.toNanos())
         attachment.finishProvider(properties.soniox.finalDrainTimeout)
+        attachment.endHandover(terminal = true)
         attachment.flushPendingUtterances()
         seal(attachment, finalChunkSeq, "stop")
         try {
@@ -342,6 +344,7 @@ class TranscriptionStreamHandler(
             // 리스 주기(5초)를 기다리면 이미 올린 꼬리를 다시 받아 S3 에 두 번, 업체에도 두 번 간다
             audioIngestHandler.retryPendingRows()
             provider.join()
+            attachment.endHandover(terminal = false)
             attachment.flushPendingUtterances()
             ended(attachment, cause)
         }
@@ -502,6 +505,7 @@ class TranscriptionStreamHandler(
         )
         // 브라우저는 reattach 를 받자마자 이 소켓을 버린다. 그 뒤로 올 조각이 없으니 여기서 마무리한다
         attachment.finishProvider()
+        attachment.endHandover(terminal = false)
         attachments.remove(attachment.sessionId, attachment)
         attachment.flushPendingUtterances()
         attachment.sink.close()
@@ -654,6 +658,7 @@ class TranscriptionStreamHandler(
         }
         Thread.ofVirtual().name("transcription-supersede-${attachment.sessionId}").start {
             attachment.finishProvider()
+            attachment.endHandover(terminal = false)
             attachment.flushPendingUtterances()
             ended(attachment, EndCause.SUPERSEDED)
         }
@@ -698,6 +703,7 @@ class TranscriptionStreamHandler(
         Thread.ofVirtual().name("transcription-fold-${attachment.sessionId}").start {
             attachment.durable?.finish(waits.flush)
             attachment.branch.close()
+            attachment.endHandover(terminal = true)
             attachment.flushPendingUtterances()
             seal(attachment, finalChunkSeq = null, "fold")
             providerSentThrough.remove(attachment.sessionId)
@@ -802,6 +808,7 @@ class TranscriptionStreamHandler(
         attachments.remove(attachment.sessionId, attachment)
         attachment.durable?.finish(waits.flush)
         attachment.branch.close()
+        attachment.endHandover(terminal = true)
         attachment.flushPendingUtterances()
         seal(attachment, finalChunkSeq = null, "protocol_error")
         providerSentThrough.remove(attachment.sessionId)
@@ -1430,7 +1437,7 @@ class TranscriptionStreamHandler(
         fun cutAtCap() = branch.lock.withLock {
             val out = outgoing ?: return@withLock
             if (out.cutMs != null) return@withLock
-            val (utterance, cutMs) = accumulator.cutBeforeLastWord(lastAxis)
+            val (utterance, cutMs) = accumulator.cutBeforeLastWord(lastAxis, checkNotNull(out.overlapFromMs))
             utterance?.let(::persist)
             cut(cutMs ?: lastEmittedEndMs ?: checkNotNull(out.overlapFromMs))
         }
@@ -1454,7 +1461,7 @@ class TranscriptionStreamHandler(
         /**
          * 넘겨받는 동안 세션 행을 본다. 새 스트림이 들은 끝을 알리고, 옛 스트림이 자른 자리를 읽고, 든 것을 이을 수 있는지 본다. 부착이
          * 끝나도 자른 자리를 알 때까지는 계속한다 — 든 것은 옛 스트림이 낸 말과 겹쳐서 자른 자리 없이는 못 낸다.
-         * [TranscriptionWaits.handoverHold] 까지 모르면 든 것을 다 내고(겹친 말은 저장이 시간으로 뺀다) 넘기기를 거둔다.
+         * [TranscriptionWaits.handoverHold] 까지 모르면 가장 늦게 저장된 발화를 자른 자리로 보고 이은 뒤 넘기기를 거둔다.
          */
         private fun watchHandover(incoming: Incoming) =
             Thread.ofVirtual().name("transcription-handover-$sessionId").start {
@@ -1472,16 +1479,37 @@ class TranscriptionStreamHandler(
                         }
                             .onSuccess { reportedHeardMs = heardMs }
                     }
-                    val (released, abandoned) = branch.lock.withLock {
-                        val abandon = incoming.cut == null && System.nanoTime() > deadline
-                        incoming.release(force = abandon || (incoming.cut != null && incoming.streamOver))
-                        incoming.released to (incoming.released && abandon)
+                    val expired = branch.lock.withLock { incoming.cut == null } && System.nanoTime() > deadline
+                    if (expired) lastTranscribed()?.let(incoming::cutKnown)
+                    val released = branch.lock.withLock {
+                        incoming.release(force = expired || (incoming.cut != null && incoming.streamOver))
+                        incoming.released
                     }
-                    if (abandoned) runCatching { lifecycleHandler.abandonHandover(sessionId, incoming.fromEpoch) }
+                    if (expired) runCatching { lifecycleHandler.abandonHandover(sessionId, incoming.fromEpoch) }
                     if (released) return@start
                     Thread.sleep(waits.poll.toMillis())
                 }
             }
+
+        /**
+         * 부착이 끝나 업체 스트림도 끝났다(마무리했거나 닫았다). 넘겨받는 중이면 자른 자리를 알 때 든 것을 잇는다 — 모르면 지키는
+         * 스레드가 기다린다. 세션이 끝나는 길([terminal])이면 모르더라도 지금 잇는다 — 늦게 이으면 닫힌 세션이 유예 밖 발화로 버린다.
+         * 스트림 끝 알림에 맡기지 않는다: 업체 오류로 끊긴 뒤 새 소리 없이 끝나면 알림이 다시 안 온다.
+         */
+        fun endHandover(terminal: Boolean) {
+            val incoming = incoming ?: return
+            if (incoming.released) return
+            if (terminal && branch.lock.withLock { incoming.cut == null }) lastTranscribed()?.let(incoming::cutKnown)
+            branch.lock.withLock {
+                incoming.streamEnded(over = true)
+                if (terminal || incoming.cut != null) incoming.release(force = true)
+            }
+        }
+
+        /** 옛 스트림이 자른 자리를 끝내 모를 때 대신 쓰는 이음매. 가장 늦게 저장된 발화다. */
+        private fun lastTranscribed(): HandoverCut? = runCatching {
+            lifecycleHandler.lastTranscribed(sessionId)
+        }.getOrNull()
 
         /** stop 이 넘겨받는 중이면 옛 스트림이 자르기를 [until] 까지 기다린다. */
         fun awaitHandoverCut(until: Long) {
@@ -1589,7 +1617,8 @@ class TranscriptionStreamHandler(
 
             /**
              * 새 스트림이 이음매가 걸린 구간을 다 확정했거나([HandoverSplice.settled]) [TranscriptionWaits.handoverSettle] 이
-             * 지났으면 이음매 뒤를 발화로 넘긴다. [force] 면 곧바로 넘긴다 — 자른 자리를 모르면 다 넘기고 겹친 말은 저장이 시간으로 뺀다.
+             * 지났으면 이음매 뒤를 발화로 넘긴다. [force] 면 곧바로 넘긴다. 자른 자리를 모르고(저장된 발화도 없으면) 다 넘기면 겹친
+             * 말은 저장이 시간으로 빼지만, 밀려 찍힌 끝 음절은 안 빠질 수 있다.
              */
             fun release(force: Boolean) {
                 if (released) return

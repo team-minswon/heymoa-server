@@ -13,7 +13,8 @@ import kotlin.math.abs
  *
  * 1. **글자 맞춤** — [tail] 의 끝(3자 이상)을 [cutMs] ±1.5초에 시작한 새 토큰에서 토큰 경계에 맞춰 찾고 그 뒤부터.
  *    같은 말이 되풀이되면 [cutMs] 에 가장 가까이 끝난 것.
- * 2. **발화 끝** — 새 스트림의 `<end>` 가 [cutMs] ±0.6초 안에 있으면 그 뒤부터.
+ * 2. **발화 끝** — 새 스트림의 `<end>` 가 [cutMs] ±0.6초 안에 있으면 그 뒤부터. 그 발화가 [cutMs] 뒤에 시작했으면 [tail] 끝과 같은
+ *    말(밀려 찍힌 짧은 옛 끝 발화)일 때만 — 아니면 옛 스트림이 안 들은 새 발화다.
  * 3. **시각** — [cutMs] 뒤에 시작한 첫 토큰부터.
  *
  * 2·3 이면 [tail] 끝과 겹치는 머리(2자 이상, [cutMs] 1초 안)를 뗀다. 끝으로 앞머리에 남은 문장부호·표시를 버린다.
@@ -54,7 +55,7 @@ object HandoverSplice {
     fun startIndex(tokens: List<Token>, cutMs: Long, tail: String): Result {
         val tailChars = normalize(tail).takeLast(TAIL_CHARS)
         val (start, rule) = align(tokens, cutMs, tailChars)?.let { it to Rule.ALIGN }
-            ?: afterEnd(tokens, cutMs)?.let { it to Rule.END }
+            ?: afterEnd(tokens, cutMs, tailChars)?.let { it to Rule.END }
             ?: (tokens.indexOfFirst { !it.isMarker && it.startMs >= cutMs }.takeIf { it >= 0 } ?: tokens.size) to
             Rule.TIME
         // 글자 맞춤은 끝 글자를 이미 건넜다. 또 떼면 되풀이한 말(「50회, 50회면」)의 뒤엣것을 잃는다
@@ -87,19 +88,25 @@ object HandoverSplice {
         return null
     }
 
-    private fun afterEnd(tokens: List<Token>, cutMs: Long): Int? {
+    private fun afterEnd(tokens: List<Token>, cutMs: Long, tailChars: String): Int? {
         var lastEndMs: Long? = null
+        var startMs: Long? = null
+        val text = StringBuilder()
         var best: Pair<Long, Int>? = null
         tokens.forEachIndexed { index, token ->
             if (!token.isMarker) {
+                if (startMs == null) startMs = token.startMs
+                text.append(normalize(token.text))
                 lastEndMs = token.endMs
                 return@forEachIndexed
             }
-            val at = lastEndMs ?: return@forEachIndexed
+            val at = lastEndMs
+            val sameAsTail = startMs?.let { it < cutMs } == true || (text.isNotEmpty() && tailChars.endsWith(text))
+            startMs = null
+            text.setLength(0)
+            if (at == null || !token.isEndMarker || !sameAsTail) return@forEachIndexed
             val distance = abs(at - cutMs)
-            if (token.isEndMarker && distance <= END_WINDOW_MS && (best == null || distance < best!!.first)) {
-                best = distance to index + 1
-            }
+            if (distance <= END_WINDOW_MS && (best == null || distance < best!!.first)) best = distance to index + 1
         }
         return best?.second
     }
