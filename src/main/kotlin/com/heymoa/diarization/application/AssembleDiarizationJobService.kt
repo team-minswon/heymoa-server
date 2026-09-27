@@ -105,13 +105,14 @@ class AssembleDiarizationJobService(
             Duration.between(assembledAt, clock.instant()).toMillis(),
         )
 
+        val options = properties.pyannote.options.forMeeting(claimed.participantCount)
         val submittedAt = clock.instant()
         val response = api.diarize(
             DiarizeApiRequest(
                 url = store.presignedGetUrl(key, PRESIGN_TTL),
                 // 인프라에 등록하는 값이 아니라 **요청 본문의 필드**다
                 webhook = properties.pyannote.webhookUrl,
-                options = properties.pyannote.options,
+                options = options,
             ),
         )
         // **응답을 받은 다음 줄에서 쓴다.**
@@ -125,9 +126,10 @@ class AssembleDiarizationJobService(
             )
         }
         log.info(
-            "화자 분리 제출 완료: jobId={}, providerJobId={}, elapsedMs={}",
+            "화자 분리 제출 완료: jobId={}, providerJobId={}, maxSpeakers={}, elapsedMs={}",
             claimed.jobId,
             response.jobId,
+            options.maxSpeakers,
             Duration.between(submittedAt, clock.instant()).toMillis(),
         )
     }

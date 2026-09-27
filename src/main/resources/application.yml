@@ -186,10 +186,9 @@ transcription:
     # true 면 힌트 밖 언어로 옮기지 않는다
     language-hints-strict: ${SONIOX_LANGUAGE_HINTS_STRICT:}
     enable-language-identification: ${SONIOX_ENABLE_LANGUAGE_IDENTIFICATION:true}
-    # 실시간 화자 분리. 켜도 서버는 토큰의 speaker 를 안 읽는다 — 화자는 회의 뒤 pyannote 가 채운다
-    enable-speaker-diarization: ${SONIOX_ENABLE_SPEAKER_DIARIZATION:false}
-    # 확정 안 된 토큰을 붙잡아 두는 상한. 문서 본문엔 없고 오류 메시지로만 범위가 드러난다
-    max-non-final-tokens-duration-ms: ${SONIOX_MAX_NON_FINAL_TOKENS_DURATION_MS:}
+    # 실시간 화자 분리. 서버는 토큰의 speaker 를 안 읽는다 — 화자는 회의 뒤 pyannote 가 채운다.
+    # 켜는 이유는 확정 속도다: 쉼 없는 발화에서 단어 확정이 p50 5.8초 → 2.1초로 당겨졌다 (APP-720 실측)
+    enable-speaker-diarization: ${SONIOX_ENABLE_SPEAKER_DIARIZATION:true}
     # 인식 힌트. 회의 주제 문장과 고유명사(쉼표로 나눈다). 업체 상한 8000 토큰
     context:
       text: ${SONIOX_CONTEXT_TEXT:}
@@ -205,7 +204,7 @@ transcription:
       idle-after: 8s
       # 넘으면 그만 보낸다(업체가 스트림 길이로 과금한다). 소리가 다시 오면 새로 연다
       max-idle: 60s
-    # https://soniox.com/docs/stt/rt/endpoint-detection — 지연을 줄이는 권장값: 2 · 0.3 · 1500ms (지금 값이 그것이다)
+    # https://soniox.com/docs/stt/rt/endpoint-detection — 업체 예시는 2 · 0.3 · 1500ms. max-delay 만 1000ms 로 낮췄다 (APP-720)
     endpoint-detection:
       # 끄면 <end> 가 안 와 발화가 finalize 전까지 안 끊긴다
       enabled: ${SONIOX_ENABLE_ENDPOINT_DETECTION:true}
@@ -213,8 +212,9 @@ transcription:
       latency-adjustment-level: ${SONIOX_ENDPOINT_LATENCY_ADJUSTMENT_LEVEL:2}
       # -1.0~1.0, v5 전용. 올릴수록 끊을 확률이 오른다 (업체 기본 0.0)
       sensitivity: ${SONIOX_ENDPOINT_SENSITIVITY:0.3}
-      # 500ms~3s. 말이 멈춘 뒤 기다리는 상한이지 발화 길이 상한이 아니다 (업체 기본 2s)
-      max-delay: ${SONIOX_MAX_ENDPOINT_DELAY:1500ms}
+      # 500ms~3s. 말이 멈춘 뒤 기다리는 상한이지 발화 길이 상한이 아니다 (업체 기본 2s).
+      # 실측상 끝점은 멈춘 뒤 약 0.7초에 와서 평소엔 1500 과 차이가 없다. 상한만 낮춘 것이다
+      max-delay: ${SONIOX_MAX_ENDPOINT_DELAY:1000ms}
   watchdog:
     interval: 30s
     # 리스가 끝난 뒤 같은 세션으로 돌아올 수 있는 창(D-14). 브라우저는 끊김을 알아챈 뒤 30초에 포기한다.
@@ -254,7 +254,8 @@ diarization:
     options:
       # precision-2 · community-1 · precision-3
       model: ${PYANNOTE_MODEL:precision-2}
-      # 참석자 수 힌트. 틀리면 결과가 더 나빠져 기본은 안 준다
+      # 화자 수 힌트. 비어 있으면 회의 참여자 수(2명 이상)를 maxSpeakers 로 싣고, 셋 중 하나라도 있으면
+      # 회의별 값은 안 싣는다 (APP-720). 여기 넣은 값은 모든 회의에 똑같이 간다
       num-speakers: ${PYANNOTE_NUM_SPEAKERS:}
       min-speakers: ${PYANNOTE_MIN_SPEAKERS:}
       max-speakers: ${PYANNOTE_MAX_SPEAKERS:}

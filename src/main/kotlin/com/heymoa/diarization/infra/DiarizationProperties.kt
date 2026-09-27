@@ -93,6 +93,17 @@ data class DiarizationProperties(
             }
         }
 
+        /**
+         * 회의 참여자 수를 화자 상한으로 싣는다 (APP-720). 환경변수로 화자 수를 하나라도 줬으면 그쪽이
+         * 이긴다 — 업체가 `numSpeakers` 와 min/max 를 같이 받으면 거절한다. 한 명 이하는 안 싣는다.
+         * 상한 1 이면 녹음기 하나를 여럿이 쓰는 회의가 한 화자로 뭉친다.
+         */
+        fun forMeeting(participantCount: Int?): DiarizeOptions = when {
+            numSpeakers != null || minSpeakers != null || maxSpeakers != null -> this
+            participantCount == null || participantCount < 2 -> this
+            else -> copy(maxSpeakers = participantCount)
+        }
+
         private companion object {
             const val PRECISION_3 = "precision-3"
             val MODELS = setOf("precision-2", "community-1", PRECISION_3)

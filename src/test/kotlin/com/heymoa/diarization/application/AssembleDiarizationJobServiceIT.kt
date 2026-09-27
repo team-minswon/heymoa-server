@@ -5,6 +5,10 @@ import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.domain.DiarizationStage
 import com.heymoa.diarization.infra.DiarizationProperties
 import com.heymoa.diarization.infra.pyannote.PyannoteApi
+import com.heymoa.note.application.NoteParticipantRepository
+import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.event.NoteMeetingEndedEvent
+import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.mockserver.MockServers
@@ -22,6 +26,7 @@ import com.heymoa.transcription.infra.TranscriptionProperties
 import okhttp3.mockwebserver.MockResponse
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.springframework.jdbc.core.JdbcTemplate
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.io.OutputStream
@@ -56,6 +61,10 @@ class AssembleDiarizationJobServiceIT(
     private val fixtures: Fixtures,
     private val clock: Clock,
     private val transcriptionProperties: TranscriptionProperties,
+    private val noteRepository: NoteRepository,
+    private val noteParticipantRepository: NoteParticipantRepository,
+    private val createJobOnMeetingEnd: CreateDiarizationJobOnMeetingEnd,
+    private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
     /** 조각 하나를 읽는 자리. 키에 없는 것을 달라고 하면 그것 자체가 결함이다. */
     private val pieces = mutableMapOf<String, ByteArray>()
@@ -135,7 +144,10 @@ class AssembleDiarizationJobServiceIT(
 
     private var jobId: String? = null
 
-    private fun service(pyannoteEnabled: Boolean = true) = AssembleDiarizationJobService(
+    private fun service(
+        pyannoteEnabled: Boolean = true,
+        options: DiarizationProperties.DiarizeOptions = properties.pyannote.options,
+    ) = AssembleDiarizationJobService(
         state = state,
         audioIngest = audioIngest(),
         planFactory = planFactory,
@@ -143,16 +155,24 @@ class AssembleDiarizationJobServiceIT(
         store = store,
         encoder = encoder,
         api = api,
-        properties = if (pyannoteEnabled) {
-            properties
-        } else {
-            properties.copy(pyannote = properties.pyannote.copy(apiKey = ""))
-        },
+        properties = properties.copy(
+            pyannote = properties.pyannote.copy(
+                apiKey = if (pyannoteEnabled) properties.pyannote.apiKey else "",
+                options = options,
+            ),
+        ),
         clock = clock,
     )
 
     /** 소리 한 조각이 붙은 회의. 조립할 것이 있는 상태다. */
-    private fun noteWithAudio(samples: Int = 8_000): String {
+    private fun noteWithAudio(samples: Int = 8_000, participantCount: Int? = null): String {
+        val noteId = audioOnly(samples)
+        jobId = requireNotNull(jobRepository.save(DiarizationJob.create(noteId, participantCount)).id)
+        return noteId
+    }
+
+    /** 소리만 붙은 회의. 잡은 부르는 쪽이 만든다. */
+    private fun audioOnly(samples: Int = 8_000): String {
         val note = fixtures.noteOnly()
         val noteId = requireNotNull(note.id)
         val session = sessionRepository.save(
@@ -175,7 +195,6 @@ class AssembleDiarizationJobServiceIT(
                 captureStartSamples = 0,
             ),
         )
-        jobId = requireNotNull(jobRepository.save(DiarizationJob.create(noteId)).id)
         return noteId
     }
 
@@ -270,6 +289,102 @@ class AssembleDiarizationJobServiceIT(
         // 기본 설정은 출력만 늘리는 둘을 켜고, 비운 옵션은 키째 안 보낸다 -- 업체가 null 을 거절할 수 있다
         assertThat(body).contains(""""model":"precision-2"""", """"exclusive":true""", """"turnLevelConfidence":true""")
         assertThat(body).doesNotContain("null", "vadSensitivity", "confidence\"", "minSpeakers", "numSpeakers")
+    }
+
+    /** 제한 시간이 있어야 한다 -- 제출 전에 깨지면 서비스가 삼키고 끝나 요청이 영영 안 온다. */
+    private fun submittedBody(): String =
+        requireNotNull(MockServers.pyannote.takeRequest(5, TimeUnit.SECONDS)) { "제출 요청이 안 왔습니다" }.body.readUtf8()
+
+    @Test
+    fun `참여자가 셋이면 화자 상한 3 을 싣는다`() {
+        noteWithAudio(participantCount = 3)
+        enqueueSubmitOk("p-max3")
+
+        service()()
+
+        val body = submittedBody()
+        assertThat(body).contains(""""maxSpeakers":3""")
+        assertThat(body).doesNotContain("numSpeakers", "minSpeakers")
+    }
+
+    @Test
+    fun `참여자가 둘이면 화자 상한 2 를 싣는다`() {
+        noteWithAudio(participantCount = 2)
+        enqueueSubmitOk("p-max2")
+
+        service()()
+
+        assertThat(submittedBody()).contains(""""maxSpeakers":2""")
+    }
+
+    // 상한 1 이면 녹음기 하나를 여럿이 쓰는 회의가 전부 한 화자로 뭉친다
+    @Test
+    fun `참여자가 한 명이면 화자 상한을 안 싣는다`() {
+        noteWithAudio(participantCount = 1)
+        enqueueSubmitOk("p-max1")
+
+        service()()
+
+        assertThat(submittedBody()).doesNotContain("maxSpeakers")
+    }
+
+    // 업체는 numSpeakers 와 min/max 를 같이 받으면 거절한다. 사람이 넣은 값이 이긴다
+    @Test
+    fun `화자 수 환경변수가 있으면 회의별 상한을 안 싣는다`() {
+        noteWithAudio(participantCount = 3)
+        enqueueSubmitOk("p-num")
+
+        service(options = properties.pyannote.options.copy(numSpeakers = 4))()
+
+        val body = submittedBody()
+        assertThat(body).contains(""""numSpeakers":4""")
+        assertThat(body).doesNotContain("maxSpeakers", "minSpeakers")
+    }
+
+    @Test
+    fun `화자 하한 환경변수가 있으면 회의별 상한을 안 싣는다`() {
+        noteWithAudio(participantCount = 3)
+        enqueueSubmitOk("p-env-min")
+
+        service(options = properties.pyannote.options.copy(minSpeakers = 2))()
+
+        val body = submittedBody()
+        assertThat(body).contains(""""minSpeakers":2""")
+        assertThat(body).doesNotContain("maxSpeakers")
+    }
+
+    /**
+     * **다시 집혀도 잡을 만든 순간의 수를 보낸다.** 조립은 배포마다 끊겨 다시 집히는데, 그 사이
+     * 참여자를 고쳤다고 값이 바뀌면 같은 회의가 시도마다 다른 요청이 된다.
+     */
+    @Test
+    fun `잡을 만든 뒤 참여자가 바뀌어도 다시 집힌 제출은 잡을 만들 때의 수를 싣는다`() {
+        val noteId = audioOnly()
+        noteRepository.save(requireNotNull(noteRepository.findById(noteId)).also { it.markAudioRetained() })
+        participants(noteId, 3)
+        createJobOnMeetingEnd.on(NoteMeetingEndedEvent(noteId))
+        jobId = requireNotNull(jobRepository.findByNoteId(noteId)?.id)
+        // 앞선 시도가 배포로 조립 중에 끊겼고 lease 가 만료됐다
+        val first = requireNotNull(state.claim())
+        jdbcTemplate.update(
+            "UPDATE diarization_jobs SET lease_expires_at = ? WHERE id = ?",
+            java.sql.Timestamp.from(clock.instant().minusSeconds(60)),
+            first.jobId,
+        )
+        participants(noteId, 2)
+        enqueueSubmitOk("p-reclaimed")
+
+        service()()
+
+        assertThat(submittedBody()).contains(""""maxSpeakers":3""")
+    }
+
+    private fun participants(noteId: String, count: Int) {
+        noteParticipantRepository.saveAll(
+            List(count) {
+                NoteParticipant.member(noteId, requireNotNull(fixtures.user().id))
+            },
+        )
     }
 
     /** **실패가 아니다.** 조립할 것이 없는 회의도 사람이 볼 차례까지는 가야 흐름이 끝난다. */

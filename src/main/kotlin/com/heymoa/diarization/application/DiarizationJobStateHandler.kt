@@ -33,7 +33,7 @@ class DiarizationJobStateHandler(
         val now = clock.instant()
         val job = jobRepository.claimNext(owner, now, now.plus(properties.leaseDuration)) ?: return null
         log.info("화자 분리 잡을 집었습니다: jobId={}, noteId={}, owner={}", job.id, job.noteId, owner)
-        return Claimed(requireNotNull(job.id), job.noteId, owner)
+        return Claimed(requireNotNull(job.id), job.noteId, owner, job.participantCount)
     }
 
     /**
@@ -84,5 +84,5 @@ class DiarizationJobStateHandler(
         const val OWNER_PREFIX = "assembler-"
     }
 
-    data class Claimed(val jobId: String, val noteId: String, val owner: String)
+    data class Claimed(val jobId: String, val noteId: String, val owner: String, val participantCount: Int? = null)
 }

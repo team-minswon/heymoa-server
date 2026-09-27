@@ -2,6 +2,7 @@ package com.heymoa.diarization.application
 
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.infra.DiarizationProperties
+import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.event.NoteAudioSealedAfterMeetingEndEvent
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
@@ -22,6 +23,7 @@ import org.springframework.stereotype.Component
 class CreateDiarizationJobOnMeetingEnd(
     private val jobRepository: DiarizationJobRepository,
     private val noteRepository: NoteRepository,
+    private val noteParticipantRepository: NoteParticipantRepository,
     private val properties: DiarizationProperties,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -45,7 +47,8 @@ class CreateDiarizationJobOnMeetingEnd(
         }
         if (jobRepository.findByNoteId(noteId) != null) return
 
-        val job = jobRepository.save(DiarizationJob.create(noteId))
-        log.info("화자 분리 잡 생성: noteId={}, jobId={}", noteId, job.id)
+        val participantCount = noteParticipantRepository.findAllByNoteId(noteId).size
+        val job = jobRepository.save(DiarizationJob.create(noteId, participantCount))
+        log.info("화자 분리 잡 생성: noteId={}, jobId={}, participantCount={}", noteId, job.id, participantCount)
     }
 }
