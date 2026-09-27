@@ -41,6 +41,7 @@ class ReadMeetingAnalysisFlowHandler(
                 MeetingAnalysisFlowStatus.ANALYSIS_FAILED
             }
         }
+        if (latest?.rejectedAt != null) return MeetingAnalysisFlowStatus.ANALYSIS_FAILED
         if (latest != null) {
             val expired = latest.createdAt.plus(properties.requestTimeout).isBefore(clock.instant())
             return if (expired) MeetingAnalysisFlowStatus.ANALYSIS_FAILED else MeetingAnalysisFlowStatus.ANALYZING

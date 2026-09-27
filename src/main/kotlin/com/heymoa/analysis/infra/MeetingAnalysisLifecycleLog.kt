@@ -29,6 +29,10 @@ class MeetingAnalysisLifecycleLog {
         )
     }
 
+    fun rejected(requestId: String, noteId: String) = afterCommit {
+        log.info("회의 분석 콜백 거절 기록 완료: analysisRequestId={}, noteId={}", requestId, noteId)
+    }
+
     private fun afterCommit(write: () -> Unit) {
         TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
             override fun afterCommit() = write()

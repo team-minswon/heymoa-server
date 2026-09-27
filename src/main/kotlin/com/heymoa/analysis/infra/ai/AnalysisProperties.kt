@@ -12,7 +12,7 @@ import java.time.Duration
 data class AnalysisProperties(
     val ai: AiProperties,
     val autoRequest: Boolean = true,
-    val requestTimeout: Duration = Duration.ofMinutes(30),
+    val requestTimeout: Duration = Duration.ofMinutes(7),
 ) {
     data class AiProperties(val baseUrl: URI, val callbackBaseUrl: URI)
 }

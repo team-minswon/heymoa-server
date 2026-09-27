@@ -6,6 +6,7 @@ import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.Id
 import jakarta.persistence.Table
+import java.time.Instant
 
 @Entity
 @Table(name = "meeting_analysis_requests")
@@ -27,6 +28,15 @@ class MeetingAnalysisRequest private constructor(
     var callbackBody: String? = null
         protected set
 
+    /** 콜백을 계약 위반으로 거절한 시각. 흐름 상태가 상한을 기다리지 않고 분석 실패로 본다. */
+    var rejectedAt: Instant? = null
+        protected set
+
+    /** 거절 사유 규칙과 깨진 필드 경로. 본문과 값은 담지 않는다. */
+    @Column(columnDefinition = "TEXT")
+    var rejection: String? = null
+        protected set
+
     fun bindExecution(runId: String, inputVersion: String) {
         if ((this.runId != null && this.runId != runId) ||
             (this.inputVersion != null && this.inputVersion != inputVersion)
@@ -40,6 +50,14 @@ class MeetingAnalysisRequest private constructor(
     fun storeCallback(body: String) {
         check(callbackBody == null) { "종결 본문은 수신 경계에서 중복을 확인한 뒤 한 번 저장합니다." }
         callbackBody = body
+    }
+
+    /** 종결 본문이 이미 있으면 거절이 그것을 덮지 않는다. 여러 번 거절되면 처음 것을 남긴다. */
+    fun reject(at: Instant, rejection: String): Boolean {
+        if (callbackBody != null || rejectedAt != null) return false
+        rejectedAt = at
+        this.rejection = rejection
+        return true
     }
 
     companion object {
