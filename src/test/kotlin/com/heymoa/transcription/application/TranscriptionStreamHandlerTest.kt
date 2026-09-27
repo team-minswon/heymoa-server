@@ -2532,6 +2532,63 @@ class TranscriptionStreamHandlerTest :
                 }
             }
 
+            // 타이머는 첫 기록에서 계열이 태어나 새 태스크의 첫 재부착을 increase() 가 못 센다. SLO 비율은 0 으로 미리 낸 카운터로 본다
+            it("재부착 체감 시간이 3초 안이면 SLO 를 지킨 것으로, 넘으면 놓친 것으로 센다") {
+                MeterCapture().use { meters ->
+                    val clock = MutableClock()
+                    val now = clock.instant()
+                    fixture(clock = clock).attach(
+                        report = ReconnectReport(ReconnectReason.SERVER_REATTACH, 0, 0, now.minusMillis(3_000)),
+                    )
+                    fixture(clock = clock).attach(
+                        report = ReconnectReport(ReconnectReason.SERVER_REATTACH, 2_000, 0, now.minusMillis(1_001)),
+                    )
+
+                    meters.counter(
+                        "transcription.reattach.completed",
+                        "reason",
+                        "server_reattach",
+                        "slo",
+                        "met",
+                    ) shouldBe
+                        1.0
+                    meters.counter(
+                        "transcription.reattach.completed",
+                        "reason",
+                        "server_reattach",
+                        "slo",
+                        "missed",
+                    ) shouldBe
+                        1.0
+                }
+            }
+
+            it("connected 를 못 보낸 부착은 재부착을 마친 것으로 안 센다") {
+                MeterCapture().use { meters ->
+                    val clock = MutableClock()
+                    val sink = object : TranscriptionAttachmentSink {
+                        override fun emit(event: TranscriptionStreamEvent) {
+                            if (event is TranscriptionStreamEvent.Connected) error("소켓이 닫혔다")
+                        }
+
+                        override fun close() = Unit
+                    }
+                    fixture(clock = clock).handler.attach(
+                        userId,
+                        sessionId,
+                        null,
+                        null,
+                        "socket-1",
+                        sink,
+                        ReconnectReport(ReconnectReason.SOCKET_CLOSED, 1_000, 0, clock.instant().minusMillis(200)),
+                    )
+
+                    meters.timerCount("transcription.reattach.duration", "reason", "socket_closed") shouldBe 0
+                    meters.counter("transcription.reattach.completed", "reason", "socket_closed", "slo", "met") shouldBe
+                        0.0
+                }
+            }
+
             it("첫 부착과 끊김을 안 알린 재부착과 돌려보낸 부착은 재부착 체감 시간을 재지 않는다") {
                 MeterCapture().use { meters ->
                     val clock = MutableClock()

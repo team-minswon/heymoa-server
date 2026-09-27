@@ -5,6 +5,7 @@ import org.springframework.web.socket.CloseStatus
 import org.springframework.web.socket.WebSocketHandler
 import org.springframework.web.socket.WebSocketSession
 import org.springframework.web.socket.handler.WebSocketHandlerDecorator
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
@@ -16,13 +17,13 @@ import java.util.concurrent.ConcurrentHashMap
  * 옛 소켓이 새 부착 옆에 살아 남는다.
  */
 @Component
-class TranscriptionSocketRegistry {
+class TranscriptionSocketRegistry(private val clock: Clock) {
     private val sessions = ConcurrentHashMap<String, WebSocketSession>()
     private val openedAt = ConcurrentHashMap<String, Instant>()
 
     fun decorate(handler: WebSocketHandler): WebSocketHandler = object : WebSocketHandlerDecorator(handler) {
         override fun afterConnectionEstablished(session: WebSocketSession) {
-            openedAt[session.id] = Instant.now()
+            openedAt[session.id] = clock.instant()
             sessions[session.id] = session
             super.afterConnectionEstablished(session)
         }
