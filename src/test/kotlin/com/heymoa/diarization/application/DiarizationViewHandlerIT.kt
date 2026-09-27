@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test
 
 /**
  * 화자 패널을 만드는 자리. **사람이 보는 값이 무엇에서 나오는지**와, 그것을 만드느라
- * 얼마나 읽는지를 같이 본다 (APP-680).
+ * 얼마나 읽는지를 같이 본다 (APP-680). 대표 발화·상태 접기 같은 규칙은 [DiarizationViewHandlerTest] 가 본다.
  */
 class DiarizationViewHandlerIT(
     private val view: DiarizationViewHandler,
@@ -40,41 +40,6 @@ class DiarizationViewHandlerIT(
 
         assertThat(speakers.map { it.label }).containsExactly("B", "A")
         assertThat(speakers.map { it.speakingMs }).containsExactly(4_000L, 1_000L)
-    }
-
-    @Test
-    fun `대표 발화는 그 화자의 가장 긴 발화다`() {
-        mapped(
-            turns = listOf("A" to (0L to 9_000L)),
-            segments = listOf("A" to (0L to 100L), "A" to (1_000L to 5_000L), "A" to (6_000L to 6_200L)),
-        )
-
-        val speaker = view.of(noteId).speakers.single()
-
-        // 목소리를 기억 못 해도 말투로 짚을 수 있어야 해서 가장 긴 것을 고른다
-        assertThat(speaker.segmentCount).isEqualTo(3)
-        assertThat(spanOf(speaker.representativeSegmentId)).isEqualTo(1_000L to 5_000L)
-    }
-
-    /**
-     * **동점이면 먼저 말한 것이 대표다.** 기존 조회는 `startedAtMs` 로 정렬돼 있어 동점에서
-     * 먼저 말한 것이 뽑혔는데, projection 으로 옮기며 그 순서를 잃었다 (APP-680 codex 리뷰).
-     *
-     * ⚠️ **이 검사는 빨간 것을 못 보여 준다.** 결함이 「DB 가 주는 행 순서에 기댄다」라서,
-     * 고치기 전에도 이 Postgres 가 마침 맞는 순서를 줘 초록이었다. 그래서 `ORDER BY` 를
-     * 되살리는 대신 순위를 끝까지 매겨 **행 순서와 무관하게** 답이 정해지도록 고쳤다.
-     */
-    @Test
-    fun `길이가 같으면 먼저 말한 발화가 대표다`() {
-        mapped(
-            turns = listOf("A" to (0L to 9_000L)),
-            // 나중 것을 먼저 저장한다 -- 정렬이 없으면 이쪽이 뽑힌다
-            segments = listOf("A" to (5_000L to 5_500L), "A" to (1_000L to 1_500L)),
-        )
-
-        val representative = view.of(noteId).speakers.single().representativeSegmentId
-
-        assertThat(spanOf(representative)).isEqualTo(1_000L to 1_500L)
     }
 
     @Test
@@ -121,10 +86,6 @@ class DiarizationViewHandlerIT(
             statistics.isStatisticsEnabled = enabled
         }
     }
-
-    private fun spanOf(segmentId: String): Pair<Long, Long> =
-        segments.findAllByNoteIdOrderByStartedAtMs(noteId).single { it.id == segmentId }
-            .let { it.startedAtMs to it.endedAtMs }
 
     /** 사람이 이름을 달 차례까지 간 노트 하나. [turns]·[segments] 는 `라벨 to (시작ms to 종료ms)`. */
     private fun mapped(

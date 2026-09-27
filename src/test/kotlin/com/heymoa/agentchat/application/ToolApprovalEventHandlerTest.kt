@@ -1,6 +1,9 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.dto.StreamFrame
+import com.heymoa.agentchat.application.dto.TurnRow
+import com.heymoa.agentchat.domain.ScopeRef
+import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.agentchat.domain.ToolApproval
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import io.kotest.core.spec.style.DescribeSpec
@@ -15,7 +18,7 @@ import java.time.Instant
 /**
  * payload는 heymoa-ai가 보낸 것이라 서버가 값을 통제하지 못한다. 계약을 벗어난 형태에서
  * 무엇이 무시되고 무엇이 통과하는지를 못박는다 — DB가 필요 없는 분기라 단위 테스트다.
- * DB 왕복이 필요한 등록·확정은 [ToolApprovalEventHandlerIT]가 덮는다.
+ * DB 왕복이 필요한 등록·확정과 승인 row 로 도구 이름을 찾는 길은 [ToolApprovalEventHandlerIT]가 덮는다.
  */
 class ToolApprovalEventHandlerTest :
     DescribeSpec({
@@ -174,6 +177,107 @@ class ToolApprovalEventHandlerTest :
                     ToolApprovalEventHandler.EVENT_APPROVAL_REQUEST,
                     """{"approvalId":"0K9GVJT2C4AP1","toolCallId":"tc-2","tool":"linear.create_issue"}""",
                 ) shouldBe ("tc-2" to "linear.create_issue")
+            }
+        }
+        describe("tool_call_result 행은") {
+            fun result(json: String, context: ToolContext = ToolContext.EMPTY) =
+                rowOf(ToolApprovalEventHandler.EVENT_CALL_RESULT, json, context)
+
+            fun toolRow(content: String, tool: String, status: String, refs: List<ScopeRef>? = null) =
+                TurnRow.Tool(content, tool, null, status, null, refs, Instant.ofEpochMilli(1))
+
+            it("조회 도구는 승인 row 없이 맵의 tool로 귀속된다") {
+                result(
+                    """{"toolCallId":"tc-read","status":"success","summary":"이슈 3건 조회됨"}""",
+                    ToolContext.EMPTY.copy(tool = mapOf("tc-read" to "linear.list_issues")),
+                ) shouldBe toolRow("이슈 3건 조회됨", "linear.list_issues", "success")
+            }
+
+            // 끝났다고 화면의 글자가 바뀌면 안 된다. 도는 동안 서 있던 한 줄을 그대로 굳힌다.
+            it("summary가 없으면 시작이 말한 한 줄을 쓴다") {
+                result(
+                    """{"toolCallId":"tc-read","status":"success"}""",
+                    ToolContext.EMPTY.copy(
+                        tool = mapOf("tc-read" to "notes.read"),
+                        label = mapOf("tc-read" to "회의록 읽기"),
+                    ),
+                ) shouldBe toolRow("회의록 읽기", "notes.read", "success")
+            }
+
+            it("summary가 있으면 시작 라벨보다 결과가 이긴다") {
+                result(
+                    """{"toolCallId":"tc-w","status":"success","summary":"APP-1 이슈를 만들었습니다"}""",
+                    ToolContext.EMPTY.copy(
+                        tool = mapOf("tc-w" to "linear.create_issue"),
+                        label = mapOf("tc-w" to "Linear 이슈 만들기"),
+                    ),
+                ) shouldBe toolRow("APP-1 이슈를 만들었습니다", "linear.create_issue", "success")
+            }
+
+            it("summary도 라벨도 없으면 status 문구로 떨어진다") {
+                result("""{"toolCallId":"tc-1","status":"error"}""") shouldBe
+                    toolRow("도구 실행 실패", "unknown", "error")
+            }
+
+            it("맵에 없는 toolCallId는 unknown으로 떨어진다") {
+                result(
+                    """{"toolCallId":"tc-미등록","status":"success"}""",
+                    ToolContext.EMPTY.copy(tool = mapOf("tc-1" to "linear.create_issue")),
+                ) shouldBe toolRow("도구 실행 성공", "unknown", "success")
+            }
+
+            // 흐를 때 서 있던 회의록 칩이 히스토리에서도 산다. 제목은 읽을 때 덮으므로 안 굳힌다.
+            it("시작이 가리킨 곳이 refs로 굳는다") {
+                val target = ScopeRef(ScopeRefKind.NOTE, "0HZX2K7M9Q4AF", "주간 배포 회의")
+                result(
+                    """{"toolCallId":"tc-read","status":"success"}""",
+                    ToolContext.EMPTY.copy(
+                        tool = mapOf("tc-read" to "notes.read"),
+                        target = mapOf("tc-read" to target),
+                    ),
+                )?.refs shouldBe listOf(target)
+            }
+
+            it("가리킨 곳이 없으면 refs도 없다") {
+                result(
+                    """{"toolCallId":"tc-read","status":"success"}""",
+                    ToolContext.EMPTY.copy(tool = mapOf("tc-read" to "linear.list_teams")),
+                )?.refs shouldBe null
+            }
+        }
+
+        describe("extractTarget은") {
+            it("회의록 target을 제목 없이 id와 함께 꺼낸다") {
+                handler.extractTarget(
+                    ToolApprovalEventHandler.EVENT_CALL_START,
+                    """{"toolCallId":"tc-1","tool":"notes.read",""" +
+                        """"target":{"kind":"note","id":"0HZX2K7M9Q4AF","title":"주간 배포 회의"}}""",
+                ) shouldBe ("tc-1" to ScopeRef(ScopeRefKind.NOTE, "0HZX2K7M9Q4AF", null))
+            }
+
+            // query 는 id 가 없어 링크가 안 되고, 질의 글자는 이미 라벨에 있다.
+            it("질의 target은 버린다") {
+                handler.extractTarget(
+                    ToolApprovalEventHandler.EVENT_CALL_START,
+                    """{"toolCallId":"tc-1","tool":"transcripts.search","target":{"kind":"query","title":"배포"}}""",
+                ) shouldBe null
+            }
+        }
+
+        describe("contextOf는") {
+            // 재개 구간에는 tool_call_start 가 안 오므로 그 구간을 연 카드에서 도구 이름을 빌린다.
+            it("재개 구간의 결과를 앞 구간 카드의 도구로 귀속시키고 DB를 안 본다") {
+                val card = frame(
+                    ToolApprovalEventHandler.EVENT_APPROVAL_REQUEST,
+                    """{"approvalId":"$approvalId","toolCallId":"tc-1","tool":"linear.create_issue"}""",
+                )
+                val result =
+                    frame(ToolApprovalEventHandler.EVENT_CALL_RESULT, """{"toolCallId":"tc-1","status":"success"}""")
+
+                val context = handler.contextOf(chatId, listOf(card, result), listOf(result))
+
+                handler.rowOf(chatId, { "테스트" }, result, context)?.tool shouldBe "linear.create_issue"
+                verify(exactly = 0) { repository.findById(any()) }
             }
         }
     })
