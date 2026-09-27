@@ -1870,8 +1870,9 @@ data class TranscriptionWaits(
     val drainSpread: Duration = Duration.ofSeconds(3),
     /**
      * 드레인에서 부착마다 발화 끝(`<end>`)을 기다리는 상한 (APP-725). 진짜 업체 흉내에서 0.3~4.4초였다. 드레인이 부착을
-     * 기다리는 시한은 [drainSpread] + 이것 + [flush] + [providerFinish] = 22초다. ECS 에서는 제어면 신호로 SIGTERM 보다
-     * 약 55초 먼저 시작한다. 컨텍스트 종료로만 알면 graceful shutdown(최대 20초)과 더해 stopTimeout 30초를 넘을 수 있다.
+     * 기다리는 시한은 [drainSpread] + 이것 + [drainFinalize] + [flush] + [providerFinish] = 23.5초다. ECS 에서는 제어면
+     * 신호로 SIGTERM 보다 약 55초 먼저 시작한다. 컨텍스트 종료로만 알면 graceful shutdown(최대 20초)과 더해 stopTimeout
+     * 30초를 넘을 수 있다.
      */
     val drainEndpoint: Duration = Duration.ofSeconds(6),
     /**
