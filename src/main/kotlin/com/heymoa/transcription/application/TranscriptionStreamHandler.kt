@@ -802,6 +802,7 @@ class TranscriptionStreamHandler(
         private val replayCutSamples =
             attached.drainCutSamples.takeIf { audioIngestHandler.enabled && attached.captureOriginSamples != null }
         private val replayTail = if (replayCutSamples == null) emptyList() else attached.drainTail
+        private val replayCutUntilSamples = attached.drainCutUntilSamples
         private val attachedDurableThroughSeq = attached.durableThroughSeq
         private var replaying = replayTail.isNotEmpty()
         private val awaitingReplay = ArrayList<HeldChunk>()
@@ -1086,9 +1087,14 @@ class TranscriptionStreamHandler(
                 }
             }
             val readMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
+            val parts = if (cause == null) replayTail.zip(read.get().getOrThrow()) else emptyList()
+            val from = quietestFrom(parts, cut, replayCutUntilSamples ?: cut)
             synchronized(held) {
-                if (cause == null) {
-                    replayTail.zip(read.get().getOrThrow()).forEach { (part, audio) -> offerReplay(part, audio) }
+                parts.forEach { (part, audio) ->
+                    val skip = (from - part.captureStartSamples).coerceAtLeast(0)
+                    if (skip * CaptureContract.BYTES_PER_SAMPLE < audio.size) {
+                        offerReplay(part.captureStartSamples + skip, audio.copyOfRange((skip * 2).toInt(), audio.size))
+                    }
                 }
                 replaying = false
                 awaitingReplay.forEach { if (checkingOwner) held += it else offerToProvider(it) }
@@ -1096,12 +1102,13 @@ class TranscriptionStreamHandler(
             }
             if (cause == null) {
                 log.info(
-                    "전사 이음매 뒤를 S3 에서 다시 전사합니다: sessionId={}, epoch={}, cutSamples={}, replayMs={}, s3GetMs={}, " +
-                        "objectCount={}",
+                    "전사 이음매 뒤를 S3 에서 다시 전사합니다: sessionId={}, epoch={}, cutSamples={}, replayFromSamples={}, " +
+                        "replayMs={}, s3GetMs={}, objectCount={}",
                     sessionId,
                     epoch,
                     cut,
-                    MeetingAxis.msOf(samples),
+                    from,
+                    MeetingAxis.msOf(replayTail.last().captureEndSamples - from),
                     readMs,
                     replayTail.size,
                 )
@@ -1150,11 +1157,37 @@ class TranscriptionStreamHandler(
             return audio.copyOfRange(from.toInt(), to.toInt())
         }
 
+        /**
+         * [from] 부터 [until] 사이에서 가장 조용한 짧은 창의 시작. 옛 서버가 자른 자리 바로 뒤는 업체가 앞당겨 찍은 말끝일 수 있어
+         * 그 소리부터 들려주면 새 스트림이 끝 음절만 듣고 없는 말을 짓는다. 쉼은 폭 안에서 가장 조용하다. 창이 안 들어가면 [from].
+         */
+        private fun quietestFrom(parts: List<Pair<AudioObject.Retained, ByteArray>>, from: Long, until: Long): Long {
+            var quietest = from
+            var lowest = Long.MAX_VALUE
+            for ((part, audio) in parts) {
+                var start = maxOf(from, part.captureStartSamples)
+                while (start + QUIET_WINDOW_SAMPLES <= minOf(until, part.captureEndSamples)) {
+                    val offset = ((start - part.captureStartSamples) * CaptureContract.BYTES_PER_SAMPLE).toInt()
+                    var energy = 0L
+                    for (i in offset until offset + QUIET_WINDOW_SAMPLES.toInt() * 2 step 2) {
+                        val sample = ((audio[i + 1].toInt() shl 8) or (audio[i].toInt() and 0xFF)).toShort().toLong()
+                        energy += sample * sample
+                    }
+                    if (energy < lowest) {
+                        lowest = energy
+                        quietest = start
+                    }
+                    start += QUIET_WINDOW_SAMPLES
+                }
+            }
+            return quietest
+        }
+
         /** 조각 크기로 나눠 보낸다. 캡처가 이어지므로 업체 시계의 닻은 부분마다 하나다. */
-        private fun offerReplay(part: AudioObject.Retained, audio: ByteArray) {
+        private fun offerReplay(captureStartSamples: Long, audio: ByteArray) {
             for (offset in audio.indices step REPLAY_FRAME_BYTES) {
                 val frame = audio.copyOfRange(offset, minOf(offset + REPLAY_FRAME_BYTES, audio.size))
-                val capture = part.captureStartSamples + offset / CaptureContract.BYTES_PER_SAMPLE
+                val capture = captureStartSamples + offset / CaptureContract.BYTES_PER_SAMPLE
                 offerToProvider(HeldChunk(REPLAY_CHUNK_SEQ, capture, frame, late = false))
             }
         }
@@ -1162,10 +1195,11 @@ class TranscriptionStreamHandler(
         /**
          * 드레인이 넘기기 전에 자른다(APP-728). 옛 부착은 여기까지 확정된 말만 남기고, 다음 부착은 자른 자리부터 S3 에서 다시 듣는다.
          *
-         * 끝 E 는 `<end>` 를 기다리다 왔으면 그 직전, 안 왔으면 지금까지의 마지막 확정 토큰 끝이다. **E 에서 바로 자르지 않는다** —
-         * 업체는 문장 끝 음절을 앞 단어 끝에 길이 0 으로 찍어(「습」「니」「다.」가 모두 한 시각) 실제 소리는 E 뒤로 이어진다. 거기서
-         * 다시 들으면 새 스트림이 끝 음절만 듣고 없는 말을 짓는다. 그래서 다음 말 머리 S 가 보였으면 E 와 S 의 한가운데, 안 보였으면
-         * E 에서 [CUT_GUARD_MS] 뒤의 쉼에서 자른다. 쉼 없이 이어 말하면(S = E) E 다.
+         * 자른 자리 E 는 `<end>` 를 기다리다 왔으면 그 직전, 안 왔으면 지금까지의 마지막 확정 토큰 끝이다. 옛 부착은 E 앞 확정만
+         * 남기고 그 뒤 토큰은 받지 않는다. 다만 업체는 문장 끝 음절을 실제 소리보다 앞에 길이 0 으로 찍어(「습」「니」「다.」가 모두
+         * 한 시각) E 바로 뒤는 아직 말끝이다. 거기서 다시 들으면 새 스트림이 끝 음절만 듣고 없는 말을 짓는다. 그래서 쉼을 찾을 폭의
+         * 끝 U 도 넘긴다 — 다음 말 머리 S 가 보였으면 S 조금 앞, 안 보였으면 [QUIET_SEARCH_MS] 뒤. 다음 부착이 [E, U] 에서 가장 조용한
+         * 곳부터 들려준다.
          *
          * 세션에 남긴 뒤에만 자른다 — 다음 부착이 그 자리를 알아야 다시 듣는다. 다시 들을 꼬리가 상한을 넘거나 적재가 꺼졌거나 못
          * 남기면 자르지 않는다(지금처럼 넘긴다). 자른 자리(캡처 샘플)를 돌려준다.
@@ -1185,25 +1219,23 @@ class TranscriptionStreamHandler(
             val endpointEnd = endpointCutMs
             val end = endpointEnd ?: lastFinalEndMs ?: return null
             val next = if (endpointEnd != null) afterEndpointStartMs else partialStartMs?.takeIf { it >= end }
-            val replayFromMs = minOf(
-                when {
-                    next == null -> end + CUT_GUARD_MS
-                    next > end -> end + (next - end) / 2
-                    else -> end
-                },
+            val untilMs = minOf(
+                if (next == null) end + QUIET_SEARCH_MS else next - HEAD_MARGIN_MS,
                 meetingMsOf(captureEndSamples),
-            )
-            val samples = origin + MeetingAxis.toCaptureSamples(replayFromMs, CaptureContract.SAMPLE_RATE, noteOffsetMs)
-            if (captureEndSamples - samples > MAX_REPLAY_SAMPLES) return null
-            if (!recordCut(samples)) return null
+            ).coerceAtLeast(end)
+            fun samplesOf(ms: Long) =
+                origin + MeetingAxis.toCaptureSamples(ms, CaptureContract.SAMPLE_RATE, noteOffsetMs)
+            val cutSamples = samplesOf(end)
+            if (captureEndSamples - cutSamples > MAX_REPLAY_SAMPLES) return null
+            if (!recordCut(cutSamples, samplesOf(untilMs))) return null
             frozen = true
-            // `<end>` 가 아니면 가진 확정이 전부 E 앞이라 거를 것이 없다. 걸러 버리면 E 에 길이 0 으로 찍힌 끝 음절이 빠진다
-            if (endpointEnd != null) cutMs = replayFromMs
-            return samples
+            // `<end>` 뒤에 이미 온 다음 말만 거른다. `<end>` 앞 확정은 E 에 길이 0 으로 찍힌 끝 음절까지 전부 남긴다
+            if (endpointEnd != null) cutMs = next
+            return cutSamples
         }
 
-        private fun recordCut(samples: Long): Boolean = try {
-            lifecycleHandler.recordDrainCut(sessionId, epoch, samples)
+        private fun recordCut(samples: Long, untilSamples: Long): Boolean = try {
+            lifecycleHandler.recordDrainCut(sessionId, epoch, samples, untilSamples)
         } catch (exception: Exception) {
             log.warn(
                 "드레인이 자른 자리를 못 남겨 자르지 않고 넘깁니다: sessionId={}, epoch={}, exception={}",
@@ -1626,10 +1658,16 @@ class TranscriptionStreamHandler(
         const val REPLAY_CHUNK_SEQ = -1
 
         /**
-         * 다음 말 머리가 안 보일 때 확정 끝에서 더 가서 자르는 폭. 업체가 문장 끝 음절을 길이 0 으로 찍어 실제 소리는 끝보다
-         * 늦게 끝난다(재현기 판 09-27, 끝 음절 뒤 0.3~0.7초에 다음 말).
+         * 다음 말 머리가 안 보일 때 확정 끝 뒤로 쉼을 찾을 폭. 업체는 문장 끝 음절을 실제 소리보다 약 0.7~0.8초 앞에 길이 0 으로
+         * 찍는다(진짜 업체, 원고 60초 실측 09-27).
          */
-        const val CUT_GUARD_MS = 300L
+        const val QUIET_SEARCH_MS = 1_000L
+
+        /** 다음 말 머리 시각에서 이만큼 앞까지만 찾는다. 머리의 시작 시각은 정확하다. */
+        const val HEAD_MARGIN_MS = 100L
+
+        /** 쉼을 찾는 창. 원고의 문장 사이 쉼은 0.07~0.15초다. */
+        const val QUIET_WINDOW_SAMPLES = 320L
 
         /** 확정 지연을 잴 수 있는 창. 조각이 100ms 면 1분이다. 발화는 그보다 짧다. */
         const val MAX_ARRIVALS = 600
