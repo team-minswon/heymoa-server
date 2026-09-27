@@ -332,7 +332,7 @@ class TranscriptionStreamHandler(
                 return@forEach
             }
             when (state) {
-                LeaseState.HELD -> Unit
+                LeaseState.HELD -> attachment.retryStoreOrigin()
                 LeaseState.SUPERSEDED -> supersede(attachment)
                 LeaseState.CLOSED -> fold(attachment)
             }
@@ -729,6 +729,10 @@ class TranscriptionStreamHandler(
         private val awaitingOrigin = ArrayList<HeldChunk>()
         private val resolvingOrigin = AtomicBoolean()
 
+        /** 원점을 행에 못 적고 이 부착만 그 값으로 센다. 리스 스레드가 다시 적는다. */
+        @Volatile
+        private var originUnstored = false
+
         /** 받은 조각 중 가장 앞 캡처. 원점을 정할 때만 쓴다. */
         @Volatile
         private var receivedFirstCapture: Long? = null
@@ -957,7 +961,43 @@ class TranscriptionStreamHandler(
                 epoch,
                 exception.javaClass.simpleName,
             )
+            originUnstored = true
             candidate
+        }
+
+        /**
+         * 못 적은 원점을 같은 값으로 다시 적는다. 그사이 다른 부착이 다른 값을 적었으면 이 부착은 제 값을 지킨다 — 도중에
+         * 바꾸면 이미 낸 발화와 뒤 발화가 갈린다. 실패는 다음 리스 주기에 다시 한다.
+         */
+        fun retryStoreOrigin() {
+            if (!originUnstored) return
+            val origin = captureOriginSamples ?: return
+            val stored = try {
+                lifecycleHandler.fixCaptureOrigin(sessionId, origin)
+            } catch (_: Exception) {
+                return
+            }
+            originUnstored = false
+            if (stored != origin) {
+                log.warn(
+                    "다른 부착이 다른 전사 원점을 먼저 적었습니다: sessionId={}, epoch={}, captureOriginSamples={}, " +
+                        "storedOriginSamples={}",
+                    sessionId,
+                    epoch,
+                    origin,
+                    stored,
+                )
+            }
+        }
+
+        /** 원점을 정하는 중이면 든 조각이 업체로 갈 때까지 기다린다. 먼저 닫으면 갈래가 그 조각을 거절한다. */
+        private fun awaitOrigin() {
+            val deadline = System.nanoTime() + ORIGIN_SETTLE_TIMEOUT.toNanos()
+            while (synchronized(held) { originPending } &&
+                System.nanoTime() < deadline
+            ) {
+                Thread.sleep(ORIGIN_POLL_MILLIS)
+            }
         }
 
         fun captureSpanSamples(): Long {
@@ -973,6 +1013,7 @@ class TranscriptionStreamHandler(
         /** 업체가 남은 소리에 답하고 `finished` 를 보낼 때까지 [timeout] 까지 기다린다. */
         fun finishProvider(timeout: Duration = PROVIDER_FINISH_TIMEOUT) {
             val startedAt = System.nanoTime()
+            awaitOrigin()
             branch.finish(timeout)
             providerFinishMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
         }
@@ -1196,5 +1237,9 @@ class TranscriptionStreamHandler(
 
         /** 브라우저는 소켓이 받는 대로 밀린 조각을 곧바로 민다. 드는 동안은 업체로 안 가므로 짧게 둔다. */
         val ORIGIN_CHUNK_WAIT: Duration = Duration.ofSeconds(2)
+
+        /** 마무리가 원점을 기다리는 상한. 가장 앞 조각 기다림에 행 쓰기 한 번 몫을 더했다. stop 은 S3 10초 + 업체 10초라 25초 안이다. */
+        val ORIGIN_SETTLE_TIMEOUT: Duration = ORIGIN_CHUNK_WAIT.plusSeconds(3)
+        const val ORIGIN_POLL_MILLIS = 20L
     }
 }

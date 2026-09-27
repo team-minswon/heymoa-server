@@ -2264,6 +2264,48 @@ class TranscriptionStreamHandlerTest :
                 probe.segments.map { it.text } shouldContainAll listOf("f5", "f9")
             }
 
+            // codex APP-693 #4. 원점을 적는 동안 든 조각이 있는데 stop 이 업체 갈래를 먼저 닫아, 풀려난 조각을 갈래가 거절했다
+            it("원점을 정하는 중에 stop 이 와도 든 조각을 업체에 보낸 뒤 닫는다") {
+                val probe = probe()
+                probe.fixture.handler.detach(sessionId, "socket-1")
+                every { probe.fixture.lifecycle.attach(userId, sessionId, any()) } returns
+                    AttachedTranscriptionSession(sessionId, noteId, 2, 0, -1, null)
+                val storing = CountDownLatch(1)
+                every { probe.fixture.lifecycle.fixCaptureOrigin(sessionId, any()) } answers {
+                    storing.await(5, TimeUnit.SECONDS)
+                    probe.storedOrigin.updateAndGet { it ?: secondArg() }!!
+                }
+                probe.fixture.attach("socket-2", resendFromSeq = 0)
+
+                probe.send(5, captureBase + 5 * 1_600L, "socket-2")
+                (0..4).forEach { probe.send(it, captureBase + it * 1_600L, "socket-2") }
+                (6..9).forEach { probe.send(it, captureBase + it * 1_600L, "socket-2") }
+                val stopping = Thread.ofVirtual().start { probe.fixture.handler.stop(sessionId, "socket-2", 9) }
+                // S3 마무리(폴링 250ms)가 끝나 업체 갈래를 닫을 자리까지 가게 둔다
+                Thread.sleep(1_500)
+                storing.countDown()
+                stopping.join(Duration.ofSeconds(10))
+
+                probe.segments.map { it.text } shouldContainAll listOf("f5", "f9")
+            }
+
+            // codex APP-693 #1. 원점을 행에 못 적은 부착이 그 값으로 계속 세는데, 다음 부착은 남은 첫 오브젝트로 다른 원점을 적었다
+            it("원점을 행에 못 적었으면 리스를 밀 때 같은 값으로 다시 적는다") {
+                val probe = probe()
+                every { probe.fixture.lifecycle.fixCaptureOrigin(sessionId, any()) } throws
+                    CannotCreateTransactionException("db down")
+                probe.send(0, captureBase)
+                probe.send(1, captureBase + 1_600L)
+                probe.storedOrigin.get() shouldBe null
+                every { probe.fixture.lifecycle.fixCaptureOrigin(sessionId, any()) } answers {
+                    probe.storedOrigin.updateAndGet { it ?: secondArg() }!!
+                }
+
+                probe.fixture.handler.renewLeases()
+
+                probe.storedOrigin.get() shouldBe captureBase
+            }
+
             // APP-693 ②. 행에 원점이 없고(PRO-51 전 서버가 연 세션) 밀린 첫 조각이 보류 상한보다 늦게 왔다. 전사는 30번으로 원점을
             // 정해 발화를 냈다가 0번이 오자 원점을 옮겼고, 합본은 S3 에 남은 0번에서 셌다 — 같은 소리가 두 축에서 3초 갈렸다
             it("밀린 첫 조각이 원점 보류보다 늦게 와도 발화와 화자 구간이 같은 회의 축에 선다") {
