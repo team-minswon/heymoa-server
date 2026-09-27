@@ -1088,7 +1088,7 @@ class TranscriptionStreamHandler(
             }
             val readMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
             val parts = if (cause == null) replayTail.zip(read.get().getOrThrow()) else emptyList()
-            val from = quietestFrom(parts, cut, replayCutUntilSamples ?: cut)
+            val from = pauseFrom(parts, cut, replayCutUntilSamples ?: cut)
             synchronized(held) {
                 parts.forEach { (part, audio) ->
                     val skip = (from - part.captureStartSamples).coerceAtLeast(0)
@@ -1158,12 +1158,13 @@ class TranscriptionStreamHandler(
         }
 
         /**
-         * [from] 부터 [until] 사이에서 가장 조용한 짧은 창의 시작. 옛 서버가 자른 자리 바로 뒤는 업체가 앞당겨 찍은 말끝일 수 있어
-         * 그 소리부터 들려주면 새 스트림이 끝 음절만 듣고 없는 말을 짓는다. 쉼은 폭 안에서 가장 조용하다. 창이 안 들어가면 [from].
+         * [from] 부터 [until] 사이의 첫 쉼. 옛 서버가 자른 자리 바로 뒤는 업체가 앞당겨 찍은 말끝이라 그 소리부터 들려주면 새 스트림이
+         * 끝 음절만 듣고 없는 말을 짓는다. 쉼은 폭 안 가장 큰 소리보다 30dB 아래가 [QUIET_RUN_WINDOWS] 창 넘게 이어진 곳이다 — 말 속
+         * 닫힘(60ms 까지)은 쉼이 아니다. 가장 조용한 곳이 아니라 **첫** 쉼이다: 토큰이 아직 안 온 다음 말이 폭 안에 있으면 그 뒤
+         * 침묵을 골라 그 말을 건넌다. 쉼이 없으면 [from] 이다 — 끝 음절을 한 번 더 들을 뿐 말을 건너지 않는다.
          */
-        private fun quietestFrom(parts: List<Pair<AudioObject.Retained, ByteArray>>, from: Long, until: Long): Long {
-            var quietest = from
-            var lowest = Long.MAX_VALUE
+        private fun pauseFrom(parts: List<Pair<AudioObject.Retained, ByteArray>>, from: Long, until: Long): Long {
+            val windows = mutableListOf<Pair<Long, Long>>()
             for ((part, audio) in parts) {
                 var start = maxOf(from, part.captureStartSamples)
                 while (start + QUIET_WINDOW_SAMPLES <= minOf(until, part.captureEndSamples)) {
@@ -1173,14 +1174,28 @@ class TranscriptionStreamHandler(
                         val sample = ((audio[i + 1].toInt() shl 8) or (audio[i].toInt() and 0xFF)).toShort().toLong()
                         energy += sample * sample
                     }
-                    if (energy < lowest) {
-                        lowest = energy
-                        quietest = start
-                    }
+                    windows += start to energy
                     start += QUIET_WINDOW_SAMPLES
                 }
             }
-            return quietest
+            val quiet = (windows.maxOfOrNull { it.second } ?: return from) / QUIET_BELOW_PEAK
+            var runStart = from
+            var runLength = 0
+            var previousEnd = -1L
+            for ((start, energy) in windows) {
+                if (energy > quiet) {
+                    runLength = 0
+                } else {
+                    if (runLength == 0 || start != previousEnd) {
+                        runStart = start
+                        runLength = 0
+                    }
+                    runLength++
+                    if (runLength >= QUIET_RUN_WINDOWS) return runStart
+                }
+                previousEnd = start + QUIET_WINDOW_SAMPLES
+            }
+            return from
         }
 
         /** 조각 크기로 나눠 보낸다. 캡처가 이어지므로 업체 시계의 닻은 부분마다 하나다. */
@@ -1198,8 +1213,8 @@ class TranscriptionStreamHandler(
          * 자른 자리 E 는 `<end>` 를 기다리다 왔으면 그 직전, 안 왔으면 지금까지의 마지막 확정 토큰 끝이다. 옛 부착은 E 앞 확정만
          * 남기고 그 뒤 토큰은 받지 않는다. 다만 업체는 문장 끝 음절을 실제 소리보다 앞에 길이 0 으로 찍어(「습」「니」「다.」가 모두
          * 한 시각) E 바로 뒤는 아직 말끝이다. 거기서 다시 들으면 새 스트림이 끝 음절만 듣고 없는 말을 짓는다. 그래서 쉼을 찾을 폭의
-         * 끝 U 도 넘긴다 — 다음 말 머리 S 가 보였으면 S 조금 앞, 안 보였으면 [QUIET_SEARCH_MS] 뒤. 다음 부착이 [E, U] 에서 가장 조용한
-         * 곳부터 들려준다.
+         * 끝 U 도 넘긴다 — 다음 말 머리 S 가 보였으면 S, 안 보였으면 [QUIET_SEARCH_MS] 뒤. 다음 부착이 [E, U] 의 첫 쉼부터
+         * 들려준다.
          *
          * 세션에 남긴 뒤에만 자른다 — 다음 부착이 그 자리를 알아야 다시 듣는다. 다시 들을 꼬리가 상한을 넘거나 적재가 꺼졌거나 못
          * 남기면 자르지 않는다(지금처럼 넘긴다). 자른 자리(캡처 샘플)를 돌려준다.
@@ -1220,7 +1235,7 @@ class TranscriptionStreamHandler(
             val end = endpointEnd ?: lastFinalEndMs ?: return null
             val next = if (endpointEnd != null) afterEndpointStartMs else partialStartMs?.takeIf { it >= end }
             val untilMs = minOf(
-                if (next == null) end + QUIET_SEARCH_MS else next - HEAD_MARGIN_MS,
+                next ?: (end + QUIET_SEARCH_MS),
                 meetingMsOf(captureEndSamples),
             ).coerceAtLeast(end)
             fun samplesOf(ms: Long) =
@@ -1663,11 +1678,16 @@ class TranscriptionStreamHandler(
          */
         const val QUIET_SEARCH_MS = 1_000L
 
-        /** 다음 말 머리 시각에서 이만큼 앞까지만 찾는다. 머리의 시작 시각은 정확하다. */
-        const val HEAD_MARGIN_MS = 100L
-
-        /** 쉼을 찾는 창. 원고의 문장 사이 쉼은 0.07~0.15초다. */
+        /** 쉼을 찾는 창(20ms). */
         const val QUIET_WINDOW_SAMPLES = 320L
+
+        /**
+         * 이만큼 이어져야 쉼이다(80ms). 원고의 문장 사이 쉼이 80ms 까지 짧고, 말 속 닫힘은 60ms 까지 봤다(진짜 원고 소리, 09-27).
+         */
+        const val QUIET_RUN_WINDOWS = 4
+
+        /** 폭 안 가장 큰 창의 에너지를 이것으로 나눈 값 아래가 조용한 창이다(30dB). */
+        const val QUIET_BELOW_PEAK = 1_000L
 
         /** 확정 지연을 잴 수 있는 창. 조각이 100ms 면 1분이다. 발화는 그보다 짧다. */
         const val MAX_ARRIVALS = 600

@@ -2132,8 +2132,8 @@ class TranscriptionStreamHandlerTest :
                 sink.all<TranscriptionStreamEvent.Final>().map { it.text } shouldContainExactly listOf("앞말")
                 sink.all<TranscriptionStreamEvent.Partial>().map { it.confirmedText + it.pendingText }
                     .none { "네" in it || "다음" in it || "머리" in it } shouldBe true
-                // 앞말 끝 400ms(원점이 0 이라 캡처 6,400)부터 다음 말 머리 450ms 에서 0.1초 앞까지다. 그 앞이 끝이라 둘이 같다
-                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 6_400, 6_400) }
+                // 앞말 끝 400ms(원점이 0 이라 캡처 6,400)부터 다음 말 머리 450ms 까지가 쉼을 찾을 폭이다
+                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 6_400, 7_200) }
                 recordedBeforeReattach shouldBe true
             }
 
@@ -2388,21 +2388,36 @@ class TranscriptionStreamHandlerTest :
                     mapOf("f8" to 800L, "f9" to 900L, "f10" to 1_000L, "f11" to 1_100L)
             }
 
-            // 재현기 판(09-27 22:32). 업체는 문장 끝 음절을 실제 소리보다 약 0.7초 앞에 찍는다. 그 자리부터 다시 들으면 새 스트림이
-            // 끝 음절만 듣고 「있습니다」「합니다」를 지어냈다. 옛 서버가 넘긴 폭 안에서 가장 조용한 곳부터 들려준다
-            it("자른 자리부터 옛 서버가 넘긴 폭 안에서 가장 조용한 곳부터 들려준다") {
-                val loud = ByteArray(frameBytes) { 0x40 }
-                // 8 의 앞 절반은 말끝, 뒤 절반은 쉼, 9 는 다음 말
+            fun pcm(vararg spans: Pair<Int, Int>): ByteArray = spans.map { (ms, amplitude) ->
+                ByteArray(ms * 32) { i -> if (i % 2 == 0) amplitude.toByte() else (amplitude shr 8).toByte() }
+            }.reduce(ByteArray::plus)
+
+            // 재현기 판(09-27 22:32·22:50). 업체는 문장 끝 음절을 실제 소리보다 약 0.7초 앞에 찍는다. 그 자리부터 다시 들으면 새
+            // 스트림이 끝 음절만 듣고 「있습니다」「합니다」를 지어냈다. 옛 서버가 넘긴 폭에서 쉼을 찾아 거기부터 들려준다
+            it("자른 자리부터 옛 서버가 넘긴 폭 안의 쉼부터 들려주고 말 속의 짧은 닫힘은 쉼으로 안 본다") {
+                // 8 은 말끝 40ms · 닫힘 40ms 가 섞인 말끝 · 쉼 100ms, 9 는 다음 말
                 val speech = (0..7).map(::frameOf).reduce(ByteArray::plus) +
-                    loud.copyOfRange(0, frameBytes / 2) + ByteArray(frameBytes / 2) + loud
+                    pcm(20 to 16_000, 40 to 0, 40 to 16_000, 100 to 0, 100 to 16_000)
+                val replay = replay(until = base + 10 * 1_600L) { speech }
+                replay.fixture.attach("socket-2", report = ReconnectReport(ReconnectReason.SERVER_REATTACH, 200, 0))
+                replay.live(10)
+                replay.live(11)
+
+                eventually { replay.heard.size == 3 }
+                replay.segments.minOf { it.startedAtMs } shouldBe 900L
+            }
+
+            // codex 2차 #1. 가장 조용한 곳을 고르면 아직 토큰이 안 온 다음 말 뒤의 침묵을 골라 그 말을 통째로 건넜다
+            it("쉼이 여럿이면 가장 앞 쉼부터 들려준다") {
+                val speech = (0..7).map(::frameOf).reduce(ByteArray::plus) +
+                    pcm(20 to 16_000, 80 to 30, 40 to 16_000, 60 to 0)
                 val replay = replay(until = base + 10 * 1_600L) { speech }
                 replay.fixture.attach("socket-2", report = ReconnectReport(ReconnectReason.SERVER_REATTACH, 200, 0))
                 replay.live(10)
                 replay.live(11)
 
                 eventually { replay.heard.size == 4 }
-                // 쉼(850~900ms)에 온전히 든 첫 20ms 창이다
-                replay.segments.minOf { it.startedAtMs } shouldBe 860L
+                replay.segments.minOf { it.startedAtMs } shouldBe 820L
             }
 
             // APP-728 (d). S3 가 안 되면 다시 전사 없이 지금처럼 붙는다. 옛 서버가 자른 뒤는 글자가 비므로 공백으로 알린다
