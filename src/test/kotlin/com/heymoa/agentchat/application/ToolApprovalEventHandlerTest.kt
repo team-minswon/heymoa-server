@@ -191,6 +191,7 @@ class ToolApprovalEventHandlerTest :
                     """{"toolCallId":"tc-read","status":"success","summary":"이슈 3건 조회됨"}""",
                     ToolContext.EMPTY.copy(tool = mapOf("tc-read" to "linear.list_issues")),
                 ) shouldBe toolRow("이슈 3건 조회됨", "linear.list_issues", "success")
+                verify(exactly = 0) { repository.insertIfAbsent(any()) }
             }
 
             // 끝났다고 화면의 글자가 바뀌면 안 된다. 도는 동안 서 있던 한 줄을 그대로 굳힌다.

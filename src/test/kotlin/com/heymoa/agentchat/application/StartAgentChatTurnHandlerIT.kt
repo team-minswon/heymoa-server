@@ -118,4 +118,17 @@ class StartAgentChatTurnHandlerIT(
 
         assertThat(chatOf(chatId).title).isEqualTo("이번 분기 목표가 뭐였지")
     }
+
+    /** 규칙은 `AgentChatTest` 가 본다. 여기서는 턴 시작이 덮지 않는 쪽(titleFromFirstQuestion)을 부르는지 본다. */
+    @Test
+    fun `직접 지은 제목은 첫 질문이 안 덮는다`() {
+        val f = fixtures.memberWithNote()
+        val chatId = requireNotNull(
+            fixtures.agentChat(f.userId, f.workspaceId, "내가 정한 제목").id,
+        )
+
+        handler.start(f.userId, chatId, "첫 질문", emptyList())
+
+        assertThat(chatOf(chatId).title).isEqualTo("내가 정한 제목")
+    }
 }

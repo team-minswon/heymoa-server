@@ -29,17 +29,19 @@ class DiarizationViewHandlerIT(
     private lateinit var noteId: String
     private lateinit var sessionId: String
 
+    /** 대표 발화 고르기는 단위가 본다. 여기서는 projection 의 식별자·시각 열이 실제 행에서 오는지를 본다. */
     @Test
-    fun `화자를 말한 시간이 긴 순서로 내려준다`() {
+    fun `화자를 말한 시간이 긴 순서로 내려주고 대표는 실제 발화를 가리킨다`() {
         mapped(
             turns = listOf("A" to (0L to 1_000L), "B" to (1_000L to 5_000L)),
-            segments = listOf("A" to (0L to 900L), "B" to (1_000L to 4_800L)),
+            segments = listOf("A" to (0L to 100L), "A" to (200L to 900L), "B" to (1_000L to 4_800L)),
         )
 
         val speakers = view.of(noteId).speakers
 
         assertThat(speakers.map { it.label }).containsExactly("B", "A")
         assertThat(speakers.map { it.speakingMs }).containsExactly(4_000L, 1_000L)
+        assertThat(speakers.map { spanOf(it.representativeSegmentId) }).containsExactly(1_000L to 4_800L, 200L to 900L)
     }
 
     @Test
@@ -111,6 +113,10 @@ class DiarizationViewHandlerIT(
 
         assignments.save(SpeakerAssignment.create(noteId, turns.first().first, null, f.userId))
     }
+
+    private fun spanOf(segmentId: String): Pair<Long, Long> =
+        segments.findAllByNoteIdOrderByStartedAtMs(noteId).single { it.id == segmentId }
+            .let { it.startedAtMs to it.endedAtMs }
 
     private fun segment(sequence: Long, span: Pair<Long, Long>): TranscriptSegment =
         TranscriptSegment.create(sessionId, noteId, sequence, "발언 $sequence", span.first, span.second)
