@@ -133,7 +133,7 @@ class TranscriptionStreamHandler(
             return
         }
         attachment.resolveOriginIfPending()
-        attachment.emit(
+        val connected = attachment.emit(
             TranscriptionStreamEvent.Connected(sessionId, attachment.epoch, attachment.durableThroughAtAttach),
         )
         // reason 이하 셋은 브라우저가 connect 헤더로 알린 값이다. 끊김 분포를 운영에서 다시 볼 유일한 길이다 (D-17)
@@ -154,7 +154,12 @@ class TranscriptionStreamHandler(
         )
         val disconnectedMs = report.disconnectedMs
         if (report.reason != ReconnectReason.INITIAL && disconnectedMs != null && disconnectedMs >= 0) {
-            metrics.reattachGap(report.reason.wire, Duration.ofMillis(disconnectedMs))
+            metrics.reattachGap(report.reason, Duration.ofMillis(disconnectedMs))
+            // connected 를 못 넘겼으면 브라우저는 다시 두드린다. 그 시도가 이어진 끊김을 한 표본으로 잰다
+            report.socketOpenedAt?.takeIf { connected }?.let { opened ->
+                val serverSide = Duration.between(opened, clock.instant()).coerceAtLeast(Duration.ZERO)
+                metrics.reattachDuration(report.reason, Duration.ofMillis(disconnectedMs) + serverSide)
+            }
         }
     }
 
@@ -1057,12 +1062,11 @@ class TranscriptionStreamHandler(
             providerFinishMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
         }
 
-        fun emit(event: TranscriptionStreamEvent) {
-            runCatching { sink.emit(event) }
-                .onFailure {
-                    log.debug("전사 이벤트 전송 실패: sessionId={}, eventType={}", sessionId, event.javaClass.simpleName)
-                }
-        }
+        fun emit(event: TranscriptionStreamEvent): Boolean = runCatching { sink.emit(event) }
+            .onFailure {
+                log.debug("전사 이벤트 전송 실패: sessionId={}, eventType={}", sessionId, event.javaClass.simpleName)
+            }
+            .isSuccess
 
         override fun meetingMsOf(captureSamples: Long): Long {
             val origin = captureOriginSamples ?: captureSamples

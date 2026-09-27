@@ -2,14 +2,21 @@ package com.heymoa.transcription.infra
 
 import com.heymoa.note.domain.RecordingSeal
 import com.heymoa.support.metrics.MeterCapture
+import com.heymoa.transcription.application.dto.ReconnectReason
+import com.heymoa.transcription.domain.TranscriptGap
+import com.heymoa.transcription.domain.TranscriptionSessionEndReason
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.doubles.plusOrMinus
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import io.micrometer.core.instrument.Counter
+import io.micrometer.core.instrument.Meter
 import io.micrometer.core.instrument.Metrics
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * **선언을 되읽는 테스트가 아닙니다.** 지키는 것은 "커스텀 계측이 OTel로 나가는 레지스트리에
@@ -38,6 +45,64 @@ class TranscriptionMetricsTest :
                 } finally {
                     // 전역 상태라 반드시 되돌립니다. 안 되돌리면 이후 테스트의 계측까지 이 인스턴스에
                     // 쌓이고, 컨텍스트가 여러 벌 뜨는 이 레포에서는 그 누수가 조용히 커집니다.
+                    Metrics.removeRegistry(exported)
+                }
+            }
+
+            // td:44 에서 세션 하나가 완료됐는데 「세션 완료」가 0 이었다. 계열이 1 로 태어나면 increase() 가 그 첫 증가를 못 센다.
+            // 태스크가 뜰 때마다 되풀이되므로 봉인·중단·유실처럼 드문 것일수록 늘 적게 보인다.
+            // OTel 브릿지는 meter 를 만들 때가 아니라 add 할 때 계열을 낸다 — 그래서 만들어졌나가 아니라 더해졌나를 본다 (codex)
+            it("만들어지자마자 셀 수 있는 카운터 태그 조합마다 0 을 더해 계열을 내보낸다") {
+                val added = ConcurrentHashMap.newKeySet<Meter.Id>()
+                val exported = object : SimpleMeterRegistry() {
+                    override fun newCounter(id: Meter.Id): Counter {
+                        val counter = super.newCounter(id)
+                        return object : Counter by counter {
+                            override fun increment(amount: Double) {
+                                added += id
+                                counter.increment(amount)
+                            }
+                        }
+                    }
+                }
+                Metrics.addRegistry(exported)
+                try {
+                    TranscriptionMetrics()
+
+                    val expected = listOf<Pair<String, Map<String, String>>>(
+                        "transcription.session.completed" to emptyMap(),
+                        "transcription.audio.lost" to emptyMap(),
+                        "transcription.transcript.failed" to emptyMap(),
+                        "transcription.provider.connect.success" to emptyMap(),
+                        "transcription.provider.connect.failure" to emptyMap(),
+                        "transcription.provider.reconnect.success" to emptyMap(),
+                        "transcription.provider.reconnect.failure" to emptyMap(),
+                        "transcription.audio.object.failure" to emptyMap(),
+                        "transcription.audio.object.stored" to emptyMap(),
+                        "transcription.audio.object.bytes" to emptyMap(),
+                        "transcription.audio.bytes" to emptyMap(),
+                        "transcription.audio.estimated_cost_usd" to emptyMap(),
+                    ) +
+                        TranscriptionSessionEndReason.entries.map {
+                            "transcription.session.interrupted" to mapOf("reason" to it.name)
+                        } +
+                        RecordingSeal.entries.map { "transcription.session.sealed" to mapOf("seal" to it.name) } +
+                        TranscriptGap.Kind.entries.map {
+                            "transcription.gap.duration" to mapOf("kind" to it.name.lowercase())
+                        } +
+                        ReconnectReason.entries.filter { it != ReconnectReason.INITIAL }.flatMap { reason ->
+                            listOf("met", "missed").map {
+                                "transcription.reattach.completed" to mapOf("reason" to reason.wire, "slo" to it)
+                            }
+                        }
+
+                    expected.forEach { (name, tags) ->
+                        val primed = added.any { id -> id.name == name && tags.all { (k, v) -> id.getTag(k) == v } }
+                        withClue("$name $tags") { primed shouldBe true }
+                        exported.find(name).tags(*tags.flatMap { listOf(it.key, it.value) }.toTypedArray()).counters()
+                            .sumOf { counter -> counter.count() } shouldBe 0.0
+                    }
+                } finally {
                     Metrics.removeRegistry(exported)
                 }
             }

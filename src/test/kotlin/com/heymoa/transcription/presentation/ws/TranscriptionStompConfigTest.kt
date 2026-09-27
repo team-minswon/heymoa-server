@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.context.annotation.Bean
 import org.springframework.messaging.simp.config.MessageBrokerRegistry
 import org.springframework.messaging.simp.config.SimpleBrokerRegistration
+import java.time.Clock
 import java.time.Duration
 import java.util.concurrent.ThreadPoolExecutor
 
@@ -67,6 +68,6 @@ class TranscriptionStompConfigTest {
             outbound = NoteTopicProperties.OutboundProperties(4, 4, 1_000),
         ),
         mockk<NoteTopicSubscriptionInterceptor>(),
-        TranscriptionSocketRegistry(),
+        TranscriptionSocketRegistry(Clock.systemUTC()),
     )
 }
