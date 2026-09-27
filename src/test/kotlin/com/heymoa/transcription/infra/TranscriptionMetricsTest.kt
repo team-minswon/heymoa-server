@@ -2,11 +2,17 @@ package com.heymoa.transcription.infra
 
 import com.heymoa.note.domain.RecordingSeal
 import com.heymoa.support.metrics.MeterCapture
+import com.heymoa.transcription.application.dto.ReconnectReason
+import com.heymoa.transcription.domain.TranscriptGap
+import com.heymoa.transcription.domain.TranscriptionSessionEndReason
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.doubles.plusOrMinus
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import io.micrometer.core.instrument.Counter
 import io.micrometer.core.instrument.Metrics
+import io.micrometer.core.instrument.Timer
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
@@ -39,6 +45,75 @@ class TranscriptionMetricsTest :
                     // 전역 상태라 반드시 되돌립니다. 안 되돌리면 이후 테스트의 계측까지 이 인스턴스에
                     // 쌓이고, 컨텍스트가 여러 벌 뜨는 이 레포에서는 그 누수가 조용히 커집니다.
                     Metrics.removeRegistry(exported)
+                }
+            }
+
+            // td:44 에서 세션 하나가 완료됐는데 「세션 완료」가 0 이었다. 계열이 1 로 태어나면 increase() 가 그 첫 증가를 못 센다.
+            // 태스크가 뜰 때마다 되풀이되므로 봉인·중단·유실처럼 드문 것일수록 늘 적게 보인다
+            it("만들어지자마자 셀 수 있는 태그 조합을 전부 0 으로 등록한다") {
+                // 앞선 테스트가 이미 만든 계열이 있으면 등록 없이도 통과한다. 게이지는 정적 필드가 한 번만 붙이므로 남긴다
+                Metrics.globalRegistry.meters
+                    .filter { it.id.name.startsWith("transcription.") && (it is Counter || it is Timer) }
+                    .forEach(Metrics.globalRegistry::remove)
+                MeterCapture().use { meters ->
+                    TranscriptionMetrics()
+
+                    val reattachReasons = ReconnectReason.entries.filter {
+                        it != ReconnectReason.INITIAL
+                    }.map { it.wire }
+                    val counters = listOf(
+                        "transcription.session.completed" to null,
+                        "transcription.audio.lost" to null,
+                        "transcription.transcript.failed" to null,
+                        "transcription.provider.connect.success" to null,
+                        "transcription.provider.connect.failure" to null,
+                        "transcription.provider.reconnect.success" to null,
+                        "transcription.provider.reconnect.failure" to null,
+                        "transcription.audio.object.failure" to null,
+                        "transcription.audio.object.stored" to null,
+                        "transcription.audio.object.bytes" to null,
+                        "transcription.audio.bytes" to null,
+                        "transcription.audio.estimated_cost_usd" to null,
+                    ) +
+                        TranscriptionSessionEndReason.entries.map {
+                            "transcription.session.interrupted" to ("reason" to it.name)
+                        } +
+                        RecordingSeal.entries.map { "transcription.session.sealed" to ("seal" to it.name) } +
+                        TranscriptGap.Kind.entries.map {
+                            "transcription.gap.duration" to ("kind" to it.name.lowercase())
+                        }
+                    val timers = listOf(
+                        "transcription.final.latency" to null,
+                        "transcription.session.duration" to ("result" to "completed"),
+                        "transcription.session.duration" to ("result" to "interrupted"),
+                    ) +
+                        reattachReasons.map { "transcription.reattach.gap" to ("reason" to it) } +
+                        reattachReasons.map { "transcription.reattach.duration" to ("reason" to it) }
+
+                    counters.forEach { (name, tag) ->
+                        val found = meters.registry.find(name).let {
+                            if (tag ==
+                                null
+                            ) {
+                                it
+                            } else {
+                                it.tag(tag.first, tag.second)
+                            }
+                        }
+                        withClue("$name $tag") { found.counter()?.count() shouldBe 0.0 }
+                    }
+                    timers.forEach { (name, tag) ->
+                        val found = meters.registry.find(name).let {
+                            if (tag ==
+                                null
+                            ) {
+                                it
+                            } else {
+                                it.tag(tag.first, tag.second)
+                            }
+                        }
+                        withClue("$name $tag") { found.timer()?.count() shouldBe 0L }
+                    }
                 }
             }
 

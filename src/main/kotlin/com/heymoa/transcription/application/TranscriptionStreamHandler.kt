@@ -154,7 +154,11 @@ class TranscriptionStreamHandler(
         )
         val disconnectedMs = report.disconnectedMs
         if (report.reason != ReconnectReason.INITIAL && disconnectedMs != null && disconnectedMs >= 0) {
-            metrics.reattachGap(report.reason.wire, Duration.ofMillis(disconnectedMs))
+            metrics.reattachGap(report.reason, Duration.ofMillis(disconnectedMs))
+            report.socketOpenedAt?.let { opened ->
+                val serverSide = Duration.between(opened, clock.instant()).coerceAtLeast(Duration.ZERO)
+                metrics.reattachDuration(report.reason, Duration.ofMillis(disconnectedMs) + serverSide)
+            }
         }
     }
 

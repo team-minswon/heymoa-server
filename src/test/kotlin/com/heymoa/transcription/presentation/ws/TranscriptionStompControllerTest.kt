@@ -22,6 +22,7 @@ import org.springframework.messaging.simp.SimpMessageHeaderAccessor
 import org.springframework.messaging.simp.SimpMessagingTemplate
 import org.springframework.web.socket.messaging.SessionDisconnectEvent
 import java.security.Principal
+import java.time.Instant
 
 class TranscriptionStompControllerTest :
     DescribeSpec({
@@ -34,7 +35,9 @@ class TranscriptionStompControllerTest :
         fun fixture(clientInstanceId: String? = null, resendFromSeq: String? = null): Fixture {
             val streamHandler = mockk<TranscriptionStreamHandler>()
             val messagingTemplate = mockk<SimpMessagingTemplate>(relaxed = true)
-            val socketRegistry = mockk<TranscriptionSocketRegistry>(relaxed = true)
+            val socketRegistry = mockk<TranscriptionSocketRegistry>(relaxed = true) {
+                every { openedAt(any()) } returns null
+            }
             val sink = slot<TranscriptionAttachmentSink>()
             every {
                 streamHandler.attach(userId, transcriptionSessionId, any(), any(), stompSessionId, capture(sink), any())
@@ -111,10 +114,11 @@ class TranscriptionStompControllerTest :
             }
 
             // D-17. 끊김 분포를 운영에서 다시 볼 수 있는 유일한 길이다
-            it("web 이 알린 재부착 사정을 읽어 부착에 넘긴다") {
+            it("web 이 알린 재부착 사정과 이 서버에서 소켓이 열린 시각을 부착에 넘긴다") {
                 val streamHandler = mockk<TranscriptionStreamHandler>(relaxed = true)
-                val controller =
-                    TranscriptionStompController(streamHandler, mockk(relaxed = true), mockk(relaxed = true))
+                val opened = Instant.parse("2026-09-27T08:00:00Z")
+                val registry = mockk<TranscriptionSocketRegistry> { every { openedAt(stompSessionId) } returns opened }
+                val controller = TranscriptionStompController(streamHandler, mockk(relaxed = true), registry)
 
                 controller.connect(
                     transcriptionSessionId,
@@ -136,7 +140,7 @@ class TranscriptionStompControllerTest :
                         null,
                         stompSessionId,
                         any(),
-                        ReconnectReport(ReconnectReason.NO_RECEIVE, 20_500, 210),
+                        ReconnectReport(ReconnectReason.NO_RECEIVE, 20_500, 210, opened),
                     )
                 }
             }
@@ -144,8 +148,8 @@ class TranscriptionStompControllerTest :
             // 신뢰 경계다. 브라우저가 무엇을 보내든 부착은 막지 않고 로그에 못 믿을 값을 싣지 않는다
             it("모르는 이유와 범위 밖 수는 버리고 부착은 그대로 한다") {
                 val streamHandler = mockk<TranscriptionStreamHandler>(relaxed = true)
-                val controller =
-                    TranscriptionStompController(streamHandler, mockk(relaxed = true), mockk(relaxed = true))
+                val registry = mockk<TranscriptionSocketRegistry> { every { openedAt(any()) } returns null }
+                val controller = TranscriptionStompController(streamHandler, mockk(relaxed = true), registry)
 
                 controller.connect(
                     transcriptionSessionId,

@@ -6,6 +6,7 @@ import org.springframework.web.socket.WebSocketHandler
 import org.springframework.web.socket.WebSocketSession
 import org.springframework.web.socket.handler.WebSocketHandlerDecorator
 import java.time.Duration
+import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -17,18 +18,24 @@ import java.util.concurrent.ConcurrentHashMap
 @Component
 class TranscriptionSocketRegistry {
     private val sessions = ConcurrentHashMap<String, WebSocketSession>()
+    private val openedAt = ConcurrentHashMap<String, Instant>()
 
     fun decorate(handler: WebSocketHandler): WebSocketHandler = object : WebSocketHandlerDecorator(handler) {
         override fun afterConnectionEstablished(session: WebSocketSession) {
+            openedAt[session.id] = Instant.now()
             sessions[session.id] = session
             super.afterConnectionEstablished(session)
         }
 
         override fun afterConnectionClosed(session: WebSocketSession, closeStatus: CloseStatus) {
             sessions.remove(session.id)
+            openedAt.remove(session.id)
             super.afterConnectionClosed(session, closeStatus)
         }
     }
+
+    /** 재부착 체감 시간의 서버 몫이 여기서 시작한다. STOMP CONNECT 왕복도 사용자가 기다린 시간이다. */
+    fun openedAt(socketId: String): Instant? = openedAt[socketId]
 
     /**
      * 마지막 말(superseded·reattach)은 아웃바운드 채널의 다른 스레드가 쓴다. 곧바로 닫으면 그 말보다 닫힘이

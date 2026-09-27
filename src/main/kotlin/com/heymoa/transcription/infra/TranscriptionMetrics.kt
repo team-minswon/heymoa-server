@@ -1,6 +1,7 @@
 package com.heymoa.transcription.infra
 
 import com.heymoa.note.domain.RecordingSeal
+import com.heymoa.transcription.application.dto.ReconnectReason
 import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import io.micrometer.core.instrument.Metrics
@@ -28,6 +29,38 @@ class TranscriptionMetrics {
      * 기본값이 false입니다. **둘 중 하나만 있으면 여전히 0입니다.**
      */
     private val registry = Metrics.globalRegistry
+
+    // 셀 수 있는 태그 조합을 전부 0 으로 미리 만든다 (APP-716). 계열이 첫 증가에서 1 로 태어나면 Prometheus increase() 가
+    // 그 증가를 못 센다 — 태스크가 뜰 때마다 되풀이되어 봉인·중단·유실처럼 드문 사건일수록 늘 적게 보인다
+    init {
+        listOf(
+            "transcription.session.completed",
+            "transcription.transcript.failed",
+            "transcription.audio.bytes",
+            "transcription.audio.estimated_cost_usd",
+            "transcription.audio.object.stored",
+            "transcription.audio.object.bytes",
+            "transcription.audio.object.failure",
+            "transcription.audio.lost",
+            "transcription.provider.connect.success",
+            "transcription.provider.connect.failure",
+            "transcription.provider.reconnect.success",
+            "transcription.provider.reconnect.failure",
+        ).forEach { registry.counter(it) }
+        TranscriptionSessionEndReason.entries.forEach {
+            registry.counter("transcription.session.interrupted", "reason", it.name)
+        }
+        RecordingSeal.entries.forEach { registry.counter("transcription.session.sealed", "seal", it.name) }
+        TranscriptGap.Kind.entries.forEach {
+            registry.counter("transcription.gap.duration", "kind", it.name.lowercase())
+        }
+        registry.timer("transcription.final.latency")
+        listOf("completed", "interrupted").forEach { registry.timer("transcription.session.duration", "result", it) }
+        ReconnectReason.entries.filter { it != ReconnectReason.INITIAL }.forEach {
+            registry.timer("transcription.reattach.gap", "reason", it.wire)
+            registry.timer("transcription.reattach.duration", "reason", it.wire)
+        }
+    }
 
     fun providerConnectSucceeded() = registry.counter("transcription.provider.connect.success").increment()
 
@@ -67,9 +100,16 @@ class TranscriptionMetrics {
     /** 발화 끝 소리가 서버에 들어온 뒤 그 발화가 확정 행으로 저장되기까지. */
     fun finalLatency(duration: Duration) = registry.timer("transcription.final.latency").record(duration)
 
-    /** 브라우저가 알린 재부착 끊김. [reason] 은 `ReconnectReason` 의 전선 값이다. */
-    fun reattachGap(reason: String, gap: Duration) =
-        registry.timer("transcription.reattach.gap", "reason", reason).record(gap)
+    /** 브라우저가 알린 재부착 끊김 — 알아챈 뒤 새 connect 를 시작하기까지. 서버가 옮기라고 한 재부착은 거의 0 이다. */
+    fun reattachGap(reason: ReconnectReason, gap: Duration) =
+        registry.timer("transcription.reattach.gap", "reason", reason.wire).record(gap)
+
+    /**
+     * 사용자가 겪은 재부착 — [reattachGap] 에 이 서버에서 새 소켓이 열린 뒤 connected 를 내기까지를 더한 것. 브라우저 쪽
+     * TCP·TLS·업그레이드 왕복만 빠진다.
+     */
+    fun reattachDuration(reason: ReconnectReason, duration: Duration) =
+        registry.timer("transcription.reattach.duration", "reason", reason.wire).record(duration)
 
     /** 업체가 못 들은 구간이 새로 늘어난 만큼. 밀리초 누적이다. */
     fun transcriptGap(kind: TranscriptGap.Kind, ms: Long) {

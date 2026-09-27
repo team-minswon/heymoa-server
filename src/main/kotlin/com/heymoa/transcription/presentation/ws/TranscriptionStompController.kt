@@ -23,6 +23,7 @@ import org.springframework.messaging.simp.SimpMessagingTemplate
 import org.springframework.stereotype.Controller
 import org.springframework.web.socket.messaging.SessionDisconnectEvent
 import java.security.Principal
+import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -77,7 +78,12 @@ class TranscriptionStompController(
                 resendFromSeq?.toIntOrNull()?.takeIf { it >= 0 },
                 stompSessionId,
                 SocketSink(connection),
-                reconnectReport(reconnectReason, disconnectedMs, pendingChunks),
+                reconnectReport(
+                    reconnectReason,
+                    disconnectedMs,
+                    pendingChunks,
+                    socketRegistry.openedAt(stompSessionId),
+                ),
             )
         } catch (exception: Exception) {
             connections.remove(stompSessionId, connection)
@@ -104,10 +110,16 @@ class TranscriptionStompController(
     }
 
     /** 못 믿을 값은 버린다. 이유가 모르는 값이면 [ReconnectReason.UNKNOWN] 이라 로그에 원문이 안 실린다. */
-    private fun reconnectReport(reason: String?, disconnectedMs: String?, pendingChunks: String?) = ReconnectReport(
+    private fun reconnectReport(
+        reason: String?,
+        disconnectedMs: String?,
+        pendingChunks: String?,
+        socketOpenedAt: Instant?,
+    ) = ReconnectReport(
         ReconnectReason.parse(reason),
         disconnectedMs?.toLongOrNull()?.takeIf { it in 0..MAX_DISCONNECTED_MS },
         pendingChunks?.toIntOrNull()?.takeIf { it in 0..MAX_PENDING_CHUNKS },
+        socketOpenedAt,
     )
 
     private fun errorFor(exception: Exception): TranscriptionStreamEvent.Error = when (exception) {
