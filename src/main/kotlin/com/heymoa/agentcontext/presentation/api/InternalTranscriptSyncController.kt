@@ -7,6 +7,7 @@ import com.heymoa.agentcontext.presentation.api.dto.InternalTranscriptUpdatesRes
 import com.heymoa.common.presentation.api.response.AppResponse
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
+import jakarta.validation.constraints.Size
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -23,8 +24,12 @@ class InternalTranscriptSyncController(
     private val getInternalTranscriptSegmentsService: GetInternalTranscriptSegmentsService,
 ) {
     @GetMapping("/internal/v1/notes/transcript-cursors")
-    fun updates(): ResponseEntity<AppResponse<InternalTranscriptUpdatesResponse>> {
-        val updates = InternalTranscriptUpdatesResponse.from(getInternalTranscriptUpdatesService())
+    fun updates(
+        @RequestParam(name = "noteId", required = false) @Size(max = MAX_FOLLOWED_NOTES) followedNoteIds: List<String>?,
+    ): ResponseEntity<AppResponse<InternalTranscriptUpdatesResponse>> {
+        val updates = InternalTranscriptUpdatesResponse.from(
+            getInternalTranscriptUpdatesService(followedNoteIds.orEmpty()),
+        )
         return ResponseEntity.ok(AppResponse.success(updates))
     }
 
@@ -46,5 +51,8 @@ class InternalTranscriptSyncController(
         // 실질 절단은 소비자가 문자 수로 하고 모자라면 더 당긴다.
         const val DEFAULT_LIMIT = "100"
         const val MAX_LIMIT = 500L
+
+        // `noteId=` 반복 200개가 4KB 남짓이라 Tomcat 요청 헤더 상한(8KB) 안에 든다.
+        const val MAX_FOLLOWED_NOTES = 200
     }
 }

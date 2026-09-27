@@ -41,13 +41,14 @@ class InternalTranscriptSyncControllerDocsTest : AbstractDocsTest() {
 
     @Test
     fun `transcript updates를 반환한다`() {
-        every { updatesService() } returns listOf(
+        every { updatesService(listOf(DocsFixtures.NOTE_ID)) } returns listOf(
             InternalTranscriptUpdateProjection(DocsFixtures.NOTE_ID, 8, true),
         )
 
         mockMvc.perform(
             get("/internal/v1/notes/transcript-cursors")
                 .header(TOKEN_HEADER, INTERNAL_TOKEN)
+                .queryParam("noteId", DocsFixtures.NOTE_ID)
                 .accept(MediaType.APPLICATION_JSON),
         )
             .andExpect(status().isOk)
@@ -62,6 +63,7 @@ class InternalTranscriptSyncControllerDocsTest : AbstractDocsTest() {
                         "InternalTranscriptUpdatesResponse",
                     ),
                     snippets = arrayOf(
+                        queryParameters(followedNoteIdParameter()),
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(
                                 fieldWithPath("data.notes").description("변경이 있는 노트 목록")
@@ -86,8 +88,63 @@ class InternalTranscriptSyncControllerDocsTest : AbstractDocsTest() {
                 ),
             )
 
-        verify(exactly = 1) { updatesService() }
+        verify(exactly = 1) { updatesService(listOf(DocsFixtures.NOTE_ID)) }
     }
+
+    @Test
+    fun `따라가는 회의를 안 주면 진행 중 목록만 조회한다`() {
+        every { updatesService(emptyList()) } returns emptyList()
+
+        mockMvc.perform(
+            get("/internal/v1/notes/transcript-cursors")
+                .header(TOKEN_HEADER, INTERNAL_TOKEN)
+                .accept(MediaType.APPLICATION_JSON),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.notes").isEmpty)
+
+        verify(exactly = 1) { updatesService(emptyList()) }
+    }
+
+    @Test
+    fun `따라가는 회의가 상한을 넘으면 400이다`() {
+        val request = get("/internal/v1/notes/transcript-cursors")
+            .header(TOKEN_HEADER, INTERNAL_TOKEN)
+            .accept(MediaType.APPLICATION_JSON)
+        repeat(InternalTranscriptSyncController.MAX_FOLLOWED_NOTES + 1) {
+            request.queryParam("noteId", DocsFixtures.NOTE_ID)
+        }
+
+        mockMvc.perform(request)
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+            .andDo(
+                document(
+                    identifier = "getInternalTranscriptUpdates_BadRequest",
+                    resourceDetails = internalResource(UPDATES_SUMMARY, UPDATES_DESCRIPTION, "AppErrorResponse"),
+                    snippets = arrayOf(
+                        queryParameters(followedNoteIdParameter()),
+                        responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+                    ),
+                ),
+            )
+
+        verify(exactly = 0) { updatesService(any()) }
+    }
+
+    private fun followedNoteIdParameter() = parameterWithName("noteId")
+        .description(
+            "진행 중 목록 밖이어도 상태를 받을 노트. `noteId=A&noteId=B` 로 반복하고 " +
+                "최대 ${InternalTranscriptSyncController.MAX_FOLLOWED_NOTES}개입니다. 없는 노트는 응답에서 빠집니다",
+        )
+        .docsParameter(
+            optional = true,
+            maxItems = InternalTranscriptSyncController.MAX_FOLLOWED_NOTES,
+            itemType = "string",
+            itemPattern = DocsFixtures.TSID_PATTERN,
+            itemExample = DocsFixtures.NOTE_ID,
+            example = DocsFixtures.NOTE_ID,
+        )
 
     @Test
     fun `transcript segments를 반환한다`() {

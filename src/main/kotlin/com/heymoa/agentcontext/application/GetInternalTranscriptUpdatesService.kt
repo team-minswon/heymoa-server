@@ -11,6 +11,6 @@ class GetInternalTranscriptUpdatesService(
     private val properties: InternalTranscriptSyncProperties,
 ) {
     @Transactional(readOnly = true)
-    operator fun invoke(): List<InternalTranscriptUpdateProjection> =
-        queryDao.findActiveAndRecentlyEnded(properties.recentlyEndedWindow)
+    operator fun invoke(followedNoteIds: List<String> = emptyList()): List<InternalTranscriptUpdateProjection> =
+        queryDao.findActiveAndRecentlyEnded(properties.recentlyEndedWindow, followedNoteIds.toSet())
 }
