@@ -18,6 +18,7 @@ import com.heymoa.support.fixture.TurnStreams
 import com.heymoa.user.application.UserNameHandler
 import io.mockk.every
 import io.mockk.spyk
+import io.mockk.verify
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.data.redis.RedisConnectionFailureException
@@ -60,17 +61,22 @@ class FailStaleAgentChatTurnsServiceIT(
 ) : AbstractIntegrationTest() {
     private var valkeyDown = false
 
+    private fun down(): Nothing = throw RedisConnectionFailureException("Valkey 다운")
+
     /** Valkey 가 죽으면 읽기도 쓰기도 던진다. 워치독과 정산 둘 다 같은 스트림을 본다. */
-    private val downableWatchdog: FailStaleAgentChatTurnsService by lazy {
-        fun down(): Nothing = throw RedisConnectionFailureException("Valkey 다운")
-        val downableReader = spyk(reader).also {
+    private val downableReader by lazy {
+        spyk(reader).also {
             every { it.tail(any()) } answers { if (valkeyDown) down() else callOriginal() }
             every { it.readAll(any()) } answers { if (valkeyDown) down() else callOriginal() }
         }
-        val downableWriter = spyk(writer).also {
+    }
+    private val downableWriter by lazy {
+        spyk(writer).also {
             every { it.append(any(), any(), any()) } answers { if (valkeyDown) down() else callOriginal() }
             every { it.markCancelled(any()) } answers { if (valkeyDown) down() else callOriginal() }
         }
+    }
+    private val downableWatchdog: FailStaleAgentChatTurnsService by lazy {
         val settle = SettleAgentChatTurnHandler(
             downableReader,
             downableWriter,
@@ -314,6 +320,20 @@ class FailStaleAgentChatTurnsServiceIT(
         assertThat(downableWatchdog()).isZero()
 
         assertThat(row(turnId).status).isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
+    }
+
+    /** 13 — 멈춘 Valkey 는 부를 때마다 명령 타임아웃만큼 붙잡는다. 턴 수만큼 기다리면 tick 이 5분을 넘긴다. */
+    @Test
+    fun `Valkey 가 안 닿는 tick 에는 꼬리를 한 번만 읽고 스트림에 쓰지 않는다`() {
+        val turns = List(3) { fixtures.liveTurn().turnId }
+        turns.forEach { touchUpdatedAt(it, ago(Duration.ofMinutes(6))) }
+        valkeyDown = true
+
+        assertThat(downableWatchdog()).isEqualTo(3)
+
+        verify(exactly = 1) { downableReader.tail(any()) }
+        verify(exactly = 0) { downableWriter.append(any(), any(), any()) }
+        verify(exactly = 0) { downableWriter.markCancelled(any()) }
     }
 
     companion object {

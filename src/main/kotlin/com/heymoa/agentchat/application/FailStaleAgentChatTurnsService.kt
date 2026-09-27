@@ -1,12 +1,15 @@
 package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.SettleAgentChatTurnHandler.Forced
+import com.heymoa.agentchat.application.dto.StreamFrame
 import com.heymoa.agentchat.domain.AgentChatTurn
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
 import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
 import com.heymoa.agentchat.infra.redis.AgentChatStreamWriter
 import org.slf4j.LoggerFactory
+import org.springframework.dao.DataAccessResourceFailureException
+import org.springframework.dao.QueryTimeoutException
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Duration
@@ -47,10 +50,16 @@ class FailStaleAgentChatTurnsService(
         var failure: String? = null
         val live = turnRepository.findAllLive()
         lastSeenByTurn.keys.retainAll(live.mapTo(HashSet()) { it.id })
+        // 멈춘 Valkey 는 부를 때마다 명령 타임아웃만큼 붙잡는다. 한 번 안 닿으면 이 tick 에는 다시 부르지 않는다.
+        var unreachable: Throwable? = null
         for (turn in live) {
             // 한 턴의 실패가 tick 을 죽이면 나머지 턴이 영영 안 굳는다. 이 턴만 건너뛴다.
-            runCatching { if (inspect(turn, threshold)) settled++ }
-                .onFailure { failure = it.javaClass.simpleName }
+            runCatching {
+                val tail =
+                    unreachable?.let { Result.failure(it) } ?: runCatching { reader.tail(requireNotNull(turn.id)) }
+                tail.exceptionOrNull()?.takeIf(::isUnreachable)?.let { unreachable = it }
+                if (inspect(turn, tail, threshold)) settled++
+            }.onFailure { failure = it.javaClass.simpleName }
         }
         if (failure != null && failure != lastFailure) {
             log.warn("워치독 tick 에서 턴 정산이 실패했습니다: reason={}", failure)
@@ -60,11 +69,11 @@ class FailStaleAgentChatTurnsService(
         return settled
     }
 
-    private fun inspect(turn: AgentChatTurn, threshold: Instant): Boolean {
+    private fun isUnreachable(e: Throwable) = e is DataAccessResourceFailureException || e is QueryTimeoutException
+
+    private fun inspect(turn: AgentChatTurn, read: Result<StreamFrame?>, threshold: Instant): Boolean {
         val turnId = requireNotNull(turn.id)
-        val tail = try {
-            reader.tail(turnId)
-        } catch (e: RuntimeException) {
+        val tail = read.getOrElse { e ->
             // Valkey 가 죽으면 ai 도 못 쓴다 — 진행은 마지막으로 본 때 멈췄다. 막 뜬 인스턴스는 본 적이 없어 `updated_at` 만 쓴다.
             val lastSeen = maxOf(lastSeenByTurn[turnId] ?: Instant.MIN, turn.updatedAt)
             if (turn.status == AgentChatTurnStatus.IN_PROGRESS && lastSeen.isBefore(threshold) &&
@@ -98,6 +107,7 @@ class FailStaleAgentChatTurnsService(
             settleAgentChatTurnHandler.settle(turn.chatId, turnId, forced)
         }
         if (!settled) return false
+        if (unread) return true
         // 정산이 커밋된 뒤다. 실패해도 DB 는 굳었다 — ai 만 몇 프레임 더 쓴다.
         runCatching { writer.markCancelled(turnId) }
             .onFailure { log.warn("취소 키를 못 세웠습니다: turnId={}, reason={}", turnId, it.javaClass.simpleName) }

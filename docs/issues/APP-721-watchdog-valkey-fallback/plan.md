@@ -1,7 +1,7 @@
 # 워치독 Valkey 폴백 구현 순서
 
 - 이슈: [APP-721](https://linear.app/minswon/issue/APP-721)
-- spec: docs `docs/app-721/watchdog-valkey-fallback:projects/_미분류/APP-721/spec.md` @ `93ada93`
+- spec: docs `docs/app-721/watchdog-valkey-fallback:projects/_미분류/APP-721/spec.md` @ `0805399`
 - 프로젝트 브랜치: 없음 (프로젝트 없는 이슈)
 - APP 브랜치: `fix/app-721/watchdog-valkey-fallback` ← `dev`
 - 병합: APP → `dev` squash, 마지막 관문 통과 뒤
@@ -23,7 +23,7 @@
 |---|---|---|
 | `src/main/kotlin/com/heymoa/agentchat/application/FailStaleAgentChatTurnsService.kt` | `tail` 이 던지면 그 턴을 건너뛴다 | 턴별 마지막 진행 시각을 메모리에 두고, `tail` 이 던지면 그것과 `updatedAt` 으로 판정해 스트림 없이 굳힌다. 안 굳히면 예외를 그대로 올린다 |
 | `src/main/kotlin/com/heymoa/agentchat/application/SettleAgentChatTurnHandler.kt` | `settle` 이 늘 `readAll` 부터 부른다 | 빈 프레임으로 정산하는 진입점 하나 추가. 기존 `settle` 은 그대로 |
-| `src/test/kotlin/com/heymoa/agentchat/application/FailStaleAgentChatTurnsServiceIT.kt` | 꼬리 기반 판정 시험 | Valkey 가 죽은 경우 시험 셋. `tail`·`readAll` 이 `RedisConnectionFailureException` 을 던지고 `append`·`markCancelled` 도 던지는 spyk 로 조립한 워치독을 쓴다 |
+| `src/test/kotlin/com/heymoa/agentchat/application/FailStaleAgentChatTurnsServiceIT.kt` | 꼬리 기반 판정 시험 | Valkey 가 죽은 경우 시험 넷(넷째는 tick 당 `tail` 한 번·쓰기 없음). `tail`·`readAll` 이 `RedisConnectionFailureException` 을 던지고 `append`·`markCancelled` 도 던지는 spyk 로 조립한 워치독을 쓴다 |
 
 ## 순서
 
