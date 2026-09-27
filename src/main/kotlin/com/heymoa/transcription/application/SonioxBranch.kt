@@ -434,7 +434,7 @@ class SonioxBranch(
         private const val ANSWERED_CAUSE = "answered"
 
         /** 끊겼다 붙을 때 새 스트림에 몰아 보내는 길이. */
-        private const val CATCH_UP_SAMPLES = 3L * CaptureContract.SAMPLE_RATE
+        const val CATCH_UP_SAMPLES = 3L * CaptureContract.SAMPLE_RATE
 
         /**
          * 다시 전사할 소리는 따라잡기보다 이만큼 더 둔다(다시 전사 상한 8초 + 앞 문맥 3초). 업체가 오래 멈추면 이것도 버린다 — 안 버리면 그 뒤

@@ -812,6 +812,12 @@ class TranscriptionStreamHandler(
          */
         private val delegatedThroughSeq =
             if (replayCutSamples == null) durableThroughAtAttach else durableThroughAtAttach + (pendingChunks ?: 0)
+
+        /**
+         * 업체는 몰아 받은 소리를 실시간보다 조금 빨리만 처리해 몰아 준 만큼 자막이 늦는다. 밀린 조각과 자른 뒤 S3 소리는 버릴 수
+         * 없으니, 결과를 버릴 앞 문맥부터 줄여 몰아 줄 양을 따라잡기 창 안에 둔다. 브라우저 조각은 0.1초다(웹 녹음기).
+         */
+        private val backlogSamples = (pendingChunks ?: 0) * BROWSER_CHUNK_SAMPLES
         private val attachedDurableThroughSeq = attached.durableThroughSeq
         private var replaying = replayTail.isNotEmpty()
         private val awaitingReplay = ArrayList<HeldChunk>()
@@ -1103,9 +1109,20 @@ class TranscriptionStreamHandler(
             }
             val readMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
             val parts = if (cause == null) replayTail.zip(read.get().getOrThrow()) else emptyList()
+            val contextSamples =
+                (SonioxBranch.CATCH_UP_SAMPLES - (replayEndSamples() - cut) - backlogSamples).coerceAtLeast(0)
+            val from = maxOf(replayTail.first().captureStartSamples, cut - contextSamples)
             if (parts.isNotEmpty() && tailText.isNotEmpty()) branch.lock.withLock { overlap = mutableListOf() }
             synchronized(held) {
-                parts.forEach { (part, audio) -> offerReplay(part.captureStartSamples, audio) }
+                parts.forEach { (part, audio) ->
+                    val skip = (from - part.captureStartSamples).coerceAtLeast(0) * CaptureContract.BYTES_PER_SAMPLE
+                    if (skip < audio.size) {
+                        offerReplay(
+                            part.captureStartSamples + skip / CaptureContract.BYTES_PER_SAMPLE,
+                            audio.copyOfRange(skip.toInt(), audio.size),
+                        )
+                    }
+                }
                 replaying = false
                 awaitingReplay.forEach { if (checkingOwner) held += it else offerToProvider(it) }
                 awaitingReplay.clear()
@@ -1117,8 +1134,8 @@ class TranscriptionStreamHandler(
                     sessionId,
                     epoch,
                     cut,
-                    replayTail.first().captureStartSamples,
-                    MeetingAxis.msOf(replayTail.last().captureEndSamples - replayTail.first().captureStartSamples),
+                    from,
+                    MeetingAxis.msOf(replayTail.last().captureEndSamples - from),
                     readMs,
                     replayTail.size,
                 )
@@ -1743,6 +1760,8 @@ class TranscriptionStreamHandler(
 
         /** 다시 찍힌 말끝이 자른 자리 뒤로 오는 폭(판에서 0.12초). 넘어 시작한 말은 대 보지 않는다. */
         const val OVERLAP_WINDOW_MS = 1_000L
+
+        const val BROWSER_CHUNK_SAMPLES = CaptureContract.SAMPLE_RATE / 10L
 
         private val NOT_COMPARED = Regex("[\\s\\p{P}\\p{S}]")
 

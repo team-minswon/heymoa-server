@@ -2622,6 +2622,22 @@ class TranscriptionStreamHandlerTest :
                 replay.heard shouldContainExactly (8..45).toList()
             }
 
+            // 업체는 몰아 받은 소리를 실시간보다 조금 빨리만 처리해 몰아 준 만큼 자막이 늦는다. 밀린 조각은 버릴 수 없으니 결과를 버릴
+            // 앞 문맥부터 줄여 몰아 줄 양을 따라잡기 창(3초) 안에 둔다
+            it("밀린 조각이 따라잡기 창을 채우면 앞 문맥을 그만큼 줄인다") {
+                val replay = replay(from = base + 5 * 1_600L) { storedBytes }
+                // 자른 자리 뒤 S3 0.2초 + 밀린 조각 2.6초 → 앞 문맥은 0.2초만
+                replay.fixture.attach(
+                    "socket-2",
+                    report = ReconnectReport(ReconnectReason.SERVER_REATTACH, 2_300, 26),
+                )
+                replay.live(10)
+                replay.live(11)
+
+                eventually { 11 in replay.heard }
+                replay.heard shouldContainExactly listOf(6, 7, 8, 9, 10, 11)
+            }
+
             // APP-728 (d). S3 가 안 되면 다시 전사 없이 지금처럼 붙는다. 옛 서버가 자른 뒤는 글자가 비므로 공백으로 알린다
             it("S3 에서 못 꺼내면 다시 전사 없이 브라우저 조각을 보내고 자른 자리부터 durable 까지를 NOT_SENT 로 남긴다") {
                 val replay = replay { throw IllegalStateException("S3 503") }
