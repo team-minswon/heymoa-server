@@ -69,7 +69,8 @@ class InterruptOpenTranscriptionSessionHandler(
      */
     private fun sealFromLeftovers(session: TranscriptionSession) {
         val sessionId = requireNotNull(session.id)
-        val (audioSamples, objectSpan) = AudioObject.measure(audioObjectRepository.findAllBySessionId(sessionId))
+        val (audioSamples, objectSpan) =
+            AudioObject.measure(audioObjectRepository.findAllBySessionId(sessionId), session.captureOriginSamples)
         val sampleRate = session.sampleRate ?: CaptureContract.SAMPLE_RATE
         val segmentSpan = segmentRepository.maxEndedAtMs(sessionId)
             ?.let { (it - (session.noteOffsetMs ?: 0)).coerceAtLeast(0) * sampleRate / 1_000L }

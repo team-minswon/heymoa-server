@@ -76,6 +76,7 @@ class TranscriptionSessionLifecycleHandlerTest :
                     // 활성화 결과가 회의 축 원점을 싣는다 — 스트림 원점이 그 위에 선다 (APP-417)
                     every { noteOffsetMs } returns 0
                     every { startedAt } returns now
+                    every { captureOriginSamples } returns null
                 }
                 every { repository.sumEndedDurationMs(noteId) } returns 0
                 every { repository.findNoteIdById(sessionId) } returns noteId

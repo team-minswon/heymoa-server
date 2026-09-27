@@ -109,7 +109,7 @@ class TranscriptionStreamHandler(
             log.warn("부착 전 오디오 대조가 늦어 뒤로 미룹니다: sessionId={}, elapsedMs={}", sessionId, elapsedMs)
         }
         val attached = lifecycleHandler.attach(userId, sessionId, clientInstanceId)
-        val attachment = Attachment(userId, socketId, sink, attached, resendFromSeq)
+        val attachment = Attachment(userId, socketId, sink, attached, resendFromSeq, reconcile)
         var previous: Attachment? = null
         // 두 부착이 겹쳐 들어오면 DB 가 매긴 에포크 순서가 이긴다. 맵에 늦게 들어온 쪽이 아니다
         val winner = attachments.compute(sessionId) { _, current ->
@@ -131,7 +131,7 @@ class TranscriptionStreamHandler(
             drain(attachment)
             return
         }
-        attachment.resolveOriginAfter(reconcile)
+        attachment.resolveOriginIfPending()
         attachment.emit(
             TranscriptionStreamEvent.Connected(sessionId, attachment.epoch, attachment.durableThroughAtAttach),
         )
@@ -669,6 +669,7 @@ class TranscriptionStreamHandler(
         val sink: TranscriptionAttachmentSink,
         attached: AttachedTranscriptionSession,
         resendFromSeq: Int?,
+        private val reconcile: Thread,
     ) : SonioxBranch.Listener {
         val sessionId = attached.sessionId
         val noteId = attached.noteId
@@ -718,14 +719,19 @@ class TranscriptionStreamHandler(
             private set
 
         /**
-         * 앞 조각이 있었는데(ACK 됐거나, 브라우저가 뒤부터 다시 보내거나, 첫 올리기 전에 발화가 남음) 행에 원점이 없다. 대조가
-         * 끝난 뒤 원점을 행에서 다시 읽고, 행에도 없으면 브라우저가 가진 가장 앞 조각이 올 때까지 업체 몫 조각을
-         * [awaitingOrigin] 에 든다 — 먼저 온 실시간 조각으로 원점을 잡으면 앞 구간만큼 발화가 앞당겨지고, 전사 커서와 견주면
-         * 새 소리를 이미 전사된 것으로 버린다. [held] 로 잠근다.
+         * 원점을 모르는데 앞 조각이 있었거나(ACK 됐거나, 첫 올리기 전에 발화가 남음) 브라우저가 가진 가장 앞 조각보다 실시간이
+         * 먼저 왔다. 대조가 끝난 뒤 행을 다시 읽고, 행에도 없으면 그 가장 앞 조각이 올 때까지 업체 몫 조각을 [awaitingOrigin] 에
+         * 든다 — 원점은 한 번 적히면 안 바뀌므로 먼저 온 실시간 조각으로 정하면 앞 구간만큼 발화가 앞당겨지고, 전사 커서와
+         * 견주면 새 소리를 이미 전사된 것으로 버린다. [held] 로 잠근다.
          */
         private var originPending = attached.captureOriginSamples == null &&
             (durableThroughAtAttach >= 0 || transcribedThroughMs != null)
         private val awaitingOrigin = ArrayList<HeldChunk>()
+        private val resolvingOrigin = AtomicBoolean()
+
+        /** 받은 조각 중 가장 앞 캡처. 원점을 정할 때만 쓴다. */
+        @Volatile
+        private var receivedFirstCapture: Long? = null
 
         /** 브라우저는 `resendFromSeq` 부터 보내지만 실시간을 먼저, 밀린 것을 뒤에 보낸다. */
         private val firstResentArrived = CountDownLatch(1)
@@ -737,7 +743,10 @@ class TranscriptionStreamHandler(
         var highestChunkSeq = durableThroughAtAttach
             private set
 
-        /** 이 세션의 첫 조각의 캡처 위치. 부착이 바뀌어도 같아야 좌표가 안 튄다. */
+        /**
+         * 세션에 적힌 캡처 원점. 정해지면 안 바뀐다 — 부착이 바뀌어도, 화자 분리가 읽어도 같은 값이어야 좌표가 안 갈린다
+         * (APP-693). 정하는 것은 [fixOrigin] 하나다.
+         */
         @Volatile
         private var captureOriginSamples = attached.captureOriginSamples
 
@@ -825,20 +834,26 @@ class TranscriptionStreamHandler(
             received.add(chunkSeq, chunkSeq)
             val late = chunkSeq < highestChunkSeq
             if (!late) highestChunkSeq = chunkSeq
-            // 행이 없을 때 원점은 받은 것 중 가장 앞 캡처다. 먼저 온 실시간 조각이 아니다(합본과 같은 셈)
-            captureOriginSamples = minOf(captureOriginSamples ?: captureSamples, captureSamples)
+            receivedFirstCapture = minOf(receivedFirstCapture ?: captureSamples, captureSamples)
             if (chunkSeq == durableThroughAtAttach + 1) firstResentArrived.countDown()
             val endSamples = captureSamples + MeetingAxis.samplesOf(audio.size.toLong())
             captureEndSamples = maxOf(captureEndSamples, endSamples)
             audioBytes += audio.size
             if (!draining) durable?.offer(chunkSeq, captureSamples, audio, late)
+            val chunk = HeldChunk(chunkSeq, captureSamples, audio, late)
             synchronized(held) {
+                if (captureOriginSamples == null && !originPending && chunkSeq != durableThroughAtAttach + 1) {
+                    originPending = true
+                    startOriginResolver()
+                }
                 if (originPending) {
-                    awaitingOrigin += HeldChunk(chunkSeq, captureSamples, audio, late)
+                    awaitingOrigin += chunk
                     return true
                 }
             }
-            route(HeldChunk(chunkSeq, captureSamples, audio, late))
+            // 브라우저가 가진 가장 앞 조각이다. 받는 스레드 하나만 여기 오고, 보류 중이 아니라 겨룰 해석기도 없다
+            if (captureOriginSamples == null) captureOriginSamples = fixOrigin(captureSamples)
+            route(chunk)
             return true
         }
 
@@ -876,9 +891,13 @@ class TranscriptionStreamHandler(
             checkingOwner = false
         }
 
-        /** 원점을 모르면 대조가 끝난 뒤(성공·실패 모두) 원점을 행에서 다시 읽고 든 조각을 받은 순서대로 가른다. */
-        fun resolveOriginAfter(reconcile: Thread) {
-            if (!synchronized(held) { originPending }) return
+        fun resolveOriginIfPending() {
+            if (synchronized(held) { originPending }) startOriginResolver()
+        }
+
+        /** 대조가 끝난 뒤(성공·실패 모두) 원점을 정하고 든 조각을 받은 순서대로 가른다. */
+        private fun startOriginResolver() {
+            if (!resolvingOrigin.compareAndSet(false, true)) return
             Thread.ofVirtual().name("transcription-origin-$sessionId").start {
                 reconcile.join()
                 val rowOrigin = try {
@@ -901,21 +920,44 @@ class TranscriptionStreamHandler(
                         durableThroughAtAttach + 1,
                     )
                 }
+                // 받은 것이 행보다 앞이면 그 조각이 합본의 첫 오브젝트가 된다
+                val origin = listOfNotNull(rowOrigin, receivedFirstCapture).minOrNull()?.let(::fixOrigin)
                 val heldChunks = synchronized(held) {
-                    // 받은 것이 행보다 앞이면 그 조각이 합본의 첫 오브젝트가 된다(합본과 같은 셈)
-                    rowOrigin?.let { captureOriginSamples = minOf(captureOriginSamples ?: it, it) }
+                    resolvingOrigin.set(false)
+                    // 정할 것이 없던 사이에 조각이 들었다. 그 조각으로 다시 정한다
+                    if (origin == null && awaitingOrigin.isNotEmpty()) {
+                        startOriginResolver()
+                        return@start
+                    }
+                    captureOriginSamples = origin
                     originPending = false
                     awaitingOrigin.forEach(::route)
                     awaitingOrigin.size.also { awaitingOrigin.clear() }
                 }
                 log.info(
-                    "전사 원점을 행에서 다시 읽었습니다: sessionId={}, epoch={}, captureOriginSamples={}, heldChunks={}",
+                    "전사 원점을 정했습니다: sessionId={}, epoch={}, captureOriginSamples={}, heldChunks={}",
                     sessionId,
                     epoch,
                     captureOriginSamples,
                     heldChunks,
                 )
             }
+        }
+
+        /**
+         * 세션 행에 [candidate] 를 원점으로 적고 **적힌 값**을 돌려준다. 다른 부착이 먼저 적었으면 그 값이다. DB 가 안 되면 이
+         * 부착만 [candidate] 로 센다 — 화자 분리는 남은 첫 오브젝트로 떨어진다(APP-693 전과 같다).
+         */
+        private fun fixOrigin(candidate: Long): Long = try {
+            lifecycleHandler.fixCaptureOrigin(sessionId, candidate)
+        } catch (exception: Exception) {
+            log.warn(
+                "전사 원점을 행에 못 적어 이 부착만 받은 조각으로 셉니다: sessionId={}, epoch={}, exception={}",
+                sessionId,
+                epoch,
+                exception.javaClass.simpleName,
+            )
+            candidate
         }
 
         fun captureSpanSamples(): Long {

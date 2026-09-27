@@ -77,10 +77,21 @@ class TranscriptionSessionLifecycleHandler(
             epoch = session.ownerEpoch,
             noteOffsetMs = session.noteOffsetMs ?: 0,
             durableThroughSeq = ChunkSeqCoverage.throughSeqOf(audioObjectRepository.findAllBySessionId(sessionId)),
-            captureOriginSamples = audioObjectRepository.captureOriginSamples(sessionId),
+            captureOriginSamples = captureOriginAtAttach(session),
             transcribedThroughMs = segmentRepository.maxEndedAtMs(sessionId),
             startedAt = session.startedAt,
         )
+    }
+
+    /**
+     * 적힌 원점. 없으면 APP-693 전 서버가 연 세션일 수 있어 남은 첫 오브젝트로 유도하고 **그 값을 적는다** — 그 뒤 첫 조각이
+     * 늦게 S3 에 들어와도 합본이 원점을 옮기지 않는다. 세션을 잠근 채라 겨룰 쓰기가 없다.
+     */
+    private fun captureOriginAtAttach(session: TranscriptionSession): Long? {
+        session.captureOriginSamples?.let { return it }
+        val sessionId = requireNotNull(session.id)
+        val derived = audioObjectRepository.captureOriginSamples(sessionId) ?: return null
+        return sessionRepository.fixCaptureOrigin(sessionId, derived)
     }
 
     private fun activate(note: Note, session: TranscriptionSession, now: Instant) {
@@ -185,7 +196,7 @@ class TranscriptionSessionLifecycleHandler(
         // 주인 확인과 봉인을 같은 잠금 아래에서 한다. 밀려난 부착이 찍은 TRUNCATED 는 새 부착의 정상 stop 이 되돌리지 않는다
         if (epoch != null && session.ownerEpoch != epoch) return
         val objects = audioObjectRepository.findAllBySessionId(sessionId)
-        val (audioSamples, objectSpan) = AudioObject.measure(objects)
+        val (audioSamples, objectSpan) = AudioObject.measure(objects, session.captureOriginSamples)
         val throughSeq = ChunkSeqCoverage(durableThroughSeq).apply {
             objects.forEach { add(it.firstChunkSeq, it.lastChunkSeq) }
         }.throughSeq
@@ -233,7 +244,8 @@ class TranscriptionSessionLifecycleHandler(
         val session = sessionRepository.findByIdForUpdate(sessionId) ?: return
         val sealedSamples = session.audioSamples ?: return
         if (!session.status.isTerminal()) return
-        val (audioSamples, objectSpan) = AudioObject.measure(audioObjectRepository.findAllBySessionId(sessionId))
+        val (audioSamples, objectSpan) =
+            AudioObject.measure(audioObjectRepository.findAllBySessionId(sessionId), session.captureOriginSamples)
         val captureSpan = maxOf(audioSamples, objectSpan, session.captureSpanSamples ?: 0)
         if (audioSamples == sealedSamples && captureSpan == session.captureSpanSamples) return
         session.recordAudio(audioSamples, captureSpan)
@@ -290,6 +302,14 @@ class TranscriptionSessionLifecycleHandler(
         )
         return true
     }
+
+    /**
+     * 세션의 캡처 원점을 한 번만 적는다(APP-693). 이미 적혀 있으면 [candidate] 를 버리고 적힌 값을 돌려준다 — 부르는 쪽은
+     * 돌려받은 값으로 센다. 부착 여럿·다른 서버가 겨뤄도 원점은 하나다.
+     */
+    @Transactional
+    fun fixCaptureOrigin(sessionId: String, candidate: Long): Long =
+        sessionRepository.fixCaptureOrigin(sessionId, candidate) ?: throw TranscriptionSessionNotFoundException()
 
     /** 닫힌 세션의 종료 사유. 부착이 접힐 때 왜 접히는지 화면과 지표에 말하려고 읽는다. */
     @Transactional(readOnly = true)

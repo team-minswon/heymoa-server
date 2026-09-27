@@ -71,14 +71,20 @@ class MergePlan private constructor(val parts: List<Part>) {
         /** 회의 축에서 이 세션이 시작한 자리. `transcription_sessions.note_offset_ms` 다. */
         val noteOffsetMs: Long,
         pieces: List<Piece>,
+        /** 세션에 적힌 원점(`transcription_sessions.capture_origin_samples`). APP-693 전 세션은 null 이다. */
+        captureOriginSamples: Long? = null,
     ) {
         /** **캡처 순서로 세운다.** 조회가 순서를 보장 안 해도 합본은 이 순서여야 한다. */
         val pieces: List<Piece> = pieces.sortedBy { it.captureStartSamples }
 
         val audioSamples: Long = pieces.sumOf { it.samples }
 
-        /** 세션의 캡처 원점. **0 이 아니다** — `currentFrame` 은 컨텍스트가 생긴 뒤로 계속 오른다. */
-        private val captureOrigin: Long = this.pieces.firstOrNull()?.captureStartSamples ?: 0
+        /**
+         * 세션의 캡처 원점. **0 이 아니다** — `currentFrame` 은 컨텍스트가 생긴 뒤로 계속 오른다. 적힌 값이 있으면 전사가
+         * 쓴 그 값이다. 남은 첫 조각에서 다시 유도하면 첫 조각이 S3 에 안 남은 세션에서 화자가 그만큼 앞당겨진다.
+         */
+        private val captureOrigin: Long =
+            captureOriginSamples ?: this.pieces.firstOrNull()?.captureStartSamples ?: 0
 
         /**
          * 이 세션 안의 소리 샘플 번호를 회의 축 ms 로.
@@ -89,7 +95,8 @@ class MergePlan private constructor(val parts: List<Part>) {
             var remaining = sampleInPart
             for (piece in pieces) {
                 if (remaining < piece.samples) {
-                    val capture = piece.captureStartSamples + remaining - captureOrigin
+                    // 원점보다 앞 소리는 전사도 세션 시작 자리에 붙인다
+                    val capture = (piece.captureStartSamples + remaining - captureOrigin).coerceAtLeast(0)
                     return MeetingAxis.toMeetingMs(capture, CaptureContract.SAMPLE_RATE, noteOffsetMs)
                 }
                 remaining -= piece.samples

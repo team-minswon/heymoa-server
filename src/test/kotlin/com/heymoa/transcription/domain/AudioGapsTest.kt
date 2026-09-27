@@ -59,6 +59,28 @@ class AudioGapsTest :
                 gap.endedAtMs shouldBe 3_000
             }
 
+            // 전사 발화는 세션에 적힌 원점에서 센다. 공백만 남은 첫 오브젝트에서 세면 같은 소리가 두 좌표를 갖는다
+            it("세션에 적힌 원점이 있으면 남은 첫 오브젝트가 아니라 그 원점에서 센다") {
+                val sessions = listOf(
+                    AudioGaps.SessionView(
+                        "0HZX2K7M9Q4AB",
+                        0,
+                        CaptureContract.SAMPLE_RATE,
+                        sessionAnchor,
+                        null,
+                        listOf(
+                            audioObject(25_000, 16_000, 10, 19),
+                            audioObject(25_000 + 16_000 + 32_000, 16_000, 20, 29),
+                        ),
+                        recordedOriginSamples = 9_000,
+                    ),
+                )
+
+                val gap = AudioGaps.derive(sessions).single()
+                gap.startedAtMs shouldBe 2_000
+                gap.endedAtMs shouldBe 4_000
+            }
+
             it("chunk_seq 에 구멍이 있으면 UPLOAD 다") {
                 val sessions = listOf(
                     session(

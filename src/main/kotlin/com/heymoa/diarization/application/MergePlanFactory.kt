@@ -40,6 +40,7 @@ class MergePlanFactory(
                         objectSamples = it.source.bytes / CaptureContract.BYTES_PER_SAMPLE,
                     )
                 },
+                captureOriginSamples = session.captureOriginSamples,
             )
         }
         return runCatching { MergePlan.of(parts) }.getOrNull()

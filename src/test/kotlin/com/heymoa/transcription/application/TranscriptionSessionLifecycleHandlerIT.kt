@@ -140,6 +140,68 @@ class TranscriptionSessionLifecycleHandlerIT(
         assertThat(applicationEvents.stream(NoteRecordingStartedEvent::class.java)).hasSize(1)
     }
 
+    // APP-693. 원점이 안 적힌 세션(PRO-51 전 서버가 연 것)에 붙으면 유도한 원점을 적는다. 그 뒤 첫 조각이 늦게 S3 에 들어와도
+    // 합본과 다음 부착이 원점을 옮기지 않는다
+    @Test
+    fun `원점이 안 적힌 세션에 붙으면 남은 첫 오브젝트로 적고 그 뒤 더 앞 오브젝트가 와도 안 바뀐다`() {
+        val fixture = saveStartedFixture()
+        val session = saveActiveSession(fixture.note, requireNotNull(fixture.user.id), attachedEpochs = 1)
+        val sessionId = requireNotNull(session.id)
+        fun saveObject(first: Int) = audioObjectJpaRepository.saveAndFlush(
+            AudioObject.create(
+                transcriptionSessionId = sessionId,
+                objectSeq = first,
+                s3Key = "notes/n/sessions/$sessionId/1-$first.pcm",
+                bytes = 3_200,
+                checksum = "c",
+                firstChunkSeq = first,
+                lastChunkSeq = first,
+                captureStartSamples = 48_000L + first * 1_600L,
+                epoch = 1,
+            ),
+        )
+        saveObject(20)
+
+        val first = handler.attach(requireNotNull(fixture.user.id), sessionId, null)
+        saveObject(0)
+        val second = handler.attach(requireNotNull(fixture.user.id), sessionId, null)
+
+        assertThat(first.captureOriginSamples).isEqualTo(80_000)
+        assertThat(second.captureOriginSamples).isEqualTo(80_000)
+        assertThat(findSession(session).captureOriginSamples).isEqualTo(80_000)
+    }
+
+    // 부착 둘이 다른 서버에서 같은 세션의 원점을 겨룬다. 진 쪽이 자기 값으로 세면 한 세션 안 발화가 두 축에 선다
+    @Test
+    fun `원점은 먼저 적은 값이 남고 뒤에 겨룬 쪽은 그 값을 돌려받는다`() {
+        val session = saveActiveSession(saveStartedFixture().note, attachedEpochs = 2)
+        val sessionId = requireNotNull(session.id)
+        var lost: Long? = null
+
+        commitBehind(
+            transactionManager,
+            held = { handler.fixCaptureOrigin(sessionId, 16_000) },
+            blocked = { lost = handler.fixCaptureOrigin(sessionId, 8_000) },
+        )
+
+        assertThat(lost).isEqualTo(16_000)
+        assertThat(findSession(session).captureOriginSamples).isEqualTo(16_000)
+    }
+
+    // 엔티티는 모든 열을 UPDATE 한다. 원점을 적기 전에 실은 세션을 저장하면 적힌 원점을 null 로 되돌린다
+    @Test
+    fun `원점을 적기 전에 실은 세션을 저장해도 적힌 원점을 덮지 않는다`() {
+        val session = saveActiveSession(saveStartedFixture().note, attachedEpochs = 1)
+        val sessionId = requireNotNull(session.id)
+
+        handler.fixCaptureOrigin(sessionId, 16_000)
+        session.recordFinalChunkSeq(3)
+        sessionJpaRepository.saveAndFlush(session)
+
+        assertThat(findSession(session).captureOriginSamples).isEqualTo(16_000)
+        assertThat(findSession(session).finalChunkSeq).isEqualTo(3)
+    }
+
     /** 조각이 거꾸로 도착해 뒤쪽 오브젝트가 먼저 남을 수 있다. 빈칸 뒤를 확정이라 하면 브라우저가 빈칸을 지운다. */
     @Test
     fun `저장된 조각 끝은 앞에서부터 빈칸 없이 이어진 곳까지다`() {

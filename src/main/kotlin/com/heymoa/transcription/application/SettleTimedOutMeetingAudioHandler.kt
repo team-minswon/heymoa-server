@@ -35,7 +35,8 @@ class SettleTimedOutMeetingAudioHandler(
 
         // 스트림 봉인이 끝내 안 왔다. 그새 들어온 행으로 센다 — 봉인 전 행은 재봉인이 안 보므로 여기서 안 세면 빠진다.
         // 이 뒤에 들어오는 행은 재봉인(TranscriptionSessionLifecycleHandler.resealClosed)이 더한다
-        val (audioSamples, objectSpan) = AudioObject.measure(audioObjects.findAllBySessionId(sessionId))
+        val (audioSamples, objectSpan) =
+            AudioObject.measure(audioObjects.findAllBySessionId(sessionId), session.captureOriginSamples)
         session.recordAudio(audioSamples, maxOf(audioSamples, objectSpan))
         note.seal(RecordingSeal.TRUNCATED)
         if (audioObjects.existsByNoteId(noteId)) note.markAudioRetained()
