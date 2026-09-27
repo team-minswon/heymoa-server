@@ -2132,9 +2132,32 @@ class TranscriptionStreamHandlerTest :
                 sink.all<TranscriptionStreamEvent.Final>().map { it.text } shouldContainExactly listOf("앞말")
                 sink.all<TranscriptionStreamEvent.Partial>().map { it.confirmedText + it.pendingText }
                     .none { "네" in it || "다음" in it || "머리" in it } shouldBe true
-                // 원점이 0 이라 400ms 가 캡처 6,400 샘플이다
-                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 6_400) }
+                // 앞말 끝 400ms 와 다음 말 시작 450ms 의 한가운데다. 원점이 0 이라 425ms 가 캡처 6,800 샘플이다
+                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 6_800) }
                 recordedBeforeReattach shouldBe true
+            }
+
+            // 재현기 판(09-27 22:15). 업체는 문장 끝 음절을 앞 단어 끝에 길이 0 으로 찍는다(「습」「니」「다.」 모두 25580~25580).
+            // 확정 토큰 끝에서 자르면 옛 서버가 그 음절을 버리고, 새 서버는 그 음절의 실제 소리부터 들어 없는 말을 지어냈다
+            it("`<end>` 뒤에 다음 말이 아직 없으면 길이 0 인 끝 음절까지 남기고 조금 뒤 쉼에서 자른다") {
+                val fixture = fixture(waits = endpointWaits(Duration.ofSeconds(5)))
+                val sink = fixture.attach()
+                (0..9).forEach { fixture.frame(it) }
+                verify(timeout = 1_000, exactly = 10) { fixture.connection.sendAudio(any()) }
+
+                val draining = Thread.ofVirtual().start { fixture.handler.drainAll() }
+                Thread.sleep(300)
+                fixture.onProvider.captured(
+                    SonioxRealtimeTranscriptionEvent.Tokens(
+                        listOf(token("좋겠", 0, 300), token("습", 300, 300), token("니다.", 300, 300), end(300)),
+                    ),
+                )
+                draining.join(Duration.ofSeconds(10)) shouldBe true
+
+                fixture.persistedTexts() shouldContainExactly listOf("좋겠습니다.")
+                sink.all<TranscriptionStreamEvent.Final>().map { it.text } shouldContainExactly listOf("좋겠습니다.")
+                // 끝 300ms 에서 쉼으로 300ms 더 간 자리다
+                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 9_600) }
             }
 
             // APP-728 (e). 6초 안에 `<end>` 가 없으면(판 M1·M2) 바로 넘김처럼 발화 한가운데가 잘렸다. 마지막 확정 토큰 끝에서 자른다
@@ -2184,7 +2207,7 @@ class TranscriptionStreamHandlerTest :
                 fixture.frame(100)
                 verify(timeout = 1_000, exactly = 2) { fixture.connection.sendAudio(any()) }
                 fixture.onProvider.captured(
-                    SonioxRealtimeTranscriptionEvent.Tokens(listOf(token("앞", 0, 100), token("뒤", 100, 200, false))),
+                    SonioxRealtimeTranscriptionEvent.Tokens(listOf(token("앞", 0, 100))),
                 )
 
                 fixture.handler.drainAll()

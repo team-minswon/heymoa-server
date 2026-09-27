@@ -461,8 +461,6 @@ class TranscriptionStreamHandler(
         val endpointStartedAt = System.nanoTime()
         val atEndpoint = !endpointWait.isZero && attachment.awaitEndpoint(endpointWait)
         val endpointWaitMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - endpointStartedAt)
-        // 드레인 표시 전에 자른다. 표시 뒤 조각은 S3 로 안 가니 받은 끝이 곧 durable 의 끝이다
-        val cutSamples = attachment.cut()
         // 끝날 때까지 맵에 둔다 — 올리는 동안 오는 조각을 받아 업체로 넘겨야 한다
         attachment.draining = true
         val flushStartedAt = System.nanoTime()
@@ -470,6 +468,8 @@ class TranscriptionStreamHandler(
         // 올리고 행까지 남긴 뒤에 옮기라고 한다. 먼저 말하면 다른 인스턴스의 durable 이 꼬리를 모른다
         audioIngestHandler.retryPendingRows()
         val flushedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - flushStartedAt)
+        // 올리는 동안 업체가 다음 말의 머리를 더 알려 준다. 자를 자리는 그걸 보고 정한다
+        val cutSamples = attachment.cut()
         val event = reattach()
         attachment.emit(event)
         log.info(
@@ -903,19 +903,27 @@ class TranscriptionStreamHandler(
         /** 마지막 확정 토큰의 끝(회의 축). 드레인이 자를 자리의 후보다. */
         private var lastFinalEndMs: Long? = null
 
+        /** 가장 최근 응답의 비확정 토큰 중 가장 이른 시작. 비확정은 응답마다 통째로 바뀐다. */
+        private var partialStartMs: Long? = null
+
         /** 드레인이 `<end>` 를 기다리는 동안 온 `<end>` 직전의 [lastFinalEndMs]. 그 뒤로 이미 다음 말이 시작됐을 수 있다. */
         private var endpointCutMs: Long? = null
+
+        /** [endpointCutMs] 뒤에 온 토큰 중 가장 이른 시작. 다음 말의 머리다. */
+        private var afterEndpointStartMs: Long? = null
         private var droppedAfterCut = 0
 
         /**
          * `<end>` 를 받고 자를지 정하기 전에 끝난 발화. 같은 응답에 짧은 다음 말이 `<end>` 까지 맺혀 오면 자르기 전에 저장돼
-         * 새 서버가 다시 전사한 것과 겹친다. [cut] 이 정한 뒤 거른다.
+         * 새 서버가 다시 전사한 것과 겹친다. [cut] 이 정한 뒤 [cutMs] 로 거른다.
          */
         private val heldBeforeCut = mutableListOf<UtteranceAccumulator.Utterance>()
 
-        /** 자른 자리(회의 축). 세션에 남긴 뒤에만 선다. 이 뒤에 시작한 말은 새 부착이 S3 에서 다시 전사하므로 안 남긴다. */
-        @Volatile
+        /** `<end>` 로 잘랐을 때 이 자리(회의 축)부터 시작한 말은 안 남긴다. 그 앞은 `<end>` 전에 확정된 말뿐이다. */
         private var cutMs: Long? = null
+
+        /** 잘랐다. 그 뒤 업체가 내는 토큰은 전부 새 부착이 S3 에서 다시 전사할 몫이라 받지 않는다. */
+        private var frozen = false
 
         fun start() {
             durable?.start()
@@ -1152,29 +1160,46 @@ class TranscriptionStreamHandler(
         }
 
         /**
-         * 드레인이 넘기기 전에 자른다(APP-728). `<end>` 를 기다리다 왔으면 그 직전, 안 왔으면 지금까지의 마지막 확정 토큰 끝이다.
-         * 세션에 남긴 뒤에만 자른다 — 다음 부착이 그 자리를 알아야 S3 에서 다시 전사한다. 다시 전사할 꼬리가 상한을 넘거나
-         * 적재가 꺼졌거나 못 남기면 자르지 않는다(지금처럼 넘긴다). 자른 자리(캡처 샘플)를 돌려준다.
+         * 드레인이 넘기기 전에 자른다(APP-728). 옛 부착은 여기까지 확정된 말만 남기고, 다음 부착은 자른 자리부터 S3 에서 다시 듣는다.
+         *
+         * 끝 E 는 `<end>` 를 기다리다 왔으면 그 직전, 안 왔으면 지금까지의 마지막 확정 토큰 끝이다. **E 에서 바로 자르지 않는다** —
+         * 업체는 문장 끝 음절을 앞 단어 끝에 길이 0 으로 찍어(「습」「니」「다.」가 모두 한 시각) 실제 소리는 E 뒤로 이어진다. 거기서
+         * 다시 들으면 새 스트림이 끝 음절만 듣고 없는 말을 짓는다. 그래서 다음 말 머리 S 가 보였으면 E 와 S 의 한가운데, 안 보였으면
+         * E 에서 [CUT_GUARD_MS] 뒤의 쉼에서 자른다. 쉼 없이 이어 말하면(S = E) E 다.
+         *
+         * 세션에 남긴 뒤에만 자른다 — 다음 부착이 그 자리를 알아야 다시 듣는다. 다시 들을 꼬리가 상한을 넘거나 적재가 꺼졌거나 못
+         * 남기면 자르지 않는다(지금처럼 넘긴다). 자른 자리(캡처 샘플)를 돌려준다.
          */
-        fun cut(): Long? {
+        fun cut(): Long? = branch.lock.withLock {
+            // 잠근 채 정하고 남긴다. 그 사이 온 확정이 옛 부착에도 남고 새 부착도 다시 들으면 두 번 적힌다
             val samples = decideCut()
-            branch.lock.withLock {
-                endpointCutMs = null
-                heldBeforeCut.forEach(::persist)
-                heldBeforeCut.clear()
-            }
-            return samples
+            endpointCutMs = null
+            heldBeforeCut.forEach(::persist)
+            heldBeforeCut.clear()
+            samples
         }
 
         private fun decideCut(): Long? {
             if (durable == null) return null
             val origin = captureOriginSamples ?: return null
-            val ms = branch.lock.withLock { endpointCutMs ?: lastFinalEndMs } ?: return null
-            val samples = origin + MeetingAxis.toCaptureSamples(ms, CaptureContract.SAMPLE_RATE, noteOffsetMs)
+            val endpointEnd = endpointCutMs
+            val end = endpointEnd ?: lastFinalEndMs ?: return null
+            val next = if (endpointEnd != null) afterEndpointStartMs else partialStartMs?.takeIf { it >= end }
+            val replayFromMs = minOf(
+                when {
+                    next == null -> end + CUT_GUARD_MS
+                    next > end -> end + (next - end) / 2
+                    else -> end
+                },
+                meetingMsOf(captureEndSamples),
+            )
+            val samples = origin + MeetingAxis.toCaptureSamples(replayFromMs, CaptureContract.SAMPLE_RATE, noteOffsetMs)
             if (captureEndSamples - samples > MAX_REPLAY_SAMPLES) return null
-            val recorded = recordCut(samples)
-            if (recorded) cutMs = ms
-            return samples.takeIf { recorded }
+            if (!recordCut(samples)) return null
+            frozen = true
+            // `<end>` 가 아니면 가진 확정이 전부 E 앞이라 거를 것이 없다. 걸러 버리면 E 에 길이 0 으로 찍힌 끝 음절이 빠진다
+            if (endpointEnd != null) cutMs = replayFromMs
+            return samples
         }
 
         private fun recordCut(samples: Long): Boolean = try {
@@ -1194,6 +1219,27 @@ class TranscriptionStreamHandler(
         }
 
         fun droppedAfterCut(): Int = branch.lock.withLock { droppedAfterCut }
+
+        /** 다음 말의 머리와 가장 최근 비확정의 시작을 적는다. 자를 자리를 고를 때만 쓴다. */
+        private fun notePositions(tokens: List<SonioxRealtimeTranscriptionEvent.Token>, toMeetingMs: (Long) -> Long) {
+            val waiting = endpoint
+            var partialStart: Long? = null
+            for (token in tokens) {
+                if (token.isEndMarker) {
+                    if (waiting != null && endpointCutMs == null) endpointCutMs = lastFinalEndMs
+                    continue
+                }
+                if (token.isMarker) continue
+                val startMs = toMeetingMs(token.startMs)
+                if (endpointCutMs != null) afterEndpointStartMs = minOf(afterEndpointStartMs ?: startMs, startMs)
+                if (token.isFinal) {
+                    lastFinalEndMs = spanEndMs(token, toMeetingMs)
+                } else {
+                    partialStart = minOf(partialStart ?: startMs, startMs)
+                }
+            }
+            partialStartMs = partialStart
+        }
 
         fun resolveOriginIfPending() {
             if (synchronized(held) { originPending }) startOriginResolver()
@@ -1366,13 +1412,12 @@ class TranscriptionStreamHandler(
         }
 
         override fun onTokens(tokens: List<SonioxRealtimeTranscriptionEvent.Token>, toMeetingMs: (Long) -> Long) {
-            val waiting = endpoint
-            for (token in tokens) {
-                when {
-                    token.isEndMarker -> if (waiting != null && endpointCutMs == null) endpointCutMs = lastFinalEndMs
-                    token.isFinal && !token.isMarker -> lastFinalEndMs = spanEndMs(token, toMeetingMs)
-                }
+            if (frozen) {
+                droppedAfterCut += tokens.count { it.isFinal && !it.isMarker }
+                return
             }
+            val waiting = endpoint
+            notePositions(tokens, toMeetingMs)
             if (waiting != null && tokens.any { it.isEndMarker }) {
                 waiting.countDown()
                 // 드레인이 넘기러 간다. 이 응답에 따라온 다음 말의 머리를 화면에 내지 않는다
@@ -1437,7 +1482,7 @@ class TranscriptionStreamHandler(
         }
 
         private fun persist(completed: UtteranceAccumulator.Utterance) {
-            if (endpointCutMs != null && cutMs == null) {
+            if (endpointCutMs != null && !frozen) {
                 heldBeforeCut += completed
                 return
             }
@@ -1579,6 +1624,12 @@ class TranscriptionStreamHandler(
 
         /** S3 에서 꺼낸 소리의 조각 번호. 브라우저 번호가 아니라 받은 번호 셈에 안 든다. */
         const val REPLAY_CHUNK_SEQ = -1
+
+        /**
+         * 다음 말 머리가 안 보일 때 확정 끝에서 더 가서 자르는 폭. 업체가 문장 끝 음절을 길이 0 으로 찍어 실제 소리는 끝보다
+         * 늦게 끝난다(재현기 판 09-27, 끝 음절 뒤 0.3~0.7초에 다음 말).
+         */
+        const val CUT_GUARD_MS = 300L
 
         /** 확정 지연을 잴 수 있는 창. 조각이 100ms 면 1분이다. 발화는 그보다 짧다. */
         const val MAX_ARRIVALS = 600
