@@ -1762,7 +1762,9 @@ class TranscriptionStreamHandlerTest :
         }
 
         describe("서버가 내려가면") {
-            it("버퍼를 올리고 행을 남긴 뒤 흩뿌린 reattach 를 보내고 닫는다") {
+            // codex astra 드레인 검토 P1. 브라우저가 소켓을 버린 채 0~3초를 기다리면 끊김이 3초를 넘어 글자가 빈다.
+            // 흩는 것은 소켓이 살아 있는 서버 쪽에서 하고, 말은 곧바로 붙으라고 한다
+            it("버퍼를 올리고 행을 남긴 뒤 곧바로 붙으라는 reattach 를 보내고 닫는다") {
                 val fixture = fixture(flushBytes = 1_000_000)
                 val sink = fixture.attach()
                 fixture.frame(0)
@@ -1778,7 +1780,7 @@ class TranscriptionStreamHandlerTest :
                 rowsSavedBeforeReattach shouldBe true
                 val reattach = sink.all<TranscriptionStreamEvent.Reattach>().single()
                 reattach.reason shouldBe "SERVER_DRAINING"
-                reattach.delayMs shouldBeInRange 0..3_000
+                reattach.delayMs shouldBe 0
                 fixture.puts.single().firstChunkSeq shouldBe 0
                 sink.closed shouldBe true
                 verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any(), any()) }
@@ -1818,7 +1820,8 @@ class TranscriptionStreamHandlerTest :
 
                 val sink = fixture.attach()
 
-                sink.all<TranscriptionStreamEvent.Reattach>().size shouldBe 1
+                // 아직 ALB 가 이 태스크로 보내는 동안이라 곧바로 두드리면 같은 곳으로 올 수 있다. 조금만 흩는다
+                sink.all<TranscriptionStreamEvent.Reattach>().single().delayMs shouldBeInRange 0..500
                 sink.closed shouldBe true
                 verify(exactly = 0) { fixture.lifecycle.attach(any(), any(), any()) }
             }
