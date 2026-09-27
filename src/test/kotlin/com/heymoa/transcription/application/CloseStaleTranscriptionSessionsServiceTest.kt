@@ -77,7 +77,16 @@ class CloseStaleTranscriptionSessionsServiceTest :
         // 닫는다. 조회가 한 번 성공한 판(복구를 본 판)을 건너뛰고 그다음 판부터 닫는다
         it("DB 가 안 되는 동안은 계속 실패하고, 돌아온 첫 판은 닫지 않고 건너뛴 뒤 다음 판부터 닫는다") {
             val sessions = mockk<TranscriptionSessionRepository>()
+            val notes = mockk<NoteRepository>()
+            val ingest = mockk<AudioIngestHandler>()
             val interrupt = mockk<InterruptOpenTranscriptionSessionHandler>()
+            val session = mockk<TranscriptionSession>(relaxed = true) {
+                every { isAbandoned(now, any()) } returns true
+            }
+            val note = mockk<com.heymoa.note.domain.Note> {
+                every { meetingStatus } returns MeetingStatus.IN_PROGRESS
+                every { recordingSeal } returns RecordingSeal.TRUNCATED
+            }
             val properties = mockk<TranscriptionProperties> {
                 every { watchdog } returns TranscriptionProperties.WatchdogProperties(
                     Duration.ofSeconds(30),
@@ -85,26 +94,33 @@ class CloseStaleTranscriptionSessionsServiceTest :
                 )
             }
             val down = org.springframework.dao.DataAccessResourceFailureException("db down")
-            every { sessions.findActiveAbandoned(any()) } throws down andThenThrows down andThen emptyList()
+            every { sessions.findActiveAbandoned(any()) } throws down andThenThrows down andThen
+                listOf(TranscriptionSessionRef(sessionId, noteId))
+            every { sessions.findByIdForUpdate(sessionId) } returns session
+            every { notes.findByIdForUpdate(noteId) } returns note
+            every { ingest.reconcileSession(sessionId) } just Runs
+            every { interrupt.interrupt(note, session, TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, now) } returns
+                true
             val service = CloseStaleTranscriptionSessionsService(
                 sessions,
-                mockk(),
+                notes,
                 properties,
                 Clock.fixed(now, ZoneOffset.UTC),
                 interrupt,
-                mockk(),
+                ingest,
                 TransactionTemplate(mockk<PlatformTransactionManager>(relaxed = true)),
             )
 
             shouldThrow<org.springframework.dao.DataAccessResourceFailureException> { service() }
             shouldThrow<org.springframework.dao.DataAccessResourceFailureException> { service() }
-            verify(exactly = 2) { sessions.findActiveAbandoned(any()) }
+
+            // 버려진 것으로 보이는 세션이 있어도 복구를 본 판은 닫지 않는다
+            service()
+            verify(exactly = 0) { interrupt.interrupt(any(), any(), any(), any()) }
 
             service()
-            // 복구를 본 판: 한 번 물어보고 닫는 쪽(두 번째 조회)은 안 간다
-            verify(exactly = 3) { sessions.findActiveAbandoned(any()) }
-
-            service()
-            verify(exactly = 5) { sessions.findActiveAbandoned(any()) }
+            verify(exactly = 1) {
+                interrupt.interrupt(note, session, TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, now)
+            }
         }
     })
