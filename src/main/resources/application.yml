@@ -281,6 +281,9 @@ diarization:
   # 회의 종료 뒤 잡을 집기까지의 대기 상한. 1분일 때 운영 대기가 10~49초였다 (APP-734).
   # 집기는 idx_diarization_jobs_pickup 을 타는 SKIP LOCKED LIMIT 1 이라 인스턴스 둘 × 분당 6회도 가볍다
   assemble-interval: 10s
+  # 합본 조립이 미리 받는 조각 수(동시 GET). 시간이 바이트가 아니라 요청 수에 비례해서, 하나씩 받으면
+  # 5초 조각 791개에 50초였다 (APP-733). 받은 조각은 힙에 둔다 — 5초 조각이 약 164KB 라 16개면 약 3MB
+  assemble-prefetch: 16
   watchdog:
     # 복구 주기. 잡마다 업체를 조회하므로 조립 주기를 따라 줄이지 않는다
     interval: 1m

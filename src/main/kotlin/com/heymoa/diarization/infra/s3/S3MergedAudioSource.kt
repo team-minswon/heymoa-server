@@ -21,8 +21,8 @@ class S3MergedAudioSource(private val properties: TranscriptionProperties) : Mer
     }
 
     /**
-     * **스트림을 그대로 돌려준다.** 바이트 배열로 받으면 조각마다 4.8 MB 를 힙에 올리고,
-     * 그 조각이 회의 하나에 수백 개다.
+     * **스트림을 그대로 돌려준다.** 힙에 얼마나 올릴지는 조립기가 창 크기(`assemble-prefetch`)로 정한다.
+     * 그 창이 이 client 의 연결 풀 기본 상한(50)을 넘지 않게 설정이 막는다.
      */
     override fun open(key: String): InputStream = client.getObject { it.bucket(properties.audio.bucket).key(key) }
 }
