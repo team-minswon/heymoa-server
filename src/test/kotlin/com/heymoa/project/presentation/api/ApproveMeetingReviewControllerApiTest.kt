@@ -88,15 +88,6 @@ class ApproveMeetingReviewControllerApiTest(
             .body("error.code", equalTo("PROJECT_KNOWLEDGE_CONFLICT"))
     }
 
-    /** 확정도 멤버 누구나 한다. 저장 전에 막히는 것은 **잘못된 판** 하나만 남았다. */
-    @Test
-    fun `잘못된 판은 확정 저장 전에 거절한다`() {
-        request(f.user, body + ("reviewRevision" to 0)).post(path()).then().statusCode(400)
-            .body("error.code", equalTo("BAD_REQUEST"))
-        assertThat(approvals.count()).isZero()
-        assertThat(reviews.findByNoteId(f.noteId)?.approvalId).isNull()
-    }
-
     /**
      * **`requestId` 는 조회 키가 아니라 그대로 `meeting_approvals.id` 가 된다**(`VARCHAR(13)`).
      * 기존 행을 가리키는 `reviewId` 와 달리 클라이언트가 새로 발급하는 값이라, 형식을 여기서

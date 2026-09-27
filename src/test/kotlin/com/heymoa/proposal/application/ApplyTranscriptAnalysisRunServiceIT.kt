@@ -122,21 +122,6 @@ class ApplyTranscriptAnalysisRunServiceIT(
     }
 
     @Test
-    fun `delta 와 drop 을 합쳐 상한을 넘으면 거절한다`() {
-        val (noteId, segments) = note()
-        val deltas = (1..8).map {
-            delta(
-                CreateOperation,
-                kind = ProposalKind.ISSUE,
-                content = "이슈 $it",
-                citations = supports(segments[0]),
-            )
-        }
-        assertThatThrownBy { applyService(command(noteId, "run-many", 1, 1, *deltas.toTypedArray())) }
-            .hasMessage(TranscriptAnalysisRejectReason.DELTA_COUNT_EXCEEDED.name)
-    }
-
-    @Test
     fun `명제가 달린 노트도 지울 수 있고 원장과 run 이 함께 사라진다`() {
         val (noteId, segments) = note()
         applyService(

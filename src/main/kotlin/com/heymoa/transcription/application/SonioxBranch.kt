@@ -40,6 +40,7 @@ class SonioxBranch(
     private val metrics: TranscriptionMetrics,
     private val listener: Listener,
     private val nanoTime: () -> Long = System::nanoTime,
+    private val pollMillis: Long = POLL_MILLIS,
 ) {
     interface Listener {
         /** 캡처 위치를 회의 축 ms 로. */
@@ -161,13 +162,13 @@ class SonioxBranch(
                 // 끝내는 중이어도 백오프 중이 아니면 한 번은 열어 꼬리를 전사한다
                 if (finishing && (queue.isEmpty() || nextConnectAtNanos > nanoTime())) return
                 if (queue.isEmpty()) {
-                    queue.pollFirst(POLL_MILLIS, TimeUnit.MILLISECONDS)?.let(queue::addFirst)
+                    queue.pollFirst(pollMillis, TimeUnit.MILLISECONDS)?.let(queue::addFirst)
                     continue
                 }
                 trimToCatchUp()
                 val wait = nextConnectAtNanos - nanoTime()
                 if (wait > 0) {
-                    Thread.sleep(minOf(TimeUnit.NANOSECONDS.toMillis(wait) + 1, POLL_MILLIS))
+                    Thread.sleep(minOf(TimeUnit.NANOSECONDS.toMillis(wait) + 1, pollMillis))
                     continue
                 }
                 openStream()
@@ -181,7 +182,7 @@ class SonioxBranch(
                 finishStream(current)
                 return
             }
-            val frame = queue.pollFirst(POLL_MILLIS, TimeUnit.MILLISECONDS)
+            val frame = queue.pollFirst(pollMillis, TimeUnit.MILLISECONDS)
             if (frame == null) {
                 keepaliveIfIdle(current)
                 continue
