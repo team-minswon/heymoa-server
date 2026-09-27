@@ -277,7 +277,11 @@ diarization:
   tmp-dir: ${DIARIZATION_TMP_DIR:/var/tmp/diarization}
   # 조립 최장 시간보다 넉넉해야 한다. 짧으면 멀쩡히 돌고 있는 조립을 둘이 한다
   lease-duration: 15m
+  # 회의 종료 뒤 잡을 집기까지의 대기 상한. 1분일 때 운영 대기가 10~49초였다 (APP-734).
+  # 집기는 idx_diarization_jobs_pickup 을 타는 SKIP LOCKED LIMIT 1 이라 인스턴스 둘 × 분당 6회도 가볍다
+  assemble-interval: 10s
   watchdog:
+    # 복구 주기. 잡마다 업체를 조회하므로 조립 주기를 따라 줄이지 않는다
     interval: 1m
     # 제출하고 이만큼 지나도록 webhook 이 안 오면 조회로 주워 온다
     poll-after: 10m

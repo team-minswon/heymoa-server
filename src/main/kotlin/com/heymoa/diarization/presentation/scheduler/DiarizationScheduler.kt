@@ -15,16 +15,16 @@ class DiarizationScheduler(
      * **한 주기에 하나만 집는다.** 여럿을 돌리면 조립 하나가 몇 분인데 그동안 스케줄러
      * 스레드가 묶이고, 다음 주기가 밀려 lease 갱신까지 늦어진다.
      */
-    @Scheduled(fixedDelayString = "\${diarization.watchdog.interval:PT1M}")
+    @Scheduled(fixedDelayString = "\${diarization.assemble-interval}")
     fun run() {
         assembleDiarizationJob()
     }
 
     /**
-     * webhook 이 유실된 잡을 조회로 줍는다. 조립과 **주기를 나누지 않는다** — 둘 다 가볍고,
-     * 나누면 설정이 하나 더 늘면서 「어느 쪽이 안 도는가」를 가리기만 어려워진다.
+     * webhook 이 유실된 잡을 조회로 줍는다. 조립과 **주기가 다르다** — 이쪽은 잡마다 업체를
+     * 조회해서, 조립 주기를 따라가면 업체 호출이 그만큼 늘어난다 (APP-734).
      */
-    @Scheduled(fixedDelayString = "\${diarization.watchdog.interval:PT1M}")
+    @Scheduled(fixedDelayString = "\${diarization.watchdog.interval}")
     fun recover() {
         recoverStaleDiarizationJobs()
     }
