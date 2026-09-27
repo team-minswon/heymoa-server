@@ -2257,6 +2257,70 @@ class TranscriptionStreamHandlerTest :
                 verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 12_800, 0, "오늘 회의는 다음") }
             }
 
+            // codex 5차 #1. 확정을 청한 뒤 `<end>` 와 다음 말이 오면 마지막 어절을 앞 발화에서 찾아 「문장」을 양쪽 다 버렸다
+            it("확정을 청한 뒤 `<end>` 가 끼면 앞 발화의 어절에서 자르지 않는다") {
+                val fixture = fixture(waits = endpointWaits(Duration.ofMillis(300)))
+                fixture.attach()
+                every { fixture.connection.finalize() } answers {
+                    fixture.onProvider.captured(
+                        SonioxRealtimeTranscriptionEvent.Tokens(
+                            listOf(token(" 문장", 300, 600), end(600), token("다음말", 700, 900), fin(900)),
+                        ),
+                    )
+                }
+                fixture.finishWith(token(" 뒤", 900, 1_000))
+                (0..9).forEach { fixture.frame(it) }
+                verify(timeout = 1_000, exactly = 10) { fixture.connection.sendAudio(any()) }
+                fixture.onProvider.captured(SonioxRealtimeTranscriptionEvent.Tokens(listOf(token("첫", 0, 300))))
+
+                fixture.handler.drainAll()
+
+                fixture.persistedTexts() shouldContainExactly listOf("첫 문장", "다음말")
+                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 14_400, 11_200, "첫 문장다음말") }
+            }
+
+            // codex 5차 #2. 길이 0 으로 찍힌 마지막 어절은 옛 서버가 버리는데 끝 글자에 들어가 새 서버도 뗐다
+            it("확정을 청해 뗀 마지막 어절은 넘기는 끝 글자에 넣지 않는다") {
+                val fixture = fixture(waits = endpointWaits(Duration.ofMillis(300)))
+                fixture.attach()
+                every { fixture.connection.finalize() } answers {
+                    fixture.onProvider.captured(
+                        SonioxRealtimeTranscriptionEvent.Tokens(listOf(token(" 내년", 600, 600), fin(600))),
+                    )
+                }
+                fixture.finishWith(token(" 뒤", 900, 1_000))
+                (0..9).forEach { fixture.frame(it) }
+                verify(timeout = 1_000, exactly = 10) { fixture.connection.sendAudio(any()) }
+                fixture.onProvider.captured(
+                    SonioxRealtimeTranscriptionEvent.Tokens(listOf(token("오늘", 0, 300), token(" 회의", 300, 600))),
+                )
+
+                fixture.handler.drainAll()
+
+                fixture.persistedTexts() shouldContainExactly listOf("오늘 회의")
+                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 9_600, 0, "오늘 회의") }
+            }
+
+            // codex 5차 #3. 어절 경계가 없어 확정 끝에서 자를 때 그 뒤 온 다음 말까지 옛 서버가 남겨 새 서버와 두 번 적혔다
+            it("확정 끝에서 자르면 그 뒤에 온 말은 남기지 않는다") {
+                val fixture = fixture(waits = endpointWaits(Duration.ofMillis(300)))
+                fixture.attach()
+                every { fixture.connection.finalize() } answers {
+                    fixture.onProvider.captured(
+                        SonioxRealtimeTranscriptionEvent.Tokens(listOf(fin(400), token(" 새말", 600, 800), end(800))),
+                    )
+                }
+                fixture.finishWith(token(" 뒤", 900, 1_000))
+                (0..9).forEach { fixture.frame(it) }
+                verify(timeout = 1_000, exactly = 10) { fixture.connection.sendAudio(any()) }
+                fixture.onProvider.captured(SonioxRealtimeTranscriptionEvent.Tokens(listOf(token("안녕", 0, 400))))
+
+                fixture.handler.drainAll()
+
+                fixture.persistedTexts() shouldContainExactly listOf("안녕")
+                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 6_400, 0, "안녕") }
+            }
+
             // 자른 자리를 못 남기면 새 서버는 그 뒤를 다시 전사하지 않는다. 그때 옛 서버까지 버리면 글자가 빈다
             it("자른 자리를 세션에 못 남기면 자르지 않고 지금처럼 끝까지 남긴다") {
                 val fixture = fixture(waits = endpointWaits(Duration.ofMillis(500)))

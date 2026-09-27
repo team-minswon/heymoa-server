@@ -1311,20 +1311,29 @@ class TranscriptionStreamHandler(
                 finalizeEnd != null -> finalizeStartMs
                 else -> utteranceStartMs ?: lastUtteranceStartMs
             }
-            val fromMs = maxOf(end - MAX_CONTEXT_MS, start ?: Long.MIN_VALUE)
+            // 앞 문맥이 E 뒤에서 시작하면 그 사이를 양쪽 다 안 남긴다
+            val fromMs = maxOf(end - MAX_CONTEXT_MS, start ?: Long.MIN_VALUE).coerceAtMost(end)
+            // `<end>` 뒤에 이미 온 다음 말만 거른다. `<end>` 앞 확정은 E 에 길이 0 으로 찍힌 끝 음절까지 전부 남긴다.
+            // 억지로 확정한 마지막 어절은 새 서버가 앞 문맥과 함께 다시 듣는다
+            val keepBefore = when {
+                endpointEnd != null -> afterEndpointStartMs
+                finalizeEnd != null -> finalizeNextStartMs
+                else -> null
+            }
             fun samplesOf(ms: Long) =
                 origin + MeetingAxis.toCaptureSamples(ms, CaptureContract.SAMPLE_RATE, noteOffsetMs)
             val cutSamples = samplesOf(end)
             if (captureEndSamples - cutSamples > MAX_REPLAY_SAMPLES) return null
             val fromSamples = samplesOf(fromMs)
-            val tail = recentFinals.filter { it.third <= end }.joinToString("") { it.first }.takeLast(CUT_TAIL_CHARS)
+            // 옛 서버가 실제로 남기는 말만 넘긴다. 버린 말이 들면 새 서버가 다시 들은 그 말을 뗀다
+            val tail = recentFinals
+                .filter { it.third <= end && (keepBefore == null || it.second < keepBefore) }
+                .joinToString("") { it.first }
+                .takeLast(CUT_TAIL_CHARS)
             if (!recordCut(cutSamples, fromSamples, tail.ifEmpty { null })) return null
             replayFromSamples = fromSamples
             frozen = true
-            // `<end>` 뒤에 이미 온 다음 말만 거른다. `<end>` 앞 확정은 E 에 길이 0 으로 찍힌 끝 음절까지 전부 남긴다
-            if (endpointEnd != null) cutMs = afterEndpointStartMs
-            // 억지로 확정한 마지막 어절은 새 서버가 앞 문맥과 함께 다시 듣는다
-            if (finalizeEnd != null) cutMs = finalizeNextStartMs
+            cutMs = keepBefore
             return cutSamples
         }
 
@@ -1380,12 +1389,19 @@ class TranscriptionStreamHandler(
         private fun noteFinalized() {
             val latch = finalized ?: return
             if (endpointCutMs != null || finalizeCutMs != null) return
-            val lastWord = recentFinals.indexOfLast { it.first.firstOrNull()?.isWhitespace() == true }
+            // 청한 뒤 `<end>` 가 끼었으면 앞 발화는 쉼에서 맺었다. 억지로 확정한 어절은 지금 발화에서만 찾는다
+            val current = utteranceStartMs
+            val lastWord = if (current == null) {
+                -1
+            } else {
+                recentFinals.indexOfLast { it.first.firstOrNull()?.isWhitespace() == true && it.second > current }
+            }
             if (lastWord >= 1) {
                 finalizeCutMs = recentFinals[lastWord - 1].third
                 finalizeNextStartMs = recentFinals[lastWord].second
             } else {
                 finalizeCutMs = lastFinalEndMs
+                finalizeNextStartMs = lastFinalEndMs
             }
             finalizeStartMs = utteranceStartMs ?: lastUtteranceStartMs
             latch.countDown()
