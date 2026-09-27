@@ -909,6 +909,9 @@ class TranscriptionStreamHandler(
         private var utteranceStartMs: Long? = null
         private var lastUtteranceStartMs: Long? = null
 
+        /** 최근 확정 토큰(글자, 끝). 자른 자리까지 낸 끝 글자를 다음 부착에 넘긴다. */
+        private val recentFinals = ArrayDeque<Pair<String, Long>>()
+
         /** 드레인이 `<end>` 를 기다리는 동안 온 `<end>` 직전의 [lastFinalEndMs]. 그 뒤로 이미 다음 말이 시작됐을 수 있다. */
         private var endpointCutMs: Long? = null
         private var endpointStartMs: Long? = null
@@ -1091,7 +1094,7 @@ class TranscriptionStreamHandler(
             }
             val readMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
             val parts = if (cause == null) replayTail.zip(read.get().getOrThrow()) else emptyList()
-            if (parts.isNotEmpty()) branch.lock.withLock { firstUtterance = mutableListOf() }
+            if (parts.isNotEmpty() && tailText.isNotEmpty()) branch.lock.withLock { overlap = mutableListOf() }
             synchronized(held) {
                 parts.forEach { (part, audio) -> offerReplay(part.captureStartSamples, audio) }
                 replaying = false
@@ -1116,62 +1119,59 @@ class TranscriptionStreamHandler(
         }
 
         /**
-         * 다시 들려준 뒤 새 스트림의 첫 발화. 업체는 앞 문장 끝 음절을 옛 스트림에선 자른 자리 앞에, 앞 문맥과 함께 다시 들은 새
-         * 스트림에선 뒤에 찍어(겹쳐 듣기 1판, 6/6 이음매) 시각으로는 못 거른다. 그래서 자른 자리를 걸친 첫 발화는 `<end>` 까지
-         * 들었다가 통째로 버린다. 다만 숨이 짧으면 업체가 다음 문장 머리까지 한 발화로 묶는다 — 끝이 자른 자리에서
-         * [FIRST_UTTERANCE_MS] 넘게 가면 시각으로만 거른다. 다시 들려주지 못했으면 걸 것이 없다. [SonioxBranch.lock] 으로 잠근다.
+         * 다시 들려준 뒤 새 스트림이 자른 자리 뒤에 낸 첫 확정들. 업체는 앞 문장 끝 음절을 옛 스트림에선 자른 자리 앞에, 앞 문맥과
+         * 함께 다시 들은 새 스트림에선 뒤에 찍어(겹쳐 듣기 판 6/6) 시각으로는 못 거른다. 그래서 옛 서버가 낸 끝 글자와 대 본다 —
+         * 앞부분이 그 끝 글자의 접미와 겹치는 만큼만 떼고, 다르면 한 글자도 안 버린다. 다시 들려주지 못했으면 걸지 않는다.
+         * [SonioxBranch.lock] 으로 잠근다.
          */
-        private var firstUtterance: MutableList<SonioxRealtimeTranscriptionEvent.Token>? = null
+        private var overlap: MutableList<SonioxRealtimeTranscriptionEvent.Token>? = null
+        private val tailText = attached.drainCutTailText?.let(::comparable).orEmpty()
 
-        private fun gateFirstUtterance(
-            received: List<SonioxRealtimeTranscriptionEvent.Token>,
-            cutMs: Long,
-            toMeetingMs: (Long) -> Long,
+        private fun trimOverlap(
+            tokens: List<SonioxRealtimeTranscriptionEvent.Token>,
         ): List<SonioxRealtimeTranscriptionEvent.Token> {
-            val pending = firstUtterance ?: return received
-            for ((index, token) in received.withIndex()) {
-                if (token.isEndMarker) {
-                    if (pending.none { spanEndMs(it, toMeetingMs) > cutMs }) {
-                        pending.clear()
-                        continue
-                    }
-                    closeFirstUtterance(cutMs, toMeetingMs, whole = true)
-                    return received.drop(index + 1)
-                }
+            val pending = overlap ?: return tokens
+            for ((index, token) in tokens.withIndex()) {
+                if (token.isEndMarker && pending.isNotEmpty()) return settleOverlap("end") + tokens.drop(index)
                 if (token.isMarker || !token.isFinal) continue
-                // 자른 자리 앞에서 시작한 토큰 없이 뒤에서 시작하면 걸친 발화가 아니라 새 말이다
-                if (toMeetingMs(token.startMs) >= cutMs && pending.none { toMeetingMs(it.startMs) < cutMs }) {
-                    return closeFirstUtterance(cutMs, toMeetingMs, whole = false) + received.drop(index)
-                }
                 pending += token
-                if (spanEndMs(token, toMeetingMs) > cutMs + FIRST_UTTERANCE_MS) {
-                    return closeFirstUtterance(cutMs, toMeetingMs, whole = false) + received.drop(index + 1)
+                if (!overlapCanGrow(comparable(pending.joinToString("") { it.text }))) {
+                    return settleOverlap("diverged") + tokens.drop(index + 1)
                 }
             }
             return emptyList()
         }
 
-        /** [whole] 이면 든 토큰을 다 버리고, 아니면 돌려준다(뒤에서 시각으로 거른다). 버린 것을 남긴다. */
-        private fun closeFirstUtterance(
-            cutMs: Long,
-            toMeetingMs: (Long) -> Long,
-            whole: Boolean,
-        ): List<SonioxRealtimeTranscriptionEvent.Token> {
-            val pending = firstUtterance ?: return emptyList()
-            firstUtterance = null
-            val after = pending.filter { spanEndMs(it, toMeetingMs) > cutMs }
-            val dropped = if (whole) after else after.filter { toMeetingMs(it.startMs) < cutMs }
+        private fun overlapCanGrow(heard: String): Boolean =
+            (heard.length + 1..tailText.length).any { tailText.takeLast(it).startsWith(heard) }
+
+        /** 겹친 앞부분을 떼고 나머지를 돌려준다. 겹침이 토큰 한가운데서 끝나면 그 토큰은 남긴다. */
+        private fun settleOverlap(reason: String): List<SonioxRealtimeTranscriptionEvent.Token> {
+            val pending = overlap ?: return emptyList()
+            overlap = null
+            val heard = comparable(pending.joinToString("") { it.text })
+            val matched = (minOf(heard.length, tailText.length) downTo MIN_OVERLAP_CHARS)
+                .firstOrNull { heard.take(it) == tailText.takeLast(it) } ?: 0
+            var covered = 0
+            val dropped = if (matched == 0) {
+                emptyList()
+            } else {
+                pending.takeWhile {
+                    covered += comparable(it.text).length
+                    covered <= matched
+                }
+            }
             log.info(
-                "전사 이음매를 걸친 첫 발화를 거릅니다: sessionId={}, epoch={}, rule={}, droppedTokens={}, droppedMs={}, " +
-                    "firstEndAfterCutMs={}",
+                "전사 이음매에서 옛 서버와 겹친 글자를 뗍니다: sessionId={}, epoch={}, reason={}, droppedText={}, " +
+                    "droppedChars={}, heldTokens={}",
                 sessionId,
                 epoch,
-                if (whole) "utterance" else "time",
-                dropped.size,
-                dropped.sumOf { spanEndMs(it, toMeetingMs) - maxOf(toMeetingMs(it.startMs), cutMs) },
-                after.maxOfOrNull { spanEndMs(it, toMeetingMs) }?.minus(cutMs),
+                reason,
+                dropped.joinToString("") { it.text },
+                comparable(dropped.joinToString("") { it.text }).length,
+                pending.size,
             )
-            return if (whole) emptyList() else pending
+            return pending.drop(dropped.size)
         }
 
         private fun replayEndSamples(): Long =
@@ -1259,7 +1259,8 @@ class TranscriptionStreamHandler(
             val cutSamples = samplesOf(end)
             if (captureEndSamples - cutSamples > MAX_REPLAY_SAMPLES) return null
             val fromSamples = samplesOf(fromMs)
-            if (!recordCut(cutSamples, fromSamples)) return null
+            val tail = recentFinals.filter { it.second <= end }.joinToString("") { it.first }.takeLast(CUT_TAIL_CHARS)
+            if (!recordCut(cutSamples, fromSamples, tail.ifEmpty { null })) return null
             replayFromSamples = fromSamples
             frozen = true
             // `<end>` 뒤에 이미 온 다음 말만 거른다. `<end>` 앞 확정은 E 에 길이 0 으로 찍힌 끝 음절까지 전부 남긴다
@@ -1267,8 +1268,8 @@ class TranscriptionStreamHandler(
             return cutSamples
         }
 
-        private fun recordCut(samples: Long, fromSamples: Long): Boolean = try {
-            lifecycleHandler.recordDrainCut(sessionId, epoch, samples, fromSamples)
+        private fun recordCut(samples: Long, fromSamples: Long, tail: String?): Boolean = try {
+            lifecycleHandler.recordDrainCut(sessionId, epoch, samples, fromSamples, tail)
         } catch (exception: Exception) {
             log.warn(
                 "드레인이 자른 자리를 못 남겨 자르지 않고 넘깁니다: sessionId={}, epoch={}, exception={}",
@@ -1304,6 +1305,8 @@ class TranscriptionStreamHandler(
                 if (endpointCutMs != null) afterEndpointStartMs = minOf(afterEndpointStartMs ?: startMs, startMs)
                 if (utteranceStartMs == null) utteranceStartMs = startMs
                 lastFinalEndMs = spanEndMs(token, toMeetingMs)
+                recentFinals.addLast(token.text to spanEndMs(token, toMeetingMs))
+                if (recentFinals.size > CUT_TAIL_CHARS) recentFinals.removeFirst()
             }
         }
 
@@ -1482,11 +1485,9 @@ class TranscriptionStreamHandler(
                 droppedAfterCut += tokens.count { it.isFinal && !it.isMarker }
                 return
             }
-            // 앞 문맥으로 겹쳐 들은 소리다. 자른 자리 앞에서 시작한 말은 옛 서버가 이미 냈다 — 걸쳐도 버린다
+            // 앞 문맥으로 겹쳐 들은 소리 중 자른 자리 앞에서 끝난 말은 옛 서버가 들은 소리다. 걸친 말은 끝 글자와 대 본다
             val passed = replayCutMs?.let { cutMs ->
-                gateFirstUtterance(tokens, cutMs, toMeetingMs).filter {
-                    it.isMarker || toMeetingMs(it.startMs) >= cutMs
-                }
+                trimOverlap(tokens.filter { it.isMarker || spanEndMs(it, toMeetingMs) > cutMs })
             } ?: tokens
             if (passed.isEmpty()) return
             val waiting = endpoint
@@ -1531,12 +1532,8 @@ class TranscriptionStreamHandler(
             providerSentThrough[sessionId]?.filterKeys { it < epoch }?.values?.maxOrNull() ?: -1
 
         override fun onStreamEnded(toMeetingMs: (Long) -> Long) {
-            replayCutMs?.let { cutMs ->
-                closeFirstUtterance(cutMs, toMeetingMs, whole = false)
-                    .filter { toMeetingMs(it.startMs) >= cutMs }
-                    .takeIf { it.isNotEmpty() }
-                    ?.let { accumulator.accept(it, toMeetingMs).completed.forEach(::persist) }
-            }
+            settleOverlap("stream_end").takeIf { it.isNotEmpty() }
+                ?.let { accumulator.accept(it, toMeetingMs).completed.forEach(::persist) }
             // `<end>` 없이 끊긴 스트림의 확정 토큰을 옛 시계로 낸다. 버리면 이어 말한 사람의 말이 통째로 사라진다
             accumulator.drain(toMeetingMs)?.let(::persist)
         }
@@ -1710,8 +1707,16 @@ class TranscriptionStreamHandler(
          */
         const val MAX_CONTEXT_MS = 3_000L
 
-        /** 새 스트림의 첫 발화가 자른 자리 뒤로 이만큼 안에서 맺으면 앞 문장 끝이다. 넘으면 다음 문장 머리가 섞였을 수 있다. */
-        const val FIRST_UTTERANCE_MS = 1_500L
+        /** 옛 서버가 넘기는 끝 글자 수(원문). 새 스트림이 자른 자리 뒤에 다시 찍는 말끝은 한두 어절이다. */
+        const val CUT_TAIL_CHARS = 20
+
+        /** 이보다 짧게 겹치면 우연일 수 있어 안 뗀다 — 「다」로 끝난 뒤 「다음」 을 말하면 한 글자가 겹친다. */
+        const val MIN_OVERLAP_CHARS = 2
+
+        private val NOT_COMPARED = Regex("[\\s\\p{P}\\p{S}]")
+
+        /** 띄어쓰기·문장부호는 업체가 스트림마다 달리 붙인다. */
+        fun comparable(text: String): String = text.replace(NOT_COMPARED, "")
         const val MAX_CONTEXT_SAMPLES = MAX_CONTEXT_MS * CaptureContract.SAMPLE_RATE / 1_000
 
         /** 확정 지연을 잴 수 있는 창. 조각이 100ms 면 1분이다. 발화는 그보다 짧다. */

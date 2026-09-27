@@ -28,7 +28,7 @@ interface TranscriptionSessionRepository {
     fun fixCaptureOrigin(id: String, captureOriginSamples: Long): Long?
 
     /** [epoch] 가 주인인 ACTIVE 세션에만 드레인이 자른 자리와 다음 부착이 겹쳐 들을 첫 자리를 적는다. 적었으면 true. */
-    fun recordDrainCut(id: String, epoch: Int, cutSamples: Long, replayFromSamples: Long): Boolean
+    fun recordDrainCut(id: String, epoch: Int, cutSamples: Long, replayFromSamples: Long, tailText: String?): Boolean
 
     fun clearDrainCut(id: String)
 

@@ -101,9 +101,13 @@ class TranscriptionSession private constructor(
     var drainCutSamples: Long? = null
         protected set
 
-    /** [drainCutSamples] 부터 쉼을 찾을 폭의 끝. 같이 적고 같이 지운다. */
+    /** 다음 부착이 앞 문맥으로 다시 들을 첫 자리와, 옛 서버가 자른 자리까지 낸 끝 글자. 같이 적고 같이 지운다. */
     @Column(insertable = false, updatable = false)
     var drainReplayFromSamples: Long? = null
+        protected set
+
+    @Column(insertable = false, updatable = false)
+    var drainCutTailText: String? = null
         protected set
 
     /** 정상 종료 때 클라이언트가 준 값. 조각을 하나도 못 보냈으면 -1. */

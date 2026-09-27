@@ -226,18 +226,20 @@ class TranscriptionSessionLifecycleHandlerIT(
         }
         val cut = 48_000L + 8 * 1_600L
 
-        assertThat(handler.recordDrainCut(sessionId, 2, cut, cut - 8_000)).isFalse()
-        assertThat(handler.recordDrainCut(sessionId, 1, cut, cut - 8_000)).isTrue()
+        assertThat(handler.recordDrainCut(sessionId, 2, cut, cut - 8_000, "좋겠습니다.")).isFalse()
+        assertThat(handler.recordDrainCut(sessionId, 1, cut, cut - 8_000, "좋겠습니다.")).isTrue()
         val next = handler.attach(userId, sessionId, null)
         val after = handler.attach(userId, sessionId, null)
 
         assertThat(next.drainCutSamples).isEqualTo(cut)
         assertThat(next.drainReplayFromSamples).isEqualTo(cut - 8_000)
+        assertThat(next.drainCutTailText).isEqualTo("좋겠습니다.")
         assertThat(next.drainTail.map { Triple(it.source.firstChunkSeq, it.captureStartSamples, it.captureEndSamples) })
             .containsExactly(Triple(0, cut - 8_000, 64_000L), Triple(10, 64_000L, 80_000L))
         assertThat(next.drainTail.first().offsetSamples).isEqualTo(3 * 1_600L)
         assertThat(after.drainCutSamples).isNull()
         assertThat(after.drainReplayFromSamples).isNull()
+        assertThat(after.drainCutTailText).isNull()
         assertThat(after.drainTail).isEmpty()
     }
 

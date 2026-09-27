@@ -181,7 +181,7 @@ class TranscriptionStreamHandlerTest :
             every { lifecycle.complete(sessionId, any()) } returns true
             every { lifecycle.interrupt(any(), any(), any()) } just Runs
             every { lifecycle.closedReason(sessionId) } returns TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
-            every { lifecycle.recordDrainCut(sessionId, any(), any(), any()) } returns true
+            every { lifecycle.recordDrainCut(sessionId, any(), any(), any(), any()) } returns true
             // 행의 조건부 UPDATE 처럼 먼저 적은 값이 이기고, 진 쪽은 이긴 값을 돌려받는다
             val storedOrigin = java.util.concurrent.atomic.AtomicReference<Long?>()
             every { lifecycle.fixCaptureOrigin(sessionId, any()) } answers {
@@ -2110,7 +2110,7 @@ class TranscriptionStreamHandlerTest :
                 val fixture = fixture(waits = endpointWaits(Duration.ofSeconds(5)))
                 var recordedBeforeReattach: Boolean? = null
                 val sink = fixture.attach()
-                every { fixture.lifecycle.recordDrainCut(sessionId, 1, any(), any()) } answers {
+                every { fixture.lifecycle.recordDrainCut(sessionId, 1, any(), any(), any()) } answers {
                     recordedBeforeReattach = sink.all<TranscriptionStreamEvent.Reattach>().isEmpty()
                     true
                 }
@@ -2133,7 +2133,7 @@ class TranscriptionStreamHandlerTest :
                 sink.all<TranscriptionStreamEvent.Partial>().map { it.confirmedText + it.pendingText }
                     .none { "네" in it || "다음" in it || "머리" in it } shouldBe true
                 // 앞말 끝 400ms(원점이 0 이라 캡처 6,400)에서 자르고, 새 서버는 앞말의 시작부터 앞 문맥으로 듣는다
-                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 6_400, 0) }
+                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 6_400, 0, "앞말") }
                 recordedBeforeReattach shouldBe true
             }
 
@@ -2163,7 +2163,8 @@ class TranscriptionStreamHandlerTest :
 
                 fixture.persistedTexts() shouldContainExactly listOf("좋겠습니다.")
                 sink.all<TranscriptionStreamEvent.Final>().map { it.text } shouldContainExactly listOf("좋겠습니다.")
-                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 4_800, 0) }
+                // 새 서버가 다시 들은 끝 음절을 옛 서버가 낸 끝 글자와 대 보고 뗀다
+                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 4_800, 0, "좋겠습니다.") }
             }
 
             // APP-728 (e). 6초 안에 `<end>` 가 없으면(판 M1·M2) 바로 넘김처럼 발화 한가운데가 잘렸다. 마지막 확정 토큰 끝에서 자른다
@@ -2184,7 +2185,7 @@ class TranscriptionStreamHandlerTest :
                 fixture.persistedTexts() shouldContainExactly listOf("네", "앞")
                 sink.all<TranscriptionStreamEvent.Final>().map { it.text } shouldContainExactly listOf("네", "앞")
                 // 자른 자리가 든 발화의 시작(200ms)부터가 새 서버의 앞 문맥이다. 그 앞 발화까지는 안 간다
-                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 4_800, 3_200) }
+                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 4_800, 3_200, "네앞") }
             }
 
             // 겹쳐 듣기. 새 스트림이 앞 문맥 없이 첫 단어를 들으면 「새→세」처럼 달리 적었다(재현기 5판 모두 같은 자리)
@@ -2199,13 +2200,13 @@ class TranscriptionStreamHandlerTest :
 
                 fixture.handler.drainAll()
 
-                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 56_000, 8_000) }
+                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 56_000, 8_000, "긴말") }
             }
 
             // 자른 자리를 못 남기면 새 서버는 그 뒤를 다시 전사하지 않는다. 그때 옛 서버까지 버리면 글자가 빈다
             it("자른 자리를 세션에 못 남기면 자르지 않고 지금처럼 끝까지 남긴다") {
                 val fixture = fixture(waits = endpointWaits(Duration.ofMillis(500)))
-                every { fixture.lifecycle.recordDrainCut(sessionId, 1, any(), any()) } returns false
+                every { fixture.lifecycle.recordDrainCut(sessionId, 1, any(), any(), any()) } returns false
                 fixture.attach()
                 fixture.finishWith(token("뒤", 300, 500))
                 (0..9).forEach { fixture.frame(it) }
@@ -2236,7 +2237,7 @@ class TranscriptionStreamHandlerTest :
 
                 fixture.handler.drainAll()
 
-                verify(exactly = 0) { fixture.lifecycle.recordDrainCut(any(), any(), any(), any()) }
+                verify(exactly = 0) { fixture.lifecycle.recordDrainCut(any(), any(), any(), any(), any()) }
                 fixture.persistedTexts() shouldContainExactly listOf("앞뒤")
             }
         }
@@ -2307,6 +2308,7 @@ class TranscriptionStreamHandlerTest :
                 cutAt: Long = cut,
                 from: Long = cutAt,
                 respond: ((seq: Int, ms: Long) -> List<SonioxRealtimeTranscriptionEvent.Token>)? = null,
+                tail: String? = null,
                 readObject: () -> ByteArray,
             ): Replay {
                 val fixture = fixture(
@@ -2320,6 +2322,7 @@ class TranscriptionStreamHandlerTest :
                         captureOriginSamples = base,
                         drainCutSamples = cutAt,
                         drainReplayFromSamples = from,
+                        drainCutTailText = tail,
                         drainTail = listOf(AudioObject.Retained(stored, from, stored.captureEndSamples)),
                     ),
                 )
@@ -2414,11 +2417,11 @@ class TranscriptionStreamHandlerTest :
                     mapOf("f8" to 800L, "f9" to 900L, "f10" to 1_000L, "f11" to 1_100L)
             }
 
-            // 겹쳐 듣기. 새 스트림은 자른 자리 앞 소리부터 들어 앞 문맥을 얻는다. 그 앞은 옛 서버가 이미 냈으니 녹음 위치로 E 앞에서
-            // 시작한 토큰은 E 를 걸쳐도 버린다. 화면에도 안 낸다
-            it("앞 문맥으로 들은 토큰은 버리고 자른 자리 뒤에서 시작한 토큰만 낸다") {
+            // 겹쳐 듣기. 새 스트림은 자른 자리 앞 소리부터 들어 앞 문맥을 얻는다. E 앞에서 끝난 토큰은 옛 서버가 들은 소리라 버리고,
+            // E 를 걸친 f7 은 옛 서버가 낸 끝 글자와 같아서 버린다. 화면에도 안 낸다
+            it("앞 문맥으로 들은 토큰은 버리고, 자른 자리를 걸친 토큰은 옛 끝 글자와 같을 때만 버린다") {
                 val midFrame = base + 7 * 1_600L + 800
-                val replay = replay(cutAt = midFrame, from = base + 5 * 1_600L) { storedBytes }
+                val replay = replay(cutAt = midFrame, from = base + 5 * 1_600L, tail = "f6f7") { storedBytes }
                 val sink = replay.fixture.attach(
                     "socket-2",
                     report = ReconnectReport(ReconnectReason.SERVER_REATTACH, 200, 0),
@@ -2442,14 +2445,15 @@ class TranscriptionStreamHandlerTest :
 
             fun endAt(ms: Long) = spoken(SonioxRealtimeTranscriptionEvent.Token.END_MARKER, ms, ms)
 
+            val midFrame = base + 7 * 1_600L + 800
+
             // 겹쳐 듣기 1판(09-27 23:45). 새 스트림은 앞 문장을 다시 들으며 끝 음절을 자른 자리 뒤에 찍었다(「겠습니다」 43.0~43.1).
             // 옛 스트림은 같은 음절을 자른 자리 앞에 길이 0 으로 찍었다. 시각으로만 거르면 6/6 이음매에서 끝 음절이 두 번 적혔다
-            it("자른 자리를 걸친 첫 발화는 끝 음절이 자른 자리 뒤에 찍혀도 통째로 버린다") {
-                val midFrame = base + 7 * 1_600L + 800
-                val replay = replay(cutAt = midFrame, from = base + 5 * 1_600L, respond = { seq, ms ->
+            it("자른 자리 뒤에 다시 찍힌 끝 음절은 옛 서버가 낸 끝 글자와 같으면 뗀다") {
+                val replay = replay(cutAt = midFrame, from = base + 5 * 1_600L, tail = "좋겠습니다.", respond = { seq, ms ->
                     when (seq) {
                         5, 6 -> listOf(spoken("앞", ms))
-                        7 -> listOf(spoken("겠", ms, ms + 50), spoken("습니다", ms + 60, ms + 60))
+                        7 -> listOf(spoken("겠", ms, ms + 50), spoken("습니다.", ms + 60, ms + 60))
                         8 -> listOf(endAt(ms), spoken("f8", ms), endAt(ms + 100))
                         else -> listOf(spoken("f$seq", ms), endAt(ms + 100))
                     }
@@ -2461,30 +2465,88 @@ class TranscriptionStreamHandlerTest :
                 replay.live(10)
                 replay.live(11)
 
-                eventually { replay.heard.size == 7 }
                 eventually { replay.segments.size == 4 }
                 replay.segments.map { it.text } shouldContainExactly listOf("f8", "f9", "f10", "f11")
                 sink.all<TranscriptionStreamEvent.Partial>().map { it.confirmedText + it.pendingText }
                     .none { "습니다" in it || "앞" in it } shouldBe true
             }
 
-            // 숨이 짧으면 업체가 앞 문장 끝과 다음 문장 머리를 한 발화로 묶는다. 그걸 통째로 버리면 다음 말을 조용히 잃는다
-            it("첫 `<end>` 가 자른 자리에서 멀면 통째로 버리지 않고 자른 자리 뒤에서 시작한 토큰은 낸다") {
-                val midFrame = base + 7 * 1_600L + 800
-                val replay = replay(cutAt = midFrame, from = base + 5 * 1_600L, respond = { seq, ms ->
+            // 겹쳐 듣기 마지막 판 이음매 4·5. 숨이 짧으면 업체가 앞 문장 끝과 다음 문장 머리를 한 발화로 묶는다
+            it("한 발화로 묶여도 옛 끝 글자와 겹치는 앞부분만 떼고 다음 문장 머리는 낸다") {
+                val replay =
+                    replay(cutAt = midFrame, from = base + 5 * 1_600L, tail = "고쳐야 합니다.", respond = { seq, ms ->
+                        when (seq) {
+                            5, 6 -> listOf(spoken("고쳐", ms))
+                            7 -> listOf(spoken("야", ms, ms + 60), spoken(" 합니다.", ms + 70, ms + 70))
+                            8 -> listOf(spoken(" 37번", ms))
+                            11 -> listOf(spoken("f11", ms), endAt(ms + 100))
+                            else -> listOf(spoken("f$seq", ms))
+                        }
+                    }) { storedBytes }
+                replay.fixture.attach("socket-2", report = ReconnectReport(ReconnectReason.SERVER_REATTACH, 200, 0))
+                replay.live(10)
+                replay.live(11)
+
+                eventually { replay.segments.size == 1 }
+                replay.segments.single().text shouldBe "37번f9f10f11"
+                replay.segments.single().startedAtMs shouldBe 800L
+            }
+
+            // codex 2차 #1. 1.5초 안에 맺은 첫 발화를 통째로 버리면 섞인 짧은 새 말까지 조용히 사라졌다
+            it("첫 발화에 옛 끝 글자와 다른 짧은 새 말이 섞이면 버리지 않는다") {
+                val replay = replay(cutAt = midFrame, from = base + 5 * 1_600L, tail = "좋겠습니다.", respond = { seq, ms ->
                     when (seq) {
                         5, 6 -> listOf(spoken("앞", ms))
-                        7 -> listOf(spoken("끝", ms))
-                        30 -> listOf(spoken("f30", ms), endAt(ms + 100))
+                        7 -> listOf(spoken("겠", ms, ms + 50))
+                        8 -> listOf(spoken("네", ms), endAt(ms + 100))
+                        else -> listOf(spoken("f$seq", ms), endAt(ms + 100))
+                    }
+                }) { storedBytes }
+                replay.fixture.attach("socket-2", report = ReconnectReport(ReconnectReason.SERVER_REATTACH, 200, 0))
+                replay.live(10)
+                replay.live(11)
+
+                eventually { replay.segments.size == 4 }
+                replay.segments.map { it.text } shouldContainExactly listOf("네", "f9", "f10", "f11")
+            }
+
+            // codex 2차 #2. 자른 자리를 걸친 토큰을 시각으로 통째로 버리면 그 토큰의 자른 자리 뒤가 새 말일 때 사라졌다
+            it("자른 자리를 걸친 토큰이 옛 끝 글자와 다르면 버리지 않는다") {
+                val replay = replay(cutAt = midFrame, from = base + 5 * 1_600L, tail = "좋겠습니다.", respond = { seq, ms ->
+                    when (seq) {
+                        5, 6 -> listOf(spoken("앞", ms))
+                        7 -> listOf(spoken("어", ms + 40, ms + 90))
+                        8 -> listOf(endAt(ms), spoken("f8", ms), endAt(ms + 100))
+                        else -> listOf(spoken("f$seq", ms), endAt(ms + 100))
+                    }
+                }) { storedBytes }
+                replay.fixture.attach("socket-2", report = ReconnectReport(ReconnectReason.SERVER_REATTACH, 200, 0))
+                replay.live(10)
+                replay.live(11)
+
+                eventually { replay.segments.size == 5 }
+                replay.segments.map { it.text } shouldContainExactly listOf("어", "f8", "f9", "f10", "f11")
+            }
+
+            // codex 2차 #3. 첫 `<end>` 전에 스트림이 끝나면 든 토큰을 시각으로 풀어 끝 음절이 두 번 적혔다
+            it("첫 `<end>` 전에 스트림이 끝나도 겹친 끝 음절만 떼고 새 말은 남긴다") {
+                val replay = replay(cutAt = midFrame, from = base + 5 * 1_600L, tail = "좋겠습니다.", respond = { seq, ms ->
+                    when (seq) {
+                        5, 6 -> listOf(spoken("앞", ms))
+                        7 -> listOf(spoken("습니다.", ms + 60, ms + 60))
+                        8 -> listOf(spoken("새말", ms))
                         else -> listOf(spoken("f$seq", ms))
                     }
                 }) { storedBytes }
                 replay.fixture.attach("socket-2", report = ReconnectReport(ReconnectReason.SERVER_REATTACH, 200, 0))
-                (10..30).forEach { replay.live(it) }
+                replay.live(10)
+                replay.live(11)
+                eventually { replay.heard.size == 7 }
+
+                replay.fixture.handler.stop(sessionId, "socket-2", finalChunkSeq = 11)
 
                 eventually { replay.segments.size == 1 }
-                replay.segments.single().text shouldBe (8..30).joinToString("") { "f$it" }
-                replay.segments.single().startedAtMs shouldBe 800L
+                replay.segments.single().text shouldBe "새말f9f10f11"
             }
 
             // APP-728 (d). S3 가 안 되면 다시 전사 없이 지금처럼 붙는다. 옛 서버가 자른 뒤는 글자가 비므로 공백으로 알린다
