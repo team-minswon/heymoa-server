@@ -164,6 +164,25 @@ class MergedAudioAssemblerTest :
                 source.closed shouldBe source.opened
             }
 
+            it("기다리던 스레드가 인터럽트되면 기다리던 조각까지 끊는다") {
+                // 배포 종료가 스케줄러 스레드를 인터럽트하는 경우다
+                val source = SlowSource(objects, delayMs = { 5_000L })
+                val worker =
+                    Thread {
+                        runCatching { MergedAudioAssembler(source, PREFETCH).assemble(plan, ByteArrayOutputStream()) }
+                    }
+
+                val elapsed = measureTimeMillis {
+                    worker.start()
+                    Thread.sleep(100)
+                    worker.interrupt()
+                    worker.join(10_000)
+                }
+
+                elapsed shouldBeLessThan 2_000L
+                source.inFlight.get() shouldBe 0
+            }
+
             it("하나가 실패하면 그 예외가 올라오고 받던 것은 끊고 뒤는 안 연다") {
                 val source = SlowSource(
                     objects,

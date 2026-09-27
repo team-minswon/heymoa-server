@@ -45,11 +45,13 @@ class MergedAudioAssembler(private val source: MergedAudioSource, private val pr
                         val key = pieces[next++].s3Key
                         window.addLast(executor.submit<ByteArray> { source.open(key).use { it.readAllBytes() } })
                     }
+                    // 다 받은 뒤에 뺀다. 먼저 빼면 기다리다 인터럽트될 때 이 GET 이 취소 대상에서 빠진다
                     val bytes = try {
-                        window.removeFirst().get()
+                        window.first().get()
                     } catch (e: ExecutionException) {
                         throw e.cause ?: e
                     }
+                    window.removeFirst()
                     val from = piece.offsetSamples * BYTES_PER_SAMPLE
                     val until = from + piece.samples * BYTES_PER_SAMPLE
                     val objectBytes = copyRange(ByteArrayInputStream(bytes), sink, from, until)
