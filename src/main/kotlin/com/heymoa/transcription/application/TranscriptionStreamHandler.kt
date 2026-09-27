@@ -1208,6 +1208,10 @@ class TranscriptionStreamHandler(
             }
         }
 
+        /** 쉼을 찾을 폭의 끝. [cut] 이 남긴 값이다. 넘김 줄에 싣는다. */
+        var cutUntilSamples: Long? = null
+            private set
+
         /**
          * 드레인이 넘기기 전에 자른다(APP-728). 옛 부착은 여기까지 확정된 말만 남기고, 다음 부착은 자른 자리부터 S3 에서 다시 듣는다.
          *
@@ -1220,10 +1224,6 @@ class TranscriptionStreamHandler(
          * 세션에 남긴 뒤에만 자른다 — 다음 부착이 그 자리를 알아야 다시 듣는다. 다시 들을 꼬리가 상한을 넘거나 적재가 꺼졌거나 못
          * 남기면 자르지 않는다(지금처럼 넘긴다). 자른 자리(캡처 샘플)를 돌려준다.
          */
-        /** 쉼을 찾을 폭의 끝. [cut] 이 남긴 값이다. 넘김 줄에 싣는다. */
-        var cutUntilSamples: Long? = null
-            private set
-
         fun cut(): Long? = branch.lock.withLock {
             // 잠근 채 정하고 남긴다. 그 사이 온 확정이 옛 부착에도 남고 새 부착도 다시 들으면 두 번 적힌다
             val samples = decideCut()
