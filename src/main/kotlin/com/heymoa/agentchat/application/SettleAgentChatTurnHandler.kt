@@ -58,6 +58,10 @@ class SettleAgentChatTurnHandler(
         return requireNotNull(transactionTemplate.execute { tx -> settle(tx, chatId, turnId, frames, forced) })
     }
 
+    /** 스트림을 못 읽을 때(Valkey 다운). 행 없이 상태만 굳힌다 — 부분 답은 잃는다. */
+    fun settleUnread(chatId: String, turnId: String, forced: Forced): Boolean =
+        requireNotNull(transactionTemplate.execute { tx -> settle(tx, chatId, turnId, emptyList(), forced) })
+
     private fun settle(
         tx: TransactionStatus,
         chatId: String,

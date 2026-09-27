@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 1초 워치독. 안 끝난 턴마다 스트림 꼬리를 본다.
@@ -36,12 +37,17 @@ class FailStaleAgentChatTurnsService(
     @Volatile
     private var lastFailure: String? = null
 
+    /** 턴별로 마지막에 본 `max(꼬리, updated_at)`. 꼬리를 못 읽는 tick 에 이것으로 잰다. */
+    private val lastSeenByTurn = ConcurrentHashMap<String, Instant>()
+
     /** 굳힌 턴 수를 돌려준다. */
     operator fun invoke(): Int {
         val threshold = clock.instant().minus(STALE_WINDOW)
         var settled = 0
         var failure: String? = null
-        for (turn in turnRepository.findAllLive()) {
+        val live = turnRepository.findAllLive()
+        lastSeenByTurn.keys.retainAll(live.mapTo(HashSet()) { it.id })
+        for (turn in live) {
             // 한 턴의 실패가 tick 을 죽이면 나머지 턴이 영영 안 굳는다. 이 턴만 건너뛴다.
             runCatching { if (inspect(turn, threshold)) settled++ }
                 .onFailure { failure = it.javaClass.simpleName }
@@ -56,7 +62,19 @@ class FailStaleAgentChatTurnsService(
 
     private fun inspect(turn: AgentChatTurn, threshold: Instant): Boolean {
         val turnId = requireNotNull(turn.id)
-        val tail = reader.tail(turnId)
+        val tail = try {
+            reader.tail(turnId)
+        } catch (e: RuntimeException) {
+            // Valkey 가 죽으면 ai 도 못 쓴다 — 진행은 마지막으로 본 때 멈췄다. 막 뜬 인스턴스는 본 적이 없어 `updated_at` 만 쓴다.
+            val lastSeen = maxOf(lastSeenByTurn[turnId] ?: Instant.MIN, turn.updatedAt)
+            if (turn.status == AgentChatTurnStatus.IN_PROGRESS && lastSeen.isBefore(threshold) &&
+                timeOut(turn, unread = true)
+            ) {
+                log.warn("스트림을 못 읽어 마지막으로 본 시각으로 굳혔습니다: turnId={}, reason={}", turnId, e.javaClass.simpleName)
+                return true
+            }
+            throw e
+        }
         // 꼬리가 정하는 상태가 지금 상태면 이미 굳힌 것이다 — 승인 대기 턴의 꼬리가 그 카드인 경우.
         val terminal = tail?.let(TurnFrames::terminalStatusOf)
         if (terminal != null && terminal != turn.status) {
@@ -67,16 +85,23 @@ class FailStaleAgentChatTurnsService(
         if (tail != null && tail.name in SERVER_TERMINAL_EVENTS) return false
         // 승인 직후는 ai 가 첫 프레임을 쓰기 전이라 꼬리가 옛 카드다. 재개가 `updated_at` 을 찍으므로 둘 중 최근 것을 본다.
         val lastSeen = maxOf(tail?.at ?: Instant.MIN, turn.updatedAt)
-        if (lastSeen.isBefore(threshold)) {
-            if (!settleAgentChatTurnHandler.settle(turn.chatId, turnId, Forced.Failed(TurnFailureCode.TURN_TIMEOUT))) {
-                return false
-            }
-            // 정산이 커밋된 뒤다. 실패해도 DB 는 굳었다 — ai 만 몇 프레임 더 쓴다.
-            runCatching { writer.markCancelled(turnId) }
-                .onFailure { log.warn("취소 키를 못 세웠습니다: turnId={}, reason={}", turnId, it.javaClass.simpleName) }
-            return true
+        lastSeenByTurn[turnId] = lastSeen
+        return lastSeen.isBefore(threshold) && timeOut(turn, unread = false)
+    }
+
+    private fun timeOut(turn: AgentChatTurn, unread: Boolean): Boolean {
+        val turnId = requireNotNull(turn.id)
+        val forced = Forced.Failed(TurnFailureCode.TURN_TIMEOUT)
+        val settled = if (unread) {
+            settleAgentChatTurnHandler.settleUnread(turn.chatId, turnId, forced)
+        } else {
+            settleAgentChatTurnHandler.settle(turn.chatId, turnId, forced)
         }
-        return false
+        if (!settled) return false
+        // 정산이 커밋된 뒤다. 실패해도 DB 는 굳었다 — ai 만 몇 프레임 더 쓴다.
+        runCatching { writer.markCancelled(turnId) }
+            .onFailure { log.warn("취소 키를 못 세웠습니다: turnId={}, reason={}", turnId, it.javaClass.simpleName) }
+        return true
     }
 
     companion object {

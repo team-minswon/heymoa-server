@@ -4,19 +4,28 @@ import com.heymoa.agentchat.domain.AgentChatMessageRole
 import com.heymoa.agentchat.domain.AgentChatTurnStatus
 import com.heymoa.agentchat.domain.ToolApprovalStatus
 import com.heymoa.agentchat.domain.TurnFailureCode
+import com.heymoa.agentchat.infra.AgentChatMetrics
 import com.heymoa.agentchat.infra.persistence.AgentChatMessageJpaRepository
 import com.heymoa.agentchat.infra.persistence.ToolApprovalJpaRepository
+import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
+import com.heymoa.agentchat.infra.redis.AgentChatStreamWriter
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.AgentChatFrames
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.support.fixture.TurnStreams
+import com.heymoa.user.application.UserNameHandler
+import io.mockk.every
+import io.mockk.spyk
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.springframework.data.redis.RedisConnectionFailureException
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.transaction.support.TransactionTemplate
 import java.sql.Timestamp
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.Callable
@@ -37,7 +46,48 @@ class FailStaleAgentChatTurnsServiceIT(
     private val streams: TurnStreams,
     private val fixtures: Fixtures,
     private val jdbcTemplate: JdbcTemplate,
+    private val reader: AgentChatStreamReader,
+    private val writer: AgentChatStreamWriter,
+    private val agentChatRepository: AgentChatRepository,
+    private val userNameHandler: UserNameHandler,
+    private val toolApprovalEventHandler: ToolApprovalEventHandler,
+    private val turnRows: TurnRows,
+    private val appendAgentChatMessageHandler: AppendAgentChatMessageHandler,
+    private val payloads: AgentChatEventPayloads,
+    private val metrics: AgentChatMetrics,
+    private val clock: Clock,
+    private val transactionTemplate: TransactionTemplate,
 ) : AbstractIntegrationTest() {
+    private var valkeyDown = false
+
+    /** Valkey 가 죽으면 읽기도 쓰기도 던진다. 워치독과 정산 둘 다 같은 스트림을 본다. */
+    private val downableWatchdog: FailStaleAgentChatTurnsService by lazy {
+        fun down(): Nothing = throw RedisConnectionFailureException("Valkey 다운")
+        val downableReader = spyk(reader).also {
+            every { it.tail(any()) } answers { if (valkeyDown) down() else callOriginal() }
+            every { it.readAll(any()) } answers { if (valkeyDown) down() else callOriginal() }
+        }
+        val downableWriter = spyk(writer).also {
+            every { it.append(any(), any(), any()) } answers { if (valkeyDown) down() else callOriginal() }
+            every { it.markCancelled(any()) } answers { if (valkeyDown) down() else callOriginal() }
+        }
+        val settle = SettleAgentChatTurnHandler(
+            downableReader,
+            downableWriter,
+            turnRepository,
+            agentChatRepository,
+            userNameHandler,
+            toolApprovalEventHandler,
+            turnRows,
+            appendAgentChatMessageHandler,
+            payloads,
+            metrics,
+            clock,
+            transactionTemplate,
+        )
+        FailStaleAgentChatTurnsService(turnRepository, downableReader, downableWriter, settle, clock)
+    }
+
     private fun row(turnId: String) = requireNotNull(turnRepository.findById(turnId))
 
     private fun contents(chatId: String, role: AgentChatMessageRole) =
@@ -224,6 +274,46 @@ class FailStaleAgentChatTurnsServiceIT(
         assertThat(runConcurrently(tick, tick).sumOf { it.getOrThrow() }).isEqualTo(1)
         assertThat(messageJpaRepository.findAll().filter { it.chatId == chatId }.map { it.role })
             .containsExactly(AgentChatMessageRole.USER, AgentChatMessageRole.THINKING, AgentChatMessageRole.ASSISTANT)
+    }
+
+    /** 10 — ai 도 같은 Valkey 에 쓰므로 진행은 이미 멈췄다. 못 굳히면 화면이 끝없이 돈다. */
+    @Test
+    fun `Valkey 가 죽었고 updated_at 이 6분 전이면 타임아웃으로 굳힌다`() {
+        val (_, _, turnId) = fixtures.liveTurn()
+        touchUpdatedAt(turnId, ago(Duration.ofMinutes(6)))
+        valkeyDown = true
+
+        assertThat(downableWatchdog()).isEqualTo(1)
+
+        val settled = row(turnId)
+        assertThat(settled.status).isEqualTo(AgentChatTurnStatus.FAILED)
+        assertThat(settled.failureCode).isEqualTo(TurnFailureCode.TURN_TIMEOUT)
+    }
+
+    /** 11 */
+    @Test
+    fun `Valkey 가 죽었어도 updated_at 이 1분 전이면 그대로 둔다`() {
+        val (_, _, turnId) = fixtures.liveTurn()
+        touchUpdatedAt(turnId, ago(Duration.ofMinutes(1)))
+        valkeyDown = true
+
+        assertThat(downableWatchdog()).isZero()
+
+        assertThat(row(turnId).status).isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
+    }
+
+    /** 12 — `updated_at` 은 프레임이 흘러도 안 바뀐다. 오래 도는 정상 턴이 한 tick 끊김에 굳으면 안 된다. */
+    @Test
+    fun `꼬리가 1분 전인 걸 본 뒤 Valkey 가 끊기면 updated_at 이 7분 전이어도 그대로 둔다`() {
+        val (_, _, turnId) = fixtures.liveTurn()
+        touchUpdatedAt(turnId, ago(Duration.ofMinutes(7)))
+        streams.xaddAt(turnId, ago(Duration.ofMinutes(1)).toEpochMilli(), AgentChatFrames.token("안"))
+        assertThat(downableWatchdog()).isZero()
+        valkeyDown = true
+
+        assertThat(downableWatchdog()).isZero()
+
+        assertThat(row(turnId).status).isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
     }
 
     companion object {
