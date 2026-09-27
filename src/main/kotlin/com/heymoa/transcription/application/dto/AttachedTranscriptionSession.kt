@@ -1,5 +1,6 @@
 package com.heymoa.transcription.application.dto
 
+import com.heymoa.transcription.domain.AudioObject
 import java.time.Instant
 
 /**
@@ -21,4 +22,11 @@ data class AttachedTranscriptionSession(
     val transcribedThroughMs: Long? = null,
     /** 세션이 녹음을 시작한 시각. 지표가 부착이 아니라 세션 길이를 잰다. */
     val startedAt: Instant? = null,
+    /**
+     * 옛 서버가 드레인하며 자른 자리(캡처 위치, APP-728). 옛 서버는 이 뒤에 시작한 말을 안 남겼으므로 이 부착이 S3 에서
+     * [drainTail] 을 꺼내 업체에 먼저 들려준다. 붙을 때 행에서 지운다 — 한 부착만 쓴다.
+     */
+    val drainCutSamples: Long? = null,
+    /** [drainCutSamples] 부터 [durableThroughSeq] 까지 S3 에 있는 소리. 자른 자리에서 시작하게 잘라 둔다. */
+    val drainTail: List<AudioObject.Retained> = emptyList(),
 )

@@ -113,6 +113,15 @@ class AudioObject private constructor(
             objects.groupBy { it.transcriptionSessionId }.values.flatMap(::retainSession)
 
         /**
+         * [fromSamples] 부터 [throughSeq] 까지의 소리를 합본과 같은 규칙([retain])으로 고른다. [fromSamples] 에 걸친 구간은 거기서
+         * 자른다. 드레인이 자른 뒤를 새 부착이 다시 전사할 때 쓴다(APP-728).
+         */
+        fun tail(objects: List<AudioObject>, fromSamples: Long, throughSeq: Int): List<Retained> =
+            retain(objects.filter { it.firstChunkSeq <= throughSeq })
+                .filter { it.captureEndSamples > fromSamples }
+                .map { if (it.captureStartSamples < fromSamples) it.copy(captureStartSamples = fromSamples) else it }
+
+        /**
          * 봉인이 세는 두 길이. 소리가 있는 샘플(겹침은 한 번)과 원점부터 끝 오브젝트 끝까지의 캡처 폭. 원점은 세션에 적힌
          * [captureOriginSamples] 이고, 없으면(APP-693 전 세션) 첫 오브젝트 시작이다. 첫 조각이 S3 에 안 남아도 전사는
          * 적힌 원점에서 셌으므로 폭도 거기서 재야 다음 세션이 이 세션의 발화와 안 겹친다.

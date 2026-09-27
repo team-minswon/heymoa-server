@@ -61,7 +61,8 @@ class SonioxBranch(
         fun onSent(chunkSeq: Int)
     }
 
-    private class Frame(val chunkSeq: Int, val captureSamples: Long, val audio: ByteArray)
+    /** [replay] 는 드레인이 자른 뒤를 S3 에서 꺼낸 소리다. 따라잡기로 버리지 않는다 — 버리면 그 말은 아무도 안 적는다. */
+    private class Frame(val chunkSeq: Int, val captureSamples: Long, val audio: ByteArray, val replay: Boolean)
 
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -109,9 +110,9 @@ class SonioxBranch(
     fun start() = thread.start()
 
     /** 막지 않는다. 끝내는 중이라 안 받았으면 false. */
-    fun offer(chunkSeq: Int, captureSamples: Long, audio: ByteArray): Boolean {
+    fun offer(chunkSeq: Int, captureSamples: Long, audio: ByteArray, replay: Boolean = false): Boolean {
         if (closing || finishing) return false
-        queue.add(Frame(chunkSeq, captureSamples, audio))
+        queue.add(Frame(chunkSeq, captureSamples, audio, replay))
         return true
     }
 
@@ -332,7 +333,7 @@ class SonioxBranch(
         val keepFrom = newest.captureSamples - CATCH_UP_SAMPLES
         while (true) {
             val oldest = queue.peekFirst() ?: break
-            if (oldest.captureSamples >= keepFrom) break
+            if (oldest.replay || oldest.captureSamples >= keepFrom) break
             trim(queue.pollFirst())
         }
     }

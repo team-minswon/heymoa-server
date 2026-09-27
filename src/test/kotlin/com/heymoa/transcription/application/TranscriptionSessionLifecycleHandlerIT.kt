@@ -202,6 +202,43 @@ class TranscriptionSessionLifecycleHandlerIT(
         assertThat(findSession(session).finalChunkSeq).isEqualTo(3)
     }
 
+    // APP-728. 옛 서버는 자른 뒤를 안 남긴다. 다음 부착이 그 자리를 알아야 S3 에서 다시 전사한다 — 한 번만
+    @Test
+    fun `드레인이 자른 자리는 주인일 때만 남고 다음 부착이 그 뒤 소리와 함께 한 번만 가져간다`() {
+        val fixture = saveStartedFixture()
+        val userId = requireNotNull(fixture.user.id)
+        val session = saveActiveSession(fixture.note, userId, attachedEpochs = 1)
+        val sessionId = requireNotNull(session.id)
+        listOf(0 to 9, 10 to 19).forEach { (first, last) ->
+            audioObjectJpaRepository.saveAndFlush(
+                AudioObject.create(
+                    transcriptionSessionId = sessionId,
+                    objectSeq = first,
+                    s3Key = "notes/n/sessions/$sessionId/1-$first.pcm",
+                    bytes = 32_000,
+                    checksum = "c",
+                    firstChunkSeq = first,
+                    lastChunkSeq = last,
+                    captureStartSamples = 48_000L + first * 1_600L,
+                    epoch = 1,
+                ),
+            )
+        }
+        val cut = 48_000L + 8 * 1_600L
+
+        assertThat(handler.recordDrainCut(sessionId, 2, cut)).isFalse()
+        assertThat(handler.recordDrainCut(sessionId, 1, cut)).isTrue()
+        val next = handler.attach(userId, sessionId, null)
+        val after = handler.attach(userId, sessionId, null)
+
+        assertThat(next.drainCutSamples).isEqualTo(cut)
+        assertThat(next.drainTail.map { Triple(it.source.firstChunkSeq, it.captureStartSamples, it.captureEndSamples) })
+            .containsExactly(Triple(0, cut, 64_000L), Triple(10, 64_000L, 80_000L))
+        assertThat(next.drainTail.first().offsetSamples).isEqualTo(8 * 1_600L)
+        assertThat(after.drainCutSamples).isNull()
+        assertThat(after.drainTail).isEmpty()
+    }
+
     /** 조각이 거꾸로 도착해 뒤쪽 오브젝트가 먼저 남을 수 있다. 빈칸 뒤를 확정이라 하면 브라우저가 빈칸을 지운다. */
     @Test
     fun `저장된 조각 끝은 앞에서부터 빈칸 없이 이어진 곳까지다`() {

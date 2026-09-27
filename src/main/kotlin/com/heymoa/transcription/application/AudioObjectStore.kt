@@ -22,6 +22,9 @@ interface AudioObjectStore {
     /** [prefix] 아래 오브젝트 전부. */
     fun list(prefix: String): List<Listed>
 
+    /** 오브젝트 전체. 없는 키면 던진다. */
+    fun read(key: String): ByteArray
+
     /** 올릴 때 실은 메타데이터([CHECKSUM_METADATA_KEY] 포함). 없는 키면 null. */
     fun metadata(key: String): Map<String, String>?
 

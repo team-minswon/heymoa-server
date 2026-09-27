@@ -181,6 +181,7 @@ class TranscriptionStreamHandlerTest :
             every { lifecycle.complete(sessionId, any()) } returns true
             every { lifecycle.interrupt(any(), any(), any()) } just Runs
             every { lifecycle.closedReason(sessionId) } returns TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
+            every { lifecycle.recordDrainCut(sessionId, any(), any()) } returns true
             // 행의 조건부 UPDATE 처럼 먼저 적은 값이 이기고, 진 쪽은 이긴 값을 돌려받는다
             val storedOrigin = java.util.concurrent.atomic.AtomicReference<Long?>()
             every { lifecycle.fixCaptureOrigin(sessionId, any()) } answers {
@@ -2083,6 +2084,113 @@ class TranscriptionStreamHandlerTest :
                 first.all<TranscriptionStreamEvent.Reattach>().size shouldBe 1
                 elapsedMs(startedAt) shouldBeLessThan 5_000L
             }
+
+            fun token(text: String, startMs: Long, endMs: Long, final: Boolean = true) =
+                SonioxRealtimeTranscriptionEvent.Token(text, startMs, endMs, final, null, null)
+
+            fun end(atMs: Long) = token(SonioxRealtimeTranscriptionEvent.Token.END_MARKER, atMs, atMs)
+
+            /** 업체는 finish 를 받으면 남은 소리를 마저 확정해 보내고 끝낸다. 그 확정이 다음 발화의 머리다. */
+            fun Fixture.finishWith(vararg tokens: SonioxRealtimeTranscriptionEvent.Token) {
+                every { connection.finish() } answers {
+                    onProvider.captured(SonioxRealtimeTranscriptionEvent.Tokens(tokens.toList()))
+                    onProvider.captured(SonioxRealtimeTranscriptionEvent.Finished)
+                }
+            }
+
+            fun Fixture.persistedTexts(): List<String> {
+                val commands = mutableListOf<PersistTranscriptSegmentCommand>()
+                verify(atLeast = 0) { persistence(capture(commands)) }
+                return commands.map { it.utterance.text }
+            }
+
+            // APP-728 (a). `<end>` 는 발화 끝 0.4~1.4초 뒤에 오고 flush 동안에도 옛 스트림이 소리를 듣는다. 그 창에 시작한 다음 발화의
+            // 머리가 옛 스트림에서 억지로 확정되고, 새 서버가 같은 머리를 다시 들어 두 번 적혔다(판 결과 7/8·6/6)
+            it("`<end>` 뒤에 시작한 다음 발화의 머리는 옛 서버가 남기지도 화면에 내지도 않고, 자른 자리를 넘기기 전에 세션에 남긴다") {
+                val fixture = fixture(waits = endpointWaits(Duration.ofSeconds(5)))
+                var recordedBeforeReattach: Boolean? = null
+                val sink = fixture.attach()
+                every { fixture.lifecycle.recordDrainCut(sessionId, 1, any()) } answers {
+                    recordedBeforeReattach = sink.all<TranscriptionStreamEvent.Reattach>().isEmpty()
+                    true
+                }
+                fixture.finishWith(token("머리", 600, 800))
+                (0..9).forEach { fixture.frame(it) }
+                verify(timeout = 1_000, exactly = 10) { fixture.connection.sendAudio(any()) }
+
+                val draining = Thread.ofVirtual().start { fixture.handler.drainAll() }
+                Thread.sleep(300)
+                fixture.onProvider.captured(
+                    SonioxRealtimeTranscriptionEvent.Tokens(
+                        listOf(token("앞말", 0, 400), end(400), token("다음", 450, 600)),
+                    ),
+                )
+                draining.join(Duration.ofSeconds(10)) shouldBe true
+
+                fixture.persistedTexts() shouldContainExactly listOf("앞말")
+                sink.all<TranscriptionStreamEvent.Final>().map { it.text } shouldContainExactly listOf("앞말")
+                sink.all<TranscriptionStreamEvent.Partial>().map { it.confirmedText + it.pendingText }
+                    .none { "다음" in it || "머리" in it } shouldBe true
+                // 원점이 0 이라 400ms 가 캡처 6,400 샘플이다
+                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 6_400) }
+                recordedBeforeReattach shouldBe true
+            }
+
+            // APP-728 (e). 6초 안에 `<end>` 가 없으면(판 M1·M2) 바로 넘김처럼 발화 한가운데가 잘렸다. 마지막 확정 토큰 끝에서 자른다
+            it("`<end>` 없이 상한에서 넘겨도 마지막 확정 토큰 끝에서 자르고 그 뒤는 남기지 않는다") {
+                val fixture = fixture(waits = endpointWaits(Duration.ofMillis(500)))
+                val sink = fixture.attach()
+                fixture.finishWith(token("뒤", 300, 500))
+                (0..9).forEach { fixture.frame(it) }
+                verify(timeout = 1_000, exactly = 10) { fixture.connection.sendAudio(any()) }
+                fixture.onProvider.captured(
+                    SonioxRealtimeTranscriptionEvent.Tokens(listOf(token("앞", 0, 300), token("뒤", 300, 500, false))),
+                )
+
+                fixture.handler.drainAll()
+
+                fixture.persistedTexts() shouldContainExactly listOf("앞")
+                sink.all<TranscriptionStreamEvent.Final>().map { it.text } shouldContainExactly listOf("앞")
+                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 4_800) }
+            }
+
+            // 자른 자리를 못 남기면 새 서버는 그 뒤를 다시 전사하지 않는다. 그때 옛 서버까지 버리면 글자가 빈다
+            it("자른 자리를 세션에 못 남기면 자르지 않고 지금처럼 끝까지 남긴다") {
+                val fixture = fixture(waits = endpointWaits(Duration.ofMillis(500)))
+                every { fixture.lifecycle.recordDrainCut(sessionId, 1, any()) } returns false
+                fixture.attach()
+                fixture.finishWith(token("뒤", 300, 500))
+                (0..9).forEach { fixture.frame(it) }
+                verify(timeout = 1_000, exactly = 10) { fixture.connection.sendAudio(any()) }
+                fixture.onProvider.captured(
+                    SonioxRealtimeTranscriptionEvent.Tokens(listOf(token("앞", 0, 300), token("뒤", 300, 500, false))),
+                )
+
+                fixture.handler.drainAll()
+
+                fixture.persistedTexts() shouldContainExactly listOf("앞뒤")
+            }
+
+            // 다시 전사할 꼬리가 길면 새 서버는 건너뛴다. 옛 서버가 먼저 알고 자르지 않아야 글자가 안 빈다
+            it("마지막 확정 뒤로 받은 소리가 8초를 넘으면 자르지 않는다") {
+                val fixture = fixture(waits = endpointWaits(Duration.ofMillis(500)))
+                fixture.attach()
+                // 업체는 0.2초만 들었다. 앞 0.1초가 0번, 뒤 0.1초가 100번이다
+                fixture.finishWith(token("뒤", 100, 200))
+                // 따라잡기가 앞을 자르지 않게 하나씩 보낸다
+                fixture.frame(0)
+                verify(timeout = 1_000, exactly = 1) { fixture.connection.sendAudio(any()) }
+                fixture.frame(100)
+                verify(timeout = 1_000, exactly = 2) { fixture.connection.sendAudio(any()) }
+                fixture.onProvider.captured(
+                    SonioxRealtimeTranscriptionEvent.Tokens(listOf(token("앞", 0, 100), token("뒤", 100, 200, false))),
+                )
+
+                fixture.handler.drainAll()
+
+                verify(exactly = 0) { fixture.lifecycle.recordDrainCut(any(), any(), any()) }
+                fixture.persistedTexts() shouldContainExactly listOf("앞뒤")
+            }
         }
 
         describe("드레인과 겹친 부착은") {
@@ -2110,6 +2218,175 @@ class TranscriptionStreamHandlerTest :
 
                 eventually { sink.closed }
                 sink.all<TranscriptionStreamEvent.Reattach>().size shouldBe 1
+            }
+        }
+
+        describe("자른 자리가 있는 세션에 붙으면") {
+            val base = 480_000L
+            val cut = base + 8 * 1_600L
+
+            fun frameOf(seq: Int) = ByteArray(frameBytes).also {
+                it[0] = (seq shr 8).toByte()
+                it[1] = seq.toByte()
+            }
+
+            fun seqOf(audio: ByteArray) = ((audio[0].toInt() and 0xFF) shl 8) or (audio[1].toInt() and 0xFF)
+
+            // 옛 서버가 0..9 를 한 오브젝트로 올렸고 8 의 시작에서 잘랐다
+            val stored = AudioObject.create(
+                transcriptionSessionId = sessionId,
+                objectSeq = 0,
+                s3Key = "notes/n/sessions/s/1-0.pcm",
+                bytes = 10L * frameBytes,
+                checksum = "c",
+                firstChunkSeq = 0,
+                lastChunkSeq = 9,
+                captureStartSamples = base,
+                epoch = 1,
+            )
+            val storedBytes = (0..9).map(::frameOf).reduce(ByteArray::plus)
+
+            class Replay(val fixture: Fixture) {
+                val heard = CopyOnWriteArrayList<Int>()
+                val segments = CopyOnWriteArrayList<com.heymoa.transcription.domain.UtteranceAccumulator.Utterance>()
+
+                fun live(seq: Int) =
+                    fixture.handler.receiveAudio(sessionId, "socket-2", seq, base + seq * 1_600L, frameOf(seq))
+            }
+
+            fun replay(waits: TranscriptionWaits = periodsShortened, readObject: () -> ByteArray): Replay {
+                val fixture = fixture(
+                    waits = waits,
+                    attached = AttachedTranscriptionSession(
+                        sessionId,
+                        noteId,
+                        epoch = 2,
+                        noteOffsetMs = 0,
+                        durableThroughSeq = 9,
+                        captureOriginSamples = base,
+                        drainCutSamples = cut,
+                        drainTail = listOf(AudioObject.Retained(stored, cut, stored.captureEndSamples)),
+                    ),
+                )
+                val replay = Replay(fixture)
+                every { fixture.ingest.readObject(stored.s3Key) } answers { readObject() }
+                every { fixture.persistence(any()) } answers {
+                    val command = firstArg<PersistTranscriptSegmentCommand>()
+                    replay.segments += command.utterance
+                    TranscriptSegmentResult(
+                        "0HZX2K7M9Q4A1",
+                        command.sessionId,
+                        1,
+                        command.utterance.text,
+                        command.utterance.startedAtMs,
+                        command.utterance.endedAtMs,
+                    )
+                }
+                // 업체는 이 스트림이 받은 바이트로 시각을 센다. 조각마다 곧바로 확정한다
+                every { fixture.client.connect(any(), any(), any()) } answers {
+                    val respond = thirdArg<(SonioxRealtimeTranscriptionEvent) -> Unit>()
+                    var received = 0L
+                    mockk<SonioxRealtimeTranscriptionConnection>(relaxed = true).also { connection ->
+                        every { connection.sendAudio(any()) } answers {
+                            val audio = firstArg<ByteArray>()
+                            val ms = received / 32
+                            received += audio.size
+                            replay.heard += seqOf(audio)
+                            respond(
+                                SonioxRealtimeTranscriptionEvent.Tokens(
+                                    listOf(
+                                        SonioxRealtimeTranscriptionEvent.Token(
+                                            "f${seqOf(audio)}",
+                                            ms,
+                                            ms + 100,
+                                            true,
+                                            null,
+                                            null,
+                                        ),
+                                        SonioxRealtimeTranscriptionEvent.Token(
+                                            SonioxRealtimeTranscriptionEvent.Token.END_MARKER,
+                                            ms + 100,
+                                            ms + 100,
+                                            true,
+                                            null,
+                                            null,
+                                        ),
+                                    ),
+                                ),
+                            )
+                        }
+                        every { connection.finish() } answers { respond(SonioxRealtimeTranscriptionEvent.Finished) }
+                    }
+                }
+                return replay
+            }
+
+            // APP-728 (b). 브라우저는 ACK 받은 조각을 지워 새 서버에 다시 안 보낸다. 자른 자리부터 durable 까지는 S3 에만 있다
+            it("S3 에서 자른 자리부터 durable 까지를 먼저 들려주고, 그 사이 온 브라우저 조각은 들었다가 뒤에 순서대로 보낸다") {
+                val s3 = CountDownLatch(1)
+                val replay = replay {
+                    s3.await(5, TimeUnit.SECONDS)
+                    storedBytes
+                }
+                val sink = replay.fixture.attach(
+                    "socket-2",
+                    report = ReconnectReport(ReconnectReason.SERVER_REATTACH, 200, 0),
+                )
+                // S3 를 기다리지 않고 붙는다 — 재부착 3초를 잡아먹지 않는다
+                sink.events.first() shouldBe
+                    TranscriptionStreamEvent.Connected(sessionId, epoch = 2, durableThroughSeq = 9)
+                replay.live(10)
+                replay.live(11)
+                Thread.sleep(200)
+                replay.heard shouldBe emptyList()
+
+                s3.countDown()
+
+                eventually { replay.heard.size == 4 }
+                replay.heard shouldContainExactly listOf(8, 9, 10, 11)
+                verify(exactly = 1) { replay.fixture.ingest.readObject(stored.s3Key) }
+            }
+
+            // APP-728 (c). 다시 들려준 소리도 스트림 시각이 0 부터다. 녹음 위치로 되짚어야 화자 구간·합본과 맞는다
+            it("다시 전사한 발화는 원래 녹음 위치의 회의 시각을 받는다") {
+                val replay = replay { storedBytes }
+                replay.fixture.attach("socket-2", report = ReconnectReport(ReconnectReason.SERVER_REATTACH, 200, 0))
+                replay.live(10)
+                replay.live(11)
+                eventually { replay.segments.size == 4 }
+
+                replay.segments.associate { it.text to it.startedAtMs } shouldBe
+                    mapOf("f8" to 800L, "f9" to 900L, "f10" to 1_000L, "f11" to 1_100L)
+            }
+
+            // APP-728 (d). S3 가 안 되면 다시 전사 없이 지금처럼 붙는다. 옛 서버가 자른 뒤는 글자가 비므로 공백으로 알린다
+            it("S3 에서 못 꺼내면 다시 전사 없이 브라우저 조각을 보내고 자른 자리부터 durable 까지를 NOT_SENT 로 남긴다") {
+                val replay = replay { throw IllegalStateException("S3 503") }
+                replay.fixture.attach("socket-2", report = ReconnectReport(ReconnectReason.SERVER_REATTACH, 200, 0))
+                replay.live(10)
+                replay.live(11)
+
+                eventually { replay.heard.size == 2 }
+                replay.heard shouldContainExactly listOf(10, 11)
+                replay.fixture.handler.renewLeases()
+                eventually { replay.fixture.gaps.isNotEmpty() }
+                replay.fixture.gaps.map { Triple(it.kind, it.startedAtMs, it.endedAtMs) } shouldContainExactly
+                    listOf(Triple(TranscriptGap.Kind.NOT_SENT, 800L, 1_000L))
+            }
+
+            it("S3 가 상한 안에 답하지 않으면 기다리지 않고 브라우저 조각을 보낸다") {
+                val replay = replay(periodsShortened.copy(replayRead = Duration.ofMillis(300))) {
+                    Thread.sleep(3_000)
+                    storedBytes
+                }
+                replay.fixture.attach("socket-2", report = ReconnectReport(ReconnectReason.SERVER_REATTACH, 200, 0))
+                replay.live(10)
+                replay.live(11)
+
+                eventually(Duration.ofSeconds(2)) { replay.heard.size == 2 }
+                replay.heard shouldContainExactly listOf(10, 11)
+                Thread.sleep(3_000)
+                replay.heard shouldContainExactly listOf(10, 11)
             }
         }
 

@@ -73,15 +73,21 @@ class TranscriptionSessionLifecycleHandler(
             else -> throw TranscriptionSessionNotActiveException()
         }
         session.attach(clientInstanceId, now)
+        val objects = audioObjectRepository.findAllBySessionId(sessionId)
+        val durableThroughSeq = ChunkSeqCoverage.throughSeqOf(objects)
+        // 세션을 잠근 채 읽고 지운다. 다음 부착은 못 본다 — 다시 전사는 한 번이다
+        val drainCut = session.drainCutSamples?.also { sessionRepository.clearDrainCut(sessionId) }
         return AttachedTranscriptionSession(
             sessionId = sessionId,
             noteId = noteId,
             epoch = session.ownerEpoch,
             noteOffsetMs = session.noteOffsetMs ?: 0,
-            durableThroughSeq = ChunkSeqCoverage.throughSeqOf(audioObjectRepository.findAllBySessionId(sessionId)),
+            durableThroughSeq = durableThroughSeq,
             captureOriginSamples = captureOriginAtAttach(session),
             transcribedThroughMs = segmentRepository.maxEndedAtMs(sessionId),
             startedAt = session.startedAt,
+            drainCutSamples = drainCut,
+            drainTail = drainCut?.let { AudioObject.tail(objects, it, durableThroughSeq) }.orEmpty(),
         )
     }
 
@@ -323,6 +329,14 @@ class TranscriptionSessionLifecycleHandler(
     @Transactional
     fun fixCaptureOrigin(sessionId: String, candidate: Long): Long =
         sessionRepository.fixCaptureOrigin(sessionId, candidate) ?: throw TranscriptionSessionNotFoundException()
+
+    /**
+     * 드레인이 자른 자리를 남긴다(APP-728). [epoch] 가 아직 주인인 ACTIVE 세션에만 적는다 — 이미 밀렸으면 다음 부착이
+     * 자른 자리를 모르고 붙었을 수 있어, 부르는 쪽은 false 를 받고 자르지 않는다.
+     */
+    @Transactional
+    fun recordDrainCut(sessionId: String, epoch: Int, cutSamples: Long): Boolean =
+        sessionRepository.recordDrainCut(sessionId, epoch, cutSamples)
 
     /** 닫힌 세션의 종료 사유. 부착이 접힐 때 왜 접히는지 화면과 지표에 말하려고 읽는다. */
     @Transactional(readOnly = true)

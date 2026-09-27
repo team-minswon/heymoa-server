@@ -386,6 +386,8 @@ class EndMeetingServiceIT(
         override fun list(prefix: String) =
             objects.filterKeys { it.startsWith(prefix) }.map { AudioObjectStore.Listed(it.key, it.value.first) }
 
+        override fun read(key: String): ByteArray = error("회의 종료는 소리를 안 읽는다")
+
         override fun metadata(key: String) = objects[key]?.second
     }
 

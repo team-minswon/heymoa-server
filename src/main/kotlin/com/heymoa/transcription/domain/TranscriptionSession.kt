@@ -94,6 +94,13 @@ class TranscriptionSession private constructor(
     var captureOriginSamples: Long? = null
         protected set
 
+    /**
+     * 드레인이 자른 자리(APP-728). 다음 부착이 붙을 때 읽고 지운다. [captureOriginSamples] 와 같은 까닭으로 SQL 로만 쓴다.
+     */
+    @Column(insertable = false, updatable = false)
+    var drainCutSamples: Long? = null
+        protected set
+
     /** 정상 종료 때 클라이언트가 준 값. 조각을 하나도 못 보냈으면 -1. */
     @Column
     var finalChunkSeq: Int? = null

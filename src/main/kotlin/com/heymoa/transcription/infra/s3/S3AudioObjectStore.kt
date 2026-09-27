@@ -88,6 +88,11 @@ class S3AudioObjectStore(properties: TranscriptionProperties) : AudioObjectStore
             .map { AudioObjectStore.Listed(it.key(), it.size()) }
     }
 
+    override fun read(key: String): ByteArray {
+        val s3 = requireNotNull(client) { "적재가 꺼진 상태에서 오디오 오브젝트를 읽을 수 없습니다." }
+        return s3.getObjectAsBytes { it.bucket(bucket).key(key) }.asByteArray()
+    }
+
     override fun metadata(key: String): Map<String, String>? {
         val s3 = requireNotNull(client) { "적재가 꺼진 상태에서 오디오 오브젝트를 조회할 수 없습니다." }
         return try {

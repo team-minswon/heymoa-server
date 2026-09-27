@@ -10,6 +10,7 @@ import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
 import com.heymoa.transcription.application.dto.ReconnectReason
 import com.heymoa.transcription.application.dto.ReconnectReport
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
+import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.ChunkSeqCoverage
 import com.heymoa.transcription.domain.MeetingAxis
@@ -32,6 +33,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ThreadLocalRandom
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.withLock
 
 /**
@@ -139,6 +141,7 @@ class TranscriptionStreamHandler(
         }
         previous?.let(::supersede)
         attachment.start()
+        attachment.startReplay()
         // 드레인이 목록을 뜬 뒤에 맵에 들어왔으면 그 목록에 없다. 맵에 넣은 뒤에 보므로 둘 중 하나는 반드시 본다
         if (draining.get()) {
             drain(attachment)
@@ -457,6 +460,8 @@ class TranscriptionStreamHandler(
         val endpointStartedAt = System.nanoTime()
         val atEndpoint = !endpointWait.isZero && attachment.awaitEndpoint(endpointWait)
         val endpointWaitMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - endpointStartedAt)
+        // 드레인 표시 전에 자른다. 표시 뒤 조각은 S3 로 안 가니 받은 끝이 곧 durable 의 끝이다
+        val cutSamples = attachment.cut()
         // 끝날 때까지 맵에 둔다 — 올리는 동안 오는 조각을 받아 업체로 넘겨야 한다
         attachment.draining = true
         val flushStartedAt = System.nanoTime()
@@ -468,7 +473,7 @@ class TranscriptionStreamHandler(
         attachment.emit(event)
         log.info(
             "전사 부착을 다른 서버로 넘깁니다: sessionId={}, epoch={}, ackedThroughSeq={}, flushMs={}, spreadMs={}, " +
-                "atEndpoint={}, endpointWaitMs={}",
+                "atEndpoint={}, endpointWaitMs={}, cutSamples={}, tailMs={}",
             attachment.sessionId,
             attachment.epoch,
             attachment.durable?.ackedThroughSeq,
@@ -476,11 +481,22 @@ class TranscriptionStreamHandler(
             spreadMs,
             atEndpoint,
             endpointWaitMs,
+            cutSamples,
+            attachment.tailMs(cutSamples),
         )
         // 브라우저는 reattach 를 받자마자 이 소켓을 버린다. 그 뒤로 올 조각이 없으니 여기서 마무리한다
         attachment.finishProvider()
         attachments.remove(attachment.sessionId, attachment)
         attachment.flushPendingUtterances()
+        if (cutSamples != null) {
+            log.info(
+                "전사 이음매 뒤 말을 새 서버에 맡기고 버렸습니다: sessionId={}, epoch={}, cutSamples={}, droppedTokens={}",
+                attachment.sessionId,
+                attachment.epoch,
+                cutSamples,
+                attachment.droppedAfterCut(),
+            )
+        }
         attachment.sink.close()
         ended(attachment, EndCause.DRAIN)
         return flushedMs to spreadMs
@@ -777,6 +793,20 @@ class TranscriptionStreamHandler(
         var checkingOwner = false
             private set
 
+        /**
+         * 옛 서버가 자른 뒤 S3 에만 있는 소리(APP-728). 업체에 먼저 들려준다. 들려주기 전에 온 조각은 [awaitingReplay] 에 든다 —
+         * 뒤에 보내면 업체 시계가 캡처와 어긋나지 않고, 앞에 보내면 자른 뒤 말이 실시간보다 늦게 적혀 순서가 뒤집힌다.
+         * [held] 로 잠근다.
+         */
+        private val replayTail = attached.drainTail.takeIf {
+            audioIngestHandler.enabled &&
+                attached.captureOriginSamples != null
+        }
+            .orEmpty()
+        private val replayCutSamples = attached.drainCutSamples
+        private var replaying = replayTail.isNotEmpty()
+        private val awaitingReplay = ArrayList<HeldChunk>()
+
         /** 쉬다 다시 오기 전까지 받은 최대 번호. 그 뒤 조각은 닫힌 세션에 온 것이라 저장 여부를 따지지 않는다. */
         @Volatile
         var highestBeforeResume = durableThroughAtAttach
@@ -870,6 +900,17 @@ class TranscriptionStreamHandler(
         private val pendingUtterances = ArrayDeque<PendingUtterance>()
         var persistedSegmentCount = 0L
             private set
+
+        /** 마지막 확정 토큰의 끝(회의 축). 드레인이 자를 자리의 후보다. */
+        private var lastFinalEndMs: Long? = null
+
+        /** 드레인이 `<end>` 를 기다리는 동안 온 `<end>` 직전의 [lastFinalEndMs]. 그 뒤로 이미 다음 말이 시작됐을 수 있다. */
+        private var endpointCutMs: Long? = null
+        private var droppedAfterCut = 0
+
+        /** 자른 자리(회의 축). 세션에 남긴 뒤에만 선다. 이 뒤에 시작한 말은 새 부착이 S3 에서 다시 전사하므로 안 남긴다. */
+        @Volatile
+        private var cutMs: Long? = null
 
         fun start() {
             durable?.start()
@@ -972,13 +1013,25 @@ class TranscriptionStreamHandler(
                 return
             }
             synchronized(held) {
-                if (checkingOwner) held += chunk else offerToProvider(chunk)
+                when {
+                    checkingOwner -> held += chunk
+                    replaying -> awaitingReplay += chunk
+                    else -> offerToProvider(chunk)
+                }
             }
         }
 
         /** 갈래가 끝내는 중이라 안 받으면 그 소리는 S3 에만 있다. */
         private fun offerToProvider(chunk: HeldChunk) {
-            if (branch.offer(chunk.chunkSeq, chunk.captureSamples, chunk.audio)) return
+            if (branch.offer(
+                    chunk.chunkSeq,
+                    chunk.captureSamples,
+                    chunk.audio,
+                    chunk.chunkSeq == REPLAY_CHUNK_SEQ,
+                )
+            ) {
+                return
+            }
             val startMs = meetingMsOf(chunk.captureSamples)
             val endMs = meetingMsOf(chunk.captureSamples + MeetingAxis.samplesOf(chunk.audio.size.toLong()))
             onGap(TranscriptGap.Kind.NOT_SENT, startMs, endMs)
@@ -986,10 +1039,118 @@ class TranscriptionStreamHandler(
 
         /** 아직 주인이다. 든 조각을 받은 순서대로 보낸다. 잠근 채 보내야 뒤따라 온 조각이 앞지르지 않는다. */
         fun releaseHeld() = synchronized(held) {
-            held.forEach(::offerToProvider)
+            held.forEach { if (replaying) awaitingReplay += it else offerToProvider(it) }
             held.clear()
             checkingOwner = false
         }
+
+        /** 들려줄 것이 있으면 S3 에서 꺼낸다. 부착을 기다리게 하지 않는다 — 재부착 3초는 connected 까지다. */
+        fun startReplay() {
+            if (replayTail.isEmpty()) return
+            Thread.ofVirtual().name("transcription-replay-$sessionId").start(::replay)
+        }
+
+        private fun replay() {
+            val cut = checkNotNull(replayCutSamples)
+            val samples = replayTail.sumOf { it.samples }
+            val startedAt = System.nanoTime()
+            val read = AtomicReference<Result<List<ByteArray>>>()
+            val cause = if (samples > MAX_REPLAY_SAMPLES) {
+                "too_long"
+            } else {
+                val reader = Thread.ofVirtual().name("transcription-replay-read-$sessionId")
+                    .start { read.set(runCatching { replayTail.map(::readPart) }) }
+                when {
+                    !reader.join(waits.replayRead) -> "s3_slow"
+                    read.get().isFailure -> "s3_failed:${read.get().exceptionOrNull()?.javaClass?.simpleName}"
+                    else -> null
+                }
+            }
+            val readMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
+            synchronized(held) {
+                if (cause == null) {
+                    replayTail.zip(read.get().getOrThrow()).forEach { (part, audio) -> offerReplay(part, audio) }
+                }
+                replaying = false
+                awaitingReplay.forEach { if (checkingOwner) held += it else offerToProvider(it) }
+                awaitingReplay.clear()
+            }
+            if (cause == null) {
+                log.info(
+                    "전사 이음매 뒤를 S3 에서 다시 전사합니다: sessionId={}, epoch={}, cutSamples={}, replayMs={}, s3GetMs={}, " +
+                        "objectCount={}",
+                    sessionId,
+                    epoch,
+                    cut,
+                    MeetingAxis.msOf(samples),
+                    readMs,
+                    replayTail.size,
+                )
+                return
+            }
+            // 옛 서버는 자른 뒤를 안 남겼다. 소리는 S3 에 있으니 유실은 아니고 글자가 빈다
+            onGap(TranscriptGap.Kind.NOT_SENT, meetingMsOf(cut), meetingMsOf(replayTail.last().captureEndSamples))
+            log.warn(
+                "전사 이음매 뒤를 다시 전사하지 못해 공백으로 남깁니다: sessionId={}, epoch={}, cutSamples={}, replayMs={}, " +
+                    "s3GetMs={}, cause={}",
+                sessionId,
+                epoch,
+                cut,
+                MeetingAxis.msOf(samples),
+                readMs,
+                cause,
+            )
+        }
+
+        private fun readPart(part: AudioObject.Retained): ByteArray {
+            val audio = audioIngestHandler.readObject(part.source.s3Key)
+            val from = part.offsetSamples * CaptureContract.BYTES_PER_SAMPLE
+            val to = from + part.samples * CaptureContract.BYTES_PER_SAMPLE
+            if (audio.size < to) throw IllegalStateException("오디오 오브젝트가 행보다 짧습니다: key=${part.source.s3Key}")
+            return audio.copyOfRange(from.toInt(), to.toInt())
+        }
+
+        /** 조각 크기로 나눠 보낸다. 캡처가 이어지므로 업체 시계의 닻은 부분마다 하나다. */
+        private fun offerReplay(part: AudioObject.Retained, audio: ByteArray) {
+            for (offset in audio.indices step REPLAY_FRAME_BYTES) {
+                val frame = audio.copyOfRange(offset, minOf(offset + REPLAY_FRAME_BYTES, audio.size))
+                val capture = part.captureStartSamples + offset / CaptureContract.BYTES_PER_SAMPLE
+                offerToProvider(HeldChunk(REPLAY_CHUNK_SEQ, capture, frame, late = false))
+            }
+        }
+
+        /**
+         * 드레인이 넘기기 전에 자른다(APP-728). `<end>` 를 기다리다 왔으면 그 직전, 안 왔으면 지금까지의 마지막 확정 토큰 끝이다.
+         * 세션에 남긴 뒤에만 자른다 — 다음 부착이 그 자리를 알아야 S3 에서 다시 전사한다. 다시 전사할 꼬리가 상한을 넘거나
+         * 적재가 꺼졌거나 못 남기면 자르지 않는다(지금처럼 넘긴다). 자른 자리(캡처 샘플)를 돌려준다.
+         */
+        fun cut(): Long? {
+            if (durable == null) return null
+            val origin = captureOriginSamples ?: return null
+            val ms = branch.lock.withLock { endpointCutMs ?: lastFinalEndMs } ?: return null
+            val samples = origin + MeetingAxis.toCaptureSamples(ms, CaptureContract.SAMPLE_RATE, noteOffsetMs)
+            if (captureEndSamples - samples > MAX_REPLAY_SAMPLES) return null
+            val recorded = try {
+                lifecycleHandler.recordDrainCut(sessionId, epoch, samples)
+            } catch (exception: Exception) {
+                log.warn(
+                    "드레인이 자른 자리를 못 남겨 자르지 않고 넘깁니다: sessionId={}, epoch={}, exception={}",
+                    sessionId,
+                    epoch,
+                    exception.javaClass.simpleName,
+                )
+                false
+            }
+            if (!recorded) return null
+            cutMs = ms
+            return samples
+        }
+
+        fun tailMs(cutSamples: Long?): Long? = cutSamples?.let {
+            MeetingAxis.msOf((captureEndSamples - it).coerceAtLeast(0))
+        }
+
+        fun droppedAfterCut(): Int = branch.lock.withLock { droppedAfterCut }
 
         fun resolveOriginIfPending() {
             if (synchronized(held) { originPending }) startOriginResolver()
@@ -1089,7 +1250,7 @@ class TranscriptionStreamHandler(
         /** 원점을 정하는 중이면 든 조각이 업체로 갈 때까지 기다린다. 먼저 닫으면 갈래가 그 조각을 거절한다. */
         private fun awaitOrigin() {
             val deadline = System.nanoTime() + waits.originSettle.toNanos()
-            while ((fixingFirstOrigin || synchronized(held) { originPending }) &&
+            while ((fixingFirstOrigin || synchronized(held) { originPending || replaying }) &&
                 System.nanoTime() < deadline
             ) {
                 Thread.sleep(ORIGIN_POLL_MILLIS)
@@ -1102,6 +1263,12 @@ class TranscriptionStreamHandler(
         }
 
         fun elapsed(): Duration = Duration.ofNanos(System.nanoTime() - attachedAtNanos)
+
+        /** 발화 끝과 같은 셈이다([UtteranceAccumulator]). 끝은 배타적이라 마지막 1ms 가 속한 구간으로 되짚는다. */
+        private fun spanEndMs(token: SonioxRealtimeTranscriptionEvent.Token, toMeetingMs: (Long) -> Long): Long {
+            val start = toMeetingMs(token.startMs)
+            return if (token.endMs > token.startMs) maxOf(start, toMeetingMs(token.endMs - 1) + 1) else start
+        }
 
         /** 발화 끝 소리가 이 부착에 들어온 뒤 지금까지. 이 부착이 그 소리를 안 받았으면(옛 갈래의 발화) 잴 수 없다. */
         private fun finalLatency(endedAtMs: Long): Duration? {
@@ -1156,7 +1323,18 @@ class TranscriptionStreamHandler(
         }
 
         override fun onTokens(tokens: List<SonioxRealtimeTranscriptionEvent.Token>, toMeetingMs: (Long) -> Long) {
-            if (tokens.any { it.isEndMarker }) endpoint?.countDown()
+            val waiting = endpoint
+            for (token in tokens) {
+                when {
+                    token.isEndMarker -> if (waiting != null && endpointCutMs == null) endpointCutMs = lastFinalEndMs
+                    token.isFinal && !token.isMarker -> lastFinalEndMs = spanEndMs(token, toMeetingMs)
+                }
+            }
+            if (waiting != null && tokens.any { it.isEndMarker }) {
+                waiting.countDown()
+                // 드레인이 넘기러 간다. 이 응답에 따라온 다음 말의 머리를 화면에 내지 않는다
+                endpoint = null
+            }
             val result = accumulator.accept(tokens, toMeetingMs)
             if (result.discardedPartials > 0) {
                 // 되돌릴 수 없는 유실이라 ERROR 다. 평소에는 한 줄도 안 찍힌다
@@ -1215,7 +1393,11 @@ class TranscriptionStreamHandler(
             retryStoreOrigin()
         }
 
-        private fun persist(utterance: UtteranceAccumulator.Utterance) {
+        private fun persist(completed: UtteranceAccumulator.Utterance) {
+            val cut = cutMs
+            val utterance = if (cut == null) completed else completed.outside(listOf(cut..Long.MAX_VALUE))
+            droppedAfterCut += completed.tokens.size - (utterance?.tokens?.size ?: 0)
+            utterance ?: return
             val pending = PendingUtterance(activeUtteranceId, utterance, clock.instant())
             // 발화가 끝났으니 다음 발화는 새 id 다. 클라이언트가 이 id 의 final 을 받아야 partial 을 지운다
             activeUtteranceId = TSID.Factory.getTsid().toString()
@@ -1339,6 +1521,18 @@ class TranscriptionStreamHandler(
 
         const val ORIGIN_POLL_MILLIS = 20L
 
+        /**
+         * 드레인이 자른 뒤 다시 전사할 꼬리의 상한(APP-728). 업체는 몰아 보낸 소리를 약 1.2배속으로만 처리해 이만큼 자막이
+         * 늦는다. 넘으면 옛 서버가 자르지 않는다.
+         */
+        const val MAX_REPLAY_SAMPLES = 8L * CaptureContract.SAMPLE_RATE
+
+        /** S3 에서 꺼낸 소리를 업체에 보내는 단위. 브라우저 조각(0.1초)과 같다. */
+        const val REPLAY_FRAME_BYTES = 3_200
+
+        /** S3 에서 꺼낸 소리의 조각 번호. 브라우저 번호가 아니라 받은 번호 셈에 안 든다. */
+        const val REPLAY_CHUNK_SEQ = -1
+
         /** 확정 지연을 잴 수 있는 창. 조각이 100ms 면 1분이다. 발화는 그보다 짧다. */
         const val MAX_ARRIVALS = 600
     }
@@ -1371,6 +1565,11 @@ data class TranscriptionWaits(
      * 약 55초 먼저 시작한다. 컨텍스트 종료로만 알면 graceful shutdown(최대 20초)과 더해 stopTimeout 30초를 넘을 수 있다.
      */
     val drainEndpoint: Duration = Duration.ofSeconds(6),
+    /**
+     * 드레인이 자른 뒤를 다시 전사하려고 S3 에서 꺼내는 상한(APP-728). 넘으면 다시 전사하지 않고 붙는다 — 그동안 받은 조각은
+     * 업체로 안 가고 든다.
+     */
+    val replayRead: Duration = Duration.ofSeconds(2),
     /** 브라우저는 소켓이 받는 대로 밀린 조각을 곧바로 민다. 드는 동안은 업체로 안 가므로 짧게 둔다. */
     val originChunkWait: Duration = Duration.ofSeconds(2),
     /** 마무리가 원점을 기다리는 상한. 가장 앞 조각 기다림에 행 쓰기 한 번 몫을 더했다. stop 은 S3 10초 + 업체 10초라 25초 안이다. */

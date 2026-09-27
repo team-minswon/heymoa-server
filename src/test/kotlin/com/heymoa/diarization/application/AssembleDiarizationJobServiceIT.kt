@@ -97,6 +97,8 @@ class AssembleDiarizationJobServiceIT(
         override fun list(prefix: String) =
             pieces.filterKeys { it.startsWith(prefix) }.map { AudioObjectStore.Listed(it.key, it.value.size.toLong()) }
 
+        override fun read(key: String): ByteArray = pieces.getValue(key)
+
         override fun metadata(key: String) = metadata[key]
     }
 

@@ -66,6 +66,8 @@ class AudioIngestHandlerTest :
                 }
             }
 
+            override fun read(key: String): ByteArray = error("적재는 소리를 안 읽는다")
+
             override fun metadata(key: String): Map<String, String>? = objects[key]?.second
         }
 

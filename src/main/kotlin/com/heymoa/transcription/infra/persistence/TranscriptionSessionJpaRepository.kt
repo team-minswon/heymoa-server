@@ -41,6 +41,18 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
     )
     fun recordCaptureOriginIfAbsent(id: String, origin: Long): Int
 
+    @Modifying
+    @Query(
+        value = "update transcription_sessions set drain_cut_samples = :cut " +
+            "where id = :id and owner_epoch = :epoch and status = 'ACTIVE'",
+        nativeQuery = true,
+    )
+    fun recordDrainCut(id: String, epoch: Int, cut: Long): Int
+
+    @Modifying
+    @Query(value = "update transcription_sessions set drain_cut_samples = null where id = :id", nativeQuery = true)
+    fun clearDrainCut(id: String): Int
+
     @Query("select s.captureOriginSamples from TranscriptionSession s where s.id = :id")
     fun findCaptureOriginSamples(id: String): Long?
 

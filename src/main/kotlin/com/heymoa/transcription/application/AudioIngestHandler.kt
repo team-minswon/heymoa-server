@@ -113,6 +113,9 @@ class AudioIngestHandler(
         }
     }
 
+    /** S3 GET 한 번. 호출당 15초 상한은 client 가 건다 — 더 짧게 기다릴 쪽이 따로 건다. 실패는 던진다. */
+    fun readObject(key: String): ByteArray = store.read(key)
+
     /** 이 세션의 첫 조각의 캡처 위치(행 기준). 행이 없으면 null. */
     fun captureOriginSamples(sessionId: String): Long? = repository.captureOriginSamples(sessionId)
 
