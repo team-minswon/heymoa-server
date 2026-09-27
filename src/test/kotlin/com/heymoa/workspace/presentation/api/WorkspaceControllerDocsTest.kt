@@ -21,11 +21,10 @@ import com.heymoa.workspace.application.dto.WorkspaceSummaryProjection
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.heymoa.workspace.domain.WorkspaceMemberRole
-import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
 import io.mockk.verify
 import org.junit.jupiter.api.Test
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post
@@ -41,18 +40,17 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
-@WebMvcTest(WorkspaceController::class)
 class WorkspaceControllerDocsTest : AbstractDocsTest() {
-    @MockkBean
+    @Autowired
     private lateinit var createWorkspaceService: CreateWorkspaceService
 
-    @MockkBean
+    @Autowired
     private lateinit var getWorkspacesService: GetWorkspacesService
 
-    @MockkBean
+    @Autowired
     private lateinit var getWorkspaceService: GetWorkspaceService
 
-    @MockkBean
+    @Autowired
     private lateinit var updateWorkspaceService: UpdateWorkspaceService
 
     @Test

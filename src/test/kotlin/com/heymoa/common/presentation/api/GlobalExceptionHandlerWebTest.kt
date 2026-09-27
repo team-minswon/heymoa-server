@@ -11,7 +11,6 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.slf4j.LoggerFactory
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.http.MediaType
 import org.springframework.security.test.context.support.WithMockUser
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity
@@ -28,7 +27,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders
  * 올려서 본다. 단위 검사는 핸들러 메서드를 직접 부르므로 `@ExceptionHandler` 의 타입 목록이
  * 실제로 그 예외를 잡는지는 못 본다 — 이전엔 405 가 목록에 없어 캐치올 500 ERROR 로 떨어졌다.
  */
-@WebMvcTest(LargeJsonController::class)
 class GlobalExceptionHandlerWebTest : AbstractWebTest() {
     private val logger = LoggerFactory.getLogger(GlobalExceptionHandler::class.java) as Logger
     private lateinit var appender: ListAppender<ILoggingEvent>

@@ -39,7 +39,6 @@ import com.heymoa.support.docs.toolEventFields
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
-import com.ninjasquad.springmockk.MockkBean
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
@@ -49,7 +48,7 @@ import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.not
 import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post
@@ -63,24 +62,23 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Instant
 
-@WebMvcTest(AgentChatController::class)
 class AgentChatControllerDocsTest : AbstractDocsTest() {
-    @MockkBean
+    @Autowired
     private lateinit var createAgentChatService: CreateAgentChatService
 
-    @MockkBean
+    @Autowired
     private lateinit var getAgentChatMessagesService: GetAgentChatMessagesService
 
-    @MockkBean
+    @Autowired
     private lateinit var getAgentChatsService: GetAgentChatsService
 
-    @MockkBean
+    @Autowired
     private lateinit var sendAgentChatMessageService: SendAgentChatMessageService
 
-    @MockkBean
+    @Autowired
     private lateinit var resolveToolApprovalService: ResolveToolApprovalService
 
-    @MockkBean
+    @Autowired
     private lateinit var cancelAgentChatTurnService: CancelAgentChatTurnService
 
     private val chatId = "0K9GVJT2C4Q2A"

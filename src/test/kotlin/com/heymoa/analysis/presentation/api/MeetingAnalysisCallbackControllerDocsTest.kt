@@ -13,13 +13,12 @@ import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
 import com.heymoa.support.fixture.meetingAnalysisResponse
-import com.ninjasquad.springmockk.MockkBean
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
 import io.mockk.verify
 import org.junit.jupiter.api.Test
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post
 import org.springframework.restdocs.payload.JsonFieldType
@@ -31,13 +30,8 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import tools.jackson.databind.JsonNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
 
-@WebMvcTest(MeetingAnalysisCallbackController::class)
-@org.springframework.context.annotation.Import(
-    MeetingAnalysisCallbackReader::class,
-    MeetingAnalysisResponseReader::class,
-)
 class MeetingAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
-    @MockkBean
+    @Autowired
     private lateinit var receive: ReceiveMeetingAnalysisCallbackService
 
     private val description = "보관한 요청의 관계·평가·요약 종결 결과를 저장합니다. " +

@@ -19,12 +19,11 @@ import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.instantField
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
-import com.ninjasquad.springmockk.MockkBean
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
 import org.junit.jupiter.api.Test
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.delete
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
@@ -43,15 +42,14 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Instant
 
-@WebMvcTest(NoteAgendaController::class)
 class NoteAgendaControllerDocsTest : AbstractDocsTest() {
-    @MockkBean private lateinit var getAgendas: GetNoteAgendasService
+    @Autowired private lateinit var getAgendas: GetNoteAgendasService
 
-    @MockkBean private lateinit var createAgenda: CreateNoteAgendaService
+    @Autowired private lateinit var createAgenda: CreateNoteAgendaService
 
-    @MockkBean private lateinit var updateAgenda: UpdateNoteAgendaService
+    @Autowired private lateinit var updateAgenda: UpdateNoteAgendaService
 
-    @MockkBean private lateinit var deleteAgenda: DeleteNoteAgendaService
+    @Autowired private lateinit var deleteAgenda: DeleteNoteAgendaService
 
     private val note = DocsFixtures.NOTE_ID
     private val member = DocsFixtures.MEMBER_ID

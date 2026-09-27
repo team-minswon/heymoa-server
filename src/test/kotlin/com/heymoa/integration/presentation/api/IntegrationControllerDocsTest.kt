@@ -21,7 +21,6 @@ import com.heymoa.support.docs.docsParameter
 import com.heymoa.support.docs.tsidParameter
 import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
-import com.ninjasquad.springmockk.MockkBean
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
@@ -29,7 +28,7 @@ import io.mockk.verify
 import jakarta.servlet.http.Cookie
 import org.hamcrest.Matchers.containsString
 import org.junit.jupiter.api.Test
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.restdocs.headers.HeaderDocumentation.headerWithName
@@ -49,21 +48,20 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Instant
 
-@WebMvcTest(IntegrationController::class)
 class IntegrationControllerDocsTest : AbstractDocsTest() {
-    @MockkBean
+    @Autowired
     private lateinit var startToolConnectionService: StartToolConnectionService
 
-    @MockkBean
+    @Autowired
     private lateinit var completeToolConnectionService: CompleteToolConnectionService
 
-    @MockkBean
+    @Autowired
     private lateinit var disconnectToolService: DisconnectToolService
 
-    @MockkBean
+    @Autowired
     private lateinit var getToolConnectionsService: GetToolConnectionsService
 
-    @MockkBean
+    @Autowired
     private lateinit var integrationProperties: IntegrationProperties
 
     @Test

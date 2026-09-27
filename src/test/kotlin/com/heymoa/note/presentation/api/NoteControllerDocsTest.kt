@@ -30,14 +30,13 @@ import com.heymoa.support.docs.instantField
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
-import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
 import io.mockk.just
 import io.mockk.runs
 import io.mockk.verify
 import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.delete
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
@@ -55,24 +54,23 @@ import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
-@WebMvcTest(NoteController::class)
 class NoteControllerDocsTest : AbstractDocsTest() {
-    @MockkBean
+    @Autowired
     private lateinit var createNoteService: CreateNoteService
 
-    @MockkBean
+    @Autowired
     private lateinit var getNotesService: GetNotesService
 
-    @MockkBean
+    @Autowired
     private lateinit var getWorkspaceNotesService: GetWorkspaceNotesService
 
-    @MockkBean
+    @Autowired
     private lateinit var getNoteService: GetNoteService
 
-    @MockkBean
+    @Autowired
     private lateinit var updateNoteService: UpdateNoteService
 
-    @MockkBean
+    @Autowired
     private lateinit var deleteNoteService: DeleteNoteService
 
     @Test
