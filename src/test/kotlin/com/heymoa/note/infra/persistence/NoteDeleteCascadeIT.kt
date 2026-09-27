@@ -15,8 +15,10 @@ import com.heymoa.analysis.infra.persistence.MeetingItemJpaRepository
 import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
+import com.heymoa.transcription.infra.persistence.TranscriptGapJpaRepository
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import com.heymoa.user.domain.User
@@ -39,6 +41,7 @@ class NoteDeleteCascadeIT(
     private val noteJpaRepository: NoteJpaRepository,
     private val transcriptionSessionJpaRepository: TranscriptionSessionJpaRepository,
     private val transcriptSegmentJpaRepository: TranscriptSegmentJpaRepository,
+    private val transcriptGapJpaRepository: TranscriptGapJpaRepository,
     private val analysisJobJpaRepository: AnalysisJobJpaRepository,
     private val meetingItemJpaRepository: MeetingItemJpaRepository,
     private val meetingItemEvidenceJpaRepository: MeetingItemEvidenceJpaRepository,
@@ -50,7 +53,7 @@ class NoteDeleteCascadeIT(
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     @Test
-    fun `노트를 지우면 전사 세션과 세그먼트, 분석 잡과 항목·근거, 참여자가 함께 사라진다`() {
+    fun `노트를 지우면 전사 세션과 세그먼트·전사 공백, 분석 잡과 항목·근거, 참여자가 함께 사라진다`() {
         val workspace = fixtures.workspace()
         val note = fixtures.note(fixtures.project(workspace))
         val noteId = requireNotNull(note.id)
@@ -60,6 +63,9 @@ class NoteDeleteCascadeIT(
         )
         val segment = transcriptSegmentJpaRepository.saveAndFlush(
             TranscriptSegment.create(requireNotNull(session.id), session.noteId, 1, "안녕하세요", 0, 1_000),
+        )
+        val gap = transcriptGapJpaRepository.saveAndFlush(
+            TranscriptGap.create(requireNotNull(session.id), 1, TranscriptGap.Kind.TRIM, 0, 3_000),
         )
         val analysisJob = analysisJobJpaRepository.saveAndFlush(AnalysisJob.create(noteId))
         // V23의 두 테이블. 항목은 노트와 잡 둘 다에서 CASCADE가 닿고, 근거는 항목과 세그먼트 둘
@@ -89,6 +95,7 @@ class NoteDeleteCascadeIT(
         assertThat(noteJpaRepository.findById(noteId)).isEmpty
         assertThat(transcriptionSessionJpaRepository.findById(requireNotNull(session.id))).isEmpty
         assertThat(transcriptSegmentJpaRepository.findById(requireNotNull(segment.id))).isEmpty
+        assertThat(transcriptGapJpaRepository.findById(requireNotNull(gap.id))).isEmpty
         assertThat(analysisJobJpaRepository.findById(requireNotNull(analysisJob.id))).isEmpty
         assertThat(meetingItemJpaRepository.findById(requireNotNull(meetingItem.id))).isEmpty
         assertThat(meetingItemEvidenceJpaRepository.findById(requireNotNull(evidence.id))).isEmpty

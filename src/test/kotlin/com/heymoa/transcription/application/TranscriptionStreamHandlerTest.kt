@@ -247,13 +247,26 @@ class TranscriptionStreamHandlerTest :
             // 브라우저가 이미 지운 번호를 기다린다
             it("S3 에만 있던 오브젝트를 행으로 맞춘 뒤 durable 을 센다") {
                 val fixture = fixture()
-
-                fixture.attach()
-
-                io.mockk.verifyOrder {
-                    fixture.ingest.reconcileSession(sessionId)
-                    fixture.lifecycle.attach(userId, sessionId, any())
+                fun row(seqs: IntRange) = AudioObject.create(
+                    transcriptionSessionId = sessionId,
+                    objectSeq = seqs.first,
+                    s3Key = "1-${seqs.first}.pcm",
+                    bytes = 3_200L * seqs.count(),
+                    checksum = "c",
+                    firstChunkSeq = seqs.first,
+                    lastChunkSeq = seqs.last,
+                    captureStartSamples = seqs.first * 1_600L,
+                    epoch = 1,
+                )
+                val rows = CopyOnWriteArrayList(listOf(row(0..9)))
+                every { fixture.ingest.reconcileSession(sessionId) } answers { rows += row(10..19) }
+                every { fixture.lifecycle.attach(userId, sessionId, any()) } answers {
+                    AttachedTranscriptionSession(sessionId, noteId, 2, 0, ChunkSeqCoverage.throughSeqOf(rows), 0)
                 }
+
+                val sink = fixture.attach()
+
+                sink.all<TranscriptionStreamEvent.Connected>().single().durableThroughSeq shouldBe 19
             }
 
             // docker QA p51s3 stop-s3-slow-8s: S3 LIST 를 부착 경로에서 기다려 재부착 줄이 15초 늦었고 web stop 상한(25초)을
@@ -428,10 +441,49 @@ class TranscriptionStreamHandlerTest :
                 first.all<TranscriptionStreamEvent.Superseded>().single().sessionId shouldBe sessionId
                 first.closed shouldBe true
                 second.closed shouldBe false
-                // 옛 소켓에 늦게 도착한 조각은 새 부착의 것이 아니다
+                // 옛 소켓에 늦게 도착한 조각과 stop 은 새 부착의 것이 아니다
                 fixture.frame(0, socketId = "socket-1")
+                fixture.handler.stop(sessionId, "socket-1", finalChunkSeq = 0)
                 Thread.sleep(100)
                 fixture.puts.size shouldBe 0
+                verify(exactly = 0) { fixture.connection.sendAudio(any()) }
+                verify(exactly = 0) { fixture.lifecycle.complete(any(), any()) }
+                second.events shouldBe listOf(TranscriptionStreamEvent.Connected(sessionId, 2, -1))
+            }
+
+            // 두 부착이 겹쳐 들어오면 맵에 늦게 닿은 쪽이 아니라 DB 가 더 큰 에포크를 준 쪽이 주인이다
+            it("에포크가 낮은 부착이 늦게 닿으면 그쪽을 밀어내고 먼저 닿은 새 부착은 그대로 둔다") {
+                val fixture = fixture()
+                val slowEntered = CountDownLatch(1)
+                val releaseSlow = CountDownLatch(1)
+                val calls = java.util.concurrent.atomic.AtomicInteger()
+                every { fixture.lifecycle.attach(userId, sessionId, any()) } answers {
+                    if (calls.incrementAndGet() == 1) {
+                        slowEntered.countDown()
+                        releaseSlow.await(5, TimeUnit.SECONDS)
+                        AttachedTranscriptionSession(sessionId, noteId, 2, 0, -1, 0)
+                    } else {
+                        AttachedTranscriptionSession(sessionId, noteId, 3, 0, -1, 0)
+                    }
+                }
+                val stale = RecordingSink()
+                val slow = Thread.ofVirtual().start {
+                    fixture.handler.attach(userId, sessionId, null, null, "socket-old", stale)
+                }
+                slowEntered.await(2, TimeUnit.SECONDS) shouldBe true
+                val fresh = fixture.attach("socket-new")
+
+                releaseSlow.countDown()
+                slow.join(Duration.ofSeconds(5)) shouldBe true
+
+                stale.events shouldBe listOf(TranscriptionStreamEvent.Superseded(sessionId))
+                stale.closed shouldBe true
+                fresh.closed shouldBe false
+                fixture.frame(0, socketId = "socket-old")
+                fixture.frame(0, socketId = "socket-new")
+                eventually { fresh.all<TranscriptionStreamEvent.Ack>().isNotEmpty() }
+                fixture.puts.map { it.firstChunkSeq } shouldContainExactly listOf(0)
+                verify { fixture.ingest.put(noteId, sessionId, 3, any()) }
             }
 
             it("리스 갱신이 다른 주인을 답하면 superseded 를 보내고 버퍼를 올리지 않는다") {
@@ -743,9 +795,6 @@ class TranscriptionStreamHandlerTest :
         describe("stop 은") {
             it("남은 소리를 올리고 업체 응답을 기다린 뒤 봉인하고 완료한다") {
                 val fixture = fixture(flushBytes = 1_000_000)
-                every { fixture.connection.finish() } answers {
-                    fixture.onProvider.captured(SonioxRealtimeTranscriptionEvent.Finished)
-                }
                 val sink = fixture.attach()
                 fixture.frame(0)
                 fixture.frame(1)
@@ -758,7 +807,6 @@ class TranscriptionStreamHandlerTest :
                     fixture.ingest.reconcileSession(sessionId)
                     fixture.lifecycle.sealAudio(sessionId, 1, 1, 3_200, 1)
                 }
-                verify { fixture.lifecycle.sealAudio(sessionId, 1, 1, 3_200, 1) }
                 verify { fixture.lifecycle.complete(sessionId, 1) }
                 sink.events.last() shouldBe TranscriptionStreamEvent.Completed(sessionId)
             }
@@ -883,6 +931,7 @@ class TranscriptionStreamHandlerTest :
 
             it("업체가 끝내 답하지 않아도 세션은 완료한다") {
                 val fixture = fixture()
+                every { fixture.connection.finish() } just Runs
                 val sink = fixture.attach()
                 fixture.frame(0)
 

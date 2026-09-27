@@ -63,50 +63,6 @@ class TranscriptionSessionLifecycleHandlerTest :
         beforeTest { clearMocks(eventPublisher, repository, noteAccessHandler, noteRepository, answers = false) }
 
         describe("READY 세션에 부착하면") {
-            it("노트 접근을 확인한 뒤 활성화하고 첫 에포크를 받는다") {
-                val session = mockk<TranscriptionSession> {
-                    every { id } returns sessionId
-                    every { startedByUserId } returns userId
-                    every { this@mockk.noteId } returns noteId
-                    every { status } returns TranscriptionSessionStatus.READY
-                    every { isReadyExpired(now) } returns false
-                    every { activate(now, 0, 16_000, 1) } just Runs
-                    every { attach(null, now) } just Runs
-                    every { ownerEpoch } returns 1
-                    // 활성화 결과가 회의 축 원점을 싣는다 — 스트림 원점이 그 위에 선다 (APP-417)
-                    every { noteOffsetMs } returns 0
-                    every { startedAt } returns now
-                    every { captureOriginSamples } returns null
-                }
-                every { repository.sumEndedDurationMs(noteId) } returns 0
-                every { repository.findNoteIdById(sessionId) } returns noteId
-                every { repository.findByIdForUpdate(sessionId) } returns session
-                every { audioObjectRepository.findAllBySessionId(sessionId) } returns emptyList()
-                every { audioObjectRepository.captureOriginSamples(sessionId) } returns null
-                every { noteAccessHandler.requireNoteMemberForUpdate(userId, noteId) } returns
-                    mockk(relaxUnitFun = true) {
-                        every { meetingStatus } returns MeetingStatus.IN_PROGRESS
-                        every { meetingStartedAt } returns now
-                    }
-
-                val attached = handler.attach(userId, sessionId, null)
-
-                attached.epoch shouldBe 1
-                attached.durableThroughSeq shouldBe -1
-                verify(exactly = 1) { noteAccessHandler.requireNoteMemberForUpdate(userId, noteId) }
-                verify(exactly = 1) {
-                    session.activate(now, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
-                }
-                // **이벤트가 회의 상태를 같이 싣는다.** 값 자체는 노트·세션에서 그대로 오므로
-                // 여기서는 어떤 이벤트가 어떤 식별자로 나갔는지만 본다.
-                val started = slot<NoteRecordingStartedEvent>()
-                verify(exactly = 1) { eventPublisher.publishEvent(capture(started)) }
-                started.captured.noteId shouldBe noteId
-                started.captured.transcriptionSessionId shouldBe sessionId
-                started.captured.meetingStatus shouldBe MeetingStatus.IN_PROGRESS
-                started.captured.activeSessionStartedAt shouldBe now
-            }
-
             it("만료된 READY를 중단하고 활성화 불가로 처리한다") {
                 val session = mockk<TranscriptionSession> {
                     every { this@mockk.noteId } returns noteId

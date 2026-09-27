@@ -235,6 +235,21 @@ class SonioxBranchTest :
                 branch.close()
             }
 
+            it("가장 새 조각보다 정확히 3초 앞 조각은 남기고 그보다 한 샘플이라도 앞이면 버린다") {
+                val provider = FakeProvider()
+                val listener = RecordingListener()
+                val branch = SonioxBranch(sessionId, 1, provider.client, properties, TranscriptionMetrics(), listener)
+                branch.offer(0, 0, ByteArray(frameBytes))
+                branch.offer(1, 1, ByteArray(frameBytes))
+                branch.offer(2, 48_001, ByteArray(frameBytes))
+
+                branch.start()
+
+                eventually { provider.streams.size == 1 && provider.streams[0].sent.get() == 2L * frameBytes }
+                listener.gaps shouldContainExactly listOf(Triple(TranscriptGap.Kind.TRIM, 0L, 100L))
+                branch.close()
+            }
+
             // codex astra #10. 백오프 중 stop 이면 줄에 남은 소리가 어느 공백에도 안 들어가 화면이 침묵과 못 가렸다
             it("업체에 못 붙은 채 끝나면 줄에 남은 안 보낸 소리를 TRIM 공백으로 알린다") {
                 val provider = FakeProvider().apply { failConnects = Int.MAX_VALUE }

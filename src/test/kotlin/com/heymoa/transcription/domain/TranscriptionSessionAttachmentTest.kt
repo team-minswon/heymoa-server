@@ -43,9 +43,10 @@ class TranscriptionSessionAttachmentTest :
                 val session = active().also { it.attach(null, start) }
                 val leaseEnd = start.plusSeconds(15)
 
-                session.isAbandoned(leaseEnd.plusSeconds(299), window = java.time.Duration.ofSeconds(300)) shouldBe
-                    false
-                session.isAbandoned(leaseEnd.plusSeconds(301), window = java.time.Duration.ofSeconds(300)) shouldBe true
+                val window = java.time.Duration.ofSeconds(60)
+
+                session.isAbandoned(leaseEnd.plus(window), window) shouldBe false
+                session.isAbandoned(leaseEnd.plus(window).plusMillis(1), window) shouldBe true
             }
 
             it("한 번도 안 붙은 ACTIVE 세션은 시작 시각으로 판정한다") {
