@@ -26,7 +26,7 @@ object HandoverSplice {
     data class Result(val startIndex: Int, val rule: Rule)
 
     const val ALIGN_WINDOW_MS = 1_500L
-    const val END_WINDOW_MS = 600L
+    private const val END_WINDOW_MS = 600L
     private const val DEDUPE_WINDOW_MS = 1_000L
     private const val TAIL_CHARS = 12
     private val NOT_WORD = Regex("[^\\p{L}\\p{N}]")
@@ -34,14 +34,15 @@ object HandoverSplice {
     fun normalize(text: String) = NOT_WORD.replace(text, "")
 
     /**
-     * 새 스트림이 이음매가 걸린 구간을 다 확정했다 — [cutMs] +1.5초 뒤에 시작한 확정 토큰이나, [cutMs] +0.6초 뒤에 맺은 발화 끝이
-     * 왔다. 확정은 순서대로 오므로 그 앞은 더 안 바뀐다. 흉내에서 옛 스트림이 자른 뒤 여기까지 중앙값 4.7초, 최대 10.4초였다.
+     * 새 스트림이 이음매가 걸린 구간을 다 확정했다 — [cutMs] +1.5초 뒤에 시작한 확정 토큰이나, [cutMs] 뒤에 맺은 발화 끝이 왔다.
+     * 확정은 순서대로 오므로 그 앞은 더 안 바뀐다. 흉내 157곳에서 여기서 이은 자리가 모든 토큰을 보고 고른 자리와 모두 같았고,
+     * 옛 스트림이 자른 뒤 여기까지 중앙값 0.1초, p90 5.0초, 최대 9.0초였다.
      */
     fun settled(tokens: List<Token>, cutMs: Long): Boolean {
         var lastEndMs = Long.MIN_VALUE
         for (token in tokens) {
             if (token.isMarker) {
-                if (token.isEndMarker && lastEndMs >= cutMs + END_WINDOW_MS) return true
+                if (token.isEndMarker && lastEndMs >= cutMs) return true
                 continue
             }
             if (token.startMs > cutMs + ALIGN_WINDOW_MS) return true

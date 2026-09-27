@@ -95,5 +95,13 @@ class HandoverSpliceTest :
                 HandoverSplice.settled(beforeWindow + end(), cutMs = 77_320) shouldBe true
                 HandoverSplice.settled(listOf(t(" 좋아", 76_800, 77_300), end()), cutMs = 77_320) shouldBe false
             }
+
+            // 재현기 meet H=294.3: 「볼게요.」는 자른 자리 0.5초 뒤에 맺었는데 다음 말이 확정되기까지 6.7초를 들고 있었다. 흉내 157곳에서
+            // 자른 자리 뒤에 맺은 발화 끝에서 이어도 이음 자리가 모든 토큰을 본 것과 같았다
+            it("자른 자리 뒤에서 맺은 발화 끝이면 곧바로 이을 수 있다") {
+                val tokens = listOf(t("볼", 299_360, 299_400), t("게요.", 299_400, 299_420), end())
+
+                HandoverSplice.settled(tokens, cutMs = 298_900) shouldBe true
+            }
         }
     })
