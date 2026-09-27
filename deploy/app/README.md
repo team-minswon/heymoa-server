@@ -29,6 +29,24 @@ APP-541 뒤에 `100/200` 으로 되돌려야 한다. 전문은
 
 `Dockerfile` 은 이 디렉터리에 그대로 있다 — `ci.yml` 이 그것으로 이미지를 굽는다.
 
+### 러너가 없을 때
+
+잡은 저장소 변수 `RUNNER` 가 가리키는 러너에서 돈다(`gorae` = self-hosted, 비우면 호스티드 ARM).
+gorae 가 죽었으면 변수를 지워 호스티드로 넘긴다(무료 분이 남아 있어야 한다).
+
+```
+gh variable delete RUNNER -R team-minswon/heymoa-server
+```
+
+둘 다 안 되면 Actions 를 거치지 않고 **이미 등록된 옛 리비전**으로 되돌린다. 새 이미지는 못 올리지만
+되돌리기는 된다.
+
+```
+aws ecs update-service --cluster heymoa --service heymoa-server --task-definition heymoa-server:<리비전>
+```
+
+gorae 에는 `heymoa-runner-prune.timer` 가 매일 18:30 UTC 에 72시간 넘은 도커 캐시를 지운다.
+
 ## 앱 설정 Secret (APP-260)
 
 앱 설정은 Secrets Manager의 **`heymoa/server/prod`** 에 JSON 하나로 둔다. ECS 태스크 정의가
