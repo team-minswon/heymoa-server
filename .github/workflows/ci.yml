@@ -1,7 +1,7 @@
 name: CI
 
-# 2026-08-01에 사용량 한도로 껐다가 2026-09-01에 되살렸습니다. 한도를 넘긴 것은 그때
-# 무분별하게 돌린 결과이고 지금은 제약이 아닙니다 (APP-532).
+# 2026-08-01에 사용량 한도로 껐다가 2026-09-01에 되살렸습니다 (APP-532). 2026-09-27 에 다시
+# 월 무료 2,000분을 넘겨(9월 2,394분, 대부분 이 저장소) 러너 스위치를 달았습니다 — `build` 잡 주석.
 #
 # **push에도 겁니다.** PR로 안 들어오는 커밋이 있고, PR이 초록이어도 머지 뒤 dev가
 # 깨지는 경우(의미 충돌)를 여기서 잡습니다.
@@ -15,6 +15,11 @@ name: CI
 # 붙으면(APP-534) 그 사람이 사라집니다. 그래서 cd.yml을 이 파일의 두 번째 잡으로 접었습니다.
 on:
   pull_request:
+    # PR 만 거릅니다. push 는 커밋마다 이미지가 하나씩 있어야 그 SHA 로 배포·되돌리기가 되므로
+    # 문서만 바뀐 커밋도 굽습니다.
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
   push:
     branches:
       - dev
@@ -36,14 +41,13 @@ concurrency:
 jobs:
   build:
     name: Build and format
-    # 🔴 2026-09-02 — self-hosted 에서 되돌렸습니다. 옮긴 이유가 「호스티드는 private 에서
-    # 2 vCPU 고정」이었는데, **실측이 그 기대를 뒤집었습니다** — CI 8:24 → 10:11, CD 4:40 → 4:55.
-    # 러너 박스도 2 vCPU 버스터블이라 이길 근거가 없었고, 러너가 하나라 잡들이 직렬로 섰습니다.
-    #
-    # `ubuntu-24.04-arm` 은 이 저장소에서 이미 돌던 라벨입니다(`7821e313`). ARM 이어야 하는
-    # 이유는 아래 `image` 잡의 가드에 적혀 있습니다.
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 15
+    # 러너는 저장소 변수 `RUNNER` 로 고릅니다. 비어 있으면 호스티드 ARM 입니다.
+    # 2026-09-02 에 self-hosted 로 옮겼다 되돌린 것은 속도 때문이었고(CI 8:24 → 10:11, 러너 하나라
+    # 잡이 직렬), 2026-09-27 에 무료 분(월 2,000분)을 다 써서 잡이 아예 안 뜨자 `gorae`(OCI ARM
+    # 2코어, self-hosted)로 돌릴 스위치로 되살렸습니다. 느린 대신 분을 안 씁니다.
+    # ARM 이어야 하는 이유는 아래 `image` 잡의 가드에 적혀 있습니다.
+    runs-on: ${{ vars.RUNNER || 'ubuntu-24.04-arm' }}
+    timeout-minutes: 30 # gorae(2코어)에서 호스티드보다 느립니다
 
     permissions:
       contents: read
@@ -122,7 +126,7 @@ jobs:
     # `if` — PR에서는 안 굽습니다. 올릴 데가 없는 이미지입니다.
     needs: build
     if: github.event_name != 'pull_request'
-    runs-on: ubuntu-24.04-arm
+    runs-on: ${{ vars.RUNNER || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
 
     permissions:
