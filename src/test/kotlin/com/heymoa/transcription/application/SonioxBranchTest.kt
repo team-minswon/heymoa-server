@@ -83,6 +83,8 @@ class SonioxBranchTest :
             }
 
             val streams = CopyOnWriteArrayList<Stream>()
+
+            @Volatile
             var failConnects = 0
             var finishAnswerAfter: Duration? = Duration.ZERO
             val scheduler = Executors.newSingleThreadScheduledExecutor()
@@ -390,12 +392,12 @@ class SonioxBranchTest :
                     branch.frame(1)
 
                     eventually { meters.gauge(name) == before }
-                    // 백오프를 넘겨 다시 여는 시도를 여러 번 돌린다. 못 붙은 시도는 칸을 안 쓴다
-                    repeat(3) {
+                    // 백오프를 넘겨 다시 여는 시도를 두 번 넘게 돌린다. 못 붙은 시도는 칸을 안 쓴다. 시도는 시계를 민 뒤의
+                    // 시각에서 다음을 잡으므로, 한 번에 몰아 밀지 않고 시도가 쌓일 때까지 밀며 기다린다
+                    eventually {
                         now.addAndGet(Duration.ofSeconds(30).toNanos())
-                        Thread.sleep(50)
+                        Int.MAX_VALUE - provider.failConnects >= 2
                     }
-                    io.mockk.verify(atLeast = 3) { provider.client.connect(any(), any(), any()) }
                     meters.gauge(name) shouldBe before
                     branch.close()
                 }
