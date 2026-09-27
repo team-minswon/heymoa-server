@@ -474,7 +474,7 @@ class TranscriptionStreamHandler(
         attachment.emit(event)
         log.info(
             "전사 부착을 다른 서버로 넘깁니다: sessionId={}, epoch={}, ackedThroughSeq={}, flushMs={}, spreadMs={}, " +
-                "atEndpoint={}, endpointWaitMs={}, cutSamples={}, tailMs={}",
+                "atEndpoint={}, endpointWaitMs={}, cutSamples={}, cutUntilSamples={}, tailMs={}",
             attachment.sessionId,
             attachment.epoch,
             attachment.durable?.ackedThroughSeq,
@@ -483,6 +483,7 @@ class TranscriptionStreamHandler(
             atEndpoint,
             endpointWaitMs,
             cutSamples,
+            attachment.cutUntilSamples,
             attachment.tailMs(cutSamples),
         )
         // 브라우저는 reattach 를 받자마자 이 소켓을 버린다. 그 뒤로 올 조각이 없으니 여기서 마무리한다
@@ -910,7 +911,7 @@ class TranscriptionStreamHandler(
         /** 드레인이 `<end>` 를 기다리는 동안 온 `<end>` 직전의 [lastFinalEndMs]. 그 뒤로 이미 다음 말이 시작됐을 수 있다. */
         private var endpointCutMs: Long? = null
 
-        /** [endpointCutMs] 뒤에 온 토큰 중 가장 이른 시작. 다음 말의 머리다. */
+        /** [endpointCutMs] 뒤에 온 확정 토큰 중 가장 이른 시작. 다음 말의 머리다. */
         private var afterEndpointStartMs: Long? = null
         private var droppedAfterCut = 0
 
@@ -1219,6 +1220,10 @@ class TranscriptionStreamHandler(
          * 세션에 남긴 뒤에만 자른다 — 다음 부착이 그 자리를 알아야 다시 듣는다. 다시 들을 꼬리가 상한을 넘거나 적재가 꺼졌거나 못
          * 남기면 자르지 않는다(지금처럼 넘긴다). 자른 자리(캡처 샘플)를 돌려준다.
          */
+        /** 쉼을 찾을 폭의 끝. [cut] 이 남긴 값이다. 넘김 줄에 싣는다. */
+        var cutUntilSamples: Long? = null
+            private set
+
         fun cut(): Long? = branch.lock.withLock {
             // 잠근 채 정하고 남긴다. 그 사이 온 확정이 옛 부착에도 남고 새 부착도 다시 들으면 두 번 적힌다
             val samples = decideCut()
@@ -1242,7 +1247,9 @@ class TranscriptionStreamHandler(
                 origin + MeetingAxis.toCaptureSamples(ms, CaptureContract.SAMPLE_RATE, noteOffsetMs)
             val cutSamples = samplesOf(end)
             if (captureEndSamples - cutSamples > MAX_REPLAY_SAMPLES) return null
-            if (!recordCut(cutSamples, samplesOf(untilMs))) return null
+            val untilSamples = samplesOf(untilMs)
+            if (!recordCut(cutSamples, untilSamples)) return null
+            cutUntilSamples = untilSamples
             frozen = true
             // `<end>` 뒤에 이미 온 다음 말만 거른다. `<end>` 앞 확정은 E 에 길이 0 으로 찍힌 끝 음절까지 전부 남긴다
             if (endpointEnd != null) cutMs = next
@@ -1278,8 +1285,9 @@ class TranscriptionStreamHandler(
                 }
                 if (token.isMarker) continue
                 val startMs = toMeetingMs(token.startMs)
-                if (endpointCutMs != null) afterEndpointStartMs = minOf(afterEndpointStartMs ?: startMs, startMs)
                 if (token.isFinal) {
+                    // 비확정은 업체가 E 뒤 말끝 소리를 다시 짐작한 것일 수 있다(재현기 판). 확정만 다음 말 머리로 본다
+                    if (endpointCutMs != null) afterEndpointStartMs = minOf(afterEndpointStartMs ?: startMs, startMs)
                     lastFinalEndMs = spanEndMs(token, toMeetingMs)
                 } else {
                     partialStart = minOf(partialStart ?: startMs, startMs)

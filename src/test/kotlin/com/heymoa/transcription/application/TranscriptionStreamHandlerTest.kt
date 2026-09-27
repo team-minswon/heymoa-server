@@ -2149,7 +2149,14 @@ class TranscriptionStreamHandlerTest :
                 Thread.sleep(300)
                 fixture.onProvider.captured(
                     SonioxRealtimeTranscriptionEvent.Tokens(
-                        listOf(token("좋겠", 0, 300), token("습", 300, 300), token("니다.", 300, 300), end(300)),
+                        // `<end>` 뒤 비확정은 업체가 E 뒤 말끝 소리를 다시 짐작한 것이라(재현기 판 22:50) 다음 말 머리로 안 본다
+                        listOf(
+                            token("좋겠", 0, 300),
+                            token("습", 300, 300),
+                            token("니다.", 300, 300),
+                            end(300),
+                            token("니다", 350, 400, false),
+                        ),
                     ),
                 )
                 draining.join(Duration.ofSeconds(10)) shouldBe true
