@@ -22,7 +22,7 @@
 
 | 층 | 무엇을 | 예 |
 |---|---|---|
-| **Docs** | **문서(OpenAPI 스니펫)를 만든다.** `@WebMvcTest`로 컨트롤러 하나만 올리고 서비스는 목 | 검증 400, 인가 403, 핵심 업무 예외 |
+| **Docs** | **문서(OpenAPI 스니펫)를 만든다.** `AbstractWebTest`의 공유 `@WebMvcTest` 슬라이스에서 서비스는 목 | 검증 400, 인가 403, 핵심 업무 예외 |
 | **API** | **API 하나**를 진입부터 DB까지 | `잘못된 길이의 워크스페이스 ID를 거부한다` |
 | **인수** | **여러 API를 엮은 흐름** | `초대를 수락하면 멤버가 되고 대기 중 초대에서 사라진다` |
 
@@ -64,7 +64,8 @@ ktlint의 `function-naming`·`property-naming`(과 `support/acceptance/`에서�
 
 ### 기반 클래스를 새로 만들지 마세요
 
-`AbstractAcceptanceTest`는 `AbstractApiTest`를 상속합니다. 애노테이션을 새로 달면 Spring
+`AbstractAcceptanceTest`는 `AbstractApiTest`를, `AbstractApiTest`는 `AbstractIntegrationTest`를
+상속합니다. 셋이 `@SpringBootTest` 컨텍스트 **한 벌**을 나눕니다(그래서 `IT`도 포트를 엽니다). 애노테이션을 새로 달면 Spring
 컨텍스트 캐시 키가 갈라져 컨텍스트가 한 벌 더 뜹니다. 같은 이유로 `@DynamicPropertySource`도
 쓰지 않습니다. 아래 "컨텍스트를 늘리지 않기"를 보세요.
 
@@ -76,7 +77,13 @@ ktlint의 `function-naming`·`property-naming`(과 `support/acceptance/`에서�
 키를 가르는 것은 `@DynamicPropertySource`, `@MockkBean`, `@SpykBean`, `@ActiveProfiles`,
 `@TestPropertySource`, 그리고 `webEnvironment` 차이입니다.
 
-컨텍스트가 몇 벌 뜨는지는 실행 로그의 `HikariPool-N`으로 셉니다. 지금 몇 개인지를 여기 적지
+**Docs·Web 검사(`@WebMvcTest`)도 한 벌을 나눕니다.** 목은 `AbstractWebTest` 한 곳에
+`@MockkBean(types = [...])`로 모여 있고 검사는 `@Autowired`로 받습니다. 검사 파일에
+`@WebMvcTest(X::class)`·`@MockkBean`·`@Import`를 달면 그 파일 하나가 슬라이스를 한 벌 더
+띄웁니다 — 예전엔 그렇게 32벌이 떴습니다. 컨트롤러를 새로 만들면 그 의존을 `AbstractWebTest`에 더합니다.
+
+컨텍스트가 몇 벌 뜨는지는 `build/test-results/test/*.xml`의 `Started … in … seconds` 줄로 셉니다
+(`HikariPool-N`은 DB 없는 슬라이스를 못 셉니다). 지금 몇 개인지를 여기 적지
 않습니다. 세는 법만 알면 되고, 숫자는 적는 순간 낡습니다.
 
 **외부 HTTP mock 주소는 `@DynamicPropertySource`로 꽂지 마세요.** `support/mockserver/`의 공유
