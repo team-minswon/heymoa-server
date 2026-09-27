@@ -2267,6 +2267,31 @@ class TranscriptionStreamHandlerTest :
                 saved shouldContainExactly listOf("10번")
             }
 
+            // 재현기 nopause H=70. 자른 자리를 안 뒤 3초에 이었더니 새 스트림이 옛 끝 글자를 다시 적은 확정이 그 뒤에 와 두 번 남았다
+            it("새 부착은 새 스트림이 이음매 너머를 확정할 때까지 확정을 들되, 그동안 이음매 뒤를 화면에 먼저 보인다") {
+                val fixture = fixture(attached = taking)
+                val saved = fixture.saved()
+                every { fixture.lifecycle.handoverCut(sessionId, 1) } returns HandoverCut(1_320, "지난달보다 조금 좋아졌습니다.")
+                val sink = fixture.attach()
+                fixture.sendAll(0..29)
+
+                fixture.tokens(tok(" 조금", 500, 700), tok(" 좋아", 800, 1_200))
+                Thread.sleep(300)
+                fixture.tokens(
+                    tok("졌", 1_340, 1_400),
+                    tok("습니다.", 1_400, 1_900),
+                    tok(" 2", 2_000, 2_060, final = false),
+                )
+                Thread.sleep(300)
+
+                saved shouldBe emptyList()
+                sink.all<TranscriptionStreamEvent.Partial>().last().let { it.confirmedText to it.pendingText } shouldBe
+                    ("" to "2")
+                fixture.tokens(tok(" 20번.", 2_000, 2_300), end)
+                eventually(Duration.ofSeconds(1)) { saved.isNotEmpty() }
+                saved shouldContainExactly listOf("20번.")
+            }
+
             it("새 부착은 옛 스트림이 끝내 자른 자리를 안 남기면 상한 뒤 든 것을 다 낸다") {
                 val fixture =
                     fixture(attached = taking, waits = periodsShortened.copy(handoverHold = Duration.ofMillis(300)))

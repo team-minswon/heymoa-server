@@ -1423,7 +1423,7 @@ class TranscriptionStreamHandler(
                     }
                     cut?.let(incoming::cutKnown)
                     val released = branch.lock.withLock {
-                        incoming.release(force = System.nanoTime() > deadline)
+                        incoming.release(force = incoming.cut == null && System.nanoTime() > deadline)
                         incoming.released
                     }
                     if (released) return@start
@@ -1447,6 +1447,20 @@ class TranscriptionStreamHandler(
             fun hold(tokens: List<SonioxRealtimeTranscriptionEvent.Token>) {
                 tokens.filterTo(held) { it.isMarker || it.isFinal }
                 release(force = false)
+                if (!released) show(tokens.filterNot { it.isMarker || it.isFinal })
+            }
+
+            /**
+             * 자른 자리를 알면 확정을 들고 있는 동안에도 이음매 뒤를 화면에 먼저 보인다. 옛 스트림은 이미 멈췄고, 새 스트림이 이음매
+             * 너머를 확정하기까지 몇 초가 걸린다 — 그동안 화면이 멈추지 않게.
+             */
+            private fun show(pending: List<SonioxRealtimeTranscriptionEvent.Token>) {
+                val cut = cut ?: return
+                val shown = held.drop(HandoverSplice.startIndex(held, cut.cutMs, cut.tail).startIndex)
+                val current = shown.drop(shown.indexOfLast { it.isMarker } + 1)
+                val confirmedText = current.joinToString("") { it.text }.trimStart()
+                val pendingText = pending.joinToString("") { it.text }
+                emitPartial(confirmedText, if (confirmedText.isEmpty()) pendingText.trimStart() else pendingText)
             }
 
             fun cutKnown(cut: HandoverCut) {
@@ -1470,7 +1484,7 @@ class TranscriptionStreamHandler(
             }
 
             /**
-             * 새 스트림이 자른 자리 너머([HandoverSplice.ALIGN_WINDOW_MS])를 확정했거나 [TranscriptionWaits.handoverSettle] 이
+             * 새 스트림이 이음매가 걸린 구간을 다 확정했거나([HandoverSplice.settled]) [TranscriptionWaits.handoverSettle] 이
              * 지났으면 이음매 뒤를 발화로 넘긴다. [force] 면 자른 자리를 몰라도 다 넘긴다 — 겹친 말은 저장이 시간으로 뺀다.
              */
             fun release(force: Boolean) {
@@ -1478,7 +1492,7 @@ class TranscriptionStreamHandler(
                 val cut = cut
                 val settled = cut != null &&
                     (
-                        held.any { !it.isMarker && it.endMs >= cut.cutMs + HandoverSplice.ALIGN_WINDOW_MS } ||
+                        HandoverSplice.settled(held, cut.cutMs) ||
                             System.nanoTime() - cutKnownAtNanos >= waits.handoverSettle.toNanos()
                         )
                 if (!settled && !force) return
@@ -1726,8 +1740,11 @@ data class TranscriptionWaits(
     val handoverContext: Duration = Duration.ofSeconds(3),
     /** 새 부착이 붙은 뒤 `<end>` 가 이때까지 안 오면 옛 스트림의 마지막 어절 앞에서 자른다. 흉내에서 넘김의 6% 가 여기 닿았다. */
     val handoverCap: Duration = Duration.ofSeconds(16),
-    /** 새 부착이 옛 스트림의 자른 자리를 기다리는 상한. 옛 서버가 죽었으면 든 것을 다 내고 겹친 말은 저장이 뺀다. */
+    /** 새 부착이 옛 스트림의 자른 자리를 모른 채 기다리는 상한. 옛 서버가 죽었으면 든 것을 다 내고 겹친 말은 저장이 뺀다. */
     val handoverHold: Duration = Duration.ofSeconds(25),
-    /** 자른 자리를 안 뒤 새 스트림이 그 너머를 확정하기를 기다리는 상한. 조용하면 새 확정이 안 온다. */
-    val handoverSettle: Duration = Duration.ofSeconds(3),
+    /**
+     * 자른 자리를 안 뒤 새 스트림이 그 너머를 확정하기를 기다리는 상한. 흉내에서 중앙값 4.7초, 최대 10.4초였다. 조용하면 새 확정이
+     * 안 오지만 그때는 낼 것도 없다. 재현기에서 3초는 이음매 하나를 두 번 남겼다.
+     */
+    val handoverSettle: Duration = Duration.ofSeconds(12),
 )

@@ -84,5 +84,16 @@ class HandoverSpliceTest :
 
                 tokens.drop(splice.startIndex).first().text shouldBe " 자가"
             }
+
+            // 재현기 nopause H=70: 새 스트림은 이음매 뒤 확정을 옛 스트림이 자른 뒤 3초가 지나서야 냈다. 그 전에 이으면 옛 끝 글자를
+            // 다시 적은 「졌습니다」가 뒤늦게 와서 두 번 남는다
+            it("새 스트림이 이음매 창 너머를 확정하거나 자른 자리 뒤에서 발화를 맺어야 이을 수 있다") {
+                val beforeWindow = listOf(t(" 좋아", 76_800), t("졌", 77_340), t("습니다.", 77_400, 77_900), t(" 2", 78_000))
+
+                HandoverSplice.settled(beforeWindow, cutMs = 77_320) shouldBe false
+                HandoverSplice.settled(beforeWindow + t("0", 78_900), cutMs = 77_320) shouldBe true
+                HandoverSplice.settled(beforeWindow + end(), cutMs = 77_320) shouldBe true
+                HandoverSplice.settled(listOf(t(" 좋아", 76_800, 77_300), end()), cutMs = 77_320) shouldBe false
+            }
         }
     })
