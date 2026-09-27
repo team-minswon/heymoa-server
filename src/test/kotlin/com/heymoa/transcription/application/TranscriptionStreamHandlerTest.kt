@@ -3,6 +3,7 @@ package com.heymoa.transcription.application
 import ch.qos.logback.classic.Level
 import com.heymoa.diarization.application.MergePlanFactory
 import com.heymoa.support.log.LogCapture
+import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
 import com.heymoa.transcription.application.dto.LeaseState
 import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
@@ -2472,6 +2473,66 @@ class TranscriptionStreamHandlerTest :
                     (0..49).toList()
                 probe.segments.map { it.text }.sorted() shouldContainExactly (0..49).map { "f$it" }.sorted()
                 probe.assertAligned()
+            }
+        }
+
+        describe("지표는") {
+            // SLO 재부착 끊김 ≤3초. 대시보드가 부착 줄의 disconnectedMs 를 regexp 로 뽑던 값이다
+            it("다시 붙으면 브라우저가 알린 끊김을 까닭별로 재고 첫 부착은 끊김이 아니라 안 잰다") {
+                MeterCapture().use { meters ->
+                    fixture().attach(report = ReconnectReport.INITIAL)
+                    fixture().attach(report = ReconnectReport(ReconnectReason.SOCKET_CLOSED, 1_200, 7))
+
+                    meters.timerCount("transcription.reattach.gap", "reason", "initial") shouldBe 0
+                    meters.timerCount("transcription.reattach.gap", "reason", "socket_closed") shouldBe 1
+                    meters.timerTotalMs("transcription.reattach.gap", "reason", "socket_closed") shouldBe 1_200.0
+                }
+            }
+
+            it("다시 붙었는데 끊김을 안 알렸으면 0 으로 재지 않는다") {
+                MeterCapture().use { meters ->
+                    fixture().attach(report = ReconnectReport(ReconnectReason.SERVER_REATTACH, null, null))
+
+                    meters.timerCount("transcription.reattach.gap", "reason", "server_reattach") shouldBe 0
+                }
+            }
+
+            it("밀린 조각을 업체로 안 보낸 구간을 공백 종류별 밀리초로 센다") {
+                MeterCapture().use { meters ->
+                    val fixture = fixture()
+                    fixture.attach()
+
+                    fixture.frame(0)
+                    fixture.frame(2)
+                    fixture.frame(1)
+
+                    meters.counter("transcription.gap.duration", "kind", "not_sent") shouldBe 100.0
+                }
+            }
+
+            // 옛 지표는 부착 뒤 경과를 재서 운영에서 1.1시간이 찍혔다. 말이 끝난 소리가 서버에 들어온 뒤 확정 행이 되기까지다
+            it("확정 지연은 발화 끝 소리가 들어온 뒤 저장까지이고 부착이 붙어 있던 시간과 무관하다") {
+                MeterCapture().use { meters ->
+                    val fixture = fixture(attached = AttachedTranscriptionSession(sessionId, noteId, 2, 0, -1, 0))
+                    fixture.attach()
+                    Thread.sleep(500)
+                    (0..9).forEach { fixture.frame(it) }
+                    verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
+                    Thread.sleep(200)
+
+                    fixture.onProvider.captured(
+                        SonioxRealtimeTranscriptionEvent.Tokens(
+                            listOf(
+                                SonioxRealtimeTranscriptionEvent.Token("안녕", 0, 600, true, null, null),
+                                SonioxRealtimeTranscriptionEvent.Token("<end>", 600, 600, true, null, null),
+                            ),
+                        ),
+                    )
+
+                    meters.timerCount("transcription.final.latency") shouldBe 1
+                    // 소리 끝(600ms)은 받은 끝(1,000ms)보다 400ms 앞이고, 받은 뒤 200ms 가 더 지났다. 부착 뒤 경과(700ms+)가 아니다
+                    meters.timerTotalMs("transcription.final.latency").toLong() shouldBeInRange 600L..690L
+                }
             }
         }
     })

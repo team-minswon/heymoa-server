@@ -2,6 +2,7 @@ package com.heymoa.transcription.application
 
 import ch.qos.logback.classic.Level
 import com.heymoa.support.log.LogCapture
+import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.infra.TranscriptionMetrics
 import com.heymoa.transcription.infra.TranscriptionProperties
@@ -344,6 +345,63 @@ class SonioxBranchTest :
 
                 Thread.sleep(100)
                 listener.gaps shouldBe emptyList()
+            }
+        }
+
+        // 인스턴스 합이 동시 Soniox 스트림이고 한도(10, D-19)와 견준다. 끊겨 다시 여는 동안·못 붙은 동안은 칸을 안 쓴다
+        describe("동시 스트림 게이지는") {
+            val name = "transcription.session.active"
+
+            it("업체 스트림이 열려 있는 동안만 하나로 센다") {
+                MeterCapture().use { meters ->
+                    val before = meters.gauge(name)
+                    val provider = FakeProvider()
+                    val branch =
+                        SonioxBranch(
+                            sessionId,
+                            1,
+                            provider.client,
+                            properties,
+                            TranscriptionMetrics(),
+                            listener = RecordingListener(),
+                        )
+                    branch.start()
+                    branch.frame(0)
+                    eventually { provider.streams.size == 1 && provider.streams[0].sent.get() > 0 }
+
+                    meters.gauge(name) shouldBe before + 1
+
+                    branch.finish(Duration.ofSeconds(3))
+                    eventually { meters.gauge(name) == before }
+                }
+            }
+
+            it("업체가 끊으면 다시 열기 전까지 빠지고, 붙지 못하면 들지 않는다") {
+                MeterCapture().use { meters ->
+                    val before = meters.gauge(name)
+                    val provider = FakeProvider()
+                    val branch =
+                        SonioxBranch(
+                            sessionId,
+                            1,
+                            provider.client,
+                            properties,
+                            TranscriptionMetrics(),
+                            listener = RecordingListener(),
+                        )
+                    branch.start()
+                    branch.frame(0)
+                    eventually { provider.streams.size == 1 && provider.streams[0].sent.get() > 0 }
+                    provider.failConnects = Int.MAX_VALUE
+
+                    provider.streams[0].answer(SonioxRealtimeTranscriptionEvent.Closed(1011, "gone"))
+                    branch.frame(1)
+
+                    eventually { meters.gauge(name) == before }
+                    Thread.sleep(300)
+                    meters.gauge(name) shouldBe before
+                    branch.close()
+                }
             }
         }
     })

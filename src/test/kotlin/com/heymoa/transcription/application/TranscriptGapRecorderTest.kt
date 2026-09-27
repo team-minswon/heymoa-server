@@ -24,6 +24,19 @@ class TranscriptGapRecorderTest :
             }
         }
 
+        // 행은 늘어날 때마다 다시 쓰여 기록 줄의 toMs-fromMs 를 더하면 같은 구간을 여러 번 센다. 새로 덮은 만큼만 돌려준다
+        it("구간을 더할 때 새로 덮은 길이만 돌려주고 이미 덮은 곳은 다시 세지 않는다") {
+            val recorder = TranscriptGapRecorder(sessionId, 3, repository(mutableListOf()))
+
+            recorder.add(TranscriptGap.Kind.NOT_SENT, 0, 1_000) shouldBe 1_000L
+            recorder.flush()
+            recorder.add(TranscriptGap.Kind.NOT_SENT, 500, 1_500) shouldBe 500L
+            recorder.add(TranscriptGap.Kind.NOT_SENT, 200, 800) shouldBe 0L
+            recorder.add(TranscriptGap.Kind.NOT_SENT, 3_000, 3_100) shouldBe 100L
+            recorder.add(TranscriptGap.Kind.TRIM, 0, 1_000) shouldBe 1_000L
+            recorder.add(TranscriptGap.Kind.TRIM, 2_000, 1_000) shouldBe 0L
+        }
+
         it("이어진 구간은 쓴 뒤에도 같은 행을 늘리고, 끊기면 새 행을 연다") {
             val saved = mutableListOf<Saved>()
             val recorder = TranscriptGapRecorder(sessionId, 3, repository(saved))

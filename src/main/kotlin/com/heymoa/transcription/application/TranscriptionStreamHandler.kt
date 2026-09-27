@@ -7,6 +7,7 @@ import com.heymoa.note.application.event.NoteTranscriptPartialEvent
 import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
 import com.heymoa.transcription.application.dto.LeaseState
 import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
+import com.heymoa.transcription.application.dto.ReconnectReason
 import com.heymoa.transcription.application.dto.ReconnectReport
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.domain.CaptureContract
@@ -151,6 +152,10 @@ class TranscriptionStreamHandler(
             report.pendingChunks,
             taskMetadata.taskId,
         )
+        val disconnectedMs = report.disconnectedMs
+        if (report.reason != ReconnectReason.INITIAL && disconnectedMs != null && disconnectedMs >= 0) {
+            metrics.reattachGap(report.reason.wire, Duration.ofMillis(disconnectedMs))
+        }
     }
 
     /**
@@ -761,6 +766,10 @@ class TranscriptionStreamHandler(
         @Volatile
         private var captureEndSamples = -1L
 
+        /** [captureEndSamples] 를 받은 시각. 확정 지연을 받은 끝에서 거꾸로 잰다. */
+        @Volatile
+        private var captureEndArrivedAtNanos = 0L
+
         @Volatile
         var audioBytes = 0L
             private set
@@ -845,7 +854,10 @@ class TranscriptionStreamHandler(
             receivedFirstCapture = minOf(receivedFirstCapture ?: captureSamples, captureSamples)
             if (chunkSeq == durableThroughAtAttach + 1) firstResentArrived.countDown()
             val endSamples = captureSamples + MeetingAxis.samplesOf(audio.size.toLong())
-            captureEndSamples = maxOf(captureEndSamples, endSamples)
+            if (endSamples > captureEndSamples) {
+                captureEndSamples = endSamples
+                captureEndArrivedAtNanos = System.nanoTime()
+            }
             audioBytes += audio.size
             if (!draining) durable?.offer(chunkSeq, captureSamples, audio, late)
             val chunk = HeldChunk(chunkSeq, captureSamples, audio, late)
@@ -1020,6 +1032,18 @@ class TranscriptionStreamHandler(
 
         fun elapsed(): Duration = Duration.ofNanos(System.nanoTime() - attachedAtNanos)
 
+        /**
+         * 발화 끝 소리가 이 부착에 들어온 뒤 지금까지. 받은 끝보다 얼마나 앞인지(소리는 실시간으로 오므로 그만큼 먼저 들어왔다)에
+         * 받은 끝이 들어온 뒤 흐른 시간을 더한다. 조각별 도착 시각을 들지 않으려는 근사라 다시 붙은 브라우저가 몰아 보낸 3초 동안은
+         * 최대 그만큼 크게 나온다. 이 부착이 받은 소리가 없으면 잴 수 없다.
+         */
+        private fun finalLatency(endedAtMs: Long): Duration? {
+            val arrivedAt = captureEndArrivedAtNanos
+            if (arrivedAt == 0L) return null
+            val behindMs = (meetingMsOf(captureEndSamples) - endedAtMs).coerceAtLeast(0)
+            return Duration.ofMillis(behindMs).plusNanos(System.nanoTime() - arrivedAt)
+        }
+
         /** 세션이 녹음을 시작한 뒤로. 부착은 끊길 때마다 새로 시작하므로 [elapsed] 는 세션 길이가 아니다. */
         fun sessionElapsed(): Duration = sessionStartedAt?.let { Duration.between(it, clock.instant()) } ?: elapsed()
 
@@ -1073,7 +1097,7 @@ class TranscriptionStreamHandler(
         }
 
         override fun onGap(kind: TranscriptGap.Kind, fromMs: Long, toMs: Long) {
-            gaps.add(kind, fromMs, toMs)
+            metrics.transcriptGap(kind, gaps.add(kind, fromMs, toMs))
             if (ended) keepIfUnsaved()
         }
 
@@ -1153,7 +1177,7 @@ class TranscriptionStreamHandler(
                 return false
             }
             persistedSegmentCount++
-            metrics.completedLatency(elapsed())
+            finalLatency(result.endedAtMs)?.let(metrics::finalLatency)
             publishTopicEvent(
                 NoteTranscriptFinalEvent(
                     noteId = noteId,

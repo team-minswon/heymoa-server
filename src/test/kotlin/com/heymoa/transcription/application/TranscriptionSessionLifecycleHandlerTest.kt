@@ -8,6 +8,7 @@ import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.RecordingSeal
+import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.transcription.application.exception.NotSessionOwnerException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
@@ -16,6 +17,7 @@ import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
+import com.heymoa.transcription.infra.TranscriptionMetrics
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -48,6 +50,7 @@ class TranscriptionSessionLifecycleHandlerTest :
             noteRepository,
             audioObjectRepository,
             segmentRepository,
+            TranscriptionMetrics(),
         )
         val userId = "0HZX2K7M9Q4AA"
         val sessionId = "0HZX2K7M9Q4AB"
@@ -312,6 +315,52 @@ class TranscriptionSessionLifecycleHandlerTest :
                 handler.sealAudio(sessionId, finalChunkSeq = 2, durableThroughSeq = 0, captureSpanHint = 0)
 
                 verify { note.seal(RecordingSeal.TRUNCATED) }
+            }
+
+            // 대시보드가 로그 regexp 로 세던 봉인 판정을 지표로 옮긴다. 세션마다 한 번이다 — 워치독·회의 종료 뒤 스트림이
+            // 다시 봉인해도 판정은 처음 한 번만 센다
+            it("세션을 처음 봉인할 때 판정과 번호가 빈 소리를 한 번만 센다") {
+                MeterCapture().use { meters ->
+                    var sealedSamples: Long? = null
+                    every { repository.findNoteIdById(sessionId) } returns noteId
+                    every { noteRepository.findByIdForUpdate(noteId) } returns inProgressNote()
+                    every { repository.findByIdForUpdate(sessionId) } returns mockk(relaxed = true) {
+                        every { audioSamples } answers { sealedSamples }
+                        every { captureOriginSamples } returns 0L
+                        every { recordAudio(any(), any()) } answers { sealedSamples = firstArg() }
+                    }
+                    every { audioObjectRepository.findAllBySessionId(sessionId) } returns
+                        listOf(stored(0, 0), stored(2, 2))
+
+                    handler.sealAudio(sessionId, finalChunkSeq = 2, durableThroughSeq = 0, captureSpanHint = 3 * 1_600)
+                    handler.sealAudio(sessionId, finalChunkSeq = 2, durableThroughSeq = 0, captureSpanHint = 3 * 1_600)
+
+                    meters.counter("transcription.session.sealed", "seal", "TRUNCATED") shouldBe 1.0
+                    meters.counter("transcription.session.sealed", "seal", "COMPLETE") shouldBe 0.0
+                    meters.counter("transcription.audio.lost") shouldBe 100.0
+                }
+            }
+
+            it("봉인 뒤 늦게 들어온 행이 빈 번호를 메우면 되찾은 소리로 센다") {
+                MeterCapture().use { meters ->
+                    every { repository.isActive(sessionId) } returns false
+                    every { repository.findNoteIdById(sessionId) } returns noteId
+                    every { noteRepository.findByIdForUpdate(noteId) } returns inProgressNote()
+                    every { repository.findByIdForUpdate(sessionId) } returns mockk(relaxed = true) {
+                        every { audioSamples } returns 2 * 1_600L
+                        every { captureSpanSamples } returns 3 * 1_600L
+                        every { captureOriginSamples } returns 0L
+                        every { status } returns TranscriptionSessionStatus.INTERRUPTED
+                    }
+                    // 다른 에포크가 같은 번호를 이미 올렸던 행은 늦게 든 것이 아니다 — 그것까지 빼고 견주면 메운 것을 부풀린다
+                    val olderEpoch = AudioObject.create(sessionId, 0, "0-0.pcm", 3_200, "c", 0, 0, 0, epoch = 0)
+                    every { audioObjectRepository.findAllBySessionId(sessionId) } returns
+                        listOf(olderEpoch, stored(0, 0), stored(1, 1), stored(2, 2))
+
+                    handler.resealClosed(sessionId, fromSeq = 0, toSeq = 1, arrivedKeys = setOf("1-0.pcm", "1-1.pcm"))
+
+                    meters.counter("transcription.audio.recovered") shouldBe 100.0
+                }
             }
         }
 

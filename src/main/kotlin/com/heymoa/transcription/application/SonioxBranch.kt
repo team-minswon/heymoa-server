@@ -211,6 +211,7 @@ class SonioxBranch(
             return
         }
         metrics.providerConnectSucceeded()
+        metrics.providerStreamOpened()
         connection = opened
         broken = null
         finished = CountDownLatch(1)
@@ -278,6 +279,7 @@ class SonioxBranch(
         broken = null
         if (dropped == null) return
         connection = null
+        metrics.providerStreamClosed()
         runCatching { dropped.close() }
         if (reason == null) return
         metrics.providerReconnectFailed()

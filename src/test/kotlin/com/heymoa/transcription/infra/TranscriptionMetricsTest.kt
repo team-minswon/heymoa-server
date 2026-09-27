@@ -1,9 +1,15 @@
 package com.heymoa.transcription.infra
 
+import com.heymoa.note.domain.RecordingSeal
+import com.heymoa.support.metrics.MeterCapture
 import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.doubles.plusOrMinus
+import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.micrometer.core.instrument.Metrics
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
+import org.springframework.transaction.support.TransactionSynchronization
+import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /**
  * **선언을 되읽는 테스트가 아닙니다.** 지키는 것은 "커스텀 계측이 OTel로 나가는 레지스트리에
@@ -33,6 +39,42 @@ class TranscriptionMetricsTest :
                     // 전역 상태라 반드시 되돌립니다. 안 되돌리면 이후 테스트의 계측까지 이 인스턴스에
                     // 쌓이고, 컨텍스트가 여러 벌 뜨는 이 레포에서는 그 누수가 조용히 커집니다.
                     Metrics.removeRegistry(exported)
+                }
+            }
+
+            // 업체를 ElevenLabs 에서 Soniox 로 바꾼 뒤에도 옛 단가($0.0065/분)로 세어 비용이 3배로 보였다
+            it("받은 소리 1분의 예상 비용은 Soniox 실시간 단가 시간당 0.12달러의 1/60 이다") {
+                MeterCapture().use { meters ->
+                    TranscriptionMetrics().audioReceived(48_000 * 60)
+
+                    meters.counter("transcription.audio.estimated_cost_usd") shouldBe (0.002 plusOrMinus 1e-9)
+                }
+            }
+
+            it("트랜잭션 안의 봉인은 커밋된 뒤에만 세고 롤백되면 세지 않는다") {
+                MeterCapture().use { meters ->
+                    fun inTransaction(status: Int) {
+                        TransactionSynchronizationManager.initSynchronization()
+                        try {
+                            TranscriptionMetrics().sessionSealed(RecordingSeal.TRUNCATED, lostMs = 500)
+                            meters.counter("transcription.session.sealed", "seal", "TRUNCATED") shouldBe 0.0
+                            TransactionSynchronizationManager.getSynchronizations().forEach {
+                                it.afterCompletion(status)
+                            }
+                            if (status == TransactionSynchronization.STATUS_COMMITTED) {
+                                TransactionSynchronizationManager.getSynchronizations().forEach { it.afterCommit() }
+                            }
+                        } finally {
+                            TransactionSynchronizationManager.clearSynchronization()
+                        }
+                    }
+
+                    inTransaction(TransactionSynchronization.STATUS_ROLLED_BACK)
+                    meters.counter("transcription.session.sealed", "seal", "TRUNCATED") shouldBe 0.0
+
+                    inTransaction(TransactionSynchronization.STATUS_COMMITTED)
+                    meters.counter("transcription.session.sealed", "seal", "TRUNCATED") shouldBe 1.0
+                    meters.counter("transcription.audio.lost") shouldBe 500.0
                 }
             }
         }
