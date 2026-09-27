@@ -136,6 +136,7 @@ class TranscriptionStreamHandler(
             }
         }
         if (winner !== attachment) {
+            attachment.abandonReplay()
             supersede(attachment, started = false)
             return
         }
@@ -798,12 +799,10 @@ class TranscriptionStreamHandler(
          * 뒤에 보내면 업체 시계가 캡처와 어긋나지 않고, 앞에 보내면 자른 뒤 말이 실시간보다 늦게 적혀 순서가 뒤집힌다.
          * [held] 로 잠근다.
          */
-        private val replayTail = attached.drainTail.takeIf {
-            audioIngestHandler.enabled &&
-                attached.captureOriginSamples != null
-        }
-            .orEmpty()
-        private val replayCutSamples = attached.drainCutSamples
+        private val replayCutSamples =
+            attached.drainCutSamples.takeIf { audioIngestHandler.enabled && attached.captureOriginSamples != null }
+        private val replayTail = if (replayCutSamples == null) emptyList() else attached.drainTail
+        private val attachedDurableThroughSeq = attached.durableThroughSeq
         private var replaying = replayTail.isNotEmpty()
         private val awaitingReplay = ArrayList<HeldChunk>()
 
@@ -908,6 +907,12 @@ class TranscriptionStreamHandler(
         private var endpointCutMs: Long? = null
         private var droppedAfterCut = 0
 
+        /**
+         * `<end>` 를 받고 자를지 정하기 전에 끝난 발화. 같은 응답에 짧은 다음 말이 `<end>` 까지 맺혀 오면 자르기 전에 저장돼
+         * 새 서버가 다시 전사한 것과 겹친다. [cut] 이 정한 뒤 거른다.
+         */
+        private val heldBeforeCut = mutableListOf<UtteranceAccumulator.Utterance>()
+
         /** 자른 자리(회의 축). 세션에 남긴 뒤에만 선다. 이 뒤에 시작한 말은 새 부착이 S3 에서 다시 전사하므로 안 남긴다. */
         @Volatile
         private var cutMs: Long? = null
@@ -961,7 +966,13 @@ class TranscriptionStreamHandler(
             val late = chunkSeq < highestChunkSeq
             if (!late) highestChunkSeq = chunkSeq
             receivedFirstCapture = minOf(receivedFirstCapture ?: captureSamples, captureSamples)
-            if (chunkSeq == durableThroughAtAttach + 1) firstResentArrived.countDown()
+            if (chunkSeq == durableThroughAtAttach + 1) {
+                firstResentArrived.countDown()
+                // 행이 브라우저가 지운 곳까지 못 갔다. 그 사이는 다시 전사한 꼬리에도 이 조각에도 없다
+                if (replayCutSamples != null && durableThroughAtAttach > attachedDurableThroughSeq) {
+                    reportUnreplayed(replayEndSamples(), captureSamples, "rows_behind")
+                }
+            }
             val endSamples = captureSamples + MeetingAxis.samplesOf(audio.size.toLong())
             if (endSamples > captureEndSamples) {
                 captureEndSamples = endSamples
@@ -1088,18 +1099,39 @@ class TranscriptionStreamHandler(
                 )
                 return
             }
-            // 옛 서버는 자른 뒤를 안 남겼다. 소리는 S3 에 있으니 유실은 아니고 글자가 빈다
-            onGap(TranscriptGap.Kind.NOT_SENT, meetingMsOf(cut), meetingMsOf(replayTail.last().captureEndSamples))
+            reportUnreplayed(cut, replayTail.last().captureEndSamples, cause, readMs)
+        }
+
+        private fun replayEndSamples(): Long =
+            replayTail.lastOrNull()?.captureEndSamples ?: checkNotNull(replayCutSamples)
+
+        /**
+         * 옛 서버가 자른 뒤를 이 부착이 다시 전사하지 못했다. 소리는 S3 에 있으니 유실은 아니고 글자가 빈다 — 공백으로 알린다.
+         */
+        fun reportUnreplayed(fromSamples: Long, toSamples: Long, cause: String, s3GetMs: Long? = null) {
+            if (toSamples <= fromSamples) return
+            onGap(TranscriptGap.Kind.NOT_SENT, meetingMsOf(fromSamples), meetingMsOf(toSamples))
             log.warn(
                 "전사 이음매 뒤를 다시 전사하지 못해 공백으로 남깁니다: sessionId={}, epoch={}, cutSamples={}, replayMs={}, " +
                     "s3GetMs={}, cause={}",
                 sessionId,
                 epoch,
-                cut,
-                MeetingAxis.msOf(samples),
-                readMs,
+                fromSamples,
+                MeetingAxis.msOf(toSamples - fromSamples),
+                s3GetMs,
                 cause,
             )
+        }
+
+        /** 겨룬 부착에 져서 시작도 못 했다. 자른 자리는 이 부착이 가져갔으니 다시 전사할 곳이 없다. */
+        fun abandonReplay() {
+            if (replayTail.isNotEmpty()) {
+                reportUnreplayed(
+                    checkNotNull(replayCutSamples),
+                    replayEndSamples(),
+                    "superseded",
+                )
+            }
         }
 
         private fun readPart(part: AudioObject.Retained): ByteArray {
@@ -1125,25 +1157,36 @@ class TranscriptionStreamHandler(
          * 적재가 꺼졌거나 못 남기면 자르지 않는다(지금처럼 넘긴다). 자른 자리(캡처 샘플)를 돌려준다.
          */
         fun cut(): Long? {
+            val samples = decideCut()
+            branch.lock.withLock {
+                endpointCutMs = null
+                heldBeforeCut.forEach(::persist)
+                heldBeforeCut.clear()
+            }
+            return samples
+        }
+
+        private fun decideCut(): Long? {
             if (durable == null) return null
             val origin = captureOriginSamples ?: return null
             val ms = branch.lock.withLock { endpointCutMs ?: lastFinalEndMs } ?: return null
             val samples = origin + MeetingAxis.toCaptureSamples(ms, CaptureContract.SAMPLE_RATE, noteOffsetMs)
             if (captureEndSamples - samples > MAX_REPLAY_SAMPLES) return null
-            val recorded = try {
-                lifecycleHandler.recordDrainCut(sessionId, epoch, samples)
-            } catch (exception: Exception) {
-                log.warn(
-                    "드레인이 자른 자리를 못 남겨 자르지 않고 넘깁니다: sessionId={}, epoch={}, exception={}",
-                    sessionId,
-                    epoch,
-                    exception.javaClass.simpleName,
-                )
-                false
-            }
-            if (!recorded) return null
-            cutMs = ms
-            return samples
+            val recorded = recordCut(samples)
+            if (recorded) cutMs = ms
+            return samples.takeIf { recorded }
+        }
+
+        private fun recordCut(samples: Long): Boolean = try {
+            lifecycleHandler.recordDrainCut(sessionId, epoch, samples)
+        } catch (exception: Exception) {
+            log.warn(
+                "드레인이 자른 자리를 못 남겨 자르지 않고 넘깁니다: sessionId={}, epoch={}, exception={}",
+                sessionId,
+                epoch,
+                exception.javaClass.simpleName,
+            )
+            false
         }
 
         fun tailMs(cutSamples: Long?): Long? = cutSamples?.let {
@@ -1394,6 +1437,10 @@ class TranscriptionStreamHandler(
         }
 
         private fun persist(completed: UtteranceAccumulator.Utterance) {
+            if (endpointCutMs != null && cutMs == null) {
+                heldBeforeCut += completed
+                return
+            }
             val cut = cutMs
             val utterance = if (cut == null) completed else completed.outside(listOf(cut..Long.MAX_VALUE))
             droppedAfterCut += completed.tokens.size - (utterance?.tokens?.size ?: 0)

@@ -260,6 +260,35 @@ class SonioxBranchTest :
                 branch.close()
             }
 
+            // APP-728. 드레인이 자른 뒤는 S3 에서 꺼낸 소리뿐이다. 3초 규칙으로 버리면 그 말은 아무도 안 적는다
+            it("다시 전사할 소리는 3초보다 8초 더 두고 그보다 앞이면 버린다") {
+                val provider = FakeProvider()
+                val listener = RecordingListener()
+                val branch = branch(provider, listener)
+                (0..19).forEach { branch.offer(-1, it * 1_600L, ByteArray(frameBytes), replay = true) }
+                // 실시간 조각은 여느 때처럼 3초 안이다
+                (20..49).forEach { branch.frame(it) }
+
+                branch.start()
+
+                eventually { provider.streams.size == 1 && provider.streams[0].sent.get() == 50L * frameBytes }
+                listener.gaps shouldBe emptyList()
+                branch.close()
+
+                // 업체가 오래 멈춰 11초를 넘기면 다시 전사할 소리도 버린다 — 안 버리면 줄이 끝없이 쌓인다
+                val stalled = FakeProvider()
+                val stalledListener = RecordingListener()
+                val later = branch(stalled, stalledListener)
+                (0..9).forEach { later.offer(-1, it * 1_600L, ByteArray(frameBytes), replay = true) }
+                later.frame(150)
+
+                later.start()
+
+                eventually { stalled.streams.size == 1 && stalled.streams[0].sent.get() == frameBytes.toLong() }
+                stalledListener.gaps shouldContainExactly listOf(Triple(TranscriptGap.Kind.TRIM, 0L, 1_000L))
+                later.close()
+            }
+
             // codex astra #10. 백오프 중 stop 이면 줄에 남은 소리가 어느 공백에도 안 들어가 화면이 침묵과 못 가렸다
             it("업체에 못 붙은 채 끝나면 줄에 남은 안 보낸 소리를 TRIM 공백으로 알린다") {
                 val provider = FakeProvider().apply { failConnects = Int.MAX_VALUE }

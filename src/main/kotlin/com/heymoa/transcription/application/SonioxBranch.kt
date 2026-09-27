@@ -61,7 +61,7 @@ class SonioxBranch(
         fun onSent(chunkSeq: Int)
     }
 
-    /** [replay] 는 드레인이 자른 뒤를 S3 에서 꺼낸 소리다. 따라잡기로 버리지 않는다 — 버리면 그 말은 아무도 안 적는다. */
+    /** [replay] 는 드레인이 자른 뒤를 S3 에서 꺼낸 소리다. 따라잡기가 덜 버린다 — 버리면 그 말은 아무도 안 적는다. */
     private class Frame(val chunkSeq: Int, val captureSamples: Long, val audio: ByteArray, val replay: Boolean)
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -333,7 +333,7 @@ class SonioxBranch(
         val keepFrom = newest.captureSamples - CATCH_UP_SAMPLES
         while (true) {
             val oldest = queue.peekFirst() ?: break
-            if (oldest.replay || oldest.captureSamples >= keepFrom) break
+            if (oldest.captureSamples >= if (oldest.replay) keepFrom - REPLAY_ALLOWANCE_SAMPLES else keepFrom) break
             trim(queue.pollFirst())
         }
     }
@@ -435,6 +435,12 @@ class SonioxBranch(
 
         /** 끊겼다 붙을 때 새 스트림에 몰아 보내는 길이. */
         private const val CATCH_UP_SAMPLES = 3L * CaptureContract.SAMPLE_RATE
+
+        /**
+         * 다시 전사할 소리는 따라잡기보다 이만큼 더 둔다(다시 전사 상한 8초). 업체가 오래 멈추면 이것도 버린다 — 안 버리면 그 뒤
+         * 실시간 조각까지 줄에 쌓인다.
+         */
+        private const val REPLAY_ALLOWANCE_SAMPLES = 8L * CaptureContract.SAMPLE_RATE
 
         private fun streamMsOf(bytes: Long): Long =
             bytes / CaptureContract.BYTES_PER_SAMPLE * 1_000 / CaptureContract.SAMPLE_RATE

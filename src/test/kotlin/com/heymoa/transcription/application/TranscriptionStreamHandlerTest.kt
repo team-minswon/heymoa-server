@@ -2122,7 +2122,8 @@ class TranscriptionStreamHandlerTest :
                 Thread.sleep(300)
                 fixture.onProvider.captured(
                     SonioxRealtimeTranscriptionEvent.Tokens(
-                        listOf(token("앞말", 0, 400), end(400), token("다음", 450, 600)),
+                        // codex 1차 #5. 짧은 다음 말이 같은 응답에서 `<end>` 까지 맺으면 자르기 전에 저장됐다
+                        listOf(token("앞말", 0, 400), end(400), token("네", 450, 600), end(600), token("다음", 650, 700)),
                     ),
                 )
                 draining.join(Duration.ofSeconds(10)) shouldBe true
@@ -2130,7 +2131,7 @@ class TranscriptionStreamHandlerTest :
                 fixture.persistedTexts() shouldContainExactly listOf("앞말")
                 sink.all<TranscriptionStreamEvent.Final>().map { it.text } shouldContainExactly listOf("앞말")
                 sink.all<TranscriptionStreamEvent.Partial>().map { it.confirmedText + it.pendingText }
-                    .none { "다음" in it || "머리" in it } shouldBe true
+                    .none { "네" in it || "다음" in it || "머리" in it } shouldBe true
                 // 원점이 0 이라 400ms 가 캡처 6,400 샘플이다
                 verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 6_400) }
                 recordedBeforeReattach shouldBe true
@@ -2372,6 +2373,26 @@ class TranscriptionStreamHandlerTest :
                 eventually { replay.fixture.gaps.isNotEmpty() }
                 replay.fixture.gaps.map { Triple(it.kind, it.startedAtMs, it.endedAtMs) } shouldContainExactly
                     listOf(Triple(TranscriptGap.Kind.NOT_SENT, 800L, 1_000L))
+            }
+
+            // codex 1차 #2. 옛 서버가 ACK 한 뒤 행을 못 남겼으면 새 서버의 행은 브라우저가 지운 곳까지 못 간다. 그 사이는
+            // S3 에도 행에도 안 잡혀 조용히 빠졌다
+            it("브라우저가 행보다 뒤부터 보내면 다시 전사한 끝부터 그 조각까지를 NOT_SENT 로 남긴다") {
+                val replay = replay { storedBytes }
+                replay.fixture.attach(
+                    "socket-2",
+                    resendFromSeq = 13,
+                    report = ReconnectReport(ReconnectReason.SERVER_REATTACH, 200, 0),
+                )
+                replay.live(13)
+                replay.live(14)
+
+                eventually { replay.heard.size == 4 }
+                replay.heard shouldContainExactly listOf(8, 9, 13, 14)
+                replay.fixture.handler.renewLeases()
+                eventually { replay.fixture.gaps.isNotEmpty() }
+                replay.fixture.gaps.map { Triple(it.kind, it.startedAtMs, it.endedAtMs) } shouldContainExactly
+                    listOf(Triple(TranscriptGap.Kind.NOT_SENT, 1_000L, 1_300L))
             }
 
             it("S3 가 상한 안에 답하지 않으면 기다리지 않고 브라우저 조각을 보낸다") {
