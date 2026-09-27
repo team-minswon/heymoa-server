@@ -86,11 +86,15 @@ class TranscriptionStreamHandlerTest :
             check(condition()) { "조건이 ${timeout.toMillis()}ms 안에 참이 되지 않았습니다." }
         }
 
+        // 주기만 줄인다. 시한은 운영 값 그대로라 시한을 넘기는 시험만 제 시한을 줄여 넣는다
+        val periodsShortened = TranscriptionWaits(poll = Duration.ofMillis(10), uploadRetry = Duration.ofMillis(100))
+
         fun properties(
             flushBytes: Long,
             responseTimeout: Duration,
             bufferLimit: DataSize = DataSize.ofMegabytes(10),
             reconcileBeforeAttach: Duration = Duration.ofSeconds(2),
+            finalDrainTimeout: Duration = Duration.ofSeconds(2),
         ) = TranscriptionProperties(
             readyTimeout = Duration.ofMinutes(1),
             websocket = TranscriptionProperties.WebSocketProperties(
@@ -105,7 +109,7 @@ class TranscriptionStreamHandlerTest :
                 endpoint = URI.create("wss://example.test"),
                 model = "stt-rt-v5",
                 connectTimeout = Duration.ofSeconds(5),
-                finalDrainTimeout = Duration.ofSeconds(2),
+                finalDrainTimeout = finalDrainTimeout,
                 endpointDetection = TranscriptionProperties.EndpointDetectionProperties(
                     2,
                     0.3,
@@ -155,6 +159,8 @@ class TranscriptionStreamHandlerTest :
             ),
             clock: Clock = Clock.systemUTC(),
             reconcileBeforeAttach: Duration = Duration.ofSeconds(2),
+            waits: TranscriptionWaits = periodsShortened,
+            finalDrainTimeout: Duration = Duration.ofSeconds(2),
         ): Fixture {
             val lifecycle = mockk<TranscriptionSessionLifecycleHandler>()
             val persistence = mockk<PersistTranscriptSegmentHandler>()
@@ -163,7 +169,7 @@ class TranscriptionStreamHandlerTest :
             val ingest = mockk<AudioIngestHandler>()
             val onProvider = slot<(SonioxRealtimeTranscriptionEvent) -> Unit>()
             val puts = CopyOnWriteArrayList<SessionAudioBuffer.PendingObject>()
-            val props = properties(flushBytes, responseTimeout, bufferLimit, reconcileBeforeAttach)
+            val props = properties(flushBytes, responseTimeout, bufferLimit, reconcileBeforeAttach, finalDrainTimeout)
             val gaps = CopyOnWriteArrayList<TranscriptGap>()
             val gapRepository = mockk<TranscriptGapRepository> {
                 every { save(any()) } answers { firstArg<TranscriptGap>().also(gaps::add) }
@@ -216,6 +222,7 @@ class TranscriptionStreamHandlerTest :
                 clock,
                 mockk<EcsTaskMetadataClient> { every { taskId } returns "task-1" },
                 gapRepository,
+                waits,
             )
             return Fixture(handler, lifecycle, persistence, client, connection, ingest, onProvider, puts, gaps)
         }
@@ -689,7 +696,8 @@ class TranscriptionStreamHandlerTest :
                 eventually { sink.all<TranscriptionStreamEvent.Reattach>().isNotEmpty() }
                 sink.all<TranscriptionStreamEvent.Reattach>().single().reason shouldBe "BUFFER_FULL"
                 eventually { sink.closed }
-                Thread.sleep(1_500)
+                // 다시 올리기(100ms)를 여러 번 돌 만큼 둔다
+                Thread.sleep(500)
                 sink.all<TranscriptionStreamEvent.Ack>().size shouldBe 0
             }
 
@@ -881,7 +889,7 @@ class TranscriptionStreamHandlerTest :
             }
 
             it("S3 에 끝내 못 올리면 완료하지 않고 다시 붙으라고 한다") {
-                val fixture = fixture()
+                val fixture = fixture(waits = periodsShortened.copy(flush = Duration.ofMillis(300)))
                 every { fixture.ingest.put(noteId, sessionId, any(), any()) } returns false
                 val sink = fixture.attach()
                 fixture.frame(0)
@@ -946,7 +954,7 @@ class TranscriptionStreamHandlerTest :
             }
 
             it("업체가 끝내 답하지 않아도 세션은 완료한다") {
-                val fixture = fixture()
+                val fixture = fixture(finalDrainTimeout = Duration.ofMillis(200))
                 every { fixture.connection.finish() } just Runs
                 val sink = fixture.attach()
                 fixture.frame(0)
@@ -1643,7 +1651,7 @@ class TranscriptionStreamHandlerTest :
             }
 
             it("옛 갈래의 finish 가 시간 초과면 그 구간은 UNANSWERED 로 남는다") {
-                val fixture = fixture()
+                val fixture = fixture(finalDrainTimeout = Duration.ofMillis(200))
                 val streams = Streams(fixture)
                 every { streams.old.finish() } just Runs
                 every { streams.old.sentAudioBytes() } returns 5L * frameBytes
@@ -1703,8 +1711,12 @@ class TranscriptionStreamHandlerTest :
                 withClue(lines.single()) { (finishMs ?: -1) shouldBeInRange 400L..3_000L }
             }
 
-            it("업체가 finish 에 끝내 답하지 않으면 3초에 닫는다") {
-                val fixture = fixture()
+            // 운영은 3초다. 업체 마무리 대기(finalDrainTimeout)를 그보다 길게 둬야 이 상한이 닫는 것을 본다
+            it("업체가 finish 에 끝내 답하지 않으면 마무리 상한에 닫는다") {
+                val fixture = fixture(
+                    waits = periodsShortened.copy(providerFinish = Duration.ofMillis(300)),
+                    finalDrainTimeout = Duration.ofSeconds(30),
+                )
                 every { fixture.connection.finish() } just Runs
                 fixture.attach()
                 fixture.frame(0)
@@ -1714,8 +1726,8 @@ class TranscriptionStreamHandlerTest :
                 fixture.handler.detach(sessionId, "socket-1")
 
                 verify(timeout = 1_000) { fixture.connection.finish() }
-                verify(timeout = 5_000) { fixture.connection.close() }
-                Duration.ofNanos(System.nanoTime() - startedAt).toMillis() shouldBeLessThan 4_000L
+                verify(timeout = 3_000) { fixture.connection.close() }
+                Duration.ofNanos(System.nanoTime() - startedAt).toMillis() shouldBeInRange 300L..1_300L
             }
 
             it("새 부착은 옛 부착의 finish 를 기다리지 않고 곧바로 시작한다") {
@@ -2148,8 +2160,8 @@ class TranscriptionStreamHandlerTest :
                 }
             }
 
-            fun probe(): AxisProbe {
-                val fixture = fixture(flushBytes = 1_000_000)
+            fun probe(waits: TranscriptionWaits = periodsShortened): AxisProbe {
+                val fixture = fixture(flushBytes = 1_000_000, waits = waits)
                 return AxisProbe(fixture).also {
                     it.wire(fixture)
                     fixture.attach()
@@ -2347,8 +2359,8 @@ class TranscriptionStreamHandlerTest :
                 (6..9).forEach { probe.send(it, captureBase + it * 1_600L, "socket-2") }
                 verify(timeout = 2_000) { probe.fixture.lifecycle.fixCaptureOrigin(sessionId, any()) }
                 val stopping = Thread.ofVirtual().start { probe.fixture.handler.stop(sessionId, "socket-2", 9) }
-                // S3 마무리(폴링 250ms)가 끝나 업체 갈래를 닫을 자리까지 가게 둔다
-                Thread.sleep(1_500)
+                // S3 마무리(폴링 10ms)가 끝나 업체 갈래를 닫을 자리까지 가게 둔다
+                Thread.sleep(300)
                 stopping.isAlive shouldBe true
                 storing.countDown()
 
@@ -2367,7 +2379,7 @@ class TranscriptionStreamHandlerTest :
                 val receiving = Thread.ofVirtual().start { probe.send(0, captureBase) }
                 verify(timeout = 2_000) { probe.fixture.lifecycle.fixCaptureOrigin(sessionId, any()) }
                 val draining = Thread.ofVirtual().start { probe.fixture.handler.drainAll() }
-                Thread.sleep(1_500)
+                Thread.sleep(300)
                 draining.isAlive shouldBe true
                 storing.countDown()
 
@@ -2397,7 +2409,7 @@ class TranscriptionStreamHandlerTest :
             // APP-693 ②. 행에 원점이 없고(PRO-51 전 서버가 연 세션) 밀린 첫 조각이 보류 상한보다 늦게 왔다. 전사는 30번으로 원점을
             // 정해 발화를 냈다가 0번이 오자 원점을 옮겼고, 합본은 S3 에 남은 0번에서 셌다 — 같은 소리가 두 축에서 3초 갈렸다
             it("밀린 첫 조각이 원점 보류보다 늦게 와도 발화와 화자 구간이 같은 회의 축에 선다") {
-                val probe = probe()
+                val probe = probe(periodsShortened.copy(originChunkWait = Duration.ofMillis(200)))
                 probe.fixture.handler.detach(sessionId, "socket-1")
                 every { probe.fixture.lifecycle.attach(userId, sessionId, any()) } returns
                     AttachedTranscriptionSession(sessionId, noteId, 2, 0, -1, null, transcribedThroughMs = 3_000)
@@ -2405,8 +2417,8 @@ class TranscriptionStreamHandlerTest :
                 fun send(seqs: IntRange) = seqs.forEach { probe.send(it, captureBase + it * 1_600L, "socket-2") }
 
                 send(30..89)
-                Thread.sleep(2_500) // 원점 보류 상한(2초)을 넘긴다
-                eventually { probe.streams.last().contains(89) }
+                // 업체는 원점이 정해진 뒤에야 듣는다. 0번이 안 오니 보류 상한을 넘겨야 정해진다
+                eventually { probe.streams.lastOrNull()?.contains(89) == true }
                 send(0..29)
                 send(90..99)
                 probe.fixture.handler.stop(sessionId, "socket-2", 99)

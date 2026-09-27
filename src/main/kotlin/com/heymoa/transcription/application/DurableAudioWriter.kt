@@ -32,6 +32,7 @@ class DurableAudioWriter(
     private val ingest: AudioIngestHandler,
     private val clock: Clock,
     private val pendingLimitBytes: Long,
+    private val waits: TranscriptionWaits,
     private val onAck: (Int) -> Unit,
     private val onOverflow: () -> Unit,
 ) {
@@ -98,7 +99,7 @@ class DurableAudioWriter(
             while (!abandoned) {
                 // 한 번만 읽는다. 올리는 사이에 finish() 가 오면 비우지 않은 버퍼를 두고 끝나 꼬리를 잃었다
                 val draining = finishing
-                inbox.poll(POLL_MILLIS, TimeUnit.MILLISECONDS)?.let(::append)
+                inbox.poll(waits.poll.toMillis(), TimeUnit.MILLISECONDS)?.let(::append)
                 while (true) append(inbox.poll() ?: break)
                 val now = clock.instant()
                 liveBuffer.takeIfDue(now)?.let(::enqueue)
@@ -151,7 +152,7 @@ class DurableAudioWriter(
         while (true) {
             val head = unacked.firstOrNull() ?: return
             if (!ingest.put(noteId, sessionId, epoch, head)) {
-                retryAtNanos = System.nanoTime() + RETRY_NANOS
+                retryAtNanos = System.nanoTime() + waits.uploadRetry.toNanos()
                 return
             }
             unacked.removeFirst()
@@ -161,10 +162,5 @@ class DurableAudioWriter(
                 onAck(ackedThroughSeq)
             }
         }
-    }
-
-    private companion object {
-        const val POLL_MILLIS = 250L
-        val RETRY_NANOS: Long = Duration.ofSeconds(1).toNanos()
     }
 }

@@ -3,10 +3,12 @@ package com.heymoa.transcription.presentation.ws
 import com.heymoa.note.domain.Note
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.support.log.LogCapture
 import com.heymoa.support.soniox.MockSoniox
 import com.heymoa.support.stomp.TranscriptionSocket
 import com.heymoa.support.stomp.TranscriptionSocketClient
 import com.heymoa.support.stomp.TranscriptionSocketClient.Companion.ALLOWED_ORIGIN
+import com.heymoa.transcription.application.TranscriptionStreamHandler
 import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
@@ -145,8 +147,15 @@ class TranscriptionStompControllerApiTest(
         )
         val final = socket.await("final")
 
-        socket.close()
-        Thread.sleep(300)
+        // 끊김 처리가 끝까지 돈 뒤에 본다. 고정 대기는 처리가 그보다 늦으면 아무것도 증명하지 못한다
+        LogCapture(TranscriptionStreamHandler::class).use { logs ->
+            socket.close()
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)
+            while (logs.lines("전사 부착 끝").none { it.contains("sessionId=$sessionId") && it.contains("cause=detach") }) {
+                check(System.nanoTime() < deadline) { "끊긴 부착이 15초 안에 끝나지 않았습니다." }
+                Thread.sleep(20)
+            }
+        }
 
         awaitStatus(sessionId, token, "ACTIVE", null)
         assertThat(segmentJpaRepository.existsById(final["segmentId"].asString())).isTrue()
