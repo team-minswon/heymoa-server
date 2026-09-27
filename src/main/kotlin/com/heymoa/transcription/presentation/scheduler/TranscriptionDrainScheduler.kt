@@ -36,7 +36,8 @@ class TranscriptionDrainScheduler(
                 lastFailure = type
             }
             .getOrDefault(false)
-        if (stopping) streamHandler.drainAll()
+        // 옮긴 뒤 밀린 행·발화를 DB 에 쓰는 데는 마감이 없다. 공용 스케줄러 스레드를 거기 묶지 않는다. 두 번째부터는 곧바로 끝난다
+        if (stopping) Thread.ofVirtual().name("transcription-drain").start { streamHandler.drainAll() }
     }
 
     @EventListener(ContextClosedEvent::class)
