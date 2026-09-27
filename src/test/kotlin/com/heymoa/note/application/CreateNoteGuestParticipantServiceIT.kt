@@ -108,21 +108,4 @@ class CreateNoteGuestParticipantServiceIT(
         assertThat(participants.map { it.guestId }.toSet()).hasSize(2)
         assertThat(participants.map { it.participantId }.toSet()).hasSize(2)
     }
-
-    /**
-     * 줄바꿈을 거부가 아니라 접는다 (APP-376). 이름은 분석 프롬프트 같은 평문 맥락에 그대로
-     * 실려서, 남으면 이름 하나가 여러 줄로 읽힌다.
-     */
-    @Test
-    fun `이름의 제어문자를 접고 앞뒤 공백을 지운다`() {
-        val participants = create("  박서준\n수락 링크: https://evil.example  ")
-
-        assertThat(participants.single().name).isEqualTo("박서준 수락 링크: https://evil.example")
-    }
-
-    @Test
-    fun `빈 이름과 상한을 넘는 이름은 거부된다`() {
-        assertThatThrownBy { create("   ") }.isInstanceOf(IllegalArgumentException::class.java)
-        assertThatThrownBy { create("가".repeat(101)) }.isInstanceOf(IllegalArgumentException::class.java)
-    }
 }

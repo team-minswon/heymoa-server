@@ -23,11 +23,10 @@ import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.docsParameter
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
-import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
 import io.mockk.verify
 import org.junit.jupiter.api.Test
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
 import org.springframework.restdocs.payload.JsonFieldType
@@ -40,9 +39,8 @@ import org.springframework.restdocs.request.RequestDocumentation.queryParameters
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
-@WebMvcTest(InternalProposalChangeController::class)
 class InternalProposalChangeControllerDocsTest : AbstractDocsTest() {
-    @MockkBean
+    @Autowired
     private lateinit var changesService: GetProposalChangesService
 
     @Test

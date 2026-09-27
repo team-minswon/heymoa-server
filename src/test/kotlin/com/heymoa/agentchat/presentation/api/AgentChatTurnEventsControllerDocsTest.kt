@@ -18,14 +18,13 @@ import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.WithMockMember
 import com.heymoa.support.docs.docsParameter
 import com.heymoa.support.docs.tsidParameter
-import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.hamcrest.Matchers.containsString
 import org.junit.jupiter.api.Test
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
-import org.springframework.context.annotation.Import
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.core.task.TaskExecutor
 import org.springframework.core.task.TaskRejectedException
 import org.springframework.http.MediaType
@@ -43,23 +42,22 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.request
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
-@WebMvcTest(AgentChatTurnEventsController::class)
-@Import(AgentChatStreamPump::class)
 class AgentChatTurnEventsControllerDocsTest : AbstractDocsTest() {
-    @MockkBean
+    @Autowired
     private lateinit var streamAccessHandler: AgentChatTurnStreamAccessHandler
 
-    @MockkBean
+    @Autowired
     private lateinit var reader: AgentChatStreamReader
 
-    @MockkBean
+    @Autowired
     private lateinit var settleAgentChatTurnHandler: SettleAgentChatTurnHandler
 
     /** 펌프가 조용할 때 「굳었나」를 묻는 자리. 여기서는 늘 「못 찾았다」 = 「아직 돈다」다. */
-    @MockkBean(relaxed = true)
+    @Autowired
     private lateinit var turnRepository: AgentChatTurnRepository
 
-    @MockkBean(name = "agentChatSubscriptionExecutor")
+    @Autowired
+    @Qualifier("agentChatSubscriptionExecutor")
     private lateinit var subscriptionExecutor: TaskExecutor
 
     private val chatId = "0K9GVJT2C4Q2A"

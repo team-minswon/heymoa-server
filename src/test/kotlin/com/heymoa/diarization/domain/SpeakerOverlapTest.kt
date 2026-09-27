@@ -100,4 +100,37 @@ class SpeakerOverlapTest :
                 SpeakerOverlap.contested(0, 1_000, listOf(turn("A", 5_000, 9_000))) shouldBe false
             }
         }
+        // 공급자가 프레임(60ms) 하나만 정렬해 준 발화는 끝이 가짜다 (APP-478). 끝만 늘려서 본다.
+        describe("SpeakerOverlap.probeEnd") {
+            it("한 프레임으로 무너진 발화는 끝을 500ms 까지 늘린다") {
+                SpeakerOverlap.probeEnd(1_000, 1_060, null) shouldBe 1_500
+            }
+
+            it("폭이 정상인 발화는 늘리지 않는다") {
+                SpeakerOverlap.probeEnd(1_000, 1_400, null) shouldBe 1_400
+                SpeakerOverlap.probeEnd(1_000, 1_120, null) shouldBe 1_120
+            }
+
+            // 늘리는 것은 이 발화의 끝을 모르기 때문이지 옆 발화를 가져오려는 것이 아니다
+            it("다음 발화 시작을 넘지 않는다") {
+                SpeakerOverlap.probeEnd(1_000, 1_060, 1_200) shouldBe 1_200
+            }
+
+            // 발화는 겹쳐 저장될 수 있다. 다음 시작을 그대로 쓰면 창이 원래보다 짧아진다
+            it("다음 발화가 이 발화 안에서 시작해도 원래 끝보다 줄지 않는다") {
+                SpeakerOverlap.probeEnd(1_000, 1_060, 1_020) shouldBe 1_060
+            }
+
+            it("늘린 끝은 열린 경계라 한계에서 시작하는 turn 과는 안 겹치고 1ms 안쪽이면 겹친다") {
+                val end = SpeakerOverlap.probeEnd(1_000, 1_060, null)
+                SpeakerOverlap.winner(1_000, end, listOf(turn("A", 1_500, 2_000))) shouldBe null
+                SpeakerOverlap.winner(1_000, end, listOf(turn("A", 1_499, 2_000))) shouldBe "A"
+            }
+
+            // 2 초 뒤에 시작하는 turn 은 같은 발화가 아니다
+            it("그럴듯한 발화 길이 너머의 turn 은 끌어오지 않는다") {
+                val end = SpeakerOverlap.probeEnd(1_000, 1_060, null)
+                SpeakerOverlap.winner(1_000, end, listOf(turn("A", 3_000, 4_000))) shouldBe null
+            }
+        }
     })

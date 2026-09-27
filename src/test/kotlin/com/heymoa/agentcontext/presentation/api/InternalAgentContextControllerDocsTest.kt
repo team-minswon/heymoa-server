@@ -19,11 +19,10 @@ import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
-import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
 import io.mockk.verify
 import org.junit.jupiter.api.Test
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
 import org.springframework.restdocs.payload.JsonFieldType
@@ -34,12 +33,11 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Instant
 
-@WebMvcTest(InternalAgentContextController::class)
 class InternalAgentContextControllerDocsTest : AbstractDocsTest() {
-    @MockkBean
+    @Autowired
     private lateinit var getInternalWorkspaceNotesService: GetInternalWorkspaceNotesService
 
-    @MockkBean
+    @Autowired
     private lateinit var getInternalNoteContextService: GetInternalNoteContextService
 
     @Test

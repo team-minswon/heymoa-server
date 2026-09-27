@@ -36,14 +36,13 @@ import com.heymoa.support.docs.tsidParameter
 import com.heymoa.transcription.application.exception.ActiveTranscriptionSessionException
 import com.heymoa.transcription.presentation.api.TranscriptionSessionController
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
-import com.ninjasquad.springmockk.MockkBean
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
 import io.mockk.verify
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.core.annotation.AnnotatedElementUtils
 import org.springframework.http.MediaType
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
@@ -57,18 +56,17 @@ import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
-@WebMvcTest(AnalysisController::class)
 class AnalysisControllerDocsTest : AbstractDocsTest() {
-    @MockkBean
+    @Autowired
     private lateinit var endMeetingService: EndMeetingService
 
-    @MockkBean
+    @Autowired
     private lateinit var getLatestAnalysisService: GetLatestAnalysisService
 
-    @MockkBean
+    @Autowired
     private lateinit var getAnalysisFlowService: GetMeetingAnalysisFlowService
 
-    @MockkBean
+    @Autowired
     private lateinit var requestAnalysisService: RequestMeetingAnalysisService
 
     @Test

@@ -8,7 +8,7 @@
 
 | 층 | 무엇을 | 어떻게 |
 |---|---|---|
-| **DocsTest** | **OpenAPI 스니펫을 만든다** | `@WebMvcTest`로 컨트롤러 하나, 서비스는 `@MockkBean` |
+| **DocsTest** | **OpenAPI 스니펫을 만든다** | `AbstractWebTest`의 공유 `@WebMvcTest` 슬라이스, 서비스는 목 |
 | API (`*ApiTest`) | API 하나를 진입부터 DB까지 | `AbstractApiTest` |
 | 인수 (`*AcceptanceTest`) | 여러 API를 엮은 흐름 | `AbstractAcceptanceTest` |
 
@@ -21,7 +21,7 @@
 
 ## 지원 코드 지도
 
-- `AbstractWebTest`: Security, 전역 예외 처리, 쿠키 인증 resolver와 Web MVC 공통 bean을 로드한다.
+- `AbstractWebTest`: Security, 전역 예외 처리, 쿠키 인증 resolver와 Web MVC 공통 bean을 로드한다. **모든 컨트롤러와 그 의존 목이 여기 한 곳에 있다** — Docs·Web 검사 전부가 이 컨텍스트 한 벌을 나눈다.
 - `AbstractDocsTest`: `AbstractWebTest`를 확장하고 Spring Security 및 REST Docs가 적용된 `MockMvc`를 구성한다. 모든 `XxxControllerDocsTest`는 이 클래스를 상속한다.
 - `AppResponseDocumentation`: 공통 `AppResponse` 성공·오류·validation 오류 필드를 제공한다. 공통 필드를 테스트마다 다시 선언하지 않는다.
 - `DocsDescriptorAttributes`: `docsField`, `docsParameter`로 OpenAPI의 nullable, example, enum, format, pattern, 길이와 숫자 범위를 REST Docs descriptor에 기록한다.
@@ -33,8 +33,8 @@
 
 ## DocsTest 작성 순서
 
-1. `XxxControllerDocsTest : AbstractDocsTest()`를 만들고 `@WebMvcTest(XxxController::class)`로 Controller 하나만 로드한다.
-2. Controller의 직접 의존 service만 `@MockkBean`으로 선언한다. 추가 presentation bean이 필요한 경우에만 `@Import`한다.
+1. `XxxControllerDocsTest : AbstractDocsTest()`를 만든다. **`@WebMvcTest`·`@MockkBean`·`@Import`를 검사 클래스에 달지 않는다** — 하나라도 달면 캐시 키가 갈라져 슬라이스가 한 벌 더 뜬다.
+2. Controller의 직접 의존 service는 `AbstractWebTest`의 `@MockkBean(types = [...])`에 더하고, 검사에서는 `@Autowired`로 받는다. 추가 presentation bean은 `AbstractWebTest`의 `@Import`에 더한다. 목은 검사마다 비워진다(`MockkClear.AFTER`).
 3. 성공, 요청 validation 400, 실제 인가 403, 명시적인 핵심 업무 예외를 선정한다. 발생하지 않는 가상 예외와 일반 500은 만들지 않는다.
 4. 보호 API의 성공·업무 예외 테스트에는 `@WithMockMember`를 붙인다. 공통 401은 normalizer가 보호 operation에 추가하므로 모든 endpoint에서 반복 테스트하지 않는다.
 5. service stub을 실제 command 및 argument와 일치시키고 HTTP status, content type, 핵심 response body를 먼저 검증한다.
@@ -70,9 +70,8 @@
 ## 최소 예제
 
 ```kotlin
-@WebMvcTest(ExampleController::class)
 class ExampleControllerDocsTest : AbstractDocsTest() {
-    @MockkBean
+    @Autowired
     private lateinit var getExampleService: GetExampleService
 
     @Test
@@ -129,7 +128,7 @@ class ExampleControllerDocsTest : AbstractDocsTest() {
 
 ## 금지 사항
 
-- Controller 여러 개를 하나의 `@WebMvcTest`에 로드하지 않는다.
+- 검사 클래스에 `@WebMvcTest`·`@MockkBean`·`@Import`를 달지 않는다.
 - 발생하지 않는 가상 오류나 일반 500을 문서화하지 않는다.
 - application/domain 모델을 외부 schema로 직접 노출하지 않는다.
 - 동적 값, 무작위 값 또는 숫자 TSID를 example로 사용하지 않는다.
@@ -139,7 +138,7 @@ class ExampleControllerDocsTest : AbstractDocsTest() {
 ## 완료 체크리스트
 
 - [ ] 파일과 클래스 이름이 `XxxControllerDocsTest`인가?
-- [ ] `@WebMvcTest`에 Controller가 하나만 지정되었는가?
+- [ ] 검사 클래스에 `@WebMvcTest`·`@MockkBean`·`@Import`가 없고, 새 의존 목은 `AbstractWebTest`에 더했는가?
 - [ ] 성공과 실제 핵심 오류만 포함했는가?
 - [ ] identifier와 operationId가 규칙에 맞고 같은 operation에서 일관적인가?
 - [ ] status, content type, 핵심 body와 service 호출을 검증하는가?

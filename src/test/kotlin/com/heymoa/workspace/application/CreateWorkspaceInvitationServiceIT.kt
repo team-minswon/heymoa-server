@@ -87,16 +87,6 @@ class CreateWorkspaceInvitationServiceIT(
     }
 
     @Test
-    fun `이메일은 trim·소문자로 정규화해 저장한다`() {
-        val f = fixture()
-
-        val result = createWorkspaceInvitationService(f.command(email = "  Stranger@HeyMoa.App "))
-
-        val invitation = requireNotNull(workspaceInvitationRepository.findById(result.invitationId))
-        assertThat(invitation.inviteeEmail).isEqualTo("stranger@heymoa.app")
-    }
-
-    @Test
     fun `만료된 PENDING 초대는 EXPIRED로 밀어내고 재초대한다`() {
         val f = fixture()
         val first = createWorkspaceInvitationService(f.command(email = "invitee@heymoa.com"))

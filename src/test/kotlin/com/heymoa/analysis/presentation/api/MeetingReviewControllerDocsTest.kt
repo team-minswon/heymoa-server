@@ -45,12 +45,11 @@ import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.WithMockMember
 import com.heymoa.support.docs.tsidParameter
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
-import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
 import io.mockk.verify
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.HttpMethod
 import org.springframework.http.MediaType
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.request
@@ -64,22 +63,21 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Instant
 import java.time.LocalDate
 
-@WebMvcTest(MeetingReviewController::class)
 @WithMockMember
 class MeetingReviewControllerDocsTest : AbstractDocsTest() {
-    @MockkBean private lateinit var get: GetMeetingReviewService
+    @Autowired private lateinit var get: GetMeetingReviewService
 
-    @MockkBean private lateinit var add: AddMeetingReviewItemService
+    @Autowired private lateinit var add: AddMeetingReviewItemService
 
-    @MockkBean private lateinit var update: UpdateMeetingReviewItemService
+    @Autowired private lateinit var update: UpdateMeetingReviewItemService
 
-    @MockkBean private lateinit var assignees: AssigneeHandler
+    @Autowired private lateinit var assignees: AssigneeHandler
 
-    @MockkBean private lateinit var suggestions: MeetingReviewSuggestionHandler
+    @Autowired private lateinit var suggestions: MeetingReviewSuggestionHandler
 
-    @MockkBean private lateinit var getSummary: GetMeetingReviewSummaryService
+    @Autowired private lateinit var getSummary: GetMeetingReviewSummaryService
 
-    @MockkBean private lateinit var replacementTargets: ReplacementTargetHandler
+    @Autowired private lateinit var replacementTargets: ReplacementTargetHandler
 
     private val due = LocalDate.parse("2026-09-18")
     private val snapshot = MeetingReviewSnapshot(

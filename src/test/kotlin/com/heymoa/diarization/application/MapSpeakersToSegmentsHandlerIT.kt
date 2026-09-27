@@ -17,7 +17,7 @@ import java.time.Instant
 /**
  * turn 을 발화에 붙인다 (APP-420).
  *
- * 겹침 규칙 자체는 `SpeakerOverlapTest` 가 순수하게 본다. **여기서 보는 것은 그 규칙이
+ * 겹침 규칙과 끝 늘리기 규칙 자체는 `SpeakerOverlapTest` 가 순수하게 본다. **여기서 보는 것은 그 규칙이
  * 실제 행에 닿는가** — 조회 순서, 저장, 그리고 겹치는 것이 없을 때 안 붙는가다.
  */
 class MapSpeakersToSegmentsHandlerIT(
@@ -133,63 +133,6 @@ class MapSpeakersToSegmentsHandlerIT(
 
         assertThat(handler.map(jobId, noteId).mappedCount).isEqualTo(1)
         assertThat(reload(collapsed).speakerLabel).isNull()
-    }
-
-    @Test
-    fun `그럴듯한 발화 길이를 넘어서면 안 붙인다`() {
-        // 2 초 뒤에 시작하는 turn 은 같은 발화가 아니다. 무제한으로 끌어오면 15 초 뒤의
-        // 화자를 「가장 가깝다」고 붙이게 된다
-        prepare()
-        val collapsed = segment(1, 1_000, 1_060)
-        turn("A", 3_000, 4_000)
-
-        assertThat(handler.map(jobId, noteId).mappedCount).isZero()
-        assertThat(reload(collapsed).speakerLabel).isNull()
-    }
-
-    @Test
-    fun `폭이 정상인 발화는 늘리지 않는다`() {
-        prepare()
-        val normal = segment(1, 1_000, 1_400)
-        turn("A", 1_500, 2_000)
-
-        assertThat(handler.map(jobId, noteId).mappedCount).isZero()
-        assertThat(reload(normal).speakerLabel).isNull()
-    }
-
-    @Test
-    fun `정확히 한계만큼 떨어진 turn 은 안 붙인다`() {
-        // **경계는 열려 있다.** 늘린 끝과 turn 시작이 맞닿는 것은 겹침이 아니다 —
-        // 닿는 것을 겹침으로 세면 인접한 화자가 서로의 문장을 가져간다
-        prepare()
-        val collapsed = segment(1, 1_000, 1_060)
-        turn("A", 1_500, 2_000)
-
-        assertThat(handler.map(jobId, noteId).mappedCount).isZero()
-        assertThat(reload(collapsed).speakerLabel).isNull()
-    }
-
-    @Test
-    fun `한계 안쪽이면 붙인다`() {
-        prepare()
-        val collapsed = segment(1, 1_000, 1_060)
-        turn("A", 1_499, 2_000)
-
-        assertThat(handler.map(jobId, noteId).mappedCount).isEqualTo(1)
-        assertThat(reload(collapsed).speakerLabel).isEqualTo("A")
-    }
-
-    @Test
-    fun `다음 발화가 이 발화보다 앞서 시작해도 창이 안 줄어든다`() {
-        // 발화는 시작 순으로 오지만 **겹쳐 저장될 수 있다.** 그때 「다음 발화 시작」을 그대로
-        // 쓰면 늘리려던 창이 오히려 **원래보다 짧아진다** — maxOf 가 그것을 막는다
-        prepare()
-        val collapsed = segment(1, 1_000, 1_060)
-        segment(2, 1_020, 1_500)
-        turn("A", 1_000, 1_060)
-
-        assertThat(handler.map(jobId, noteId).mappedCount).isEqualTo(2)
-        assertThat(reload(collapsed).speakerLabel).isEqualTo("A")
     }
 
     @Test
