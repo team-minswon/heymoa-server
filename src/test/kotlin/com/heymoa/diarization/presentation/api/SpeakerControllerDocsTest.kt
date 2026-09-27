@@ -20,11 +20,10 @@ import com.heymoa.support.docs.docsParameter
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
 import com.heymoa.transcription.application.dto.NoteTranscript
-import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
 import io.mockk.verify
 import org.junit.jupiter.api.Test
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.put
 import org.springframework.restdocs.payload.FieldDescriptor
@@ -38,15 +37,14 @@ import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
-@WebMvcTest(SpeakerController::class)
 class SpeakerControllerDocsTest : AbstractDocsTest() {
-    @MockkBean
+    @Autowired
     private lateinit var assignNoteSpeakerService: AssignNoteSpeakerService
 
-    @MockkBean
+    @Autowired
     private lateinit var assignNoteSpeakersService: AssignNoteSpeakersService
 
-    @MockkBean
+    @Autowired
     private lateinit var assignSegmentSpeakerService: AssignSegmentSpeakerService
 
     /**

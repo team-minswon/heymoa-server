@@ -8,7 +8,6 @@ import com.heymoa.support.docs.AbstractWebTest
 import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.user.application.GetCurrentUserInfoService
 import com.heymoa.user.presentation.api.UserController
-import com.ninjasquad.springmockk.MockkBean
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
@@ -16,7 +15,7 @@ import io.mockk.mockk
 import io.mockk.verify
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
@@ -30,15 +29,14 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders
  * `/internal` 하위 전 경로의 기본값이 **차단**인지 봅니다. 분석 콜백 컨트롤러는 검증을 직접 부르지 않으므로,
  * 필터가 빠지면 이 경로가 그대로 열립니다.
  */
-@WebMvcTest(controllers = [MeetingAnalysisCallbackController::class, UserController::class])
 class InternalTokenAuthenticationFilterTest : AbstractWebTest() {
-    @MockkBean
+    @Autowired
     private lateinit var service: ReceiveMeetingAnalysisCallbackService
 
-    @MockkBean
+    @Autowired
     private lateinit var reader: MeetingAnalysisCallbackReader
 
-    @MockkBean
+    @Autowired
     private lateinit var getCurrentUserInfoService: GetCurrentUserInfoService
 
     @BeforeEach

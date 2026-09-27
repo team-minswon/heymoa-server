@@ -21,11 +21,10 @@ import com.heymoa.support.docs.tsidParameter
 import com.heymoa.workspace.application.exception.WorkspaceGuestNotFoundException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.heymoa.workspace.domain.WorkspaceGuest
-import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
 import io.mockk.verify
 import org.junit.jupiter.api.Test
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.put
@@ -40,7 +39,6 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
-@WebMvcTest(NoteGuestParticipantController::class)
 class NoteGuestParticipantControllerDocsTest : AbstractDocsTest() {
     private companion object {
         const val PARTICIPANT_IMAGE = "https://cdn.example.com/avatars/hong.png"
@@ -56,10 +54,10 @@ class NoteGuestParticipantControllerDocsTest : AbstractDocsTest() {
                 "다른 워크스페이스의 임시 참여자를 넣으려 하면 거절한다."
     }
 
-    @MockkBean
+    @Autowired
     private lateinit var createNoteGuestParticipantService: CreateNoteGuestParticipantService
 
-    @MockkBean
+    @Autowired
     private lateinit var replaceNoteGuestParticipantsService: ReplaceNoteGuestParticipantsService
 
     @Test

@@ -24,11 +24,10 @@ import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.application.exception.WorkspaceGuestNotFoundException
 import com.heymoa.workspace.application.exception.WorkspaceMemberNotFoundException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
-import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
 import io.mockk.verify
 import org.junit.jupiter.api.Test
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.delete
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
@@ -44,7 +43,6 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
-@WebMvcTest(WorkspaceGuestController::class)
 class WorkspaceGuestControllerDocsTest : AbstractDocsTest() {
     private companion object {
         const val AFFECTED_NOTE_COUNT = 3L
@@ -71,16 +69,16 @@ class WorkspaceGuestControllerDocsTest : AbstractDocsTest() {
                 "ADMIN만 부를 수 있고, 응답으로 실제 참여 기록이 사라진 회의 수를 돌려준다."
     }
 
-    @MockkBean
+    @Autowired
     private lateinit var getWorkspaceGuestsService: GetWorkspaceGuestsService
 
-    @MockkBean
+    @Autowired
     private lateinit var deleteWorkspaceGuestService: DeleteWorkspaceGuestService
 
-    @MockkBean
+    @Autowired
     private lateinit var previewWorkspaceGuestLinkService: PreviewWorkspaceGuestLinkService
 
-    @MockkBean
+    @Autowired
     private lateinit var linkWorkspaceGuestService: LinkWorkspaceGuestService
 
     @Test

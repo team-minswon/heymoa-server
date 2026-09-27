@@ -5,6 +5,8 @@ import com.heymoa.support.mockserver.MockServerResetExtension
 import com.heymoa.support.postgres.PostgresContainerInitializer
 import com.heymoa.support.postgres.PostgresDataCleanupExtension
 import com.heymoa.support.postgres.TranscriptAnalysisPublishDrainExtension
+import com.heymoa.support.soniox.MockSonioxInitializer
+import com.heymoa.support.soniox.MockSonioxResetExtension
 import com.heymoa.support.sqs.DirectMessageProducerConfig
 import com.heymoa.support.valkey.ValkeyContainerInitializer
 import com.heymoa.support.valkey.ValkeyDataCleanupExtension
@@ -24,12 +26,16 @@ import org.springframework.test.context.TestConstructor
  * 여기로 올려도 안전한 이유 둘. 테스트 기본 구현이 `LoggingInvitationEmailSender` 라 가리는
  * 것이 없고, 쓰는 쪽이 전부 `@BeforeEach` 에서 `reset()` 을 부른다 — 컨텍스트를 공유해도
  * 앞 검사의 메일이 넘어오지 않는다.
+ *
+ * **[AbstractApiTest] 와 컨텍스트 한 벌을 나눈다.** 그래서 서비스만 부르는 통합 검사도 포트를 열고
+ * Soniox 목을 띄운다. 따로 두면 캐시 키가 갈라져 JPA·Flyway·Security 전체 기동이 한 번 더 든다.
  */
-@SpringBootTest
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 @ContextConfiguration(
     initializers = [
         PostgresContainerInitializer::class,
+        MockSonioxInitializer::class,
         MockServerInitializer::class,
         ValkeyContainerInitializer::class,
     ],
@@ -39,6 +45,7 @@ import org.springframework.test.context.TestConstructor
     TranscriptAnalysisPublishDrainExtension::class,
     PostgresDataCleanupExtension::class,
     ValkeyDataCleanupExtension::class,
+    MockSonioxResetExtension::class,
     MockServerResetExtension::class,
 )
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)

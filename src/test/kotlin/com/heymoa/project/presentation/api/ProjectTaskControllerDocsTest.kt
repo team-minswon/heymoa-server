@@ -29,10 +29,9 @@ import com.heymoa.support.docs.dueField
 import com.heymoa.support.docs.instantField
 import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
-import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
 import org.junit.jupiter.api.Test
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post
@@ -51,17 +50,16 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Instant
 import java.time.LocalDate
 
-@WebMvcTest(ProjectTaskController::class)
 class ProjectTaskControllerDocsTest : AbstractDocsTest() {
-    @MockkBean private lateinit var getTasks: GetProjectTasksService
+    @Autowired private lateinit var getTasks: GetProjectTasksService
 
-    @MockkBean private lateinit var getAllTasks: GetWorkspaceTasksService
+    @Autowired private lateinit var getAllTasks: GetWorkspaceTasksService
 
-    @MockkBean private lateinit var createTask: CreateProjectTaskService
+    @Autowired private lateinit var createTask: CreateProjectTaskService
 
-    @MockkBean private lateinit var updateTask: UpdateProjectTaskService
+    @Autowired private lateinit var updateTask: UpdateProjectTaskService
 
-    @MockkBean private lateinit var getRevisions: GetProjectTaskRevisionsService
+    @Autowired private lateinit var getRevisions: GetProjectTaskRevisionsService
 
     private val workspace = DocsFixtures.WORKSPACE_ID
     private val project = DocsFixtures.PROJECT_ID

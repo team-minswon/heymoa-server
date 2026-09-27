@@ -21,10 +21,9 @@ import com.heymoa.transcription.domain.AudioGaps
 import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptGaps
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
-import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
 import org.junit.jupiter.api.Test
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
 import org.springframework.restdocs.payload.FieldDescriptor
@@ -39,12 +38,11 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Instant
 
-@WebMvcTest(TranscriptController::class)
 class TranscriptControllerDocsTest : AbstractDocsTest() {
-    @MockkBean
+    @Autowired
     private lateinit var getNoteTranscriptService: GetNoteTranscriptService
 
-    @MockkBean
+    @Autowired
     private lateinit var getSegmentsAfter: GetTranscriptSegmentsAfterService
 
     /**

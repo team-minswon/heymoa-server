@@ -31,11 +31,10 @@ import com.heymoa.workspace.application.exception.WorkspaceAccessDeniedException
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import com.heymoa.workspace.domain.WorkspaceInvitationStatus
 import com.heymoa.workspace.domain.WorkspaceMemberRole
-import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
 import io.mockk.verify
 import org.junit.jupiter.api.Test
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.delete
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
@@ -50,24 +49,23 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
-@WebMvcTest(WorkspaceInvitationController::class)
 class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
-    @MockkBean
+    @Autowired
     private lateinit var createWorkspaceInvitationService: CreateWorkspaceInvitationService
 
-    @MockkBean
+    @Autowired
     private lateinit var getWorkspaceInvitationsService: GetWorkspaceInvitationsService
 
-    @MockkBean
+    @Autowired
     private lateinit var cancelWorkspaceInvitationService: CancelWorkspaceInvitationService
 
-    @MockkBean
+    @Autowired
     private lateinit var acceptWorkspaceInvitationService: AcceptWorkspaceInvitationService
 
-    @MockkBean
+    @Autowired
     private lateinit var acceptWorkspaceInvitationByTokenService: AcceptWorkspaceInvitationByTokenService
 
-    @MockkBean
+    @Autowired
     private lateinit var declineWorkspaceInvitationService: DeclineWorkspaceInvitationService
 
     private val inviteeEmail = "kim@example.com"

@@ -26,12 +26,11 @@ import com.heymoa.transcription.application.exception.TranscriptionSessionNotFou
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
-import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
 import io.mockk.verify
 import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post
@@ -47,15 +46,14 @@ import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
-@WebMvcTest(TranscriptionSessionController::class)
 class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
-    @MockkBean
+    @Autowired
     private lateinit var startService: StartTranscriptionSessionService
 
-    @MockkBean
+    @Autowired
     private lateinit var getService: GetTranscriptionSessionService
 
-    @MockkBean
+    @Autowired
     private lateinit var getCurrentService: GetCurrentTranscriptionSessionService
 
     @Test

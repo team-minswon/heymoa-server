@@ -29,10 +29,9 @@ import com.heymoa.support.docs.DocsFixtures
 import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.docsParameter
 import com.heymoa.support.docs.tsidParameter
-import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
 import org.junit.jupiter.api.Test
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get
 import org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.put
@@ -48,15 +47,14 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Instant
 
-@WebMvcTest(InternalTranscriptAnalysisController::class)
 class InternalTranscriptAnalysisControllerDocsTest : AbstractDocsTest() {
-    @MockkBean
+    @Autowired
     private lateinit var snapshotService: GetTranscriptAnalysisSnapshotService
 
-    @MockkBean
+    @Autowired
     private lateinit var applyService: ApplyTranscriptAnalysisRunService
 
-    @MockkBean
+    @Autowired
     private lateinit var runService: GetTranscriptAnalysisRunService
 
     private val snapshotDescription =
