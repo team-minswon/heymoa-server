@@ -114,7 +114,7 @@ class SonioxRealtimeMessageCodecTest :
                 config shouldContain """"sample_rate":16000"""
                 config shouldContain """"num_channels":1"""
                 config shouldContain """"enable_endpoint_detection":true"""
-                config shouldContain """"enable_speaker_diarization":false"""
+                config shouldContain """"enable_speaker_diarization":true"""
             }
 
             // 이름이 하나만 틀려도 업체가 세션을 거절한다. 값이 아니라 **이름**을 지키는 자리다

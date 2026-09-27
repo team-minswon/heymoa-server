@@ -12,8 +12,9 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import tools.jackson.module.kotlin.jacksonObjectMapper
 
 /**
- * 공통 문서의 `transcription.*` 를 실제로 바인딩해 만든 시작 메시지가 설정화 전 운영 메시지와
+ * 공통 문서의 `transcription.*` 를 실제로 바인딩해 만든 시작 메시지가 운영 메시지와
  * **바이트 단위로 같아야 한다.** 설정 키를 늘려도 운영이 보내는 것은 그대로여야 한다 (APP-693).
+ * 기본값을 바꾼 것은 APP-720 이다 — 화자 분리 켬, 끝점 상한 1000ms.
  */
 class SonioxConfigMessageSnapshotTest :
     DescribeSpec({
@@ -44,13 +45,13 @@ class SonioxConfigMessageSnapshotTest :
         val codec = SonioxRealtimeMessageCodec(jacksonObjectMapper())
 
         describe("기본값으로 만든 시작 메시지는") {
-            it("설정화 전 운영 메시지와 같다") {
+            it("운영 메시지와 같다") {
                 codec.configure(sonioxOf(), 16_000, 1) shouldBe
                     """{"api_key":"key","model":"stt-rt-v5","audio_format":"pcm_s16le","sample_rate":16000,""" +
                     """"num_channels":1,"enable_endpoint_detection":true,"endpoint_latency_adjustment_level":2,""" +
-                    """"endpoint_sensitivity":0.3,"max_endpoint_delay_ms":1500,""" +
+                    """"endpoint_sensitivity":0.3,"max_endpoint_delay_ms":1000,""" +
                     """"enable_language_identification":true,""" +
-                    """"enable_speaker_diarization":false,"language_hints":["ko","en"]}"""
+                    """"enable_speaker_diarization":true,"language_hints":["ko","en"]}"""
             }
         }
 
@@ -60,10 +61,9 @@ class SonioxConfigMessageSnapshotTest :
                     sonioxOf(
                         "SONIOX_LANGUAGE_HINTS=ko",
                         "SONIOX_LANGUAGE_HINTS_STRICT=true",
-                        "SONIOX_ENABLE_SPEAKER_DIARIZATION=true",
+                        "SONIOX_ENABLE_SPEAKER_DIARIZATION=false",
                         "SONIOX_CONTEXT_TEXT=주간 회의",
                         "SONIOX_CONTEXT_TERMS=헤이모아,pyannote",
-                        "SONIOX_MAX_NON_FINAL_TOKENS_DURATION_MS=2000",
                     ),
                     16_000,
                     1,
@@ -71,9 +71,14 @@ class SonioxConfigMessageSnapshotTest :
 
                 message shouldContain """"language_hints":["ko"]"""
                 message shouldContain """"language_hints_strict":true"""
-                message shouldContain """"enable_speaker_diarization":true"""
+                message shouldContain """"enable_speaker_diarization":false"""
                 message shouldContain """"context":{"text":"주간 회의","terms":["헤이모아","pyannote"]}"""
-                message shouldContain """"max_non_final_tokens_duration_ms":2000"""
+            }
+
+            // 문서에 없는 설정이고 360~6000 어느 값도 확정을 못 당겼다 (APP-720). 옛 환경변수가 남아도 안 나간다
+            it("확정 전 토큰 상한은 설정해도 안 보낸다") {
+                codec.configure(sonioxOf("SONIOX_MAX_NON_FINAL_TOKENS_DURATION_MS=2000"), 16_000, 1) shouldNotContain
+                    "max_non_final_tokens_duration_ms"
             }
 
             it("엔드포인트 감지 값을 비우면 키째 안 보낸다") {

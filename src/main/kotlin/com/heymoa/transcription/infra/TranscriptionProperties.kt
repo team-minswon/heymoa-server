@@ -106,9 +106,11 @@ data class TranscriptionProperties(
         val languageHints: List<String> = listOf("ko", "en"),
         val languageHintsStrict: Boolean? = null,
         val enableLanguageIdentification: Boolean = true,
-        /** 켜도 토큰의 `speaker` 를 읽지 않는다. 화자는 PRO-32 가 회의 뒤에 채운다 — 실험용이다. */
-        val enableSpeakerDiarization: Boolean = false,
-        val maxNonFinalTokensDurationMs: Int? = null,
+        /**
+         * 켜도 토큰의 `speaker` 를 읽지 않는다. 화자는 PRO-32 가 회의 뒤에 채운다. 켜는 이유는 확정
+         * 속도다 — 쉼 없는 발화에서 단어 확정이 p50 5.8초 → 2.1초로 당겨졌다 (APP-720).
+         */
+        val enableSpeakerDiarization: Boolean = true,
         val context: ContextProperties = ContextProperties(),
     ) {
         // 업체가 세션마다 거절하므로 회의가 시작돼서야 드러난다. 기동에서 막는다

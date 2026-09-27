@@ -44,7 +44,7 @@ class SonioxRealtimeTranscriptionClientIT {
         config.path("sample_rate").asInt() shouldBe 16_000
         config.path("num_channels").asInt() shouldBe 1
         config.path("enable_endpoint_detection").asBoolean() shouldBe true
-        config.path("enable_speaker_diarization").asBoolean() shouldBe false
+        config.path("enable_speaker_diarization").asBoolean() shouldBe true
     }
 
     @Test

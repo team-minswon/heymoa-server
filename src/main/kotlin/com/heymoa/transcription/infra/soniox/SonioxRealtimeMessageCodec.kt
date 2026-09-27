@@ -41,7 +41,6 @@ class SonioxRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
             node.putArray("language_hints").apply { soniox.languageHints.forEach { add(it) } }
         }
         soniox.languageHintsStrict?.let { node.put("language_hints_strict", it) }
-        soniox.maxNonFinalTokensDurationMs?.let { node.put("max_non_final_tokens_duration_ms", it) }
         // `${'$'}{SONIOX_CONTEXT_TEXT:}` 는 null 이 아니라 빈 문자열로 온다
         val contextText = soniox.context.text?.takeIf { it.isNotBlank() }
         val terms = soniox.context.terms

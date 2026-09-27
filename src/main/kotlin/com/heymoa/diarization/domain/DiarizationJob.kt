@@ -27,6 +27,13 @@ import java.time.Instant
 class DiarizationJob private constructor(
     @Column(length = 13, nullable = false)
     val noteId: String,
+    /**
+     * 잡을 만든 순간의 참여자 수(계정·임시 모두). 보통 회의 종료 때고, 소리가 늦게 봉인된 회의는 그 봉인 때다.
+     * 제출 때 다시 세지 않는다 — 조립은 배포마다 끊겨 다시 집히는데, 그 사이 참여자를 고치면 같은 회의가
+     * 시도마다 다른 요청이 된다 (APP-720). null 은 힌트 없음이다.
+     */
+    @Column
+    val participantCount: Int? = null,
 ) : AuditableEntity() {
     @Id
     @Tsid
@@ -213,6 +220,7 @@ class DiarizationJob private constructor(
         const val ORIGIN_WEBHOOK = "webhook"
         const val ORIGIN_POLL = "poll"
 
-        fun create(noteId: String): DiarizationJob = DiarizationJob(noteId)
+        fun create(noteId: String, participantCount: Int? = null): DiarizationJob =
+            DiarizationJob(noteId, participantCount)
     }
 }

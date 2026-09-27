@@ -2,8 +2,10 @@ package com.heymoa.diarization.application
 
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationStage
+import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
+import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import org.assertj.core.api.Assertions.assertThat
@@ -20,6 +22,7 @@ class CreateDiarizationJobOnMeetingEndIT(
     private val listener: CreateDiarizationJobOnMeetingEnd,
     private val jobRepository: DiarizationJobRepository,
     private val noteRepository: NoteRepository,
+    private val noteParticipantRepository: NoteParticipantRepository,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
     /** 소리가 남은 회의. 조각이 하나라도 내구 저장되면 노트에 이 도장이 찍힌다. */
@@ -39,6 +42,21 @@ class CreateDiarizationJobOnMeetingEndIT(
         val job = requireNotNull(jobRepository.findByNoteId(noteId))
         assertThat(job.stage).isEqualTo(DiarizationStage.READY)
         assertThat(job.outcome).isNull()
+    }
+
+    // 잡을 만드는 순간의 수를 박는다. 제출이 다시 집혀도 이 값을 쓴다 (APP-720)
+    @Test
+    fun `잡에 만드는 순간의 참여자 수를 남긴다`() {
+        val noteId = noteWithAudio()
+        noteParticipantRepository.saveAll(
+            List(3) {
+                NoteParticipant.member(noteId, requireNotNull(fixtures.user().id))
+            },
+        )
+
+        listener.on(NoteMeetingEndedEvent(noteId))
+
+        assertThat(jobRepository.findByNoteId(noteId)?.participantCount).isEqualTo(3)
     }
 
     /** PRO-31 이전 회의가 전부 여기다 — 전사는 있는데 소리가 없다. */
