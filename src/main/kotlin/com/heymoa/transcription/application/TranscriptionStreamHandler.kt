@@ -106,8 +106,16 @@ class TranscriptionStreamHandler(
         // 올리고 아직 행으로 못 남긴 것을 먼저 남긴다 — 이 인스턴스의 줄, 그리고 죽은 인스턴스가 S3 에만 남긴 것.
         // durable 은 행에서 센다
         audioIngestHandler.retryPendingRows()
-        // S3 가 느리면 행만으로 붙는다 — 행은 S3 에 있는 것만 적으므로 durable 이 작아질 뿐 커지지 않는다
-        val reconcile = reconcileWithin(sessionId) { elapsedMs ->
+        // S3 가 느리면 행만으로 붙는다 — 행은 S3 에 있는 것만 적으므로 durable 이 작아질 뿐 커지지 않는다.
+        // 서버가 보낸 재부착이면 옛 태스크가 flush 로 행까지 남겼으니 기다릴 것이 없다
+        val wait = if (report.reason ==
+            ReconnectReason.SERVER_REATTACH
+        ) {
+            Duration.ZERO
+        } else {
+            properties.audio.reconcileBeforeAttach
+        }
+        val reconcile = reconcileWithin(sessionId, wait) { elapsedMs ->
             log.warn("부착 전 오디오 대조가 늦어 뒤로 미룹니다: sessionId={}, elapsedMs={}", sessionId, elapsedMs)
         }
         val attached = lifecycleHandler.attach(userId, sessionId, clientInstanceId)
@@ -168,11 +176,16 @@ class TranscriptionStreamHandler(
      * S3 대조(LIST·HEAD 는 호출마다 15초, 합계는 상한이 없다)를 상한까지만 기다린다. 넘으면 [onLate] 를 부른다 — 대조는
      * 뒤에서 마친다. 대조 스레드를 돌려준다.
      */
-    private fun reconcileWithin(sessionId: String, onLate: (elapsedMs: Long) -> Unit): Thread {
+    private fun reconcileWithin(
+        sessionId: String,
+        wait: Duration = properties.audio.reconcileBeforeAttach,
+        onLate: (elapsedMs: Long) -> Unit,
+    ): Thread {
         val startedAt = System.nanoTime()
         val reconcile = Thread.ofVirtual().name("transcription-reconcile-$sessionId")
             .start { audioIngestHandler.reconcileSession(sessionId) }
-        if (!reconcile.join(properties.audio.reconcileBeforeAttach)) {
+        if (wait.isZero) return reconcile
+        if (!reconcile.join(wait)) {
             onLate(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt))
         }
         return reconcile

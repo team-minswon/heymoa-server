@@ -360,6 +360,27 @@ class TranscriptionStreamHandlerTest :
 
             // codex astra 2차 #7. 행에 원점이 있는데도 S3 대조가 늦다는 것만으로 업체 몫을 들고 있다가 한꺼번에 넘겨, 따라잡기가
             // 최신 3초 앞을 버렸다
+            // 드레인하는 옛 태스크가 flush 로 행까지 남기고 보낸 재부착이다. 대조가 찾을 것이 없는데 첫 S3 LIST(운영 약 200ms)를
+            // 끊김 공백에 얹고 있었다
+            it("서버가 보낸 재부착이면 S3 대조를 기다리지 않고 붙는다") {
+                val fixture = fixture(reconcileBeforeAttach = Duration.ofSeconds(5))
+                val listed = CountDownLatch(1)
+                every { fixture.ingest.reconcileSession(sessionId) } answers { listed.await(5, TimeUnit.SECONDS) }
+
+                val startedAt = System.nanoTime()
+                val (sink, warns) = LogCapture(TranscriptionStreamHandler::class).use { logs ->
+                    fixture.attach(report = ReconnectReport(ReconnectReason.SERVER_REATTACH, 0, 0)) to
+                        logs.lines("부착 전 오디오 대조가 늦어 뒤로 미룹니다", Level.WARN)
+                }
+                val attachMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
+                listed.countDown()
+
+                attachMs shouldBeLessThan 1_000L
+                sink.all<TranscriptionStreamEvent.Connected>().size shouldBe 1
+                warns shouldBe emptyList()
+                verify(timeout = 1_000) { fixture.ingest.reconcileSession(sessionId) }
+            }
+
             it("원점을 행에서 이미 알면 S3 대조가 늦어도 들지 않고 곧바로 업체로 보낸다") {
                 val fixture = fixture(
                     reconcileBeforeAttach = Duration.ofMillis(100),
