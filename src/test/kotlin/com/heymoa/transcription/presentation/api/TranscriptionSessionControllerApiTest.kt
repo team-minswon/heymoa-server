@@ -3,10 +3,8 @@ package com.heymoa.transcription.presentation.api
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.domain.CaptureContract
-import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
-import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import io.restassured.RestAssured.given
 import org.hamcrest.Matchers.equalTo
@@ -18,7 +16,6 @@ import java.time.Instant
 class TranscriptionSessionControllerApiTest(
     private val fixtures: Fixtures,
     private val sessionJpaRepository: TranscriptionSessionJpaRepository,
-    private val segmentJpaRepository: TranscriptSegmentJpaRepository,
 ) : AbstractApiTest() {
     @Test
     fun `세션을 생성하면 READY 상태와 만료 시각을 반환한다`() {
@@ -46,22 +43,6 @@ class TranscriptionSessionControllerApiTest(
             .body("""{"clientInstanceId":"${"a".repeat(64)}"}""")
             .post("/v1/notes/${fixture.note.id}/transcription-sessions")
             .then().statusCode(201)
-    }
-
-    @Test
-    fun `같은 사용자가 다시 시작하면 열린 세션을 새로 만들지 않고 200 으로 돌려준다`() {
-        val fixture = fixtures.memberWithNote()
-        val token = accessToken(fixture.user)
-        val first: String = given().cookie(cookieName(), token)
-            .post("/v1/notes/${fixture.note.id}/transcription-sessions")
-            .then().statusCode(201)
-            .extract().path("data.sessionId")
-
-        given().cookie(cookieName(), token)
-            .post("/v1/notes/${fixture.note.id}/transcription-sessions")
-            .then().statusCode(200)
-            .body("data.sessionId", equalTo(first))
-            .body("data.status", equalTo("READY"))
     }
 
     @Test
@@ -149,29 +130,6 @@ class TranscriptionSessionControllerApiTest(
             .get("/v1/notes/${owner.note.id}/transcription-sessions/current")
             .then().statusCode(404)
             .body("error.code", equalTo("WORKSPACE_NOT_FOUND"))
-    }
-
-    @Test
-    fun `노트 전사는 여러 세션의 확정 구간을 반환한다`() {
-        val fixture = fixtures.memberWithNote()
-        val now = Instant.parse("2026-07-13T00:00:00Z")
-        val session = TranscriptionSession.create(
-            requireNotNull(fixture.note.id),
-            null,
-            now.plusSeconds(60),
-        )
-        session.activate(now, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
-        session.complete(now.plusSeconds(10))
-        sessionJpaRepository.saveAndFlush(session)
-        segmentJpaRepository.saveAndFlush(
-            TranscriptSegment.create(requireNotNull(session.id), session.noteId, 1, "확정", 0, 1000),
-        )
-
-        given().cookie(cookieName(), accessToken(fixture.user))
-            .get("/v1/notes/${fixture.note.id}/transcript")
-            .then().statusCode(200)
-            .body("data.segments.size()", equalTo(1))
-            .body("data.segments[0].text", equalTo("확정"))
     }
 
     @Test

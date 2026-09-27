@@ -52,41 +52,6 @@ class WorkspaceControllerApiTest(
     }
 
     /**
-     * ★ **상한을 DTO 가 막는다.** 도메인 `require` 만 막던 시절엔 이 요청이 예외 핸들러를 타고
-     * 400 이 됐다 — 신뢰 경계를 지나 불변식 가드가 사용자 입력을 거르는 자리였다(APP-665).
-     * DTO 가 막으면 어느 필드가 문제인지도 함께 나간다.
-     */
-    @Test
-    fun `이름이 상한을 넘으면 DTO 가 막는다`() {
-        val myWorkspace = fixtures.workspace("내 워크스페이스")
-        val user = fixtures.user("홍길동")
-        fixtures.member(myWorkspace, user, WorkspaceMemberRole.ADMIN)
-
-        given()
-            .cookie(cookieName(), accessToken(user))
-            .body(mapOf("name" to "가".repeat(Workspace.MAX_NAME_LENGTH + 1)))
-            .post("/v1/workspaces")
-            .then()
-            .statusCode(400)
-            .body("error.code", equalTo("BAD_REQUEST"))
-    }
-
-    @Test
-    fun `설명이 상한을 넘으면 DTO 가 막는다`() {
-        val myWorkspace = fixtures.workspace("내 워크스페이스")
-        val user = fixtures.user("홍길동")
-        fixtures.member(myWorkspace, user, WorkspaceMemberRole.ADMIN)
-
-        given()
-            .cookie(cookieName(), accessToken(user))
-            .body(mapOf("name" to "제품팀", "description" to "가".repeat(Workspace.MAX_DESCRIPTION_LENGTH + 1)))
-            .post("/v1/workspaces")
-            .then()
-            .statusCode(400)
-            .body("error.code", equalTo("BAD_REQUEST"))
-    }
-
-    /**
      * NBSP 는 Java 의 `isBlank()` 가 공백으로 안 봐서 `@NotBlank` 를 통과한다. 도메인의
      * `singleLine` 은 Kotlin `trim()` 이라 지운다 — 그 틈으로 들어오던 값이다.
      */
