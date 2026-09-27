@@ -189,6 +189,7 @@ class TranscriptionSessionLifecycleHandler(
         durableThroughSeq: Int,
         captureSpanHint: Long,
         epoch: Int? = null,
+        receivedSpanSamples: Long = captureSpanHint,
     ) {
         // **잠그는 순서는 `회의 → 세션` 이다.** 반대로 잡으면 워치독·복구와 엇갈린다. **id 만 읽는다** —
         // 엔티티를 실으면 잠근 뒤 재조회가 그 스냅샷을 돌려줘 그 사이 닫힌 세션을 옛 상태로 덮는다.
@@ -211,7 +212,13 @@ class TranscriptionSessionLifecycleHandler(
         val firstRetainedAudio = !note.audioRetained && audioSamples > 0
         session.recordAudio(audioSamples, maxOf(audioSamples, objectSpan, captureSpanHint))
         if (wasUnsealed) {
-            val lost = AudioObject.missingSamples(objects, session.captureOriginSamples, captureSpanHint)
+            val lost =
+                AudioObject.missingSamples(
+                    objects,
+                    session.captureOriginSamples,
+                    receivedSpanSamples,
+                    durableThroughSeq,
+                )
             metrics.sessionSealed(seal, MeetingAxis.msOf(lost))
         }
         if (finalChunkSeq != null) session.recordFinalChunkSeq(finalChunkSeq)
@@ -242,7 +249,7 @@ class TranscriptionSessionLifecycleHandler(
      * 스트림의 봉인이나 정산이 그때 센다. 앞당기면 분석이 스트림의 마지막 소리를 안 기다린다.
      */
     @Transactional
-    fun resealClosed(sessionId: String, fromSeq: Int, toSeq: Int, arrivedKeys: Set<String>) {
+    fun resealClosed(sessionId: String, fromSeq: Int, toSeq: Int) {
         // 열린 세션의 행이 거의 전부라 잠그기 전에 거른다
         if (sessionRepository.isActive(sessionId)) return
         val noteId = sessionRepository.findNoteIdById(sessionId) ?: return
@@ -250,11 +257,9 @@ class TranscriptionSessionLifecycleHandler(
         val session = sessionRepository.findByIdForUpdate(sessionId) ?: return
         val sealedSamples = session.audioSamples ?: return
         if (!session.status.isTerminal()) return
-        val objects = audioObjectRepository.findAllBySessionId(sessionId)
-        val (audioSamples, objectSpan) = AudioObject.measure(objects, session.captureOriginSamples)
-        val sealedSpan = session.captureSpanSamples ?: 0
-        val captureSpan = maxOf(audioSamples, objectSpan, sealedSpan)
-        recordRecovered(objects, arrivedKeys, session.captureOriginSamples, sealedSpan)
+        val (audioSamples, objectSpan) =
+            AudioObject.measure(audioObjectRepository.findAllBySessionId(sessionId), session.captureOriginSamples)
+        val captureSpan = maxOf(audioSamples, objectSpan, session.captureSpanSamples ?: 0)
         if (audioSamples == sealedSamples && captureSpan == session.captureSpanSamples) return
         session.recordAudio(audioSamples, captureSpan)
         if (audioSamples > 0) note.markAudioRetained()
@@ -273,20 +278,6 @@ class TranscriptionSessionLifecycleHandler(
         if (note.meetingStatus == MeetingStatus.ENDED) {
             eventPublisher.publishEvent(NoteAudioSealedAfterMeetingEndEvent(noteId))
         }
-    }
-
-    /** 늦게 든 행([arrivedKeys])이 봉인 때 빈 번호로 센 소리를 메운 만큼. 봉인 때와 같은 받은 끝([sealedSpan])으로 견준다. */
-    private fun recordRecovered(
-        objects: List<AudioObject>,
-        arrivedKeys: Set<String>,
-        sessionOrigin: Long?,
-        sealedSpan: Long,
-    ) {
-        // 원점을 모르면 남은 첫 오브젝트가 원점이다. 늦게 든 행이 그 첫 오브젝트면 앞뒤가 다른 원점으로 재지 않게 고정한다
-        val origin = sessionOrigin ?: objects.minOfOrNull { it.captureStartSamples }
-        val before = AudioObject.missingSamples(objects.filterNot { it.s3Key in arrivedKeys }, origin, sealedSpan)
-        val after = AudioObject.missingSamples(objects, origin, sealedSpan)
-        metrics.audioRecovered(MeetingAxis.msOf((before - after).coerceAtLeast(0)))
     }
 
     /**

@@ -5,6 +5,7 @@ import com.heymoa.note.application.event.NoteAudioSealedAfterMeetingEndEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.RecordingSeal
 import com.heymoa.transcription.domain.AudioObject
+import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.MeetingAxis
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.infra.TranscriptionMetrics
@@ -21,6 +22,7 @@ class SettleTimedOutMeetingAudioHandler(
     private val audioObjects: AudioObjectRepository,
     private val events: ApplicationEventPublisher,
     private val metrics: TranscriptionMetrics,
+    private val segments: TranscriptSegmentRepository,
 ) {
     @Transactional
     fun settle(noteId: String, sessionId: String, deadline: Instant) {
@@ -42,10 +44,12 @@ class SettleTimedOutMeetingAudioHandler(
         val (audioSamples, objectSpan) = AudioObject.measure(objects, session.captureOriginSamples)
         session.recordAudio(audioSamples, maxOf(audioSamples, objectSpan))
         note.seal(RecordingSeal.TRUNCATED)
-        metrics.sessionSealed(
-            RecordingSeal.TRUNCATED,
-            MeetingAxis.msOf(AudioObject.missingSamples(objects, session.captureOriginSamples, 0)),
-        )
+        // 전사된 곳까지는 서버가 받은 소리다
+        val transcribedSpan = segments.maxEndedAtMs(sessionId)
+            ?.let { (it - (session.noteOffsetMs ?: 0)).coerceAtLeast(0) * CaptureContract.SAMPLE_RATE / 1_000L }
+            ?: 0
+        val lost = AudioObject.missingSamples(objects, session.captureOriginSamples, transcribedSpan)
+        metrics.sessionSealed(RecordingSeal.TRUNCATED, MeetingAxis.msOf(lost))
         if (audioObjects.existsByNoteId(noteId)) note.markAudioRetained()
         events.publishEvent(NoteAudioSealedAfterMeetingEndEvent(noteId))
     }

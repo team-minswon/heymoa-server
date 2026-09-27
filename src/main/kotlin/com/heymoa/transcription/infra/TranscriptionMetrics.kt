@@ -78,17 +78,12 @@ class TranscriptionMetrics {
     }
 
     /**
-     * 세션 하나의 첫 봉인. [lostMs] 는 브라우저가 번호를 매겨 보냈는데 S3 에 없는 소리(밀리초)다. 커밋된 뒤에만 센다 —
-     * 봉인은 잠금 트랜잭션 안에서 판정되고 롤백되면 다음 봉인이 다시 판정한다.
+     * 세션 하나의 첫 봉인. [lostMs] 는 서버가 받았는데(번호가 매겨졌거나 전사됐는데) 봉인 때 S3 에 없는 소리(밀리초)다.
+     * 커밋된 뒤에만 센다 — 봉인은 잠금 트랜잭션 안에서 판정되고 롤백되면 다음 봉인이 다시 판정한다.
      */
     fun sessionSealed(seal: RecordingSeal, lostMs: Long) = afterCommit {
         registry.counter("transcription.session.sealed", "seal", seal.name).increment()
         if (lostMs > 0) registry.counter("transcription.audio.lost").increment(lostMs.toDouble())
-    }
-
-    /** 봉인 뒤 늦게 들어온 행이 메운 소리(밀리초). `audio.lost - audio.recovered` 가 끝내 잃은 소리다. */
-    fun audioRecovered(ms: Long) = afterCommit {
-        if (ms > 0) registry.counter("transcription.audio.recovered").increment(ms.toDouble())
     }
 
     fun providerStreamOpened() = OPEN_PROVIDER_STREAMS.incrementAndGet()

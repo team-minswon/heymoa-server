@@ -174,7 +174,7 @@ class AudioIngestHandler(
             val fromSeq = drafts.minOf { it.firstChunkSeq }
             val toSeq = drafts.maxOf { it.lastChunkSeq }
             try {
-                lifecycleHandler.resealClosed(sessionId, fromSeq, toSeq, drafts.mapTo(HashSet()) { it.key })
+                lifecycleHandler.resealClosed(sessionId, fromSeq, toSeq)
             } catch (exception: Exception) {
                 // 행은 남았다. 봉인 길이만 낡는다 — 소리 유실이 아니라 WARN 이다
                 log.warn(

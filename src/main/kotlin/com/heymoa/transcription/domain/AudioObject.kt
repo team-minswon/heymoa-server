@@ -125,27 +125,36 @@ class AudioObject private constructor(
         }
 
         /**
-         * 브라우저가 번호를 매겨 보냈는데 S3 에 없는 소리. 빈 번호 자리는 양옆 오브젝트의 캡처 위치로 재고, 저장된 끝 뒤로
-         * [receivedSpanSamples](원점부터)까지 받은 것이 있으면 그 꼬리도 센다. 번호가 이어지는데 캡처가 뛴 자리는 브라우저가
-         * 못 잡은 시간이라 안 센다. 오브젝트가 없으면 적재가 꺼진 것과 못 가르므로 0 이다.
+         * 서버가 받았는데 S3 에 없는 소리. 빈 번호 자리는 양옆 오브젝트의 캡처 위치로 재되 빈 조각 수만큼의 최대 길이를 안 넘고,
+         * [storedThroughSeq] 까지는 S3 가 확인했으니(ACK 뒤 행이 아직 없는 것) 안 센다. 저장된 끝 뒤로 [receivedSpanSamples]
+         * (원점부터)까지 받은 것이 있으면 그 꼬리를 센다. 번호가 이어지는데 캡처가 뛴 자리는 브라우저가 못 잡은 시간이라 안 센다.
          */
-        fun missingSamples(objects: List<AudioObject>, captureOriginSamples: Long?, receivedSpanSamples: Long): Long {
-            if (objects.isEmpty()) return 0
+        fun missingSamples(
+            objects: List<AudioObject>,
+            captureOriginSamples: Long?,
+            receivedSpanSamples: Long,
+            storedThroughSeq: Int = -1,
+        ): Long {
             val sorted = objects.sortedBy { it.firstChunkSeq }
-            val origin = captureOriginSamples ?: sorted.first().captureStartSamples
+            val origin = captureOriginSamples ?: sorted.firstOrNull()?.captureStartSamples ?: return receivedSpanSamples
             var throughSeq = -1
             var endSamples = origin
             var missing = 0L
             for (candidate in sorted) {
                 if (candidate.lastChunkSeq <= throughSeq) continue
-                if (candidate.firstChunkSeq > throughSeq + 1) {
-                    missing += (candidate.captureStartSamples - endSamples).coerceAtLeast(0)
+                val lastMissingSeq = candidate.firstChunkSeq - 1
+                if (lastMissingSeq > throughSeq && lastMissingSeq > storedThroughSeq) {
+                    val bound = (lastMissingSeq - throughSeq) * MAX_CHUNK_SAMPLES
+                    missing += (candidate.captureStartSamples - endSamples).coerceIn(0, bound)
                 }
                 throughSeq = candidate.lastChunkSeq
                 endSamples = maxOf(endSamples, candidate.captureEndSamples)
             }
             return missing + (origin + receivedSpanSamples - endSamples).coerceAtLeast(0)
         }
+
+        private const val MAX_CHUNK_SAMPLES =
+            CaptureContract.MAX_FRAME_BYTES / CaptureContract.BYTES_PER_SAMPLE.toLong()
 
         private fun retainSession(objects: List<AudioObject>): List<Retained> {
             val taken = TreeMap<Long, Long>()

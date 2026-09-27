@@ -652,6 +652,11 @@ class TranscriptionStreamHandler(
                 attachment.durable?.ackedThroughSeq ?: attachment.highestChunkSeq,
                 attachment.captureSpanSamples(),
                 attachment.epoch,
+                receivedSpanSamples = if (attachment.storedThrough(attachment.highestChunkSeq)) {
+                    0
+                } else {
+                    attachment.captureSpanSamples()
+                },
             )
         }.onFailure { log.error("세션 오디오 봉인 실패: sessionId={}", attachment.sessionId, it) }
     }
@@ -766,9 +771,8 @@ class TranscriptionStreamHandler(
         @Volatile
         private var captureEndSamples = -1L
 
-        /** [captureEndSamples] 를 받은 시각. 확정 지연을 받은 끝에서 거꾸로 잰다. */
-        @Volatile
-        private var captureEndArrivedAtNanos = 0L
+        /** 받은 끝을 늘린 조각마다 그 끝과 받은 시각. 확정 지연을 발화 끝이 든 조각에서 잰다. */
+        private val arrivals = ArrayDeque<Arrival>()
 
         @Volatile
         var audioBytes = 0L
@@ -856,7 +860,10 @@ class TranscriptionStreamHandler(
             val endSamples = captureSamples + MeetingAxis.samplesOf(audio.size.toLong())
             if (endSamples > captureEndSamples) {
                 captureEndSamples = endSamples
-                captureEndArrivedAtNanos = System.nanoTime()
+                synchronized(arrivals) {
+                    arrivals.addLast(Arrival(endSamples, System.nanoTime()))
+                    if (arrivals.size > MAX_ARRIVALS) arrivals.removeFirst()
+                }
             }
             audioBytes += audio.size
             if (!draining) durable?.offer(chunkSeq, captureSamples, audio, late)
@@ -1032,16 +1039,11 @@ class TranscriptionStreamHandler(
 
         fun elapsed(): Duration = Duration.ofNanos(System.nanoTime() - attachedAtNanos)
 
-        /**
-         * 발화 끝 소리가 이 부착에 들어온 뒤 지금까지. 받은 끝보다 얼마나 앞인지(소리는 실시간으로 오므로 그만큼 먼저 들어왔다)에
-         * 받은 끝이 들어온 뒤 흐른 시간을 더한다. 조각별 도착 시각을 들지 않으려는 근사라 다시 붙은 브라우저가 몰아 보낸 3초 동안은
-         * 최대 그만큼 크게 나온다. 이 부착이 받은 소리가 없으면 잴 수 없다.
-         */
+        /** 발화 끝 소리가 이 부착에 들어온 뒤 지금까지. 이 부착이 그 소리를 안 받았으면(옛 갈래의 발화) 잴 수 없다. */
         private fun finalLatency(endedAtMs: Long): Duration? {
-            val arrivedAt = captureEndArrivedAtNanos
-            if (arrivedAt == 0L) return null
-            val behindMs = (meetingMsOf(captureEndSamples) - endedAtMs).coerceAtLeast(0)
-            return Duration.ofMillis(behindMs).plusNanos(System.nanoTime() - arrivedAt)
+            val arrived = synchronized(arrivals) { arrivals.firstOrNull { meetingMsOf(it.endSamples) >= endedAtMs } }
+                ?: return null
+            return Duration.ofNanos(System.nanoTime() - arrived.atNanos)
         }
 
         /** 세션이 녹음을 시작한 뒤로. 부착은 끊길 때마다 새로 시작하므로 [elapsed] 는 세션 길이가 아니다. */
@@ -1222,6 +1224,8 @@ class TranscriptionStreamHandler(
         }
     }
 
+    private class Arrival(val endSamples: Long, val atNanos: Long)
+
     private class HeldChunk(val chunkSeq: Int, val captureSamples: Long, val audio: ByteArray, val late: Boolean)
 
     /** [receivedAt] 은 업체에게서 받은 시각. 줄에서 늦게 저장해도 닫힌 세션의 유예를 이 시각으로 잰다. */
@@ -1279,5 +1283,8 @@ class TranscriptionStreamHandler(
         /** 마무리가 원점을 기다리는 상한. 가장 앞 조각 기다림에 행 쓰기 한 번 몫을 더했다. stop 은 S3 10초 + 업체 10초라 25초 안이다. */
         val ORIGIN_SETTLE_TIMEOUT: Duration = ORIGIN_CHUNK_WAIT.plusSeconds(3)
         const val ORIGIN_POLL_MILLIS = 20L
+
+        /** 확정 지연을 잴 수 있는 창. 조각이 100ms 면 1분이다. 발화는 그보다 짧다. */
+        const val MAX_ARRIVALS = 600
     }
 }

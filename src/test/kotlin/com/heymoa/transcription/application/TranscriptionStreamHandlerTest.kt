@@ -171,7 +171,7 @@ class TranscriptionStreamHandlerTest :
 
             every { lifecycle.attach(userId, sessionId, any()) } returns attached
             every { lifecycle.renewLease(sessionId, any()) } returns LeaseState.HELD
-            every { lifecycle.sealAudio(any(), any(), any(), any(), any()) } just Runs
+            every { lifecycle.sealAudio(any(), any(), any(), any(), any(), any()) } just Runs
             every { lifecycle.complete(sessionId, any()) } returns true
             every { lifecycle.interrupt(any(), any(), any()) } just Runs
             every { lifecycle.closedReason(sessionId) } returns TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
@@ -760,6 +760,21 @@ class TranscriptionStreamHandlerTest :
                     TranscriptionStreamEvent.Code.SESSION_NOT_CONNECTABLE
             }
 
+            // 받은 것을 다 올렸으면 잃은 소리가 없다. 못 올린 것이 있을 때만 받은 끝을 넘겨 봉인이 S3 에 없는 소리를 센다
+            it("받은 조각을 다 저장하지 못한 채 접히면 받은 끝을 잃은 소리 계산에 넘긴다") {
+                val fixture = fixture()
+                val sink = fixture.attach()
+                fixture.frame(0)
+                fixture.frame(2)
+                eventually { fixture.puts.size == 2 }
+                every { fixture.lifecycle.renewLease(sessionId, 1) } returns LeaseState.CLOSED
+
+                fixture.handler.renewLeases()
+
+                eventually { sink.closed }
+                verify { fixture.lifecycle.sealAudio(sessionId, null, 0, 4_800, 1, 4_800) }
+            }
+
             // D-10. 남이 회의를 끝냈다. web 이 「회의가 끝나 이 기기에 남은 소리를 올리지 못했어요」를 말한다
             it("회의가 끝나 접히는데 못 올린 것이 있으면 오류에 MEETING_ENDED 까닭을 싣는다") {
                 val fixture = fixture()
@@ -787,7 +802,7 @@ class TranscriptionStreamHandlerTest :
 
                 eventually { sink.all<TranscriptionStreamEvent.Completed>().size == 1 }
                 fixture.puts.size shouldBe 1
-                verify { fixture.lifecycle.sealAudio(sessionId, null, 0, any(), 1) }
+                verify { fixture.lifecycle.sealAudio(sessionId, null, 0, any(), 1, 0) }
                 verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any(), any()) }
                 sink.closed shouldBe true
             }
@@ -806,7 +821,7 @@ class TranscriptionStreamHandlerTest :
                 verify { fixture.connection.finish() }
                 io.mockk.verifyOrder {
                     fixture.ingest.reconcileSession(sessionId)
-                    fixture.lifecycle.sealAudio(sessionId, 1, 1, 3_200, 1)
+                    fixture.lifecycle.sealAudio(sessionId, 1, 1, 3_200, 1, 0)
                 }
                 verify { fixture.lifecycle.complete(sessionId, 1) }
                 sink.events.last() shouldBe TranscriptionStreamEvent.Completed(sessionId)
@@ -836,7 +851,7 @@ class TranscriptionStreamHandlerTest :
                     listOf("caller=stop", "noteId=$noteId", "sessionId=$sessionId", "elapsedMs=")
                         .forEach { key -> withClue(line) { line.contains(key) shouldBe true } }
                 }
-                verify { fixture.lifecycle.sealAudio(sessionId, 0, 0, 1_600, 1) }
+                verify { fixture.lifecycle.sealAudio(sessionId, 0, 0, 1_600, 1, 0) }
                 sink.events.last() shouldBe TranscriptionStreamEvent.Completed(sessionId)
             }
 
@@ -884,7 +899,7 @@ class TranscriptionStreamHandlerTest :
                 sink.all<TranscriptionStreamEvent.Completed>().size shouldBe 0
                 sink.all<TranscriptionStreamEvent.Reattach>().single().reason shouldBe "STORE_INCOMPLETE"
                 verify(exactly = 0) { fixture.lifecycle.complete(any(), any()) }
-                verify(exactly = 0) { fixture.lifecycle.sealAudio(any(), any(), any(), any(), any()) }
+                verify(exactly = 0) { fixture.lifecycle.sealAudio(any(), any(), any(), any(), any(), any()) }
             }
 
             it("다른 부착이 주인이 된 뒤 옛 소켓에서 온 stop 은 세션을 끝내지 않고 밀려났다고 답한다") {
@@ -1923,7 +1938,7 @@ class TranscriptionStreamHandlerTest :
                     fixture.lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.CLIENT_PROTOCOL_ERROR, 1)
                 }
                 // codex astra 2차 #6. 주인 확인 뒤 봉인까지 사이에 새 부착이 붙으면 옛 부착이 TRUNCATED 를 찍었다. 봉인도 에포크로 가른다
-                verify { fixture.lifecycle.sealAudio(sessionId, null, any(), any(), 1) }
+                verify { fixture.lifecycle.sealAudio(sessionId, null, any(), any(), 1, any()) }
             }
         }
         describe("밀려난 부착의 프로토콜 오류는") {
@@ -1938,7 +1953,7 @@ class TranscriptionStreamHandlerTest :
 
                 sink.closed shouldBe true
                 verify(exactly = 0) { fixture.lifecycle.interrupt(any(), any(), any()) }
-                verify(exactly = 0) { fixture.lifecycle.sealAudio(any(), any(), any(), any(), any()) }
+                verify(exactly = 0) { fixture.lifecycle.sealAudio(any(), any(), any(), any(), any(), any()) }
             }
         }
 
@@ -2510,28 +2525,30 @@ class TranscriptionStreamHandlerTest :
                 }
             }
 
-            // 옛 지표는 부착 뒤 경과를 재서 운영에서 1.1시간이 찍혔다. 말이 끝난 소리가 서버에 들어온 뒤 확정 행이 되기까지다
-            it("확정 지연은 발화 끝 소리가 들어온 뒤 저장까지이고 부착이 붙어 있던 시간과 무관하다") {
+            // 옛 지표는 부착 뒤 경과를 재서 운영에서 1.1시간이 찍혔다. 말이 끝난 소리가 서버에 들어온 뒤 확정 행이 되기까지다.
+            // 다음 조각이 망에서 늦게 와도 앞 발화의 지연이 줄어들면 안 된다 (codex)
+            it("확정 지연은 발화 끝 소리를 실은 조각이 들어온 뒤 저장까지다") {
                 MeterCapture().use { meters ->
                     val fixture = fixture(attached = AttachedTranscriptionSession(sessionId, noteId, 2, 0, -1, 0))
                     fixture.attach()
-                    Thread.sleep(500)
-                    (0..9).forEach { fixture.frame(it) }
+                    Thread.sleep(300)
+                    fixture.frame(0)
                     verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
-                    Thread.sleep(200)
+                    Thread.sleep(500)
+                    fixture.frame(1)
 
                     fixture.onProvider.captured(
                         SonioxRealtimeTranscriptionEvent.Tokens(
                             listOf(
-                                SonioxRealtimeTranscriptionEvent.Token("안녕", 0, 600, true, null, null),
-                                SonioxRealtimeTranscriptionEvent.Token("<end>", 600, 600, true, null, null),
+                                SonioxRealtimeTranscriptionEvent.Token("안녕", 0, 100, true, null, null),
+                                SonioxRealtimeTranscriptionEvent.Token("<end>", 100, 100, true, null, null),
                             ),
                         ),
                     )
 
                     meters.timerCount("transcription.final.latency") shouldBe 1
-                    // 소리 끝(600ms)은 받은 끝(1,000ms)보다 400ms 앞이고, 받은 뒤 200ms 가 더 지났다. 부착 뒤 경과(700ms+)가 아니다
-                    meters.timerTotalMs("transcription.final.latency").toLong() shouldBeInRange 600L..690L
+                    // 소리 끝(100ms)을 실은 0번 조각은 500ms 전에 들어왔다. 부착 뒤 경과(800ms+)도, 1번 조각 뒤(0ms)도 아니다
+                    meters.timerTotalMs("transcription.final.latency").toLong() shouldBeInRange 500L..700L
                 }
             }
         }

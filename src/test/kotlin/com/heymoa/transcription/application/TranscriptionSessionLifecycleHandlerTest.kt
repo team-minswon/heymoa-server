@@ -340,28 +340,6 @@ class TranscriptionSessionLifecycleHandlerTest :
                     meters.counter("transcription.audio.lost") shouldBe 100.0
                 }
             }
-
-            it("봉인 뒤 늦게 들어온 행이 빈 번호를 메우면 되찾은 소리로 센다") {
-                MeterCapture().use { meters ->
-                    every { repository.isActive(sessionId) } returns false
-                    every { repository.findNoteIdById(sessionId) } returns noteId
-                    every { noteRepository.findByIdForUpdate(noteId) } returns inProgressNote()
-                    every { repository.findByIdForUpdate(sessionId) } returns mockk(relaxed = true) {
-                        every { audioSamples } returns 2 * 1_600L
-                        every { captureSpanSamples } returns 3 * 1_600L
-                        every { captureOriginSamples } returns 0L
-                        every { status } returns TranscriptionSessionStatus.INTERRUPTED
-                    }
-                    // 다른 에포크가 같은 번호를 이미 올렸던 행은 늦게 든 것이 아니다 — 그것까지 빼고 견주면 메운 것을 부풀린다
-                    val olderEpoch = AudioObject.create(sessionId, 0, "0-0.pcm", 3_200, "c", 0, 0, 0, epoch = 0)
-                    every { audioObjectRepository.findAllBySessionId(sessionId) } returns
-                        listOf(olderEpoch, stored(0, 0), stored(1, 1), stored(2, 2))
-
-                    handler.resealClosed(sessionId, fromSeq = 0, toSeq = 1, arrivedKeys = setOf("1-0.pcm", "1-1.pcm"))
-
-                    meters.counter("transcription.audio.recovered") shouldBe 100.0
-                }
-            }
         }
 
         describe("락 재조회 사이에 대상이 사라지면") {
