@@ -824,6 +824,7 @@ class TranscriptionStreamHandler(
          * 업체는 몰아 받은 소리를 실시간보다 조금 빨리만 처리해 몰아 준 만큼 자막이 늦는다. 밀린 조각과 자른 뒤 S3 소리는 버릴 수
          * 없으니, 결과를 버릴 앞 문맥부터 줄여 몰아 줄 양을 따라잡기 창 안에 둔다. 브라우저 조각은 0.1초다(웹 녹음기).
          */
+        private val backlogSamples = (pendingChunks ?: 0) * BROWSER_CHUNK_SAMPLES
         private val attachedDurableThroughSeq = attached.durableThroughSeq
         private var replaying = replayTail.isNotEmpty()
         private val awaitingReplay = ArrayList<HeldChunk>()
@@ -1127,7 +1128,9 @@ class TranscriptionStreamHandler(
             }
             val readMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
             val parts = if (cause == null) replayTail.zip(read.get().getOrThrow()) else emptyList()
-            val from = replayTail.first().captureStartSamples
+            val contextSamples =
+                (SonioxBranch.CATCH_UP_SAMPLES - (replayEndSamples() - cut) - backlogSamples).coerceAtLeast(0)
+            val from = maxOf(replayTail.first().captureStartSamples, cut - contextSamples)
             if (parts.isNotEmpty() && tailText.isNotEmpty()) branch.lock.withLock { overlap = mutableListOf() }
             synchronized(held) {
                 parts.forEach { (part, audio) ->
@@ -1817,10 +1820,10 @@ class TranscriptionStreamHandler(
         const val REPLAY_CHUNK_SEQ = -1
 
         /**
-         * 새 부착이 자른 자리 앞을 겹쳐 들을 상한. 자른 자리가 든 발화의 시작부터 듣게 한다 — 발화 한가운데서 시작하면 업체가
-         * 그 발화 뒤 짧은 말을 놓쳤다(무쉼 판 「19번」). 겹친 구간의 토큰은 버리니 늘면 업체 몫(요금)과 자막 지연만 는다.
+         * 새 부착이 자른 자리 앞을 겹쳐 들을 상한. 첫 단어를 앞 문맥과 함께 듣게 한다. 겹친 구간의 토큰은 버리니 늘면 업체
+         * 몫(요금)과 자막 지연만 는다.
          */
-        const val MAX_CONTEXT_MS = 6_000L
+        const val MAX_CONTEXT_MS = 3_000L
 
         /** 옛 서버가 넘기는 끝 글자 수(원문). 새 스트림이 자른 자리 뒤에 다시 찍는 말끝은 한두 어절이다. */
         const val CUT_TAIL_CHARS = 20
@@ -1830,6 +1833,8 @@ class TranscriptionStreamHandler(
 
         /** 다시 찍힌 말끝이 자른 자리 뒤로 오는 폭(판에서 0.12초). 넘어 시작한 말은 대 보지 않는다. */
         const val OVERLAP_WINDOW_MS = 1_000L
+
+        const val BROWSER_CHUNK_SAMPLES = CaptureContract.SAMPLE_RATE / 10L
 
         private val NOT_COMPARED = Regex("[\\s\\p{P}\\p{S}]")
 
