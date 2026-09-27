@@ -474,7 +474,7 @@ class TranscriptionStreamHandler(
         attachment.emit(event)
         log.info(
             "전사 부착을 다른 서버로 넘깁니다: sessionId={}, epoch={}, ackedThroughSeq={}, flushMs={}, spreadMs={}, " +
-                "atEndpoint={}, endpointWaitMs={}, cutSamples={}, cutUntilSamples={}, tailMs={}",
+                "atEndpoint={}, endpointWaitMs={}, cutSamples={}, replayFromSamples={}, tailMs={}",
             attachment.sessionId,
             attachment.epoch,
             attachment.durable?.ackedThroughSeq,
@@ -483,7 +483,7 @@ class TranscriptionStreamHandler(
             atEndpoint,
             endpointWaitMs,
             cutSamples,
-            attachment.cutUntilSamples,
+            attachment.replayFromSamples,
             attachment.tailMs(cutSamples),
         )
         // 브라우저는 reattach 를 받자마자 이 소켓을 버린다. 그 뒤로 올 조각이 없으니 여기서 마무리한다
@@ -803,7 +803,7 @@ class TranscriptionStreamHandler(
         private val replayCutSamples =
             attached.drainCutSamples.takeIf { audioIngestHandler.enabled && attached.captureOriginSamples != null }
         private val replayTail = if (replayCutSamples == null) emptyList() else attached.drainTail
-        private val replayCutUntilSamples = attached.drainCutUntilSamples
+        private val replayCutMs by lazy { replayCutSamples?.let(::meetingMsOf) }
         private val attachedDurableThroughSeq = attached.durableThroughSeq
         private var replaying = replayTail.isNotEmpty()
         private val awaitingReplay = ArrayList<HeldChunk>()
@@ -905,11 +905,13 @@ class TranscriptionStreamHandler(
         /** 마지막 확정 토큰의 끝(회의 축). 드레인이 자를 자리의 후보다. */
         private var lastFinalEndMs: Long? = null
 
-        /** 가장 최근 응답의 비확정 토큰 중 가장 이른 시작. 비확정은 응답마다 통째로 바뀐다. */
-        private var partialStartMs: Long? = null
+        /** 아직 `<end>` 로 맺지 않은 발화의 첫 확정 시작과, 맺은 마지막 발화의 시작(회의 축). 새 부착이 앞 문맥을 여기서 듣는다. */
+        private var utteranceStartMs: Long? = null
+        private var lastUtteranceStartMs: Long? = null
 
         /** 드레인이 `<end>` 를 기다리는 동안 온 `<end>` 직전의 [lastFinalEndMs]. 그 뒤로 이미 다음 말이 시작됐을 수 있다. */
         private var endpointCutMs: Long? = null
+        private var endpointStartMs: Long? = null
 
         /** [endpointCutMs] 뒤에 온 확정 토큰 중 가장 이른 시작. 다음 말의 머리다. */
         private var afterEndpointStartMs: Long? = null
@@ -1076,7 +1078,7 @@ class TranscriptionStreamHandler(
             val samples = replayTail.sumOf { it.samples }
             val startedAt = System.nanoTime()
             val read = AtomicReference<Result<List<ByteArray>>>()
-            val cause = if (samples > MAX_REPLAY_SAMPLES) {
+            val cause = if (samples > MAX_REPLAY_SAMPLES + MAX_CONTEXT_SAMPLES) {
                 "too_long"
             } else {
                 val reader = Thread.ofVirtual().name("transcription-replay-read-$sessionId")
@@ -1089,14 +1091,8 @@ class TranscriptionStreamHandler(
             }
             val readMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
             val parts = if (cause == null) replayTail.zip(read.get().getOrThrow()) else emptyList()
-            val from = pauseFrom(parts, cut, replayCutUntilSamples ?: cut)
             synchronized(held) {
-                parts.forEach { (part, audio) ->
-                    val skip = (from - part.captureStartSamples).coerceAtLeast(0)
-                    if (skip * CaptureContract.BYTES_PER_SAMPLE < audio.size) {
-                        offerReplay(part.captureStartSamples + skip, audio.copyOfRange((skip * 2).toInt(), audio.size))
-                    }
-                }
+                parts.forEach { (part, audio) -> offerReplay(part.captureStartSamples, audio) }
                 replaying = false
                 awaitingReplay.forEach { if (checkingOwner) held += it else offerToProvider(it) }
                 awaitingReplay.clear()
@@ -1108,8 +1104,8 @@ class TranscriptionStreamHandler(
                     sessionId,
                     epoch,
                     cut,
-                    from,
-                    MeetingAxis.msOf(replayTail.last().captureEndSamples - from),
+                    replayTail.first().captureStartSamples,
+                    MeetingAxis.msOf(replayTail.last().captureEndSamples - replayTail.first().captureStartSamples),
                     readMs,
                     replayTail.size,
                 )
@@ -1158,47 +1154,6 @@ class TranscriptionStreamHandler(
             return audio.copyOfRange(from.toInt(), to.toInt())
         }
 
-        /**
-         * [from] 부터 [until] 사이의 첫 쉼. 옛 서버가 자른 자리 바로 뒤는 업체가 앞당겨 찍은 말끝이라 그 소리부터 들려주면 새 스트림이
-         * 끝 음절만 듣고 없는 말을 짓는다. 쉼은 폭 안 가장 큰 소리보다 30dB 아래가 [QUIET_RUN_WINDOWS] 창 넘게 이어진 곳이다 — 말 속
-         * 닫힘(60ms 까지)은 쉼이 아니다. 가장 조용한 곳이 아니라 **첫** 쉼이다: 토큰이 아직 안 온 다음 말이 폭 안에 있으면 그 뒤
-         * 침묵을 골라 그 말을 건넌다. 쉼이 없으면 [from] 이다 — 끝 음절을 한 번 더 들을 뿐 말을 건너지 않는다.
-         */
-        private fun pauseFrom(parts: List<Pair<AudioObject.Retained, ByteArray>>, from: Long, until: Long): Long {
-            val windows = mutableListOf<Pair<Long, Long>>()
-            for ((part, audio) in parts) {
-                var start = maxOf(from, part.captureStartSamples)
-                while (start + QUIET_WINDOW_SAMPLES <= minOf(until, part.captureEndSamples)) {
-                    val offset = ((start - part.captureStartSamples) * CaptureContract.BYTES_PER_SAMPLE).toInt()
-                    var energy = 0L
-                    for (i in offset until offset + QUIET_WINDOW_SAMPLES.toInt() * 2 step 2) {
-                        val sample = ((audio[i + 1].toInt() shl 8) or (audio[i].toInt() and 0xFF)).toShort().toLong()
-                        energy += sample * sample
-                    }
-                    windows += start to energy
-                    start += QUIET_WINDOW_SAMPLES
-                }
-            }
-            val quiet = (windows.maxOfOrNull { it.second } ?: return from) / QUIET_BELOW_PEAK
-            var runStart = from
-            var runLength = 0
-            var previousEnd = -1L
-            for ((start, energy) in windows) {
-                if (energy > quiet) {
-                    runLength = 0
-                } else {
-                    if (runLength == 0 || start != previousEnd) {
-                        runStart = start
-                        runLength = 0
-                    }
-                    runLength++
-                    if (runLength >= QUIET_RUN_WINDOWS) return runStart
-                }
-                previousEnd = start + QUIET_WINDOW_SAMPLES
-            }
-            return from
-        }
-
         /** 조각 크기로 나눠 보낸다. 캡처가 이어지므로 업체 시계의 닻은 부분마다 하나다. */
         private fun offerReplay(captureStartSamples: Long, audio: ByteArray) {
             for (offset in audio.indices step REPLAY_FRAME_BYTES) {
@@ -1208,18 +1163,17 @@ class TranscriptionStreamHandler(
             }
         }
 
-        /** 쉼을 찾을 폭의 끝. [cut] 이 남긴 값이다. 넘김 줄에 싣는다. */
-        var cutUntilSamples: Long? = null
+        /** 새 부착이 앞 문맥으로 다시 들을 첫 자리. [cut] 이 남긴 값이다. 넘김 줄에 싣는다. */
+        var replayFromSamples: Long? = null
             private set
 
         /**
          * 드레인이 넘기기 전에 자른다(APP-728). 옛 부착은 여기까지 확정된 말만 남기고, 다음 부착은 자른 자리부터 S3 에서 다시 듣는다.
          *
          * 자른 자리 E 는 `<end>` 를 기다리다 왔으면 그 직전, 안 왔으면 지금까지의 마지막 확정 토큰 끝이다. 옛 부착은 E 앞 확정만
-         * 남기고 그 뒤 토큰은 받지 않는다. 다만 업체는 문장 끝 음절을 실제 소리보다 앞에 길이 0 으로 찍어(「습」「니」「다.」가 모두
-         * 한 시각) E 바로 뒤는 아직 말끝이다. 거기서 다시 들으면 새 스트림이 끝 음절만 듣고 없는 말을 짓는다. 그래서 쉼을 찾을 폭의
-         * 끝 U 도 넘긴다 — 다음 말 머리 S 가 보였으면 S, 안 보였으면 [QUIET_SEARCH_MS] 뒤. 다음 부착이 [E, U] 의 첫 쉼부터
-         * 들려준다.
+         * 남기고 그 뒤 토큰은 받지 않는다. 새 부착은 E 에서 곧바로 들으면 앞 문맥이 없어 첫 단어를 달리 적고, 업체가 앞당겨 찍은
+         * 말끝 음절만 듣고 없는 말을 짓는다(재현기 5판). 그래서 E 가 든 발화의 시작부터, 길어도 [MAX_CONTEXT_MS] 앞부터 겹쳐
+         * 듣게 그 자리도 넘긴다. 겹친 구간의 토큰은 새 부착이 버린다.
          *
          * 세션에 남긴 뒤에만 자른다 — 다음 부착이 그 자리를 알아야 다시 듣는다. 다시 들을 꼬리가 상한을 넘거나 적재가 꺼졌거나 못
          * 남기면 자르지 않는다(지금처럼 넘긴다). 자른 자리(캡처 샘플)를 돌려준다.
@@ -1238,26 +1192,23 @@ class TranscriptionStreamHandler(
             val origin = captureOriginSamples ?: return null
             val endpointEnd = endpointCutMs
             val end = endpointEnd ?: lastFinalEndMs ?: return null
-            val next = if (endpointEnd != null) afterEndpointStartMs else partialStartMs?.takeIf { it >= end }
-            val untilMs = minOf(
-                next ?: (end + QUIET_SEARCH_MS),
-                meetingMsOf(captureEndSamples),
-            ).coerceAtLeast(end)
+            val start = if (endpointEnd != null) endpointStartMs else utteranceStartMs ?: lastUtteranceStartMs
+            val fromMs = maxOf(end - MAX_CONTEXT_MS, start ?: Long.MIN_VALUE)
             fun samplesOf(ms: Long) =
                 origin + MeetingAxis.toCaptureSamples(ms, CaptureContract.SAMPLE_RATE, noteOffsetMs)
             val cutSamples = samplesOf(end)
             if (captureEndSamples - cutSamples > MAX_REPLAY_SAMPLES) return null
-            val untilSamples = samplesOf(untilMs)
-            if (!recordCut(cutSamples, untilSamples)) return null
-            cutUntilSamples = untilSamples
+            val fromSamples = samplesOf(fromMs)
+            if (!recordCut(cutSamples, fromSamples)) return null
+            replayFromSamples = fromSamples
             frozen = true
             // `<end>` 뒤에 이미 온 다음 말만 거른다. `<end>` 앞 확정은 E 에 길이 0 으로 찍힌 끝 음절까지 전부 남긴다
-            if (endpointEnd != null) cutMs = next
+            if (endpointEnd != null) cutMs = afterEndpointStartMs
             return cutSamples
         }
 
-        private fun recordCut(samples: Long, untilSamples: Long): Boolean = try {
-            lifecycleHandler.recordDrainCut(sessionId, epoch, samples, untilSamples)
+        private fun recordCut(samples: Long, fromSamples: Long): Boolean = try {
+            lifecycleHandler.recordDrainCut(sessionId, epoch, samples, fromSamples)
         } catch (exception: Exception) {
             log.warn(
                 "드레인이 자른 자리를 못 남겨 자르지 않고 넘깁니다: sessionId={}, epoch={}, exception={}",
@@ -1274,26 +1225,26 @@ class TranscriptionStreamHandler(
 
         fun droppedAfterCut(): Int = branch.lock.withLock { droppedAfterCut }
 
-        /** 다음 말의 머리와 가장 최근 비확정의 시작을 적는다. 자를 자리를 고를 때만 쓴다. */
+        /** 확정 끝, 발화의 시작, 다음 말의 머리를 적는다. 자를 자리를 고를 때만 쓴다. */
         private fun notePositions(tokens: List<SonioxRealtimeTranscriptionEvent.Token>, toMeetingMs: (Long) -> Long) {
             val waiting = endpoint
-            var partialStart: Long? = null
             for (token in tokens) {
                 if (token.isEndMarker) {
-                    if (waiting != null && endpointCutMs == null) endpointCutMs = lastFinalEndMs
+                    if (waiting != null && endpointCutMs == null) {
+                        endpointCutMs = lastFinalEndMs
+                        endpointStartMs = utteranceStartMs ?: lastUtteranceStartMs
+                    }
+                    utteranceStartMs?.let { lastUtteranceStartMs = it }
+                    utteranceStartMs = null
                     continue
                 }
-                if (token.isMarker) continue
+                if (token.isMarker || !token.isFinal) continue
                 val startMs = toMeetingMs(token.startMs)
-                if (token.isFinal) {
-                    // 비확정은 업체가 E 뒤 말끝 소리를 다시 짐작한 것일 수 있다(재현기 판). 확정만 다음 말 머리로 본다
-                    if (endpointCutMs != null) afterEndpointStartMs = minOf(afterEndpointStartMs ?: startMs, startMs)
-                    lastFinalEndMs = spanEndMs(token, toMeetingMs)
-                } else {
-                    partialStart = minOf(partialStart ?: startMs, startMs)
-                }
+                // 비확정은 업체가 E 뒤 말끝 소리를 다시 짐작한 것일 수 있다(재현기 판). 확정만 다음 말 머리로 본다
+                if (endpointCutMs != null) afterEndpointStartMs = minOf(afterEndpointStartMs ?: startMs, startMs)
+                if (utteranceStartMs == null) utteranceStartMs = startMs
+                lastFinalEndMs = spanEndMs(token, toMeetingMs)
             }
-            partialStartMs = partialStart
         }
 
         fun resolveOriginIfPending() {
@@ -1466,11 +1417,15 @@ class TranscriptionStreamHandler(
             emit(TranscriptionStreamEvent.CaptureState(state))
         }
 
-        override fun onTokens(tokens: List<SonioxRealtimeTranscriptionEvent.Token>, toMeetingMs: (Long) -> Long) {
+        override fun onTokens(received: List<SonioxRealtimeTranscriptionEvent.Token>, toMeetingMs: (Long) -> Long) {
             if (frozen) {
-                droppedAfterCut += tokens.count { it.isFinal && !it.isMarker }
+                droppedAfterCut += received.count { it.isFinal && !it.isMarker }
                 return
             }
+            // 앞 문맥으로 겹쳐 들은 소리다. 자른 자리 앞에서 시작한 말은 옛 서버가 이미 냈다 — 걸쳐도 버린다
+            val tokens = replayCutMs?.let { cutMs ->
+                received.filter { it.isMarker || toMeetingMs(it.startMs) >= cutMs }
+            } ?: received
             val waiting = endpoint
             notePositions(tokens, toMeetingMs)
             if (waiting != null && tokens.any { it.isEndMarker }) {
@@ -1681,21 +1636,11 @@ class TranscriptionStreamHandler(
         const val REPLAY_CHUNK_SEQ = -1
 
         /**
-         * 다음 말 머리가 안 보일 때 확정 끝 뒤로 쉼을 찾을 폭. 업체는 문장 끝 음절을 실제 소리보다 약 0.7~0.8초 앞에 길이 0 으로
-         * 찍는다(진짜 업체, 원고 60초 실측 09-27).
+         * 새 부착이 자른 자리 앞을 겹쳐 들을 상한. 첫 단어를 앞 문맥과 함께 듣게 한다. 겹친 구간의 토큰은 버리니 늘면 업체
+         * 몫(요금)과 자막 지연만 는다.
          */
-        const val QUIET_SEARCH_MS = 1_000L
-
-        /** 쉼을 찾는 창(20ms). */
-        const val QUIET_WINDOW_SAMPLES = 320L
-
-        /**
-         * 이만큼 이어져야 쉼이다(80ms). 원고의 문장 사이 쉼이 80ms 까지 짧고, 말 속 닫힘은 60ms 까지 봤다(진짜 원고 소리, 09-27).
-         */
-        const val QUIET_RUN_WINDOWS = 4
-
-        /** 폭 안 가장 큰 창의 에너지를 이것으로 나눈 값 아래가 조용한 창이다(30dB). */
-        const val QUIET_BELOW_PEAK = 1_000L
+        const val MAX_CONTEXT_MS = 3_000L
+        const val MAX_CONTEXT_SAMPLES = MAX_CONTEXT_MS * CaptureContract.SAMPLE_RATE / 1_000
 
         /** 확정 지연을 잴 수 있는 창. 조각이 100ms 면 1분이다. 발화는 그보다 짧다. */
         const val MAX_ARRIVALS = 600

@@ -43,15 +43,15 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
 
     @Modifying
     @Query(
-        value = "update transcription_sessions set drain_cut_samples = :cut, drain_cut_until_samples = :until " +
+        value = "update transcription_sessions set drain_cut_samples = :cut, drain_replay_from_samples = :replayFrom " +
             "where id = :id and owner_epoch = :epoch and status = 'ACTIVE'",
         nativeQuery = true,
     )
-    fun recordDrainCut(id: String, epoch: Int, cut: Long, until: Long): Int
+    fun recordDrainCut(id: String, epoch: Int, cut: Long, replayFrom: Long): Int
 
     @Modifying
     @Query(
-        value = "update transcription_sessions set drain_cut_samples = null, drain_cut_until_samples = null " +
+        value = "update transcription_sessions set drain_cut_samples = null, drain_replay_from_samples = null " +
             "where id = :id",
         nativeQuery = true,
     )

@@ -437,10 +437,10 @@ class SonioxBranch(
         private const val CATCH_UP_SAMPLES = 3L * CaptureContract.SAMPLE_RATE
 
         /**
-         * 다시 전사할 소리는 따라잡기보다 이만큼 더 둔다(다시 전사 상한 8초). 업체가 오래 멈추면 이것도 버린다 — 안 버리면 그 뒤
+         * 다시 전사할 소리는 따라잡기보다 이만큼 더 둔다(다시 전사 상한 8초 + 앞 문맥 3초). 업체가 오래 멈추면 이것도 버린다 — 안 버리면 그 뒤
          * 실시간 조각까지 줄에 쌓인다.
          */
-        private const val REPLAY_ALLOWANCE_SAMPLES = 8L * CaptureContract.SAMPLE_RATE
+        private const val REPLAY_ALLOWANCE_SAMPLES = 11L * CaptureContract.SAMPLE_RATE
 
         private fun streamMsOf(bytes: Long): Long =
             bytes / CaptureContract.BYTES_PER_SAMPLE * 1_000 / CaptureContract.SAMPLE_RATE

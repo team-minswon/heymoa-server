@@ -2132,14 +2132,14 @@ class TranscriptionStreamHandlerTest :
                 sink.all<TranscriptionStreamEvent.Final>().map { it.text } shouldContainExactly listOf("앞말")
                 sink.all<TranscriptionStreamEvent.Partial>().map { it.confirmedText + it.pendingText }
                     .none { "네" in it || "다음" in it || "머리" in it } shouldBe true
-                // 앞말 끝 400ms(원점이 0 이라 캡처 6,400)부터 다음 말 머리 450ms 까지가 쉼을 찾을 폭이다
-                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 6_400, 7_200) }
+                // 앞말 끝 400ms(원점이 0 이라 캡처 6,400)에서 자르고, 새 서버는 앞말의 시작부터 앞 문맥으로 듣는다
+                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 6_400, 0) }
                 recordedBeforeReattach shouldBe true
             }
 
             // 재현기 판(09-27 22:15). 업체는 문장 끝 음절을 앞 단어 끝에 길이 0 으로 찍는다(「습」「니」「다.」 모두 25580~25580).
             // 확정 토큰 끝에서 자르면 옛 서버가 그 음절을 버리고, 새 서버는 그 음절의 실제 소리부터 들어 없는 말을 지어냈다
-            it("`<end>` 뒤에 다음 말이 아직 없으면 길이 0 인 끝 음절까지 남기고 쉼을 찾을 폭을 넘긴다") {
+            it("`<end>` 뒤에 다음 말이 아직 없으면 길이 0 인 끝 음절까지 남긴다") {
                 val fixture = fixture(waits = endpointWaits(Duration.ofSeconds(5)))
                 val sink = fixture.attach()
                 (0..9).forEach { fixture.frame(it) }
@@ -2163,8 +2163,7 @@ class TranscriptionStreamHandlerTest :
 
                 fixture.persistedTexts() shouldContainExactly listOf("좋겠습니다.")
                 sink.all<TranscriptionStreamEvent.Final>().map { it.text } shouldContainExactly listOf("좋겠습니다.")
-                // 끝 300ms 부터 1초 뒤까지 새 서버가 쉼을 찾는다. 받은 끝(1초)을 안 넘는다
-                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 4_800, 16_000) }
+                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 4_800, 0) }
             }
 
             // APP-728 (e). 6초 안에 `<end>` 가 없으면(판 M1·M2) 바로 넘김처럼 발화 한가운데가 잘렸다. 마지막 확정 토큰 끝에서 자른다
@@ -2175,14 +2174,32 @@ class TranscriptionStreamHandlerTest :
                 (0..9).forEach { fixture.frame(it) }
                 verify(timeout = 1_000, exactly = 10) { fixture.connection.sendAudio(any()) }
                 fixture.onProvider.captured(
-                    SonioxRealtimeTranscriptionEvent.Tokens(listOf(token("앞", 0, 300), token("뒤", 300, 500, false))),
+                    SonioxRealtimeTranscriptionEvent.Tokens(
+                        listOf(token("네", 0, 100), end(100), token("앞", 200, 300), token("뒤", 300, 500, false)),
+                    ),
                 )
 
                 fixture.handler.drainAll()
 
-                fixture.persistedTexts() shouldContainExactly listOf("앞")
-                sink.all<TranscriptionStreamEvent.Final>().map { it.text } shouldContainExactly listOf("앞")
-                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 4_800, 4_800) }
+                fixture.persistedTexts() shouldContainExactly listOf("네", "앞")
+                sink.all<TranscriptionStreamEvent.Final>().map { it.text } shouldContainExactly listOf("네", "앞")
+                // 자른 자리가 든 발화의 시작(200ms)부터가 새 서버의 앞 문맥이다. 그 앞 발화까지는 안 간다
+                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 4_800, 3_200) }
+            }
+
+            // 겹쳐 듣기. 새 스트림이 앞 문맥 없이 첫 단어를 들으면 「새→세」처럼 달리 적었다(재현기 5판 모두 같은 자리)
+            it("앞 문맥은 자른 자리 앞 3초까지만 넘긴다") {
+                val fixture = fixture(waits = endpointWaits(Duration.ofMillis(500)))
+                fixture.attach()
+                (0..9).forEach { fixture.frame(it) }
+                verify(timeout = 1_000, exactly = 10) { fixture.connection.sendAudio(any()) }
+                fixture.onProvider.captured(
+                    SonioxRealtimeTranscriptionEvent.Tokens(listOf(token("긴", 0, 1_000), token("말", 1_000, 3_500))),
+                )
+
+                fixture.handler.drainAll()
+
+                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 56_000, 8_000) }
             }
 
             // 자른 자리를 못 남기면 새 서버는 그 뒤를 다시 전사하지 않는다. 그때 옛 서버까지 버리면 글자가 빈다
@@ -2287,7 +2304,8 @@ class TranscriptionStreamHandlerTest :
 
             fun replay(
                 waits: TranscriptionWaits = periodsShortened,
-                until: Long? = null,
+                cutAt: Long = cut,
+                from: Long = cutAt,
                 readObject: () -> ByteArray,
             ): Replay {
                 val fixture = fixture(
@@ -2299,9 +2317,9 @@ class TranscriptionStreamHandlerTest :
                         noteOffsetMs = 0,
                         durableThroughSeq = 9,
                         captureOriginSamples = base,
-                        drainCutSamples = cut,
-                        drainCutUntilSamples = until,
-                        drainTail = listOf(AudioObject.Retained(stored, cut, stored.captureEndSamples)),
+                        drainCutSamples = cutAt,
+                        drainReplayFromSamples = from,
+                        drainTail = listOf(AudioObject.Retained(stored, from, stored.captureEndSamples)),
                     ),
                 )
                 val replay = Replay(fixture)
@@ -2395,36 +2413,27 @@ class TranscriptionStreamHandlerTest :
                     mapOf("f8" to 800L, "f9" to 900L, "f10" to 1_000L, "f11" to 1_100L)
             }
 
-            fun pcm(vararg spans: Pair<Int, Int>): ByteArray = spans.map { (ms, amplitude) ->
-                ByteArray(ms * 32) { i -> if (i % 2 == 0) amplitude.toByte() else (amplitude shr 8).toByte() }
-            }.reduce(ByteArray::plus)
-
-            // 재현기 판(09-27 22:32·22:50). 업체는 문장 끝 음절을 실제 소리보다 약 0.7초 앞에 찍는다. 그 자리부터 다시 들으면 새
-            // 스트림이 끝 음절만 듣고 「있습니다」「합니다」를 지어냈다. 옛 서버가 넘긴 폭에서 쉼을 찾아 거기부터 들려준다
-            it("자른 자리부터 옛 서버가 넘긴 폭 안의 쉼부터 들려주고 말 속의 짧은 닫힘은 쉼으로 안 본다") {
-                // 8 은 말끝 40ms · 닫힘 40ms 가 섞인 말끝 · 쉼 100ms, 9 는 다음 말
-                val speech = (0..7).map(::frameOf).reduce(ByteArray::plus) +
-                    pcm(20 to 16_000, 40 to 0, 40 to 16_000, 100 to 0, 100 to 16_000)
-                val replay = replay(until = base + 10 * 1_600L) { speech }
-                replay.fixture.attach("socket-2", report = ReconnectReport(ReconnectReason.SERVER_REATTACH, 200, 0))
+            // 겹쳐 듣기. 새 스트림은 자른 자리 앞 소리부터 들어 앞 문맥을 얻는다. 그 앞은 옛 서버가 이미 냈으니 녹음 위치로 E 앞에서
+            // 시작한 토큰은 E 를 걸쳐도 버린다. 화면에도 안 낸다
+            it("앞 문맥으로 들은 토큰은 버리고 자른 자리 뒤에서 시작한 토큰만 낸다") {
+                val midFrame = base + 7 * 1_600L + 800
+                val replay = replay(cutAt = midFrame, from = base + 5 * 1_600L) { storedBytes }
+                val sink = replay.fixture.attach(
+                    "socket-2",
+                    report = ReconnectReport(ReconnectReason.SERVER_REATTACH, 200, 0),
+                )
                 replay.live(10)
                 replay.live(11)
 
-                eventually { replay.heard.size == 3 }
-                replay.segments.minOf { it.startedAtMs } shouldBe 900L
-            }
-
-            // codex 2차 #1. 가장 조용한 곳을 고르면 아직 토큰이 안 온 다음 말 뒤의 침묵을 골라 그 말을 통째로 건넜다
-            it("쉼이 여럿이면 가장 앞 쉼부터 들려준다") {
-                val speech = (0..7).map(::frameOf).reduce(ByteArray::plus) +
-                    pcm(20 to 16_000, 80 to 30, 40 to 16_000, 60 to 0)
-                val replay = replay(until = base + 10 * 1_600L) { speech }
-                replay.fixture.attach("socket-2", report = ReconnectReport(ReconnectReason.SERVER_REATTACH, 200, 0))
-                replay.live(10)
-                replay.live(11)
-
-                eventually { replay.heard.size == 4 }
-                replay.segments.minOf { it.startedAtMs } shouldBe 820L
+                eventually { replay.heard.size == 7 }
+                replay.heard shouldContainExactly listOf(5, 6, 7, 8, 9, 10, 11)
+                eventually { replay.segments.size == 4 }
+                replay.segments.associate { it.text to it.startedAtMs } shouldBe
+                    mapOf("f8" to 800L, "f9" to 900L, "f10" to 1_000L, "f11" to 1_100L)
+                sink.all<TranscriptionStreamEvent.Partial>().map { it.confirmedText + it.pendingText }
+                    .none { "f5" in it || "f6" in it || "f7" in it } shouldBe true
+                replay.fixture.handler.renewLeases()
+                replay.fixture.gaps shouldBe emptyList()
             }
 
             // APP-728 (d). S3 가 안 되면 다시 전사 없이 지금처럼 붙는다. 옛 서버가 자른 뒤는 글자가 비므로 공백으로 알린다

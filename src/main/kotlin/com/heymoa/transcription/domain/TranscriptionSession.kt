@@ -103,7 +103,7 @@ class TranscriptionSession private constructor(
 
     /** [drainCutSamples] 부터 쉼을 찾을 폭의 끝. 같이 적고 같이 지운다. */
     @Column(insertable = false, updatable = false)
-    var drainCutUntilSamples: Long? = null
+    var drainReplayFromSamples: Long? = null
         protected set
 
     /** 정상 종료 때 클라이언트가 준 값. 조각을 하나도 못 보냈으면 -1. */

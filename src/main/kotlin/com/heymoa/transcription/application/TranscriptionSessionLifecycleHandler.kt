@@ -77,7 +77,7 @@ class TranscriptionSessionLifecycleHandler(
         val durableThroughSeq = ChunkSeqCoverage.throughSeqOf(objects)
         // 세션을 잠근 채 읽고 지운다. 다음 부착은 못 본다 — 다시 전사는 한 번이다
         val drainCut = session.drainCutSamples
-        val drainCutUntil = session.drainCutUntilSamples
+        val drainReplayFrom = session.drainReplayFromSamples
         if (drainCut != null) sessionRepository.clearDrainCut(sessionId)
         return AttachedTranscriptionSession(
             sessionId = sessionId,
@@ -89,8 +89,8 @@ class TranscriptionSessionLifecycleHandler(
             transcribedThroughMs = segmentRepository.maxEndedAtMs(sessionId),
             startedAt = session.startedAt,
             drainCutSamples = drainCut,
-            drainCutUntilSamples = drainCutUntil,
-            drainTail = drainCut?.let { AudioObject.tail(objects, it, durableThroughSeq) }.orEmpty(),
+            drainReplayFromSamples = drainReplayFrom,
+            drainTail = drainCut?.let { AudioObject.tail(objects, drainReplayFrom ?: it, durableThroughSeq) }.orEmpty(),
         )
     }
 
@@ -338,8 +338,8 @@ class TranscriptionSessionLifecycleHandler(
      * 자른 자리를 모르고 붙었을 수 있어, 부르는 쪽은 false 를 받고 자르지 않는다.
      */
     @Transactional
-    fun recordDrainCut(sessionId: String, epoch: Int, cutSamples: Long, untilSamples: Long): Boolean =
-        sessionRepository.recordDrainCut(sessionId, epoch, cutSamples, untilSamples)
+    fun recordDrainCut(sessionId: String, epoch: Int, cutSamples: Long, replayFromSamples: Long): Boolean =
+        sessionRepository.recordDrainCut(sessionId, epoch, cutSamples, replayFromSamples)
 
     /** 닫힌 세션의 종료 사유. 부착이 접힐 때 왜 접히는지 화면과 지표에 말하려고 읽는다. */
     @Transactional(readOnly = true)

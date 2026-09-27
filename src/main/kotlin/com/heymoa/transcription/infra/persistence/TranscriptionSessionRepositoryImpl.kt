@@ -31,8 +31,8 @@ class TranscriptionSessionRepositoryImpl(
         return transcriptionSessionJpaRepository.findCaptureOriginSamples(id)
     }
 
-    override fun recordDrainCut(id: String, epoch: Int, cutSamples: Long, untilSamples: Long): Boolean =
-        transcriptionSessionJpaRepository.recordDrainCut(id, epoch, cutSamples, untilSamples) > 0
+    override fun recordDrainCut(id: String, epoch: Int, cutSamples: Long, replayFromSamples: Long): Boolean =
+        transcriptionSessionJpaRepository.recordDrainCut(id, epoch, cutSamples, replayFromSamples) > 0
 
     override fun clearDrainCut(id: String) {
         transcriptionSessionJpaRepository.clearDrainCut(id)
