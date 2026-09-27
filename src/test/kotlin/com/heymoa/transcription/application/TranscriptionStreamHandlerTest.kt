@@ -2328,6 +2328,7 @@ class TranscriptionStreamHandlerTest :
                 from: Long = cutAt,
                 respond: ((seq: Int, ms: Long) -> List<SonioxRealtimeTranscriptionEvent.Token>)? = null,
                 tail: String? = null,
+                connected: CountDownLatch? = null,
                 readObject: () -> ByteArray,
             ): Replay {
                 val fixture = fixture(
@@ -2362,6 +2363,7 @@ class TranscriptionStreamHandlerTest :
                 // 업체는 이 스트림이 받은 바이트로 시각을 센다. 조각마다 곧바로 확정한다
                 every { fixture.client.connect(any(), any(), any()) } answers {
                     val send = thirdArg<(SonioxRealtimeTranscriptionEvent) -> Unit>()
+                    connected?.await(5, TimeUnit.SECONDS)
                     var received = 0L
                     mockk<SonioxRealtimeTranscriptionConnection>(relaxed = true).also { connection ->
                         every { connection.sendAudio(any()) } answers {
@@ -2607,16 +2609,22 @@ class TranscriptionStreamHandlerTest :
             // 3초를 넘었다. 옛 서버는 자른 뒤를 새 서버에 맡겨 두었으므로 그 조각을 자르면 들은 말이 빠진다(「37번」→「7번」)
             it("옛 서버가 맡긴 밀린 조각은 다시 듣기 뒤에 서도 따라잡기로 자르지 않는다") {
                 val s3 = CountDownLatch(1)
-                val replay = replay {
+                val connect = CountDownLatch(1)
+                val replay = replay(connected = connect) {
                     s3.await(5, TimeUnit.SECONDS)
                     storedBytes
                 }
+                // 웹은 밀린 조각이 3초 안이면 순서대로 다시 보낸다(넘으면 가장 새 3초만 — 앞은 늦은 조각이라 공백으로 남는다)
                 replay.fixture.attach(
                     "socket-2",
-                    report = ReconnectReport(ReconnectReason.SERVER_REATTACH, 2_300, 36),
+                    report = ReconnectReport(ReconnectReason.SERVER_REATTACH, 2_300, 26),
                 )
-                (10..45).forEach { replay.live(it) }
+                (10..35).forEach { replay.live(it) }
                 s3.countDown()
+                // 업체에 붙는 동안(재현기 약 0.8초) 실시간 조각이 더 쌓인다
+                (36..45).forEach { replay.live(it) }
+                Thread.sleep(200)
+                connect.countDown()
 
                 eventually { 45 in replay.heard }
                 replay.heard shouldContainExactly (8..45).toList()

@@ -810,8 +810,11 @@ class TranscriptionStreamHandler(
          * 브라우저가 끊긴 동안 밀린 조각의 끝 번호. 옛 서버는 자른 뒤를 이 부착에 맡겼으니 따라잡기(3초)로 자르면 들은 말이 빠진다 —
          * 서버 재부착이 튕겨 2초 넘게 끊기면 밀린 양에 업체 연결까지 더해 3초를 넘는다(재현기 판). 다시 들을 소리처럼 둔다.
          */
-        private val delegatedThroughSeq =
-            if (replayCutSamples == null) durableThroughAtAttach else durableThroughAtAttach + (pendingChunks ?: 0)
+        private val delegatedThroughSeq = if (replayCutSamples == null) {
+            durableThroughAtAttach
+        } else {
+            (durableThroughAtAttach.toLong() + (pendingChunks ?: 0)).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        }
 
         /**
          * 업체는 몰아 받은 소리를 실시간보다 조금 빨리만 처리해 몰아 준 만큼 자막이 늦는다. 밀린 조각과 자른 뒤 S3 소리는 버릴 수
