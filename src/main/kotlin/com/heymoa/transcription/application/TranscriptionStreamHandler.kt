@@ -7,6 +7,7 @@ import com.heymoa.note.application.event.NoteTranscriptPartialEvent
 import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
 import com.heymoa.transcription.application.dto.LeaseState
 import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
+import com.heymoa.transcription.application.dto.ReconnectReason
 import com.heymoa.transcription.application.dto.ReconnectReport
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.domain.CaptureContract
@@ -151,6 +152,10 @@ class TranscriptionStreamHandler(
             report.pendingChunks,
             taskMetadata.taskId,
         )
+        val disconnectedMs = report.disconnectedMs
+        if (report.reason != ReconnectReason.INITIAL && disconnectedMs != null && disconnectedMs >= 0) {
+            metrics.reattachGap(report.reason.wire, Duration.ofMillis(disconnectedMs))
+        }
     }
 
     /**
@@ -647,6 +652,11 @@ class TranscriptionStreamHandler(
                 attachment.durable?.ackedThroughSeq ?: attachment.highestChunkSeq,
                 attachment.captureSpanSamples(),
                 attachment.epoch,
+                receivedSpanSamples = if (attachment.storedThrough(attachment.highestChunkSeq)) {
+                    0
+                } else {
+                    attachment.captureSpanSamples()
+                },
             )
         }.onFailure { log.error("세션 오디오 봉인 실패: sessionId={}", attachment.sessionId, it) }
     }
@@ -761,6 +771,9 @@ class TranscriptionStreamHandler(
         @Volatile
         private var captureEndSamples = -1L
 
+        /** 받은 끝을 늘린 조각마다 그 끝과 받은 시각. 확정 지연을 발화 끝이 든 조각에서 잰다. */
+        private val arrivals = ArrayDeque<Arrival>()
+
         @Volatile
         var audioBytes = 0L
             private set
@@ -845,7 +858,13 @@ class TranscriptionStreamHandler(
             receivedFirstCapture = minOf(receivedFirstCapture ?: captureSamples, captureSamples)
             if (chunkSeq == durableThroughAtAttach + 1) firstResentArrived.countDown()
             val endSamples = captureSamples + MeetingAxis.samplesOf(audio.size.toLong())
-            captureEndSamples = maxOf(captureEndSamples, endSamples)
+            if (endSamples > captureEndSamples) {
+                captureEndSamples = endSamples
+                synchronized(arrivals) {
+                    arrivals.addLast(Arrival(endSamples, System.nanoTime()))
+                    if (arrivals.size > MAX_ARRIVALS) arrivals.removeFirst()
+                }
+            }
             audioBytes += audio.size
             if (!draining) durable?.offer(chunkSeq, captureSamples, audio, late)
             val chunk = HeldChunk(chunkSeq, captureSamples, audio, late)
@@ -1020,6 +1039,13 @@ class TranscriptionStreamHandler(
 
         fun elapsed(): Duration = Duration.ofNanos(System.nanoTime() - attachedAtNanos)
 
+        /** 발화 끝 소리가 이 부착에 들어온 뒤 지금까지. 이 부착이 그 소리를 안 받았으면(옛 갈래의 발화) 잴 수 없다. */
+        private fun finalLatency(endedAtMs: Long): Duration? {
+            val arrived = synchronized(arrivals) { arrivals.firstOrNull { meetingMsOf(it.endSamples) >= endedAtMs } }
+                ?: return null
+            return Duration.ofNanos(System.nanoTime() - arrived.atNanos)
+        }
+
         /** 세션이 녹음을 시작한 뒤로. 부착은 끊길 때마다 새로 시작하므로 [elapsed] 는 세션 길이가 아니다. */
         fun sessionElapsed(): Duration = sessionStartedAt?.let { Duration.between(it, clock.instant()) } ?: elapsed()
 
@@ -1073,7 +1099,7 @@ class TranscriptionStreamHandler(
         }
 
         override fun onGap(kind: TranscriptGap.Kind, fromMs: Long, toMs: Long) {
-            gaps.add(kind, fromMs, toMs)
+            metrics.transcriptGap(kind, gaps.add(kind, fromMs, toMs))
             if (ended) keepIfUnsaved()
         }
 
@@ -1153,7 +1179,7 @@ class TranscriptionStreamHandler(
                 return false
             }
             persistedSegmentCount++
-            metrics.completedLatency(elapsed())
+            finalLatency(result.endedAtMs)?.let(metrics::finalLatency)
             publishTopicEvent(
                 NoteTranscriptFinalEvent(
                     noteId = noteId,
@@ -1197,6 +1223,8 @@ class TranscriptionStreamHandler(
             emit(TranscriptionStreamEvent.Partial(activeUtteranceId, confirmedText, pendingText))
         }
     }
+
+    private class Arrival(val endSamples: Long, val atNanos: Long)
 
     private class HeldChunk(val chunkSeq: Int, val captureSamples: Long, val audio: ByteArray, val late: Boolean)
 
@@ -1255,5 +1283,8 @@ class TranscriptionStreamHandler(
         /** 마무리가 원점을 기다리는 상한. 가장 앞 조각 기다림에 행 쓰기 한 번 몫을 더했다. stop 은 S3 10초 + 업체 10초라 25초 안이다. */
         val ORIGIN_SETTLE_TIMEOUT: Duration = ORIGIN_CHUNK_WAIT.plusSeconds(3)
         const val ORIGIN_POLL_MILLIS = 20L
+
+        /** 확정 지연을 잴 수 있는 창. 조각이 100ms 면 1분이다. 발화는 그보다 짧다. */
+        const val MAX_ARRIVALS = 600
     }
 }

@@ -9,6 +9,7 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.log.LogCapture
+import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.TranscriptSegment
@@ -141,6 +142,35 @@ class CloseStaleTranscriptionSessionsServiceIT(
         assertThat(sessionJpaRepository.sumEndedDurationMs(session.noteId)).isEqualTo(58_000)
         assertThat(applicationEvents.stream(NoteRecordingStoppedEvent::class.java).map { it.recordedDurationMs })
             .containsExactly(58_000L)
+    }
+
+    // 스트림이 죽어 행 뒤로 전사만 남은 8초는 서버가 받았는데 S3 에 없는 소리다. 봉인 판정과 함께 한 번 센다
+    @Test
+    fun `워치독이 봉인하면 TRUNCATED 한 번과 저장된 끝 뒤로 전사된 소리를 잃은 소리로 센다`() {
+        val session = saveActiveSession(attachedAt = clock.instant().minusSeconds(600))
+        val sessionId = requireNotNull(session.id)
+        audioObjectJpaRepository.saveAndFlush(
+            AudioObject.create(
+                transcriptionSessionId = sessionId,
+                objectSeq = 0,
+                epoch = 1,
+                s3Key = "audio/killed.pcm",
+                bytes = 1_600_000,
+                checksum = "sha256:0",
+                firstChunkSeq = 0,
+                lastChunkSeq = 499,
+                captureStartSamples = 1_000_000,
+            ),
+        )
+        segmentJpaRepository.saveAndFlush(TranscriptSegment.create(sessionId, session.noteId, 1, "마지막", 55_000, 58_000))
+
+        MeterCapture().use { meters ->
+            service()
+            service()
+
+            assertThat(meters.counter("transcription.session.sealed", "seal", "TRUNCATED")).isEqualTo(1.0)
+            assertThat(meters.counter("transcription.audio.lost")).isEqualTo(8_000.0)
+        }
     }
 
     // D-14. 브라우저는 끊김을 알아챈 뒤 30초에 포기한다. 그보다 늦게 닫아야 돌아온 브라우저가 받을 세션이 있다

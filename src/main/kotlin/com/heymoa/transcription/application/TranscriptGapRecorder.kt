@@ -28,20 +28,25 @@ class TranscriptGapRecorder(
     /** [flush] 둘이 같은 엔티티를 겹쳐 쓰지 않게 한다. [add] 는 이것을 안 기다린다. */
     private val flushing = Any()
 
-    fun add(kind: TranscriptGap.Kind, fromMs: Long, toMs: Long) {
-        if (toMs <= fromMs) return
-        val flushNow = synchronized(this) {
+    /** 이 종류의 가장 뒤 행 기준으로 새로 덮은 길이(ms)를 돌려준다. */
+    fun add(kind: TranscriptGap.Kind, fromMs: Long, toMs: Long): Long {
+        if (toMs <= fromMs) return 0
+        val (added, flushNow) = synchronized(this) {
             val last = latest[kind]
-            val gap = last?.takeIf { it.extend(fromMs, toMs) }
+            val lengthBefore = last?.let { it.endedAtMs - it.startedAtMs } ?: 0
+            val extended = last?.takeIf { it.extend(fromMs, toMs) }
+            val gap = extended
                 ?: TranscriptGap.create(sessionId, epoch, kind, fromMs, toMs).also {
                     // 늦게 온 앞 구간이 가장 뒤 행을 밀어내면, 그 뒤로 이어지는 구간이 새 행으로 쪼개진다
                     if (last == null || it.endedAtMs > last.endedAtMs) latest[kind] = it
                 }
             unsaved += gap
-            closed
+            val added = if (extended != null) gap.endedAtMs - gap.startedAtMs - lengthBefore else toMs - fromMs
+            added to closed
         }
         // 부착이 끝난 뒤에도 업체 갈래가 마지막 스트림을 버리며 알린다
         if (flushNow) flush()
+        return added
     }
 
     fun flush() = synchronized(flushing) {

@@ -1,9 +1,14 @@
 package com.heymoa.transcription.infra
 
+import com.heymoa.note.domain.RecordingSeal
+import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import io.micrometer.core.instrument.Metrics
 import org.springframework.stereotype.Component
+import org.springframework.transaction.support.TransactionSynchronization
+import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Duration
+import java.util.concurrent.atomic.AtomicInteger
 
 @Component
 class TranscriptionMetrics {
@@ -43,7 +48,7 @@ class TranscriptionMetrics {
     fun audioReceived(bytes: Int) {
         registry.counter("transcription.audio.bytes").increment(bytes.toDouble())
         registry.counter("transcription.audio.estimated_cost_usd")
-            .increment(bytes / BYTES_PER_MINUTE.toDouble() * ELEVENLABS_AUDIO_USD_PER_MINUTE)
+            .increment(bytes / BYTES_PER_MINUTE.toDouble() * SONIOX_REALTIME_USD_PER_MINUTE)
     }
 
     /** S3 에 내구 저장된 소리 (APP-416). 이 값과 `transcription.audio.bytes` 의 차이가 잃은 소리다. */
@@ -59,11 +64,57 @@ class TranscriptionMetrics {
 
     fun providerReconnectFailed() = registry.counter("transcription.provider.reconnect.failure").increment()
 
-    fun completedLatency(duration: Duration) = registry.timer("transcription.completed.latency").record(duration)
+    /** 발화 끝 소리가 서버에 들어온 뒤 그 발화가 확정 행으로 저장되기까지. */
+    fun finalLatency(duration: Duration) = registry.timer("transcription.final.latency").record(duration)
+
+    /** 브라우저가 알린 재부착 끊김. [reason] 은 `ReconnectReason` 의 전선 값이다. */
+    fun reattachGap(reason: String, gap: Duration) =
+        registry.timer("transcription.reattach.gap", "reason", reason).record(gap)
+
+    /** 업체가 못 들은 구간이 새로 늘어난 만큼. 밀리초 누적이다. */
+    fun transcriptGap(kind: TranscriptGap.Kind, ms: Long) {
+        if (ms <= 0) return
+        registry.counter("transcription.gap.duration", "kind", kind.name.lowercase()).increment(ms.toDouble())
+    }
+
+    /**
+     * 세션 하나의 첫 봉인. [lostMs] 는 서버가 받았는데(번호가 매겨졌거나 전사됐는데) 봉인 때 S3 에 없는 소리(밀리초)다.
+     * 커밋된 뒤에만 센다 — 봉인은 잠금 트랜잭션 안에서 판정되고 롤백되면 다음 봉인이 다시 판정한다.
+     */
+    fun sessionSealed(seal: RecordingSeal, lostMs: Long) = afterCommit {
+        registry.counter("transcription.session.sealed", "seal", seal.name).increment()
+        if (lostMs > 0) registry.counter("transcription.audio.lost").increment(lostMs.toDouble())
+    }
+
+    fun providerStreamOpened() = OPEN_PROVIDER_STREAMS.incrementAndGet()
+
+    fun providerStreamClosed() = OPEN_PROVIDER_STREAMS.decrementAndGet()
+
+    private fun afterCommit(record: () -> Unit) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            record()
+            return
+        }
+        TransactionSynchronizationManager.registerSynchronization(
+            object : TransactionSynchronization {
+                override fun afterCommit() = record()
+            },
+        )
+    }
 
     companion object {
         private const val PCM_BYTES_PER_SECOND = 48_000L
         private const val BYTES_PER_MINUTE = PCM_BYTES_PER_SECOND * 60
-        private const val ELEVENLABS_AUDIO_USD_PER_MINUTE = 0.0065
+
+        /** Soniox 실시간 시간당 $0.12. */
+        private const val SONIOX_REALTIME_USD_PER_MINUTE = 0.12 / 60
+
+        /**
+         * 이 프로세스가 연 업체 스트림. 인스턴스 합이 동시 Soniox 스트림이고 업체 한도(D-19)와 견준다. 빈마다가 아니라 프로세스에
+         * 하나다 — 레지스트리가 프로세스 전역이고, 게이지는 약한 참조라 정적 필드로 붙들어야 GC 뒤에도 값이 남는다.
+         */
+        private val OPEN_PROVIDER_STREAMS = AtomicInteger().also {
+            Metrics.globalRegistry.gauge("transcription.session.active", it)
+        }
     }
 }

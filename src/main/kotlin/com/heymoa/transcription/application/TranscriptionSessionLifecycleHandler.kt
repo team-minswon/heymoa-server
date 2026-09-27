@@ -22,6 +22,7 @@ import com.heymoa.transcription.domain.MeetingAxis
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
+import com.heymoa.transcription.infra.TranscriptionMetrics
 import org.slf4j.LoggerFactory
 import org.slf4j.event.Level
 import org.springframework.context.ApplicationEventPublisher
@@ -39,6 +40,7 @@ class TranscriptionSessionLifecycleHandler(
     private val noteRepository: NoteRepository,
     private val audioObjectRepository: AudioObjectRepository,
     private val segmentRepository: TranscriptSegmentRepository,
+    private val metrics: TranscriptionMetrics,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -187,6 +189,7 @@ class TranscriptionSessionLifecycleHandler(
         durableThroughSeq: Int,
         captureSpanHint: Long,
         epoch: Int? = null,
+        receivedSpanSamples: Long = captureSpanHint,
     ) {
         // **잠그는 순서는 `회의 → 세션` 이다.** 반대로 잡으면 워치독·복구와 엇갈린다. **id 만 읽는다** —
         // 엔티티를 실으면 잠근 뒤 재조회가 그 스냅샷을 돌려줘 그 사이 닫힌 세션을 옛 상태로 덮는다.
@@ -208,6 +211,16 @@ class TranscriptionSessionLifecycleHandler(
         val wasUnsealed = session.audioSamples == null
         val firstRetainedAudio = !note.audioRetained && audioSamples > 0
         session.recordAudio(audioSamples, maxOf(audioSamples, objectSpan, captureSpanHint))
+        if (wasUnsealed) {
+            val lost =
+                AudioObject.missingSamples(
+                    objects,
+                    session.captureOriginSamples,
+                    receivedSpanSamples,
+                    durableThroughSeq,
+                )
+            metrics.sessionSealed(seal, MeetingAxis.msOf(lost))
+        }
         if (finalChunkSeq != null) session.recordFinalChunkSeq(finalChunkSeq)
         // 소리가 하나라도 남았으면 노트에 표시한다. 이 값이 false 면 PRO-32 가 조립할 것이 없다.
         if (audioSamples > 0) note.markAudioRetained()

@@ -83,4 +83,7 @@ object MeetingAxis {
         require(bytes % 2 == 0L) { "PCM16 은 짝수 바이트여야 합니다 — 홀수는 잘린 샘플입니다." }
         return bytes / 2
     }
+
+    /** 캡처 계약의 샘플 수를 길이(ms)로. */
+    fun msOf(samples: Long): Long = samples * 1_000 / CaptureContract.SAMPLE_RATE
 }

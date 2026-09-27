@@ -21,6 +21,7 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.support.log.LogCapture
+import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.transcription.application.AudioIngestHandler
 import com.heymoa.transcription.application.AudioObjectRepository
 import com.heymoa.transcription.application.AudioObjectStore
@@ -34,11 +35,13 @@ import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
 import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.SessionAudioBuffer
+import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
 import com.heymoa.transcription.infra.TranscriptionMetrics
 import com.heymoa.transcription.infra.TranscriptionProperties
+import com.heymoa.transcription.infra.persistence.TranscriptSegmentJpaRepository
 import com.heymoa.transcription.infra.persistence.TranscriptionSessionJpaRepository
 import com.heymoa.transcription.presentation.scheduler.SettleTimedOutMeetingAudioScheduler
 import org.assertj.core.api.Assertions.assertThat
@@ -67,6 +70,7 @@ class EndMeetingServiceIT(
     private val analysisRequests: RequestMeetingAnalysisHandler,
     private val sessionJpaRepository: TranscriptionSessionJpaRepository,
     private val audioObjectJpaRepository: com.heymoa.transcription.infra.persistence.AudioObjectJpaRepository,
+    private val segmentJpaRepository: TranscriptSegmentJpaRepository,
     private val diarizationJobRepository: DiarizationJobRepository,
     private val noteJpaRepository: NoteJpaRepository,
     private val fixtures: Fixtures,
@@ -617,6 +621,23 @@ class EndMeetingServiceIT(
         val jobId = requireNotNull(diarizationJobRepository.findByNoteId(noteId)?.id)
         lifecycleHandler.sealAudio(sessionId, null, 1, 16_000)
         assertThat(diarizationJobRepository.findByNoteId(noteId)?.id).isEqualTo(jobId)
+    }
+
+    // 스트림이 끝내 안 와 S3 에는 없고 전사만 남은 3초는 서버가 받은 소리다. 워치독 봉인과 같은 기준으로 센다 (codex)
+    @Test
+    fun `정산 시간 초과로 봉인하면 TRUNCATED 한 번과 전사만 남은 소리를 잃은 소리로 센다`() {
+        val fixture = fixtures.memberWithNote()
+        val noteId = requireNotNull(fixture.note.id)
+        val sessionId = endedWhileRecordingBeforeApp694(fixture)
+        segmentJpaRepository.saveAndFlush(TranscriptSegment.create(sessionId, noteId, 1, "마지막", 0, 3_000))
+
+        MeterCapture().use { meters ->
+            settleTimedOutAudio.settle(noteId, sessionId, clock.instant().plusSeconds(1))
+            settleTimedOutAudio.settle(noteId, sessionId, clock.instant().plusSeconds(1))
+
+            assertThat(meters.counter("transcription.session.sealed", "seal", "TRUNCATED")).isEqualTo(1.0)
+            assertThat(meters.counter("transcription.audio.lost")).isEqualTo(3_000.0)
+        }
     }
 
     @Test

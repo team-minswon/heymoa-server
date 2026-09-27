@@ -9,6 +9,7 @@ import com.heymoa.transcription.domain.MeetingAxis
 import com.heymoa.transcription.domain.TranscriptionSession
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.domain.TranscriptionSessionStatus
+import com.heymoa.transcription.infra.TranscriptionMetrics
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import java.time.Instant
@@ -20,6 +21,7 @@ class InterruptOpenTranscriptionSessionHandler(
     private val audioObjectRepository: AudioObjectRepository,
     private val eventPublisher: ApplicationEventPublisher,
     private val segmentRepository: TranscriptSegmentRepository,
+    private val metrics: TranscriptionMetrics,
 ) {
     /** ACTIVE만 봉인하고 알린다. READY에는 남은 오디오가 없다. */
     fun interrupt(
@@ -69,12 +71,15 @@ class InterruptOpenTranscriptionSessionHandler(
      */
     private fun sealFromLeftovers(session: TranscriptionSession) {
         val sessionId = requireNotNull(session.id)
-        val (audioSamples, objectSpan) =
-            AudioObject.measure(audioObjectRepository.findAllBySessionId(sessionId), session.captureOriginSamples)
+        val objects = audioObjectRepository.findAllBySessionId(sessionId)
+        val (audioSamples, objectSpan) = AudioObject.measure(objects, session.captureOriginSamples)
         val sampleRate = session.sampleRate ?: CaptureContract.SAMPLE_RATE
         val segmentSpan = segmentRepository.maxEndedAtMs(sessionId)
             ?.let { (it - (session.noteOffsetMs ?: 0)).coerceAtLeast(0) * sampleRate / 1_000L }
             ?: 0
         session.recordAudio(audioSamples, maxOf(audioSamples, objectSpan, segmentSpan))
+        // 전사된 곳까지는 서버가 받은 소리다
+        val lost = AudioObject.missingSamples(objects, session.captureOriginSamples, segmentSpan)
+        metrics.sessionSealed(RecordingSeal.TRUNCATED, MeetingAxis.msOf(lost))
     }
 }
