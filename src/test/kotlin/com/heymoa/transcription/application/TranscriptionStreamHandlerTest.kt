@@ -2193,18 +2193,35 @@ class TranscriptionStreamHandlerTest :
             }
 
             // 겹쳐 듣기. 새 스트림이 앞 문맥 없이 첫 단어를 들으면 「새→세」처럼 달리 적었다(재현기 5판 모두 같은 자리)
-            it("앞 문맥은 자른 자리 앞 3초까지만 넘긴다") {
+            // 무쉼 판 「19번」. 새 스트림이 발화 한가운데(E-3초)서 들으면 업체가 그 발화 뒤 짧은 말을 놓쳤다. 발화 시작부터 들으면 잡는다
+            it("앞 문맥은 자른 자리가 든 발화의 시작부터 넘긴다") {
                 val fixture = fixture(waits = endpointWaits(Duration.ofMillis(500)))
                 fixture.attach()
                 (0..9).forEach { fixture.frame(it) }
                 verify(timeout = 1_000, exactly = 10) { fixture.connection.sendAudio(any()) }
                 fixture.onProvider.captured(
-                    SonioxRealtimeTranscriptionEvent.Tokens(listOf(token("긴", 0, 1_000), token("말", 1_000, 3_500))),
+                    SonioxRealtimeTranscriptionEvent.Tokens(
+                        listOf(token("네", 0, 100), end(100), token("긴", 1_000, 2_000), token("말", 2_000, 5_500)),
+                    ),
                 )
 
                 fixture.handler.drainAll()
 
-                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 56_000, 8_000, "긴말") }
+                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 88_000, 16_000, "네긴말") }
+            }
+
+            it("앞 문맥은 자른 자리 앞 6초까지만 넘긴다") {
+                val fixture = fixture(waits = endpointWaits(Duration.ofMillis(500)))
+                fixture.attach()
+                (0..9).forEach { fixture.frame(it) }
+                verify(timeout = 1_000, exactly = 10) { fixture.connection.sendAudio(any()) }
+                fixture.onProvider.captured(
+                    SonioxRealtimeTranscriptionEvent.Tokens(listOf(token("긴", 0, 1_000), token("말", 1_000, 7_500))),
+                )
+
+                fixture.handler.drainAll()
+
+                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 120_000, 24_000, "긴말") }
             }
 
             // codex 3차 #3. `<end>` 뒤 다음 말은 옛 서버가 안 남긴다. 그 말이 끝 글자에 들면 새 서버가 다시 들은 그 말을 뗀다
@@ -2729,11 +2746,10 @@ class TranscriptionStreamHandlerTest :
                 replay.heard shouldContainExactly (8..45).toList()
             }
 
-            // 업체는 몰아 받은 소리를 실시간보다 조금 빨리만 처리해 몰아 준 만큼 자막이 늦는다. 밀린 조각은 버릴 수 없으니 결과를 버릴
-            // 앞 문맥부터 줄여 몰아 줄 양을 따라잡기 창(3초) 안에 둔다
-            it("밀린 조각이 따라잡기 창을 채우면 앞 문맥을 그만큼 줄인다") {
+            // 무쉼 판 「19번」. 밀린 양만큼 앞 문맥을 줄이면 새 스트림이 발화 한가운데서 시작해 업체가 짧은 말을 놓쳤다. 지연보다
+            // 유실이 먼저다 — 앞 문맥은 옛 서버가 정한 자리부터 다 들려준다
+            it("밀린 조각이 있어도 앞 문맥은 옛 서버가 정한 자리부터 다 들려준다") {
                 val replay = replay(from = base + 5 * 1_600L) { storedBytes }
-                // 자른 자리 뒤 S3 0.2초 + 밀린 조각 2.6초 → 앞 문맥은 0.2초만
                 replay.fixture.attach(
                     "socket-2",
                     report = ReconnectReport(ReconnectReason.SERVER_REATTACH, 2_300, 26),
@@ -2742,7 +2758,7 @@ class TranscriptionStreamHandlerTest :
                 replay.live(11)
 
                 eventually { 11 in replay.heard }
-                replay.heard shouldContainExactly listOf(6, 7, 8, 9, 10, 11)
+                replay.heard shouldContainExactly listOf(5, 6, 7, 8, 9, 10, 11)
             }
 
             // APP-728 (d). S3 가 안 되면 다시 전사 없이 지금처럼 붙는다. 옛 서버가 자른 뒤는 글자가 비므로 공백으로 알린다

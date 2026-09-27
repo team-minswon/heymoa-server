@@ -215,12 +215,14 @@ class SonioxBranch(
             metrics.providerConnectFailed()
             val delay = scheduleReconnect()
             log.warn(
-                "전사 업체 연결 실패: sessionId={}, epoch={}, attempt={}, backoffMs={}, exception={}",
+                "전사 업체 연결 실패: sessionId={}, epoch={}, attempt={}, backoffMs={}, exception={}, rootCause={}",
                 sessionId,
                 epoch,
                 attempts,
                 delay.toMillis(),
                 exception.javaClass.simpleName,
+                // 시한 초과인지 업체가 거절했는지는 감싼 원인에만 있다(재현기 넘김 28번 중 2번, 원인을 못 가렸다)
+                generateSequence<Throwable>(exception) { it.cause }.last().javaClass.simpleName,
             )
             degrade(CONNECT_FAILED_CAUSE, delay)
             return
@@ -447,13 +449,13 @@ class SonioxBranch(
         private const val ANSWERED_CAUSE = "answered"
 
         /** 끊겼다 붙을 때 새 스트림에 몰아 보내는 길이. */
-        const val CATCH_UP_SAMPLES = 3L * CaptureContract.SAMPLE_RATE
+        private const val CATCH_UP_SAMPLES = 3L * CaptureContract.SAMPLE_RATE
 
         /**
-         * 다시 전사할 소리는 따라잡기보다 이만큼 더 둔다(다시 전사 상한 8초 + 앞 문맥 3초). 업체가 오래 멈추면 이것도 버린다 — 안 버리면 그 뒤
+         * 다시 전사할 소리는 따라잡기보다 이만큼 더 둔다(다시 전사 상한 8초 + 앞 문맥 6초). 업체가 오래 멈추면 이것도 버린다 — 안 버리면 그 뒤
          * 실시간 조각까지 줄에 쌓인다.
          */
-        private const val REPLAY_ALLOWANCE_SAMPLES = 11L * CaptureContract.SAMPLE_RATE
+        private const val REPLAY_ALLOWANCE_SAMPLES = 14L * CaptureContract.SAMPLE_RATE
 
         private fun streamMsOf(bytes: Long): Long =
             bytes / CaptureContract.BYTES_PER_SAMPLE * 1_000 / CaptureContract.SAMPLE_RATE

@@ -261,7 +261,7 @@ class SonioxBranchTest :
             }
 
             // APP-728. 드레인이 자른 뒤는 S3 에서 꺼낸 소리뿐이다. 3초 규칙으로 버리면 그 말은 아무도 안 적는다
-            it("다시 전사할 소리는 3초보다 8초 더 두고 그보다 앞이면 버린다") {
+            it("다시 전사할 소리는 3초보다 14초 더 두고 그보다 앞이면 버린다") {
                 val provider = FakeProvider()
                 val listener = RecordingListener()
                 val branch = branch(provider, listener)
@@ -275,12 +275,25 @@ class SonioxBranchTest :
                 listener.gaps shouldBe emptyList()
                 branch.close()
 
-                // 업체가 오래 멈춰 11초를 넘기면 다시 전사할 소리도 버린다 — 안 버리면 줄이 끝없이 쌓인다
+                // 앞 문맥 6초 + 자른 뒤 꼬리 8초까지는 둔다
+                val long = FakeProvider()
+                val longListener = RecordingListener()
+                val kept = branch(long, longListener)
+                (0..9).forEach { kept.offer(-1, it * 1_600L, ByteArray(frameBytes), replay = true) }
+                kept.frame(160)
+
+                kept.start()
+
+                eventually { long.streams.size == 1 && long.streams[0].sent.get() == 11L * frameBytes }
+                longListener.gaps shouldBe emptyList()
+                kept.close()
+
+                // 업체가 오래 멈춰 14초를 넘기면 다시 전사할 소리도 버린다 — 안 버리면 줄이 끝없이 쌓인다
                 val stalled = FakeProvider()
                 val stalledListener = RecordingListener()
                 val later = branch(stalled, stalledListener)
                 (0..9).forEach { later.offer(-1, it * 1_600L, ByteArray(frameBytes), replay = true) }
-                later.frame(150)
+                later.frame(190)
 
                 later.start()
 
