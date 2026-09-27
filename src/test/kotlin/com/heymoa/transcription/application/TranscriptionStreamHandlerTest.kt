@@ -1773,7 +1773,9 @@ class TranscriptionStreamHandlerTest :
         // D-12. 드레인 중 조각을 버리면 flush + 지터 + 재부착이 3초를 넘는 만큼 글자가 빈다
         describe("드레인 중 받은 조각은") {
             it("S3 에는 안 올리고 옛 업체 갈래에만 넣는다") {
-                val fixture = fixture(flushBytes = 1_000_000)
+                // 발화 끝 기다림(APP-725)은 드레인 표시 전이라 여느 때처럼 올린다. 여기서 보는 것은 그 뒤 올리는 동안이다
+                val fixture =
+                    fixture(flushBytes = 1_000_000, waits = periodsShortened.copy(drainEndpoint = Duration.ZERO))
                 val uploading = CountDownLatch(1)
                 val release = CountDownLatch(1)
                 every { fixture.ingest.put(noteId, sessionId, any(), any()) } answers {
@@ -1927,6 +1929,159 @@ class TranscriptionStreamHandlerTest :
                 sink.all<TranscriptionStreamEvent.Reattach>().single().delayMs shouldBeInRange 0..500
                 sink.closed shouldBe true
                 verify(exactly = 0) { fixture.lifecycle.attach(any(), any(), any()) }
+            }
+        }
+
+        // APP-725. 말 도중에 넘기면 옛 스트림이 반쪽 단어를 강제로 확정하고 새 스트림이 나머지 반쪽부터 듣는다.
+        // 목 업체는 스스로 `<end>` 를 안 낸다 — 진짜 업체도 쉼 없는 말에는 안 낸다. 시험이 늦게 주거나 안 준다
+        describe("드레인은 발화 끝에서 넘긴다") {
+            val endpointTokens = SonioxRealtimeTranscriptionEvent.Tokens(
+                listOf(
+                    SonioxRealtimeTranscriptionEvent.Token("안녕", 0, 400, true, null, null),
+                    SonioxRealtimeTranscriptionEvent.Token("<end>", 400, 400, true, null, null),
+                ),
+            )
+
+            fun endpointWaits(cap: Duration) = periodsShortened.copy(drainSpread = Duration.ZERO, drainEndpoint = cap)
+
+            fun elapsedMs(startedAt: Long) = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
+
+            it("`<end>` 가 오면 그때 reattach 를 보낸다") {
+                val fixture = fixture(waits = endpointWaits(Duration.ofSeconds(5)))
+                val sink = fixture.attach()
+                fixture.frame(0)
+                verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
+
+                val startedAt = System.nanoTime()
+                val draining = Thread.ofVirtual().start { fixture.handler.drainAll() }
+                Thread.sleep(500)
+                sink.all<TranscriptionStreamEvent.Reattach>() shouldBe emptyList()
+                fixture.onProvider.captured(endpointTokens)
+
+                eventually { sink.all<TranscriptionStreamEvent.Reattach>().isNotEmpty() }
+                elapsedMs(startedAt) shouldBeInRange 500L..2_000L
+                draining.join(Duration.ofSeconds(10)) shouldBe true
+                sink.closed shouldBe true
+            }
+
+            it("`<end>` 가 안 오면 상한에서 넘기고 드레인은 그 넘김까지 기다린다") {
+                // 상한이 S3·업체 마무리 합보다 길다. 드레인 시한이 상한을 안 세면 넘기기 전에 돌아온다
+                val waits = endpointWaits(Duration.ofMillis(1_500))
+                    .copy(flush = Duration.ofMillis(300), providerFinish = Duration.ofMillis(300))
+                val fixture = fixture(waits = waits)
+                val sink = fixture.attach()
+                fixture.frame(0)
+                verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
+
+                val startedAt = System.nanoTime()
+                fixture.handler.drainAll()
+
+                elapsedMs(startedAt) shouldBeInRange 1_500L..3_500L
+                sink.all<TranscriptionStreamEvent.Reattach>().single().reason shouldBe "SERVER_DRAINING"
+                sink.closed shouldBe true
+            }
+
+            it("기다리는 동안 받은 소리는 S3 와 업체 둘 다에 간다") {
+                val fixture = fixture(waits = endpointWaits(Duration.ofSeconds(5)))
+                val toProvider = CopyOnWriteArrayList<Byte>()
+                every { fixture.connection.sendAudio(any()) } answers { toProvider += firstArg<ByteArray>()[0] }
+                fun send(seq: Int) = fixture.handler.receiveAudio(
+                    sessionId,
+                    "socket-1",
+                    seq,
+                    seq * 1_600L,
+                    ByteArray(frameBytes) { seq.toByte() },
+                )
+                val sink = fixture.attach()
+                send(0)
+                eventually { toProvider.size == 1 }
+
+                val draining = Thread.ofVirtual().start { fixture.handler.drainAll() }
+                Thread.sleep(300)
+                send(1)
+                send(2)
+                eventually { toProvider.size == 3 }
+                fixture.onProvider.captured(endpointTokens)
+                draining.join(Duration.ofSeconds(10)) shouldBe true
+
+                toProvider shouldContainExactly listOf<Byte>(0, 1, 2)
+                fixture.puts.flatMap { (it.firstChunkSeq..it.lastChunkSeq).toList() } shouldContainExactly
+                    listOf(0, 1, 2)
+                sink.all<TranscriptionStreamEvent.Ack>().last().throughChunkSeq shouldBe 2
+                // 넘기기 전에 받은 것까지 저장됐다고 말해야 브라우저가 새 서버에 다시 안 보낸다
+                val reattachAt = sink.events.indexOfFirst { it is TranscriptionStreamEvent.Reattach }
+                sink.events.indexOfLast { it is TranscriptionStreamEvent.Ack } shouldBeInRange (0 until reattachAt)
+            }
+
+            it("기다리는 동안 업체가 낸 글자를 화면에 계속 보낸다") {
+                val fixture = fixture(waits = endpointWaits(Duration.ofSeconds(5)))
+                val sink = fixture.attach()
+                fixture.frame(0)
+                verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
+
+                val draining = Thread.ofVirtual().start { fixture.handler.drainAll() }
+                Thread.sleep(300)
+                fixture.onProvider.captured(
+                    SonioxRealtimeTranscriptionEvent.Tokens(
+                        listOf(SonioxRealtimeTranscriptionEvent.Token("안녕", 0, 400, false, null, null)),
+                    ),
+                )
+
+                sink.all<TranscriptionStreamEvent.Partial>().map { it.pendingText } shouldContain "안녕"
+                fixture.onProvider.captured(endpointTokens)
+                draining.join(Duration.ofSeconds(10)) shouldBe true
+            }
+
+            // codex APP-725 #1. 제어면 신호로 시작한 드레인이 `<end>` 를 기다리는 사이 SIGTERM 이 오면 컨텍스트 종료의 드레인이
+            // 곧바로 돌아와, 넘기기 전에 S3·DB 가 닫혔다
+            it("이미 도는 드레인이 있으면 두 번째 드레인은 그 넘김까지 기다린다") {
+                val fixture = fixture(waits = endpointWaits(Duration.ofMillis(1_500)))
+                val sink = fixture.attach()
+                fixture.frame(0)
+                verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
+                Thread.ofVirtual().start { fixture.handler.drainAll() }
+                Thread.sleep(200)
+
+                fixture.handler.drainAll()
+
+                sink.all<TranscriptionStreamEvent.Reattach>().size shouldBe 1
+                sink.closed shouldBe true
+            }
+
+            it("부착마다 따로 기다려 한 부착의 `<end>` 가 다른 부착을 기다리지 않는다") {
+                val otherSession = "0HZX2K7M9Q4AC"
+                val fixture = fixture(waits = endpointWaits(Duration.ofSeconds(3)))
+                val providers = CopyOnWriteArrayList<(SonioxRealtimeTranscriptionEvent) -> Unit>()
+                every { fixture.client.connect(any(), any(), any()) } answers {
+                    val onEvent = thirdArg<(SonioxRealtimeTranscriptionEvent) -> Unit>()
+                    providers += onEvent
+                    mockk<SonioxRealtimeTranscriptionConnection>(relaxed = true) {
+                        every { finish() } answers { onEvent(SonioxRealtimeTranscriptionEvent.Finished) }
+                    }
+                }
+                every { fixture.lifecycle.attach(userId, otherSession, any()) } returns
+                    AttachedTranscriptionSession(otherSession, noteId, 1, 0, -1, null)
+                every { fixture.lifecycle.fixCaptureOrigin(otherSession, any()) } answers { secondArg() }
+                every { fixture.ingest.put(noteId, otherSession, any(), any()) } returns true
+                val first = fixture.attach()
+                fixture.frame(0)
+                eventually { providers.size == 1 }
+                val second = RecordingSink()
+                fixture.handler.attach(userId, otherSession, null, null, "socket-2", second)
+                fixture.handler.receiveAudio(otherSession, "socket-2", 0, 0, ByteArray(frameBytes))
+                eventually { providers.size == 2 }
+
+                val startedAt = System.nanoTime()
+                val draining = Thread.ofVirtual().start { fixture.handler.drainAll() }
+                Thread.sleep(300)
+                providers[1](endpointTokens)
+
+                eventually { second.all<TranscriptionStreamEvent.Reattach>().isNotEmpty() }
+                elapsedMs(startedAt) shouldBeLessThan 1_500L
+                first.all<TranscriptionStreamEvent.Reattach>() shouldBe emptyList()
+                draining.join(Duration.ofSeconds(10)) shouldBe true
+                first.all<TranscriptionStreamEvent.Reattach>().size shouldBe 1
+                elapsedMs(startedAt) shouldBeLessThan 5_000L
             }
         }
 
