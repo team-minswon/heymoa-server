@@ -124,7 +124,7 @@ class TranscriptionStreamHandler(
             log.warn("부착 전 오디오 대조가 늦어 뒤로 미룹니다: sessionId={}, elapsedMs={}", sessionId, elapsedMs)
         }
         val attached = lifecycleHandler.attach(userId, sessionId, clientInstanceId)
-        val attachment = Attachment(userId, socketId, sink, attached, resendFromSeq, reconcile)
+        val attachment = Attachment(userId, socketId, sink, attached, resendFromSeq, reconcile, report.pendingChunks)
         var previous: Attachment? = null
         // 두 부착이 겹쳐 들어오면 DB 가 매긴 에포크 순서가 이긴다. 맵에 늦게 들어온 쪽이 아니다
         val winner = attachments.compute(sessionId) { _, current ->
@@ -748,6 +748,7 @@ class TranscriptionStreamHandler(
         attached: AttachedTranscriptionSession,
         resendFromSeq: Int?,
         private val reconcile: Thread,
+        pendingChunks: Int?,
     ) : SonioxBranch.Listener {
         val sessionId = attached.sessionId
         val noteId = attached.noteId
@@ -804,6 +805,13 @@ class TranscriptionStreamHandler(
             attached.drainCutSamples.takeIf { audioIngestHandler.enabled && attached.captureOriginSamples != null }
         private val replayTail = if (replayCutSamples == null) emptyList() else attached.drainTail
         private val replayCutMs by lazy { replayCutSamples?.let(::meetingMsOf) }
+
+        /**
+         * 브라우저가 끊긴 동안 밀린 조각의 끝 번호. 옛 서버는 자른 뒤를 이 부착에 맡겼으니 따라잡기(3초)로 자르면 들은 말이 빠진다 —
+         * 서버 재부착이 튕겨 2초 넘게 끊기면 밀린 양에 업체 연결까지 더해 3초를 넘는다(재현기 판). 다시 들을 소리처럼 둔다.
+         */
+        private val delegatedThroughSeq =
+            if (replayCutSamples == null) durableThroughAtAttach else durableThroughAtAttach + (pendingChunks ?: 0)
         private val attachedDurableThroughSeq = attached.durableThroughSeq
         private var replaying = replayTail.isNotEmpty()
         private val awaitingReplay = ArrayList<HeldChunk>()
@@ -1053,7 +1061,8 @@ class TranscriptionStreamHandler(
                     chunk.chunkSeq,
                     chunk.captureSamples,
                     chunk.audio,
-                    chunk.chunkSeq == REPLAY_CHUNK_SEQ,
+                    chunk.chunkSeq == REPLAY_CHUNK_SEQ ||
+                        chunk.chunkSeq in durableThroughAtAttach + 1..delegatedThroughSeq,
                 )
             ) {
                 return

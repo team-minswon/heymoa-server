@@ -2603,6 +2603,25 @@ class TranscriptionStreamHandlerTest :
                 replay.segments.map { it.text } shouldContainExactly listOf("음", "f8", "f9", "f10", "f11")
             }
 
+            // 재현기 글자 대조 판 이음매 4·6. 브라우저가 2.2초 끊겼다 붙으면 밀린 조각(2.7초)에 업체 연결(0.8초)이 더해져 따라잡기
+            // 3초를 넘었다. 옛 서버는 자른 뒤를 새 서버에 맡겨 두었으므로 그 조각을 자르면 들은 말이 빠진다(「37번」→「7번」)
+            it("옛 서버가 맡긴 밀린 조각은 다시 듣기 뒤에 서도 따라잡기로 자르지 않는다") {
+                val s3 = CountDownLatch(1)
+                val replay = replay {
+                    s3.await(5, TimeUnit.SECONDS)
+                    storedBytes
+                }
+                replay.fixture.attach(
+                    "socket-2",
+                    report = ReconnectReport(ReconnectReason.SERVER_REATTACH, 2_300, 36),
+                )
+                (10..45).forEach { replay.live(it) }
+                s3.countDown()
+
+                eventually { 45 in replay.heard }
+                replay.heard shouldContainExactly (8..45).toList()
+            }
+
             // APP-728 (d). S3 가 안 되면 다시 전사 없이 지금처럼 붙는다. 옛 서버가 자른 뒤는 글자가 비므로 공백으로 알린다
             it("S3 에서 못 꺼내면 다시 전사 없이 브라우저 조각을 보내고 자른 자리부터 durable 까지를 NOT_SENT 로 남긴다") {
                 val replay = replay { throw IllegalStateException("S3 503") }
