@@ -41,6 +41,22 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
     )
     fun recordCaptureOriginIfAbsent(id: String, origin: Long): Int
 
+    @Modifying
+    @Query(
+        value = "update transcription_sessions set handover_from_epoch = :epoch, handover_cut_ms = null, " +
+            "handover_tail = null where id = :id and owner_epoch = :epoch and status = 'ACTIVE'",
+        nativeQuery = true,
+    )
+    fun openHandover(id: String, epoch: Int): Int
+
+    @Modifying
+    @Query(
+        value = "update transcription_sessions set handover_cut_ms = :cutMs, handover_tail = :tail " +
+            "where id = :id and handover_from_epoch = :fromEpoch",
+        nativeQuery = true,
+    )
+    fun closeHandover(id: String, fromEpoch: Int, cutMs: Long, tail: String): Int
+
     @Query("select s.captureOriginSamples from TranscriptionSession s where s.id = :id")
     fun findCaptureOriginSamples(id: String): Long?
 

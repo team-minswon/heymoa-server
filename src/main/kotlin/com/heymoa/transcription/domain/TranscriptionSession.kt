@@ -94,6 +94,21 @@ class TranscriptionSession private constructor(
     var captureOriginSamples: Long? = null
         protected set
 
+    /** 넘기기를 연 옛 에포크(APP-728). 쓰는 것은 조건부 UPDATE 뿐이다. */
+    @Column(insertable = false, updatable = false)
+    var handoverFromEpoch: Int? = null
+        protected set
+
+    /** 옛 스트림이 자른 자리(회의 축). */
+    @Column(insertable = false, updatable = false)
+    var handoverCutMs: Long? = null
+        protected set
+
+    /** 옛 스트림이 자르기까지 낸 끝 글자. */
+    @Column(insertable = false, updatable = false)
+    var handoverTail: String? = null
+        protected set
+
     /** 정상 종료 때 클라이언트가 준 값. 조각을 하나도 못 보냈으면 -1. */
     @Column
     var finalChunkSeq: Int? = null

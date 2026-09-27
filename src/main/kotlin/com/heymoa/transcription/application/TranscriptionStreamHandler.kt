@@ -5,6 +5,7 @@ import com.heymoa.note.application.event.NoteTopicEvent
 import com.heymoa.note.application.event.NoteTranscriptFinalEvent
 import com.heymoa.note.application.event.NoteTranscriptPartialEvent
 import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
+import com.heymoa.transcription.application.dto.HandoverCut
 import com.heymoa.transcription.application.dto.LeaseState
 import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
 import com.heymoa.transcription.application.dto.ReconnectReason
@@ -12,6 +13,7 @@ import com.heymoa.transcription.application.dto.ReconnectReport
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.ChunkSeqCoverage
+import com.heymoa.transcription.domain.HandoverSplice
 import com.heymoa.transcription.domain.MeetingAxis
 import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptionSessionEndReason
@@ -316,7 +318,13 @@ class TranscriptionStreamHandler(
      * 남은 소리를 올리고, 업체는 걸친 문장을 마무리하게 finish 로 닫는다 (D-11).
      */
     fun detach(sessionId: String, socketId: String) {
-        release(find(sessionId, socketId) ?: return, EndCause.DETACH)
+        val attachment = find(sessionId, socketId) ?: return
+        // 겹쳐서 넘기는 중이면 드레인이 마무리한다. 옛 web 은 reattach 를 받자마자 이 소켓을 닫는다
+        attachment.outgoing?.let {
+            it.socketClosed = true
+            return
+        }
+        release(attachment, EndCause.DETACH)
     }
 
     private fun release(attachment: Attachment, cause: EndCause) {
@@ -399,7 +407,10 @@ class TranscriptionStreamHandler(
      * S3 에는 거기서 남고, 업체에는 새 부착이 가장 새 3초만 보내므로 여기서 안 들으면 글자가 빈다.
      */
     fun drainAll() {
-        val budget = waits.drainSpread.plus(waits.drainEndpoint).plus(waits.flush).plus(waits.providerFinish)
+        val handover = waits.handoverAttach.plus(waits.handoverCap)
+        val budget = waits.drainSpread.plus(
+            maxOf(waits.drainEndpoint, handover),
+        ).plus(waits.flush).plus(waits.providerFinish)
         if (!draining.compareAndSet(false, true)) {
             drained.await(budget.toMillis(), TimeUnit.MILLISECONDS)
             return
@@ -454,6 +465,7 @@ class TranscriptionStreamHandler(
         endpointWait: Duration = Duration.ZERO,
     ): Pair<Long, Long>? {
         if (!attachment.claim()) return null
+        if (!endpointWait.isZero && openHandover(attachment)) return handOver(attachment, spreadMs)
         val endpointStartedAt = System.nanoTime()
         val atEndpoint = !endpointWait.isZero && attachment.awaitEndpoint(endpointWait)
         val endpointWaitMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - endpointStartedAt)
@@ -486,10 +498,114 @@ class TranscriptionStreamHandler(
         return flushedMs to spreadMs
     }
 
-    private fun reattach(reason: String = REATTACH_REASON, maxDelayMs: Int = 0) = TranscriptionStreamEvent.Reattach(
-        delayMs = ThreadLocalRandom.current().nextInt(maxDelayMs + 1),
-        reason = reason,
-    )
+    private fun openHandover(attachment: Attachment): Boolean = try {
+        lifecycleHandler.openHandover(attachment.sessionId, attachment.epoch)
+    } catch (exception: Exception) {
+        log.warn(
+            "겹쳐서 넘기기를 못 열어 한 스트림으로 넘깁니다: sessionId={}, exception={}",
+            attachment.sessionId,
+            exception.javaClass.simpleName,
+        )
+        false
+    }
+
+    /**
+     * 두 스트림 겹치기(APP-728). reattach 를 보낸 뒤에도 소켓과 업체 스트림을 살려 둔다 — 브라우저는 새 소켓과 이 소켓 둘 다에
+     * 보내고, 이 소켓으로 온 소리는 업체로만 간다(S3·ACK 는 새 부착 몫). 새 부착이 붙으면(리스가 SUPERSEDED) 새 스트림이
+     * [TranscriptionWaits.handoverContext] 를 들은 뒤의 `<end>` 에서 자르고, 자른 자리와 끝 글자를 세션 행에 남긴다. 새 부착은
+     * 그걸 읽어 새 스트림의 확정을 그 뒤부터 낸다.
+     *
+     * `<end>` 가 [TranscriptionWaits.handoverCap] 까지 안 오면 마지막 어절 앞에서 자른다. 새 부착이 안 붙거나 브라우저가 이
+     * 소켓을 먼저 닫으면(옛 web) 옛 스트림을 마무리하고 낸 말의 끝에서 자른다.
+     */
+    private fun handOver(attachment: Attachment, spreadMs: Long): Pair<Long, Long> {
+        val out = attachment.startHandover()
+        attachment.draining = true
+        val flushStartedAt = System.nanoTime()
+        attachment.durable?.finish(waits.flush)
+        audioIngestHandler.retryPendingRows()
+        val flushedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - flushStartedAt)
+        attachment.emit(reattach(overlap = true))
+        val reattachedAt = System.nanoTime()
+        log.info(
+            "전사 부착을 겹쳐서 다른 서버로 넘깁니다: sessionId={}, epoch={}, ackedThroughSeq={}, flushMs={}, spreadMs={}",
+            attachment.sessionId,
+            attachment.epoch,
+            attachment.durable?.ackedThroughSeq,
+            flushedMs,
+            spreadMs,
+        )
+        val succeeded = awaitSuccessor(attachment, out)
+        val overlapStartedAt = System.nanoTime()
+        if (succeeded) {
+            attachment.beginOverlap(waits.handoverContext)
+            val capAt = overlapStartedAt + waits.handoverCap.toNanos()
+            while (!out.socketClosed && System.nanoTime() < capAt) {
+                if (out.cut.await(waits.poll.toMillis(), TimeUnit.MILLISECONDS)) break
+            }
+        }
+        val how = when {
+            out.cutMs != null -> "endpoint"
+
+            succeeded && !out.socketClosed -> {
+                attachment.cutAtCap()
+                "cap"
+            }
+
+            else -> {
+                attachment.finishProvider()
+                attachment.cutAtEnd()
+                "end"
+            }
+        }
+        val cutMs = checkNotNull(out.cutMs)
+        runCatching { lifecycleHandler.closeHandover(attachment.sessionId, attachment.epoch, cutMs, attachment.tail()) }
+            .onFailure {
+                // 새 부착은 상한까지 기다린 뒤 든 것을 다 낸다. 겹친 말은 저장이 시간으로 뺀다
+                log.warn(
+                    "겹친 옛 스트림의 자른 자리를 못 남겼습니다: sessionId={}, epoch={}, exception={}",
+                    attachment.sessionId,
+                    attachment.epoch,
+                    it.javaClass.simpleName,
+                )
+            }
+        log.info(
+            "겹친 옛 스트림을 잘랐습니다: sessionId={}, epoch={}, cutMs={}, cause={}, successor={}, overlapMs={}, reattachToCutMs={}",
+            attachment.sessionId,
+            attachment.epoch,
+            cutMs,
+            how,
+            succeeded,
+            if (succeeded) TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - overlapStartedAt) else null,
+            TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - reattachedAt),
+        )
+        attachment.branch.close()
+        attachments.remove(attachment.sessionId, attachment)
+        attachment.flushPendingUtterances()
+        attachment.sink.close()
+        ended(attachment, EndCause.DRAIN)
+        return flushedMs to spreadMs
+    }
+
+    /** 새 부착이 [TranscriptionWaits.handoverAttach] 안에 붙으면 true. DB 가 안 되면 아직 안 붙은 것으로 본다. */
+    private fun awaitSuccessor(attachment: Attachment, out: Outgoing): Boolean {
+        val deadline = System.nanoTime() + waits.handoverAttach.toNanos()
+        while (!out.socketClosed && System.nanoTime() < deadline) {
+            val lease = runCatching { lifecycleHandler.renewLease(attachment.sessionId, attachment.epoch) }
+                .getOrDefault(LeaseState.HELD)
+            if (lease == LeaseState.SUPERSEDED) return true
+            if (lease == LeaseState.CLOSED) return false
+            Thread.sleep(waits.poll.toMillis())
+        }
+        return false
+    }
+
+    private fun reattach(reason: String = REATTACH_REASON, maxDelayMs: Int = 0, overlap: Boolean = false) =
+        TranscriptionStreamEvent.Reattach(
+            delayMs = ThreadLocalRandom.current().nextInt(maxDelayMs + 1),
+            reason = reason,
+            overlap = overlap,
+        )
 
     private fun find(sessionId: String, socketId: String): Attachment? =
         attachments[sessionId]?.takeIf { it.socketId == socketId }
@@ -871,9 +987,30 @@ class TranscriptionStreamHandler(
         var persistedSegmentCount = 0L
             private set
 
+        /** 넘겨주는 쪽(APP-728). 드레인이 겹쳐서 넘길 때만 있다. */
+        @Volatile
+        var outgoing: Outgoing? = null
+            private set
+
+        /** 넘겨받는 쪽. 바로 앞 에포크가 겹쳐서 넘겼을 때만 있다. */
+        private val incoming = attached.handoverFromEpoch?.let(::Incoming)
+
+        /**
+         * 토큰을 받자마자 회의 축으로 옮겨 모은다. 넘겨받은 부착만 — 든 토큰과 뒤 토큰이 한 발화에 섞이므로 축이 하나여야 한다.
+         * 모은 토큰은 이미 회의 축이라 발화로 낼 때 [SAME_AXIS] 로 옮긴다.
+         */
+        private val meetingAxisTokens = incoming != null
+
+        // 아래 넷은 branch.lock 안에서만 만진다
+        private var lastAxis: (Long) -> Long = SAME_AXIS
+        private var lastFinalEndMs: Long? = null
+        private var emittedTail = ""
+        private var lastEmittedEndMs: Long? = null
+
         fun start() {
             durable?.start()
             branch.start()
+            incoming?.let(::watchHandover)
         }
 
         /** 끝내는 길은 하나만 탄다. */
@@ -968,7 +1105,12 @@ class TranscriptionStreamHandler(
             // 이 서버의 옛 갈래가 이미 보낸 소리다. 그 갈래가 finish 로 받아 적거나 UNANSWERED 로 남긴다
             if (chunk.chunkSeq <= priorSentThrough()) return
             if (chunk.late) {
-                onGap(TranscriptGap.Kind.NOT_SENT, maxOf(startMs, transcribedThrough), endMs)
+                val fromMs = maxOf(startMs, transcribedThrough)
+                // 옛 스트림이 들은 조각이다. 자른 자리 뒤만 아무도 안 들었다
+                when (incoming) {
+                    null -> onGap(TranscriptGap.Kind.NOT_SENT, fromMs, endMs)
+                    else -> incoming.late(fromMs, endMs)
+                }
                 return
             }
             synchronized(held) {
@@ -1157,7 +1299,36 @@ class TranscriptionStreamHandler(
 
         override fun onTokens(tokens: List<SonioxRealtimeTranscriptionEvent.Token>, toMeetingMs: (Long) -> Long) {
             if (tokens.any { it.isEndMarker }) endpoint?.countDown()
-            val result = accumulator.accept(tokens, toMeetingMs)
+            // 옛 스트림을 잘랐다. 그 뒤는 새 스트림 몫이다
+            if (outgoing?.cutMs != null) return
+            val axis = if (meetingAxisTokens) SAME_AXIS else toMeetingMs
+            val received = if (meetingAxisTokens) tokens.map { it.onMeetingAxis(toMeetingMs) } else tokens
+            lastAxis = axis
+            if (incoming != null && !incoming.released) {
+                incoming.hold(received)
+                return
+            }
+            val cutAt = cutIndex(received, axis)
+            accept(if (cutAt == null) received else received.subList(0, cutAt + 1), axis)
+            if (cutAt != null) cut(checkNotNull(lastFinalEndMs))
+        }
+
+        /** 겹치는 중 새 스트림이 문맥을 들은 뒤의 `<end>`. 그 자리는 바로 앞 확정 토큰의 끝이다. */
+        private fun cutIndex(tokens: List<SonioxRealtimeTranscriptionEvent.Token>, axis: (Long) -> Long): Int? {
+            val from = outgoing?.cutFromMs
+            tokens.forEachIndexed { index, token ->
+                if (token.isEndMarker) {
+                    val at = lastFinalEndMs
+                    if (from != null && at != null && at >= from) return index
+                } else if (token.isFinal && !token.isMarker) {
+                    lastFinalEndMs = token.onMeetingAxis(axis).endMs
+                }
+            }
+            return null
+        }
+
+        private fun accept(tokens: List<SonioxRealtimeTranscriptionEvent.Token>, axis: (Long) -> Long) {
+            val result = accumulator.accept(tokens, axis)
             if (result.discardedPartials > 0) {
                 // 되돌릴 수 없는 유실이라 ERROR 다. 평소에는 한 줄도 안 찍힌다
                 log.error(
@@ -1173,7 +1344,9 @@ class TranscriptionStreamHandler(
         }
 
         override fun onGap(kind: TranscriptGap.Kind, fromMs: Long, toMs: Long) {
-            metrics.transcriptGap(kind, gaps.add(kind, fromMs, toMs))
+            // 자른 뒤 옛 스트림이 못 들은 것은 새 스트림이 들었다
+            val cutMs = outgoing?.cutMs ?: Long.MAX_VALUE
+            metrics.transcriptGap(kind, gaps.add(kind, fromMs, minOf(toMs, cutMs)))
             if (ended) keepIfUnsaved()
         }
 
@@ -1192,8 +1365,142 @@ class TranscriptionStreamHandler(
             providerSentThrough[sessionId]?.filterKeys { it < epoch }?.values?.maxOrNull() ?: -1
 
         override fun onStreamEnded(toMeetingMs: (Long) -> Long) {
+            if (outgoing?.cutMs != null) return
+            if (incoming != null && !incoming.released) {
+                // 스트림만 다시 여는 중이면 계속 든다. 부착이 끝나는 중이면 지금 낸다
+                if (!claimed.get()) return
+                incoming.release(force = true)
+            }
             // `<end>` 없이 끊긴 스트림의 확정 토큰을 옛 시계로 낸다. 버리면 이어 말한 사람의 말이 통째로 사라진다
-            accumulator.drain(toMeetingMs)?.let(::persist)
+            accumulator.drain(if (meetingAxisTokens) SAME_AXIS else toMeetingMs)?.let(::persist)
+        }
+
+        fun startHandover(): Outgoing = Outgoing().also { outgoing = it }
+
+        /** 새 부착이 붙었다. 지금 받은 끝에서 [context] 뒤의 `<end>` 부터 자를 수 있다. */
+        fun beginOverlap(context: Duration) {
+            val out = outgoing ?: return
+            val fromMs = meetingMsOf(captureEndSamples)
+            out.overlapFromMs = fromMs
+            out.cutFromMs = fromMs + context.toMillis()
+        }
+
+        /** 상한까지 `<end>` 가 안 왔다. 마지막 어절은 끝났는지 모르니 그 앞에서 자른다. 확정된 말이 없으면 낸 말의 끝이다. */
+        fun cutAtCap() = branch.lock.withLock {
+            val out = outgoing ?: return@withLock
+            if (out.cutMs != null) return@withLock
+            val (utterance, cutMs) = accumulator.cutBeforeLastWord(lastAxis)
+            utterance?.let(::persist)
+            cut(cutMs ?: lastEmittedEndMs ?: checkNotNull(out.overlapFromMs))
+        }
+
+        /** 옛 스트림을 마무리했다. 새 스트림은 그 뒤에 열렸으니 낸 말의 끝에서 자른다. 낸 말이 없으면 받은 소리의 끝이다. */
+        fun cutAtEnd() = branch.lock.withLock {
+            val out = outgoing ?: return@withLock
+            if (out.cutMs != null) return@withLock
+            accumulator.drain(lastAxis)?.let(::persist)
+            cut(lastEmittedEndMs ?: meetingMsOf(captureEndSamples))
+        }
+
+        private fun cut(cutMs: Long) {
+            val out = outgoing ?: return
+            out.cutMs = cutMs
+            out.cut.countDown()
+        }
+
+        fun tail(): String = branch.lock.withLock { emittedTail }
+
+        /** 옛 스트림이 자른 자리를 세션 행에서 읽어 둔다. 자른 자리를 알면 든 것을 이을 수 있는지 계속 본다. */
+        private fun watchHandover(incoming: Incoming) =
+            Thread.ofVirtual().name("transcription-handover-$sessionId").start {
+                val deadline = System.nanoTime() + waits.handoverHold.toNanos()
+                while (!ended && !claimed.get()) {
+                    val known = branch.lock.withLock { incoming.cut != null }
+                    val cut = if (known) {
+                        null
+                    } else {
+                        runCatching { lifecycleHandler.handoverCut(sessionId, incoming.fromEpoch) }.getOrNull()
+                    }
+                    cut?.let(incoming::cutKnown)
+                    val released = branch.lock.withLock {
+                        incoming.release(force = System.nanoTime() > deadline)
+                        incoming.released
+                    }
+                    if (released) return@start
+                    Thread.sleep(waits.poll.toMillis())
+                }
+            }
+
+        /** 넘겨받는 쪽. [held]·[cut]·[released] 는 branch.lock 안에서만 만진다. */
+        private inner class Incoming(val fromEpoch: Int) {
+            val held = ArrayList<SonioxRealtimeTranscriptionEvent.Token>()
+            var cut: HandoverCut? = null
+            var released = false
+            private var cutKnownAtNanos = 0L
+
+            /** 자른 자리를 알기 전에 온 밀린 조각. [lateRanges] 로 잠근다. */
+            private val lateRanges = ArrayList<LongRange>()
+
+            @Volatile
+            private var knownCutMs: Long? = null
+
+            fun hold(tokens: List<SonioxRealtimeTranscriptionEvent.Token>) {
+                tokens.filterTo(held) { it.isMarker || it.isFinal }
+                release(force = false)
+            }
+
+            fun cutKnown(cut: HandoverCut) {
+                branch.lock.withLock {
+                    if (this.cut != null) return
+                    this.cut = cut
+                    cutKnownAtNanos = System.nanoTime()
+                }
+                val pending = synchronized(lateRanges) {
+                    knownCutMs = cut.cutMs
+                    lateRanges.toList().also { lateRanges.clear() }
+                }
+                pending.forEach { late(it.first, it.last) }
+            }
+
+            fun late(fromMs: Long, toMs: Long) {
+                val cutMs = synchronized(lateRanges) {
+                    knownCutMs.also { if (it == null) lateRanges += fromMs..toMs }
+                } ?: return
+                if (toMs > cutMs) onGap(TranscriptGap.Kind.NOT_SENT, maxOf(fromMs, cutMs), toMs)
+            }
+
+            /**
+             * 새 스트림이 자른 자리 너머([HandoverSplice.ALIGN_WINDOW_MS])를 확정했거나 [TranscriptionWaits.handoverSettle] 이
+             * 지났으면 이음매 뒤를 발화로 넘긴다. [force] 면 자른 자리를 몰라도 다 넘긴다 — 겹친 말은 저장이 시간으로 뺀다.
+             */
+            fun release(force: Boolean) {
+                if (released) return
+                val cut = cut
+                val settled = cut != null &&
+                    (
+                        held.any { !it.isMarker && it.endMs >= cut.cutMs + HandoverSplice.ALIGN_WINDOW_MS } ||
+                            System.nanoTime() - cutKnownAtNanos >= waits.handoverSettle.toNanos()
+                        )
+                if (!settled && !force) return
+                val splice = cut?.let { HandoverSplice.startIndex(held, it.cutMs, it.tail) }
+                val start = splice?.startIndex ?: 0
+                val rest = held.drop(start)
+                val droppedTokens = held.take(start).count { !it.isMarker }
+                held.clear()
+                released = true
+                log.info(
+                    "넘겨받은 스트림을 옛 스트림이 자른 자리에 이었습니다: sessionId={}, epoch={}, fromEpoch={}, cutMs={}, rule={}, " +
+                        "droppedTokens={}, forced={}",
+                    sessionId,
+                    epoch,
+                    fromEpoch,
+                    cut?.cutMs,
+                    splice?.rule,
+                    droppedTokens,
+                    !settled,
+                )
+                accept(rest, SAME_AXIS)
+            }
         }
 
         /** 줄에 미뤄 둔 발화를 순서대로 저장한다. DB 에 또 못 닿으면 거기서 멈춘다. */
@@ -1216,6 +1523,8 @@ class TranscriptionStreamHandler(
         }
 
         private fun persist(utterance: UtteranceAccumulator.Utterance) {
+            emittedTail = "$emittedTail ${utterance.text}".takeLast(TAIL_CHARS)
+            lastEmittedEndMs = utterance.endedAtMs
             val pending = PendingUtterance(activeUtteranceId, utterance, clock.instant())
             // 발화가 끝났으니 다음 발화는 새 id 다. 클라이언트가 이 id 의 final 을 받아야 partial 을 지운다
             activeUtteranceId = TSID.Factory.getTsid().toString()
@@ -1284,7 +1593,9 @@ class TranscriptionStreamHandler(
         private fun emitPartial(confirmedText: String, pendingText: String) {
             // 끝난 부착은 화면에 새 글자를 안 낸다. 노트 토픽은 소켓과 달리 막히지 않아 남의 화면에 뜬다.
             // 드레인이 발화 끝을 기다리는 동안은 아직 받아 적는 중이다
-            if (claimed.get() && endpoint == null) return
+            // 겹쳐서 넘기는 동안은 새 부착이 확정을 들고 있다. 자르기 전까지 이 부착이 화면을 잇는다
+            val handingOver = outgoing?.let { it.cutMs == null } == true
+            if (claimed.get() && endpoint == null && !handingOver) return
             if (confirmedText.isBlank() && pendingText.isBlank()) return
             publishTopicEvent(
                 NoteTranscriptPartialEvent(
@@ -1300,6 +1611,25 @@ class TranscriptionStreamHandler(
     }
 
     private class Arrival(val endSamples: Long, val atNanos: Long)
+
+    /** 넘겨주는 쪽의 상태. 드레인 스레드와 업체 갈래가 같이 본다. */
+    private class Outgoing {
+        /** 새 부착이 붙었을 때 받은 끝(회의 축). */
+        @Volatile
+        var overlapFromMs: Long? = null
+
+        /** 이 자리 뒤의 `<end>` 에서 자른다. 새 부착이 붙기 전엔 없다. */
+        @Volatile
+        var cutFromMs: Long? = null
+
+        @Volatile
+        var cutMs: Long? = null
+
+        val cut = CountDownLatch(1)
+
+        @Volatile
+        var socketClosed = false
+    }
 
     private class HeldChunk(val chunkSeq: Int, val captureSamples: Long, val audio: ByteArray, val late: Boolean)
 
@@ -1341,6 +1671,21 @@ class TranscriptionStreamHandler(
 
         /** 확정 지연을 잴 수 있는 창. 조각이 100ms 면 1분이다. 발화는 그보다 짧다. */
         const val MAX_ARRIVALS = 600
+
+        /** 넘길 때 남기는 끝 글자. 이음매는 끝 12자만 본다. */
+        const val TAIL_CHARS = 64
+
+        val SAME_AXIS: (Long) -> Long = { it }
+
+        /** 스트림 시각을 회의 축으로. 끝은 배타적이라 마지막 1ms 가 속한 구간으로 되짚는다(`UtteranceAccumulator` 와 같다). */
+        fun SonioxRealtimeTranscriptionEvent.Token.onMeetingAxis(
+            toMeetingMs: (Long) -> Long,
+        ): SonioxRealtimeTranscriptionEvent.Token {
+            if (isMarker) return this
+            val start = toMeetingMs(startMs)
+            val end = if (endMs > startMs) maxOf(start, toMeetingMs(endMs - 1) + 1) else start
+            return copy(startMs = start, endMs = end)
+        }
     }
 }
 
@@ -1375,4 +1720,14 @@ data class TranscriptionWaits(
     val originChunkWait: Duration = Duration.ofSeconds(2),
     /** 마무리가 원점을 기다리는 상한. 가장 앞 조각 기다림에 행 쓰기 한 번 몫을 더했다. stop 은 S3 10초 + 업체 10초라 25초 안이다. */
     val originSettle: Duration = originChunkWait.plusSeconds(3),
+    /** 두 스트림 겹치기(APP-728). 옛 서버가 reattach 뒤 새 부착을 기다리는 상한. 넘으면 옛 스트림을 마무리하고 그 끝에서 자른다. */
+    val handoverAttach: Duration = Duration.ofSeconds(5),
+    /** 새 부착이 붙은 뒤 이만큼 지난 소리의 `<end>` 에서 자른다. 흉내에서 1초는 갓 연 스트림이 첫 말을 뭉갰고 3초는 안 뭉갰다. */
+    val handoverContext: Duration = Duration.ofSeconds(3),
+    /** 새 부착이 붙은 뒤 `<end>` 가 이때까지 안 오면 옛 스트림의 마지막 어절 앞에서 자른다. 흉내에서 넘김의 6% 가 여기 닿았다. */
+    val handoverCap: Duration = Duration.ofSeconds(16),
+    /** 새 부착이 옛 스트림의 자른 자리를 기다리는 상한. 옛 서버가 죽었으면 든 것을 다 내고 겹친 말은 저장이 뺀다. */
+    val handoverHold: Duration = Duration.ofSeconds(25),
+    /** 자른 자리를 안 뒤 새 스트림이 그 너머를 확정하기를 기다리는 상한. 조용하면 새 확정이 안 온다. */
+    val handoverSettle: Duration = Duration.ofSeconds(3),
 )

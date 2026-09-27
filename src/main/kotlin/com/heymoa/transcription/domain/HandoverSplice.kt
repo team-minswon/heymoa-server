@@ -1,0 +1,101 @@
+package com.heymoa.transcription.domain
+
+import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent.Token
+import kotlin.math.abs
+
+/**
+ * 두 스트림 겹치기(APP-728)의 이음매. 넘기는 동안 옛·새 스트림이 같은 소리를 함께 듣고, 옛 스트림이 [cutMs](회의 축)에서
+ * 자르며 그때까지 낸 끝 글자가 [tail] 이다. 새 스트림의 확정 토큰 중 **어디부터 낼지**만 정한다.
+ *
+ * 시각만으로는 못 자른다. 같은 음절을 새 스트림이 옛 스트림보다 60~400ms 늦게 찍어, 옛 스트림이 [cutMs] 앞에 맺은 끝
+ * 음절이 새 스트림에서는 [cutMs] 뒤로 간다 — 진짜 업체 흉내에서 시각 규칙만으로는 합성 원고 12곳 중 11곳이 겹쳤다.
+ * 그래서 차례로 본다.
+ *
+ * 1. **글자 맞춤** — [tail] 의 끝(3자 이상)을 [cutMs] ±1.5초에 시작한 새 토큰에서 토큰 경계에 맞춰 찾고 그 뒤부터.
+ *    같은 말이 되풀이되면 [cutMs] 에 가장 가까이 끝난 것.
+ * 2. **발화 끝** — 새 스트림의 `<end>` 가 [cutMs] ±0.6초 안에 있으면 그 뒤부터.
+ * 3. **시각** — [cutMs] 뒤에 시작한 첫 토큰부터.
+ *
+ * 2·3 이면 [tail] 끝과 겹치는 머리(2자 이상, [cutMs] 1초 안)를 뗀다. 끝으로 앞머리에 남은 문장부호·표시를 버린다.
+ *
+ * [tokens] 는 확정 토큰과 `<end>` 표시를 받은 순서대로, 시각은 회의 축이다. 표시의 자리는 바로 앞 확정 토큰의 끝이다.
+ */
+object HandoverSplice {
+    enum class Rule { ALIGN, END, TIME }
+
+    data class Result(val startIndex: Int, val rule: Rule)
+
+    const val ALIGN_WINDOW_MS = 1_500L
+    private const val END_WINDOW_MS = 600L
+    private const val DEDUPE_WINDOW_MS = 1_000L
+    private const val TAIL_CHARS = 12
+    private val NOT_WORD = Regex("[^\\p{L}\\p{N}]")
+
+    fun normalize(text: String) = NOT_WORD.replace(text, "")
+
+    fun startIndex(tokens: List<Token>, cutMs: Long, tail: String): Result {
+        val tailChars = normalize(tail).takeLast(TAIL_CHARS)
+        val (start, rule) = align(tokens, cutMs, tailChars)?.let { it to Rule.ALIGN }
+            ?: afterEnd(tokens, cutMs)?.let { it to Rule.END }
+            ?: (tokens.indexOfFirst { !it.isMarker && it.startMs >= cutMs }.takeIf { it >= 0 } ?: tokens.size) to
+            Rule.TIME
+        // 글자 맞춤은 끝 글자를 이미 건넜다. 또 떼면 되풀이한 말(「50회, 50회면」)의 뒤엣것을 잃는다
+        var index = if (rule == Rule.ALIGN) start else dedupe(tokens, start, cutMs, tailChars)
+        while (index < tokens.size && (tokens[index].isMarker || normalize(tokens[index].text).isEmpty())) index++
+        return Result(index, rule)
+    }
+
+    private fun align(tokens: List<Token>, cutMs: Long, tailChars: String): Int? {
+        val owners = ArrayList<Int>()
+        val text = StringBuilder()
+        tokens.forEachIndexed { index, token ->
+            if (token.isMarker || abs(token.startMs - cutMs) > ALIGN_WINDOW_MS) return@forEachIndexed
+            normalize(token.text).forEach {
+                text.append(it)
+                owners += index
+            }
+        }
+        for (length in tailChars.length downTo 3) {
+            val suffix = tailChars.takeLast(length)
+            val hits = ArrayList<Int>()
+            var at = text.indexOf(suffix)
+            while (at >= 0) {
+                val end = at + length
+                if (end == owners.size || owners[end] != owners[end - 1]) hits += owners[end - 1]
+                at = text.indexOf(suffix, at + 1)
+            }
+            hits.minByOrNull { abs(tokens[it].endMs - cutMs) }?.let { return it + 1 }
+        }
+        return null
+    }
+
+    private fun afterEnd(tokens: List<Token>, cutMs: Long): Int? {
+        var lastEndMs: Long? = null
+        var best: Pair<Long, Int>? = null
+        tokens.forEachIndexed { index, token ->
+            if (!token.isMarker) {
+                lastEndMs = token.endMs
+                return@forEachIndexed
+            }
+            val at = lastEndMs ?: return@forEachIndexed
+            val distance = abs(at - cutMs)
+            if (token.isEndMarker && distance <= END_WINDOW_MS && (best == null || distance < best!!.first)) {
+                best = distance to index + 1
+            }
+        }
+        return best?.second
+    }
+
+    private fun dedupe(tokens: List<Token>, start: Int, cutMs: Long, tailChars: String): Int {
+        var head = ""
+        var best = start
+        for (index in start until tokens.size) {
+            val token = tokens[index]
+            if (token.isMarker) continue
+            if (token.startMs >= cutMs + DEDUPE_WINDOW_MS || head.length > tailChars.length) break
+            head += normalize(token.text)
+            if (head.length >= 2 && tailChars.endsWith(head)) best = index + 1
+        }
+        return best
+    }
+}

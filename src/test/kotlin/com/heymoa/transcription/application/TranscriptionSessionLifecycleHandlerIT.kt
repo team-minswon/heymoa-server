@@ -11,6 +11,7 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.MemberWithNote
+import com.heymoa.transcription.application.dto.HandoverCut
 import com.heymoa.transcription.application.dto.LeaseState
 import com.heymoa.transcription.application.exception.SessionHeldByAnotherDeviceException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
@@ -63,6 +64,28 @@ class TranscriptionSessionLifecycleHandlerIT(
         sessionJpaRepository.saveAndFlush(session)
 
         assertThat(handler.renewLease(sessionId, 2)).isEqualTo(LeaseState.CLOSED)
+    }
+
+    // APP-728 두 스트림 겹치기. 옛 서버가 넘기기를 열면 새 부착이 그걸 알고, 옛 서버가 자른 자리를 새 부착이 읽는다
+    @Test
+    fun `주인만 넘기기를 열고, 다음 부착이 넘겨받으며, 옛 부착이 적은 이음매를 그 에포크로만 읽는다`() {
+        val fixture = saveStartedFixture()
+        val userId = requireNotNull(fixture.user.id)
+        val session = saveActiveSession(fixture.note, ownerId = userId, attachedEpochs = 2)
+        val sessionId = requireNotNull(session.id)
+
+        assertThat(handler.openHandover(sessionId, 1)).isFalse()
+        assertThat(handler.openHandover(sessionId, 2)).isTrue()
+        assertThat(handler.handoverCut(sessionId, 2)).isNull()
+
+        val attached = handler.attach(userId, sessionId, null)
+        handler.closeHandover(sessionId, 2, cutMs = 45_600, tail = "보입니다.")
+
+        assertThat(attached.epoch).isEqualTo(3)
+        assertThat(attached.handoverFromEpoch).isEqualTo(2)
+        assertThat(handler.handoverCut(sessionId, 2)).isEqualTo(HandoverCut(45_600, "보입니다."))
+        assertThat(handler.handoverCut(sessionId, 1)).isNull()
+        assertThat(handler.attach(userId, sessionId, null).handoverFromEpoch).isNull()
     }
 
     // codex 적대적 리뷰 2차 P2: 프로토콜 오류로 끝나는 옛 부착이 주인 확인 뒤 봉인까지 가는 사이 새 부착이 붙으면, 옛 부착이

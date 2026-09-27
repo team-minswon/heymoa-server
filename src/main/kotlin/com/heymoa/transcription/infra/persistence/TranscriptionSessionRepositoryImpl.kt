@@ -31,6 +31,13 @@ class TranscriptionSessionRepositoryImpl(
         return transcriptionSessionJpaRepository.findCaptureOriginSamples(id)
     }
 
+    override fun openHandover(id: String, epoch: Int): Boolean =
+        transcriptionSessionJpaRepository.openHandover(id, epoch) > 0
+
+    override fun closeHandover(id: String, fromEpoch: Int, cutMs: Long, tail: String) {
+        transcriptionSessionJpaRepository.closeHandover(id, fromEpoch, cutMs, tail)
+    }
+
     override fun findOpenByNoteId(noteId: String): TranscriptionSession? =
         transcriptionSessionJpaRepository.findFirstByNoteIdAndStatusIn(
             noteId,

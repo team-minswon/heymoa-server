@@ -27,6 +27,12 @@ interface TranscriptionSessionRepository {
      */
     fun fixCaptureOrigin(id: String, captureOriginSamples: Long): Long?
 
+    /** [epoch] 가 주인인 ACTIVE 세션에 넘기기를 열고 지난 이음매를 지운다(APP-728). 열었으면 true. */
+    fun openHandover(id: String, epoch: Int): Boolean
+
+    /** [fromEpoch] 가 연 넘기기에 옛 스트림이 자른 자리를 적는다. */
+    fun closeHandover(id: String, fromEpoch: Int, cutMs: Long, tail: String)
+
     fun findOpenByNoteId(noteId: String): TranscriptionSession?
 
     fun findOpenByNoteIdForUpdate(noteId: String): TranscriptionSession?

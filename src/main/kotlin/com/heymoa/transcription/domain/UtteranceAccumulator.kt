@@ -143,6 +143,27 @@ class UtteranceAccumulator {
     fun drain(toMeetingMs: (Long) -> Long): Utterance? = take(toMeetingMs)
 
     /**
+     * 확정된 말의 **마지막 어절 앞**에서 자른다(APP-728). 그 앞은 발화로 내고, 어절 시작을 회의 축으로 돌려준 뒤 둘 다 비운다.
+     * 발화 끝 표시 없이 상한에서 넘기는 옛 스트림이 부른다 — 마지막 어절이 끝났는지 모르므로 새 스트림이 다시 적는다.
+     * 어절이 하나면 발화 없이 그 시작에서, 확정된 말이 없으면 자를 자리 없이(`null`) 비운다.
+     */
+    fun cutBeforeLastWord(toMeetingMs: (Long) -> Long): Pair<Utterance?, Long?> {
+        if (confirmed.isEmpty()) {
+            partial = emptyList()
+            return null to null
+        }
+        val lastWord = confirmed.indexOfLast { it.text.startsWith(" ") }.coerceAtLeast(0)
+        val cutMs = toMeetingMs(confirmed[lastWord].startMs)
+        val kept = confirmed.subList(0, lastWord).toList()
+        confirmed.clear()
+        confirmed += kept
+        val utterance = take(toMeetingMs)
+        confirmed.clear()
+        partial = emptyList()
+        return utterance to cutMs
+    }
+
+    /**
      * 회의 축으로는 여기서 옮긴다. 토큰을 받을 때 옮기면 같은 토큰이 스트림이 바뀐 뒤
      * 다시 계산될 여지가 생긴다 — 낼 때 한 번만 옮긴다.
      */

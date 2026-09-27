@@ -319,4 +319,43 @@ class UtteranceAccumulatorTest :
                 original.outside(listOf(50_000L until 60_000L)) shouldBe original
             }
         }
+
+        // APP-728 두 스트림 겹치기. 옛 스트림이 `<end>` 없이 상한에 닿으면 확정된 말의 마지막 어절 앞에서 자른다 —
+        // 그 어절이 끝났는지 모르므로 새 스트림이 다시 적는다
+        describe("마지막 어절 앞에서 자르면") {
+            it("그 앞 확정 토큰을 발화로 내고 어절 시작을 자른 자리로 돌려주고 비운다") {
+                val accumulator = UtteranceAccumulator()
+                accumulator.accept(
+                    listOf(
+                        token(" 오늘", 0, 300, true),
+                        token(" 회의", 400, 600, true),
+                        token("는", 600, 700, true),
+                        token(" 다", 800, 900, false),
+                    ),
+                ) { 10_000 + it }
+
+                val (utterance, cutMs) = accumulator.cutBeforeLastWord { 10_000 + it }
+
+                utterance.shouldNotBeNull().text shouldBe "오늘"
+                cutMs shouldBe 10_400
+                accumulator.accept(emptyList()) { it }.confirmedText shouldBe ""
+            }
+
+            it("어절이 하나뿐이면 발화 없이 그 어절 시작에서 자른다") {
+                val accumulator = UtteranceAccumulator()
+                accumulator.accept(listOf(token(" 오늘", 200, 300, true))) { it }
+
+                val (utterance, cutMs) = accumulator.cutBeforeLastWord { it }
+
+                utterance.shouldBeNull()
+                cutMs shouldBe 200
+            }
+
+            it("확정된 말이 없으면 자를 자리도 없다") {
+                val (utterance, cutMs) = UtteranceAccumulator().cutBeforeLastWord { it }
+
+                utterance.shouldBeNull()
+                cutMs.shouldBeNull()
+            }
+        }
     })

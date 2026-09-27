@@ -10,6 +10,7 @@ import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.note.domain.RecordingSeal
 import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
+import com.heymoa.transcription.application.dto.HandoverCut
 import com.heymoa.transcription.application.dto.LeaseState
 import com.heymoa.transcription.application.exception.NotSessionOwnerException
 import com.heymoa.transcription.application.exception.SessionHeldByAnotherDeviceException
@@ -82,6 +83,7 @@ class TranscriptionSessionLifecycleHandler(
             captureOriginSamples = captureOriginAtAttach(session),
             transcribedThroughMs = segmentRepository.maxEndedAtMs(sessionId),
             startedAt = session.startedAt,
+            handoverFromEpoch = session.handoverFromEpoch?.takeIf { it == session.ownerEpoch - 1 },
         )
     }
 
@@ -324,6 +326,26 @@ class TranscriptionSessionLifecycleHandler(
     fun fixCaptureOrigin(sessionId: String, candidate: Long): Long =
         sessionRepository.fixCaptureOrigin(sessionId, candidate) ?: throw TranscriptionSessionNotFoundException()
 
+    /**
+     * 두 스트림 겹치기(APP-728). 드레인하는 옛 부착이 reattach 를 보내기 전에 연다. 이 [epoch] 가 아직 주인일 때만 열린다 —
+     * 다음 에포크로 붙는 새 부착이 이것을 보고 옛 스트림이 자를 때까지 확정을 든다.
+     */
+    @Transactional
+    fun openHandover(sessionId: String, epoch: Int): Boolean = sessionRepository.openHandover(sessionId, epoch)
+
+    /** 옛 스트림이 [cutMs](회의 축)에서 잘랐고 그때까지 낸 끝 글자가 [tail] 이다. */
+    @Transactional
+    fun closeHandover(sessionId: String, fromEpoch: Int, cutMs: Long, tail: String) =
+        sessionRepository.closeHandover(sessionId, fromEpoch, cutMs, tail.takeLast(HANDOVER_TAIL_CHARS))
+
+    /** [fromEpoch] 가 연 넘기기의 이음매. 아직 안 잘랐으면 null. */
+    @Transactional(readOnly = true)
+    fun handoverCut(sessionId: String, fromEpoch: Int): HandoverCut? {
+        val session = sessionRepository.findById(sessionId)?.takeIf { it.handoverFromEpoch == fromEpoch } ?: return null
+        val cutMs = session.handoverCutMs ?: return null
+        return HandoverCut(cutMs, session.handoverTail.orEmpty())
+    }
+
     /** 닫힌 세션의 종료 사유. 부착이 접힐 때 왜 접히는지 화면과 지표에 말하려고 읽는다. */
     @Transactional(readOnly = true)
     fun closedReason(sessionId: String): TranscriptionSessionEndReason? =
@@ -357,5 +379,10 @@ class TranscriptionSessionLifecycleHandler(
                 )
             }
         }
+    }
+
+    private companion object {
+        /** `handover_tail` 열 길이. 이음매는 끝 12자만 본다. */
+        const val HANDOVER_TAIL_CHARS = 64
     }
 }

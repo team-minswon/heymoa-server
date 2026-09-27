@@ -1,0 +1,88 @@
+package com.heymoa.transcription.domain
+
+import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent.Token
+import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.shouldBe
+
+class HandoverSpliceTest :
+    DescribeSpec({
+        fun t(text: String, startMs: Long, endMs: Long = startMs + 60) = Token(text, startMs, endMs, true, null, null)
+        fun end() = Token(Token.END_MARKER, 0, 0, true, null, null)
+        fun List<Token>.from(index: Int) = drop(index).filterNot { it.isMarker }.joinToString("") { it.text }
+
+        describe("두 스트림 이음매는") {
+            // 흉내 run1 script H=42.9: 새 스트림은 옛 스트림이 45.60 에 맺은 「보입니다.」를 45.80~46.02 로 다시 적었다.
+            // 시각으로만 자르면 「보입니다.」가 두 번 남는다
+            it("새 스트림이 옛 끝 글자를 자른 자리 뒤 시각으로 다시 적었으면 그 글자 뒤부터 잇는다") {
+                val tokens = listOf(
+                    t(" 탓", 44_700), t("으로", 44_900), t(" 보", 45_800), t("입", 45_860), t("니", 45_900),
+                    t("다.", 46_020, 46_020), t(" 1", 47_160), t("0", 47_220), t("번", 47_220), end(),
+                )
+
+                val splice = HandoverSplice.startIndex(tokens, cutMs = 45_600, tail = "대기열에서 오래 기다린 탓으로 보입니다.")
+
+                tokens.from(splice.startIndex) shouldBe " 10번"
+                splice.rule shouldBe HandoverSplice.Rule.ALIGN
+            }
+
+            // 흉내 run1 meet H=1652.9: 「50회, 50회면」 에서 마지막 「50회」 를 잡아 「면」 만 남았다
+            it("같은 말이 되풀이되면 자른 자리에 가장 가까이 끝난 것을 잡는다") {
+                val tokens = listOf(
+                    t(" 50", 9_880),
+                    t("회", 9_960),
+                    t(",", 10_000, 10_000),
+                    t(" 50", 10_500),
+                    t("회", 10_560),
+                    t("면", 10_620),
+                    t(" 그게", 10_800),
+                )
+
+                val splice = HandoverSplice.startIndex(tokens, cutMs = 10_000, tail = "API 사용량이 뭐 50회.")
+
+                tokens.from(splice.startIndex) shouldBe " 50회면 그게"
+            }
+
+            it("끝 글자가 안 맞으면 자른 자리 0.6초 안의 새 스트림 발화 끝 뒤부터 잇는다") {
+                val tokens = listOf(t(" 가나", 4_000), t("다.", 4_900, 4_900), end(), t(" 라마", 5_200))
+
+                val splice = HandoverSplice.startIndex(tokens, cutMs = 5_000, tail = "전혀 다른 말입니다.")
+
+                tokens.from(splice.startIndex) shouldBe " 라마"
+                splice.rule shouldBe HandoverSplice.Rule.END
+            }
+
+            it("둘 다 없으면 시각으로 자르고 옛 끝 글자와 겹친 머리를 뗀다") {
+                val tokens = listOf(t(" 오", 2_600), t("늘", 2_700), t("니", 3_050), t("다", 3_100), t(" 다음", 3_500))
+
+                val splice = HandoverSplice.startIndex(tokens, cutMs = 3_000, tail = "확인했습니다")
+
+                tokens.from(splice.startIndex) shouldBe " 다음"
+                splice.rule shouldBe HandoverSplice.Rule.TIME
+            }
+
+            it("맞는 글자가 없으면 한 글자도 떼지 않는다") {
+                val tokens = listOf(t(" 새", 3_050), t(" 말", 3_200))
+
+                val splice = HandoverSplice.startIndex(tokens, cutMs = 3_000, tail = "확인했습니다")
+
+                tokens.from(splice.startIndex) shouldBe " 새 말"
+            }
+
+            // 흉내 run2 meet H=166.1: 이음 뒤 첫 토큰이 「.」 이라 서버에서는 문장부호 한 글자 발화가 된다
+            it("이은 자리 앞머리에 남은 문장부호와 발화 끝 표시는 버린다") {
+                val tokens =
+                    listOf(
+                        t(" 사용", 170_000),
+                        t(".", 173_600, 173_600),
+                        end(),
+                        t(".", 173_700, 173_700),
+                        end(),
+                        t(" 자가", 174_000),
+                    )
+
+                val splice = HandoverSplice.startIndex(tokens, cutMs = 173_640, tail = "원래 발언을 연결하고, 사용.")
+
+                tokens.drop(splice.startIndex).first().text shouldBe " 자가"
+            }
+        }
+    })
