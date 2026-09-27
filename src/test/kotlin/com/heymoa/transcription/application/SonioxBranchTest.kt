@@ -122,17 +122,28 @@ class SonioxBranchTest :
 
         fun SonioxBranch.frame(seq: Int) = offer(seq, seq * 1_600L, ByteArray(frameBytes))
 
+        // 줄을 들여다보는 주기만 줄인다. 백오프·시한은 [nanoTime] 을 민 만큼만 흐른다
+        fun branch(
+            provider: FakeProvider,
+            listener: SonioxBranch.Listener = RecordingListener(),
+            epoch: Int = 1,
+            nanoTime: () -> Long = System::nanoTime,
+        ) = SonioxBranch(sessionId, epoch, provider.client, properties, TranscriptionMetrics(), listener, nanoTime, 10)
+
         describe("상태는") {
             // D-13. 연결 성공에서 LIVE 가 되면 무응답 먹통이 1초짜리 DEGRADED 로 사라진다
             it("다시 연 스트림이 답하기 전에는 DEGRADED 를 유지하고 첫 응답에서 LIVE 로 돌아온다") {
+                val now = AtomicLong(System.nanoTime())
                 val provider = FakeProvider().apply { failConnects = 1 }
                 val listener = RecordingListener()
-                val branch = SonioxBranch(sessionId, 1, provider.client, properties, TranscriptionMetrics(), listener)
+                val branch = branch(provider, listener, nanoTime = now::get)
                 branch.start()
 
                 repeat(5) { branch.frame(it) }
+                eventually { listener.states == listOf(false) }
+                now.addAndGet(Duration.ofSeconds(1).toNanos())
                 eventually { provider.streams.size == 1 && provider.streams[0].sent.get() > 0 }
-                Thread.sleep(600)
+                Thread.sleep(100)
 
                 listener.states shouldContainExactly listOf(false)
 
@@ -144,15 +155,19 @@ class SonioxBranchTest :
             }
 
             it("상태 줄은 바뀔 때만 남긴다") {
+                val now = AtomicLong(System.nanoTime())
                 val provider = FakeProvider().apply { failConnects = 2 }
                 val listener = RecordingListener()
 
                 val lines = LogCapture(SonioxBranch::class).use { logs ->
-                    val branch =
-                        SonioxBranch(sessionId, 2, provider.client, properties, TranscriptionMetrics(), listener)
+                    val branch = branch(provider, listener, epoch = 2, nanoTime = now::get)
                     branch.start()
                     branch.frame(0)
-                    eventually(Duration.ofSeconds(8)) { provider.streams.isNotEmpty() }
+                    // 백오프(1초·2초)는 시계를 민 만큼만 흐른다. 붙을 때까지 조금씩 민다
+                    eventually {
+                        now.addAndGet(Duration.ofMillis(200).toNanos())
+                        provider.streams.isNotEmpty()
+                    }
                     branch.frame(1)
                     eventually { provider.streams[0].sent.get() > 0 }
                     provider.streams[0].answer()
@@ -182,27 +197,19 @@ class SonioxBranchTest :
                 val listener = RecordingListener()
 
                 val lines = LogCapture(SonioxBranch::class).use { logs ->
-                    val branch = SonioxBranch(
-                        sessionId,
-                        1,
-                        provider.client,
-                        properties,
-                        TranscriptionMetrics(),
-                        listener,
-                        nanoTime = now::get,
-                    )
+                    val branch = branch(provider, listener, nanoTime = now::get)
                     branch.start()
                     branch.frame(0)
                     eventually { listener.states == listOf(false) }
 
                     now.addAndGet(Duration.ofSeconds(59).toNanos())
-                    Thread.sleep(600)
+                    Thread.sleep(100)
                     logs.lines("전사 업체가 오래 멈췄습니다", Level.ERROR).size shouldBe 0
 
                     now.addAndGet(Duration.ofSeconds(2).toNanos())
                     eventually { logs.lines("전사 업체가 오래 멈췄습니다", Level.ERROR).isNotEmpty() }
                     now.addAndGet(Duration.ofSeconds(120).toNanos())
-                    Thread.sleep(600)
+                    Thread.sleep(100)
                     branch.close()
                     logs.lines("전사 업체가 오래 멈췄습니다", Level.ERROR)
                 }
@@ -226,7 +233,7 @@ class SonioxBranchTest :
             it("마지막 3초만 새 스트림에 보내고 버린 앞부분을 TRIM 공백으로 한 번 알린다") {
                 val provider = FakeProvider()
                 val listener = RecordingListener()
-                val branch = SonioxBranch(sessionId, 1, provider.client, properties, TranscriptionMetrics(), listener)
+                val branch = branch(provider, listener)
                 (0..59).forEach { branch.frame(it) }
 
                 branch.start()
@@ -239,7 +246,7 @@ class SonioxBranchTest :
             it("가장 새 조각보다 정확히 3초 앞 조각은 남기고 그보다 한 샘플이라도 앞이면 버린다") {
                 val provider = FakeProvider()
                 val listener = RecordingListener()
-                val branch = SonioxBranch(sessionId, 1, provider.client, properties, TranscriptionMetrics(), listener)
+                val branch = branch(provider, listener)
                 branch.offer(0, 0, ByteArray(frameBytes))
                 branch.offer(1, 1, ByteArray(frameBytes))
                 branch.offer(2, 48_001, ByteArray(frameBytes))
@@ -255,7 +262,7 @@ class SonioxBranchTest :
             it("업체에 못 붙은 채 끝나면 줄에 남은 안 보낸 소리를 TRIM 공백으로 알린다") {
                 val provider = FakeProvider().apply { failConnects = Int.MAX_VALUE }
                 val listener = RecordingListener()
-                val branch = SonioxBranch(sessionId, 1, provider.client, properties, TranscriptionMetrics(), listener)
+                val branch = branch(provider, listener)
                 (0..9).forEach { branch.frame(it) }
                 branch.start()
                 eventually { listener.states == listOf(false) }
@@ -272,7 +279,7 @@ class SonioxBranchTest :
             it("줄이 3초를 넘는 즉시 앞을 버리고 TRIM 공백으로 알린다") {
                 val provider = FakeProvider()
                 val listener = RecordingListener()
-                val branch = SonioxBranch(sessionId, 1, provider.client, properties, TranscriptionMetrics(), listener)
+                val branch = branch(provider, listener)
                 branch.start()
                 branch.frame(0)
                 eventually { provider.streams.size == 1 && provider.streams[0].sent.get() == frameBytes.toLong() }
@@ -302,7 +309,7 @@ class SonioxBranchTest :
             it("마지막 응답부터 마지막으로 보낸 곳까지를 UNANSWERED 공백으로 알린다") {
                 val provider = FakeProvider()
                 val listener = RecordingListener()
-                val branch = SonioxBranch(sessionId, 1, provider.client, properties, TranscriptionMetrics(), listener)
+                val branch = branch(provider, listener)
                 branch.start()
                 (0..9).forEach { branch.frame(it) }
                 eventually { provider.streams.size == 1 && provider.streams[0].sent.get() == 10L * frameBytes }
@@ -320,7 +327,7 @@ class SonioxBranchTest :
             it("finish 에 끝내 답이 없으면 시한에 닫고 답하지 않은 꼬리를 UNANSWERED 로 알린다") {
                 val provider = FakeProvider().apply { finishAnswerAfter = null }
                 val listener = RecordingListener()
-                val branch = SonioxBranch(sessionId, 1, provider.client, properties, TranscriptionMetrics(), listener)
+                val branch = branch(provider, listener)
                 branch.start()
                 (0..9).forEach { branch.frame(it) }
                 eventually { provider.streams.size == 1 && provider.streams[0].sent.get() == 10L * frameBytes }
@@ -336,7 +343,7 @@ class SonioxBranchTest :
             it("finish 에 제때 답하면 공백을 남기지 않는다") {
                 val provider = FakeProvider().apply { finishAnswerAfter = Duration.ofMillis(200) }
                 val listener = RecordingListener()
-                val branch = SonioxBranch(sessionId, 1, provider.client, properties, TranscriptionMetrics(), listener)
+                val branch = branch(provider, listener)
                 branch.start()
                 (0..9).forEach { branch.frame(it) }
                 eventually { provider.streams.size == 1 && provider.streams[0].sent.get() == 10L * frameBytes }
@@ -356,15 +363,7 @@ class SonioxBranchTest :
                 MeterCapture().use { meters ->
                     val before = meters.gauge(name)
                     val provider = FakeProvider()
-                    val branch =
-                        SonioxBranch(
-                            sessionId,
-                            1,
-                            provider.client,
-                            properties,
-                            TranscriptionMetrics(),
-                            listener = RecordingListener(),
-                        )
+                    val branch = branch(provider)
                     branch.start()
                     branch.frame(0)
                     eventually { provider.streams.size == 1 && provider.streams[0].sent.get() > 0 }
@@ -377,18 +376,11 @@ class SonioxBranchTest :
             }
 
             it("업체가 끊으면 다시 열기 전까지 빠지고, 붙지 못하면 들지 않는다") {
+                val now = AtomicLong(System.nanoTime())
                 MeterCapture().use { meters ->
                     val before = meters.gauge(name)
                     val provider = FakeProvider()
-                    val branch =
-                        SonioxBranch(
-                            sessionId,
-                            1,
-                            provider.client,
-                            properties,
-                            TranscriptionMetrics(),
-                            listener = RecordingListener(),
-                        )
+                    val branch = branch(provider, nanoTime = now::get)
                     branch.start()
                     branch.frame(0)
                     eventually { provider.streams.size == 1 && provider.streams[0].sent.get() > 0 }
@@ -398,7 +390,12 @@ class SonioxBranchTest :
                     branch.frame(1)
 
                     eventually { meters.gauge(name) == before }
-                    Thread.sleep(300)
+                    // 백오프를 넘겨 다시 여는 시도를 여러 번 돌린다. 못 붙은 시도는 칸을 안 쓴다
+                    repeat(3) {
+                        now.addAndGet(Duration.ofSeconds(30).toNanos())
+                        Thread.sleep(50)
+                    }
+                    io.mockk.verify(atLeast = 3) { provider.client.connect(any(), any(), any()) }
                     meters.gauge(name) shouldBe before
                     branch.close()
                 }
