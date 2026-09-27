@@ -109,6 +109,14 @@ class SonioxBranch(
 
     fun start() = thread.start()
 
+    @Volatile
+    private var finalizeRequested = false
+
+    /** 업체에 여기까지 확정하라고 청한다. 보내기는 이 갈래의 스레드가 조각 사이에 한다 — 소켓은 한 번에 하나만 보낸다. */
+    fun requestFinalize() {
+        finalizeRequested = true
+    }
+
     /** 막지 않는다. 끝내는 중이라 안 받았으면 false. */
     fun offer(chunkSeq: Int, captureSamples: Long, audio: ByteArray, replay: Boolean = false): Boolean {
         if (closing || finishing) return false
@@ -176,6 +184,11 @@ class SonioxBranch(
                 continue
             }
             if (current.answeredAudioBytes() > 0) answered()
+            if (finalizeRequested) {
+                finalizeRequested = false
+                // 못 보내면 드레인이 기다리다 지금까지의 확정으로 자른다
+                runCatching { current.finalize() }
+            }
             // 붙어 있어도 보내기가 밀리면 같은 규칙이다. 보낸 조각 사이에 끼므로 모으지 않고 곧바로 알린다
             trimToCatchUp()
             reportTrimmed()

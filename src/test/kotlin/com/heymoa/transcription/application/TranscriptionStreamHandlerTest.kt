@@ -1943,7 +1943,11 @@ class TranscriptionStreamHandlerTest :
                 ),
             )
 
-            fun endpointWaits(cap: Duration) = periodsShortened.copy(drainSpread = Duration.ZERO, drainEndpoint = cap)
+            fun endpointWaits(cap: Duration) = periodsShortened.copy(
+                drainSpread = Duration.ZERO,
+                drainEndpoint = cap,
+                drainFinalize = Duration.ofMillis(300),
+            )
 
             fun elapsedMs(startedAt: Long) = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
 
@@ -2220,6 +2224,37 @@ class TranscriptionStreamHandlerTest :
                 draining.join(Duration.ofSeconds(10)) shouldBe true
 
                 verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 6_400, 0, "앞말") }
+            }
+
+            fun fin(atMs: Long) = token(SonioxRealtimeTranscriptionEvent.Token.FINALIZE_MARKER, atMs, atMs)
+
+            // 무쉼 판·실제 회의 M1~M4. 쉼 없이 말하면 업체가 확정을 약 5초 늦게 내 그 끝에서 자르면 새 서버가 5초를 몰아 다시
+            // 듣고 앞 문맥은 0 이 되어 첫 말을 틀렸다(「것→한국」). 확정을 청해 받은 끝에서 자르되, 억지로 확정한 마지막 어절은
+            // 반쪽일 수 있어 그 앞에서 자른다
+            it("`<end>` 가 안 오면 업체에 확정을 청하고 받은 끝의 마지막 어절 앞에서 자른다") {
+                val fixture = fixture(waits = endpointWaits(Duration.ofMillis(300)))
+                fixture.attach()
+                every { fixture.connection.finalize() } answers {
+                    fixture.onProvider.captured(
+                        SonioxRealtimeTranscriptionEvent.Tokens(
+                            listOf(token(" 다음", 600, 800), token(" 달", 800, 900), fin(900)),
+                        ),
+                    )
+                }
+                fixture.finishWith(token(" 출시", 900, 1_000))
+                (0..9).forEach { fixture.frame(it) }
+                verify(timeout = 1_000, exactly = 10) { fixture.connection.sendAudio(any()) }
+                fixture.onProvider.captured(
+                    SonioxRealtimeTranscriptionEvent.Tokens(
+                        listOf(token("오늘", 0, 300), token(" 회의는", 300, 600), token(" 다음", 600, 800, false)),
+                    ),
+                )
+
+                fixture.handler.drainAll()
+
+                verify(exactly = 1) { fixture.connection.finalize() }
+                fixture.persistedTexts() shouldContainExactly listOf("오늘 회의는 다음")
+                verify(exactly = 1) { fixture.lifecycle.recordDrainCut(sessionId, 1, 12_800, 0, "오늘 회의는 다음") }
             }
 
             // 자른 자리를 못 남기면 새 서버는 그 뒤를 다시 전사하지 않는다. 그때 옛 서버까지 버리면 글자가 빈다

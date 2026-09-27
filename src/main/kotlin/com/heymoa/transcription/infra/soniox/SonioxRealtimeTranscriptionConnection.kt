@@ -47,6 +47,11 @@ class SonioxRealtimeTranscriptionConnection internal constructor(
         send { webSocket.sendText(KEEPALIVE_MESSAGE, true) }
     }
 
+    /** 여기까지 보낸 소리를 확정하라고 청한다. 업체는 확정 토큰 뒤에 `<fin>` 을 준다. 스트림은 열려 있다. */
+    fun finalize() {
+        send { webSocket.sendText(FINALIZE_MESSAGE, true) }
+    }
+
     /**
      * **스트림을 끝낸다. 빈 frame 이 종료 신호다.**
      *
@@ -68,6 +73,7 @@ class SonioxRealtimeTranscriptionConnection internal constructor(
 
     private companion object {
         const val KEEPALIVE_MESSAGE = """{"type":"keepalive"}"""
+        const val FINALIZE_MESSAGE = """{"type":"finalize"}"""
     }
 
     /**

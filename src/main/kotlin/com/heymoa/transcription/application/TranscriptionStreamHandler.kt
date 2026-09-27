@@ -403,7 +403,8 @@ class TranscriptionStreamHandler(
      * S3 에는 거기서 남고, 업체에는 새 부착이 가장 새 3초만 보내므로 여기서 안 들으면 글자가 빈다.
      */
     fun drainAll() {
-        val budget = waits.drainSpread.plus(waits.drainEndpoint).plus(waits.flush).plus(waits.providerFinish)
+        val budget = waits.drainSpread.plus(waits.drainEndpoint).plus(waits.drainFinalize).plus(waits.flush)
+            .plus(waits.providerFinish)
         if (!draining.compareAndSet(false, true)) {
             drained.await(budget.toMillis(), TimeUnit.MILLISECONDS)
             return
@@ -461,6 +462,8 @@ class TranscriptionStreamHandler(
         val endpointStartedAt = System.nanoTime()
         val atEndpoint = !endpointWait.isZero && attachment.awaitEndpoint(endpointWait)
         val endpointWaitMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - endpointStartedAt)
+        // 드레인 표시 전이라 기다리는 동안 온 소리도 S3 에 간다. 표시 뒤면 그만큼 브라우저에 밀려 새 서버가 몰아 듣는다
+        val finalized = !endpointWait.isZero && !atEndpoint && attachment.finalizeProvider(waits.drainFinalize)
         // 끝날 때까지 맵에 둔다 — 올리는 동안 오는 조각을 받아 업체로 넘겨야 한다
         attachment.draining = true
         val flushStartedAt = System.nanoTime()
@@ -474,7 +477,7 @@ class TranscriptionStreamHandler(
         attachment.emit(event)
         log.info(
             "전사 부착을 다른 서버로 넘깁니다: sessionId={}, epoch={}, ackedThroughSeq={}, flushMs={}, spreadMs={}, " +
-                "atEndpoint={}, endpointWaitMs={}, cutSamples={}, replayFromSamples={}, tailMs={}",
+                "atEndpoint={}, endpointWaitMs={}, finalized={}, cutSamples={}, replayFromSamples={}, tailMs={}",
             attachment.sessionId,
             attachment.epoch,
             attachment.durable?.ackedThroughSeq,
@@ -482,6 +485,7 @@ class TranscriptionStreamHandler(
             spreadMs,
             atEndpoint,
             endpointWaitMs,
+            finalized,
             cutSamples,
             attachment.replayFromSamples,
             attachment.tailMs(cutSamples),
@@ -926,12 +930,24 @@ class TranscriptionStreamHandler(
         private var utteranceStartMs: Long? = null
         private var lastUtteranceStartMs: Long? = null
 
-        /** 최근 확정 토큰(글자, 끝). 자른 자리까지 낸 끝 글자를 다음 부착에 넘긴다. */
-        private val recentFinals = ArrayDeque<Pair<String, Long>>()
+        /** 최근 확정 토큰(글자, 시작, 끝). 자른 자리까지 낸 끝 글자를 다음 부착에 넘긴다. */
+        private val recentFinals = ArrayDeque<Triple<String, Long, Long>>()
 
         /** 드레인이 `<end>` 를 기다리는 동안 온 `<end>` 직전의 [lastFinalEndMs]. 그 뒤로 이미 다음 말이 시작됐을 수 있다. */
         private var endpointCutMs: Long? = null
         private var endpointStartMs: Long? = null
+
+        /**
+         * `<end>` 가 안 와 확정을 청했을 때 `<fin>` 이 정한 자를 자리와 그 뒤 어절의 시작, 그 발화의 시작. 억지로 확정한 마지막
+         * 어절은 반쪽일 수 있어 그 앞에서 자른다. [finalized] 가 걸려 있는 동안만 정한다.
+         */
+        private var finalizeCutMs: Long? = null
+        private var finalizeNextStartMs: Long? = null
+        private var finalizeStartMs: Long? = null
+        private var finalized: CountDownLatch? = null
+
+        /** 확정을 청한 뒤 자르기 전까지 끝난 발화는 [heldBeforeCut] 에 든다. 마지막 어절을 뗄 수 있어야 한다. */
+        private var holdForCut = false
 
         /** [endpointCutMs] 뒤에 온 확정 토큰 중 가장 이른 시작. 다음 말의 머리다. */
         private var afterEndpointStartMs: Long? = null
@@ -1277,6 +1293,8 @@ class TranscriptionStreamHandler(
             // 잠근 채 정하고 남긴다. 그 사이 온 확정이 옛 부착에도 남고 새 부착도 다시 들으면 두 번 적힌다
             val samples = decideCut()
             endpointCutMs = null
+            holdForCut = false
+            finalized = null
             heldBeforeCut.forEach(::persist)
             heldBeforeCut.clear()
             samples
@@ -1286,20 +1304,27 @@ class TranscriptionStreamHandler(
             if (durable == null) return null
             val origin = captureOriginSamples ?: return null
             val endpointEnd = endpointCutMs
-            val end = endpointEnd ?: lastFinalEndMs ?: return null
-            val start = if (endpointEnd != null) endpointStartMs else utteranceStartMs ?: lastUtteranceStartMs
+            val finalizeEnd = finalizeCutMs.takeIf { endpointEnd == null }
+            val end = endpointEnd ?: finalizeEnd ?: lastFinalEndMs ?: return null
+            val start = when {
+                endpointEnd != null -> endpointStartMs
+                finalizeEnd != null -> finalizeStartMs
+                else -> utteranceStartMs ?: lastUtteranceStartMs
+            }
             val fromMs = maxOf(end - MAX_CONTEXT_MS, start ?: Long.MIN_VALUE)
             fun samplesOf(ms: Long) =
                 origin + MeetingAxis.toCaptureSamples(ms, CaptureContract.SAMPLE_RATE, noteOffsetMs)
             val cutSamples = samplesOf(end)
             if (captureEndSamples - cutSamples > MAX_REPLAY_SAMPLES) return null
             val fromSamples = samplesOf(fromMs)
-            val tail = recentFinals.filter { it.second <= end }.joinToString("") { it.first }.takeLast(CUT_TAIL_CHARS)
+            val tail = recentFinals.filter { it.third <= end }.joinToString("") { it.first }.takeLast(CUT_TAIL_CHARS)
             if (!recordCut(cutSamples, fromSamples, tail.ifEmpty { null })) return null
             replayFromSamples = fromSamples
             frozen = true
             // `<end>` 뒤에 이미 온 다음 말만 거른다. `<end>` 앞 확정은 E 에 길이 0 으로 찍힌 끝 음절까지 전부 남긴다
             if (endpointEnd != null) cutMs = afterEndpointStartMs
+            // 억지로 확정한 마지막 어절은 새 서버가 앞 문맥과 함께 다시 듣는다
+            if (finalizeEnd != null) cutMs = finalizeNextStartMs
             return cutSamples
         }
 
@@ -1334,6 +1359,10 @@ class TranscriptionStreamHandler(
                     utteranceStartMs = null
                     continue
                 }
+                if (token.isFinalizeMarker) {
+                    noteFinalized()
+                    continue
+                }
                 if (token.isMarker || !token.isFinal) continue
                 val startMs = toMeetingMs(token.startMs)
                 // 비확정은 업체가 E 뒤 말끝 소리를 다시 짐작한 것일 수 있다(재현기 판). 확정만 다음 말 머리로 본다
@@ -1341,11 +1370,36 @@ class TranscriptionStreamHandler(
                 if (utteranceStartMs == null) utteranceStartMs = startMs
                 lastFinalEndMs = spanEndMs(token, toMeetingMs)
                 // `<end>` 뒤 말은 옛 서버가 안 남긴다. 끝 글자에 들면 새 서버가 다시 들은 그 말을 뗀다
-                if (endpointCutMs == null) {
-                    recentFinals.addLast(token.text to spanEndMs(token, toMeetingMs))
+                if (endpointCutMs == null && finalizeCutMs == null) {
+                    recentFinals.addLast(Triple(token.text, startMs, spanEndMs(token, toMeetingMs)))
                     if (recentFinals.size > CUT_TAIL_CHARS) recentFinals.removeFirst()
                 }
             }
+        }
+
+        private fun noteFinalized() {
+            val latch = finalized ?: return
+            if (endpointCutMs != null || finalizeCutMs != null) return
+            val lastWord = recentFinals.indexOfLast { it.first.firstOrNull()?.isWhitespace() == true }
+            if (lastWord >= 1) {
+                finalizeCutMs = recentFinals[lastWord - 1].third
+                finalizeNextStartMs = recentFinals[lastWord].second
+            } else {
+                finalizeCutMs = lastFinalEndMs
+            }
+            finalizeStartMs = utteranceStartMs ?: lastUtteranceStartMs
+            latch.countDown()
+        }
+
+        /** 업체에 여기까지 확정하라고 청하고 `<fin>` 을 [timeout] 까지 기다린다. */
+        fun finalizeProvider(timeout: Duration): Boolean {
+            val latch = CountDownLatch(1)
+            branch.lock.withLock {
+                finalized = latch
+                holdForCut = true
+            }
+            branch.requestFinalize()
+            return latch.await(timeout.toMillis(), TimeUnit.MILLISECONDS)
         }
 
         fun resolveOriginIfPending() {
@@ -1606,7 +1660,7 @@ class TranscriptionStreamHandler(
         }
 
         private fun persist(completed: UtteranceAccumulator.Utterance) {
-            if (endpointCutMs != null && !frozen) {
+            if ((endpointCutMs != null || holdForCut) && !frozen) {
                 heldBeforeCut += completed
                 return
             }
@@ -1804,6 +1858,11 @@ data class TranscriptionWaits(
      * 약 55초 먼저 시작한다. 컨텍스트 종료로만 알면 graceful shutdown(최대 20초)과 더해 stopTimeout 30초를 넘을 수 있다.
      */
     val drainEndpoint: Duration = Duration.ofSeconds(6),
+    /**
+     * `<end>` 가 [drainEndpoint] 안에 안 오면 업체에 여기까지 확정하라고 청하고 `<fin>` 을 기다리는 상한(APP-728). 쉼 없이
+     * 말하면 업체가 확정을 약 5초 늦게 낸다. 안 오면 지금까지의 확정 끝에서 자른다.
+     */
+    val drainFinalize: Duration = Duration.ofMillis(1_500),
     /**
      * 드레인이 자른 뒤를 다시 전사하려고 S3 에서 꺼내는 상한(APP-728). 넘으면 다시 전사하지 않고 붙는다 — 그동안 받은 조각은
      * 업체로 안 가고 든다.
