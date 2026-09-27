@@ -89,7 +89,7 @@ class AssembleDiarizationJobService(
         val assembledAt = clock.instant()
 
         encoder.encode(
-            feed = { pcm -> MergedAudioAssembler(source).assemble(plan, pcm) },
+            feed = { pcm -> MergedAudioAssembler(source, properties.assemblePrefetch).assemble(plan, pcm) },
             use = { flac -> store.upload(key, flac) },
         )
         if (!state.recordMerged(claimed.jobId, claimed.owner, key, samples)) {

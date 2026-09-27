@@ -25,8 +25,15 @@ data class DiarizationProperties(
      * **조립 최장 시간보다 넉넉해야 한다** — 짧으면 멀쩡히 돌고 있는 조립을 둘이 하게 된다.
      */
     val leaseDuration: Duration,
+    /** 합본 조립이 미리 받아 두는 조각 수 (APP-733). 곧 동시 GET 수다. */
+    val assemblePrefetch: Int,
     val watchdog: WatchdogProperties,
 ) {
+    init {
+        // S3 client 연결 풀 기본 상한이 50 이다. 넘기면 남는 GET 은 연결을 기다리다 타임아웃으로 죽는다
+        require(assemblePrefetch in 1..50) { "diarization.assemble-prefetch 는 1..50 이어야 합니다: $assemblePrefetch" }
+    }
+
     data class PyannoteProperties(
         /** **비면 조립을 시작하지 않는다.** 조립까지 하고 제출에서 실패하면 디스크만 쓰고 아무것도 안 남는다. */
         val apiKey: String,
