@@ -79,10 +79,12 @@ dependencies {
     implementation("org.flywaydb:flyway-database-postgresql")
     implementation("org.springframework.boot:spring-boot-starter-data-redis")
 
-    // ── AWS (S3 · SES · SQS) ─────────────────────────────────────────────────────
+    // ── AWS (S3 · SES · SQS · ECS) ───────────────────────────────────────────────
     implementation(platform("software.amazon.awssdk:bom:$awsSdkVersion"))
     implementation("software.amazon.awssdk:s3")
     implementation("software.amazon.awssdk:sesv2")
+    // 태스크가 내려가는지를 제어면에 묻는다 — 메타데이터는 SIGTERM 무렵에야 안다
+    implementation("software.amazon.awssdk:ecs")
     implementation(platform("io.awspring.cloud:spring-cloud-aws-dependencies:$springCloudAwsVersion"))
     implementation("io.awspring.cloud:spring-cloud-aws-starter-sqs")
 

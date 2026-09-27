@@ -97,7 +97,7 @@ class TranscriptionStreamHandler(
         report: ReconnectReport = ReconnectReport.INITIAL,
     ) {
         if (draining.get()) {
-            sink.emit(reattach())
+            sink.emit(reattach(maxDelayMs = BOUNCE_JITTER_MILLIS))
             sink.close()
             return
         }
@@ -243,7 +243,7 @@ class TranscriptionStreamHandler(
                 finalChunkSeq,
                 attachment.durable?.ackedThroughSeq,
             )
-            attachment.emit(reattach(STORE_INCOMPLETE_REASON))
+            attachment.emit(reattach(STORE_INCOMPLETE_REASON, REATTACH_JITTER_MILLIS))
             attachment.sink.close()
             return
         }
@@ -362,8 +362,11 @@ class TranscriptionStreamHandler(
     }
 
     /**
-     * 이 서버가 내려간다. 부착마다 남은 소리를 올리고 행을 남긴 뒤 흩뿌린 [TranscriptionStreamEvent.Reattach] 를
-     * 보내 다른 서버로 옮기게 하고 닫는다. 세션은 안 끝낸다. 한 번만 돈다.
+     * 이 서버가 내려간다. 부착마다 남은 소리를 올리고 행을 남긴 뒤 [TranscriptionStreamEvent.Reattach] 를 보내 다른
+     * 서버로 옮기게 하고 닫는다. 세션은 안 끝낸다. 한 번만 돈다.
+     *
+     * **흩는 것은 여기서, 소켓을 살린 채 한다.** 부착들이 [DRAIN_SPREAD] 안에서 차례로 옮겨 새 서버로 한꺼번에 몰리지 않는다.
+     * 브라우저에게 기다리라고 하면 소켓을 버린 채 기다려 끊김이 실시간 복구 창(3초)을 넘고 그만큼 글자가 빈다.
      *
      * 올리는 동안 들어온 조각은 S3 로 안 가고 옛 업체 갈래에만 간다(D-12) — 브라우저가 새 부착에 다시 보내므로
      * S3 에는 거기서 남고, 업체에는 새 부착이 가장 새 3초만 보내므로 여기서 안 들으면 글자가 빈다.
@@ -373,13 +376,15 @@ class TranscriptionStreamHandler(
         val all = attachments.values.toList()
         val startedAt = System.nanoTime()
         log.info("서버가 내려가 전사 부착을 옮깁니다: attachments={}", all.size)
-        all.forEach { it.draining = true }
-        val results = ConcurrentHashMap.newKeySet<Pair<Long, Int>>()
-        all.map { attachment ->
+        val results = ConcurrentHashMap.newKeySet<Pair<Long, Long>>()
+        val deadline = startedAt + DRAIN_SPREAD.plus(FLUSH_TIMEOUT).plus(PROVIDER_FINISH_TIMEOUT).toNanos()
+        all.mapIndexed { index, attachment ->
+            val spreadMs = DRAIN_SPREAD.toMillis() * index / all.size
             Thread.ofVirtual().name("transcription-drain-${attachment.sessionId}").start {
-                drain(attachment)?.let(results::add)
+                Thread.sleep(spreadMs)
+                drain(attachment, spreadMs)?.let(results::add)
             }
-        }.forEach { it.join(FLUSH_TIMEOUT.plus(PROVIDER_FINISH_TIMEOUT)) }
+        }.forEach { it.join(Duration.ofNanos((deadline - System.nanoTime()).coerceAtLeast(1))) }
         audioIngestHandler.retryPendingRows()
         flushOrphans()
         val lost = orphans.sumOf { it.pendingUtteranceCount() }
@@ -388,7 +393,7 @@ class TranscriptionStreamHandler(
             log.error("서버가 내려가 못 쓴 발화를 잃습니다: orphans={}, pendingUtterances={}", orphans.size, lost)
         }
         log.info(
-            "전사 부착 옮기기 끝: attachments={}, elapsedMs={}, flushMs={}, reattachDelayMs={}, providerFinishMs={}",
+            "전사 부착 옮기기 끝: attachments={}, elapsedMs={}, flushMs={}, spreadMs={}, providerFinishMs={}",
             all.size,
             TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt),
             results.maxOfOrNull { it.first },
@@ -397,8 +402,8 @@ class TranscriptionStreamHandler(
         )
     }
 
-    /** 부착 하나를 옮긴다. 올린 시간과 흩뿌린 지연을 돌려준다. 다른 길이 먼저 끝냈으면 null. */
-    private fun drain(attachment: Attachment): Pair<Long, Int>? {
+    /** 부착 하나를 옮긴다. 올린 시간과 차례를 기다린 시간을 돌려준다. 다른 길이 먼저 끝냈으면 null. */
+    private fun drain(attachment: Attachment, spreadMs: Long = 0): Pair<Long, Long>? {
         // 끝날 때까지 맵에 둔다 — 올리는 동안 오는 조각을 받아 업체로 넘겨야 한다
         attachment.draining = true
         if (!attachment.claim()) return null
@@ -410,12 +415,12 @@ class TranscriptionStreamHandler(
         val event = reattach()
         attachment.emit(event)
         log.info(
-            "전사 부착을 다른 서버로 넘깁니다: sessionId={}, epoch={}, ackedThroughSeq={}, flushMs={}, delayMs={}",
+            "전사 부착을 다른 서버로 넘깁니다: sessionId={}, epoch={}, ackedThroughSeq={}, flushMs={}, spreadMs={}",
             attachment.sessionId,
             attachment.epoch,
             attachment.durable?.ackedThroughSeq,
             flushedMs,
-            event.delayMs,
+            spreadMs,
         )
         // 브라우저는 reattach 를 받자마자 이 소켓을 버린다. 그 뒤로 올 조각이 없으니 여기서 마무리한다
         attachment.finishProvider()
@@ -423,11 +428,11 @@ class TranscriptionStreamHandler(
         attachment.flushPendingUtterances()
         attachment.sink.close()
         ended(attachment, EndCause.DRAIN)
-        return flushedMs to event.delayMs
+        return flushedMs to spreadMs
     }
 
-    private fun reattach(reason: String = REATTACH_REASON) = TranscriptionStreamEvent.Reattach(
-        delayMs = ThreadLocalRandom.current().nextInt(REATTACH_JITTER_MILLIS + 1),
+    private fun reattach(reason: String = REATTACH_REASON, maxDelayMs: Int = 0) = TranscriptionStreamEvent.Reattach(
+        delayMs = ThreadLocalRandom.current().nextInt(maxDelayMs + 1),
         reason = reason,
     )
 
@@ -754,7 +759,7 @@ class TranscriptionStreamHandler(
                 properties.audio.bufferLimit.toBytes(),
                 onAck = { emit(TranscriptionStreamEvent.Ack(it)) },
                 onOverflow = {
-                    emit(reattach(BUFFER_FULL_REASON))
+                    emit(reattach(BUFFER_FULL_REASON, REATTACH_JITTER_MILLIS))
                     // 서버가 닫은 소켓은 연결 해제 이벤트가 이 부착을 못 찾는다. 스스로 떼야 리스를 더 안 민다
                     release(this, EndCause.BUFFER_FULL)
                     sink.close()
@@ -1129,8 +1134,17 @@ class TranscriptionStreamHandler(
          */
         val PROVIDER_FINISH_TIMEOUT: Duration = Duration.ofSeconds(3)
 
-        /** 한 서버의 브라우저가 한꺼번에 몰리지 않게 흩뿌린다. */
+        /** 저장이 덜 끝났거나 버퍼가 찬 부착을 다시 붙게 할 때, 한 서버의 브라우저가 한꺼번에 몰리지 않게 흩뿌린다. */
         const val REATTACH_JITTER_MILLIS = 3_000
+
+        /**
+         * 드레인에서 부착들이 차례로 옮기는 폭. ALB 가 소켓을 끊기 약 60초 전에 시작하므로(qa.md 「드레인 신호 실측」) 넉넉하다.
+         * ponytail: 부착 수와 무관한 고정 폭이다. 태스크당 수백 부착이면 새 서버의 부착 처리량을 재고 늘린다.
+         */
+        val DRAIN_SPREAD: Duration = Duration.ofSeconds(3)
+
+        /** 드레인 중인 서버가 새 부착을 돌려보낼 때. ALB 가 아직 이 태스크로 보내는 몇 초 동안 같은 곳을 연달아 두드리지 않게. */
+        const val BOUNCE_JITTER_MILLIS = 500
         const val REATTACH_REASON = "SERVER_DRAINING"
         const val BUFFER_FULL_REASON = "BUFFER_FULL"
         const val STORE_INCOMPLETE_REASON = "STORE_INCOMPLETE"
