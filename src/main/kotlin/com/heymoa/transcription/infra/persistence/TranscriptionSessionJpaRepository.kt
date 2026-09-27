@@ -44,18 +44,19 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
     @Modifying
     @Query(
         value = "update transcription_sessions set handover_from_epoch = :epoch, handover_cut_ms = null, " +
-            "handover_tail = null, handover_heard_ms = null where id = :id and owner_epoch = :epoch and status = 'ACTIVE'",
+            "handover_tail = null, handover_cut_at_end = null, handover_heard_ms = null, handover_to_epoch = null " +
+            "where id = :id and owner_epoch = :epoch and status = 'ACTIVE'",
         nativeQuery = true,
     )
     fun openHandover(id: String, epoch: Int): Int
 
     @Modifying
     @Query(
-        value = "update transcription_sessions set handover_cut_ms = :cutMs, handover_tail = :tail " +
-            "where id = :id and handover_from_epoch = :fromEpoch",
+        value = "update transcription_sessions set handover_cut_ms = :cutMs, handover_tail = :tail, " +
+            "handover_cut_at_end = :atEnd where id = :id and handover_from_epoch = :fromEpoch",
         nativeQuery = true,
     )
-    fun closeHandover(id: String, fromEpoch: Int, cutMs: Long, tail: String): Int
+    fun closeHandover(id: String, fromEpoch: Int, cutMs: Long, tail: String, atEnd: Boolean): Int
 
     @Modifying
     @Query(
@@ -76,10 +77,11 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
 
     @Modifying
     @Query(
-        value = "update transcription_sessions set handover_heard_ms = null where id = :id and handover_cut_ms is null",
+        value = "update transcription_sessions set handover_to_epoch = :epoch, handover_heard_ms = null " +
+            "where id = :id and handover_cut_ms is null",
         nativeQuery = true,
     )
-    fun clearHandoverHeard(id: String): Int
+    fun acceptHandover(id: String, epoch: Int): Int
 
     @Query("select s.captureOriginSamples from TranscriptionSession s where s.id = :id")
     fun findCaptureOriginSamples(id: String): Long?

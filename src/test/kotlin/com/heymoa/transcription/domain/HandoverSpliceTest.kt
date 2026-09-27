@@ -19,7 +19,12 @@ class HandoverSpliceTest :
                     t("다.", 46_020, 46_020), t(" 1", 47_160), t("0", 47_220), t("번", 47_220), end(),
                 )
 
-                val splice = HandoverSplice.startIndex(tokens, cutMs = 45_600, tail = "대기열에서 오래 기다린 탓으로 보입니다.")
+                val splice = HandoverSplice.startIndex(
+                    tokens,
+                    cutMs = 45_600,
+                    tail = "대기열에서 오래 기다린 탓으로 보입니다.",
+                    atEnd = true,
+                )
 
                 tokens.from(splice.startIndex) shouldBe " 10번"
                 splice.rule shouldBe HandoverSplice.Rule.ALIGN
@@ -37,7 +42,7 @@ class HandoverSpliceTest :
                     t(" 그게", 10_800),
                 )
 
-                val splice = HandoverSplice.startIndex(tokens, cutMs = 10_000, tail = "API 사용량이 뭐 50회.")
+                val splice = HandoverSplice.startIndex(tokens, cutMs = 10_000, tail = "API 사용량이 뭐 50회.", atEnd = true)
 
                 tokens.from(splice.startIndex) shouldBe " 50회면 그게"
             }
@@ -45,7 +50,7 @@ class HandoverSpliceTest :
             it("끝 글자가 안 맞으면 자른 자리 0.6초 안의 새 스트림 발화 끝 뒤부터 잇는다") {
                 val tokens = listOf(t(" 가나", 4_000), t("다.", 4_900, 4_900), end(), t(" 라마", 5_200))
 
-                val splice = HandoverSplice.startIndex(tokens, cutMs = 5_000, tail = "전혀 다른 말입니다.")
+                val splice = HandoverSplice.startIndex(tokens, cutMs = 5_000, tail = "전혀 다른 말입니다.", atEnd = true)
 
                 tokens.from(splice.startIndex) shouldBe " 라마"
                 splice.rule shouldBe HandoverSplice.Rule.END
@@ -56,7 +61,7 @@ class HandoverSpliceTest :
             it("자른 자리 뒤에 시작한 다른 발화의 끝은 발화 끝 규칙으로 버리지 않는다") {
                 val tokens = listOf(t(" 맞", 10_060), t("아요.", 10_300, 10_400), end(), t(" 다음", 11_000))
 
-                val splice = HandoverSplice.startIndex(tokens, cutMs = 10_000, tail = "네.")
+                val splice = HandoverSplice.startIndex(tokens, cutMs = 10_000, tail = "네.", atEnd = true)
 
                 tokens.from(splice.startIndex) shouldBe " 맞아요. 다음"
             }
@@ -64,7 +69,7 @@ class HandoverSpliceTest :
             it("자른 자리 뒤로 밀려 찍힌 짧은 옛 끝 발화는 발화 끝 규칙으로 버린다") {
                 val tokens = listOf(t(" 네.", 10_050, 10_150), end(), t(" 다음", 11_000))
 
-                val splice = HandoverSplice.startIndex(tokens, cutMs = 10_000, tail = "알겠습니다. 네.")
+                val splice = HandoverSplice.startIndex(tokens, cutMs = 10_000, tail = "알겠습니다. 네.", atEnd = true)
 
                 tokens.from(splice.startIndex) shouldBe " 다음"
                 splice.rule shouldBe HandoverSplice.Rule.END
@@ -73,7 +78,7 @@ class HandoverSpliceTest :
             it("둘 다 없으면 시각으로 자르고 옛 끝 글자와 겹친 머리를 뗀다") {
                 val tokens = listOf(t(" 오", 2_600), t("늘", 2_700), t("니", 3_050), t("다", 3_100), t(" 다음", 3_500))
 
-                val splice = HandoverSplice.startIndex(tokens, cutMs = 3_000, tail = "확인했습니다")
+                val splice = HandoverSplice.startIndex(tokens, cutMs = 3_000, tail = "확인했습니다", atEnd = true)
 
                 tokens.from(splice.startIndex) shouldBe " 다음"
                 splice.rule shouldBe HandoverSplice.Rule.TIME
@@ -82,7 +87,7 @@ class HandoverSpliceTest :
             it("맞는 글자가 없으면 한 글자도 떼지 않는다") {
                 val tokens = listOf(t(" 새", 3_050), t(" 말", 3_200))
 
-                val splice = HandoverSplice.startIndex(tokens, cutMs = 3_000, tail = "확인했습니다")
+                val splice = HandoverSplice.startIndex(tokens, cutMs = 3_000, tail = "확인했습니다", atEnd = true)
 
                 tokens.from(splice.startIndex) shouldBe " 새 말"
             }
@@ -99,7 +104,7 @@ class HandoverSpliceTest :
                         t(" 자가", 174_000),
                     )
 
-                val splice = HandoverSplice.startIndex(tokens, cutMs = 173_640, tail = "원래 발언을 연결하고, 사용.")
+                val splice = HandoverSplice.startIndex(tokens, cutMs = 173_640, tail = "원래 발언을 연결하고, 사용.", atEnd = true)
 
                 tokens.drop(splice.startIndex).first().text shouldBe " 자가"
             }
@@ -121,6 +126,20 @@ class HandoverSpliceTest :
                 val tokens = listOf(t("볼", 299_360, 299_400), t("게요.", 299_400, 299_420), end())
 
                 HandoverSplice.settled(tokens, cutMs = 298_900) shouldBe true
+            }
+
+            // astra 적대 리뷰(APP-728 4회차) P1. 상한에서 옛 스트림은 「오늘」만 내고 「취소」를 새 스트림에 넘겼는데, 새 스트림의 발화
+            // 끝이 자른 자리 0.6초 안이라 발화 끝 규칙이 「취소」까지 버렸다. 업체는 답했으니 공백도 안 남는다
+            it("옛 스트림이 발화 가운데서 잘랐으면 넘긴 어절을 발화 끝 규칙으로 버리지 않는다") {
+                val old = UtteranceAccumulator()
+                old.accept(listOf(t(" 오늘", 9_600, 9_900), t(" 취소", 10_000, 10_300))) { it }
+                val (utterance, cutMs) = old.cutBeforeLastWord({ it }, notBeforeMs = 5_000)
+                val tokens = listOf(t(" 오늘", 9_600, 9_900), t(" 취소", 10_000, 10_300), end())
+
+                val splice =
+                    HandoverSplice.startIndex(tokens, checkNotNull(cutMs), checkNotNull(utterance).text, atEnd = false)
+
+                utterance.text + tokens.from(splice.startIndex) shouldBe "오늘 취소"
             }
         }
     })

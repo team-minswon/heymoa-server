@@ -109,6 +109,16 @@ class TranscriptionSession private constructor(
     var handoverTail: String? = null
         protected set
 
+    /** 옛 스트림이 발화 끝에서 잘랐다. 아니면 그 발화의 나머지는 새 스트림 몫이다. */
+    @Column(insertable = false, updatable = false)
+    var handoverCutAtEnd: Boolean? = null
+        protected set
+
+    /** 넘기기를 넘겨받은 에포크. 겹치기를 아는 서버만 적는다 — 이것이 주인과 다르면 옛 스트림은 겹치지 않고 끝낸다. */
+    @Column(insertable = false, updatable = false)
+    var handoverToEpoch: Int? = null
+        protected set
+
     /** 넘겨받는 새 스트림이 들은 끝(회의 축). 옛 스트림은 이것이 발화 끝을 따라왔을 때만 자른다. */
     @Column(insertable = false, updatable = false)
     var handoverHeardMs: Long? = null
@@ -187,6 +197,9 @@ class TranscriptionSession private constructor(
         TranscriptionSessionStatus.ACTIVE -> leaseHeld(now)
         else -> false
     }
+
+    /** 지금 주인이 넘기기를 넘겨받았다고 적었다(APP-728). */
+    fun acceptedHandover(): Boolean = handoverToEpoch == ownerEpoch
 
     /** 새 부착이 이긴다. 옛 주인이 살았든 죽었든 즉시다. */
     fun attach(clientInstanceId: String?, now: Instant) {

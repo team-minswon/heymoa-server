@@ -79,11 +79,11 @@ class TranscriptionSessionLifecycleHandlerIT(
         assertThat(handler.handoverCut(sessionId, 2)).isNull()
 
         val attached = handler.attach(userId, sessionId, null)
-        handler.closeHandover(sessionId, 2, cutMs = 45_600, tail = "보입니다.")
+        handler.closeHandover(sessionId, 2, cutMs = 45_600, tail = "보입니다.", atEnd = true)
 
         assertThat(attached.epoch).isEqualTo(3)
         assertThat(attached.handoverFromEpoch).isEqualTo(2)
-        assertThat(handler.handoverCut(sessionId, 2)).isEqualTo(HandoverCut(45_600, "보입니다."))
+        assertThat(handler.handoverCut(sessionId, 2)).isEqualTo(HandoverCut(45_600, "보입니다.", atEnd = true))
         assertThat(handler.handoverCut(sessionId, 1)).isNull()
         assertThat(handler.attach(userId, sessionId, null).handoverFromEpoch).isNull()
     }
@@ -117,6 +117,28 @@ class TranscriptionSessionLifecycleHandlerIT(
         assertThat(handler.attach(userId, sessionId, null).handoverFromEpoch).isNull()
         assertThat(handler.openHandover(sessionId, 4)).isTrue()
         assertThat(handler.handoverHeard(sessionId, 4)).isNull()
+    }
+
+    // astra 적대 리뷰(APP-728 4회차) P2. 겹치기를 모르는 서버도 에포크를 올린다. 넘겨받았다는 표시는 겹치기를 아는 부착만 적는다
+    @Test
+    fun `넘겨받았다는 표시는 겹치기를 아는 부착만 적고, 모르는 서버가 주인이 되면 넘겨받지 않은 것이고 들은 끝도 안 읽힌다`() {
+        val fixture = saveStartedFixture()
+        val userId = requireNotNull(fixture.user.id)
+        val session = saveActiveSession(fixture.note, ownerId = userId, attachedEpochs = 1)
+        val sessionId = requireNotNull(session.id)
+        assertThat(handler.openHandover(sessionId, 1)).isTrue()
+        assertThat(handler.handoverAccepted(sessionId, 1)).isFalse()
+
+        val second = handler.attach(userId, sessionId, null)
+        handler.recordHandoverHeard(sessionId, 1, second.epoch, 5_000)
+        assertThat(handler.handoverAccepted(sessionId, 1)).isTrue()
+
+        val legacy = findSession(session)
+        legacy.attach(null, clock.instant())
+        sessionJpaRepository.saveAndFlush(legacy)
+
+        assertThat(handler.handoverAccepted(sessionId, 1)).isFalse()
+        assertThat(handler.handoverHeard(sessionId, 1)).isNull()
     }
 
     // codex 적대적 리뷰 2차 P2: 프로토콜 오류로 끝나는 옛 부착이 주인 확인 뒤 봉인까지 가는 사이 새 부착이 붙으면, 옛 부착이

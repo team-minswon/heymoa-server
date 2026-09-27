@@ -561,8 +561,13 @@ class TranscriptionStreamHandler(
             out,
             minOf(reattachedAt + waits.handoverAttach.toNanos(), lastCutAt - waits.handoverContext.toNanos()),
         )
+        // 겹치기를 모르는 서버(롤백·섞인 배포)도 에포크를 올린다. 확정을 안 들어 겹치는 동안 둘이 같은 말을 적으므로 곧바로 끝낸다
+        val accepted = succeeded &&
+            runCatching {
+                lifecycleHandler.handoverAccepted(attachment.sessionId, attachment.epoch)
+            }.getOrDefault(false)
         val overlapStartedAt = System.nanoTime()
-        if (succeeded) {
+        if (accepted) {
             attachment.beginOverlap(waits.handoverContext)
             val capAt = minOf(overlapStartedAt + waits.handoverCap.toNanos(), lastCutAt)
             while (!out.socketClosed && System.nanoTime() < capAt) {
@@ -575,7 +580,7 @@ class TranscriptionStreamHandler(
         val how = when {
             out.cutMs != null -> "endpoint"
 
-            succeeded && !out.socketClosed && attachment.successorKeepsUp() -> {
+            accepted && !out.socketClosed && attachment.successorKeepsUp() -> {
                 attachment.cutAtCap()
                 "cap"
             }
@@ -583,14 +588,39 @@ class TranscriptionStreamHandler(
             else -> {
                 attachment.finishProvider()
                 attachment.cutAtEnd()
-                // 새 스트림이 멈췄거나, 조용해서 따라온 것을 못 봤다
-                if (succeeded && !out.socketClosed) "unheard" else "end"
+                when {
+                    !succeeded || out.socketClosed -> "end"
+
+                    !accepted -> "legacy"
+
+                    // 새 스트림이 멈췄거나, 조용해서 따라온 것을 못 봤다
+                    else -> "unheard"
+                }
             }
         }
         val cutMs = checkNotNull(out.cutMs)
-        runCatching { lifecycleHandler.closeHandover(attachment.sessionId, attachment.epoch, cutMs, attachment.tail()) }
-            .onFailure {
-                // 새 부착은 상한까지 기다린 뒤 든 것을 다 낸다. 겹친 말은 저장이 시간으로 뺀다
+        // 자른 자리까지 저장했을 때만 남긴다. 못 저장한 발화를 두고 남기면 새 부착이 그 말을 옛 스트림 몫으로 버리고, 옛 서버가 줄에 둔
+        // 채 내려가면 아무도 안 적는다. 안 남기면 새 부착은 기다리다 가장 늦게 저장된 발화에서 잇는다
+        attachment.flushPendingUtterances()
+        val unsaved = attachment.pendingUtteranceCount()
+        if (unsaved > 0) {
+            log.warn(
+                "겹친 옛 스트림의 자른 자리 앞 발화를 못 저장해 자른 자리를 안 남깁니다: sessionId={}, epoch={}, unsaved={}",
+                attachment.sessionId,
+                attachment.epoch,
+                unsaved,
+            )
+        } else {
+            runCatching {
+                lifecycleHandler.closeHandover(
+                    attachment.sessionId,
+                    attachment.epoch,
+                    cutMs,
+                    attachment.tail(),
+                    how == "endpoint",
+                )
+            }.onFailure {
+                // 새 부착은 기다리다 가장 늦게 저장된 발화에서 잇는다
                 log.warn(
                     "겹친 옛 스트림의 자른 자리를 못 남겼습니다: sessionId={}, epoch={}, exception={}",
                     attachment.sessionId,
@@ -598,6 +628,7 @@ class TranscriptionStreamHandler(
                     it.javaClass.simpleName,
                 )
             }
+        }
         log.info(
             "겹친 옛 스트림을 잘랐습니다: sessionId={}, epoch={}, cutMs={}, cause={}, successor={}, successorHeardMs={}, " +
                 "overlapMs={}, reattachToCutMs={}",
@@ -1482,7 +1513,9 @@ class TranscriptionStreamHandler(
                     val expired = branch.lock.withLock { incoming.cut == null } && System.nanoTime() > deadline
                     if (expired) lastTranscribed()?.let(incoming::cutKnown)
                     val released = branch.lock.withLock {
-                        incoming.release(force = expired || (incoming.cut != null && incoming.streamOver))
+                        // 대신 쓸 이음매도 없으면 다 낸다. 있으면 그 이음매로 새 스트림이 너머를 확정하기를 기다린다
+                        val cut = incoming.cut
+                        incoming.release(force = if (cut == null) expired else incoming.streamOver)
                         incoming.released
                     }
                     if (expired) runCatching { lifecycleHandler.abandonHandover(sessionId, incoming.fromEpoch) }
@@ -1531,7 +1564,6 @@ class TranscriptionStreamHandler(
 
             @Volatile
             var released = false
-            private var cutKnownAtNanos = 0L
 
             /** 지금 스트림이 처음 답한 자리. 스트림이 끊기면 지운다. */
             private var streamFromMs: Long? = null
@@ -1580,7 +1612,7 @@ class TranscriptionStreamHandler(
              */
             private fun show(pending: List<SonioxRealtimeTranscriptionEvent.Token>) {
                 val cut = cut ?: return
-                val shown = held.drop(HandoverSplice.startIndex(held, cut.cutMs, cut.tail).startIndex)
+                val shown = held.drop(HandoverSplice.startIndex(held, cut.cutMs, cut.tail, cut.atEnd).startIndex)
                 val current = shown.drop(shown.indexOfLast { it.isMarker } + 1)
                 val confirmedText = current.joinToString("") { it.text }.trimStart()
                 val pendingText = pending.joinToString("") { it.text }
@@ -1591,7 +1623,6 @@ class TranscriptionStreamHandler(
                 branch.lock.withLock {
                     if (this.cut != null) return
                     this.cut = cut
-                    cutKnownAtNanos = System.nanoTime()
                 }
                 gapsFrom(cut.cutMs)
             }
@@ -1616,20 +1647,17 @@ class TranscriptionStreamHandler(
             }
 
             /**
-             * 새 스트림이 이음매가 걸린 구간을 다 확정했거나([HandoverSplice.settled]) [TranscriptionWaits.handoverSettle] 이
-             * 지났으면 이음매 뒤를 발화로 넘긴다. [force] 면 곧바로 넘긴다. 자른 자리를 모르고(저장된 발화도 없으면) 다 넘기면 겹친
-             * 말은 저장이 시간으로 빼지만, 밀려 찍힌 끝 음절은 안 빠질 수 있다.
+             * 새 스트림이 이음매가 걸린 구간을 다 확정했으면([HandoverSplice.settled]) 이음매 뒤를 발화로 넘긴다. 시간으로는 안 푼다 — 푼
+             * 뒤에 온 확정은 이음매를 안 거치므로, 늦게 온 겹친 확정이 두 번 남는다. 조용해서 확정이 안 오면 낼 것도 없다. [force] 면
+             * 곧바로 넘긴다(스트림이 끝나 더 올 토큰이 없다). 자른 자리를 모르고(저장된 발화도 없으면) 다 넘기면 겹친 말은 저장이
+             * 시간으로 빼지만, 밀려 찍힌 끝 음절은 안 빠질 수 있다.
              */
             fun release(force: Boolean) {
                 if (released) return
                 val cut = cut
-                val settled = cut != null &&
-                    (
-                        HandoverSplice.settled(held, cut.cutMs) ||
-                            System.nanoTime() - cutKnownAtNanos >= waits.handoverSettle.toNanos()
-                        )
+                val settled = cut != null && HandoverSplice.settled(held, cut.cutMs)
                 if (!settled && !force) return
-                val splice = cut?.let { HandoverSplice.startIndex(held, it.cutMs, it.tail) }
+                val splice = cut?.let { HandoverSplice.startIndex(held, it.cutMs, it.tail, it.atEnd) }
                 val start = splice?.startIndex ?: 0
                 val rest = held.drop(start)
                 val droppedTokens = held.take(start).count { !it.isMarker }
@@ -1882,14 +1910,9 @@ data class TranscriptionWaits(
     val handoverCap: Duration = Duration.ofSeconds(16),
     /**
      * 새 부착이 옛 스트림의 자른 자리를 모른 채 기다리는 상한. 옛 서버가 자르기까지 최악은 새 부착 대기 + [handoverCap] + 마무리
-     * [providerFinish] 다. 넘으면 옛 서버가 죽은 것으로 보고 든 것을 다 내고(겹친 말은 저장이 뺀다) 넘기기를 거둔다.
+     * [providerFinish] 다. 넘으면 옛 서버가 죽은 것으로 보고 가장 늦게 저장된 발화를 이음매로 쓰고 넘기기를 거둔다.
      */
     val handoverHold: Duration = Duration.ofSeconds(30),
-    /**
-     * 자른 자리를 안 뒤 새 스트림이 그 너머를 확정하기를 기다리는 상한. 흉내에서 최대 9.0초였다. 조용하면 새 확정이 안 오지만
-     * 그때는 낼 것도 없다. 재현기에서 3초는 이음매 하나를 두 번 남겼다.
-     */
-    val handoverSettle: Duration = Duration.ofSeconds(12),
     /**
      * 옛 스트림의 `<end>` 자리보다 새 스트림이 들은 끝이 이만큼 넘게 뒤처지면 새 스트림이 멈춘 것으로 보고 자르지 않는다. 새 부착이 들은
      * 끝을 세션 행에 알리고 옛 서버가 읽기까지 주기 둘(0.5초)과 업체 응답 지연(수백 ms)이 끼므로 그보다 넉넉히 둔다.

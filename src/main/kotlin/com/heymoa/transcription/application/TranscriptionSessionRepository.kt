@@ -31,7 +31,7 @@ interface TranscriptionSessionRepository {
     fun openHandover(id: String, epoch: Int): Boolean
 
     /** [fromEpoch] 가 연 넘기기에 옛 스트림이 자른 자리를 적는다. */
-    fun closeHandover(id: String, fromEpoch: Int, cutMs: Long, tail: String)
+    fun closeHandover(id: String, fromEpoch: Int, cutMs: Long, tail: String, atEnd: Boolean)
 
     /** 아직 안 자른 [fromEpoch] 의 넘기기에 새 스트림이 들은 끝을 적는다. 지금 주인([epoch])만 적는다. */
     fun recordHandoverHeard(id: String, fromEpoch: Int, epoch: Int, heardMs: Long)
@@ -39,8 +39,8 @@ interface TranscriptionSessionRepository {
     /** 옛 스트림이 끝내 안 자른 넘기기를 거둔다. 다음 부착들이 넘겨받지 않는다. */
     fun abandonHandover(id: String, fromEpoch: Int)
 
-    /** 넘겨받는 주인이 바뀌었다. 옛 주인이 적은 들은 끝을 지운다. */
-    fun clearHandoverHeard(id: String)
+    /** 아직 안 자른 넘기기를 [epoch] 가 넘겨받았다고 적고, 옛 주인이 적은 들은 끝을 지운다. */
+    fun acceptHandover(id: String, epoch: Int)
 
     fun findOpenByNoteId(noteId: String): TranscriptionSession?
 

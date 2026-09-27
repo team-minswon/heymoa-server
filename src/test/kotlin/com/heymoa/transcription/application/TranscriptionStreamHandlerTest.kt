@@ -187,7 +187,8 @@ class TranscriptionStreamHandlerTest :
             every { lifecycle.closedReason(sessionId) } returns TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
             // 두 스트림 겹치기(APP-728)는 시험이 켤 때만. 안 열리면 드레인은 한 스트림으로 넘긴다
             every { lifecycle.openHandover(any(), any()) } returns false
-            every { lifecycle.closeHandover(any(), any(), any(), any()) } just Runs
+            every { lifecycle.closeHandover(any(), any(), any(), any(), any()) } just Runs
+            every { lifecycle.handoverAccepted(any(), any()) } returns true
             every { lifecycle.handoverCut(any(), any()) } returns null
             every { lifecycle.handoverHeard(any(), any()) } returns null
             every { lifecycle.recordHandoverHeard(any(), any(), any(), any()) } just Runs
@@ -2192,7 +2193,7 @@ class TranscriptionStreamHandlerTest :
                 draining.join(Duration.ofSeconds(10)) shouldBe true
                 sink.all<TranscriptionStreamEvent.Reattach>().single().overlap shouldBe true
                 saved shouldContainExactly listOf("안녕", "하세요", "다음")
-                verify { fixture.lifecycle.closeHandover(sessionId, 1, 950, match { it.endsWith("다음") }) }
+                verify { fixture.lifecycle.closeHandover(sessionId, 1, 950, match { it.endsWith("다음") }, true) }
                 fixture.puts.flatMap { (it.firstChunkSeq..it.lastChunkSeq).toList() } shouldContainExactly
                     listOf(0, 1, 2)
                 sink.closed shouldBe true
@@ -2215,7 +2216,7 @@ class TranscriptionStreamHandlerTest :
 
                 draining.join(Duration.ofSeconds(5)) shouldBe true
                 saved shouldContainExactly listOf("오늘")
-                verify { fixture.lifecycle.closeHandover(sessionId, 1, 1_300, match { it.endsWith("오늘") }) }
+                verify { fixture.lifecycle.closeHandover(sessionId, 1, 1_300, match { it.endsWith("오늘") }, false) }
             }
 
             // codex 적대 리뷰(APP-728 3회차) P1. 새 스트림은 겹치기 시작부터 듣는다. 그 앞 어절 앞에서 자르면 아무도 안 적는다
@@ -2232,7 +2233,7 @@ class TranscriptionStreamHandlerTest :
                 fixture.handler.drainAll(drainWithin)
 
                 saved shouldContainExactly listOf("오늘 회의는")
-                verify { fixture.lifecycle.closeHandover(sessionId, 1, 500, match { it.endsWith("회의는") }) }
+                verify { fixture.lifecycle.closeHandover(sessionId, 1, 500, match { it.endsWith("회의는") }, false) }
             }
 
             // 옛 web 은 reattach 를 받자마자 옛 소켓을 닫는다
@@ -2250,7 +2251,7 @@ class TranscriptionStreamHandlerTest :
 
                 draining.join(Duration.ofSeconds(5)) shouldBe true
                 saved shouldContainExactly listOf("안녕")
-                verify { fixture.lifecycle.closeHandover(sessionId, 1, 400, match { it.endsWith("안녕") }) }
+                verify { fixture.lifecycle.closeHandover(sessionId, 1, 400, match { it.endsWith("안녕") }, false) }
             }
 
             it("옛 서버는 새 부착이 상한까지 안 붙으면 옛 스트림을 마무리하고 낸 말의 끝에서 자른다") {
@@ -2264,7 +2265,7 @@ class TranscriptionStreamHandlerTest :
                 fixture.handler.drainAll(drainWithin)
 
                 saved shouldContainExactly listOf("안녕")
-                verify { fixture.lifecycle.closeHandover(sessionId, 1, 400, match { it.endsWith("안녕") }) }
+                verify { fixture.lifecycle.closeHandover(sessionId, 1, 400, match { it.endsWith("안녕") }, false) }
             }
 
             // 흉내 run1 meet H=388.5. 새 스트림이 업체 오류(408)로 멈췄는데 옛 스트림은 문맥을 지난 `<end>` 에서 잘라 다음 넘김까지
@@ -2297,7 +2298,7 @@ class TranscriptionStreamHandlerTest :
 
                 draining.join(Duration.ofSeconds(10)) shouldBe true
                 saved shouldContainExactly listOf("안녕", "오늘", "회의는")
-                verify { fixture.lifecycle.closeHandover(sessionId, 1, 2_300, match { it.endsWith("회의는") }) }
+                verify { fixture.lifecycle.closeHandover(sessionId, 1, 2_300, match { it.endsWith("회의는") }, true) }
             }
 
             it("옛 서버는 새 스트림이 상한까지 따라오지 못하면 옛 스트림을 마무리해 받은 소리를 다 적고 그 끝에서 자른다") {
@@ -2319,7 +2320,7 @@ class TranscriptionStreamHandlerTest :
                 fixture.handler.drainAll(drainWithin)
 
                 saved shouldContainExactly listOf("안녕", "오늘", "회의")
-                verify { fixture.lifecycle.closeHandover(sessionId, 1, 1_400, match { it.endsWith("회의") }) }
+                verify { fixture.lifecycle.closeHandover(sessionId, 1, 1_400, match { it.endsWith("회의") }, false) }
             }
 
             it("옛 서버는 드레인 시한이 겹침 상한보다 먼저 오면 시한 안에 자르고 끝낸다") {
@@ -2346,7 +2347,49 @@ class TranscriptionStreamHandlerTest :
                 draining.join(Duration.ofSeconds(5)) shouldBe true
                 Duration.ofNanos(System.nanoTime() - startedAt).toMillis() shouldBeLessThan 2_000
                 saved shouldContainExactly listOf("오늘")
-                verify { fixture.lifecycle.closeHandover(sessionId, 1, 1_300, match { it.endsWith("오늘") }) }
+                verify { fixture.lifecycle.closeHandover(sessionId, 1, 1_300, match { it.endsWith("오늘") }, false) }
+            }
+
+            // astra 적대 리뷰(APP-728 4회차) P1. 자른 자리까지의 발화를 못 저장했는데 자른 자리를 남기면, 새 부착은 그 말을 옛 스트림
+            // 몫으로 버리고 옛 서버는 줄에 둔 채 내려가 아무도 안 적는다
+            it("옛 서버는 자른 자리 앞 발화를 저장하지 못했으면 자른 자리를 남기지 않는다") {
+                val fixture = fixture(waits = handoverWaits)
+                every { fixture.persistence(any()) } throws IllegalStateException("DB 에 못 닿음")
+                every { fixture.lifecycle.openHandover(sessionId, 1) } returns true
+                every { fixture.lifecycle.renewLease(sessionId, 1) } returns LeaseState.SUPERSEDED
+                every { fixture.lifecycle.handoverHeard(sessionId, 1) } returns Long.MAX_VALUE
+                val sink = fixture.attach()
+                fixture.sendAll(0..2)
+
+                val draining = Thread.ofVirtual().start { fixture.handler.drainAll(drainWithin) }
+                eventually { sink.all<TranscriptionStreamEvent.Reattach>().isNotEmpty() }
+                Thread.sleep(100)
+                fixture.sendAll(0..10)
+                fixture.tokens(tok(" 다음", 700, 950), end)
+
+                draining.join(Duration.ofSeconds(10)) shouldBe true
+                verify(exactly = 0) { fixture.lifecycle.closeHandover(any(), any(), any(), any(), any()) }
+            }
+
+            // astra 적대 리뷰(APP-728 4회차) P2. 겹치기를 모르는 서버(롤백·섞인 배포)도 에포크를 올리지만 확정을 들지 않아, 겹치는 동안
+            // 두 서버가 같은 말을 적는다. 에포크가 올랐다고 넘겨받은 것으로 보지 않는다
+            it("옛 서버는 새 부착이 넘겨받았다고 적지 않았으면 겹치지 않고 곧바로 마무리해 그 끝에서 자른다") {
+                val fixture = fixture(waits = handoverWaits)
+                val saved = fixture.saved()
+                every { fixture.lifecycle.openHandover(sessionId, 1) } returns true
+                every { fixture.lifecycle.renewLease(sessionId, 1) } returns LeaseState.SUPERSEDED
+                every { fixture.lifecycle.handoverAccepted(sessionId, 1) } returns false
+                every { fixture.lifecycle.handoverHeard(sessionId, 1) } returns Long.MAX_VALUE
+                fixture.attach()
+                fixture.sendAll(0..9)
+                fixture.tokens(tok("안녕", 0, 400))
+
+                val startedAt = System.nanoTime()
+                fixture.handler.drainAll(drainWithin)
+
+                Duration.ofNanos(System.nanoTime() - startedAt).toMillis() shouldBeLessThan 2_000
+                saved shouldContainExactly listOf("안녕")
+                verify { fixture.lifecycle.closeHandover(sessionId, 1, 400, match { it.endsWith("안녕") }, false) }
             }
 
             val taking = AttachedTranscriptionSession(
@@ -2377,6 +2420,41 @@ class TranscriptionStreamHandlerTest :
 
                 eventually { saved.isNotEmpty() }
                 saved shouldContainExactly listOf("10번")
+            }
+
+            // astra 적대 리뷰(APP-728 4회차) P1. 옛 스트림이 상한에서 「오늘」만 내고 「취소」를 넘겼는데, 발화 끝 규칙이 자른 자리를
+            // 가로지른 발화를 통째로 버렸다
+            it("새 부착은 옛 스트림이 발화 가운데서 잘랐으면 넘긴 어절부터 낸다") {
+                val fixture = fixture(attached = taking)
+                val saved = fixture.saved()
+                every { fixture.lifecycle.handoverCut(sessionId, 1) } returns
+                    HandoverCut(1_000, "회의는 오늘", atEnd = false)
+                fixture.attach()
+                fixture.sendAll(0..19)
+
+                fixture.tokens(tok(" 오늘", 600, 900), tok(" 취소", 1_000, 1_300), end)
+
+                eventually { saved.isNotEmpty() }
+                saved shouldContainExactly listOf("취소")
+            }
+
+            // astra 적대 리뷰(APP-728 4회차) P2. 자른 자리를 안 지 12초가 지나 이음매 근거 없이 풀었더니, 뒤늦게 온 겹친 확정이 이음매
+            // 검사를 건너뛰어 두 번 남았다
+            it("새 부착은 새 스트림이 이음매 너머를 확정하기 전에는 오래 걸려도 풀지 않아, 뒤늦게 온 겹친 확정도 이음매에서 뗀다") {
+                val fixture = fixture(attached = taking)
+                val saved = fixture.saved()
+                every { fixture.lifecycle.handoverCut(sessionId, 1) } returns
+                    HandoverCut(1_000, "문제로 보입니다.", atEnd = true)
+                fixture.attach()
+                fixture.sendAll(0..29)
+
+                fixture.tokens(tok(" 보입", 1_100, 1_300, final = false))
+                Thread.sleep(700)
+                fixture.tokens(tok(" 보입니다.", 1_100, 1_400), end, tok(" 다음", 2_800, 3_000), end)
+
+                eventually { saved.isNotEmpty() }
+                Thread.sleep(200)
+                saved shouldContainExactly listOf("다음")
             }
 
             // 재현기 nopause H=70. 자른 자리를 안 뒤 3초에 이었더니 새 스트림이 옛 끝 글자를 다시 적은 확정이 그 뒤에 와 두 번 남았다

@@ -74,12 +74,14 @@ class TranscriptionSessionLifecycleHandler(
             else -> throw TranscriptionSessionNotActiveException()
         }
         session.attach(clientInstanceId, now)
-        // 안 자른 넘기기는 에포크가 둘 올라도(넘겨받는 중 또 다시 붙음) 넘겨받는다. 옛 스트림은 새 주인이 따라올 때까지 안 자르므로
-        // 옛 주인이 적은 들은 끝은 지운다
+        // 안 자른 넘기기는 에포크가 둘 올라도(넘겨받는 중 또 다시 붙음) 넘겨받는다. 넘겨받았다고 적는다 — 겹치기를 모르는 서버는 안
+        // 적어 옛 스트림이 겹치지 않고 끝낸다. 옛 스트림은 새 주인이 따라올 때까지 안 자르므로 옛 주인이 적은 들은 끝은 지운다
         val handoverFromEpoch = session.handoverFromEpoch?.takeIf {
             it == session.ownerEpoch - 1 || session.handoverCutMs == null
         }
-        if (handoverFromEpoch != null && session.handoverCutMs == null) sessionRepository.clearHandoverHeard(sessionId)
+        if (handoverFromEpoch != null && session.handoverCutMs == null) {
+            sessionRepository.acceptHandover(sessionId, session.ownerEpoch)
+        }
         return AttachedTranscriptionSession(
             sessionId = sessionId,
             noteId = noteId,
@@ -341,21 +343,28 @@ class TranscriptionSessionLifecycleHandler(
 
     /** 옛 스트림이 [cutMs](회의 축)에서 잘랐고 그때까지 낸 끝 글자가 [tail] 이다. */
     @Transactional
-    fun closeHandover(sessionId: String, fromEpoch: Int, cutMs: Long, tail: String) =
-        sessionRepository.closeHandover(sessionId, fromEpoch, cutMs, tail.takeLast(HANDOVER_TAIL_CHARS))
+    fun closeHandover(sessionId: String, fromEpoch: Int, cutMs: Long, tail: String, atEnd: Boolean) =
+        sessionRepository.closeHandover(sessionId, fromEpoch, cutMs, tail.takeLast(HANDOVER_TAIL_CHARS), atEnd)
 
     /** [fromEpoch] 가 연 넘기기의 이음매. 아직 안 잘랐으면 null. */
     @Transactional(readOnly = true)
     fun handoverCut(sessionId: String, fromEpoch: Int): HandoverCut? {
         val session = sessionRepository.findById(sessionId)?.takeIf { it.handoverFromEpoch == fromEpoch } ?: return null
         val cutMs = session.handoverCutMs ?: return null
-        return HandoverCut(cutMs, session.handoverTail.orEmpty())
+        return HandoverCut(cutMs, session.handoverTail.orEmpty(), session.handoverCutAtEnd == true)
     }
 
-    /** [fromEpoch] 의 넘기기를 넘겨받은 새 스트림이 들은 끝(회의 축). 아직 안 알렸으면 null. */
+    /** [fromEpoch] 의 넘기기를 넘겨받은 새 스트림이 들은 끝(회의 축). 아직 안 알렸거나 지금 주인이 안 넘겨받았으면 null. */
     @Transactional(readOnly = true)
-    fun handoverHeard(sessionId: String, fromEpoch: Int): Long? =
-        sessionRepository.findById(sessionId)?.takeIf { it.handoverFromEpoch == fromEpoch }?.handoverHeardMs
+    fun handoverHeard(sessionId: String, fromEpoch: Int): Long? = sessionRepository.findById(sessionId)
+        ?.takeIf { it.handoverFromEpoch == fromEpoch && it.acceptedHandover() }
+        ?.handoverHeardMs
+
+    /** 지금 주인이 [fromEpoch] 의 넘기기를 넘겨받았다고 적었다. 겹치기를 모르는 서버가 붙었으면 false. */
+    @Transactional(readOnly = true)
+    fun handoverAccepted(sessionId: String, fromEpoch: Int): Boolean =
+        sessionRepository.findById(sessionId)?.let { it.handoverFromEpoch == fromEpoch && it.acceptedHandover() } ==
+            true
 
     @Transactional
     fun recordHandoverHeard(sessionId: String, fromEpoch: Int, epoch: Int, heardMs: Long) =
