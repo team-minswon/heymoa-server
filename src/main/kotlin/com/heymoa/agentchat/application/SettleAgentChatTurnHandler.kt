@@ -58,12 +58,23 @@ class SettleAgentChatTurnHandler(
         return requireNotNull(transactionTemplate.execute { tx -> settle(tx, chatId, turnId, frames, forced) })
     }
 
+    /**
+     * 스트림에 닿지 않을 때(Valkey 다운). 행 없이 상태만 굳히고 종료 프레임도 안 쓴다 — 부분 답은 잃는다.
+     * 리더는 재접속으로 DB 상태를 받는다.
+     */
+    fun settleUnread(chatId: String, turnId: String, forced: Forced): Boolean = requireNotNull(
+        transactionTemplate.execute { tx ->
+            settle(tx, chatId, turnId, emptyList(), forced, writeTerminalFrame = false)
+        },
+    )
+
     private fun settle(
         tx: TransactionStatus,
         chatId: String,
         turnId: String,
         frames: List<StreamFrame>,
         forced: Forced?,
+        writeTerminalFrame: Boolean = true,
     ): Boolean {
         val tail = frames.lastOrNull()
         var status = when (forced) {
@@ -101,7 +112,9 @@ class SettleAgentChatTurnHandler(
             tx.setRollbackOnly()
             return false
         }
-        terminalFrameOf(turnId, status, code)?.let { (name, data) -> appendAfterCommit(turnId, name, data) }
+        if (writeTerminalFrame) {
+            terminalFrameOf(turnId, status, code)?.let { (name, data) -> appendAfterCommit(turnId, name, data) }
+        }
 
         val elapsed = turnRepository.findById(turnId)?.let { Duration.between(it.createdAt, now) } ?: Duration.ZERO
         metrics.relayFinished(outcomeOf(status, code), elapsed)
